@@ -229,6 +229,43 @@ bool EconomyAuthorityTransfer::validate_continuations(
         !validate_cadence_continuation(runtime, state, error) ||
         !validate_population_continuation(runtime, state, error) ||
         !validate_climate_continuation(runtime, state, error)) return false;
+    bool structure_present = false;
+    const auto wire = persistence_codec::publication_block(
+        state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE),
+        persistence_codec::OWNED_PENDING_STRUCTURE_BLOCK, &structure_present);
+    if (structure_present) {
+        CheckpointReader in{wire.data(), wire.size()};
+        std::vector<NativeEconomyRuntime::StructuralCommand> pending;
+        if (!in.rows(pending, structural_fields) || in.cursor != in.size) {
+            error = "economy_pending_structure_checkpoint_corrupt";
+            return false;
+        }
+        std::vector<int64_t> requests;
+        for (const auto &row : pending) {
+            // Checkpoints are boundary-only. Unlike a conversion, lane moves
+            // are synchronous outside an epoch; no fragment may outlive it.
+            if (row.opcode == NativeEconomyRuntime::STRUCTURAL_ARMY_EMBARK ||
+                row.opcode == NativeEconomyRuntime::STRUCTURAL_ARMY_DISEMBARK) {
+                error = "economy_pending_lane_outside_epoch";
+                return false;
+            }
+            if (row.opcode != NativeEconomyRuntime::COMMAND_MILITARY_CONVERT_COHORT) continue;
+            if (row.sequence <= 0 || row.cell < 0 || row.cell >= runtime.cell_count() || row.population <= 0 ||
+                row.funds < 0 || row.signature < 0 || row.funds == row.signature ||
+                static_cast<size_t>(row.funds) >= runtime._signatures.size() ||
+                static_cast<size_t>(row.signature) >= runtime._signatures.size() ||
+                runtime._signatures[row.funds].ethnicity_id != runtime._signatures[row.signature].ethnicity_id) {
+                error = "economy_pending_conversion_invalid";
+                return false;
+            }
+            requests.push_back(row.sequence);
+        }
+        std::sort(requests.begin(), requests.end());
+        if (std::adjacent_find(requests.begin(), requests.end()) != requests.end()) {
+            error = "economy_pending_conversion_duplicate";
+            return false;
+        }
+    }
     bool procurement_present = false;
     const auto procurement = persistence_codec::publication_block(
         state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE),

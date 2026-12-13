@@ -198,20 +198,37 @@ inline bool water_passable(const MilitaryCatalog &catalog, const MilitaryWorldDi
 
 // Estimate marching days along `cells` starting from `start_cell` using actual
 // terrain step costs and the army's daily move budget.
-inline int32_t preview_route_days(const MilitaryCore &core, int32_t start_cell,
-                                  const std::vector<int32_t> &cells,
-                                  int32_t owner, int32_t daily_mp_q16,
-                                  const MilitaryWorldDigest &view) {
+constexpr int64_t kMovePointCap = int64_t(kOne) * 32;
+
+int64_t daily_move_budget(const MilitaryArmyStore &a, size_t s, const MilitaryWorldDigest &view) {
+    const auto speed = stat_q16(view, a.owner_slot[s], MSTAT_SPEED);
+    int64_t budget = mul_div(a.cached_speed_q16[s], speed, kOne);
+    if (a.supply_ratio_q16[s] < kOne / 2) budget = mul_div(budget, 4, 5);
+    if (a.organization_q16[s] < kOne * 3 / 10) budget = mul_div(budget, 7, 10);
+    return budget;
+}
+
+// Forecast under the published conditions; never compound penalties on
+// already accrued movement. A new movement phase is required even with credit.
+int32_t preview_route_days(const MilitaryCore &core, int32_t start_cell,
+                           const std::vector<int32_t> &cells, int32_t owner,
+                           int64_t speed, int64_t credit, const MilitaryWorldDigest &view) {
     if (cells.empty()) return 0;
-    const int64_t speed = std::max<int64_t>(1, daily_mp_q16);
-    int64_t total_cost = 0;
+    if (speed <= 0) return -1;
+    int64_t days = 1, points = std::min(kMovePointCap, credit + speed);
     int32_t prev = start_cell;
     for (const int32_t cell : cells) {
         const int32_t step = core.step_cost_q16(prev, cell, owner, view);
-        total_cost += step > 0 ? step : (kOne * kMilitaryPaceNumer);
+        if (step < 0 || step > kMovePointCap) return -1;
+        if (points < step) {
+            const auto more = (step - points + speed - 1) / speed;
+            days += more;
+            points = std::min(kMovePointCap, points + more * speed);
+        }
+        points -= step;
         prev = cell;
     }
-    return (int32_t)std::max<int64_t>(1, (total_cost + speed - 1) / speed);
+    return int32_t(std::min<int64_t>(days, INT32_MAX));
 }
 
 // Stance an army had before it was forced to EMBARKED. Derived only: it mirrors
@@ -483,8 +500,11 @@ void MilitaryCore::bounded_dijkstra(int32_t source, int32_t country_slot, int32_
 
 // ============================================================== A*
 
+#include "military_core_path_withdrawal.inc"
+
 bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
-                             std::vector<int32_t> &out) {
+                             std::vector<int32_t> &out, bool transit_only,
+                             const std::vector<int32_t> *sorted_goals, int32_t *quote_budget) {
     out.clear();
     if (!army_alive(_armies, army_slot)) return false;
     if (target < 0 || target >= _terrain.cell_count) return false;
@@ -492,21 +512,34 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
     if (owner < 0) return false;
     const int32_t src = _armies.cell[(size_t)army_slot];
     if (src < 0 || src >= _terrain.cell_count) return false;
-    if (src == target) return true;
+    // Multi-goal transit uses one bounded search and a stable cell-ID tie
+    // break. A blocked near endpoint cannot consume the entire request budget.
+    const auto reached = [&](int32_t cell) {
+        return sorted_goals ? std::binary_search(sorted_goals->begin(), sorted_goals->end(), cell) : cell == target;
+    };
+    if (reached(src)) return true;
     // A per-country daily request budget (design 21.3): extra requests are
     // deferred, which the UI shows as "planning".
     const size_t slot_index = (size_t)owner;
-    if (_path_daily_requests.size() <= slot_index) _path_daily_requests.resize(slot_index + 1, 0);
-    if (_path_daily_requests[slot_index] >= MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY) return false;
-    if (!passable_for(target, owner, digest)) return false;
-    ++_path_daily_requests[slot_index];
+    if (quote_budget) {
+        if (*quote_budget <= 0) return false;
+    } else {
+        if (_path_daily_requests.size() <= slot_index) _path_daily_requests.resize(slot_index + 1, 0);
+        if (_path_daily_requests[slot_index] >= MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY) return false;
+    }
+    if (!sorted_goals && !passable_for(target, owner, digest)) return false;
+    // A new deployment cancels recall, including its special transit right.
+    const auto exit = transit_only && !quote_budget ? withdrawal_partner(*this, army_slot, target, digest) : -1;
+    if (quote_budget) --*quote_budget;
+    else ++_path_daily_requests[slot_index];
 
     const int32_t n = _terrain.cell_count;
     // Water tiers are a per-cell property, so the search keeps one state per
     // cell; enterability is decided inside step_cost_q16/passable_for.
     PathScratch &s = scratch();
     s.ensure((size_t)n);
-    auto heuristic = [this, target](int32_t cell) -> int32_t {
+    auto heuristic = [this, target, sorted_goals](int32_t cell) -> int32_t {
+        if (sorted_goals) return 0;
         const int32_t dist = cell_distance(cell, target);
         return dist > kMaxPathNodes ? 0x07FFFFF0 : dist * kOne;
     };
@@ -525,7 +558,7 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
         s.closed[(size_t)e.node] = 1;
         ++expansions;
         const int32_t cell = e.node;
-        if (cell == target) {
+        if (reached(cell)) {
             found = true;
             target_state = e.node;
             break;
@@ -534,7 +567,9 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
         for (int32_t d = 0; d < 6; ++d) {
             const int32_t nb = _terrain.neighbors[(size_t)(base + d)];
             if (nb < 0) continue;
-            const int32_t cost = step_cost_q16(cell, nb, owner, digest);
+            const bool leaving = withdrawal_step(*this, cell, nb, exit, digest);
+            if (transit_only && !leaving && !exploration_passable_for(nb, owner, digest)) continue;
+            const int32_t cost = step_cost_q16(cell, nb, leaving ? -1 : owner, digest);
             if (cost < 0) continue;
             const int32_t nb_state = nb;
             // closed[] is only valid for states stamped this generation (A3 fix).
@@ -548,7 +583,7 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
             heap_push(s.heap, HeapEntry{cand + heuristic(nb), nb_state});
         }
     }
-    _report.astar_expansions += expansions;
+    if (!quote_budget) _report.astar_expansions += expansions;
     if (!found) return false;
     int32_t cursor = target_state;
     while (cursor >= 0 && cursor != src_state) {
@@ -672,6 +707,11 @@ int32_t MilitaryCore::path_cell_at(int32_t army_slot, int32_t cursor) const {
     return _path_cells[(size_t)at];
 }
 
+int32_t MilitaryCore::route_days(int32_t army, const std::vector<int32_t> &path) const {
+    return preview_route_days(*this, _armies.cell[army], path, _armies.owner_slot[army],
+        daily_move_budget(_armies, army, _last_digest), _armies.move_points_q16[army], _last_digest);
+}
+
 bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<int32_t> &out_cells,
                                 int32_t &out_days) const {
     out_cells.clear();
@@ -688,17 +728,14 @@ bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<
     // always matches what the army will actually walk.
     // Naval transport capacity (海运运力) scales the sea leg of the day count the
     // same way it scales the A* step cost.
-    const int64_t speed_stat = owner >= 0 ? stat_q16(_last_digest, owner, MSTAT_SPEED) : MILITARY_Q16;
-    int64_t daily_mp = mul_div((int64_t)a.cached_speed_q16[(size_t)slot], speed_stat, MILITARY_Q16);
-    if (daily_mp <= 0) daily_mp = MILITARY_Q16;
     const int32_t off = a.path_offset[(size_t)slot];
     const int32_t len = a.path_len[(size_t)slot];
     const int32_t cursor = a.path_cursor[(size_t)slot];
     if (cursor < len && off >= 0 && (size_t)(off + len - 1) < _path_cells.size() &&
         _path_cells[(size_t)(off + len - 1)] == target_cell) {
         for (int32_t k = cursor; k < len; ++k) out_cells.push_back(_path_cells[(size_t)(off + k)]);
-        out_days = preview_route_days(*this, src, out_cells, owner, (int32_t)daily_mp, _last_digest);
-        return true;
+        out_days = route_days(slot, out_cells);
+        return out_days >= 0;
     }
     // Terrain-weighted A* over the walkable graph using the full last committed
     // world view (including borders, controllers, unlocks, and stats).
@@ -751,8 +788,8 @@ bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<
         cursor2 = s.parent[(size_t)cursor2];
     }
     std::reverse(out_cells.begin(), out_cells.end());
-    out_days = preview_route_days(*this, src, out_cells, owner, (int32_t)daily_mp, view);
-    return true;
+    out_days = route_days(slot, out_cells);
+    return out_days >= 0;
 }
 
 // ============================================================== cell index

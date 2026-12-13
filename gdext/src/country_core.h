@@ -247,6 +247,7 @@ struct CountryCommandReceipt {
     uint64_t generation = 0;
     CountryCommandReceiptCode code = CountryCommandReceiptCode::ACCEPTED;
     std::string reason;
+    int64_t transferred = 0; // committed cash, goods or cells, never the request ceiling
 };
 
 struct CountryPendingCommandProtocol {

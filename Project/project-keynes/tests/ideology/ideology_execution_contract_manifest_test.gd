@@ -594,6 +594,21 @@ func _write_slot(manifest: Array, pkid: PackedByteArray) -> Dictionary:
 	sections["pkcn"] = PackedByteArray()
 	sections["ecp2"] = PackedByteArray()
 	sections["preview"] = PackedByteArray()
+	# A valid current PKMI is mandatory even when testing a different
+	# provider. Use a real empty core rather than bypassing preflight.
+	var military := DCWorldExt.new()
+	var configured := military.configure_military({"units": [{"id": "militia", "militia": true,
+		"attack": 0.5, "defense": 0.6, "speed": 1.0, "training_days": 0}], "state_buildings": []}, 7)
+	if not configured.ok:
+		return configured
+	var archive := military.encode_military_state()
+	var tail := archive.size()
+	archive.resize(tail + 28)
+	archive.encode_u32(tail, 0x314a444d)
+	var cursor := military.capture_military_event_progress()
+	for i in 3:
+		archive.encode_s64(tail + 4 + i * 8, cursor[i])
+	sections["pkmi"] = archive
 	sections["pkid"] = pkid
 	return _coordinator._repository.write_slot(SLOT, header, sections)
 

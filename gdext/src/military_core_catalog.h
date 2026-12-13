@@ -28,7 +28,10 @@ constexpr uint32_t PKMI_MAGIC = 0x494d4b50u;      // "PKMI"
 // exist, so interpreting it as settled would hand goods to nobody (or pay
 // twice), and the old cash `SPEND_CASH` upkeep must never be replayed as a
 // physical purchase.
-constexpr uint32_t PKMI_VERSION = 7u;
+// v8: mandatory corps registry. No conversion from independent v7 armies.
+// v9: rolling treasury receipts for AI budgets and treaty valuation.
+constexpr uint32_t PKMI_VERSION = 9u;
+constexpr int64_t MILITARY_RECRUIT_PERIOD = 5;
 constexpr int32_t MILITARY_MAX_UNIT_TYPES = 64;
 constexpr int32_t MILITARY_MAX_EQUIP_SLOTS = 4;
 constexpr int32_t MILITARY_MAX_SUPPLY_CLASSES = 6;
@@ -122,12 +125,17 @@ enum MilitaryLocationKind : uint8_t {
     MILITARY_LOT_ARMY = 1,
     MILITARY_LOT_TRAINING = 2,
     MILITARY_LOT_MAINTENANCE = 3,
+    MILITARY_LOT_HAULAGE = 5, // provisions reserved for carriers
+    MILITARY_LOT_WAREHOUSE = 4, // cell, paid inventory only
 };
 
 enum MilitaryStateRole : uint8_t {
     MILITARY_STATE_BARRACKS = 0,
     MILITARY_STATE_FORTIFICATION = 1,
     MILITARY_STATE_WAR_COLLEGE = 2,
+    MILITARY_STATE_WAREHOUSE = 3,
+    MILITARY_STATE_TRANSPORT_HUB = 4,
+    MILITARY_STATE_SUPPLY_STATION = 5,
 };
 
 // Sizes of MilitaryCellState's per-cell arrays. They are part of the cell
@@ -191,7 +199,7 @@ struct MilitaryStateBuilding {
     uint8_t role = MILITARY_STATE_BARRACKS;
     int8_t tier = 0;
     int32_t unlock_bit = -1;
-    int32_t capacity = 0;                 // barracks posts per building
+    int32_t capacity = 0;                 // posts or logistics milli-goods per building
     int32_t fort_bonus_q16 = 0;           // fortification
     int32_t training_speed_q16 = MILITARY_Q16; // war college local
     std::vector<MilitaryRepairMaterial> repair_materials;
@@ -224,6 +232,9 @@ struct MilitaryPurchaseOrder {
 };
 
 struct MilitaryCatalog {
+    // Rows: first era, standing/local/national/emergency headcount (basis points).
+    std::vector<int32_t> mobilization_bp = {0, 10000, 12500, 15000, 20000};
+    std::array<int32_t, 4> reserve_days = {5, 10, 20, 30};
     uint64_t hash = 0;
     std::vector<MilitaryUnitType> units;
     int32_t militia_unit = -1;
@@ -237,6 +248,7 @@ struct MilitaryCatalog {
     int32_t ration_need_per_head_q16 = MILITARY_Q16;
     int32_t economy_good_count = 0;
     int32_t unlock_count = 0;
+    std::vector<int32_t> era_milestones; // Country technology ids in era order, not unit unlock bits.
     // Terrain tables indexed by enum value (filled by bridge from profiles;
     // defaults per design §7.1 when empty).
     std::vector<int16_t> landform_flat, landform_rough, landform_def_q8, landform_width_q8,

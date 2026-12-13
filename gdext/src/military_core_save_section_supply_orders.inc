@@ -30,7 +30,17 @@
                     if (!r.ok()) break;
                     // The pending request id is the only thing that can settle a
                     // row, so a row without one is unrecoverable.
-                    if (o.intent.source_id == 0) {
+                    if (!o.intent.source_id || o.intent.source_id >= uint64_t(INT32_MAX) ||
+                        (!tmp._purchase_orders.empty() && o.intent.source_id <= tmp._purchase_orders.back().intent.source_id) ||
+                        o.intent.kind != MILITARY_INTENT_PROCURE_GOOD || o.intent.count <= 0 || o.intent.amount <= 0 ||
+                        o.channel > 1 || o.dest_kind > MILITARY_LOT_HAULAGE ||
+                        // Only training routes by category. Maintenance echoes the SKU; supply omits it.
+                        (o.dest_kind != MILITARY_LOT_TRAINING && (o.stock_good != o.intent.good ||
+                            o.stock_good < 0 || o.stock_good >= tmp.catalog().economy_good_count ||
+                            (o.real_good != -1 && o.real_good != o.stock_good))) ||
+                        (o.dest_kind >= MILITARY_LOT_WAREHOUSE && (o.channel || o.dest != o.destination_cell ||
+                            o.intent.cell < 0 || o.intent.cell >= tmp.terrain().cell_count ||
+                            (o.dest != o.intent.cell && o.days < 1) || o.dest < 0 || o.dest >= tmp.terrain().cell_count))) {
                         error = "pkmi_bad_purchase_orders";
                         return false;
                     }

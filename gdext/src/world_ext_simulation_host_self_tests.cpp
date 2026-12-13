@@ -143,7 +143,8 @@ bool DCWorldExt::runtime_events_authority_self_test() const {
 
 bool DCWorldExt::runtime_economy_pod_self_test() const {
     std::string error;
-    const bool ok = RuntimeEconomyPodAuthority::self_test(error);
+    const bool ok = RuntimeEconomyPodAuthority::self_test(error) &&
+        EconomyTargetSelectorTests::run_personnel_receipts(error);
     if (!ok) {
         godot::UtilityFunctions::printerr(
             godot::String("runtime_economy_pod_self_test: ") +

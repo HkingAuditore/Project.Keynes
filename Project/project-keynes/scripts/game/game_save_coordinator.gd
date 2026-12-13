@@ -98,6 +98,9 @@ func _filter_compatible_slots(slots: Array) -> Array:
 		if _manifest_industry_revision(manifest) != TECHNOLOGY_INDUSTRY_REVISION:
 			slot.loadable = false
 			slot.reason = SaveRepositoryScript.LEGACY_INDUSTRY_REASON
+		elif _legacy_military_manifest(manifest):
+			slot.loadable = false
+			slot.reason = ArchiveContract.LEGACY_MILITARY_REASON
 		elif not _manifest_compatible(manifest):
 			slot.loadable = false
 			slot.reason = "存档需要的游戏系统或数据版本与当前游戏不兼容。"
@@ -230,10 +233,16 @@ func prepare_load(slot_id: String) -> Dictionary:
 	if _manifest_industry_revision(manifest) != TECHNOLOGY_INDUSTRY_REVISION:
 		return _result(false, "technology_industry_revision_incompatible",
 			SaveRepositoryScript.LEGACY_INDUSTRY_REASON)
+	if _legacy_military_manifest(manifest):
+		return _result(false, "pkmi_version_incompatible", ArchiveContract.LEGACY_MILITARY_REASON)
+	var bytes_by_id: Dictionary = container.get("section_bytes", {})
+	var military_error := ArchiveContract.military_archive_error(bytes_by_id.get("pkmi", PackedByteArray()))
+	if not military_error.is_empty():
+		return _result(false, military_error, ArchiveContract.LEGACY_MILITARY_REASON \
+			if military_error == "pkmi_version_incompatible" else "军事存档不完整，未加载任何模块。")
 	if not _manifest_compatible(manifest):
 		return _result(false, "save_provider_incompatible",
 			"存档版本与当前游戏不兼容，无法读取。")
-	var bytes_by_id: Dictionary = container.get("section_bytes", {})
 	# Plan 11.5. This runs in the session request, before a world exists, so the
 	# running contract usually reads 0 here and the verdict defers; the refusal
 	# for a certified mismatch is `restore_prepared_game`, which re-decides with
@@ -555,6 +564,12 @@ func _provider_context(host: WorldRuntimeHost, generator: MapGenerator,
 
 func _manifest_compatible(raw_manifest) -> bool:
 	return ExecutionContract._manifest_compatible(self, raw_manifest)
+
+
+func _legacy_military_manifest(raw_manifest) -> bool:
+	var entry := _manifest_entry_for(raw_manifest, "pkmi")
+	var version := int(entry.get("schema_version", -1))
+	return version > 0 and version < PKMI_SCHEMA
 
 
 func _manifest_industry_revision(raw_manifest) -> int:

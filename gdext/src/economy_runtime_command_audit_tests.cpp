@@ -118,4 +118,73 @@ bool EconomyTargetSelectorTests::run_owned_stock_audit(std::string &error) {
     return ok;
 }
 
+bool EconomyTargetSelectorTests::run_personnel_receipts(std::string &error) {
+    const auto expect = [&](bool ok, const char *label) {
+        if (!ok && error.empty()) error = label;
+        return ok;
+    };
+    // Two worlds on this thread intentionally reuse the same request identities.
+    for (int world = 0; world < 2; ++world) {
+#include "economy_runtime_personnel_receipt_test.inc"
+#include "economy_runtime_military_ack_pressure_test.inc"
+    }
+    return true;
+}
+
+bool EconomyTargetSelectorTests::run_formation_estate(
+        NativeEconomyRuntime &rt, uint64_t owner, std::string &error) {
+    using E = NativeEconomyRuntime;
+    rt._cell_count = 1;
+    rt._current_day = 3;
+    rt._last_committed_day = 3;
+    rt._sample_day = 3;
+    rt._committed_generation = 1;
+    rt._signatures.resize(1);
+    rt.population_store().clear(1);
+    rt._trace_mode = E::TRACE_FULL_DEBUG;
+    rt._staging_events.cashflow_cell = 0;
+    constexpr uint64_t army = 0x10000006bULL;
+    auto &a = rt._army_personnel;
+    const auto row = a.ensure(army);
+    a.country_handle[row] = owner;
+    a.cell[row] = 0;
+    a.signature_id[row] = 0;
+    a.population[row] = 5;
+    a.funds[row] = 29;
+    int64_t moved = 0;
+    if (!rt.pay_army_lane_from_worker_country(army, owner, 7, moved, error)) return false;
+    if (moved != 7 || a.funds[row] != 36 || a.epoch_income[row] != 7) {
+        error = "formation_estate_wage_missing";
+        return false;
+    }
+    RuntimeEconomyPodCommand cmd;
+    cmd.target_cohort = army;
+    cmd.target_cell = 0;
+    cmd.opcode = E::COMMAND_ARMY_DISEMBARK;
+    cmd.target_country = -1;
+    cmd.payload1 = 1;
+    cmd.payload2 = E::COMMAND_MILITARY_CONVERSION_RECEIPT;
+    for (int i = 0; i < 3; ++i) {
+        cmd.request_id = 4402 + i;
+        cmd.payload0 = i ? 8 : 2;
+        if (!rt.apply_pod_command(cmd, error)) return false;
+        int64_t actual = -1;
+        if (!rt.military_personnel_receipt(cmd.request_id, cmd.opcode, actual) ||
+            actual != (i == 0 ? 2 : i == 1 ? 3 : 0) ||
+            (i == 0 ? a.funds[row] != 36 || a.population[row] != 3 : a.find(army) != a.NO_ROW) ||
+            rt._external_population_delta != (i ? -5 : -2) ||
+            rt._structural_funds_to_treasury != (i ? 36 : 0)) {
+            error = "formation_estate_lane_or_receipt_mismatch";
+            return false;
+        }
+    }
+    const auto &trace = rt._staging_events.cashflows;
+    if (trace.size() != 1 || trace.front().cohort_handle != army ||
+        trace.front().income != 7 || trace.front().expense != 36) {
+        error = "formation_wage_income_or_estate_expense_mismatch";
+        return false;
+    }
+    return true;
+}
+
 } // namespace pk

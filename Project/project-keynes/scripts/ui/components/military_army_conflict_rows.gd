@@ -8,9 +8,6 @@ const PlayerControllerScript = preload("res://scripts/game/player_controller.gd"
 
 # ── armies & logistics ─────────────────────────────────────────────────
 #
-# 这里只是索引：一行说明「哪支部队、多少人、还能不能打」，编成、补给天数、
-# 移动 / 军事控制 / 停止 / 解散都在军务档案面板里（点击行或「档案」按钮）。
-
 static func _refresh_armies(workspace: MilitaryWorkspace) -> void:
 	var data: Dictionary = workspace._vm.build("armies", {"army": workspace._selected_army})
 	var rows: Array = data.get("rows", [])
@@ -18,17 +15,21 @@ static func _refresh_armies(workspace: MilitaryWorkspace) -> void:
 	var total := 0
 	for row in rows:
 		total += int(row.headcount)
-	workspace._army_caption.text = "%d 支 · %s 人" % [rows.size(), MilitaryTableRows._count(total)]
-	workspace._army_empty.visible = rows.is_empty()
+	if rows.is_empty(): workspace._army_caption.set_pressed_no_signal(false)
+	workspace._army_table.visible = workspace._army_caption.button_pressed
+	workspace._army_caption.text = ("▾  " if workspace._army_table.visible else "▸  ") + (
+		"部队档案　%d 支 · %s 人" % [rows.size(), MilitaryTableRows._count(total)])
 	workspace.get_node("%ArmyGrid").visible = not rows.is_empty()
-	if workspace._changed("army_rows", rows):
+	if workspace._army_table.visible and workspace._changed("army_rows", rows):
 		workspace._apply_army_rows(rows)
 	workspace._army_table.selected_id = workspace._selected_army
 	workspace._army_table.queue_redraw()
+	if workspace.current_chapter() != "armies": return
 	var convoys: Array = data.get("convoys", [])
-	var at_risk := convoys.filter(func(c): return float(c.risk) >= 0.25).size()
+	var at_risk := 0 if workspace._reserve.visible else convoys.filter(func(c): return float(c.risk) >= 0.25).size()
 	workspace._convoy_table.visible = not convoys.is_empty()
 	workspace._convoy_caption.visible = not convoys.is_empty()
+	workspace._convoy_caption.get_parent().visible = not convoys.is_empty()
 	if not convoys.is_empty():
 		workspace._convoy_caption.text = ("%d 支 · %d 支高风险" % [convoys.size(), at_risk]) if at_risk > 0 \
 			else "%d 支" % convoys.size()
@@ -92,7 +93,8 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 	workspace._war_data = data
 	var wars: Array = data.get("wars", [])
 	workspace._selected_war = int(data.get("selected", 0))
-	workspace._war_empty.visible = wars.is_empty()
+	workspace._campaigns.refresh(workspace._vm)
+	workspace._war_empty.visible = wars.is_empty() and not workspace._campaigns.visible
 	workspace.get_node("%WarGrid").visible = not wars.is_empty()
 	if not workspace._war_cards.is_empty():
 		var war_list := (workspace._war_cards[0] as Node).get_parent()
@@ -115,16 +117,22 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 			card.modulate = Color.WHITE if int(wars[index].id) == workspace._selected_war \
 				else Color(1, 1, 1, 0.72)
 	workspace._refresh_declare(data)
+	workspace._aim.refresh(workspace)
 	workspace._refresh_fronts(data)
+	workspace._front_command.refresh(workspace._vm, workspace._selected_war, data.get("fronts", []))
 
 # ── 宣战：邻国候选（真实领土图 + Country 名称）──────────────────────────
 
 static func _refresh_declare(workspace: MilitaryWorkspace, data: Dictionary) -> void:
 	var rows: Array = data.get("declare", [])
 	workspace._declare_caption.text = "%d 个邻国" % rows.size() if not rows.is_empty() else ""
-	workspace._declare_empty.visible = rows.is_empty()
-	workspace._declare_empty.text = "邻接领土图上没有其他国家。" if workspace._vm.session_bound() \
-		else "暂时读不到邻国领土，请稍后重试。"
+	var empty := rows.is_empty()
+	var bound := workspace._vm.session_bound()
+	workspace.get_node("%WarLowerGrid").visible = not empty or not bound or workspace._war_empty.visible
+	workspace._declare_table.visible = not empty
+	workspace._declare_empty.visible = empty
+	workspace._declare_empty.text = "暂无邻国" if bound \
+		else "邻国信息暂不可用"
 	if workspace._changed("declare", rows):
 		var table_rows: Array = []
 		for row in rows:
@@ -165,20 +173,8 @@ static func _on_declare_selected(workspace: MilitaryWorkspace, row_id) -> void:
 	if not bool(row.can_declare):
 		workspace._flash("%s 目前无法宣战：%s" % [String(row.name), String(row.reason)], true)
 		return
-	var now := Time.get_ticks_msec()
-	var armed_id := int(workspace.get_meta("_declare_confirm_id", -1))
-	var armed_until := int(workspace.get_meta("_declare_confirm_until", 0))
-	if armed_id != int(row_id) or now > armed_until:
-		workspace.set_meta("_declare_confirm_id", int(row_id))
-		workspace.set_meta("_declare_confirm_until", now + 6000)
-		workspace._flash(
-			"再次点击「宣战」以确认对 %s 开战" % String(row.name),
-			true)
-		return
-	workspace.set_meta("_declare_confirm_id", -1)
-	workspace.set_meta("_declare_confirm_until", 0)
-	workspace._request(PlayerControllerScript.COMMAND_MILITARY_WAR_DECLARE,
-		{"target": int(row.handle)})
+	workspace._aim.declare(row)
+	workspace._viewport.ensure_control_visible.call_deferred(workspace._aim)
 
 static func _on_declare_action(workspace: MilitaryWorkspace, row_id, action_id: String) -> void:
 	if action_id == "declare":
@@ -196,29 +192,33 @@ static func _refresh_fronts(workspace: MilitaryWorkspace, data: Dictionary) -> v
 	var rows: Array = data.get("fronts", [])
 	# 和平（无战线）时空态整节不渲染；仅数据源缺失时给出原因提示（后果提示保留）。
 	var front_source_missing := not bool(data.get("front_source", true))
+	workspace.get_node("%WarGrid/FrontCard").visible = not rows.is_empty() or front_source_missing
 	workspace._front_empty.visible = rows.is_empty() and front_source_missing
 	if front_source_missing:
 		workspace._front_empty.text = "暂时读不到战线情报。"
 	if workspace._changed("fronts", rows):
 		var list_rows: Array = []
 		for row in rows:
-			var progress := float(row.progress)
+			var engaged_share := float(row.engaged_share)
 			list_rows.append({
 				"id": String(row.id),
-				"label": String(row.zone),
-				"text": "%s · %d 处接触" % [String(row.text), int(row.edges)],
-				"value": progress,
-				"color": UITokens.DOSSIER_OXBLOOD if progress > 0.001
+				"label": "#%d  %s" % [row.front_id, row.zone] if row.front_id else String(row.zone),
+				"text": String(row.text) if row.engaged_edges else "对峙 · %d 处接触" % int(row.edges),
+				"value": engaged_share,
+				"color": UITokens.DOSSIER_OXBLOOD if engaged_share > 0.0
 					else UITokens.DOSSIER_SLATE,
-				"tooltip": "%s · %d 处接触\n点击打开战线档案" % [String(row.zone),
+				"tooltip": "%s · %d 处接触\n色条表示交战接触占比，不是领土推进。点击进入战线指挥" % [String(row.zone),
 					int(row.edges)],
 			})
 		workspace._front_list.set_rows(list_rows)
 
-## 点战线 = 打开战线档案；外壳会同时把镜头落到该扇区（等同于「定位」）。
+## 持久战线直接指挥；无身份的旧图层只提供只读档案。
 static func _on_front_selected(workspace: MilitaryWorkspace, row_id) -> void:
 	for row in workspace._war_data.get("fronts", []):
 		if String(row.id) == String(row_id):
+			if int(row.get("front_id", 0)) > 0:
+				workspace.open_front_command(row.war_id, row.front_id)
+				return
 			var edge_key := int(row.get("edge_key", int(row.cell) * 6))
 			workspace.dossier_requested.emit("front", edge_key, int(row.cell))
 			return

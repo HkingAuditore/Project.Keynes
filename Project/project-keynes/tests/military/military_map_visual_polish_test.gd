@@ -65,6 +65,7 @@ func _init() -> void:
 func _run() -> void:
 	_test_shaders()
 	await _test_convoy_layer()
+	await _test_battle_zoom()
 	_test_nameplate_formatting()
 	await _test_hover_military_summary()
 	print("=== military map visual polish test: %d failures ===" % _failures.size())
@@ -122,6 +123,25 @@ func _test_convoy_layer() -> void:
 		and layer._batch.multimesh == layer._shadow_batch.multimesh,
 		"convoy body and shadow share one MultiMesh")
 
+	var repeated := PackedInt32Array([0, 0, 2, 3])
+	var ends := PackedInt32Array([1, 1, 0, 1])
+	var owners := PackedInt32Array([0, 0, 0, 1])
+	layer.set_convoys(repeated, ends, owners, risk, fake_map.visible_arr, true)
+	_expect(layer.debug_snapshot().visible == 2 and layer.debug_snapshot().route_arcs == 2,
+		"mid zoom merges identical visible lanes, never fogged cargo")
+	var original := root.canvas_transform
+	root.canvas_transform = Transform2D(0.0, Vector2.ONE * 1.8, 0.0, Vector2.ZERO)
+	layer._process(0)
+	_expect(layer.debug_snapshot().visible == 3 and layer.debug_snapshot().route_arcs == 2,
+		"near zoom shows each shipment without duplicating arcs")
+	root.canvas_transform = Transform2D(0.0, Vector2.ONE * 0.25, 0.0, Vector2.ZERO)
+	layer._process(0)
+	layer._process(0)
+	_expect(not layer.visible and layer.debug_snapshot().visible == 0 and layer.debug_snapshot().route_arcs == 0,
+		"strategic zoom emits no hidden shipment geometry")
+	root.canvas_transform = original
+	layer._process(0)
+	_expect(layer.debug_snapshot().visible == 2, "zoom restoration does not need a new simulation day")
 	# Lighting sync smoke check (legacy world).
 	var world := WorldData.new()
 	world.wrap_period_x = 800.0
@@ -224,3 +244,31 @@ func _test_hover_military_summary() -> void:
 func _expect(cond: bool, msg: String) -> void:
 	if not cond:
 		_failures.append(msg)
+
+
+func _test_battle_zoom() -> void:
+	var layer := MilitaryBattleLayer.new()
+	root.add_child(layer)
+	await process_frame
+	var map := FakeMap.new()
+	layer.configure(map, null, 22, 0)
+	var before := root.canvas_transform
+	root.canvas_transform = Transform2D(0, Vector2.ONE * 0.25, 0, Vector2.ZERO)
+	layer._process(0)
+	layer.set_engagements(PackedInt32Array([0, 1, 2, 3]), PackedInt32Array([1, 2, 3, 3]),
+		PackedInt32Array([200, 300, 400, 500]), PackedInt32Array([1, 1, 1, 1]), PackedByteArray([0, 1, 0, 0]),
+		map.visible_arr, true, PackedInt32Array(), PackedInt64Array([8, 8, 9, 10]))
+	_expect(layer.debug_snapshot().visible == 2 and layer.drawn_rows == PackedInt32Array([0, 2]),
+		"far zoom draws one representative per visible front and no hidden ring")
+	var uploads: int = layer.debug_snapshot().uploads
+	layer._process(0.4)
+	_expect(layer.debug_snapshot().uploads == uploads, "pulse animation never rebuilds battle geometry")
+	root.canvas_transform = Transform2D(0, Vector2.ONE * 0.8, 0, Vector2.ZERO)
+	layer._process(0)
+	_expect(layer.debug_snapshot().visible == 3 and layer.drawn_rows == PackedInt32Array([0, 1, 2]),
+		"mid zoom restores individual visible contacts without a new day")
+	layer.clear()
+	_expect(layer.drawn_rows.is_empty() and not layer.visible, "retired rings are not pickable")
+	root.canvas_transform = before
+	layer.queue_free()
+	await process_frame

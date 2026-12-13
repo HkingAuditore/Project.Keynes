@@ -94,7 +94,7 @@ public:
         if (out.file != nullptr) {
             enabled = true;
             full = out.full;
-            if (!full) begin = Clock::now();
+            begin = Clock::now();
         }
     }
     static void record(const char *name, int64_t sample_day, double ms,

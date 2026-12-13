@@ -5,7 +5,7 @@ class_name MilitaryMapToolbar
 ## state: each toggle only changes presentation visibility on MilitaryMapLayers.
 
 const BUTTON_SCENE := preload("res://scenes/ui/map_overlay_icon_button.tscn")
-const BUTTON_SIZE := Vector2(48.0, 48.0)
+const BUTTON_SIZE := Vector2(48.0, 46.0)
 const ITEMS := [
 	{"id": &"armies", "icon": &"military.banner", "title": "部队与旗牌", "default": true},
 	{"id": &"front", "icon": &"military.war.front", "title": "战线", "default": true},
@@ -13,6 +13,7 @@ const ITEMS := [
 	{"id": &"occupation", "icon": &"military.army.defense", "title": "占领区域", "default": true},
 	{"id": &"area", "icon": &"military.plan.target", "title": "控制区域", "default": true},
 	{"id": &"convoy", "icon": &"military.ledger.convoy", "title": "军需补给（默认仅显示所选部队）", "default": false},
+	{"id": &"logistics", "icon": &"military.ledger.secure_convoy", "title": "后勤地图 · 虚线为设施归属，实线为在途供需关系（非路径）", "default": false},
 	{"id": &"route", "icon": &"map.expedition", "title": "行军路线", "default": true},
 ]
 

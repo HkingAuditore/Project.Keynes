@@ -21,10 +21,17 @@ const NARROW_WIDTH := 820.0
 const HEADCOUNT_MAX := 50000.0
 const BUDGET_MAX := 50000.0
 const CHAPTER_NAV_PAD := 22.0
-const SHORT_HEIGHT := 520.0
 const CHAPTER_NAV_MIN_WIDTH := 330.0
 const SMALL_BUTTON := Vector2(0, 28)
 
+var _alerts := preload("res://scripts/ui/components/military/military_alerts.gd").new()
+var _mobilization := preload("res://scripts/ui/components/military/military_mobilization_panel.gd").new()
+var _reserve := preload("res://scripts/ui/components/military/military_reserve_panel.gd").new()
+var _aim := preload("res://scripts/ui/components/military/military_war_aim_panel.gd").new()
+var _campaigns := preload("res://scripts/ui/components/military/military_campaign_summary.gd").new()
+var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
+var _digest := preload("res://scripts/ui/components/military/military_corps_digest.gd").new()
+var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
 var _vm = VIEW_MODEL_SCRIPT.new()
 var _model: Dictionary = {}
 var _chapter := "overview"
@@ -33,11 +40,13 @@ var _narrow := false
 var _player_controller = null
 var _last_refresh_ms := -LIVE_REFRESH_INTERVAL_MSEC
 var _refresh_pending := false
+var _pending_model: Dictionary = {}
 var _refresh_timer: Timer
 var _scroll_by_chapter: Dictionary = {}
 var _signatures: Dictionary = {}
 var _selected_army := 0
 var _selected_war := 0
+var _front_scroll: Array[int] = []
 var _forces: Dictionary = {}
 var _war_data: Dictionary = {}
 var _slider_dragging := false
@@ -47,7 +56,6 @@ var _target_pending_value := -1.0
 var _pending_forces: Dictionary = {}
 var _target_commit_timer: Timer
 var _flash_text := ""
-var _short := false
 var _summoned := false
 
 @onready var _chapter_nav: DossierChapterNav = %ChapterNav
@@ -90,12 +98,11 @@ var _summoned := false
 @onready var _barracks_caption: Label = %BarracksCaption
 @onready var _barracks_table: DossierLedgerTable = %BarracksTable
 @onready var _training_card: PanelContainer = %TrainingCard
-@onready var _training_caption: Label = %TrainingCaption
+@onready var _training_caption: Button = %TrainingCaption
 @onready var _training_table: DossierLedgerTable = %TrainingTable
 
-@onready var _army_caption: Label = %ArmyCaption
+@onready var _army_caption: Button = %ArmyCaption
 @onready var _army_table: DossierLedgerTable = %ArmyTable
-@onready var _army_empty: Control = %ArmyEmpty
 @onready var _convoy_caption: Label = %ConvoyCaption
 @onready var _convoy_table: DossierLedgerTable = %ConvoyTable
 @onready var _procurement_label: Label = %ProcurementLabel
@@ -110,6 +117,39 @@ var _summoned := false
 
 
 func _ready() -> void:
+	MilitaryPaperStyle.style_workspace(self, _kpi_strip)
+	%OverviewPage.add_child(_alerts)
+	%OverviewPage.move_child(_alerts, 0)
+	_alerts.inspect.connect(_inspect_alert)
+	%OverviewGrid.add_child(_digest)
+	_digest.corps_requested.connect(open_corps)
+	_overview_insights.item_activated.connect(_inspect_readiness)
+	_pages["corps"] = %CorpsChapter
+	%CorpsChapter.add_child(_corps_page)
+	%CorpsChapter.move_child(_corps_page, 0)
+	_corps_page.army_requested.connect(_open_army_dossier)
+	for link: Button in [_army_caption, _training_caption]:
+		MilitaryPaperStyle.ink_link(link)
+		link.toggled.connect(func(_pressed): _refresh_now())
+	_corps_page.submit = _request
+	_corps_page.deployment_requested.connect(_deploy_corps)
+	_mobilization.submit = _request
+	%ForcesPage.add_child(_mobilization)
+	%ForcesPage.move_child(_mobilization, 0)
+	_reserve.open_front.connect(open_front_command)
+	_reserve.submit = _request
+	%ArmiesPage.add_child(_reserve)
+	%ArmiesPage.move_child(_reserve, 0)
+	_front_command.submit = _request
+	_front_command.selection_changed.connect(_aim.show_line)
+	_front_command._report.bind_workspace(self)
+	%WarPage.add_child(_front_command)
+	%WarPage.add_child(_campaigns)
+	%WarPage.move_child(_campaigns, %WarLowerGrid.get_index())
+	%WarPage.move_child(_front_command, %WarGrid.get_index() + 1)
+	_front_command.visible = false
+	%WarPage.add_child(_aim)
+	%WarPage.move_child(_aim, %WarGrid.get_index() + 1)
 	_chapter_nav.set_chapters(_chapter_definitions(), _chapter)
 	_size_chapter_nav()
 	_chapter_nav.chapter_selected.connect(select_chapter)
@@ -158,9 +198,10 @@ func _ready() -> void:
 	_bind_forces()
 	_bind_armies()
 	_bind_war()
-	var kpi_targets := ["forces", "forces", "armies", "armies"]
+	var kpi_targets := ["forces", "forces", "morale", "armies"]
 	for card in _kpi_row.get_children():
 		var idx := card.get_index()
+		(card as DossierKpiCard).dense = true
 		(card as DossierKpiCard).show_divider = idx < _kpi_row.get_child_count() - 1
 		if idx < kpi_targets.size():
 			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -168,7 +209,6 @@ func _ready() -> void:
 	_apply_chapter_visibility()
 	if TouchUI.is_short_viewport():
 		set_compact(true)
-	_apply_kpi_density()
 	# Themes and container sizes settle one frame later; without this second pass
 	# a workspace mounted before the player theme keeps the icon-only tab row.
 	call_deferred("_refresh_layout")
@@ -238,7 +278,7 @@ func _bind_armies() -> void:
 		{"id": "power", "label": "攻 / 防", "kind": "text", "width": 78.0, "optional": true},
 		{"id": "morale", "label": "士气", "kind": "bar", "width": 112.0},
 		{"id": "supply", "label": "补给", "kind": "bar", "width": 112.0, "optional": true},
-		{"id": "actions", "label": "", "kind": "actions", "width": 68.0, "sortable": false},
+		{"id": "actions", "label": "", "kind": "actions", "width": 36.0, "sortable": false},
 	], "heads")
 	_convoy_table.empty_text = ""
 	_convoy_table.row_selected.connect(_on_convoy_selected)
@@ -267,6 +307,7 @@ func _bind_war() -> void:
 	_front_list.selectable = true
 	# 点战线 = 打开战线档案，镜头同时落到该扇区。
 	_front_list.row_selected.connect(_on_front_selected)
+	_front_command.bind_chart(_front_list)
 
 
 func _chapter_definitions() -> Array:
@@ -305,29 +346,30 @@ func _size_chapter_nav() -> void:
 # ── shell API (CountryPanel) ────────────────────────────────────────────
 
 func set_model(model: Dictionary) -> void:
-	_model = model if model != null else {}
-	_vm.configure(_model)
-	_last_refresh_ms = Time.get_ticks_msec()
+	if is_node_ready():
+		_army_caption.set_pressed_no_signal(false)
+		_training_caption.set_pressed_no_signal(false)
+	_pending_model = model if model != null else {}
+	_refresh_pending = true
 	_signatures.clear()
-	_refresh_now()
+	_flush_pending_refresh()
 
 
 func refresh_model(model: Dictionary) -> void:
-	_model = model if model != null else {}
-	_vm.configure(_model)
-	var now := Time.get_ticks_msec()
-	if now - _last_refresh_ms < LIVE_REFRESH_INTERVAL_MSEC:
-		if not _refresh_pending:
-			_refresh_pending = true
-			_refresh_timer.start(float(LIVE_REFRESH_INTERVAL_MSEC - (now - _last_refresh_ms)) / 1000.0)
+	# Coalesce complete publications. Event handlers keep using the model that
+	# produced the visible widgets until the next draw or chapter change.
+	_pending_model = model if model != null else {}
+	_refresh_pending = true
+	var elapsed := Time.get_ticks_msec() - _last_refresh_ms
+	if elapsed < LIVE_REFRESH_INTERVAL_MSEC and _refresh_timer != null:
+		if _refresh_timer.is_stopped():
+			_refresh_timer.start(float(LIVE_REFRESH_INTERVAL_MSEC - elapsed) / 1000.0)
 		return
-	_last_refresh_ms = now
-	_refresh_now()
+	_flush_pending_refresh()
 
 
 func set_compact(compact: bool) -> void:
 	_compact = compact or TouchUI.is_short_viewport()
-	_short = _compact or (size.y > 1.0 and size.y < SHORT_HEIGHT)
 	_apply_layout()
 
 
@@ -371,10 +413,90 @@ func select_chapter(chapter_id: String) -> void:
 	_viewport.scroll_vertical = int(_scroll_by_chapter.get(chapter_id, 0))
 
 
+func open_logistics(front: int) -> bool:
+	if not _vm.available():
+		return false
+	select_chapter("armies")
+	_viewport.scroll_vertical = 0
+	if front == 0:
+		return true
+	if not _reserve.focus_front(front):
+		return false
+	_scroll_to_supply.call_deferred(front)
+	return true
+
+
+func _scroll_to_supply(front: int) -> void:
+	if _chapter == "armies" and _reserve.is_visible_in_tree() and _reserve._selected() == front:
+		_viewport.ensure_control_visible(_reserve._fronts)
+
+
+func open_corps(id: int) -> bool:
+	for row in _vm.snapshot().get("corps", []):
+		if row.id == id and not row.closing:
+			select_chapter("corps")
+			_corps_page._select(id)
+			_viewport.scroll_vertical = 0
+			return true
+	return false
+
+
+func _deploy_corps(id: int) -> void:
+	_flush_pending_refresh()
+	if not _front_command.begin_deployment(_vm, id, _corps_page, open_front_command):
+		_flash("当前没有可用战线", true)
+
+
 func focus_army(army_handle: int) -> void:
 	_selected_army = army_handle
-	select_chapter("armies")
-	_refresh_now()
+	_army_caption.set_pressed_no_signal(true)
+	select_chapter("corps")
+	_viewport.ensure_control_visible.call_deferred(_army_caption)
+
+
+func _inspect_readiness(item: Dictionary) -> void:
+	match item.id:
+		"equipment":
+			_training_caption.set_pressed_no_signal(true)
+			select_chapter("forces")
+			_viewport.ensure_control_visible.call_deferred(_training_caption)
+		"morale": focus_army(_selected_army)
+		"supply": open_logistics(0)
+		_:
+			select_chapter("forces")
+			_viewport.scroll_vertical = 0
+
+
+## A map edge is transient. Never silently redirect a vanished front to the
+## first line in a war, or to a different war with a similar name.
+func open_front_command(war: int, front: int) -> bool:
+	if not _vm.available() or war <= 0 or front <= 0:
+		return false
+	for row in _vm.snapshot().get("fronts", []):
+		if row.war_id != war or row.front_id != front:
+			continue
+		_selected_war = war
+		select_chapter("war")
+		if _selected_war != war or not _front_command._lines.has(front):
+			return false
+		_front_command.focus(front)
+		# First open can reflow WarGrid after deferred calls. Resolve only the
+		# latest selection once, after container sorting, before drawing.
+		_front_scroll = [war, front]
+		if not RenderingServer.frame_pre_draw.is_connected(_scroll_to_front):
+			RenderingServer.frame_pre_draw.connect(_scroll_to_front, CONNECT_ONE_SHOT)
+		return true
+	return false
+
+
+func _scroll_to_front() -> void:
+	if _chapter == "war" and _front_command.is_visible_in_tree() \
+			and _front_scroll == [_selected_war, _front_command._id(_front_command._front)]:
+		# Align the command paper, not just the last button of its wrapping row.
+		var column := _viewport.get_node("PageColumn") as Control
+		var origin := column.get_global_transform().affine_inverse() * _front_command.global_position
+		_viewport.scroll_vertical = roundi(origin.y)
+	_front_scroll.clear()
 
 
 ## 外壳让面板跳到某场战争（例如从总览点「议和」）：切到战争章节即可。
@@ -389,12 +511,18 @@ func open_peace_for(war_id: int) -> void:
 func _flush_pending_refresh() -> void:
 	if not _refresh_pending:
 		return
-	_refresh_pending = false
-	_last_refresh_ms = Time.get_ticks_msec()
 	_refresh_now()
 
 
 func _refresh_now() -> void:
+	if _refresh_pending:
+		if _refresh_timer != null:
+			_refresh_timer.stop()
+		_refresh_pending = false
+		_last_refresh_ms = Time.get_ticks_msec()
+		_model = _pending_model
+		_pending_model = {}
+		_vm.configure(_model)
 	if not is_node_ready():
 		return
 	_apply_layout()
@@ -412,8 +540,13 @@ func _refresh_now() -> void:
 			_refresh_overview()
 		"forces":
 			_refresh_forces()
-		"armies":
+		"corps":
+			_corps_page.refresh(_vm)
 			_refresh_armies()
+		"armies":
+			_reserve.refresh(_vm)
+			_refresh_armies()
+			_reserve.place_convoys(%LogisticsGrid, %ArmiesPage)
 		"war":
 			_refresh_war()
 
@@ -429,7 +562,7 @@ func _apply_layout() -> void:
 	var kpi_cols := 2 if (size.x > 1.0 and size.x < 640.0) else 4
 	var themed := _chapter_nav.has_theme_stylebox("pressed", "PKChapterTab")
 	_size_chapter_nav()
-	var stamp := "%s|%s|%s|%d" % [narrow, themed, _short, kpi_cols]
+	var stamp := "%s|%s|%d" % [narrow, themed, kpi_cols]
 	if stamp == String(_signatures.get("__layout_stamp__", "")):
 		return
 	_signatures["__layout_stamp__"] = stamp
@@ -445,7 +578,7 @@ func _apply_layout() -> void:
 		_kpi_row.columns = kpi_cols
 		for card in _kpi_row.get_children():
 			(card as DossierKpiCard).show_divider = (card.get_index() % kpi_cols) < kpi_cols - 1
-	_shape_kpis()
+	_rescale_type()
 	warn_if_unbound()
 
 
@@ -453,7 +586,7 @@ func _apply_layout() -> void:
 ## session. A real session always has a generator; when it does not, every name
 ## and target list here would render a placeholder, so say so once.
 func warn_if_unbound() -> void:
-	if _summoned:
+	if _summoned or _model.is_empty():
 		return
 	if _vm.session_bound():
 		return
@@ -464,38 +597,6 @@ func warn_if_unbound() -> void:
 
 func session_bound() -> bool:
 	return _vm.session_bound()
-
-
-## The KPI band keeps DossierKpiCard's own heights (86 px, 54 px dense). It used
-## to force 66 px so the band would not clip at 720p, but the card draws its value
-## baseline at y=57 and its caption at y=h-8: at 66 those land on the same line and
-## the two strings overlap. The page column is a ScrollContainer, so the honest
-## height costs nothing but a scroll.
-func _shape_kpis() -> void:
-	_apply_kpi_density()
-	for card in _kpi_row.get_children():
-		var kpi := card as DossierKpiCard
-		if kpi.dense:
-			if kpi.custom_minimum_size.y < DossierKpiCard.DENSE_HEIGHT:
-				kpi.custom_minimum_size.y = DossierKpiCard.DENSE_HEIGHT
-			continue
-		if kpi.custom_minimum_size.y < DossierKpiCard.HEIGHT:
-			kpi.custom_minimum_size.y = DossierKpiCard.HEIGHT
-		if not kpi.caption.is_empty() and kpi.custom_minimum_size.y < 78.0:
-			push_warning("MilitaryWorkspace: KPI '%s' is %.0f px tall; value and "
-				% [kpi.title, kpi.custom_minimum_size.y]
-				+ "caption baselines collide below 78 px.")
-		kpi.queue_redraw()
-	_rescale_type()
-
-
-## Below 520px of workspace the band switches to DossierKpiCard's dense
-## single-line mode, exactly like the family summary band.
-func _apply_kpi_density() -> void:
-	for card in _kpi_row.get_children():
-		var kpi := card as DossierKpiCard
-		if kpi.dense != _short:
-			kpi.dense = _short
 
 
 ## Player-facing copy must not grow past its siblings: the KPI value, the target
@@ -510,10 +611,6 @@ func _rescale_type() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and is_node_ready():
-		var short := _compact or (size.y > 1.0 and size.y < SHORT_HEIGHT)
-		if short != _short:
-			_short = short
-			_signatures.erase("__layout_stamp__")
 		_apply_layout()
 	# The workspace also lives in galleries and tests that never call
 	# set_model; the tab row and the grid columns still have to be laid out.
@@ -531,22 +628,31 @@ func _changed(key: String, value) -> bool:
 
 # ── overview ────────────────────────────────────────────────────────────
 
+func _inspect_alert(country: int, war: int, front: int, code: String) -> void:
+	_flush_pending_refresh() # Revalidate the clicked identity against the newest alert list.
+	_alerts.route(self, country, war, front, code)
+
+
 func _refresh_overview() -> void:
+	_alerts.refresh(_vm.snapshot())
+	_digest.refresh(_vm.snapshot())
 	var data: Dictionary = _vm.build("overview")
 	var kpis: Array = data.get("kpis", [])
 	var cards := _kpi_row.get_children()
 	for index in range(cards.size()):
 		if index < kpis.size():
 			(cards[index] as DossierKpiCard).set_metric(kpis[index])
-	if _changed("overview_bars", [data.composition, data.deployment, data.spend]):
-		_composition_bar.set_segments("兵员构成", data.composition, String(data.composition_total))
+	if _changed("overview_bars", [data.composition, data.training_note, data.deployment, data.deployment_total, data.spend]):
+		_composition_bar.set_segments("兵员构成", data.composition, String(data.training_note))
 		_deployment_bar.set_segments("部署", data.deployment, String(data.deployment_total))
-		_spend_bar.set_segments("日军费构成（30 日均）", data.spend, String(data.spend_total), true)
+		_spend_bar.set_segments("军费分项（30 日均）", data.spend, "", true)
 
+	# Dense KPIs show only national totals. Keep actionable exceptions visible.
 	var insights: Array = data.insights
-	if insights.is_empty():
-		insights = [{"id": "ok", "text": "军备运转正常", "icon": "military.unit.line",
-			"accent": UITokens.DOSSIER_VERDIGRIS}]
+	var actions := {"equipment": "查看训练队列", "morale": "查看部队档案", "supply": "查看后勤"}
+	for item in insights:
+		item["action"] = actions.get(item.id, "查看动员")
+	%InsightNote.visible = not insights.is_empty()
 	if _changed("overview_insights", insights):
 		_overview_insights.set_items(insights)
 	var wars: Array = data.get("wars", [])
@@ -565,12 +671,15 @@ func _refresh_overview() -> void:
 func _on_kpi_input(event: InputEvent, target_chapter: String) -> void:
 	if event is InputEventMouseButton and event.pressed \
 			and event.button_index == MOUSE_BUTTON_LEFT:
-		select_chapter(target_chapter)
+		if target_chapter == "morale": focus_army(_selected_army)
+		elif target_chapter == "armies": open_logistics(0)
+		else: select_chapter(target_chapter)
 
 
 # ── forces ──────────────────────────────────────────────────────────────
 
 func _refresh_forces() -> void:
+	_mobilization.refresh(_vm)
 	_forces = ForceTarget.apply_pending_forces(self, _vm.build("forces"))
 	var snapshot_mode := int(_forces.get("target_mode", 0))
 	var raw := float(_forces.get("target_value", 0))
@@ -612,11 +721,14 @@ func _refresh_forces() -> void:
 		_apply_barracks(_forces.barracks)
 	var training: Array = _forces.get("training", [])
 	_training_card.visible = not training.is_empty()
-	_training_table.visible = not training.is_empty()
+	if training.is_empty(): _training_caption.set_pressed_no_signal(false)
+	_training_table.visible = _training_caption.button_pressed
 	_training_caption.visible = not training.is_empty()
 	(%ForcesGrid as GridContainer).columns = 1 if (_narrow or training.is_empty()) else 2
 	if not training.is_empty():
-		_training_caption.text = String(_forces.get("training_caption", ""))
+		var waiting := training.filter(func(row): return not row.ready).size()
+		_training_caption.text = ("▾  " if _training_table.visible else "▸  ") + String(_forces.training_caption) + (
+			"　%d 笔待装备" % waiting if waiting else "")
 	if _changed("training", _forces.training):
 		_apply_training(_forces.training)
 

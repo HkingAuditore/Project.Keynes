@@ -1,8 +1,16 @@
 extends "res://tests/runtime/background_daily_self_sufficiency_test.gd"
 
 const MILITARY_CHECKPOINT_DAYS := [20, 31, MilitaryScenario.TREATY_DAY + 1]
-const SLOTS := ["manual_1", "manual_2", "manual_3"]
+const SLOTS := ["manual_1", "manual_2", "manual_3", "autosave"]
 const RESULT_PREFIX := "BACKGROUND_MILITARY_REPLAY="
+
+
+func _checkpoint_days() -> Array:
+	return MILITARY_CHECKPOINT_DAYS
+
+
+func _replay_days() -> int:
+	return MilitaryScenario.DAYS
 
 
 func _run() -> void:
@@ -19,17 +27,47 @@ func _run() -> void:
 		_finish()
 		return
 	var direct := await _replay(0, 0, false)
-	var checkpoint := await _replay(0, 0, true)
+	var checkpoint: Array = []
+	if direct.size() == _replay_days():
+		checkpoint = await _replay(0, 0, true)
+	var complete: bool = direct.size() == _replay_days() and checkpoint.size() == _checkpoint_days()[-1]
 	_expect("checkpoint and direct runs match through the last save",
-		checkpoint == direct.slice(0, MILITARY_CHECKPOINT_DAYS[-1]))
-	for index in MILITARY_CHECKPOINT_DAYS.size():
-		var day: int = MILITARY_CHECKPOINT_DAYS[index]
+		complete and checkpoint == direct.slice(0, _checkpoint_days()[-1]))
+	if not complete:
+		_finish()
+		return
+	for index in _checkpoint_days().size():
+		var day: int = _checkpoint_days()[index]
 		var output := []
+		# Child workers open diagnostic CSVs in truncate mode. Never overwrite
+		# the parent's evidence or a prior checkpoint's trace.
+		var probe := OS.get_environment("PK_MILITARY_REPLAY_PROBE") == "1"
+		var cost_path := OS.get_environment("PK_ECONOMY_COST_CSV")
+		var had_cost_path := OS.has_environment("PK_ECONOMY_COST_CSV")
+		var full := OS.get_environment("PK_ECONOMY_COST_CSV_FULL")
+		var had_full := OS.has_environment("PK_ECONOMY_COST_CSV_FULL")
+		if not cost_path.is_empty():
+			OS.set_environment("PK_ECONOMY_COST_CSV", cost_path + ".resume-%d.csv" % day)
+		elif probe:
+			OS.set_environment("PK_ECONOMY_COST_CSV", directory.path_join(
+				"military-resume-%d.cost.csv" % day))
+		if probe:
+			OS.set_environment("PK_ECONOMY_COST_CSV_FULL", "1")
 		var status := OS.execute(OS.get_executable_path(), PackedStringArray([
 			"--headless", "--path", ProjectSettings.globalize_path("res://"),
 			"--log-file", directory.path_join("military-resume-%d.engine.log" % day),
 			"--script", get_script().resource_path, "--", "--resume", str(day), str(index),
 		]), output, true)
+		if probe or not cost_path.is_empty():
+			if had_cost_path:
+				OS.set_environment("PK_ECONOMY_COST_CSV", cost_path)
+			else:
+				OS.unset_environment("PK_ECONOMY_COST_CSV")
+		if probe:
+			if had_full:
+				OS.set_environment("PK_ECONOMY_COST_CSV_FULL", full)
+			else:
+				OS.unset_environment("PK_ECONOMY_COST_CSV_FULL")
 		var child_log := String(output[0]) if not output.is_empty() else ""
 		var log := FileAccess.open(directory.path_join("military-resume-%d.stdout.log" % day), FileAccess.WRITE)
 		log.store_string(child_log)
@@ -37,7 +75,7 @@ func _run() -> void:
 		var actual := ""
 		for line in child_log.split("\n"):
 			if line.begins_with(RESULT_PREFIX):
-				actual = line.trim_prefix(RESULT_PREFIX)
+				actual = line.trim_suffix("\r").trim_prefix(RESULT_PREFIX)
 		_expect("cold replay day %d matches every subsequent day including full PKMI" % day,
 			status == 0 and not actual.is_empty() and expected == actual)
 		if expected != actual:
@@ -89,9 +127,13 @@ func _replay(restored_day: int, slot_index: int, checkpoints: bool) -> Array:
 	return rows
 
 
+func _replay_scenario(host: WorldRuntimeHost, restored_day: int) -> MilitaryScenario:
+	return MilitaryScenario.new(host, _expect, restored_day)
+
+
 func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day: int,
 		slot_index: int, checkpoints: bool) -> Array:
-	var scenario := MilitaryScenario.new(host, _expect, restored_day)
+	var scenario := _replay_scenario(host, restored_day)
 	var rows: Array = []
 	if not await scenario.ready(MAX_SLICES_PER_DAY):
 		return rows
@@ -100,7 +142,7 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 		scenario._sequence = FileAccess.get_file_as_string(directory.path_join(
 			SLOTS[slot_index] + "-fixture-sequence.txt")).to_int()
 	clock.set_speed(SPEED)
-	var last: int = MILITARY_CHECKPOINT_DAYS[-1] if checkpoints else MilitaryScenario.DAYS
+	var last: int = _checkpoint_days()[-1] if checkpoints else MilitaryScenario.DAYS
 	for day in range(restored_day + 1, last + 1):
 		scenario.issue_for_day(day)
 		_publish_day(host, clock, day)
@@ -110,13 +152,22 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 			break
 		await scenario.collect_day(day, MAX_SLICES_PER_DAY)
 		var row := await _summary(host, scenario.ext, day)
-		row["pkmi"] = await _military_archive_hash(host)
+		var pkmi := await _military_archive_hash(host)
+		if pkmi.is_empty():
+			# The archive assertions already failed. Do not advance past an unresolved save.
+			break
+		row["pkmi"] = pkmi
 		rows.append(row)
-		var index := MILITARY_CHECKPOINT_DAYS.find(day)
+		var index := _checkpoint_days().find(day)
 		if checkpoints and index >= 0:
 			_check_checkpoint(host, scenario, day)
 			var slot: String = SLOTS[index]
-			var saved: Dictionary = await root.get_node("GameSave").request_manual_save(slot)
+			var service := root.get_node("GameSave")
+			var saved: Dictionary
+			if slot == "autosave":
+				saved = await service.request_autosave("military_checkpoint")
+			else:
+				saved = await service.request_manual_save(slot)
 			var saved_ok := bool(saved.get("ok", false))
 			_expect("military replay saves on day %d" % day, saved_ok)
 			if saved_ok:

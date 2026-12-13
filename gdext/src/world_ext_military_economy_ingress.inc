@@ -30,7 +30,9 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
             pre_lane_rows.push_back(static_cast<int32_t>(i));
             if (opcode == MECONOMY_CONVERT_COHORT || opcode == MECONOMY_ADD_POPULATION ||
                 opcode == EconomyApi::COMMAND_MILITARY_PROCUREMENT_DEMAND ||
-                opcode == EconomyApi::COMMAND_MILITARY_PURCHASE)
+                opcode == EconomyApi::COMMAND_MILITARY_PURCHASE ||
+                opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK ||
+                opcode == MECONOMY_TRANSFER_TO_COHORT)
                 pod_rows.push_back(static_cast<int32_t>(i));
         }
     }
@@ -122,8 +124,22 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 packet.request_id = stable_identity ? static_cast<uint64_t>(c.sequence)
                     : _military_pod_request++;
                 packet.opcode = c.opcode;
+                if (c.opcode == MECONOMY_ADD_POPULATION ||
+                    (is_army_lane_opcode(c.opcode) && c.opcode != MECONOMY_ARMY_LANE_PAY))
+                    packet.payload2 = EconomyApi::COMMAND_MILITARY_CONVERSION_RECEIPT;
                 packet.target_cohort = c.target_handle;
                 switch (c.opcode) {
+                case EconomyApi::COMMAND_MILITARY_PURCHASE_ACK:
+                    packet.payload0 = c.i64_0; // original request, NOT this ACK's id
+                    packet.payload1 = c.i64_1; // receipt kind
+                    break;
+                case MECONOMY_TRANSFER_TO_COHORT:
+                    // Owned opcode 1 only credits a cohort. Use the paired treasury path.
+                    packet.opcode = EconomyApi::COMMAND_MILITARY_GARRISON_PAY;
+                    packet.payload0 = c.i64_0;
+                    packet.payload1 = c.i64_1;
+                    packet.target_cell = c.i32_0;
+                    break;
                 case EconomyApi::COMMAND_MILITARY_PURCHASE:
                     // payload0 = qty (GOODS_SCALE), payload1 = cash ceiling
                     // (MONEY_SCALE), target_country = good, target_cell = market
@@ -148,7 +164,7 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 case MECONOMY_ARMY_EMBARK:
                 case MECONOMY_ARMY_DISEMBARK:
                     packet.payload0 = c.i64_0;        // heads
-                    packet.payload1 = c.i64_1;        // payload1 (unused for 30/31)
+                    packet.payload1 = c.i64_1;        // 31: 1 = lane death, 0 = return
                     packet.target_country = c.i32_1;        // soldier signature for the cell
                     packet.target_cell = c.i32_0;     // source / destination cell
                     break;
@@ -192,8 +208,22 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
             for (size_t k = 0; k < packets.size(); ++k) {
                 const auto &packet = packets[k];
                 const auto &command = commands[rows[k]];
+                if (packet.opcode == MECONOMY_CONVERT_COHORT ||
+                    packet.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY ||
+                    packet.opcode == MECONOMY_ADD_POPULATION || is_army_lane_opcode(packet.opcode)) {
+                    for (auto &row : pending) {
+                        if (row.authority != 2 || row.sequence != command.sequence) continue;
+                        row.request_id = static_cast<int64_t>(packet.request_id);
+                        row.opcode = packet.opcode;
+                        break;
+                    }
+                }
                 const bool tracked = _runtime_host->submit_economy_pod_command(packet, error);
                 const auto *terminal = _runtime_host->economy_pod_terminal(packet.request_id);
+                if (packet.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK && (!tracked || terminal)) {
+                    error = "military_ack_admission_failed";
+                    return false;
+                }
                 if (tracked && (!terminal || terminal->code == RuntimeEconomyCommandReceiptCode::Committed))
                     continue;
                 for (auto &row : pending) {

@@ -22605,8 +22605,8 @@
       "branch_successor_ids": [],
       "branch_successor_rationales": [],
       "building_unlock_review": {
-        "policy": "single",
-        "rationale": "本科技直接开放一座代表性生产设施。"
+        "policy": "paired",
+        "rationale": "设施与该节点的区域保障能力一同解锁。"
       },
       "content_effects": [
         {
@@ -22633,6 +22633,18 @@
           "status": "existing_binding",
           "subject": "building.classical_masonry_yard",
           "value": 1.0
+        },
+        {
+          "attribute": "construction_and_production_access",
+          "binding_kind": 2.0,
+          "display_name": "运输枢纽",
+          "id": "transport_hub",
+          "implementation": "BuildingProfile.technology_tags",
+          "kind": "building",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "building.transport_hub",
+          "value": 1.0
         }
       ],
       "cost_points": 36000.0,
@@ -22644,7 +22656,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "解锁物资：建筑构件；解锁建筑：石作工场；国内贸易容量 +16%；贸易速度 +15%；全国建设耗时 -6%；district_radius_bonus +3500%；商品「原木」产量 +8%",
+      "effect_summary": "解锁物资：建筑构件；解锁建筑：石作工场、运输枢纽；国内贸易容量 +16%；贸易速度 +15%；全国建设耗时 -6%；district_radius_bonus +3500%；商品「原木」产量 +8%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -22654,6 +22666,10 @@
         },
         {
           "id": "classical_masonry_yard",
+          "kind": 2.0
+        },
+        {
+          "id": "transport_hub",
           "kind": 2.0
         }
       ],
@@ -22800,6 +22816,10 @@
         {
           "id": "classical_masonry_yard",
           "name": "石作工场"
+        },
+        {
+          "id": "transport_hub",
+          "name": "运输枢纽"
         }
       ],
       "terminal_reason": "",
@@ -32000,10 +32020,23 @@
       "branch_successor_ids": [],
       "branch_successor_rationales": [],
       "building_unlock_review": {
-        "policy": "support_only",
-        "rationale": "本科技提供制度、能力或效率修正，不新增独立建筑壳体。"
+        "policy": "single",
+        "rationale": "设施与该节点的区域保障能力一同解锁。"
       },
-      "content_effects": [],
+      "content_effects": [
+        {
+          "attribute": "construction_and_production_access",
+          "binding_kind": 2.0,
+          "display_name": "军需仓库",
+          "id": "supply_warehouse",
+          "implementation": "BuildingProfile.technology_tags",
+          "kind": "building",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "building.supply_warehouse",
+          "value": 1.0
+        }
+      ],
       "cost_points": 46000.0,
       "display_name": "区域粮仓",
       "domain_id": "society",
@@ -32013,10 +32046,15 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "商品「熟制主食」产量 +4.9%；「主食加工」系列建筑产出 +8.4%；人口自然死亡率 -2.9%",
+      "effect_summary": "解锁建筑：军需仓库；商品「熟制主食」产量 +4.9%；「主食加工」系列建筑产出 +8.4%；人口自然死亡率 -2.9%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
-      "expected_bindings": [],
+      "expected_bindings": [
+        {
+          "id": "supply_warehouse",
+          "kind": 2.0
+        }
+      ],
       "hard_prerequisite_ids": [
         "tech.urban_food_supply",
         "tech.road_engineering"
@@ -32144,7 +32182,12 @@
         "route.institution.storage"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [],
+      "support_buildings": [
+        {
+          "id": "supply_warehouse",
+          "name": "军需仓库"
+        }
+      ],
       "terminal_reason": "区域粮仓是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -33970,7 +34013,7 @@
       "branch_successor_rationales": [],
       "building_unlock_review": {
         "policy": "paired",
-        "rationale": "本科技开放一组共享同一核心知识的生产设施。"
+        "rationale": "设施与该节点的区域保障能力一同解锁。"
       },
       "content_effects": [
         {
@@ -33984,6 +34027,18 @@
           "status": "existing_binding",
           "subject": "building.legion_fort",
           "value": 1.0
+        },
+        {
+          "attribute": "construction_and_production_access",
+          "binding_kind": 2.0,
+          "display_name": "区域供应站",
+          "id": "supply_station",
+          "implementation": "BuildingProfile.technology_tags",
+          "kind": "building",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "building.supply_station",
+          "value": 1.0
         }
       ],
       "cost_points": 46000.0,
@@ -33995,12 +34050,16 @@
         "status": "reviewed"
       },
       "effect_profile": "military",
-      "effect_summary": "解锁建筑：军团营寨；补给消耗 -30%；背水一战参数 +8%；商品「弓箭」产量 +8%",
+      "effect_summary": "解锁建筑：军团营寨、区域供应站；补给消耗 -30%；背水一战参数 +8%；商品「弓箭」产量 +8%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
         {
           "id": "legion_fort",
+          "kind": 2.0
+        },
+        {
+          "id": "supply_station",
           "kind": 2.0
         }
       ],
@@ -34121,6 +34180,10 @@
         {
           "id": "legion_fort",
           "name": "军团营寨"
+        },
+        {
+          "id": "supply_station",
+          "name": "区域供应站"
         }
       ],
       "terminal_reason": "",

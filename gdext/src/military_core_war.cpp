@@ -13,6 +13,7 @@
 #include "military_core_internal.h"
 
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <utility>
 
@@ -48,7 +49,23 @@ constexpr int64_t kReparationArrearsMultiple = 3;
 constexpr int64_t kWarScoreCapQ16 = 100 * MILITARY_Q16;
 constexpr int64_t kBfsExpansionCap = 512;
 
-int64_t mul_q(int64_t a, int64_t b) { return mul_div(a, b, MILITARY_Q16); }
+// Combat modifiers can exceed unity. Match the saturating MSVC wide divide
+// before narrowing the quotient on compilers with native 128-bit integers.
+int64_t combat_mul_div(int64_t a, int64_t b, int64_t divisor) {
+#if defined(_MSC_VER) && !defined(__clang__)
+    return mul_div(a, b, divisor);
+#else
+    const auto q = (__int128)a * b / divisor;
+    return q > INT64_MAX ? INT64_MAX : q < INT64_MIN ? INT64_MIN : int64_t(q);
+#endif
+}
+
+int64_t mul_q(int64_t a, int64_t b) { return combat_mul_div(a, b, MILITARY_Q16); }
+
+// Both terms are nonnegative. Never wrap a stronger force into a penalty.
+int64_t add_strength(int64_t a, int64_t b) {
+    return a + std::min(b, INT64_MAX - a);
+}
 
 int32_t clamp_q16_i32(int64_t v, int32_t lo, int32_t hi) {
     if (v < lo) return lo;
@@ -59,7 +76,7 @@ int32_t clamp_q16_i32(int64_t v, int32_t lo, int32_t hi) {
 bool army_live(const MilitaryArmyStore &s, int32_t slot) { return army_alive(s, slot); }
 
 // Fortification coefficient of a cell (sec 11.7).
-int32_t fort_q16(const MilitaryCore &core, int32_t cell) {
+int64_t fort_q16(const MilitaryCore &core, int32_t cell) {
     const MilitaryTerrainInput &t = core.terrain();
     int32_t tier_bonus = 0;
     if ((size_t)cell < t.settlement_tier.size()) {
@@ -71,7 +88,7 @@ int32_t fort_q16(const MilitaryCore &core, int32_t cell) {
             default: tier_bonus = 0; break;
         }
     }
-    int32_t fort = MILITARY_Q16 + tier_bonus;
+    int64_t fort = MILITARY_Q16 + tier_bonus;
     for (const MilitaryCellState &row : core.cell_states()) {
         if (row.cell != cell) continue;
         if (row.fort_tier < 0) break;
@@ -89,10 +106,10 @@ int32_t fort_q16(const MilitaryCore &core, int32_t cell) {
     return fort;
 }
 
-int32_t terrain_def_q16(const MilitaryCore &core, int32_t cell) {
+int64_t terrain_def_q16(const MilitaryCore &core, int32_t cell) {
     const MilitaryTerrainInput &t = core.terrain();
     const MilitaryCatalog &c = core.catalog();
-    int32_t def = MILITARY_Q16;
+    int64_t def = MILITARY_Q16;
     if ((size_t)cell < t.landform.size()) {
         const size_t lf = t.landform[(size_t)cell];
         if (lf < c.landform_def_q8.size() && c.landform_def_q8[lf] > 0) {
@@ -102,7 +119,7 @@ int32_t terrain_def_q16(const MilitaryCore &core, int32_t cell) {
     if ((size_t)cell < t.vegetation.size()) {
         const size_t v = t.vegetation[(size_t)cell];
         if (v < c.vegetation_def_q8.size() && c.vegetation_def_q8[v] > 0) {
-            def = (int32_t)mul_div(def, (int64_t)c.vegetation_def_q8[v] * 256, MILITARY_Q16);
+            def = mul_div(def, (int64_t)c.vegetation_def_q8[v] * 256, MILITARY_Q16);
         }
     }
     return def;
@@ -161,7 +178,10 @@ int64_t sum_lot_value(const MilitaryCore &core, size_t army_slot, bool attack) {
         const int64_t eq = lot_equip_factor_q16(type, core._lots.equip_quality_q8[s],
                                                 core._lots.kit_q16[s], core._lots.partial_equipment[s]);
         const int64_t per = attack ? type.attack_q16 : type.defense_q16;
-        sum += mul_q(mul_q(mul_q(core._lots.count[s], per), factor), eq);
+        // Keep force in Q16 through the odds calculation. In whole units
+        // every single-member lot at 0.5 strength used to contribute zero.
+        const int64_t unit_q16 = mul_q(mul_q(per, factor), eq);
+        if (unit_q16 > 0) sum += std::min(core._lots.count[s], (INT64_MAX - sum) / unit_q16) * unit_q16;
     });
     return sum;
 }
@@ -200,7 +220,8 @@ int64_t local_defence(const MilitaryCore &core, const MilitaryWorldDigest &diges
         if (type.era_index > era) continue;
         if (type.defense_q16 > best_defence_q16) best_defence_q16 = type.defense_q16;
     }
-    const int64_t base = mul_div(population, kLocalDefenceBp, 10000);
+    // Local resistance and deployed strength must use the same Q16 scale.
+    const int64_t base = combat_mul_div(population, int64_t(kLocalDefenceBp) * MILITARY_Q16, 10000);
     // v5: 民兵训练与筑城科技此前对城防毫无影响（两个 stat 从未被读取）。
     // 现在按控制国的 MSTAT_MILITIA / MSTAT_FORTIFICATION 各乘一次；
     // 没有相关科技时 stat_q16 返回 1.0，行为与改造前一致。
@@ -232,8 +253,8 @@ int32_t gauss_q16(uint64_t seed, uint64_t key, int64_t day, int32_t sigma_q16) {
 // Channel-B unit rules (sec 17.1). Each rule is a closed integer kernel driven by
 // country.military.rule.* parameters; there is no script evaluation.
 struct RuleFactor {
-    int32_t attack_q16 = MILITARY_Q16;
-    int32_t defense_q16 = MILITARY_Q16;
+    int64_t attack_q16 = MILITARY_Q16;
+    int64_t defense_q16 = MILITARY_Q16;
     uint8_t no_auto_disengage = 0;
 };
 
@@ -319,7 +340,7 @@ RuleFactor evaluate_rules(const MilitaryCore &core, const MilitaryWorldDigest &d
     const int32_t support = rule_param_q16(digest, slot, MSTAT_RULE_MUTUAL_SUPPORT);
     if (support > 0) {
         const int32_t count = support_armies_near(core, cell, slot, army);
-        factor.defense_q16 += (int32_t)mul_div(support, count, 1);
+        factor.defense_q16 += int64_t(support) * count;
     }
     // last_stand: cut off from supply, attack and defence, no auto-disengage.
     const int32_t last_stand = rule_param_q16(digest, slot, MSTAT_RULE_LAST_STAND);
@@ -403,6 +424,12 @@ int32_t MilitaryCore::next_war_id() {
 
 void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
     switch (cmd.op) {
+        case MCMD_WAR_SET_OBJECTIVE: {
+            if (war_aim_error(cmd)) return;
+            auto *war = find_war(int32_t(cmd.other));
+            war->aims[cmd.country == war->attacker_handle ? 0 : 1] = {uint8_t(cmd.count), cmd.value};
+            return;
+        }
         case MCMD_WAR_DECLARE_FORCED:
         case MCMD_WAR_DECLARE: {
             const int32_t attacker = country_slot_for_handle(cmd.country);
@@ -413,6 +440,8 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             if (cmd.op == MCMD_WAR_DECLARE && country_soldiers(attacker) <= 0)
                 return;
             MilitaryWar war;
+            if (war_aim_error(cmd)) return;
+            war.aims[0] = {uint8_t(cmd.count), cmd.value};
             war.id = next_war_id();
             war.attacker_slot = attacker;
             war.defender_slot = defender;
@@ -436,6 +465,7 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             MilitaryEvent event;
             event.day = day;
             event.type = MILITARY_EVENT_WAR_DECLARED;
+            event.war_id = war.id;
             event.payload_schema = 20;
             event.cell = -1;
             event.i0 = (uint64_t)(uint32_t)attacker;
@@ -446,6 +476,7 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
         }
         case MCMD_PEACE_PROPOSE:
         case MCMD_PEACE_RESPOND: {
+            if (peace_command_error(cmd)) return;
             MilitaryWar *war = find_war((int32_t)cmd.other);
             if (war == nullptr || !war->active) return;
             const int32_t proposer = country_slot_for_handle(cmd.country);
@@ -553,11 +584,10 @@ int64_t MilitaryCore::war_score(int32_t war_id, int32_t slot) const {
     if (war == nullptr || slot < 0) return 0;
     const int32_t sign = slot == war->attacker_slot ? 1 : -1;
     int64_t score = war->score_battle_q16 + war->score_annihilation_q16 + war->score_attrition_q16;
-    const int64_t our_losses = sign > 0 ? war->attacker_losses : war->defender_losses;
-    const int64_t their_losses = sign > 0 ? war->defender_losses : war->attacker_losses;
-    if (our_losses + their_losses > 0) {
-        score += mul_div((their_losses - our_losses) * 10 * MILITARY_Q16, 1,
-                         our_losses + their_losses);
+    // All components are attacker-relative until the final sign conversion.
+    const int64_t losses = war->attacker_losses + war->defender_losses;
+    if (losses > 0) {
+        score += mul_div(war->defender_losses - war->attacker_losses, 10 * MILITARY_Q16, losses);
     }
     score = clamp64(score, -kWarScoreCapQ16, kWarScoreCapQ16);
     return sign > 0 ? score : -score;

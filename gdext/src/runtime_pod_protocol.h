@@ -349,10 +349,12 @@ struct RuntimeDayRecord {
     bool annual_reward_pending = false;
 };
 
+struct RuntimeMilitaryFrame;
 struct RuntimeCommit {
     RuntimeCommitHeader header;
     std::vector<RuntimeCommandReceipt> receipts;
     std::shared_ptr<const RuntimeDayTail> day_tail;
+    std::shared_ptr<const RuntimeMilitaryFrame> military;
 };
 
 #include "runtime_pod_thread_report.h"

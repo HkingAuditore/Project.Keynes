@@ -33,8 +33,6 @@ var _wrap := 0.0
 var _uploaded_revision := -1
 var _cell_count := 0
 var _occupier := PackedInt32Array()
-var _cell_stamp := PackedInt32Array()
-var _stamp := 0
 var _occupied_count := 0
 var _stats := {"lut_uploads": 0, "occupied_cells": 0, "upload_bytes": 0, "last_upload_usec": 0}
 
@@ -105,10 +103,7 @@ func configure(map, map_index_atlas: Texture2D, lut_dims: Vector2i,
 	_material.set_shader_parameter("occupation_lut", _lut_tex)
 	if _occupier.size() != _cell_count:
 		_occupier.resize(_cell_count)
-		_occupier.fill(-1)
-		_cell_stamp.resize(_cell_count)
-		_cell_stamp.fill(0)
-	_uploaded_revision = -1
+	clear()
 
 
 func set_player_slot(slot: int) -> void:
@@ -122,7 +117,8 @@ func set_enabled(enabled: bool) -> void:
 
 
 func clear() -> void:
-	_stamp += 1
+	_occupier.fill(-1)
+	_stats["occupied_cells"] = 0
 	_uploaded_revision = -1
 	_occupied_count = 0
 	if _material != null:
@@ -151,13 +147,11 @@ func sync(control_revision: int, cells: PackedInt32Array, slots: PackedInt32Arra
 		return
 	var started := Time.get_ticks_usec()
 	_uploaded_revision = control_revision
-	_stamp += 1
 	var count := mini(cells.size(), slots.size())
 	var occupied := 0
-	# 1) 清掉上一轮仍标记的格子（stamp 复用，不分配）。
-	for i in _cell_count:
-		if _cell_stamp[i] == _stamp - 1:
-			_occupier[i] = -1
+	# Each changed revision is a complete sparse replacement. A native fill
+	# costs one pass and needs no per-cell epoch that can outlive its frame.
+	_occupier.fill(-1)
 	# 2) 写入这一轮的稀疏行。
 	for i in count:
 		var cell := cells[i]
@@ -167,7 +161,6 @@ func sync(control_revision: int, cells: PackedInt32Array, slots: PackedInt32Arra
 		if slot < 0:
 			continue
 		_occupier[cell] = slot
-		_cell_stamp[cell] = _stamp
 		occupied += 1
 	_occupied_count = occupied
 	if occupied == 0:

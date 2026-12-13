@@ -13,7 +13,6 @@ using godot::String;
 // Country opcodes the military bridge is allowed to submit. 23/24/27 are the
 // treaty opcodes the Country owner adds; 22/25/26 stay reserved for Country.
 constexpr int32_t MCOUNTRY_TRANSFER_TERRITORY = 3;
-constexpr int32_t MCOUNTRY_CONSUME_TREASURY_GOODS = 21;
 constexpr int32_t MCOUNTRY_TRANSFER_CASH = 23;
 constexpr int32_t MCOUNTRY_TRANSFER_GOODS = 24;
 constexpr int32_t MCOUNTRY_ANNEX = 27;

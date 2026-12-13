@@ -43,6 +43,7 @@ const SECTOR_MAX_CELLS := 128
 const SECTOR_MAX_SIDE_ARMIES := 24
 const Q16 := 65536.0
 
+var strategy_layer := preload("res://scripts/rendering/military_strategy_layer.gd").new()
 var occupation_layer: MilitaryOccupationLayer
 var area_layer: MilitaryAreaLayer
 var front_layer: MilitaryFrontLayer
@@ -72,6 +73,7 @@ var _wall_time := 0.0
 var _player_slot := -1
 var _last_control := -1
 var _last_front := -1
+var _last_front_status := -1
 var _last_army_sig := -1
 var _selected_army := 0
 var _feed_unavailable := false
@@ -84,6 +86,7 @@ var _layer_visibility := {
 	"front": true,
 	"battle": true,
 	"convoy": false,
+	"logistics": false,
 	"armies": true,
 	"route": true,
 }
@@ -102,6 +105,7 @@ func _ready() -> void:
 ## PlayerGame / 宿主在 world_ready 调用。幂等：重复调用只重绑数据。
 func configure(map, world, camera: Camera2D, clock: WorldClock, host) -> void:
 	_ensure_layers()
+	strategy_layer.reset()
 	_map = map
 	_world = world
 	_camera = camera
@@ -182,7 +186,7 @@ func layer_visibility() -> Dictionary:
 	return _layer_visibility.duplicate()
 
 
-func _apply_visibility() -> void:
+func _apply_visibility(polling := false) -> void:
 	var on := _enabled and _layers_enabled \
 		and _feed != null and bool(_feed.ok)
 	var ids := ["occupation", "area", "front", "battle", "convoy", "armies", "route"]
@@ -190,7 +194,15 @@ func _apply_visibility() -> void:
 	for index in range(layers.size()):
 		var layer = layers[index]
 		if layer != null and layer.has_method("set_enabled"):
-			layer.set_enabled(on and bool(_layer_visibility.get(ids[index], true)))
+			var show: bool = ids[index] == "front" if _layer_visibility.logistics else _layer_visibility[ids[index]]
+			layer.set_enabled(on and show)
+	strategy_layer.visible = on
+	if on:
+		strategy_layer.sync(self, _layer_visibility.armies, _layer_visibility.front, _layer_visibility.logistics)
+		var old_covered: Dictionary = token_layer.covered
+		token_layer.set_strategy(strategy_layer.labels, strategy_layer.covered, strategy_layer.single_heads)
+		if not polling and old_covered != strategy_layer.covered:
+			token_layer.set_armies(_feed)
 	if not on and convoy_layer != null:
 		convoy_layer.set_focus_cell(-1)
 
@@ -203,6 +215,7 @@ func _all_layers() -> Array:
 func _ensure_layers() -> void:
 	if token_layer != null:
 		return
+	add_child(strategy_layer)
 	var parent := self
 	for entry in LAYER_NODES:
 		var node_name: String = entry[0]
@@ -341,6 +354,9 @@ func _poll() -> void:
 		# fronts, battles, convoys or occupation hatches cannot remain on screen.
 		if not _feed_unavailable:
 			_feed_unavailable = true
+			strategy_layer.reset()
+			_front_edge_set.clear()
+			_front_set_revision = -1
 			_last_control = -1
 			_last_front = -1
 			_last_army_sig = -1
@@ -353,12 +369,11 @@ func _poll() -> void:
 		_apply_visibility()
 		return
 	_feed_unavailable = false
-	_apply_visibility()
+	_apply_visibility(true)
 	_feed.map_visible_hint = _map.visible_arr if _map != null else PackedByteArray()
 	var fog := _fog_enabled()
 	_feed.apply_fog(_map, fog)
 	_push_layers(fog)
-	_apply_visibility()
 
 
 func _fog_enabled() -> bool:
@@ -387,13 +402,18 @@ func _push_layers(fog: bool) -> void:
 	if front_layer != null and _feed.front_revision != _last_front:
 		_last_front = _feed.front_revision
 		# 战线只画两端至少一端可见的接触边；战线的位置本身是公开信息（交战线）。
-		front_layer.set_front_edges(_feed.front_edge_key, _feed.front_edge_progress)
+		front_layer.set_front_edges(_feed.front_edge_key, _feed.front_edge_progress,
+			_feed.front_side_a, _feed.front_side_b)
+		_last_front_status = _feed.front_status_revision
+	elif front_layer != null and _last_front_status != _feed.front_status_revision:
+		_last_front_status = _feed.front_status_revision
+		front_layer.set_front_progress(_feed.front_edge_progress, _feed.front_side_a, _feed.front_side_b)
 	if area_layer != null:
 		area_layer.set_area(_feed.selected_area_cells)
 	if battle_layer != null:
 		battle_layer.set_engagements(_feed.engagement_cell_a, _feed.engagement_cell_b,
 			_feed.engagement_progress, _feed.engagement_side, _feed.engagement_battle,
-			_feed.map_visible_hint, fog, _attacker_cells())
+			_feed.map_visible_hint, fog, _attacker_cells(), _feed.battle_lines(_map))
 	if convoy_layer != null:
 		if _host != null and _host.has_method("current_era_index"):
 			convoy_layer.set_era_index(int(_host.current_era_index()))
@@ -452,62 +472,41 @@ func set_selected_cell(cell: int) -> void:
 func hover_summary_for_cell(cell: int) -> Dictionary:
 	if not _configured or not _enabled or _feed == null or not bool(_feed.ok) or cell < 0:
 		return {}
-	var army_count := 0
-	var heads := 0
-	var own_armies := 0
-	var flags := 0
-	for row in _feed.army_count:
-		if int(_feed.army_cell[row]) != cell or int(_feed.army_visible[row]) == 0:
-			continue
-		army_count += 1
-		heads += int(_feed.army_headcount[row])
-		flags |= int(_feed.army_flags[row])
-		if _player_slot >= 0 and int(_feed.army_owner[row]) == _player_slot:
-			own_armies += 1
-	var in_battle := false
-	for i in int(_feed.engagement_count):
-		if int(_feed.engagement_cell_a[i]) == cell or int(_feed.engagement_cell_b[i]) == cell:
-			in_battle = true
-			break
-	var convoys := 0
-	for i in int(_feed.convoy_count):
-		if int(_feed.convoy_current[i]) == cell or int(_feed.convoy_dest[i]) == cell:
-			if _feed.cell_visible(int(_feed.convoy_current[i])):
-				convoys += 1
-	if army_count == 0 and not in_battle and convoys == 0:
-		return {}
-	return {
-		"revision": int(_feed.revision),
-		"army_count": army_count,
-		"heads": heads,
-		"own_armies": own_armies,
-		"flags": flags,
-		"in_battle": in_battle,
-		"convoys": convoys,
-	}
+	return _feed.hover_summary(cell)
+
+
+func select_corps(id: int) -> void:
+	strategy_layer.selected = id
+	_apply_visibility()
 
 
 ## ── 点击拾取（军务档案入口）──────────────────────────────────────────────
-## 优先级：部队棋子 → 战线边 → 空（交回地块选择）。
+## 优先级：军团与战线标识 → 部队棋子 → 战线边 → 空（交回地块选择）。
 ## 只在点击时调用；迷雾由 token_layer 的 army_visible 把关，战线位置视为公开。
 func pick_at_world(world: Vector2) -> Dictionary:
-	if not _configured or not _enabled or _map == null or _feed == null \
+	if not _configured or not _enabled or not _layers_enabled or _map == null or _feed == null \
 			or not bool(_feed.ok):
 		return {}
 	if not VisionSolver.displayed_fields_current(_map):
 		return {}
-	if token_layer != null:
+	var marker := strategy_layer.pick_at(world)
+	if not marker.is_empty():
+		return marker
+	if _layer_visibility.logistics:
+		var key: int = front_layer.pick_edge_at(world, _hex_size * PICK_EDGE_TOLERANCE_RATIO)
+		return {"kind": "supply_front", "edge": key} if key >= 0 else {}
+	if token_layer != null and _layer_visibility.armies:
 		var army: Dictionary = token_layer.pick_army_at(world)
 		var handle := int(army.get("handle", 0))
 		if handle != 0:
 			return {"kind": "army", "handle": handle,
 				"cell": int(army.get("cell", -1)), "row": int(army.get("row", -1))}
 	# 交战环拾取：直接点击地图交战进度环即可打开该战线/战斗详情。
-	if battle_layer != null and int(_feed.engagement_count) > 0:
+	if battle_layer != null and _layer_visibility.battle and int(_feed.engagement_count) > 0:
 		var battle_edge := _pick_battle_ring_edge(world)
 		if battle_edge >= 0:
 			return {"kind": "front", "edge": battle_edge, "cell": int(battle_edge) / 6}
-	if front_layer != null and int(_feed.front_edge_count) > 0:
+	if front_layer != null and _layer_visibility.front and int(_feed.front_edge_count) > 0:
 		var edge: int = front_layer.pick_edge_at(
 			world, _hex_size * PICK_EDGE_TOLERANCE_RATIO)
 		if edge >= 0:
@@ -524,7 +523,7 @@ func _pick_battle_ring_edge(world: Vector2) -> int:
 	var max_dist := _hex_size * 0.66
 	var best_dist := max_dist
 	var best_edge := -1
-	for i in int(_feed.engagement_count):
+	for i in battle_layer.drawn_rows:
 		var a := int(_feed.engagement_cell_a[i])
 		var b := int(_feed.engagement_cell_b[i])
 		var ca = _map.cell_at(a)
@@ -558,30 +557,11 @@ func army_anchor_world(handle: int) -> Vector2:
 
 ## 同格部队（军务档案的「同格部队」名录）。只返回当前可见的行。
 func armies_at_cell(cell: int) -> Array:
-	var out: Array = []
-	if _feed == null or not bool(_feed.ok) or cell < 0:
-		return out
-	for row in _feed.army_count:
-		if int(_feed.army_cell[row]) != cell:
-			continue
-		if int(_feed.army_visible[row]) == 0:
-			continue
-		out.append({
-			"handle": int(_feed.army_handle[row]),
-			"owner_slot": int(_feed.army_owner[row]),
-			"headcount": int(_feed.army_headcount[row]),
-			"cell": int(_feed.army_cell[row]),
-		})
-	return out
+	return _feed.armies_at_cell(cell) if _feed != null else []
 
 
 func army_cell(handle: int) -> int:
-	if _feed == null or not bool(_feed.ok) or handle == 0:
-		return -1
-	for row in _feed.army_count:
-		if int(_feed.army_handle[row]) == handle:
-			return int(_feed.army_cell[row])
-	return -1
+	return _feed.cell_for_army(handle) if _feed != null else -1
 
 
 func front_edge_anchor_world(edge_key: int) -> Vector2:
@@ -622,6 +602,9 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 	if neighbors.is_empty():
 		return {}
 	var owners: PackedInt32Array = _map.country_slot_arr
+	var focus_index := int(_front_edge_set[edge_key])
+	var has_identity: bool = focus_index < _feed.front_ids.size()
+	var front_id := int(_feed.front_ids[focus_index]) if has_identity else 0
 	var origin: int = int(edge_key) / 6
 	var queue := PackedInt32Array([origin])
 	var queue_cursor := 0
@@ -629,8 +612,7 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 	var seen_edges := {}
 	var cells := PackedInt32Array()
 	var keys := PackedInt32Array()
-	var progress := PackedFloat32Array()
-	var active := PackedByteArray()
+	var active_count := 0
 	while queue_cursor < queue.size() and keys.size() < max_edges \
 			and cells.size() < SECTOR_MAX_CELLS:
 		var cell: int = int(queue[queue_cursor])
@@ -651,12 +633,14 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 				continue
 			seen_edges[key] = true
 			var slot := int(_front_edge_set[key])
+			if has_identity and _feed.front_ids[slot] != front_id:
+				continue
 			var byte := 255
 			if slot >= 0 and slot < _feed.front_edge_progress.size():
 				byte = int(_feed.front_edge_progress[slot])
 			keys.append(key)
-			active.append(0 if byte == 255 else 1)
-			progress.append(0.0 if byte == 255 else float(byte) / 254.0)
+			if byte != 255:
+				active_count += 1
 			if not seen_cells.has(neighbor):
 				seen_cells[neighbor] = true
 				queue.append(neighbor)
@@ -686,12 +670,16 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 				"battle": i < _feed.engagement_battle.size() \
 					and int(_feed.engagement_battle[i]) != 0,
 			})
-	# 交战方：扇区格的归属。即使一侧此刻没有部队，界面也要能写出国名。
+	# 占领区的主权与控制权不同；有原生战线时不从格子猜测参战国。
 	var owner_slots := {}
-	for cell in cells:
-		var owner := _owner_of(owners, int(cell))
-		if owner >= 0:
-			owner_slots[owner] = true
+	if has_identity:
+		owner_slots[_feed.front_side_a[focus_index]] = true
+		owner_slots[_feed.front_side_b[focus_index]] = true
+	else:
+		for cell in cells:
+			var owner := _owner_of(owners, int(cell))
+			if owner >= 0:
+				owner_slots[owner] = true
 	var owner_rows := PackedInt32Array()
 	var owner_keys: Array = owner_slots.keys()
 	owner_keys.sort()
@@ -713,6 +701,8 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 		if not ring.has(int(_feed.army_cell[row])):
 			continue
 		var slot := int(_feed.army_owner[row])
+		if has_identity and not owner_slots.has(slot):
+			continue
 		var entry: Dictionary = sides.get(slot, {"slot": slot, "heads": 0,
 			"armies": 0, "handles": PackedInt64Array()})
 		entry["heads"] = int(entry["heads"]) + int(_feed.army_headcount[row])
@@ -724,21 +714,16 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 		sides[slot] = entry
 	var side_rows: Array = sides.values()
 	side_rows.sort_custom(func(a, b) -> bool: return int(a.heads) > int(b.heads))
-	var advance_total := 0.0
-	var advance_count := 0
-	for i in active.size():
-		if int(active[i]) == 0:
-			continue
-		advance_total += float(progress[i])
-		advance_count += 1
 	var focus_cell := int(cells[cells.size() / 2])
 	return {
 		"ok": true,
+		"published_day": _feed.published_day, "published_revision": _feed.published_revision,
+		"front_id": front_id,
+		"war_id": int(_feed.front_wars[focus_index]) if has_identity else -1,
 		"edge_key": int(edge_key),
 		"cells": cells,
 		"edge_count": keys.size(),
-		"active_count": advance_count,
-		"advance": (advance_total / float(advance_count)) if advance_count > 0 else -1.0,
+		"active_count": active_count,
 		"engagements": engagements,
 		"sides": side_rows,
 		"owners": owner_rows,

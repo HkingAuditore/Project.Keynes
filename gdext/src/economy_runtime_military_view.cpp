@@ -49,8 +49,25 @@ int32_t NativeEconomyRuntime::military_soldier_profession() {
     return _soldier_profession_id;
 }
 
+void NativeEconomyRuntime::military_read_fiscal_view(EconomyMilitaryCellView &out) const {
+    out.fiscal_handles.clear();
+    out.tax_received.clear();
+    if (!_bootstrapped) return;
+    out.fiscal_handles.assign(_epoch_country_handles.begin(), _epoch_country_handles.end());
+    out.tax_received.assign(out.fiscal_handles.size(), 0);
+    constexpr size_t kinds = CountryApi::TAX_KIND_COUNT;
+    for (size_t slot = 0; slot < out.fiscal_handles.size(); ++slot) {
+        auto &total = out.tax_received[slot];
+        for (size_t kind = 0; kind < kinds; ++kind) {
+            const size_t lane = slot * kinds + kind;
+            if (lane >= _fiscal_cumulative_collected.size()) break;
+            total += std::clamp<int64_t>(_fiscal_cumulative_collected[lane], 0, INT64_MAX - total);
+        }
+    }
+}
+
 void NativeEconomyRuntime::military_read_cell_view(
-        MilitaryCellView &out, int32_t good_count) const {
+        EconomyMilitaryCellView &out, int32_t good_count) const {
     (void)good_count;  // reserved: per-good head lanes are not needed by v1
     const int32_t cells = std::max(0, cell_count());
     const size_t want = static_cast<size_t>(cells);
@@ -59,7 +76,6 @@ void NativeEconomyRuntime::military_read_cell_view(
     out.soldiers.assign(want, 0);
     out.has_merchant.assign(want, 0);
     if (!_bootstrapped || cells <= 0) return;
-
     const int32_t soldier_profession = _soldier_profession_id;
     const int32_t unemployed_profession = _unemployed_profession_id;
     const int32_t merchant_profession = _merchant_profession_id;
@@ -388,9 +404,34 @@ int64_t NativeEconomyRuntime::military_collect_cash(int64_t country_handle,
     return port.resolve_cash(port.collect_intent(country_handle, reserved, -1, -1));
 }
 
+void NativeEconomyRuntime::record_personnel_receipt(int64_t request, int32_t opcode,
+        int64_t actual, int64_t limit, int32_t fragments) {
+    Command result;
+    result.opcode = COMMAND_MILITARY_CONVERSION_RECEIPT;
+    result.sequence = request;
+    result.effective_day = _epoch_active ? _sample_day : std::max<int64_t>(0, _current_day.get());
+    result.i32_0 = opcode;
+    result.i32_1 = fragments;
+    result.i64_0 = actual;
+    result.i64_1 = limit;
+    _pending_commands.push_back(result);
+}
+
+bool NativeEconomyRuntime::military_personnel_receipt(int64_t request, int32_t opcode, int64_t &heads) const {
+    for (const Command &row : _pending_commands) {
+        if (row.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT && row.sequence == request &&
+            row.i32_0 == opcode && row.i32_1 == 0 && row.effective_day <= _last_committed_day.get()) {
+            heads = row.i64_0;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool NativeEconomyRuntime::military_purchase_receipt(int64_t sequence, int64_t &quantity, int64_t &cash) const {
     for (const Command &row : _pending_commands) {
         if (row.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT && row.sequence == sequence &&
+            !(row.i32_0 == -1 && row.i32_1 == -1) &&
             row.effective_day <= _last_committed_day.get()) {
             quantity = row.i64_0; cash = row.i64_1; return true;
         }
@@ -407,6 +448,7 @@ int32_t NativeEconomyRuntime::military_queued_commands_through(int64_t day) cons
     int32_t count = 0;
     for (const Command &command : _pending_commands) {
         if (command.opcode != COMMAND_MILITARY_PROCUREMENT_DEMAND && command.opcode != COMMAND_MILITARY_PURCHASE_RECEIPT &&
+            command.opcode != COMMAND_MILITARY_CONVERSION_RECEIPT &&
             command.effective_day <= day) ++count;
     }
     return count;

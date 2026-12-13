@@ -13,16 +13,30 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         close_engagement(index);
         return;
     }
+    // Pick a living participant at the origin BEFORE changing control. The
+    // nominal leader may have lost its last member in this day's replay.
+    int32_t best = -1;
+    if (from_cell == e.attacker_side_cell) {
+        for (int slot = _cell_head[from_cell]; slot >= 0; slot = _armies.next_in_cell[slot]) {
+            if (!_armies.active[slot] || _armies.owner_slot[slot] != attacker ||
+                _armies.engagement[slot] != index || _armies.cached_headcount[slot] <= 0) continue;
+            if (best < 0 || _armies.organization_q16[slot] > _armies.organization_q16[best] ||
+                (_armies.organization_q16[slot] == _armies.organization_q16[best] &&
+                 army_handle(slot) < army_handle(best))) best = slot;
+        }
+    }
     const int32_t previous = effective_controller(*this, digest, target);
-    // sec 11.2/sec 11.6.1: control change goes as a Country SET_CELL_CONTROL intent.
+    if (best < 0 || previous == attacker) {
+        close_engagement(index);
+        return;
+    }
+    // Occupation changes Military control only. Sovereignty requires a signed treaty.
     MilitaryIntent control;
-    control.kind = MILITARY_INTENT_TRANSFER_TERRITORY;
+    control.kind = MILITARY_INTENT_CONTROL_OBSERVED;
     control.cell = target;
     control.country_a = country_handle_for_slot(previous >= 0 ? previous : attacker);
     control.country_b = country_handle_for_slot(attacker);
-    control.count = 0;          // 0 = control change, >0 = cession
-    control.amount = 0;
-    control.source_id = 0;
+    control.source_id = e.war_id;
     out.push_back(control);
     ++_report.intents_emitted;
     set_controller(target, attacker);
@@ -31,6 +45,7 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         MilitaryEvent event;
         event.day = digest.day;
         event.type = MILITARY_EVENT_CELL_CONTROL_CHANGED;
+        event.war_id = e.war_id;
         event.payload_schema = 22;
         event.cell = target;
         event.i0 = (uint64_t)(uint32_t)(attacker >= 0 ? attacker : 0);
@@ -64,33 +79,19 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
     for (int32_t other : defenders) {
         retreat_or_annihilate(other, target, attacker, digest, out);
     }
-    // The best-organised attacker occupies the cell (sec 11.6.5).
-    int32_t best = -1;
-    for (int32_t other = _cell_head[(size_t)target]; other >= 0;
-         other = _armies.next_in_cell[(size_t)other]) {
-        if (!_armies.active[(size_t)other]) continue;
-        if (_armies.owner_slot[(size_t)other] != attacker) continue;
-        if (best < 0 || _armies.organization_q16[(size_t)other] >
-                            _armies.organization_q16[(size_t)best]) {
-            best = other;
-        }
+    index_remove(best);
+    _armies.prev_cell[(size_t)best] = from_cell;
+    _armies.cell[(size_t)best] = target;
+    _armies.moved_day[(size_t)best] = digest.day;
+    _armies.path_len[(size_t)best] = 0;
+    _armies.path_cursor[(size_t)best] = 0;
+    if (exploration_is_live_for_army(best)) {
+        record_exploration_trail(best, _armies.owner_slot[(size_t)best], target);
+        pause_exploration_for_battle(best);
+    } else {
+        _armies.mission[best] = _armies.area_id[best] >= 0 ? MILITARY_MISSION_AREA_CONTROL : MILITARY_MISSION_NONE;
     }
-    if (best < 0 && army_live(_armies, e.attacker_slot)) best = e.attacker_slot;
-    if (best >= 0) {
-        index_remove(best);
-        _armies.prev_cell[(size_t)best] = from_cell;
-        _armies.cell[(size_t)best] = target;
-        _armies.moved_day[(size_t)best] = digest.day;
-        _armies.path_len[(size_t)best] = 0;
-        _armies.path_cursor[(size_t)best] = 0;
-        if (exploration_is_live_for_army(best)) {
-            record_exploration_trail(best, _armies.owner_slot[(size_t)best], target);
-            pause_exploration_for_battle(best);
-        } else {
-            _armies.mission[(size_t)best] = (uint8_t)MILITARY_MISSION_NONE;
-        }
-        index_insert(best, target);
-    }
+    index_insert(best, target);
     // Garrison soldiers of the previous owner fall back with the retreating
     // armies (sec 11.6.4); their cohorts stay Economy-owned at the home cell.
     if (previous >= 0 && previous != attacker) {
@@ -149,9 +150,7 @@ void MilitaryCore::retreat_or_annihilate(int32_t army, int32_t from_cell, int32_
         // Army personnel lane (army-personnel contract §2.1): the formation's
         // people live in an Economy lane row, not in the home cell's soldier
         // cohort, so the lane must be released here or it keeps ghosts forever.
-        // One helper emits both rows in batch order: the whole lane returns to the
-        // death cell (opcode 31) and the casualty kills the 40% there. Economy
-        // clamps each row to what it holds, so no head is counted twice.
+        // Debit the dead from the lane before returning only the survivors.
         const int64_t dead = mul_div(heads, 4, 10);
         emit_army_personnel_loss(army, from_cell, heads, dead, out);
         if (dead > 0) {
@@ -189,18 +188,19 @@ void MilitaryCore::retreat_or_annihilate(int32_t army, int32_t from_cell, int32_
                 victor_army = other;
                 break;
             }
-            transfer_stock((uint8_t)MILITARY_LOT_ARMY, army, victor_army, victor);
+            if (victor_army >= 0) handover_army_stock(army, MILITARY_LOT_ARMY, victor_army, victor);
+            else handover_army_stock(army, MILITARY_LOT_GARRISON, from_cell, victor);
         }
         MilitaryEvent event;
         event.day = digest.day;
         event.type = MILITARY_EVENT_ARMY_DESTROYED;
+        event.war_id = war_between(victor, owner);
         event.payload_schema = 21;
         event.cell = from_cell;
         event.i0 = (uint64_t)(uint32_t)(victor >= 0 ? victor : 0);
         event.i1 = (uint64_t)(uint32_t)(owner >= 0 ? owner : 0);
         event.value = heads;
         push_event(event);
-        stock_clear_holder((uint8_t)MILITARY_LOT_ARMY, army);
         destroy_army(army);
         return;
     }
@@ -216,7 +216,7 @@ void MilitaryCore::retreat_or_annihilate(int32_t army, int32_t from_cell, int32_
         record_exploration_trail(army, _armies.owner_slot[(size_t)army], refuge);
         pause_exploration_for_battle(army);
     } else {
-        _armies.mission[(size_t)army] = (uint8_t)MILITARY_MISSION_NONE;
+        _armies.mission[army] = _armies.area_id[army] >= 0 ? MILITARY_MISSION_AREA_CONTROL : MILITARY_MISSION_NONE;
     }
     _armies.organization_q16[(size_t)army] = clamp_q16_i32(
         (int64_t)_armies.organization_q16[(size_t)army] - kOrgLossCaptureQ16, 0, MILITARY_Q16);
@@ -293,25 +293,4 @@ void MilitaryCore::transfer_garrison_owner(int32_t cell, int32_t from, int32_t t
         if (from >= 0 && _lots.country_slot[(size_t)i] != from) return;
         _lots.country_slot[(size_t)i] = to;
     });
-}
-
-void MilitaryCore::transfer_stock(uint8_t holder_kind, int32_t from_holder, int32_t to_holder,
-                                  int32_t to_country) {
-    if (to_holder < 0) {
-        stock_clear_holder(holder_kind, from_holder);
-        return;
-    }
-    // Copy into a scratch list first: stock_add may reallocate _stocks.
-    static thread_local std::vector<MilitaryStockRow> rows;
-    rows.clear();
-    for (const MilitaryStockRow &row : _stocks) {
-        if (row.holder_kind != holder_kind) continue;
-        if (row.holder != from_holder) continue;
-        if (row.qty <= 0) continue;
-        rows.push_back(row);
-    }
-    for (const MilitaryStockRow &row : rows) {
-        stock_add(holder_kind, to_holder, to_country, row.good, row.qty);
-    }
-    stock_clear_holder(holder_kind, from_holder);
 }

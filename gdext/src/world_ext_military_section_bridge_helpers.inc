@@ -7,7 +7,7 @@ constexpr int64_t MILITARY_MONEY = MILITARY_MONEY_SCALE;
 constexpr int64_t MILITARY_GOODS = MILITARY_GOODS_SCALE;
 constexpr int32_t MILITARY_SUPPLY_CLASSES = MILITARY_MAX_SUPPLY_CLASSES;
 constexpr uint32_t kMilitaryBridgeMagic = 0x4d494c42u;  // "MILB"
-constexpr uint32_t kMilitaryBridgeWrapperVersion = 4u;
+constexpr uint32_t kMilitaryBridgeWrapperVersion = 6u; // casualties debit formation lanes, never cohorts
 
 int32_t q16_from_float(double value) {
     if (!std::isfinite(value)) return 0;
@@ -149,6 +149,21 @@ const MilitaryOpName kMilitaryOps[] = {
     {"policy.set_wage", MCMD_POLICY_SET_WAGE},
     {"policy.set_procurement", MCMD_POLICY_SET_PROCUREMENT},
     {"policy.set_budget", MCMD_POLICY_SET_BUDGET},
+    {"policy.set_reserve", MCMD_POLICY_SET_RESERVE},
+    {"set_mobilization", MCMD_SET_MOBILIZATION},
+    {"policy.set_transport", MCMD_POLICY_SET_TRANSPORT},
+    {"corps.create", MCMD_CORPS_CREATE},
+    {"corps.template", MCMD_CORPS_TEMPLATE},
+    {"corps.edit", MCMD_CORPS_EDIT},
+    {"corps.remove", MCMD_CORPS_REMOVE},
+    {"corps.apply_template", MCMD_CORPS_APPLY_TEMPLATE},
+    {"corps.deploy_batch", MCMD_CORPS_DEPLOY_BATCH},
+    {"corps.assign_front", MCMD_CORPS_ASSIGN_FRONT},
+    {"corps.recall", MCMD_CORPS_RECALL},
+    {"front.set_objective", MCMD_FRONT_SET_OBJECTIVE},
+    {"front.set_order", MCMD_FRONT_SET_ORDER},
+    {"front.set_supply_priority", MCMD_FRONT_SET_SUPPLY_PRIORITY},
+    {"scout.create", MCMD_SCOUT_CREATE},
     {"army.create", MCMD_ARMY_CREATE},
     {"army.station", MCMD_ARMY_STATION},
     {"army.transfer", MCMD_ARMY_TRANSFER},
@@ -163,6 +178,7 @@ const MilitaryOpName kMilitaryOps[] = {
     {"army.rename", MCMD_ARMY_RENAME},
     {"army.disband", MCMD_ARMY_DISBAND},
     {"army.explore", MCMD_ARMY_EXPLORE},
+    {"war.set_objective", MCMD_WAR_SET_OBJECTIVE},
     {"war.declare", MCMD_WAR_DECLARE},
     {"war.declare_forced", MCMD_WAR_DECLARE_FORCED},
     {"garrison.transfer_cell", MCMD_GARRISON_TRANSFER_CELL},
@@ -423,8 +439,12 @@ bool parse_catalog(const Dictionary &catalog, MilitaryCatalog &out, std::string 
             MilitaryStateBuilding building;
             building.id = dict_string(row, "id");
             building.economy_building_id = dict_i32(row, "economy_building_id", -1);
-            building.role = static_cast<uint8_t>(
-                std::clamp<int32_t>(dict_i32(row, "role", 0), 0, 2));
+            const int32_t role = dict_i32(row, "role", 0);
+            if (role < 0 || role > MILITARY_STATE_SUPPLY_STATION) {
+                error = "military_state_building_role_invalid";
+                return false;
+            }
+            building.role = static_cast<uint8_t>(role);
             building.tier = static_cast<int8_t>(
                 std::clamp<int32_t>(dict_i32(row, "tier", 0), 0, 7));
             building.unlock_bit = dict_i32(row, "unlock_bit", -1);
@@ -492,6 +512,28 @@ bool parse_catalog(const Dictionary &catalog, MilitaryCatalog &out, std::string 
     }
     out.unlock_count = static_cast<int32_t>(dict_i32_array(catalog, "unlock_tech_ids").size());
     out.economy_good_count = std::max(0, dict_i32(catalog, "economy_good_count", 0));
+    if (catalog.has("era_milestones")) {
+        out.era_milestones = dict_i32_array(catalog, "era_milestones");
+        auto ids = out.era_milestones;
+        std::sort(ids.begin(), ids.end());
+        if (ids.size() != 11 || ids.front() < 0 || std::adjacent_find(ids.begin(), ids.end()) != ids.end()) {
+            error = "military_bad_era_milestones"; return false;
+        }
+    }
+    if (catalog.has("mobilization_bp")) {
+        const Variant raw = catalog["mobilization_bp"];
+        if (raw.get_type() != Variant::PACKED_INT32_ARRAY) { error = "military_bad_mobilization"; return false; }
+        const PackedInt32Array bands = raw;
+        out.mobilization_bp.clear();
+        for (int i = 0; i < bands.size(); ++i) out.mobilization_bp.push_back(bands[i]);
+    }
+    if (catalog.has("reserve_days")) {
+        const Variant raw = catalog["reserve_days"];
+        if (raw.get_type() != Variant::PACKED_INT32_ARRAY) { error = "military_bad_reserve_days"; return false; }
+        const PackedInt32Array days = raw;
+        if (size_t(days.size()) != out.reserve_days.size()) { error = "military_bad_reserve_days"; return false; }
+        for (int i = 0; i < days.size(); ++i) out.reserve_days[i] = days[i];
+    }
     out.ration_need_per_head_q16 = std::max<int32_t>(
         1, q16_from_float(dict_f64(catalog, "ration_need_per_head", 1.0)));
     out.water_lake_bit = dict_i32(catalog, "water_lake_bit", -1);
@@ -509,7 +551,27 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         error = "military_command_op_missing";
         return false;
     }
-    const uint16_t op = op_from_name(String(row["op"]));
+    const String name = row["op"];
+    const bool fixture = name.begins_with("test.army.");
+    uint16_t op = op_from_name(fixture ? name.substr(5) : name);
+    if (fixture) {
+        // Explicit low-level lane fixtures, never a flag supplied by gameplay.
+        auto *os = OS::get_singleton();
+        auto *display = DisplayServer::get_singleton();
+        if (!os || !os->has_feature("editor") || !display || display->get_name() != "headless" ||
+            row.has("caller_sequence")) { error = "front_command_required"; return false; }
+        const auto args = os->get_cmdline_args();
+        bool test_script = false;
+        for (int64_t i = 1; i < args.size(); ++i)
+            if ((args[i - 1] == "--script" || args[i - 1] == "-s") &&
+                args[i].simplify_path().begins_with("res://tests/") && args[i].ends_with(".gd")) test_script = true;
+        if (!test_script) { error = "front_command_required"; return false; }
+    } else if (op >= MCMD_ARMY_CREATE && op <= MCMD_ARMY_EXPLORE) {
+        if (op == MCMD_ARMY_EXPLORE) op = MCMD_SCOUT_EXPLORE;
+        else if (op == MCMD_ARMY_STOP) op = MCMD_SCOUT_STOP;
+        else if (op == MCMD_ARMY_STATION) op = MCMD_SCOUT_STATION;
+        else { error = "front_command_required"; return false; }
+    }
     if (op == MCMD_NONE) {
         error = "military_command_op_unknown";
         return false;
@@ -524,8 +586,67 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         std::clamp(dict_i32(row, "radius", 0), 0, MILITARY_MAX_AREA_RADIUS);
     command.unit_from = dict_i32(row, "unit_from", -1);
     command.unit_to = dict_i32(row, "unit_to", -1);
+    if (op == MCMD_SET_MOBILIZATION && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
+        error = "command_bad_mobilization"; return false;
+    }
     command.count = dict_i64(row, "count", 0);
+    if (op == MCMD_POLICY_SET_TRANSPORT && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
+        error = "command_bad_transport_policy"; return false;
+    }
+    if (op == MCMD_POLICY_SET_RESERVE && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
+        error = "command_bad_reserve_policy"; return false;
+    }
     command.value = dict_i64(row, "value", 0);
+    if (military_corps_batch(op)) {
+        const bool edit = op == MCMD_CORPS_APPLY_TEMPLATE;
+        const char *key = edit ? "template_id" : "front_id";
+        if (!row.has(key) || row[key].get_type() != Variant::INT || !row.has("corps_ids") ||
+            row["corps_ids"].get_type() != Variant::PACKED_INT64_ARRAY || row.has("corps_id") ||
+            row.has(edit ? "front_id" : "template_id") || row.has("int_pairs") != edit ||
+            (edit && row["int_pairs"].get_type() != Variant::PACKED_INT32_ARRAY)) {
+            error = "corps_bad_batch"; return false;
+        }
+        command.other = uint64_t(dict_i64(row, key, 0));
+        command.longs = dict_i64_array(row, "corps_ids");
+        if (edit) command.ints = dict_i32_array(row, "int_pairs");
+        return true;
+    }
+    if ((op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) || op == MCMD_FRONT_SET_SUPPLY_PRIORITY || op == MCMD_FRONT_SET_OBJECTIVE) {
+        const char *field = op == MCMD_FRONT_SET_OBJECTIVE ? "objective" :
+            op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "priority" :
+            op == MCMD_FRONT_SET_ORDER ? "order" : "corps_id";
+        if (!row.has(field) || row[field].get_type() != Variant::INT ||
+            (op != MCMD_CORPS_RECALL && (!row.has("front_id") || row["front_id"].get_type() != Variant::INT))) {
+            error = "front_bad_arguments"; return false;
+        }
+        command.count = dict_i64(row, field, -1);
+        command.other = uint64_t(dict_i64(row, "front_id", 0));
+        return true;
+    }
+    if (op >= MCMD_CORPS_CREATE && op <= MCMD_CORPS_REMOVE) {
+        command.count = dict_i64(row, "priority", 1);
+        const String name = row.get("name", String());
+        if (name.length() > 48) { error = "corps_bad_name"; return false; }
+        for (int64_t i = 0; i < name.length(); ++i) command.longs.push_back(name[i]);
+        if (row.has("int_pairs") && row["int_pairs"].get_type() != Variant::PACKED_INT32_ARRAY) {
+            error = "corps_bad_quotas"; return false;
+        }
+        command.ints = dict_i32_array(row, "int_pairs");
+        return true;
+    }
+    if (op == MCMD_WAR_SET_OBJECTIVE || op == MCMD_WAR_DECLARE || op == MCMD_WAR_DECLARE_FORCED) {
+        if ((op == MCMD_WAR_SET_OBJECTIVE && !row.has("aim")) || !row.has("other") ||
+            row["other"].get_type() != Variant::INT || (row.has("aim") && row["aim"].get_type() != Variant::INT) ||
+            (row.has("aim_value") && row["aim_value"].get_type() != Variant::INT)) {
+            error = "war_bad_aim"; return false;
+        }
+        command.count = dict_i64(row, "aim", 0);
+        command.value = dict_i64(row, "aim_value", 0);
+        if ((command.count == MPEACE_CEDE_CELL || command.count == MPEACE_LUMP_SUM) && !row.has("aim_value")) {
+            error = "war_bad_aim"; return false;
+        }
+        return true;
+    }
     command.cells = dict_i32_array(row, "cells");
     // `units` arrives as Dictionary{dense unit id -> count}; the facade also
     // pre-normalizes it to `int_pairs` (unit, count) for cold callers.

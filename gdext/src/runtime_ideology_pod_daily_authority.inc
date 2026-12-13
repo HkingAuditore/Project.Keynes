@@ -45,6 +45,25 @@ bool RuntimeIdeologyPodAuthority::plan_day(
             _plan_ready = true;
             return true;
         }
+        // Retire only in the proposed snapshot, before accrual and ack dispatch.
+        // Queued commands retain their ordering and get a normal stale-handle
+        // rejection on their effective day. Late acks cannot revive the row.
+        for (size_t slot = 0; slot < state.countries.size(); ++slot) {
+            auto &row = state.countries[slot];
+            if (country.country_active[slot] || !row.handle) continue;
+            for (auto &receipt : state.receipts) {
+                if (receipt.country_handle != row.handle ||
+                    receipt.status != RuntimeIdeologyPodReceiptStatus::PENDING) continue;
+                receipt.status = RuntimeIdeologyPodReceiptStatus::REJECTED;
+                receipt.settled_day = day;
+                receipt.reason_code = 1;
+                receipt.reason_text = "ideology_country_retired";
+            }
+            auto &pending = state.pending_transitions;
+            pending.erase(std::remove_if(pending.begin(), pending.end(),
+                [slot](const auto &t) { return t.country_slot == slot; }), pending.end());
+            row = {};
+        }
         state.round_day = day;
         state.phase = RuntimeIdeologyPodPhase::PENDING_TRANSITIONS;
         state.pending_cursor = state.command_cursor = 0;

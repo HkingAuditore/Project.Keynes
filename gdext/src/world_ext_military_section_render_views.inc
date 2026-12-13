@@ -1,16 +1,20 @@
-Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
+#include "world_ext_military_section_strategy.inc"
+
+Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision, int64_t observer_slot) {
     if (!_military) {
         Dictionary out = military_unavailable();
         out["available"] = false;
         out["revision"] = after_revision;
         return out;
     }
-    const auto published = military_executor_active() ? _military->read() : nullptr;
-    const auto frame = published ? published->view : read_military_core();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const auto &published = inspection.published;
+    const MilitaryCore *core = inspection.core;
     int64_t revision = _military_render_selection_revision +
         (published ? published->revision : _military->_military_render_revision);
-    const MilitaryCore *core = frame.get();
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["available"] = true;
     out["revision"] = revision;
@@ -232,7 +236,7 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
         e_a[e_lane] = e.cell_a;
         e_b[e_lane] = e.cell_b;
         e_progress[e_lane] = e.progress_q16;
-        e_attacker[e_lane] = e.attacker_slot;
+        e_attacker[e_lane] = engagement_attacker_country(*core, e);
         e_attacker_cell[e_lane] = e.attacker_side_cell >= 0 ? e.attacker_side_cell : e.cell_a;
         e_battle[e_lane] = e.days_since_battle == 0 ? 1 : 0;
         ++e_lane;
@@ -260,22 +264,7 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
     for (const MilitaryShipment &s : shipments) {
         if (s.qty <= 0) continue;
         c_current[c_lane] = s.current_cell;
-        int32_t dest_cell = -1;
-        if (s.dest_kind == MILITARY_LOT_GARRISON) {
-            dest_cell = s.dest;
-        } else if (s.dest_kind == MILITARY_LOT_ARMY) {
-            int32_t a_slot = -1;
-            if (core->resolve_army(s.dest_handle, a_slot)) {
-                dest_cell = armies.cell[static_cast<size_t>(a_slot)];
-            } else if (s.dest >= 0 && static_cast<size_t>(s.dest) < armies.active.size() &&
-                       armies.active[static_cast<size_t>(s.dest)] != 0) {
-                dest_cell = armies.cell[static_cast<size_t>(s.dest)];
-            }
-        } else if (s.dest_kind == MILITARY_LOT_MAINTENANCE && s.dest >= 0) {
-            const int32_t cid = s.dest / MILITARY_MAINT_HOLDER_STRIDE;
-            if (cid < core->terrain().cell_count) dest_cell = cid;
-        }
-        c_dest[c_lane] = dest_cell;
+        c_dest[c_lane] = shipment_dest_cell(*core, s);
         c_country[c_lane] = s.country_slot;
         // Risk proxy: stretch of contested route already covered.
         c_risk[c_lane] = std::clamp<int32_t>(s.route_cost_q16, 0, MILITARY_Q * 4);
@@ -298,36 +287,9 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
     }
     out["controller_cells"] = controller_cells;
     out["controller_slots"] = controller_slots;
-    // ---- front edges (key = cell*6 + dir) ----
-    // Progress byte: 255 for a quiet front; when an active engagement sits on
-    // the edge, its progress_q16 (attacker perspective) mapped to 0..254.
-    const std::vector<uint32_t> &front = core->front_edges();
-    const std::vector<int32_t> &neighbors = core->terrain().neighbors;
-    PackedInt32Array front_edges;
-    PackedByteArray front_progress;
-    front_edges.resize(static_cast<int64_t>(front.size()));
-    front_progress.resize(static_cast<int64_t>(front.size()));
-    for (int64_t i = 0; i < front_edges.size(); ++i) {
-        const uint32_t key = front[static_cast<size_t>(i)];
-        front_edges[i] = static_cast<int32_t>(key);
-        uint8_t progress = 255;
-        const int32_t cell_x = static_cast<int32_t>(key / 6u);
-        const size_t neighbor_index = static_cast<size_t>(key);
-        const int32_t cell_y = neighbor_index < neighbors.size() ? neighbors[neighbor_index] : -1;
-        if (cell_y >= 0 && engagement_count > 0) {
-            const int32_t lo = std::min(cell_x, cell_y);
-            const int32_t hi = std::max(cell_x, cell_y);
-            for (const MilitaryEngagement &e : engagements) {
-                if (!e.active || e.cell_a != lo || e.cell_b != hi) continue;
-                const int64_t q = std::clamp<int64_t>(e.progress_q16, 0, MILITARY_Q);
-                progress = static_cast<uint8_t>((q * 254) / MILITARY_Q);
-                break;
-            }
-        }
-        front_progress[i] = progress;
-    }
-    out["front_edges"] = front_edges;
-    out["front_progress"] = front_progress;
+    publish_military_contacts(*core, out);
+    if (observer_slot >= 0 && observer_slot <= INT32_MAX)
+        publish_military_strategy(*core, int32_t(observer_slot), out);
     // ---- selection (set_military_render_selection) ----
     PackedInt32Array area_cells, path_cells;
     int64_t selected = 0;
@@ -359,12 +321,17 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
 
 Dictionary DCWorldExt::set_military_render_selection(int64_t army) {
     if (!_military) return military_unavailable();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const auto &published = inspection.published;
+    const MilitaryCore *core = inspection.core;
     if (army != 0) {
         int32_t slot = -1;
-        if (!read_military_core()->resolve_army(static_cast<uint64_t>(army), slot))
+        if (!core->resolve_army(static_cast<uint64_t>(army), slot))
             return military_fail("military_army_unknown");
     }
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["selected_army"] = army;
     out["changed"] = army != _military_render_selected_army;
@@ -372,7 +339,7 @@ Dictionary DCWorldExt::set_military_render_selection(int64_t army) {
         _military_render_selected_army = army;
         ++_military_render_selection_revision;  // the feed rebuilds on revision change
     }
-    const auto published = military_executor_active() ? _military->read() : nullptr;
+
     out["revision"] = _military_render_selection_revision +
         (published ? published->revision : _military->_military_render_revision);
     return out;
@@ -380,8 +347,9 @@ Dictionary DCWorldExt::set_military_render_selection(int64_t army) {
 
 Dictionary DCWorldExt::get_military_control_snapshot() const {
     if (!_military) return military_unavailable();
-    const auto frame = read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const MilitaryCore *core = inspection.core;
     const std::vector<int32_t> &controllers = core->cell_controller();
     PackedInt32Array cells, slots;
     for (size_t i = 0; i < controllers.size(); ++i) {
@@ -390,6 +358,7 @@ Dictionary DCWorldExt::get_military_control_snapshot() const {
         slots.push_back(controllers[i]);
     }
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["revision"] = static_cast<int64_t>(core->control_revision());
     out["cells"] = cells;

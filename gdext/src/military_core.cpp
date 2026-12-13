@@ -1,29 +1,9 @@
 // MilitaryCore main TU: catalog, lifecycle, day orchestration and state hash.
 // Store, commands, personnel and payroll implementations live in sibling TUs.
 //
-// ---------------------------------------------------------------------------
-// PERSONNEL MODEL (v1, deliberate simplification - documented, not a TODO)
-// ---------------------------------------------------------------------------
-// Soldiers stay Economy-owned `(cell, soldier|*)` cohorts at their HOME cell
-// for their whole service: Economy keeps consuming the soldier household
-// there, and Military only books MILITARY_INTENT_ENLIST / LEVY / DISCHARGE /
-// CASUALTY / PAY_WAGES against that cell. A Military lot living in an army is
-// the ACCOUNTING view of those people (who is trained, with what equipment,
-// where the formation stands); marching an army moves lots and never moves the
-// Economy cohort. Accepted consequences:
-//   * soldiers of an army still count as `present` at their home garrison, so
-//     that barracks keeps its quota suppressed while the field army is away;
-//   * wages/consumption settle at the home cell, so a field army has no
-//     per-army guest consumption of its own;
-//   * casualties are reported to the home cell (one CASUALTY intent per
-//     origin cell) instead of an ArmyPersonnelStore lane.
-// Other systems book Military lots for armies because they are the same heads;
-// v1 never emits an Economy command that moves a soldier cohort between cells.
-//
-// Stage commands have no bridge opcode in the contract (military_core.h has no
-// ARMY_EMBARK / ARMY_DISEMBARK), so army.create/station are pure lot transfers
-// here and the bridge needs no cohort command for them.
-// ---------------------------------------------------------------------------
+// Garrison personnel live in Economy cohorts. Embarked people and cash live
+// in generation-qualified Economy lanes; military lots describe their service.
+// Only living returnees rejoin a cohort. Casualties debit the named lane.
 
 #include "military_core.h"
 #include "military_core_internal.h"
@@ -35,6 +15,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <tuple>
 #include <string>
 #include <utility>
 
@@ -44,7 +26,7 @@ namespace {
 
 using namespace mil;
 
-constexpr int64_t kRecruitCheckPeriod = 5;    // quota re-freeze cadence ("sample day")
+constexpr int64_t kRecruitCheckPeriod = MILITARY_RECRUIT_PERIOD;    // quota re-freeze cadence ("sample day")
 constexpr int64_t kUpkeepPeriod = 5;          // state-building upkeep/disrepair cadence
 
 template <typename T>
@@ -321,9 +303,12 @@ uint64_t catalog_hash(const MilitaryCatalog &c) {
         for (int32_t g : c.supply_goods[k]) h = mix_scalar<int32_t>(h, g);
         for (int32_t y : c.supply_yield_q16[k]) h = mix_scalar<int32_t>(h, y);
     }
+    for (auto bp : c.mobilization_bp) h = mix_scalar<int32_t>(h, bp);
+    for (auto days : c.reserve_days) h = mix_scalar<int32_t>(h, days);
     h = mix_scalar<int32_t>(h, c.ration_need_per_head_q16);
     h = mix_scalar<int32_t>(h, c.economy_good_count);
     h = mix_scalar<int32_t>(h, c.unlock_count);
+    for (auto tech : c.era_milestones) h = mix_scalar<int32_t>(h, tech);
     for (int16_t v : c.landform_flat) h = mix_scalar<int16_t>(h, v);
     for (int16_t v : c.landform_rough) h = mix_scalar<int16_t>(h, v);
     for (int16_t v : c.landform_def_q8) h = mix_scalar<int16_t>(h, v);
@@ -385,7 +370,7 @@ void normalize_digest(const MilitaryTerrainInput &t, MilitaryWorldDigest &d) {
     grow_zero(d.country_cash, cap);
     grow_zero(d.country_era, cap);
     grow_zero(d.country_annual_revenue, cap);
-    grow_zero(d.country_capital_cell, cap);
+    if (d.country_capital_cell.size() < cap) d.country_capital_cell.resize(cap, -1);
     grow_zero(d.country_soldier_living_cost, cap);
     if (d.unlock_words < 0) d.unlock_words = 0;
     if (d.stat_count < 0) d.stat_count = 0;
@@ -417,9 +402,32 @@ void normalize_digest(const MilitaryTerrainInput &t, MilitaryWorldDigest &d) {
 
 bool MilitaryCore::configure(MilitaryCatalog catalog, uint64_t world_seed, std::string &error) {
     error.clear();
+    const auto &bands = catalog.mobilization_bp;
+    if (bands.empty() || bands.size() % 5 || bands.size() > 500 || bands[0] != 0) {
+        error = "military_bad_mobilization"; return false;
+    }
+    for (size_t i = 0; i < bands.size(); i += 5) {
+        if ((i && bands[i] <= bands[i - 5]) || bands[i + 1] != 10000 || bands[i + 4] > 100000 ||
+            bands[i + 2] <= bands[i + 1] || bands[i + 3] <= bands[i + 2] || bands[i + 4] <= bands[i + 3]) {
+            error = "military_bad_mobilization"; return false;
+        }
+    }
+    int32_t previous_days = 0;
+    for (auto days : catalog.reserve_days) {
+        if (days <= previous_days || days > 365) { error = "military_bad_reserve_days"; return false; }
+        previous_days = days;
+    }
     if (catalog.units.size() > (size_t)MILITARY_MAX_UNIT_TYPES) {
         error = "catalog_too_many_units";
         return false;
+    }
+    for (const auto &building : catalog.state_buildings) {
+        if (building.role > MILITARY_STATE_SUPPLY_STATION) { error = "military_bad_state_role"; return false; }
+        if (building.role >= MILITARY_STATE_WAREHOUSE &&
+            (building.capacity <= 0 || building.repair_materials.empty() || building.economy_building_id < 0)) {
+            error = "military_bad_supply_facility";
+            return false;
+        }
     }
     int32_t militia_count = 0;
     for (const MilitaryUnitType &u : catalog.units) {
@@ -511,7 +519,8 @@ bool MilitaryCore::set_terrain(MilitaryTerrainInput terrain, std::string &error)
     _front_edge_set.assign(cells * 6, 0);
     _front_edge_pos.clear();
     _front_unsorted = false;
-    _front_recompute = 1;        // canonical front rebuild, bumps the revision on change
+    restore_front_geometry();
+    _front_recompute = 1;
     military_market_reuse_cancel(*this);
     _connected_valid = false;
     _md_day = -1;
@@ -524,10 +533,14 @@ void MilitaryCore::reset_state() {
     military_market_reuse_cancel(*this);
     invalidate_engagement_members();
     _last_day = -1;
+    _next_corps_id = 1;
+    _corps.clear();
     _next_sequence = 0;
     _next_id = 1;
     _next_event_id = 1;
     _control_revision = 0;
+    _next_front_id = 1;
+    _fronts.clear();
     _front_revision = 0;
     _ut_dirty = true;
 
@@ -557,6 +570,7 @@ void MilitaryCore::reset_state() {
     _battle_log.clear();
     _areas.clear();
     _events.clear();
+    _event_day_rows.clear(); _event_index_day = -1;
     _cell_states.clear();
     _cell_state_index.clear();
 
@@ -587,6 +601,7 @@ void MilitaryCore::reset_state() {
     a.path_len.assign(cap, 0);
     a.path_cursor.assign(cap, 0);
     a.reinforce_enabled.assign(cap, 0);
+    a.scout.assign(cap, SCOUT_NONE);
     a.template_offset.assign(cap, 0);
     a.template_len.assign(cap, 0);
     a.commander_slot.assign(cap, 0);
@@ -672,11 +687,13 @@ void MilitaryCore::reset_state() {
     _unmet_goods_total = 0;
     _ut_dirty = true;
     _cache_era.clear();
+    _country_era.clear();
     _view_scratch = MilitaryWorldDigest();
     _last_digest = MilitaryWorldDigest();
 }
 
 // ============================================================== step_day
+#include "military_core_front_journal.inc"
 #include "military_core_section_day.inc"
 
 // ============================================================== hash

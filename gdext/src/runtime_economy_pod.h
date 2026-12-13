@@ -228,6 +228,8 @@ struct RuntimeEconomyPodReceipt {
     int32_t opcode = 0;
     RuntimeEconomyCommandReceiptCode code =
         RuntimeEconomyCommandReceiptCode::Faulted;
+    int64_t payroll_paid = 0; // Actual transfer, not the later balance delta.
+    uint8_t outstanding_receipt = 0; // Unconsumed military result kind; persisted in EQC1.
     char reason[64]{};
 };
 
@@ -283,7 +285,7 @@ class EconomyPodCommandExecutor {
 public:
     virtual ~EconomyPodCommandExecutor() = default;
     virtual bool apply(const RuntimeEconomyPodCommand &command,
-                       std::string &error) = 0;
+                       std::string &error, int64_t &payroll_paid) = 0;
 };
 
 class RuntimeEconomySnapshotRing {
@@ -405,6 +407,10 @@ public:
                        std::string &error);
     bool poll_receipt(RuntimeEconomyPodReceipt &out) noexcept;
     const RuntimeEconomyPodReceipt *terminal_receipt(uint64_t request) const;
+    // Restore only: expose the validated D+1 queue, never the terminal history.
+    const std::vector<RuntimeEconomyPodCommand> &pending_restore_commands() const noexcept {
+        return _commands;
+    }
     uint32_t pending_command_count() const noexcept {
         return static_cast<uint32_t>(_commands.size());
     }

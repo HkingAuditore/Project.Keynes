@@ -15,6 +15,21 @@ class HeldRepository extends RefCounted:
 		gate.wait()
 		completion.append([{"slot_id": "manual_1", "loadable": false, "integrity_checked": true}])
 
+class MilitarySlot extends RefCounted:
+	var manifest := [{"provider_id": "technology_industry", "schema_version": 2},
+		{"provider_id": "pkmi", "schema_version": 7, "sections": ["pkmi"]}]
+	var payload := PackedByteArray()
+	func load_slot(_slot: String) -> Dictionary:
+		return {"ok": true, "header": {"provider_manifest": manifest}, "section_bytes": {"pkmi": payload}}
+	func list_slots() -> Array:
+		return [{"loadable": true, "provider_manifest": manifest}]
+
+class RefuseDecode extends RefCounted:
+	var touched := false
+	func decode_sections(_bytes: Dictionary) -> Dictionary:
+		touched = true
+		return {"ok": false}
+
 var verifications: Array = []
 
 var failures := 0
@@ -82,6 +97,7 @@ func _run() -> void:
 	_expect("scene exit releases runtime references", service._world_clock == null and service._runtime_host == null)
 	var missing: Dictionary = await service.request_manual_save("manual_1")
 	_expect("save outside a game returns an error safely", missing.get("code") == "save_runtime_missing")
+	_check_military_preflight(service)
 	var repository := HeldRepository.new()
 	service._repository = repository
 	_verify_slots(service)
@@ -116,3 +132,36 @@ func _provider(service, id: String):
 		if String(provider.provider_id()) == id:
 			return provider
 	return null
+
+
+func _check_military_preflight(service) -> void:
+	var slot := MilitarySlot.new()
+	service._repository = slot
+	var ext := DCWorldExt.new()
+	var config := {"units": [{"id": "militia", "militia": true, "attack": 0.5,
+		"defense": 0.6, "speed": 1.0, "training_days": 0}], "state_buildings": []}
+	_expect("military archive fixture configures", ext.configure_military(config, 42).ok)
+	var current: PackedByteArray = ext.encode_military_state()
+	var size := current.size()
+	current.resize(size + 28)
+	current.encode_u32(size, 0x314a444d)
+	_expect("fixture starts with a real current envelope", service.ArchiveContract.military_archive_error(current).is_empty())
+	var menu: Dictionary = service.list_slots()[0]
+	_expect("menu names obsolete military schema", not menu.loadable and "重新开局" in menu.reason)
+	var providers: Array = service._providers
+	var probe := RefuseDecode.new()
+	service._providers = [probe]
+	slot.payload = current.duplicate()
+	slot.payload.encode_u32(16, 7)
+	var old: Dictionary = service.prepare_load("manual_1")
+	_expect("old version refuses before decoding any provider", not old.ok and old.code == "pkmi_version_incompatible"
+		and "重新开局" in old.message and not probe.touched and service._pending_load.is_empty())
+	slot.manifest[1].schema_version = service.ArchiveContract.PKMI_SCHEMA
+	var forged: Dictionary = service.prepare_load("manual_1")
+	_expect("current header cannot hide old payload", not forged.ok and forged.code == "pkmi_version_incompatible"
+		and not probe.touched and service._pending_load.is_empty())
+	slot.payload = current.slice(0, 12)
+	var truncated: Dictionary = service.prepare_load("manual_1")
+	_expect("truncation is not a migration prompt", not truncated.ok and truncated.code == "pkmi_bad_envelope"
+		and "不完整" in truncated.message and not probe.touched and service._pending_load.is_empty())
+	service._providers = providers

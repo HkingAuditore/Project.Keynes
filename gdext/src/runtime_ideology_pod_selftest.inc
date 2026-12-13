@@ -129,6 +129,41 @@ bool RuntimeIdeologyPodAuthority::self_test(std::string &error) {
         error = "ideology_self_test_country_generation_rejection_failed";
         return false;
     }
+    {
+        auto retired = stale_country;
+        retired.country_active[0] = 0;
+        retired.committed_day = 1;
+        auto previous = opinion;
+        previous.committed_day = 0;
+        auto same_day = previous;
+        same_day.committed_day = 1;
+        auto skipped = retired;
+        skipped.country_generation[0] = 5;
+        auto malformed = previous;
+        malformed.country_handles[0] |= 1;
+        RuntimeIdeologyPodAuthority probe;
+        if (!probe.configure(catalog, error) || !probe.bootstrap(country, opinion, error)) return false;
+        if (probe.plan_day(1, retired, same_day, {}, plan, error) ||
+            probe.plan_day(1, skipped, previous, {}, plan, error) ||
+            probe.plan_day(1, retired, malformed, {}, plan, error)) {
+            error = "ideology_invalid_retirement_accepted"; return false;
+        }
+        if (!probe.plan_day(1, retired, previous, {}, plan, error) ||
+            !probe.commit_day(plan, error) || probe.snapshot().countries[0].handle != 0) {
+            error = "ideology_retirement_failed:" + error; return false;
+        }
+        std::vector<uint8_t> checkpoint;
+        probe.serialize(checkpoint);
+        RuntimeIdeologyPodAuthority resumed;
+        if (!resumed.configure(catalog, error) ||
+            !resumed.restore(checkpoint.data(), checkpoint.size(), error) ||
+            resumed.snapshot().state_hash != probe.snapshot().state_hash) return false;
+        retired.committed_day = 2;
+        previous.committed_day = 1;
+        previous.country_handles[0] = previous.country_generations[0] = 0;
+        if (!probe.plan_day(2, retired, previous, {}, plan, error) ||
+            !probe.commit_day(plan, error)) return false;
+    }
     auto command = [&](uint64_t id, RuntimeIdeologyPodOpcode opcode, int32_t idea, int64_t value, int32_t priority) {
         RuntimeIdeologyPodCommand c; c.request_id = id; c.producer_id = 1; c.sequence = id; c.requested_day = 0; c.effective_day = 0;
         c.source_priority = priority; c.country_handle = handle; c.opcode = opcode; c.ideology_id = idea; c.value_q16 = value; return c;

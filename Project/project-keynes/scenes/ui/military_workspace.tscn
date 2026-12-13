@@ -152,6 +152,7 @@ layout_mode = 2
 script = ExtResource("4_stacked")
 
 [node name="InsightNote" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
@@ -490,16 +491,14 @@ theme_override_constants/separation = 6
 [node name="TrainingHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ForcesGrid/TrainingCard/TrainingColumn"]
 layout_mode = 2
 
-[node name="TrainingKicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ForcesGrid/TrainingCard/TrainingColumn/TrainingHeader"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"PKDossierKicker"
-text = "训练队列"
-
-[node name="TrainingCaption" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ForcesGrid/TrainingCard/TrainingColumn/TrainingHeader"]
+[node name="TrainingCaption" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ForcesGrid/TrainingCard/TrainingColumn/TrainingHeader"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
+size_flags_horizontal = 3
+toggle_mode = true
+alignment = 0
+mouse_default_cursor_shape = 2
+custom_minimum_size = Vector2(0, 38)
 
 [node name="TrainingTable" type="Control" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ForcesGrid/TrainingCard/TrainingColumn"]
 unique_name_in_owner = true
@@ -513,54 +512,47 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="ArmyGrid" type="GridContainer" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage"]
+[node name="CorpsChapter" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="ArmyGrid" type="GridContainer" parent="Root/PageViewport/PageColumn/PageStack/CorpsChapter"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 20
 theme_override_constants/v_separation = 14
 columns = 2
 
-[node name="ArmyListCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage/ArmyGrid"]
+[node name="ArmyListCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/CorpsChapter/ArmyGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
 script = ExtResource("7_frame")
 
-[node name="ArmyListColumn" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage/ArmyGrid/ArmyListCard"]
+[node name="ArmyListColumn" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/CorpsChapter/ArmyGrid/ArmyListCard"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="ArmyHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage/ArmyGrid/ArmyListCard/ArmyListColumn"]
+[node name="ArmyHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/CorpsChapter/ArmyGrid/ArmyListCard/ArmyListColumn"]
 layout_mode = 2
 
-[node name="ArmyKicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage/ArmyGrid/ArmyListCard/ArmyListColumn/ArmyHeader"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"PKDossierKicker"
-text = "野战部队"
-
-[node name="ArmyCaption" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage/ArmyGrid/ArmyListCard/ArmyListColumn/ArmyHeader"]
+[node name="ArmyCaption" type="Button" parent="Root/PageViewport/PageColumn/PageStack/CorpsChapter/ArmyGrid/ArmyListCard/ArmyListColumn/ArmyHeader"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
+size_flags_horizontal = 3
+toggle_mode = true
+alignment = 0
+mouse_default_cursor_shape = 2
+custom_minimum_size = Vector2(0, 38)
 
-[node name="ArmyTable" type="Control" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage/ArmyGrid/ArmyListCard/ArmyListColumn"]
+[node name="ArmyTable" type="Control" parent="Root/PageViewport/PageColumn/PageStack/CorpsChapter/ArmyGrid/ArmyListCard/ArmyListColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("6_ledger")
-
-[node name="ArmyEmpty" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_type_variation = &"PKDossierNote"
-
-[node name="ArmyEmptyLabel" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage/ArmyEmpty"]
-layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-autowrap_mode = 3
-text = "暂无编成部队"
 
 [node name="LogisticsGrid" type="GridContainer" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage"]
 unique_name_in_owner = true

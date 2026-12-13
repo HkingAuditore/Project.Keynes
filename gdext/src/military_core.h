@@ -1,6 +1,6 @@
 #pragma once
 
-// NativeMilitaryRuntime core (v2 counters, PKMI v7 save).
+// NativeMilitaryRuntime core (v2 counters, PKMI v9 save).
 //
 // Pure C++: no Godot types, no Variant/Dictionary/String in hot loops, no
 // floating point in state that is hashed or saved. All state is SoA with
@@ -29,6 +29,8 @@
 //   military_core_selftest.cpp  self tests + synthetic bench           (A3)
 
 #include "military_core_stores.h"
+#include <map>
+#include <tuple>
 
 namespace pk {
 
@@ -49,6 +51,8 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_POLICY_SET_WAGE = 11,        // count=mode, value
     MCMD_POLICY_SET_PROCUREMENT = 12, // value=bp
     MCMD_POLICY_SET_BUDGET = 13,      // value=total bp, ints=(wage bp, upkeep bp)
+    MCMD_POLICY_SET_TRANSPORT = 15, // count = haulage budget tier
+    MCMD_POLICY_SET_RESERVE = 14, // count = catalog reserve tier
     MCMD_ARMY_CREATE = 20,            // cell, ints=(unit,count)*
     MCMD_ARMY_STATION = 21,           // army, ints optional
     MCMD_ARMY_TRANSFER = 22,          // army -> other, ints
@@ -72,7 +76,28 @@ enum MilitaryCommandOp : uint16_t {
     // Moves every garrison lot in `cell` to `other` (country handle) and clears
     // the military controller. Used when a rebel cell changes sovereign.
     MCMD_GARRISON_TRANSFER_CELL = 44,
+    MCMD_CORPS_CREATE = 45,
+    MCMD_CORPS_TEMPLATE = 46,
+    MCMD_CORPS_EDIT = 47,
+    MCMD_CORPS_REMOVE = 48,
+    MCMD_CORPS_ASSIGN_FRONT = 49, // count = corps id, other = front id
+    MCMD_CORPS_RECALL = 50,       // count = corps id
+    MCMD_FRONT_SET_ORDER = 51,    // count = strategy, other = front id
+    MCMD_SCOUT_CREATE = 52,
+    MCMD_SCOUT_EXPLORE = 53,
+    MCMD_SCOUT_STOP = 54,
+    MCMD_SCOUT_STATION = 55,
+    MCMD_FRONT_SET_SUPPLY_PRIORITY = 56,
+    MCMD_FRONT_SET_OBJECTIVE = 57, // count = contact landmark, -1 releases the objective
+    MCMD_SET_MOBILIZATION = 58, // count = national mobilization tier
+    MCMD_WAR_SET_OBJECTIVE = 59, // other = war, count = term, value = cell or whole currency units
+    MCMD_CORPS_APPLY_TEMPLATE = 60, // other = template, ints = approved quotas, longs = sorted corps ids
+    MCMD_CORPS_DEPLOY_BATCH = 61,   // other = front, longs = sorted corps ids
 };
+
+inline bool military_corps_batch(uint16_t op) {
+    return op == MCMD_CORPS_APPLY_TEMPLATE || op == MCMD_CORPS_DEPLOY_BATCH;
+}
 
 // Peace term encoding inside MilitaryCommand.ints (kind, a, b) triples and
 // longs (amount per term).
@@ -109,6 +134,20 @@ public:
     // ---- commands (military_core.cpp); validated on submit, applied at
     // the start of step_day(effective_day).
     bool submit(MilitaryCommand command, std::string &error);
+    void prepare_corps_quotes();
+    void prepare_deployment_quotes(int32_t observer);
+    int64_t staging_rations(int32_t army, int32_t cell) const;
+    int32_t route_days(int32_t army, const std::vector<int32_t> &path) const;
+    struct Approach {
+        int32_t focus = -1;
+        std::vector<int32_t> staging, destinations;
+        std::vector<std::pair<int32_t, int32_t>> contacts;
+    };
+    Approach front_approach(const MilitaryFront &front, const MilitaryWar &war, bool left,
+                            const MilitaryWorldDigest &digest) const;
+    bool valid_corps_batch_shape(const MilitaryCommand &cmd) const;
+    bool validate_corps(const MilitaryCommand &cmd, std::string &error) const;
+    void apply_corps(const MilitaryCommand &cmd);
     bool validate_command(MilitaryCommand &command, std::string &error) const;
     // Applies one validated command (owner: military_core.cpp).
     void apply_command(const MilitaryCommand &cmd, int64_t day);
@@ -149,6 +188,7 @@ public:
     const std::vector<MilitaryTrainingOrder> &training() const { return _training; }
     const std::vector<MilitaryCountryPolicy> &policies() const { return _policies; }
     const std::vector<MilitaryCellState> &cell_states() const { return _cell_states; }
+    std::map<int32_t, MilitaryInventory> inventory_by_good(int32_t country) const;
     const std::vector<MilitaryStockRow> &stocks() const { return _stocks; }
     const std::vector<MilitaryPurchaseOrder> &purchase_orders() const { return _purchase_orders; }
     const std::vector<MilitaryBattleLogRow> &battle_log() const { return _battle_log; }
@@ -162,9 +202,12 @@ public:
     uint64_t exploration_view_revision() const { return _exploration_view_revision; }
     bool has_exploration_work(int64_t through_day = -1) const;
     std::vector<MilitaryEvent> events_after(uint64_t after_id, size_t limit) const;
+    int64_t local_muster_capacity(const MilitaryWorldDigest &digest, int32_t slot) const;
     int64_t country_soldiers(int32_t slot) const;
     int32_t posts_for_cell(int32_t cell, int32_t country_slot) const;
     int64_t present_for_cell(int32_t cell) const;
+    bool country_at_war(int32_t slot) const;
+    const char *scout_error(const MilitaryCommand &cmd) const;
     bool at_war(int32_t slot_a, int32_t slot_b) const;
     int32_t war_between(int32_t slot_a, int32_t slot_b) const;
     // Peace (military_core_war.cpp)
@@ -182,7 +225,10 @@ public:
 
     // ---- persistence (military_core_save.cpp)
     std::vector<uint8_t> encode() const;
-    bool restore(const uint8_t *data, size_t size, std::string &error);
+    bool restore(const uint8_t *data, size_t size, std::string &error,
+                 const std::vector<MilitaryIntent> *pending_installments = nullptr,
+                 const std::vector<MilitaryIntent> *pending_purchases = nullptr,
+                 const std::vector<MilitaryIntent> *pending_goods = nullptr);
     // PKMI version of the stream that produced the current state via restore.
     // 0 = never restored, 1 = legacy cumulative cache, 2 = folded ledger.
     int32_t restored_pkmi_version() const noexcept { return _restored_pkmi_version; }
@@ -221,17 +267,28 @@ public:
     // per lot). Used by the bridge's lane reconcile: Economy owns natural deaths,
     // so Military only ever reads-and-trims, exactly like the cell roster.
     void trim_army_lots(int32_t army_slot, int64_t allowed);
-    // Army deaths (battles, annihilation, terrain attrition): releases
-    // `lane_count` heads of the formation's Economy lane back to `cell`
-    // (opcode 31) and books `dead_count` dead there (CASUALTY), in that order,
-    // into the same D+1 batch. The lane is where these people live, so a death
-    // that only touched the lots would leave ghosts behind.
+    // D+1: debit deaths from the formation lane; disembark survivors only.
     void emit_army_personnel_loss(int32_t army_slot, int32_t cell, int64_t lane_count,
                                   int64_t dead_count, std::vector<MilitaryIntent> &out);
+    int64_t mobilized_target(int32_t slot, uint8_t tier) const;
+    void prepare_mobilization_preview(); // publication copy only
+    const char *war_aim_error(const MilitaryCommand &cmd) const;
+    struct CampaignResult {
+        size_t index; int side; int32_t enemy_slot; bool achieved;
+        MilitaryReparation schedule{}; // pinned with this observer's summary
+    };
+    std::map<uint64_t, std::vector<CampaignResult>> _campaign_results; // publication only
+    void prepare_campaign_results();
+    void prepare_war_aims(); // only on the publication copy
     void update_force_targets(const MilitaryWorldDigest &digest);
     void run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_training(const MilitaryWorldDigest &digest);
     void run_reequipment(const MilitaryWorldDigest &digest, int32_t country, bool upgrade_quality);
+    void prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldDigest &digest);
+    void run_corps_reinforcement(const MilitaryWorldDigest &digest);
+    void settle_corps_return(const MilitaryIntentReceipt &receipt);
+    void settle_corps_embark(int32_t slot, int64_t committed);
+    bool corps_member(uint64_t handle) const;
     void run_reinforcement(const MilitaryWorldDigest &digest);
     void update_morale_org(const MilitaryWorldDigest &digest);
     void run_wages_and_upkeep(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
@@ -286,7 +343,7 @@ public:
     // Returns the new quantity held.
     int64_t stock_add(uint8_t holder_kind, int32_t holder, int32_t country_slot,
                       int32_t good, int64_t delta);
-    void stock_clear_holder(uint8_t holder_kind, int32_t holder);
+    void handover_army_stock(int32_t army, uint8_t kind, int32_t holder, int32_t country);
     int64_t ledger_stock_total() const;      // sum of held stock
     int64_t ledger_transit_total() const;    // sum of in-transit shipments
     void reconcile_ledger();                 // fills report.reconcile_delta (§9.7)
@@ -304,7 +361,8 @@ public:
     }
     int64_t last_day() const { return _last_day; }
     bool find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
-                   std::vector<int32_t> &out);
+                   std::vector<int32_t> &out, bool transit_only = false,
+                   const std::vector<int32_t> *sorted_goals = nullptr, int32_t *quote_budget = nullptr);
     void bounded_dijkstra(int32_t source, int32_t country_slot, int32_t max_expansions,
                           const MilitaryWorldDigest &digest);           // fills _dij_* scratch
     void run_movement(const MilitaryWorldDigest &digest);
@@ -377,8 +435,7 @@ public:
     MilitaryWar *find_war(int32_t war_id);
     const MilitaryWar *find_war_const(int32_t war_id) const;
     int32_t next_war_id();
-    MilitaryPeaceEvaluation evaluate_peace_terms(const MilitaryWar &war, const std::vector<int32_t> &ints,
-                                                 const std::vector<int64_t> &longs) const;
+    const char *peace_command_error(const MilitaryCommand &cmd) const;
     void execute_treaty(MilitaryWar &war, const std::vector<int32_t> &ints,
                         const std::vector<int64_t> &longs, int32_t proposer_slot, int64_t day,
                         std::vector<MilitaryIntent> &out);
@@ -397,22 +454,23 @@ public:
     void with_war_score(int32_t war_id, int32_t delta_q16);
     void set_controller(int32_t cell, int32_t controller);           // bumps _control_revision
     void clear_controller(int32_t cell);                             // controller := owner
+    void sync_fronts(const MilitaryWorldDigest &digest, bool has_war);
+    void restore_front_geometry();
+    void refresh_contact_neighborhood(int32_t cell);
     void front_rebuild(const MilitaryWorldDigest &digest);
-    void evaluate_area(MilitaryArea &area, const MilitaryWorldDigest &digest);
+    void evaluate_area(const MilitaryArea &area, const MilitaryWorldDigest &digest, std::vector<int32_t> &slots);
     void assign_path(int32_t army_slot, const std::vector<int32_t> &path);
     int32_t nearest_friendly_cell(int32_t from, int32_t owner,
                                   const MilitaryWorldDigest &digest) const;
     int64_t garrison_heads_at(int32_t cell, int32_t country_slot) const;
     void transfer_garrison_owner(int32_t cell, int32_t from, int32_t to);
-    void transfer_stock(uint8_t holder_kind, int32_t from_holder, int32_t to_holder,
-                        int32_t to_country);
     int64_t war_score(int32_t war_id, int32_t slot) const;
     int64_t cell_value_q16(int32_t cell) const;
     int64_t annual_revenue_q16(int32_t slot) const;
     int64_t country_power(int32_t slot) const;
     int64_t annex_price_q16(int32_t receiver, const MilitaryWar &war) const;
     // military_core_ai.cpp
-    void run_country_ai(const MilitaryWorldDigest &digest);
+    void run_country_ai(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &intents);
     void set_ai_country(int32_t slot, bool ai) ;
 
     // ---- state (all saved unless marked derived)
@@ -427,6 +485,8 @@ public:
     MilitaryLotStore _lots;
     std::vector<MilitaryTrainingOrder> _training;
     MilitaryArmyStore _armies;
+    uint64_t _next_corps_id = 1;
+    std::vector<MilitaryCorps> _corps;
     std::vector<int32_t> _path_cells;      // arena; compacted on save
     std::vector<int32_t> _path_daily_requests;  // per country slot, reset each day (daily budget)
     std::vector<int32_t> _exploration_daily_path_requests;  // reset each day
@@ -453,6 +513,11 @@ public:
     void queue_purchase(MilitaryIntent intent, const MilitaryPurchaseOrder &destination,
                         std::vector<MilitaryIntent> &out);
     void settle_purchase(const MilitaryIntentReceipt &receipt);
+    void record_consumption(int32_t country, int64_t quantity);
+    void allocate_campaign_expenses(bool cash);
+    bool matches_treaty_goods(const std::vector<MilitaryIntent> &pending) const;
+    void settle_treaty_transfer(const MilitaryIntentReceipt &receipt);
+    void record_campaign_losses(int32_t war, const std::vector<MilitaryIntent> &batch, size_t begin);
     std::vector<MilitaryStockRow> _stocks;
     // Live physical-maintenance objects, sorted by
     // (country_slot, kind, holder_kind, holder, object_id). Rebuilt every day;
@@ -509,6 +574,9 @@ public:
     // Derived from stock + shipments + ledger terms; equals _ledger_received
     // when the ledger is exact (report.reconcile_delta).
     int64_t _ledger_stock = 0, _ledger_transit = 0;
+    using EventKey = std::tuple<uint16_t, int32_t, int32_t, uint64_t, uint64_t>;
+    std::map<EventKey, size_t> _event_day_rows; // derived, scoped to this world
+    int64_t _event_index_day = -1;
     std::vector<MilitaryEvent> _events;   // ring, capacity MILITARY_EVENT_RING_CAPACITY
     uint64_t _next_event_id = 1;
 
@@ -516,6 +584,8 @@ public:
     MilitaryReport _report;
     std::vector<int32_t> _cell_head;          // cell -> first army slot
     std::vector<uint8_t> _cell_engagement_mask;
+    uint64_t _next_front_id = 1;
+    std::vector<MilitaryFront> _fronts;
     std::vector<uint32_t> _front_edges;
     std::vector<uint8_t> _front_edge_set;     // cell*6+dir membership
     uint64_t _front_revision = 0;
@@ -541,6 +611,7 @@ public:
     int32_t _event_counter_control = 0;       // per-day control event budget
     // Frozen explored snapshot pushed by the host before a military day.
     // Owned bytes: never a GDScript reference, never saved or hashed.
+    std::map<int32_t, std::vector<int32_t>> _known_claims; // derived only for the observing country
     int32_t _exploration_observer_slot = -1;
     std::vector<uint8_t> _exploration_explored_view;
     int64_t _exploration_view_day = -1;
@@ -551,23 +622,6 @@ public:
     std::vector<int32_t> _exploration_trail;
     std::vector<uint32_t> _exploration_trail_stamp;
     uint32_t _exploration_trail_gen = 1;
-    // (removed) A per-command cash staging vector used to hold a cash-only
-    // estimate of state building materials that MCMD_STATE_BUILD drained into
-    // SPEND_CASH. The economy's COMMAND_TREASURY_SPONSORED_BUILD owns that
-    // settlement now, so keeping the estimate would double-charge the treasury
-    // and would also bypass the goods ledger.
-    //
-    // State building requests queued during the AI pass, drained into
-    // MILITARY_INTENT_STATE_BUILD by step_day. The bridge pays for each request
-    // through the economy and echoes accepted lots back as MCMD_STATE_BUILD, so
-    // nothing is built without a settled bill.
-    struct StateBuildRequest {
-        uint64_t country = 0;
-        int32_t cell = -1;
-        int32_t building = -1;
-    };
-    std::vector<StateBuildRequest> _build_requests;
-
     // ---- derived performance indexes (appended by the perf pass; never
     // saved or hashed; rebuilt lazily after reset/restore). Helpers live in
     // military_core_internal.h / military_core_logistics.cpp.

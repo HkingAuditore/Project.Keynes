@@ -5,7 +5,7 @@
 # Headless:
 #   <godot> --headless --path Project/project-keynes \
 #     -s res://tests/military/military_maintenance_conservation_test.gd
-#   options (after `--`):  --days=N        world window length (default 30)
+#   options (after `--`):  --days=N        minimum total world days (default 51)
 #                          --build-wait=N  max days to wait for construction
 #
 # Three sections, each useful on its own:
@@ -31,10 +31,8 @@
 #  3. WORLD ACCOUNTING (skipped when the harness cannot build a barracks).
 #     >= 30 stepped days with `reconcile_delta == 0` every day, a save ->
 #     restore -> save round trip, then >= 3 more days with no negative stock and
-#     the ledger still balanced. The purchase-outstanding half needs a barracks
-#     in a cell whose market is one cell away; the early-game player owns exactly
-#     one cell, so that precondition is reported as a SKIP instead of being
-#     faked.
+#     the ledger still balanced. Six actual purchases for a remote holder must
+#     survive a cold load, remain blocked and arrive once upon reconnection.
 
 extends SceneTree
 
@@ -45,9 +43,9 @@ const MAP_W := 60
 const MAP_H := 40
 const FOREIGN_COUNT := 3
 const BARE_DAYS := 30
-const DEFAULT_WORLD_DAYS := 30
+const CHECKPOINT_DAYS := 36
 const DEFAULT_BUILD_WAIT_DAYS := 60
-const POST_RESTORE_DAYS := 4
+const POST_RESTORE_DAYS := 15
 ## Economy POD lane opcode for `ADD_STOCK`; the legacy GM lane is fail-closed
 ## under whole-graph ACTIVE.
 const POD_OP_ADD_STOCK := 4
@@ -83,7 +81,7 @@ var _facade = null
 var _country = null
 var _econ = null
 var _day := 0
-var _world_days := DEFAULT_WORLD_DAYS
+var _continued_days := POST_RESTORE_DAYS
 var _build_wait_days := DEFAULT_BUILD_WAIT_DAYS
 var _capital := -1
 var _player := 0
@@ -247,6 +245,53 @@ func _section_pkmi(ext) -> void:
 			str(wrapper_rejected.get("ok", true)), wrapper_reason,
 			wrapper_version, maxi(0, wrapper_version - 1)])
 
+	# A valid core followed by an invalid wrapper must not install the
+	# different command cursor before the final field has been validated.
+	var cursor_at := CORE_OFFSET + int(bytes.decode_u32(8))
+	var malformed := bytes.duplicate()
+	malformed.encode_u64(cursor_at, bytes.decode_u64(cursor_at) + 7)
+	malformed.encode_u64(cursor_at + 24, 0)
+	var refused: Dictionary = ext.restore_military_state(malformed)
+	_expect("broken receipt cursor cannot partially install the command sequence",
+		refused.get("reason") == "pkmi_request_cursor_invalid" and ext.encode_military_state() == bytes, str(refused))
+	# A committed conversion cannot be identified by cohort totals. Refuse a
+	# missing request and a request beyond the saved POD cursor before swapping.
+	for op in [24, 6, 30, 31, 32, 33]:
+		for invalid_id in [0, int(bytes.decode_u64(cursor_at + 24))]:
+			var bad_conversion := bytes.duplicate()
+			bad_conversion.encode_u32(cursor_at + 32, bytes.decode_u32(cursor_at + 32) + 1)
+			var row := PackedByteArray()
+			row.resize(92)
+			row.encode_u32(4, 2)
+			row.encode_u64(32, 1)
+			row.encode_u64(56, invalid_id)
+			row.encode_u32(72, 1)
+			row.encode_u32(88, op)
+			bad_conversion.append_array(row)
+			var invalid: Dictionary = ext.restore_military_state(bad_conversion)
+			_expect("invalid personnel request %d/%d cannot replace the live world" % [op, invalid_id],
+				invalid.get("reason") == "pkmi_conversion_request_invalid" and ext.encode_military_state() == bytes)
+	var repeated := bytes.duplicate()
+	repeated.encode_u64(cursor_at + 24, 2)
+	repeated.encode_u32(cursor_at + 32, bytes.decode_u32(cursor_at + 32) + 2)
+	var duplicate_row := PackedByteArray()
+	duplicate_row.resize(92)
+	duplicate_row.encode_u32(4, 2)
+	duplicate_row.encode_u64(32, 1)
+	duplicate_row.encode_u64(56, 1)
+	duplicate_row.encode_u32(72, 1)
+	duplicate_row.encode_u32(88, 24)
+	repeated.append_array(duplicate_row)
+	repeated.append_array(duplicate_row)
+	var duplicate_result: Dictionary = ext.restore_military_state(repeated)
+	_expect("duplicate occupation request rejected atomically",
+		duplicate_result.get("reason") == "pkmi_conversion_request_duplicate" and ext.encode_military_state() == bytes)
+	var extra := bytes.duplicate()
+	extra.append(1)
+	var trailing: Dictionary = ext.restore_military_state(extra)
+	_expect("PKMI refuses trailing wrapper bytes and preserves all prior state",
+		not bool(trailing.get("ok", true)) and ext.encode_military_state() == bytes, str(trailing))
+
 	# (c) truncated stream: refused, not a crash, and the live state survives.
 	var truncated := bytes.slice(0, maxi(0, int(bytes.size() / 2)))
 	var trunc_result: Dictionary = ext.restore_military_state(truncated)
@@ -288,6 +333,7 @@ func _section_world() -> void:
 
 	if not await _advance_to(6):
 		return
+	_facade.set_levy_enabled(_player, true)
 	_facade.set_target(_player, 0, 8)
 	# The economy bills construction from the cell's market and refuses a building
 	# whose gate technology is not researched (`construction_technology_locked`),
@@ -319,12 +365,32 @@ func _section_world() -> void:
 	var spend_total := 0
 	var cash_floor := -1
 	var max_cash := 0
+	var prior_received := int(_facade.report().ledger_received)
 	var backlog_days := 0
-	for _i in range(_world_days):
+	var target := -1
+	var holder := 0
+	var terrain = _host.get_current_map()
+	for _i in range(CHECKPOINT_DAYS):
 		if not await _advance_to(_day + 1):
 			return
 		var report: Dictionary = _facade.report()
 		var daily: Dictionary = _facade.last_daily_report()
+		if _i == 10:
+			var created: Dictionary = _facade.submit([{"op": "scout.create", "country": _player, "cell": _capital}])
+			_expect("world: admit remote supply holder", created.get("ok", false))
+		if _i == 14:
+			var scouts: Array = _facade.armies(_player)
+			_expect("world: one real scout", scouts.size() == 1)
+			if scouts.size() != 1:
+				return
+			holder = scouts[0].handle
+			for direction in range(6):
+				var cell: int = terrain.neighbor_index(_capital, direction)
+				if cell >= 0 and terrain.is_water_arr[cell] == 0 and _facade.preview_path(holder, cell).get("cells", []).size() > 0:
+					target = cell
+					var move: Dictionary = _facade.submit([{"op": "test.army.move", "army": holder, "cell": cell}])
+					_expect("world: isolate supply destination", move.get("ok", false))
+					break
 		if int(report.get("reconcile_delta", -1)) != 0:
 			bad_balance.append("day%d delta=%d" % [_day,
 				int(report.get("reconcile_delta", 0))])
@@ -332,6 +398,15 @@ func _section_world() -> void:
 				or int(report.get("ledger_transit", -1)) < 0:
 			bad_stock.append("day%d stock=%s transit=%s" % [_day,
 				str(report.get("ledger_stock", "?")), str(report.get("ledger_transit", "?"))])
+		_expect("world: settled quantity enters custody once D%d" % _day,
+			report.ledger_received - prior_received == daily.get("settled_purchase_goods", -1))
+		prior_received = report.ledger_received
+		_expect("world: complete custody equation D%d" % _day,
+			report.ledger_received + report.ledger_intercepted_in == report.ledger_stock
+			+ report.ledger_transit + report.ledger_consumed + report.ledger_intercepted_out + report.ledger_returned)
+		_expect("world: treasury purchase and payroll receipts match postings D%d" % _day,
+			daily.settled_purchase_cash == daily.booked_procurement + daily.booked_upkeep
+			and daily.maintenance_spend == daily.booked_upkeep and daily.settled_payroll_cash == daily.booked_payroll)
 		spend_total += int(daily.get("maintenance_spend", 0))
 		if int(daily.get("maintenance_backlog", 0)) > 0:
 			backlog_days += 1
@@ -340,45 +415,100 @@ func _section_world() -> void:
 		if cash_floor < 0 or cash < cash_floor:
 			cash_floor = cash
 	print("[maintenance-conservation] world days=%d spend_total=%d backlog_days=%d cash=%d..%d" % [
-		_world_days, spend_total, backlog_days, cash_floor, max_cash])
+		CHECKPOINT_DAYS, spend_total, backlog_days, cash_floor, max_cash])
 	_expect("world: reconcile_delta == 0 on every one of %d stepped days"
-		% _world_days, bad_balance.is_empty(), ", ".join(bad_balance))
+		% CHECKPOINT_DAYS, bad_balance.is_empty(), ", ".join(bad_balance))
 	_expect("world: ledger_stock / ledger_transit are never negative",
 		bad_stock.is_empty(), ", ".join(bad_stock))
 	# Money leaves the treasury for real settled purchases only, so the sum booked
 	# cannot exceed the cash the country actually held (S1-4 / D5).
 	_expect("world: settled maintenance spend never exceeds the treasury cash",
-		spend_total <= max_cash, "spend=%d max_cash=%d" % [spend_total, max_cash])
-	if backlog_days == 0:
-		_skip("purchase outstanding across a save",
-			"no day reported maintenance_backlog > 0, so there was no paid-but-"
-			+ "undelivered purchase to save; a convoy also needs a barracks one "
-			+ "cell from a market and the early-game country owns a single cell")
-		_skip("treasury debits == settled purchase amounts",
-			"no per-category cashflow telemetry: get_country_treasury_snapshot "
-			+ "exposes only cash/good_ids/quantities, so a maintenance debit cannot "
-			+ "be separated from tax, wages and general procurement")
+		spend_total > 0 and spend_total <= max_cash, "spend=%d max_cash=%d" % [spend_total, max_cash])
+	# Backlog measures unmet demand, not paid cargo. Observe physical batches.
+	var cargo: Array = _facade.country_snapshot(_player).supply_network.batches.duplicate(true)
+	var ids := {}
+	var quantity := 0
+	var eta := 0
+	for batch in cargo:
+		_expect("world: unique paid consignment %d" % batch.id, not ids.has(batch.id)
+			and batch.origin == _capital and batch.destination == target and batch.qty > 0
+			and batch.status == "blocked" and batch.eta > _day)
+		ids[batch.id] = true
+		quantity += batch.qty
+		eta = maxi(eta, batch.eta)
+	_expect("world: positive paid cargo at checkpoint", ids.size() == 6 and quantity == 7430
+		and eta == 67 and quantity == _facade.report().ledger_transit)
+	print("[maintenance-conservation] checkpoint D%d cargo=%d batches=%d last_eta=%d" % [_day, quantity, ids.size(), eta])
 
+	if not await _checkpoint_world(start, cargo, quantity, prior_received):
+		return
+	# --- continue after the restore --------------------------------------
+	var continued_bad := PackedStringArray()
+	for _i in range(_continued_days):
+		if _day + 1 == eta:
+			var claim: Dictionary = _country.transfer_territory(target, _player, eta, _next_seq(), true)
+			_expect("world: reconnect the supply destination", claim.get("ok", false))
+		if not await _advance_to(_day + 1):
+			return
+		var report: Dictionary = _facade.report()
+		var daily: Dictionary = _facade.last_daily_report()
+		var outstanding := 0
+		for batch in _facade.country_snapshot(_player).supply_network.batches:
+			if ids.has(batch.id):
+				outstanding += batch.qty
+		# The fixture consumes 743 ration units each day, starting on delivery day.
+		if _day <= eta + 4:
+			var rations: int = _facade.army(holder).get("ration_stock", -1)
+			var expected := 0 if _day < eta else quantity - 743 * (_day - eta + 1)
+			_expect("world: physical ration balance D%d" % _day, rations == expected
+				and daily.convoy_hops == (ids.size() if _day == eta else 0),
+				"stock=%d expected=%d hops=%d" % [rations, expected, daily.convoy_hops])
+		_expect("world: paid cargo delivered once D%d" % _day, outstanding == (quantity if _day < eta else 0))
+		_expect("world: no rebooking after load D%d" % _day, report.ledger_received - prior_received == daily.settled_purchase_goods
+			and daily.settled_purchase_cash == daily.booked_procurement + daily.booked_upkeep
+			and daily.maintenance_spend == daily.booked_upkeep and daily.settled_payroll_cash == daily.booked_payroll)
+		prior_received = report.ledger_received
+		if int(report.get("reconcile_delta", -1)) != 0:
+			continued_bad.append("day%d delta=%d" % [_day,
+				int(report.get("reconcile_delta", 0))])
+		if int(report.get("ledger_stock", -1)) < 0 \
+				or int(report.get("ledger_transit", -1)) < 0:
+			continued_bad.append("day%d stock/transit negative" % _day)
+	print("[maintenance-conservation] continued days=%d bad=%s" % [
+		_continued_days, ", ".join(continued_bad)])
+	_expect("world: %d days after the restore keep the ledger balanced and "
+		% _continued_days + "non-negative (no duplicated or vanished goods)",
+		continued_bad.is_empty(), ", ".join(continued_bad))
+
+
+func _checkpoint_world(start: Dictionary, cargo: Array, quantity: int, prior_received: int) -> bool:
 	# --- save -> restore -> save -----------------------------------------
 	var hash_before := int(_facade.state_hash())
 	var bytes: PackedByteArray = _facade.encode_state()
 	_expect("world: PKMI encodes", not bytes.is_empty(), "bytes=%d" % bytes.size())
 	if bytes.is_empty():
-		return
+		return false
 	var save := get_root().get_node("GameSave")
 	if OS.get_environment("PK_SAVE_DIR").is_empty():
 		_expect("world: the test save directory is set", false)
-		return
-	get_root().get_node("GameFlow").set_session({"new_game_config": _host._new_game_config})
+		return false
+	get_root().get_node("GameFlow").set_session({
+		"new_game_config": _host.session_config(), "player_country_id": "country.player",
+		"player_country_handle": _player, "start_cell": _capital,
+		"precious_resource": String(start.get("precious_resource", "")),
+	})
 	save.bind_runtime(_host, _clock, null)
+	var opening := _host.session_config()
+	var session: Dictionary = get_root().get_node("GameFlow").session()
+	_expect("saved world uses the boot configuration", session.get("new_game_config") == opening)
 	var checkpoint: Dictionary = await save.request_manual_save("manual_1")
 	_expect("world: full save at the military checkpoint", bool(checkpoint.get("ok", false)), str(checkpoint))
 	if not bool(checkpoint.get("ok", false)):
-		return
+		return false
 	var stopped := await RuntimeScenario.stop_at_committed_day(_host, self)
 	_expect("world: executor retires at the committed day for PKMI restore", stopped)
 	if not stopped:
-		return
+		return false
 	var restored: Dictionary = _facade.restore_state(bytes)
 	_expect("world: PKMI restores", bool(restored.get("ok", false)), str(restored))
 	_expect("world: restore preserves state_hash",
@@ -390,54 +520,39 @@ func _section_world() -> void:
 
 	var closed := await _host.close_world()
 	_expect("world: checkpoint session closes", bool(closed.get("ok", false)))
+	save.bind_runtime(null, null, null)
+	_host.free()
+	_clock.free()
+	_create_world_host()
 	var load_request := _host.configure_session({"kind": "load_game", "slot_id": "manual_1"})
+	_expect("load config matches saved world", _host.session_config() == opening)
 	_expect("world: checkpoint load is accepted", bool(load_request.get("ok", false)), str(load_request))
 	if not bool(load_request.get("ok", false)):
-		return
+		return false
 	save.bind_runtime(_host, _clock, null)
 	await _host.generate_world()
 	_expect("world: checkpoint resumes on the same settled day", _host.is_runtime_ready_for_ticks()
 		and int(_host.get_generator().get_runtime_control_state().get("simulation_committed_day", -1)) == _day)
 	if not _host.is_runtime_ready_for_ticks():
-		return
+		return false
 	_facade = _host.get_generator().get_military_facade()
 
-	# --- continue after the restore --------------------------------------
-	var continued_bad := PackedStringArray()
-	for _i in range(POST_RESTORE_DAYS):
-		if not await _advance_to(_day + 1):
-			return
-		var report: Dictionary = _facade.report()
-		if int(report.get("reconcile_delta", -1)) != 0:
-			continued_bad.append("day%d delta=%d" % [_day,
-				int(report.get("reconcile_delta", 0))])
-		if int(report.get("ledger_stock", -1)) < 0 \
-				or int(report.get("ledger_transit", -1)) < 0:
-			continued_bad.append("day%d stock/transit negative" % _day)
-	print("[maintenance-conservation] continued days=%d bad=%s" % [
-		POST_RESTORE_DAYS, ", ".join(continued_bad)])
-	_expect("world: %d days after the restore keep the ledger balanced and "
-		% POST_RESTORE_DAYS + "non-negative (no duplicated or vanished goods)",
-		continued_bad.is_empty(), ", ".join(continued_bad))
+	var generator = _host.get_generator()
+	_expect("world: cold load preserves the capital and its owner",
+		int(generator.gameplay_start_report().get("cell", -1)) == _capital
+		and int(generator.get_country_facade().cell_summary(_capital).get("country_handle", 0)) == _player)
+
+	_country = generator.get_country_facade()
+	_expect("world: cold load preserves each cargo id, route, quantity, blockage and ETA",
+		_facade.country_snapshot(_player).supply_network.batches == cargo
+		and _facade.report().ledger_transit == quantity and _facade.report().ledger_received == prior_received)
+	return true
 
 
 # ------------------------------------------------------------------ harness
 
 func _boot_world() -> bool:
-	_clock = WorldClock.new()
-	_clock.auto_start = false
-	_clock.initial_speed = 50.0
-	_clock.debug_step_log = false
-	get_root().add_child(_clock)
-	_clock.set_process(false)
-	_clock.set_speed(50.0)
-	_clock.pause(true)
-	_host = WorldRuntimeHost.new()
-	_host.map_width = MAP_W
-	_host.map_height = MAP_H
-	_host.initial_seed = SEED
-	get_root().add_child(_host)
-	_host.configure(null, null, _clock)
+	_create_world_host()
 	var config := NewGameConfig.create_default()
 	# NewGameConfig caps the country name at 32 characters.
 	config.country.name = "Military Maintenance Conserve"
@@ -445,13 +560,14 @@ func _boot_world() -> bool:
 	config.base.map_width = MAP_W
 	config.base.map_height = MAP_H
 	config.base.initial_seed = SEED
+	get_root().get_node("GameFlow").set_session({"new_game_config": config.to_dictionary()})
 	var session: Dictionary = _host.configure_session({
 		"kind": "new_game", "config": config.to_dictionary()})
 	if not bool(session.get("ok", false)):
 		_skip("world accounting", "session configure failed: %s"
 			% JSON.stringify(_compact(session)))
 		return false
-	await _host.generate_world(SEED)
+	await _host.generate_world()
 	if _host.get_current_map() == null or _host.get_generator() == null:
 		_skip("world accounting", "world generation failed")
 		return false
@@ -524,7 +640,7 @@ func _parse_args() -> void:
 		if text.begins_with("--days="):
 			var value := text.substr(7)
 			if value.is_valid_int():
-				_world_days = maxi(1, int(value))
+				_continued_days = maxi(POST_RESTORE_DAYS, int(value) - CHECKPOINT_DAYS)
 		elif text.begins_with("--build-wait="):
 			var value := text.substr(13)
 			if value.is_valid_int():
@@ -679,3 +795,20 @@ func _finish() -> int:
 		print("  FAILED: " + failure)
 	print("%d failures" % _failures.size())
 	return 0 if _failures.is_empty() else 1
+
+
+func _create_world_host() -> void:
+	_clock = WorldClock.new()
+	_clock.auto_start = false
+	_clock.initial_speed = 50.0
+	_clock.debug_step_log = false
+	get_root().add_child(_clock)
+	_clock.set_process(false)
+	_clock.set_speed(50.0)
+	_clock.pause(true)
+	_host = WorldRuntimeHost.new()
+	_host.map_width = MAP_W
+	_host.map_height = MAP_H
+	_host.initial_seed = SEED
+	get_root().add_child(_host)
+	_host.configure(null, null, _clock)

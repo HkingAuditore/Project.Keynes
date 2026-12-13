@@ -52,7 +52,9 @@ static func build_military_model(owner: CountryViewModel, country_handle: int, m
 		model["military"] = section
 		return section
 	var armies: Array = []
-	if facade.has_method("armies"):
+	if snapshot.has("armies"):
+		armies = snapshot.armies if snapshot.armies is Array else []
+	elif facade.has_method("armies"):
 		var fetched = facade.call("armies", country_handle)
 		armies = fetched if fetched is Array else []
 	var view: Dictionary = {}

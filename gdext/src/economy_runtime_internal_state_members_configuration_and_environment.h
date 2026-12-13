@@ -74,6 +74,9 @@
         STATE_ROLE_BARRACKS = 1,
         STATE_ROLE_FORTIFICATION = 2,
         STATE_ROLE_WAR_COLLEGE = 3,
+        STATE_ROLE_WAREHOUSE = 4,
+        STATE_ROLE_TRANSPORT_HUB = 5,
+        STATE_ROLE_SUPPLY_STATION = 6,
     };
     std::vector<std::string> _carrying_class_ids;
     std::vector<int32_t> _profession_political_class_index;

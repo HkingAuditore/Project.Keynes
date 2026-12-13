@@ -4,7 +4,7 @@ extends SceneTree
 ##   godot --path Project/project-keynes -s res://tests/military/military_workspace_screenshot.gd -- [prefix]
 ## Captures every chapter twice from a fixed fixture: the workspace alone on a 1280x720
 ## page, then mounted in the real CountryPanel shell exactly as the game opens it.
-## When the last user argument is "mobile" the run also repeats both passes at the
+## When the last user argument is "mobile" the run only performs both passes at the
 ## phone landscape logical size (1942x873) in compact mode.
 
 ## 输出目录落在 <repo>/tmp 下，运行时从 res:// 反推，避免把本机绝对路径写进仓库。
@@ -20,7 +20,7 @@ const PARCHMENT := Color("e4d9bf")
 const MONEY := 10000
 const Q16 := 65536
 const MOBILE := Vector2i(1942, 873)
-const CHAPTER_IDS := ["overview", "forces", "armies", "war"]
+const CHAPTER_IDS := ["overview", "corps", "war", "armies", "forces"]
 
 var _failures := PackedStringArray()
 var _session
@@ -32,7 +32,7 @@ func _init() -> void:
 
 func _run() -> void:
 	var prefix := "before"
-	var sizes: Array = [Vector2i(1280, 720), Vector2i(1600, 900)]
+	var sizes: Array = [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
 	for arg in OS.get_cmdline_user_args():
 		var text := String(arg)
 		if text == "mobile":
@@ -43,7 +43,7 @@ func _run() -> void:
 	_session = FixtureSession.new()
 	for index in range(sizes.size()):
 		var size: Vector2i = sizes[index]
-		var suffix := "" if size == sizes[0] else ("_compact" if index == 1 else "_mobile")
+		var suffix := "_mobile" if size == MOBILE else ("" if index == 0 else ("_compact" if index == 1 else "_1080p"))
 		await _run_size(prefix, size, suffix, index == 0)
 	_finish()
 
@@ -68,13 +68,18 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 	frame.add_child(workspace)
 	await process_frame
 	workspace.call("set_model", session_model(_session))
-	workspace.call("set_compact", suffix == "_compact")
+	workspace.call("set_compact", suffix in ["_compact", "_mobile"])
 	for chapter_id in CHAPTER_IDS:
 		workspace.call("select_chapter", String(chapter_id))
+		if chapter_id == "corps": _open_fixture_corps(workspace)
 		await _capture("%s_%s%s" % [prefix, chapter_id, suffix])
+		_check_frames(workspace, "%s page %s" % [suffix, chapter_id])
+		if chapter_id == "war": await _capture_deployment(workspace, prefix + "_deploy" + suffix)
+		if chapter_id == "corps": await _capture_editor(workspace, prefix + "_editor" + suffix)
 	await _check_page(workspace, "%s page" % suffix)
 	_check_names(workspace)
 	_check_handoffs(workspace)
+	await _capture_settlement(workspace, prefix + "_peace" + suffix)
 	frame.queue_free()
 	# Pass 2: mounted in the real CountryPanel dossier shell, as in game.
 	var panel := (load(PANEL_SCENE) as PackedScene).instantiate() as Control
@@ -87,17 +92,120 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 	var shell_workspace := panel.get("_military_workspace") as Control
 	for chapter_id in CHAPTER_IDS:
 		shell_workspace.call("select_chapter", String(chapter_id))
+		if chapter_id == "corps": _open_fixture_corps(shell_workspace)
 		await _capture("%s_%s_shell%s" % [prefix, chapter_id, suffix])
+		_check_frames(shell_workspace, "%s shell %s" % [suffix, chapter_id])
+		if chapter_id == "war": await _capture_deployment(shell_workspace, prefix + "_deploy_shell" + suffix)
+		if chapter_id == "corps": await _capture_editor(shell_workspace, prefix + "_editor_shell" + suffix)
 	await _check_page(shell_workspace, "%s shell" % suffix)
 	_check_names(shell_workspace)
 	_check_chapters(shell_workspace)
 	_check_handoffs(shell_workspace)
+	await _capture_settlement(shell_workspace, prefix + "_peace_shell" + suffix)
 	if references:
 		for section_id in ["technology", "ideology"]:
 			panel.call("show_section", section_id, model)
 			await _capture("ref_%s_shell" % section_id)
 	backdrop.queue_free()
 	await process_frame
+
+
+func _capture_settlement(workspace: Control, path: String) -> void:
+	var model := session_model(_session)
+	var snap: Dictionary = model.military.snapshot
+	for key in ["wars", "fronts", "front_alerts", "war_events", "front_edge_keys", "front_edge_progress",
+			"front_edge_wars", "front_edge_ids", "negotiation"]:
+		snap[key].clear()
+	snap.wars_active = 0
+	snap.declarations.rows[0].war = false
+	snap.declarations.rows[0].can_declare = true
+	snap.declarations.rows[0].reason = ""
+	for group in snap.corps: group.front_id = 0
+	var latest := {"war_id": 2, "enemy_slot": 3, "end_day": 24, "days": 11, "losses": 0, "joined": 2,
+		"spending": 442415, "consumed": 17846, "gained": 0, "lost": 0, "cash_in": 0, "cash_out": 0,
+		"goods_in": 0, "goods_out": 0, "due_in": 0, "due_out": 0, "pending": 0, "unconfirmed": false,
+		"aim": 0, "aim_value": 0, "achieved": true}
+	snap.war_summaries = [latest, latest.merged({"war_id": 1, "enemy_slot": 1, "end_day": 21,
+		"days": 8, "joined": 0, "spending": 264983, "consumed": 8114}, true)]
+	workspace.call("set_model", model)
+	workspace.call("select_chapter", "war")
+	var viewport: ScrollContainer = workspace.get("_viewport")
+	viewport.scroll_vertical = 0
+	await _capture(path)
+	_check_frames(workspace, path)
+	var report = workspace.get("_campaigns")
+	if not report.is_visible_in_tree() or not viewport.get_global_rect().encloses(report.get_global_rect()) \
+			or report._terms.visible or workspace.get_node("%WarEmpty").visible or workspace.get_node("%WarGrid").visible:
+		_failures.append(path + ": peace report must fit above the fold without empty cards")
+
+
+func _capture_deployment(workspace: Control, path: String) -> void:
+	var command = workspace.get("_front_command")
+	command.focus(32)
+	await process_frame
+	var viewport: ScrollContainer = workspace.get("_viewport")
+	viewport.ensure_control_visible(command._estimate)
+	await _capture(path)
+	_check_frames(workspace, path)
+	if not command._estimate.is_visible_in_tree() or not "现员约 6 日到齐" in command._estimate.text \
+			or not "口粮 +4200" in command._estimate.text or not "13.02" in command._estimate.text \
+			or not viewport.get_global_rect().encloses(command._estimate.get_global_rect()):
+		_failures.append(path + ": deployment estimate not fully displayed")
+	if command._report._caption.visible or command._report._totals.visible:
+		_failures.append(path + ": empty report consumes space")
+	command.focus(31)
+	if not command._report._caption.visible or not command._report._totals.visible:
+		_failures.append(path + ": switching back failed to restore report")
+	if command._estimate.visible:
+		_failures.append(path + ": previous front quote remains on assigned line")
+	viewport.scroll_vertical = 0
+
+
+func _capture_editor(workspace: Control, path: String) -> void:
+	var scroll: ScrollContainer = workspace.get("_viewport")
+	var page = workspace.get("_corps_page")
+	page._show_history.button_pressed = true
+	page._show_members.button_pressed = true
+	page._refresh_drawers()
+	if not "4200 人" in page._members.text or not "第 411 日" in page._history.text:
+		_failures.append("published members or recent payments missing")
+	await _capture(path + "_details")
+	_check_frames(workspace, path + "_details")
+	page._show_history.button_pressed = false
+	page._show_members.button_pressed = false
+	page._refresh_drawers()
+	if page._adjust.is_visible_in_tree(): page._adjust.pressed.emit()
+	scroll.scroll_vertical = 0
+	await _capture(path)
+	_check_frames(workspace, path)
+	if not page._total.is_visible_in_tree() or not page._save.is_visible_in_tree():
+		_failures.append(path + ": editor did not open")
+	if scroll.size.y >= 350 and scroll.size.x >= 920 and page._save.get_global_rect().end.y > scroll.get_global_rect().end.y:
+		_failures.append(path + ": save is below the fold")
+	for mode in [2, 1]:
+		page._change_mode(mode)
+		await _capture(path + ("_shares" if mode == 2 else "_heads"))
+		_check_frames(workspace, path + " form " + str(mode))
+		if page._meters[0].editable or page._weights[0].visible == page._fields[0].visible:
+			_failures.append(path + ": competing inputs for one quota")
+	page._change_mode(0)
+	page._more.button_pressed = true
+	page._more.pressed.emit()
+	await _capture(path + "_options")
+	if not page._delete.is_visible_in_tree() or page._delete.get_global_rect().end.y > scroll.get_global_rect().end.y + 1:
+		_failures.append(path + ": secondary actions must scroll into view")
+	page._more.button_pressed = false
+	page._more.pressed.emit()
+	scroll.scroll_vertical = 0
+
+
+func _open_fixture_corps(workspace: Control) -> void:
+	if not workspace.call("open_corps", 101):
+		_failures.append("cannot open published corps")
+		return
+	var page = workspace.get("_corps_page")
+	if page._history.visible or page._members.visible:
+		_failures.append("collapsed dossier must not repeat the detail ledger")
 
 
 ## M2: no chapter tab may collapse to its icon, and the KPI band must keep the
@@ -123,7 +231,6 @@ func _check_page(workspace: Control, tag: String) -> void:
 		_failures.append("%s: view model unavailable" % tag)
 		return
 	_check_kpis(workspace, tag)
-	_check_frames(workspace, tag)
 	_check_roster(workspace, tag)
 	_check_tables(workspace, tag)
 
@@ -188,8 +295,8 @@ func _check_kpis(workspace: Control, tag: String) -> void:
 			break
 
 
-## The nine-sliced paper edge is drawn at 48 * frame_scale px, so content below
-## that band is invisible. Every frame panel's content must clear it (this is the
+## Keep the 48 * frame_scale safe area, including for dynamically added cards.
+## Every frame panel's content must clear it (this is the
 ## bug that cut off the army order row and the peace submit button).
 func _check_frames(workspace: Control, tag: String) -> void:
 	var frames: Array = []
@@ -267,7 +374,7 @@ func _check_roster(workspace: Control, tag: String) -> void:
 		_failures.append("%s: peace terms belong to the peace window" % tag)
 
 
-## 面板只做索引：点部队行要请求打开军务档案，点战线要请求战线档案，
+## 面板只做索引：点部队行要请求打开军务档案，点战线要选中对应指挥台，
 ## 战争卡的「议和」要请求打开议和面板。三条都在这里钉住。
 func _check_handoffs(workspace: Control) -> void:
 	var requests: Array = []
@@ -288,11 +395,14 @@ func _check_handoffs(workspace: Control) -> void:
 	if fronts.is_empty():
 		_failures.append("handoff check: fixture has no fronts")
 	else:
-		var front := fronts[0] as Dictionary
+		var front := fronts[-1] as Dictionary
+		workspace.call("select_chapter", "war")
 		workspace.call("_on_front_selected", front.get("id"))
-		if not _has_request(requests, "front", int(front.get("cell", -2))):
-			_failures.append("handoff check: front row did not request its dossier (%s)"
-				% [requests])
+		var command = workspace.get("_front_command")
+		if not command.visible or command._id(command._front) != front.front_id or requests.size() != 1:
+			_failures.append("front row must select the command panel, not a read-only dossier")
+		if workspace.call("open_front_command", 8, front.front_id) or command._id(command._front) != front.front_id:
+			_failures.append("cross-war command handoff changed selection")
 	var war_card := workspace.get_node_or_null("%WarCard0")
 	if war_card == null:
 		_failures.append("handoff check: war card missing")
@@ -356,7 +466,8 @@ func _check_names(workspace: Control) -> void:
 		_failures.append("country name slot 3 = '%s'" % enemy)
 	workspace.call("set_selected_army", 0)
 	var targets: Array = vm.call("declare_candidates")
-	if targets.size() != 1 or int(targets[0].handle) != 0x300000001:
+	if targets.size() != 1 or int(targets[0].handle) != 0x300000003 or targets[0].slot != 3 \
+			or targets[0].can_declare or targets[0].reason_code != "war_already_active" or targets[0].reason != "正在交战":
 		_failures.append("declare candidates = %s" % [targets])
 	if not targets.is_empty() and String(targets[0].name) != "CHIYUAN":
 		_failures.append("declare candidate name = '%s'" % String(targets[0].name))
@@ -447,10 +558,10 @@ static func fixture_model() -> Dictionary:
 			_training(94, 977, 0, 2, 200, 25, 3, false, 256),
 		],
 		"wars": [{"war_id": 7, "attacker_slot": 0, "defender_slot": 3, "start_day": 351,
-			"score_q16": int(0.27 * Q16), "attacker_losses": 2140, "defender_losses": 3980,
+			"score_q16": 27 * Q16, "attacker_losses": 2140, "defender_losses": 3980,
 			"fully_occupied": false,
-			"score_parts": {"battle": 14.0, "occupation": 9.0, "annihilation": 6.0,
-				"attrition": -2.0}}],
+			"score_parts": {"battle": 14 * Q16, "occupation": 9 * Q16, "annihilation": 6 * Q16,
+				"attrition": -2 * Q16}}],
 		"wars_active": 1,
 		"convoys": [
 			{"id": 501, "good": 14, "qty": 4000, "current_cell": 1210, "dest_cell": 1460,
@@ -496,7 +607,7 @@ static func fixture_model() -> Dictionary:
 			"available": true,
 			"facade": null,
 			"country_handle": 0x100000000,
-			"country_handles": {3: 0x300000001},
+			"country_handles": {3: 0x300000003},
 			"region_names": {1460: "QINGYANG", 1452: "LUOYAN",
 				1466: "QINGYANG"},
 			"cell_owners": {"owners": PackedInt32Array([
@@ -585,6 +696,61 @@ static func session_model(session) -> Dictionary:
 	model["generator"] = session.generator()
 	model["player_controller"] = session.controller()
 	model["military"]["player_controller"] = session.controller()
+	var snap: Dictionary = model.military.snapshot
+	snap.country = model.country_handle
+	snap.wars[0].merge({"aim": 3, "aim_value": 2000, "aim_progress_bp": 6300,
+		"aim_obsolete": false, "recommended_front": 31})
+	snap.published_day = model.current_day
+	snap.published_revision = 1
+	snap.declarations = {
+		"country": snap.country, "published_day": snap.published_day, "published_revision": snap.published_revision,
+		"rows": [{"slot": 3, "handle": model.military.country_handles[3], "capital_cell": -1,
+			"cells": 16, "adjoining": true, "war": true, "truce_until": -1,
+			"can_declare": false, "reason": "war_already_active"}],
+	}
+	snap.war_events = session.controller().military_events_probe()
+	snap.war_events.reverse()
+	for event in snap.war_events:
+		event.war_id = 7
+	snap.front_edge_wars = PackedInt32Array([7, 7, 7])
+	snap.front_edge_ids = PackedInt64Array([31, 31, 32])
+	snap.fronts = [{"war_id": 7, "front_id": 31, "active": true, "edges": 2, "order": 1,
+		"supply_priority": 2, "assigned_corps": 1, "objective_candidates": [1466],
+		"supply_flow": [{"class_id": 0, "daily_need": 900, "fulfilled": 850, "requested": 900, "dispatched": 500,
+			"local_orders": 120, "remaining": 280, "reasons": {"lift": 280}}]},
+		{"war_id": 7, "front_id": 32, "active": true, "edges": 1, "order": 0,
+		"supply_priority": 1, "assigned_corps": 0, "uncovered": true}]
+	snap.fronts[0].period_days = 14
+	snap.fronts[0].periods = [{"samples": 14, "last": 415, "control": -3, "arrivals": 840, "losses": 1260,
+		"heads": 4200, "organization_q16": 45875, "ration_q16": 41943, "short_days": 7, "ration_days": 12},
+		{"samples": 12, "last": 401, "heads": 4620, "organization_q16": 53740, "ration_q16": 53740}]
+	snap.front_alerts = [{"war_id": 7, "front_id": 32, "code": "uncovered", "level": 2},
+		{"war_id": 7, "front_id": 31, "code": "supply", "level": 1, "short_classes": 1,
+		"class_id": 0, "fulfilled": 850, "daily_need": 900}]
+	snap.corps = [{"id": 101, "name": "北方军团 · 青川河谷联合远征军第一军团", "front_id": 31, "closing": false,
+		"priority": 2, "activity": 1, "actual_heads": 4200, "target_heads": 5000, "incoming_heads": 800,
+		"fill_status": "marching", "fill_days": 6, "organization_q16": 55050, "morale_q16": 46530,
+		"supply_q16": 39321, "ration_q16": 65536, "pay_ratio_q16": 53740, "arrived_30": 100,
+		"losses_30": 12, "paid_payroll_30": 3700000, "quota_daily_cost": 155000,
+		"history": [{"day": 411, "arrived": 100, "lost": 12, "payroll": 3700000}],
+		"army_handles": [0x100000001], "int_pairs": PackedInt32Array([0, 3000, 1, 1500, 2, 500])}]
+	snap.corps[0].deployments = {32: {"status": "ready", "days": 6, "daily_cost": 130200, "daily_rations": 4200}}
+	snap.reserve_options = PackedInt32Array([5, 10, 20, 30])
+	snap.mobilization = 0
+	snap.mobilization_preview = []
+	for target in [22000, 27500, 33000, 44000]:
+		snap.mobilization_preview.append({"target": target, "recruits": 3360, "employed": 850, "release": 0,
+			"field_limit": 22000, "daily_cost_delta": 8900000, "ration_delta": 3360, "training_days": 16,
+			"cash_short": false, "ration_short": true, "posts_short": target > 22000})
+	snap.reserve_policy = 1
+	snap.transport_policy = 2
+	snap.reserve_coverage = [{"class_id": 0, "daily_need": 900, "fulfilled": 850, "weakest_cell": 1460, "least_days": 2}]
+	snap.supply_network = {"warehouses": 3, "hubs": 1, "stations": 2, "used": 6100, "storage": 8000,
+		"committed": 650, "occupied": 200, "capacity": 200, "dispatched": 120, "short_lift": 1,
+		"inventory": [{"good": 7, "local": 0, "warehouse": 6100, "carriers": 0, "transit": 1200,
+			"ordered": 650, "earliest": 417, "blocked": 0, "delayed": 0}],
+		"batches": [{"id": 502, "origin": 1204, "current": 1388, "destination": 1452, "good": 7,
+			"qty": 1200, "status": "in_transit", "departed": 410, "eta": 417}]}
 	return model
 
 

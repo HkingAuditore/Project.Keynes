@@ -22,6 +22,8 @@ void MilitaryCore::build_threat_fields(const MilitaryWorldDigest &digest) {
     if (static_cast<int32_t>(_threat_owner.size()) < cells) {
         _threat_owner.assign(static_cast<size_t>(cells), 0);
     }
+    auto &strongest = scratch().strongest;
+    strongest.resize(cells);
     const size_t army_count = _armies.active.size();
     for (size_t a = 0; a < army_count; ++a) {
         if (_armies.active[a] == 0) continue;
@@ -45,18 +47,23 @@ void MilitaryCore::build_threat_fields(const MilitaryWorldDigest &digest) {
                 _threat[static_cast<size_t>(at)] = 0;
                 _guard[static_cast<size_t>(at)] = 0;
                 _threat_owner[static_cast<size_t>(at)] = 0;
+                strongest[at] = 0;
                 ++touched;
             }
             const int64_t weighted = mul_q16(strength, weight_q16);
-            _threat[static_cast<size_t>(at)] += weighted;
-            _guard[static_cast<size_t>(at)] += weighted;
-            if (weighted > _threat[static_cast<size_t>(at)] / 2) {
-                _threat_owner[static_cast<size_t>(at)] = static_cast<uint16_t>(slot + 1);
+            const int32_t owner = controller_of_cell(*this, digest, at);
+            if (owner == slot) {
+                _guard[at] += weighted;
+            } else if (owner >= 0 && at_war(slot, owner)) {
+                _threat[at] += weighted;
+                if (weighted > strongest[at]) {
+                    strongest[at] = weighted;
+                    _threat_owner[at] = static_cast<uint16_t>(slot + 1);
+                }
             }
         }
     }
     _report.threat_field_cells = touched;
-    (void)digest;
 }
 // Destination cell of a shipment (-1 when the destination vanished).
 int32_t shipment_dest_cell(const MilitaryCore &core, const MilitaryShipment &shipment) {
@@ -72,11 +79,11 @@ int32_t shipment_dest_cell(const MilitaryCore &core, const MilitaryShipment &shi
         if (core.resolve_army(shipment.dest_handle, slot)) {
             return core._armies.cell[static_cast<size_t>(slot)];
         }
-        if (shipment.dest >= 0 &&
-            shipment.dest < static_cast<int32_t>(core._armies.active.size()) &&
-            core._armies.active[static_cast<size_t>(shipment.dest)] != 0) {
-            return core._armies.cell[static_cast<size_t>(shipment.dest)];
-        }
+        return -1;
+    }
+    if (shipment.dest_kind == MILITARY_LOT_TRAINING) {
+        for (const auto &order : core.training())
+            if (order.id == shipment.dest_handle && order.country_slot == shipment.country_slot) return order.cell;
         return -1;
     }
     return shipment.dest;
@@ -85,10 +92,11 @@ int32_t shipment_dest_cell(const MilitaryCore &core, const MilitaryShipment &shi
 // route around lakes, mountains, glaciers, and concave foreign borders.
 int32_t convoy_step(const MilitaryTerrainInput &terrain, const MilitaryCore &core,
                     const MilitaryWorldDigest &digest, int32_t country_slot,
-                    int32_t from, int32_t target) {
+                    int32_t from, int32_t target, bool land_only) {
     const int32_t cells = terrain.cell_count;
     const int32_t neighbor_total = static_cast<int32_t>(terrain.neighbors.size());
     if (from < 0 || from >= cells || target < 0 || target >= cells) return -1;
+    if (land_only && (terrain.is_water[target] || !core.passable_for(target, country_slot, digest))) return -1;
     if (from == target) return target;
     if (from * 6 + 5 >= neighbor_total) return -1;
     // Fast direct-neighbor check first.
@@ -118,7 +126,7 @@ int32_t convoy_step(const MilitaryTerrainInput &terrain, const MilitaryCore &cor
         const int32_t nb = terrain.neighbors[from * 6 + dir];
         if (nb < 0 || nb >= cells) continue;
         if (controller_of_cell(core, digest, nb) != country_slot) continue;
-        if (!core.passable_for(nb, country_slot, digest)) continue;
+        if ((land_only && terrain.is_water[nb]) || !core.passable_for(nb, country_slot, digest)) continue;
         init_nbs[init_cnt++] = nb;
     }
     for (int32_t i = 1; i < init_cnt; ++i) {
@@ -157,14 +165,16 @@ int32_t convoy_step(const MilitaryTerrainInput &terrain, const MilitaryCore &cor
             if (next == target) return hop;
             if (stamp[static_cast<size_t>(next)] == gen) continue;
             if (controller_of_cell(core, digest, next) != country_slot) continue;
-            if (!core.passable_for(next, country_slot, digest)) continue;
+            if ((land_only && terrain.is_water[next]) || !core.passable_for(next, country_slot, digest)) continue;
             if (q_tail >= kMaxConvoyBfsNodes) continue;
             stamp[static_cast<size_t>(next)] = gen;
             first_hop[static_cast<size_t>(next)] = hop;
             queue[q_tail++] = next;
         }
     }
-    return best_fallback;
+    // A completely explored, disconnected component must not bounce between
+    // adjacent cells and reset the blocked-day counter indefinitely.
+    return q_tail == kMaxConvoyBfsNodes ? best_fallback : -1;
 }
 void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
                                std::vector<MilitaryIntent> &out) {
@@ -175,29 +185,42 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
     }
     if (static_cast<int32_t>(_threat.size()) < cells) return;   // threat field not built
     Scratch &s = scratch();
-    if (static_cast<int32_t>(s.event_stamp.size()) < digest.country_capacity) {
-        s.event_stamp.assign(static_cast<size_t>(digest.country_capacity), 0xffffffffu);
-    }
+    // Scratch storage survives worlds on the same worker. The rate cap does not.
+    s.event_seen.assign(static_cast<size_t>(std::max(0, digest.country_capacity)), 0);
     int32_t intercepted_events = 0;
+    // Training routes by category, but every transfer into stock uses the paid SKU.
+    const auto physical_good = [](const MilitaryShipment &shipment) {
+        return shipment.dest_kind == MILITARY_LOT_TRAINING ? shipment.real_good : shipment.good;
+    };
+    const auto unload = [&](const MilitaryShipment &shipment) {
+        // No fictitious treasury refund. Goods remain physically at the last
+        // reached cell under the original country until they can be used again.
+        stock_add(MILITARY_LOT_GARRISON, shipment.current_cell, shipment.country_slot,
+                  physical_good(shipment), shipment.qty);
+    };
     const auto deliver = [&](const MilitaryShipment &shipment) {
         const int32_t slot = shipment.country_slot;
         if (shipment.dest_kind == MILITARY_LOT_ARMY) {
             int32_t army = -1;
             if (resolve_army(shipment.dest_handle, army)) {
                 stock_add(MILITARY_LOT_ARMY, army, slot, shipment.good, shipment.qty);
+                if (shipment.freight > 0) {
+                    for (int cls = 0; cls < STOCK_CLASS_EQUIPMENT; ++cls) {
+                        if (class_index_of_good(_catalog, cls, shipment.good) < 0) continue;
+                        _report.deliveries.push_back({shipment.id, shipment.dest_handle, slot, shipment.good,
+                            cls, shipment.departure_day, shipment.qty});
+                        break;
+                    }
+                }
                 return true;
             }
-            _ledger_returned += shipment.qty;   // army gone: refund to treasury
+            unload(shipment);
             return false;
         }
-        // Keep the stock under the same holder kind it was booked against, and
-        // fold delivered equipment into the exact training order (stable id).
-        stock_add(shipment.dest_kind, shipment.dest, slot, shipment.good, shipment.qty);
-        if (shipment.dest_kind == MILITARY_LOT_TRAINING && shipment.quality > 0) {
-            const int32_t category = -1 - shipment.good;
-            note_training_delivery(_training, _catalog, shipment.dest_handle,
-                                   category, (int32_t)shipment.quality);
-        }
+        if (shipment.dest_kind == MILITARY_LOT_TRAINING)
+            issue_training_goods(*this, shipment.dest_handle, -1 - shipment.good, shipment.quality, shipment.qty,
+                                 shipment.current_cell, slot, shipment.real_good);
+        else stock_add(shipment.dest_kind, shipment.dest, slot, shipment.good, shipment.qty);
         return true;
     };
     size_t write = 0;
@@ -206,15 +229,17 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
         const int32_t slot = shipment.country_slot;
         const int32_t dest_cell = shipment_dest_cell(*this, shipment);
         if (dest_cell < 0) {
-            _ledger_returned += shipment.qty;
+            unload(shipment);
             continue;
         }
-        if (digest.day >= shipment.eta_day || shipment.current_cell == dest_cell) {
-            deliver(shipment);
+        const bool land_only = shipment.freight > 0 || shipment.dest_kind >= MILITARY_LOT_WAREHOUSE;
+        if (shipment.current_cell == dest_cell && (!land_only || !_terrain.is_water[dest_cell]) && controller_of_cell(*this, digest, dest_cell) == slot) {
+            if (digest.day >= shipment.eta_day) deliver(shipment);
+            else _shipments[write++] = shipment;
             continue;
         }
         ++_report.convoys_due;
-        const int32_t next = convoy_step(_terrain, *this, digest, slot, shipment.current_cell, dest_cell);
+        const int32_t next = convoy_step(_terrain, *this, digest, slot, shipment.current_cell, dest_cell, land_only);
         const int32_t dest_controller = controller_of_cell(*this, digest, dest_cell);
         bool blocked = next < 0;
         if (!blocked) {
@@ -228,7 +253,7 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
         if (blocked) {
             shipment.blocked_days += 1;
             if (shipment.blocked_days >= BLOCKED_RETURN_DAYS) {
-                _ledger_returned += shipment.qty;   // returned to the treasury
+                unload(shipment);
                 continue;
             }
             _shipments[write++] = shipment;
@@ -239,7 +264,7 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
         shipment.progress_q16 += MILITARY_Q16;
         ++_report.convoy_hops;
         // Interception on the traversed cell (sec 9.5).
-        const int64_t threat = _threat[static_cast<size_t>(next)];
+        const int64_t threat = _threat_stamp[next] == _stamp ? _threat[next] : 0;
         if (threat > 0) {
             const int64_t guard = _guard[static_cast<size_t>(next)];
             const int64_t value_units = std::max<int64_t>(1, shipment.value / MILITARY_MONEY_SCALE);
@@ -274,24 +299,21 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
                         }
                     }
                     if (best_army >= 0) {
-                        stock_add(MILITARY_LOT_ARMY, best_army, interceptor, shipment.good,
+                        stock_add(MILITARY_LOT_ARMY, best_army, interceptor, physical_good(shipment),
                                   shipment.qty);
                         _ledger_intercepted_in += shipment.qty;   // A3: only when custody is taken
                     }
                     _ledger_intercepted_out += shipment.qty;
                     bool emit = intercepted_events < EVENT_CAP_CONVOY;
-                    if (interceptor < static_cast<int32_t>(s.event_stamp.size())) {
-                        if (s.event_stamp[static_cast<size_t>(interceptor)] ==
-                            static_cast<uint32_t>(digest.day)) {
-                            emit = false;
-                        }
-                        s.event_stamp[static_cast<size_t>(interceptor)] =
-                            static_cast<uint32_t>(digest.day);
+                    if (static_cast<size_t>(interceptor) < s.event_seen.size()) {
+                        if (s.event_seen[interceptor]) emit = false;
+                        s.event_seen[interceptor] = 1;
                     }
                     if (emit && best_army >= 0) {
                         MilitaryEvent event;
                         event.day = digest.day;
                         event.type = MILITARY_EVENT_CONVOY_INTERCEPTED;
+                        event.war_id = war_between(interceptor, slot);
                         event.payload_schema = 24;
                         event.cell = next;
                         event.i0 = static_cast<uint64_t>(interceptor);
@@ -307,7 +329,7 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
                 continue;   // goods left our custody
             }
         }
-        if (shipment.current_cell == dest_cell) {
+        if (shipment.current_cell == dest_cell && digest.day >= shipment.eta_day) {
             deliver(shipment);
             continue;
         }

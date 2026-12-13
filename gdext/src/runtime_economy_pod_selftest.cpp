@@ -190,11 +190,13 @@ bool RuntimeEconomyPodAuthority::self_test(std::string &error) {
         return false;
     }
 
+#include "runtime_economy_payroll_selftest.inc"
+
     // Executor apply failure → RejectedAtExecution (ACTIVE Host always attaches).
     class FailingEconomyPodExecutor final : public EconomyPodCommandExecutor {
     public:
         bool apply(const RuntimeEconomyPodCommand &,
-                   std::string &apply_error) override {
+                   std::string &apply_error, int64_t &) override {
             apply_error = "economy_pod_test_apply_failed";
             return false;
         }

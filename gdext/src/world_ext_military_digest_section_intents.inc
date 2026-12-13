@@ -42,10 +42,8 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
     switch (intent.kind) {
     case MILITARY_INTENT_ENLIST:
     case MILITARY_INTENT_LEVY:
-    case MILITARY_INTENT_DISCHARGE:
-    case MILITARY_INTENT_CASUALTY: {
-        // All four are cohort transitions on the cell's soldier cohort
-        // (contract §0.5).
+    case MILITARY_INTENT_DISCHARGE: {
+        row.authority = 2;
         if (economy_runtime == nullptr || intent.cell < 0) return;
         const int64_t heads = std::max<int64_t>(0, intent.count);
         if (heads == 0) return;
@@ -69,15 +67,9 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
             break;
         }
         case MILITARY_INTENT_LEVY: {
-            // Forced service: unemployed first, then any other cohort the
-            // state may draft (employee lanes of the same cell).
-            handle = economy_api::military_cohort_handle_any_ethnicity(*economy_runtime,
-                intent.cell, unemployed_profession);
-            if (handle == 0) {
-                handle = economy_api::military_cohort_handle_from_professions(*economy_runtime,
-                    intent.cell, levy_professions.data(),
-                    static_cast<int32_t>(levy_professions.size()));
-            }
+            // plan_recruits already allocated the unemployed pool to volunteers.
+            handle = economy_api::military_cohort_handle_from_professions(*economy_runtime,
+                intent.cell, levy_professions.data(), static_cast<int32_t>(levy_professions.size()));
             target_signature = soldier_profession;
             if (handle == 0) {
                 // Nothing left that may be drafted.
@@ -92,29 +84,22 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
                 intent.cell, soldier_profession);
             target_signature = unemployed_profession;
             break;
-        default:
-            // CASUALTY: negative population on the soldier cohort.
-            handle = economy_api::military_cohort_handle_any_ethnicity(*economy_runtime,
-                intent.cell, soldier_profession);
-            target_signature = -1;
-            break;
+        default: return;
         }
-        if (handle == 0) return;
+        if (handle == 0 || target_signature < 0) {
+            row.receipt_pending = 0;
+            pending.push_back(row);
+            return;
+        }
         // CHANGE_SIGNATURE names a SIGNATURE id, not a profession id, and the
         // cohort keeps its ethnicity through the transition: resolve
         // (target_profession, source ethnicity) explicitly instead of relying on
         // the dense profession row and the signature row sharing an index.
-        if (target_signature >= 0 && intent.kind != MILITARY_INTENT_CASUALTY) {
+        if (target_signature >= 0) {
             const int32_t ethnicity = economy_api::military_cohort_ethnicity(*economy_runtime,
                 static_cast<uint64_t>(handle));
-            // Resolve with the ECONOMY runtime's own table for this cell: the
-            // bridge's profession id and the executor's signature id are not
-            // guaranteed to line up, and a mismatch silently moves people into
-            // another profession (unemployed drains, soldier cohort stays 0).
-            int32_t resolved = economy_api::military_signature_for_cell_ethnicity(*economy_runtime,
-                intent.cell, target_signature);
-            if (resolved < 0 && ethnicity >= 0)
-                resolved = economy_api::military_signature_for(*economy_runtime, target_signature, ethnicity);
+            const int32_t resolved = ethnicity < 0 ? -1 : economy_api::military_signature_for(
+                *economy_runtime, target_signature, ethnicity);
             if (resolved < 0) {
                 row.receipt_pending = 0;
                 pending.push_back(row);
@@ -126,21 +111,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         command.effective_day = effective_day;
         command.sequence = next_sequence();
         command.target_handle = static_cast<int64_t>(handle);
-        if (intent.kind == MILITARY_INTENT_CASUALTY) {
-            // The dead cannot be more than the cell's live soldier cohort.
-            const int64_t alive = economy_api::military_soldier_heads(*economy_runtime, intent.cell);
-            const int64_t dead = std::min(heads, alive);
-            if (dead <= 0) {
-                row.receipt_pending = 0;
-                pending.push_back(row);
-                return;
-            }
-            command.opcode = MECONOMY_ADD_POPULATION;
-            command.i64_0 = -dead;
-            command.i32_0 = intent.cell;
-            row.count = dead;
-        } else {
-            if (target_signature < 0) return;
+        {
             // B: name the cohorts by signature, never by slot id. Economy
             // resolves both inside whichever store owns the day and moves the
             // people there, so this works under whole-graph ACTIVE without
@@ -221,22 +192,12 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         economy.push_back(command);
         return;
     }
-    case MILITARY_INTENT_CONSUME_TREASURY_GOOD: {
-        if (intent.country_a == 0 || intent.good < 0 || intent.count <= 0) return;
-        MilitaryCountryCommand command;
-        command.opcode = MCOUNTRY_CONSUME_TREASURY_GOODS;
-        command.effective_day = effective_day;
-        command.sequence = next_sequence();
-        command.target_handle = static_cast<int64_t>(intent.country_a);
-        command.aux = intent.good;
-        command.value = intent.count;
-        row.authority = 1;
-        row.sequence = command.sequence;
-        row.receipt_pending = 1;
-        pending.push_back(row);
-        country.push_back(command);
+    case MILITARY_INTENT_STOCK_CONSUMED:
+        // Observation for the ration projection only. COMMAND_MILITARY_PURCHASE
+        // already withdrew the goods from the market into military custody.
+        // A second debit here would spend unrelated Country inventory and
+        // reject the entire D+1 Country batch when that inventory is empty.
         return;
-    }
     case MILITARY_INTENT_REQUISITION: {
         // Explicit market stock delta, no payment (COMMAND_REMOVE_STOCK).
         if (economy_runtime == nullptr || intent.cell < 0 || intent.good < 0 ||
@@ -273,84 +234,27 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         pending.push_back(row);
         return;
     }
-    case MILITARY_INTENT_STATE_BUILD: {
-        // A state building request (see MILITARY_INTENT_STATE_BUILD in
-        // military_bridge.h). This is the only settlement path for a state lot:
-        // the economy charges the treasury for the real materials and, only
-        // when it accepted the order, the core gets the bookkeeping command
-        // that schedules the completion day.
-        if (economy_runtime == nullptr || intent.country_a == 0 ||
-            intent.cell < 0 || intent.count <= 0)
-            return;
-        MilitaryCore *core = &this->core();
-        const int32_t building = static_cast<int32_t>(intent.count);
-        if (building >= static_cast<int32_t>(core->_catalog.state_buildings.size()))
-            return;
-        const int32_t economy_type = core->_catalog.state_buildings[
-            static_cast<size_t>(building)].economy_building_id;
-        // A catalog compiled before this bridge leaves the column at -1: those
-        // lots have no economy profile, therefore no bill, therefore they are
-        // not built at all instead of being built for free.
-        if (economy_type < 0) return;
-        const Dictionary queued = economy_api::queue_treasury_sponsored_build(*economy_runtime,
-            static_cast<int64_t>(intent.country_a), intent.cell, economy_type,
-            effective_day, next_sequence(), false);
-        if (!bool(queued.get("ok", false))) return;
-        // The economy owns the schedule; the core only mirrors it. Feeding the
-        // accepted lot back through the ordinary command queue keeps the
-        // pending construction slots and the completion day on one code path.
-        MilitaryCommand command;
-        command.op = MCMD_STATE_BUILD;
-        command.country = intent.country_a;
-        command.cell = intent.cell;
-        command.unit_to = building;
-        command.effective_day = effective_day;
-        command.sequence = static_cast<uint64_t>(next_sequence());
-        std::string command_error;
-        core->submit(std::move(command), command_error);
-        // Deliberately no `pending` row: this branch already holds the economy's
-        // synchronous accept/reject, so there is nothing left to await, and the
-        // core's receipt fold has no case for this kind. Pushing an authority=2
-        // row here would sit unresolved until the receipt timeout and then emit
-        // a failure the core ignores anyway.
-        return;
-    }
+    case MILITARY_INTENT_STATE_BUILD:
     case MILITARY_INTENT_STATE_DEMOLISH: {
-        // The mirror of STATE_BUILD on the removal side. The economy drops the
-        // unit from the ledger row first and only an accepted removal is echoed
-        // back as MCMD_STATE_DEMOLISH, so the ledger is always the first to
-        // change and the core can never report a demolition the ledger did not
-        // record (requirement 6.5). `count` carries the state building index,
-        // exactly like STATE_BUILD; one unit per request.
-        if (economy_runtime == nullptr || intent.country_a == 0 ||
-            intent.cell < 0 || intent.count <= 0)
-            return;
-        MilitaryCore *core = &this->core();
-        const int32_t building = static_cast<int32_t>(intent.count);
-        if (building >= static_cast<int32_t>(core->_catalog.state_buildings.size()))
-            return;
-        const int32_t economy_type = core->_catalog.state_buildings[
-            static_cast<size_t>(building)].economy_building_id;
-        // A catalog compiled before this bridge leaves the column at -1: the lot
-        // has no economy profile, so it is not in the ledger and there is
-        // nothing that could remove it.
-        if (economy_type < 0) return;
-        const Dictionary queued = economy_api::queue_treasury_sponsored_demolish(*economy_runtime,
-            static_cast<int64_t>(intent.country_a), intent.cell, economy_type, 1,
-            effective_day, next_sequence(), false);
-        if (!bool(queued.get("ok", false))) return;
-        MilitaryCommand command;
-        command.op = MCMD_STATE_DEMOLISH;
-        command.country = intent.country_a;
-        command.cell = intent.cell;
-        command.unit_to = building;
-        command.effective_day = effective_day;
-        command.sequence = static_cast<uint64_t>(next_sequence());
-        std::string command_error;
-        core->submit(std::move(command), command_error);
-        // No `pending` row: the economy's accept/reject above is synchronous.
+        // count is a zero-based index, not a quantity. Reject out-of-range
+        // int64 values before narrowing so they cannot alias another profile.
+        const auto &buildings = core().catalog().state_buildings;
+        if (!economy_runtime || !intent.country_a || intent.cell < 0 || intent.count < 0 ||
+            static_cast<uint64_t>(intent.count) >= buildings.size()) return;
+        const int32_t type = buildings[static_cast<size_t>(intent.count)].economy_building_id;
+        if (type < 0) return;
+        // As for player commands, Economy validates and commits the schedule
+        // on settlement. Queue admission must not create a phantom local echo.
+        const auto owner = static_cast<int64_t>(intent.country_a);
+        if (intent.kind == MILITARY_INTENT_STATE_BUILD)
+            economy_api::queue_treasury_sponsored_build(*economy_runtime, owner, intent.cell,
+                type, effective_day, next_sequence(), false, true);
+        else
+            economy_api::queue_treasury_sponsored_demolish(*economy_runtime, owner, intent.cell,
+                type, 1, effective_day, next_sequence(), false, true);
         return;
     }
+    case MILITARY_INTENT_CASUALTY:
     case MILITARY_INTENT_ARMY_EMBARK:
     case MILITARY_INTENT_ARMY_DISEMBARK: {
         // Army personnel lane (army-personnel contract §1.2, opcode 30/31).
@@ -362,7 +266,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         const int64_t heads = std::max<int64_t>(0, intent.count);
         if (heads == 0) return;
         int32_t signature = -1;
-        if (soldier_profession >= 0) {
+        if (intent.kind != MILITARY_INTENT_CASUALTY && soldier_profession >= 0) {
             signature = economy_api::military_signature_for_cell_ethnicity(*economy_runtime,
                 intent.cell, soldier_profession);
         }
@@ -375,7 +279,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         command.i32_0 = intent.cell;
         command.i32_1 = signature;
         command.i64_0 = heads;
-        command.i64_1 = 0;
+        command.i64_1 = intent.kind == MILITARY_INTENT_CASUALTY ? 1 : 0;
         row.authority = 2;
         row.sequence = command.sequence;
         row.receipt_pending = 1;
@@ -464,11 +368,6 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         // rides the same POD lane as 24/30-33 and is deduplicated there by
         // `sequence`.
         //
-        // The receipt needs the PRE-PAYMENT lane balance, because the only
-        // truth Economy can report afterwards is the new balance and a lane also
-        // spends cash on guest consumption the same day. `row.count` carries
-        // that base value: the fold reads military_army_funds(handle) and books
-        // max(0, now - prev) clamped to the amount requested.
         if (intent.source_id == 0 || intent.country_a == 0 || intent.amount <= 0)
             return;
         if (economy_runtime == nullptr) return;
@@ -502,18 +401,16 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         row.receipt_pending = 1;
         row.opcode = command.opcode;
         row.target_handle = command.target_handle;
-        // Base value for the receipt: the lane's cash before this payment.
-        // Economy answers 0 for a lane that does not exist yet, which is also
-        // the correct base (a new lane starts empty), so the read is unconditional.
-        row.count = economy_api::military_army_funds(*economy_runtime,
-            static_cast<uint64_t>(intent.source_id));
+        row.count = 0; // The terminal carries cash, not a headcount.
         row.amount = intent.amount;
         pending.push_back(row);
         economy.push_back(command);
         return;
     }
+    case MILITARY_INTENT_CONTROL_OBSERVED:
+        return; // Already committed by Military. No Country receipt can follow.
     case MILITARY_INTENT_TRANSFER_TERRITORY: {
-        if (intent.cell < 0 || intent.country_b == 0) return;
+        if (intent.count != 1 || intent.cell < 0 || intent.country_b == 0) return;
         MilitaryCountryCommand command;
         command.opcode = MCOUNTRY_TRANSFER_TERRITORY;
         command.effective_day = effective_day;

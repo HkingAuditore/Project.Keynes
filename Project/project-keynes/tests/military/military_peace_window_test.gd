@@ -7,7 +7,7 @@ extends SceneTree
 ##
 ## Two layers are covered:
 ##   1. MilitaryPeaceViewModel: war situation, cession candidates, term encoding,
-##      annex gate, price fallback — all without a live native runtime.
+##      annex gate, explicit mock quotes — all without a live native runtime.
 ##   2. MilitaryPeaceWindow: static tree, draft toggling, submit gating, map-cell
 ##      consumption, value-only refresh (node count never changes).
 ##
@@ -29,6 +29,16 @@ const CANDIDATES := [3, 4, 5]
 const ENEMY_OWNED := [3, 4, 5, 9, 10, 11, 15, 16, 17, 21, 22, 23]
 
 var _failures := PackedStringArray()
+
+
+class QuoteFacade extends RefCounted:
+	var reply := {"ok": true, "estimated": true, "price": 17.5, "willing": 23.0,
+		"gap_q16": 360448, "band": "high"}
+	var requests: Array = []
+
+	func evaluate_peace(war: int, country: int, terms: Array) -> Dictionary:
+		requests.append([war, country, terms.duplicate(true)])
+		return reply.duplicate(true)
 
 
 ## Stand-in for PlayerController's map-highlight API. The window only
@@ -59,6 +69,7 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	_check_terms_encoding()
 	_check_view_model()
+	_check_quote_contract()
 	await _check_launcher_card()
 	_check_controller_api()
 	await _check_window()
@@ -125,6 +136,48 @@ func _check_view_model() -> void:
 	_expect("score parts stay hidden when the snapshot has none",
 		(situation.get("parts", []) as Array).is_empty())
 	var kpis: Array = situation.get("kpis", [])
+	_expect("local attacker progress is labeled from the player viewpoint", "我方进攻 62%" in kpis[3].caption)
+	var opposite := _fixture_model()
+	var snap: Dictionary = opposite.military.snapshot
+	snap.engagements[0].attacker_slot = ENEMY_SLOT
+	snap.engagements[0].defender_slot = PLAYER_SLOT
+	var defender = _peace_view_model_script.new()
+	defender.configure(opposite)
+	var enemy_caption: String = defender.peace_model(WAR_ID, draft).situation.kpis[3].caption
+	_expect("enemy attack is not displayed as our advance or inverted", "敌方进攻 62%" in enemy_caption and not "推进" in enemy_caption)
+	var projected := MilitaryViewModel.new()
+	snap.front_edge_keys = PackedInt32Array([18, 19, 20])
+	snap.front_edge_progress = PackedByteArray([254, 0, 255])
+	snap.front_side_a = PackedInt32Array([ENEMY_SLOT, PLAYER_SLOT, PLAYER_SLOT])
+	snap.front_side_b = PackedInt32Array([PLAYER_SLOT, ENEMY_SLOT, ENEMY_SLOT])
+	projected.configure(opposite)
+	var contacts := projected.front_rows(WAR_ID)
+	_expect("opposite attacks count contacts instead of taking max attacker progress", contacts.size() == 1
+		and contacts[0].engaged_edges == 2 and is_equal_approx(contacts[0].engaged_share, 2.0 / 3.0)
+		and not contacts[0].has("progress"))
+	var multi := _fixture_model()
+	var parallel: Dictionary = multi.military.snapshot
+	var second: Dictionary = parallel.wars[0].duplicate(true)
+	second.war_id = WAR_ID + 1
+	second.defender_slot = ENEMY_SLOT + 1
+	parallel.wars.append(second)
+	parallel.wars_active = 2
+	parallel.engagements[0].war_id = WAR_ID
+	parallel.front_edge_wars = PackedInt32Array([WAR_ID, WAR_ID + 1])
+	parallel.front_edge_ids = PackedInt64Array([31, 32])
+	parallel.war_events = []
+	for i in 8:
+		parallel.war_events.append({"id": 9 - i, "war_id": WAR_ID + 1, "type": 43, "day": 399 - i, "cell": 4, "i0": PLAYER_SLOT})
+	parallel.war_events.append({"id": 1, "war_id": WAR_ID, "type": 42, "day": 390, "cell": 3, "i0": PLAYER_SLOT,
+		"i1": ENEMY_SLOT, "value": 7, "scored_battle": true})
+	var separate = _peace_view_model_script.new()
+	separate.configure(multi)
+	var first_war: Dictionary = separate.peace_model(WAR_ID, draft).situation
+	var other_war: Dictionary = separate.peace_model(WAR_ID + 1, draft).situation
+	_expect("two wars isolate reports before the row limit", first_war.log.size() == 1 and first_war.log[0].day == 390
+		and first_war.log[0].kind == "会战" and other_war.log.size() > 0 and other_war.log[0].kind == "占领")
+	_expect("two wars isolate local engagements and count one line each", first_war.engaged and not other_war.engaged
+		and first_war.front_count == 1 and other_war.front_count == 1)
 	_expect("occupation KPI reports the candidate count",
 		(kpis[1] as Dictionary).get("value", -1.0) == float(CANDIDATES.size()))
 	_expect("enemy KPI reports the enemy's remaining territory",
@@ -144,7 +197,8 @@ func _check_view_model() -> void:
 		int(picked_cession.get("checked", 0)) == 2
 		and (picked_cession.get("cells", PackedInt32Array()) as PackedInt32Array).size() == 2)
 	var terms: Dictionary = picked.get("terms", {})
-	_expect("ceded land is priced above zero even without the native evaluator",
+	_expect("offline cession uses the explicit mock quote, not the local floor",
+		terms.get("price") == 17.5 and
 		float(terms.get("price", 0.0)) >= 4.0 and bool(terms.get("estimated", false)))
 	_expect("picked land is sent as cede terms",
 		(terms.get("terms", []) as Array).size() == 2)
@@ -208,6 +262,96 @@ func _check_controller_api() -> void:
 
 # ── 5. window behaviour ──────────────────────────────────────────────────
 
+func _check_quote_contract() -> void:
+	var model := _fixture_model()
+	var vm := MilitaryViewModel.new()
+	var terms := [{"kind": "white"}]
+	model.military.facade = null
+	vm.configure(model)
+	var missing := vm.evaluate_peace(WAR_ID, 90, terms)
+	_expect("no evaluator cannot manufacture a white peace quote", not missing.ok and not missing.has("price"))
+	var facade := QuoteFacade.new()
+	model.military.facade = facade
+	var stamp := {"published_day": DAY, "published_revision": 5, "publication_id": 11}
+	model.military.snapshot.merge(stamp)
+	vm.configure(model)
+	_expect("legacy non-peace rows still match", vm.same_frame({"published_day": DAY, "published_revision": 5}))
+	_expect("same revision can refer to another publication", not vm.same_frame(stamp.merged({"publication_id": 10}, true)))
+	var ready := stamp.merged({"ok": true, "price": 0.0, "willing": 3.0, "gap_q16": 196608, "band": "high"})
+	for key in ["published_day", "published_revision", "publication_id", "price", "willing", "gap_q16", "band"]:
+		facade.reply = ready.duplicate()
+		facade.reply.erase(key)
+		var incomplete := vm.evaluate_peace(WAR_ID, 90, terms)
+		_expect("reject missing " + key, not incomplete.ok and not incomplete.has("price"))
+	for key in stamp:
+		facade.reply = ready.duplicate()
+		facade.reply[key] -= 1
+		_expect("reject older " + key, not vm.evaluate_peace(WAR_ID, 90, terms).ok)
+	facade.reply = ready
+	var valid := vm.evaluate_peace(WAR_ID, 90, terms)
+	_expect("a real zero is distinct from waiting", valid.ok and valid.get("price") == 0.0)
+	var peace = _peace_view_model_script.new()
+	peace.configure(model)
+	var draft := {"install": true, "install_amount": 300.0, "install_count": 4}
+	var quote: Dictionary = peace.poll_quote(WAR_ID, draft)
+	_expect("quote is bound to full installment terms", peace.quote_matches(quote, WAR_ID, draft)
+		and not peace.quote_matches(quote, WAR_ID, draft.merged({"install_count": 5}, true))
+		and not peace.quote_matches(quote, WAR_ID, draft.merged({"install_amount": 301.0}, true)))
+	_expect("another war cannot reuse a quote", not peace.quote_matches(quote, WAR_ID + 1, draft))
+	model.military.country_handle += 1
+	peace.configure(model)
+	_expect("another proposer cannot reuse a quote", not peace.quote_matches(quote, WAR_ID, draft))
+	facade.reply = stamp.merged({"ok": false, "pending": true, "reason": "peace_evaluation_pending"})
+	facade.reply.publication_id = 10
+	var stale: Dictionary = peace.poll_quote(WAR_ID, draft)
+	_expect("an obsolete pending row cannot start a poll", not stale.ok and not stale.get("pending", false))
+
+
+func _check_pending_window(window) -> void:
+	var model := _fixture_model()
+	var facade: QuoteFacade = model.military.facade
+	var stamp := {"published_day": DAY, "published_revision": 5, "publication_id": 11}
+	model.military.snapshot.merge(stamp)
+	facade.reply = stamp.merged({"ok": false, "pending": true, "reason": "peace_evaluation_pending"})
+	var sent := []
+	var record := func(payload: Dictionary) -> void: sent.append(payload)
+	window.submit_requested.connect(record)
+	window.open(WAR_ID, model)
+	var submit := window.get_node("%Submit") as Button
+	var price := window.get_node("%TermsPrice") as Label
+	window._on_submit()
+	_expect("pending has no fake zero or acceptance", submit.disabled and sent.is_empty()
+		and "评估中" in price.text and not "0" in price.text and window.get_node("%FooterReadout").text == ""
+		and not window.get_node("%FooterBand").visible and not window._refresh_timer.is_stopped())
+	window._on_row_toggled(CANDIDATES[0], true)
+	window._on_row_toggled(CANDIDATES[0], false)
+	window._on_row_toggled(CANDIDATES[1], true)
+	var before := facade.requests.size()
+	facade.reply = stamp.merged({"ok": true, "price": 17.5, "willing": 23.0, "gap_q16": 360448, "band": "high"})
+	window._refresh_timer.timeout.emit()
+	_expect("one poll quotes only the latest cell for this country and war", facade.requests.size() == before + 1
+		and facade.requests.back() == [WAR_ID, model.military.country_handle, [{"kind": "cede", "cell": CANDIDATES[1]}]]
+		and not submit.disabled and window._refresh_timer.is_stopped())
+	window._on_submit()
+	_expect("only the quoted draft is emitted", sent == [{"war_id": WAR_ID, "terms": window.draft_terms()}])
+	model.military.snapshot.publication_id = 12
+	window.refresh_model(model)
+	window._on_submit()
+	_expect("publication invalidates before coalesced repaint", submit.disabled and sent.size() == 1 and not "17" in price.text)
+	window._refresh_timer.timeout.emit()
+	_expect("previous publication cannot unlock submission", submit.disabled and window._refresh_timer.is_stopped())
+	window.submit_requested.disconnect(record)
+	facade.reply = {"ok": false, "pending": true, "reason": "peace_evaluation_pending",
+		"published_day": DAY, "published_revision": 5, "publication_id": 12}
+	window.open(WAR_ID, model)
+	before = facade.requests.size()
+	window._refresh_timer.timeout.emit()
+	_expect("still pending re-arms only one poll", facade.requests.size() == before + 1 and not window._refresh_timer.is_stopped())
+	window.close_panel()
+	window._refresh_timer.timeout.emit()
+	_expect("closed window stops polling", window._refresh_timer.is_stopped() and facade.requests.size() == before + 1)
+
+
 func _check_window() -> void:
 	var host := Control.new()
 	host.size = Vector2(1280.0, 720.0)
@@ -267,6 +411,25 @@ func _check_window() -> void:
 	_expect("annex stays disabled in this fixture",
 		(window.get_node("%PeaceAnnex") as CheckBox).disabled)
 
+	var objective := _fixture_model()
+	var war: Dictionary = objective.military.snapshot.wars[0]
+	war.recommended_term = {"kind": "cede", "cell": CANDIDATES[0]}
+	window.open(WAR_ID, objective)
+	_expect("treaty starts with the published objective", window.draft_terms() == [war.recommended_term])
+	window._on_row_toggled(CANDIDATES[0], false)
+	window._on_row_toggled(CANDIDATES[1], true)
+	window.refresh_model(objective)
+	window._refresh_now()
+	_expect("daily publication preserves a different legal demand",
+		window.draft_terms() == [{"kind": "cede", "cell": CANDIDATES[1]}])
+	war.recommended_term = {"kind": "lump_sum", "amount": 300.0}
+	window.open(WAR_ID, objective)
+	_expect("money demand and widget agree on open", window.draft_terms() == [war.recommended_term]
+		and window.get_node("%LumpAmount").value == 300.0)
+	window.open(WAR_ID, _fixture_model())
+	_expect("no stale demands across wars", window.draft_terms() == [{"kind": "white"}]
+		and window.get_node("%LumpAmount").value == 0.0)
+
 	window.set_player_controller(null)
 	window.open(WAR_ID, _fixture_model())
 	_expect("a window with no live session refuses to stamp a treaty",
@@ -290,6 +453,7 @@ func _check_window() -> void:
 		(window.get_node("%Submit") as Button).disabled
 		and not String(window.call("debug_snapshot").get("submit_blocked", "")).is_empty())
 	window.close_panel()
+	_check_pending_window(window)
 	window.set_player_controller(null)
 	controller.free()
 	host.queue_free()
@@ -348,7 +512,7 @@ func _fixture_model() -> Dictionary:
 		"army_names": {},
 		"military": {
 			"available": true,
-			"facade": null,
+			"facade": QuoteFacade.new(),
 			"country_handle": 0x100000000,
 			"country_handles": {ENEMY_SLOT: 0x300000001},
 			"region_names": {3: "青阳", 4: "青阳", 5: "洛雁"},

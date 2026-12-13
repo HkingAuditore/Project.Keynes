@@ -329,7 +329,41 @@ static func _revision_selection_context(host, revision: Dictionary) -> String:
 	]
 
 static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -> bool:
-	if host._right_panel == null or host._player_controller == null or kind.is_empty() or id == 0:
+	var logistics := kind in ["supply_front", "supply_corps"]
+	if logistics:
+		kind = kind.trim_prefix("supply_")
+	if host._right_panel == null or host._player_controller == null or kind.is_empty() or (id < 0 if kind == "front" else id == 0):
+		return false
+	if kind in ["front", "corps"] and host._country_panel != null and host._country_view_model != null:
+		var sector: Dictionary = {}
+		if kind == "front" and host._player_controller.has_method("military_front_sector"):
+			sector = host._player_controller.military_front_sector(id)
+		var front := int(sector.get("front_id", 0))
+		var war := int(sector.get("war_id", -1))
+		if kind == "corps" or (front > 0 and war > 0):
+			# Both routes bind to exactly the same country publication as the page.
+			host._country_view_model.invalidate_cache(host.COUNTRY_DIRTY_MILITARY)
+			var model: Dictionary = host._country_view_model.build("military")
+			var section: Dictionary = model.get("military", {})
+			var snap: Dictionary = section.get("snapshot", {})
+			var player := int(host._player_controller.get_player_country_handle())
+			if player != 0 and section.get("available", false) and snap.get("country", 0) == player:
+				for row in snap.get("corps" if kind == "corps" else "fronts", []):
+					if kind == "corps":
+						if row.id != id or row.closing:
+							continue
+					elif row.war_id != war or row.front_id != front:
+						continue
+					host.open_country_section("military")
+					var workspace = host._country_panel._military_workspace
+					if not is_same(workspace._model, model):
+						workspace.set_model(model)
+					if logistics:
+						return workspace.open_logistics(row.front_id)
+					if kind == "corps":
+						return workspace.open_corps(id)
+					return workspace.open_front_command(war, front)
+	if logistics or kind == "corps":
 		return false
 	# 从国家事务全屏卷宗点开部队或战线档案时，必须先收起全屏卷宗，
 	# 否则右栏军务档案会被遮在后面，地图也无法交互。
@@ -338,7 +372,7 @@ static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -
 	if kind == "army" and cell < 0 and host._player_controller.has_method("military_army_cell"):
 		cell = int(host._player_controller.call("military_army_cell", id))
 	var payload = host._military_dossier_payload(kind, id, cell)
-	if payload.is_empty():
+	if payload.is_empty() or payload.get("frame_pending", false):
 		return false
 	# 重选同一支部队保留档案、滚动位置和选点草稿；关闭交给 × / Esc。
 	if host._right_panel.military_dossier_open() \
@@ -412,6 +446,8 @@ static func _military_dossier_payload(host, kind: String, id: int, cell: int = -
 		var sector: Dictionary = host._player_controller.call("military_front_sector", id)
 		if sector.is_empty():
 			return {}
+		if not vm.same_frame(sector):
+			return {"frame_pending": true}
 		return vm.front_dossier(sector)
 	return {}
 
@@ -449,6 +485,8 @@ static func _refresh_military_dossier(host, force: bool = false) -> void:
 		String(host._military_dossier_context.get("kind", "")),
 		int(host._military_dossier_context.get("id", 0)),
 		int(host._military_dossier_context.get("cell", -1)))
+	if payload.get("frame_pending", false):
+		return # Keep the previous whole dossier until the map catches up.
 	if payload.is_empty():
 		host.close_military_dossier()
 		return

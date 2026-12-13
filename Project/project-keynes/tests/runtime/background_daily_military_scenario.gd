@@ -2,7 +2,7 @@ extends RefCounted
 
 const DAYS := 80
 const TREATY_DAY := 56
-const MARCH_TARGET := 4064
+const MARCH_TARGET := 4405
 const WAR_DECLARED := 40
 const CONTROL_CHANGED := 43
 const MILITARY_SOURCE := 5
@@ -31,7 +31,9 @@ var _enemy := 0
 var _militia: int
 var _construction_market := -1
 var _army := 0
+var peaceful_scout := false
 var _march_target := -1
+var _cession_cell := -1
 var _explored_before_orders := PackedByteArray()
 var _prior_species: PackedInt32Array
 var _prior_ration := -1
@@ -62,6 +64,7 @@ func _init(host: WorldRuntimeHost, check: Callable, restored_day: int = 0) -> vo
 		if _map.country_slot_arr[cell] > 0:
 			_enemy = int(ext.get_country_cell_summary(cell).get("country_handle", 0))
 			if _enemy != 0:
+				_cession_cell = cell
 				break
 	_prior_species = _map.bio_occupancy_bits_arr.duplicate()
 	economy.construction_command_settled.connect(_print_construction)
@@ -78,13 +81,25 @@ func ready(max_slices: int) -> bool:
 	_check.call("military scenario opens with a player, a militia unit and a foreign country", valid)
 	if not valid:
 		return false
+	var started := Time.get_ticks_usec()
+	# Economy bootstrap publishes -1 until its first epoch; the host clock
+	# has already opened day 0 at that point. Restores must publish their day.
+	var day := ext.runtime_committed_day()
+	var expected_day := -1 if day == 0 else day
+	var market: Dictionary
 	for _slice in range(max_slices):
-		var market := economy.market_cell_snapshot(_capital)
-		if bool(market.get("ok", false)):
+		market = economy.market_cell_snapshot(_capital)
+		if bool(market.get("ok", false)) and market.get("read_view_day") == expected_day:
 			_construction_market = int(market.get("market_id", -1))
 			if _construction_market >= 0:
+				if OS.get_environment("PK_GOLDEN_DIAGNOSTICS") == "1":
+					print("MARKET_READY day=", expected_day, " cell=", _capital, " slices=", _slice,
+						" us=", Time.get_ticks_usec() - started, " market=", _construction_market)
 				return true
 		await _host.get_tree().process_frame
+	print("MARKET_NOT_READY day=", expected_day, " cell=", _capital, " us=", Time.get_ticks_usec() - started,
+		" snapshot_day=", market.get("read_view_day"), " market=", market.get("market_id"),
+		" reason=", market.get("reason"), " view=", ext.get_economy_read_view_status())
 	_check.call("the capital's published construction market is available", false)
 	return false
 
@@ -138,8 +153,14 @@ func _issue_military_on_boundary(_from_day: int, finished_day: int, _generation:
 				{"op": "military.levy", "country": _player, "effective_day": day})
 			_record(_military.set_target(_player, 0, 4),
 				{"op": "military.target", "country": _player, "mode": 0, "value": 4, "effective_day": day})
+		19:
+			if peaceful_scout:
+				_record(_military.submit([{"op": "scout.create", "country": _player, "cell": _capital}]),
+					{"op": "military.scout.create", "cell": _capital, "effective_day": day})
 		20:
-			_record(_military.create_army(_player, _capital, {_militia: 4}),
+			if peaceful_scout:
+				return
+			_record(_military.submit([{"op": "test.army.create", "country": _player, "cell": _capital, "units": {_militia: 4}}]),
 				{"op": "military.create_army", "cell": _capital, "unit": _militia, "heads": 4,
 					"effective_day": day})
 		23:
@@ -153,21 +174,23 @@ func _issue_military_on_boundary(_from_day: int, finished_day: int, _generation:
 				var approach := cells[cells.size() - 2] if cells.size() >= 2 else -1
 				if approach >= 0:
 					_explored_before_orders = _map.explored_arr.duplicate()
-					_record(_military.explore_army(_army, approach, PackedInt32Array([approach]), 1),
+					_record(_military.submit([{"op": "test.army.explore", "army": _army, "cell": approach, "cells": PackedInt32Array([approach]), "radius": 1}]),
 						{"op": "military.explore", "army": _army, "cell": approach, "effective_day": day})
 		39:
 			if _march_target >= 0:
-				_record(_military.move_army(_army, _march_target),
+				_record(_military.submit([{"op": "test.army.move", "army": _army, "cell": _march_target}]),
 					{"op": "military.move", "army": _army, "cell": _march_target, "effective_day": day})
-				_record(_military.submit([{"op": "army.stance", "army": _army, "count": ASSAULT_STANCE}]),
+				_record(_military.submit([{"op": "test.army.stance", "army": _army, "count": ASSAULT_STANCE}]),
 					{"op": "military.stance", "army": _army, "stance": ASSAULT_STANCE, "effective_day": day})
 		TREATY_DAY:
+			# Uninhabited land reverts to neutral after the initial claim.
+			# Use the foreign settlement, not the temporary exploration target.
 			var wars: Array = _military.country_snapshot(_player).get("wars", [])
 			_check.call("the peace treaty cedes an enemy-owned cell", not wars.is_empty()
-				and int(ext.get_country_cell_summary(_march_target).get("country_handle", 0)) == _enemy)
+				and int(ext.get_country_cell_summary(_cession_cell).get("country_handle", 0)) == _enemy)
 			if not wars.is_empty():
 				var treaty := {"op": "peace.respond", "country": _player, "other": int(wars[0].war_id),
-					"count": 1, "terms": [{"kind": "cede", "cell": _march_target}]}
+					"count": 1, "terms": [{"kind": "cede", "cell": _cession_cell}]}
 				_record(_military.submit([treaty]), treaty.merged({"effective_day": day}))
 
 
@@ -246,10 +269,13 @@ func collect_day(day: int, max_slices: int) -> void:
 	var forces: Dictionary = _military.country_snapshot(_player)
 	evidence.recruited_heads = maxi(evidence.recruited_heads, int(forces.get("soldiers_total", 0)))
 	evidence.field_heads = maxi(evidence.field_heads, int(forces.get("soldiers_in_armies", 0)))
-	var armies: Array = _military.armies(_player)
+	var armies: Array = forces.get("armies", [])
 	if not armies.is_empty():
 		_army = int(armies[0].handle)
 		var army: Dictionary = _military.army(_army)
+		_check.call("roster and formation share the daily publication on D%d" % day,
+			forces.get("published_day") == day and armies[0].get("published_day") == day
+			and army.get("published_day") == day and army.get("published_revision") == forces.get("published_revision"))
 		var cell := int(army.cell)
 		if int(army.moved_day) == day and not _explored_before_orders.is_empty() \
 				and _explored_before_orders[cell] == 0 and _map.explored_arr[cell] != 0:
@@ -278,11 +304,25 @@ func collect_day(day: int, max_slices: int) -> void:
 			evidence.control_changes += 1
 			if bool(commit.get("vision_solved", false)):
 				evidence.control_days_with_vision += 1
+	if day == TREATY_DAY or day == TREATY_DAY + 1:
+		var reports: Array = forces.get("war_summaries", [])
+		_check.call("treaty outcome separates agreement and actual transfer on D%d" % day,
+			reports.size() == 1 and reports[0].end_day == TREATY_DAY and reports[0].days > 0
+			and reports[0].gained == (0 if day == TREATY_DAY else 1) and not reports[0].lost
+			and reports[0].pending == (2 if day == TREATY_DAY else 0) and not reports[0].unconfirmed)
+	if day == TREATY_DAY - 1 or day == TREATY_DAY:
+		var result := ext.get_military_daily_result()
+		_check.call("paid stock consumption is not a second treasury debit on D%d" % day,
+			int(_military.report().get("ledger_consumed", 0)) > 0
+			# D56: cede the last holding and retire the now landless country.
+			and result.get("country_ops") == (2 if day == TREATY_DAY else 0))
 	if day == TREATY_DAY + 1:
-		var ceded := int(ext.get_country_cell_summary(_march_target).get("country_handle", 0)) == _player
+		var ceded := int(ext.get_country_cell_summary(_cession_cell).get("country_handle", 0)) == _player
+		_check.call("cession settles with physical vision on D57", ceded and bool(commit.get("vision_solved", false))
+			and _map.physical_visible_arr[_cession_cell] != 0)
 		evidence.control_changes += int(ceded)
 		evidence.control_days_with_vision += int(ceded and bool(commit.get("vision_solved", false))
-			and _map.physical_visible_arr[_march_target] != 0)
+			and _map.physical_visible_arr[_cession_cell] != 0)
 	var batch: Dictionary = ext.poll_gameplay_events({"type": WAR_DECLARED, "after_event_id": 0})
 	for index in int(batch.get("count", 0)):
 		if int(batch.source[index]) == MILITARY_SOURCE and not _fact_ids.has(batch.event_id[index]):

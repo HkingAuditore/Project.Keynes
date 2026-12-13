@@ -289,6 +289,9 @@ bool NativeSimulationHost::restore_bundle(const uint8_t *bytes, size_t size,
         error = "runtime_bundle_player_confirmation_invalid";
         return false;
     }
+    std::map<uint64_t, RuntimeEconomyPodCommand> orders;
+    for (const auto &order : command_candidate.pending_restore_commands())
+        orders.emplace(order.request_id, order);
     _pending_restore_bundle = std::move(parsed);
     if (try_fault_injection("restore.validate.before")) {
         error = "restore_validate_fault_injected_before";
@@ -296,6 +299,7 @@ bool NativeSimulationHost::restore_bundle(const uint8_t *bytes, size_t size,
         _has_pending_restore = false;
         return false;
     }
+    _restore_economy_orders = std::move(orders);
     _has_pending_restore = true;
     // The main thread numbers the next environment input from the reported
     // environment generation, and it captures the first post-load input

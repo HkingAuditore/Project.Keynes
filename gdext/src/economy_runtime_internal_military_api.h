@@ -6,10 +6,10 @@
     // bridge owner; the implementation lives in
     // economy_runtime_military_view.cpp. Nothing here mutates economy state.
     //
+    void military_read_fiscal_view(EconomyMilitaryCellView &out) const;
     // Per-cell committed view, filled from the bound population SoA without
     // building any Godot value. Every lane is resized to `cell_count()`.
-    using MilitaryCellView = EconomyMilitaryCellView;
-    void military_read_cell_view(MilitaryCellView &out, int32_t good_count = 0) const;
+    void military_read_cell_view(EconomyMilitaryCellView &out, int32_t good_count = 0) const;
     bool military_read_state_buildings(std::vector<int32_t> &out_cells,
         std::vector<int32_t> &out_type_ids, std::vector<int32_t> &out_state_roles,
         std::vector<int64_t> &out_units) const;
@@ -71,5 +71,8 @@
     bool military_command_window_open() const;
     // Queued economy commands with `effective_day <= day`. Lets the bridge tell
     // "not executed yet" apart from "rejected at execution".
+    void record_personnel_receipt(int64_t request, int32_t opcode, int64_t actual, int64_t limit, int32_t fragments = 0);
+    void retire_military_forecasts(const std::vector<uint8_t> &active, const std::vector<uint32_t> &generations);
+    bool military_personnel_receipt(int64_t request, int32_t opcode, int64_t &heads) const;
     bool military_purchase_receipt(int64_t sequence, int64_t &quantity, int64_t &cash) const;
     int32_t military_queued_commands_through(int64_t day) const;

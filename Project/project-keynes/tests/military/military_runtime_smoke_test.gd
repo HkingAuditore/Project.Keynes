@@ -166,7 +166,7 @@ func _run() -> int:
 		var rows: Array = facade.catalog().get("state_buildings", [])
 		var materials: PackedInt32Array = rows[barracks].get("material_goods", PackedInt32Array())
 		_expect("barracks materials are supplied through the economy inbox",
-			_seed_construction_stock(econ_for_build, capital, materials, _day * 1000 + 100))
+			await _seed_construction_stock(econ_for_build, capital, materials, _day * 1000 + 100))
 		var tech := String((rows[barracks] as Dictionary).get("unlock_tech_id", ""))
 		if not tech.is_empty():
 			var grant_day := _day + 2
@@ -270,7 +270,7 @@ func _run() -> int:
 		"value": soldier_cohort, "effective_day": _day + 2}])
 	_expect("force.set_target freezes the roster before the embark",
 		bool(frozen.get("ok", false)), str(frozen))
-	var created: Dictionary = facade.submit([{"op": "army.create", "country": player,
+	var created: Dictionary = facade.submit([{"op": "test.army.create", "country": player,
 		"cell": capital, "units": {}, "effective_day": _day + 2}])
 	_expect("army.create accepted", bool(created.get("ok", false)), str(created))
 	var foreign := _foreign_target(map, country, player)
@@ -364,7 +364,12 @@ func _run() -> int:
 		var heads := int(pay_baseline.get("heads", 0))
 		var lane_before := int(pay_baseline.get("lane_funds", 0))
 		var lane_after := int(pay.get("lane_funds", 0))
-		var cash_out := int(pay_baseline.get("cash", 0)) - int(pay.get("cash", 0))
+		# Cash balance is net of tax collections. Reconstruct gross outflow
+		# from the same two committed fiscal snapshots, not yesterday's view.
+		var tax_in := int(pay.tax_total) - int(pay_baseline.tax_total)
+		var cash_out := int(pay_baseline.cash) - int(pay.cash) + tax_in
+		_expect("both fiscal publications match the payroll window", pay.fiscal_day == _day
+			and pay_baseline.fiscal_day == _day - PAY_WINDOW_DAYS and tax_in > 0)
 		var payroll := int(pay.get("payroll_army", 0))
 		var expected_payroll := heads * wage
 		# Treasury outflow tracks embarked heads x the daily wage. Two things widen
@@ -372,7 +377,7 @@ func _run() -> int:
 		#   * the LAST day's debit can still be in flight at the read (the peer
 		#     settles the treasury side on the committed-day boundary, so an 8-day
 		#     window usually shows 7 settled days = one full payroll short);
-		#   * other cash movements (procurement, upkeep, tax) share the window.
+		#   * other cash movements (procurement and upkeep) share the window.
 		# One day of payroll is therefore the real floor of the tolerance, not the
 		# 10% noise term.
 		var one_day := heads * wage
@@ -385,6 +390,8 @@ func _run() -> int:
 		_expect("army pay lands in the formation's lane (lane cash rises)",
 			pay_days > 0 and lane_after > lane_before,
 			"lane %d -> %d over %d days" % [lane_before, lane_after, pay_days])
+		_expect("formation receives the exact daily payroll over the window", pay_days == PAY_WINDOW_DAYS
+			and lane_after - lane_before == expected, "credited=%d expected=%d" % [lane_after - lane_before, expected])
 		_expect("treasury outflow tracks embarked heads x the daily wage",
 			expected > 0 and absi(cash_out - expected) <= tolerance,
 			"out=%d expected=%d (heads x wage x days, cash-clipped) tol=%d (one day=%d)" % [
@@ -421,10 +428,10 @@ func _run() -> int:
 		personnel_before = int(before_move.get("personnel", -1))
 		var ration_before := int(before_move.get("ration_stock", 0))
 		var cell_before := int(before_move.get("cell", -1))
-		var moved: Dictionary = facade.submit([{"op": "army.move", "army": handle,
+		var moved: Dictionary = facade.submit([{"op": "test.army.move", "army": handle,
 			"cell": march_cell, "effective_day": _day + 2}])
 		_expect("army.move accepted", bool(moved.get("ok", false)), str(moved))
-		await _advance_to(_day + 6)
+		await _advance_to(_day + 7)
 		var after_move: Dictionary = facade.army(handle)
 		var personnel_after := int(after_move.get("personnel", -1))
 		var ration_after := int(after_move.get("ration_stock", 0))
@@ -478,23 +485,17 @@ func _run() -> int:
 				break
 			if split_unit >= 0 and split_heads > 0:
 				var split_result: Dictionary = facade.submit([
-					{"op": "army.stop", "army": handle, "effective_day": _day + 2},
-					{"op": "army.split", "country": player, "army": handle,
+					{"op": "test.army.stop", "army": handle, "effective_day": _day + 2},
+					{"op": "test.army.split", "country": player, "army": handle,
 						"units": {split_unit: split_heads}, "effective_day": _day + 2},
 				])
 				_expect("army.stop and army.split accepted on the sealed day",
 					bool(split_result.get("ok", false)) and int(split_result.get("accepted", 0)) == 2
 						and int(split_result.get("effective_day", -1)) == _day + 2,
 					str(split_result))
-				# The formation and its lane row appear on their own days, so wait
-				# for both instead of assuming a fixed delay (same contract as the
-				# embark above).
-				for _wait in range(10):
-					await _advance_to(_day + 2)
-					detached = _other_army(facade.armies(player), handle)
-					if detached != 0 \
-							and int(facade.army(detached).get("personnel", 0)) > 0:
-						break
+				# D+2 seals the split; D+3 must publish the economy lane.
+				await _advance_to(_day + 3)
+				detached = _other_army(facade.armies(player), handle)
 				_expect("army.split created a second formation", detached != 0,
 					"armies=%d" % facade.armies(player).size())
 			else:
@@ -519,21 +520,24 @@ func _run() -> int:
 				# and its people travel with it (contract §3.1). The parent stays
 				# where it is with its own people.
 				var detached_cell := int(split_child.get("cell", -1))
-				var detach_target := _march_target(map, facade, detached, detached_cell, 4)
+				var detach_target := _march_target(map, facade, detached, detached_cell, 1)
 				if detach_target >= 0:
 					var detach_order_day := _day + 2
-					var detach_move: Dictionary = facade.submit([{"op": "army.move", "army": detached,
+					var detach_move: Dictionary = facade.submit([{"op": "test.army.move", "army": detached,
 						"cell": detach_target, "effective_day": detach_order_day}])
 					_expect("detached army.move accepted on the sealed day",
 						bool(detach_move.get("ok", false))
 							and int(detach_move.get("effective_day", -1)) == detach_order_day,
 						str(detach_move))
+					var outward: Dictionary = facade.preview_path(detached, detach_target)
 					await _advance_to(detach_order_day)
 					_expect("detached movement order took effect on the sealed day",
 						int(facade.army(detached).get("target_cell", -1)) == detach_target)
-					# On this route the detached formation needs four daily
-					# movement budgets to reach the next cell.
-					var detach_arrival_day := detach_order_day + 3
+					# The order day includes the first movement budget. Establish a
+					# single expected arrival before moving; never poll until success.
+					_expect("outbound preview fits the fixed campaign", outward.ok and outward.days > 0
+						and detach_order_day + outward.days < TOTAL_DAYS)
+					var detach_arrival_day := detach_order_day + int(outward.days) - 1
 					await _advance_to(detach_arrival_day)
 					var after_detach: Dictionary = facade.army(detached)
 					var parent_hold: Dictionary = facade.army(handle)
@@ -560,7 +564,7 @@ func _run() -> int:
 						held_people + moved_people == lane_baseline,
 						"%d + %d != %d" % [held_people, moved_people, lane_baseline])
 				else:
-					print("[military-smoke] SKIP detached march assertion: no reachable land cell near %d" % detached_cell)
+					_expect("fixture has a passable adjacent cell for the detached march", false, str(detached_cell))
 				# --- army.transfer: partial (33) then whole formation (32) ---
 				# Transfer requires both formations in one cell, but the detached
 				# one just marched away to prove it travels with its people.
@@ -568,14 +572,16 @@ func _run() -> int:
 				var det_cell_now := int(facade.army(detached).get("cell", -1))
 				if det_cell_now != parent_cell_now:
 					var rally_order_day := _day + 2
-					var rally: Dictionary = facade.submit([{"op": "army.move", "army": detached,
+					var rally: Dictionary = facade.submit([{"op": "test.army.move", "army": detached,
 						"cell": parent_cell_now, "effective_day": rally_order_day}])
 					_expect("rally accepted on the sealed day",
 						bool(rally.get("ok", false))
 							and int(rally.get("effective_day", -1)) == rally_order_day,
 						str(rally))
-					# The return edge takes three movement budgets.
-					var rally_arrival_day := rally_order_day + 2
+					var inward: Dictionary = facade.preview_path(detached, parent_cell_now)
+					_expect("return preview fits the fixed campaign", inward.ok and inward.days > 0
+						and rally_order_day + inward.days + 11 <= TOTAL_DAYS)
+					var rally_arrival_day := rally_order_day + int(inward.days) - 1
 					await _advance_to(rally_arrival_day)
 					var returned: Dictionary = facade.army(detached)
 					_expect("formations meet at the rally cell on the arrival day",
@@ -584,13 +590,13 @@ func _run() -> int:
 							and int(returned.get("moved_day", -1)) == rally_arrival_day)
 				var total_before := _army_personnel(facade, handle) \
 					+ _army_personnel(facade, detached)
-				var partial: Dictionary = facade.submit([{"op": "army.transfer",
+				var partial: Dictionary = facade.submit([{"op": "test.army.transfer",
 					"country": player, "army": handle, "other": detached,
 					"units": {-1: 1}, "effective_day": _day + 2}])
 				_expect("army.transfer (partial) accepted",
 					bool(partial.get("ok", false))
 						and int(partial.get("effective_day", -1)) == _day + 2, str(partial))
-				await _advance_to(_day + 4)
+				await _advance_to(_day + 3)
 				var after_partial := _army_personnel(facade, handle) \
 					+ _army_personnel(facade, detached)
 				print("[military-smoke] transfer partial day=%d total %d -> %d" % [
@@ -598,13 +604,13 @@ func _run() -> int:
 				_expect("partial transfer conserves personnel",
 					total_before > 0 and after_partial == total_before,
 					"%d -> %d" % [total_before, after_partial])
-				var whole: Dictionary = facade.submit([{"op": "army.transfer",
+				var whole: Dictionary = facade.submit([{"op": "test.army.transfer",
 					"country": player, "army": handle, "other": detached,
 					"units": {-1: 1000000}, "effective_day": _day + 2}])
 				_expect("army.transfer (whole formation) accepted",
 					bool(whole.get("ok", false))
 						and int(whole.get("effective_day", -1)) == _day + 2, str(whole))
-				await _advance_to(_day + 4)
+				await _advance_to(_day + 3)
 				var merged_parent: Dictionary = facade.army(handle)
 				var after_whole := _army_personnel(facade, handle) \
 					+ _army_personnel(facade, detached)
@@ -634,10 +640,10 @@ func _run() -> int:
 		var people_at_station := await _cell_population(econ, station_cell)
 		var soldiers_at_station := await _cell_soldiers(econ, station_cell)
 		var station: Dictionary = facade.submit([
-			{"op": "army.stop", "country": player, "army": handle, "effective_day": _day + 2},
-			{"op": "army.station", "country": player, "army": handle, "effective_day": _day + 2}])
+			{"op": "test.army.stop", "country": player, "army": handle, "effective_day": _day + 2},
+			{"op": "test.army.station", "country": player, "army": handle, "effective_day": _day + 2}])
 		_expect("army.station accepted", bool(station.get("ok", false)), str(station))
-		await _advance_to(_day + 4)
+		await _advance_to(_day + 3)
 		var people_after_station := await _cell_population(econ, station_cell)
 		var soldiers_after_station := await _cell_soldiers(econ, station_cell)
 		var station_row: Dictionary = facade.army(handle)
@@ -681,9 +687,9 @@ func _run() -> int:
 			# few days with the formation gone before reading it: a stale report would
 			# still describe the last day the army existed. The lot return, the lane
 			# release and the Economy's cell cohort each settle on their own day, so
-			# the window is generous and the assertion reads the MILITARY roster (which
+			# the assertion reads the MILITARY roster (which
 			# is what the wage path iterates), not the lagging Economy cohort.
-			await _advance_to(_day + 6)
+			await _advance_to(_day + 3)
 			var resumed := await _pay_window(facade, country, player, 0, econ)
 			var resumed_snapshot: Dictionary = facade.country_snapshot(player)
 			var resumed_wage := int(resumed_snapshot.get("daily_wage", 0))
@@ -715,7 +721,7 @@ func _run() -> int:
 	print("[military-smoke] armies=%s wars=%s" % [JSON.stringify(facade.armies(player)),
 		JSON.stringify(snapshot.get("wars", []))])
 	_expect("military stepped to the end of the run",
-		int(report.get("last_step_day", -1)) >= TOTAL_DAYS - 8,
+		_day == TOTAL_DAYS and int(report.get("last_step_day", -1)) == TOTAL_DAYS,
 		"last_step_day=%d" % int(report.get("last_step_day", -1)))
 	_expect_counters(report, "day %d" % _day)
 	if int(foreign.get("handle", 0)) != 0 and int(snapshot.get("soldiers_total", 0)) > 0:
@@ -751,7 +757,7 @@ func _run() -> int:
 
 func _seed_construction_stock(economy, cell: int, materials: PackedInt32Array,
 		first_request: int) -> bool:
-	var market: Dictionary = economy.market_cell_snapshot(cell)
+	var market: Dictionary = await _published_cell(economy, cell, true)
 	var market_id := int(market.get("market_id", -1))
 	if market_id < 0 or materials.is_empty():
 		return false
@@ -899,15 +905,18 @@ static func _land_cell_within(map: MapData, from: int, steps: int) -> int:
 	return best
 
 
-## Nearest passable land cell to `from` (BFS order, deterministic) that the
+## Fastest adjacent land cell from `from` (BFS tie break) that the
 ## formation's own path tool accepts, so a split/transfer assertion is never
 ## vacuous on a seed whose neighbourhood is closed. -1 when none within `steps`.
 static func _march_target(map: MapData, facade, army: int, from: int, steps: int) -> int:
+	var best := -1
+	var days := 2147483647
 	for candidate in _land_cells_within(map, from, steps):
 		var preview: Dictionary = facade.preview_path(army, int(candidate))
-		if bool(preview.get("ok", false)):
-			return int(candidate)
-	return -1
+		if preview.get("ok", false) and preview.days < days and preview.cells.size() == 1:
+			best = int(candidate)
+			days = int(preview.days)
+	return best
 
 
 ## Land cells reachable within `steps` hex steps of `from`, nearest first.
@@ -976,6 +985,15 @@ func _pay_window(facade, country, player: int, army_handle: int, econ) -> Dictio
 		return {"ok": false, "reason": "no country runtime"}
 	var snapshot: Dictionary = facade.country_snapshot(player)
 	var cash := int(country.treasury_snapshot(player).get("cash", 0))
+	var fiscal: Dictionary
+	for _slice in 8:
+		fiscal = country.fiscal_snapshot(player)
+		if fiscal.get("ok", false) and fiscal.get("read_view_day") == _day:
+			break
+		await process_frame
+	var taxes := 0
+	for collected in fiscal.get("cumulative_collected", []):
+		taxes += int(collected)
 	var heads := 0
 	var lane_funds := -1
 	if army_handle != 0:
@@ -992,7 +1010,7 @@ func _pay_window(facade, country, player: int, army_handle: int, econ) -> Dictio
 		"heads": heads,
 		"wage": int(snapshot.get("daily_wage", 0)),
 		"lane_funds": lane_funds,
-		"cash": cash,
+		"cash": cash, "tax_total": taxes, "fiscal_day": fiscal.get("read_view_day", -1),
 		"payroll_army": int(facade.last_daily_report().get("payroll_army", 0)),
 		"payroll_garrison": int(facade.last_daily_report().get("payroll_garrison", 0)),
 		"pay_ratio_q16": int(snapshot.get("pay_ratio_30_q16", -1)),
@@ -1030,32 +1048,32 @@ func _expect_counters(report: Dictionary, label: String) -> void:
 		", ".join(negative))
 
 
-## Economy soldier heads at one cell. Retried because whole-graph ACTIVE serves
-## the population read from the worker's committed view, so the first read of a
-## key can be `economy_read_view_pending`. -1 when it never becomes readable.
+## The same committed read may contain a complete previous-day row. Subscribe
+## once and consume only the requested day, never a stale cohort or market.
+func _published_cell(econ, cell: int, market: bool) -> Dictionary:
+	if econ == null or cell < 0:
+		return {}
+	var snapshot: Dictionary
+	for _slice in 8:
+		snapshot = econ.market_cell_snapshot(cell) if market else econ.population_cell_snapshot(cell)
+		if snapshot.get("read_view_day") == _day and snapshot.get("ok", false):
+			return snapshot
+		await process_frame
+	print("SMOKE_READ_BOUNDARY day=", _day, " published=", snapshot.get("read_view_day"), " cell=", cell,
+		" reason=", snapshot.get("reason"), " market=", market)
+	return {}
+
+
 func _cell_soldiers(econ, cell: int) -> int:
-	if econ == null or cell < 0:
-		return -1
-	var snapshot: Dictionary = econ.population_cell_snapshot(cell)
-	for _attempt in range(8):
-		if snapshot.has("populations") and snapshot.has("profession_stable_ids"):
-			return _profession_population(snapshot, "soldier")
-		await process_frame
-		snapshot = econ.population_cell_snapshot(cell)
+	var snapshot := await _published_cell(econ, cell, false)
+	if snapshot.has("populations") and snapshot.has("profession_stable_ids"):
+		return _profession_population(snapshot, "soldier")
 	return -1
 
 
-## Economy total population at one cell. Same retry contract as _cell_soldiers.
 func _cell_population(econ, cell: int) -> int:
-	if econ == null or cell < 0:
-		return -1
-	var snapshot: Dictionary = econ.population_cell_snapshot(cell)
-	for _attempt in range(8):
-		if snapshot.has("population"):
-			return int(snapshot.get("population", -1))
-		await process_frame
-		snapshot = econ.population_cell_snapshot(cell)
-	return -1
+	var snapshot := await _published_cell(econ, cell, false)
+	return int(snapshot.get("population", -1))
 
 
 static func _profession_population(snapshot: Dictionary, stable_id: String) -> int:

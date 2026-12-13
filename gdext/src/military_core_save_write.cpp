@@ -49,6 +49,7 @@ void write_armies(Writer &w, const MilitaryArmyStore &s) {
         w.i32(s.path_len[i]);
         w.i32(s.path_cursor[i]);
         w.u8(s.reinforce_enabled[i]);
+        w.u8(s.scout[i]);
         w.i32(s.template_offset[i]);
         w.i32(s.template_len[i]);
         w.u64(s.commander_slot[i]);
@@ -71,6 +72,17 @@ void write_policies(Writer &w, const MilitaryCore &core) {
         w.u64(i < core._policy_handle.size() ? core._policy_handle[i] : 0);
         w.u8(p.target_mode);
         w.i64(p.target_value);
+        w.u8(2); // mobilization + 30 daily settlements
+        for (const auto &day : p.paid) {
+            w.i64(day.payroll); w.i64(day.procurement); w.i64(day.upkeep);
+        }
+        w.u16(uint16_t(p.tax_history.size()));
+        for (size_t j = 0; j < p.tax_history.size(); ++j) w.i64(p.tax_sample(j));
+        w.i64(p.standing_target);
+        w.u8(p.mobilization);
+        w.u8(p.prewar_mobilization);
+        w.u8(p.wartime);
+        w.u8(p.demobilizing);
         w.i64(p.effective_target);
         w.u8(p.levy_enabled);
         w.u8(p.auto_retrain);
@@ -78,6 +90,8 @@ void write_policies(Writer &w, const MilitaryCore &core) {
         w.u8(p.quality_policy);
         w.u8(p.wage_mode);
         w.i64(p.wage_absolute);
+        w.u8(p.reserve_policy);
+        w.u8(p.transport_policy);
         w.i32(p.procurement_share_bp);
         w.i32(p.pay_ratio_30_q16);
         w.i64(p.spend_payroll_30);
@@ -203,6 +217,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (int8_t quality : o.slot_delivered_quality) w.i8(quality);
         w.i16(o.delivered_quality_q8);
         w.u64(o.equipped_slot_mask);
+        for (auto qty : o.issued_goods) w.i64(qty);
     }
     w.end();
 
@@ -282,6 +297,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i8(s.quality);
         w.i64(s.qty);
         w.i64(s.value);
+        w.i64(s.freight);
         w.i64(s.departure_day);
         w.i64(s.eta_day);
         w.i32(s.route_cost_q16);
@@ -375,6 +391,15 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(x.last_rejected_offer_day_b);
         w.i64(x.fully_occupied_since_a);
         w.i64(x.fully_occupied_since_b);
+        w.u8(3); // PKMI 9, wars: durable goods clause identities
+        w.i64(x.ended); w.i64(x.campaign_days);
+        for (const auto &a : x.account)
+            MilitaryCampaignAccount::fields(a, [&](int64_t value) { w.i64(value); });
+        w.u32(x.next_goods); w.u32(uint32_t(x.goods_due.size()));
+        for (const auto &[serial, due] : x.goods_due) {
+            w.u32(serial); w.i32(due.good); w.i64(due.quantity); w.u8(due.payer_side);
+        }
+        for (const auto &aim : x.aims) { w.u8(aim.kind); w.i64(aim.value); }
         w.u8(x.active);
     }
     w.end();
@@ -391,6 +416,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
 
     // ---- reparation schedules
     w.begin(kSection_Reparations);
+    w.u32(kReparationsSchema);
     w.u32((uint32_t)_reparations.size());
     for (const MilitaryReparation &r : _reparations) {
         w.u64(r.payer);
@@ -399,6 +425,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i32(r.remaining);
         w.i64(r.next_day);
         w.i64(r.arrears);
+        w.i64(r.pending_amount);
         w.i32(r.war_id);
     }
     w.end();
@@ -514,6 +541,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(e.day);
         w.u16(e.type);
         w.u16(e.payload_schema);
+        w.i32(e.war_id);
         w.i32(e.cell);
         w.u64(e.i0);
         w.u64(e.i1);
@@ -576,6 +604,57 @@ std::vector<uint8_t> MilitaryCore::encode() const {
     write_index_continuation(w, *this);
     w.end();
 
+    w.begin(kSection_Corps);
+    w.u32(kCorpsSchema);
+    w.u64(_next_corps_id);
+    w.u32(uint32_t(_corps.size()));
+    for (const auto &row : _corps) {
+        w.u64(row.id); w.u64(row.country); w.u64(row.front);
+        w.u8(row.is_template); w.u8(row.priority);
+        w.u32(uint32_t(row.name.size()));
+        for (auto v : row.name) w.i32(v);
+        w.u32(uint32_t(row.quotas.size()));
+        for (auto v : row.quotas) w.i32(v);
+        w.u32(uint32_t(row.armies.size()));
+        for (auto v : row.armies) w.u64(v);
+        w.u32(uint32_t(row.incoming.size()));
+        for (auto v : row.incoming) w.u64(v);
+        w.u8(row.closing); w.u8(row.recalling); w.u8(row.activity);
+        w.i32(row.resume_q16);
+        for (auto factor : row.blocked_q16) w.i32(factor);
+        w.u32(uint32_t(row.history.size()));
+        for (const auto &sample : row.history) {
+            w.i64(sample.day); w.i64(sample.joined); w.i64(sample.lost); w.i64(sample.payroll);
+        }
+        w.u32(uint32_t(row.returns.size()));
+        for (const auto &move : row.returns) {
+            w.u64(move.army); w.i32(move.cell); w.i64(move.count);
+        }
+    }
+    w.end();
+    w.begin(kSection_Fronts);
+    w.u64(_next_front_id);
+    w.u32(uint32_t(_fronts.size()));
+    for (const auto &f : _fronts) {
+        w.u64(f.id); w.i32(f.war); w.i64(f.last_contact);
+        w.u8(f.orders[0]); w.u8(f.orders[1]);
+        for (auto priority : f.supply_priority) w.u8(priority);
+        for (auto cell : f.objective) w.i32(cell);
+        for (auto notice : f.objective_notice) w.u8(notice);
+        for (auto id : f.merged_from) w.u64(id);
+        w.u32(uint32_t(f.edges.size()));
+        for (auto key : f.edges) w.u32(key);
+        w.u8(1); // front journal format
+        w.u32(uint32_t(f.journal.size()));
+        for (const auto &sample : f.journal) {
+            w.i64(sample.day); w.i32(sample.control);
+            for (const auto &side : sample.side) {
+                w.i64(side.heads); w.i64(side.arrivals); w.i64(side.losses);
+                w.i32(side.organization); w.i32(side.ration);
+            }
+        }
+    }
+    w.end();
     w.u16(kSection_End);
     w.u32(PKMI_MAGIC ^ (uint32_t)w.out.size());
     return w.out;

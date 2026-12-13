@@ -70,12 +70,17 @@ func _run_case(label: String, size: Vector2i, seed: int) -> Dictionary:
 	var map: MapData = generated.get("map", null)
 	_expect("%s world generates" % label, map != null)
 	if map == null:
+		clock.free()
 		return {}
+	_expect("%s leaves no proposed reserves for later worlds" % label,
+		StarterEconomyPlanner.StarterInputs._active_reserve_overlay.is_empty()
+		and preload("res://scripts/game/start_location_routes.gd")._active_reserve_overlay.is_empty())
 	var start: Dictionary = generator.gameplay_start_report()
 	var cell := int(start.get("cell", -1))
 	_expect("%s start succeeds" % label, bool(start.get("ok", false)) \
 		and cell >= 0 and cell < map.cell_count())
 	if cell < 0 or cell >= map.cell_count():
+		clock.free()
 		return {}
 	_expect("%s start is passable land" % label,
 		map.is_water_arr[cell] == 0
@@ -182,13 +187,15 @@ func _run_case(label: String, size: Vector2i, seed: int) -> Dictionary:
 		"country_id": "country.player",
 		"settlement_source": str(start.get("settlement_source", "")),
 	}
-	return {
+	var hashes := {
 		"start_cell": cell,
 		"world": _hash_variant(generator.get_data_core_world().serialize()),
 		"country": str(country.report().get("state_hash", 0)),
 		"economy": str(economy.report().get("state_hash", 0)),
 		"start": _hash_variant(normalized_start),
 	}
+	clock.free()
+	return hashes
 
 
 func _topups_are_minimum_fills(country_start: Dictionary, map: MapData,

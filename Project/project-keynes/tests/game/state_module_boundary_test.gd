@@ -43,13 +43,17 @@ func _init() -> void:
 	provider = null
 	_expect("releasing provider releases implementation", ref.get_ref() == null)
 	var modules := {}
-	for entry in Builtins.builtins(53, 1):
+	for entry in Builtins.builtins(53, preload("res://scripts/game/save_archive_contract.gd").PKMI_SCHEMA):
 		modules[entry.id] = entry.module
 	_expect("all legacy module adapters remain alive", modules.size() == 18)
 	_expect("clock codec rejects non-dictionary payload", modules.world_clock.decode_sections({"world_clock": var_to_bytes(17)}).code == "save_section_decode_failed")
 	_expect("required clock section cannot disappear", modules.world_clock.decode_sections({}).code == "save_provider_missing")
 	_expect("old narrative omission has explicit empty-state migration", modules.pknr.decode_sections({}).sections.pknr == {})
-	_expect("old native omission stays opaque bytes", modules.pkmi.decode_sections({}).sections.pkmi == PackedByteArray())
+	_expect("new campaigns require military continuation before installation",
+		not modules.pkmi.allows_missing_archive() and modules.pkmi.decode_sections({}).code == "save_provider_missing")
+	_expect("optional native omission stays opaque bytes", modules.pkai.decode_sections({}).sections.pkai == PackedByteArray())
+	_expect("military rejects independent v7 armies", not modules.pkmi.accepts_manifest({
+		"provider_id": "pkmi", "schema_version": 7, "sections": ["pkmi"]}))
 	_expect("legacy runtime variant remains readable", modules.simulation_runtime.decode_sections({"simulation_runtime": var_to_bytes({"schema": "PKSR", "version": 2})}).sections.simulation_runtime.version == 2)
 	_expect("invalid runtime variant fails before restore", modules.simulation_runtime.decode_sections({"simulation_runtime": var_to_bytes(17)}).code == "save_section_decode_failed")
 	var world := DCWorld.new()

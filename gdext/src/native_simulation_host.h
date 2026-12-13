@@ -72,6 +72,8 @@ struct RuntimeDayProbeView {
 struct VisionResearchState;
 struct RuntimeGoldenSnapshot;
 struct MilitaryCommandBatch;
+struct MilitaryPeaceRead;
+struct MilitaryPeaceEvaluation;
 struct RuntimeEconomyBoundaryRequest;
 struct RuntimeEraRewardRequest;
 struct RuntimeEraAdvancement;

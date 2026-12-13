@@ -67,20 +67,27 @@
 #include "country_api.h"
 #include "economy_api.h"
 #include "military_core.h"
+#include "military_core_briefing.h"
+#include "military_core_shipment_view.h"
 #include "modifier_api.h"
 #include "native_simulation_host.h"
 #include "native_simulation_host_military.h"
 #include "world_ext_internal_military_intents.h"
 
 #include <godot_cpp/variant/utility_functions.hpp>
+#include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/display_server.hpp>
 
 #include <algorithm>
 #include <climits>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -109,8 +116,6 @@ void sample_narrative_military_country(const MilitaryCore &core, NarrativeCountr
     out.at_war = out.war_count > 0;
 }
 
-
-
 using namespace godot;
 
 NativeMilitaryRuntime::NativeMilitaryRuntime() : _core(std::make_unique<MilitaryCore>()) {}
@@ -136,20 +141,46 @@ std::vector<int32_t> NativeMilitaryRuntime::take_vision_trail(int32_t country_sl
 
 void NativeMilitaryRuntime::prepare_exploration(int32_t player_slot,
         const std::vector<uint8_t> &explored, int64_t day, uint64_t revision) {
-    if (player_slot >= 0 && core().has_exploration_work())
-        core().set_exploration_view(player_slot, explored.data(), explored.size(), day, revision);
+    // A country can negotiate a territorial claim even without a scout.
+    if (core()._exploration_observer_slot == player_slot && core().exploration_view_day() >= 0 &&
+        core().exploration_view_revision() == revision && core()._exploration_explored_view.size() == explored.size()) return;
+    core().set_exploration_view(player_slot, explored.data(), explored.size(), day, revision);
 }
 
-void NativeMilitaryRuntime::publish(godot::Dictionary report) {
+#include "world_ext_military_section_declarations.inc"
+
+std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::prepare_frame(
+        godot::Dictionary report) const {
     auto frame = std::make_shared<Published>();
-    frame->view = std::make_shared<MilitaryCore>(core());
+    auto view = std::make_shared<MilitaryCore>(core());
+    military_prepare_briefing(*view);
+    military_prepare_national_briefing(*view, _military_pending_intents);
+    frame->view = std::move(view);
     frame->archive = encode();
     frame->state_hash = static_cast<int64_t>(core().state_hash() & 0x7fffffffffffffffll);
     frame->last_step_day = _military_last_step_day;
     frame->executor_day = _military_last_background_day;
+    // Skip days still have a committed calendar day. Do not substitute the
+    // previous expensive step, or sample Country on the UI thread later.
+    frame->published_day = static_cast<int64_t>(report.get("day_index", _military_last_step_day));
+    // Two publications of D can differ after a boundary command. This process-local
+    // token also prevents a cached quote being reused after a session replacement.
+    static std::atomic<int64_t> next_publication{1};
+    frame->publication_id = next_publication.fetch_add(1, std::memory_order_relaxed);
+    CountryEconomySnapshot initial;
+    if (country_state) {
+        frame->owner_slots = country_state->cell_country_slot;
+    } else if (_country_runtime) {
+        // Initial attachment precedes the first executor stage.
+        if (country_api::copy_economy_snapshot(*_country_runtime, initial))
+            frame->owner_slots = std::move(initial.cell_country_slot);
+    }
     frame->sequence = _military_sequence;
     frame->pending_intents = static_cast<int64_t>(_military_pending_intents.size());
-    frame->revision = _military_render_revision;
+    // ACTIVE revisions identify committed military steps, not the number of
+    // configure/terrain/restore calls on this host. Idle days reuse geometry.
+    // Reserve 1 for the initial frame and leave room for render selection.
+    frame->revision = std::clamp<int64_t>(frame->last_step_day, -1, INT64_MAX / 2) + 2;
     frame->event_cursor = event_cursor;
     frame->event_tick = event_tick;
     frame->events_forwarded = events_forwarded;
@@ -166,13 +197,14 @@ void NativeMilitaryRuntime::publish(godot::Dictionary report) {
             frame->lane_funds[index] = economy_api::military_army_funds(*_economy_runtime, handle);
         }
     }
-    frame->result = std::move(report);
-    std::atomic_store_explicit(&_published, std::shared_ptr<const Published>(std::move(frame)),
-        std::memory_order_release);
+    // Dictionary copies alias last_result. Keep observer-only data private to this publication.
+    frame->result = report.duplicate(false);
+    military_publish_declarations(*frame, country_state, initial);
+    return frame;
 }
 
 std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::read() const {
-    return std::atomic_load_explicit(&_published, std::memory_order_acquire);
+    return _runtime_host ? _runtime_host->latest_military_frame() : nullptr;
 }
 
 bool NativeMilitaryRuntime::forward_events(int64_t day, DCWorldExt *legacy) {
@@ -265,7 +297,6 @@ bool NativeMilitaryRuntime::restore_terrain(const std::vector<uint8_t> &bytes, s
     return core().set_terrain(std::move(terrain), error);
 }
 
-
 #include "world_ext_military_section_bridge_helpers.inc"
 
 // ===========================================================================
@@ -273,22 +304,15 @@ bool NativeMilitaryRuntime::restore_terrain(const std::vector<uint8_t> &bytes, s
 // ===========================================================================
 
 bool NativeMilitaryRuntime::should_run(int64_t day) const {
-    const auto *core = &this->core();
-    if (!core->configured()) return false;
-    // One step per day and never backwards: re-running a day would submit its
-    // D+1 intents twice.
+    if (!core().configured()) return false;
+    // Never step twice: this would duplicate D+1 intents.
     if (day <= _military_last_step_day) return false;
-    // A submitted command must always get its day stepped, even when the core
-    // would otherwise idle (no policy yet -> should_run false -> deadlock).
+    // Due commands must wake even an idle core.
     if (_military_forced_run_day >= 0 && day >= _military_forced_run_day) return true;
-    // Outstanding bridge rows (a POD population move, a treasury spend awaiting
-    // its receipt) can only be settled inside a military day. If the core looks
-    // idle while a row is still open, refusing to step deadlocks the row forever
-    // (observed: last_step_day frozen at 70 while pending_intents stayed 3).
-    for (const MilitaryPendingIntent &row : _military_pending_intents) {
-        if (row.receipt_pending == 1) return true;
-    }
-    return core->should_run(day);
+    // Even a refused D+1 admission is work: its failed receipt must reach
+    // the core once, then collect_military_receipts removes it from the table.
+    if (!_military_pending_intents.empty()) return true;
+    return core().should_run(day);
 }
 
 int32_t NativeMilitaryRuntime::ensure_military_country_slots() {
@@ -308,6 +332,16 @@ int32_t NativeMilitaryRuntime::ensure_military_country_slots() {
         ++active;
     }
     return active;
+}
+
+// A replacement core owns a different event ring and has no executor report
+// yet. restore_checkpoint installs the saved MDJ1 progress after core restore.
+static void reset_military_publication(NativeMilitaryRuntime &runtime) {
+    runtime.last_result = Dictionary();
+    runtime._military_last_background_day = -1;
+    runtime.event_cursor = 0;
+    runtime.event_tick = -1;
+    runtime.events_forwarded = 0;
 }
 
 Dictionary DCWorldExt::configure_military(const Dictionary &catalog, int64_t seed) {
@@ -340,7 +374,7 @@ Dictionary DCWorldExt::configure_military(const Dictionary &catalog, int64_t see
         core->set_terrain(keep, terrain_error);
     }
     _military->_military_last_step_day = -1;
-    _military->_military_last_background_day = -1;
+    reset_military_publication(*_military);
     _military->_military_sequence = 0;
     _military->_military_pending_intents.clear();
     _military->_military_forced_run_day = -1;
@@ -425,7 +459,8 @@ void DCWorldExt::bind_military_dependencies() {
 std::shared_ptr<const MilitaryCore> DCWorldExt::read_military_core() const {
     if (!_military) return {};
     if (military_executor_active()) {
-        if (const auto frame = _military->read()) return frame->view;
+        const auto frame = _military->read();
+        return frame ? frame->view : nullptr;
     }
     return std::shared_ptr<const MilitaryCore>(_military, &_military->core());
 }
@@ -539,7 +574,9 @@ Dictionary DCWorldExt::submit_military_commands(const Array &batch) {
                 if (row.command.op == MCMD_POLICY_SET_BUDGET ||
                         row.command.op == MCMD_POLICY_SET_PROCUREMENT)
                     row.command.count = row.caller_sequence;
-                if (row.command.op == MCMD_TRAIN || row.command.op == MCMD_ARMY_CREATE ||
+                if (military_corps_batch(row.command.op) ||
+                    (row.command.op >= MCMD_CORPS_CREATE && row.command.op <= MCMD_SCOUT_STATION) ||
+                    row.command.op == MCMD_TRAIN || row.command.op == MCMD_ARMY_CREATE ||
                     row.command.op == MCMD_ARMY_MOVE || row.command.op == MCMD_ARMY_AREA_CONTROL ||
                     row.command.op == MCMD_ARMY_EXPLORE) {
                     row.command.value = row.caller_sequence;
@@ -598,12 +635,32 @@ Dictionary DCWorldExt::submit_military_commands(const Array &batch) {
 // queries (cold: HUD, inspector, render feed)
 // ===========================================================================
 
+// Hold one publication throughout a compound query, including the roster,
+// ownership, lane balances and revision. Only offline fixtures read the core.
+struct MilitaryInspection {
+    std::shared_ptr<const NativeMilitaryRuntime::Published> published;
+    const MilitaryCore *core;
+    explicit MilitaryInspection(const NativeMilitaryRuntime &runtime, bool active)
+        : published(active ? runtime.read() : nullptr),
+          core(active ? (published ? published->view.get() : nullptr) : &runtime.core()) {}
+    void stamp(Dictionary &row) const {
+        if (!published) return;
+        row["published_day"] = published->published_day;
+        row["published_revision"] = published->revision;
+        row["publication_id"] = published->publication_id;
+    }
+};
+
+static Array military_army_rows(const MilitaryInspection &inspection, int64_t country);
+#include "world_ext_military_section_contacts.inc"
+#include "world_ext_military_campaign_views.inc"
 #include "world_ext_military_section_country_views.inc"
 
 #include "world_ext_military_section_army_views.inc"
 
 #include "world_ext_military_section_render_views.inc"
 
+#include "world_ext_military_section_peace_read.inc"
 #include "world_ext_military_section_public_queries.inc"
 
 // ===========================================================================

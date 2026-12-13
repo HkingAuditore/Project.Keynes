@@ -31,7 +31,7 @@ const WaterUnlocks = preload("res://scripts/military/military_catalog_water_unlo
 ##   state_buildings: Array[Dictionary]
 ##   supply_goods: Array (6) of PackedInt32Array   (dense good ids)
 ##   supply_yield_q16: Array (6) of PackedInt32Array (q16 per good, 65536 = 1:1)
-##   unlock_tech_ids: PackedInt32Array   (dense technology ids, index == unlock_bit)
+##   unlock_tech_ids / era_milestones: dense technology ids by unlock bit / era
 ##   water_lake_bit / water_shallow_bit / water_far_bit / water_deep_bit: int
 ##                               (see "water crossing" below; -1 = that water
 ##                                tier is never open for this catalog)
@@ -170,6 +170,8 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	var tech_ids: PackedStringArray = technology_catalog.get(
 		"technology_ids", PackedStringArray())
 	var tech_index := _index_of(tech_ids)
+	if not SupportScript.valid_milestones(technology_catalog, tech_ids.size()):
+		return _fail("military_bad_era_milestones")
 
 	# ---- unlock bits ------------------------------------------------------
 	# One dense bit per referenced technology id, in first-reference order.
@@ -208,10 +210,11 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	if not (data.get("state_buildings", []) as Array).is_empty() \
 			and building_type_ids.is_empty():
 		return _fail("military_economy_building_catalog_unavailable")
-	var building_result := _compile_state_buildings(
+	var building_result := StateBuildings._compile_state_buildings(
 		data.get("state_buildings", []), good_index, good_default_price,
 		building_type_ids, tech_index, unlock_tech_ids, unlock_bits,
-		economy_tag_offsets, economy_tags, economy_kinds)
+		economy_tag_offsets, economy_tags, economy_kinds,
+		economy_catalog.get("building_state_roles", PackedInt32Array()))
 	if not bool(building_result.get("ok", false)):
 		return building_result
 	var state_buildings: Array = building_result.get("state_buildings", [])
@@ -249,8 +252,25 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	if not bool(supply.get("ok", false)):
 		return supply
 
+	var bands := SupportScript.mobilization_bands(data.get("mobilization_bp", [[0, 10000, 12500, 15000, 20000]]))
+	if bands.is_empty():
+		return _fail("military_bad_mobilization")
+	var raw_days = data.get("reserve_days", [5, 10, 20, 30])
+	if not raw_days is Array or raw_days.size() != 4:
+		return _fail("military_bad_reserve_days")
+	var reserve_days := PackedInt32Array()
+	var previous_days := 0
+	for days in raw_days:
+		if typeof(days) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(days)) \
+				or days <= previous_days or days > 365 or int(days) != days:
+			return _fail("military_bad_reserve_days")
+		previous_days = int(days)
+		reserve_days.append(previous_days)
 	var out := {
 		"ok": true,
+		"mobilization_bp": bands,
+		"era_milestones": technology_catalog.technology_era_milestone_indices.duplicate(),
+		"reserve_days": reserve_days,
 		"schema": SCHEMA_VERSION,
 		"units": units,
 		"categories": categories,
@@ -440,7 +460,7 @@ static func _compile_units(raw_units, category_index: Dictionary,
 		# goods). The IDLE intensity is the maintenance baseline: `upkeep` is
 		# authored in goods units per 100 heads per day, so a unit with no idle
 		# upkeep (militia) ships empty columns instead of zero-rate rows.
-		var repair := _compile_repair(raw.get("repair", {}), good_index, unit_id,
+		var repair := StateBuildings._compile_repair(raw.get("repair", {}), good_index, unit_id,
 			good_default_price, float(idle[SUPPLY_UPKEEP]), false)
 		if not bool(repair.get("ok", false)):
 			return repair
@@ -549,22 +569,6 @@ static func _resolve_unlock(tech_id: String, tech_index: Dictionary,
 static func _compile_water_unlocks(raw_ids, tech_index: Dictionary,
 		unlock_tech_ids: PackedInt32Array, unlock_bits: Dictionary) -> Dictionary:
 	return WaterUnlocks._compile_water_unlocks(raw_ids, tech_index, unlock_tech_ids, unlock_bits, _resolve_unlock)
-
-
-static func _compile_state_buildings(raw_buildings, good_index: Dictionary,
-		good_default_price: PackedInt32Array,
-		building_type_ids: PackedStringArray, tech_index: Dictionary,
-		unlock_tech_ids: PackedInt32Array, unlock_bits: Dictionary,
-		economy_tag_offsets: PackedInt32Array = PackedInt32Array(),
-		economy_tags: PackedStringArray = PackedStringArray(),
-		economy_kinds: PackedInt32Array = PackedInt32Array()) -> Dictionary:
-	return StateBuildings._compile_state_buildings(raw_buildings, good_index, good_default_price, building_type_ids, tech_index, unlock_tech_ids, unlock_bits, economy_tag_offsets, economy_tags, economy_kinds)
-
-
-static func _compile_repair(raw_repair, good_index: Dictionary, owner_id: String,
-		good_default_price: PackedInt32Array, intensity: float,
-		scale_by_price: bool) -> Dictionary:
-	return StateBuildings._compile_repair(raw_repair, good_index, owner_id, good_default_price, intensity, scale_by_price)
 
 
 static func _compile_ration(good_index: Dictionary, economy_catalog: Dictionary) -> Dictionary:
@@ -782,7 +786,6 @@ static func _read_json(path: String) -> Dictionary:
 	if schema != SCHEMA_VERSION:
 		return _fail("military_catalog_schema_unsupported: %d" % schema)
 	return {"ok": true, "data": data}
-
 
 static func _index_of(ids: PackedStringArray) -> Dictionary:
 	return CatalogSchema._index_of(ids)

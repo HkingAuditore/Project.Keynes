@@ -1,10 +1,71 @@
 #pragma once
 
 #include "military_core_catalog.h"
+#include <algorithm>
+#include <map>
 
 namespace pk {
 
 // ---------------------------------------------------------------- stores
+
+// Templates and field corps share a monotonically allocated namespace. A
+// field corps copies its quotas: editing a template never changes live units.
+struct MilitaryCorpsReturn {
+    uint64_t army = 0;
+    int32_t cell = -1;
+    int64_t count = 0;
+};
+
+enum CorpsActivity : uint8_t {
+    CORPS_IDLE, CORPS_DEPLOYING, CORPS_HOLDING, CORPS_ADVANCING, CORPS_RECOVERING,
+    CORPS_CONTACT_LOST, CORPS_NO_ROUTE, CORPS_RETURNING, CORPS_PLANNING, CORPS_ENGAGED,
+    CORPS_AWAITING_PERSONNEL, CORPS_HOME_UNAVAILABLE,
+};
+
+struct MilitaryCorps {
+    // Sparse calendar history. Shared procurement/upkeep belongs to the nation,
+    // not to the formation whose payroll happened to settle on the same day.
+    struct Day { int64_t day = -1, joined = 0, lost = 0, payroll = 0; };
+    std::vector<Day> history;
+    Day &sample(int64_t day) {
+        if (history.empty() || history.back().day != day) history.push_back({day});
+        return history.back();
+    }
+    // Projection only. No ETA for unsettled, incomplete or unplanned batches.
+    const char *fill_status = "unknown";
+    int64_t fill_days = -1;
+    int32_t organization = -1, supply = -1, morale = -1, ration = -1, pay_ratio = -1;
+    Day recent;
+
+    // Publication only; -1 means that a full-strength quote is unavailable.
+    int64_t quota_daily_cost = -1;
+    struct Deployment {
+        uint64_t front = 0;
+        int32_t days = -1; // Last currently staffed formation, not future reinforcements.
+        int64_t daily_cost = -1, daily_rations = -1;
+        const char *status = "unknown";
+    };
+    std::vector<Deployment> deployments; // Published view only; never part of PKMI.
+    bool template_locked = false;
+    int64_t joined_today = 0; // scratch: reset by reinforcement before the report samples it
+    bool recalling = false;
+    CorpsActivity activity = CORPS_IDLE;
+    // Snapshot at decision time, before subsequent consumption or recovery.
+    // -1 means this factor did not block a member of the corps.
+    int32_t resume_q16 = 0;
+    std::array<int32_t, 4> blocked_q16 = {-1, -1, -1, -1};
+    bool closing = false;
+    std::vector<MilitaryCorpsReturn> returns;
+    uint64_t id = 0;
+    uint64_t country = 0;
+    uint64_t front = 0;
+    uint8_t is_template = 0;
+    uint8_t priority = 1;
+    std::vector<int32_t> name;   // Unicode scalar values, not locale bytes
+    std::vector<int32_t> quotas; // ascending (unit, heads) pairs
+    std::vector<uint64_t> armies; // generational handles
+    std::vector<uint64_t> incoming; // physical personnel lanes, not extra heads
+};
 
 // Soldier registration lots: (location, unit type, quality) -> heads.
 struct MilitaryLotStore {
@@ -36,10 +97,14 @@ struct MilitaryTrainingOrder {
     int16_t delivered_quality_q8 = 0;  // weakest actually delivered slot (q8), 0 = none yet
     uint64_t equipped_slot_mask = 0;   // one bit per delivered equipment category
     std::array<int8_t, MILITARY_MAX_EQUIP_SLOTS> slot_delivered_quality{};
+    std::array<int64_t, MILITARY_MAX_EQUIP_SLOTS> issued_goods{}; // paid milli-goods already fitted
     uint16_t source_partial_equipment = 0; // same-unit re-equipment only
 };
 
+enum ScoutState : uint8_t { SCOUT_NONE, SCOUT_READY, SCOUT_RETURN_PENDING };
+
 struct MilitaryArmyStore {
+    std::vector<uint8_t> scout;
     std::vector<uint32_t> generation;
     std::vector<uint8_t> active;
     std::vector<int32_t> owner_slot;
@@ -147,6 +212,13 @@ struct MilitaryStockRow {
     int64_t qty = 0;   // GOODS_SCALE
 };
 
+// Read-only projection, in physical milli-goods. A negative key is an
+// equipment category, not a dense economy good. Orders never enter custody.
+struct MilitaryInventory {
+    int64_t local = 0, warehouse = 0, carriers = 0, transit = 0, ordered = 0;
+    int64_t blocked = 0, delayed = 0, earliest = -1;
+};
+
 struct MilitaryShipment {
     uint64_t id = 0;
     int32_t country_slot = -1;
@@ -160,6 +232,7 @@ struct MilitaryShipment {
     int8_t quality = 0;                // delivered quality tier (1..5) for equipment
     int64_t qty = 0;
     int64_t value = 0;          // MONEY_SCALE paid
+    int64_t freight = 0; // warehouse handling points occupied until delivery/return
     int64_t departure_day = 0;
     int64_t eta_day = 0;
     int32_t route_cost_q16 = 0;
@@ -183,7 +256,114 @@ struct MilitaryEngagement {
     uint8_t active = 0;
 };
 
+// Each physical contact is stored once, directed from the declaring side.
+// Both countries own independent strategic orders, never per-edge orders.
+struct MilitaryFront {
+    uint64_t id = 0;
+    int32_t war = -1;
+    int64_t last_contact = -1;
+    uint8_t orders[2] = {0, 0};
+    uint8_t supply_priority[2] = {1, 1};
+    // One geographical focus per participant, never a formation waypoint.
+    int32_t objective[2] = {-1, -1};
+    enum Notice : uint8_t { NONE, SECURED, INVALIDATED };
+    uint8_t objective_notice[2] = {NONE, NONE};
+    bool faces(int side, int64_t cell, const std::vector<int32_t> &neighbors) const {
+        for (auto key : edges)
+            if ((side ? int32_t(key / 6) : neighbors[key]) == cell) return true;
+        return false;
+    }
+    // Daily gross flows, in need units. Never read to make the next decision.
+    struct SupplyFlow {
+        int64_t daily_need = 0, fulfilled = 0;
+        int64_t requested = 0, dispatched = 0, local_orders = 0, remaining = 0;
+        enum Reason { DISCONNECTED, CARRIERS, LIFT, TRANSIT, ORDERED, COMPETITION, STORAGE, FUNDS, MARKET, OVERLOAD, REASONS };
+        std::array<int64_t, REASONS> blocked{}; // disjoint need units, sum == remaining
+    };
+    std::array<SupplyFlow, MILITARY_MAX_SUPPLY_CLASSES> supply[2]{};
+    // Ordered calendar samples, not a reconstruction from a capped event ring.
+    struct Day {
+        int64_t day = 0;
+        int32_t control = 0; // net changes from the declaring side's perspective
+        struct Side {
+            int64_t heads = 0, arrivals = 0, losses = 0;
+            int32_t organization = -1, ration = -1; // q16, -1 when not observed
+        } side[2];
+    };
+    static constexpr int WINDOW = 14;
+    std::vector<Day> journal;
+    // Derived on the immutable publication copy only. No alert history in PKMI.
+    struct Period {
+        int64_t first = -1, last = -1, heads = 0, arrivals = 0, losses = 0, control = 0;
+        int32_t samples = 0, organization = -1, ration_sum = 0, ration_days = 0, short_days = 0;
+    };
+    struct Briefing {
+        Period periods[2];
+        int32_t assigned = 0, focus = -1, short_classes = 0;
+        int64_t heads = 0, target = 0;
+        uint8_t staff_level = 0, supply_level = 0; // clear, warning, severe
+    } brief[2];
+    // Last conflicting order absorbed on this side. A fresh order acknowledges it.
+    uint64_t merged_from[2] = {0, 0};
+    std::vector<uint32_t> edges;
+};
+
+// War aims are unilateral and non-binding. Reuse the treaty kind numbers;
+// only the aim and its argument are continuation state.
+struct MilitaryWarAim {
+    uint8_t kind = 0;
+    int64_t value = 0;
+    static bool valid(int64_t kind, int64_t arg, int32_t cells) {
+        switch (kind) {
+            case 0: case 2: return arg == 0;
+            case 1: return arg >= 0 && arg < cells;
+            case 3: return arg >= 100 && arg <= 100000000 && arg % 100 == 0;
+            default: return false;
+        }
+    }
+    // Publication-only fields. Progress is territorial control or negotiating
+    // leverage, never a transfer of sovereignty or evidence of cash received.
+    int32_t progress_bp = 0;
+    uint64_t suggested_front = 0;
+    bool draft_ready = false, obsolete = false;
+};
+
+// Actuals for one participant. Treaty transfers are recorded on the payer only.
+struct MilitaryCampaignAccount {
+    int64_t losses = 0, joined = 0, paid = 0, consumed = 0;
+    int64_t ceded = 0, compensation = 0, goods = 0, promised = 0;
+    int64_t pending = 0, failed = 0, annexed = 0, claim_received = 0, home_secured = 0;
+    static void credit(int64_t &total, int64_t amount) {
+        if (amount > 0) total += std::min(INT64_MAX - total, amount);
+    }
+    template<class Self, class Fn> static void fields(Self &a, Fn visit) {
+        visit(a.losses); visit(a.joined); visit(a.paid); visit(a.consumed);
+        visit(a.ceded); visit(a.compensation); visit(a.goods); visit(a.promised);
+        visit(a.pending); visit(a.failed); visit(a.annexed); visit(a.claim_received); visit(a.home_secured);
+    }
+};
+
 struct MilitaryWar {
+    // Low word = war. High word 0 is a one-off term, 1..12 are cash
+    // installments. Never recycle a goods serial if default reopens the war.
+    static constexpr uint32_t FIRST_GOODS = 13;
+    struct GoodsDue { int32_t good; int64_t quantity; uint8_t payer_side; };
+    uint32_t next_goods = FIRST_GOODS;
+    std::map<uint32_t, GoodsDue> goods_due;
+    uint64_t goods_source(uint32_t serial) const { return (uint64_t(serial) << 32) | uint32_t(id); }
+    int64_t goods_pending(int side) const {
+        return std::count_if(goods_due.begin(), goods_due.end(), [side](const auto &entry) {
+            return entry.second.payer_side == side;
+        });
+    }
+    MilitaryWarAim aims[2];
+    MilitaryCampaignAccount account[2];
+    int64_t ended = -1, campaign_days = 0;
+    void finish(int64_t day) {
+        if (!active) return;
+        ended = day; active = 0;
+        MilitaryCampaignAccount::credit(campaign_days, std::max<int64_t>(1, day - start_day));
+    }
     int32_t id = -1;
     int32_t attacker_slot = -1;
     int32_t defender_slot = -1;
@@ -214,6 +394,10 @@ struct MilitaryReparation {
     int64_t next_day = 0;
     int64_t arrears = 0;
     int32_t war_id = -1;
+    int64_t pending_amount = 0;
+    // One schedule per war. The unpaid installment remains in remaining until
+    // Country settles it. Ordinary lump sums carry only the low word.
+    uint64_t source() const { return (uint64_t(uint32_t(remaining)) << 32) | uint32_t(war_id); }
 };
 
 struct MilitaryBattleLogRow {
@@ -237,8 +421,44 @@ struct MilitaryArea {
 
 // Per-country policy and force planning.
 struct MilitaryCountryPolicy {
+    // One baseline plus 365 end-of-day cumulative counters. Serialize oldest
+    // first so ring layout has no effect on the save bytes or state hash.
+    std::vector<int64_t> tax_history;
+    uint16_t tax_start = 0;
+    int64_t tax_sample(size_t i) const { return tax_history[(tax_start + i) % 366]; }
+    int64_t observe_tax(int64_t cumulative, int64_t day) {
+        if (cumulative < 0 || (!tax_history.empty() && cumulative < tax_sample(tax_history.size() - 1))) {
+            tax_history.clear();
+            tax_start = 0;
+        }
+        if (cumulative < 0) return 0;
+        if (tax_history.empty()) {
+            // Late accessions must not inherit another generation's receipts.
+            tax_history.push_back(day == 1 ? 0 : cumulative);
+            if (day != 1) return 0;
+        }
+        if (tax_history.size() == 366) {
+            tax_history[tax_start] = cumulative;
+            tax_start = (tax_start + 1) % 366;
+        } else tax_history.push_back(cumulative);
+        const auto received = cumulative - tax_sample(0);
+        const auto days = int64_t(tax_history.size() - 1);
+        const int64_t whole = received / days, fraction = (received % days) * 365 / days;
+        return whole > (INT64_MAX - fraction) / 365 ? INT64_MAX : whole * 365 + fraction;
+    }
     uint8_t target_mode = 0;            // 0 headcount, 1 budget
     int64_t target_value = 0;           // heads or MONEY_SCALE/day
+    struct MobilizationPreview {
+        int64_t target = 0, recruits = 0, employed = 0, release = 0, field_limit = 0;
+        int64_t daily_cost_delta = 0, ration_delta = 0, training_days = 0;
+        bool cash_short = false, ration_short = false, posts_short = false;
+    };
+    std::array<MobilizationPreview, 4> preview{}; // publication only
+    int64_t local_muster_limit = 0; // publication only, includes the resident guard
+    bool preview_ready = false;
+    int64_t enlisting_heads = 0, outgoing_heads = 0; // unsettled occupation changes, publication only
+    int64_t standing_target = 0; // budget hysteresis before mobilization
+    uint8_t mobilization = 0, prewar_mobilization = 0, wartime = 0, demobilizing = 0;
     int64_t effective_target = 0;       // heads
     uint8_t levy_enabled = 1;
     uint8_t auto_retrain = 1;
@@ -246,6 +466,30 @@ struct MilitaryCountryPolicy {
     uint8_t quality_policy = 0;         // 0 BEST, 1 CHEAPEST
     uint8_t wage_mode = 0;              // 0 AUTO, 1 ABSOLUTE
     int64_t wage_absolute = 0;          // MONEY_SCALE per head/day
+    uint8_t reserve_policy = 1;
+    uint8_t transport_policy = 2; // 0/5/10/20% of available procurement funds
+    struct NetworkReport {
+        // Published planning snapshot, not the end-of-day in-transit ledger.
+        struct Facility {
+            int32_t depot = -1;
+            int64_t storage = 0, handling = 0, receiving = 0, capacity = 0, allocated = 0;
+            bool disrepair = false, carrier_shortage = false;
+        };
+        std::map<int32_t, Facility> facilities;
+        int64_t capacity = 0, occupied = 0, dispatched = 0, carrier_cost = 0;
+        int64_t storage = 0, used = 0, committed = 0;
+        int32_t warehouses = 0, hubs = 0, stations = 0;
+        int32_t short_storage = 0, disconnected = 0, short_supply = 0, short_funds = 0, short_lift = 0, short_carriers = 0;
+    } network; // publication only, reset before planning
+
+    // Publication only: post-consumption coverage before local requisition.
+    // Not used as input to the next day's orders or accounting.
+    struct Coverage {
+        int64_t daily_need = 0, fulfilled = 0, remaining = 0;
+        int64_t least_days = -1;
+        int32_t weakest_cell = -1;
+    };
+    std::array<Coverage, MILITARY_MAX_SUPPLY_CLASSES> coverage{};
     int32_t procurement_share_bp = 2000;
     // ---- budget envelope (任务 6). `budget_share_bp <= 0` means "no envelope":
     // wages / upkeep / procurement settle against cash and demand exactly as
@@ -300,6 +544,22 @@ struct MilitaryCountryPolicy {
     // and the channels below subtract it from the frozen treasury snapshot so no
     // two of them can promise the same money.
     int64_t wage_planned_today = 0;
+    // Receipt-day expense ledger, independent of smoothed demand forecasts.
+    struct Expenses {
+        int64_t payroll = 0, procurement = 0, upkeep = 0;
+        void add(const Expenses &other) {
+            payroll += std::min(INT64_MAX - payroll, other.payroll);
+            procurement += std::min(INT64_MAX - procurement, other.procurement);
+            upkeep += std::min(INT64_MAX - upkeep, other.upkeep);
+        }
+    };
+    std::array<Expenses, 30> paid{}; // newest first, includes days with no purchases
+    int64_t consumed_today = 0; // day-local scratch, cleared before receipt processing
+    Expenses paid_window() const {
+        Expenses total;
+        for (const auto &day : paid) total.add(day);
+        return total;
+    }
     // Same idea for the maintenance channel: what the maintenance pass already
     // promised today, so general procurement cannot promise it again.
     int64_t maintenance_planned_today = 0;
@@ -356,6 +616,19 @@ struct MilitaryReport {
     int32_t armies_retreated = 0;
     int64_t casualties_annihilation = 0;
     int32_t battles_fought = 0;
+    // Index in this step's intent vector -> pre-movement corps identity. Not
+    // continuation state: the bridge consumes it before returning the day.
+    std::vector<std::pair<size_t, uint64_t>> combat_debits;
+    // Terminal occupation changes by generation-qualified country. Reset
+    // with the day report; never part of personnel custody or continuation.
+    struct Personnel { int64_t recruited = 0, discharged = 0; };
+    std::map<uint64_t, Personnel> personnel;
+    struct Delivery {
+        uint64_t batch, army;
+        int32_t country, good, supply_class;
+        int64_t departed, quantity;
+    };
+    std::vector<Delivery> deliveries; // Current day only; never promises or stranded freight.
     // Procurement demand (design 9.3): need units no market within the supply
     // radius could meet today, how many holders went unmet, and how many
     // market deliveries procurement emitted.

@@ -37,7 +37,11 @@ var _wrap := 0.0
 var _player_slot := -1
 var _camera_zoom := 1.0
 var _last_drawn_zoom := -1.0
-var _aggregate_zoom := 0.35
+const Lod := preload("res://scripts/rendering/military_token_lod.gd")
+var _lod := Lod.LOD_REPRESENTATIVE
+var _aggregate_zoom := Lod.AGGREGATE_REENTER_ZOOM
+var _has_rows := false
+var _ref_x := NAN
 var _wall_time := 0.0
 
 var _count := 0
@@ -139,6 +143,7 @@ func _apply_shader_variant(tiled: bool) -> void:
 
 func configure(map, camera: Camera2D, hex_size: float, wrap_period_x: float) -> void:
 	_ensure_nodes()
+	_has_rows = false
 	_map = map
 	_camera = camera
 	_hex_size = maxf(4.0, hex_size)
@@ -239,6 +244,7 @@ func set_focus_cell(cell: int) -> void:
 
 
 func clear() -> void:
+	_has_rows = false
 	_count = 0
 	_route_arcs.clear()
 	if _batch != null:
@@ -255,13 +261,19 @@ func clear() -> void:
 func set_convoys(current_cell: PackedInt32Array, dest_cell: PackedInt32Array,
 		country_slot: PackedInt32Array, risk_q16: PackedInt32Array,
 		visible_cells: PackedByteArray, fog_active: bool) -> void:
+	var ref_x := _camera.global_position.x if is_instance_valid(_camera) and _wrap > 0.0 else 0.0
+	if _has_rows and ref_x == _ref_x and fog_active == _fog_active and (not fog_active or visible_cells == _visible_cells) \
+			and _cur == current_cell and _dest == dest_cell and _country == country_slot and _risk == risk_q16:
+		return
+	_ref_x = ref_x
+	_has_rows = true
 	_cur = current_cell
 	_dest = dest_cell
 	_country = country_slot
 	_risk = risk_q16
 	_visible_cells = visible_cells
 	_fog_active = fog_active
-	_count = mini(_cur.size(), INSTANCE_CAP)
+	_count = _cur.size()
 	_refresh_instances()
 
 
@@ -299,7 +311,7 @@ func _refresh_instances() -> void:
 	var mm := _batch.multimesh
 	var emitted := 0
 	_route_arcs.clear()
-	if not _enabled and _focus_cell < 0:
+	if _lod == Lod.LOD_AGGREGATE or (not _enabled and _focus_cell < 0):
 		mm.visible_instance_count = 0
 		_stats["convoys"] = _count
 		_stats["visible"] = 0
@@ -312,13 +324,29 @@ func _refresh_instances() -> void:
 	var base_row: int = ERA_ROWS[clampi(_era_index, 0, ERA_ROWS.size() - 1)]
 	var trim := _hex_size * 0.36
 	var seen_routes := {}
+	var lanes := {}
+	var indices := PackedInt32Array()
 	for i in _count:
+		var from := _cur[i]
+		var to := _dest[i] if i < _dest.size() else -1
+		if not _should_show_convoy(from, to) or not _cell_visible(from):
+			continue
+		if _lod == Lod.LOD_REPRESENTATIVE:
+			var owner := _country[i] if i < _country.size() else -1
+			var lane := Vector3i(from, to if _cell_visible(to) else -1, owner)
+			if lanes.has(lane):
+				var at: int = lanes[lane]
+				var prior := indices[at]
+				if i < _risk.size() and _risk[i] > _risk[prior]:
+					indices[at] = i
+				continue
+			lanes[lane] = indices.size()
+		indices.append(i)
+		if indices.size() >= INSTANCE_CAP:
+			break
+	for i in indices:
 		var cur := _cur[i]
 		var dst := _dest[i] if i < _dest.size() else -1
-		if not _should_show_convoy(cur, dst):
-			continue
-		if not _cell_visible(cur):
-			continue
 		var pos := _cell_world(cur, ref_x)
 		if is_nan(pos.x):
 			continue
@@ -340,7 +368,7 @@ func _refresh_instances() -> void:
 					var end := dst_pos - dir * trim
 					mid = (start + end) * 0.5
 					span = maxf(0.0, dist - trim * 2.0)
-					var route_key := (cur << 20) | dst
+					var route_key := Vector2i(cur, dst)
 					if _route_arcs.size() < ROUTE_CAP and not seen_routes.has(route_key):
 						seen_routes[route_key] = true
 						var sign := 1.0 if ((cur + dst) & 1) == 0 else -1.0
@@ -368,9 +396,9 @@ func _refresh_instances() -> void:
 
 
 func _draw() -> void:
-	if _camera_zoom < _aggregate_zoom or _route_arcs.is_empty():
+	if _lod == Lod.LOD_AGGREGATE or _route_arcs.is_empty():
 		return
-	if not _enabled and _focus_cell < 0:
+	if _lod == Lod.LOD_AGGREGATE or (not _enabled and _focus_cell < 0):
 		return
 	var inv_z := 1.0 / maxf(_camera_zoom, 0.35)
 	var fade := smoothstep(_aggregate_zoom, 0.55, _camera_zoom)
@@ -437,7 +465,7 @@ func _draw_dashed_polyline(points: PackedVector2Array, color: Color, width: floa
 
 func _update_visibility() -> void:
 	var has_instances := _batch != null and _batch.multimesh.visible_instance_count > 0
-	var active := (_enabled or _focus_cell >= 0) and _camera_zoom >= _aggregate_zoom
+	var active := (_enabled or _focus_cell >= 0) and _lod != Lod.LOD_AGGREGATE
 	if _batch != null:
 		_batch.visible = _has_shader and active and has_instances
 	if _shadow_batch != null:
@@ -453,6 +481,10 @@ func _process(delta: float) -> void:
 	var vp := get_viewport()
 	if vp != null:
 		_camera_zoom = maxf(0.0001, vp.get_canvas_transform().get_scale().x)
+	var next := Lod.lod_for_zoom_with_hysteresis(_camera_zoom, _lod)
+	if next != _lod:
+		_lod = next
+		_refresh_instances()
 	_update_visibility()
 	if not visible:
 		return

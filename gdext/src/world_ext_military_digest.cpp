@@ -87,9 +87,8 @@ int32_t military_stat_default_q16(int32_t stat) {
 
 } // namespace
 
-// ===========================================================================
-// digest capture (day D committed Country + Economy)
-// ===========================================================================
+// Digest capture (day D committed Country + Economy).
+#include "world_ext_military_digest_section_fiscal.inc"
 
 void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
                                          MilitaryDigestScratch &scratch,
@@ -107,11 +106,12 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
     // ---- Country: one pinned committed projection ----
     int32_t country_count = 0;
     std::vector<int64_t> cash(std::max<size_t>(scratch.country_cash.size(), 1), 0);
-    std::vector<int32_t> owner;
+    std::vector<int32_t> owner, capitals;
     std::vector<uint64_t> handles;
     if (country_state != nullptr) {
         country_count = static_cast<int32_t>(country_state->country_count);
         owner = country_state->cell_country_slot;
+        capitals = country_state->capital_cell;
         cash = country_state->country_cash;
         handles.resize(static_cast<size_t>(country_count), 0);
         for (int32_t slot = 0; slot < country_count; ++slot) {
@@ -125,6 +125,7 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
         if (country_api::copy_economy_snapshot(*country, snapshot)) {
             country_count = snapshot.country_count;
             owner = std::move(snapshot.cell_country_slot);
+            capitals = std::move(snapshot.country_capital_cells);
             handles = std::move(snapshot.country_handles);
             cash.assign(static_cast<size_t>(country_count), 0);
             for (int32_t slot = 0; slot < country_count; ++slot)
@@ -149,7 +150,9 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
     digest.country_cash = std::move(cash);
     digest.country_era.assign(static_cast<size_t>(country_count), 0);
     digest.country_annual_revenue.assign(static_cast<size_t>(country_count), 0);
-    digest.country_capital_cell.assign(static_cast<size_t>(country_count), -1);
+    digest.country_tax_received.assign(country_count, -1);
+    capitals.resize(static_cast<size_t>(country_count), -1);
+    digest.country_capital_cell = std::move(capitals);
     digest.country_soldier_living_cost.assign(static_cast<size_t>(country_count), 0);
     // ---- Economy: dense per-cell lanes + sparse military-supply markets ----
     scratch.cell_population.assign(static_cast<size_t>(cells), 0);
@@ -167,6 +170,11 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
             *economy_ready = economy_api::military_command_window_open(*economy);
         EconomyMilitaryCellView view;
         economy_api::military_read_cell_view(*economy, view, catalog.economy_good_count);
+        economy_api::military_read_fiscal_view(*economy, view);
+        for (size_t slot = 0; slot < view.fiscal_handles.size() && slot < digest.country_handle.size(); ++slot) {
+            if (view.fiscal_handles[slot] && view.fiscal_handles[slot] == digest.country_handle[slot])
+                digest.country_tax_received[slot] = view.tax_received[slot];
+        }
         const size_t n = std::min(view.population.size(), static_cast<size_t>(cells));
         for (size_t cell = 0; cell < n; ++cell) {
             scratch.cell_population[cell] = view.population[cell];
@@ -285,22 +293,27 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
     digest.unlock_words = (unlock_bits + 63) / 64;
     digest.country_unlock_bits.assign(
         static_cast<size_t>(country_count) * static_cast<size_t>(digest.unlock_words), 0);
-    if ((country_state != nullptr || _country_runtime != nullptr) && unlock_bits > 0) {
-        NativeCountryRuntime *country = static_cast<NativeCountryRuntime *>(_country_runtime);
+    if (country_state || _country_runtime) {
         for (int32_t slot = 0; slot < country_count; ++slot) {
-            uint64_t *row = digest.country_unlock_bits.data() +
-                static_cast<size_t>(slot) * static_cast<size_t>(digest.unlock_words);
+            if (!digest.country_handle[slot]) continue;
+            const auto completed = [&](int32_t tech) {
+                if (tech < 0) return false;
+                if (!country_state) return country_api::has_technology(*_country_runtime, slot, tech);
+                if (uint32_t(tech) >= country_state->technology_count) return false;
+                const size_t word = size_t(slot) * country_state->technology_words + (tech >> 6);
+                return word < country_state->country_technologies.size() &&
+                    (country_state->country_technologies[word] & (uint64_t{1} << (tech & 63))) != 0;
+            };
+            // Match Country's highest completed milestone. A discovered tech,
+            // unrelated late unit unlock or another nation's era is insufficient.
+            for (int32_t era = int32_t(catalog.era_milestones.size()) - 1; era > 0; --era) {
+                if (!completed(catalog.era_milestones[era])) continue;
+                digest.country_era[slot] = era;
+                break;
+            }
             for (int32_t bit = 0; bit < unlock_bits; ++bit) {
-                const int32_t tech = _military_unlock_tech_ids[static_cast<size_t>(bit)];
-                if (tech < 0) continue;
-                const bool has_technology = country_state ?
-                    (tech < static_cast<int32_t>(country_state->technology_count) &&
-                     (country_state->country_technologies[static_cast<size_t>(slot) *
-                        country_state->technology_words + (tech >> 6)] &
-                        (uint64_t{1} << (tech & 63))) != 0)
-                    : country_api::has_technology(*country, slot, tech);
-                if (!has_technology) continue;
-                row[bit >> 6] |= (uint64_t{1} << static_cast<uint32_t>(bit & 63));
+                if (completed(_military_unlock_tech_ids[bit]))
+                    digest.country_unlock_bits[size_t(slot) * digest.unlock_words + (bit >> 6)] |= uint64_t{1} << (bit & 63);
             }
         }
     }
@@ -514,17 +527,41 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
     std::vector<MilitaryPendingIntent> pending;
     pending.reserve(intents.size());
     for (const auto &receipt : receipts) {
-        if (receipt.kind != MILITARY_INTENT_PROCURE_GOOD || receipt.request_sequence <= 0) continue;
+        const bool conversion = receipt.kind == MILITARY_INTENT_ENLIST || receipt.kind == MILITARY_INTENT_LEVY ||
+            receipt.kind == MILITARY_INTENT_DISCHARGE || receipt.kind == MILITARY_INTENT_CASUALTY ||
+            receipt.kind == MILITARY_INTENT_ARMY_EMBARK || receipt.kind == MILITARY_INTENT_ARMY_DISEMBARK ||
+            receipt.kind == MILITARY_INTENT_ARMY_MERGE_LANES || receipt.kind == MILITARY_INTENT_ARMY_SPLIT_LANES;
+        if ((!conversion && receipt.kind != MILITARY_INTENT_PROCURE_GOOD) || receipt.request_sequence <= 0) continue;
+        // Failed admission creates no claimable Economy row. A committed
+        // zero-fill or zero-head conversion still needs a typed ACK.
+        if (_runtime_host && _runtime_host->economy_worker_owns_execution()) {
+            const auto *source = _runtime_host->economy_pod_terminal(receipt.request_sequence);
+            if (source && source->code != RuntimeEconomyCommandReceiptCode::Committed) continue;
+        }
         MilitaryEconomyCommand ack;
         ack.opcode = EconomyApi::COMMAND_MILITARY_PURCHASE_ACK;
         ack.effective_day = effective_day; ack.sequence = ++_military_sequence;
         ack.i64_0 = receipt.request_sequence;
+        if (conversion) ack.i64_1 = EconomyApi::COMMAND_MILITARY_CONVERSION_RECEIPT;
         economy_commands.push_back(ack);
     }
     int32_t unsequenced = 0;
-    for (const MilitaryIntent &intent : intents) {
+    // A battle and environmental attrition can debit the same army on the
+    // same day. Match by exact intent and then POD request, not by totals.
+    const auto observer = core->country_handle_for_slot(core->_exploration_observer_slot);
+    const auto &debits = core->report().combat_debits;
+    std::vector<std::pair<size_t, uint64_t>> combat_rows;
+    size_t debit = 0;
+    for (size_t i = 0; i < intents.size(); ++i) {
+        const auto &intent = intents[i];
+        const auto before = pending.size();
         translate_military_intent(intent, effective_day, digest, country_commands,
                                   economy_commands, pending, unsequenced);
+        if (debit < debits.size() && debits[debit].first == i) {
+            if (observer && intent.country_a == observer && pending.size() == before + 1)
+                combat_rows.emplace_back(before, debits[debit].second);
+            ++debit;
+        }
     }
     int64_t country_ops = static_cast<int64_t>(country_commands.size());
     int64_t economy_ops = static_cast<int64_t>(economy_commands.size());
@@ -533,6 +570,22 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
         submit_military_country_commands(country_commands, pending, submit_error);
     const bool economy_ok = economy_commands.empty() ||
         submit_military_economy_commands(economy_commands, pending, submit_error);
+    // A casualty is already absent from the field roster. A refused debit
+    // cannot be treated like a declined optional purchase or enlistment.
+    if (_runtime_host && _runtime_host->economy_worker_owns_execution()) {
+        for (const auto &row : pending) {
+            if (row.kind == MILITARY_INTENT_CASUALTY &&
+                (!economy_ok || row.receipt_pending != 1 || row.request_id <= 0))
+                return military_fail("military_casualty_admission_failed");
+        }
+    }
+    // A broken cleanup identity is not a refused business order. Never
+    // publish a day that dropped it or mark unrelated accepted rows failed.
+    if (!economy_ok && submit_error == "military_ack_admission_failed") {
+        out["ok"] = false;
+        out["reason"] = "military_ack_admission_failed";
+        return out;
+    }
     // Rows whose authority rejected the whole batch are reported back as failed
     // receipts so the core can reconcile them on the next day.
     if (!country_ok || !economy_ok) {
@@ -598,6 +651,60 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
     out["maintenance_ms"] = report.maintenance_ms;
     out["intents_submitted"] = static_cast<int64_t>(pending.size());
     out["receipts_folded"] = static_cast<int64_t>(receipts.size());
+    // Two independent sides of the daily reconciliation: the terminal amounts
+    // from Economy, and what Military actually posted to its country ledgers.
+    MilitaryCountryPolicy::Expenses booked, settled;
+    for (const auto &policy : core->policies()) booked.add(policy.paid.front());
+    int64_t received = 0, inducted = 0, discharged = 0;
+    int64_t embarked = 0, returned = 0, transferred = 0, lost = 0;
+    for (const auto &receipt : receipts) {
+        if (!receipt.ok) continue;
+        switch (receipt.kind) {
+        case MILITARY_INTENT_PROCURE_GOOD:
+            settled.add({0, receipt.committed_amount, 0});
+            received += receipt.committed_count;
+            break;
+        case MILITARY_INTENT_ARMY_PAY:
+        case MILITARY_INTENT_PAY_WAGES: settled.add({receipt.committed_amount, 0, 0}); break;
+        case MILITARY_INTENT_ENLIST:
+        case MILITARY_INTENT_LEVY: inducted += receipt.committed_count; break;
+        case MILITARY_INTENT_DISCHARGE: discharged += receipt.committed_count; break;
+        case MILITARY_INTENT_ARMY_EMBARK: embarked += receipt.committed_count; break;
+        case MILITARY_INTENT_ARMY_DISEMBARK: returned += receipt.committed_count; break;
+        case MILITARY_INTENT_ARMY_MERGE_LANES:
+        case MILITARY_INTENT_ARMY_SPLIT_LANES: transferred += receipt.committed_count; break;
+        case MILITARY_INTENT_CASUALTY: lost += receipt.committed_count; break;
+        default: break;
+        }
+    }
+    out["settled_embarked"] = embarked;
+    out["settled_disembarked"] = returned;
+    out["settled_lane_transfers"] = transferred;
+    out["settled_casualties"] = lost;
+    Array combat;
+    for (const auto &[index, corps] : combat_rows) {
+        const auto &row = pending[index];
+        Dictionary entry;
+        entry["corps"] = int64_t(corps);
+        entry["request"] = row.request_id;
+        entry["count"] = row.count;
+        combat.push_back(entry);
+    }
+    Dictionary settled_losses;
+    for (const auto &r : receipts) {
+        if (r.kind == MILITARY_INTENT_CASUALTY && r.ok && observer && r.country_handle == observer && r.request_sequence > 0)
+            settled_losses[r.request_sequence] = r.committed_count;
+    }
+    out["combat_debits"] = combat;
+    out["settled_losses"] = settled_losses;
+    out["settled_recruits"] = inducted;
+    out["settled_discharges"] = discharged;
+    out["settled_purchase_goods"] = received;
+    out["settled_purchase_cash"] = settled.procurement;
+    out["settled_payroll_cash"] = settled.payroll;
+    out["booked_upkeep"] = booked.upkeep;
+    out["booked_procurement"] = booked.procurement;
+    out["booked_payroll"] = booked.payroll;
     out["country_ops"] = country_ops;
     out["economy_ops"] = economy_ops;
     // Army personnel lane telemetry (contract §2): how many rows went to the
@@ -645,97 +752,6 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
 
 #include "world_ext_military_digest_section_intents.inc"
 
-// ===========================================================================
-// ration satisfaction (design §9.2: staple/protein are supplied in kind)
-// ===========================================================================
-
-void MilitaryRations::calculate(
-        const MilitaryCore &core,
-        const std::vector<MilitaryIntent> &intents) {
-    // Real per-cell garrison ration satisfaction for the day just stepped,
-    // reconstructed from public const state (military_core.h is frozen):
-    //   need  = garrison heads * ration_need_per_head (need units, q16 scale),
-    //   met   = ration goods the holder consumed today (the
-    //           CONSUME_TREASURY_GOOD intents run_consumption emitted with
-    //           source_id = (holder_kind << 32) | holder) * supply yield,
-    //           plus ration units still held after consumption (a stocked
-    //           garrison that already ate its fill reads 1.0).
-    // Ratio = min(1, met / need) in q16. Garrisons are home-cell soldiers, so
-    // the lane is per cell, which is what Economy reads. Terrain/consumption
-    // multipliers scale need and consumption alike and are omitted.
-    // The published set replaces the previous one, so a cell whose garrison
-    // disappeared reads 1.0 again. Army lots are not home-cell cohorts in v1 (the soldier
-    // cohort stays on its home cell), so only garrison lots are published.
-    const int32_t cells_total = core.terrain().cell_count;
-    if (cells_total <= 0) return;
-    std::vector<int64_t> garrison(static_cast<size_t>(cells_total), 0);
-    std::vector<int64_t> met(static_cast<size_t>(cells_total), 0);
-    const MilitaryLotStore &lots = core.lots();
-    for (size_t i = 0; i < lots.active.size(); ++i) {
-        if (!lots.active[i] || lots.count[i] <= 0) continue;
-        if (lots.location_kind[i] != MILITARY_LOT_GARRISON) continue;
-        const int32_t cell = lots.location[i];
-        if (cell < 0 || cell >= cells_total) continue;
-        if (garrison[static_cast<size_t>(cell)] == 0) cells.push_back(cell);
-        garrison[static_cast<size_t>(cell)] += lots.count[i];
-    }
-    const MilitaryCatalog &catalog = core.catalog();
-    const std::vector<int32_t> &ration_goods = catalog.supply_goods[MILITARY_SUPPLY_RATION];
-    const std::vector<int32_t> &ration_yield = catalog.supply_yield_q16[MILITARY_SUPPLY_RATION];
-    const auto yield_of = [&](int32_t good) -> int32_t {
-        for (size_t g = 0; g < ration_goods.size(); ++g) {
-            if (ration_goods[g] != good) continue;
-            const int32_t y = g < ration_yield.size() ? ration_yield[g] : MILITARY_Q;
-            return y > 0 ? y : MILITARY_Q;
-        }
-        return 0;
-    };
-    const auto mul_q = [](int64_t v, int32_t q) { return (v * static_cast<int64_t>(q)) >> 16; };
-    for (const MilitaryIntent &intent : intents) {
-        if (intent.kind != MILITARY_INTENT_CONSUME_TREASURY_GOOD) continue;
-        if ((intent.source_id >> 32) != MILITARY_LOT_GARRISON) continue;
-        const int32_t cell = static_cast<int32_t>(intent.source_id & 0xffffffffu);
-        if (cell < 0 || cell >= cells_total || garrison[static_cast<size_t>(cell)] <= 0) continue;
-        const int32_t y = yield_of(intent.good);
-        if (y <= 0) continue;
-        met[static_cast<size_t>(cell)] += mul_q(intent.count, y);
-    }
-    for (const MilitaryStockRow &row : core.stocks()) {
-        if (row.holder_kind != MILITARY_LOT_GARRISON || row.qty <= 0) continue;
-        const int32_t cell = row.holder;
-        if (cell < 0 || cell >= cells_total || garrison[static_cast<size_t>(cell)] <= 0) continue;
-        const int32_t y = yield_of(row.good);
-        if (y <= 0) continue;
-        met[static_cast<size_t>(cell)] += mul_q(row.qty, y);
-    }
-    const int32_t per_head = catalog.ration_need_per_head_q16 > 0
-        ? catalog.ration_need_per_head_q16 : MILITARY_Q;
-    std::sort(cells.begin(), cells.end());
-    ratios.reserve(cells.size());
-    heads.reserve(cells.size());
-    for (const int32_t cell : cells) {
-        const size_t c = static_cast<size_t>(cell);
-        const int64_t need = mul_q(garrison[c], per_head);
-        int64_t ratio = MILITARY_Q;
-        if (need > 0) ratio = std::min<int64_t>(MILITARY_Q, (met[c] * MILITARY_Q) / need);
-        ratios.push_back(static_cast<int32_t>(std::max<int64_t>(0, ratio)));
-        heads.push_back(static_cast<int32_t>(std::min<int64_t>(
-            garrison[c], std::numeric_limits<int32_t>::max())));
-    }
-    // ---- army lanes (contract §2.2) --------------------------------------
-    // A deployed formation is not a home-cell cohort: its people sit in an
-    // Economy lane keyed by army handle, so the staple/protein satisfaction has
-    // to be published per formation. The core already keeps the 3-day EMA of
-    // exactly that ratio (run_consumption, sec 10 morale input); no
-    // reconstruction is needed here. Garrisons keep the per-cell lane above.
-    const MilitaryArmyStore &formations = core.armies();
-    for (size_t slot = 0; slot < formations.active.size(); ++slot) {
-        if (!formations.active[slot] || formations.cached_headcount[slot] <= 0) continue;
-        const uint64_t handle = core.army_handle(static_cast<int32_t>(slot));
-        if (handle == 0) continue;
-        armies.emplace_back(handle, std::clamp<int32_t>(
-            formations.ration_ratio_q16[slot], 0, MILITARY_Q));
-    }
-}
+#include "world_ext_military_digest_section_rations.inc"
 
 } // namespace pk

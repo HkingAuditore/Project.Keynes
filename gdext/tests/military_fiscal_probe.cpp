@@ -2,6 +2,8 @@
 #include "country_runtime.h"
 #include "economy_runtime.h"
 #include "runtime_economy_pod.h"
+#include "military_core.h"
+#include "native_simulation_host_military.h"
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
@@ -197,6 +199,62 @@ public:
         attempt("insufficient_partial_pay", army, owner, available + 100,
             920015, true, available);
         attempt("empty_pay", army, owner, 1, 920016, false, 0);
+        // Compare the real translator to the economy's military ingress, not
+        // the synthetic Sim bridge. No cache command may precede settlement.
+        const auto construction = [&]() {
+            const PackedStringArray ids = catalog["building_type_ids"];
+            const int type = ids.find("warrior_lodge");
+            if (type < 0) return false;
+            auto expected = std::make_unique<pk::NativeEconomyRuntime>();
+            auto actual = std::make_unique<pk::NativeEconomyRuntime>();
+            for (auto *runtime : {expected.get(), actual.get()}) {
+                runtime->attach_country_runtime(country.get());
+                if (!bool(runtime->configure(catalog, profile, 1, 104172).get("ok", false)) ||
+                    !bool(runtime->bootstrap(population, market).get("ok", false))) return false;
+                runtime->resource_stock_lanes().assign(static_cast<size_t>(resources.size()), 0);
+            }
+            pk::NativeMilitaryRuntime bridge;
+            bridge._economy_runtime = actual.get();
+            auto &rows = bridge.core()._catalog.state_buildings;
+            rows.resize(2);
+            rows[0].economy_building_id = type;
+            rows[1].economy_building_id = -1;
+            std::vector<pk::MilitaryCountryCommand> countries;
+            std::vector<pk::MilitaryEconomyCommand> commands;
+            std::vector<pk::NativeMilitaryRuntime::MilitaryPendingIntent> pending;
+            int32_t unsequenced = 0;
+            pk::MilitaryIntent intent;
+            intent.country_a = owner;
+            intent.cell = 0;
+            auto submit = [&](int64_t index) {
+                intent.count = index;
+                bridge.translate_military_intent(intent, 15, {}, countries, commands, pending, unsequenced);
+            };
+            for (auto kind : {pk::MILITARY_INTENT_STATE_BUILD, pk::MILITARY_INTENT_STATE_DEMOLISH}) {
+                intent.kind = kind;
+                const auto before = bridge._military_sequence;
+                submit(-1); submit(1); submit(2); submit(int64_t{1} << 32);
+                if (bridge._military_sequence != before) return false;
+                submit(0);
+                if (bridge._military_sequence != before + 1 || !bridge.core()._pending.empty()) return false;
+            }
+            if (!bool(expected->queue_treasury_sponsored_build(owner, 0, type, 15, 1, false, true).get("ok", false)) ||
+                !bool(expected->queue_treasury_sponsored_demolish(owner, 0, type, 1, 15, 2, false, true).get("ok", false))) return false;
+            auto bytes = [](pk::NativeEconomyRuntime &runtime) {
+                PackedByteArray result;
+                if (!bool(runtime.begin_save(65536).get("ok", false))) return result;
+                for (;;) {
+                    const auto chunk = runtime.read_save_chunk(65536);
+                    if (chunk.is_empty()) break;
+                    result.append_array(chunk);
+                }
+                if (!bool(runtime.end_save().get("ok", false))) result.clear();
+                return result;
+            };
+            const auto control = bytes(*expected);
+            return !control.is_empty() && control == bytes(*actual) && countries.empty() && commands.empty() && pending.empty();
+        };
+        out["construction_bridge"] = construction();
         out["checks"] = checks;
         out["trace"] = rows;
         out["country_report"] = country->report();

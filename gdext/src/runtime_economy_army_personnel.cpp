@@ -40,18 +40,6 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
                                                    std::string &error,
                                                    int64_t &settled) {
     settled = 0;
-    // Same idempotency contract as COMMAND_MILITARY_CONVERT_COHORT: the POD plan
-    // and the epoch drain both reach this switch, so a repeated sequence must
-    // not move people twice.
-    static thread_local int64_t recent_seq[64] = {};
-    static thread_local size_t recent_at = 0;
-    if (cmd.sequence != 0) {
-        for (int64_t seen : recent_seq) {
-            if (seen == cmd.sequence) return true;
-        }
-        recent_seq[recent_at % 64] = cmd.sequence;
-        ++recent_at;
-    }
     switch (cmd.opcode) {
     case COMMAND_ARMY_EMBARK: {
         const int32_t cell = cmd.i32_0;
@@ -112,8 +100,14 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
             error = "army_disembark_handle_missing";
             return false;
         }
+        const bool casualty = cmd.i64_1 == 1;
+        if ((cmd.i64_1 != 0 && !casualty) || (casualty && (signature != -1 || heads <= 0 || cell < 0 || cell >= _cell_count.get()))) {
+            error = "army_disembark_mode_invalid";
+            return false;
+        }
         const int32_t row = _army_personnel.find(army);
         if (row == ArmyPersonnelStore::NO_ROW) {
+            if (casualty) return true; // A prior loss already drained this generation.
             error = "army_disembark_lane_missing";
             return false;
         }
@@ -133,8 +127,10 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
             0, _army_personnel.population[static_cast<size_t>(row)]);
         const int64_t moved = std::min(heads, available);
         if (moved <= 0) return true;
-        const StructuralCommand record{STRUCTURAL_ARMY_DISEMBARK, -1, cell,
-                                       signature, moved,
+        // No cohort lookup for a death. Sorting at signature zero keeps it
+        // ahead of the same-cell routed survivors, irrespective of ethnicity.
+        const StructuralCommand record{STRUCTURAL_ARMY_DISEMBARK, casualty ? -2 : -1, cell,
+                                       casualty ? 0 : signature, moved,
                                        static_cast<int64_t>(army),
                                        cmd.sequence};
         int64_t committed_heads = 0;
@@ -521,7 +517,7 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
             _army_personnel.epoch_income[r] = saturating_add(
                 _army_personnel.epoch_income[r], moved, _saturation_count);
             trace_record_cashflow(_army_personnel.cell[r], army, CASHFLOW_TRANSFER,
-                                  0, moved);
+                                  moved, 0);
         }
         settled = moved;
         return moved > 0;

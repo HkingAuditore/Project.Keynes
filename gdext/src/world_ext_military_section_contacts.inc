@@ -1,0 +1,184 @@
+// Read only the pinned military frame. Internal engagement.attacker_slot names
+// an army, whereas the defender and all public UI slots name countries.
+namespace {
+int32_t engagement_attacker_country(const MilitaryCore &core, const MilitaryEngagement &e) {
+    const auto &armies = core.armies();
+    const size_t index = static_cast<size_t>(e.attacker_slot);
+    return index < armies.active.size() && armies.active[index] ? armies.owner_slot[index] : -1;
+}
+
+uint64_t contact_pair(int32_t a, int32_t b) {
+    return (static_cast<uint64_t>(std::min(a, b)) << 32) | static_cast<uint32_t>(std::max(a, b));
+}
+
+// The map consumes both directions; the country view consumes one row per
+// physical contact and excludes other wars. Index engagements once, never
+// scan the whole engagement store for each edge.
+void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_t country = -1) {
+    const auto &neighbors = core.terrain().neighbors;
+    struct Contact { int32_t attacker; uint8_t progress; };
+    std::unordered_map<uint64_t, Contact> by_pair;
+    Array rows;
+    for (const auto &e : core.engagements()) {
+        if (!e.active) continue;
+        const int32_t attacker = engagement_attacker_country(core, e);
+        if (country >= 0 && country != attacker && country != e.defender_slot) continue;
+        const int64_t q = std::clamp<int64_t>(e.progress_q16, 0, MILITARY_Q);
+        by_pair.emplace(contact_pair(e.cell_a, e.cell_b), Contact{attacker, static_cast<uint8_t>(q * 254 / MILITARY_Q)});
+        if (country < 0) continue;
+        Dictionary row;
+        row["cell_a"] = e.cell_a;
+        row["cell_b"] = e.cell_b;
+        row["war_id"] = e.war_id;
+        row["attacker_slot"] = attacker;
+        row["defender_slot"] = e.defender_slot;
+        row["progress_q16"] = q;
+        row["start_day"] = e.start_day;
+        row["battle"] = e.days_since_battle == 0;
+        rows.push_back(row);
+    }
+    struct Side { uint64_t id; int32_t war, left, right; };
+    std::unordered_map<uint32_t, Side> sides;
+    Array fronts, severe, warnings;
+    std::unordered_map<uint64_t, int32_t> coverage;
+    if (country >= 0) for (const auto &group : core._corps) {
+        if (group.front && !group.closing && !group.recalling && !group.is_template && core.country_slot_for_handle(group.country) == country)
+            ++coverage[group.front];
+    }
+    for (const auto &f : core._fronts) {
+        const auto *war = core.find_war_const(f.war);
+        if (!war || !war->active) continue;
+        const int32_t a = war->attacker_slot, b = war->defender_slot;
+        if (country >= 0 && country != a && country != b) continue;
+        const bool active = f.last_contact == core.last_day();
+        if (country >= 0) {
+            Dictionary row;
+            row["front_id"] = int64_t(f.id);
+            row["war_id"] = f.war;
+            row["attacker_slot"] = a;
+            row["defender_slot"] = b;
+            row["order"] = int32_t(f.orders[country == a ? 0 : 1]);
+            row["supply_priority"] = int32_t(f.supply_priority[country == a ? 0 : 1]);
+            const int side = country == a ? 0 : 1;
+            row["objective"] = f.objective[side];
+            row["objective_notice"] = int32_t(f.objective_notice[side]);
+            // Only landmarks already exposed by this participant's contacts.
+            std::vector<int32_t> landmarks;
+            if (active) for (auto key : f.edges) landmarks.push_back(side ? int32_t(key / 6) : neighbors[key]);
+            std::sort(landmarks.begin(), landmarks.end());
+            landmarks.erase(std::unique(landmarks.begin(), landmarks.end()), landmarks.end());
+            PackedInt32Array candidates;
+            for (auto cell : landmarks) candidates.push_back(cell);
+            row["objective_candidates"] = candidates;
+            Array supply;
+            for (int cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+                const auto &flow = f.supply[country == a ? 0 : 1][cls];
+                if (!flow.requested && !flow.daily_need) continue;
+                Dictionary item;
+                item["class_id"] = cls;
+                item["requested"] = flow.requested;
+                item["daily_need"] = flow.daily_need;
+                item["fulfilled"] = flow.fulfilled;
+                item["dispatched"] = flow.dispatched;
+                item["local_orders"] = flow.local_orders;
+                item["remaining"] = flow.remaining;
+                static constexpr const char *codes[] = {"disconnected", "carriers", "lift", "transit", "ordered",
+                    "competition", "storage", "funds", "market", "overload"};
+                static_assert(sizeof(codes) / sizeof(*codes) == pk::MilitaryFront::SupplyFlow::REASONS);
+                Dictionary reasons;
+                for (size_t i = 0; i < flow.blocked.size(); ++i)
+                    if (flow.blocked[i]) reasons[codes[i]] = flow.blocked[i];
+                item["reasons"] = reasons;
+                supply.push_back(item);
+            }
+            row["supply_flow"] = supply;
+            const auto &brief = f.brief[side];
+            Array periods;
+            for (const auto &p : brief.periods) {
+                Dictionary period;
+                period["samples"] = p.samples;
+                period["first"] = p.first;
+                period["last"] = p.last;
+                period["heads"] = p.heads;
+                period["organization_q16"] = p.organization;
+                period["control"] = p.control;
+                period["arrivals"] = p.arrivals;
+                period["losses"] = p.losses;
+                period["ration_days"] = p.ration_days;
+                period["short_days"] = p.short_days;
+                period["ration_q16"] = p.ration_days ? p.ration_sum / p.ration_days : -1;
+                periods.push_back(period);
+            }
+            row["periods"] = periods;
+            row["period_days"] = MilitaryFront::WINDOW;
+            auto add_alert = [&](int level, const char *code) {
+                if (!level || !active) return;
+                Dictionary alert;
+                alert["war_id"] = f.war;
+                alert["front_id"] = int64_t(f.id);
+                alert["level"] = level;
+                alert["code"] = code;
+                alert["heads"] = brief.heads;
+                alert["target"] = brief.target;
+                alert["short_classes"] = brief.short_classes;
+                if (brief.focus >= 0) {
+                    const auto &flow = f.supply[side][brief.focus];
+                    alert["class_id"] = brief.focus;
+                    alert["daily_need"] = flow.daily_need;
+                    alert["fulfilled"] = flow.fulfilled;
+                }
+                (level == 2 ? severe : warnings).push_back(alert);
+            };
+            add_alert(brief.staff_level, brief.assigned ? "understrength" : "uncovered");
+            add_alert(brief.supply_level, "supply");
+            row["merged_from"] = int64_t(f.merged_from[country == a ? 0 : 1]);
+            row["assigned_corps"] = coverage[f.id];
+            row["uncovered"] = active && coverage[f.id] == 0;
+            row["last_contact"] = f.last_contact;
+            row["active"] = active;
+            row["edges"] = active ? int64_t(f.edges.size()) : 0;
+            fronts.push_back(row);
+        }
+        if (!active) continue;
+        for (uint32_t key : f.edges) {
+            const auto back = uint32_t(neighbors[key]) * 6 + (key % 6 + 3) % 6;
+            sides.emplace(key, Side{f.id, f.war, a, b});
+            sides.emplace(back, Side{f.id, f.war, b, a});
+        }
+    }
+    PackedInt32Array keys, wars, attackers, defenders;
+    PackedInt64Array ids;
+    PackedByteArray progress;
+    for (uint32_t key : core.front_edges()) {
+        const auto side = sides.find(key);
+        if (side == sides.end()) continue;
+        const auto &info = side->second;
+        const int32_t a = int32_t(key / 6), b = neighbors[key];
+        if (country >= 0 && a > b) continue;
+        const auto it = by_pair.find(contact_pair(a, b));
+        const int32_t attacker = it == by_pair.end() ? -1 : it->second.attacker;
+        keys.push_back(int32_t(key));
+        ids.push_back(int64_t(info.id));
+        wars.push_back(info.war);
+        attackers.push_back(attacker < 0 ? info.left : attacker);
+        defenders.push_back(attacker == info.right ? info.left : info.right);
+        progress.push_back(it == by_pair.end() ? 255 : it->second.progress);
+    }
+    out["front_edge_ids"] = ids;
+    out["front_edge_wars"] = wars;
+    // Inactive edges carry the two controllers in directed order (progress 255).
+    out["front_side_a"] = attackers;
+    out["front_side_b"] = defenders;
+    if (country < 0) {
+        out["front_edges"] = keys;
+        out["front_progress"] = progress;
+    } else {
+        severe.append_array(warnings);
+        out["front_alerts"] = severe;
+        out["fronts"] = fronts;
+        out["front_edge_keys"] = keys;
+        out["front_edge_progress"] = progress;
+        out["engagements"] = rows;
+    }
+}
+} // namespace

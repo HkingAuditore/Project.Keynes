@@ -15,7 +15,13 @@ func _run() -> void:
 	await process_frame
 	var column := toolbar.get_node("Panel/Margin/Column") as VBoxContainer
 	_expect(column != null, "military map toolbar keeps a fixed button column")
-	_expect(column.get_child_count() == 7, "toolbar exposes seven military layer toggles")
+	_expect(column.get_child_count() == 8 and toolbar.layer_visibility().has_all(
+		["armies", "front", "battle", "occupation", "area", "convoy", "route"]),
+		"seven military layer toggles remain alongside an independent logistics mode")
+	_expect(toolbar.layer_visibility().get("logistics", true) == false, "logistics starts off")
+	toolbar.set_layer_visibility(&"logistics", true)
+	_expect(toolbar.layer_visibility().get("logistics", false) and not toolbar.layer_visibility().convoy,
+		"logistics is independent from the focused convoy overlay")
 	for child in column.get_children():
 		var button := child as Button
 		_expect(button != null and button.focus_mode == Control.FOCUS_NONE,

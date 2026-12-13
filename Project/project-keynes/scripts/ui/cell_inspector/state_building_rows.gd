@@ -22,7 +22,14 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 	var count = 0
 	var current_tier = -1
 	var known_tiers = true
-	if role_id == "barracks":
+	var stackable: bool = role_id == "barracks" or role >= 3
+	if role >= 3:
+		for entry in role_rows:
+			var built_count := int(maintenance_by_index.get(entry.index, {}).get("units", 0))
+			if built_count > 0:
+				count += built_count
+				current_tier = maxi(current_tier, int(entry.row.tier))
+	elif role_id == "barracks":
 		var tiers = snapshot.get("barracks_tiers", null)
 		if tiers is PackedInt32Array:
 			var tier_counts: PackedInt32Array = tiers
@@ -83,7 +90,7 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 			action = "upgrade"
 			action_label = "升级"
 			primary_action = "upgrade"
-		elif not current.is_empty() and role_id == "barracks":
+		elif not current.is_empty() and stackable:
 			# 兵营可按档叠加（原生 barracks_count[tier] 是计数数组，兵额按
 			# count x capacity 累加），所以到顶档后仍给「再建」，而不是把它换成拆除。
 			# 城防与军校在原生侧是单值取最大档，叠加没有意义，因此不给这个入口。
@@ -157,7 +164,7 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 	var future_daily := -1
 	if has_future:
 		future_daily = MaintenancePresentation.building_upkeep(h, display_row)
-		if role_id == "barracks":
+		if stackable:
 			future_daily += current_daily
 	var preview := MaintenancePresentation.building_hover_preview(h, role_id, display_row,
 		disrepair and not has_future, current_daily, future_daily, maintenance)

@@ -1,5 +1,6 @@
 #include "military_core.h"
 #include "military_core_personnel_internal.h"
+#include "military_core_training_reservations.h"
 
 #include <algorithm>
 #include <atomic>
@@ -14,51 +15,6 @@ using namespace mil;
 namespace {
 constexpr int32_t kMaxOrdersPerCellPerDay = 4;
 } // namespace
-
-// ============================================================== force targets
-
-void MilitaryCore::update_force_targets(const MilitaryWorldDigest &digest) {
-    for (size_t slot = 0; slot < _policies.size(); ++slot) {
-        MilitaryCountryPolicy &p = _policies[slot];
-        const int32_t s = (int32_t)slot;
-        const int64_t heads = country_soldiers(s);
-        const int64_t living = slot < digest.country_soldier_living_cost.size()
-                                   ? digest.country_soldier_living_cost[slot]
-                                   : 0;
-        const int64_t wage = p.wage_mode == 1
-                                 ? p.wage_absolute
-                                 : mul_div(living, stat_q16(digest, s, MSTAT_WAGE), MILITARY_Q16);
-        int64_t upkeep_total = 0;
-        for (const MilitaryCellState &st : _cell_states) {
-            for (int32_t tier = 0; tier < 8; ++tier) {
-                if (st.barracks_count[tier] <= 0) continue;
-                for (const MilitaryStateBuilding &b : _catalog.state_buildings) {
-                    if (b.role == (uint8_t)MILITARY_STATE_BARRACKS && (int32_t)b.tier == tier) {
-                        upkeep_total += (int64_t)st.barracks_count[tier] * b.upkeep_per_day;
-                        break;
-                    }
-                }
-            }
-        }
-        const int64_t upkeep_per_head = heads > 0 ? upkeep_total / heads : 0;
-        const int64_t procurement_per_head = p.spend_procurement_30 > 0
-                                                 ? (p.spend_procurement_30 / 30) / std::max<int64_t>(heads, 1)
-                                                 : 0;
-        p.per_soldier_cost = std::max<int64_t>(1, wage + procurement_per_head + upkeep_per_head);
-
-        int64_t target = p.target_mode == 1 ? p.target_value / p.per_soldier_cost : p.target_value;
-        if (target < 0) target = 0;
-        // +/-2% hysteresis for BUDGET mode; HEADCOUNT mode is a direct setting.
-        if (p.target_mode == 1) {
-            const int64_t old = p.effective_target;
-            if (old <= 0 || target * 100 < old * 98 || target * 100 > old * 102) {
-                p.effective_target = target;
-            }
-        } else {
-            p.effective_target = target;
-        }
-    }
-}
 
 // ======================================================== roster reconcile
 
@@ -192,20 +148,9 @@ void MilitaryCore::emit_army_personnel_loss(int32_t army_slot, int32_t cell,
     const uint64_t handle = army_handle(army_slot);
     const uint64_t owner_handle =
         country_handle_for_slot(_armies.owner_slot[(size_t)army_slot]);
-    if (lane_count > 0) {
-        // The dead are in the formation's lane, not in the home cell's soldier
-        // cohort: hand the heads back to the cell first (opcode 31), then let the
-        // casualty row below kill them there. Economy clamps both to what it
-        // actually holds, so the pair cannot invent or destroy a head.
-        MilitaryIntent release;
-        release.kind = MILITARY_INTENT_ARMY_DISEMBARK;
-        release.cell = cell;
-        release.country_a = owner_handle;
-        release.count = lane_count;
-        release.source_id = handle;
-        out.push_back(release);
-        ++_report.intents_emitted;
-    }
+    // Economy debits the generation-qualified formation first. Never stage a
+    // death through a soldier cohort at the encounter cell.
+    dead_count = std::clamp<int64_t>(dead_count, 0, std::max<int64_t>(0, lane_count));
     if (dead_count > 0) {
         MilitaryIntent dead;
         dead.kind = MILITARY_INTENT_CASUALTY;
@@ -214,6 +159,16 @@ void MilitaryCore::emit_army_personnel_loss(int32_t army_slot, int32_t cell,
         dead.count = dead_count;
         dead.source_id = handle;
         out.push_back(dead);
+        ++_report.intents_emitted;
+    }
+    if (lane_count > dead_count) {
+        MilitaryIntent release;
+        release.kind = MILITARY_INTENT_ARMY_DISEMBARK;
+        release.cell = cell;
+        release.country_a = owner_handle;
+        release.count = lane_count - dead_count;
+        release.source_id = handle;
+        out.push_back(release);
         ++_report.intents_emitted;
     }
 }
@@ -260,7 +215,21 @@ void MilitaryCore::trim_army_lots(int32_t army_slot, int64_t allowed) {
 }
 
 void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &receipts) {
+    for (auto &policy : _policies) {
+        policy.consumed_today = 0;
+        auto &days = policy.paid;
+        std::move_backward(days.begin(), days.end() - 1, days.end());
+        days.front() = {};
+    }
     for (const MilitaryIntentReceipt &r : receipts) {
+        if (r.kind == MILITARY_INTENT_TRANSFER_CASH || r.kind == MILITARY_INTENT_TRANSFER_GOODS ||
+            r.kind == MILITARY_INTENT_TRANSFER_TERRITORY || r.kind == MILITARY_INTENT_ANNEX_COUNTRY) {
+            settle_treaty_transfer(r); continue;
+        }
+        if (r.kind == MILITARY_INTENT_ARMY_DISEMBARK) {
+            settle_corps_return(r);
+            continue;
+        }
         if (r.kind == MILITARY_INTENT_PROCURE_GOOD) { settle_purchase(r); continue; }
         // Army personnel lane rows (contract §2.1). A row is bookkeeping only:
         // the heads were booked by Military when the intent was emitted and
@@ -272,23 +241,24 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
         // on the row; a merged-away formation never resolves and needs nothing
         // (destroy_army already cleared its bookkeeping).
         if (r.kind == MILITARY_INTENT_ARMY_EMBARK ||
-            r.kind == MILITARY_INTENT_ARMY_DISEMBARK ||
             r.kind == MILITARY_INTENT_ARMY_MERGE_LANES ||
             r.kind == MILITARY_INTENT_ARMY_SPLIT_LANES) {
             int32_t lane_army = -1;
             if (resolve_army(r.source_id, lane_army) &&
-                (size_t)lane_army < _army_lane_pending.size())
+                (size_t)lane_army < _army_lane_pending.size()) {
+                if (r.kind == MILITARY_INTENT_ARMY_EMBARK && army_lane_pending(lane_army) > 0)
+                    settle_corps_embark(lane_army, r.ok ? r.committed_count : 0);
                 _army_lane_pending[(size_t)lane_army] = 0;
+            }
             continue;
         }
-        // Army pay (army-pay contract §2, opcode 34). The heads and the lane cash
-        // are Economy's, and the lot book already holds them, so there is nothing
-        // to reconcile a second time: the receipt only tells Military how much of
-        // the payroll the treasury could actually fund. A failed row means the
-        // lane was not credited at all, which is the pay-ratio statistic's
-        // business (already booked from `planned` when the intent was emitted),
-        // not a head-count correction.
-        if (r.kind == MILITARY_INTENT_ARMY_PAY) continue;
+        if (r.kind == MILITARY_INTENT_ARMY_PAY || r.kind == MILITARY_INTENT_PAY_WAGES) {
+            const int32_t slot = country_slot_for_handle(r.country_handle);
+            if (slot >= 0 && r.ok && r.committed_amount > 0) {
+                _policies[slot].paid.front().add({r.committed_amount, 0, 0});
+            }
+            continue;
+        }
 
         // DISCHARGE pre-applies to the garrison lots when the intent is emitted
         // (run_recruitment / attrition); the receipt never removes heads a second
@@ -339,19 +309,19 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
         }
         if (!r.ok || r.committed_count == 0) continue;
         switch (r.kind) {
+            case MILITARY_INTENT_REQUISITION: {
+                // The original cell, not the army's current location, bears the
+                // penalty only after Economy confirms a positive withdrawal.
+                constexpr int64_t penalty_days = 30;
+                if (r.committed_count <= 0 || _last_day < 0 || _last_day > INT64_MAX - penalty_days) break;
+                if (auto *state = cell_state(r.cell, true))
+                    state->requisition_until_day = std::max(state->requisition_until_day, _last_day + penalty_days);
+                break;
+            }
             case MILITARY_INTENT_CASUALTY: {
                 if (r.cell < 0 || r.cell >= _terrain.cell_count) break;
-                // Casualties are booked on military lots when the intent is
-                // emitted, and an army lot and a garrison lot are different
-                // places: only the heads Economy could not remove (a shortfall,
-                // or a fully failed row) belong back on the home garrison. The
-                // emitter never packs the request into `source_id`, so the
-                // requested count is the one the bridge translated. A full
-                // refund therefore needs the bridge to report the shortfall;
-                // with committed heads it adds back exactly what Economy kept.
-                //
-                // The roster total is what the report counts, so the refund is
-                // applied to the garrison lot the receipt names.
+                // The lots already exclude these heads. A short receipt is not
+                // permission to fabricate replacement soldiers at the battle cell.
                 const int64_t committed = r.ok ? std::max<int64_t>(0, r.committed_count) : 0;
                 if (committed <= 0) break;
                 _report.reconcile_delta -= committed;
@@ -369,26 +339,14 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
 
 namespace {
 
-int32_t cell_training_speed_q16(const MilitaryCatalog &c, const MilitaryCellState *st) {
-    if (!st || st->college_tier < 0) return MILITARY_Q16;
-    int32_t speed = 0;
-    if (!barracks_speed_index_matches(c, st->college_tier, &speed)) return MILITARY_Q16;
-    if (st->disrepair) speed = MILITARY_Q16 + (speed - MILITARY_Q16) / 2;
-    return speed > 0 ? speed : MILITARY_Q16;
-}
-
 void transfer_trained_garrison(MilitaryCore &core, const MilitaryTrainingOrder &order,
+                              const TrainingReservations &sources, size_t index,
                               int16_t quality_q8, int32_t kit_q16, uint16_t partial_equipment) {
-    int64_t left = order.count;
-    for (size_t i = 0; i < core._lots.active.size() && left > 0; ++i) {
-        if (!core._lots.active[i]) continue;
-        if (core._lots.location_kind[i] != (uint8_t)MILITARY_LOT_GARRISON) continue;
-        if (core._lots.location[i] != order.cell || core._lots.country_slot[i] != order.country_slot ||
-            core._lots.unit_type[i] != order.from_unit) continue;
-        if (order.source_partial_equipment != 0 &&
-            core._lots.partial_equipment[i] != order.source_partial_equipment) continue;
-        const int64_t take = std::min(left, core._lots.count[i]);
-        if (take <= 0) continue;
+    const auto &range = sources.ranges[index];
+    for (size_t j = range.begin; j < range.end; ++j) {
+        const auto &claim = sources.claims[j];
+        const auto i = claim.lot;
+        const auto take = claim.heads;
         core._lots.count[i] -= take;
         const int32_t lot = core.lot_find_or_create(MILITARY_LOT_GARRISON, order.cell,
             order.country_slot, order.to_unit, quality_q8, kit_q16, partial_equipment);
@@ -397,7 +355,6 @@ void transfer_trained_garrison(MilitaryCore &core, const MilitaryTrainingOrder &
             break;
         }
         core._lots.count[(size_t)lot] += take;
-        left -= take;
     }
 }
 
@@ -412,6 +369,8 @@ bool training_equipment_ready(const MilitaryCore &core, const MilitaryWorldDiges
     if (!unlocked(digest, order.country_slot, unit.unlock_bit) ||
         digest.country_equipment_available.empty()) return false;
     for (int32_t slot = 0; slot < unit.slot_count; ++slot) {
+        if (order.issued_goods[slot] > 0 && order.issued_goods[slot] <
+            training_requirement(order.count, unit.slot_qty_per_100[slot])) return false;
         if (order.slot_delivered_quality[slot] == 0 &&
             equipment_slot_available(core.catalog(), digest, order.country_slot, unit, slot)) return false;
     }
@@ -425,12 +384,15 @@ bool training_equipment_ready(const MilitaryCore &core, const MilitaryWorldDiges
 } // namespace
 
 void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
+    const TrainingReservations reservations(*this, true);
     // 1. Advance after the slots the country can obtain have been delivered.
     for (size_t i = 0; i < _training.size(); ++i) {
         MilitaryTrainingOrder &o = _training[i];
         if (o.count <= 0 || o.days_done >= o.days_total) continue;
         if (o.to_unit < 0 || static_cast<size_t>(o.to_unit) >= _catalog.units.size()) continue;
         const MilitaryUnitType &unit = _catalog.units[o.to_unit];
+        resize_training_claim(o, unit, reservations.ranges[i].heads);
+        if (!o.count) continue;
         o.equipment_ready = training_equipment_ready(*this, digest, o, unit);
         if (!o.equipment_ready) continue;
         ++o.days_done;
@@ -440,7 +402,7 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
         const int32_t kit_q16 = partial_equipment == 0
             ? training_kit_factor_q16(unit, o) : MILITARY_Q16;
         if (o.from_unit >= 0) {
-            transfer_trained_garrison(*this, o, delivered_q8, kit_q16, partial_equipment);
+            transfer_trained_garrison(*this, o, reservations, i, delivered_q8, kit_q16, partial_equipment);
         }
         o.count = 0;
     }
@@ -477,7 +439,14 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
             share_sum += bp;
         }
         const int64_t target = p.effective_target;
-        if (share_sum <= 0 || target <= 0) {
+        std::vector<int64_t> quotas;
+        for (const auto &row : _corps) {
+            if (row.is_template || row.country != _policy_handle[slot]) continue;
+            if (quotas.empty()) quotas.assign(units, 0);
+            for (size_t i = 0; i < row.quotas.size(); i += 2)
+                quotas[row.quotas[i]] += row.quotas[i + 1];
+        }
+        if ((share_sum <= 0 && quotas.empty()) || target <= 0) {
             if (has_partial_equipment) run_reequipment(digest, s, false);
             continue;
         }
@@ -491,14 +460,19 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
         }
         for (const MilitaryTrainingOrder &o : _training) {
             if (o.country_slot != s) continue;
-            if (o.to_unit >= 0 && o.to_unit < units) existing[(size_t)o.to_unit] += o.count;
+            // Training changes the composition of the same people. A refit
+            // is neutral, and a transfer cannot also cover the source quota.
+            if (o.from_unit >= 0 && o.from_unit < units) existing[o.from_unit] -= o.count;
+            if (o.to_unit >= 0 && o.to_unit < units) existing[o.to_unit] += o.count;
         }
         for (int32_t u = 0; u < units; ++u) {
             if (u == _catalog.militia_unit) continue;
             const int64_t want = mul_div(p.config_share_bp[(size_t)u], target, 10000);
-            gap[(size_t)u] = want - existing[(size_t)u];
+            const int64_t corps_need = quotas.empty() ? 0 : std::min(target, quotas[u]);
+            gap[(size_t)u] = std::max(want, corps_need) - existing[(size_t)u];
         }
         const int16_t militia = (int16_t)_catalog.militia_unit;
+        std::vector<int64_t> reserved(units);
         for (MilitaryCellState &st : _cell_states) {
             const int32_t cell = st.cell;
             if (cell < 0 || cell >= _terrain.cell_count) continue;
@@ -510,21 +484,23 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
             const int64_t posts = posts_for_cell(cell, s);
             if (posts <= 0) continue;
             int64_t in_training = 0;
+            std::fill(reserved.begin(), reserved.end(), 0);
             for (const MilitaryTrainingOrder &o : _training) {
-                if (o.cell == cell) in_training += o.count;
+                if (o.cell != cell || o.country_slot != s) continue;
+                in_training += o.count;
+                if (o.from_unit >= 0 && o.from_unit < units) reserved[o.from_unit] += o.count;
             }
             int64_t capacity = posts - in_training;
             if (capacity <= 0) continue;
             // v3: heads stay in the militia lot until the order completes, so
             // reserve those already committed to in-flight orders in this cell.
-            const int64_t militia_heads = std::max<int64_t>(0,
-                garrison_heads_for_unit(_lots, cell, s, militia) - in_training);
-            if (militia_heads <= 0) continue;
+            int64_t militia_heads = std::max<int64_t>(0,
+                garrison_heads_for_unit(_lots, cell, s, militia) - reserved[militia]);
             const int32_t speed = cell_training_speed_q16(_catalog, &st);
             const int64_t train_stat = stat_q16(digest, s, MSTAT_TRAINING_TIME);
             int32_t orders = 0;
             // Upgrade path A: militia -> configured unit, biggest gap first.
-            while (capacity > 0 && orders < kMaxOrdersPerCellPerDay) {
+            while (capacity > 0 && militia_heads > 0 && orders < kMaxOrdersPerCellPerDay) {
                 int32_t best = -1;
                 int64_t best_gap = 0;
                 for (int32_t u = 0; u < units; ++u) {
@@ -556,6 +532,7 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
                 o.quality_q8 = (int16_t)(p.quality_policy == 0 ? 5 * 256 : 1 * 256);
                 _training.push_back(o);
                 gap[(size_t)best] -= count;
+                militia_heads -= count;
                 capacity -= count;
                 ++orders;
             }
@@ -571,15 +548,14 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
                 for (int32_t v = 0; v < units; ++v) {
                     if (v == _catalog.militia_unit || v == u) continue;
                     if (gap[(size_t)v] >= 0) continue;
-                    const int64_t heads = garrison_heads_for_unit(_lots, cell, s, (int16_t)v);
+                    const int64_t heads = std::min(-gap[v],
+                        garrison_heads_for_unit(_lots, cell, s, (int16_t)v) - reserved[v]);
                     if (heads > source_heads) {
                         source_heads = heads;
                         source = v;
                     }
                 }
                 if (source < 0) break;
-                source_heads = std::max<int64_t>(0, source_heads - in_training);
-                if (source_heads <= 0) break;
                 const MilitaryUnitType &ut = _catalog.units[(size_t)u];
                 const int64_t count = std::min({capacity, source_heads, gap[(size_t)u]});
                 if (count <= 0) break;
@@ -629,8 +605,8 @@ void MilitaryCore::run_reequipment(const MilitaryWorldDigest &digest, int32_t co
             digest.cell_owner_slot[cell] != country || (_last_day + cell) % 7 != 0) continue;
         if (std::any_of(_training.begin(), _training.end(), [&](const auto &pending) {
                 return pending.country_slot == country && pending.cell == cell &&
-                    pending.from_unit == unit_id && pending.to_unit == unit_id &&
-                    pending.source_partial_equipment == kit;
+                    pending.from_unit == unit_id && (pending.to_unit != unit_id ||
+                    pending.source_partial_equipment == kit);
             })) continue;
         MilitaryTrainingOrder order;
         if (kit != 0) {
@@ -671,6 +647,8 @@ void MilitaryCore::run_reequipment(const MilitaryWorldDigest &digest, int32_t co
 // ============================================================== reinforcement
 
 void MilitaryCore::run_reinforcement(const MilitaryWorldDigest &digest) {
+    if (std::none_of(_armies.reinforce_enabled.begin(), _armies.reinforce_enabled.end(), [](auto v) { return v != 0; })) return;
+    const TrainingReservations reservations(*this);
     for (int32_t slot = 0; slot < (int32_t)_armies.active.size(); ++slot) {
         if (!_armies.active[(size_t)slot]) continue;
         if (!_armies.reinforce_enabled[(size_t)slot]) continue;
@@ -710,7 +688,7 @@ void MilitaryCore::run_reinforcement(const MilitaryWorldDigest &digest) {
                 if (_lots.location[i] != cell) continue;
                 if (_lots.country_slot[i] != owner) continue;
                 if (_lots.unit_type[i] != unit) continue;
-                const int64_t take = std::min(deficit, _lots.count[i] - _lots.count[i] / 10);
+                const int64_t take = std::min(deficit, _lots.count[i] - std::max(_lots.count[i] / 10, reservations.reserved(i)));
                 if (take <= 0) continue;
                 _lots.count[i] -= take;
                 const int32_t dest = lot_find_or_create((uint8_t)MILITARY_LOT_ARMY, slot, owner,

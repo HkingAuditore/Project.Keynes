@@ -28,6 +28,8 @@ class _DebuggerReceiver extends RefCounted:
 
 
 static func ensure_debugger_capture() -> void:
+	# Standalone runs have no editor receiver. Registering there leaves an
+	# orphan capture when the engine shuts down its inactive debugger.
 	if _debugger_capture_registered or Engine.is_editor_hint() or not EngineDebugger.is_active():
 		return
 	if EngineDebugger.has_method("register_message_capture"):

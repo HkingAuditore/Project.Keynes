@@ -112,6 +112,28 @@ void MilitaryCore::rebuild_maintenance_rows(const MilitaryWorldDigest &digest) {
             next.push_back(row);
         }
     }
+    // refresh_state_building_cache already replaced the sorted ledger with today's
+    // committed rows. Facilities stack, unlike the single highest fort/college tier.
+    if (digest.state_lanes_present) for (const auto &lot : _state_ledger_prev) {
+        if (lot.role < MILITARY_STATE_WAREHOUSE || lot.units <= 0 ||
+            (size_t)lot.cell >= digest.cell_owner_slot.size()) continue;
+        const int32_t slot = digest.cell_owner_slot[lot.cell];
+        const int32_t index = state_building_index(_catalog, (uint8_t)lot.role, lot.tier);
+        if (slot < 0 || index < 0) continue;
+        if (!next.empty() && next.back().cell == lot.cell && next.back().object_id == index) {
+            next.back().units += std::min(INT32_MAX - next.back().units, lot.units);
+            continue;
+        }
+        MilitaryMaintenanceRow row;
+        row.country_slot = slot;
+        row.cell = lot.cell;
+        row.kind = 0;
+        row.object_id = index;
+        row.holder_kind = MILITARY_LOT_MAINTENANCE;
+        row.holder = maintenance_holder_for(lot.cell, index);
+        row.units = lot.units;
+        next.push_back(row);
+    }
     // ---- equipment: aggregate the live lots by (holder, unit type) ----------
     for (size_t i = 0; i < _lots.active.size(); ++i) {
         if (_lots.active[i] == 0 || _lots.count[i] <= 0) continue;
@@ -234,7 +256,7 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
             const int64_t take = (need[m] * ratio_q16) >> 16;
             if (take <= 0) continue;
             stock_add(row.holder_kind, row.holder, row.country_slot, mat.good, -take);
-            _ledger_consumed += take;
+            record_consumption(row.country_slot, take);
             met_total += take;
         }
         // Coverage for the refill order (design S4-3), measured here so the buy
@@ -323,6 +345,12 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
     // like the general one, so AI countries keep behaving as before.
     std::vector<int64_t> cash_left((size_t)std::max(0, digest.country_capacity), 0);
     std::vector<int64_t> quota_left((size_t)std::max(0, digest.country_capacity), -1);
+    for (const auto &purchase : _purchase_orders) {
+        const int32_t slot = ensure_country_slot(purchase.intent.country_a);
+        if (slot < 0 || slot >= digest.country_capacity) continue;
+        auto &reserved = cash_left[(size_t)slot];
+        reserved += std::clamp<int64_t>(purchase.intent.amount, 0, INT64_MAX - reserved);
+    }
     for (int32_t slot = 0; slot < digest.country_capacity; ++slot) {
         int64_t cash = (size_t)slot < digest.country_cash.size()
                            ? std::max<int64_t>(0, digest.country_cash[(size_t)slot]) : 0;
@@ -330,7 +358,7 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
         // maintenance channel may promise.
         if ((size_t)slot < _policies.size())
             cash = std::max<int64_t>(0, cash - _policies[(size_t)slot].wage_planned_today);
-        cash_left[(size_t)slot] = cash;
+        cash_left[(size_t)slot] = std::max<int64_t>(0, cash - cash_left[(size_t)slot]);
         if ((size_t)slot < _policies.size() && _policies[(size_t)slot].budget_share_bp > 0) {
             const MilitaryBudgetSplit split = budget_split(slot, cash);
             if (split.enabled) {
@@ -438,7 +466,7 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
                                                MILITARY_GOODS_SCALE, best_price);
             int64_t qty = std::min({missing, _md_row_sellable[(size_t)best_row], affordable});
             if (qty <= 0) continue;
-            const int64_t cost = (best_price * qty) / MILITARY_GOODS_SCALE;
+            const int64_t cost = procurement_wallet(qty, best_price);
             _md_row_sellable[(size_t)best_row] -= qty;
             cash_left[(size_t)row.country_slot] -= cost;
             MilitaryIntent buy;

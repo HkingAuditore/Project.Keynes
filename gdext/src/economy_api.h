@@ -63,6 +63,9 @@ struct EffectInputSnapshot {
 };
 
 struct EconomyMilitaryCellView {
+    // Committed cumulative receipts (money units), indexed by Economy country.
+    std::vector<uint64_t> fiscal_handles;
+    std::vector<int64_t> tax_received;
     std::vector<int64_t> population;
     std::vector<int64_t> unemployed;    // unemployed-profession heads
     std::vector<int64_t> soldiers;      // soldier-profession heads
@@ -141,7 +144,8 @@ struct EconomyApi {
         // cohort by (target_cell, signature) and the head count by payload0.
         //   target_cohort = army handle, target_cell = cell,
         //   target_country = signature, payload0 = heads,
-        //   payload1 = destination army handle (merge / split).
+        //   payload1 = destination army handle (merge / split); for 31,
+        //   0 returns living personnel, 1 removes deaths (signature -1).
         COMMAND_ARMY_EMBARK = 30,
         COMMAND_ARMY_DISEMBARK = 31,
         COMMAND_ARMY_MERGE_LANES = 32,
@@ -165,6 +169,8 @@ struct EconomyApi {
         COMMAND_MILITARY_PURCHASE = 37,
         COMMAND_MILITARY_PURCHASE_RECEIPT = 38,
         COMMAND_MILITARY_PURCHASE_ACK = 39,
+        COMMAND_MILITARY_GARRISON_PAY = 40, // POD only: paired treasury debit + cohort credit
+        COMMAND_MILITARY_CONVERSION_RECEIPT = 41, // internal personnel result; i32_0 = source opcode, i32_1 = outstanding fragments
         // END army personnel lane
         // 35: treasury-sponsored DEMOLISH of a state lot. Payload matches
         // opcode 16: i32_0=cell, i32_1=type_id, i64_0=count,
@@ -598,6 +604,7 @@ void notify_era_milestone_activated(NativeEconomyRuntime &economy,
                                     uint64_t country_handle);
 
 // ---- Military (world_ext_military*.cpp, world_ext_economy_military.cpp)
+void military_read_fiscal_view(const NativeEconomyRuntime &economy, EconomyMilitaryCellView &out);
 void military_read_cell_view(const NativeEconomyRuntime &economy, EconomyMilitaryCellView &out, int32_t good_count = 0);
 void military_read_market(const NativeEconomyRuntime &economy, int32_t good,
     std::vector<int32_t> &cells, std::vector<int64_t> &sellable,
@@ -648,6 +655,8 @@ bool set_cell_tag_override_for_test(NativeEconomyRuntime &economy, const std::st
 void clear_cell_tag_overrides_for_test(NativeEconomyRuntime &economy);
 
 // ---- State building and procurement bindings (world_ext_economy.cpp, world_ext_military.cpp)
+void retire_military_forecasts(NativeEconomyRuntime &economy, const std::vector<uint8_t> &active, const std::vector<uint32_t> &generations);
+bool military_personnel_receipt(const NativeEconomyRuntime &economy, int64_t request, int32_t opcode, int64_t &heads);
 bool military_purchase_receipt(const NativeEconomyRuntime &economy, int64_t sequence, int64_t &quantity, int64_t &cash);
 bool military_read_state_buildings(const NativeEconomyRuntime &economy, std::vector<int32_t> &out_cells, std::vector<int32_t> &out_type_ids, std::vector<int32_t> &out_state_roles, std::vector<int64_t> &out_units);
 godot::Dictionary queue_treasury_sponsored_build(NativeEconomyRuntime &economy, int64_t country_handle, int32_t cell_idx, int32_t type_id, int64_t effective_day, int64_t sequence, bool queue_for_worker, bool military_order = false);

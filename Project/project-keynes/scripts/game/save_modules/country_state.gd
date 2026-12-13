@@ -41,35 +41,26 @@ func _restore_country_state(sections: Dictionary, context: Dictionary) -> Dictio
 func _can_military_provider(context: Dictionary) -> Dictionary:
 	var facade = context.get("military")
 	var available: bool = facade != null and facade.is_configured()
-	return _result(true, "ok" if available else "save_military_unavailable",
-		"" if available else "Military runtime 未配置，写入空 PKMI。")
+	return _result(available, "ok" if available else "save_military_unavailable",
+		"" if available else "军事系统未就绪，不能生成完整存档。")
 
 func _write_military_provider(context: Dictionary) -> Dictionary:
 	var facade = context.get("military")
 	if facade == null or not facade.is_configured():
-		return {"ok": true, "sections": {"pkmi": PackedByteArray()}}
+		return _result(false, "save_military_unavailable", "军事系统未就绪。")
 	var bytes: PackedByteArray = context.get("native_pkmi", PackedByteArray())
-	if bytes.is_empty():
-		return _result(false, "pkmi_save_failed", "Military state missing from committed checkpoint")
+	var reason := preload("res://scripts/game/save_archive_contract.gd").military_archive_error(bytes)
+	if not reason.is_empty():
+		return _result(false, reason, "无法保存不完整的军事状态。")
 	return {"ok": true, "sections": {"pkmi": bytes}}
 
 func _restore_military_provider(sections: Dictionary, context: Dictionary) -> Dictionary:
 	var facade = context.get("military")
 	if facade == null or not facade.is_configured():
-		# The save carries military state but this runtime has none (DLL without
-		# the military API, or the catalog failed to compile). Refusing is the
-		# only honest answer: silently dropping armies and wars would corrupt the
-		# session state the player is reloading.
-		var bytes := PackedByteArray(sections.get("pkmi", PackedByteArray()))
-		if bytes.is_empty():
-			return {"ok": true}
-		return _result(false, "pkmi_runtime_unavailable",
-			"存档含军事状态，但当前运行时没有 Military API。")
+		return _result(false, "pkmi_runtime_unavailable", "军事系统未就绪。")
 	var bytes := PackedByteArray(sections.get("pkmi", PackedByteArray()))
 	if bytes.is_empty():
-		# Save written before the military runtime: start from an empty military
-		# store rather than refusing the load.
-		return {"ok": true, "restored": false, "reason": "pkmi_absent_migration"}
+		return _result(false, "pkmi_version_incompatible", "缺少军事状态，请重新开局。")
 	var result: Dictionary = facade.restore_state(bytes)
 	if not bool(result.get("ok", false)):
 		return _result(false, "pkmi_restore_failed",

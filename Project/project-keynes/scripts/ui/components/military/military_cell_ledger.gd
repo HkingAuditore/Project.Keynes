@@ -2,11 +2,11 @@ extends PanelContainer
 
 ## 地块档案「军事」页的一整张撕纸台账（见 docs/ui/military-cell-tab.md）。
 ##
-## 自上而下：驻军条 → 编成部队 → 当地部队（点行开军务档案）→ 本地训练 → 建筑行。
+## 自上而下：驻军条 → 派出探路队 → 当地部队（点行开军务档案）→ 本地训练 → 建筑行。
 ## 数据全部由 CellInspectorViewModel 组好（`military_cell`），这里只画和发请求：
 ## 不查原生、不做规则判断、不写解释性文案。
 ##
-## 节点恒定：三个建筑行在 _ready() 建好，之后只改值与可见性；同一身份重复
+## 节点恒定：按目录扩充建筑行，之后只改值与可见性；同一身份重复
 ## set_model 不改变节点数（地块档案每日补丁因为结构未变走这条路径）。
 
 signal army_selected(handle: int)
@@ -15,7 +15,6 @@ signal action_requested(request: Dictionary)
 
 const RosterListScript := preload("res://scripts/ui/components/military/military_roster_list.gd")
 const BuildingRowScript := preload("res://scripts/ui/components/military/military_building_row.gd")
-const ROW_COUNT := 3
 ## 视图模型的主键动作 → 正式军事命令。主键语义恒定：只会是这三个正向动作。
 const ACTION_OPS := {
 	"build": "state.build",
@@ -51,15 +50,14 @@ func _ready() -> void:
 	if _garrison == null or _troops == null or _training == null or _rows_box == null:
 		push_error("MilitaryCellLedger 必须通过 military_cell_ledger.tscn 实例化。")
 		return
-	_build_rows()
 	visibility_changed.connect(_on_preview_visibility_changed)
 	var ancestor := get_parent()
 	while ancestor != null and not ancestor is ScrollContainer:
 		ancestor = ancestor.get_parent()
 	if ancestor is ScrollContainer:
 		ancestor.get_v_scroll_bar().value_changed.connect(_on_preview_scroll)
-	IconButton.apply_with_text(_create_army, &"military.banner", "编成部队",
-		IconButton.SMALL, "把本格驻军编成一支野战部队")
+	IconButton.apply_with_text(_create_army, &"military.banner", "派出探路队",
+		IconButton.SMALL, "和平时从驻地派出一人探路，全国限一队。")
 	_create_army.focus_mode = Control.FOCUS_ALL
 	_create_army.custom_minimum_size = Vector2(_create_army.custom_minimum_size.x, 38.0)
 	_apply_create_army_style(_create_army)
@@ -72,11 +70,8 @@ func _ready() -> void:
 		_apply_model()
 
 
-func _build_rows() -> void:
-	if _rows_box == null or not _rows.is_empty():
-		return
-	# 三行之间不再插分隔线：每行自己画一条手绘底线就够了，两套线叠在一起会显得碎。
-	for index in range(ROW_COUNT):
+func _build_rows(count: int) -> void:
+	for index in range(_rows.size(), count):
 		var row := BuildingRowScript.new()
 		row.name = "Row%d" % index
 		_rows_box.add_child(row)
@@ -105,10 +100,8 @@ func _apply_model() -> void:
 	var army_create: Dictionary = _model.get("army_create", {})
 	if _create_army != null:
 		var enabled := bool(army_create.get("enabled", false))
-		var heads := int(army_create.get("heads", 0))
+		_create_army.visible = enabled
 		_create_army.disabled = not enabled
-		_create_army.text = ("编成部队 · %s 人" % UITokens.format_compact_number_cn(
-			float(heads), 1)) if heads > 0 else "暂无可编成驻军"
 	if _troops != null:
 		var troops: Array = _model.get("troops", [])
 		_troops.set_rows(troops)
@@ -120,12 +113,14 @@ func _apply_model() -> void:
 		if _training_tag != null:
 			_training_tag.visible = not training.is_empty()
 	var buildings: Array = _model.get("buildings", [])
+	_build_rows(buildings.size())
 	if _buildings_tag != null:
 		_buildings_tag.visible = not buildings.is_empty()
 	for index in range(_rows.size()):
 		var entry: Dictionary = {}
 		if index < buildings.size() and buildings[index] is Dictionary:
 			entry = buildings[index]
+		(_rows[index] as Control).visible = not entry.is_empty()
 		(_rows[index] as Control).set_data(entry)
 	_refresh_preview()
 
@@ -265,7 +260,6 @@ func _on_create_army_pressed() -> void:
 	_create_army.disabled = true
 	army_create_requested.emit({
 		"cell": _cell,
-		"units": army_create.get("units", {}),
 	})
 
 

@@ -42,10 +42,10 @@ func _run() -> void:
 		terrain[key] = values
 	_expect("military terrain binds", bool(ext.set_military_terrain(terrain).get("ok", false)))
 	# Restore the exact D+1 bridge condition without relying on a particular
-	# building catalog to emit upkeep. PKMI v4 stores pending bridge rows.
+	# building catalog to emit upkeep. MILB v6 stores pending bridge rows.
 	var bytes: PackedByteArray = ext.encode_military_state()
 	var tail := 12 + int(bytes.decode_u32(8))
-	_expect("PKMI v4 empty bridge fixture", bytes.decode_u32(4) == 4
+	_expect("MILB v6 empty bridge fixture", bytes.decode_u32(4) == 6
 		and bytes.decode_u32(tail + 32) == 0 and bytes.size() == tail + 36)
 	bytes.encode_u64(tail, 1) # Sequence cursor includes the restored request.
 	bytes.encode_u32(tail + 32, 1)
@@ -62,6 +62,30 @@ func _run() -> void:
 	bytes.append_array(row)
 	_expect("pending upkeep restores", bool(ext.restore_military_state(bytes).get("ok", false)))
 	_expect("pending upkeep roundtrip exact", ext.encode_military_state() == bytes)
+	_check_purchase_identity(ext, bytes, tail, handle)
+	var loss := bytes.duplicate()
+	var offset := tail + 36
+	loss.encode_u64(tail + 24, 2)
+	loss.encode_u32(offset, 4) # CASUALTY
+	loss.encode_u32(offset + 4, 2)
+	loss.encode_u64(offset + 16, 4294967297)
+	loss.encode_u64(offset + 32, 2)
+	loss.encode_u64(offset + 40, 0)
+	loss.encode_u64(offset + 56, 1)
+	loss.encode_u64(offset + 76, 4294967297)
+	loss.encode_u32(offset + 88, 6)
+	_expect("refuse casualty against a local cohort without changing live state",
+		ext.restore_military_state(loss).get("reason") == "pkmi_casualty_source_invalid"
+		and ext.encode_military_state() == bytes)
+	loss.encode_u32(offset + 88, 31)
+	loss.encode_u64(offset + 76, 8589934593)
+	_expect("refuse casualty against a recycled generation atomically",
+		ext.restore_military_state(loss).get("reason") == "pkmi_casualty_source_invalid"
+		and ext.encode_military_state() == bytes)
+	loss.encode_u64(offset + 76, 4294967297)
+	_expect("pending formation loss roundtrips", ext.restore_military_state(loss).get("ok", false)
+		and ext.encode_military_state() == loss)
+	_expect("restore pending upkeep after validation", ext.restore_military_state(bytes).get("ok", false))
 	var cash := int(ext.get_country_treasury_snapshot(handle).cash)
 	var step: Dictionary = ext.run_military_daily({"day_index": 1})
 	_expect("deferred upkeep settles once", bool(step.get("ok", false))
@@ -93,3 +117,29 @@ func _run() -> void:
 	_finish_day(ext, 10)
 	_expect("real cohort burn remains audited",
 		int(ext.get_economy_report().get("explicit_money_burn", 0)) == 1000)
+
+
+func _check_purchase_identity(ext, original: PackedByteArray, tail: int, handle: int) -> void:
+	var checkout := original.duplicate()
+	var at := tail + 36
+	checkout.encode_u32(at, 6) # PROCURE_GOOD
+	checkout.encode_u32(at + 4, 4)
+	checkout.encode_u64(at + 16, 1)
+	checkout.encode_u64(at + 32, 100)
+	checkout.encode_u64(at + 48, (1 << 40) + 1)
+	checkout.encode_u64(at + 76, handle)
+	checkout.encode_u32(at + 88, 37)
+	var alias := checkout.duplicate()
+	alias.encode_u32(tail + 32, 2)
+	alias.append_array(checkout.slice(at))
+	alias.encode_u64(at + 92 + 16, 2)
+	var forged := checkout.duplicate()
+	forged.encode_u32(at + 72, 2)
+	var bypass := checkout.duplicate()
+	bypass.encode_u32(at + 4, 2)
+	for bad in [alias, forged, bypass, checkout]:
+		var result: Dictionary = ext.restore_military_state(bad)
+		_expect("refuse aliased, forged, misrouted or orphan purchase without installing it: " + str(result),
+			result.get("reason") in ["pkmi_purchase_request_invalid", "pkmi_purchase_receipt_invalid"]
+			and ext.encode_military_state() == original)
+		if result.get("ok", false): ext.restore_military_state(original)

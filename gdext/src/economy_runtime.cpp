@@ -56,7 +56,7 @@ PK_RESOURCE_SCRATCH_ACCESSOR(uint32_t, resource_lane_generation_lanes,
 // Building command/construction mutation implementations live in
 // economy_runtime_building_construction.cpp.
 
-bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error) {
+bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error, int64_t *payroll_paid) {
     int32_t slot = -1;
     int32_t event_cell = -1;
     int64_t settled_value = 0;
@@ -75,12 +75,26 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
             return apply_family_expedition_player_command(cmd, error);
         case COMMAND_SETTLE_FAMILY_EXPEDITION:
             return apply_settle_family_expedition(cmd, error);
+        case COMMAND_MILITARY_GARRISON_PAY:
         case COMMAND_TRANSFER_TO_COHORT: {
+            if (cmd.opcode == COMMAND_MILITARY_GARRISON_PAY &&
+                (!cmd.i64_1 || cmd.i64_0 <= 0 || !_country_runtime || cmd.i32_0 < 0 ||
+                 cmd.i32_0 >= _cell_count.get() || country_reads().country_handle_for_cell(cmd.i32_0) != cmd.i64_1)) {
+                error = "military_garrison_payer_invalid"; return false;
+            }
             if (!population_store().valid_handle(cmd.target_handle, slot)) {
                 error = "stale_cohort_handle_during_ledger";
                 return false;
             }
             event_cell = population_store().page_cell[slot / COHORT_PAGE_SIZE];
+            if (cmd.opcode == COMMAND_MILITARY_GARRISON_PAY) {
+                const auto signature = population_store().signature_id[slot];
+                if (event_cell != cmd.i32_0 || signature >= _signatures.size() ||
+                    _signatures[signature].profession_id != military_soldier_profession() ||
+                    population_store().population[slot] <= 0) {
+                    error = "military_garrison_cohort_changed"; return false;
+                }
+            }
             touch_accounting_slot(slot);
             const int64_t country_handle = cmd.i64_1 != 0 ? cmd.i64_1
                 : (_country_runtime == nullptr ? 0 : country_reads().country_handle_for_cell(event_cell));
@@ -208,25 +222,46 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
                     before, market_store().stock[index]);
             break;
         }
-        case COMMAND_MILITARY_PURCHASE_ACK:
+        case COMMAND_MILITARY_PURCHASE_ACK: {
+            const int32_t kind = cmd.i64_1 == COMMAND_MILITARY_CONVERSION_RECEIPT
+                ? COMMAND_MILITARY_CONVERSION_RECEIPT : COMMAND_MILITARY_PURCHASE_RECEIPT;
+            // ACTIVE already owns a durable request terminal. Standalone orders
+            // have no POD journal: retain the last 256 acknowledged identities
+            // in this world's existing receipt stream, never in thread-local state.
+            // An acknowledged row carries neither a market nor a claimable fill.
+            if (kind == COMMAND_MILITARY_PURCHASE_RECEIPT && cmd.submit_order != 0) {
+                size_t retained = 0;
+                size_t match = _pending_commands.size();
+                for (size_t i = 0; i < _pending_commands.size(); ++i) {
+                    const auto &r = _pending_commands[i];
+                    if (r.opcode != kind) continue;
+                    if (r.i32_0 == -1 && r.i32_1 == -1) ++retained;
+                    if (r.sequence == cmd.i64_0) match = i;
+                }
+                if (match == _pending_commands.size()) return true;
+                Command marker = _pending_commands[match];
+                if (marker.i32_0 == -1 && marker.i32_1 == -1) return true;
+                marker.i32_0 = marker.i32_1 = -1;
+                marker.i64_0 = marker.i64_1 = 0;
+                marker.target_handle = 0;
+                _pending_commands.erase(_pending_commands.begin() + match, _pending_commands.begin() + match + 1);
+                if (retained >= 256) {
+                    const auto first = std::find_if(_pending_commands.begin(), _pending_commands.end(),
+                        [kind](const Command &r) { return r.opcode == kind && r.i32_0 == -1 && r.i32_1 == -1; });
+                    _pending_commands.erase(first, first + 1);
+                }
+                _pending_commands.push_back(marker);
+                return true;
+            }
             _pending_commands.erase_if([&](const Command &r) {
-                return r.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT && r.sequence == cmd.i64_0;
+                return r.opcode == kind && r.sequence == cmd.i64_0 &&
+                    (kind != COMMAND_MILITARY_CONVERSION_RECEIPT || (r.i32_0 != -1 && !r.i32_1));
             });
             return true;
+        }
         case COMMAND_MILITARY_PURCHASE: {
             for (const Command &r : _pending_commands)
                 if (r.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT && r.sequence == cmd.sequence) return true;
-            // A purchase that already settled must never buy twice. The pending
-            // receipt row only guards the window before its ACK; after the ACK a
-            // replayed row (save taken between drain and commit, or a duplicate
-            // batch) would otherwise charge the treasury and take market stock a
-            // second time (physical-maintenance design D6). The ring is transient
-            // by design: a restore replays the queue, not past settlements.
-            static thread_local int64_t settled_purchases[256] = {};
-            static thread_local int32_t settled_purchase_cursor = 0;
-            for (int32_t i = 0; i < 256; ++i) {
-                if (settled_purchases[i] == cmd.sequence) return true;
-            }
             Command receipt = cmd;
             receipt.opcode = COMMAND_MILITARY_PURCHASE_RECEIPT;
             receipt.effective_day = _sample_day;
@@ -267,8 +302,6 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
                         const int32_t signal = ensure_market_signal_index(cell, good);
                         if (signal >= 0 && signal < static_cast<int32_t>(_epoch_nonhousehold_withdrawals.size()))
                             _epoch_nonhousehold_withdrawals[signal] += quantity;
-                        settled_purchases[settled_purchase_cursor & 255] = cmd.sequence;
-                        ++settled_purchase_cursor;
                     }
                 }
             }
@@ -323,6 +356,8 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
                 population_store().employee_employed[slot], 0,
                 after - population_store().owner_employed[slot]), market_mutation_sink());
             settled_value = actual_delta;
+            if (cmd.sequence < 0 && cmd.i64_0 < 0 && cmd.i64_0 != INT64_MIN)
+                record_personnel_receipt(cmd.sequence - INT64_MIN, cmd.opcode, -actual_delta, -cmd.i64_0);
             add_leg(FIELD_COHORT_POPULATION, SUBJECT_COHORT,
                     static_cast<int64_t>(cmd.target_handle), -1, before, after);
             _external_population_delta = saturating_add(_external_population_delta, actual_delta,
@@ -345,28 +380,20 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
             // slot/page bookkeeping and eventually failed
             // validate_shape_and_values() (economy_pod_ledger_shape_invalid).
             //
-            // The same command can reach this switch more than once (POD plan plus
-            // the epoch drain), so the sequence is deduplicated: applying it twice
-            // silently converts twice as many people as Military asked for
-            // (observed economy 15 vs military 12).
-            static thread_local int64_t recent_seq[64] = {};
-            static thread_local size_t recent_at = 0;
-            const int64_t conv_sequence = cmd.sequence;
-            if (conv_sequence != 0) {
-                for (int64_t seen : recent_seq) {
-                    if (seen == conv_sequence) {
-                        settled_value = 0;
-                        return true;
-                    }
-                }
-                recent_seq[recent_at % 64] = conv_sequence;
-                ++recent_at;
-            }
+            // The POD authority deduplicates terminal requests. Only this world's
+            // uncommitted rows may suppress a second enqueue inside the epoch.
+            if (cmd.sequence <= 0) { error = "military_convert_request_invalid"; return false; }
+            for (const auto &row : _structural_commands)
+                if (row.opcode == COMMAND_MILITARY_CONVERT_COHORT && row.sequence == cmd.sequence) return true;
+            for (const auto &row : _pending_commands)
+                if (row.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT && row.i32_0 != -1 && row.sequence == cmd.sequence) return true;
             const int32_t conv_cell = cmd.i32_0;
             const int32_t dst_signature = cmd.i32_1;
             const int32_t src_signature = static_cast<int32_t>(cmd.i64_1);
             if (conv_cell < 0 || conv_cell >= _cell_count.get() ||
-                src_signature < 0 || dst_signature < 0) {
+                src_signature < 0 || dst_signature < 0 || src_signature == dst_signature ||
+                cmd.i64_1 != src_signature || static_cast<size_t>(std::max(src_signature, dst_signature)) >= _signatures.size() ||
+                _signatures[src_signature].ethnicity_id != _signatures[dst_signature].ethnicity_id) {
                 error = "military_convert_target_invalid";
                 return false;
             }
@@ -385,8 +412,8 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
                 return false;
             }
             _structural_commands.push_back({
-                COMMAND_CHANGE_SIGNATURE, conv_src, conv_cell, dst_signature,
-                conv_moved, 0, cmd.sequence});
+                COMMAND_MILITARY_CONVERT_COHORT, conv_src, conv_cell, dst_signature,
+                conv_moved, src_signature, cmd.sequence});
             settled_value = conv_moved;
             break;
         }
@@ -398,8 +425,30 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
         // 34 (army-pay contract §1): treasury -> lane wages, lane named by army
         // handle. Same dispatch, no cohort and no structural command.
         case COMMAND_ARMY_LANE_PAY: {
+            // Legacy standalone batches have no POD terminal journal. Keep the
+            // last 64 successful keys in this world's non-executable rows only.
+            size_t retained = 0, oldest = _pending_commands.size();
+            if (cmd.sequence > 0) {
+                for (size_t i = 0; i < _pending_commands.size(); ++i) {
+                    const auto &r = _pending_commands[i];
+                    if (r.opcode != COMMAND_MILITARY_CONVERSION_RECEIPT || r.i32_0 != -1) continue;
+                    if (r.sequence == cmd.sequence) return true;
+                    if (!retained++) oldest = i;
+                }
+            }
+            const size_t before = _structural_commands.size();
             int64_t lane_settled = 0;
             if (!apply_army_lane_command(cmd, error, lane_settled)) return false;
+            if (cmd.sequence > 0) {
+                if (retained >= 64) _pending_commands.erase(_pending_commands.begin() + oldest, _pending_commands.begin() + oldest + 1);
+                record_personnel_receipt(cmd.sequence, -1, 0, 0);
+            } else if (cmd.sequence < 0 && cmd.opcode != COMMAND_ARMY_LANE_PAY) {
+                const int32_t fragments = static_cast<int32_t>(_structural_commands.size() - before);
+                // A merge moves the entire source; payload0 is only an estimate.
+                const int64_t limit = cmd.opcode == COMMAND_ARMY_MERGE_LANES ? lane_settled : cmd.i64_0;
+                record_personnel_receipt(cmd.sequence - INT64_MIN, cmd.opcode,
+                    fragments ? 0 : lane_settled, limit, fragments);
+            }
             settled_value = lane_settled;
             break;
         }
@@ -495,6 +544,8 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
             error = "unsupported_command_opcode";
             return false;
     }
+    if (payroll_paid && (cmd.opcode == COMMAND_MILITARY_GARRISON_PAY || cmd.opcode == COMMAND_ARMY_LANE_PAY))
+        *payroll_paid = settled_value;
     trace_append(EVENT_COMMAND_SETTLED, static_cast<int32_t>(Stage::LEDGER_APPLY),
                  event_cell, SUBJECT_COMMAND, cmd.sequence, cmd.opcode, cmd.i32_1,
                  cmd.opcode, settled_value, cmd.i64_0, cmd.i64_1,
@@ -507,9 +558,56 @@ bool NativeEconomyRuntime::commit_structural(const StructuralCommand &cmd,
     // BEGIN army personnel lane (contract §1.2): lane transfers own their
     // cohort-side bookkeeping but run on this same structural stage.
     if (cmd.opcode == STRUCTURAL_ARMY_EMBARK ||
-        cmd.opcode == STRUCTURAL_ARMY_DISEMBARK)
-        return commit_structural_army_lane(cmd, error);
+        cmd.opcode == STRUCTURAL_ARMY_DISEMBARK) {
+        if (cmd.sequence >= 0) return commit_structural_army_lane(cmd, error);
+        const int32_t opcode = cmd.opcode == STRUCTURAL_ARMY_EMBARK ? COMMAND_ARMY_EMBARK : COMMAND_ARMY_DISEMBARK;
+        for (size_t i = 0; i < _pending_commands.size(); ++i) {
+            Command result = _pending_commands[i];
+            if (result.opcode != COMMAND_MILITARY_CONVERSION_RECEIPT || result.i32_0 != opcode ||
+                result.sequence != cmd.sequence - INT64_MIN || result.i32_1 <= 0) continue;
+            if (cmd.population > result.i64_1 - result.i64_0) break;
+            int64_t actual = 0;
+            if (!commit_structural_army_lane(cmd, error, &actual)) return false;
+            result.i64_0 += actual;
+            --result.i32_1;
+            result.effective_day = _sample_day;
+            _pending_commands.write_record(i, result);
+            return true;
+        }
+        error = "military_lane_receipt_invalid";
+        return false;
+    }
     // END army personnel lane
+    if (cmd.opcode == COMMAND_MILITARY_CONVERT_COHORT) {
+        // A slot can drain or be reused between submission and structural commit.
+        // Re-resolve by (cell, signature), then measure this move alone. A zero
+        // result is terminal too, including a no-op from an unavailable job.
+        Command result;
+        result.opcode = COMMAND_MILITARY_CONVERSION_RECEIPT;
+        result.i32_0 = COMMAND_MILITARY_CONVERT_COHORT;
+        result.sequence = cmd.sequence;
+        result.effective_day = _sample_day;
+        result.i64_1 = cmd.population;
+        const int32_t source = population_store().find_signature(cmd.cell, static_cast<uint32_t>(cmd.funds));
+        if (source >= 0 && population_store().active[source]) {
+            const auto handle = population_store().handle_for_slot(source);
+            const int64_t before = population_store().population[source];
+            StructuralCommand move = cmd;
+            move.opcode = COMMAND_CHANGE_SIGNATURE;
+            move.source_slot = source;
+            move.funds = 0;
+            if (!commit_structural(move, error)) return false;
+            int32_t slot = -1;
+            const int64_t after = population_store().valid_handle(handle, slot) ? population_store().population[slot] : 0;
+            result.i64_0 = before - after;
+            if (result.i64_0 < 0 || result.i64_0 > cmd.population) {
+                error = "military_conversion_count_invalid";
+                return false;
+            }
+        }
+        _pending_commands.push_back(result);
+        return true;
+    }
     if (cmd.opcode == STRUCTURAL_BIRTH) {
         if (cmd.cell < 0 || cmd.cell >= _cell_count.get() || cmd.signature < 0 ||
             cmd.signature >= static_cast<int32_t>(_signatures.size()) ||

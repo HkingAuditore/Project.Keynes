@@ -1,4 +1,5 @@
 #include "runtime_economy_pod.h"
+#include "runtime_economy_ack_contract.h"
 #include "economy_runtime_binary_codec.h"
 #include <cstring>
 #include <set>
@@ -9,12 +10,14 @@ using namespace binary_codec;
 struct Writer {
     std::vector<uint8_t> bytes;
     template<class T> bool scalar(T &v) { append_le(bytes, v); return true; }
-    bool count(uint32_t n, size_t) const { return n <= (1u << 20); }
+    bool count(uint32_t n, size_t) const { return n <= ECONOMY_CONTINUATION_ROW_LIMIT; }
 };
 struct Reader {
     const std::vector<uint8_t> &bytes; size_t at = 0;
     template<class T> bool scalar(T &v) { return read_le(bytes, at, v); }
-    bool count(uint32_t n, size_t width) const { return at <= bytes.size() && n <= (bytes.size() - at) / width; }
+    bool count(uint32_t n, size_t width) const {
+        return n <= ECONOMY_CONTINUATION_ROW_LIMIT && at <= bytes.size() && n <= (bytes.size() - at) / width;
+    }
 };
 template<class IO> bool command(IO &io, RuntimeEconomyPodCommand &c) {
     return io.scalar(c.request_id) && io.scalar(c.transaction_id) &&
@@ -31,13 +34,17 @@ template<class IO> bool receipt(IO &io, RuntimeEconomyPodReceipt &r) {
         !io.scalar(r.opcode) || !io.scalar(code)) return false;
     if (!r.request_id || code < 1 || code > 6) return false;
     r.code = static_cast<RuntimeEconomyCommandReceiptCode>(code);
+    if (!io.scalar(r.outstanding_receipt) || !economy_valid_result(r)) return false;
+    if (!io.scalar(r.payroll_paid) || r.payroll_paid < 0 ||
+        (r.payroll_paid && (r.code != RuntimeEconomyCommandReceiptCode::Committed ||
+         (r.opcode != EconomyApi::COMMAND_ARMY_LANE_PAY && r.opcode != EconomyApi::COMMAND_MILITARY_GARRISON_PAY)))) return false;
     for (char &c : r.reason) if (!io.scalar(c)) return false;
     return r.reason[sizeof(r.reason) - 1] == 0;
 }
 template<class IO, class T, class Fn>
 bool rows(IO &io, std::vector<T> &values, Fn fn) {
     uint32_t size = static_cast<uint32_t>(values.size());
-    constexpr size_t width = std::is_same_v<T, RuntimeEconomyPodCommand> ? 96u : 104u;
+    constexpr size_t width = std::is_same_v<T, RuntimeEconomyPodCommand> ? 96u : 113u;
     if (!io.scalar(size) || !io.count(size, width)) return false;
     values.resize(size);
     for (auto &v : values) if (!fn(io, v)) return false;
@@ -46,8 +53,8 @@ bool rows(IO &io, std::vector<T> &values, Fn fn) {
 template<class IO> bool payload(IO &io, std::vector<RuntimeEconomyPodCommand> &commands,
         std::vector<RuntimeEconomyPodReceipt> &receipts,
         std::vector<RuntimeEconomyPodReceipt> &terminals) {
-    uint32_t magic = 0x31435145u, version = 1;
-    return io.scalar(magic) && magic == 0x31435145u && io.scalar(version) && version == 1 &&
+    uint32_t magic = 0x31435145u, version = 4;
+    return io.scalar(magic) && magic == 0x31435145u && io.scalar(version) && version == 4 &&
         rows(io, commands, command<IO>) && rows(io, receipts, receipt<IO>) &&
         rows(io, terminals, receipt<IO>);
 }
@@ -65,24 +72,68 @@ bool RuntimeEconomyPodAuthority::restore_command_continuation(
     Reader in{bytes};
     std::vector<RuntimeEconomyPodCommand> commands;
     std::vector<RuntimeEconomyPodReceipt> receipts, terminals;
-    if (!payload(in, commands, receipts, terminals) || in.at != bytes.size() ||
-        commands.size() > RUNTIME_ECONOMY_COMMAND_CAPACITY) {
+    // A loss is queued before its terminal exists. Count business rows below,
+    // not all rows minus the number of historical terminals.
+    if (!payload(in, commands, receipts, terminals) || in.at != bytes.size()) {
         error = "economy_command_continuation_invalid"; return false;
     }
-    std::set<uint64_t> ids;
+    std::unordered_map<uint64_t, const RuntimeEconomyPodCommand *> pending;
     for (const auto &c : commands) {
-        if (!c.request_id || !ids.insert(c.request_id).second) {
+        if (!c.request_id || !pending.emplace(c.request_id, &c).second) {
             error = "economy_command_continuation_identity_invalid"; return false;
+        }
+    }
+    std::unordered_map<uint64_t, size_t> terminal_index;
+    terminal_index.reserve(terminals.size());
+    for (const auto &r : terminals) {
+        if (r.code < RuntimeEconomyCommandReceiptCode::Committed || pending.count(r.request_id) ||
+            !terminal_index.emplace(r.request_id, terminal_index.size()).second) {
+            error = "economy_terminal_identity_invalid"; return false;
+        }
+    }
+    // Polling may remove any prefix and duplicates may replay a notification.
+    // Every remaining notification must still describe its authoritative row.
+    for (const auto &r : receipts) {
+        const auto matches = [&](const auto &row) {
+            return r.transaction_id == row.transaction_id && r.session_epoch == row.session_epoch &&
+                r.economy_generation == row.economy_generation && r.opcode == row.opcode;
+        };
+        if (r.code == RuntimeEconomyCommandReceiptCode::Accepted) {
+            const auto it = pending.find(r.request_id);
+            if (it != pending.end() && matches(*it->second)) continue;
+        } else if (const auto it = terminal_index.find(r.request_id); it != terminal_index.end()) {
+            const auto &terminal = terminals[it->second];
+            if (matches(terminal) && r.code == terminal.code && r.payroll_paid == terminal.payroll_paid &&
+                r.outstanding_receipt == terminal.outstanding_receipt &&
+                !std::memcmp(r.reason, terminal.reason, sizeof(r.reason))) continue;
+        }
+        error = "economy_notification_identity_invalid"; return false;
+    }
+    std::set<uint64_t> cleanup;
+    size_t business = 0;
+    for (const auto &c : commands) {
+        if (c.opcode == EconomyApi::COMMAND_ARMY_DISEMBARK && c.payload1 != 0) {
+            if (!economy_formation_loss(c)) { error = "army_disembark_mode_invalid"; return false; }
+            continue;
+        }
+        if (c.opcode != EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) {
+            if (++business > RUNTIME_ECONOMY_COMMAND_CAPACITY) {
+                error = "economy_business_queue_overflow"; return false;
+            }
+            continue;
+        }
+        if (!cleanup.insert(c.payload0).second) {
+            error = "economy_duplicate_pending_ack"; return false;
+        }
+        const auto source = terminal_index.find(c.payload0);
+        if (source == terminal_index.end() || !economy_ack_matches(c, &terminals[source->second])) {
+            error = "economy_ack_source_invalid"; return false;
         }
     }
     _commands = std::move(commands);
     _receipts = std::move(receipts);
     _terminal_receipts = std::move(terminals);
-    _terminal_receipt_index.clear();
-    _terminal_receipt_index.reserve(_terminal_receipts.size());
-    for (size_t i = 0; i < _terminal_receipts.size(); ++i) {
-        _terminal_receipt_index[_terminal_receipts[i].request_id] = i;
-    }
+    _terminal_receipt_index = std::move(terminal_index);
     return true;
 }
 } // namespace pk

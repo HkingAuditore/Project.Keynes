@@ -4,12 +4,14 @@ Dictionary DCWorldExt::get_military_report() {
         out["configured"] = false;
         return out;
     }
-    const auto published = military_executor_active() ? _military->read() : nullptr;
-    const auto frame = published ? published->view : read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const auto &published = inspection.published;
+    const MilitaryCore *core = inspection.core;
     const MilitaryReport &report = core->report();
     Dictionary out;
     out["background_day"] = published ? published->executor_day : _military->_military_last_background_day;
+    inspection.stamp(out);
     out["ok"] = true;
     out["configured"] = core->configured();
     out["day"] = report.day;
@@ -54,6 +56,9 @@ Dictionary DCWorldExt::get_military_report() {
     out["pending_intents"] = published ? published->pending_intents : static_cast<int64_t>(_military->_military_pending_intents.size());
     out["ledger_received"] = core->_ledger_received;
     out["ledger_consumed"] = core->_ledger_consumed;
+    out["ledger_intercepted_in"] = core->_ledger_intercepted_in;
+    out["ledger_intercepted_out"] = core->_ledger_intercepted_out;
+    out["ledger_returned"] = core->_ledger_returned;
     out["ledger_stock"] = core->ledger_stock_total();
     out["ledger_transit"] = core->ledger_transit_total();
     out["has_terrain"] = core->terrain().cell_count > 0;
@@ -65,7 +70,11 @@ Dictionary DCWorldExt::get_military_report() {
 
 Dictionary DCWorldExt::get_military_daily_result() const {
     if (military_executor_active()) {
-        if (const auto published = _military->read()) return published->result.duplicate(false);
+        if (const auto published = _military->read()) {
+            Dictionary daily = published->result.duplicate(false);
+            daily.erase("_declarations");
+            return daily.duplicate(true);
+        }
     }
     return {};
 }
@@ -73,7 +82,9 @@ Dictionary DCWorldExt::get_military_daily_result() const {
 PackedInt64Array DCWorldExt::capture_military_event_progress() const {
     PackedInt64Array out;
     if (!_military) return out;
-    const auto published = military_executor_active() ? _military->read() : nullptr;
+    const bool active = military_executor_active();
+    const auto published = active ? _military->read() : nullptr;
+    if (active && !published) return out;
     out.append(published ? published->event_cursor : _military->event_cursor);
     out.append(published ? published->event_tick : _military->event_tick);
     out.append(published ? published->events_forwarded : _military->events_forwarded);
@@ -94,8 +105,9 @@ bool DCWorldExt::restore_military_event_progress(const PackedInt64Array &progres
 // Packed array of the same length so the panel can render a table from one poll.
 Dictionary DCWorldExt::get_military_maintenance_snapshot(int64_t country) const {
     if (!_military) return military_unavailable();
-    const auto frame = read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const MilitaryCore *core = inspection.core;
     PackedInt32Array out_country, out_cell, out_kind, out_object, out_ratio,
         out_days, out_disrepair, out_reason;
     PackedInt64Array out_units, out_need, out_stock, out_inbound;
@@ -174,6 +186,7 @@ Dictionary DCWorldExt::get_military_maintenance_snapshot(int64_t country) const 
         out_reason.push_back(reason);
     }
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["country_slot"] = out_country;
     out["cell"] = out_cell;
@@ -192,14 +205,129 @@ Dictionary DCWorldExt::get_military_maintenance_snapshot(int64_t country) const 
 
 Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     if (!_military) return military_unavailable();
-    const auto frame = read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const MilitaryCore *core = inspection.core;
     const int32_t slot = core->country_slot_for_handle(static_cast<uint64_t>(country));
     if (slot < 0) return military_fail("military_country_slot_unknown");
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["country"] = static_cast<int64_t>(core->country_handle_for_slot(slot));
     out["country_slot"] = static_cast<int64_t>(slot);
+    if (inspection.published && inspection.published->result.has("_declarations")) {
+        const Dictionary declarations = inspection.published->result["_declarations"];
+        if (int64_t(declarations["country"]) == country) out["declarations"] = declarations.duplicate(true);
+    }
+    const auto &daily = core->report();
+    const auto receipt = daily.personnel.find(uint64_t(country));
+    const bool current = (!inspection.published || daily.day == inspection.published->published_day) &&
+        receipt != daily.personnel.end();
+    out["settled_recruits"] = current ? receipt->second.recruited : 0;
+    out["settled_discharges"] = current ? receipt->second.discharged : 0;
+    out["armies"] = military_army_rows(inspection, country);
+    Dictionary claims;
+    if (slot == core->_exploration_observer_slot) for (const auto &[owner, cells] : core->_known_claims) {
+        PackedInt32Array choices;
+        choices.resize(int64_t(cells.size()));
+        std::copy(cells.begin(), cells.end(), choices.ptrw());
+        claims[owner] = choices;
+    }
+    out["known_claims"] = claims;
+
+    Array corps, templates;
+    for (const auto &row : core->_corps) {
+        if (row.country != static_cast<uint64_t>(country)) continue;
+        Dictionary entry;
+        entry["id"] = int64_t(row.id);
+        entry["country"] = country;
+        entry["front_id"] = int64_t(row.front);
+        entry["recalling"] = row.recalling;
+        entry["activity"] = int32_t(row.activity);
+        Array blockers;
+        constexpr const char *factors[] = {"supply", "ration", "organization", "morale"};
+        for (size_t i = 0; i < row.blocked_q16.size(); ++i) {
+            if (row.blocked_q16[i] < 0) continue;
+            Dictionary blocker;
+            blocker["reason"] = String(factors[i]);
+            blocker["actual_q16"] = row.blocked_q16[i];
+            blocker["required_q16"] = row.resume_q16;
+            blockers.push_back(blocker);
+        }
+        entry["order_blockers"] = blockers;
+        entry["priority"] = int32_t(row.priority);
+        String name;
+        for (auto c : row.name) name += String::chr(c);
+        entry["name"] = name;
+        PackedInt32Array quotas;
+        int64_t total = 0;
+        for (size_t i = 0; i < row.quotas.size(); ++i) {
+            quotas.push_back(row.quotas[i]);
+            if (i % 2) total += row.quotas[i];
+        }
+        entry["int_pairs"] = quotas;
+        entry["target_heads"] = total;
+        entry["quota_daily_cost"] = row.quota_daily_cost;
+        if (!row.is_template) {
+            if (slot == core->_exploration_observer_slot) {
+                Dictionary deployments;
+                for (const auto &quote : row.deployments) {
+                    Dictionary estimate;
+                    estimate["status"] = String(quote.status);
+                    estimate["days"] = quote.days;
+                    estimate["daily_cost"] = quote.daily_cost;
+                    estimate["daily_rations"] = quote.daily_rations;
+                    deployments[int64_t(quote.front)] = estimate;
+                }
+                entry["deployments"] = deployments;
+            }
+            entry["fill_status"] = row.fill_status;
+            entry["fill_days"] = row.fill_days;
+            entry["organization_q16"] = row.organization;
+            entry["supply_q16"] = row.supply;
+            entry["morale_q16"] = row.morale;
+            entry["ration_q16"] = row.ration;
+            entry["pay_ratio_q16"] = row.pay_ratio;
+            entry["arrived_30"] = row.recent.joined;
+            entry["losses_30"] = row.recent.lost;
+            entry["paid_payroll_30"] = row.recent.payroll;
+            Array history;
+            for (auto it = row.history.rbegin(); it != row.history.rend(); ++it) {
+                Dictionary sample;
+                sample["day"] = it->day;
+                sample["arrived"] = it->joined;
+                sample["lost"] = it->lost;
+                sample["payroll"] = it->payroll;
+                history.push_back(sample);
+            }
+            entry["history"] = history;
+        }
+        if (row.is_template) entry["template_locked"] = row.template_locked;
+        PackedInt64Array members;
+        int64_t actual = 0;
+        for (auto handle : row.armies) {
+            int32_t army = -1;
+            if (!core->resolve_army(handle, army)) continue;
+            members.push_back(int64_t(handle));
+            actual += core->armies().cached_headcount[army];
+        }
+        entry["army_handles"] = members;
+        entry["actual_heads"] = actual;
+        int64_t incoming = 0;
+        for (auto handle : row.incoming) {
+            int32_t army = -1;
+            if (core->resolve_army(handle, army)) incoming += core->armies().cached_headcount[army];
+        }
+        entry["incoming_heads"] = incoming;
+        entry["closing"] = row.closing;
+        int64_t returning = 0;
+        for (const auto &move : row.returns) returning += move.count;
+        entry["returning_heads"] = returning;
+        entry["unassigned_heads"] = std::max<int64_t>(0, total - actual - incoming);
+        (row.is_template ? templates : corps).push_back(entry);
+    }
+    out["corps"] = corps;
+    out["corps_templates"] = templates;
 
     // ---- force overview ----
     int64_t militia = 0, trained = 0, in_armies = 0, garrisoned = 0;
@@ -235,12 +363,121 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         out["target_mode"] = static_cast<int64_t>(policy.target_mode);
         out["target_value"] = policy.target_value;
         out["effective_target"] = policy.effective_target;
+        out["standing_target"] = policy.standing_target;
+        out["mobilization"] = int32_t(policy.mobilization);
+        out["demobilizing"] = policy.demobilizing != 0;
+        out["enlisting_heads"] = policy.enlisting_heads;
+        out["outgoing_heads"] = policy.outgoing_heads;
+        Array previews;
+        if (policy.preview_ready) for (const auto &r : policy.preview) {
+            Dictionary option;
+            option["target"] = r.target;
+            option["recruits"] = r.recruits;
+            option["employed"] = r.employed;
+            option["release"] = r.release;
+            option["field_limit"] = r.field_limit;
+            option["daily_cost_delta"] = r.daily_cost_delta;
+            option["ration_delta"] = r.ration_delta;
+            option["training_days"] = r.training_days;
+            option["cash_short"] = r.cash_short;
+            option["ration_short"] = r.ration_short;
+            option["posts_short"] = r.posts_short;
+            previews.push_back(option);
+        }
+        out["mobilization_preview"] = previews;
+        out["local_muster_limit"] = policy.local_muster_limit;
         out["levy_enabled"] = policy.levy_enabled != 0;
         out["auto_retrain"] = policy.auto_retrain != 0;
         out["auto_discharge"] = policy.auto_discharge != 0;
         out["quality_policy"] = static_cast<int64_t>(policy.quality_policy);
         out["wage_mode"] = static_cast<int64_t>(policy.wage_mode);
         out["wage_absolute"] = policy.wage_absolute;
+        PackedInt32Array reserve_days;
+        for (auto days : core->catalog().reserve_days) reserve_days.push_back(days);
+        Array coverage;
+        for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+            const auto &metric = policy.coverage[cls];
+            if (!metric.daily_need) continue;
+            Dictionary item;
+            item["class_id"] = cls;
+            item["daily_need"] = metric.daily_need;
+            item["fulfilled"] = metric.fulfilled;
+            item["remaining"] = metric.remaining;
+            item["least_days"] = metric.least_days;
+            item["weakest_cell"] = metric.weakest_cell;
+            coverage.push_back(item);
+        }
+        Dictionary network;
+        network["capacity"] = policy.network.capacity;
+        network["occupied"] = policy.network.occupied;
+        network["dispatched"] = policy.network.dispatched;
+        network["carrier_cost"] = policy.network.carrier_cost;
+        network["storage"] = policy.network.storage;
+        network["used"] = policy.network.used;
+        network["committed"] = policy.network.committed;
+        network["warehouses"] = policy.network.warehouses;
+        network["hubs"] = policy.network.hubs;
+        network["stations"] = policy.network.stations;
+        network["disconnected"] = policy.network.disconnected;
+        network["short_storage"] = policy.network.short_storage;
+        network["short_supply"] = policy.network.short_supply;
+        network["short_funds"] = policy.network.short_funds;
+        network["short_lift"] = policy.network.short_lift;
+        network["short_carriers"] = policy.network.short_carriers;
+        Array inventory;
+        for (const auto &[good, metric] : core->inventory_by_good(slot)) {
+            Dictionary item;
+            item["good"] = good;
+            item["local"] = metric.local;
+            item["warehouse"] = metric.warehouse;
+            item["carriers"] = metric.carriers;
+            item["transit"] = metric.transit;
+            item["ordered"] = metric.ordered;
+            item["blocked"] = metric.blocked;
+            item["delayed"] = metric.delayed;
+            item["earliest"] = metric.earliest;
+            inventory.push_back(item);
+        }
+        network["inventory"] = inventory;
+        Array batches;
+        for (const auto &shipment : core->shipments()) {
+            if (shipment.country_slot != slot || shipment.qty <= 0) continue;
+            Dictionary batch;
+            batch["id"] = int64_t(shipment.id);
+            batch["good"] = shipment.good;
+            batch["qty"] = shipment.qty;
+            batch["origin"] = shipment.origin_cell;
+            batch["current"] = shipment.current_cell;
+            batch["destination"] = shipment_dest_cell(*core, shipment);
+            batch["departed"] = shipment.departure_day;
+            batch["eta"] = shipment.eta_day;
+            batch["blocked_days"] = shipment.blocked_days;
+            batch["status"] = shipment.blocked_days > 0 ? "blocked" :
+                shipment.eta_day <= core->last_day() ? "delayed" : "in_transit";
+            batches.push_back(batch);
+        }
+        network["batches"] = batches;
+        Array deliveries;
+        if (!inspection.published || daily.day == inspection.published->published_day) {
+            for (const auto &delivery : daily.deliveries) {
+                if (delivery.country != slot) continue;
+                Dictionary row;
+                row["id"] = int64_t(delivery.batch);
+                row["army"] = int64_t(delivery.army);
+                row["class_id"] = delivery.supply_class;
+                row["good"] = delivery.good;
+                row["qty"] = delivery.quantity;
+                row["departed"] = delivery.departed;
+                deliveries.push_back(row);
+            }
+        }
+        network["deliveries"] = deliveries;
+        out["supply_network"] = network;
+        out["transport_policy"] = int32_t(policy.transport_policy);
+        out["reserve_coverage"] = coverage;
+        out["reserve_options"] = reserve_days;
+        out["reserve_policy"] = int32_t(policy.reserve_policy);
+        out["reserve_target_days"] = core->catalog().reserve_days[policy.reserve_policy];
         out["procurement_share_bp"] = static_cast<int64_t>(policy.procurement_share_bp);
         // ---- budget envelope (任务 6). `budget_enabled == false` is the
         // documented "no envelope" state: the panel keeps the read-only block
@@ -260,9 +497,14 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         out["budget_upkeep_daily"] = split.enabled ? split.upkeep_ceiling : -1;
         out["budget_procurement_daily"] = split.enabled ? split.procurement_ceiling : -1;
         out["pay_ratio_30_q16"] = static_cast<int64_t>(policy.pay_ratio_30_q16);
-        out["spend_payroll_30"] = policy.spend_payroll_30;
-        out["spend_procurement_30"] = policy.spend_procurement_30;
-        out["spend_upkeep_30"] = policy.spend_upkeep_30;
+        const auto paid = policy.paid_window();
+        out["planned_payroll_30"] = policy.spend_payroll_30;
+        out["payroll_paid_today"] = policy.paid.front().payroll;
+        out["procurement_paid_today"] = policy.paid.front().procurement;
+        out["upkeep_paid_today"] = policy.paid.front().upkeep;
+        out["spend_payroll_30"] = paid.payroll;
+        out["spend_procurement_30"] = paid.procurement;
+        out["spend_upkeep_30"] = paid.upkeep;
         // ---- budget settlement outcome (任务 7 / 需求 5.2, 5.3, 7.1) -------
         // Per-step, non-cumulative: these describe the LAST settled day, so the
         // panel paints today's shortfall/overspend and forgets it tomorrow. All
@@ -303,7 +545,8 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     int64_t posts_total = 0;
     const std::vector<MilitaryCellState> &states = core->cell_states();
     for (const MilitaryCellState &state : states) {
-        if (state.cell < 0) continue;
+        const auto &owners = core->last_digest().cell_owner_slot;
+        if (size_t(state.cell) >= owners.size() || owners[state.cell] != slot) continue;
         int32_t building_count = 0;
         for (int32_t tier = 0; tier < 8; ++tier) building_count += state.barracks_count[tier];
         const int32_t posts = core->posts_for_cell(state.cell, slot);
@@ -368,6 +611,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
 
     // ---- wars ----
     Array wars;
+    std::map<int32_t, int> war_rows;
     for (const MilitaryWar &war : core->wars()) {
         if (!war.active) continue;
         if (war.attacker_slot != slot && war.defender_slot != slot) continue;
@@ -394,14 +638,58 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         row["start_day"] = war.start_day;
         row["score_q16"] = static_cast<int64_t>(score);
         row["score_parts"] = score_parts;
+        const auto &aim = war.aims[attacker ? 0 : 1];
+        row["aim"] = int32_t(aim.kind);
+        row["aim_value"] = aim.value;
+        row["aim_progress_bp"] = aim.progress_bp;
+        row["aim_obsolete"] = aim.obsolete;
+        row["recommended_front"] = int64_t(aim.suggested_front);
+        Dictionary term;
+        term["kind"] = "white";
+        if (aim.draft_ready) {
+            if (aim.kind == MPEACE_CEDE_CELL) { term["kind"] = "cede"; term["cell"] = aim.value; }
+            if (aim.kind == MPEACE_LUMP_SUM) { term["kind"] = "lump_sum"; term["amount"] = aim.value; }
+            if (aim.kind == MPEACE_ANNEX) term["kind"] = "annex";
+        }
+        row["recommended_term"] = term;
         row["attacker_losses"] = war.attacker_losses;
         row["defender_losses"] = war.defender_losses;
         row["fully_occupied"] = (attacker ? war.fully_occupied_since_b
                                          : war.fully_occupied_since_a) >= 0;
+        war_rows.emplace(war.id, 0);
         wars.push_back(row);
     }
+    // Keep recent rows per war, not a shared cut of the global event stream.
+    // Both identity and score confirmation come from the same pinned frame.
+    Array log;
+    if (!war_rows.empty()) {
+        const auto events = core->events_after(0, MILITARY_EVENT_RING_CAPACITY);
+        for (auto it = events.rbegin(); it != events.rend(); ++it) {
+            const auto &e = *it;
+            auto active = war_rows.find(e.war_id);
+            if (active == war_rows.end() || active->second >= 8) continue;
+            if (e.type != MILITARY_EVENT_BATTLE_RESOLVED && e.type != MILITARY_EVENT_CELL_CONTROL_CHANGED &&
+                e.type != MILITARY_EVENT_ARMY_DESTROYED && e.type != MILITARY_EVENT_CONVOY_INTERCEPTED) continue;
+            ++active->second;
+            Dictionary item;
+            item["id"] = int64_t(e.id); item["day"] = e.day; item["war_id"] = e.war_id;
+            item["cell"] = e.cell; item["type"] = int32_t(e.type); item["value"] = e.value;
+            item["i0"] = int64_t(e.i0); item["i1"] = int64_t(e.i1);
+            if (e.type == MILITARY_EVENT_BATTLE_RESOLVED) {
+                const auto &scores = core->battle_log();
+                item["scored_battle"] = std::any_of(scores.begin(), scores.end(), [&](const auto &b) {
+                    return b.war_id == e.war_id && b.day == e.day && b.cell == e.cell &&
+                        b.winner_slot == int32_t(e.i0) && b.loser_slot == int32_t(e.i1);
+                });
+            }
+            log.push_back(item);
+        }
+    }
+    out["war_events"] = log;
     out["wars"] = wars;
+    out["war_summaries"] = campaign_summaries(*core, uint64_t(country));
     out["wars_active"] = static_cast<int64_t>(wars.size());
+    publish_military_contacts(*core, out, slot);
     // ---- active truces for this country (slot -> until_day) ----
     Dictionary truces;
     for (const MilitaryTruce &tr : core->truces()) {

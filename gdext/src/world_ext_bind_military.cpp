@@ -39,8 +39,8 @@ void DCWorldExt::_bind_military_methods() {
                          &DCWorldExt::get_military_army);
     ClassDB::bind_method(D_METHOD("get_military_cell_snapshot", "cell", "observer"),
                          &DCWorldExt::get_military_cell_snapshot);
-    ClassDB::bind_method(D_METHOD("get_military_render_snapshot", "after_revision"),
-                         &DCWorldExt::get_military_render_snapshot);
+    ClassDB::bind_method(D_METHOD("get_military_render_snapshot", "after_revision", "observer_slot"),
+                         &DCWorldExt::get_military_render_snapshot, DEFVAL(-1));
     ClassDB::bind_method(D_METHOD("set_military_render_selection", "army"),
                          &DCWorldExt::set_military_render_selection);
     ClassDB::bind_method(D_METHOD("get_military_control_snapshot"),

@@ -209,7 +209,16 @@ bool RuntimeCountryPodAuthority::self_test(std::string &error) {
     RuntimeCountryPodAuthority restored;
     if (!restored.restore_save(save, catalog, error) ||
         restored.state_hash() != authority.state_hash()) {
-        error = "country_pod_self_test_restore_failed";
+        error = "country_pod_self_test_restore_failed:" + error;
+        return false;
+    }
+    auto malformed_save = save;
+    // Negative cumulative administration spend with a valid transport checksum.
+    malformed_save.payload[malformed_save.payload.size() - 13] = 0xff;
+    malformed_save.descriptor.checksum = checksum(malformed_save.payload.data(), malformed_save.payload.size());
+    if (restored.restore_save(malformed_save, catalog, error) || error != "country_section_administration_invalid" ||
+        restored.state_hash() != authority.state_hash()) {
+        error = "country_pod_self_test_invalid_administration_accepted";
         return false;
     }
     save.payload.back() ^= 1u;

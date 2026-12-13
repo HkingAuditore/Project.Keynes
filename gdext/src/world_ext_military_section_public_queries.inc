@@ -1,12 +1,14 @@
 Array DCWorldExt::poll_military_events(int64_t after_id, int64_t limit) const {
     Array out;
-    if (!_military) return out;
-    const std::vector<MilitaryEvent> events = read_military_core()->events_after(
+    const auto frame = read_military_core();
+    if (!frame) return out;
+    const std::vector<MilitaryEvent> events = frame->events_after(
         static_cast<uint64_t>(std::max<int64_t>(0, after_id)),
         static_cast<size_t>(std::clamp<int64_t>(limit, 1, MILITARY_EVENT_RING_CAPACITY)));
     for (const MilitaryEvent &event : events) {
         Dictionary row;
         row["id"] = static_cast<int64_t>(event.id);
+        row["war_id"] = event.war_id;
         row["day"] = event.day;
         row["type"] = static_cast<int64_t>(event.type);
         row["payload_schema"] = static_cast<int64_t>(event.payload_schema);
@@ -22,11 +24,12 @@ Array DCWorldExt::poll_military_events(int64_t after_id, int64_t limit) const {
 }
 
 Dictionary DCWorldExt::preview_military_path(int64_t army, int64_t cell) {
-    if (!_military) return military_unavailable();
+    const auto frame = read_military_core();
+    if (!frame) return military_unavailable();
     if (cell < 0) return military_fail("military_cell_out_of_range");
     std::vector<int32_t> cells;
     int32_t days = 0;
-    if (!read_military_core()->preview_path(static_cast<uint64_t>(army),
+    if (!frame->preview_path(static_cast<uint64_t>(army),
             static_cast<int32_t>(cell), cells, days))
         return military_fail("military_path_unreachable");
     PackedInt32Array out_cells;
@@ -43,6 +46,9 @@ Dictionary DCWorldExt::preview_military_path(int64_t army, int64_t cell) {
 Dictionary DCWorldExt::evaluate_military_peace(int64_t war_id, int64_t proposer,
                                                const Array &terms) const {
     if (!_military) return military_unavailable();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    const auto *frame = inspection.core;
+    if (!frame) return military_unavailable();
     std::vector<int32_t> ints;
     std::vector<int64_t> longs;
     std::string error;
@@ -52,9 +58,25 @@ Dictionary DCWorldExt::evaluate_military_peace(int64_t war_id, int64_t proposer,
         out["reason"] = String(error.c_str());
         return out;
     }
-    const MilitaryPeaceEvaluation evaluation = read_military_core()->evaluate_peace(
-        static_cast<int32_t>(war_id), static_cast<uint64_t>(proposer), ints, longs);
     Dictionary out;
+    inspection.stamp(out);
+    std::shared_ptr<const MilitaryPeaceEvaluation> result;
+    if (inspection.published) {
+        const bool accepted = war_id > 0 && war_id <= INT32_MAX && proposer > 0 && _runtime_host &&
+            _runtime_host->poll_peace_read(inspection.published->publication_id, int32_t(war_id),
+                uint64_t(proposer), std::move(ints), std::move(longs), result);
+        if (!result) {
+            out["ok"] = false;
+            out["pending"] = accepted;
+            out["reason"] = accepted ? "peace_evaluation_pending" : "peace_evaluation_unavailable";
+            return out;
+        }
+    } else {
+        // Offline core fixtures have no executor or published frame.
+        result = std::make_shared<MilitaryPeaceEvaluation>(frame->evaluate_peace(
+            static_cast<int32_t>(war_id), static_cast<uint64_t>(proposer), ints, longs));
+    }
+    const auto &evaluation = *result;
     out["ok"] = evaluation.valid;
     out["reason"] = String(evaluation.reason.c_str());
     out["price"] = static_cast<double>(evaluation.price_q16) / static_cast<double>(MILITARY_Q);
@@ -69,8 +91,8 @@ Dictionary DCWorldExt::evaluate_military_peace(int64_t war_id, int64_t proposer,
 }
 
 Dictionary DCWorldExt::get_military_catalog_view() const {
-    if (!_military) return military_unavailable();
     const auto frame = read_military_core();
+    if (!frame) return military_unavailable();
     const MilitaryCatalog &catalog = frame->catalog();
     Dictionary out;
     out["ok"] = true;

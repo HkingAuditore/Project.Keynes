@@ -11,6 +11,30 @@ namespace pk {
 
 using namespace mil;
 
+std::map<int32_t, MilitaryInventory> MilitaryCore::inventory_by_good(int32_t country) const {
+    std::map<int32_t, MilitaryInventory> rows;
+    if (country < 0) return rows;
+    for (const auto &stock : _stocks) {
+        if (stock.country_slot != country || stock.qty <= 0) continue;
+        auto &row = rows[stock.good];
+        if (stock.holder_kind == MILITARY_LOT_WAREHOUSE) row.warehouse += stock.qty;
+        else if (stock.holder_kind == MILITARY_LOT_HAULAGE) row.carriers += stock.qty;
+        else row.local += stock.qty;
+    }
+    for (const auto &s : _shipments) {
+        if (s.country_slot != country || s.qty <= 0) continue;
+        auto &row = rows[s.good];
+        row.transit += s.qty;
+        if (s.blocked_days > 0) row.blocked += s.qty;
+        else if (s.eta_day <= _last_day) row.delayed += s.qty;
+        else if (row.earliest < 0 || s.eta_day < row.earliest) row.earliest = s.eta_day;
+    }
+    for (const auto &order : _purchase_orders)
+        if (country_slot_for_handle(order.intent.country_a) == country && order.intent.count > 0)
+            rows[order.stock_good].ordered += order.intent.count;
+    return rows;
+}
+
 namespace {
 
 int32_t barracks_capacity_for_tier(const MilitaryCatalog &c, int32_t tier) {
@@ -45,6 +69,7 @@ int32_t MilitaryCore::ensure_country_slot(uint64_t handle) {
     for (size_t i = 0; i < _policy_handle.size(); ++i) {
         if (_policy_handle[i] == 0) {
             _policy_handle[i] = handle;
+            _policies[i] = MilitaryCountryPolicy{};
             _policies[i].config_share_bp.assign(_catalog.units.size(), 0);
             if (_ai_country.size() < i + 1) _ai_country.resize(i + 1, 0);
             if (_ai_next_decision_day.size() < i + 1) _ai_next_decision_day.resize(i + 1, 0);
@@ -111,6 +136,7 @@ int32_t MilitaryCore::create_army(int32_t country_slot, int32_t cell) {
     _armies.path_len[s] = 0;
     _armies.path_cursor[s] = 0;
     _armies.reinforce_enabled[s] = 0;
+    _armies.scout[s] = SCOUT_NONE;
     _armies.template_offset[s] = 0;
     _armies.template_len[s] = 0;
     _armies.commander_slot[s] = 0;   // v1: commander slot always open (6.4)
@@ -139,6 +165,17 @@ int32_t MilitaryCore::create_army(int32_t country_slot, int32_t cell) {
 void MilitaryCore::destroy_army(int32_t army_slot) {
     if (!army_alive(_armies, army_slot)) return;
     const size_t s = (size_t)army_slot;
+    const auto handle = army_handle(army_slot);
+    // A stock key has a slot but no generation. Unload any remaining goods
+    // before that slot can be reused, including loss, dismissal and return.
+    handover_army_stock(army_slot, MILITARY_LOT_GARRISON, _armies.cell[s], _armies.owner_slot[s]);
+    for (auto &row : _corps) {
+        row.returns.erase(std::remove_if(row.returns.begin(), row.returns.end(),
+            [handle](const auto &move) { return move.army == handle; }), row.returns.end());
+        row.incoming.erase(std::remove(row.incoming.begin(), row.incoming.end(), handle), row.incoming.end());
+        auto &members = row.armies;
+        members.erase(std::remove(members.begin(), members.end(), handle), members.end());
+    }
     const int32_t exploration_row = exploration_row_for_army(army_slot);
     if (exploration_row >= 0) {
         cancel_exploration_task(army_slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
@@ -157,6 +194,11 @@ void MilitaryCore::destroy_army(int32_t army_slot) {
     }
     if (s < _army_lane_pending.size()) _army_lane_pending[s] = 0;
     index_remove(army_slot);
+    if (_armies.scout[s]) {
+        // Cancelled tasks no longer have a reverse index, but still reference the handle.
+        for (auto &task : _explorations) if (task.army_handle == handle) task.active = false;
+        _armies.scout[s] = SCOUT_NONE;
+    }
     _armies.active[s] = 0;
     set_army_engagement(army_slot, -1);
     _armies.cell[s] = -1;
@@ -391,27 +433,29 @@ int64_t MilitaryCore::lot_remove_casualties(uint8_t kind, int32_t location, int6
     });
     if (total <= 0) return 0;
     const int64_t want = std::min(count, total);
+    // Rank separately: rows also determines the free-list insertion order.
+    struct Remainder { uint64_t value; int32_t lot; };
+    static thread_local std::vector<Remainder> remainders;
+    remainders.clear();
     int64_t assigned = 0;
     for (int32_t i : rows) {
         const size_t s = (size_t)i;
-        int64_t share = mul_div(_lots.count[s], want, total);
-        if (share > _lots.count[s]) share = _lots.count[s];
+        const int64_t heads = _lots.count[s];
+        const int64_t share = mul_div(heads, want, total);
+        // Both products may wrap modulo 2^64, but their exact difference
+        // is in [0, total), so unsigned subtraction recovers it exactly.
+        const uint64_t rem = uint64_t(heads) * uint64_t(want) - uint64_t(share) * uint64_t(total);
+        if (rem) remainders.push_back({rem, i});
         _lots.count[s] -= share;
         assigned += share;
     }
-    int64_t rest = want - assigned;
-    for (size_t k = 0; k < rows.size() && rest > 0; ++k) {
-        const size_t idx = (size_t)rows[k];
-        if (_lots.count[idx] > 0) {
-            _lots.count[idx] -= 1;
-            --rest;
-        }
-    }
-    for (size_t k = 0; k < rows.size() && rest > 0; ++k) {
-        const size_t idx = (size_t)rows[k];
-        const int64_t take = std::min(rest, _lots.count[idx]);
-        _lots.count[idx] -= take;
-        rest -= take;
+    const int64_t rest = want - assigned;
+    if (rest > 0) {
+        std::sort(remainders.begin(), remainders.end(), [](const Remainder &a, const Remainder &b) {
+            return a.value != b.value ? a.value > b.value : a.lot < b.lot;
+        });
+        // The nonzero remainders sum to rest * total; each is below total.
+        for (size_t k = 0; k < (size_t)rest; ++k) --_lots.count[(size_t)remainders[k].lot];
     }
     for (int32_t i : rows) {
         const size_t s = (size_t)i;
@@ -535,7 +579,7 @@ void MilitaryCore::refresh_state_building_cache(const MilitaryWorldDigest &diges
                     row.barracks[tier] += prev.units;
                 } else if (prev.role == (int32_t)MILITARY_STATE_FORTIFICATION) {
                     row.fort = std::max<int32_t>(row.fort, prev.tier);
-                } else {
+                } else if (prev.role == MILITARY_STATE_WAR_COLLEGE) {
                     row.college = std::max<int32_t>(row.college, prev.tier);
                 }
                 ++i;
@@ -588,7 +632,7 @@ void MilitaryCore::refresh_state_building_cache(const MilitaryWorldDigest &diges
             st->barracks_count[tier] += (int32_t)row.units;
         } else if (row.role == (int32_t)MILITARY_STATE_FORTIFICATION) {
             st->fort_tier = std::max<int32_t>(st->fort_tier, row.tier);
-        } else {
+        } else if (row.role == MILITARY_STATE_WAR_COLLEGE) {
             st->college_tier = std::max<int32_t>(st->college_tier, row.tier);
         }
     }

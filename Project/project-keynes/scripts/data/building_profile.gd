@@ -13,7 +13,7 @@ extends Resource
 ## employee roles must be `state_service_only` professions and use the
 ## "state_payroll" wage policy: the wage is the country military pay, paid by the
 ## treasury, never from building cash. Only meaningful for `building_kind == "state"`.
-@export_enum("none", "barracks", "fortification", "war_college") var state_role: String = "none"
+@export_enum("none", "barracks", "fortification", "war_college", "supply_warehouse", "transport_hub", "supply_station") var state_role: String = "none"
 ## Explicit technology-output sector. Authoring must not infer farms from the
 ## generic collector kind because collectors also cover mines and fisheries.
 ## `military` is appended last so the dense order still matches

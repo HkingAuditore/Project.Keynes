@@ -5,15 +5,13 @@
 // fixed point, no Godot types, stamp-reused scratch, deterministic SplitMix64
 // keyed by (seed, key, day) through mil::rng.
 //
-// Custody (contract sec 0.5): PROCURE_GOOD pays a market and lands the goods in
-// the national treasury, which is the single "received" side of the sec 9.7
-// ledger. Military's own stock (garrison cell / army slot) is the working
-// buffer that is decremented in lock-step with the CONSUME_TREASURY_GOOD
-// intent, so the ledger invariant stays exact:
+// A settled market purchase hands goods to Military, not Country. Local
+// consumption debits that stock once and emits a ration observation only.
 //   received = stock + in_transit + consumed + intercepted_out
 //              - intercepted_in + returned
 
 #include "military_core.h"
+#include "military_core_shipment_view.h"
 #include "military_core_internal.h"
 #include "military_core_flight_sums.h"
 
@@ -22,16 +20,13 @@
 #include <climits>
 #include <utility>
 #include <tuple>
+#include <map>
 
 namespace pk {
 namespace mil {
 
 constexpr int32_t SUPPLY_CLASS_COUNT = MILITARY_MAX_SUPPLY_CLASSES;
 constexpr int32_t STOCK_CLASS_EQUIPMENT = MILITARY_SUPPLY_EQUIPMENT;
-// Target inventory: 10 days of consumption; reorder below 5 (sec 9.3).
-constexpr int64_t TARGET_DAYS = 10;
-// Reorder point: below 5 days of stock a holder buys up to a 10-day target.
-constexpr int64_t REORDER_DAYS = 5;
 // One market may sell at most 50% of its sellable stock per day (sec 9.3).
 constexpr int64_t MARKET_DAY_SALE_CAP_Q16 = 32768;
 // Procurement fallback probes up to 4 alternative sources (sec 9.3).
@@ -48,8 +43,6 @@ constexpr int32_t CONDITION_DECAY_Q16 = 328;
 constexpr int32_t CONDITION_RECOVER_Q16 = 655;
 // Ration EMA (sec 10): 3-day mean.
 constexpr int32_t RATION_EMA_WEIGHT_Q16 = 21845;
-// Requisition penalty window (sec 9.7).
-constexpr int64_t REQUISITION_PENALTY_DAYS = 30;
 constexpr int64_t REQUISITION_STOCK_BP = 1000;   // up to 10% of local stock/day
 // Transport: base 1 cell/day, scaled by country.military.supply_transport (sec 9.4).
 constexpr int32_t ESCORT_BASE_Q16 = 13107;    // 0.2 (sec 9.5)
@@ -257,7 +250,8 @@ struct Scratch {
     std::vector<uint8_t> owned_mask;                // per cell: controller == slot
     std::vector<int64_t> cost_by_cell;              // per cell: cost to source
     std::vector<int64_t> class_units;               // per class need units today
-    std::vector<uint32_t> event_stamp;              // per country: convoy event day
+    std::vector<uint8_t> event_seen;
+    std::vector<int64_t> strongest;
     std::vector<int32_t> army_heads;                // per army cached headcount
 
     void reset_day() {
@@ -341,37 +335,43 @@ int32_t category_of_good(const MilitaryCatalog &catalog, int32_t good) {
     return -1;
 }
 
-// v3: fold one delivered equipment batch into its training order. Orders are
-// matched by their stable id (the vector index compacts when orders finish),
-// and only become ready once EVERY equipment category of the target unit has
-// actually arrived. The weakest delivered tier sets the lot's final quality.
-void note_training_delivery(std::vector<MilitaryTrainingOrder> &orders,
-        const MilitaryCatalog &catalog, uint64_t order_id,
-        int32_t category, int32_t quality) {
-    if (order_id == 0) return;
-    for (MilitaryTrainingOrder &o : orders) {
-        if (o.id != order_id) continue;
-        if (category >= 0 && category < 64)
-            o.equipped_slot_mask |= (uint64_t{1} << category);
-        const int32_t q8 = clamp32(quality, 1, 5) * 256;
-        if (o.delivered_quality_q8 <= 0 || q8 < o.delivered_quality_q8)
-            o.delivered_quality_q8 = static_cast<int16_t>(q8);
-        if (o.to_unit >= 0 && o.to_unit < static_cast<int32_t>(catalog.units.size())) {
-            const MilitaryUnitType &unit = catalog.units[(size_t)o.to_unit];
-            for (int32_t s = 0; s < unit.slot_count && s < MILITARY_MAX_EQUIP_SLOTS; ++s) {
-                if (unit.slot_category[(size_t)s] != category) continue;
-                const int8_t delivered = static_cast<int8_t>(clamp32(quality, 1, 5));
-                if (o.slot_delivered_quality[(size_t)s] <= 0 ||
-                    delivered < o.slot_delivered_quality[(size_t)s]) {
-                    o.slot_delivered_quality[(size_t)s] = delivered;
-                }
-                break;
-            }
-            const uint64_t needed = equipment_slot_mask(unit);
-            o.equipment_ready = (o.equipped_slot_mask & needed) == needed ? 1 : 0;
+// Fitting consumes paid goods once. Partial batches carry the weakest grade but
+// cannot open a slot until its full requirement is met. Never key by vector index.
+int64_t fit_training_goods(MilitaryCore &core, MilitaryTrainingOrder &o, int32_t category,
+                           int32_t quality, int64_t qty) {
+    if (size_t(o.to_unit) < core.catalog().units.size()) {
+        const auto &unit = core.catalog().units[o.to_unit];
+        for (int i = 0; i < unit.slot_count; ++i) {
+            if (unit.slot_category[i] != category || category < 0 || category >= 64) continue;
+            const auto target = training_requirement(o.count, unit.slot_qty_per_100[i]);
+            const int64_t applied = std::min(qty, target - o.issued_goods[i]);
+            if (applied <= 0) break;
+            core.record_consumption(o.country_slot, applied);
+            qty -= applied;
+            o.issued_goods[i] += applied;
+            auto &grade = o.slot_delivered_quality[i];
+            if (!grade || quality < grade) grade = (int8_t)clamp32(quality, 1, 5);
+            if (!o.delivered_quality_q8 || grade * 256 < o.delivered_quality_q8)
+                o.delivered_quality_q8 = (int16_t)(grade * 256);
+            if (o.issued_goods[i] == target) o.equipped_slot_mask |= 1ull << category;
+            const auto needed = equipment_slot_mask(unit);
+            o.equipment_ready = (o.equipped_slot_mask & needed) == needed;
+            break;
         }
-        return;
     }
+    return qty;
+}
+
+// Cancellation and downsizing are not a market return. Only actual fitting
+// consumes goods. Keep the surplus at the delivery cell in its original form.
+void issue_training_goods(MilitaryCore &core, uint64_t id, int32_t category,
+                          int32_t quality, int64_t qty, int32_t cell, int32_t country, int32_t good) {
+    for (auto &o : core._training) {
+        if (o.id != id || o.country_slot != country || o.cell != cell) continue;
+        qty = fit_training_goods(core, o, category, quality, qty);
+        break;
+    }
+    if (qty > 0) core.stock_add(MILITARY_LOT_GARRISON, cell, country, good, qty);
 }
 
 } // namespace mil
@@ -491,29 +491,24 @@ int64_t MilitaryCore::stock_add(uint8_t holder_kind, int32_t holder, int32_t cou
     return delta;
 }
 
-void MilitaryCore::stock_clear_holder(uint8_t holder_kind, int32_t holder) {
+// A holder change is neither a new receipt nor a return to the market. Drop
+// the originating keys before adding the same quantities at their destination.
+void MilitaryCore::handover_army_stock(int32_t army, uint8_t kind, int32_t holder, int32_t country) {
+    if (holder < 0 || country < 0 || (kind == MILITARY_LOT_ARMY && holder == army)) return;
+    std::vector<MilitaryStockRow> goods;
     size_t write = 0;
-    int64_t cleared = 0;
     for (size_t i = 0; i < _stocks.size(); ++i) {
-        if (_stocks[i].holder_kind == holder_kind && _stocks[i].holder == holder) {
-            if (_stocks[i].qty > 0) cleared += _stocks[i].qty;
-            continue;
+        const auto &row = _stocks[i];
+        if (row.holder_kind == MILITARY_LOT_ARMY && row.holder == army) goods.push_back(row);
+        else {
+            if (write != i) _stocks[write] = row;
+            ++write;
         }
-        if (write != i) _stocks[write] = _stocks[i];
-        ++write;
     }
-    if (write != _stocks.size()) {
-        _stocks.resize(write);
-        _stock_index_ok = false;
-    }
-    // Goods that leave custody without being consumed (an annihilated formation,
-    // a disbanded garrison, a dropped training order) are a ledger term, not a
-    // silent disappearance: the identity
-    //   received = stock + transit + consumed + intercepted_out - intercepted_in + returned
-    // only balances if the cleared quantity lands in `returned`. Without this a
-    // long AI soak drifts positive by exactly what the destroyed armies carried
-    // (measured 1941 goods over 1500 days before the fix).
-    if (cleared > 0) _ledger_returned += cleared;
+    if (goods.empty()) return;
+    _stocks.resize(write);
+    _stock_index_ok = false;
+    for (const auto &row : goods) stock_add(kind, holder, country, row.good, row.qty);
 }
 
 // ========================================================= supply indexes

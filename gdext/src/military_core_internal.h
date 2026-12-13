@@ -147,6 +147,14 @@ inline int32_t equip_good_quality(const MilitaryCatalog &catalog, int32_t good) 
 
 // One bit per equipment category a unit needs. A training order is ready only
 // when every one of these bits has been delivered.
+// Both catalog and economy already use milli-goods. Round a fractional
+// milli-good up once, never divide the authored requirement by GOODS_SCALE again.
+inline int64_t training_requirement(int64_t heads, int64_t per_100) {
+    if (heads <= 0 || per_100 <= 0) return 0;
+    const int64_t whole = mul_div(heads, per_100, 100);
+    return whole + (whole < INT64_MAX && (heads % 100) * (per_100 % 100) % 100 != 0);
+}
+
 inline uint64_t equipment_slot_mask(const MilitaryUnitType &u) {
     uint64_t mask = 0;
     for (int32_t s = 0; s < u.slot_count && s < MILITARY_MAX_EQUIP_SLOTS; ++s) {
@@ -316,7 +324,9 @@ inline void military_for_each_lot_ordered(const MilitaryCore &core, uint8_t kind
     chain.clear();
     for (int32_t i = military_lot_head(core, kind, loc); i >= 0;
          i = (size_t)i < core._lot_next.size() ? core._lot_next[(size_t)i] : -1) {
-        chain.push_back(i);
+        // Freed rows can still be linked until reuse. Visiting them books
+        // personnel into an inactive lot when a formation slot is recycled.
+        if (military_lot_matches(core, i, kind, loc)) chain.push_back(i);
     }
     if (O == MILITARY_LOT_ASC) {
         for (size_t k = chain.size(); k-- > 0;) fn(chain[k]);

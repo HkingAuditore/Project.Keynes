@@ -70,6 +70,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var test_host := host as SkippingDisplayHost
 	var original_frame: Dictionary
 	var target := -1
+	var lookout := -1
 	var quote := {}
 	for day in range(1, 9):
 		_publish_day(host, clock, day)
@@ -137,6 +138,16 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 						int(quote.family_handles[0]), int(quote.source_cells[0]), target, 1, token, 5, 950002)
 					_expect("starting that expedition is queued for day five",
 						bool(sent.ok) and bool(sent.queued) and int(sent.effective_day) == 5)
+					# Fog-off quotes do not explore the world. Establish knowledge
+					# through a real adjoining territory, then relinquish it.
+					_expect("fog-off quote did not reveal the target", frame.explored_arr[target] == 0)
+					var neighbors := map.neighbor_indices_packed()
+					for side in 6:
+						var cell := int(neighbors[target * 6 + side])
+						if cell >= 0 and not map.is_water_arr[cell] and map.country_slot_arr[cell] < 0:
+							lookout = cell
+							break
+					_expect("temporary observation post admitted", lookout >= 0 and country.transfer_territory(lookout, player, 5, 950004, true).ok)
 			5:
 				var exact_day := false
 				for receipt in host._runtime_last_commit.get("colonization_receipts", []):
@@ -144,10 +155,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 						and int(receipt.effective_day) == 5 and int(receipt.settled_day) == 5
 						and int(receipt.expedition_handle) != 0)
 				_expect("the expedition settles on day five", exact_day)
+				_expect("post actually observes destination", target >= 0 and frame.explored_arr[target] != 0 and frame.physical_visible[target] != 0)
+				_expect("release observation post", lookout >= 0 and country.transfer_territory(lookout, 0, 6, 950005, true).ok)
 				var on := host.set_fog_of_war_enabled(true)
 				_expect("fog on sealed for day six", bool(on.ok) and int(on.effective_day) == 6)
 			6:
 				if target >= 0:
+					_expect("destination is explored but no longer visible", frame.explored_arr[target] != 0 and frame.physical_visible[target] == 0)
 					var pending: Dictionary = economy.start_family_colonization(player,
 						int(quote.family_handles[0]), int(quote.source_cells[0]), target, 1,
 						int(quote.quote_tokens[0]), 8, 950003)
@@ -157,10 +171,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 					map.visible_arr == frame.physical_visible and map.fog_k_arr == frame.fog_k_arr)
 			8:
 				var refused := false
+				var settled_request := false
 				for row: Dictionary in host._runtime_last_commit.get("colonization_receipts", []):
 					if row.sequence == 950003:
+						settled_request = row.effective_day == 8 and row.settled_day == 8
 						refused = row.effective_day == 8 and row.settled_day == 8 \
 							and row.code == "colonization_route_not_visible"
+				_expect("route revalidation is not a missing receipt", settled_request)
 				_expect("re-enabled fog keeps the explored destination eligible", not refused)
 	print("FOG_VISIBILITY_COMMANDS off_day=2 on_day=6 hidden_route=", target)
 	return {}
@@ -181,7 +198,7 @@ func _published_quote(host: WorldRuntimeHost, request: Callable) -> Dictionary:
 func _hidden_quote(host: WorldRuntimeHost, economy, map: MapData, start: int, player: int) -> Dictionary:
 	var origin := HexUtils.offset_to_cube(start % map.width, start / map.width)
 	for cell in map.cell_count():
-		if map.physical_visible_arr[cell] != 0 or map.is_water_arr[cell] != 0 or map.country_slot_arr[cell] >= 0:
+		if map.explored_arr[cell] != 0 or map.physical_visible_arr[cell] != 0 or map.is_water_arr[cell] != 0 or map.country_slot_arr[cell] >= 0:
 			continue
 		var distance := HexUtils.cube_distance(origin, HexUtils.offset_to_cube(cell % map.width, cell / map.width))
 		if distance > 10:

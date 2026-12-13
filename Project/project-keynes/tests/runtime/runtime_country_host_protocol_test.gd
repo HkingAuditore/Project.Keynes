@@ -7,6 +7,7 @@ extends SceneTree
 # the production host smoke, while Country intent/ACK semantics are covered by
 # runtime_country_peer_bridge_test.gd.
 
+const ModifierCatalogScript = preload("res://scripts/modifier/modifier_catalog.gd")
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 
@@ -31,12 +32,12 @@ func _run() -> void:
 		return
 	var ext: Object = DCWorldExt.new()
 	var country = CountryFacadeScript.new()
-	var catalog := compiled.duplicate(true)
-	catalog.erase("ok")
-	var mods: Dictionary = preload("res://scripts/modifier/modifier_catalog.gd").load_default().compile_native_catalog()
-	var configured: Dictionary = country.configure(ext, 2, 20260909,
-		load("res://data/country/default_country.tres"), compiled, null, mods)
-	_expect("country configures: " + str(configured.get("reason", "ok")), configured.get("ok", false))
+	var modifiers: Dictionary = ModifierCatalogScript.load_default().compile_native_catalog()
+	_expect("modifier catalog compiles", bool(modifiers.get("ok", false)))
+	var configuration: Dictionary = country.configure(
+		ext, 2, 20260909, load("res://data/country/default_country.tres"),
+		compiled, null, modifiers)
+	_expect("country configures: %s" % configuration.get("reason", ""), bool(configuration.get("ok", false)))
 	var boot_packet := {
 		"country_ids": PackedStringArray(["country.host_protocol"]),
 		"country_names": PackedStringArray(["Host Protocol"]),

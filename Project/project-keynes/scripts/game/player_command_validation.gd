@@ -128,27 +128,34 @@ const COMMAND_MILITARY_STATE_DEMOLISH := &"military.state.demolish"
 
 const COMMAND_MILITARY_WAGE := &"military.policy.set_wage"
 
+const COMMAND_MILITARY_RESERVE := &"military.policy.set_reserve"
+const COMMAND_MILITARY_MOBILIZATION := &"military.set_mobilization"
+const COMMAND_MILITARY_TRANSPORT := &"military.policy.set_transport"
 const COMMAND_MILITARY_PROCUREMENT := &"military.policy.set_procurement"
 
 const COMMAND_MILITARY_BUDGET := &"military.policy.set_budget"
 
-const COMMAND_MILITARY_ARMY_CREATE := &"military.army.create"
+const COMMAND_MILITARY_CORPS_CREATE := &"military.corps.create"
+const COMMAND_MILITARY_CORPS_TEMPLATE := &"military.corps.template"
+const COMMAND_MILITARY_CORPS_APPLY_TEMPLATE := &"military.corps.apply_template"
+const COMMAND_MILITARY_CORPS_DEPLOY_BATCH := &"military.corps.deploy_batch"
+const COMMAND_MILITARY_CORPS_EDIT := &"military.corps.edit"
+const COMMAND_MILITARY_CORPS_REMOVE := &"military.corps.remove"
+const COMMAND_MILITARY_CORPS_ASSIGN_FRONT := &"military.corps.assign_front"
+const COMMAND_MILITARY_CORPS_RECALL := &"military.corps.recall"
+const COMMAND_MILITARY_FRONT_SET_ORDER := &"military.front.set_order"
+const COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY := &"military.front.set_supply_priority"
+const COMMAND_MILITARY_FRONT_SET_OBJECTIVE := &"military.front.set_objective"
+const COMMAND_MILITARY_SCOUT_CREATE := &"military.scout.create"
 
 const COMMAND_MILITARY_ARMY_STATION := &"military.army.station"
-
-const COMMAND_MILITARY_ARMY_MOVE := &"military.army.move"
-
-const COMMAND_MILITARY_AREA_CONTROL := &"military.army.area_control"
 
 const COMMAND_MILITARY_ARMY_EXPLORE := &"military.army.explore"
 
 const COMMAND_MILITARY_ARMY_STOP := &"military.army.stop"
 
-const COMMAND_MILITARY_ARMY_STANCE := &"military.army.stance"
-
-const COMMAND_MILITARY_ARMY_DISBAND := &"military.army.disband"
-
 const COMMAND_MILITARY_WAR_DECLARE := &"military.war.declare"
+const COMMAND_MILITARY_WAR_OBJECTIVE := &"military.war.set_objective"
 
 const COMMAND_MILITARY_PEACE_PROPOSE := &"military.peace.propose"
 
@@ -463,6 +470,9 @@ static func _validate_command_args(
 				return _result(false, "invalid_args", "军饷模式无效。")
 			if int(args.get("value", 0)) < 0:
 				return _result(false, "invalid_args", "军饷不能为负。")
+		COMMAND_MILITARY_RESERVE, COMMAND_MILITARY_TRANSPORT, COMMAND_MILITARY_MOBILIZATION:
+			if not args.get("tier") is int or args.tier < 0 or args.tier > 3:
+				return _result(false, "invalid_args", "请选择有效的军需政策档位。")
 		COMMAND_MILITARY_PROCUREMENT:
 			var procurement_bp := int(args.get("bp", -1))
 			if procurement_bp < 0 or procurement_bp > 10000:
@@ -479,30 +489,51 @@ static func _validate_command_args(
 				var channel_bp := int(args[key])
 				if channel_bp < -1 or channel_bp > 10000:
 					return _result(false, "invalid_args", "军事通道份额必须在 0–100% 之间。")
-		COMMAND_MILITARY_ARMY_CREATE:
-			var cell := int(args.get("cell", -1))
-			var units = args.get("units", {})
-			if cell < 0 or not units is Dictionary or units.is_empty():
-				return _result(false, "invalid_args", "编成部队需要所在格和驻军兵种。")
-		COMMAND_MILITARY_ARMY_STATION, COMMAND_MILITARY_ARMY_STOP, \
-				COMMAND_MILITARY_ARMY_DISBAND:
+		COMMAND_MILITARY_CORPS_APPLY_TEMPLATE, COMMAND_MILITARY_CORPS_DEPLOY_BATCH:
+			var ids = args.get("corps_ids")
+			if not ids is PackedInt64Array or ids.is_empty() or ids.size() > 256 or args.has("corps_id"):
+				return _result(false, "invalid_args", "请一次选择 1 至 256 个军团。")
+			var previous := 0
+			for group in ids:
+				if group <= previous:
+					return _result(false, "invalid_args", "军团编号必须递增且不重复。")
+				previous = group
+			if id == COMMAND_MILITARY_CORPS_APPLY_TEMPLATE:
+				var quotas = args.get("int_pairs")
+				if not args.get("template_id") is int or args.template_id <= 0 or args.has("front_id") \
+						or not quotas is PackedInt32Array or quotas.size() % 2 or quotas.size() > 128:
+					return _result(false, "invalid_args", "请确认模板和编制定额。")
+			elif not args.get("front_id") is int or args.front_id <= 0 or args.has("template_id") or args.has("int_pairs"):
+				return _result(false, "invalid_args", "请选择一条战线。")
+		COMMAND_MILITARY_CORPS_ASSIGN_FRONT, COMMAND_MILITARY_CORPS_RECALL, COMMAND_MILITARY_FRONT_SET_ORDER, COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY, COMMAND_MILITARY_FRONT_SET_OBJECTIVE:
+			if id != COMMAND_MILITARY_CORPS_RECALL and (not args.get("front_id") is int or args.front_id <= 0):
+				return _result(false, "invalid_args", "请选择战线。")
+			if id == COMMAND_MILITARY_FRONT_SET_OBJECTIVE:
+				if not args.get("objective") is int or args.objective < -1:
+					return _result(false, "invalid_args", "请选择战线目标。")
+			elif id == COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY:
+				if not args.get("priority") is int or args.priority < 0 or args.priority > 3:
+					return _result(false, "invalid_args", "请选择有效的战线后勤优先级。")
+			elif id == COMMAND_MILITARY_FRONT_SET_ORDER:
+				if not args.get("order") is int or args.order < 0 or args.order > 3:
+					return _result(false, "invalid_args", "请选择有效的战线指令。")
+			elif not args.get("corps_id") is int or args.corps_id <= 0:
+				return _result(false, "invalid_args", "请选择军团。")
+		COMMAND_MILITARY_CORPS_CREATE, COMMAND_MILITARY_CORPS_TEMPLATE, COMMAND_MILITARY_CORPS_EDIT, COMMAND_MILITARY_CORPS_REMOVE:
+			var ref_id = args.get("other", 0)
+			if not ref_id is int or ref_id < 0 or (ref_id == 0 and id in [COMMAND_MILITARY_CORPS_EDIT, COMMAND_MILITARY_CORPS_REMOVE]):
+				return _result(false, "invalid_args", "请选择军团或模板。")
+			var pairs = args.get("int_pairs", PackedInt32Array())
+			if not pairs is PackedInt32Array or pairs.size() % 2 != 0 or pairs.size() > 128:
+				return _result(false, "invalid_args", "编制需要成对的兵种和人数。")
+			if not args.get("name", "") is String or not args.get("priority", 1) is int:
+				return _result(false, "invalid_args", "军团名称或补员优先级格式错误。")
+		COMMAND_MILITARY_SCOUT_CREATE:
+			if not args.get("cell") is int or args.cell < 0:
+				return _result(false, "invalid_args", "请选择探路队出发地。")
+		COMMAND_MILITARY_ARMY_STATION, COMMAND_MILITARY_ARMY_STOP:
 			if int(args.get("army", 0)) <= 0:
 				return _result(false, "invalid_args", "部队句柄无效。")
-		COMMAND_MILITARY_ARMY_MOVE:
-			if int(args.get("army", 0)) <= 0 or int(args.get("cell", -1)) < 0:
-				return _result(false, "invalid_args", "移动命令缺少部队或目标格。")
-		COMMAND_MILITARY_AREA_CONTROL:
-			if int(args.get("army", 0)) <= 0:
-				return _result(false, "invalid_args", "军事控制缺少部队句柄。")
-			var area_cells = args.get("cells", PackedInt32Array())
-			var radius := int(args.get("radius", 0))
-			if (not area_cells is PackedInt32Array or (area_cells as PackedInt32Array).is_empty()) \
-					and (radius <= 0 or int(args.get("cell", -1)) < 0):
-				return _result(false, "invalid_args", "军事控制需要框选或中心格半径。")
-			if radius > 6:
-				return _result(false, "invalid_args", "军事控制半径上限为 6 格。")
-			if area_cells is PackedInt32Array and (area_cells as PackedInt32Array).size() > 256:
-				return _result(false, "invalid_args", "军事控制区域上限为 256 格。")
 		COMMAND_MILITARY_ARMY_EXPLORE:
 			if int(args.get("army", 0)) <= 0 or int(args.get("cell", -1)) < 0:
 				return _result(false, "invalid_args", "探路命令缺少部队或中心格。")
@@ -513,13 +544,17 @@ static func _validate_command_args(
 			if not explore_cells is PackedInt32Array \
 					or (explore_cells as PackedInt32Array).size() > 256:
 				return _result(false, "invalid_args", "探查范围上限为 256 格。")
-		COMMAND_MILITARY_ARMY_STANCE:
-			var stance := int(args.get("stance", -1))
-			if stance < 0 or stance > 4:
-				return _result(false, "invalid_args", "部队姿态无效。")
-		COMMAND_MILITARY_WAR_DECLARE:
-			if int(args.get("target", 0)) == 0:
-				return _result(false, "invalid_args", "宣战需要目标国家句柄。")
+		COMMAND_MILITARY_WAR_DECLARE, COMMAND_MILITARY_WAR_OBJECTIVE:
+			var declaring := id == COMMAND_MILITARY_WAR_DECLARE
+			var target = args.get("target" if declaring else "war_id", 0)
+			var aim = args.get("aim", 0 if declaring else -1)
+			var value = args.get("aim_value", 0)
+			if not target is int or target == 0 or (not declaring and target < 0):
+				return _result(false, "invalid_args", "缺少目标国家或战争编号。")
+			if not aim is int or not value is int or aim < 0 or aim > 3 or \
+					(aim in [0, 2] and value != 0) or (aim == 1 and (not args.has("aim_value") or value < 0)) or \
+					(aim == 3 and (value < 100 or value > 100000000 or value % 100 != 0)):
+				return _result(false, "invalid_args", "请检查战争诉求、地区或赔款金额。")
 		COMMAND_MILITARY_PEACE_PROPOSE:
 			if int(args.get("war_id", 0)) <= 0:
 				return _result(false, "invalid_args", "和议需要战争标识。")
@@ -558,3 +593,20 @@ static func _tax_assessment_mode(args: Dictionary) -> int:
 
 static func _result(ok: bool, code: String, message: String) -> Dictionary:
 	return {"ok": ok, "code": code, "message": message}
+
+
+static func _confirmation_error_message(reason: String) -> String:
+	match reason:
+		"era_reward_offer_generation_stale":
+			return "这组时代奖励已过期，请查看当前候选。"
+		"era_reward_choice_invalid":
+			return "这个时代奖励选项无效。"
+		"family_founding_offer_missing", "family_founding_offer_stale":
+			return "这组家族候选已过期，请查看当前候选。"
+		"family_founding_offer_already_chosen":
+			return "这组家族候选已经选择。"
+		"family_founding_offer_not_player":
+			return "只能选择本国地块的家族候选。"
+		"family_founding_choice_invalid":
+			return "这个家族扶持选项无效。"
+	return reason

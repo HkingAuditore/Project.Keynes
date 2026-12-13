@@ -1,0 +1,196 @@
+extends MilitaryFramePanel
+
+## Only the published country supplies candidates, progress and the suggested line.
+const NAMES := ["恢复原有控制", "取得地区", "吞并", "一次性赔款"]
+const PAGE := 20
+var _host
+var _country := 0
+var _war: Dictionary = {}
+var _target: Dictionary = {}
+var _pending: Dictionary = {}
+var _editing := false
+var _claims := PackedInt32Array()
+var _page := 0
+var _title := Label.new()
+var _change := Button.new()
+var _jump := Button.new()
+var _selected_line := 0
+var _editor := HFlowContainer.new()
+var _kind := OptionButton.new()
+var _amount := SpinBox.new()
+var _place := OptionButton.new()
+var _prev := Button.new()
+var _next := Button.new()
+var _confirm := Button.new()
+var _cancel := Button.new()
+var _note := Label.new()
+
+
+func _ready() -> void:
+	visible = false
+	content_margin = Vector4(12, 6, 12, 6)
+	var body := VBoxContainer.new()
+	add_child(body)
+	var heading := HFlowContainer.new()
+	body.add_child(heading)
+	for item in [_title, _change, _jump]:
+		heading.add_child(item)
+	body.add_child(_editor)
+	for item in [_kind, _prev, _place, _next, _amount, _confirm, _cancel]:
+		_editor.add_child(item)
+	body.add_child(_note)
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_change.text = "调整诉求"
+	_change.pressed.connect(_edit)
+	_jump.text = "查看相关战线"
+	_jump.pressed.connect(func(): _host.open_front_command(_war.war_id, _war.recommended_front))
+	for label in NAMES:
+		_kind.add_item(label)
+	_kind.item_selected.connect(_show_kind)
+	_amount.min_value = 100
+	_amount.max_value = 100000000
+	_amount.step = 100
+	_amount.custom_minimum_size.x = 160
+	_prev.text = "上一页"
+	_next.text = "下一页"
+	_prev.pressed.connect(func(): _fill(_page - 1))
+	_next.pressed.connect(func(): _fill(_page + 1))
+	_confirm.pressed.connect(_send)
+	_cancel.text = "取消"
+	_cancel.pressed.connect(_close)
+
+
+func refresh(host) -> void:
+	_host = host
+	var snap: Dictionary = host._vm.snapshot()
+	var country := int(snap.get("country", 0))
+	var row: Dictionary = {}
+	for war in snap.get("wars", []):
+		if war.war_id == host._selected_war and war.has("aim"):
+			row = war
+	if country != _country:
+		_pending = {}
+		_target = {}
+		_editing = false
+	_country = country
+	if not _target.is_empty():
+		var candidate: Dictionary = host._declare_row(_target.id)
+		if not candidate.get("can_declare", false) or candidate.handle != _target.handle:
+			_target = {}
+			_editing = false
+	elif row.get("war_id") != _war.get("war_id") or row.get("aim") != _war.get("aim") or row.get("aim_value") != _war.get("aim_value"):
+		_editing = false
+	_war = row
+	if not _pending.is_empty() and snap.get("published_day", -1) >= _pending.day:
+		var applied := false
+		for war in snap.get("wars", []):
+			if (_pending.id == war.war_id if _pending.id else war.defender_slot == _pending.slot and war.attacker_slot == snap.country_slot):
+				applied = war.get("aim") == _pending.kind and war.get("aim_value") == _pending.value
+		host._flash("战争诉求已生效。" if applied else "诉求未生效，请核对战争和领土变化。", not applied)
+		_pending = {}
+	visible = country != 0 and (not row.is_empty() or not _target.is_empty() or not _pending.is_empty())
+	if not visible:
+		return
+	var slot := int(_target.get("slot", -1))
+	if _target.is_empty() and not row.is_empty():
+		slot = row.defender_slot if row.attacker_slot == snap.country_slot else row.attacker_slot
+	var claims: PackedInt32Array = snap.get("known_claims", {}).get(slot, PackedInt32Array())
+	if _editing and _claims != claims:
+		_editing = false
+		_target = {}
+		host._flash("候选地区已变化，请重新选择。", true)
+		refresh(host)
+		return
+	_claims = claims
+	_title.text = "战争诉求"
+	if not _target.is_empty():
+		_title.text = "向 %s 宣战　·　选择本国诉求" % _target.name
+	elif not row.is_empty():
+		var detail := String(NAMES[row.aim])
+		if row.aim == 1:
+			detail += " · " + host._vm.cell_name(row.aim_value)
+		elif row.aim == 3:
+			detail += " %d" % row.aim_value
+		var progress := "已失效" if row.aim_obsolete else "%s %.1f%%" % ["谈判筹码" if row.aim == 3 else "控制进度", row.aim_progress_bp / 100.0]
+		_title.text = "本国诉求　%s　·　%s" % [detail, progress]
+	_change.visible = not _editing and _pending.is_empty() and not row.is_empty()
+	show_line(_selected_line)
+	_editor.visible = _editing
+	_note.visible = _editing or not _pending.is_empty()
+	_note.text = "诉求引导推进方向和议和草案，不限制最终条款。" if _pending.is_empty() else "已提交，等待第 %d 日结算。" % _pending.day
+	if _editing:
+		_show_kind(_kind.selected)
+
+
+func show_line(front: int) -> void:
+	_selected_line = front
+	var target: int = _war.get("recommended_front", 0)
+	_jump.visible = not _editing and target > 0 and target != front
+
+
+func declare(row: Dictionary) -> void:
+	if not _pending.is_empty():
+		return
+	_target = row
+	_editing = false
+	refresh(_host)
+	if not _target.is_empty():
+		_edit()
+
+
+func _edit() -> void:
+	_editing = true
+	refresh(_host)
+	if not _editing:
+		return
+	var kind := 0 if not _target.is_empty() else int(_war.aim)
+	_amount.value = _war.aim_value if kind == 3 else 100
+	var index := _claims.find(_war.aim_value) if kind == 1 else -1
+	_fill(floori(maxi(index, 0) / float(PAGE)))
+	if index >= 0:
+		_place.select(index % PAGE)
+	_kind.select(kind)
+	_show_kind(kind)
+	_confirm.text = "确认宣战" if not _target.is_empty() else "确认调整"
+
+
+func _fill(page: int) -> void:
+	_page = page
+	_place.clear()
+	for i in range(page * PAGE, mini((page + 1) * PAGE, _claims.size())):
+		_place.add_item(_host._vm.cell_name(_claims[i]), _claims[i])
+	_prev.disabled = page == 0
+	_next.disabled = (page + 1) * PAGE >= _claims.size()
+
+
+func _show_kind(kind: int) -> void:
+	_amount.visible = kind == 3
+	_place.visible = kind == 1
+	_prev.visible = kind == 1 and _claims.size() > PAGE
+	_next.visible = _prev.visible
+	_confirm.disabled = kind == 1 and _claims.is_empty()
+	_note.text = "没有已探索的对方地区。" if _confirm.disabled else "诉求引导推进方向和议和草案，不限制最终条款。"
+
+
+func _close() -> void:
+	_target = {}
+	_editing = false
+	refresh(_host)
+
+
+func _send() -> void:
+	refresh(_host)
+	if not _editing or _confirm.disabled or not _host._vm.available():
+		return
+	if _amount.get_line_edit().has_focus():
+		_amount.apply()
+	var kind := _kind.selected
+	var value := _place.get_selected_id() if kind == 1 else (int(_amount.value) if kind == 3 else 0)
+	var declaring := not _target.is_empty()
+	var args := {"aim": kind, "aim_value": value}
+	args["target" if declaring else "war_id"] = _target.handle if declaring else _war.war_id
+	var ticket: Dictionary = _host._request(&"military.war.declare" if declaring else &"military.war.set_objective", args)
+	if ticket.get("ok", false):
+		if ticket.has("effective_day"):
+			_pending = {"day": ticket.effective_day, "id": args.get("war_id", 0), "slot": _target.get("slot", -1), "kind": kind, "value": value}
+		_close()

@@ -43,15 +43,15 @@ func update_items(items: Array) -> void:
 		var data: Dictionary = items[i]
 		_row_items[i] = data
 		var accent: Color = data.get("accent", UITokens.ACCENT)
-		var clickable := int(data.get("target_index", -1)) >= 0
+		var clickable := int(data.get("target_index", -1)) >= 0 or data.has("action")
 		_icons[i].set_semantic(
 			StringName(data.get("icon", &"summary.overview")), accent)
 		_labels[i].text = String(data.get("text", ""))
 		_labels[i].add_theme_color_override("font_color",
-			UITokens.DOSSIER_OXBLOOD if clickable and not bool(data.get("met", false)) else UITokens.ARCHIVE_INK)
+			accent if data.has("action") else (UITokens.DOSSIER_OXBLOOD if clickable and not bool(data.get("met", false)) else UITokens.ARCHIVE_INK))
 		_rows[i].mouse_filter = Control.MOUSE_FILTER_STOP if clickable else Control.MOUSE_FILTER_IGNORE
 		_rows[i].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if clickable else Control.CURSOR_ARROW
-		_rows[i].tooltip_text = "点击跳转查看该前置科技的条件" if clickable else ""
+		_rows[i].tooltip_text = String(data.get("action", "点击跳转查看该前置科技的条件")) if clickable else ""
 
 
 func _index_existing_rows() -> void:
@@ -102,6 +102,6 @@ func _on_row_gui_input(event: InputEvent, row_index: int) -> void:
 	if row_index < 0 or row_index >= _row_items.size():
 		return
 	var data: Dictionary = _row_items[row_index]
-	if int(data.get("target_index", -1)) < 0:
+	if int(data.get("target_index", -1)) < 0 and not data.has("action"):
 		return
 	item_activated.emit(data)

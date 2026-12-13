@@ -50,9 +50,9 @@ static func build_sheet(entry: Dictionary, front_rows: Array, war_log: Array) ->
 			"id": String(row.get("id", "")),
 			"label": String(row.get("zone", "")),
 			"text": String(row.get("text", "")),
-			"value": float(row.get("progress", 0.0)),
+			"value": float(row.get("engaged_share", 0.0)),
 			"cell": cell,
-			"color": UITokens.DOSSIER_OXBLOOD if float(row.get("progress", 0.0)) > 0.001
+			"color": UITokens.DOSSIER_OXBLOOD if float(row.get("engaged_share", 0.0)) > 0.0
 				else UITokens.DOSSIER_SLATE,
 		})
 	var engagement := _as_dict(card.get("engagement"))

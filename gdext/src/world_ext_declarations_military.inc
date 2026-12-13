@@ -24,7 +24,7 @@
     godot::Array get_military_armies(int64_t country) const;
     godot::Dictionary get_military_army(int64_t army);
     godot::Dictionary get_military_cell_snapshot(int64_t cell, int64_t observer) const;
-    godot::Dictionary get_military_render_snapshot(int64_t after_revision);
+    godot::Dictionary get_military_render_snapshot(int64_t after_revision, int64_t observer_slot = -1);
     // Render selection: the snapshot returns this army's area / path cells.
     godot::Dictionary set_military_render_selection(int64_t army);
     godot::Dictionary get_military_control_snapshot() const;

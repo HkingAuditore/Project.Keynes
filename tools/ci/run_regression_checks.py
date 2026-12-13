@@ -86,6 +86,28 @@ TESTS = (
     "tests/runtime/runtime_inline_budget_admission_test.gd",
     "tests/runtime/runtime_executor_boundary_test.gd",
     "tests/runtime/runtime_review_military_test.gd",
+    "tests/runtime/military_front_publication_test.gd",
+    "tests/runtime/military_atomic_publication_test.gd",
+    "tests/runtime/military_corps_batch_test.gd",
+    "tests/runtime/military_corps_personnel_test.gd",
+    "tests/runtime/military_early_start_test.gd",
+    "tests/runtime/military_postwar_accounts_test.gd",
+    "tests/military/military_supply_catalog_test.gd",
+    "tests/runtime/military_era_progression_test.gd",
+    "tests/runtime/military_ai_fiscal_test.gd",
+    "tests/runtime/military_ai_muster_test.gd",
+    "tests/military/military_campaign_summary_test.gd",
+    "tests/economy/military_deferred_cash_conservation_test.gd",
+    "tests/military/army_personnel_lane_admission_test.gd",
+    "tests/military/military_map_pick_test.gd",
+    "tests/military/military_marker_layout_test.gd",
+    "tests/military/military_layout_refresh_test.gd",
+    "tests/military/military_token_nameplate_layout_test.gd",
+    "tests/military/military_corps_digest_test.gd",
+    "tests/military/military_corps_member_dossier_test.gd",
+    "tests/military/military_front_command_destination_test.gd",
+    "tests/military/military_workspace_routes_test.gd",
+    "tests/military/military_frame_consistency_test.gd",
     "tests/runtime/runtime_review_research_test.gd",
     "tests/runtime/runtime_review_colonization_test.gd",
     "tests/runtime/vision_observation_capacity_test.gd",
@@ -188,6 +210,7 @@ TESTS = (
     "tests/ui/military_cell_names_test.gd",
     "tests/ui/gm_panel_runtime_test.gd",
     "tests/runtime/runtime_country_parity_test.gd",
+    "tests/runtime/country_neutral_release_order_test.gd",
     "tests/country/tax_group_map_test.gd",
     "tests/ideology/ideology_class_satisfaction_gate_test.gd",
     "tests/game/web_daily_fallback_test.gd",
@@ -433,9 +456,8 @@ def main() -> int:
         print("\n".join("unexpected test artifact: " + name for name in artifacts))
         passed = False
     if args.military_fiscal_probe:
-        passed = run_check(args.godot, "military_fiscal_semantics_test",
-                           ["--script", "res://tests/runtime/military_fiscal_semantics_test.gd",
-                            "--", f"--native-probe={args.military_fiscal_probe.resolve()}"], logs) and passed
+        passed = tool("military_fiscal", "check_military_continuation.py",
+                      "--military-fiscal-probe", str(args.military_fiscal_probe.resolve())) and passed
     if args.roundtrip:
         with tempfile.TemporaryDirectory(prefix="keynes-regression-saves-") as saves:
             passed = run_check(args.godot, "game_save_roundtrip", [], logs,

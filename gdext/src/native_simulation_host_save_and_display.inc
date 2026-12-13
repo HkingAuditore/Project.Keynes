@@ -21,6 +21,8 @@
     std::shared_ptr<const RuntimeSaveBundle> _save_bundle;
     RuntimeSaveBundle _pending_restore_bundle;
     bool _has_pending_restore = false;
+    // Derived from the candidate EQC1, discarded before the worker starts.
+    std::map<uint64_t, RuntimeEconomyPodCommand> _restore_economy_orders;
     // Accepted world backlog; the active executor has exclusive access.
     std::vector<RuntimeCommandPacket> _executor_pending_commands;
     std::shared_ptr<const RuntimeEnvironmentSnapshot> _executor_day_environment;

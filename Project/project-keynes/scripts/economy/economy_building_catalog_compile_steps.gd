@@ -269,9 +269,9 @@ static func compile(context,
 		# Military v1 (design §5.2/§5.3): a state-owned lot carries an authored
 		# role; every other kind must leave it at `none`.
 		var state_role_id := String(profile.state_role).strip_edges()
-		if state_role_id not in ["none", "barracks", "fortification", "war_college"]:
+		if state_role_id not in ["none", "barracks", "fortification", "war_college", "supply_warehouse", "transport_hub", "supply_station"]:
 			return {"ok": false, "reason": "invalid building state role: %s" % stable_id}
-		var state_role := ["none", "barracks", "fortification", "war_college"].find(
+		var state_role := ["none", "barracks", "fortification", "war_college", "supply_warehouse", "transport_hub", "supply_station"].find(
 			state_role_id)
 		if building_kind == "state" and state_role <= 0:
 			return {"ok": false, "reason": "state building requires a state role: %s" % stable_id}

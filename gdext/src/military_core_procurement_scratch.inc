@@ -10,8 +10,8 @@
 //
 // Four linear passes (none is O(cells) or O(markets x demanders)):
 //   1. DEMAND  - garrison cells holding lots, army slots and training orders
-//      are inspected once. Only holders BELOW the reorder point (< 5 days of
-//      stock against a 10-day target) take part; each writes one entry per need
+//      are inspected once. Only holders BELOW the reorder point (below half the
+//      selected national reserve target) take part; each writes one entry per need
 //      class whose stock is short.
 //   2. WANT    - per entry, the market rows of its 19-cell rings (owned and
 //      controlled cells only) are collected and put in (price per need unit,
@@ -44,6 +44,8 @@ struct DemandEntry {
     int32_t min_quality = 0;
     uint8_t core = 0;
     int64_t want = 0;           // need units (equipment: GOODS_SCALE)
+    int64_t local_limit = INT64_MAX;
+    int64_t local_gap() const { return std::max<int64_t>(0, std::min(want, local_limit) - sourced); }
     int64_t sourced = 0;
     int64_t in_flight = 0;
     int32_t reach_begin = 0;
@@ -60,7 +62,8 @@ struct DemandEntry {
 struct Take {
     int32_t entry = -1;
     int32_t row = -1;
-    int64_t units = 0;          // need units (equipment: GOODS_SCALE)
+    int64_t goods = 0;
+    int64_t wallet = 0;
 };
 // One demander of the day.
 struct Demander {
@@ -71,7 +74,7 @@ struct Demander {
     uint8_t in_combat = 0;
     int32_t entry_begin = 0;
     int32_t entry_count = 0;
-    int64_t want[MILITARY_MAX_SUPPLY_CLASSES] = {};   // 10-day target, need units
+    int64_t want[MILITARY_MAX_SUPPLY_CLASSES] = {};   // policy target, need units
     int64_t held[MILITARY_MAX_SUPPLY_CLASSES] = {};   // need units in stock
     uint64_t equip_covered = 0;                       // equipment categories held
 };
@@ -124,6 +127,11 @@ uint8_t equipment_quality_priority(const MilitaryCatalog &catalog,
                                    const DemandEntry &entry, int32_t good) {
     if (entry.cls >= 0) return 0;
     return equip_good_quality(catalog, good) < entry.min_quality ? 1 : 0;
+}
+// Match economy goods_cost (round up), including goods costing less than one coin.
+int64_t procurement_wallet(int64_t goods, int64_t price) {
+    const auto scale = MILITARY_GOODS_SCALE;
+    return mul_div(goods, price, scale) + ((goods % scale) * (price % scale) % scale != 0);
 }
 int64_t class_units_of(int64_t goods, int32_t yield_q16) {
     if (goods <= 0) return 0;

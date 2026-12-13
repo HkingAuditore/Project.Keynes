@@ -1,3 +1,4 @@
+#include "runtime_economy_ack_contract.h"
 #include "economy_cost_probe.h"
 #include "economy_runtime.h"
 #include "economy_hash.h"
@@ -371,6 +372,12 @@ NativeEconomyRuntime::Command NativeEconomyRuntime::command_from_pod(
         (pod.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ||
          pod.opcode == COMMAND_MILITARY_PURCHASE))
         cmd.sequence = static_cast<int64_t>(pod.request_id);
+    if (pod.opcode == COMMAND_MILITARY_CONVERT_COHORT)
+        cmd.sequence = static_cast<int64_t>(pod.request_id);
+    // Negative sequences reserve a separate namespace for POD personnel moves.
+    // Adding the request to INT64_MIN preserves FIFO when structural rows sort.
+    if (economy_tagged_personnel(pod))
+        cmd.sequence = INT64_MIN + static_cast<int64_t>(pod.request_id);
     cmd.submit_order = pod.submit_order;
     cmd.effective_day = _epoch_active ? _sample_day : _current_day.get();
     if (cmd.effective_day < 0) cmd.effective_day = 0;
@@ -378,14 +385,14 @@ NativeEconomyRuntime::Command NativeEconomyRuntime::command_from_pod(
 }
 
 bool NativeEconomyRuntime::apply_pod_command(
-        const RuntimeEconomyPodCommand &pod, std::string &error) {
+        const RuntimeEconomyPodCommand &pod, std::string &error, int64_t *payroll_paid) {
     error.clear();
     if (pod.opcode == COMMAND_BUILD_CANAL && pod.payload0 == 0) {
         error = "economy_command_build_canal_token_missing";
         return false;
     }
     const Command cmd = command_from_pod(pod);
-    return apply_command(cmd, error);
+    return apply_command(cmd, error, payroll_paid);
 }
 
 bool NativeEconomyRuntime::sync_owned_columns_to_production(

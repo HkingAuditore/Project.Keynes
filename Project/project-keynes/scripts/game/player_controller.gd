@@ -129,16 +129,26 @@ const COMMAND_MILITARY_TRAIN = PlayerCommandValidation.COMMAND_MILITARY_TRAIN
 const COMMAND_MILITARY_STATE_BUILD = PlayerCommandValidation.COMMAND_MILITARY_STATE_BUILD
 const COMMAND_MILITARY_STATE_DEMOLISH = PlayerCommandValidation.COMMAND_MILITARY_STATE_DEMOLISH
 const COMMAND_MILITARY_WAGE = PlayerCommandValidation.COMMAND_MILITARY_WAGE
+const COMMAND_MILITARY_RESERVE = PlayerCommandValidation.COMMAND_MILITARY_RESERVE
+const COMMAND_MILITARY_MOBILIZATION = PlayerCommandValidation.COMMAND_MILITARY_MOBILIZATION
+const COMMAND_MILITARY_TRANSPORT = PlayerCommandValidation.COMMAND_MILITARY_TRANSPORT
 const COMMAND_MILITARY_PROCUREMENT = PlayerCommandValidation.COMMAND_MILITARY_PROCUREMENT
 const COMMAND_MILITARY_BUDGET = PlayerCommandValidation.COMMAND_MILITARY_BUDGET
-const COMMAND_MILITARY_ARMY_CREATE = PlayerCommandValidation.COMMAND_MILITARY_ARMY_CREATE
+const COMMAND_MILITARY_CORPS_CREATE = PlayerCommandValidation.COMMAND_MILITARY_CORPS_CREATE
+const COMMAND_MILITARY_CORPS_TEMPLATE = PlayerCommandValidation.COMMAND_MILITARY_CORPS_TEMPLATE
+const COMMAND_MILITARY_CORPS_APPLY_TEMPLATE = PlayerCommandValidation.COMMAND_MILITARY_CORPS_APPLY_TEMPLATE
+const COMMAND_MILITARY_CORPS_DEPLOY_BATCH = PlayerCommandValidation.COMMAND_MILITARY_CORPS_DEPLOY_BATCH
+const COMMAND_MILITARY_CORPS_EDIT = PlayerCommandValidation.COMMAND_MILITARY_CORPS_EDIT
+const COMMAND_MILITARY_CORPS_REMOVE = PlayerCommandValidation.COMMAND_MILITARY_CORPS_REMOVE
+const COMMAND_MILITARY_CORPS_ASSIGN_FRONT = PlayerCommandValidation.COMMAND_MILITARY_CORPS_ASSIGN_FRONT
+const COMMAND_MILITARY_CORPS_RECALL = PlayerCommandValidation.COMMAND_MILITARY_CORPS_RECALL
+const COMMAND_MILITARY_FRONT_SET_ORDER = PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_ORDER
+const COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY = PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY
+const COMMAND_MILITARY_FRONT_SET_OBJECTIVE = PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_OBJECTIVE
+const COMMAND_MILITARY_SCOUT_CREATE = PlayerCommandValidation.COMMAND_MILITARY_SCOUT_CREATE
 const COMMAND_MILITARY_ARMY_STATION = PlayerCommandValidation.COMMAND_MILITARY_ARMY_STATION
-const COMMAND_MILITARY_ARMY_MOVE = PlayerCommandValidation.COMMAND_MILITARY_ARMY_MOVE
-const COMMAND_MILITARY_AREA_CONTROL = PlayerCommandValidation.COMMAND_MILITARY_AREA_CONTROL
 const COMMAND_MILITARY_ARMY_EXPLORE = PlayerCommandValidation.COMMAND_MILITARY_ARMY_EXPLORE
 const COMMAND_MILITARY_ARMY_STOP = PlayerCommandValidation.COMMAND_MILITARY_ARMY_STOP
-const COMMAND_MILITARY_ARMY_STANCE = PlayerCommandValidation.COMMAND_MILITARY_ARMY_STANCE
-const COMMAND_MILITARY_ARMY_DISBAND = PlayerCommandValidation.COMMAND_MILITARY_ARMY_DISBAND
 const COMMAND_MILITARY_WAR_DECLARE = PlayerCommandValidation.COMMAND_MILITARY_WAR_DECLARE
 const COMMAND_MILITARY_PEACE_PROPOSE = PlayerCommandValidation.COMMAND_MILITARY_PEACE_PROPOSE
 const COMMAND_MILITARY_PEACE_RESPOND = PlayerCommandValidation.COMMAND_MILITARY_PEACE_RESPOND
@@ -358,9 +368,6 @@ func _on_tile_tapped(world_pos: Vector2) -> void:
 	WorldInput._on_tile_tapped(self, world_pos)
 
 
-func _on_tile_right_tapped(world_pos: Vector2) -> void:
-	WorldInput._on_tile_right_tapped(self, world_pos)
-
 
 ## 军务档案拾取入口：命中部队/战线时打开右栏档案并返回 true（本次点击不再选格）。
 ## 拾取本身在图层里完成（token / front 各自拥有几何），这里只转发与接线。
@@ -475,20 +482,7 @@ static func is_milestone_technology(technology_id: StringName) -> bool:
 
 
 static func _confirmation_error_message(reason: String) -> String:
-	match reason:
-		"era_reward_offer_generation_stale":
-			return "这组时代奖励已过期，请查看当前候选。"
-		"era_reward_choice_invalid":
-			return "这个时代奖励选项无效。"
-		"family_founding_offer_missing", "family_founding_offer_stale":
-			return "这组家族候选已过期，请查看当前候选。"
-		"family_founding_offer_already_chosen":
-			return "这组家族候选已经选择。"
-		"family_founding_offer_not_player":
-			return "只能选择本国地块的家族候选。"
-		"family_founding_choice_invalid":
-			return "这个家族扶持选项无效。"
-	return reason
+	return PlayerCommandValidation._confirmation_error_message(reason)
 
 
 func _tax_item_exists(facade, kind: int, item_id: StringName) -> bool:

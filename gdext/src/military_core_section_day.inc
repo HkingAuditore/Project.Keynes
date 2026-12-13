@@ -61,7 +61,16 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     const size_t intents_before = intents.size();
     _attrition_intents.clear();
     // Mirror the committed view for cold queries and the AI agenda.
+    if (!_wars.empty() && _last_digest.cell_owner_slot != view.cell_owner_slot) _front_recompute = 1;
+    for (size_t i = 0; i < _policies.size() && i < view.country_tax_received.size() && i < view.country_handle.size(); ++i) {
+        const auto value = _policy_handle[i] && _policy_handle[i] == view.country_handle[i] ? view.country_tax_received[i] : -1;
+        view.country_annual_revenue[i] = _policies[i].observe_tax(value, day);
+    }
     _last_digest = view;
+    _corps.erase(std::remove_if(_corps.begin(), _corps.end(), [&](const MilitaryCorps &row) {
+        const int32_t owner = country_slot_for_handle(row.country);
+        return owner < 0 || size_t(owner) >= view.country_handle.size() || view.country_handle[owner] != row.country;
+    }), _corps.end());
     // The state building cache is a derived read of the economy ledger, so it
     // is rebuilt before anything downstream (posts, upkeep, training speed,
     // fortification strength, the AI's barracks planner) consults it
@@ -69,6 +78,13 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     refresh_state_building_cache(view);
     _country_annual_revenue.assign(view.country_annual_revenue.begin(), view.country_annual_revenue.end());
     _country_era.assign(view.country_era.begin(), view.country_era.end());
+    // A new era changes militia strength without moving a single lot. Refresh
+    // advanced rosters at the same boundary on a live day and after cold load;
+    // never infer a transition from a non-persisted previous digest.
+    if (std::any_of(_country_era.begin(), _country_era.end(), [](int era) { return era > 0; })) {
+        for (size_t i = 0; i < _armies.active.size(); ++i)
+            if (_armies.active[i] && militia_era(_armies.owner_slot[i]) > 0) refresh_army_cache(int32_t(i));
+    }
     _cell_owner_dirty.assign((size_t)view.cell_owner_slot.size(), 0);
     double *stage = g_stage_ms;
     for (int32_t i = 0; i < MILITARY_STAGE_COUNT; ++i) stage[i] = 0.0;
@@ -81,9 +97,43 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     // Reconcile against the committed Economy view before applying today's
     // commands.  In particular, an army.create must board the post-reconcile
     // garrison lots after natural Economy-side deaths have been observed.
+    // Attribute receipts before returns or command processing retire their handles.
+    std::map<uint64_t, MilitaryCorps *> payees;
+    for (auto &group : _corps) {
+        auto &h = group.history;
+        h.erase(h.begin(), std::lower_bound(h.begin(), h.end(), day - 29,
+            [](const auto &entry, int64_t from) { return entry.day < from; }));
+        for (const auto *list : {&group.armies, &group.incoming})
+            for (auto handle : *list) payees.emplace(handle, &group);
+    }
+    for (const auto &r : receipts) {
+        if (r.ok && r.country_handle && r.committed_count > 0 &&
+            (r.kind == MILITARY_INTENT_ENLIST || r.kind == MILITARY_INTENT_LEVY || r.kind == MILITARY_INTENT_DISCHARGE)) {
+            auto &row = _report.personnel[r.country_handle];
+            MilitaryCampaignAccount::credit(r.kind == MILITARY_INTENT_DISCHARGE ? row.discharged : row.recruited,
+                                            r.committed_count);
+        }
+        if (r.kind != MILITARY_INTENT_ARMY_PAY || !r.ok || r.committed_amount <= 0) continue;
+        const auto owner = payees.find(r.source_id);
+        if (owner != payees.end() && owner->second->country == r.country_handle)
+            MilitaryCampaignAccount::credit(owner->second->sample(day).payroll, r.committed_amount);
+    }
     reconcile_receipts(receipts);
+    allocate_campaign_expenses(true);
     reconcile_soldier_roster(view);
-    apply_due_commands(day);    for (MilitaryCellState &st : _cell_states) for (int32_t k = 0; k < 3; ++k) {   // A3: finish state builds
+    // Same-day declaration and mobilization use yesterday's posture as baseline.
+    for (auto &p : _policies) if (!p.wartime) p.prewar_mobilization = p.mobilization;
+    apply_due_commands(day);
+    for (size_t i = 0; i < _policies.size(); ++i) {
+        auto &p = _policies[i];
+        if (country_at_war(int32_t(i))) { p.wartime = 1; continue; }
+        if (p.wartime) {
+            if (p.mobilization > p.prewar_mobilization) p.demobilizing = 1;
+            p.mobilization = p.prewar_mobilization;
+        }
+        p.wartime = p.prewar_mobilization = 0;
+    }
+    for (MilitaryCellState &st : _cell_states) for (int32_t k = 0; k < 3; ++k) {   // A3: finish state builds
         const int32_t b = st.construction_building[k];
         if (b < 0 || st.construction_done_day[k] > day || (size_t)b >= _catalog.state_buildings.size()) continue;
         // No cache increment: the economy ledger owns the count (requirement
@@ -111,33 +161,35 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     lap(4);
     run_training(view);
     lap(5);
+    // A sealed order names the published front, not a particular hex. Resolve
+    // the successor after command application but before spending movement.
+    // The usual post-battle sync still picks up same-day control changes.
+    // Restores invalidate the geometry cache. Grace expiry must happen at
+    // the same stage on a live day even if no other ownership changed.
+    if (!_fronts.empty() && (_front_recompute || std::any_of(_fronts.begin(), _fronts.end(),
+            [day](const auto &f) { return f.last_contact < day - 1; }))) {
+        const bool fighting = std::any_of(_wars.begin(), _wars.end(), [](const auto &war) { return war.active; });
+        sync_fronts(view, fighting);
+    }
+    run_corps_reinforcement(view);
+    intents.insert(intents.end(), _lane_intents.begin(), _lane_intents.end());
+    _lane_intents.clear();
     run_reinforcement(view);
     lap(6);
     // Exploration plans after today's commands land and before movement, using
     // the frozen explored snapshot the host pushed on the day boundary.
     prepare_exploration_day(view);
+    FrontJournal journal(*this, intents.size());
     run_movement(view);
     lap(7);
     // Soldier losses from harsh-environment attrition drain into the batch.
     for (const MilitaryIntent &row : _attrition_intents) intents.push_back(row);
     _attrition_intents.clear();
-    // State building requests become economy construction orders in the bridge.
-    // `MCMD_STATE_BUILD` no longer settles anything itself, so a request that
-    // the treasury cannot pay for simply never turns into a lot.
-    for (const StateBuildRequest &request : _build_requests) {
-        if (request.country == 0 || request.cell < 0 || request.building < 0) continue;
-        MilitaryIntent intent;
-        intent.kind = MILITARY_INTENT_STATE_BUILD;
-        intent.cell = request.cell;
-        intent.country_a = request.country;
-        intent.count = request.building;
-        intent.source_id = 0x5354415445ull;   // "STATE"
-        intents.push_back(intent);
-    }
-    _build_requests.clear();
     run_area_missions(view);
     lap(8);
+    const auto engagement_begin = intents.size();
     run_engagements(view, intents);
+    journal.settle(*this, intents, engagement_begin);
     lap(9);
     run_wars_prepared(view, intents);
     // Battles can open or close; resume only tasks whose army is no longer
@@ -162,13 +214,15 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     } // Return parked capacities and end the borrowed view before later passes.
     lap(14);
     update_morale_org(view);
+    journal.finish(*this);
+    allocate_campaign_expenses(false);
     lap(15);
     // Payroll already ran at the top of the day (design S4-1); the lap stays so
     // the stage index/name table keeps its shape for the perf log.
     lap(16);
     run_reparations(view, intents);
     lap(17);
-    if (ai_decision_due(day)) run_country_ai(view);
+    if (ai_decision_due(day)) run_country_ai(view, intents);
     lap(18);
 
     if (cells > 0) _control_revision += 0;   // bumped by whoever mutates control
@@ -226,6 +280,8 @@ bool MilitaryCore::should_run(int64_t day) const {
     // otherwise the maintenance pass never runs and the orders never settle.
     if (!_maint_rows.empty() || !_purchase_orders.empty()) return true;
     if (has_exploration_work(day)) return true;
+    for (const auto &group : _corps)
+        if (!group.history.empty() && day - group.history.front().day >= 30) return true;
     const bool upkeep_day = (day % kUpkeepPeriod) == 0;
     const bool recruit_day = (day % kRecruitCheckPeriod) == 0;
     for (int32_t slot = 0; slot < (int32_t)_armies.active.size(); ++slot) {
@@ -255,6 +311,9 @@ bool MilitaryCore::should_run(int64_t day) const {
     for (size_t slot = 0; slot < _policies.size(); ++slot) {
         if (_policy_handle[slot] == 0) continue;
         const MilitaryCountryPolicy &p = _policies[slot];
+        // Expire expenses on calendar days, including the last month after discharge.
+        for (const auto &paid : p.paid)
+            if (paid.payroll || paid.procurement || paid.upkeep) return true;
         if (p.effective_target > 0 || p.target_value > 0) return true;
         if (recruit_day) return true;
         if (upkeep_day && !_cell_states.empty()) return true;

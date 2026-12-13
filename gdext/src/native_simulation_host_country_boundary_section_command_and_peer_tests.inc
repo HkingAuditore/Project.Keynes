@@ -25,6 +25,35 @@ bool NativeSimulationHost::country_command_receipt_self_test(
     probe._country_pod_configured.store(true, std::memory_order_release);
     probe._country_worker_session_epoch = 1;
 
+    // Execute the real two-owner transaction in a disposable authority, not
+    // against the game or a mock peer. The 7 wage is included in the 36 estate.
+    {
+        auto fixture = *snapshot;
+        uint32_t slot = 0;
+        while (slot < fixture.country_count && !fixture.country_active[slot]) ++slot;
+        if (slot == fixture.country_count) { error = "formation_estate_country_missing"; return false; }
+        const auto owner = (uint64_t(fixture.country_generation[slot]) << 32) | slot;
+        fixture.country_cash[slot] = 100;
+        auto host = std::make_unique<NativeSimulationHost>();
+        host->_country_pod_catalog = _country_pod_catalog;
+        if (!host->_country_pod_authority.bootstrap(fixture, host->_country_pod_catalog, error)) return false;
+        host->_country_pod_configured.store(true, std::memory_order_release);
+        host->_country_worker_session_epoch = 2;
+        const RuntimeExecutionContext execution(host.get(), runtime_domain_mask(RuntimeDomainId::COUNTRY) |
+            runtime_domain_mask(RuntimeDomainId::ECONOMY));
+        auto country = std::make_unique<NativeCountryRuntime>();
+        auto economy = std::make_unique<NativeEconomyRuntime>();
+        economy->attach_country_runtime(country.get());
+        economy->attach_simulation_host(host.get());
+        economy->open_all_d7_operation_gates();
+        if (!EconomyTargetSelectorTests::run_formation_estate(*economy, owner, error)) return false;
+        fixture.country_cash[slot] = 129;
+        if (host->_country_pod_authority.borrow_state()->country_cash != fixture.country_cash) {
+            error = "formation_estate_country_balance_mismatch";
+            return false;
+        }
+    }
+
     RuntimeCountryCommand valid_command;
     valid_command.request_id = 9901;
     valid_command.producer_id = 0;

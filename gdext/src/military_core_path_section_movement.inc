@@ -101,15 +101,10 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
         // Supply/org penalties scale today's gained move points, not previously
         // banked progress (decaying the accumulator would asymptotically trap
         // low-supply armies below multi-day terrain step costs).
-        const int64_t speed_stat = stat_q16(digest, owner, MSTAT_SPEED);
-        int64_t daily_mp = mul_div((int64_t)a.cached_speed_q16[s], speed_stat, MILITARY_Q16);
-        if (a.supply_ratio_q16[s] < (MILITARY_Q16 / 2)) daily_mp = mul_div(daily_mp, 4, 5);           // supply x0.8
-        if (a.organization_q16[s] < (MILITARY_Q16 * 3 / 10)) daily_mp = mul_div(daily_mp, 7, 10);     // org x0.7
-        int64_t mp = a.move_points_q16[s] + daily_mp;
-        const int64_t mp_cap = (int64_t)MILITARY_Q16 * 32;
-        if (mp > mp_cap) mp = mp_cap;
+        int64_t mp = std::min(kMovePointCap, a.move_points_q16[s] + daily_move_budget(a, s, digest));
         const bool engaged = a.engagement[s] >= 0;
         const bool exploring = exploration_is_live_for_army(slot);
+        const auto exit = exploring || engaged ? -1 : withdrawal_partner(*this, slot, a.target_cell[s], digest);
         bool repathed_today = false;
         while (a.path_cursor[s] < a.path_len[s]) {
             const int32_t idx = a.path_offset[s] + a.path_cursor[s];
@@ -127,7 +122,8 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 a.move_points_q16[s] = 0;
                 break;
             }
-            const int32_t cost = step_cost_q16(cur, next, owner, digest);
+            const bool leaving = withdrawal_step(*this, cur, next, exit, digest);
+            const int32_t cost = step_cost_q16(cur, next, leaving ? -1 : owner, digest);
             if (cost < 0) {
                 // Route became blocked (border change, truce, seasonal flood/glacier).
                 // Attempt one deterministic repath around the obstacle; if unreachable,
@@ -135,7 +131,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 if (!repathed_today && a.target_cell[s] >= 0 && a.target_cell[s] != cur) {
                     repathed_today = true;
                     std::vector<int32_t> replanned;
-                    if (find_path(slot, a.target_cell[s], digest, replanned) && !replanned.empty()) {
+                    if (find_path(slot, a.target_cell[s], digest, replanned, exit >= 0) && !replanned.empty()) {
                         const int32_t off = (int32_t)_path_cells.size();
                         _path_cells.insert(_path_cells.end(), replanned.begin(), replanned.end());
                         a.path_offset[s] = off;
@@ -160,14 +156,20 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
             // stepping in; the army halts on the border. Water carries no land
             // engagement (design §7.4: a seaborne army never fights on the way),
             // so a sea cell is entered whatever its nominal owner.
-            if (!cell_is_water(_terrain, next)) {
+            if (!leaving && !cell_is_water(_terrain, next)) {
                 const int32_t owner_next = (size_t)next < digest.cell_owner_slot.size()
                                                ? digest.cell_owner_slot[(size_t)next]
                                                : -1;
                 const int32_t ctrl_next = controller_of(next);
                 const int32_t effective = ctrl_next >= 0 ? ctrl_next : owner_next;
                 if (effective >= 0 && effective != owner) {
-                    int32_t defender = has_hostile_adjacent_army(next, owner) ? effective : effective;
+                    if (corps_member(army_handle(slot)) && (a.target_cell[s] != next ||
+                        (a.stance[s] != MILITARY_STANCE_ADVANCE && a.stance[s] != MILITARY_STANCE_ASSAULT))) {
+                        a.path_cursor[s] = a.path_len[s];
+                        a.target_cell[s] = -1;
+                        break;
+                    }
+                    const int32_t defender = effective;
                     open_engagement(cur, next, slot, defender);
                     a.path_cursor[s] = a.path_len[s];
                     if (exploration_row_for_army(slot) >= 0) {
@@ -176,7 +178,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                         // planned phase instead of silently becoming a manual
                         // idle formation.
                         pause_exploration_for_battle(slot);
-                    } else {
+                    } else if (a.area_id[s] < 0) {
                         a.mission[s] = (uint8_t)MILITARY_MISSION_NONE;
                     }
                     mp = 0;
@@ -245,11 +247,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
         if (loss <= 0) continue;
         const int64_t removed = lot_remove_casualties((uint8_t)MILITARY_LOT_ARMY, slot, loss);
         if (removed <= 0) continue;
-        // Harsh-environment deaths (army-personnel contract §2.1): the formation's
-        // people live in an Economy lane row, so the loss is released to the cell
-        // the formation died in (opcode 31) and booked there as a casualty in the
-        // same D+1 batch. A casualty row alone would target the home cell's
-        // soldier cohort, which these men are not part of any more.
+        // Attrition removes people directly from the formation's lane.
         emit_army_personnel_loss(slot, cell, removed, removed, _attrition_intents);
         refresh_army_cache(slot);
     }

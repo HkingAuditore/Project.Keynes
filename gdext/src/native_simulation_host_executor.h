@@ -142,7 +142,8 @@
     void publish_country_command_terminals(
             const std::vector<RuntimeCountryCommand> &commands,
             CountryCommandReceiptCode code, uint64_t generation,
-            const char *reason, bool include_superseded_ai = false);
+            const char *reason, bool include_superseded_ai = false,
+            const RuntimeCountryPodPlan *settled = nullptr);
     void retire_country_ai_ingress(const std::vector<RuntimeCommandPacket> &packets);
     bool try_freeze_command_inputs(int64_t day);
     void drain_command_inbox(std::vector<RuntimeCommandPacket> &out) {

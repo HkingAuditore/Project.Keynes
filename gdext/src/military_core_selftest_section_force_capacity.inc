@@ -104,9 +104,11 @@ bool test_convoy_escort_scale(const MilitaryTerrainInput &t, std::string &report
         }
         const size_t cells = (size_t)core.terrain().cell_count;
         core._cell_controller.assign(cells, 0);
+        core._threat_stamp.assign(cells, core._stamp);
         core._threat.assign(cells, 13107);      // threat > 0 on every hop
         core._guard.assign(cells, 0);
-        core._threat_owner.assign(cells, 0);    // no interceptor army: goods just vanish
+        core._threat_owner.assign(cells, 2);
+        core.create_army(1, B);
         core._shipments.clear();
         for (int32_t k = 0; k < 4; ++k) {
             MilitaryShipment s;
@@ -128,7 +130,13 @@ bool test_convoy_escort_scale(const MilitaryTerrainInput &t, std::string &report
         digest.country_stat_q16.assign(3 * MSTAT_COUNT, MILITARY_Q16);
         digest.country_stat_q16[MSTAT_CONVOY_ESCORT] = escort_stat_q16;
         std::vector<MilitaryIntent> out;
+        core._ledger_received = 4;
         core.run_convoys(digest, out);
+        core.reconcile_ledger();
+        const int64_t captured = escort_stat_q16 == MILITARY_Q16 ? 3 : 1;
+        if (core.report().reconcile_delta || core._ledger_intercepted_in != captured ||
+            core._ledger_intercepted_out != captured || core.ledger_transit_total() != 4 - captured ||
+            core.stock_get(MILITARY_LOT_ARMY, 0, 1, 0) != captured) return false;
         // Four hops proves the loop body ran; otherwise "all shipments present"
         // would be misread as "nothing intercepted".
         return core.report().convoys_due == 4 && core.report().convoy_hops == 4;
@@ -143,6 +151,16 @@ bool test_convoy_escort_scale(const MilitaryTerrainInput &t, std::string &report
     ST_CHECK(run(neutral, MILITARY_Q16), "escort 1.0: four convoys each took one hop");
     MilitaryCore scaled;
     ST_CHECK(run(scaled, 98304), "escort 1.5: four convoys each took one hop");
+    ST_CHECK(has_event(neutral, MILITARY_EVENT_CONVOY_INTERCEPTED) &&
+             has_event(scaled, MILITARY_EVENT_CONVOY_INTERCEPTED),
+             "convoy event caps are independent across worlds on one thread");
+    MilitaryWorldDigest peaceful = make_digest(t);
+    neutral._armies.cached_attack_q16[0] = MILITARY_Q16;
+    neutral.build_threat_fields(peaceful);
+    ST_CHECK(neutral._threat[B] == 0, "a neutral formation cannot intercept supplies");
+    neutral._cell_controller[B] = 1;
+    neutral.build_threat_fields(peaceful);
+    ST_CHECK(neutral._threat[B] == 0 && neutral._guard[B] > 0, "own presence guards instead of intercepting");
     // 1.0 -> risk 16384: 13106 / 13107 / 16383 intercepted, 16384 survives.
     ST_CHECK(!survived(neutral, ids[0]) && !survived(neutral, ids[1]) &&
                  !survived(neutral, ids[2]) && survived(neutral, ids[3]),

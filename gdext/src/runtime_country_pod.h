@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,7 @@ struct RuntimeCountryPodPlan {
     RuntimeDomainHeader header{};
     RuntimeCountryPodSnapshot next_state{};
     std::vector<RuntimeCountryCommand> commands;
+    std::map<uint64_t, int64_t> transferred; // plan-local until command commit
     std::vector<RuntimeCountryCommand> rejected_cell_taxes, rejected_territory_transfers;
     std::vector<RejectedAdminDistrictCommand> rejected_admin_districts;
     std::vector<RuntimeCommandReceipt> receipts;

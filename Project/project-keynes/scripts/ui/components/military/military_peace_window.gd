@@ -191,7 +191,10 @@ func open(war_id: int, model: Dictionary) -> void:
 	_war_id = int(war_id)
 	_model = model if model != null else {}
 	_pvm.configure(_model)
-	_draft = PeaceViewModelScript.empty_draft()
+	_draft = _pvm.opening_draft(_war_id)
+	_lump_amount.set_value_no_signal(_draft.amount)
+	_install_amount.set_value_no_signal(_draft.install_amount)
+	_install_count.set_value_no_signal(_draft.install_count)
 	_data = {}
 	_submitted_day = -1
 	_cooldown_until = -1
@@ -215,6 +218,11 @@ func refresh_model(model: Dictionary) -> void:
 	_pvm.configure(_model)
 	var now := Time.get_ticks_msec()
 	if now - _last_refresh_ms < REFRESH_INTERVAL_MSEC:
+		# The old stamp must stop authorizing submission before the deferred repaint.
+		var quote: Dictionary = _data.get("terms", {})
+		if (quote.get("ok", false) or quote.get("pending", false)) and not _pvm.quote_matches(quote, _war_id, _draft):
+			_data.terms = {"ok": false, "reason": "战况更新中。"}
+			_fill_readout(_data)
 		if not _refresh_pending:
 			_refresh_pending = true
 			_refresh_timer.start(
@@ -409,15 +417,21 @@ func _layout() -> void:
 # ── refresh ──────────────────────────────────────────────────────────────
 
 func _flush_pending_refresh() -> void:
-	if not _refresh_pending:
+	_refresh_timer.stop()
+	if not visible or not _ready_done:
 		return
-	_refresh_pending = false
-	_refresh_now()
+	if _refresh_pending:
+		_refresh_now()
+	elif _data.get("terms", {}).get("pending", false):
+		_data.terms = _pvm.poll_quote(_war_id, _draft)
+		_fill_readout(_data)
 
 
 func _refresh_now() -> void:
 	if not visible or not _ready_done:
 		return
+	_refresh_pending = false
+	_refresh_timer.stop()
 	_last_refresh_ms = Time.get_ticks_msec()
 	_layout()
 	var data: Dictionary = _pvm.peace_model(_war_id, _draft)
@@ -515,23 +529,26 @@ func _cede_caption_text(cession: Dictionary) -> String:
 
 func _fill_readout(data: Dictionary) -> void:
 	var terms: Dictionary = data.get("terms", {})
-	var price := float(terms.get("price", 0.0))
 	var band := int(terms.get("band", -1))
-	var estimated := bool(terms.get("estimated", false))
-	_terms_price.text = "条款总价 %s 分%s" % [_compact(price), "（估算）" if estimated else ""]
-	if estimated:
-		_footer_readout.text = "意愿为本地估算"
-	elif float(terms.get("willing", -1.0)) >= 0.0:
-		var willing_v := float(terms.get("willing", 0.0))
+	_footer_readout.text = ""
+	if terms.get("pending", false):
+		_terms_price.text = "条款评估中…"
+		_refresh_timer.start(float(REFRESH_INTERVAL_MSEC) / 1000.0)
+	elif not terms.get("ok", false):
+		_terms_price.text = "条款暂未估价"
+	else:
+		var price := float(terms.price)
+		var willing_v := float(terms.willing)
+		_terms_price.text = "条款总价 %s 分" % _compact(price)
 		var margin := willing_v - price
 		var verdict := "可接受（余 +%s）" % _compact(margin) if margin >= 0.0 \
 			else "尚差 %s 分" % _compact(-margin)
 		_footer_readout.text = "对方意愿 %s vs 条款 %s · %s" % [
 			_compact(willing_v), _compact(price), verdict]
-	else:
-		_footer_readout.text = ""
 	_footer_band.visible = band >= 0
-	if band >= 0:
+	if band < 0:
+		_footer_band.text = ""
+	else:
 		_footer_band.text = MilitaryViewModelScript.BAND_LABELS[band]
 		_footer_band.add_theme_color_override("font_color",
 			[UITokens.DOSSIER_OXBLOOD, UITokens.DOSSIER_BRASS, UITokens.DOSSIER_VERDIGRIS][band])
@@ -540,7 +557,7 @@ func _fill_readout(data: Dictionary) -> void:
 	_submit.tooltip_text = blocked if not blocked.is_empty() else "提交给对方，次日答复"
 	# 禁用原因常显；只接管自己写过的状态文字，避免盖住「递交中 / 冷却」等回执，
 	# 也避免 _set_status() 回写 _status_text 后旧的禁用原因清不掉。
-	if not blocked.is_empty():
+	if not blocked.is_empty() and not terms.get("pending", false):
 		if _status_text.is_empty() or _status_text == _auto_block_text:
 			_auto_block_text = blocked
 			_set_status(blocked, true)
@@ -567,13 +584,18 @@ func _blocked_reason() -> String:
 		return "没有选中的战争。"
 	if not _data.is_empty() and not bool(_data.get("ok", true)):
 		return String(_data.get("reason", "该战争已经结束。"))
+	var terms: Dictionary = _data.get("terms", {})
+	if terms.get("pending", false):
+		return "请等待对方评估条款。"
+	if not terms.get("ok", false):
+		return String(terms.get("reason", "条款暂未估价。"))
+	if not _pvm.quote_matches(terms, _war_id, _draft):
+		return "战况或条款已变化，请重新评估。"
 	var day := _current_day()
 	if _submitted_day >= 0 and day <= _submitted_day:
 		return "今日已递交，次日答复。"
 	if _submitted_day >= 0 and _cooldown_until > day:
 		return "对方已拒绝：%s之后可再次提出。" % WorldClock.date_text_for_day(_cooldown_until)
-	if draft_terms().is_empty():
-		return "先勾选条款（白和平也是一份和约）。"
 	if _controller == null:
 		return "议和命令暂未接通，请稍后重试。"
 	return ""
@@ -680,6 +702,8 @@ func _clear_highlights() -> void:
 # ── submit ───────────────────────────────────────────────────────────────
 
 func _on_submit() -> void:
+	if not visible or _data.get("terms", {}).get("pending", false):
+		return
 	var blocked := _blocked_reason()
 	if not blocked.is_empty():
 		_set_status(blocked, true)
@@ -706,7 +730,7 @@ func _set_status(text: String, danger: bool) -> void:
 
 
 func _current_day() -> int:
-	return int(_model.get("current_day", -1))
+	return int(_data.get("day", _model.get("current_day", -1)))
 
 
 static func _compact(value: float) -> String:

@@ -227,6 +227,7 @@
     initial_commit.from_day = start_day;
     initial_commit.committed_day = start_day;
     initial_commit.state_hash = start_state_hash;
+    initial->military = std::move(_initial_military_frame);
     if (auto vision = latest_vision()) {
         auto tail = std::make_shared<RuntimeDayTail>();
         tail->vision = std::move(vision);

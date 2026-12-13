@@ -140,6 +140,7 @@ func _init() -> void:
 			&"infrastructure.canal.build"))
 	_expect("rejected canal command does not consume unified sequence",
 		int(controller.capture_view_state().get("next_command_sequence", 0)) == 41)
+	_check_military_routes(controller)
 	_expect("player pause action is registered", InputMap.has_action(&"player_pause"))
 	_expect("player cancel action is registered", InputMap.has_action(&"player_cancel"))
 	_expect("player fit action is registered", InputMap.has_action(&"player_fit_view"))
@@ -538,6 +539,31 @@ func _badge_tooltips(row: Node) -> PackedStringArray:
 
 func _code(result: Dictionary) -> String:
 	return String(result.get("code", ""))
+
+
+func _check_military_routes(controller: PlayerController) -> void:
+	var retired := {
+		&"military.army.move": {"army": 1, "cell": 2},
+		&"military.army.area_control": {"army": 1, "cell": 2, "radius": 1},
+		&"military.army.stance": {"army": 1, "stance": 1},
+		&"military.army.disband": {"army": 1},
+	}
+	var before := int(controller.capture_view_state().next_command_sequence)
+	for id in retired:
+		var denied := controller.request_command(id, retired[id])
+		_expect("retired order rejected before session lookup: %s" % id,
+			not PlayerControllerScript.SUPPORTED_COMMANDS.has(id)
+			and not PlayerControllerScript.MILITARY_COMMANDS.has(id)
+			and _code(denied) == "unsupported_command" and denied.get("ok") == false
+			and denied.get("admitted") == false and denied.get("sequence") == -1
+			and not denied.has("effective_day"))
+	_expect("retired orders consume no sequence",
+		int(controller.capture_view_state().next_command_sequence) == before)
+	for op in ["scout.create", "army.explore", "army.stop", "army.station"]:
+		var scout_id := StringName("military." + op)
+		_expect("scout route remains bound: %s" % op,
+			PlayerControllerScript.SUPPORTED_COMMANDS.has(scout_id)
+			and PlayerControllerScript.MILITARY_COMMANDS.get(scout_id) == op)
 
 
 ## 一个只有 `generator()` 的宿主 + 一个只有 `get_military_facade()` 的生成器：

@@ -32,7 +32,7 @@ const SAME_CELL_COLUMNS := [
 ]
 const ENGAGEMENT_COLUMNS := [
 	{"id": "zone", "label": "区域", "expand": true, "min_width": 84.0},
-	{"id": "progress", "label": "进度", "width": 92.0, "kind": "bar"},
+	{"id": "progress", "label": "攻方进度", "width": 112.0, "kind": "bar"},
 	{"id": "attacker", "label": "攻方", "width": 58.0, "optional": true},
 ]
 const FRONT_ARMY_COLUMNS := [
@@ -275,7 +275,7 @@ func set_model(payload: Dictionary) -> void:
 		if _kind == "army":
 			# Always land on an actionable control.  A disabled move button used to
 			# leave the dossier with no focus, which stranded gamepad users.
-			(_move_button if _own and not _move_button.disabled else _locate_button).grab_focus()
+			(_explore_button if _explore_button.visible and not _explore_button.disabled else _locate_button).grab_focus()
 
 
 func clear() -> void:
@@ -360,7 +360,7 @@ func _apply_army(payload: Dictionary) -> void:
 	%Mission.tooltip_text = %Mission.text
 	_stance.select(clampi(int(army.get("stance", 0)), 0, 4))
 	_stance.disabled = not _own or int(army.get("stance", 0)) == 4
-	%StanceRow.visible = _own
+	%StanceRow.visible = false
 	var peers: Array = army.get("peer_stats", [])
 	_peer_stats.visible = not peers.is_empty()
 	if not peers.is_empty():
@@ -459,7 +459,7 @@ func set_order_state(state: Dictionary) -> void:
 		"点选控制中心" if mode == "area" else "点选目标格预览路线")
 	if active and bool(state.get("ready", false)):
 		if mode == "explore":
-			%OrderSummary.text = "半径 %d 格（%d 格）· 探查后自动返程" % [
+			%OrderSummary.text = "半径 %d 格 · 范围 %d 格，返回出发点，不会主动进入他国控制格" % [
 				radius_value, int(state.get("cell_count", 0))]
 		elif mode == "area":
 			%OrderSummary.text = "半径 %d 格 · 控制 %d 格 · 约 %d 日抵达" % [
@@ -468,7 +468,7 @@ func set_order_state(state: Dictionary) -> void:
 			%OrderSummary.text = "预计 %d 日抵达" % int(state.get("days", 0))
 	%CommandHint.theme_type_variation = &"PKDossierCaption"
 	var hint_text := String(state.get("message", "")) if active else (
-		"选任务或右键地图行军" if _own else "")
+		"选择探路范围" if _explore_button.visible else "")
 	%CommandHint.text = hint_text
 	%CommandHint.visible = not hint_text.is_empty()
 	if not active and was_active and _kind == "army" and is_visible_in_tree():

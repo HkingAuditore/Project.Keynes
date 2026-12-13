@@ -9,9 +9,10 @@ const REQUIRED_SECTIONS := [
 	"player_context", "player_view", "preview", "pktr", "pkef", "pkid", "pkai",
 	"pkmi",
 ]
-## Providers that an older save may legitimately lack. They restore from an
-## empty section (a fresh runtime) instead of refusing the load.
-const PKMI_SCHEMA := 1
+## New campaigns only. Container schema and native core move together.
+const PKMI_SCHEMA := 9
+const MILB_SCHEMA := 6
+const LEGACY_MILITARY_REASON := "军事系统已升级，旧存档需要重新开局。"
 
 const TECHNOLOGY_INDUSTRY_PROVIDER_ID := "technology_industry"
 const TECHNOLOGY_INDUSTRY_REVISION := 2
@@ -43,3 +44,34 @@ static func blocked_result(code: String, message: String, condition: String) -> 
 	var blocked := result(false, code, message)
 	blocked["blocking_condition"] = condition
 	return blocked
+
+
+## Before any provider installation. Semantic validation remains in MilitaryCore.
+static func military_archive_error(bytes: PackedByteArray) -> String:
+	if bytes.size() < 20 or bytes.decode_u32(0) != 0x4d494c42 or bytes.decode_u32(12) != 0x494d4b50:
+		return "pkmi_bad_envelope"
+	if bytes.decode_u32(4) != MILB_SCHEMA or bytes.decode_u32(16) != PKMI_SCHEMA:
+		return "pkmi_version_incompatible"
+	var end := 12 + bytes.decode_u32(8)
+	if end < 62 or end + 64 > bytes.size():
+		return "pkmi_bad_envelope"
+	var rows := bytes.decode_u32(end + 32)
+	if rows > 1048576 or end + 64 + 92 * rows != bytes.size() \
+			or bytes.decode_u32(bytes.size() - 28) != 0x314a444d:
+		return "pkmi_bad_envelope"
+	var at := 56 # 12-byte bridge header + 44-byte core header
+	var seen := 0
+	while at + 6 <= end:
+		var section := bytes.decode_u16(at)
+		var length := bytes.decode_u32(at + 2)
+		at += 6
+		if section == 0xffff:
+			if at != end or length != (0x494d4b50 ^ (end - 16)):
+				return "pkmi_invalid_end"
+			# Only the budget override (26) is omitted for defaults.
+			return "" if (seen | (1 << 26)) == (1 << 29) - 2 else "pkmi_required_section_missing"
+		if section < 1 or section > 28 or (seen & (1 << section)) != 0 or at + length > end:
+			return "pkmi_bad_section"
+		seen |= 1 << section
+		at += length
+	return "pkmi_invalid_end"

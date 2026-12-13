@@ -55,6 +55,19 @@ def violations(root, data):
         if code is None: errors.append('missing Apply surface '+row['source']); continue
         for member in set(access_set(code))-set(row['allowed_members']):
             errors.append('Apply outside declared set '+row['source']+': '+member)
+        if row['function'] == 'MilitaryCore::reconcile_receipts':
+            # Acknowledging spending permits only rolling the daily ledger and
+            # posting actual wages, not arbitrary military policy changes.
+            roll = """for (auto &policy : _policies) {
+                policy.consumed_today = 0;
+                auto &days = policy.paid;
+                std::move_backward(days.begin(), days.end() - 1, days.end());
+                days.front() = {};
+            }"""
+            wage = '_policies[slot].paid.front().add({r.committed_amount, 0, 0});'
+            remaining = ' '.join(code.split()).replace(' '.join(roll.split()), '', 1).replace(wage, '', 1)
+            if '_policies' in access_set(remaining):
+                errors.append('Apply outside military receipt ledger '+row['source'])
         for member in row.get('readonly_members',[]):
             if re.search(r'\b'+re.escape(member)+r'\b[^;\n]*(?:(?<![=!<>])=(?!=)|\+\+|--|\.(?:clear|erase|push_back|assign|swap)\s*\()',code):
                 errors.append('Apply writes read-only input '+member)

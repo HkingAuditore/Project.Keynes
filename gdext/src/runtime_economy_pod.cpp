@@ -1,4 +1,5 @@
 #include "runtime_resolve_contract.h"
+#include "runtime_economy_ack_contract.h"
 #include "economy_cost_probe.h"
 #include "runtime_economy_pod.h"
 #include "economy_hash.h"
@@ -501,6 +502,20 @@ bool RuntimeEconomyPodAuthority::queue_command(
     if (const auto *receipt = resolve_find_receipt(_receipts, command.request_id)) {
         const auto copy = *receipt; _receipts.push_back(copy); return true;
     }
+    // Notifications are consumable; the queue owns identity until commit.
+    const auto accept = [&](const RuntimeEconomyPodCommand &original) {
+        RuntimeEconomyPodReceipt accepted;
+        accepted.request_id = original.request_id;
+        accepted.transaction_id = original.transaction_id;
+        accepted.session_epoch = original.session_epoch;
+        accepted.economy_generation = original.economy_generation;
+        accepted.opcode = original.opcode;
+        accepted.code = RuntimeEconomyCommandReceiptCode::Accepted;
+        copy_reason(accepted.reason, sizeof(accepted.reason), "accepted");
+        _receipts.push_back(accepted);
+        return true;
+    };
+    if (const auto *pending = resolve_find_receipt(_commands, command.request_id)) return accept(*pending);
     auto reject_admission = [&](const char *reason) {
         RuntimeEconomyPodReceipt rejected;
         rejected.request_id = command.request_id;
@@ -531,11 +546,20 @@ bool RuntimeEconomyPodAuthority::queue_command(
         command.opcode == NativeEconomyRuntime::COMMAND_ARMY_SPLIT_LANES ||
         command.opcode == NativeEconomyRuntime::COMMAND_ARMY_LANE_PAY;
     if (!military_convert && !army_personnel_lane && command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_PROCUREMENT_DEMAND &&
+        command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_GARRISON_PAY &&
         command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_PURCHASE &&
         command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_PURCHASE_ACK && command.opcode != NativeEconomyRuntime::COMMAND_TREASURY_SPONSORED_DEMOLISH &&
         (command.opcode < 1 || command.opcode > 23)) {
         return reject_admission("economy_command_opcode_out_of_range");
     }
+    if (command.opcode == NativeEconomyRuntime::COMMAND_ARMY_DISEMBARK && command.payload1 != 0 &&
+        !economy_formation_loss(command))
+        return reject_admission("army_disembark_mode_invalid");
+    // Refuse an empty pay order before it can claim an accepted identity.
+    // Ownership and the current profession are checked against the execution day.
+    if (command.opcode == NativeEconomyRuntime::COMMAND_MILITARY_GARRISON_PAY &&
+        (command.target_cell < 0 || !command.target_cohort || !command.payload1 || command.payload0 <= 0))
+        return reject_admission("military_garrison_pay_order_invalid");
     if (command.session_epoch != 0 && _input.session_epoch != 0 &&
         command.session_epoch != _input.session_epoch) {
         return reject_admission("economy_command_session_mismatch");
@@ -544,25 +568,28 @@ bool RuntimeEconomyPodAuthority::queue_command(
         command.economy_generation != _generation) {
         return reject_admission("economy_command_generation_mismatch");
     }
-    if (_commands.size() >= RUNTIME_ECONOMY_COMMAND_CAPACITY) {
-        // Queue pressure is a terminal admission outcome. Returning only a
-        // boolean used to strand the caller without a request-level receipt,
-        // which made retry/idempotency indistinguishable from packet loss.
+    // ACKs and already-booked deaths stay in FIFO order outside the business
+    // quota. Never admit a command vector that EQC1 cannot serialize.
+    if (_commands.size() >= ECONOMY_CONTINUATION_ROW_LIMIT)
         return reject_admission("economy_pod_command_queue_full");
+    size_t capacity = RUNTIME_ECONOMY_COMMAND_CAPACITY;
+    if (command.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) {
+        if (!economy_ack_matches(command, terminal_receipt(command.payload0)))
+            return reject_admission("economy_ack_source_invalid");
+        for (const auto &other : _commands)
+            if (other.opcode == command.opcode && other.payload0 == command.payload0)
+                return reject_admission("economy_ack_already_pending");
+        capacity = _commands.size() + 1;
+    } else if (economy_formation_loss(command)) {
+        capacity = _commands.size() + 1;
+    } else if (_commands.size() >= capacity) {
+        for (const auto &other : _commands)
+            if (other.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK || economy_formation_loss(other)) ++capacity;
+        if (_commands.size() >= capacity) return reject_admission("economy_pod_command_queue_full");
     }
-    const auto admission = resolve_enqueue<ResolveFlow::EconomyCommand>(
-        _commands, command, RUNTIME_ECONOMY_COMMAND_CAPACITY);
+    const auto admission = resolve_enqueue<ResolveFlow::EconomyCommand>(_commands, command, capacity);
     if (admission != ResolveResult::Accepted) return reject_admission(resolve_reason(admission));
-    RuntimeEconomyPodReceipt accepted;
-    accepted.request_id = command.request_id;
-    accepted.transaction_id = command.transaction_id;
-    accepted.session_epoch = command.session_epoch;
-    accepted.economy_generation = command.economy_generation;
-    accepted.opcode = command.opcode;
-    accepted.code = RuntimeEconomyCommandReceiptCode::Accepted;
-    copy_reason(accepted.reason, sizeof(accepted.reason), "accepted");
-    _receipts.push_back(accepted);
-    return true;
+    return accept(command);
 }
 
 uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
@@ -588,7 +615,15 @@ uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
                         "economy_command_build_canal_token_missing");
         } else if (_command_executor != nullptr) {
             std::string apply_error;
-            if (_command_executor->apply(command, apply_error)) {
+            int64_t paid = 0;
+            if (_command_executor->apply(command, apply_error, paid)) {
+                receipt.payroll_paid = paid;
+                receipt.outstanding_receipt = economy_result_kind(command);
+                if (command.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) {
+                    const auto source = _terminal_receipt_index.find(command.payload0);
+                    if (source != _terminal_receipt_index.end())
+                        _terminal_receipts[source->second].outstanding_receipt = 0;
+                }
                 receipt.code = RuntimeEconomyCommandReceiptCode::Committed;
                 copy_reason(receipt.reason, sizeof(receipt.reason), "committed");
                 ++mutated;

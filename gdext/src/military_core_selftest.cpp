@@ -9,6 +9,7 @@
 // ENLIST/LEVY/DISCHARGE/CASUALTY intents into next-day receipts.
 
 #include "military_core.h"
+#include "military_core_briefing.h"
 #include "military_core_internal.h"
 #include "military_core_flight_sums.h"
 
@@ -16,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -171,6 +173,7 @@ struct Sim {
     MilitaryWorldDigest dg;
     std::vector<MilitaryIntentReceipt> receipts;
     std::vector<MilitaryIntent> last;
+    std::vector<MilitaryCommand> scheduled_construction;
     std::vector<int64_t> enlist_by_cell;
     struct LedgerLot {
         int32_t cell = -1;
@@ -249,6 +252,13 @@ struct Sim {
     bool step() {
         last.clear();
         dg.day = day;
+        // The economy side retains admitted orders across a checkpoint and
+        // confirms the schedule only when its D+1 settlement succeeds.
+        for (auto &order : scheduled_construction) {
+            if (order.effective_day != day || !core.submit(order, error)) return false;
+            record_lot(order.cell, order.unit_to);
+        }
+        scheduled_construction.clear();
         publish_state_ledger();
         // Economy owns the soldier cohort count and Military reconciles against
         // it every day, so the synthetic digest has to expose what the "economy"
@@ -266,6 +276,18 @@ struct Sim {
             r.committed_count = in.count;
             r.committed_amount = in.amount;
             switch (in.kind) {
+                case MILITARY_INTENT_ARMY_EMBARK:
+                    r.committed_count = size_t(in.cell) < enlist_by_cell.size() ? std::min(enlist_by_cell[in.cell], in.count) : 0;
+                    r.ok = r.committed_count > 0;
+                    if (r.ok) enlist_by_cell[in.cell] -= r.committed_count;
+                    receipts.push_back(r);
+                    break;
+                case MILITARY_INTENT_ARMY_DISEMBARK:
+                    r.ok = size_t(in.cell) < enlist_by_cell.size();
+                    if (r.ok) enlist_by_cell[in.cell] += in.count;
+                    else r.committed_count = 0;
+                    receipts.push_back(r);
+                    break;
                 case MILITARY_INTENT_ENLIST:
                 case MILITARY_INTENT_LEVY:
                     if (in.cell >= 0) {
@@ -284,29 +306,18 @@ struct Sim {
                     receipts.push_back(r);
                     break;
                 case MILITARY_INTENT_CASUALTY:
-                    if (in.cell >= 0)
-                        enlist_by_cell[(size_t)in.cell] = std::max<int64_t>(0,
-                            enlist_by_cell[(size_t)in.cell] - in.count);
+                    // The formation, not the garrison, owns the casualties.
                     receipts.push_back(r);
                     break;
                 case MILITARY_INTENT_STATE_BUILD: {
-                    // The bridge's state.build lane: accept the lot in the
-                    // ledger, then echo the bookkeeping command the way
-                    // `translate_military_intent` does.
-                    const int32_t building = static_cast<int32_t>(in.count);
-                    if (building >= 0 &&
-                        (size_t)building < core.catalog().state_buildings.size() &&
-                        core.catalog().state_buildings[(size_t)building].economy_building_id >= 0 &&
-                        in.cell >= 0) {
-                        record_lot(in.cell, building);
-                        MilitaryCommand echo;
-                        echo.op = MCMD_STATE_BUILD;
-                        echo.country = in.country_a;
-                        echo.cell = in.cell;
-                        echo.unit_to = building;
-                        echo.effective_day = day;
-                        std::string echo_error;
-                        core.submit(std::move(echo), echo_error);
+                    if (in.count >= 0 && uint64_t(in.count) < core.catalog().state_buildings.size() &&
+                        core.catalog().state_buildings[size_t(in.count)].economy_building_id >= 0 && in.cell >= 0) {
+                        auto &order = scheduled_construction.emplace_back();
+                        order.op = MCMD_STATE_BUILD;
+                        order.country = in.country_a;
+                        order.cell = in.cell;
+                        order.unit_to = static_cast<int32_t>(in.count);
+                        order.effective_day = day + 1;
                     }
                     break;
                 }
@@ -491,22 +502,7 @@ bool has_event(const MilitaryCore &core, uint16_t type) {
             return false;                                                          \
         }                                                                          \
     } while (0)
-// --- 1. peaceful empty world
-bool test_idle(const MilitaryTerrainInput &t, std::string &report) {
-    MilitaryCore core;
-    std::string error;
-    ST_CHECK(core.configure(make_catalog(), 11, error) && core.set_terrain(t, error), "configure + terrain");
-    bool any = false;
-    for (int64_t d = 0; d < 60; ++d) any = any || core.should_run(d);
-    ST_CHECK(!any, "peaceful empty world: should_run false for 60 days");
-    // Registered countries with no target, no AI, no armies: off-cadence days idle.
-    MilitaryCore core2;
-    core2.configure(make_catalog(), 11, error);
-    core2.set_terrain(t, error);
-    for (int32_t s = 0; s < 3; ++s) core2.ensure_country_slot(handle_for(s));
-    ST_CHECK(!core2.should_run(1) && !core2.should_run(7), "peaceful registered world idle off the 5-day cadence");
-    return true;
-}
+#include "military_core_idle_selftest.inc"
 // --- B1 read point: MSTAT_BARRACKS_CAPACITY scales the summed posts.
 // Fixtures are deliberately separate and each pins one explicit q16 constant.
 //   1,640 rows = 164,000 posts: far from the cap, and for kQ = 72089 the three
@@ -518,6 +514,7 @@ bool test_idle(const MilitaryTerrainInput &t, std::string &report) {
 //   scaling after the cap (also 527,995) each fail this assertion.
 #include "military_core_selftest_section_force_capacity.inc"
 
+#include "military_core_selftest_section_corps.inc"
 #include "military_core_selftest_section_recruitment_and_movement.inc"
 #include "military_core_selftest_section_war_peace_save.inc"
 #include "military_core_selftest_section_partial_discharge.inc"
@@ -530,7 +527,24 @@ bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_
     sim.dg.country_annual_revenue = {400 * per_soldier * 365 * 10000 / 800, 250 * per_soldier * 365 * 10000 / 800,
                                      40 * per_soldier * 365 * 10000 / 800};
     for (int32_t s = 0; s < 3; ++s) sim.core.set_ai_country(s, true);
-    ST_STEP(sim, 1500);
+    bool deployed = false, ordered = false, objective = false;
+    for (int day = 1; day <= 1500; ++day) {
+        ST_STEP(sim, day);
+        for (const auto &group : sim.core._corps) {
+            if (!group.front || group.armies.empty()) continue;
+            deployed = true;
+            for (auto handle : group.armies) {
+                int32_t slot = -1;
+                if (!sim.core.resolve_army(handle, slot) || sim.core._armies.area_id[slot] >= 0) {
+                    ST_CHECK(false, "AI may not bypass fronts through legacy area missions");
+                }
+            }
+        }
+        for (const auto &front : sim.core._fronts) ordered |= front.orders[0] != 0 || front.orders[1] != 0;
+        for (const auto &war : sim.core._wars) objective |= war.aims[0].kind == MPEACE_CEDE_CELL;
+    }
+    ST_CHECK(objective, "AI declares a concrete border claim");
+    ST_CHECK(deployed && ordered, "AI deploys staffed corps and sets standing front orders");
     const MilitaryCore &c = sim.core;
     bool modes = true, configs = true;
     for (int32_t s = 0; s < 3; ++s) {
@@ -647,9 +661,16 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
     return d;
 }
 #include "military_core_navigation_selftest.inc"
+#include "military_core_network_selftest.inc"
 #include "military_core_performance_selftest.inc"
+#include "military_core_loss_rounding_selftest.inc"
+#include "military_core_small_engagement_selftest.inc"
 #include "military_core_flight_selftest.inc"
+#include "military_core_mobilization_selftest.inc"
 #include "military_core_front_selftest.inc"
+#include "military_core_deployment_selftest.inc"
+#include "military_core_two_front_selftest.inc"
+#include "military_core_area_selftest.inc"
 #include "military_core_market_reuse_selftest.inc"
 #include "military_core_payroll_selftest.inc"
 #include "military_core_review_fixes_selftest.inc"
@@ -657,6 +678,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 bool MilitaryCore::self_test(std::string &report) {
     report.clear();
     const MilitaryTerrainInput t = make_hex_terrain(kW, kH);
+    if (!test_area_orders(t, report)) return false;
     // Neighbour symmetry of the synthetic map (same convention as path TU).
     bool symmetric = true;
     for (int32_t c = 0; c < t.cell_count && symmetric; ++c) {
@@ -665,6 +687,9 @@ bool MilitaryCore::self_test(std::string &report) {
             if (nb >= 0 && t.neighbors[(size_t)nb * 6 + (size_t)((d + 3) % 6)] != c) symmetric = false;
         }
     }
+    ST_CHECK(test_corps(t, report), "corps registry");
+    if (!test_local_muster(t, report)) return false;
+    if (!test_corps_training_and_loss(t, report)) return false;
     ST_CHECK(symmetric, "32x24 wrap hex map: neighbour table symmetric");
     {
         Sim sim;
@@ -677,8 +702,14 @@ bool MilitaryCore::self_test(std::string &report) {
         c._lots.free_list.push_back(old);
         const int32_t reused = c.lot_find_or_create(MILITARY_LOT_GARRISON, cell, 0, 0, 256);
         c._lots.count[(size_t)reused] = 3;
-        ST_CHECK(reused == old && c._lots.active[(size_t)old] == 0,
-            "inactive linked slot reuse keeps original mutation semantics");
+        ST_CHECK(reused == old && c._lots.active[(size_t)old] == 1 && c._lots.free_list.empty() &&
+            c.present_for_cell(cell) == 3, "reused slot must be live and counted exactly once");
+        // Retain the legacy continuation fixture explicitly: an inactive but
+        // still linked row with a nonzero payload must round-trip verbatim,
+        // but must never be offered to consumers or counted in the roster.
+        c._lots.active[(size_t)old] = 0;
+        c._lots.free_list.push_back(old);
+        ST_CHECK(c.present_for_cell(cell) == 0, "inactive linked payload is not a live soldier");
         const auto bytes = c.encode();
         MilitaryCore copy;
         std::string error;
@@ -708,23 +739,31 @@ bool MilitaryCore::self_test(std::string &report) {
     }
     if (!test_performance_supply(t, report)) return false;
     if (!test_performance_engagements(t, report)) return false;
+    if (!test_small_engagement_losses(t, report)) return false;
+    if (!test_loss_rounding(t, report)) return false;
     if (!test_performance_battle_plan(t, report)) return false;
     if (!test_performance_flight_sums(report)) return false;
+    if (!test_mobilization(t, report)) return false;
+    if (!test_front_lifecycle(t, report)) return false;
+    if (!test_deployment_density(t, report)) return false;
+    if (!test_partial_front_refresh(t, report)) return false;
+    if (!test_front_side_index(t, report)) return false;
     if (!test_performance_front(t, report)) return false;
     if (!test_performance_garrison(t, report)) return false;
     if (!test_performance_garrison_candidates(t, report)) return false;
     if (!test_performance_market_reuse(t, report)) return false;
     if (!test_performance_direct_wars(t, report)) return false;
     if (!test_performance_payroll_wars(t, report)) return false;
-    if (!test_idle(t, report)) return false;
+    if (!test_idle(t, report) || !test_ai_construction_boundary(t, report) || !test_ai_local_muster(t, report)) return false;
     if (!test_barracks_capacity_scale(t, report)) return false;
     if (!test_convoy_escort_scale(t, report)) return false;
     uint64_t h1 = 0, h2 = 0, w1 = 0, w2 = 0, a1 = 0, a2 = 0;
     std::string stats, stats2;
     if (!test_recruit_and_move(t, report, h1)) return false;
+    if (!test_front_campaign(t, report) || !test_two_front_campaign(t, report)) return false;
     if (!test_war_peace_save(t, report, w1)) return false;
     if (!test_partial_discharge(t, report)) return false;
-    if (!test_procurement(t, report)) return false;
+    if (!test_procurement(t, report) || !test_supply_network(t, report)) return false;
     if (!test_maintenance(t, report)) return false;
     if (!test_army_pay(t, report)) return false;
     if (!test_budget_envelope(t, report)) return false;

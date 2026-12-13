@@ -143,11 +143,16 @@
     const std::vector<uint8_t> *colonization_visibility() const override;
     std::atomic<int64_t> _events_ingress_cursor{1};
     bool service_military_commands();
+    // Presentation work can wake a paused worker but must never delay the D+1 seal.
+    std::deque<std::shared_ptr<MilitaryPeaceRead>> _peace_reads; // _control_mutex
+    bool _peace_read_pending = false;
+    void service_peace_reads();
     const char *stage_military(DayExecution &day);
     void capture_world_continuation(RuntimeSaveBundle &bundle) const;
     std::vector<uint8_t> capture_bio_state() const, capture_vision_state() const;
     std::vector<uint8_t> capture_narrative_save_bytes() const;
-    void publish_military_day();
+    std::shared_ptr<const RuntimeMilitaryFrame> _initial_military_frame;
+    std::shared_ptr<const RuntimeMilitaryFrame> prepare_military_day();
     std::shared_ptr<struct RuntimeBioState> _executor_bio;
     std::vector<int32_t> _executor_resource_display_cells;
     mutable std::mutex _resource_display_mutex;

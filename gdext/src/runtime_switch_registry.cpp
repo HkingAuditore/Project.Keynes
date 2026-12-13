@@ -121,6 +121,7 @@ constexpr RuntimeFaultDescriptor faults[] = {
     {"country.plan.before", "disabled until armed", "domain plan boundary", true},
     {"day.commit.after", "disabled until armed", "explicit host boundary", true},
     {"day.commit.before", "disabled until armed", "explicit host boundary", true},
+    {"day.commit.military_prepared", "disabled until armed", "before the unified daily frame swap", true},
     {"day.plan.after", "disabled until armed", "domain plan boundary", true},
     {"day.plan.before", "disabled until armed", "domain plan boundary", true},
     {"economy.commit.after", "disabled until armed", "explicit host boundary", true},

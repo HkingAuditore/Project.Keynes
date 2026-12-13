@@ -19,7 +19,14 @@
                     c.unit_from = r.i32();
                     c.unit_to = r.i32();
                     c.count = r.i64();
+                    if (c.op == MCMD_SET_MOBILIZATION && (c.count < 0 || c.count > 3)) {
+                        error = "pkmi_bad_pending_mobilization"; return false;
+                    }
                     c.value = r.i64();
+                    if ((c.op == MCMD_WAR_SET_OBJECTIVE || c.op == MCMD_WAR_DECLARE || c.op == MCMD_WAR_DECLARE_FORCED) &&
+                        !MilitaryWarAim::valid(c.count, c.value, tmp._terrain.cell_count)) {
+                        error = "pkmi_bad_pending_war_aim"; return false;
+                    }
                     uint32_t m = r.u32();
                     if (m > kMaxRows) {
                         error = "pkmi_bad_pending";
@@ -42,6 +49,9 @@
                     c.longs.resize(m);
                     for (uint32_t k = 0; k < m; ++k) c.longs[k] = r.i64();
                     if (!r.ok()) break;
+                    if (military_corps_batch(c.op) && !tmp.valid_corps_batch_shape(c)) {
+                        error = "pkmi_bad_corps_batch"; return false;
+                    }
                     tmp._pending.push_back(std::move(c));
                 }
                 break;
@@ -119,6 +129,20 @@
                     for (int8_t &quality : o.slot_delivered_quality) quality = r.i8();
                     o.delivered_quality_q8 = r.i16();
                     o.equipped_slot_mask = r.u64();
+                    if (o.id == 0 || (size_t)o.to_unit >= tmp._catalog.units.size() || o.count <= 0) {
+                        error = "pkmi_bad_training_order"; return false;
+                    }
+                    const auto &unit = tmp._catalog.units[o.to_unit];
+                    for (int i = 0; i < MILITARY_MAX_EQUIP_SLOTS; ++i) {
+                        const int64_t qty = o.issued_goods[i] = r.i64();
+                        const int64_t target = mil::training_requirement(o.count, unit.slot_qty_per_100[i]);
+                        const int cat = unit.slot_category[i];
+                        const bool complete = cat >= 0 && cat < 64 && (o.equipped_slot_mask & (1ull << cat));
+                        if (qty < 0 || qty > target || (qty && (i >= unit.slot_count || !o.slot_delivered_quality[i] ||
+                            (qty == target) != complete || (!complete && o.equipment_ready)))) {
+                            error = "pkmi_bad_training_quantity"; return false;
+                        }
+                    }
                     for (int8_t quality : o.slot_delivered_quality) {
                         if (quality < 0 || quality > 5) {
                             error = "pkmi_bad_training_quality";
@@ -159,6 +183,7 @@
                 store.path_len.assign(cap, 0);
                 store.path_cursor.assign(cap, 0);
                 store.reinforce_enabled.assign(cap, 0);
+                store.scout.assign(cap, SCOUT_NONE);
                 store.template_offset.assign(cap, 0);
                 store.template_len.assign(cap, 0);
                 store.commander_slot.assign(cap, 0);
@@ -200,6 +225,7 @@
                     store.path_len[s] = r.i32();
                     store.path_cursor[s] = r.i32();
                     store.reinforce_enabled[s] = r.u8();
+                    store.scout[s] = r.u8();
                     store.template_offset[s] = r.i32();   // compacted numbering
                     store.template_len[s] = r.i32();
                     store.commander_slot[s] = r.u64();
@@ -260,6 +286,12 @@
                     row.good = r.i32();
                     row.qty = r.i64();
                     if (!r.ok()) break;
+                    if (row.holder_kind > MILITARY_LOT_HAULAGE || row.qty <= 0 || row.country_slot < 0 ||
+                        row.good < 0 || row.good >= tmp.catalog().economy_good_count ||
+                        (row.holder_kind >= MILITARY_LOT_WAREHOUSE && (row.holder < 0 ||
+                            row.holder >= tmp.terrain().cell_count || row.qty > INT64_MAX / 4))) {
+                        error = "pkmi_bad_stock_row"; return false;
+                    }
                     tmp._stocks.push_back(row);
                 }
                 break;
@@ -286,6 +318,18 @@
                     s.quality = r.i8();
                     s.qty = r.i64();
                     s.value = r.i64();
+                    s.freight = r.i64();
+                    if (s.freight < 0 || s.qty <= 0 || !s.id || s.dest_kind > MILITARY_LOT_HAULAGE ||
+                        (s.dest_kind != MILITARY_LOT_TRAINING && (s.good < 0 ||
+                            s.good >= tmp.catalog().economy_good_count || (s.real_good != -1 && s.real_good != s.good))) ||
+                        (s.dest_kind >= MILITARY_LOT_WAREHOUSE && (s.dest < 0 || s.dest >= tmp.terrain().cell_count ||
+                            s.qty > INT64_MAX / 4 || s.country_slot < 0 || s.dest_handle || s.origin_cell == s.dest)) ||
+                        s.current_cell < 0 || s.current_cell >= tmp.terrain().cell_count ||
+                        s.origin_cell < 0 || s.origin_cell >= tmp.terrain().cell_count ||
+                        (s.freight && (s.dest_kind != MILITARY_LOT_ARMY || s.freight % s.qty ||
+                            s.freight / s.qty > 4 || s.freight < s.qty || !s.dest_handle))) {
+                        error = "pkmi_bad_freight"; return false;
+                    }
                     s.departure_day = r.i64();
                     s.eta_day = r.i64();
                     s.route_cost_q16 = r.i32();

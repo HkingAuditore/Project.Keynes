@@ -26,7 +26,7 @@ static func war_model(owner: MilitaryViewModel, selected: int) -> Dictionary:
 		"wars": wars,
 		"selected": int(current.get("id", 0)),
 		"declare": owner.declare_candidates(),
-		"fronts": owner.front_rows(),
+		"fronts": owner.front_rows(int(current.get("id", -1))),
 		"front_source": owner._front_queried,
 	}
 
@@ -53,14 +53,14 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 				["annihilation", "歼灭", &"military.army.attack"],
 				["attrition", "损耗", &"military.army.defense"]]:
 			var raw_v := float(raw_parts.get(String(spec[0]), 0.0))
-			var value := raw_v / MilitaryViewModel.Q16 if absf(raw_v) > 200.0 else raw_v
+			var value := raw_v / MilitaryViewModel.Q16
 			parts.append({"id": String(spec[0]), "label": String(spec[1]), "icon": spec[2],
 				"value": clampf(value / 40.0, -1.0, 1.0), "text": "%+.0f" % value})
 	var days := maxi(0, owner._day - int(war.get("start_day", owner._day)))
 	var our_losses := int(war.get("attacker_losses" if attacker else "defender_losses", 0))
 	var enemy_losses := int(war.get("defender_losses" if attacker else "attacker_losses", 0))
 	var our_slot := int(war.get("attacker_slot" if attacker else "defender_slot", -1))
-	var engagement := owner.engagement_between(our_slot, int(enemy_slot))
+	var engagement := owner.engagement_between(our_slot, int(enemy_slot), int(war.get("war_id", -1)))
 	return {
 		"id": int(war.get("war_id", 0)),
 		"enemy_name": owner.country_name(enemy_slot),
@@ -86,17 +86,25 @@ static func engagement_rows(owner: MilitaryViewModel) -> Array:
 	var rows: Array = []
 	for raw in MilitaryViewModel._as_array(owner._snapshot.get("engagements", null)):
 		var row := MilitaryViewModel._as_dict(raw)
-		var progress := MilitaryViewModel._ratio(row.get("progress_q16", MilitaryViewModel.Q16 / 2))
+		var progress := MilitaryViewModel._ratio(row.get("progress_q16", 0))
 		var days := maxi(0, owner._day - int(row.get("start_day", owner._day)))
 		var attacker := int(row.get("attacker_slot", -1))
+		var player := int(owner._snapshot.get("country_slot", -1))
+		var side := "进攻方"
+		if player >= 0 and attacker >= 0:
+			if player == attacker:
+				side = "我方进攻"
+			elif player == int(row.get("defender_slot", -1)):
+				side = "敌方进攻"
 		var label := String(row.get("battle_label", ""))
 		rows.append({
+			"war_id": int(row.get("war_id", -1)),
 			"cell_a": int(row.get("cell_a", -1)),
 			"cell_b": int(row.get("cell_b", -1)),
 			"attacker_slot": attacker,
 			"defender_slot": int(row.get("defender_slot", -1)),
 			"progress": progress,
-			"progress_text": "%d%%" % int(round(progress * 100.0)),
+			"progress_text": "%s %d%%" % [side, int(round(progress * 100.0))] if row.has("progress_q16") else "交战中",
 			"days": days,
 			"days_text": "已接战 %d 日" % days if days > 0 else "今日接战",
 			"battle": bool(row.get("battle", false)),
@@ -111,8 +119,12 @@ static func engagement_rows(owner: MilitaryViewModel) -> Array:
 
 
 
-static func engagement_between(owner: MilitaryViewModel, slot_a: int, slot_b: int) -> Dictionary:
+static func engagement_between(owner: MilitaryViewModel, slot_a: int, slot_b: int, war_id: int = -1) -> Dictionary:
 	for row in owner.engagement_rows():
+		if war_id >= 0 and row.war_id != war_id:
+			# Older single-war fixtures have no identity column. Never guess in a multi-war frame.
+			if row.war_id >= 0 or MilitaryViewModel._as_array(owner._snapshot.get("wars")).size() != 1:
+				continue
 		var attacker := int(row.attacker_slot)
 		var defender := int(row.defender_slot)
 		if (attacker == slot_a and defender == slot_b) \
@@ -121,123 +133,86 @@ static func engagement_between(owner: MilitaryViewModel, slot_a: int, slot_b: in
 	return {}
 
 
-## Front-edge keys (cell * 6 + direction) collapsed into per-cell counts: the UI
-## cannot draw a ribbon, but it can say which sectors are contested.
-static func front_rows(owner: MilitaryViewModel) -> Array:
-	# The render snapshot carries the per-edge progress byte but not the keys
-	# (they only feed MilitaryFrontLayer), so the controller hands both over.
-	var keys = owner._snapshot.get("front_edge_keys", PackedInt32Array())
-	if not (keys is PackedInt32Array) and owner._player_controller != null \
+## Country snapshots carry one canonical edge per contact. Only legacy
+## snapshots missing the field may use the render probe; an empty array is valid.
+static func front_rows(owner: MilitaryViewModel, war_id: int = -1) -> Array:
+	owner._front_queried = false
+	var keys = owner._snapshot.get("front_edge_keys")
+	var progress = owner._snapshot.get("front_edge_progress", PackedByteArray())
+	var wars = owner._snapshot.get("front_edge_wars", PackedInt32Array())
+	if not owner._snapshot.has("front_edge_keys") and owner._player_controller != null \
 			and owner._player_controller.has_method("military_front_probe"):
 		var probe = owner._player_controller.call("military_front_probe")
-		if probe is Dictionary:
-			keys = (probe as Dictionary).get("keys", PackedInt32Array())
-			owner._snapshot["front_edge_progress"] = (probe as Dictionary).get(
-				"progress", PackedByteArray())
-	if not (keys is PackedInt32Array):
+		if not probe is Dictionary or probe.get("ok") != true or not owner.same_frame(probe):
+			return []
+		keys = probe.get("keys")
+		progress = probe.get("progress", PackedByteArray())
+	if not (keys is PackedInt32Array and progress is PackedByteArray and wars is PackedInt32Array):
 		return []
+	if (owner._snapshot.has("front_edge_wars") and wars.size() != keys.size()) \
+			or (not progress.is_empty() and progress.size() != keys.size()):
+		return []
+	var ids = owner._snapshot.get("front_edge_ids", PackedInt64Array())
+	if owner._snapshot.has("front_edge_ids"):
+		if not ids is PackedInt64Array or ids.size() != keys.size() or wars.size() != keys.size():
+			return []
+		var linked := {}
+		for index in ids.size():
+			if ids[index] <= 0 or linked.get(ids[index], wars[index]) != wars[index]:
+				return []
+			linked[ids[index]] = wars[index]
+	var legacy_wars := MilitaryViewModel._as_array(owner._snapshot.get("wars"))
+	var inferred := -1
+	if legacy_wars.size() == 1:
+		inferred = int(MilitaryViewModel._as_dict(legacy_wars[0]).get("war_id", -1))
 	owner._front_queried = true
-	var counts := {}
-	var progress = owner._snapshot.get("front_edge_progress", PackedByteArray())
-	for i in range(keys.size()):
-		var edge_key := int(keys[i])
-		var cell := edge_key / 6
-		var entry: Dictionary = counts.get(cell, {"count": 0, "progress": -1, "edge_key": edge_key})
-		entry["count"] = int(entry["count"]) + 1
-		if progress is PackedByteArray and i < progress.size() and int(progress[i]) != 255:
-			entry["progress"] = int(progress[i])
-			entry["edge_key"] = edge_key
-		counts[cell] = entry
-	var rows: Array = []
-	for cell in counts.keys():
-		var entry: Dictionary = counts[cell]
-		var zone := owner.zone_name(int(cell))
-		var zone_row: Dictionary = {}
-		for row in rows:
-			if String(row.zone) == zone:
-				zone_row = row
-				break
-		if zone_row.is_empty():
-			zone_row = {"zone": zone, "cell": int(cell), "edge_key": int(entry.get("edge_key", int(cell) * 6)),
-				"edges": [], "count": 0, "progress": -1}
-			rows.append(zone_row)
-		(zone_row.edges as Array).append(int(cell))
-	var out: Array = []
-	for row in rows:
-		var best := -1
-		var best_edge := int(row.get("edge_key", int(row.cell) * 6))
-		for cell in row.edges:
-			var cell_entry: Dictionary = counts[cell]
-			var cell_prog := int(cell_entry.get("progress", -1))
-			if cell_prog > best:
-				best = cell_prog
-				best_edge = int(cell_entry.get("edge_key", int(cell) * 6))
-		out.append({
-			"id": String(row.zone),
-			"zone": String(row.zone),
-			"cell": int(row.cell),
-			"edge_key": best_edge,
-			"edges": (row.edges as Array).size(),
-			"progress": maxf(0.0, float(best) / 254.0),
-			"progress_text": "交战中" if best >= 0 else "—",
-			"text": "交战中" if best >= 0 else "对峙",
-		})
-	out.sort_custom(func(a, b): return int(a.edges) > int(b.edges))
-	return out.slice(0, MilitaryViewModel.MAX_FRONT_ROWS)
+	var by_front := {}
+	for i in keys.size():
+		var war := int(wars[i]) if not wars.is_empty() else inferred
+		if war_id >= 0 and war_id != war:
+			continue
+		var key := int(keys[i])
+		var cell := key / 6
+		var zone := owner.zone_name(cell)
+		var id := str(ids[i]) if not ids.is_empty() else "%d:%s" % [war, zone]
+		if not by_front.has(id):
+			by_front[id] = {"id": id, "front_id": int(ids[i]) if not ids.is_empty() else 0,
+				"war_id": war, "zone": zone, "cell": cell,
+				"edge_key": key, "edges": 0, "engaged_edges": 0, "engaged_share": 0.0, "text": "对峙"}
+		var row: Dictionary = by_front[id]
+		row.edges += 1
+		if i < progress.size() and progress[i] != 255:
+			# The byte is relative to that edge's attacker. It must never become
+			# an aggregate measure of our territorial advance.
+			if row.engaged_edges == 0:
+				row.edge_key = key
+				row.cell = cell
+			row.engaged_edges += 1
+	var out: Array = by_front.values()
+	for row in out:
+		if row.engaged_edges > 0:
+			row.engaged_share = float(row.engaged_edges) / row.edges
+			row.text = "交战 %d / %d 处" % [row.engaged_edges, row.edges]
+	out.sort_custom(func(a, b): return int(a.edges) > int(b.edges) if a.edges != b.edges else a.id < b.id)
+	return out if war_id >= 0 else out.slice(0, MilitaryViewModel.MAX_FRONT_ROWS)
 
 
 ## ── battle log (native event ring 40–47) ─────────────────────────────────
-static func war_log(owner: MilitaryViewModel) -> Array:
-	if owner._event_rows.is_empty():
-		owner._event_rows = owner._read_events()
+static func war_log(owner: MilitaryViewModel, war_id: int = -1) -> Array:
+	# The native country frame is newest first and already excludes other countries.
+	# Select the war before truncation; do not poll a later world or mutate the snapshot.
 	var rows: Array = []
-	for raw in owner._event_rows:
+	for raw in MilitaryViewModel._as_array(owner._snapshot.get("war_events")):
 		var event := MilitaryViewModel._as_dict(raw)
-		var event_type := int(event.type)
-		var is_battle := event_type in [MilitaryViewModel.EVENT_BATTLE_RESOLVED, MilitaryViewModel.EVENT_ARMY_DESTROYED,
-			MilitaryViewModel.EVENT_CELL_CONTROL_CHANGED, MilitaryViewModel.EVENT_CONVOY_INTERCEPTED]
-		if not is_battle:
+		if war_id >= 0 and int(event.get("war_id", -1)) != war_id:
 			continue
-		var scored := owner._battle_log_label(int(event.get("cell", -1)), int(event.get("war_id", -1)))
-		if not scored.is_empty():
-			event["scored"] = scored
+		if event.get("type") not in [MilitaryViewModel.EVENT_BATTLE_RESOLVED, MilitaryViewModel.EVENT_ARMY_DESTROYED,
+				MilitaryViewModel.EVENT_CELL_CONTROL_CHANGED, MilitaryViewModel.EVENT_CONVOY_INTERCEPTED]:
+			continue
 		rows.append(owner._event_row(event))
-	rows.reverse()
-	return rows.slice(0, MilitaryViewModel.MAX_LOG_ROWS)
-
-
-## True when the native military event ring (types 40-47) can be read at all. The
-## workspace says "战报需要军事运行时的事件流" only when this is false.
-## True when the core's scored battle log (MilitaryBattleLogRow, saved in PKMI) is
-## readable. The bridge exports no accessor yet, so this reports false and the
-## event ring carries the log.
-static func _read_events(owner: MilitaryViewModel) -> Array:
-	var batch = null
-	if owner._facade != null and owner._facade.has_method("poll_events"):
-		batch = owner._facade.call("poll_events", 0, 512)
-	elif owner._player_controller != null and owner._player_controller.has_method("military_events_probe"):
-		# Production path: CountryViewModel does not hand the façade down, so the
-		# controller forwards the military event ring (same native ring).
-		batch = owner._player_controller.call("military_events_probe", 512)
-	return batch if batch is Array else []
-
-
-## MilitaryBattleLogRow (last 64 battles, core-owned, saved in PKMI) is not
-## exported by the bridge. The probe reports "cell|war|day" of the newest row so
-## the newest matching event can be marked as scored until it is. The second
-## element is the row count, so an empty log counts as a resolved probe.
-static func _battle_log_label(owner: MilitaryViewModel, cell: int, war_id: int) -> String:
-	if owner._player_controller == null or not owner._player_controller.has_method("battle_log_probe"):
-		return ""
-	var probe = owner._player_controller.call("battle_log_probe")
-	if not (probe is Dictionary) or not bool((probe as Dictionary).get("available", false)):
-		return ""
-	var newest := String((probe as Dictionary).get("newest", ""))
-	var count := int((probe as Dictionary).get("count", 0))
-	if count > 0 and newest == "%d|%d" % [cell, war_id]:
-		return "已计分"
-	return ""
-
+		if rows.size() >= MilitaryViewModel.MAX_LOG_ROWS:
+			break
+	return rows
 
 
 static func _event_row(owner: MilitaryViewModel, event: Dictionary) -> Dictionary:
@@ -256,7 +231,7 @@ static func _event_row(owner: MilitaryViewModel, event: Dictionary) -> Dictionar
 			var winner := int(event.i0)
 			var loser := int(event.i1)
 			team = "我方" if winner == int(owner._snapshot.get("country_slot", -1)) else "敌方"
-			text = "%s 于 %s 击退 %s，损失 %s 人" % [owner.country_name(winner), owner.zone_name(cell),
+			text = "%s 于 %s 击退 %s，败方损失 %s 人" % [owner.country_name(winner), owner.zone_name(cell),
 				owner.country_name(loser), MilitaryViewModel._count(event.value)]
 		MilitaryViewModel.EVENT_CELL_CONTROL_CHANGED:
 			text = "%s 被 %s 占领" % [owner.zone_name(cell), owner.country_name(int(event.i0))]
@@ -273,62 +248,68 @@ static func _event_row(owner: MilitaryViewModel, event: Dictionary) -> Dictionar
 		"day": int(event.get("day", 0)),
 		"type": event_type,
 		"text": text,
-		"detail": String(event.get("scored", "")),
+		"detail": "已计分" if event.get("scored_battle", false) else "",
+		"war_id": int(event.get("war_id", -1)),
 		"team": team,
 		"kind": {"42": "会战", "43": "占领", "44": "歼灭", "46": "截击"}.get(str(event_type), "战事"),
 		"cell": cell,
 	}
 
 
-## ── declare war (neighbouring countries from the live territory map) ─────
+## Eligibility and target identities travel together. Never rebuild a missing
+## action list from the territory mirror, local counts or a second query.
 static func declare_candidates(owner: MilitaryViewModel) -> Array:
+	var snap := owner._snapshot
+	var pub := MilitaryViewModel._as_dict(snap.get("declarations"))
+	if not pub.get("rows") is Array or owner._country_handle == 0 \
+			or snap.get("country") != owner._country_handle:
+		return []
+	for key in ["country", "published_day", "published_revision"]:
+		if not pub.get(key) is int or pub[key] != snap.get(key):
+			return []
 	var rows: Array = []
-	var regions := owner._region_map()
-	var my_slot := int(owner._snapshot.get("country_slot", -1))
-	for slot in regions.keys():
-		if int(slot) == my_slot:
-			continue
-		var region: Dictionary = regions[slot]
-		var handle := owner._handle_for_slot(int(slot))
-		var status := owner._war_status(int(slot))
-		var reason := String(status.reason)
-		# Native core refuses MCMD_WAR_DECLARE when the attacker has zero soldiers.
-		if reason.is_empty() and int(owner._snapshot.get("soldiers", 0)) <= 0:
-			reason = "尚无常备兵力"
-		# A country without a Country handle cannot be addressed by war.declare;
-		# saying so beats sending a command that the runtime rejects.
-		if handle == 0 and reason.is_empty():
-			reason = "暂时无法对这个国家宣战"
-		rows.append({
-			"id": handle if handle != 0 else -1 - int(slot),
-			"slot": int(slot),
-			"handle": handle,
-			"name": owner.country_name(int(slot)),
-			"cells": int(region.cells),
-			"capital": owner._capital_name(handle),
-			"war": bool(status.war),
-			"truce_until": int(status.truce_until),
-			"can_declare": reason.is_empty(),
-			"reason": reason,
-		})
+	var slots := {}
+	var handles := {}
+	for raw in pub.rows:
+		var row := MilitaryViewModel._as_dict(raw)
+		if not row.get("can_declare") is bool or not row.get("reason") is String \
+				or not row.get("war") is bool or not row.get("truce_until") is int \
+				or not row.get("handle") is int or not row.get("slot") is int \
+				or not row.get("cells") is int or not row.get("capital_cell") is int:
+			return []
+		var slot: int = row.slot
+		var handle: int = row.handle
+		var code: String = row.reason
+		if slot < 0 or slots.has(slot) or handle == owner._country_handle \
+				or (handle != 0 and (handles.has(handle) or (handle & 0xffffffff) != slot)) \
+				or (row.can_declare and (handle == 0 or not code.is_empty())) \
+				or (not row.can_declare and code.is_empty()):
+			return []
+		slots[slot] = true
+		handles[handle] = true
+		var label := String(owner._country_names.get(slot, ""))
+		if label.is_empty():
+			label = CountryMapQuery.country_name(owner._country_facade(), handle)
+		var display := row.duplicate()
+		display.id = handle if handle != 0 else -1 - slot
+		display.name = label if not label.is_empty() else "未命名国家"
+		display.capital = owner.cell_name(row.capital_cell) if row.capital_cell >= 0 else ""
+		display.reason_code = code
+		match code:
+			"war_already_active": display.reason = "正在交战"
+			"war_truce_active": display.reason = "停战至%s" % WorldClock.date_text_for_day(row.truce_until)
+			"war_no_soldiers": display.reason = "尚无常备兵力"
+			"war_bad_opponent": display.reason = "暂时无法对这个国家宣战"
+		rows.append(display)
 	rows.sort_custom(func(a, b):
-		if bool(a.can_declare) != bool(b.can_declare):
-			return bool(a.can_declare)
-		return int(a.cells) > int(b.cells))
+		if a.can_declare != b.can_declare:
+			return a.can_declare
+		return a.cells > b.cells if a.cells != b.cells else a.slot < b.slot)
 	return rows
 
 
-## slot -> {cells}: how many cells of each foreign country touch the player's
-## territory. 1 = one hex ring, 2 = inside the widest command radius.
 static func _region_map(owner: MilitaryViewModel) -> Dictionary:
-	var key := "%d" % int(owner._country_handle)
-	if owner._neighbor_cache.has(key):
-		return owner._neighbor_cache[key]
-	var regions := {}
-	if owner._map() != null:
-		regions = owner._scan_regions()
-	owner._neighbor_cache[key] = regions
-	return regions
+	return _scan_regions(owner)
 
 
 ## 会话地图：模型显式给的优先，其次 fixture 的 `current_map()`。
@@ -338,42 +319,11 @@ static func _map(owner: MilitaryViewModel):
 	return CountryMapQuery.map_of(owner._generator)
 
 
-## Neighbour scan over the territory mirror. Returns {} when the session does not
-## expose a map (fixture/offline mount). The owner array comes from
-## `CountryMapQuery`, i.e. `MapData.country_slot_arr` first — the same mirror the
-## borders and the fog are solved from.
+## Legacy view-model accessors read the same publication, not a second map.
 static func _scan_regions(owner: MilitaryViewModel) -> Dictionary:
 	var regions := {}
-	var owners := CountryMapQuery.owner_map(owner._generator, owner._model, owner._map())
-	var neighbors := CountryMapQuery.neighbors_of(owner._generator, owner._map())
-	if owners.is_empty() or neighbors.size() < owners.size() * 6:
-		return regions
-	var my_slot := owner._player_slot()
-	var frontier: Array = []
-	for cell in range(owners.size()):
-		if int(owners[cell]) == my_slot:
-			frontier.append(cell)
-	var seen := PackedByteArray()
-	seen.resize(owners.size())
-	# Ring 1 is real adjacency; ring 2 exists only so the radius picker can show
-	# targets it would reach. `adjoining` keeps the two apart.
-	for ring in range(1, 3):
-		var next: Array = []
-		for cell in frontier:
-			for offset_value in owner._neighbor_offsets(neighbors, int(cell)):
-				var neighbor := int(cell) + int(offset_value)
-				if neighbor < 0 or neighbor >= owners.size() or int(seen[neighbor]) != 0:
-					continue
-				seen[neighbor] = 1
-				next.append(neighbor)
-				var slot := int(owners[neighbor])
-				if slot < 0 or slot == my_slot:
-					continue
-				var entry: Dictionary = regions.get(slot, {"cells": 0, "adjoining": false})
-				entry.cells = int(entry.cells) + 1
-				entry.adjoining = bool(entry.adjoining) or ring == 1
-				regions[slot] = entry
-		frontier = next
+	for row in declare_candidates(owner):
+		regions[row.slot] = {"cells": row.cells, "adjoining": row.get("adjoining", false)}
 	return regions
 
 
@@ -391,26 +341,11 @@ static func _neighbor_offsets(owner: MilitaryViewModel, neighbors: PackedInt32Ar
 	return offsets
 
 
-## A war with this country blocks a declaration until the truce expires.
 static func _war_status(owner: MilitaryViewModel, slot: int) -> Dictionary:
-	for war in MilitaryViewModel._as_array(owner._snapshot.get("wars", null)):
-		var row := MilitaryViewModel._as_dict(war)
-		if int(row.get("attacker_slot", -1)) == slot \
-				or int(row.get("defender_slot", -1)) == slot:
-			return {"war": true, "truce_until": -1, "reason": "正在交战"}
-	var truces := MilitaryViewModel._as_dict(owner._snapshot.get("truces", null))
-	if not truces.is_empty():
-		var until_snap := int(truces.get(slot, truces.get(str(slot), -1)))
-		if until_snap > owner._day:
-			return {"war": false, "truce_until": until_snap,
-				"reason": "停战至%s" % WorldClock.date_text_for_day(until_snap)}
-	if owner._player_controller != null and owner._player_controller.has_method("military_truce_until"):
-		var until := int(owner._player_controller.call("military_truce_until", slot))
-		if until > owner._day:
-			return {"war": false, "truce_until": until,
-				"reason": "停战至%s" % WorldClock.date_text_for_day(until)}
-	return {"war": false, "truce_until": -1, "reason": ""}
-
+	for row in declare_candidates(owner):
+		if row.slot == slot:
+			return row
+	return {"war": false, "truce_until": -1, "can_declare": false, "reason": "宣战资格暂不可用"}
 
 
 static func _handle_for_slot(owner: MilitaryViewModel, slot: int) -> int:
@@ -473,6 +408,8 @@ static func ceded_cells(owner: MilitaryViewModel, war: Dictionary, checked: Dict
 	# 问一次军事 facade：否则议和窗口的割地候选永远是空的。
 	if control.is_empty() and owner._facade != null and owner._facade.has_method("control_snapshot"):
 		control = MilitaryViewModel._as_dict(owner._facade.call("control_snapshot"))
+		if not owner.same_frame(control):
+			control = {}
 	var cells = control.get("cells", PackedInt32Array())
 	var slots = control.get("controller_slots", PackedInt32Array())
 	if not (cells is PackedInt32Array) or not (slots is PackedInt32Array) \
@@ -530,33 +467,3 @@ static func _owner_label(owner: MilitaryViewModel, cell: int, owners: PackedInt3
 	if owners.is_empty() or cell < 0 or cell >= owners.size() or int(owners[cell]) < 0:
 		return ""
 	return owner.country_name(int(owners[cell]))
-
-
-## Preview of a peace draft. The native evaluator is authoritative; the local
-## estimate is only used when the facade is absent (tests, old saves).
-static func evaluate_peace(owner: MilitaryViewModel, war_id: int, war_score: float, terms: Array) -> Dictionary:
-	if terms.is_empty():
-		return {"ok": true, "price": 0.0, "band": -1}
-	if owner._facade != null and owner._facade.has_method("evaluate_peace"):
-		var result = owner._facade.call("evaluate_peace", war_id, owner._country_handle, terms)
-		if result is Dictionary and result.has("price"):
-			var band := ["low", "mid", "high"].find(String(result.get("band", "low")))
-			return {"ok": bool(result.get("ok", false)), "price": float(result.price),
-				"band": maxi(band, 0), "reason": String(result.get("reason", ""))}
-	var price := 0.0
-	for term_value in terms:
-		var term := MilitaryViewModel._as_dict(term_value)
-		match String(term.get("kind", "")):
-			"annex":
-				price += 100.0
-			"lump_sum":
-				price += float(term.get("amount", 0.0)) / 2000.0
-			"installments":
-				price += float(term.get("amount", 0.0)) * float(term.get("n", 0)) / 2600.0
-			"ceding":
-				price += float(term.get("n", 0)) * 2.0
-	var available := maxf(0.0, war_score)
-	var band := 0
-	if available > 0.0:
-		band = 2 if price <= available * 0.6 else (1 if price <= available else 0)
-	return {"ok": true, "price": price, "band": band}

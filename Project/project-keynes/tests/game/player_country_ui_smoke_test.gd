@@ -104,9 +104,9 @@ func _run() -> void:
 		military_workspace != null and military_workspace.visible \
 			and panel.current_section() == "military")
 	if military_workspace != null:
-		_expect("military workspace announces its four chapters",
+		_expect("military workspace announces its five chapters",
 			military_workspace.call("chapter_ids") == PackedStringArray(
-				["overview", "forces", "armies", "war"]))
+				["overview", "corps", "war", "armies", "forces"]))
 		var military_model: Dictionary = panel.get("_model").get("military", {})
 		var military_available := bool(military_model.get("available", false))
 		print("[military] available=%s reason=%s" % [military_available,

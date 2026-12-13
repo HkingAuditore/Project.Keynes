@@ -2,45 +2,54 @@ void MilitaryCore::run_reparations(const MilitaryWorldDigest &digest,
                                    std::vector<MilitaryIntent> &out) {
     if (_reparations.empty()) return;
     for (MilitaryReparation &row : _reparations) {
-        if (row.remaining <= 0) continue;
-        if (digest.day < row.next_day) continue;
+        if (row.pending_amount > 0) continue;
         const int32_t payer_slot = country_slot_for_handle(row.payer);
         const int32_t receiver_slot = country_slot_for_handle(row.receiver);
-        if (payer_slot < 0 || receiver_slot < 0) {
+        auto *war = find_war(row.war_id);
+        if (!war || war->active || payer_slot < 0 || receiver_slot < 0) {
             row.remaining = 0;
             continue;
         }
-        const int64_t available = (size_t)payer_slot < digest.country_cash.size()
-                                      ? digest.country_cash[(size_t)payer_slot]
-                                      : 0;
-        const int64_t amount = std::min(row.installment, std::max<int64_t>(available, 0));
-        MilitaryIntent intent;
-        intent.kind = MILITARY_INTENT_TRANSFER_CASH;
-        intent.cell = -1;
-        intent.country_a = row.payer;
-        intent.country_b = row.receiver;
-        intent.count = 0;
-        intent.amount = amount;
-        intent.source_id = (uint64_t)(uint32_t)row.war_id;
-        out.push_back(intent);
-        ++_report.intents_emitted;
-        row.remaining -= 1;
-        row.next_day = digest.day + kReparationPeriodDays;
-        if (amount < row.installment) {
-            row.arrears += row.installment - amount;
-            if (row.arrears > kReparationArrearsMultiple * row.installment) {
-                // Treaty broken: the war resumes (sec 12.3).
-                if (MilitaryWar *war = find_war(row.war_id)) {
-                    if (!war->active) {
-                        war->active = 1;
-                        war->start_day = digest.day;
-                        war->fully_occupied_since_a = -1;
-                        war->fully_occupied_since_b = -1;
-                    }
-                }
-                row.remaining = 0;
+        if (row.remaining > 0 && digest.day >= row.next_day &&
+            row.arrears <= kReparationArrearsMultiple * row.installment) {
+            const int64_t available = size_t(payer_slot) < digest.country_cash.size()
+                ? digest.country_cash[payer_slot] : 0;
+            row.next_day = digest.day + kReparationPeriodDays;
+            row.pending_amount = std::clamp<int64_t>(available, 0, row.installment);
+            if (row.pending_amount > 0) {
+                MilitaryIntent intent;
+                intent.kind = MILITARY_INTENT_TRANSFER_CASH;
+                intent.country_a = row.payer;
+                intent.country_b = row.receiver;
+                intent.amount = row.pending_amount;
+                intent.source_id = row.source();
+                ++war->account[row.payer == war->attacker_handle ? 0 : 1].pending;
+                out.push_back(intent);
+                ++_report.intents_emitted;
+                continue;
             }
+            row.arrears += row.installment;
+            --row.remaining;
         }
+        // Include the final receipt, even if no further installment is due.
+        if (row.arrears <= kReparationArrearsMultiple * row.installment) continue;
+        war->active = 1;
+        war->ended = -1;
+        for (auto &a : war->account) a.home_secured = a.claim_received = 0;
+        war->start_day = digest.day;
+        war->fully_occupied_since_a = war->fully_occupied_since_b = -1;
+        _front_recompute = 1;
+        MilitaryEvent event;
+        event.day = digest.day; event.type = MILITARY_EVENT_WAR_DECLARED;
+        event.war_id = war->id; event.payload_schema = 20;
+        event.i0 = uint32_t(war->attacker_slot); event.i1 = uint32_t(war->defender_slot);
+        event.i2 = uint32_t(war->id);
+        push_event(event);
+        _truces.erase(std::remove_if(_truces.begin(), _truces.end(), [&](const MilitaryTruce &t) {
+            return (t.slot_a == payer_slot && t.slot_b == receiver_slot) ||
+                   (t.slot_a == receiver_slot && t.slot_b == payer_slot);
+        }), _truces.end());
+        row.remaining = 0;
     }
     _reparations.erase(
         std::remove_if(_reparations.begin(), _reparations.end(),
@@ -49,6 +58,30 @@ void MilitaryCore::run_reparations(const MilitaryWorldDigest &digest,
 }
 
 // ================================================================ treaties
+
+// Price previews may quote annexation before the occupation is complete.
+// Signing (including a response) always requires control of every enemy cell.
+const char *MilitaryCore::peace_command_error(const MilitaryCommand &cmd) const {
+    if (cmd.other > INT32_MAX) return "war_not_found";
+    const auto *war = find_war_const(int32_t(cmd.other));
+    if (!war || !war->active) return "war_not_found";
+    const int32_t us = country_slot_for_handle(cmd.country);
+    if (us < 0 || (us != war->attacker_slot && us != war->defender_slot)) return "not_a_belligerent";
+    if (cmd.op == MCMD_PEACE_RESPOND && cmd.count != 0 && cmd.count != 1) return "peace_bad_response";
+    if (!evaluate_peace(war->id, cmd.country, cmd.ints, cmd.longs).valid) return "peace_bad_terms";
+    for (size_t i = 0; i < cmd.ints.size(); i += 3) {
+        if (cmd.ints[i] != MPEACE_ANNEX) continue;
+        const auto enemy = us == war->attacker_slot ? war->defender_slot : war->attacker_slot;
+        bool found = false;
+        for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
+            if (owner_of_cell(_last_digest, cell) != enemy) continue;
+            if (controller_of(cell) != us) return "peace_occupation_incomplete";
+            found = true;
+        }
+        if (!found) return "peace_occupation_incomplete";
+    }
+    return nullptr;
+}
 
 MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t proposer,
                                                      const std::vector<int32_t> &ints,
@@ -74,10 +107,31 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
     int64_t price_q16 = 0;
     const size_t terms = ints.size() / 3;
     const int64_t revenue = annual_revenue_q16(receiver);
+    evaluation.reason = "peace_bad_terms";
+    if (ints.size() % 3 || (!longs.empty() && longs.size() != terms)) return evaluation;
+    std::set<int32_t> cells, goods, singletons;
+    constexpr int64_t limit = 100000000LL * MILITARY_MONEY_SCALE;
     for (size_t t = 0; t < terms; ++t) {
         const int32_t kind = ints[t * 3 + 0];
         const int32_t a = ints[t * 3 + 1];
         const int64_t amount = t < longs.size() ? longs[t] : 0;
+        if (ints[t * 3 + 2] != 0 || kind < MPEACE_WHITE || kind > MPEACE_RETURN_OCCUPATION) return evaluation;
+        if (kind == MPEACE_CEDE_CELL || kind == MPEACE_RETURN_OCCUPATION) {
+            if (a < 0 || a >= _terrain.cell_count || amount || !cells.insert(a).second) return evaluation;
+            const auto owner = owner_of_cell(_last_digest, a);
+            if (kind == MPEACE_CEDE_CELL && owner != receiver) return evaluation;
+            if (kind == MPEACE_RETURN_OCCUPATION && !((owner == receiver && controller_of(a) == proposer_slot) ||
+                (owner == proposer_slot && controller_of(a) == receiver))) return evaluation;
+        } else if (kind == MPEACE_GOODS) {
+            if (a < 0 || a >= _catalog.economy_good_count || !goods.insert(a).second || amount <= 0 ||
+                amount > 100000000LL * MILITARY_GOODS_SCALE ||
+                goods.size() > uint32_t(INT32_MAX) - war->next_goods) return evaluation;
+        } else {
+            if (!singletons.insert(kind).second || (kind == MPEACE_WHITE && terms != 1)) return evaluation;
+            if (kind == MPEACE_INSTALLMENTS ? (a < 1 || a > 12) : a != 0) return evaluation;
+            if ((kind == MPEACE_LUMP_SUM || kind == MPEACE_INSTALLMENTS) ? (amount <= 0 || amount > limit) : amount != 0)
+                return evaluation;
+        }
         switch (kind) {
             case MPEACE_WHITE:
                 break;
@@ -147,11 +201,24 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                                   int64_t day, std::vector<MilitaryIntent> &out) {
     // sec 12.4: one atomic batch for every term.
     const bool proposer_is_attacker = proposer_slot == war.attacker_slot;
+    // Responses may reach execution after the offer was evaluated. Check
+    // capacity before applying any clause, not halfway through the batch.
+    size_t goods_count = 0;
+    for (size_t i = 0; i < ints.size(); i += 3) goods_count += ints[i] == MPEACE_GOODS;
+    if (goods_count > uint32_t(INT32_MAX) - war.next_goods) return;
+    const auto begin = out.size();
+    auto &liability = war.account[proposer_is_attacker ? 1 : 0];
     // The proposer demands the terms (gains); the other side accepts and pays.
     const int32_t receiver = proposer_slot;
     const int32_t payer = proposer_is_attacker ? war.defender_slot : war.attacker_slot;
     const uint64_t receiver_handle = country_handle_for_slot(receiver);
     const uint64_t payer_handle = country_handle_for_slot(payer);
+    const auto bilateral_occupation = [&](int32_t cell) {
+        if (cell < 0 || cell >= _terrain.cell_count) return false;
+        const int32_t controller = controller_of(cell);
+        const int32_t owner = owner_of_cell(_last_digest, cell);
+        return (owner == payer && controller == receiver) || (owner == receiver && controller == payer);
+    };
     std::vector<int32_t> ceded;
     const size_t terms = ints.size() / 3;
     bool annex = false;
@@ -178,6 +245,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                 row.remaining = std::max<int32_t>(1, a);
                 row.next_day = day + kReparationPeriodDays;
                 row.war_id = war.id;
+                MilitaryCampaignAccount::credit(liability.promised, amount * row.remaining);
                 _reparations.push_back(row);
                 break;
             }
@@ -188,15 +256,34 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                 goods.country_a = payer_handle;
                 goods.country_b = receiver_handle;
                 goods.count = amount;
+                const uint32_t serial = war.next_goods++;
+                goods.source_id = war.goods_source(serial);
+                war.goods_due.emplace(serial, MilitaryWar::GoodsDue{a, amount, uint8_t(proposer_is_attacker ? 1 : 0)});
                 out.push_back(goods);
                 break;
             }
             case MPEACE_RETURN_OCCUPATION:
-                if (a >= 0) clear_controller(a);
+                if (bilateral_occupation(a)) clear_controller(a);
                 break;
             default:
                 break;
         }
+    }
+    // A country cannot remain active with zero territory in PKCN. Check
+    // actual ownership, not the number of clauses (duplicates are possible).
+    if (!annex && !ceded.empty()) {
+        auto unique = ceded;
+        std::sort(unique.begin(), unique.end());
+        bool found = false, retains_land = false;
+        for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
+            if (owner_of_cell(_last_digest, cell) != payer) continue;
+            found = true;
+            if (!std::binary_search(unique.begin(), unique.end(), cell)) {
+                retains_land = true;
+                break;
+            }
+        }
+        annex = found && !retains_land;
     }
     for (int32_t cell : ceded) {
         MilitaryIntent intent;
@@ -222,12 +309,25 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
         intent.country_b = receiver_handle;
         out.push_back(intent);
     }
+    MilitaryCampaignAccount::credit(liability.promised, payout);
+    for (size_t i = begin; i < out.size(); ++i) {
+        if (out[i].kind != MILITARY_INTENT_TRANSFER_GOODS) out[i].source_id = war.id;
+        ++liability.pending;
+    }
+    // Freeze the home objective at peace. An unrelated occupier is not
+    // displaced by a bilateral treaty; later wars cannot rewrite this result.
+    bool owned[2] = {}, occupied[2] = {};
     // Return the occupation of every cell that was not ceded (sec 12.4.4).
     for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
-        if (controller_of(cell) != receiver) continue;
-        if (owner_of_cell(_last_digest, cell) == receiver) continue;
-        clear_controller(cell);
+        if (bilateral_occupation(cell)) clear_controller(cell);
+        const auto owner = owner_of_cell(_last_digest, cell);
+        if (owner != receiver && owner != payer) continue;
+        const int side = owner == war.attacker_slot ? 0 : 1;
+        owned[side] = true;
+        const auto controller = controller_of(cell);
+        if (controller >= 0 && controller != owner) occupied[side] = true;
     }
+    for (int side : {0, 1}) war.account[side].home_secured = owned[side] && !occupied[side];
     on_cells_ceded_or_annexed(ceded, receiver);
     // Peace: truce 365 days, every engagement of this war closes (sec 11.1).
     MilitaryTruce truce;
@@ -235,9 +335,10 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
     truce.slot_b = war.defender_slot;
     truce.until_day = day + kTruceDays;
     _truces.push_back(truce);
+    _front_recompute = 1;
     const int32_t war_id = war.id;
     for (MilitaryWar &row : _wars) {
-        if (row.id == war_id) row.active = 0;
+        if (row.id == war_id) row.finish(day);
     }
     for (size_t i = 0; i < _engagements.size(); ++i) {
         if (_engagements[i].war_id == war_id) close_engagement((int32_t)i);
@@ -245,6 +346,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
     MilitaryEvent event;
     event.day = day;
     event.type = MILITARY_EVENT_WAR_ENDED;
+    event.war_id = war_id;
     event.payload_schema = 20;
     event.cell = -1;
     event.i0 = (uint64_t)(uint32_t)(annex ? 2 : 1);
@@ -266,7 +368,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
         for (MilitaryWar &row : _wars) {
             if (!row.active) continue;
             if (row.attacker_slot != victim && row.defender_slot != victim) continue;
-            row.active = 0;
+            row.finish(day);
             for (size_t i = 0; i < _engagements.size(); ++i) {
                 if (_engagements[i].war_id == row.id) close_engagement((int32_t)i);
             }

@@ -38,6 +38,8 @@ var _cell_count := 0
 var _owner_slot := PackedInt32Array()
 var _player_slot := -1
 var _edges := PackedInt32Array()
+var _side_a := PackedInt32Array()
+var _side_b := PackedInt32Array()
 var _progress := PackedByteArray()
 ## key -> 在 _edges 里的下标。只在前线变化时重建；点击拾取与选中态共用。
 var _edge_lookup: Dictionary = {}
@@ -117,8 +119,11 @@ func clear() -> void:
 
 
 ## 来自 feed：只在 front_revision 变化时由 manager 调用。
-func set_front_edges(keys: PackedInt32Array, progress: PackedByteArray) -> void:
+func set_front_edges(keys: PackedInt32Array, progress: PackedByteArray,
+		side_a := PackedInt32Array(), side_b := PackedInt32Array()) -> void:
 	_edges = keys
+	_side_a = side_a
+	_side_b = side_b
 	_progress = progress
 	_edge_lookup.clear()
 	var count := mini(keys.size(), EDGE_CAP)
@@ -126,6 +131,16 @@ func set_front_edges(keys: PackedInt32Array, progress: PackedByteArray) -> void:
 		_edge_lookup[int(keys[i])] = i
 	if _selected_edge >= 0 and not _edge_lookup.has(_selected_edge):
 		_selected_edge = -1
+	_dirty = true
+
+
+func set_front_progress(progress: PackedByteArray,
+		side_a := PackedInt32Array(), side_b := PackedInt32Array()) -> void:
+	if progress.size() != _edges.size() or (_progress == progress and side_a == _side_a and side_b == _side_b):
+		return
+	_side_a = side_a
+	_side_b = side_b
+	_progress = progress
 	_dirty = true
 
 
@@ -290,10 +305,13 @@ func _rebuild() -> void:
 		var progress_q := 128
 		if i < _progress.size():
 			progress_q = _progress[i]
-		var p := float(progress_q) / 255.0
+		var p := 0.5 if progress_q == 255 else float(progress_q) / 254.0
 		var attacker_slot := _owner_slot[cell] if cell < _owner_slot.size() else -1
 		var defender_slot := _owner_slot[neighbor] if neighbor < _owner_slot.size() else -1
-		var bucket := (attacker_slot * 131 + defender_slot * 7) * 16 + int(p * 15.0)
+		if i < _side_a.size() and i < _side_b.size():
+			attacker_slot = _side_a[i]
+			defender_slot = _side_b[i]
+		var bucket := Vector3i(attacker_slot, defender_slot, progress_q)
 		var col: Color
 		if color_cache.has(bucket):
 			col = color_cache[bucket]

@@ -44,7 +44,6 @@ void MilitaryCore::run_requisition(const MilitaryWorldDigest &digest,
         const int64_t terrain_mult = landform_supply_mult_q16(_catalog, landform);
         const int32_t scale = static_cast<int32_t>(clamp_q16(terrain_mult, 1, 8 * MILITARY_Q16));
         const bool combat = _armies.engagement[a] >= 0;
-        bool emitted = false;
         for (int32_t unit = 0; unit < unit_count; ++unit) {
             if (unit_heads[unit] <= 0) continue;
             const MilitaryUnitType &type = _catalog.units[static_cast<size_t>(unit)];
@@ -92,17 +91,10 @@ void MilitaryCore::run_requisition(const MilitaryWorldDigest &digest,
                         out.push_back(req);
                         ++_report.intents_emitted;
                         remaining -= qty;
-                        emitted = true;
                         break;
                     }
                 }
             }
-        }
-        if (!emitted) continue;
-        // Requisition penalty on the cell (sec 9.7): 30-day consumption penalty.
-        MilitaryCellState *state = cell_state(cell, true);
-        if (state != nullptr) {
-            state->requisition_until_day = digest.day + REQUISITION_PENALTY_DAYS;
         }
     }
 }
@@ -126,6 +118,27 @@ int64_t MilitaryCore::ledger_transit_total() const {
 // and must stay 0: every term is written by the stage that moves goods, so a
 // non-zero residual means a path moved a quantity without booking it.
 void MilitaryCore::reconcile_ledger() {
+    for (auto &policy : _policies) {
+        auto &report = policy.network;
+        report.occupied = report.used = report.committed = 0;
+    }
+    for (const auto &s : _shipments) if (size_t(s.country_slot) < _policies.size())
+        _policies[s.country_slot].network.occupied += s.freight;
+    auto store_load = [&](int country, int good, int64_t qty, bool pending) {
+        if (size_t(country) >= _policies.size()) return;
+        auto &report = _policies[country].network;
+        for (int cls = 0; cls < STOCK_CLASS_EQUIPMENT; ++cls) {
+            if (class_index_of_good(_catalog, cls, good) < 0) continue;
+            (pending ? report.committed : report.used) += qty * SupplyNetwork::weights[cls];
+            return;
+        }
+    };
+    for (const auto &row : _stocks) if (row.holder_kind == MILITARY_LOT_WAREHOUSE)
+        store_load(row.country_slot, row.good, row.qty, false);
+    for (const auto &s : _shipments) if (s.dest_kind == MILITARY_LOT_WAREHOUSE)
+        store_load(s.country_slot, s.good, s.qty, true);
+    for (const auto &order : _purchase_orders) if (order.dest_kind == MILITARY_LOT_WAREHOUSE)
+        store_load(country_slot_for_handle(order.intent.country_a), order.intent.good, order.intent.count, true);
     _ledger_stock = ledger_stock_total();
     _ledger_transit = ledger_transit_total();
     const int64_t right = _ledger_stock + _ledger_transit + _ledger_consumed +

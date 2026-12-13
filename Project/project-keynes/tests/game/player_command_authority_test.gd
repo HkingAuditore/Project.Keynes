@@ -138,7 +138,7 @@ func _run() -> void:
 		{"district_id": our_district_id, "kind": 0, "rate_basis_points": 711})
 	var foreign_build := _issue(&"construction.build", {"cell_idx": _foreign_cell,
 		"building_id": building, "ownership_policy": &"treasury_sponsored_private"})
-	var foreign_army := _issue(&"military.army.create",
+	var foreign_army := _issue(&"military.scout.create",
 		{"cell": _foreign_cell, "units": {0: 1}})
 	var locked_build := _issue(&"military.state.build", {"cell": _capital, "building": barracks})
 	var locked_train := _issue(&"military.train", {"cell": _capital, "to": locked_unit, "count": 1})
@@ -260,7 +260,7 @@ func _run() -> void:
 	await _advance(int(overlap_sibling.get("effective_day", -1)))
 	var first_days: PackedInt32Array = _military.cell_snapshot(_capital, _ours).construction_done_days
 	var overlap_ready_day := first_days[0]
-	var compatibility_building := int(_military.state_building_ids().find("palisade_barracks"))
+	var compatibility_building := int(_military.state_building_ids().find("garrison_barracks"))
 	_expect("fixture has a distinct building for the compatibility command",
 		compatibility_building >= 0 and compatibility_building != barracks)
 	await _advance(overlap_ready_day - 1)
@@ -393,7 +393,7 @@ func _check_military_feedback(ticket: Dictionary, message: String) -> void:
 	var row: Dictionary = _receipts.get(int(ticket.sequence), {})
 	var routes := Routes.new()
 	routes._on_player_command_settled(ui, row.id, row.result)
-	var visible_message: String = ledger._army_feedback.text if row.id == &"military.army.create" \
+	var visible_message: String = ledger._army_feedback.text if row.id == &"military.scout.create" \
 		or row.id == &"military.train" else String(ledger.feedback_text())
 	_expect("military ledger displays %s: %s" % [row.id, visible_message], visible_message == message)
 	ledger.free()

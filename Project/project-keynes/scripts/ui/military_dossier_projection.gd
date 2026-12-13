@@ -6,11 +6,7 @@ extends RefCounted
 static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary:
 	if handle == 0:
 		return {"ok": false, "reason": "military_army_unknown"}
-	var detail: Dictionary = {}
-	if host._facade != null and host._facade.has_method("army"):
-		var fetched = host._facade.call("army", handle)
-		if fetched is Dictionary and bool((fetched as Dictionary).get("ok", false)):
-			detail = fetched
+	var detail: Dictionary = host._dossier_army(handle)
 	if detail.is_empty():
 		return {"ok": false, "reason": "military_army_unknown"}
 	var info = host.army_detail(detail, detail)
@@ -76,7 +72,7 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 	for raw in same_cell:
 		var other = host._as_dict(raw)
 		var other_handle = int(other.get("handle", 0))
-		if other_handle == 0 or other_handle == handle:
+		if other_handle == 0 or other_handle == handle or not host.same_frame(other):
 			continue
 		same_rows.append({
 			"id": other_handle,
@@ -95,17 +91,13 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 	var explore_reason = ""
 	if engaged:
 		explore_reason = "交战中无法开始探路。"
-	var actions = [
-		{"id": "locate", "label": "定位", "enabled": true},
-		{"id": "move", "label": "移动", "enabled": own},
-		{"id": "area", "label": "军事控制", "enabled": own},
-		{"id": "explore", "label": "探路", "enabled": own and not engaged,
-			"reason": explore_reason},
-		{"id": "stop", "label": "停止任务",
-			"enabled": own and (int(detail.get("mission", 0)) != 0 or explore_live)},
-		{"id": "station", "label": "驻防回营", "enabled": own and not engaged},
-		{"id": "disband", "label": "解散部队", "enabled": own and not engaged},
-	]
+	var actions = [{"id": "locate", "label": "定位", "enabled": true}]
+	if own and detail.get("scout_actions", false):
+		actions.append_array([
+			{"id": "explore", "label": "探路", "enabled": not engaged, "reason": explore_reason},
+			{"id": "stop", "label": "停止任务", "enabled": explore_live},
+			{"id": "station", "label": "驻防回营", "enabled": not engaged},
+		])
 	var remaining = 0
 	var path = detail.get("path", null)
 	if path is PackedInt32Array or path is Array:
@@ -177,13 +169,13 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 
 
 static func front_dossier(host, sector: Dictionary) -> Dictionary:
-	if not bool(sector.get("ok", false)):
+	if not bool(sector.get("ok", false)) or not host.same_frame(sector):
 		return {}
 	var player_slot = int(sector.get("player_slot", -1))
 	var edge_key = int(sector.get("edge_key", -1))
 	var side_rows: Array = host._as_array(sector.get("sides", null))
 	var owners = sector.get("owners", PackedInt32Array())
-	# 两个交战方：扇区内地块的归属。一侧此刻没有部队时也要能写出国名。
+	# 两个交战方：使用扇区发布的双方。一侧此刻没有部队时也要能写出国名。
 	var belligerents: Array = []
 	if owners is PackedInt32Array:
 		for slot in owners:
@@ -205,7 +197,6 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 	host._dossier_army_cache.clear()
 	var own = host._side_totals(side_rows, own_slot)
 	var enemy = host._side_totals(side_rows, enemy_slot)
-	var advance = float(sector.get("advance", -1.0))
 	var active_count = int(sector.get("active_count", 0))
 	var edge_count = int(sector.get("edge_count", 0))
 	var focused = int(sector.get("focus_cell", -1))
@@ -222,8 +213,6 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 			host._percent(own.supply), host._percent(enemy.supply)),
 	]
 	var footnote_parts = PackedStringArray()
-	if advance >= 0.0:
-		footnote_parts.append("推进 %s" % host._percent(advance))
 	footnote_parts.append("交战 %d 段" % active_count)
 	footnote_parts.append("接触 %d 边" % edge_count)
 	var army_rows: Array = []
@@ -256,7 +245,7 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 	var left_name = "—" if own_slot < 0 else host.country_name(own_slot)
 	var right_name = "—" if enemy_slot < 0 else host.country_name(enemy_slot)
 	return {
-		"ok": true, "kind": "front", "identity": "front:%d" % edge_key,
+		"ok": true, "kind": "front", "identity": "front:%d" % (int(sector.front_id) if int(sector.get("front_id", 0)) > 0 else edge_key),
 		"kicker": "战线档案",
 		"title": host.zone_name(focused) if focused >= 0 else "战线",
 		"subtitle": "%s ↔ %s" % [left_name, right_name],
@@ -323,7 +312,7 @@ static func _dossier_army(host, handle: int) -> Dictionary:
 	var detail: Dictionary = {}
 	if host._facade != null and host._facade.has_method("army"):
 		var fetched = host._facade.call("army", handle)
-		if fetched is Dictionary and bool((fetched as Dictionary).get("ok", false)):
+		if fetched is Dictionary and bool(fetched.get("ok", false)) and host.same_frame(fetched):
 			detail = fetched
 	if host._dossier_army_cache.size() < 64:
 		host._dossier_army_cache[handle] = detail

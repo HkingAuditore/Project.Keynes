@@ -30,11 +30,17 @@ class_name MilitaryRenderFeed
 const MODE_DEFAULT := 0
 
 var revision: int = -1
+var published_day: int = -1
+var published_revision: int = -1
 var control_revision: int = 0
 var front_revision: int = 0
 var day: int = 0
 var visual_day: float = 0.0
 var player_slot: int = -1
+var strategy_cells := {}
+var corps_map := {}
+var front_map := {}
+var logistics_map := {}
 var ok: bool = false
 
 ## Frozen army rows, SoA, one index per live army (0..army_count-1).
@@ -83,10 +89,15 @@ var controller_slots: PackedInt32Array = PackedInt32Array()
 var controller_snapshot_revision: int = -1
 
 ## Front edges (key = cell*6+dir, progress in low 8 bits of the second array).
+var front_ids := PackedInt64Array()
+var front_wars := PackedInt32Array()
+var front_side_a := PackedInt32Array()
+var front_side_b := PackedInt32Array()
 var front_edge_count: int = 0
 var front_edge_key: PackedInt32Array = PackedInt32Array()
 var front_edge_progress: PackedByteArray = PackedByteArray()
 var front_snapshot_revision: int = -1
+var front_status_revision: int = -1
 
 ## Army instance rewrite signature. Equal signature => keep MultiMesh instances.
 var army_signature: int = 0
@@ -119,15 +130,27 @@ func _day_fraction(clock) -> float:
 ## no work is done below it.
 func poll(ext, after_revision: int, player_slot_value: int) -> void:
 	var started := Time.get_ticks_usec()
+	if player_slot != player_slot_value:
+		ok = false
+		strategy_cells = {}
+		corps_map = {}
+		front_map = {}
+		logistics_map = {}
 	player_slot = player_slot_value
 	if ext == null:
 		ok = false
 		_poll_usec = Time.get_ticks_usec() - started
 		return
 	var snap: Variant = {}
-	snap = ext.render_snapshot(after_revision)
+	# After a failed read the map has dropped its geometry. A revision-only
+	# reply cannot restore it, even while the simulation remains paused.
+	var cursor := after_revision if ok else -1
+	if ext.has_method("render_snapshot_for_slot"):
+		snap = ext.render_snapshot_for_slot(cursor, player_slot)
+	else:
+		snap = ext.render_snapshot(cursor)
 	if snap is Dictionary and not (snap as Dictionary).is_empty():
-		_apply(snap as Dictionary, after_revision)
+		_apply(snap as Dictionary, cursor)
 	else:
 		ok = false
 	_poll_usec = Time.get_ticks_usec() - started
@@ -137,24 +160,42 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 	if not bool(snap.get("ok", true)) or not bool(snap.get("available", true)):
 		ok = false
 		return
+	# Idle days advance the publication clock even when geometry is reused.
+	published_day = int(snap.get("published_day", -1))
+	published_revision = int(snap.get("published_revision", -1))
 	var new_revision := int(snap.get("revision", after_revision))
-	var fresh := new_revision != revision or not ok
+	if snap.get("unchanged", false):
+		ok = ok and new_revision == revision and after_revision == revision
+		return
+	var reset := not ok or new_revision < revision
+	var fresh := new_revision != revision or reset
 	ok = true
 	if fresh:
+		_battle_revision = -1
 		revision = new_revision
 		_unpack_armies(snap)
 		_unpack_engagements(snap)
 		_unpack_convoys(snap)
+		var own := player_slot >= 0 and int(snap.get("observer_slot", -1)) == player_slot
+		corps_map = snap.get("corps_map", {}) if own else {}
+		logistics_map = snap.get("logistics_map", {}) if own else {}
+		front_map = snap.get("front_map", {}) if own else {}
 	# Waterfalls: the two expensive consumers only re-upload on their own
 	# revision, which is exactly what the design asks for.
 	var control := int(snap.get("control_revision", control_revision))
-	if control != control_revision or controller_snapshot_revision < 0:
+	if reset or control != control_revision or controller_snapshot_revision < 0:
 		control_revision = control
 		_unpack_controllers(snap)
 	var front := int(snap.get("front_revision", front_revision))
-	if front != front_revision or front_snapshot_revision < 0:
+	if reset or front != front_revision or front_snapshot_revision < 0:
 		front_revision = front
 		_unpack_front(snap)
+	elif fresh and snap.has("front_progress"):
+		_unpack_front_identity(snap)
+		var progress := _byte_array(snap.front_progress)
+		if progress.size() == front_edge_count and progress != front_edge_progress:
+			front_edge_progress = progress
+			front_status_revision = revision
 
 
 func poll_usec() -> int:
@@ -177,6 +218,34 @@ func _long_array(value: Variant) -> PackedInt64Array:
 
 func _byte_array(value: Variant) -> PackedByteArray:
 	return value as PackedByteArray if value is PackedByteArray else PackedByteArray()
+
+
+func armies_at_cell(cell: int) -> Array:
+	var out: Array = []
+	if not ok or cell < 0:
+		return out
+	for row in army_count:
+		if int(army_cell[row]) != cell:
+			continue
+		if int(army_visible[row]) == 0:
+			continue
+		out.append({
+			"published_day": published_day, "published_revision": published_revision,
+			"handle": int(army_handle[row]),
+			"owner_slot": int(army_owner[row]),
+			"headcount": int(army_headcount[row]),
+			"cell": int(army_cell[row]),
+		})
+	return out
+
+
+func cell_for_army(handle: int) -> int:
+	if not ok or handle == 0:
+		return -1
+	for row in army_count:
+		if int(army_handle[row]) == handle:
+			return int(army_cell[row])
+	return -1
 
 
 ## Safe per-row accessors. Missing visual fields and old native snapshots default
@@ -308,6 +377,7 @@ func _unpack_army_visual_fields(armies: Dictionary, count: int) -> void:
 
 
 func _unpack_armies(snap: Dictionary) -> void:
+	strategy_cells = {}
 	var armies: Dictionary = snap.get("armies", {})
 	if armies.is_empty():
 		army_count = 0
@@ -335,7 +405,11 @@ func _unpack_armies(snap: Dictionary) -> void:
 	var klass := _byte_array(armies.get("unit_class", PackedByteArray()))
 	var head := _long_array(armies.get("headcount", PackedInt64Array()))
 	var flags := _int_array(armies.get("flags", PackedInt32Array()))
-	# Alternative shape: one flat row per army field (row-major arrays).
+	# The token instance budget is not a limit on the player's command roster.
+	if player_slot >= 0 and snap.get("observer_slot", -1) == player_slot:
+		for i in mini(handles.size(), mini(owner.size(), cell.size())):
+			if owner[i] == player_slot and handles[i] != 0 and cell[i] >= 0:
+				strategy_cells[handles[i]] = cell[i]
 	army_count = mini(count, 2048)
 	_unpack_army_visual_fields(armies, army_count)
 	_sig_acc = army_count
@@ -406,7 +480,7 @@ func _unpack_engagements(snap: Dictionary) -> void:
 	engagement_side = _flat_int(rows.get("attacker_slot", PackedInt32Array()))
 	engagement_battle = _flat_int_byte(rows.get("battle", PackedByteArray()))
 	attacker_cell_cells = _flat_int(rows.get("attacker_cell", PackedInt32Array()))
-	engagement_count = a.size()
+	engagement_count = mini(a.size(), b.size())
 
 
 func _flat_int(value: Variant) -> PackedInt32Array:
@@ -461,17 +535,38 @@ func _unpack_controllers(snap: Dictionary) -> void:
 	controller_snapshot_revision = revision
 
 
+func _unpack_front_identity(snap: Dictionary) -> void:
+	var ids := _long_array(snap.get("front_edge_ids"))
+	var wars := _int_array(snap.get("front_edge_wars"))
+	var a := _int_array(snap.get("front_side_a"))
+	var b := _int_array(snap.get("front_side_b"))
+	if ids.size() != front_edge_count or wars.size() != front_edge_count \
+			or a.size() != front_edge_count or b.size() != front_edge_count:
+		ids = PackedInt64Array()
+		wars = PackedInt32Array()
+		a = PackedInt32Array()
+		b = PackedInt32Array()
+	if a != front_side_a or b != front_side_b or front_ids != ids or front_wars != wars:
+		front_status_revision = revision
+	front_ids = ids
+	front_wars = wars
+	front_side_a = a
+	front_side_b = b
+
+
 func _unpack_front(snap: Dictionary) -> void:
 	var keys := _int_array(snap.get("front_edges", PackedInt32Array()))
 	var progress := _byte_array(snap.get("front_progress", PackedByteArray()))
 	if progress.size() != keys.size():
 		progress = PackedByteArray()
 		progress.resize(keys.size())
-		progress.fill(128)
+		progress.fill(255)
 	front_edge_key = keys
 	front_edge_progress = progress
 	front_edge_count = keys.size()
+	_unpack_front_identity(snap)
 	front_snapshot_revision = revision
+	front_status_revision = revision
 
 
 ## Fog rule from §8/§14.1: foreign armies, engagements and enemy convoys only on
@@ -499,3 +594,67 @@ func cell_visible(cell: int) -> bool:
 ## Set by the manager each frame from MapData.visible_arr (no copy).
 var map_visible_hint: PackedByteArray = PackedByteArray()
 var fog_active: bool = false
+
+
+func hover_summary(cell: int) -> Dictionary:
+	var count := 0
+	var heads := 0
+	var own_armies := 0
+	var flags := 0
+	for row in army_count:
+		if int(army_cell[row]) != cell or int(army_visible[row]) == 0:
+			continue
+		count += 1
+		heads += int(army_headcount[row])
+		flags |= int(army_flags[row])
+		if player_slot >= 0 and int(army_owner[row]) == player_slot:
+			own_armies += 1
+	var in_battle := false
+	for i in int(engagement_count):
+		if int(engagement_cell_a[i]) == cell or int(engagement_cell_b[i]) == cell:
+			in_battle = true
+			break
+	var convoys := 0
+	for i in int(convoy_count):
+		if int(convoy_current[i]) == cell or int(convoy_dest[i]) == cell:
+			if cell_visible(int(convoy_current[i])):
+				convoys += 1
+	if count == 0 and not in_battle and convoys == 0:
+		return {}
+	return {
+		"revision": int(revision),
+		"army_count": count,
+		"heads": heads,
+		"own_armies": own_armies,
+		"flags": flags,
+		"in_battle": in_battle,
+		"convoys": convoys,
+	}
+
+
+var _battle_revision := -1
+var _battle_lines := PackedInt64Array()
+
+
+func battle_lines(map) -> PackedInt64Array:
+	if _battle_revision == revision:
+		return _battle_lines
+	_battle_revision = revision
+	_battle_lines = PackedInt64Array()
+	if map == null or engagement_count == 0 or front_ids.is_empty():
+		return _battle_lines
+	var neighbors: PackedInt32Array = map.neighbor_indices_packed()
+	var pairs := {}
+	_battle_lines.resize(engagement_count)
+	for i in engagement_count:
+		pairs[Vector2i(engagement_cell_a[i], engagement_cell_b[i])] = i
+	for i in front_ids.size():
+		var key := front_edge_key[i]
+		if key < 0 or key >= neighbors.size():
+			continue
+		var a := key / 6
+		var b := neighbors[key]
+		var row: int = pairs.get(Vector2i(mini(a, b), maxi(a, b)), -1)
+		if row >= 0:
+			_battle_lines[row] = front_ids[i]
+	return _battle_lines

@@ -207,9 +207,47 @@ std::vector<MilitaryPlayerCommandRejection> MilitaryCore::take_player_command_re
 
 void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
     const int32_t country = country_slot_for_handle(cmd.country);
+    if (cmd.op >= MCMD_SCOUT_CREATE && cmd.op <= MCMD_SCOUT_STATION) {
+        if (const auto *reason = scout_error(cmd)) {
+            static constexpr const char *names[] = {"military.scout.create", "military.army.explore",
+                "military.army.stop", "military.army.station"};
+            if (cmd.value > 0) _player_command_rejections.push_back({names[cmd.op - MCMD_SCOUT_CREATE], cmd.value, reason});
+            return;
+        }
+        if (cmd.op == MCMD_SCOUT_CREATE) {
+            const auto scout = military_embark_army(*this, country, cmd.cell, 1);
+            if (scout >= 0) { _armies.scout[scout] = SCOUT_READY; }
+            else if (cmd.value > 0) _player_command_rejections.push_back({"military.scout.create", cmd.value, "command_no_local_garrison"});
+            return;
+        }
+        if (cmd.op == MCMD_SCOUT_STATION) {
+            int32_t slot = -1;
+            if (!resolve_army(cmd.army, slot)) return;
+            cancel_exploration_task(slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
+            _armies.scout[slot] = SCOUT_RETURN_PENDING;
+            emit_army_lane_intent(MILITARY_INTENT_ARMY_DISEMBARK, slot, _armies.cell[slot], 1);
+            return;
+        }
+        auto task = cmd;
+        task.op = cmd.op == MCMD_SCOUT_EXPLORE ? MCMD_ARMY_EXPLORE : MCMD_ARMY_STOP;
+        if (task.op == MCMD_ARMY_EXPLORE) task.cells = ring_cells(cmd.cell, cmd.radius);
+        apply_command(task, day);
+        return;
+    }
+    if (military_corps_batch(cmd.op) || (cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_FRONT_SET_ORDER) || cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
+        apply_corps(cmd);
+        return;
+    }
     const char *map_order = cmd.op == MCMD_ARMY_MOVE ? "military.army.move" :
         cmd.op == MCMD_ARMY_AREA_CONTROL ? "military.army.area_control" :
         cmd.op == MCMD_ARMY_EXPLORE ? "military.army.explore" : nullptr;
+    // Recheck at execution: the formation may have joined a corps since
+    // admission. Old orders must not displace its front or incoming batch.
+    if (individual_order_targets_corps(*this, cmd)) {
+        if (map_order && cmd.value > 0)
+            _player_command_rejections.push_back({map_order, cmd.value, "corps_managed_army"});
+        return;
+    }
     const bool player_map_order = map_order != nullptr && cmd.value > 0;
     int32_t army_slot = -1;
     if (player_map_order) {
@@ -273,7 +311,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         case MCMD_FORCE_SET_TARGET:
             policy.target_mode = (uint8_t)cmd.count;
             policy.target_value = cmd.value;
-            if (cmd.count == 0) policy.effective_target = cmd.value;
+            if (cmd.count == 0) policy.standing_target = cmd.value;
             return;
         case MCMD_FORCE_SET_LEVY:
             policy.levy_enabled = cmd.count != 0 ? 1 : 0;
@@ -313,6 +351,18 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             }
             return;
         }
+        case MCMD_SET_MOBILIZATION:
+            if (cmd.count >= 0 && cmd.count <= 3 && cmd.count != policy.mobilization) {
+                policy.demobilizing = cmd.count < policy.mobilization;
+                policy.mobilization = uint8_t(cmd.count);
+            }
+            return;
+        case MCMD_POLICY_SET_TRANSPORT:
+            if (size_t(cmd.count) <= 3) policy.transport_policy = uint8_t(cmd.count);
+            return;
+        case MCMD_POLICY_SET_RESERVE:
+            if (size_t(cmd.count) < _catalog.reserve_days.size()) policy.reserve_policy = uint8_t(cmd.count);
+            return;
         case MCMD_POLICY_SET_WAGE:
             policy.wage_mode = (uint8_t)cmd.count;
             policy.wage_absolute = cmd.value;
@@ -350,7 +400,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             if (from_unit < 0) return;
             int64_t reserved = 0;
             for (const MilitaryTrainingOrder &o : _training) {
-                if (o.cell == cmd.cell && o.country_slot == country) reserved += o.count;
+                if (o.cell == cmd.cell && o.country_slot == country && o.from_unit == from_unit) reserved += o.count;
             }
             const int64_t have = std::max<int64_t>(0,
                 garrison_heads_for_unit(_lots, cmd.cell, country, (int16_t)from_unit) - reserved);
@@ -490,6 +540,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
                 emit_army_lane_intent(MILITARY_INTENT_ARMY_MERGE_LANES, army_slot,
                                       _armies.cell[(size_t)army_slot], absorbed_heads,
                                       army_handle(other));
+                handover_army_stock(other, MILITARY_LOT_ARMY, army_slot, _armies.owner_slot[army_slot]);
                 destroy_army(other);
                 refresh_army_cache(army_slot);
                 return;
@@ -599,6 +650,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             _armies.path_offset[s] = path.empty() ? 0 : off;
             _armies.path_len[s] = (int32_t)path.size();
             _armies.path_cursor[s] = 0;
+            _armies.area_id[s] = -1;
             _armies.target_cell[s] = cmd.cell;
             _armies.mission[s] = (uint8_t)MILITARY_MISSION_MOVE;
             if (_armies.stance[s] == (uint8_t)MILITARY_STANCE_RETREAT) {
@@ -645,6 +697,8 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
                 _areas[(size_t)area_id].last_eval_day = -100000;
                 _areas[(size_t)area_id].active = 1;
             }
+            _armies.path_len[army_slot] = _armies.path_cursor[army_slot] = 0;
+            _armies.target_cell[army_slot] = -1;
             _armies.area_id[(size_t)army_slot] = area_id;
             _armies.mission[(size_t)army_slot] = (uint8_t)MILITARY_MISSION_AREA_CONTROL;
             return;
@@ -663,10 +717,15 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         case MCMD_ARMY_STANCE: {
             if (!resolve_army(cmd.army, army_slot)) return;
             cancel_exploration_task(army_slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
-            _armies.stance[(size_t)army_slot] = (uint8_t)cmd.count;
-            if (cmd.count != MILITARY_STANCE_RETREAT) {
-                // leaving RETREAT resumes normal movement
+            // Compatibility for independent formations. Retire only paths
+            // owned by an area; a separate point move remains in force.
+            if (_armies.area_id[army_slot] >= 0) {
+                _armies.area_id[army_slot] = -1;
+                _armies.mission[army_slot] = MILITARY_MISSION_NONE;
+                _armies.path_len[army_slot] = _armies.path_cursor[army_slot] = 0;
+                _armies.target_cell[army_slot] = -1;
             }
+            _armies.stance[army_slot] = uint8_t(cmd.count);
             return;
         }
         case MCMD_ARMY_RENAME: {

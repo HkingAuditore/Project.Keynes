@@ -142,7 +142,7 @@ func _check_view_model() -> void:
 	_expect("war row names the enemy and its role",
 		String(wars[0].enemy_name) == "赤原" and String(wars[0].role) == "进攻方")
 	_expect("war row ages the war from its start day", int(wars[0].days) == DAY - 351)
-	_expect("war row carries the four-part score sign-flipped for us",
+	_expect("war row displays signed native Q16 points from our perspective",
 		String(wars[0].score_text) == "+27")
 
 	var sheet: Dictionary = vm.war_sheet(WAR_ID)
@@ -347,7 +347,7 @@ static func _fixture_model(player_soldiers: int = 1200) -> Dictionary:
 			"attacker_slot": PLAYER_SLOT,
 			"defender_slot": ENEMY_SLOT,
 			"start_day": 351,
-			"score_q16": int(0.27 * Q16),
+			"score_q16": 27 * Q16,  # Native war_score is signed points in Q16, not a percentage.
 			"attacker_losses": 2140,
 			"defender_losses": 3980,
 			"fully_occupied": false,

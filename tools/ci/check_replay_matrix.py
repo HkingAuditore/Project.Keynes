@@ -52,9 +52,11 @@ def main():
         cases = [("military365", "military", 365)]
     results = []
     for name, scenario, day in cases:
+        # Include arrival on D29 in the D20 checkpoint comparison.
+        observed = 9 if name == "military20" else 8
         command = [sys.executable, str(ROOT / "tools/ci/check_committed_replay.py"),
                    "--godot", args.godot, "--checkpoint", "--trace", "--scenario", scenario,
-                   "--save-day", str(day), "--days", str(day + 8),
+                   "--save-day", str(day), "--days", str(day + observed),
                    "--log-dir", str(args.log_dir / name)]
         if args.annual or args.annual_neighbors or name == "military365":
             command += ["--year-days", "365"]
@@ -62,7 +64,7 @@ def main():
             command += ["--autosave"]
         start = time.monotonic()
         result = subprocess.run(command, check=False)
-        results.append(dict(name=name, scenario=scenario, save_day=day, observed_days=8,
+        results.append(dict(name=name, scenario=scenario, save_day=day, observed_days=observed,
                             exit=result.returncode, seconds=time.monotonic() - start))
         (args.log_dir / "matrix.json").write_text(json.dumps(results, indent=2) + "\n")
         if result.returncode: return result.returncode

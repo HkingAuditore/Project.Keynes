@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from check_golden_determinism import candidate_path, difference, load_comparison, read_result
 from check_intent_baselines import read_evidence
+from check_military_continuation import projection, world_projection
 from run_regression_checks import EXPECTED_ERRORS, FAMILY_SCENARIOS, TESTS, fixture_errors
 
 
@@ -67,6 +68,43 @@ class EvidenceTests(unittest.TestCase):
         from runtime_test_hygiene import untracked
         with patch("runtime_test_hygiene.subprocess.check_output", return_value=b"file a\0b\nc\0"):
             self.assertEqual(untracked("."), {"file a", "b\nc"})
+
+    def test_military_native_trace_requires_bridge_and_checkpoint_proof(self):
+        native = dict(trace=[{"cash": 45}], ok=True, money_delta=0, construction_bridge=True,
+                      checks=dict.fromkeys(range(8), True), deferred_checks=dict.fromkeys(range(6), True),
+                      continuation=[dict(day=d, conserved=True) for d in range(1, 9)])
+        trace = [dict(stage="opening"), dict(stage="return:applied"),
+                 dict(stage="native_production_methods", result=native)]
+        trace.extend(dict(day=d, stage="actual_deferred_bridge", report={"maintenance_ms": 1, "booked_upkeep": 0})
+                     for d in range(14))
+        self.assertEqual(projection(trace)["daily"][0]["report"], {"booked_upkeep": 0})
+        for changed in (dict(construction_bridge=False), dict(checks={}), dict(continuation=[]), dict(money_delta=1)):
+            with self.subTest(changed=changed), patch.dict(native, changed), self.assertRaises(ValueError):
+                projection(trace)
+        for broken in (trace[1:], trace[:-1], trace + [trace[2]]):
+            with self.assertRaises(ValueError):
+                projection(broken)
+
+    def test_military_receipts_refuse_incomplete_or_double_counted_days(self):
+        def sample():
+            days = [dict(day=d, cash=10000 - 6*d, wages=1, orders=5, goods=10, paid=[1, 2, 3],
+                         window=[min(30, d)*n for n in (1, 2, 3)]) for d in range(1, 72)]
+            return dict(checkpoint=56, restored=True, daily=days, paid=[71, 142, 213],
+                        construction=[dict(day=10, id=1, cash=3, goods=4)])
+        self.assertEqual(world_projection([sample()], True)["paid"], [71, 142, 213])
+        for malformed in ([], [sample(), sample()], [None]):
+            with self.assertRaises(ValueError):
+                world_projection(malformed, True)
+        for corrupt in (lambda w: w.update(restored=False), lambda w: w["daily"].pop(),
+                        lambda w: w["construction"].clear(), lambda w: w["construction"][0].update(cash=0),
+                        lambda w: w["construction"].extend(w["construction"]),
+                        lambda w: w["daily"][56].update(day=56), lambda w: w["daily"][56].update(orders=6),
+                        lambda w: w["daily"][56].update(window=[31, 62, 93]),
+                        lambda w: w["daily"][56].update(idle=True), lambda w: w.update(paid=[71, 142, 0])):
+            world = sample()
+            corrupt(world)
+            with self.subTest(line=corrupt.__code__.co_firstlineno), self.assertRaises(ValueError):
+                world_projection([world], True)
 
     def test_candidate_requires_absolute_external_path(self):
         from run_regression_checks import ROOT

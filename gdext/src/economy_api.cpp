@@ -5,9 +5,11 @@
 #include "runtime_economy_display.h"
 
 namespace pk {
+namespace economy_api { bool military_personnel_receipt(const NativeEconomyRuntime &e, int64_t id, int32_t opcode, int64_t &heads) { return e.military_personnel_receipt(id, opcode, heads); } }
 namespace economy_api { bool military_purchase_receipt(const NativeEconomyRuntime &e, int64_t s, int64_t &q, int64_t &c) { return e.military_purchase_receipt(s, q, c); } }
 namespace economy_api {
 
+void retire_military_forecasts(NativeEconomyRuntime &economy, const std::vector<uint8_t> &active, const std::vector<uint32_t> &generations) { economy.retire_military_forecasts(active, generations); }
 void serve_read_view(NativeEconomyRuntime &economy, bool requested) { economy.serve_read_view(requested); }
 std::vector<RuntimeGdpCell> capture_settlement_output(
         const NativeEconomyRuntime &economy, uint64_t country) {
@@ -194,6 +196,7 @@ void notify_era_milestone_activated(NativeEconomyRuntime &economy,
 }
 
 // ---- Military (world_ext_military*.cpp, world_ext_economy_military.cpp)
+void military_read_fiscal_view(const NativeEconomyRuntime &economy, EconomyMilitaryCellView &out) { economy.military_read_fiscal_view(out); }
 void military_read_cell_view(const NativeEconomyRuntime &economy, EconomyMilitaryCellView &out, int32_t good_count) { economy.military_read_cell_view(out, good_count); }
 void military_read_market(const NativeEconomyRuntime &economy, int32_t good,
     std::vector<int32_t> &cells, std::vector<int64_t> &sellable,

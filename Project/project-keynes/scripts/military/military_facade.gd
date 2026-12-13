@@ -29,14 +29,11 @@ const SPEC_COMMON := {
 		"config.set", "config.set_quality_policy", "config.auto_retrain",
 	],
 	building_ops = ["barracks.pause", "train", "state.build", "state.demolish"],
-	policy_ops = ["policy.set_wage", "policy.set_procurement", "policy.set_budget"],
-	army_ops = [
-		"army.create", "army.station", "army.transfer", "army.merge",
-		"army.split", "army.set_template", "army.reinforce", "army.move",
-		"army.area_control", "army.stop", "army.stance", "army.rename",
-		"army.disband", "army.explore",
-	],
-	diplomacy_ops = ["war.declare", "peace.propose", "peace.respond"],
+	policy_ops = ["policy.set_reserve", "set_mobilization", "policy.set_transport", "policy.set_wage", "policy.set_procurement", "policy.set_budget"],
+	corps_ops = ["corps.create", "corps.template", "corps.edit", "corps.remove",
+		"corps.apply_template", "corps.deploy_batch", "corps.assign_front", "corps.recall", "front.set_order", "front.set_supply_priority", "front.set_objective"],
+	army_ops = ["scout.create", "army.station", "army.stop", "army.explore"],
+	diplomacy_ops = ["war.declare", "war.set_objective", "peace.propose", "peace.respond"],
 }
 
 const PEACE_TERM_KINDS := [
@@ -355,28 +352,8 @@ func demolish_state_building(country: int, cell: int, building: int) -> Dictiona
 		"cell": int(cell), "unit_to": int(building)}])
 
 
-func create_army(country: int, cell: int, units: Dictionary) -> Dictionary:
-	return submit([{"op": "army.create", "country": country,
-		"cell": int(cell), "units": units}])
-
-
-func move_army(army: int, cell: int) -> Dictionary:
-	return submit([{"op": "army.move", "army": army, "cell": int(cell)}])
-
-
-func area_control(army: int, cell: int, radius: int,
-		cells: PackedInt32Array = PackedInt32Array()) -> Dictionary:
-	var command := {"op": "army.area_control", "army": army,
-		"cell": int(cell), "radius": int(radius)}
-	if not cells.is_empty():
-		command["cells"] = cells
-	return submit([command])
-
-
-func explore_army(army: int, cell: int, cells: PackedInt32Array,
-		radius: int) -> Dictionary:
-	return submit([{"op": "army.explore", "army": army, "cell": int(cell),
-		"cells": cells, "radius": int(radius)}])
+func explore_army(army: int, cell: int, radius: int) -> Dictionary:
+	return submit([{"op": "army.explore", "army": army, "cell": cell, "radius": radius}])
 
 
 func declare_war(country: int, target_country: int) -> Dictionary:
@@ -437,6 +414,12 @@ func render_snapshot(after_revision: int = 0) -> Dictionary:
 		return {"ok": false, "available": false,
 			"reason": "military_render_api_unavailable"}
 	return _world_ext.get_military_render_snapshot(int(after_revision))
+
+
+func render_snapshot_for_slot(after_revision: int, observer_slot: int) -> Dictionary:
+	if not _configured:
+		return {"ok": false, "available": false, "reason": "military_render_api_unavailable"}
+	return _world_ext.get_military_render_snapshot(after_revision, observer_slot)
 
 
 func control_snapshot() -> Dictionary:

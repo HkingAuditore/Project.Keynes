@@ -186,7 +186,33 @@
         std::string ignored_topo_error;
         sync_district_topology_from_country(false, ignored_topo_error);
     }
+    std::vector<int64_t> personnel_receipts;
+    std::unordered_set<int64_t> purchase_receipts;
     for (const Command &cmd : _pending_commands) {
+        if (cmd.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT) {
+            // A terminal and its ACK tombstone share one identity. A restored
+            // first-match lookup must never depend on their order in the save.
+            const bool marker = cmd.i32_0 == -1 && cmd.i32_1 == -1;
+            // Settlement can predate annexation or a change of market owner.
+            // Check handle shape, not current country liveness or sovereignty.
+            const bool payer = (cmd.target_handle >> 32U) != 0 &&
+                static_cast<uint32_t>(cmd.target_handle) <= static_cast<uint32_t>(INT32_MAX);
+            const bool zero = cmd.i64_0 == 0 && cmd.i64_1 == 0;
+            const bool valid = marker ? (!cmd.target_handle && zero) :
+                (payer && cmd.i32_0 >= 0 && cmd.i32_0 < _cell_count.get() &&
+                 cmd.i32_1 >= 0 && cmd.i32_1 < market_store().good_count.get() &&
+                 (zero || (cmd.i64_0 > 0 && cmd.i64_1 > 0)));
+            if (!valid || cmd.sequence <= 0 || cmd.effective_day < 0 ||
+                cmd.effective_day > _last_committed_day.get() || cmd.effect_request_id ||
+                cmd.effect_idempotency_key || !purchase_receipts.insert(cmd.sequence).second) {
+                out["ok"] = false;
+                out["reason"] = "restore_purchase_receipt_invalid";
+                return out;
+            }
+            continue;
+        }
+        if (cmd.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT)
+            personnel_receipts.push_back(cmd.i32_0 == -1 ? -std::max<int64_t>(0, cmd.sequence) : cmd.sequence);
         int32_t slot = -1;
         const bool market_target = cmd.opcode == COMMAND_ADD_STOCK ||
             cmd.opcode == COMMAND_REMOVE_STOCK ||
@@ -202,7 +228,17 @@
         const bool expedition_player =
             cmd.opcode == COMMAND_START_FAMILY_EXPEDITION ||
             cmd.opcode == COMMAND_CANCEL_FAMILY_EXPEDITION;
-        const bool target_ok = (cmd.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT || cmd.opcode == COMMAND_MILITARY_PURCHASE || cmd.opcode == COMMAND_MILITARY_PURCHASE_ACK) ? (cmd.i64_0 >= 0 && cmd.i64_1 >= 0) : cmd.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ? military_procurement_demand_valid(cmd)
+        const bool target_ok = cmd.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT
+            ? (cmd.sequence > 0 && cmd.i32_1 == 0 && !cmd.target_handle && !cmd.submit_order &&
+               !cmd.effect_request_id && cmd.i64_0 >= 0 && cmd.i64_0 <= cmd.i64_1 &&
+               ((cmd.i32_0 == -1 && !cmd.i64_1) ||
+                (cmd.i32_0 == COMMAND_ARMY_MERGE_LANES && cmd.i64_0 == cmd.i64_1) ||
+                ((cmd.i32_0 == COMMAND_MILITARY_CONVERT_COHORT || cmd.i32_0 == COMMAND_ADD_POPULATION ||
+                  cmd.i32_0 == COMMAND_ARMY_EMBARK || cmd.i32_0 == COMMAND_ARMY_DISEMBARK ||
+                  cmd.i32_0 == COMMAND_ARMY_SPLIT_LANES) && cmd.i64_1 > 0)))
+            : (cmd.opcode == COMMAND_MILITARY_PURCHASE || cmd.opcode == COMMAND_MILITARY_PURCHASE_ACK)
+            ? (cmd.i64_0 >= 0 && cmd.i64_1 >= 0)
+            : cmd.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ? military_procurement_demand_valid(cmd)
             : family_reward ? family_ledger_command_preflight(cmd)
             : split_policy
             ? family_split_policy_command_preflight(cmd)
@@ -240,7 +276,8 @@
             (cmd.opcode >= COMMAND_TRANSFER_TO_COHORT &&
              cmd.opcode <= COMMAND_BUILD_CANAL) ||
             family_reward || split_policy || cmd.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ||
-            cmd.opcode == COMMAND_MILITARY_PURCHASE || cmd.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT || cmd.opcode == COMMAND_MILITARY_PURCHASE_ACK;
+            cmd.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT ||
+            cmd.opcode == COMMAND_MILITARY_PURCHASE || cmd.opcode == COMMAND_MILITARY_PURCHASE_ACK;
         if (!opcode_ok ||
             !target_ok || cmd.effective_day < 0 || cmd.sequence < 0 ||
             (cmd.i64_0 < 0 && cmd.opcode != COMMAND_ADD_POPULATION &&
@@ -250,6 +287,12 @@
             out["reason"] = "restore_command_invalid";
             return out;
         }
+    }
+    std::sort(personnel_receipts.begin(), personnel_receipts.end());
+    if (std::adjacent_find(personnel_receipts.begin(), personnel_receipts.end()) != personnel_receipts.end()) {
+        out["ok"] = false;
+        out["reason"] = "restore_personnel_receipt_duplicate";
+        return out;
     }
     // Committed group fills describe the last employment allocation. A later
     // demolition/investment step may reduce lot counts before the next labor

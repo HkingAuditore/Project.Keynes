@@ -128,6 +128,13 @@ void MilitaryCore::update_front_cells(const std::vector<int32_t> &touched_cells)
 
 // ============================================================ controllers
 
+void MilitaryCore::refresh_contact_neighborhood(int32_t cell) {
+    std::vector<int32_t> touched{cell};
+    for (size_t edge = size_t(cell) * 6; edge < size_t(cell + 1) * 6 && edge < _terrain.neighbors.size(); ++edge)
+        if (_terrain.neighbors[edge] >= 0) touched.push_back(_terrain.neighbors[edge]);
+    update_front_cells(touched);
+}
+
 void MilitaryCore::set_controller(int32_t cell, int32_t controller) {
     if (cell < 0 || cell >= _terrain.cell_count) return;
     if ((size_t)_cell_controller.size() < (size_t)_terrain.cell_count) {
@@ -139,7 +146,7 @@ void MilitaryCore::set_controller(int32_t cell, int32_t controller) {
     // Supply connectivity is probed against the live controller map (design
     // 9.3), so pushing this cell's dirty flag is enough to refresh it.
     if ((size_t)cell < _cell_owner_dirty.size()) _cell_owner_dirty[(size_t)cell] = 1;
-    update_front_cells({cell});
+    refresh_contact_neighborhood(cell);
 }
 
 void MilitaryCore::clear_controller(int32_t cell) {
@@ -151,7 +158,7 @@ void MilitaryCore::clear_controller(int32_t cell) {
     _cell_controller[(size_t)cell] = -1;
     _control_revision += 1;
     if ((size_t)cell < _cell_owner_dirty.size()) _cell_owner_dirty[(size_t)cell] = 1;
-    update_front_cells({cell});
+    refresh_contact_neighborhood(cell);
 }
 
 void MilitaryCore::on_cells_ceded_or_annexed(const std::vector<int32_t> &cells, int32_t new_owner) {
@@ -168,6 +175,7 @@ void MilitaryCore::on_cells_ceded_or_annexed(const std::vector<int32_t> &cells, 
 // ================================================================ wars day
 
 void MilitaryCore::run_wars(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out) {
+    if (_last_digest.cell_owner_slot != digest.cell_owner_slot) _front_recompute = 1;
     _last_digest = digest;
     if (_country_annual_revenue.size() < digest.country_annual_revenue.size()) {
         _country_annual_revenue.resize(digest.country_annual_revenue.size(), 0);
@@ -198,7 +206,8 @@ void MilitaryCore::run_wars_prepared(const MilitaryWorldDigest &digest, std::vec
         if (!war.active) continue;
         if (country_handle_for_slot(war.attacker_slot) == 0 ||
             country_handle_for_slot(war.defender_slot) == 0) {
-            war.active = 0;
+            _front_recompute = 1;
+            war.finish(digest.day);
             continue;
         }
         totals[(size_t)war.attacker_slot].participant = true;
@@ -231,7 +240,7 @@ void MilitaryCore::run_wars_prepared(const MilitaryWorldDigest &digest, std::vec
         track_full_occupation(war, digest.day, a, b);
         update_war_score(war, a, b);
     }
-    front_rebuild(digest);
+    sync_fronts(digest, has_war);
     // Expire old truce rows so the save stays small.
     _truces.erase(std::remove_if(_truces.begin(), _truces.end(),
                                  [&digest](const MilitaryTruce &t) { return t.until_day <= digest.day; }),

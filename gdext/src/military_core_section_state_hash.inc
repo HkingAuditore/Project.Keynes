@@ -3,11 +3,72 @@ uint64_t MilitaryCore::state_hash() const {
     h = mix_scalar<uint64_t>(h, _seed);
     h = mix_scalar<uint64_t>(h, _catalog.hash);
     h = mix_scalar<int64_t>(h, _last_day);
+    h = mix_scalar<uint64_t>(h, _next_corps_id);
+    h = mix_scalar<uint64_t>(h, _corps.size());
+    for (const auto &row : _corps) {
+        h = mix_scalar<uint64_t>(h, row.id);
+        h = mix_scalar<uint64_t>(h, row.country);
+        h = mix_scalar<uint64_t>(h, row.front);
+        h = mix_scalar<uint8_t>(h, row.is_template);
+        h = mix_scalar<uint8_t>(h, row.priority);
+        h = mix_scalar<uint64_t>(h, row.name.size());
+        for (auto v : row.name) h = mix_scalar<int32_t>(h, v);
+        h = mix_scalar<uint64_t>(h, row.quotas.size());
+        for (auto v : row.quotas) h = mix_scalar<int32_t>(h, v);
+        h = mix_scalar<uint64_t>(h, row.armies.size());
+        for (auto v : row.armies) h = mix_scalar<uint64_t>(h, v);
+        h = mix_scalar<uint64_t>(h, row.incoming.size());
+        for (auto v : row.incoming) h = mix_scalar<uint64_t>(h, v);
+        h = mix_scalar<uint8_t>(h, row.closing);
+        h = mix_scalar<uint8_t>(h, row.recalling);
+        h = mix_scalar<uint8_t>(h, row.activity);
+        h = mix_scalar<int32_t>(h, row.resume_q16);
+        for (auto value : row.blocked_q16) h = mix_scalar<int32_t>(h, value);
+        h = mix_scalar<uint64_t>(h, row.history.size());
+        for (const auto &sample : row.history) {
+            h = mix_scalar<int64_t>(h, sample.day);
+            h = mix_scalar<int64_t>(h, sample.joined);
+            h = mix_scalar<int64_t>(h, sample.lost);
+            h = mix_scalar<int64_t>(h, sample.payroll);
+        }
+        h = mix_scalar<uint64_t>(h, row.returns.size());
+        for (const auto &move : row.returns) {
+            h = mix_scalar<uint64_t>(h, move.army);
+            h = mix_scalar<int32_t>(h, move.cell);
+            h = mix_scalar<int64_t>(h, move.count);
+        }
+    }
     h = mix_scalar<uint64_t>(h, _next_sequence);
     h = mix_scalar<uint64_t>(h, _next_id);
     h = mix_scalar<uint64_t>(h, _next_event_id);
     h = mix_scalar<uint64_t>(h, _control_revision);
     h = mix_scalar<uint64_t>(h, _front_revision);
+    h = mix_scalar<uint64_t>(h, _next_front_id);
+    h = mix_scalar<uint64_t>(h, _fronts.size());
+    for (const auto &f : _fronts) {
+        h = mix_scalar<uint64_t>(h, f.id);
+        h = mix_scalar<int32_t>(h, f.war);
+        h = mix_scalar<int64_t>(h, f.last_contact);
+        for (auto order : f.orders) h = mix_scalar<uint8_t>(h, order);
+        for (auto priority : f.supply_priority) h = mix_scalar<uint8_t>(h, priority);
+        for (auto cell : f.objective) h = mix_scalar<int32_t>(h, cell);
+        for (auto notice : f.objective_notice) h = mix_scalar<uint8_t>(h, notice);
+        for (auto id : f.merged_from) h = mix_scalar<uint64_t>(h, id);
+        h = mix_scalar<uint64_t>(h, f.edges.size());
+        for (auto key : f.edges) h = mix_scalar<uint32_t>(h, key);
+        h = mix_scalar<uint64_t>(h, f.journal.size());
+        for (const auto &sample : f.journal) {
+            h = mix_scalar<int64_t>(h, sample.day);
+            h = mix_scalar<int32_t>(h, sample.control);
+            for (const auto &side : sample.side) {
+                h = mix_scalar<int64_t>(h, side.heads);
+                h = mix_scalar<int64_t>(h, side.arrivals);
+                h = mix_scalar<int64_t>(h, side.losses);
+                h = mix_scalar<int32_t>(h, side.organization);
+                h = mix_scalar<int32_t>(h, side.ration);
+            }
+        }
+    }
     h = mix_scalar<uint64_t>(h, (uint64_t)_path_daily_requests.size());
     for (int32_t n : _path_daily_requests) h = mix_scalar<int32_t>(h, n);
     h = mix_scalar<uint64_t>(h, (uint64_t)_pending.size());
@@ -105,6 +166,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int32_t>(h, a.path_cursor[i]);
         h = mix_scalar<int32_t>(h, a.path_len[i]);
         h = mix_scalar<uint8_t>(h, a.reinforce_enabled[i]);
+        h = mix_scalar<uint8_t>(h, a.scout[i]);
         h = mix_scalar<int32_t>(h, a.template_len[i]);
         h = mix_scalar<int64_t>(h, a.cached_headcount[i]);
         h = mix_scalar<int64_t>(h, a.cached_attack_q16[i]);
@@ -145,6 +207,7 @@ uint64_t MilitaryCore::state_hash() const {
             h = mix_scalar<int8_t>(h, quality);
         h = mix_scalar<int16_t>(h, o.delivered_quality_q8);
         h = mix_scalar<uint64_t>(h, o.equipped_slot_mask);
+        for (auto qty : o.issued_goods) h = mix_scalar<int64_t>(h, qty);
         if (o.source_partial_equipment != 0)
             h = mix_scalar<uint16_t>(h, o.source_partial_equipment);
     }
@@ -168,6 +231,9 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int32_t>(h, s.good);
         h = mix_scalar<int64_t>(h, s.qty);
         h = mix_scalar<int64_t>(h, s.value);
+        h = mix_scalar<int64_t>(h, s.freight);
+        h = mix_scalar<int32_t>(h, s.real_good);
+        h = mix_scalar<int8_t>(h, s.quality);
         h = mix_scalar<int64_t>(h, s.departure_day);
         h = mix_scalar<int64_t>(h, s.eta_day);
         h = mix_scalar<int32_t>(h, s.route_cost_q16);
@@ -254,6 +320,26 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, w.last_rejected_offer_day_b);
         h = mix_scalar<int64_t>(h, w.fully_occupied_since_a);
         h = mix_scalar<int64_t>(h, w.fully_occupied_since_b);
+        h = mix_scalar<int64_t>(h, w.ended);
+        h = mix_scalar<int64_t>(h, w.campaign_days);
+        for (const auto &a : w.account)
+            MilitaryCampaignAccount::fields(a, [&](int64_t value) { h = mix_scalar<int64_t>(h, value); });
+        // Keep unrelated campaigns on their previous hash stream. A drained
+        // goods ledger still owns its cursor across a subsequent treaty.
+        if (w.next_goods != MilitaryWar::FIRST_GOODS) {
+            h = mix_scalar<uint32_t>(h, w.next_goods);
+            h = mix_scalar<uint32_t>(h, uint32_t(w.goods_due.size()));
+            for (const auto &[serial, due] : w.goods_due) {
+                h = mix_scalar<uint32_t>(h, serial);
+                h = mix_scalar<int32_t>(h, due.good);
+                h = mix_scalar<int64_t>(h, due.quantity);
+                h = mix_scalar<uint8_t>(h, due.payer_side);
+            }
+        }
+        for (const auto &aim : w.aims) {
+            h = mix_scalar<uint8_t>(h, aim.kind);
+            h = mix_scalar<int64_t>(h, aim.value);
+        }
         h = mix_scalar<uint8_t>(h, w.active);
     }
     h = mix_scalar<uint64_t>(h, (uint64_t)_truces.size());
@@ -270,6 +356,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int32_t>(h, r.remaining);
         h = mix_scalar<int64_t>(h, r.next_day);
         h = mix_scalar<int64_t>(h, r.arrears);
+        h = mix_scalar<int64_t>(h, r.pending_amount);
         h = mix_scalar<int32_t>(h, r.war_id);
     }
     h = mix_scalar<uint64_t>(h, (uint64_t)_battle_log.size());
@@ -298,6 +385,23 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint64_t>(h, _policy_handle[i]);
         h = mix_scalar<uint8_t>(h, p.target_mode);
         h = mix_scalar<int64_t>(h, p.target_value);
+        if (!p.tax_history.empty()) {
+            h = mix_scalar<uint16_t>(h, uint16_t(p.tax_history.size()));
+            for (size_t j = 0; j < p.tax_history.size(); ++j) h = mix_scalar<int64_t>(h, p.tax_sample(j));
+        }
+        h = mix_scalar<int64_t>(h, p.standing_target);
+        h = mix_scalar<uint8_t>(h, p.mobilization);
+        h = mix_scalar<uint8_t>(h, p.prewar_mobilization);
+        h = mix_scalar<uint8_t>(h, p.wartime);
+        h = mix_scalar<uint8_t>(h, p.demobilizing);
+        for (const auto &day : p.paid) {
+            h = mix_scalar<int64_t>(h, day.payroll);
+            h = mix_scalar<int64_t>(h, day.procurement);
+            h = mix_scalar<int64_t>(h, day.upkeep);
+        }
+        h = mix_scalar<int64_t>(h, p.spend_payroll_30);
+        h = mix_scalar<int64_t>(h, p.spend_upkeep_30);
+        h = mix_scalar<int64_t>(h, p.spend_procurement_30);
         h = mix_scalar<int64_t>(h, p.effective_target);
         h = mix_scalar<uint8_t>(h, p.levy_enabled);
         h = mix_scalar<uint8_t>(h, p.auto_retrain);
@@ -305,6 +409,8 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint8_t>(h, p.quality_policy);
         h = mix_scalar<uint8_t>(h, p.wage_mode);
         h = mix_scalar<int64_t>(h, p.wage_absolute);
+        h = mix_scalar<uint8_t>(h, p.reserve_policy);
+        h = mix_scalar<uint8_t>(h, p.transport_policy);
         h = mix_scalar<int32_t>(h, p.procurement_share_bp);
         if (p.budget_share_bp != 0 || p.budget_wage_bp != 6000 || p.budget_upkeep_bp != 2000) {
             h = mix_scalar<int32_t>(h, p.budget_share_bp);
@@ -343,6 +449,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, e.day);
         h = mix_scalar<uint16_t>(h, e.type);
         h = mix_scalar<uint16_t>(h, e.payload_schema);
+        h = mix_scalar<int32_t>(h, e.war_id);
         h = mix_scalar<int32_t>(h, e.cell);
         h = mix_scalar<uint64_t>(h, e.i0);
         h = mix_scalar<uint64_t>(h, e.i1);

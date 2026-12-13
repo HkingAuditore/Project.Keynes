@@ -1,3 +1,34 @@
+static int32_t ration_scale(const MilitaryCatalog &_catalog, const MilitaryTerrainInput &_terrain,
+        const MilitaryWorldDigest &digest, int32_t owner, int32_t cell) {
+    const int32_t landform = terrain_of_cell(_terrain, cell);
+    const int64_t terrain_mult = landform_supply_mult_q16(_catalog, landform);
+    const int64_t consume_mult = stat_or(digest, owner, MSTAT_SUPPLY_CONSUMPTION);
+    return static_cast<int32_t>(
+        clamp_q16((terrain_mult * consume_mult) >> 16, 1, 8 * MILITARY_Q16));
+}
+
+static int64_t ration_units(const MilitaryCatalog &_catalog, int64_t heads, int32_t scale, bool combat) {
+    const int32_t ration_per_head =
+        _catalog.ration_need_per_head_q16 > 0 ? _catalog.ration_need_per_head_q16
+                                              : MILITARY_Q16;
+    int64_t per_head = ration_per_head;
+    if (combat) per_head = (per_head * 5) >> 2;
+    int64_t ration = mul_q16(heads, static_cast<int32_t>(per_head));
+    ration = mul_q16(ration, scale);
+    return ration;
+}
+
+int64_t MilitaryCore::staging_rations(int32_t army, int32_t cell) const {
+    const auto scale = ration_scale(_catalog, _terrain, _last_digest, _armies.owner_slot[army], cell);
+    std::vector<int64_t> counts(_catalog.units.size());
+    military_for_each_lot(*this, MILITARY_LOT_ARMY, army, [&](int32_t lot) {
+        counts[_lots.unit_type[lot]] += _lots.count[lot];
+    });
+    int64_t total = 0;
+    for (auto heads : counts) if (heads) total += ration_units(_catalog, heads, scale, false);
+    return total;
+}
+
 namespace {
 int32_t ema_3day(int32_t previous_q16, int64_t sample_q16) {
     const int64_t sample = std::min<int64_t>(std::max<int64_t>(sample_q16, 0), MILITARY_Q16);
@@ -22,6 +53,7 @@ struct HolderUse {
 } // namespace
 void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
                                    std::vector<MilitaryIntent> &out) {
+    for (auto &policy : _policies) policy.coverage = {};
     const int32_t cells = _terrain.cell_count;
     const int32_t capacity = digest.country_capacity;
     if (cells <= 0 || capacity <= 0) return;
@@ -92,27 +124,36 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
         }
         holders[static_cast<size_t>(found)].heads[unit] += count;
     }
+    // Build once per consumption pass, independently of procurement: a fully
+    // stocked holder has no purchase request but still contributes daily use.
+    std::vector<MilitaryFront::SupplyFlow *> by_army;
+    if (!_fronts.empty()) by_army.resize(_armies.active.size(), nullptr);
+    for (auto &line : _fronts) for (auto &side : line.supply) for (auto &row : side)
+        row.daily_need = row.fulfilled = 0;
+    for (const auto &group : _corps) {
+        if (!group.front || group.recalling || group.closing || group.is_template) continue;
+        auto line = std::lower_bound(_fronts.begin(), _fronts.end(), group.front,
+            [](const auto &f, uint64_t id) { return f.id < id; });
+        if (line == _fronts.end() || line->id != group.front || line->last_contact != digest.day) continue;
+        const auto *war = find_war_const(line->war);
+        if (!war || !war->active || (war->attacker_handle != group.country && war->defender_handle != group.country)) continue;
+        const int side = war->attacker_handle == group.country ? 0 : 1;
+        for (auto handle : group.armies) {
+            int32_t army;
+            if (resolve_army(handle, army)) by_army[army] = line->supply[side].data();
+        }
+    }
     // --- Compute needs per holder.
     for (size_t h = 0; h < holders.size(); ++h) {
         HolderUse &use = holders[h];
         if (use.cell < 0 || use.cell >= cells) continue;
-        const int32_t landform = terrain_of_cell(_terrain, use.cell);
-        const int64_t terrain_mult = landform_supply_mult_q16(_catalog, landform);
-        const int64_t consume_mult = stat_or(digest, use.country_slot, MSTAT_SUPPLY_CONSUMPTION);
-        const int32_t scale = static_cast<int32_t>(
-            clamp_q16((terrain_mult * consume_mult) >> 16, 1, 8 * MILITARY_Q16));
-        const int32_t ration_per_head =
-            _catalog.ration_need_per_head_q16 > 0 ? _catalog.ration_need_per_head_q16
-                                                  : MILITARY_Q16;
+        const auto scale = ration_scale(_catalog, _terrain, digest, use.country_slot, use.cell);
         for (int32_t unit = 0; unit < unit_count; ++unit) {
             const int64_t heads = use.heads[unit];
             if (heads <= 0) continue;
             const MilitaryUnitType &type = _catalog.units[static_cast<size_t>(unit)];
             // Ration: need units, combat day x1.25 (sec 9.2).
-            int64_t per_head = ration_per_head;
-            if (use.in_combat != 0) per_head = (per_head * 5) >> 2;
-            int64_t ration = mul_q16(heads, static_cast<int32_t>(per_head));
-            ration = mul_q16(ration, scale);
+            const auto ration = ration_units(_catalog, heads, scale, use.in_combat != 0);
             use.need[MILITARY_SUPPLY_RATION] += ration;
             for (int32_t cls = MILITARY_SUPPLY_FODDER; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
                 if (cls == STOCK_CLASS_EQUIPMENT) continue;
@@ -174,9 +215,9 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
                 const int64_t met = mul_q16(take, static_cast<int32_t>(unit_yield));
                 use.satisfied[static_cast<size_t>(cls)] += std::min(met, want_units);
                 want_units -= std::min(met, want_units);
-                _ledger_consumed += take;
+                record_consumption(use.country_slot, take);
                 MilitaryIntent consume;
-                consume.kind = MILITARY_INTENT_CONSUME_TREASURY_GOOD;
+                consume.kind = MILITARY_INTENT_STOCK_CONSUMED;
                 consume.cell = use.cell;
                 consume.good = good;
                 consume.country_a = country_handle_for(digest, use.country_slot);
@@ -185,6 +226,30 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
                                     static_cast<uint32_t>(use.holder);
                 out.push_back(consume);
                 ++_report.intents_emitted;
+            }
+        }
+        // Evaluate physical reserves separately for each class and holder.
+        // A well stocked home post cannot mask an empty front, and neither
+        // purchase requests nor travelling goods count as food on hand.
+        if (size_t(use.country_slot) < _policies.size()) {
+            auto &rows = _policies[use.country_slot].coverage;
+            for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+                if (use.need[cls] <= 0) continue;
+                auto &row = rows[cls];
+                const auto held = stock_units(use.country_slot, use.holder_kind, use.holder, cls);
+                const auto days = held / use.need[cls];
+                row.daily_need += use.need[cls];
+                row.fulfilled += use.satisfied[cls];
+                if (use.holder_kind == MILITARY_LOT_ARMY && size_t(use.holder) < by_army.size() && by_army[use.holder]) {
+                    auto &front = by_army[use.holder][cls];
+                    front.daily_need += use.need[cls];
+                    front.fulfilled += use.satisfied[cls];
+                }
+                row.remaining += held;
+                if (row.least_days < 0 || days < row.least_days || (days == row.least_days && use.cell < row.weakest_cell)) {
+                    row.least_days = days;
+                    row.weakest_cell = use.cell;
+                }
             }
         }
         // --- Ration ratio EMA on the army (sec 10 morale input).

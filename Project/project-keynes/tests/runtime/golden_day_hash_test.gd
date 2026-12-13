@@ -185,6 +185,7 @@ func _run() -> void:
 func _wait_golden_read_boundary(host: WorldRuntimeHost, economy, day: int) -> bool:
 	# Do not submit another date while sampling. Consume the existing protected
 	# writeback, then require the worker and its compatibility view to agree.
+	var started := Time.get_ticks_usec()
 	for _slice in range(MAX_SLICES_PER_DAY):
 		host._process(0.0)
 		var runtime: Dictionary = host.get_generator().get_runtime_thread_report()
@@ -199,7 +200,16 @@ func _wait_golden_read_boundary(host: WorldRuntimeHost, economy, day: int) -> bo
 				and int(host._modifier_worker_snapshot_generation) == int(runtime.get(
 					"modifier_pod_snapshot_generation", -1)) \
 				and int(modifier.get("current_day", -1)) == day:
+			if OS.get_environment("PK_GOLDEN_DIAGNOSTICS") == "1":
+				print("READ_BOUNDARY day=", day, " slices=", _slice, " us=", Time.get_ticks_usec() - started)
 			return true
+		if _slice == MAX_SLICES_PER_DAY - 1:
+			print("READ_BOUNDARY_BLOCKED day=", day, " us=", Time.get_ticks_usec() - started,
+				" host=", host._runtime_commit_day, " worker=", runtime.get("simulation_committed_day"),
+				" state=", runtime.get("simulation_host_state"), " inflight=", runtime.get("worker_day_inflight"),
+				" blocker=", runtime.get("simulation_worker_blocker"), " faults=", runtime.get("worker_fault_count"),
+				" modifier=", modifier.get("current_day"), " generation=", host._modifier_worker_snapshot_generation,
+				" published=", runtime.get("modifier_pod_snapshot_generation"))
 		await process_frame
 	return false
 

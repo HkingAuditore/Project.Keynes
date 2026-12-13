@@ -5,6 +5,12 @@
 namespace pk {
 namespace mil {
 
+inline bool individual_order_targets_corps(const MilitaryCore &core, const MilitaryCommand &cmd) {
+    return cmd.op >= MCMD_ARMY_STATION && cmd.op <= MCMD_ARMY_EXPLORE &&
+        (core.corps_member(cmd.army) || ((cmd.op == MCMD_ARMY_TRANSFER || cmd.op == MCMD_ARMY_MERGE) &&
+         core.corps_member(cmd.other)));
+}
+
 inline int32_t barracks_speed_index_matches(const MilitaryCatalog &c, int32_t tier, int32_t *out) {
     int32_t best = MILITARY_Q16;
     bool found = false;
@@ -16,6 +22,14 @@ inline int32_t barracks_speed_index_matches(const MilitaryCatalog &c, int32_t ti
     }
     if (out) *out = best;
     return found ? 1 : 0;
+}
+
+inline int32_t cell_training_speed_q16(const MilitaryCatalog &c, const MilitaryCellState *st) {
+    if (!st || st->college_tier < 0) return MILITARY_Q16;
+    int32_t speed = 0;
+    if (!barracks_speed_index_matches(c, st->college_tier, &speed)) return MILITARY_Q16;
+    if (st->disrepair) speed = MILITARY_Q16 + (speed - MILITARY_Q16) / 2;
+    return speed > 0 ? speed : MILITARY_Q16;
 }
 
 inline int32_t kind_factor_q16(uint8_t from_class, uint8_t to_class, bool same_unit) {

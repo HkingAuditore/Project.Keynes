@@ -37,6 +37,39 @@ static func unit_consumed_goods(military: Dictionary, unit: Dictionary) -> Packe
 	return out
 
 
+static func valid_milestones(catalog: Dictionary, tech_count: int) -> bool:
+	var milestones: Variant = catalog.get("technology_era_milestone_indices")
+	if not milestones is PackedInt32Array or milestones.size() != 11:
+		return false
+	var seen := {}
+	for tech in milestones:
+		if tech < 0 or tech >= tech_count or seen.has(tech):
+			return false
+		seen[tech] = true
+	return true
+
+
+## First era followed by four headcount multipliers in basis points.
+static func mobilization_bands(rows: Variant) -> PackedInt32Array:
+	var result := PackedInt32Array()
+	if not rows is Array or rows.size() > 100:
+		return result
+	for row in rows:
+		if not row is Array or row.size() != 5:
+			return PackedInt32Array()
+		for i in range(5):
+			var v: Variant = row[i]
+			if typeof(v) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(v)) \
+					or v < 0 or v > 2147483647 or int(v) != v:
+				return PackedInt32Array()
+			if i == 0 and (v != 0 if result.is_empty() else v <= result[-5]):
+				return PackedInt32Array()
+			if (i == 1 and v != 10000) or (i > 1 and (v <= row[i - 1] or v > 100000)):
+				return PackedInt32Array()
+			result.append(int(v))
+	return result
+
+
 static func _catalog_hash(compiled: Dictionary, good_ids: PackedStringArray,
 		tech_ids: PackedStringArray) -> int:
 	# Stable across machines and dictionary insertion order: FNV-1a over the
@@ -49,6 +82,10 @@ static func _catalog_hash(compiled: Dictionary, good_ids: PackedStringArray,
 	hash_mix(hasher, str(compiled.get("soldier_profession_id", -1)))
 	hash_mix(hasher, str(compiled.get("unemployed_profession_id", -1)))
 	hash_mix(hasher, str(compiled.get("ration_need_per_head", 0)))
+	for value in compiled.get("mobilization_bp", []):
+		hash_mix(hasher, str(value))
+	for days in compiled.get("reserve_days", []):
+		hash_mix(hasher, str(days))
 	for unit_value in compiled.get("units", []):
 		var unit: Dictionary = unit_value
 		hash_mix(hasher, String(unit.get("id", "")))
@@ -105,6 +142,8 @@ static func _catalog_hash(compiled: Dictionary, good_ids: PackedStringArray,
 		for k in range(repair_goods.size()):
 			hash_mix(hasher, "%d:%d" % [int(repair_goods[k]),
 				int(repair_rate[k]) if k < repair_rate.size() else 0])
+	for tech in compiled.get("era_milestones", PackedInt32Array()):
+		hash_mix(hasher, "era:%d:%s" % [tech, tech_ids[tech]])
 	var unlock: PackedInt32Array = compiled.get("unlock_tech_ids", PackedInt32Array())
 	for dense in unlock:
 		hash_mix(hasher, "%d:%s" % [int(dense),

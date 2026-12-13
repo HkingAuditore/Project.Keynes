@@ -1,8 +1,12 @@
 Array DCWorldExt::get_military_armies(int64_t country) const {
+    if (!_military) return {};
+    return military_army_rows(MilitaryInspection(*_military, military_executor_active()), country);
+}
+
+static Array military_army_rows(const MilitaryInspection &inspection, int64_t country) {
     Array out;
-    if (!_military) return out;
-    const auto frame = read_military_core();
-    const MilitaryCore *core = frame.get();
+    if (!inspection.core) return out;
+    const MilitaryCore *core = inspection.core;
     const int32_t slot = core->country_slot_for_handle(static_cast<uint64_t>(country));
     if (slot < 0) {
         // 0 means "every army", which the map UI uses for the overview.
@@ -13,6 +17,7 @@ Array DCWorldExt::get_military_armies(int64_t country) const {
         if (!armies.active[static_cast<size_t>(i)]) continue;
         if (country != 0 && armies.owner_slot[static_cast<size_t>(i)] != slot) continue;
         Dictionary row;
+        inspection.stamp(row);
         row["handle"] = static_cast<int64_t>(core->army_handle(i));
         row["owner_slot"] = static_cast<int64_t>(armies.owner_slot[static_cast<size_t>(i)]);
         row["cell"] = static_cast<int64_t>(armies.cell[static_cast<size_t>(i)]);
@@ -43,18 +48,22 @@ Array DCWorldExt::get_military_armies(int64_t country) const {
 
 Dictionary DCWorldExt::get_military_army(int64_t army) {
     if (!_military) return military_unavailable();
-    const auto published = military_executor_active() ? _military->read() : nullptr;
-    const auto frame = published ? published->view : read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const auto &published = inspection.published;
+    const MilitaryCore *core = inspection.core;
     int32_t slot = -1;
     if (!core->resolve_army(static_cast<uint64_t>(army), slot))
         return military_fail("military_army_unknown");
     const MilitaryArmyStore &armies = core->armies();
     const size_t s = static_cast<size_t>(slot);
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["handle"] = static_cast<int64_t>(core->army_handle(slot));
     out["owner_slot"] = static_cast<int64_t>(armies.owner_slot[s]);
+    out["scout_actions"] = armies.scout[s] == pk::SCOUT_READY && !core->army_lane_pending(int32_t(s)) &&
+        !core->country_at_war(armies.owner_slot[s]);
     out["cell"] = static_cast<int64_t>(armies.cell[s]);
     out["next_cell"] = static_cast<int64_t>(armies.next_cell[s]);
     out["headcount"] = armies.cached_headcount[s];
@@ -247,21 +256,30 @@ Dictionary DCWorldExt::get_military_army(int64_t army) {
 Dictionary DCWorldExt::get_military_cell_snapshot(int64_t cell, int64_t observer) const {
     if (!_military) return military_unavailable();
     (void)observer;  // v1: the military roster is not fog-filtered
-    const auto frame = read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const MilitaryCore *core = inspection.core;
     if (cell < 0 || cell >= core->terrain().cell_count)
         return military_fail("military_cell_out_of_range");
     const int32_t c = static_cast<int32_t>(cell);
     // Owner comes from Country (Military only stores controllers).
     int32_t owner_slot = -1;
-    if (_country_runtime != nullptr)
+    if (inspection.published) {
+        const auto &owners = inspection.published->owner_slots;
+        if (static_cast<size_t>(c) >= owners.size()) return military_fail("military_owner_not_published");
+        owner_slot = owners[c];
+    } else if (_country_runtime != nullptr)
         owner_slot = country_api::country_slot_for_cell(
             *static_cast<NativeCountryRuntime *>(_country_runtime), c);
     const int32_t controller = core->controller_of(c);
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["cell"] = static_cast<int64_t>(c);
     out["owner_slot"] = static_cast<int64_t>(owner_slot);
+    MilitaryCommand scout;
+    scout.op = MCMD_SCOUT_CREATE; scout.cell = c; scout.country = uint64_t(observer);
+    out["can_create_scout"] = core->scout_error(scout) == nullptr;
     out["controller_slot"] = static_cast<int64_t>(
         controller >= 0 ? controller : owner_slot);
     out["post_count"] = static_cast<int64_t>(core->posts_for_cell(c, owner_slot));

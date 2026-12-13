@@ -45,7 +45,7 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
     int64_t paid = receipt.ok ? std::max<int64_t>(0, std::min<int64_t>(receipt.committed_amount,
                                                                       order.intent.amount))
                               : 0;
-    if (filled <= 0) {
+    if (filled <= 0 || paid <= 0) {
         // Keep the shortfall visible as unmet demand; it is re-detected from the
         // stock level on the next procurement pass, so it is never lost.
         ++_report.unmet_procurement_holders;
@@ -62,6 +62,7 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
     // it as maintenance spend; the general channel keeps its own rolling term.
     if (slot >= 0 && static_cast<size_t>(slot) < _policies.size()) {
         MilitaryCountryPolicy &p = _policies[static_cast<size_t>(slot)];
+        p.paid.front().add({0, order.channel == 1 ? 0 : paid, order.channel == 1 ? paid : 0});
         if (order.channel == 1) {
             p.spend_upkeep_30 = p.spend_upkeep_30 - p.spend_upkeep_30 / 6 + paid;
             _report.maintenance_spend += paid;
@@ -80,24 +81,19 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
                                     ? order.dest_handle
                                     : army_handle(order.dest);
         if (!resolve_army(handle, army)) {
-            // The formation died while the purchase was in flight. The goods were
-            // really bought (the market lost them and the treasury paid), so they
-            // enter custody and leave it again in the same step: booking ONLY the
-            // return term would break the goods identity
-            // (received = stock + transit + consumed + ... + returned) by exactly
-            // the refunded quantity, which is what the war scenario caught.
+            // The purchase settled, but its original holder is gone. Keep the
+            // real goods at the market cell; a recycled slot must not inherit them.
             _ledger_received += filled;
-            _ledger_returned += filled;
+            stock_add(MILITARY_LOT_GARRISON, market_cell, slot, order.intent.good, filled);
             return;
         }
     }
     if (market_cell >= 0 && market_cell == order.destination_cell) {
-        stock_add(order.dest_kind, order.dest, slot, order.stock_good, filled);
         _ledger_received += filled;
-        if (order.dest_kind == MILITARY_LOT_TRAINING && order.quality > 0) {
-            note_training_delivery(_training, _catalog, order.dest_handle,
-                                   order.category, static_cast<int32_t>(order.quality));
-        }
+        if (order.dest_kind == MILITARY_LOT_TRAINING)
+            issue_training_goods(*this, order.dest_handle, order.category, order.quality, filled,
+                                 market_cell, slot, order.intent.good);
+        else stock_add(order.dest_kind, order.dest, slot, order.stock_good, filled);
         return;
     }
     MilitaryShipment shipment;

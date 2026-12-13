@@ -51,6 +51,7 @@ struct MilitaryWorldDigest {
     std::vector<uint64_t> country_handle;      // by slot, 0 = inactive
     std::vector<int64_t> country_cash;         // MONEY_SCALE
     std::vector<int32_t> country_era;          // era index 0..10
+    std::vector<int64_t> country_tax_received; // cumulative; -1 for missing generation
     std::vector<int64_t> country_annual_revenue; // MONEY_SCALE, rolling
     std::vector<int32_t> country_capital_cell;
     // Per cell (dense, cell_count). 0 when unknown.
@@ -91,7 +92,7 @@ struct MilitaryWorldDigest {
     bool state_lanes_present = false;
     std::vector<int32_t> state_cell;
     std::vector<int32_t> state_type_id;
-    std::vector<int32_t> state_state_role;   // economy STATE_ROLE_* (1..3)
+    std::vector<int32_t> state_state_role;   // economy STATE_ROLE_* (1..6)
     std::vector<int64_t> state_units;
 };
 
@@ -103,10 +104,10 @@ enum MilitaryIntentKind : uint16_t {
     MILITARY_INTENT_ENLIST = 1,          // cell, count: unemployed -> soldier
     MILITARY_INTENT_LEVY = 2,            // cell, count: forced (any worker)
     MILITARY_INTENT_DISCHARGE = 3,       // cell, count: soldier -> unemployed
-    MILITARY_INTENT_CASUALTY = 4,        // cell, count: soldier cohort deaths
+    MILITARY_INTENT_CASUALTY = 4,        // source_id, count: deaths in formation lane
     MILITARY_INTENT_PAY_WAGES = 5,       // country, cell, amount: treasury -> soldier cohort cash
-    MILITARY_INTENT_PROCURE_GOOD = 6,    // country, cell(market), good, qty: market -> treasury (paid)
-    MILITARY_INTENT_CONSUME_TREASURY_GOOD = 7, // country, good, qty: treasury good consumed
+    MILITARY_INTENT_PROCURE_GOOD = 6,    // country, cell(market), good, qty: market -> military custody (paid)
+    MILITARY_INTENT_STOCK_CONSUMED = 7, // ration observation only; no Country debit
     MILITARY_INTENT_REQUISITION = 8,     // cell, good, qty: market stock seized (no pay)
     MILITARY_INTENT_SPEND_CASH = 9,      // country, amount: upkeep/build cash spend
     // Army personnel lane (army-personnel contract §2.1; Economy opcodes
@@ -132,26 +133,16 @@ enum MilitaryIntentKind : uint16_t {
     // garrison path uses), `country_a` = the paying country. Appended after 13
     // so no existing kind is renumbered.
     MILITARY_INTENT_ARMY_PAY = 14,
-    // State building request (military-state-buildings-economy-integration 4.x).
-    // `state.build` is not a settlement: the bridge turns this request into a
-    // `queue_treasury_sponsored_build` call, and only a successful economy
-    // acceptance is echoed back as `MCMD_STATE_BUILD` for the core's own
-    // completion-day bookkeeping. Emitted by the AI (which has no command
-    // ingress of its own) and by any caller that only has the intent lane.
-    // cell, count = state building index, country_a = payer.
+    // One D+1 military construction or removal through Economy. count is
+    // the zero-based catalog index, country_a the owner. Only settlement
+    // can update the military schedule; admission is not a paid order.
     MILITARY_INTENT_STATE_BUILD = 15,
-    // State building removal (military-state-buildings-economy-integration 6.5).
-    // The mirror of 15: the bridge turns this request into a
-    // `queue_treasury_sponsored_demolish` call and only an accepted removal is
-    // echoed back as `MCMD_STATE_DEMOLISH` for the core's bookkeeping, so the
-    // economy ledger is always the first to change and the core can never
-    // report a demolition the ledger did not record.
-    // cell, count = state building index, country_a = owner. One unit per row.
     MILITARY_INTENT_STATE_DEMOLISH = 16,
     // Replacement snapshot of funded, unfilled procurement. cell=-1 clears
     // the previous snapshot; other rows name a real good (never a category).
     // count=goods, amount=normalization days. No custody or cash movement.
     MILITARY_INTENT_PROCUREMENT_DEMAND = 17,
+    MILITARY_INTENT_CONTROL_OBSERVED = 18, // Military journal only; never a Country transfer
     // Country
     MILITARY_INTENT_TRANSFER_TERRITORY = 20, // cell, to_country (treaty cession)
     MILITARY_INTENT_TRANSFER_CASH = 21,      // from, to, amount (reparations)
@@ -185,6 +176,7 @@ enum MilitaryEventType : uint16_t {
 };
 
 struct MilitaryEvent {
+    int32_t war_id = -1; // identity at emission, never reconstructed from current diplomacy
     uint64_t id = 0;
     int64_t day = 0;
     uint16_t type = 0;
@@ -205,6 +197,7 @@ struct MilitaryIntentReceipt {
     int64_t committed_count = 0;
     int64_t committed_amount = 0;
     int64_t request_sequence = 0;
+    uint64_t country_handle = 0;
 };
 
 struct MilitaryPlayerCommandRejection {

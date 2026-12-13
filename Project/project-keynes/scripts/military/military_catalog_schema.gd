@@ -2,7 +2,7 @@ extends RefCounted
 
 ## Shared limits and stable identifier lookups for military catalog compilation.
 
-const ROLE_IDS := ["barracks", "fortification", "war_college"]
+const ROLE_IDS := ["barracks", "fortification", "war_college", "supply_warehouse", "transport_hub", "supply_station"]
 const ECONOMY_BUILDING_KIND_STATE := 3
 const MAX_FORT_BONUS := 10.0
 const MAX_TRAINING_SPEED := 10.0
