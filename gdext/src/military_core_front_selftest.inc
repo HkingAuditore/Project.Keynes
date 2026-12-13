@@ -429,6 +429,46 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     return true;
 }
 
+// Alternate overlapping worlds on one thread. Adjacent sides of different
+// wars must not join, and ties must retain deterministic identity.
+bool test_front_side_index(const MilitaryTerrainInput &t, std::string &report) {
+    Sim sim;
+    ST_CHECK(sim.init(t, 910), "side-index fixture");
+    const int center = cell_at(5, 5);
+    const uint32_t key = uint32_t(center * 6);
+    auto &owners = sim.dg.cell_owner_slot;
+    owners.assign(t.cell_count, -1);
+    owners[center] = 0;
+    std::vector<MilitaryIntent> out;
+    for (int sample = 0; sample < 2; ++sample) {
+        auto world = sim.core;
+        for (int opponent : {1, 2}) {
+            MilitaryWar war;
+            war.id = opponent; war.active = 1; war.attacker_slot = 0; war.defender_slot = opponent;
+            war.attacker_handle = handle_for(0); war.defender_handle = handle_for(opponent);
+            world._wars.push_back(war);
+        }
+        for (int dir = 0; dir < 6; ++dir) owners[t.neighbors[key + dir]] = 1 + ((dir + sample) % 2);
+        sim.dg.day = world._last_day = 1;
+        world.run_wars(sim.dg, out);
+        ST_CHECK(world._fronts.size() == 6, "alternating enemies share vertices but not a front");
+        for (int i = 0; i < 6; ++i) {
+            const auto &line = world._fronts[i];
+            ST_CHECK(line.edges.size() == 1 && line.edges[0] == key + i && line.war == 1 + ((i + sample) % 2),
+                "same-thread worlds retain canonical side ordering and their own wars");
+        }
+        const auto donor = world._fronts[0].id;
+        world._fronts[0].orders[0] = 2;
+        owners[t.neighbors[key + 1]] = owners[t.neighbors[key]];
+        sim.dg.day = world._last_day = 2;
+        world.run_wars(sim.dg, out);
+        const auto &merged = world._fronts[0];
+        ST_CHECK(merged.id == donor && merged.orders[0] == 2 && merged.edges.size() == 3 && merged.edges[0] == key &&
+            merged.edges[1] == key + 1 && merged.edges[2] == key + 2, "equal-score merge retains lowest existing identity and order");
+    }
+    return true;
+}
+
 bool test_performance_front(const MilitaryTerrainInput &t, std::string &report) {
     Sim sim;
     ST_CHECK(sim.init(t, 2026111501), "front position fixture");

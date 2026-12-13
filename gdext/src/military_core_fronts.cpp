@@ -12,11 +12,15 @@ uint32_t reverse_key(const MilitaryTerrainInput &terrain, uint32_t key) {
 
 // Two hex sides that share a vertex also share one of its three cells. Group
 // contacts by cell *within the same war*, never by a translated region name.
-std::vector<MilitaryFront> connected(const MilitaryCore &core, const MilitaryWorldDigest &d) {
-    using Cell = std::pair<int32_t, int32_t>;
-    std::map<Cell, size_t> first;
+std::vector<MilitaryFront> connected(const MilitaryCore &core, const MilitaryWorldDigest &d,
+                                     std::vector<int32_t> &sides) {
+    // A directed hex side has one incident war. Store one-based edge rows
+    // during union, then signed component rows for the overlap pass below.
+    sides.resize(core.terrain().neighbors.size(), 0);
     std::vector<size_t> parent;
     std::vector<std::pair<int32_t, uint32_t>> edges;
+    parent.reserve(core.front_edges().size() / 2);
+    edges.reserve(core.front_edges().size() / 2);
     auto root = [&](size_t i) {
         while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; }
         return i;
@@ -35,25 +39,31 @@ std::vector<MilitaryFront> connected(const MilitaryCore &core, const MilitaryWor
         parent.push_back(i);
         edges.emplace_back(war->id, key);
         for (auto side : {key, reverse_key(core.terrain(), key)}) {
-            first.emplace(Cell{war->id, int32_t(side)}, i);
+            if (!sides[side]) sides[side] = int32_t(i + 1);
             for (auto delta : {1u, 5u}) {
                 const auto adjacent = side / 6 * 6 + (side % 6 + delta) % 6;
-                const auto it = first.find({war->id, int32_t(adjacent)});
-                if (it == first.end()) continue;
-                const auto x = root(i), y = root(it->second);
+                const auto neighbor = sides[adjacent];
+                if (!neighbor || edges[neighbor - 1].first != war->id) continue;
+                const auto x = root(i), y = root(neighbor - 1);
                 parent[std::max(x, y)] = std::min(x, y);
             }
         }
     }
-    std::vector<MilitaryFront> fronts;
-    std::map<size_t, size_t> rows;
+    std::vector<int32_t> rows(parent.size());
+    int32_t count = 0;
+    for (size_t i = 0; i < parent.size(); ++i) {
+        // Union always chooses the lower root: its row already exists.
+        rows[i] = parent[i] == i ? ++count : rows[parent[i]];
+    }
+    std::vector<MilitaryFront> fronts(count);
     for (size_t i = 0; i < edges.size(); ++i) {
-        auto entry = rows.emplace(root(i), fronts.size());
-        if (entry.second) fronts.emplace_back();
-        auto &f = fronts[entry.first->second];
+        const auto key = edges[i].second;
+        auto &f = fronts[rows[i] - 1];
         f.war = edges[i].first;
         f.last_contact = d.day;
-        f.edges.push_back(edges[i].second);
+        f.edges.push_back(key);
+        sides[key] = rows[i];
+        sides[reverse_key(core.terrain(), key)] = -rows[i];
     }
     return fronts;
 }
@@ -129,34 +139,32 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         return;
     }
     front_rebuild(digest);
-    auto next = connected(*this, digest);
-    // Shared endpoints preserve identity on a one-cell advance. Exact sides
-    // weigh more. Index once to avoid comparing all disconnected components.
-    using Cell = std::pair<int32_t, int32_t>;
-    std::map<Cell, std::vector<size_t>> by_cell;
-    for (size_t j = 0; j < next.size(); ++j) {
-        for (auto key : next[j].edges) {
-            for (int32_t cell : {int32_t(key / 6), _terrain.neighbors[key]}) {
-                auto &indices = by_cell[{next[j].war, cell}];
-                if (indices.empty() || indices.back() != j) indices.push_back(j);
-            }
-        }
-    }
+    // Shared endpoints preserve identity on a one-cell advance. The six
+    // incident sides replace a tree lookup per cell and one per exact side.
+    static thread_local std::vector<int32_t> sides;
+    auto next = connected(*this, digest, sides);
     std::vector<std::map<size_t, int64_t>> overlap(_fronts.size());
     std::vector<std::tuple<int64_t, size_t, size_t>> matches;
     for (size_t i = 0; i < _fronts.size(); ++i) {
         const auto &old = _fronts[i];
         for (auto key : old.edges) {
             for (int32_t cell : {int32_t(key / 6), _terrain.neighbors[key]}) {
-                auto it = by_cell.find({old.war, cell});
-                if (it == by_cell.end()) continue;
-                for (size_t j : it->second) {
-                    const auto &keys = next[j].edges;
-                    overlap[i][j] += std::binary_search(keys.begin(), keys.end(), key) ? 4 : 1;
+                int32_t seen[6];
+                int count = 0;
+                for (int dir = 0; dir < 6; ++dir) {
+                    const auto row = std::abs(sides[size_t(cell) * 6 + dir]);
+                    if (!row || next[row - 1].war != old.war || std::find(seen, seen + count, row) != seen + count) continue;
+                    seen[count++] = row;
+                    overlap[i][row - 1] += sides[key] == row ? 4 : 1;
                 }
             }
         }
         for (auto [j, score] : overlap[i]) matches.emplace_back(-score, i, j);
+    }
+    // Clear only written sides before this thread can inspect another world.
+    for (const auto &f : next) for (auto key : f.edges) {
+        sides[key] = 0;
+        sides[reverse_key(_terrain, key)] = 0;
     }
     std::sort(matches.begin(), matches.end());
     std::vector<bool> claimed(_fronts.size(), false), inherited(next.size(), false);
