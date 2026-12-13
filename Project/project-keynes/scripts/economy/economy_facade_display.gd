@@ -442,6 +442,10 @@ static func mapped_effect_current_descriptions(host, keys: PackedStringArray,
 		var entry: Dictionary = host._family_effect_displays.get(String(key), {})
 		var statements: PackedStringArray = entry.get(
 			"prestige_descriptions", PackedStringArray())
+		if prestige_level == 0 and not statements.is_empty() and entry.get("rules", {}).has("base_caption"):
+			var body := preload("res://scripts/family/family_build_copy.gd").effect_text(entry, 1)
+			descriptions.append("%s · %s" % [entry.rules.base_caption, body])
+			continue
 		var current := FamilyBuffCopyScript.statement_for_prestige(
 			statements, prestige_level)
 		if current.is_empty():

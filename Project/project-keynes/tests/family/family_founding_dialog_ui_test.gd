@@ -461,7 +461,8 @@ func _expect(label: String, condition: bool) -> void:
 
 
 func _capture_visual_qa() -> void:
-	var out_dir := "res://tmp/family_founding_qa"
+	var out_dir := OS.get_environment("PK_FAMILY_CAPTURE_DIR")
+	if out_dir.is_empty(): out_dir = "res://tmp/family_founding_qa"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	var facade := EconomyFacade.new()
 	facade._building_display_names = {
@@ -619,6 +620,11 @@ func _capture_visual_qa() -> void:
 		dlg.reveal_all()
 		for frame_index in 5: await process_frame
 		await RenderingServer.frame_post_draw
+		for card in dlg._cards:
+			_expect("%s keeps choice inside card stage" % viewport_size, dlg._cards_scroll.get_global_rect().encloses(card.choose_button().get_global_rect()))
+			if OS.get_environment("PK_CAPTURE_DEAL") == "1" and card == dlg._cards[2]:
+				_expect("%s shows both tier captions without sharing growth" % viewport_size,
+					card._effect_preview.get_parsed_text().count("Ⅰ档预览") == 2 and not card._tier_strip.visible)
 		var img := vp.get_texture().get_image()
 		var out_path := "%s/founding_%dx%d.png" % [out_dir, viewport_size.x, viewport_size.y]
 		if split_qa:

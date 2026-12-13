@@ -121,13 +121,33 @@ static func branch_terms(row: Dictionary) -> String:
 	return " ".join(words).to_lower()
 
 
+# Display semantics for locally bound, permanent city modifiers covered by
+# family_branch_base_rules_test. Do not infer activation from a nonzero scalar:
+# triggered and terrain-dependent effects can share the same scalar at 0 and I.
+const BASE_CITY := {
+	"birth_plenty":"family.charter.city.birth_boost",
+	"birth_decline":"family.charter.city.birth_cut",
+	"production_boost":"family.city.production_boost_high",
+	"hedonism":"family.charter.city.hedonism",
+}
+
+static func base_caption(definition: Resource, key: String) -> String:
+	var values: PackedInt32Array = definition.magnitude_by_prestige_q16
+	if not BASE_CITY.has(key) or definition.target_selector_kind != FamilyEffectDefinition.TargetSelectorKind.SOURCE_CELL \
+			or definition.lifecycle != FamilyEffectDefinition.Lifecycle.PERMANENT or not definition.conditions.is_empty() \
+			or definition.commands.size() != 1 or String(definition.commands[0].definition_key) != BASE_CITY[key] \
+			or values.size() != 6 or values[0] <= 0 or values[0] != values[1]:
+		return "Ⅰ档预览"
+	return "基础档"
+
+
 static func rules(definition: Resource) -> Dictionary:
 	var key := String(definition.key).trim_prefix("family.effect.")
 	var direct: Array = DIRECT.get(key, ["", "", "", ""])
 	var tags := search_terms(key).split(" ", false)
 	var outputs := PackedStringArray()
 	for command in definition.commands: outputs.append(String(command.command_key))
-	return {"role":tags[0] if tags.size() >= 2 else "", "scope":tags[1] if tags.size() >= 2 else "",
+	return {"base_caption":base_caption(definition, key), "role":tags[0] if tags.size() >= 2 else "", "scope":tags[1] if tags.size() >= 2 else "",
 		"tags":tags, "outputs":outputs, "triggers":definition.trigger_definition_keys_by_tier,
 		"cadence_days":definition.cadence_days, "program_max_stacks":definition.max_stacks,
 		"exclusions":definition.exclusion_keys, "id":key, "theme":theme_index(key), "condition":definition.appearance_condition,
@@ -171,7 +191,7 @@ static func branch_lines(names: PackedStringArray, current: PackedStringArray,
 	var lines := PackedStringArray()
 	for i in names.size():
 		var rule := current[i] if i < current.size() else ""
-		if level == 0 and i < preview.size() and not preview[i].is_empty():
+		if level == 0 and (rule.is_empty() or rule.begins_with("当前未达威望")) and i < preview.size() and not preview[i].is_empty():
 			rule = "威望Ⅰ解锁 · " + effect_text({"description":preview[i]})
 		else:
 			rule = effect_text({"description":rule}, level)

@@ -126,9 +126,10 @@ func set_compact_summary(data: Dictionary) -> void:
 	_effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_effect.max_lines_visible = 1
 	var margin := get_node("Margin") as MarginContainer
-	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_left", 8)
 	margin.add_theme_constant_override("margin_top", 2)
-	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_right", 8)
+	$Margin/Line.add_theme_constant_override("separation", 5)
 	margin.add_theme_constant_override("margin_bottom", 3)
 	# The compact directory reserves its second line for family identity, not a
 	# floating prestige chip that can collide with long names.
@@ -179,7 +180,9 @@ func show_source_branch(branch: Dictionary) -> void:
 	if compact:
 		_charter = String(branch.names[0])
 		if branch.names.size() > 1: _charter += " +%d" % (branch.names.size() - 1)
-		if tier == 0: _charter += " · 待启"
+		if tier == 0 and branch.names.size() == 1:
+			var captions: PackedStringArray = branch.get("base_captions", [])
+			_charter += "·" + (captions[0] if not captions.is_empty() and not captions[0].is_empty() else "未晋升")
 		var lines := preload("res://scripts/family/family_build_copy.gd").branch_lines(
 			PackedStringArray(branch.names), branch.get("descriptions", PackedStringArray()),
 			branch.get("preview", PackedStringArray()), tier)

@@ -147,7 +147,7 @@ static func _paint_quick_read(host, traits: Dictionary, effects: Dictionary) -> 
 		elif not branch_names.has(label):
 			state = "当地未生效"
 		elif level <= 0 and not statements.is_empty():
-			state = "威望Ⅰ解锁"
+			state = effects.get("base_by_name", {}).get(label, "威望Ⅰ解锁")
 		var summary := _tier_sentence(statements, level if state.is_empty() else 1)
 		if summary.is_empty(): summary = _clean_effect_copy(current)
 		var line := "[b]%s[/b]" % _bbcode_escape(label)
@@ -334,8 +334,8 @@ static func _effect_rows(effects: Dictionary) -> Array:
 			continue
 		var row := _effect_row(label, _tier_statements(tiers, index),
 			branch_names.has(label), branch_known, prestige,
-			String(current_by_name.get(label, "")))
-		if String(row.get("state", "")) == "active":
+			String(current_by_name.get(label, "")), effects.get("base_by_name", {}).get(label, ""))
+		if String(row.get("state", "")) in ["base", "active"]:
 			active_rows.append(row)
 		else:
 			locked_rows.append(row)
@@ -358,27 +358,32 @@ static func _effect_rows(effects: Dictionary) -> Array:
 
 ## 一条效果：生效的标「已生效」，家族拥有但没到解锁威望或没绑在当地分支的标出档位。
 static func _effect_row(label: String, statements: PackedStringArray, bound: bool,
-		branch_known: bool, prestige: int, current: String) -> Dictionary:
+		branch_known: bool, prestige: int, current: String, base_caption: String = "") -> Dictionary:
 	var first_tier := _tier_sentence(statements, 1)
 	var active_sentence := _tier_sentence(statements, maxi(1, prestige))
 	if active_sentence.is_empty():
 		active_sentence = _clean_effect_copy(current)
-	var active := false
+	var rule_state := "locked"
 	var status := ""
 	var detail := ""
 	if not branch_known:
+		rule_state = "unknown"
 		status = "状态待确认"
 		detail = active_sentence if not active_sentence.is_empty() else first_tier
 	elif not bound:
 		status = "当地未生效"
 		detail = _tier_with_prefix(first_tier)
+	elif prestige <= 0 and not base_caption.is_empty():
+		rule_state = "base" if base_caption == "基础档" else "preview"
+		status = base_caption
+		detail = first_tier
 	elif prestige <= 0:
 		status = "未达威望Ⅰ"
 		detail = _tier_with_prefix(first_tier)
 	else:
 		status = "已生效"
 		detail = active_sentence
-		active = true
+		rule_state = "active"
 	if detail.is_empty():
 		detail = active_sentence
 	return {
@@ -387,8 +392,8 @@ static func _effect_row(label: String, statements: PackedStringArray, bound: boo
 		"value": status,
 		"detail": detail,
 		"bar_ratio": -1.0,
-		"state": "active" if active else "locked",
-		"accent": UITokens.DOSSIER_VERDIGRIS if active else UITokens.DOSSIER_BRASS,
+		"state": rule_state,
+		"accent": UITokens.DOSSIER_VERDIGRIS if rule_state in ["base", "active"] else UITokens.DOSSIER_BRASS,
 	}
 
 
@@ -427,6 +432,11 @@ static func _merge_effect_ownership(effects: Dictionary, traits: Dictionary,
 		branch: Dictionary, branch_names: PackedStringArray) -> Dictionary:
 	var branch_current: PackedStringArray = effects.get("effect_current_descriptions",
 		effects.get("effect_descriptions", PackedStringArray()))
+	var captions: PackedStringArray = effects.get("base_captions", [])
+	var base_by_name := {}
+	for i in mini(branch_names.size(), captions.size()):
+		if not captions[i].is_empty(): base_by_name[branch_names[i]] = captions[i]
+	effects["base_by_name"] = base_by_name
 	var current_by_name := {}
 	for index in range(mini(branch_names.size(), branch_current.size())):
 		current_by_name[String(branch_names[index])] = String(branch_current[index])

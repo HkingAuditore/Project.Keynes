@@ -396,6 +396,7 @@ static func _add_overview_list_item(owner: FamilyWorkspace, host: Control, page_
 static func _overview_item_value_text(owner: FamilyWorkspace, page_id: String, item: Dictionary) -> String:
 	var val := String(item.get("value", "")).strip_edges()
 	if page_id == "effects":
+		if not String(item.get("base_caption", "")).is_empty(): return item.base_caption
 		if val.begins_with("当前未达威望"):
 			return "未达威望Ⅰ"
 		if val.length() > 14:

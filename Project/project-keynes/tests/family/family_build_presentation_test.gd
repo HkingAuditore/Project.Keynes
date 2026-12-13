@@ -29,6 +29,16 @@ func run() -> void:
 		var rules := Copy.rules(def)
 		check(not rules.role.is_empty() and not rules.scope.is_empty() and rules.tags.size() >= 3 and rules.outputs.size() == def.commands.size(), "missing semantics " + entry.key)
 		check(rules.theme >= 0, "missing theme " + entry.key)
+		if entry.key == "hedonism":
+			check(rules.base_caption == "基础档", "day-zero verified local modifier")
+			for field in ["commands", "lifecycle", "target_selector_kind", "magnitude_by_prestige_q16"]:
+				var changed: Resource = def.duplicate(true)
+				match field:
+					"commands": changed.commands.clear()
+					"lifecycle": changed.lifecycle = FamilyEffectDefinition.Lifecycle.EVENT_ONCE
+					"target_selector_kind": changed.target_selector_kind = FamilyEffectDefinition.TargetSelectorKind.NEIGHBORS_R1
+					"magnitude_by_prestige_q16": changed.magnitude_by_prestige_q16[0] = 0
+				check(Copy.rules(changed).base_caption == "Ⅰ档预览", "refuse unverified base terms: " + field)
 		for level in range(1, 6):
 			var summary := Copy.effect_text({"rules":rules, "prestige_descriptions":def.prestige_descriptions}, level)
 			check(not summary.is_empty() and not summary.contains("%s"), "invalid copy " + entry.key)
@@ -47,6 +57,13 @@ func run() -> void:
 			total += 1
 	var changes := Copy.trait_text({"description":"蔬果需求增加28%，蛋白质需求减少14%"})
 	check(changes.contains("28%") and changes.contains("14%"), "two trait changes")
+	var preview := preload("res://scripts/ui/components/colonization_preview_cards.gd")
+	var tiers := PackedStringArray(["威望Ⅰ：奢侈品消费量提高8%，产量降低3%。"])
+	var base: Dictionary = preview._effect_row("享乐主义", tiers, true, true, 0, "", "基础档")
+	check(base.value == "基础档" and base.state != "locked" and base.detail.contains("3%"), "an attached base rule isn't locked")
+	check(preview._effect_row("享乐主义", tiers, false, true, 0, "", "基础档").value == "当地未生效", "not bound locally")
+	check(preview._effect_row("享乐主义", tiers, true, false, 0, "", "基础档").value == "状态待确认", "unknown branch takes precedence")
+	check(preview._effect_row("河谷农法", tiers, true, true, 0, "", "Ⅰ档预览").state == "preview", "preview is not an active or locked rule")
 	var workshop := Copy.build_lines({"day":22, "rows":[{"provider":5, "combo":"商路织造",
 		"rule_id":"loom", "threshold":15, "delta":2, "progress":12, "stacks":3, "cap":5,
 		"expiry_day":33, "workshop_days":15, "stack_contribution_bp":900}]})[0]

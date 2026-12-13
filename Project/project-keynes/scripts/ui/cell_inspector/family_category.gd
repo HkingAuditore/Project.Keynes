@@ -510,6 +510,7 @@ static func _family_bound_effect_rows(host, snapshot: Dictionary) -> Array:
 	var current_descriptions: PackedStringArray = snapshot.get(
 		"effect_current_descriptions", PackedStringArray())
 	var prestige_tiers_all: Array = snapshot.get("effect_prestige_descriptions", [])
+	var captions: PackedStringArray = snapshot.get("base_captions", [])
 	var seen = {}
 	for index in range(keys.size()):
 		var key = String(keys[index]).strip_edges()
@@ -542,6 +543,7 @@ static func _family_bound_effect_rows(host, snapshot: Dictionary) -> Array:
 			"cell": cell,
 			"settlement_name": settlement_name,
 			"prestige_level": prestige_level,
+			"base_caption": captions[index] if index < captions.size() else "",
 			"tier_statements": tier_statements,
 			"effect_key": key,
 			"title": display,

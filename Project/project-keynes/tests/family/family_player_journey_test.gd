@@ -95,11 +95,15 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	while book.rows.is_empty() and Time.get_ticks_msec() < limit: await process_frame
 	if not check(not book.rows.is_empty() and book.rows[0].stable_id == expected, "national roster contains selected house"): return
 	check(book.rows[0].name == card._title.text, "same house name on card and in national register")
+	var base_rule := String(book.controls[0].abilities.text)
+	check(base_rule.contains("基础档") and base_rule.contains("8%") and base_rule.contains("3%")
+		and not base_rule.contains("解锁"), "unpromoted London modifier and cost are shown as a base rule")
 	await capture("02-national")
 	book.choose(0,"钉选")
 	book.hide()
 	await process_frame
 	check(board.pins.has(expected), "pin survives closing the register")
+	check(board.pins[expected].label.text.contains(base_rule), "pinned branch keeps the same base rule")
 	await capture("03-pin")
 	board.open_registry()
 	var camera := game.get_node("MapCamera") as MapCamera
@@ -135,6 +139,8 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	var preview_seal := planner.get_node_or_null("%PreviewHouseCrest") as Control
 	check(preview_seal != null and preview_seal.is_visible_in_tree() and preview_seal.get("shield") == branch_row._crest.shield
 		and preview_seal.get("charge") == branch_row._crest.charge, "preview and list use the same family seal")
+	check(effects.get_parsed_text().contains("基础档") and not effects.get_parsed_text().contains("解锁")
+		and branch_row._effect.text.contains("基础档"), "dispatch shows base terms rather than a false lock")
 	await capture("04a-source-search")
 	for line: Label in [branch_row._effect, branch_row._population]:
 		var width := line.get_theme_font("font").get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, line.get_theme_font_size("font_size")).x

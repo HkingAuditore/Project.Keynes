@@ -248,7 +248,7 @@ static func country_family_registry(host, country_handle: int) -> Dictionary:
 		row.names = EconomyFacadeDisplayScript.mapped_effect_names(row.effect_keys, host._family_effect_displays)
 		row.descriptions = EconomyFacadeDisplayScript.mapped_effect_current_descriptions(host, row.effect_keys, row.prestige)
 		if row.prestige == 0:
-			row.preview = EconomyFacadeDisplayScript.mapped_effect_current_descriptions(host, row.effect_keys, 1)
+			row.base_captions = _branch_base_captions(host, row.effect_keys)
 		rows.append(row)
 	var names := {"origin_cells":origins, "culture_group_ids":cultures, "surnames":surnames}
 	EconomyFacadeDisplayScript.attach_family_display_names(host, names)
@@ -403,6 +403,14 @@ static func family_branches(host, family_handle: int, offset: int = 0, limit: in
 	return snapshot
 
 
+static func _branch_base_captions(host, keys: PackedStringArray) -> PackedStringArray:
+	var captions := PackedStringArray()
+	for key in keys:
+		var entry: Dictionary = host._family_effect_displays.get(key, {})
+		captions.append(entry.get("rules", {}).get("base_caption", ""))
+	return captions
+
+
 static func get_family_branch_effects(host, family_handle: int, cell_idx: int) -> Dictionary:
 	if not host._configured:
 		return {"ok": false, "reason": "family_trait_runtime_unavailable"}
@@ -427,6 +435,8 @@ static func get_family_branch_effects(host, family_handle: int, cell_idx: int) -
 	snapshot["effect_display_names"] = EconomyFacadeDisplayScript.mapped_effect_names(
 		effect_keys, host._family_effect_displays)
 	var prestige_level := int(snapshot.get("prestige_level", 0))
+	if prestige_level == 0:
+		snapshot["base_captions"] = _branch_base_captions(host, effect_keys)
 	snapshot["effect_current_descriptions"] = EconomyFacadeDisplayScript.mapped_effect_current_descriptions(host,
 		effect_keys, prestige_level)
 	snapshot["effect_descriptions"] = snapshot["effect_current_descriptions"]
