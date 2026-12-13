@@ -156,6 +156,9 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         if (sim.core._fronts.empty() || sim.core._fronts[0].journal.empty() ||
             sim.core._fronts[0].journal.back().day != sim.dg.day || sim.dg.day != sim.core.last_day() || sim.core._fronts[0].journal.size() > 28)
             ST_CHECK(false, "campaign report lost a day or exceeded the two-window bound");
+        for (const auto &intent : sim.last)
+            if (intent.kind == MILITARY_INTENT_TRANSFER_TERRITORY)
+                ST_CHECK(false, "occupation cannot issue a Country cession before signing peace");
         gains += sim.core._fronts[0].journal.back().control;
         if (sim.core.controller_of(kEnclave) == 0 && sim.core.controller_of(second) != 0) {
             first = true;

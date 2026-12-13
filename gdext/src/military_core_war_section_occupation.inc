@@ -14,15 +14,13 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         return;
     }
     const int32_t previous = effective_controller(*this, digest, target);
-    // sec 11.2/sec 11.6.1: control change goes as a Country SET_CELL_CONTROL intent.
+    // Occupation changes Military control only. Sovereignty requires a signed treaty.
     MilitaryIntent control;
-    control.kind = MILITARY_INTENT_TRANSFER_TERRITORY;
+    control.kind = MILITARY_INTENT_CONTROL_OBSERVED;
     control.cell = target;
     control.country_a = country_handle_for_slot(previous >= 0 ? previous : attacker);
     control.country_b = country_handle_for_slot(attacker);
-    control.count = 0;          // 0 = control change, >0 = cession
-    control.amount = 0;
-    control.source_id = 0;
+    control.source_id = e.war_id;
     out.push_back(control);
     ++_report.intents_emitted;
     set_controller(target, attacker);

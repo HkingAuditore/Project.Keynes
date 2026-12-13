@@ -28,7 +28,7 @@ struct FrontJournal {
                 const auto it = members.find(intent.source_id);
                 if (it != members.end() && it->second.country == intent.country_a)
                     losses[intent.source_id] += intent.count;
-            } else if (intent.kind == MILITARY_INTENT_TRANSFER_TERRITORY && !intent.count &&
+            } else if (intent.kind == MILITARY_INTENT_CONTROL_OBSERVED &&
                        intent.country_a != intent.country_b) {
                 ++captures[{intent.country_a, intent.country_b, intent.cell}];
             }

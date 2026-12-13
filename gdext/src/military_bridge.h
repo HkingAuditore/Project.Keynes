@@ -152,6 +152,7 @@ enum MilitaryIntentKind : uint16_t {
     // the previous snapshot; other rows name a real good (never a category).
     // count=goods, amount=normalization days. No custody or cash movement.
     MILITARY_INTENT_PROCUREMENT_DEMAND = 17,
+    MILITARY_INTENT_CONTROL_OBSERVED = 18, // Military journal only; never a Country transfer
     // Country
     MILITARY_INTENT_TRANSFER_TERRITORY = 20, // cell, to_country (treaty cession)
     MILITARY_INTENT_TRANSFER_CASH = 21,      // from, to, amount (reparations)

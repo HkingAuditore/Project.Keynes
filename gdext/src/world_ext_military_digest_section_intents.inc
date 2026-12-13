@@ -493,8 +493,10 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         economy.push_back(command);
         return;
     }
+    case MILITARY_INTENT_CONTROL_OBSERVED:
+        return; // Already committed by Military. No Country receipt can follow.
     case MILITARY_INTENT_TRANSFER_TERRITORY: {
-        if (intent.cell < 0 || intent.country_b == 0) return;
+        if (intent.count != 1 || intent.cell < 0 || intent.country_b == 0) return;
         MilitaryCountryCommand command;
         command.opcode = MCOUNTRY_TRANSFER_TERRITORY;
         command.effective_day = effective_day;
