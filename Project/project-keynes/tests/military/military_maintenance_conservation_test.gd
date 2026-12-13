@@ -440,70 +440,8 @@ func _section_world() -> void:
 		and eta == 67 and quantity == _facade.report().ledger_transit)
 	print("[maintenance-conservation] checkpoint D%d cargo=%d batches=%d last_eta=%d" % [_day, quantity, ids.size(), eta])
 
-	# --- save -> restore -> save -----------------------------------------
-	var hash_before := int(_facade.state_hash())
-	var bytes: PackedByteArray = _facade.encode_state()
-	_expect("world: PKMI encodes", not bytes.is_empty(), "bytes=%d" % bytes.size())
-	if bytes.is_empty():
+	if not await _checkpoint_world(start, cargo, quantity, prior_received):
 		return
-	var save := get_root().get_node("GameSave")
-	if OS.get_environment("PK_SAVE_DIR").is_empty():
-		_expect("world: the test save directory is set", false)
-		return
-	get_root().get_node("GameFlow").set_session({
-		"new_game_config": _host.session_config(), "player_country_id": "country.player",
-		"player_country_handle": _player, "start_cell": _capital,
-		"precious_resource": String(start.get("precious_resource", "")),
-	})
-	save.bind_runtime(_host, _clock, null)
-	var opening := _host.session_config()
-	var session: Dictionary = get_root().get_node("GameFlow").session()
-	_expect("saved world uses the boot configuration", session.get("new_game_config") == opening)
-	var checkpoint: Dictionary = await save.request_manual_save("manual_1")
-	_expect("world: full save at the military checkpoint", bool(checkpoint.get("ok", false)), str(checkpoint))
-	if not bool(checkpoint.get("ok", false)):
-		return
-	var stopped := await RuntimeScenario.stop_at_committed_day(_host, self)
-	_expect("world: executor retires at the committed day for PKMI restore", stopped)
-	if not stopped:
-		return
-	var restored: Dictionary = _facade.restore_state(bytes)
-	_expect("world: PKMI restores", bool(restored.get("ok", false)), str(restored))
-	_expect("world: restore preserves state_hash",
-		int(_facade.state_hash()) == hash_before, "%d -> %d" % [hash_before,
-			int(_facade.state_hash())])
-	_expect("world: re-encode is byte identical", _facade.encode_state() == bytes,
-		"%d vs %d bytes" % [(_facade.encode_state() as PackedByteArray).size(),
-			bytes.size()])
-
-	var closed := await _host.close_world()
-	_expect("world: checkpoint session closes", bool(closed.get("ok", false)))
-	save.bind_runtime(null, null, null)
-	_host.free()
-	_clock.free()
-	_create_world_host()
-	var load_request := _host.configure_session({"kind": "load_game", "slot_id": "manual_1"})
-	_expect("load config matches saved world", _host.session_config() == opening)
-	_expect("world: checkpoint load is accepted", bool(load_request.get("ok", false)), str(load_request))
-	if not bool(load_request.get("ok", false)):
-		return
-	save.bind_runtime(_host, _clock, null)
-	await _host.generate_world()
-	_expect("world: checkpoint resumes on the same settled day", _host.is_runtime_ready_for_ticks()
-		and int(_host.get_generator().get_runtime_control_state().get("simulation_committed_day", -1)) == _day)
-	if not _host.is_runtime_ready_for_ticks():
-		return
-	_facade = _host.get_generator().get_military_facade()
-
-	var generator = _host.get_generator()
-	_expect("world: cold load preserves the capital and its owner",
-		int(generator.gameplay_start_report().get("cell", -1)) == _capital
-		and int(generator.get_country_facade().cell_summary(_capital).get("country_handle", 0)) == _player)
-
-	_country = generator.get_country_facade()
-	_expect("world: cold load preserves each cargo id, route, quantity, blockage and ETA",
-		_facade.country_snapshot(_player).supply_network.batches == cargo
-		and _facade.report().ledger_transit == quantity and _facade.report().ledger_received == prior_received)
 	# --- continue after the restore --------------------------------------
 	var continued_bad := PackedStringArray()
 	for _i in range(_continued_days):
@@ -541,6 +479,74 @@ func _section_world() -> void:
 	_expect("world: %d days after the restore keep the ledger balanced and "
 		% _continued_days + "non-negative (no duplicated or vanished goods)",
 		continued_bad.is_empty(), ", ".join(continued_bad))
+
+
+func _checkpoint_world(start: Dictionary, cargo: Array, quantity: int, prior_received: int) -> bool:
+	# --- save -> restore -> save -----------------------------------------
+	var hash_before := int(_facade.state_hash())
+	var bytes: PackedByteArray = _facade.encode_state()
+	_expect("world: PKMI encodes", not bytes.is_empty(), "bytes=%d" % bytes.size())
+	if bytes.is_empty():
+		return false
+	var save := get_root().get_node("GameSave")
+	if OS.get_environment("PK_SAVE_DIR").is_empty():
+		_expect("world: the test save directory is set", false)
+		return false
+	get_root().get_node("GameFlow").set_session({
+		"new_game_config": _host.session_config(), "player_country_id": "country.player",
+		"player_country_handle": _player, "start_cell": _capital,
+		"precious_resource": String(start.get("precious_resource", "")),
+	})
+	save.bind_runtime(_host, _clock, null)
+	var opening := _host.session_config()
+	var session: Dictionary = get_root().get_node("GameFlow").session()
+	_expect("saved world uses the boot configuration", session.get("new_game_config") == opening)
+	var checkpoint: Dictionary = await save.request_manual_save("manual_1")
+	_expect("world: full save at the military checkpoint", bool(checkpoint.get("ok", false)), str(checkpoint))
+	if not bool(checkpoint.get("ok", false)):
+		return false
+	var stopped := await RuntimeScenario.stop_at_committed_day(_host, self)
+	_expect("world: executor retires at the committed day for PKMI restore", stopped)
+	if not stopped:
+		return false
+	var restored: Dictionary = _facade.restore_state(bytes)
+	_expect("world: PKMI restores", bool(restored.get("ok", false)), str(restored))
+	_expect("world: restore preserves state_hash",
+		int(_facade.state_hash()) == hash_before, "%d -> %d" % [hash_before,
+			int(_facade.state_hash())])
+	_expect("world: re-encode is byte identical", _facade.encode_state() == bytes,
+		"%d vs %d bytes" % [(_facade.encode_state() as PackedByteArray).size(),
+			bytes.size()])
+
+	var closed := await _host.close_world()
+	_expect("world: checkpoint session closes", bool(closed.get("ok", false)))
+	save.bind_runtime(null, null, null)
+	_host.free()
+	_clock.free()
+	_create_world_host()
+	var load_request := _host.configure_session({"kind": "load_game", "slot_id": "manual_1"})
+	_expect("load config matches saved world", _host.session_config() == opening)
+	_expect("world: checkpoint load is accepted", bool(load_request.get("ok", false)), str(load_request))
+	if not bool(load_request.get("ok", false)):
+		return false
+	save.bind_runtime(_host, _clock, null)
+	await _host.generate_world()
+	_expect("world: checkpoint resumes on the same settled day", _host.is_runtime_ready_for_ticks()
+		and int(_host.get_generator().get_runtime_control_state().get("simulation_committed_day", -1)) == _day)
+	if not _host.is_runtime_ready_for_ticks():
+		return false
+	_facade = _host.get_generator().get_military_facade()
+
+	var generator = _host.get_generator()
+	_expect("world: cold load preserves the capital and its owner",
+		int(generator.gameplay_start_report().get("cell", -1)) == _capital
+		and int(generator.get_country_facade().cell_summary(_capital).get("country_handle", 0)) == _player)
+
+	_country = generator.get_country_facade()
+	_expect("world: cold load preserves each cargo id, route, quantity, blockage and ETA",
+		_facade.country_snapshot(_player).supply_network.batches == cargo
+		and _facade.report().ledger_transit == quantity and _facade.report().ledger_received == prior_received)
+	return true
 
 
 # ------------------------------------------------------------------ harness

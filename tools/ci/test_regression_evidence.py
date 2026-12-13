@@ -8,10 +8,32 @@ from unittest.mock import patch
 
 from check_golden_determinism import candidate_path, difference, load_comparison, read_result
 from check_intent_baselines import read_evidence
+from check_military_continuation import world_projection
 from run_regression_checks import EXPECTED_ERRORS, fixture_errors
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_military_receipts_refuse_incomplete_or_double_counted_days(self):
+        def sample():
+            days = [dict(day=d, cash=10000 - 6*d, wages=1, orders=5, goods=10, paid=[1, 2, 3],
+                         window=[min(30, d)*n for n in (1, 2, 3)]) for d in range(1, 72)]
+            return dict(checkpoint=56, restored=True, daily=days, paid=[71, 142, 213],
+                        construction=[dict(day=10, id=1, cash=3, goods=4)])
+        self.assertEqual(world_projection([sample()], True)["paid"], [71, 142, 213])
+        for malformed in ([], [sample(), sample()], [None]):
+            with self.assertRaises(ValueError):
+                world_projection(malformed, True)
+        for corrupt in (lambda w: w.update(restored=False), lambda w: w["daily"].pop(),
+                        lambda w: w["construction"].clear(), lambda w: w["construction"][0].update(cash=0),
+                        lambda w: w["construction"].extend(w["construction"]),
+                        lambda w: w["daily"][56].update(day=56), lambda w: w["daily"][56].update(orders=6),
+                        lambda w: w["daily"][56].update(window=[31, 62, 93]),
+                        lambda w: w["daily"][56].update(idle=True), lambda w: w.update(paid=[71, 142, 0])):
+            world = sample()
+            corrupt(world)
+            with self.subTest(line=corrupt.__code__.co_firstlineno), self.assertRaises(ValueError):
+                world_projection([world], True)
+
     def test_candidate_requires_absolute_external_path(self):
         from run_regression_checks import ROOT
         with self.assertRaises(argparse.ArgumentTypeError):

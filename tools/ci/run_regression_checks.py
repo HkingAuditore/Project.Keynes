@@ -371,9 +371,8 @@ def main() -> int:
         print("\n".join("unexpected test artifact: " + name for name in artifacts))
         passed = False
     if args.military_fiscal_probe:
-        passed = run_check(args.godot, "military_fiscal_semantics_test",
-                           ["--script", "res://tests/runtime/military_fiscal_semantics_test.gd",
-                            "--", f"--native-probe={args.military_fiscal_probe.resolve()}"], logs) and passed
+        passed = tool("military_fiscal", "check_military_continuation.py",
+                      "--military-fiscal-probe", str(args.military_fiscal_probe.resolve())) and passed
     if args.roundtrip:
         with tempfile.TemporaryDirectory(prefix="keynes-regression-saves-") as saves:
             passed = run_check(args.godot, "game_save_roundtrip", [], logs,

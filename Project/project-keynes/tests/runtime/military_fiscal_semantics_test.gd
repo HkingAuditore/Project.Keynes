@@ -98,7 +98,8 @@ func _deferred_bridge(ext: Object, compiled: Dictionary, handle: int) -> void:
 		TechnologyCatalog.compile_native_catalog(), MilitaryCatalogCompiler.CATALOG_PATH)
 	_expect("deferred catalog compiles", bool(military.get("ok", false)))
 	if not bool(military.get("ok", false)): return
-	# Test-only authored building: deterministic nonzero material and upkeep.
+	# A cache command without an economy building cannot generate a bill.
+	# military_world_fiscal_test requires positive real construction and upkeep receipts.
 	military.state_buildings = [{"id": "probe_fort", "economy_building_id": -1,
 		"role": 1, "tier": 0, "unlock_bit": -1, "capacity": 0,
 		"fort_bonus": 0.0, "training_speed": 1.0, "upkeep": 1.0,
@@ -114,8 +115,6 @@ func _deferred_bridge(ext: Object, compiled: Dictionary, handle: int) -> void:
 		{"op": "state.build", "country": handle, "cell": 0, "unit_to": 0}]).get("ok", false)))
 	var opening := int(ext.get_country_treasury_snapshot(handle).cash)
 	var cohort_open := _cohort_total(ext)
-	var emitted_material := false
-	var emitted_upkeep := false
 	for day in range(0, 14):
 		var report: Dictionary = ext.run_military_daily({"day_index": day})
 		var fiscal: Dictionary = ext.get_country_report()
@@ -135,14 +134,14 @@ func _deferred_bridge(ext: Object, compiled: Dictionary, handle: int) -> void:
 				int(snapshot.get("daily_wage", 0)) > 0)
 		_expect("deferred bridge cash remains neutral " + str(day), int(ext.get_country_treasury_snapshot(handle).cash) == opening)
 		_expect("deferred cohort/escrow unchanged " + str(day), _cohort_total(ext) == cohort_open and int(fiscal.get("economy_asset_transactions", {}).get("reserved_cash", -1)) == 0)
-		if day == 0: emitted_material = int(report.get("intents_submitted", 0)) > 0
-		if day == 5: emitted_upkeep = int(snapshot.get("spend_upkeep_30", 0)) > 0
+		_expect("unbacked building posts neither material nor upkeep D%d" % day,
+			report.intents_submitted == 0 and report.settled_purchase_cash == 0
+			and report.settled_purchase_goods == 0 and report.maintenance_spend == 0
+			and snapshot.spend_upkeep_30 == 0 and snapshot.spend_procurement_30 == 0)
 		if day == 5 and OS.get_environment("PK_MILITARY_CHECKPOINT") == "1":
 			var bytes: PackedByteArray = ext.encode_military_state()
-			_expect("D+1 pending upkeep checkpoint restores", bool(ext.restore_military_state(bytes).get("ok", false)))
+			_expect("unbacked building checkpoint restores", bool(ext.restore_military_state(bytes).get("ok", false)))
 			_expect("PKMI roundtrip exact", bytes == ext.encode_military_state())
-	_expect("nonzero material notification emitted", emitted_material)
-	_expect("nonzero upkeep emitted", emitted_upkeep)
 
 func _army_command(ext: Object, opcode: int, signature: int, amount: int,
 		country: int, day: int, sequence: int) -> bool:
