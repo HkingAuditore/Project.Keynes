@@ -170,7 +170,10 @@ void NativeMilitaryRuntime::publish(godot::Dictionary report) {
     }
     frame->sequence = _military_sequence;
     frame->pending_intents = static_cast<int64_t>(_military_pending_intents.size());
-    frame->revision = _military_render_revision;
+    // ACTIVE revisions identify committed military steps, not the number of
+    // configure/terrain/restore calls on this host. Idle days reuse geometry.
+    // Reserve 1 for the initial frame and leave room for render selection.
+    frame->revision = std::clamp<int64_t>(frame->last_step_day, -1, INT64_MAX / 2) + 2;
     frame->event_cursor = event_cursor;
     frame->event_tick = event_tick;
     frame->events_forwarded = events_forwarded;

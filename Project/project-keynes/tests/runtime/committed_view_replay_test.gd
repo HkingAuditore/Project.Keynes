@@ -108,6 +108,7 @@ func _run() -> void:
 				military_construction.merge(result, true)
 		)
 	var militia_unit: int = military.unit_ids().find("militia")
+	var march_target := -1
 	var vision_target := -1
 	if scenario == "military":
 		var map := host.get_current_map()
@@ -240,6 +241,9 @@ func _run() -> void:
 					var candidate := host.get_current_map().neighbor_index(cell, direction)
 					var route: Dictionary = military.preview_path(army_handle, candidate)
 					if bool(route.get("ok", false)):
+						_expect("military predicts seven days to the adjacent rough cell",
+							int(route.get("days", -1)) == 7 and route.get("cells") == PackedInt32Array([candidate]))
+						march_target = candidate
 						target = candidate
 						break
 				_expect("military move has a passable route", target >= 0)
@@ -339,10 +343,11 @@ func _run() -> void:
 			if day == 23:
 				_expect("military march order settles on day 23",
 					not formations.is_empty() and int(formations[0].mission) == 1)
-			if day in [24, 25, 26]:
-				_expect("military first enters the next cell on day 26",
-					not formations.is_empty() and (int(formations[0].cell) != cell) == (day == 26)
-					and int(formations[0].moved_day) == (26 if day == 26 else 21))
+			# D23 is the first movement budget; D29 spends the seventh.
+			if day >= 23 and day <= 29:
+				_expect("military enters the predicted cell exactly on D29 (D%d)" % day,
+					march_target >= 0 and not formations.is_empty() and int(formations[0].cell) == (march_target if day == 29 else cell)
+					and int(formations[0].moved_day) == (29 if day == 29 else 21))
 			if day == 23 and vision_target >= 0:
 				_expect("territory transfer becomes visible on its settlement day",
 					replay_map.physical_visible_arr[vision_target] != 0
