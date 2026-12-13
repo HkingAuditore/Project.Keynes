@@ -4,6 +4,7 @@ var failures := 0
 var captures := OS.get_environment("PK_FAMILY_CAPTURE_DIR")
 var game: Node
 var received := []
+var sent_targets := PackedInt32Array()
 
 func _initialize() -> void: call_deferred("run")
 func check(ok: bool, label: String) -> bool:
@@ -179,6 +180,7 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 		clock.pause(true)
 		print("dispatch ", index, " seen=", seen, " message=", planner._feedback.text)
 		if not check(seen and planner.visible, "dispatch is published without closing layout"): return
+		sent_targets.append(targets[index])
 	await capture("04c-dispatched")
 
 func reload_house(flow: Node) -> void:
@@ -215,3 +217,18 @@ func reload_house(flow: Node) -> void:
 	for field in ["stable_id", "branch_id", "cell", "effect_keys", "trait_names", "build"]:
 		check(restored[field] == before[field], "restored " + field)
 	await capture("05-reloaded")
+	if not restored_host._web_worker_start_ok or sent_targets.is_empty(): return
+	var ui := game.get_node("UI") as GameUIManager
+	var page: Dictionary = ui._player_controller.get_family_expeditions(0, 128)
+	var deadline := Time.get_ticks_msec() + 10000
+	while page.get("read_view_pending", false) and Time.get_ticks_msec() < deadline:
+		await process_frame
+		page = ui._player_controller.get_family_expeditions(0, 128)
+	var targets: PackedInt32Array = page.get("target_cells", PackedInt32Array())
+	for cell in sent_targets: check(targets.count(cell) == 1, "exactly one restored expedition to %d" % cell)
+	var clock := game.get_node("WorldClock") as WorldClock
+	var start_day := int(board.last_view.day)
+	clock.pause(false)
+	while board.last_view.get("day", -1) <= start_day and Time.get_ticks_msec() < deadline: await process_frame
+	clock.pause(true)
+	check(board.last_view.get("day", -1) > start_day, "restored worker publishes a later economic day")
