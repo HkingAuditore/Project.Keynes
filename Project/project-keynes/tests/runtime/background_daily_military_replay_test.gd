@@ -29,11 +29,18 @@ func _run() -> void:
 	for index in MILITARY_CHECKPOINT_DAYS.size():
 		var day: int = MILITARY_CHECKPOINT_DAYS[index]
 		var output := []
+		# Child workers open diagnostic CSVs in truncate mode. Never overwrite
+		# the parent's evidence or a prior checkpoint's trace.
+		var cost_path := OS.get_environment("PK_ECONOMY_COST_CSV")
+		if not cost_path.is_empty():
+			OS.set_environment("PK_ECONOMY_COST_CSV", cost_path + ".resume-%d.csv" % day)
 		var status := OS.execute(OS.get_executable_path(), PackedStringArray([
 			"--headless", "--path", ProjectSettings.globalize_path("res://"),
 			"--log-file", directory.path_join("military-resume-%d.engine.log" % day),
 			"--script", get_script().resource_path, "--", "--resume", str(day), str(index),
 		]), output, true)
+		if not cost_path.is_empty():
+			OS.set_environment("PK_ECONOMY_COST_CSV", cost_path)
 		var child_log := String(output[0]) if not output.is_empty() else ""
 		var log := FileAccess.open(directory.path_join("military-resume-%d.stdout.log" % day), FileAccess.WRITE)
 		log.store_string(child_log)
