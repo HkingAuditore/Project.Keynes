@@ -56,6 +56,9 @@ Dictionary DCWorldExt::get_military_report() {
     out["pending_intents"] = published ? published->pending_intents : static_cast<int64_t>(_military->_military_pending_intents.size());
     out["ledger_received"] = core->_ledger_received;
     out["ledger_consumed"] = core->_ledger_consumed;
+    out["ledger_intercepted_in"] = core->_ledger_intercepted_in;
+    out["ledger_intercepted_out"] = core->_ledger_intercepted_out;
+    out["ledger_returned"] = core->_ledger_returned;
     out["ledger_stock"] = core->ledger_stock_total();
     out["ledger_transit"] = core->ledger_transit_total();
     out["has_terrain"] = core->terrain().cell_count > 0;

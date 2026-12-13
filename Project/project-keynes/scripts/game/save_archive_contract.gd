@@ -49,7 +49,7 @@ static func blocked_result(code: String, message: String, condition: String) -> 
 static func military_archive_error(bytes: PackedByteArray) -> String:
 	if bytes.size() < 20 or bytes.decode_u32(0) != 0x4d494c42 or bytes.decode_u32(12) != 0x494d4b50:
 		return "pkmi_bad_envelope"
-	if bytes.decode_u32(4) != 4 or bytes.decode_u32(16) != PKMI_SCHEMA:
+	if bytes.decode_u32(4) != 5 or bytes.decode_u32(16) != PKMI_SCHEMA:
 		return "pkmi_version_incompatible"
 	var end := 12 + bytes.decode_u32(8)
 	if end < 62 or end + 64 > bytes.size():

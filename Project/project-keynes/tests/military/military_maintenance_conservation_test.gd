@@ -256,6 +256,37 @@ func _section_pkmi(ext) -> void:
 	var refused: Dictionary = ext.restore_military_state(malformed)
 	_expect("broken receipt cursor cannot partially install the command sequence",
 		refused.get("reason") == "pkmi_request_cursor_invalid" and ext.encode_military_state() == bytes, str(refused))
+	# A committed conversion cannot be identified by cohort totals. Refuse a
+	# missing request and a request beyond the saved POD cursor before swapping.
+	for invalid_id in [0, int(bytes.decode_u64(cursor_at + 24))]:
+		var bad_conversion := bytes.duplicate()
+		bad_conversion.encode_u32(cursor_at + 32, bytes.decode_u32(cursor_at + 32) + 1)
+		var row := PackedByteArray()
+		row.resize(92)
+		row.encode_u32(4, 2)
+		row.encode_u64(32, 1)
+		row.encode_u64(56, invalid_id)
+		row.encode_u32(72, 1)
+		row.encode_u32(88, 24)
+		bad_conversion.append_array(row)
+		var invalid: Dictionary = ext.restore_military_state(bad_conversion)
+		_expect("invalid occupation request %d cannot replace the live world" % invalid_id,
+			invalid.get("reason") == "pkmi_conversion_request_invalid" and ext.encode_military_state() == bytes)
+	var repeated := bytes.duplicate()
+	repeated.encode_u64(cursor_at + 24, 2)
+	repeated.encode_u32(cursor_at + 32, bytes.decode_u32(cursor_at + 32) + 2)
+	var duplicate_row := PackedByteArray()
+	duplicate_row.resize(92)
+	duplicate_row.encode_u32(4, 2)
+	duplicate_row.encode_u64(32, 1)
+	duplicate_row.encode_u64(56, 1)
+	duplicate_row.encode_u32(72, 1)
+	duplicate_row.encode_u32(88, 24)
+	repeated.append_array(duplicate_row)
+	repeated.append_array(duplicate_row)
+	var duplicate_result: Dictionary = ext.restore_military_state(repeated)
+	_expect("duplicate occupation request rejected atomically",
+		duplicate_result.get("reason") == "pkmi_conversion_request_duplicate" and ext.encode_military_state() == bytes)
 	var extra := bytes.duplicate()
 	extra.append(1)
 	var trailing: Dictionary = ext.restore_military_state(extra)
@@ -334,6 +365,7 @@ func _section_world() -> void:
 	var spend_total := 0
 	var cash_floor := -1
 	var max_cash := 0
+	var prior_received := int(_facade.report().ledger_received)
 	var backlog_days := 0
 	for _i in range(_world_days):
 		if not await _advance_to(_day + 1):
@@ -347,6 +379,15 @@ func _section_world() -> void:
 				or int(report.get("ledger_transit", -1)) < 0:
 			bad_stock.append("day%d stock=%s transit=%s" % [_day,
 				str(report.get("ledger_stock", "?")), str(report.get("ledger_transit", "?"))])
+		_expect("world: settled quantity enters custody once D%d" % _day,
+			report.ledger_received - prior_received == daily.get("settled_purchase_goods", -1))
+		prior_received = report.ledger_received
+		_expect("world: complete custody equation D%d" % _day,
+			report.ledger_received + report.ledger_intercepted_in == report.ledger_stock
+			+ report.ledger_transit + report.ledger_consumed + report.ledger_intercepted_out + report.ledger_returned)
+		_expect("world: treasury purchase and payroll receipts match postings D%d" % _day,
+			daily.settled_purchase_cash == daily.booked_procurement + daily.booked_upkeep
+			and daily.maintenance_spend == daily.booked_upkeep and daily.settled_payroll_cash == daily.booked_payroll)
 		spend_total += int(daily.get("maintenance_spend", 0))
 		if int(daily.get("maintenance_backlog", 0)) > 0:
 			backlog_days += 1
@@ -363,16 +404,12 @@ func _section_world() -> void:
 	# Money leaves the treasury for real settled purchases only, so the sum booked
 	# cannot exceed the cash the country actually held (S1-4 / D5).
 	_expect("world: settled maintenance spend never exceeds the treasury cash",
-		spend_total <= max_cash, "spend=%d max_cash=%d" % [spend_total, max_cash])
+		spend_total > 0 and spend_total <= max_cash, "spend=%d max_cash=%d" % [spend_total, max_cash])
 	if backlog_days == 0:
 		_skip("purchase outstanding across a save",
 			"no day reported maintenance_backlog > 0, so there was no paid-but-"
 			+ "undelivered purchase to save; a convoy also needs a barracks one "
 			+ "cell from a market and the early-game country owns a single cell")
-		_skip("treasury debits == settled purchase amounts",
-			"no per-category cashflow telemetry: get_country_treasury_snapshot "
-			+ "exposes only cash/good_ids/quantities, so a maintenance debit cannot "
-			+ "be separated from tax, wages and general procurement")
 
 	# --- save -> restore -> save -----------------------------------------
 	var hash_before := int(_facade.state_hash())

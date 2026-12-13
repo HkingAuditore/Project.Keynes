@@ -514,11 +514,14 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
     std::vector<MilitaryPendingIntent> pending;
     pending.reserve(intents.size());
     for (const auto &receipt : receipts) {
-        if (receipt.kind != MILITARY_INTENT_PROCURE_GOOD || receipt.request_sequence <= 0) continue;
+        const bool conversion = receipt.kind == MILITARY_INTENT_ENLIST || receipt.kind == MILITARY_INTENT_LEVY ||
+            receipt.kind == MILITARY_INTENT_DISCHARGE;
+        if ((!conversion && receipt.kind != MILITARY_INTENT_PROCURE_GOOD) || receipt.request_sequence <= 0) continue;
         MilitaryEconomyCommand ack;
         ack.opcode = EconomyApi::COMMAND_MILITARY_PURCHASE_ACK;
         ack.effective_day = effective_day; ack.sequence = ++_military_sequence;
         ack.i64_0 = receipt.request_sequence;
+        if (conversion) ack.i64_1 = EconomyApi::COMMAND_MILITARY_CONVERSION_RECEIPT;
         economy_commands.push_back(ack);
     }
     int32_t unsequenced = 0;
@@ -598,6 +601,34 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
     out["maintenance_ms"] = report.maintenance_ms;
     out["intents_submitted"] = static_cast<int64_t>(pending.size());
     out["receipts_folded"] = static_cast<int64_t>(receipts.size());
+    // Two independent sides of the daily reconciliation: the terminal amounts
+    // from Economy, and what Military actually posted to its country ledgers.
+    MilitaryCountryPolicy::Expenses booked, settled;
+    for (const auto &policy : core->policies()) booked.add(policy.paid.front());
+    int64_t received = 0, inducted = 0, discharged = 0;
+    for (const auto &receipt : receipts) {
+        if (!receipt.ok) continue;
+        switch (receipt.kind) {
+        case MILITARY_INTENT_PROCURE_GOOD:
+            settled.add({0, receipt.committed_amount, 0});
+            received += receipt.committed_count;
+            break;
+        case MILITARY_INTENT_ARMY_PAY:
+        case MILITARY_INTENT_PAY_WAGES: settled.add({receipt.committed_amount, 0, 0}); break;
+        case MILITARY_INTENT_ENLIST:
+        case MILITARY_INTENT_LEVY: inducted += receipt.committed_count; break;
+        case MILITARY_INTENT_DISCHARGE: discharged += receipt.committed_count; break;
+        default: break;
+        }
+    }
+    out["settled_recruits"] = inducted;
+    out["settled_discharges"] = discharged;
+    out["settled_purchase_goods"] = received;
+    out["settled_purchase_cash"] = settled.procurement;
+    out["settled_payroll_cash"] = settled.payroll;
+    out["booked_upkeep"] = booked.upkeep;
+    out["booked_procurement"] = booked.procurement;
+    out["booked_payroll"] = booked.payroll;
     out["country_ops"] = country_ops;
     out["economy_ops"] = economy_ops;
     // Army personnel lane telemetry (contract §2): how many rows went to the

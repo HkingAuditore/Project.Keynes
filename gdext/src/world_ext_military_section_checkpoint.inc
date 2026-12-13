@@ -63,7 +63,7 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     if (!read_u32(magic) || magic != kMilitaryBridgeMagic)
         return military_fail("pkmi_wrapper_magic_invalid");
     if (!read_u32(version) || version != kMilitaryBridgeWrapperVersion)
-        return military_fail("pkmi_wrapper_version_mismatch_expected_4");
+        return military_fail("pkmi_wrapper_version_mismatch_expected_5");
     if (!read_u32(core_size) || size - at < core_size) return military_fail("pkmi_wrapper_truncated");
     const auto *core_data = data + at;
     at += core_size;
@@ -82,6 +82,7 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     if (size - at != pending_count * pending_bytes) return military_fail("pkmi_pending_size_invalid");
     std::vector<MilitaryPendingIntent> pending;
     pending.reserve(pending_count);
+    std::vector<uint64_t> conversions;
     for (uint32_t i = 0; i < pending_count; ++i) {
         uint32_t kind = 0, authority = 0, cell = 0, good = 0, receipt_pending = 0;
         uint64_t source_id = 0, country = 0, count = 0, amount = 0, seq = 0, request = 0, day = 0;
@@ -97,6 +98,11 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
             return military_fail("pkmi_wrapper_truncated");
         if (authority < 1 || authority > 4 || receipt_pending > 3 || kind > UINT16_MAX)
             return military_fail("pkmi_pending_invalid");
+        if (authority == 2 && opcode == EconomyApi::COMMAND_MILITARY_CONVERT_COHORT && receipt_pending == 1 &&
+            (!request || request >= request_cursor || request > INT64_MAX || !count || count > INT64_MAX))
+            return military_fail("pkmi_conversion_request_invalid");
+        if (authority == 2 && opcode == EconomyApi::COMMAND_MILITARY_CONVERT_COHORT && receipt_pending == 1)
+            conversions.push_back(request);
         MilitaryPendingIntent row;
         row.target_handle = static_cast<int64_t>(target_handle);
         row.target_signature = static_cast<int32_t>(target_signature);
@@ -115,6 +121,9 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
         row.receipt_pending = static_cast<uint8_t>(receipt_pending);
         pending.push_back(row);
     }
+    std::sort(conversions.begin(), conversions.end());
+    if (std::adjacent_find(conversions.begin(), conversions.end()) != conversions.end())
+        return military_fail("pkmi_conversion_request_duplicate");
     // The core restore swaps only after successful validation. Nothing in the
     // wrapper may fail after that swap, including a truncated pending tail.
     auto cursor = std::make_unique<MilitaryReceiptCursor>();

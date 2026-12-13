@@ -44,6 +44,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
     case MILITARY_INTENT_LEVY:
     case MILITARY_INTENT_DISCHARGE:
     case MILITARY_INTENT_CASUALTY: {
+        row.authority = 2;
         // All four are cohort transitions on the cell's soldier cohort
         // (contract §0.5).
         if (economy_runtime == nullptr || intent.cell < 0) return;
@@ -69,15 +70,9 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
             break;
         }
         case MILITARY_INTENT_LEVY: {
-            // Forced service: unemployed first, then any other cohort the
-            // state may draft (employee lanes of the same cell).
-            handle = economy_api::military_cohort_handle_any_ethnicity(*economy_runtime,
-                intent.cell, unemployed_profession);
-            if (handle == 0) {
-                handle = economy_api::military_cohort_handle_from_professions(*economy_runtime,
-                    intent.cell, levy_professions.data(),
-                    static_cast<int32_t>(levy_professions.size()));
-            }
+            // plan_recruits already allocated the unemployed pool to volunteers.
+            handle = economy_api::military_cohort_handle_from_professions(*economy_runtime,
+                intent.cell, levy_professions.data(), static_cast<int32_t>(levy_professions.size()));
             target_signature = soldier_profession;
             if (handle == 0) {
                 // Nothing left that may be drafted.
@@ -99,7 +94,11 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
             target_signature = -1;
             break;
         }
-        if (handle == 0) return;
+        if (handle == 0 || (target_signature < 0 && intent.kind != MILITARY_INTENT_CASUALTY)) {
+            row.receipt_pending = 0;
+            pending.push_back(row);
+            return;
+        }
         // CHANGE_SIGNATURE names a SIGNATURE id, not a profession id, and the
         // cohort keeps its ethnicity through the transition: resolve
         // (target_profession, source ethnicity) explicitly instead of relying on
@@ -107,14 +106,8 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         if (target_signature >= 0 && intent.kind != MILITARY_INTENT_CASUALTY) {
             const int32_t ethnicity = economy_api::military_cohort_ethnicity(*economy_runtime,
                 static_cast<uint64_t>(handle));
-            // Resolve with the ECONOMY runtime's own table for this cell: the
-            // bridge's profession id and the executor's signature id are not
-            // guaranteed to line up, and a mismatch silently moves people into
-            // another profession (unemployed drains, soldier cohort stays 0).
-            int32_t resolved = economy_api::military_signature_for_cell_ethnicity(*economy_runtime,
-                intent.cell, target_signature);
-            if (resolved < 0 && ethnicity >= 0)
-                resolved = economy_api::military_signature_for(*economy_runtime, target_signature, ethnicity);
+            const int32_t resolved = ethnicity < 0 ? -1 : economy_api::military_signature_for(
+                *economy_runtime, target_signature, ethnicity);
             if (resolved < 0) {
                 row.receipt_pending = 0;
                 pending.push_back(row);

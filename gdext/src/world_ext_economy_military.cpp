@@ -191,6 +191,22 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
         row.count = quantity; row.amount = cash;
         row.receipt_pending = 2; // A zero-fill terminal is still acknowledged.
     }
+    // Opcode 24 accepts a structural move; only its later structural receipt
+    // tells how many people actually changed profession (including zero).
+    for (auto &row : _military_pending_intents) {
+        if (row.authority != 2 || row.receipt_pending != 1 || row.opcode != kEconomyOpConvertCohort) continue;
+        if (row.request_id <= 0) { row.receipt_pending = 3; continue; }
+        if (row.effective_day > economy_api::last_committed_day(*economy)) continue;
+        int64_t moved = 0;
+        if (economy_api::military_conversion_receipt(*economy, row.request_id, moved)) {
+            row.receipt_pending = moved > 0 && moved <= row.count ? 2 : 3;
+            row.count = row.settled_value = moved;
+        } else if (_runtime_host) {
+            const auto *terminal = _runtime_host->economy_pod_terminal(static_cast<uint64_t>(row.request_id));
+            if (terminal && (terminal->opcode != row.opcode || terminal->code != RuntimeEconomyCommandReceiptCode::Committed))
+                row.receipt_pending = 3;
+        }
+    }
     // Payroll commits at the worker boundary. Neither trace settings nor later
     // purchases by the same holder can change what the treasury actually paid.
     for (auto &row : _military_pending_intents) {
@@ -229,8 +245,7 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
             // Do not assume the move happened: read the committed cohort back.
             // Military books only what Economy actually holds at the cell.
             int64_t applied = 0;
-            if (row.opcode == kEconomyOpChangeSignature ||
-                row.opcode == kEconomyOpConvertCohort) {
+            if (row.opcode == kEconomyOpChangeSignature) {
                 // The worker drains POD commands after it publishes day E
                 // (commit_pending_commands follows the snapshot publish), so a
                 // row effective on E is first visible in the day E+1 commit.
@@ -383,7 +398,7 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
         // POD rows (no request id) settle on the committed readback above,
         // one day after their effective day; closing them here fails a real
         // enlistment before Economy has converted it.
-        if (row.request_id == 0 || row.opcode == kEconomyOpArmyLanePay ||
+        if (row.request_id == 0 || row.opcode == kEconomyOpConvertCohort || row.opcode == kEconomyOpArmyLanePay ||
             row.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY) continue;
         if (_military_economy_seen_day < row.effective_day) continue;
         if (row.settled_epoch != 0) {

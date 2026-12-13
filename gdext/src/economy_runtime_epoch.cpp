@@ -585,7 +585,8 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
     drain_worker_command_inbox();
     auto due_end = _pending_commands.stable_partition(
                                          [&](const Command &c) {
-        return c.opcode != COMMAND_MILITARY_PROCUREMENT_DEMAND && c.opcode != COMMAND_MILITARY_PURCHASE_RECEIPT && c.effective_day <= day_index;
+        return c.opcode != COMMAND_MILITARY_PROCUREMENT_DEMAND && c.opcode != COMMAND_MILITARY_PURCHASE_RECEIPT &&
+            c.opcode != COMMAND_MILITARY_CONVERSION_RECEIPT && c.effective_day <= day_index;
     });
     _epoch_commands.assign(_pending_commands.begin(), due_end);
     _pending_commands.erase(_pending_commands.begin(), due_end);

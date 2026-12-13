@@ -5,6 +5,7 @@
 #include "runtime_economy_display.h"
 
 namespace pk {
+namespace economy_api { bool military_conversion_receipt(const NativeEconomyRuntime &e, int64_t id, int64_t &heads) { return e.military_conversion_receipt(id, heads); } }
 namespace economy_api { bool military_purchase_receipt(const NativeEconomyRuntime &e, int64_t s, int64_t &q, int64_t &c) { return e.military_purchase_receipt(s, q, c); } }
 namespace economy_api {
 

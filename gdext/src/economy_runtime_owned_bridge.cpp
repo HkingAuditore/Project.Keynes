@@ -371,6 +371,8 @@ NativeEconomyRuntime::Command NativeEconomyRuntime::command_from_pod(
         (pod.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ||
          pod.opcode == COMMAND_MILITARY_PURCHASE))
         cmd.sequence = static_cast<int64_t>(pod.request_id);
+    if (pod.opcode == COMMAND_MILITARY_CONVERT_COHORT)
+        cmd.sequence = static_cast<int64_t>(pod.request_id);
     cmd.submit_order = pod.submit_order;
     cmd.effective_day = _epoch_active ? _sample_day : _current_day.get();
     if (cmd.effective_day < 0) cmd.effective_day = 0;

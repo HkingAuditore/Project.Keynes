@@ -388,6 +388,17 @@ int64_t NativeEconomyRuntime::military_collect_cash(int64_t country_handle,
     return port.resolve_cash(port.collect_intent(country_handle, reserved, -1, -1));
 }
 
+bool NativeEconomyRuntime::military_conversion_receipt(int64_t request, int64_t &heads) const {
+    for (const Command &row : _pending_commands) {
+        if (row.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT && row.sequence == request &&
+            row.effective_day <= _last_committed_day.get()) {
+            heads = row.i64_0;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool NativeEconomyRuntime::military_purchase_receipt(int64_t sequence, int64_t &quantity, int64_t &cash) const {
     for (const Command &row : _pending_commands) {
         if (row.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT && row.sequence == sequence &&
@@ -407,6 +418,7 @@ int32_t NativeEconomyRuntime::military_queued_commands_through(int64_t day) cons
     int32_t count = 0;
     for (const Command &command : _pending_commands) {
         if (command.opcode != COMMAND_MILITARY_PROCUREMENT_DEMAND && command.opcode != COMMAND_MILITARY_PURCHASE_RECEIPT &&
+            command.opcode != COMMAND_MILITARY_CONVERSION_RECEIPT &&
             command.effective_day <= day) ++count;
     }
     return count;

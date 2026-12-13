@@ -26,6 +26,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var prior_payroll := 0
 	var daily_pay := {}
 	var paid := []
+	var conversion_id := 0
 	var labor := {}
 	for day in range(1, 46):
 		if day <= 6:
@@ -40,11 +41,24 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			var initial := player.request_command(&"military.force.set_target", {"mode": 0, "value": 2})
 			_expect("standing policy accepted", initial.get("effective_day") == 7)
 		var snap := military.country_snapshot(scenario._player)
+		if day in [15, 16, 20, 21, 30, 31, 40, 41] and (day < 40 or _stand_down):
+			var request := _conversion_request(military.encode_state())
+			_expect("one stable request while occupation change waits D%d" % day,
+				request > 0 and (request > conversion_id if day % 5 == 0 else request == conversion_id))
+			conversion_id = request
 		paid.append(Vector3i(snap.get("payroll_paid_today", 0), snap.get("procurement_paid_today", 0), snap.get("upkeep_paid_today", 0)))
 		if paid.size() > 30:
 			paid.pop_front()
 		if day < 15:
 			continue
+		var settlement := military.last_daily_report()
+		_expect("actual structural movement, including final discharge D%d" % day,
+			settlement.get("settled_recruits") == (2 if day in [17, 22] else 0)
+			and settlement.get("settled_discharges") == (2 if day == 32 or (_stand_down and day == 42) else 0))
+		_expect("aggregate expense agrees with Economy terminals D%d" % day,
+			settlement.get("booked_payroll", -1) == settlement.get("settled_payroll_cash", -2)
+			and settlement.get("booked_upkeep", -1) + settlement.get("booked_procurement", -1)
+			== settlement.get("settled_purchase_cash", -3))
 		var totals := Vector3i.ZERO
 		for cash in paid:
 			totals += cash
@@ -128,3 +142,20 @@ static func _profession_population(snapshot: Dictionary, stable_id: String) -> i
 				and String(catalog_ids[profession]) == stable_id:
 			total += int(pops[row])
 	return total
+
+
+# PKMI bridge tail: four u64 cursors, count, then 92-byte pending rows.
+static func _conversion_request(bytes: PackedByteArray) -> int:
+	if bytes.size() < 48: return -1
+	var pos := 12 + bytes.decode_u32(8) + 32
+	if pos + 4 > bytes.size(): return -1
+	var rows := bytes.decode_u32(pos)
+	pos += 4
+	if pos + rows * 92 != bytes.size(): return -1
+	var request := -1
+	for i in range(rows):
+		if bytes.decode_u32(pos + 88) == 24 and bytes.decode_u32(pos + 72) == 1:
+			if request != -1: return -1
+			request = bytes.decode_s64(pos + 56)
+		pos += 92
+	return request

@@ -42,10 +42,10 @@ func _run() -> void:
 		terrain[key] = values
 	_expect("military terrain binds", bool(ext.set_military_terrain(terrain).get("ok", false)))
 	# Restore the exact D+1 bridge condition without relying on a particular
-	# building catalog to emit upkeep. PKMI v4 stores pending bridge rows.
+	# building catalog to emit upkeep. MILB v5 stores pending bridge rows.
 	var bytes: PackedByteArray = ext.encode_military_state()
 	var tail := 12 + int(bytes.decode_u32(8))
-	_expect("PKMI v4 empty bridge fixture", bytes.decode_u32(4) == 4
+	_expect("MILB v5 empty bridge fixture", bytes.decode_u32(4) == 5
 		and bytes.decode_u32(tail + 32) == 0 and bytes.size() == tail + 36)
 	bytes.encode_u64(tail, 1) # Sequence cursor includes the restored request.
 	bytes.encode_u32(tail + 32, 1)

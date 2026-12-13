@@ -127,7 +127,8 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 packet.target_cohort = c.target_handle;
                 switch (c.opcode) {
                 case EconomyApi::COMMAND_MILITARY_PURCHASE_ACK:
-                    packet.payload0 = c.i64_0; // purchase id, NOT this ACK's id
+                    packet.payload0 = c.i64_0; // original request, NOT this ACK's id
+                    packet.payload1 = c.i64_1; // receipt kind
                     break;
                 case MECONOMY_TRANSFER_TO_COHORT:
                     // Owned opcode 1 only credits a cohort. Use the paired treasury path.
@@ -204,7 +205,8 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
             for (size_t k = 0; k < packets.size(); ++k) {
                 const auto &packet = packets[k];
                 const auto &command = commands[rows[k]];
-                if (packet.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY ||
+                if (packet.opcode == MECONOMY_CONVERT_COHORT ||
+                    packet.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY ||
                     packet.opcode == MECONOMY_ARMY_LANE_PAY) {
                     for (auto &row : pending) {
                         if (row.authority != 2 || row.sequence != command.sequence) continue;

@@ -224,7 +224,9 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error,
         }
         case COMMAND_MILITARY_PURCHASE_ACK:
             _pending_commands.erase_if([&](const Command &r) {
-                return r.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT && r.sequence == cmd.i64_0;
+                const int32_t kind = cmd.i64_1 == COMMAND_MILITARY_CONVERSION_RECEIPT
+                    ? COMMAND_MILITARY_CONVERSION_RECEIPT : COMMAND_MILITARY_PURCHASE_RECEIPT;
+                return r.opcode == kind && r.sequence == cmd.i64_0;
             });
             return true;
         case COMMAND_MILITARY_PURCHASE: {
@@ -359,28 +361,20 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error,
             // slot/page bookkeeping and eventually failed
             // validate_shape_and_values() (economy_pod_ledger_shape_invalid).
             //
-            // The same command can reach this switch more than once (POD plan plus
-            // the epoch drain), so the sequence is deduplicated: applying it twice
-            // silently converts twice as many people as Military asked for
-            // (observed economy 15 vs military 12).
-            static thread_local int64_t recent_seq[64] = {};
-            static thread_local size_t recent_at = 0;
-            const int64_t conv_sequence = cmd.sequence;
-            if (conv_sequence != 0) {
-                for (int64_t seen : recent_seq) {
-                    if (seen == conv_sequence) {
-                        settled_value = 0;
-                        return true;
-                    }
-                }
-                recent_seq[recent_at % 64] = conv_sequence;
-                ++recent_at;
-            }
+            // The POD authority deduplicates terminal requests. Only this world's
+            // uncommitted rows may suppress a second enqueue inside the epoch.
+            if (cmd.sequence <= 0) { error = "military_convert_request_invalid"; return false; }
+            for (const auto &row : _structural_commands)
+                if (row.opcode == COMMAND_MILITARY_CONVERT_COHORT && row.sequence == cmd.sequence) return true;
+            for (const auto &row : _pending_commands)
+                if (row.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT && row.sequence == cmd.sequence) return true;
             const int32_t conv_cell = cmd.i32_0;
             const int32_t dst_signature = cmd.i32_1;
             const int32_t src_signature = static_cast<int32_t>(cmd.i64_1);
             if (conv_cell < 0 || conv_cell >= _cell_count.get() ||
-                src_signature < 0 || dst_signature < 0) {
+                src_signature < 0 || dst_signature < 0 || src_signature == dst_signature ||
+                cmd.i64_1 != src_signature || static_cast<size_t>(std::max(src_signature, dst_signature)) >= _signatures.size() ||
+                _signatures[src_signature].ethnicity_id != _signatures[dst_signature].ethnicity_id) {
                 error = "military_convert_target_invalid";
                 return false;
             }
@@ -399,8 +393,8 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error,
                 return false;
             }
             _structural_commands.push_back({
-                COMMAND_CHANGE_SIGNATURE, conv_src, conv_cell, dst_signature,
-                conv_moved, 0, cmd.sequence});
+                COMMAND_MILITARY_CONVERT_COHORT, conv_src, conv_cell, dst_signature,
+                conv_moved, src_signature, cmd.sequence});
             settled_value = conv_moved;
             break;
         }
@@ -526,6 +520,35 @@ bool NativeEconomyRuntime::commit_structural(const StructuralCommand &cmd,
         cmd.opcode == STRUCTURAL_ARMY_DISEMBARK)
         return commit_structural_army_lane(cmd, error);
     // END army personnel lane
+    if (cmd.opcode == COMMAND_MILITARY_CONVERT_COHORT) {
+        // A slot can drain or be reused between submission and structural commit.
+        // Re-resolve by (cell, signature), then measure this move alone. A zero
+        // result is terminal too, including a no-op from an unavailable job.
+        Command result;
+        result.opcode = COMMAND_MILITARY_CONVERSION_RECEIPT;
+        result.sequence = cmd.sequence;
+        result.effective_day = _sample_day;
+        result.i64_1 = cmd.population;
+        const int32_t source = population_store().find_signature(cmd.cell, static_cast<uint32_t>(cmd.funds));
+        if (source >= 0 && population_store().active[source]) {
+            const auto handle = population_store().handle_for_slot(source);
+            const int64_t before = population_store().population[source];
+            StructuralCommand move = cmd;
+            move.opcode = COMMAND_CHANGE_SIGNATURE;
+            move.source_slot = source;
+            move.funds = 0;
+            if (!commit_structural(move, error)) return false;
+            int32_t slot = -1;
+            const int64_t after = population_store().valid_handle(handle, slot) ? population_store().population[slot] : 0;
+            result.i64_0 = before - after;
+            if (result.i64_0 < 0 || result.i64_0 > cmd.population) {
+                error = "military_conversion_count_invalid";
+                return false;
+            }
+        }
+        _pending_commands.push_back(result);
+        return true;
+    }
     if (cmd.opcode == STRUCTURAL_BIRTH) {
         if (cmd.cell < 0 || cmd.cell >= _cell_count.get() || cmd.signature < 0 ||
             cmd.signature >= static_cast<int32_t>(_signatures.size()) ||
