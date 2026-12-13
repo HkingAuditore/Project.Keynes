@@ -167,6 +167,17 @@ func run() -> void:
 		board.toggle({"actions":{"stable_id":id, "family_handle":id, "cell":1, "effects":{}},
 			"header":{"name":"孟氏", "prestige_level":1}, "row_id":str(id)})
 	check(board.pins.size() == 3, "fourth house refused")
+	var twin := {"effect_definition_keys":PackedStringArray(["first", "second"]),
+		"effect_display_names":PackedStringArray(["同名", "同名"]),
+		"effect_current_descriptions":PackedStringArray(["甲城", "乙城"]),
+		"build":{"applied_keys":PackedStringArray(["second"]), "applied_names":PackedStringArray(["同名"])}}
+	board.show_effects(board.pins[2], twin)
+	var labels := String(board.pins[2].body).split("\n")
+	check(labels.size() == 2 and not labels[0].contains("已生效") and labels[1].begins_with("已生效 · 同名") and labels[1].contains("乙城"), "only the acknowledged effect ID is marked even when names collide")
+	twin.effect_display_names[1] = "另一项"
+	twin.build.applied_keys[0] = "unrelated"
+	board.show_effects(board.pins[2], twin)
+	check(not String(board.pins[2].body).get_slice("\n", 0).contains("已生效"), "an unrelated same-name acknowledgement cannot activate a rule")
 	board.place(2, 1, 2, "洛阳 · 等待跨地区到货")
 	check(board.pins[2].label.text.begins_with("洛阳") and not board.pins[1].label.text.contains("洛阳"), "only quoted pin shows placement")
 	board.show_effects(board.pins[2], {})

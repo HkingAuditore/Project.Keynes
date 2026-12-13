@@ -250,7 +250,7 @@ func render() -> void:
 		c.seal.configure({"stable_id":row.stable_id, "prestige_level":row.prestige})
 		c.title.text = "%s · %s" % [row.name, Copy.ROMAN[row.prestige - 1] if row.prestige in range(1, 6) else "未晋升"]
 		c.place.text = "%s · 可派 %d" % [row.city, row.dispatchable]
-		var summary := Copy.compact_branch(row.names, row.descriptions, row.get("preview", []), row.prestige, row.build)
+		var summary := Copy.compact_branch(row.names, row.descriptions, row.get("preview", []), row.prestige, row.build, row.get("effect_keys", []))
 		c.abilities.text = "\n".join(summary.rules) if not summary.rules.is_empty() else "暂无核心效果"
 		var traits := " · ".join(row.trait_names)
 		var lines: PackedStringArray = summary.status

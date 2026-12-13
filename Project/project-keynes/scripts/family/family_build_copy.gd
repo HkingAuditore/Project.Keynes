@@ -236,18 +236,26 @@ static func branch_lines(names: PackedStringArray, current: PackedStringArray,
 	return lines
 
 
-# Put acknowledgement beside its own rule, never repeat the name in a status row.
-# Unmatched or ambiguous names stay separate rather than marking the wrong rule.
+# Display names are not unique. Only legacy views without IDs use a name join.
 static func compact_branch(names: PackedStringArray, current: PackedStringArray,
-		preview: PackedStringArray, level: int, build: Dictionary) -> Dictionary:
+		preview: PackedStringArray, level: int, build: Dictionary, keys: PackedStringArray) -> Dictionary:
 	var rules := branch_lines(names, current, preview, level)
 	var extra := PackedStringArray()
-	for title in build.get("applied_names", []):
-		if names.count(title) == 1:
-			var idx := names.find(title)
+	var applied: PackedStringArray = build.get("applied_names", [])
+	var ids: PackedStringArray = build.get("applied_keys", [])
+	var marked := {}
+	for i in applied.size():
+		var idx := -1
+		if build.has("applied_keys") and not keys.is_empty():
+			if i < ids.size() and not ids[i].is_empty() and keys.count(ids[i]) == 1:
+				idx = keys.find(ids[i])
+		elif names.count(applied[i]) == 1:
+			idx = names.find(applied[i])
+		if idx < 0 or idx >= rules.size():
+			if not extra.has(applied[i]): extra.append(applied[i])
+		elif not marked.has(idx):
+			marked[idx] = true
 			rules[idx] = "已生效 · " + rules[idx]
-		else:
-			extra.append(title)
 	var status := build_lines(build, false)
 	if not extra.is_empty(): status.append("已生效 · " + "、".join(extra))
 	return {"rules":rules, "status":status}

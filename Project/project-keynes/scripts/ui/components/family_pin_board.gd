@@ -134,8 +134,7 @@ func sync_pins(view: Dictionary, retire: bool) -> void:
 		pin.title.text = "%s · %s" % [row.name, Copy.ROMAN[row.prestige-1] if row.prestige in range(1,6) else "未晋升"]
 		if row.cell != row.get("origin", -1): pin.title.text += " · " + String(row.city)
 		pin.title.tooltip_text = pin.title.text
-		show_effects(pin, {"effect_display_names":row.names, "effect_current_descriptions":row.descriptions,
-			"preview":row.get("preview", []), "build":row.build})
+		show_effects(pin, _branch_effects(row))
 		if missing.is_empty(): break
 	if retire:
 		for id in missing: unpin(id)
@@ -192,12 +191,16 @@ func refresh(day: int = -1) -> void:
 			continue
 		show_effects(pin, fx)
 
+static func _branch_effects(row: Dictionary) -> Dictionary:
+	return {"effect_display_names":row.names, "effect_definition_keys":row.get("effect_keys", []),
+		"effect_current_descriptions":row.descriptions, "preview":row.get("preview", []), "build":row.build}
+
 func show_effects(pin: Dictionary, fx: Dictionary) -> void:
 	var build: Dictionary = fx.get("build", {})
 	var names: PackedStringArray = fx.get("effect_display_names", [])
 	var copy: PackedStringArray = fx.get("effect_current_descriptions", [])
 	var preview: PackedStringArray = fx.get("preview", [])
-	var summary := Copy.compact_branch(names, copy, preview, pin.level, build)
+	var summary := Copy.compact_branch(names, copy, preview, pin.level, build, fx.get("effect_definition_keys", []))
 	var lines: PackedStringArray = summary.rules
 	lines.append_array(summary.status)
 	if lines.is_empty(): lines.append("暂无分支效果")
@@ -309,7 +312,7 @@ func _registry_action(kind: String, row: Dictionary) -> void:
 	if not found: return
 	match kind:
 		"钉选":
-			var fx := {"effect_display_names":row.names, "effect_current_descriptions":row.descriptions, "preview":row.get("preview", []), "build":row.build}
+			var fx := _branch_effects(row)
 			toggle({"actions":{"stable_id":row.stable_id,"family_handle":row.family_handle,"cell":row.cell,"effects":fx},
 				"header":{"name":row.name,"prestige_level":row.prestige},"row_id":"family_%d" % row.family_handle})
 			registry.present(last_view, pins, history)
