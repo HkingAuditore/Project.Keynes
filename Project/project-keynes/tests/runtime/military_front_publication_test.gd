@@ -335,6 +335,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and "超过预计日期 80" in reserve._inventory.text)
 	reserve._refresh_inventory(model, [])
 	_expect("empty publication removes earlier cargo", not reserve._inventory.visible and not reserve._inventory_toggle.visible and reserve._inventory.text.is_empty())
+	_expect("budget split remains accessible without an empty ledger", not reserve._ledger.visible
+		and reserve._inventory.tooltip_text.is_empty() and "军需占军费" in reserve._transport.tooltip_text)
 	var constrained := recalled.duplicate(true)
 	constrained.supply_network.short_lift = 1
 	reserve._refresh_transport(constrained)

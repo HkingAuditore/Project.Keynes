@@ -4,6 +4,7 @@ signal open_front(war: int, front: int)
 
 const CommandPanel := preload("res://scripts/ui/components/military/military_front_command.gd")
 const PAGE_SIZE := 8
+const TRANSPORT_HINT := "按就地采购后剩余的可用军需资金计算。暂停采购不会撤销在途运输，也不会停用已有载运物资。"
 var _front_strip := HFlowContainer.new()
 var _fronts := OptionButton.new()
 var _detail := Label.new()
@@ -80,7 +81,7 @@ func _ready() -> void:
 	_transport.custom_minimum_size.x = 300
 	title_strip.add_child(_transport)
 	for tier in TRANSPORT: _transport.add_item("载运采购上限 · " + tier)
-	_transport.tooltip_text = "按就地采购后剩余的可用军需资金计算。暂停采购不会撤销在途运输，也不会停用已有载运物资。"
+	_transport.tooltip_text = TRANSPORT_HINT
 	_transport.item_selected.connect(_choose_transport)
 	body.add_child(_network_rows)
 	_network.theme_type_variation = &"PKDossierCaption"
@@ -252,13 +253,17 @@ func _refresh_inventory(vm, rows: Array) -> void:
 	elif not convoys.is_empty() and _rows.is_empty(): parts.append("车队 %d 支" % convoys.size())
 	if blocked: parts.append("断路 %d 批" % blocked)
 	if delayed: parts.append("延误 %d 批" % delayed)
-	if parts.is_empty() and vm.snapshot().has("procurement_share_bp"): parts.append("采购明细")
+	# A budget split is not cargo. Keep it accessible without an empty disclosure.
+	_transport.tooltip_text = TRANSPORT_HINT
+	if parts.is_empty() and vm.snapshot().has("procurement_share_bp"):
+		_transport.tooltip_text += "\n" + vm._procurement_share_text()
 	_inventory_toggle.text = " · ".join(parts)
 	_inventory_toggle.visible = not parts.is_empty()
 	_inventory_toggle.disabled = parts.is_empty()
 	if parts.is_empty(): _inventory_toggle.button_pressed = false
 	_inventory.visible = _ledger.visible and not rows.is_empty()
 	if rows.is_empty():
+		_inventory.tooltip_text = ""
 		_inventory.text = ""
 		return
 	_inventory.tooltip_text = "待结算不计入库存；受阻与延误已计入在途。"
