@@ -91,7 +91,8 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
     if (market_cell >= 0 && market_cell == order.destination_cell) {
         _ledger_received += filled;
         if (order.dest_kind == MILITARY_LOT_TRAINING)
-            issue_training_goods(*this, order.dest_handle, order.category, order.quality, filled);
+            issue_training_goods(*this, order.dest_handle, order.category, order.quality, filled,
+                                 market_cell, slot, order.intent.good);
         else stock_add(order.dest_kind, order.dest, slot, order.stock_good, filled);
         return;
     }

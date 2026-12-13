@@ -18,6 +18,7 @@
 #include <cstring>
 #include <limits>
 #include <set>
+#include <tuple>
 #include <vector>
 
 namespace pk {
@@ -436,13 +437,58 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
     }
     if (!r.valid_end()) { error = "pkmi_invalid_end"; return false; }
 
-    for (const auto &stock : tmp._stocks) {
-        if (stock.holder_kind != MILITARY_LOT_ARMY) continue;
-        if (size_t(stock.holder) >= tmp._armies.active.size() || !tmp._armies.active[stock.holder] ||
-            tmp._armies.owner_slot[stock.holder] != stock.country_slot) {
-            error = "pkmi_stock_army_invalid"; return false;
+    // Reconstruct custody from the rows, not the cached end-of-day counters.
+    // Debit the original receipts instead of summing untrusted signed amounts.
+    int64_t remaining = tmp._ledger_received;
+    const auto debit = [&](int64_t qty) {
+        if (qty < 0 || qty > remaining) return false;
+        remaining -= qty;
+        return true;
+    };
+    if (tmp._ledger_intercepted_in < 0 || tmp._ledger_intercepted_out < tmp._ledger_intercepted_in ||
+        !debit(tmp._ledger_intercepted_out - tmp._ledger_intercepted_in) ||
+        !debit(tmp._ledger_consumed) || !debit(tmp._ledger_returned)) {
+        error = "pkmi_custody_balance_invalid"; return false;
+    }
+    const auto valid_training_good = [&](int32_t category, int32_t good, int32_t quality) {
+        if (size_t(category) >= tmp.catalog().categories.size() || good < 0 ||
+            good >= tmp.catalog().economy_good_count || quality != mil::equip_good_quality(tmp.catalog(), good)) return false;
+        const auto &ids = tmp.catalog().categories[category].good_ids;
+        return std::find(ids.begin(), ids.end(), good) != ids.end();
+    };
+    for (const auto &order : tmp._purchase_orders) {
+        if (order.dest_kind == MILITARY_LOT_TRAINING && (!order.dest_handle ||
+            !valid_training_good(order.category, order.real_good, order.quality) ||
+            order.intent.good != order.real_good || order.stock_good != -1 - order.category)) {
+            error = "pkmi_training_order_good_invalid"; return false;
         }
     }
+    uint64_t previous_shipment = 0;
+    for (const auto &batch : tmp._shipments) {
+        if (batch.id <= previous_shipment || batch.id >= tmp._next_id || batch.country_slot < 0 ||
+            batch.blocked_days < 0 || batch.eta_day <= batch.departure_day) {
+            error = "pkmi_shipment_identity_invalid"; return false;
+        }
+        previous_shipment = batch.id;
+        if (batch.dest_kind == MILITARY_LOT_TRAINING && (!batch.dest_handle ||
+            !valid_training_good(-1 - batch.good, batch.real_good, batch.quality))) {
+            error = "pkmi_training_shipment_good_invalid"; return false;
+        }
+        if (!debit(batch.qty)) { error = "pkmi_custody_balance_invalid"; return false; }
+    }
+    std::set<std::tuple<uint8_t, int32_t, int32_t, int32_t>> stock_keys;
+    for (const auto &stock : tmp._stocks) {
+        if (!stock_keys.emplace(stock.holder_kind, stock.holder, stock.country_slot, stock.good).second) {
+            error = "pkmi_stock_duplicate"; return false;
+        }
+        if (stock.holder_kind == MILITARY_LOT_ARMY &&
+            (size_t(stock.holder) >= tmp._armies.active.size() || !tmp._armies.active[stock.holder] ||
+             tmp._armies.owner_slot[stock.holder] != stock.country_slot)) {
+            error = "pkmi_stock_army_invalid"; return false;
+        }
+        if (!debit(stock.qty)) { error = "pkmi_custody_balance_invalid"; return false; }
+    }
+    if (remaining) { error = "pkmi_custody_balance_invalid"; return false; }
     // ---- rebuild the derived spans from the compacted arenas
     std::vector<bool> scout_seen(tmp._policy_handle.size(), false);
     for (size_t i = 0; i < tmp._armies.active.size(); ++i) {

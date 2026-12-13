@@ -249,7 +249,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         Demander &h = ds.holders[hi];
         h.entry_begin = (int32_t)entries.size();
         if (h.kind == MILITARY_LOT_TRAINING) {
-            const MilitaryTrainingOrder &order = _training[(size_t)h.holder];
+            MilitaryTrainingOrder &order = _training[(size_t)h.holder];
             const MilitaryUnitType &type = _catalog.units[(size_t)order.to_unit];
             for (int32_t si = 0; si < type.slot_count; ++si) {
                 if (order.slot_delivered_quality[si] > 0 && order.issued_goods[si] == 0) continue;
@@ -273,7 +273,20 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                 e.min_quality = type.slot_min_quality[(size_t)si];
                 e.core = type.slot_core[(size_t)si];
                 e.want = qty;
-                entries.push_back(e);
+                // Reuse this country's local returns before reserving market cash.
+                // Catalog order is stable; no scan of unrelated stock rows.
+                if (military_owns_cell(*this, digest, h.cell, h.country)) {
+                    for (int32_t good : _catalog.categories[category].good_ids) {
+                        const auto available = std::min(e.want, stock_get(MILITARY_LOT_GARRISON, h.cell, h.country, good));
+                        if (!available || !equipment_candidate_allowed(_catalog, e, good)) continue;
+                        const auto used = available - fit_training_goods(*this, order, category,
+                            equip_good_quality(_catalog, good), available);
+                        stock_add(MILITARY_LOT_GARRISON, h.cell, h.country, good, -used);
+                        e.want -= used;
+                        if (!e.want) break;
+                    }
+                }
+                if (e.want > 0) entries.push_back(e);
             }
         } else {
             for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {

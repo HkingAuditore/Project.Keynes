@@ -130,7 +130,13 @@ bool test_convoy_escort_scale(const MilitaryTerrainInput &t, std::string &report
         digest.country_stat_q16.assign(3 * MSTAT_COUNT, MILITARY_Q16);
         digest.country_stat_q16[MSTAT_CONVOY_ESCORT] = escort_stat_q16;
         std::vector<MilitaryIntent> out;
+        core._ledger_received = 4;
         core.run_convoys(digest, out);
+        core.reconcile_ledger();
+        const int64_t captured = escort_stat_q16 == MILITARY_Q16 ? 3 : 1;
+        if (core.report().reconcile_delta || core._ledger_intercepted_in != captured ||
+            core._ledger_intercepted_out != captured || core.ledger_transit_total() != 4 - captured ||
+            core.stock_get(MILITARY_LOT_ARMY, 0, 1, 0) != captured) return false;
         // Four hops proves the loop body ran; otherwise "all shipments present"
         // would be misread as "nothing intercepted".
         return core.report().convoys_due == 4 && core.report().convoy_hops == 4;

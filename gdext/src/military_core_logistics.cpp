@@ -339,10 +339,9 @@ int32_t category_of_good(const MilitaryCatalog &catalog, int32_t good) {
 
 // Fitting consumes paid goods once. Partial batches carry the weakest grade but
 // cannot open a slot until its full requirement is met. Never key by vector index.
-void issue_training_goods(MilitaryCore &core, uint64_t id, int32_t category,
-                          int32_t quality, int64_t qty) {
-    for (auto &o : core._training) {
-        if (o.id != id || (size_t)o.to_unit >= core.catalog().units.size()) continue;
+int64_t fit_training_goods(MilitaryCore &core, MilitaryTrainingOrder &o, int32_t category,
+                           int32_t quality, int64_t qty) {
+    if (size_t(o.to_unit) < core.catalog().units.size()) {
         const auto &unit = core.catalog().units[o.to_unit];
         for (int i = 0; i < unit.slot_count; ++i) {
             if (unit.slot_category[i] != category || category < 0 || category >= 64) continue;
@@ -361,9 +360,20 @@ void issue_training_goods(MilitaryCore &core, uint64_t id, int32_t category,
             o.equipment_ready = (o.equipped_slot_mask & needed) == needed;
             break;
         }
+    }
+    return qty;
+}
+
+// Cancellation and downsizing are not a market return. Only actual fitting
+// consumes goods. Keep the surplus at the delivery cell in its original form.
+void issue_training_goods(MilitaryCore &core, uint64_t id, int32_t category,
+                          int32_t quality, int64_t qty, int32_t cell, int32_t country, int32_t good) {
+    for (auto &o : core._training) {
+        if (o.id != id || o.country_slot != country || o.cell != cell) continue;
+        qty = fit_training_goods(core, o, category, quality, qty);
         break;
     }
-    core._ledger_returned += qty;
+    if (qty > 0) core.stock_add(MILITARY_LOT_GARRISON, cell, country, good, qty);
 }
 
 } // namespace mil

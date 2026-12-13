@@ -206,7 +206,8 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
             return false;
         }
         if (shipment.dest_kind == MILITARY_LOT_TRAINING)
-            issue_training_goods(*this, shipment.dest_handle, -1 - shipment.good, shipment.quality, shipment.qty);
+            issue_training_goods(*this, shipment.dest_handle, -1 - shipment.good, shipment.quality, shipment.qty,
+                                 shipment.current_cell, slot, shipment.real_good);
         else stock_add(shipment.dest_kind, shipment.dest, slot, shipment.good, shipment.qty);
         return true;
     };

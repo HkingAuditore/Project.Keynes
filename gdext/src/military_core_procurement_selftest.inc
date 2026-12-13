@@ -213,6 +213,33 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
         MilitaryIntentReceipt r;
         r.kind = intent.kind; r.source_id = intent.source_id; r.ok = 1;
         r.committed_count = 125; r.committed_amount = 125;
+        {
+            auto cancelled = training;
+            auto &purchase = cancelled.core._purchase_orders.front();
+            purchase.intent.cell = post;
+            cancelled.core._training.clear();
+            cancelled.core.settle_purchase(r);
+            cancelled.core.settle_purchase(r);
+            cancelled.core.reconcile_ledger();
+            ST_CHECK(cancelled.core._ledger_received == 125 && cancelled.core._ledger_returned == 0 &&
+                cancelled.core.stock_get(MILITARY_LOT_GARRISON, post, 0, 1) == 125 &&
+                !cancelled.core.report().reconcile_delta, "cancelled training stores real paid goods without a fictitious return");
+            cancelled.core._training.push_back(trainee);
+            cancelled.core.run_procurement(cancelled.dg, requests);
+            cancelled.core.reconcile_ledger();
+            ST_CHECK(cancelled.core._training.front().issued_goods[0] == 125 &&
+                cancelled.core._ledger_consumed == 125 && cancelled.core._purchase_orders.size() == 1 &&
+                cancelled.core._purchase_orders.front().intent.count == 375 && !cancelled.core.report().reconcile_delta,
+                "next training draws recovered goods before purchasing only the deficit");
+        }
+        {
+            auto forged = training.core;
+            forged._purchase_orders.front().real_good = 0;
+            const auto bad = forged.encode(), before = training.core.encode();
+            ST_CHECK(!training.core.restore(bad.data(), bad.size(), training.error) &&
+                training.error == "pkmi_training_order_good_invalid" && training.core.encode() == before,
+                "training purchase cannot change the original good across a checkpoint");
+        }
         training.core.settle_purchase(r);
         training.core.run_procurement(training.dg, requests);
         ST_CHECK(training.core._purchase_orders.empty() && training.core._shipments.size() == 1,
@@ -224,6 +251,24 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
         training.core.run_convoys(training.dg, requests);
         ST_CHECK(training.core._shipments.size() == 1 && training.core._training.front().equipment_ready == 0,
             "arrival does not bypass scheduled transport time");
+        {
+            auto forged = training.core;
+            forged._shipments.front().quality = 5;
+            const auto bad = forged.encode(), before = training.core.encode();
+            ST_CHECK(!training.core.restore(bad.data(), bad.size(), training.error) &&
+                training.error == "pkmi_training_shipment_good_invalid" && training.core.encode() == before,
+                "training shipment cannot upgrade quality across a checkpoint");
+            auto reduced = training.core;
+            reduced._training.front().count = 10;
+            auto arrival = training.dg;
+            arrival.day = 4;
+            reduced.run_convoys(arrival, requests);
+            reduced.reconcile_ledger();
+            ST_CHECK(reduced._ledger_consumed == 100 && reduced._ledger_returned == 0 &&
+                reduced.stock_get(MILITARY_LOT_GARRISON, post, 0, 1) == 25 &&
+                reduced._shipments.empty() && !reduced.report().reconcile_delta,
+                "shrinking a trainee group during transit leaves the surplus in physical custody");
+        }
         training.dg.day = 4;
         training.core.run_convoys(training.dg, requests);
         ST_CHECK(training.core._shipments.empty() && training.core._training.front().equipment_ready == 0 &&

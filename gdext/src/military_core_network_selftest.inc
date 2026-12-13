@@ -334,6 +334,19 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     invalid._shipments.front().freight = -1;
     auto bad = invalid.encode();
     ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && c.encode() == save, "negative freight rejected atomically");
+    invalid = c; invalid._shipments.back().id = invalid._shipments.front().id; bad = invalid.encode();
+    ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && sim.error == "pkmi_shipment_identity_invalid" &&
+        c.encode() == save, "duplicate shipment rejected even when the custody balance is unchanged");
+    invalid = c; invalid.stock_add(MILITARY_LOT_GARRISON, source, 0, 0, 1); bad = invalid.encode();
+    ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && sim.error == "pkmi_custody_balance_invalid" &&
+        c.encode() == save, "unfunded inventory rejected atomically");
+    invalid = c; invalid.stock_add(MILITARY_LOT_GARRISON, source, 0, 0, 1);
+    invalid._stocks.push_back(invalid._stocks.back()); invalid._ledger_received += 2; bad = invalid.encode();
+    ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && sim.error == "pkmi_stock_duplicate" &&
+        c.encode() == save, "duplicate inventory key rejected even when totals balance");
+    invalid = c; invalid._ledger_consumed = INT64_MAX; bad = invalid.encode();
+    ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && sim.error == "pkmi_custody_balance_invalid" &&
+        c.encode() == save, "custody sum cannot wrap");
     invalid = c; invalid._fronts.front().supply_priority[0] = 4; bad = invalid.encode();
     ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && c.encode() == save, "unknown priority rejected atomically");
     invalid = c; invalid._policies[0].transport_policy = 9; bad = invalid.encode();
@@ -362,7 +375,14 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     auto stranded = c;
     stranded.build_threat_fields(d);
     for (auto a : {0,1}) stranded._cell_controller[stranded._armies.cell[a]] = 1;
-    for (int day = 0; day < 30; ++day) { ++d.day; stranded.run_convoys(d, out); }
+    for (int day = 0; day < 30; ++day) {
+        ++d.day;
+        stranded.run_convoys(d, out);
+        stranded.reconcile_ledger();
+        if (stranded.report().reconcile_delta || stranded.ledger_transit_total() != (day < 29 ? 400 : 0) ||
+            stranded.ledger_stock_total() != (day < 29 ? 0 : 400) || stranded._ledger_returned != 0)
+            ST_CHECK(false, "blocked shipment must stay in custody on every day through local unloading");
+    }
     stranded.reconcile_ledger();
     ST_CHECK(stranded.shipments().empty() && stranded.ledger_stock_total() == 400 &&
         stranded._policies[0].network.occupied == 0 && !stranded.report().reconcile_delta,
