@@ -238,7 +238,7 @@ func _render_pin(pin: Dictionary) -> void:
 func bind_registry() -> void:
 	registry = preload("res://scenes/ui/family_registry.tscn").instantiate()
 	get_parent().add_child(registry)
-	theme = registry.theme
+	theme = registry.pin_theme()
 	registry.action.connect(_registry_action)
 	notice = $Notice
 	notice.hide()

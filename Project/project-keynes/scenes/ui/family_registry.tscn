@@ -2,14 +2,25 @@
 
 [ext_resource type="Script" path="res://scripts/ui/components/family_registry.gd" id="root"]
 
+[ext_resource type="Script" path="res://scripts/ui/components/family_register_book.gd" id="art"]
+
 [node name="FamilyRegistry" type="PopupPanel"]
 script = ExtResource("root")
 
 [node name="Book" type="VBoxContainer" parent="."]
 layout_mode = 2
 
+script = ExtResource("art")
+
 [node name="Top" type="HBoxContainer" parent="Book"]
 layout_mode = 2
+
+[node name="Badge" type="TextureRect" parent="Book/Top"]
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
 
 [node name="Title" type="Label" parent="Book/Top"]
 layout_mode = 2
@@ -31,6 +42,11 @@ layout_mode = 2
 
 [node name="State" type="OptionButton" parent="Book/Filters"]
 layout_mode = 2
+
+[node name="Empty" type="Label" parent="Book"]
+visible = false
+layout_mode = 2
+horizontal_alignment = 1
 
 [node name="Scroll" type="ScrollContainer" parent="Book"]
 layout_mode = 2

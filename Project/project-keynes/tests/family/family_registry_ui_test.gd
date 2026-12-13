@@ -69,9 +69,18 @@ func run() -> void:
 	var book = board.registry
 	board.open_registry()
 	await process_frame
+	check(book.get_theme_stylebox("panel") is StyleBoxTexture and book.controls[0].sheet.get_theme_stylebox("panel") is StyleBoxTexture, "bound volume and torn branch slips use paper textures")
+	check(book.query.get_theme_stylebox("normal") is StyleBoxTexture and book.controls[0].buttons["档案"].get_theme_stylebox("normal") is StyleBoxTexture, "search and branch controls use physical stock")
+	var captures := OS.get_environment("PK_FAMILY_CAPTURE_DIR")
+	if not captures.is_empty() and DisplayServer.get_name() != "headless":
+		await create_timer(0.35).timeout
+		await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png(captures.path_join("register_dense.png")) == OK, "capture full registry")
+		check(book.entries.get_parent().get_h_scroll_bar().max_value <= book.entries.get_parent().size.x, "actions fit without horizontal scrolling")
 	check(book.filtered.size() == 14 and board.history.is_empty(), "first observation silent and complete")
 	check(book.controls[0].abilities.text.contains("15次") and book.controls[0].abilities.text.contains("3%"), "register compares active terms inline")
 	check(book.controls[2].abilities.text.contains("威望Ⅰ解锁") and book.controls[2].abilities.text.contains("3%"), "register keeps prospective terms distinct")
+	check(book.controls[0].buttons["钉选"].icon_alignment == HORIZONTAL_ALIGNMENT_LEFT, "pin art sits beside its label, not over it")
 	check(book.controls[1].progress.text.contains("协助长安陈氏"), "show support on provider row")
 	check(book.state.item_count > 6 and book.state.get_item_text(6) == "协助其他家族", "distinct provider filter")
 	if book.state.item_count > 6:
@@ -89,6 +98,11 @@ func run() -> void:
 	check(book.accepts(acknowledged, "增益生效中") and not book.accepts(view.branches[3], ""),
 		"active search uses acknowledged modifiers, not ownership or displayed magnitudes")
 	book.state.select(0)
+	book.query.text = "不存在的家族"
+	book.reset_filter(0)
+	check(book.filtered.is_empty() and book.has_node("Book/Empty") and book.get_node("Book/Empty").visible, "no matches explains how to recover")
+	book.query.clear()
+	book.reset_filter(0)
 	book.next.pressed.emit()
 	check(book.page == 1, "paged without rebuilding entire country")
 	book.query.text = "孟氏 河内 商路织造 制造世家 到货 工业 转化"

@@ -44,26 +44,25 @@ func label(item: Label, title: String, width: int, color: Color = INK, font_size
 	item.mouse_filter = Control.MOUSE_FILTER_PASS
 	return item
 
-func _ready() -> void:
+# Preserve the compact pin board skin independently of this book.
+func pin_theme() -> Theme:
 	var skin := Theme.new()
-	for kind in ["Button", "OptionButton", "LineEdit"]:
-		skin.set_color("font_color", kind, INK)
-		skin.set_color("font_hover_color", kind, RUST)
-		skin.set_color("font_pressed_color", kind, TEAL)
-		skin.set_color("font_focus_color", kind, INK)
-		skin.set_color("font_disabled_color", kind, Color("887965"))
-		skin.set_color("font_placeholder_color", kind, Color("796955"))
-		skin.set_color("caret_color", kind, RUST)
-		skin.set_stylebox("normal", kind, paper(Color("fff4df"), Color("b79b72"), 7))
-		skin.set_stylebox("hover", kind, paper(Color("fff9ec"), Color("976239"), 7))
-		skin.set_stylebox("pressed", kind, paper(Color("ead4ae"), Color("98613c"), 7))
-		skin.set_stylebox("disabled", kind, paper(Color("dfd3bc"), Color("c9b698"), 7))
-		skin.set_stylebox("focus", kind, paper(Color.TRANSPARENT, TEAL, 7))
-	theme = skin
-	add_theme_stylebox_override("panel", paper(Color("f4e5c6"), Color("906132"), 14))
+	skin.set_color("font_color", "Button", INK)
+	skin.set_color("font_hover_color", "Button", RUST)
+	skin.set_color("font_pressed_color", "Button", TEAL)
+	skin.set_color("font_focus_color", "Button", INK)
+	skin.set_color("font_disabled_color", "Button", Color("887965"))
+	skin.set_stylebox("normal", "Button", paper(Color("fff4df"), Color("b79b72"), 7))
+	skin.set_stylebox("hover", "Button", paper(Color("fff9ec"), Color("976239"), 7))
+	skin.set_stylebox("pressed", "Button", paper(Color("ead4ae"), Color("98613c"), 7))
+	skin.set_stylebox("disabled", "Button", paper(Color("dfd3bc"), Color("c9b698"), 7))
+	skin.set_stylebox("focus", "Button", paper(Color.TRANSPARENT, TEAL, 7))
+	return skin
+
+func _ready() -> void:
 	var book: VBoxContainer = $Book
 	book.add_theme_constant_override("separation", 8)
-	label($Book/Top/Title, "全国族谱", 132, RUST, 25)
+	label($Book/Top/Title, "全国族谱", 132, INK, 30)
 	count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	count.add_theme_color_override("font_color", INK)
 	var close: Button = $Book/Top/Close
@@ -93,16 +92,18 @@ func _ready() -> void:
 	previous.pressed.connect(change_page.bind(-1))
 	next.pressed.connect(change_page.bind(1))
 	about_to_popup.connect(render)
-	popup_hide.connect(func(): _version = "")
+	popup_hide.connect(func():
+		_version = ""
+		$Book.stop_turn()
+		for c in controls: $Book.reset_crest(c.seal))
 
 func make_row(index: int) -> Dictionary:
 	var sheet := Row.instantiate() as PanelContainer
-	sheet.add_theme_stylebox_override("panel", paper(Color("fffaeb") if index % 2 == 0 else Color("f8edd6"), Color("d1b58c"), 5))
+	sheet.add_theme_stylebox_override("panel", $Book.slips[index % 2])
 	entries.add_child(sheet)
 	var line := sheet.get_node("Line") as HBoxContainer
-	line.add_theme_constant_override("separation", 8)
 	var seal := line.get_node("Seal") as Control
-	seal.custom_minimum_size = Vector2(46, 46)
+	seal.custom_minimum_size = Vector2(60, 46)
 	var title := label(line.get_node("Identity/Title"), "", 186, INK, 17)
 	var place := label(line.get_node("Identity/Place"), "", 186, RUST, 14)
 	var rules := line.get_node("Rules") as VBoxContainer
@@ -112,6 +113,8 @@ func make_row(index: int) -> Dictionary:
 	abilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	abilities.custom_minimum_size.y = abilities.get_line_height()
 	var progress := label(line.get_node("Rules/Progress"), "", 260, INK, 14)
+	progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	progress.max_lines_visible = 2
 	var buttons := {}
 	var actions := {"钉选":"Pin", "定位":"Locate", "档案":"Archive", "布局":"Plan"}
 	for key in actions:
@@ -120,6 +123,7 @@ func make_row(index: int) -> Dictionary:
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.pressed.connect(choose.bind(index, key))
 		buttons[key] = btn
+	$Book.bind_row(line)
 	return {"sheet":sheet, "title":title, "place":place, "seal":seal, "abilities":abilities, "progress":progress, "buttons":buttons}
 
 func choose(index: int, kind: String) -> void:
@@ -138,6 +142,7 @@ func change_page(delta: int) -> void:
 	entries.get_parent().scroll_vertical = 0
 	page += delta
 	render()
+	$Book.turn_page(delta)
 
 func _purge_rows() -> void:
 	for row in controls:
@@ -165,6 +170,7 @@ func reset_world() -> void:
 func show_book() -> void:
 	var screen := get_parent().get_viewport().get_visible_rect().size
 	popup_centered_clamped(Vector2i(minf(1180, screen.x - 42), minf(820, screen.y - 60)), 0.96)
+	$Book.turn_page(1)
 	query.call_deferred("grab_focus")
 
 func present(view: Dictionary, pins: Dictionary, notes: Array[String]) -> void:
@@ -174,6 +180,7 @@ func present(view: Dictionary, pins: Dictionary, notes: Array[String]) -> void:
 	serial = incoming
 	pinned = PinAction.cells(pins)
 	history.text = "最近记录 · " + notes[0] if not notes.is_empty() else ""
+	history.visible = not notes.is_empty()
 	history.tooltip_text = "\n".join(notes)
 	var stamp := str([view.country_handle, view.day, view.get("read_view_serial", 0), pinned])
 	if stamp == _version: return
@@ -215,6 +222,8 @@ func render() -> void:
 		if accepts(row, text):
 			filtered.append(row)
 			houses[row.stable_id] = true
+	$Book/Empty.visible = filtered.is_empty()
+	$Book/Empty.text = "正在读取本国族谱…" if day < 0 else ("尚未立族" if rows.is_empty() else "没有匹配的分支，请更换关键词或筛选条件。")
 	var pages := maxi(1, ceili(filtered.size() / float(PAGE)))
 	page = clampi(page, 0, pages - 1)
 	count.text = "第 %d 日    %d 家族 · %d 分支" % [day, houses.size(), filtered.size()] if day >= 0 else "正在读取本国族谱…"
@@ -227,6 +236,11 @@ func render() -> void:
 		c.sheet.visible = n < filtered.size()
 		if n >= filtered.size(): continue
 		var row: Dictionary = filtered[n]
+		var selected: bool = pinned.get(row.stable_id,-1) == row.cell
+		var paper_index := 2 if selected else i % 2
+		if c.sheet.get_theme_stylebox("panel") != $Book.slips[paper_index]:
+			c.sheet.add_theme_stylebox_override("panel", $Book.slips[paper_index])
+		c.buttons["钉选"].theme_type_variation = &"RegisterPKPrimaryButton" if selected else &"RegisterPKHUDButton"
 		c.seal.configure({"stable_id":row.stable_id, "prestige_level":row.prestige})
 		c.title.text = "%s · %s" % [row.name, Copy.ROMAN[row.prestige - 1] if row.prestige in range(1, 6) else "未晋升"]
 		c.place.text = "%s · %d 支 · 可派 %d" % [row.city, row.branch_count, row.dispatchable]
