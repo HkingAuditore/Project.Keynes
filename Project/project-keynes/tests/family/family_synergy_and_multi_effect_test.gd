@@ -29,6 +29,9 @@ const SAVE_SECTION_FAMILY_FOUNDING := 35
 
 
 class MapDataStub extends RefCounted:
+	var explored_arr := PackedByteArray()
+	var visible_arr := PackedByteArray()
+	var vision_revision := 1
 	var neighbors := PackedInt32Array()
 
 	func _init(nb: PackedInt32Array) -> void:

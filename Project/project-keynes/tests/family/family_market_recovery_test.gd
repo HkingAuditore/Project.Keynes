@@ -24,7 +24,8 @@ func trade_profile() -> Dictionary:
 		"trade_max_route_expansions":1024, "trade_capacity_per_merchant_q16":67108864, "trade_min_margin_q16":0}
 
 
-func bootstrap_markets(ext: Object, c: Dictionary, supply_weavers := false) -> void:
+func bootstrap_markets(ext: Object, c: Dictionary, supply_weavers := false,
+		center_workers := 500, center_camps := 80) -> void:
 	var m := int(c.signature_keys.find("merchant|default"))
 	var a := int(c.building_type_ids.find("gathering_ground"))
 	var b := int(c.building_type_ids.find("bast_wrap_shelter"))
@@ -43,10 +44,10 @@ func bootstrap_markets(ext: Object, c: Dictionary, supply_weavers := false) -> v
 	var boot: Dictionary = ext.bootstrap_economy({
 		"forced_named_cells":PackedInt32Array([1]), "cell_indices":PackedInt32Array([0,0,1,1,2,2]),
 		"signature_ids":PackedInt32Array([m,owner,m,owner,m,other]),
-		"population":PackedInt64Array([100,100,100,500,100,100]),
+		"population":PackedInt64Array([100,100,100,center_workers,100,100]),
 		"funds":PackedInt64Array([1000000000,1000000000,1000000000,1000000000,1000000000,1000000000])},
 		{"stock":stock,"price":prices,"building_cells":PackedInt32Array([0,1,2]),
-		"building_type_ids":PackedInt32Array([a,a,b]),"building_counts":PackedInt64Array([40,80,40]),
+		"building_type_ids":PackedInt32Array([a,a,b]),"building_counts":PackedInt64Array([40,center_camps,40]),
 		"building_owner_signature_ids":PackedInt32Array([owner,owner,other]),
 		"founder_family_cells":PackedInt32Array([1]),"founder_family_building_type_ids":PackedInt32Array([a]),
 		"founder_family_owner_signature_ids":PackedInt32Array([owner])})
