@@ -150,17 +150,9 @@ const COMMAND_MILITARY_SCOUT_CREATE := &"military.scout.create"
 
 const COMMAND_MILITARY_ARMY_STATION := &"military.army.station"
 
-const COMMAND_MILITARY_ARMY_MOVE := &"military.army.move"
-
-const COMMAND_MILITARY_AREA_CONTROL := &"military.army.area_control"
-
 const COMMAND_MILITARY_ARMY_EXPLORE := &"military.army.explore"
 
 const COMMAND_MILITARY_ARMY_STOP := &"military.army.stop"
-
-const COMMAND_MILITARY_ARMY_STANCE := &"military.army.stance"
-
-const COMMAND_MILITARY_ARMY_DISBAND := &"military.army.disband"
 
 const COMMAND_MILITARY_WAR_DECLARE := &"military.war.declare"
 const COMMAND_MILITARY_WAR_OBJECTIVE := &"military.war.set_objective"
@@ -539,25 +531,9 @@ static func _validate_command_args(
 		COMMAND_MILITARY_SCOUT_CREATE:
 			if not args.get("cell") is int or args.cell < 0:
 				return _result(false, "invalid_args", "请选择探路队出发地。")
-		COMMAND_MILITARY_ARMY_STATION, COMMAND_MILITARY_ARMY_STOP, \
-				COMMAND_MILITARY_ARMY_DISBAND:
+		COMMAND_MILITARY_ARMY_STATION, COMMAND_MILITARY_ARMY_STOP:
 			if int(args.get("army", 0)) <= 0:
 				return _result(false, "invalid_args", "部队句柄无效。")
-		COMMAND_MILITARY_ARMY_MOVE:
-			if int(args.get("army", 0)) <= 0 or int(args.get("cell", -1)) < 0:
-				return _result(false, "invalid_args", "移动命令缺少部队或目标格。")
-		COMMAND_MILITARY_AREA_CONTROL:
-			if int(args.get("army", 0)) <= 0:
-				return _result(false, "invalid_args", "军事控制缺少部队句柄。")
-			var area_cells = args.get("cells", PackedInt32Array())
-			var radius := int(args.get("radius", 0))
-			if (not area_cells is PackedInt32Array or (area_cells as PackedInt32Array).is_empty()) \
-					and (radius <= 0 or int(args.get("cell", -1)) < 0):
-				return _result(false, "invalid_args", "军事控制需要框选或中心格半径。")
-			if radius > 6:
-				return _result(false, "invalid_args", "军事控制半径上限为 6 格。")
-			if area_cells is PackedInt32Array and (area_cells as PackedInt32Array).size() > 256:
-				return _result(false, "invalid_args", "军事控制区域上限为 256 格。")
 		COMMAND_MILITARY_ARMY_EXPLORE:
 			if int(args.get("army", 0)) <= 0 or int(args.get("cell", -1)) < 0:
 				return _result(false, "invalid_args", "探路命令缺少部队或中心格。")
@@ -568,10 +544,6 @@ static func _validate_command_args(
 			if not explore_cells is PackedInt32Array \
 					or (explore_cells as PackedInt32Array).size() > 256:
 				return _result(false, "invalid_args", "探查范围上限为 256 格。")
-		COMMAND_MILITARY_ARMY_STANCE:
-			var stance := int(args.get("stance", -1))
-			if stance < 0 or stance > 4:
-				return _result(false, "invalid_args", "部队姿态无效。")
 		COMMAND_MILITARY_WAR_DECLARE, COMMAND_MILITARY_WAR_OBJECTIVE:
 			var declaring := id == COMMAND_MILITARY_WAR_DECLARE
 			var target = args.get("target" if declaring else "war_id", 0)

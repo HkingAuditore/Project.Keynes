@@ -303,8 +303,7 @@ func _clear_military_path_preview(host) -> void:
 		layers.call("clear_route")
 
 
-## Centre + radius as cell indices (the same hex radius the core uses for
-## army.area_control). Bounded to the command's 256-cell cap.
+## 仅预览探路范围；实际探查格由后台根据中心和半径生成。
 
 func _military_area_cells(host, centre: int, radius: int) -> PackedInt32Array:
 	var cells = PackedInt32Array()
@@ -511,24 +510,12 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 			entry["int_pairs"] = args.get("int_pairs", PackedInt32Array())
 		"military.scout.create":
 			entry["cell"] = int(args.get("cell", -1))
-		"military.army.station", "military.army.stop", \
-				"military.army.disband":
+		"military.army.station", "military.army.stop":
 			entry["army"] = int(args.get("army", 0))
-		"military.army.move":
-			entry["army"] = int(args.get("army", 0))
-			entry["cell"] = int(args.get("cell", -1))
-		"military.army.area_control":
-			entry["army"] = int(args.get("army", 0))
-			entry["cell"] = int(args.get("cell", -1))
-			entry["cells"] = args.get("cells", PackedInt32Array())
-			entry["radius"] = int(args.get("radius", 0))
 		"military.army.explore":
 			entry["army"] = int(args.get("army", 0))
 			entry["cell"] = int(args.get("cell", -1))
 			entry["radius"] = int(args.get("radius", 0))
-		"military.army.stance":
-			entry["army"] = int(args.get("army", 0))
-			entry["count"] = int(args.get("stance", 0))
 		"military.war.declare", "military.war.set_objective":
 			entry["other"] = args["target" if entry.op == "war.declare" else "war_id"]
 			entry["aim"] = args.get("aim", 0)

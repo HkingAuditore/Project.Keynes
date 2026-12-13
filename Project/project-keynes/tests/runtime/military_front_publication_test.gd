@@ -217,7 +217,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("refresh removes stale blockers", not "需达" in command._summary.text)
 	_expect("uncovered front is flagged before deployment", country.fronts[0].get("uncovered") == true
 		and country.fronts[0].get("assigned_corps") == 0 and "无人覆盖" in command._summary.text)
-	for op in ["army.move", "army.area_control", "army.stance", "army.split", "army.merge", "army.create"]:
+	for op in ["army.move", "army.area_control", "army.stance", "army.disband",
+			"army.split", "army.merge", "army.create"]:
 		var denied: Dictionary = scenario._military.submit([{"op": op, "country": scenario._player, "army": 1, "cell": adjacent}])
 		_expect("normal route refuses %s" % op, not denied.ok and denied.code == "front_command_required")
 	var forged: Dictionary = scenario._military.submit([{"op": "test.army.move", "country": scenario._player,
