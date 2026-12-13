@@ -56,14 +56,19 @@ struct SupplyNetwork {
             const int64_t amount = int64_t(b.capacity) * row.units / (row.disrepair ? 2 : 1);
             if (size_t(row.country_slot) >= c._policies.size() || row.country_slot >= d.country_capacity) continue;
             auto &report = c._policies[row.country_slot].network;
+            auto &site = report.facilities[row.cell];
+            site.disrepair |= row.disrepair != 0;
             if (b.role == MILITARY_STATE_WAREHOUSE) {
+                site.storage += amount;
                 storage[row.cell] += amount;
                 report.warehouses += row.units;
                 report.storage += amount;
             } else if (b.role == MILITARY_STATE_TRANSPORT_HUB) {
+                site.handling += amount;
                 handling[row.cell] += amount;
                 report.hubs += row.units;
             } else {
+                site.receiving += amount;
                 receiving[row.cell] += amount;
                 report.stations += row.units;
             }
@@ -134,14 +139,21 @@ struct SupplyNetwork {
         }
         for (auto [cell, amount] : handling) if (region[cell] >= 0) nodes[region[cell]].handling += amount;
         for (auto [cell, amount] : receiving) if (region[cell] >= 0) nodes[region[cell]].receiving += amount;
+        for (auto &policy : c._policies) for (auto &[cell, site] : policy.network.facilities) {
+            if (region[cell] >= 0) site.depot = nodes[region[cell]].cell;
+        }
         for (auto &node : nodes) {
             node.lift = std::min(node.handling, node.receiving);
-            c._policies[node.owner].network.capacity += node.lift;
+            auto &report = c._policies[node.owner].network;
+            report.facilities.at(node.cell).capacity = node.lift;
+            report.capacity += node.lift;
         }
         for (const auto &s : c.shipments()) {
             if (!s.freight || size_t(s.origin_cell) >= region.size() || region[s.origin_cell] < 0) continue;
             auto &node = nodes[region[s.origin_cell]];
-            if (node.owner == s.country_slot) node.lift = std::max<int64_t>(0, node.lift - s.freight);
+            if (node.owner != s.country_slot) continue;
+            c._policies[node.owner].network.facilities.at(node.cell).allocated += s.freight;
+            node.lift = std::max<int64_t>(0, node.lift - s.freight);
         }
     }
     void collect_claims() {
@@ -316,7 +328,11 @@ struct SupplyNetwork {
         }
         for (auto &node : nodes) {
             auto debit = (node.spent_lift + points_per_provision - 1) / points_per_provision;
-            core._policies[node.owner].network.dispatched += node.spent_lift;
+            auto &report = core._policies[node.owner].network;
+            report.dispatched += node.spent_lift;
+            auto &site = report.facilities.at(node.cell);
+            site.allocated += node.spent_lift;
+            site.carrier_shortage = node.provisions < node.provision_target;
             for (auto good : carrier_goods()) {
                 if (!debit) break;
                 const auto take = std::min(debit, core.stock_get(MILITARY_LOT_HAULAGE, node.cell, node.owner, good));

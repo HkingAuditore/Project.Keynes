@@ -533,8 +533,24 @@ bool test_supply_facilities(const MilitaryTerrainInput &t, std::string &report) 
     const auto &rows = sim.core.maintenance_rows();
     ST_CHECK(rows.size() == 3 && rows[0].units == 2 && rows[1].units == 1 && rows[2].units == 1,
         "completed facilities stack by building type and own a maintenance window each");
+    const auto &network = sim.core._policies[0].network;
+    ST_CHECK(network.facilities.size() == 1 && network.facilities.count(cell) &&
+        network.facilities.at(cell).storage == 6000 && network.facilities.at(cell).handling == 4000 &&
+        network.facilities.at(cell).receiving == 5000 && network.facilities.at(cell).depot == cell &&
+        network.facilities.at(cell).capacity == network.capacity && network.capacity >= 5000,
+        "idle logistics map co-locates all three roles, preserving regional throughput without demand");
+    auto isolated = sim;
+    isolated.lots.clear();
+    isolated.record_lot(cell, 2);
+    ST_STEP(isolated, 4);
+    ST_STEP(isolated, 5);
+    ST_STEP(isolated, 6);
+    const auto &alone = isolated.core._policies[0].network;
+    ST_CHECK(alone.facilities.count(cell) && alone.facilities.at(cell).depot == -1 && !alone.capacity,
+        "orphan hub stays visible without inventing a depot connection");
     sim.lots.clear();
     ST_STEP(sim, 4);
+    ST_CHECK(sim.core._policies[0].network.facilities.empty(), "demolition removes the map site immediately");
     ST_CHECK(sim.core.maintenance_rows().empty() && sim.core.report().state_cache_repairs == 0,
         "demolition clears network capacity without a stale-cache repair");
     catalog.state_buildings.back().role = 6;

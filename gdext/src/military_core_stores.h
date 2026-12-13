@@ -1,6 +1,7 @@
 #pragma once
 
 #include "military_core_catalog.h"
+#include <map>
 
 namespace pk {
 
@@ -248,6 +249,7 @@ struct MilitaryFront {
     }
     // Daily gross flows, in need units. Never read to make the next decision.
     struct SupplyFlow {
+        int64_t daily_need = 0, fulfilled = 0;
         int64_t requested = 0, dispatched = 0, local_orders = 0, remaining = 0;
         enum Reason { DISCONNECTED, CARRIERS, LIFT, TRANSIT, ORDERED, COMPETITION, STORAGE, FUNDS, MARKET, OVERLOAD, REASONS };
         std::array<int64_t, REASONS> blocked{}; // disjoint need units, sum == remaining
@@ -324,6 +326,13 @@ struct MilitaryCountryPolicy {
     uint8_t reserve_policy = 1;
     uint8_t transport_policy = 2; // 0/5/10/20% of available procurement funds
     struct NetworkReport {
+        // Published planning snapshot, not the end-of-day in-transit ledger.
+        struct Facility {
+            int32_t depot = -1;
+            int64_t storage = 0, handling = 0, receiving = 0, capacity = 0, allocated = 0;
+            bool disrepair = false, carrier_shortage = false;
+        };
+        std::map<int32_t, Facility> facilities;
         int64_t capacity = 0, occupied = 0, dispatched = 0, carrier_cost = 0;
         int64_t storage = 0, used = 0, committed = 0;
         int32_t warehouses = 0, hubs = 0, stations = 0;

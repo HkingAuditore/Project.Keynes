@@ -93,6 +93,25 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
         }
         holders[static_cast<size_t>(found)].heads[unit] += count;
     }
+    // Build once per consumption pass, independently of procurement: a fully
+    // stocked holder has no purchase request but still contributes daily use.
+    std::vector<MilitaryFront::SupplyFlow *> by_army;
+    if (!_fronts.empty()) by_army.resize(_armies.active.size(), nullptr);
+    for (auto &line : _fronts) for (auto &side : line.supply) for (auto &row : side)
+        row.daily_need = row.fulfilled = 0;
+    for (const auto &group : _corps) {
+        if (!group.front || group.recalling || group.closing || group.is_template) continue;
+        auto line = std::lower_bound(_fronts.begin(), _fronts.end(), group.front,
+            [](const auto &f, uint64_t id) { return f.id < id; });
+        if (line == _fronts.end() || line->id != group.front || line->last_contact != digest.day) continue;
+        const auto *war = find_war_const(line->war);
+        if (!war || !war->active || (war->attacker_handle != group.country && war->defender_handle != group.country)) continue;
+        const int side = war->attacker_handle == group.country ? 0 : 1;
+        for (auto handle : group.armies) {
+            int32_t army;
+            if (resolve_army(handle, army)) by_army[army] = line->supply[side].data();
+        }
+    }
     // --- Compute needs per holder.
     for (size_t h = 0; h < holders.size(); ++h) {
         HolderUse &use = holders[h];
@@ -200,6 +219,11 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
                 const auto days = held / use.need[cls];
                 row.daily_need += use.need[cls];
                 row.fulfilled += use.satisfied[cls];
+                if (use.holder_kind == MILITARY_LOT_ARMY && size_t(use.holder) < by_army.size() && by_army[use.holder]) {
+                    auto &front = by_army[use.holder][cls];
+                    front.daily_need += use.need[cls];
+                    front.fulfilled += use.satisfied[cls];
+                }
                 row.remaining += held;
                 if (row.least_days < 0 || days < row.least_days || (days == row.least_days && use.cell < row.weakest_cell)) {
                     row.least_days = days;

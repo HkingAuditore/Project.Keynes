@@ -73,10 +73,12 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             Array supply;
             for (int cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
                 const auto &flow = f.supply[country == a ? 0 : 1][cls];
-                if (!flow.requested) continue;
+                if (!flow.requested && !flow.daily_need) continue;
                 Dictionary item;
                 item["class_id"] = cls;
                 item["requested"] = flow.requested;
+                item["daily_need"] = flow.daily_need;
+                item["fulfilled"] = flow.fulfilled;
                 item["dispatched"] = flow.dispatched;
                 item["local_orders"] = flow.local_orders;
                 item["remaining"] = flow.remaining;

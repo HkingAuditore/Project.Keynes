@@ -232,6 +232,18 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(c._policies[0].network.occupied == 400 && c._policies[0].network.used == 0 &&
         c._policies[0].network.dispatched == 400 && c.report().reconcile_delta == 0,
         "published handling points distinguish stock from occupied freight");
+    const auto &facilities = c._policies[0].network.facilities;
+    ST_CHECK(facilities.size() == 1 && facilities.count(source) && facilities.at(source).depot == source &&
+        facilities.at(source).storage == 400 && facilities.at(source).capacity == c._policies[0].network.capacity &&
+        facilities.at(source).allocated == 400 && c._policies[1].network.facilities.empty(),
+        "regional dispatch map is observer-local, counts both shipments once and reports physical capacity");
+    auto consumption = c;
+    consumption.stock_add(MILITARY_LOT_ARMY, 1, 0, 0, 23);
+    consumption.run_consumption(d, out);
+    const auto &lines = consumption._fronts;
+    ST_CHECK(lines[0].supply[0][0].daily_need == 50 && !lines[0].supply[0][0].fulfilled &&
+        lines[1].supply[0][0].daily_need == 50 && lines[1].supply[0][0].fulfilled == 23 &&
+        !lines[1].supply[1][0].daily_need, "only actual consumption satisfies the appropriate front, not cargo in transit");
     const auto save = c.encode();
     ST_CHECK(c.restore(save.data(), save.size(), sim.error) && c.encode() == save && c.ledger_transit_total() == 400,
         "in-transit priority and freight survive restore: " + sim.error);

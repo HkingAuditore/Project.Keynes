@@ -223,6 +223,10 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var public_map: Dictionary = scenario._military.render_snapshot(-1)
 	_expect("public map and invalid slots disclose no private orders", not public_map.has("front_map")
 		and not scenario._military.render_snapshot_for_slot(-1, 4294967296).has("corps_map"))
+	_expect("regional network is private; empty front has no invented consumption or percent",
+		not public_map.has("logistics_map") and our_map.logistics_map.cell.size() == our_map.logistics_map.capacity.size()
+		and our_map.front_map.daily.size() == 6 and our_map.front_map.fulfilled.size() == 6
+		and our_map.front_map.focus_class == PackedInt32Array([-1]))
 	_expect("strategic map reflects D5 country assignments without fictitious people", our_map.published_day == 5
 		and our_map.published_revision == deployed.published_revision and our_map.observer_slot == deployed.country_slot
 		and our_map.corps_map.id == PackedInt64Array([deployed.corps[0].id])
