@@ -154,6 +154,8 @@ func _capture_map(layers: MilitaryMapLayers, snap: Dictionary, center: Vector2, 
 		_expect(tag + " full-size readback", false)
 		return
 	_expect(tag + " save map", image.save_png(_output.path_join(tag + ".png")) == OK)
+	if day != 13:
+		_check_supply_pairs(tag, layers, snap)
 	var seen := {}
 	var kind := "front" if day == 13 else "supply_front"
 	for item in layers.strategy_layer.labels:
@@ -221,6 +223,11 @@ func _inspect_route(tag: String, hit: Dictionary, war: int, front: int, snap: Di
 		and page.get("published_revision") == snap.published_revision and page.get("country") == snap.country)
 	if hit.kind == "front":
 		var command = workspace._front_command
+		# live03: both destinations read “战线指挥”; only the quote differed.
+		_check_target(tag + " front heading", workspace._viewport, command._heading)
+		_expect(tag + " identity without quote", not command._front.visible
+			and command._heading.text.begins_with("战线 #%d · " % front)
+			and command._heading.tooltip_text == "战线 " + command._front.get_item_text(command._front.selected))
 		_check_target(tag, workspace._viewport, command._orders)
 		# The D13 cold open must expose the action as well as the header.
 		_expect(tag + " deployment available", command._assign.is_visible_in_tree() and not command._assign.disabled)
@@ -257,3 +264,28 @@ func _check_target(tag: String, scroll: ScrollContainer, target: Control) -> voi
 	print(tag, " target=", bounds, " clip=", clip, " scroll_y=", scroll.scroll_vertical)
 	_expect(tag + " focused control inside scroll view", target.is_visible_in_tree() and bounds.has_area()
 		and clip.encloses(bounds))
+
+
+# live03 D19: the nearest front was wrong for BOTH corps despite correct picks.
+func _check_supply_pairs(tag: String, layers: MilitaryMapLayers, snap: Dictionary) -> void:
+	var fronts := {}
+	var groups := {}
+	for item in layers.strategy_layer.labels:
+		if item.pick.kind == "supply_front":
+			var sector := _shell._player_controller.military_front_sector(item.pick.edge)
+			fronts[sector.get("front_id", 0)] = item.rect.get_center()
+		elif item.pick.kind == "supply_corps":
+			groups[item.pick.id] = item
+	_expect(tag + " two visible corps and fronts", groups.size() == 2 and fronts.size() == 2)
+	for group in snap.corps:
+		if not groups.has(group.id) or not fronts.has(group.front_id):
+			_expect(tag + " missing published pair", false)
+			continue
+		var item: Dictionary = groups[group.id]
+		var center: Vector2 = item.rect.get_center()
+		var world := _surface.canvas_transform.affine_inverse() * center
+		_expect(tag + " independent corps pick", layers.pick_at_world(world) == item.pick)
+		for other in fronts:
+			if other != group.front_id:
+				_expect(tag + " nearest label matches published posting %d" % group.id,
+					center.distance_squared_to(fronts[group.front_id]) < center.distance_squared_to(fronts[other]))

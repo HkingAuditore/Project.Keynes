@@ -20,6 +20,7 @@ var _objective := OptionButton.new()
 var _landmarks := {}
 var _supply := OptionButton.new()
 var _front := OptionButton.new()
+var _heading := Label.new()
 const Batch := preload("res://scripts/ui/components/military/military_batch_selector.gd")
 var _batch := Batch.new()
 var _corps := OptionButton.new()
@@ -52,12 +53,10 @@ func _ready() -> void:
 	add_child(body)
 	var top := HFlowContainer.new()
 	body.add_child(top)
-	var title := Label.new()
-	title.theme_type_variation = &"PKDossierKicker"
+	_heading.theme_type_variation = &"PKDossierKicker"
 	top.add_child(MilitaryPaperStyle.sticker("military.plan.target", 36))
-	MilitaryPaperStyle.title(title)
-	title.text = "战线指挥"
-	top.add_child(title)
+	MilitaryPaperStyle.title(_heading)
+	top.add_child(_heading)
 	top.add_child(_front)
 	for priority in PRIORITIES:
 		_supply.add_item("后勤：" + priority)
@@ -292,6 +291,16 @@ func focus(id: int) -> void:
 
 func _show_selection() -> void:
 	var line: Dictionary = _lines.get(_id(_front), {})
+	# When the edge chart replaces the selector, it may be scrolled out of
+	# view. Keep the full stable number on the command paper, not in a quote.
+	if _front.visible or line.is_empty():
+		_heading.text = "战线指挥"
+		_heading.tooltip_text = ""
+	else:
+		var caption := "战线 " + _front.get_item_text(_front.selected)
+		var limit := 14 + str(line.front_id).length()
+		_heading.text = caption if caption.length() <= limit else caption.left(limit - 1) + "…"
+		_heading.tooltip_text = caption
 	var key := [_nation, _id(_front), _id(_corps)]
 	if key != _feedback_key:
 		_feedback.visible = false

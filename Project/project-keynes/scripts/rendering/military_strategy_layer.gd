@@ -322,6 +322,7 @@ func _link(manager, start: int, end: int, segments: Array[Vector2]) -> void:
 func _logistics(manager) -> void:
 	var f := _fronts
 	var net := _network
+	var papers := {}
 	for i in _line_order:
 		var cls: int = f.focus_class[i]
 		var detail := "无人覆盖" if f.assigned[i] == 0 else "暂无日需记录"
@@ -331,9 +332,12 @@ func _logistics(manager) -> void:
 			var need: int = f.daily[k]
 			var met: int = f.fulfilled[k]
 			detail = "%s %d/%d · %d%%" % [GOODS[cls], met, need, met * 100 / need]
+		var before := labels.size()
 		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d" % f.id[i] + (" · 今日实供" if cls >= 0 else ""), detail,
 			{"kind": "supply_front", "edge": f.edge[i]}, false, level > 0, false, level, f.supply_alert[i],
 			f.staff_alert[i] == 2 and f.assigned[i] == 0)
+		if labels.size() > before:
+			papers[f.id[i]] = labels[before]
 	for i in net.cell.size():
 		var pos := _cell(manager, net.cell[i])
 		_link(manager, net.cell[i], net.depot[i], _links)
@@ -369,7 +373,46 @@ func _logistics(manager) -> void:
 			title = title.left(9) + "…"
 		var detail := "战线 #%d" % line if line else "未派遣"
 		detail += " · 补给 %d%%" % (_groups.supply_q16[i] * 100 / 65536)
-		_place(_cell(manager, _groups.cell[i]), title, detail, {"kind": "supply_corps", "id": _groups.id[i]}, false, false)
+		var pos := _cell(manager, _groups.cell[i])
+		var pick := {"kind": "supply_corps", "id": _groups.id[i]}
+		var paired := {}
+		if papers.has(line) and pos.is_finite() and _view.has_point(pos) and labels.size() < CAP:
+			paired = _beside_front(pos, _measure(title, detail, 0), papers[line])
+		_place(pos, title, detail, pick, false, false, false, 0, 0, false, paired)
+
+
+# Only move the paper, never the published cell. Limit this to nearby
+# contacts: distant formations must remain local to their actual position.
+func _beside_front(pos: Vector2, size: Vector2, front: Dictionary) -> Dictionary:
+	var rect: Rect2 = front.rect
+	if pos.distance_squared_to(front.anchor) > 180.0 * 180.0:
+		return {}
+	var gap := 2 * Layout.BLEED + Layout.SHADOW.x + Layout.PAD + 4
+	var left := rect.position.x - size.x - gap
+	var right := rect.end.x + gap
+	# Opposite flanks keep the two leaders separate at a shared contact.
+	for x in ([right, left] if rect.get_center().y < front.anchor.y else [left, right]):
+		var origin := Vector2(x, rect.get_center().y - size.y * 0.5)
+		var candidate := Layout._try(origin, size, _view, labels, pos, false)
+		if candidate.is_empty():
+			continue
+		var center: Vector2 = candidate.rect.get_center()
+		var elbow := Vector2(center.x, pos.y)
+		var horizontal := Rect2(pos, elbow - pos).abs().grow(2)
+		var vertical := Rect2(elbow, center - elbow).abs().grow(2)
+		var distance := center.distance_squared_to(rect.get_center())
+		var clear := true
+		for other in labels:
+			var box: Rect2 = other.bounds
+			if box.intersects(horizontal) or box.intersects(vertical) or (
+					other.pick.kind == "supply_front" and other.pick.edge != front.pick.edge
+					and center.distance_squared_to(other.rect.get_center()) <= distance):
+				clear = false
+				break
+		if clear:
+			candidate.elbow = elbow
+			return candidate
+	return {}
 
 
 func _screen(point: Vector2) -> Vector2:
@@ -466,13 +509,15 @@ func _measure(title: String, detail: String, level: int) -> Vector2:
 
 
 func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus: bool, alert: bool,
-		flag := false, level := 0, supply_level := 0, uncovered := false) -> void:
+		flag := false, level := 0, supply_level := 0, uncovered := false, paired := {}) -> void:
 	if not pos.is_finite() or not _view.has_point(pos) or labels.size() >= CAP:
 		return
-	var size := _measure(title, detail, level)
-	var margin := 18 if lod == Lod.LOD_AGGREGATE else 42
-	var item := Layout.place(_view, labels, pos, size, margin, flag, pick.kind == "corps",
-		level > 0 or (focus and not flag), null, _exhausted)
+	var item: Dictionary = paired
+	if item.is_empty():
+		var size := _measure(title, detail, level)
+		var margin := 18 if lod == Lod.LOD_AGGREGATE else 42
+		item = Layout.place(_view, labels, pos, size, margin, flag, pick.kind == "corps",
+			level > 0 or (focus and not flag), null, _exhausted)
 	if item.is_empty():
 		return
 	item.merge({"title": title, "detail": detail, "pick": pick, "level": level,
@@ -563,7 +608,10 @@ func _draw() -> void:
 		var rect: Rect2 = item.rect
 		var anchor: Vector2 = item.anchor
 		var color := OXBLOOD if item.alert or item.focus else BRASS
-		MilitaryPaperStyle.wobble_line(self, anchor, anchor.clamp(rect.position, rect.end), color, 1.5)
+		var bend: Vector2 = item.get("elbow", anchor)
+		if bend != anchor:
+			MilitaryPaperStyle.wobble_line(self, anchor, bend, color, 1.5)
+		MilitaryPaperStyle.wobble_line(self, bend, bend.clamp(rect.position, rect.end), color, 1.5)
 		if item.flag:
 			if item.target != anchor:
 				draw_line(item.target, anchor, color, 1.5, true)
