@@ -9,7 +9,7 @@ static func overview_model(owner: MilitaryViewModel) -> Dictionary:
 	var trained := int(owner._snapshot.get("soldiers_trained", 0))
 	var training := int(owner._snapshot.get("soldiers_training", 0))
 	var target := int(owner._snapshot.get("effective_target", 0))
-	var deficit := maxi(0, target - soldiers - training)
+	var deficit := maxi(0, target - soldiers)
 	var spend := owner.spend_breakdown()
 	var pay_ratio := MilitaryViewModel._ratio(owner._snapshot.get("pay_ratio_30_q16", 0))
 	var readiness := owner.army_readiness()
@@ -44,10 +44,8 @@ static func overview_model(owner: MilitaryViewModel) -> Dictionary:
 				"color": UITokens.DOSSIER_VERDIGRIS},
 			{"label": "民兵", "text": MilitaryViewModel._count(militia), "value": militia,
 				"color": UITokens.DOSSIER_UMBER},
-			{"label": "训练中", "text": MilitaryViewModel._count(training), "value": training,
-				"color": UITokens.DOSSIER_BRASS},
 		],
-		"composition_total": "%s 人" % MilitaryViewModel._count(soldiers + training),
+		"training_note": "其中在训 %s 人" % MilitaryViewModel._count(training) if training > 0 else "",
 		"deployment": [
 			{"label": "驻防", "text": MilitaryViewModel._count(garrisoned), "value": garrisoned,
 				"color": UITokens.DOSSIER_SLATE},
@@ -56,7 +54,6 @@ static func overview_model(owner: MilitaryViewModel) -> Dictionary:
 		],
 		"deployment_total": "%d 支部队" % owner._armies.size(),
 		"spend": spend.segments,
-		"spend_total": MilitaryViewModel._money_text(spend.total_raw),
 		"wars": owner.war_cards(),
 		"insights": owner._overview_insights(soldiers, deficit, pay_ratio, readiness),
 	}
@@ -127,7 +124,7 @@ static func _overview_insights(owner: MilitaryViewModel, soldiers: int, deficit:
 			"military.building.barracks", UITokens.DOSSIER_OXBLOOD))
 	elif deficit > 0:
 		insights.append(MilitaryViewModel._insight("deficit",
-			"缺编 %s 人 · 征募中" % MilitaryViewModel._count(deficit),
+			"缺编 %s 人" % MilitaryViewModel._count(deficit),
 			"military.plan.target", UITokens.DOSSIER_BRASS))
 	if pay_ratio > 0.0 and pay_ratio < 0.8:
 		insights.append(MilitaryViewModel._insight("low_pay", "近 30 日军饷实付 %s" % MilitaryViewModel._percent(pay_ratio),

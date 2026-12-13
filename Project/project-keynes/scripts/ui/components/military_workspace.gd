@@ -648,10 +648,10 @@ func _refresh_overview() -> void:
 	for index in range(cards.size()):
 		if index < kpis.size():
 			(cards[index] as DossierKpiCard).set_metric(kpis[index])
-	if _changed("overview_bars", [data.composition, data.deployment, data.spend]):
-		_composition_bar.set_segments("兵员构成", data.composition, String(data.composition_total))
+	if _changed("overview_bars", [data.composition, data.training_note, data.deployment, data.deployment_total, data.spend]):
+		_composition_bar.set_segments("兵员构成", data.composition, String(data.training_note))
 		_deployment_bar.set_segments("部署", data.deployment, String(data.deployment_total))
-		_spend_bar.set_segments("日军费构成（30 日均）", data.spend, String(data.spend_total), true)
+		_spend_bar.set_segments("军费分项（30 日均）", data.spend, "", true)
 
 	var insights: Array = data.insights
 	if insights.is_empty() and not _alerts.visible:

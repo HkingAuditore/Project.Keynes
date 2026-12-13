@@ -58,6 +58,13 @@ func _run() -> void:
 	root.add_child(workspace)
 	var first: Dictionary = fixture.session_model(session)
 	workspace.set_model(first)
+	var overview: Dictionary = workspace.view_model().build("overview")
+	var heads := 0
+	for segment in overview.composition:
+		heads += int(segment.value)
+	check(heads == 18640 and overview.composition.size() == 2, "training is a subset, not a third force")
+	check(overview.kpis[0].caption.contains("3360"), "in-training residents do not reduce the deficit twice")
+	check(overview.get("training_note", "") == "其中在训 1450 人", "training is shown as context, not a second total")
 	var start := int(first.military.snapshot.published_day)
 	var next := first.duplicate(true)
 	next.military.snapshot.published_day = start + 1
@@ -67,6 +74,7 @@ func _run() -> void:
 	var latest := next.duplicate(true)
 	latest.military.snapshot.published_day = start + 2
 	latest.military.snapshot.corps[0].actual_heads = 3141
+	latest.military.snapshot.soldiers_training = 0
 	workspace.refresh_model(latest)
 	for chapter in ["corps", "war", "armies", "forces", "overview"]:
 		workspace.select_chapter(chapter)
@@ -74,6 +82,8 @@ func _run() -> void:
 		check(current.published_day() == start + 2 and current.build("corps").corps[0].actual_heads == 3141
 			and current.front_rows(7).size() == 2 and current.war_cards()[0].days == start + 2 - int(latest.military.snapshot.wars[0].start_day),
 			"chapter switches to the latest whole frame: " + chapter)
+	check(workspace._composition_bar.total_text.is_empty() and workspace._spend_bar.total_text.is_empty(),
+		"zero trainees clear the note without repeating either KPI total")
 	check(not workspace._refresh_pending, "chapter draw consumes pending refresh exactly once")
 	workspace.refresh_model(first)
 	workspace.set_model(latest)
