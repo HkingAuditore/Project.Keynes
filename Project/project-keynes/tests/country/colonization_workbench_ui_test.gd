@@ -277,6 +277,10 @@ func _run() -> void:
 		and not panel._state.traits_block.visible
 		and panel._state.trait_rows.row_count() == 2
 		and panel._state.trait_rows.row_details()[0].contains("更倾向投资采集建筑"))
+	_expect("collapsed preview shows the actual unlock benefit without opening the archive",
+		panel._state.preview_effect_summary.get_parsed_text().contains("威望Ⅰ解锁")
+		and panel._state.preview_effect_summary.get_parsed_text().contains("人口增长率提高6%")
+		and panel._state.preview_effect_summary.get_parsed_text().contains("边疆开拓"))
 	_expect("owned effects that are not active yet stay listed with their unlock tier",
 		panel._state.effect_rows.row_count() == 2
 		and panel._state.effect_rows.row_titles()[0] == "多子多福"

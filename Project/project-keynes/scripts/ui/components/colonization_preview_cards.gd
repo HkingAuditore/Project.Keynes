@@ -128,25 +128,31 @@ static func _paint_quick_read(host, traits: Dictionary, effects: Dictionary) -> 
 	var effect_names: PackedStringArray = effects.get("effect_display_names", PackedStringArray())
 	var effect_copy: PackedStringArray = effects.get("effect_current_descriptions",
 		effects.get("effect_descriptions", PackedStringArray()))
-	var effect_parts = PackedStringArray()
-	if not effect_names.is_empty():
-		effect_parts.append("[b]%s[/b]" % _bbcode_escape(String(effect_names[0])))
-		if not effect_copy.is_empty():
-			var current = _compact_effect_text(String(effect_copy[0]))
-			if not current.is_empty():
-				effect_parts.append(_highlight_effect_metrics(current))
-		if effect_names.size() > 1:
-			effect_parts.append("[color=#%s]另 %d 项[/color]" % [
-				UITokens.DOSSIER_INK_MUTED.to_html(false), effect_names.size() - 1])
-	var empty_effect_label := "效果：读取中…" if effects_pending else "效果：无"
-	host._state.preview_effect_summary.text = "  ·  ".join(effect_parts) if not effect_parts.is_empty() \
-		else "[color=#%s]%s[/color]" % [UITokens.DOSSIER_INK_MUTED.to_html(false), empty_effect_label]
-	var effect_tooltip = PackedStringArray()
+	var effect_parts := PackedStringArray()
+	var tiers: Array = effects.get("effect_prestige_descriptions", [])
+	var branch_names: PackedStringArray = effects.get("branch_effect_names", effect_names)
+	var level := int(effects.get("branch_prestige_level", effects.get("prestige_level", 0)))
 	for index in effect_names.size():
-		var description = String(effect_copy[index]).strip_edges() \
-			if index < effect_copy.size() else ""
-		effect_tooltip.append("%s：%s" % [String(effect_names[index]), description])
-	host._state.preview_effect_summary.tooltip_text = "\n".join(effect_tooltip)
+		var label := String(effect_names[index])
+		var current := _compact_effect_text(effect_copy[index]) if index < effect_copy.size() else ""
+		var statements := _tier_statements(tiers, index)
+		var state := ""
+		if not effects.get("branch_read_ok", true):
+			state = "状态待确认"
+		elif not branch_names.has(label):
+			state = "当地未生效"
+		elif level <= 0 and not statements.is_empty():
+			state = "威望Ⅰ解锁"
+		var summary := _tier_sentence(statements, level if state.is_empty() else 1)
+		if summary.is_empty(): summary = _clean_effect_copy(current)
+		var line := "[b]%s[/b]" % _bbcode_escape(label)
+		if not state.is_empty(): line += " · " + state
+		if not summary.is_empty(): line += "  " + _highlight_effect_metrics(summary)
+		effect_parts.append(line)
+	var empty_effect_label := "效果：读取中…" if effects_pending else "效果：无"
+	host._state.preview_effect_summary.text = "\n".join(effect_parts) if not effect_parts.is_empty() \
+		else "[color=#%s]%s[/color]" % [UITokens.DOSSIER_INK_MUTED.to_html(false), empty_effect_label]
+	host._state.preview_effect_summary.tooltip_text = host._state.preview_effect_summary.get_parsed_text()
 
 
 static func _pulse_identity_card(host, hovering: bool) -> void:
@@ -392,19 +398,11 @@ static func _tier_statements(tiers: Array, index: int) -> PackedStringArray:
 	return PackedStringArray()
 
 
-## 档位说明本身带「威望Ⅱ：该家族分支所在的本地块会持续获得以下效果：…」。
-## 列表已经有状态列，这里把「威望Ⅹ：」和每条重复的上下文一起省掉，只留效果本身。
+## Keep trigger, costs and duration intact, including on unpromoted branches.
 static func _tier_sentence(statements: PackedStringArray, level: int) -> String:
-	if statements.is_empty():
-		return ""
-	var index := clampi(level, 1, statements.size()) - 1
-	var text := String(statements[index]).strip_edges()
-	# 同一句传两份：共享上下文一致时 founding_effect_rows 会把它从正文里剥掉。
-	var parsed := FamilyBuffCopy.founding_effect_rows(PackedStringArray([text, text]))
-	var parsed_rows: Array = parsed.get("rows", [])
-	var body := String(parsed_rows[0].get("body", "")).strip_edges() \
-		if not parsed_rows.is_empty() else ""
-	return body if not body.is_empty() else text
+	if statements.is_empty(): return ""
+	return preload("res://scripts/family/family_build_copy.gd").effect_text(
+		{"prestige_descriptions":statements}, clampi(level, 1, statements.size()))
 
 
 static func _tier_with_prefix(sentence: String) -> String:
