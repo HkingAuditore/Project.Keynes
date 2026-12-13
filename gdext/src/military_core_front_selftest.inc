@@ -179,6 +179,35 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
             book.run_movement(sim.dg);
         }
         ST_CHECK(book._armies.cell[unit] == a, "staffed corps arrives on forecast day");
+        // A published boundary moves to a different side of the same cell.
+        // Planning against yesterday's edges used to report CONTACT_LOST on
+        // every day, even while the published front stayed continuously active.
+        for (bool fighting : {false, true}) {
+            auto moved = book;
+            auto next = sim.dg;
+            const int replacement = t.neighbors[a * 6 + 5];
+            next.cell_owner_slot[b] = next.cell_owner_slot[middle] = next.cell_owner_slot[far] = -1;
+            next.cell_owner_slot[replacement] = 1;
+            next.day = 2;
+            moved._fronts[0].orders[0] = 2;
+            moved._armies.supply_ratio_q16[unit] = moved._armies.ration_ratio_q16[unit] = MILITARY_Q16;
+            moved._armies.organization_q16[unit] = moved._armies.morale_q16[unit] = MILITARY_Q16;
+            if (fighting) {
+                moved.open_engagement(a, b, unit, 1);
+                moved._engagements.back().progress_q16 = MILITARY_Q16 - 1;
+            }
+            const auto before_move = moved.encode();
+            auto cold = moved;
+            ST_CHECK(cold.restore(before_move.data(), before_move.size(), sim.error), "restore before contact moves");
+            std::vector<MilitaryIntent> handoff, resumed;
+            ST_CHECK(moved.step_day(2, next, {}, handoff, sim.error), "moving contact day");
+            ST_CHECK(cold.step_day(2, next, {}, resumed, sim.error) && cold.encode() == moved.encode(),
+                "moving contact has the same cold successor and full state");
+            ST_CHECK(moved._corps[0].front == id && moved._fronts[0].last_contact == 2 &&
+                moved._corps[0].activity == CORPS_ADVANCING && moved._armies.target_cell[unit] == replacement &&
+                moved.controller_of(b) < 0 && (!fighting || !moved._engagements.front().active),
+                "move the order with today's contact; never occupy the abandoned edge");
+        }
         std::vector<MilitaryIntent> consumption;
         book.run_consumption(sim.dg, consumption);
         ST_CHECK(book._fronts[0].supply[0][MILITARY_SUPPLY_RATION].daily_need == predicted_food,

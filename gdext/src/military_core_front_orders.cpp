@@ -55,7 +55,7 @@ MilitaryCore::Approach MilitaryCore::front_approach(const MilitaryFront &line, c
     return result;
 }
 
-// Execute yesterday's contact against today's committed ownership. A corps
+// Execute inherited orders against today's committed contact. A corps
 // never uses a hostile tile as a shortcut to a friendly rendezvous. Only the
 // last, adjacent step of an explicitly advancing order may open combat.
 void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldDigest &d) {
@@ -124,8 +124,11 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
         if (a.engagement[s] >= 0) {
             const auto index = a.engagement[s];
             const auto &e = _engagements[index];
+            const int far = cell == e.cell_a ? e.cell_b : e.cell_a;
             if (e.attacker_slot == s && (returning || !order || !front || e.war_id != front->war ||
-                front->last_contact < d.day - 1)) close_engagement(index);
+                front->last_contact < d.day - 1 || e.attacker_side_cell != cell ||
+                !std::binary_search(contacts.begin(), contacts.end(), std::make_pair(cell, far))))
+                close_engagement(index);
             else { report(CORPS_ENGAGED); continue; }
         }
         if (!returning && !front) { stop(a, s); continue; }

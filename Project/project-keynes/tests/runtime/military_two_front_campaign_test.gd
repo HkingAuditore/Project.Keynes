@@ -33,6 +33,11 @@ var _updated_after_control := false
 var _loss_day := {}
 var _replaced := false
 var _dual_days := 0
+var _engaged_days := 0
+var _longest_contact := 0
+var _peak_progress := 0
+var _north_blockers := {}
+var _north_activity := {}
 var _lift_day := 0
 var _lift_class := -1
 var _stations_before := 0
@@ -201,6 +206,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("northern lift shortage leads to a settled station and matching front dispatch",
 		_lift_day > 0 and _settled_builds.has(_lift_day + 1) and _north_dispatch_day > _lift_day)
 	_expect("north reports a lift-only deficit, then actual delivery after construction", _lift_day > 0 and _restored_supply)
+	print("E2E01 north engaged_days=", _engaged_days, " longest=", _longest_contact,
+		" peak_q16=", _peak_progress, " corps_days=", _north_activity, " blockers=", _north_blockers)
 	print("E2E01 dual_days=", _dual_days, " control=", _control_day, " losses=", _loss_day,
 		" replaced=", _replaced, " lift=", _lift_day, " north_dispatch=", _north_dispatch_day, " restored=", _restored_supply, " discharged=", _discharged)
 	return {}
@@ -262,6 +269,18 @@ func _deploy(s: Border, frame: Dictionary) -> bool:
 
 
 func _observe_campaign(s: Border, frame: Dictionary, day: int) -> void:
+	var engaged := false
+	for contact in frame.engagements:
+		if contact.war_id != _wars[0]: continue
+		engaged = true
+		_longest_contact = maxi(_longest_contact, day - contact.start_day + 1)
+		_peak_progress = maxi(_peak_progress, contact.progress_q16)
+	if engaged: _engaged_days += 1
+	for i in 2:
+		var activity: int = frame.corps[i].activity
+		_north_activity[activity] = _north_activity.get(activity, 0) + 1
+		for blocker in frame.corps[i].order_blockers:
+			_north_blockers[blocker.reason] = _north_blockers.get(blocker.reason, 0) + 1
 	var covered := 0
 	for line in frame.fronts:
 		var side := _fronts.find(line.front_id)

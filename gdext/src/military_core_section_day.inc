@@ -155,6 +155,16 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     lap(4);
     run_training(view);
     lap(5);
+    // A sealed order names the published front, not a particular hex. Resolve
+    // the successor after command application but before spending movement.
+    // The usual post-battle sync still picks up same-day control changes.
+    // Restores invalidate the geometry cache. Grace expiry must happen at
+    // the same stage on a live day even if no other ownership changed.
+    if (!_fronts.empty() && (_front_recompute || std::any_of(_fronts.begin(), _fronts.end(),
+            [day](const auto &f) { return f.last_contact < day - 1; }))) {
+        const bool fighting = std::any_of(_wars.begin(), _wars.end(), [](const auto &war) { return war.active; });
+        sync_fronts(view, fighting);
+    }
     run_corps_reinforcement(view);
     intents.insert(intents.end(), _lane_intents.begin(), _lane_intents.end());
     _lane_intents.clear();
