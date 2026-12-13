@@ -400,30 +400,11 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
                     target_cells.push_back(family_influences().cell[branch]);
             }
             for (int32_t target_cell : target_cells) {
-                uint64_t identity = trace_hash_mix(1469598103934665603ULL,
-                    branch_stable_id);
-                identity = trace_hash_mix(identity, static_cast<uint32_t>(
-                    family_influences().cell[branch]));
-                identity = trace_hash_mix(identity, static_cast<uint32_t>(
-                    std::max(0, target_cell)));
-                uint64_t definition_hash = 1469598103934665603ULL;
-                for (unsigned char ch : item.first)
-                    definition_hash = trace_hash_mix(definition_hash, ch);
-                identity = trace_hash_mix(identity, definition_hash);
-                const int64_t instance_id = static_cast<int64_t>(identity &
-                    0x7fffffffffffffffULL);
+                const int64_t instance_id = shaped_effect_instance_id(item.first, target_cell);
                 uint64_t target_handle = base_target_handle;
                 uint32_t target_generation = base_target_generation;
-                // Every fan-out kind (6 and above) creates one instance per
-                // resolved cell, so each instance must carry its own cell
-                // handle. The old 6/7 test meant kinds 8..11 fanned out into N
-                // instances that all still pointed at the anchor, which made
-                // "component" and "within N" behave as N copies of one cell.
-                // No shipped family program uses 8..12 (family_official_buffs
-                // only declares 0/2/3/5/6), so widening this cannot move an
-                // existing family number.
-                if (metadata.target_selector_kind >=
-                    EffectRuntime::SELECTOR_NEIGHBORS_R1) {
+                // Fan-out binds one instance per resolved cell, never N copies of the anchor.
+                if (metadata.target_selector_kind >= CAP_SELECTOR_NEIGHBORS_R1) {
                     if (target_cell < 0 || target_cell >= _cell_count.get()) continue;
                     target_handle = static_cast<uint64_t>(target_cell);
                     target_generation = 1;
@@ -575,9 +556,9 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
                 family_effect_id_for_key(key), level);
             const bool event_once = metadata.lifecycle == 2;
             const int32_t source_cell = family_influences().cell[branch];
+            const bool fanout = metadata.target_selector_kind >= CAP_SELECTOR_NEIGHBORS_R1;
             std::vector<int32_t> target_cells;
-            if (!submit_changes &&
-                metadata.target_selector_kind >= CAP_SELECTOR_NEIGHBORS_R1) {
+            if (!submit_changes && fanout) {
                 const int32_t total_cells = std::max(0, _cell_count.get());
                 target_cells.resize(static_cast<size_t>(total_cells));
                 std::iota(target_cells.begin(), target_cells.end(), 0);
@@ -591,15 +572,12 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
             for (int32_t target_cell : target_cells) {
                 uint64_t target_handle = base_target_handle;
                 uint32_t target_generation = base_target_generation;
-                if (metadata.target_selector_kind >=
-                    EffectRuntime::SELECTOR_NEIGHBORS_R1) {
+                if (fanout) {
                     if (target_cell < 0 || target_cell >= _cell_count.get()) continue;
                     target_handle = static_cast<uint64_t>(target_cell);
                     target_generation = 1;
                 }
-                const int64_t instance_id =
-                    metadata.target_selector_kind >=
-                        EffectRuntime::SELECTOR_NEIGHBORS_R1
+                const int64_t instance_id = fanout
                     ? shaped_effect_instance_id(key, target_cell)
                     : stable_effect_instance_id(key);
                 if (!submit_changes) {
