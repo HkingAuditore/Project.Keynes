@@ -563,6 +563,7 @@ func armies_at_cell(cell: int) -> Array:
 		if int(_feed.army_visible[row]) == 0:
 			continue
 		out.append({
+			"published_day": _feed.published_day, "published_revision": _feed.published_revision,
 			"handle": int(_feed.army_handle[row]),
 			"owner_slot": int(_feed.army_owner[row]),
 			"headcount": int(_feed.army_headcount[row]),
@@ -733,6 +734,7 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 	var focus_cell := int(cells[cells.size() / 2])
 	return {
 		"ok": true,
+		"published_day": _feed.published_day, "published_revision": _feed.published_revision,
 		"front_id": front_id,
 		"war_id": int(_feed.front_wars[focus_index]) if has_identity else -1,
 		"edge_key": int(edge_key),

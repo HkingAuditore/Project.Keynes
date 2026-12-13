@@ -45,7 +45,9 @@ Dictionary DCWorldExt::preview_military_path(int64_t army, int64_t cell) {
 
 Dictionary DCWorldExt::evaluate_military_peace(int64_t war_id, int64_t proposer,
                                                const Array &terms) const {
-    const auto frame = read_military_core();
+    if (!_military) return military_unavailable();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    const auto *frame = inspection.core;
     if (!frame) return military_unavailable();
     std::vector<int32_t> ints;
     std::vector<int64_t> longs;
@@ -59,6 +61,7 @@ Dictionary DCWorldExt::evaluate_military_peace(int64_t war_id, int64_t proposer,
     const MilitaryPeaceEvaluation evaluation = frame->evaluate_peace(
         static_cast<int32_t>(war_id), static_cast<uint64_t>(proposer), ints, longs);
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = evaluation.valid;
     out["reason"] = String(evaluation.reason.c_str());
     out["price"] = static_cast<double>(evaluation.price_q16) / static_cast<double>(MILITARY_Q);

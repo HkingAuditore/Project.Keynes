@@ -380,6 +380,7 @@ func military_front_probe(host) -> Dictionary:
 			or not snapshot.get("available", true) or not snapshot.has("front_edges"):
 		return {"ok": false, "keys": PackedInt32Array(), "progress": PackedByteArray()}
 	return {"ok": true,
+		"published_day": snapshot.get("published_day"), "published_revision": snapshot.get("published_revision"),
 		"keys": (snapshot as Dictionary).get("front_edges", PackedInt32Array()),
 		"progress": (snapshot as Dictionary).get("front_progress", PackedByteArray())}
 

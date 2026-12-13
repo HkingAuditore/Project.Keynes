@@ -372,7 +372,7 @@ static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -
 	if kind == "army" and cell < 0 and host._player_controller.has_method("military_army_cell"):
 		cell = int(host._player_controller.call("military_army_cell", id))
 	var payload = host._military_dossier_payload(kind, id, cell)
-	if payload.is_empty():
+	if payload.is_empty() or payload.get("frame_pending", false):
 		return false
 	# 重选同一支部队保留档案、滚动位置和选点草稿；关闭交给 × / Esc。
 	if host._right_panel.military_dossier_open() \
@@ -446,6 +446,8 @@ static func _military_dossier_payload(host, kind: String, id: int, cell: int = -
 		var sector: Dictionary = host._player_controller.call("military_front_sector", id)
 		if sector.is_empty():
 			return {}
+		if not vm.same_frame(sector):
+			return {"frame_pending": true}
 		return vm.front_dossier(sector)
 	return {}
 
@@ -483,6 +485,8 @@ static func _refresh_military_dossier(host, force: bool = false) -> void:
 		String(host._military_dossier_context.get("kind", "")),
 		int(host._military_dossier_context.get("id", 0)),
 		int(host._military_dossier_context.get("cell", -1)))
+	if payload.get("frame_pending", false):
+		return # Keep the previous whole dossier until the map catches up.
 	if payload.is_empty():
 		host.close_military_dossier()
 		return

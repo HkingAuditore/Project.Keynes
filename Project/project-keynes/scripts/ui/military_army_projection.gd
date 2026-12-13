@@ -74,9 +74,9 @@ static func army_warnings(owner: MilitaryViewModel, army: Dictionary) -> Array:
 ## `prefetched` lets the dossier page skip a second facade.army() round trip.
 static func army_detail(owner: MilitaryViewModel, army: Dictionary, prefetched: Dictionary = {}) -> Dictionary:
 	var detail := prefetched if not prefetched.is_empty() else army
-	if prefetched.is_empty() and owner._facade != null and owner._facade.has_method("army"):
-		var fetched = owner._facade.call("army", int(army.get("handle", 0)))
-		if fetched is Dictionary and bool(fetched.get("ok", false)):
+	if prefetched.is_empty():
+		var fetched := owner._dossier_army(int(army.get("handle", 0)))
+		if not fetched.is_empty():
 			detail = fetched
 	var lots: Array = []
 	var heads := maxf(1.0, float(detail.get("headcount", 0)))

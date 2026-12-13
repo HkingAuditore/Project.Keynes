@@ -146,7 +146,7 @@ func peace_model(war_id: int, draft: Dictionary) -> Dictionary:
 	var terms := peace_terms(draft)
 	return {
 		"ok": true,
-		"day": int(_model.get("current_day", -1)),
+		"day": _vm.published_day(),
 		"war": card,
 		"enemy_slot": enemy_slot,
 		"situation": _situation(card, cession, enemy_owned),
@@ -320,6 +320,9 @@ func _evaluate(war_id: int, war_score: float, terms: Array) -> Dictionary:
 	var facade = _vm.facade()
 	if facade != null and facade.has_method("evaluate_peace"):
 		var native = facade.call("evaluate_peace", war_id, _vm.country_handle(), terms)
+		if _vm.snapshot().has("published_day") and (not native is Dictionary or not _vm.same_frame(native)
+				or not bool(native.get("ok", false))):
+			return {"ok": false, "reason": "当前战况下无法评估，请刷新议和条件。", "band": -1}
 		if native is Dictionary and bool((native as Dictionary).get("ok", false)):
 			var data: Dictionary = native
 			var band := BAND_NAMES.find(String(data.get("band", "low")))

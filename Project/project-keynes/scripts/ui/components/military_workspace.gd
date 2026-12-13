@@ -40,6 +40,7 @@ var _narrow := false
 var _player_controller = null
 var _last_refresh_ms := -LIVE_REFRESH_INTERVAL_MSEC
 var _refresh_pending := false
+var _pending_model: Dictionary = {}
 var _refresh_timer: Timer
 var _scroll_by_chapter: Dictionary = {}
 var _signatures: Dictionary = {}
@@ -335,24 +336,23 @@ func _size_chapter_nav() -> void:
 # ── shell API (CountryPanel) ────────────────────────────────────────────
 
 func set_model(model: Dictionary) -> void:
-	_model = model if model != null else {}
-	_vm.configure(_model)
-	_last_refresh_ms = Time.get_ticks_msec()
+	_pending_model = model if model != null else {}
+	_refresh_pending = true
 	_signatures.clear()
-	_refresh_now()
+	_flush_pending_refresh()
 
 
 func refresh_model(model: Dictionary) -> void:
-	_model = model if model != null else {}
-	_vm.configure(_model)
-	var now := Time.get_ticks_msec()
-	if now - _last_refresh_ms < LIVE_REFRESH_INTERVAL_MSEC:
-		if not _refresh_pending:
-			_refresh_pending = true
-			_refresh_timer.start(float(LIVE_REFRESH_INTERVAL_MSEC - (now - _last_refresh_ms)) / 1000.0)
+	# Coalesce complete publications. Event handlers keep using the model that
+	# produced the visible widgets until the next draw or chapter change.
+	_pending_model = model if model != null else {}
+	_refresh_pending = true
+	var elapsed := Time.get_ticks_msec() - _last_refresh_ms
+	if elapsed < LIVE_REFRESH_INTERVAL_MSEC and _refresh_timer != null:
+		if _refresh_timer.is_stopped():
+			_refresh_timer.start(float(LIVE_REFRESH_INTERVAL_MSEC - elapsed) / 1000.0)
 		return
-	_last_refresh_ms = now
-	_refresh_now()
+	_flush_pending_refresh()
 
 
 func set_compact(compact: bool) -> void:
@@ -487,12 +487,18 @@ func open_peace_for(war_id: int) -> void:
 func _flush_pending_refresh() -> void:
 	if not _refresh_pending:
 		return
-	_refresh_pending = false
-	_last_refresh_ms = Time.get_ticks_msec()
 	_refresh_now()
 
 
 func _refresh_now() -> void:
+	if _refresh_pending:
+		if _refresh_timer != null:
+			_refresh_timer.stop()
+		_refresh_pending = false
+		_last_refresh_ms = Time.get_ticks_msec()
+		_model = _pending_model
+		_pending_model = {}
+		_vm.configure(_model)
 	if not is_node_ready():
 		return
 	_apply_layout()
@@ -633,6 +639,7 @@ func _changed(key: String, value) -> bool:
 # ── overview ────────────────────────────────────────────────────────────
 
 func _inspect_alert(country: int, war: int, front: int, code: String) -> void:
+	_flush_pending_refresh() # Revalidate the clicked identity against the newest alert list.
 	_alerts.route(self, country, war, front, code)
 
 

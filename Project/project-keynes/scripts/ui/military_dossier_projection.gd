@@ -6,11 +6,7 @@ extends RefCounted
 static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary:
 	if handle == 0:
 		return {"ok": false, "reason": "military_army_unknown"}
-	var detail: Dictionary = {}
-	if host._facade != null and host._facade.has_method("army"):
-		var fetched = host._facade.call("army", handle)
-		if fetched is Dictionary and bool((fetched as Dictionary).get("ok", false)):
-			detail = fetched
+	var detail: Dictionary = host._dossier_army(handle)
 	if detail.is_empty():
 		return {"ok": false, "reason": "military_army_unknown"}
 	var info = host.army_detail(detail, detail)
@@ -76,7 +72,7 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 	for raw in same_cell:
 		var other = host._as_dict(raw)
 		var other_handle = int(other.get("handle", 0))
-		if other_handle == 0 or other_handle == handle:
+		if other_handle == 0 or other_handle == handle or not host.same_frame(other):
 			continue
 		same_rows.append({
 			"id": other_handle,
@@ -173,7 +169,7 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 
 
 static func front_dossier(host, sector: Dictionary) -> Dictionary:
-	if not bool(sector.get("ok", false)):
+	if not bool(sector.get("ok", false)) or not host.same_frame(sector):
 		return {}
 	var player_slot = int(sector.get("player_slot", -1))
 	var edge_key = int(sector.get("edge_key", -1))
@@ -316,7 +312,7 @@ static func _dossier_army(host, handle: int) -> Dictionary:
 	var detail: Dictionary = {}
 	if host._facade != null and host._facade.has_method("army"):
 		var fetched = host._facade.call("army", handle)
-		if fetched is Dictionary and bool((fetched as Dictionary).get("ok", false)):
+		if fetched is Dictionary and bool(fetched.get("ok", false)) and host.same_frame(fetched):
 			detail = fetched
 	if host._dossier_army_cache.size() < 64:
 		host._dossier_army_cache[handle] = detail

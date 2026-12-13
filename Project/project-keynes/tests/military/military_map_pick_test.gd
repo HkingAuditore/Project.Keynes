@@ -276,6 +276,13 @@ func _test_front_source() -> void:
 		"malformed snapshot is not silently replaced by another frame")
 
 
+	snap.clear()
+	snap.merge({"published_day": 8, "published_revision": 4})
+	probe.reply.merge({"ok": true, "published_day": 9, "published_revision": 4}, true)
+	model.configure(data)
+	_expect(model.front_rows().is_empty() and not model._front_queried, "future map probe is not today's front")
+
+
 func _test_progress_only_update(ext: FakeExt) -> void:
 	var topology: int = _manager._feed.front_snapshot_revision
 	ext.snapshot.front_edge_ids = PackedInt64Array([33, 34])
@@ -283,6 +290,8 @@ func _test_progress_only_update(ext: FakeExt) -> void:
 	ext.snapshot.front_side_a = PackedInt32Array([1, 2])
 	ext.snapshot.front_side_b = PackedInt32Array([4, 1])
 	ext.snapshot.revision = 2
+	ext.snapshot.published_day = 8
+	ext.snapshot.published_revision = 4
 	ext.snapshot.front_progress = PackedByteArray([192, 255])
 	ext.snapshot.engagements.progress_q16 = PackedInt32Array([49152])
 	ext.snapshot.engagements.attacker_slot = PackedInt32Array([1])
@@ -297,6 +306,11 @@ func _test_progress_only_update(ext: FakeExt) -> void:
 		and sector.owners == PackedInt32Array([1, 4]), "explicit controllers override sovereignty and isolate other wars")
 	_expect(_manager.front_layer._side_a[0] == 1 and _manager.front_layer._side_b[0] == 4,
 		"ribbon uses the actual attacker on unchanged geometry")
+	_expect(sector.get("published_day") == 8 and sector.get("published_revision") == 4,
+		"map sector carries the publication identity, not the selection revision")
+	model.configure({"military": {"snapshot": {"published_day": 9, "published_revision": 4}}})
+	_expect(model.front_dossier(sector).is_empty(), "a stale sector cannot enter a new dossier")
+	model.configure({"military": {"snapshot": {"published_day": 8, "published_revision": 4}}})
 	var report := model.front_dossier(sector)
 	_expect(not String(report.front.footnote).contains("推进"), "enemy attack is not friendly advance")
 	ext.snapshot.revision = 3

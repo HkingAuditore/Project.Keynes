@@ -143,7 +143,7 @@ static func front_rows(owner: MilitaryViewModel, war_id: int = -1) -> Array:
 	if not owner._snapshot.has("front_edge_keys") and owner._player_controller != null \
 			and owner._player_controller.has_method("military_front_probe"):
 		var probe = owner._player_controller.call("military_front_probe")
-		if not probe is Dictionary or probe.get("ok") != true:
+		if not probe is Dictionary or probe.get("ok") != true or not owner.same_frame(probe):
 			return []
 		keys = probe.get("keys")
 		progress = probe.get("progress", PackedByteArray())
@@ -449,6 +449,8 @@ static func ceded_cells(owner: MilitaryViewModel, war: Dictionary, checked: Dict
 	# 问一次军事 facade：否则议和窗口的割地候选永远是空的。
 	if control.is_empty() and owner._facade != null and owner._facade.has_method("control_snapshot"):
 		control = MilitaryViewModel._as_dict(owner._facade.call("control_snapshot"))
+		if not owner.same_frame(control):
+			control = {}
 	var cells = control.get("cells", PackedInt32Array())
 	var slots = control.get("controller_slots", PackedInt32Array())
 	if not (cells is PackedInt32Array) or not (slots is PackedInt32Array) \
@@ -515,6 +517,8 @@ static func evaluate_peace(owner: MilitaryViewModel, war_id: int, war_score: flo
 		return {"ok": true, "price": 0.0, "band": -1}
 	if owner._facade != null and owner._facade.has_method("evaluate_peace"):
 		var result = owner._facade.call("evaluate_peace", war_id, owner._country_handle, terms)
+		if owner.snapshot().has("published_day") and (not result is Dictionary or not owner.same_frame(result) or not result.has("price")):
+			return {"ok": false, "reason": "战况已更新，请刷新议和条件。", "band": -1}
 		if result is Dictionary and result.has("price"):
 			var band := ["low", "mid", "high"].find(String(result.get("band", "low")))
 			return {"ok": bool(result.get("ok", false)), "price": float(result.price),

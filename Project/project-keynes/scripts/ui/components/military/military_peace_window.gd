@@ -522,7 +522,10 @@ func _fill_readout(data: Dictionary) -> void:
 	var band := int(terms.get("band", -1))
 	var estimated := bool(terms.get("estimated", false))
 	_terms_price.text = "条款总价 %s 分%s" % [_compact(price), "（估算）" if estimated else ""]
-	if estimated:
+	if not bool(terms.get("ok", true)):
+		_terms_price.text = "条款暂未估价"
+		_footer_readout.text = ""
+	elif estimated:
 		_footer_readout.text = "意愿为本地估算"
 	elif float(terms.get("willing", -1.0)) >= 0.0:
 		var willing_v := float(terms.get("willing", 0.0))
@@ -570,6 +573,9 @@ func _blocked_reason() -> String:
 		return "没有选中的战争。"
 	if not _data.is_empty() and not bool(_data.get("ok", true)):
 		return String(_data.get("reason", "该战争已经结束。"))
+	var terms: Dictionary = _data.get("terms", {})
+	if not bool(terms.get("ok", true)):
+		return String(terms.get("reason", "条款暂未估价。"))
 	var day := _current_day()
 	if _submitted_day >= 0 and day <= _submitted_day:
 		return "今日已递交，次日答复。"
@@ -709,7 +715,7 @@ func _set_status(text: String, danger: bool) -> void:
 
 
 func _current_day() -> int:
-	return int(_model.get("current_day", -1))
+	return int(_data.get("day", _model.get("current_day", -1)))
 
 
 static func _compact(value: float) -> String:

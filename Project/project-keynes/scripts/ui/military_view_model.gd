@@ -133,12 +133,13 @@ func configure(model: Dictionary) -> void:
 	var section: Dictionary = _as_dict(_model.get("military", null))
 	_facade = section.get("facade", null)
 	_country_handle = int(section.get("country_handle", _model.get("country_handle", 0)))
-	_day = int(_model.get("current_day", -1))
 	_available = bool(section.get("available", false))
 	_reason = String(section.get("reason", ""))
 	_snapshot = _as_dict(section.get("snapshot", null))
+	_day = int(_snapshot.get("published_day", _model.get("current_day", -1)))
+	_dossier_army_cache.clear()
 	_catalog = _as_dict(section.get("catalog", null))
-	_armies = _as_array(section.get("armies", null))
+	_armies = _as_array(_snapshot.get("armies", section.get("armies", null)))
 	_generator = section.get("generator", _model.get("generator", null))
 	_map_obj = section.get("map", _model.get("map", null))
 	_player_controller = section.get("player_controller",
@@ -210,6 +211,16 @@ func country_handle() -> int:
 
 func snapshot() -> Dictionary:
 	return _snapshot
+
+
+func published_day() -> int:
+	return _day
+
+
+func same_frame(row: Dictionary) -> bool:
+	if not _snapshot.has("published_day"):
+		return true # Offline fixture without a publication clock.
+	return row.get("published_day") == _day and row.get("published_revision") == _snapshot.get("published_revision")
 
 
 func armies() -> Array:

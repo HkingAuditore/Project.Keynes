@@ -30,6 +30,8 @@ class_name MilitaryRenderFeed
 const MODE_DEFAULT := 0
 
 var revision: int = -1
+var published_day: int = -1
+var published_revision: int = -1
 var control_revision: int = 0
 var front_revision: int = 0
 var day: int = 0
@@ -158,6 +160,9 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 	if not bool(snap.get("ok", true)) or not bool(snap.get("available", true)):
 		ok = false
 		return
+	# Idle days advance the publication clock even when geometry is reused.
+	published_day = int(snap.get("published_day", -1))
+	published_revision = int(snap.get("published_revision", -1))
 	var new_revision := int(snap.get("revision", after_revision))
 	if snap.get("unchanged", false):
 		ok = ok and new_revision == revision and after_revision == revision
