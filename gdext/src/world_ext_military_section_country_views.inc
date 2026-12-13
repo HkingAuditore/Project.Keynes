@@ -70,7 +70,11 @@ Dictionary DCWorldExt::get_military_report() {
 
 Dictionary DCWorldExt::get_military_daily_result() const {
     if (military_executor_active()) {
-        if (const auto published = _military->read()) return published->result.duplicate(true);
+        if (const auto published = _military->read()) {
+            Dictionary daily = published->result.duplicate(false);
+            daily.erase("_declarations");
+            return daily.duplicate(true);
+        }
     }
     return {};
 }
@@ -211,6 +215,10 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     out["ok"] = true;
     out["country"] = static_cast<int64_t>(core->country_handle_for_slot(slot));
     out["country_slot"] = static_cast<int64_t>(slot);
+    if (inspection.published && inspection.published->result.has("_declarations")) {
+        const Dictionary declarations = inspection.published->result["_declarations"];
+        if (int64_t(declarations["country"]) == country) out["declarations"] = declarations.duplicate(true);
+    }
     const auto &daily = core->report();
     const auto receipt = daily.personnel.find(uint64_t(country));
     const bool current = (!inspection.published || daily.day == inspection.published->published_day) &&

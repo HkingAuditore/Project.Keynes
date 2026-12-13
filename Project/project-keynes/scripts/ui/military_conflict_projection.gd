@@ -256,55 +256,60 @@ static func _event_row(owner: MilitaryViewModel, event: Dictionary) -> Dictionar
 	}
 
 
-## ── declare war (neighbouring countries from the live territory map) ─────
+## Eligibility and target identities travel together. Never rebuild a missing
+## action list from the territory mirror, local counts or a second query.
 static func declare_candidates(owner: MilitaryViewModel) -> Array:
+	var snap := owner._snapshot
+	var pub := MilitaryViewModel._as_dict(snap.get("declarations"))
+	if not pub.get("rows") is Array or owner._country_handle == 0 \
+			or snap.get("country") != owner._country_handle:
+		return []
+	for key in ["country", "published_day", "published_revision"]:
+		if not pub.get(key) is int or pub[key] != snap.get(key):
+			return []
 	var rows: Array = []
-	var regions := owner._region_map()
-	var my_slot := int(owner._snapshot.get("country_slot", -1))
-	for slot in regions.keys():
-		if int(slot) == my_slot:
-			continue
-		var region: Dictionary = regions[slot]
-		var handle := owner._handle_for_slot(int(slot))
-		var status := owner._war_status(int(slot))
-		var reason := String(status.reason)
-		# Native core refuses MCMD_WAR_DECLARE when the attacker has zero soldiers.
-		if reason.is_empty() and int(owner._snapshot.get("soldiers", 0)) <= 0:
-			reason = "尚无常备兵力"
-		# A country without a Country handle cannot be addressed by war.declare;
-		# saying so beats sending a command that the runtime rejects.
-		if handle == 0 and reason.is_empty():
-			reason = "暂时无法对这个国家宣战"
-		rows.append({
-			"id": handle if handle != 0 else -1 - int(slot),
-			"slot": int(slot),
-			"handle": handle,
-			"name": owner.country_name(int(slot)),
-			"cells": int(region.cells),
-			"capital": owner._capital_name(handle),
-			"war": bool(status.war),
-			"truce_until": int(status.truce_until),
-			"can_declare": reason.is_empty(),
-			"reason": reason,
-		})
+	var slots := {}
+	var handles := {}
+	for raw in pub.rows:
+		var row := MilitaryViewModel._as_dict(raw)
+		if not row.get("can_declare") is bool or not row.get("reason") is String \
+				or not row.get("war") is bool or not row.get("truce_until") is int \
+				or not row.get("handle") is int or not row.get("slot") is int \
+				or not row.get("cells") is int or not row.get("capital_cell") is int:
+			return []
+		var slot: int = row.slot
+		var handle: int = row.handle
+		var code: String = row.reason
+		if slot < 0 or slots.has(slot) or handle == owner._country_handle \
+				or (handle != 0 and (handles.has(handle) or (handle & 0xffffffff) != slot)) \
+				or (row.can_declare and (handle == 0 or not code.is_empty())) \
+				or (not row.can_declare and code.is_empty()):
+			return []
+		slots[slot] = true
+		handles[handle] = true
+		var label := String(owner._country_names.get(slot, ""))
+		if label.is_empty():
+			label = CountryMapQuery.country_name(owner._country_facade(), handle)
+		var display := row.duplicate()
+		display.id = handle if handle != 0 else -1 - slot
+		display.name = label if not label.is_empty() else "未命名国家"
+		display.capital = owner.cell_name(row.capital_cell) if row.capital_cell >= 0 else ""
+		display.reason_code = code
+		match code:
+			"war_already_active": display.reason = "正在交战"
+			"war_truce_active": display.reason = "停战至%s" % WorldClock.date_text_for_day(row.truce_until)
+			"war_no_soldiers": display.reason = "尚无常备兵力"
+			"war_bad_opponent": display.reason = "暂时无法对这个国家宣战"
+		rows.append(display)
 	rows.sort_custom(func(a, b):
-		if bool(a.can_declare) != bool(b.can_declare):
-			return bool(a.can_declare)
-		return int(a.cells) > int(b.cells))
+		if a.can_declare != b.can_declare:
+			return a.can_declare
+		return a.cells > b.cells if a.cells != b.cells else a.slot < b.slot)
 	return rows
 
 
-## slot -> {cells}: how many cells of each foreign country touch the player's
-## territory. 1 = one hex ring, 2 = inside the widest command radius.
 static func _region_map(owner: MilitaryViewModel) -> Dictionary:
-	var key := "%d" % int(owner._country_handle)
-	if owner._neighbor_cache.has(key):
-		return owner._neighbor_cache[key]
-	var regions := {}
-	if owner._map() != null:
-		regions = owner._scan_regions()
-	owner._neighbor_cache[key] = regions
-	return regions
+	return _scan_regions(owner)
 
 
 ## 会话地图：模型显式给的优先，其次 fixture 的 `current_map()`。
@@ -314,42 +319,11 @@ static func _map(owner: MilitaryViewModel):
 	return CountryMapQuery.map_of(owner._generator)
 
 
-## Neighbour scan over the territory mirror. Returns {} when the session does not
-## expose a map (fixture/offline mount). The owner array comes from
-## `CountryMapQuery`, i.e. `MapData.country_slot_arr` first — the same mirror the
-## borders and the fog are solved from.
+## Legacy view-model accessors read the same publication, not a second map.
 static func _scan_regions(owner: MilitaryViewModel) -> Dictionary:
 	var regions := {}
-	var owners := CountryMapQuery.owner_map(owner._generator, owner._model, owner._map())
-	var neighbors := CountryMapQuery.neighbors_of(owner._generator, owner._map())
-	if owners.is_empty() or neighbors.size() < owners.size() * 6:
-		return regions
-	var my_slot := owner._player_slot()
-	var frontier: Array = []
-	for cell in range(owners.size()):
-		if int(owners[cell]) == my_slot:
-			frontier.append(cell)
-	var seen := PackedByteArray()
-	seen.resize(owners.size())
-	# Ring 1 is real adjacency; ring 2 exists only so the radius picker can show
-	# targets it would reach. `adjoining` keeps the two apart.
-	for ring in range(1, 3):
-		var next: Array = []
-		for cell in frontier:
-			for offset_value in owner._neighbor_offsets(neighbors, int(cell)):
-				var neighbor := int(cell) + int(offset_value)
-				if neighbor < 0 or neighbor >= owners.size() or int(seen[neighbor]) != 0:
-					continue
-				seen[neighbor] = 1
-				next.append(neighbor)
-				var slot := int(owners[neighbor])
-				if slot < 0 or slot == my_slot:
-					continue
-				var entry: Dictionary = regions.get(slot, {"cells": 0, "adjoining": false})
-				entry.cells = int(entry.cells) + 1
-				entry.adjoining = bool(entry.adjoining) or ring == 1
-				regions[slot] = entry
-		frontier = next
+	for row in declare_candidates(owner):
+		regions[row.slot] = {"cells": row.cells, "adjoining": row.get("adjoining", false)}
 	return regions
 
 
@@ -367,26 +341,11 @@ static func _neighbor_offsets(owner: MilitaryViewModel, neighbors: PackedInt32Ar
 	return offsets
 
 
-## A war with this country blocks a declaration until the truce expires.
 static func _war_status(owner: MilitaryViewModel, slot: int) -> Dictionary:
-	for war in MilitaryViewModel._as_array(owner._snapshot.get("wars", null)):
-		var row := MilitaryViewModel._as_dict(war)
-		if int(row.get("attacker_slot", -1)) == slot \
-				or int(row.get("defender_slot", -1)) == slot:
-			return {"war": true, "truce_until": -1, "reason": "正在交战"}
-	var truces := MilitaryViewModel._as_dict(owner._snapshot.get("truces", null))
-	if not truces.is_empty():
-		var until_snap := int(truces.get(slot, truces.get(str(slot), -1)))
-		if until_snap > owner._day:
-			return {"war": false, "truce_until": until_snap,
-				"reason": "停战至%s" % WorldClock.date_text_for_day(until_snap)}
-	if owner._player_controller != null and owner._player_controller.has_method("military_truce_until"):
-		var until := int(owner._player_controller.call("military_truce_until", slot))
-		if until > owner._day:
-			return {"war": false, "truce_until": until,
-				"reason": "停战至%s" % WorldClock.date_text_for_day(until)}
-	return {"war": false, "truce_until": -1, "reason": ""}
-
+	for row in declare_candidates(owner):
+		if row.slot == slot:
+			return row
+	return {"war": false, "truce_until": -1, "can_declare": false, "reason": "宣战资格暂不可用"}
 
 
 static func _handle_for_slot(owner: MilitaryViewModel, slot: int) -> int:

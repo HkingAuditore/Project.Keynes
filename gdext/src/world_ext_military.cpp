@@ -85,6 +85,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -145,6 +146,8 @@ void NativeMilitaryRuntime::prepare_exploration(int32_t player_slot,
     core().set_exploration_view(player_slot, explored.data(), explored.size(), day, revision);
 }
 
+#include "world_ext_military_section_declarations.inc"
+
 std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::prepare_frame(
         godot::Dictionary report) const {
     auto frame = std::make_shared<Published>();
@@ -159,11 +162,11 @@ std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::p
     // Skip days still have a committed calendar day. Do not substitute the
     // previous expensive step, or sample Country on the UI thread later.
     frame->published_day = static_cast<int64_t>(report.get("day_index", _military_last_step_day));
+    CountryEconomySnapshot initial;
     if (country_state) {
         frame->owner_slots = country_state->cell_country_slot;
     } else if (_country_runtime) {
         // Initial attachment precedes the first executor stage.
-        CountryEconomySnapshot initial;
         if (country_api::copy_economy_snapshot(*_country_runtime, initial))
             frame->owner_slots = std::move(initial.cell_country_slot);
     }
@@ -189,7 +192,9 @@ std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::p
             frame->lane_funds[index] = economy_api::military_army_funds(*_economy_runtime, handle);
         }
     }
-    frame->result = std::move(report);
+    // Dictionary copies alias last_result. Keep observer-only data private to this publication.
+    frame->result = report.duplicate(false);
+    military_publish_declarations(*frame, country_state, initial);
     return frame;
 }
 
