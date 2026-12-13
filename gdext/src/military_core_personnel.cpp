@@ -28,19 +28,9 @@ void MilitaryCore::update_force_targets(const MilitaryWorldDigest &digest) {
         const int64_t wage = p.wage_mode == 1
                                  ? p.wage_absolute
                                  : mul_div(living, stat_q16(digest, s, MSTAT_WAGE), MILITARY_Q16);
-        int64_t upkeep_total = 0;
-        for (const MilitaryCellState &st : _cell_states) {
-            for (int32_t tier = 0; tier < 8; ++tier) {
-                if (st.barracks_count[tier] <= 0) continue;
-                for (const MilitaryStateBuilding &b : _catalog.state_buildings) {
-                    if (b.role == (uint8_t)MILITARY_STATE_BARRACKS && (int32_t)b.tier == tier) {
-                        upkeep_total += (int64_t)st.barracks_count[tier] * b.upkeep_per_day;
-                        break;
-                    }
-                }
-            }
-        }
-        const int64_t upkeep_per_head = heads > 0 ? upkeep_total / heads : 0;
+        // Repairs are physical purchases. The retired nominal building charge
+        // is neither a cash flow nor country-scoped; use settled receipts only.
+        const int64_t upkeep_per_head = heads > 0 ? (p.spend_upkeep_30 / 30) / heads : 0;
         const int64_t procurement_per_head = p.spend_procurement_30 > 0
                                                  ? (p.spend_procurement_30 / 30) / std::max<int64_t>(heads, 1)
                                                  : 0;
