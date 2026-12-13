@@ -819,6 +819,10 @@ AI 叙事文本只写处境与后果，不写气温/价格/库存/人口/百分�
 定向回归运行 `tests/economy/economy_fiscal_history_rolling_test.gd`、
 `tests/ui/hud_status_card_test.gd` 和 `tests/economy/economy_dossier_view_model_test.gd`。
 
+## 军事开局和生产回归
+
+`StarterEconomyPlanner.plan` 和 `StartLocationRoutes` 的候选补储量只在一次同步搜索中有效，所有提前返回都要恢复调用前的覆盖表。冷载必须复现原来的首都和国家句柄；不得以回落到另一个国家来“修复”绑定。改动后跑 `starter_economy_planner_balance_test`、`gameplay_start_matrix_test` 和 `military_maintenance_conservation_test`。军需生产对照按正式建筑的业主职业建厂，区分满产开局的价格响应和后续生产计划期的实物变化。
+
 ## 军事现金回执与审计
 
 军事 D+1 `SPEND_CASH` 的现有 reserve/collect 适配器是现金中性的：reserve 扣国库，
