@@ -93,8 +93,24 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
     // Arrivals after an edge opened can join it too. Claim idle defenders
     // once, in canonical edge order, before freezing the plan inputs.
     for (const int32_t index : order) {
-        const auto &edge = _engagements[index];
+        auto &edge = _engagements[index];
         if (!army_live(_armies, edge.attacker_slot)) continue;
+        const int origin = edge.attacker_side_cell;
+        if (origin < 0 || size_t(origin) >= _cell_head.size()) continue;
+        // Reassignment changes the army's single membership, not the old
+        // edge's leader field. Keep the old attack only with a real successor.
+        if (_armies.engagement[edge.attacker_slot] != index || _armies.cell[edge.attacker_slot] != origin ||
+            !_armies.cached_headcount[edge.attacker_slot]) {
+            const int owner = _armies.owner_slot[edge.attacker_slot];
+            int successor = -1;
+            for (int slot = _cell_head[origin]; slot >= 0; slot = _armies.next_in_cell[slot]) {
+                if (!_armies.active[slot] || _armies.engagement[slot] != index ||
+                    _armies.owner_slot[slot] != owner || _armies.cached_headcount[slot] <= 0) continue;
+                if (successor < 0 || army_handle(slot) < army_handle(successor)) successor = slot;
+            }
+            if (successor < 0) continue;
+            edge.attacker_slot = successor;
+        }
         const int target = edge.attacker_side_cell == edge.cell_a ? edge.cell_b : edge.cell_a;
         if (target < 0 || size_t(target) >= _cell_head.size()) continue;
         for (int slot = _cell_head[target]; slot >= 0; slot = _armies.next_in_cell[slot]) {
@@ -149,9 +165,12 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             continue;
         }
         const int32_t attacker = _armies.owner_slot[(size_t)e.attacker_slot];
-        const int32_t from_cell = _armies.cell[(size_t)e.attacker_slot];
+        const int32_t from_cell = e.attacker_side_cell;
         const int32_t far_cell = (from_cell == e.cell_a) ? e.cell_b : e.cell_a;
-        plan.far_cell = far_cell;
+        if (size_t(from_cell) >= _cell_head.size() || size_t(far_cell) >= _cell_head.size()) {
+            plans.push_back(plan);
+            continue;
+        }
         const int32_t defender_country = e.defender_slot;
         plan.defender_slot = defender_country;
 
@@ -176,14 +195,14 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             defender_heads += _armies.cached_headcount[(size_t)other];
             // v5: 攻/防科技加成此前从未参与结算（MSTAT_ATTACK/DEFENSE 无读取点）。
             // 每支守军按自己的国家乘一次，避免与 rules.attack_q16 重复相乘。
-            defender_attack += mul_q(
+            defender_attack = add_strength(defender_attack, mul_q(
                 mul_q(mul_q(attack, cohesion),
                       rules.attack_q16),
-                stat_q16(digest, other_owner, MSTAT_ATTACK));
-            defender_defence += mul_q(
+                stat_q16(digest, other_owner, MSTAT_ATTACK)));
+            defender_defence = add_strength(defender_defence, mul_q(
                 mul_q(mul_q(defence, cohesion),
                       rules.defense_q16),
-                stat_q16(digest, other_owner, MSTAT_DEFENSE));
+                stat_q16(digest, other_owner, MSTAT_DEFENSE)));
         }
         // Include ALL allied attacking armies engaged on this edge (from_cell),
         // not only e.attacker_slot, so multi-army attacks actually combine force.
@@ -196,32 +215,28 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             if (!_armies.active[(size_t)a_slot]) continue;
             if (a_slot != e.attacker_slot && _armies.engagement[(size_t)a_slot] != index) continue;
             if (_armies.owner_slot[(size_t)a_slot] != attacker) continue;
+            // As for defenders, cache raw candidate values independently of
+            // membership. Only the current edge can use them in the plan.
+            const auto attack = lot_value(a_slot, true);
+            const auto ignore = fort_ignore_value(a_slot);
+            if (_armies.engagement[a_slot] != index) continue;
             const int32_t a_cohesion = cohesion_q16(_armies, (size_t)a_slot);
             const RuleFactor a_rules =
                 evaluate_rules(*this, digest, a_slot, from_cell, far_cell, attacker, false, false,
                                attacker_connected, e.start_day, digest.day);
             attacker_heads += _armies.cached_headcount[(size_t)a_slot];
-            int64_t contrib = mul_q(lot_value((size_t)a_slot, true), a_cohesion);
+            int64_t contrib = mul_q(attack, a_cohesion);
             contrib = mul_q(contrib, stat_q16(digest, attacker, MSTAT_ATTACK));
             contrib = mul_q(contrib, a_rules.attack_q16);
-            attacker_attack += contrib;
-            best_fort_ignore = std::max(best_fort_ignore, fort_ignore_value((size_t)a_slot));
+            attacker_attack = add_strength(attacker_attack, contrib);
+            best_fort_ignore = std::max(best_fort_ignore, ignore);
             if (a_rules.no_auto_disengage != 0) plan.attacker_no_disengage = 1;
         }
-        // Fallback if e.attacker_slot wasn't linked in _cell_head yet.
-        if (attacker_heads <= 0 && army_live(_armies, e.attacker_slot)) {
-            const int32_t attacker_cohesion = cohesion_q16(_armies, (size_t)e.attacker_slot);
-            attacker_heads = _armies.cached_headcount[(size_t)e.attacker_slot];
-            const RuleFactor attacker_rules =
-                evaluate_rules(*this, digest, e.attacker_slot, from_cell, far_cell, attacker, false,
-                               false, attacker_connected, e.start_day, digest.day);
-            attacker_attack = mul_q(
-                mul_q(mul_q(lot_value((size_t)e.attacker_slot, true), attacker_cohesion),
-                      stat_q16(digest, attacker, MSTAT_ATTACK)),
-                attacker_rules.attack_q16);
-            best_fort_ignore = fort_ignore_value((size_t)e.attacker_slot);
-            plan.attacker_no_disengage = attacker_rules.no_auto_disengage;
+        if (attacker_heads <= 0 || _armies.engagement[e.attacker_slot] != index) {
+            plans.push_back(plan); // No attacker: close in replay, before any effects.
+            continue;
         }
+        plan.far_cell = far_cell;
 
         // Frontage W = frontage(era) * terrain width * frontage stat (sec 11.4).
         int32_t era = 0;
@@ -244,7 +259,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
 
         // T_b = terrain_def * fort^(1-ignore) * river defence bonus.
         const int32_t fort_ignore = best_fort_ignore;
-        const int32_t fort = fort_q16(*this, far_cell);
+        const int64_t fort = fort_q16(*this, far_cell);
         int64_t fort_term = fort;
         if (fort_ignore > 0) {
             fort_term = MILITARY_Q16 + mul_q(fort - MILITARY_Q16, MILITARY_Q16 - fort_ignore);
@@ -260,12 +275,18 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         }
         if (e.war_id >= 0) {
             if (const MilitaryWar *war = find_war_const(e.war_id)) {
-                if (digest.day - war->start_day < kDefenderBonusDays) t_defence += kDefenderBonusQ16;
+                if (digest.day - war->start_day < kDefenderBonusDays) t_defence = add_strength(t_defence, kDefenderBonusQ16);
             }
         }
         const int64_t local = local_defence(*this, digest, far_cell);
-        const int64_t s_attacker = attacker_attack;
-        const int64_t s_defender = mul_q(defender_defence, t_defence) + local;
+        int64_t s_attacker = attacker_attack;
+        int64_t s_defender = add_strength(mul_q(defender_defence, t_defence), local);
+        // Normalize both sides together only when their sum would overflow.
+        // Clamping the denominator alone would inflate both exposure ratios.
+        if (s_attacker > INT64_MAX - s_defender) {
+            s_attacker /= 2;
+            s_defender /= 2;
+        }
         const int64_t p_attacker = attacker_attack / 2;
         const int64_t c_defender = defender_attack / 2;
         if (s_attacker <= 0 && s_defender <= 0) {
@@ -389,7 +410,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         const Plan &plan = plans[pi];
         MilitaryEngagement &e = _engagements[(size_t)plan.index];
         if (!e.active) continue;
-        if (!army_live(_armies, e.attacker_slot)) {
+        if (plan.far_cell < 0 || !army_live(_armies, e.attacker_slot)) {
             close_engagement(plan.index);
             continue;
         }
@@ -412,7 +433,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         record_campaign_losses(e.war_id, out, first_loss);
         for (int32_t a_slot = _cell_head[(size_t)att_cell]; a_slot >= 0;
              a_slot = _armies.next_in_cell[(size_t)a_slot]) {
-            if (a_slot != e.attacker_slot && _armies.engagement[(size_t)a_slot] != plan.index) continue;
+            if (_armies.engagement[(size_t)a_slot] != plan.index) continue;
             if (_armies.owner_slot[(size_t)a_slot] != att_country) continue;
             _armies.organization_q16[(size_t)a_slot] = clamp_q16_i32(
                 (int64_t)_armies.organization_q16[(size_t)a_slot] + plan.org_attacker, 0,
@@ -420,7 +441,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         }
         for (int32_t other = _cell_head[(size_t)plan.far_cell]; other >= 0;
              other = _armies.next_in_cell[(size_t)other]) {
-            if (_armies.engagement[(size_t)other] != plan.index) continue;
+            if (_armies.engagement[(size_t)other] != plan.index || _armies.owner_slot[other] != e.defender_slot) continue;
             _armies.organization_q16[(size_t)other] = clamp_q16_i32(
                 (int64_t)_armies.organization_q16[(size_t)other] + plan.org_defender, 0, MILITARY_Q16);
         }
