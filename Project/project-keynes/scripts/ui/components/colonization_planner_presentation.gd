@@ -174,8 +174,7 @@ static func _sync_quote_rows(host, quotes: Array, keep_population: int) -> bool:
 				host._source_city.select(source_index)
 			var editor = host._population.get_line_edit()
 			if not host._population.has_focus() and not editor.has_focus():
-				host._population.max_value = maxi(1, maximum)
-				host._population.set_value_no_signal(clampi(keep_population, 1, maxi(1, maximum)))
+				set_party(host._population, keep_population, maximum)
 			restored = maximum > 0
 	for handle in host._quote_row_refs.keys():
 		if not keep.has(handle):
@@ -643,9 +642,19 @@ static func _set_shell_icon(host, icon: IconBadge, key: StringName, accent: Colo
 		icon.set_semantic(key, accent)
 
 
+# Keep the authoritative limit for half/full presets. A saved intent can be
+# temporarily above the limit, but must never become a smaller order by itself.
+static func set_party(field: SpinBox, people: int, maximum: int) -> void:
+	field.set_value_no_signal(field.min_value)
+	field.allow_greater = people > maximum
+	field.max_value = maxi(1, maximum)
+	field.set_value_no_signal(maxi(1, people))
+
 static func _sync_population_slider(host) -> void:
 	if host._state.population_slider == null or host._population == null:
 		return
+	# Lowering the slider limit emits value_changed; do not feed it back as a user edit.
+	host._state.population_slider.set_value_no_signal(host._state.population_slider.min_value)
 	host._state.population_slider.min_value = host._population.min_value
 	host._state.population_slider.max_value = maxf(host._population.min_value, host._population.max_value)
 	host._state.population_slider.set_value_no_signal(host._population.value)

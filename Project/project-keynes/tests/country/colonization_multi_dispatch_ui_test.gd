@@ -14,6 +14,8 @@ class DispatchStub extends RefCounted:
 	var expeditions: Array = []          # [{handle, target, source, family, population, state}]
 	var busy := false
 	var revision := 0
+	var allowance := 5
+	var requested_people := 0
 	var roster := [11, 12]
 	var stale := false
 
@@ -103,7 +105,7 @@ class DispatchStub extends RefCounted:
 			for family_handle in roster:
 				if family > 0 and family != family_handle:
 					continue
-				all.append([family_handle, cell, (6 if cell == 3 else 20) - 1])
+				all.append([family_handle, cell, allowance if cell == 3 else 19])
 		for i in range(offset, mini(all.size(), offset + limit)):
 			var row: Array = all[i]
 			handles.append(row[0])
@@ -121,6 +123,7 @@ class DispatchStub extends RefCounted:
 
 	func get_family_colonization_quote_detail(_token: int,
 			_people: int) -> Dictionary:
+		requested_people = _people
 		var target := (_token % 10000000) / 100000
 		return {"ok": true, "travel_days": 4, "busy": busy, "quote_token":_token,
 			"target_cell":target, "family_handle":_token % 1000 + int(stale),
@@ -158,6 +161,7 @@ func _run() -> void:
 	if DisplayServer.get_name() != "headless":
 		root.mode = Window.MODE_WINDOWED
 		root.position = Vector2i(-32000, -32000)
+	await _draft_intent_case()
 	await _comparison_case()
 	await _inline_mode_case()
 	await _worker_mode_case()
@@ -318,6 +322,80 @@ func _roster_mode_case() -> void:
 		panel._submit_selected()
 	_expect("a dispatch from the roster entry is submitted",
 		sent.size() == 1 and int(sent[0].get("target_cell", -1)) == 26)
+	panel.queue_free()
+	await process_frame
+
+
+func _draft_intent_case() -> void:
+	var stub := DispatchStub.new()
+	var panel := _make_panel(stub)
+	var plans = panel._plans
+	var sent := []
+	panel.start_requested.connect(func(args: Dictionary): sent.append(args))
+	panel.open_target(22, 11, 3)
+	panel._population.value = 3
+	plans.activate(0)
+	panel.handle_map_cell(24)
+	panel._population.value = 2
+	plans.activate(0)
+	stub.revision += 1
+	plans.activate(1)
+	_expect("draft restores its own population before requesting detail", panel._population.value == 3 and stub.requested_people == 3 and sent.is_empty())
+	plans.rebuild()
+	var popup: PopupMenu = plans.get_popup()
+	_expect("one current remove action replaces duplicate add", popup.get_item_text(0) == "移除此项" and popup.get_item_id(0) != 0)
+	_expect("draft list distinguishes desired counts", "3人" in popup.get_item_text(1) and "2人" in popup.get_item_text(2))
+	stub.allowance = 1
+	stub.revision += 1
+	plans.activate(1)
+	panel._submit_selected()
+	plans.rebuild()
+	_expect("a smaller allowance never silently downsizes a plan", sent.is_empty() and panel._start.disabled and panel._population.value == 3 and "等待人口" in popup.get_item_text(1))
+	_expect("the allowance is not widened to hold an oversized plan", panel._population.max_value == 1 and panel._state.population_slider.max_value == 1)
+	panel._on_max_population_pressed()
+	_expect("manual downsize gets a fresh usable quote", stub.requested_people == 1 and panel._detail_valid and not panel._start.disabled)
+	panel._submit_selected()
+	_expect("only the explicitly edited party was sent", sent.size() == 1 and sent[0].population == 1)
+	panel.set_command_result({"ok":true,"code":"colonization_queued", "sequence":912})
+	plans.rebuild()
+	_expect("pending is not a completed dispatch", "排队" in panel._feedback.text and "排队" in popup.get_item_text(1))
+	panel.set_command_result({"ok":false,"code":"colonization_population_insufficient", "sequence":912})
+	_expect("a rejected order unlocks valid editing without losing either note", not plans.pending_here() and plans.plans.size() == 2)
+	plans.rebuild()
+	plans.activate(popup.get_item_id(0))
+	_expect("remove only this draft without changing selection", plans.plans.size() == 1 and plans.plans[0].target == 24 and panel._target_cell == 22)
+	plans.rebuild()
+	_expect("a non-current plan remains selectable", popup.get_item_id(1) == 1 and "2人" in popup.get_item_text(1))
+	plans.activate(99999)
+	_expect("unknown menu action cannot clear notes", plans.plans.size() == 1)
+	stub.allowance = 5
+	plans.activate(1)
+	_expect("the other draft still restores two people", panel._population.value == 2 and panel._target_cell == 24)
+	stub.allowance = 1
+	stub.revision += 1
+	panel._show_quotes()
+	_expect("a refreshed list preserves the party and blocks over-limit submission", panel._population.value == 2 and panel._start.disabled and not panel._detail_valid)
+	stub.allowance = 5
+	stub.revision += 1
+	panel._show_quotes()
+	_expect("population recovery requotes without sending", panel._population.value == 2 and panel._detail_valid and not panel._start.disabled and sent.size() == 1)
+	panel.set_command_result({"ok":true,"code":"colonization_queued"})
+	panel.set_command_result({"ok":true,"code":"colonization_preparing"})
+	_expect("preparation clears the legacy pending target without a tutorial", not plans.pending_here() and "点地图" not in panel._feedback.text)
+	panel.open_target(35, 11, 3)
+	plans.activate(0)
+	panel.open_target(36, 11, 3)
+	plans.activate(0)
+	plans.rebuild()
+	_expect("matching terrain labels still identify different drafts", popup.get_item_text(2) != popup.get_item_text(3) and "36" in popup.get_item_text(2) and "37" in popup.get_item_text(3))
+	stub.roster = []
+	plans.activate(2)
+	plans.rebuild()
+	_expect("unavailable draft is removable without a quote", panel._start.disabled and popup.get_item_text(0) == "移除此项")
+	plans.activate(popup.get_item_id(0))
+	_expect("removing a missing branch preserves the other notes", plans.plans.size() == 2 and plans.plans[0].target == 24 and plans.plans[1].target == 36)
+	panel.clear_family_drafts()
+	_expect("reset also drops stale menu entries", popup.item_count == 0 and plans.plans.is_empty())
 	panel.queue_free()
 	await process_frame
 

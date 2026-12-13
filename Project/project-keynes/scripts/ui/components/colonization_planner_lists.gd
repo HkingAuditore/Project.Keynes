@@ -250,8 +250,8 @@ static func _select_quote(owner: ColonizationPlannerPanel, quote: Dictionary) ->
 		owner._source_city.select(source_index)
 	owner._detail_valid = false
 	var maximum := maxi(1, int(quote.get("maximum_population", 1)))
-	owner._population.max_value = maximum
-	owner._population.set_value_no_signal(maximum)
+	var people := owner._plans.initial_population(quote, maximum)
+	ColonizationPlannerPanel.PlannerPresentation.set_party(owner._population, people, maximum)
 	owner._show_family_preview(quote)
 	owner._apply_list_filter_sort()
 	owner._refresh_selected_kit()

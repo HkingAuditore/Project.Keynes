@@ -18,6 +18,15 @@ static func _refresh_selected_kit(owner: ColonizationPlannerPanel) -> void:
 	if int(owner._selected_quote.get("quote_token", 0)) <= 0 or owner._target_cell < 0:
 		owner._update_start_enabled()
 		return
+	var maximum := int(owner._selected_quote.get("maximum_population", 0))
+	if owner._population.value > maximum:
+		owner._detail_valid = false
+		owner._plans.preview({})
+		owner._clear_pending_quote_reads(&"detail")
+		owner.route_cleared.emit()
+		owner._update_start_enabled()
+		return
+	owner._population.allow_greater = false
 	var detail: Dictionary = {}
 	if owner._controller != null:
 		detail = owner._controller.get_family_colonization_quote_detail(
@@ -52,7 +61,7 @@ static func _refresh_selected_kit(owner: ColonizationPlannerPanel) -> void:
 		owner._detail_valid = false
 		owner._plans.preview({})
 		owner._update_start_enabled()
-		owner.set_feedback("报价中的家族与规划不符，请清除旧规划后重新选取。", false)
+		owner.set_feedback("家族已变更，请移除此项规划。", false)
 		return
 	if owner._feedback.text == EconomyStatusCopy.BUSY: owner._feedback.text = ""
 	owner._detail_valid = true
@@ -102,6 +111,9 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 	var days_suffix := "（%d日）" % days if has_selection and days > 0 else ""
 	if owner._target_cell < 0 or owner._target_picking:
 		owner._start.text = "请先选择目的地"
+	elif has_selection and owner._selected_quote.has("maximum_population") and count > owner._selected_quote.maximum_population:
+		owner._start.text = "人数不足 · 可派 %d人" % owner._selected_quote.maximum_population
+		owner._start.tooltip_text = ""
 	elif owner._economy_busy:
 		owner._start.text = ("排队%s %s 人%s" % [verb, count_text, days_suffix]) if has_selection else "排队%s" % verb
 		owner._start.tooltip_text = EconomyStatusCopy.BUSY

@@ -237,6 +237,9 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 		if not planner._detail_valid or planner._target_cell != cell: continue
 		var quote: Dictionary = planner._selected_quote
 		if not check(quote.get("placement", {}).get("stable_id") == stable and quote.target_cell == cell, "target has a current signed quote"): return
+		planner._population.value = 2
+		while planner._pending_quote_reads.has(&"detail") and Time.get_ticks_msec() < until: await process_frame
+		if not check(planner._detail_valid and planner._population.value == 2, "quote for two before saving this draft"): return
 		planner._plans.activate(0)
 		targets.append(cell)
 		if targets.size() == 2: break
@@ -246,6 +249,14 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 	var token: int = planner._selected_quote.quote_token
 	var focused := int(planner._target_cell)
 	var menu = planner._plans
+	menu.show_popup()
+	await process_frame
+	var popup: PopupMenu = menu.get_popup()
+	check(popup.visible and popup.get_item_text(0) == "移除此项" and "2人" in popup.get_item_text(1)
+		and "需重新报价" in popup.get_item_text(1) and "可派遣" in popup.get_item_text(2), "draft menu shows only current signed route as ready")
+	await capture("04ba-drafts")
+	popup.hide()
+	await process_frame
 	if check(menu.has_method("hover_cell"), "planner supports hover comparison"):
 		var hidden := ui._map.explored_arr.find(0)
 		if hidden >= 0:
@@ -287,12 +298,14 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 			if not check(planner.get_node("%PreviewHouseCrest").is_visible_in_tree()
 				and not planner._state.preview_crest.is_visible_in_tree(), "retarget shows only the stable house seal"): return
 			await capture("04bd-retarget")
+			planner._population.value = 3
+			if not check(planner._population.value == 3, "different count before reopening saved draft"): return
 			planner._plans.activate(1)
 			var due := Time.get_ticks_msec() + 5000
 			while (planner._target_cell != targets[index] or not planner._detail_valid) and Time.get_ticks_msec() < due: await process_frame
 		print("restored=", planner._target_cell, " expected=", targets[index], " feedback=", planner._feedback.text, " quote=", planner._detail_valid)
 		if not check(planner._detail_valid and planner._target_cell == targets[index], "draft restores a fresh quote"): return
-		planner._population.value = 2
+		if not check(planner._population.value == 2, "saved party size restored without manual correction"): return
 		var deadline := Time.get_ticks_msec() + 5000
 		await process_frame
 		while planner._start.disabled and Time.get_ticks_msec() < deadline: await process_frame

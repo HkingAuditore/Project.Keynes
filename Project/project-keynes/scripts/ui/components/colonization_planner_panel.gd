@@ -182,10 +182,11 @@ func _retry_family_preview() -> void:
 
 
 func open_target(target_cell: int, family_filter: int = 0,
-		source_filter: int = -1, requested_house: int = 0) -> void:
+		source_filter: int = -1, requested_house: int = 0, draft: Dictionary = {}) -> void:
 	_state.reset_source_read(requested_house)
 	if _list == null:
 		_ready()
+	_plans.restoring = draft
 	_plans.preview({})
 	_target_cell = target_cell
 	_target_picking = false
@@ -315,7 +316,7 @@ func set_command_result(result: Dictionary) -> void:
 		_plans.preview({})
 		if _state.view_expeditions_button != null:
 			_state.view_expeditions_button.visible = true
-		_feedback.text = (message + " · 点地图可继续开拓下一处") if not message.is_empty() else "已派出 · 点地图可继续开拓下一处"
+		_feedback.text = message if not message.is_empty() else "已派出"
 		_feedback.visible = true
 		return
 	if _transient_query_failure(code, result):
