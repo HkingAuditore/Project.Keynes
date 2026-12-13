@@ -173,6 +173,10 @@ var _modifier_facade = null
 # reconciled. Empty means "not reconciled yet", so the first commit after a
 var _era_reward_generation := 0
 var _family_founding_offer_id := 0
+var _published_family_marker := {}
+
+func published_family_marker() -> Dictionary:
+	return _published_family_marker.duplicate(true)
 
 
 func configure(

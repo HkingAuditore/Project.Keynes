@@ -200,6 +200,7 @@ func _sync_family_founding_offer(host) -> void:
 	if offer_id == 0:
 		if host._family_founding_offer_id != 0 or dialog_open:
 			host._family_founding_offer_id = 0
+			host._published_family_marker.clear()
 			host._ui_manager.close_family_founding_offer()
 			host.family_founding_offer_changed.emit({})
 		return
@@ -213,6 +214,7 @@ func _sync_family_founding_offer(host) -> void:
 	if host._family_founding_offer_id != 0 or dialog_open:
 		host._ui_manager.close_family_founding_offer()
 	host._economy_facade.decorate_family_founding_offer(current)
+	host._published_family_marker = current.duplicate(true)
 	host._family_founding_offer_id = offer_id
 	host.family_founding_offer_changed.emit(current)
 

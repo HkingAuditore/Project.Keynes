@@ -181,6 +181,11 @@ func bind_session(map: MapData, camera: Camera2D, host: Node, controller: Node,
 			set_event_offer(service.active_offer())
 	if controller != null and controller.has_method("_sync_family_founding_offer"):
 		controller._sync_family_founding_offer()
+		# Cold load can publish and decorate before this layer is bound. Catch
+		# up this subscriber only; do not replay a confirmation to all listeners.
+		if controller.has_method("published_family_marker"):
+			var published: Dictionary = controller.published_family_marker()
+			if published != _family_offer: set_family_offer(published)
 	_refresh_tooltips()
 
 

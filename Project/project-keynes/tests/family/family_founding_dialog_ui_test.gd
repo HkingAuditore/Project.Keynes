@@ -403,6 +403,10 @@ func _test_controller_lock() -> void:
 	controller._sync_family_founding_offer()
 	_expect("the same offer is published once", emitted.size() == 1 and facade.decorated == [4])
 
+	var late := controller.published_family_marker()
+	_expect("late marker receives the decorated offer without broadcasting twice", late.get("offer_id") == 4 and emitted.size() == 1 and facade.decorated == [4])
+	late.clear()
+	_expect("late subscriber cannot alter the cached offer", controller.published_family_marker().get("offer_id") == 4)
 	# 玩家点击地图提示才展开面板。
 	ui.show_family_founding_offer(emitted[0])
 	_expect("clicking the marker opens the dialog", ui.open
@@ -411,6 +415,7 @@ func _test_controller_lock() -> void:
 	# 后台确认解除：收起面板与提示，模拟照常推进。
 	runtime_host.view = {"reason": ""}
 	controller._sync_family_founding_offer()
+	_expect("a settled offer cannot be replayed on rebind", controller.published_family_marker().is_empty())
 	_expect("a settled choice retires the marker and closes the dialog",
 		not controller.family_founding_locked() and not clock.paused
 		and is_equal_approx(clock.speed_multiplier, 4.0) and not ui.open
