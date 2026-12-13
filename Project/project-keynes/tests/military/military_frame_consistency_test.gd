@@ -59,6 +59,9 @@ func _run() -> void:
 	var first: Dictionary = fixture.session_model(session)
 	workspace.set_model(first)
 	var overview: Dictionary = workspace.view_model().build("overview")
+	for card in workspace._kpi_row.get_children():
+		check(card.dense, "overview never repeats readiness notes under the metrics")
+	check(overview.insights.any(func(item): return item.id == "morale"), "low morale stays visible in the readiness note")
 	var heads := 0
 	for segment in overview.composition:
 		heads += int(segment.value)
@@ -89,6 +92,17 @@ func _run() -> void:
 	workspace.set_model(latest)
 	workspace._flush_pending_refresh()
 	check(workspace.view_model().published_day() == start + 2, "rebind cancels an older pending publication")
+	var ready := latest.duplicate(true)
+	ready.military.snapshot.published_day = start + 3
+	ready.military.snapshot.effective_target = 18640
+	ready.military.snapshot.training = []
+	for unit in ready.military.armies:
+		unit.morale_q16 = 65536
+		unit.supply_ratio_q16 = 65536
+	workspace.set_model(ready)
+	check(not workspace.get_node("%InsightNote").visible, "no empty paper or all-clear filler when readiness has no issues")
+	workspace.set_model(first)
+	check(workspace.get_node("%InsightNote").visible, "a later warning restores the readiness note")
 	workspace.queue_free()
 	await process_frame
 	print("military frame consistency: %d failures" % failures)

@@ -132,6 +132,9 @@ static func _overview_insights(owner: MilitaryViewModel, soldiers: int, deficit:
 	if int(readiness.count) > 0 and float(readiness.worst_supply) < 0.5:
 		insights.append(MilitaryViewModel._insight("supply", "%s · 补给不足" % String(readiness.supply_caption),
 			"military.army.supply", UITokens.DOSSIER_OXBLOOD))
+	if int(readiness.low_morale) > 0:
+		insights.append(MilitaryViewModel._insight("morale", readiness.morale_caption,
+			"military.army.morale", UITokens.DOSSIER_OXBLOOD))
 	var waiting := 0
 	for raw in MilitaryViewModel._as_array(owner._snapshot.get("training", null)):
 		if not bool(MilitaryViewModel._as_dict(raw).get("equipment_ready", false)):
@@ -139,7 +142,7 @@ static func _overview_insights(owner: MilitaryViewModel, soldiers: int, deficit:
 	if waiting > 0:
 		insights.append(MilitaryViewModel._insight("equipment", "%d 笔训练待装备" % waiting,
 			"military.plan.training", UITokens.DOSSIER_BRASS))
-	return insights.slice(0, 4)
+	return insights
 
 
 

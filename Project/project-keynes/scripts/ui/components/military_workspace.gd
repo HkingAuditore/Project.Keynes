@@ -21,7 +21,6 @@ const NARROW_WIDTH := 820.0
 const HEADCOUNT_MAX := 50000.0
 const BUDGET_MAX := 50000.0
 const CHAPTER_NAV_PAD := 22.0
-const SHORT_HEIGHT := 520.0
 const CHAPTER_NAV_MIN_WIDTH := 330.0
 const SMALL_BUTTON := Vector2(0, 28)
 
@@ -55,7 +54,6 @@ var _target_pending_value := -1.0
 var _pending_forces: Dictionary = {}
 var _target_commit_timer: Timer
 var _flash_text := ""
-var _short := false
 var _summoned := false
 
 @onready var _chapter_nav: DossierChapterNav = %ChapterNav
@@ -193,6 +191,7 @@ func _ready() -> void:
 	var kpi_targets := ["forces", "forces", "armies", "armies"]
 	for card in _kpi_row.get_children():
 		var idx := card.get_index()
+		(card as DossierKpiCard).dense = true
 		(card as DossierKpiCard).show_divider = idx < _kpi_row.get_child_count() - 1
 		if idx < kpi_targets.size():
 			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -200,7 +199,6 @@ func _ready() -> void:
 	_apply_chapter_visibility()
 	if TouchUI.is_short_viewport():
 		set_compact(true)
-	_apply_kpi_density()
 	# Themes and container sizes settle one frame later; without this second pass
 	# a workspace mounted before the player theme keeps the icon-only tab row.
 	call_deferred("_refresh_layout")
@@ -358,7 +356,6 @@ func refresh_model(model: Dictionary) -> void:
 
 func set_compact(compact: bool) -> void:
 	_compact = compact or TouchUI.is_short_viewport()
-	_short = _compact or (size.y > 1.0 and size.y < SHORT_HEIGHT)
 	_apply_layout()
 
 
@@ -533,7 +530,7 @@ func _apply_layout() -> void:
 	var kpi_cols := 2 if (size.x > 1.0 and size.x < 640.0) else 4
 	var themed := _chapter_nav.has_theme_stylebox("pressed", "PKChapterTab")
 	_size_chapter_nav()
-	var stamp := "%s|%s|%s|%d" % [narrow, themed, _short, kpi_cols]
+	var stamp := "%s|%s|%d" % [narrow, themed, kpi_cols]
 	if stamp == String(_signatures.get("__layout_stamp__", "")):
 		return
 	_signatures["__layout_stamp__"] = stamp
@@ -549,7 +546,7 @@ func _apply_layout() -> void:
 		_kpi_row.columns = kpi_cols
 		for card in _kpi_row.get_children():
 			(card as DossierKpiCard).show_divider = (card.get_index() % kpi_cols) < kpi_cols - 1
-	_shape_kpis()
+	_rescale_type()
 	warn_if_unbound()
 
 
@@ -570,38 +567,6 @@ func session_bound() -> bool:
 	return _vm.session_bound()
 
 
-## The KPI band keeps DossierKpiCard's own heights (86 px, 54 px dense). It used
-## to force 66 px so the band would not clip at 720p, but the card draws its value
-## baseline at y=57 and its caption at y=h-8: at 66 those land on the same line and
-## the two strings overlap. The page column is a ScrollContainer, so the honest
-## height costs nothing but a scroll.
-func _shape_kpis() -> void:
-	_apply_kpi_density()
-	for card in _kpi_row.get_children():
-		var kpi := card as DossierKpiCard
-		if kpi.dense:
-			if kpi.custom_minimum_size.y < DossierKpiCard.DENSE_HEIGHT:
-				kpi.custom_minimum_size.y = DossierKpiCard.DENSE_HEIGHT
-			continue
-		if kpi.custom_minimum_size.y < DossierKpiCard.HEIGHT:
-			kpi.custom_minimum_size.y = DossierKpiCard.HEIGHT
-		if not kpi.caption.is_empty() and kpi.custom_minimum_size.y < 78.0:
-			push_warning("MilitaryWorkspace: KPI '%s' is %.0f px tall; value and "
-				% [kpi.title, kpi.custom_minimum_size.y]
-				+ "caption baselines collide below 78 px.")
-		kpi.queue_redraw()
-	_rescale_type()
-
-
-## Below 520px of workspace the band switches to DossierKpiCard's dense
-## single-line mode, exactly like the family summary band.
-func _apply_kpi_density() -> void:
-	for card in _kpi_row.get_children():
-		var kpi := card as DossierKpiCard
-		if kpi.dense != _short:
-			kpi.dense = _short
-
-
 ## Player-facing copy must not grow past its siblings: the KPI value, the target
 ## value and the war score were 22–30px inside their own bands. Nothing here is
 ## larger than the 18px value style used by the other dossier workspaces.
@@ -614,10 +579,6 @@ func _rescale_type() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and is_node_ready():
-		var short := _compact or (size.y > 1.0 and size.y < SHORT_HEIGHT)
-		if short != _short:
-			_short = short
-			_signatures.erase("__layout_stamp__")
 		_apply_layout()
 	# The workspace also lives in galleries and tests that never call
 	# set_model; the tab row and the grid columns still have to be laid out.
@@ -654,9 +615,7 @@ func _refresh_overview() -> void:
 		_spend_bar.set_segments("军费分项（30 日均）", data.spend, "", true)
 
 	var insights: Array = data.insights
-	if insights.is_empty() and not _alerts.visible:
-		insights = [{"id": "ok", "text": "军备运转正常", "icon": "military.unit.line",
-			"accent": UITokens.DOSSIER_VERDIGRIS}]
+	%InsightNote.visible = not insights.is_empty()
 	if _changed("overview_insights", insights):
 		_overview_insights.set_items(insights)
 	var wars: Array = data.get("wars", [])
