@@ -226,7 +226,8 @@ public:
     std::vector<uint8_t> encode() const;
     bool restore(const uint8_t *data, size_t size, std::string &error,
                  const std::vector<MilitaryIntent> *pending_installments = nullptr,
-                 const std::vector<MilitaryIntent> *pending_purchases = nullptr);
+                 const std::vector<MilitaryIntent> *pending_purchases = nullptr,
+                 const std::vector<MilitaryIntent> *pending_goods = nullptr);
     // PKMI version of the stream that produced the current state via restore.
     // 0 = never restored, 1 = legacy cumulative cache, 2 = folded ledger.
     int32_t restored_pkmi_version() const noexcept { return _restored_pkmi_version; }
@@ -513,6 +514,7 @@ public:
     void settle_purchase(const MilitaryIntentReceipt &receipt);
     void record_consumption(int32_t country, int64_t quantity);
     void allocate_campaign_expenses(bool cash);
+    bool matches_treaty_goods(const std::vector<MilitaryIntent> &pending) const;
     void settle_treaty_transfer(const MilitaryIntentReceipt &receipt);
     void record_campaign_losses(int32_t war, const std::vector<MilitaryIntent> &batch, size_t begin);
     std::vector<MilitaryStockRow> _stocks;

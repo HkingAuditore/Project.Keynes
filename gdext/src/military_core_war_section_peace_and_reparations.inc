@@ -124,7 +124,8 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
                 (owner == proposer_slot && controller_of(a) == receiver))) return evaluation;
         } else if (kind == MPEACE_GOODS) {
             if (a < 0 || a >= _catalog.economy_good_count || !goods.insert(a).second || amount <= 0 ||
-                amount > 100000000LL * MILITARY_GOODS_SCALE) return evaluation;
+                amount > 100000000LL * MILITARY_GOODS_SCALE ||
+                goods.size() > uint32_t(INT32_MAX) - war->next_goods) return evaluation;
         } else {
             if (!singletons.insert(kind).second || (kind == MPEACE_WHITE && terms != 1)) return evaluation;
             if (kind == MPEACE_INSTALLMENTS ? (a < 1 || a > 12) : a != 0) return evaluation;
@@ -200,6 +201,11 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                                   int64_t day, std::vector<MilitaryIntent> &out) {
     // sec 12.4: one atomic batch for every term.
     const bool proposer_is_attacker = proposer_slot == war.attacker_slot;
+    // Responses may reach execution after the offer was evaluated. Check
+    // capacity before applying any clause, not halfway through the batch.
+    size_t goods_count = 0;
+    for (size_t i = 0; i < ints.size(); i += 3) goods_count += ints[i] == MPEACE_GOODS;
+    if (goods_count > uint32_t(INT32_MAX) - war.next_goods) return;
     const auto begin = out.size();
     auto &liability = war.account[proposer_is_attacker ? 1 : 0];
     // The proposer demands the terms (gains); the other side accepts and pays.
@@ -250,6 +256,9 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                 goods.country_a = payer_handle;
                 goods.country_b = receiver_handle;
                 goods.count = amount;
+                const uint32_t serial = war.next_goods++;
+                goods.source_id = war.goods_source(serial);
+                war.goods_due.emplace(serial, MilitaryWar::GoodsDue{a, amount, uint8_t(proposer_is_attacker ? 1 : 0)});
                 out.push_back(goods);
                 break;
             }
@@ -302,7 +311,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
     }
     MilitaryCampaignAccount::credit(liability.promised, payout);
     for (size_t i = begin; i < out.size(); ++i) {
-        out[i].source_id = war.id;
+        if (out[i].kind != MILITARY_INTENT_TRANSFER_GOODS) out[i].source_id = war.id;
         ++liability.pending;
     }
     // Freeze the home objective at peace. An unrelated occupier is not

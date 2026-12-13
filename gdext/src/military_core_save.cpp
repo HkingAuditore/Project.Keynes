@@ -427,7 +427,8 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
             r.installment <= 0 || r.installment > 100000000LL * MILITARY_MONEY_SCALE ||
             r.remaining <= 0 || r.remaining > 12 || r.next_day < 0 || r.arrears < 0 ||
             r.arrears > 3 * r.installment || r.pending_amount < 0 || r.pending_amount > r.installment ||
-            (r.pending_amount && !war->account[r.payer == war->attacker_handle ? 0 : 1].pending)) {
+            (r.pending_amount && war->account[r.payer == war->attacker_handle ? 0 : 1].pending <=
+                war->goods_pending(r.payer == war->attacker_handle ? 0 : 1))) {
             error = "pkmi_reparation_invalid"; return false;
         }
     }
@@ -582,7 +583,8 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
 
 bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
                            const std::vector<MilitaryIntent> *pending_installments,
-                           const std::vector<MilitaryIntent> *pending_purchases) {
+                           const std::vector<MilitaryIntent> *pending_purchases,
+                           const std::vector<MilitaryIntent> *pending_goods) {
     error.clear();
     if (!_configured) {
         error = "military_not_configured";
@@ -633,6 +635,9 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
                         tmp._purchase_orders.begin(), tmp._purchase_orders.end(), matches)) {
             error = "pkmi_purchase_receipt_invalid"; return false;
         }
+    }
+    if (pending_goods && !tmp.matches_treaty_goods(*pending_goods)) {
+        error = "pkmi_goods_receipt_invalid"; return false;
     }
     if (pending_installments) {
         std::map<uint64_t, std::pair<uint64_t, int64_t>> expected;

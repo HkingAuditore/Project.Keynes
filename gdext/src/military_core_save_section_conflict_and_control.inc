@@ -34,6 +34,7 @@
                 }
                 tmp._wars.clear();
                 tmp._wars.reserve(n);
+                bool has_goods_history = false;
                 for (uint32_t i = 0; i < n; ++i) {
                     MilitaryWar x;
                     x.id = r.i32();
@@ -51,7 +52,7 @@
                     x.last_rejected_offer_day_b = r.i64();
                     x.fully_occupied_since_a = r.i64();
                     x.fully_occupied_since_b = r.i64();
-                    if (r.u8() != 2) { error = "pkmi_bad_war_aim_version"; return false; }
+                    if (r.u8() != 3) { error = "pkmi_bad_war_aim_version"; return false; }
                     x.ended = r.i64(); x.campaign_days = r.i64();
                     bool valid = x.ended >= -1 && x.campaign_days >= 0 && x.start_day >= 0;
                     for (auto &a : x.account) {
@@ -60,6 +61,30 @@
                         });
                         if (a.annexed > 1 || a.claim_received > 1 || a.home_secured > 1 || a.compensation > a.promised ||
                             a.pending > kMaxRows) valid = false;
+                    }
+                    x.next_goods = r.u32();
+                    const uint32_t due_count = r.u32();
+                    has_goods_history |= x.next_goods != MilitaryWar::FIRST_GOODS;
+                    if (x.next_goods < MilitaryWar::FIRST_GOODS ||
+                        x.next_goods > INT32_MAX || due_count > x.next_goods - MilitaryWar::FIRST_GOODS ||
+                        due_count > kMaxRows || due_count > r.section_remaining() / 17 ||
+                        (x.next_goods != MilitaryWar::FIRST_GOODS && (x.id <= 0 || !x.attacker_handle ||
+                         !x.defender_handle || x.attacker_handle == x.defender_handle))) {
+                        error = "pkmi_goods_ledger_invalid"; return false;
+                    }
+                    uint32_t previous = MilitaryWar::FIRST_GOODS - 1;
+                    int64_t outstanding[2] = {};
+                    for (uint32_t j = 0; j < due_count; ++j) {
+                        const auto serial = r.u32();
+                        const MilitaryWar::GoodsDue due{r.i32(), r.i64(), r.u8()};
+                        if (serial <= previous || serial >= x.next_goods || due.good < 0 ||
+                            due.good >= tmp._catalog.economy_good_count || due.quantity <= 0 ||
+                            due.quantity > 100000000LL * MILITARY_GOODS_SCALE || due.payer_side > 1 ||
+                            ++outstanding[due.payer_side] > x.account[due.payer_side].pending) {
+                            error = "pkmi_goods_ledger_invalid"; return false;
+                        }
+                        previous = serial;
+                        x.goods_due.emplace_hint(x.goods_due.end(), serial, due);
                     }
                     for (auto &aim : x.aims) {
                         aim.kind = r.u8(); aim.value = r.i64();
@@ -74,7 +99,13 @@
                         error = "pkmi_bad_campaign"; return false;
                     }
                     if (!r.ok()) break;
-                    tmp._wars.push_back(x);
+                    tmp._wars.push_back(std::move(x));
+                }
+                if (has_goods_history) {
+                    std::set<int32_t> ids;
+                    for (const auto &war : tmp._wars) if (!ids.insert(war.id).second) {
+                        error = "pkmi_goods_ledger_invalid"; return false;
+                    }
                 }
                 break;
             }

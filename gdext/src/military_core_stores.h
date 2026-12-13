@@ -344,6 +344,18 @@ struct MilitaryCampaignAccount {
 };
 
 struct MilitaryWar {
+    // Low word = war. High word 0 is a one-off term, 1..12 are cash
+    // installments. Never recycle a goods serial if default reopens the war.
+    static constexpr uint32_t FIRST_GOODS = 13;
+    struct GoodsDue { int32_t good; int64_t quantity; uint8_t payer_side; };
+    uint32_t next_goods = FIRST_GOODS;
+    std::map<uint32_t, GoodsDue> goods_due;
+    uint64_t goods_source(uint32_t serial) const { return (uint64_t(serial) << 32) | uint32_t(id); }
+    int64_t goods_pending(int side) const {
+        return std::count_if(goods_due.begin(), goods_due.end(), [side](const auto &entry) {
+            return entry.second.payer_side == side;
+        });
+    }
     MilitaryWarAim aims[2];
     MilitaryCampaignAccount account[2];
     int64_t ended = -1, campaign_days = 0;

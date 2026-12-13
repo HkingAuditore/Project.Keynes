@@ -324,6 +324,18 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, w.campaign_days);
         for (const auto &a : w.account)
             MilitaryCampaignAccount::fields(a, [&](int64_t value) { h = mix_scalar<int64_t>(h, value); });
+        // Keep unrelated campaigns on their previous hash stream. A drained
+        // goods ledger still owns its cursor across a subsequent treaty.
+        if (w.next_goods != MilitaryWar::FIRST_GOODS) {
+            h = mix_scalar<uint32_t>(h, w.next_goods);
+            h = mix_scalar<uint32_t>(h, uint32_t(w.goods_due.size()));
+            for (const auto &[serial, due] : w.goods_due) {
+                h = mix_scalar<uint32_t>(h, serial);
+                h = mix_scalar<int32_t>(h, due.good);
+                h = mix_scalar<int64_t>(h, due.quantity);
+                h = mix_scalar<uint8_t>(h, due.payer_side);
+            }
+        }
         for (const auto &aim : w.aims) {
             h = mix_scalar<uint8_t>(h, aim.kind);
             h = mix_scalar<int64_t>(h, aim.value);

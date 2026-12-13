@@ -53,6 +53,24 @@ void MilitaryCore::record_campaign_losses(int32_t id, const std::vector<Military
     }
 }
 
+// Before installing a checkpoint, pair every MILB row with exactly one
+// signed liability. Two equal quantities cannot substitute for one another.
+bool MilitaryCore::matches_treaty_goods(const std::vector<MilitaryIntent> &pending) const {
+    std::map<uint64_t, const MilitaryIntent *> rows;
+    for (const auto &row : pending) {
+        if (row.kind != MILITARY_INTENT_TRANSFER_GOODS || row.amount || row.cell != -1 ||
+            !rows.emplace(row.source_id, &row).second) return false;
+    }
+    for (const auto &war : _wars) for (const auto &[serial, due] : war.goods_due) {
+        const auto it = rows.find(war.goods_source(serial));
+        const auto payer = due.payer_side ? war.defender_handle : war.attacker_handle;
+        if (it == rows.end() || it->second->country_a != payer ||
+            it->second->good != due.good || it->second->count != due.quantity) return false;
+        rows.erase(it);
+    }
+    return rows.empty();
+}
+
 void MilitaryCore::settle_treaty_transfer(const MilitaryIntentReceipt &receipt) {
     const uint32_t id = uint32_t(receipt.source_id);
     if (!id || id > INT32_MAX) return;
@@ -62,7 +80,18 @@ void MilitaryCore::settle_treaty_transfer(const MilitaryIntentReceipt &receipt) 
     const int side = receipt.country_handle == war->attacker_handle ? 0 : 1;
     auto &payer = war->account[side];
     if (!payer.pending) return;
-    if (receipt.source_id >> 32) {
+    const auto serial = uint32_t(receipt.source_id >> 32);
+    if (receipt.kind == MILITARY_INTENT_TRANSFER_GOODS) {
+        const auto it = war->goods_due.find(serial);
+        // Country opcode 24 returns transferred GOODS_SCALE units, not money.
+        // A committed zero fill is terminal; rejected requests carry no fill.
+        if (it == war->goods_due.end() || it->second.payer_side != side || receipt.ok > 1 ||
+            receipt.committed_amount != 0 || receipt.committed_count < 0 ||
+            receipt.committed_count > it->second.quantity || (!receipt.ok && receipt.committed_count)) return;
+        war->goods_due.erase(it);
+    } else if (payer.pending <= war->goods_pending(side)) {
+        return; // an unrelated receipt cannot spend a goods liability
+    } else if (serial) {
         if (receipt.kind != MILITARY_INTENT_TRANSFER_CASH) return;
         auto it = std::find_if(_reparations.begin(), _reparations.end(), [&](const auto &row) {
             return row.source() == receipt.source_id && row.payer == receipt.country_handle && row.pending_amount > 0;

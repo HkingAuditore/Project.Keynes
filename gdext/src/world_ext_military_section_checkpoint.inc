@@ -136,8 +136,26 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     auto cursor = std::make_unique<MilitaryReceiptCursor>();
     cursor->after_request_id = static_cast<int64_t>(receipt_cursor);
     std::string error;
-    std::vector<MilitaryIntent> installments, purchases;
+    std::vector<MilitaryIntent> installments, purchases, goods;
+    std::set<int64_t> goods_requests, goods_sequences;
     for (const auto &row : pending) {
+        if (row.kind == MILITARY_INTENT_TRANSFER_GOODS) {
+            // Country opcode 24 lives in the command, not row.opcode. The
+            // pending row retains the requested count until the terminal fold.
+            // A rejected batch (3) has no request id; success never parks here.
+            if (row.authority != 1 || (row.receipt_pending != 1 && row.receipt_pending != 3) ||
+                row.request_id < 0 || (row.receipt_pending == 1 && !row.request_id) ||
+                row.sequence <= 0 || uint64_t(row.sequence) > sequence || row.opcode ||
+                row.target_handle || row.target_signature != -1 ||
+                !goods_sequences.insert(row.sequence).second ||
+                (row.request_id && !goods_requests.insert(row.request_id).second))
+                return military_fail("pkmi_goods_request_invalid");
+            MilitaryIntent item;
+            item.kind = row.kind; item.source_id = row.source_id; item.country_a = row.country_handle;
+            item.cell = row.cell; item.good = row.good; item.count = row.count; item.amount = row.amount;
+            goods.push_back(item);
+            continue;
+        }
         if (row.kind == MILITARY_INTENT_PROCURE_GOOD || row.authority == 4) {
             // Successful fills are transient: Economy supplies them during
             // the receipt fold and the same fold removes them before saving.
@@ -166,7 +184,12 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     std::sort(purchases.begin(), purchases.end(), [](const auto &a, const auto &b) {
         return a.source_id < b.source_id;
     });
-    if (!core().restore(core_data, core_size, error, &installments, &purchases)) {
+    if (!goods.empty()) for (const auto &row : pending) {
+        if (row.authority == 1 && row.kind != MILITARY_INTENT_TRANSFER_GOODS &&
+            (goods_requests.count(row.request_id) || goods_sequences.count(row.sequence)))
+            return military_fail("pkmi_goods_request_invalid");
+    }
+    if (!core().restore(core_data, core_size, error, &installments, &purchases, &goods)) {
         Dictionary out;
         out["ok"] = false;
         out["reason"] = String(error.c_str());

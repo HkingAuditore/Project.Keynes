@@ -391,10 +391,14 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(x.last_rejected_offer_day_b);
         w.i64(x.fully_occupied_since_a);
         w.i64(x.fully_occupied_since_b);
-        w.u8(2);
+        w.u8(3); // PKMI 9, wars: durable goods clause identities
         w.i64(x.ended); w.i64(x.campaign_days);
         for (const auto &a : x.account)
             MilitaryCampaignAccount::fields(a, [&](int64_t value) { w.i64(value); });
+        w.u32(x.next_goods); w.u32(uint32_t(x.goods_due.size()));
+        for (const auto &[serial, due] : x.goods_due) {
+            w.u32(serial); w.i32(due.good); w.i64(due.quantity); w.u8(due.payer_side);
+        }
         for (const auto &aim : x.aims) { w.u8(aim.kind); w.i64(aim.value); }
         w.u8(x.active);
     }
