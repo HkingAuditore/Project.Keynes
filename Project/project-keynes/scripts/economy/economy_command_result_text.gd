@@ -19,6 +19,7 @@ static func _demolish_result_message(code: String) -> String:
 
 static func _colonization_result_message(code: String) -> String:
 	return {
+		"PREPARING_ABORTED": "筹备中止，请核对人口和开工包。",
 		"STARTED": "开拓队已经出发。",
 		"CANCELLED_RETURNING": "开拓已取消，队伍正在返程。",
 		"TARGET_LOST_RETURNING": "目标已被占领，队伍正在返程。",
@@ -34,7 +35,7 @@ static func _colonization_result_message(code: String) -> String:
 		"colonization_population_insufficient": "结算时源分支人口已不足，排队派遣未能出发。",
 		"colonization_duplicate_target": "本国已有队伍前往该目标，排队派遣未能出发。",
 		"colonization_family_cell_capacity": "目标地块家族已满，排队派遣未能出发。",
-	}.get(code, "开拓队状态已更新。")
+	}.get(code, "")
 
 
 static func _construction_result_message(code: String) -> String:

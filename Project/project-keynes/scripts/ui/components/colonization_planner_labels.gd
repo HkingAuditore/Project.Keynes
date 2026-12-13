@@ -17,7 +17,15 @@ static func _diagnostic_message(code: String, raw_message: String) -> String:
 	return _reason_text(code) if not code.is_empty() else ""
 
 
-static func _reason_text(code: String) -> String:
+static func command_feedback(code: String, raw: String, ok: bool) -> String:
+	# Successful native updates already have a progress row. Never use the
+	# unknown rejection fallback as a success message.
+	if ok and raw.strip_edges().is_empty():
+		return _reason_text(code, "")
+	return _diagnostic_message(code, raw)
+
+
+static func _reason_text(code: String, fallback: String = "无法执行开拓。") -> String:
 	return {
 		"colonization_target_invalid": "需选择可见的无主或本国陆地。",
 		"colonization_route_unreachable": ROUTE_BLOCKED_SHORT + ROUTE_WATER_HINT,
@@ -34,7 +42,7 @@ static func _reason_text(code: String) -> String:
 		"colonization_preparing": "筹备中（源地备料）",
 		"colonization_cancelled": "筹备已取消",
 		"PREPARING_UNBUILDABLE": "源地缺建材，筹备中止并退料。",
-		"PREPARING_ABORTED": "源分支人口不足，筹备中止。",
+		"PREPARING_ABORTED": "筹备中止，请核对人口和开工包。",
 		"colonization_quote_expired": "报价已过期，请重选家族。",
 		"colonization_quote_corrupt": "报价失效，请重开面板。",
 		"colonization_quote_forbidden": "非本国报价。",
@@ -52,7 +60,7 @@ static func _reason_text(code: String) -> String:
 		"colonization_topology_not_ready": "通行数据未就绪。",
 		"colonization_visibility_unavailable": "视野数据不可用。",
 		"colonization_expedition_invalid": "开拓队已结束。",
-	}.get(code, "无法执行开拓。")
+	}.get(code, fallback)
 
 
 static func _procurement_reason_text(reason: String) -> String:

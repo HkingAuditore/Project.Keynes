@@ -2,28 +2,11 @@ extends RefCounted
 
 const SelectedCellRoutes = preload("res://scripts/ui/game_ui/selected_cell_routes.gd")
 
-const ColonizationRoutes = preload("res://scripts/ui/game_ui/colonization_routes.gd")
 const MilitaryPeaceRoutes = preload("res://scripts/ui/game_ui/military_peace_routes.gd")
 const CountryDockRoutesScript = preload("res://scripts/ui/game_ui/country_dock_routes.gd")
 var _dock_routes := CountryDockRoutesScript.new()
 
 # G5 collaborator. The host owns all mutable state; it is passed per call.
-
-func _locate_cell_from_family_founding(host, cell_index: int) -> void:
-	ColonizationRoutes._locate_cell_from_family_founding(host, cell_index)
-
-
-func _on_founding_collapsed_changed(host, collapsed: bool) -> void:
-	ColonizationRoutes._on_founding_collapsed_changed(host, collapsed)
-
-
-func _cancel_colonization_targeting(host) -> void:
-	ColonizationRoutes._cancel_colonization_targeting(host)
-
-
-func _on_colonization_planning_context(host, context: Dictionary) -> void:
-	ColonizationRoutes._on_colonization_planning_context(host, context)
-
 
 func _ensure_research_toast(host) -> void:
 	if host._research_toast != null:
@@ -395,36 +378,6 @@ func _on_construction_requested(host, request: Dictionary) -> void:
 
 
 
-func _open_colonization_target(host, target_cell: int, family_handle: int = 0,
-		source_cell: int = -1) -> void:
-	ColonizationRoutes._open_colonization_target(host, target_cell, family_handle, source_cell)
-
-
-func _open_dispatch_progress(host) -> void:
-	ColonizationRoutes._open_dispatch_progress(host)
-
-
-func _refresh_dispatch_status(host) -> void:
-	ColonizationRoutes._refresh_dispatch_status(host)
-
-
-func _on_colonization_requested(host, request: Dictionary) -> void:
-	ColonizationRoutes._on_colonization_requested(host, request)
-
-
-func _on_family_colonization_requested(host, family_handle: int,
-		source_cell: int) -> void:
-	ColonizationRoutes._on_family_colonization_requested(host, family_handle, source_cell)
-
-
-func _suppress_ui_for_dispatch(host) -> void:
-	ColonizationRoutes._suppress_ui_for_dispatch(host)
-
-
-func _on_dispatch_closed(host) -> void:
-	ColonizationRoutes._on_dispatch_closed(host)
-
-
 # ── peace window (MilitaryPeaceWindow) ──────────────────────────────────
 
 ## Open the dedicated peace window for one war. The country shell is full-bleed,
@@ -474,18 +427,6 @@ func _refresh_peace_window(host) -> void:
 
 
 
-func _on_colonization_start_requested(host, args: Dictionary) -> void:
-	ColonizationRoutes._on_colonization_start_requested(host, args)
-
-
-func _on_colonization_cancel_requested(host, expedition_handle: int) -> void:
-	ColonizationRoutes._on_colonization_cancel_requested(host, expedition_handle)
-
-
-func _on_expedition_selected(host, expedition_handle: int) -> void:
-	ColonizationRoutes._on_expedition_selected(host, expedition_handle)
-
-
 func _play_progression_cue(host, cue: StringName) -> void:
 	var audio = host.get_node_or_null("/root/GameAudio")
 	if audio != null:
@@ -533,8 +474,6 @@ func _on_player_command_settled(host, id: StringName, result: Dictionary) -> voi
 	if id == &"family.colonization.start" or \
 			id == &"family.colonization.cancel":
 		if host._colonization_panel != null:
-			if not result.has("message"):
-				result["message"] = "开拓队状态已更新。"
 			host._colonization_panel.set_command_result(result)
 			host._colonization_panel.refresh_expeditions_if_visible()
 		host._refresh_dispatch_status()

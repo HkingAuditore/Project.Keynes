@@ -22,7 +22,7 @@ static func _preparing_missing_text(controller, handle: int, state: int, snapsho
 	var required := bridge_required + material_required
 	var missing := bridge_missing + material_missing
 	if required > 0 and include_progress:
-		lines.append("已囤积 %d%%（补给 %d%% / 建材 %d%%），每日自动收进源地可用现货" % [
+		lines.append("已备 %d%% · 补给 %d%% · 建材 %d%%" % [
 			clampi(required - missing, 0, required) * 100 / required,
 			_stock_percent(bridge_required, bridge_missing),
 			_stock_percent(material_required, material_missing)])
@@ -31,7 +31,9 @@ static func _preparing_missing_text(controller, handle: int, state: int, snapsho
 		"UNBUILDABLE":
 			lines.append("源地无法获得开工包所需的某组建材，筹备将中止并退回托管物资")
 		"NO_BUILDINGS":
-			lines.append("目标地块放不下任何开工建筑，筹备无法完成")
+			lines.append("目标暂无可安置的开工建筑")
+		"TOPUP":
+			lines.append("补齐物资中")
 		"READY":
 			lines.append("开工包已齐套，等待出发")
 		"BRIDGE":
@@ -39,7 +41,7 @@ static func _preparing_missing_text(controller, handle: int, state: int, snapsho
 		"MATERIALS":
 			lines.append("仍缺开工建材，等源地产出")
 		"INCOMPLETE":
-			lines.append("开工包尚未凑齐可出发的完整方案，等源地备货")
+			lines.append("开工包未齐")
 	var procurement := _procurement_status_text(controller, snap)
 	if not procurement.is_empty():
 		lines.append(procurement)

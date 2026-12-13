@@ -9,6 +9,7 @@ var plans: Array[Dictionary] = []
 const REMOVE_CURRENT := 300000
 const CLEAR_ALL := 300001
 var pending_by_sequence := {}
+var _queue_notice := ""
 var restoring := {}
 var _remove_note := {}
 var panel
@@ -138,6 +139,7 @@ func reset() -> void:
 	hover_cell(-1)
 	layer = 0
 	pending_by_sequence.clear()
+	_queue_notice = ""
 	plans.clear()
 	restoring = {}
 	_remove_note = {}
@@ -153,6 +155,7 @@ func settled_elsewhere(result: Dictionary, message: String) -> bool:
 	var code := String(result.get("code", ""))
 	var sequence := int(result.get("sequence", -1))
 	if result.get("ok", false) and code == "colonization_queued":
+		_queue_notice = message
 		pending_by_sequence[sequence] = panel._target_cell
 		panel._start.disabled = true
 		return false
@@ -287,11 +290,22 @@ func matches_draft(detail: Dictionary, quote: Dictionary) -> bool:
 			return detail.get("placement", {}).get("stable_id", 0) == p.stable
 	return true
 
+func leave_comparison() -> void:
+	hover_cell(-1)
+	preview({})
+	# Pending dispatch belongs to its target and remains marked in the draft menu.
+	if pending_here() and panel._feedback.text == _queue_notice:
+		panel._feedback.hide()
+	var shortcut = panel._state.view_expeditions_button
+	if shortcut != null and shortcut.visible:
+		shortcut.hide()
+		panel._feedback.hide()
+
 func preview(q: Dictionary) -> void:
 	if panel._current_tab == "quotes" and not _preview_key.is_empty(): _refresh_seal()
 	placement.hide()
 	var info: Dictionary = q.get("placement", {})
-	if info.is_empty() or info.get("target_cell", -1) != panel._target_cell or panel._target_cell < 0:
+	if panel._current_tab != "quotes" or info.is_empty() or info.get("target_cell", -1) != panel._target_cell or panel._target_cell < 0:
 		comparison.emit(0, -1, 0, "")
 		return
 	var lines := conditions(info)
@@ -332,7 +346,7 @@ func hover_cell(cell: int) -> void:
 	_hover_token = 0
 	if hover_note.visible:
 		hover_note.hide()
-		placement.visible = panel._detail_valid and panel._selected_quote.has("placement")
+		placement.visible = panel._current_tab == "quotes" and panel._detail_valid and panel._selected_quote.has("placement")
 	hover_target = cell
 	_hover_key = _current_key()
 	_watch_frame()

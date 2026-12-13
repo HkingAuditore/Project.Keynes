@@ -281,6 +281,8 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 			while planner._expedition_row_refs.is_empty() and Time.get_ticks_msec() < settle_by: await process_frame
 			if not check(planner._current_tab == "expeditions" and not planner._expedition_row_refs.is_empty(),
 				"progress page lists the first committed expedition"): return
+			check(not menu.placement.visible and not menu.hover_note.visible and not planner._feedback.visible,
+				"progress does not repeat the ready row or a previous target comparison")
 			await capture("04bc-progress")
 			print("progress before pick: ", planner._selected_quote.get("family_handle"), " target=", planner._target_cell, " notes=",planner._plans.plans.size(), " token=",token)
 			ui.show_cell_panel(ui._map.cell_at(targets[0]))

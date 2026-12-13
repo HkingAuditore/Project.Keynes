@@ -96,6 +96,8 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 		or owner._pending_quote_reads.has(&"target") \
 		or int(owner._selected_quote.get("quote_token", 0)) <= 0 or not owner._detail_valid \
 		or int(owner._population.value) > int(owner._selected_quote.get("maximum_population", 1))
+	# Hidden quote controls must not re-publish their hints over expedition receipts.
+	if not on_quotes: return
 	var count := int(owner._population.value) if has_selection else 0
 	var count_text := UITokens.format_compact_number_cn(float(count), 0)
 	# 无家族移民队（family_handle 0）换动词：它搬的是平民，不是族人或随从。

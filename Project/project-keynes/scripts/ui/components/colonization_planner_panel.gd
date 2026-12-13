@@ -294,7 +294,7 @@ func set_feedback(message: String, ok: bool) -> void:
 func set_command_result(result: Dictionary) -> void:
 	var ok := bool(result.get("ok", false))
 	var code := String(result.get("code", ""))
-	var message := _diagnostic_message(code, String(result.get("message", "")).strip_edges())
+	var message := PlannerLabels.command_feedback(code, String(result.get("message", "")), ok)
 	if _plans.settled_elsewhere(result, message): return
 	_feedback.text = message
 	_feedback.visible = not message.is_empty()
@@ -317,8 +317,6 @@ func set_command_result(result: Dictionary) -> void:
 		_publish_planning_context()
 		if _state.view_expeditions_button != null:
 			_state.view_expeditions_button.visible = true
-		_feedback.text = message if not message.is_empty() else "已派出"
-		_feedback.visible = true
 		return
 	if _transient_query_failure(code, result):
 		_economy_busy = true
@@ -326,6 +324,7 @@ func set_command_result(result: Dictionary) -> void:
 		_update_start_enabled()
 		if message.is_empty():
 			_feedback.text = EconomyStatusCopy.BUSY
+			_feedback.show()
 		_feedback.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
 		return
 	_feedback.add_theme_color_override("font_color", UITokens.RISK)

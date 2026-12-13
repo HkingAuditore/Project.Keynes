@@ -558,7 +558,7 @@
 	"res://scripts/economy/economy_catalog_construction_dependencies.gd": "6736178966e82b1b3dfcf70fb3e69d8bac2901253536b11899ab51248c593520",
 	"res://scripts/economy/economy_catalog_io.gd": "82dc13ba4f75cff923e44506415b490bc88e786e1caaf45e56df464c2e351468",
 	"res://scripts/economy/economy_catalog_market_compiler.gd": "79f52616f184ea741934d73b64b1c472b6f08f43a134b73c00f4a73f2519147a",
-	"res://scripts/economy/economy_command_result_text.gd": "f84a4405986232b57a4bc5cf148f41ea800e89de774efa27a668f2968fcf6a3e",
+	"res://scripts/economy/economy_command_result_text.gd": "fc5a803b7f0add0db3b9f52b76f29400df22966c838ce55704e1f56561b09bc5",
 	"res://scripts/economy/economy_facade.gd": "9f20c042e3bc7c845eab58306a6b339ba6d28fcd8344b0957f90a052214b8340",
 	"res://scripts/economy/economy_facade_commands.gd": "c9811ccac302e7646cf57e909146dc4ddc119ada88029e4265921de3e532e123",
 	"res://scripts/economy/economy_facade_configuration.gd": "cb5122ad17ce371838c77a4dab24859cec1a7f0a66e51eb1a1c7f3358ad44e3e",

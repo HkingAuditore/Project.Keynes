@@ -7,6 +7,7 @@ const PublicationViews := preload("res://scripts/game/world_runtime_presentation
 const MilitaryActions = preload("res://scripts/ui/game_ui/military_actions.gd")
 const TouchMetrics = preload("res://scripts/ui/game_ui/touch_metrics.gd")
 const GameHudLayout = preload("res://scripts/ui/game_hud_layout.gd")
+const ColonizationRoutesScript = preload("res://scripts/ui/game_ui/colonization_routes.gd")
 const GameUICountryRoutesScript = preload("res://scripts/ui/game_ui/country_routes.gd")
 const GameUIEraProgressionScript = preload("res://scripts/ui/game_ui/era_progression.gd")
 const GameUIOverlaysScript = preload("res://scripts/ui/game_ui/overlays.gd")
@@ -513,19 +514,19 @@ func _hover_blocked() -> bool:
 
 
 func _locate_cell_from_family_founding(cell_index: int) -> void:
-	_country_component._locate_cell_from_family_founding(self, cell_index)
+	ColonizationRoutesScript._locate_cell_from_family_founding(self, cell_index)
 
 
 func _on_founding_collapsed_changed(collapsed: bool) -> void:
-	_country_component._on_founding_collapsed_changed(self, collapsed)
+	ColonizationRoutesScript._on_founding_collapsed_changed(self, collapsed)
 
 
 func _cancel_colonization_targeting() -> void:
-	_country_component._cancel_colonization_targeting(self)
+	ColonizationRoutesScript._cancel_colonization_targeting(self)
 
 
 func _on_colonization_planning_context(context: Dictionary) -> void:
-	_country_component._on_colonization_planning_context(self, context)
+	ColonizationRoutesScript._on_colonization_planning_context(self, context)
 
 
 func _ensure_research_toast() -> void:
@@ -683,32 +684,32 @@ func _on_construction_fold_action_requested(action: Dictionary) -> void:
 
 func _open_colonization_target(target_cell: int, family_handle: int = 0,
 		source_cell: int = -1) -> void:
-	_country_component._open_colonization_target(self, target_cell, family_handle, source_cell)
+	ColonizationRoutesScript._open_colonization_target(self, target_cell, family_handle, source_cell)
 
 
 func _open_dispatch_progress() -> void:
-	_country_component._open_dispatch_progress(self)
+	ColonizationRoutesScript._open_dispatch_progress(self)
 
 
 func _refresh_dispatch_status() -> void:
-	_country_component._refresh_dispatch_status(self)
+	ColonizationRoutesScript._refresh_dispatch_status(self)
 
 
 func _on_colonization_requested(request: Dictionary) -> void:
-	_country_component._on_colonization_requested(self, request)
+	ColonizationRoutesScript._on_colonization_requested(self, request)
 
 
 func _on_family_colonization_requested(family_handle: int,
 		source_cell: int) -> void:
-	_country_component._on_family_colonization_requested(self, family_handle, source_cell)
+	ColonizationRoutesScript._on_family_colonization_requested(self, family_handle, source_cell)
 
 
 func _suppress_ui_for_dispatch() -> void:
-	_country_component._suppress_ui_for_dispatch(self)
+	ColonizationRoutesScript._suppress_ui_for_dispatch(self)
 
 
 func _on_dispatch_closed() -> void:
-	_country_component._on_dispatch_closed(self)
+	ColonizationRoutesScript._on_dispatch_closed(self)
 
 
 const TaxPaintRoutesScript = preload("res://scripts/ui/game_ui/tax_paint_routes.gd")
@@ -747,15 +748,15 @@ func _refresh_peace_window() -> void:
 
 
 func _on_colonization_start_requested(args: Dictionary) -> void:
-	_country_component._on_colonization_start_requested(self, args)
+	ColonizationRoutesScript._on_colonization_start_requested(self, args)
 
 
 func _on_colonization_cancel_requested(expedition_handle: int) -> void:
-	_country_component._on_colonization_cancel_requested(self, expedition_handle)
+	ColonizationRoutesScript._on_colonization_cancel_requested(self, expedition_handle)
 
 
 func _on_expedition_selected(expedition_handle: int) -> void:
-	_country_component._on_expedition_selected(self, expedition_handle)
+	ColonizationRoutesScript._on_expedition_selected(self, expedition_handle)
 
 
 func _play_progression_cue(cue: StringName) -> void:

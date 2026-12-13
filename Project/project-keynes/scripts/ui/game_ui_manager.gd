@@ -1,7 +1,6 @@
 class_name GameUIManager
 extends "res://scripts/ui/game_ui/hud_presentation.gd"
 
-const ColonizationRoutesScript = preload("res://scripts/ui/game_ui/colonization_routes.gd")
 const GoodChainRoutesScript = preload("res://scripts/ui/game_ui/good_chain_routes.gd")
 
 var _good_chain_dialog: GoodProductionChainDialog
