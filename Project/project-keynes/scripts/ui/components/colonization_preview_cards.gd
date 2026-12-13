@@ -48,7 +48,9 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 			&"population.crowd" if caravan else (&"family.workspace.crest" if prestige_number >= 1.0 else &"family.house"),
 			UITokens.DOSSIER_VERDIGRIS if caravan else (UITokens.DOSSIER_OXBLOOD if prestige_number >= 3.0 else UITokens.DOSSIER_BRASS))
 	if host._state.preview_origin != null:
-		if caravan:
+		if not quote.has("maximum_population"):
+			host._state.preview_origin.text = "%s · 等待报价" % city_name
+		elif caravan:
 			host._state.preview_origin.text = "%s · 平民移民 · 可移 %s 人" % [
 				city_name, UITokens.format_compact_number_cn(maximum, 0)]
 		else:

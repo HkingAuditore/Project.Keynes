@@ -79,6 +79,7 @@ static func _on_source_city_selected(owner: ColonizationPlannerPanel, index: int
 
 
 static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
+	var returning := owner._current_tab == "expeditions"
 	owner._current_tab = "quotes"
 	if owner._tabs != null:
 		owner._tabs.select_tab("quotes")
@@ -98,9 +99,18 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 		page = owner._load_source_cities()
 	else:
 		page = owner._get_source_quotes()
-	owner._await_quote_read(&"page", page, owner._show_quotes)
 	owner._economy_busy = bool(page.get("busy", false))
-	owner._await_quote_read(&"quotes", page, owner._show_quotes)
+	var waiting := owner._await_quote_read(&"quotes", page, owner._show_quotes)
+	if waiting and owner._quotes_identity.is_empty():
+		owner._show_family_preview(owner._selected_quote)
+		owner._clear_list()
+		owner._state.route_block.hide()
+		owner._state.preview_route.text = ""
+		owner._detail_valid = false
+		owner._set_busy_status(true)
+		owner._add_note(EconomyStatusCopy.BUSY, UITokens.ARCHIVE_INK_MUTED)
+		owner._update_start_enabled()
+		return
 	if not bool(page.get("ok", false)):
 		var code := String(page.get("code", "command_rejected"))
 		if ColonizationPlannerPanel._transient_query_failure(code, page):
@@ -161,6 +171,7 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 		if pinned >= 0:
 			owner._state.expanded_source_cell = pinned
 	var keep_population := int(owner._population.value) if had_selection else 0
+	var prior_limit := int(owner._selected_quote.get("maximum_population", -1))
 	var restored := owner._sync_quote_rows(quotes, keep_population)
 	if not restored:
 		owner._selected_quote.clear()
@@ -185,6 +196,8 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 			owner._on_reusable_quote_pressed(recommended)
 			restored = true
 	if restored:
+		if had_selection and owner._hover_family.is_empty() and (returning or prior_limit != int(owner._selected_quote.get("maximum_population", -1))):
+			owner._show_family_preview(owner._selected_quote)
 		owner._refresh_selected_kit()
 	else:
 		owner._update_start_enabled()
@@ -246,7 +259,9 @@ static func _select_quote(owner: ColonizationPlannerPanel, quote: Dictionary) ->
 
 
 static func _submit_selected(owner: ColonizationPlannerPanel) -> void:
-	if owner._selected_quote.is_empty() or owner._start.disabled:
+	if owner._start.disabled or not owner._detail_valid or owner._current_tab != "quotes" \
+			or owner._selected_quote.get("target_cell", -1) != owner._target_cell \
+			or owner._selected_quote.get("quote_token", 0) <= 0:
 		return
 	owner.start_requested.emit({
 		"family_handle": int(owner._selected_quote.get("family_handle", 0)),

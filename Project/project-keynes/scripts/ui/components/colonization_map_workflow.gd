@@ -238,7 +238,23 @@ static func try_target_cell(owner: ColonizationPlannerPanel, cell: int, quiet: b
 				owner._set_feedback_line(ColonizationPlannerPanel.ROUTE_BLOCKED_SHORT, UITokens.RISK,
 					ColonizationPlannerPanel._reason_text("colonization_route_unreachable"))
 		return false
+	# The single-family probe and the full directory arrive independently.
+	# Keep the selection, never the previous destination's signed payload.
+	owner._detail_valid = false
+	owner._start.disabled = true
+	owner._clear_pending_quote_reads()
+	owner._quote_preview_cache.clear()
+	owner._hover_timer.stop()
+	owner._hover_family = ""
+	if not owner._selected_quote.is_empty():
+		var selected := {"family_handle":family, "source_cell":owner._source_filter,
+			"target_cell":cell, "quote_token":0}
+		for field in ["display_name", "population", "prestige_level", "owned_buildings"]:
+			if owner._selected_quote.has(field): selected[field] = owner._selected_quote[field]
+		owner._selected_quote = selected
+	owner._plans.hover_cell(-1)
 	owner._plans.preview({})
+	owner.route_cleared.emit()
 	owner._target_cell = cell
 	owner._target_picking = false
 	# 从顶栏（无源城、无目标）点地图进入目的地时，切入目录模式并展示所有可达城市与家族。

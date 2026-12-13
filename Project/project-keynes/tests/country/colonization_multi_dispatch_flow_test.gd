@@ -195,6 +195,10 @@ func _inline_start_case() -> void:
 		consumed and panel._target_cell == 24)
 	_expect("after retargeting the planner is back on the dispatch list",
 		panel._current_tab == "quotes")
+	_expect("retarget restores family effects instead of leaving the previous expedition preview",
+		panel.get_node("%PreviewQuickRead").is_visible_in_tree()
+		and panel._state.preview_effect_summary.get_parsed_text().contains("产出加成")
+		and not panel._state.preview_state_pill.visible)
 	var second_row: Button = panel._quote_row_refs.get("3:11")
 	_expect("the new target offers dispatchable families again",
 		second_row != null and not panel._start.disabled)
@@ -244,6 +248,10 @@ func _queued_receipt_case() -> void:
 		" target=", panel._target_cell, " tab=", panel._current_tab)
 	_expect("a settlement receipt does not lock the map after the first party",
 		consumed and panel._target_cell == 24 and panel._current_tab == "quotes")
+	_expect("retarget restores family effects instead of leaving the previous expedition preview",
+		panel.get_node("%PreviewQuickRead").is_visible_in_tree()
+		and panel._state.preview_effect_summary.get_parsed_text().contains("产出加成")
+		and not panel._state.preview_state_pill.visible)
 	var second_row: Button = panel._quote_row_refs.get("3:11")
 	_expect("the second target is dispatchable after the receipt",
 		second_row != null and not panel._start.disabled)

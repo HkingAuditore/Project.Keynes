@@ -237,6 +237,29 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 		check(not menu.hover_note.visible and menu.placement.visible, "leaving map restores fixed comparison")
 	for index in [1, 0]:
 		if index == 0:
+			planner._tabs.tab_selected.emit("expeditions")
+			var settle_by := Time.get_ticks_msec() + 5000
+			while planner._expedition_row_refs.is_empty() and Time.get_ticks_msec() < settle_by: await process_frame
+			if not check(planner._current_tab == "expeditions" and not planner._expedition_row_refs.is_empty(),
+				"progress page lists the first committed expedition"): return
+			await capture("04bc-progress")
+			print("progress before pick: ", planner._selected_quote.get("family_handle"), " target=", planner._target_cell, " notes=",planner._plans.plans.size(), " token=",token)
+			ui.show_cell_panel(ui._map.cell_at(targets[0]))
+			var pick_by := Time.get_ticks_msec() + 5000
+			while (planner._target_cell != targets[0] or not planner._detail_valid) and Time.get_ticks_msec() < pick_by: await process_frame
+			print("progress after pick: ", planner._current_tab, " target=", planner._target_cell, " wanted=",targets[0],
+				" notes=",planner._plans.plans.size(), " token=",planner._selected_quote.get("quote_token"), " valid=",planner._detail_valid,
+				" house=",planner._selected_quote.get("placement", {}).get("stable_id"), " wanted=",stable, " pending=",planner._pending_quote_reads.keys(), " message=", planner._feedback.text)
+			if not check(planner._current_tab == "quotes" and planner._target_cell == targets[0]
+				and planner._detail_valid and planner._selected_quote.get("placement", {}).get("stable_id") == stable
+				and planner._selected_quote.get("quote_token") != token and planner._plans.plans.size() == 2,
+				"map click from progress restores the same house with a new target quote and both notes"): return
+			if not check(planner.get_node("%PreviewQuickRead").is_visible_in_tree()
+				and not planner._state.preview_state_pill.visible and not planner._state.preview_effect_summary.text.is_empty(),
+				"progress returns to branch abilities before draft restore"): return
+			if not check("可派 %d/" % planner._selected_quote.maximum_population in planner._state.preview_origin.text,
+				"retarget displays the dispatch allowance from the new quote"): return
+			await capture("04bd-retarget")
 			planner._plans.activate(1)
 			var due := Time.get_ticks_msec() + 5000
 			while (planner._target_cell != targets[index] or not planner._detail_valid) and Time.get_ticks_msec() < due: await process_frame

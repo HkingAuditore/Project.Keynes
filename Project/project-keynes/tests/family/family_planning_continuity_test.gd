@@ -2,8 +2,15 @@ extends "res://tests/country/colonization_workbench_ui_test.gd"
 ## Exercise the real planner and map click router with the existing quote fixture.
 ## A visible row alone is insufficient: the submit token must follow both axes.
 
+class DelayedList extends DispatchStub:
+	var pending_list := false
+	func get_family_colonization_quotes(target: int, family: int, source: int, offset: int, limit: int) -> Dictionary:
+		if pending_list and family == 0:
+			return {"ok":false, "busy":true, "read_view_pending":true, "code":"economy_busy_retry"}
+		return super.get_family_colonization_quotes(target, family, source, offset, limit)
+
 func _run() -> void:
-	var stub := DispatchStub.new()
+	var stub := DelayedList.new()
 	stub.count = 10
 	var panel := _make_panel(stub)
 	var manager := ManagerStub.new()
@@ -24,6 +31,25 @@ func _run() -> void:
 		manager.show_cell_panel(_hex_cell(target))
 		await process_frame
 		_check_quote(panel, target, 20)
+	var sent := []
+	panel.start_requested.connect(func(args): sent.append(args))
+	stub.pending_list = true
+	manager.show_cell_panel(_hex_cell(40))
+	_expect("accepted target invalidates the previous quote before the full list arrives",
+		panel._target_cell == 40 and not panel._detail_valid and panel._start.disabled
+		and panel._selected_quote.get("family_handle") == 20 and panel._selected_quote.get("quote_token", 0) == 0)
+	_expect("loading identity does not claim an old or zero allowance", "等待报价" in panel._state.preview_origin.text)
+	panel._submit_selected()
+	_expect("old target cannot be dispatched while the new target is loading", sent.is_empty())
+	manager.show_cell_panel(_hex_cell(41))
+	stub.pending_list = false
+	stub.colonization_quotes_ready.emit()
+	await process_frame
+	_check_quote(panel, 41, 20)
+	_expect("identity repaints the new dispatch allowance", "可派 %d/" % panel._selected_quote.maximum_population in panel._state.preview_origin.text)
+	panel._submit_selected()
+	_expect("only the last target and its own token can be submitted",
+		sent.size() == 1 and sent[0].target_cell == 41 and sent[0].quote_token == 4103020)
 	panel.close_panel()
 	manager.queue_free()
 	panel.queue_free()
