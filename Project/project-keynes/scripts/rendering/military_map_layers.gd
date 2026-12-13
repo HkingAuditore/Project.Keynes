@@ -554,31 +554,11 @@ func army_anchor_world(handle: int) -> Vector2:
 
 ## 同格部队（军务档案的「同格部队」名录）。只返回当前可见的行。
 func armies_at_cell(cell: int) -> Array:
-	var out: Array = []
-	if _feed == null or not bool(_feed.ok) or cell < 0:
-		return out
-	for row in _feed.army_count:
-		if int(_feed.army_cell[row]) != cell:
-			continue
-		if int(_feed.army_visible[row]) == 0:
-			continue
-		out.append({
-			"published_day": _feed.published_day, "published_revision": _feed.published_revision,
-			"handle": int(_feed.army_handle[row]),
-			"owner_slot": int(_feed.army_owner[row]),
-			"headcount": int(_feed.army_headcount[row]),
-			"cell": int(_feed.army_cell[row]),
-		})
-	return out
+	return _feed.armies_at_cell(cell) if _feed != null else []
 
 
 func army_cell(handle: int) -> int:
-	if _feed == null or not bool(_feed.ok) or handle == 0:
-		return -1
-	for row in _feed.army_count:
-		if int(_feed.army_handle[row]) == handle:
-			return int(_feed.army_cell[row])
-	return -1
+	return _feed.cell_for_army(handle) if _feed != null else -1
 
 
 func front_edge_anchor_world(edge_key: int) -> Vector2:

@@ -220,6 +220,34 @@ func _byte_array(value: Variant) -> PackedByteArray:
 	return value as PackedByteArray if value is PackedByteArray else PackedByteArray()
 
 
+func armies_at_cell(cell: int) -> Array:
+	var out: Array = []
+	if not ok or cell < 0:
+		return out
+	for row in army_count:
+		if int(army_cell[row]) != cell:
+			continue
+		if int(army_visible[row]) == 0:
+			continue
+		out.append({
+			"published_day": published_day, "published_revision": published_revision,
+			"handle": int(army_handle[row]),
+			"owner_slot": int(army_owner[row]),
+			"headcount": int(army_headcount[row]),
+			"cell": int(army_cell[row]),
+		})
+	return out
+
+
+func cell_for_army(handle: int) -> int:
+	if not ok or handle == 0:
+		return -1
+	for row in army_count:
+		if int(army_handle[row]) == handle:
+			return int(army_cell[row])
+	return -1
+
+
 ## Safe per-row accessors. Missing visual fields and old native snapshots default
 ## to east (q16 zero) and no attack/hit cue.
 func army_heading_for_row(row: int) -> int:

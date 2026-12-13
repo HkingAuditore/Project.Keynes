@@ -431,13 +431,10 @@ func open_corps(id: int) -> bool:
 
 func _deploy_corps(id: int) -> void:
 	var snap: Dictionary = _vm.snapshot()
-	var lines: Array = snap.get("fronts", [])
-	if lines.is_empty():
-		return
 	for group in snap.get("corps", []):
 		if group.id != id or group.closing:
 			continue
-		for line in lines:
+		for line in snap.get("fronts", []):
 			if group.front_id and line.front_id != group.front_id:
 				continue
 			if open_front_command(line.war_id, line.front_id):
@@ -448,7 +445,6 @@ func _deploy_corps(id: int) -> void:
 func focus_army(army_handle: int) -> void:
 	_selected_army = army_handle
 	select_chapter("armies")
-	_refresh_now()
 
 
 ## A map edge is transient. Never silently redirect a vanished front to the
