@@ -1,5 +1,6 @@
 extends "res://tests/family/family_synergy_and_multi_effect_test.gd"
-## Two actual founder branches. Only the weather input is scripted; the native
+const Skill = preload("res://tests/family/family_skill_fixture.gd")
+## Two actual founder branches. Script rain and one optional trait command; native
 ## daily capture, prestige reviews, bindings and rain threshold are unchanged.
 
 const Calibration = preload("res://tests/family/family_modifier_calibration_test.gd")
@@ -47,6 +48,12 @@ func _run_all() -> void:
 	var pack := _focused_catalogs(["valley_farm", "shared_water"])
 	var mods: Dictionary = ModifierCatalogScript.load_default().compile_native_catalog()
 	mods.erase("ok")
+	for skilled in [false, true]:
+		check_canal(pack, mods, skilled)
+	print("family rain pulse: %d checks, %d failures" % [_checks, _failures])
+	quit(int(_failures > 0))
+
+func check_canal(pack: Dictionary, mods: Dictionary, skilled: bool) -> void:
 	var ext := _setup_world(pack.catalog, pack.effect_ir, mods, 2, 740006, "AUTO", [0, 1], [0],
 		14, false, PackedStringArray(["tech.gathering"]), 29)
 	_bootstrap_multi_cell_founder(ext, pack.catalog, 2, 0, "gathering_ground", "gathering_ground", 220, 220, 80, true)
@@ -63,6 +70,8 @@ func _run_all() -> void:
 	var source_dry := 0.0
 	for day in 102:
 		# Rain events require a rising edge: a plateau is not another event.
+		if skilled and day == 93:
+			_expect("valley farming trait command", Skill.grant(ext, pack.catalog, owners[0], "i030_floodplain", day))
 		var pulse := day in [96, 99]
 		ext.write_f32_range(rain, 0, PackedFloat32Array([0, 1 if pulse or day == 97 else 0]))
 		var report := _step_day(ext, day)
@@ -95,5 +104,6 @@ func _run_all() -> void:
 		_expect("day %d contribution and source" % day, row.floodplain and row.rule_id == "canals"
 			and row.water_bp == (300 if pulse else 0) and row.provider == (owners[1] if pulse else 0)
 			and row.provider_cell == (1 if pulse else -1))
-	print("family rain pulse: %d checks, %d failures" % [_checks, _failures])
-	quit(int(_failures > 0))
+		var skill := 200 if skilled else 0
+		_expect("day %d cultivation %d bp separate from rain" % [day, skill],
+			row.skill_bp == skill and row.bonus_bp == skill + (300 if pulse else 0))

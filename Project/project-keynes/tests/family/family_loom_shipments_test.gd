@@ -1,4 +1,5 @@
 extends "res://tests/family/family_market_recovery_test.gd"
+const Skill = preload("res://tests/family/family_skill_fixture.gd")
 ## The same three settlements with flax and tools supplied to the weavers.
 ## Only ordinary shipments count. No calls to a progress or prestige mutator.
 func _run_all() -> void:
@@ -7,17 +8,20 @@ func _run_all() -> void:
 	mods.erase("ok")
 	var techs := PackedStringArray(["tech.early_trade", "tech.gathering", "tech.wild_flax_collection",
 		"tech.fiber_twisting", "tech.stone_tools"])
-	var ext := _setup_world(pack.catalog, pack.effect_ir, mods, 3, 4410, "AUTO", [0, 1, 2], [1],
-		14, false, techs, 2, trade_profile(), 1)
-	bootstrap_markets(ext, pack.catalog, true)
-	if not _failures: check_arrivals(ext)
+	for skilled in [false, true]:
+		var ext := _setup_world(pack.catalog, pack.effect_ir, mods, 3, 4410, "AUTO", [0, 1, 2], [1],
+			14, false, techs, 2, trade_profile(), 1)
+		bootstrap_markets(ext, pack.catalog, true)
+		if not _failures: check_arrivals(ext, pack.catalog, skilled)
 	print("family loom shipments: %d failures" % _failures)
 	quit(int(_failures > 0))
 
 
-func check_arrivals(ext: Object) -> void:
+func check_arrivals(ext: Object, catalog: Dictionary, skilled: bool) -> void:
 	var provider := int(ext.get_family_cell_snapshot(1, 0, 64).family_handles[0])
 	var house := 0
+	var artisan := 0
+	var expiry := 186 if skilled else 171
 	var boosted := 0
 	var arrivals := 0
 	var progress := 0
@@ -26,6 +30,13 @@ func check_arrivals(ext: Object) -> void:
 		if not report.done or report.get("fatal", false) or report.population_error or report.money_error or report.goods_error:
 			_expect("ledger conservation day %d" % day, false)
 			return
+		if day == 70 and skilled:
+			for h in ext.get_family_cell_snapshot(1, 0, 64).family_handles:
+				var branch: Dictionary = ext.get_family_branch_effects(h, 1)
+				if h != provider and not branch.build.rows.is_empty():
+					artisan = h
+					break
+			_expect("manufacturing trait before threshold", artisan != 0 and Skill.grant(ext, catalog, artisan, "i003_manufacturing", 71))
 		if day < 94: continue
 		if day == 94:
 			for h in ext.get_family_cell_snapshot(1, 0, 64).family_handles:
@@ -38,7 +49,9 @@ func check_arrivals(ext: Object) -> void:
 		var now := int(events.get("cell_idx", PackedInt32Array()).count(1))
 		var row: Dictionary = ext.get_family_branch_effects(house, 1).build.rows[0]
 		if day == 94:
-			_expect("first layer from 15 arrivals before cooperation", now == 15 and row.progress == 0 and row.expiry_day == 171)
+			_expect("first layer from 15 arrivals before cooperation", now == 15 and row.progress == 0 and row.expiry_day == expiry)
+			_expect("workshop contribution, shared expiry %d" % expiry, (not skilled or artisan == house)
+				and row.workshop_days == (15 if skilled else 0) and row.duration_days == (105 if skilled else 90))
 			arrivals = now
 		if day == 103:
 			_expect("partner unlocked through prestige", ext.get_family_branch_effects(provider, 1).effect_definition_keys.has("family.effect.crossroads_emporium"))
@@ -47,7 +60,7 @@ func check_arrivals(ext: Object) -> void:
 		if linked: boosted += received
 		progress += received * (2 if linked else 1)
 		if received < 0 or row.provider != (provider if linked else 0) or row.delta != (2 if linked else 1) \
-				or row.progress != progress or row.stacks != (1 if day < 171 else 0):
+				or row.progress != progress or row.stacks != (1 if day < expiry else 0):
 			_expect("day %d: credited progress, partner and expiry match actual shipments" % day, false)
 			return
 		arrivals = now
