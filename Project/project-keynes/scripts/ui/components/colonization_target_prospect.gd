@@ -20,6 +20,10 @@ static func build_target_prospect(map: MapData, inspector: CellInspectorViewMode
 		cell_idx: int, controller = null) -> Dictionary:
 	if cell_idx < 0:
 		return {}
+	if map != null:
+		var fog := CellHoverViewModel.map_knowledge(map, cell_idx)
+		if fog == VisionSolver.FOG_EXPLORED: return CellHoverViewModel.known_geography(map, cell_idx)
+		if fog != VisionSolver.FOG_VISIBLE: return {}
 	if controller != null and controller.has_method("get_colonization_target_prospect"):
 		var custom: Variant = controller.call("get_colonization_target_prospect", cell_idx)
 		if custom is Dictionary and not (custom as Dictionary).is_empty():
@@ -237,7 +241,9 @@ static func paint(host) -> void:
 	var hab_caption := String(prospect.get("habitability_caption", ""))
 	var carrying := int(prospect.get("carrying_k_eff", 0))
 	var population := int(prospect.get("population", 0))
-	var raw_title := String(prospect.get("title", host._cell_name(host._target_cell)))
+	var limited := bool(prospect.get("geography_only", false))
+	var raw_title := String(prospect.get("title", ""))
+	if raw_title.is_empty(): raw_title = host._cell_name(host._target_cell)
 	var hab_pct := int(round(hab * 100.0))
 	var sub_parts := PackedStringArray()
 	sub_parts.append("适宜 %d%%（%s）" % [hab_pct, hab_caption])
@@ -255,8 +261,11 @@ static func paint(host) -> void:
 	])
 	if not climate_text.is_empty():
 		tip_parts.append(climate_text)
+	if limited:
+		sub_parts.clear()
+		tip_parts = PackedStringArray([prospect.region, "视野外"])
 	if host._state.prospect_title != null:
-		host._state.prospect_title.text = "%s · 适宜 %d%%" % [raw_title, hab_pct]
+		host._state.prospect_title.text = raw_title if limited else "%s · 适宜 %d%%" % [raw_title, hab_pct]
 		host._state.prospect_title.tooltip_text = " · ".join(tip_parts)
 	if host._state.prospect_retarget_button != null:
 		host._state.prospect_retarget_button.text = "选点中…" if host._target_picking else "换目标"
@@ -316,7 +325,7 @@ static func paint(host) -> void:
 			host._state.prospect_resource_badges.set_badges(shown_badges)
 	if host._state.prospect_resource_note != null:
 		var gated := bool(prospect.get("resource_gated", false))
-		host._state.prospect_resource_note.visible = not ultra_short and res_badges.is_empty() and sp_badges.is_empty()
+		host._state.prospect_resource_note.visible = not limited and not ultra_short and res_badges.is_empty() and sp_badges.is_empty()
 		host._state.prospect_resource_note.text = "当前科技尚未识别此地资源" if gated else "此地无明显自然资源"
 	if host._state.prospect_resource_kicker != null:
 		host._state.prospect_resource_kicker.visible = false

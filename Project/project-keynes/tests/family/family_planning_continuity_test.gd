@@ -206,6 +206,8 @@ func _test_comparison_frame(panel: ColonizationPlannerPanel) -> void:
 	frame.day = 6
 	frame.valid = true
 	frame.vision_revision = 1
+	map.landform_arr.resize(64)
+	map.terrain_arr.resize(64)
 	frame.explored.resize(64)
 	frame.explored.fill(1)
 	frame.visible = frame.explored.duplicate()
@@ -242,6 +244,9 @@ func _test_comparison_frame(panel: ColonizationPlannerPanel) -> void:
 	menu._process(0)
 	_expect("exploration alone reveals no current target economy", "未知" in menu.placement.text
 		and not "17" in menu.placement.text and not "赵氏" in captions.back())
+	_expect("the destination strip also removes live badges and stale habitat values",
+		panel._state.prospect_card.visible and not panel._state.prospect_resource_badges.visible
+		and not panel._state.prospect_resource_note.visible and not "适宜" in panel._state.prospect_title.text)
 	var claim := quote.duplicate(true)
 	claim.placement.departure = {"provider":3, "provider_cell":3, "provider_surname":"孙", "duration_days":285}
 	menu.preview(claim)
@@ -254,6 +259,7 @@ func _test_comparison_frame(panel: ColonizationPlannerPanel) -> void:
 	frame.explored[41] = 0
 	frame.vision_revision += 1
 	menu._process(0)
+	_expect("unexplored target hides the destination strip", not panel._state.prospect_card.visible)
 	_expect("unexplored target clears both captions", not menu.placement.visible and captions.back() == "")
 	frame.visible.fill(1)
 	frame.explored.fill(1)
@@ -265,6 +271,7 @@ func _test_comparison_frame(panel: ColonizationPlannerPanel) -> void:
 	_expect("unavailable map frame clears both captions", not menu.placement.visible and captions.back() == "")
 	frame.valid = true
 	menu._process(0)
+	_expect("visible destination recovers its details", panel._state.prospect_card.visible and "适宜" in panel._state.prospect_title.text)
 	_expect("same frame restored after a display gap", menu.placement.visible and "赵氏" in captions.back())
 	frame.day += 1
 	menu._process(0)

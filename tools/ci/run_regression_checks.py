@@ -41,6 +41,8 @@ TESTS = (
     "tests/family/family_split_choice_runtime_test.gd",
     "tests/family/family_workspace_ui_test.gd",
     "tests/ui/ui_scene_structure_test.gd",
+    "tests/ui/cell_hover_view_model_test.gd",
+    "tests/ui/cell_hover_card_test.gd",
     "tests/ui/cell_board_test.gd",
     "tests/ui/cell_board_toolbar_transition_test.gd",
     "tests/game/save_repository_test.gd",
@@ -260,9 +262,21 @@ FAMILY_RUNTIME_SUMMARIES = {
 }
 
 
+PLANNING_SUMMARIES = {
+    "cell_hover_card_test": "[cell-hover-card] PASS",
+    "cell_hover_view_model_test": "[cell-hover-view-model] PASS",
+    "family_planning_continuity_test": "family planning continuity: 0 failures",
+}
+
+
 def fixture_errors(name: str, lines: list[str]) -> list[str]:
     expected = list(EXPECTED_ERRORS.get(name, ()))
     declarations = []
+    if name in PLANNING_SUMMARIES:
+        summary = PLANNING_SUMMARIES[name]
+        prefix = summary.split(" PASS", 1)[0].split(":", 1)[0]
+        if [line for line in lines if line.startswith(prefix)] != [summary]:
+            declarations.append(f"expected exactly one completion: {summary}")
     if name in FAMILY_RUNTIME_SUMMARIES:
         summary = FAMILY_RUNTIME_SUMMARIES[name]
         prefix = summary.split(" PASS", 1)[0].split(":", 1)[0]

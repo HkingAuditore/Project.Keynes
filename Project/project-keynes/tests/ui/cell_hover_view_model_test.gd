@@ -85,6 +85,8 @@ func _initialize() -> void:
 	_test_cache_and_day_rollover()
 	_test_efficiency_badges()
 	_test_eviction()
+	_test_dispatch_fog()
+	_clock.free()
 
 	if _failures.is_empty():
 		print("[cell-hover-view-model] PASS")
@@ -341,3 +343,42 @@ func _test_eviction() -> void:
 	if int(stats.get("payload_entries", 0)) > CellHoverViewModel.PAYLOAD_LIMIT:
 		_failures.append("payload 缓存应封顶 %d，实际 %d" % [
 			CellHoverViewModel.PAYLOAD_LIMIT, int(stats.get("payload_entries", 0))])
+
+
+func _test_dispatch_fog() -> void:
+	_build_world(PackedStringArray([TIMBER_TECH]))
+	var frame := MapDrawnFrame.new()
+	frame.attach(_map)
+	frame.day = 7
+	frame.received_day = 7
+	frame.valid = true
+	frame.visible = PackedByteArray([1, 0, 0, 0, 0])
+	frame.explored = frame.visible.duplicate()
+	var cell := _cell(0)
+	var live := _view_model.build(cell)
+	if live.get("title") != "长安" or live.get("population") != 12450:
+		_failures.append("可见地块没有发布实际聚落")
+	var before := [_economy.calls, _economy.efficiency_calls, _country.calls]
+	frame.visible[0] = 0
+	frame.vision_revision += 1
+	var known := _view_model.build(cell)
+	var planner := preload("res://scripts/ui/components/colonization_target_prospect.gd")
+	var target: Dictionary = planner.build_target_prospect(_map, _inspector, 0)
+	for row: Dictionary in [known, target]:
+		if not row.get("ok", false) or row.get("title", "").is_empty() or "长安" in str(row) or "大秦" in str(row):
+			_failures.append("已探索只保留地理，不可复用旧地名或国家")
+		for key in ["population", "carrying_k_eff", "resources", "efficiency", "species", "military", "settlement_name"]:
+			if row.has(key): _failures.append("已探索不应发布实时字段：" + key)
+	frame.explored[0] = 0
+	frame.vision_revision += 1
+	if _view_model.build(cell).get("ok", false) or not planner.build_target_prospect(_map, _inspector, 0).is_empty():
+		_failures.append("未探索地块不应展示勘察内容")
+	frame.visible[0] = 1
+	frame.valid = false
+	if _view_model.build(cell).get("ok", false) or not planner.build_target_prospect(_map, _inspector, 0).is_empty():
+		_failures.append("绘制帧失效时不得使用其他日期的信息")
+	if before != [_economy.calls, _economy.efficiency_calls, _country.calls]:
+		_failures.append("视野外不应先查再隐藏经济和国家信息")
+	frame.valid = true
+	if _view_model.build(cell).get("title") != "长安": _failures.append("重获视野后恢复聚落")
+	frame.detach(_map)

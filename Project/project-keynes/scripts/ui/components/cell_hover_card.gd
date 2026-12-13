@@ -175,7 +175,9 @@ func set_dispatch_mode(enabled: bool) -> void:
 	if _dispatch_mode == enabled: return
 	_dispatch_mode = enabled
 	_dirty = true
-	if visible and not _payload.is_empty(): apply_payload(_payload, false)
+	if visible and _shown_cell >= 0:
+		if is_cell_available(_shown_cell): apply_payload(_payload, false)
+		else: _abort_touch(true)
 
 
 ## 由左侧展板在显隐时推送：空矩形表示当前没有需要避让的浮层。
@@ -371,10 +373,19 @@ func _process(_delta: float) -> void:
 
 
 func _update_hover(now: int) -> void:
-	if get_tree().paused or _suppressed:
-		dismiss(true)
-		return
-	if _blocked.is_valid() and bool(_blocked.call()):
+	if _shown_cell >= 0 and _map != null:
+		if not is_cell_available(_shown_cell):
+			_payload = {}
+			_abort_touch(true)
+			_dirty = true
+			return
+		var limited := not VisionSolver.displayed_cell_visible(_map, _shown_cell)
+		if limited != bool(_payload.get("geography_only", false)):
+			if _view_model == null:
+				_abort_touch(true)
+				return
+			apply_payload(_view_model.build(_map.cell_at(_shown_cell)), false)
+	if get_tree().paused or _suppressed or (_blocked.is_valid() and bool(_blocked.call())):
 		dismiss(true)
 		return
 	# 触摸长按态必须排在下一行的 is_panning / _saw_touch 之前分流：单指按住不动时
@@ -420,10 +431,7 @@ func _update_hover(now: int) -> void:
 	# 悬停卡只需已发布的有效绘制帧（迷雾数组可读），不必等贴图追上最新提交，否则
 	# 会连带阻塞 hover_cell_changed 与左上角展板的预取和弹出。
 	if not VisionSolver.displayed_fields_available(_map):
-		if _shown_cell == cell.index and visible:
-			_move_to(screen, safe)
-		else:
-			dismiss(false)
+		dismiss(true)
 		return
 	if not is_cell_available(int(cell.index)):
 		dismiss(false)
@@ -471,8 +479,8 @@ func _is_ui_hit(control: Control) -> bool:
 
 
 func is_cell_available(idx: int) -> bool:
-	return VisionSolver.displayed_cell_visible(_map, idx) \
-		or (_dispatch_mode and VisionSolver.displayed_fog_state(_map, idx) == VisionSolver.FOG_EXPLORED)
+	var fog := CellHoverViewModel.map_knowledge(_map, idx)
+	return (fog == VisionSolver.FOG_VISIBLE and VisionSolver.displayed_cell_visible(_map, idx)) or (_dispatch_mode and fog == VisionSolver.FOG_EXPLORED)
 
 
 func _safe_rect() -> Rect2:
@@ -541,6 +549,8 @@ func apply_payload(new_payload: Dictionary, animate: bool = true) -> void:
 	_country_icon.set_semantic(&"metric.territory",
 		UITokens.DOSSIER_UMBER if bool(new_payload.get("country_owned", false)) else UITokens.DOSSIER_INK_MUTED)
 
+	for line in [$Paper/Body/Rule1, $Paper/Body/TagRow, $Paper/Body/PopRow, $Paper/Body/Rule2, $Paper/Body/ResourceRow]:
+		line.visible = not new_payload.get("geography_only", false)
 	_apply_tags(new_payload.get("tags", []))
 	_apply_population(new_payload)
 	_apply_resources(new_payload)
@@ -628,6 +638,7 @@ func _apply_species_and_military(rows: Array, military: Dictionary, efficiency: 
 	var extra_height := Layout.flow_height(_species_row, available_width)
 	extra_height += _apply_efficiency(efficiency)
 	extra_height += MilitaryRowHelper.apply($Paper/Body as VBoxContainer, military)
+	if _payload.get("geography_only", false): extra_height = 84.0 - CARD_SIZE.y
 	custom_minimum_size = CARD_SIZE + Vector2(0, extra_height)
 	size = custom_minimum_size
 	_paper.offset_bottom = CARD_SIZE.y - 10.0 + extra_height
@@ -738,7 +749,7 @@ func _pulse_header() -> void:
 
 
 func dismiss(immediate: bool = true) -> void:
-	if not visible or _dismissing:
+	if not visible or (_dismissing and not immediate):
 		_sync_hover_cell_signal()
 		return
 	_shown_key = ""
@@ -773,7 +784,7 @@ func _kill_tween() -> void:
 
 ## 截图 QA / 单测专用：绕过指针状态机，直接在指定屏幕位置显示某格。
 func debug_show_cell(cell_index: int, screen_pos: Vector2) -> bool:
-	if _map == null or _view_model == null:
+	if _map == null or _view_model == null or not is_cell_available(cell_index):
 		return false
 	var cell := _map.cell_at(cell_index)
 	if cell == null:

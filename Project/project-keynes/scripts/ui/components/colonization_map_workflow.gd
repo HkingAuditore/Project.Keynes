@@ -290,6 +290,11 @@ static func _set_feedback_line(owner: ColonizationPlannerPanel, message: String,
 static func _cell_name(owner: ColonizationPlannerPanel, cell: int) -> String:
 	if cell < 0:
 		return "待选目的地"
+	var map: MapData = owner._state.prospect_map
+	if map != null:
+		var fog := CellHoverViewModel.map_knowledge(map, cell)
+		if fog == VisionSolver.FOG_EXPLORED: return CellHoverViewModel.known_geography(map, cell).title
+		if fog != VisionSolver.FOG_VISIBLE: return "待选目的地"
 	if owner._controller != null and owner._controller.has_method("dispatch_cell_display_name"):
 		return String(owner._controller.dispatch_cell_display_name(cell))
 	return "地块 %d" % (cell + 1)

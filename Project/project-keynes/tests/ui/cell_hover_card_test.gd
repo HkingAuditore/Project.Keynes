@@ -20,6 +20,7 @@ func _run() -> void:
 	_test_density_bands()
 	_test_card_contract()
 	_test_cell_availability()
+	_test_lost_visibility()
 	_test_camera_accessors()
 	if _failures.is_empty():
 		print("[cell-hover-card] PASS")
@@ -229,6 +230,43 @@ func _test_cell_availability() -> void:
 	if card.is_cell_available(99):
 		_failures.append("越界索引不应出卡")
 	card.queue_free()
+
+
+func _test_lost_visibility() -> void:
+	var map := MapData.new(1, 1)
+	var cell := HexCell.new(0, 0)
+	cell.index = 0
+	map.set_cell(cell)
+	map._cell_array.append(cell)
+	var frame := MapDrawnFrame.new()
+	frame.attach(map)
+	frame.visible = PackedByteArray([1])
+	frame.explored = PackedByteArray([1])
+	frame.valid = true
+	var view := CellHoverViewModel.new()
+	view.set_context(map, null, null, null)
+	var card := (load(CARD_SCENE) as PackedScene).instantiate() as CellHoverCard
+	var camera := MapCamera.new()
+	root.add_child(camera)
+	root.add_child(card)
+	card.configure(map, camera, 22, view, Callable(), Callable())
+	card.set_dispatch_mode(true)
+	card.apply_payload(_payload("live", 0, true), false)
+	card._touch_hold = true
+	card._touch_down_index = 0
+	frame.visible[0] = 0
+	frame.vision_revision += 1
+	card._process(0)
+	if card.current_cell_index() != 0 or not card.payload().get("geography_only", false) or card.get_node("Paper/Body/PopRow").visible \
+		or card.get_node("Paper/Body/ResourceRow").visible or card.size.y >= CellHoverCard.CARD_SIZE.y:
+		_failures.append("长按失去视野后只应留下简短地理纸签")
+	frame.valid = false
+	card._process(0)
+	if card.visible or card.current_cell_index() != -1 or not card.payload().is_empty():
+		_failures.append("绘制帧失效应立即撤下长按卡，不能保留上一个载荷")
+	frame.detach(map)
+	card.free()
+	camera.free()
 
 
 func _test_camera_accessors() -> void:

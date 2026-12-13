@@ -3,6 +3,7 @@ extends MenuButton
 const PlacementVisibility = preload("res://scripts/rendering/family_placement_visibility.gd")
 var _fixed := {}
 var _fixed_map := 0
+var _prospect_fog := -2
 var _fixed_day := -2
 var _fixed_revision := -2
 const Copy = preload("res://scripts/family/family_build_copy.gd")
@@ -419,6 +420,12 @@ func _process(_delta: float) -> void:
 		var frame := MapDrawnFrame.for_map(map)
 		var day := frame.day if frame != null and frame.valid else -2
 		var revision := frame.vision_revision if frame != null and frame.valid else -2
+		var fog := CellHoverViewModel.map_knowledge(map, panel._target_cell)
+		if fog != _prospect_fog:
+			_prospect_fog = fog
+			if panel._target_cell >= 0:
+				panel._state.target_button.text = panel._cell_name(panel._target_cell)
+				panel.TargetProspect.paint(panel)
 		if not _fixed.is_empty() and (day != _fixed_day or revision != _fixed_revision): _render_fixed(frame)
 		if not _roster.is_empty() and day != _search_day:
 			_search_day = day

@@ -38,6 +38,20 @@ class EvidenceTests(unittest.TestCase):
                 with self.subTest(name=name, rejected=rejected):
                     self.assertTrue(fixture_errors(name, rejected))
 
+    def test_planning_and_fog_need_exact_completion(self):
+        for path, prefix, ok in [
+            ("ui/cell_hover_view_model_test", "[cell-hover-view-model]", " PASS"),
+            ("ui/cell_hover_card_test", "[cell-hover-card]", " PASS"),
+            ("family/family_planning_continuity_test", "family planning continuity:", " 0 failures"),
+        ]:
+            name = path.split("/")[-1]
+            good = prefix + ok
+            self.assertEqual(TESTS.count(f"tests/{path}.gd"), 1)
+            self.assertFalse(fixture_errors(name, [good]))
+            for bad in ([], [good, good], [good + "?"], [prefix + " FAIL", good], [good, "SCRIPT ERROR: stopped"]):
+                with self.subTest(name=name, rejected=bad):
+                    self.assertTrue(fixture_errors(name, bad))
+
     def test_windows_artifact_inventory_requires_git(self):
         from runtime_test_hygiene import untracked
         with patch("runtime_test_hygiene.os.name", "nt"), \

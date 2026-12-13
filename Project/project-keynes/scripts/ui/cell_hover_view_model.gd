@@ -79,6 +79,30 @@ static func climate_zone_name(lat_norm: float) -> String:
 	return "极地"
 
 
+# Explored does not mean observable. Resolve this before consulting any live
+# facades or looking up a previously visible payload for the same day.
+static func map_knowledge(map: MapData, idx: int) -> int:
+	if map == null or idx < 0: return VisionSolver.FOG_UNAVAILABLE
+	var frame := MapDrawnFrame.for_map(map)
+	if frame != null and (not frame.valid or idx >= frame.visible.size() or idx >= frame.explored.size()):
+		return VisionSolver.FOG_UNAVAILABLE
+	return VisionSolver.displayed_fog_state(map, idx)
+
+
+static func known_geography(map: MapData, idx: int) -> Dictionary:
+	var cell := map.cell_at(idx)
+	var geo := PackedStringArray()
+	if idx < map.landform_arr.size() or cell != null:
+		geo.append(LandformType.name_cn(map.landform_arr[idx] if idx < map.landform_arr.size() else cell.landform))
+	if idx < map.terrain_arr.size() or cell != null:
+		var terrain := TerrainType.terrain_name_cn(map.terrain_arr[idx] if idx < map.terrain_arr.size() else cell.terrain)
+		if not terrain.is_empty() and not geo.has(terrain): geo.append(terrain)
+	var off := HexUtils.cube_to_offset(cell.q, cell.r) if cell != null else Vector2i(idx % maxi(1, map.width), idx / maxi(1, map.width))
+	return {"ok":true, "cell_index":idx, "geography_only":true, "cache_key":"known:%d" % idx,
+		"title":" · ".join(geo) if not geo.is_empty() else "地块 %d" % (idx + 1),
+		"region":"区域 %d, %d" % [off.x + 1, off.y + 1], "country_name":"视野外"}
+
+
 func build(cell: HexCell) -> Dictionary:
 	if cell == null or _map == null:
 		return {"ok": false, "reason": "no_map"}
@@ -88,6 +112,9 @@ func build(cell: HexCell) -> Dictionary:
 	if idx < 0:
 		return {"ok": false, "reason": "cell_index_invalid"}
 
+	var fog := map_knowledge(_map, idx)
+	if fog == VisionSolver.FOG_EXPLORED: return known_geography(_map, idx)
+	if fog != VisionSolver.FOG_VISIBLE: return {"ok":false, "reason":"cell_not_visible"}
 	var day := _day()
 	var slot := _country_slot(idx)
 	var military := _military_summary(idx)
