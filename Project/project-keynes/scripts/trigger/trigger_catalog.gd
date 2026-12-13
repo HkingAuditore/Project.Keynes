@@ -319,8 +319,8 @@ static func _family_buff_definitions() -> Array[Resource]:
 		"三十日内完成二十次跨地区贸易后，按威望刷新本城贸易产出加成与持续时间。",
 		SOURCE_NATIVE, EVENT_TRADE_ARRIVED, PAYLOAD_TRADE_ARRIVED_V1,
 		AGG_WINDOW_COUNT, 30, PackedInt32Array([20, 20, 20, 20, 20, 20]),
-		ACTION_MODIFIER_APPLY, 2, &"family.city.trade_output_boost",
-		&"family.city.trade_output_boost", 30, 1, -1, 0, VALUE_ONE, 0, 0,
+		ACTION_MODIFIER_APPLY, 2, &"family.charter.city.trade_output_boost",
+		&"family.charter.city.trade_output_boost", 30, 1, -1, 0, VALUE_ONE, 0, 0,
 		PackedInt32Array([16384, 16384, 26624, 36864, 49152, 65536]),
 		PackedInt32Array([60, 60, 90, 135, 180, 240])))
 	out.append_array(_tiered_family_buff_triggers(
@@ -335,8 +335,8 @@ static func _family_buff_definitions() -> Array[Resource]:
 		"连续干旱达到天数门槛后，降低本城主食消费。威望越高，连续天数门槛越高。",
 		SOURCE_GDSCRIPT, EVENT_WEATHER_OBSERVED, PAYLOAD_WEATHER_OBSERVED_V1,
 		AGG_CONSECUTIVE_DURATION, 0, PackedInt32Array([30, 45, 60, 90, 120, 180]),
-		ACTION_MODIFIER_APPLY, 2, &"family.city.staple_consumption_cut",
-		&"family.city.staple_consumption_cut", 30, 1, PAYLOAD_I0, 2, VALUE_I64, 0, 0,
+		ACTION_MODIFIER_APPLY, 2, &"family.charter.city.staple_consumption_cut",
+		&"family.charter.city.staple_consumption_cut", 30, 1, PAYLOAD_I0, 2, VALUE_I64, 0, 0,
 		PackedInt32Array([14563, 14563, 26214, 37847, 49525, 65536])))
 	return out
 

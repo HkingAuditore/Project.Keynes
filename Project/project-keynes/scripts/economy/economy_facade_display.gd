@@ -281,6 +281,9 @@ static func _load_family_effect_displays(context, host) -> void:
 					continue
 				program_effects.append(program_key)
 			host._family_trait_program_effects[trait_key] = program_effects
+	var family_triggers := {}
+	for trigger in TriggerCatalogScript._family_buff_definitions():
+		family_triggers[String(trigger.key)] = trigger
 	var effect_catalog = FamilyEffectCatalogScript.load_default()
 	if effect_catalog != null:
 		for definition in effect_catalog.effects:
@@ -288,7 +291,7 @@ static func _load_family_effect_displays(context, host) -> void:
 				await context.checkpoint("economy_displays")
 				if context.canceled:
 					return
-			store_family_effect_display(host, definition)
+			store_family_effect_display(host, definition, family_triggers)
 	var modifier_catalog = ModifierCatalogScript.load_default()
 	if modifier_catalog != null:
 		for definition in modifier_catalog.definitions:
@@ -305,7 +308,7 @@ static func _load_family_effect_displays(context, host) -> void:
 				if context.canceled:
 					return
 			store_effect_display(host._family_trigger_displays, definition)
-		for definition in TriggerCatalogScript._family_buff_definitions():
+		for definition in family_triggers.values():
 			if context != null:
 				await context.checkpoint("economy_displays")
 				if context.canceled:
@@ -323,7 +326,7 @@ static func store_effect_display(table: Dictionary, definition: Resource) -> voi
 		"description": String(definition.get("description")).strip_edges(),
 	}
 
-static func store_family_effect_display(host, definition: Resource) -> void:
+static func store_family_effect_display(host, definition: Resource, triggers: Dictionary) -> void:
 	if definition == null:
 		return
 	var raw := String(definition.get("key")).strip_edges()
@@ -339,6 +342,17 @@ static func store_family_effect_display(host, definition: Resource) -> void:
 			String(definition.get("description")),
 			definition.get("prestige_descriptions")),
 	}
+	var tiers: Array[Dictionary] = []
+	for key in definition.trigger_definition_keys_by_tier:
+		var trigger: Resource = triggers.get(String(key))
+		if trigger == null or trigger.effects.is_empty():
+			tiers.append({})
+			continue
+		var reward: Resource = trigger.effects[0]
+		tiers.append({"id":String(key), "threshold":trigger.threshold,
+			"window_days":trigger.window_days, "duration_days":reward.duration_days,
+			"command":String(reward.command_key), "value":reward.value})
+	entry.rules["trigger_tiers"] = tiers
 	host._family_effect_displays[program_key] = entry
 	host._family_effect_displays[raw] = entry
 

@@ -10,11 +10,30 @@ class CatalogAuditTest(unittest.TestCase):
             self.assertIn(row['key'] + ' · ' + row['display_name'], report)
 
     def test_play_roles(self):
-        for tags in ['起点 外星 到货', '越界 同区 到货', '起点 本城', '']:
+        for tags in ['起点 外星 到货', '越界 同区 到货', '起点 本城', '起点 本城 外星', '']:
             with self.subTest(tags=tags), self.assertRaises(ValueError):
                 play_index('const PLAY := {"a":"' + tags + '"}', ['a'])
         with self.assertRaises(ValueError):
             play_index('const PLAY := {"a":"兑现 本城 到货","a":"放大 本城 农业"}', ['a'])
+
+    def test_reject_invalid_program_references(self):
+        for field in ('axis', 'selector_kind', 'score_term', 'value_mode', 'command_key',
+                      'definition_key', 'target_selector_kind', 'trigger', 'tier'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                data = read(SOURCE)
+                effect = data['effects'][0]
+                if field in ('axis', 'selector_kind', 'score_term'):
+                    data['traits'][0]['behaviors'][0][field] = 999
+                elif field == 'target_selector_kind':
+                    effect[field] = 999
+                elif field == 'trigger':
+                    next(e for e in data['effects'] if e['trigger_definition_keys_by_tier'])[
+                        'trigger_definition_keys_by_tier'][2] = 'family.buff.market_window_t4'
+                elif field == 'tier':
+                    effect['prestige_descriptions'].reverse()
+                else:
+                    effect['commands'][0][field] = 999
+                audit(data)
 
     def test_reject_malformed(self):
         for kind, field, value in (

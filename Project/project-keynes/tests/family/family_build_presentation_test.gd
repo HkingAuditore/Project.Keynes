@@ -19,6 +19,9 @@ func family_pin_effects(_h, _cell) -> Dictionary:
 
 func run() -> void:
 	var doc := Catalog.load_document()
+	var triggers := {}
+	for trigger in preload("res://scripts/trigger/trigger_catalog.gd")._family_buff_definitions():
+		triggers[String(trigger.key)] = trigger
 	var total := 0
 	for entry: Dictionary in doc.effects:
 		var def := Catalog._effect_from_row(entry)
@@ -32,6 +35,14 @@ func run() -> void:
 				check(summary.contains("10%") and not summary.contains("14.3%"), "normalized magnitudes are not yields")
 			if entry.key == "trade_sparks_industry" and level == 1:
 				for term in ["15", "3%", "90", "5层"]: check(summary.contains(term), "trade missing " + term)
+			if not def.trigger_definition_keys_by_tier.is_empty():
+				var trigger: Resource = triggers[String(def.trigger_definition_keys_by_tier[level])]
+				var unit: String = {"drought_stores":"日", "lucky_pair":"座"}.get(entry.key, "次")
+				check(summary.contains(str(trigger.threshold) + unit), "threshold mismatch " + entry.key)
+				if trigger.window_days > 0:
+					check(summary.contains("%d日内" % trigger.window_days), "window mismatch " + entry.key)
+				if trigger.effects[0].duration_days > 0:
+					check(summary.contains("持续%d日" % trigger.effects[0].duration_days), "duration mismatch " + entry.key)
 			total += 1
 	var changes := Copy.trait_text({"description":"蔬果需求增加28%，蛋白质需求减少14%"})
 	check(changes.contains("28%") and changes.contains("14%"), "two trait changes")

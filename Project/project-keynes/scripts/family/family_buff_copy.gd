@@ -236,6 +236,10 @@ static func condition_chip(context: String) -> String:
 	if comma < 0:
 		return ""
 	var clause := text.substr(1, comma - 1).strip_edges().trim_suffix("时")
+	if clause.begins_with("本地连续干旱") and clause.ends_with("日"):
+		var days := clause.trim_prefix("本地连续干旱").trim_suffix("日")
+		if days.is_valid_int() and days.to_int() > 0:
+			return "干旱%s日" % days
 	return String(CONDITION_LABELS.get(clause, CONDITION_UNKNOWN_LABEL))
 
 

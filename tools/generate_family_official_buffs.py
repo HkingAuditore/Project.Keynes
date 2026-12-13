@@ -607,7 +607,7 @@ def build_traits() -> list[dict]:
         behavior(AXIS_GOOD, "wheat_grain", -1),
     ]))
     rows.append(trait("c024_corn", "玉米嗜好", "提高玉米消费。", [
-        behavior(AXIS_GOOD, "corn_grain", -1),
+        behavior(AXIS_GOOD, "grain", -1),
     ]))
     rows.append(trait("c025_bread", "饼食", "提高面包等熟制主食消费。", [
         behavior(AXIS_GOOD, "bread", -1),
@@ -921,24 +921,24 @@ def trigger_tiers(prefix: str) -> list[str]:
 # magnitude of an effect is expressed relative to this base, so the catalog
 # factor always equals the sum of the authored tier delta and the display copy.
 FAMILY_DEF_BASE: dict[str, float] = {
-    "family.city.birth_boost": 0.32,
-    "family.city.birth_cut": 0.32,
+    "family.charter.city.birth_boost": 0.32,
+    "family.charter.city.birth_cut": 0.32,
     "family.city.production_boost_high": 0.24,
     "family.city.manufacturing_output_boost_high": 0.32,
-    "family.city.knowledge_output_boost": 0.32,
-    "family.city.trade_output_boost": 0.32,
-    "family.city.agriculture_output_boost": 0.70,
-    "family.city.extractive_output_boost": 0.58,
-    "family.city.timber_regen_boost": 0.80,
-    "family.city.good.corn_grain.output": 0.80,
+    "family.charter.city.knowledge_output_boost": 0.32,
+    "family.charter.city.trade_output_boost": 0.32,
+    "family.charter.city.agriculture_output_boost": 0.70,
+    "family.charter.city.extractive_output_boost": 0.58,
+    "family.charter.city.timber_regen_boost": 0.80,
+    "family.charter.city.good.grain.output": 0.80,
     "family.city.good.fish.output": 0.96,
     "family.city.chain_output_boost": 1.00,
-    "family.city.austere_consumption": 0.50,
-    "family.city.staple_consumption_cut": 0.45,
-    "family.city.resource_regen_cut": 0.29,
-    "family.city.hedonism": 0.40,
-    "family.city.owned_building_output": 0.04,
-    "family.country.trade_capacity": 0.08,
+    "family.charter.city.austere_consumption": 0.50,
+    "family.charter.city.staple_consumption_cut": 0.45,
+    "family.charter.city.resource_regen_cut": 0.29,
+    "family.charter.city.hedonism": 0.40,
+    "family.charter.city.owned_building_output": 0.04,
+    "family.charter.country.trade_capacity": 0.08,
     "family.country.patronage_satisfaction": 1.50,
     "family.synergy.manufacturing_boost": 1.00,
     "family.synergy.trade_boost": 1.00,
@@ -992,28 +992,28 @@ def build_effects() -> list[dict]:
 
     rows = []
     rows.append(effect("birth_plenty", "多子多福", "提高本城出生系数。",
-        commands=[mod_cmd("family.city.birth_boost")],
-        mags=mag_abs("family.city.birth_boost", [0.06, 0.12, 0.18, 0.25, 0.32]),
+        commands=[mod_cmd("family.charter.city.birth_boost")],
+        mags=mag_abs("family.charter.city.birth_boost", [0.06, 0.12, 0.18, 0.25, 0.32]),
         exclusions=["birth_decline", "wealthy_few_heirs"]))
     rows.append(effect("birth_decline", "少子化", "降低本城出生系数。",
-        commands=[mod_cmd("family.city.birth_cut")],
-        mags=mag_abs("family.city.birth_cut", [0.06, 0.12, 0.18, 0.25, 0.32]),
+        commands=[mod_cmd("family.charter.city.birth_cut")],
+        mags=mag_abs("family.charter.city.birth_cut", [0.06, 0.12, 0.18, 0.25, 0.32]),
         exclusions=["birth_plenty"]))
     rows.append(effect("production_boost", "鼓舞生产", "提高本城产出系数。",
         commands=[mod_cmd("family.city.production_boost_high")],
         mags=mag_abs("family.city.production_boost_high", [0.03, 0.06, 0.09, 0.13, 0.18])))
     rows.append(effect("hedonism", "享乐主义", "提高消费并略降产出。",
-        commands=[mod_cmd("family.city.hedonism")],
-        mags=mag_abs("family.city.hedonism", [0.08, 0.16, 0.24, 0.32, 0.40])))
+        commands=[mod_cmd("family.charter.city.hedonism")],
+        mags=mag_abs("family.charter.city.hedonism", [0.08, 0.16, 0.24, 0.32, 0.40])))
     rows.append(effect("afforestation", "植树造林", "提高木材再生。",
         domain=DOM_BUILDING, selector=SEL_ID, selector_id="timber",
-        commands=[mod_cmd("family.city.timber_regen_boost")],
-        mags=mag_abs("family.city.timber_regen_boost", [0.15, 0.30, 0.45, 0.60, 0.80]),
+        commands=[mod_cmd("family.charter.city.timber_regen_boost")],
+        mags=mag_abs("family.charter.city.timber_regen_boost", [0.15, 0.30, 0.45, 0.60, 0.80]),
         techs=["枯枝采集"]))
-    rows.append(effect("corn_expert", "玉米专家", "当地可产玉米时提高玉米产出。",
-        domain=DOM_BUILDING, selector=SEL_ID, selector_id="corn_grain",
-        commands=[mod_cmd("family.city.good.corn_grain.output")],
-        mags=mag_abs("family.city.good.corn_grain.output", [0.15, 0.30, 0.45, 0.60, 0.80]),
+    rows.append(effect("corn_expert", "谷物专家", "当地可产谷物时提高谷物产出。",
+        domain=DOM_BUILDING, selector=SEL_ID, selector_id="grain",
+        commands=[mod_cmd("family.charter.city.good.grain.output")],
+        mags=mag_abs("family.charter.city.good.grain.output", [0.15, 0.30, 0.45, 0.60, 0.80]),
         conditions=[corn], techs=["野生玉米采集"]))
     rows.append(effect("rain_prayer", "求雨", "降低本城经济成雨门槛。",
         commands=[], selector=SEL_CELL,
@@ -1025,8 +1025,8 @@ def build_effects() -> list[dict]:
         domain=DOM_FAMILY, selector=SEL_OWNER, commands=[],
         mags=mag_q16_tiers([60, 90, 130, 180, 250])))
     rows.append(effect("hardship", "忧患意识", "必需品短缺时压低非必需消费。",
-        commands=[mod_cmd("family.city.austere_consumption")],
-        mags=mag_abs("family.city.austere_consumption", [0.12, 0.22, 0.32, 0.42, 0.50]),
+        commands=[mod_cmd("family.charter.city.austere_consumption")],
+        mags=mag_abs("family.charter.city.austere_consumption", [0.12, 0.22, 0.32, 0.42, 0.50]),
         conditions=[cond(OP_GTE, 11, q16(0.15))]))
     rows.append(effect("trade_zealot", "商业狂热者", "累计贸易后奖励人口；威望分档阈值。",
         domain=DOM_FAMILY, selector=SEL_OWNER, operation=OP_EVENT, lifecycle=LIFE_ONCE,
@@ -1035,30 +1035,30 @@ def build_effects() -> list[dict]:
         triggers=e011, reward=1, techs=TRADE_POOL_TECHS))
     rows.append(effect("rain_farming", "雨水利用", "成雨当日提高农业产出。",
         lifecycle=LIFE_DUR, duration=1, stack=STACK_REFRESH,
-        commands=[mod_cmd("family.city.agriculture_output_boost", duration=1)],
-        mags=mag_abs("family.city.agriculture_output_boost", [0.15, 0.25, 0.35, 0.50, 0.70]),
+        commands=[mod_cmd("family.charter.city.agriculture_output_boost", duration=1)],
+        mags=mag_abs("family.charter.city.agriculture_output_boost", [0.15, 0.25, 0.35, 0.50, 0.70]),
         conditions=[rain]))
     rows.append(effect("heat_stress", "燥热", "高温时提高出生系数。",
-        commands=[mod_cmd("family.city.birth_boost")],
-        mags=mag_abs("family.city.birth_boost", [0.12, 0.22, 0.32, 0.42, 0.55]),
+        commands=[mod_cmd("family.charter.city.birth_boost")],
+        mags=mag_abs("family.charter.city.birth_boost", [0.12, 0.22, 0.32, 0.42, 0.55]),
         conditions=[hot]))
     rows.append(effect("valley_farm", "河谷农法", "洪泛地貌提高农业产出。",
-        commands=[mod_cmd("family.city.agriculture_output_boost")],
-        mags=mag_abs("family.city.agriculture_output_boost", [0.10, 0.18, 0.26, 0.34, 0.45]),
+        commands=[mod_cmd("family.charter.city.agriculture_output_boost")],
+        mags=mag_abs("family.charter.city.agriculture_output_boost", [0.10, 0.18, 0.26, 0.34, 0.45]),
         conditions=[delta]))
     rows.append(effect("tide_living", "观潮生计", "海岸邻域提高渔获与贸易产出。",
         commands=[mod_cmd("family.city.good.fish.output"),
-                  mod_cmd("family.city.trade_output_boost")],
+                  mod_cmd("family.charter.city.trade_output_boost")],
         mags=mag_abs("family.city.good.fish.output", [0.09, 0.18, 0.27, 0.36, 0.48]),
         techs=FISHERY_TECHS, tech_any=True))
     rows.append(effect("mountain_vein", "山地矿脉", "丘陵山地且有矿产时提高采掘产出。",
-        commands=[mod_cmd("family.city.extractive_output_boost")],
-        mags=mag_abs("family.city.extractive_output_boost", [0.10, 0.18, 0.26, 0.34, 0.45]),
+        commands=[mod_cmd("family.charter.city.extractive_output_boost")],
+        mags=mag_abs("family.charter.city.extractive_output_boost", [0.10, 0.18, 0.26, 0.34, 0.45]),
         conditions=hill + [extractive, cond(OP_AND, 0, 0)],
         techs=MINERAL_IDENTIFICATION_TECHS, tech_any=True))
     rows.append(effect("drought_stores", "旱年储备", "连续干旱后降低主食消费。",
         commands=[],
-        mags=mag_abs("family.city.staple_consumption_cut", [0.10, 0.18, 0.26, 0.34, 0.45]),
+        mags=mag_abs("family.charter.city.staple_consumption_cut", [0.10, 0.18, 0.26, 0.34, 0.45]),
         triggers=trigger_tiers("family.buff.drought_store")))
     rows.append(effect("many_resources", "百产之地", "资源种类较多时提高产出。",
         commands=[mod_cmd("family.city.chain_output_boost")],
@@ -1088,7 +1088,7 @@ def build_effects() -> list[dict]:
         conditions=[unemp]))
     rows.append(effect("market_boom", "市集繁荣", "窗口期内贸易次数达标后提高贸易产出。",
         commands=[],
-        mags=mag_abs("family.city.trade_output_boost", [0.08, 0.13, 0.18, 0.24, 0.32]),
+        mags=mag_abs("family.charter.city.trade_output_boost", [0.08, 0.13, 0.18, 0.24, 0.32]),
         triggers=e022, techs=TRADE_POOL_TECHS))
     rows.append(effect("city_founder", "城市奠基者", "聚落升档时一次性奖励人口。",
         domain=DOM_FAMILY, selector=SEL_OWNER, operation=OP_EVENT, lifecycle=LIFE_ONCE,
@@ -1099,22 +1099,22 @@ def build_effects() -> list[dict]:
         commands=[mod_cmd("family.city.production_boost_high", duration=365)],
         mags=mag_abs("family.city.production_boost_high", [0.08, 0.11, 0.14, 0.18, 0.24])))
     rows.append(effect("knowledge_spread", "知识扩散", "向邻格扩散知识产出。",
-        selector=SEL_R1, commands=[mod_cmd("family.city.knowledge_output_boost")],
-        mags=mag_abs("family.city.knowledge_output_boost", [0.10, 0.14, 0.18, 0.24, 0.32]),
+        selector=SEL_R1, commands=[mod_cmd("family.charter.city.knowledge_output_boost")],
+        mags=mag_abs("family.charter.city.knowledge_output_boost", [0.10, 0.14, 0.18, 0.24, 0.32]),
         conditions=[know], techs=KNOWLEDGE_POOL_TECHS))
     rows.append(effect("shared_water", "共用水利", "降雨时向邻格提供农业加成。",
         selector=SEL_R1, lifecycle=LIFE_DUR, duration=2, stack=STACK_REFRESH,
-        commands=[mod_cmd("family.city.agriculture_output_boost", duration=2)],
-        mags=mag_abs("family.city.agriculture_output_boost", [0.07, 0.11, 0.15, 0.20, 0.26]),
+        commands=[mod_cmd("family.charter.city.agriculture_output_boost", duration=2)],
+        mags=mag_abs("family.charter.city.agriculture_output_boost", [0.07, 0.11, 0.15, 0.20, 0.26]),
         conditions=[rain]))
     rows.append(effect("branch_network", "分支商网", "分支数较多时提高各分支贸易产出。",
-        commands=[mod_cmd("family.city.trade_output_boost")],
-        mags=mag_abs("family.city.trade_output_boost", [0.07, 0.10, 0.14, 0.19, 0.26]),
+        commands=[mod_cmd("family.charter.city.trade_output_boost")],
+        mags=mag_abs("family.charter.city.trade_output_boost", [0.07, 0.10, 0.14, 0.19, 0.26]),
         conditions=branches, techs=TRADE_POOL_TECHS))
     rows.append(effect("overfish", "涸泽而渔", "提高采掘产出并降低资源再生。",
-        commands=[mod_cmd("family.city.extractive_output_boost"),
-                  mod_cmd("family.city.resource_regen_cut")],
-        mags=mag_abs("family.city.extractive_output_boost", [0.12, 0.22, 0.32, 0.44, 0.58])))
+        commands=[mod_cmd("family.charter.city.extractive_output_boost"),
+                  mod_cmd("family.charter.city.resource_regen_cut")],
+        mags=mag_abs("family.charter.city.extractive_output_boost", [0.12, 0.22, 0.32, 0.44, 0.58])))
     rows.append(effect("many_trades", "百业共荣", "全城部门多样时提高产出。",
         commands=[mod_cmd("family.city.production_boost_high")],
         mags=mag_abs("family.city.production_boost_high", [0.05, 0.08, 0.12, 0.16, 0.22]),
@@ -1131,8 +1131,8 @@ def build_effects() -> list[dict]:
         conditions=chain, techs=INDUSTRY_POOL_TECHS))
     rows.append(effect("trade_nation", "商贸立国", "提高国家贸易容量。",
         domain=DOM_COUNTRY, selector=SEL_COUNTRY,
-        commands=[mod_cmd("family.country.trade_capacity", domain=1)],
-        mags=mag_abs("family.country.trade_capacity", [0.02, 0.03, 0.045, 0.06, 0.08]),
+        commands=[mod_cmd("family.charter.country.trade_capacity", domain=1)],
+        mags=mag_abs("family.charter.country.trade_capacity", [0.02, 0.03, 0.045, 0.06, 0.08]),
         techs=TRADE_POOL_TECHS))
     rows.append(effect("patronage_house", "门客之家", "提高本国匠户、学者、书吏与雇工的满意度。",
         domain=DOM_COUNTRY, selector=SEL_COUNTRY, operation=OP_ADD,
@@ -1183,8 +1183,8 @@ def build_effects() -> list[dict]:
         techs=KNOWLEDGE_POOL_TECHS))
     rows.append(effect("century_shop", "百年老店", "仍拥有该类建筑时按年期叠加产出。",
         lifecycle=LIFE_DUR, duration=3650, stack=STACK_ADD, max_stacks=6, cadence=3650,
-        commands=[mod_cmd("family.city.owned_building_output", duration=3650, stacks=1)],
-        mags=mag_abs("family.city.owned_building_output", [0.015, 0.02, 0.025, 0.03, 0.04])))
+        commands=[mod_cmd("family.charter.city.owned_building_output", duration=3650, stacks=1)],
+        mags=mag_abs("family.charter.city.owned_building_output", [0.015, 0.02, 0.025, 0.03, 0.04])))
     rows.append(effect("new_nobility", "新贵崛起", "威望升级时吸收匿名人口。",
         domain=DOM_FAMILY, selector=SEL_OWNER, operation=OP_EVENT, lifecycle=LIFE_ONCE,
         commands=[econ_cmd(21, "family.absorb_anonymous", 15, value_mode=1)],
@@ -1659,7 +1659,7 @@ def main() -> int:
             raise SystemExit(
                 f"{row['key']} appearance {condition!r} has no technology gate")
     payload = {
-        "version": 1,
+        "version": 2,
         "core_trait_min": 2,
         "core_trait_max": 4,
         "traits": traits,
