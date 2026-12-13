@@ -222,27 +222,45 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error,
                     before, market_store().stock[index]);
             break;
         }
-        case COMMAND_MILITARY_PURCHASE_ACK:
+        case COMMAND_MILITARY_PURCHASE_ACK: {
+            const int32_t kind = cmd.i64_1 == COMMAND_MILITARY_CONVERSION_RECEIPT
+                ? COMMAND_MILITARY_CONVERSION_RECEIPT : COMMAND_MILITARY_PURCHASE_RECEIPT;
+            // ACTIVE already owns a durable request terminal. Standalone orders
+            // have no POD journal: retain the last 256 acknowledged identities
+            // in this world's existing receipt stream, never in thread-local state.
+            // An acknowledged row carries neither a market nor a claimable fill.
+            if (kind == COMMAND_MILITARY_PURCHASE_RECEIPT && cmd.submit_order != 0) {
+                size_t retained = 0;
+                size_t match = _pending_commands.size();
+                for (size_t i = 0; i < _pending_commands.size(); ++i) {
+                    const auto &r = _pending_commands[i];
+                    if (r.opcode != kind) continue;
+                    if (r.i32_0 == -1 && r.i32_1 == -1) ++retained;
+                    if (r.sequence == cmd.i64_0) match = i;
+                }
+                if (match == _pending_commands.size()) return true;
+                Command marker = _pending_commands[match];
+                if (marker.i32_0 == -1 && marker.i32_1 == -1) return true;
+                marker.i32_0 = marker.i32_1 = -1;
+                marker.i64_0 = marker.i64_1 = 0;
+                marker.target_handle = 0;
+                _pending_commands.erase(_pending_commands.begin() + match, _pending_commands.begin() + match + 1);
+                if (retained >= 256) {
+                    const auto first = std::find_if(_pending_commands.begin(), _pending_commands.end(),
+                        [kind](const Command &r) { return r.opcode == kind && r.i32_0 == -1 && r.i32_1 == -1; });
+                    _pending_commands.erase(first, first + 1);
+                }
+                _pending_commands.push_back(marker);
+                return true;
+            }
             _pending_commands.erase_if([&](const Command &r) {
-                const int32_t kind = cmd.i64_1 == COMMAND_MILITARY_CONVERSION_RECEIPT
-                    ? COMMAND_MILITARY_CONVERSION_RECEIPT : COMMAND_MILITARY_PURCHASE_RECEIPT;
                 return r.opcode == kind && r.sequence == cmd.i64_0;
             });
             return true;
+        }
         case COMMAND_MILITARY_PURCHASE: {
             for (const Command &r : _pending_commands)
                 if (r.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT && r.sequence == cmd.sequence) return true;
-            // A purchase that already settled must never buy twice. The pending
-            // receipt row only guards the window before its ACK; after the ACK a
-            // replayed row (save taken between drain and commit, or a duplicate
-            // batch) would otherwise charge the treasury and take market stock a
-            // second time (physical-maintenance design D6). The ring is transient
-            // by design: a restore replays the queue, not past settlements.
-            static thread_local int64_t settled_purchases[256] = {};
-            static thread_local int32_t settled_purchase_cursor = 0;
-            for (int32_t i = 0; i < 256; ++i) {
-                if (settled_purchases[i] == cmd.sequence) return true;
-            }
             Command receipt = cmd;
             receipt.opcode = COMMAND_MILITARY_PURCHASE_RECEIPT;
             receipt.effective_day = _sample_day;
@@ -283,8 +301,6 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error,
                         const int32_t signal = ensure_market_signal_index(cell, good);
                         if (signal >= 0 && signal < static_cast<int32_t>(_epoch_nonhousehold_withdrawals.size()))
                             _epoch_nonhousehold_withdrawals[signal] += quantity;
-                        settled_purchases[settled_purchase_cursor & 255] = cmd.sequence;
-                        ++settled_purchase_cursor;
                     }
                 }
             }

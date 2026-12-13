@@ -402,6 +402,7 @@ bool NativeEconomyRuntime::military_conversion_receipt(int64_t request, int64_t 
 bool NativeEconomyRuntime::military_purchase_receipt(int64_t sequence, int64_t &quantity, int64_t &cash) const {
     for (const Command &row : _pending_commands) {
         if (row.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT && row.sequence == sequence &&
+            !(row.i32_0 == -1 && row.i32_1 == -1) &&
             row.effective_day <= _last_committed_day.get()) {
             quantity = row.i64_0; cash = row.i64_1; return true;
         }
