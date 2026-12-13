@@ -25,6 +25,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	clock.set_speed(SPEED)
 	var prior_payroll := 0
 	var daily_pay := {}
+	var paid := []
 	var labor := {}
 	for day in range(1, 46):
 		if day <= 6:
@@ -38,17 +39,27 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			clock.current_day = 7.0
 			var initial := player.request_command(&"military.force.set_target", {"mode": 0, "value": 2})
 			_expect("standing policy accepted", initial.get("effective_day") == 7)
+		var snap := military.country_snapshot(scenario._player)
+		paid.append(Vector3i(snap.get("payroll_paid_today", 0), snap.get("procurement_paid_today", 0), snap.get("upkeep_paid_today", 0)))
+		if paid.size() > 30:
+			paid.pop_front()
 		if day < 15:
 			continue
-		var snap := military.country_snapshot(scenario._player)
+		var totals := Vector3i.ZERO
+		for cash in paid:
+			totals += cash
+		_expect("exact trailing 30 receipt days D%d" % day, totals == Vector3i(snap.spend_payroll_30, snap.spend_procurement_30, snap.spend_upkeep_30))
 		var pop := await _published_economy(scenario.economy.population_cell_snapshot.bind(scenario._capital), day)
 		_expect("same-day economy and roster D%d" % day, snap.published_day == day and pop.get("read_view_day") == day)
 		var employed := _profession_population(pop, "soldier")
 		var unemployed := _profession_population(pop, "unemployed")
 		labor[day] = unemployed
 		@warning_ignore("integer_division")
-		daily_pay[day] = snap.spend_payroll_30 - prior_payroll + prior_payroll / 30
-		prior_payroll = snap.spend_payroll_30
+		daily_pay[day] = snap.planned_payroll_30 - prior_payroll + prior_payroll / 30
+		prior_payroll = snap.planned_payroll_30
+		if day in [19, 24, 34]:
+			_expect("treasury actually pays the standing cohort D%d" % day,
+				int(snap.get("payroll_paid_today", -1)) == daily_pay[day - 1] and daily_pay[day - 1] > 0)
 		if day == 37 and _stand_down:
 			clock.current_day = 38.0
 			var stand_down := player.request_command(&"military.force.set_target", {"mode": 0, "value": 0})

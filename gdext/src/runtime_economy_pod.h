@@ -228,6 +228,7 @@ struct RuntimeEconomyPodReceipt {
     int32_t opcode = 0;
     RuntimeEconomyCommandReceiptCode code =
         RuntimeEconomyCommandReceiptCode::Faulted;
+    int64_t payroll_paid = 0; // Actual transfer, not the later balance delta.
     char reason[64]{};
 };
 
@@ -283,7 +284,7 @@ class EconomyPodCommandExecutor {
 public:
     virtual ~EconomyPodCommandExecutor() = default;
     virtual bool apply(const RuntimeEconomyPodCommand &command,
-                       std::string &error) = 0;
+                       std::string &error, int64_t &payroll_paid) = 0;
 };
 
 class RuntimeEconomySnapshotRing {

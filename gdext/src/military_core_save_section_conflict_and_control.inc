@@ -169,7 +169,13 @@
                     tmp._policy_handle[i] = r.u64();
                     p.target_mode = r.u8();
                     p.target_value = r.i64();
-                    if (r.u8() != 1) { error = "pkmi_bad_mobilization_version"; return false; }
+                    if (r.u8() != 2) { error = "pkmi_bad_mobilization_version"; return false; }
+                    for (auto &day : p.paid) {
+                        day.payroll = r.i64(); day.procurement = r.i64(); day.upkeep = r.i64();
+                        if (!r.ok() || day.payroll < 0 || day.procurement < 0 || day.upkeep < 0) {
+                            error = "pkmi_bad_expense_ledger"; return false;
+                        }
+                    }
                     p.standing_target = r.i64();
                     p.mobilization = r.u8();
                     p.prewar_mobilization = r.u8();

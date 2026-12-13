@@ -206,6 +206,7 @@ struct MilitaryIntentReceipt {
     int64_t committed_count = 0;
     int64_t committed_amount = 0;
     int64_t request_sequence = 0;
+    uint64_t country_handle = 0;
 };
 
 struct MilitaryPlayerCommandRejection {

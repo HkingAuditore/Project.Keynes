@@ -366,6 +366,12 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint8_t>(h, p.prewar_mobilization);
         h = mix_scalar<uint8_t>(h, p.wartime);
         h = mix_scalar<uint8_t>(h, p.demobilizing);
+        for (const auto &day : p.paid) {
+            h = mix_scalar<int64_t>(h, day.payroll);
+            h = mix_scalar<int64_t>(h, day.procurement);
+            h = mix_scalar<int64_t>(h, day.upkeep);
+        }
+        h = mix_scalar<int64_t>(h, p.spend_payroll_30);
         h = mix_scalar<int64_t>(h, p.spend_upkeep_30);
         h = mix_scalar<int64_t>(h, p.spend_procurement_30);
         h = mix_scalar<int64_t>(h, p.effective_target);

@@ -69,7 +69,7 @@
     // Sync submit_commands remains the facade; do not double-submit the same
     // request through both POD commit and sync enqueue.
     bool apply_pod_command(const RuntimeEconomyPodCommand &pod,
-                           std::string &error);
+                           std::string &error, int64_t *payroll_paid = nullptr);
     bool enqueue_or_apply_pod_command(const RuntimeEconomyPodCommand &pod,
                                       std::string &error);
     // Phase-2.6.3: copy OwnedState columns into production NER after a

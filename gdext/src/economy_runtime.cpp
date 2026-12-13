@@ -56,7 +56,7 @@ PK_RESOURCE_SCRATCH_ACCESSOR(uint32_t, resource_lane_generation_lanes,
 // Building command/construction mutation implementations live in
 // economy_runtime_building_construction.cpp.
 
-bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error) {
+bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error, int64_t *payroll_paid) {
     int32_t slot = -1;
     int32_t event_cell = -1;
     int64_t settled_value = 0;
@@ -75,12 +75,26 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
             return apply_family_expedition_player_command(cmd, error);
         case COMMAND_SETTLE_FAMILY_EXPEDITION:
             return apply_settle_family_expedition(cmd, error);
+        case COMMAND_MILITARY_GARRISON_PAY:
         case COMMAND_TRANSFER_TO_COHORT: {
+            if (cmd.opcode == COMMAND_MILITARY_GARRISON_PAY &&
+                (!cmd.i64_1 || cmd.i64_0 <= 0 || !_country_runtime || cmd.i32_0 < 0 ||
+                 cmd.i32_0 >= _cell_count.get() || country_reads().country_handle_for_cell(cmd.i32_0) != cmd.i64_1)) {
+                error = "military_garrison_payer_invalid"; return false;
+            }
             if (!population_store().valid_handle(cmd.target_handle, slot)) {
                 error = "stale_cohort_handle_during_ledger";
                 return false;
             }
             event_cell = population_store().page_cell[slot / COHORT_PAGE_SIZE];
+            if (cmd.opcode == COMMAND_MILITARY_GARRISON_PAY) {
+                const auto signature = population_store().signature_id[slot];
+                if (event_cell != cmd.i32_0 || signature >= _signatures.size() ||
+                    _signatures[signature].profession_id != military_soldier_profession() ||
+                    population_store().population[slot] <= 0) {
+                    error = "military_garrison_cohort_changed"; return false;
+                }
+            }
             touch_accounting_slot(slot);
             const int64_t country_handle = cmd.i64_1 != 0 ? cmd.i64_1
                 : (_country_runtime == nullptr ? 0 : country_reads().country_handle_for_cell(event_cell));
@@ -495,6 +509,8 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
             error = "unsupported_command_opcode";
             return false;
     }
+    if (payroll_paid && (cmd.opcode == COMMAND_MILITARY_GARRISON_PAY || cmd.opcode == COMMAND_ARMY_LANE_PAY))
+        *payroll_paid = settled_value;
     trace_append(EVENT_COMMAND_SETTLED, static_cast<int32_t>(Stage::LEDGER_APPLY),
                  event_cell, SUBJECT_COMMAND, cmd.sequence, cmd.opcode, cmd.i32_1,
                  cmd.opcode, settled_value, cmd.i64_0, cmd.i64_1,

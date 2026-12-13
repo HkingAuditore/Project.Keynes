@@ -131,7 +131,7 @@ void NativeSimulationHost::attach_economy_production_runtime(
                 RuntimeEconomyPodAuthority *authority)
                 : _runtime(runtime), _authority(authority) {}
             bool apply(const RuntimeEconomyPodCommand &command,
-                       std::string &error) override {
+                       std::string &error, int64_t &payroll_paid) override {
                 if (_runtime == nullptr) {
                     error = "economy_pod_executor_runtime_null";
                     return false;
@@ -155,7 +155,7 @@ void NativeSimulationHost::attach_economy_production_runtime(
                     }
                     return true;
                 }
-                return _runtime->apply_pod_command(command, error);
+                return _runtime->apply_pod_command(command, error, &payroll_paid);
             }
 
         private:

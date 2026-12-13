@@ -62,6 +62,7 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
     // it as maintenance spend; the general channel keeps its own rolling term.
     if (slot >= 0 && static_cast<size_t>(slot) < _policies.size()) {
         MilitaryCountryPolicy &p = _policies[static_cast<size_t>(slot)];
+        p.paid.front().add({0, order.channel == 1 ? 0 : paid, order.channel == 1 ? paid : 0});
         if (order.channel == 1) {
             p.spend_upkeep_30 = p.spend_upkeep_30 - p.spend_upkeep_30 / 6 + paid;
             _report.maintenance_spend += paid;

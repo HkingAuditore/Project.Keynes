@@ -215,6 +215,11 @@ void MilitaryCore::trim_army_lots(int32_t army_slot, int64_t allowed) {
 }
 
 void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &receipts) {
+    for (auto &policy : _policies) {
+        auto &days = policy.paid;
+        std::move_backward(days.begin(), days.end() - 1, days.end());
+        days.front() = {};
+    }
     for (const MilitaryIntentReceipt &r : receipts) {
         if (r.kind == MILITARY_INTENT_ARMY_DISEMBARK) {
             settle_corps_return(r);
@@ -242,14 +247,13 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
             }
             continue;
         }
-        // Army pay (army-pay contract §2, opcode 34). The heads and the lane cash
-        // are Economy's, and the lot book already holds them, so there is nothing
-        // to reconcile a second time: the receipt only tells Military how much of
-        // the payroll the treasury could actually fund. A failed row means the
-        // lane was not credited at all, which is the pay-ratio statistic's
-        // business (already booked from `planned` when the intent was emitted),
-        // not a head-count correction.
-        if (r.kind == MILITARY_INTENT_ARMY_PAY) continue;
+        if (r.kind == MILITARY_INTENT_ARMY_PAY || r.kind == MILITARY_INTENT_PAY_WAGES) {
+            const int32_t slot = country_slot_for_handle(r.country_handle);
+            if (slot >= 0 && r.ok && r.committed_amount > 0) {
+                _policies[slot].paid.front().add({r.committed_amount, 0, 0});
+            }
+            continue;
+        }
 
         // DISCHARGE pre-applies to the garrison lots when the intent is emitted
         // (run_recruitment / attrition); the receipt never removes heads a second

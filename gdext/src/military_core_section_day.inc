@@ -278,6 +278,9 @@ bool MilitaryCore::should_run(int64_t day) const {
     for (size_t slot = 0; slot < _policies.size(); ++slot) {
         if (_policy_handle[slot] == 0) continue;
         const MilitaryCountryPolicy &p = _policies[slot];
+        // Expire expenses on calendar days, including the last month after discharge.
+        for (const auto &paid : p.paid)
+            if (paid.payroll || paid.procurement || paid.upkeep) return true;
         if (p.effective_target > 0 || p.target_value > 0) return true;
         if (recruit_day) return true;
         if (upkeep_day && !_cell_states.empty()) return true;

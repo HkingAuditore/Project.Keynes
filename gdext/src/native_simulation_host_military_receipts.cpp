@@ -273,6 +273,7 @@ MilitaryIntentReceipt NativeMilitaryRuntime::military_receipt_from(
         int64_t committed_amount) {
     MilitaryIntentReceipt receipt;
     receipt.kind = row.kind;
+    receipt.country_handle = row.country_handle;
     receipt.ok = ok ? 1 : 0;
     receipt.cell = row.cell;
     receipt.source_id = row.source_id;

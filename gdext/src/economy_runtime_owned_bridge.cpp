@@ -378,14 +378,14 @@ NativeEconomyRuntime::Command NativeEconomyRuntime::command_from_pod(
 }
 
 bool NativeEconomyRuntime::apply_pod_command(
-        const RuntimeEconomyPodCommand &pod, std::string &error) {
+        const RuntimeEconomyPodCommand &pod, std::string &error, int64_t *payroll_paid) {
     error.clear();
     if (pod.opcode == COMMAND_BUILD_CANAL && pod.payload0 == 0) {
         error = "economy_command_build_canal_token_missing";
         return false;
     }
     const Command cmd = command_from_pod(pod);
-    return apply_command(cmd, error);
+    return apply_command(cmd, error, payroll_paid);
 }
 
 bool NativeEconomyRuntime::sync_owned_columns_to_production(

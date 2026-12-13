@@ -518,6 +518,10 @@ bool test_idle(const MilitaryTerrainInput &t, std::string &report) {
     core2.set_terrain(t, error);
     for (int32_t s = 0; s < 3; ++s) core2.ensure_country_slot(handle_for(s));
     ST_CHECK(!core2.should_run(1) && !core2.should_run(7), "peaceful registered world idle off the 5-day cadence");
+    core2._policies[0].paid.back().payroll = 50;
+    ST_CHECK(core2.should_run(1), "last payment expires on a quiet calendar day");
+    core2.reconcile_receipts({});
+    ST_CHECK(!core2.should_run(2), "empty military ledger returns to idle");
     return true;
 }
 // --- B1 read point: MSTAT_BARRACKS_CAPACITY scales the summed posts.

@@ -531,6 +531,7 @@ bool RuntimeEconomyPodAuthority::queue_command(
         command.opcode == NativeEconomyRuntime::COMMAND_ARMY_SPLIT_LANES ||
         command.opcode == NativeEconomyRuntime::COMMAND_ARMY_LANE_PAY;
     if (!military_convert && !army_personnel_lane && command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_PROCUREMENT_DEMAND &&
+        command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_GARRISON_PAY &&
         command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_PURCHASE &&
         command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_PURCHASE_ACK && command.opcode != NativeEconomyRuntime::COMMAND_TREASURY_SPONSORED_DEMOLISH &&
         (command.opcode < 1 || command.opcode > 23)) {
@@ -588,7 +589,9 @@ uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
                         "economy_command_build_canal_token_missing");
         } else if (_command_executor != nullptr) {
             std::string apply_error;
-            if (_command_executor->apply(command, apply_error)) {
+            int64_t paid = 0;
+            if (_command_executor->apply(command, apply_error, paid)) {
+                receipt.payroll_paid = paid;
                 receipt.code = RuntimeEconomyCommandReceiptCode::Committed;
                 copy_reason(receipt.reason, sizeof(receipt.reason), "committed");
                 ++mutated;

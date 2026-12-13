@@ -79,6 +79,30 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
     const auto hash = sim.core.state_hash();
     ST_CHECK(!sim.core.restore(bytes.data(), bytes.size(), sim.error) && sim.core.state_hash() == hash,
         "bad policy refuses atomic installation");
+    bad = sim.core;
+    bad._policies[0].paid.back().upkeep = -1;
+    bytes = bad.encode();
+    ST_CHECK(!sim.core.restore(bytes.data(), bytes.size(), sim.error) && sim.error == "pkmi_bad_expense_ledger" &&
+        sim.core.state_hash() == hash, "negative historical payment rejects the entire load");
+    {
+        auto ledger = sim.core;
+        for (auto &policy : ledger._policies) policy.paid = {};
+        MilitaryIntentReceipt a, b, refused;
+        a.kind = MILITARY_INTENT_PAY_WAGES; a.country_handle = handle_for(0); a.ok = 1; a.committed_amount = 37;
+        b = a; b.kind = MILITARY_INTENT_ARMY_PAY; b.committed_amount = 13;
+        refused = b; refused.ok = 0; refused.committed_amount = 100;
+        ledger.reconcile_receipts({a, b, refused});
+        ST_CHECK(ledger._policies[0].paid_window().payroll == 50 && !ledger._policies[1].paid_window().payroll,
+            "two actual transfers, no refused or foreign payroll");
+        for (int i = 1; i < 30; ++i) ledger.reconcile_receipts({});
+        auto restored = sim.core;
+        const auto checkpoint = ledger.encode();
+        ST_CHECK(restored.restore(checkpoint.data(), checkpoint.size(), sim.error) &&
+            restored.state_hash() == ledger.state_hash() && restored._policies[0].paid_window().payroll == 50,
+            "thirtieth receipt day retained across load");
+        restored.reconcile_receipts({});
+        ST_CHECK(!restored._policies[0].paid_window().payroll, "old payment expires even on a quiet day");
+    }
     bad = sim.core; order.count = -1; order.op = MCMD_SET_MOBILIZATION;
     bad._pending.push_back(order); bytes = bad.encode();
     ST_CHECK(!sim.core.restore(bytes.data(), bytes.size(), sim.error) && sim.core.state_hash() == hash,

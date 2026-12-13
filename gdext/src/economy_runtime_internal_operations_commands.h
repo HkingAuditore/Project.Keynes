@@ -76,7 +76,7 @@
     void sort_dirty_country_trade_display_indices();
     int64_t trade_transit_goods() const;
     int64_t trade_escrow_cash() const;
-    bool apply_command(const Command &cmd, std::string &error);
+    bool apply_command(const Command &cmd, std::string &error, int64_t *payroll_paid = nullptr);
     Command command_from_pod(const RuntimeEconomyPodCommand &pod) const;
     bool validate_command_pod(const Command &cmd, std::string &error) const;
     bool family_ledger_command_preflight(const Command &cmd) const;

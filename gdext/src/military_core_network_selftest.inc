@@ -77,6 +77,7 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
         funded.settle_purchase(fill); funded.settle_purchase(fill);
         funded.reconcile_ledger();
         ST_CHECK(order.count == 100 && funded._policies[0].spend_procurement_30 == order.amount &&
+            funded._policies[0].paid_window().procurement == order.amount &&
             funded._purchase_orders.empty() && funded.ledger_transit_total() + funded.ledger_stock_total() == 100 &&
             !funded.report().reconcile_delta, "armistice honors the prior purchase exactly once: qty=" + std::to_string(order.count) +
             " cash=" + std::to_string(order.amount) + " stock=" + std::to_string(funded.ledger_stock_total()) +

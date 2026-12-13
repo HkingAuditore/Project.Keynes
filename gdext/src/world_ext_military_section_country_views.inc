@@ -428,9 +428,14 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         out["budget_upkeep_daily"] = split.enabled ? split.upkeep_ceiling : -1;
         out["budget_procurement_daily"] = split.enabled ? split.procurement_ceiling : -1;
         out["pay_ratio_30_q16"] = static_cast<int64_t>(policy.pay_ratio_30_q16);
-        out["spend_payroll_30"] = policy.spend_payroll_30;
-        out["spend_procurement_30"] = policy.spend_procurement_30;
-        out["spend_upkeep_30"] = policy.spend_upkeep_30;
+        const auto paid = policy.paid_window();
+        out["planned_payroll_30"] = policy.spend_payroll_30;
+        out["payroll_paid_today"] = policy.paid.front().payroll;
+        out["procurement_paid_today"] = policy.paid.front().procurement;
+        out["upkeep_paid_today"] = policy.paid.front().upkeep;
+        out["spend_payroll_30"] = paid.payroll;
+        out["spend_procurement_30"] = paid.procurement;
+        out["spend_upkeep_30"] = paid.upkeep;
         // ---- budget settlement outcome (任务 7 / 需求 5.2, 5.3, 7.1) -------
         // Per-step, non-cumulative: these describe the LAST settled day, so the
         // panel paints today's shortfall/overspend and forgets it tomorrow. All

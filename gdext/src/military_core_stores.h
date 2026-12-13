@@ -1,6 +1,7 @@
 #pragma once
 
 #include "military_core_catalog.h"
+#include <algorithm>
 #include <map>
 
 namespace pk {
@@ -455,6 +456,21 @@ struct MilitaryCountryPolicy {
     // and the channels below subtract it from the frozen treasury snapshot so no
     // two of them can promise the same money.
     int64_t wage_planned_today = 0;
+    // Receipt-day expense ledger, independent of smoothed demand forecasts.
+    struct Expenses {
+        int64_t payroll = 0, procurement = 0, upkeep = 0;
+        void add(const Expenses &other) {
+            payroll += std::min(INT64_MAX - payroll, other.payroll);
+            procurement += std::min(INT64_MAX - procurement, other.procurement);
+            upkeep += std::min(INT64_MAX - upkeep, other.upkeep);
+        }
+    };
+    std::array<Expenses, 30> paid{}; // newest first, includes days with no purchases
+    Expenses paid_window() const {
+        Expenses total;
+        for (const auto &day : paid) total.add(day);
+        return total;
+    }
     // Same idea for the maintenance channel: what the maintenance pass already
     // promised today, so general procurement cannot promise it again.
     int64_t maintenance_planned_today = 0;

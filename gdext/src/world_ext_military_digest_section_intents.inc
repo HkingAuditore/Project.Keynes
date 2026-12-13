@@ -454,11 +454,6 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         // rides the same POD lane as 24/30-33 and is deduplicated there by
         // `sequence`.
         //
-        // The receipt needs the PRE-PAYMENT lane balance, because the only
-        // truth Economy can report afterwards is the new balance and a lane also
-        // spends cash on guest consumption the same day. `row.count` carries
-        // that base value: the fold reads military_army_funds(handle) and books
-        // max(0, now - prev) clamped to the amount requested.
         if (intent.source_id == 0 || intent.country_a == 0 || intent.amount <= 0)
             return;
         if (economy_runtime == nullptr) return;
@@ -492,11 +487,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         row.receipt_pending = 1;
         row.opcode = command.opcode;
         row.target_handle = command.target_handle;
-        // Base value for the receipt: the lane's cash before this payment.
-        // Economy answers 0 for a lane that does not exist yet, which is also
-        // the correct base (a new lane starts empty), so the read is unconditional.
-        row.count = economy_api::military_army_funds(*economy_runtime,
-            static_cast<uint64_t>(intent.source_id));
+        row.count = 0; // The terminal carries cash, not a headcount.
         row.amount = intent.amount;
         pending.push_back(row);
         economy.push_back(command);

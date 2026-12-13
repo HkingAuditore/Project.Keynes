@@ -71,6 +71,7 @@ EconomyEventPage read_page(const Dictionary &page) {
 int64_t expected_i64_0(int32_t opcode, int64_t count, int64_t amount) {
     switch (opcode) {
     case kEconomyOpAddPopulation: return -std::max<int64_t>(0, count);
+    case kEconomyOpArmyLanePay:
     case kEconomyOpTransferToCohort: return amount;
     default: return count;
     }
@@ -190,12 +191,27 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
         row.count = quantity; row.amount = cash;
         row.receipt_pending = 2; // A zero-fill terminal is still acknowledged.
     }
+    // Payroll commits at the worker boundary. Neither trace settings nor later
+    // purchases by the same holder can change what the treasury actually paid.
+    for (auto &row : _military_pending_intents) {
+        if (row.authority != 2 || row.receipt_pending != 1 || row.request_id <= 0 ||
+            (row.opcode != EconomyApi::COMMAND_MILITARY_GARRISON_PAY && row.opcode != kEconomyOpArmyLanePay)) continue;
+        if (!_runtime_host || row.effective_day > economy_api::last_committed_day(*economy)) continue;
+        const auto *terminal = _runtime_host->economy_pod_terminal(static_cast<uint64_t>(row.request_id));
+        if (!terminal) continue;
+        const bool paid = terminal->opcode == row.opcode &&
+            terminal->code == RuntimeEconomyCommandReceiptCode::Committed &&
+            terminal->payroll_paid > 0 && terminal->payroll_paid <= row.amount;
+        row.amount = paid ? terminal->payroll_paid : 0;
+        row.receipt_pending = paid ? 2 : 3;
+    }
     const Dictionary report = economy_api::trace_report(*economy);
     if (String(report.get("mode", "SELECTIVE")) == String("OFF")) {
         const int64_t committed = economy_api::last_committed_day(*economy);
         for (MilitaryPendingIntent &row : _military_pending_intents) {
             if (row.authority != 2 || row.receipt_pending != 1) continue;
             if (row.effective_day > committed) continue;
+            if (row.request_id || row.opcode == kEconomyOpArmyLanePay || row.opcode == kEconomyOpTransferToCohort) continue;
             row.receipt_pending = 2;  // approximation: requested == applied
         }
         return;
@@ -248,39 +264,8 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
                 // nothing about how many actually moved; the batch applied
                 // atomically, so the requested count is what landed.
                 applied = row.count;
-            } else if (row.opcode == kEconomyOpArmyLanePay) {
-                // Army pay (army-pay contract §3.2): `row.count` carries the
-                // lane's cash BEFORE the payment, so the amount that actually
-                // landed is the growth since then, clamped to what was asked
-                // for. The treasury can only fund part of a payroll (opcode 34
-                // collects what the country actually has), and the lane also
-                // spends on guest consumption in the same epoch, so a naive
-                // requested == applied would over-report: a lane that started
-                // at 100, was paid 500 and spent 300 back to 300 must book 200.
-                // The read is final: the POD row is applied atomically inside
-                // the epoch that drains it, and this loop only runs once that
-                // epoch's committed day has been reached, so the balance here is
-                // the post-payment one. Settling now also keeps `row.count` from
-                // being reinterpreted as a base by a later poll.
-                const int64_t funds = economy_army_lane_funds(
-                    economy, static_cast<uint64_t>(row.target_handle));
-                const int64_t requested = std::max<int64_t>(0, row.amount);
-                if (funds < 0) {
-                    // Economy has no funds readout at all: no payment path
-                    // exists, so the row is a failure rather than a guess.
-                    row.count = 0;
-                    row.settled_value = 0;
-                    row.receipt_pending = 3;
-                    continue;
-                }
-                const int64_t base = std::max<int64_t>(0, row.count);
-                applied = std::clamp<int64_t>(std::max<int64_t>(0, funds - base), 0,
-                                              requested);
-                row.count = applied;
-                row.amount = applied;
-                row.settled_value = applied;
-                row.receipt_pending = applied > 0 ? 2 : 3;
-                continue;
+            } else if (row.opcode == kEconomyOpArmyLanePay || row.opcode == kEconomyOpTransferToCohort) {
+                continue; // Legacy payroll requires the settled transfer event below.
             } else if (row.count > 0) {
                 applied = row.count;
             }
@@ -311,7 +296,7 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
         for (MilitaryPendingIntent &row : _military_pending_intents) {
             if (row.authority != 2 || row.receipt_pending != 1 || row.settled_epoch != 0)
                 continue;
-            if (row.sequence != sequence || row.opcode != opcode) continue;
+            if (row.request_id || row.sequence != sequence || row.opcode != opcode) continue;
             if (settled.commit_day[i] < row.effective_day) continue;
             if (settled.value1[i] != expected_i64_0(opcode, row.count, row.amount)) continue;
             const int32_t expected_i1 =
@@ -319,11 +304,12 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
                 : (opcode == kEconomyOpRemoveStock || opcode == kEconomyOpMarketGoodToCountry)
                     ? row.good : 0;
             if (settled.subject_i1[i] != expected_i1) continue;
-            if (opcode == kEconomyOpTransferToCohort &&
+            if ((opcode == kEconomyOpTransferToCohort || opcode == kEconomyOpArmyLanePay) &&
                 settled.value2[i] != static_cast<int64_t>(row.country_handle))
                 continue;
             row.settled_epoch = std::max<int64_t>(1, settled.epoch_id[i]);
             switch (opcode) {
+            case kEconomyOpArmyLanePay:
             case kEconomyOpTransferToCohort:
                 row.amount = std::max<int64_t>(0, settled.value0[i]);
                 row.receipt_pending = row.amount > 0 ? 2 : 3;
@@ -397,7 +383,8 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
         // POD rows (no request id) settle on the committed readback above,
         // one day after their effective day; closing them here fails a real
         // enlistment before Economy has converted it.
-        if (row.request_id == 0) continue;
+        if (row.request_id == 0 || row.opcode == kEconomyOpArmyLanePay ||
+            row.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY) continue;
         if (_military_economy_seen_day < row.effective_day) continue;
         if (row.settled_epoch != 0) {
             if (row.opcode != kEconomyOpChangeSignature) continue;

@@ -165,6 +165,7 @@ struct EconomyApi {
         COMMAND_MILITARY_PURCHASE = 37,
         COMMAND_MILITARY_PURCHASE_RECEIPT = 38,
         COMMAND_MILITARY_PURCHASE_ACK = 39,
+        COMMAND_MILITARY_GARRISON_PAY = 40, // POD only: paired treasury debit + cohort credit
         // END army personnel lane
         // 35: treasury-sponsored DEMOLISH of a state lot. Payload matches
         // opcode 16: i32_0=cell, i32_1=type_id, i64_0=count,

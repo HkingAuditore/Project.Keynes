@@ -30,7 +30,9 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
             pre_lane_rows.push_back(static_cast<int32_t>(i));
             if (opcode == MECONOMY_CONVERT_COHORT || opcode == MECONOMY_ADD_POPULATION ||
                 opcode == EconomyApi::COMMAND_MILITARY_PROCUREMENT_DEMAND ||
-                opcode == EconomyApi::COMMAND_MILITARY_PURCHASE)
+                opcode == EconomyApi::COMMAND_MILITARY_PURCHASE ||
+                opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK ||
+                opcode == MECONOMY_TRANSFER_TO_COHORT)
                 pod_rows.push_back(static_cast<int32_t>(i));
         }
     }
@@ -124,6 +126,16 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 packet.opcode = c.opcode;
                 packet.target_cohort = c.target_handle;
                 switch (c.opcode) {
+                case EconomyApi::COMMAND_MILITARY_PURCHASE_ACK:
+                    packet.payload0 = c.i64_0; // purchase id, NOT this ACK's id
+                    break;
+                case MECONOMY_TRANSFER_TO_COHORT:
+                    // Owned opcode 1 only credits a cohort. Use the paired treasury path.
+                    packet.opcode = EconomyApi::COMMAND_MILITARY_GARRISON_PAY;
+                    packet.payload0 = c.i64_0;
+                    packet.payload1 = c.i64_1;
+                    packet.target_cell = c.i32_0;
+                    break;
                 case EconomyApi::COMMAND_MILITARY_PURCHASE:
                     // payload0 = qty (GOODS_SCALE), payload1 = cash ceiling
                     // (MONEY_SCALE), target_country = good, target_cell = market
@@ -192,6 +204,15 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
             for (size_t k = 0; k < packets.size(); ++k) {
                 const auto &packet = packets[k];
                 const auto &command = commands[rows[k]];
+                if (packet.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY ||
+                    packet.opcode == MECONOMY_ARMY_LANE_PAY) {
+                    for (auto &row : pending) {
+                        if (row.authority != 2 || row.sequence != command.sequence) continue;
+                        row.request_id = static_cast<int64_t>(packet.request_id);
+                        row.opcode = packet.opcode;
+                        break;
+                    }
+                }
                 const bool tracked = _runtime_host->submit_economy_pod_command(packet, error);
                 const auto *terminal = _runtime_host->economy_pod_terminal(packet.request_id);
                 if (tracked && (!terminal || terminal->code == RuntimeEconomyCommandReceiptCode::Committed))

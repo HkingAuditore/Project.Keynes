@@ -1,4 +1,5 @@
 #include "runtime_economy_pod.h"
+#include "economy_api.h"
 #include "economy_runtime_binary_codec.h"
 #include <cstring>
 #include <set>
@@ -31,13 +32,16 @@ template<class IO> bool receipt(IO &io, RuntimeEconomyPodReceipt &r) {
         !io.scalar(r.opcode) || !io.scalar(code)) return false;
     if (!r.request_id || code < 1 || code > 6) return false;
     r.code = static_cast<RuntimeEconomyCommandReceiptCode>(code);
+    if (!io.scalar(r.payroll_paid) || r.payroll_paid < 0 ||
+        (r.payroll_paid && (r.code != RuntimeEconomyCommandReceiptCode::Committed ||
+         (r.opcode != EconomyApi::COMMAND_ARMY_LANE_PAY && r.opcode != EconomyApi::COMMAND_MILITARY_GARRISON_PAY)))) return false;
     for (char &c : r.reason) if (!io.scalar(c)) return false;
     return r.reason[sizeof(r.reason) - 1] == 0;
 }
 template<class IO, class T, class Fn>
 bool rows(IO &io, std::vector<T> &values, Fn fn) {
     uint32_t size = static_cast<uint32_t>(values.size());
-    constexpr size_t width = std::is_same_v<T, RuntimeEconomyPodCommand> ? 96u : 104u;
+    constexpr size_t width = std::is_same_v<T, RuntimeEconomyPodCommand> ? 96u : 112u;
     if (!io.scalar(size) || !io.count(size, width)) return false;
     values.resize(size);
     for (auto &v : values) if (!fn(io, v)) return false;
@@ -46,8 +50,8 @@ bool rows(IO &io, std::vector<T> &values, Fn fn) {
 template<class IO> bool payload(IO &io, std::vector<RuntimeEconomyPodCommand> &commands,
         std::vector<RuntimeEconomyPodReceipt> &receipts,
         std::vector<RuntimeEconomyPodReceipt> &terminals) {
-    uint32_t magic = 0x31435145u, version = 1;
-    return io.scalar(magic) && magic == 0x31435145u && io.scalar(version) && version == 1 &&
+    uint32_t magic = 0x31435145u, version = 2;
+    return io.scalar(magic) && magic == 0x31435145u && io.scalar(version) && version == 2 &&
         rows(io, commands, command<IO>) && rows(io, receipts, receipt<IO>) &&
         rows(io, terminals, receipt<IO>);
 }
@@ -73,6 +77,11 @@ bool RuntimeEconomyPodAuthority::restore_command_continuation(
     for (const auto &c : commands) {
         if (!c.request_id || !ids.insert(c.request_id).second) {
             error = "economy_command_continuation_identity_invalid"; return false;
+        }
+    }
+    for (const auto &r : terminals) {
+        if (r.code < RuntimeEconomyCommandReceiptCode::Committed || !ids.insert(r.request_id).second) {
+            error = "economy_terminal_identity_invalid"; return false;
         }
     }
     _commands = std::move(commands);
