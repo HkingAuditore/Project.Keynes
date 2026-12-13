@@ -235,6 +235,14 @@ layout_mode = 2
 text = "概览"
 theme_type_variation = &"PKDossierHeading"
 
+[node name="PinFamily" type="Button" parent="SafeMargin/Main/PageArea/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+custom_minimum_size = Vector2(92, 36)
+theme_type_variation = &"PKChapterTab"
+text = "钉选"
+
 [node name="PrestigePlate" type="TextureRect" parent="SafeMargin/Main/PageArea/Header"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(64, 64)
@@ -385,7 +393,3 @@ mouse_filter = 2
 texture = ExtResource("6_hinge")
 expand_mode = 1
 stretch_mode = 5
-
-[node name="PinFamily" type="Button" parent="SafeMargin/Main/PageArea/Header/PageHeading"]
-layout_mode = 2
-unique_name_in_owner = true

@@ -177,6 +177,13 @@ func archive_return(ui: GameUIManager, book, stable: int) -> void:
 	while not workspace.is_visible_in_tree() and Time.get_ticks_msec() < until: await process_frame
 	if not check(workspace.is_visible_in_tree() and workspace._model.get("actions", {}).get("stable_id") == stable, "open the same family dossier from the registry"): return
 	var pins := ui.family_board() as Control
+	var toggle := workspace._pin_button
+	check(toggle.is_visible_in_tree() and toggle.text == "取消钉选" and workspace.get_global_rect().encloses(toggle.get_global_rect()),
+		"dossier reflects registry pin even when the board is tucked away")
+	toggle.pressed.emit()
+	check(not ui.family_board().pins.has(stable) and toggle.text == "钉选", "dossier unpins without leaving the archive")
+	toggle.pressed.emit()
+	check(ui.family_board().pins.has(stable) and toggle.text == "取消钉选", "dossier restores a pin before entering layout")
 	var positions := {}
 	for page in FamilyWorkspace.PAGE_ORDER:
 		workspace.select_page(page, false)

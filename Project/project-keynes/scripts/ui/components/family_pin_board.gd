@@ -6,6 +6,7 @@ signal registry_updated(view: Dictionary)
 signal founded(card: Dictionary, cell: int)
 var waiting := {}
 var pins := {}
+signal pins_changed(ids: Array)
 signal capacity_reached
 var history: Array[String] = []
 var hud
@@ -43,6 +44,7 @@ func unpin(id: int) -> void:
 	remove_child(node)
 	node.queue_free()
 	pins.erase(id)
+	pins_changed.emit(pins.keys())
 	reset_size()
 
 func button(b: Button, text: String, callback: Callable) -> Button:
@@ -98,6 +100,7 @@ func toggle(model: Dictionary) -> void:
 		hud.call_deferred("_on_object_details_requested", {"kind":"family", "row_id":row_id}))
 	button(bar.get_node("Plan"), "布局", func(): hud._on_family_colonization_requested(family, cell))
 	pins[id] = {"title":title, "crest":crest, "level":int(model.header.prestige_level), "node":paper, "label":summary, "cell":cell, "family":family, "name":model.header.name, "previous":{}}
+	pins_changed.emit(pins.keys())
 	show_effects(pins[id], data.effects)
 	if registry != null: sync_pins(last_view, false)
 

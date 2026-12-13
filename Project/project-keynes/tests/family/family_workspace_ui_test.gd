@@ -112,8 +112,14 @@ func _check_workspace_interaction(failures: PackedStringArray) -> void:
 		.instantiate() as FamilyWorkspace
 	host.add_child(workspace)
 	workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	workspace.show_family(_sample_model(), false)
+	var pinned_sample := _sample_model()
+	pinned_sample.actions.merge({"stable_id": 144, "cell": 4, "effects": {}})
+	pinned_sample.header.prestige_level = 4
+	workspace.show_family(pinned_sample, false)
 	await process_frame
+	if not workspace._pin_button.is_visible_in_tree() or workspace._pin_button.size.x < 40:
+		failures.append("dossier needs an accessible pin button outside hidden heading")
+	if workspace._pin_button.text != "钉选": failures.append("untracked family needs a clear pin action")
 	var overview_effect_card := workspace.get_node("%PageHost").find_child(
 		"OverviewEffects", true, false) as PanelContainer
 	var overview_pref_bars := workspace.get_node("%PageHost").find_child(

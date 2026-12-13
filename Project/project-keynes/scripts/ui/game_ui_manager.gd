@@ -49,7 +49,8 @@ func _ready() -> void:
 		_right_panel._family_workspace.item_rect_changed.connect(_place_family_pins)
 		_right_panel.item_rect_changed.connect(_place_family_pins)
 		_right_panel._family_workspace.pin_requested.connect(_family_pins.toggle)
-		_family_pins.capacity_reached.connect(func(): _right_panel._family_workspace._pin_button.text = "已满 · 先取消一项")
+		_family_pins.pins_changed.connect(_right_panel._family_workspace.set_pinned_ids)
+		_family_pins.capacity_reached.connect(func(): _right_panel._family_workspace._pin_button.text = "钉选已满")
 	show_loading("正在生成世界")
 
 

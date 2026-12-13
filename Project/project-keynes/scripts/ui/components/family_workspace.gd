@@ -125,9 +125,19 @@ signal pin_requested(model: Dictionary)
 @onready var _pin_button: Button = %PinFamily
 var _seal := preload("res://scripts/ui/components/family_crest.gd").new()
 
+var _pinned_ids: Array = []
+
+func set_pinned_ids(ids: Array) -> void:
+	_pinned_ids = ids
+	_update_pin_action()
+
+func _update_pin_action() -> void:
+	var pinned := _pinned_ids.has(_model.get("actions", {}).get("stable_id", 0))
+	_pin_button.text = "取消钉选" if pinned else "钉选"
+	_pin_button.tooltip_text = "从地图移除钉选卡" if pinned else "在地图上保留此分支的效果与进度（最多三家）"
+
 func _ready() -> void:
-	_pin_button.text = "钉选 / 取消"
-	_pin_button.tooltip_text = "在地图上保留此分支的效果与进度（最多三家）"
+	_update_pin_action()
 	_pin_button.pressed.connect(func(): pin_requested.emit(_model))
 	_crest.add_child(_seal)
 	_seal.custom_minimum_size = Vector2.ZERO
@@ -152,6 +162,7 @@ func _ready() -> void:
 		mobile.icon = IconCatalog.texture_for_key(StringName(PAGE_META[page_id].icon))
 		mobile.add_theme_constant_override("icon_max_width", 18)
 		mobile.theme_type_variation = &"PKChapterTab"
+		mobile.add_theme_color_override("font_focus_color", Color("3a2414"))
 		mobile.pressed.connect(_select_page.bind(page_id, true))
 		_mobile_buttons_host.add_child(mobile)
 		_mobile_buttons[page_id] = mobile
@@ -258,7 +269,7 @@ func set_model(model: Dictionary) -> void:
 	_model = model.duplicate(true)
 	_update_header()
 	var actions: Dictionary = _model.get("actions", {})
-	_pin_button.text = "钉选 / 取消"
+	_update_pin_action()
 	_pin_button.visible = int(actions.get("stable_id", 0)) != 0 and int(actions.get("cell", -1)) >= 0
 	_seal.visible = _pin_button.visible
 	if _seal.visible:
