@@ -142,7 +142,7 @@ bool NativeSimulationHost::execute_country_worker_stage(
                         continue;
                     RuntimeCountryCommand release;
                     release.request_id = allocate_command_request_id();
-                    release.sequence = release.request_id;
+                    release.sequence = 1; // First valid sequence, submit_order 0 precedes ingress; tagged id breaks ties.
                     release.requested_day = day;
                     release.effective_day = day;
                     release.opcode = static_cast<uint16_t>(

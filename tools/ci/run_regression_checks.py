@@ -188,6 +188,7 @@ TESTS = (
     "tests/ui/military_cell_names_test.gd",
     "tests/ui/gm_panel_runtime_test.gd",
     "tests/runtime/runtime_country_parity_test.gd",
+    "tests/runtime/country_neutral_release_order_test.gd",
     "tests/country/tax_group_map_test.gd",
     "tests/ideology/ideology_class_satisfaction_gate_test.gd",
     "tests/game/web_daily_fallback_test.gd",
