@@ -10,6 +10,18 @@ uint32_t reverse_key(const MilitaryTerrainInput &terrain, uint32_t key) {
     return uint32_t(terrain.neighbors[key]) * 6 + (key % 6 + 3) % 6;
 }
 
+const MilitaryWar *attacker_contact(const MilitaryCore &core, const MilitaryWorldDigest &d, uint32_t key) {
+    auto owner = [&](int32_t cell) {
+        const int32_t controller = core.controller_of(cell);
+        return controller >= 0 ? controller : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
+    };
+    const int32_t b = core.terrain().neighbors[key];
+    if (b < 0) return nullptr;
+    const int32_t left = owner(int32_t(key / 6));
+    const auto *war = core.find_war_const(core.war_between(left, owner(b)));
+    return war && left == war->attacker_slot ? war : nullptr;
+}
+
 // Two hex sides that share a vertex also share one of its three cells. Group
 // contacts by cell *within the same war*, never by a translated region name.
 std::vector<MilitaryFront> connected(const MilitaryCore &core, const MilitaryWorldDigest &d,
@@ -25,16 +37,9 @@ std::vector<MilitaryFront> connected(const MilitaryCore &core, const MilitaryWor
         while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; }
         return i;
     };
-    auto owner = [&](int32_t cell) {
-        const int32_t controller = core.controller_of(cell);
-        return controller >= 0 ? controller : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
-    };
     for (uint32_t key : core.front_edges()) {
-        const int32_t a = int32_t(key / 6), b = core.terrain().neighbors[key];
-        if (b < 0) continue;
-        const int32_t left = owner(a), right = owner(b);
-        const auto *war = core.find_war_const(core.war_between(left, right));
-        if (!war || left != war->attacker_slot) continue;
+        const auto *war = attacker_contact(core, d, key);
+        if (!war) continue;
         const size_t i = edges.size();
         parent.push_back(i);
         edges.emplace_back(war->id, key);
@@ -134,9 +139,23 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         }
         if (!stable) break;
     }
-    if (stable && covered == _front_edges.size() && std::is_sorted(_front_edges.begin(), _front_edges.end())) {
-        for (auto &f : _fronts) f.last_contact = digest.day;
-        return;
+    if (stable && std::is_sorted(_front_edges.begin(), _front_edges.end())) {
+        bool complete = covered == _front_edges.size();
+        // A partial refresh can reach only one bank of an existing border.
+        // Count the exact connected() input, not presumed reverse keys. All
+        // old attacker keys were verified above, so equal counts exclude any
+        // new contact. Retain overlap voting if a corps could be reassigned.
+        if (!complete && std::none_of(_corps.begin(), _corps.end(), [](const auto &row) { return row.front != 0; })) {
+            size_t attackers = 0;
+            for (auto key : _front_edges) {
+                if (attacker_contact(*this, digest, key) && ++attackers > covered / 2) break;
+            }
+            complete = attackers == covered / 2;
+        }
+        if (complete) {
+            for (auto &f : _fronts) f.last_contact = digest.day;
+            return;
+        }
     }
     front_rebuild(digest);
     // Shared endpoints preserve identity on a one-cell advance. The six

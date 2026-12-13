@@ -742,6 +742,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_mobilization(t, report)) return false;
     if (!test_front_lifecycle(t, report)) return false;
     if (!test_deployment_density(t, report)) return false;
+    if (!test_partial_front_refresh(t, report)) return false;
     if (!test_front_side_index(t, report)) return false;
     if (!test_performance_front(t, report)) return false;
     if (!test_performance_garrison(t, report)) return false;

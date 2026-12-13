@@ -429,6 +429,46 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     return true;
 }
 
+// The stripe bench inserts wars directly, then touches only local rings. A
+// ring can end at a stripe boundary without touching the opposite bank.
+bool test_partial_front_refresh(const MilitaryTerrainInput &t, std::string &report) {
+    Sim sim;
+    ST_CHECK(sim.init(t, 99), "partial front fixture");
+    auto &core = sim.core;
+    MilitaryWar war;
+    war.id = 1; war.active = 1; war.attacker_slot = 0; war.defender_slot = 1;
+    war.attacker_handle = handle_for(0); war.defender_handle = handle_for(1);
+    core._wars.push_back(war);
+    auto &d = sim.dg;
+    const int32_t a = cell_at(5, 5), b = cell_at(15, 5);
+    d.cell_owner_slot.assign(t.cell_count, -1);
+    d.cell_owner_slot[a] = d.cell_owner_slot[b + 1] = 0;
+    d.cell_owner_slot[a + 1] = d.cell_owner_slot[b] = 1;
+    core._last_digest = d;
+    core.update_front_cells({a, a + 1, b});
+    d.day = 1;
+    core.sync_fronts(d, true);
+    ST_CHECK(core._front_edges.size() == 3 && core._fronts.size() == 1 &&
+             core._fronts[0].edges.size() == 1 && core._fronts[0].edges[0] == uint32_t(a * 6),
+             "defender-only side stays on map, not in connected fronts");
+    const auto id = core._fronts[0].id, revision = core._front_revision;
+    const auto edges = core._front_edges;
+    const auto rows = core.report().front_position_rows;
+    d.day = 2;
+    core.sync_fronts(d, true);
+    ST_CHECK(core.report().front_position_rows == rows && core._front_edges == edges &&
+             core._front_revision == revision && core._fronts.size() == 1 &&
+             core._fronts[0].id == id && core._fronts[0].last_contact == d.day,
+             "unchanged asymmetric contacts advance without reindexing");
+    core.update_front_cells({b + 1});
+    d.day = 3;
+    core.sync_fronts(d, true);
+    ST_CHECK(core._fronts.size() == 2 && core._fronts[0].id == id &&
+             core._fronts[1].edges.size() == 1 && core._fronts[1].edges[0] == uint32_t((b + 1) * 6 + 3),
+             "new attacker side forces discovery");
+    return true;
+}
+
 // Alternate overlapping worlds on one thread. Adjacent sides of different
 // wars must not join, and ties must retain deterministic identity.
 bool test_front_side_index(const MilitaryTerrainInput &t, std::string &report) {
