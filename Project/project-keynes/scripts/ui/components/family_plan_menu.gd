@@ -34,6 +34,11 @@ func publish_registry(view: Dictionary) -> void:
 func _refresh_rows() -> void:
 	if not panel.visible or panel._current_tab != "quotes": return
 	_refresh_seal()
+	if panel._target_cell < 0 and not panel._selected_quote.is_empty():
+		var city := source_city(panel._selected_quote, panel._source_city.text)
+		if panel._state.source_pick_button.text != city:
+			panel._update_workflow()
+			if panel._hover_family.is_empty(): panel._show_family_preview(panel._selected_quote)
 	if not panel._search.text.is_empty():
 		panel._apply_list_filter_sort()
 	else:
@@ -75,6 +80,14 @@ func source_rows() -> Dictionary:
 		for row: Dictionary in _roster.branches:
 			_branches["%d:%d" % [row.cell, row.family_handle]] = row
 	return _branches
+
+# Before the first route quote the city widget may still contain the map's
+# terrain fallback. Prefer the branch label on the presented registry page.
+func source_city(quote: Dictionary, fallback: String) -> String:
+	if panel._target_cell >= 0 or quote.is_empty(): return fallback
+	var row: Dictionary = source_rows().get(panel._quote_key(quote), {})
+	var city := String(row.get("city", "")).strip_edges()
+	return fallback if city.is_empty() else city
 
 func source_terms(key: String, rows: Dictionary) -> String:
 	if not rows.has(key): return ""

@@ -47,6 +47,7 @@ class DispatchStub extends RefCounted:
 	func get_family_dispatch_candidates(source: int, offset: int, limit: int) -> Dictionary:
 		var handles := PackedInt64Array()
 		var people := PackedInt64Array()
+		var permitted := PackedInt64Array()
 		var names := PackedStringArray()
 		var prestige := PackedInt32Array()
 		var owned := PackedInt64Array()
@@ -56,13 +57,15 @@ class DispatchStub extends RefCounted:
 				continue
 			handles.append(11 + i)
 			people.append(6 + i if source == 3 else 20 + i)
+			permitted.append(5 + i if source == 3 else 19 + i)
 			names.append("%s%s氏" % [dispatch_cell_display_name(source), "王" if i == 0 else "李%02d" % i])
 			prestige.append(i % 6)
 			owned.append(1 + i % 4)
 			claims.append(1000000 * (i + 1))
 		return {"ok": true, "cell_idx": source, "total": count,
 			"has_more": offset + limit < count, "family_handles": handles,
-			"populations": people, "family_names": names, "prestige_levels": prestige,
+			"populations": people, "local_populations": people, "dispatchable_populations": permitted,
+			"family_names": names, "prestige_levels": prestige,
 			"owned_buildings": owned, "cash_claims": claims}
 
 	func get_family_dispatch_preview(handle: int, source: int) -> Dictionary:
@@ -172,6 +175,7 @@ class CountryStub extends RefCounted:
 
 class EconomyStub extends RefCounted:
 	var reads := 0
+	var permitted := 1
 	var traits_reads := 0
 	var effects_reads := 0
 	var modern_unlocked := false
@@ -181,7 +185,8 @@ class EconomyStub extends RefCounted:
 	var permanent_error := false
 	func family_cell_snapshot(_cell: int, _offset: int, _limit: int) -> Dictionary:
 		reads += 1
-		return {"ok": true, "family_handles": PackedInt64Array([11]), "populations": PackedInt64Array([6])}
+		return {"ok": true, "family_handles": PackedInt64Array([11]), "populations": PackedInt64Array([6]),
+			"local_populations": PackedInt64Array([1]), "dispatchable_populations": PackedInt64Array([permitted])}
 	func get_family_traits(_handle: int) -> Dictionary:
 		traits_reads += 1
 		if traits_pending:
@@ -792,6 +797,9 @@ func _run_controller_guard() -> void:
 	_expect("dispatch readers reject foreign sources before accessing family state",
 		not controller.get_family_dispatch_candidates(8).get("ok", false) and economy.reads == 0)
 	var preview := controller.get_family_dispatch_preview(11, 3)
+	_expect("controller uses the one local resident, not the six-member house", preview.branch.populations == 1 and controller.can_family_colonize_from(11, 3))
+	economy.permitted = 0
+	_expect("a populated but ineligible branch cannot start from the archive", not controller.can_family_colonize_from(11, 3))
 	_expect("local dispatch preview keeps every family ability and reports source technology",
 		preview.get("ok", false) and preview.behavior_rows.size() == 4
 		and preview.behavior_rows[0].name == "采集营地"

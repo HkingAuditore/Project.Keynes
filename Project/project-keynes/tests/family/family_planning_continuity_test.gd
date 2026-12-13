@@ -5,9 +5,15 @@ extends "res://tests/country/colonization_workbench_ui_test.gd"
 class DelayedList extends DispatchStub:
 	var pending_list := false
 	var pending_source := false
+	var dispersed := false
 	func get_family_dispatch_candidates(source: int, offset: int, limit: int) -> Dictionary:
 		if pending_source: return {"ok":false,"read_view_pending":true,"busy":true,"reason":"economy_read_view_pending"}
-		return super.get_family_dispatch_candidates(source, offset, limit)
+		var page := super.get_family_dispatch_candidates(source, offset, limit)
+		if dispersed:
+			page.populations = PackedInt64Array([101, 75, 46, 200])
+			page.local_populations = PackedInt64Array([5, 1, 8, 4])
+			page.dispatchable_populations = PackedInt64Array([2, 1, 0])
+		return page
 	func get_family_colonization_quotes(target: int, family: int, source: int, offset: int, limit: int) -> Dictionary:
 		if pending_list and family == 0:
 			return {"ok":false, "busy":true, "read_view_pending":true, "code":"economy_busy_retry"}
@@ -20,6 +26,13 @@ func _run() -> void:
 	var manager := ManagerStub.new()
 	root.add_child(manager)
 	manager._colonization_panel = panel
+	stub.dispersed = true
+	panel.open_source(3,11)
+	_expect("source allowance is published, never total house minus one", panel._selected_quote.get("maximum_population") == 2 and panel._population.max_value == 2)
+	_expect("source row carries the resident branch count", panel._selected_quote.get("population") == 5)
+	_expect("one resident may be authorized to leave", not panel._quote_row_refs["3:12"].disabled)
+	_expect("zero or missing permission cannot be inferred from household size", panel._quote_row_refs["3:13"].disabled and panel._quote_row_refs["3:14"].disabled)
+	stub.dispersed = false
 	stub.pending_source = true
 	panel.open_source(3,11)
 	_expect("cold source is pending, not a missing branch", not "无法派遣" in panel._feedback.text and panel._start.disabled)

@@ -18,6 +18,7 @@ class Stub extends RefCounted:
 	func get_family_dispatch_candidates(source: int, _offset: int, _limit: int) -> Dictionary:
 		return {"ok": true, "cell_idx": source, "total": 1, "has_more": false,
 			"family_handles": PackedInt64Array([11]), "populations": PackedInt64Array([36]),
+			"local_populations": PackedInt64Array([36]), "dispatchable_populations": PackedInt64Array([35]),
 			"family_names": PackedStringArray(["白桥堡黄氏"]),
 			"prestige_levels": PackedInt32Array([2]), "owned_buildings": PackedInt64Array([1]),
 			"cash_claims": PackedInt64Array([363700])}

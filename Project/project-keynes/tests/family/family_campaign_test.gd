@@ -135,6 +135,16 @@ func _distribution(ui: GameUIManager, branches: Array) -> void:
 		var mark = marks._branch_marks.get(row.cell)
 		if not check(is_instance_valid(mark) and mark.prestige == row.prestige and mark._identity == absi(row.stable_id), "correct map identity and prestige at %d" % row.cell): return
 		check(mark.visible == marks._can_show(row.cell), "branch visibility uses the presented map at %d" % row.cell)
+	while (panel._selected_quote.is_empty() or panel._state.preview_effect_summary.text.contains("读取中")) and Time.get_ticks_msec() < deadline: await process_frame
+	check(panel._selected_quote.get("maximum_population") == home.dispatchable and panel._population.max_value == home.dispatchable, "source allowance agrees with the national registry")
+	var page: Dictionary = ui._player_controller.get_family_dispatch_candidates(home.cell, 0, 256)
+	var slot: int = page.get("family_handles", PackedInt64Array()).find(home.family_handle)
+	if not check(slot >= 0 and page.has("local_populations"), "resident population published on a restored branch"): return
+	print("[residents] ", page.local_populations[slot], " of ", page.populations[slot], " dispatchable=", home.dispatchable)
+	check(panel._selected_quote.population == page.local_populations[slot] and page.local_populations[slot] < page.populations[slot], "separate local and total multi-branch populations")
+	check(panel._state.preview_origin.text.contains("可派 %d/%d" % [home.dispatchable,page.local_populations[slot]]), "visible caption uses the same local denominator")
+	print("[names] first=", home.city," source=", panel._state.source_pick_button.text," preview=",panel._state.preview_origin.text," latest=",panel._plans.source_city(panel._selected_quote,"?"))
+	check(panel._state.source_pick_button.text == home.city and home.city in panel._state.preview_origin.text, "route and preview identify the registered city instead of a terrain fallback")
 	await capture("12-distribution")
 	panel._plans.activate(100000)
 	await process_frame

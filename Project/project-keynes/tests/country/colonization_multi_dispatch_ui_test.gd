@@ -69,6 +69,7 @@ class DispatchStub extends RefCounted:
 		return {"ok": true, "cell_idx": source, "total": 2, "has_more": false,
 			"family_handles": PackedInt64Array([11, 12]),
 			"populations": PackedInt64Array([6, 5]),
+			"local_populations": PackedInt64Array([6, 5]), "dispatchable_populations": PackedInt64Array([5, 4]),
 			"family_names": PackedStringArray(["长安王氏", "长安李四"]),
 			"prestige_levels": PackedInt32Array([1, 0]),
 			"owned_buildings": PackedInt64Array([2, 1]),

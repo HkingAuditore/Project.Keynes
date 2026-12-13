@@ -34,13 +34,13 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 	host._show_preview_cards(false, true, host._state.route_block.visible if host._state.route_block != null else false, true, true)
 	host._pulse_identity_card(hovering)
 	var maximum = float(quote.get("maximum_population", 0))
-	var people = maxf(maximum, float(branch.get("populations", quote.get("population",
-		int(quote.get("maximum_population", 0)) + 1))))
+	var people := int(branch.get("populations", quote.get("population", 0)))
 	var prestige_value: Variant = branch.get("prestige_levels", quote.get("prestige_level", 0))
 	var prestige_number = float(prestige_value) if typeof(prestige_value) in [TYPE_INT, TYPE_FLOAT] else 0.0
 	var buildings = str(branch.get("owned_buildings", quote.get("owned_buildings", "—")))
 	var city_index = host._source_city.get_item_index(int(quote.get("source_cell", host._source_filter)))
 	var city_name = host._source_city.get_item_text(city_index) if city_index >= 0 else host._cell_name(int(quote.get("source_cell", -1)))
+	city_name = host._plans.source_city(quote, city_name)
 	var caravan := int(quote.get("family_handle", 0)) == 0
 	if host._state.preview_crest != null:
 		host._state.preview_crest.set_semantic(
@@ -57,12 +57,12 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 		else:
 			var allowance := "可派 %s/%s" % [
 				UITokens.format_compact_number_cn(maximum, 0),
-				UITokens.format_compact_number_cn(people, 0)]
+				UITokens.format_compact_number_cn(people, 0) if people > 0 else "—"]
 			if prestige_number > 0.0:
 				allowance += " · 威望 %d" % int(prestige_number)
 			var source := String(city_name)
 			if buildings != "—":
-				source += " · 产业 %s" % buildings
+				source += " · 全族产业 %s" % buildings
 			host._state.preview_origin.text = allowance + "\n" + source
 		host._state.preview_origin.tooltip_text = host._state.preview_origin.text
 	if host._state.preview_state_pill != null:

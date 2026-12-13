@@ -148,7 +148,7 @@ static func _sync_quote_rows(host, quotes: Array, keep_population: int) -> bool:
 			host._list.add_child(row)
 			host._quote_row_refs[key] = row
 		row.set_meta("quote", quote)
-		var local_people = maxi(maximum, int(quote.get("population", maximum + 1)))
+		var local_people = int(quote.get("population", 0))
 		var prestige_level = int(quote.get("prestige_level", 0))
 		var caravan := int(quote.get("family_handle", 0)) == 0
 		var dispatch_text := ("平民移民 · 可移 %s 人" if caravan else "可派 %s 人") % \
@@ -462,10 +462,11 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 			UITokens.format_compact_number_cn(float(quote.get("population", 0)), 0),
 			UITokens.format_compact_number_cn(float(quote.get("maximum_population", 0)), 0)]
 	else:
+		var residents := int(branch.get("populations", quote.get("population", 0)))
 		host._preview_metrics.text = "当地族人 %s · 可派 %s
-威望 %s · 产业 %s
-资金归属 %s" % [
-			UITokens.format_compact_number_cn(float(branch.get("populations", quote.get("population", int(quote.get("maximum_population", 0)) + 1))), 0),
+威望 %s · 全族产业 %s
+全族资金归属 %s" % [
+			UITokens.format_compact_number_cn(residents, 0) if residents > 0 else "—",
 			UITokens.format_compact_number_cn(float(quote.get("maximum_population", 0)), 0),
 			str(branch.get("prestige_levels", quote.get("prestige_level", "—"))),
 			str(branch.get("owned_buildings", quote.get("owned_buildings", "—"))),

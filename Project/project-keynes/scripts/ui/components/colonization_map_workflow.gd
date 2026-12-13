@@ -305,6 +305,7 @@ static func _update_workflow(owner: ColonizationPlannerPanel) -> void:
 	if owner._state.workflow == null:
 		return
 	var source := owner._source_city.text if owner._source_filter >= 0 else "待选城市"
+	source = owner._plans.source_city(owner._selected_quote, source)
 	var family := String(owner._selected_quote.get("display_name", "待选家族"))
 	owner._state.workflow.text = "%s → %s → %s" % [source, family, owner._cell_name(owner._target_cell)]
 	var waiting_for_family := owner._selected_quote.is_empty()
@@ -365,12 +366,15 @@ static func _load_local_families(owner: ColonizationPlannerPanel, source_cell: i
 		for index in range(handles.size()):
 			var data := {"family_handle": int(handles[index]), "source_cell": source_cell,
 				"target_cell": owner._target_cell, "quote_token": 0}
-			for pair in [["family_names", "display_name"], ["populations", "population"],
+			for pair in [["family_names", "display_name"], ["local_populations", "population"],
+					["dispatchable_populations", "maximum_population"],
 					["cash_claims", "cash_claim"], ["owned_buildings", "owned_buildings"], ["prestige_levels", "prestige_level"]]:
 				var values: Variant = page.get(pair[0], [])
 				if index < values.size():
 					data[pair[1]] = values[index]
-			data["maximum_population"] = maxi(0, int(data.get("population", 0)) - 1)
+			# A branch may send its final resident or none at all. Only the
+			# published local allowance can enable selection before a route quote.
+			if not data.has("maximum_population"): data.maximum_population = 0
 			rebuilt[ColonizationPlannerPanel._quote_key(data)] = data
 		if not bool(page.get("has_more", false)) or handles.is_empty():
 			break

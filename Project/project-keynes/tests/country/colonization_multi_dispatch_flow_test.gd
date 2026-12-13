@@ -70,6 +70,7 @@ class DispatchStub extends RefCounted:
 		var claims := PackedInt64Array([1000000, 500000])
 		return {"ok": true, "cell_idx": source, "total": 2, "has_more": false,
 			"family_handles": handles, "populations": people,
+			"local_populations": people, "dispatchable_populations": PackedInt64Array([5, 4]),
 			"family_names": names, "prestige_levels": prestige,
 			"owned_buildings": owned, "cash_claims": claims}
 

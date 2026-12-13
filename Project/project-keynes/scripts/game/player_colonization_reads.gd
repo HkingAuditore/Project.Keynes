@@ -61,10 +61,10 @@ static func get_family_dispatch_preview(owner: PlayerController, family_handle: 
 		var handles: PackedInt64Array = page.get("family_handles", PackedInt64Array())
 		var index := handles.find(family_handle)
 		if index >= 0:
-			for key in ["populations", "cash_claims", "owned_buildings", "prestige_levels", "family_names"]:
+			for key in ["local_populations", "cash_claims", "owned_buildings", "prestige_levels", "family_names"]:
 				var values: Variant = page.get(key, [])
 				if index < values.size():
-					branch[key] = values[index]
+					branch["populations" if key == "local_populations" else key] = values[index]
 			break
 		if not bool(page.get("has_more", false)) or handles.is_empty():
 			return PlayerController._result(false, "colonization_population_insufficient", "该城已没有此家族的分支。")
@@ -101,10 +101,10 @@ static func can_family_colonize_from(owner: PlayerController, family_handle: int
 		if not bool(page.get("ok", false)):
 			return false
 		var handles: PackedInt64Array = page.get("family_handles", PackedInt64Array())
-		var people: PackedInt64Array = page.get("populations", PackedInt64Array())
+		var people: PackedInt64Array = page.get("dispatchable_populations", PackedInt64Array())
 		var index := handles.find(family_handle)
 		if index >= 0:
-			return index < people.size() and people[index] > 1
+			return index < people.size() and people[index] > 0
 		if not bool(page.get("has_more", false)) or handles.is_empty():
 			return false
 		offset += handles.size()
