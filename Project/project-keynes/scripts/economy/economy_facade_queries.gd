@@ -271,6 +271,7 @@ static func country_family_registry(host, country_handle: int) -> Dictionary:
 	EconomyFacadeDisplayScript.attach_family_names_from_lookup(host, names, cities)
 	for i in rows.size():
 		rows[i].name = names.family_names[i] + ("（%d）" % (rows[i].suffix + 1) if rows[i].suffix > 0 else "")
+	preload("res://scripts/family/family_build_copy.gd").attach_assists(rows, view.day)
 	var result := view.duplicate()
 	result.branches = rows
 	return result

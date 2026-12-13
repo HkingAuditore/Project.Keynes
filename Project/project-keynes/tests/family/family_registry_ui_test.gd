@@ -65,12 +65,22 @@ func run() -> void:
 	view.branches[2].prestige = 0
 	view.branches[2].preview = PackedStringArray(["威望Ⅰ：每15次到货，制造产量提高3%。"])
 	view.branches[2].descriptions = PackedStringArray(["当前未达威望Ⅰ。"])
+	view.branches[1].build.assists = [{"combo":"联渠共耕","name":"长安陈氏","city":"石城"}]
 	var book = board.registry
 	board.open_registry()
 	await process_frame
 	check(book.filtered.size() == 14 and board.history.is_empty(), "first observation silent and complete")
 	check(book.controls[0].abilities.text.contains("15次") and book.controls[0].abilities.text.contains("3%"), "register compares active terms inline")
 	check(book.controls[2].abilities.text.contains("威望Ⅰ解锁") and book.controls[2].abilities.text.contains("3%"), "register keeps prospective terms distinct")
+	check(book.controls[1].progress.text.contains("协助长安陈氏"), "show support on provider row")
+	check(book.state.item_count > 6 and book.state.get_item_text(6) == "协助其他家族", "distinct provider filter")
+	if book.state.item_count > 6:
+		book.state.select(6)
+		check(book.accepts(view.branches[1], "石城 联渠共耕 陈氏") and not book.accepts(view.branches[0], ""), "filter source by recipient, place and rule")
+		book.state.select(0)
+		book.choose(1,"钉选")
+		check(board.pins[17378].body.contains("协助长安陈氏"), "provider pin identifies the beneficiary")
+		board.unpin(17378)
 	var acknowledged: Dictionary = view.branches[3].duplicate(true)
 	acknowledged.effect_keys = PackedStringArray(["family.effect.hedonism", "family.effect.shared_water"])
 	acknowledged.names = PackedStringArray(["享乐主义", "共用水利"])

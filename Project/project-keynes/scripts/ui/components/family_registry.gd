@@ -74,7 +74,7 @@ func _ready() -> void:
 	query.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	direction.add_item("全部方向")
 	for text in Copy.THEMES: direction.add_item(text)
-	for text in ["全部分支", "可派遣", "有协作来源", "效果生效中", "尚缺协作", "已钉选"]: state.add_item(text)
+	for text in ["全部分支", "可派遣", "有协作来源", "效果生效中", "尚缺协作", "已钉选", "协助其他家族"]: state.add_item(text)
 	state.tooltip_text = "效果生效中：已确认施加的持续修正、当前叠层或农业额外加成。单次事件不计入。"
 	query.text_changed.connect(reset_filter)
 	direction.item_selected.connect(reset_filter)
@@ -200,6 +200,7 @@ func accepts(row: Dictionary, text: String) -> bool:
 		3: if not Copy.has_active(row.build): return false
 		4: if not missing: return false
 		5: if pinned.get(row.stable_id, -1) != row.cell: return false
+		6: if row.build.get("assists", []).is_empty(): return false
 	if text.is_empty(): return true
 	var words := Copy.branch_terms(row)
 	for term in text.split(" ", false):

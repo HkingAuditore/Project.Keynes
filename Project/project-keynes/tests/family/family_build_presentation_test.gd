@@ -32,7 +32,9 @@ class NameFixture:
 	func named_settlement_snapshot():
 		names_read += 1
 		return cities
+	var branches := []
 	func get_country_family_registry(country):
+		if not branches.is_empty(): return {"ok":true,"day":7,"country_handle":country,"branches":branches}
 		return {"ok":true,"day":7,"read_view_day":7,"country_handle":country,"branches":[{
 			"cell":2,"origin":2,"culture":0,"surname":"王","suffix":0,"prestige":1,
 			"effect_keys":PackedStringArray(),"traits":PackedStringArray()}]}
@@ -52,6 +54,30 @@ func check_names_and_money() -> void:
 	host.names_read = 0
 	var view: Dictionary = queries.country_family_registry(host, 7)
 	check(view.ok and view.branches[0].city == "伦敦" and view.branches[0].name == "伦敦王氏" and host.names_read == 1, "one settlement page for both branch and family names")
+	var giver: Dictionary = host.get_country_family_registry(7).branches[0]
+	giver.merge({"family_handle":17,"stable_id":23,"dispatchable":1,"build":{"stable_id":23,"cell":2,"day":7,"rows":[]}})
+	var target := giver.duplicate(true)
+	target.merge({"family_handle":18,"stable_id":24,"surname":"李","suffix":1,"cell":3},true)
+	var edge := {"provider":17,"provider_cell":2,"provider_stable_id":23,"beneficiary":18,"projected":false,
+		"rule_id":"canals","combo":"联渠共耕","water_bp":300,"skill_bp":0,"floodplain":true}
+	target.build = {"stable_id":24,"cell":3,"day":7,"rows":[edge,edge]}
+	var other := giver.duplicate(true)
+	other.cell = 4
+	other.build.cell = 4
+	host.branches = [target,other,giver]
+	var registry: Dictionary = queries.country_family_registry(host,7)
+	var source: Dictionary = registry.branches[2]
+	var lines := Copy.build_lines(source.build)
+	check(lines.size() == 1 and lines[0].contains("协助伦敦李氏（2）") and lines[0].contains("地块 3") and lines[0].contains("联渠共耕"), "one outgoing link per branch, with resolved name and target")
+	check(Copy.branch_terms(source).contains("伦敦李氏（2）") and not Copy.has_active(source.build), "search outgoing links without inventing gains")
+	check(not giver.build.has("assists") and not registry.branches[1].build.has("assists"), "published page and sibling branch remain untouched")
+	for pair in [[edge,"provider",19],[edge,"provider_stable_id",25],[edge,"provider_cell",5],[edge,"beneficiary",19],
+		[edge,"projected",true],[giver.build,"day",6],[target.build,"day",6],[target.build,"cell",5],[giver.build,"stable_id",20]]:
+		var saved = pair[0][pair[1]]
+		pair[0][pair[1]] = pair[2]
+		check(not queries.country_family_registry(host,7).branches[2].build.has("assists"), "no stale or projected assistance: " + pair[1])
+		pair[0][pair[1]] = saved
+	host.branches.clear()
 	host.cities.read_view_day = 6
 	var stale: Dictionary = queries.country_family_registry(host, 7)
 	check(not stale.ok and stale.get("read_view_pending",false) and not stale.has("branches"), "never mix registry and settlement dates")

@@ -113,6 +113,35 @@ static func has_active(build: Dictionary) -> bool:
 		if not rule.get("projected", false) and (rule.get("stacks", 0) > 0 or rule.get("bonus_bp", 0) > 0): return true
 	return false
 
+# Invert only explicit native links within one domestic registry page. Rows are
+# private name-decorated copies; build dictionaries can still alias the publication.
+static func attach_assists(rows: Array, day: int) -> void:
+	var branches := {}
+	for row: Dictionary in rows:
+		var build: Dictionary = row.get("build", {})
+		if build.get("day") != day or build.get("cell") != row.cell or row.cell < 0: continue
+		if not row.get("family_handle", 0) or not row.get("stable_id", 0): continue
+		if build.get("stable_id") != row.stable_id: continue
+		var key := [row.family_handle, row.cell]
+		branches[key] = {} if branches.has(key) else row
+	var seen := {}
+	for target: Dictionary in branches.values():
+		if target.is_empty(): continue
+		for link: Dictionary in target.build.rows:
+			if link.get("projected", true) or link.get("beneficiary") != target.family_handle: continue
+			var provider := int(link.get("provider", 0))
+			if not provider or provider == target.family_handle: continue
+			var source: Dictionary = branches.get([provider, link.get("provider_cell")], {})
+			if source.is_empty() or link.get("provider_stable_id") != source.stable_id: continue
+			if target.stable_id == source.stable_id or not link.get("rule_id") or not link.get("combo"): continue
+			var identity := [provider, source.cell, target.family_handle, target.cell, link.rule_id]
+			if seen.has(identity): continue
+			seen[identity] = true
+			if not source.build.has("assists"):
+				source.build = source.build.duplicate()
+				source.build.assists = []
+			source.build.assists.append({"combo":link.combo, "name":target.name, "city":target.city})
+
 static func branch_terms(row: Dictionary) -> String:
 	var words := PackedStringArray([row.name, row.city, " ".join(row.names), " ".join(row.trait_names)])
 	for key in row.effect_keys:
@@ -123,6 +152,8 @@ static func branch_terms(row: Dictionary) -> String:
 	for rule: Dictionary in row.build.rows:
 		words.append(rule.combo)
 		words.append("有协作来源" if rule.provider else "尚缺协作")
+	for aid: Dictionary in row.build.get("assists", []):
+		words.append("协助 %s %s %s" % [aid.combo, aid.name, aid.city])
 	if has_active(row.build): words.append("效果生效中 增益生效中")
 	return " ".join(words).to_lower()
 
@@ -241,6 +272,8 @@ static func build_lines(build: Dictionary) -> PackedStringArray:
 		elif int(row.get("bonus_bp", 0)) > 0:
 			line += " · 农业 +%s%%" % (_percent(row.bonus_bp))
 		lines.append(line)
+	for aid: Dictionary in build.get("assists", []):
+		lines.append("◆ 协助%s · %s · %s" % [aid.name, aid.city, aid.combo])
 	var applied: PackedStringArray = build.get("applied_names", PackedStringArray())
 	if not applied.is_empty(): lines.append("已生效 · " + "、".join(applied))
 	return lines

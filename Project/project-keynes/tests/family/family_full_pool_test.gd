@@ -52,9 +52,28 @@ func _canals() -> void:
 		if _failures: return
 		var row := _rule(ext, farm, 1, "canals")
 		if _failures: return
+		_verify_assist(ext, 0, water, farm, "联渠共耕", day == 96)
 		_expect("day %d: neighboring water %d bp" % [day, row.water_bp], water != farm and row.floodplain
 			and row.water_bp == (300 if day == 96 else 0) and row.provider == (water if day == 96 else 0)
 			and row.provider_cell == (0 if day == 96 else -1))
+
+
+func _verify_assist(ext: Object, cell: int, source: int, target: int, combo: String, linked: bool) -> void:
+	var country := int(ext.get_country_cell_summary(cell).country_handle)
+	var page: Dictionary = ext.get_country_family_registry(country)
+	var rows: Array = page.get("branches", []).duplicate(true)
+	var found := false
+	for branch: Dictionary in rows:
+		branch.name = str(branch.family_handle)
+		branch.city = str(branch.cell)
+	preload("res://scripts/family/family_build_copy.gd").attach_assists(rows, page.day)
+	for branch: Dictionary in rows:
+		if branch.family_handle != source or branch.cell != cell: continue
+		var matches := 0
+		for aid: Dictionary in branch.build.get("assists", []):
+			if aid.name == str(target) and aid.combo == combo: matches += 1
+		found = matches == int(linked)
+	_expect("%s day %d provider link %s" % [combo, page.day, linked], found)
 
 
 func _house(ext: Object, cell: int, key: String) -> int:
@@ -91,6 +110,7 @@ func _loom() -> void:
 		# It must not receive retroactive credit from the new branch state.
 		if day > 71: boosted += now - arrivals
 		var linked := day >= 71
+		if day in [70,71,189]: _verify_assist(ext, 1, provider, house, "商路织造", linked)
 		var credit := now + boosted
 		if house == provider or row.provider != (provider if linked else 0) or now < arrivals \
 				or row.delta != (2 if linked else 1) or row.threshold != 15 or row.progress != credit % 15 \
@@ -116,6 +136,7 @@ func _diaspora() -> void:
 		if _failures: return
 		var row := _rule(ext, house, 0, "diaspora")
 		if _failures: return
+		_verify_assist(ext, 0, peer, house, "同乡远拓", day == 189)
 		_expect("day %d: %d days before dispatch" % [day, row.duration_days], house != peer and row.stacks == 0
 			and row.provider == (peer if day == 189 else 0) and row.duration_days == (270 if day == 189 else 240))
 		if day == 189 and not _failures: _claim(ext, house, peer)
