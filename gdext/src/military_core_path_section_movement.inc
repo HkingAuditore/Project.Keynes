@@ -104,6 +104,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
         int64_t mp = std::min(kMovePointCap, a.move_points_q16[s] + daily_move_budget(a, s, digest));
         const bool engaged = a.engagement[s] >= 0;
         const bool exploring = exploration_is_live_for_army(slot);
+        const auto exit = exploring || engaged ? -1 : withdrawal_partner(*this, slot, a.target_cell[s], digest);
         bool repathed_today = false;
         while (a.path_cursor[s] < a.path_len[s]) {
             const int32_t idx = a.path_offset[s] + a.path_cursor[s];
@@ -121,7 +122,8 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 a.move_points_q16[s] = 0;
                 break;
             }
-            const int32_t cost = step_cost_q16(cur, next, owner, digest);
+            const bool leaving = withdrawal_step(*this, cur, next, exit, digest);
+            const int32_t cost = step_cost_q16(cur, next, leaving ? -1 : owner, digest);
             if (cost < 0) {
                 // Route became blocked (border change, truce, seasonal flood/glacier).
                 // Attempt one deterministic repath around the obstacle; if unreachable,
@@ -129,7 +131,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 if (!repathed_today && a.target_cell[s] >= 0 && a.target_cell[s] != cur) {
                     repathed_today = true;
                     std::vector<int32_t> replanned;
-                    if (find_path(slot, a.target_cell[s], digest, replanned) && !replanned.empty()) {
+                    if (find_path(slot, a.target_cell[s], digest, replanned, exit >= 0) && !replanned.empty()) {
                         const int32_t off = (int32_t)_path_cells.size();
                         _path_cells.insert(_path_cells.end(), replanned.begin(), replanned.end());
                         a.path_offset[s] = off;
@@ -154,7 +156,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
             // stepping in; the army halts on the border. Water carries no land
             // engagement (design §7.4: a seaborne army never fights on the way),
             // so a sea cell is entered whatever its nominal owner.
-            if (!cell_is_water(_terrain, next)) {
+            if (!leaving && !cell_is_water(_terrain, next)) {
                 const int32_t owner_next = (size_t)next < digest.cell_owner_slot.size()
                                                ? digest.cell_owner_slot[(size_t)next]
                                                : -1;

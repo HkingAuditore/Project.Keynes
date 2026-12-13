@@ -176,6 +176,40 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(!sim.core.at_war(0, 2) && sim.core._fronts.empty() && sim.core._corps.size() == 1 &&
         !sim.core._corps[0].front && sim.core._corps[0].quotas == group.ints && sim.max_abs_reconcile == 0,
         "campaign ends without dismantling the corps or leaking goods");
+    const auto returning = sim.core.encode();
+    Sim peacetime = sim;
+    ST_CHECK(peacetime.core.restore(returning.data(), returning.size(), peacetime.error), "restore pending withdrawal");
+    const auto formation = sim.core._corps.front().armies.front();
+    int32_t leader = -1;
+    ST_CHECK(sim.core.resolve_army(formation, leader), "returning formation still exists");
+    const auto capital = sim.dg.country_capital_cell[0];
+    ST_CHECK(sim.core._armies.cell[leader] == second && !sim.core.passable_for(kEnclave, 0, sim.dg) &&
+        !sim.core.exploration_passable_for(kEnclave, 0, sim.dg), "no teleport or general border opening on peace");
+    for (int blocked = 0; blocked < 4; ++blocked) {
+        auto denied = sim.core;
+        auto view = sim.dg;
+        if (blocked == 0) denied._corps.front().recalling = false;
+        if (blocked == 1) denied._truces.clear();
+        if (blocked == 2) denied.set_controller(kEnclave, 1);
+        if (blocked == 3) denied._terrain.cover[kEnclave] = 5;
+        std::vector<int32_t> path;
+        ST_CHECK(!denied.find_path(leader, capital, view, path, true),
+            "withdrawal requires recall, truce, same signatory and real passability");
+    }
+    for (int elapsed = 0; elapsed < 45; ++elapsed) {
+        ST_STEP(sim, sim.day + 1);
+        ST_STEP(peacetime, peacetime.day + 1);
+        if (sim.core._armies.engagement[leader] >= 0 || sim.core.controller_of(kEnclave) >= 0 ||
+            sim.core.controller_of(second) >= 0 || sim.core.at_war(0, 2))
+            ST_CHECK(false, "withdrawal cannot restart a battle or retain control");
+        if (sim.core.encode() != peacetime.core.encode() || sim.max_abs_reconcile || peacetime.max_abs_reconcile)
+            ST_CHECK(false, "daily peacetime withdrawal or inventory divergence D" + std::to_string(sim.day));
+    }
+    ST_CHECK(sim.core.resolve_army(formation, leader) && sim.core._armies.cell[leader] == capital &&
+        !sim.core._corps.front().recalling && sim.core._corps.front().quotas == group.ints &&
+        sim.core._armies.engagement[leader] < 0 && !sim.core._armies.path_len[leader],
+        "peace returns actual troops to capital: location=" + std::to_string(sim.core._armies.cell[leader]) +
+        " activity=" + std::to_string(sim.core._corps.front().activity));
     return true;
 }
 

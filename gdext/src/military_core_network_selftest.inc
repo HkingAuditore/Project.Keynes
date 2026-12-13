@@ -37,6 +37,51 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
         group.armies = {c.army_handle(army)}; c._corps.push_back(group);
     }
     std::vector<MilitaryIntent> out;
+    {
+        // Only the extra combat demand disappears at peace. An ordinary
+        // holder continues eating, and a previously funded order settles once.
+        auto battle = sim;
+        auto &world = battle.core;
+        auto &view = battle.dg;
+        const int cell = world._armies.cell[0];
+        battle.lots.clear(); battle.publish_state_ledger();
+        world.refresh_state_building_cache(view); world.rebuild_maintenance_rows(view);
+        view.market_cell = {cell}; view.market_sellable = {0}; view.cell_has_merchant[cell] = 1;
+        auto &engaged = world._engagements.emplace_back();
+        engaged.active = 1; engaged.war_id = 1;
+        engaged.cell_a = cell; engaged.cell_b = cell + 1;
+        world.invalidate_engagement_members(); world.set_army_engagement(0, 0);
+        auto forecast = [](MilitaryCore &w, const MilitaryWorldDigest &v) {
+            std::vector<MilitaryIntent> rows;
+            w.run_procurement(v, rows);
+            int64_t qty = 0;
+            for (const auto &r : rows) if (r.kind == MILITARY_INTENT_PROCUREMENT_DEMAND && r.good == 0) qty += r.count;
+            return qty;
+        };
+        auto funded = world;
+        const auto wartime = forecast(world, view);
+        MilitaryCommand treaty;
+        treaty.op = MCMD_PEACE_RESPOND; treaty.other = 1; treaty.country = handle_for(0); treaty.count = 1;
+        world.apply_command(treaty, view.day); world.sync_fronts(view, false);
+        const auto normal = forecast(world, view);
+        ST_CHECK(world._armies.engagement[0] < 0 && normal > 0 && wartime - normal == 120,
+            "peace removes only combat ration forecast: " + std::to_string(wartime) + " -> " + std::to_string(normal));
+        view.market_sellable[0] = 200; // half remains outside the military purchase quota
+        forecast(funded, view);
+        ST_CHECK(funded._purchase_orders.size() == 1, "paid order in flight at armistice");
+        const auto order = funded._purchase_orders.front().intent;
+        funded.apply_command(treaty, view.day); funded.sync_fronts(view, false);
+        MilitaryIntentReceipt fill;
+        fill.kind = order.kind; fill.source_id = order.source_id; fill.ok = 1;
+        fill.committed_count = order.count; fill.committed_amount = order.amount;
+        funded.settle_purchase(fill); funded.settle_purchase(fill);
+        funded.reconcile_ledger();
+        ST_CHECK(order.count == 100 && funded._policies[0].spend_procurement_30 == order.amount &&
+            funded._purchase_orders.empty() && funded.ledger_transit_total() + funded.ledger_stock_total() == 100 &&
+            !funded.report().reconcile_delta, "armistice honors the prior purchase exactly once: qty=" + std::to_string(order.count) +
+            " cash=" + std::to_string(order.amount) + " stock=" + std::to_string(funded.ledger_stock_total()) +
+            " delta=" + std::to_string(funded.report().reconcile_delta));
+    }
     using Flow = MilitaryFront::SupplyFlow;
     auto reasons = [](const MilitaryCore &world, int reason) {
         int64_t sum = 0;
@@ -292,6 +337,27 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && c.encode() == save, "unknown priority rejected atomically");
     invalid = c; invalid._policies[0].transport_policy = 9; bad = invalid.encode();
     ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && c.encode() == save, "unknown haulage budget rejected atomically");
+    {
+        auto peace = c;
+        auto day = d;
+        MilitaryCommand accept;
+        accept.country = handle_for(0); accept.op = MCMD_PEACE_RESPOND; accept.other = 1; accept.count = 1;
+        peace.apply_command(accept, day.day);
+        peace.sync_fronts(day, false);
+        ST_CHECK(!peace._wars.front().active && peace._fronts.empty() && peace._corps[0].recalling &&
+            peace._corps[1].recalling && peace.ledger_transit_total() == 400, "peace never erases paid convoys");
+        peace.build_threat_fields(day);
+        for (int elapsed = 0; elapsed < 30; ++elapsed) {
+            ++day.day;
+            peace.run_convoys(day, out);
+            peace.reconcile_ledger();
+            if (peace.report().reconcile_delta || peace.ledger_stock_total() + peace.ledger_transit_total() != 400)
+                ST_CHECK(false, "postwar freight custody changed");
+        }
+        ST_CHECK(peace.shipments().empty() && !peace._policies[0].network.occupied &&
+            peace.stock_get(MILITARY_LOT_ARMY, 0, 0, 0) + peace.stock_get(MILITARY_LOT_ARMY, 1, 0, 0) == 400,
+            "both convoys unload once after peace and release lift");
+    }
     auto stranded = c;
     stranded.build_threat_fields(d);
     for (auto a : {0,1}) stranded._cell_controller[stranded._armies.cell[a]] = 1;
