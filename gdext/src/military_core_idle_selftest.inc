@@ -57,3 +57,43 @@ bool test_ai_construction_boundary(const MilitaryTerrainInput &terrain, std::str
         "one index-zero order on review day, none reissued tomorrow");
     return true;
 }
+
+// No building unlock, so the first local posts must come from a real corps order.
+bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &report) {
+    auto catalog = make_catalog();
+    catalog.state_buildings[0].unlock_bit = 0;
+    Sim sim;
+    ST_CHECK(sim.init(terrain, 4243, catalog), "local muster fixture");
+    sim.dg.country_soldier_living_cost[0] = 1000;
+    sim.dg.country_annual_revenue[0] = 50000 * 365;
+    ST_STEP(sim, 30);
+    sim.core.set_ai_country(0, true);
+    const auto home = sim.dg.country_capital_cell[0];
+    for (int mode = 0; mode < 8; ++mode) {
+        auto bad = sim;
+        if (mode == 0) bad.dg.country_cash[0] = 0;
+        if (mode == 1) bad.dg.country_annual_revenue[0] = 0;
+        if (mode == 2) bad.dg.cell_population[home] = 5;
+        if (mode == 3) bad.dg.country_annual_revenue[0] = 12500 * 365;
+        if (mode == 4) bad.core.cell_state(home, true)->paused = 1;
+        if (mode == 5) bad.core._policies[0].levy_enabled = 0;
+        if (mode == 6) bad.dg.country_capital_cell[0] = -1;
+        if (mode == 7) bad.dg.country_unlock_bits[0] = 1;
+        ST_STEP(bad, 32);
+        ST_CHECK(bad.core._corps.empty(), "no unauthorized militia establishment: " + std::to_string(mode));
+    }
+    ST_STEP(sim, 31);
+    ST_CHECK(sim.core._corps.empty() && !sim.core.country_soldiers(0), "review cannot grant troops");
+    auto cold = sim;
+    const auto wire = sim.core.encode();
+    ST_CHECK(cold.core.restore(wire.data(), wire.size(), cold.error), "sealed AI muster restores");
+    ST_STEP(sim, 32);
+    ST_CHECK(sim.core._corps.size() == 1 && sim.core._corps[0].country == handle_for(0) &&
+        sim.core._corps[0].quotas == std::vector<int32_t>({0, 3}) && !sim.core.country_soldiers(0),
+        "one paid guard and three militia posts, no free recruits");
+    ST_STEP(sim, 62); ST_STEP(cold, 62);
+    ST_CHECK(sim.core._corps.size() == 1 && sim.core.country_soldiers(0) == 4 &&
+        sim.core.encode() == cold.core.encode() && sim.core.state_hash() == cold.core.state_hash(),
+        "next review neither duplicates the party nor changes replay");
+    return true;
+}

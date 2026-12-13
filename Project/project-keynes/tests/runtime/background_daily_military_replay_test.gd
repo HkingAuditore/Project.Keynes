@@ -9,6 +9,10 @@ func _checkpoint_days() -> Array:
 	return MILITARY_CHECKPOINT_DAYS
 
 
+func _replay_days() -> int:
+	return MilitaryScenario.DAYS
+
+
 func _run() -> void:
 	OS.set_environment("PK_GOLDEN_DOMAINS", "1")
 	var args := OS.get_cmdline_user_args()
@@ -24,9 +28,9 @@ func _run() -> void:
 		return
 	var direct := await _replay(0, 0, false)
 	var checkpoint: Array = []
-	if direct.size() == MilitaryScenario.DAYS:
+	if direct.size() == _replay_days():
 		checkpoint = await _replay(0, 0, true)
-	var complete: bool = direct.size() == MilitaryScenario.DAYS and checkpoint.size() == _checkpoint_days()[-1]
+	var complete: bool = direct.size() == _replay_days() and checkpoint.size() == _checkpoint_days()[-1]
 	_expect("checkpoint and direct runs match through the last save",
 		complete and checkpoint == direct.slice(0, _checkpoint_days()[-1]))
 	if not complete:

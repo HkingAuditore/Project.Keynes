@@ -750,7 +750,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_performance_market_reuse(t, report)) return false;
     if (!test_performance_direct_wars(t, report)) return false;
     if (!test_performance_payroll_wars(t, report)) return false;
-    if (!test_idle(t, report) || !test_ai_construction_boundary(t, report)) return false;
+    if (!test_idle(t, report) || !test_ai_construction_boundary(t, report) || !test_ai_local_muster(t, report)) return false;
     if (!test_barracks_capacity_scale(t, report)) return false;
     if (!test_convoy_escort_scale(t, report)) return false;
     uint64_t h1 = 0, h2 = 0, w1 = 0, w2 = 0, a1 = 0, a2 = 0;

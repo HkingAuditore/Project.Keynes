@@ -23,7 +23,7 @@ struct QuotaCell {
 
 // Execution and forecast use identical cell eligibility, rounding and levy caps.
 int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t s, int64_t heads,
-                      std::vector<QuotaCell> &quota_rows) {
+                      std::vector<QuotaCell> &quota_rows, int64_t *local_capacity = nullptr) {
     const auto cells = core.terrain().cell_count;
     quota_rows.clear();
     int64_t open_sum = 0;
@@ -67,6 +67,11 @@ int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &diges
     for (const auto &building : core.catalog().state_buildings)
         if (building.role == MILITARY_STATE_BARRACKS && building.capacity > 0 && (!limit || building.capacity < limit))
             limit = building.capacity;
+    if (local_capacity) {
+        if (size_t(home) < digest.cell_population.size())
+            *local_capacity = std::min(limit, std::max<int64_t>(0, digest.cell_population[home] - kMinCellPopulationAfterLevy));
+        return open_sum;
+    }
     if (!limit) return open_sum;
     int64_t wanted = 0;
     for (const auto &group : core._corps) {
@@ -120,6 +125,14 @@ void plan_recruits(const MilitaryCore &core, const MilitaryWorldDigest &digest, 
 }
 
 } // namespace
+
+// Before a first quota exists, use exactly the same eligibility as recruitment.
+int64_t MilitaryCore::local_muster_capacity(const MilitaryWorldDigest &digest, int32_t slot) const {
+    int64_t capacity = 0;
+    std::vector<QuotaCell> rows;
+    collect_posts(*this, digest, slot, 0, rows, &capacity);
+    return capacity;
+}
 
 // Invoked on the executor's publication copy. These are one-sample estimates,
 // not accepted Economy receipts. No price, delivery or kit availability promise.

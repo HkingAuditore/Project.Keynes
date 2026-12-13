@@ -283,7 +283,9 @@ WarEconomy decide_logistics(MilitaryCore &core, const MilitaryWorldDigest &d, in
     return plan;
 }
 
-void decide_budget(MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s,
+#include "military_core_ai_local_muster.inc"
+
+int64_t decide_budget(MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s,
                    int32_t slot, uint64_t handle, bool at_war_any, WarEconomy plan) {
     const int64_t own = s.strength[(size_t)slot];
     bool alert = false;
@@ -302,9 +304,9 @@ void decide_budget(MilitaryCore &core, const MilitaryWorldDigest &digest, const 
     const int64_t revenue = (size_t)slot < digest.country_annual_revenue.size()
                                 ? digest.country_annual_revenue[(size_t)slot]
                                 : 0;
-    if (revenue <= 0) return;
+    if (revenue <= 0) return 0;
     const int64_t daily = mul_div(revenue, bp, 10000 * 365);
-    if (daily <= 0) return;
+    if (daily <= 0) return 0;
     const MilitaryCountryPolicy &p = core._policies[(size_t)slot];
     if (!p.auto_discharge) {   // AI sheds surplus soldiers when the budget falls after a war
         MilitaryCommand ad;
@@ -313,12 +315,12 @@ void decide_budget(MilitaryCore &core, const MilitaryWorldDigest &digest, const 
         ai_submit(core, handle, std::move(ad));
     }
     const int64_t diff = p.target_value > daily ? p.target_value - daily : daily - p.target_value;
-    if (p.target_mode == 1 && diff <= daily / 50) return;   // within 2%
+    if (p.target_mode == 1 && diff <= daily / 50) return p.target_value;   // within 2%
     MilitaryCommand cmd;
     cmd.op = MCMD_FORCE_SET_TARGET;
     cmd.count = 1;
     cmd.value = daily;
-    ai_submit(core, handle, std::move(cmd));
+    return ai_submit(core, handle, std::move(cmd)) ? daily : 0;
 }
 
 void decide_config(MilitaryCore &core, const MilitaryWorldDigest &digest, AiScratch &s, int32_t slot,
@@ -741,9 +743,15 @@ void MilitaryCore::run_country_ai(const MilitaryWorldDigest &digest, std::vector
         }
         const auto plan = decide_logistics(*this, digest, slot, handle, at_war_any);
         if (main) {
-            decide_budget(*this, digest, s, slot, handle, at_war_any, plan);
+            const auto budget = decide_budget(*this, digest, s, slot, handle, at_war_any, plan);
             decide_config(*this, digest, s, slot, handle);
-            if (!plan.austerity && !plan.shortage) decide_barracks(*this, digest, s, slot, handle, at_war_any, intents);
+            if (!plan.austerity && !plan.shortage) {
+                decide_barracks(*this, digest, s, slot, handle, at_war_any, intents);
+                if (decide_local_muster(*this, digest, s, slot, handle, at_war_any, budget) && at_war_any) {
+                    const auto receipt = day + MILITARY_RECRUIT_PERIOD - day % MILITARY_RECRUIT_PERIOD + 1;
+                    _ai_next_decision_day[slot] = std::min<int64_t>(next_main, receipt);
+                }
+            }
         }
         bool follow_up = at_war_any && decide_war_corps(*this, digest, slot, handle, plan.austerity);
         // Index loop: proposals may not mutate _wars (commands apply tomorrow).
