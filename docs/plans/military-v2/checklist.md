@@ -482,3 +482,12 @@
 - M1-A03 通过固定输入验收。`ddceedc71` 对应 `integrity01` DLL，`same01` 串行运行 `runtime/military_cadence_test` 和 `runtime/military_cadence_replay_test`，17750 + 4824 项零失败。`python -X utf8 tools/ci/check_military_cadence.py ../military-runtime/same01-military_cadence_test.log` 核对 1×、10×、停泵、后台争用及组合各 80 日同摘要 `116af0538e7e142b75f21b5fe8af2574dd2b29bf0f76898e5b78cbd2347428ae`；双负载检查点 D20/31/57 分进程冷载至 D80，逐日含完整 PKMI 一致。结果一致性不等于耗时达标；历史 SAVE_PENDING 长尾及最终头部整套门禁另验。
 - M4-A05、M7-A02，`c533a19dc`。`window01` 运行 `runtime/military_purchase_window_test`，32 日 219 项通过，3 笔全额、1 笔短成交，4 次核销，实收 35804。仅看到待执行→已折叠待 ACK→清理，未看到可领取终态；不据此断言所有存档都无窗口。`reclaimRed` 运行 `runtime/military_payroll_reclaim_test`，64 项 2 红：正式 D18、D22 档替换 14→10、36→32 后均进入下一日，金额均为 59144，证实错误身份被接受，不是重复扣款证据。
 - PERF-01 准备，`bdc208c19` + godot-cpp `9e0650a0`，`../military-runtime/build-m0.ps1 -Run -Jobs 4` 独立编译和 Godot 4.6 导入成功。DLL SHA256 `b65bd35c29187f9aee5a437d86529a2dc32d2c987c5eaea987c9c1b93685c502`，日志 `E:/CodexMilitaryV2Build/m0/run-sgq_e5r9/`。未做配对采样。抓取上游本轮连接失败，缓存无新增，未推送。
+
+## 军事 2.0：后台报价、原单核验、战线双栏与双仓调运（2026-12-14）
+
+以下运行日志位于隔离树 `../military-runtime/`。除注明外，Godot 用 `python -X utf8 ../military-runtime/run.py <前缀> <测试>`。未替代最终头部回归。
+
+- M1-A02/W03：`da3800283`、`76a4b9da3`，`declarationRed` 六处失败后，`reclaim01 runtime/military_declaration_publication_test` 33 项通过；`7d1544866`，`peace01 runtime/military_peace_worker_test` 66 项通过，暂停下交错报价、同日重发与跨日失效、存档与哈希无副作用。建设入口仍需审查。
+- M4-A05、M7-A02：`8b70b2851`，恢复时核对军事待单与 EQC1 原单。`python -B tools/ci/check_military_reclaim.py ../military-runtime/reclaim01-military_payroll_reclaim_test.log` 58 项通过，D18、D22 历史同额单均被拒；`reclaim02 runtime/military_purchase_reclaim_test` 164 项无非预期失败，短成交 98/100、待 ACK 跨日清理，篡改数量被拒。两组拒绝均产生预期 ERROR，通用运行器非零，不计为通用关卡通过。仍需验证同号终态冲突。
+- M7-W03、E2E-01：`f8d7bc2af`，`depot.bat depotGreen` 双仓同地优先与余量跨仓 8/8（原 7 红），`core.bat depotCore01` 两轮 1500 日账差零、哈希一致。`peace01 runtime/military_campaign_supply_probe` 双线 90 日 2282 项 5 红；前沿扩建与十日储备组合 `edge02` 2280 项仍 5 红，D249 发出、D276 实收，不等于保障恢复。`edge01` 误改兵营选址，不作通过依据。
+- M5-W05/A06：`e1185890f`、`62c4ee7f0`，`paper05` 指挥目的地、帧一致性、战线语义和刷新四测通过；`python -X utf8 ../military-runtime/capture_live.py live05` 546 项无失败，45 图。查看 `tmp/military_ui/live_front_1797183496_45532/D13_{1280x720,1920x1080}_lod0_front1.png`，部署和首日报告并排，无活动不再罗列零值。真实鼠标交互、交战目标和性能配对待验。
