@@ -192,6 +192,22 @@
                             error = "pkmi_bad_expense_ledger"; return false;
                         }
                     }
+                    const auto samples = r.u16();
+                    // The archive header records the last full step. Fiscal-only days
+                    // can advance up to, but never through, the next recruitment tick.
+                    const auto stepped = std::max<int64_t>(0, tmp._last_day);
+                    const auto max_samples = (stepped / MILITARY_RECRUIT_PERIOD) * MILITARY_RECRUIT_PERIOD;
+                    if (samples > 366 || (samples && (!tmp._policy_handle[i] ||
+                        int64_t(samples) - MILITARY_RECRUIT_PERIOD > max_samples))) {
+                        error = "pkmi_bad_tax_window"; return false;
+                    }
+                    p.tax_history.resize(samples);
+                    int64_t previous = 0;
+                    for (auto &value : p.tax_history) {
+                        value = r.i64();
+                        if (!r.ok() || value < previous) { error = "pkmi_bad_tax_window"; return false; }
+                        previous = value;
+                    }
                     p.standing_target = r.i64();
                     p.mobilization = r.u8();
                     p.prewar_mobilization = r.u8();

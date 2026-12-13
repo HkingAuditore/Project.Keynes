@@ -6,6 +6,7 @@
     // bridge owner; the implementation lives in
     // economy_runtime_military_view.cpp. Nothing here mutates economy state.
     //
+    void military_read_fiscal_view(EconomyMilitaryCellView &out) const;
     // Per-cell committed view, filled from the bound population SoA without
     // building any Godot value. Every lane is resized to `cell_count()`.
     void military_read_cell_view(EconomyMilitaryCellView &out, int32_t good_count = 0) const;

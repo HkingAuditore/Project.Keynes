@@ -76,6 +76,8 @@ void write_policies(Writer &w, const MilitaryCore &core) {
         for (const auto &day : p.paid) {
             w.i64(day.payroll); w.i64(day.procurement); w.i64(day.upkeep);
         }
+        w.u16(uint16_t(p.tax_history.size()));
+        for (size_t j = 0; j < p.tax_history.size(); ++j) w.i64(p.tax_sample(j));
         w.i64(p.standing_target);
         w.u8(p.mobilization);
         w.u8(p.prewar_mobilization);

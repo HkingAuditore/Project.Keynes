@@ -63,6 +63,9 @@ struct EffectInputSnapshot {
 };
 
 struct EconomyMilitaryCellView {
+    // Committed cumulative receipts (money units), indexed by Economy country.
+    std::vector<uint64_t> fiscal_handles;
+    std::vector<int64_t> tax_received;
     std::vector<int64_t> population;
     std::vector<int64_t> unemployed;    // unemployed-profession heads
     std::vector<int64_t> soldiers;      // soldier-profession heads
@@ -601,6 +604,7 @@ void notify_era_milestone_activated(NativeEconomyRuntime &economy,
                                     uint64_t country_handle);
 
 // ---- Military (world_ext_military*.cpp, world_ext_economy_military.cpp)
+void military_read_fiscal_view(const NativeEconomyRuntime &economy, EconomyMilitaryCellView &out);
 void military_read_cell_view(const NativeEconomyRuntime &economy, EconomyMilitaryCellView &out, int32_t good_count = 0);
 void military_read_market(const NativeEconomyRuntime &economy, int32_t good,
     std::vector<int32_t> &cells, std::vector<int64_t> &sellable,

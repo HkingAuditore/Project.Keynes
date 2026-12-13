@@ -313,7 +313,7 @@ void decide_budget(MilitaryCore &core, const MilitaryWorldDigest &digest, const 
         ai_submit(core, handle, std::move(ad));
     }
     const int64_t diff = p.target_value > daily ? p.target_value - daily : daily - p.target_value;
-    if (p.target_mode == 1 && diff * 50 <= daily) return;   // within 2%
+    if (p.target_mode == 1 && diff <= daily / 50) return;   // within 2%
     MilitaryCommand cmd;
     cmd.op = MCMD_FORCE_SET_TARGET;
     cmd.count = 1;

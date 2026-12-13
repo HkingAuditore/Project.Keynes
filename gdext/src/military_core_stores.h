@@ -409,6 +409,31 @@ struct MilitaryArea {
 
 // Per-country policy and force planning.
 struct MilitaryCountryPolicy {
+    // One baseline plus 365 end-of-day cumulative counters. Serialize oldest
+    // first so ring layout has no effect on the save bytes or state hash.
+    std::vector<int64_t> tax_history;
+    uint16_t tax_start = 0;
+    int64_t tax_sample(size_t i) const { return tax_history[(tax_start + i) % 366]; }
+    int64_t observe_tax(int64_t cumulative, int64_t day) {
+        if (cumulative < 0 || (!tax_history.empty() && cumulative < tax_sample(tax_history.size() - 1))) {
+            tax_history.clear();
+            tax_start = 0;
+        }
+        if (cumulative < 0) return 0;
+        if (tax_history.empty()) {
+            // Late accessions must not inherit another generation's receipts.
+            tax_history.push_back(day == 1 ? 0 : cumulative);
+            if (day != 1) return 0;
+        }
+        if (tax_history.size() == 366) {
+            tax_history[tax_start] = cumulative;
+            tax_start = (tax_start + 1) % 366;
+        } else tax_history.push_back(cumulative);
+        const auto received = cumulative - tax_sample(0);
+        const auto days = int64_t(tax_history.size() - 1);
+        const int64_t whole = received / days, fraction = (received % days) * 365 / days;
+        return whole > (INT64_MAX - fraction) / 365 ? INT64_MAX : whole * 365 + fraction;
+    }
     uint8_t target_mode = 0;            // 0 headcount, 1 budget
     int64_t target_value = 0;           // heads or MONEY_SCALE/day
     struct MobilizationPreview {

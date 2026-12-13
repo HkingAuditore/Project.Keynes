@@ -108,6 +108,7 @@ public:
     int64_t _military_render_revision = 0;
     uint64_t _military_pod_request = 1;
 
+    void record_idle_tax(int64_t day);
     bool should_run(int64_t day) const;
     bool submit(MilitaryCommand command, std::string &error);
     bool stamp_commands(MilitaryCommandBatch &batch) const;

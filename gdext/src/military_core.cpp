@@ -26,7 +26,7 @@ namespace {
 
 using namespace mil;
 
-constexpr int64_t kRecruitCheckPeriod = 5;    // quota re-freeze cadence ("sample day")
+constexpr int64_t kRecruitCheckPeriod = MILITARY_RECRUIT_PERIOD;    // quota re-freeze cadence ("sample day")
 constexpr int64_t kUpkeepPeriod = 5;          // state-building upkeep/disrepair cadence
 
 template <typename T>

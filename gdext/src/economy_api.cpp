@@ -195,6 +195,7 @@ void notify_era_milestone_activated(NativeEconomyRuntime &economy,
 }
 
 // ---- Military (world_ext_military*.cpp, world_ext_economy_military.cpp)
+void military_read_fiscal_view(const NativeEconomyRuntime &economy, EconomyMilitaryCellView &out) { economy.military_read_fiscal_view(out); }
 void military_read_cell_view(const NativeEconomyRuntime &economy, EconomyMilitaryCellView &out, int32_t good_count) { economy.military_read_cell_view(out, good_count); }
 void military_read_market(const NativeEconomyRuntime &economy, int32_t good,
     std::vector<int32_t> &cells, std::vector<int64_t> &sellable,

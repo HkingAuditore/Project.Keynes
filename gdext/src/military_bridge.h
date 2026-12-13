@@ -51,6 +51,7 @@ struct MilitaryWorldDigest {
     std::vector<uint64_t> country_handle;      // by slot, 0 = inactive
     std::vector<int64_t> country_cash;         // MONEY_SCALE
     std::vector<int32_t> country_era;          // era index 0..10
+    std::vector<int64_t> country_tax_received; // cumulative; -1 for missing generation
     std::vector<int64_t> country_annual_revenue; // MONEY_SCALE, rolling
     std::vector<int32_t> country_capital_cell;
     // Per cell (dense, cell_count). 0 when unknown.

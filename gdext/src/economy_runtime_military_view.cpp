@@ -49,6 +49,23 @@ int32_t NativeEconomyRuntime::military_soldier_profession() {
     return _soldier_profession_id;
 }
 
+void NativeEconomyRuntime::military_read_fiscal_view(EconomyMilitaryCellView &out) const {
+    out.fiscal_handles.clear();
+    out.tax_received.clear();
+    if (!_bootstrapped) return;
+    out.fiscal_handles.assign(_epoch_country_handles.begin(), _epoch_country_handles.end());
+    out.tax_received.assign(out.fiscal_handles.size(), 0);
+    constexpr size_t kinds = CountryApi::TAX_KIND_COUNT;
+    for (size_t slot = 0; slot < out.fiscal_handles.size(); ++slot) {
+        auto &total = out.tax_received[slot];
+        for (size_t kind = 0; kind < kinds; ++kind) {
+            const size_t lane = slot * kinds + kind;
+            if (lane >= _fiscal_cumulative_collected.size()) break;
+            total += std::clamp<int64_t>(_fiscal_cumulative_collected[lane], 0, INT64_MAX - total);
+        }
+    }
+}
+
 void NativeEconomyRuntime::military_read_cell_view(
         EconomyMilitaryCellView &out, int32_t good_count) const {
     (void)good_count;  // reserved: per-good head lanes are not needed by v1
@@ -59,7 +76,6 @@ void NativeEconomyRuntime::military_read_cell_view(
     out.soldiers.assign(want, 0);
     out.has_merchant.assign(want, 0);
     if (!_bootstrapped || cells <= 0) return;
-
     const int32_t soldier_profession = _soldier_profession_id;
     const int32_t unemployed_profession = _unemployed_profession_id;
     const int32_t merchant_profession = _merchant_profession_id;

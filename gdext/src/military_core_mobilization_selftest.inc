@@ -80,6 +80,27 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(!sim.core.restore(bytes.data(), bytes.size(), sim.error) && sim.core.state_hash() == hash,
         "bad policy refuses atomic installation");
     bad = sim.core;
+    for (const auto &invalid : std::vector<std::vector<int64_t>>{{-1}, {2, 1}, std::vector<int64_t>(367, 0)}) {
+        bad._policies[0].tax_history = invalid;
+        bytes = bad.encode();
+        ST_CHECK(!sim.core.restore(bytes.data(), bytes.size(), sim.error) && sim.error == "pkmi_bad_tax_window" &&
+            sim.core.state_hash() == hash, "invalid fiscal history cannot replace the installed state");
+    }
+    bad = sim.core;
+    auto &tax = bad._policies[0];
+    ST_CHECK(tax.observe_tax(100, 1) == 36500 && tax.observe_tax(100, 2) == 18250,
+        "idle day never repeats a receipt");
+    for (int i = 3; i <= 365; ++i) tax.observe_tax(100, i);
+    ST_CHECK(tax.observe_tax(107, 366) == 7, "first receipt expires after exactly 365 days");
+    bad._last_day = 366;
+    bytes = bad.encode();
+    auto restored_tax = sim.core;
+    ST_CHECK(restored_tax.restore(bytes.data(), bytes.size(), sim.error) && restored_tax.encode() == bytes &&
+        restored_tax.state_hash() == bad.state_hash() && restored_tax._policies[0].observe_tax(109, 367) == 9,
+        "wrapped tax window restores in chronological order");
+    ST_CHECK(tax.observe_tax(1, 367) == 0 && tax.observe_tax(2, 368) == 365 && tax.observe_tax(-1, 369) == 0 &&
+        tax.observe_tax(999, 370) == 0, "missing or replaced generation cannot inherit previous receipts");
+    bad = sim.core;
     bad._policies[0].paid.back().upkeep = -1;
     bytes = bad.encode();
     ST_CHECK(!sim.core.restore(bytes.data(), bytes.size(), sim.error) && sim.error == "pkmi_bad_expense_ledger" &&

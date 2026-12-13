@@ -167,6 +167,7 @@ const char *NativeSimulationHost::stage_military(DayExecution &day) {
             godot::String(military.last_result.get("reason", "")) != "military_intent_submit_failed")
             return "military_stage_failed";
     } else {
+        military.record_idle_tax(index);
         military.last_result = godot::Dictionary();
         military.last_result["ok"] = true;
         military.last_result["path"] = "native_military_skip";

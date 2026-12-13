@@ -373,6 +373,10 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint64_t>(h, _policy_handle[i]);
         h = mix_scalar<uint8_t>(h, p.target_mode);
         h = mix_scalar<int64_t>(h, p.target_value);
+        if (!p.tax_history.empty()) {
+            h = mix_scalar<uint16_t>(h, uint16_t(p.tax_history.size()));
+            for (size_t j = 0; j < p.tax_history.size(); ++j) h = mix_scalar<int64_t>(h, p.tax_sample(j));
+        }
         h = mix_scalar<int64_t>(h, p.standing_target);
         h = mix_scalar<uint8_t>(h, p.mobilization);
         h = mix_scalar<uint8_t>(h, p.prewar_mobilization);

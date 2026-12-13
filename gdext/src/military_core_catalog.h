@@ -29,7 +29,9 @@ constexpr uint32_t PKMI_MAGIC = 0x494d4b50u;      // "PKMI"
 // twice), and the old cash `SPEND_CASH` upkeep must never be replayed as a
 // physical purchase.
 // v8: mandatory corps registry. No conversion from independent v7 armies.
-constexpr uint32_t PKMI_VERSION = 8u;
+// v9: rolling treasury receipts for AI budgets and treaty valuation.
+constexpr uint32_t PKMI_VERSION = 9u;
+constexpr int64_t MILITARY_RECRUIT_PERIOD = 5;
 constexpr int32_t MILITARY_MAX_UNIT_TYPES = 64;
 constexpr int32_t MILITARY_MAX_EQUIP_SLOTS = 4;
 constexpr int32_t MILITARY_MAX_SUPPLY_CLASSES = 6;

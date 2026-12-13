@@ -1,4 +1,4 @@
-// military_core_save.cpp - PKMI v8 restore of the whole Military state
+// military_core_save.cpp - PKMI v9 restore of the whole Military state
 // (owner: A1).
 //
 // Layout: every record is a little-endian fixed-width field sequence (no struct

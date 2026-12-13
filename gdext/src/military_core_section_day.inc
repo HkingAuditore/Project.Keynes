@@ -62,6 +62,10 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     _attrition_intents.clear();
     // Mirror the committed view for cold queries and the AI agenda.
     if (!_wars.empty() && _last_digest.cell_owner_slot != view.cell_owner_slot) _front_recompute = 1;
+    for (size_t i = 0; i < _policies.size() && i < view.country_tax_received.size() && i < view.country_handle.size(); ++i) {
+        const auto value = _policy_handle[i] && _policy_handle[i] == view.country_handle[i] ? view.country_tax_received[i] : -1;
+        view.country_annual_revenue[i] = _policies[i].observe_tax(value, day);
+    }
     _last_digest = view;
     _corps.erase(std::remove_if(_corps.begin(), _corps.end(), [&](const MilitaryCorps &row) {
         const int32_t owner = country_slot_for_handle(row.country);

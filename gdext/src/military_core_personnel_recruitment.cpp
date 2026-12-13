@@ -11,7 +11,7 @@ namespace pk {
 using namespace mil;
 
 namespace {
-constexpr int64_t kRecruitCheckPeriod = 5;
+constexpr int64_t kRecruitCheckPeriod = MILITARY_RECRUIT_PERIOD;
 constexpr int32_t kMinCellPopulationAfterLevy = 5;
 constexpr int64_t kPayRatioDesertThreshold = 32768;
 

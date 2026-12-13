@@ -69,6 +69,7 @@ int32_t MilitaryCore::ensure_country_slot(uint64_t handle) {
     for (size_t i = 0; i < _policy_handle.size(); ++i) {
         if (_policy_handle[i] == 0) {
             _policy_handle[i] = handle;
+            _policies[i] = MilitaryCountryPolicy{};
             _policies[i].config_share_bp.assign(_catalog.units.size(), 0);
             if (_ai_country.size() < i + 1) _ai_country.resize(i + 1, 0);
             if (_ai_next_decision_day.size() < i + 1) _ai_next_decision_day.resize(i + 1, 0);
