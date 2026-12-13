@@ -545,7 +545,7 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 static func _update_preview_route(host, quote: Dictionary) -> void:
 	host._plans.preview(quote)
 	if host._target_cell < 0:
-		host._state.preview_route.text = "选定目的地后计算路线和开工物资。"
+		host._state.preview_route.text = ""
 		host._paint_route_card(quote)
 		return
 	host._state.preview_route.text = "目的地 · %s
@@ -776,7 +776,7 @@ static func _show_preview_cards(host, guide: bool, identity: bool, route: bool,
 static func _sync_family_detail_fold(host) -> void:
 	var expanded: bool = host._state.family_details_expanded
 	if host._state.family_detail_toggle != null:
-		host._state.family_detail_toggle.text = "收起详情" if expanded else "展开家风与效果"
+		host._state.family_detail_toggle.text = "收起" if expanded else "展开"
 	if host._state.traits_block != null and host._state.traits_head != null:
 		var has_traits: bool = host._state.trait_rows != null and host._state.trait_rows.row_count() > 0
 		host._state.traits_block.visible = expanded and has_traits

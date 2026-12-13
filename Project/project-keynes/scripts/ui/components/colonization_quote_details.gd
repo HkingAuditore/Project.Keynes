@@ -90,14 +90,14 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 	owner._update_workflow()
 	var has_selection := not owner._selected_quote.is_empty()
 	owner._population_row.visible = on_quotes and has_selection
-	owner._start.visible = on_quotes
+	owner._start.visible = on_quotes and owner._target_cell >= 0 and not owner._target_picking
 	owner._start.disabled = not on_quotes or not has_selection or owner._plans.pending_here() or owner._target_cell < 0 or owner._target_picking \
 		or owner._selected_quote.get("target_cell", -1) != owner._target_cell \
 		or owner._pending_quote_reads.has(&"target") \
 		or int(owner._selected_quote.get("quote_token", 0)) <= 0 or not owner._detail_valid \
 		or int(owner._population.value) > int(owner._selected_quote.get("maximum_population", 1))
 	# Hidden quote controls must not re-publish their hints over expedition receipts.
-	if not on_quotes: return
+	if not owner._start.visible: return
 	var count := int(owner._population.value) if has_selection else 0
 	var count_text := UITokens.format_compact_number_cn(float(count), 0)
 	# 无家族移民队（family_handle 0）换动词：它搬的是平民，不是族人或随从。
@@ -111,9 +111,7 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 	var preparing_kit := place_buildings and (kit_partial or kit_ids.is_empty())
 	var days := int(owner._selected_quote.get("travel_days", 0))
 	var days_suffix := "（%d日）" % days if has_selection and days > 0 else ""
-	if owner._target_cell < 0 or owner._target_picking:
-		owner._start.text = "请先选择目的地"
-	elif has_selection and owner._selected_quote.has("maximum_population") and count > owner._selected_quote.maximum_population:
+	if has_selection and owner._selected_quote.has("maximum_population") and count > owner._selected_quote.maximum_population:
 		owner._start.text = "人数不足 · 可派 %d人" % owner._selected_quote.maximum_population
 		owner._start.tooltip_text = ""
 	elif owner._economy_busy:

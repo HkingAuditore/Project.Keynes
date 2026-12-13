@@ -20,6 +20,9 @@ class DelayedList extends DispatchStub:
 		return super.get_family_colonization_quotes(target, family, source, offset, limit)
 
 func _run() -> void:
+	root.content_scale_factor = 1.0
+	root.content_scale_size = Vector2i.ZERO
+	root.size = Vector2i(640, 360)
 	var stub := DelayedList.new()
 	stub.count = 10
 	var panel := _make_panel(stub)
@@ -28,6 +31,23 @@ func _run() -> void:
 	manager._colonization_panel = panel
 	stub.dispersed = true
 	panel.open_source(3,11)
+	var pill := panel._state.map_pick_pill as MapWorkModePill
+	_expect("narrow window has one map prompt and one return action", pill != null and pill.is_active(&"colonization_pick")
+		and pill._prompt_label.text == "选择目的地" and pill._return_button.visible and not pill._cancel_button.visible
+		and not panel._state.target_button.is_visible_in_tree())
+	if pill != null: pill._return_button.pressed.emit()
+	_expect("return closes only map picking, not the selected branch", panel.visible and not panel.is_target_picking()
+		and panel._selected_quote.get("family_handle") == 11)
+	root.size = Vector2i(1280, 720)
+	panel.begin_target_selection()
+	var route_head := panel._state.route_block.get_parent().get_node("RouteHead") as Control
+	_expect("the target step alone prompts for a destination", panel._state.target_button.is_visible_in_tree()
+		and panel._state.target_button.text == "选择目的地" and not panel._subtitle.visible and not panel._start.visible and panel._start.disabled)
+	_expect("a pending destination needs no empty kit section", not panel._state.route_block.visible and not route_head.visible)
+	_expect("family detail heading appears once", panel._state.family_detail_toggle.text == "展开")
+	panel._on_family_detail_toggled()
+	_expect("fold action does not repeat the heading", panel._state.family_detail_toggle.text == "收起")
+	panel._on_family_detail_toggled()
 	_expect("source allowance is published, never total house minus one", panel._selected_quote.get("maximum_population") == 2 and panel._population.max_value == 2)
 	_expect("source row carries the resident branch count", panel._selected_quote.get("population") == 5)
 	_expect("one resident may be authorized to leave", not panel._quote_row_refs["3:12"].disabled)
@@ -54,6 +74,8 @@ func _run() -> void:
 	stub.pending_source = false
 	await create_timer(0.35).timeout
 	_check_quote(panel,41,14)
+	_expect("choosing a target restores the route and real command", panel._state.route_block.visible and route_head.visible
+		and panel._start.visible and not panel._start.disabled)
 	_expect("a confirmed destination ends the map prompt", not panel._subtitle.visible and panel._stage_hint().is_empty())
 	_expect("no route disclaimer in search", not panel._search.tooltip_text.contains("不代表"))
 	stub.removed = true

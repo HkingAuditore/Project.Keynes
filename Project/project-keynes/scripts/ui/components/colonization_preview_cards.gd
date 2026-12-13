@@ -495,15 +495,13 @@ static func _paint_route_card(host, quote: Dictionary) -> void:
 		return
 	if host._preview_family <= 0 and host._selected_quote.is_empty():
 		return
-	host._state.route_block.visible = true
+	host._state.route_block.visible = host._target_cell >= 0
 	var route_head := host._state.route_block.get_parent().get_node_or_null("RouteHead") as Control
 	if route_head != null:
-		route_head.visible = true
-	var waiting = host._target_cell < 0
+		route_head.visible = host._state.route_block.visible
+	if not host._state.route_block.visible: return
 	if host._state.route_ready_pill != null:
-		if waiting:
-			host._state.route_ready_pill.text = "待选点"
-		elif bool(quote.get("kit_partial", false)) and bool(quote.get("kit_place_buildings", false)):
+		if bool(quote.get("kit_partial", false)) and bool(quote.get("kit_place_buildings", false)):
 			host._state.route_ready_pill.text = "先筹备"
 		elif bool(quote.get("kit_partial", false)):
 			host._state.route_ready_pill.text = "基础物资"
@@ -526,14 +524,12 @@ static func _paint_route_card(host, quote: Dictionary) -> void:
 	if host._state.kit_prof_kicker != null:
 		host._state.kit_prof_kicker.visible = not profession_badges.is_empty()
 	if host._state.route_notes != null:
-		var notes := _build_kit_readiness_notes(host, quote, waiting)
+		var notes := _build_kit_readiness_notes(host, quote)
 		host._state.route_notes.set_notes(notes)
 		host._state.route_notes.visible = not notes.is_empty()
 
 
-static func _build_kit_readiness_notes(host, quote: Dictionary, waiting: bool) -> Array:
-	if waiting:
-		return []
+static func _build_kit_readiness_notes(host, quote: Dictionary) -> Array:
 	var notes: Array = []
 	var missing_ids: PackedInt32Array = quote.get("kit_missing_goods", PackedInt32Array())
 	if not missing_ids.is_empty():

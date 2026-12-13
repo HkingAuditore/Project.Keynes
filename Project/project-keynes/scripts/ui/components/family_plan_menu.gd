@@ -124,6 +124,9 @@ func bind(host) -> void:
 	hover_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.closed.connect(preview.bind({}))
 	text = "规划"
+	flat = false
+	theme_type_variation = &"PKDossierChip"
+	custom_minimum_size = Vector2(68, 36)
 	get_popup().add_theme_font_size_override("font_size", 16)
 	get_popup().add_theme_color_override("font_disabled_color", UITokens.ARCHIVE_INK_MUTED)
 	get_popup().about_to_popup.connect(rebuild)

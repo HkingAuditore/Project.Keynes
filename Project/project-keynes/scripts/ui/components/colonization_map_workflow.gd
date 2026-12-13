@@ -44,13 +44,8 @@ static func sync_map_pick_pill(owner: ColonizationPlannerPanel) -> void:
 		"icon_key": &"system.target",
 		"prompt": prompt,
 		"return_label": "回到派遣",
-		"show_cancel": true,
+		"show_cancel": false,
 		"on_return": func() -> void:
-			if owner._source_picking:
-				owner.cancel_source_selection()
-			else:
-				owner.cancel_target_selection(),
-		"on_cancel": func() -> void:
 			if owner._source_picking:
 				owner.cancel_source_selection()
 			else:
@@ -311,8 +306,7 @@ static func _update_workflow(owner: ColonizationPlannerPanel) -> void:
 	owner._subtitle.text = owner._stage_hint()
 	owner._subtitle.visible = not owner._subtitle.text.is_empty()
 	# 目的地这一格显示真实地名：点地图能改，但玩家首先要能确认「现在打的是哪」。
-	owner._state.target_button.text = "正在选点" if owner._target_picking else (
-		owner._cell_name(owner._target_cell) if owner._target_cell >= 0 else "选择目的地")
+	owner._state.target_button.text = owner._cell_name(owner._target_cell) if owner._target_cell >= 0 else "选择目的地"
 	owner._state.target_button.tooltip_text = "正在选点：点地图上的任意地块，Esc 退出" \
 		if owner._target_picking else "点地图上的任意地块即可改目的地"
 	owner._refresh_route_stepper(source, family)
@@ -326,7 +320,7 @@ static func _stage_hint(owner: ColonizationPlannerPanel) -> String:
 	if owner._current_tab != "quotes":
 		return ""
 	if owner._source_picking: return "选择出发城"
-	if owner._target_picking or owner._target_cell < 0: return "选择目的地"
+	if owner._target_picking or owner._target_cell < 0: return ""
 	if not owner._selected_quote.is_empty(): return ""
 	if owner._source_filter < 0 and not owner._directory_mode: return "选择出发城"
 	return "选择家族"

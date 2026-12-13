@@ -694,7 +694,7 @@ custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 2
-text = "展开家风与效果"
+text = "展开"
 theme_type_variation = &"PKDossierChip"
 
 [node name="TraitsBlock" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
@@ -889,6 +889,7 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="ActionRow" type="HBoxContainer" parent="Margin/Root/Footer"]
 layout_mode = 2
+alignment = 2
 theme_override_constants/separation = 8
 
 [node name="StartButton" type="Button" parent="Margin/Root/Footer/ActionRow"]
