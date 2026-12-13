@@ -114,6 +114,7 @@ func set_player_controller(controller) -> void:
 		_controller.colonization_quotes_ready.disconnect(ready)
 	_pending_quote_reads.clear()
 	clear_family_drafts()
+	_state.reset_source_read()
 	_controller = controller
 	if _controller != null and is_instance_valid(_controller) \
 			and _controller.has_signal("colonization_quotes_ready") \
@@ -181,7 +182,8 @@ func _retry_family_preview() -> void:
 
 
 func open_target(target_cell: int, family_filter: int = 0,
-		source_filter: int = -1) -> void:
+		source_filter: int = -1, requested_house: int = 0) -> void:
+	_state.reset_source_read(requested_house)
 	if _list == null:
 		_ready()
 	_plans.preview({})
@@ -270,6 +272,7 @@ func close_panel() -> void:
 	if not visible:
 		return
 	visible = false
+	_state.reset_source_read()
 	_pending_quote_reads.clear()
 	_target_picking = false
 	_source_picking = false
@@ -745,7 +748,7 @@ func _publish_planning_context() -> void:
 	var parts := PackedStringArray()
 	for cell in sources:
 		parts.append(str(int(cell)))
-	var family := int(_selected_quote.get("family_handle", 0))
+	var family := int(_selected_quote.get("family_handle", _state.requested_house))
 	var identity := "%s|%d|%d|%d|%d" % ["+".join(parts), _source_filter, _target_cell, family, _plans.layer]
 	if identity == _planning_identity:
 		return

@@ -4,6 +4,10 @@ extends "res://tests/country/colonization_workbench_ui_test.gd"
 
 class DelayedList extends DispatchStub:
 	var pending_list := false
+	var pending_source := false
+	func get_family_dispatch_candidates(source: int, offset: int, limit: int) -> Dictionary:
+		if pending_source: return {"ok":false,"read_view_pending":true,"busy":true,"reason":"economy_read_view_pending"}
+		return super.get_family_dispatch_candidates(source, offset, limit)
 	func get_family_colonization_quotes(target: int, family: int, source: int, offset: int, limit: int) -> Dictionary:
 		if pending_list and family == 0:
 			return {"ok":false, "busy":true, "read_view_pending":true, "code":"economy_busy_retry"}
@@ -16,6 +20,31 @@ func _run() -> void:
 	var manager := ManagerStub.new()
 	root.add_child(manager)
 	manager._colonization_panel = panel
+	stub.pending_source = true
+	panel.open_source(3,11)
+	_expect("cold source is pending, not a missing branch", not "无法派遣" in panel._feedback.text and panel._start.disabled)
+	panel.open_source(8,15)
+	stub.pending_source = false
+	await create_timer(0.35).timeout
+	_expect("only the latest branch is selected after publication while paused", panel._selected_quote.get("family_handle") == 15 and panel._source_filter == 8 and panel.is_target_picking())
+	stub.pending_source = true
+	panel.open_source(3,12)
+	panel.close_panel()
+	stub.pending_source = false
+	await create_timer(0.35).timeout
+	_expect("closed panel ignores late source publication", not panel.visible and panel._selected_quote.is_empty() and not panel.is_target_picking())
+	stub.pending_source = true
+	panel.open_source(3,14)
+	panel.handle_map_cell(40)
+	panel.handle_map_cell(41)
+	_expect("pending source cannot dispatch to an unquoted target", panel._start.disabled and panel._target_cell < 0)
+	stub.pending_source = false
+	await create_timer(0.35).timeout
+	_check_quote(panel,41,14)
+	stub.removed = true
+	panel.open_source(3,11)
+	_expect("confirmed missing family cannot silently select another", panel._selected_quote.is_empty() and panel._start.disabled and "无法派遣" in panel._feedback.text)
+	stub.removed = false
 	panel.open_target(22)
 	_test_unseen_branch(panel, stub)
 	panel._on_source_city_selected(panel._source_city.get_item_index(3))

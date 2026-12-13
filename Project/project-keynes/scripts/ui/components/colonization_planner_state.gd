@@ -2,6 +2,17 @@ extends RefCounted
 
 ## Internal collaborator state owned by colonization_planner_panel.gd.
 
+# An archive selection is an intent, not a signed quote. A cold family-cell
+# subscription can finish after this panel was closed or reused.
+var source_read: SceneTreeTimer
+var requested_house := 0
+var requested_target := -1
+
+func reset_source_read(house: int = 0) -> void:
+	source_read = null
+	requested_house = house
+	requested_target = -1
+
 var workflow: Label
 var target_button: Button
 var preview_route: Label

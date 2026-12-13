@@ -188,6 +188,7 @@ static func _sync_quote_rows(host, quotes: Array, keep_population: int) -> bool:
 
 
 static func _show_expeditions(host) -> void:
+	host._state.reset_source_read()
 	host._current_tab = "expeditions"
 	host._title.text = "派遣进展"
 	if host._tabs != null:

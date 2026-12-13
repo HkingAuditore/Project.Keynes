@@ -72,12 +72,20 @@ static func dismiss_map_pick_pill(owner: ColonizationPlannerPanel) -> void:
 
 
 static func open_source(owner: ColonizationPlannerPanel, source_cell: int, family_handle: int) -> void:
-	owner.open_target(-1, 0, source_cell)
+	owner.open_target(-1, 0, source_cell, family_handle)
+
+
+static func _select_requested_branch(owner: ColonizationPlannerPanel) -> void:
+	var source_cell := owner._source_filter
+	var family_handle := owner._state.requested_house
+	var target := owner._state.requested_target
+	owner._state.reset_source_read()
 	var row := owner._quote_row_refs.get(ColonizationPlannerPanel._quote_key({"source_cell": source_cell, "family_handle": family_handle})) as Button
 	if row != null and not row.disabled:
 		owner._on_reusable_quote_pressed(row)
 		owner._scroll_to_pinned_family()
 		owner.begin_target_selection()
+		if target >= 0: owner.handle_map_cell(target)
 	else:
 		owner._feedback.text = "该城分支已无法派遣，请重新选择家族。"
 		owner._feedback.visible = true
@@ -146,6 +154,9 @@ static func map_stage(owner: ColonizationPlannerPanel) -> StringName:
 static func handle_map_cell(owner: ColonizationPlannerPanel, cell: int) -> bool:
 	if not owner.visible or cell < 0:
 		return false
+	if owner._state.requested_house != 0 and owner._current_tab == "quotes":
+		owner._state.requested_target = cell
+		return true
 	if owner._current_tab != "quotes":
 		if not owner._target_picking and not owner._source_picking:
 			# Both the nationwide list and a branch's progress shortcut keep map
@@ -414,12 +425,36 @@ static func _show_source_families(owner: ColonizationPlannerPanel) -> void:
 		owner._source_city.select(1)
 	owner._source_city.disabled = true
 	var page := owner._load_local_families()
+	if not page.get("ok", false) and not page.get("fatal", false) and (page.get("read_view_pending", false) or owner._transient_query_failure(str(page.get("code", "")), page)):
+		# FAMILY_CELL_SNAPSHOT is a committed read, not a colonization quote:
+		# it publishes even while paused and has no quotes-ready signal.
+		if owner._state.source_read == null:
+			owner._set_feedback_line("正在读取出发地家族…", UITokens.ARCHIVE_INK_MUTED)
+			var request := owner.get_tree().create_timer(0.12)
+			owner._state.source_read = request
+			request.timeout.connect(func():
+				if not is_instance_valid(owner) or owner._state.source_read != request: return
+				if owner.visible and owner._current_tab == "quotes" and owner._target_cell < 0:
+					owner._state.source_read = null
+					owner._feedback.text = ""
+					owner._show_source_families(), CONNECT_ONE_SHOT)
+		owner._start.disabled = true
+		return
+	if owner._state.source_read != null:
+		owner._feedback.text = ""
+		owner._state.source_read = null
 	if not bool(page.get("ok", false)):
+		owner._state.reset_source_read()
+		owner._feedback.text = ""
 		owner._selected_quote.clear()
 		owner._clear_list()
 		owner._add_note(String(page.get("message", "当地家族暂不可用。")), UITokens.RISK)
 	else:
 		var restored := owner._sync_quote_rows(owner._local_families.values(), int(owner._population.value))
+		if owner._state.requested_house != 0:
+			_select_requested_branch(owner)
+			owner._update_start_enabled()
+			return
 		if not restored:
 			owner._selected_quote.clear()
 			owner._show_family_preview({})
