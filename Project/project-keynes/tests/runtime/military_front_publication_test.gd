@@ -99,6 +99,10 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	missing_identity.encode_u32(4, 4)
 	_expect("whole save rejects a bridge predating structural request identity",
 		Contract.military_archive_error(missing_identity) == "pkmi_version_incompatible")
+	var cell_loss := checkpoint.duplicate()
+	cell_loss.encode_u32(4, 5)
+	_expect("whole save refuses legacy cell-targeted casualties before installation",
+		Contract.military_archive_error(cell_loss) == "pkmi_version_incompatible")
 	var legacy := checkpoint.duplicate()
 	legacy.encode_u32(16, 7)
 	_expect("whole save preflight rejects v7 before provider installation",

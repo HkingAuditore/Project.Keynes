@@ -11,6 +11,7 @@ const REQUIRED_SECTIONS := [
 ]
 ## New campaigns only. Container schema and native core move together.
 const PKMI_SCHEMA := 8
+const MILB_SCHEMA := 6
 const LEGACY_MILITARY_REASON := "军事系统已升级，旧存档需要重新开局。"
 
 const TECHNOLOGY_INDUSTRY_PROVIDER_ID := "technology_industry"
@@ -49,7 +50,7 @@ static func blocked_result(code: String, message: String, condition: String) -> 
 static func military_archive_error(bytes: PackedByteArray) -> String:
 	if bytes.size() < 20 or bytes.decode_u32(0) != 0x4d494c42 or bytes.decode_u32(12) != 0x494d4b50:
 		return "pkmi_bad_envelope"
-	if bytes.decode_u32(4) != 5 or bytes.decode_u32(16) != PKMI_SCHEMA:
+	if bytes.decode_u32(4) != MILB_SCHEMA or bytes.decode_u32(16) != PKMI_SCHEMA:
 		return "pkmi_version_incompatible"
 	var end := 12 + bytes.decode_u32(8)
 	if end < 62 or end + 64 > bytes.size():
