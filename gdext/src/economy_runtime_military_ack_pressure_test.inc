@@ -1,3 +1,11 @@
+// Regression causes and repros (run live and after EQC1 round trips):
+// 1. Polling Accepted erased the only pending-ID lookup. Resubmit ACK 51 after
+//    draining receipts: rejecting it wrote a terminal over its queued original,
+//    cancelling cleanup and making the authority reject its own checkpoint.
+// 2. Opcode alone classified ordinary ADD_POPULATION as military. Commit an
+//    untagged adjustment, then try to claim a personnel ACK slot for it.
+// 3. Pending-only dedup forgot consumed sources. After cleanup, submit fresh
+//    ACK IDs for the same purchase and personnel sources; neither may run again.
 // A full business queue used to reject cleanup after Military had already
 // consumed the terminal. The second independent world reloads the queued batch.
 {
@@ -68,6 +76,12 @@
         return !pod->restore_command_continuation(corrupt, why) && !why.empty() &&
             pod->encode_command_continuation() == bytes;
     };
+    // First notification mirrors purchase 42. Reject an orphan, a forged
+    // eligibility kind and a consumed notification with a still-live terminal.
+    const auto notification = 12 + 96 * pod->pending_command_count() + 4;
+    if (bytes.size() < notification + 113 || !expect(refuses(4, 3) && refuses(notification, 89) &&
+            refuses(notification + 40, 41) && refuses(notification + 40, 0) &&
+            refuses(notification + 8, 1), "ack_notification_restore_atomic")) return false;
     if (!expect(refuses(4, 2) && refuses(start + 40, 1) && refuses(start + 72, 43) &&
             refuses(start + 72, 99) && refuses(start + 80, 41), "ack_corrupt_restore_atomic")) return false;
     if (world) {
@@ -81,4 +95,65 @@
             !read(43, move.opcode, 1) && pod->queue_command(move, error) && pod->queue_command(buy, error) &&
             pod->queue_command(ack, error) && !pod->commit_pending_commands() && executor.trades == 2 &&
             executor.cleanups == 2 && pop.population[returned_slot] == 6, "ack_cold_exactly_once")) return false;
+
+    // Only replace the POD journal in the second fixture; preserve its executor.
+    const auto roundtrip_ack = [&]() {
+        const auto saved = pod->encode_command_continuation();
+        auto restored = std::make_unique<RuntimeEconomyPodAuthority>();
+        restored->set_authority_mode(RuntimeEconomyAuthorityMode::POD_ACTIVE);
+        restored->attach_command_executor(&executor);
+        if (saved.empty() || !restored->restore_command_continuation(saved, error) ||
+                restored->encode_command_continuation() != saved) return false;
+        if (world) pod = std::move(restored);
+        return true;
+    };
+    const auto committed = [&](uint64_t id) {
+        const auto *result = pod->terminal_receipt(id);
+        return result && result->code == RuntimeEconomyCommandReceiptCode::Committed;
+    };
+    auto purchase = buy;
+    purchase.request_id = 50;
+    RuntimeEconomyPodCommand cleanup;
+    cleanup.opcode = E::COMMAND_MILITARY_PURCHASE_ACK;
+    cleanup.request_id = 51;
+    cleanup.payload0 = 50;
+    if (!expect(pod->queue_command(purchase, error) && pod->commit_pending_commands() == 1 &&
+            committed(50) && world_rt.military_purchase_receipt(50, qty, cash) &&
+            pod->queue_command(cleanup, error), "ack_poll_source_ready")) return false;
+    RuntimeEconomyPodReceipt observed;
+    bool saw_accepted = false;
+    while (pod->poll_receipt(observed)) {
+        if (observed.request_id == 51 && observed.code == RuntimeEconomyCommandReceiptCode::Accepted)
+            saw_accepted = true;
+    }
+    if (!expect(saw_accepted && pod->pending_command_count() == 1 && roundtrip_ack(),
+            "ack_polled_pending_roundtrip")) return false;
+    if (!expect(pod->queue_command(cleanup, error) && !pod->terminal_receipt(51) &&
+            pod->pending_command_count() == 1 && roundtrip_ack(), "ack_polled_replay_preserves_original")) return false;
+    if (!expect(pod->commit_pending_commands() == 1 && committed(51) &&
+            !world_rt.military_purchase_receipt(50, qty, cash) && executor.cleanups == 3 &&
+            executor.trades == 3, "ack_polled_replay_cleans_once")) return false;
+
+    // Same opcode and valid cohort, but neither direction requests a military receipt.
+    auto ordinary = move;
+    ordinary.payload2 = 0;
+    for (int i : {0, 1}) {
+        ordinary.request_id = 52 + i;
+        ordinary.payload0 = i ? -1 : 1;
+        if (!expect(pod->queue_command(ordinary, error) && pod->commit_pending_commands() == 1 &&
+                committed(ordinary.request_id) && pop.population[returned_slot] == 7 - i &&
+                world_rt._pending_commands.empty() && roundtrip_ack(), "ack_ordinary_population_committed")) return false;
+        auto invalid = ack;
+        invalid.payload0 = ordinary.request_id;
+        if (!expect(rejected(invalid, 54 + i) && !pod->pending_command_count() &&
+                !pod->commit_pending_commands() && executor.cleanups == 3,
+                "ack_ordinary_population_not_eligible")) return false;
+    }
+    if (!expect(roundtrip_ack() && committed(42) && committed(43) && committed(44) && committed(45),
+            "ack_consumed_sources_roundtrip")) return false;
+    cleanup.payload0 = 42;
+    if (!expect(rejected(cleanup, 56) && rejected(ack, 57) && !pod->pending_command_count() &&
+            !pod->commit_pending_commands() && executor.cleanups == 3 && executor.trades == 5 &&
+            world_rt._pending_commands.empty() && pop.population[returned_slot] == 6 && roundtrip_ack(),
+            "ack_consumed_sources_reject_fresh_ids")) return false;
 }

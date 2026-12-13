@@ -229,6 +229,7 @@ struct RuntimeEconomyPodReceipt {
     RuntimeEconomyCommandReceiptCode code =
         RuntimeEconomyCommandReceiptCode::Faulted;
     int64_t payroll_paid = 0; // Actual transfer, not the later balance delta.
+    uint8_t outstanding_receipt = 0; // Unconsumed military result kind; persisted in EQC1.
     char reason[64]{};
 };
 

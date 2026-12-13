@@ -32,6 +32,7 @@ template<class IO> bool receipt(IO &io, RuntimeEconomyPodReceipt &r) {
         !io.scalar(r.opcode) || !io.scalar(code)) return false;
     if (!r.request_id || code < 1 || code > 6) return false;
     r.code = static_cast<RuntimeEconomyCommandReceiptCode>(code);
+    if (!io.scalar(r.outstanding_receipt) || !economy_valid_result(r)) return false;
     if (!io.scalar(r.payroll_paid) || r.payroll_paid < 0 ||
         (r.payroll_paid && (r.code != RuntimeEconomyCommandReceiptCode::Committed ||
          (r.opcode != EconomyApi::COMMAND_ARMY_LANE_PAY && r.opcode != EconomyApi::COMMAND_MILITARY_GARRISON_PAY)))) return false;
@@ -41,7 +42,7 @@ template<class IO> bool receipt(IO &io, RuntimeEconomyPodReceipt &r) {
 template<class IO, class T, class Fn>
 bool rows(IO &io, std::vector<T> &values, Fn fn) {
     uint32_t size = static_cast<uint32_t>(values.size());
-    constexpr size_t width = std::is_same_v<T, RuntimeEconomyPodCommand> ? 96u : 112u;
+    constexpr size_t width = std::is_same_v<T, RuntimeEconomyPodCommand> ? 96u : 113u;
     if (!io.scalar(size) || !io.count(size, width)) return false;
     values.resize(size);
     for (auto &v : values) if (!fn(io, v)) return false;
@@ -50,8 +51,8 @@ bool rows(IO &io, std::vector<T> &values, Fn fn) {
 template<class IO> bool payload(IO &io, std::vector<RuntimeEconomyPodCommand> &commands,
         std::vector<RuntimeEconomyPodReceipt> &receipts,
         std::vector<RuntimeEconomyPodReceipt> &terminals) {
-    uint32_t magic = 0x31435145u, version = 3;
-    return io.scalar(magic) && magic == 0x31435145u && io.scalar(version) && version == 3 &&
+    uint32_t magic = 0x31435145u, version = 4;
+    return io.scalar(magic) && magic == 0x31435145u && io.scalar(version) && version == 4 &&
         rows(io, commands, command<IO>) && rows(io, receipts, receipt<IO>) &&
         rows(io, terminals, receipt<IO>);
 }
@@ -73,19 +74,37 @@ bool RuntimeEconomyPodAuthority::restore_command_continuation(
         commands.size() > RUNTIME_ECONOMY_COMMAND_CAPACITY + terminals.size()) {
         error = "economy_command_continuation_invalid"; return false;
     }
-    std::set<uint64_t> ids;
+    std::unordered_map<uint64_t, const RuntimeEconomyPodCommand *> pending;
     for (const auto &c : commands) {
-        if (!c.request_id || !ids.insert(c.request_id).second) {
+        if (!c.request_id || !pending.emplace(c.request_id, &c).second) {
             error = "economy_command_continuation_identity_invalid"; return false;
         }
     }
     std::unordered_map<uint64_t, size_t> terminal_index;
     terminal_index.reserve(terminals.size());
     for (const auto &r : terminals) {
-        terminal_index.emplace(r.request_id, terminal_index.size());
-        if (r.code < RuntimeEconomyCommandReceiptCode::Committed || !ids.insert(r.request_id).second) {
+        if (r.code < RuntimeEconomyCommandReceiptCode::Committed || pending.count(r.request_id) ||
+            !terminal_index.emplace(r.request_id, terminal_index.size()).second) {
             error = "economy_terminal_identity_invalid"; return false;
         }
+    }
+    // Polling may remove any prefix and duplicates may replay a notification.
+    // Every remaining notification must still describe its authoritative row.
+    for (const auto &r : receipts) {
+        const auto matches = [&](const auto &row) {
+            return r.transaction_id == row.transaction_id && r.session_epoch == row.session_epoch &&
+                r.economy_generation == row.economy_generation && r.opcode == row.opcode;
+        };
+        if (r.code == RuntimeEconomyCommandReceiptCode::Accepted) {
+            const auto it = pending.find(r.request_id);
+            if (it != pending.end() && matches(*it->second)) continue;
+        } else if (const auto it = terminal_index.find(r.request_id); it != terminal_index.end()) {
+            const auto &terminal = terminals[it->second];
+            if (matches(terminal) && r.code == terminal.code && r.payroll_paid == terminal.payroll_paid &&
+                r.outstanding_receipt == terminal.outstanding_receipt &&
+                !std::memcmp(r.reason, terminal.reason, sizeof(r.reason))) continue;
+        }
+        error = "economy_notification_identity_invalid"; return false;
     }
     std::set<uint64_t> cleanup;
     for (const auto &c : commands) {

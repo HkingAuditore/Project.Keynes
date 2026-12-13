@@ -502,6 +502,20 @@ bool RuntimeEconomyPodAuthority::queue_command(
     if (const auto *receipt = resolve_find_receipt(_receipts, command.request_id)) {
         const auto copy = *receipt; _receipts.push_back(copy); return true;
     }
+    // Notifications are consumable; the queue owns identity until commit.
+    const auto accept = [&](const RuntimeEconomyPodCommand &original) {
+        RuntimeEconomyPodReceipt accepted;
+        accepted.request_id = original.request_id;
+        accepted.transaction_id = original.transaction_id;
+        accepted.session_epoch = original.session_epoch;
+        accepted.economy_generation = original.economy_generation;
+        accepted.opcode = original.opcode;
+        accepted.code = RuntimeEconomyCommandReceiptCode::Accepted;
+        copy_reason(accepted.reason, sizeof(accepted.reason), "accepted");
+        _receipts.push_back(accepted);
+        return true;
+    };
+    if (const auto *pending = resolve_find_receipt(_commands, command.request_id)) return accept(*pending);
     auto reject_admission = [&](const char *reason) {
         RuntimeEconomyPodReceipt rejected;
         rejected.request_id = command.request_id;
@@ -573,16 +587,7 @@ bool RuntimeEconomyPodAuthority::queue_command(
     }
     const auto admission = resolve_enqueue<ResolveFlow::EconomyCommand>(_commands, command, capacity);
     if (admission != ResolveResult::Accepted) return reject_admission(resolve_reason(admission));
-    RuntimeEconomyPodReceipt accepted;
-    accepted.request_id = command.request_id;
-    accepted.transaction_id = command.transaction_id;
-    accepted.session_epoch = command.session_epoch;
-    accepted.economy_generation = command.economy_generation;
-    accepted.opcode = command.opcode;
-    accepted.code = RuntimeEconomyCommandReceiptCode::Accepted;
-    copy_reason(accepted.reason, sizeof(accepted.reason), "accepted");
-    _receipts.push_back(accepted);
-    return true;
+    return accept(command);
 }
 
 uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
@@ -611,6 +616,12 @@ uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
             int64_t paid = 0;
             if (_command_executor->apply(command, apply_error, paid)) {
                 receipt.payroll_paid = paid;
+                receipt.outstanding_receipt = economy_result_kind(command);
+                if (command.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) {
+                    const auto source = _terminal_receipt_index.find(command.payload0);
+                    if (source != _terminal_receipt_index.end())
+                        _terminal_receipts[source->second].outstanding_receipt = 0;
+                }
                 receipt.code = RuntimeEconomyCommandReceiptCode::Committed;
                 copy_reason(receipt.reason, sizeof(receipt.reason), "committed");
                 ++mutated;
