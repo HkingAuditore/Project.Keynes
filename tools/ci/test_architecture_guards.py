@@ -59,6 +59,12 @@ class GuardsTest(unittest.TestCase):
                 self.assertIn('missing Apply surface '+row['source'], resolve_apply.violations(root,data))
                 p.write_text(original)
                 start=original.index('{',original.index(row['function']))+1
+                if row['function'] == 'MilitaryCore::reconcile_receipts':
+                    for mutation in ('_policies.clear();', '_policies[slot].target = 1;',
+                                     '_policies[slot].paid.front().add({r.committed_amount, 0, 0});'):
+                        p.write_text(original[:start]+mutation+original[start:])
+                        self.assertIn('Apply outside military receipt ledger '+row['source'], resolve_apply.violations(root,data))
+                        p.write_text(original)
                 for mutation in (row['readonly_members'][0]+' = {};', '_foreign_store.cash = 1;', 'alias->collect_fiscal_cash();',
                                  'auto fn = &NativeCountryRuntime::reserve_fiscal_cash;'):
                     p.write_text(original[:start]+mutation+original[start:])
