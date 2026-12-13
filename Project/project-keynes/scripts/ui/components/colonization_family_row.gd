@@ -1,6 +1,10 @@
 extends Button
 class_name ColonizationFamilyRow
 
+@onready var _crest = get_node("Margin/Line/Crest")
+var _crest_id := 0
+var _charter := ""
+var _people_text := ""
 var _icon: IconBadge
 var _name: Label
 var _badges: BadgeRow
@@ -22,6 +26,7 @@ var _base_summary := ""
 func _ready() -> void:
 	if _name != null:
 		return
+	_crest.custom_minimum_size = Vector2(26, 26)
 	_icon = get_node("Margin/Line/Icon") as IconBadge
 	_name = get_node("Margin/Line/Info/Name") as Label
 	_badges = get_node("Margin/Line/Info/Badges") as BadgeRow
@@ -84,6 +89,7 @@ func set_row(data: Dictionary) -> void:
 	if pop_text.is_empty():
 		pop_text = UITokens.format_compact_number_cn(
 			float(data.get("population", 0)), 0)
+	_people_text = pop_text
 	_population.text = pop_text
 	_population.tooltip_text = ""
 	if _population_icon != null:
@@ -156,23 +162,29 @@ func has_preview_summary() -> bool:
 	return _preview_loaded
 
 
-static func _join_head(values: PackedStringArray, limit: int) -> String:
-	var head := PackedStringArray()
-	for index in mini(values.size(), limit):
-		var value := String(values[index]).strip_edges()
-		if not value.is_empty():
-			head.append(value)
-	return " · ".join(head)
-
-
-static func _short_effect_copy(value: String) -> String:
-	var clean := value.strip_edges()
-	var label_end := clean.find("：")
-	if clean.begins_with("当地当前威望档") and label_end >= 0:
-		clean = clean.substr(label_end + 1).strip_edges()
-	if clean.length() > 28:
-		clean = clean.substr(0, 27) + "…"
-	return clean
+func show_source_branch(branch: Dictionary) -> void:
+	var stable := int(branch.get("stable_id", 0))
+	var tier := int(branch.get("prestige", 0))
+	if stable != 0 and (_crest_id != stable or _crest.prestige != tier):
+		_crest.configure({"stable_id":stable, "prestige_level":tier})
+	_crest_id = stable
+	_crest.visible = stable != 0
+	_icon.visible = stable == 0
+	_charter = ""
+	tooltip_text = ""
+	var compact: bool = stable != 0 and not branch.names.is_empty()
+	var quote: Dictionary = get_meta("quote", {})
+	_population.text = "可派 " + UITokens.format_compact_number_cn(float(quote.get("maximum_population", 0)), 0) if compact else _people_text
+	_population_icon.visible = not compact and not _people_text.is_empty()
+	if compact:
+		_charter = String(branch.names[0])
+		if branch.names.size() > 1: _charter += " +%d" % (branch.names.size() - 1)
+		if tier == 0: _charter += " · 待启"
+		var lines := preload("res://scripts/family/family_build_copy.gd").branch_lines(
+			PackedStringArray(branch.names), branch.get("descriptions", PackedStringArray()),
+			branch.get("preview", PackedStringArray()), tier)
+		tooltip_text = "\n".join([branch.name + " · " + _base_summary, "\n".join(lines), " · ".join(branch.trait_names)])
+	_effect.text = _metric_copy(_default_compact_effect())
 
 
 func _sync_visual_state() -> void:
@@ -197,7 +209,6 @@ func _sync_visual_state() -> void:
 		if _population_icon != null:
 			_population_icon.modulate = Color.WHITE if active else Color(1.0, 1.0, 1.0, 0.88)
 	_effect.text = _metric_copy(_default_compact_effect())
-	_sync_tooltip()
 
 
 func _metric_copy(value: String) -> String:
@@ -205,10 +216,6 @@ func _metric_copy(value: String) -> String:
 	if parts.size() != 3:
 		return value
 	return "   ".join(parts)
-
-
-func _sync_tooltip() -> void:
-	tooltip_text = ""
 
 
 func _draw() -> void:
@@ -267,4 +274,4 @@ func _draw() -> void:
 
 
 func _default_compact_effect() -> String:
-	return _base_summary
+	return _base_summary if _charter.is_empty() else _charter

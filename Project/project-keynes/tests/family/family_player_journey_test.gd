@@ -122,6 +122,24 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	var route = ui._colonization_route
 	print("family dates: clock=", clock.day_index(), " economic=", board.last_view.day, " committed=", board.last_view.get("read_view_day"), " drawn=", frame.day, " overlay=", route._registry_day)
 	check(frame.valid and route._registry_day == frame.day and route._locations.has(offer.cell), "family distribution matches the drawn map day and city")
+	var source_key := "%d:%d" % [offer.cell, book.rows[0].family_handle]
+	var branch_row := planner._quote_row_refs.get(source_key) as ColonizationFamilyRow
+	var effect_name := String(book.rows[0].names[0])
+	planner._search.text = effect_name
+	planner._search.text_changed.emit(effect_name)
+	check(branch_row != null and branch_row.visible and branch_row._crest_id == expected
+		and branch_row._effect.text.contains(effect_name), "same-day dispatch search and crest match the original card")
+	check(branch_row != null and branch_row.get_global_rect().encloses(branch_row._crest.get_global_rect()),
+		"compact crest fits inside dispatch row")
+	var preview_seal := planner.get_node_or_null("%PreviewHouseCrest") as Control
+	check(preview_seal != null and preview_seal.is_visible_in_tree() and preview_seal.get("shield") == branch_row._crest.shield
+		and preview_seal.get("charge") == branch_row._crest.charge, "preview and list use the same family seal")
+	await capture("04a-source-search")
+	for line: Label in [branch_row._effect, branch_row._population]:
+		var width := line.get_theme_font("font").get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, line.get_theme_font_size("font_size")).x
+		check(width <= line.size.x, "effect and dispatch count fit without clipping: " + line.text)
+	planner._search.clear()
+	planner._search.text_changed.emit("")
 	ui.notify_committed_day()
 	check(not board.is_processing(), "paused map does not poll the next uncommitted calendar day")
 	await capture("04-plan")

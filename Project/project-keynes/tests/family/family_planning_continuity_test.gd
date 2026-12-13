@@ -10,6 +10,7 @@ func _run() -> void:
 	root.add_child(manager)
 	manager._colonization_panel = panel
 	panel.open_target(22)
+	_test_unseen_branch(panel, stub)
 	panel._on_source_city_selected(panel._source_city.get_item_index(3))
 	for handle in range(11, 21):
 		var row := panel._quote_row_refs.get("3:%d" % handle) as Button
@@ -38,3 +39,57 @@ func _check_quote(panel: ColonizationPlannerPanel, target: int, handle: int) -> 
 		and panel._target_cell == target and panel._preview_family == handle
 		and quote.get("family_handle") == handle and quote.get("source_cell") == 3
 		and quote.get("quote_token") == target * 100000 + 3000 + handle)
+
+
+func _test_unseen_branch(panel: ColonizationPlannerPanel, stub: DispatchStub) -> void:
+	var branch := {"family_handle":20, "prestige":2, "stable_id":99, "cell":3, "name":"长安邓氏", "city":"长安",
+		"effect_keys":["family.effect.trade_sparks_industry"], "names":["以贸促工"],
+		"trait_names":["制造世家"], "dispatchable":5, "build":{"rows":[{"combo":"商路织造", "provider":42}]}}
+	var view := {"ok":true, "country_handle":7, "day":3, "read_view_serial":13, "branches":[branch]}
+	var initial_calls := stub.preview_calls
+	var key := "3:20"
+	panel._search.text = "以贸促工"
+	panel._apply_list_filter_sort()
+	_expect("pending roster does not invent a match", not panel._quote_row_refs[key].visible)
+	panel._plans.publish_registry(view)
+	_expect("a late roster finds a never-previewed family without another keystroke",
+		panel._quote_row_refs[key].visible and not panel._quote_row_refs["8:20"].visible)
+	panel._search.text = "长安 工业 制造世家 商路织造 有协作来源 可派遣"
+	panel._apply_list_filter_sort()
+	_expect("source search combines city, direction, trait, cooperation and available people",
+		panel._quote_row_refs[key].visible and not panel._quote_row_refs["3:11"].visible
+		and panel._source_headers[3].visible and not panel._source_headers[8].visible)
+	_expect("search never fetches individual dossiers or alters selection",
+		stub.preview_calls == initial_calls and panel._selected_quote.is_empty() and panel._target_cell == 22)
+	var match_row := panel._quote_row_refs[key] as ColonizationFamilyRow
+	var crest := match_row.get_node_or_null("Margin/Line/Crest") as Control
+	_expect("a never-opened branch shows its charter and crest beside the dispatch amount",
+		match_row._effect.text.contains("以贸促工") and match_row._population.text.contains("可派 14")
+		and crest != null and crest.visible and not match_row._icon.visible)
+	var map := MapData.new(4, 4)
+	var frame := MapDrawnFrame.new()
+	frame.attach(map)
+	frame.valid = true
+	frame.day = 2
+	panel.set_prospect_context(map, null)
+	panel._apply_list_filter_sort()
+	_expect("a newer roster cannot contaminate a previous map day", not match_row.visible)
+	frame.day = 3
+	panel._plans._process(0.0)
+	_expect("match returns on map presentation without typing again", match_row.visible)
+	var retired := view.duplicate(true)
+	retired.read_view_serial = 14
+	retired.branches = []
+	panel._plans.publish_registry(retired)
+	panel._plans.publish_registry(view)
+	_expect("late same-day observation cannot restore retired crest or search result",
+		not match_row.visible and match_row._icon.visible and not match_row._effect.text.contains("以贸促工"))
+	frame.detach(map)
+	panel.set_prospect_context(null, null)
+	panel._plans.publish_registry({})
+	panel._plans.publish_registry(view)
+	_expect("new session may reuse earlier revisions", match_row.visible)
+	panel._plans.publish_registry({})
+	_expect("clearing the world removes search results", not match_row.visible)
+	panel._search.clear()
+	panel._apply_list_filter_sort()

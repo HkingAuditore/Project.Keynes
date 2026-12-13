@@ -205,7 +205,6 @@ func accepts(row: Dictionary, text: String) -> bool:
 	for key in row.effect_keys:
 		var theme_index := Copy.theme_index(key)
 		if theme_index >= 0: tags.append(Copy.THEMES[theme_index])
-		if not text.is_empty(): tags.append(Copy.search_terms(key))
 	if direction.selected > 0 and not tags.has(Copy.THEMES[direction.selected - 1]): return false
 	var linked := false
 	var active := false
@@ -214,7 +213,6 @@ func accepts(row: Dictionary, text: String) -> bool:
 		linked = linked or rule.provider != 0
 		missing = missing or rule.provider == 0
 		active = active or rule.get("stacks", 0) > 0 or rule.get("bonus_bp", 0) > 0
-		tags.append(rule.combo)
 	match state.selected:
 		1: if row.dispatchable <= 0: return false
 		2: if not linked: return false
@@ -222,7 +220,7 @@ func accepts(row: Dictionary, text: String) -> bool:
 		4: if not missing: return false
 		5: if not pinned.has(row.stable_id): return false
 	if text.is_empty(): return true
-	var words := " ".join([row.name, row.city, " ".join(row.trait_names), " ".join(row.names), " ".join(tags)]).to_lower()
+	var words := Copy.branch_terms(row)
 	for term in text.split(" ", false):
 		if not words.contains(term): return false
 	return true

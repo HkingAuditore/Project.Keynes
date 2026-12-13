@@ -105,6 +105,22 @@ const PLAY := {
 static func search_terms(key: String) -> String:
 	return PLAY.get(key.trim_prefix("family.effect."), "")
 
+# Both national and dispatch search describe the published source branch.
+# Never attribute an origin's cooperation or current stack to the destination.
+static func branch_terms(row: Dictionary) -> String:
+	var words := PackedStringArray([row.name, row.city, " ".join(row.names), " ".join(row.trait_names)])
+	for key in row.effect_keys:
+		var index := theme_index(key)
+		if index >= 0: words.append(THEMES[index])
+		words.append(search_terms(key))
+	if row.dispatchable > 0: words.append("可派遣")
+	for rule: Dictionary in row.build.rows:
+		words.append(rule.combo)
+		words.append("有协作来源" if rule.provider else "尚缺协作")
+		if rule.get("stacks", 0) > 0 or rule.get("bonus_bp", 0) > 0: words.append("增益生效中")
+	return " ".join(words).to_lower()
+
+
 static func rules(definition: Resource) -> Dictionary:
 	var key := String(definition.key).trim_prefix("family.effect.")
 	var direct: Array = DIRECT.get(key, ["", "", "", ""])

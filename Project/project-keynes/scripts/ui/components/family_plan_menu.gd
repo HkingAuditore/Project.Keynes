@@ -1,5 +1,6 @@
 extends MenuButton
 ## Session notes only. Never retain a route token or submit a saved command.
+const Copy = preload("res://scripts/family/family_build_copy.gd")
 const LAYERS := ["开拓路线", "家族分布", "目标适配", "联动来源"]
 signal registry_requested
 signal comparison(stable: int, source: int, handle: int, caption: String)
@@ -13,9 +14,71 @@ var hover_target := -1
 var _hover_key: Array = []
 var _hover_timer := Timer.new()
 var _hover_token := 0
+var _preview_key := ""
+var _roster := {}
+var _branches := {}
+var _terms := {}
+var _search_day := -2
+
+func publish_registry(view: Dictionary) -> void:
+	if not view.is_empty():
+		if not view.get("ok", false) or not view.get("country_handle", 0): return
+		if view.country_handle == _roster.get("country_handle"):
+			if view.day < _roster.day: return
+			if view.day == _roster.day and view.get("read_view_serial", 0) < _roster.get("read_view_serial", 0): return
+	_roster = view
+	_branches = {}
+	_terms = {}
+	_refresh_rows()
+
+func _refresh_rows() -> void:
+	if not panel.visible or panel._current_tab != "quotes": return
+	_refresh_seal()
+	if not panel._search.text.is_empty():
+		panel._apply_list_filter_sort()
+	else:
+		var rows := source_rows()
+		for key in panel._quote_row_refs:
+			panel._quote_row_refs[key].show_source_branch(rows.get(key, {}))
+
+func preview_seal(quote: Dictionary) -> void:
+	_preview_key = panel._quote_key(quote) if not quote.is_empty() else ""
+	_refresh_seal()
+
+func _refresh_seal() -> void:
+	var seal = panel.get_node("%PreviewHouseCrest")
+	var branch: Dictionary = source_rows().get(_preview_key, {}) if not _preview_key.is_empty() else {}
+	seal.visible = not branch.is_empty()
+	panel._state.preview_crest.visible = branch.is_empty()
+	if seal.visible: seal.configure({"stable_id":branch.stable_id, "prestige_level":branch.prestige})
+
+func source_rows() -> Dictionary:
+	# Index a published page only while planning. Never request individual dossiers.
+	if _roster.is_empty() or panel._controller == null: return {}
+	if panel._controller.has_method("get_player_country_handle") and panel._controller.get_player_country_handle() != _roster.country_handle: return {}
+	var map: MapData = panel._state.prospect_map
+	if map != null:
+		var frame := MapDrawnFrame.for_map(map)
+		_search_day = frame.day if frame != null and frame.valid else -2
+		if _search_day < 0 or _search_day != _roster.day or _roster.get("read_view_day", _roster.day) != _search_day: return {}
+	if _branches.is_empty():
+		for row: Dictionary in _roster.branches:
+			_branches["%d:%d" % [row.cell, row.family_handle]] = row
+	return _branches
+
+func source_terms(key: String, rows: Dictionary) -> String:
+	if not rows.has(key): return ""
+	if not _terms.has(key): _terms[key] = Copy.branch_terms(rows[key])
+	return _terms[key]
+
+func _watch_frame() -> void:
+	set_process(panel.visible)
 
 func bind(host) -> void:
 	panel = host
+	panel.visibility_changed.connect(_watch_frame)
+	panel._search.tooltip_text = "按出发分支搜索城市、家族、家风、效果或方向，空格组合条件。\n可输入：可派遣、有协作来源、尚缺协作、增益生效中。\n可派人数不代表路线获准；目的地条件以选中后的报价为准。"
+	panel.get_node("%PreviewHouseCrest").custom_minimum_size = Vector2(32, 32)
 	set_process(false)
 	add_child(_hover_timer)
 	_hover_timer.one_shot = true
@@ -39,6 +102,11 @@ func bind(host) -> void:
 	placement.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func reset() -> void:
+	_preview_key = ""
+	_roster = {}
+	_branches = {}
+	_terms = {}
+	_search_day = -2
 	hover_cell(-1)
 	layer = 0
 	pending_by_sequence.clear()
@@ -177,7 +245,7 @@ func hover_cell(cell: int) -> void:
 		placement.visible = panel._detail_valid and panel._selected_quote.has("placement")
 	hover_target = cell
 	_hover_key = _current_key()
-	set_process(not _hover_key.is_empty())
+	_watch_frame()
 	if not _hover_key.is_empty(): _hover_timer.start(0.16)
 
 func _current_key() -> Array:
@@ -194,7 +262,16 @@ func _current_key() -> Array:
 		int(q.get("placement", {}).get("stable_id", 0)), int(panel._population.value)]
 
 func _process(_delta: float) -> void:
-	if _current_key() != _hover_key: hover_cell(hover_target)
+	if not panel.visible:
+		set_process(false)
+		return
+	if not _roster.is_empty() and panel._current_tab == "quotes" and panel._state.prospect_map != null:
+		var frame := MapDrawnFrame.for_map(panel._state.prospect_map)
+		var day := frame.day if frame != null and frame.valid else -2
+		if day != _search_day:
+			_search_day = day
+			_refresh_rows()
+	if hover_target >= 0 and _current_key() != _hover_key: hover_cell(hover_target)
 
 func _request_hover() -> void:
 	if _hover_key.is_empty() or _current_key() != _hover_key: return

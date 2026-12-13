@@ -1,8 +1,10 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="1_icon"]
 [ext_resource type="PackedScene" path="res://scenes/ui/badge_row.tscn" id="2_badges"]
 [ext_resource type="Script" path="res://scripts/ui/components/colonization_family_row.gd" id="3_script"]
+
+[ext_resource type="Script" path="res://scripts/ui/components/family_crest.gd" id="4_crest"]
 
 [node name="ColonizationFamilyRow" type="Button"]
 custom_minimum_size = Vector2(0, 48)
@@ -36,6 +38,14 @@ custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
+
+[node name="Crest" type="Control" parent="Margin/Line"]
+visible = false
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+script = ExtResource("4_crest")
 
 [node name="Info" type="VBoxContainer" parent="Margin/Line"]
 layout_mode = 2

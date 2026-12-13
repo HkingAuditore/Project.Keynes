@@ -42,6 +42,7 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 	var city_index = host._source_city.get_item_index(int(quote.get("source_cell", host._source_filter)))
 	var city_name = host._source_city.get_item_text(city_index) if city_index >= 0 else host._cell_name(int(quote.get("source_cell", -1)))
 	var caravan := int(quote.get("family_handle", 0)) == 0
+	host._plans.preview_seal(quote)
 	if host._state.preview_crest != null:
 		host._state.preview_crest.set_semantic(
 			&"population.crowd" if caravan else (&"family.workspace.crest" if prestige_number >= 1.0 else &"family.house"),
@@ -51,12 +52,13 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 			host._state.preview_origin.text = "%s · 平民移民 · 可移 %s 人" % [
 				city_name, UITokens.format_compact_number_cn(maximum, 0)]
 		else:
-			var origin_parts := PackedStringArray([city_name])
+			var origin_parts := PackedStringArray()
 			if prestige_number > 0.0:
 				origin_parts.append("威望 %d" % int(prestige_number))
 			origin_parts.append("可派 %s/%s" % [
 				UITokens.format_compact_number_cn(maximum, 0),
 				UITokens.format_compact_number_cn(people, 0)])
+			origin_parts.append(city_name)
 			if buildings != "—":
 				origin_parts.append("产业 %s" % buildings)
 			host._state.preview_origin.text = " · ".join(origin_parts)
@@ -616,6 +618,7 @@ static func _paint_expedition_card(host, title: String, metrics: String, effects
 		host._state.preview_state_pill.text = "在途"
 		host._state.preview_state_pill.visible = true
 	if host._state.preview_crest != null:
+		host._plans.preview_seal({})
 		host._state.preview_crest.set_semantic(&"action.history", UITokens.DOSSIER_BRASS)
 	if host._state.preview_facts != null:
 		host._state.preview_facts.visible = false

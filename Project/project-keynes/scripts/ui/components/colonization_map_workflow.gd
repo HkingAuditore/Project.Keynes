@@ -457,24 +457,36 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 		return _city_before(owner, int(a), int(b), rollup))
 	if owner._state.expanded_source_cell >= 0 and not sources.has(owner._state.expanded_source_cell):
 		owner._state.expanded_source_cell = -1
-	if directory_multi and not query.is_empty():
-		var hits: Array[int] = []
-		for source in sources:
-			if _city_matches_query(owner, int(source), query):
-				hits.append(int(source))
-		if hits.size() == 1:
-			owner._state.expanded_source_cell = hits[0]
+	var roster := owner._plans.source_rows()
+	var matches := {}
+	var cities := {}
+	if not query.is_empty():
+		var terms := query.split(" ", false)
+		for key in owner._quote_row_refs:
+			var quote: Dictionary = owner._quote_row_refs[key].get_meta("quote", {})
+			var source := int(quote.get("source_cell", -1))
+			var words := " ".join([_city_label(owner, source), quote.get("display_name", ""), owner._plans.source_terms(key, roster)]).to_lower()
+			var hit := true
+			for term in terms:
+				if not words.contains(term):
+					hit = false
+					break
+			if hit:
+				matches[key] = true
+				cities[source] = true
+		if directory_multi and cities.size() == 1:
+			owner._state.expanded_source_cell = cities.keys()[0]
 	_refresh_city_sort_bar(owner, directory_multi)
 	_sync_family_sort_visibility(owner, directory_multi)
 	if owner._search != null:
-		owner._search.placeholder_text = "搜索城市或世家" if directory_multi else "搜索世家名号"
+		owner._search.placeholder_text = "搜城市、家族、效果" if directory_multi else "搜家族、效果、家风"
 	var child_index := 0
 	for header in owner._source_headers.values():
 		header.visible = false
 	for source in sources:
 		var source_index := owner._source_city.get_item_index(source)
 		var city := owner._source_city.get_item_text(source_index) if source_index >= 0 else owner._cell_name(source)
-		var city_hit := query.is_empty() or _city_matches_query(owner, int(source), query)
+		var city_hit := query.is_empty() or cities.has(source)
 		if directory_multi:
 			var header := _ensure_city_row(owner, int(source))
 			_paint_city_row(owner, header, int(source), city, rollup)
@@ -490,7 +502,8 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 			var quote: Dictionary = row.get_meta("quote", {})
 			if int(quote.get("source_cell", -1)) != int(source):
 				continue
-			var family_hit := query.is_empty() or (city + _search_terms(owner, quote)).to_lower().contains(query)
+			(row as ColonizationFamilyRow).show_source_branch(roster.get(key, {}))
+			var family_hit := query.is_empty() or matches.has(key)
 			row.visible = show_families and city_hit and family_hit
 			owner._list.move_child(row, child_index)
 			child_index += 1
@@ -587,29 +600,6 @@ static func _read_city_population(owner: ColonizationPlannerPanel, cell: int) ->
 	if not bool(summary.get("ok", false)) or not summary.has("population"):
 		return -1
 	return int(summary.get("population", -1))
-
-
-static func _search_terms(owner: ColonizationPlannerPanel, quote: Dictionary) -> String:
-	var preview: Dictionary = owner._preview_cache.get(_quote_key(quote), {})
-	var effects: Dictionary = preview.get("effects", {})
-	var traits: Dictionary = preview.get("traits", {})
-	return " ".join([quote.get("display_name", ""), " ".join(effects.get("effect_display_names", [])),
-		" ".join(traits.get("display_names", [])), " ".join(preload("res://scripts/family/family_build_copy.gd").build_lines(effects.get("build", {})))])
-
-
-static func _city_matches_query(owner: ColonizationPlannerPanel, source: int, query: String) -> bool:
-	if _city_label(owner, source).to_lower().contains(query):
-		return true
-	for row_value in owner._quote_row_refs.values():
-		var row := row_value as Button
-		if row == null:
-			continue
-		var quote: Dictionary = row.get_meta("quote", {})
-		if int(quote.get("source_cell", -1)) != source:
-			continue
-		if _search_terms(owner, quote).to_lower().contains(query):
-			return true
-	return false
 
 
 static func _city_label(owner: ColonizationPlannerPanel, source: int) -> String:
