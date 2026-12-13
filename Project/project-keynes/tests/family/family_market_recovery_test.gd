@@ -24,7 +24,7 @@ func trade_profile() -> Dictionary:
 		"trade_max_route_expansions":1024, "trade_capacity_per_merchant_q16":67108864, "trade_min_margin_q16":0}
 
 
-func bootstrap_markets(ext: Object, c: Dictionary) -> void:
+func bootstrap_markets(ext: Object, c: Dictionary, supply_weavers := false) -> void:
 	var m := int(c.signature_keys.find("merchant|default"))
 	var a := int(c.building_type_ids.find("gathering_ground"))
 	var b := int(c.building_type_ids.find("bast_wrap_shelter"))
@@ -37,6 +37,9 @@ func bootstrap_markets(ext: Object, c: Dictionary) -> void:
 	for good in [c.good_ids.find("gathered_plants"),c.good_ids.find("cloth")]:
 		stock[good] = 100000000
 		prices[good] = maxi(1,prices[good]/10)
+	if supply_weavers:
+		for good in [c.good_ids.find("flax_fiber"), c.good_ids.find("tools")]:
+			stock[2 * c.good_ids.size() + good] = 100000000
 	var boot: Dictionary = ext.bootstrap_economy({
 		"forced_named_cells":PackedInt32Array([1]), "cell_indices":PackedInt32Array([0,0,1,1,2,2]),
 		"signature_ids":PackedInt32Array([m,owner,m,owner,m,other]),
