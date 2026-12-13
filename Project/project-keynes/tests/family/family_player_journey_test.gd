@@ -43,6 +43,7 @@ func run() -> void:
 	if not received.is_empty() and saves.is_absolute_path() and saves.get_file().begins_with("journey"):
 		if check(not DirAccess.dir_exists_absolute(saves) or DirAccess.get_files_at(saves).is_empty(), "dedicated empty journey save directory"):
 			await reload_house(flow)
+	verify_journey()
 	var closed: Dictionary = await flow._close_world_sessions()
 	check(closed.get("ok", false), "world session closes cleanly")
 	await preload("res://scripts/game/loading_resource_request.gd").wait_for_pending(self)
@@ -52,6 +53,9 @@ func run() -> void:
 	await process_frame
 	print("family player journey: %d failures" % failures)
 	quit(int(failures != 0))
+
+func verify_journey() -> void:
+	pass # Longer scenarios may require additional checkpoints before teardown.
 
 func exercise(runtime: WorldRuntimeHost) -> void:
 	var clock := game.get_node("WorldClock") as WorldClock
