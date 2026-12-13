@@ -308,7 +308,7 @@ func _logistics(manager) -> void:
 			var met: int = f.fulfilled[k]
 			detail = "%s %d/%d · %d%%" % [GOODS[cls], met, need, met * 100 / need]
 		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d" % f.id[i] + (" · 今日实供" if cls >= 0 else ""), detail,
-			{"kind": "supply_front", "edge": f.edge[i]}, false, level > 0, false, level)
+			{"kind": "supply_front", "edge": f.edge[i]}, false, level > 0, false, level, f.supply_alert[i])
 	for i in net.cell.size():
 		var pos := _cell(manager, net.cell[i])
 		_link(manager, net.cell[i], net.depot[i], _links)
@@ -415,7 +415,7 @@ func _line(manager, i: int, focus: bool) -> void:
 	if f.heads[i] > 0:
 		detail = "%d 人　%s" % [f.heads[i], detail]
 	var before := labels.size()
-	_place(pos, title, detail, pick, focus, not alert.is_empty(), false, maxi(f.staff_alert[i], f.supply_alert[i]))
+	_place(pos, title, detail, pick, focus, not alert.is_empty(), false, maxi(f.staff_alert[i], f.supply_alert[i]), f.supply_alert[i])
 	if labels.size() > before:
 		labels[before].line_row = i
 		labels[before].issue = alert
@@ -434,7 +434,8 @@ func _measure(title: String, detail: String, level: int) -> Vector2:
 	return size
 
 
-func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus: bool, alert: bool, flag := false, level := 0) -> void:
+func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus: bool, alert: bool,
+		flag := false, level := 0, supply_level := 0) -> void:
 	if not pos.is_finite() or not _view.has_point(pos) or labels.size() >= CAP:
 		return
 	var size := _measure(title, detail, level)
@@ -444,7 +445,8 @@ func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus
 	if item.is_empty():
 		return
 	item.merge({"title": title, "detail": detail, "pick": pick, "level": level,
-		"alert": alert, "focus": focus, "flag": flag})
+		"alert": alert, "focus": focus, "flag": flag,
+		"supply_badge": supply_level if supply_level == level else 0})
 	labels.append(item)
 
 
@@ -474,6 +476,27 @@ func _pennant(at: Vector2) -> void:
 	face.append(face[0])
 	draw_polyline(face, PAPER, 1, true)
 	draw_circle(at + Vector2(0,-19), 1.5, BRASS, true, -1, true)
+
+
+# Use the existing seal footprint. A chipped lid still holds together; a
+# ration outage splits the box through the lid and base, even without color.
+func _draw_supply_badge(pin: Vector2, level: int) -> void:
+	if level == 2:
+		draw_colored_polygon(PackedVector2Array([pin + Vector2(8, 6), pin + Vector2(22, 5),
+			pin + Vector2(18, 12), pin + Vector2(21, 14), pin + Vector2(17, 23),
+			pin + Vector2(9, 21)]), OXBLOOD)
+		draw_colored_polygon(PackedVector2Array([pin + Vector2(29, 5), pin + Vector2(38, 6),
+			pin + Vector2(37, 22), pin + Vector2(23, 23), pin + Vector2(28, 13),
+			pin + Vector2(25, 11)]), OXBLOOD)
+		MilitaryPaperStyle.wobble_line(self, pin + Vector2(11, 11), pin + Vector2(16, 19), PAPER, 1.6, 1, 0.3)
+		MilitaryPaperStyle.wobble_line(self, pin + Vector2(30, 19), pin + Vector2(35, 11), PAPER, 1.6, 2, 0.3)
+	else:
+		draw_colored_polygon(PackedVector2Array([pin + Vector2(8, 6), pin + Vector2(27, 5),
+			pin + Vector2(30, 10), pin + Vector2(34, 6), pin + Vector2(38, 6),
+			pin + Vector2(37, 22), pin + Vector2(9, 23)]), Color("96620e"))
+		MilitaryPaperStyle.wobble_line(self, pin + Vector2(12, 11), pin + Vector2(23, 20), PAPER, 1.6)
+		MilitaryPaperStyle.wobble_line(self, pin + Vector2(23, 20), pin + Vector2(34, 11), PAPER, 1.6)
+	MilitaryPaperStyle.wobble_line(self, pin + Vector2(9, 9), pin + Vector2(37, 9), PAPER, 1.5, 3, 0.35)
 
 
 func _draw() -> void:
@@ -514,7 +537,10 @@ func _draw() -> void:
 		if item.focus:
 			MilitaryPaperStyle.wobble_line(self, rect.position + Vector2(5, 4), Vector2(rect.end.x - 5, rect.position.y + 4), color, 2)
 		var inset := 10
-		if item.level:
+		if item.supply_badge:
+			_draw_supply_badge(rect.position, item.supply_badge)
+			inset = 42
+		elif item.level:
 			var badge := OXBLOOD if item.level == 2 else Color("855810")
 			var pin := rect.position
 			draw_colored_polygon(PackedVector2Array([pin + Vector2(7, 5), pin + Vector2(39, 4),

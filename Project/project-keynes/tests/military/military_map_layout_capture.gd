@@ -245,6 +245,19 @@ func _capture(size: Vector2i, mode: int) -> void:
 				_fail("选中军团标识不符")
 		elif item.pick.kind == "front":
 			edges[item.pick.edge] = true
+			var outage: bool = item.pick.edge == _edge(1, 0)
+			if item.get("supply_badge", -1) != (2 if outage else 0):
+				_fail("断供与兵员告警混淆：" + item.title)
+			if outage:
+				# The tear must separate two inked halves even in grayscale. Sample
+				# the box body, away from the light lid and diagonal wooden braces.
+				var badge_origin := Vector2i(rect.position.round())
+				var left := full.get_pixelv(badge_origin + Vector2i(11, 17)).get_luminance()
+				var seam := full.get_pixelv(badge_origin + Vector2i(23, 17)).get_luminance()
+				var right := full.get_pixelv(badge_origin + Vector2i(34, 17)).get_luminance()
+				if seam - maxf(left, right) < 0.35:
+					_fail("断供货箱缺少可辨认的撕裂轮廓：" + item.title)
+				_pick(rect.position + Vector2(23, 14), item.pick)
 			if item.level == 2:
 				severe += 1
 				var badge := Rect2(rect.position + Vector2(8, 5), Vector2(30, 17))

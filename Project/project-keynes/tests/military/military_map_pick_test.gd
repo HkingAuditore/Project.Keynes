@@ -545,6 +545,12 @@ func _test_strategy(ext: FakeExt) -> void:
 				_expect(_manager.pick_at_world(flag_world).get("edge") == frame.front_edges[0], "flag opens its line")
 			if item.pick.kind == "front":
 				_expect(not item.detail.begins_with("0 人") and "120" not in item.detail, "no empty or duplicated strength")
+			if item.pick.kind == "front" and not item.flag:
+				var shortage: bool = item.pick.edge == frame.front_edges[0]
+				_expect(item.get("supply_badge", -1) == (1 if shortage else 0),
+					"partial supply has a crate; uncovered front does not, zoom %s" % zoom)
+				var seal_world: Vector2 = root.canvas_transform.affine_inverse() * (item.rect.position + Vector2(23, 14))
+				_expect(_manager.pick_at_world(seal_world).get("edge") == item.pick.edge, "badge is part of the existing front pick")
 			if item.level:
 				var width: float = UITokens.UI_FONT_BOLD.get_string_size(item.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 				_expect(width <= item.rect.size.x - 48, "severity badge must not clip the strategic order: " + item.title)
@@ -577,6 +583,9 @@ func _test_strategy(ext: FakeExt) -> void:
 	var picks := []
 	for item in layer.labels:
 		info += item.title + item.detail
+		if item.pick.kind == "supply_front":
+			_expect(item.get("supply_badge", -1) == (1 if item.pick.edge == frame.front_edges[0] else 0),
+				"logistics preserves alert type independently of sorted row order")
 		if item.pick.kind in ["supply_front", "supply_corps"]:
 			picks.append(item.pick.kind)
 			var world: Vector2 = root.canvas_transform.affine_inverse() * item.rect.get_center()
