@@ -247,11 +247,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
         if (loss <= 0) continue;
         const int64_t removed = lot_remove_casualties((uint8_t)MILITARY_LOT_ARMY, slot, loss);
         if (removed <= 0) continue;
-        // Harsh-environment deaths (army-personnel contract §2.1): the formation's
-        // people live in an Economy lane row, so the loss is released to the cell
-        // the formation died in (opcode 31) and booked there as a casualty in the
-        // same D+1 batch. A casualty row alone would target the home cell's
-        // soldier cohort, which these men are not part of any more.
+        // Attrition removes people directly from the formation's lane.
         emit_army_personnel_loss(slot, cell, removed, removed, _attrition_intents);
         refresh_army_cache(slot);
     }

@@ -141,7 +141,8 @@ struct EconomyApi {
         // cohort by (target_cell, signature) and the head count by payload0.
         //   target_cohort = army handle, target_cell = cell,
         //   target_country = signature, payload0 = heads,
-        //   payload1 = destination army handle (merge / split).
+        //   payload1 = destination army handle (merge / split); for 31,
+        //   0 returns living personnel, 1 removes deaths (signature -1).
         COMMAND_ARMY_EMBARK = 30,
         COMMAND_ARMY_DISEMBARK = 31,
         COMMAND_ARMY_MERGE_LANES = 32,

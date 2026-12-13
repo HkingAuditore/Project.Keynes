@@ -1,29 +1,9 @@
 // MilitaryCore main TU: catalog, lifecycle, day orchestration and state hash.
 // Store, commands, personnel and payroll implementations live in sibling TUs.
 //
-// ---------------------------------------------------------------------------
-// PERSONNEL MODEL (v1, deliberate simplification - documented, not a TODO)
-// ---------------------------------------------------------------------------
-// Soldiers stay Economy-owned `(cell, soldier|*)` cohorts at their HOME cell
-// for their whole service: Economy keeps consuming the soldier household
-// there, and Military only books MILITARY_INTENT_ENLIST / LEVY / DISCHARGE /
-// CASUALTY / PAY_WAGES against that cell. A Military lot living in an army is
-// the ACCOUNTING view of those people (who is trained, with what equipment,
-// where the formation stands); marching an army moves lots and never moves the
-// Economy cohort. Accepted consequences:
-//   * soldiers of an army still count as `present` at their home garrison, so
-//     that barracks keeps its quota suppressed while the field army is away;
-//   * wages/consumption settle at the home cell, so a field army has no
-//     per-army guest consumption of its own;
-//   * casualties are reported to the home cell (one CASUALTY intent per
-//     origin cell) instead of an ArmyPersonnelStore lane.
-// Other systems book Military lots for armies because they are the same heads;
-// v1 never emits an Economy command that moves a soldier cohort between cells.
-//
-// Stage commands have no bridge opcode in the contract (military_core.h has no
-// ARMY_EMBARK / ARMY_DISEMBARK), so army.create/station are pure lot transfers
-// here and the bridge needs no cohort command for them.
-// ---------------------------------------------------------------------------
+// Garrison personnel live in Economy cohorts. Embarked people and cash live
+// in generation-qualified Economy lanes; military lots describe their service.
+// Only living returnees rejoin a cohort. Casualties debit the named lane.
 
 #include "military_core.h"
 #include "military_core_internal.h"

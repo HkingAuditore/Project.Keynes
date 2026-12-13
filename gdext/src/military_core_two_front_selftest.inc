@@ -50,6 +50,20 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     ST_CHECK(core.training().empty() && !core._corps[0].armies.empty() && !core._corps[1].armies.empty() &&
         !core._corps[2].armies.empty() && core._ledger_received > 0 && !sim.max_abs_reconcile,
         "peace: delivered purchases and training staff all three corps");
+    // Losses must never be staged through a local cohort: the battle cell can
+    // be empty, or contain soldiers belonging to the other country.
+    int casualty_slot = -1;
+    const auto casualty_handle = core._corps.front().armies.front();
+    ST_CHECK(core.resolve_army(casualty_handle, casualty_slot), "loss source");
+    std::vector<MilitaryIntent> loss_rows;
+    core.emit_army_personnel_loss(casualty_slot, 1, 3, 3, loss_rows);
+    ST_CHECK(loss_rows.size() == 1 && loss_rows[0].kind == MILITARY_INTENT_CASUALTY &&
+        loss_rows[0].source_id == casualty_handle && loss_rows[0].count == 3, "dead must not disembark into a local garrison");
+    loss_rows.clear();
+    core.emit_army_personnel_loss(casualty_slot, 1, 10, 4, loss_rows);
+    ST_CHECK(loss_rows.size() == 2 && loss_rows[0].kind == MILITARY_INTENT_CASUALTY && loss_rows[0].count == 4 &&
+        loss_rows[1].kind == MILITARY_INTENT_ARMY_DISEMBARK && loss_rows[1].count == 6 &&
+        loss_rows[1].source_id == casualty_handle, "only routed survivors disembark");
     MilitaryCommand mobilize; mobilize.count = 3;
     ST_CHECK(sim.submit(MCMD_SET_MOBILIZATION, 0, mobilize), "mobilize once for both fronts");
     for (int enemy : {1, 2}) {

@@ -103,7 +103,7 @@ enum MilitaryIntentKind : uint16_t {
     MILITARY_INTENT_ENLIST = 1,          // cell, count: unemployed -> soldier
     MILITARY_INTENT_LEVY = 2,            // cell, count: forced (any worker)
     MILITARY_INTENT_DISCHARGE = 3,       // cell, count: soldier -> unemployed
-    MILITARY_INTENT_CASUALTY = 4,        // cell, count: soldier cohort deaths
+    MILITARY_INTENT_CASUALTY = 4,        // source_id, count: deaths in formation lane
     MILITARY_INTENT_PAY_WAGES = 5,       // country, cell, amount: treasury -> soldier cohort cash
     MILITARY_INTENT_PROCURE_GOOD = 6,    // country, cell(market), good, qty: market -> military custody (paid)
     MILITARY_INTENT_STOCK_CONSUMED = 7, // ration observation only; no Country debit

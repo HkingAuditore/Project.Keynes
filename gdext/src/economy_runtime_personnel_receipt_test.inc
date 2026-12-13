@@ -82,9 +82,52 @@ for (int id = 7; id <= 8; ++id) {
     if (!world_rt.apply_pod_command(order, error) ||
         !expect(read(id, order.opcode, id == 7 ? 4 : 2), "personnel_loss_capped_by_survivors")) return false;
 }
+// Unrelated garrison at the encounter cell. No formation death may
+// create or decrement that cohort, including the last person in the lane.
+const auto lane = world_rt._army_personnel.ensure(103);
+world_rt._army_personnel.population[lane] = 5;
+world_rt._army_personnel.signature_id[lane] = 1;
+world_rt._army_personnel.country_handle[lane] = 72;
+world_rt._army_personnel.funds[lane] = 29;
+pop.population.write_scalar(returned_slot, 7);
+const auto before_losses = world_rt._external_population_delta;
+order.opcode = E::COMMAND_ARMY_DISEMBARK;
+order.target_cohort = 103;
+order.target_country = -1;
+order.payload1 = 1;
+order.payload0 = 2;
+order.request_id = 9;
+if (!world_rt.apply_pod_command(order, error) || !expect(read(9, order.opcode, 2) &&
+    world_rt.military_army_population(103) == 3 && world_rt.military_army_funds(103) == 29 &&
+    pop.population[returned_slot] == 7 && pop.find_signature(0, 1) < 0,
+    "formation_loss_does_not_disembark_or_touch_garrison")) return false;
+RuntimeEconomyAssetRequest estate;
+estate.target_slot = -2;
+estate.operation = RuntimeEconomyAssetOperation::CASH_FROM_COHORT;
+estate.target_handle = 103;
+estate.country_handle = 73;
+estate.requested_quantity = 29;
+std::string refused;
+if (!expect(!world_rt.apply_peer_asset_side_effects(estate, refused) && world_rt.military_army_funds(103) == 29,
+            "estate_wrong_country_rejected")) return false;
+estate.country_handle = 72;
+estate.requested_quantity = 28;
+if (!expect(!world_rt.apply_peer_asset_side_effects(estate, refused) && world_rt.military_army_funds(103) == 29,
+            "estate_wrong_amount_rejected")) return false;
+estate.requested_quantity = 29;
+if (!world_rt.apply_peer_asset_side_effects(estate, error) || !expect(world_rt.military_army_funds(103) == 0 &&
+    !world_rt.apply_peer_asset_side_effects(estate, refused), "estate_debited_once")) return false;
+order.payload0 = 8;
+for (int id = 10; id <= 11; ++id) {
+    order.request_id = id;
+    if (!world_rt.apply_pod_command(order, error) || !expect(read(id, order.opcode, id == 10 ? 3 : 0) &&
+        world_rt._army_personnel.find(103) < 0 && world_rt._external_population_delta == before_losses - 5 &&
+        pop.population[returned_slot] == 7 && pop.funds[returned_slot] == 61 && pop.find_signature(0, 1) < 0,
+        "formation_loss_capped_and_stale_generation_zero")) return false;
+}
 order.opcode = E::COMMAND_MILITARY_PURCHASE_ACK;
 order.payload1 = E::COMMAND_MILITARY_CONVERSION_RECEIPT;
-for (int id = 1; id <= 8; ++id) {
+for (int id = 1; id <= 11; ++id) {
     order.payload0 = id;
     if (!world_rt.apply_pod_command(order, error)) return false;
 }

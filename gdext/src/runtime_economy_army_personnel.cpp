@@ -100,8 +100,14 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
             error = "army_disembark_handle_missing";
             return false;
         }
+        const bool casualty = cmd.i64_1 == 1;
+        if ((cmd.i64_1 != 0 && !casualty) || (casualty && (signature != -1 || heads <= 0 || cell < 0 || cell >= _cell_count.get()))) {
+            error = "army_disembark_mode_invalid";
+            return false;
+        }
         const int32_t row = _army_personnel.find(army);
         if (row == ArmyPersonnelStore::NO_ROW) {
+            if (casualty) return true; // A prior loss already drained this generation.
             error = "army_disembark_lane_missing";
             return false;
         }
@@ -121,8 +127,10 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
             0, _army_personnel.population[static_cast<size_t>(row)]);
         const int64_t moved = std::min(heads, available);
         if (moved <= 0) return true;
-        const StructuralCommand record{STRUCTURAL_ARMY_DISEMBARK, -1, cell,
-                                       signature, moved,
+        // No cohort lookup for a death. Sorting at signature zero keeps it
+        // ahead of the same-cell routed survivors, irrespective of ethnicity.
+        const StructuralCommand record{STRUCTURAL_ARMY_DISEMBARK, casualty ? -2 : -1, cell,
+                                       casualty ? 0 : signature, moved,
                                        static_cast<int64_t>(army),
                                        cmd.sequence};
         int64_t committed_heads = 0;

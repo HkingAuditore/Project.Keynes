@@ -459,11 +459,7 @@ void MilitaryCore::apply_casualties(int64_t losses, int32_t army_hint, int32_t f
         const int32_t taken = (int32_t)lot_remove_casualties((uint8_t)MILITARY_LOT_ARMY, army_hint,
                                                             losses);
         if (taken > 0) {
-            // Army personnel lane (contract §2.1): the dead live in the
-            // formation's Economy lane, not in the home cell's soldier cohort,
-            // so the lane is released to the battle cell and the casualty is
-            // booked there. Emitting the old cell-targeted casualty alone would
-            // kill an unrelated garrison and leave the lane holding ghosts.
+            // The encounter cell is context, not the personnel source.
             emit_army_personnel_loss(army_hint, _armies.cell[(size_t)army_hint], taken, taken,
                                      out);
         }

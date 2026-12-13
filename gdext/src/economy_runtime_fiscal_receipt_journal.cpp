@@ -168,6 +168,17 @@ bool NativeEconomyRuntime::apply_peer_asset_side_effects(
     switch (request.operation) {
     case RuntimeEconomyAssetOperation::CASH_TO_COHORT:
     case RuntimeEconomyAssetOperation::CASH_FROM_COHORT: {
+        if (request.target_slot == -2 && request.operation == RuntimeEconomyAssetOperation::CASH_FROM_COHORT) {
+            const auto row = _army_personnel.find(request.target_handle);
+            if (row == ArmyPersonnelStore::NO_ROW || !request.country_handle || amount <= 0 ||
+                _army_personnel.country_handle[row] != request.country_handle || _army_personnel.funds[row] != amount) {
+                error = "army_estate_identity_or_balance_invalid";
+                return false;
+            }
+            _army_personnel.funds[row] = 0;
+            trace_record_cashflow(_army_personnel.cell[row], request.target_handle, CASHFLOW_TRANSFER, 0, amount);
+            return true;
+        }
         const int32_t slot = request.target_slot;
         if (slot < 0 ||
             slot >= static_cast<int32_t>(population_store().funds.size()) ||

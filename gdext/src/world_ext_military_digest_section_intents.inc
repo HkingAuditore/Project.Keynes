@@ -42,11 +42,8 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
     switch (intent.kind) {
     case MILITARY_INTENT_ENLIST:
     case MILITARY_INTENT_LEVY:
-    case MILITARY_INTENT_DISCHARGE:
-    case MILITARY_INTENT_CASUALTY: {
+    case MILITARY_INTENT_DISCHARGE: {
         row.authority = 2;
-        // All four are cohort transitions on the cell's soldier cohort
-        // (contract §0.5).
         if (economy_runtime == nullptr || intent.cell < 0) return;
         const int64_t heads = std::max<int64_t>(0, intent.count);
         if (heads == 0) return;
@@ -87,14 +84,9 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
                 intent.cell, soldier_profession);
             target_signature = unemployed_profession;
             break;
-        default:
-            // CASUALTY: negative population on the soldier cohort.
-            handle = economy_api::military_cohort_handle_any_ethnicity(*economy_runtime,
-                intent.cell, soldier_profession);
-            target_signature = -1;
-            break;
+        default: return;
         }
-        if (handle == 0 || (target_signature < 0 && intent.kind != MILITARY_INTENT_CASUALTY)) {
+        if (handle == 0 || target_signature < 0) {
             row.receipt_pending = 0;
             pending.push_back(row);
             return;
@@ -103,7 +95,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         // cohort keeps its ethnicity through the transition: resolve
         // (target_profession, source ethnicity) explicitly instead of relying on
         // the dense profession row and the signature row sharing an index.
-        if (target_signature >= 0 && intent.kind != MILITARY_INTENT_CASUALTY) {
+        if (target_signature >= 0) {
             const int32_t ethnicity = economy_api::military_cohort_ethnicity(*economy_runtime,
                 static_cast<uint64_t>(handle));
             const int32_t resolved = ethnicity < 0 ? -1 : economy_api::military_signature_for(
@@ -119,21 +111,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         command.effective_day = effective_day;
         command.sequence = next_sequence();
         command.target_handle = static_cast<int64_t>(handle);
-        if (intent.kind == MILITARY_INTENT_CASUALTY) {
-            // The dead cannot be more than the cell's live soldier cohort.
-            const int64_t alive = economy_api::military_soldier_heads(*economy_runtime, intent.cell);
-            const int64_t dead = std::min(heads, alive);
-            if (dead <= 0) {
-                row.receipt_pending = 0;
-                pending.push_back(row);
-                return;
-            }
-            command.opcode = MECONOMY_ADD_POPULATION;
-            command.i64_0 = -dead;
-            command.i32_0 = intent.cell;
-            row.count = dead;
-        } else {
-            if (target_signature < 0) return;
+        {
             // B: name the cohorts by signature, never by slot id. Economy
             // resolves both inside whichever store owns the day and moves the
             // people there, so this works under whole-graph ACTIVE without
@@ -334,6 +312,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         // No `pending` row: the economy's accept/reject above is synchronous.
         return;
     }
+    case MILITARY_INTENT_CASUALTY:
     case MILITARY_INTENT_ARMY_EMBARK:
     case MILITARY_INTENT_ARMY_DISEMBARK: {
         // Army personnel lane (army-personnel contract §1.2, opcode 30/31).
@@ -345,7 +324,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         const int64_t heads = std::max<int64_t>(0, intent.count);
         if (heads == 0) return;
         int32_t signature = -1;
-        if (soldier_profession >= 0) {
+        if (intent.kind != MILITARY_INTENT_CASUALTY && soldier_profession >= 0) {
             signature = economy_api::military_signature_for_cell_ethnicity(*economy_runtime,
                 intent.cell, soldier_profession);
         }
@@ -358,7 +337,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         command.i32_0 = intent.cell;
         command.i32_1 = signature;
         command.i64_0 = heads;
-        command.i64_1 = 0;
+        command.i64_1 = intent.kind == MILITARY_INTENT_CASUALTY ? 1 : 0;
         row.authority = 2;
         row.sequence = command.sequence;
         row.receipt_pending = 1;

@@ -297,9 +297,7 @@ struct Sim {
                     receipts.push_back(r);
                     break;
                 case MILITARY_INTENT_CASUALTY:
-                    if (in.cell >= 0)
-                        enlist_by_cell[(size_t)in.cell] = std::max<int64_t>(0,
-                            enlist_by_cell[(size_t)in.cell] - in.count);
+                    // The formation, not the garrison, owns the casualties.
                     receipts.push_back(r);
                     break;
                 case MILITARY_INTENT_STATE_BUILD: {

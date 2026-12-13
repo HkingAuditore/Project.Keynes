@@ -148,9 +148,7 @@ void MilitaryCore::retreat_or_annihilate(int32_t army, int32_t from_cell, int32_
         // Army personnel lane (army-personnel contract §2.1): the formation's
         // people live in an Economy lane row, not in the home cell's soldier
         // cohort, so the lane must be released here or it keeps ghosts forever.
-        // One helper emits both rows in batch order: the whole lane returns to the
-        // death cell (opcode 31) and the casualty kills the 40% there. Economy
-        // clamps each row to what it holds, so no head is counted twice.
+        // Debit the dead from the lane before returning only the survivors.
         const int64_t dead = mul_div(heads, 4, 10);
         emit_army_personnel_loss(army, from_cell, heads, dead, out);
         if (dead > 0) {

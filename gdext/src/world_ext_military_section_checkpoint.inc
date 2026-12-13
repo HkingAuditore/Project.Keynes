@@ -63,7 +63,7 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     if (!read_u32(magic) || magic != kMilitaryBridgeMagic)
         return military_fail("pkmi_wrapper_magic_invalid");
     if (!read_u32(version) || version != kMilitaryBridgeWrapperVersion)
-        return military_fail("pkmi_wrapper_version_mismatch_expected_5");
+        return military_fail("pkmi_wrapper_version_mismatch_expected_6");
     if (!read_u32(core_size) || size - at < core_size) return military_fail("pkmi_wrapper_truncated");
     const auto *core_data = data + at;
     at += core_size;
@@ -98,6 +98,10 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
             return military_fail("pkmi_wrapper_truncated");
         if (authority < 1 || authority > 4 || receipt_pending > 3 || kind > UINT16_MAX)
             return military_fail("pkmi_pending_invalid");
+        if (kind == MILITARY_INTENT_CASUALTY &&
+            (authority != 2 || opcode != EconomyApi::COMMAND_ARMY_DISEMBARK || !source_id ||
+             source_id != target_handle || !country || cell >= uint32_t(core().terrain().cell_count) ||
+             !count || count > INT64_MAX)) return military_fail("pkmi_casualty_source_invalid");
         const bool personnel = authority == 2 && receipt_pending == 1 &&
             (opcode == EconomyApi::COMMAND_MILITARY_CONVERT_COHORT || opcode == EconomyApi::COMMAND_ADD_POPULATION ||
              (opcode >= EconomyApi::COMMAND_ARMY_EMBARK && opcode <= EconomyApi::COMMAND_ARMY_SPLIT_LANES));

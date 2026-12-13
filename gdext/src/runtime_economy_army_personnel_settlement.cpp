@@ -274,6 +274,42 @@ bool NativeEconomyRuntime::commit_structural_army_lane(const StructuralCommand &
         const int64_t lane_pop = std::max<int64_t>(0, _army_personnel.population[r]);
         const int64_t moved = std::min(requested, lane_pop);
         if (moved <= 0) return true;
+        if (cmd.source_slot == -2) {
+            // A partial loss leaves the pooled purse with the survivors. On
+            // extinction settle its balance with the lane owner, never with
+            // the country controlling the encounter cell.
+            const int64_t estate = _army_personnel.funds[r];
+            if (moved == lane_pop && estate > 0) {
+                if (!_simulation_host || !_simulation_host->on_worker_thread() || !_army_personnel.country_handle[r]) {
+                    error = "army_estate_owner_unavailable";
+                    return false;
+                }
+                RuntimeEconomyAssetRequest request;
+                request.operation = RuntimeEconomyAssetOperation::CASH_FROM_COHORT;
+                request.origin_epoch = _epoch_id.get();
+                request.origin_stage = static_cast<int32_t>(_stage);
+                request.day = _current_day.get();
+                request.country_handle = _army_personnel.country_handle[r];
+                request.target_slot = -2; // formation estate, not a cohort index
+                request.target_handle = army;
+                request.peer_generation = _committed_generation;
+                request.requested_cash = request.requested_quantity = estate;
+                RuntimeEconomyAssetResult terminal;
+                if (!_simulation_host->prepare_worker_cohort_cash(request, error) ||
+                    !service_country_economy_asset_peer(RUNTIME_ECONOMY_ASSET_QUEUE_CAPACITY, error) ||
+                    !_simulation_host->finish_worker_country_asset(request.request_id, terminal, error)) return false;
+                if (terminal.committed_cash != estate || _army_personnel.funds[r] != 0) {
+                    error = "army_estate_transfer_incomplete";
+                    return false;
+                }
+                _structural_funds_to_treasury = saturating_add(_structural_funds_to_treasury, estate, _saturation_count);
+            }
+            _army_personnel.population[r] = lane_pop - moved;
+            if (moved == lane_pop) _army_personnel.release(row);
+            _external_population_delta = saturating_sub(_external_population_delta, moved, _saturation_count);
+            if (moved_out) *moved_out = moved;
+            return true;
+        }
         const int64_t lane_funds = _army_personnel.funds[r];
         const int64_t moved_funds = moved == lane_pop
             ? lane_funds

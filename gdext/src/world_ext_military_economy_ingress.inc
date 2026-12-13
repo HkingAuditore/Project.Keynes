@@ -164,7 +164,7 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 case MECONOMY_ARMY_EMBARK:
                 case MECONOMY_ARMY_DISEMBARK:
                     packet.payload0 = c.i64_0;        // heads
-                    packet.payload1 = c.i64_1;        // payload1 (unused for 30/31)
+                    packet.payload1 = c.i64_1;        // 31: 1 = lane death, 0 = return
                     packet.target_country = c.i32_1;        // soldier signature for the cell
                     packet.target_cell = c.i32_0;     // source / destination cell
                     break;

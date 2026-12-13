@@ -147,20 +147,9 @@ void MilitaryCore::emit_army_personnel_loss(int32_t army_slot, int32_t cell,
     const uint64_t handle = army_handle(army_slot);
     const uint64_t owner_handle =
         country_handle_for_slot(_armies.owner_slot[(size_t)army_slot]);
-    if (lane_count > 0) {
-        // The dead are in the formation's lane, not in the home cell's soldier
-        // cohort: hand the heads back to the cell first (opcode 31), then let the
-        // casualty row below kill them there. Economy clamps both to what it
-        // actually holds, so the pair cannot invent or destroy a head.
-        MilitaryIntent release;
-        release.kind = MILITARY_INTENT_ARMY_DISEMBARK;
-        release.cell = cell;
-        release.country_a = owner_handle;
-        release.count = lane_count;
-        release.source_id = handle;
-        out.push_back(release);
-        ++_report.intents_emitted;
-    }
+    // Economy debits the generation-qualified formation first. Never stage a
+    // death through a soldier cohort at the encounter cell.
+    dead_count = std::clamp<int64_t>(dead_count, 0, std::max<int64_t>(0, lane_count));
     if (dead_count > 0) {
         MilitaryIntent dead;
         dead.kind = MILITARY_INTENT_CASUALTY;
@@ -169,6 +158,16 @@ void MilitaryCore::emit_army_personnel_loss(int32_t army_slot, int32_t cell,
         dead.count = dead_count;
         dead.source_id = handle;
         out.push_back(dead);
+        ++_report.intents_emitted;
+    }
+    if (lane_count > dead_count) {
+        MilitaryIntent release;
+        release.kind = MILITARY_INTENT_ARMY_DISEMBARK;
+        release.cell = cell;
+        release.country_a = owner_handle;
+        release.count = lane_count - dead_count;
+        release.source_id = handle;
+        out.push_back(release);
         ++_report.intents_emitted;
     }
 }
@@ -311,17 +310,8 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
         switch (r.kind) {
             case MILITARY_INTENT_CASUALTY: {
                 if (r.cell < 0 || r.cell >= _terrain.cell_count) break;
-                // Casualties are booked on military lots when the intent is
-                // emitted, and an army lot and a garrison lot are different
-                // places: only the heads Economy could not remove (a shortfall,
-                // or a fully failed row) belong back on the home garrison. The
-                // emitter never packs the request into `source_id`, so the
-                // requested count is the one the bridge translated. A full
-                // refund therefore needs the bridge to report the shortfall;
-                // with committed heads it adds back exactly what Economy kept.
-                //
-                // The roster total is what the report counts, so the refund is
-                // applied to the garrison lot the receipt names.
+                // The lots already exclude these heads. A short receipt is not
+                // permission to fabricate replacement soldiers at the battle cell.
                 const int64_t committed = r.ok ? std::max<int64_t>(0, r.committed_count) : 0;
                 if (committed <= 0) break;
                 _report.reconcile_delta -= committed;

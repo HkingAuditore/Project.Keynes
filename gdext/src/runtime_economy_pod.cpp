@@ -537,6 +537,11 @@ bool RuntimeEconomyPodAuthority::queue_command(
         (command.opcode < 1 || command.opcode > 23)) {
         return reject_admission("economy_command_opcode_out_of_range");
     }
+    if (command.opcode == NativeEconomyRuntime::COMMAND_ARMY_DISEMBARK && command.payload1 != 0 &&
+        (command.payload1 != 1 || command.target_country != -1 || command.target_cell < 0 ||
+         !command.target_cohort || command.payload0 <= 0 ||
+         command.payload2 != NativeEconomyRuntime::COMMAND_MILITARY_CONVERSION_RECEIPT))
+        return reject_admission("army_disembark_mode_invalid");
     // Refuse an empty pay order before it can claim an accepted identity.
     // Ownership and the current profession are checked against the execution day.
     if (command.opcode == NativeEconomyRuntime::COMMAND_MILITARY_GARRISON_PAY &&

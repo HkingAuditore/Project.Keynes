@@ -7,7 +7,7 @@ constexpr int64_t MILITARY_MONEY = MILITARY_MONEY_SCALE;
 constexpr int64_t MILITARY_GOODS = MILITARY_GOODS_SCALE;
 constexpr int32_t MILITARY_SUPPLY_CLASSES = MILITARY_MAX_SUPPLY_CLASSES;
 constexpr uint32_t kMilitaryBridgeMagic = 0x4d494c42u;  // "MILB"
-constexpr uint32_t kMilitaryBridgeWrapperVersion = 5u; // ACTIVE conversions require structural request identity
+constexpr uint32_t kMilitaryBridgeWrapperVersion = 6u; // casualties debit formation lanes, never cohorts
 
 int32_t q16_from_float(double value) {
     if (!std::isfinite(value)) return 0;

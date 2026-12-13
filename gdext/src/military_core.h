@@ -254,11 +254,7 @@ public:
     // per lot). Used by the bridge's lane reconcile: Economy owns natural deaths,
     // so Military only ever reads-and-trims, exactly like the cell roster.
     void trim_army_lots(int32_t army_slot, int64_t allowed);
-    // Army deaths (battles, annihilation, terrain attrition): releases
-    // `lane_count` heads of the formation's Economy lane back to `cell`
-    // (opcode 31) and books `dead_count` dead there (CASUALTY), in that order,
-    // into the same D+1 batch. The lane is where these people live, so a death
-    // that only touched the lots would leave ghosts behind.
+    // D+1: debit deaths from the formation lane; disembark survivors only.
     void emit_army_personnel_loss(int32_t army_slot, int32_t cell, int64_t lane_count,
                                   int64_t dead_count, std::vector<MilitaryIntent> &out);
     int64_t mobilized_target(int32_t slot, uint8_t tier) const;

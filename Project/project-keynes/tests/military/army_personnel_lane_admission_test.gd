@@ -140,6 +140,25 @@ func _run() -> void:
 
 	_expect("internal personnel receipt rejected", saw_41)
 
+	var casualty_batch := {
+		"request_ids": PackedInt64Array([9501, 9502, 9503, 9504]),
+		"opcodes": PackedInt32Array([31, 31, 31, 31]),
+		"session_epochs": PackedInt64Array([0, 0, 0, 0]),
+		"target_cells": PackedInt32Array([7, 7, 7, 7]),
+		"target_cohorts": PackedInt64Array([src_army, src_army, src_army, src_army]),
+		"target_countries": PackedInt64Array([-1, 11, -1, -1]),
+		"payload0s": PackedInt64Array([2, 2, 2, 2]),
+		"payload1s": PackedInt64Array([1, 1, 2, 1]),
+		"payload2s": PackedInt64Array([41, 41, 41, 0]),
+	}
+	_expect("lane loss batch submits", ext.submit_economy_pod_commands(casualty_batch).get("ok", false))
+	var decisions := {}
+	for row in ext.poll_economy_pod_receipts(16).get("receipts", []):
+		if row.opcode == 31:
+			decisions[row.request_id] = row.code
+	_expect("lane death must not name local soldiers, use an unknown mode or omit its receipt",
+		decisions == {9501: 1, 9502: 4, 9503: 4, 9504: 4})
+
 	ext.request_runtime_stop()
 	_finish()
 
