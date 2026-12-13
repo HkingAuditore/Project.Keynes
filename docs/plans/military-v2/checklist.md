@@ -58,7 +58,7 @@
 
 ### 实现任务
 
-- [ ] M1-W01 迁移军事权威日计算至后台执行器。
+- [x] M1-W01 迁移军事权威日计算至后台执行器。
 - [ ] M1-W02 固化军事命令封口和 D+1 跨域交接。
 - [ ] M1-W03 确保视野、军事事件、经济回执、存档与前台发布一致。
 - [x] M1-W04 建立新的只读军事发布模型基础。
@@ -463,3 +463,11 @@
 - M1-W02/W03、M7-A02 部分，`c9a4e7329`、`da40f77ee`。`handoff02` Godot 无头执行 `gdext/tests/military_handoff_test.gd`，伪成功、重复号、越界日、原子拒绝、失败回执唤醒、独立冷载零失败。`expand01` 执行 `runtime/military_payroll_terminal_test` 75 项通过，五笔军饷及三笔额外工资实付 1 / 99658020 / 0，额外工资未串入军事账。未以此替代独立复核。
 - M4-A05 部分，`76921904d`。`arrival02` 经济夹具家庭消耗与采购竞争，3 红。`audit03` 改为非家庭商品，保留精确扣量及金额，`runtime/military_conservation_test` 零失败；D3 开盘 1359/0/777，终盘 718/0/777，实付 9220。MSVC `gdext/tests/military_conservation_test.cpp` 641/317、在途与重复均 0。异常跨段采购回执仍待验证。
 - M1-A03、M7-W06 未通过，`175a31c38`。`stress01` 执行 `runtime/military_cadence_replay_test` 4824 项 1 红。D20/31 独立冷载至 D80 一致，D57 因 `ecp2_restore_failed / restore_command_invalid` 拒绝。`test_military_replay_33584/manual_3.pksv` 中预测 223 指向已失效的一号国家，旧代 1、新代 2。保留坏档、原拒绝条件和日志，修复待验证。`arrival02` 三国战役首次确认 D253 北线实到，仍有 5 红。上游 `git fetch origin master` 已恢复，抓取时本地领先 204、落后 0。
+
+## 军事 2.0：后台归属、冷载与真窗口验证（2026-12-14）
+
+- M1-W01，`5612d598d` 所在桌面全域 ACTIVE 非内联路径。见 `docs/plans/military-v2/background-audit.md` 的执行器、第二写者拒绝和逐日证据。`python -X utf8 -B tools/ci/check_runtime_advancers.py`、`check_script_native_access.py` 均零违规。兼容模式不算后台运行；宣战资格与议和估价另列 M1-A02，未关闭。
+- M1-A03、M7-W06 定向复验，`5612d598d`、`ebd47645e`。`retire01` 运行 `runtime/military_cadence_replay_test` 4824 项通过，D20/31/57 分进程负载冷载逐日比至 D80。`tools/ci/check_military_forecast_archive.py` 对照 33584 与 60624，D20/31 全同，D57 只清退预测 223，2 条重置、4 条有效需求、1 条成交保留。反例单测 5 组通过；历史保存长尾尚未排除。
+- M5-W05/W06、A01/A06 部分，`78ac12c71`。`live01` 遮挡、`live02` 首开偏移 148px；`rendering/military_live_front_capture` 真窗口 `live03` 483 项通过，见 `tmp/military_ui/live_front_1797178567_53428/` 共 45 图。4 个尺寸 × 3 档缩放及 3 个供给日，坐标拾取与正式主题卷宗，不等于全程鼠标验收。地图语义、布局刷新和拾取三项另过。
+- M7-W05 部分，`74bc73543`。MSVC 编译运行 `gdext/tests/military_ai_survival_test.cpp` 退出 0，`ai01.log`：预算 17393、成本 8696 与 8697 跨过首团门槛；8192 个独立微型接战样本 231 次会战，其中 204 次无损。不能外推为年度存续率。
+- E2E-01 未通过。`runtime/military_populated_campaign_test`：`expand02` 2277 项 5 红；`depot01` D162/D186 前置仓与枢纽均实结，双线 90 日，北线接战 35 日，D276 到货，2287 项仍 5 红。控地、刷新、撤回、同团补员、完整保障恢复均保留原判据。

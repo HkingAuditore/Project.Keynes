@@ -1,3 +1,11 @@
+## 军事 2.0：后台归属、冷载与真窗口验证（2026-12-14）
+
+- M1-W01，`5612d598d` 所在桌面全域 ACTIVE 非内联路径。见 `docs/plans/military-v2/background-audit.md` 的执行器、第二写者拒绝和逐日证据。`python -X utf8 -B tools/ci/check_runtime_advancers.py`、`check_script_native_access.py` 均零违规。兼容模式不算后台运行；宣战资格与议和估价另列 M1-A02，未关闭。
+- M1-A03、M7-W06 定向复验，`5612d598d`、`ebd47645e`。`retire01` 运行 `runtime/military_cadence_replay_test` 4824 项通过，D20/31/57 分进程负载冷载逐日比至 D80。`tools/ci/check_military_forecast_archive.py` 对照 33584 与 60624，D20/31 全同，D57 只清退预测 223，2 条重置、4 条有效需求、1 条成交保留。反例单测 5 组通过；历史保存长尾尚未排除。
+- M5-W05/W06、A01/A06 部分，`78ac12c71`。`live01` 遮挡、`live02` 首开偏移 148px；`rendering/military_live_front_capture` 真窗口 `live03` 483 项通过，见 `tmp/military_ui/live_front_1797178567_53428/` 共 45 图。4 个尺寸 × 3 档缩放及 3 个供给日，坐标拾取与正式主题卷宗，不等于全程鼠标验收。地图语义、布局刷新和拾取三项另过。
+- M7-W05 部分，`74bc73543`。MSVC 编译运行 `gdext/tests/military_ai_survival_test.cpp` 退出 0，`ai01.log`：预算 17393、成本 8696 与 8697 跨过首团门槛；8192 个独立微型接战样本 231 次会战，其中 204 次无损。不能外推为年度存续率。
+- E2E-01 未通过。`runtime/military_populated_campaign_test`：`expand02` 2277 项 5 红；`depot01` D162/D186 前置仓与枢纽均实结，双线 90 日，北线接战 35 日，D276 到货，2287 项仍 5 红。控地、刷新、撤回、同团补员、完整保障恢复均保留原判据。
+
 ## 军事 2.0：恢复并行工作、年度对照和冷载反例（2026-12-14）
 
 - M7-W04，`8d898f7b8`、`2475dd5f9`。`arrival02` 执行 `runtime/military_balance_test` 46 项零失败，`python -X utf8 tools/ci/military_balance.py ../military-runtime/arrival02-military_balance_test.log` 核对 1095 行，另有 `military_balance_test.py` 4 项通过。三组军费占税 21.53% / 26.64% / 31.86%；白和 D151、154，不提和的两场截至 D365 仍在进行，不能把 275 天当自然战期。见 `docs/plans/military-v2/balance-analysis.md`。南国无实员，样本未出现战损，不据此关闭 M7-W03、W05。
