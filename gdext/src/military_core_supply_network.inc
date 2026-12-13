@@ -297,37 +297,53 @@ struct SupplyNetwork {
                 for (size_t i = 0; i < claims.size(); ++i)
                     claims[i].displaced = std::max<int64_t>(0, equal[i].share - claims[i].share);
             }
+            // Keep the weighted allocation intact. Matching depots by numeric
+            // ID first can send two identical loads past one another, leaving
+            // both armies hungry despite enough stock on their own cells.
+            const auto issue = [&](Depot &node, Claim &a) {
+                if (!a.share || node.lift < weights[cls]) return;
+                auto &e = ds.entries[a.entry];
+                const int army = ds.holders[e.slot].holder;
+                for (int good : core.catalog().supply_goods[cls]) {
+                    if (a.share <= 0) break;
+                    const auto y = yield_for(cls, good);
+                    const auto qty = std::min({core.stock_get(MILITARY_LOT_WAREHOUSE, node.cell, node.owner, good),
+                        node.lift / weights[cls], (a.share * MILITARY_Q16 + y - 1) / y});
+                    const auto units = std::min(a.share, class_units_of(qty, y));
+                    if (units <= 0) continue;
+                    core.stock_add(MILITARY_LOT_WAREHOUSE, node.cell, node.owner, good, -qty);
+                    node.lift -= qty * weights[cls];
+                    node.spent_lift += qty * weights[cls];
+                    a.share -= units; e.sourced += units;
+                    if (node.cell == e.cell) {
+                        core.stock_add(MILITARY_LOT_ARMY, army, node.owner, good, qty);
+                        continue;
+                    }
+                    MilitaryShipment s;
+                    s.id = core._next_id++; s.country_slot = node.owner;
+                    s.dest_kind = MILITARY_LOT_ARMY; s.dest = army; s.dest_handle = core.army_handle(army);
+                    s.current_cell = s.origin_cell = node.cell; s.good = good; s.qty = qty;
+                    s.freight = qty * weights[cls]; s.departure_day = view.day;
+                    s.route_cost_q16 = core.supply_route_cost_q16(node.cell, e.cell, node.owner, view);
+                    const int speed = std::max(1, stat_or(view, node.owner, MSTAT_SUPPLY_TRANSPORT));
+                    s.eta_day = view.day + std::max<int64_t>(1, (int64_t(s.route_cost_q16) + speed - 1) / speed);
+                    core._shipments.push_back(s);
+                }
+            };
+            // Use the existing multi-source flood: no new army x depot search.
+            // Hand over local shares before exporting any surplus, then try the
+            // nearest depot and finally the stable connected fallback order.
+            for (bool local : {true, false}) for (auto &a : claims) {
+                const int cell = ds.entries[a.entry].cell;
+                auto &node = nodes[region[cell]];
+                if ((node.cell == cell) == local) issue(node, a);
+            }
             for (int index : net.stores) {
                 auto &node = nodes[index];
                 if (node.lift < weights[cls]) continue;
                 for (auto &a : claims) {
-                    auto &e = ds.entries[a.entry];
-                    const int army = ds.holders[e.slot].holder;
-                    for (int good : core.catalog().supply_goods[cls]) {
-                        if (a.share <= 0) break;
-                        const auto y = yield_for(cls, good);
-                        const auto qty = std::min({core.stock_get(MILITARY_LOT_WAREHOUSE, node.cell, node.owner, good),
-                            node.lift / weights[cls], (a.share * MILITARY_Q16 + y - 1) / y});
-                        const auto units = std::min(a.share, class_units_of(qty, y));
-                        if (units <= 0) continue;
-                        core.stock_add(MILITARY_LOT_WAREHOUSE, node.cell, node.owner, good, -qty);
-                        node.lift -= qty * weights[cls];
-                        node.spent_lift += qty * weights[cls];
-                        a.share -= units; e.sourced += units;
-                        if (node.cell == e.cell) {
-                            core.stock_add(MILITARY_LOT_ARMY, army, node.owner, good, qty);
-                            continue;
-                        }
-                        MilitaryShipment s;
-                        s.id = core._next_id++; s.country_slot = node.owner;
-                        s.dest_kind = MILITARY_LOT_ARMY; s.dest = army; s.dest_handle = core.army_handle(army);
-                        s.current_cell = s.origin_cell = node.cell; s.good = good; s.qty = qty;
-                        s.freight = qty * weights[cls]; s.departure_day = view.day;
-                        s.route_cost_q16 = core.supply_route_cost_q16(node.cell, e.cell, node.owner, view);
-                        const int speed = std::max(1, stat_or(view, node.owner, MSTAT_SUPPLY_TRANSPORT));
-                        s.eta_day = view.day + std::max<int64_t>(1, (int64_t(s.route_cost_q16) + speed - 1) / speed);
-                        core._shipments.push_back(s);
-                    }
+                    if (node.lift < weights[cls]) break;
+                    if (a.share && region[ds.entries[a.entry].cell] != index) issue(node, a);
                 }
             }
         }
