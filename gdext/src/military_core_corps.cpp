@@ -3,13 +3,72 @@
 #include <algorithm>
 
 namespace pk {
+void MilitaryCore::prepare_corps_quotes() {
+    for (auto &group : _corps) {
+        const int slot = country_slot_for_handle(group.country);
+        if (slot < 0 || group.closing) continue;
+        const auto rate = _policies[slot].per_soldier_cost;
+        int64_t heads = 0;
+        group.template_locked = false;
+        for (size_t i = 0; i < group.quotas.size(); i += 2) {
+            heads += group.quotas[i + 1];
+            if (group.is_template && !mil::unlocked(last_digest(), slot, catalog().units[group.quotas[i]].unlock_bit))
+                group.template_locked = true;
+        }
+        group.quota_daily_cost = !heads ? 0 : rate <= 0 || heads > INT64_MAX / rate ? -1 : heads * rate;
+    }
+}
+
+bool MilitaryCore::valid_corps_batch_shape(const MilitaryCommand &cmd) const {
+    if (!cmd.country || !cmd.other || cmd.other > INT64_MAX || cmd.longs.empty() || cmd.longs.size() > 256 ||
+        cmd.count || cmd.army || !cmd.cells.empty()) return false;
+    int64_t previous = 0;
+    for (auto id : cmd.longs) {
+        if (id <= previous) return false;
+        previous = id;
+    }
+    if (cmd.op == MCMD_CORPS_DEPLOY_BATCH) return cmd.ints.empty();
+    if (cmd.op != MCMD_CORPS_APPLY_TEMPLATE || cmd.ints.size() % 2 || cmd.ints.size() > catalog().units.size() * 2)
+        return false;
+    for (size_t i = 0; i < cmd.ints.size(); i += 2)
+        if (size_t(cmd.ints[i]) >= catalog().units.size() || cmd.ints[i + 1] <= 0 ||
+            (i && cmd.ints[i] <= cmd.ints[i - 2])) return false;
+    return true;
+}
+
 namespace {
+template<class Rows>
+auto find_group(Rows &rows, uint64_t id) {
+    return std::lower_bound(rows.begin(), rows.end(), id,
+        [](const MilitaryCorps &row, uint64_t key) { return row.id < key; });
+}
+
 const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bool applying = false) {
     const int32_t owner = core.country_slot_for_handle(cmd.country);
     if (owner < 0) return "command_unknown_country";
     const auto &handles = core.last_digest().country_handle;
     if (!handles.empty() && (size_t(owner) >= handles.size() || handles[owner] != cmd.country))
         return "command_unknown_country";
+    if (military_corps_batch(cmd.op)) {
+        if (!core.valid_corps_batch_shape(cmd)) return "corps_bad_batch";
+        for (auto id : cmd.longs) {
+            auto row = find_group(core._corps, id);
+            if (row == core._corps.end() || row->id != uint64_t(id) || row->country != cmd.country || row->is_template)
+                return "corps_unknown";
+            if (row->closing) return "corps_closing";
+        }
+        if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE) {
+            auto source = find_group(core._corps, cmd.other);
+            if (source == core._corps.end() || source->id != cmd.other || source->country != cmd.country ||
+                !source->is_template || source->closing) return "corps_unknown";
+            if (source->quotas != cmd.ints) return "corps_template_changed";
+            for (size_t i = 0; i < cmd.ints.size(); i += 2)
+                if (!mil::unlocked(core.last_digest(), owner, core.catalog().units[cmd.ints[i]].unlock_bit))
+                    return "technology_locked";
+            return nullptr;
+        }
+        // Deployment continues through the same live contact check as a single corps.
+    }
     if (cmd.op >= MCMD_CORPS_ASSIGN_FRONT) {
         if (cmd.op == MCMD_CORPS_ASSIGN_FRONT || cmd.op == MCMD_CORPS_RECALL) {
             if (cmd.count <= 0) return "corps_unknown";
@@ -90,10 +149,21 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         static constexpr const char *ops[] = {"military.corps.create", "military.corps.template",
             "military.corps.edit", "military.corps.remove", "military.corps.assign_front",
             "military.corps.recall", "military.front.set_order"};
-        const auto op = cmd.op == MCMD_FRONT_SET_OBJECTIVE ? "military.front.set_objective" :
+        const auto op = cmd.op == MCMD_CORPS_APPLY_TEMPLATE ? "military.corps.apply_template" :
+            cmd.op == MCMD_CORPS_DEPLOY_BATCH ? "military.corps.deploy_batch" :
+            cmd.op == MCMD_FRONT_SET_OBJECTIVE ? "military.front.set_objective" :
             cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "military.front.set_supply_priority" :
             ops[cmd.op - MCMD_CORPS_CREATE];
         if (cmd.value > 0) _player_command_rejections.push_back({op, cmd.value, reason});
+        return;
+    }
+    if (military_corps_batch(cmd.op)) {
+        // All targets and the source were checked before touching the first row.
+        for (auto id : cmd.longs) {
+            auto row = find_group(_corps, id);
+            if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE) row->quotas = cmd.ints;
+            else { row->front = cmd.other; row->recalling = false; }
+        }
         return;
     }
     if (cmd.op == MCMD_FRONT_SET_ORDER || cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {

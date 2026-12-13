@@ -49,6 +49,9 @@
                     c.longs.resize(m);
                     for (uint32_t k = 0; k < m; ++k) c.longs[k] = r.i64();
                     if (!r.ok()) break;
+                    if (military_corps_batch(c.op) && !tmp.valid_corps_batch_shape(c)) {
+                        error = "pkmi_bad_corps_batch"; return false;
+                    }
                     tmp._pending.push_back(std::move(c));
                 }
                 break;

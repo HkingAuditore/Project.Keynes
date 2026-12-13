@@ -17,6 +17,7 @@ inline void military_prepare_national_briefing(MilitaryCore &view, const Pending
         auto &count = intent.kind == MILITARY_INTENT_DISCHARGE ? policy.outgoing_heads : policy.enlisting_heads;
         count += std::min(intent.count, INT64_MAX - count);
     }
+    view.prepare_corps_quotes();
     view.prepare_mobilization_preview();
     view.prepare_war_aims();
 }

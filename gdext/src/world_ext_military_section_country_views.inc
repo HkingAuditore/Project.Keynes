@@ -253,6 +253,8 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         }
         entry["int_pairs"] = quotas;
         entry["target_heads"] = total;
+        entry["quota_daily_cost"] = row.quota_daily_cost;
+        if (row.is_template) entry["template_locked"] = row.template_locked;
         PackedInt64Array members;
         int64_t actual = 0;
         for (auto handle : row.armies) {

@@ -23,6 +23,9 @@ enum CorpsActivity : uint8_t {
 };
 
 struct MilitaryCorps {
+    // Publication only; -1 means that a full-strength quote is unavailable.
+    int64_t quota_daily_cost = -1;
+    bool template_locked = false;
     int64_t joined_today = 0; // scratch: reset by reinforcement before the report samples it
     bool recalling = false;
     CorpsActivity activity = CORPS_IDLE;

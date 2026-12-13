@@ -169,6 +169,55 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     ST_STEP(sim, sim.day + 1);
     ST_CHECK(rows[1].quotas[1] == 60 && rows[0].quotas[1] == 30, "editing template cannot change corps");
     {
+        Sim batch = sim;
+        ST_CHECK(batch.submit(MCMD_CORPS_CREATE, 0, copy), "second corps for bulk template");
+        ST_STEP(batch, batch.day + 1);
+        auto &groups = batch.core._corps;
+        MilitaryCommand change;
+        change.other = groups[0].id; change.ints = groups[0].quotas;
+        change.longs = {int64_t(groups[1].id), int64_t(groups[2].id)};
+        for (auto bad : {std::vector<int64_t>{}, {2, 2}, {3, 2}, {1, 2}, {2, 404}}) {
+            auto rejected = change; rejected.longs = bad;
+            ST_CHECK(!batch.submit(MCMD_CORPS_APPLY_TEMPLATE, 0, rejected), "reject invalid bulk targets");
+        }
+        ST_CHECK(!batch.submit(MCMD_CORPS_APPLY_TEMPLATE, 1, change), "reject foreign template batch");
+        groups[2].quotas = {0, 75};
+        auto quoted = batch.core;
+        quoted._policies[0].per_soldier_cost = 100;
+        const auto before_quote = quoted.encode();
+        quoted.prepare_corps_quotes();
+        ST_CHECK(quoted._corps[0].quota_daily_cost == 3000 && quoted._corps[1].quota_daily_cost == 8000 &&
+            quoted._corps[2].quota_daily_cost == 7500 && quoted.encode() == before_quote,
+            "full quota quote uses settled cost estimate and is not continuation state");
+        quoted._policies[0].per_soldier_cost = INT64_MAX;
+        quoted.prepare_corps_quotes();
+        ST_CHECK(quoted._corps[0].quota_daily_cost == -1, "unrepresentable quote is unavailable, not free");
+        change.value = 91;
+        ST_CHECK(batch.submit(MCMD_CORPS_APPLY_TEMPLATE, 0, change), "admit one bulk template");
+        auto drift = batch;
+        drift.core._corps[0].quotas = {0, 123};
+        ST_STEP(drift, drift.day + 1);
+        ST_CHECK(drift.core._corps[1].quotas[1] == 60 && drift.core._corps[2].quotas[1] == 75 &&
+            drift.core.take_player_command_rejections().size() == 1, "changed quote rejects entire template batch");
+        auto stale = batch;
+        stale.core._corps.pop_back();
+        ST_STEP(stale, stale.day + 1);
+        ST_CHECK(stale.core._corps[1].quotas[1] == 60 && stale.core.take_player_command_rejections().size() == 1,
+            "last missing target cannot leave a partially applied template");
+        const auto bytes = batch.core.encode();
+        auto cold = batch;
+        ST_CHECK(cold.core.restore(bytes.data(), bytes.size(), cold.error), "restore pending batch: " + cold.error);
+        auto malformed = batch;
+        malformed.core._pending.back().longs = {2, 2};
+        const auto corrupt = malformed.core.encode();
+        ST_CHECK(!cold.core.restore(corrupt.data(), corrupt.size(), cold.error) && cold.core.encode() == bytes,
+            "malformed pending batch rejected without installation");
+        ST_STEP(batch, batch.day + 1); ST_STEP(cold, cold.day + 1);
+        ST_CHECK(groups[1].quotas == change.ints && groups[2].quotas == change.ints && groups[1].priority == 2 &&
+            groups[1].name[0] == 0x7532 && groups[1].armies.empty() && batch.core.encode() == cold.core.encode(),
+            "copied quotas only; batch retains identity, priority and continuation");
+    }
+    {
         Sim historic = sim;
         auto &old = historic.core._corps.back();
         old.quotas = {0, 10, 2, 8};

@@ -137,6 +137,8 @@ const COMMAND_MILITARY_BUDGET := &"military.policy.set_budget"
 
 const COMMAND_MILITARY_CORPS_CREATE := &"military.corps.create"
 const COMMAND_MILITARY_CORPS_TEMPLATE := &"military.corps.template"
+const COMMAND_MILITARY_CORPS_APPLY_TEMPLATE := &"military.corps.apply_template"
+const COMMAND_MILITARY_CORPS_DEPLOY_BATCH := &"military.corps.deploy_batch"
 const COMMAND_MILITARY_CORPS_EDIT := &"military.corps.edit"
 const COMMAND_MILITARY_CORPS_REMOVE := &"military.corps.remove"
 const COMMAND_MILITARY_CORPS_ASSIGN_FRONT := &"military.corps.assign_front"
@@ -495,6 +497,22 @@ static func _validate_command_args(
 				var channel_bp := int(args[key])
 				if channel_bp < -1 or channel_bp > 10000:
 					return _result(false, "invalid_args", "军事通道份额必须在 0–100% 之间。")
+		COMMAND_MILITARY_CORPS_APPLY_TEMPLATE, COMMAND_MILITARY_CORPS_DEPLOY_BATCH:
+			var ids = args.get("corps_ids")
+			if not ids is PackedInt64Array or ids.is_empty() or ids.size() > 256 or args.has("corps_id"):
+				return _result(false, "invalid_args", "请一次选择 1 至 256 个军团。")
+			var previous := 0
+			for group in ids:
+				if group <= previous:
+					return _result(false, "invalid_args", "军团编号必须递增且不重复。")
+				previous = group
+			if id == COMMAND_MILITARY_CORPS_APPLY_TEMPLATE:
+				var quotas = args.get("int_pairs")
+				if not args.get("template_id") is int or args.template_id <= 0 or args.has("front_id") \
+						or not quotas is PackedInt32Array or quotas.size() % 2 or quotas.size() > 128:
+					return _result(false, "invalid_args", "请确认模板和编制定额。")
+			elif not args.get("front_id") is int or args.front_id <= 0 or args.has("template_id") or args.has("int_pairs"):
+				return _result(false, "invalid_args", "请选择一条战线。")
 		COMMAND_MILITARY_CORPS_ASSIGN_FRONT, COMMAND_MILITARY_CORPS_RECALL, COMMAND_MILITARY_FRONT_SET_ORDER, COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY, COMMAND_MILITARY_FRONT_SET_OBJECTIVE:
 			if id != COMMAND_MILITARY_CORPS_RECALL and (not args.get("front_id") is int or args.front_id <= 0):
 				return _result(false, "invalid_args", "请选择战线。")

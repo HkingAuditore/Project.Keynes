@@ -5,6 +5,7 @@ var submit: Callable
 signal deployment_requested(id: int)
 var _deployment: Button
 var _can_deploy := false
+var _batch := preload("res://scripts/ui/components/military/military_batch_selector.gd").new()
 var _selector := OptionButton.new()
 var _title := LineEdit.new()
 var _priority := OptionButton.new()
@@ -39,6 +40,7 @@ func _ready() -> void:
 	_deployment = _button(bar, "调配战线", func(): deployment_requested.emit(_selected))
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	roster.add_child(_details)
+	roster.add_child(_batch)
 	var editor := _card()
 	var head := HFlowContainer.new()
 	editor.add_child(head)
@@ -108,6 +110,9 @@ func refresh(vm) -> void:
 	if changed:
 		var draft := _pairs()
 		_catalog_key = units
+		_batch.unit_names.clear()
+		for unit in units:
+			_batch.unit_names[unit[0]] = unit[1]
 		for child in _grid.get_children():
 			_grid.remove_child(child)
 			child.queue_free()
@@ -161,6 +166,7 @@ func _sync_summary() -> void:
 			_selector.select(index)
 	var row: Dictionary = _rows.get(_selected, {})
 	var closing := bool(row.get("closing", false))
+	_batch.bind_rows(_owner, row if row.get("template", false) and not closing else {}, _rows, true, submit)
 	_deployment.visible = _selected != 0 and not closing and not row.get("template", false)
 	_deployment.disabled = not _can_deploy
 	_deployment.tooltip_text = "前往战线指挥，选择部署或撤回。" if _can_deploy else "当前没有战线。"

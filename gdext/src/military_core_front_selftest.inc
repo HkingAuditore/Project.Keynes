@@ -93,6 +93,21 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     auto foreign = deploy; foreign.country = handle_for(1);
     ST_CHECK(!core.validate_command(foreign, sim.error) && sim.error == "corps_unknown", "foreign corps refused");
     ST_CHECK(core.validate_command(deploy, sim.error), "whole corps assignment admitted");
+    {
+        auto team = core;
+        auto second = row; second.id = team._next_corps_id++;
+        team._corps.push_back(second);
+        auto batch = deploy; batch.op = MCMD_CORPS_DEPLOY_BATCH; batch.count = 0;
+        batch.longs = {int64_t(row.id), int64_t(second.id)}; batch.value = 52;
+        ST_CHECK(team.validate_command(batch, sim.error), "two corps deploy under one order");
+        team._corps.back().closing = true;
+        team.apply_command(batch, 2);
+        ST_CHECK(!team._corps.front().front && !team._corps.back().front &&
+            team.take_player_command_rejections().size() == 1, "last closing corps blocks whole deployment");
+        team._corps.back().closing = false;
+        team.apply_command(batch, 2);
+        ST_CHECK(team._corps.front().front == id && team._corps.back().front == id, "whole batch assigned together");
+    }
     core.apply_command(deploy, 2);
     auto recall = deploy; recall.op = MCMD_CORPS_RECALL; recall.other = 0;
     ST_CHECK(core._corps[0].front == id && core.validate_command(recall, sim.error), "deployed corps may return");

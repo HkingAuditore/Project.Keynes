@@ -156,6 +156,8 @@ const MilitaryOpName kMilitaryOps[] = {
     {"corps.template", MCMD_CORPS_TEMPLATE},
     {"corps.edit", MCMD_CORPS_EDIT},
     {"corps.remove", MCMD_CORPS_REMOVE},
+    {"corps.apply_template", MCMD_CORPS_APPLY_TEMPLATE},
+    {"corps.deploy_batch", MCMD_CORPS_DEPLOY_BATCH},
     {"corps.assign_front", MCMD_CORPS_ASSIGN_FRONT},
     {"corps.recall", MCMD_CORPS_RECALL},
     {"front.set_objective", MCMD_FRONT_SET_OBJECTIVE},
@@ -587,6 +589,20 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         error = "command_bad_reserve_policy"; return false;
     }
     command.value = dict_i64(row, "value", 0);
+    if (military_corps_batch(op)) {
+        const bool edit = op == MCMD_CORPS_APPLY_TEMPLATE;
+        const char *key = edit ? "template_id" : "front_id";
+        if (!row.has(key) || row[key].get_type() != Variant::INT || !row.has("corps_ids") ||
+            row["corps_ids"].get_type() != Variant::PACKED_INT64_ARRAY || row.has("corps_id") ||
+            row.has(edit ? "front_id" : "template_id") || row.has("int_pairs") != edit ||
+            (edit && row["int_pairs"].get_type() != Variant::PACKED_INT32_ARRAY)) {
+            error = "corps_bad_batch"; return false;
+        }
+        command.other = uint64_t(dict_i64(row, key, 0));
+        command.longs = dict_i64_array(row, "corps_ids");
+        if (edit) command.ints = dict_i32_array(row, "int_pairs");
+        return true;
+    }
     if ((op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) || op == MCMD_FRONT_SET_SUPPLY_PRIORITY || op == MCMD_FRONT_SET_OBJECTIVE) {
         const char *field = op == MCMD_FRONT_SET_OBJECTIVE ? "objective" :
             op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "priority" :

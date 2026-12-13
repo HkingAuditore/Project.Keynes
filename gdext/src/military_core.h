@@ -88,10 +88,16 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_SCOUT_STOP = 54,
     MCMD_SCOUT_STATION = 55,
     MCMD_FRONT_SET_SUPPLY_PRIORITY = 56,
-    MCMD_WAR_SET_OBJECTIVE = 59, // other = war, count = term, value = cell or whole currency units
-    MCMD_SET_MOBILIZATION = 58, // count = national mobilization tier
     MCMD_FRONT_SET_OBJECTIVE = 57, // count = contact landmark, -1 releases the objective
+    MCMD_SET_MOBILIZATION = 58, // count = national mobilization tier
+    MCMD_WAR_SET_OBJECTIVE = 59, // other = war, count = term, value = cell or whole currency units
+    MCMD_CORPS_APPLY_TEMPLATE = 60, // other = template, ints = approved quotas, longs = sorted corps ids
+    MCMD_CORPS_DEPLOY_BATCH = 61,   // other = front, longs = sorted corps ids
 };
+
+inline bool military_corps_batch(uint16_t op) {
+    return op == MCMD_CORPS_APPLY_TEMPLATE || op == MCMD_CORPS_DEPLOY_BATCH;
+}
 
 // Peace term encoding inside MilitaryCommand.ints (kind, a, b) triples and
 // longs (amount per term).
@@ -128,6 +134,8 @@ public:
     // ---- commands (military_core.cpp); validated on submit, applied at
     // the start of step_day(effective_day).
     bool submit(MilitaryCommand command, std::string &error);
+    void prepare_corps_quotes();
+    bool valid_corps_batch_shape(const MilitaryCommand &cmd) const;
     bool validate_corps(const MilitaryCommand &cmd, std::string &error) const;
     void apply_corps(const MilitaryCommand &cmd);
     bool validate_command(MilitaryCommand &command, std::string &error) const;

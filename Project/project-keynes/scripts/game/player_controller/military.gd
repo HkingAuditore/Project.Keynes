@@ -138,6 +138,8 @@ static func command_rejection_message(code: String) -> String:
 		"scout_already_exists": "已有独立探路队，请在部队档案中安排探路。",
 		"scout_personnel_pending": "探路队仍在集结，请等待人员到位。",
 		"scout_post_training": "驻地正在训练，请待训练结束后再派出探路队。",
+		"corps_bad_batch": "军团列表有误，整批未执行。",
+		"corps_template_changed": "模板已改变，整批未执行。请重新确认定额。",
 		"corps_unknown": "军团或模板已不存在，请刷新名册。",
 		"corps_bad_name": "名称最多 48 字，不能包含控制字符。",
 		"corps_bad_quotas": "请核对各兵种的编制人数。",
@@ -482,6 +484,13 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 				int(args.get("upkeep_bp", -1)),
 				int(args.get("procurement_bp", -1)),
 			])
+		"military.corps.apply_template", "military.corps.deploy_batch":
+			entry["corps_ids"] = args.corps_ids
+			if id == &"military.corps.apply_template":
+				entry["template_id"] = args.template_id
+				entry["int_pairs"] = args.int_pairs
+			else:
+				entry["front_id"] = args.front_id
 		"military.corps.assign_front", "military.corps.recall":
 			entry["corps_id"] = args.corps_id
 			if args.has("front_id"):

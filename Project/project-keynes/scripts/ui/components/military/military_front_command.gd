@@ -18,6 +18,7 @@ var _objective := OptionButton.new()
 var _landmarks := {}
 var _supply := OptionButton.new()
 var _front := OptionButton.new()
+var _batch := preload("res://scripts/ui/components/military/military_batch_selector.gd").new()
 var _corps := OptionButton.new()
 var _report := preload("res://scripts/ui/components/military/military_front_report.gd").new()
 var _summary := Label.new()
@@ -79,6 +80,7 @@ func _ready() -> void:
 	deployment.add_child(_assign)
 	deployment.add_child(_recall)
 	body.add_child(_status)
+	body.add_child(_batch)
 	body.add_child(_feedback)
 	body.add_child(_report)
 	for label in [_summary, _status, _feedback]:
@@ -156,6 +158,7 @@ func focus(id: int) -> void:
 
 func _show_selection() -> void:
 	var line: Dictionary = _lines.get(_id(_front), {})
+	_batch.bind_rows(_nation, line, _groups, false, submit)
 	if line.is_empty():
 		return
 	_supply.select(line.get("supply_priority", 1))
