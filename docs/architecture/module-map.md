@@ -61,6 +61,8 @@ INPUT_CAPTURE、GAMEPLAY_EFFECT、VISUAL、COMMIT 四个域由宿主自己实现
 
 `military_batch_selector.gd` 供编制模板和战线指挥共用，`military_core_corps.cpp` 生成满编报价、验证并执行整批命令；`tests/runtime/military_corps_batch_test.gd` 验证玩家入口到次日发布。
 
+军务图形交互：`military_workspace.gd` → `military_paper_style.gd` / `military_frame_panel.gd`；`military_corps_page.gd` → `military_strength_chart.gd`（已发布）与 `military_share_track.gd`（目标草稿）；`military_reserve_panel.gd` → `military_capacity_rows.gd`。命令回归 `military_front_publication_test.gd`，布局回归 `military_workspace_screenshot.gd`。无新增存档段。
+
 军团档案：`military_core_section_day.inc` 实收与过期，`military_core_front_journal.inc` 归队与损失，`military_core_corps.cpp::prepare_corps_quotes` 发布估时，`world_ext_military_section_country_views.inc` → `military_corps_page.gd`。PKMI v8 §27 `CRP2`；验证 `military_core_selftest_section_corps.inc`、`military_corps_personnel_test.gd`、`military_historical_quota_test.gd`、`military_workspace_screenshot.gd`。
 
 军事固定输入：旧版 `gdext/tests/military_m0_observer.inc` 与 `docs/plans/military-v2/m0-baseline.csv`，单线 `military_core_selftest_section_war_peace_save.inc`，双线 `military_core_two_front_selftest.inc`。赔款计划 `military_core_war_section_peace_and_reparations.inc`、国家实收 `military_core_campaign.cpp`、PKMI §13 REP2、展示 `world_ext_military_campaign_views.inc` 与 `military_campaign_summary.gd`。

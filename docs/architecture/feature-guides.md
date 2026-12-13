@@ -1596,6 +1596,12 @@ GDScript 硬编码 0.30/0.09，两边从未同步）。生产保持 **0.30**。
 - **存档**:PKCN v18 在区划段之后写锁定段(`u64 count`、`i64 admin_cash_spent_total`、按地块严格递增的 `(i32 cell, i32 district_id)`);读档整段校验后一次安装,`count`、乱序、重复、未知区划、负累计一律整段拒绝。v17 及更早读入时锁定为空。状态哈希仅在存在锁定或支出时才混入,无锁定的存档保持原哈希。
 - **必跑验证**:`gdext/tests/country_admin_district_assignment_test.cpp`(求解器与纯函数)、`tests/country/country_district_assignment_test.gd`(参考路径)、`tests/country/country_district_assignment_worker_test.gd`(后台执行器路径)、`tests/economy/economy_shared_market_test.gd`(含行政支出守恒)、`tests/ui/district_boundary_routes_test.gd`、`tests/ui/admin_district_ui_flow_test.gd`、`tools/ci/check_world_ext_bindings.py`、`tools/ci/check_save_contracts.py`、`tools/ci/check_size_ratchet.py`。
 
+### 军事 2.0：军务图表与编制草稿
+
+- 已发布的实到、在途、待补按三项人数之和绘图，保留原始人数和编制目标；五项战备共用 0–100% 刻度，未知不作零处理。后勤分别标示今日满足量、仓容、在途运力与单位，不拿运输订单当库存。告警只展示后台原因。
+- 军团表单只换算玩家输入，不预测征召或费用。手填份数保留原权重；拖动采用整数百分比，其余份数按拖动起点比例分摊。整数定额采用最大余数法，同余按目录次序。仅提交已有 `int_pairs`，受限历史行只能保留或缩减。军团、战线、储备和载运预算继续以发布帧为准，受理不替换现状。
+- 关键数值和操作就近排布，图表同时给数字；单据只突出主操作，次级操作按需展开。窄屏在概况与编制间切换，宽屏并排；只有显式操作可滚动到反馈，发布刷新不得抢滚动焦点。
+
 ### 军事 2.0：官营保障设施
 
 `military_catalog_schema.gd` 角色 3–5 对应经济角色 4–6，目录编译逐项核对；它们不占兵营档位，不改变施工并发槽数，不使用军校回退值。兵站 `army_depot` 仍为兵营。竣工座数由当日经济账本按地块、角色、等级聚合，按独立建筑维护组结算。建筑数据改动后运行 `res://tools/prebake_loading_catalogs.gd` 并验证 `military_supply_catalog_test`、`military_facility_ledger_test` 与 `military_cell_ledger_test`。
