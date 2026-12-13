@@ -85,7 +85,7 @@ func _test_production_response(compiled: Dictionary, catalog: Dictionary, profil
 	var worlds: Array[Object] = []
 	var totals := [0, 0]
 	var signatures: PackedStringArray = catalog.signature_keys
-	var hunter := signatures.find("hunter|default")
+	var owner := signatures.find("forager|default")
 	var merchant := signatures.find("merchant|default")
 	var building := (catalog.building_type_ids as PackedStringArray).find("bowyer_camp")
 	for variant in range(2):
@@ -100,13 +100,13 @@ func _test_production_response(compiled: Dictionary, catalog: Dictionary, profil
 		for cell in range(CELL_COUNT): stock[cell * goods + good] = 0
 		_expect("bowyer starts supplied with no bows", bool(ext.bootstrap_economy({
 			"cell_indices": PackedInt32Array([0, 0]),
-			"signature_ids": PackedInt32Array([hunter, merchant]),
+			"signature_ids": PackedInt32Array([owner, merchant]),
 			"population": PackedInt64Array([1, 1]),
 			"funds": PackedInt64Array([1000000000, 10000000000]),
 		}, {
 			"stock": stock, "building_cells": PackedInt32Array([0]),
 			"building_type_ids": PackedInt32Array([building]),
-			"building_owner_signature_ids": PackedInt32Array([hunter]),
+			"building_owner_signature_ids": PackedInt32Array([owner]),
 			"building_counts": PackedInt64Array([1]),
 		}).get("ok", false)))
 		var country := int(ext.get_country_cell_summary(0).country_handle)
@@ -116,12 +116,29 @@ func _test_production_response(compiled: Dictionary, catalog: Dictionary, profil
 		if variant == 1:
 			_expect("military order reaches bowyer market", _demand(ext, country, good, 1000000, 0, 100))
 		worlds.append(ext)
-	for day in range(5):
+	# Bootstrap runs at full capacity in both worlds. Separate the initial
+	# price response from realized output after inventory and re-planning.
+	var period := int(profile.economy_cadence_force_plan_days)
+	var prices := [0, 0]
+	var last_period := [0, 0]
+	for day in range(4 * period):
 		for variant in range(2):
 			_finish_day(worlds[variant], day)
 			var snapshot: Dictionary = worlds[variant].get_building_cell_snapshot(0)
 			var group := (snapshot.group_type_ids as PackedInt32Array).find(building)
-			if group >= 0: totals[variant] += int(snapshot.last_output[group])
+			_expect("production group survives day %d variant %d" % [day, variant], group >= 0)
+			if group < 0: return
+			var produced := int(snapshot.last_output[group])
+			totals[variant] += produced
+			if day >= 3 * period: last_period[variant] += produced
+			if day == period - 1:
+				var market: Dictionary = worlds[variant].get_market_cell_snapshot(0)
+				prices[variant] = int(market.price[good])
+				_expect("only the funded market sees the order", int(market.military_demand_daily[good]) == variant * 100000)
+		if day == period - 1:
+			_expect("both workshops produce from zero inventory", totals[0] > 0 and totals[1] >= totals[0])
+			_expect("funded procurement raises the first plan's price", prices[1] > prices[0])
+	_expect("procurement sustains more actual output in the fourth plan", last_period[1] > last_period[0])
 	print("MILITARY_PRODUCTION_OUTPUT=", totals)
 	_expect("military demand raises actual bow production above identical control", totals[1] > totals[0] and totals[1] > 0)
 
