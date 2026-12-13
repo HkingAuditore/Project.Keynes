@@ -23,6 +23,20 @@ enum CorpsActivity : uint8_t {
 };
 
 struct MilitaryCorps {
+    // Sparse calendar history. Shared procurement/upkeep belongs to the nation,
+    // not to the formation whose payroll happened to settle on the same day.
+    struct Day { int64_t day = -1, joined = 0, lost = 0, payroll = 0; };
+    std::vector<Day> history;
+    Day &sample(int64_t day) {
+        if (history.empty() || history.back().day != day) history.push_back({day});
+        return history.back();
+    }
+    // Projection only. No ETA for unsettled, incomplete or unplanned batches.
+    const char *fill_status = "unknown";
+    int64_t fill_days = -1;
+    int32_t organization = -1, supply = -1, morale = -1, ration = -1, pay_ratio = -1;
+    Day recent;
+
     // Publication only; -1 means that a full-strength quote is unavailable.
     int64_t quota_daily_cost = -1;
     bool template_locked = false;

@@ -4,6 +4,8 @@
 
 namespace pk {
 void MilitaryCore::prepare_corps_quotes() {
+    std::vector<int64_t> held(_catalog.units.size());
+    std::vector<int32_t> route;
     for (auto &group : _corps) {
         const int slot = country_slot_for_handle(group.country);
         if (slot < 0 || group.closing) continue;
@@ -16,6 +18,59 @@ void MilitaryCore::prepare_corps_quotes() {
                 group.template_locked = true;
         }
         group.quota_daily_cost = !heads ? 0 : rate <= 0 || heads > INT64_MAX / rate ? -1 : heads * rate;
+        if (group.is_template) continue;
+        group.recent = {};
+        for (const auto &sample : group.history) {
+            MilitaryCampaignAccount::credit(group.recent.joined, sample.joined);
+            MilitaryCampaignAccount::credit(group.recent.lost, sample.lost);
+            MilitaryCampaignAccount::credit(group.recent.payroll, sample.payroll);
+        }
+        std::fill(held.begin(), held.end(), 0);
+        int64_t present = 0, cohesion = 0, provision = 0, spirit = 0, food = 0, paid = 0, days = 0;
+        int32_t meeting = -1;
+        bool settling = false, unknown = false;
+        const auto &a = _armies;
+        for (const auto *list : {&group.armies, &group.incoming}) for (auto handle : *list) {
+            int32_t army = -1;
+            if (!resolve_army(handle, army) || a.owner_slot[army] != slot) continue;
+            if (meeting < 0) meeting = a.cell[army];
+            military_for_each_lot(*this, MILITARY_LOT_ARMY, army, [&](int32_t lot) {
+                held[_lots.unit_type[lot]] += _lots.count[lot];
+            });
+            if (list == &group.armies) {
+                const int64_t count = a.cached_headcount[army];
+                present += count;
+                cohesion += count * a.organization_q16[army];
+                provision += count * a.supply_ratio_q16[army];
+                spirit += count * a.morale_q16[army];
+                food += count * a.ration_ratio_q16[army];
+                paid += count * a.pay_ratio_q16[army];
+                continue;
+            }
+            // Only quote an existing path to the current rendezvous. Never run
+            // a new route search for a publication. Joining precedes movement.
+            if (army_lane_pending(army)) { settling = true; continue; }
+            int32_t travel = 0;
+            if (a.engagement[army] >= 0 || (a.cell[army] != meeting &&
+                (a.path_cursor[army] >= a.path_len[army] || path_cell_at(army, a.path_len[army] - 1) != meeting ||
+                 !preview_path(handle, meeting, route, travel)))) unknown = true;
+            else days = std::max<int64_t>(days, int64_t(travel) + 1);
+        }
+        group.organization = present ? int32_t(cohesion / present) : -1;
+        group.supply = present ? int32_t(provision / present) : -1;
+        group.morale = present ? int32_t(spirit / present) : -1;
+        group.ration = present ? int32_t(food / present) : -1;
+        group.pay_ratio = present ? int32_t(paid / present) : -1;
+        bool missing = false;
+        for (size_t i = 0; i < group.quotas.size(); i += 2)
+            missing |= held[group.quotas[i]] < group.quotas[i + 1];
+        group.fill_days = -1;
+        if (!group.returns.empty()) group.fill_status = "returning";
+        else if (!heads) group.fill_status = "empty";
+        else if (missing) group.fill_status = "short";
+        else if (settling) group.fill_status = "settling";
+        else if (unknown) group.fill_status = "unplanned";
+        else { group.fill_status = days ? "marching" : "full"; group.fill_days = days; }
     }
 }
 

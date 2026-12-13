@@ -254,6 +254,28 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         entry["int_pairs"] = quotas;
         entry["target_heads"] = total;
         entry["quota_daily_cost"] = row.quota_daily_cost;
+        if (!row.is_template) {
+            entry["fill_status"] = row.fill_status;
+            entry["fill_days"] = row.fill_days;
+            entry["organization_q16"] = row.organization;
+            entry["supply_q16"] = row.supply;
+            entry["morale_q16"] = row.morale;
+            entry["ration_q16"] = row.ration;
+            entry["pay_ratio_q16"] = row.pay_ratio;
+            entry["arrived_30"] = row.recent.joined;
+            entry["losses_30"] = row.recent.lost;
+            entry["paid_payroll_30"] = row.recent.payroll;
+            Array history;
+            for (auto it = row.history.rbegin(); it != row.history.rend(); ++it) {
+                Dictionary sample;
+                sample["day"] = it->day;
+                sample["arrived"] = it->joined;
+                sample["lost"] = it->lost;
+                sample["payroll"] = it->payroll;
+                history.push_back(sample);
+            }
+            entry["history"] = history;
+        }
         if (row.is_template) entry["template_locked"] = row.template_locked;
         PackedInt64Array members;
         int64_t actual = 0;

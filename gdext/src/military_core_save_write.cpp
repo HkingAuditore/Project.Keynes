@@ -599,6 +599,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
     w.end();
 
     w.begin(kSection_Corps);
+    w.u32(kCorpsSchema);
     w.u64(_next_corps_id);
     w.u32(uint32_t(_corps.size()));
     for (const auto &row : _corps) {
@@ -615,6 +616,10 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.u8(row.closing); w.u8(row.recalling); w.u8(row.activity);
         w.i32(row.resume_q16);
         for (auto factor : row.blocked_q16) w.i32(factor);
+        w.u32(uint32_t(row.history.size()));
+        for (const auto &sample : row.history) {
+            w.i64(sample.day); w.i64(sample.joined); w.i64(sample.lost); w.i64(sample.payroll);
+        }
         w.u32(uint32_t(row.returns.size()));
         for (const auto &move : row.returns) {
             w.u64(move.army); w.i32(move.cell); w.i64(move.count);

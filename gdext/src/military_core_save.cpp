@@ -70,6 +70,7 @@ bool read_index_continuation(Reader &r, MilitaryCore &c) {
 namespace {
 
 bool read_corps(Reader &r, MilitaryCore &tmp) {
+    if (r.u32() != kCorpsSchema) return false;
     tmp._next_corps_id = r.u64();
     const uint32_t count = r.u32();
     if (!tmp._next_corps_id || tmp._next_corps_id > INT64_MAX || count > 65536 ||
@@ -129,6 +130,15 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
         }
         if (blocked != (row.resume_q16 != 0) || (row.is_template && blocked) ||
             (row.activity == CORPS_RECOVERING && !blocked)) return false;
+        const auto samples = r.u32();
+        if (samples > 30 || (row.is_template && samples)) return false;
+        for (uint32_t n = 0; n < samples; ++n) {
+            MilitaryCorps::Day entry{r.i64(), r.i64(), r.i64(), r.i64()};
+            if (!r.ok() || entry.day < 0 || entry.day > tmp._last_day || tmp._last_day - entry.day >= 30 ||
+                (n && entry.day <= row.history.back().day) || entry.joined < 0 || entry.lost < 0 ||
+                entry.payroll < 0 || (!entry.joined && !entry.lost && !entry.payroll)) return false;
+            row.history.push_back(entry);
+        }
         const auto returning = r.u32();
         if (closing > 1 || (closing && (row.is_template || !row.quotas.empty() || row.front)) ||
             returning > row.armies.size() + row.incoming.size()) return false;

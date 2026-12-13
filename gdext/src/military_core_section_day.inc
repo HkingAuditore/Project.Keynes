@@ -86,6 +86,21 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     // Reconcile against the committed Economy view before applying today's
     // commands.  In particular, an army.create must board the post-reconcile
     // garrison lots after natural Economy-side deaths have been observed.
+    // Attribute receipts before returns or command processing retire their handles.
+    std::map<uint64_t, MilitaryCorps *> payees;
+    for (auto &group : _corps) {
+        auto &h = group.history;
+        h.erase(h.begin(), std::lower_bound(h.begin(), h.end(), day - 29,
+            [](const auto &entry, int64_t from) { return entry.day < from; }));
+        for (const auto *list : {&group.armies, &group.incoming})
+            for (auto handle : *list) payees.emplace(handle, &group);
+    }
+    for (const auto &r : receipts) {
+        if (r.kind != MILITARY_INTENT_ARMY_PAY || !r.ok || r.committed_amount <= 0) continue;
+        const auto owner = payees.find(r.source_id);
+        if (owner != payees.end() && owner->second->country == r.country_handle)
+            MilitaryCampaignAccount::credit(owner->second->sample(day).payroll, r.committed_amount);
+    }
     reconcile_receipts(receipts);
     allocate_campaign_expenses(true);
     reconcile_soldier_roster(view);
@@ -252,6 +267,8 @@ bool MilitaryCore::should_run(int64_t day) const {
     // otherwise the maintenance pass never runs and the orders never settle.
     if (!_maint_rows.empty() || !_purchase_orders.empty()) return true;
     if (has_exploration_work(day)) return true;
+    for (const auto &group : _corps)
+        if (!group.history.empty() && day - group.history.front().day >= 30) return true;
     const bool upkeep_day = (day % kUpkeepPeriod) == 0;
     const bool recruit_day = (day % kRecruitCheckPeriod) == 0;
     for (int32_t slot = 0; slot < (int32_t)_armies.active.size(); ++slot) {

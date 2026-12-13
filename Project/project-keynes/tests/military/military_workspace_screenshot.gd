@@ -71,6 +71,7 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 	workspace.call("set_compact", suffix in ["_compact", "_mobile"])
 	for chapter_id in CHAPTER_IDS:
 		workspace.call("select_chapter", String(chapter_id))
+		if chapter_id == "corps": _open_fixture_corps(workspace)
 		await _capture("%s_%s%s" % [prefix, chapter_id, suffix])
 		_check_frames(workspace, "%s page %s" % [suffix, chapter_id])
 	await _check_page(workspace, "%s page" % suffix)
@@ -88,6 +89,7 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 	var shell_workspace := panel.get("_military_workspace") as Control
 	for chapter_id in CHAPTER_IDS:
 		shell_workspace.call("select_chapter", String(chapter_id))
+		if chapter_id == "corps": _open_fixture_corps(shell_workspace)
 		await _capture("%s_%s_shell%s" % [prefix, chapter_id, suffix])
 		_check_frames(shell_workspace, "%s shell %s" % [suffix, chapter_id])
 	await _check_page(shell_workspace, "%s shell" % suffix)
@@ -100,6 +102,18 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 			await _capture("ref_%s_shell" % section_id)
 	backdrop.queue_free()
 	await process_frame
+
+
+func _open_fixture_corps(workspace: Control) -> void:
+	if not workspace.call("open_corps", 101):
+		_failures.append("cannot open published corps")
+		return
+	var page = workspace.get("_corps_page")
+	page._show_history.button_pressed = true
+	page._show_members.button_pressed = true
+	page._refresh_drawers()
+	if not "4200 人" in page._members.text or not "第 411 日" in page._history.text:
+		_failures.append("published members or recent payments missing")
 
 
 ## M2: no chapter tab may collapse to its icon, and the KPI band must keep the
@@ -613,8 +627,12 @@ static func session_model(session) -> Dictionary:
 	snap.front_alerts = [{"war_id": 7, "front_id": 32, "code": "uncovered", "level": 2},
 		{"war_id": 7, "front_id": 31, "code": "supply", "level": 1, "short_classes": 1,
 		"class_id": 0, "fulfilled": 850, "daily_need": 900}]
-	snap.corps = [{"id": 101, "name": "北方军团", "front_id": 31, "closing": false,
-		"priority": 2, "activity": 1, "actual_heads": 4200, "target_heads": 5000, "incoming_heads": 300,
+	snap.corps = [{"id": 101, "name": "北方军团 · 青川河谷联合远征军第一军团", "front_id": 31, "closing": false,
+		"priority": 2, "activity": 1, "actual_heads": 4200, "target_heads": 5000, "incoming_heads": 800,
+		"fill_status": "marching", "fill_days": 6, "organization_q16": 55050, "morale_q16": 46530,
+		"supply_q16": 39321, "ration_q16": 65536, "pay_ratio_q16": 53740, "arrived_30": 100,
+		"losses_30": 12, "paid_payroll_30": 3700000, "quota_daily_cost": 155000,
+		"history": [{"day": 411, "arrived": 100, "lost": 12, "payroll": 3700000}],
 		"army_handles": [0x100000001], "int_pairs": PackedInt32Array([0, 5000])}]
 	snap.reserve_options = PackedInt32Array([5, 10, 20, 30])
 	snap.mobilization = 0

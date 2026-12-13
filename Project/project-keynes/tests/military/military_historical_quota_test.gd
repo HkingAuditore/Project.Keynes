@@ -69,6 +69,39 @@ func _run() -> void:
 	check(page._fields.has(2) and page._fields[2].value == 8 and page._fields[2].max_value > 8,
 		"restoring eligibility removes the cap without erasing the quota")
 	check(not page._details.text.contains("不可补充"), "eligibility updates even without a roster change")
+	var row: Dictionary = frame.corps[0]
+	row.merge({"fill_status": "marching", "fill_days": 6, "activity": 1, "front_id": 2,
+		"organization_q16": 32768, "morale_q16": 65536, "supply_q16": 49152, "ration_q16": 0,
+		"pay_ratio_q16": 65535, "arrived_30": 4, "losses_30": 1, "paid_payroll_30": 34000,
+		"quota_daily_cost": 12000, "army_handles": [1001],
+		"history": [{"day": 35, "arrived": 4, "lost": 1, "payroll": 34000}]}, true)
+	frame.armies = [{"handle": 1001, "headcount": 5, "organization_q16": 32768, "supply_ratio_q16": 49152}]
+	page._fields[0].value = 14
+	page.refresh(self)
+	check("战线 #2" in page._readiness.text and "预计 6 日后满编" in page._readiness.text
+		and "组织度 50%" in page._readiness.text and "军饷满足 99%" in page._readiness.text,
+		"assignment, readiness and conditional rendezvous are visible")
+	check("实付军饷" in page._accounts.text and "满编日成本估计" in page._accounts.text,
+		"actual payroll and estimates have distinct labels")
+	page._show_members.button_pressed = true
+	page._show_history.button_pressed = true
+	page._refresh_drawers()
+	check(page._history.visible and "第 35 日" in page._history.text and page._members.visible
+		and "5 人" in page._members.text, "history and read-only members expand independently")
+	page._remove()
+	row.fill_status = "settling"
+	row.fill_days = -1
+	page.refresh(self)
+	check("交接待确认" in page._readiness.text and not "日后满编" in page._readiness.text
+		and page._fields[0].value == 14, "a new frame invalidates the date without losing edits")
+	check(page._confirm and page._delete.text == "再次点击确认", "a daily update preserves confirmation")
+	row.army_handles = []
+	page.refresh(self)
+	check(not page._members.visible and page._show_members.disabled, "empty roster closes member drawer")
+	page._list.item_selected.emit(0)
+	check(not page._confirm and page._selected == 0, "switching rows cancels confirmation")
+	check(not page._history.visible and not page._members.visible and not page._accounts.visible,
+		"a new draft does not inherit another corps history")
 	page.free()
 	print("historical quota UI: %d failures" % failures)
 	quit(1 if failures else 0)

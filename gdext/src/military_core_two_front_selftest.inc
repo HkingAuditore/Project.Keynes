@@ -64,6 +64,37 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     ST_CHECK(loss_rows.size() == 2 && loss_rows[0].kind == MILITARY_INTENT_CASUALTY && loss_rows[0].count == 4 &&
         loss_rows[1].kind == MILITARY_INTENT_ARMY_DISEMBARK && loss_rows[1].count == 6 &&
         loss_rows[1].source_id == casualty_handle, "only routed survivors disembark");
+    {
+        auto finance = sim;
+        MilitaryIntentReceipt wage;
+        wage.kind = MILITARY_INTENT_ARMY_PAY; wage.source_id = casualty_handle;
+        wage.country_handle = handle_for(0); wage.ok = 1; wage.committed_amount = 37;
+        finance.receipts.push_back(wage);
+        wage.ok = 0; wage.committed_amount = 100; finance.receipts.push_back(wage);
+        wage.ok = 1; wage.source_id += uint64_t(1) << 32; finance.receipts.push_back(wage);
+        ST_STEP(finance, 61);
+        auto &book = finance.core;
+        book.prepare_corps_quotes();
+        ST_CHECK(book._corps[0].recent.payroll == 37 && !book._corps[1].recent.payroll,
+            "corps payroll rejects refused and recycled-handle rows");
+        const auto checkpoint = book.encode();
+        auto forged = book;
+        auto &history = forged._corps[0].history;
+        history.push_back(history.back());
+        auto bad = forged.encode();
+        ST_CHECK(!book.restore(bad.data(), bad.size(), finance.error) && finance.error == "pkmi_corps_invalid" &&
+            book.encode() == checkpoint, "duplicate corps history day rejected atomically");
+        history.pop_back(); history.back().payroll = -1; bad = forged.encode();
+        ST_CHECK(!book.restore(bad.data(), bad.size(), finance.error) && finance.error == "pkmi_corps_invalid" &&
+            book.encode() == checkpoint, "negative corps payroll rejected atomically");
+        ST_CHECK(book.restore(checkpoint.data(), checkpoint.size(), finance.error), "corps payroll checkpoint");
+        ST_STEP(finance, 90);
+        book.prepare_corps_quotes();
+        ST_CHECK(book._corps[0].recent.payroll == 37, "corps payroll still present on day thirty");
+        ST_STEP(finance, 91);
+        book.prepare_corps_quotes();
+        ST_CHECK(!book._corps[0].recent.payroll, "corps payroll expires on day thirty-one");
+    }
     MilitaryCommand mobilize; mobilize.count = 3;
     ST_CHECK(sim.submit(MCMD_SET_MOBILIZATION, 0, mobilize), "mobilize once for both fronts");
     for (int enemy : {1, 2}) {

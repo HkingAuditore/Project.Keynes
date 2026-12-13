@@ -322,6 +322,19 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     core.run_corps_reinforcement(view);
     ST_CHECK(core._armies.target_cell[moving] == origin && core._armies.cell[moving] == remote,
         "remote personnel take a route rather than teleporting");
+    {
+        auto published = core;
+        const auto before = published.encode();
+        published.prepare_corps_quotes();
+        std::vector<int32_t> route;
+        int32_t days = -1;
+        ST_CHECK(published.preview_path(batch, origin, route, days) && days > 0 &&
+            published._corps[1].fill_days == days + 1 && published.encode() == before,
+            "full strength forecast includes the next rendezvous phase without mutating the save");
+        published._armies.cell[lead] = cell_at(6, 12);
+        published.prepare_corps_quotes();
+        ST_CHECK(published._corps[1].fill_days == -1, "stale rendezvous cannot promise an arrival date");
+    }
     core._armies.cell[lead] = cell_at(6, 12);
     core.rebuild_cell_index();
     core.run_corps_reinforcement(view);

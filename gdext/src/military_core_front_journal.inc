@@ -3,22 +3,24 @@ namespace {
 // already have left the roster by settlement, and contact geometry may change.
 struct FrontJournal {
     using Sample = MilitaryFront::Day;
-    struct Assignment { uint64_t front, country; };
+    struct Assignment { uint64_t front, country; size_t group; };
     std::map<uint64_t, Assignment> members;
     std::map<uint64_t, Sample> rows;
     size_t start;
     FrontJournal(const MilitaryCore &core, size_t begin) : start(begin) {
-        if (core._fronts.empty()) return;
-        for (const auto &group : core._corps) {
-            if (!group.front || group.is_template || group.closing || group.recalling) continue;
-            for (auto handle : group.armies) members.emplace(handle, Assignment{group.front, group.country});
+        for (size_t i = 0; i < core._corps.size(); ++i) {
+            const auto &group = core._corps[i];
+            if (group.is_template) continue;
+            const auto front = group.closing || group.recalling ? 0 : group.front;
+            for (auto handle : group.armies) members.emplace(handle, Assignment{front, group.country, i});
+            for (auto handle : group.incoming) members.emplace(handle, Assignment{0, group.country, i});
         }
     }
     // Only the movement + engagement range: exclude treaty transfers, ordinary
     // disembarkation, and losses outside deployed army lanes. Do not infer
     // casualties from changes in headcount or double count the battle log.
     void settle(MilitaryCore &core, const std::vector<MilitaryIntent> &intents, size_t engagement_begin) {
-        if (core._fronts.empty()) return;
+        if (members.empty() && core._fronts.empty()) return;
         using Change = std::tuple<uint64_t, uint64_t, int32_t>;
         std::map<Change, int> captures;
         std::map<uint64_t, int64_t> losses, attrition;
@@ -37,6 +39,9 @@ struct FrontJournal {
         }
         for (const auto &[handle, count] : losses) {
             const auto &member = members.at(handle);
+            auto &group = core._corps[member.group];
+            MilitaryCampaignAccount::credit(group.sample(core.last_day()).lost, count);
+            if (!member.front) continue;
             const auto line = std::lower_bound(core._fronts.begin(), core._fronts.end(), member.front,
                 [](const auto &f, uint64_t id) { return f.id < id; });
             if (line == core._fronts.end() || line->id != member.front) continue;
@@ -66,6 +71,8 @@ struct FrontJournal {
         }
     }
     void finish(MilitaryCore &core) {
+        for (auto &group : core._corps) if (group.joined_today > 0 && !group.is_template)
+            group.sample(core.last_day()).joined = group.joined_today;
         if (core._fronts.empty()) return;
         struct Sum { int64_t heads = 0, organization = 0, arrivals = 0; };
         std::map<std::pair<uint64_t, uint64_t>, Sum> end;

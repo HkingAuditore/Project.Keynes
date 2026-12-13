@@ -66,6 +66,18 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		_expect("no mint or duplicated claim on D%d" % day, row.id == identity and actual + pending <= 3
 			and row.unassigned_heads == maxi(0, row.target_heads - actual - pending) and snap.soldiers_total <= 4
 			and snap.soldiers_total == snap.soldiers_garrisoned + actual + pending)
+		if day == 17:
+			_expect("unsettled batches cannot promise an arrival or report full readiness",
+				row.get("fill_status") == "settling" and row.get("fill_days") == -1 and row.get("organization_q16") == -1)
+		if day == 18:
+			_expect("actual arrivals advance the organization history once",
+				row.get("fill_status") == "full" and row.get("fill_days") == 0 and row.get("arrived_30") == 3)
+		if day == 22:
+			_expect("shrinking quota is not newly full", row.get("fill_status") == "returning")
+		if day in [21, 24]:
+			_expect("corps publishes its own settled payroll and history",
+				int(row.get("paid_payroll_30", -1)) > 0 and row.get("arrived_30") == 3
+				and row.get("losses_30") == 0 and not row.get("history", []).is_empty())
 		if day in [21, 24, 27]:
 			var frame: Dictionary = military.render_snapshot_for_slot(-1, snap.country_slot)
 			var groups: Dictionary = frame.corps_map
@@ -76,7 +88,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 					and groups.id == PackedInt64Array([identity]) and groups.heads == PackedInt64Array([actual])
 					and groups.target == PackedInt64Array([row.target_heads]) and groups.members == row.army_handles
 					and groups.cell[0] == scenario._capital and groups.organization_q16[0] >= 0
-					and groups.supply_q16[0] >= 0 and groups.offsets[1] == groups.members.size())
+					and groups.supply_q16[0] >= 0 and row.get("organization_q16") == groups.organization_q16[0]
+					and row.get("supply_q16") == groups.supply_q16[0] and groups.offsets[1] == groups.members.size())
 		saw_pending = saw_pending or pending > 0
 		if day == 22:
 			_expect("surplus remains in custody until return receipt", row.returning_heads == 2 and actual == 3)
