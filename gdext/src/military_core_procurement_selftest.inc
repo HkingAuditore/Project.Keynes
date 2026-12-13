@@ -244,6 +244,34 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
         training.core.run_procurement(training.dg, requests);
         ST_CHECK(training.core._purchase_orders.empty() && training.core._shipments.size() == 1,
             "travelling training purchase cannot repeat");
+        {
+            // A paid training shipment, not a synthetic ration convoy. Seed 9093,
+            // batch 1 on day 2 rolls 22796 against an unguarded hostile cell.
+            Sim captured;
+            auto &c = captured.core;
+            const auto transit = training.core.encode();
+            ST_CHECK(captured.init(t, 9093) && c.restore(transit.data(), transit.size(), captured.error) &&
+                c.encode() == transit && c._shipments.front().good == -1 && c._shipments.front().real_good == 1,
+                "cold training cargo preserves category zero and its actual SKU");
+            MilitaryWar war;
+            war.id = 1; war.active = 1; war.attacker_slot = 0; war.defender_slot = 1;
+            war.attacker_handle = handle_for(0); war.defender_handle = handle_for(1);
+            c._wars.push_back(war);
+            const int army = c.create_army(1, post);
+            ST_CHECK(army >= 0, "training interception holder");
+            c._armies.cached_attack_q16[army] = MILITARY_Q16;
+            captured.dg.day = c._last_day = 2;
+            c.build_threat_fields(captured.dg);
+            c.run_convoys(captured.dg, requests);
+            c.reconcile_ledger();
+            ST_CHECK(has_event(c, MILITARY_EVENT_CONVOY_INTERCEPTED) && c._shipments.empty() &&
+                c._ledger_intercepted_out == 125 && c._ledger_intercepted_in == 125 && !c.report().reconcile_delta &&
+                c.stock_get(MILITARY_LOT_ARMY, army, 1, 1) == 125 && !c.stock_get(MILITARY_LOT_ARMY, army, 1, -1) &&
+                !c._training.front().issued_goods[0], "capture transfers the paid SKU once, never the category");
+            const auto landed = c.encode();
+            ST_CHECK(c.restore(landed.data(), landed.size(), captured.error) && c.encode() == landed &&
+                c.stock_get(MILITARY_LOT_ARMY, army, 1, 1) == 125, "captured training SKU survives restore");
+        }
         training.core.build_threat_fields(training.dg);
         auto &cargo = training.core._shipments.front();
         cargo.eta_day = 4;
@@ -345,6 +373,30 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     for (auto &o : offers) if (o.kind == MILITARY_INTENT_PROCURE_GOOD) incremental += o.amount;
     ST_CHECK(incremental == 400 && shared.core.stocks().empty(),
         "outstanding orders suppress duplicate purchasing without counting as supplies");
+    // Keep quantities balanced and change only the identity, never the live world.
+    const auto rejects_good = [&](auto mutate, const char *reason) {
+        auto forged = shared.core;
+        mutate(forged);
+        const auto bytes = forged.encode(), before = shared.core.encode();
+        return !shared.core.restore(bytes.data(), bytes.size(), shared.error) && shared.error == reason &&
+            shared.core.encode() == before;
+    };
+    ST_CHECK(rejects_good([](MilitaryCore &c) { c._purchase_orders.front().stock_good = 1; },
+        "pkmi_bad_purchase_orders"), "ordinary order cannot substitute another valid SKU");
+    ST_CHECK(rejects_good([](MilitaryCore &c) { c._purchase_orders.front().real_good = 1; },
+        "pkmi_bad_purchase_orders"), "ordinary order cannot preselect another return SKU");
+    ST_CHECK(rejects_good([](MilitaryCore &c) {
+        auto &o = c._purchase_orders.front(); o.intent.good = o.stock_good = c.catalog().economy_good_count;
+    }, "pkmi_bad_purchase_orders"), "matching out-of-catalog order identities rejected");
+    {
+        auto repair = shared.core;
+        auto &order = repair._purchase_orders.front();
+        order.channel = 1;
+        order.real_good = order.stock_good;
+        const auto bytes = repair.encode();
+        ST_CHECK(repair.restore(bytes.data(), bytes.size(), shared.error) && repair.encode() == bytes,
+            "maintenance and ordinary procurement encodings survive restore together");
+    }
     auto saved_claims = shared.core._purchase_orders;
     for (const auto &pending : saved_claims) {
         MilitaryIntentReceipt received;
@@ -357,6 +409,22 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     ST_CHECK(!shared.core._shipments.empty() && shared.core._purchase_orders.empty() &&
         shared.core.stock_units(0, MILITARY_LOT_GARRISON, post, MILITARY_SUPPLY_RATION) == 0,
         "settled but travelling supply blocks duplicate orders, not available for consumption");
+    ST_CHECK(rejects_good([](MilitaryCore &c) { c._shipments.front().real_good = 1; },
+        "pkmi_bad_freight"), "stranded cargo cannot change SKU on unload");
+    ST_CHECK(rejects_good([](MilitaryCore &c) { c._shipments.front().good = -1; },
+        "pkmi_bad_freight"), "only training cargo may encode a category");
+    ST_CHECK(rejects_good([](MilitaryCore &c) { c._shipments.front().good = c.catalog().economy_good_count; },
+        "pkmi_bad_freight"), "ordinary cargo rejects an out-of-catalog SKU");
+    ST_CHECK(rejects_good([](MilitaryCore &c) { c._shipments.front().real_good = -2; },
+        "pkmi_bad_freight"), "unknown absent-good sentinel rejected");
+    {
+        auto repair = shared.core;
+        auto &batch = repair._shipments.front();
+        batch.real_good = batch.good; // Maintenance repeats the SKU; regular supply uses -1.
+        const auto bytes = repair.encode();
+        ST_CHECK(repair.restore(bytes.data(), bytes.size(), shared.error) && repair.encode() == bytes,
+            "implicit and explicit matching transport SKUs survive restore");
+    }
     shared.core.build_threat_fields(d);
     shared.core._cell_controller[post] = 1;
     d.day = 200;
@@ -369,6 +437,10 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     shared.core.run_convoys(d, offers);
     ST_CHECK(shared.core._shipments.empty() && shared.core.stock_get(MILITARY_LOT_GARRISON, post, 0, 0) == 500,
         "restored access delivers paid cargo once");
+    ST_CHECK(rejects_good([](MilitaryCore &c) { c._stocks.front().good = -1; },
+        "pkmi_bad_stock_row"), "physical stock cannot contain a training category");
+    ST_CHECK(rejects_good([](MilitaryCore &c) { c._stocks.front().good = c.catalog().economy_good_count; },
+        "pkmi_bad_stock_row"), "ordinary stock rejects an out-of-catalog SKU");
     return true;
 }
 

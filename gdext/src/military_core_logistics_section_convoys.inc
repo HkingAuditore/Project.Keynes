@@ -188,11 +188,15 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
     // Scratch storage survives worlds on the same worker. The rate cap does not.
     s.event_seen.assign(static_cast<size_t>(std::max(0, digest.country_capacity)), 0);
     int32_t intercepted_events = 0;
+    // Training routes by category, but every transfer into stock uses the paid SKU.
+    const auto physical_good = [](const MilitaryShipment &shipment) {
+        return shipment.dest_kind == MILITARY_LOT_TRAINING ? shipment.real_good : shipment.good;
+    };
     const auto unload = [&](const MilitaryShipment &shipment) {
         // No fictitious treasury refund. Goods remain physically at the last
         // reached cell under the original country until they can be used again.
-        const auto good = shipment.real_good >= 0 ? shipment.real_good : shipment.good;
-        stock_add(MILITARY_LOT_GARRISON, shipment.current_cell, shipment.country_slot, good, shipment.qty);
+        stock_add(MILITARY_LOT_GARRISON, shipment.current_cell, shipment.country_slot,
+                  physical_good(shipment), shipment.qty);
     };
     const auto deliver = [&](const MilitaryShipment &shipment) {
         const int32_t slot = shipment.country_slot;
@@ -287,7 +291,7 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
                         }
                     }
                     if (best_army >= 0) {
-                        stock_add(MILITARY_LOT_ARMY, best_army, interceptor, shipment.good,
+                        stock_add(MILITARY_LOT_ARMY, best_army, interceptor, physical_good(shipment),
                                   shipment.qty);
                         _ledger_intercepted_in += shipment.qty;   // A3: only when custody is taken
                     }
