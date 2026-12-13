@@ -39,6 +39,16 @@ func _run() -> void:
 	workspace.open_logistics(0)
 	_check(not workspace._army_caption.is_visible_in_tree() and not workspace._army_table.is_visible_in_tree(),
 		"no parallel roster in logistics")
+	var toggle = workspace._reserve._inventory_toggle
+	_check(not workspace._convoy_table.is_visible_in_tree() and "高风险车队 1 支" in toggle.text,
+		"keep the risk visible without duplicating the convoy list")
+	toggle.button_pressed = true
+	_check(workspace._convoy_table.is_visible_in_tree() and workspace._convoy_table.row_count() == 3,
+		"inventory disclosure includes all selectable convoy routes")
+	var located := []
+	workspace.locate_cell_requested.connect(func(cell): located.append(cell))
+	workspace._convoy_table.row_selected.emit(502)
+	_check(located == [1388], "route selection locates the current convoy cell")
 	workspace.select_chapter("forces")
 	_check(not workspace._training_table.visible and workspace._training_caption.visible, "training starts folded")
 	workspace.select_chapter("overview")

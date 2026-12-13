@@ -26,9 +26,10 @@ static func _refresh_armies(workspace: MilitaryWorkspace) -> void:
 	workspace._army_table.queue_redraw()
 	if workspace.current_chapter() != "armies": return
 	var convoys: Array = data.get("convoys", [])
-	var at_risk := convoys.filter(func(c): return float(c.risk) >= 0.25).size()
+	var at_risk := 0 if workspace._reserve.visible else convoys.filter(func(c): return float(c.risk) >= 0.25).size()
 	workspace._convoy_table.visible = not convoys.is_empty()
 	workspace._convoy_caption.visible = not convoys.is_empty()
+	workspace._convoy_caption.get_parent().visible = not convoys.is_empty()
 	if not convoys.is_empty():
 		workspace._convoy_caption.text = ("%d 支 · %d 支高风险" % [convoys.size(), at_risk]) if at_risk > 0 \
 			else "%d 支" % convoys.size()

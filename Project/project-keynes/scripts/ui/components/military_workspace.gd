@@ -537,6 +537,7 @@ func _refresh_now() -> void:
 		"armies":
 			_reserve.refresh(_vm)
 			_refresh_armies()
+			_reserve.place_convoys(%LogisticsGrid, %ArmiesPage)
 		"war":
 			_refresh_war()
 

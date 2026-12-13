@@ -90,7 +90,9 @@ func _ready() -> void:
 		body.add_child(label)
 	_transport_feedback.visible = false
 	_inventory_toggle.toggle_mode = true
-	_inventory_toggle.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	_inventory_toggle.size_flags_horizontal = SIZE_EXPAND_FILL
+	_inventory_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_inventory_toggle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	MilitaryPaperStyle.ink_link(_inventory_toggle)
 	_inventory_toggle.toggled.connect(_toggle_ledger)
 	body.add_child(_inventory_toggle)
@@ -222,6 +224,14 @@ func _refresh_transport(snapshot: Dictionary) -> void:
 	_network.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD if shortage else UITokens.DOSSIER_INK_SOFT)
 
 
+# Keep the route table selectable inside the same inventory disclosure. A
+# publication without reserve options still exposes its convoy diagnostics.
+func place_convoys(grid: Control, fallback: Control) -> void:
+	var parent: Control = _ledger if visible else fallback
+	if grid.get_parent() != parent:
+		grid.reparent(parent, false)
+
+
 func _toggle_ledger(open: bool) -> void:
 	_ledger.visible = open
 	_inventory.visible = open and not _inventory.text.is_empty()
@@ -236,8 +246,13 @@ func _refresh_inventory(vm, rows: Array) -> void:
 	for batch in _rows:
 		if batch.status == "blocked": blocked += 1
 		elif batch.status == "delayed": delayed += 1
+	var convoys: Array = vm.snapshot().get("convoys", [])
+	var risk := convoys.filter(func(c): return c.get("risk_q16", 0) >= 16384).size()
+	if risk: parts.append("高风险车队 %d 支" % risk)
+	elif not convoys.is_empty() and _rows.is_empty(): parts.append("车队 %d 支" % convoys.size())
 	if blocked: parts.append("断路 %d 批" % blocked)
 	if delayed: parts.append("延误 %d 批" % delayed)
+	if parts.is_empty() and vm.snapshot().has("procurement_share_bp"): parts.append("采购明细")
 	_inventory_toggle.text = " · ".join(parts)
 	_inventory_toggle.visible = not parts.is_empty()
 	_inventory_toggle.disabled = parts.is_empty()
