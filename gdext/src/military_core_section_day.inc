@@ -74,6 +74,13 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     refresh_state_building_cache(view);
     _country_annual_revenue.assign(view.country_annual_revenue.begin(), view.country_annual_revenue.end());
     _country_era.assign(view.country_era.begin(), view.country_era.end());
+    // A new era changes militia strength without moving a single lot. Refresh
+    // advanced rosters at the same boundary on a live day and after cold load;
+    // never infer a transition from a non-persisted previous digest.
+    if (std::any_of(_country_era.begin(), _country_era.end(), [](int era) { return era > 0; })) {
+        for (size_t i = 0; i < _armies.active.size(); ++i)
+            if (_armies.active[i] && militia_era(_armies.owner_slot[i]) > 0) refresh_army_cache(int32_t(i));
+    }
     _cell_owner_dirty.assign((size_t)view.cell_owner_slot.size(), 0);
     double *stage = g_stage_ms;
     for (int32_t i = 0; i < MILITARY_STAGE_COUNT; ++i) stage[i] = 0.0;

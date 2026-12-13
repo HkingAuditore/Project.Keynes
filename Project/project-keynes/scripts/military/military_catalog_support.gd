@@ -37,6 +37,18 @@ static func unit_consumed_goods(military: Dictionary, unit: Dictionary) -> Packe
 	return out
 
 
+static func valid_milestones(catalog: Dictionary, tech_count: int) -> bool:
+	var milestones: Variant = catalog.get("technology_era_milestone_indices")
+	if not milestones is PackedInt32Array or milestones.size() != 11:
+		return false
+	var seen := {}
+	for tech in milestones:
+		if tech < 0 or tech >= tech_count or seen.has(tech):
+			return false
+		seen[tech] = true
+	return true
+
+
 ## First era followed by four headcount multipliers in basis points.
 static func mobilization_bands(rows: Variant) -> PackedInt32Array:
 	var result := PackedInt32Array()
@@ -130,6 +142,8 @@ static func _catalog_hash(compiled: Dictionary, good_ids: PackedStringArray,
 		for k in range(repair_goods.size()):
 			hash_mix(hasher, "%d:%d" % [int(repair_goods[k]),
 				int(repair_rate[k]) if k < repair_rate.size() else 0])
+	for tech in compiled.get("era_milestones", PackedInt32Array()):
+		hash_mix(hasher, "era:%d:%s" % [tech, tech_ids[tech]])
 	var unlock: PackedInt32Array = compiled.get("unlock_tech_ids", PackedInt32Array())
 	for dense in unlock:
 		hash_mix(hasher, "%d:%s" % [int(dense),

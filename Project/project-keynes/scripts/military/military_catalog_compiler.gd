@@ -31,7 +31,7 @@ const WaterUnlocks = preload("res://scripts/military/military_catalog_water_unlo
 ##   state_buildings: Array[Dictionary]
 ##   supply_goods: Array (6) of PackedInt32Array   (dense good ids)
 ##   supply_yield_q16: Array (6) of PackedInt32Array (q16 per good, 65536 = 1:1)
-##   unlock_tech_ids: PackedInt32Array   (dense technology ids, index == unlock_bit)
+##   unlock_tech_ids / era_milestones: dense technology ids by unlock bit / era
 ##   water_lake_bit / water_shallow_bit / water_far_bit / water_deep_bit: int
 ##                               (see "water crossing" below; -1 = that water
 ##                                tier is never open for this catalog)
@@ -170,6 +170,8 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	var tech_ids: PackedStringArray = technology_catalog.get(
 		"technology_ids", PackedStringArray())
 	var tech_index := _index_of(tech_ids)
+	if not SupportScript.valid_milestones(technology_catalog, tech_ids.size()):
+		return _fail("military_bad_era_milestones")
 
 	# ---- unlock bits ------------------------------------------------------
 	# One dense bit per referenced technology id, in first-reference order.
@@ -267,6 +269,7 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	var out := {
 		"ok": true,
 		"mobilization_bp": bands,
+		"era_milestones": technology_catalog.technology_era_milestone_indices.duplicate(),
 		"reserve_days": reserve_days,
 		"schema": SCHEMA_VERSION,
 		"units": units,
@@ -783,7 +786,6 @@ static func _read_json(path: String) -> Dictionary:
 	if schema != SCHEMA_VERSION:
 		return _fail("military_catalog_schema_unsupported: %d" % schema)
 	return {"ok": true, "data": data}
-
 
 static func _index_of(ids: PackedStringArray) -> Dictionary:
 	return CatalogSchema._index_of(ids)

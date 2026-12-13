@@ -246,6 +246,7 @@ struct MilitaryCatalog {
     int32_t ration_need_per_head_q16 = MILITARY_Q16;
     int32_t economy_good_count = 0;
     int32_t unlock_count = 0;
+    std::vector<int32_t> era_milestones; // Country technology ids in era order, not unit unlock bits.
     // Terrain tables indexed by enum value (filled by bridge from profiles;
     // defaults per design §7.1 when empty).
     std::vector<int16_t> landform_flat, landform_rough, landform_def_q8, landform_width_q8,

@@ -768,6 +768,7 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
     _state_ledger_prev.clear();
     _state_ledger_prev_valid = false;
     _country_annual_revenue.clear();
+    _country_era.clear();
     _war_intents.clear();
     _event_counter_control = 0;
     rebuild_cell_index();

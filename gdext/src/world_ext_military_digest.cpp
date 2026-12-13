@@ -288,22 +288,27 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
     digest.unlock_words = (unlock_bits + 63) / 64;
     digest.country_unlock_bits.assign(
         static_cast<size_t>(country_count) * static_cast<size_t>(digest.unlock_words), 0);
-    if ((country_state != nullptr || _country_runtime != nullptr) && unlock_bits > 0) {
-        NativeCountryRuntime *country = static_cast<NativeCountryRuntime *>(_country_runtime);
+    if (country_state || _country_runtime) {
         for (int32_t slot = 0; slot < country_count; ++slot) {
-            uint64_t *row = digest.country_unlock_bits.data() +
-                static_cast<size_t>(slot) * static_cast<size_t>(digest.unlock_words);
+            if (!digest.country_handle[slot]) continue;
+            const auto completed = [&](int32_t tech) {
+                if (tech < 0) return false;
+                if (!country_state) return country_api::has_technology(*_country_runtime, slot, tech);
+                if (uint32_t(tech) >= country_state->technology_count) return false;
+                const size_t word = size_t(slot) * country_state->technology_words + (tech >> 6);
+                return word < country_state->country_technologies.size() &&
+                    (country_state->country_technologies[word] & (uint64_t{1} << (tech & 63))) != 0;
+            };
+            // Match Country's highest completed milestone. A discovered tech,
+            // unrelated late unit unlock or another nation's era is insufficient.
+            for (int32_t era = int32_t(catalog.era_milestones.size()) - 1; era > 0; --era) {
+                if (!completed(catalog.era_milestones[era])) continue;
+                digest.country_era[slot] = era;
+                break;
+            }
             for (int32_t bit = 0; bit < unlock_bits; ++bit) {
-                const int32_t tech = _military_unlock_tech_ids[static_cast<size_t>(bit)];
-                if (tech < 0) continue;
-                const bool has_technology = country_state ?
-                    (tech < static_cast<int32_t>(country_state->technology_count) &&
-                     (country_state->country_technologies[static_cast<size_t>(slot) *
-                        country_state->technology_words + (tech >> 6)] &
-                        (uint64_t{1} << (tech & 63))) != 0)
-                    : country_api::has_technology(*country, slot, tech);
-                if (!has_technology) continue;
-                row[bit >> 6] |= (uint64_t{1} << static_cast<uint32_t>(bit & 63));
+                if (completed(_military_unlock_tech_ids[bit]))
+                    digest.country_unlock_bits[size_t(slot) * digest.unlock_words + (bit >> 6)] |= uint64_t{1} << (bit & 63);
             }
         }
     }

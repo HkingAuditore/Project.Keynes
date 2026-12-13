@@ -28,6 +28,7 @@ func _init() -> void:
 	_check_facilities()
 	var raw := _raw_catalog()
 	var initial := _compile(raw)
+	_check_eras(raw, initial)
 	_expect("three mobilization eras", initial.get("mobilization_bp", []).size() == 15)
 	var modified := raw.duplicate(true)
 	for bad in [[], [1], [[0, 10000, 12000]], [[1, 10000, 12000, 14000, 16000]],
@@ -195,3 +196,34 @@ func _check_facilities() -> void:
 		row.role = "unknown_network_role"
 		bad = CompilerScript.compile_from_data(raw, economy, tech)
 		_expect("unknown role rejected", bad.get("reason") == "military_state_building_role_invalid: supply_warehouse")
+
+
+func _check_eras(raw: Dictionary, compiled: Dictionary) -> void:
+	if not compiled.get("ok", false): return
+	var tech := _technology_catalog().duplicate(true)
+	var economy := _economy_catalog()
+	var ids: PackedInt32Array = tech.technology_era_milestone_indices
+	_expect("preserve Country era order", compiled.get("era_milestones") == ids)
+	for invalid in [ids.slice(1), [], null]:
+		tech.technology_era_milestone_indices = invalid
+		_expect("reject malformed era table", CompilerScript.compile_from_data(raw, economy, tech).get("reason") == "military_bad_era_milestones")
+	for invalid in [-1, tech.technology_ids.size(), ids[1]]:
+		var bad := ids.duplicate()
+		bad[0] = invalid
+		tech.technology_era_milestone_indices = bad
+		_expect("reject invalid era technology %d" % invalid, CompilerScript.compile_from_data(raw, economy, tech).get("reason") == "military_bad_era_milestones")
+	var swapped := ids.duplicate()
+	swapped[4] = ids[8]
+	swapped[8] = ids[4]
+	tech.technology_era_milestone_indices = swapped
+	var changed := CompilerScript.compile_from_data(raw, economy, tech)
+	_expect("era identity affects catalog hash", changed.get("ok", false) and changed.catalog_hash != compiled.catalog_hash)
+	var units := {}
+	for unit in compiled.units: units[unit.id] = unit
+	for sample in [["militia", 0, SUPPLY_FUEL, 0.0, 0.0], ["cavalry", 2, SUPPLY_FODDER, 2.0, 3.0],
+			["field_artillery", 4, SUPPLY_AMMUNITION, 0.1, 3.5], ["tank_corps", 8, SUPPLY_FUEL, 1.0, 3.0],
+			["drone_swarm", 10, SUPPLY_FUEL, 1.0, 2.5]]:
+		var unit: Dictionary = units.get(sample[0], {})
+		_expect("%s idle rate and combat increment" % sample[0], unit.get("era") == sample[1]
+			and is_equal_approx(unit.supply_idle[sample[2]], sample[3])
+			and is_equal_approx(unit.supply_combat[sample[2]], sample[4]))

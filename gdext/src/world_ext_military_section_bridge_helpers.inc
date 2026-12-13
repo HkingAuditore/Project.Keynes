@@ -512,6 +512,14 @@ bool parse_catalog(const Dictionary &catalog, MilitaryCatalog &out, std::string 
     }
     out.unlock_count = static_cast<int32_t>(dict_i32_array(catalog, "unlock_tech_ids").size());
     out.economy_good_count = std::max(0, dict_i32(catalog, "economy_good_count", 0));
+    if (catalog.has("era_milestones")) {
+        out.era_milestones = dict_i32_array(catalog, "era_milestones");
+        auto ids = out.era_milestones;
+        std::sort(ids.begin(), ids.end());
+        if (ids.size() != 11 || ids.front() < 0 || std::adjacent_find(ids.begin(), ids.end()) != ids.end()) {
+            error = "military_bad_era_milestones"; return false;
+        }
+    }
     if (catalog.has("mobilization_bp")) {
         const Variant raw = catalog["mobilization_bp"];
         if (raw.get_type() != Variant::PACKED_INT32_ARRAY) { error = "military_bad_mobilization"; return false; }

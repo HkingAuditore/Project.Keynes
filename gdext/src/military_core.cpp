@@ -308,6 +308,7 @@ uint64_t catalog_hash(const MilitaryCatalog &c) {
     h = mix_scalar<int32_t>(h, c.ration_need_per_head_q16);
     h = mix_scalar<int32_t>(h, c.economy_good_count);
     h = mix_scalar<int32_t>(h, c.unlock_count);
+    for (auto tech : c.era_milestones) h = mix_scalar<int32_t>(h, tech);
     for (int16_t v : c.landform_flat) h = mix_scalar<int16_t>(h, v);
     for (int16_t v : c.landform_rough) h = mix_scalar<int16_t>(h, v);
     for (int16_t v : c.landform_def_q8) h = mix_scalar<int16_t>(h, v);
@@ -686,6 +687,7 @@ void MilitaryCore::reset_state() {
     _unmet_goods_total = 0;
     _ut_dirty = true;
     _cache_era.clear();
+    _country_era.clear();
     _view_scratch = MilitaryWorldDigest();
     _last_digest = MilitaryWorldDigest();
 }
