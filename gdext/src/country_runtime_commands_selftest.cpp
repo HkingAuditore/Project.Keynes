@@ -165,6 +165,23 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
         if (error.empty()) error = "country_protocol_test_checkpoint_roundtrip";
         return false;
     }
+    {
+        auto transfer = captured;
+        CountryCommandReceipt settled;
+        settled.request_id = request_base | 4ULL; settled.code = CountryCommandReceiptCode::COMMITTED;
+        settled.transferred = 37;
+        transfer.request_states.push_back(settled); transfer.terminal_receipts.push_back(settled);
+        std::vector<uint8_t> wire;
+        CountryCoreCheckpoint copy;
+        if (!encode_country_core_checkpoint(transfer, wire, error) ||
+            !decode_country_core_checkpoint(wire.data(), wire.size(), copy, error) ||
+            copy.terminal_receipts.back().transferred != 37) return false;
+        std::string refused;
+        transfer.terminal_receipts.back().transferred = 999;
+        if (encode_country_core_checkpoint(transfer, wire, refused)) return false;
+        transfer.request_states.back().transferred = transfer.terminal_receipts.back().transferred = -1;
+        if (encode_country_core_checkpoint(transfer, wire, refused)) return false;
+    }
     std::vector<uint8_t> corrupted = encoded;
     corrupted[corrupted.size() / 2u] ^= 0x1u;
     CountryCoreCheckpoint rejected_checkpoint;
@@ -384,9 +401,31 @@ bool NativeCountryRuntime::military_opcode_self_test(std::string &error) {
     worker_annex.target_handle = handle_b;
     worker_annex.cell = annex.cell;
     worker_annex.aux = annex.aux;
+    {
+        auto scratch = worker;
+        RuntimeCountryPodPlan partial;
+        auto transfer = worker_annex;
+        transfer.opcode = COMMAND_TRANSFER_CASH_BETWEEN_COUNTRIES;
+        transfer.value = 999; scratch.country_cash[b] = 37;
+        if (!country_core_apply_command(scratch, worker_catalog, transfer, partial, error) ||
+            partial.transferred[transfer.request_id] != 37 || scratch.country_cash[b] != 0) {
+            error = "country_worker_partial_transfer_receipt"; return false;
+        }
+        if (goods > 0) {
+            transfer.request_id = 3; transfer.opcode = COMMAND_TRANSFER_GOODS_BETWEEN_COUNTRIES;
+            transfer.domain = 0;
+            if (!country_core_apply_command(scratch, worker_catalog, transfer, partial, error) ||
+                partial.transferred[3] != 10 || scratch.country_goods[size_t(b) * goods] != 0) {
+                error = "country_worker_partial_goods_receipt"; return false;
+            }
+        }
+    }
     if (!country_core_apply_command(worker, worker_catalog, worker_cede, plan, error) ||
         !country_core_apply_command(worker, worker_catalog, worker_annex, plan, error))
         return false;
+    if (plan.transferred[1] != 1 || plan.transferred[2] != territory_b - 1) {
+        error = "country_worker_cession_counted_twice"; return false;
+    }
     if ((plan.header.dirty_families & RUNTIME_DIRTY_COUNTRY_TERRITORY) == 0) {
         error = "country_military_test_worker_dirty_missing";
         return false;

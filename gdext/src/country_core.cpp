@@ -273,10 +273,11 @@ void append_receipt(std::vector<uint8_t> &out,
     append_u64(out, receipt.generation);
     append_u8(out, static_cast<uint8_t>(receipt.code));
     append_string(out, receipt.reason);
+    append_i64(out, receipt.transferred);
 }
 
 bool read_receipt(const uint8_t *bytes, size_t size, size_t &cursor,
-                  CountryCommandReceipt &out) {
+                  CountryCommandReceipt &out, uint32_t revision) {
     uint8_t code = 0;
     if (!read_u64(bytes, size, cursor, out.request_id) ||
         !read_u32(bytes, size, cursor, out.producer_id) ||
@@ -284,7 +285,8 @@ bool read_receipt(const uint8_t *bytes, size_t size, size_t &cursor,
         !read_i64(bytes, size, cursor, out.effective_day) ||
         !read_u64(bytes, size, cursor, out.generation) ||
         !read_u8(bytes, size, cursor, code) ||
-        !read_string(bytes, size, cursor, out.reason))
+        !read_string(bytes, size, cursor, out.reason) ||
+        (revision >= 2 && !read_i64(bytes, size, cursor, out.transferred)))
         return false;
     if (code > static_cast<uint8_t>(
                    CountryCommandReceiptCode::REJECTED_AT_EXECUTION))
@@ -383,6 +385,7 @@ bool validate_country_core_checkpoint(const CountryCoreCheckpoint &checkpoint,
     for (const CountryCommandReceipt &receipt : checkpoint.request_states) {
         if (receipt.request_id == 0 || receipt.effective_day < 0 ||
             receipt.reason.size() > MAX_REASON_BYTES ||
+            receipt.transferred < 0 || (receipt.transferred && receipt.code != CountryCommandReceiptCode::COMMITTED) ||
             !state_codes.emplace(receipt.request_id, receipt.code).second) {
             error = "country_checkpoint_request_state_invalid";
             return false;
@@ -416,6 +419,7 @@ bool validate_country_core_checkpoint(const CountryCoreCheckpoint &checkpoint,
             });
         if (state_it == checkpoint.request_states.end() ||
             state_it->producer_id != receipt.producer_id ||
+            state_it->transferred != receipt.transferred ||
             state_it->sequence != receipt.sequence ||
             state_it->effective_day != receipt.effective_day) {
             error = "country_checkpoint_terminal_identity_mismatch";
@@ -435,7 +439,7 @@ bool encode_country_core_checkpoint(const CountryCoreCheckpoint &checkpoint,
     append_u32(out, CPD2_MAGIC);
     append_u32(out, checkpoint.abi_version);
     append_u32(out, checkpoint.country_schema_version);
-    append_u32(out, 1u); // CPD2 payload revision 1; public ABI remains 2.
+    append_u32(out, 2u); // CPD2 payload revision 2: committed transfer quantities.
     append_u64(out, checkpoint.session_epoch);
     append_u64(out, checkpoint.catalog_hash);
     append_u64(out, checkpoint.generation);
@@ -509,7 +513,7 @@ bool decode_country_core_checkpoint(const uint8_t *bytes, size_t size,
         error = "country_checkpoint_header_invalid";
         return false;
     }
-    if (flags != 1u) { error = "country_checkpoint_payload_version_mismatch_expected_1"; return false; }
+    if (flags != 1u && flags != 2u) { error = "country_checkpoint_payload_version_invalid"; return false; }
     if (payload_size == 0 || payload_size > MAX_CANONICAL_BYTES ||
         cursor > size - sizeof(uint64_t) ||
         payload_size > size - sizeof(uint64_t) - cursor) {
@@ -544,7 +548,7 @@ bool decode_country_core_checkpoint(const uint8_t *bytes, size_t size,
     }
     parsed.request_states.resize(count);
     for (CountryCommandReceipt &receipt : parsed.request_states) {
-        if (!read_receipt(bytes, size - sizeof(uint64_t), cursor, receipt)) {
+        if (!read_receipt(bytes, size - sizeof(uint64_t), cursor, receipt, flags)) {
             error = "country_checkpoint_request_state_truncated";
             return false;
         }
@@ -555,7 +559,7 @@ bool decode_country_core_checkpoint(const uint8_t *bytes, size_t size,
     }
     parsed.terminal_receipts.resize(count);
     for (CountryCommandReceipt &receipt : parsed.terminal_receipts) {
-        if (!read_receipt(bytes, size - sizeof(uint64_t), cursor, receipt)) {
+        if (!read_receipt(bytes, size - sizeof(uint64_t), cursor, receipt, flags)) {
             error = "country_checkpoint_terminal_receipt_truncated";
             return false;
         }

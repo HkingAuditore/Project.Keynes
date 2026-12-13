@@ -713,7 +713,7 @@ bool NativeSimulationHost::execute_country_worker_stage(
         publish_country_input_rejections();
         publish_country_command_terminals(
             _country_pod_plan.commands, CountryCommandReceiptCode::COMMITTED,
-            _country_pod_authority.generation(), nullptr);
+            _country_pod_authority.generation(), nullptr, false, &_country_pod_plan);
         commit_country_ai_day(_country_pod_authority.committed_day());
         _country_pod_plan_active.store(false, std::memory_order_release);
         _country_peer_wait_preview_published = false;
@@ -796,7 +796,7 @@ bool NativeSimulationHost::execute_country_worker_stage(
     publish_country_input_rejections();
     publish_country_command_terminals(
         _country_pod_plan.commands, CountryCommandReceiptCode::COMMITTED,
-        _country_pod_authority.generation(), nullptr);
+        _country_pod_authority.generation(), nullptr, false, &_country_pod_plan);
     commit_country_ai_day(_country_pod_authority.committed_day());
     _country_pod_plan_active.store(false, std::memory_order_release);
     _country_peer_wait_preview_published = false;

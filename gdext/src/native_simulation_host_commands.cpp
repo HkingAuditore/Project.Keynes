@@ -297,7 +297,7 @@ void NativeSimulationHost::commit_country_ai_day(int64_t day) {
 void NativeSimulationHost::publish_country_command_terminals(
         const std::vector<RuntimeCountryCommand> &commands,
         CountryCommandReceiptCode code, uint64_t generation,
-        const char *reason, bool include_superseded_ai) {
+        const char *reason, bool include_superseded_ai, const RuntimeCountryPodPlan *settled) {
     std::lock_guard<std::mutex> lock(_country_transport_mutex);
     for (const RuntimeCountryCommand &command : commands) {
         // Worker-local AI has no admitted packet to retire. SHADOW's mirrored
@@ -320,6 +320,10 @@ void NativeSimulationHost::publish_country_command_terminals(
         receipt.effective_day = command.effective_day;
         receipt.generation = generation;
         receipt.code = code;
+        if (settled && settled->committed && code == CountryCommandReceiptCode::COMMITTED) {
+            const auto it = settled->transferred.find(command.request_id);
+            if (it != settled->transferred.end()) receipt.transferred = it->second;
+        }
         if (reason != nullptr) receipt.reason = reason;
         _country_command_states[receipt.request_id] = receipt;
         if (receipt.producer_id != COUNTRY_AI_PRODUCER_ID)
