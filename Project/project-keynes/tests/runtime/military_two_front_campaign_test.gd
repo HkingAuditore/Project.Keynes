@@ -1,7 +1,7 @@
 extends "res://tests/runtime/background_daily_self_sufficiency_test.gd"
 
 ## E2E-01, design §18. Manual acceptance, not a CI smoke test.
-## Staged: three technology unlocks and alternating neutral border strips.
+## Staged: three technology unlocks, a neutral corridor and rotating southern contact.
 ## All player construction, recruitment, strategy and peace use PlayerController.
 ## No stock grants, army orders or fabricated control events. A missing phase fails.
 ## Run: godot --headless --path Project/project-keynes --script res://tests/runtime/military_two_front_campaign_test.gd
@@ -15,6 +15,8 @@ const NORTH_PEACE := DEPLOY + 90
 const SOUTH_PEACE := NORTH_PEACE + 3
 const END_DAY := SOUTH_PEACE + 30
 const ORDERS := [1, 0] # Limited advance / hold.
+const CORPS_RETURNING := 7
+const OBJECTIVE_SECURED := 1
 const PRIORITIES := [3, 1]
 
 var _builds := {}
@@ -26,6 +28,8 @@ var _groups := PackedInt64Array()
 var _wars := PackedInt64Array()
 var _fronts := PackedInt64Array()
 var _event_cursor := 0
+var _objective := -1
+var _secured_day := 0
 var _control_day := 0
 var _control_war := 0
 var _staffed_days := 0
@@ -38,6 +42,8 @@ var _longest_contact := 0
 var _peak_progress := 0
 var _north_blockers := {}
 var _north_activity := {}
+var _withdraw_day := 0
+var _withdrawing := false
 var _lift_day := 0
 var _lift_class := -1
 var _stations_before := 0
@@ -120,16 +126,36 @@ func _on_build(result: Dictionary, country: int, capital: int) -> void:
 	if valid: _settled_builds[day] = result.receipt_id
 
 
+func _corridor(map: MapData, capital: int, contacts: Array) -> Array[int]:
+	var route: Array[int] = [contacts[0]]
+	var forbidden: Array = contacts.duplicate()
+	forbidden.append(capital)
+	while route.size() < 12:
+		var tip: int = route.back()
+		var choices: Array[int] = []
+		for direction in 6:
+			var cell := map.neighbor_index(tip, direction)
+			if cell < 0 or map.is_water_arr[cell] or map.country_slot_arr[cell] >= 0 or cell in forbidden: continue
+			choices.append(cell)
+		if choices.is_empty(): break
+		forbidden.append_array(choices)
+		route.append(choices.min())
+	return route
+
+
 func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictionary:
 	var s := Border.new(host, _expect)
 	if not _prepare_border(s, host, clock): return {}
 	var military: MilitaryFacade = s._military
 	var contacts := s.cells.duplicate()
 	contacts.sort()
-	# Row-major map: alternate the two northernmost and two southernmost
-	# neutral neighbors. The empty strips revert nightly. Never count these
-	# Country transfers as Military captures or as a permanent natural border.
-	var strips := [[contacts[0], contacts[1]], [contacts[-1], contacts[-2]]]
+	# Keep the northern contact on one continuous land route; the southern
+	# flank still rotates. Country releases empty cells nightly. These claims
+	# never count as Military control events, nor as a natural populated border.
+	var north := _corridor(host.current_map(), s._capital, contacts)
+	_expect("continuous northern land corridor", north.size() >= 6)
+	if north.size() < 6: return {}
+	print("E2E01 corridor=", north)
 	# Start with the technologies for an equipped militia transition. No
 	# granted buildings, troops, equipment, supplies or extra treasury cash.
 	var warrior := military.unit_ids().find("tribal_warriors")
@@ -150,8 +176,11 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 				_expect("scenario technology %s" % tech, grant.get("ok", false))
 		for side in 2:
 			var contact_day := day + 2
-			if contact_day >= DECLARE and contact_day < [NORTH_PEACE, SOUTH_PEACE][side]:
-				s._transfer(strips[side][day % 2], s.enemies[side], contact_day)
+			if contact_day >= DECLARE and contact_day < [END_DAY + 1, SOUTH_PEACE][side]:
+				if side == 0:
+					for cell in north: s._transfer(cell, s.enemies[side], contact_day)
+				else:
+					s._transfer(contacts[-1 - day % 2], s.enemies[side], contact_day)
 		_publish_day(host, clock, day)
 		if not await _wait_golden_read_boundary(host, s.economy, day):
 			_expect("E2E-01 D%d committed boundary" % day, false)
@@ -201,14 +230,16 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("all requested construction has a unique successful settlement", _settled_builds.size() == _builds.size())
 	_expect("90 autonomous dual-front publications", _dual_days == 90)
 	_expect("both fronts have three staffed corps simultaneously", _staffed_days > 0)
+	_expect("objective secured on the actual capture day", _secured_day > 0 and _secured_day == _control_day)
 	_expect("military control change followed by refreshed contact", _updated_after_control)
+	_expect("supply pressure leads to an orderly withdrawal before peace", _withdraw_day > 0 and _withdrawing)
 	_expect("same corps receives replacements after combat loss", _replaced)
 	_expect("northern lift shortage leads to a settled station and matching front dispatch",
 		_lift_day > 0 and _settled_builds.has(_lift_day + 1) and _north_dispatch_day > _lift_day)
 	_expect("north reports a lift-only deficit, then actual delivery after construction", _lift_day > 0 and _restored_supply)
 	print("E2E01 north engaged_days=", _engaged_days, " longest=", _longest_contact,
 		" peak_q16=", _peak_progress, " corps_days=", _north_activity, " blockers=", _north_blockers)
-	print("E2E01 dual_days=", _dual_days, " control=", _control_day, " losses=", _loss_day,
+	print("E2E01 dual_days=", _dual_days, " objective=", _objective, " secured=", _secured_day, " control=", _control_day, " withdrawal=", _withdraw_day, " losses=", _loss_day,
 		" replaced=", _replaced, " lift=", _lift_day, " north_dispatch=", _north_dispatch_day, " restored=", _restored_supply, " discharged=", _discharged)
 	return {}
 
@@ -255,9 +286,14 @@ func _deploy(s: Border, frame: Dictionary) -> bool:
 			if line.active and line.attacker_slot == frame.country_slot and line.defender_slot == enemy.country_slot:
 				_fronts.append(line.front_id)
 				_wars.append(line.war_id)
+				if side == 0 and not line.objective_candidates.is_empty():
+					_objective = line.objective_candidates[0]
 		if _fronts.size() != side + 1:
 			_expect("one active contact for enemy %d" % side, false)
 			return false
+	_expect("north exposes a strategic objective", _objective >= 0)
+	if _objective < 0: return false
+	s._order(&"military.front.set_objective", {"front_id": _fronts[0], "objective": _objective}, DEPLOY)
 	_expect("independent war and front identities", _wars[0] != _wars[1] and _fronts[0] != _fronts[1])
 	for side in 2:
 		var ids := _groups.slice(0, 2) if side == 0 else _groups.slice(2)
@@ -281,15 +317,31 @@ func _observe_campaign(s: Border, frame: Dictionary, day: int) -> void:
 		_north_activity[activity] = _north_activity.get(activity, 0) + 1
 		for blocker in frame.corps[i].order_blockers:
 			_north_blockers[blocker.reason] = _north_blockers.get(blocker.reason, 0) + 1
+	# After two months in the field, respond to published shortages once,
+	# at front level. Neither membership nor the standing target changes.
+	if not _withdraw_day and day >= DEPLOY + 60 and day + 1 < NORTH_PEACE and _updated_after_control:
+		for i in 2:
+			if not frame.corps[i].order_blockers.any(func(b): return b.reason == "supply"): continue
+			_withdraw_day = day + 1
+			s._order(&"military.front.set_order", {"front_id": _fronts[0], "order": 3}, _withdraw_day)
+			break
+	var withdrawing := _withdraw_day > 0 and day >= _withdraw_day
+	if withdrawing and frame.corps[0].activity == CORPS_RETURNING and frame.corps[1].activity == CORPS_RETURNING:
+		_withdrawing = true
 	var covered := 0
 	for line in frame.fronts:
 		var side := _fronts.find(line.front_id)
 		if side < 0 or not line.active or line.war_id != _wars[side]: continue
 		var priority: int = 0 if side == 1 and _lift_day > 0 and day > _lift_day else PRIORITIES[side]
 		if line.last_contact == day and line.edges > 0 and line.assigned_corps == 2 - side \
-				and line.order == ORDERS[side] and line.supply_priority == priority:
+				and line.order == (3 if side == 0 and withdrawing else ORDERS[side]) and line.supply_priority == priority:
 			covered |= 1 << side
-		if side == 0: _observe_supply(s, frame, line, day)
+		if side == 0:
+			if day == DEPLOY:
+				_expect("north publishes selected objective", line.objective == _objective and not line.objective_notice)
+			if not _secured_day and line.objective == -1 and line.objective_notice == OBJECTIVE_SECURED:
+				_secured_day = day
+			_observe_supply(s, frame, line, day)
 	var staffed := true
 	var deployed: bool = covered == 3 and frame.wars.size() == 2 and frame.mobilization == 3
 	for i in 3:
@@ -306,7 +358,8 @@ func _observe_campaign(s: Border, frame: Dictionary, day: int) -> void:
 	if deployed and staffed: _staffed_days += 1
 	for event in s._military.poll_events(_event_cursor):
 		_event_cursor = event.id
-		if event.type == MilitaryScenario.CONTROL_CHANGED and _wars.has(event.war_id) and not _control_day:
+		if event.type == MilitaryScenario.CONTROL_CHANGED and event.war_id == _wars[0] \
+				and event.cell == _objective and event.i0 == frame.country_slot and not _control_day:
 			_control_day = event.day
 			_control_war = event.war_id
 	if _control_day > 0 and day > _control_day and deployed:
