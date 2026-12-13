@@ -283,12 +283,15 @@ func read_registry() -> void:
 	if view.day != last_view.get("day", -2) or view.get("read_view_serial") != last_view.get("read_view_serial"):
 		registry_updated.emit(view)
 	last_view = view
-	var news := monitor.observe(view, pins)
-	for message in news:
-		history.push_front(message)
+	var activations := {}
+	var records := monitor.observe(view, pins, activations)
+	var news: Array[String] = []
+	for i in records.size():
+		if not activations.has(i) or not _activation_on_card(activations[i]): news.append(records[i])
+		history.push_front(records[i])
 		if history.size() > 20: history.pop_back()
 	if not news.is_empty():
-		notice.text = news[0] + ("\n另有 %d 条 · 全国族谱查看" % (news.size() - 1) if news.size() > 1 else "")
+		notice.text = news[0] + ("\n另有 %d 条" % (news.size() - 1) if news.size() > 1 else "")
 		notice.modulate.a = 1
 		notice.show()
 		if notice_tween != null: notice_tween.kill()
@@ -298,6 +301,13 @@ func read_registry() -> void:
 		notice_tween.tween_callback(notice.hide)
 	sync_pins(view, not is_processing())
 	if registry.visible: registry.present(last_view, pins, history)
+
+# Only suppress the duplicate banner for this visible branch. Milestones,
+# distant branches and collapsed cards still use the notification channel.
+func _activation_on_card(branch: Dictionary) -> bool:
+	var pin: Dictionary = pins.get(branch.stable_id, {})
+	return not pin.is_empty() and pin.family == branch.family_handle and pin.cell == branch.cell \
+		and pin.label.is_visible_in_tree()
 
 func _registry_action(kind: String, row: Dictionary) -> void:
 	if hud._player_controller == null or last_view.get("country_handle") != hud._player_controller.get_player_country_handle(): return

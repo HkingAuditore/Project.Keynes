@@ -283,6 +283,9 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 				"progress page lists the first committed expedition"): return
 			check(not menu.placement.visible and not menu.hover_note.visible and not planner._feedback.visible,
 				"progress does not repeat the ready row or a previous target comparison")
+			var board = ui.family_board()
+			check(not board.notice.visible and board.history.any(func(line): return "享乐主义" in line and line.count("伦敦") == 1),
+				"expanded pin replaces duplicate activation banner but keeps the dated record")
 			await capture("04bc-progress")
 			print("progress before pick: ", planner._selected_quote.get("family_handle"), " target=", planner._target_cell, " notes=",planner._plans.plans.size(), " token=",token)
 			ui.show_cell_panel(ui._map.cell_at(targets[0]))

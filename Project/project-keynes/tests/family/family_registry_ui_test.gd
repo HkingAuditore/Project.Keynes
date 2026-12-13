@@ -37,7 +37,9 @@ func run() -> void:
 	status.applied_keys = PackedStringArray(["family.effect.shared_water"])
 	status.applied_names = PackedStringArray(["共用水利"])
 	snapshot.read_view_serial = 13
-	news = monitor.observe(snapshot, {1:true})
+	var activations := {}
+	news = monitor.observe(snapshot, {1:true}, activations)
+	check(news.size() == 1 and activations.get(0) == snapshot.branches[0] and "长安" in news[0], "acknowledgement identifies the exact branch")
 	check(news.size() == 1 and news[0].contains("共用水利"), "new same-day acknowledgement notifies pinned family")
 	check(monitor.observe(snapshot, {1:true}).is_empty(), "duplicate publication stays quiet")
 	snapshot.day = 4
@@ -272,10 +274,13 @@ func run() -> void:
 		"same-publication switch updates both pin actions")
 	if board.pins.has(id):
 		var pin: Dictionary = board.pins[id]
+		check(not board._activation_on_card({"stable_id":id,"family_handle":pin.family,"cell":pin.cell}), "collapsed card never swallows a banner")
 		check(pin.node == old_node and not pin.label.visible, "switch preserves card position and collapsed state")
 		check(pin.label.text.contains("8/15") and not pin.label.text.contains("旧目标") and pin.title.text.contains("新港"),
 			"branch label, progress and old target are refreshed together")
 		pin.node.get_node("Column/Top/Title").pressed.emit()
+		check(board._activation_on_card({"stable_id":id,"family_handle":pin.family,"cell":pin.cell})
+			and not board._activation_on_card(source), "expanded pin replaces banners only for its exact branch")
 		pin.node.get_node("Column/Bar/Plan").pressed.emit()
 		check(dispatched == [source.family_handle,301], "plan button no longer targets the former branch")
 	book.state.select(5)
