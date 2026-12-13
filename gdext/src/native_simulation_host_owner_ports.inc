@@ -59,6 +59,8 @@
     bool military_executor_active() const noexcept;
     std::shared_ptr<const RuntimeMilitaryFrame> latest_military_frame() const;
     bool submit_military_commands(std::shared_ptr<MilitaryCommandBatch> batch);
+    bool poll_peace_read(int64_t publication, int32_t war, uint64_t country,
+        std::vector<int32_t> ints, std::vector<int64_t> longs, std::shared_ptr<const MilitaryPeaceEvaluation> &out);
     uint64_t allocate_command_request_id_for_ingress() override;
     void seed_events_ingress_cursor(int64_t next) noexcept {
         _events_ingress_cursor.store(next, std::memory_order_release);

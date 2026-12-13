@@ -58,10 +58,25 @@ Dictionary DCWorldExt::evaluate_military_peace(int64_t war_id, int64_t proposer,
         out["reason"] = String(error.c_str());
         return out;
     }
-    const MilitaryPeaceEvaluation evaluation = frame->evaluate_peace(
-        static_cast<int32_t>(war_id), static_cast<uint64_t>(proposer), ints, longs);
     Dictionary out;
     inspection.stamp(out);
+    std::shared_ptr<const MilitaryPeaceEvaluation> result;
+    if (inspection.published) {
+        const bool accepted = war_id > 0 && war_id <= INT32_MAX && proposer > 0 && _runtime_host &&
+            _runtime_host->poll_peace_read(inspection.published->publication_id, int32_t(war_id),
+                uint64_t(proposer), std::move(ints), std::move(longs), result);
+        if (!result) {
+            out["ok"] = false;
+            out["pending"] = accepted;
+            out["reason"] = accepted ? "peace_evaluation_pending" : "peace_evaluation_unavailable";
+            return out;
+        }
+    } else {
+        // Offline core fixtures have no executor or published frame.
+        result = std::make_shared<MilitaryPeaceEvaluation>(frame->evaluate_peace(
+            static_cast<int32_t>(war_id), static_cast<uint64_t>(proposer), ints, longs));
+    }
+    const auto &evaluation = *result;
     out["ok"] = evaluation.valid;
     out["reason"] = String(evaluation.reason.c_str());
     out["price"] = static_cast<double>(evaluation.price_q16) / static_cast<double>(MILITARY_Q);

@@ -474,7 +474,7 @@
                             !has_pending_climate_input() &&
                             !(active_environment && active_environment->day == day);
                         const bool ready = _stop_requested.load(std::memory_order_acquire) ||
-                            save_can_run || player_requests_pending_locked() ||
+                            save_can_run || _peace_read_pending || player_requests_pending_locked() ||
                             (!climate_driven && _paused.load(std::memory_order_acquire)) ||
                             stale_input_consumed ||
                             _climate_trace_signal.load(std::memory_order_acquire) !=

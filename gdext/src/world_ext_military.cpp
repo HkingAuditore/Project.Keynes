@@ -81,6 +81,7 @@
 #include <algorithm>
 #include <climits>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -162,6 +163,10 @@ std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::p
     // Skip days still have a committed calendar day. Do not substitute the
     // previous expensive step, or sample Country on the UI thread later.
     frame->published_day = static_cast<int64_t>(report.get("day_index", _military_last_step_day));
+    // Two publications of D can differ after a boundary command. This process-local
+    // token also prevents a cached quote being reused after a session replacement.
+    static std::atomic<int64_t> next_publication{1};
+    frame->publication_id = next_publication.fetch_add(1, std::memory_order_relaxed);
     CountryEconomySnapshot initial;
     if (country_state) {
         frame->owner_slots = country_state->cell_country_slot;
@@ -642,6 +647,7 @@ struct MilitaryInspection {
         if (!published) return;
         row["published_day"] = published->published_day;
         row["published_revision"] = published->revision;
+        row["publication_id"] = published->publication_id;
     }
 };
 
@@ -654,6 +660,7 @@ static Array military_army_rows(const MilitaryInspection &inspection, int64_t co
 
 #include "world_ext_military_section_render_views.inc"
 
+#include "world_ext_military_section_peace_read.inc"
 #include "world_ext_military_section_public_queries.inc"
 
 // ===========================================================================

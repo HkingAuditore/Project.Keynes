@@ -7,7 +7,7 @@ extends SceneTree
 ##
 ## Two layers are covered:
 ##   1. MilitaryPeaceViewModel: war situation, cession candidates, term encoding,
-##      annex gate, price fallback — all without a live native runtime.
+##      annex gate, explicit mock quotes — all without a live native runtime.
 ##   2. MilitaryPeaceWindow: static tree, draft toggling, submit gating, map-cell
 ##      consumption, value-only refresh (node count never changes).
 ##
@@ -29,6 +29,16 @@ const CANDIDATES := [3, 4, 5]
 const ENEMY_OWNED := [3, 4, 5, 9, 10, 11, 15, 16, 17, 21, 22, 23]
 
 var _failures := PackedStringArray()
+
+
+class QuoteFacade extends RefCounted:
+	var reply := {"ok": true, "estimated": true, "price": 17.5, "willing": 23.0,
+		"gap_q16": 360448, "band": "high"}
+	var requests: Array = []
+
+	func evaluate_peace(war: int, country: int, terms: Array) -> Dictionary:
+		requests.append([war, country, terms.duplicate(true)])
+		return reply.duplicate(true)
 
 
 ## Stand-in for PlayerController's map-highlight API. The window only
@@ -59,6 +69,7 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	_check_terms_encoding()
 	_check_view_model()
+	_check_quote_contract()
 	await _check_launcher_card()
 	_check_controller_api()
 	await _check_window()
@@ -186,7 +197,8 @@ func _check_view_model() -> void:
 		int(picked_cession.get("checked", 0)) == 2
 		and (picked_cession.get("cells", PackedInt32Array()) as PackedInt32Array).size() == 2)
 	var terms: Dictionary = picked.get("terms", {})
-	_expect("ceded land is priced above zero even without the native evaluator",
+	_expect("offline cession uses the explicit mock quote, not the local floor",
+		terms.get("price") == 17.5 and
 		float(terms.get("price", 0.0)) >= 4.0 and bool(terms.get("estimated", false)))
 	_expect("picked land is sent as cede terms",
 		(terms.get("terms", []) as Array).size() == 2)
@@ -249,6 +261,96 @@ func _check_controller_api() -> void:
 
 
 # ── 5. window behaviour ──────────────────────────────────────────────────
+
+func _check_quote_contract() -> void:
+	var model := _fixture_model()
+	var vm := MilitaryViewModel.new()
+	var terms := [{"kind": "white"}]
+	model.military.facade = null
+	vm.configure(model)
+	var missing := vm.evaluate_peace(WAR_ID, 90, terms)
+	_expect("no evaluator cannot manufacture a white peace quote", not missing.ok and not missing.has("price"))
+	var facade := QuoteFacade.new()
+	model.military.facade = facade
+	var stamp := {"published_day": DAY, "published_revision": 5, "publication_id": 11}
+	model.military.snapshot.merge(stamp)
+	vm.configure(model)
+	_expect("legacy non-peace rows still match", vm.same_frame({"published_day": DAY, "published_revision": 5}))
+	_expect("same revision can refer to another publication", not vm.same_frame(stamp.merged({"publication_id": 10}, true)))
+	var ready := stamp.merged({"ok": true, "price": 0.0, "willing": 3.0, "gap_q16": 196608, "band": "high"})
+	for key in ["published_day", "published_revision", "publication_id", "price", "willing", "gap_q16", "band"]:
+		facade.reply = ready.duplicate()
+		facade.reply.erase(key)
+		var incomplete := vm.evaluate_peace(WAR_ID, 90, terms)
+		_expect("reject missing " + key, not incomplete.ok and not incomplete.has("price"))
+	for key in stamp:
+		facade.reply = ready.duplicate()
+		facade.reply[key] -= 1
+		_expect("reject older " + key, not vm.evaluate_peace(WAR_ID, 90, terms).ok)
+	facade.reply = ready
+	var valid := vm.evaluate_peace(WAR_ID, 90, terms)
+	_expect("a real zero is distinct from waiting", valid.ok and valid.get("price") == 0.0)
+	var peace = _peace_view_model_script.new()
+	peace.configure(model)
+	var draft := {"install": true, "install_amount": 300.0, "install_count": 4}
+	var quote: Dictionary = peace.poll_quote(WAR_ID, draft)
+	_expect("quote is bound to full installment terms", peace.quote_matches(quote, WAR_ID, draft)
+		and not peace.quote_matches(quote, WAR_ID, draft.merged({"install_count": 5}, true))
+		and not peace.quote_matches(quote, WAR_ID, draft.merged({"install_amount": 301.0}, true)))
+	_expect("another war cannot reuse a quote", not peace.quote_matches(quote, WAR_ID + 1, draft))
+	model.military.country_handle += 1
+	peace.configure(model)
+	_expect("another proposer cannot reuse a quote", not peace.quote_matches(quote, WAR_ID, draft))
+	facade.reply = stamp.merged({"ok": false, "pending": true, "reason": "peace_evaluation_pending"})
+	facade.reply.publication_id = 10
+	var stale: Dictionary = peace.poll_quote(WAR_ID, draft)
+	_expect("an obsolete pending row cannot start a poll", not stale.ok and not stale.get("pending", false))
+
+
+func _check_pending_window(window) -> void:
+	var model := _fixture_model()
+	var facade: QuoteFacade = model.military.facade
+	var stamp := {"published_day": DAY, "published_revision": 5, "publication_id": 11}
+	model.military.snapshot.merge(stamp)
+	facade.reply = stamp.merged({"ok": false, "pending": true, "reason": "peace_evaluation_pending"})
+	var sent := []
+	var record := func(payload: Dictionary) -> void: sent.append(payload)
+	window.submit_requested.connect(record)
+	window.open(WAR_ID, model)
+	var submit := window.get_node("%Submit") as Button
+	var price := window.get_node("%TermsPrice") as Label
+	window._on_submit()
+	_expect("pending has no fake zero or acceptance", submit.disabled and sent.is_empty()
+		and "评估中" in price.text and not "0" in price.text and window.get_node("%FooterReadout").text == ""
+		and not window.get_node("%FooterBand").visible and not window._refresh_timer.is_stopped())
+	window._on_row_toggled(CANDIDATES[0], true)
+	window._on_row_toggled(CANDIDATES[0], false)
+	window._on_row_toggled(CANDIDATES[1], true)
+	var before := facade.requests.size()
+	facade.reply = stamp.merged({"ok": true, "price": 17.5, "willing": 23.0, "gap_q16": 360448, "band": "high"})
+	window._refresh_timer.timeout.emit()
+	_expect("one poll quotes only the latest cell for this country and war", facade.requests.size() == before + 1
+		and facade.requests.back() == [WAR_ID, model.military.country_handle, [{"kind": "cede", "cell": CANDIDATES[1]}]]
+		and not submit.disabled and window._refresh_timer.is_stopped())
+	window._on_submit()
+	_expect("only the quoted draft is emitted", sent == [{"war_id": WAR_ID, "terms": window.draft_terms()}])
+	model.military.snapshot.publication_id = 12
+	window.refresh_model(model)
+	window._on_submit()
+	_expect("publication invalidates before coalesced repaint", submit.disabled and sent.size() == 1 and not "17" in price.text)
+	window._refresh_timer.timeout.emit()
+	_expect("previous publication cannot unlock submission", submit.disabled and window._refresh_timer.is_stopped())
+	window.submit_requested.disconnect(record)
+	facade.reply = {"ok": false, "pending": true, "reason": "peace_evaluation_pending",
+		"published_day": DAY, "published_revision": 5, "publication_id": 12}
+	window.open(WAR_ID, model)
+	before = facade.requests.size()
+	window._refresh_timer.timeout.emit()
+	_expect("still pending re-arms only one poll", facade.requests.size() == before + 1 and not window._refresh_timer.is_stopped())
+	window.close_panel()
+	window._refresh_timer.timeout.emit()
+	_expect("closed window stops polling", window._refresh_timer.is_stopped() and facade.requests.size() == before + 1)
+
 
 func _check_window() -> void:
 	var host := Control.new()
@@ -351,6 +453,7 @@ func _check_window() -> void:
 		(window.get_node("%Submit") as Button).disabled
 		and not String(window.call("debug_snapshot").get("submit_blocked", "")).is_empty())
 	window.close_panel()
+	_check_pending_window(window)
 	window.set_player_controller(null)
 	controller.free()
 	host.queue_free()
@@ -409,7 +512,7 @@ func _fixture_model() -> Dictionary:
 		"army_names": {},
 		"military": {
 			"available": true,
-			"facade": null,
+			"facade": QuoteFacade.new(),
 			"country_handle": 0x100000000,
 			"country_handles": {ENEMY_SLOT: 0x300000001},
 			"region_names": {3: "青阳", 4: "青阳", 5: "洛雁"},

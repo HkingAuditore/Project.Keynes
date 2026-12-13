@@ -354,6 +354,7 @@ void NativeSimulationHost::worker_main() {
                _state.load(std::memory_order_acquire) != RuntimeWorkerState::FAULTED) {
             if (_stop_requested.load(std::memory_order_acquire)) break;
 
+            service_peace_reads();
             service_economy_read_view();
             if (service_military_commands() || service_economy_boundary_requests() ||
                 service_era_reward_requests() || service_annual_presentations() ||
@@ -419,7 +420,7 @@ void NativeSimulationHost::worker_main() {
                     const bool blocked = awaiting_player;
                     const bool ready = _stop_requested.load(std::memory_order_acquire) ||
                         _save_requested.load(std::memory_order_acquire) ||
-                        player_requests_pending_locked() ||
+                        _peace_read_pending || player_requests_pending_locked() ||
                         (_economy_read_view_requested && !retained_day_pending) ||
                         (!blocked && (climate_driven ?
                             daily_work_ready() :
@@ -463,7 +464,7 @@ void NativeSimulationHost::worker_main() {
                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                         std::chrono::duration<double>(seconds_until_day)), [&] {
                     return _stop_requested.load(std::memory_order_acquire) ||
-                        player_requests_pending_locked() || _save_requested.load(std::memory_order_acquire) ||
+                        _peace_read_pending || player_requests_pending_locked() || _save_requested.load(std::memory_order_acquire) ||
                         (_economy_read_view_requested && !retained_day_pending) ||
                         _paused.load(std::memory_order_acquire) ||
                         _speed_days_per_second.load(std::memory_order_acquire) != speed;
@@ -498,6 +499,8 @@ void NativeSimulationHost::worker_main() {
     {
         std::lock_guard<std::mutex> control(_control_mutex);
         _military_commands.clear();
+        _peace_reads.clear();
+        _peace_read_pending = false;
         _economy_boundary_requests.clear();
         _colonization_read_results.clear();
         _colonization_quotes_ready = false;

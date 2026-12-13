@@ -467,35 +467,3 @@ static func _owner_label(owner: MilitaryViewModel, cell: int, owners: PackedInt3
 	if owners.is_empty() or cell < 0 or cell >= owners.size() or int(owners[cell]) < 0:
 		return ""
 	return owner.country_name(int(owners[cell]))
-
-
-## Preview of a peace draft. The native evaluator is authoritative; the local
-## estimate is only used when the facade is absent (tests, old saves).
-static func evaluate_peace(owner: MilitaryViewModel, war_id: int, war_score: float, terms: Array) -> Dictionary:
-	if terms.is_empty():
-		return {"ok": true, "price": 0.0, "band": -1}
-	if owner._facade != null and owner._facade.has_method("evaluate_peace"):
-		var result = owner._facade.call("evaluate_peace", war_id, owner._country_handle, terms)
-		if owner.snapshot().has("published_day") and (not result is Dictionary or not owner.same_frame(result) or not result.has("price")):
-			return {"ok": false, "reason": "战况已更新，请刷新议和条件。", "band": -1}
-		if result is Dictionary and result.has("price"):
-			var band := ["low", "mid", "high"].find(String(result.get("band", "low")))
-			return {"ok": bool(result.get("ok", false)), "price": float(result.price),
-				"band": maxi(band, 0), "reason": String(result.get("reason", ""))}
-	var price := 0.0
-	for term_value in terms:
-		var term := MilitaryViewModel._as_dict(term_value)
-		match String(term.get("kind", "")):
-			"annex":
-				price += 100.0
-			"lump_sum":
-				price += float(term.get("amount", 0.0)) / 2000.0
-			"installments":
-				price += float(term.get("amount", 0.0)) * float(term.get("n", 0)) / 2600.0
-			"ceding":
-				price += float(term.get("n", 0)) * 2.0
-	var available := maxf(0.0, war_score)
-	var band := 0
-	if available > 0.0:
-		band = 2 if price <= available * 0.6 else (1 if price <= available else 0)
-	return {"ok": true, "price": price, "band": band}

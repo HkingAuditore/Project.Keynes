@@ -69,6 +69,7 @@ struct RuntimeMilitaryFrame {
     int64_t last_step_day = -1;
     int64_t executor_day = -1;
     int64_t published_day = -1;
+    int64_t publication_id = 0; // Display identity only; never serialized or hashed.
     std::vector<int32_t> owner_slots;
     int64_t sequence = 0;
     int64_t pending_intents = 0;

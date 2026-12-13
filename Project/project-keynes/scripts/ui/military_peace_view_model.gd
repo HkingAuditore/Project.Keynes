@@ -20,9 +20,6 @@ class_name MilitaryPeaceViewModel
 
 const MilitaryViewModelScript = preload("res://scripts/ui/military_view_model.gd")
 
-const Q16 := 65536.0
-## Same order as the bridge's `band` strings (world_ext_military.cpp).
-const BAND_NAMES: Array[String] = ["low", "mid", "high"]
 ## The list is one self-drawn control; past this the map is the only practical
 ## way to pick a cell, so the list truncates and says how many are left.
 const MAX_LIST_CELLS := 256
@@ -54,8 +51,7 @@ func reason() -> String:
 	return text if not text.is_empty() else "军事数据暂不可用"
 
 
-## A fresh draft is a white peace: it is the only term that can never be
-## rejected for price, so the window opens with a valid, submittable deal.
+## Even the initial white peace must wait for a published quote.
 static func empty_draft() -> Dictionary:
 	return {
 		"white": true,
@@ -314,49 +310,18 @@ func _kpis(card: Dictionary, cession: Dictionary, enemy_owned: int, front_count:
 	]
 
 
-## Native evaluator is authoritative; the local estimate only runs when the
-## facade is absent (fixtures, an old bridge) and is flagged as such.
+## Poll only the draft; war cards and cession rows do not change while waiting.
+func poll_quote(war_id: int, draft: Dictionary) -> Dictionary:
+	return _evaluate(war_id, 0.0, peace_terms(draft))
+
+
+func quote_matches(quote: Dictionary, war_id: int, draft: Dictionary) -> bool:
+	return (available() and _vm.facade() != null and not _war_row(war_id).is_empty()
+		and quote.get("war_id") == war_id and quote.get("country_handle") == _vm.country_handle()
+		and _vm.peace_frame_matches(quote) and quote.get("terms") == peace_terms(draft))
+
+
 func _evaluate(war_id: int, war_score: float, terms: Array) -> Dictionary:
-	var facade = _vm.facade()
-	if facade != null and facade.has_method("evaluate_peace"):
-		var native = facade.call("evaluate_peace", war_id, _vm.country_handle(), terms)
-		if _vm.snapshot().has("published_day") and (not native is Dictionary or not _vm.same_frame(native)
-				or not bool(native.get("ok", false))):
-			return {"ok": false, "reason": "当前战况下无法评估，请刷新议和条件。", "band": -1}
-		if native is Dictionary and bool((native as Dictionary).get("ok", false)):
-			var data: Dictionary = native
-			var band := BAND_NAMES.find(String(data.get("band", "low")))
-			return {
-				"ok": true,
-				"estimated": false,
-				"price": float(data.get("price", 0.0)),
-				"willing": float(data.get("willing", 0.0)),
-				"gap": float(int(data.get("gap_q16", 0))) / Q16,
-				"band": maxi(band, 0),
-				"reason": String(data.get("reason", "")),
-				"terms": terms,
-				"count": terms.size(),
-			}
-	var local: Dictionary = _vm.evaluate_peace(war_id, war_score, terms)
-	var price := float(local.get("price", 0.0))
-	# The local fallback predates the cede term and prices `ceding` bundles by
-	# count; a ceded cell is at least `max(2, cell_value)` points in the native
-	# table, so the floor is added here instead of showing a free land grab.
-	for term_value in terms:
-		if String((term_value as Dictionary).get("kind", "")) == "cede":
-			price += 2.0
-	var available := maxf(0.0, war_score)
-	var band := 0
-	if available > 0.0:
-		band = 2 if price <= available * 0.6 else (1 if price <= available else 0)
-	return {
-		"ok": bool(local.get("ok", true)),
-		"estimated": true,
-		"price": price,
-		"willing": -1.0,
-		"gap": 0.0,
-		"band": band,
-		"reason": String(local.get("reason", "")),
-		"terms": terms,
-		"count": terms.size(),
-	}
+	if terms.is_empty():
+		return {"ok": false, "band": -1, "reason": "先勾选条款（白和平也是一份和约）。"}
+	return _vm.evaluate_peace(war_id, war_score, terms)

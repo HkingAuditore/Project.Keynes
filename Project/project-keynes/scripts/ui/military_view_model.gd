@@ -218,6 +218,8 @@ func published_day() -> int:
 
 
 func same_frame(row: Dictionary) -> bool:
+	if _snapshot.has("publication_id") and row.has("publication_id") and _snapshot.publication_id != row.publication_id:
+		return false
 	if not _snapshot.has("published_day"):
 		return true # Offline fixture without a publication clock.
 	return row.get("published_day") == _day and row.get("published_revision") == _snapshot.get("published_revision")
@@ -673,8 +675,52 @@ func _owner_label(cell: int, owners: PackedInt32Array) -> String:
 	return ConflictProjection._owner_label(self, cell, owners)
 
 
-func evaluate_peace(war_id: int, war_score: float, terms: Array) -> Dictionary:
-	return ConflictProjection.evaluate_peace(self, war_id, war_score, terms)
+## Unlike legacy projections, a published peace quote needs the entire stamp.
+func peace_frame_matches(row: Dictionary) -> bool:
+	var published := session_bound()
+	for key in ["published_day", "published_revision", "publication_id"]:
+		if _snapshot.has(key) or row.has(key):
+			published = true
+	if not published:
+		return true # Unclocked offline fixture with an explicit evaluator.
+	for key in ["published_day", "published_revision", "publication_id"]:
+		if not _snapshot.get(key) is int or row.get(key) != _snapshot[key]:
+			return false
+	return same_frame(row)
+
+
+func evaluate_peace(war_id: int, _war_score: float, terms: Array) -> Dictionary:
+	var unavailable := {"ok": false, "reason": "当前战况下无法评估，请刷新议和条件。", "band": -1}
+	if terms.is_empty() or _facade == null or not _facade.has_method("evaluate_peace"):
+		return unavailable
+	var reply = _facade.call("evaluate_peace", war_id, _country_handle, terms)
+	if not reply is Dictionary or not peace_frame_matches(reply):
+		return unavailable
+	var quote := {"war_id": war_id, "country_handle": _country_handle, "terms": terms.duplicate(true),
+		"count": terms.size(), "ok": false, "band": -1}
+	for key in ["published_day", "published_revision", "publication_id"]:
+		if reply.has(key):
+			quote[key] = reply[key]
+	if reply.get("pending", false):
+		if reply.get("ok") != false or reply.get("reason") != "peace_evaluation_pending":
+			return unavailable
+		quote.pending = true
+		quote.reason = reply.reason
+		return quote
+	var band := ["low", "mid", "high"].find(reply.get("band"))
+	if reply.get("ok") != true or band < 0 or not reply.get("gap_q16") is int:
+		return unavailable
+	for key in ["price", "willing"]:
+		if typeof(reply.get(key)) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(float(reply[key])):
+			return unavailable
+	quote.ok = true
+	quote.band = band
+	quote.price = float(reply.price)
+	quote.willing = float(reply.willing)
+	quote.gap = _raw_q16(reply.gap_q16)
+	quote.reason = String(reply.get("reason", ""))
+	quote.estimated = not _snapshot.has("published_day") and bool(reply.get("estimated", false))
+	return quote
 
 
 # ── naming ───────────────────────────────────────────────────────────────

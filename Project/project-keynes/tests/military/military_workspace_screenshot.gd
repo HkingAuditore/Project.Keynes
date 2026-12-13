@@ -117,6 +117,9 @@ func _capture_settlement(workspace: Control, path: String) -> void:
 			"front_edge_wars", "front_edge_ids", "negotiation"]:
 		snap[key].clear()
 	snap.wars_active = 0
+	snap.declarations.rows[0].war = false
+	snap.declarations.rows[0].can_declare = true
+	snap.declarations.rows[0].reason = ""
 	for group in snap.corps: group.front_id = 0
 	var latest := {"war_id": 2, "enemy_slot": 3, "end_day": 24, "days": 11, "losses": 0, "joined": 2,
 		"spending": 442415, "consumed": 17846, "gained": 0, "lost": 0, "cash_in": 0, "cash_out": 0,
@@ -463,7 +466,8 @@ func _check_names(workspace: Control) -> void:
 		_failures.append("country name slot 3 = '%s'" % enemy)
 	workspace.call("set_selected_army", 0)
 	var targets: Array = vm.call("declare_candidates")
-	if targets.size() != 1 or int(targets[0].handle) != 0x300000001:
+	if targets.size() != 1 or int(targets[0].handle) != 0x300000003 or targets[0].slot != 3 \
+			or targets[0].can_declare or targets[0].reason_code != "war_already_active" or targets[0].reason != "正在交战":
 		_failures.append("declare candidates = %s" % [targets])
 	if not targets.is_empty() and String(targets[0].name) != "CHIYUAN":
 		_failures.append("declare candidate name = '%s'" % String(targets[0].name))
@@ -603,7 +607,7 @@ static func fixture_model() -> Dictionary:
 			"available": true,
 			"facade": null,
 			"country_handle": 0x100000000,
-			"country_handles": {3: 0x300000001},
+			"country_handles": {3: 0x300000003},
 			"region_names": {1460: "QINGYANG", 1452: "LUOYAN",
 				1466: "QINGYANG"},
 			"cell_owners": {"owners": PackedInt32Array([
@@ -697,6 +701,13 @@ static func session_model(session) -> Dictionary:
 	snap.wars[0].merge({"aim": 3, "aim_value": 2000, "aim_progress_bp": 6300,
 		"aim_obsolete": false, "recommended_front": 31})
 	snap.published_day = model.current_day
+	snap.published_revision = 1
+	snap.declarations = {
+		"country": snap.country, "published_day": snap.published_day, "published_revision": snap.published_revision,
+		"rows": [{"slot": 3, "handle": model.military.country_handles[3], "capital_cell": -1,
+			"cells": 16, "adjoining": true, "war": true, "truce_until": -1,
+			"can_declare": false, "reason": "war_already_active"}],
+	}
 	snap.war_events = session.controller().military_events_probe()
 	snap.war_events.reverse()
 	for event in snap.war_events:
