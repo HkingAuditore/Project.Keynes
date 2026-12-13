@@ -139,6 +139,7 @@ public:
     // A query cannot invalidate anything, so unlike the writers this does not
     // consult or advance the authority epoch: a mid-call flip only makes the
     // answer one tick stale, and the next reconcile overwrites it.
+    bool instance_applied(int64_t id, uint32_t generation) const noexcept;
     bool instance_exists(int64_t instance_id, uint32_t generation, bool &exists,
                          std::string &error);
     // The other half of the same question: has this instance fired yet?

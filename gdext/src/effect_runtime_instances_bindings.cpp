@@ -157,6 +157,14 @@ bool EffectRuntime::upsert_instance_pod(int64_t instance_id,
     return true;
 }
 
+bool EffectRuntime::instance_applied_pod(int64_t id, uint32_t generation) const noexcept {
+    const int32_t index = instance_index_for_id(id);
+    if (index < 0 || static_cast<size_t>(index) >= _instances.size()) return false;
+    const Instance &row = _instances[static_cast<size_t>(index)];
+    return row.generation == generation && row.active && row.effect_applied &&
+        row.applied_stack_count > 0;
+}
+
 bool EffectRuntime::has_instance_pod(int64_t instance_id, uint32_t generation) const {
     const int32_t index = instance_index_for_id(instance_id);
     return index >= 0 && index < static_cast<int32_t>(_instances.size()) &&

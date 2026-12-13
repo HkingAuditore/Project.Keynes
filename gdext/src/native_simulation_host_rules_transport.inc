@@ -144,6 +144,7 @@
     // Reads the same committed snapshot ensure_effect_pod_technology_instance
     // reads, plus the pending upsert queue; it is a query only and never mutates
     // the authority.
+    bool effect_pod_instance_applied(int64_t id, uint32_t generation) const noexcept;
     bool effect_pod_instance_exists(int64_t instance_id,
                                     uint32_t generation) const;
     bool effect_pod_instance_fire_acked(int64_t instance_id,

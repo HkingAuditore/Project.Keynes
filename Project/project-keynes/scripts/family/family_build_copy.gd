@@ -107,6 +107,12 @@ static func search_terms(key: String) -> String:
 
 # Both national and dispatch search describe the published source branch.
 # Never attribute an origin's cooperation or current stack to the destination.
+static func has_active(build: Dictionary) -> bool:
+	if not build.get("applied_keys", []).is_empty(): return true
+	for rule: Dictionary in build.get("rows", []):
+		if not rule.get("projected", false) and (rule.get("stacks", 0) > 0 or rule.get("bonus_bp", 0) > 0): return true
+	return false
+
 static func branch_terms(row: Dictionary) -> String:
 	var words := PackedStringArray([row.name, row.city, " ".join(row.names), " ".join(row.trait_names)])
 	for key in row.effect_keys:
@@ -117,7 +123,7 @@ static func branch_terms(row: Dictionary) -> String:
 	for rule: Dictionary in row.build.rows:
 		words.append(rule.combo)
 		words.append("有协作来源" if rule.provider else "尚缺协作")
-		if rule.get("stacks", 0) > 0 or rule.get("bonus_bp", 0) > 0: words.append("增益生效中")
+	if has_active(row.build): words.append("效果生效中 增益生效中")
 	return " ".join(words).to_lower()
 
 
@@ -235,4 +241,6 @@ static func build_lines(build: Dictionary) -> PackedStringArray:
 		elif int(row.get("bonus_bp", 0)) > 0:
 			line += " · 农业 +%s%%" % (_percent(row.bonus_bp))
 		lines.append(line)
+	var applied: PackedStringArray = build.get("applied_names", PackedStringArray())
+	if not applied.is_empty(): lines.append("已生效 · " + "、".join(applied))
 	return lines

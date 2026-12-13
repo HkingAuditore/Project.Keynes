@@ -257,6 +257,7 @@ func read_registry() -> void:
 		return
 	set_process(int(view.get("read_view_day", view.day)) < expected_day)
 	if view.country_handle != country or view.day < monitor.day: return
+	if view.day == monitor.day and int(view.get("read_view_serial", 0)) < monitor.serial: return
 	if view.day != last_view.get("day", -2) or view.get("read_view_serial") != last_view.get("read_view_serial"):
 		registry_updated.emit(view)
 	last_view = view

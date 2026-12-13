@@ -122,6 +122,19 @@ bool NativeSimulationHost::ensure_effect_pod_technology_instance(
     return true;
 }
 
+bool NativeSimulationHost::effect_pod_instance_applied(
+        int64_t id, uint32_t generation) const noexcept {
+    if (!_effect_pod_configured || id <= 0 || generation == 0) return false;
+    // The snapshot preserves instance order. Validate the indexed identity
+    // against the committed row, never pending upserts or the working plan.
+    const auto &rows = _effect_pod_authority.snapshot().instances;
+    const int32_t index = _effect_pod_authority.instance_index_for_id(id);
+    if (index < 0 || static_cast<size_t>(index) >= rows.size()) return false;
+    const auto &row = rows[static_cast<size_t>(index)];
+    return row.instance_id == id && row.generation == generation && row.active &&
+        row.effect_applied && row.applied_stack_count > 0;
+}
+
 bool NativeSimulationHost::effect_pod_instance_exists(int64_t instance_id,
                                                      uint32_t generation) const {
     if (!_effect_pod_configured || instance_id == 0 || generation == 0)

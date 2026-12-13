@@ -2,12 +2,14 @@ extends RefCounted
 ## Diff only complete, monotonic observations. Opening a book is not a simulation event.
 var country := 0
 var day := -2
+var serial := -1
 var observed := {}
 var first_seen := {}
 
 func clear() -> void:
 	country = 0
 	day = -2
+	serial = -1
 	observed.clear()
 	first_seen.clear()
 
@@ -15,12 +17,24 @@ func observe(view: Dictionary, pinned: Dictionary) -> Array[String]:
 	var news: Array[String] = []
 	if not view.get("ok", false) or view.get("country_handle", 0) == 0: return news
 	if country != view.country_handle: clear()
-	if view.day <= day: return news
+	var incoming := int(view.get("read_view_serial", 0))
+	if view.day < day or (view.day == day and incoming <= serial): return news
+	serial = incoming
 	var baseline := country == 0
 	country = view.country_handle
 	day = view.day
 	var current := {}
 	for branch: Dictionary in view.branches:
+		var keys = branch.build.get("applied_keys", [])
+		var names = branch.build.get("applied_names", [])
+		var newly_active := PackedStringArray()
+		for i in keys.size():
+			var token := "%d/%d/ack/%s" % [branch.stable_id, branch.branch_id, keys[i]]
+			if first_seen.has(token): continue
+			first_seen[token] = true
+			if not baseline and pinned.has(branch.stable_id) and i < names.size(): newly_active.append(names[i])
+		if not newly_active.is_empty():
+			news.append("第%d日 · %s · %s · 已生效：%s" % [day, branch.name, branch.city, "、".join(newly_active)])
 		for row: Dictionary in branch.build.rows:
 			var key := "%d/%d/%s" % [branch.stable_id, branch.branch_id, row.rule_id]
 			var linked: bool = row.provider != 0

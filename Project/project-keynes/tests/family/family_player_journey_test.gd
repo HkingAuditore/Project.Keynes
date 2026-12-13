@@ -342,3 +342,11 @@ func reload_house(flow: Node) -> void:
 	while board.last_view.get("day", -1) < start_day + 5 and Time.get_ticks_msec() < deadline: await process_frame
 	clock.pause(true)
 	check(board.last_view.get("day", -1) >= start_day + 5, "restored worker commits five more economic days")
+	var current: Dictionary = board.registry.rows[0]
+	check(current.build.get("applied_keys", []).has("family.effect.hedonism"), "executor publishes acknowledged London effect after reload")
+	check(board.registry.controls[0].progress.text.contains("已生效 · 享乐主义"), "registry identifies the active effect by name")
+	board.registry.state.select(3)
+	board.registry.reset_filter(0)
+	check(board.registry.filtered.size() == 1 and board.registry.filtered[0].stable_id == restored.stable_id,
+		"active filter includes the unpromoted London house without combo stacks")
+	await capture("06-active")

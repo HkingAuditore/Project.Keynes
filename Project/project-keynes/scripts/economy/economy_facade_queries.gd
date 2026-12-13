@@ -224,6 +224,14 @@ static func building_cell_snapshot(host, cell_idx: int) -> Dictionary:
 ## All are catalog-wide columns, so they are read once instead of per cell.
 
 
+# Only decorate a private copy. Acknowledgement belongs to Effect, not
+# the catalog: names, strength and presence do not establish activation.
+static func _decorate_applied(host, row: Dictionary) -> void:
+	if not row.get("build", {}).has("applied_keys"): return
+	var build: Dictionary = row.build.duplicate()
+	build.applied_names = EconomyFacadeDisplayScript.mapped_effect_names(build.applied_keys, host._family_effect_displays)
+	row.build = build
+
 static func country_family_registry(host, country_handle: int) -> Dictionary:
 	if not host._configured or country_handle == 0:
 		return {"ok": false, "reason":"family_registry_country_unavailable"}
@@ -239,6 +247,7 @@ static func country_family_registry(host, country_handle: int) -> Dictionary:
 	var cities := EconomyFacadeDisplayScript.settlement_name_lookup(host)
 	for item: Dictionary in view.branches:
 		var row := item.duplicate()
+		_decorate_applied(host, row)
 		origins.append(row.origin)
 		cultures.append(row.culture)
 		surnames.append(row.surname)
@@ -418,6 +427,8 @@ static func get_family_branch_effects(host, family_handle: int, cell_idx: int) -
 		family_handle, cell_idx)
 	if not bool(snapshot.get("ok", false)):
 		return snapshot
+	snapshot = snapshot.duplicate()
+	_decorate_applied(host, snapshot)
 	var modifier_keys: PackedStringArray = snapshot.get(
 		"modifier_definition_keys", PackedStringArray())
 	snapshot["modifier_display_names"] = EconomyFacadeDisplayScript.mapped_effect_names(

@@ -1,4 +1,5 @@
 #include "effect_instance_forwarder.h"
+#include "effect_api.h"
 
 #include "effect_runtime.h"
 #include "effect_declarative_validation.h"
@@ -548,6 +549,19 @@ bool EffectInstanceForwarder::set_metric(int64_t instance_id, uint32_t generatio
         return false;
     }
     return true;
+}
+
+bool effect_api::applied(const EffectRuntime *legacy, const EffectInstanceForwarder *route,
+                         int64_t id, uint32_t generation) noexcept {
+    if (id <= 0 || generation == 0) return false;
+    if (route && route->attached()) return route->instance_applied(id, generation);
+    return legacy && legacy->instance_applied_pod(id, generation);
+}
+
+bool EffectInstanceForwarder::instance_applied(int64_t id, uint32_t generation) const noexcept {
+    if (worker_authoritative())
+        return _host && _host->effect_pod_instance_applied(id, generation);
+    return _effect && _effect->instance_applied_pod(id, generation);
 }
 
 bool EffectInstanceForwarder::instance_exists(int64_t instance_id,

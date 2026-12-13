@@ -171,6 +171,7 @@
                              uint64_t target_handle, uint32_t target_generation,
                              int32_t level, int64_t next_due_day, bool active,
                              std::string &error);
+    bool instance_applied_pod(int64_t id, uint32_t generation) const noexcept;
     bool has_instance_pod(int64_t instance_id, uint32_t generation) const;
     bool family_effect_metadata_pod(const std::string &program_key,
                                     FamilyEffectMetadataPod &out) const;

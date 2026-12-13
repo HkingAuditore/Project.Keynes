@@ -30,6 +30,7 @@ var _is_quote := false
 var _overlay := 0
 var _locations := {}
 var _registry_day := -2
+var _registry_serial := -1
 var _registry_country := 0
 var _registry_rows: Array = []
 var _placement := {}
@@ -45,17 +46,20 @@ func set_family_overlay(context: Dictionary) -> void:
 func publish_registry(view: Dictionary) -> void:
 	if view.is_empty():
 		_registry_day = -2
+		_registry_serial = -1
 		_registry_country = 0
 		_registry_rows = []
 		_placement.clear()
 	elif not view.get("ok", false) or view.get("country_handle", 0) == 0:
 		return
-	elif view.country_handle == _registry_country and view.day < _registry_day:
+	elif view.country_handle == _registry_country and (view.day < _registry_day or (
+		view.day == _registry_day and int(view.get("read_view_serial", 0)) < _registry_serial)):
 		return
 	else:
 		if _registry_country != 0 and view.country_handle != _registry_country: _placement.clear()
 		_registry_country = view.country_handle
 		_registry_day = view.day
+		_registry_serial = int(view.get("read_view_serial", 0))
 		_registry_rows = view.branches
 	_refresh_locations()
 

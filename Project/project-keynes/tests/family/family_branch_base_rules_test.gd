@@ -21,6 +21,14 @@ func _run_all() -> void:
 		var fx: Dictionary = ext.get_family_branch_effects(h, 0)
 		var keys := PackedStringArray(["family.effect." + key])
 		_expect(key + " bound before first promotion", fx.prestige_level == 0 and fx.effect_definition_keys.has(keys[0]))
+		var country := int(ext.get_country_cell_summary(0).get("country_handle", 0))
+		var registry: Dictionary = ext.get_country_family_registry(country)
+		var observed := false
+		for branch: Dictionary in registry.get("branches", []):
+			if branch.cell == 0 and branch.family_handle == h:
+				observed = branch.build.get("applied_keys", []).has(keys[0])
+		_expect(key + " acknowledged in registry and branch before promotion", observed
+			and fx.build.get("applied_keys", []).has(keys[0]))
 		for row: Array in Calibrated.EXPECTED[key]:
 			var stat: Dictionary = ext.explain_modifier_stat(2, 0, 0, row[1], 1.0)
 			var bp := (float(stat.get("effective_value", 1.0)) - 1.0) * 10000.0

@@ -87,7 +87,7 @@ func _watch_frame() -> void:
 func bind(host) -> void:
 	panel = host
 	panel.visibility_changed.connect(_watch_frame)
-	panel._search.tooltip_text = "按出发分支搜索城市、家族、家风、效果或方向，空格组合条件。\n可输入：可派遣、有协作来源、尚缺协作、增益生效中。\n可派人数不代表路线获准；目的地条件以选中后的报价为准。"
+	panel._search.tooltip_text = "按出发分支搜索城市、家族、家风、效果或方向，空格组合条件。\n可输入：可派遣、有协作来源、尚缺协作、效果生效中。\n可派人数不代表路线获准；目的地条件以选中后的报价为准。"
 	panel.get_node("%PreviewHouseCrest").custom_minimum_size = Vector2(32, 32)
 	set_process(false)
 	add_child(_hover_timer)

@@ -80,8 +80,11 @@ func _run_all() -> void:
 		var expected: int = Calibration.EXPECTED.valley_farm[0][2][maxi(1, valley.prestige_level) - 1]
 		if day == 95: source_dry = _agriculture_bp(ext, 1)
 		_expect("water listeners remain live %d" % day, canal.effect_present.count(1) == 2)
+		_expect("day %d local valley application" % day, valley.build.get("applied_keys", []).has("family.effect.valley_farm"))
 		var water: int = Calibration.EXPECTED.shared_water[0][2][canal.prestige_level - 1]
 		var active := day in [96, 97, 99, 100]
+		_expect("day %d water ACK is not binding presence or a historical fire" % day,
+			canal.build.has("applied_keys") and canal.build.applied_keys.count("family.effect.shared_water") == int(active))
 		var factor := 1.0 + (water / 10000.0 if active else 0.0)
 		# The two ordinary city modifiers multiply. The separate sector bonus
 		# is event-only, even when tier IV water lasts through the next day.

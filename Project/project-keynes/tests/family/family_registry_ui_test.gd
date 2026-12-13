@@ -30,6 +30,24 @@ func run() -> void:
 	var news := monitor.observe(snapshot, {})
 	check(news.size() == 1 and news[0].contains("拓荒反哺") and not news[0].contains("同乡远拓"),
 		"a stack alone cannot establish a cooperative departure")
+	snapshot.day = 3
+	snapshot.read_view_serial = 12
+	monitor.observe(snapshot, {1:true})
+	var status: Dictionary = snapshot.branches[0].build
+	status.applied_keys = PackedStringArray(["family.effect.shared_water"])
+	status.applied_names = PackedStringArray(["共用水利"])
+	snapshot.read_view_serial = 13
+	news = monitor.observe(snapshot, {1:true})
+	check(news.size() == 1 and news[0].contains("共用水利"), "new same-day acknowledgement notifies pinned family")
+	check(monitor.observe(snapshot, {1:true}).is_empty(), "duplicate publication stays quiet")
+	snapshot.day = 4
+	status.applied_keys = []
+	monitor.observe(snapshot, {1:true})
+	snapshot.day = 5
+	status.applied_keys = ["family.effect.shared_water"]
+	check(monitor.observe(snapshot, {1:true}).is_empty(), "rain cycles do not spam the HUD")
+	monitor.clear()
+	check(monitor.observe(snapshot, {1:true}).is_empty(), "restored acknowledgement is a baseline")
 	var board: BoardScript = Board.instantiate()
 	root.add_child(board)
 	board.hud = self
@@ -53,6 +71,14 @@ func run() -> void:
 	check(book.filtered.size() == 14 and board.history.is_empty(), "first observation silent and complete")
 	check(book.controls[0].abilities.text.contains("15次") and book.controls[0].abilities.text.contains("3%"), "register compares active terms inline")
 	check(book.controls[2].abilities.text.contains("威望Ⅰ解锁") and book.controls[2].abilities.text.contains("3%"), "register keeps prospective terms distinct")
+	var acknowledged: Dictionary = view.branches[3].duplicate(true)
+	acknowledged.effect_keys = PackedStringArray(["family.effect.hedonism", "family.effect.shared_water"])
+	acknowledged.names = PackedStringArray(["享乐主义", "共用水利"])
+	acknowledged.build = {"rows":[], "applied_keys":PackedStringArray(["family.effect.hedonism"])}
+	book.state.select(3)
+	check(book.accepts(acknowledged, "增益生效中") and not book.accepts(view.branches[3], ""),
+		"active search uses acknowledged modifiers, not ownership or displayed magnitudes")
+	book.state.select(0)
 	book.next.pressed.emit()
 	check(book.page == 1, "paged without rebuilding entire country")
 	book.query.text = "孟氏 河内 商路织造 制造世家 到货 工业 转化"
@@ -104,17 +130,37 @@ func run() -> void:
 		layer.call("publish_registry", view)
 		check(layer._locations.size() == 1 and layer._locations.has(1), "only selected domestic family visible")
 		var later := view.duplicate(true)
+		later.read_view_serial = 14
 		later.day = 4
 		later.branches.remove_at(1)
 		layer.call("publish_registry", later)
 		layer.call("publish_registry", view)
 		check(layer._locations.is_empty(), "lost branch removed and older view rejected")
+		var old := view.duplicate(true)
+		old.day = 4
+		old.read_view_serial = 13
+		layer.publish_registry(old)
+		check(layer._locations.is_empty(), "late same-day map cannot resurrect a retired branch")
 	layer.free()
 	board.refresh(4)
 	check(board.is_processing(), "registry waits for the actual committed day")
 	view.day = 4
 	board.refresh()
 	check(not board.is_processing(), "registry stops polling on a current frame")
+	view.read_view_serial = 14
+	var fresh := view.duplicate(true)
+	board.read_registry()
+	book.present(fresh, board.pins, board.history)
+	check(book.day == 4 and book.rows[0].prestige == 3, "reopened registry consumes current view before delayed response")
+	view = fresh.duplicate(true)
+	view.read_view_serial = 13
+	view.branches[0].prestige = 1
+	board.read_registry()
+	book.present(view, board.pins, board.history)
+	check(board.last_view.read_view_serial == 14 and board.pins[1].level == 3, "delayed same-day registry cannot replace pin or map input")
+	check(book.rows[0].prestige == 3, "delayed same-day registry cannot replace visible rows")
+	view = fresh
+	active = view.branches[1].build.rows[0]
 	var stale: Dictionary = view.branches[1].duplicate(true)
 	stale.stable_id += 1
 	dispatched.clear()

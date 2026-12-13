@@ -1,5 +1,6 @@
 #include "economy_runtime.h"
 #include "economy_host_port.h"
+#include "effect_api.h"
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <algorithm>
 #include <unordered_map>
@@ -310,6 +311,26 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
     const bool plain = size_t(cell) < _building_terrain.size() && _building_terrain[cell] == floodplain;
     add(valley, "联渠共耕", irrigation, -1, 0, 1, (irrigation ? _build_policy.water_bp : 0) +
         (eligible && plain && build_trait(h, "i030_floodplain") ? _build_policy.valley_bp : 0));
+    // A projected placement has no committed effects. For a real branch,
+    // collapse fan-out by program without disclosing target identities.
+    godot::PackedStringArray applied;
+    if (branch >= 0) {
+        const auto ids = _family_effect_instances_by_branch.find(family_influences().handle_for_index(branch));
+        if (ids != _family_effect_instances_by_branch.end()) {
+            for (const int64_t id : ids->second) {
+                const auto idx = _family_effect_binding_by_instance.find(id);
+                if (idx == _family_effect_binding_by_instance.end()) continue;
+                const auto &binding = _family_effect_bindings[idx->second];
+                // Stack contributions already have dedicated rows above.
+                if (binding.definition_key == trade || binding.definition_key == tribute ||
+                    !effect_api::applied(_effect_runtime, _effect_forwarder, id, binding.generation)) continue;
+                const auto key = godot::String::utf8(binding.definition_key.c_str());
+                if (!applied.has(key)) applied.push_back(key);
+            }
+        }
+        applied.sort();
+        result["applied_keys"] = applied;
+    }
     result["rows"] = rows;
     return result;
 }

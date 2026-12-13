@@ -22,6 +22,7 @@ var controls: Array[Dictionary] = []
 var pinned := {}
 var page := 0
 var day := -1
+var serial := -1
 var _version := ""
 
 func paper(fill: Color, border: Color, margin: int) -> StyleBoxFlat:
@@ -72,7 +73,8 @@ func _ready() -> void:
 	query.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	direction.add_item("全部方向")
 	for text in Copy.THEMES: direction.add_item(text)
-	for text in ["全部分支", "可派遣", "有协作来源", "增益生效中", "尚缺协作", "已钉选"]: state.add_item(text)
+	for text in ["全部分支", "可派遣", "有协作来源", "效果生效中", "尚缺协作", "已钉选"]: state.add_item(text)
+	state.tooltip_text = "效果生效中：已确认施加的持续修正、当前叠层或农业额外加成。单次事件不计入。"
 	query.text_changed.connect(reset_filter)
 	direction.item_selected.connect(reset_filter)
 	state.item_selected.connect(reset_filter)
@@ -146,6 +148,7 @@ func _purge_rows() -> void:
 func reset_world() -> void:
 	hide()
 	day = -1
+	serial = -1
 	_version = ""
 	rows.clear()
 	_purge_rows()
@@ -164,6 +167,9 @@ func show_book() -> void:
 
 func present(view: Dictionary, pins: Dictionary, notes: Array[String]) -> void:
 	if not view.get("ok", false) or int(view.day) < day: return
+	var incoming := int(view.get("read_view_serial", 0))
+	if view.day == day and incoming < serial: return
+	serial = incoming
 	pinned = pins
 	history.text = "最近记录 · " + notes[0] if not notes.is_empty() else ""
 	history.tooltip_text = "\n".join(notes)
@@ -182,16 +188,14 @@ func accepts(row: Dictionary, text: String) -> bool:
 		if theme_index >= 0: tags.append(Copy.THEMES[theme_index])
 	if direction.selected > 0 and not tags.has(Copy.THEMES[direction.selected - 1]): return false
 	var linked := false
-	var active := false
 	var missing := false
 	for rule: Dictionary in row.build.rows:
 		linked = linked or rule.provider != 0
 		missing = missing or rule.provider == 0
-		active = active or rule.get("stacks", 0) > 0 or rule.get("bonus_bp", 0) > 0
 	match state.selected:
 		1: if row.dispatchable <= 0: return false
 		2: if not linked: return false
-		3: if not active: return false
+		3: if not Copy.has_active(row.build): return false
 		4: if not missing: return false
 		5: if not pinned.has(row.stable_id): return false
 	if text.is_empty(): return true
@@ -226,8 +230,10 @@ func render() -> void:
 		var summaries := Copy.branch_lines(row.names, row.descriptions, row.get("preview", []), row.prestige)
 		c.abilities.text = "\n".join(summaries) if summaries.size() else "暂无核心效果"
 		var lines := Copy.build_lines(row.build)
-		c.progress.text = "    ".join(lines) if lines.size() else " · ".join(row.trait_names)
-		var full := "\n".join([c.title.text, c.place.text, c.abilities.text, " · ".join(row.trait_names), "\n".join(lines)])
+		var traits := " · ".join(row.trait_names)
+		var full := "\n".join([c.title.text, c.place.text, c.abilities.text, traits, "\n".join(lines)])
+		if row.build.rows.is_empty() and not traits.is_empty(): lines.append(traits)
+		c.progress.text = "    ".join(lines)
 		for item in [c.title, c.place, c.abilities, c.progress]: item.tooltip_text = full
 		c.buttons["钉选"].text = "取消" if pinned.has(row.stable_id) else "钉选"
 		c.buttons["钉选"].disabled = pinned.size() >= 3 and not pinned.has(row.stable_id)
