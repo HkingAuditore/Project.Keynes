@@ -3,6 +3,81 @@ extends RefCounted
 ## Display helpers borrow the host per call; state and signal receivers stay there.
 
 
+const FIELD_REASONS := {
+	"front_command_required": "战时请在「战争与战线」部署军团。",
+	"corps_busy": "请先停止任务，等交战或人员交接结束。",
+	"corps_scattered": "请先行军到同一格集结。",
+	"corps_keep_one": "原军团至少保留 1 人。",
+	"corps_capacity_full": "军团名册已满。",
+}
+
+
+static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
+	var groups: Array = vm.snapshot().get("corps", [])
+	var row := {}
+	var others := []
+	for group in groups:
+		if group.closing or not group.has("anchor_cell"):
+			continue
+		if group.id == id:
+			row = group
+		elif group.actual_heads > 0:
+			others.append(group)
+	if row.is_empty():
+		return {}
+	var focus := int(row.anchor_cell)
+	if cell >= 0 and cell == row.scout_cell:
+		focus = cell
+	var heads := int(row.actual_heads)
+	var scouts := int(row.scouting_heads)
+	var status: String = preload("res://scripts/ui/components/military/military_front_command.gd").ACTIVITY[row.activity]
+	if scouts > 0:
+		status = "整团侦查中 · %d 人" % heads
+	elif row.marching_heads > 0 and not row.front_id:
+		status = "行军中 · %d 人" % row.marching_heads
+	var segments := []
+	for i in range(0, row.actual_pairs.size(), 2):
+		var unit := int(row.actual_pairs[i])
+		var count := int(row.actual_pairs[i + 1])
+		segments.append({"label": vm.unit_name(unit), "text": str(count), "color": vm.class_color(unit),
+			"value": float(count) / maxi(heads, 1)})
+	var targets := {}
+	var neighbors := []
+	for other in others:
+		if other.anchor_cell != row.anchor_cell:
+			continue
+		var name := String(other.name) if other.name else "军团 #%d" % other.id
+		targets[other.id] = "%s · %d 人" % [name, other.actual_heads]
+		neighbors.append({"id": other.id, "cells": {"name": {"text": name, "icon": "military.banner"},
+			"heads": {"text": str(other.actual_heads)}, "owner": {"text": "本国"}}})
+	var enabled: bool = row.field_error == ""
+	var reason := String(FIELD_REASONS.get(row.explore_error, ""))
+	if scouts > 0:
+		reason = "军团完成侦查后返回出发点。下达整团行军或驻防指令会中止侦查。"
+	var notes := PackedStringArray()
+	if not reason.is_empty():
+		notes.append(reason)
+	if row.get("incoming_heads", 0) > 0 or row.get("unassigned_heads", 0) > 0:
+		notes.append("补员在途 %d 人　·　待补 %d 人" % [row.incoming_heads, row.unassigned_heads])
+	var actions := [{"id": "locate", "enabled": focus >= 0}, {"id": "move", "enabled": enabled}, {"id": "area", "enabled": enabled},
+		{"id": "explore", "enabled": row.explore_error == "", "reason": reason},
+		{"id": "stop", "enabled": enabled and (scouts > 0 or row.marching_heads > 0)}]
+	return {"ok": true, "kind": "army", "identity": "field:%d" % id, "corps_id": id,
+		"selected": id, "focus_cell": focus, "kicker": "军团指挥", "icon": &"military.banner",
+		"title": row.name if row.name else "军团 #%d" % id,
+		"subtitle": "%s · 实到 %d / %d 人" % [vm.cell_name(focus), heads, row.target_heads],
+		"heads": heads, "targets": targets, "has_fronts": not vm.snapshot().get("fronts", []).is_empty(), "split_error": String(FIELD_REASONS.get(row.split_error, row.split_error)),
+		"kpis": [
+			{"title": "组织度", "kind": "percent", "value": vm._ratio(row.organization_q16), "icon": &"military.unit.line"},
+			{"title": "士气", "kind": "percent", "value": vm._ratio(row.morale_q16), "icon": &"military.army.morale"},
+			{"title": "补给", "kind": "percent", "value": vm._ratio(row.supply_q16), "icon": &"military.army.supply",
+				"caption": "口粮 %s" % vm._percent(vm._ratio(row.ration_q16))},
+			{"title": "军饷", "kind": "percent", "value": vm._ratio(row.pay_ratio_q16), "icon": &"military.army.pay"}],
+		"army": {"own": true, "mission_text": status, "actions": actions, "note": "\n".join(notes),
+			"composition": {"total": "%d / %d 人" % [heads, row.target_heads], "segments": segments},
+			"same_cell_rows": neighbors}}
+
+
 static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary:
 	if handle == 0:
 		return {"ok": false, "reason": "military_army_unknown"}

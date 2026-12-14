@@ -103,6 +103,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
         auto &h = group.history;
         h.erase(h.begin(), std::lower_bound(h.begin(), h.end(), day - 29,
             [](const auto &entry, int64_t from) { return entry.day < from; }));
+        for (const auto &move : group.transfers) payees.emplace(move.lane, &group);
         for (const auto *list : {&group.armies, &group.incoming})
             for (auto handle : *list) payees.emplace(handle, &group);
     }
@@ -249,6 +250,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     for (size_t i = 0; i < _lots.active.size(); ++i) {
         if (_lots.active[i]) soldiers += _lots.count[i];
     }
+    for (const auto &group : _corps) for (const auto &move : group.transfers) soldiers += move.heads;
     _report.soldiers_total = soldiers;
     reconcile_ledger();   // A3: report.reconcile_delta is the sec 9.7 goods residual
     lap(19);
@@ -281,7 +283,7 @@ bool MilitaryCore::should_run(int64_t day) const {
     if (!_maint_rows.empty() || !_purchase_orders.empty()) return true;
     if (has_exploration_work(day)) return true;
     for (const auto &group : _corps)
-        if (!group.history.empty() && day - group.history.front().day >= 30) return true;
+        if (!group.transfers.empty() || (!group.history.empty() && day - group.history.front().day >= 30)) return true;
     const bool upkeep_day = (day % kUpkeepPeriod) == 0;
     const bool recruit_day = (day % kRecruitCheckPeriod) == 0;
     for (int32_t slot = 0; slot < (int32_t)_armies.active.size(); ++slot) {

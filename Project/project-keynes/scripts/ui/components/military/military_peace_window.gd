@@ -323,7 +323,7 @@ func set_command_result(result: Dictionary) -> void:
 	var ok := bool(result.get("ok", false))
 	if ok:
 		_submitted_day = maxi(_submitted_day, _current_day())
-		_set_status("和约已递交，次日答复。", false)
+		_set_status("等待对方明日答复。", false)
 	else:
 		_set_status(String(result.get("message", "议和未递交，请稍后重试。")), true)
 	_refresh_now()
@@ -593,11 +593,11 @@ func _blocked_reason() -> String:
 		return "战况或条款已变化，请重新评估。"
 	var day := _current_day()
 	if _submitted_day >= 0 and day <= _submitted_day:
-		return "今日已递交，次日答复。"
+		return "等待对方明日答复。"
 	if _submitted_day >= 0 and _cooldown_until > day:
 		return "对方已拒绝：%s之后可再次提出。" % WorldClock.date_text_for_day(_cooldown_until)
 	if _controller == null:
-		return "议和命令暂未接通，请稍后重试。"
+		return "暂时无法议和，请稍后重试。"
 	return ""
 
 

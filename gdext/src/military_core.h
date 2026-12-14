@@ -93,6 +93,12 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_WAR_SET_OBJECTIVE = 59, // other = war, count = term, value = cell or whole currency units
     MCMD_CORPS_APPLY_TEMPLATE = 60, // other = template, ints = approved quotas, longs = sorted corps ids
     MCMD_CORPS_DEPLOY_BATCH = 61,   // other = front, longs = sorted corps ids
+    MCMD_CORPS_MOVE = 62,
+    MCMD_CORPS_HOLD = 63,
+    MCMD_CORPS_STOP = 64,
+    MCMD_CORPS_EXPLORE = 65,
+    MCMD_CORPS_SPLIT = 66,
+    MCMD_CORPS_MERGE = 67,
 };
 
 inline bool military_corps_batch(uint16_t op) {
@@ -286,8 +292,14 @@ public:
     void run_reequipment(const MilitaryWorldDigest &digest, int32_t country, bool upgrade_quality);
     void prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldDigest &digest);
     void run_corps_reinforcement(const MilitaryWorldDigest &digest);
+    bool settle_transfer(const MilitaryIntentReceipt &receipt);
+    int32_t transfer_days(const MilitaryTransfer &move, int32_t owner) const;
     void settle_corps_return(const MilitaryIntentReceipt &receipt);
     void settle_corps_embark(int32_t slot, int64_t committed);
+    const char *field_order_error(const MilitaryCommand &cmd) const;
+    void apply_scout_order(const MilitaryCommand &cmd, int64_t day);
+    void absorb_corps_body(int32_t body, int32_t source);
+    void apply_field_order(const MilitaryCommand &cmd, int64_t day);
     bool corps_member(uint64_t handle) const;
     void run_reinforcement(const MilitaryWorldDigest &digest);
     void update_morale_org(const MilitaryWorldDigest &digest);
@@ -360,6 +372,9 @@ public:
         _path_cells.insert(_path_cells.end(), path.begin(), path.end());
     }
     int64_t last_day() const { return _last_day; }
+    bool find_transfer_path(int32_t owner, int32_t source, int32_t target, const MilitaryWorldDigest &digest,
+                            std::vector<int32_t> &out, int32_t army_slot = -1, bool transit_only = true,
+                            const std::vector<int32_t> *sorted_goals = nullptr, int32_t *quote_budget = nullptr);
     bool find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
                    std::vector<int32_t> &out, bool transit_only = false,
                    const std::vector<int32_t> *sorted_goals = nullptr, int32_t *quote_budget = nullptr);

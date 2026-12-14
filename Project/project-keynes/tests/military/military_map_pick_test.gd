@@ -369,17 +369,17 @@ func _test_command_route() -> void:
 	_expect("4200" not in command._summary.text and "北方军团" not in command._summary.text
 		and "4200" in command._status.text and "2 处接触" not in command._summary.text,
 		"selected corps and chart counts only appear once")
-	_expect("今日实际满足" not in command._summary.text and "运力不足 280" in command._summary.text,
+	_expect("今日实际满足" not in command._summary.text and "运力不足 0.28" in command._daily.text,
 		"consumption leaves the order ledger without removing shortage reasons")
-	_expect(command._daily.visible and command._daily.row_count() == 1 and "850 / 900" in command._daily_rows[0].text
-		and "94%" in command._daily_rows[0].text and command._summary.text.count("280") == 1
+	_expect(command._daily.visible and command._daily._rows.size() == 1 and "0.85/0.9" in command._daily.text
+		and "94%" in command._daily.text and (command._summary.text + command._daily.text).count("0.28") == 1
 		and not workspace._aim._jump.visible, "actual use, one attributed gap and no self-navigation")
 	var down := InputEventKey.new()
 	down.keycode = KEY_DOWN
 	down.pressed = true
 	chart.gui_input.emit(down)
 	_expect(chart.selected_id == "32" and command._id(command._front) == 32 and not command._daily.visible
-		and "无人覆盖" in command._summary.text and workspace._aim._jump.visible, "keyboard updates the same chart and clears stale supply")
+		and "无人驻守" in command._summary.text and workspace._aim._jump.visible, "keyboard updates the same chart and clears stale supply")
 	_expect(command._estimate.visible and "6 日到齐" in command._estimate.text, "keyboard previews destination before submitting")
 	var partner := {"deployments": {32: {"status": "ready", "days": 9, "daily_rations": 80, "daily_cost": 10000}}}
 	var batch := preload("res://scripts/ui/components/military/military_batch_selector.gd")
@@ -395,8 +395,8 @@ func _test_command_route() -> void:
 	_expect(command._front.visible and command._front.item_count == 2, "missing edge keeps disconnected line accessible")
 	command.refresh(workspace._vm, 7, workspace._war_data.fronts)
 	var bulletin = workspace._front_command._report
-	_expect("控制变化 -3 格" in bulletin._totals.text and "归队 840 人" in bulletin._totals.text
-		and "64%" in bulletin._trend.text and "82%" in bulletin._trend.text, "actual report and previous period stay separate")
+	_expect("控地 -3 格" in bulletin._totals.text and "归队 840 人" in bulletin._totals.text
+		and bulletin._totals._now.ration_q16 == 41943 and bulletin._totals._prior.ration_q16 == 53740, "actual report and previous period stay separate")
 	bulletin._roster.pressed.emit()
 	_expect(workspace.current_chapter() == "corps" and workspace._corps_page._selected == 101, "report opens its selected corps")
 	workspace._corps_page._deployment.pressed.emit()
@@ -408,7 +408,7 @@ func _test_command_route() -> void:
 		"logistics corps goes to the supply report for its own line")
 	workspace.select_chapter("overview")
 	var alerts = workspace._alerts
-	_expect(alerts.visible and "严重" in alerts._labels[0].text and "850/900" in alerts._labels[1].text,
+	_expect(alerts.visible and "告急" in alerts._badges[0].text and "94%" in alerts._labels[1].text,
 		"overview presents both graded staffing and supply notices")
 	var crowded: Dictionary = host.model.military.snapshot.duplicate(true)
 	for i in 3:
@@ -428,12 +428,13 @@ func _test_command_route() -> void:
 	_expect(workspace.current_chapter() == "armies" and workspace._reserve._selected() == 31,
 		"supply warning opens the right report and not the command page")
 	var supply = workspace._reserve
-	_expect(supply._detail.text.count("280") == 1 and "运力不足 280" in supply._detail.text
-		and "今日实际满足 850/900" in supply._detail.text, "one attributed gap without losing actual use")
-	_expect(not supply._ledger.visible and "在途 1 批" in supply._inventory_toggle.text,
+	_expect(supply._front_pipeline.text.count("0.28") == 1 and "运力不足 0.28" in supply._front_pipeline.text
+		and "实供 0.85/0.9" in supply._front_pipeline.text, "one attributed gap without losing actual use")
+	_expect(not supply._ledger.visible and "高风险车队 1 支" in supply._inventory_toggle.text and supply._rows.size() == 1,
 		"routine shipments share a closed ledger with inventory")
 	supply._inventory_toggle.button_pressed = true
-	_expect(supply._ledger.visible and supply._inventory.visible and "#502" in supply._batches.text,
+	_expect(supply._ledger.visible and supply._inventory_table.visible and workspace._convoy_table.visible
+		and supply._ledger.is_ancestor_of(workspace._convoy_table) and supply._rows[0].id == 502,
 		"one disclosure reveals stock and shipments together")
 	workspace.select_chapter("overview")
 	var cleared: Dictionary = host.model.duplicate(true)
@@ -518,6 +519,8 @@ func _test_strategy(ext: FakeExt) -> void:
 		"from_cell": PackedInt32Array([_cell_a, _cell_a]), "to_cell": PackedInt32Array([_cell_b, _cell_b])}
 	ext.snapshot = frame
 	var layer = _manager.strategy_layer
+	_expect(not layer.detailed and not _manager.layer_visibility().hidden, "default is ordinary map")
+	_manager.set_layer_visibility(&"detailed", true)
 	var original := root.canvas_transform
 	var old_size := root.size
 	root.size = Vector2i(1280, 720)
@@ -573,6 +576,73 @@ func _test_strategy(ext: FakeExt) -> void:
 		var layouts: int = layer.layouts
 		_manager._poll()
 		_expect(layer.layouts == layouts, "unchanged publication and camera reuse layout")
+	var grouped := frame.duplicate(true)
+	grouped.corps_map.heads[0] = 200
+	grouped.corps_map.member_heads = PackedInt64Array([200])
+	grouped.corps_map.member_tasks = PackedInt32Array([0])
+	grouped.revision += 1
+	ext.snapshot = grouped
+	_manager._poll()
+	var flags: Array = layer.labels.filter(func(item): return item.pick.kind == "corps")
+	_expect(flags.size() == 1 and "200 / 150" in flags[0].detail and layer.covered.has(101),
+		"near zoom draws one selectable corps after reinforcement")
+	grouped.corps_map.member_tasks[0] = 3
+	grouped.armies.cell[0] = _cell_d
+	grouped.corps_map.cell[0] = _cell_d
+	grouped.revision += 1
+	_manager._poll()
+	flags = layer.labels.filter(func(item): return item.pick.kind == "corps")
+	_expect(flags.size() == 1 and flags[0].pick.id == 4294967297 and flags[0].pick.cell == _cell_d
+		and "侦查中" in flags[0].detail and "200 / 150" in flags[0].detail,
+		"all scouts share the sole corps marker at its new position")
+	for flag in flags:
+		var button: Vector2 = flag.rect.position + Vector2(flag.rect.size.x - 25, 13)
+		var action: Dictionary = _manager.pick_at_world(root.canvas_transform.affine_inverse() * button)
+		_expect(action == flag.pick, "command button selects the displayed position")
+		var pin: Vector2 = flag.anchor
+		var world := root.canvas_transform.affine_inverse() * (pin + Vector2(10, 0))
+		var hit: Dictionary = _manager.pick_at_world(world)
+		_expect(hit.get("id") == 4294967297 and hit.get("cell") == flag.pick.cell,
+			"the whole corps pin is clickable away from the paper label")
+	_manager.set_layer_visibility(&"detailed", false)
+	_expect(layer.labels.size() == 1 and layer.labels[0].has("compact"), "ordinary map draws one compact button")
+	for item in layer.labels:
+		var point: Vector2 = item.command_pin
+		_expect(_manager.pick_at_world(root.canvas_transform.affine_inverse() * point) == item.pick, "compact pin keeps corps and cell")
+		layer.markers.hover(layer, point, 0.1)
+		_expect(not layer.markers.card_visible, "brief hover does not open a card")
+		layer.markers.hover(layer, point, 0.11)
+		_expect(layer.markers.card_visible, "settled hover opens the card")
+		layer.markers.hover(layer, Vector2.INF, 0.0)
+		_expect(not layer.markers.card_visible, "leaving the pin closes the card")
+	grouped.corps_map.routes = {101: PackedInt32Array([_cell_b])}
+	grouped.corps_map.scouting_areas = {101: PackedInt32Array([_cell_d, _cell_b])}
+	grouped.corps_map.scouting_targets = {101: _cell_b}
+	grouped.revision += 1
+	_manager._poll()
+	_expect(layer.markers.paths.is_empty() and layer.markers.area.is_empty(), "ordinary map keeps unselected orders hidden")
+	_manager.select_corps(4294967297)
+	_expect(layer.markers.paths.size() == 2 and layer.markers.area.size() == 2 and layer.markers.targets.size() == 1,
+		"selection exposes route, scout area and target")
+	_expect(layer.labels.all(func(item): return item.focus), "one highlighted corps")
+	_manager.select_corps(0)
+	_expect(layer.markers.paths.is_empty() and layer.markers.area.is_empty(), "clearing selection removes mission overlays")
+	var previous_lod: int = layer.lod
+	layer.lod = 0
+	layer.labels.clear()
+	for id in [23, 24]:
+		layer.markers.place(layer, center, {"kind": "corps", "id": id, "cell": _cell_a, "scout": false}, 0, 2, "待命")
+	_expect(layer.labels.size() == 1 and layer.labels[0].stack.size() == 2, "distant adjacent corps share a marker")
+	layer.lod = previous_lod
+	layer._stamp.clear()
+	_manager._poll()
+	_manager.set_layer_visibility(&"hidden", true)
+	_expect(not layer.visible and _manager.pick_at_world(_manager.army_anchor_world(101)).is_empty(), "hidden markers do not consume clicks")
+	_manager.set_layer_visibility(&"hidden", false)
+	_manager.set_layer_visibility(&"detailed", true)
+	frame.revision = grouped.revision + 1
+	ext.snapshot = frame
+	_manager._poll()
 	_manager.set_layer_visibility(&"armies", false)
 	_expect(_manager.token_layer.single_heads.is_empty(), "hiding corps releases number plates immediately")
 	_expect("120 人" in layer.labels[1].detail, "front keeps strength without the corps layer")
@@ -592,7 +662,7 @@ func _test_strategy(ext: FakeExt) -> void:
 			_expect(_manager.pick_at_world(world).kind == item.pick.kind, "logistics label has a dedicated pick route")
 	_expect(picks.count("supply_front") == 2 and picks.count("supply_corps") == 1 and layer._links.size() == 2
 		and layer._shipments.size() == 2, "separate published facility and freight links coexist with both pick types")
-	_expect("46%" in info and "23/50" in info and "40%" in info and "枢纽" in info and "缺载运" in info and not "目标" in info,
+	_expect("46%" in info and "0.023/0.05" in info and "40%" in info and "枢纽" in info and "缺载运" in info and not "目标" in info,
 		"logistics shows actual daily use rather than purchasing gap: " + info)
 	if "capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw

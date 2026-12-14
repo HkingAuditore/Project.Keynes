@@ -197,8 +197,8 @@ func _military_cell_model(host, facade, snapshot: Dictionary, country: Dictionar
 		},
 		"troops": h._Military_delegate._military_troop_rows(h, snapshot),
 		"training": h._Military_delegate._military_training_rows(h, snapshot, catalog.get("units", {})),
-		"army_create": {
-			"enabled": snapshot.get("can_create_scout", false),
+		"corps_roster": {
+			"enabled": country.get("owned", false),
 		},
 		"buildings": buildings,
 	}
@@ -281,22 +281,19 @@ func _military_can_build(host, snapshot: Dictionary, country: Dictionary) -> boo
 ## 同格部队：番号走 MilitaryViewModel 的同一套回落（handle 低位 + 1），
 ## 归属只标「外」（不是本格所属国的军队），国名留给点开的军务档案。
 
-func _military_troop_rows(host, snapshot: Dictionary) -> Array:
-	var h = host
+func _military_troop_rows(_host, snapshot: Dictionary) -> Array:
 	var rows: Array = []
 	var armies = snapshot.get("armies", null)
 	if not armies is Array:
 		return rows
-	for raw in armies:
-		if not raw is Dictionary:
-			continue
-		var army: Dictionary = raw
+	for army in MilitaryViewModel.ArmyProjection.field_positions(armies):
 		var handle = int(army.get("handle", 0))
 		if handle == 0:
 			continue
 		rows.append({
 			"handle": handle,
-			"name": "第 %d 军" % ((handle & 0xFFFFFFFF) + 1),
+			"name": army.corps_name if army.has("role") else "第 %d 军" % ((handle & 0xFFFFFFFF) + 1),
+			"command": army.has("role"),
 			"heads": maxi(0, int(army.get("headcount", 0))),
 			"foreign": bool(army.get("foreign", false)),
 		})

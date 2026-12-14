@@ -215,6 +215,25 @@ func _check_wiring(controller, vm) -> void:
 	inspector._unhandled_key_input(escape)
 	expect("second escape closes dossier and restores tile directory", not inspector.detail_open() \
 		and inspector._directory_available)
+	var snapshot: Dictionary = vm.snapshot()
+	snapshot.corps = [{"id": 91, "army_handles": PackedInt64Array([9, 10]), "name": "公民兵",
+		"closing": false, "anchor_cell": 0, "scout_cell": -1, "activity": 0, "actual_heads": 9,
+		"target_heads": 20, "actual_pairs": PackedInt64Array([0, 9]), "scouting_heads": 0, "marching_heads": 0,
+		"supply_q16": 65536, "morale_q16": 60000, "organization_q16": 65536, "ration_q16": 65536,
+		"pay_ratio_q16": 65536, "field_error": "", "split_error": "", "explore_error": ""}]
+	expect("selecting a subordinate opens the corps", ui.open_military_dossier("army", 9, 0)
+		and view.identity() == "field:91" and view.get_node("%MoveButton").visible)
+	view._field.heads.value = 2
+	view.get_node("%ExploreButton").pressed.emit()
+	controller.military_arm_order_click(4)
+	expect("same corps selection retains the scout draft", ui.open_military_dossier("field", 91)
+		and view.get_node("%OrderDraft").visible and controller.military_arm_order().corps_id == 91)
+	view.get_node("%ConfirmOrder").pressed.emit()
+	expect("scout ignores split count and sends the entire corps", controller.commands[-1].id == &"military.corps.explore"
+		and controller.commands[-1].args == {"corps_id": 91, "cell": 4, "radius": 2})
+	view.get_node("%AreaButton").pressed.emit()
+	expect("hold retains the corps", controller.commands[-1].id == &"military.corps.hold"
+		and controller.commands[-1].args == {"corps_id": 91})
 	controller._ui_manager = null
 	ui.queue_free()
 	await process_frame

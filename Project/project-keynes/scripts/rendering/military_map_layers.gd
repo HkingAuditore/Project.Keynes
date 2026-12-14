@@ -81,6 +81,8 @@ var _feed_unavailable := false
 ## producing one authoritative feed; the map palette decides which paper layers
 ## are visible for the current camera reading task.
 var _layer_visibility := {
+	"detailed": false,
+	"hidden": false,
 	"occupation": true,
 	"area": true,
 	"front": true,
@@ -187,7 +189,7 @@ func layer_visibility() -> Dictionary:
 
 
 func _apply_visibility(polling := false) -> void:
-	var on := _enabled and _layers_enabled \
+	var on: bool = _enabled and _layers_enabled and not _layer_visibility.hidden \
 		and _feed != null and bool(_feed.ok)
 	var ids := ["occupation", "area", "front", "battle", "convoy", "armies", "route"]
 	var layers := _all_layers()
@@ -196,6 +198,7 @@ func _apply_visibility(polling := false) -> void:
 		if layer != null and layer.has_method("set_enabled"):
 			var show: bool = ids[index] == "front" if _layer_visibility.logistics else _layer_visibility[ids[index]]
 			layer.set_enabled(on and show)
+	strategy_layer.detailed = _layer_visibility.detailed
 	strategy_layer.visible = on
 	if on:
 		strategy_layer.sync(self, _layer_visibility.armies, _layer_visibility.front, _layer_visibility.logistics)
@@ -426,6 +429,9 @@ func _push_layers(fog: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	var viewport := get_viewport()
+	var mouse := viewport.get_mouse_position() if viewport.gui_get_hovered_control() == null and get_window().has_focus() else Vector2.INF
+	strategy_layer.markers.hover(strategy_layer, mouse, delta)
 	_wall_time += delta
 	_frame += 1
 	if not _configured or not _enabled:
@@ -475,16 +481,21 @@ func hover_summary_for_cell(cell: int) -> Dictionary:
 	return _feed.hover_summary(cell)
 
 
+func has_command_at(screen: Vector2) -> bool:
+	return not strategy_layer.markers.at(strategy_layer, screen).is_empty()
+
+
 func select_corps(id: int) -> void:
-	strategy_layer.selected = id
-	_apply_visibility()
+	if strategy_layer.selected != id:
+		strategy_layer.selected = id
+		_apply_visibility()
 
 
 ## ── 点击拾取（军务档案入口）──────────────────────────────────────────────
 ## 优先级：军团与战线标识 → 部队棋子 → 战线边 → 空（交回地块选择）。
 ## 只在点击时调用；迷雾由 token_layer 的 army_visible 把关，战线位置视为公开。
 func pick_at_world(world: Vector2) -> Dictionary:
-	if not _configured or not _enabled or not _layers_enabled or _map == null or _feed == null \
+	if not _configured or not _enabled or not _layers_enabled or _layer_visibility.hidden or _map == null or _feed == null \
 			or not bool(_feed.ok):
 		return {}
 	if not VisionSolver.displayed_fields_current(_map):

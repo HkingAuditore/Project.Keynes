@@ -101,6 +101,10 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
     auto unit_ok = [&](int32_t unit) -> bool {
         return unit >= 0 && unit < (int32_t)_catalog.units.size();
     };
+    if (command.op >= MCMD_CORPS_MOVE && command.op <= MCMD_CORPS_MERGE) {
+        if (const auto *reason = field_order_error(command)) { error = reason; return false; }
+        return true;
+    }
     if (command.op >= MCMD_SCOUT_CREATE && command.op <= MCMD_SCOUT_STATION) {
         if (const auto *reason = scout_error(command)) { error = reason; return false; }
         if (command.op != MCMD_SCOUT_EXPLORE) return true;

@@ -93,7 +93,11 @@ var _command_in_scroll := false
 var _order_pill: Control
 
 
+var _field := preload("res://scripts/ui/components/military/military_field_controls.gd").new()
+
+
 func _ready() -> void:
+	_field.build(self)
 	_guard_scene()
 	_apply_deck_styles()
 	for card in _kpi_cards:
@@ -232,7 +236,10 @@ func _configure_tables() -> void:
 	_same_cell_table.row_height = TABLE_ROW_HEIGHT
 	_same_cell_table.selected_id = null
 	_same_cell_table.row_selected.connect(func(row_id: Variant) -> void:
-		army_selected.emit(int(row_id)))
+		if _model.has("corps_id"):
+			_emit_action(&"switch", {"other": int(row_id)})
+		else:
+			army_selected.emit(int(row_id)))
 	_front_armies_table.set_columns(FRONT_ARMY_COLUMNS, "", true)
 	_front_armies_table.row_height = TABLE_ROW_HEIGHT
 	_front_armies_table.row_selected.connect(func(row_id: Variant) -> void:
@@ -254,6 +261,7 @@ func set_model(payload: Dictionary) -> void:
 	var identity := String(payload.get("identity", ""))
 	var identity_changed := identity != _identity
 	if identity_changed:
+		_field.reset()
 		_order_state.clear()
 		_identity = identity
 		_kind = String(payload.get("kind", ""))
@@ -316,6 +324,10 @@ func _switch_kind(kind: String) -> void:
 
 func _emit_action(action: StringName, extra: Dictionary) -> void:
 	var payload := extra.duplicate()
+	if _model.has("corps_id"):
+		payload["corps_id"] = _model.corps_id
+		if action == &"split":
+			payload["count"] = int(_field.heads.value)
 	payload["identity"] = _identity
 	payload["focus_cell"] = int(_model.get("focus_cell", -1))
 	payload["handle"] = int(_model.get("selected", 0)) if _kind == "army" else 0
@@ -370,6 +382,7 @@ func _apply_army(payload: Dictionary) -> void:
 	_composition_bar.set_segments(String(composition.get("title", "")),
 		composition.get("segments", []), String(composition.get("total", "")), false)
 	var supply_rows: Array = army.get("supply_rows", [])
+	%SupplyBlock.visible = not supply_rows.is_empty()
 	_supply_bars.visible = not supply_rows.is_empty()
 	if not supply_rows.is_empty():
 		_supply_bars.set_rows(supply_rows)
@@ -379,6 +392,7 @@ func _apply_army(payload: Dictionary) -> void:
 	_note.visible = not note.is_empty()
 	%StatusBlock.visible = _badges.visible or _note.visible
 	_apply_actions(army.get("actions", []), int(payload.get("selected", 0)))
+	_field.refresh(self, payload)
 	var same_rows: Array = army.get("same_cell_rows", [])
 	_same_cell_block.visible = not same_rows.is_empty()
 	if not same_rows.is_empty():
@@ -405,7 +419,7 @@ func _apply_actions(actions: Array, selected: int) -> void:
 		if not reason.is_empty():
 			_explore_button.tooltip_text = reason
 	else:
-		_explore_button.tooltip_text = "选择探查范围，部队自动探索后返回出发点（E）"
+		_explore_button.tooltip_text = "选择侦查范围，完成后自动返回出发点（E）"
 	_stop_button.visible = _own and by_id.has("stop")
 	_stop_button.disabled = not bool(by_id.get("stop", false))
 	_station_button.visible = _own and by_id.has("station")
@@ -438,7 +452,9 @@ func set_order_state(state: Dictionary) -> void:
 	var was_active := not String(_order_state.get("mode", "")).is_empty()
 	_order_state = state.duplicate()
 	var mode := String(state.get("mode", ""))
-	var active := not mode.is_empty() and int(state.get("army", 0)) == int(_model.get("selected", 0))
+	var key := "corps_id" if _model.has("corps_id") else "army"
+	var active := not mode.is_empty() and int(state.get(key, 0)) == int(_model.get("selected", 0))
+	_field.heads.editable = not active
 	%OrderDraft.visible = active and _kind == "army"
 	_move_button.set_pressed_no_signal(active and mode == "move")
 	_area_button.set_pressed_no_signal(active and mode == "area")
@@ -456,7 +472,7 @@ func set_order_state(state: Dictionary) -> void:
 	%ConfirmOrder.text = "确认探查范围" if mode == "explore" else (
 		"确认控制区域" if mode == "area" else "确认行军")
 	%OrderSummary.text = "点选探查中心" if mode == "explore" else (
-		"点选控制中心" if mode == "area" else "点选目标格预览路线")
+		"点选控制中心" if mode == "area" else "点选行军目的地")
 	if active and bool(state.get("ready", false)):
 		if mode == "explore":
 			%OrderSummary.text = "半径 %d 格 · 范围 %d 格，返回出发点，不会主动进入他国控制格" % [
@@ -465,10 +481,11 @@ func set_order_state(state: Dictionary) -> void:
 			%OrderSummary.text = "半径 %d 格 · 控制 %d 格 · 约 %d 日抵达" % [
 				radius_value, int(state.get("cell_count", 0)), int(state.get("days", 0))]
 		else:
-			%OrderSummary.text = "预计 %d 日抵达" % int(state.get("days", 0))
+			%OrderSummary.text = "整团前往选定地块"
+	if active and mode == "explore" and _model.has("corps_id"):
+		%OrderSummary.text = "整团侦查 · 半径 %d 格 · 完成后返回出发点" % radius_value
 	%CommandHint.theme_type_variation = &"PKDossierCaption"
-	var hint_text := String(state.get("message", "")) if active else (
-		"选择探路范围" if _explore_button.visible else "")
+	var hint_text := String(state.get("message", "")) if active else ""
 	%CommandHint.text = hint_text
 	%CommandHint.visible = not hint_text.is_empty()
 	if not active and was_active and _kind == "army" and is_visible_in_tree():

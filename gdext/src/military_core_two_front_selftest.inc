@@ -30,6 +30,8 @@ struct AuditedCampaign : Sim {
                 actual[core.army_handle(location)] += lots.count[i];
             } else return fail("invalid lot holder");
         }
+        for (const auto &group : core._corps) for (const auto &move : group.transfers)
+            actual[move.lane] += move.heads;
         for (const auto &o : core.training()) {
             const Source key{o.cell, o.from_unit};
             if (o.country_slot != 0 || o.count <= 0 || (eligible[key] -= o.count) < 0 ||
@@ -66,6 +68,11 @@ struct AuditedCampaign : Sim {
     }
     bool step() {
         if (!Sim::step()) return false;
+        for (const auto &intent : last) if (intent.kind == MILITARY_INTENT_ARMY_MERGE_LANES) {
+            if (lanes[intent.country_a] != intent.count) return fail("merge custody mismatch");
+            lanes[intent.country_b] += intent.count;
+            lanes.erase(intent.country_a);
+        }
         for (const auto &r : receipts) {
             if (!r.ok) continue;
             const auto n = r.committed_count;
@@ -115,7 +122,7 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     d.country_equipment_available.assign(6, 1);
     MilitaryCommand build, target, reserve;
     build.cell = post; build.unit_to = 0; target.value = 60; // 50 field posts plus 10 retained at home
-    reserve.count = 3;
+    reserve.count = 2;
     ST_CHECK(sim.submit(MCMD_STATE_BUILD, 0, build) && sim.submit(MCMD_FORCE_SET_TARGET, 0, target) &&
         sim.submit(MCMD_POLICY_SET_RESERVE, 0, reserve), "peace: open posts and buy reserves");
     const std::vector<std::vector<int32_t>> quotas = {{0, 20}, {1, 15}, {0, 10, 1, 5}};
@@ -222,8 +229,28 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     int simultaneous = 0, hungry = 0, restored = 0, market = 0, arrivals = 0, losses = 0;
     int64_t attributed = 0;
     while (sim.day < 155) {
+        // Request the full reserve at blockade onset, so both fronts need
+        // deliveries even when the single mixed corps still has carried food.
+        if (sim.day == 78) {
+            reserve.count = 3;
+            ST_CHECK(sim.submit(MCMD_POLICY_SET_RESERVE, 0, reserve) && cold.submit(MCMD_POLICY_SET_RESERVE, 0, reserve),
+                "raise ration reserve before the supply interruption");
+        }
         if (sim.day == 78 || sim.day == 125)
             d.market_sellable[0] = cold.dg.market_sellable[0] = sim.day == 78 ? 0 : 100000;
+        // Once the blockade lifts, reopen markets at both fronts. Replacements
+        // no longer travel as supply-carrying formations from the capital.
+        if (sim.day == 125) {
+            for (auto *view : {&d, &cold.dg}) {
+                for (int cell : {cell_at(5, 7), cell_at(5, 16)}) {
+                    view->cell_has_merchant[cell] = 1;
+                    view->market_cell.push_back(cell);
+                    view->market_good.push_back(0);
+                    view->market_sellable.push_back(100000);
+                    view->market_price.push_back(1000);
+                }
+            }
+        }
         if (!sim.step() || !cold.step() || core.encode() != cold.core.encode() || !sim.same_books(cold) || sim.max_abs_reconcile || cold.max_abs_reconcile)
             ST_CHECK(false, "two-front continuation or stock discrepancy D" + std::to_string(sim.day) + sim.error + cold.error);
         if (core.report().combat_debits != cold.core.report().combat_debits)

@@ -152,6 +152,12 @@ const MilitaryOpName kMilitaryOps[] = {
     {"policy.set_reserve", MCMD_POLICY_SET_RESERVE},
     {"set_mobilization", MCMD_SET_MOBILIZATION},
     {"policy.set_transport", MCMD_POLICY_SET_TRANSPORT},
+    {"corps.move", MCMD_CORPS_MOVE},
+    {"corps.hold", MCMD_CORPS_HOLD},
+    {"corps.stop", MCMD_CORPS_STOP},
+    {"corps.explore", MCMD_CORPS_EXPLORE},
+    {"corps.split", MCMD_CORPS_SPLIT},
+    {"corps.merge", MCMD_CORPS_MERGE},
     {"corps.create", MCMD_CORPS_CREATE},
     {"corps.template", MCMD_CORPS_TEMPLATE},
     {"corps.edit", MCMD_CORPS_EDIT},
@@ -552,7 +558,7 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         return false;
     }
     const String name = row["op"];
-    const bool fixture = name.begins_with("test.army.");
+    const bool fixture = name.begins_with("test.army.") || name == "test.scout.create";
     uint16_t op = op_from_name(fixture ? name.substr(5) : name);
     if (fixture) {
         // Explicit low-level lane fixtures, never a flag supplied by gameplay.
@@ -566,6 +572,8 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
             if ((args[i - 1] == "--script" || args[i - 1] == "-s") &&
                 args[i].simplify_path().begins_with("res://tests/") && args[i].ends_with(".gd")) test_script = true;
         if (!test_script) { error = "front_command_required"; return false; }
+    } else if (op == MCMD_SCOUT_CREATE) {
+        error = "front_command_required"; return false;
     } else if (op >= MCMD_ARMY_CREATE && op <= MCMD_ARMY_EXPLORE) {
         if (op == MCMD_ARMY_EXPLORE) op = MCMD_SCOUT_EXPLORE;
         else if (op == MCMD_ARMY_STOP) op = MCMD_SCOUT_STOP;
@@ -597,6 +605,19 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         error = "command_bad_reserve_policy"; return false;
     }
     command.value = dict_i64(row, "value", 0);
+    if (op >= MCMD_CORPS_MOVE && op <= MCMD_CORPS_MERGE) {
+        auto integer = [&](const char *key) { return row.has(key) && row[key].get_type() == Variant::INT; };
+        if (!integer("corps_id") || dict_i64(row, "corps_id", 0) <= 0 || row.has("army") ||
+            ((op == MCMD_CORPS_MOVE || op == MCMD_CORPS_EXPLORE) &&
+                (!integer("cell") || dict_i64(row, "cell", -1) != command.cell)) ||
+            (op == MCMD_CORPS_EXPLORE && (!integer("radius") || dict_i64(row, "radius", -1) != command.radius)) ||
+            (op == MCMD_CORPS_EXPLORE && row.has("count")) ||
+            (op >= MCMD_CORPS_SPLIT && !integer("count"))) {
+            error = "corps_bad_order"; return false;
+        }
+        command.other = uint64_t(dict_i64(row, "corps_id", 0));
+        return true;
+    }
     if (military_corps_batch(op)) {
         const bool edit = op == MCMD_CORPS_APPLY_TEMPLATE;
         const char *key = edit ? "template_id" : "front_id";
@@ -688,3 +709,17 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
 // --------------------------------------------------------------- digest
 
 } // namespace
+
+static void stamp_military_caller(MilitaryCommand &command, int64_t sequence) {
+    if (command.op == MCMD_POLICY_SET_BUDGET ||
+            command.op == MCMD_POLICY_SET_PROCUREMENT)
+        command.count = sequence;
+    if ((command.op >= MCMD_CORPS_MOVE && command.op <= MCMD_CORPS_MERGE) ||
+        military_corps_batch(command.op) ||
+        (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_SCOUT_STATION) ||
+        command.op == MCMD_TRAIN || command.op == MCMD_ARMY_CREATE ||
+        command.op == MCMD_ARMY_MOVE || command.op == MCMD_ARMY_AREA_CONTROL ||
+        command.op == MCMD_ARMY_EXPLORE) {
+        command.value = sequence;
+    }
+}

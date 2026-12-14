@@ -28,7 +28,19 @@ func _run() -> void:
 			"map layer toggles stay outside the keyboard focus chain")
 		_expect(button != null and button.icon != null and not button.tooltip_text.is_empty(),
 			"every map layer toggle has an icon and a readable tooltip")
+	var left := VBoxContainer.new()
+	root.add_child(left)
+	toolbar.attach_mode_menu(left)
 	toolbar.set_available(true)
+	var menu := left.get_child(0) as MenuButton
+	_expect(menu.visible and menu.get_popup().is_item_checked(0) and not column.is_visible_in_tree(), "default map hides the side palette")
+	menu.get_popup().id_pressed.emit(1)
+	_expect(toolbar.layer_visibility().detailed and not toolbar.layer_visibility().logistics and column.is_visible_in_tree(), "military mode shows detailed layers")
+	menu.get_popup().id_pressed.emit(2)
+	_expect(toolbar.layer_visibility().hidden and menu.visible and not column.is_visible_in_tree(), "hidden mode retains a way back")
+	menu.get_popup().id_pressed.emit(0)
+	_expect(not toolbar.layer_visibility().hidden and not toolbar.layer_visibility().detailed, "return to ordinary map")
+	left.queue_free()
 	_expect(toolbar.visible, "toolbar becomes visible when military layers are available")
 	toolbar.set_layer_visibility(&"front", false)
 	_expect(not toolbar.layer_visibility().get("front", true),

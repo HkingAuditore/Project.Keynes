@@ -3,11 +3,60 @@ extends RefCounted
 ## Formats active army and logistics reports.
 
 
+## 按已发布的军团身份标注地图记录。人数和状态由原生军团结算。
+static func field_positions(armies: Array, corps: Array = []) -> Array:
+	var memberships := {}
+	for group in corps:
+		if not group.get("closing", false):
+			for handle in group.get("army_handles", []):
+				memberships[handle] = group
+	var rows := []
+	var seen := {}
+	var positions := {}
+	for army in armies:
+		if not army is Dictionary:
+			continue
+		var handle := int(army.get("handle", 0))
+		if handle <= 0 or seen.has(handle):
+			continue
+		seen[handle] = true
+		var group: Dictionary = memberships.get(handle, {})
+		var id := int(group.get("id", army.get("corps_id", 0)))
+		if id <= 0:
+			rows.append(army)
+			continue
+		# 兼容旧发布帧中同格同军团的多条记录，单实体帧直接使用已结算值。
+		var key := [id, army.get("cell", -1)]
+		if positions.has(key):
+			var existing: Dictionary = positions[key]
+			var held := int(existing.get("headcount", 0))
+			var added := int(army.get("headcount", 0))
+			for metric in ["organization_q16", "supply_ratio_q16", "pay_ratio_q16", "ration_ratio_q16", "morale_q16"]:
+				existing[metric] = roundi((held * float(existing.get(metric, 65536)) + added * float(army.get(metric, 65536))) / maxi(1, held + added))
+			for metric in ["attack_q16", "defense_q16"]:
+				existing[metric] = int(existing.get(metric, 0)) + int(army.get(metric, 0))
+			existing.headcount = held + added
+			continue
+		var row: Dictionary = army.duplicate()
+		positions[key] = row
+		row.corps_id = id
+		row.corps_name = String(group.get("name", army.get("corps_name", "")))
+		if row.corps_name.is_empty():
+			row.corps_name = "第 %d 军团" % id
+		var mission := int(army.get("mission", 0))
+		row.role = "侦查中" if mission == 3 or group.get("scouting_heads", 0) > 0 else ("行军" if mission == 1 else "待命")
+		rows.append(row)
+	return rows
+
+
 static func armies_model(owner: MilitaryViewModel, selected: int) -> Dictionary:
 	var rows: Array = []
 	var selected_handle := 0
-	for raw in owner._armies:
-		var row := owner.army_row(MilitaryViewModel._as_dict(raw))
+	for raw in field_positions(owner._armies, owner._snapshot.get("corps", [])):
+		var row := owner.army_row(raw)
+		if raw.has("role"):
+			row.name = raw.corps_name
+			row.mission = raw.role
 		rows.append(row)
 		if int(row.handle) == selected:
 			selected_handle = int(row.handle)

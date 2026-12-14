@@ -117,9 +117,8 @@ func _run() -> void:
 		_expect("commit carries the headcount mode", int(row.get("count", -1)) == 0)
 		_expect("commit carries the dragged headcount",
 			int(row.get("value", -1)) == int(TARGET_VALUE))
-	_expect("panel tells the player the order is queued",
-		workspace._status_label.visible
-			and workspace._status_label.text == "命令已下达")
+	_expect("accepted target changes do not show a command receipt",
+		not workspace._status_label.visible and workspace._status_label.text.is_empty())
 
 	# ---- 2. 快照还没追上：把手不能被写回旧值 ----
 	workspace.set_model(_model(0, 0))

@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Projects published military building data into the construction list.
 
+const StateBuildings = preload("res://scripts/ui/cell_inspector/state_building_rows.gd")
+
 ## 军事目录规模：只读缓存里的行数，不读国库/市场、不算成本。部门计数与
 ## 营造入口的「目录 N 项」用它，避免为了一个数字把 17 座建筑的成本全算一遍。
 ## 口径必须与民用部门一致：科技未解锁的条目不进目录（见
@@ -125,6 +127,7 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 			treasury_stock, market_stock)
 	var unlocked = host._Military_delegate._state_building_unlocked(host, row, researched, gate_known)
 	var pending = host._Construction_delegate._state_building_pending_by_index(host, snapshot, index)
+	var stackable := StateBuildings.is_stackable(role_id, role)
 	# 可建判定与地块档案那一行同序：科技 -> 施工位 -> 该档已存在 -> 建材/现金。
 	# 顺序决定玩家先看到「差科技」而不是「缺钱」，因为科技是更硬的闸门。
 	# 兵营例外：原生 `barracks_count[tier]` 是计数数组，同档再建会叠加兵额。
@@ -134,9 +137,11 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 		reason = host._Construction_delegate._construction_military_block_text(host, snapshot)
 	elif not unlocked:
 		reason = "科技未解锁"
-	elif pending >= 0:
+	elif pending >= 0 and not stackable:
 		reason = "在建 · 剩 %d 日" % pending
-	elif role_id != "barracks" \
+	elif StateBuildings.schedule_full(host, snapshot):
+		reason = "施工位已满"
+	elif not stackable \
 			and bool((occupied.get(role_id, {}) as Dictionary).get(tier, false)):
 		reason = "该档已建成"
 	elif bool(cost.get("blocked", false)):
@@ -174,6 +179,7 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 	return {
 		"building_id": building_id,
 		"military_index": index,
+		"stackable": stackable,
 		"role_id": role_id,
 		"role_label": role_label,
 		"tier": tier,

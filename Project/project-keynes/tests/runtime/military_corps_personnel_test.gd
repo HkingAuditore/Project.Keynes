@@ -71,6 +71,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			and row.unassigned_heads == maxi(0, row.target_heads - actual - pending) and snap.soldiers_total <= 4
 			and snap.soldiers_total == snap.soldiers_garrisoned + actual + pending)
 		if day == 17:
+			_expect("pending intake has no independent map unit", snap.armies.is_empty() and row.army_handles.is_empty()
+				and military.cell_snapshot(scenario._capital, scenario._player).armies.is_empty())
 			_expect("unsettled batches cannot promise an arrival or report full readiness",
 				row.get("fill_status") == "settling" and row.get("fill_days") == -1 and row.get("organization_q16") == -1)
 		if day == 18:
@@ -122,14 +124,18 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("national quota forms from real recruits without manual embarkation", saw_full)
 	clock.current_day = 32.0
 	var scout := player.request_command(&"military.scout.create", {"cell": scenario._capital})
-	_expect("peace scout admitted from a garrison", scout.get("effective_day") == 32)
+	_expect("player cannot create a detached scout", not scout.ok)
+	var direct := military.submit([{"op": "scout.create", "country": scenario._player, "cell": scenario._capital}])
+	_expect("normal facade cannot create a detached scout", not direct.ok and direct.code == "front_command_required")
+	var legacy := military.submit([{"op": "test.scout.create", "country": scenario._player, "cell": scenario._capital}])
+	_expect("legacy scout fixture available for return settlement", legacy.ok)
 	for day in [32, 33]:
 		_publish_day(host, clock, day)
 		_expect("scout day %d settles" % day, await _wait_golden_read_boundary(host, scenario.economy, day))
 	var after := military.country_snapshot(scenario._player)
 	_expect("only one scout leaves and the post remains staffed", after.armies.size() == 1
 		and after.soldiers_total == 4 and after.soldiers_garrisoned == 3 and after.soldiers_in_armies == 1)
-	var extra := military.submit([{"op": "scout.create", "country": scenario._player, "cell": scenario._capital}])
+	var extra := military.submit([{"op": "test.scout.create", "country": scenario._player, "cell": scenario._capital}])
 	_expect("repeated scouting cannot drain the garrison", not extra.ok and extra.code == "scout_already_exists")
 	if after.armies.size() == 1:
 		var handle := int(after.armies[0].handle)

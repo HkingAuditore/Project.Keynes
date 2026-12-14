@@ -15,9 +15,8 @@ func military_map_pick(host, world: Vector2) -> bool:
 			return bool(host._ui_manager.call("open_military_dossier", pick.kind, key))
 		"corps":
 			var id := int(pick.get("id", 0))
-			if id <= 0 or not host._ui_manager.call("open_military_dossier", "corps", id):
+			if id <= 0 or not host._ui_manager.call("open_military_dossier", "field", id, int(pick.get("cell", -1))):
 				return false
-			layers.select_corps(id)
 			return true
 		"army":
 			var handle = int(pick.get("handle", 0))
@@ -67,8 +66,13 @@ func military_army_cell(host, handle: int) -> int:
 	return int(layers.call("army_cell", int(handle)))
 
 
-## 关掉档案时同时撤掉地图上的选中态（部队选中环 / 战线高亮 / 区域与路线层）。
+func select_military_corps(host, id: int) -> void:
+	var layers = host._military_layers()
+	if layers != null and layers.has_method("select_corps"):
+		layers.select_corps(id)
 
+
+## 关掉档案时同时撤掉地图上的选中态（部队选中环 / 战线高亮 / 区域与路线层）。
 func clear_military_map_selection(host) -> void:
 	host._military_component._apply_military_render_selection(host, 0)
 	var layers = host._military_layers()
@@ -133,9 +137,12 @@ static func command_rejection_message(code: String) -> String:
 		"front_bad_priority": "战线后勤优先级无效。",
 		"front_bad_order": "未知的战线指令。",
 		"corps_not_deployed": "该军团目前未派往战线。",
-		"scout_already_exists": "已有独立探路队，请在部队档案中安排探路。",
 		"scout_personnel_pending": "探路队仍在集结，请等待人员到位。",
-		"scout_post_training": "驻地正在训练，请待训练结束后再派出探路队。",
+		"corps_busy": "请等军团停止任务、脱离交战并完成人员交接。",
+		"corps_scattered": "请先行军至同一地块集结。",
+		"corps_keep_one": "原军团至少保留 1 人。",
+		"corps_bad_order": "请重新选择军团和目标。",
+		"command_exploration_capacity_full": "当前侦查任务已满。",
 		"corps_bad_batch": "军团列表有误，整批未执行。",
 		"corps_template_changed": "模板已改变，整批未执行。请重新确认定额。",
 		"corps_unknown": "军团或模板已不存在，请刷新名册。",
@@ -215,9 +222,22 @@ func _is_own_army(host, facade, detail: Dictionary) -> bool:
 
 
 
+func begin_corps_order(host, id: int, mode: String) -> Dictionary:
+	if id <= 0 or mode not in ["move", "explore"]:
+		return host._result(false, "invalid_args", "请选择军团和任务。")
+	host.cancel_military_arm_order()
+	host._state.military_order_corps = id
+	host._state.military_order_mode = mode
+	host._state.military_order_radius = 2 if mode == "explore" else 0
+	host._state.military_order_message = "点击地图选择侦查中心，确认后整团出发。" if mode == "explore" else "点击地图选择军团目的地。"
+	_notify_military_arm_order(host)
+	return host._result(true, "ok", "")
+
+
 func cancel_military_arm_order(host) -> void:
-	if host._state.military_order_mode == "explore":
+	if not host._state.military_order_mode.is_empty():
 		host.clear_cell_highlights()
+	host._state.military_order_corps = 0
 	host._state.military_order_army = 0
 	host._state.military_order_mode = ""
 	host._state.military_order_radius = 0
@@ -235,7 +255,8 @@ func military_arm_order(host) -> Dictionary:
 	if area_cells is PackedInt32Array:
 		selected_count = (area_cells as PackedInt32Array).size()
 	var ready = host._state.military_order_target >= 0
-	return {"army": host._state.military_order_army, "mode": host._state.military_order_mode,
+	return {"corps_id": host._state.military_order_corps,
+		"army": host._state.military_order_army, "mode": host._state.military_order_mode,
 		"radius": host._state.military_order_radius, "target": host._state.military_order_target,
 		"ready": ready,
 		"message": host._state.military_order_message,
@@ -264,8 +285,15 @@ func confirm_military_arm_order(host) -> Dictionary:
 	if host._state.military_order_target < 0:
 		return host._result(false, "target_required", "先在地图上选择目标。")
 	var target_cell: int = host._state.military_order_target
-	var sent = host.request_command(&"military.army.explore", {"army": host._state.military_order_army,
-		"cell": target_cell, "radius": host._state.military_order_radius})
+	var sent: Dictionary
+	if host._state.military_order_corps > 0:
+		var args := {"corps_id": host._state.military_order_corps, "cell": target_cell}
+		if host._state.military_order_mode == "explore":
+			args.radius = host._state.military_order_radius
+		sent = host.request_command(StringName("military.corps." + host._state.military_order_mode), args)
+	else:
+		sent = host.request_command(&"military.army.explore", {"army": host._state.military_order_army,
+			"cell": target_cell, "radius": host._state.military_order_radius})
 	if bool(sent.get("ok", false)):
 		host.cancel_military_arm_order()
 	else:
@@ -284,6 +312,12 @@ func military_arm_order_click(host, cell: int) -> bool:
 	host._state.military_order_preview.clear()
 	host._military_component._clear_military_path_preview(host)
 	host.clear_cell_highlights()
+	if host._state.military_order_mode == "move":
+		host._state.military_order_target = cell
+		host.highlight_cells(PackedInt32Array([cell]), false)
+		host._state.military_order_message = "已标出目的地，确认后整团行军。"
+		_notify_military_arm_order(host)
+		return true
 	var explore_cells = host._military_area_cells(cell, host._state.military_order_radius)
 	host._state.military_order_target = cell
 	host._state.military_order_preview = {"area": explore_cells, "days": 0,
@@ -481,6 +515,11 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 				int(args.get("upkeep_bp", -1)),
 				int(args.get("procurement_bp", -1)),
 			])
+		"military.corps.move", "military.corps.hold", "military.corps.stop", "military.corps.explore", "military.corps.split", "military.corps.merge":
+			entry["corps_id"] = args.corps_id
+			for key in ["cell", "radius", "count"]:
+				if args.has(key):
+					entry[key] = args[key]
 		"military.corps.apply_template", "military.corps.deploy_batch":
 			entry["corps_ids"] = args.corps_ids
 			if id == &"military.corps.apply_template":
@@ -506,8 +545,6 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 			entry["other"] = args.get("other", 0)
 			entry["priority"] = args.get("priority", 1)
 			entry["int_pairs"] = args.get("int_pairs", PackedInt32Array())
-		"military.scout.create":
-			entry["cell"] = int(args.get("cell", -1))
 		"military.army.station", "military.army.stop":
 			entry["army"] = int(args.get("army", 0))
 		"military.army.explore":

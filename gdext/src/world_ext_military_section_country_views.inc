@@ -235,6 +235,12 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     }
     out["known_claims"] = claims;
 
+    std::map<int32_t, std::map<int32_t, int64_t>> units_by_army;
+    const auto &personnel = core->lots();
+    for (size_t i = 0; i < personnel.active.size(); ++i) {
+        if (personnel.active[i] && personnel.country_slot[i] == slot && personnel.location_kind[i] == MILITARY_LOT_ARMY)
+            units_by_army[personnel.location[i]][personnel.unit_type[i]] += personnel.count[i];
+    }
     Array corps, templates;
     for (const auto &row : core->_corps) {
         if (row.country != static_cast<uint64_t>(country)) continue;
@@ -304,12 +310,49 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         }
         if (row.is_template) entry["template_locked"] = row.template_locked;
         PackedInt64Array members;
-        int64_t actual = 0;
+        int64_t actual = 0, scouting = 0, marching = 0;
+        int32_t anchor = -1, scout_cell = -1;
+        std::map<int32_t, int64_t> composition;
         for (auto handle : row.armies) {
             int32_t army = -1;
             if (!core->resolve_army(handle, army)) continue;
             members.push_back(int64_t(handle));
-            actual += core->armies().cached_headcount[army];
+            const auto &a = core->armies();
+            actual += a.cached_headcount[army];
+            if (core->exploration_is_live_for_army(army)) {
+                scouting += a.cached_headcount[army];
+                scout_cell = a.cell[army];
+            } else if (anchor < 0) anchor = a.cell[army];
+            if (a.mission[army] == MILITARY_MISSION_MOVE) marching += a.cached_headcount[army];
+            for (auto [unit, count] : units_by_army[army]) composition[unit] += count;
+        }
+        PackedInt64Array actual_pairs;
+        for (auto [unit, count] : composition) {
+            actual_pairs.push_back(unit);
+            actual_pairs.push_back(count);
+        }
+        entry["actual_pairs"] = actual_pairs;
+        entry["anchor_cell"] = anchor >= 0 ? anchor : scout_cell;
+        entry["scout_cell"] = scout_cell;
+        entry["scouting_heads"] = scouting;
+        entry["marching_heads"] = marching;
+        if (!row.is_template) {
+            MilitaryCommand probe;
+            probe.country = row.country;
+            probe.other = row.id;
+            probe.op = MCMD_CORPS_HOLD;
+            const char *reason = core->field_order_error(probe);
+            entry["field_error"] = String(reason ? reason : "");
+            probe.op = MCMD_CORPS_SPLIT;
+            probe.count = 1;
+            reason = core->field_order_error(probe);
+            entry["split_error"] = String(reason ? reason : "");
+            probe.op = MCMD_CORPS_EXPLORE;
+            probe.count = 0;
+            probe.cell = anchor >= 0 ? anchor : scout_cell;
+            probe.radius = 1;
+            reason = core->field_order_error(probe);
+            entry["explore_error"] = String(reason ? reason : "");
         }
         entry["army_handles"] = members;
         entry["actual_heads"] = actual;
@@ -318,6 +361,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
             int32_t army = -1;
             if (core->resolve_army(handle, army)) incoming += core->armies().cached_headcount[army];
         }
+        for (const auto &move : row.transfers) incoming += move.heads;
         entry["incoming_heads"] = incoming;
         entry["closing"] = row.closing;
         int64_t returning = 0;
@@ -343,6 +387,13 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         else trained += lots.count[i];
         if (lots.location_kind[i] == MILITARY_LOT_ARMY) in_armies += lots.count[i];
         else garrisoned += lots.count[i];
+    }
+    for (const auto &group : core->_corps) if (group.country == core->country_handle_for_slot(slot)) {
+        for (const auto &move : group.transfers) {
+            in_armies += move.heads;
+            if (core->catalog().units[move.unit].is_default_militia) militia += move.heads;
+            else trained += move.heads;
+        }
     }
     int64_t training = 0;
     for (const MilitaryTrainingOrder &order : core->training()) {

@@ -38,9 +38,8 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision, int6
     _military_render_front_revision = front_revision;
     // ---- armies ----
     const MilitaryArmyStore &armies = core->armies();
-    int32_t army_count = 0;
-    for (size_t i = 0; i < armies.active.size(); ++i)
-        if (armies.active[i]) ++army_count;
+    const auto visible = military_field_visibility(*core);
+    const auto army_count = int32_t(std::count(visible.begin(), visible.end(), 1));
     PackedInt64Array handle, headcount, composition_weight;
     PackedInt32Array owner, cell, prev_cell, moved_day, flags;
     PackedInt32Array composition_offsets, composition_unit;
@@ -86,7 +85,7 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision, int6
         return 0;
     };
     for (int32_t i = 0; i < static_cast<int32_t>(armies.active.size()); ++i) {
-        if (!armies.active[static_cast<size_t>(i)]) continue;
+        if (!visible[i]) continue;
         army_lane[static_cast<size_t>(i)] = lane;
         handle[lane] = static_cast<int64_t>(core->army_handle(i));
         owner[lane] = armies.owner_slot[static_cast<size_t>(i)];

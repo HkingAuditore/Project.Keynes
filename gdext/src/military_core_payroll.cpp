@@ -15,6 +15,7 @@ struct PayrollRow {
     int32_t holder = -1;
     uint8_t army = 0;
     int64_t amount = 0;
+    const MilitaryTransfer *transfer = nullptr;
 };
 
 bool payroll_holder_less(const PayrollRow &a, const PayrollRow &b) {
@@ -79,6 +80,17 @@ void MilitaryCore::run_wages_and_upkeep(const MilitaryWorldDigest &digest,
         demands[(size_t)country] += amount;
         rows.push_back({country, holder, (uint8_t)(army ? 1 : 0), amount});
     }
+    for (const auto &group : _corps) {
+        if (group.transfers.empty()) continue;
+        const auto country = country_slot_for_handle(group.country);
+        if (country < 0) continue;
+        for (const auto &move : group.transfers) {
+            const auto amount = wages[country] * move.heads;
+            if (amount <= 0) continue;
+            demands[country] += amount;
+            rows.push_back({country, int32_t(move.lane >> 32), 2, amount, &move});
+        }
+    }
     std::stable_sort(rows.begin(), rows.end(), payroll_holder_less);
     size_t cursor = 0;
     for (size_t slot = 0; slot < _policies.size(); ++slot) {
@@ -106,7 +118,13 @@ void MilitaryCore::run_wages_and_upkeep(const MilitaryWorldDigest &digest,
             MilitaryIntent in;
             in.country_a = handle;
             in.amount = pay;
-            if (first.army) {
+            if (first.transfer) {
+                _report.payroll_army += pay;
+                in.kind = MILITARY_INTENT_ARMY_PAY;
+                in.cell = first.transfer->cell;
+                in.count = first.transfer->heads;
+                in.source_id = first.transfer->lane;
+            } else if (first.army) {
                 const size_t a = (size_t)first.holder;
                 _report.payroll_army += pay;
                 in.kind = MILITARY_INTENT_ARMY_PAY;

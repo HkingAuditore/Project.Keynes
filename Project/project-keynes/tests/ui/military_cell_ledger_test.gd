@@ -560,10 +560,20 @@ func forth_line(row: Dictionary) -> String:
 
 func _test_construction_and_flags() -> void:
 	var snapshot := _snapshot()
-	snapshot["construction_buildings"] = PackedInt32Array([3, -1, -1])
-	snapshot["construction_done_days"] = PackedInt32Array([60, -1, -1])
+	snapshot["construction_buildings"] = PackedInt32Array([3, 1, -1])
+	snapshot["construction_done_days"] = PackedInt32Array([60, 40, -1])
 	snapshot["disrepair"] = true
-	var category := _view_model(PackedStringArray(["tech.masonry"]), snapshot)
+	var category := _view_model(PackedStringArray(["tech.masonry", "tech.military.standing_army"]), snapshot)
+	var barracks: Dictionary = category.military_cell.buildings[0]
+	if barracks.primary_action != "rebuild" or not barracks.can_demolish or barracks.pending_days != 40:
+		_failures.append("a spare slot must allow rebuilding while existing barracks remain removable")
+	var full := snapshot.duplicate(true)
+	full.construction_buildings[2] = 1
+	full.construction_done_days[2] = 50
+	var full_model := _view_model(PackedStringArray(["tech.military.standing_army"]), full)
+	var full_row: Dictionary = full_model.military_cell.buildings[0]
+	if full_row.primary_action != "none" or not full_row.can_demolish:
+		_failures.append("a full schedule should block construction only")
 	var fort: Dictionary = (category["military_cell"]["buildings"] as Array)[1]
 	if String(fort.get("action", "")) != "building":
 		_failures.append("in-progress fortification row offers %s" % String(
@@ -600,8 +610,15 @@ func _test_ledger_component() -> void:
 	var requests: Array = []
 	ledger.action_requested.connect(func(request: Dictionary) -> void:
 		requests.append(request))
+	var roster_clicks := []
+	ledger.corps_roster_requested.connect(func(request: Dictionary): roster_clicks.append(request.cell))
 	ledger.set_model(model)
 	await process_frame
+	if not ledger._open_roster.visible or ledger._open_roster.disabled or ledger._open_roster.text != "军团名册":
+		_failures.append("owned cell must open the corps roster")
+	ledger._open_roster.pressed.emit()
+	if roster_clicks != [CELL] or not requests.is_empty():
+		_failures.append("roster navigation must not issue an order")
 	var rows: Array = ledger.building_rows()
 	if rows.size() != 3:
 		_failures.append("ledger built %d building rows" % rows.size())
@@ -660,7 +677,11 @@ func _test_ledger_component() -> void:
 				or int(request.get("building", -1)) != 1 \
 				or int(request.get("cell", -1)) != CELL:
 			_failures.append("rebuild request shape: %s" % [request])
-	ledger.release_busy()
+	ledger.show_feedback("", true)
+	barracks_row.action_button().pressed.emit()
+	if requests.size() != 2 or requests[0] != requests[1]:
+		_failures.append("accepted barracks build must allow another click immediately")
+	ledger.show_feedback("", true)
 	# 拆除键：悬停后显形，第一次按下只进入待确认，第二次才发命令。
 	barracks_row.mouse_entered.emit()
 	if not barracks_row.demolish_button().visible:
@@ -672,8 +693,6 @@ func _test_ledger_component() -> void:
 	if not requests.is_empty():
 		_failures.append("demolish emitted a command on the first press")
 	barracks_row.demolish_button().pressed.emit()
-	if barracks_row.confirm_pending():
-		_failures.append("demolish chip stayed in confirm state after the second press")
 	if requests.size() != 1:
 		_failures.append("demolish did not emit after confirmation")
 	else:
@@ -681,7 +700,13 @@ func _test_ledger_component() -> void:
 		if String(demolish_request.get("op", "")) != "state.demolish" \
 				or int(demolish_request.get("building", -1)) != 1:
 			_failures.append("demolish request shape: %s" % [demolish_request])
-	# 待确认态必须能被撤回：一是指针离开这一行，二是新模型落地（对象可能已经变了）。
+	ledger.show_feedback("", true)
+	ledger.set_model(model.duplicate(true))
+	barracks_row.demolish_button().pressed.emit()
+	if requests.size() != 2 or requests[0] != requests[1]:
+		_failures.append("confirmed military demolition must repeat across same-target refresh")
+	ledger.show_feedback("数量不足", false)
+	# 指针离开、目标变化或操作失败时重新确认。
 	ledger.release_busy()
 	requests.clear()
 	barracks_row.demolish_button().pressed.emit()
@@ -696,7 +721,9 @@ func _test_ledger_component() -> void:
 	barracks_row.demolish_button().pressed.emit()
 	if not barracks_row.confirm_pending():
 		_failures.append("demolish chip did not enter the confirm state before refresh")
-	ledger.set_model(model.duplicate(true))
+	var moved: Dictionary = model.duplicate(true)
+	moved.cell = CELL + 1
+	ledger.set_model(moved)
 	await process_frame
 	if barracks_row.confirm_pending():
 		_failures.append("a fresh model kept the stale demolish confirm")
@@ -739,6 +766,25 @@ func _test_ledger_component() -> void:
 	ledger.release_busy()
 	if barracks_row.action_button().disabled:
 		_failures.append("release_busy() did not re-enable the action button")
+	var local := {"armies": []}
+	for heads in [4, 4, 1]:
+		local.armies.append({"handle": 0x100000002 + local.armies.size(), "corps_id": 7,
+			"corps_name": "公民兵", "cell": CELL, "mission": 0, "headcount": heads})
+	var grouped: Dictionary = model.duplicate(true)
+	grouped.troops = preload("res://scripts/ui/cell_inspector/military.gd").new()._military_troop_rows(null, local)
+	ledger.set_model(grouped)
+	await process_frame
+	if ledger._troops.row_count() != 1 or grouped.troops[0].heads != 9 or not grouped.troops[0].command:
+		_failures.append("expected one command for all nine local soldiers")
+	var selected: Array = []
+	ledger.army_selected.connect(func(handle): selected.append(handle))
+	var click := InputEventMouseButton.new()
+	click.position = Vector2(ledger._troops.size.x - 28, 18)
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	ledger._troops._gui_input(click)
+	if selected != [0x100000002]:
+		_failures.append("local command button lost the full army handle")
 	root.queue_free()
 	await process_frame
 

@@ -8,6 +8,8 @@ const ORDERS := ["固守", "有限推进", "全面推进", "撤回"]
 const ACTIVITY := ["待命", "集结", "固守", "推进", "恢复", "失联", "无路", "撤回", "规划", "交战", "补员", "无驻地"]
 const GOODS := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 const CAP := 80
+const COMMAND_RADIUS := 22.0
+const SCOUT_INK := Color("22665f")
 const PAPER := Color("f7edd7")
 const INK := Color("29231e")
 const OXBLOOD := Color("8e3025")
@@ -20,6 +22,8 @@ static var _vacancy_walls := [
 ]
 var labels: Array[Dictionary] = []
 var selected := 0
+var detailed := false
+var markers := preload("res://scripts/rendering/military_compact_markers.gd").new()
 var lod := -1
 var layouts := 0
 var _owner_slot := -1
@@ -71,7 +75,13 @@ func _invalidate_text() -> void:
 	_stamp.clear()
 
 
+func _exit_tree() -> void:
+	markers.release_cursor()
+
+
 func reset() -> void:
+	markers.clear_geometry()
+	markers.hover(self, Vector2.INF, 0.0)
 	_invalidate_text()
 	_source = {}
 	_network = {}
@@ -210,7 +220,8 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 	var transform := get_global_transform_with_canvas()
 	var view := get_viewport_rect()
 	var mode: int = manager.token_layer._lod_mode
-	var stamp := [transform, view, mode, armies, fronts, selected, logistics, manager._wrap, manager._map]
+	var stamp := [transform, view, mode, armies, fronts, selected, logistics, manager._wrap, manager._map,
+		detailed, manager._layer_visibility.route, manager._layer_visibility.area]
 	if _stamp == stamp:
 		return
 	_stamp = stamp
@@ -231,12 +242,14 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 	_paper_layer.queue_redraw()
 	_links.clear()
 	_shipments.clear()
+	markers.clear_geometry()
 	if _groups.is_empty():
 		return
 	if logistics:
 		if not _network.is_empty():
 			_logistics(manager)
 		return
+	fronts = fronts and detailed
 	var chosen := 0
 	var index: int = _groups.id.find(selected) if armies and selected else -1
 	if index >= 0:
@@ -331,7 +344,8 @@ func _logistics(manager) -> void:
 			var k: int = i * GOODS.size() + cls
 			var need: int = f.daily[k]
 			var met: int = f.fulfilled[k]
-			detail = "%s %d%%" % [GOODS[cls], met * 100 / need]
+			detail = "%s %s/%s · %d%%" % [GOODS[cls], MilitaryPaperStyle.format_goods(met),
+				MilitaryPaperStyle.format_goods(need), met * 100 / need]
 		var before := labels.size()
 		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d" % f.id[i], detail,
 			{"kind": "supply_front", "edge": f.edge[i]}, false, level > 0, false, level, f.supply_alert[i],
@@ -429,27 +443,44 @@ func _cell(manager, cell: int) -> Vector2:
 
 func _group(manager, i: int) -> void:
 	var g := _groups
+	if detailed or g.id[i] == selected:
+		markers.orders(self, manager, i)
+	var slot: int = g.offsets[i]
+	var mission := 0
+	if g.has("member_tasks") and slot < g.offsets[i + 1] and g.member_tasks.size() == g.members.size():
+		mission = g.member_tasks[slot]
+	var task: String = ACTIVITY[g.activity[i]]
+	if mission == 3:
+		task = "侦查中"
+	elif mission == 1 and not g.front[i]:
+		task = "行军"
+	var pick := {"kind": "corps", "id": g.id[i], "cell": g.cell[i], "scout": mission == 3}
 	var pos := _cell(manager, g.cell[i])
 	if not pos.is_finite() or g.heads[i] <= 0:
+		return
+	if not detailed:
+		markers.place(self, pos, pick, i, g.heads[i], task)
+		for k in range(g.offsets[i], g.offsets[i + 1]):
+			covered[g.members[k]] = true
 		return
 	var title: String = g.name[i] if g.name[i] else "军团 #%d" % g.id[i]
 	if title.length() > 8:
 		title = title.left(7) + "…"
-	var extra := "%s　%d / %d 人" % [ACTIVITY[g.activity[i]], g.heads[i], g.target[i]]
+	var extra := "%s　%d / %d 人" % [task, g.heads[i], g.target[i]]
 	if lod == Lod.LOD_AGGREGATE:
-		extra = "%s　%d 人" % [ACTIVITY[g.activity[i]], g.heads[i]]
+		extra = "%s　%d 人" % [task, g.heads[i]]
 	else:
 		extra += "　补给 %d%%" % (g.supply_q16[i] * 100 / 65536)
 	if lod == Lod.LOD_FORMATION:
 		title += "　组织度 %d%%" % (g.organization_q16[i] * 100 / 65536)
 	var before := labels.size()
-	_place(pos, title, extra, {"kind": "corps", "id": g.id[i], "cell": g.cell[i]}, g.id[i] == selected, false)
+	_place(pos, title, extra, pick, g.id[i] == selected, false)
 	if labels.size() == before:
 		return
 	_placed[i] = pos
 	if g.offsets[i + 1] == g.offsets[i] + 1:
 		single_heads[g.members[g.offsets[i]]] = g.heads[i]
-	if lod == Lod.LOD_AGGREGATE:
+	if lod == Lod.LOD_AGGREGATE or g.has("member_tasks"):
 		for k in range(g.offsets[i], g.offsets[i + 1]):
 			covered[g.members[k]] = true
 
@@ -515,7 +546,9 @@ func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus
 	var item: Dictionary = paired
 	if item.is_empty():
 		var size := _measure(title, detail, level)
-		var margin := 18 if lod == Lod.LOD_AGGREGATE else 42
+		if pick.kind == "corps":
+			size.x = maxf(size.x, ceilf(_width(_titles, UITokens.UI_FONT_BOLD, 14, title)) + 68)
+		var margin := 18 if lod == Lod.LOD_AGGREGATE and pick.kind != "corps" else 42
 		item = Layout.place(_view, labels, pos, size, margin, flag, pick.kind == "corps",
 			level > 0 or (focus and not flag), null, _exhausted)
 	if item.is_empty():
@@ -523,6 +556,21 @@ func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus
 	item.merge({"title": title, "detail": detail, "pick": pick, "level": level,
 		"alert": alert, "focus": focus, "flag": flag,
 		"uncovered": uncovered, "supply_badge": supply_level if supply_level == level else 0})
+	if pick.kind == "corps":
+		# When formations share a cell, put successive pins along their own leader lines.
+		var direction := pos.direction_to(item.rect.get_center())
+		for distance in [0.0, 46.0, 92.0]:
+			var pin: Vector2 = pos + direction * distance
+			if not _view.has_point(pin) or item.bounds.grow(COMMAND_RADIUS).has_point(pin):
+				continue
+			var free := true
+			for other in labels:
+				if other.bounds.grow(COMMAND_RADIUS).has_point(pin) or (other.has("command_pin") and pin.distance_to(other.command_pin) < 44.0):
+					free = false
+					break
+			if free:
+				item["command_pin"] = pin
+				break
 	labels.append(item)
 
 
@@ -531,9 +579,11 @@ func pick_at(world: Vector2) -> Dictionary:
 		return {}
 	var pos := _transform * world
 	for item in labels:
-		if item.rect.has_point(pos):
+		if item.rect.has_point(pos) or (not item.has("compact") and item.pick.kind == "corps" and item.rect.grow(4).has_point(pos)):
 			return item.pick
 	for item in labels:
+		if item.has("command_pin") and pos.distance_to(item.command_pin) <= COMMAND_RADIUS:
+			return item.pick
 		if item.flag and item.pole.has_point(pos):
 			return item.pick
 	return {}
@@ -586,9 +636,10 @@ func _draw_supply_badge(pin: Vector2, level: int) -> void:
 
 
 func _draw() -> void:
-	if labels.is_empty() and _anchors.is_empty() and _ribbon.is_empty() and _links.is_empty() and _shipments.is_empty():
+	if labels.is_empty() and _anchors.is_empty() and _ribbon.is_empty() and _links.is_empty() and _shipments.is_empty() and markers.paths.is_empty() and markers.area.is_empty():
 		return
 	draw_set_transform_matrix(_transform.affine_inverse())
+	markers.draw_orders(self)
 	for i in range(0, _links.size(), 2):
 		draw_dashed_line(_links[i], _links[i + 1], BRASS, 2, 5)
 	for i in range(0, _shipments.size(), 2):
@@ -601,6 +652,9 @@ func _draw() -> void:
 			draw_line(mid, mid - dir.rotated(side) * 9, Color("22665f"), 2.5, true)
 	for point in _ribbon:
 		draw_circle(point, 4, BRASS)
+	if not detailed and (labels.is_empty() or labels[0].has("compact")):
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+		return
 	for point in _anchors:
 		draw_circle(point, 13, PAPER, false, 3.0, true)
 		draw_circle(point, 15, OXBLOOD, false, 1.5, true)
@@ -621,10 +675,26 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
+func _draw_command_pin(pin: Vector2, scout: bool, focus: bool) -> void:
+	var ink := SCOUT_INK if scout else OXBLOOD
+	_paper_layer.draw_circle(pin + Vector2(1, 3), 20, Color(0.12, 0.07, 0.02, 0.55), true, -1, true)
+	_paper_layer.draw_circle(pin, 20, Color("ffcf62") if focus else BRASS, true, -1, true)
+	_paper_layer.draw_circle(pin, 18, ink, true, -1, true)
+	_paper_layer.draw_circle(pin, 15, PAPER, true, -1, true)
+	IconCatalog.draw_icon(_paper_layer, &"map.expedition" if scout else &"military.banner", Rect2(pin - Vector2(13, 13), Vector2(26, 26)))
+
+
 func _draw_paper() -> void:
 	if labels.is_empty():
 		return
 	_paper_layer.draw_set_transform_matrix(_transform.affine_inverse())
+	if labels[0].has("compact"):
+		markers.draw(self)
+		_paper_layer.draw_set_transform_matrix(Transform2D.IDENTITY)
+		return
+	for item in labels:
+		if item.has("command_pin"):
+			_draw_command_pin(item.command_pin, item.pick.get("scout", false), item.focus)
 	for item in labels:
 		var rect: Rect2 = item.rect
 		var color := OXBLOOD if item.alert or item.focus else BRASS
@@ -633,7 +703,13 @@ func _draw_paper() -> void:
 		if item.focus:
 			MilitaryPaperStyle.wobble_line(_paper_layer, rect.position + Vector2(5, 4), Vector2(rect.end.x - 5, rect.position.y + 4), color, 2)
 		var inset := 10
-		if item.uncovered:
+		if item.pick.kind == "corps":
+			var action := Rect2(rect.end.x - 45, rect.position.y + 3, 40, 20)
+			var ink := SCOUT_INK if item.pick.get("scout", false) else OXBLOOD
+			MilitaryPaperStyle.paper_bar(_paper_layer, action, ink, 0, 3)
+			_paper_layer.draw_string(UITokens.UI_FONT_BOLD, action.position + Vector2(0, 15), "指挥",
+				HORIZONTAL_ALIGNMENT_CENTER, action.size.x, 13, PAPER)
+		elif item.uncovered:
 			_draw_vacancy_badge(rect.position)
 			inset = 42
 		elif item.supply_badge:

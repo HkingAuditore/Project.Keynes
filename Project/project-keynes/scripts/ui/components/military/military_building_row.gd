@@ -38,11 +38,11 @@ const INK_SECONDS := 0.4
 ## 提示卡正文：15px 与营造提示卡同级，版心 390px 让 424px 档案列也放得下。
 
 var _entry: Dictionary = {}
+var _cell := -1
 var _primary: Button
 var _demolish: Button
 var _busy := false
 var _notice := ""
-var _notice_oxblood := true
 var _notice_until_msec := 0
 ## 拆除待确认态的截止时刻（0 = 不在待确认态）。
 var _confirm_until_msec := 0
@@ -86,7 +86,7 @@ func _make_chip(width: float) -> Button:
 	chip.mouse_entered.connect(_on_pointer_changed.bind(true))
 	chip.mouse_exited.connect(_on_pointer_changed.bind(false))
 	chip.focus_entered.connect(_on_focus_entered)
-	chip.focus_exited.connect(_on_focus_exited)
+	chip.focus_exited.connect(_on_focus_exited, CONNECT_DEFERRED)
 	return chip
 
 
@@ -119,15 +119,24 @@ func _ready() -> void:
 	add_child(_demolish)
 	mouse_entered.connect(_on_pointer_changed.bind(true))
 	mouse_exited.connect(_on_pointer_changed.bind(false))
+	visibility_changed.connect(_on_visibility_changed)
 	resized.connect(_sync_layout)
 	_sync_layout()
 
 
-func set_data(entry: Dictionary) -> void:
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_cancel_confirm()
+		_set_hovered(false)
+
+
+func set_data(entry: Dictionary, cell: int = -1) -> void:
+	if _cell != cell or _entry.get("demolish_target", -1) != entry.get("demolish_target", -1):
+		_cancel_confirm()
+		_notice = ""
+	_cell = cell
 	_entry = entry
 	_busy = false
-	# 新模型到达即取消待确认：对象可能已经变了，不能把旧确认套到新目标上。
-	_cancel_confirm()
 	_note_value_change()
 	_sync_action()
 	queue_redraw()
@@ -145,26 +154,32 @@ func _note_value_change() -> void:
 		_play_ink()
 
 
-## 按下后先锁住，等下一次模型落地（set_data）再解锁，避免同日重复下单。
+## 等待本次提交返回；可叠加建筑收到回执即可继续操作。
 func set_busy(busy: bool) -> void:
 	_busy = busy
 	_sync_action()
 
 
-## 命令回执：被拒的理由 / 已排队的确认，临时占用效果行（3.5 秒后回到效果数字）。
+## 失败原因临时占用效果行，成功时仅播放确认动画。
 ## 不新建节点：这一行本来就是自绘的，「节点数不变」契约与结构测试都靠这条。
 func flash_notice(message: String, ok: bool) -> void:
+	if not ok:
+		_cancel_confirm()
+	if not ok or _entry.get("stackable", false):
+		set_busy(false)
+	if ok:
+		_notice = ""
+		_notice_until_msec = 0
+		_play_stamp()
+		queue_redraw()
+		return
 	var text := message.strip_edges()
 	if text.is_empty():
 		return
 	_notice = text
-	_notice_oxblood = not ok
 	_notice_until_msec = Time.get_ticks_msec() + int(NOTICE_SECONDS * 1000.0)
 	# 被拒时配一次短促抖动：只变色太容易被忽略。
-	if not ok:
-		_play_shake()
-	else:
-		_play_stamp()
+	_play_shake()
 	set_process(true)
 	queue_redraw()
 
@@ -205,7 +220,6 @@ func _process(_delta: float) -> void:
 	if now < _notice_until_msec:
 		return
 	_notice = ""
-	_notice_oxblood = true
 	if _confirm_until_msec <= 0:
 		set_process(false)
 	queue_redraw()
@@ -230,10 +244,9 @@ func _on_focus_entered() -> void:
 
 func _on_focus_exited() -> void:
 	# 焦点移到同一行的另一个键时不收起，否则键盘用户会看到键在眼前消失。
-	if _primary.has_focus() or _demolish.has_focus():
+	if _primary.has_focus() or _demolish.has_focus() or get_global_rect().has_point(get_global_mouse_position()):
 		return
-	_hovered = false
-	_sync_action()
+	_set_hovered(false)
 	queue_redraw()
 
 
@@ -279,10 +292,9 @@ func _sync_action() -> void:
 	else:
 		_primary.focus_mode = Control.FOCUS_NONE
 	# 次级键：桌面端在「有建筑可拆 + 悬停/焦点」时出现；触控端常显以便手指拆除。
-	var demo_ok := bool(_entry.get("can_demolish", false)) \
-		and not _busy and not blocked
+	var demo_ok := bool(_entry.get("can_demolish", false))
 	_demolish.visible = demo_ok and (_hovered or _confirm_until_msec > 0 or TouchUI.is_touch())
-	_demolish.disabled = _busy
+	_demolish.disabled = _busy or not demo_ok
 	_demolish.text = "确认拆" if _confirm_until_msec > 0 else "拆除"
 	_demolish.focus_mode = Control.FOCUS_ALL if _demolish.visible \
 		else Control.FOCUS_NONE
@@ -292,24 +304,27 @@ func _sync_action() -> void:
 
 
 func _on_primary_pressed() -> void:
-	if _busy:
+	if _primary.disabled or not _primary.visible:
 		return
+	_cancel_confirm()
 	# 主键永远只做正向的事：建造 / 升级 / 再建。
 	action_pressed.emit()
 
 
 func _on_demolish_pressed() -> void:
-	if _busy:
+	if _demolish.disabled or not _demolish.is_visible_in_tree():
 		return
-	if _confirm_until_msec <= 0:
-		_confirm_until_msec = Time.get_ticks_msec() + int(CONFIRM_SECONDS * 1000.0)
-		set_process(true)
+	var now := Time.get_ticks_msec()
+	var confirmed := _confirm_until_msec > now
+	_confirm_until_msec = now + int(CONFIRM_SECONDS * 1000.0)
+	set_process(true)
+	if confirmed:
+		if not _entry.get("stackable", false):
+			_cancel_confirm()
+		demolish_pressed.emit()
+	else:
 		_sync_action()
 		_sync_preview_pointer.call_deferred()
-		queue_redraw()
-		return
-	_cancel_confirm()
-	demolish_pressed.emit()
 
 
 func _cancel_confirm() -> void:
@@ -401,7 +416,8 @@ func _draw() -> void:
 			META_SIZE, UITokens.DOSSIER_INK_MUTED, "sans_strong")
 	# 待确认态必须在行内点明要拆的是哪一座：玩家不该在不确定对象的情况下按确认。
 	if _confirm_until_msec > 0:
-		var mark := _fit_text("将拆除 · %s" % name, COST_SIZE, text_width)
+		var built_name := String(_entry.get("demolish_hover", {}).get("name", name))
+		var mark := _fit_text("将拆除 · %s" % built_name, COST_SIZE, text_width)
 		_text(origin + Vector2(text_x, 35.0), mark, COST_SIZE,
 			UITokens.DOSSIER_OXBLOOD, "sans_strong")
 	else:
@@ -417,8 +433,7 @@ func _draw_status_line(origin: Vector2, text_x: float, text_width: float) -> voi
 	if not _notice.is_empty():
 		_text(origin + Vector2(text_x, 36.0),
 			_fit_text(_notice, EFFECT_SIZE, text_width), EFFECT_SIZE,
-			UITokens.DOSSIER_OXBLOOD if _notice_oxblood
-			else UITokens.DOSSIER_VERDIGRIS, "sans_strong")
+			UITokens.DOSSIER_OXBLOOD, "sans_strong")
 		return
 	var effect := String(_entry.get("effect", ""))
 	var maintenance := _maintenance_line(text_width)

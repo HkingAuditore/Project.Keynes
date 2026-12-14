@@ -127,7 +127,7 @@ func _ready() -> void:
 	_pages["corps"] = %CorpsChapter
 	%CorpsChapter.add_child(_corps_page)
 	%CorpsChapter.move_child(_corps_page, 0)
-	_corps_page.army_requested.connect(_open_army_dossier)
+	_corps_page.command_requested.connect(func(id: int): dossier_requested.emit("field", id, -1))
 	for link: Button in [_army_caption, _training_caption]:
 		MilitaryPaperStyle.ink_link(link)
 		link.toggled.connect(func(_pressed): _refresh_now())
@@ -274,7 +274,7 @@ func _bind_armies() -> void:
 	_army_table.row_selected.connect(func(handle) -> void: _open_army_dossier(int(handle)))
 	_army_table.row_action.connect(_on_army_action)
 	_army_table.set_columns([
-		{"id": "name", "label": "部队", "kind": "text", "expand": true, "min_width": 104.0},
+		{"id": "name", "label": "军团", "kind": "text", "expand": true, "min_width": 104.0},
 		{"id": "heads", "label": "兵力", "kind": "number", "width": 68.0},
 		{"id": "power", "label": "攻 / 防", "kind": "text", "width": 78.0, "optional": true},
 		{"id": "morale", "label": "士气", "kind": "bar", "width": 112.0},
@@ -649,7 +649,7 @@ func _refresh_overview() -> void:
 
 	# Dense KPIs show only national totals. Keep actionable exceptions visible.
 	var insights: Array = data.insights
-	var actions := {"equipment": "查看训练队列", "morale": "查看部队档案", "supply": "查看后勤"}
+	var actions := {"equipment": "查看训练队列", "morale": "查看军团", "supply": "查看后勤"}
 	for item in insights:
 		item["action"] = actions.get(item.id, "查看动员")
 	%InsightNote.visible = not insights.is_empty()

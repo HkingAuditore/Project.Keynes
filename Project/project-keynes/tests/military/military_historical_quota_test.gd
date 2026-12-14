@@ -99,12 +99,11 @@ func _run() -> void:
 		"actual payroll and estimates have distinct labels")
 	check(page._readiness._counts == PackedInt64Array([5, 0, 0]) and page._readiness._levels[2] == 49152,
 		"graphics retain published counts and supply independently of draft")
-	page._show_members.button_pressed = true
 	page._show_history.button_pressed = true
 	page._refresh_drawers()
 	check(page._history.visible and WorldClock.date_text_for_day(35) in page._history.text
-		and "归队 4 人" in page._history.text and page._members.visible
-		and "5 人" in page._members.text, "history and read-only members expand independently")
+		and "归队 4 人" in page._history.text and not page._field.disabled
+		and page._readiness._counts[0] == 5, "history and whole corps command are available together")
 	var quiet_row := row.duplicate(true)
 	quiet_row.history = []
 	for d in range(1, 31):
@@ -122,10 +121,10 @@ func _run() -> void:
 	check(page._confirm and page._delete.text == "再次点击确认", "a daily update preserves confirmation")
 	row.army_handles = []
 	page.refresh(self)
-	check(not page._members.visible and page._show_members.disabled and not page._show_members.visible, "empty roster closes member drawer")
+	check(page._field.disabled, "empty roster disables field command")
 	page._list.item_selected.emit(0)
 	check(not page._confirm and page._selected == 0, "switching rows cancels confirmation")
-	check(not page._history.visible and not page._members.visible and not page._accounts.visible,
+	check(not page._history.visible and not page._accounts.visible,
 		"a new draft does not inherit another corps history")
 	check(page._total.visible and not page._hint.visible and page._grid.columns == 3,
 		"new corps uses unified total and ratio sliders")

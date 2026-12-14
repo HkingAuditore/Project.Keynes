@@ -155,7 +155,7 @@ func _issue_military_on_boundary(_from_day: int, finished_day: int, _generation:
 				{"op": "military.target", "country": _player, "mode": 0, "value": 4, "effective_day": day})
 		19:
 			if peaceful_scout:
-				_record(_military.submit([{"op": "scout.create", "country": _player, "cell": _capital}]),
+				_record(_military.submit([{"op": "test.scout.create", "country": _player, "cell": _capital}]),
 					{"op": "military.scout.create", "cell": _capital, "effective_day": day})
 		20:
 			if peaceful_scout:

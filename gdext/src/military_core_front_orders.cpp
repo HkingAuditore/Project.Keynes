@@ -131,6 +131,11 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
                 close_engagement(index);
             else { report(CORPS_ENGAGED); continue; }
         }
+        if (!returning && !row.front && !country_at_war(owner) && !row.closing) {
+            if (a.mission[s] == MILITARY_MISSION_MOVE || a.mission[s] == MILITARY_MISSION_EXPLORE) continue;
+        }
+        if (exploration_is_live_for_army(s))
+            cancel_exploration_task(s, MILITARY_EXPLORATION_RESULT_CANCELLED);
         if (!returning && !front) { stop(a, s); continue; }
         if (!returning && (!war || front->last_contact < d.day - 1)) {
             stop(a, s); report(CORPS_CONTACT_LOST); continue;

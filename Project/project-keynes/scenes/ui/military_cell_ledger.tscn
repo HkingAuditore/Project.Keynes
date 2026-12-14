@@ -25,12 +25,12 @@ script = ExtResource("2_garrison")
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="CreateArmy" type="Button" parent="Body/ArmyActions"]
+[node name="OpenRoster" type="Button" parent="Body/ArmyActions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "编成部队"
+text = "军团名册"
 theme_type_variation = &"PKMilitaryCommandButton"
 
 [node name="ArmyFeedback" type="Label" parent="Body/ArmyActions"]
@@ -46,7 +46,7 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 0
-text = "当地部队"
+text = "当地军团"
 theme_type_variation = &"PKPaperTag"
 
 [node name="TroopList" type="Control" parent="Body"]

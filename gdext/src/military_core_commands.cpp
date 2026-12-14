@@ -47,7 +47,10 @@ int64_t transfer_army_to_army(MilitaryCore &core, int32_t from, int32_t to, int3
             core._lots.count[i] += take;
             break;
         }
-        core._lots.count[(size_t)dest] += take;
+        auto &lots = core._lots;
+        const auto held = lots.count[dest];
+        lots.condition_q16[dest] = int32_t((held * lots.condition_q16[dest] + take * lots.condition_q16[i]) / (held + take));
+        lots.count[dest] += take;
         // A source lot that gave everything away must stop pointing at the army:
         // a zero-count row with a live location encodes an army reference that
         // PKMI validates and rejects (pkmi_lot_army_missing after merges).
@@ -166,6 +169,8 @@ bool military_disembark_army(MilitaryCore &core, int32_t army) {
     return true;
 }
 
+#include "military_core_field_orders.inc"
+
 // ============================================================== submit
 
 bool MilitaryCore::submit(MilitaryCommand command, std::string &error) {
@@ -207,31 +212,12 @@ std::vector<MilitaryPlayerCommandRejection> MilitaryCore::take_player_command_re
 
 void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
     const int32_t country = country_slot_for_handle(cmd.country);
+    if (cmd.op >= MCMD_CORPS_MOVE && cmd.op <= MCMD_CORPS_MERGE) {
+        apply_field_order(cmd, day);
+        return;
+    }
     if (cmd.op >= MCMD_SCOUT_CREATE && cmd.op <= MCMD_SCOUT_STATION) {
-        if (const auto *reason = scout_error(cmd)) {
-            static constexpr const char *names[] = {"military.scout.create", "military.army.explore",
-                "military.army.stop", "military.army.station"};
-            if (cmd.value > 0) _player_command_rejections.push_back({names[cmd.op - MCMD_SCOUT_CREATE], cmd.value, reason});
-            return;
-        }
-        if (cmd.op == MCMD_SCOUT_CREATE) {
-            const auto scout = military_embark_army(*this, country, cmd.cell, 1);
-            if (scout >= 0) { _armies.scout[scout] = SCOUT_READY; }
-            else if (cmd.value > 0) _player_command_rejections.push_back({"military.scout.create", cmd.value, "command_no_local_garrison"});
-            return;
-        }
-        if (cmd.op == MCMD_SCOUT_STATION) {
-            int32_t slot = -1;
-            if (!resolve_army(cmd.army, slot)) return;
-            cancel_exploration_task(slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
-            _armies.scout[slot] = SCOUT_RETURN_PENDING;
-            emit_army_lane_intent(MILITARY_INTENT_ARMY_DISEMBARK, slot, _armies.cell[slot], 1);
-            return;
-        }
-        auto task = cmd;
-        task.op = cmd.op == MCMD_SCOUT_EXPLORE ? MCMD_ARMY_EXPLORE : MCMD_ARMY_STOP;
-        if (task.op == MCMD_ARMY_EXPLORE) task.cells = ring_cells(cmd.cell, cmd.radius);
-        apply_command(task, day);
+        apply_scout_order(cmd, day);
         return;
     }
     if (military_corps_batch(cmd.op) || (cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_FRONT_SET_ORDER) || cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
