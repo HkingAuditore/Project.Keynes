@@ -49,6 +49,9 @@
         const std::vector<int32_t> &changed_cells);
     void rebuild_building_review_buckets();
     void review_recovery_building_group(int32_t group_index);
+    bool country_controls_civil_buildings(int32_t cell) const;
+    bool private_investment_blocked(int32_t cell) const;
+    void remove_civil_units(int32_t group_index, int64_t count, bool automatic);
     void finalize_household_building_cell(int32_t cell, int64_t &saturation,
                                           int64_t &restarted,
                                           int64_t &failed);

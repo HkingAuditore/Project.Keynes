@@ -326,7 +326,7 @@ func _apply_model(host, model: Dictionary) -> void:
 	if ideology.is_empty() or not bool(ideology.get("available", false)):
 		var raw_reason = String(ideology.get("reason", model.get("reason", "")))
 		var loading = ideology.is_empty() and not bool(model.get("available", false)) \
-			and (raw_reason.is_empty() or raw_reason == "正在载入已提交数据")
+			and (raw_reason.is_empty() or bool(model.get("loading", false)))
 		host._show_shell(CountryViewModel.ideology_player_reason(raw_reason), loading)
 		return
 	host._catalog = ideology.get("catalog", {})
@@ -683,13 +683,11 @@ static func _fill_slots(workspace, host: VBoxContainer, kind: int, hosted: Array
 			workspace._state.spirit_alcove.visible = capacity > 0
 		if workspace._state.spirit_section_header != null:
 			workspace._state.spirit_section_header.visible = capacity > 0
-	for child in host.get_children():
-		host.remove_child(child)
-		child.queue_free()
-	for ideology_id in hosted:
+	Collection.retire_rows(host)
+	for index in hosted.size():
 		var row = workspace.NicheScript.new()
 		row.configure(kind, false, workspace._compact)
-		row.set_row(workspace._slot_row_data(ideology_id, kind))
+		row.set_row(workspace._slot_row_data(hosted[index], kind))
 		row.command_requested.connect(workspace._on_slot_command)
 		row.promote_requested.connect(workspace._request_promotion)
 		# Same handler as the card grid: "where does this act" does not depend on
@@ -698,6 +696,7 @@ static func _fill_slots(workspace, host: VBoxContainer, kind: int, hosted: Array
 		if row.has_signal("detail_requested"):
 			row.detail_requested.connect(workspace._open_detail_modal.bind(false))
 		host.add_child(row)
+		host.move_child(row, index)
 	var empty_count = maxi(0, capacity - hosted.size())
 	if empty_count > 0:
 		var empty_row = workspace.NicheScript.new()
@@ -709,6 +708,7 @@ static func _fill_slots(workspace, host: VBoxContainer, kind: int, hosted: Array
 		empty_row.card_dropped.connect(workspace._on_niche_drop)
 		empty_row.drag_hovered.connect(workspace._on_niche_hover.bind(empty_row))
 		host.add_child(empty_row)
+		host.move_child(empty_row, hosted.size())
 
 
 static func _refresh_board_values(workspace, support_changed: bool,
@@ -724,6 +724,8 @@ static func _refresh_board_values(workspace, support_changed: bool,
 	var effect_set = workspace._id_set(effect_ids)
 	for host in [workspace._state.ideology_slots, workspace._state.spirit_slots]:
 		for row in host.get_children():
+			if row.is_queued_for_deletion():
+				continue
 			var id = int(row.get("occupied_id"))
 			if id >= 0 and (support_changed or progress_set.has(id) \
 					or pending_set.has(id) or level_set.has(id) \

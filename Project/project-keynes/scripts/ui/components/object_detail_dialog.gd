@@ -25,6 +25,7 @@ const CohortDossierScene := preload("res://scenes/ui/object_cohort_dossier.tscn"
 const BuildingDossierScene := preload("res://scenes/ui/object_building_dossier.tscn")
 
 signal closed()
+signal construction_requested(request: Dictionary)
 signal colonization_requested(family_handle: int, source_cell: int)
 signal tax_override_requested(scope: String, kind: String, item_id: String, rate: int, mode: int)
 signal tax_reset_requested(scope: String, kind: String, item_id: String)

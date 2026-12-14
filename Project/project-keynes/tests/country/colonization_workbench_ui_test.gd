@@ -385,7 +385,7 @@ func _run() -> void:
 	stub.busy = true
 	panel.refresh_visible()
 	panel._refresh_selected_kit()
-	_expect("settlement keeps a real quote queueable", not panel._start.disabled and panel._start.text.contains("排队"))
+	_expect("settlement keeps a real quote queueable", not panel._start.disabled and not panel._start.text.contains("排队") and not panel._status.visible)
 	stub.removed = true
 	stub.busy = false
 	panel.refresh_visible()

@@ -226,7 +226,5 @@ static func ideology_player_reason(reason: String) -> String:
 			return "请先确认年度报告。"
 		"family_founding_choice_required":
 			return "请先完成家族创建选择。"
-		"正在载入已提交数据":
-			return "载入中…"
 		_:
 			return reason if not reason.is_empty() else "理念事务暂不可用。"

@@ -204,7 +204,7 @@ func _on_world_ready(
 	if _runtime_host.military_map_layers != null:
 		_runtime_host.military_map_layers.configure(map, world_data, _camera,
 			_world_clock, _runtime_host)
-	# ---- Military layers
+		_ui_manager._sync_military_map_toolbar()
 	_cell_situations.configure(map, _camera, _runtime_host,
 		generator.get_economy_facade(), view_adapter)
 	_decision_markers.bind_session(map, _camera, _runtime_host, _player_controller, _ui_manager)

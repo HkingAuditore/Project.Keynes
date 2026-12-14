@@ -736,7 +736,7 @@ func submit_group_rate(key: String, kind: String, rate_bp: int,
 		return {"ok": false, "reason": "unknown_group"}
 	var controller = _workspace._player_controller
 	if controller == null or not controller.has_method("request_command"):
-		_workspace._set_status("税收命令通道不可用，整组设值未提交。", true)
+		_workspace._set_status("暂时无法批量调整税率。", true)
 		return {"ok": false, "reason": "controller_unavailable"}
 	var target_ids := _target_ids_for_kind(entry, kind)
 	if target_ids.is_empty():
@@ -782,7 +782,7 @@ func submit_group_clear(key: String, kind: String) -> Dictionary:
 		return {"ok": false, "reason": "unknown_group"}
 	var controller = _workspace._player_controller
 	if controller == null or not controller.has_method("request_command"):
-		_workspace._set_status("税收命令通道不可用，整组重置未提交。", true)
+		_workspace._set_status("暂时无法批量恢复默认税率。", true)
 		return {"ok": false, "reason": "controller_unavailable"}
 	var target_ids := _target_ids_for_kind(entry, kind)
 	if target_ids.is_empty():

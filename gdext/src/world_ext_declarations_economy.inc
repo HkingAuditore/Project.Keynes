@@ -178,7 +178,7 @@
     // is only forwarded afterwards (requirement 6.5).
     godot::Dictionary queue_treasury_sponsored_demolish(
         int64_t country_handle, int cell_idx, int type_id, int64_t count,
-        int64_t effective_day, int64_t sequence);
+        int64_t effective_day, int64_t sequence, int owner_signature = -1);
     godot::Dictionary get_canal_route_quote(
         int64_t country_handle, int start_cell, int end_cell,
         const godot::PackedInt32Array &waypoints);

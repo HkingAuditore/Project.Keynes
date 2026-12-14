@@ -99,7 +99,7 @@ func military_available() -> bool:
 	return _military_available and _vm != null and _vm.available()
 
 func military_reason() -> String:
-	return _military_reason if not _military_reason.is_empty() else "军事机构尚未接通"
+	return _military_reason if not _military_reason.is_empty() else "暂无军情"
 
 ## 内层军事视图模型。战事与割地候选都从它来，面板不另建一份。
 func view_military():
@@ -245,7 +245,7 @@ func roster() -> Array:
 
 func roster_empty_text() -> String:
 	if _generator == null:
-		return "外交档案尚未接通"
+		return "暂无外交记录"
 	if _owners.is_empty():
 		return "尚未读到领土归属"
 	return "尚未接触任何国家"
@@ -525,7 +525,7 @@ func _declare_gate_for_row(row: Dictionary) -> Dictionary:
 		return {"enabled": false, "reason": "正在交战",
 			"peace_war_id": int(relation.get("war_id", 0))}
 	if not military_available():
-		return {"enabled": false, "reason": "军事尚未接通"}
+		return {"enabled": false, "reason": "暂无军情"}
 	if _player_soldiers() <= 0:
 		return {"enabled": false, "reason": "无兵可战 · 先在军事中募兵"}
 	return {"enabled": true, "reason": ""}

@@ -228,8 +228,8 @@ func _bind_ui() -> void:
 		_on_trade_order_locate_requested)
 	_right_panel.military_state_building_requested.connect(
 		_on_military_state_building_requested)
-	_right_panel.military_army_create_requested.connect(
-		_on_military_army_create_requested)
+	_right_panel.military_corps_roster_requested.connect(
+		_on_military_corps_roster_requested)
 	_right_panel.military_army_selected.connect(
 		_on_military_army_selected)
 	_right_panel.military_dossier_action_requested.connect(
@@ -244,9 +244,7 @@ func _bind_ui() -> void:
 			var res: Dictionary = _player_controller.request_command(
 				PlayerController.COMMAND_ADMIN_DISTRICT_ADD,
 				{"center_cell": center_cell})
-			if bool(res.get("ok", false)):
-				show_transient_message("已提交设立行政中心指令，次日生效。")
-			else:
+			if not bool(res.get("ok", false)):
 				show_transient_message("无法设立行政中心：%s" % String(res.get("reason", "条件不满足")))
 		)
 	if _right_panel.has_signal("admin_district_remove_requested"):
@@ -256,9 +254,7 @@ func _bind_ui() -> void:
 			var res: Dictionary = _player_controller.request_command(
 				PlayerController.COMMAND_ADMIN_DISTRICT_REMOVE,
 				{"district_id": district_id, "center_cell": center_cell})
-			if bool(res.get("ok", false)):
-				show_transient_message("已提交撤销行政中心指令，次日生效。")
-			else:
+			if not bool(res.get("ok", false)):
 				show_transient_message("无法撤销行政中心：%s" % String(res.get("reason", "条件不满足")))
 		)
 	if _right_panel.has_signal("admin_district_preview_requested"):

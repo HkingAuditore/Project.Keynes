@@ -163,7 +163,6 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 		return
 	owner._quotes_identity = identity
 	owner._apply_kind(String(page.get("kind", "colonize")))
-	owner._set_busy_status(owner._economy_busy)
 	var quotes := owner._quotes_for_source(page)
 	var had_selection := not owner._selected_quote.is_empty()
 	if owner._directory_mode and had_selection:
@@ -173,6 +172,7 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 	var keep_population := int(owner._population.value) if had_selection else 0
 	var prior_limit := int(owner._selected_quote.get("maximum_population", -1))
 	var restored := owner._sync_quote_rows(quotes, keep_population)
+	owner._set_busy_status(owner._economy_busy)
 	if not restored:
 		owner._selected_quote.clear()
 		owner._detail_valid = false

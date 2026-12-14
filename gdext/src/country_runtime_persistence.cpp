@@ -570,6 +570,7 @@ bool NativeCountryRuntime::decode_save_in_place(
     }
 
     _countries = std::move(countries);
+    _legacy_district_hash = _normalized_district_hash = 0;
     // Both bootstrap forms put the starting country in the first stable slot.
     // PKCN preserves that slot ordering (including inactive/annexed records).
     // A cold load skips bootstrap, so rebuild this derived identity here.

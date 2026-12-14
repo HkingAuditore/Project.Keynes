@@ -86,6 +86,7 @@ const SPECS := {
 	&"hud.overlay.clear": true,
 	&"hud.overlay.climate": true,
 	&"hud.overlay.geography": true,
+	&"hud.overlay.military": true,
 	&"hud.overlay.resources": true,
 	&"hud.system.day_night_off": true,
 	&"hud.system.day_night_on": true,

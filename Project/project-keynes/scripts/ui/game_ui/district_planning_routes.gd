@@ -249,11 +249,8 @@ static func confirm_selected(host, custom_name: String = "") -> bool:
 		var bar = host.get("_district_planning_bar")
 		if bar != null and is_instance_valid(bar) and bar.has_method("clear_name_input"):
 			bar.clear_name_input()
-	var cell_label := String(fresh.get("name", "#%d" % cell_index))
-	var msg := ("已落印迁治至 %s，原特化税率与区名完整保留，次日生效。" % cell_label if is_move
-		else ("已落印设立「%s」（治所：%s），次日生效。" % [trimmed_name, cell_label] if not trimmed_name.is_empty()
-			else "已落印设立新行政中心（治所：%s），次日生效。" % cell_label)) if ok \
-		else ("无法在此%s：%s" % ["迁治" if is_move else "设立治所", reason_cn(String(res.get("reason", "")))])
+	var msg := "" if ok else "无法在此%s：%s" % [
+		"迁治" if is_move else "设立治所", reason_cn(String(res.get("reason", "")))]
 	if host._country_panel != null:
 		host._country_panel.notify_district_planning_result(ok, msg, moving_id if is_move else 0, cell_index)
 	if ok and is_active(host):

@@ -561,8 +561,8 @@ func _run() -> void:
 		and int(ctrl.commands[0].payload.get("rate_basis_points", 0)) == 1600,
 		"InspectorDistrictCard inline +1% submits country.admin.district.tax.set_default (1600 bp)")
 	var ilocal_status := icard.get_node("Body/LocalStatus") as Label
-	_check(ilocal_status.visible and ilocal_status.text.contains("16%"),
-		"InspectorDistrictCard shows local status feedback inside the card")
+	_check(not ilocal_status.visible and idrawer.get_node("Col/SliderRow/RateVal").text == "16%",
+		"InspectorDistrictCard updates the rate in place without a receipt")
 	# InspectorDistrictCard AddBtn requires two-step confirmation
 	ctrl.commands.clear()
 	var iadd_btn := icard.get_node("Body/BtnRow/AddBtn") as Button

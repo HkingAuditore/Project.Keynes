@@ -109,7 +109,7 @@ func display_name() -> String:
 
 func set_compact_summary(data: Dictionary) -> void:
 	set_row(data)
-	custom_minimum_size.y = 42.0
+	custom_minimum_size.y = 48.0
 	focus_mode = Control.FOCUS_ALL
 	_icon.visible = true
 	_icon.custom_minimum_size = Vector2(22.0, 22.0)

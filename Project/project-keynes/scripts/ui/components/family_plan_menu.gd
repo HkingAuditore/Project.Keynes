@@ -16,7 +16,6 @@ var plans: Array[Dictionary] = []
 const REMOVE_CURRENT := 300000
 const CLEAR_ALL := 300001
 var pending_by_sequence := {}
-var _queue_notice := ""
 var restoring := {}
 var _remove_note := {}
 var panel
@@ -169,7 +168,6 @@ func reset() -> void:
 	hover_cell(-1)
 	layer = 0
 	pending_by_sequence.clear()
-	_queue_notice = ""
 	plans.clear()
 	restoring = {}
 	_remove_note = {}
@@ -185,7 +183,6 @@ func settled_elsewhere(result: Dictionary, message: String) -> bool:
 	var code := String(result.get("code", ""))
 	var sequence := int(result.get("sequence", -1))
 	if result.get("ok", false) and code == "colonization_queued":
-		_queue_notice = message
 		pending_by_sequence[sequence] = panel._target_cell
 		panel._start.disabled = true
 		return false
@@ -261,7 +258,7 @@ func rebuild() -> void:
 		var state := "需重新报价"
 		var q: Dictionary = panel._selected_quote
 		if p.target in pending_by_sequence.values():
-			state = "目标排队中"
+			state = "待出发"
 		elif is_same(p, _remove_note) and q.get("quote_token", 0) > 0:
 			if p.population > q.get("maximum_population", 0): state = "等待人口"
 			elif panel._detail_valid and not panel._start.disabled and int(panel._population.value) == p.population \
@@ -324,9 +321,6 @@ func leave_comparison() -> void:
 	display_branch()
 	hover_cell(-1)
 	preview({})
-	# Pending dispatch belongs to its target and remains marked in the draft menu.
-	if pending_here() and panel._feedback.text == _queue_notice:
-		panel._feedback.hide()
 	var shortcut = panel._state.view_expeditions_button
 	if shortcut != null and shortcut.visible:
 		shortcut.hide()

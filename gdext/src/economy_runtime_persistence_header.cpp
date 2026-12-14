@@ -451,11 +451,14 @@ bool NativeEconomyRuntime::decode_restore_header(
         _deferred_country_state_hash = country_hash;
         _deferred_country_identity_recorded = true;
     }
+    const bool country_hash_matches = country_hash == expected_country_hash ||
+        (!country_identity_deferred && _country_runtime != nullptr && country_schema == 18 &&
+         country_reads().matches_migrated_checkpoint(country_hash));
     if (_country_runtime == nullptr || !country_reads().economy_available() ||
         !country_schema_compatible ||
         (!country_identity_deferred && (
             country_generation != country_reads().generation() ||
-            country_hash != expected_country_hash))) {
+            !country_hash_matches))) {
         if (pk::runtime_switch_value(pk::RuntimeSwitch::PK_COUNTRY_HASH_PROBE) != nullptr)
             pk::log_error("[country-hash] saved_schema=%u live_schema=%d "
                 "saved_gen=%llu live_gen=%llu saved_hash=%llu live_hash=%llu "

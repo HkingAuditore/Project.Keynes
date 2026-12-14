@@ -39,4 +39,3 @@ theme_type_variation = &"PKIconButton"
 visible = false
 custom_minimum_size = Vector2(18, 20)
 layout_mode = 2
-tooltip_text = "命令已确认"

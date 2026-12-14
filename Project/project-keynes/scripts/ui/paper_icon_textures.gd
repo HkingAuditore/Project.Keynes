@@ -256,6 +256,7 @@ const FILES := {
 	&"hud.country.military": "hud_country_military.tres",
 	&"hud.country.diplomacy": "hud_country_diplomacy.tres",
 	&"hud.overlay.geography": "hud_overlay_geography.tres",
+	&"hud.overlay.military": "hud_overlay_military.png",
 	&"hud.overlay.climate": "hud_overlay_climate.tres",
 	&"hud.overlay.resources": "hud_overlay_resources.tres",
 	&"hud.overlay.biology": "hud_overlay_biology.tres",

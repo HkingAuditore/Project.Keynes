@@ -545,7 +545,7 @@ func _apply_sheet_actions(sheet: Dictionary) -> void:
 	var enabled := bool(gate.get("enabled", false)) and not pending
 	_declare_button.disabled = not enabled
 	_declare_button.tooltip_text = "向%s宣战" % String(sheet.name) if enabled \
-		else ("宣战指令次日生效" if pending else String(gate.get("reason", "")))
+		else ("宣战次日生效" if pending else String(gate.get("reason", "")))
 	_declare_button.set_meta(&"handle", handle)
 
 
@@ -694,7 +694,7 @@ func _on_declare_pressed() -> void:
 		_flash("未建立往来，无法递交宣战。", true)
 		return
 	if _player_controller == null or not _player_controller.has_method("request_command"):
-		_flash("外交命令需要在正式对局中下达。", true)
+		_flash("暂时无法宣战。", true)
 		return
 	var now := Time.get_ticks_msec()
 	if _declare_armed_handle != handle or now > _declare_armed_until_ms:
@@ -710,11 +710,11 @@ func _on_declare_pressed() -> void:
 	if bool(result.get("ok", false)):
 		_declare_pending_slot = int(sheet.get("slot", -1))
 		_declare_pending_day = _vm.day()
-		_flash("已递交宣战", false)
+		_flash("", false)
 		UIAnimation.stamp_confirm(_declare_button)
 		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(_declare_button, &"confirm")
 	else:
-		_flash(String(result.get("message", "命令被拒绝。")), true)
+		_flash(String(result.get("message", "暂时无法宣战。")), true)
 		UIAnimation.reject_shake(_declare_button)
 		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(_declare_button, &"close")
 	_refresh_countries()

@@ -300,6 +300,7 @@
     std::vector<uint64_t> _epoch_country_technologies;
     EconomyOwnedColumn<uint64_t> _epoch_country_handles{{{16, 18}, "native_columns.epoch_country_handles", EconomyFieldEncoding::U64, 8}};
     std::vector<uint32_t> _epoch_country_political_regime_capabilities;
+    std::vector<uint8_t> _epoch_country_blocks_private_investment;
     // Derived per-epoch read of Country's capital cells (PKCN v16). Not an
     // owned/persisted Economy column: it is re-captured from Country every
     // epoch, so it never needs a save section or state-hash mix.

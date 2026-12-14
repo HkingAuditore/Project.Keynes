@@ -94,7 +94,8 @@ func open_country_section(host, section_id: String, economy_chapter: String = ""
 	host._country_panel.show_section(section_id, {
 		"available": false,
 		"country_name": "",
-		"reason": "正在载入已提交数据",
+		"loading": true,
+		"reason": "载入中…",
 	})
 	host.call_deferred("_load_country_section_deferred", section_id, generation)
 	if host._country_panel.is_docked():
@@ -354,6 +355,8 @@ func _on_construction_requested(host, request: Dictionary) -> void:
 			str(host._selected_cell != null), str(host._player_controller != null),
 			str(host._right_panel != null)])
 		return
+	if int(request.get("cell_idx", host._selected_cell.index)) != int(host._selected_cell.index):
+		return
 	# 军事部门的条目带 `military_index`：它是军事目录里的 dense 序，必须走
 	# `state.build`（原生 MCMD_STATE_BUILD）。送进经济侧的 construction.build
 	# 会因为经济目录里没有这座建筑而被拒。
@@ -362,19 +365,21 @@ func _on_construction_requested(host, request: Dictionary) -> void:
 			"cell": int(host._selected_cell.index),
 			"op": String(request.get("op", "state.build")),
 			"building": int(request.get("military_index", -1)),
+			"building_id": String(request.get("building_id", "")) if request.get("stackable", false) else "",
 		})
 		return
-	var result: Dictionary = host._player_controller.request_command(
-		&"construction.build", {"cell_idx": int(host._selected_cell.index),
-			"building_id": StringName(request.get("building_id", &"")),
-			"ownership_policy": &"treasury_sponsored_private"})
-	print("[construction] click cell=%d id=%s -> ok=%s code=%s message=%s" % [
-		int(host._selected_cell.index), String(request.get("building_id", &"")),
-		str(result.get("ok", false)), str(result.get("code", "")),
-		String(result.get("message", result.get("reason", "")))])
+	var command := &"construction.build"
+	var args := {"cell_idx": int(host._selected_cell.index),
+		"building_id": StringName(request.get("building_id", &""))}
+	if request.get("op", "") == "construction.demolish":
+		command = &"construction.demolish"
+		args["owner_signature"] = request.get("owner_signature", -1)
+	else:
+		args["ownership_policy"] = &"treasury_sponsored_private"
+	var result: Dictionary = host._player_controller.request_command(command, args)
 	host._right_panel.set_construction_feedback(
-		String(result.get("message", result.get("reason", "修建命令未能提交。"))),
-		bool(result.get("ok", false)))
+		String(result.get("message", result.get("reason", "暂时无法营造。"))),
+		bool(result.get("ok", false)), String(request.get("building_id", "")))
 
 
 
@@ -481,16 +486,19 @@ func _on_player_command_settled(host, id: StringName, result: Dictionary) -> voi
 			host.refresh_selected_panel()
 		host._mark_country_panel_dirty(host.COUNTRY_DIRTY_ECONOMY, "colonization_settled")
 		return
-	if id != &"construction.build" or host._selected_cell == null or \
+	if id not in [&"construction.build", &"construction.demolish"] or host._selected_cell == null or \
 			int(result.get("cell_idx", -1)) != int(host._selected_cell.index):
 		return
-	host.refresh_selected_panel()
 	if host._right_panel != null:
 		host._right_panel.set_construction_feedback(
-			String(result.get("message", "修建命令已结算。")),
-			bool(result.get("ok", false)))
-	# 结算花掉了国库物资/现金，窗口里的报价与按钮态必须立刻跟着变。
-	host._refresh_building_workspace(true)
+			String(result.get("message", "暂时无法营造。")),
+			bool(result.get("ok", false)), String(result.get("building_id", "")))
+	# 同一结算可带回多条营造回执。只按最新发布帧更新一次当前页、详情和报价。
+	if host.is_inside_tree():
+		var frame: Signal = host.get_tree().process_frame
+		for refresh in [host.refresh_selected_daily_lines.bind(true), host._refresh_building_workspace.bind(true)]:
+			if not frame.is_connected(refresh):
+				frame.connect(refresh, CONNECT_ONE_SHOT)
 	host._mark_country_panel_dirty(host.COUNTRY_DIRTY_ECONOMY, "construction_settled")
 
 
@@ -749,7 +757,7 @@ func apply_ideology_settled(host, _result: Dictionary) -> void:
 
 
 ## 军事命令的下一个游戏日才生效，所以只在日推进时刷新；这里额外在玩家刚下达
-## 命令后请求一次，让「已排队」的反馈和面板数值同步。
+## 操作后请求刷新面板数值。
 
 
 

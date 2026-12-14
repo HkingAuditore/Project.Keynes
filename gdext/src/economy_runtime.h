@@ -434,6 +434,8 @@ public:
     enum ConstructionOwnershipPolicy : int32_t {
         OWNERSHIP_TREASURY_SPONSORED_PRIVATE = 1,
         OWNERSHIP_TREASURY_MILITARY_ORDER = 2,
+        // Opcode 35 only. One civil unit, i64_0 carries owner signature + 1.
+        OWNERSHIP_CIVIL_DEMOLITION = 3,
     };
 
     NativeEconomyRuntime();

@@ -84,6 +84,7 @@ public:
         uint64_t district_topology_hash = 0;
         std::vector<int32_t> country_political_regime_ids;
         std::vector<uint32_t> country_political_regime_capabilities;
+        std::vector<uint8_t> country_blocks_private_investment;
         std::vector<uint64_t> country_technologies;
         std::vector<uint64_t> country_research_signals;
         std::vector<int32_t> income_tax_rates;
@@ -133,6 +134,7 @@ public:
         int64_t (*state_hash)(const void *);
         uint64_t (*generation)(const void *);
         int64_t (*state_hash_v3_compat)(const void *);
+        bool (*matches_migrated_checkpoint)(const void *, uint64_t);
         int64_t (*cash_for_handle)(const void *, int64_t);
         int64_t (*good_for_handle)(const void *, int64_t, int32_t);
         int64_t (*good_for_slot)(const void *, int32_t, int32_t);
@@ -220,6 +222,9 @@ public:
     }
     int64_t state_hash_v3_compat() const {
         return _queries.state_hash_v3_compat(_owner);
+    }
+    bool matches_migrated_checkpoint(uint64_t saved_hash) const {
+        return _queries.matches_migrated_checkpoint(_owner, saved_hash);
     }
     int64_t cash_for_handle(int64_t handle) const {
         return _queries.cash_for_handle(_owner, handle);

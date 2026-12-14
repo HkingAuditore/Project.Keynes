@@ -65,6 +65,7 @@ func _submit(new_text: String) -> void:
 	_status.visible = true
 	if bool(result.get("ok", false)):
 		_row.visible = false
-		_status.text = "已提交改名，下一个结算日生效。"
+		_status.text = ""
+		_status.hide()
 	else:
 		_status.text = "改名失败：%s" % String(result.get("message", result.get("reason", "未知原因")))

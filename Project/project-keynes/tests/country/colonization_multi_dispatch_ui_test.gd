@@ -433,11 +433,11 @@ func _draft_intent_case() -> void:
 	_expect("only the explicitly edited party was sent", sent.size() == 1 and sent[0].population == 1)
 	panel.set_command_result({"ok":true,"code":"colonization_queued", "sequence":912})
 	plans.rebuild()
-	_expect("pending is not a completed dispatch", "排队" in panel._feedback.text and "排队" in popup.get_item_text(1))
+	_expect("pending is not a completed dispatch", not panel._feedback.visible and panel._start.disabled and "待出发" in popup.get_item_text(1))
 	panel._on_tab_selected("expeditions")
 	plans.rebuild()
 	_expect("queue remains in drafts, not under another expedition", not panel._feedback.visible
-		and plans.pending_here() and "排队" in popup.get_item_text(1))
+		and plans.pending_here() and "待出发" in popup.get_item_text(1))
 	panel._on_tab_selected("quotes")
 	panel.set_command_result({"ok":false,"code":"colonization_population_insufficient", "sequence":912})
 	_expect("a rejected order unlocks valid editing without losing either note", not plans.pending_here() and plans.plans.size() == 2)

@@ -67,6 +67,8 @@ static func build_treasury(cash_valid: bool, cash: int, fiscal: Dictionary,
 	model["meta"] = String(flow.get("window_label", flow.get("day_text", ""))) \
 		if rolling else String(flow.get("day_text", ""))
 	model["window_text"] = String(flow.get("window_text", model["meta"]))
+	if rolling and flow.get("is_partial", false):
+		model["note"] = "日均数按最近 %d 日计算" % int(flow.covered_days)
 	var income_segments: Array = flow.get("income_segments", [])
 	var expense_segments: Array = flow.get("expense_segments", [])
 	model["income_bar"] = {
@@ -102,7 +104,7 @@ static func build_population(professions: Dictionary, summary: Dictionary) -> Di
 		"footer": "阶层民生",
 	}
 	if not bool(professions.get("ok", false)):
-		model["note"] = String(professions.get("reason", "人口快照暂不可用"))
+		model["note"] = String(professions.get("reason", "暂无人口统计"))
 		return model
 	var stable_ids: PackedStringArray = professions.get(
 		"profession_stable_ids", PackedStringArray())

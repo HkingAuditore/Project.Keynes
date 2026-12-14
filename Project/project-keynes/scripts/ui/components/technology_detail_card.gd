@@ -257,7 +257,7 @@ func update_progress(state: int, fraction: float, definition: Dictionary) -> voi
 	if not is_application:
 		_gauge.set_progress(fraction, _progress_caption(definition, fraction, state),
 			_accent, state)
-	# Clear optimistic "次日生效" once the authoritative state actually moves,
+	# Release the action once the authoritative state actually moves,
 	# or once the node is observably queued (state 3) / finished (state >= 4).
 	if _submitted and (state != previous_state or state == 3 or state >= 4):
 		_submitted = false
@@ -416,14 +416,12 @@ func _apply_action(state: int) -> void:
 			_action.disabled = true
 
 
-# Research commands land on the next country day, so the button states the delay
-# instead of pretending the queue already changed.
+# Keep the action label stable until the research list refreshes.
 func mark_submitted() -> void:
 	if _action == null:
 		return
 	_submitted = true
 	_action.disabled = true
-	_action.text = "已入队" if _state == 2 else "已移出"
 	if is_inside_tree():
 		UIAnimation.stamp_confirm(_action)
 		UIAudioFeedback.play_for(_action, &"confirm")

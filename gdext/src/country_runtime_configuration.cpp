@@ -69,6 +69,7 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
     _pending_queue_enabled = dict_num<bool>(
         profile, "country_pending_queue_enabled", true);
     _state_hash_cache_valid = false;
+    _legacy_district_hash = _normalized_district_hash = 0;
     _pending_activation_index_dirty = true;
     _pending_activation_indices.clear();
     _pending_activation_count = 0;
@@ -105,7 +106,7 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
         authored_regime_caps = {
             0, static_cast<int32_t>(CAP_TREASURY_CONSTRUCTION),
             static_cast<int32_t>(CAP_DOMESTIC_FREE_MIGRATION)};
-        authored_regime_req_techs = {"", "", "tech.global_exchange"};
+        authored_regime_req_techs = {"tech.kingdom_administration", "", "tech.global_exchange"};
     }
     if (authored_regime_caps.size() != _political_regime_ids.size())
         return fail("political_regime_catalog_shape_invalid");

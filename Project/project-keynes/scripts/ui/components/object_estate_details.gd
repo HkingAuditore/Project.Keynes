@@ -46,7 +46,6 @@ static func _build_building_details(owner: ObjectDetailDialog, row: Dictionary, 
 		"production_card": root.get_node("%ProductionCard"),
 		"production_rows": root.get_node("%ProductionRows"),
 		"construction_card": root.get_node("%ConstructionCard"),
-		"requirements": root.get_node("%Requirements"),
 		"unused_inputs_note": unused_inputs_note,
 		"finance_warning": finance_warning,
 		"finance_diverging_bar": finance_diverging_bar,
@@ -54,6 +53,7 @@ static func _build_building_details(owner: ObjectDetailDialog, row: Dictionary, 
 		"cost_stacked_bar": cost_stacked_bar,
 		"finance_note": finance_note,
 	}
+	owner._building_refs.construction_card.build_requested.connect(owner.construction_requested.emit)
 	owner._section_targets["overview"] = overview_page
 	owner._section_targets["operations"] = operations_page
 	owner._build_tax_section("building", tax_context, row, operations_page)
@@ -121,9 +121,7 @@ static func _apply_building_dossier_data(owner: ObjectDetailDialog, row: Diction
 	owner._building_refs.production_rows.set_rows(production)
 	owner._building_refs.production_rows.visible = not production.is_empty()
 
-	var requirements: Array = dossier.get("construction_requirements", [])
-	owner._building_refs.construction_card.visible = not requirements.is_empty()
-	owner._building_refs.requirements.set_rows(requirements)
+	owner._building_refs.construction_card.set_row(row)
 
 	var fwarn := owner._building_refs.get("finance_warning") as Label
 	if fwarn != null:

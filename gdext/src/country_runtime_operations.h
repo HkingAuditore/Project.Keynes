@@ -93,6 +93,7 @@
     uint64_t catalog_hash() const;
     uint64_t catalog_hash_v3() const;
     uint64_t compute_state_hash() const;
+    bool matches_released_district(uint64_t current, uint64_t saved) const;
     struct ReferenceHashes {
         uint64_t identity = 0;
         uint64_t territory = 0;

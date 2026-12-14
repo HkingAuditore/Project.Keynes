@@ -305,6 +305,7 @@ func set_command_result(result: Dictionary) -> void:
 		_feedback.add_theme_color_override("font_color", UITokens.GOOD)
 		_refresh_expedition_tab_badge()
 		if code == "colonization_queued" or code == "colonization_cancel_queued":
+			_update_start_enabled()
 			return
 		# 取消筹备/召回时本来就在「进行中」页签，原地刷新即可；
 		# 发起派遣成功后留在当前派发页并给出「查看进行中」快捷按钮，支持连续点地图连派多支队。
@@ -434,10 +435,9 @@ func _apply_kind(kind: String) -> void:
 func _set_busy_status(busy: bool) -> void:
 	if _status == null:
 		return
-	_status.visible = busy
-	_status.text = "结算中 · 派遣与取消将排队执行" if busy else ""
-	_status.tooltip_text = EconomyStatusCopy.BUSY
-	_status.add_theme_color_override("font_color", UITokens.WARN)
+	var has_rows := _has_quote_rows() if _current_tab == "quotes" else _has_expedition_rows()
+	_status.visible = busy and not has_rows
+	_status.text = EconomyStatusCopy.BUSY if _status.visible else ""
 
 
 func _refresh_selected_kit() -> void:

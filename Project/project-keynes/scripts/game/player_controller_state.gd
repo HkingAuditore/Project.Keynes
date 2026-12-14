@@ -16,6 +16,7 @@ var camera_zoom_user_engaged := false
 var era_advancement_snapshot_hash := 0
 var military_last_sequence := -1
 var military_order_army := 0
+var military_order_corps := 0
 var military_order_mode := ""
 var military_order_radius := 0
 var military_order_target := -1

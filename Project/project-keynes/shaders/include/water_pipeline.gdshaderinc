@@ -731,14 +731,14 @@ vec3 apply_kelp_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 	vec3 kelp_base = mix(water_depth_gradient(ctx.offshore_depth, ctx.elev),
 						  kelp_tint, mix(0.46, 0.62, kelp_core));
 	vec2 oc_k = ctx.ocean_current_v;
-	vec2 oc_norm = (length(oc_k) > 0.05) ? normalize(oc_k) : vec2(1.0, 0.0);
+	vec2 oc_norm = (length(oc_k) > WATER_FLOW_ZERO) ? normalize(oc_k) : vec2(1.0, 0.0);
 	vec2 perp_k = vec2(-oc_norm.y, oc_norm.x);
 	float along_k = water_periodic_wave_phase(ctx.wpw, oc_norm, 0.030);
 	float across_k = water_periodic_wave_phase(ctx.wpw, perp_k, 0.095);
 	float kelp_streak = 0.5;
 #ifndef PK_WEB_WORLD_MIN
 	if (ctx.quality >= 1) {
-		kelp_streak = fbm(vec2(along_k + world_time * 0.035, across_k), ctx.detail_oct);
+		kelp_streak = fbm(vec2(along_k - world_time * 0.035, across_k), ctx.detail_oct);
 	}
 #endif // PK_WEB_WORLD_MIN
 	float kelp_patch = 0.5;

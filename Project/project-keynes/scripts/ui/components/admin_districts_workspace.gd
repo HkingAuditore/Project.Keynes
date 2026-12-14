@@ -306,10 +306,8 @@ func notify_command_settled(command_id: StringName, result: Dictionary) -> void:
 				&"country.admin.district.tax.clear_policy":
 			if did > 0:
 				_pending_tax_by_did.erase(did)
-	var reason_text := String(result.get("message", result.get("code", "指令未生效"))).strip_edges()
-	if reason_text.is_empty():
-		reason_text = "行政区划指令未能生效"
-	_show_status("行政区划指令未能生效：%s" % reason_text, true, false)
+	var reason_text := String(result.get("message", "")).strip_edges()
+	_show_status(reason_text if not reason_text.is_empty() else "无法调整行政区划。", true)
 	if is_node_ready():
 		_refresh_all(true)
 
@@ -533,7 +531,7 @@ func _refresh_all(force: bool) -> void:
 		_top_kpi_band.visible = false
 		_detail_title.text = "行政区划暂不可用"
 		_detail_tag.text = ""
-		_detail_meta.text = String(_dossier.get("reason", "尚未载入已提交行政区划数据"))
+		_detail_meta.text = String(_dossier.get("reason", "正在读取区划信息…"))
 		_district_kpi_band.visible = false
 		_tax_card.visible = false
 		_res_ind_split.visible = false
@@ -640,8 +638,7 @@ func _on_submit_rename(new_text: String) -> void:
 		_sync_pending_epoch()
 		_pending_name_by_did[_selected_id] = trimmed
 		_refresh_all(true)
-		_show_status("已提交区划改名指令，次日正式生效。" if not trimmed.is_empty()
-			else "已恢复默认区划命名，次日生效。", false)
+		_show_status("")
 	else:
 		_show_status("改名失败：%s" % String(res.get("reason", "未知原因")), true)
 
@@ -681,8 +678,7 @@ func _on_apply_coarse_tax_pct(kind_id: int, rate_pct: int) -> void:
 			_pending_tax_by_did[_selected_id] = {}
 		(_pending_tax_by_did[_selected_id] as Dictionary)[kind_id] = bp
 		_refresh_all(true)
-		var klabel := String(AdminDistrictViewModelScript.TAX_KINDS[kind_id].label)
-		_show_status("已将本区「%s」默认税率设为 %d%%，次日生效。" % [klabel, rate_pct], false)
+		_show_status("")
 	else:
 		_show_status("调整税率失败：%s" % String(res.get("reason", "未知原因")), true)
 
@@ -699,8 +695,7 @@ func _on_reset_single_tax_kind(kind_id: int) -> void:
 			_pending_tax_by_did[_selected_id] = {}
 		(_pending_tax_by_did[_selected_id] as Dictionary)[kind_id] = -888888
 		_refresh_all(true)
-		var klabel := String(AdminDistrictViewModelScript.TAX_KINDS[kind_id].label)
-		_show_status("已将本区「%s」恢复继承全国默认税率，次日生效。" % klabel, false)
+		_show_status("")
 	else:
 		_show_status("恢复默认税率失败：%s" % String(res.get("reason", "未知原因")), true)
 
@@ -766,7 +761,7 @@ func _on_remove_pressed() -> void:
 		_sync_pending_epoch()
 		_pending_removed_ids[target_did] = true
 		_refresh_all(true)
-	_show_status("已提交撤销区划指令，次日生效。" if ok
+	_show_status("" if ok
 		else "撤销失败：%s" % String(res.get("reason", "未知原因")), not ok)
 
 
@@ -788,7 +783,7 @@ func _on_reset_tax_pressed() -> void:
 		_sync_pending_epoch()
 		_pending_tax_by_did.erase(target_did)
 		_refresh_all(true)
-	_show_status("已提交重置区划税率指令，次日起沿用全国默认税制。" if ok
+	_show_status("" if ok
 		else "重置失败：%s" % String(res.get("reason", "未知原因")), not ok)
 
 

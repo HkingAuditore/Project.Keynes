@@ -182,7 +182,8 @@ bool NativeEconomyRuntime::verify_deferred_country_identity(
         static_cast<uint64_t>(country_reads().generation());
     const uint64_t live_hash = static_cast<uint64_t>(country_reads().state_hash());
     if (live_generation != _deferred_country_generation ||
-        live_hash != _deferred_country_state_hash) {
+        (live_hash != _deferred_country_state_hash &&
+         !country_reads().matches_migrated_checkpoint(_deferred_country_state_hash))) {
         // Name both sides: a mismatch without the two identities is unactionable, and
         // this failure is exactly the one that used to be invisible.
         char detail[128];

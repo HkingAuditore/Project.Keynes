@@ -334,8 +334,8 @@ func _on_military_state_building_requested(request: Dictionary) -> void:
 
 
 ## 地块军事台账把该格本国驻军整编为一支部队；兵种模板直接取自驻军 lots。
-func _on_military_army_create_requested(request: Dictionary) -> void:
-	MilitaryActions._on_military_army_create_requested(self, request)
+func _on_military_corps_roster_requested(request: Dictionary) -> void:
+	MilitaryActions._on_military_corps_roster_requested(self, request)
 
 func _country_section_mask(section_id: String) -> int:
 	return _country_component._country_section_mask(self, section_id)

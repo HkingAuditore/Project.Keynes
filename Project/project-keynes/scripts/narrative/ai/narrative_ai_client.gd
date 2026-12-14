@@ -243,8 +243,13 @@ func request_event_generation(
 	return req_id
 
 
-## 纯文本请求：不给 response_format，不做事件校验。用于编年史、纪事这类
-## 「只要一段话」的场景。凭据 / settings / endpoint 归一化与事件生成共用。
+func can_polish_annual_report() -> bool:
+	if _mock_llm_responder.is_valid() or _mock_responder.is_valid():
+		return true
+	return is_inside_tree() and bool(_read_settings().get("ai_narrative_enabled", false)) and has_llm_api_key()
+
+
+## 纯文本请求沿用事件生成的凭据和端点，调用方负责校验回复。
 func request_text(
 		messages: Array,
 		routing: Dictionary = {},

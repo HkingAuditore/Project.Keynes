@@ -143,7 +143,7 @@ func _sync_board_presentation() -> void:
 
 func set_military_toolbar(toolbar: Control) -> void:
 	_military_toolbar = toolbar
-
+	toolbar.call("attach_mode_menu", _primary_box)
 
 func _uses_mobile_drawer() -> bool:
 	if not is_inside_tree():

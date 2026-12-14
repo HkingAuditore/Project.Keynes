@@ -1,7 +1,29 @@
 # 专项开发约束
 
 只在改到对应功能时读本页；通用规则在 [development-guide.md](development-guide.md)。
+
+## 玩家操作反馈
+
+界面按命令结果和已发布的业务状态更新按钮、数字及列表。常规操作成功时收起旧错误，避免用提示条重复报告提交、排队或结算过程。保留二次确认、下一步操作、实际行程状态、失败原因和会影响决策的生效时间。状态判断使用结果码或状态字段，避免匹配显示文字。回归同时检查成功时提示行收起、失败时有具体原因以及连续操作可用。
+
+## 地方议会与时代门槛
+
+地方议会在晋升王国时代时解锁。政体目录的 `required_era_id` 供界面显示，`required_technology_id` 对应晋升授予的 `tech.kingdom_administration`，用于后台校验。晋升人口与建筑要求由 `EraAdvancementCatalog` 的全国基数和每格增量共同决定，后台与界面共用该目录。
 每节写该功能的数据归属、不能破坏的约束和必跑的验证入口。新增专项约束写在这里，不写进通用开发指南。
+
+## 建筑连续操作
+
+民用和可叠加的官营建筑首次点击拆除进入确认，随后每次点击拆一栋并续期。同一目标的每日刷新须保留确认，地块、业主或拆除档位改变、移开指针、超时及失败时取消。官营建筑的建造目标与已建成的拆除目标分别取值。可叠加建筑可在施工期间继续使用空位，施工位满和建材不足只限制建造。验证入口含 `military_cell_ledger_test.gd`、`military_facility_ledger_test.gd` 和 `player_command_authority_test.gd`。
+
+## 民用建筑的保留与拆除
+
+建筑详情和营造目录收到对应建筑的入队回执即恢复建造按钮。结算结果由后台逐条返回，同帧回执合并刷新当前页、详情与打开的报价目录。连续点击及不同建筑回执隔离由 `inspector_live_patch_test.gd`、`building_workspace_test.gd` 覆盖。
+
+`early_clan` 单独关闭民间自主投资。Country 从本期各国的体制标识生成 `country_blocks_private_investment`，Economy 冻结后按地块归属过滤常规投资、失业补建和跨期积压的评估，跳过新项目的预期营业补贴预留。已开工项目继续完工。其他体制可独立配置国库营造权。对照验证用 `treasury_construction_runtime_test.gd -- --regime-only`。
+
+经济结算按地块所属国家在本周期冻结的 `CAP_TREASURY_CONSTRUCTION` 判断。拥有权限时，已建成民用建筑保留亏损停产、空置和复产判断，跳过自动清算。失去权限后恢复正常评估。国库建造与民间投资的建筑适用同一规则。
+
+建筑详情从已发布的地块营造权限、建筑类型和业主签名生成拆除入口。在建项目和官营建筑不走此入口。玩家确认后由 `construction.demolish` 送入经济命令 35，策略 3 的 `i64_0` 为业主签名加一，固定拆除一栋。结算重新校验领土、政体、类型、签名和数量，按比例核销商人债务并收回超额岗位。策略 1、2 仍按原有官营拆除数量解释。验证入口为 `building_runtime_test.gd -- --owner-vacancy-only`、`player_command_authority_test.gd` 和 `inspector_live_patch_test.gd`。
 
 ## 近景氛围
 
@@ -611,6 +633,12 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
 
 §11 子版 3 的实物赔偿按战争及条款流水核销：来源低 32 位是战争号，高位 1–12 留给分期，实物从 13 递增。未决商品、数量、付款方须与 MILB 逐笔一致；回执序号变化不允许重复冲账。旧 PKMI 不推断历史，不转换为新局。
 
+地图指挥以 `corps_id` 为身份。每个到员军团只维护一个行动实体、一处位置和一条当前路线。地图军旗、地块军事页和名册的「地图指挥」共用 `field` 档案。「编制与纪要」转到 `corps` 管理页，战时沿用战线部署。普通地图悬停 0.2 秒展开军旗信息卡，远景聚合相邻军团。左侧军事菜单可切换普通、军事和隐藏三种显示。
+
+和平指令 `corps.move/hold/stop/explore/split/merge` 通过 PlayerController 封口。`corps.explore` 只接受军团、中心格和半径，附带人数时拒绝。整团完成后返回出发点。拆分按人数转移兵种定额、随军库存和人员归属，形成一个新军团。合并同格军团时合并库存、人员、近 30 日记录和编制，回收来源行动槽。交接期间禁止拆并。
+
+PKMI v9 第 27 节 CRP3 将后续补员记录为在途交接，保存人员、装备、经济凭据、路线及移动进度。首批兵员等待经济确认时不发布地图单位。后续批次抵达时并入原军团，结算凭据不能解析为地图单位。CRP2 多队旧档保留一支行动主体，其余人员按原位置行进归并，异地人员抵达前计入在途。验证见 `military_corps_field_test.gd`、`military_map_pick_test.gd`。
+
 总览只展示需关注的军团（最多三条）；选择异常保留军团身份。既有驻线直达，待派军团多线时由玩家选目的地，弹层不得提交指令。撤回只能作用于所选驻线。战线页解释实供与关键缺口，后勤页核对收发。部队档案在军团页，车队随库存运单展开，训练明细由动员页摘要展开；折叠不能藏起高风险或待装备提醒。
 
 ## 战后总结与结算边界
@@ -701,7 +729,7 @@ Replay 使用、不跨调用存活，诊断计数在 Plan 后一次汇入报告�
 - 军事部队编成：`army.create` 的合法性和实际调入由 `military_core_commands_validation.cpp` 与 `military_core_commands.cpp` 判定。前台只整理请求和显示结果，不直接改写驻军或部队。
 
 - 军事部队视野：全域 ACTIVE 下 `world_ext_vision.cpp` 从后台 `vision_sources()` 取得本方部队位置，合并 `take_vision_trail()` 的实际经过格。移动后求解视野，`prepare_military_day` 再绑定当日探索结果。不得从地图渲染快照反推可见性。
-- 玩家自动探路：任务、观察点、返程和战斗暂停归 `MilitaryCore`（`military_core_explore.cpp`，PKMI v9 的 `kSection_Exploration`）；`army.explore` 只接受 Host 安装的玩家 observer。探路 passability 独立于普通 `find_path()`，战争状态也不进入他国控制格；每国每日 8 个规划槽、16 次 A*，并保留至少 16 次共享路径预算给区域控制。`run_movement()` 逐实际进入格产生 trail，经过格可保留探索记忆，不代表日末仍可见。验证入口：`tests/military/military_auto_exploration_test.gd`、`tests/military/military_dossier_test.gd`、`tests/runtime/military_index_continuation_test.gd`、`tests/qa/military_dossier_screenshot_qa.gd`。
+- 玩家自动探路：任务、观察点、返程和战斗暂停归 `MilitaryCore`（`military_core_explore.cpp`，PKMI v9 的 `kSection_Exploration`）；`corps.explore` 和旧档 `army.explore` 只接受 Host 安装的玩家 observer。探路 passability 独立于普通 `find_path()`，战争状态也不进入他国控制格；每国每日 8 个规划槽、16 次 A*，并保留至少 16 次共享路径预算给区域控制。`run_movement()` 逐实际进入格产生 trail，经过格可保留探索记忆，不代表日末仍可见。验证入口：`tests/military/military_auto_exploration_test.gd`、`tests/military/military_dossier_test.gd`、`tests/runtime/military_index_continuation_test.gd`、`tests/qa/military_dossier_screenshot_qa.gd`。
 - 家族开拓目的地：玩家开拓报价和路线校验使用单调的 `explored_arr` 作为可达知识边界，允许前往已探索但当前不在视野内的目标；未探索格仍被路线搜索拒绝。迷雾关闭时继续使用全图通行。视野修订仍参与报价身份与路线重报价校验。
 
 ### 开局初始家族选择
@@ -909,7 +937,7 @@ epoch 的 mint/burn；先判断 opening snapshot 是否已包含该变化。回�
 
 `military_prepare_briefing` 只写入待发布副本。每条现役战线、每一方至多一条编制与一条日需告警；无军团、口粮实供为零严重，已派无实员或不足半编、其他日需不满为警告。只统计已派遣实员，不代表已抵达。严重先展示，断开接触、解除条件即消失。刷新合并间隔内点击需复核当前国家、战争、战线及告警类型，不能触发命令或暂停。
 
-地图以观察国隔离 `corps_map` 和 `front_map`；观察国切换或帧失效时丢弃私有列、选择和拾取。军团用 64 位 ID，成员 CSR 在旧棋子绘制上限之前校验；只有成功排版的远景军团牌才能替换成员棋子。缩放、选择、面板跳转不发送模拟指令。
+地图以观察国隔离 `corps_map` 和 `front_map`；观察国切换或帧失效时丢弃私有列、选择和拾取。军团用 64 位 ID，成员 CSR 在旧棋子绘制上限之前校验；普通地图按位置和任务用紧凑军旗替换成员棋子，军事地图保留详细军团牌。`corps_map` 追加按人数加权的 `morale_q16` 与按成员句柄索引的 `routes`、`scouting_areas`、`scouting_targets`，仅从观察国同一不可变发布帧提取。选中时绘制任务范围和目标，军事地图可同时查看各军团的行军路线。缩放、选择、面板跳转不发送模拟指令。
 
 观察国 `logistics_map` 复用调度阶段的区域归属和真实设施容量；运力分子为调度时原占用加本轮分配，区别于日末 `network.occupied`。虚线为设施归属，实线仅表示同国在途起讫关系，不表示路径。`supply_flow.daily_need/fulfilled` 是消耗阶段各战线按类统计的当日需求与满足，不用采购、发运或三日平滑补给率替代；无日需不显示百分比。展示摘要不进入 PKMI。
 
@@ -933,7 +961,7 @@ PKMI v9 第 28 节持久化战线。实体边仅存宣战方实际控制侧，�
 
 `policy.set_reserve` 的 `count` 为 0–3，选择目录 `reserve_days` 中严格递增的四项之一。新开局默认第二档，保障期是采购目标，不是免费库存。`reserve_coverage` 是当日消耗后、就地征用前按种类统计的只读派生数据，不计待回执和在途量；冷载未再次日结时空数组不是满供给。战线 `uncovered` 只对当事方的有效接触判定；`merged_from` 记录与主线指令冲突的来源，重新下达本侧指令后清除。
 
-正式入口只接受军团和战线指挥，不受理单支行军、画圈、姿态、拆并或建军。`scout.create` 只可在和平时期从无训练占用且有两名以上实员的本国驻地调出一人，每国一队。探路资格和返驻待结算状态进入 PKMI v9 部队段；军团成员不能兼任。`army.explore/stop/station` 仅供该队使用，范围由后台从中心和半径生成，宣战中止未完成探路。回营以经济回执为准。`test.army.*` 仅用于无界面编辑器运行 `res://tests/` 下的底层回归脚本，不接收玩家流水号；不得在正式调用或 AI 中使用。
+正式入口使用军团和战线指挥，禁止 `scout.create`。旧档独立探路人员保留 `army.explore/stop/station` 兼容入口，返驻以经济回执为准。`test.scout.create` 与 `test.army.*` 仅供无界面编辑器运行 `res://tests/` 下的底层回归脚本，不接收玩家流水号。
 
 民兵兵种、军团/模板创建（含空编）与本地民兵征集均受石器时代科技 `tech.military.war_bands`（战团组织）门控；该科技直接挂在 `tech.early_knowledge_institution`（思考）下，无地形或资源发现条件。未掌握该科技时，前台隐藏民兵配置并禁用军团/模板保存，原生拒绝建团、建模板与本地征募，即使地块已存在继承兵营也不征募民兵；空闲跳过日同步已提交国家科技解锁位，避免科技完成当日被旧摘要误拒。掌握 `tech.military.war_bands` 后，无本国兵营且未排定兵营建设时，已开启征召并有民兵定额的实体军团可在本国控制的首都征集本地民兵（AI 本地首团遵循同一科技门控并在尚未建成或排定兵营时启用）。全国上限取目录中最小正兵营容量与「所有未撤编军团民兵定额之和 + 1 留守」的较小者；扣除全军现员后再按国家目标、可用人口、留存底线和征召率计算。派往前线不腾出额度。模板、暂停驻地、被占或无首都不可招募；没有首都用 -1，不能默认为 0 号格。首都来自同一已提交国家帧。征集沿用经济转职、军团交接和付费补给，不生成永久岗位、训练设施、免费库存或额外科技。`local_muster_limit` 只用于动员页展示，不入档；各国兵营列表和兵额仅统计本国领地。
 
@@ -1966,3 +1994,10 @@ Web 着色器可选预链接默认关闭。先用 `tools/serve_web.py` 在本机
 - 建设材料按经济侧一次性建设回执核实，不能把缓存命令、预算或预约量当作实付。日军费按工资和实付采购回执核对，采购回执拆为普通采购和维护，不重复累加。单一付款国案例还要逐日比对该国三项 30 日窗口；空闲发布必须明确为 `native_military_skip` 且无未过期支出。`check_military_continuation.py` 同时要求真实世界正额、无经济映射负例和原生支付探针，不以仅有空账的两次一致代替验收。
 
 `military_catalog_schema.gd` 角色 3–5 对应经济角色 4–6，目录编译逐项核对；它们不占兵营档位，不改变施工并发槽数，不使用军校回退值。兵站 `army_depot` 仍为兵营。竣工座数由当日经济账本按地块、角色、等级聚合，按独立建筑维护组结算。建筑数据改动后运行 `res://tools/prebake_loading_catalogs.gd` 并验证 `military_supply_catalog_test`、`military_facility_ledger_test` 与 `military_cell_ledger_test`。
+
+## 政府工作报告
+
+- 年报分析任务只读已发布快照。年度平均量和流量仅与同一国家相邻的两个完整年度比较。存量缺少上年基数时可与期初比较。数字沿用视图模型的货币、商品和 Q16 比例换算。评级与上限使用该年的记录。
+- 正文按人口与就业、经济与产业、市场与贸易、财政运行、人民生活、国家发展回顾。先依当前水平、变化幅度和固定顺序选出至多三项问题，再用互补指标生成回顾。问题筛选阈值集中在 `annual_report_analysis.gd`，仅影响文字。附录保留九组统计，屏幕和复制共用同一份正文。
+- 关闭 AI 或缺少可用配置时直接读底稿。开启时等候校验后的稿件。仅允许段内句读及限定同义词改写，失败或超时回到底稿。新年度可提前请求，往年只在打开时补写。请求、内存及 `user://annual_work_reports` 的指纹包含版本、国家、年份、时代和底稿。规则改变时提升版本。切年和关闭只接受当前仍在等候的结果。缓存独立于 PKAR、年度奖励和日历确认。
+- `tools/annual_chronicle_probe.gd` 默认离线打印测试底稿。显式传 `-- --live` 才使用配置的在线服务。

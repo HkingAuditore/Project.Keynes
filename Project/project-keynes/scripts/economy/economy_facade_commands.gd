@@ -370,7 +370,7 @@ static func treasury_sponsored_build(host, country_handle: int, cell_idx: int,
 
 static func treasury_sponsored_demolish(host, country_handle: int, cell_idx: int,
 		building_id: StringName, count: int, effective_day: int,
-		sequence: int) -> Dictionary:
+		sequence: int, owner_signature: int = -1) -> Dictionary:
 	var type_id: int = host.building_type_id(building_id)
 	if type_id < 0 or count <= 0:
 		return {"ok": false, "code": "demolish_target_invalid",
@@ -379,11 +379,10 @@ static func treasury_sponsored_demolish(host, country_handle: int, cell_idx: int
 			"effective_day": effective_day, "sequence": sequence}
 	if host._configured:
 		var queued: Dictionary = host._world_ext.queue_treasury_sponsored_demolish(
-			country_handle, cell_idx, type_id, count, effective_day, sequence)
+			country_handle, cell_idx, type_id, count, effective_day, sequence, owner_signature)
+		queued["message"] = host._demolish_result_message(String(queued.get("code", "command_rejected")))
 		if not bool(queued.get("ok", false)):
-			var code := String(queued.get("code", "command_rejected"))
-			queued["reason"] = code
-			queued["message"] = host._demolish_result_message(code)
+			queued["reason"] = String(queued.get("code", "command_rejected"))
 		return queued
 	# 旧 DLL 没有专用入口，而当前生产写入边界拒绝旧批量提交：明确说不可用，
 	# 而不是退回到一条永远够不到官营建筑组的普通拆除。
@@ -416,7 +415,7 @@ static func emit_construction_command_receipts(host, receipts: Array) -> void:
 				and type_id < stable_ids.size() else ""
 		var code := String(result.get("code", "command_rejected"))
 		result["message"] = host._demolish_result_message(code) \
-			if String(result.get("command", "")) == "military.state.demolish" \
+			if String(result.get("command", "")) in ["military.state.demolish", "construction.demolish"] \
 			else host._construction_result_message(code)
 		print("[construction] receipt id=%s seq=%s cell=%s type=%s ok=%s code=%s settled_day=%s" % [
 			str(result.get("receipt_id", -1)), str(result.get("sequence", -1)),

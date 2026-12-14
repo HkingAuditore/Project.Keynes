@@ -46,7 +46,7 @@ static func _on_procurement_committed(owner: EconomyWorkspace, treasury_share_bp
 static func _on_military_budget_committed(owner: EconomyWorkspace, total_bp: int, wage_bp: int, upkeep_bp: int,
 		procurement_bp: int) -> void:
 	if owner._player_controller == null or not owner._player_controller.has_method("request_command"):
-		owner._set_status("玩家尚未就绪，军事预算未能提交", true)
+		owner._set_status("暂时无法调整军事预算。", true)
 		return
 	var args := {"total_bp": int(total_bp)}
 	if wage_bp >= 0:

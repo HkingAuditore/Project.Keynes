@@ -240,7 +240,7 @@ static func reset_selected_district_tax(owner: EconomyWorkspace) -> void:
 		owner._draft_overrides.clear()
 		owner._submitted_tax.clear()
 		owner._pending.clear()
-		owner._set_status("已提交重置区划税率命令，次日起沿用全国默认税制")
+		owner._set_status("")
 	else:
 		owner._set_status(String(res.get("reason", "重置区划税率失败")))
 

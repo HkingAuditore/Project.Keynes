@@ -12,7 +12,10 @@ var _terrain_scale: TerrainRenderScale
 
 
 func water_flowmap_enabled() -> bool:
-	return DCFeatureFlags.water_flowmap_enabled() if water_detail < 0 else water_detail >= 2
+	if water_detail < 0:
+		return DCFeatureFlags.water_flowmap_enabled()
+	# 标准档仍有波纹，Web 独立水面在基础档也会平流。
+	return water_detail >= 1 or OS.has_feature("web")
 
 
 func cloud_shadow_enabled() -> bool:
