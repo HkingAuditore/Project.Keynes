@@ -7,7 +7,9 @@ class_name DossierTrendLines
 ## 这样读的是「差额怎么变」，而不是两根各自起伏的曲线——
 ## 折线本身只负责方向，占比由旁边的堆叠条负责。
 
+const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
 const HEIGHT := 116.0
+const HEIGHT_PORTRAIT := 152.0
 const TOP_PAD := 26.0
 const BOTTOM_PAD := 14.0
 const DOT_RADIUS := 2.5
@@ -22,12 +24,52 @@ var _from_income := PackedFloat32Array()
 var _from_expense := PackedFloat32Array()
 var _net_text := "0"
 var _net_positive := true
+var _scrub_index := -1
+var _scrubbing := false
 
 
 func _init() -> void:
 	super()
 	custom_minimum_size = Vector2(200.0, HEIGHT)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_RESIZED:
+			var want_h := HEIGHT_PORTRAIT if (is_inside_tree() and ViewportProfileScript.is_portrait(self)) else HEIGHT
+			if not is_equal_approx(custom_minimum_size.y, want_h):
+				custom_minimum_size.y = want_h
+			queue_redraw()
+		NOTIFICATION_MOUSE_EXIT:
+			if not _scrubbing and _scrub_index >= 0:
+				_scrub_index = -1
+				queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	var days := maxi(_income.size(), _expense.size())
+	if days < 2 or size.x <= 1.0:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			_scrubbing = mb.pressed
+			_scrub_index = _index_for_x(mb.position.x, days) if mb.pressed else -1
+			queue_redraw()
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if _scrubbing or event.device != -1:
+			var idx := _index_for_x(mm.position.x, days)
+			if idx != _scrub_index:
+				_scrub_index = idx
+				queue_redraw()
+
+
+func _index_for_x(x: float, days: int) -> int:
+	if days <= 1 or size.x <= 1.0:
+		return 0
+	return clampi(int(round(clampf(x, 0.0, size.x) / size.x * float(days - 1))), 0, days - 1)
 
 
 ## income / expense 是逐日结算读数（货币单位，未结算日沿用上次），末尾是最近一天；
@@ -84,6 +126,27 @@ func _draw() -> void:
 	if not expense_points.is_empty():
 		draw_circle(expense_points[expense_points.size() - 1], DOT_RADIUS,
 			UITokens.DOSSIER_OXBLOOD)
+	if _scrub_index >= 0 and _scrub_index < days:
+		_draw_scrub_cursor(_scrub_index, days, slot, bottom, unit, income, expense)
+
+
+func _draw_scrub_cursor(idx: int, days: int, slot: float, bottom: float, unit: float,
+		income: PackedFloat32Array, expense: PackedFloat32Array) -> void:
+	var x := slot * float(idx)
+	var in_v := _point(income, idx)
+	var out_v := _point(expense, idx)
+	draw_line(Vector2(x, TOP_PAD), Vector2(x, bottom), Color(UITokens.DOSSIER_INK, 0.35), 1.0)
+	draw_circle(Vector2(x, bottom - in_v * unit), DOT_RADIUS + 1.5, UITokens.DOSSIER_VERDIGRIS)
+	draw_circle(Vector2(x, bottom - out_v * unit), DOT_RADIUS + 1.5, UITokens.DOSSIER_OXBLOOD)
+	var ago := days - 1 - idx
+	var day_lbl := "今日" if ago == 0 else "%d日前" % ago
+	var summary := "%s  入 %s / 出 %s" % [
+		day_lbl,
+		UITokens.format_compact_number_cn(in_v, 1),
+		UITokens.format_compact_number_cn(out_v, 1),
+	]
+	_text(Vector2(2.0, 14.0), _fit_text(summary, 11, maxf(80.0, size.x * 0.58), "sans_strong"),
+		11, UITokens.DOSSIER_INK_SOFT, "sans_strong")
 
 
 ## 当日净额压在右端：折线的最右一点就是今天，数字放在这里不用再指一次。

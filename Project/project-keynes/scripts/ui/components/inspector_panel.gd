@@ -80,6 +80,9 @@ signal admin_district_preview_requested(center_cell: int, active: bool)
 signal open_country_district_tax_requested(district_id: int)
 signal open_country_district_politics_requested(district_id: int)
 signal open_country_district_boundary_requested(district_id: int)
+signal portrait_sheet_drag_delta(dy: float)
+signal portrait_sheet_drag_finished(total_dy: float)
+signal portrait_sheet_detent_toggled()
 
 var _model: Dictionary = {}
 var _current_tab := "geography"
@@ -786,3 +789,6 @@ func _count_nodes(node: Node) -> int:
 
 func _build_admin_district_section(host: Control, info: Dictionary) -> void:
 	InspectorDistrictCard.build(self, host, info)
+
+func sync_portrait_sheet_handle(active: bool, detent_id: StringName) -> void:
+	_mobile_stack.sync_portrait_sheet_handle(self, active, detent_id)

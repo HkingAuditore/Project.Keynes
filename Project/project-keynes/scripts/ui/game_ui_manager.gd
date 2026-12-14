@@ -193,6 +193,7 @@ func _bind_ui() -> void:
 	_top_bar.gm_requested.connect(toggle_gm_panel)
 	_top_bar.annual_history_requested.connect(func() -> void: annual_history_requested.emit())
 	_top_bar.dispatch_requested.connect(_open_dispatch_progress)
+	_top_bar.layout_height_changed.connect(func(_h: float) -> void: _layout_top_bar())
 	_top_bar.set_gm_available(false)
 	_layout_top_bar()
 	_status_card = get_node_or_null("UIRoot/HUDLayer/HudStatusCard") as HudStatusCard
@@ -292,6 +293,12 @@ func _bind_ui() -> void:
 		_right_panel.open_country_district_politics_requested.connect(open_country_district_politics)
 	if _right_panel.has_signal("open_country_district_boundary_requested"):
 		_right_panel.open_country_district_boundary_requested.connect(open_country_district_boundary)
+	_right_panel.portrait_sheet_drag_delta.connect(func(dy: float) -> void:
+		_hud_layout().handle_portrait_sheet_drag_delta(dy))
+	_right_panel.portrait_sheet_drag_finished.connect(func(total_dy: float) -> void:
+		_hud_layout().handle_portrait_sheet_drag_finished(total_dy))
+	_right_panel.portrait_sheet_detent_toggled.connect(func() -> void:
+		_hud_layout().handle_portrait_sheet_toggle())
 	_layout_right_panel()
 
 	_colonization_panel = get_node(

@@ -722,7 +722,7 @@ func _update_layout_mode() -> void:
 		if target.has_method("set_narrow"):
 			target.set_narrow(narrow, width)
 	if _kpi_row != null:
-		_kpi_row.columns = 2 if (width > 1.0 and width < 580.0) else (3 if narrow else 5)
+		_kpi_row.columns = 2 if (width > 1.0 and width < 680.0) else (3 if narrow else 5)
 	for card in _kpi_row.get_children():
 		if card is DossierKpiCard:
 			(card as Control).custom_minimum_size.x = 120.0 if narrow else 150.0

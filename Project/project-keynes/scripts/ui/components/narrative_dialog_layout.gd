@@ -15,8 +15,10 @@ static func apply_sheet_bounds(host) -> Vector2:
 		view = Vector2(minf(view.x, host.size.x), minf(view.y, host.size.y))
 	if view.x <= 1.0 or view.y <= 1.0:
 		view = Vector2(1280.0, 720.0)
+	var portrait := view.y > view.x
 	var sheet_w := minf(740.0, maxf(300.0, view.x - 24.0))
-	var sheet_h := minf(500.0, maxf(240.0, view.y - 24.0))
+	var max_sheet_h := 760.0 if portrait else 500.0
+	var sheet_h := minf(max_sheet_h, maxf(240.0, view.y - (48.0 if portrait else 24.0)))
 	if host._main_sheet != null:
 		host._main_sheet.custom_minimum_size = Vector2(sheet_w, sheet_h)
 		host._main_sheet.pivot_offset = host._main_sheet.size * 0.5

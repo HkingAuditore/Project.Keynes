@@ -391,15 +391,24 @@ func _layout() -> void:
 	# While the open tween runs it owns `position`; writing the resting offset here
 	# would cancel the slide halfway (same guard the inspector uses).
 	var touch := TouchUI.is_touch()
-	var top_y := (PlayerTopBar.BAR_HEIGHT + 4.0) if host_size.y >= 540.0 else 8.0
-	if not has_meta("_ui_active_tween"):
-		position = Vector2(UITokens.ARCHIVE_EDGE_INSET, top_y)
-	var width := roundf(host_size.x * (0.46 if touch else 0.42))
-	width = clampf(width, 460.0 if touch else PANEL_MIN_WIDTH, PANEL_MAX_WIDTH)
-	width = minf(width, maxf(300.0, host_size.x - UITokens.ARCHIVE_EDGE_INSET * 2.0))
-	var bottom_reserve := UITokens.ARCHIVE_EDGE_INSET if touch \
-		else (CountryActionBar.BAR_HEIGHT + UITokens.ARCHIVE_EDGE_INSET)
-	size = Vector2(width, maxf(200.0, host_size.y - top_y - bottom_reserve))
+	var is_portrait := ViewportProfile.is_portrait_size(host_size)
+	var width := 0.0
+	if is_portrait:
+		width = maxf(280.0, host_size.x - 16.0)
+		var height := maxf(240.0, roundf(host_size.y * 0.52) - 8.0)
+		if not has_meta("_ui_active_tween"):
+			position = Vector2(8.0, host_size.y - height - 8.0)
+		size = Vector2(width, height)
+	else:
+		var top_y := (PlayerTopBar.BAR_HEIGHT + 4.0) if host_size.y >= 540.0 else 8.0
+		if not has_meta("_ui_active_tween"):
+			position = Vector2(UITokens.ARCHIVE_EDGE_INSET, top_y)
+		width = roundf(host_size.x * (0.46 if touch else 0.42))
+		width = clampf(width, 460.0 if touch else PANEL_MIN_WIDTH, PANEL_MAX_WIDTH)
+		width = minf(width, maxf(300.0, host_size.x - UITokens.ARCHIVE_EDGE_INSET * 2.0))
+		var bottom_reserve := UITokens.ARCHIVE_EDGE_INSET if touch \
+			else (CountryActionBar.BAR_HEIGHT + UITokens.ARCHIVE_EDGE_INSET)
+		size = Vector2(width, maxf(200.0, host_size.y - top_y - bottom_reserve))
 	# 720p docking only leaves ~380 px for the scroll; two KPIs in one row keep the
 	# whole terms block above the fold, the other two numbers move into the
 	# 战况 header line.

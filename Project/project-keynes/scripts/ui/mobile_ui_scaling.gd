@@ -52,7 +52,10 @@ extends Node
 ## 本类刻意不写 class_name：新脚本还没进 global_script_class_cache 时裸类名会编译失败
 ## （见 scripts/ui/main_menu.gd 里 WebAutotestScript 的同类注释），统一用 preload。
 
+signal scaling_changed(snapshot: Dictionary)
+
 const REFERENCE_SIZE := Vector2i(1600, 960)
+const PORTRAIT_REFERENCE_SIZE := Vector2i(960, 1600)
 const VIEWPORT_WIDTH := 1600.0
 const VIEWPORT_HEIGHT := 960.0
 ## 1 设计像素折算多少 dp —— **只用于触摸命中区的换算**（touch_ui / game_ui_manager），
@@ -69,6 +72,8 @@ const LAYOUT_MODES := ["fit", "fill", "dense"]
 ## fill 档目标逻辑高度（设计像素）：960 / 720 = 1.3333×，让 20:9 手机横屏恰好落在 ~1600×720。
 const FILL_TARGET_HEIGHT := 720.0
 const FILL_SCALE := VIEWPORT_HEIGHT / FILL_TARGET_HEIGHT
+const PORTRAIT_FIT_WIDTH := 800.0
+const PORTRAIT_FIT_SCALE := float(PORTRAIT_REFERENCE_SIZE.x) / PORTRAIT_FIT_WIDTH
 const DENSE_SCALE := 1.0
 ## 物理短边低于此阈值（dp）视为手机横屏（Phone Landscape），高于此阈值视为平板（Tablet）。
 const PHONE_MAX_SHORT_SIDE_DP := 560.0
@@ -85,6 +90,7 @@ const MIN_TOTAL_SCALE := 0.9
 const SAFE_AREA_MAX_RATIO := 0.25
 
 var _is_touch := false
+var _is_portrait := false
 var _dpi := 96.0
 ## 触摸档布局策略（fill / fit / dense）。桌面档无效。
 var _layout_mode := "fill"
@@ -195,20 +201,32 @@ func is_touch_profile() -> bool:
 	return _is_touch
 
 
+func is_portrait() -> bool:
+	return _is_portrait
+
+
 func dpi() -> float:
 	return _dpi
 
 
-## 物理短边（dp）：用于区分手机横屏（< 560dp）与平板（>= 560dp）。
+## 物理短边（dp）：用于区分手机（< 560dp）与平板（>= 560dp）。
 func physical_short_side_dp() -> float:
 	var win := DisplayServer.window_get_size()
 	if win.x <= 0 or win.y <= 0:
-		win = REFERENCE_SIZE
+		win = PORTRAIT_REFERENCE_SIZE if _is_portrait else REFERENCE_SIZE
 	return float(mini(win.x, win.y)) * 160.0 / maxf(_dpi, 1.0)
 
 
-func is_phone_landscape() -> bool:
+func is_phone() -> bool:
 	return _is_touch and physical_short_side_dp() < PHONE_MAX_SHORT_SIDE_DP
+
+
+func is_phone_landscape() -> bool:
+	return is_phone() and not _is_portrait
+
+
+func is_phone_portrait() -> bool:
+	return is_phone() and _is_portrait
 
 
 ## 安全区（设计像素）。left/top/right/bottom 都是「离内容区边缘多少设计像素要留白」。
@@ -231,10 +249,11 @@ func safe_insets() -> Dictionary:
 	var safe_end := safe_pos + Vector2(safe.size)
 	var content := Vector2(window)
 	var content_origin := Vector2.ZERO
-	if _layout_mode == "fit":
-		content = Vector2(REFERENCE_SIZE) * scale
+	var ref_size := PORTRAIT_REFERENCE_SIZE if _is_portrait else REFERENCE_SIZE
+	if not _is_portrait and _layout_mode == "fit":
+		content = Vector2(ref_size) * scale
 		content_origin = (Vector2(window) - content) * 0.5
-	var limit := Vector2(VIEWPORT_WIDTH, VIEWPORT_HEIGHT) * SAFE_AREA_MAX_RATIO * scale
+	var limit := Vector2(ref_size) * SAFE_AREA_MAX_RATIO * scale
 	insets.left = clampf(safe_pos.x - content_origin.x, 0.0, limit.x) / scale
 	insets.top = clampf(safe_pos.y - content_origin.y, 0.0, limit.y) / scale
 	insets.right = clampf(content_origin.x + content.x - safe_end.x, 0.0, limit.x) / scale
@@ -253,8 +272,11 @@ func _safe_area_is_window_local() -> bool:
 ## 诊断快照（harness / 日志用）。
 func report() -> Dictionary:
 	var insets := safe_insets()
+	var ref_size := PORTRAIT_REFERENCE_SIZE if _is_portrait else REFERENCE_SIZE
 	return {
 		"profile": "touch" if _is_touch else "desktop",
+		"portrait": _is_portrait,
+		"reference_size": [ref_size.x, ref_size.y],
 		"layout_mode": _layout_mode,
 		"dpi": _dpi,
 		"device_scale": _device_scale,
@@ -313,19 +335,15 @@ func _apply_inner() -> void:
 	if win.x <= 0 or win.y <= 0:
 		win = Vector2i(int(VIEWPORT_WIDTH), int(VIEWPORT_HEIGHT))
 	_is_touch = _resolve_touch()
+	_is_portrait = _resolve_portrait(win)
 	if _qa_override.has("layout"):
 		var forced_mode := String(_qa_override.get("layout"))
 		if forced_mode in LAYOUT_MODES:
 			_layout_mode = forced_mode
 	_dpi = _resolve_dpi(win)
-	# [resize-loop 2026-11-24] 判重必须在**写 content_scale_* 之前**做。
-	# 旧实现把它放在 :341 写入之后，于是每次调用都先改窗口的 content_scale_mode/size/
-	# factor，改完又触发 window.size_changed -> _on_window_resized -> _apply()，
-	# 自激成环：实测用户控制台 logical 宽度 1140→1136→994→968→867→825→823 持续收缩，
-	# 同时 terrain_render_scale 每帧按新尺寸重分配渲染目标（见 terrain_render_scale.gd:107）。
-	# 这里用「输入」做签名：输入定了输出就定了，不必等输出算完再比。
 	var web_dpr := _resolve_web_dpr()
-	var input_sig := "%s|%s|%.1f|%.3f|%d|%d|%d|%d" % ["touch" if _is_touch else "desktop",
+	var input_sig := "%s|%s|%s|%.1f|%.3f|%d|%d|%d|%d" % ["touch" if _is_touch else "desktop",
+		"portrait" if _is_portrait else "landscape",
 		_layout_mode, _dpi, web_dpr, _user_percent, _layout_scale, win.x, win.y]
 	if input_sig == _last_signature:
 		return
@@ -335,12 +353,16 @@ func _apply_inner() -> void:
 		# [layout-scale 2026-11-17] 触摸档的缩放来自独立的「界面缩放」档（50/75/100），
 		# 与桌面百分比解耦：同一台机器切到触屏/鼠标不该互相改写对方的设置。
 		user = float(_layout_scale) / 100.0
+	var ref_size := PORTRAIT_REFERENCE_SIZE if _is_portrait else REFERENCE_SIZE
+	var ref_w := float(ref_size.x)
+	var ref_h := float(ref_size.y)
 	if _is_touch:
 		# 触摸档：分离 UI 矢量清晰渲染与地图独立降采样（terrain_render_scale.gd）。
-		# 窗口统一采用 CANVAS_ITEMS 在物理分辨率上直接光栅化字体与矢量边框，告别上采样模糊。
+		# 竖屏采用 960×1600 转置对称基准，旋转设备时物理字号、按钮尺寸与地图缩放倍率一致。
 		_device_scale = 1.0
-		var mode_factor := 1.0
-		var aspect := Window.CONTENT_SCALE_ASPECT_KEEP
+		var mode_factor := PORTRAIT_FIT_SCALE if _is_portrait else 1.0
+		var aspect := Window.CONTENT_SCALE_ASPECT_EXPAND if _is_portrait \
+			else Window.CONTENT_SCALE_ASPECT_KEEP
 		match _layout_mode:
 			"fill":
 				aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
@@ -350,32 +372,38 @@ func _apply_inner() -> void:
 				mode_factor = DENSE_SCALE
 		var factor := user * mode_factor
 		window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-		window.content_scale_size = REFERENCE_SIZE
+		window.content_scale_size = ref_size
 		window.content_scale_aspect = aspect
-		_base_stretch = maxf(minf(float(win.x) / VIEWPORT_WIDTH, float(win.y) / VIEWPORT_HEIGHT),
-			0.01)
+		_base_stretch = maxf(minf(float(win.x) / ref_w, float(win.y) / ref_h), 0.01)
 		_total_scale = _base_stretch * factor
 		window.content_scale_factor = factor
 	else:
 		# 桌面 / PC-Web：拉伸关闭。PC-Web 解锁原生 HiDPI（DPR≤2.0）后，canvas 按物理像素
-		# 分配；同步按 DPR 抬高 _device_scale，并夹住逻辑画布不低于 1600×960（避免
-		# 1080p@150% 窗口被压进 compact 窄视口），兼顾物理像素锐度与桌面完整排版。
-		var fit_cap := maxf(1.0, minf(float(win.x) / VIEWPORT_WIDTH, float(win.y) / VIEWPORT_HEIGHT))
+		# 分配；同步按 DPR 抬高 _device_scale，并夹住逻辑画布不低于对应方向基准。
+		var fit_cap := maxf(1.0, minf(float(win.x) / ref_w, float(win.y) / ref_h))
 		_device_scale = clampf(minf(web_dpr, fit_cap), 1.0, 4.0) if web_dpr > 1.0 else 1.0
 		_total_scale = _device_scale * user
 		_base_stretch = 1.0
 		window.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 		window.content_scale_factor = _total_scale
-	# 判重已在函数开头完成（输入签名），这里不再重复比较。
-	# fit（KEEP）的逻辑画布就是 REFERENCE_SIZE；fill/dense（EXPAND）与桌面档按窗口/总缩放换算。
-	var keep_logical := _is_touch and _layout_mode == "fit"
-	var logical_w := REFERENCE_SIZE.x if keep_logical \
+	var keep_logical := _is_touch and not _is_portrait and _layout_mode == "fit"
+	var logical_w := ref_size.x if keep_logical \
 		else int(float(win.x) / maxf(_total_scale, 0.01))
-	var logical_h := REFERENCE_SIZE.y if keep_logical \
+	var logical_h := ref_size.y if keep_logical \
 		else int(float(win.y) / maxf(_total_scale, 0.01))
-	print("[mobile-ui-scaling] %s layout=%s dpi=%.0f device=%.3f total=%.3f dp_per_unit=%.2f logical=%dx%d"
-		% ["touch" if _is_touch else "desktop", _layout_mode, _dpi, _device_scale,
-			_total_scale, dp_per_unit(), logical_w, logical_h])
+	print("[mobile-ui-scaling] %s %s layout=%s dpi=%.0f device=%.3f total=%.3f dp_per_unit=%.2f logical=%dx%d"
+		% ["touch" if _is_touch else "desktop", "portrait" if _is_portrait else "landscape",
+			_layout_mode, _dpi, _device_scale, _total_scale, dp_per_unit(), logical_w, logical_h])
+	scaling_changed.emit(report())
+
+
+func _resolve_portrait(win: Vector2i) -> bool:
+	var forced := String(_qa_override.get("orientation", "")).strip_edges().to_lower()
+	if forced == "portrait":
+		return true
+	if forced == "landscape":
+		return false
+	return win.y > win.x
 
 
 func _content_scale_window() -> Window:

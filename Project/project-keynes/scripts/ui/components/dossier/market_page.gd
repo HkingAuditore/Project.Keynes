@@ -61,7 +61,7 @@ func _set_mobile_subtab(subtab: String) -> void:
 
 
 func _sync_mobile_subtabs() -> void:
-	var split_tabs := TouchUI.is_phone_landscape()
+	var split_tabs := TouchUI.is_phone()
 	if _mobile_tabs != null:
 		_mobile_tabs.visible = split_tabs
 	if not split_tabs:
@@ -93,7 +93,7 @@ func focus_item(item) -> void:
 ## 共用的页内锚点：卡点跳转落到「全国进出口」一段时，外壳拿这个偏移去滚动视口。
 func section_offset(section: String) -> float:
 	if section == "trade":
-		if TouchUI.is_phone_landscape():
+		if TouchUI.is_phone():
 			_set_mobile_subtab("trade")
 			return 0.0
 		if _trade_kicker != null:

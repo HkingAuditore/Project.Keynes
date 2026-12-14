@@ -246,8 +246,10 @@ func _fit_dialog_size() -> void:
 	var vp := size
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		vp = get_viewport_rect().size
-	var pad_x := 28.0 if TouchUI.is_phone_landscape() else 56.0
-	var pad_y := 24.0 if TouchUI.is_short_viewport() else 56.0
-	var w := clampf(vp.x - pad_x * 2.0, minf(vp.x - 16.0, 620.0), 1060.0)
-	var h := clampf(vp.y - pad_y * 2.0, minf(vp.y - 16.0, 420.0), 660.0)
+	var portrait := vp.y > vp.x
+	var pad_x := 12.0 if portrait else (28.0 if TouchUI.is_phone() else 56.0)
+	var pad_y := 20.0 if (portrait or TouchUI.is_short_viewport()) else 56.0
+	var max_h := 1080.0 if portrait else 660.0
+	var w := clampf(vp.x - pad_x * 2.0, minf(vp.x - 16.0, 320.0 if portrait else 620.0), 1060.0)
+	var h := clampf(vp.y - pad_y * 2.0, minf(vp.y - 16.0, 420.0), max_h)
 	_dialog.custom_minimum_size = Vector2(w, h)

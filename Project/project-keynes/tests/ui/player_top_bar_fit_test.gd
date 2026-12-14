@@ -90,9 +90,47 @@ func _run() -> void:
 		_free_mount(squeezed)
 
 	await _check_status_plates()
+	await _check_portrait_two_rows()
 
 	print("player_top_bar_fit_test: %s" % ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)
+
+
+func _check_portrait_two_rows() -> void:
+	for dimensions in [Vector2i(720, 1480), Vector2i(600, 1333), Vector2i(540, 960)]:
+		var bar := _mount(dimensions)
+		if bar == null:
+			_check("%s 能实例化竖屏顶栏" % dimensions, false)
+			continue
+		bar.update_time_state(11, 12, 30, false, 2.0)
+		bar.set_era_name("帝国时代")
+		bar.set_country_status(1234560000.0, true, 67890, true)
+		await process_frame
+		await process_frame
+		_check("%s 竖屏顶栏自动切换双行模式且高度为 108px" % dimensions,
+			bar.is_two_row_mode() and is_equal_approx(bar.bar_height(), 108.0))
+		_check("%s 竖屏顶栏日期与国库读数完整落在框内不裁字" % dimensions,
+			_fits_inside(bar) and not _clipped(bar) and _status_text_fits(bar))
+		var status_row := bar.get_node("%PortraitStatusRow") as Control
+		var controls := bar.get_node("%ControlsDock") as Control
+		_check("%s 竖屏顶栏第二行可见且右侧控制坞未越界" % dimensions,
+			status_row != null and status_row.visible
+			and controls != null and controls.get_global_rect().end.x <= float(dimensions.x) + 2.0)
+		_free_mount(bar)
+	# 旋转恢复横屏：从 720x1480 切回 1600x960，验证恢复单行 80px
+	var rot_bar := _mount(Vector2i(720, 1480))
+	if rot_bar != null:
+		rot_bar.update_time_state(0, 1, 1, false, 1.0)
+		rot_bar.set_era_name("石器时代")
+		await process_frame
+		_check("旋转测试起点为竖屏双行", rot_bar.is_two_row_mode())
+		root.size = Vector2i(1600, 960)
+		rot_bar.size = Vector2(1600.0, 80.0)
+		await process_frame
+		await process_frame
+		_check("旋回 1600x960 后恢复单行 80px",
+			not rot_bar.is_two_row_mode() and is_equal_approx(rot_bar.bar_height(), PlayerTopBar.BAR_HEIGHT))
+		_free_mount(rot_bar)
 
 
 ## 国库/人口纸签：读数再长也必须完整落在纸框内，且纸签宽度按实测字宽长，

@@ -27,12 +27,18 @@ enum ShellMode {
 	MOBILE_HIERARCHICAL,
 }
 
+enum Orientation {
+	LANDSCAPE,
+	PORTRAIT,
+}
+
 const WIDTH_NARROW_MAX := 900.0
 const WIDTH_MEDIUM_MAX := 1212.0
 const WIDTH_ULTRAWIDE_MIN := 1920.0
 const HEIGHT_CRAMPED_MAX := 540.0
 const HEIGHT_SHORT_MAX := 740.0
 const MIN_SPLIT_SAFE_WIDTH := 720.0
+const PORTRAIT_NARROW_MAX := 640.0
 const ULTRAWIDE_CONTENT_MAX := 1360.0
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
@@ -66,10 +72,17 @@ static func from_size(logical_size: Vector2, is_touch: bool = false,
 		if is_touch or width_tier == WidthTier.NARROW:
 			shell_mode = ShellMode.MOBILE_HIERARCHICAL
 
+	var portrait := h > w
+	var orientation := Orientation.PORTRAIT if portrait else Orientation.LANDSCAPE
+
 	return {
 		"size": Vector2(w, h),
 		"width": w,
 		"height": h,
+		"aspect_ratio": w / h,
+		"orientation": orientation,
+		"portrait": portrait,
+		"portrait_narrow": portrait and w < PORTRAIT_NARROW_MAX,
 		"width_tier": width_tier,
 		"height_tier": height_tier,
 		"is_touch": is_touch,
@@ -85,6 +98,14 @@ static func from_size(logical_size: Vector2, is_touch: bool = false,
 static func from_control(control: Control) -> Dictionary:
 	var logical_size := safe_size_for(control)
 	return from_size(logical_size, TouchUI.is_touch(), shell_preference())
+
+
+static func is_portrait_size(sz: Vector2) -> bool:
+	return sz.y > sz.x and sz.x > 0.0 and sz.y > 0.0
+
+
+static func is_portrait(control: Control) -> bool:
+	return bool(from_control(control).get("portrait", false))
 
 
 static func is_mobile_hierarchical(control: Control) -> bool:
@@ -168,5 +189,7 @@ static func table_density_factor(profile: Dictionary) -> float:
 	if not bool(profile.get("is_touch", false)):
 		return 1.0
 	var w := float(profile.get("width", 1280.0))
+	if bool(profile.get("portrait", false)):
+		return 1.05 if w >= PORTRAIT_NARROW_MAX else 1.15
 	# 宽屏横屏手机不必套用 1.68x 惩罚系数删光关键列；仅在窄宽下温和放宽列宽。
 	return 1.25 if w < WIDTH_NARROW_MAX else 1.08

@@ -338,16 +338,21 @@ func _apply_paper_rects() -> void:
 	_foot_veil.offset_right = column.end.x - viewport.x
 
 	var footer_available: float = maxf(240.0, column.size.x - pad * 2.0)
-	var compact_footer: bool = footer_available < 540.0
+	var touch_footer: bool = TouchUI.is_touch()
+	var compact_footer: bool = footer_available < (760.0 if touch_footer else 540.0)
+	var ultra_narrow_footer: bool = footer_available < (560.0 if touch_footer else 420.0)
 	if _progress_track != null:
 		_progress_track.visible = not compact_footer
 	if _page_label != null:
-		_page_label.custom_minimum_size.x = 42.0 if footer_available < 420.0 else (52.0 if compact_footer else 76.0)
+		_page_label.visible = not ultra_narrow_footer
+		_page_label.custom_minimum_size.x = 42.0 if ultra_narrow_footer else (52.0 if compact_footer else 76.0)
 	if _history != null:
-		_history.custom_minimum_size.x = 44.0 if footer_available < 420.0 else (52.0 if compact_footer else 92.0)
-	_footer.add_theme_constant_override("separation", 6 if footer_available < 420.0 else (8 if compact_footer else 14))
-	_footer.offset_left = column.position.x + pad
-	_footer.offset_right = column.end.x - pad - viewport.x
+		_history.clip_text = compact_footer
+		_history.custom_minimum_size.x = 44.0 if ultra_narrow_footer else (52.0 if compact_footer else 92.0)
+	var footer_pad: float = minf(pad, 8.0) if ultra_narrow_footer else (minf(pad, 16.0) if compact_footer else pad)
+	_footer.add_theme_constant_override("separation", 4 if ultra_narrow_footer else (8 if compact_footer else 14))
+	_footer.offset_left = column.position.x + footer_pad
+	_footer.offset_right = column.end.x - footer_pad - viewport.x
 	# 页脚高度不能按令牌写死：触摸档把「关闭/复制全文/更早」都抬到了 44dp（88 设计像素），
 	# 仍按 FOOTER_HEIGHT 预留就会让按钮下半截掉到屏幕下方（实测超出 48px，关闭键点不到）。
 	var footer_height: float = _effective_footer_height()

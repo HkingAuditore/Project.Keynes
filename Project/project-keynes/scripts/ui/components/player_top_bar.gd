@@ -11,12 +11,14 @@ signal dispatch_requested()
 ## 国库/人口纸签：hover 出明细悬浮卡，点击进入对应的国家经济分页。
 signal status_hovered(kind: String, entered: bool)
 signal status_pressed(kind: String)
+signal layout_height_changed(new_height: float)
 
 const TREASURY_ICON := preload("res://assets/ui/country_status/Gold.png")
 const POPULATION_ICON := preload("res://assets/ui/country_status/Population.png")
 const COUNTRY_WATERMARK_FONT: Font = UITokens.UI_DISPLAY_FONT
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
+const PortraitTopBar := preload("res://scripts/ui/components/player_top_bar_portrait.gd")
 const MobileDirectoryDrawerScene := preload("res://scenes/ui/mobile/mobile_directory_drawer.tscn")
 const BAR_HEIGHT := 80.0
 const SPEED_PRESETS: Array[float] = [1.0, 2.0, 5.0, 10.0]
@@ -89,6 +91,7 @@ var _applied_era_font_size := ERA_FONT_SIZE
 var _applied_block_width := -1.0
 var _compact_dispatch_hud := false
 var _compact_narrow_hud := false
+var _portrait_two_rows := false
 var _dispatch_count := 0
 var _speed_hold_timer: Timer
 var _speed_long_pressed := false
@@ -117,14 +120,14 @@ func _ready() -> void:
 	_era_name.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
 	_era_name.add_theme_font_size_override("font_size", ERA_FONT_SIZE)
 	_era_name.add_theme_color_override("font_color", UITokens.HUD_INK)
-	_date_button = $Margin/Row/DateBlock as Button
-	_date_row = $Margin/Row/DateBlock/DateRow as HBoxContainer
+	_date_button = %DateBlock as Button
+	_date_row = %DateRow as HBoxContainer
 	_treasury_button = %TreasuryButton
-	_treasury_icon = $Margin/Row/CountryStatus/TreasuryButton/Row/Icon
+	_treasury_icon = _treasury_button.get_node("Row/Icon")
 	_treasury_value = %TreasuryValue
 	_treasury_delta = get_node_or_null("%TreasuryDelta") as Label
 	_population_button = %PopulationButton
-	_population_icon = $Margin/Row/CountryStatus/PopulationButton/Row/Icon
+	_population_icon = _population_button.get_node("Row/Icon")
 	_population_value = %PopulationValue
 	_date_row.minimum_size_changed.connect(_update_date_block_width)
 	resized.connect(_update_date_block_width)
@@ -464,18 +467,23 @@ func _update_date_block_width() -> void:
 		return
 	_fitting_calendar = true
 	var host_w := size.x if size.x > 1.0 else get_viewport_rect().size.x
+	var vp_size := get_viewport_rect().size
+	var two_rows := PortraitTopBar.should_use_two_rows(host_w, vp_size)
+	if PortraitTopBar.sync_rows(self, two_rows, host_w) or two_rows != _portrait_two_rows:
+		_portrait_two_rows = two_rows
+		layout_height_changed.emit(bar_height())
 	var compact_dispatch := _dispatch_button != null and _dispatch_button.visible \
 		and host_w < UITokens.DETAIL_BREAKPOINT_COMPACT * 0.8
-	var compact_narrow := host_w < 860.0
+	var compact_narrow := host_w < 860.0 or _portrait_two_rows
 	if compact_dispatch != _compact_dispatch_hud or compact_narrow != _compact_narrow_hud:
 		_compact_dispatch_hud = compact_dispatch
 		_compact_narrow_hud = compact_narrow
 		var tight := compact_dispatch or compact_narrow
-		_era_name.visible = not compact_dispatch and host_w >= 680.0
+		_era_name.visible = not compact_dispatch and (host_w >= 680.0 or (_portrait_two_rows and host_w >= 540.0))
 		var margin := get_node("Margin") as MarginContainer
 		margin.add_theme_constant_override("margin_left", 8 if tight else 16)
 		margin.add_theme_constant_override("margin_right", 8 if tight else 16)
-		(get_node("Margin/Row") as HBoxContainer).add_theme_constant_override("separation", 4 if tight else 8)
+		(%Row as HBoxContainer).add_theme_constant_override("separation", 4 if tight else 8)
 		for value in [_treasury_value, _population_value]:
 			if value != null:
 				value.add_theme_font_size_override("font_size", 18 if tight else STATUS_FONT_SIZE)
@@ -552,7 +560,7 @@ func _calendar_block_free_width() -> float:
 				reserved += control.get_combined_minimum_size().x
 		reserved += float(maxi(visible_count - 1, 0)) \
 			* maxf(float(box.get_theme_constant(&"separation")), 0.0)
-	var era_reserve := UITokens.ERA_BADGE_SIZE if available < 1180.0 else 0.0
+	var era_reserve := 0.0 if _portrait_two_rows else (UITokens.ERA_BADGE_SIZE if available < 1180.0 else 0.0)
 	return maxf(available - reserved - era_reserve - DATE_BLOCK_TAIL_GUTTER, 0.0)
 
 
@@ -725,7 +733,11 @@ func _adjacent_speed(speed: float, step: int) -> float:
 
 
 func bar_height() -> float:
-	return BAR_HEIGHT
+	return PortraitTopBar.desired_bar_height(_portrait_two_rows)
+
+
+func is_two_row_mode() -> bool:
+	return _portrait_two_rows
 
 
 ## 触摸端命中区：把栏内所有按钮抬到不小于 min_height（设计像素）。

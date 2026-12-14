@@ -22,6 +22,14 @@ offset_bottom = 272.0
 mouse_filter = 0
 theme_type_variation = &"PKPaperHUDVertical"
 
+[node name="PortraitFab" parent="." instance=ExtResource("2_button")]
+visible = false
+offset_right = 54.0
+offset_bottom = 54.0
+custom_minimum_size = Vector2(54, 54)
+toggle_mode = false
+tooltip_text = "地图图层"
+
 [node name="Margin" type="MarginContainer" parent="PrimaryPanel"]
 layout_mode = 2
 theme_override_constants/margin_left = 2

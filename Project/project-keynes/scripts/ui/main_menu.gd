@@ -183,6 +183,7 @@ func _bind_settings_controls() -> void:
 		"event_pause": get_node_or_null("%EventPauseOptions"),
 		"ui_scale": %UIScale,
 		"ui_layout": %UILayout,
+		"screen_orientation": get_node_or_null("%ScreenOrientation"),
 		"ui_shell": get_node_or_null("%UIShell"),
 		"volume": %Volume,
 		"music_volume": %MusicVolume,
@@ -435,6 +436,8 @@ func _show_settings() -> void:
 	var layout_active := _ui_layout_mode_active()
 	var scale_label := get_node_or_null("%UIScaleLabel") as Label
 	var layout_label := get_node_or_null("%UILayoutLabel") as Label
+	var orient_label := get_node_or_null("%ScreenOrientationLabel") as Label
+	var orient_opt := _settings_controls.get("screen_orientation") as OptionButton
 	if layout_active:
 		if scale_label != null:
 			scale_label.text = "界面缩放"
@@ -448,12 +451,24 @@ func _show_settings() -> void:
 		_configure_option(_settings_controls.ui_layout,
 			["完整 · 桌面比例", "铺满 · 手机推荐", "紧凑 · 更多内容"],
 			["fit", "fill", "dense"], String(current.get("ui_layout_mode", "fill")))
+		if orient_label != null:
+			orient_label.visible = true
+		if orient_opt != null:
+			orient_opt.visible = true
+			_configure_option(orient_opt,
+				["自动旋转（推荐）", "锁定横屏", "锁定竖屏"],
+				["auto", "landscape", "portrait"],
+				String(current.get("screen_orientation", "auto")))
 	else:
 		if scale_label != null:
 			scale_label.text = "界面缩放"
 		if layout_label != null:
 			layout_label.visible = false
 		_settings_controls.ui_layout.visible = false
+		if orient_label != null:
+			orient_label.visible = false
+		if orient_opt != null:
+			orient_opt.visible = false
 		_configure_option(_settings_controls.ui_scale,
 			["80%", "100%", "125%", "150%"], [80, 100, 125, 150], current.ui_scale_percent)
 	var ui_shell_opt := _settings_controls.get("ui_shell") as OptionButton
@@ -682,6 +697,9 @@ func _apply_settings() -> void:
 	if _ui_layout_mode_active():
 		payload["ui_layout_scale"] = picked_scale
 		payload["ui_layout_mode"] = _settings_controls.ui_layout.get_selected_metadata()
+		var orient_opt := _settings_controls.get("screen_orientation") as OptionButton
+		if orient_opt != null and orient_opt.selected >= 0:
+			payload["screen_orientation"] = String(orient_opt.get_selected_metadata())
 	else:
 		payload["ui_scale_percent"] = picked_scale
 	var ui_shell_opt := _settings_controls.get("ui_shell") as OptionButton

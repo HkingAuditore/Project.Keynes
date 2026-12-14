@@ -18,6 +18,10 @@ const CASES := [
 	{"name": "mobile_20_9", "size": Vector2i(1600, 720), "touch": true, "hier": true},
 	{"name": "mobile_16_9", "size": Vector2i(1280, 720), "touch": true, "hier": true},
 	{"name": "mobile_360p", "size": Vector2i(640, 360), "touch": true, "hier": true},
+	{"name": "mobile_portrait_20_9", "size": Vector2i(720, 1600), "touch": true, "hier": true},
+	{"name": "mobile_portrait_16_9", "size": Vector2i(720, 1280), "touch": true, "hier": true},
+	{"name": "mobile_portrait_narrow", "size": Vector2i(540, 960), "touch": true, "hier": true},
+	{"name": "tablet_portrait", "size": Vector2i(900, 1200), "touch": true, "hier": true},
 ]
 
 var _failures: Array[String] = []
@@ -73,8 +77,52 @@ func _run() -> void:
 		await _check_inspector_panel(cname, sz, hier)
 		await _check_pause_menu(cname, sz)
 		await _check_main_menu(cname, sz)
+	await _check_live_rotation_roundtrip()
 	print("multires_matrix_qa: %d checks, %d failures" % [_checks, _failures.size()])
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _check_live_rotation_roundtrip() -> void:
+	_set_profile(true, Vector2i(1600, 720))
+	await process_frame
+	var host := _make_host(Vector2i(1600, 720))
+	var panel := (load("res://scenes/ui/country_panel.tscn") as PackedScene).instantiate() as Control
+	host.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.call("show_section", "economy", {"country_name": "测试国", "territory_count": 12, "current_day": 5})
+	await process_frame
+	_expect("rotation_roundtrip: starts in economy landscape",
+		String(panel.call("current_section")) == "economy" and panel.visible)
+	# Rotate Landscape -> Portrait
+	_set_profile(true, Vector2i(720, 1600))
+	host.custom_minimum_size = Vector2(720, 1600)
+	host.size = Vector2(720, 1600)
+	await process_frame
+	await process_frame
+	var prect: Rect2 = panel.call("layout_diagnostics").get("dialog_rect", Rect2())
+	_expect("rotation_roundtrip: portrait preserves economy section and fits 720x1600 (%s)" % prect,
+		String(panel.call("current_section")) == "economy" and panel.visible
+		and prect.end.x <= 722.0 and prect.end.y <= 1602.0)
+	# Dock in portrait -> bottom half visible
+	panel.call("set_docked", true)
+	await process_frame
+	await process_frame
+	var drect: Rect2 = panel.call("layout_diagnostics").get("dialog_rect", Rect2())
+	_expect("rotation_roundtrip: portrait docked CountryPanel sits in bottom half (%s)" % drect,
+		bool(panel.call("is_docked")) and drect.position.y >= 700.0 and drect.end.y <= 1602.0)
+	# Rotate Portrait -> Landscape
+	panel.call("set_docked", false)
+	_set_profile(true, Vector2i(1600, 720))
+	host.custom_minimum_size = Vector2(1600, 720)
+	host.size = Vector2(1600, 720)
+	await process_frame
+	await process_frame
+	var lrect: Rect2 = panel.call("layout_diagnostics").get("dialog_rect", Rect2())
+	_expect("rotation_roundtrip: returning to landscape preserves section and fits 1600x720 (%s)" % lrect,
+		String(panel.call("current_section")) == "economy" and panel.visible
+		and lrect.end.x <= 1602.0 and lrect.end.y <= 722.0)
+	host.queue_free()
+	await process_frame
 
 
 func _make_host(sz: Vector2i) -> Control:

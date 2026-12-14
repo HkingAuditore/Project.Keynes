@@ -819,6 +819,17 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="ScreenOrientationLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=807139001]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+text = "屏幕方向"
+
+[node name="ScreenOrientation" type="OptionButton" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=528493355]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
 [node name="UIShellLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=807138998]
 unique_name_in_owner = true
 layout_mode = 2

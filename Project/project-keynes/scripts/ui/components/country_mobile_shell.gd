@@ -52,12 +52,25 @@ func sync(panel) -> void:
 		return
 
 	_ensure_header(panel)
+	var prof := ViewportProfileScript.from_control(panel)
+	var portrait := bool(prof.get("portrait", false))
 	if panel._docked and panel.visible:
-		panel._center.visible = false
-		_show_dock_pill(panel)
-		return
-	_dismiss_dock_pill()
-	panel._center.visible = true
+		if portrait:
+			# 竖屏定位看图：上半屏留给实时地图高亮，下半屏保持国家卷宗可见可操作。
+			var vp_h := float(prof.get("height", 1280.0))
+			panel._center.visible = true
+			panel._center.offset_left = 8.0
+			panel._center.offset_right = -8.0
+			panel._center.offset_top = roundf(vp_h * 0.50)
+			panel._center.offset_bottom = -8.0
+			_show_dock_pill(panel)
+		else:
+			panel._center.visible = false
+			_show_dock_pill(panel)
+			return
+	else:
+		_dismiss_dock_pill()
+		panel._center.visible = true
 
 	# 移动端与极窄窗：单行页眉 + 侧滑目录，释放左右与顶部有效内容面积。
 	panel._nav_rail.visible = false
@@ -175,13 +188,14 @@ func _show_dock_pill(panel) -> void:
 		host.add_child(_dock_pill)
 	var def: Dictionary = panel._definition_for(panel._section_id)
 	var sec_label := String(def.get("title", def.get("label", "国家事务")))
+	var portrait := bool(ViewportProfileScript.from_control(panel).get("portrait", false))
 	_dock_pill.call("present", {
 		"id": &"country_dock",
 		"prompt": "地图定位预览 · %s" % sec_label,
 		"icon_key": def.get("icon", &"country.affairs"),
 		"return_label": "回到卷宗",
 		"show_cancel": true,
-		"top_offset": 84.0,
+		"top_offset": 114.0 if portrait else 84.0,
 		"on_return": func() -> void: panel.set_docked(false),
 		"on_cancel": func() -> void:
 			panel.set_docked(false)

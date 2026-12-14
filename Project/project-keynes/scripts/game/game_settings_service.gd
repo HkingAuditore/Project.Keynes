@@ -34,6 +34,8 @@ const DEFAULTS := {
 	## 各工作台自动切 compact 版式（收摘要卡/科技侧栏）—— 这是放大档的既定代价，不是 bug。
 	"ui_layout_scale": 100,
 	"ui_shell_preference": "auto",
+	## 移动端屏幕方向：auto（跟随系统自动横竖屏切换）/ landscape（锁定横屏）/ portrait（锁定竖屏）。
+	"screen_orientation": "auto",
 	"reduce_motion": false,
 	"master_volume": 0.8,
 	"music_volume": 1.0,
@@ -264,6 +266,7 @@ func apply() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if _settings.vsync else DisplayServer.VSYNC_DISABLED)
 	# 用户 UI 缩放（80/100/125/150%）不再直接写 content_scale_factor：
 	# 移动端必须再乘上「设计像素 → dp」的设备倍率，否则 100% 在安卓上等于不缩放。
+	_apply_screen_orientation()
 	if _ui_scaling != null:
 		_ui_scaling.call("configure", int(_settings.ui_scale_percent),
 			String(_settings.get("ui_layout_mode", "fill")),
@@ -297,6 +300,8 @@ func _validate() -> void:
 		_settings.ui_layout_scale = 100
 	if String(_settings.get("ui_shell_preference", "auto")) not in ["auto", "hierarchical", "split"]:
 		_settings.ui_shell_preference = "auto"
+	_settings.screen_orientation = normalize_screen_orientation(
+		_settings.get("screen_orientation", "auto"))
 	_settings.master_volume = clampf(float(_settings.master_volume), 0.0, 1.0)
 	_settings.music_volume = clampf(float(_settings.music_volume), 0.0, 1.0)
 	_settings.sfx_volume = clampf(float(_settings.sfx_volume), 0.0, 1.0)
@@ -313,3 +318,29 @@ func _validate() -> void:
 	_settings.ai_image_base_url = img_url if not img_url.is_empty() else String(DEFAULTS.ai_image_base_url)
 	var img_model := String(_settings.get("ai_image_model", DEFAULTS.ai_image_model)).strip_edges()
 	_settings.ai_image_model = img_model if not img_model.is_empty() else String(DEFAULTS.ai_image_model)
+
+
+static func normalize_screen_orientation(raw) -> String:
+	if raw == null:
+		return "auto"
+	var normalized := String(raw).strip_edges().to_lower()
+	if normalized in ["auto", "landscape", "portrait"]:
+		return normalized
+	return "auto"
+
+
+static func display_orientation_for(pref: String) -> DisplayServer.ScreenOrientation:
+	match normalize_screen_orientation(pref):
+		"landscape":
+			return DisplayServer.SCREEN_SENSOR_LANDSCAPE
+		"portrait":
+			return DisplayServer.SCREEN_SENSOR_PORTRAIT
+		_:
+			return DisplayServer.SCREEN_SENSOR
+
+
+func _apply_screen_orientation() -> void:
+	if not (OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")):
+		return
+	DisplayServer.screen_set_orientation(
+		display_orientation_for(String(_settings.get("screen_orientation", "auto"))))

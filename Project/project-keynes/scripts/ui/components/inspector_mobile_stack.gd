@@ -9,6 +9,7 @@ const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
 const DrillHeaderScene := preload("res://scenes/ui/mobile/mobile_drill_header.tscn")
 const DirectoryRowScene := preload("res://scenes/ui/mobile/mobile_directory_row.tscn")
 const MapWorkModePillScene := preload("res://scenes/ui/mobile/map_work_mode_pill.tscn")
+const PortraitSheetHandleScene := preload("res://scenes/ui/mobile/portrait_sheet_handle.tscn")
 
 const LEVEL_OVERVIEW := 1
 const LEVEL_CATEGORY := 2
@@ -18,6 +19,7 @@ var _level: int = LEVEL_OVERVIEW
 var _active_shell: bool = false
 var _peeking_map: bool = false
 var _header: Control = null
+var _sheet_handle: Control = null
 var _directory_scroll: ScrollContainer = null
 var _directory_box: VBoxContainer = null
 var _peek_pill: Control = null
@@ -231,6 +233,29 @@ func _set_desktop_visibility(panel) -> void:
 	if panel._chapter_nav != null:
 		var tabs: Array = panel._model.get("tabs", [])
 		panel._chapter_nav.visible = tabs.size() > 1
+
+
+func sync_portrait_sheet_handle(panel, active: bool, detent_id: StringName) -> void:
+	if panel == null or panel._inspector_root == null:
+		return
+	if active and _sheet_handle == null:
+		_sheet_handle = PortraitSheetHandleScene.instantiate() as Control
+		_sheet_handle.name = "PortraitSheetHandle"
+		_sheet_handle.drag_delta.connect(func(dy: float) -> void:
+			panel.portrait_sheet_drag_delta.emit(dy))
+		_sheet_handle.drag_finished.connect(func(total_dy: float) -> void:
+			panel.portrait_sheet_drag_finished.emit(total_dy))
+		_sheet_handle.detent_toggle_requested.connect(func() -> void:
+			panel.portrait_sheet_detent_toggled.emit())
+		panel._inspector_root.add_child(_sheet_handle)
+		panel._inspector_root.move_child(_sheet_handle, 0)
+	if _sheet_handle != null:
+		_sheet_handle.visible = active
+		if active:
+			panel._inspector_root.move_child(_sheet_handle, 0)
+			if _header != null and _header.get_parent() == panel._inspector_root:
+				panel._inspector_root.move_child(_header, 1)
+			_sheet_handle.call("set_detent_label", detent_id)
 
 
 func _ensure_nodes(panel) -> void:

@@ -27,6 +27,7 @@ extends Camera2D
 
 const DrawnFrame = preload("res://scripts/rendering/map_drawn_frame.gd")
 const ConvexBoundsScript = preload("res://scripts/rendering/map_camera_convex_bounds.gd")
+const OrientationHelper = preload("res://scripts/rendering/map_camera_orientation.gd")
 var drawn_frame: DrawnFrame
 
 # 当用户"点按"（而非拖拽/捏合）地图时发出，参数为世界坐标。由 main.gd 连接做选格。
@@ -256,12 +257,8 @@ func _process(delta: float) -> void:
 
 
 func _on_viewport_size_changed() -> void:
-	# [pan-strict 2026-11-03] 窗口放大（窗口化 → 最大化 / 全屏）会让"刚好铺满"失效，
-	# 地板必须跟着抬；否则玩家一改窗口尺寸就能缩小到看见灰底。
-	_refresh_cover_floor()
-	_enforce_zoom_bounds()
-	_clamp_position()
-	_emit_view_changed_if_needed(true)
+	# [pan-strict / auto-orientation] 窗口缩放或横竖屏旋转时双向更新铺满地板并保住世界焦点。
+	OrientationHelper.on_viewport_size_changed(self)
 
 func _update_zoom(delta: float) -> void:
 	if zoom.is_equal_approx(_target_zoom):
@@ -573,20 +570,9 @@ func _cover_zoom() -> float:
 	return maxf(vp_size.x / _world_bounds.size.x, vp_size.y / _world_bounds.size.y)
 
 
-## 视口尺寸变化后重算"铺满地板"，并把已经低于地板的倍率立刻收回来。
-## 只在 _fit_floor_zoom > 0（即走过 fill_safe_area 铺满）时生效。
+## 视口尺寸变化或旋转后重算"铺满地板"（支持横竖屏双向升降）。
 func _refresh_cover_floor() -> void:
-	if _fit_floor_zoom <= 0.0 or _world_bounds.size == Vector2.ZERO:
-		return
-	var floor_zoom := clampf(_cover_zoom(), zoom_min, _maximum_zoom())
-	if floor_zoom <= _fit_floor_zoom + 0.0001:
-		return
-	_fit_floor_zoom = floor_zoom
-	if zoom.x >= floor_zoom:
-		return
-	zoom = Vector2(floor_zoom, floor_zoom)
-	_target_zoom = zoom
-	_emit_zoom_changed_if_needed()
+	OrientationHelper.refresh_cover_floor(self)
 
 
 ## [mobile-zoom-compensate 2026-11-03] 有效缩放上限 = zoom_max / 视口补偿系数。

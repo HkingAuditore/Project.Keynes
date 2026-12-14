@@ -13,6 +13,8 @@ signal row_selected(row_id: Variant)
 signal row_action(row_id: Variant, action_id: String)
 
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
+const PortraitLedger := preload("res://scripts/ui/components/dossier/dossier_ledger_portrait.gd")
 const HEADER_HEIGHT := 32.0
 const ACTION_SIZE := 24.0
 const TOUCH_DRAG_THRESHOLD := 10.0
@@ -35,6 +37,7 @@ var _sort_keys: Array = []
 var _touch_press_active := false
 var _touch_press_pos := Vector2.ZERO
 var _touch_dragged := false
+var _card_mode := false
 
 
 func _init() -> void:
@@ -46,7 +49,15 @@ func _init() -> void:
 
 
 func _header_height() -> float:
-	return maxf(HEADER_HEIGHT, TouchUI.dense_units())
+	return PortraitLedger.effective_header_height(_card_mode, maxf(HEADER_HEIGHT, TouchUI.dense_units()))
+
+
+func _effective_row_height() -> float:
+	return PortraitLedger.effective_row_height(_card_mode, row_height)
+
+
+func is_card_mode() -> bool:
+	return _card_mode
 
 
 func _action_size() -> float:
@@ -65,7 +76,7 @@ func set_rows(rows: Array) -> void:
 	_rows = rows
 	row_height = maxf(row_height, TouchUI.dense_units())
 	_sort()
-	custom_minimum_size.y = _header_height() + row_height * float(maxi(1, rows.size())) + 4.0
+	custom_minimum_size.y = _header_height() + _effective_row_height() * float(maxi(1, rows.size())) + 4.0
 	if _hover_row >= rows.size():
 		_hover_row = -1
 	_start_animation()
@@ -121,8 +132,19 @@ func _on_scrolled(_value: float) -> void:
 
 
 func _layout_columns() -> void:
-	var available := maxf(160.0, size.x)
-	var density_factor := 1.25 if (TouchUI.is_touch() and available < 900.0) else 1.0
+	var raw_width := size.x
+	var next_card := PortraitLedger.should_use_card_mode(raw_width, _columns)
+	if next_card != _card_mode:
+		_card_mode = next_card
+		custom_minimum_size.y = _header_height() + _effective_row_height() * float(maxi(1, _rows.size())) + 4.0
+	var available := maxf(160.0, raw_width)
+	var is_portrait := is_inside_tree() and ViewportProfileScript.is_portrait(self)
+	var density_factor := 1.0
+	if TouchUI.is_touch():
+		if is_portrait:
+			density_factor = 1.05 if available >= 600.0 else 1.15
+		elif available < 900.0:
+			density_factor = 1.25
 	var keep: Array = _columns.duplicate()
 	while true:
 		if _column_span(keep) * density_factor <= available:
@@ -223,7 +245,7 @@ func _visible_range() -> Vector2:
 
 func _header_y() -> float:
 	var hh := _header_height()
-	return clampf(_visible_range().x, 0.0, maxf(0.0, size.y - hh - row_height))
+	return clampf(_visible_range().x, 0.0, maxf(0.0, size.y - hh - _effective_row_height()))
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -269,16 +291,25 @@ func _gui_input(event: InputEvent) -> void:
 func _activate_at(point: Vector2, consume: bool) -> void:
 	_update_hover(point)
 	if _hover_header >= 0:
-		var column: Dictionary = _visible_columns[_hover_header].column
-		if bool(column.get("sortable", true)) and String(column.get("kind", "text")) != "actions":
-			var column_id := String(column.id)
-			if sort_column == column_id:
-				sort_descending = not sort_descending
-			else:
-				sort_column = column_id
+		var column: Dictionary = {}
+		if _card_mode:
+			column = PortraitLedger.next_sort_column(_columns, sort_column)
+			if not column.is_empty():
+				sort_column = String(column.id)
 				sort_descending = String(column.get("kind", "text")) != "text"
-			_sort()
-			queue_redraw()
+				_sort()
+				queue_redraw()
+		elif _hover_header < _visible_columns.size():
+			column = _visible_columns[_hover_header].column
+			if bool(column.get("sortable", true)) and String(column.get("kind", "text")) != "actions":
+				var column_id := String(column.id)
+				if sort_column == column_id:
+					sort_descending = not sort_descending
+				else:
+					sort_column = column_id
+					sort_descending = String(column.get("kind", "text")) != "text"
+				_sort()
+				queue_redraw()
 		if consume:
 			accept_event()
 		return
@@ -294,28 +325,35 @@ func _activate_at(point: Vector2, consume: bool) -> void:
 
 func _update_hover(point: Vector2) -> void:
 	var hh := _header_height()
+	var rh := _effective_row_height()
 	var header_y := _header_y()
 	var header := -1
 	var row_index := -1
 	var action := ""
 	if point.y >= header_y and point.y < header_y + hh:
-		for i in range(_visible_columns.size()):
-			var entry: Dictionary = _visible_columns[i]
-			if point.x >= float(entry.x) and point.x < float(entry.x) + float(entry.width):
-				header = i
-				break
+		if _card_mode:
+			header = 0
+		else:
+			for i in range(_visible_columns.size()):
+				var entry: Dictionary = _visible_columns[i]
+				if point.x >= float(entry.x) and point.x < float(entry.x) + float(entry.width):
+					header = i
+					break
 	else:
-		var index := int(floor((point.y - hh) / row_height))
+		var index := int(floor((point.y - hh) / rh))
 		if index >= 0 and index < _order.size() and point.y >= hh:
 			row_index = index
-			action = _action_at(_rows[_order[index]], point, hh + row_height * float(index))
+			action = _action_at(_rows[_order[index]], point, hh + rh * float(index))
 	if header != _hover_header or row_index != _hover_row or action != _hover_action:
 		_hover_header = header
 		_hover_row = row_index
 		_hover_action = action
 		if header >= 0:
-			var column: Dictionary = _visible_columns[header].column
-			tooltip_text = String(column.get("tooltip", column.get("label", "")))
+			if _card_mode:
+				tooltip_text = "点击切换排序字段"
+			else:
+				var column: Dictionary = _visible_columns[header].column
+				tooltip_text = String(column.get("tooltip", column.get("label", "")))
 		elif row_index >= 0:
 			var row: Dictionary = _rows[_order[row_index]]
 			tooltip_text = _action_tooltip(row, action) if not action.is_empty() \
@@ -328,6 +366,8 @@ func _update_hover(point: Vector2) -> void:
 
 
 func _action_rects(row: Dictionary, top: float) -> Array:
+	if _card_mode:
+		return PortraitLedger.card_action_rects(self, row, top, _effective_row_height())
 	var rects: Array = []
 	var act_size := _action_size()
 	for entry in _visible_columns:
@@ -361,31 +401,38 @@ func _action_tooltip(row: Dictionary, action_id: String) -> String:
 func _draw() -> void:
 	var w := size.x
 	var hh := _header_height()
+	var rh := _effective_row_height()
 	var visible := _visible_range()
 	if _rows.is_empty() and not empty_text.is_empty():
 		_text(Vector2(0.0, hh + 20.0), empty_text, 14, UITokens.DOSSIER_INK_MUTED,
 			"sans", HORIZONTAL_ALIGNMENT_CENTER, w)
-	var first := maxi(0, int(floor((visible.x - hh) / row_height)))
-	var last := mini(_order.size(), int(ceil((visible.y - hh) / row_height)) + 1)
+	var first := maxi(0, int(floor((visible.x - hh) / rh)))
+	var last := mini(_order.size(), int(ceil((visible.y - hh) / rh)) + 1)
 	for position_index in range(first, last):
 		var row: Dictionary = _rows[_order[position_index]]
-		var top := hh + row_height * float(position_index)
+		var top := hh + rh * float(position_index)
 		if position_index % 2 == 1:
-			draw_rect(Rect2(Vector2(0.0, top), Vector2(w, row_height)), UITokens.DOSSIER_PAPER_SHADE)
+			draw_rect(Rect2(Vector2(0.0, top), Vector2(w, rh)), UITokens.DOSSIER_PAPER_SHADE)
 		var is_selected: bool = selected_id != null and row.get("id") == selected_id
 		if is_selected:
-			draw_rect(Rect2(Vector2(0.0, top), Vector2(w, row_height)), UITokens.DOSSIER_SELECTED)
-			draw_rect(Rect2(Vector2(0.0, top + 3.0), Vector2(3.0, row_height - 6.0)),
+			draw_rect(Rect2(Vector2(0.0, top), Vector2(w, rh)), UITokens.DOSSIER_SELECTED)
+			draw_rect(Rect2(Vector2(0.0, top + 3.0), Vector2(3.0, rh - 6.0)),
 				UITokens.DOSSIER_OXBLOOD)
 		elif position_index == _hover_row:
-			draw_rect(Rect2(Vector2(0.0, top), Vector2(w, row_height)), UITokens.DOSSIER_HOVER)
-		var muted := bool(row.get("muted", false))
-		for entry in _visible_columns:
-			var cell = (row.get("cells", {}) as Dictionary).get(String(entry.column.id), null)
-			_draw_cell(entry, cell, row, top, muted, position_index == _hover_row)
-		draw_line(Vector2(0.0, top + row_height - 0.5), Vector2(w, top + row_height - 0.5),
+			draw_rect(Rect2(Vector2(0.0, top), Vector2(w, rh)), UITokens.DOSSIER_HOVER)
+		if _card_mode:
+			PortraitLedger.draw_card_row(self, row, top, rh, w)
+		else:
+			var muted := bool(row.get("muted", false))
+			for entry in _visible_columns:
+				var cell = (row.get("cells", {}) as Dictionary).get(String(entry.column.id), null)
+				_draw_cell(entry, cell, row, top, muted, position_index == _hover_row)
+		draw_line(Vector2(0.0, top + rh - 0.5), Vector2(w, top + rh - 0.5),
 			Color(UITokens.DOSSIER_RULE, 0.25), 1.0)
-	_draw_header(_header_y(), w)
+	if _card_mode:
+		PortraitLedger.draw_card_header(self, _header_y(), hh, w)
+	else:
+		_draw_header(_header_y(), w)
 
 
 func _draw_header(y: float, w: float) -> void:

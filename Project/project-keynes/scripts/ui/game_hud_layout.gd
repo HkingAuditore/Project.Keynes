@@ -30,8 +30,10 @@ const RIGHT_PANEL_WIDTH := 460.0
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
+const PortraitLayoutScript = preload("res://scripts/ui/game_hud_portrait_layout.gd")
 const HudAlertStripScript = preload("res://scripts/ui/components/hud_alert_strip.gd")
 
+var _portrait := PortraitLayoutScript.new()
 var _panel_diag_printed: bool = false
 var _panel_right_limit: float = 0.0
 var _cell_board: CellBoard
@@ -59,6 +61,8 @@ var _settings: Node
 
 func map_safe_area() -> Rect2:
 	var safe := _base_map_safe_area()
+	if PortraitLayoutScript.is_portrait_host(_host_size()):
+		return _portrait.apply_map_safe_area_overlays(self, safe)
 	if _country_panel != null and _country_panel.visible and _country_panel.is_docked():
 		var dock_left := _ui_origin().x + CountryPanel.docked_offset_left(_host_size().x) - UITokens.SPACE_MD
 		if dock_left < safe.end.x:
@@ -117,9 +121,9 @@ func _ui_origin() -> Vector2:
 
 func _base_ui_safe_area() -> Rect2:
 	var host_size := _host_size()
-	var top_height := PlayerTopBar.BAR_HEIGHT + 4.0
-	if _top_bar != null and _top_bar.size.y > 0.0:
-		top_height = _top_bar.size.y + 4.0
+	if PortraitLayoutScript.is_portrait_host(host_size):
+		return _portrait.base_ui_safe_area(self)
+	var top_height := _portrait.top_bar_height(self) + 4.0
 	var right_width := 0.0
 	if _right_panel != null and _right_panel.visible:
 		right_width = (_right_panel.size.x if _right_panel.size.x > 0.0 else RIGHT_PANEL_WIDTH) \
@@ -186,6 +190,9 @@ func sync_board_avoidance() -> void:
 func _layout_overlay_legend() -> void:
 	if _map_overlay_legend == null:
 		return
+	if PortraitLayoutScript.is_portrait_host(_host_size()):
+		_portrait.layout_overlay_legend(self)
+		return
 	var compact_detail := _right_panel != null and _right_panel.detail_open() \
 		and _base_ui_safe_area().size.x < OVERLAY_LEGEND_WIDTH + UITokens.SPACE_MD * 2.0
 	_map_overlay_legend.modulate.a = 0.0 if compact_detail else 1.0
@@ -211,6 +218,9 @@ func _layout_overlay_legend() -> void:
 
 func _layout_country_action_bar() -> void:
 	if _country_action_bar == null:
+		return
+	if PortraitLayoutScript.is_portrait_host(_host_size()):
+		_portrait.layout_country_action_bar(self)
 		return
 	_country_action_bar.visible = true
 	var host := _host_size()
@@ -275,12 +285,15 @@ func _layout_gm_panel() -> void:
 func _layout_top_bar() -> void:
 	if _top_bar == null:
 		return
+	var bar_h := _portrait.top_bar_height(self)
 	_top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_top_bar.offset_left = 0.0
 	_top_bar.offset_top = 0.0
 	_top_bar.offset_right = 0.0
-	_top_bar.offset_bottom = PlayerTopBar.BAR_HEIGHT
+	_top_bar.offset_bottom = bar_h
 	UIAnimation.refresh_rest_position(_top_bar)
+	if _map_overlay_toolbar != null and _map_overlay_toolbar.has_method("sync_orientation_mode"):
+		_map_overlay_toolbar.call("sync_orientation_mode")
 	# 顶栏高度一变，左侧图层工具条的安全起点也跟着变，永远不许压到日历纸框。
 	_layout_map_overlay_toolbar()
 	# 悬停展板贴的是同一块地图安全区，顶栏变高时也要跟着下移。
@@ -318,9 +331,12 @@ func _layout_map_overlay_toolbar() -> void:
 func _layout_military_map_toolbar() -> void:
 	if _military_map_toolbar == null:
 		return
-	var top_bar_height := PlayerTopBar.BAR_HEIGHT
-	if _top_bar != null and _top_bar.size.y > 0.0:
-		top_bar_height = maxf(_top_bar.size.y, PlayerTopBar.BAR_HEIGHT)
+	if PortraitLayoutScript.is_portrait_host(_host_size()):
+		_portrait.layout_military_map_toolbar(self)
+		return
+	_military_map_toolbar.modulate.a = 1.0
+	_military_map_toolbar.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	var top_bar_height := _portrait.top_bar_height(self)
 	var right_inset := float(UITokens.ARCHIVE_EDGE_INSET)
 	if _right_panel != null and _right_panel.visible:
 		var panel_w := _right_panel.size.x if _right_panel.size.x > 0.0 else RIGHT_PANEL_WIDTH
@@ -359,9 +375,10 @@ func _layout_perf_hud() -> void:
 func _layout_alert_strip() -> void:
 	if _alert_strip == null or _viewport == null:
 		return
-	var top_bar_height := PlayerTopBar.BAR_HEIGHT
-	if _top_bar != null and _top_bar.size.y > 0.0:
-		top_bar_height = maxf(_top_bar.size.y, PlayerTopBar.BAR_HEIGHT)
+	if PortraitLayoutScript.is_portrait_host(_host_size()):
+		_portrait.layout_alert_strip(self)
+		return
+	var top_bar_height := _portrait.top_bar_height(self)
 	var obstructed: bool = (_colonization_panel != null and _colonization_panel.visible) \
 		or (_peace_window != null and bool(_peace_window.visible)) \
 		or (_cell_board != null and _cell_board.visible) \
@@ -407,10 +424,15 @@ func _dump_panel_children(node: Node, depth: int) -> void:
 func _layout_right_panel() -> void:
 	if _right_panel == null:
 		return
+	var host_sz := _host_size()
+	if PortraitLayoutScript.is_portrait_host(host_sz):
+		_portrait.layout_right_panel(self)
+		return
+	if _right_panel.has_method("sync_portrait_sheet_handle"):
+		_right_panel.call("sync_portrait_sheet_handle", false, &"half")
 	# PRESET_RIGHT_WIDE：anchor_left=anchor_right=1.0（贴右边）且 anchor_bottom=1.0
 	# （随视口高度伸展），必须用这个而不是 PRESET_TOP_RIGHT，否则 offset_bottom
 	# 会被解释成"相对顶部锚点"而不是"相对底部锚点"，面板会被压扁到顶部一小条。
-	var host_sz := _host_size()
 	var viewport_width := host_sz.x
 	var profile := ViewportProfileScript.from_size(
 		host_sz, TouchUI.is_touch(), ViewportProfileScript.shell_preference())
@@ -561,6 +583,33 @@ static func inspector_layout_for_width(viewport_width: float,
 		"map_width": 0.0 if compact and detail_open \
 			else maxf(available_width - panel_width, 0.0),
 	}
+
+
+func handle_portrait_sheet_drag_delta(dy: float) -> void:
+	if not PortraitLayoutScript.is_portrait_host(_host_size()):
+		return
+	_portrait.sheet().apply_drag_delta(dy, _host_size().y, _portrait.top_bar_height(self))
+	_layout_right_panel()
+	_layout_overlay_legend()
+	_layout_country_action_bar()
+
+
+func handle_portrait_sheet_drag_finished(total_dy: float) -> void:
+	if not PortraitLayoutScript.is_portrait_host(_host_size()):
+		return
+	_portrait.sheet().finish_drag(total_dy, _host_size().y)
+	_layout_right_panel()
+	_layout_overlay_legend()
+	_layout_country_action_bar()
+
+
+func handle_portrait_sheet_toggle() -> void:
+	if not PortraitLayoutScript.is_portrait_host(_host_size()):
+		return
+	_portrait.sheet().toggle_expand()
+	_layout_right_panel()
+	_layout_overlay_legend()
+	_layout_country_action_bar()
 
 
 func _log_ui_layout_diagnostics(tag: String) -> void:

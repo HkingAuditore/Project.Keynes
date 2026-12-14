@@ -42,6 +42,7 @@ const SCROLLBAR_MIN_DP := 8.0
 const FORM_DESKTOP := "desktop"
 const FORM_TABLET := "tablet"
 const FORM_PHONE_LANDSCAPE := "phone_landscape"
+const FORM_PHONE_PORTRAIT := "phone_portrait"
 const SHORT_LOGICAL_HEIGHT := 860.0
 ## 记在节点上的元数据键：已经挂过 child_entered_tree 监听。
 const META_WATCH := &"pk_touch_watch"
@@ -71,28 +72,49 @@ static func safe_insets() -> Dictionary:
 	return {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
 
 
-## 空间形态枚举：区分桌面、平板（>= 560dp 短边）与手机横屏（< 560dp 短边或矮逻辑视口）。
-static func form_factor(height: float = -1.0) -> String:
+## 空间形态枚举：区分桌面、平板（>= 560dp 短边）、手机横屏与手机竖屏。
+static func form_factor(height: float = -1.0, width: float = -1.0) -> String:
 	if not is_touch():
 		return FORM_DESKTOP
-	if OS.get_environment("PK_UI_FORCE_COMPACT") == "1":
-		return FORM_PHONE_LANDSCAPE
-	var scaling := _scaling()
-	if scaling != null and scaling.has_method("is_phone_landscape") \
-			and bool(scaling.call("is_phone_landscape")):
-		return FORM_PHONE_LANDSCAPE
+	var w := width
 	var h := height
-	if h < 0.0:
+	if w < 0.0 or h < 0.0:
 		var tree := Engine.get_main_loop() as SceneTree
 		if tree != null and tree.root != null:
-			h = tree.root.get_visible_rect().size.y
-	if h > 0.0 and h < SHORT_LOGICAL_HEIGHT:
+			var rect_size := tree.root.get_visible_rect().size
+			if w < 0.0:
+				w = rect_size.x
+			if h < 0.0:
+				h = rect_size.y
+	var portrait := h > w and w > 0.0
+	if OS.get_environment("PK_UI_FORCE_COMPACT") == "1":
+		return FORM_PHONE_PORTRAIT if portrait else FORM_PHONE_LANDSCAPE
+	var scaling := _scaling()
+	if scaling != null:
+		if scaling.has_method("is_phone_portrait") and bool(scaling.call("is_phone_portrait")):
+			return FORM_PHONE_PORTRAIT
+		if scaling.has_method("is_phone_landscape") and bool(scaling.call("is_phone_landscape")):
+			return FORM_PHONE_LANDSCAPE
+		if scaling.has_method("is_phone") and bool(scaling.call("is_phone")):
+			return FORM_PHONE_PORTRAIT if portrait else FORM_PHONE_LANDSCAPE
+	if portrait and w > 0.0 and w < 860.0:
+		return FORM_PHONE_PORTRAIT
+	if not portrait and h > 0.0 and h < SHORT_LOGICAL_HEIGHT:
 		return FORM_PHONE_LANDSCAPE
 	return FORM_TABLET
 
 
-static func is_phone_landscape(height: float = -1.0) -> bool:
-	return form_factor(height) == FORM_PHONE_LANDSCAPE
+static func is_phone_landscape(height: float = -1.0, width: float = -1.0) -> bool:
+	return form_factor(height, width) == FORM_PHONE_LANDSCAPE
+
+
+static func is_phone_portrait(height: float = -1.0, width: float = -1.0) -> bool:
+	return form_factor(height, width) == FORM_PHONE_PORTRAIT
+
+
+static func is_phone(height: float = -1.0, width: float = -1.0) -> bool:
+	var ff := form_factor(height, width)
+	return ff == FORM_PHONE_LANDSCAPE or ff == FORM_PHONE_PORTRAIT
 
 
 ## 1 设计像素 = 多少 dp。

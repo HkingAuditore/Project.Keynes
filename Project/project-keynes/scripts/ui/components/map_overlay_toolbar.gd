@@ -5,7 +5,7 @@ const OverlayItemButtonScene := preload("res://scenes/ui/map_overlay_item_button
 const TechnologyCatalogScript = preload("res://scripts/economy/technology_catalog.gd")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
-const MobileDirectoryDrawerScene := preload("res://scenes/ui/mobile/mobile_directory_drawer.tscn")
+const PortraitDock = preload("res://scripts/ui/components/map_overlay_portrait_dock.gd")
 
 signal overlay_requested(request: Dictionary)
 signal overlay_cleared()
@@ -88,6 +88,9 @@ func _ready() -> void:
 			"关闭当前图层（Esc）", false, false)
 		_primary_clear_button.focus_mode = Control.FOCUS_NONE
 		_primary_clear_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	PortraitDock.bind_fab(self)
+	if is_inside_tree():
+		get_viewport().size_changed.connect(func() -> void: PortraitDock.sync_mode(self))
 		_primary_clear_button.visible = false
 		UIAnimation.bind_tactile_button(_primary_clear_button)
 		_primary_clear_button.pressed.connect(clear_active_overlay)
@@ -133,6 +136,10 @@ func _sync_board_presentation() -> void:
 	for panel in [_primary_panel, _secondary_panel]:
 		panel.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED \
 			if _board_obscured else Control.MOUSE_BEHAVIOR_INHERITED
+	if PortraitDock.is_portrait_collapsed(self):
+		PortraitDock.sync_mode(self)
+		submenu_visibility_changed.emit(is_submenu_open())
+		return
 	UIAnimation.fade_visibility(_primary_panel, not _board_obscured,
 		UITokens.ANIM_FAST if _board_obscured else UITokens.ANIM_MED)
 	UIAnimation.fade_visibility(_secondary_panel,
@@ -219,8 +226,11 @@ func clear_active_overlay() -> void:
 
 
 func primary_safe_width() -> float:
-	var col_w := _primary_panel.size.x if _primary_panel != null and _primary_panel.size.x > 0.0 else COLUMN_WIDTH
-	return maxf(COLUMN_WIDTH, col_w) + UITokens.ARCHIVE_EDGE_INSET + UITokens.SPACE_MD
+	return PortraitDock.primary_safe_width(self)
+
+
+func sync_orientation_mode() -> void:
+	PortraitDock.sync_mode(self)
 
 
 func _configure_category_button(category: int, button: Button,
@@ -240,115 +250,18 @@ func _configure_category_button(category: int, button: Button,
 
 
 func _open_mobile_layer_drawer(initial_category: int) -> void:
-	var host := ViewportProfileScript.modal_host_for(self)
-	if host == null:
-		_set_category(Category.NONE if _category == initial_category else initial_category)
-		return
-	if not is_instance_valid(_mobile_drawer):
-		_mobile_drawer = MobileDirectoryDrawerScene.instantiate() as Control
-		_mobile_drawer.name = "MobileDirectoryDrawer"
-		_mobile_drawer.item_selected.connect(_on_mobile_drawer_selected)
-		host.add_child(_mobile_drawer)
-	var items: Array = []
-	if has_active_overlay():
-		items.append({"id": &"__clear__", "label": "关闭当前地图图层", "badge": "重置", "icon_key": &"hud.overlay.clear"})
-	var cat_titles := {
-		Category.GEOGRAPHY: "地理信息",
-		Category.CLIMATE: "气候信息",
-		Category.RESOURCES: "资源储量",
-		Category.BIOLOGY: "生物分布",
-		Category.TAX: "国家与经济",
-	}
-	var sections := [
-		[Category.GEOGRAPHY, [
-			[OverlayMode.MODE.ELEVATION, &"geography.elevation", "海拔"],
-			[OverlayMode.MODE.LANDFORM, &"geography.surface", "地貌"],
-			[OverlayMode.MODE.BIOME_GROUP, &"geography.terrain", "群系"],
-			[OverlayMode.MODE.VEGETATION_TYPE, &"ecology.vegetation", "植被"],
-		]],
-		[Category.CLIMATE, [
-			[OverlayMode.MODE.TEMPERATURE, &"climate.temperature", "温度"],
-			[OverlayMode.MODE.HUMIDITY, &"climate.humidity", "湿度"],
-			[OverlayMode.MODE.WIND_DIR, &"climate.wind", "风向"],
-			[OverlayMode.MODE.OCEAN_CURRENT_DIR, &"hydrology.current", "洋流"],
-		]],
-		[Category.TAX, [
-			[OverlayMode.MODE.ADMIN_DISTRICTS, &"metric.territory", "行政区划"],
-			[OverlayMode.MODE.CELL_GDP, &"metric.treasury", "GDP"],
-			[OverlayMode.MODE.POPULATION_DENSITY, &"population.crowd", "人口密度"],
-			[OverlayMode.MODE.SATISFACTION, &"population.heart", "满意度"],
-			[OverlayMode.MODE.AGRICULTURE_OUTPUT, &"economy.building.farm", "农业产量"],
-			[OverlayMode.MODE.INDUSTRY_OUTPUT, &"economy.building.factory", "工业产量"],
-		]],
-	]
-	if initial_category == Category.RESOURCES:
-		items.append({"id": &"__hdr_res__", "label": "资源储量", "section_header": true})
-		for profile in ResourceProfileRegistry.ordered():
-			if profile == null or (_enforce_discovery and not ResourceProfileRegistry.discovery_visible(profile, _technology_ids)):
-				continue
-			var req := {"mode": OverlayMode.MODE.RESOURCE_RESERVE, "resource_id": profile.id}
-			items.append({
-				"id": StringName("res:" + String(profile.id)),
-				"label": profile.display_name,
-				"badge": "当前" if _active_request == req else "",
-				"icon_key": ResourceProfileRegistry.icon_key(profile),
-				"active": _active_request == req,
-				"request": req,
-				"category": Category.RESOURCES,
-			})
-	elif initial_category == Category.BIOLOGY:
-		items.append({"id": &"__hdr_bio__", "label": "生物分布", "section_header": true})
-		var compiled: Dictionary = TechnologyCatalogScript.compile_native_catalog() if _enforce_discovery else {}
-		for entry in ResearchSignalCatalog.occupancy_overlay_entries():
-			var sig_id := StringName(entry.get("id", &""))
-			if _enforce_discovery and not TechnologyCatalogScript.signal_named_by_completed_technologies(String(sig_id), _technology_ids, compiled):
-				continue
-			var req := {"mode": OverlayMode.MODE.BIO_OCCUPANCY, "signal_id": sig_id}
-			items.append({
-				"id": StringName("bio:" + String(sig_id)),
-				"label": String(entry.get("display_name", String(sig_id))),
-				"badge": "当前" if _active_request == req else "",
-				"icon_key": StringName(String(entry.get("icon_key", "ecology.growth"))),
-				"active": _active_request == req,
-				"request": req,
-				"category": Category.BIOLOGY,
-			})
-	else:
-		for sec in sections:
-			var sec_cat: int = int(sec[0])
-			items.append({"id": StringName("__hdr_%d__" % sec_cat), "label": String(cat_titles.get(sec_cat, "图层")), "section_header": true})
-			for mode_entry in sec[1]:
-				var req := {"mode": int(mode_entry[0])}
-				items.append({
-					"id": StringName("mode:%d" % int(mode_entry[0])),
-					"label": String(mode_entry[2]),
-					"badge": "当前" if _active_request == req else "",
-					"icon_key": mode_entry[1],
-					"active": _active_request == req,
-					"request": req,
-					"category": sec_cat,
-				})
-	if is_instance_valid(_military_toolbar) and _military_toolbar.visible and _military_toolbar.has_method("layer_visibility"):
-		var vis: Dictionary = _military_toolbar.call("layer_visibility")
-		items.append({"id": &"__hdr_mil__", "label": "军事图层", "section_header": true})
-		for mitem in MilitaryMapToolbar.ITEMS:
-			var lid: StringName = mitem["id"]
-			var on := bool(vis.get(lid, true))
-			items.append({
-				"id": StringName("mil:" + String(lid)),
-				"label": String(mitem["title"]),
-				"badge": "显示" if on else "隐藏",
-				"icon_key": mitem["icon"],
-				"active": on,
-				"military_layer_id": lid,
-				"military_enabled": on,
-			})
-	_mobile_drawer.call("open_items", String(cat_titles.get(initial_category, "地图图层")), items, &"", "left")
+	PortraitDock.open_mobile_drawer(self, initial_category)
 
 
 func _on_mobile_drawer_selected(item_id: StringName, item: Dictionary) -> void:
 	if item_id == &"__clear__":
 		clear_active_overlay()
+		return
+	if item_id == &"__cat_res__":
+		call_deferred("_open_mobile_layer_drawer", Category.RESOURCES)
+		return
+	if item_id == &"__cat_bio__":
+		call_deferred("_open_mobile_layer_drawer", Category.BIOLOGY)
 		return
 	if item.has("military_layer_id") and is_instance_valid(_military_toolbar):
 		var lid: StringName = item["military_layer_id"]
@@ -787,6 +700,7 @@ func _sync_primary_clear_visibility() -> void:
 	if _close_button != null:
 		_close_button.visible = true
 		_close_button.text = "关闭图层" if active else "收起"
+	PortraitDock.sync_mode(self)
 
 
 func _active_overlay_allowed() -> bool:

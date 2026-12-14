@@ -1966,3 +1966,11 @@ Web 着色器可选预链接默认关闭。先用 `tools/serve_web.py` 在本机
 - 建设材料按经济侧一次性建设回执核实，不能把缓存命令、预算或预约量当作实付。日军费按工资和实付采购回执核对，采购回执拆为普通采购和维护，不重复累加。单一付款国案例还要逐日比对该国三项 30 日窗口；空闲发布必须明确为 `native_military_skip` 且无未过期支出。`check_military_continuation.py` 同时要求真实世界正额、无经济映射负例和原生支付探针，不以仅有空账的两次一致代替验收。
 
 `military_catalog_schema.gd` 角色 3–5 对应经济角色 4–6，目录编译逐项核对；它们不占兵营档位，不改变施工并发槽数，不使用军校回退值。兵站 `army_depot` 仍为兵营。竣工座数由当日经济账本按地块、角色、等级聚合，按独立建筑维护组结算。建筑数据改动后运行 `res://tools/prebake_loading_catalogs.gd` 并验证 `military_supply_catalog_test`、`military_facility_ledger_test` 与 `military_cell_ledger_test`。
+
+### 自动横竖屏切换（Portrait / Landscape）
+
+- 方向策略：`project.godot` 的 `window/handheld/orientation=6`（Sensor）允许移动设备自动旋转；玩家在主菜单或暂停菜单通过 `GameSettings` 的 `screen_orientation`（`auto` / `landscape` / `portrait`，非法值一律拒绝并回退 `auto`）控制锁定或自动跟随。只改前端表现层，不触碰 C++ 模拟状态与存档格式。
+- 转置对称缩放：`mobile_ui_scaling.gd` 在横屏保持 `1600×960`（桌面与横屏移动端逐像素不变），在竖屏（`win.y > win.x`）切换为转置基准 `960×1600` 并使用 `CONTENT_SCALE_ASPECT_EXPAND` 无黑边铺满，使同一台手机旋转时物理字号、按钮尺寸与地图缩放补偿倍率一致；安全区上限按当前方向基准计算。`scaling_changed` 信号同步 `MapCamera.set_view_scale_compensation()`。
+- 相机双向地板：`map_camera_orientation.gd` 在视口尺寸或方向变化时双向重算 `_fit_floor_zoom`（竖切横允许回落到低倍率），同时保持世界中心焦点，不破坏严格不露灰底契约。
+- 竖屏 HUD 与图表：竖屏下顶栏切换双行紧凑布局（`player_top_bar_portrait.gd`，80px → 108px），左侧图层与右侧军事图层并入左上折叠抽屉（`map_overlay_portrait_dock.gd`），地块档案与停靠态国家卷宗/派遣/议和采用三档底部抽屉（`portrait_bottom_sheet.gd`），上半屏保留实时可交互地图；多列账簿在超窄宽度自动切换为纯 `_draw()` 双行卡片（`dossier_ledger_portrait.gd`，不新增运行期 `Control.new()`），年度报告长卷竖屏放宽版心至 84% 屏宽。
+- 必跑验证：`check_size_ratchet.py`、`check_script_native_access.py`、`check_module_map.py`、`tests/ui/ui_scene_structure_test.gd`、`tests/ui/viewport_profile_and_stack_test.gd`、`tests/ui/map_camera_pan_bounds_test.gd`、`tests/ui/player_top_bar_fit_test.gd`、`tests/ui/dossier_ledger_portrait_test.gd` 与 `tests/ui/multires_matrix_qa.gd`。

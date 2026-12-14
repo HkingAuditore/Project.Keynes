@@ -99,6 +99,37 @@ func _run() -> void:
 			% [camera.zoom.x, shrunk_cover])
 	_expect(_view_inside(camera, shrunk), "地板抬高后视口仍完整落在世界内")
 
+	# 横竖屏动态旋转往返：横屏 -> 竖屏抬高地板 -> 旋回横屏后地板必须双向回落，不能永久卡死在竖屏高倍率。
+	var rot_world := Rect2(Vector2.ZERO, Vector2(3200.0, 1900.0))
+	root.size = Vector2i(1480, 720)
+	await process_frame
+	camera.set_world_bounds(rot_world)
+	camera.fit_to_viewport(1.0, Rect2(), true)
+	var land_floor := float(camera.get("_fit_floor_zoom"))
+	var land_center := camera.position
+	_expect(land_floor > 0.0 and _view_inside(camera, rot_world),
+		"旋转前横屏 1480x720 铺满地板=%.4f" % land_floor)
+
+	root.size = Vector2i(720, 1480)
+	await process_frame
+	camera.call("_on_viewport_size_changed")
+	var port_floor := float(camera.get("_fit_floor_zoom"))
+	_expect(port_floor > land_floor + 0.1,
+		"旋到竖屏 720x1480 地板抬高（%.4f -> %.4f）" % [land_floor, port_floor])
+	_expect(camera.zoom.x >= port_floor - 0.001 and _view_inside(camera, rot_world),
+		"竖屏旋转后缩放收敛且视口不露灰底")
+	_expect(camera.position.distance_to(land_center) <= 2.0,
+		"竖屏旋转保持世界焦点中心不变")
+
+	root.size = Vector2i(1480, 720)
+	await process_frame
+	camera.call("_on_viewport_size_changed")
+	var back_floor := float(camera.get("_fit_floor_zoom"))
+	_expect(absf(back_floor - land_floor) <= 0.002,
+		"旋回横屏后地板正确回落（%.4f == %.4f）" % [back_floor, land_floor])
+	_expect(absf(camera.zoom.x - land_floor) <= 0.002 and _view_inside(camera, rot_world),
+		"贴地板状态旋回横屏后倍率平滑回落且不露灰底")
+
 	print("=== camera pan bounds: %d checks, %d failures ===" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
 

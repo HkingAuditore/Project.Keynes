@@ -80,25 +80,33 @@ const ERA_LAYOUT := [
 # 滚到哪儿，看到的都是同一张静止的纸；纸的两端永远在画面之外，读者永远不知道
 # 这份报告从哪里开始、到哪里结束。
 
-## 视口高度归一，用来缩放展示级字号。钳制在 0.66–1.5，
-## 保证 720 高的小窗不会把标题压到看不清、4K 也不会大到失控。
+## 视口高度归一，用来缩放展示级字号。竖屏时以宽/高较小比例钳制，防止封面大字冲出纸列。
 static func unit(viewport: Vector2) -> float:
+	if viewport.y > viewport.x:
+		return clampf(minf(viewport.x / 720.0, viewport.y / 1080.0), 0.66, 1.25)
 	return clampf(viewport.y / 1080.0, 0.66, 1.5)
 
 
-## 正文栏宽：小屏适度放宽占比，避免 1280/930 视口左右空出过多桌布而把账簿与图表挤小。
+## 正文栏宽：竖屏优先铺满纸面（~84% 屏宽），横屏保持桌布留白与版心上限。
 static func measure(viewport: Vector2) -> float:
+	if viewport.y > viewport.x:
+		return clampf(viewport.x * 0.84, 300.0, 680.0)
 	return clampf(viewport.x * 0.44, 360.0, 680.0)
 
 
-## 纸内边距：纸缘到正文栏。随栏宽走，保证纸的"留白比例"恒定。
+## 纸内边距：纸缘到正文栏。竖屏收紧左右纸边，把更多横向空间留给图表与账簿。
 static func paper_padding(viewport: Vector2) -> float:
+	if viewport.y > viewport.x:
+		return clampf(measure(viewport) * 0.08, 18.0, 48.0)
 	return clampf(measure(viewport) * 0.145, 26.0, 96.0)
 
 
-## 长纸宽度。上限 880 ——— 再宽就回到"满屏纸"，纸感消失。
+## 长纸宽度。横屏上限 880；竖屏确保不超出视口宽度并保留撕口与投影呼吸空间。
 static func paper_width(viewport: Vector2) -> float:
-	return minf(measure(viewport) + paper_padding(viewport) * 2.0, 880.0)
+	var raw := minf(measure(viewport) + paper_padding(viewport) * 2.0, 880.0)
+	if viewport.y > viewport.x:
+		return minf(raw, maxf(320.0, viewport.x - 16.0))
+	return raw
 
 
 ## 卷首桌面：纸的上沿之上留出的桌面高度。

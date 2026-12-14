@@ -8,6 +8,8 @@ layout_mode = 2
 layout_mode = 2
 [node name="Layout" type="OptionButton" parent="."]
 layout_mode = 2
+[node name="ScreenOrientation" type="OptionButton" parent="."]
+layout_mode = 2
 [node name="VolumeHeader" type="HBoxContainer" parent="."]
 layout_mode = 2
 [node name="VolumeLabel" type="Label" parent="VolumeHeader"]

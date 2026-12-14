@@ -73,7 +73,7 @@ static func _apply_responsive_layout(host) -> void:
 		if grid != null:
 			grid.columns = 1 if host.size.x < 920.0 else 2
 	if host._layout_cards_row is GridContainer:
-		(host._layout_cards_row as GridContainer).columns = 3 if host.size.x < 1080.0 else 5
+		(host._layout_cards_row as GridContainer).columns = 2 if host.size.x < 680.0 else (3 if host.size.x < 1080.0 else 5)
 	# 手机横屏（逻辑高 ~460）时，地图预览卡片的 min height（画布 196 + 标题 + 摘要）
 	# 会把整页顶出可视区：页面是 anchors 全铺 + grow=BOTH，溢出会**上下对称**地
 	# 顶到屏幕外（实测标题栏被裁掉一半）。这里在「触摸 + 矮」时压缩预览卡片。

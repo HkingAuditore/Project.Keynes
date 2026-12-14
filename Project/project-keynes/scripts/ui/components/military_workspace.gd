@@ -329,7 +329,7 @@ func _chapter_nav_width() -> float:
 			String(chapter.label), HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 			DossierChapterNav.FONT_SIZE).x
 		width += ceilf(text_width + DossierChapterNav.ICON + CHAPTER_NAV_PAD)
-	return maxf(CHAPTER_NAV_MIN_WIDTH, width)
+	return minf(maxf(CHAPTER_NAV_MIN_WIDTH, width), maxf(220.0, size.x - 16.0)) if size.x > 1.0 else maxf(CHAPTER_NAV_MIN_WIDTH, width)
 
 
 func _size_chapter_nav() -> void:
@@ -560,7 +560,7 @@ func _apply_chapter_visibility() -> void:
 
 func _apply_layout() -> void:
 	var narrow := _compact or size.x < NARROW_WIDTH
-	var kpi_cols := 2 if (size.x > 1.0 and size.x < 640.0) else 4
+	var kpi_cols := 2 if (size.x > 1.0 and size.x < 680.0) else 4
 	var themed := _chapter_nav.has_theme_stylebox("pressed", "PKChapterTab")
 	_size_chapter_nav()
 	var stamp := "%s|%s|%d" % [narrow, themed, kpi_cols]

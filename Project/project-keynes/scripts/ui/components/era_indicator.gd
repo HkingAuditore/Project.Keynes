@@ -56,6 +56,8 @@ func _base_rest_scale() -> float:
 	if not is_inside_tree():
 		return 1.0
 	var prof := ViewportProfileScript.from_control(self)
+	if bool(prof.get("portrait", false)):
+		return 0.54 if bool(prof.get("portrait_narrow", false)) else 0.62
 	if bool(prof.get("cramped_height", false)):
 		return 0.72
 	if TouchUI.is_touch() and float(prof.get("height", 960.0)) < 680.0:
@@ -186,9 +188,12 @@ func _update_reveal() -> void:
 	if _badge == null or _hit == null or _icon == null:
 		return
 	var base_scale := _base_rest_scale()
+	var is_portrait := is_inside_tree() and ViewportProfileScript.is_portrait(self)
 	var hovering := (_hovered and not TouchUI.is_touch()) or _hit.has_focus()
 	var target_y := UITokens.ERA_BADGE_OPEN_Y if _pinned else (UITokens.ERA_BADGE_HOVER_Y if hovering else UITokens.ERA_BADGE_REST_Y)
-	if base_scale < 1.0 and not _pinned:
+	if is_portrait:
+		target_y = 6.0 if _pinned else -126.0
+	elif base_scale < 1.0 and not _pinned:
 		target_y = lerpf(UITokens.ERA_BADGE_REST_Y - 10.0, target_y, base_scale)
 	var target_scale := base_scale * (UITokens.ERA_BADGE_HOVER_SCALE if hovering and not _pinned else 1.0)
 	# 热区固定贴住屏幕顶沿，避免纸徽下滑后离开鼠标、反复展开/收起。

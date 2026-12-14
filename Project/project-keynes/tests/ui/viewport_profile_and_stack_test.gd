@@ -7,6 +7,8 @@ extends SceneTree
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 const UIScreenStackScript = preload("res://scripts/ui/ui_screen_stack.gd")
 const TouchTapGuardScript = preload("res://scripts/ui/components/touch_tap_guard.gd")
+const PortraitBottomSheetScript = preload("res://scripts/ui/components/mobile/portrait_bottom_sheet.gd")
+const GameSettingsScript = preload("res://scripts/game/game_settings_service.gd")
 const DrillHeaderScene = preload("res://scenes/ui/mobile/mobile_drill_header.tscn")
 const DrawerScene = preload("res://scenes/ui/mobile/mobile_directory_drawer.tscn")
 const WorkPillScene = preload("res://scenes/ui/mobile/map_work_mode_pill.tscn")
@@ -28,6 +30,7 @@ func _expect(label: String, ok: bool) -> void:
 
 func _run() -> void:
 	_test_viewport_profile()
+	_test_orientation_settings_and_sheet()
 	_test_ui_screen_stack()
 	_test_touch_tap_guard()
 	await _test_mobile_drill_stack()
@@ -84,6 +87,61 @@ func _test_viewport_profile() -> void:
 	var bad_pref: Dictionary = ViewportProfileScript.from_size(Vector2(1280, 720), false, "invalid_shell_mode")
 	_expect("REFUSE unknown shell_preference and fall back to auto",
 		not bool(bad_pref.hierarchical))
+
+	var portrait_phone: Dictionary = ViewportProfileScript.from_size(Vector2(720, 1480), true, "auto")
+	_expect("720x1480 touch is PORTRAIT / NARROW / REGULAR / MOBILE_HIERARCHICAL",
+		bool(portrait_phone.portrait)
+		and portrait_phone.orientation == ViewportProfileScript.Orientation.PORTRAIT
+		and portrait_phone.width_tier == ViewportProfileScript.WidthTier.NARROW
+		and portrait_phone.height_tier == ViewportProfileScript.HeightTier.REGULAR
+		and bool(portrait_phone.hierarchical)
+		and not bool(portrait_phone.portrait_narrow))
+
+	var narrow_portrait: Dictionary = ViewportProfileScript.from_size(Vector2(540, 960), true, "auto")
+	_expect("540x960 touch sets portrait_narrow=true",
+		bool(narrow_portrait.portrait) and bool(narrow_portrait.portrait_narrow))
+
+	var tablet_portrait: Dictionary = ViewportProfileScript.from_size(Vector2(900, 1200), true, "auto")
+	_expect("900x1200 touch is PORTRAIT / MEDIUM / REGULAR",
+		bool(tablet_portrait.portrait)
+		and tablet_portrait.width_tier == ViewportProfileScript.WidthTier.MEDIUM
+		and tablet_portrait.height_tier == ViewportProfileScript.HeightTier.REGULAR)
+
+
+func _test_orientation_settings_and_sheet() -> void:
+	# GameSettings screen_orientation allowlist + refusal tests
+	_expect("normalize_screen_orientation accepts auto/landscape/portrait",
+		GameSettingsScript.normalize_screen_orientation("auto") == "auto"
+		and GameSettingsScript.normalize_screen_orientation("LANDSCAPE") == "landscape"
+		and GameSettingsScript.normalize_screen_orientation(" portrait ") == "portrait")
+	_expect("REFUSE null/empty/invalid screen_orientation back to auto",
+		GameSettingsScript.normalize_screen_orientation(null) == "auto"
+		and GameSettingsScript.normalize_screen_orientation("") == "auto"
+		and GameSettingsScript.normalize_screen_orientation("upside_down") == "auto")
+	_expect("display_orientation_for maps all three modes accurately",
+		GameSettingsScript.display_orientation_for("auto") == DisplayServer.SCREEN_SENSOR
+		and GameSettingsScript.display_orientation_for("landscape") == DisplayServer.SCREEN_SENSOR_LANDSCAPE
+		and GameSettingsScript.display_orientation_for("portrait") == DisplayServer.SCREEN_SENSOR_PORTRAIT)
+
+	# PortraitBottomSheet geometry & refusal tests
+	var sheet = PortraitBottomSheetScript.new()
+	_expect("REFUSE invalid detent id on set_detent",
+		not sheet.set_detent(&"invalid_detent") and not sheet.set_detent("") and not sheet.set_detent(null))
+	_expect("REFUSE non-positive host size on compute_sheet_rect",
+		PortraitBottomSheetScript.compute_sheet_rect(Vector2(0, 1000), 108.0, &"half") == Rect2()
+		and PortraitBottomSheetScript.compute_sheet_rect(Vector2(-10, -20), 108.0, &"half") == Rect2())
+	var half_rect: Rect2 = PortraitBottomSheetScript.compute_sheet_rect(Vector2(720, 1480), 108.0, &"half")
+	_expect("half detent sits cleanly below top bar and inside 720x1480 host",
+		half_rect.position.y >= 116.0 and half_rect.end.y <= 1473.0
+		and absf(half_rect.size.y - 1480.0 * 0.48) <= 2.0)
+	var full_rect: Rect2 = PortraitBottomSheetScript.compute_sheet_rect(Vector2(720, 1480), 108.0, &"full")
+	_expect("full detent respects top bar clearance",
+		full_rect.position.y >= 115.0 and full_rect.size.y > half_rect.size.y)
+	_expect("REFUSE NaN drag delta without corrupting detent",
+		PortraitBottomSheetScript.snap_detent_for_drag(&"half", NAN, 1480.0) == &"half")
+	_expect("upward drag snaps half -> full; downward snaps half -> peek",
+		PortraitBottomSheetScript.snap_detent_for_drag(&"half", -120.0, 1480.0) == &"full"
+		and PortraitBottomSheetScript.snap_detent_for_drag(&"half", 120.0, 1480.0) == &"peek")
 
 
 func _test_ui_screen_stack() -> void:

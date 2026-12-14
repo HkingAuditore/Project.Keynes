@@ -32,7 +32,8 @@ static func _build_promotion_overlay(host) -> void:
 	host._promotion_layer.add_child(center)
 	host._state.promotion_sheet = PanelContainer.new()
 	host._state.promotion_sheet.name = "PromotionSheet"
-	host._state.promotion_sheet.custom_minimum_size = Vector2(460, 238)
+	var promo_w := minf(460.0, maxf(280.0, ViewportProfile.safe_size_for(host).x - 32.0))
+	host._state.promotion_sheet.custom_minimum_size = Vector2(promo_w, 238)
 	host._state.promotion_sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	host._state.promotion_sheet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	host._state.promotion_sheet.add_theme_stylebox_override("panel", host.ArtScript.paper_style(24.0,

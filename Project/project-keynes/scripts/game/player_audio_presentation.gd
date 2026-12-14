@@ -6,18 +6,33 @@ extends RefCounted
 static func _apply_camera_view_scale_compensation(owner: PlayerController) -> void:
 	if owner._camera == null or not owner._camera.has_method("set_view_scale_compensation"):
 		return
-	if not (OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")):
-		return
 	var settings := owner.get_node_or_null("/root/GameSettings")
 	if settings == null or not settings.has_method("ui_scaling"):
 		return
 	var scaling = settings.call("ui_scaling")
 	if scaling == null or not scaling.has_method("total_scale"):
 		return
-	var total_scale := float(scaling.call("total_scale"))
-	if total_scale <= 0.01:
+	var touch_profile: bool = (scaling.has_method("is_touch_profile") and bool(scaling.call("is_touch_profile"))) \
+		or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+	if not touch_profile:
 		return
-	owner._camera.set_view_scale_compensation(total_scale)
+	var total_scale := float(scaling.call("total_scale"))
+	if total_scale > 0.01:
+		owner._camera.set_view_scale_compensation(total_scale)
+	if scaling.has_signal("scaling_changed") and not owner.has_meta(&"_pk_scaling_bound"):
+		owner.set_meta(&"_pk_scaling_bound", true)
+		var weak_owner: WeakRef = weakref(owner)
+		scaling.scaling_changed.connect(func(_snap: Dictionary) -> void:
+			var live = weak_owner.get_ref()
+			if live == null or not is_instance_valid(live):
+				return
+			var live_ctrl := live as PlayerController
+			if live_ctrl == null or not is_instance_valid(live_ctrl._camera):
+				return
+			var live_scale := float(scaling.call("total_scale"))
+			if live_scale > 0.01:
+				live_ctrl._camera.set_view_scale_compensation(live_scale)
+		)
 
 
 

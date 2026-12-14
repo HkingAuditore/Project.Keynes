@@ -2,6 +2,7 @@ extends RefCounted
 
 const KitStatusText = preload("res://scripts/ui/components/colonization_kit_status_text.gd")
 const PreviewCards = preload("res://scripts/ui/components/colonization_preview_cards.gd")
+const PortraitLayout = preload("res://scripts/ui/components/colonization_portrait_layout.gd")
 const TouchValueFieldScript = preload("res://scripts/ui/components/touch_value_field.gd")
 const TouchInspectable = preload("res://scripts/ui/components/touch_inspectable.gd")
 const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
@@ -30,8 +31,8 @@ static func _layout_left_panel(host) -> void:
 	var touch: bool = host.TouchUI.is_touch()
 	var viewport_size := ViewportProfile.safe_size_for(host)
 	host.MapWorkflow.sync_map_pick_pill(host)
-	if host._state.map_pick_collapsed:
-		return
+	if host._state.map_pick_collapsed: return
+	if PortraitLayout.apply_portrait_if_needed(host, viewport_size, touch): return
 	host.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	var top_y := 8.0 if touch else (PlayerTopBar.BAR_HEIGHT + 4.0)
 	host.position = Vector2(UITokens.ARCHIVE_EDGE_INSET, top_y)
@@ -773,7 +774,6 @@ static func _show_preview_cards(host, guide: bool, identity: bool, route: bool,
 		(body.get_node("EffectsHead") as Control).visible = effects and host._state.family_details_expanded
 	_sync_family_detail_fold(host)
 
-
 static func _sync_family_detail_fold(host) -> void:
 	var expanded: bool = host._state.family_details_expanded
 	if host._state.family_detail_toggle != null:
@@ -785,7 +785,6 @@ static func _sync_family_detail_fold(host) -> void:
 		var has_effects: bool = host._state.effect_rows != null and host._state.effect_rows.row_count() > 0
 		host._state.effects_head.visible = expanded and has_effects
 		host._state.effects_block.visible = expanded and has_effects
-
 
 static func _paint_waiting_guide(host) -> void: PreviewCards._paint_waiting_guide(host)
 static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, hovering: bool, traits: Dictionary, effects: Dictionary) -> void: PreviewCards._paint_identity_card(host, quote, branch, hovering, traits, effects)

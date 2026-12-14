@@ -75,7 +75,8 @@ func _fit_scrolled_panel() -> void:
 	if host_w > 0.0:
 		_frame.custom_minimum_size.x = minf(_desired_width, maxf(280.0, host_w - 24.0))
 	if host_h > 0.0:
-		_frame.custom_minimum_size.y = minf(540.0, maxf(220.0, host_h - 24.0))
+		var max_h := 760.0 if host_h > host_w else 540.0
+		_frame.custom_minimum_size.y = minf(max_h, maxf(220.0, host_h - 24.0))
 
 
 func go_back() -> bool:
@@ -246,7 +247,8 @@ func _show_settings() -> void:
 	var scale := form.get_node("Scale") as OptionButton
 	scale.clear()
 	var layout := form.get_node_or_null("Layout") as OptionButton
-	# 与主菜单同一口径：触摸档给「布局档位 + 再缩放」，桌面档只给百分比。
+	var orientation_opt := form.get_node_or_null("ScreenOrientation") as OptionButton
+	# 与主菜单同一口径：触摸档给「布局档位 + 屏幕方向 + 再缩放」，桌面档只给百分比。
 	var layout_active := false
 	if settings_service != null and settings_service.has_method("ui_scaling"):
 		var scaling = settings_service.call("ui_scaling")
@@ -254,6 +256,9 @@ func _show_settings() -> void:
 	if layout != null:
 		layout.visible = layout_active
 		layout.clear()
+	if orientation_opt != null:
+		orientation_opt.visible = layout_active
+		orientation_opt.clear()
 	if layout_active:
 		for value in [50, 75, 100, 125, 150, 200]:
 			scale.add_item("界面缩放 %d%%" % value)
@@ -268,6 +273,14 @@ func _show_settings() -> void:
 				layout.set_item_metadata(layout.item_count - 1, entry.id)
 				if String(entry.id) == String(current.get("ui_layout_mode", "fill")):
 					layout.select(layout.item_count - 1)
+		if orientation_opt != null:
+			for entry in [{"label": "屏幕方向 · 自动旋转（推荐）", "id": "auto"},
+					{"label": "屏幕方向 · 锁定横屏", "id": "landscape"},
+					{"label": "屏幕方向 · 锁定竖屏", "id": "portrait"}]:
+				orientation_opt.add_item(String(entry.label))
+				orientation_opt.set_item_metadata(orientation_opt.item_count - 1, entry.id)
+				if String(entry.id) == String(current.get("screen_orientation", "auto")):
+					orientation_opt.select(orientation_opt.item_count - 1)
 	else:
 		for value in [80, 100, 125, 150]:
 			scale.add_item("界面缩放 %d%%" % value)
@@ -316,6 +329,8 @@ func _show_settings() -> void:
 				payload["ui_layout_scale"] = picked
 				if layout != null:
 					payload["ui_layout_mode"] = layout.get_selected_metadata()
+				if orientation_opt != null and orientation_opt.selected >= 0:
+					payload["screen_orientation"] = String(orientation_opt.get_selected_metadata())
 			else:
 				payload["ui_scale_percent"] = picked
 			var result: Dictionary = settings_service.update(payload)
