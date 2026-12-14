@@ -172,7 +172,7 @@ void MilitaryCore::destroy_army(int32_t army_slot) {
     for (auto &row : _corps) {
         row.returns.erase(std::remove_if(row.returns.begin(), row.returns.end(),
             [handle](const auto &move) { return move.army == handle; }), row.returns.end());
-        row.incoming.erase(std::remove(row.incoming.begin(), row.incoming.end(), handle), row.incoming.end());
+        row.remove_incoming(handle);
         auto &members = row.armies;
         members.erase(std::remove(members.begin(), members.end(), handle), members.end());
     }
@@ -194,11 +194,10 @@ void MilitaryCore::destroy_army(int32_t army_slot) {
     }
     if (s < _army_lane_pending.size()) _army_lane_pending[s] = 0;
     index_remove(army_slot);
-    if (_armies.scout[s]) {
-        // Cancelled tasks no longer have a reverse index, but still reference the handle.
-        for (auto &task : _explorations) if (task.army_handle == handle) task.active = false;
-        _armies.scout[s] = SCOUT_NONE;
-    }
+    // Completed or cancelled exploration can outlive its reverse index. A
+    // subsequent merge must not leave a saved task bound to the retired slot.
+    for (auto &task : _explorations) if (task.army_handle == handle) task.active = false;
+    _armies.scout[s] = SCOUT_NONE;
     _armies.active[s] = 0;
     set_army_engagement(army_slot, -1);
     _armies.cell[s] = -1;
@@ -711,6 +710,8 @@ int64_t MilitaryCore::country_soldiers(int32_t slot) const {
     for (size_t i = 0; i < n; ++i) {
         if (_lots.active[i] && _lots.country_slot[i] == slot) total += _lots.count[i];
     }
+    for (const auto &group : _corps) if (group.country == country_handle_for_slot(slot))
+        for (const auto &move : group.transfers) total += move.heads;
     return total;
 }
 

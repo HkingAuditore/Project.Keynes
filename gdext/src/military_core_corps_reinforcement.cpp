@@ -13,49 +13,53 @@ struct Need {
     int64_t share = 0;
 };
 
-// The first settled formation is the rendezvous, not the recipient. If it
-// vanishes the next surviving formation becomes the rendezvous automatically.
+// Old saves may contain several settled bodies. Keep the original command
+// identity and bring the other lanes back through the existing return path.
 int32_t rendezvous(const MilitaryCore &core, const MilitaryCorps &row) {
-    for (const auto *list : {&row.armies, &row.incoming}) {
-        for (auto handle : *list) {
-            int32_t slot = -1;
-            if (core.resolve_army(handle, slot)) return core.armies().cell[slot];
-        }
-    }
-    return -1;
+    int32_t slot = -1;
+    for (const auto *list : {&row.armies, &row.incoming})
+        if (!list->empty() && core.resolve_army(list->front(), slot)) return core.armies().cell[slot];
+    return row.transfers.empty() ? -1 : row.transfers.front().cell;
 }
 
 void advance_batches(MilitaryCore &core, MilitaryCorps &row, const MilitaryWorldDigest &digest) {
-    const int32_t target = rendezvous(core, row);
-    auto &army = core._armies;
-    size_t keep = 0;
-    for (auto handle : row.incoming) {
-        int32_t slot = -1;
-        if (!core.resolve_army(handle, slot)) continue;
-        if (!core.army_lane_pending(slot) && army.engagement[slot] < 0 &&
-            std::none_of(row.returns.begin(), row.returns.end(), [handle](const auto &m) { return m.army == handle; })) {
-            if (army.cell[slot] == target) {
-                army.path_len[slot] = army.path_cursor[slot] = 0;
-                army.target_cell[slot] = -1;
-                army.mission[slot] = MILITARY_MISSION_NONE;
-                row.joined_today += army.cached_headcount[slot];
-                row.armies.push_back(handle);
-                continue;
-            }
-            if (army.target_cell[slot] != target || army.path_cursor[slot] >= army.path_len[slot]) {
-                army.path_len[slot] = army.path_cursor[slot] = 0;
-                army.target_cell[slot] = -1;
-                std::vector<int32_t> route;
-                if (core.find_path(slot, target, digest, route, true)) {
-                    core.assign_path(slot, route);
-                    army.target_cell[slot] = target;
-                }
-            }
-        }
-        row.incoming[keep++] = handle;
+    if (row.armies.size() > 1) {
+        row.regrouping += uint32_t(row.armies.size() - 1);
+        row.incoming.insert(row.incoming.end(), row.armies.begin() + 1, row.armies.end());
+        row.armies.resize(1);
     }
-    row.incoming.resize(keep);
+    if (row.incoming.empty()) return;
+    auto &army = core._armies;
+    const auto pending = row.incoming;
+    for (auto handle : pending) {
+        int32_t slot = -1;
+        if (!core.resolve_army(handle, slot) || core.army_lane_pending(slot) || army.engagement[slot] >= 0 ||
+            !row.returns.empty()) continue;
+        const auto target = rendezvous(core, row);
+        if (core.exploration_is_live_for_army(slot)) core.cancel_exploration_task(slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
+        if (army.cell[slot] != target) {
+            if (army.target_cell[slot] == target && army.path_cursor[slot] < army.path_len[slot]) continue;
+            std::vector<int32_t> path;
+            army.path_cursor[slot] = army.path_len[slot] = 0;
+            army.target_cell[slot] = -1;
+            if (core.find_path(slot, target, digest, path, true)) {
+                core.assign_path(slot, path);
+                army.target_cell[slot] = target;
+            }
+            continue;
+        }
+        int32_t body = -1;
+        if (row.armies.empty()) {
+            row.armies.push_back(handle);
+            if (!row.remove_incoming(handle)) row.joined_today += army.cached_headcount[slot];
+        } else if (core.resolve_army(row.armies.front(), body) && army.engagement[body] < 0 && !core.army_lane_pending(body)) {
+            if (!row.remove_incoming(handle)) row.joined_today += army.cached_headcount[slot];
+            core.absorb_corps_body(body, slot);
+        }
+    }
 }
+
+#include "military_core_transfers.inc"
 
 // A shrinking formation keeps custody until its return receipt. A remote
 // formation must reach a populated, controlled home cell before unloading.
@@ -128,19 +132,14 @@ bool embark(MilitaryCore &core, MilitaryCorps &row, size_t src, int64_t count,
     auto &lots = core._lots;
     const auto home = lots.location[src], owner = lots.country_slot[src];
     const auto target = rendezvous(core, row);
+    if (target >= 0) return book_transfer(core, row, src, count, target, digest);
     const auto slot = core.create_army(owner, home);
     if (slot < 0) return false;
-    if (target >= 0 && target != home) {
-        std::vector<int32_t> route;
-        if (!core.find_path(slot, target, digest, route, true)) {
-            core.destroy_army(slot);
-            return false;
-        }
-    }
     const auto dest = core.lot_find_or_create(MILITARY_LOT_ARMY, slot, owner,
         lots.unit_type[src], lots.equip_quality_q8[src], lots.kit_q16[src], lots.partial_equipment[src]);
     if (dest < 0) { core.destroy_army(slot); return false; }
     lots.count[src] -= count;
+    lots.condition_q16[dest] = lots.condition_q16[src];
     lots.count[dest] += count;
     core._armies.reinforce_enabled[slot] = 0;
     core.refresh_army_cache(slot);
@@ -158,20 +157,55 @@ bool MilitaryCore::corps_member(uint64_t handle) const {
     return false;
 }
 
-static void return_to_post(MilitaryCore &core, int32_t slot, int32_t cell, int64_t left) {
-    military_for_each_lot(core, MILITARY_LOT_ARMY, slot, [&](int32_t src) {
-        const auto count = std::min(left, core._lots.count[src]);
-        if (count <= 0) return;
-        const int32_t dest = core.lot_find_or_create(MILITARY_LOT_GARRISON, cell,
-            core._lots.country_slot[src], core._lots.unit_type[src], core._lots.equip_quality_q8[src],
-            core._lots.kit_q16[src], core._lots.partial_equipment[src]);
-        if (dest < 0) return;
-        core._lots.count[src] -= count;
-        core._lots.count[dest] += count;
-        left -= count;
-    });
+static void return_to_post(MilitaryCore &core, int32_t slot, int32_t cell, int64_t left,
+                           const MilitaryCorps *row = nullptr) {
+    auto &lots = core._lots;
+    std::vector<int64_t> keep(core.catalog().units.size(), 0);
+    if (row) {
+        for (size_t i = 0; i < row->quotas.size(); i += 2)
+            keep[row->quotas[i]] = row->quotas[i + 1];
+    }
+    // Return excess types first. A national stand-down can also reduce filled quotas.
+    for (int pass = 0; pass < 2 && left > 0; ++pass) {
+        military_for_each_lot(core, MILITARY_LOT_ARMY, slot, [&](int32_t src) {
+            if (left <= 0) return;
+            auto &limit = keep[lots.unit_type[src]];
+            const auto retained = pass ? 0 : std::min(limit, lots.count[src]);
+            limit -= retained;
+            const auto count = std::min(left, lots.count[src] - retained);
+            if (count <= 0) return;
+            const int32_t dest = core.lot_find_or_create(MILITARY_LOT_GARRISON, cell,
+                lots.country_slot[src], lots.unit_type[src], lots.equip_quality_q8[src],
+                lots.kit_q16[src], lots.partial_equipment[src]);
+            if (dest < 0) return;
+            const auto held = lots.count[dest];
+            lots.condition_q16[dest] = int32_t((held * lots.condition_q16[dest] + count * lots.condition_q16[src]) / (held + count));
+            lots.count[src] -= count;
+            lots.count[dest] += count;
+            left -= count;
+        });
+    }
     core.refresh_army_cache(slot);
     if (!core._armies.cached_headcount[slot]) core.destroy_army(slot);
+}
+
+bool MilitaryCore::settle_transfer(const MilitaryIntentReceipt &receipt) {
+    if (uint32_t(receipt.source_id) != UINT32_MAX) return false;
+    for (auto &row : _corps) {
+        auto &moves = row.transfers;
+        auto it = std::find_if(moves.begin(), moves.end(), [&](const auto &m) { return m.lane == receipt.source_id; });
+        if (it == moves.end()) continue;
+        const bool boarding = receipt.kind == MILITARY_INTENT_ARMY_EMBARK;
+        if (it->cell != receipt.cell || it->phase != (boarding ? MilitaryTransfer::BOARDING : MilitaryTransfer::RETURNING)) return true;
+        const int64_t accepted = receipt.ok ? std::clamp<int64_t>(receipt.committed_count, 0, it->heads) : 0;
+        const auto returned = boarding ? it->heads - accepted : accepted;
+        if (returned) deposit_transfer(*this, *it, country_slot_for_handle(row.country), MILITARY_LOT_GARRISON, it->cell, returned);
+        it->heads -= returned;
+        it->phase = MilitaryTransfer::TRAVELLING;
+        if (!it->heads) moves.erase(it);
+        return true;
+    }
+    return true;
 }
 
 void MilitaryCore::settle_corps_return(const MilitaryIntentReceipt &receipt) {
@@ -189,7 +223,7 @@ void MilitaryCore::settle_corps_return(const MilitaryIntentReceipt &receipt) {
         if (it == row.returns.end()) continue;
         const auto count = std::min(it->count, receipt.committed_count);
         row.returns.erase(it);
-        if (receipt.ok && count > 0) return_to_post(*this, slot, receipt.cell, count);
+        if (receipt.ok && count > 0) return_to_post(*this, slot, receipt.cell, count, &row);
         return;
     }
 }
@@ -203,7 +237,7 @@ void MilitaryCore::settle_corps_embark(int32_t slot, int64_t committed) {
 void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
     if (_corps.empty()) return;
     _corps.erase(std::remove_if(_corps.begin(), _corps.end(), [](const auto &row) {
-        return row.closing && row.armies.empty() && row.incoming.empty();
+        return row.closing && row.armies.empty() && row.incoming.empty() && row.transfers.empty();
     }), _corps.end());
     using Key = std::pair<int32_t, int32_t>; // owner, unit
     std::map<Key, std::vector<Need>> needs;
@@ -221,6 +255,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
         if (row.is_template) continue;
         row.joined_today = 0;
         if (!row.closing) advance_batches(*this, row, digest);
+        advance_transfers(*this, row, digest);
         if (!row.closing) prepare_corps_orders(row, digest);
         Ceiling normal;
         auto reduction = reductions.find(row.country);
@@ -231,6 +266,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
         const auto owner = country_slot_for_handle(row.country);
         if (owner < 0 || row.quotas.empty()) continue;
         std::vector<int64_t> held(_catalog.units.size(), 0);
+        for (const auto &move : row.transfers) held[move.unit] += move.heads;
         for (const auto *list : {&row.armies, &row.incoming}) {
             for (auto handle : *list) {
                 int32_t slot = -1;

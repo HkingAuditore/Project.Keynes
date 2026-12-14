@@ -45,7 +45,8 @@ constexpr uint16_t kSection_PurchaseOrders = 24;
 constexpr uint16_t kSection_Maintenance = 25;
 constexpr uint16_t kSection_BudgetEnvelope = 26;
 constexpr uint16_t kSection_Corps = 27;
-constexpr uint32_t kCorpsSchema = 0x32505243u; // CRP2: dated personnel and payroll
+constexpr uint32_t kCorpsSchema = 0x33505243u; // CRP3: personnel transfers without field units
+constexpr uint32_t kLegacyCorpsSchema = 0x32505243u; // CRP2: dated personnel and payroll
 constexpr uint16_t kSection_Fronts = 28;
 constexpr uint16_t kSection_End = 0xFFFF;
 

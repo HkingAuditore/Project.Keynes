@@ -173,7 +173,7 @@ func refresh(host) -> void:
 	show_line(_selected_line)
 	_editor.visible = _editing
 	_note.visible = _editing or not _pending.is_empty()
-	_note.text = "诉求用于引导推进方向与议和草案。" if _pending.is_empty() else "诉求已下达，次日生效。"
+	_note.text = "诉求用于引导推进方向与议和草案。" if _pending.is_empty() else "新诉求明日生效。"
 	if _editing:
 		_show_kind(_kind.selected)
 

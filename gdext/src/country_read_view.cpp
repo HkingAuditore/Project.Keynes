@@ -73,6 +73,12 @@ CountryReadView NativeCountryRuntime::read_view() const {
         [](const void *owner) {
             return static_cast<const NativeCountryRuntime *>(owner)->state_hash_v3_compat();
         },
+        [](const void *owner, uint64_t saved_hash) {
+            const auto &runtime = *static_cast<const NativeCountryRuntime *>(owner);
+            return runtime._legacy_district_hash != runtime._normalized_district_hash &&
+                runtime._legacy_district_hash == saved_hash &&
+                runtime._normalized_district_hash == static_cast<uint64_t>(runtime.state_hash());
+        },
         [](const void *owner, int64_t handle) {
             return static_cast<const NativeCountryRuntime *>(owner)->cash_for_handle(handle);
         },

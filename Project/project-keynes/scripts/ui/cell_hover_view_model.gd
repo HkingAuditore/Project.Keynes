@@ -58,6 +58,11 @@ func set_military_layers(layers) -> void:
 	_payload_order.clear()
 
 
+func has_military_command_at(screen: Vector2) -> bool:
+	return is_instance_valid(_military_layers) and _military_layers.has_method("has_command_at") \
+		and _military_layers.has_command_at(screen)
+
+
 func debug_stats() -> Dictionary:
 	return {
 		"payload_entries": _payloads.size(),

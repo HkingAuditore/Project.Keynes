@@ -376,7 +376,7 @@ func _section_world() -> void:
 		var report: Dictionary = _facade.report()
 		var daily: Dictionary = _facade.last_daily_report()
 		if _i == 10:
-			var created: Dictionary = _facade.submit([{"op": "scout.create", "country": _player, "cell": _capital}])
+			var created: Dictionary = _facade.submit([{"op": "test.scout.create", "country": _player, "cell": _capital}])
 			_expect("world: admit remote supply holder", created.get("ok", false))
 		if _i == 14:
 			var scouts: Array = _facade.armies(_player)

@@ -393,7 +393,8 @@ bool NativeEconomyRuntime::prepare_fiscal_budgets(int64_t day_index,
             } else if (kind == CountryApi::TAX_BUSINESS &&
                        (_epoch_cell_negative_tax_mask[static_cast<size_t>(cell)] &
                         kind_bit) != 0 &&
-                       cell_due_investment_review(cell, day_index)) {
+                       cell_due_investment_review(cell, day_index) &&
+                       !private_investment_blocked(cell)) {
                 // Without this the business lane can only ever budget what a
                 // previous epoch actually requested, so a cell with no
                 // subsidised producer yet quotes zero to a greenfield

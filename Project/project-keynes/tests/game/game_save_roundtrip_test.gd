@@ -62,6 +62,11 @@ func _run() -> void:
 	_expect("new game applies the generation controls", _has_generation_controls(first_host))
 
 	var first_scene := first_host.get_parent() as PlayerGame
+	var guide = first_scene.get_node("PlayerController").clan_guide
+	guide.mode = "active"
+	guide.collapsed = true
+	guide.finish("home")
+	guide.finish("population", true)
 	var first_clock: WorldClock = first_scene.get_node("WorldClock")
 	first_clock.speed_multiplier = 0.0
 	first_clock.pause(false)
@@ -201,6 +206,11 @@ func _run() -> void:
 			bool(resaved.get("ok", false)) and not saved_military.is_empty()
 			and restored_military == saved_military)
 		var loaded_scene := loaded_host.get_parent() as PlayerGame
+		var restored_guide = loaded_scene.get_node("PlayerController").clan_guide
+		_expect("load restores clan guide progress and bookmark", restored_guide.mode == "active"
+			and restored_guide.collapsed and restored_guide.completed.has("home")
+			and restored_guide.skipped.has("population") and restored_guide.home == capital_cell
+			and loaded_scene.has_node("UI/UIRoot/ModalLayer/ClanGuideBook"))
 		var loaded_clock: WorldClock = loaded_scene.get_node("WorldClock")
 		var loaded_generator := loaded_host.generator()
 		_expect("added module restores its own opaque state", _extension.restored

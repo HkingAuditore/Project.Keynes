@@ -585,6 +585,14 @@ static func inspector_layout_for_width(viewport_width: float,
 	}
 
 
+func bind_portrait_sheet_signals(panel: Control) -> void:
+	if panel == null:
+		return
+	panel.portrait_sheet_drag_delta.connect(handle_portrait_sheet_drag_delta)
+	panel.portrait_sheet_drag_finished.connect(handle_portrait_sheet_drag_finished)
+	panel.portrait_sheet_detent_toggled.connect(handle_portrait_sheet_toggle)
+
+
 func handle_portrait_sheet_drag_delta(dy: float) -> void:
 	if not PortraitLayoutScript.is_portrait_host(_host_size()):
 		return

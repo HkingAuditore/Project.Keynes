@@ -1,3 +1,18 @@
+// Pending custody and returning CRP2 remnants have no field commands or map markers.
+static std::vector<uint8_t> military_field_visibility(const MilitaryCore &core) {
+    auto visible = core.armies().active;
+    for (const auto &row : core._corps) {
+        for (const auto *list : {&row.incoming, &row.armies}) {
+            if (list == &row.armies && !row.closing) continue;
+            for (auto handle : *list) {
+                int32_t slot = -1;
+                if (core.resolve_army(handle, slot)) visible[slot] = 0;
+            }
+        }
+    }
+    return visible;
+}
+
 Array DCWorldExt::get_military_armies(int64_t country) const {
     if (!_military) return {};
     return military_army_rows(MilitaryInspection(*_military, military_executor_active()), country);
@@ -13,8 +28,9 @@ static Array military_army_rows(const MilitaryInspection &inspection, int64_t co
         if (country != 0) return out;
     }
     const MilitaryArmyStore &armies = core->armies();
-    for (int32_t i = 0; i < static_cast<int32_t>(armies.active.size()); ++i) {
-        if (!armies.active[static_cast<size_t>(i)]) continue;
+    const auto visible = military_field_visibility(*core);
+    for (int32_t i = 0; i < static_cast<int32_t>(visible.size()); ++i) {
+        if (!visible[i]) continue;
         if (country != 0 && armies.owner_slot[static_cast<size_t>(i)] != slot) continue;
         Dictionary row;
         inspection.stamp(row);
@@ -255,7 +271,6 @@ Dictionary DCWorldExt::get_military_army(int64_t army) {
 
 Dictionary DCWorldExt::get_military_cell_snapshot(int64_t cell, int64_t observer) const {
     if (!_military) return military_unavailable();
-    (void)observer;  // v1: the military roster is not fog-filtered
     const MilitaryInspection inspection(*_military, military_executor_active());
     if (!inspection.core) return military_unavailable();
     const MilitaryCore *core = inspection.core;
@@ -277,9 +292,6 @@ Dictionary DCWorldExt::get_military_cell_snapshot(int64_t cell, int64_t observer
     out["ok"] = true;
     out["cell"] = static_cast<int64_t>(c);
     out["owner_slot"] = static_cast<int64_t>(owner_slot);
-    MilitaryCommand scout;
-    scout.op = MCMD_SCOUT_CREATE; scout.cell = c; scout.country = uint64_t(observer);
-    out["can_create_scout"] = core->scout_error(scout) == nullptr;
     out["controller_slot"] = static_cast<int64_t>(
         controller >= 0 ? controller : owner_slot);
     out["post_count"] = static_cast<int64_t>(core->posts_for_cell(c, owner_slot));
@@ -341,15 +353,36 @@ Dictionary DCWorldExt::get_military_cell_snapshot(int64_t cell, int64_t observer
     }
     out["garrison_lots"] = garrison;
     // Visiting armies (design §5.4 "in-station / foreign").
+    // Resolve only the observer's command links from this same published frame.
+    std::unordered_map<uint64_t, const MilitaryCorps *> local_corps;
+    for (const auto &group : core->_corps) {
+        if (group.country != uint64_t(observer) || group.closing || group.is_template) continue;
+        for (const auto handle : group.armies) {
+            int32_t slot = -1;
+            if (core->resolve_army(handle, slot) && core->armies().cell[slot] == c)
+                local_corps.emplace(handle, &group);
+        }
+    }
     Array armies_here;
     const MilitaryArmyStore &armies = core->armies();
-    for (size_t i = 0; i < armies.active.size(); ++i) {
-        if (!armies.active[i] || armies.cell[i] != c) continue;
+    const auto visible = military_field_visibility(*core);
+    for (size_t i = 0; i < visible.size(); ++i) {
+        if (!visible[i] || armies.cell[i] != c) continue;
         Dictionary row;
         row["handle"] = static_cast<int64_t>(core->army_handle(static_cast<int32_t>(i)));
         row["owner_slot"] = static_cast<int64_t>(armies.owner_slot[i]);
         row["headcount"] = armies.cached_headcount[i];
         row["foreign"] = armies.owner_slot[i] != owner_slot;
+        const auto member = local_corps.find(core->army_handle(int32_t(i)));
+        if (member != local_corps.end()) {
+            const auto &group = *member->second;
+            String name;
+            for (auto ch : group.name) name += String::chr(ch);
+            row["corps_id"] = int64_t(group.id);
+            row["corps_name"] = name;
+            row["cell"] = c;
+            row["mission"] = core->exploration_is_live_for_army(int32_t(i)) ? int(MILITARY_MISSION_EXPLORE) : int(armies.mission[i]);
+        }
         armies_here.push_back(row);
     }
     out["armies"] = armies_here;

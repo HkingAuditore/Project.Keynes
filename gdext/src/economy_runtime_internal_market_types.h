@@ -513,8 +513,13 @@
                     opcode == COMMAND_TREASURY_SPONSORED_DEMOLISH) &&
                 i64_1 == OWNERSHIP_TREASURY_MILITARY_ORDER;
         }
+        bool civil_demolition() const {
+            return opcode == COMMAND_TREASURY_SPONSORED_DEMOLISH &&
+                i64_1 == OWNERSHIP_CIVIL_DEMOLITION;
+        }
         bool treasury_construction_policy_valid() const {
-            return military_construction() || i64_1 == OWNERSHIP_TREASURY_SPONSORED_PRIVATE;
+            return military_construction() || civil_demolition() ||
+                i64_1 == OWNERSHIP_TREASURY_SPONSORED_PRIVATE;
         }
 
         template<class Visitor> void visit_persisted(Visitor &visit) const {

@@ -287,6 +287,10 @@ bool country_core_apply_command(
             ++state.country_state_version[static_cast<size_t>(target)];
         }
         state.cell_country_slot[static_cast<size_t>(command.cell)] = target;
+        // The old owner's solve only visits cells it still owns. A neutral
+        // cell has no new owner whose solve could replace its old district.
+        if (static_cast<size_t>(command.cell) < state.cell_district_id.size())
+            state.cell_district_id[static_cast<size_t>(command.cell)] = -1;
         if (command.opcode == 3) plan.transferred[command.request_id] = 1;
         if (static_cast<size_t>(command.cell) < state.cell_tax_policy_ids.size())
             state.cell_tax_policy_ids[static_cast<size_t>(command.cell)] = 0;

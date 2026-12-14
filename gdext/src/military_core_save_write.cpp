@@ -630,6 +630,14 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (const auto &move : row.returns) {
             w.u64(move.army); w.i32(move.cell); w.i64(move.count);
         }
+        w.u32(row.regrouping);
+        w.u32(uint32_t(row.transfers.size()));
+        for (const auto &m : row.transfers) {
+            w.u64(m.lane); w.i64(m.heads); w.i32(m.origin); w.i32(m.cell); w.i32(m.unit);
+            w.i32(m.kit); w.i32(m.condition); w.i16(m.quality); w.u16(m.equipment);
+            w.u8(m.phase); w.i32(m.credit); w.u32(uint32_t(m.path.size()));
+            for (auto cell : m.path) w.i32(cell);
+        }
     }
     w.end();
     w.begin(kSection_Fronts);

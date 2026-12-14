@@ -259,6 +259,15 @@ func _gathering_payload() -> Dictionary:
 		"value": "2.95 单位/栋/日", "detail": "基础产量 3.741 单位/栋/日",
 	}]
 	row.construction_requirements = [{"name": "原木", "icon": "good.logs", "text": "8.686 单位"}]
+	row.building_type_id = "gathering_ground"
+	row.construction_cell = 2
+	row.can_demolish = true
+	row.demolition_owner = 0
+	row.construction_option = {
+		"building_id": row.building_type_id, "eligible": true, "days": 3,
+		"cash_required": 25000, "cash_text": "2.50",
+		"material_status": [row.construction_requirements[0].merged({"detail": "国库 6，需市购 2.686"})],
+	}
 	return payload
 
 

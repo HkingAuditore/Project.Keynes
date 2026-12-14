@@ -169,6 +169,7 @@ var _research_signal_catalog: Dictionary = {}
 var _technology_catalog: Dictionary = {}
 ## 军事目录（官营建筑行 + 兵种名）按 facade 身份缓存：整局不变。
 var _military_catalog_facade = null
+var military_available := true
 var _military_catalog_rows: Array = []
 var _military_unit_names: Dictionary = {}
 ## 物资详情逐单商路：页缓存按 committed generation，行缓存再叠加 sample_day/视野 revision。

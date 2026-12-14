@@ -167,14 +167,21 @@ func _check_effect_numbers(card: Control, definitions: Array) -> void:
 		print("    contradictions: ", " | ".join(contradictions.slice(0, 6)))
 
 
-## 四个具体的、玩家读出来会做错决定的例子。
+## 基点换算用固定样例，行政区与军事增量走当前正式目录。
 func _check_named_regressions(card: Control, definitions: Array) -> void:
-	_check_one(card, definitions, "tech.property_cadastre", "地主", "+4%", "40000")
+	var tax_examples := []
+	for entry in [["landlord", "地主", 400], ["scholar", "学者", 300]]:
+		tax_examples.append({"id": entry[0], "modifier_terms": [{
+			"stat": "country.tax.income.%s.rate_bp" % entry[0],
+			"subject_display_name": entry[1], "operation": 0, "value": entry[2]}]})
+	_check_one(card, tax_examples, "landlord", "地主", "+4%", "40000")
+	_check_one(card, tax_examples, "scholar", "学者", "+3%", "30000")
+	_check_one(card, definitions, "tech.record_keeping", "行政区辐射范围", "+2 平原格", "2000%")
 	_check_one(card, definitions, "tech.military.standing_army", "训练时长",
 		"-10%", "+90%")
 	_check_one(card, definitions, "tech.military.legion_logistics", "补给消耗",
 		"-30%", "+70%")
-	_check_one(card, definitions, "tech.state_bureaucracy", "学者", "+3%", "30000")
+	_check_one(card, definitions, "tech.state_bureaucracy", "行政区上限", "+2", "200%")
 
 
 func _check_one(card: Control, definitions: Array, technology_id: String,

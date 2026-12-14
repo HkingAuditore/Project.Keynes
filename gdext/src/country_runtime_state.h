@@ -28,6 +28,9 @@
     bool _light_report_enabled = true;
     bool _pending_queue_enabled = true;
     mutable bool _state_hash_cache_valid = false;
+    // Restore-only identity for ECP2 paired with a migrated CPD2 checkpoint.
+    uint64_t _legacy_district_hash = 0;
+    uint64_t _normalized_district_hash = 0;
     mutable uint64_t _state_hash_cache = 0;
     mutable uint64_t _state_hash_cache_generation = 0;
     mutable int64_t _state_hash_cache_research_day = -1;

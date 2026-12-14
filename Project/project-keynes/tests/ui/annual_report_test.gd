@@ -23,47 +23,17 @@ func _run() -> void:
 	var raw := fixture()
 	var model: Dictionary = ViewModel.build(raw)
 	var text: String = model.get("full_text", "")
-	_expect("nine data chapters", model.get("chapters", []).size() == 9)
-
-	# ── 年度纪事：末章追加、幂等、并入复制全文、空文本不造空章 ──
-	var chronicle_model: Dictionary = ViewModel.build(raw)
-	ViewModel.append_chronicle_chapter(chronicle_model,
-		"是年春，渠成，水自西来。民夫蹲在渠边看水，也看工头的脸色。")
-	var chapters_now: Array = chronicle_model.get("chapters", [])
-	var tenth: Dictionary = chapters_now[9] if chapters_now.size() > 9 else {}
-	_expect("chronicle chapter appended as the tenth chapter",
-		chapters_now.size() == 10 and String(tenth.get("title", "")) == "纪事")
-	_expect("chronicle body lands in details",
-		(tenth.get("details", []) as Array).size() == 1)
-	_expect("chronicle joins the copied full text",
-		String(chronicle_model.get("full_text", "")).contains("民夫蹲在渠边看水"))
-	# 报告重绘会再走一次同一支：只能替换正文，不能再追加一章。
-	ViewModel.append_chronicle_chapter(chronicle_model, "是年秋，仓廪稍盈。")
-	chapters_now = chronicle_model.get("chapters", [])
-	var tenth_again: Dictionary = chapters_now[9] if chapters_now.size() > 9 else {}
-	var again_details: Array = tenth_again.get("details", [])
-	_expect("chronicle append is idempotent",
-		chapters_now.size() == 10 and again_details.size() == 1
-		and String(again_details[0]) == "是年秋，仓廪稍盈。")
-	var untouched: Dictionary = ViewModel.build(raw)
-	ViewModel.append_chronicle_chapter(untouched, "   ")
-	_expect("empty chronicle does not create an empty chapter",
-		(untouched.get("chapters", []) as Array).size() == 9)
-
-	# 简报只递已格式化的句子；原始账目段（Q16 / 1/10000）绝不能进 prompt。
-	var ScribeScriptProbe = load("res://scripts/annual/annual_chronicle_scribe.gd")
-	var brief: String = ScribeScriptProbe.build_brief(model)
-	_expect("chronicle brief carries formatted chapter details",
-		not brief.strip_edges().is_empty() and brief.contains("："))
-	_expect("chronicle brief never leaks the raw ledger block",
-		not brief.contains("原始年度账目") and not brief.contains("1/10000"))
-	_expect("copy includes scoring and chapter titles", text.contains("发展考核") and text.contains("GDP 增长") and text.contains("资源与年度问题"))
+	_expect("two sections before all nine statistical chapters", model.chapters.size() == 11
+		and model.chapters[0].title == "过去一年工作回顾" and model.chapters[1].title == "当前面临的主要问题")
+	_expect("copy follows the reader", text.contains(model.draft.review[1]) and text.find("主要问题") < text.find("附录"))
+	_test_body(raw, model)
+	_expect("copy includes scoring and chapter titles", text.contains("发展考核") and text.contains("GDP 增长") and text.contains("资源与气候"))
 	_expect("chapter leads do not duplicate their charts and ledgers",
 		model.chapters.all(func(chapter: Dictionary) -> bool: return String(chapter.get("lead", "")).is_empty()))
 	_expect("copy drops method notes", not text.contains("口径") and not text.contains("满分目标"))
-	_expect("first year does not invent prior GDP", model.chapters[1].rows[0].previous == "无可比数据")
+	_expect("first year does not invent prior GDP", model.chapters[3].rows[0].previous == "无可比数据")
 	_expect("percentage changes use percent signs", text.contains("%") and not text.contains("个百分点"))
-	_expect("title includes year and country", model.title == "1年 · 年度报告" and model.year == 1
+	_expect("title includes year and country", model.title == "1年 · 政府工作报告" and model.year == 1
 		and model.country_name == raw.country_name and text.begins_with(raw.country_name + "\n" + model.title + "\n"))
 	_expect("reward renders exact points", model.reward_text == "48")
 	_expect("cut-paper era artwork selected", String(model.art_path).ends_with("stone.png"))
@@ -73,13 +43,13 @@ func _run() -> void:
 	partial.reward_q16 = 0
 	var partial_model: Dictionary = ViewModel.build(partial)
 	_expect("partial year keeps grade and reward blank",
-		String(partial_model.chapters[8].figures[1].text) == "—"
-		and String(partial_model.chapters[8].figures[2].text) == "0")
+		String(partial_model.chapters[10].figures[1].text) == "—"
+		and String(partial_model.chapters[10].figures[2].text) == "0")
 	var negative: Dictionary = raw.duplicate(true)
 	negative.totals.gdp = -50000
 	var previous: Dictionary = raw.duplicate(true)
 	previous.totals.gdp = 0
-	_expect("zero baseline has no false percent", ViewModel.build(negative, previous).chapters[1].rows[0].rate == "无可比数据")
+	_expect("zero baseline has no false percent", ViewModel.build(negative, previous).chapters[3].rows[0].rate == "无可比数据")
 	_expect("all 11 illustrations exist", _all_art_exists())
 	var compiled: Dictionary = ProfileScript.new().compile_native(TechnologyCatalog.compile_native_catalog(), {"offer_cost_q16": 393216, "offer_cost_growth_percent": 120, "offer_cost_max_q16": 1000000000000})
 	_expect("profile compiles dense technology equivalents", compiled.technology_equivalents_q16.size() > 0 and compiled.era_milestones.size() == 11)
@@ -90,10 +60,10 @@ func _run() -> void:
 		and compiled.progress_targets == PackedInt32Array([16384, 9830, 6554, 16384, 9830, 131072])
 		and compiled.reward_draws == PackedInt32Array([4, 3, 2, 1, 1, 0, 0]))
 	# ── 纸本长卷所需的派生量（图表与账簿不能靠格式化字符串反解） ──────────────
-	var gdp_row: Dictionary = model.chapters[1].rows[0]
+	var gdp_row: Dictionary = model.chapters[3].rows[0]
 	_expect("row exposes normalized raw value", is_equal_approx(float(gdp_row.get("value", -1.0)), 12850.0) and gdp_row.get("has_baseline") == false)
-	_expect("first year reports no baseline", model.get("has_previous") == false and model.chapters[1].get("has_previous") == false)
-	_expect("chapter figures are structured", model.chapters[1].get("figures", []).size() == 3 and model.chapters[1].figures[0].has("text"))
+	_expect("first year reports no baseline", model.get("has_previous") == false and model.chapters[3].get("has_previous") == false)
+	_expect("chapter figures are structured", model.chapters[3].get("figures", []).size() == 3 and model.chapters[3].figures[0].has("text"))
 	_expect("stricter grade bands cover the full axis", model.get("grade_bands", []).size() == 7 and float(model.grade_bands[0].min) == 98.0)
 	var legacy_scored: Dictionary = raw.duplicate(true)
 	legacy_scored.scoring_version = 1
@@ -101,10 +71,10 @@ func _run() -> void:
 	_expect("legacy reports keep their original grade ruler",
 		float(legacy_model.grade_bands[0].min) == 94.0)
 	_expect("tax parts drop zero entries", model.get("tax_parts", []).size() == 4 and float(model.get("tax_total", 0.0)) > 0.0)
-	_expect("monthly visual keeps twelve slots", model.chapters[1].get("visuals", []).size() == 1 and model.chapters[1].visuals[0].get("gdp", PackedFloat64Array()).size() == 12)
-	_expect("satisfaction visual is a radar", String(model.chapters[2].visuals[0].get("kind", "")) == "radar")
+	_expect("monthly visual keeps twelve slots", model.chapters[3].get("visuals", []).size() == 1 and model.chapters[3].visuals[0].get("gdp", PackedFloat64Array()).size() == 12)
+	_expect("satisfaction visual is a radar", String(model.chapters[4].visuals[0].get("kind", "")) == "radar")
 	var score_kinds: Array = []
-	for visual in model.chapters[8].get("visuals", []):
+	for visual in model.chapters[10].get("visuals", []):
 		score_kinds.append(String(visual.get("kind", "")))
 	_expect("scoring chapter ships parts and ruler", score_kinds.has("score_parts") and score_kinds.has("grade_ruler"))
 	var with_previous: Dictionary = raw.duplicate(true)
@@ -112,7 +82,7 @@ func _run() -> void:
 	with_previous.totals.gdp = 100000000
 	var prior: Dictionary = {"totals": {"gdp": 100000000}, "closing": {}}
 	var compared: Dictionary = ViewModel.build(with_previous, prior)
-	_expect("comparable year keeps baseline columns", compared.get("has_previous") == true and compared.chapters[1].rows[0].get("has_baseline") == true)
+	_expect("comparable year keeps baseline columns", compared.get("has_previous") == true and compared.chapters[3].rows[0].get("has_baseline") == true)
 	# ── 资源栏不得替玩家提前翻牌 ────────────────────────────────────────────
 	# 原生按"领土上有这份储量"出行，所以没认出来的矿种也会带着剩余量进来。
 	# 认矿门控在 GDScript 侧（ResourceProfile.discovery_technology_tags），
@@ -126,7 +96,7 @@ func _run() -> void:
 	var names := PackedStringArray(["褐煤", "石油", "铁矿"])
 	var gated_model: Dictionary = ViewModel.build(gated, {}, {
 		"resource_names": names, "resource_discovered": PackedByteArray([1, 0, 1])})
-	var kept: Array = gated_model.chapters[7].get("visuals", [])[0].get("rows", [])
+	var kept: Array = gated_model.chapters[9].get("visuals", [])[0].get("rows", [])
 	_expect("annual resource bars skip undiscovered deposits",
 		kept.size() == 2 and int(kept[0].get("id", -1)) == 0 and int(kept[1].get("id", -1)) == 2)
 	_expect("undiscovered resource is not narrated",
@@ -136,13 +106,13 @@ func _run() -> void:
 	# "没报告"与"查了是 0"是两件事，缺省不能当成"全部没解锁"。
 	var ungated: Dictionary = ViewModel.build(gated, {}, {"resource_names": names})
 	_expect("resource filter only applies when the catalog reports it",
-		ungated.chapters[7].get("visuals", [])[0].get("rows", []).size() == 3)
+		ungated.chapters[9].get("visuals", [])[0].get("rows", []).size() == 3)
 	# 一个都没认出来时不能留一张空图：图被跳掉，账簿里要有一句说明。
 	var all_locked: Dictionary = ViewModel.build(gated, {}, {
 		"resource_names": names, "resource_discovered": PackedByteArray([0, 0, 0])})
 	_expect("no undiscovered resource leaves a data line, not a blank chart",
-		all_locked.chapters[7].get("visuals", [])[0].get("rows", []).is_empty()
-		and String(all_locked.chapters[7].get("details", []).back()).contains("尚无已掌握"))
+		all_locked.chapters[9].get("visuals", [])[0].get("rows", []).is_empty()
+		and String(all_locked.chapters[9].get("details", []).back()).contains("尚无已掌握"))
 	print("annual_report_test: %d failures" % failures)
 	quit(0 if failures == 0 else 1)
 
@@ -172,3 +142,47 @@ static func fixture() -> Dictionary:
 		"new_technologies": PackedInt64Array([0, 1, 2]), "industry_totals": [], "resource_totals": [],
 		"monthly_gdp": PackedInt64Array([1000000, 2000000, 3000000, 5000000, 7000000, 9000000, 11000000, 12500000, 14000000, 18000000, 21000000, 25000000]),
 		"monthly_population": PackedInt64Array([20, 22, 24, 26, 29, 31, 34, 36, 38, 41, 43, 46])}
+
+
+func _test_body(raw: Dictionary, model: Dictionary) -> void:
+	var Scribe = preload("res://scripts/annual/annual_chronicle_scribe.gd")
+	var brief: String = Scribe.build_messages(model)[1].content
+	_check_length(model.draft)
+	_expect("only formatted prose enters prompt", not brief.contains("附录") and not brief.contains("128500000"))
+	_expect("peaceful year", model.draft.issue_keys.is_empty())
+	var polished: Dictionary = Scribe.validate(brief.replace("比年初", "较年初"), model.draft)
+	_expect("preserves approved wording", not polished.is_empty())
+	for bad in ["{}", brief.replace("46人", "49人"), brief.replace("增加", "减少"), brief.replace("人口与就业", "明年应扩大就业")]:
+		_expect("reject invalid polish", Scribe.validate(bad, model.draft).is_empty())
+	var crisis := raw.duplicate(true)
+	crisis.year = 1
+	crisis.quality_average[1] = 38000
+	var year := ViewModel.build(crisis, raw)
+	_expect("one issue owns its evidence", year.draft.issue_keys == ["needs"] and not "".join(year.draft.review).contains("满足率"))
+	var balanced := raw.duplicate(true)
+	balanced.year = 1
+	_check_length(ViewModel.build(balanced, raw).draft)
+	var two := crisis.duplicate(true)
+	two.totals.deaths = 29
+	_expect("two separate issues", ViewModel.build(two, raw).draft.issue_keys.size() == 2)
+	var three := two.duplicate(true)
+	three.totals.treasury = 0
+	_expect("three distinct issues", ViewModel.build(three, raw).draft.issue_keys.size() == 3)
+	var old := raw.duplicate(true)
+	old.quality_average[1] = 30000
+	_expect("low but recovering", ViewModel.build(crisis, old).draft.problems[0].contains("提高"))
+	crisis.quality_average[1] = 55000
+	_expect("falling from high baseline", ViewModel.build(crisis, raw).draft.problems[0].contains("回落"))
+	crisis.quality_average = PackedInt64Array([20000, 19000, 25000, 42000])
+	crisis.totals.gdp = -10000
+	crisis.totals.deaths = 45
+	crisis.totals.treasury = 0
+	var worst := ViewModel.build(crisis, raw)
+	_check_length(worst.draft)
+	_expect("cap and merge related issues", worst.draft.issue_keys.size() == 3 and not ("needs" in worst.draft.issue_keys and "satisfaction_avg" in worst.draft.issue_keys))
+	_expect("different drafts isolate same id", Scribe.cache_key(model) != Scribe.cache_key(worst))
+
+
+func _check_length(draft: Dictionary) -> void:
+	var length := ("".join(draft.review) + "".join(draft.problems)).length()
+	_expect("body length %d within 500–800" % length, length >= 500 and length <= 800)

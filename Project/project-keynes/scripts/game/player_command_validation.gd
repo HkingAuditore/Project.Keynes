@@ -74,6 +74,7 @@ const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE := &"country.admin.district.tax.
 const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY := &"country.admin.district.tax.clear_policy"
 
 const COMMAND_CONSTRUCTION_BUILD := &"construction.build"
+const COMMAND_CONSTRUCTION_DEMOLISH := &"construction.demolish"
 const COMMAND_POLITICAL_REGIME_SET := &"politics.regime.set"
 
 const COMMAND_FAMILY_COLONIZATION_START := &"family.colonization.start"
@@ -135,6 +136,12 @@ const COMMAND_MILITARY_PROCUREMENT := &"military.policy.set_procurement"
 
 const COMMAND_MILITARY_BUDGET := &"military.policy.set_budget"
 
+const COMMAND_MILITARY_CORPS_MOVE := &"military.corps.move"
+const COMMAND_MILITARY_CORPS_HOLD := &"military.corps.hold"
+const COMMAND_MILITARY_CORPS_STOP := &"military.corps.stop"
+const COMMAND_MILITARY_CORPS_EXPLORE := &"military.corps.explore"
+const COMMAND_MILITARY_CORPS_SPLIT := &"military.corps.split"
+const COMMAND_MILITARY_CORPS_MERGE := &"military.corps.merge"
 const COMMAND_MILITARY_CORPS_CREATE := &"military.corps.create"
 const COMMAND_MILITARY_CORPS_TEMPLATE := &"military.corps.template"
 const COMMAND_MILITARY_CORPS_APPLY_TEMPLATE := &"military.corps.apply_template"
@@ -146,7 +153,6 @@ const COMMAND_MILITARY_CORPS_RECALL := &"military.corps.recall"
 const COMMAND_MILITARY_FRONT_SET_ORDER := &"military.front.set_order"
 const COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY := &"military.front.set_supply_priority"
 const COMMAND_MILITARY_FRONT_SET_OBJECTIVE := &"military.front.set_objective"
-const COMMAND_MILITARY_SCOUT_CREATE := &"military.scout.create"
 
 const COMMAND_MILITARY_ARMY_STATION := &"military.army.station"
 
@@ -367,6 +373,12 @@ static func _validate_command_args(
 		COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY:
 			if int(args.get("district_id", 0)) <= 0:
 				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
+		COMMAND_CONSTRUCTION_DEMOLISH:
+			if StringName(args.get("building_id", &"")).is_empty():
+				return _result(false, "invalid_args", "缺少建筑标识。")
+			for field in ["cell_idx", "owner_signature"]:
+				if typeof(args.get(field)) != TYPE_INT or args[field] < 0 or args[field] > 2147483647:
+					return _result(false, "demolish_target_invalid", "请选择本国已建成的民用建筑。")
 		COMMAND_CONSTRUCTION_BUILD:
 			if StringName(args.get("building_id", &"")).is_empty():
 				return _result(false, "invalid_args", "缺少建筑标识。")
@@ -489,6 +501,18 @@ static func _validate_command_args(
 				var channel_bp := int(args[key])
 				if channel_bp < -1 or channel_bp > 10000:
 					return _result(false, "invalid_args", "军事通道份额必须在 0–100% 之间。")
+		COMMAND_MILITARY_CORPS_MOVE, COMMAND_MILITARY_CORPS_HOLD, COMMAND_MILITARY_CORPS_STOP, COMMAND_MILITARY_CORPS_EXPLORE, COMMAND_MILITARY_CORPS_SPLIT, COMMAND_MILITARY_CORPS_MERGE:
+			if not args.get("corps_id") is int or args.corps_id <= 0 or args.has("army"):
+				return _result(false, "invalid_args", "请选择一个军团。")
+			if id in [COMMAND_MILITARY_CORPS_MOVE, COMMAND_MILITARY_CORPS_EXPLORE] and (not args.get("cell") is int or args.cell < 0):
+				return _result(false, "invalid_args", "请在地图上选择目标。")
+			if id == COMMAND_MILITARY_CORPS_EXPLORE and (not args.get("radius") is int or args.radius < 1 or args.radius > 6):
+				return _result(false, "invalid_args", "请选择 1–6 格的侦查半径。")
+			if id == COMMAND_MILITARY_CORPS_EXPLORE and args.has("count"):
+				return _result(false, "invalid_args", "侦查由整个军团执行。")
+			if id in [COMMAND_MILITARY_CORPS_SPLIT, COMMAND_MILITARY_CORPS_MERGE]:
+				if not args.get("count") is int or args.count <= 0 or (id == COMMAND_MILITARY_CORPS_MERGE and args.count == args.corps_id):
+					return _result(false, "invalid_args", "请核对人数或合并对象。")
 		COMMAND_MILITARY_CORPS_APPLY_TEMPLATE, COMMAND_MILITARY_CORPS_DEPLOY_BATCH:
 			var ids = args.get("corps_ids")
 			if not ids is PackedInt64Array or ids.is_empty() or ids.size() > 256 or args.has("corps_id"):
@@ -528,9 +552,6 @@ static func _validate_command_args(
 				return _result(false, "invalid_args", "编制需要成对的兵种和人数。")
 			if not args.get("name", "") is String or not args.get("priority", 1) is int:
 				return _result(false, "invalid_args", "军团名称或补员优先级格式错误。")
-		COMMAND_MILITARY_SCOUT_CREATE:
-			if not args.get("cell") is int or args.cell < 0:
-				return _result(false, "invalid_args", "请选择探路队出发地。")
 		COMMAND_MILITARY_ARMY_STATION, COMMAND_MILITARY_ARMY_STOP:
 			if int(args.get("army", 0)) <= 0:
 				return _result(false, "invalid_args", "部队句柄无效。")

@@ -247,6 +247,7 @@ static func _show_expeditions(host) -> void:
 			host._add_note("活动开拓队：无", UITokens.ARCHIVE_INK_MUTED)
 		return
 	host._sync_expedition_rows(page)
+	host._set_busy_status(false)
 	if not host._expedition_row_refs.has(host._selected_expedition):
 		host._selected_expedition = int(handles[0])
 	host._refresh_expedition_detail()

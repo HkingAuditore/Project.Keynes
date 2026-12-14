@@ -133,14 +133,14 @@ func _build_chrome() -> void:
 	_history = UIControlParts.option_button()
 	_history.focus_mode = Control.FOCUS_ALL
 	_history.custom_minimum_size.x = 92.0
-	_history.tooltip_text = "切换历年年度报告"
+	_history.tooltip_text = "切换历年政府工作报告"
 	_link_style(_history)
 	_history.item_selected.connect(_on_history_selected)
 	_footer.add_child(_history)
 	_newer = _link_button("较新", func() -> void: history_page_requested.emit(maxi(0, int(_history.get_meta("offset", 0)) - 64)))
-	_newer.tooltip_text = "载入较新的年度报告"
+	_newer.tooltip_text = "载入较新的政府工作报告"
 	_older = _link_button("更早", func() -> void: history_page_requested.emit(int(_history.get_meta("offset", 0)) + 64))
-	_older.tooltip_text = "载入更早的年度报告"
+	_older.tooltip_text = "载入更早的政府工作报告"
 	var copy := _link_button("复制全文", func() -> void: copy_requested.emit(), &"confirm")
 	copy.tooltip_text = "把完整报告复制到剪贴板（Ctrl+Shift+C）"
 	var close := _link_button("关闭", func() -> void: close_requested.emit(), &"close")
@@ -246,7 +246,8 @@ func present(model: Dictionary) -> void:
 
 	var titles := PackedStringArray()
 	for chapter in chapters:
-		titles.append(String(chapter.get("title", "")))
+		var title: String = chapter.get("title", "")
+		titles.append({"过去一年工作回顾":"工作回顾", "当前面临的主要问题":"主要问题"}.get(title, title))
 	_rail.set_chapters(titles)
 	_rail.set_current(-1)
 	var year := int(_model.get("year", 1))

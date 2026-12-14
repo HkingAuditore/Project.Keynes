@@ -12502,7 +12502,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "knowledge",
-			"effect_summary": "解锁建筑：书记学校；社会领域研究效率 +7.3%；district_radius_bonus +2000%",
+			"effect_summary": "解锁建筑：书记学校；社会领域研究效率 +7.3%；行政区辐射范围 +2 平原格",
 			"era_entry_milestone_id": "tech.settled_knowledge",
 			"era_id": "agrarian",
 			"expected_bindings": [
@@ -22724,7 +22724,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "trade",
-			"effect_summary": "解锁物资：建筑构件；解锁建筑：石作工场、运输枢纽；国内贸易容量 +16%；贸易速度 +15%；全国建设耗时 -6%；district_radius_bonus +3500%；商品「原木」产量 +8%",
+			"effect_summary": "解锁物资：建筑构件；解锁建筑：石作工场、运输枢纽；国内贸易容量 +16%；贸易速度 +15%；全国建设耗时 -6%；行政区辐射范围 +3.5 平原格；商品「原木」产量 +8%",
 			"era_entry_milestone_id": "tech.agrarian_society",
 			"era_id": "kingdom",
 			"expected_bindings": [
@@ -23919,7 +23919,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "organization",
-			"effect_summary": "社会领域研究效率 +9.2%；全国建设耗时 -4%；district_limit_bonus +200%",
+			"effect_summary": "社会领域研究效率 +9.2%；全国建设耗时 -4%；行政区上限 +2",
 			"era_entry_milestone_id": "tech.agrarian_society",
 			"era_id": "kingdom",
 			"expected_bindings": [],
@@ -25689,7 +25689,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "milestone",
-			"effect_summary": "时代晋升效果：全社会经济产出 +3.2%；国内贸易容量 +8%；建筑「书记学校」产出 +12.5%；district_limit_bonus +200%；district_radius_bonus +3500%",
+			"effect_summary": "时代晋升效果：全社会经济产出 +3.2%；国内贸易容量 +8%；建筑「书记学校」产出 +12.5%；行政区上限 +2；行政区辐射范围 +3.5 平原格",
 			"era_entry_milestone_id": "tech.agrarian_society",
 			"era_id": "kingdom",
 			"expected_bindings": [],
@@ -33448,7 +33448,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "milestone",
-			"effect_summary": "时代晋升效果：全社会经济产出 +3.2%；贸易速度 +6%；本土行军 +33.8%；district_limit_bonus +300%；district_radius_bonus +6000%",
+			"effect_summary": "时代晋升效果：全社会经济产出 +3.2%；贸易速度 +6%；本土行军 +33.8%；行政区上限 +3；行政区辐射范围 +6 平原格",
 			"era_entry_milestone_id": "tech.kingdom_administration",
 			"era_id": "empire",
 			"expected_bindings": [],

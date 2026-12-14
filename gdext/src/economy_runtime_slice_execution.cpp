@@ -292,7 +292,7 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
         const BuildingType &view_type =
             _building_types[static_cast<size_t>(view.type_id)];
         // Military v1: state-owned lots are never reviewed for liquidation.
-        if (view_type.kind == 3) return;
+        if (view_type.kind == 3 || country_controls_civil_buildings(view.cell)) return;
         state = view.operating_state;
         if (state == 0) {
             if (view_type.owner_slots_per_building <= 0 ||
@@ -401,13 +401,21 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
         saturating_add(saturating_mul(group.count,
             _recovery_liquidation_max_share_q16.get(), _saturation_count),
             Q16_ONE - 1, _saturation_count) / Q16_ONE);
-    const int64_t count_before = group.count;
     // Collapse v2 (2026-11-26): the last building may collapse as well (except
     // service buildings which keep at least one unit). A zero-count row stays
     // in the store, the seats are released below and the prune pass retires its
     // modifier identity, so no consumer ever sees a live lot of size zero.
     const int64_t retire_count = std::min(confirmed_excess, max_retire);
     if (retire_count <= 0) return;
+    remove_civil_units(g, retire_count, true);
+}
+
+void NativeEconomyRuntime::remove_civil_units(int32_t g, int64_t retire_count, bool automatic) {
+    auto group = building_at(static_cast<size_t>(g));
+    const BuildingType &type = _building_types[group.type_id];
+    const int64_t count_before = group.count;
+    const int64_t owner_slots = type.owner_slots_per_building;
+    const int64_t min_keep_buildings = type.kind == 2 ? 1 : 0;
     const int64_t principal_bad = retire_count == count_before
         ? group.merchant_debt_principal
         : mul_div_sat(group.merchant_debt_principal,
@@ -420,8 +428,10 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
         principal_bad, premium_bad, _saturation_count);
     _merchant_credit_bad_debt = saturating_add(
         _merchant_credit_bad_debt, bad_debt, _saturation_count);
-    _recovery_liquidated_buildings = saturating_add(
-        _recovery_liquidated_buildings, retire_count, _saturation_count);
+    if (automatic) {
+        _recovery_liquidated_buildings = saturating_add(
+            _recovery_liquidated_buildings, retire_count, _saturation_count);
+    }
     group.merchant_debt_principal = std::max<int64_t>(
         0, group.merchant_debt_principal - principal_bad);
     group.merchant_debt_premium = std::max<int64_t>(
@@ -447,7 +457,7 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
         for (int32_t role = 0; role < type.employee_count; ++role)
             _building_employee_filled.write_scalar(
                 group.employee_fill_begin + role, 0, market_mutation_sink());
-        ++_recovery_fully_liquidated_groups;
+        if (automatic) ++_recovery_fully_liquidated_groups;
     } else {
         if (owner_slots > 0) {
             const int64_t max_owner = saturating_mul(
@@ -475,9 +485,11 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
                     lane, max_emp, market_mutation_sink());
             }
         }
-        _recovery_partially_liquidated_buildings = saturating_add(
-            _recovery_partially_liquidated_buildings,
-            retire_count, _saturation_count);
+        if (automatic) {
+            _recovery_partially_liquidated_buildings = saturating_add(
+                _recovery_partially_liquidated_buildings,
+                retire_count, _saturation_count);
+        }
     }
 }
 

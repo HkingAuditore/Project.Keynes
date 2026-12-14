@@ -19,7 +19,7 @@ signal fold_action_requested(action: Dictionary)
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const RowScene := preload("res://scenes/ui/building_option_row.tscn")
 const HoverCardScene := preload("res://scenes/ui/building_hover_card.tscn")
-## 点击后短暂禁用同一行：只防手抖重复下单，不阻止「今天连排两座」。
+## 未收到提交回执时的兜底解锁时间。
 const PENDING_SECONDS := 1.2
 
 @onready var _header_icon: IconBadge = %HeaderIcon
@@ -55,7 +55,6 @@ var _chapters: Array = []
 var _sector_signature := ""
 var _pending_ids: Dictionary = {}
 var _feedback := ""
-var _feedback_ok := true
 var _hover_card: BuildingHoverCard
 var _hovered_row_id := ""
 
@@ -106,14 +105,15 @@ func request_refresh() -> void:
 		int(query.get("offset", 0)))
 
 
-func set_feedback(message: String, ok: bool) -> void:
-	_feedback = message.strip_edges()
-	_feedback_ok = ok
-	if not ok:
+func set_feedback(message: String, ok: bool, building_id: String = "") -> void:
+	_feedback = "" if ok else message.strip_edges()
+	if _pending_ids.has(building_id):
+		_release_pending(building_id)
+	elif building_id.is_empty() and not ok:
 		_clear_pending()
-		if not _feedback.is_empty() and is_inside_tree():
-			UIAnimation.reject_shake(_status_note)
-			preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"close")
+	if not ok and not _feedback.is_empty() and is_inside_tree():
+		UIAnimation.reject_shake(_status_note)
+		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"close")
 	_apply_status()
 
 
@@ -122,7 +122,6 @@ func clear() -> void:
 	_identity = ""
 	_sector_signature = ""
 	_feedback = ""
-	_feedback_ok = true
 	_pending_ids.clear()
 	_hovered_row_id = ""
 	if _hover_card != null:
@@ -158,7 +157,6 @@ func _apply_model() -> bool:
 		_identity = identity
 		_pending_ids.clear()
 		_feedback = ""
-		_feedback_ok = true
 	_apply_header(_model.get("header", {}))
 	_apply_sectors(_model.get("sectors", []), String(_model.get("sector", "")))
 	_apply_sorts(_model.get("sorts", []), String(_model.get("sort", "recommended")))
@@ -328,12 +326,9 @@ func _apply_paging() -> void:
 func _apply_status() -> void:
 	if _status_label == null:
 		return
-	var text := _feedback
-	var ok := _feedback_ok
-	_status_note.visible = not text.is_empty()
-	_status_label.text = text
-	_status_label.add_theme_color_override("font_color",
-		UITokens.DOSSIER_VERDIGRIS if ok else UITokens.DOSSIER_OXBLOOD)
+	_status_note.visible = not _feedback.is_empty()
+	_status_label.text = _feedback
+	_status_label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
 
 
 func _clear_rows() -> void:
@@ -405,9 +400,6 @@ func _on_row_build_requested(building_id: StringName) -> void:
 	if key.is_empty():
 		return
 	_pending_ids[key] = true
-	if is_inside_tree():
-		get_tree().create_timer(PENDING_SECONDS).timeout.connect(
-			_release_pending.bind(key), CONNECT_ONE_SHOT)
 	var request := {"building_id": building_id}
 	# 军事部门的条目带原生 dense 序（`state.build` 的 `building` 参数），必须一起
 	# 送到守卫层，否则它会被当成经济建筑的稳定 id。
@@ -418,6 +410,7 @@ func _on_row_build_requested(building_id: StringName) -> void:
 		if item.has("military_index"):
 			request["military_index"] = int(item.get("military_index", -1))
 			request["op"] = "state.build"
+			request["stackable"] = bool(item.get("stackable", false))
 		break
 	if is_inside_tree():
 		var row := _rows_by_id.get(building_id) as Control
@@ -425,6 +418,9 @@ func _on_row_build_requested(building_id: StringName) -> void:
 			UIAnimation.stamp_confirm(row)
 		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm")
 	build_requested.emit(request)
+	if _pending_ids.has(key) and is_inside_tree():
+		get_tree().create_timer(PENDING_SECONDS).timeout.connect(
+			_release_pending.bind(key), CONNECT_ONE_SHOT)
 
 
 func _release_pending(building_id: String) -> void:

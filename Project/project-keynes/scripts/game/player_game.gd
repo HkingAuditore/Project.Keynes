@@ -204,7 +204,7 @@ func _on_world_ready(
 	if _runtime_host.military_map_layers != null:
 		_runtime_host.military_map_layers.configure(map, world_data, _camera,
 			_world_clock, _runtime_host)
-	# ---- Military layers
+		_ui_manager._sync_military_map_toolbar()
 	_cell_situations.configure(map, _camera, _runtime_host,
 		generator.get_economy_facade(), view_adapter)
 	_decision_markers.bind_session(map, _camera, _runtime_host, _player_controller, _ui_manager)
@@ -258,6 +258,10 @@ func _on_world_ready(
 	var save: Node = _game_save()
 	if save != null:
 		save.apply_pending_view(map)
+	var guide_home := int(start_report.get("cell", _player_controller.clan_guide.home))
+	if guide_home >= 0 and guide_home < map.cell_count():
+		var book := preload("res://scripts/ui/components/clan_guide_book.gd").new()
+		book.attach(_ui_manager, _player_controller, guide_home)
 
 	_ui_manager.hide_loading()
 	SessionDiagnosticsScript.record_breadcrumb("world_ready", {

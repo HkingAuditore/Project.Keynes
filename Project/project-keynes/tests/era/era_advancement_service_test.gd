@@ -7,6 +7,10 @@ const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 
 func _check_catalog() -> void:
 	super._check_catalog()
+	_expect("one-cell agrarian thresholds", CatalogScript.population_threshold(1) == 75
+		and CatalogScript.building_threshold(1) == 300)
+	_expect("two-cell kingdom thresholds", CatalogScript.population_threshold(2, 2) == 238
+		and CatalogScript.building_threshold(2, 2) == 650)
 	var technology := TechnologyCatalogScript.compile_native_catalog()
 	var economy := EconomyCatalogScript.compile_native_catalog()
 	_expect("technology catalog compiles", bool(technology.get("ok", false)))

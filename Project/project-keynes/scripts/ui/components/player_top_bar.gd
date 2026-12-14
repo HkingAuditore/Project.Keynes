@@ -133,7 +133,7 @@ func _ready() -> void:
 	resized.connect(_update_date_block_width)
 	if is_inside_tree():
 		get_viewport().size_changed.connect(_update_date_block_width)
-	_date_button.tooltip_text = "查阅历年发展报告"
+	_date_button.tooltip_text = "查阅历年政府工作报告"
 	_date_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_date_button.focus_mode = Control.FOCUS_ALL
 	_date_button.pressed.connect(func() -> void: annual_history_requested.emit())

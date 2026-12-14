@@ -114,9 +114,9 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 	if has_selection and owner._selected_quote.has("maximum_population") and count > owner._selected_quote.maximum_population:
 		owner._start.text = "人数不足 · 可派 %d人" % owner._selected_quote.maximum_population
 		owner._start.tooltip_text = ""
-	elif owner._economy_busy:
-		owner._start.text = ("排队%s %s 人%s" % [verb, count_text, days_suffix]) if has_selection else "排队%s" % verb
-		owner._start.tooltip_text = EconomyStatusCopy.BUSY
+	elif owner._plans.pending_here():
+		owner._start.text = "待出发"
+		owner._start.tooltip_text = ""
 	elif complete_kit:
 		owner._start.text = ("%s %s 人并%s%s" % [verb, count_text, "建村" if caravan else "安家", days_suffix]) if has_selection else "确认%s" % verb
 		owner._start.tooltip_text = ColonizationPlannerPanel._kit_summary_text(owner._selected_quote)
@@ -129,7 +129,7 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 			else ColonizationPlannerPanel._kit_summary_text(owner._selected_quote)
 	if has_selection and kit_partial and not preparing_kit \
 			and not owner._economy_busy \
-			and owner._feedback.text.find("排队") < 0 \
+			and not owner._plans.pending_here() \
 			and owner._feedback.text.find("已经出发") < 0:
 		owner._feedback.text = "基础物资不足，只携带当前可用物资"
 		owner._feedback.add_theme_color_override("font_color", UITokens.WARN)

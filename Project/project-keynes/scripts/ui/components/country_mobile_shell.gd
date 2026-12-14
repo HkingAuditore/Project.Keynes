@@ -152,9 +152,9 @@ func open_section_drawer(panel) -> void:
 		items.append({
 			"id": StringName(sid),
 			"label": title,
-			"badge": "当前" if sid == String(panel._section_id) else sub,
+			"badge": panel.section_locks.get(sid, "当前" if sid == String(panel._section_id) else sub),
 			"icon_key": def.get("icon", &"country.affairs"),
-			"disabled": not bool(def.get("available", true)),
+			"disabled": panel.section_locks.has(sid) or not bool(def.get("available", true)),
 			"active": sid == String(panel._section_id),
 		})
 	var country_name := String(panel._model.get("country_name", "")).strip_edges()

@@ -569,16 +569,7 @@ Dictionary DCWorldExt::submit_military_commands(const Array &batch) {
             if (parse_military_command(source, row.command, row.error)) {
                 row.command_name = std::string("military.") + String(source["op"]).utf8().get_data();
                 row.caller_sequence = source.get("caller_sequence", 0);
-                if (row.command.op == MCMD_POLICY_SET_BUDGET ||
-                        row.command.op == MCMD_POLICY_SET_PROCUREMENT)
-                    row.command.count = row.caller_sequence;
-                if (military_corps_batch(row.command.op) ||
-                    (row.command.op >= MCMD_CORPS_CREATE && row.command.op <= MCMD_SCOUT_STATION) ||
-                    row.command.op == MCMD_TRAIN || row.command.op == MCMD_ARMY_CREATE ||
-                    row.command.op == MCMD_ARMY_MOVE || row.command.op == MCMD_ARMY_AREA_CONTROL ||
-                    row.command.op == MCMD_ARMY_EXPLORE) {
-                    row.command.value = row.caller_sequence;
-                }
+                stamp_military_caller(row.command, row.caller_sequence);
                 if (row.command.op == MCMD_TRAIN && row.caller_sequence > 0)
                     _military->resolve_training_units(source, row.command);
                 if (row.command.op == MCMD_CONFIG_SET && source.has("shares")) {

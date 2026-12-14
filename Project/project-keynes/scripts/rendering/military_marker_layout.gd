@@ -16,6 +16,8 @@ static func _free(box: Rect2, view: Rect2, labels: Array[Dictionary]) -> bool:
 		return false
 	var padded := box.grow(PAD)
 	for other in labels:
+		if other.has("command_pin") and padded.grow(22).has_point(other.command_pin):
+			return false
 		if padded.intersects(other.bounds) or (other.flag and padded.intersects(other.pole)):
 			return false
 	return true

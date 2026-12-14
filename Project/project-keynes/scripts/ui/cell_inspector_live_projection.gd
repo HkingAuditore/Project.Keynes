@@ -394,7 +394,7 @@ static func _build_tab_category(owner: CellInspectorViewModel, cell: HexCell, ta
 				idx, LandformType.is_water(owner._landform(cell, idx)), visibility),
 				visibility)
 		"military":
-			return owner._military_category(idx)
+			return owner._military_category(idx) if owner.military_available else {}
 		"tax":
 			return owner.TaxProjection._build_tax_hub_category(owner, idx)
 		"geography":
@@ -430,7 +430,7 @@ static func _visible_tabs(owner: CellInspectorViewModel, idx: int, intel_visible
 	tabs.append({"id": "economy", "label": "经济", "icon": "metric.goods"})
 	tabs.append({"id": "families", "label": "家族", "icon": "family.house"})
 	# 军事页签只在有军事绑定、且这是陆地格时出现：水域永远不会归属任何国家。
-	if not is_water and owner._military_facade() != null:
+	if owner.military_available and not is_water and owner._military_facade() != null:
 		tabs.append({"id": "military", "label": "军事", "icon": "country.military"})
 	return tabs
 

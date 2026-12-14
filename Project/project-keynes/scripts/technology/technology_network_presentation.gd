@@ -122,6 +122,10 @@ static func modifier_effect_subject(term: Dictionary) -> String:
 	var stat := String(term.get("stat", ""))
 	if ModifierCatalog.STAT_DISPLAY_NAMES.has(stat):
 		return String(ModifierCatalog.STAT_DISPLAY_NAMES[stat])
+	if stat == "country.admin.district_limit_bonus":
+		return "行政区上限"
+	if stat == "country.admin.district_radius_bonus":
+		return "行政区辐射范围"
 	if stat == "country.ideology.offer_choice_bonus":
 		return "理念候选数量"
 	var subject := String(term.get("subject_display_name", "")).strip_edges()
@@ -210,7 +214,10 @@ static func modifier_delta_fraction(term: Dictionary) -> float:
 static func modifier_delta_text(delta: float, stat: String) -> String:
 	var percent := delta * 100.0
 	# 视野、士气和理念候选数量使用绝对增量。
-	if stat.ends_with("_add") or stat == "country.ideology.offer_choice_bonus":
+	if stat == "country.admin.district_radius_bonus":
+		var distance := ("%.1f" % absf(delta / 10.0)).rstrip("0").rstrip(".")
+		return "%s%s 平原格" % ["+" if delta >= 0.0 else "-", distance]
+	if stat.ends_with("_add") or stat in ["country.ideology.offer_choice_bonus", "country.admin.district_limit_bonus"]:
 		var absolute := ("%.1f" % absf(delta)).rstrip("0").rstrip(".")
 		return "%s%s" % ["+" if delta >= 0.0 else "-", absolute]
 	# 基准点（_bp）类统计：值的单位是 0.01%，直接乘 100 会变成 +20000% 这种胡话。

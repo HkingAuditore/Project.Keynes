@@ -165,14 +165,12 @@ func _capture_editor(workspace: Control, path: String) -> void:
 	var scroll: ScrollContainer = workspace.get("_viewport")
 	var page = workspace.get("_corps_page")
 	page._show_history.button_pressed = true
-	page._show_members.button_pressed = true
 	page._refresh_drawers()
-	if not "4200 人" in page._members.text or not WorldClock.date_text_for_day(411) in page._history.text:
-		_failures.append("published members or recent payments missing")
+	if page._readiness._counts[0] != 4200 or not WorldClock.date_text_for_day(411) in page._history.text:
+		_failures.append("published strength or recent payments missing")
 	await _capture(path + "_details")
 	_check_frames(workspace, path + "_details")
 	page._show_history.button_pressed = false
-	page._show_members.button_pressed = false
 	page._refresh_drawers()
 	if page._adjust.is_visible_in_tree(): page._adjust.pressed.emit()
 	scroll.scroll_vertical = 0
@@ -199,7 +197,7 @@ func _open_fixture_corps(workspace: Control) -> void:
 		_failures.append("cannot open published corps")
 		return
 	var page = workspace.get("_corps_page")
-	if page._history.visible or page._members.visible:
+	if page._history.visible:
 		_failures.append("collapsed dossier must not repeat the detail ledger")
 
 

@@ -131,7 +131,7 @@ static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void
 			owner.select_cell(cell)
 		return
 	# 部队指令模式下地图点击是目标格，保持旧语义；否则先给军务档案一次拾取机会。
-	if owner._state.military_order_mode.is_empty() and cell != null and owner.military_map_pick(world_pos):
+	if owner._state.military_order_mode.is_empty() and owner.military_map_pick(world_pos):
 		return
 	if owner._state.military_order_mode.is_empty() and owner._cell_situation_picker.is_valid() and owner._camera != null:
 		var alert_cell := int(owner._cell_situation_picker.call(owner._camera.safe_world_to_screen(world_pos)))

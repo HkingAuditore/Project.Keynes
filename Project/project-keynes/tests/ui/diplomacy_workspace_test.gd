@@ -299,8 +299,8 @@ func _check_commands() -> void:
 	_expect("a submitted declaration disables the button until the next day",
 		declare_button.disabled and declare_button.tooltip_text.contains("次日生效"))
 	var status := workspace.get_node("%StatusLabel") as Label
-	_expect("a submitted declaration leaves a receipt line",
-		status.visible and status.text.contains("宣战"))
+	_expect("a submitted declaration clears the confirmation without a receipt",
+		not status.visible and status.text.is_empty())
 	host.queue_free()
 	await process_frame
 

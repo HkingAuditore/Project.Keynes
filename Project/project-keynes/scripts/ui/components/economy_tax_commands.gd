@@ -260,7 +260,7 @@ static func _clear_override(owner: EconomyWorkspace, kind: String, item_id: Stri
 		if owner._tax_groups != null:
 			owner._tax_groups.refresh_active_headers(owner._page, owner._rows)
 	else:
-		owner._set_status(String(result.get("reason", "税率覆盖清除命令提交失败")))
+		owner._set_status(String(result.get("reason", "无法恢复默认税率")))
 
 
 
@@ -332,7 +332,7 @@ static func _submit_rate(owner: EconomyWorkspace, kind: String, item_id: String,
 					int((card.rates as Dictionary).get(kind, 0)),
 					owner._card_mode(card, kind))
 			owner._refresh_page()
-		owner._set_status(String(result.get("reason", "税率命令提交失败")))
+		owner._set_status(String(result.get("reason", "无法调整税率")))
 
 
 

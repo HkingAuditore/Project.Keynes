@@ -43,11 +43,16 @@ static func _on_object_details_requested(host, request: Dictionary) -> void:
 		host._right_panel.show_family_workspace(payload)
 	else:
 		host._right_panel.show_object_detail(payload)
-		if bool(payload.get("trade_orders_pending", false)) and host.is_inside_tree():
+		if _needs_detail_refresh(payload) and host.is_inside_tree():
 			host.get_tree().create_timer(0.15).timeout.connect(
 				host._refresh_object_detail.bind(true), CONNECT_ONE_SHOT)
 	host.call_deferred("_layout_right_panel")
 
+
+
+static func _needs_detail_refresh(payload: Dictionary) -> bool:
+	return bool(payload.get("trade_orders_pending", false)) \
+		or bool(payload.get("row", {}).get("construction_pending", false))
 
 
 static func _close_object_detail_dialog(host) -> void:
@@ -85,7 +90,7 @@ static func _refresh_object_detail(host, force: bool = false) -> void:
 		host._right_panel.refresh_family_workspace(payload)
 	else:
 		host._right_panel.refresh_object_detail(payload)
-		if bool(payload.get("trade_orders_pending", false)) and host.is_inside_tree():
+		if _needs_detail_refresh(payload) and host.is_inside_tree():
 			host.get_tree().create_timer(0.15).timeout.connect(
 				host._refresh_object_detail.bind(true), CONNECT_ONE_SHOT)
 
@@ -124,6 +129,8 @@ static func set_world_context(host, map: MapData,
 		hex_size: float) -> void:
 	if host._inspector_view_model == null:
 		host._inspector_view_model = CellInspectorViewModel.new()
+	if host._player_controller is PlayerController:
+		host._inspector_view_model.military_available = host._player_controller.panel_access.lock_reason("military").is_empty()
 	host._cancel_inspector_retry()
 	host._map = map
 	host._world_clock = world_clock
@@ -199,7 +206,8 @@ static func _sync_military_map_toolbar(host) -> void:
 		host._cell_hover_view_model.set_military_layers(layers)
 	if host._military_map_toolbar == null:
 		return
-	if layers == null or not layers.has_method("layer_visibility"):
+	if layers == null or not layers.has_method("layer_visibility") or (host._player_controller is PlayerController \
+			and not host._player_controller.panel_access.lock_reason("military").is_empty()):
 		host._military_map_toolbar.set_available(false)
 		return
 	host._military_map_toolbar.set_available(true)
@@ -329,6 +337,8 @@ static func _revision_selection_context(host, revision: Dictionary) -> String:
 	]
 
 static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -> bool:
+	if host._player_controller is PlayerController and not host._player_controller.panel_access.lock_reason("military").is_empty():
+		return false
 	var logistics := kind in ["supply_front", "supply_corps"]
 	if logistics:
 		kind = kind.trim_prefix("supply_")
@@ -365,6 +375,14 @@ static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -
 					return workspace.open_front_command(war, front)
 	if logistics or kind == "corps":
 		return false
+	if kind == "army":
+		var vm = host._military_view_model()
+		if vm != null:
+			for group in vm.snapshot().get("corps", []):
+				if not group.closing and id in group.army_handles:
+					kind = "field"
+					id = group.id
+					break
 	# 从国家事务全屏卷宗点开部队或战线档案时，必须先收起全屏卷宗，
 	# 否则右栏军务档案会被遮在后面，地图也无法交互。
 	if host._country_panel != null and host._country_panel.is_panel_open():
@@ -374,10 +392,17 @@ static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -
 	var payload = host._military_dossier_payload(kind, id, cell)
 	if payload.is_empty() or payload.get("frame_pending", false):
 		return false
+	if host._player_controller.has_method("select_military_corps"):
+		host._player_controller.select_military_corps(id if kind == "field" else 0)
 	# 重选同一支部队保留档案、滚动位置和选点草稿；关闭交给 × / Esc。
 	if host._right_panel.military_dossier_open() \
 			and host._right_panel.military_dossier_identity() == String(payload.get("identity", "")):
-		if kind != "army":
+		if kind == "field" and cell >= 0 and cell != host._military_dossier_context.get("cell", -1):
+			host._military_dossier_context.cell = cell
+			host._right_panel.show_military_dossier(payload)
+			if host._player_controller.has_method("focus_cell"):
+				host._player_controller.call("focus_cell", cell)
+		if kind not in ["army", "field"]:
 			host.close_military_dossier()
 		return true
 	host._player_controller.cancel_military_arm_order()
@@ -386,7 +411,7 @@ static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -
 	host._military_dossier_context = {"kind": kind, "id": id, "cell": cell}
 	host._last_military_dossier_ms = Time.get_ticks_msec()
 	host._military_dossier_pending = false
-	host._right_panel.set_directory_available(kind != "army" and host._selected_cell != null)
+	host._right_panel.set_directory_available(kind not in ["army", "field"] and host._selected_cell != null)
 	# 只开军务档案、没有地块档案时，面板本身也要出现。
 	if not host._right_panel.visible:
 		host._right_panel.visible = true
@@ -428,6 +453,8 @@ static func _military_dossier_payload(host, kind: String, id: int, cell: int = -
 	var vm = host._military_view_model()
 	if vm == null:
 		return {}
+	if kind == "field":
+		return vm.MilitaryDossiers.corps_dossier(vm, id, cell)
 	if kind == "army":
 		var same_cell: Array = []
 		# 行军后同格名录跟随部队当前位置，不继续展示开页时的旧驻地。

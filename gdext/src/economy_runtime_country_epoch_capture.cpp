@@ -135,6 +135,7 @@ bool NativeEconomyRuntime::capture_country_epoch(
              static_cast<size_t>(snapshot.country_count)) ||
         snapshot.country_political_regime_capabilities.size() !=
             static_cast<size_t>(snapshot.country_count) ||
+        snapshot.country_blocks_private_investment.size() != static_cast<size_t>(snapshot.country_count) ||
         snapshot.technology_words != _technology_words) {
         error = "country_snapshot_shape_invalid";
         return false;
@@ -155,6 +156,7 @@ bool NativeEconomyRuntime::capture_country_epoch(
     _epoch_country_handles = std::move(snapshot.country_handles);
     _epoch_country_political_regime_capabilities = std::move(
         snapshot.country_political_regime_capabilities);
+    _epoch_country_blocks_private_investment = std::move(snapshot.country_blocks_private_investment);
     _epoch_country_capital_cells = std::move(snapshot.country_capital_cells);
     _epoch_player_country_slot = country_reads().starting_country_slot();
     _epoch_country_technologies = std::move(snapshot.country_technologies);

@@ -56,6 +56,15 @@ void MilitaryCore::prepare_corps_quotes() {
                  !preview_path(handle, meeting, route, travel)))) unknown = true;
             else days = std::max<int64_t>(days, int64_t(travel) + 1);
         }
+        for (const auto &move : group.transfers) {
+            held[move.unit] += move.heads;
+            if (move.phase != MilitaryTransfer::TRAVELLING) { settling = true; continue; }
+            if (move.cell == meeting) { days = std::max<int64_t>(days, 1); continue; }
+            if (move.path.empty() || move.path.back() != meeting) { unknown = true; continue; }
+            const auto travel = transfer_days(move, slot);
+            if (travel < 0) unknown = true;
+            else days = std::max<int64_t>(days, int64_t(travel) + 1);
+        }
         group.organization = present ? int32_t(cohesion / present) : -1;
         group.supply = present ? int32_t(provision / present) : -1;
         group.morale = present ? int32_t(spirit / present) : -1;
@@ -250,7 +259,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
     auto it = std::lower_bound(_corps.begin(), _corps.end(), cmd.other,
         [](const MilitaryCorps &c, uint64_t id) { return c.id < id; });
     if (cmd.op == MCMD_CORPS_REMOVE) {
-        if (it->armies.empty() && it->incoming.empty()) _corps.erase(it);
+        if (it->armies.empty() && it->incoming.empty() && it->transfers.empty()) _corps.erase(it);
         else {
             it->closing = true;
             it->recalling = false;

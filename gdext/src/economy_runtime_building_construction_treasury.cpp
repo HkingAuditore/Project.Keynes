@@ -4,6 +4,13 @@ namespace pk {
 
 using namespace godot;
 
+bool NativeEconomyRuntime::country_controls_civil_buildings(int32_t cell) const {
+    if (cell < 0 || cell >= static_cast<int32_t>(_epoch_cell_country.size())) return false;
+    const int32_t slot = _epoch_cell_country[cell];
+    return slot >= 0 && slot < static_cast<int32_t>(_epoch_country_political_regime_capabilities.size()) &&
+        (_epoch_country_political_regime_capabilities[slot] & CountryApi::CAP_TREASURY_CONSTRUCTION) != 0;
+}
+
 int32_t NativeEconomyRuntime::treasury_build_owner_signature(
         int32_t cell, int32_t type_id) const {
     if (cell < 0 || cell >= _cell_count.get() || type_id < 0 ||
@@ -85,11 +92,7 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_build_command(
     // Civil treasury-sponsored construction requires CAP_TREASURY_CONSTRUCTION,
     // whereas sovereign defense/military construction remains permitted under
     // laissez-faire or council regimes.
-    if (!cmd.military_construction() &&
-        (country_slot < 0 || country_slot >= static_cast<int32_t>(
-             _epoch_country_political_regime_capabilities.size()) ||
-         (_epoch_country_political_regime_capabilities[static_cast<size_t>(country_slot)] &
-          CountryApi::CAP_TREASURY_CONSTRUCTION) == 0))
+    if (!cmd.military_construction() && !country_controls_civil_buildings(cell))
         return reject("political_regime_lacks_treasury_construction");
     if (!building_available(cell, type_id, true))
         return reject("construction_technology_locked");
@@ -296,9 +299,17 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_demolish_command(
     if (_country_runtime == nullptr ||
         !country_reads().valid_handle(static_cast<int64_t>(cmd.target_handle)))
         return reject("demolish_target_invalid");
-    // Only state lots go through this ingress; an industrial group must use the
-    // ordinary owner-driven COMMAND_DEMOLISH (11) so its cohort keeps paying.
-    if (_building_types[type_id].kind != 3) return reject("demolish_not_state_owned");
+    const bool civil = cmd.civil_demolition();
+    if (civil) {
+        if (_building_types[type_id].kind == 3 || cmd.i64_0 > static_cast<int64_t>(_signatures.size()))
+            return reject("demolish_target_invalid");
+        if (country_reads().country_handle_for_cell(cell) != static_cast<int64_t>(cmd.target_handle))
+            return reject("construction_cell_not_owned");
+        if (!country_controls_civil_buildings(cell))
+            return reject("political_regime_lacks_treasury_construction");
+    } else if (_building_types[type_id].kind != 3) {
+        return reject("demolish_not_state_owned");
+    }
     int32_t military_building = -1;
     int32_t military_slot = -1;
     if (cmd.military_construction()) {
@@ -312,17 +323,19 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_demolish_command(
                 military_building, military_slot))
             return reject(reason, "military");
     }
-    // Ownership and signature are both derived from the catalog, not from the
-    // caller: a state group's owner is the reserved state signature, which is
-    // the only key under which the build ingress could have created it.
-    const int32_t owner_signature = treasury_build_owner_signature(cell, type_id);
+    // State lots use the reserved signature. Civil orders name the published
+    // owner explicitly, including when the owner's last worker has left.
+    const int32_t owner_signature = civil ? static_cast<int32_t>(cmd.i64_0 - 1)
+                                          : treasury_build_owner_signature(cell, type_id);
+    const int64_t count = civil ? 1 : cmd.i64_0;
     if (owner_signature < 0) return reject("demolish_state_owner_unresolved");
     const int32_t group_id = find_building_group(cell, type_id, owner_signature);
-    if (group_id < 0) return reject("demolish_state_building_absent");
+    if (group_id < 0) return reject(civil ? "demolish_owned_count_insufficient" : "demolish_state_building_absent");
     const int64_t before = buildings_store().group_units[group_id];
-    if (before < cmd.i64_0) return reject("demolish_owned_count_insufficient");
-    record_annual_event(cell, AnnualMetric::REMOVED, cmd.i64_0);
-    buildings_store().group_units.write_scalar(group_id, before - cmd.i64_0);
+    if (before < count) return reject("demolish_owned_count_insufficient");
+    record_annual_event(cell, AnnualMetric::REMOVED, count);
+    if (civil) remove_civil_units(group_id, count, false);
+    else buildings_store().group_units.write_scalar(group_id, before - count);
     _building_handle_index_clean = false;
     std::vector<EventLeg> event_legs;
     if (trace_detail_for_cell(cell)) {
@@ -334,7 +347,7 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_demolish_command(
     // the removal is a ledger-apply fact regardless of who ordered it.
     trace_append(EVENT_BUILDING_DEMOLISHED, static_cast<int32_t>(Stage::LEDGER_APPLY),
                  cell, SUBJECT_BUILDING_GROUP, owner_signature, type_id, -1,
-                 cmd.i64_0, before, buildings_store().group_units[group_id],
+                 count, before, buildings_store().group_units[group_id],
                  cmd.sequence, event_legs.empty() ? nullptr : &event_legs);
     _structural_touched_cells.push_back(cell);
     if (cmd.military_construction())
@@ -347,7 +360,7 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_demolish_command(
 godot::Dictionary NativeEconomyRuntime::queue_treasury_sponsored_demolish(
         int64_t country_handle, int32_t cell_idx, int32_t type_id,
         int64_t count, int64_t effective_day, int64_t sequence,
-        bool queue_for_worker, bool military_order) {
+        bool queue_for_worker, bool military_order, int32_t owner_signature) {
     godot::Dictionary out;
     out["effective_day"] = effective_day;
     out["sequence"] = sequence;
@@ -359,7 +372,9 @@ godot::Dictionary NativeEconomyRuntime::queue_treasury_sponsored_demolish(
         out["message"] = godot::String(code);
         return out;
     };
-    if (effective_day < 0 || sequence < 0) return reject("demolish_target_invalid");
+    const bool civil = owner_signature >= 0;
+    if (effective_day < 0 || sequence < 0 || owner_signature < -1 ||
+        (civil && (military_order || count != 1))) return reject("demolish_target_invalid");
     if (!queue_for_worker) {
         if (!_bootstrapped) return reject("economy_not_bootstrapped");
         if (_fatal) return reject("economy_fatal");
@@ -371,7 +386,10 @@ godot::Dictionary NativeEconomyRuntime::queue_treasury_sponsored_demolish(
         if (_country_runtime == nullptr ||
             !country_reads().valid_handle(country_handle))
             return reject("demolish_target_invalid");
-        if (_building_types[type_id].kind != 3) return reject("demolish_not_state_owned");
+        if (civil) {
+            if (_building_types[type_id].kind == 3 || owner_signature >= static_cast<int32_t>(_signatures.size()))
+                return reject("demolish_target_invalid");
+        } else if (_building_types[type_id].kind != 3) return reject("demolish_not_state_owned");
     }
     Command command;
     command.opcode = COMMAND_TREASURY_SPONSORED_DEMOLISH;
@@ -380,8 +398,8 @@ godot::Dictionary NativeEconomyRuntime::queue_treasury_sponsored_demolish(
     command.target_handle = static_cast<uint64_t>(country_handle);
     command.i32_0 = cell_idx;
     command.i32_1 = type_id;
-    command.i64_0 = count;
-    command.i64_1 = military_order ? OWNERSHIP_TREASURY_MILITARY_ORDER
+    command.i64_0 = civil ? static_cast<int64_t>(owner_signature) + 1 : count;
+    command.i64_1 = civil ? OWNERSHIP_CIVIL_DEMOLITION : military_order ? OWNERSHIP_TREASURY_MILITARY_ORDER
                                    : OWNERSHIP_TREASURY_SPONSORED_PRIVATE;
     if (queue_for_worker) {
         enqueue_worker_command(command);

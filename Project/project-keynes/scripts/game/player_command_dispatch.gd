@@ -7,7 +7,7 @@ const CountryCellTaxBatch = preload("res://scripts/country/country_cell_tax_batc
 
 static func request_command(owner: PlayerController, id: StringName, args: Dictionary = {}) -> Dictionary:
 	if not PlayerController.SUPPORTED_COMMANDS.has(id):
-		return owner._complete_command(id, PlayerController._result(false, "unsupported_command", "该正式玩家命令尚未开放。"))
+		return owner._complete_command(id, PlayerController._result(false, "unsupported_command", "暂时无法进行这项操作。"))
 	if id == PlayerController.COMMAND_NARRATIVE_CHOOSE:
 		var checked := owner._validate_command_args(id, args)
 		if not bool(checked.get("ok", false)):
@@ -198,6 +198,13 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 				int(args.get("district_id", 0)),
 				effective_day,
 				sequence)
+		PlayerController.COMMAND_CONSTRUCTION_DEMOLISH:
+			if owner._economy_facade == null or not owner._economy_facade.has_method("treasury_sponsored_demolish"):
+				result = PlayerController._result(false, "runtime_unavailable", "经济系统尚未就绪，请稍后再试。")
+			else:
+				result = owner._economy_facade.treasury_sponsored_demolish(
+					owner._player_country_handle, args.cell_idx, StringName(args.building_id),
+					1, effective_day, sequence, args.owner_signature)
 		PlayerController.COMMAND_CONSTRUCTION_BUILD:
 			if owner._economy_facade == null or not owner._economy_facade.has_method(
 					"treasury_sponsored_build"):
@@ -264,25 +271,23 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 			if PlayerController.MILITARY_COMMANDS.has(id):
 				result = owner._military_component._submit_military_command(owner, id, args, effective_day, sequence)
 			else:
-				result = PlayerController._result(false, "unsupported_command", "该正式玩家命令尚未开放。")
+				result = PlayerController._result(false, "unsupported_command", "暂时无法进行这项操作。")
 	if not result.has("ok"):
 		result["ok"] = false
 	if not result.has("code"):
 		result["code"] = "command_rejected" if not bool(result.get("ok", false)) else "ok"
 	if id == PlayerController.COMMAND_CONSTRUCTION_BUILD and bool(result.get("ok", false)):
 		result["code"] = "queued"
-		result["message"] = "修建命令已排队，将在下一个经济结算边界执行。"
+		result["message"] = ""
 	if id == PlayerController.COMMAND_POLITICAL_REGIME_SET and bool(result.get("ok", false)):
 		result["code"] = String(result.get("code", "queued"))
-		result["message"] = "体制调整已排队。"
+		result["message"] = ""
 	if (id == PlayerController.COMMAND_FAMILY_COLONIZATION_START or \
 			id == PlayerController.COMMAND_FAMILY_COLONIZATION_CANCEL) \
 			and bool(result.get("ok", false)):
 		var queued_code := String(result.get("code", ""))
-		if queued_code == "colonization_queued":
-			result["message"] = "派遣已排队。"
-		elif queued_code == "colonization_cancel_queued":
-			result["message"] = "取消已排队。"
+		if queued_code in ["colonization_queued", "colonization_cancel_queued"]:
+			result["message"] = ""
 	if (id == PlayerController.COMMAND_FAMILY_COLONIZATION_START or \
 			id == PlayerController.COMMAND_FAMILY_COLONIZATION_CANCEL) \
 			and not bool(result.get("ok", false)):
@@ -306,8 +311,8 @@ static func _next_effective_day(owner: PlayerController) -> int:
 static func _colonization_command_message(code: String) -> String:
 	return {
 		"economy_busy_retry": EconomyStatusCopy.BUSY,
-		"colonization_queued": "派遣已排队。",
-		"colonization_cancel_queued": "取消已排队。",
+		"colonization_queued": "",
+		"colonization_cancel_queued": "",
 		"economy_paused": "经济模拟已暂停，无法派遣。",
 		"economy_not_available": "经济系统尚未就绪，请稍后再试。",
 		"colonization_requote_required": "地图、视野或领土已经变化，请重新确认报价。",
@@ -320,8 +325,8 @@ static func _colonization_command_message(code: String) -> String:
 		"colonization_duplicate_target": "本国已有一支开拓队前往该目标。",
 		"colonization_family_cell_capacity": "目标地块的家族数量已达上限。",
 		"colonization_expedition_invalid": "开拓队已结束或已过期。",
-		"colonization_command_invalid": "开拓命令参数不完整。",
-		"colonization_country_snapshot_unavailable": "国家快照尚未就绪，请稍后再试。",
+		"colonization_command_invalid": "请重新选择出发地和目的地。",
+		"colonization_country_snapshot_unavailable": "暂时无法派遣，请稍后再试。",
 	}.get(code, "当前无法执行开拓。")
 
 

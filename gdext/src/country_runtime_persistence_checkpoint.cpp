@@ -143,12 +143,66 @@ bool NativeCountryRuntime::restore_core_checkpoint_in_place(
     _session_epoch = std::max(_session_epoch, checkpoint.session_epoch + 1u);
     if (_generation != checkpoint.generation ||
         _last_committed_day != checkpoint.committed_day ||
-        _submit_order != checkpoint.command_watermark ||
-        compute_state_hash() != checkpoint.business_state_hash) {
+        _submit_order != checkpoint.command_watermark) {
         error = "country_checkpoint_business_state_mismatch";
         return false;
     }
-    return true;
+    const uint64_t normalized = compute_state_hash();
+    if (normalized == checkpoint.business_state_hash) return true;
+
+    // PKCN v18 stored district centers, but CPD2 also hashed the derived map.
+    // Older workers left a released cell in its former district. Verify the
+    // exact historical hash for one such cell without installing the stale map.
+    if (checkpoint.country_schema_version == 18 && _district_topology.valid() &&
+        matches_released_district(normalized, checkpoint.business_state_hash)) {
+        _legacy_district_hash = checkpoint.business_state_hash;
+        _normalized_district_hash = normalized;
+        return true;
+    }
+    error = "country_checkpoint_business_state_mismatch";
+    return false;
+}
+
+bool NativeCountryRuntime::matches_released_district(uint64_t current, uint64_t saved) const {
+    // Walk the common FNV-1a suffix backwards once. At a neutral cell the
+    // prefixes must agree exactly after substituting a neighboring district.
+    // This keeps even a rejected archive linear in the number of cells.
+    const auto undo = [](uint64_t hash, const auto &value) {
+        constexpr uint64_t inverse = 14886173955864302971ULL;
+        static_assert(inverse * FNV_PRIME == 1ULL);
+        const auto *bytes = reinterpret_cast<const uint8_t *>(&value);
+        for (size_t i = sizeof(value); i > 0; --i)
+            hash = (hash * inverse) ^ bytes[i - 1];
+        return hash;
+    };
+    const auto undo_both = [&](const auto &value) {
+        current = undo(current, value);
+        saved = undo(saved, value);
+    };
+    if (!_cell_district_override.empty() || _admin_cash_spent_total != 0) {
+        undo_both(_admin_cash_spent_total);
+        for (auto it = _cell_district_override.rbegin(); it != _cell_district_override.rend(); ++it) {
+            undo_both(it->second);
+            undo_both(it->first);
+        }
+        undo_both(static_cast<uint64_t>(_cell_district_override.size()));
+    }
+    for (size_t i = _cell_district_id.size(); i > 0; --i) {
+        const size_t cell = i - 1;
+        const int32_t district = _cell_district_id[cell];
+        current = undo(current, district);
+        if (district == -1 && _cell_country_slot[cell] == -1 &&
+            (_is_water.empty() || !_is_water[cell])) {
+            for (size_t dir = 0; dir < 6; ++dir) {
+                const int32_t neighbor = _district_topology.neighbors[cell * 6 + dir];
+                if (neighbor < 0 || neighbor >= _cell_count) continue;
+                const int32_t previous = _cell_district_id[neighbor];
+                if (previous > 0 && undo(saved, previous) == current) return true;
+            }
+        }
+        saved = undo(saved, district);
+    }
+    return false;
 }
 bool NativeCountryRuntime::copy_technology_domains(
         std::vector<int32_t> &out) const {

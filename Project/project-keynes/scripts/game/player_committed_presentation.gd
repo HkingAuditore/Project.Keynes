@@ -40,6 +40,9 @@ static func player_confirmation_reason(owner: PlayerController) -> String:
 static func _on_player_confirmation_updated(owner: PlayerController, view: Dictionary) -> void:
 	var suppress := bool(view.get("suppress_event_popups", false))
 	var reason := String(view.get("reason", ""))
+	if reason != "ideology_choice_required" and not owner.panel_access.lock_reason("politics").is_empty() \
+			and owner._ui_manager != null and owner._ui_manager.has_method("sync_panel_access"):
+		owner._ui_manager.sync_panel_access()
 	owner._annual_report_flow.set_popups_suppressed(suppress and reason != "annual_report_confirmation_required")
 	owner._narrative_flow.set_popups_suppressed(suppress)
 	owner._sync_era_reward_offer()
@@ -103,6 +106,8 @@ static func _on_simulation_command_results(owner: PlayerController, results: Arr
 static func _on_simulation_committed(owner: PlayerController, _from_day: int, _to_day: int, _generation: int) -> void:
 	if owner._runtime_host == null or owner._world_clock == null:
 		return
+	owner.panel_access.refresh(owner)
+	owner.clan_guide.on_commit(owner._country_facade)
 	if owner._music_situation != null:
 		owner._music_situation.refresh_global_from_commit()
 	owner._sync_era_reward_offer()
@@ -137,6 +142,7 @@ static func _on_construction_command_settled(owner: PlayerController, result: Di
 static func _on_family_colonization_settled(owner: PlayerController, result: Dictionary) -> void:
 	if int(result.get("country_handle", 0)) != owner._player_country_handle:
 		return
+	owner.panel_access.observe_receipt(owner._player_country_handle, result)
 	var command_id := PlayerController.COMMAND_FAMILY_COLONIZATION_CANCEL \
 		if String(result.get("code", "")) == "CANCELLED_RETURNING" \
 		else PlayerController.COMMAND_FAMILY_COLONIZATION_START

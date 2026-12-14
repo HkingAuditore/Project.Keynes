@@ -8,12 +8,15 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     struct Coverage { int64_t heads = 0; int32_t groups = 0; };
     std::unordered_map<uint64_t, Coverage> coverage;
     PackedInt64Array ids, fronts, heads, quotas, members;
-    PackedInt32Array cells, offsets, activity, supply, organization;
+    PackedInt32Array cells, offsets, activity, supply, organization, morale;
+    Dictionary routes_by_member, scouting_areas, scouting_targets;
     PackedStringArray names;
+    PackedInt64Array member_heads;
+    PackedInt32Array member_tasks;
     offsets.push_back(0);
     for (const auto &group : core._corps) {
         if (group.country != country || group.closing || group.is_template) continue;
-        int64_t total = 0, target = 0, strength = 0, provisions = 0, cohesion = 0;
+        int64_t total = 0, target = 0, strength = 0, provisions = 0, cohesion = 0, spirits = 0;
         int32_t anchor = -1;
         for (size_t k = 1; k < group.quotas.size(); k += 2) target += group.quotas[k];
         for (auto handle : group.armies) {
@@ -22,6 +25,29 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
             const int64_t count = armies.cached_headcount[row];
             if (count <= 0) continue;
             members.push_back(int64_t(handle));
+            member_heads.push_back(count);
+            const bool scouting = core.exploration_is_live_for_army(row);
+            member_tasks.push_back(scouting ? int(MILITARY_MISSION_EXPLORE) : int(armies.mission[row]));
+            spirits += count * armies.morale_q16[row];
+            if (armies.path_cursor[row] < armies.path_len[row]) {
+                PackedInt32Array path;
+                for (int k = armies.path_cursor[row]; k < armies.path_len[row]; ++k) {
+                    const auto offset = armies.path_offset[row] + k;
+                    if (offset < 0 || size_t(offset) >= core._path_cells.size()) break;
+                    path.push_back(core._path_cells[size_t(offset)]);
+                }
+                routes_by_member[int64_t(handle)] = path;
+            }
+            if (scouting) {
+                const auto *task = core.exploration_task_for_army(row);
+                if (task) {
+                    PackedInt32Array area;
+                    for (int k = 0; k < task->selected_count; ++k) area.push_back(task->selected_cells[size_t(k)]);
+                    scouting_areas[int64_t(handle)] = area;
+                    if (task->focus_index >= 0 && task->focus_index < task->selected_count)
+                        scouting_targets[int64_t(handle)] = task->selected_cells[size_t(task->focus_index)];
+                }
+            }
             total += count;
             provisions += count * armies.supply_ratio_q16[row];
             cohesion += count * armies.organization_q16[row];
@@ -46,6 +72,7 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
         quotas.push_back(target);
         activity.push_back(int32_t(group.activity));
         supply.push_back(total ? int32_t(provisions / total) : -1);
+        morale.push_back(total ? int32_t(spirits / total) : -1);
         organization.push_back(total ? int32_t(cohesion / total) : -1);
         offsets.push_back(int32_t(members.size()));
     }
@@ -61,6 +88,12 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     groups["organization_q16"] = organization;
     groups["offsets"] = offsets;
     groups["members"] = members;
+    groups["member_heads"] = member_heads;
+    groups["member_tasks"] = member_tasks;
+    groups["morale_q16"] = morale;
+    groups["routes"] = routes_by_member;
+    groups["scouting_areas"] = scouting_areas;
+    groups["scouting_targets"] = scouting_targets;
     PackedInt64Array line_ids, deployed, needs, gaps, daily, fulfilled;
     PackedInt32Array focus, staff_alert, supply_alert;
     PackedInt32Array wars, edges, orders, objectives, assigned, priorities;

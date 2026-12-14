@@ -69,94 +69,7 @@ bool read_index_continuation(Reader &r, MilitaryCore &c) {
 
 namespace {
 
-bool read_corps(Reader &r, MilitaryCore &tmp) {
-    if (r.u32() != kCorpsSchema) return false;
-    tmp._next_corps_id = r.u64();
-    const uint32_t count = r.u32();
-    if (!tmp._next_corps_id || tmp._next_corps_id > INT64_MAX || count > 65536 ||
-        count > r.section_remaining() / 47) return false;
-    std::vector<uint8_t> assigned(tmp._armies.active.size(), 0);
-    uint64_t last = 0;
-    for (uint32_t i = 0; i < count; ++i) {
-        MilitaryCorps row;
-        row.id = r.u64(); row.country = r.u64(); row.front = r.u64();
-        row.is_template = r.u8(); row.priority = r.u8();
-        const int32_t owner = tmp.country_slot_for_handle(row.country);
-        if (row.id <= last || row.id >= tmp._next_corps_id || owner < 0 ||
-            row.is_template > 1 || row.priority > 2 || (row.is_template && row.front)) return false;
-        last = row.id;
-        const auto chars = r.u32();
-        if (chars > 48) return false;
-        for (uint32_t n = 0; n < chars; ++n) {
-            const int32_t c = r.i32();
-            if (c < 32 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return false;
-            row.name.push_back(c);
-        }
-        const auto quotas = r.u32();
-        if (quotas % 2 || quotas > 2 * tmp._catalog.units.size()) return false;
-        int32_t previous = -1;
-        for (uint32_t n = 0; n < quotas; n += 2) {
-            const int32_t unit = r.i32(), heads = r.i32();
-            if (unit <= previous || size_t(unit) >= tmp._catalog.units.size() || heads <= 0) return false;
-            row.quotas.push_back(unit); row.quotas.push_back(heads);
-            previous = unit;
-        }
-        for (auto *list : {&row.armies, &row.incoming}) {
-            const auto members = r.u32();
-            if (members > assigned.size() || (row.is_template && members)) return false;
-            for (uint32_t n = 0; n < members; ++n) {
-                const uint64_t handle = r.u64();
-                int32_t slot = -1;
-                if (!tmp.resolve_army(handle, slot) || assigned[slot] ||
-                    tmp._armies.owner_slot[slot] != owner) return false;
-                assigned[slot] = 1;
-                list->push_back(handle);
-            }
-        }
-        const auto closing = r.u8();
-        const auto recalling = r.u8(), activity = r.u8();
-        if (recalling > 1 || activity > CORPS_HOME_UNAVAILABLE || (row.is_template && activity) ||
-            (recalling && (closing || row.front || row.is_template))) return false;
-        row.recalling = recalling != 0;
-        row.activity = CorpsActivity(activity);
-        row.resume_q16 = r.i32();
-        if (row.resume_q16 != 0 && row.resume_q16 != MILITARY_Q16 / 4 && row.resume_q16 != MILITARY_Q16 * 3 / 4)
-            return false;
-        bool blocked = false;
-        for (auto &factor : row.blocked_q16) {
-            factor = r.i32();
-            if (factor < -1 || factor >= row.resume_q16) return false;
-            blocked |= factor >= 0;
-        }
-        if (blocked != (row.resume_q16 != 0) || (row.is_template && blocked) ||
-            (row.activity == CORPS_RECOVERING && !blocked)) return false;
-        const auto samples = r.u32();
-        if (samples > 30 || (row.is_template && samples)) return false;
-        for (uint32_t n = 0; n < samples; ++n) {
-            MilitaryCorps::Day entry{r.i64(), r.i64(), r.i64(), r.i64()};
-            if (!r.ok() || entry.day < 0 || entry.day > tmp._last_day || tmp._last_day - entry.day >= 30 ||
-                (n && entry.day <= row.history.back().day) || entry.joined < 0 || entry.lost < 0 ||
-                entry.payroll < 0 || (!entry.joined && !entry.lost && !entry.payroll)) return false;
-            row.history.push_back(entry);
-        }
-        const auto returning = r.u32();
-        if (closing > 1 || (closing && (row.is_template || !row.quotas.empty() || row.front)) ||
-            returning > row.armies.size() + row.incoming.size()) return false;
-        row.closing = closing != 0;
-        for (uint32_t n = 0; n < returning; ++n) {
-            MilitaryCorpsReturn move{r.u64(), r.i32(), r.i64()};
-            int32_t slot = -1;
-            if (!tmp.resolve_army(move.army, slot) || assigned[slot] != 1 || move.count <= 0 ||
-                move.cell != tmp._armies.cell[slot] || tmp.army_lane_pending(slot) ||
-                (std::find(row.armies.begin(), row.armies.end(), move.army) == row.armies.end() &&
-                 std::find(row.incoming.begin(), row.incoming.end(), move.army) == row.incoming.end())) return false;
-            assigned[slot] = 2;
-            row.returns.push_back(move);
-        }
-        tmp._corps.push_back(std::move(row));
-    }
-    return r.ok();
-}
+#include "military_core_save_section_corps.inc"
 
 bool read_fronts(Reader &r, MilitaryCore &tmp) {
     tmp._next_front_id = r.u64();
@@ -273,6 +186,7 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
     bool saw_end = false;
     bool saw_index_continuation = false;
     bool saw_exploration = false;
+    bool legacy_corps = false;
     while (r.ok()) {
         const uint16_t id = (uint16_t)r.open_section();
         if (!r.ok()) break;
@@ -383,7 +297,7 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
                 saw_index_continuation = true;
                 break;
             case kSection_Corps:
-                if (!read_corps(r, tmp)) { error = "pkmi_corps_invalid"; return false; }
+                if (!read_corps(r, tmp, legacy_corps)) { error = "pkmi_corps_invalid"; return false; }
                 break;
             case kSection_End:
                 saw_end = true;
@@ -400,6 +314,10 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
     if (!r.ok()) {
         error = "pkmi_truncated";
         return false;
+    }
+    for (auto &cmd : tmp._pending) if (cmd.op == MCMD_CORPS_EXPLORE) {
+        if (legacy_corps && cmd.count > 0) cmd.count = 0;
+        else if (cmd.count != 0 || legacy_corps) { error = "pkmi_bad_corps_order"; return false; }
     }
     if (!saw_exploration) {
         error = "pkmi_exploration_section_missing";

@@ -161,7 +161,7 @@ static func build_military_spending_model(owner: CountryViewModel, country_handl
 		facade = owner._generator.get_military_facade()
 	var section := {
 		"available": false,
-		"reason": "军事机构尚未接通，军费账目暂不可读。",
+		"reason": "暂无军费账目。",
 		"facade": facade,
 		"country_handle": country_handle,
 	}

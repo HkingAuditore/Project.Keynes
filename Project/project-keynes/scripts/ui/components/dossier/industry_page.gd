@@ -310,7 +310,7 @@ func _set_business_tax(target_bp: int, clear_override: bool) -> void:
 	var res := InlinePolicy.submit_item_tax(_player_controller, _last_vm, "business",
 		stable_id, target_bp, clear_override, _pending_tax)
 	if bool(res.get("ok", false)):
-		_show_feedback("已提交%s营业税调整，次日生效。" % String(_selected_row.get("name", "")), false)
+		_show_feedback("", false)
 		_refresh_inline_policy(_selected_row)
 	else:
 		_show_feedback("无法调整营业税：%s" % String(res.get("reason", "条件不满足")), true)
@@ -335,16 +335,14 @@ func _on_ignite_build_pressed() -> void:
 	var stable_id := String(_selected_row.get("stable_id", ""))
 	if _armed_build_type == type_id and _armed_build_cell >= 0 and not stable_id.is_empty():
 		var target_cell := _armed_build_cell
-		var target_name := _armed_build_name
 		_disarm_build(false)
 		var res: Dictionary = _player_controller.request_command(
 			PlayerController.COMMAND_CONSTRUCTION_BUILD,
 			{"cell": target_cell, "building_id": StringName(stable_id)})
 		if bool(res.get("ok", false)):
-			_show_feedback("已下令于 %s 国库出资营造 %s，次日结算。" % [
-				target_name, String(_selected_row.get("name", ""))], false)
+			_show_feedback("", false)
 		else:
-			_show_feedback("营造未提交：%s" % String(res.get("message", res.get("reason", "条件不满足"))), true)
+			_show_feedback("无法建造：%s" % String(res.get("message", res.get("reason", "条件不满足"))), true)
 		_refresh_inline_policy(_selected_row)
 		return
 	var eval := InlinePolicy.evaluate_construction_sites(_last_vm, type_id)

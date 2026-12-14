@@ -150,7 +150,8 @@ func _sync_board_presentation() -> void:
 
 func set_military_toolbar(toolbar: Control) -> void:
 	_military_toolbar = toolbar
-
+	if toolbar != null and toolbar.has_method("attach_mode_menu"):
+		toolbar.call("attach_mode_menu", _primary_box)
 
 func _uses_mobile_drawer() -> bool:
 	if not is_inside_tree():
@@ -262,6 +263,10 @@ func _on_mobile_drawer_selected(item_id: StringName, item: Dictionary) -> void:
 		return
 	if item_id == &"__cat_bio__":
 		call_deferred("_open_mobile_layer_drawer", Category.BIOLOGY)
+		return
+	if item.has("military_mode_index") and is_instance_valid(_military_toolbar):
+		if _military_toolbar.has_method("_choose_mode"):
+			_military_toolbar.call("_choose_mode", int(item["military_mode_index"]))
 		return
 	if item.has("military_layer_id") and is_instance_valid(_military_toolbar):
 		var lid: StringName = item["military_layer_id"]

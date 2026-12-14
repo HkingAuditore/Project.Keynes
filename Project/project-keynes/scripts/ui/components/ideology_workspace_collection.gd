@@ -123,10 +123,18 @@ static func _locked_captions(host, kind: int) -> PackedStringArray:
 
 
 
-static func _rebuild_collection(host, known: PackedInt32Array) -> void:
-	for child in host._state.collection.get_children():
-		host._state.collection.remove_child(child)
+static func retire_rows(container: Container) -> void:
+	# 触屏松开事件仍会按实例 ID 查找按下时的控件，帧末释放前须留在树内。
+	for child in container.get_children():
+		if child.is_queued_for_deletion():
+			continue
+		child.hide()
+		child.process_mode = Node.PROCESS_MODE_DISABLED
 		child.queue_free()
+
+
+static func _rebuild_collection(host, known: PackedInt32Array) -> void:
+	retire_rows(host._state.collection)
 	host._collection_entries.clear()
 	var ids: Array[int] = []
 	for value in known:
@@ -135,8 +143,10 @@ static func _rebuild_collection(host, known: PackedInt32Array) -> void:
 			ids.append(int(value))
 	if host._sort_mode != 0:
 		ids.sort_custom(host._sort_less)
-	for ideology_id in ids:
-		host._state.collection.add_child(host._make_collection_entry(ideology_id))
+	for index in ids.size():
+		var entry = host._make_collection_entry(ids[index])
+		host._state.collection.add_child(entry)
+		host._state.collection.move_child(entry, index)
 	host._apply_collection_columns()
 	host._update_collection_metrics(ids.size())
 
@@ -156,7 +166,7 @@ static func _apply_collection_columns(host) -> void:
 	var available = maxf(1.0, host._scroll.size.x - 16.0)
 	var columns = maxi(1, int(floorf((available + 12.0) / 372.0)))
 	var width = floorf((available - (columns - 1) * 12.0) / columns)
-	for child in host._state.collection.get_children():
+	for child in host._collection_entries.values():
 		var entry = child as Control
 		entry.custom_minimum_size.x = width
 		entry.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

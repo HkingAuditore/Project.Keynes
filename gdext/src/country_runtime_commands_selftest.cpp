@@ -32,6 +32,43 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
         error = "country_protocol_test_country_missing";
         return false;
     }
+    // Two-cell protocol fixture: reproduce a v18 worker release next to the
+    // capital, including the old CPD2 identity used by the economy section.
+    if (_cell_count == 2 && _countries.territory_count[slot] == 2) {
+        NativeCountryRuntime legacy(*this);
+        const int32_t capital = _countries.capital_cell[slot];
+        const int32_t released = 1 - capital;
+        PackedInt32Array neighbors;
+        neighbors.resize(12);
+        neighbors.fill(-1);
+        neighbors.set(0, 1);
+        neighbors.set(6, 0);
+        PackedByteArray zeros;
+        zeros.resize(2);
+        zeros.fill(0);
+        legacy._cell_country_slot[released] = NEUTRAL_SLOT;
+        legacy.rebuild_cell_csr();
+        legacy.capture_district_topology(neighbors, zeros, zeros, zeros, zeros);
+        const uint64_t clean_hash = legacy.compute_state_hash();
+        legacy._cell_district_id[released] = legacy._cell_district_id[capital];
+        CountryCoreCheckpoint old;
+        if (!legacy.capture_core_checkpoint(old, error) || old.business_state_hash == clean_hash ||
+            !legacy.restore_core_checkpoint(old, error) || legacy._cell_district_id[released] != -1 ||
+            legacy.compute_state_hash() != clean_hash ||
+            !legacy.read_view().matches_migrated_checkpoint(old.business_state_hash) ||
+            legacy.read_view().matches_migrated_checkpoint(old.business_state_hash ^ 1u)) {
+            error = "country_protocol_legacy_release_restore";
+            return false;
+        }
+        old.business_state_hash ^= 1u;
+        std::string refused;
+        if (legacy.restore_core_checkpoint(old, refused) ||
+            refused != "country_checkpoint_business_state_mismatch" ||
+            legacy.compute_state_hash() != clean_hash) {
+            error = "country_protocol_legacy_release_invalid_hash_accepted";
+            return false;
+        }
+    }
     {
         // Military opcodes run on a detached copy so the live authority,
         // peers and Host are never touched by the annex probe.
@@ -401,6 +438,20 @@ bool NativeCountryRuntime::military_opcode_self_test(std::string &error) {
     worker_annex.target_handle = handle_b;
     worker_annex.cell = annex.cell;
     worker_annex.aux = annex.aux;
+    {
+        auto released = worker;
+        auto release = worker_cede;
+        release.target_handle = 0;
+        RuntimeCountryPodPlan release_plan;
+        released.cell_district_id.resize(released.cell_count, -1);
+        released.cell_district_id[spawn_cell] = 1;
+        if (!country_core_apply_command(released, worker_catalog, release, release_plan, error) ||
+            released.cell_country_slot[spawn_cell] != -1 ||
+            released.cell_district_id[spawn_cell] != -1) {
+            error = "country_worker_neutral_cell_kept_district";
+            return false;
+        }
+    }
     {
         auto scratch = worker;
         RuntimeCountryPodPlan partial;

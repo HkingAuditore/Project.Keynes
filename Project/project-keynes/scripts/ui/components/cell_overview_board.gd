@@ -103,7 +103,7 @@ func _draw_district(y: float) -> float:
 			UITokens.DOSSIER_INK, "sans_strong", HORIZONTAL_ALIGNMENT_CENTER, move_w)
 		right_edge = _capital_btn_rect.position.x - 8.0
 	elif _capital_sent:
-		var sent_label := "已提交"
+		var sent_label := "待迁都"
 		var sent_w := _text_width(sent_label, 12, "sans_strong") + 14.0
 		_capital_btn_rect = Rect2()
 		_text(Vector2(right_edge - sent_w, y + 15.0), sent_label, 12,

@@ -5,6 +5,23 @@ extends RefCounted
 const MaintenancePresentation = preload("res://scripts/ui/military_maintenance_presentation.gd")
 
 
+static func is_stackable(role_id: String, role: int) -> bool:
+	return role_id == "barracks" or role >= 3
+
+
+static func schedule_full(host, snapshot: Dictionary) -> bool:
+	var slots = snapshot.get("construction_buildings")
+	if not slots is PackedInt32Array or slots.is_empty() or slots.has(-1):
+		return false
+	var days = snapshot.get("construction_done_days")
+	if days is PackedInt32Array:
+		var today: int = host._Geography_delegate._current_sample_day(host)
+		for end_day in days:
+			if end_day >= 0 and end_day <= today:
+				return false
+	return true
+
+
 static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictionary,
 		catalog_rows: Array, researched: PackedStringArray, gate_known: bool,
 		can_build: bool, facade = null, cell_idx: int = -1,
@@ -22,7 +39,7 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 	var count = 0
 	var current_tier = -1
 	var known_tiers = true
-	var stackable: bool = role_id == "barracks" or role >= 3
+	var stackable := is_stackable(role_id, role)
 	if role >= 3:
 		for entry in role_rows:
 			var built_count := int(maintenance_by_index.get(entry.index, {}).get("units", 0))
@@ -56,11 +73,11 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 	var target = -1
 	var action = "unavailable"
 	var action_label = ""
-	# 主键语义恒定：只有 host.build / upgrade / rebuild 会占用它，拆除单独一条通道。# 主键语义恒定：只有 build / upgrade / rebuild 会占用它，拆除单独一条通道。
+	# 主键语义恒定：只有 build / upgrade / rebuild 会占用它，拆除单独一条通道。
 	# 这样「右下角那个键」永远代表在这格里增加建筑，不会某一刻变成会毁掉已有建筑的键。
 	var primary_action = "none"
 	var can_demolish = false
-	if pending_index >= 0:
+	if pending_index >= 0 and not stackable:
 		display_row = catalog_rows[pending_index]
 		target = pending_index
 		action = "building"
@@ -119,13 +136,15 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 	var icon: StringName = IconCatalog.military_building_semantic(
 		String(display_row.get("id", "")), role_id,
 		int(display_row.get("tier", current_tier)))
-	# 成本只对「真正会新建一座」的行有意义：在建与锁定态没有可下单目标，
-	# 传 -1 让成本函数返回空档，行内就不会显示一份不会兑现的报价。
+	# 仅为可新增的建筑报价。可叠加建筑施工期间仍可使用其余施工位。
 	var cost = host._Military_delegate._empty_state_building_cost(host)
 	if primary_action in ["build", "upgrade", "rebuild"] and target >= 0:
 		cost = host._Military_delegate._state_building_cost(host, facade, target, display_row,
 			host._country_cash(), cell_idx, {}, {},
 			current.row if not current.is_empty() else display_row, count)
+		if schedule_full(host, snapshot):
+			cost["blocked"] = true
+			cost["reason_text"] = "施工位已满"
 	# 缺料/缺钱时按需求把主键置为不可用，但成本信息本身继续留在行里。
 	if bool(cost.get("blocked", false)):
 		primary_action = "none"
@@ -187,7 +206,7 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 			"name": String(built.get("name", label)),
 			"icon": IconCatalog.military_building_semantic(String(built.get("id", "")), role_id, current_tier),
 			"role_label": label, "tier": current_tier, "status_text": "拆除",
-			"reason_text": "拆除后不退还建材",
+			"reason_text": "再次点击确认，随后每点一次拆一栋。拆除不返还建材。" if stackable else "拆除后不退还建材",
 		}
 	# 实物维护不是「成本」而是「这座建筑现在被养得怎么样」：单独一行，附在提示卡尾部。
 	# 没有维护行（未接通 / 未建成）时整行为空，提示卡与本改动前逐字一致。
@@ -197,6 +216,7 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 			else "%s\n%s" % [tooltip, maintenance_line]
 	return {
 		"role": role_id,
+		"stackable": stackable,
 		"label": label,
 		"icon": String(icon),
 		"name": display_name,
@@ -217,7 +237,7 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 		# 全量建材明细：行内文本会截断成「等 N 项」，提示卡与测试都要看这一份。
 		"materials_detail": cost.get("materials", []),
 		"upkeep_text": String(cost.get("upkeep_text", "")),
-		"cost_days_text": String(cost.get("days_text", "")),
+		"cost_days_text": "在建 · 剩 %d 日" % pending_days if pending_index >= 0 else String(cost.get("days_text", "")),
 		"cost_cash_text": String(cost.get("cash_text", "")),
 		"cost_reason": String(cost.get("reason_text", "")),
 		"tooltip": tooltip,

@@ -21,6 +21,7 @@ class ControllerStub:
 
 class HostStub:
 	signal annual_report_ready(id: int)
+	var country := "河湾共同体"
 	var ready := true
 	var refuse := false
 	var marked := 0
@@ -29,6 +30,8 @@ class HostStub:
 	func annual_report_snapshot(id: int) -> Dictionary:
 		var report := Fixture.fixture()
 		report["id"] = id
+		report.year = id - 1
+		report.country_name = country
 		return report
 	func annual_report_history(_offset: int, _limit: int) -> Dictionary: return {"reports": [{"id": 1, "year": 0, "grade": "S"}]}
 	func annual_report_catalogs() -> Dictionary: return {}
@@ -45,12 +48,14 @@ class UiStub:
 	signal annual_report_closed(id: int)
 	signal annual_report_selected(id: int)
 	signal annual_history_page_requested(offset: int)
+	var current := {}
 	var opened := 0
 	var open := false
 	var available := true
 	var fail_next_open := false
 	func can_open_annual_report() -> bool: return available
 	func show_annual_report(_model: Dictionary, _ceremonial: bool) -> void:
+		current = _model
 		opened += 1
 		if fail_next_open:
 			available = false
@@ -96,7 +101,7 @@ func _run() -> void:
 	date.pressed.emit()
 	_expect("date opens chronicle intent once", clicked[0] == 1)
 	_expect("date tooltip explains annual history",
-		date.tooltip_text == "查阅历年发展报告")
+		date.tooltip_text == "查阅历年政府工作报告")
 	var bar = load("res://scenes/ui/country_action_bar.tscn").instantiate()
 	root.add_child(bar)
 	_expect("bottom affairs has five original entries", bar.get("_buttons").size() == 5 and not bar.get("_buttons").has("annual"))
@@ -254,7 +259,7 @@ func _run() -> void:
 		var section: AnnualSection = cover_reader.sections()[section_index]
 		var emblem := section.find_child("ChapterEmblem", true, false)
 		_expect("chapter %d carries its generated emblem" % (section_index + 1),
-			emblem != null and emblem.atlas != null and emblem.index == section_index)
+			emblem != null and emblem.atlas != null and emblem.index == [0, 7, 0, 1, 2, 3, 4, 5, 6, 7, 8][section_index])
 	# 切片契约：每一格只许切自己那九分之一，格边长由纹理宽度推出。
 	# 2026-11-17 图集从 1536 降到 1152（每格 384）后，写死 512 的切图把右邻的麦穗
 	# 和下邻的尖顶一起画进了章首徽记 —— 画面上像一枚被撕坏的图标。
@@ -300,7 +305,7 @@ func _run() -> void:
 	var jump_delta: float = absf(sections[6].position.y - AnnualReportTokens.RUNNING_HEAD_HEIGHT - float(workspace.get("_scroll").scroll_vertical))
 	_expect("chapter six is scrolled into place",
 		reader.current_chapter() == 6 and jump_delta <= 12.0
-		and workspace.get("_body").get_child_count() == 20
+		and workspace.get("_body").get_child_count() == 24
 		and workspace.get("_paper_layer").visible)
 	# 纸是实物：它跟着滚动位移一起走，不是钉在视口上的背景板。
 	# 位移量必须与 scroll_vertical 一分不差，否则纸会"滑"在正文下面。
@@ -326,6 +331,7 @@ func _run() -> void:
 		foot_gap > AnnualReportTokens.FOOTER_HEIGHT
 		and absf(reader.sheet_bottom() - (viewport.y - foot_gap)) <= 1.5
 		and paper_layer.position.y + paper_layer.size.y <= viewport.y + 1.0)
+	_check_polish(workspace)
 	var clock := ClockStub.new()
 	var host := HostStub.new()
 	var controller := ControllerStub.new()
@@ -467,3 +473,54 @@ func _check_failed_open() -> void:
 	failed_open_ui.annual_report_closed.emit(1)
 	_expect("closing the reopened report acknowledges the executor stop",
 		failed_open_host.marked_ids == [1])
+
+
+class DelayedClient:
+	var callbacks := []
+	var replies := []
+	var active := true
+	func can_polish_annual_report() -> bool:
+		return active
+	func request_text(messages: Array, _routing: Dictionary, _temperature: float, _timeout: float, done: Callable) -> void:
+		callbacks.append(done)
+		replies.append(messages[1].content.replace("年末全国总人口", "全国年末总人口"))
+
+
+func _check_polish(workspace: Control) -> void:
+	var Scribe = preload("res://scripts/annual/annual_chronicle_scribe.gd")
+	var host := HostStub.new()
+	host.country = "测试年报%d" % Time.get_ticks_usec()
+	var ui := UiStub.new()
+	var flow := Flow.new()
+	flow.configure(ControllerStub.new(), host, ui)
+	var client := DelayedClient.new()
+	var scribe = Scribe.new()
+	scribe.configure(client)
+	scribe.finished.connect(flow._on_polished)
+	flow._scribe = scribe
+	flow.request_history()
+	_expect("history waits for polish without draft", ui.current.get("waiting", false) and not ui.current.has("full_text"))
+	workspace.present(ui.current, false)
+	_expect("waiting page has one chapter", workspace.reader().total_chapters() == 1)
+	ui.annual_report_selected.emit(1)
+	_expect("pending request shared", client.callbacks.size() == 1)
+	var path: String = Scribe.CACHE_DIR.path_join(flow._waiting_key + ".json")
+	ui.annual_report_selected.emit(2)
+	client.callbacks[0].call({"ok":true, "text":client.replies[0]})
+	_expect("late result does not replace another year", ui.current.id == 2 and ui.current.waiting)
+	client.callbacks[1].call({"ok":false, "code":"timeout"})
+	_expect("timeout shows draft", ui.current.full_text.contains("年末全国总人口"))
+	scribe._memory.clear()
+	ui.annual_report_selected.emit(1)
+	_expect("cached history and copy share polished body", client.callbacks.size() == 2 and ui.current.full_text.contains("全国年末总人口") and ui.current.chapters[0].details[1].contains("全国年末总人口"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	client.active = false
+	ui.annual_report_selected.emit(1)
+	_expect("disabled AI skips cached wording", ui.current.full_text.contains("年末全国总人口") and client.callbacks.size() == 2)
+	client.active = true
+	ui.annual_report_selected.emit(3)
+	ui.annual_report_closed.emit(3)
+	var count := ui.opened
+	client.callbacks[2].call({"ok":true, "text":"{}"})
+	_expect("closed report stays closed", ui.opened == count and not flow.is_open())
+	scribe.free()

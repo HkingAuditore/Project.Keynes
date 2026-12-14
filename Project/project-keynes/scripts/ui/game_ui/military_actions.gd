@@ -16,38 +16,17 @@ static func _on_military_state_building_requested(host, request: Dictionary) -> 
 	if not ok and host._right_panel != null \
 			and host._right_panel.has_method("release_military_ledger_busy"):
 		host._right_panel.release_military_ledger_busy()
-	# 回执先写在地块档案那一行上（成功=已排队，失败=被拒的理由）；营造反馈条
-	# 只在营造窗口打开时可见，不能当作这一页的回音。
+	# 地块档案与营造目录都要显示失败原因。
 	if host._right_panel != null and host._right_panel.has_method("set_military_ledger_feedback"):
 		host._right_panel.set_military_ledger_feedback(message, ok)
 	if host._right_panel != null and host._right_panel.has_method("set_construction_feedback"):
-		host._right_panel.set_construction_feedback(message, ok)
+		host._right_panel.set_construction_feedback(message, ok, String(request.get("building_id", "")))
 
 
-## 独立探路仅由后台从和平驻地调出一人。
-static func _on_military_army_create_requested(host, request: Dictionary) -> void:
-	if host._player_controller == null:
-		if host._right_panel != null:
-			host._right_panel.set_military_army_feedback("玩家控制器尚未就绪。", false)
-			host._right_panel.release_military_ledger_busy()
-		return
-	var result: Dictionary = host._player_controller.request_command(
-		host.PlayerControllerScript.COMMAND_MILITARY_SCOUT_CREATE, {
-			"cell": int(request.get("cell", -1)),
-		})
-	var ok := bool(result.get("ok", false))
-	var message := String(result.get("message", "")).strip_edges()
-	if ok and ("排队" in message or "结算" in message):
-		message = ""
-	if not ok and message.is_empty():
-		message = "无法派出探路队"
-	if not ok and host._right_panel != null \
-			and host._right_panel.has_method("release_military_ledger_busy"):
-		host._right_panel.release_military_ledger_busy()
-	if host._right_panel != null and host._right_panel.has_method("set_military_army_feedback"):
-		host._right_panel.set_military_army_feedback(message, ok)
-	if ok:
-		host._mark_country_panel_dirty(host.COUNTRY_DIRTY_MILITARY, "army_create")
+static func _on_military_corps_roster_requested(host, _request: Dictionary) -> void:
+	host.open_country_section("military")
+	if host._country_panel != null:
+		host._country_panel._military_workspace.select_chapter("corps")
 
 
 static func _on_military_dossier_action_requested(host, action: StringName, payload: Dictionary) -> void:
@@ -64,30 +43,61 @@ static func _on_military_dossier_action_requested(host, action: StringName, payl
 	if handle <= 0:
 		return
 	var result: Dictionary = {}
+	var corps := int(payload.get("corps_id", 0))
+	if corps > 0 and action in [&"manage", &"deploy", &"switch"]:
+		if action == &"switch":
+			host.open_military_dossier("field", payload.other)
+			return
+		host.close_military_dossier()
+		if host.open_military_dossier("corps", corps) and action == &"deploy":
+			host._country_panel._military_workspace._deploy_corps(corps)
+		return
+	if corps > 0 and action in [&"move", &"explore"]:
+		result = host._player_controller.begin_corps_order(corps, String(action))
+	elif corps > 0 and action in [&"area", &"stop", &"split", &"merge"]:
+		host._player_controller.cancel_military_arm_order()
+		var verb := "hold" if action == &"area" else String(action)
+		var args := {"corps_id": corps}
+		if payload.has("count"):
+			args.count = payload.count
+		result = host._player_controller.request_command(StringName("military.corps." + verb), args)
+	else:
+		result = _order_action(host, action, payload, handle)
+		if result.is_empty():
+			return
+	_show_result(host, result)
+
+
+static func _order_action(host, action: StringName, payload: Dictionary, handle: int) -> Dictionary:
+	var result: Dictionary
 	match action:
 		&"explore":
 			var default_radius := int(payload.get("radius", 2))
 			result = host._player_controller.begin_military_arm_order(handle, String(action), default_radius)
 		&"cancel_order":
 			host._player_controller.cancel_military_arm_order()
-			return
+			return {}
 		&"confirm_order":
 			result = host._player_controller.confirm_military_arm_order()
 		&"radius":
 			host._player_controller.set_military_arm_order_radius(int(payload.get("radius", 1)))
-			return
+			return {}
 		&"stop", &"station":
 			host._player_controller.cancel_military_arm_order()
 			var command := &"military.army.stop" if action == &"stop" else &"military.army.station"
 			result = host._player_controller.request_command(command, {"army": handle})
 		_:
-			return
+			return {}
+	return result
+
+
+static func _show_result(host, result: Dictionary) -> void:
 	var accepted := bool(result.get("ok", false))
 	var msg := String(result.get("message", "")).strip_edges()
 	if not accepted:
 		host._right_panel.set_military_dossier_feedback(
-			msg if not msg.is_empty() else "命令未生效，请重试。", false)
-	elif not msg.is_empty() and not ("排队" in msg or "结算" in msg):
+			msg if not msg.is_empty() else "暂时无法执行，请重试。", false)
+	elif result.has("mode"):
 		host._right_panel.set_military_dossier_feedback(msg, true)
 	else:
 		host._right_panel.set_military_dossier_feedback("", true)
@@ -102,11 +112,11 @@ static func apply_military_command_settled(host, id: StringName, result: Diction
 			panel.release_military_ledger_busy()
 			panel.set_military_ledger_feedback(message, ok)
 			panel.set_construction_feedback(message, ok)
-		elif not ok and id in [&"military.scout.create", &"military.train"]:
+		elif not ok and id == &"military.train":
 			panel.set_military_army_feedback(message, false)
 			panel.set_military_ledger_feedback(message, false)
-		elif not ok and id in [&"military.army.stop", &"military.army.station",
-				&"military.army.explore"]:
+		elif not ok and (String(id).begins_with("military.corps.") or id in [&"military.army.stop", &"military.army.station",
+				&"military.army.explore"]):
 			panel.set_military_dossier_feedback(message, false)
 	host._mark_country_panel_dirty(host.COUNTRY_DIRTY_MILITARY, "military_commit")
 	# 宣战/议和在军事运行时里落地，外交页的战事与关系必须在同一天跟上。

@@ -226,6 +226,7 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
             r.kind == MILITARY_INTENT_TRANSFER_TERRITORY || r.kind == MILITARY_INTENT_ANNEX_COUNTRY) {
             settle_treaty_transfer(r); continue;
         }
+        if ((r.kind == MILITARY_INTENT_ARMY_EMBARK || r.kind == MILITARY_INTENT_ARMY_DISEMBARK) && settle_transfer(r)) continue;
         if (r.kind == MILITARY_INTENT_ARMY_DISEMBARK) {
             settle_corps_return(r);
             continue;
@@ -458,6 +459,8 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
             const int32_t u = _lots.unit_type[i];
             if (u >= 0 && u < units) existing[(size_t)u] += _lots.count[i];
         }
+        for (const auto &group : _corps) if (group.country == _policy_handle[slot])
+            for (const auto &move : group.transfers) existing[move.unit] += move.heads;
         for (const MilitaryTrainingOrder &o : _training) {
             if (o.country_slot != s) continue;
             // Training changes the composition of the same people. A refit

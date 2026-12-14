@@ -124,10 +124,10 @@ static func _on_apply_requested(host) -> void:
 	if bool(result.get("ok", false)):
 		state["undo_snapshots"] = undo_batch
 		bar.set_undo_available(not undo_batch.is_empty())
-		bar.set_status("已提交到 %d 个地块（次日生效）。可继续刷涂或点「撤销上次」。" % cells.size())
+		bar.set_status("已选 %d 个地块，可继续刷涂或撤销。" % cells.size())
 		_clear_selection(host)
 	else:
-		bar.set_status("提交失败：%s" % String(result.get("message", result.get("reason", "未知原因"))))
+		bar.set_status("无法调税：%s" % String(result.get("message", result.get("reason", "未知原因"))))
 
 
 static func _on_undo_requested(host) -> void:

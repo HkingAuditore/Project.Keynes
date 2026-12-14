@@ -92,7 +92,7 @@ static func handle_map_cell(host, cell_index: int) -> bool:
 	var session: Dictionary = host._district_boundary_session
 	_expire_submitted(host, session)
 	if (session.submitted as Dictionary).has(cell_index):
-		session["message"] = "#%d 已提交,次日生效" % cell_index
+		session["message"] = "该地块明日变更归属，暂时无法再次划界。"
 		_render(host, session, session.view)
 		return true
 	session["message"] = ""
@@ -166,11 +166,11 @@ static func confirm(host) -> void:
 			submitted[int(c)] = effective_day
 		for c in release:
 			submitted[int(c)] = effective_day
-		session["message"] = "已提交 %d 格划界,次日生效" % (pending.size() + release.size())
+		session["message"] = ""
 		session["pending"] = PackedInt32Array()
 		session["release"] = PackedInt32Array()
 	else:
-		session["message"] = "划界未能提交:%s" % reason_cn(String(result.get("reason", "")))
+		session["message"] = "无法划界：%s" % reason_cn(String(result.get("reason", "")))
 	refresh(host)
 
 

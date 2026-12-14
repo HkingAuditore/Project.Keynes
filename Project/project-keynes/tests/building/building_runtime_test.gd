@@ -27,6 +27,10 @@ func _run() -> void:
 	var ext := _new_ext(compiled)
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
+	# Market lifecycle and autonomous investment fixtures need private entry.
+	catalog.political_regime_ids = PackedStringArray(["local_council"])
+	catalog.political_regime_capability_bits = PackedInt32Array([0])
+	catalog.political_regime_required_technology_ids = PackedStringArray([""])
 	var stable_birth_rates: PackedInt64Array = catalog.signature_birth_rate_q32
 	var stable_death_rates: PackedInt64Array = catalog.signature_death_rate_q32
 	stable_birth_rates.fill(0)
@@ -4052,14 +4056,16 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 	profile.starvation_death_rate_q32 = 0
 	profile.building_severe_loss_cycles = 2
 	profile.investment_max_growth_share_q16 = 0
+	# Isolate vacancy retirement from occupational mobility.
+	profile.employment_mobility_daily_q16 = 0
 	var signatures: PackedStringArray = catalog.signature_keys
 	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var loom_id := building_ids.find("household_loom")
-	var merchant_post_id := building_ids.find("merchant_post")
+	var loom_id := building_ids.find("improved_domestic_loom")
+	var merchant_post_id := building_ids.find("early_merchant_post")
 	var state_building_id := -1
-	var building_kinds: PackedByteArray = catalog.building_kinds
+	var building_kinds: PackedInt32Array = catalog.building_kinds
 	for type_idx in range(building_kinds.size()):
 		if int(building_kinds[type_idx]) == 3:
 			state_building_id = type_idx
@@ -4072,23 +4078,25 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 	stock.resize(goods.size())
 	stock.fill(10000000)
 
-	# 1. Partial owner vacancy (1/5 active loom) pays maintenance only for 1
-	#    occupied building and retires vacant excess down to 1 while staying ACTIVE.
+	# Mint-backed output keeps one producer viable for the full 45 periods,
+	# independent of whether two households can sustain a textile market.
+	var gold_id := building_ids.find("placer_gold_working")
 	var ext_partial := _new_ext(catalog)
 	_expect("vacancy-partial country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext_partial, catalog, 1, 293))
 	_expect("vacancy-partial runtime configures",
 		bool(ext_partial.configure_economy(catalog, profile, 1, 293).get("ok", false)))
+	_seed_resource_reserve(ext_partial, catalog, "gold_ore", 1000000000.0)
 	var boot_partial: Dictionary = ext_partial.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0]),
-		"signature_ids": PackedInt32Array([artisan_sig, merchant_sig]),
+		"signature_ids": PackedInt32Array([merchant_sig, signatures.find("miner|default")]),
 		"population": PackedInt64Array([1, 1]),
 		"funds": PackedInt64Array([100000000, 100000000]),
 	}, {
 		"stock": stock,
 		"building_cells": PackedInt32Array([0]),
-		"building_type_ids": PackedInt32Array([loom_id]),
-		"building_owner_signature_ids": PackedInt32Array([artisan_sig]),
+		"building_type_ids": PackedInt32Array([gold_id]),
+		"building_owner_signature_ids": PackedInt32Array([merchant_sig]),
 		"building_counts": PackedInt64Array([5]),
 	})
 	_expect("vacancy-partial fixture bootstraps", bool(boot_partial.get("ok", false)))
@@ -4097,11 +4105,11 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 	for day in range(45):
 		report_partial = _run_day(ext_partial, day)
 		var snap: Dictionary = ext_partial.get_building_cell_snapshot(0)
-		var g := (snap.group_type_ids as PackedInt32Array).find(loom_id)
+		var g := (snap.group_type_ids as PackedInt32Array).find(gold_id)
 		if g >= 0 and int((snap.owner_vacancy_cycles as PackedInt32Array)[g]) > 0:
 			saw_vacancy_cycles = true
 	var final_partial: Dictionary = ext_partial.get_building_cell_snapshot(0)
-	var g_partial := (final_partial.group_type_ids as PackedInt32Array).find(loom_id)
+	var g_partial := (final_partial.group_type_ids as PackedInt32Array).find(gold_id)
 	_expect("partial vacant producer tracks vacancy cycles and retires excess down to staffed count",
 		saw_vacancy_cycles and g_partial >= 0 and
 		int((final_partial.group_counts as PackedInt64Array)[g_partial]) == 1 and
@@ -4132,6 +4140,10 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 	})
 	_expect("vacancy-empty fixture bootstraps", bool(boot_empty.get("ok", false)))
 	var report_empty := _run_day(ext_empty, 0)
+	var council_handle := int(ext_empty.get_country_cell_summary(0).country_handle)
+	var council_order: Dictionary = ext_empty.queue_treasury_sponsored_demolish(
+		council_handle, 0, loom_id, 1, 5, 801, artisan_sig)
+	_expect("council demolition goes through settlement validation", council_order.get("ok", false))
 	var day0_empty: Dictionary = ext_empty.get_building_cell_snapshot(0)
 	var g_empty0 := (day0_empty.group_type_ids as PackedInt32Array).find(loom_id)
 	_expect("completely vacant producer owes and pays zero maintenance",
@@ -4141,6 +4153,9 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 	for day in range(1, 45):
 		report_empty = _run_day(ext_empty, day)
 	var final_empty: Dictionary = ext_empty.get_building_cell_snapshot(0)
+	var council_receipts: Array = ext_empty.get_construction_command_receipts(0, 8).receipts
+	_expect("council cannot order civil demolition", council_receipts.size() == 1 and
+		council_receipts[0].code == "political_regime_lacks_treasury_construction")
 	var g_empty := (final_empty.group_type_ids as PackedInt32Array).find(loom_id)
 	var final_empty_count := 0 if g_empty < 0 else int((final_empty.group_counts as PackedInt64Array)[g_empty])
 	_expect("completely vacant producer retires all the way to zero",
@@ -4198,7 +4213,7 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 			"stock": stock,
 			"building_cells": PackedInt32Array([0]),
 			"building_type_ids": PackedInt32Array([state_building_id]),
-			"building_owner_signature_ids": PackedInt32Array([merchant_sig]),
+			"building_owner_signature_ids": PackedInt32Array([signatures.find("state_office|default")]),
 			"building_counts": PackedInt64Array([3]),
 		})
 		_expect("vacancy-state fixture bootstraps", bool(boot_state.get("ok", false)))
@@ -4214,6 +4229,45 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 			int(report_state.get("population_error", 1)) == 0 and
 			int(report_state.get("money_error", 1)) == 0 and
 			int(report_state.get("goods_error", 1)) == 0)
+
+	# Same vacant group, now under the treasury construction capability.
+	catalog.political_regime_ids = PackedStringArray(["early_clan"])
+	catalog.political_regime_capability_bits = PackedInt32Array([1])
+	var clan := _new_ext(catalog)
+	_expect("clan configures", CountryTestHelper.configure_all_technologies(clan, catalog, 1, 294)
+		and clan.configure_economy(catalog, profile, 1, 294).get("ok", false))
+	var boot: Dictionary = clan.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0]), "signature_ids": PackedInt32Array([merchant_sig]),
+		"population": PackedInt64Array([1]), "funds": PackedInt64Array([100000000]),
+	}, {
+		"stock": stock, "building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([loom_id]),
+		"building_owner_signature_ids": PackedInt32Array([artisan_sig]),
+		"building_counts": PackedInt64Array([3]),
+	})
+	_expect("clan vacant producer bootstraps", boot.get("ok", false))
+	if not boot.get("ok", false):
+		return
+	for day in range(45):
+		_run_day(clan, day)
+	var protected_group: Dictionary = clan.get_building_cell_snapshot(0)
+	_expect("clan retains all three vacant units", protected_group.building_counts_by_type[loom_id] == 3)
+	var handle := int(clan.get_country_cell_summary(0).country_handle)
+	_expect("civil demolition rejects bulk requests", not clan.queue_treasury_sponsored_demolish(
+		handle, 0, loom_id, 2, 225, 802, artisan_sig).get("ok", false))
+	for owner in [merchant_sig, artisan_sig, artisan_sig, artisan_sig, artisan_sig]:
+		var prior: Array = clan.get_construction_command_receipts(0, 8).receipts
+		var day := 45 + prior.size()
+		var order: Dictionary = clan.queue_treasury_sponsored_demolish(
+			handle, 0, loom_id, 1, day * 5, 803 + prior.size(), owner)
+		_expect("single civil demolition queues", order.get("ok", false))
+		var report := _run_day(clan, day)
+		var results: Array = clan.get_construction_command_receipts(0, 8).receipts
+		var expected: bool = owner == artisan_sig and prior.size() <= 3
+		_expect("only the selected owner's completed units can be removed",
+			results.size() == prior.size() + 1 and results.back().command == "construction.demolish"
+			and results.back().ok == expected and report.money_error == 0 and report.goods_error == 0
+			and clan.get_building_cell_snapshot(0).building_counts_by_type[loom_id] == maxi(0, 3 - prior.size()))
 
 
 func _test_endogenous_investment_repairs_dead_merchant(source_catalog: Dictionary,

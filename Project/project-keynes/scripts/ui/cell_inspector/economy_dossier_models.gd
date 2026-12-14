@@ -495,7 +495,7 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 			"text": right_text,
 			"color": (UITokens.DOSSIER_OXBLOOD if clamped_sat < 0.45 else (UITokens.DOSSIER_BRASS if clamped_sat < 0.75 else UITokens.DOSSIER_VERDIGRIS)) \
 				if sat_available else UITokens.DOSSIER_INK_MUTED,
-			"tooltip": "用途【%s】%s" % [gname, quality_tip if not quality_tip.is_empty() else (sat_str if not sat_str.is_empty() else ("等待下一次市场结算采样" if not sat_available else right_text))],
+			"tooltip": "用途【%s】%s" % [gname, quality_tip if not quality_tip.is_empty() else (sat_str if not sat_str.is_empty() else ("暂无市场记录" if not sat_available else right_text))],
 		})
 
 	var demand_rows: Array = row.get("demand_rows", [])

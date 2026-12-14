@@ -2,7 +2,7 @@ extends PanelContainer
 
 ## 地块档案「军事」页的一整张撕纸台账（见 docs/ui/military-cell-tab.md）。
 ##
-## 自上而下：驻军条 → 派出探路队 → 当地部队（点行开军务档案）→ 本地训练 → 建筑行。
+## 自上而下：驻军条 → 军团名册 → 当地部队（点行开军务档案）→ 本地训练 → 建筑行。
 ## 数据全部由 CellInspectorViewModel 组好（`military_cell`），这里只画和发请求：
 ## 不查原生、不做规则判断、不写解释性文案。
 ##
@@ -10,7 +10,7 @@ extends PanelContainer
 ## set_model 不改变节点数（地块档案每日补丁因为结构未变走这条路径）。
 
 signal army_selected(handle: int)
-signal army_create_requested(request: Dictionary)
+signal corps_roster_requested(request: Dictionary)
 signal action_requested(request: Dictionary)
 
 const RosterListScript := preload("res://scripts/ui/components/military/military_roster_list.gd")
@@ -29,7 +29,7 @@ const ACTION_OPS := {
 @onready var _training_tag: Label = %TrainingTag
 @onready var _training: Control = %TrainingList
 @onready var _buildings_tag: Label = %BuildingsTag
-@onready var _create_army: Button = %CreateArmy
+@onready var _open_roster: Button = %OpenRoster
 @onready var _army_feedback: Label = %ArmyFeedback
 @onready var _rows_box: VBoxContainer = %Rows
 @onready var _building_hover: BuildingHoverCard = %BuildingHover
@@ -56,16 +56,16 @@ func _ready() -> void:
 		ancestor = ancestor.get_parent()
 	if ancestor is ScrollContainer:
 		ancestor.get_v_scroll_bar().value_changed.connect(_on_preview_scroll)
-	IconButton.apply_with_text(_create_army, &"military.banner", "派出探路队",
-		IconButton.SMALL, "和平时从驻地派出一人探路，全国限一队。")
-	_create_army.focus_mode = Control.FOCUS_ALL
-	_create_army.custom_minimum_size = Vector2(_create_army.custom_minimum_size.x, 38.0)
-	_apply_create_army_style(_create_army)
-	UIAnimation.bind_tactile_button(_create_army)
+	IconButton.apply_with_text(_open_roster, &"military.banner", "军团名册",
+		IconButton.SMALL, "选择军团，进入地图指挥或调整编制。")
+	_open_roster.focus_mode = Control.FOCUS_ALL
+	_open_roster.custom_minimum_size = Vector2(_open_roster.custom_minimum_size.x, 38.0)
+	_apply_open_roster_style(_open_roster)
+	UIAnimation.bind_tactile_button(_open_roster)
 	_troops.army_selected.connect(func(handle: int) -> void:
 		army_selected.emit(handle))
-	if _create_army != null:
-		_create_army.pressed.connect(_on_create_army_pressed)
+	if _open_roster != null:
+		_open_roster.pressed.connect(_on_open_roster_pressed)
 	if not _model.is_empty():
 		_apply_model()
 
@@ -97,11 +97,11 @@ func set_preview_boundary(boundary: Control) -> void:
 func _apply_model() -> void:
 	if _garrison != null:
 		_garrison.set_data(_model.get("garrison", {}))
-	var army_create: Dictionary = _model.get("army_create", {})
-	if _create_army != null:
-		var enabled := bool(army_create.get("enabled", false))
-		_create_army.visible = enabled
-		_create_army.disabled = not enabled
+	var corps_roster: Dictionary = _model.get("corps_roster", {})
+	if _open_roster != null:
+		var enabled := bool(corps_roster.get("enabled", false))
+		_open_roster.visible = enabled
+		_open_roster.disabled = not enabled
 	if _troops != null:
 		var troops: Array = _model.get("troops", [])
 		_troops.set_rows(troops)
@@ -121,7 +121,7 @@ func _apply_model() -> void:
 		if index < buildings.size() and buildings[index] is Dictionary:
 			entry = buildings[index]
 		(_rows[index] as Control).visible = not entry.is_empty()
-		(_rows[index] as Control).set_data(entry)
+		(_rows[index] as Control).set_data(entry, _cell)
 	_refresh_preview()
 
 
@@ -177,16 +177,16 @@ func building_rows() -> Array:
 	return _rows
 
 
-## 命令被拒时解锁对应动作键：成功的建筑命令保留禁用，直到模型画出「在建」。
+## 拒绝或结算时解除锁定。可叠加建筑在提交成功时已单独解锁。
 func release_busy() -> void:
 	for row in _rows:
 		(row as Control).set_busy(false)
-	if _create_army != null:
-		var army_create: Dictionary = _model.get("army_create", {})
-		_create_army.disabled = not bool(army_create.get("enabled", false))
+	if _open_roster != null:
+		var corps_roster: Dictionary = _model.get("corps_roster", {})
+		_open_roster.disabled = not bool(corps_roster.get("enabled", false))
 
 
-## 命令回执（成功=已排队 / 失败=被拒的理由）写在刚按下的那一行上。
+## 在刚按下的那一行显示失败原因或播放确认动画。
 ## 营造反馈条只在营造窗口里可见，地块档案这一页必须自己给回音，否则按钮像坏了。
 func show_feedback(message: String, ok: bool) -> void:
 	if _action_index < 0 or _action_index >= _rows.size():
@@ -253,17 +253,16 @@ func _on_row_demolish(index: int) -> void:
 	})
 
 
-func _on_create_army_pressed() -> void:
-	var army_create: Dictionary = _model.get("army_create", {})
-	if not bool(army_create.get("enabled", false)):
+func _on_open_roster_pressed() -> void:
+	var corps_roster: Dictionary = _model.get("corps_roster", {})
+	if not bool(corps_roster.get("enabled", false)):
 		return
-	_create_army.disabled = true
-	army_create_requested.emit({
+	corps_roster_requested.emit({
 		"cell": _cell,
 	})
 
 
-func _apply_create_army_style(button: Button) -> void:
+func _apply_open_roster_style(button: Button) -> void:
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.955, 0.915, 0.825, 0.94)
 	normal.border_color = Color(UITokens.DOSSIER_BRASS, 0.8)

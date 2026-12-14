@@ -90,6 +90,11 @@ func _run() -> void:
 		and eligible_row._cash_icon.texture == MoneyDisplay.ICON)
 	_expect("row without cash hides the money slot",
 		free_row != null and not free_row._cash_row.visible)
+	eligible_row._build.pressed.emit()
+	workspace.set_feedback("已排队", true, "masonry")
+	_expect("unrelated acknowledgement keeps the submitted row pending", eligible_row.is_pending())
+	workspace.set_feedback("已排队", true, "weaving")
+	_expect("queue acknowledgement immediately enables the row", not eligible_row._build.disabled)
 	# Building rows now hand the full quote to the structured hover card. The
 	# native row tooltip is intentionally empty so two overlapping cards cannot
 	# appear at once.
@@ -234,13 +239,14 @@ func _run() -> void:
 	_expect("blocked model fits the detail column",
 		workspace.get_combined_minimum_size().x <= PAGE_WIDTH + 1.0)
 
-	# 反馈纸笺：成功绿、失败朱红，失败会清掉 pending。
+	# 成功时收起反馈，失败时显示原因。
 	workspace.set_feedback("已排入明日建设队列。", true)
-	_expect("feedback note shows the command result",
-		workspace._status_note.visible and not workspace._status_label.text.is_empty())
+	_expect("queue acknowledgement stays silent",
+		not workspace._status_note.visible and workspace._status_label.text.is_empty())
 	workspace.set_feedback("国库现金不足。", false)
 	_expect("failed feedback turns the note to oxblood",
-		workspace._status_label.get_theme_color("font_color") == UITokens.DOSSIER_OXBLOOD)
+		workspace._status_note.visible and workspace._status_label.text == "国库现金不足。"
+		and workspace._status_label.get_theme_color("font_color") == UITokens.DOSSIER_OXBLOOD)
 
 	_finish()
 
@@ -416,7 +422,7 @@ func _test_real_preview(workspace: BuildingWorkspace, source: Control) -> void:
 	var card = workspace._hover_card
 	_expect("real payload renders the output row",
 		card._flow.visible and _visible_rows(card._outputs) == 1
-		and _quantity_row(card._outputs, 0) == PackedStringArray(["日晒土坯", "", "0.25/日"]))
+		and _quantity_row(card._outputs, 0) == PackedStringArray(["土木建材", "", "0.25/日"]))
 	_expect("real payload renders input and natural-resource rows",
 		_visible_rows(card._inputs) == 2
 		and _quantity_row(card._inputs, 0) == PackedStringArray(["原木", "", "0.5/日"])

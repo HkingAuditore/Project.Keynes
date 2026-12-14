@@ -18,7 +18,7 @@ static func _refresh_armies(workspace: MilitaryWorkspace) -> void:
 	if rows.is_empty(): workspace._army_caption.set_pressed_no_signal(false)
 	workspace._army_table.visible = workspace._army_caption.button_pressed
 	workspace._army_caption.text = ("▾  " if workspace._army_table.visible else "▸  ") + (
-		"部队档案　%d 支 · %s 人" % [rows.size(), MilitaryTableRows._count(total)])
+		"军团分布　%d 个军团 · %s 人" % [rows.size(), MilitaryTableRows._count(total)])
 	workspace.get_node("%ArmyGrid").visible = not rows.is_empty()
 	if workspace._army_table.visible and workspace._changed("army_rows", rows):
 		workspace._apply_army_rows(rows)
@@ -232,17 +232,11 @@ static func _on_front_selected(workspace: MilitaryWorkspace, row_id) -> void:
 
 static func _request(workspace: MilitaryWorkspace, id: StringName, args: Dictionary) -> Dictionary:
 	if workspace._player_controller == null or not workspace._player_controller.has_method("request_command"):
-		workspace._flash("命令暂未接通，请稍后重试。", true)
+		workspace._flash("暂时无法调整，请稍后重试。", true)
 		return {}
 	var result: Dictionary = workspace._player_controller.request_command(id, args)
 	if bool(result.get("ok", false)):
-		var msg := String(result.get("message", "")).strip_edges()
-		# 过滤「已排队 / 第 X 日结算」这类冗余回执，避免顶栏噪点与整页抖动；
-		# 短回执（如测试契约中的「命令已下达」）在页头右侧静默展示，不推挤下方内容。
-		if not msg.is_empty() and not ("排队" in msg or "结算" in msg):
-			workspace._flash(msg, false)
-		else:
-			workspace._flash("", false)
+		workspace._flash("", false)
 		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(workspace, &"confirm")
 	else:
 		workspace._flash(String(result.get("message", "无法执行该指令")), true)

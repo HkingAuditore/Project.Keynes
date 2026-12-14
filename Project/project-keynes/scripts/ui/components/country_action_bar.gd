@@ -62,6 +62,19 @@ func _ready() -> void:
 		_buttons[section_id] = button
 
 
+func set_section_locks(locks: Dictionary) -> void:
+	for definition in SECTIONS:
+		var id := String(definition.id)
+		var button := _buttons.get(id) as Button
+		if button == null:
+			continue
+		button.disabled = locks.has(id) or not definition.available
+		button.tooltip_text = "%s · %s" % [definition.label, locks[id]] if locks.has(id) else definition.label
+		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
+		button.get_node("Column/Icon").modulate = Color(0.76, 0.72, 0.64, 0.42) if button.disabled else Color.WHITE
+		button.get_node("Column/Caption").text = definition.label
+
+
 func set_active(section_id: String) -> void:
 	_active_section = section_id
 	for id in _buttons:

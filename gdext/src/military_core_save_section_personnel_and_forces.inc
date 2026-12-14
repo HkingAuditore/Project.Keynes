@@ -49,6 +49,17 @@
                     c.longs.resize(m);
                     for (uint32_t k = 0; k < m; ++k) c.longs[k] = r.i64();
                     if (!r.ok()) break;
+                    if (c.op >= MCMD_CORPS_MOVE && c.op <= MCMD_CORPS_MERGE) {
+                        const bool target = c.op == MCMD_CORPS_MOVE || c.op == MCMD_CORPS_EXPLORE;
+                        if (!c.country || !c.other || c.army || !c.cells.empty() || !c.ints.empty() || !c.longs.empty() ||
+                            (target && (c.cell < 0 || c.cell >= tmp._terrain.cell_count)) ||
+                            (c.op == MCMD_CORPS_EXPLORE && c.count < 0) ||
+                            (c.op >= MCMD_CORPS_SPLIT && c.count <= 0) ||
+                            (c.op == MCMD_CORPS_MERGE && uint64_t(c.count) == c.other) ||
+                            (c.op == MCMD_CORPS_EXPLORE && (c.radius <= 0 || c.radius > MILITARY_MAX_AREA_RADIUS))) {
+                            error = "pkmi_bad_corps_order"; return false;
+                        }
+                    }
                     if (military_corps_batch(c.op) && !tmp.valid_corps_batch_shape(c)) {
                         error = "pkmi_bad_corps_batch"; return false;
                     }

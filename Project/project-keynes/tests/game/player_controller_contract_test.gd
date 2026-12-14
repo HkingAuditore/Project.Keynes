@@ -4,6 +4,11 @@ const PlayerControllerScript = preload("res://scripts/game/player_controller.gd"
 const PlayerCommandValidationScript = preload("res://scripts/game/player_command_validation.gd")
 
 class ColonizationQuoteStub:
+	var branches: Dictionary = {}
+
+	func get_family_dispatch_candidates(cell: int, _offset: int, _limit: int) -> Dictionary:
+		return branches.get(cell, {"ok": true})
+
 	var quotes: Dictionary = {}
 	var detail: Dictionary = {}
 	var snapshot: Dictionary = {
@@ -65,7 +70,11 @@ var _failures := 0
 const EconomyFacadeScript = preload("res://scripts/economy/economy_facade.gd")
 
 
-func _init() -> void:
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
 	_expect("chinese origin family names use city plus surname plus suffix",
 		EconomyFacadeScript.compose_family_display_name(
 			"长安", "李", "CITY_SURNAME_SUFFIX", "-", "氏") == "长安李氏")
@@ -89,6 +98,11 @@ func _init() -> void:
 	_expect("treasury-sponsored construction is a formal player command",
 		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"construction.build") and
 		controller.has_signal(&"command_settled"))
+	_expect("civil demolition requires a session and a published owner signature",
+		_code(controller.request_command(&"construction.demolish")) == "runtime_unavailable" and
+		_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
+			&"construction.demolish", {"cell_idx": 0, "building_id": &"gathering_ground",
+			"owner_signature": -1})) == "demolish_target_invalid")
 	_expect("family colonization start and cancel are formal player commands",
 		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"family.colonization.start")
 		and PlayerControllerScript.SUPPORTED_COMMANDS.has(&"family.colonization.cancel")
@@ -204,21 +218,21 @@ func _run_colonization_planner_busy_display() -> void:
 	panel.open_target(1585)
 	panel._on_source_city_selected(panel._source_city.get_item_index(0))
 	_expect("busy colonization quotes still list a source branch",
-		panel._has_quote_rows() and panel._status.visible
-		and panel._start.text.find("排队") >= 0)
+		panel._has_quote_rows() and not panel._status.visible
+		and not panel._start.text.contains("排队"))
 	panel._select_quote({
 		"family_handle": 11, "source_cell": 0, "target_cell": 1585,
 		"maximum_population": 9, "route_cost": 4, "travel_days": 4,
 		"quote_token": 77, "surname": "王",
 	})
 	_expect("confirm stays clickable after selecting a busy quote",
-		not panel._start.disabled and panel._start.text.find("排队") >= 0
+		not panel._start.disabled and panel._start.text.contains("派遣")
 		and panel._start.text.find("9") >= 0)
 	panel.set_command_result({"ok": true, "code": "colonization_queued",
 		"message": "派遣已排队，将在经济结算完成后出发。"})
-	_expect("queued start feedback stays on the quote list",
+	_expect("pending dispatch stays on the quote list without a receipt",
 		panel._has_quote_rows()
-		and panel._feedback.text.find("排队") >= 0)
+		and not panel._feedback.visible and panel._start.disabled and panel._start.text == "待出发")
 	panel.queue_free()
 	var wait_stub := ColonizationQuoteStub.new()
 	wait_stub.quotes = {"ok": false, "code": "economy_busy_retry", "busy": true}
@@ -227,8 +241,7 @@ func _run_colonization_planner_busy_display() -> void:
 	wait_panel.open_target(1)
 	var waiting := false
 	for child in wait_panel._list.get_children():
-		if child is Label and (String(child.text).find("等待") >= 0 \
-				or String(child.text).find("结算") >= 0):
+		if child is Label and String(child.text) == EconomyStatusCopy.BUSY:
 			waiting = true
 	_expect("busy quote failures keep a waiting explanation instead of a blank error",
 		waiting and wait_panel._status.visible and wait_panel._start.disabled)
@@ -254,7 +267,7 @@ func _run_colonization_planner_busy_display() -> void:
 	for child in empty_panel._list.get_children():
 		if child is Label:
 			var text := String(child.text)
-			if text.find("结算") >= 0:
+			if text == EconomyStatusCopy.BUSY:
 				empty_waiting = true
 			if text.find("没有满足") >= 0:
 				false_empty = true
@@ -280,6 +293,9 @@ func _run_colonization_kit_error_copy() -> void:
 
 func _run_colonization_planner_family_cards() -> void:
 	var stub := ColonizationQuoteStub.new()
+	stub.branches[8] = {"ok": true, "family_handles": PackedInt64Array([11]),
+		"family_names": PackedStringArray(["长安王氏"]), "local_populations": PackedInt64Array([13]),
+		"dispatchable_populations": PackedInt64Array([12])}
 	stub.quotes = {
 		"ok": true, "busy": false, "kind": "colonize", "total": 2,
 		"family_handles": PackedInt64Array([11, 11]),
@@ -543,6 +559,7 @@ func _code(result: Dictionary) -> String:
 
 func _check_military_routes(controller: PlayerController) -> void:
 	var retired := {
+		&"military.scout.create": {"cell": 2},
 		&"military.army.move": {"army": 1, "cell": 2},
 		&"military.army.area_control": {"army": 1, "cell": 2, "radius": 1},
 		&"military.army.stance": {"army": 1, "stance": 1},
@@ -559,7 +576,7 @@ func _check_military_routes(controller: PlayerController) -> void:
 			and not denied.has("effective_day"))
 	_expect("retired orders consume no sequence",
 		int(controller.capture_view_state().next_command_sequence) == before)
-	for op in ["scout.create", "army.explore", "army.stop", "army.station"]:
+	for op in ["army.explore", "army.stop", "army.station"]:
 		var scout_id := StringName("military." + op)
 		_expect("scout route remains bound: %s" % op,
 			PlayerControllerScript.SUPPORTED_COMMANDS.has(scout_id)

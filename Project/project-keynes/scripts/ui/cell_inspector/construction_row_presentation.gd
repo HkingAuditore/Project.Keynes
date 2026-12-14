@@ -3,6 +3,7 @@ extends RefCounted
 ## Builds construction display rows from the snapshots and quotes already loaded by the inspector.
 
 const ConstructionTooltip = preload("res://scripts/ui/cell_inspector/construction_tooltip.gd")
+const Recipes = preload("res://scripts/ui/cell_inspector/construction_recipes.gd")
 
 
 static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
@@ -196,7 +197,18 @@ static func _append_construction_rows(host, rows: Array, snapshot: Dictionary, t
 		var type_idx = int(types[i])
 		var building_id = String(type_ids[type_idx]) \
 			if type_idx >= 0 and type_idx < type_ids.size() else ""
-		rows.append({"id": "construction_%d_%d" % [type_idx, i], "name": String(type_names[type_idx]) if type_idx >= 0 and type_idx < type_names.size() else (building_id if not building_id.is_empty() else "建筑"), "building_type_id": building_id, "count": "%d" % (int(counts[i]) if i < counts.size() else 0), "owner": "业主 · %s" % h._Construction_delegate._owner_profession_name(h, snapshot, int(owners[i]) if i < owners.size() else -1), "status": "建造中 · 第 %d 日完工" % (int(ready_days[i]) if i < ready_days.size() else 0), "profit": "—", "profit_label": "未投产", "accent": UITokens.WARN, "icon": h._building_icon(building_id, snapshot, type_idx), "job_rows": [], "production_rows": [], "finance": {}, "visible": true})
+		var requirements := Recipes.construction_requirements(host, snapshot, type_idx)
+		rows.append({
+			"id": "construction_%d_%d" % [type_idx, i],
+			"name": String(type_names[type_idx]) if type_idx >= 0 and type_idx < type_names.size() else (building_id if not building_id.is_empty() else "建筑"),
+			"building_type_id": building_id, "construction_requirements": requirements,
+			"count": "%d" % (int(counts[i]) if i < counts.size() else 0),
+			"owner": "业主 · %s" % h._Construction_delegate._owner_profession_name(h, snapshot, int(owners[i]) if i < owners.size() else -1),
+			"status": "建造中 · 第 %d 日完工" % (int(ready_days[i]) if i < ready_days.size() else 0),
+			"profit": "—", "profit_label": "未投产", "accent": UITokens.WARN,
+			"icon": h._building_icon(building_id, snapshot, type_idx),
+			"job_rows": [], "production_rows": [], "finance": {}, "visible": true,
+		})
 
 
 

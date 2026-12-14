@@ -15,6 +15,8 @@ static func run(tree: SceneTree, check: Callable, can_read_pixels: bool) -> void
 	var renderer := HexRenderer.new()
 	tree.root.add_child(renderer)
 	renderer.set_process(false)
+	if can_read_pixels:
+		await _check_current_motion(tree, check)
 	renderer.water_flow_advection = 2.28
 	_check_variants(renderer, check)
 	Water._create_water_quad(renderer, MOBILE_HIGH, "split")
@@ -131,6 +133,50 @@ static func _check_variants(renderer: HexRenderer, check: Callable) -> void:
 	check.call(not combined.get_shader_uniform_list().any(
 		func(param: Dictionary) -> bool: return param.name == &"water_ripple_lattice"),
 		"combined land and water still has no table sampler")
+
+
+static func _check_current_motion(tree: SceneTree, check: Callable) -> void:
+	# 固定背景与时间，只读生产水面函数的法线，排除岸线、光照和相机移动。
+	var shader := Shader.new()
+	var source := FileAccess.get_file_as_string("res://shaders/world_map.gdshader")
+	shader.code = source.get_slice("void fragment()", 0) + """
+uniform vec2 test_flow;
+uniform float test_time;
+void fragment() {
+	float h = 0.0;
+	vec3 n = water_flow_surface(UV * 256.0, test_time, test_flow, 1.0, 0.78, 0.5, 1.0, h);
+	COLOR = vec4(n.xy * 0.45 + 0.5, h * 0.45 + 0.5, 1.0);
+}"""
+	var view := Table.new()
+	view.configure(tree.root, Vector2i(256, 256), shader)
+	view.material.set_shader_parameter("water_flow_drift_base", 70.5)
+	view.material.set_shader_parameter("water_flow_drift_current", 271.0)
+	view.material.set_shader_parameter("water_flow_advection", 2.28)
+	view.material.set_shader_parameter("water_ripple_scale", 0.491)
+	for direction: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN, Vector2i.RIGHT]:
+		view.material.set_shader_parameter("test_flow", Vector2(direction) * 0.05)
+		view.material.set_shader_parameter("test_time", 2.0)
+		view.refresh()
+		await RenderingServer.frame_post_draw
+		var first := view.get_texture().get_image()
+		view.material.set_shader_parameter("test_time", 2.65)
+		view.refresh()
+		await RenderingServer.frame_post_draw
+		var second := view.get_texture().get_image()
+		var forward := _motion_error(first, second, direction * 3)
+		for other in [-direction, Vector2i(-direction.y, direction.x), Vector2i(direction.y, -direction.x), Vector2i.ZERO]:
+			check.call(forward < _motion_error(first, second, other * 3),
+				"surface follows %s more closely than %s" % [direction, other])
+	view.free()
+
+
+static func _motion_error(first: Image, second: Image, shift: Vector2i) -> float:
+	var error := 0.0
+	for y in range(4, 252, 4):
+		for x in range(4, 252, 4):
+			var delta := first.get_pixel(x, y) - second.get_pixel(x + shift.x, y + shift.y)
+			error += delta.r * delta.r + delta.g * delta.g
+	return error
 
 
 static func _check_rect(table: Lattice, rect: Rect2i, label: String, check: Callable) -> void:

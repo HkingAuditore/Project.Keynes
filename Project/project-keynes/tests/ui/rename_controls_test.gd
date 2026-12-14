@@ -63,8 +63,8 @@ func _check_settlement_rename() -> void:
 		and controller.submitted[0].id == &"economy.settlement.rename"
 		and int(controller.submitted[0].args.cell) == 3
 		and String(controller.submitted[0].args.display_name) == "新长安")
-	_expect("提交后收起输入框并提示次日生效",
-		not row.visible and control.get_node("RenameStatus").visible)
+	_expect("改名后收起输入框且不显示回执",
+		not row.visible and not control.get_node("RenameStatus").visible)
 	# 后台在生效日拒绝：下一次刷新读到原因。
 	controller.settled = {"code": "settlement_rename_duplicate"}
 	control.apply_header({"cell": 3, "name": "长安", "owner_handle": 7})

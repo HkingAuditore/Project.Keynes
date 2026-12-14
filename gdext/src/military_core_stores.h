@@ -22,6 +22,19 @@ enum CorpsActivity : uint8_t {
     CORPS_AWAITING_PERSONNEL, CORPS_HOME_UNAVAILABLE,
 };
 
+// A transfer owns an Economy custody key, never a combat, AI or map slot.
+struct MilitaryTransfer {
+    enum Phase : uint8_t { BOARDING, TRAVELLING, RETURNING };
+    uint64_t lane = 0;
+    int64_t heads = 0;
+    int32_t origin = -1, cell = -1, unit = -1, kit = 0, condition = 0;
+    int16_t quality = 0;
+    uint16_t equipment = 0;
+    uint8_t phase = BOARDING;
+    int32_t credit = 0;
+    std::vector<int32_t> path;
+};
+
 struct MilitaryCorps {
     // Sparse calendar history. Shared procurement/upkeep belongs to the nation,
     // not to the formation whose payroll happened to settle on the same day.
@@ -63,8 +76,21 @@ struct MilitaryCorps {
     uint8_t priority = 1;
     std::vector<int32_t> name;   // Unicode scalar values, not locale bytes
     std::vector<int32_t> quotas; // ascending (unit, heads) pairs
-    std::vector<uint64_t> armies; // generational handles
-    std::vector<uint64_t> incoming; // physical personnel lanes, not extra heads
+    std::vector<MilitaryTransfer> transfers;
+    std::vector<uint64_t> armies; // zero or one body; older CRP2 rosters converge at settlement
+    std::vector<uint64_t> incoming; // initial body awaiting custody, plus legacy CRP2 returns
+    uint32_t regrouping = 0; // trailing incoming handles already credited as arrivals in CRP2
+
+    bool remove_incoming(uint64_t handle) {
+        for (auto it = incoming.begin(); it != incoming.end(); ++it) {
+            if (*it != handle) continue;
+            const bool credited = size_t(incoming.end() - it) <= regrouping;
+            if (credited) --regrouping;
+            incoming.erase(it);
+            return credited;
+        }
+        return false;
+    }
 };
 
 // Soldier registration lots: (location, unit type, quality) -> heads.

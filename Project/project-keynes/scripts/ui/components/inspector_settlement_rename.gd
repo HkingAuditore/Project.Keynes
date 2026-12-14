@@ -92,7 +92,8 @@ func _submit(new_text: String) -> void:
 	if bool(result.get("ok", false)):
 		_close()
 		_pending_sequence = int(result.get("sequence", -1))
-		_status.text = "已提交改名，下一个结算日生效。"
+		_status.text = ""
+		_status.hide()
 	else:
 		_pending_sequence = -1
 		_status.text = "改名失败：%s" % String(result.get("message", result.get("reason", "未知原因")))

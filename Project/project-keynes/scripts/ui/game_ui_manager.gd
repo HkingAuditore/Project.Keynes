@@ -118,6 +118,8 @@ func _start_era_ceremony(old_index: int, new_index: int, buffs: PackedStringArra
 
 
 func set_player_controller(controller) -> void:
+	if _player_controller is PlayerController and _player_controller.panel_access.changed.is_connected(sync_panel_access):
+		_player_controller.panel_access.changed.disconnect(sync_panel_access)
 	if _player_controller != null and _player_controller.has_signal("command_completed"):
 		var old_audio := Callable(self, "_on_player_command_completed_audio")
 		if _player_controller.command_completed.is_connected(old_audio):
@@ -132,6 +134,9 @@ func set_player_controller(controller) -> void:
 			_player_controller.command_settled.disconnect(old_settled)
 	_disconnect_era_advancement_signals()
 	_player_controller = controller
+	if controller is PlayerController:
+		controller.panel_access.changed.connect(sync_panel_access)
+	sync_panel_access()
 	if _pause_menu != null:
 		_pause_menu.event_pause_reader = Callable(controller.narrative_service(), "event_pause_mask") \
 			if controller != null and controller.has_method("narrative_service") else Callable()
@@ -155,6 +160,13 @@ func set_player_controller(controller) -> void:
 		var settled := Callable(self, "_on_player_command_settled")
 		if not _player_controller.command_settled.is_connected(settled):
 			_player_controller.command_settled.connect(settled)
+
+
+func sync_panel_access(unlocked: Array = []) -> void:
+	_country_component.sync_panel_access(self)
+	if _research_toast != null:
+		for section in unlocked:
+			_research_toast.show_section_unlocked(section)
 
 
 func _connect_era_advancement_signals() -> void:
@@ -229,8 +241,8 @@ func _bind_ui() -> void:
 		_on_trade_order_locate_requested)
 	_right_panel.military_state_building_requested.connect(
 		_on_military_state_building_requested)
-	_right_panel.military_army_create_requested.connect(
-		_on_military_army_create_requested)
+	_right_panel.military_corps_roster_requested.connect(
+		_on_military_corps_roster_requested)
 	_right_panel.military_army_selected.connect(
 		_on_military_army_selected)
 	_right_panel.military_dossier_action_requested.connect(
@@ -245,9 +257,7 @@ func _bind_ui() -> void:
 			var res: Dictionary = _player_controller.request_command(
 				PlayerController.COMMAND_ADMIN_DISTRICT_ADD,
 				{"center_cell": center_cell})
-			if bool(res.get("ok", false)):
-				show_transient_message("已提交设立行政中心指令，次日生效。")
-			else:
+			if not bool(res.get("ok", false)):
 				show_transient_message("无法设立行政中心：%s" % String(res.get("reason", "条件不满足")))
 		)
 	if _right_panel.has_signal("admin_district_remove_requested"):
@@ -257,9 +267,7 @@ func _bind_ui() -> void:
 			var res: Dictionary = _player_controller.request_command(
 				PlayerController.COMMAND_ADMIN_DISTRICT_REMOVE,
 				{"district_id": district_id, "center_cell": center_cell})
-			if bool(res.get("ok", false)):
-				show_transient_message("已提交撤销行政中心指令，次日生效。")
-			else:
+			if not bool(res.get("ok", false)):
 				show_transient_message("无法撤销行政中心：%s" % String(res.get("reason", "条件不满足")))
 		)
 	if _right_panel.has_signal("admin_district_preview_requested"):
@@ -293,12 +301,7 @@ func _bind_ui() -> void:
 		_right_panel.open_country_district_politics_requested.connect(open_country_district_politics)
 	if _right_panel.has_signal("open_country_district_boundary_requested"):
 		_right_panel.open_country_district_boundary_requested.connect(open_country_district_boundary)
-	_right_panel.portrait_sheet_drag_delta.connect(func(dy: float) -> void:
-		_hud_layout().handle_portrait_sheet_drag_delta(dy))
-	_right_panel.portrait_sheet_drag_finished.connect(func(total_dy: float) -> void:
-		_hud_layout().handle_portrait_sheet_drag_finished(total_dy))
-	_right_panel.portrait_sheet_detent_toggled.connect(func() -> void:
-		_hud_layout().handle_portrait_sheet_toggle())
+	_hud_layout().bind_portrait_sheet_signals(_right_panel)
 	_layout_right_panel()
 
 	_colonization_panel = get_node(

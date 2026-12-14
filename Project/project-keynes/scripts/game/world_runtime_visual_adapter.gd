@@ -582,6 +582,7 @@ func apply_runtime_vision_display(host) -> Dictionary:
 	map.visible_arr = visible
 	map.fog_solved = true
 	map.vision_revision = int(frame.revision)
+	map.discovered_foreign_country = bool(frame.get("discovered_foreign_country", false))
 	host._vision_dirty_indices = PackedInt32Array(pending_dirty.keys())
 	var pending_revealed: PackedInt32Array = host._runtime_vision_result.get(
 		"newly_visible_cells", PackedInt32Array())

@@ -200,6 +200,11 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
             mp -= cost;
             ++a.path_cursor[s];
         }
+        if (a.mission[s] == MILITARY_MISSION_MOVE && a.path_cursor[s] == a.path_len[s] &&
+            a.cell[s] == a.target_cell[s] && corps_member(army_handle(slot)) && !country_at_war(owner)) {
+            a.target_cell[s] = -1;
+            a.mission[s] = MILITARY_MISSION_NONE;
+        }
         a.move_points_q16[s] = (int32_t)std::min<int64_t>(mp, 0x07FFFFFF);
 
         // ---- end-of-day losses (design 7.1 / 7.3, contract §2.1)

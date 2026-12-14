@@ -1,8 +1,9 @@
 extends Node
 class_name PlayerController
 @warning_ignore_start("unused_private_class_variable")
-const PlayerControllerState = preload("res://scripts/game/player_controller_state.gd")
-var _state := PlayerControllerState.new()
+var _state := preload("res://scripts/game/player_controller_state.gd").new()
+var panel_access := preload("res://scripts/game/country_panel_access.gd").new()
+var clan_guide := preload("res://scripts/game/clan_guide.gd").new()
 
 const NarrativeSession = preload("res://scripts/game/player_narrative_session.gd")
 
@@ -86,6 +87,7 @@ const COMMAND_CELL_TAX_CLEAR_OVERRIDE_GROUP = PlayerCommandValidation.COMMAND_CE
 const COMMAND_CELLS_TAX_APPLY_PROFILE = PlayerCommandValidation.COMMAND_CELLS_TAX_APPLY_PROFILE
 const COMMAND_CELLS_TAX_CLEAR_ALL = PlayerCommandValidation.COMMAND_CELLS_TAX_CLEAR_ALL
 const COMMAND_CONSTRUCTION_BUILD = PlayerCommandValidation.COMMAND_CONSTRUCTION_BUILD
+const COMMAND_CONSTRUCTION_DEMOLISH = PlayerCommandValidation.COMMAND_CONSTRUCTION_DEMOLISH
 const COMMAND_POLITICAL_REGIME_SET = PlayerCommandValidation.COMMAND_POLITICAL_REGIME_SET
 const COMMAND_COUNTRY_RENAME = PlayerCommandValidation.COMMAND_COUNTRY_RENAME
 const COMMAND_SETTLEMENT_RENAME = PlayerCommandValidation.COMMAND_SETTLEMENT_RENAME
@@ -145,7 +147,6 @@ const COMMAND_MILITARY_CORPS_RECALL = PlayerCommandValidation.COMMAND_MILITARY_C
 const COMMAND_MILITARY_FRONT_SET_ORDER = PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_ORDER
 const COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY = PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY
 const COMMAND_MILITARY_FRONT_SET_OBJECTIVE = PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_OBJECTIVE
-const COMMAND_MILITARY_SCOUT_CREATE = PlayerCommandValidation.COMMAND_MILITARY_SCOUT_CREATE
 const COMMAND_MILITARY_ARMY_STATION = PlayerCommandValidation.COMMAND_MILITARY_ARMY_STATION
 const COMMAND_MILITARY_ARMY_EXPLORE = PlayerCommandValidation.COMMAND_MILITARY_ARMY_EXPLORE
 const COMMAND_MILITARY_ARMY_STOP = PlayerCommandValidation.COMMAND_MILITARY_ARMY_STOP
@@ -553,6 +554,9 @@ func military_armies_at_cell(cell: int) -> Array:
 func military_army_cell(handle: int) -> int:
 	return _military_component.military_army_cell(self, handle)
 
+func select_military_corps(id: int) -> void:
+	_military_component.select_military_corps(self, id)
+
 func clear_military_map_selection() -> void:
 	_military_component.clear_military_map_selection(self)
 
@@ -564,6 +568,9 @@ func military_last_sequence() -> int:
 
 func begin_military_arm_order(army: int, mode: String, radius: int = 1) -> Dictionary:
 	return _military_component.begin_military_arm_order(self, army, mode, radius)
+
+func begin_corps_order(id: int, mode: String) -> Dictionary:
+	return _military_component.begin_corps_order(self, id, mode)
 
 func cancel_military_arm_order() -> void:
 	_military_component.cancel_military_arm_order(self)

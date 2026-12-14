@@ -415,7 +415,7 @@ func _support_summary(live: Dictionary, direction: int) -> String:
 		return "%s支持条件待更新" % action
 	var support: Dictionary = rows[direction]
 	if not bool(support.get("available", false)):
-		return "%s支持条件待结算" % action
+		return "%s所需的支持度待定" % action
 	var line := "%s支持条件 · 评分 %s / 门槛 %s" % [action,
 		_q16_signed(int(support.get("support_q16", 0))),
 		_q16_signed(int(support.get("threshold_q16", 0)))]

@@ -232,8 +232,9 @@ func treasury_sponsored_build(country_handle: int, cell_idx: int,
 
 func treasury_sponsored_demolish(country_handle: int, cell_idx: int,
 		building_id: StringName, count: int, effective_day: int,
-		sequence: int) -> Dictionary:
-	return EconomyCommands.treasury_sponsored_demolish(self, country_handle, cell_idx, building_id, count, effective_day, sequence)
+		sequence: int, owner_signature: int = -1) -> Dictionary:
+	return EconomyCommands.treasury_sponsored_demolish(self, country_handle, cell_idx,
+		building_id, count, effective_day, sequence, owner_signature)
 
 static func _demolish_result_message(code: String) -> String:
 	return EconomyCommandResultText._demolish_result_message(code)

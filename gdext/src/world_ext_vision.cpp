@@ -129,6 +129,7 @@ Dictionary vision_frame_to_dictionary(const RuntimeVisionFrame &frame) {
     out["fog_k_arr"] = packed_u8(frame.fog);
     out["visible"] = frame.visible_count;
     out["explored"] = frame.explored_count;
+    out["discovered_foreign_country"] = frame.discovered_foreign_country;
     out["sources"] = frame.source_count;
     out["military_sources"] = frame.military_source_count;
     out["cells"] = static_cast<int64_t>(frame.visible.size());
@@ -327,6 +328,8 @@ void VisionResearchWork::compute() noexcept {
             exp_a[size_t(cell)] = explored[size_t(cell)] != 0 ? 1.0f : 0.0f;
             visible_count += visible[size_t(cell)];
             explored_count += explored[size_t(cell)];
+            if (player_slot >= 0 && explored[cell] && owners[cell] >= 0 && owners[cell] != player_slot)
+                discovered_foreign_country = true;
         }
         std::vector<float> vis_b;
         std::vector<float> exp_b;
@@ -624,6 +627,8 @@ const char *NativeSimulationHost::stage_vision(DayExecution &day) {
         vision.remote = remote;
         work.day = index;
         work.revision = previous.revision + 1;
+        // A later change of ownership must not erase a contact between display frames.
+        work.discovered_foreign_country |= previous.discovered_foreign_country;
         work.fog_enabled = vision.fog_enabled;
         vision.frame = std::make_shared<RuntimeVisionFrame>(std::move(work));
     } else if (vision.fog_enabled != previous.fog_enabled) {

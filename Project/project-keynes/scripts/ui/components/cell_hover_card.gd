@@ -405,10 +405,8 @@ func _update_hover(now: int) -> void:
 
 	var screen := get_viewport().get_mouse_position()
 	var safe := _safe_rect()
-	if not safe.has_point(screen):
-		dismiss(false)
-		return
-	if _is_ui_hit(get_viewport().gui_get_hovered_control()):
+	if not safe.has_point(screen) or _is_ui_hit(get_viewport().gui_get_hovered_control()) \
+			or (_view_model != null and _view_model.has_military_command_at(screen)):
 		dismiss(false)
 		return
 

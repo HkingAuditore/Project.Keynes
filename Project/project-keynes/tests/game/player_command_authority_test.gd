@@ -138,7 +138,11 @@ func _run() -> void:
 		{"district_id": our_district_id, "kind": 0, "rate_basis_points": 711})
 	var foreign_build := _issue(&"construction.build", {"cell_idx": _foreign_cell,
 		"building_id": building, "ownership_policy": &"treasury_sponsored_private"})
-	var foreign_army := _issue(&"military.scout.create",
+	var foreign_civil_demolition := _issue(&"construction.demolish", {"cell_idx": _foreign_cell,
+		"building_id": &"gathering_ground", "owner_signature": 0})
+	var state_as_civil := _issue(&"construction.demolish", {"cell_idx": _capital,
+		"building_id": building, "owner_signature": 0})
+	var foreign_army: Dictionary = _player.request_command(&"military.scout.create",
 		{"cell": _foreign_cell, "units": {0: 1}})
 	var locked_build := _issue(&"military.state.build", {"cell": _capital, "building": barracks})
 	var locked_train := _issue(&"military.train", {"cell": _capital, "to": locked_unit, "count": 1})
@@ -159,7 +163,9 @@ func _run() -> void:
 	_expect("valid same-day district tax still committed and synced to capital cell",
 		int(_country.cell_tax_policy_snapshot(_capital).local_default_rates_basis_points[0]) == 711)
 	_rejected(foreign_build, "construction_cell_not_owned")
-	_rejected(foreign_army, "not_own_territory")
+	_rejected(foreign_civil_demolition, "construction_cell_not_owned")
+	_rejected(state_as_civil, "demolish_target_invalid")
+	_expect("retired scout creation cannot enter the executor", not foreign_army.ok and foreign_army.code == "unsupported_command" and foreign_army.sequence == -1)
 	_rejected(locked_build, "construction_technology_locked")
 	_rejected(locked_train, "technology_locked")
 	_rejected(foreign_demolish, "construction_cell_not_owned")
@@ -178,7 +184,6 @@ func _run() -> void:
 	_check_tax_feedback(foreign_tax[0])
 	_check_construction_feedback(foreign_build, _foreign_cell,
 		"目标地块已不属于玩家国家。")
-	_check_military_feedback(foreign_army, "只能编成本国可控领土上的驻军。")
 	_check_military_feedback(locked_train, "尚未解锁这项科技。")
 	_check_military_feedback(locked_build, "建造所需科技尚未解锁。")
 	_check_military_feedback(foreign_demolish, "目标地块已不属于玩家国家。")
@@ -299,7 +304,45 @@ func _run() -> void:
 	_expect("a compatibility command with no free slot preserves all current orders",
 		full_overlap.construction_buildings == overlap_schedules
 		and full_overlap.construction_done_days == after_overlap.construction_done_days)
+	var before_repeat := _construction_count(build_type)
+	var first_remove := _issue(&"military.state.demolish", {"cell": _capital, "building": barracks})
+	var second_remove := _issue(&"military.state.demolish", {"cell": _capital, "building": barracks})
+	await _advance(int(second_remove.effective_day))
+	_expect("same-day military demolitions each remove one completed building",
+		first_remove.effective_day == second_remove.effective_day and first_remove.sequence != second_remove.sequence
+		and _receipts.get(first_remove.sequence, {}).get("result", {}).get("ok", false)
+		and _receipts.get(second_remove.sequence, {}).get("result", {}).get("ok", false)
+		and _construction_count(build_type) == before_repeat - 2)
+	await _check_civil_demolition()
 	await _check_edit_and_identity()
+
+
+func _check_civil_demolition() -> void:
+	for index in range(_building_view.group_type_ids.size()):
+		var type_id := int(_building_view.group_type_ids[index])
+		if _building_view.group_counts[index] < 3 or _building_view.building_kinds[type_id] == 3:
+			continue
+		var before := _construction_count(type_id)
+		var ticket := _issue(&"construction.demolish", {"cell_idx": _capital,
+			"building_id": _building_view.building_type_ids[type_id],
+			"owner_signature": _building_view.owner_signature_ids[index]})
+		await _advance(int(ticket.effective_day))
+		var receipt: Dictionary = _receipts.get(ticket.sequence, {}).get("result", {})
+		_expect("civil demolition settles for exactly one completed unit",
+			receipt.get("command") == "construction.demolish" and receipt.get("ok", false)
+			and receipt.settled_day == ticket.effective_day and _construction_count(type_id) == before - 1)
+		var args := {"cell_idx": _capital, "building_id": _building_view.building_type_ids[type_id],
+			"owner_signature": _building_view.owner_signature_ids[index]}
+		var first := _issue(&"construction.demolish", args)
+		var second := _issue(&"construction.demolish", args)
+		await _advance(int(second.effective_day))
+		_expect("same-day civil demolitions each remove one building from the selected owner",
+			first.effective_day == second.effective_day and first.sequence != second.sequence
+			and _receipts.get(first.sequence, {}).get("result", {}).get("ok", false)
+			and _receipts.get(second.sequence, {}).get("result", {}).get("ok", false)
+			and _construction_count(type_id) == before - 3)
+		return
+	_expect("capital has three completed civil buildings with the same owner", false)
 
 
 func _check_edit_and_identity() -> void:
@@ -393,8 +436,7 @@ func _check_military_feedback(ticket: Dictionary, message: String) -> void:
 	var row: Dictionary = _receipts.get(int(ticket.sequence), {})
 	var routes := Routes.new()
 	routes._on_player_command_settled(ui, row.id, row.result)
-	var visible_message: String = ledger._army_feedback.text if row.id == &"military.scout.create" \
-		or row.id == &"military.train" else String(ledger.feedback_text())
+	var visible_message: String = ledger._army_feedback.text if row.id == &"military.train" else String(ledger.feedback_text())
 	_expect("military ledger displays %s: %s" % [row.id, visible_message], visible_message == message)
 	ledger.free()
 	ui.free()

@@ -172,6 +172,10 @@ func pop_mobile_subview() -> bool:
 
 
 func select_tab(tab_id: String) -> void:
+	if tab_id != "ideology" and _player_controller is PlayerController \
+			and not _player_controller.panel_access.lock_reason("politics").is_empty():
+		_nav.select(_active_tab)
+		return
 	if tab_id != "regime" and tab_id != "ideology" and tab_id != "districts":
 		return
 	var changed := tab_id != _active_tab

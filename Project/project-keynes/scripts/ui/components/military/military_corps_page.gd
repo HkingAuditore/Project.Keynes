@@ -3,7 +3,7 @@ extends HBoxContainer
 ## Only the form is local. Never manufacture a live row from an admission.
 var submit: Callable
 signal deployment_requested(id: int)
-signal army_requested(handle: int)
+signal command_requested(id: int)
 var _deployment: Button
 var _can_deploy := false
 const RosterList := preload("res://scripts/ui/components/military/military_corps_roster_list.gd")
@@ -37,12 +37,8 @@ var _readiness := StrengthChart.new()
 var _composition := DossierStackedBar.new()
 var _accounts := Label.new()
 var _history := HistoryChart.new()
-var _members := MemberList.new()
-var _member_links := {}
-var _empty_members := Label.new()
 var _show_history: Button
-var _show_members: Button
-var _armies: Array = []
+var _field: Button
 var _zones := {}
 var _unit_names := {}
 var _feedback := Label.new()
@@ -69,16 +65,6 @@ var _catalog_key := []
 var _save: Button
 var _delete: Button
 var _confirm := false
-
-
-class MemberList extends VBoxContainer:
-	var text: String:
-		get:
-			var lines := PackedStringArray()
-			for line in get_children():
-				if line.visible:
-					lines.append(line.text)
-			return "\n".join(lines)
 
 
 func _ready() -> void:
@@ -154,10 +140,13 @@ func _build_summary() -> void:
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_details.theme_type_variation = &"PKDossierCaption"
 	title_box.add_child(_details)
-	var head_actions := HBoxContainer.new()
+	var head_actions := HFlowContainer.new()
+	head_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head_actions.add_theme_constant_override("separation", 8)
 	_identity.add_child(head_actions)
+	_field = _button(head_actions, "地图指挥", func(): command_requested.emit(_selected))
+	_field.theme_type_variation = &"PKSealPrimaryButton"
 	_adjust = _button(head_actions, "调整编制", _open_form)
 	_adjust.theme_type_variation = &"PKSealPrimaryButton"
 	_deployment = _button(head_actions, "调配战线", func(): deployment_requested.emit(_selected))
@@ -165,23 +154,17 @@ func _build_summary() -> void:
 	roster.add_child(_readiness)
 	_composition.custom_minimum_size = Vector2(180, 44)
 	roster.add_child(_composition)
-	for label in [_accounts, _empty_members]:
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.theme_type_variation = &"PKDossierCaption"
+	_accounts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_accounts.theme_type_variation = &"PKDossierCaption"
 	_accounts.tooltip_text = "近 30 日实付军饷为本军团历史开销，满编日成本按当前定额估算。"
 	roster.add_child(_accounts)
 	var drawer_bar := HFlowContainer.new()
 	drawer_bar.add_theme_constant_override("h_separation", 14)
 	roster.add_child(drawer_bar)
 	_show_history = _button(drawer_bar, "军团纪要", _refresh_drawers)
-	_show_members = _button(drawer_bar, "下辖部队", _refresh_drawers)
-	for button in [_show_history, _show_members]:
-		button.toggle_mode = true
-		MilitaryPaperStyle.ink_link(button)
+	_show_history.toggle_mode = true
+	MilitaryPaperStyle.ink_link(_show_history)
 	roster.add_child(_history)
-	_empty_members.text = "暂无到队记录。"
-	_members.add_child(_empty_members)
-	roster.add_child(_members)
 	roster.add_child(_batch)
 
 
@@ -418,7 +401,6 @@ func refresh(vm) -> void:
 			var item: Dictionary = row.duplicate()
 			item.template = key == "corps_templates"
 			next[int(row.id)] = item
-	_armies = vm.armies() if vm.has_method("armies") else snap.get("armies", [])
 	_zones.clear()
 	if _can_deploy and vm.has_method("front_rows"):
 		for line in vm.front_rows():
@@ -476,25 +458,25 @@ func _ratio(value: int) -> String:
 func _refresh_drawers() -> void:
 	var row: Dictionary = _rows.get(_selected, {})
 	var live: bool = not row.is_empty() and not row.get("template", false) and not row.get("closing", false)
-	for item in [_readiness, _accounts, _show_history, _show_members]:
+	_field.visible = live
+	_field.disabled = not live or row.army_handles.is_empty()
+	_field.tooltip_text = "等待兵员到位" if _field.disabled else "在地图上行军、驻防、侦查或整编"
+	for item in [_readiness, _accounts, _show_history]:
 		item.visible = live
 	_history.visible = live and _show_history.button_pressed
-	if not live or row.army_handles.is_empty():
-		_show_members.button_pressed = false
-	_members.visible = live and _show_members.button_pressed
 	StrengthChart.apply_composition(_composition, row, _unit_names)
 	if not live: return
 	if _history.visible: _history.set_history(row)
-	_show_members.disabled = row.army_handles.is_empty()
-	_show_members.visible = not _show_members.disabled
-	_show_members.text = "下辖 %d 队" % row.army_handles.size()
-	if _members.visible: _sync_members(row.army_handles)
 	var front := int(row.get("front_id", 0))
 	var place := "预备队" if not front else (
 		"%s 战线" % str(_zones[front]) if _zones.has(front) else "战线 #%d" % front)
 	var fill_key := String(row.get("fill_status", ""))
 	var fill: String = "预计 %d 日后满编" % row.fill_days if fill_key == "marching" else FILL.get(fill_key, "满编日未定")
 	var activity_text: String = FrontCommand.ACTIVITY[int(row.get("activity", 0))]
+	if row.get("scouting_heads", 0) > 0:
+		activity_text = "整团侦查中"
+	elif not front and row.get("marching_heads", 0) > 0:
+		activity_text = "行军中"
 	var pills := StrengthChart.build_pills(row, place, activity_text, fill)
 	_readiness.display(row, "%s　·　%s　·　%s" % [place, activity_text, fill], _ratio, pills)
 	_accounts.visible = row.has("paid_payroll_30")
@@ -503,42 +485,6 @@ func _refresh_drawers() -> void:
 			MilitaryViewModel._money_text(row.paid_payroll_30)]
 		if row.get("quota_daily_cost", -1) >= 0:
 			_accounts.text += "　·　满编日成本估计 %s" % MilitaryViewModel._money_text(row.quota_daily_cost)
-
-
-func _sync_members(handles) -> void:
-	var by_handle := {}
-	for army in _armies:
-		by_handle[army.handle] = army
-	var current := {}
-	for handle in handles:
-		if handle <= 0 or current.has(handle) or not by_handle.has(handle):
-			continue
-		var army: Dictionary = by_handle[handle]
-		var link := _member_links.get(handle) as Button
-		if link == null:
-			link = _button(_members, "", _request_member.bind(handle))
-			link.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			link.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			link.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			link.tooltip_text = "查看部队档案"
-			MilitaryPaperStyle.ink_link(link)
-		if link.get_index() != current.size():
-			_members.move_child(link, current.size())
-		current[handle] = link
-		link.text = "第 %d 队　%d 人　组织度 %s　保障 %s" % [current.size(), army.headcount,
-			_ratio(army.organization_q16), _ratio(army.supply_ratio_q16)]
-	for handle in _member_links:
-		if not current.has(handle):
-			var stale: Button = _member_links[handle]
-			_members.remove_child(stale)
-			stale.queue_free()
-	_member_links = current
-	_empty_members.visible = current.is_empty()
-
-
-func _request_member(handle: int) -> void:
-	if _members.is_visible_in_tree() and _member_links.has(handle):
-		army_requested.emit(handle)
 
 
 func _sync_summary() -> void:
@@ -607,7 +553,6 @@ func _select(id: int) -> void:
 	_options.hide()
 	_confirm = false
 	_show_history.button_pressed = false
-	_show_members.button_pressed = false
 	_selected = id
 	var row: Dictionary = _rows.get(id, {})
 	_title.text = row.get("name", "")

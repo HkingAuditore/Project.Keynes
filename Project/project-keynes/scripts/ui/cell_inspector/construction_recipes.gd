@@ -341,6 +341,7 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 	var type_names: PackedStringArray = snapshot.get("building_type_display_names", PackedStringArray())
 	var group_types: PackedInt32Array = snapshot.get("group_type_ids", PackedInt32Array())
 	var owner_signatures: PackedInt32Array = snapshot.get("owner_signature_ids", PackedInt32Array())
+	var kinds: PackedInt32Array = snapshot.get("building_kinds", PackedInt32Array())
 	var signature_professions: PackedInt32Array = snapshot.get("signature_profession_ids", PackedInt32Array())
 	var profession_ids: PackedStringArray = snapshot.get("profession_stable_ids", PackedStringArray())
 	var group_counts: PackedInt64Array = snapshot.get("group_counts", PackedInt64Array())
@@ -662,6 +663,8 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 			"id": "building_%d_%d" % [type_idx, i],
 			"name": String(type_names[type_idx]) if type_idx >= 0 and type_idx < type_names.size() else (String(type_ids[type_idx]) if type_idx >= 0 and type_idx < type_ids.size() else "建筑"),
 			"building_type_id": building_id,
+			"demolition_owner": signature if count > 0 and type_idx >= 0 and type_idx < kinds.size() \
+				and kinds[type_idx] != host.STATE_BUILDING_KIND else -1,
 			"count": "%d" % count,
 			"count_raw": count,
 			"owner": "业主 · %s" % h._Construction_delegate._owner_profession_name(h, snapshot, int(owner_signatures[i]) if i < owner_signatures.size() else -1),

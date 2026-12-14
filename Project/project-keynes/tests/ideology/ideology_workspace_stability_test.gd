@@ -5,6 +5,14 @@ const CountryViewModelScript = preload("res://scripts/ui/country_view_model.gd")
 const IdeologyCatalogScript = preload("res://scripts/ideology/ideology_catalog.gd")
 
 
+class PromotionController extends RefCounted:
+	var commands: Array[Dictionary] = []
+
+	func request_command(command: StringName, args: Dictionary) -> Dictionary:
+		commands.append({"command": command, "args": args})
+		return {"ok": true}
+
+
 class FakeIdeologyFacade extends RefCounted:
 	var explain_calls := 0
 	var allowed := true
@@ -154,6 +162,7 @@ func _run() -> void:
 			break
 	_expect("level sort reorders cards after a level change",
 		first_sorted_id == 112)
+	await _check_spirit_promotion(workspace, facade, catalog)
 
 	workspace.queue_free()
 	await process_frame
@@ -161,6 +170,52 @@ func _run() -> void:
 		push_error(failure)
 	print("[ideology-workspace-stability] %d checks, %d failures" % [_checks, _failures.size()])
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _check_spirit_promotion(workspace: Control, facade: FakeIdeologyFacade, catalog: Dictionary) -> void:
+	var controller := PromotionController.new()
+	workspace.call("set_player_controller", controller)
+	facade.allowed = true
+	var equipped := _snapshot()
+	equipped.locations[0] = 1
+	equipped.levels[0] = 2
+	workspace.call("refresh_model", _model(facade, catalog, equipped, 4))
+	await process_frame
+	await process_frame
+	var state = workspace.get("_state")
+	var row: Control = state.ideology_slots.get_child(0)
+	var promote := row.get("_promote") as Button
+	var card_button := _button(workspace.get("_collection_entries")[0], "晋升")
+	_expect("equipped idea can be promoted from either view", not promote.disabled and not card_button.disabled)
+	promote.pressed.emit()
+	_expect("promotion opens confirmation for the selected idea",
+		state.pending_promotion_id == 0 and state.promotion_confirm.is_visible_in_tree()
+		and controller.commands.is_empty())
+	state.promotion_confirm.pressed.emit()
+	_expect("confirmation submits one promotion for the selected idea",
+		controller.commands == [{"command": &"ideology.promote", "args": {"ideology_id": 0}}])
+	var touches: Array[bool] = []
+	promote.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			touches.append(event.pressed))
+	var touch := InputEventScreenTouch.new()
+	touch.position = promote.get_global_rect().get_center()
+	touch.pressed = true
+	root.push_input(touch, true)
+	_expect("touch targets the promotion button", touches == [true])
+	var promoted := equipped.duplicate(true)
+	promoted.locations[0] = 2
+	workspace.call("refresh_model", _model(facade, catalog, promoted, 5))
+	_expect("old promotion controls remain in tree but hidden until touch release",
+		promote.is_inside_tree() and not promote.is_visible_in_tree()
+		and card_button.is_inside_tree() and not card_button.is_visible_in_tree())
+	touch.pressed = false
+	root.push_input(touch, true)
+	_expect("retired button ignores touch release", touches == [true] and controller.commands.size() == 1)
+	await process_frame
+	_expect("promotion releases old controls and moves the idea into the spirit slot",
+		not is_instance_valid(promote) and not is_instance_valid(card_button)
+		and state.spirit_slots.get_child(0).occupied_id == 0 and state.ideology_slots.get_child(0).is_empty_slot())
 
 
 func _catalog() -> Dictionary:

@@ -150,10 +150,21 @@ static func open_mobile_drawer(toolbar, initial_category: int) -> void:
 					"category": sec_cat,
 				})
 	if is_instance_valid(toolbar._military_toolbar) and toolbar._military_toolbar.has_method("layer_visibility"):
-		var mil_avail: bool = bool(toolbar._military_toolbar.visible) or is_portrait_collapsed(toolbar)
+		var mil_avail: bool = bool(toolbar._military_toolbar.visible)
 		if mil_avail:
 			var vis: Dictionary = toolbar._military_toolbar.call("layer_visibility")
-			items.append({"id": &"__hdr_mil__", "label": "军事图层", "section_header": true})
+			var active_mode: int = 2 if bool(vis.get(&"hidden", false)) else (1 if bool(vis.get(&"detailed", false)) else 0)
+			items.append({"id": &"__hdr_mil__", "label": "军事显示与图层", "section_header": true})
+			for mode_idx in MilitaryMapToolbar.MODES.size():
+				var mode_on := mode_idx == active_mode
+				items.append({
+					"id": StringName("mil_mode:%d" % mode_idx),
+					"label": String(MilitaryMapToolbar.MODES[mode_idx]),
+					"badge": "当前" if mode_on else "",
+					"icon_key": &"hud.overlay.military",
+					"active": mode_on,
+					"military_mode_index": mode_idx,
+				})
 			for mitem in MilitaryMapToolbar.ITEMS:
 				var lid: StringName = mitem["id"]
 				var on := bool(vis.get(lid, bool(mitem.get("default", true))))

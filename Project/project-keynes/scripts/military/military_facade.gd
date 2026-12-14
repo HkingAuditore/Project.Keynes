@@ -30,9 +30,10 @@ const SPEC_COMMON := {
 	],
 	building_ops = ["barracks.pause", "train", "state.build", "state.demolish"],
 	policy_ops = ["policy.set_reserve", "set_mobilization", "policy.set_transport", "policy.set_wage", "policy.set_procurement", "policy.set_budget"],
-	corps_ops = ["corps.create", "corps.template", "corps.edit", "corps.remove",
+	corps_ops = ["corps.move", "corps.hold", "corps.stop", "corps.explore", "corps.split", "corps.merge",
+		"corps.create", "corps.template", "corps.edit", "corps.remove",
 		"corps.apply_template", "corps.deploy_batch", "corps.assign_front", "corps.recall", "front.set_order", "front.set_supply_priority", "front.set_objective"],
-	army_ops = ["scout.create", "army.station", "army.stop", "army.explore"],
+	army_ops = ["army.station", "army.stop", "army.explore"],
 	diplomacy_ops = ["war.declare", "war.set_objective", "peace.propose", "peace.respond"],
 }
 

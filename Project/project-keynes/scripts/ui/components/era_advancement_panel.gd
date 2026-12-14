@@ -255,7 +255,7 @@ func _apply_model() -> void:
 		return
 	var action: Dictionary = _model.get("action", {})
 	_action.visible = bool(action.get("visible", false))
-	_action.text = "提交中…" if _pending else String(action.get("text", ""))
+	_action.text = String(action.get("text", ""))
 	_action.disabled = _pending or bool(action.get("disabled", true))
 	_action.tooltip_text = String(action.get("tooltip", ""))
 	_action.set_meta(&"command", action.get("command", &""))

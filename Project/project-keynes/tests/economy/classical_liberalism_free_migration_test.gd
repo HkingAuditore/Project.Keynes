@@ -49,7 +49,8 @@ func _run() -> void:
 
 	_test_domestic_free_migration_enabled(compiled, catalog)
 	_test_non_liberal_regime_does_not_migrate(compiled, catalog)
-	_test_exploration_era_unlock_gate(compiled, catalog)
+	_test_regime_gate(compiled, catalog, "local_council", "tech.kingdom_administration")
+	_test_regime_gate(compiled, catalog, "classical_liberalism", "tech.global_exchange")
 	_test_military_construction_allowed_under_classical_liberalism(compiled, catalog)
 
 
@@ -313,59 +314,56 @@ func _test_non_liberal_regime_does_not_migrate(
 		pop1_after <= pop1_before + 2)
 
 
-func _test_exploration_era_unlock_gate(
-		compiled: Dictionary, catalog: Dictionary) -> void:
+func _test_regime_gate(
+		compiled: Dictionary, catalog: Dictionary, regime: String, milestone: String) -> void:
 	var ext := _setup_world(compiled, catalog, 8803, "early_clan")
 	var handle_a := int(ext.get_country_cell_summary(0).get("country_handle", 0))
 	var tech_ids: PackedStringArray = compiled.technology_ids
-	var exploration_tech := tech_ids.find("tech.global_exchange")
-	_expect("tech.global_exchange exists in technology catalog", exploration_tech >= 0)
-	if exploration_tech < 0:
+	var milestone_index := tech_ids.find(milestone)
+	_expect("%s exists in technology catalog" % milestone, milestone_index >= 0)
+	if milestone_index < 0:
 		return
 
 	var snap_before: Dictionary = ext.get_country_political_regime_snapshot(handle_a)
 	var locked_before: PackedStringArray = snap_before.get("locked_regime_keys", PackedStringArray())
-	_expect("classical_liberalism is locked before Exploration Era",
-		locked_before.has("classical_liberalism"))
+	_expect("%s locked before %s" % [regime, milestone],
+		locked_before.has(regime))
 
 	const CountryCommandBatchScript = preload("res://scripts/country/country_command_batch.gd")
-	# Attempt to switch before Exploration Era must be refused.
 	var refuse_submit: Dictionary = ext.submit_country_commands(CountryCommandBatchScript.pack([{
 		"opcode": 28,
 		"effective_day": 0,
 		"sequence": 101,
 		"target_handle": handle_a,
-		"stable_id": "classical_liberalism",
+		"stable_id": regime,
 	}], true, 0))
 	_expect("refused regime switch command admitted for execution", bool(refuse_submit.get("ok", false)))
 	_step_days(ext, 2, 0)
 	var snap_refused: Dictionary = ext.get_country_political_regime_snapshot(handle_a)
-	_expect("switching to classical_liberalism before Exploration Era is refused",
+	_expect("%s refused before %s" % [regime, milestone],
 		String(snap_refused.get("regime_key", "")) == "early_clan")
 
-	# Now verify a country that has entered the Exploration Era (tech.global_exchange)
-	# has classical_liberalism unlocked and can switch into it.
 	var ext_unlocked := _setup_world(compiled, catalog, 8805, "early_clan",
-		PackedStringArray(["tech.global_exchange"]))
+		PackedStringArray([milestone]))
 	var handle_u := int(ext_unlocked.get_country_cell_summary(0).get("country_handle", 0))
 	var snap_unlocked: Dictionary = ext_unlocked.get_country_political_regime_snapshot(handle_u)
 	var locked_after: PackedStringArray = snap_unlocked.get("locked_regime_keys", PackedStringArray())
-	_expect("classical_liberalism unlocks upon completing Exploration Era milestone",
-		not locked_after.has("classical_liberalism"))
+	_expect("%s unlocks at %s" % [regime, milestone],
+		not locked_after.has(regime))
 
 	var switch_submit: Dictionary = ext_unlocked.submit_country_commands(CountryCommandBatchScript.pack([{
 		"opcode": 28,
 		"effective_day": 0,
 		"sequence": 103,
 		"target_handle": handle_u,
-		"stable_id": "classical_liberalism",
+		"stable_id": regime,
 	}], true, 0))
 	_expect("unlocked regime switch command admitted", bool(switch_submit.get("ok", false)))
 	_step_days(ext_unlocked, 2, 0)
 	var snap_switched: Dictionary = ext_unlocked.get_country_political_regime_snapshot(handle_u)
-	_expect("switching to classical_liberalism succeeds after Exploration Era",
-		String(snap_switched.get("regime_key", "")) == "classical_liberalism"
-		and bool(snap_switched.get("can_domestic_free_migration", false)))
+	_expect("%s switch succeeds at %s" % [regime, milestone],
+		String(snap_switched.get("regime_key", "")) == regime
+		and bool(snap_switched.get("can_domestic_free_migration", false)) == (regime == "classical_liberalism"))
 
 
 func _test_military_construction_allowed_under_classical_liberalism(

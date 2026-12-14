@@ -249,6 +249,7 @@ func refresh_country_binding(host) -> void:
 		if not host._ideology_facade.command_settled.is_connected(ideology_callback):
 			host._ideology_facade.command_settled.connect(ideology_callback)
 	if host._country_facade != null:
+		host.panel_access.bind_country(host)
 		host.AudioPresentation._configure_music_situation(host)
 		host._sync_era_reward_offer()
 		host.AudioPresentation._sync_era_music(host, true)

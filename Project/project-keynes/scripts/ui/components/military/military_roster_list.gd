@@ -1,13 +1,13 @@
 extends DossierChart
 
-## 军事页的「当地部队」名录：一行一支部队（番号 · 归属 · 兵力），点行打开军务档案。
+## 军事页的「当地部队」名录：按军团和任务显示本格兵力，点击整行指挥。
 ## 只画本格在场的野战部队；本地驻防的兵员由上方驻军条承担，不重复列一遍。
 
 signal army_selected(handle: int)
 
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const TouchTapGuard := preload("res://scripts/ui/components/touch_tap_guard.gd")
-const ROW_HEIGHT := 27.0
+const ROW_HEIGHT := 36.0
 const NAME_SIZE := 14
 const HEADS_SIZE := 14
 const TAG_SIZE := 11
@@ -38,7 +38,7 @@ func row_count() -> int:
 	return _rows.size()
 
 
-## 行高跟着触摸档抬：桌面上 27px，触摸档取 TouchUI 的密集目标。
+## 行高跟着触摸档抬：桌面上 36px，触摸档取 TouchUI 的密集目标。
 func _row_height() -> float:
 	return maxf(ROW_HEIGHT, TouchUI.dense_units())
 
@@ -105,7 +105,8 @@ func _draw() -> void:
 			MilitaryPaperStyle.paper_bar(self, Rect2(Vector2(0.0, top + 1.0),
 				Vector2(w, row_height - 2.0)), UITokens.DOSSIER_HOVER, 1.0)
 		var name := String(row.get("name", ""))
-		var muted := bool(row.get("foreign", false))
+		var command := bool(row.get("command", false))
+		var muted := bool(row.get("foreign", false)) and not command
 		var fitted := _fit_text(name, NAME_SIZE, w * 0.5)
 		_text(Vector2(0.0, baseline), fitted, NAME_SIZE,
 			UITokens.DOSSIER_INK_MUTED if muted else UITokens.DOSSIER_INK, "sans_strong")
@@ -114,7 +115,10 @@ func _draw() -> void:
 			_text(Vector2(_text_width(fitted, NAME_SIZE, "sans_strong") + 7.0,
 				baseline - 1.0), "外", TAG_SIZE, UITokens.DOSSIER_OXBLOOD, "sans_strong")
 		var heads := UITokens.format_compact_number_cn(float(row.get("heads", 0)), 1)
-		_text(Vector2(w - 74.0, baseline), heads, HEADS_SIZE, UITokens.DOSSIER_INK,
+		if command:
+			MilitaryPaperStyle.paper_bar(self, Rect2(w - 58, top + 4, 58, row_height - 8), UITokens.DOSSIER_OXBLOOD, 1.0)
+			_text(Vector2(w - 58, baseline), "指挥", NAME_SIZE, Color.WHITE, "sans_strong", HORIZONTAL_ALIGNMENT_CENTER, 58.0)
+		_text(Vector2(w - (144.0 if command else 74.0), baseline), heads + " 人", HEADS_SIZE, UITokens.DOSSIER_INK,
 			"numeral", HORIZONTAL_ALIGNMENT_RIGHT, 74.0)
 		MilitaryPaperStyle.wobble_line(self, Vector2(0.0, top + row_height - 1.0),
 			Vector2(w, top + row_height - 1.0), Color(UITokens.DOSSIER_RULE, 0.22),

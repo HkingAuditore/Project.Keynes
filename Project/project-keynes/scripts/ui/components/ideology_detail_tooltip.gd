@@ -538,7 +538,7 @@ func _support(data: Dictionary) -> void:
 	result.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
 	result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not available:
-		result.text = "等待结算"
+		result.text = "支持度待定"
 		result.add_theme_color_override("font_color", Art.INK_MUTED)
 	row.add_child(result)
 	_column.add_child(row)
