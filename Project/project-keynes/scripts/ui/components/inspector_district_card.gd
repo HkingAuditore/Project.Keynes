@@ -138,7 +138,7 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 						add_btn.text = "待次日设治所"
 					else:
 						add_btn.text = add_label
-					show_local_status.call("已提交设立行政中心指令，次日生效。" if ok
+					show_local_status.call("" if ok
 						else ("无法设立：%s" % String(res.get("message", res.get("reason", "条件不满足")))), not ok)
 				else:
 					panel.emit_signal("admin_district_add_requested", cell_id))
@@ -165,7 +165,7 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 					if ok:
 						remove_btn.disabled = true
 						remove_btn.text = "待次日撤销"
-					show_local_status.call("已提交撤销治所指令，次日生效。" if ok
+					show_local_status.call("" if ok
 						else ("撤销失败：%s" % String(res.get("message", res.get("reason", "条件不满足")))), not ok)
 				else:
 					panel.emit_signal("admin_district_remove_requested", district_id, cell_id))
@@ -203,7 +203,7 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 							move_capital_btn.text = "待次日迁都"
 						else:
 							move_capital_btn.text = "迁都至此"
-						show_local_status.call("已提交迁都，次日生效。" if ok
+						show_local_status.call("" if ok
 							else ("无法迁都：%s" % String(res.get("message", res.get("reason", "条件不满足")))), not ok)
 					else:
 						show_local_status.call("现在还不能迁都。", true)
@@ -321,7 +321,7 @@ static func _bind_inline_tax_section(panel: Control, card: PanelContainer, distr
 		if ok:
 			(state.pending_bp as Dictionary)[kid] = bp
 			refresh_ui.call()
-			show_status.call("已将本区「%s」设为 %d%%，次日生效。" % [String(ak.get("label", "")), target_pct], false)
+			show_status.call("", false)
 		else:
 			show_status.call("调税失败：%s" % String(res.get("message", res.get("reason", "无效参数"))), true)
 
@@ -377,7 +377,7 @@ static func _bind_inline_tax_section(panel: Control, card: PanelContainer, distr
 		if ok:
 			(state.pending_bp as Dictionary)[kid] = -888888
 			refresh_ui.call()
-			show_status.call("已将本区「%s」恢复继承全国默认，次日生效。" % String(ak.get("label", "")), false)
+			show_status.call("", false)
 		else:
 			show_status.call("恢复失败：%s" % String(res.get("message", res.get("reason", "未知原因"))), true))
 	UIAnimation.bind_tactile_button(inherit_btn)

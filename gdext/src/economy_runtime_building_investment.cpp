@@ -153,8 +153,19 @@ int64_t NativeEconomyRuntime::investment_resource_committed(
         ? _investment_resource_committed_by_cell[index] : 0;
 }
 
+bool NativeEconomyRuntime::private_investment_blocked(int32_t cell) const {
+    if (cell < 0 || cell >= static_cast<int32_t>(_epoch_cell_country.size())) return false;
+    const int32_t slot = _epoch_cell_country[cell];
+    return slot >= 0 && slot < static_cast<int32_t>(_epoch_country_blocks_private_investment.size()) &&
+        _epoch_country_blocks_private_investment[slot] != 0;
+}
+
 void NativeEconomyRuntime::prepare_investment_review_cells() {
     _investment_review_cell_indices.clear();
+    // Spread batches can outlive a regime switch or a transfer of territory.
+    auto &pending = _track_b_investment_cells_pending;
+    pending.erase(std::remove_if(pending.begin(), pending.end(),
+        [this](int32_t cell) { return private_investment_blocked(cell); }), pending.end());
     if (_current_day.get() <= 0 || _cell_count.get() <= 0) {
         _investment_scheduled_review_cells = 0;
         return;
@@ -188,6 +199,7 @@ void NativeEconomyRuntime::prepare_investment_review_cells() {
     };
     for (const int32_t cell : _economy_live_cells) {
         if (cell < 0 || cell >= _cell_count.get()) continue;
+        if (private_investment_blocked(cell)) continue;
         const bool due = cell_due_investment_review(cell, day) || catchup_due(cell);
         if (_committed_cells[cell].population <= 0 || !due) {
             continue;

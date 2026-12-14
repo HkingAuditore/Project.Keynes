@@ -145,7 +145,7 @@ func _draw_progress(w: float, h: float, progress_width: float) -> void:
 ## 副行混排：文字段与金币标记交替，_mixed_line() 按顺序摆。
 func _detail_runs() -> Array:
 	if not _has_data:
-		return [_reason if not _reason.is_empty() else "当日结算尚未提交"]
+		return [_reason if not _reason.is_empty() else "今日产值尚未公布"]
 	var runs: Array = []
 	if not is_nan(_per_capita):
 		# 写「人均累计」而不是「人均」：页面下方还有「人均 GDP / 日」，

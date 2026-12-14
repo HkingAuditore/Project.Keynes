@@ -316,6 +316,13 @@ bool NativeCountryRuntime::copy_economy_snapshot(EconomySnapshot &out) const {
             ? (uint64_t{generations[slot]} << 32u) | static_cast<uint32_t>(slot) : 0;
     out.country_political_regime_ids = regime_ids;
     out.country_political_regime_capabilities = regime_caps;
+    // A regime rule, independent of whether the treasury may sponsor projects.
+    const auto clan = _political_regime_index.find("early_clan");
+    out.country_blocks_private_investment.assign(regime_ids.size(), 0);
+    if (clan != _political_regime_index.end()) {
+        for (size_t slot = 0; slot < regime_ids.size(); ++slot)
+            out.country_blocks_private_investment[slot] = regime_ids[slot] == clan->second;
+    }
     out.country_capital_cells = worker ? worker->capital_cell : _countries.capital_cell;
     out.cell_district_id = worker ? worker->cell_district_id : _cell_district_id;
     out.district_ids.clear();

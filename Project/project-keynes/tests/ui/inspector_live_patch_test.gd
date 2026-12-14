@@ -396,6 +396,13 @@ func _run() -> void:
 			failures.append("same-identity detail rebuild dropped trade order rows")
 		# 验证建筑详情卷宗双分页与实时补丁节点稳定性。
 		var building_data: Dictionary = _building_category(0.0).building_rows[0]
+		building_data.building_type_id = "weaving"
+		building_data.construction_cell = 7
+		building_data.can_demolish = true
+		building_data.demolition_owner = 3
+		building_data.construction_option = {"building_id": "weaving", "eligible": true}
+		var builds: Array[Dictionary] = []
+		panel.construction_requested.connect(func(request: Dictionary): builds.append(request))
 		panel.show_object_detail({
 			"kind": "building", "name": "纺织工坊", "subtitle": "建筑 · 区域 1, 1",
 			"icon": "building", "accent": UITokens.ACCENT,
@@ -405,6 +412,25 @@ func _run() -> void:
 		if panel._object_detail_dialog.title_text() != "纺织工坊" \
 				or panel._object_detail_dialog.current_chapter() != "overview":
 			failures.append("building detail did not open on the overview chapter")
+		var card: Control = panel._object_detail_dialog._building_refs.construction_card
+		var build := card.get_node("Box/Header/Build") as Button
+		build.pressed.emit()
+		build.pressed.emit()
+		if builds != [{"building_id": &"weaving", "cell_idx": 7}] or not build.disabled:
+			failures.append("dossier build did not submit exactly one matching request")
+		panel.set_construction_feedback("其他建筑的回执", false, "mine")
+		if not build.disabled or card.get_node("Box/Feedback").visible:
+			failures.append("dossier used feedback from a different building")
+		panel.set_construction_feedback("已排队", true, "weaving")
+		if card.get_node("Box/Feedback").visible or build.disabled or build.text != "建造" or card.get_node("Box/Header/Demolish").disabled:
+			failures.append("queued construction must be silent and unlock dossier actions")
+		build.pressed.emit()
+		if builds.size() != 2 or builds[1] != builds[0] or not build.disabled:
+			failures.append("next build must be accepted immediately after queue acknowledgement")
+		panel.set_construction_feedback("建材不足", false, "weaving")
+		if build.disabled or card.get_node("Box/Feedback").text != "建材不足":
+			failures.append("dossier did not show rejection and release the pending button")
+		building_data.construction_option = {"building_id": "weaving", "eligible": false, "reason_text": "建材不足"}
 		var bld_node_count := panel._object_detail_dialog.get_node("Center/Dialog/Body/Scroll/Content").get_child_count()
 		for step_idx in range(30):
 			panel.refresh_object_detail({
@@ -415,6 +441,36 @@ func _run() -> void:
 		await process_frame
 		if panel._object_detail_dialog.get_node("Center/Dialog/Body/Scroll/Content").get_child_count() != bld_node_count:
 			failures.append("building detail live patches rebuilt content nodes")
+		build.pressed.emit()
+		if not build.disabled or builds.size() != 2 or card.get_node("Box/Summary").text != "建材不足":
+			failures.append("blocked quote allowed a dossier build")
+		var demolish := card.get_node("Box/Header/Demolish") as Button
+		if build.text != "建造" or demolish.text != "拆除":
+			failures.append("unexpected dossier action labels after refresh")
+		demolish.pressed.emit()
+		if builds.size() != 2 or demolish.text != "确认拆除":
+			failures.append("dossier demolition skipped confirmation")
+		demolish.pressed.emit()
+		demolish.pressed.emit()
+		if builds.size() != 3 or builds[2] != {"op": "construction.demolish", "building_id": &"weaving",
+				"cell_idx": 7, "owner_signature": 3}:
+			failures.append("dossier did not submit a single demolition for the selected owner")
+		panel.set_construction_feedback("", true, "weaving")
+		card.set_row(building_data)
+		demolish.pressed.emit()
+		if builds.size() != 4 or builds[3] != builds[2]:
+			failures.append("confirmed demolition cannot repeat immediately on the same owner")
+		panel.set_construction_feedback("数量不足", false, "weaving")
+		demolish.pressed.emit()
+		if builds.size() != 4 or demolish.text != "确认拆除":
+			failures.append("rejected demolition must require confirmation again")
+		card.set_row(building_data.merged({"demolition_owner": 4}, true))
+		demolish.pressed.emit()
+		if builds.size() != 4:
+			failures.append("demolition confirmation carried to another owner")
+		card.set_row({"construction_requirements": [{"name": "原木", "text": "2 单位"}]})
+		if build.visible or demolish.visible or not card.visible:
+			failures.append("without permission the dossier must show materials only")
 		panel._object_detail_dialog._on_chapter_selected("operations")
 		await process_frame
 		if panel._object_detail_dialog.current_chapter() != "operations":

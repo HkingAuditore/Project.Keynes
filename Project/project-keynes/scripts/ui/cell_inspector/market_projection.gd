@@ -502,7 +502,7 @@ static func _trade_orders_pending_model(host, page: Dictionary, offset: int, lim
 		"rows": [], "rows_by_id": {}, "total": 0, "offset": offset,
 		"limit": limit, "has_more": false, "page_label": "",
 		"hint": "经济结算中，沿用上次结果。",
-		"empty_text": "经济结算中，暂无可读订单。",
+		"empty_text": "正在更新订单…",
 		"signature": "", "sample_day": sample_day,
 		"economy_generation": generation}
 

@@ -10,11 +10,14 @@ static func set_construction_model(panel, model: Dictionary) -> void:
 
 
 
-static func set_construction_feedback(panel, message: String, ok: bool) -> void:
-	panel._construction_feedback = message
+static func set_construction_feedback(panel, message: String, ok: bool, building_id: String) -> void:
+	panel._construction_feedback = "" if ok else message
 	panel._construction_ok = ok
+	var dialog: ObjectDetailDialog = panel._object_detail_dialog
+	if not building_id.is_empty() and dialog != null and dialog.visible and dialog._building_refs.has("construction_card"):
+		dialog._building_refs.construction_card.set_feedback(building_id, message, ok)
 	if panel._construction_workspace != null:
-		panel._construction_workspace.set_feedback(message, ok)
+		panel._construction_workspace.set_feedback(message, ok, building_id)
 
 
 
@@ -22,7 +25,7 @@ static func building_workspace_open(panel) -> bool:
 	return panel._construction_workspace != null and panel._construction_workspace.visible
 
 
-## 官营建筑命令被拒时解锁军事页的动作键（成功的命令保持禁用，等模型画出「在建」）。
+## 官营建筑被拒或结算时释放军事页的临时锁定。
 static func release_military_ledger_busy(panel) -> void:
 	if panel._military_ledger != null:
 		panel._military_ledger.release_busy()

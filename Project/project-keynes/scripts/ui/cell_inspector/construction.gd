@@ -12,28 +12,6 @@ const Recipes = preload("res://scripts/ui/cell_inspector/construction_recipes.gd
 
 const ObjectDossiers = preload("res://scripts/ui/cell_inspector/object_dossiers.gd")
 
-## 原生金额单位是 1/10000 货币；只有视图层才把它换算成金币读数。
-const MONEY_SCALE = 10000.0
-
-
-## 营造窗口一页的建筑条目数。一页 = 16 条同时报价：够填满视口，又让
-## 「打开 / 切部门 / 翻页 / 每日刷新」的原生报价调用保持在毫秒级。
-const CONSTRUCTION_PAGE_SIZE = 16
-## Building kinds are compiled to dense ints; 3 == state-owned (barracks /
-## fortification / war college). The dedicated military department lists them
-## from MilitaryCatalog's `state_buildings` and quotes their economy type IDs.
-const STATE_BUILDING_KIND = 3
-## 军事部门不是经济目录里的部门：条目来自 MilitaryCatalog 的 `state_buildings`，
-## 命令走军事运行时的 `state.build`，与经济侧的 `construction.build` 是两条通道
-## （见 docs/ui/military-cell-tab.md §2.1）。这个 id 故意不并入 economy 的
-## sector 表，避免被 `construction_candidates` 当成经济部门下标。
-const CONSTRUCTION_MILITARY_SECTOR = "military"
-## 军事页的三行官营建筑，顺序即行序；`role` 对齐 MilitaryStateRole (military_core.h)。
-const STATE_BUILDING_ROLES: Array[Dictionary] = [
-	{"id": "barracks", "label": "兵营", "role": 0},
-	{"id": "fortification", "label": "城防", "role": 1},
-	{"id": "war_college", "label": "军校", "role": 2},
-]
 const CONSTRUCTION_SECTOR_LABELS = {
 	"agriculture": "农业",
 	"extractive": "采掘",
@@ -140,7 +118,7 @@ func build_construction_entry(host, cell_idx: int) -> Dictionary:
 
 func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		search: String = "", sort_id: String = "recommended",
-		offset: int = 0) -> Dictionary:
+		offset: int = 0, exact_building_id: String = "") -> Dictionary:
 	var h = host
 	var requested_offset = maxi(0, offset)
 	var sort = String(sort_id)
@@ -227,6 +205,15 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 			page_availability[type_id] = 0
 			continue
 		counts[sector_name] = int(counts.get(sector_name, 0)) + 1
+	# 详情只报价当前建筑，沿用目录筛选，避开分页和主粮折叠后的代表项。
+	var target := -1
+	if not exact_building_id.is_empty():
+		target = type_ids.find(exact_building_id)
+		if target < 0 or page_availability[target] == 0:
+			return model
+		sector_id = sector_ids[sectors[target]]
+		if sector_id == host.CONSTRUCTION_MILITARY_SECTOR:
+			return model
 	# 军事部门：条目来自军事目录而非经济目录，所以只取规模做部门计数。
 	# 真正切到这一页时才组行（组行要读国库/市场快照，不能白算）。
 	var military_total = host._Construction_delegate._construction_military_count(host)
@@ -265,6 +252,10 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	var sector_index = sector_ids.find(resolved_sector)
 	var candidates: PackedInt32Array = economy.construction_candidates(
 		search, page_availability, sector_index)
+	if target >= 0:
+		if not candidates.has(target):
+			return model
+		candidates = PackedInt32Array([target])
 	if candidates.is_empty():
 		model["offset"] = 0
 		model["query"]["offset"] = 0
@@ -304,8 +295,9 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		var fold_state: Dictionary = host._construction_fold_state()
 		expanded_ranks = fold_state.get("ranks", {})
 		expanded_crops = fold_state.get("crops", {})
-	visible_entries = StapleGroups.fold_staple_entries(
-		visible_entries, columns, expanded_ranks, expanded_crops)
+	if exact_building_id.is_empty():
+		visible_entries = StapleGroups.fold_staple_entries(
+			visible_entries, columns, expanded_ranks, expanded_crops)
 	total = visible_entries.size()
 	var safe_offset = requested_offset
 	if safe_offset >= total:

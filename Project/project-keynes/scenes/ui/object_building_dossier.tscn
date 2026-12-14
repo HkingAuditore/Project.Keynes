@@ -6,6 +6,7 @@
 [ext_resource type="Script" uid="uid://d0g2n3dvxeevs" path="res://scripts/ui/components/dossier/dossier_stacked_bar.gd" id="4_stacked"]
 
 [ext_resource type="Script" path="res://scripts/ui/components/building/building_quantity_list.gd" id="5_quantity"]
+[ext_resource type="Script" path="res://scripts/ui/components/building/dossier_construction.gd" id="6_construction"]
 
 [node name="BuildingDossier" type="VBoxContainer" unique_id=1813135752]
 size_flags_horizontal = 3
@@ -160,20 +161,59 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_type_variation = &"PKDossierAside"
+script = ExtResource("6_construction")
 
 [node name="Box" type="VBoxContainer" parent="OverviewPage/ConstructionCard"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Title" type="Label" parent="OverviewPage/ConstructionCard/Box"]
+[node name="Header" type="HBoxContainer" parent="OverviewPage/ConstructionCard/Box"]
 layout_mode = 2
+
+[node name="Title" type="Label" parent="OverviewPage/ConstructionCard/Box/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"PKDossierSectionTitle"
 text = "每栋基础建材"
+
+[node name="Build" type="Button" parent="OverviewPage/ConstructionCard/Box/Header"]
+custom_minimum_size = Vector2(104, 36)
+layout_mode = 2
+theme_type_variation = &"PKPrimaryButton"
+text = "建造"
+mouse_default_cursor_shape = 2
+
+[node name="Demolish" type="Button" parent="OverviewPage/ConstructionCard/Box/Header"]
+visible = false
+custom_minimum_size = Vector2(100, 36)
+layout_mode = 2
+theme_type_variation = &"PKTabButton"
+text = "拆除"
+tooltip_text = "再次点击确认，随后每点一次拆一栋。拆除不返还建材。"
+mouse_default_cursor_shape = 2
 
 [node name="Requirements" type="VBoxContainer" parent="OverviewPage/ConstructionCard/Box"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("5_quantity")
+
+[node name="Summary" type="Label" parent="OverviewPage/ConstructionCard/Box"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+autowrap_mode = 3
+
+[node name="Feedback" type="Label" parent="OverviewPage/ConstructionCard/Box"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+autowrap_mode = 3
+
+[node name="Pending" type="Timer" parent="OverviewPage/ConstructionCard"]
+one_shot = true
+
+[node name="Confirm" type="Timer" parent="OverviewPage/ConstructionCard"]
+wait_time = 4.0
+one_shot = true
 
 [node name="OperationsPage" type="VBoxContainer" parent="." unique_id=142582309]
 unique_name_in_owner = true

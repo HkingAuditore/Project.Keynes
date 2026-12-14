@@ -171,6 +171,22 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 		if bool(category.get("data_pending", false)):
 			return {"data_pending": true}
 		return {}
+	if kind == "building":
+		var building_id := String(row.get("building_type_id", ""))
+		if not building_id.is_empty():
+			row = row.duplicate()
+			var entry: Dictionary = category.get("construction_entry", {})
+			if entry.get("available", false) and entry.get("visible", false) and int(row.get("demolition_owner", -1)) >= 0:
+				row["construction_cell"] = idx
+				row["can_demolish"] = true
+			var model: Dictionary = host._Construction_delegate.build_construction_model(
+				host, idx, "", "", "recommended", 0, building_id)
+			var items: Array = model.get("items", [])
+			if items.size() == 1 and String(items[0].get("building_id", "")) == building_id:
+				row["construction_option"] = items[0]
+				row["construction_cell"] = idx
+			elif model.get("data_pending", false):
+				row["construction_pending"] = true
 	if kind == "family":
 		var facade = host._generator.get_economy_facade() if host._generator != null \
 			and host._generator.has_method("get_economy_facade") else null

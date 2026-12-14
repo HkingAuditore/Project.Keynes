@@ -67,7 +67,7 @@ signal trade_order_locate_requested(cell_idx: int)
 signal good_chain_requested(good_id: String, context: Dictionary)
 ## 军事页签的官营建筑请求：{cell, role, op, building}。接收方（GameUIManager）翻成正式命令。
 signal military_state_building_requested(request: Dictionary)
-signal military_army_create_requested(request: Dictionary)
+signal military_corps_roster_requested(request: Dictionary)
 ## 军事页签里点了一支部队：接收方按 handle 打开军务档案。
 signal military_army_selected(handle: int)
 ## 军务档案（部队 / 战线页）的动作与换页请求。接收方是 GameUIManager。
@@ -168,6 +168,7 @@ func _ready() -> void:
 	_clear_tax_confirmation.confirmed.connect(_on_category_tax_reset_confirmed)
 	_object_detail_dialog.set_embedded(true)
 	_object_detail_dialog.closed.connect(_on_detail_closed)
+	_object_detail_dialog.construction_requested.connect(construction_requested.emit)
 	_object_detail_dialog.colonization_requested.connect(
 		func(family_handle: int, source_cell: int) -> void:
 			family_colonization_requested.emit(family_handle, source_cell))
@@ -374,8 +375,8 @@ func _build_military_ledger(host: Control, model: Dictionary) -> void:
 	ledger.set_preview_boundary(self)
 	ledger.action_requested.connect(func(request: Dictionary) -> void:
 		military_state_building_requested.emit(request))
-	ledger.army_create_requested.connect(func(request: Dictionary) -> void:
-		military_army_create_requested.emit(request))
+	ledger.corps_roster_requested.connect(func(request: Dictionary) -> void:
+		military_corps_roster_requested.emit(request))
 	ledger.army_selected.connect(func(handle: int) -> void:
 		military_army_selected.emit(handle))
 	ledger.set_model(model)
@@ -598,8 +599,8 @@ func set_construction_model(model: Dictionary) -> void:
 	DetailWorkspaces.set_construction_model(self, model)
 
 
-func set_construction_feedback(message: String, ok: bool) -> void:
-	DetailWorkspaces.set_construction_feedback(self, message, ok)
+func set_construction_feedback(message: String, ok: bool, building_id: String = "") -> void:
+	DetailWorkspaces.set_construction_feedback(self, message, ok, building_id)
 
 
 func building_workspace_open() -> bool:

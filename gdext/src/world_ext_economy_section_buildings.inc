@@ -176,7 +176,7 @@ Dictionary DCWorldExt::queue_treasury_sponsored_build(
 
 Dictionary DCWorldExt::queue_treasury_sponsored_demolish(
         int64_t country_handle, int cell_idx, int type_id, int64_t count,
-        int64_t effective_day, int64_t sequence) {
+        int64_t effective_day, int64_t sequence, int owner_signature) {
     if (_economy_runtime == nullptr) return unavailable();
     const bool worker_owned = _runtime_host != nullptr &&
         _runtime_host->economy_worker_owns_execution();
@@ -185,5 +185,5 @@ Dictionary DCWorldExt::queue_treasury_sponsored_demolish(
     if (worker_owned && !admission.accepted()) return unavailable();
     return economy_api::queue_treasury_sponsored_demolish(*runtime_from(_economy_runtime),
         country_handle, cell_idx, type_id, count, effective_day, sequence,
-        worker_owned);
+        worker_owned, false, owner_signature);
 }

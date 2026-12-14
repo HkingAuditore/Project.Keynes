@@ -3,7 +3,16 @@ extends SceneTree
 
 func _initialize() -> void:
 	var view_model := CellInspectorViewModel.new()
-	var category: Dictionary = view_model._building_category(_suspended_silver_mine_snapshot())
+	var snapshot := _suspended_silver_mine_snapshot()
+	var facade := EconomyFacade.new()
+	facade._catalog = snapshot.duplicate()
+	var published := {"building_type_ids": snapshot.building_type_ids}
+	preload("res://scripts/economy/economy_facade_display.gd").attach_building_display_metadata(facade, published)
+	for key in ["building_construction_offsets", "building_construction_good_ids", "building_construction_quantities"]:
+		if published.get(key) != snapshot[key]:
+			_fail("building display metadata omitted %s" % key)
+			return
+	var category: Dictionary = view_model._building_category(snapshot)
 	var rows: Array = category.get("building_rows", [])
 	if rows.size() != 1:
 		_fail("loss-suspended building disappeared from the dossier")
@@ -39,8 +48,59 @@ func _initialize() -> void:
 		_test_subsidy_profit_accounting(view_model)
 		if not _test_absolute_vs_withheld_business_tax_accounting(view_model):
 			return
+		if not _test_detail_quotes():
+			return
 		print("[building-inspector-state] PASS")
 		quit(0)
+
+
+class ConstructionFixture extends RefCounted:
+	var summary := {"owned": true, "country_handle": 1, "can_treasury_construction": true}
+	var snapshot := {
+		"ok": true, "building_type_ids": PackedStringArray(["farm", "mine"]),
+		"building_technology_available": PackedByteArray([1, 1]),
+		"building_kinds": PackedInt32Array([0, 0]),
+	}
+	var quoted := PackedInt32Array()
+
+	func get_country_facade(): return self
+	func get_economy_facade(): return self
+	func cell_summary(_cell): return summary
+	func building_cell_snapshot(_cell): return snapshot
+	func construction_sector_ids(): return PackedStringArray(["agriculture", "extractive"])
+	func construction_type_columns(): return {"building_economic_sectors": PackedInt32Array([0, 1])}
+	func construction_candidates(_search, _available, sector): return PackedInt32Array([sector])
+	func construction_quotes(_country, _cell, ids):
+		quoted = ids
+		return {"ok": true, "items": [{"building_id": "mine", "eligible": true, "materials": []}]}
+
+
+func _test_detail_quotes() -> bool:
+	var vm := CellInspectorViewModel.new()
+	var fixture := ConstructionFixture.new()
+	vm._map = MapData.new(1, 1)
+	vm._generator = fixture
+	vm._player_country_resolved = true
+	vm._player_country_handle_cache = 1
+	var quote: Callable = vm._Construction_delegate.build_construction_model.bind(vm, 0, "", "", "recommended", 0, "mine")
+	for gate in ["country_handle", "can_treasury_construction", "building_technology_available", "building_kinds"]:
+		var source := fixture.summary if fixture.summary.has(gate) else fixture.snapshot
+		var original = source[gate]
+		match gate:
+			"country_handle": source[gate] = 2
+			"can_treasury_construction": source[gate] = false
+			"building_technology_available": source[gate] = PackedByteArray([1, 0])
+			"building_kinds": source[gate] = PackedInt32Array([0, 3])
+		var blocked: Dictionary = quote.call()
+		source[gate] = original
+		if not blocked.items.is_empty() or not fixture.quoted.is_empty():
+			_fail("dossier requested a quote through a closed gate: %s" % gate)
+			return false
+	var model: Dictionary = quote.call()
+	if fixture.quoted != PackedInt32Array([1]) or model.items.size() != 1 or not model.items[0].eligible:
+		_fail("dossier did not quote the exact building in its own sector")
+		return false
+	return true
 
 
 func _test_loss_breakdown_model() -> void:

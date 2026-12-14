@@ -16,13 +16,58 @@ func _init() -> void:
 			"res://data/economy/default_economy.tres").to_native_profile()
 		profile.market_runtime_mode = "ACTIVE"
 		profile.market_cycle_days = 5
-		_test_gm_treasury_mint(catalog, profile)
+		_test_private_investment_by_regime(catalog, profile)
 		_test_market_funded_build(catalog, profile)
 		_test_cash_failure_is_atomic(catalog, profile)
-		_test_grouped_material_planner(catalog, profile)
-		_test_early_military_material_substitutes(catalog, profile)
+		if not OS.get_cmdline_user_args().has("--regime-only"):
+			_test_gm_treasury_mint(catalog, profile)
+			_test_grouped_material_planner(catalog, profile)
+			_test_early_military_material_substitutes(catalog, profile)
 	print("=== treasury construction runtime: %d failures ===" % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+func _test_private_investment_by_regime(catalog: Dictionary, profile: Dictionary) -> void:
+	for regime in ["early_clan", "local_council", "classical_liberalism"]:
+		var ext := _fixture(catalog, profile, 0, {}, PackedStringArray(), "", 0, regime)
+		_expect("%s investment fixture bootstraps" % regime, ext != null)
+		if ext == null:
+			continue
+		var reviews := 0
+		var starts := 0
+		for period in range(12):
+			var report := _run_day(ext, period)
+			if not report.get("done", false) or report.get("money_error", 1) != 0 or report.get("goods_error", 1) != 0:
+				_expect("%s investment settlement conserves ledgers" % regime, false)
+				return
+			reviews += int(report.investment_review_cells)
+			starts += int(report.building_investment_buildings_started)
+		if regime == "early_clan":
+			_expect("early clan skips all private investment reviews and starts", reviews == 0 and starts == 0)
+			_test_investment_switch(ext)
+		else:
+			_expect("%s permits private investment" % regime, reviews > 0 and starts > 0)
+
+
+func _test_investment_switch(ext: Object) -> void:
+	var handle := int(ext.get_country_cell_summary(0).country_handle)
+	var period := 12
+	for regime in ["local_council", "early_clan"]:
+		var day := period * 5
+		var batch := preload("res://scripts/country/country_command_batch.gd").pack([{
+			"opcode": CountryFacade.Opcode.SET_POLITICAL_REGIME, "target_handle": handle,
+			"stable_id": regime, "effective_day": day, "sequence": day,
+		}], false, CountryFacade.TAX_MODE_PERCENT_BP)
+		_expect("switch to %s commits" % regime, ext.submit_country_commands(batch).get("ok", false)
+			and ext.run_country_slice({"day_index": day}).get("ok", false)
+			and ext.get_country_political_regime_snapshot(handle).regime_key == regime)
+		var reviews := 0
+		for step in range(12):
+			var report := _run_day(ext, period)
+			reviews += int(report.investment_review_cells)
+			period += 1
+		_expect("investment follows committed regime %s" % regime,
+			reviews == 0 if regime == "early_clan" else reviews > 0)
 
 
 func _test_gm_treasury_mint(catalog: Dictionary, profile: Dictionary) -> void:
@@ -180,15 +225,15 @@ func _test_cash_failure_is_atomic(catalog: Dictionary, profile: Dictionary) -> v
 func _test_grouped_material_planner(source_catalog: Dictionary,
 		profile: Dictionary) -> void:
 	# Design 8⑤: each construction group picks and meters its own material,
-	# physical = ceil(quantity * Q16 / efficiency) per group. Halve reed_bundle
+	# physical = ceil(quantity * Q16 / efficiency) per group. Halve raw_stone
 	# in the first group only; a pooled bill would charge both groups at the
 	# better efficiency and come out short of this total. The bill is kept
 	# small so the fixture market's own agents never draw on that stock.
-	var reed_id := (source_catalog.good_ids as PackedStringArray).find("reed_bundle")
+	var stone_id := (source_catalog.good_ids as PackedStringArray).find("raw_stone")
 	var building_id := (source_catalog.building_type_ids as PackedStringArray).find(
-		"bast_wrap_shelter")
-	_expect("grouped-material fixture IDs exist", reed_id >= 0 and building_id >= 0)
-	if reed_id < 0 or building_id < 0:
+		"pottery_kiln")
+	_expect("grouped-material fixture IDs exist", stone_id >= 0 and building_id >= 0)
+	if stone_id < 0 or building_id < 0:
 		return
 	var catalog := source_catalog.duplicate(true)
 	var offsets: PackedInt32Array = catalog.building_construction_offsets
@@ -197,23 +242,23 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 	var candidate_goods: PackedInt32Array = catalog.building_construction_candidate_good_ids
 	var efficiencies: PackedInt32Array = catalog.building_construction_candidate_efficiency_q16
 	var bill := 0
-	var reed_groups := 0
+	var stone_groups := 0
 	for group in range(offsets[building_id], offsets[building_id + 1]):
 		quantities[group] = 20
 		for candidate in range(candidate_offsets[group], candidate_offsets[group + 1]):
-			if candidate_goods[candidate] != reed_id:
+			if candidate_goods[candidate] != stone_id:
 				continue
 			if group == offsets[building_id]:
 				efficiencies[candidate] = 32768
 			var efficiency := int(efficiencies[candidate])
 			bill += (int(quantities[group]) * 65536 + efficiency - 1) / efficiency
-			reed_groups += 1
+			stone_groups += 1
 	catalog.building_construction_quantities = quantities
 	catalog.building_construction_candidate_efficiency_q16 = efficiencies
-	_expect("grouped-material fixture has two groups that both admit reed_bundle",
-		offsets[building_id + 1] - offsets[building_id] == 2 and reed_groups == 2)
+	_expect("grouped-material fixture has two groups that both admit raw_stone",
+		offsets[building_id + 1] - offsets[building_id] == 2 and stone_groups == 2)
 	var funded := _fixture(catalog, profile, 1000000000000,
-		{"reed_bundle": bill})
+		{"raw_stone": bill})
 	_expect("grouped-material funded fixture bootstraps", funded != null)
 	if funded == null:
 		return
@@ -227,14 +272,14 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 		"material_good_ids", PackedInt32Array())
 	var material_required: PackedInt64Array = quote.get(
 		"material_required", PackedInt64Array())
-	_expect("each group picks reed_bundle and the quote sums both groups' bills",
+	_expect("each group picks raw_stone and the quote sums both groups' bills",
 		bool(quote.get("ok", false)) and
 		(quote.get("eligible", PackedByteArray()) as PackedByteArray) ==
 			PackedByteArray([1]) and
 		material_offsets == PackedInt32Array([0, 1]) and
-		material_goods == PackedInt32Array([reed_id]) and
+		material_goods == PackedInt32Array([stone_id]) and
 		material_required == PackedInt64Array([bill]))
-	var before := _market_good_stock(funded, "reed_bundle")
+	var before := _market_good_stock(funded, "raw_stone")
 	_expect("grouped-material command queues", bool(_submit(funded,
 		int(country.country_handle), building_id, 703).get("ok", false)))
 	var funded_report := _run_day(funded, 1)
@@ -244,7 +289,7 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 		if not funded_receipts.is_empty() else {}
 	_expect("half-efficiency group costs double and the build deducts exactly the bill",
 		bool(funded_receipt.get("ok", false)) and before == bill and
-		_market_good_stock(funded, "reed_bundle") == 0 and
+		_market_good_stock(funded, "raw_stone") == 0 and
 		int(funded_receipt.get("market_goods_used", -1)) == bill)
 	_expect("grouped-material success preserves economy conservation",
 		int(funded_report.get("population_error", 1)) == 0 and
@@ -252,7 +297,7 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 		int(funded_report.get("goods_error", 1)) == 0)
 
 	var blocked := _fixture(catalog, profile, 1000000000000,
-		{"reed_bundle": bill - 1})
+		{"raw_stone": bill - 1})
 	_expect("grouped-material blocked fixture bootstraps", blocked != null)
 	if blocked == null:
 		return
@@ -260,7 +305,7 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 	var blocked_country: Dictionary = blocked.get_country_cell_summary(0)
 	var blocked_cash_before := int(blocked.get_country_treasury_snapshot(
 		int(blocked_country.country_handle)).get("cash", -1))
-	var blocked_stock_before := _market_good_stock(blocked, "reed_bundle")
+	var blocked_stock_before := _market_good_stock(blocked, "raw_stone")
 	_expect("insufficient second group command queues for boundary revalidation",
 		bool(_submit(blocked, int(blocked_country.country_handle), building_id,
 			704).get("ok", false)))
@@ -274,7 +319,7 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 		not bool(blocked_receipt.get("ok", true)) and
 		String(blocked_receipt.get("code", "")) ==
 			"construction_materials_insufficient" and
-		_market_good_stock(blocked, "reed_bundle") == blocked_stock_before and
+		_market_good_stock(blocked, "raw_stone") == blocked_stock_before and
 		int(blocked.get_country_treasury_snapshot(
 			int(blocked_country.country_handle)).get("cash", -2)) ==
 			blocked_cash_before and
@@ -289,18 +334,19 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 func _test_early_military_material_substitutes(catalog: Dictionary,
 		profile: Dictionary) -> void:
 	var type_ids: PackedStringArray = catalog.building_type_ids
-	var logs_id := (catalog.good_ids as PackedStringArray).find("logs")
 	for spec in [["warrior_lodge", 30000, ["tech.deadwood_collection",
-				"tech.military.war_bands"]],
-			["palisade_barracks", 60000, []],
-			["earthen_rampart", 70000, []]]:
+				"tech.military.war_bands"], "logs"],
+			["legion_fort", 140000, ["tech.stone_knapping", "tech.military.legion_logistics"], "raw_stone"],
+			["stone_walls", 180000, ["tech.stone_knapping", "tech.masonry"], "raw_stone"]]:
+		var material: String = spec[3]
+		var material_id := (catalog.good_ids as PackedStringArray).find(material)
 		var building_id := type_ids.find(spec[0])
 		var bill: int = spec[1]
-		var ext := _fixture(catalog, profile, 1000000000000, {"logs": 0},
-			PackedStringArray(spec[2]), "logs", bill)
-		_expect("%s logs-only fixture bootstraps" % spec[0],
-			ext != null and building_id >= 0 and logs_id >= 0)
-		if ext == null or building_id < 0 or logs_id < 0:
+		var ext := _fixture(catalog, profile, 1000000000000, {material: 0},
+			PackedStringArray(spec[2]), material, bill)
+		_expect("%s single-material fixture bootstraps" % spec[0],
+			ext != null and building_id >= 0 and material_id >= 0)
+		if ext == null or building_id < 0 or material_id < 0:
 			continue
 		_run_day(ext, 0)
 		var handle := int(ext.get_country_cell_summary(0).country_handle)
@@ -308,9 +354,9 @@ func _test_early_military_material_substitutes(catalog: Dictionary,
 			handle, 0, PackedInt32Array([building_id]))
 		if quote.get("eligible") != PackedByteArray([1]):
 			print("  ", spec[0], " quote reasons=", quote.get("reason_codes"))
-		_expect("%s can quote both material groups using only logs" % spec[0],
+		_expect("%s can quote both material groups using a single substitute" % spec[0],
 			quote.get("eligible") == PackedByteArray([1])
-			and quote.get("material_good_ids") == PackedInt32Array([logs_id])
+			and quote.get("material_good_ids") == PackedInt32Array([material_id])
 			and quote.get("material_required") == PackedInt64Array([bill]))
 		_expect("%s construction queues" % spec[0],
 			bool(_submit(ext, handle, building_id, 705).get("ok", false)))
@@ -334,7 +380,7 @@ func _test_early_military_material_substitutes(catalog: Dictionary,
 func _fixture(catalog: Dictionary, profile: Dictionary, country_cash: int,
 		market_stock_by_good: Dictionary = {},
 		technologies: PackedStringArray = PackedStringArray(),
-		treasury_good: String = "", treasury_quantity: int = 0) -> Object:
+		treasury_good: String = "", treasury_quantity: int = 0, regime: String = "early_clan") -> Object:
 	var ext := _new_ext(catalog)
 	var good_ids: PackedStringArray = catalog.good_ids
 	var technology_ids: PackedStringArray = catalog.technology_ids
@@ -355,6 +401,7 @@ func _fixture(catalog: Dictionary, profile: Dictionary, country_cash: int,
 	var country_boot: Dictionary = ext.bootstrap_country({
 		"country_ids": PackedStringArray(["country.player"]),
 		"country_names": PackedStringArray(["Player"]),
+		"regime_ids": PackedStringArray([regime]),
 		"country_cash": PackedInt64Array([country_cash]),
 		"territory_offsets": PackedInt32Array([0, 1]),
 		"territory_cells": PackedInt32Array([0]),
@@ -502,5 +549,3 @@ func _expect(label: String, condition: bool) -> void:
 	print("  [%s] %s" % ["PASS" if condition else "FAIL", label])
 	if not condition:
 		_failures += 1
-
-

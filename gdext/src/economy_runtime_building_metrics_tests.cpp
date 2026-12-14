@@ -520,7 +520,17 @@ bool EconomyTargetSelectorTests::run_building_investment_review(std::string &err
         review._stage = NativeEconomyRuntime::Stage::BUILDING_COMMIT;
         review._building_commit_phase = 4;
         review._current_day = 1462;
-        review._track_b_investment_cells_pending = {12, 701};
+        // A carried review must follow the current owner even when its old
+        // country was permitted to invest. Keep other cells in FIFO order.
+        review._epoch_cell_country.assign(702, 0);
+        review._epoch_cell_country[317] = 1;
+        review._epoch_country_blocks_private_investment = {0, 1};
+        review._track_b_investment_cells_pending = {12, 317, 701};
+        review.prepare_investment_review_cells();
+        if (review._track_b_investment_cells_pending != std::vector<int32_t>{12, 701}) {
+            error = "investment_carry_ignored_current_regime";
+            return false;
+        }
         review._investment_review_cell_indices = {682, 701};
         int64_t work_done = 0;
         int32_t cursor_start = 0;
