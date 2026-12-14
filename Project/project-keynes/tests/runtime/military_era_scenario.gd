@@ -29,8 +29,9 @@ func issue_for_day(day: int) -> void:
 	_check.call("D%d authorize %s" % [day + 2, tech], grant.get("ok", false))
 
 
-func collect_day(day: int, _max_slices: int) -> void:
+func collect_day(day: int, max_slices: int) -> void:
 	if day == 1:
+		var target_seq := int(_military.report().get("sequence_cursor", 0))
 		_player_controller = PlayerController.new()
 		_host.add_child(_player_controller)
 		var clock := _host.get_world_clock_ref()
@@ -45,12 +46,24 @@ func collect_day(day: int, _max_slices: int) -> void:
 		var mobilize := _player_controller.request_command(&"military.set_mobilization", {"tier": 3})
 		_check.call("standing and mobilization orders sealed", order.get("effective_day") == 2
 			and mobilize.get("effective_day") == 2)
+		if order.get("ok", false): target_seq += 1
+		if mobilize.get("ok", false): target_seq += 1
+		for _slice in range(max_slices):
+			if int(_military.report().get("sequence_cursor", -1)) >= target_seq:
+				break
+			await _host.get_tree().process_frame
 		return
 	if day == 2 and _player_controller != null:
+		var target_seq := int(_military.report().get("sequence_cursor", 0))
 		_host.get_world_clock_ref().current_day = 3.0
 		var group := _player_controller.request_command(&"military.corps.create", {"name": "河谷军团",
 			"int_pairs": PackedInt32Array([_militia, 3])})
 		_check.call("corps order sealed after war_bands", group.get("effective_day") == 3)
+		if group.get("ok", false): target_seq += 1
+		for _slice in range(max_slices):
+			if int(_military.report().get("sequence_cursor", -1)) >= target_seq:
+				break
+			await _host.get_tree().process_frame
 	var era: int = _country.current_era_index(_player)
 	var frame: Dictionary = _military.country_snapshot(_player)
 	var expected := mini(10, day - 2)

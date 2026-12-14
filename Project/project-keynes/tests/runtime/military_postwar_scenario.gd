@@ -35,6 +35,15 @@ func ready(max_slices: int) -> bool:
 func _order(id: StringName, args: Dictionary, day: int) -> void:
 	var ticket := player.request_command(id, args)
 	_check.call("%s sealed for D%d: %s" % [id, day, ticket.get("code")], ticket.get("ok", false) and ticket.get("effective_day") == day)
+	if ticket.get("ok", false):
+		_expected_military_sequence += 1
+
+
+func _drain_orders(max_slices: int) -> void:
+	for _slice in range(max_slices):
+		if int(_military.report().get("sequence_cursor", -1)) >= _expected_military_sequence:
+			return
+		await _host.get_tree().process_frame
 
 
 func issue_for_day(day: int) -> void:
@@ -49,7 +58,8 @@ func issue_for_day(day: int) -> void:
 			_transfer(cells[i + (day % 2) * 2], enemies[i], day + 2)
 
 
-func collect_day(day: int, _max_slices: int) -> void:
+func collect_day(day: int, max_slices: int) -> void:
+	_expected_military_sequence = int(_military.report().get("sequence_cursor", 0))
 	var snap: Dictionary = _military.country_snapshot(_player)
 	_check.call("D%d current campaign frame" % day, snap.get("published_day") == day)
 	if day >= 24:
@@ -80,3 +90,4 @@ func collect_day(day: int, _max_slices: int) -> void:
 			_order(&"military.corps.assign_front", {"corps_id": snap.corps[i].id, "front_id": snap.fronts[i].front_id}, 14)
 	if day in [20, 23] and wars.size() == 2:
 		_order(&"military.peace.propose", {"war_id": wars[0 if day == 20 else 1], "terms": [{"kind": "white"}]}, day + 1)
+	await _drain_orders(max_slices)

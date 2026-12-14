@@ -56,7 +56,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			workspace.set_model({"country_handle": scenario._player, "country_facade": scenario._country, "military": section})
 			_expect("corps chapter hides locked militia and disables save before war bands",
 				editor.visible and not editor._meters.has(scenario._militia)
-				and editor._save.disabled and "战团组织" in editor._feedback.text)
+				and editor._save.disabled and editor._hint.visible and "战团组织" in editor._hint.text)
 			var locked_militia: Dictionary = scenario._military.submit([{"op": "corps.create",
 				"country": scenario._player, "int_pairs": PackedInt32Array([scenario._militia, 60])}])
 			_expect("locked militia refused before war bands", locked_militia.get("code") == "technology_locked")

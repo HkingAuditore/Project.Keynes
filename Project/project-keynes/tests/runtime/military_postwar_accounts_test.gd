@@ -42,7 +42,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		var snap := military.country_snapshot(scenario._player)
 		var ledger := military.last_daily_report()
 		var books := military.report()
-		scenario.collect_day(day, MAX_SLICES_PER_DAY)
+		await scenario.collect_day(day, MAX_SLICES_PER_DAY)
 		if day < 2: continue
 		_audit_accounts(day, snap, ledger, books)
 		await _audit_personnel(day, snap, ledger, scenario)

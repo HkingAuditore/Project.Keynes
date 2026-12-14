@@ -18,5 +18,5 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if not await _wait_golden_read_boundary(host, scenario.economy, day):
 			_expect("D%d published boundary" % day, false)
 			return {}
-		scenario.collect_day(day, MAX_SLICES_PER_DAY)
+		await scenario.collect_day(day, MAX_SLICES_PER_DAY)
 	return {}
