@@ -1,9 +1,8 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/family_workspace.gd" id="1_script"]
 [ext_resource type="Theme" path="res://assets/themes/player_session_theme.tres" id="2_theme"]
 [ext_resource type="Texture2D" path="res://assets/ui/dossier_shell/hinge.png" id="6_hinge"]
-[ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_chapter_nav.gd" id="7_nav"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_kpi_card.gd" id="8_kpi"]
 
 [node name="FamilyWorkspace" type="Control"]
@@ -66,6 +65,10 @@ custom_minimum_size = Vector2(148, 0)
 layout_mode = 2
 theme_override_constants/separation = 5
 
+[node name="BrandTopSpacer" type="Control" parent="SafeMargin/Main/NavColumn"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+
 [node name="Brand" type="VBoxContainer" parent="SafeMargin/Main/NavColumn"]
 layout_mode = 2
 theme_override_constants/separation = 1
@@ -73,6 +76,7 @@ theme_override_constants/separation = 1
 [node name="BrandTitle" type="Label" parent="SafeMargin/Main/NavColumn/Brand"]
 layout_mode = 2
 text = "家族事务"
+horizontal_alignment = 1
 theme_type_variation = &"PKCountryRailTitle"
 
 [node name="BrandRule" type="HSeparator" parent="SafeMargin/Main/NavColumn"]
@@ -163,10 +167,10 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
 [node name="Header" type="HBoxContainer" parent="SafeMargin/Main/PageArea"]
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
 clip_contents = false
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="HeaderContent" type="VBoxContainer" parent="SafeMargin/Main/PageArea/Header"]
 layout_mode = 2
@@ -190,7 +194,7 @@ stretch_mode = 5
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_constants/separation = 0
+theme_override_constants/separation = 1
 
 [node name="Title" type="Label" parent="SafeMargin/Main/PageArea/Header/HeaderContent/IdentityRow/Titles"]
 unique_name_in_owner = true
@@ -208,80 +212,52 @@ clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierCaption"
 
-[node name="SummaryGrid" type="GridContainer" parent="SafeMargin/Main/PageArea/Header/HeaderContent"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-columns = 4
-
-[node name="PageHeading" type="HBoxContainer" parent="SafeMargin/Main/PageArea/Header"]
-visible = false
-custom_minimum_size = Vector2(0, 32)
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_constants/separation = 6
-
-[node name="PageIcon" type="TextureRect" parent="SafeMargin/Main/PageArea/Header/PageHeading"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(22, 22)
-layout_mode = 2
-size_flags_vertical = 4
-expand_mode = 1
-stretch_mode = 5
-
-[node name="PageTitle" type="Label" parent="SafeMargin/Main/PageArea/Header/PageHeading"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "概览"
-theme_type_variation = &"PKDossierHeading"
-
 [node name="PinFamily" type="Button" parent="SafeMargin/Main/PageArea/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-custom_minimum_size = Vector2(92, 36)
+custom_minimum_size = Vector2(84, 36)
 theme_type_variation = &"PKChapterTab"
 text = "钉选"
 
-[node name="PrestigePlate" type="TextureRect" parent="SafeMargin/Main/PageArea/Header"]
+[node name="PrestigeBadge" type="PanelContainer" parent="SafeMargin/Main/PageArea/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"FamilyTierLocked"
+
+[node name="PrestigeRow" type="HBoxContainer" parent="SafeMargin/Main/PageArea/Header/PrestigeBadge"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PrestigePlate" type="TextureRect" parent="SafeMargin/Main/PageArea/Header/PrestigeBadge/PrestigeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
 layout_mode = 2
 size_flags_vertical = 4
 expand_mode = 1
 stretch_mode = 5
 
-[node name="PrestigeText" type="VBoxContainer" parent="SafeMargin/Main/PageArea/Header/PrestigePlate"]
-layout_mode = 1
-anchors_preset = 15
-anchor_left = 0.16
-anchor_top = 0.24
-anchor_right = 0.84
-anchor_bottom = 0.84
-grow_horizontal = 2
-grow_vertical = 2
-alignment = 1
-theme_override_constants/separation = -2
-
-[node name="PrestigeValue" type="Label" parent="SafeMargin/Main/PageArea/Header/PrestigePlate/PrestigeText"]
-unique_name_in_owner = true
+[node name="PrestigeText" type="VBoxContainer" parent="SafeMargin/Main/PageArea/Header/PrestigeBadge/PrestigeRow"]
 layout_mode = 2
-text = "0%"
-horizontal_alignment = 1
-theme_override_colors/font_color = Color(1, 0.92, 0.66, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.03, 0.01, 0.9)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 14
+size_flags_vertical = 4
+alignment = 1
+theme_override_constants/separation = 0
 
-[node name="PrestigeCaption" type="Label" parent="SafeMargin/Main/PageArea/Header/PrestigePlate/PrestigeText"]
+[node name="PrestigeCaption" type="Label" parent="SafeMargin/Main/PageArea/Header/PrestigeBadge/PrestigeRow/PrestigeText"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "威望 0"
-horizontal_alignment = 1
-theme_override_colors/font_color = Color(1, 0.88, 0.58, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.03, 0.01, 0.9)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 14
+theme_type_variation = &"FamilyStrongLabel"
+theme_override_colors/font_color = Color(0.52, 0.16, 0.1, 1)
+theme_override_font_sizes/font_size = 15
+
+[node name="PrestigeValue" type="Label" parent="SafeMargin/Main/PageArea/Header/PrestigeBadge/PrestigeRow/PrestigeText"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0%"
+theme_type_variation = &"FamilyMutedLabel"
+theme_override_font_sizes/font_size = 13
 
 [node name="CloseButton" type="Button" parent="SafeMargin/Main/PageArea/Header"]
 unique_name_in_owner = true
@@ -297,22 +273,17 @@ layout_mode = 2
 mouse_filter = 2
 color = Color(0.48, 0.16, 0.1, 0.72)
 
-[node name="ChapterNav" type="Control" parent="SafeMargin/Main/PageArea"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 38)
-layout_mode = 2
-size_flags_horizontal = 3
-script = ExtResource("7_nav")
-
 [node name="SummaryBand" type="PanelContainer" parent="SafeMargin/Main/PageArea"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierBand"
 
-[node name="KpiRow" type="HBoxContainer" parent="SafeMargin/Main/PageArea/SummaryBand"]
+[node name="KpiRow" type="GridContainer" parent="SafeMargin/Main/PageArea/SummaryBand"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 0
+columns = 4
+theme_override_constants/h_separation = 0
+theme_override_constants/v_separation = 4
 
 [node name="Kpi0" type="Control" parent="SafeMargin/Main/PageArea/SummaryBand/KpiRow"]
 custom_minimum_size = Vector2(96, 66)
@@ -350,7 +321,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
+grow_horizontal = 1
 grow_vertical = 2
 horizontal_scroll_mode = 0
 
@@ -369,8 +340,8 @@ mouse_filter = 2
 
 [node name="HingeTop" type="TextureRect" parent="Hinges"]
 layout_mode = 0
-offset_right = 50.0
-offset_bottom = 34.0
+offset_right = 38.0
+offset_bottom = 26.0
 mouse_filter = 2
 texture = ExtResource("6_hinge")
 expand_mode = 1
@@ -378,8 +349,8 @@ stretch_mode = 5
 
 [node name="HingeMiddle" type="TextureRect" parent="Hinges"]
 layout_mode = 0
-offset_right = 50.0
-offset_bottom = 34.0
+offset_right = 38.0
+offset_bottom = 26.0
 mouse_filter = 2
 texture = ExtResource("6_hinge")
 expand_mode = 1
@@ -387,8 +358,8 @@ stretch_mode = 5
 
 [node name="HingeBottom" type="TextureRect" parent="Hinges"]
 layout_mode = 0
-offset_right = 50.0
-offset_bottom = 34.0
+offset_right = 38.0
+offset_bottom = 26.0
 mouse_filter = 2
 texture = ExtResource("6_hinge")
 expand_mode = 1

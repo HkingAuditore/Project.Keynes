@@ -52,11 +52,22 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 		var report := military.last_daily_report()
 		_expect("D%d defender publication" % day, frame.published_day == day)
 		if day == 1:
-			clock.current_day = 2.0
-			for order in [[&"military.corps.create", {"name": "娌宠胺", "int_pairs": PackedInt32Array([military.unit_ids().find("militia"), 1])}],
+			var militia := military.unit_ids().find("militia")
+			for actor in [human, defender]:
+				var locked := military.submit([{"op": "corps.create", "country": actor, "name": "未解锁",
+					"int_pairs": PackedInt32Array([militia, 1])}])
+				_expect("D1 locked militia refuses corps.create",
+					not locked.get("ok", true) and locked.get("code") == "technology_locked")
+			_expect("human war_bands granted for D2",
+				bool(country.grant_technology(human, &"tech.military.war_bands", 2, 940001, true).get("ok", false)))
+			_expect("defender war_bands granted for D2",
+				bool(country.grant_technology(defender, &"tech.military.war_bands", 2, 940002, true).get("ok", false)))
+		if day == 2:
+			clock.current_day = 3.0
+			for order in [[&"military.corps.create", {"name": "河谷", "int_pairs": PackedInt32Array([military.unit_ids().find("militia"), 1])}],
 				[&"military.force.set_target", {"mode": 0, "value": 2}]]:
 				var answer := player.request_command(order[0], order[1])
-				_expect("human army sealed", answer.get("ok", false) and answer.effective_day == 2)
+				_expect("human army sealed", answer.get("ok", false) and answer.effective_day == 3)
 		if day == 22:
 			clock.current_day = 23.0
 			var ticket := player.request_command(&"military.war.declare", {"target": defender})

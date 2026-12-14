@@ -543,16 +543,14 @@ bool NativeMilitaryRuntime::stamp_commands(MilitaryCommandBatch &batch) const {
 }
 
 void NativeMilitaryRuntime::admit(MilitaryCommandBatch &batch) {
+    sync_unlock_view();
     for (auto &row : batch.rows) {
         if (!row.error.empty()) continue;
         row.effective_day = std::max(row.command.effective_day, batch.day);
         row.command.effective_day = row.effective_day;
-        if (row.caller_sequence > 0 &&
-            (row.command.op == MCMD_STATE_BUILD || row.command.op == MCMD_STATE_DEMOLISH)) {
+        if (row.caller_sequence > 0 && (row.command.op == MCMD_STATE_BUILD || row.command.op == MCMD_STATE_DEMOLISH))
             queue_player_construction(row);
-        } else {
-            submit(std::move(row.command), row.error);
-        }
+        else submit(std::move(row.command), row.error);
     }
     batch.sequence = _military_sequence;
 }

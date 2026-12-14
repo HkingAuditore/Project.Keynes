@@ -2,7 +2,7 @@ extends VBoxContainer
 
 ## Both pages issue one sealed command with stable identities. Quotes are
 ## already priced by the executor; this view only totals displayed rows.
-const ESTIMATE_HINT := "按现有人员、当前路线和速度估计最后一支抵达时间；口粮为抵达后非交战日新增需求。日费按本国人均成本估算，不是实际结算或调动附加费。"
+const ESTIMATE_HINT := "按现有兵力与当前路线估算最后抵达时间及日均口粮、军费变化。"
 const UNAVAILABLE := {"empty": "等待兵员", "withdraw": "本线正在撤回", "busy": "部队忙碌，抵达待定",
 	"route": "暂无可用路线", "contact": "接触已中断", "planning": "路线待估"}
 var unit_names := {}
@@ -22,6 +22,7 @@ var _invalidated := false
 func _ready() -> void:
 	_toggle.toggle_mode = true
 	_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	MilitaryPaperStyle.ink_link(_toggle)
 	_toggle.toggled.connect(_expand)
 	add_child(_toggle)
 	_list.select_mode = ItemList.SELECT_TOGGLE
@@ -70,6 +71,12 @@ func bind_rows(owner: int, target: Dictionary, groups: Dictionary, template: boo
 	_target = target
 	_groups = groups
 	_toggle.text = "套用模板" if template else "批量派遣军团"
+	var name_counts := {}
+	for group in groups.values():
+		if group.get("template", false) or group.get("closing", false):
+			continue
+		var label_name := String(group.name) if not String(group.name).is_empty() else "未命名军团"
+		name_counts[label_name] = int(name_counts.get(label_name, 0)) + 1
 	var options := {}
 	for group in groups.values():
 		if group.get("template", false) or group.get("closing", false):
@@ -77,8 +84,11 @@ func bind_rows(owner: int, target: Dictionary, groups: Dictionary, template: boo
 		var line := int(group.get("front_id", 0))
 		if not template and line == key[2]:
 			continue
-		var status := "定额 %d 人" % group.target_heads if template else ("战线 #%d" % line if line else "待命")
-		options[group.id] = "#%d  %s　·　%s" % [group.id, group.name if group.name else "未命名军团", status]
+		var status := "定额 %d 人" % group.target_heads if template else ("已部署" if line else "预备待命")
+		var label_name := String(group.name) if not String(group.name).is_empty() else "未命名军团"
+		if int(name_counts.get(label_name, 0)) > 1:
+			label_name = "%s #%d" % [label_name, group.id]
+		options[group.id] = "%s　·　%s" % [label_name, status]
 	# A single eligible corps already has a direct deployment action.
 	visible = key[2] > 0 and (not options.is_empty() if template else options.size() > 1 and target.get("active", false))
 	if not visible:
@@ -159,7 +169,9 @@ func _preview() -> void:
 		for id in ids:
 			rows.append(_groups[id])
 		_summary.tooltip_text = ESTIMATE_HINT
-		_summary.text = "%d 个军团 → 战线 #%d　·　%s" % [ids.size(), _target.front_id, deployment_text(rows, _target.front_id)]
+		var dest_name := String(_target.get("zone", ""))
+		var dest_label := "%s 战线" % dest_name if not dest_name.is_empty() else "战线 #%d" % _target.front_id
+		_summary.text = "%d 个军团 → %s　·　%s" % [ids.size(), dest_label, deployment_text(rows, _target.front_id)]
 		_confirm.disabled = false
 		return
 	if _target.get("template_locked", false):
@@ -213,8 +225,13 @@ func _send() -> void:
 		args.front_id = _target.front_id
 	var op := &"military.corps.apply_template" if _template else &"military.corps.deploy_batch"
 	var result: Dictionary = _submit.call(op, args)
-	_feedback.show()
-	_feedback.text = result.get("message", "等待结算。" if result.get("ok", false) else "未受理。")
 	if result.get("ok", false):
+		_feedback.text = ""
+		_feedback.hide()
 		_list.deselect_all()
 		_toggle.button_pressed = false
+	else:
+		_feedback.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+		var msg := String(result.get("message", ""))
+		_feedback.text = msg if not msg.is_empty() else "未能执行该操作。"
+		_feedback.show()

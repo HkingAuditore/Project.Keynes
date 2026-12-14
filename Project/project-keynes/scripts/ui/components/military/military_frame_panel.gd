@@ -54,7 +54,6 @@ func _draw() -> void:
 	draw_style_box(_shade, Rect2(sheet.position + Vector2(2, 3), sheet.size))
 	draw_style_box(_paper, sheet)
 	if size.x < 70 or size.y < 42: return
-	# Double pencil stroke; irregular edges must never change with frame time.
-	var end := minf(118, size.x * 0.42)
-	MilitaryPaperStyle.wobble_line(self, Vector2(18, 13), Vector2(end, 12), Color(ink, 0.72), 1.6, 57)
-	MilitaryPaperStyle.wobble_line(self, Vector2(23, 15), Vector2(end + 17, 11), Color(ink, 0.40), 1.0, 19)
+	# Subtle paper accent stroke; calm enough to match Dossier cards.
+	var end := minf(76, size.x * 0.24)
+	MilitaryPaperStyle.wobble_line(self, Vector2(18, 11), Vector2(end, 11), Color(ink, 0.42), 1.2, 57, 0.35)

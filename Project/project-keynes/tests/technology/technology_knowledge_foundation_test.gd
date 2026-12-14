@@ -21,6 +21,18 @@ func _init() -> void:
 	var blocked := _fixture(base, signals)
 	_expect("early knowledge institution starts eligible as the opening research item",
 		_state(blocked, "tech.early_knowledge_institution") == 2)
+	var wb_blocked := _fixture(starters, PackedStringArray())
+	_expect("war bands stays locked before early knowledge institution",
+		_state(wb_blocked, "tech.military.war_bands") < 2)
+	_attempt_enqueue(wb_blocked, "tech.military.war_bands", int(wb_blocked.day), false)
+	var wb_completed := starters.duplicate()
+	wb_completed.append("tech.early_knowledge_institution")
+	var wb_ready := _fixture(wb_completed, PackedStringArray())
+	_expect("war bands becomes immediately eligible after early knowledge institution with no terrain signals",
+		_state(wb_ready, "tech.military.war_bands") == 2)
+	_attempt_enqueue(wb_ready, "tech.military.war_bands", int(wb_ready.day))
+	_expect("war bands queues cleanly once early knowledge institution completes",
+		_state(wb_ready, "tech.military.war_bands") == 3)
 	for id in ["tech.iron_ore_identification", "tech.coal_outcrop_identification", "tech.market_institutions"]:
 		_expect("sighting or trade evidence only reveals without institution: %s" % id,
 			_state(blocked, id) == 1)

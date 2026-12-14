@@ -657,6 +657,10 @@ func is_offer_open() -> bool:
 	return _offer_open
 
 
+func is_pending() -> bool:
+	return _pending
+
+
 func current_offer_id() -> int:
 	return _offer_id
 

@@ -38,6 +38,11 @@ func _order(id: StringName, args: Dictionary, day: int) -> void:
 
 
 func issue_for_day(day: int) -> void:
+	if day == 1:
+		_sequence += 1
+		_record(_country.grant_technology(_player, &"tech.military.war_bands", 1, _sequence, true),
+			{"op": "grant", "country": _player, "tech": &"tech.military.war_bands",
+				"effective_day": 1, "sequence": _sequence})
 	if day >= 11 and day <= 22:
 		for i in 2:
 			if i == 0 and day + 2 >= 21: continue

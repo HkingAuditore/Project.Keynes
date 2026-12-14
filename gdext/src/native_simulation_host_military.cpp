@@ -71,6 +71,8 @@ void NativeSimulationHost::attach_military(std::shared_ptr<NativeMilitaryRuntime
             const auto &frame = *_executor_vision->frame;
             _executor_military->prepare_exploration(_executor_vision->player_slot, frame.explored, frame.day, frame.revision);
         }
+        _executor_military->country_state = _country_pod_authority.borrow_state();
+        _executor_military->sync_unlock_view();
         _initial_military_frame = _executor_military->prepare_frame(_executor_military->last_result);
     }
 }

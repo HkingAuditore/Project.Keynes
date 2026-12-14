@@ -86,10 +86,15 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 func _orders(s: Border, frame: Dictionary, day: int, conflicts: Array) -> Array:
 	var offers := []
 	if day == 1:
+		var founders := [s._player] + s.enemies
+		for i in founders.size():
+			_expect("war_bands granted for founder %d" % i,
+				bool(s._country.grant_technology(founders[i], &"tech.military.war_bands", 2, 950001 + i, true).get("ok", false)))
+	if day == 2:
 		for i in 2:
 			s._order(&"military.corps.create", {"name": ["北卫", "南卫"][i],
-				"int_pairs": PackedInt32Array([s._militia, 1])}, 2)
-		s._order(&"military.force.set_target", {"mode": 0, "value": 2}, 2)
+				"int_pairs": PackedInt32Array([s._militia, 1])}, 3)
+		s._order(&"military.force.set_target", {"mode": 0, "value": 2}, 3)
 	if day == SHOCK - 1:
 		_expect("funded common posture before treatment", frame.wars.is_empty() and frame.corps.size() == 2
 			and frame.soldiers_total > 0 and frame.spend_payroll_30 > 0)

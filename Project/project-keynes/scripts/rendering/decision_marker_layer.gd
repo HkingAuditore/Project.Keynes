@@ -64,11 +64,12 @@ var _ui_manager: Node
 var _host: Node
 ## 一次点击爆开的粒子（纸屑/金箔），画在本层，生命周期独立于气泡按钮。
 var _bursts: Array[Dictionary] = []
-## 只为叙事事件暂时暂停；家族揭幕、收起和确认不接管模拟时钟。
+## 点开事件或家族抉择面板时暂时暂停；收起、提交选择或关闭后恢复，
 ## 玩家自己按下的暂停不会被覆盖。
 var _held_clock: WorldClock = null
 var _held_was_paused := false
 var _holding := false
+var _family_dialog: FamilyFoundingDialog = null
 
 
 class Marker:
@@ -161,6 +162,11 @@ func bind_session(map: MapData, camera: Camera2D, host: Node, controller: Node,
 		_pin_board.founded.disconnect(_celebrate_house)
 	_pin_board = ui_manager.family_board() if ui_manager != null and ui_manager.has_method("family_board") else null
 	if _pin_board != null: _pin_board.founded.connect(_celebrate_house)
+	if is_instance_valid(_family_dialog) and _family_dialog.collapsed_changed.is_connected(_on_family_dialog_collapsed_changed):
+		_family_dialog.collapsed_changed.disconnect(_on_family_dialog_collapsed_changed)
+	_family_dialog = ui_manager.get("_family_founding_dialog") as FamilyFoundingDialog if ui_manager != null else null
+	if _family_dialog != null and not _family_dialog.collapsed_changed.is_connected(_on_family_dialog_collapsed_changed):
+		_family_dialog.collapsed_changed.connect(_on_family_dialog_collapsed_changed)
 	_map = map
 	_camera = camera
 	_host = host
@@ -195,6 +201,9 @@ func bind_session(map: MapData, camera: Camera2D, host: Node, controller: Node,
 
 func _exit_tree() -> void:
 	_release_clock()
+	if is_instance_valid(_family_dialog) and _family_dialog.collapsed_changed.is_connected(_on_family_dialog_collapsed_changed):
+		_family_dialog.collapsed_changed.disconnect(_on_family_dialog_collapsed_changed)
+	_family_dialog = null
 	if is_instance_valid(_controller):
 		if _controller.narrative_event_offer_changed.is_connected(set_event_offer):
 			_controller.narrative_event_offer_changed.disconnect(set_event_offer)
@@ -267,7 +276,7 @@ func _retire(marker: Marker) -> void:
 	marker.visible = false
 	marker.modulate.a = 0.0
 	marker.scale = Vector2.ONE
-	if _holding and not _panel_open(_event_marker):
+	if _holding and not _any_clock_holding_panel_open():
 		_release_clock()
 	queue_redraw()
 
@@ -314,6 +323,26 @@ func _sync_worker_clock() -> void:
 	if _host != null and is_instance_valid(_host) \
 			and _host.has_method("_sync_runtime_worker_clock"):
 		_host._sync_runtime_worker_clock()
+
+
+func _on_family_dialog_collapsed_changed(collapsed: bool) -> void:
+	if collapsed:
+		if _holding and not _any_clock_holding_panel_open():
+			_release_clock()
+	elif _family_panel_holding_clock():
+		_hold_clock()
+
+
+func _any_clock_holding_panel_open() -> bool:
+	return _panel_open(_event_marker) or _family_panel_holding_clock()
+
+
+func _family_panel_holding_clock() -> bool:
+	if _ui_manager == null:
+		return false
+	if _ui_manager.has_method("is_family_founding_holding_clock"):
+		return bool(_ui_manager.is_family_founding_holding_clock())
+	return _panel_open(_family_marker)
 
 
 func _play_appear(marker: Marker) -> void:
@@ -411,8 +440,8 @@ func _on_marker_pressed(marker: Marker) -> void:
 	var offer := marker.offer.duplicate(true)
 	_play_burst(marker)
 	_play_cue(&"ideology_draw" if marker.shimmer else &"click")
+	_hold_clock()
 	if marker == _event_marker:
-		_hold_clock()
 		event_marker_pressed.emit(offer)
 		if _controller != null and _controller.has_method("narrative_flow"):
 			var flow = _controller.narrative_flow()
@@ -540,7 +569,7 @@ func _process(delta: float) -> void:
 ## 面板被玩家关掉但 offer 还在时，把提示重新浮出：家族抉择不会过期，
 ## 事件则在期限内继续等待。已作答的 offer 由后台清空后走 _retire。
 func _reopen_if_dismissed() -> void:
-	if _holding and not _panel_open(_event_marker):
+	if _holding and not _any_clock_holding_panel_open():
 		_release_clock()
 	for marker: Marker in [_event_marker, _family_marker]:
 		if marker == null or not marker.shown or not marker.opened:

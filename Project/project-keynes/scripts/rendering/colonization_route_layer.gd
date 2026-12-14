@@ -51,6 +51,7 @@ func set_family_overlay(context: Dictionary) -> void:
 	_quote_token = token
 	_house = int(context.get("family", 0))
 	_refresh_locations()
+	_sync_visibility()
 
 func publish_registry(view: Dictionary) -> void:
 	var prior_country := _registry_country
@@ -188,7 +189,8 @@ func clear_route() -> void:
 
 func _sync_visibility() -> void:
 	visible = not _route.is_empty() or not _candidate_sources.is_empty() \
-		or _selected_source >= 0 or _selected_target >= 0
+		or _selected_source >= 0 or _selected_target >= 0 \
+		or (_overlay == 1 and _house != 0)
 
 
 func _showing_house_overlay() -> bool:

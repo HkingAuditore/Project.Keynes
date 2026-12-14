@@ -26,6 +26,7 @@ var dense := false:
 		queue_redraw()
 
 var text_value := ""
+var show_money_coin := false
 ## 货币口径的小数位（-1 = 交给统一格式化）。GDP 这类大额只要整数：
 ## 「520.42」加金币在 100px 卡里会被截成「520.…」，整数才读得完。
 var decimals := -1
@@ -65,6 +66,7 @@ func set_metric(data: Dictionary) -> void:
 	_delta = float(data.get("delta", NAN))
 	_spark = data.get("spark", PackedFloat32Array())
 	text_value = String(data.get("text", ""))
+	show_money_coin = bool(data.get("money", false))
 	decimals = int(data.get("decimals", -1))
 	tone = String(data.get("tone", ""))
 	tooltip_text = String(data.get("tooltip",
@@ -87,7 +89,7 @@ func _reading_text(shown: float) -> String:
 
 ## 货币口径的读数要配金币图标，其它口径（人数、百分比、指数、纯文本）只画数字。
 func _reading_is_money() -> bool:
-	return kind == "money"
+	return kind == "money" or show_money_coin
 
 
 ## 读数（可能带金币）的实际宽度：排版前先量，决定要不要降字号。

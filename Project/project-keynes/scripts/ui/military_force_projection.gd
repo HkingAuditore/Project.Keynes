@@ -155,6 +155,13 @@ static func forces_model(owner: MilitaryViewModel) -> Dictionary:
 	var shares := owner.shares_by_unit()
 	var barracks := MilitaryViewModel._as_array(owner._snapshot.get("barracks", null))
 	var rows := owner.unit_share_rows(shares)
+	var militia_idx := owner.militia_index()
+	var militia_unlocked := militia_idx < 0 or owner.unit_unlocked(militia_idx)
+	var gate_label := owner.technology_name(owner.unit_unlock_tech(militia_idx)) if not militia_unlocked else ""
+	var share_total := owner._share_total(shares)
+	var remainder := maxi(0, 10000 - share_total)
+	var share_summary := ("未解锁民兵 · 需先研究「%s」" % gate_label) if not militia_unlocked else \
+		("已配 %.0f%% · 民兵 %.0f%%" % [share_total / 100.0, remainder / 100.0])
 	return {
 		"ok": true,
 		"target_mode": int(owner._snapshot.get("target_mode", 0)),
@@ -162,9 +169,13 @@ static func forces_model(owner: MilitaryViewModel) -> Dictionary:
 		"per_soldier_cost": int(owner._snapshot.get("per_soldier_cost", 0)),
 		"daily_wage": float(owner._daily_wage) / MilitaryViewModel.MONEY_SCALE,
 		"shares": owner.share_segments(shares),
-		"share_total": owner._share_total(shares),
+		"share_total": share_total,
+		"share_summary": share_summary,
+		"militia_unlocked": militia_unlocked,
+		"roster_empty_text": ("需先研究「%s」以解锁民兵与征募" % gate_label) if not militia_unlocked else "尚未解锁兵种",
 		"units": rows,
 		"unlocked_count": owner.unlocked_unit_count(),
+		"gate_known": owner.gate_known(),
 		"quality_policy": int(owner._snapshot.get("quality_policy", 0)),
 		"auto_retrain": bool(owner._snapshot.get("auto_retrain", true)),
 		"levy_enabled": bool(owner._snapshot.get("levy_enabled", true)),
@@ -253,7 +264,7 @@ static func unit_share_rows(owner: MilitaryViewModel, shares: Dictionary) -> Arr
 			return float(a.attack) > float(b.attack)
 		return String(a.id) < String(b.id))
 	var militia := owner._militia_row(total)
-	if not militia.is_empty():
+	if not militia.is_empty() and not bool(militia.get("locked", false)):
 		rows.append(militia)
 	MilitaryViewModel._normalize_stats(rows)
 	return rows
@@ -265,9 +276,10 @@ static func _militia_row(owner: MilitaryViewModel, total: int) -> Dictionary:
 	if index < 0:
 		return {}
 	var row := owner.unit_facts(index)
+	var locked := not bool(row.unlocked)
 	row["label"] = row.name
-	row["bp"] = maxi(0, 10000 - total)
-	row["locked"] = false
+	row["bp"] = 0 if locked else maxi(0, 10000 - total)
+	row["locked"] = locked
 	row["can_raise"] = false
 	row["color"] = owner.class_color(index)
 	row["is_militia_row"] = true

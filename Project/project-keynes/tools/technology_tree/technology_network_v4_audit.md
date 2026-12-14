@@ -1,21 +1,21 @@
 # Technology Network v4 Audit
 
-- Research nodes: 467
-- Application intersections: 301 (static, zero-cost)
-- Nodes: 467
+- Research nodes: 465
+- Application intersections: 95 (static, zero-cost)
+- Nodes: 465
 - Branch families: 24
-- Hard prerequisite edges: 789 (no indegree cap)
-- Alternative evidence edges: 591
+- Hard prerequisite edges: 786 (no indegree cap)
+- Alternative evidence edges: 590
 - Milestone candidate edges: 141 (8–18 per era, require 4–7)
-- Nodes with research routes: 403
-- Research routes: 863
-- Authored branch successor edges: 367
-- Unlock-only/no-Modifier nodes: 47
+- Nodes with research routes: 402
+- Research routes: 862
+- Authored branch successor edges: 366
+- Unlock-only/no-Modifier nodes: 25
 
 ## Explicit effect semantics
 
-- Societal/sector terms: 540
-- Exact-good output terms: 55
+- Societal/sector terms: 544
+- Exact-good output terms: 193
 - Exact-good input terms: 8
 - Household good-consumption terms: 0
 - Natural-resource terms: 53
@@ -36,7 +36,7 @@
 - 渔业、航海、港口与海运物流 (`branch.maritime_logistics`): 20 nodes
 - 纤维、纺织、服装与合成纤维 (`branch.textile_fibers`): 14 nodes
 - 黏土、石材、玻璃、建筑与公共工程 (`branch.construction_materials`): 23 nodes
-- 铜、锡、有色金属与特种合金 (`branch.nonferrous_metals`): 16 nodes
+- 铜、锡、有色金属与特种合金 (`branch.nonferrous_metals`): 14 nodes
 - 铁、煤、矿井、蒸汽与重工业 (`branch.heavy_industry`): 30 nodes
 - 盐、硫、肥料、炸药与工业化学 (`branch.industrial_chemistry`): 17 nodes
 - 石油、内燃机、石化与合成材料 (`branch.petroleum_materials`): 11 nodes

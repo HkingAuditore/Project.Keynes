@@ -1,11 +1,11 @@
 extends RefCounted
 
-## Applies live family updates and refreshes navigation and headings.
+## Applies live family updates via explicit node refs and refreshes navigation and headings.
 
 
 static func _refresh_page(owner: FamilyWorkspace, page_id: String) -> void:
 	var rows := owner._page_rows(page_id)
-	var signature := owner._shape_signature(rows)
+	var signature := owner._shape_signature_for_page(page_id, rows)
 	if String(owner._page_signatures.get(page_id, "")) != signature:
 		owner._ensure_page(page_id)
 		return
@@ -13,45 +13,93 @@ static func _refresh_page(owner: FamilyWorkspace, page_id: String) -> void:
 	if page == null:
 		return
 	if page_id == "overview":
-		owner._refresh_overview_page(page)
+		_refresh_overview_page(owner, page)
+		return
+	if page_id == "branches":
+		FamilyWorkspace.BranchPage.refresh_page(owner, page, rows)
 		return
 	if page_id == "people":
 		var people_ledger := page.find_child("PeoplePageLedger", true, false) as DossierLedgerTable
 		if people_ledger != null:
-			people_ledger.set_rows(owner._people_ledger_rows(rows))
+			people_ledger.set_rows(FamilyWorkspace.OverviewPage._people_ledger_rows(owner, rows))
 	var row_index := 0
 	for card in owner._find_cards(page):
 		if row_index >= rows.size():
 			break
-		owner._apply_card_live(page_id, card, rows[row_index])
+		_apply_card_live(owner, page_id, card, rows[row_index])
 		row_index += 1
-
 
 
 static func _apply_card_live(owner: FamilyWorkspace, page_id: String, card: PanelContainer, row_value: Variant) -> void:
 	var row: Dictionary = row_value
-	var labels := owner._find_labels(card)
-	if labels.is_empty():
+	var refs: Dictionary = card.get_meta("refs", {})
+	if refs.is_empty():
 		return
 	match page_id:
 		"traits":
-			labels[0].text = String(row.get("name", "特性"))
-			if labels.size() > 1: labels[1].text = String(row.get("kind_label", row.get("value", "附加特性")))
-			if labels.size() > 2: labels[2].text = String(row.get("detail", "无"))
-			if labels.size() > 3: labels[3].text = String(row.get("effect_summary", ""))
+			var title := refs.get("title") as Label
+			var kind := refs.get("kind") as Label
+			var badges_host := refs.get("badges_host") as Control
+			var detail_label := refs.get("detail") as Label
+			var effect_label := refs.get("effect_summary") as Label
+			if title != null:
+				title.text = String(row.get("name", "特性"))
+				title.tooltip_text = title.text
+			if kind != null:
+				kind.text = String(row.get("kind_label", row.get("value", "附加特性")))
+			var detail := String(row.get("detail", "无"))
+			if badges_host != null:
+				var next_sig := _trait_badge_signature(row)
+				if next_sig != String(refs.get("badges_sig", "")):
+					refs["badges_sig"] = FamilyWorkspace.DossierPages._populate_trait_badges(badges_host, row)
+					card.set_meta("refs", refs)
+			if detail_label != null:
+				detail_label.text = detail
+			if effect_label != null:
+				var effect_summary := String(row.get("effect_summary", ""))
+				var show_summary := not effect_summary.strip_edges().is_empty() and \
+					owner._family_display_key(effect_summary) != owner._family_display_key(detail)
+				effect_label.text = effect_summary if show_summary else ""
+				effect_label.visible = show_summary
 		"preferences":
-			labels[0].text = String(row.get("name", "偏好"))
-			if labels.size() > 1: labels[1].text = String(row.get("factor_text", row.get("value", "100%")))
-			var pref_meter := card.find_child("PrefMeter", true, false) as InspectorMeterList
-			if pref_meter != null:
-				pref_meter.set_meters([owner._preference_meter_dict(row)])
-			var bars := owner._find_progress_bars(card)
-			if not bars.is_empty(): bars[0].value = clampf(float(row.get("factor_percent", 100.0)), 0.0, 200.0)
+			var title := refs.get("title") as Label
+			var value := refs.get("value") as Label
+			var badge := refs.get("badge") as IconBadge
+			var meter := refs.get("meter") as InspectorMeterList
+			var factor_pct := float(row.get("factor_percent", 100.0))
+			if title != null:
+				title.text = String(row.get("name", "偏好"))
+				title.tooltip_text = title.text
+			if value != null:
+				value.text = String(row.get("factor_text", row.get("value", "100%")))
+				value.add_theme_color_override("font_color",
+					UITokens.DOSSIER_VERDIGRIS if factor_pct >= 105.0 \
+					else (UITokens.DOSSIER_OXBLOOD if factor_pct <= 95.0 else UITokens.DOSSIER_INK))
+			if badge != null:
+				var accent := UITokens.GOOD if factor_pct >= 105.0 \
+					else (UITokens.RISK if factor_pct <= 95.0 else UITokens.WARN)
+				badge.set_semantic(FamilyWorkspace.OverviewPage._preference_icon_key(owner, row), accent)
+			if meter != null:
+				meter.set_meters([FamilyWorkspace.DossierPages._preference_meter_dict(owner, row)])
 		"effects":
-			labels[0].text = String(row.get("title", row.get("name", "效果")))
-			if labels.size() > 1: labels[1].text = String(row.get("value", ""))
-			if labels.size() > 2: labels[2].text = String(row.get("detail", ""))
-			var trig_meter := card.find_child("TriggerMeter", true, false) as InspectorMeterList
+			var title := refs.get("title") as Label
+			var status := refs.get("status") as Label
+			var detail_label := refs.get("detail") as Label
+			if title != null:
+				title.text = String(row.get("title", row.get("name", "效果")))
+				title.tooltip_text = title.text
+			if status != null:
+				status.text = FamilyWorkspace.DossierPages._effect_status_text(row)
+			if detail_label != null:
+				var detail_text := String(row.get("detail", "")).strip_edges()
+				detail_label.text = detail_text
+				detail_label.visible = not detail_text.is_empty()
+			var tier_refs: Array = refs.get("tier_refs", [])
+			var tiers: Array = row.get("tier_statements", [])
+			if not tier_refs.is_empty() and not tiers.is_empty():
+				FamilyWorkspace.DossierPages.apply_tier_ladder(
+					tier_refs, tiers, int(row.get("prestige_level", 0)))
+			var trig_meter := refs.get("trigger_meter") as InspectorMeterList
 			if trig_meter != null:
 				trig_meter.set_meters([{
 					"id": String(row.get("id", "trigger")),
@@ -62,72 +110,63 @@ static func _apply_card_live(owner: FamilyWorkspace, page_id: String, card: Pane
 					"accent": UITokens.WARN,
 				}])
 		"people":
-			labels[0].text = String(row.get("name", "未命名人物"))
-			if labels.size() > 1: labels[1].text = String(row.get("role", "家族成员"))
-			if labels.size() > 2:
-				var prof := String(row.get("profession", "")).strip_edges()
-				var building := String(row.get("building", "")).strip_edges()
-				var sub_parts := PackedStringArray()
-				if not prof.is_empty():
-					sub_parts.append(prof)
-				if not building.is_empty():
-					sub_parts.append("执掌 %s" % building)
-				labels[2].text = " · ".join(sub_parts) if not sub_parts.is_empty() else "家族本宅"
-			var person_facts := card.find_child("PersonFacts", true, false) as InspectorFactGrid
-			if person_facts != null:
-				var fact_cells := owner._person_fact_cells(row)
-				person_facts.visible = not fact_cells.is_empty()
-				if person_facts.visible:
-					person_facts.set_facts(fact_cells)
-			var cashflow_bar := card.find_child("PersonCashflowBar", true, false) as DossierDivergingBar
-			if cashflow_bar != null:
-				owner._update_person_cashflow_bar(cashflow_bar, row)
-		"branches":
-			var cell_idx := int(row.get("cell", -1))
-			var loc := String(row.get("location_label", "")).strip_edges()
-			labels[0].text = loc if not loc.is_empty() else "地块 %d" % cell_idx
-			if labels.size() > 1: labels[1].text = "威望 %s · %s" % [String(row.get("prestige_label", "0")), String(row.get("prestige_text", "0%"))]
-			var branch_ladder := card.find_child("BranchPrestigeLadder", true, false) as Control
-			if branch_ladder != null and branch_ladder.has_method("set_progress"):
-				var p_level := int(row.get("prestige_level", 0))
-				if p_level <= 0:
-					var p_str := String(row.get("prestige_label", ""))
-					p_level = maxi(0, ["0", "I", "II", "III", "IV", "V"].find(p_str))
-					if p_level == 0:
-						p_level = maxi(0, ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"].find(p_str))
-				var t_str := String(row.get("target_label", ""))
-				var t_level := ["0", "I", "II", "III", "IV", "V"].find(t_str)
-				if t_level <= 0:
-					t_level = ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"].find(t_str)
-				var score_pct := float(row.get("prestige_percent",
-					float(int(row.get("prestige_score_q16", 0))) * 100.0 / 65536.0))
-				branch_ladder.call("set_progress", p_level, score_pct, t_level,
-					int(row.get("review_streak", 0)), int(row.get("review_required", 2)))
-			var branch_meters := card.find_child("BranchMeters", true, false) as InspectorMeterList
-			if branch_meters != null:
-				branch_meters.set_meters(owner._branch_meter_dicts(row))
-			var buttons := owner._find_buttons(card)
-			if not buttons.is_empty(): buttons[0].disabled = not owner._colonization_available(cell_idx)
+			var title := refs.get("title") as Label
+			var role := refs.get("role") as Label
+			var sub := refs.get("sub") as Label
+			var facts := refs.get("facts") as InspectorFactGrid
+			var cashflow := refs.get("cashflow") as DossierDivergingBar
+			if title != null:
+				title.text = String(row.get("name", "未命名人物"))
+				title.tooltip_text = title.text
+			if role != null:
+				role.text = String(row.get("role", "家族成员"))
+			if sub != null:
+				sub.text = FamilyWorkspace.DossierPages._person_subtitle_text(row)
+			if facts != null:
+				var fact_cells := FamilyWorkspace.DossierPages._person_fact_cells(owner, row)
+				facts.visible = not fact_cells.is_empty()
+				if facts.visible:
+					facts.set_facts(fact_cells)
+			if cashflow != null:
+				FamilyWorkspace.DossierPages._update_person_cashflow_bar(owner, cashflow, row)
 
+
+static func _trait_badge_signature(row: Dictionary) -> String:
+	var badges: Array = row.get("badges", [])
+	if badges.is_empty():
+		badges = FamilyBuffCopy.extract_trait_badges(String(row.get("detail", "")))
+	var parts: Array[String] = []
+	for i in range(mini(3, badges.size())):
+		var b: Dictionary = badges[i]
+		var txt := String(b.get("text", "")).strip_edges()
+		if txt.is_empty():
+			continue
+		parts.append("%s:%s" % ["+" if bool(b.get("positive", true)) else "-", txt])
+	if badges.size() > 3:
+		parts.append("more:%d" % (badges.size() - 3))
+	return "|".join(parts)
 
 
 static func _refresh_overview_page(owner: FamilyWorkspace, page: Control) -> void:
 	var overview: Dictionary = owner._model.get("pages", {}).get("overview", {})
+	var branches: Array = overview.get("branches", [])
 	var ladder := page.find_child("OverviewPrestigeLadder", true, false) as Control
 	if ladder != null:
-		FamilyWorkspace.OverviewPage._refresh_prestige_ladder(owner, ladder, overview.get("branches", []))
+		FamilyWorkspace.OverviewPage._refresh_prestige_ladder(owner, ladder, branches)
 	var pref_bars := page.find_child("OverviewPrefBars", true, false) as DossierBarList
 	if pref_bars != null:
-		pref_bars.set_rows(owner._build_preference_bar_rows(overview.get("preferences", [])))
+		pref_bars.set_rows(FamilyWorkspace.OverviewPage._build_preference_bar_rows(
+			owner, overview.get("preferences", [])))
 	var ring_grid := page.find_child("OverviewRingGrid", true, false) as Control
 	if ring_grid != null:
-		owner._refresh_overview_rings(ring_grid, overview.get("branches", []))
+		FamilyWorkspace.OverviewPage._refresh_overview_rings(owner, ring_grid, branches)
 	var branch_meters := page.find_child("OverviewBranchMeters", true, false) as InspectorMeterList
 	if branch_meters != null:
-		branch_meters.set_meters(owner._build_overview_branch_meters(overview.get("branches", [])))
+		branch_meters.set_meters(FamilyWorkspace.OverviewPage._build_overview_branch_meters(
+			owner, branches))
 	var branch_meta := page.find_child("BranchMetaLabel", true, false) as Label
 	if branch_meta != null:
-		branch_meta.text = owner._overview_branch_meta_text(overview.get("branches", []))
+		branch_meta.text = FamilyWorkspace.OverviewPage._overview_branch_meta_text(owner, branches)
 	for section_key in ["traits", "effects"]:
 		var card := page.find_child("Overview%s" % section_key.capitalize(),
 			true, false) as PanelContainer
@@ -144,17 +183,26 @@ static func _refresh_overview_page(owner: FamilyWorkspace, page: Control) -> voi
 			var detail_label := item_root.find_child("Detail", true, false) as Label
 			if name_label != null:
 				name_label.text = String(item.get("name", item.get("title", "记录")))
+				name_label.tooltip_text = name_label.text
 			if value_label != null:
-				value_label.text = owner._overview_item_value_text(section_key, item)
+				value_label.text = FamilyWorkspace.OverviewPage._overview_item_value_text(
+					owner, section_key, item)
+				value_label.tooltip_text = value_label.text
 			if detail_label != null:
-				detail_label.text = owner._overview_item_detail_text(section_key, item)
+				detail_label.text = FamilyWorkspace.OverviewPage._overview_item_detail_text(
+					owner, section_key, item)
+				detail_label.tooltip_text = detail_label.text
+			if section_key == "traits":
+				var badges_host := item_root.find_child("TraitBadges", true, false) as Control
+				if badges_host != null:
+					var next_sig := _trait_badge_signature(item)
+					if next_sig != String(badges_host.get_meta("badges_sig", "")):
+						badges_host.set_meta("badges_sig",
+							FamilyWorkspace.DossierPages._populate_trait_badges(badges_host, item))
 	var people_card := page.find_child("OverviewPeople", true, false) as PanelContainer
 	if people_card == null:
 		return
 	var people: Array = overview.get("people", [])
-	var people_table := people_card.find_child("OverviewPeopleTable", true, false) as DossierLedgerTable
-	if people_table != null:
-		people_table.set_rows(owner._people_ledger_rows(people))
 	for person_index in range(people.size()):
 		var person_root := people_card.find_child("Person%d" % person_index,
 			true, false) as Control
@@ -169,21 +217,26 @@ static func _refresh_overview_page(owner: FamilyWorkspace, page: Control) -> voi
 		if role_label != null:
 			role_label.text = String(person.get("value", person.get("role", "家族成员")))
 		if metrics_label != null:
-			metrics_label.text = owner._person_overview_metrics_text(person)
+			metrics_label.text = FamilyWorkspace.OverviewPage._person_overview_metrics_text(
+				owner, person)
 
 
 # ── 页头、DossierKpiCard 摘要条与导航状态同步 ───────────────────────────
 static func _update_header(owner: FamilyWorkspace) -> void:
 	var header: Dictionary = owner._model.get("header", {})
 	owner._title.text = String(header.get("name", "家族"))
+	owner._title.tooltip_text = owner._title.text
 	owner._subtitle.text = String(header.get("subtitle", ""))
+	owner._subtitle.tooltip_text = owner._subtitle.text
 	owner._prestige_value.text = String(header.get("prestige_progress_text", "0%"))
 	owner._prestige_caption.text = "威望 %s" % String(header.get("prestige_label", "0"))
+	var prestige_tip := "当前分支威望 %s · 综合得分 %s" % [
+		String(header.get("prestige_label", "0")),
+		String(header.get("prestige_progress_text", "0%"))]
 	if owner._prestige_plate != null:
-		owner._prestige_plate.tooltip_text = "威望 %s · 得分 %s" % [
-			String(header.get("prestige_label", "0")),
-			String(header.get("prestige_progress_text", "0%"))]
-
+		owner._prestige_plate.tooltip_text = prestige_tip
+	if owner._prestige_badge != null:
+		owner._prestige_badge.tooltip_text = prestige_tip
 
 
 static func _update_summary(owner: FamilyWorkspace, live_patch: bool = false) -> void:
@@ -201,12 +254,13 @@ static func _update_summary(owner: FamilyWorkspace, live_patch: bool = false) ->
 		var title_str := String(item.get("label", ""))
 		var value_str := String(item.get("value", "—"))
 		var caption_str := String(item.get("caption", ""))
+		var is_money := bool(item.get("money", index == 1))
 		var tone_str := ""
 		if index == 3:
 			var origin_name := String(header.get("origin_settlement_name", "")).strip_edges()
 			if caption_str.is_empty() and not origin_name.is_empty():
 				caption_str = "起源 · %s" % origin_name
-		var sig := "%s|%s|%s|%s" % [title_str, value_str, caption_str, tone_str]
+		var sig := "%s|%s|%s|%s|%s" % [title_str, value_str, caption_str, tone_str, str(is_money)]
 		var slot := "kpi_%d" % index
 		if live_patch and String(owner._kpi_signatures.get(slot, "")) == sig:
 			continue
@@ -215,13 +269,13 @@ static func _update_summary(owner: FamilyWorkspace, live_patch: bool = false) ->
 			"id": String(item.get("id", slot)),
 			"title": title_str,
 			"kind": "text",
+			"money": is_money,
 			"text": value_str,
 			"value": CellInspectorViewModel._parse_leading_float(value_str, 0.0),
 			"caption": caption_str,
 			"tone": tone_str,
 			"icon": icon_map.get(index, &"summary.overview"),
 		})
-
 
 
 static func _update_nav_state(owner: FamilyWorkspace) -> void:
@@ -242,8 +296,3 @@ static func _update_nav_state(owner: FamilyWorkspace) -> void:
 			nav_icon.modulate = Color(1.08, 1.05, 0.98, 1.0) if active else Color.WHITE
 		if owner._mobile_buttons.has(page_id):
 			(owner._mobile_buttons[page_id] as Button).set_pressed_no_signal(active)
-	if owner._chapter_nav != null and owner._chapter_nav.current != owner._current_page:
-		owner._chapter_nav.select(owner._current_page, true)
-	if FamilyWorkspace.PAGE_META.has(owner._current_page):
-		owner._page_title.text = String(FamilyWorkspace.PAGE_META[owner._current_page].title)
-		owner._page_icon.texture = IconCatalog.texture_for_key(StringName(FamilyWorkspace.PAGE_META[owner._current_page].icon))

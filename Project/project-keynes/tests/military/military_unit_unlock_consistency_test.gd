@@ -21,6 +21,7 @@ const CompilerScript = preload("res://scripts/military/military_catalog_compiler
 const MILITARY_PATH := "res://data/military/military_catalog.json"
 const NETWORK_PATH := "res://data/technology/technology_network.json"
 const BUILDING_DIR := "res://data/economy/buildings"
+const MILITIA_TECH := "tech.military.war_bands"
 const TRIBAL_TECH := "tech.composite_tools"
 const MUSKETEER_TECH := "tech.gunpowder_weapons"
 const SUPPLY_CLASS_COUNT := 6
@@ -38,6 +39,7 @@ func _init() -> void:
 	_nodes = _technology_nodes()
 	_producers = _load_producers()
 	_check_day_zero_unlock_contract()
+	_check_militia_gate()
 	_check_unit_equipment_at_unlock()
 	_check_tribal_warriors_gate()
 	_check_musketeers_example()
@@ -281,8 +283,8 @@ func _day_zero_violations(raw: Dictionary, compiled: Dictionary,
 			if not unlocked:
 				violations.append("always-unlocked unit %s needs locked good %s (tags=%s)"
 					% [unit_id, String(good_id), str(tags)])
-	if always != 1:
-		violations.append("expected exactly one always-unlocked unit, found %d" % always)
+	if always != 0:
+		violations.append("expected zero always-unlocked units, found %d" % always)
 	return violations
 
 
@@ -397,6 +399,28 @@ func _check_unit_equipment_at_unlock() -> void:
 		gaps.size() > 0 and gaps.size() < _slots_checked)
 
 
+func _check_militia_gate() -> void:
+	var raw := _read_json(MILITARY_PATH)
+	if raw.is_empty() or _nodes.is_empty():
+		return
+	var militia := _unit_by_id(raw, "militia")
+	_expect("militia is declared for gate check", not militia.is_empty())
+	if militia.is_empty():
+		return
+	_expect("militia is gated behind war bands",
+		String(militia.get("tech", "")) == MILITIA_TECH, String(militia.get("tech", "")))
+	_expect("war bands exists in technology network", _nodes.has(MILITIA_TECH))
+	if not _nodes.has(MILITIA_TECH):
+		return
+	var war_bands: Dictionary = _nodes[MILITIA_TECH]
+	_expect("war bands hard prerequisite is early knowledge institution",
+		war_bands.get("hard_prerequisite_ids", []) == ["tech.early_knowledge_institution"],
+		str(war_bands.get("hard_prerequisite_ids", [])))
+	_expect("war bands has no terrain or resource reveal lock",
+		(war_bands.get("reveal_condition", {}) as Dictionary).is_empty(),
+		str(war_bands.get("reveal_condition", {})))
+
+
 func _check_tribal_warriors_gate() -> void:
 	var raw := _read_json(MILITARY_PATH)
 	if raw.is_empty() or _nodes.is_empty():
@@ -501,6 +525,16 @@ func _check_guard_detects_regression() -> void:
 		if String(violation).contains("tribal_warriors"):
 			found = true
 	_expect("guard rejects an always-unlocked tribal_warriors", found, str(violations))
+	var unguarded_militia := raw.duplicate(true)
+	var m_units: Array = unguarded_militia.get("units", [])
+	for i in range(m_units.size()):
+		if m_units[i] is Dictionary and String((m_units[i] as Dictionary).get("id", "")) == "militia":
+			var m_unit: Dictionary = (m_units[i] as Dictionary).duplicate()
+			m_unit["tech"] = ""
+			m_units[i] = m_unit
+	var m_violations := _day_zero_violations(unguarded_militia, _compile(unguarded_militia),
+		_day_zero_technologies(), _good_technology_tags())
+	_expect("guard rejects an always-unlocked militia", not m_violations.is_empty(), str(m_violations))
 
 
 ## 补给类（fodder / ammunition / fuel / upkeep）是持续消耗、按候选 OR 结算，

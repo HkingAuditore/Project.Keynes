@@ -38,14 +38,15 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			break
 		var snap := military.country_snapshot(handle)
 		var net: Dictionary = snap.supply_network
-		_expect("D%d no technology grant, barracks or network" % day, snap.published_day == day
-			and war_bands >= 0 and not country.has_completed_technology(handle, war_bands)
+		var has_war_bands: bool = war_bands >= 0 and country.has_completed_technology(handle, war_bands)
+		_expect("D%d war_bands gate and zero barracks or network" % day, snap.published_day == day
+			and war_bands >= 0 and has_war_bands == (day >= 2)
 			and snap.barracks.is_empty() and not snap.post_count and snap.training.is_empty()
 			and not net.warehouses and not net.hubs and not net.stations and not net.capacity)
 		var ledger := military.last_daily_report()
-		if day == 1:
-			_expect("empty opening skips military execution", ledger.get("path") == "native_military_skip"
-				and ledger.get("day_index") == 1 and snap.soldiers_total == 0)
+		if day <= 2:
+			_expect("D%d empty opening skips military execution" % day, ledger.get("path") == "native_military_skip"
+				and ledger.get("day_index") == day and snap.soldiers_total == 0)
 		else:
 			_expect("D%d active background ledger" % day, ledger.get("day_index") == day
 				and ledger.has("settled_recruits") and ledger.has("settled_embarked"))
@@ -54,12 +55,35 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		paid += snap.payroll_paid_today
 		purchases += snap.procurement_paid_today
 		if day == 1:
-			_expect("earliest era without a standing army", country.current_era_index(handle) == 0 and snap.soldiers_total == 0)
-			clock.current_day = 2.0
+			_expect("earliest era without a standing army or muster capacity", country.current_era_index(handle) == 0
+				and snap.soldiers_total == 0 and snap.local_muster_limit == 0)
+			for locked_cmd in [
+				{"op": "corps.create", "country": handle, "name": "河谷军团", "int_pairs": PackedInt32Array([militia, 3])},
+				{"op": "corps.create", "country": handle, "name": "空编军团", "int_pairs": PackedInt32Array()},
+				{"op": "corps.template", "country": handle, "name": "民兵模板", "int_pairs": PackedInt32Array([militia, 3])},
+			]:
+				var denied := military.submit([locked_cmd])
+				_expect("D1 locked militia refuses %s" % locked_cmd.op,
+					not denied.get("ok", true) and denied.get("code") == "technology_locked")
+			var merged_cat: Dictionary = CountryViewModel.new()._merge_military_catalog(
+				military.catalog(), military.catalog_view())
+			vm.configure({"country_handle": handle, "country_facade": country,
+				"military": {"snapshot": snap, "available": true, "catalog": merged_cat, "map": host.current_map(),
+					"researched_tech_ids": country.snapshot(handle).get("technology_ids", PackedStringArray()),
+					"tech_gate_known": true, "country_handle": handle}})
+			var pre_forces := vm.build("forces")
+			_expect("D1 UI reports militia locked behind war bands", not bool(pre_forces.get("militia_unlocked", true))
+				and "战团组织" in String(pre_forces.get("roster_empty_text", "")))
+			var granted: Dictionary = country.grant_technology(handle, &"tech.military.war_bands", 2, 920001, true)
+			_expect("war_bands granted for D2", bool(granted.get("ok", false)))
+			continue
+		if day == 2:
+			_expect("D2 unlocks militia on idle skip day without free troops", snap.corps.is_empty() and snap.soldiers_total == 0)
+			clock.current_day = 3.0
 			for order in [[&"military.corps.create", {"name": "河谷军团", "int_pairs": PackedInt32Array([militia, 3])}],
 				[&"military.force.set_target", {"mode": 0, "value": 4}], [&"military.force.set_levy", {"enabled": true}]]:
 				var ticket := player.request_command(order[0], order[1])
-				_expect("%s sealed for D2" % order[0], ticket.get("ok", false) and ticket.get("effective_day") == 2)
+				_expect("%s sealed for D3" % order[0], ticket.get("ok", false) and ticket.get("effective_day") == 3)
 			continue
 		_expect("D%d one local organization" % day, snap.local_muster_limit == 4 and snap.corps.size() == 1)
 		if snap.corps.size() != 1: break
@@ -67,7 +91,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		_expect("D%d personnel accounted for once" % day, snap.soldiers_total <= 4
 			and snap.soldiers_total == snap.soldiers_militia and row.target_heads == 3
 			and snap.soldiers_total == snap.soldiers_garrisoned + row.actual_heads + row.incoming_heads)
-		if day == 2:
+		if day == 3:
 			_expect("preview grants no troops or training", snap.soldiers_total == 0 and snap.effective_target == 4
 				and snap.mobilization_preview[0].recruits == 4 and not snap.mobilization_preview[0].training_days)
 		if day in [5, 10]:

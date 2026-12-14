@@ -1,5 +1,6 @@
 bool test_local_muster(const MilitaryTerrainInput &t, std::string &report) {
     auto catalog = make_catalog();
+    catalog.units[0].unlock_bit = 0;
     catalog.state_buildings[0].capacity = 4;
     Sim base;
     ST_CHECK(base.init(t, 935, catalog), "local muster fixture");
@@ -15,6 +16,26 @@ bool test_local_muster(const MilitaryTerrainInput &t, std::string &report) {
     base.dg.cell_has_merchant.assign(t.cell_count, 0);
     base.dg.cell_has_merchant[home] = base.dg.cell_has_merchant[border] = 1;
     ST_CHECK(base.submit(MCMD_FORCE_SET_TARGET, 0, target), "set national target before organization");
+    {
+        auto gated = base;
+        gated.dg.country_unlock_bits[0] = 0;
+        ST_STEP(gated, 2);
+        ST_CHECK(!gated.submit(MCMD_CORPS_CREATE, 0, group) && gated.error == "technology_locked",
+            "locked militia rejects corps create: " + gated.error);
+        MilitaryCommand empty; empty.longs = {65};
+        ST_CHECK(!gated.submit(MCMD_CORPS_CREATE, 0, empty) && gated.error == "technology_locked",
+            "locked militia rejects empty corps create: " + gated.error);
+        ST_CHECK(!gated.submit(MCMD_CORPS_TEMPLATE, 0, group) && gated.error == "technology_locked",
+            "locked militia rejects template create: " + gated.error);
+        ST_CHECK(gated.core.local_muster_capacity(gated.dg, 0) == 0, "locked militia has zero muster capacity");
+        gated.lots.push_back({home, 0, 0, 1});
+        ST_STEP(gated, 11);
+        gated.core.prepare_mobilization_preview();
+        ST_CHECK(!gated.core.country_soldiers(0) && !gated.core.policies()[0].preview[0].recruits,
+            "locked militia recruits nobody even with an inherited barracks");
+    }
+    base.dg.country_unlock_bits[0] = 1;
+    ST_STEP(base, 1);
     for (int test = 0; test < 8; ++test) {
         auto denied = base;
         auto order = group;

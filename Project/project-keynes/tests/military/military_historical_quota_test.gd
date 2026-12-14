@@ -47,7 +47,8 @@ func _run() -> void:
 	root.add_child(page)
 	page.refresh(self)
 	page._select(8)
-	check(page._mode.is_item_disabled(0) and page._mode.is_item_disabled(2) and not page._meters[2].editable, "locked rows cannot be changed by a slider")
+	check(not page._meters[2].editable and page._total.visible and page._total.min_value == 8,
+		"locked rows cannot be changed by a slider and floor the total")
 	page._open_form()
 	check(not page._options.visible, "secondary actions are folded initially")
 	page._more.button_pressed = true
@@ -57,7 +58,7 @@ func _run() -> void:
 	page._more.button_pressed = false
 	page._more.pressed.emit()
 	check(not page._confirm, "folding actions cancels removal confirmation")
-	page._fields[0].value = 12
+	page._total.value = 20
 	page._commit()
 	check(sent.int_pairs == PackedInt32Array([0, 12, 2, 8]), "unrelated edit preserves historical line")
 	check(page._details.text.contains("不可补充"), "unavailable reinforcement is explicit")
@@ -66,19 +67,20 @@ func _run() -> void:
 		check(page._fields[2].value == 8, "locked quota cannot grow")
 		page._fields[2].value = 4
 		page._commit()
-		check(sent.int_pairs == PackedInt32Array([0, 12, 2, 4]), "historical entry may shrink")
+		check(sent.int_pairs == PackedInt32Array([0, 12, 2, 4]) and page._total.value == 16,
+			"historical entry may shrink without inflating unlocked units")
 	else:
 		check(false, "historical entry remains editable downward")
 	page._write(&"military.corps.template", 0)
 	check(sent.int_pairs == PackedInt32Array([0, 12]), "template does not create a locked quota")
 	page._copy()
-	check(not page._meters[2].visible and not page._previews[2].get_parent().visible, "locked graphics hidden in a copy")
+	check(not page._meters[2].visible and not page._fields[2].get_parent().visible, "locked graphics hidden in a copy")
 	page._commit()
 	check(sent.int_pairs == PackedInt32Array([0, 12]), "new corps may only copy unlocked lines")
 	page._select(8)
 	locked = false
 	page.refresh(self)
-	check(page._fields.has(2) and page._fields[2].value == 8 and page._fields[2].max_value > 8,
+	check(not page._fields.has(2) and page._counts.get(2, 0) == 8 and page._meters[2].editable,
 		"restoring eligibility removes the cap without erasing the quota")
 	check(not page._details.text.contains("不可补充"), "eligibility updates even without a roster change")
 	var row: Dictionary = frame.corps[0]
@@ -88,7 +90,7 @@ func _run() -> void:
 		"quota_daily_cost": 12000, "army_handles": [1001],
 		"history": [{"day": 35, "arrived": 4, "lost": 1, "payroll": 34000}]}, true)
 	frame.armies = [{"handle": 1001, "headcount": 5, "organization_q16": 32768, "supply_ratio_q16": 49152}]
-	page._fields[0].value = 14
+	page._total.value = 22
 	page.refresh(self)
 	check("战线 #2" in page._readiness.text and "预计 6 日后满编" in page._readiness.text
 		and "组织度 50%" in page._readiness.text and "军饷满足 99%" in page._readiness.text,
@@ -100,14 +102,23 @@ func _run() -> void:
 	page._show_members.button_pressed = true
 	page._show_history.button_pressed = true
 	page._refresh_drawers()
-	check(page._history.visible and "第 35 日" in page._history.text and page._members.visible
+	check(page._history.visible and WorldClock.date_text_for_day(35) in page._history.text
+		and "归队 4 人" in page._history.text and page._members.visible
 		and "5 人" in page._members.text, "history and read-only members expand independently")
+	var quiet_row := row.duplicate(true)
+	quiet_row.history = []
+	for d in range(1, 31):
+		quiet_row.history.append({"day": d, "arrived": 0, "lost": 0, "payroll": 44400})
+	page._history.set_history(quiet_row)
+	check(page._history.text.split("\n").size() == 1 and "无人员变动" in page._history.text,
+		"30 quiet days collapse to one concise summary instead of 30 text rows")
+	page._history.set_history(row)
 	page._remove()
 	row.fill_status = "settling"
 	row.fill_days = -1
 	page.refresh(self)
 	check("交接待确认" in page._readiness.text and not "日后满编" in page._readiness.text
-		and page._fields[0].value == 14, "a new frame invalidates the date without losing edits")
+		and page._total.value == 22, "a new frame invalidates the date without losing edits")
 	check(page._confirm and page._delete.text == "再次点击确认", "a daily update preserves confirmation")
 	row.army_handles = []
 	page.refresh(self)
@@ -116,23 +127,13 @@ func _run() -> void:
 	check(not page._confirm and page._selected == 0, "switching rows cancels confirmation")
 	check(not page._history.visible and not page._members.visible and not page._accounts.visible,
 		"a new draft does not inherit another corps history")
-	check(page._mode.selected == 0 and page._total.visible, "new corps defaults to proportional quotas")
-	check(not page._hint.visible and not page._weights[0].get_parent().visible and page._grid.columns == 3,
-		"slider mode does not repeat weights or instructions")
-	page._change_mode(2)
-	check(page._weights[0].is_visible_in_tree() and not page._meters[0].editable and page._grid.columns == 4,
-		"weight input replaces drag, without a second active control")
+	check(page._total.visible and not page._hint.visible and page._grid.columns == 3,
+		"new corps uses unified total and ratio sliders")
+	page._weights = {0: 6, 1: 3, 2: 1}
 	page._total.value = 101
-	page._weights[0].value = 6
-	page._weights[1].value = 3
-	page._weights[2].value = 1
 	page._commit()
 	check(sent.int_pairs == PackedInt32Array([0, 61, 1, 30, 2, 10]), "largest remainder preserves 101 heads")
 	page._total.value = 3
-	page._change_mode(0)
-	page._change_mode(1)
-	page._change_mode(0)
-	check(page._weights[2].value == 1 and not page._fields[2].get_parent().visible, "switching without edits retains a rounded-down share")
 	renamed = true
 	page.refresh(self)
 	page._total.value = 1000
@@ -144,23 +145,17 @@ func _run() -> void:
 	slider.value = 40
 	slider.drag_ended.emit(true)
 	check(page._pairs() == PackedInt32Array([0, 400, 1, 450, 2, 150]), "drag keeps other shares even across endpoint")
-	page._weights[2].value = 1
-	page._weights[0].value = 1
-	page._weights[1].value = 1
+	page._weights = {0: 1, 1: 1, 2: 1}
 	page._total.value = 2
 	check(page._pairs() == PackedInt32Array([0, 1, 1, 1]), "ties follow stable catalog order")
-	for weight in page._weights.values(): weight.value = 0
+	page._weights = {0: 0, 1: 0, 2: 0}
+	page._allocate()
 	sent.clear()
 	page._commit()
 	check(page._save.disabled and page._template_save.disabled and sent.is_empty(), "nonzero total without shares cannot submit")
 	page._total.value = 0
 	page._commit()
 	check(sent.int_pairs.is_empty(), "zero target creates an empty reserve")
-	page._change_mode(1)
-	page._fields[1].value = 13
-	page._fields[2].value = 17
-	page._change_mode(0)
-	check(page._total.value == 30 and page._pairs() == PackedInt32Array([1, 13, 2, 17]), "manual amounts survive mode switch")
 	page.free()
 	print("historical quota UI: %d failures" % failures)
 	quit(1 if failures else 0)

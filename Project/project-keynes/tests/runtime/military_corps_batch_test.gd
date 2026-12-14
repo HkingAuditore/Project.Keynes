@@ -40,25 +40,35 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	workspace.select_chapter("corps")
 	var line := 0
 	clock.set_speed(SPEED)
-	for day in range(1, 6):
-		if day == 2:
-			scenario._transfer(contacts[0], scenario._enemy, 4)
+	for day in range(1, 7):
+		if day == 3:
+			scenario._transfer(contacts[0], scenario._enemy, 5)
 		_publish_day(host, clock, day)
 		if not await _wait_golden_read_boundary(host, scenario.economy, day):
 			_expect("batch day %d settles" % day, false)
 			break
 		var snap: Dictionary = scenario._military.country_snapshot(scenario._player)
-		workspace.set_model({"military": {"snapshot": snap, "available": true, "catalog": scenario._military.catalog(),
+		workspace.set_model({"country_handle": scenario._player, "country_facade": scenario._country,
+			"military": {"snapshot": snap, "available": true, "catalog": scenario._military.catalog(),
 			"map": map, "country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
 		clock.current_day = float(day + 1)
 		if day == 1:
+			for op in ["corps.create", "corps.template"]:
+				var locked: Dictionary = scenario._military.submit([{"op": op, "country": scenario._player,
+					"name": "未解锁编制", "int_pairs": PackedInt32Array([scenario._militia, 10])}])
+				_expect("D1 locked militia refuses %s" % op,
+					not locked.get("ok", true) and locked.get("code") == "technology_locked")
+			var granted: Dictionary = scenario._country.grant_technology(scenario._player,
+				&"tech.military.war_bands", 2, 920001, true)
+			_expect("war_bands granted for D2", bool(granted.get("ok", false)))
+		if day == 2:
 			for n in [10, 20, 40]:
 				var op := &"military.corps.template" if n == 40 else &"military.corps.create"
 				var result := player.request_command(op, {"name": "编制%d" % n, "priority": n / 10 % 3,
 					"int_pairs": PackedInt32Array([scenario._militia, n])})
-				_expect("D2 registry command admitted", result.get("effective_day") == 2)
-		if day == 2:
-			_expect("D2 has two corps and one template", snap.corps.size() == 2 and snap.corps_templates.size() == 1)
+				_expect("D3 registry command admitted", result.get("effective_day") == 3)
+		if day == 3:
+			_expect("D3 has two corps and one template", snap.corps.size() == 2 and snap.corps_templates.size() == 1)
 			if snap.corps.size() != 2 or snap.corps_templates.size() != 1:
 				break
 			var source: Dictionary = snap.corps_templates[0]
@@ -79,17 +89,17 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("quote precedes confirmation", batch._summary.text.count("30 → 80") == 2 and "满编日成本" in batch._summary.text
 				and not batch._confirm.disabled and snap.corps[0].target_heads == 10)
 			batch._confirm.pressed.emit()
-			_expect("one template submission waits for D3", "第 3 日" in batch._feedback.text
+			_expect("one template submission waits for D4 without noisy queue receipt", not batch._feedback.visible
 				and scenario._military.country_snapshot(scenario._player).corps[1].target_heads == 20)
-		if day == 3:
+		if day == 4:
 			for i in 2:
 				var group: Dictionary = snap.corps[i]
-				_expect("only quotas changed on D3", group.target_heads == 40 and group.actual_heads == 0
+				_expect("only quotas changed on D4", group.target_heads == 40 and group.actual_heads == 0
 					and group.priority == i + 1 and group.name == "编制%d" % (10 * (i + 1)))
-			scenario._transfer(contacts[1], scenario._enemy, 5)
-			_expect("war D4", scenario._military.declare_war_forced(scenario._player, scenario._enemy).get("effective_day") == 4)
-		if day == 4:
-			_expect("D4 active front", snap.fronts.size() == 1)
+			scenario._transfer(contacts[1], scenario._enemy, 6)
+			_expect("war D5", scenario._military.declare_war_forced(scenario._player, scenario._enemy).get("effective_day") == 5)
+		if day == 5:
+			_expect("D5 active front", snap.fronts.size() == 1)
 			if snap.fronts.is_empty():
 				break
 			line = snap.fronts[0].front_id
@@ -99,8 +109,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("batch reports shared blocker once instead of summing unknown quotes", batch._summary.text.count("等待兵员") == 1
 				and not workspace._front_command._estimate.visible and not "日到齐" in batch._summary.text)
 			batch._confirm.pressed.emit()
-			_expect("both wait for D5", "第 5 日" in batch._feedback.text and not snap.corps[0].front_id and not snap.corps[1].front_id)
-		if day == 5:
+			_expect("both wait for D6 without noisy queue receipt", not batch._feedback.visible
+				and not snap.corps[0].front_id and not snap.corps[1].front_id)
+		if day == 6:
 			_expect("both assigned on the same publication", line > 0 and snap.corps[0].front_id == line and snap.corps[1].front_id == line)
 	workspace.queue_free()
 	player.queue_free()

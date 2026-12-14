@@ -167,7 +167,7 @@ func _capture_editor(workspace: Control, path: String) -> void:
 	page._show_history.button_pressed = true
 	page._show_members.button_pressed = true
 	page._refresh_drawers()
-	if not "4200 人" in page._members.text or not "第 411 日" in page._history.text:
+	if not "4200 人" in page._members.text or not WorldClock.date_text_for_day(411) in page._history.text:
 		_failures.append("published members or recent payments missing")
 	await _capture(path + "_details")
 	_check_frames(workspace, path + "_details")
@@ -180,15 +180,10 @@ func _capture_editor(workspace: Control, path: String) -> void:
 	_check_frames(workspace, path)
 	if not page._total.is_visible_in_tree() or not page._save.is_visible_in_tree():
 		_failures.append(path + ": editor did not open")
+	if not page._meters[0].editable or page._grid.columns != 3:
+		_failures.append(path + ": editor must use unified total and ratio sliders")
 	if scroll.size.y >= 350 and scroll.size.x >= 920 and page._save.get_global_rect().end.y > scroll.get_global_rect().end.y:
 		_failures.append(path + ": save is below the fold")
-	for mode in [2, 1]:
-		page._change_mode(mode)
-		await _capture(path + ("_shares" if mode == 2 else "_heads"))
-		_check_frames(workspace, path + " form " + str(mode))
-		if page._meters[0].editable or page._weights[0].visible == page._fields[0].visible:
-			_failures.append(path + ": competing inputs for one quota")
-	page._change_mode(0)
 	page._more.button_pressed = true
 	page._more.pressed.emit()
 	await _capture(path + "_options")

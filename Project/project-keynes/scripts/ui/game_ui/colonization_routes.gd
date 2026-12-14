@@ -300,3 +300,40 @@ static func _on_expedition_selected(host, expedition_handle: int) -> void:
 		expedition_handle)
 	if bool(snapshot.get("ok", false)):
 		host._colonization_route.show_expedition(snapshot)
+
+
+static func _on_family_branch_locate(host, cell_idx: int) -> void:
+	_on_locate_cell_requested(host, cell_idx)
+
+
+static func _on_family_branch_inspect(host, family_handle: int, cell_idx: int) -> void:
+	if family_handle == 0 or cell_idx < 0 or host._map == null or host._player_controller == null:
+		return
+	var cell: HexCell = host._map.cell_at(cell_idx)
+	if cell == null:
+		return
+	var resume_page := "branches"
+	if host._right_panel != null and host._right_panel._family_workspace != null:
+		resume_page = host._right_panel._family_workspace.current_page()
+	host._player_controller.select_cell(cell)
+	_on_locate_cell_requested(host, cell_idx)
+	var request := {"kind": "family", "row_id": "family_%d" % family_handle}
+	host.call_deferred("_reopen_family_branch_dossier", request, resume_page)
+
+
+static func _on_family_branch_distribution_toggled(host, family_handle: int, enabled: bool) -> void:
+	if host._colonization_route == null:
+		return
+	if not enabled or family_handle == 0:
+		if host._colonization_panel == null or not host._colonization_panel.visible:
+			host._colonization_route.clear_planning_context()
+		return
+	if host._family_pins != null:
+		host._family_pins.read_registry()
+		host._colonization_route.publish_registry(host._family_pins.last_view)
+	host._colonization_route.set_family_overlay({"layer": 1, "family": family_handle})
+
+
+static func _on_family_workspace_registry_requested(host, filter_query: String) -> void:
+	if host._family_pins != null:
+		host._family_pins.open_registry(filter_query)

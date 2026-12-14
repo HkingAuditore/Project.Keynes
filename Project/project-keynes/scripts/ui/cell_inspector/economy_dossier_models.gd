@@ -330,8 +330,14 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 	var net_float = float(row.get("net_pc_float", _parse_leading_float(net_text, income_float - expense_float)))
 	var net_positive = bool(row.get("net_positive", net_float >= -1e-6))
 
+	var local_army_raw = int(row.get("local_army_population_raw", 0))
 	var pop_caption = identity_text
-	if employed_raw >= 0:
+	if local_army_raw > 0:
+		var resident_raw = int(row.get("resident_population_raw", maxi(0, pop_raw - local_army_raw)))
+		pop_caption = "驻防 %s · 在编部队 %s" % [
+			UITokens.format_compact_number_cn(float(resident_raw), 1),
+			UITokens.format_compact_number_cn(float(local_army_raw), 1)]
+	elif employed_raw >= 0:
 		pop_caption = "就业 %s 人 · %s" % [
 			UITokens.format_compact_number_cn(float(employed_raw), 1), identity_text]
 

@@ -3,6 +3,7 @@ extends RefCounted
 const MarketProjection = preload("res://scripts/ui/cell_inspector/market_projection.gd")
 
 const PopulationPresentation = preload("res://scripts/ui/cell_inspector/population_presentation.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 
 const TEMPERATURE_HISTORY_CAPACITY = 32
@@ -414,6 +415,7 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 			"cohort_handle": int(handles[i]) if i < handles.size() else -1,
 			"population": "%s 人" % UITokens.format_compact_number_cn(float(population), 1),
 			"population_raw": population,
+			"funds_raw": cohort_funds,
 			"employed_raw": owners + employees,
 			"owners_raw": owners,
 			"employees_raw": employees,
@@ -467,6 +469,11 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 	var carrying_k_eff = int(snapshot.get("carrying_k_eff", 0))
 	var food_access = float(snapshot.get("food_access_q16", 65536)) / 65536.0
 	var population_total = int(snapshot.get("population", 0))
+	var effective_cell = cell_idx if cell_idx >= 0 else pop_cell_idx
+	var local_army = LocalArmyPopulation.for_cell(host, effective_cell, host._player_country_handle()) \
+		if population_total > 0 else LocalArmyPopulation.empty_entry()
+	var local_army_pop = int(local_army.get("population", 0))
+	var local_army_funds = int(local_army.get("funds", 0))
 	var gauges = []
 	if population_total > 0:
 		# 百分比和条色已经表达了“够不够”，不再另挂“充足/偏紧/不足”的形容词。
@@ -478,14 +485,20 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 			"tooltip": "居民实际取得的食物当量占最低生存口粮的比例（含购买与自产自用）。低于 95% 偏紧，低于 80% 不足。"})
 	if carrying_k_eff > 0:
 		var load = float(population_total) / float(carrying_k_eff)
+		var carrying_tip = "本地粮食与库存能养活的人口上限；现居 %s 人，占用 %d%%。超过上限后人口不再增长。" % [
+			UITokens.format_compact_number_cn(float(population_total), 1),
+			roundi(load * 100.0)]
+		if local_army_pop > 0:
+			carrying_tip = "本地粮食与库存能养活的人口上限；现居常住 %s 人（另驻有在编部队 %s 人，口粮由军需补给），占用 %d%%。超过上限后常住人口不再增长。" % [
+				UITokens.format_compact_number_cn(float(population_total), 1),
+				UITokens.format_compact_number_cn(float(local_army_pop), 1),
+				roundi(load * 100.0)]
 		# 承载力只给一个数：现居人口在页头「人口」格与阶层列表里已经写过了。
 		gauges.append({"id": "population_carrying_gauge", "label": "承载力",
 			"value": clampf(load, 0.0, 1.0),
 			"accent": UITokens.RISK if load > 1.0 else (UITokens.WARN if load > 0.85 else UITokens.ECO),
 			"value_text": "%s 人" % UITokens.format_compact_number_cn(float(carrying_k_eff), 1),
-			"tooltip": "本地粮食与库存能养活的人口上限；现居 %s 人，占用 %d%%。超过上限后人口不再增长。" % [
-				UITokens.format_compact_number_cn(float(population_total), 1),
-				roundi(load * 100.0)]})
+			"tooltip": carrying_tip})
 	if job_capacity > 0:
 		# 空缺数在页头「就业率」格已有；这里只留到岗 / 岗位。
 		gauges.append({"id": "population_jobs_gauge", "label": "岗位",
@@ -505,6 +518,9 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 	if not mixed_identity:
 		for row in rows:
 			(row as Dictionary)["cohort_identity"] = ""
+	if local_army_pop > 0:
+		LocalArmyPopulation.apply_to_cohort_rows(
+			rows, snapshot, local_army, func(v: int) -> String: return h._money_text(v))
 	# 民情并入阶层行：组织状态按职业挂在该职业的第一行上，不再单开页签。
 	var unrest_by_profession: Dictionary = MobilizationCategoryModel.by_profession(
 		host._economy_facade(), cell_idx if cell_idx >= 0 else pop_cell_idx)
@@ -526,10 +542,14 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 	var escalation = MobilizationCategoryModel.escalation_insight(unrest_names_by_stage)
 	if not escalation.is_empty():
 		insights.append(escalation)
+	var total_funds = int(snapshot.get("funds", 0)) + local_army_funds
+	var funds_tip = "本格各阶层存款合计。本期%s %s。" % ["结余" if epoch_net >= 0 else "亏空", h._money_text(absi(epoch_net))]
+	if local_army_pop > 0:
+		funds_tip += "\n含在编部队随身存款 %s。" % h._money_text(local_army_funds)
 	var local_metrics = [
 		# 存款只给总额；本期结余挪进提示，不再在数值右边挂一串副行文字。
-		{"id": "population_funds", "title": "居民存款", "money": true, "value": h._money_text(int(snapshot.get("funds", 0))), "subtitle": "", "accent": UITokens.ACCENT, "icon": "resource",
-			"tooltip": "本格各阶层存款合计。本期%s %s。" % ["结余" if epoch_net >= 0 else "亏空", h._money_text(absi(epoch_net))]},
+		{"id": "population_funds", "title": "居民存款", "money": true, "value": h._money_text(total_funds), "subtitle": "", "accent": UITokens.ACCENT, "icon": "resource",
+			"tooltip": funds_tip},
 	]
 	# 产值两格只在账本已跟踪该格时出现；他国 / 无主 / 无人聚落不加，指标行不会空转。
 	local_metrics.append_array(host._PopulationMarket_delegate._gdp_metrics(host, cell_idx))

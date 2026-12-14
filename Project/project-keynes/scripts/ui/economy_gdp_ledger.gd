@@ -1,6 +1,8 @@
 extends RefCounted
 class_name EconomyGdpLedger
 
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
+
 ## 年度累计产值（GDP）账本。只读消费 EconomyFacade.country_economy_overview 的
 ## settlements 视图，把逐聚落的「日产值」按已提交经济周期积分成年初至今的累计值。
 ##
@@ -206,6 +208,8 @@ func _fetch_and_accumulate(delta: int) -> Dictionary:
 	var sum_per_day := 0.0
 	var sum_population := 0
 	var first_page_ok := false
+	var army_info := LocalArmyPopulation.for_country(_generator, _country_handle)
+	var army_by_cell: Dictionary = army_info.get("by_cell", {})
 
 	while pages < MAX_PAGES:
 		var page: Dictionary = facade.country_economy_overview(
@@ -227,9 +231,10 @@ func _fetch_and_accumulate(delta: int) -> Dictionary:
 			if cell < 0 or cell >= _cell_count:
 				continue
 			var per_day := float(profit[index]) + float(wages[index])
+			var cell_army := int((army_by_cell.get(cell, {}) as Dictionary).get("population", 0))
 			_cell_ytd[cell] += per_day * float(delta)
 			_cell_per_day[cell] = per_day
-			_cell_population[cell] = int(populations[index])
+			_cell_population[cell] = int(populations[index]) + cell_army
 			_cell_tracked[cell] = 1
 			_cell_seen_round[cell] = 1
 			sum_per_day += per_day
@@ -252,7 +257,7 @@ func _fetch_and_accumulate(delta: int) -> Dictionary:
 	if rows_seen >= total:
 		_partial = false
 		_national_per_day = sum_per_day
-		_national_population = sum_population
+		_national_population = sum_population + int(army_info.get("population", 0))
 		_national_ytd += sum_per_day * float(delta)
 		return {"ok": true}
 
@@ -261,6 +266,7 @@ func _fetch_and_accumulate(delta: int) -> Dictionary:
 	var summary: Dictionary = facade.country_economy_overview(_country_handle, "summary")
 	if not bool(summary.get("ok", false)):
 		return {}
+	summary = LocalArmyPopulation.apply_to_country_summary(summary, army_info)
 	_national_per_day = float(summary.get("revenue_per_day", 0)) \
 		- float(summary.get("input_cost_per_day", 0)) \
 		- float(summary.get("maintenance_per_day", 0))

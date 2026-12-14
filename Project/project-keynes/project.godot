@@ -22,15 +22,15 @@ GameAudio="*res://scripts/audio/game_audio_service.gd"
 GameSave="*res://scripts/game/game_save_coordinator.gd"
 GameFlow="*res://scripts/game/game_flow_service.gd"
 
+[compression]
+
+formats/zstd/compression_level.editor_hint=19
+
 [debug]
 
 file_logging/enable_file_logging=true
 file_logging/max_log_files=10
 file_logging/enable_file_logging.template=true
-
-[compression]
-
-formats/zstd/compression_level.editor_hint=19
 
 [display]
 
@@ -112,7 +112,7 @@ rendering/map_tiles/weather_cell_field_enabled=true
 
 [rendering]
 
-gl_compatibility/item_buffer_size.web=4096
 rendering_device/driver.windows="d3d12"
 textures/vram_compression/import_etc2_astc=true
+gl_compatibility/item_buffer_size.web=4096
 rendering_device/driver.ios.coast_pan="metal"

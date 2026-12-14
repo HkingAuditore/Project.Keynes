@@ -55,15 +55,16 @@ func _check_compiler_carries_authored_copy() -> void:
 		var unit: Dictionary = unit_value
 		by_id[String(unit.get("id", ""))] = unit
 	var spearmen: Dictionary = by_id.get("bronze_spearmen", {})
-	_expect("compiled unit carries its authored name", String(spearmen.get("name", "")) == "青铜矛兵",
+	_expect("compiled unit carries its authored name", String(spearmen.get("name", "")) == "铜甲矛兵",
 		String(spearmen.get("name", "")))
 	_expect("compiled unit carries its description",
 		not String(spearmen.get("description", "")).is_empty())
 	_expect("compiled unit carries its technology id",
 		String(spearmen.get("tech", "")).begins_with("tech."),
 		String(spearmen.get("tech", "")))
-	_expect("militia is the only tech-free unit",
-		String(by_id.get("militia", {}).get("tech", "x")).is_empty())
+	_expect("militia is gated behind war bands",
+		String(by_id.get("militia", {}).get("tech", "")) == "tech.military.war_bands",
+		String(by_id.get("militia", {}).get("tech", "")))
 	_expect("tribal warriors are gated behind their equipment technology",
 		String(by_id.get("tribal_warriors", {}).get("tech", "")).begins_with("tech."),
 		String(by_id.get("tribal_warriors", {}).get("tech", "")))
@@ -92,7 +93,7 @@ func _check_country_model_wires_names_and_gate() -> void:
 	var catalog: Dictionary = section.get("catalog", {})
 	var display_names: Dictionary = catalog.get("display_names", {})
 	_expect("catalog display names are authored Chinese",
-		String(display_names.get("bronze_spearmen", "")) == "青铜矛兵",
+		String(display_names.get("bronze_spearmen", "")) == "铜甲矛兵",
 		String(display_names.get("bronze_spearmen", "")))
 	_expect("catalog category names are authored Chinese",
 		String((catalog.get("category_names", {}) as Dictionary).get("melee_arms", "")) == "兵器",
@@ -106,11 +107,25 @@ func _check_country_model_wires_names_and_gate() -> void:
 
 
 ## 只研究青铜矛兵目录声明的科技：该兵种可用，其他后续兵种不可用；已经占着
-## 份额的未解锁兵种要留着。
+## 份额的未解锁兵种要留着；民兵受战团组织门控。
 func _check_gate_filters_roster_and_codex() -> void:
 	var bronze_tech := _unit_tech("bronze_spearmen")
 	var tribal_tech := _unit_tech("tribal_warriors")
-	var model := _country_model(_researched([bronze_tech]))
+	var militia_tech := _unit_tech("militia")
+	_expect("militia unlock tech is war bands", militia_tech == "tech.military.war_bands", militia_tech)
+	var pre_war_vm = _military_view_model_script.new()
+	pre_war_vm.configure(_country_model(_researched(["tech.early_knowledge_institution"])))
+	var militia_idx: int = pre_war_vm.unit_index("militia")
+	_expect("militia stays locked without war bands", not pre_war_vm.unit_unlocked(militia_idx))
+	_expect("locked militia names its gate",
+		pre_war_vm.technology_name(pre_war_vm.unit_unlock_tech(militia_idx)) == "战团组织",
+		pre_war_vm.technology_name(pre_war_vm.unit_unlock_tech(militia_idx)))
+	_expect("roster hides locked militia before war bands", pre_war_vm.unit_share_rows({}).is_empty())
+	var pre_forces: Dictionary = pre_war_vm.build("forces")
+	_expect("forces model reports locked militia and gate hint",
+		not bool(pre_forces.get("militia_unlocked", true))
+		and "战团组织" in String(pre_forces.get("roster_empty_text", "")))
+	var model := _country_model(_researched([bronze_tech, militia_tech]))
 	var vm = _military_view_model_script.new()
 	vm.configure(model)
 	var spears: int = vm.unit_index("bronze_spearmen")
@@ -122,7 +137,7 @@ func _check_gate_filters_roster_and_codex() -> void:
 	_expect("locked unit names its gate",
 		not vm.technology_name(vm.unit_unlock_tech(iron)).is_empty(),
 		vm.technology_name(vm.unit_unlock_tech(iron)))
-	_expect("militia is always unlocked", vm.unit_unlocked(vm.unit_index("militia")))
+	_expect("militia unlocks with war bands", vm.unit_unlocked(vm.unit_index("militia")))
 	_expect("tribal warriors stay locked without composite tools",
 		not vm.unit_unlocked(vm.unit_index("tribal_warriors")))
 	var equipped_vm = _military_view_model_script.new()

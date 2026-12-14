@@ -131,6 +131,10 @@ func _ready() -> void:
 	for link: Button in [_army_caption, _training_caption]:
 		MilitaryPaperStyle.ink_link(link)
 		link.toggled.connect(func(_pressed): _refresh_now())
+	var policy_toggle := get_node_or_null("%PolicyToggle") as Button
+	if policy_toggle != null:
+		MilitaryPaperStyle.ink_link(policy_toggle)
+		policy_toggle.toggled.connect(func(on: bool): %PolicyRow.visible = on; policy_toggle.text = ("▾  " if on else "▸  ") + "征募与换装条例")
 	_corps_page.submit = _request
 	_corps_page.deployment_requested.connect(_deploy_corps)
 	_mobilization.submit = _request
@@ -215,12 +219,9 @@ func _ready() -> void:
 
 
 func _refresh_layout() -> void:
-	if not is_node_ready():
-		return
+	if not is_node_ready(): return
 	_signatures.erase("__layout_stamp__")
 	_apply_layout()
-
-
 func _bind_forces() -> void:
 	_target_slider.drag_started.connect(func() -> void: _slider_dragging = true)
 	_target_slider.drag_ended.connect(_on_target_drag_ended)
@@ -620,8 +621,7 @@ func _notification(what: int) -> void:
 
 func _changed(key: String, value) -> bool:
 	var signature := var_to_str(value)
-	if String(_signatures.get(key, "")) == signature:
-		return false
+	if String(_signatures.get(key, "")) == signature: return false
 	_signatures[key] = signature
 	return true
 
@@ -634,7 +634,7 @@ func _inspect_alert(country: int, war: int, front: int, code: String) -> void:
 
 
 func _refresh_overview() -> void:
-	_alerts.refresh(_vm.snapshot())
+	_alerts.refresh(_vm.snapshot(), _vm.front_rows())
 	_digest.refresh(_vm.snapshot())
 	var data: Dictionary = _vm.build("overview")
 	var kpis: Array = data.get("kpis", [])
@@ -708,11 +708,9 @@ func _refresh_forces() -> void:
 	_toggle_auto_discharge.set_pressed_no_signal(bool(_forces.get("auto_discharge", false)))
 	var assigned := int(_forces.get("share_total", 0))
 	var remainder := maxi(0, 10000 - assigned)
-	_share_summary.text = "已配 %.0f%% · 民兵 %.0f%%" % [assigned / 100.0, remainder / 100.0]
+	_share_summary.text = String(_forces.get("share_summary", "已配 %.0f%% · 民兵 %.0f%%" % [assigned / 100.0, remainder / 100.0]))
 	_clear_shares.visible = assigned > 0
-	var roster_stamp := [_forces.get("shares", []), assigned,
-		_forces.get("unlocked_count", 0), _forces.get("gate_known", false),
-		_forces.get("daily_wage", 0.0)]
+	var roster_stamp := [_forces.get("shares", []), assigned, _forces.get("militia_unlocked", true), _forces.get("unlocked_count", 0), _forces.get("gate_known", false), _forces.get("daily_wage", 0.0)]
 	if _changed("shares", roster_stamp):
 		_share_bar.set_segments("", _forces.shares)
 		_apply_unit_roster(_forces)
@@ -740,6 +738,7 @@ func _mode_quality_sync(policy: int) -> void:
 
 ## 名册只列国家现在真的能编成的兵种；民兵作为“剩余份额”的持有者在行尾出现。
 func _apply_unit_roster(forces: Dictionary) -> void:
+	_unit_roster.empty_text = String(forces.get("roster_empty_text", "尚未解锁兵种"))
 	_unit_roster.set_units(forces.get("units", []))
 
 

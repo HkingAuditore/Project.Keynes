@@ -973,7 +973,7 @@
       "description": "入伍即编成的默认兵种，不需要装备，攻防偏低；攻防另乘时代系数。",
       "class": "line",
       "era": 0,
-      "tech": "",
+      "tech": "tech.military.war_bands",
       "militia": true,
       "attack": 0.5,
       "defense": 0.6,

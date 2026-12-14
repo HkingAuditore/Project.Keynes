@@ -40,10 +40,11 @@ func _draw() -> void:
 	var left := lerpf(_from_left, _left, _blend)
 	var right := lerpf(_from_right, _right, _blend)
 	var peak := maxf(maxf(left, right), 1e-9)
-	_text(Vector2(0.0, 12.0), "%s  %s" % [left_label, left_text], 12, UITokens.DOSSIER_OXBLOOD,
-		"sans_strong")
-	_text(Vector2(0.0, 12.0), "%s  %s" % [right_text, right_label], 12, UITokens.DOSSIER_VERDIGRIS,
-		"sans_strong", HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var label_budget := maxf(24.0, mid - 6.0)
+	_text(Vector2(0.0, 12.0), _fit_text("%s  %s" % [left_label, left_text], 12, label_budget, "sans_strong"),
+		12, UITokens.DOSSIER_OXBLOOD, "sans_strong")
+	_text(Vector2(mid + 6.0, 12.0), _fit_text("%s  %s" % [right_text, right_label], 12, label_budget, "sans_strong"),
+		12, UITokens.DOSSIER_VERDIGRIS, "sans_strong", HORIZONTAL_ALIGNMENT_RIGHT, label_budget)
 	var y := 20.0
 	_rounded_bar(Rect2(Vector2(0.0, y), Vector2(w, 12.0)), UITokens.DOSSIER_TRACK, 3.0)
 	var lw := mid * left / peak * _grow

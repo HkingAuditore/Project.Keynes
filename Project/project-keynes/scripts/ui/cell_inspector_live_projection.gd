@@ -3,6 +3,7 @@ extends RefCounted
 ## Builds the selected-cell view and its committed live-patch payloads.
 
 const OverviewProjection = preload("res://scripts/ui/cell_inspector/cell_overview_projection.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 
 static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
@@ -186,6 +187,8 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 	var intel_visible := fog == VisionSolver.FOG_VISIBLE
 	var population_summary := owner._Overview_delegate._population_summary(owner, idx) if intel_visible else {}
 	var country_summary := owner._Overview_delegate._country_summary(owner, idx) if intel_visible else {}
+	var local_army := LocalArmyPopulation.for_cell(owner, idx, owner._player_country_handle()) \
+		if intel_visible else LocalArmyPopulation.empty_entry()
 	var economy_segment := OverviewProjection.normalize_segment(owner.economy_segment()) \
 		if tab_id == "economy" else ""
 	var tax_policy_version := owner._cell_tax_policy_version(idx) \
@@ -224,6 +227,9 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 		int(country_summary.get("cash", 0)),
 		int(country_summary.get("nonzero_good_count", 0)),
 		int(country_summary.get("technology_count", 0)),
+		int(local_army.get("population", 0)),
+		int(local_army.get("funds", 0)),
+		int(local_army.get("army_count", 0)),
 	]
 	return {
 		"tab_id": tab_id,

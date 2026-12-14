@@ -715,12 +715,16 @@ static func family_industries(host, family_handle: int, offset: int = 0, limit: 
 		return snapshot
 	var ids: PackedInt32Array = snapshot.get("building_type_ids", PackedInt32Array())
 	var names := PackedStringArray()
+	var display_names := PackedStringArray()
 	var catalog_ids: PackedStringArray = host._catalog.get(
 		"building_type_ids", PackedStringArray())
 	for type_id in ids:
-		names.append(catalog_ids[type_id]
-			if type_id >= 0 and type_id < catalog_ids.size() else "")
+		var stable_id := String(catalog_ids[type_id]) \
+			if type_id >= 0 and type_id < catalog_ids.size() else ""
+		names.append(stable_id)
+		display_names.append(String(host._building_display_names.get(stable_id, stable_id)))
 	snapshot["building_type_stable_ids"] = names
+	snapshot["building_type_display_names"] = display_names
 	return snapshot
 
 

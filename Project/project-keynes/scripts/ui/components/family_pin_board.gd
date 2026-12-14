@@ -282,8 +282,14 @@ func bind_registry() -> void:
 	notice.add_theme_color_override("font_color", Color("ffedbf"))
 	notice.add_theme_stylebox_override("normal", registry.paper(Color("36251aed"), Color("d1ae68"), 9))
 
-func open_registry() -> void:
+func open_registry(initial_query: String = "") -> void:
 	read_registry()
+	var clean_query := initial_query.strip_edges()
+	if not clean_query.is_empty():
+		registry.query.text = clean_query
+		registry.direction.select(0)
+		registry.state.select(0)
+		registry.page = 0
 	registry.present(last_view, pins, history)
 	registry.show_book()
 

@@ -7,6 +7,7 @@ const BANDS := [[20, 25, 30, 40], [20, 28, 36, 48], [20, 30, 40, 60]]
 
 var _ids: PackedStringArray
 var _milestones: PackedInt32Array
+var _player_controller: PlayerController
 
 
 func ready(max_slices: int) -> bool:
@@ -19,6 +20,9 @@ func ready(max_slices: int) -> bool:
 
 
 func issue_for_day(day: int) -> void:
+	if day == 1:
+		var war_bands: Dictionary = _country.grant_technology(_player, &"tech.military.war_bands", 2, 930999, true)
+		_check.call("D2 authorize war_bands", war_bands.get("ok", false))
 	if day > 10: return
 	var tech := StringName(_ids[_milestones[day]])
 	var grant: Dictionary = _country.grant_technology(_player, tech, day + 2, 931000 + day, true)
@@ -27,19 +31,26 @@ func issue_for_day(day: int) -> void:
 
 func collect_day(day: int, _max_slices: int) -> void:
 	if day == 1:
-		var player := PlayerController.new()
-		_host.add_child(player)
+		_player_controller = PlayerController.new()
+		_host.add_child(_player_controller)
 		var clock := _host.get_world_clock_ref()
-		player.configure(null, null, _host, clock, null)
-		player.refresh_country_binding()
+		_player_controller.configure(null, null, _host, clock, null)
+		_player_controller.refresh_country_binding()
 		clock.current_day = 2.0
-		var order := player.request_command(&"military.force.set_target", {"mode": 0, "value": 20})
-		var mobilize := player.request_command(&"military.set_mobilization", {"tier": 3})
-		var group := player.request_command(&"military.corps.create", {"name": "河谷军团",
-			"int_pairs": PackedInt32Array([_militia, 3])})
-		_check.call("standing, mobilization and corps orders sealed", order.get("effective_day") == 2
-			and mobilize.get("effective_day") == 2 and group.get("effective_day") == 2)
+		var denied: Dictionary = _military.submit([{"op": "corps.create", "country": _player, "name": "河谷军团",
+			"int_pairs": PackedInt32Array([_militia, 3])}])
+		_check.call("D1 locked militia refuses corps.create",
+			not denied.get("ok", true) and denied.get("code") == "technology_locked")
+		var order := _player_controller.request_command(&"military.force.set_target", {"mode": 0, "value": 20})
+		var mobilize := _player_controller.request_command(&"military.set_mobilization", {"tier": 3})
+		_check.call("standing and mobilization orders sealed", order.get("effective_day") == 2
+			and mobilize.get("effective_day") == 2)
 		return
+	if day == 2 and _player_controller != null:
+		_host.get_world_clock_ref().current_day = 3.0
+		var group := _player_controller.request_command(&"military.corps.create", {"name": "河谷军团",
+			"int_pairs": PackedInt32Array([_militia, 3])})
+		_check.call("corps order sealed after war_bands", group.get("effective_day") == 3)
 	var era: int = _country.current_era_index(_player)
 	var frame: Dictionary = _military.country_snapshot(_player)
 	var expected := mini(10, day - 2)

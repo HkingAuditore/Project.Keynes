@@ -112,9 +112,7 @@ func _submit_military_command(host, id: StringName, args: Dictionary,
 	if bool(result.get("ok", false)):
 		result["code"] = String(result.get("code", "queued"))
 		if not result.has("message"):
-			var admitted_day := int(result.get("effective_day", -1))
-			result["message"] = "军事命令已排队，第 %d 日结算。" % admitted_day \
-				if admitted_day >= 0 else "军事命令已排队。"
+			result["message"] = ""
 		host._state.military_last_sequence = sequence
 	else:
 		result["message"] = command_rejection_message(String(result.get("code",
@@ -160,7 +158,7 @@ static func command_rejection_message(code: String) -> String:
 		"military_state_building_unmapped": "该建筑暂未接入营造系统。",
 		"military_executor_unavailable": "军事机构尚未接通。",
 		"command_shares_exceed_10000": "兵种份额合计不能超过 100%。",
-	}.get(code, "军事命令未能执行（%s）。" % code)
+	}.get(code, "无法执行该军事指令。")
 
 
 func military_last_sequence(host) -> int:

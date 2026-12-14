@@ -6,6 +6,7 @@ class_name AdminDistrictViewModel
 
 const ResourceProfileRegistry = preload("res://scripts/data/resource_profile_registry.gd")
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 const MONEY_SCALE := 10000.0
 const GOODS_SCALE := 1000.0
@@ -35,11 +36,11 @@ const DISTRICT_SWATCHES := Palette.SWATCHES
 
 static func build(country_handle: int, country_facade, economy_facade, map_data,
 		districts_snapshot: Dictionary, tax_policy: Dictionary, fiscal: Dictionary,
-		technology_ids: PackedStringArray) -> Dictionary:
+		technology_ids: PackedStringArray, military_facade = null) -> Dictionary:
 	if not bool(districts_snapshot.get("ok", false)):
 		return {"ok": false, "reason": String(districts_snapshot.get("reason", "行政区划数据暂不可用"))}
 
-	var cell_metrics := _collect_all_cell_metrics(country_handle, economy_facade)
+	var cell_metrics := _collect_all_cell_metrics(country_handle, economy_facade, military_facade)
 	var nat_defaults := _extract_national_defaults(tax_policy)
 	var nat_modes: PackedInt32Array = tax_policy.get("default_assessment_modes", PackedInt32Array())
 
@@ -223,17 +224,20 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 	}
 
 
-static func _collect_all_cell_metrics(country_handle: int, economy_facade) -> Dictionary:
+static func _collect_all_cell_metrics(country_handle: int, economy_facade,
+		military_facade = null) -> Dictionary:
 	var out := {}
 	if economy_facade == null or country_handle <= 0 \
 			or not economy_facade.has_method("country_economy_overview"):
 		return out
+	var army_info := LocalArmyPopulation.for_country(military_facade, country_handle)
 	var offset := 0
 	for _page_idx in range(MAX_SETTLEMENT_PAGES):
 		var page: Dictionary = economy_facade.country_economy_overview(
 			country_handle, "settlements", -1, -1, offset, SETTLEMENT_PAGE_LIMIT)
 		if not bool(page.get("ok", false)):
 			break
+		page = LocalArmyPopulation.apply_to_country_settlements(page, army_info)
 		var good_names: PackedStringArray = page.get("good_ids", PackedStringArray())
 		var indexed := _index_cell_metrics(page, economy_facade, good_names)
 		for k in indexed.keys():
@@ -594,31 +598,45 @@ static func _aggregate_market_balance(populated_cells: PackedInt32Array, economy
 				mid = cell
 			var gcount := mini(good_ids.size(), snap_gids.size())
 			if not by_market.has(mid):
-				var m_new := {}
-				for k in ["hh", "st", "sh", "pr", "bz", "sp", "im", "ex"]:
-					var arr := PackedFloat64Array()
-					arr.resize(gcount)
-					m_new[k] = arr
+				var hh := PackedFloat64Array()
+				var st := PackedFloat64Array()
+				var sh := PackedFloat64Array()
+				var pr := PackedFloat64Array()
+				var bz := PackedFloat64Array()
+				var sp := PackedFloat64Array()
+				var im := PackedFloat64Array()
+				var ex := PackedFloat64Array()
+				hh.resize(gcount); st.resize(gcount); sh.resize(gcount); pr.resize(gcount)
+				bz.resize(gcount); sp.resize(gcount); im.resize(gcount); ex.resize(gcount)
 				var raw_hh = snap.get("demand_ema", PackedInt64Array())
 				var raw_st = snap.get("stock", PackedInt64Array())
 				var raw_sh = snap.get("shortage_q16", PackedInt32Array())
 				var raw_pr = snap.get("price", PackedInt32Array())
 				for g in range(gcount):
-					(m_new.hh as PackedFloat64Array)[g] = maxf(0.0, _at(raw_hh, g)) / GOODS_SCALE
-					(m_new.st as PackedFloat64Array)[g] = maxf(0.0, _at(raw_st, g)) / GOODS_SCALE
-					(m_new.sh as PackedFloat64Array)[g] = clampf(_at(raw_sh, g) / Q16, 0.0, 1.0)
-					(m_new.pr as PackedFloat64Array)[g] = maxf(0.0, _at(raw_pr, g)) / MONEY_SCALE
-				by_market[mid] = m_new
+					hh[g] = maxf(0.0, _at(raw_hh, g)) / GOODS_SCALE
+					st[g] = maxf(0.0, _at(raw_st, g)) / GOODS_SCALE
+					sh[g] = clampf(_at(raw_sh, g) / Q16, 0.0, 1.0)
+					pr[g] = maxf(0.0, _at(raw_pr, g)) / MONEY_SCALE
+				by_market[mid] = {"hh": hh, "st": st, "sh": sh, "pr": pr,
+					"bz": bz, "sp": sp, "im": im, "ex": ex}
 			var m_entry: Dictionary = by_market[mid]
 			var raw_bz = snap.get("business_demand_ema", PackedInt64Array())
 			var raw_sp = snap.get("offered_supply_ema", PackedInt64Array())
 			var raw_im = snap.get("trade_import_ema", PackedInt64Array())
 			var raw_ex = snap.get("trade_export_ema", PackedInt64Array())
-			for g in range(mini(gcount, (m_entry.bz as PackedFloat64Array).size())):
-				(m_entry.bz as PackedFloat64Array)[g] += maxf(0.0, _at(raw_bz, g)) / GOODS_SCALE
-				(m_entry.sp as PackedFloat64Array)[g] += maxf(0.0, _at(raw_sp, g)) / GOODS_SCALE
-				(m_entry.im as PackedFloat64Array)[g] += maxf(0.0, _at(raw_im, g)) / GOODS_SCALE
-				(m_entry.ex as PackedFloat64Array)[g] += maxf(0.0, _at(raw_ex, g)) / GOODS_SCALE
+			var bz_arr: PackedFloat64Array = m_entry["bz"]
+			var sp_arr: PackedFloat64Array = m_entry["sp"]
+			var im_arr: PackedFloat64Array = m_entry["im"]
+			var ex_arr: PackedFloat64Array = m_entry["ex"]
+			for g in range(mini(gcount, bz_arr.size())):
+				bz_arr[g] += maxf(0.0, _at(raw_bz, g)) / GOODS_SCALE
+				sp_arr[g] += maxf(0.0, _at(raw_sp, g)) / GOODS_SCALE
+				im_arr[g] += maxf(0.0, _at(raw_im, g)) / GOODS_SCALE
+				ex_arr[g] += maxf(0.0, _at(raw_ex, g)) / GOODS_SCALE
+			m_entry["bz"] = bz_arr
+			m_entry["sp"] = sp_arr
+			m_entry["im"] = im_arr
+			m_entry["ex"] = ex_arr
 
 	var shortages: Array[Dictionary] = []
 	var surpluses: Array[Dictionary] = []

@@ -295,7 +295,7 @@ func _finish_lines(manager, chosen: int) -> void:
 	for cell in targets:
 		var row: int = targets[cell]
 		var edge: int = _fronts.edge[row]
-		_place(_cell(manager, cell), "目标 #%d" % cell, "", {"kind": "front", "edge": edge, "cell": edge / 6},
+		_place(_cell(manager, cell), "战略目标", "", {"kind": "front", "edge": edge, "cell": edge / 6},
 			chosen == _fronts.id[row], false, true)
 
 
@@ -331,9 +331,9 @@ func _logistics(manager) -> void:
 			var k: int = i * GOODS.size() + cls
 			var need: int = f.daily[k]
 			var met: int = f.fulfilled[k]
-			detail = "%s %d/%d · %d%%" % [GOODS[cls], met, need, met * 100 / need]
+			detail = "%s %d%%" % [GOODS[cls], met * 100 / need]
 		var before := labels.size()
-		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d" % f.id[i] + (" · 今日实供" if cls >= 0 else ""), detail,
+		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d" % f.id[i], detail,
 			{"kind": "supply_front", "edge": f.edge[i]}, false, level > 0, false, level, f.supply_alert[i],
 			f.staff_alert[i] == 2 and f.assigned[i] == 0)
 		if labels.size() > before:

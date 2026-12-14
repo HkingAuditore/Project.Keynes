@@ -4,9 +4,9 @@ bool decide_local_muster(MilitaryCore &core, const MilitaryWorldDigest &d, const
                          int slot, uint64_t handle, bool fighting, int64_t budget) {
     const auto cost = core._policies[slot].per_soldier_cost;
     if (cost <= 0 || budget / cost < 2 || core.country_soldiers(slot)) return false;
-    for (const auto &building : core._catalog.state_buildings)
-        if (building.role == MILITARY_STATE_BARRACKS && building.capacity > 0 &&
-            unlocked(d, slot, building.unlock_bit)) return false;
+    const int32_t militia = core._catalog.militia_unit;
+    if (militia < 0 || size_t(militia) >= core._catalog.units.size() ||
+        !unlocked(d, slot, core._catalog.units[size_t(militia)].unlock_bit)) return false;
     for (const auto &group : core._corps)
         if (group.country == handle && !group.closing && !group.is_template) return false;
     for (const auto &cmd : core._pending)
@@ -17,6 +17,6 @@ bool decide_local_muster(MilitaryCore &core, const MilitaryWorldDigest &d, const
     MilitaryCommand cmd;
     cmd.op = MCMD_CORPS_CREATE;
     cmd.count = 1;
-    cmd.ints = {core._catalog.militia_unit, int32_t(heads - 1)}; // leave one resident guard
+    cmd.ints = {militia, int32_t(heads - 1)}; // leave one resident guard
     return ai_submit(core, handle, std::move(cmd));
 }

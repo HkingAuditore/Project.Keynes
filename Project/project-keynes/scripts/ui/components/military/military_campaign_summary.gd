@@ -15,7 +15,9 @@ var _vm
 
 func _ready() -> void:
 	visible = false
+	add_theme_constant_override("separation", 4)
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
 	add_child(header)
 	_title.theme_type_variation = &"PKDossierKicker"
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -26,13 +28,14 @@ func _ready() -> void:
 	_newer.pressed.connect(_turn.bind(-1))
 	_older.pressed.connect(_turn.bind(1))
 	for button in [_newer, _older]:
+		MilitaryPaperStyle.ink_link(button)
 		header.add_child(button)
 	_people.theme_type_variation = &"PKDossierCaption"
 	for label in [_aim, _terms, _people]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_child(label)
-	_people.tooltip_text = "人员按实损与到队统计。实付含军饷、采购和维护；物资按实际消耗计。多场战争并行时，全国两项费用按战争均分，余数按战争编号分配。"
-	_terms.tooltip_text = "领土、现金与物资赔偿只计国家已确认的转移。占领、签约和待付分期不计作到账。"
+	_people.tooltip_text = "人员按实损与到队统计；费用含本场战争分摊的军饷、采购与维护。"
+	_terms.tooltip_text = "领土、现金与物资赔偿仅计国家已确认到账的转移。"
 
 
 func refresh(vm) -> void:

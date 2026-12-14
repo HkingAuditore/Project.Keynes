@@ -26,6 +26,10 @@ int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &diges
                       std::vector<QuotaCell> &quota_rows, int64_t *local_capacity = nullptr) {
     const auto cells = core.terrain().cell_count;
     quota_rows.clear();
+    const int32_t militia = core.catalog().militia_unit;
+    if (militia >= 0 && size_t(militia) < core.catalog().units.size() &&
+        !unlocked(digest, s, core.catalog().units[size_t(militia)].unlock_bit))
+        return 0;
     int64_t open_sum = 0;
     bool barracks = false, home_paused = false;
     const auto home = size_t(s) < digest.country_capital_cell.size() ? digest.country_capital_cell[s] : -1;

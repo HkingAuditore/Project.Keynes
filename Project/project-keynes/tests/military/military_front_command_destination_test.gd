@@ -43,17 +43,17 @@ func _run() -> void:
 	_expect(workspace.open_corps(101), "select the second corps")
 	_expect(command.begin_deployment(vm, 101, page, workspace.open_front_command), "existing posting goes straight to its command")
 	_expect(command._id(command._front) == 31 and command._id(command._corps) == 101 and command._recall.visible, "keep posting and identity")
-	_expect("运力不足 280" in command._summary.text and "净申请" not in command._summary.text
-		and "仓库实发" not in command._summary.text and "就地订单" not in command._summary.text, "one shortage, no duplicate ledger")
+	_expect("运力不足 0.28" in command._daily.text and "净申请" not in command._summary.text
+		and "仓库实发" not in command._summary.text and "就地订单" not in command._summary.text, "one shortage in supply pipeline, no duplicate ledger")
 	var ledger: String = Command.supply_text(snap.fronts[0])
-	_expect("净申请 900" in ledger and "仓库实发 500" in ledger and "就地订单 120" in ledger, "full breakdown stays in logistics")
+	_expect("申请 0.9" in ledger and "仓发 0.5" in ledger and "就地 0.12" in ledger, "full breakdown uses scaled units")
 	var filled: Dictionary = snap.fronts[0].duplicate(true)
 	filled.supply_flow[0].remaining = 0
 	filled.supply_flow[0].reasons = {}
 	_expect(Command.supply_text(filled, false).is_empty(), "filled requests leave the command summary empty")
 	command.focus(32)
 	_expect(not command._recall.visible and command._recall.disabled and command._assign.visible
-		and "#31 → #32" in command._status.text and "6 日到齐" in command._estimate.text, "transfer labels both endpoints and quotes destination")
+		and "#31 →" in command._status.text and "#32" in command._status.text and "6 日到齐" in command._estimate.text, "transfer labels both endpoints and quotes destination")
 	command._return_home()
 	_expect(_orders.is_empty(), "wrong-line recall cannot be submitted even directly")
 	command.focus(31)

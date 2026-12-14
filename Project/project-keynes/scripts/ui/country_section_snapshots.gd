@@ -3,6 +3,7 @@ extends RefCounted
 ## Builds the country dossier's section snapshots.
 
 const AdminDistrictViewModelScript = preload("res://scripts/ui/admin_district_view_model.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 
 static func build_summary_snapshot(owner: CountryViewModel, country_handle: int, summary: Dictionary,
@@ -163,7 +164,8 @@ static func build_politics_snapshot(owner: CountryViewModel, country_handle: int
 	var districts_dossier: Dictionary = AdminDistrictViewModelScript.build(
 		country_handle, country_facade, economy_facade, map_data,
 		districts, tax_policy, fiscal,
-		country_snapshot.get("technology_ids", PackedStringArray()))
+		country_snapshot.get("technology_ids", PackedStringArray()),
+		LocalArmyPopulation.resolve_military_facade(owner._generator))
 	return {
 		"politics": {"available": bool(regime.get("available", false)),
 			"regime": regime, "ideology": ideology.get("ideology", {}),
@@ -199,6 +201,8 @@ static func _present_profession_ids(owner: CountryViewModel, country_handle: int
 	owner._record_economy_pending(page)
 	if not bool(page.get("ok", false)):
 		return null
+	page = LocalArmyPopulation.apply_to_country_professions(
+		page, LocalArmyPopulation.for_country(owner._generator, country_handle))
 	var present := {}
 	var ids: PackedStringArray = page.get("profession_stable_ids", PackedStringArray())
 	var population: PackedInt64Array = page.get("population", PackedInt64Array())

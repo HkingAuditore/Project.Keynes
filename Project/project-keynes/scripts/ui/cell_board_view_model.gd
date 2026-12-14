@@ -12,6 +12,7 @@ class_name CellBoardViewModel
 ## ok=false / busy=true。调用方按 pending 处理并稍后重试，绝不拿旧值冒充当日。
 
 const GOODS_SCALE := 1000.0
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 const MONEY_SCALE := 10000.0
 const Q16 := 65536.0
 
@@ -100,7 +101,8 @@ func build(cell_index: int) -> Dictionary:
 	if _economy == null:
 		return {"ok": false, "reason": "no_context"}
 	var day := _day()
-	var key := _cache_key(cell_index, day)
+	var local_army := _local_army_for_cell(cell_index)
+	var key := _cache_key(cell_index, day, local_army)
 	var cached: Dictionary = _cache.get(key, {})
 	if not cached.is_empty():
 		_stats["hits"] = int(_stats["hits"]) + 1
@@ -116,9 +118,11 @@ func build(cell_index: int) -> Dictionary:
 		# 让后台在同一次 read-view 刷新里把三份快照备齐，省掉一轮串行重试。
 		_subscribe_settled_views(cell_index, _is_settled_hint(cell_index))
 		return _pending_payload(population, not day_ready)
-	var population_total := _population_total(population)
+	var resident_total := _population_total(population)
 	# 无人区没有市场：不把一张全零的表摆给玩家看，也不白白占一个 read-view 订阅。
-	var settled := population_total > 0
+	var settled := resident_total > 0
+	var army_pop := int(local_army.get("population", 0)) if settled else 0
+	var population_total := resident_total + army_pop
 	var market: Dictionary = {}
 	var mobilization: Dictionary = {}
 	if settled:
@@ -141,7 +145,7 @@ func build(cell_index: int) -> Dictionary:
 		"settled": settled,
 		"population": population_total,
 		"market": _market_block(market),
-		"cohorts": _cohort_block(_cohort_rows(population, mobilization)),
+		"cohorts": _cohort_block(_cohort_rows(population, mobilization, local_army if settled else {})),
 	}
 	_stats["builds"] = int(_stats["builds"]) + 1
 	_store(key, payload)
@@ -186,8 +190,18 @@ func cached(cell_index: int) -> bool:
 	return _cache.has(_cache_key(cell_index, _day()))
 
 
-func _cache_key(cell_index: int, day: int) -> String:
+func _cache_key(cell_index: int, day: int, local_army: Dictionary = {}) -> String:
+	var info := local_army if not local_army.is_empty() else _local_army_for_cell(cell_index)
+	var army_pop := int(info.get("population", 0))
+	if army_pop > 0:
+		return "%d:%d:a%d:%d" % [cell_index, day, army_pop, int(info.get("funds", 0))]
 	return "%d:%d" % [cell_index, day]
+
+
+func _local_army_for_cell(cell_index: int) -> Dictionary:
+	var observer := _inspector._player_country_handle() \
+		if _inspector != null and _inspector.has_method("_player_country_handle") else 0
+	return LocalArmyPopulation.for_cell(_inspector, cell_index, observer)
 
 
 ## build() 与 prefetch() 共用的订阅集合：已定居格才值得开市场与组织度两张表。
@@ -430,7 +444,8 @@ func _price_accent(price_index: float) -> Color:
 ## - 人均存款 / 收入 = 总额 / 总人口；
 ## - 生活水平 / 满意度 = 人口加权平均；
 ## - 组织度 = 组内最高 stage（同 stage 取最高组织度），绝不做人口平均以防稀释风潮预警。
-func _cohort_rows(snapshot: Dictionary, mobilization: Dictionary) -> Array:
+func _cohort_rows(snapshot: Dictionary, mobilization: Dictionary,
+		local_army: Dictionary = {}) -> Array:
 	var populations: PackedInt64Array = snapshot.get("populations", PackedInt64Array())
 	if populations.is_empty():
 		return []
@@ -533,6 +548,23 @@ func _cohort_rows(snapshot: Dictionary, mobilization: Dictionary) -> Array:
 				bucket["org_value"] = org_val
 				bucket["org_text"] = String(org_dict.get("organization_text", ""))
 				bucket["org_accent"] = org_dict.get("accent", UITokens.ACCENT)
+
+	var army_pop := int(local_army.get("population", 0))
+	if army_pop > 0 and total_population > 0:
+		var soldier_group_idx := _strata.group_index_for_profession(LocalArmyPopulation.SOLDIER_PROFESSION_ID)
+		if soldier_group_idx >= 0 and soldier_group_idx < buckets.size():
+			var army_funds := maxi(0, int(local_army.get("funds", 0)))
+			var army_influence := float(army_pop) + float(army_funds) / float(_funds_per_influence)
+			var s_bucket: Dictionary = buckets[soldier_group_idx]
+			s_bucket["population"] = int(s_bucket["population"]) + army_pop
+			s_bucket["funds"] = int(s_bucket["funds"]) + army_funds
+			s_bucket["influence"] = float(s_bucket["influence"]) + army_influence
+			total_population += army_pop
+			total_influence += army_influence
+			if int(s_bucket["sat_people"]) <= 0:
+				var ration := clampf(float(local_army.get("ration_q16", LocalArmyPopulation.Q16)) / Q16, 0.0, 1.0)
+				s_bucket["sat_weighted"] = ration * float(army_pop)
+				s_bucket["sat_people"] = army_pop
 
 	if total_population <= 0 or total_influence <= EPSILON:
 		return []

@@ -3,10 +3,12 @@ class_name EraIndicatorViewModel
 
 const Catalog = preload("res://scripts/economy/technology_catalog.gd")
 const AdvancementCatalog = preload("res://scripts/era/era_advancement_catalog.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 var _eras: Array[Dictionary] = Catalog.public_era_metadata()
 var _catalog: Dictionary = Catalog.compile_native_catalog()
 
-func build_overview(country_facade, economy_facade, handle: int, ledger: EconomyGdpLedger) -> Dictionary:
+func build_overview(country_facade, economy_facade, handle: int, ledger: EconomyGdpLedger,
+		military_facade = null) -> Dictionary:
 	var model := {
 		"country_name": "国家概况",
 		"gdp": "—", "per_capita_gdp": "—", "territory": "—", "cpi": "—", "ppi": "—",
@@ -35,6 +37,8 @@ func build_overview(country_facade, economy_facade, handle: int, ledger: Economy
 				national_per_capita / 10000.0, 2)
 	if economy_facade != null:
 		var economy: Dictionary = economy_facade.country_economy_overview(handle, "summary")
+		economy = LocalArmyPopulation.apply_to_country_summary(
+			economy, LocalArmyPopulation.for_country(military_facade, handle))
 		if bool(economy.get("ok", false)):
 			var population := int(economy.get("population", 0))
 			if bool(economy.get("consumer_price_index_valid", false)):
@@ -54,10 +58,11 @@ func build_overview(country_facade, economy_facade, handle: int, ledger: Economy
 static func build_alerts(economy: Dictionary) -> Array[Dictionary]:
 	var alerts: Array[Dictionary] = []
 	var population := int(economy.get("population", 0))
+	var employment_base := int(economy.get("resident_population", population))
 	var unemployed := int(economy.get("unemployed", 0))
-	if population > 0 and unemployed * 10 >= population:
+	if employment_base > 0 and unemployed * 10 >= employment_base:
 		alerts.append(_alert("unemployment", "situation.unemployment", "失业率偏高",
-			float(unemployed) / float(population), 0.10,
+			float(unemployed) / float(employment_base), 0.10,
 			""))
 	if population > 0 and int(economy.get("survival_satisfaction_q16", -1)) >= 0 \
 			and int(economy.get("survival_satisfaction_q16", -1)) <= 49152:

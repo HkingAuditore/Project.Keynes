@@ -46,12 +46,21 @@ func _ready() -> void:
 	if _right_panel != null: _right_panel.family_registry_requested.connect(_family_pins.open_registry)
 	if _colonization_panel != null: _colonization_panel._plans.registry_requested.connect(_family_pins.open_registry)
 	if _right_panel != null and _right_panel._family_workspace != null:
-		_right_panel._family_workspace.visibility_changed.connect(_place_family_pins)
-		_right_panel._family_workspace.item_rect_changed.connect(_place_family_pins)
+		var fw := _right_panel._family_workspace
+		fw.visibility_changed.connect(_place_family_pins)
+		fw.item_rect_changed.connect(_place_family_pins)
 		_right_panel.item_rect_changed.connect(_place_family_pins)
-		_right_panel._family_workspace.pin_requested.connect(_family_pins.toggle)
+		fw.pin_requested.connect(_family_pins.toggle)
+		fw.branch_locate_requested.connect(func(cell_idx: int) -> void:
+			ColonizationRoutesScript._on_family_branch_locate(self, cell_idx))
+		fw.branch_inspect_requested.connect(func(handle: int, cell_idx: int) -> void:
+			ColonizationRoutesScript._on_family_branch_inspect(self, handle, cell_idx))
+		fw.branch_distribution_toggled.connect(func(handle: int, enabled: bool) -> void:
+			ColonizationRoutesScript._on_family_branch_distribution_toggled(self, handle, enabled))
+		fw.registry_requested.connect(func(query_text: String) -> void:
+			ColonizationRoutesScript._on_family_workspace_registry_requested(self, query_text))
 		_family_pins.pins_changed.connect(_right_panel.set_pinned_cells)
-		_family_pins.capacity_reached.connect(func(): _right_panel._family_workspace._pin_button.text = "钉选已满")
+		_family_pins.capacity_reached.connect(func(): fw._pin_button.text = "钉选已满")
 	show_loading("正在生成世界")
 
 
@@ -700,6 +709,14 @@ func family_board():
 	return _family_pins
 
 
+func _reopen_family_branch_dossier(request: Dictionary, resume_page: String) -> void:
+	if _right_panel != null:
+		_right_panel.select_tab("families")
+	_on_object_details_requested(request)
+	if _right_panel != null and _right_panel.family_workspace_open() and not resume_page.is_empty():
+		_right_panel._family_workspace.select_page(resume_page, false)
+
+
 func show_family_founding_offer(offer: Dictionary) -> void:
 	_era_component.show_family_founding_offer(self, offer)
 
@@ -714,6 +731,10 @@ func close_family_founding_offer() -> void:
 
 func is_family_founding_modal_open() -> bool:
 	return _era_component.is_family_founding_modal_open(self)
+
+
+func is_family_founding_holding_clock() -> bool:
+	return _era_component.is_family_founding_holding_clock(self)
 
 
 func bind_gm_sun_camera(camera: MapCamera) -> void:

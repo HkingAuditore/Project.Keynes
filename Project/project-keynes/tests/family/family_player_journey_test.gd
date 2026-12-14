@@ -70,9 +70,13 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	board.founded.connect(func(card, cell): received.append([card.stable_id, cell]))
 	clock.pause(false)
 	marker.pressed.emit()
-	check(not clock.paused, "opening family cards does not pause the running clock")
+	check(clock.paused, "opening family cards pauses the running clock")
 	await process_frame
 	var dialog := ui._family_founding_dialog as FamilyFoundingDialog
+	dialog.set_collapsed(true, false)
+	check(not clock.paused, "collapsing family cards resumes the clock we paused")
+	dialog._collapsed_entry.pressed.emit()
+	check(clock.paused, "expanding family cards pauses the clock again")
 	dialog.reveal_all()
 	await process_frame
 	for item in dialog._cards:

@@ -4,6 +4,7 @@ const EconomyDossiers = preload("res://scripts/ui/cell_inspector/economy_dossier
 
 const Recipes = preload("res://scripts/ui/cell_inspector/construction_recipes.gd")
 const BuildingDossier = preload("res://scripts/ui/cell_inspector/building_dossier.gd")
+const FamilyBuildCopy = preload("res://scripts/family/family_build_copy.gd")
 
 const SATISFACTION_DIMENSION_NAMES = ["生存", "基本生活", "舒适", "奢侈", "收入增长", "储蓄", "税负", "社会发展"]
 const SATISFACTION_DIMENSION_EXPLANATIONS = ["热量与御寒的生理满足率；不足会限制综合满意度。", "基本生活实际消费相对生活目标的完整度；综合各项满足率与最短缺的一项，目标不随预算和物价缩减。", "实际享受到的舒适消费相对生活目标的满足率；存款不直接加分。", "实际享受到的奢侈与身份消费相对生活目标的满足率；存款不直接加分。", "近期收入相对长期收入基线的变化。", "剩余存款可支撑的基础生活月数。", "本期净税负相对毛收入的压力。", "本地聚落等级、国家技术进度和建成产业种类。"]
@@ -191,23 +192,42 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 			if bool(notable_state.get("data_pending", false)):
 				pending = true
 			row["notable_person_rows"] = notable_state.get("rows", [])
+			var traits_snapshot := {}
 			if facade.has_method("get_family_traits"):
 				var traits: Dictionary = facade.get_family_traits(family_handle)
 				if host._Overview_delegate._snapshot_pending(traits):
 					pending = true
 				elif bool(traits.get("ok", false)):
+					traits_snapshot = traits
 					row["trait_rows"] = host._Overview_delegate._family_trait_rows(host, traits)
 					row["behavior_rows"] = host._family_behavior_rows(traits, idx)
+			var buildings_by_cell := {}
+			if facade.has_method("family_industries"):
+				var industries: Dictionary = facade.family_industries(family_handle, 0, 256)
+				if host._Overview_delegate._snapshot_pending(industries):
+					pending = true
+				elif bool(industries.get("ok", false)):
+					buildings_by_cell = _group_family_industries_by_cell(industries)
+			var registry_by_cell := {}
+			var player_country := int(host._player_country_handle())
+			if player_country != 0 and facade.has_method("country_family_registry"):
+				var registry: Dictionary = facade.country_family_registry(player_country)
+				if bool(registry.get("ok", false)):
+					for reg_raw in registry.get("branches", []):
+						var reg_row: Dictionary = reg_raw
+						if int(reg_row.get("family_handle", 0)) == family_handle:
+							registry_by_cell[int(reg_row.get("cell", -1))] = reg_row
 			if facade.has_method("family_branches"):
 				var branches: Dictionary = facade.family_branches(
 					family_handle, 0, 64)
 				if host._Overview_delegate._snapshot_pending(branches):
 					pending = true
 				elif bool(branches.get("ok", false)):
-					row["branch_rows"] = host._Overview_delegate._family_branch_rows(host, branches)
+					var branch_rows: Array = host._Overview_delegate._family_branch_rows(host, branches)
 					var modifier_rows: Array = []
 					var trigger_rows: Array = []
 					var effect_rows: Array = []
+					var branch_effects_by_cell := {}
 					var branch_cells: PackedInt32Array = branches.get(
 						"cell_indices", PackedInt32Array())
 					for branch_cell in branch_cells:
@@ -220,6 +240,7 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 							continue
 						if not bool(effects.get("ok", false)):
 							continue
+						branch_effects_by_cell[int(branch_cell)] = effects
 						modifier_rows.append_array(
 							host._family_modifier_rows(effects))
 						trigger_rows.append_array(
@@ -234,6 +255,11 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 								effects.get("prestige_score_q16", 0))
 							row["prestige_score"] = host._q16_percent_text(int(
 								effects.get("prestige_score_q16", 0)))
+					if effect_rows.is_empty():
+						effect_rows = _owned_effect_preview_rows(traits_snapshot, int(row.get("prestige_level", 0)))
+					_enrich_family_branches_and_people(host, row, branch_rows,
+						branch_effects_by_cell, buildings_by_cell, registry_by_cell, idx)
+					row["branch_rows"] = branch_rows
 					row["modifier_rows"] = modifier_rows
 					row["trigger_rows"] = trigger_rows
 					row["effect_rows"] = effect_rows
@@ -346,3 +372,192 @@ static func _tax_lanes_from_policy(host,
 
 static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -> Dictionary:
 	return Recipes._building_category(host, snapshot, cell_idx)
+
+
+static func _group_family_industries_by_cell(industries: Dictionary) -> Dictionary:
+	var by_cell := {}
+	var cells: PackedInt32Array = industries.get("cell_indices", PackedInt32Array())
+	var counts: PackedInt64Array = industries.get("owned_counts", PackedInt64Array())
+	var names: PackedStringArray = industries.get("building_type_display_names", PackedStringArray())
+	var stable_ids: PackedStringArray = industries.get("building_type_stable_ids", PackedStringArray())
+	for i in range(cells.size()):
+		var cell := int(cells[i])
+		var count := int(counts[i]) if i < counts.size() else 0
+		if cell < 0 or count <= 0:
+			continue
+		var label := String(names[i]).strip_edges() if i < names.size() else ""
+		if label.is_empty() and i < stable_ids.size():
+			label = String(stable_ids[i]).strip_edges()
+		if label.is_empty():
+			label = "产业"
+		if not by_cell.has(cell):
+			by_cell[cell] = {"count": 0, "types": {}}
+		var entry: Dictionary = by_cell[cell]
+		entry["count"] = int(entry["count"]) + count
+		var types: Dictionary = entry["types"]
+		types[label] = int(types.get(label, 0)) + count
+	return by_cell
+
+
+static func _owned_effect_preview_rows(traits_snapshot: Dictionary, prestige_level: int) -> Array:
+	var rows: Array = []
+	var keys: PackedStringArray = traits_snapshot.get("owned_effect_keys", PackedStringArray())
+	var names: PackedStringArray = traits_snapshot.get("owned_effect_display_names", PackedStringArray())
+	var tiers_all: Array = traits_snapshot.get("owned_effect_prestige_descriptions", [])
+	for i in range(keys.size()):
+		var key := String(keys[i]).strip_edges()
+		if key.is_empty():
+			continue
+		var display := String(names[i]).strip_edges() if i < names.size() else key
+		if display.is_empty():
+			display = key
+		var tier_statements: Array = []
+		if i < tiers_all.size():
+			for st in tiers_all[i]:
+				tier_statements.append(String(st))
+		var detail := FamilyBuffCopy.statement_for_prestige(
+			PackedStringArray(tier_statements), prestige_level)
+		if detail.is_empty() and not tier_statements.is_empty():
+			detail = String(tier_statements[0])
+		rows.append({
+			"id": "effect:owned:%s" % key,
+			"kind": "effect",
+			"cell": -1,
+			"settlement_name": "",
+			"prestige_level": prestige_level,
+			"tier_statements": tier_statements,
+			"effect_key": key,
+			"title": display,
+			"name": display,
+			"value": detail,
+			"detail": detail,
+			"tooltip": detail,
+		})
+	return rows
+
+
+static func _enrich_family_branches_and_people(host, row: Dictionary, branch_rows: Array,
+		branch_effects_by_cell: Dictionary, buildings_by_cell: Dictionary,
+		registry_by_cell: Dictionary, current_cell: int) -> void:
+	var origin_cell := int(row.get("origin_cell", -1))
+	var home_cell := int(row.get("home_cell", -1))
+	var player_country := int(host._player_country_handle())
+	var people: Array = row.get("notable_person_rows", [])
+	var people_by_cell := {}
+	for raw_p in people:
+		var person: Dictionary = raw_p
+		var p_cell := int(person.get("cell_idx", -1))
+		if not people_by_cell.has(p_cell):
+			people_by_cell[p_cell] = []
+		(people_by_cell[p_cell] as Array).append(person)
+	var settlement_by_cell := {}
+	for raw_b in branch_rows:
+		var branch: Dictionary = raw_b
+		var cell := int(branch.get("cell", -1))
+		var country: Dictionary = host._Overview_delegate._country_summary(host, cell) \
+			if cell >= 0 else {}
+		var country_name := String(country.get("country_name", "")).strip_edges()
+		var country_handle := int(country.get("country_handle", 0))
+		var is_player_owned := bool(country.get("owned", false)) \
+			and player_country != 0 and country_handle == player_country
+		var fog_state := VisionSolver.FOG_VISIBLE
+		if host._map != null and cell >= 0 and cell < host._map.cell_count():
+			fog_state = VisionSolver.displayed_fog_state(host._map, cell)
+		var unexplored := not is_player_owned and fog_state == VisionSolver.FOG_UNEXPLORED
+		var fog_hidden := not is_player_owned and fog_state != VisionSolver.FOG_VISIBLE
+		branch["is_current"] = cell == current_cell
+		branch["is_origin"] = cell >= 0 and cell == origin_cell
+		branch["is_home"] = cell >= 0 and cell == home_cell
+		branch["country_name"] = country_name
+		branch["country_handle"] = country_handle
+		branch["is_player_owned"] = is_player_owned
+		branch["fog_state"] = fog_state
+		branch["is_visible"] = is_player_owned or fog_state == VisionSolver.FOG_VISIBLE
+		branch["unexplored"] = unexplored
+		branch["fog_hidden"] = fog_hidden
+		var settlement := String(branch.get("settlement_name", "")).strip_edges()
+		if unexplored:
+			branch["settlement_name"] = ""
+			branch["location_label"] = "未探索区域"
+			branch["population_count_text"] = "未知"
+			branch["cash_amount_text"] = "未知"
+			branch["building_asset_text"] = "未知"
+		else:
+			settlement_by_cell[cell] = settlement if not settlement.is_empty() else "地块 %d" % cell
+		var reg_row: Dictionary = registry_by_cell.get(cell, {})
+		if unexplored:
+			branch["dispatchable_population"] = 0
+			branch["can_dispatch"] = false
+			branch["dispatch_blocked_reason"] = "位于未探索区域，无法外派"
+		elif not is_player_owned:
+			branch["dispatchable_population"] = 0
+			branch["can_dispatch"] = false
+			branch["dispatch_blocked_reason"] = "非本国领土（%s），无法从此城外派" % (
+				country_name if not country_name.is_empty() else "域外")
+		elif not reg_row.is_empty():
+			var disp := int(reg_row.get("dispatchable", 0))
+			branch["dispatchable_population"] = disp
+			branch["can_dispatch"] = disp > 0
+			branch["dispatch_blocked_reason"] = "" if disp > 0 \
+				else "当地可外派族人不足（需本城至少 2 名在籍族人）"
+		else:
+			branch["dispatchable_population"] = -1
+		var bld_info: Dictionary = buildings_by_cell.get(cell, {})
+		branch["owned_building_count"] = int(bld_info.get("count", 0))
+		var bld_summaries: Array[String] = []
+		if not unexplored:
+			var types: Dictionary = bld_info.get("types", {})
+			var pairs: Array = []
+			for label_key in types.keys():
+				pairs.append({"name": String(label_key), "count": int(types[label_key])})
+			pairs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				return int(a.count) > int(b.count) if int(a.count) != int(b.count) \
+					else String(a.name) < String(b.name))
+			for pair in pairs:
+				bld_summaries.append("%s ×%d" % [String(pair.name), int(pair.count)])
+		branch["building_summaries"] = bld_summaries
+		var cell_people: Array = people_by_cell.get(cell, [])
+		var branch_people: Array = []
+		if not unexplored:
+			for raw_cp in cell_people:
+				var cp: Dictionary = raw_cp
+				branch_people.append({
+					"id": String(cp.get("id", "")),
+					"name": String(cp.get("name", "")),
+					"role": String(cp.get("role", "")),
+					"profession": String(cp.get("profession", "")),
+					"building": String(cp.get("building", "")),
+				})
+		branch["notable_people"] = branch_people
+		branch["notable_count"] = branch_people.size()
+		var fx: Dictionary = branch_effects_by_cell.get(cell, {})
+		var build: Dictionary = (fx.get("build", {}) as Dictionary).duplicate(true)
+		if not reg_row.is_empty():
+			var reg_build: Dictionary = reg_row.get("build", {})
+			if reg_build.has("assists") and not (reg_build.get("assists", []) as Array).is_empty():
+				if not build.has("day") or int(build.get("day", -1)) == int(reg_build.get("day", -1)):
+					build["assists"] = (reg_build.get("assists", []) as Array).duplicate(true)
+		var eff_names: PackedStringArray = fx.get("effect_display_names", PackedStringArray())
+		var eff_keys: PackedStringArray = fx.get("effect_definition_keys", PackedStringArray())
+		var eff_descs: PackedStringArray = fx.get("effect_current_descriptions", PackedStringArray())
+		var eff_preview: PackedStringArray = fx.get("preview", PackedStringArray())
+		var compact := FamilyBuildCopy.compact_branch(
+			eff_names, eff_descs, eff_preview, int(branch.get("prestige_level", 0)), build, eff_keys) \
+			if not unexplored else {"rules": PackedStringArray(), "status": PackedStringArray()}
+		branch["build"] = build if not unexplored else {}
+		branch["branch_effects"] = fx if not unexplored else {}
+		branch["active_effect_lines"] = Array(compact.get("rules", PackedStringArray()))
+		branch["synergy_lines"] = Array(compact.get("status", PackedStringArray()))
+		branch["has_active_effect"] = (not unexplored) and FamilyBuildCopy.has_active(build)
+		if cell == current_cell:
+			row["current_branch_name"] = settlement if not settlement.is_empty() else "地块 %d" % cell
+			row["current_country_name"] = country_name
+	for raw_p in people:
+		var person: Dictionary = raw_p
+		var p_cell := int(person.get("cell_idx", -1))
+		if settlement_by_cell.has(p_cell):
+			person["settlement_name"] = String(settlement_by_cell[p_cell])
+		elif p_cell >= 0:
+			person["settlement_name"] = "地块 %d" % p_cell
+		else:
+			person["settlement_name"] = ""

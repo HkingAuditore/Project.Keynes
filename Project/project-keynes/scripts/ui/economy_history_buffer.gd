@@ -5,6 +5,7 @@ class_name EconomyHistoryBuffer
 ## 只保留最近 CAPACITY 个点；不写入存档，换国家或重开会话即清空。
 
 const CAPACITY := 120
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 const KPI_KEYS: Array[String] = [
 	"population", "income_per_day", "expense_per_day", "employment_rate",
 	"satisfaction", "treasury", "revenue_per_day", "utilization",
@@ -43,7 +44,7 @@ func latest_day() -> int:
 ## 查询原生聚合并记录一个点。同一已提交日重复调用会被忽略；
 ## 经济线程忙（只读视图未发布）时返回 false，下一次提交再采样。
 func sample(economy_facade, country_handle_value: int, treasury_cash: int,
-		strata_table: SocialStrataTable) -> bool:
+		strata_table: SocialStrataTable, military_facade = null) -> bool:
 	if economy_facade == null or country_handle_value <= 0 \
 			or not economy_facade.has_method("country_economy_overview"):
 		return false
@@ -58,6 +59,11 @@ func sample(economy_facade, country_handle_value: int, treasury_cash: int,
 		return false
 	var professions: Dictionary = economy_facade.country_economy_overview(
 		country_handle_value, "professions")
+	var army_info := LocalArmyPopulation.for_country(military_facade, country_handle_value)
+	summary = LocalArmyPopulation.apply_to_country_summary(summary, army_info)
+	professions = LocalArmyPopulation.apply_to_country_professions(
+		professions, army_info, -1, LocalArmyPopulation.SOLDIER_DEFAULT_NAME,
+		LocalArmyPopulation.soldier_profession_index(economy_facade))
 	var strata: Array = EconomyDossierViewModel.aggregate_strata(professions, strata_table) \
 		if bool(professions.get("ok", false)) and strata_table != null else []
 	var macro_groups: Array = EconomyDossierViewModel.aggregate_groups(strata, strata_table) \
@@ -71,13 +77,14 @@ func sample(economy_facade, country_handle_value: int, treasury_cash: int,
 
 static func kpi_values(summary: Dictionary, treasury_cash: int) -> Dictionary:
 	var population := float(summary.get("population", 0))
+	var employment_base := float(summary.get("resident_population", summary.get("population", 0)))
 	var employed := float(summary.get("owner_employed", 0)) \
 		+ float(summary.get("employee_employed", 0))
 	return {
 		"population": population,
 		"income_per_day": float(summary.get("income_per_day", 0)),
 		"expense_per_day": float(summary.get("expense_per_day", 0)),
-		"employment_rate": employed / population if population > 0.0 else 0.0,
+		"employment_rate": employed / employment_base if employment_base > 0.0 else 0.0,
 		"satisfaction": float(summary.get("satisfaction_q16", 0)) / 65536.0,
 		"treasury": float(treasury_cash),
 		"revenue_per_day": float(summary.get("revenue_per_day", 0)),

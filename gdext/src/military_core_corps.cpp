@@ -174,6 +174,12 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
         if (c < 32 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return "corps_bad_name";
     const auto &units = core.catalog().units;
     if (quotas->size() % 2 || quotas->size() > units.size() * 2) return "corps_bad_quotas";
+    if (creating && quotas->empty()) {
+        const int32_t militia = core.catalog().militia_unit;
+        if (militia >= 0 && size_t(militia) < units.size() &&
+            !mil::unlocked(core.last_digest(), owner, units[size_t(militia)].unlock_bit))
+            return "technology_locked";
+    }
     size_t old = 0;
     int32_t previous = -1;
     for (size_t i = 0; i < quotas->size(); i += 2) {

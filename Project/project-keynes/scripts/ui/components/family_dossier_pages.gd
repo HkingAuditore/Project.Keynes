@@ -1,8 +1,6 @@
 extends RefCounted
 
-const PrestigeLadderScript = preload("res://scripts/ui/components/family_prestige_ladder.gd")
-
-## Builds the detailed trait, preference, effect, person, and branch pages.
+## Builds the detailed trait, preference, effect, and person pages with explicit node refs.
 
 
 static func _build_trait_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
@@ -17,14 +15,67 @@ static func _build_trait_page(owner: FamilyWorkspace, page: VBoxContainer, rows:
 		var body := owner._card_body(card)
 		var header_row := owner._add_title_value_row(body, String(row.get("name", "特性")),
 			String(row.get("kind_label", row.get("value", "附加特性"))))
-		owner._append_trait_badges(header_row, row)
+		var badges_flow := FamilyWorkspace.FamilyFlowScene.instantiate() as HFlowContainer
+		badges_flow.name = "TraitBadges"
+		body.add_child(badges_flow)
+		var badges_sig := _populate_trait_badges(badges_flow, row)
 		var detail := String(row.get("detail", "无"))
-		owner._add_wrapped_label(body, detail, true)
+		var detail_label := owner._add_wrapped_label(body, detail, true)
+		detail_label.name = "Detail"
 		var effect_summary := String(row.get("effect_summary", ""))
-		if not effect_summary.strip_edges().is_empty() and \
-				owner._family_display_key(effect_summary) != owner._family_display_key(detail):
-			owner._add_wrapped_label(body, effect_summary, false)
+		var show_summary := not effect_summary.strip_edges().is_empty() and \
+			owner._family_display_key(effect_summary) != owner._family_display_key(detail)
+		var effect_label := owner._add_wrapped_label(body, effect_summary if show_summary else "", false)
+		effect_label.name = "EffectSummary"
+		effect_label.visible = show_summary
+		card.set_meta("refs", {
+			"title": header_row.get_node("Title"),
+			"kind": header_row.get_node("Value"),
+			"badges_host": badges_flow,
+			"badges_sig": badges_sig,
+			"detail": detail_label,
+			"effect_summary": effect_label,
+		})
 
+
+static func _populate_trait_badges(host: Control, item: Dictionary) -> String:
+	for child in host.get_children():
+		host.remove_child(child)
+		child.queue_free()
+	var badges: Array = item.get("badges", [])
+	if badges.is_empty():
+		badges = FamilyBuffCopy.extract_trait_badges(String(item.get("detail", "")))
+	var sig_parts: Array[String] = []
+	for i in range(mini(3, badges.size())):
+		var badge_data: Dictionary = badges[i]
+		var badge_text := String(badge_data.get("text", "")).strip_edges()
+		if badge_text.is_empty():
+			continue
+		var positive := bool(badge_data.get("positive", true))
+		sig_parts.append("%s:%s" % ["+" if positive else "-", badge_text])
+		var pill := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
+		pill.text = badge_text
+		pill.autowrap_mode = TextServer.AUTOWRAP_OFF
+		pill.clip_text = false
+		pill.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		pill.theme_type_variation = &"FamilyTraitBadgePos" if positive else &"FamilyTraitBadgeNeg"
+		host.add_child(pill)
+	if badges.size() > 3:
+		var more := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
+		more.text = "+%d 项" % (badges.size() - 3)
+		more.autowrap_mode = TextServer.AUTOWRAP_OFF
+		more.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var all_names := PackedStringArray()
+		for badge_value in badges:
+			all_names.append(String((badge_value as Dictionary).get("text", "")))
+		more.tooltip_text = " · ".join(all_names)
+		more.theme_type_variation = &"FamilyMutedLabel"
+		host.add_child(more)
+		sig_parts.append("more:%d" % (badges.size() - 3))
+	host.visible = host.get_child_count() > 0
+	return "|".join(sig_parts)
 
 
 static func _build_preference_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
@@ -49,16 +100,23 @@ static func _build_preference_page(owner: FamilyWorkspace, page: VBoxContainer, 
 		var factor_pct := float(row.get("factor_percent", 100.0))
 		var accent := UITokens.GOOD if factor_pct >= 105.0 \
 			else (UITokens.RISK if factor_pct <= 95.0 else UITokens.WARN)
-		badge.set_semantic(owner._preference_icon_key(row), accent)
+		badge.set_semantic(FamilyWorkspace.OverviewPage._preference_icon_key(owner, row), accent)
 		top_row.add_child(badge)
 		var title_label := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
+		title_label.name = "Title"
 		title_label.text = String(row.get("name", "偏好"))
+		title_label.tooltip_text = title_label.text
+		title_label.clip_text = true
 		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title_label.theme_type_variation = &"FamilyStrongLabel"
 		title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		top_row.add_child(title_label)
 		var value_label := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
+		value_label.name = "Value"
 		value_label.text = String(row.get("factor_text", row.get("value", "100%")))
+		value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		value_label.clip_text = false
+		value_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		value_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 		value_label.theme_type_variation = &"PKDossierValue"
@@ -68,12 +126,17 @@ static func _build_preference_page(owner: FamilyWorkspace, page: VBoxContainer, 
 		top_row.add_child(value_label)
 		var meter := FamilyWorkspace.MeterListScene.instantiate() as InspectorMeterList
 		meter.name = "PrefMeter"
-		meter.set_meters([owner._preference_meter_dict(row)])
+		meter.set_meters([_preference_meter_dict(owner, row)])
 		body.add_child(meter)
+		card.set_meta("refs", {
+			"title": title_label,
+			"value": value_label,
+			"badge": badge,
+			"meter": meter,
+		})
 
 
-
-static func _preference_meter_dict(owner: FamilyWorkspace, row: Dictionary) -> Dictionary:
+static func _preference_meter_dict(_owner: FamilyWorkspace, row: Dictionary) -> Dictionary:
 	var factor_pct := float(row.get("factor_percent", 100.0))
 	var signed_delta := factor_pct - 100.0
 	var delta_text := "%s%.0f%%" % [
@@ -93,6 +156,17 @@ static func _preference_meter_dict(owner: FamilyWorkspace, row: Dictionary) -> D
 	}
 
 
+static func _effect_status_text(row: Dictionary) -> String:
+	if String(row.get("kind", "")) == "effect":
+		var p_level := int(row.get("prestige_level", 0))
+		var base_caption := String(row.get("base_caption", "")).strip_edges()
+		if p_level <= 0 and not base_caption.is_empty():
+			return "稀有效果 · %s" % base_caption
+		if p_level <= 0:
+			return "威望 Ⅰ 解锁"
+		return "稀有效果 · 威望 %s" % CellInspectorViewModel._prestige_text(p_level)
+	return String(row.get("value", ""))
+
 
 static func _build_effect_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
 	if rows.is_empty():
@@ -105,19 +179,20 @@ static func _build_effect_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 		if cell != current_cell:
 			current_cell = cell
 			var settlement := String(row.get("settlement_name", "")).strip_edges()
-			var section_title := ("%s（地块 %d）" % [settlement, cell] \
-				if not settlement.is_empty() else "地块 %d" % cell) \
-				if cell >= 0 else "家族整体"
+			var section_title := settlement if not settlement.is_empty() \
+				else ("地块 %d" % cell if cell >= 0 else "家族整体")
 			owner._add_section_label(page, section_title)
 		var card := owner._new_card()
 		page.add_child(card)
 		var body := owner._card_body(card)
 		var p_level := int(row.get("prestige_level", 0))
-		var status_text := String(row.get("value", ""))
-		if String(row.get("kind", "")) == "effect":
-			status_text = "稀有效果 · 威望 %s" % CellInspectorViewModel._prestige_text(p_level)
-		owner._add_title_value(body, String(row.get("title", row.get("name", "效果"))), status_text)
-		owner._add_wrapped_label(body, String(row.get("detail", "")), true)
+		var header_row := owner._add_title_value_row(body,
+			String(row.get("title", row.get("name", "效果"))), _effect_status_text(row))
+		var detail_text := String(row.get("detail", "")).strip_edges()
+		var detail_label := owner._add_wrapped_label(body, detail_text, true)
+		detail_label.name = "Detail"
+		detail_label.visible = not detail_text.is_empty()
+		var tier_refs: Array = []
 		var tiers: Array = row.get("tier_statements", [])
 		if not tiers.is_empty():
 			var ladder := FamilyWorkspace.FamilyVBoxScene.instantiate() as VBoxContainer
@@ -126,22 +201,17 @@ static func _build_effect_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 			body.add_child(ladder)
 			for tier_idx in range(tiers.size()):
 				var tier_panel := FamilyWorkspace.FamilyCardScene.instantiate() as PanelContainer
-				var is_active_tier := (tier_idx + 1) == p_level
-				tier_panel.theme_type_variation = &"FamilyTierActive" \
-					if is_active_tier else &"FamilyTierLocked"
 				ladder.add_child(tier_panel)
 				var tier_body := owner._card_body(tier_panel)
 				var tier_label := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
-				var prefix := "【当前生效】" if is_active_tier \
-					else ("【已达成】" if (tier_idx + 1) < p_level else "【待解锁】")
-				tier_label.text = "%s %s" % [prefix, String(tiers[tier_idx])]
 				tier_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				tier_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				tier_label.theme_type_variation = &"FamilyStrongLabel" \
-					if is_active_tier else &"FamilyMutedLabel"
 				tier_body.add_child(tier_label)
+				tier_refs.append({"panel": tier_panel, "label": tier_label, "tier": tier_idx + 1})
+			apply_tier_ladder(tier_refs, tiers, p_level)
+		var trigger_meter: InspectorMeterList = null
 		if String(row.get("kind", "")) == "trigger":
-			var trigger_meter := FamilyWorkspace.MeterListScene.instantiate() as InspectorMeterList
+			trigger_meter = FamilyWorkspace.MeterListScene.instantiate() as InspectorMeterList
 			trigger_meter.name = "TriggerMeter"
 			trigger_meter.set_meters([{
 				"id": String(row.get("id", "trigger")),
@@ -152,7 +222,41 @@ static func _build_effect_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 				"accent": UITokens.WARN,
 			}])
 			body.add_child(trigger_meter)
+		card.set_meta("refs", {
+			"title": header_row.get_node("Title"),
+			"status": header_row.get_node("Value"),
+			"detail": detail_label,
+			"tier_refs": tier_refs,
+			"trigger_meter": trigger_meter,
+		})
 
+
+static func apply_tier_ladder(tier_refs: Array, tiers: Array, prestige_level: int) -> void:
+	for idx in range(mini(tier_refs.size(), tiers.size())):
+		var ref: Dictionary = tier_refs[idx]
+		var tier_num := int(ref.get("tier", idx + 1))
+		var is_active := tier_num == prestige_level
+		var panel := ref.panel as PanelContainer
+		var label := ref.label as Label
+		panel.theme_type_variation = &"FamilyTierActive" if is_active else &"FamilyTierLocked"
+		var prefix := "【当前生效】" if is_active \
+			else ("【已达成】" if tier_num < prestige_level else "【待解锁】")
+		label.text = "%s %s" % [prefix, String(tiers[idx])]
+		label.theme_type_variation = &"FamilyStrongLabel" if is_active else &"FamilyMutedLabel"
+
+
+static func _person_subtitle_text(row: Dictionary) -> String:
+	var prof := String(row.get("profession", "")).strip_edges()
+	var building := String(row.get("building", "")).strip_edges()
+	var city := String(row.get("settlement_name", "")).strip_edges()
+	var sub_parts := PackedStringArray()
+	if not prof.is_empty():
+		sub_parts.append(prof)
+	if not building.is_empty():
+		sub_parts.append("执掌 %s" % building)
+	if not city.is_empty():
+		sub_parts.append(city)
+	return " · ".join(sub_parts) if not sub_parts.is_empty() else "家族本宅"
 
 
 static func _build_people_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
@@ -162,20 +266,23 @@ static func _build_people_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 	var table := DossierLedgerTable.new()
 	table.name = "PeoplePageLedger"
 	table.row_height = 28.0
-	table.set_columns(owner._people_ledger_columns(), "worth", true)
-	table.set_rows(owner._people_ledger_rows(rows))
+	table.set_columns(FamilyWorkspace.OverviewPage._people_ledger_columns(owner), "worth", true)
+	table.set_rows(FamilyWorkspace.OverviewPage._people_ledger_rows(owner, rows))
 	page.add_child(table)
 	var grid := FamilyWorkspace.FamilyGridScene.instantiate() as GridContainer
 	grid.name = "PeoplePageGrid"
-	grid.columns = 2 if owner.size.x >= 680.0 else 1
+	grid.columns = 1
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 12)
 	page.add_child(grid)
+	var cards_by_id := {}
 	for raw in rows:
 		var row: Dictionary = raw
+		var person_id := String(row.get("id", row.get("name", "person")))
 		var card := owner._new_card()
 		grid.add_child(card)
+		cards_by_id[person_id] = card
 		var card_body := owner._card_body(card)
 		var horizontal := FamilyWorkspace.FamilyHBoxScene.instantiate() as HBoxContainer
 		horizontal.add_theme_constant_override("separation", 10)
@@ -191,17 +298,11 @@ static func _build_people_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 		text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		text_box.add_theme_constant_override("separation", 2)
 		horizontal.add_child(text_box)
-		owner._add_title_value(text_box, String(row.get("name", "未命名人物")),
-			String(row.get("role", "家族成员")))
-		var prof := String(row.get("profession", "")).strip_edges()
-		var building := String(row.get("building", "")).strip_edges()
-		var sub_parts := PackedStringArray()
-		if not prof.is_empty():
-			sub_parts.append(prof)
-		if not building.is_empty():
-			sub_parts.append("执掌 %s" % building)
-		owner._add_wrapped_label(text_box, " · ".join(sub_parts) if not sub_parts.is_empty() else "家族本宅", true)
-		var fact_cells := owner._person_fact_cells(row)
+		var header_row := owner._add_title_value_row(text_box,
+			String(row.get("name", "未命名人物")), String(row.get("role", "家族成员")))
+		var sub_label := owner._add_wrapped_label(text_box, _person_subtitle_text(row), true)
+		sub_label.name = "Subtitle"
+		var fact_cells := _person_fact_cells(owner, row)
 		var facts := FamilyWorkspace.FactGridScene.instantiate() as InspectorFactGrid
 		facts.name = "PersonFacts"
 		facts.visible = not fact_cells.is_empty()
@@ -210,12 +311,25 @@ static func _build_people_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 		card_body.add_child(facts)
 		var cashflow_bar := DossierDivergingBar.new()
 		cashflow_bar.name = "PersonCashflowBar"
-		owner._update_person_cashflow_bar(cashflow_bar, row)
+		_update_person_cashflow_bar(owner, cashflow_bar, row)
 		card_body.add_child(cashflow_bar)
+		card.set_meta("refs", {
+			"person_id": person_id,
+			"title": header_row.get_node("Title"),
+			"role": header_row.get_node("Value"),
+			"sub": sub_label,
+			"facts": facts,
+			"cashflow": cashflow_bar,
+		})
+	table.row_selected.connect(func(row_id: Variant) -> void:
+		table.selected_id = row_id
+		table.queue_redraw()
+		var target := cards_by_id.get(String(row_id)) as Control
+		if target != null and owner._page_scroll != null:
+			owner._page_scroll.ensure_control_visible(target))
 
 
-
-static func _person_fact_cells(owner: FamilyWorkspace, row: Dictionary) -> Array:
+static func _person_fact_cells(_owner: FamilyWorkspace, row: Dictionary) -> Array:
 	var person_id := String(row.get("id", row.get("name", "person")))
 	var net_worth := String(row.get("net_worth_text", ""))
 	if net_worth.is_empty():
@@ -240,8 +354,7 @@ static func _person_fact_cells(owner: FamilyWorkspace, row: Dictionary) -> Array
 	]
 
 
-
-static func _update_person_cashflow_bar(owner: FamilyWorkspace, bar: DossierDivergingBar, row: Dictionary) -> void:
+static func _update_person_cashflow_bar(_owner: FamilyWorkspace, bar: DossierDivergingBar, row: Dictionary) -> void:
 	var has_flow := row.has("income_val") or row.has("expense_val")
 	bar.visible = has_flow
 	if not has_flow:
@@ -251,84 +364,3 @@ static func _update_person_cashflow_bar(owner: FamilyWorkspace, bar: DossierDive
 	var exp_text := String(row.get("expense_text", "0"))
 	var inc_text := String(row.get("income_text", "0"))
 	bar.set_values("周期消费与税负", exp_val, exp_text, "周期薪资与分红", inc_val, inc_text)
-
-
-
-static func _build_branch_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
-	if rows.is_empty():
-		owner._add_empty_label(page, "尚无城市分支")
-		return
-	owner._add_section_label(page, "家族据点与威望晋升")
-	for raw in rows:
-		var row: Dictionary = raw
-		var card := owner._new_card()
-		page.add_child(card)
-		var body := owner._card_body(card)
-		var cell_idx := int(row.get("cell", -1))
-		var loc := String(row.get("location_label", "")).strip_edges()
-		if loc.is_empty():
-			loc = "地块 %d" % cell_idx
-		owner._add_title_value(body, loc,
-			"威望 %s · %s" % [String(row.get("prestige_label", "0")),
-			String(row.get("prestige_text", "0%"))])
-		var ladder := PrestigeLadderScript.new()
-		ladder.name = "BranchPrestigeLadder"
-		var p_level := int(row.get("prestige_level", 0))
-		if p_level <= 0:
-			var p_str := String(row.get("prestige_label", ""))
-			p_level = maxi(0, ["0", "I", "II", "III", "IV", "V"].find(p_str))
-			if p_level == 0:
-				p_level = maxi(0, ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"].find(p_str))
-		var t_str := String(row.get("target_label", ""))
-		var t_level := ["0", "I", "II", "III", "IV", "V"].find(t_str)
-		if t_level <= 0:
-			t_level = ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"].find(t_str)
-		var score_pct := float(row.get("prestige_percent",
-			float(int(row.get("prestige_score_q16", 0))) * 100.0 / 65536.0))
-		ladder.set_progress(p_level, score_pct, t_level,
-			int(row.get("review_streak", 0)), int(row.get("review_required", 2)))
-		body.add_child(ladder)
-		var meters := FamilyWorkspace.MeterListScene.instantiate() as InspectorMeterList
-		meters.name = "BranchMeters"
-		meters.set_meters(owner._branch_meter_dicts(row))
-		body.add_child(meters)
-		var action := FamilyWorkspace.FamilyButtonScene.instantiate() as Button
-		action.text = "从此城派遣家族"
-		action.theme_type_variation = &"FamilyActionButton"
-		action.disabled = not owner._colonization_available(cell_idx)
-		action.tooltip_text = "保留此城与家族，打开派遣工作区选择目的地" if not action.disabled \
-			else "当前城池不满足外派条件（需本国城市且当地家族至少两人）"
-		action.pressed.connect(func() -> void:
-			owner.colonization_requested.emit(owner._family_handle, cell_idx))
-		body.add_child(action)
-
-
-
-static func _branch_meter_dicts(owner: FamilyWorkspace, row: Dictionary) -> Array:
-	var cell := int(row.get("cell", -1))
-	var score_pct := float(row.get("prestige_percent",
-		float(int(row.get("prestige_score_q16", 0))) * 100.0 / 65536.0))
-	var pop_pct := float(int(row.get("population_share_q16", 0))) * 100.0 / 65536.0
-	var cash_pct := float(int(row.get("cash_share_q16", 0))) * 100.0 / 65536.0
-	var bld_pct := float(int(row.get("building_share_q16", 0))) * 100.0 / 65536.0
-	return [
-		{"id": "br_%d_score" % cell, "label": "威望总分",
-			"value": clampf(score_pct / 100.0, 0.0, 1.0),
-			"status_label": "据点综合威望",
-			"accent": UITokens.WARN},
-		{"id": "br_%d_pop" % cell, "label": "人口份额",
-			"value": clampf(pop_pct / 100.0, 0.0, 1.0),
-			"value_text": String(row.get("population_share_text", "%.1f%%" % pop_pct)),
-			"status_label": String(row.get("population_count_text", "")),
-			"accent": UITokens.ECO},
-		{"id": "br_%d_cash" % cell, "label": "资金份额",
-			"value": clampf(cash_pct / 100.0, 0.0, 1.0),
-			"value_text": String(row.get("cash_share_text", "%.1f%%" % cash_pct)),
-			"status_label": String(row.get("cash_amount_text", "")),
-			"accent": UITokens.RESOURCE},
-		{"id": "br_%d_bld" % cell, "label": "产业份额",
-			"value": clampf(bld_pct / 100.0, 0.0, 1.0),
-			"value_text": String(row.get("building_share_text", "%.1f%%" % bld_pct)),
-			"status_label": String(row.get("building_asset_text", "")),
-			"accent": UITokens.WATER},
-	]

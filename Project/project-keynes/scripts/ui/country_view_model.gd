@@ -7,6 +7,7 @@ const FiscalProjection = preload("res://scripts/ui/country_fiscal_projection.gd"
 const MilitaryProjection = preload("res://scripts/ui/country_military_projection.gd")
 
 const SectionSnapshots = preload("res://scripts/ui/country_section_snapshots.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 const CountryCatalogPresentation = preload("res://scripts/ui/country_catalog_presentation.gd")
 
@@ -118,6 +119,9 @@ func strata_table() -> SocialStrataTable:
 		_strata_table = SocialStrataTable.load_default()
 	return _strata_table
 
+func military_facade():
+	return LocalArmyPopulation.resolve_military_facade(_generator)
+
 ## 每个经济提交批次调用一次；同一已提交日只记录一个趋势点。
 func sample_economy_history() -> bool:
 	var context := _country_context()
@@ -125,7 +129,8 @@ func sample_economy_history() -> bool:
 			or not _generator.has_method("get_economy_facade"):
 		return false
 	return _economy_history.sample(_generator.get_economy_facade(),
-		int(context.country_handle), int(context.summary.get("cash", 0)), strata_table())
+		int(context.country_handle), int(context.summary.get("cash", 0)),
+		strata_table(), military_facade())
 
 func invalidate_cache(domains: int = -1) -> void:
 	if domains < 0:

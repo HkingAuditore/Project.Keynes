@@ -6,38 +6,54 @@ signal inspect(country: int, war: int, front: int, code: String)
 const Goods := preload("res://scripts/ui/components/military/military_front_command.gd").SUPPLY_CLASSES
 const PAGE := 3
 var _rows: Array = []
+var _zones := {}
 var _country := 0
 var _page := 0
 var _title := Label.new()
 var _back := Button.new()
 var _next := Button.new()
+var _badges: Array[Label] = []
 var _labels: Array[Label] = []
 var _actions: Array[Button] = []
 
 
 func _ready() -> void:
 	visible = false
-	content_margin = Vector4(12, 8, 12, 8)
+	content_margin = Vector4(14, 10, 14, 10)
 	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
 	add_child(body)
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
 	body.add_child(header)
 	edge = "cinnabar"
-	header.add_child(MilitaryPaperStyle.sticker("military.banner", 38))
-	MilitaryPaperStyle.title(_title)
+	header.add_child(MilitaryPaperStyle.sticker("military.banner", 32))
+	MilitaryPaperStyle.title(_title, 20)
 	_title.size_flags_horizontal = SIZE_EXPAND_FILL
 	header.add_child(_title)
 	_back.text = "上一页"
 	_next.text = "下一页"
+	MilitaryPaperStyle.ink_link(_back)
+	MilitaryPaperStyle.ink_link(_next)
 	header.add_child(_back)
 	header.add_child(_next)
 	_back.pressed.connect(func(): _show_page(_page - 1))
 	_next.pressed.connect(func(): _show_page(_page + 1))
 	for i in PAGE:
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
 		body.add_child(row)
+		var badge := Label.new()
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.custom_minimum_size = Vector2(44, 22)
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		badge.add_theme_font_size_override("font_size", 11)
+		row.add_child(badge)
+		_badges.append(badge)
 		var label := Label.new()
 		label.size_flags_horizontal = SIZE_EXPAND_FILL
+		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_child(label)
 		_labels.append(label)
@@ -48,17 +64,37 @@ func _ready() -> void:
 		_actions.append(action)
 
 
-func refresh(snapshot: Dictionary) -> void:
+func refresh(snapshot: Dictionary, front_rows: Array = []) -> void:
 	var rows: Array = snapshot.get("front_alerts", [])
 	var country := int(snapshot.get("country", 0))
-	if country == _country and rows == _rows:
+	var next_zones := {}
+	for f in front_rows:
+		var fid := int(f.get("front_id", 0))
+		if fid > 0:
+			next_zones[fid] = String(f.get("zone", ""))
+	if country == _country and rows == _rows and next_zones == _zones:
 		return
 	if country != _country or rows.is_empty() or _rows.is_empty() or rows[0].level > _rows[0].level:
 		_page = 0
 	_country = country
 	_rows = rows
+	_zones = next_zones
 	visible = not rows.is_empty()
 	_show_page(_page)
+
+
+func _style_badge(badge: Label, severe: bool) -> void:
+	var accent := UITokens.DOSSIER_OXBLOOD if severe else UITokens.DOSSIER_BRASS
+	badge.text = "告急" if severe else "预警"
+	badge.add_theme_color_override("font_color", accent)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(accent, 0.14)
+	style.border_color = Color(accent, 0.42)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	style.content_margin_left = 6
+	style.content_margin_right = 6
+	badge.add_theme_stylebox_override("normal", style)
 
 
 func _show_page(page: int) -> void:
@@ -79,15 +115,24 @@ func _show_page(page: int) -> void:
 			continue
 		var item: Dictionary = _rows[index]
 		var severe: bool = item.level == 2
-		var text := "%s　#%d · " % ["严重" if severe else "警告", item.front_id]
+		_style_badge(_badges[i], severe)
+		var zone := String(_zones.get(item.front_id, ""))
+		var where := "%s 战线" % zone if not zone.is_empty() else "战线 #%d" % item.front_id
+		var detail := ""
 		match item.code:
-			"uncovered": text += "无人驻守"
-			"understrength": text += "实到 %d / %d 人" % [item.heads, item.target]
+			"uncovered":
+				detail = "无人驻守"
+			"understrength":
+				detail = "兵力不足（%s / %s 人）" % [
+					UITokens.format_compact_number_cn(float(item.heads), 0),
+					UITokens.format_compact_number_cn(float(item.target), 0)]
 			"supply":
-				text += "%s %d/%d" % [Goods[item.class_id], item.fulfilled, item.daily_need]
+				var need := int(item.daily_need)
+				var pct := roundi(100.0 * float(item.fulfilled) / float(maxi(1, need))) if need > 0 else 0
+				detail = "%s满足 %d%%" % [Goods[item.class_id], pct]
 				if item.short_classes > 1:
-					text += "，共 %d 类军需不足" % item.short_classes
-		label.text = text
+					detail += "（共 %d 类军需紧张）" % item.short_classes
+		label.text = "%s · %s" % [where, detail]
 		label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD if severe else UITokens.DOSSIER_INK_SOFT)
 		_actions[i].text = "查看后勤" if item.code == "supply" else "调配军团"
 

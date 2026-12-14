@@ -2,6 +2,7 @@ extends RefCounted
 
 const EraAscensionCeremonyScene = preload("res://scenes/ui/era_ascension_ceremony.tscn")
 const HudAlertStripScript = preload("res://scripts/ui/components/hud_alert_strip.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 # G5 collaborator. The host owns all mutable state; it is passed per call.
 
@@ -26,7 +27,8 @@ func _build_era_overview(host) -> Dictionary:
 		host._era_indicator_view_model = EraIndicatorViewModel.new()
 	return host._era_indicator_view_model.build_overview(
 		host._player_controller.get_country_facade(), host._player_controller.get_economy_facade(),
-		int(host._player_controller.get_player_country_handle()), host._gdp_ledger)
+		int(host._player_controller.get_player_country_handle()), host._gdp_ledger,
+		LocalArmyPopulation.resolve_military_facade(host._country_view_model))
 
 
 ## 纸徽点击：打开「国家概况 + 时代晋升」合并速览（一张纸笺、无页签、无滚动）。
@@ -178,6 +180,8 @@ func _refresh_player_country_status(host, country_facade, economy_facade, handle
 		if country_facade != null and country_facade.has_method("fiscal_snapshot") else {}
 	var economy: Dictionary = economy_facade.country_economy_overview(handle, "summary") \
 		if economy_facade != null and economy_facade.has_method("country_economy_overview") else {}
+	economy = LocalArmyPopulation.apply_to_country_summary(
+		economy, LocalArmyPopulation.for_country(host._country_view_model, handle))
 	var cash_raw := float(treasury.get("cash", 0))
 	var cash_valid = bool(treasury.get("ok", false)) and treasury.has("cash")
 	var population_valid = bool(economy.get("ok", false)) and economy.has("population")
@@ -319,6 +323,11 @@ func _build_status_card_model(host, kind: String) -> Dictionary:
 	var professions: Dictionary = economy_facade.country_economy_overview(
 		handle, "professions")
 	var summary: Dictionary = economy_facade.country_economy_overview(handle, "summary")
+	var army_info := LocalArmyPopulation.for_country(host._country_view_model, handle)
+	professions = LocalArmyPopulation.apply_to_country_professions(
+		professions, army_info, -1, LocalArmyPopulation.SOLDIER_DEFAULT_NAME,
+		LocalArmyPopulation.soldier_profession_index(economy_facade))
+	summary = LocalArmyPopulation.apply_to_country_summary(summary, army_info)
 	return HudStatusViewModel.build_population(professions, summary)
 
 
@@ -490,6 +499,13 @@ func close_family_founding_offer(host) -> void:
 
 func is_family_founding_modal_open(host) -> bool:
 	return host._family_founding_dialog != null and host._family_founding_dialog.is_offer_open()
+
+
+func is_family_founding_holding_clock(host) -> bool:
+	return host._family_founding_dialog != null \
+		and host._family_founding_dialog.is_offer_open() \
+		and not host._family_founding_dialog.is_collapsed() \
+		and not host._family_founding_dialog.is_pending()
 
 
 func _start_era_ceremony(host, old_index: int, new_index: int, buffs: PackedStringArray) -> void:

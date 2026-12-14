@@ -104,4 +104,44 @@ static func ink_link(button: Button) -> void:
 	button.draw.connect(func():
 		var ink := UITokens.DOSSIER_OXBLOOD if button.button_pressed or button.is_hovered() else UITokens.DOSSIER_SLATE
 		var base := button.size.y - 3
-		wobble_line(button, Vector2(8, base), Vector2(button.size.x - 8, base), ink, 1.4, 17))
+		var font := button.get_theme_font("font")
+		var font_size := button.get_theme_font_size("font_size")
+		var text_w := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x if font != null else button.size.x
+		var end_x := minf(button.size.x - 8.0, 8.0 + text_w + 2.0)
+		if end_x > 10.0:
+			wobble_line(button, Vector2(8, base), Vector2(end_x, base), ink, 1.3, 17, 0.45))
+
+
+## 格式化以 GOODS_SCALE (1000) 为基数的物资数量，彻底隐藏底层千分之一单位。
+static func format_goods(raw: int) -> String:
+	if raw == 0:
+		return "0"
+	var units := float(raw) / 1000.0
+	if absf(units) >= 100.0:
+		return UITokens.format_compact_number_cn(units, 1)
+	if absf(units) >= 10.0:
+		return ("%.1f" % units).trim_suffix(".0")
+	if absf(units) >= 0.1:
+		var text := ("%.2f" % units)
+		while text.ends_with("0"):
+			text = text.left(text.length() - 1)
+		return text.trim_suffix(".")
+	return ("%.3f" % units).trim_suffix("0").trim_suffix("0").trim_suffix(".")
+
+
+## 百分比语义色：健康青绿、紧张黄铜、告急朱红。
+static func ratio_ink(ratio: float) -> Color:
+	if ratio < 0.5:
+		return UITokens.DOSSIER_OXBLOOD
+	if ratio < 0.8:
+		return UITokens.DOSSIER_BRASS
+	return UITokens.DOSSIER_VERDIGRIS
+
+
+## 负荷/占用语义色：宽松青绿/板岩、偏高黄铜、满载朱红。
+static func load_ink(ratio: float, base_ink: Color = UITokens.DOSSIER_SLATE) -> Color:
+	if ratio >= 0.9:
+		return UITokens.DOSSIER_OXBLOOD
+	if ratio >= 0.7:
+		return UITokens.DOSSIER_BRASS
+	return base_ink

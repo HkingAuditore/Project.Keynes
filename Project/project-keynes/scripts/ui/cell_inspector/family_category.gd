@@ -101,6 +101,8 @@ static func _family_detail_fields(host, snapshot: Dictionary) -> Dictionary:
 		"founded_day": int(snapshot.get("founded_day", 0)),
 		"decline_reviews": int(snapshot.get("decline_reviews", 0)),
 		"origin_cell": int(snapshot.get("origin_cell", -1)),
+		"home_cell": int(snapshot.get("home_cell", -1)),
+		"transit_population": int(snapshot.get("transit_population", 0)),
 		"origin_settlement_name": String(snapshot.get("origin_settlement_name", "")),
 	}
 
@@ -560,6 +562,7 @@ static func _family_modifier_rows(host, snapshot: Dictionary) -> Array:
 	var h = host
 	var rows: Array = []
 	var cell = int(snapshot.get("cell_idx", -1))
+	var settlement_name = String(snapshot.get("settlement_name", "")).strip_edges()
 	var keys: PackedStringArray = snapshot.get(
 		"modifier_definition_keys", PackedStringArray())
 	var names: PackedStringArray = snapshot.get(
@@ -581,6 +584,7 @@ static func _family_modifier_rows(host, snapshot: Dictionary) -> Array:
 			"id": "modifier:%d:%s" % [cell, key],
 			"kind": "modifier",
 			"cell": cell,
+			"settlement_name": settlement_name,
 			"modifier_key": key,
 			"title": display,
 			"magnitude_q16": magnitude_q16,
@@ -599,6 +603,7 @@ static func _family_trigger_rows(host, snapshot: Dictionary) -> Array:
 	var h = host
 	var rows: Array = []
 	var cell = int(snapshot.get("cell_idx", -1))
+	var settlement_name = String(snapshot.get("settlement_name", "")).strip_edges()
 	var keys: PackedStringArray = snapshot.get(
 		"trigger_definition_keys", PackedStringArray())
 	var names: PackedStringArray = snapshot.get(
@@ -626,6 +631,7 @@ static func _family_trigger_rows(host, snapshot: Dictionary) -> Array:
 			"id": "trigger:%d:%s" % [cell, key],
 			"kind": "trigger",
 			"cell": cell,
+			"settlement_name": settlement_name,
 			"trigger_key": key,
 			"title": display,
 			"progress": progress_value,

@@ -12,6 +12,7 @@ var _editing := false
 var _claims := PackedInt32Array()
 var _page := 0
 var _title := Label.new()
+var _progress_bar := AimProgressBar.new()
 var _change := Button.new()
 var _jump := Button.new()
 var _selected_line := 0
@@ -26,23 +27,71 @@ var _cancel := Button.new()
 var _note := Label.new()
 
 
+class AimProgressBar extends DossierChart:
+	var _label := ""
+	var _ratio := 0.0
+	var _value_text := ""
+	var _obsolete := false
+
+	func _init() -> void:
+		super()
+		custom_minimum_size = Vector2(180.0, 22.0)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	func set_progress(label: String, ratio: float, value_text: String, obsolete: bool) -> void:
+		_label = label
+		_ratio = clampf(ratio, 0.0, 1.0)
+		_value_text = value_text
+		_obsolete = obsolete
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		if w < 80.0:
+			return
+		var lbl_w := _text_width(_label, 12, "sans_strong") + 8.0
+		_text(Vector2(0.0, 15.0), _label, 12, UITokens.DOSSIER_INK_MUTED, "sans_strong")
+		var val_w := maxf(48.0, _text_width(_value_text, 12, "numeral") + 6.0)
+		var ink := UITokens.DOSSIER_INK_MUTED if _obsolete else (
+			UITokens.DOSSIER_VERDIGRIS if _ratio >= 0.99 else (
+				UITokens.DOSSIER_BRASS if _ratio >= 0.4 else UITokens.DOSSIER_OXBLOOD))
+		_text(Vector2(w - val_w, 15.0), _value_text, 12, ink, "numeral", HORIZONTAL_ALIGNMENT_RIGHT, val_w)
+		var bar_x := lbl_w
+		var bar_w := maxf(24.0, w - bar_x - val_w - 8.0)
+		var track := Rect2(Vector2(bar_x, 7.0), Vector2(bar_w, 8.0))
+		_rounded_bar(track, UITokens.DOSSIER_TRACK, 4.0)
+		if not _obsolete and _ratio > 0.001:
+			_rounded_bar(Rect2(track.position, Vector2(bar_w * _ratio, 8.0)), ink, 4.0)
+
+
 func _ready() -> void:
 	visible = false
-	content_margin = Vector4(12, 6, 12, 6)
+	content_margin = Vector4(14, 10, 14, 10)
 	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
 	add_child(body)
 	var heading := HFlowContainer.new()
+	heading.add_theme_constant_override("h_separation", 10)
 	body.add_child(heading)
-	for item in [_title, _change, _jump]:
-		heading.add_child(item)
+	heading.add_child(MilitaryPaperStyle.sticker("military.war.score", 24))
+	_title.theme_type_variation = &"PKDossierKicker"
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	heading.add_child(_title)
+	heading.add_child(_change)
+	heading.add_child(_jump)
+	body.add_child(_progress_bar)
 	body.add_child(_editor)
+	_editor.add_theme_constant_override("h_separation", 8)
 	for item in [_kind, _prev, _place, _next, _amount, _confirm, _cancel]:
 		_editor.add_child(item)
 	body.add_child(_note)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.theme_type_variation = &"PKDossierCaption"
 	_change.text = "调整诉求"
+	MilitaryPaperStyle.ink_link(_change)
 	_change.pressed.connect(_edit)
 	_jump.text = "查看相关战线"
+	MilitaryPaperStyle.ink_link(_jump)
 	_jump.pressed.connect(func(): _host.open_front_command(_war.war_id, _war.recommended_front))
 	for label in NAMES:
 		_kind.add_item(label)
@@ -55,8 +104,10 @@ func _ready() -> void:
 	_next.text = "下一页"
 	_prev.pressed.connect(func(): _fill(_page - 1))
 	_next.pressed.connect(func(): _fill(_page + 1))
+	_confirm.theme_type_variation = &"PKSealPrimaryButton"
 	_confirm.pressed.connect(_send)
 	_cancel.text = "取消"
+	MilitaryPaperStyle.ink_link(_cancel)
 	_cancel.pressed.connect(_close)
 
 
@@ -103,6 +154,7 @@ func refresh(host) -> void:
 		return
 	_claims = claims
 	_title.text = "战争诉求"
+	_progress_bar.visible = false
 	if not _target.is_empty():
 		_title.text = "向 %s 宣战　·　选择本国诉求" % _target.name
 	elif not row.is_empty():
@@ -111,13 +163,17 @@ func refresh(host) -> void:
 			detail += " · " + host._vm.cell_name(row.aim_value)
 		elif row.aim == 3:
 			detail += " %d" % row.aim_value
-		var progress := "已失效" if row.aim_obsolete else "%s %.1f%%" % ["谈判筹码" if row.aim == 3 else "控制进度", row.aim_progress_bp / 100.0]
-		_title.text = "本国诉求　%s　·　%s" % [detail, progress]
+		var kind_label := "谈判筹码" if row.aim == 3 else "控制进度"
+		var pct := float(row.aim_progress_bp) / 100.0
+		var progress := "已失效" if row.aim_obsolete else "%.1f%%" % pct
+		_title.text = "本国诉求　%s" % detail
+		_progress_bar.visible = not _editing
+		_progress_bar.set_progress(kind_label, float(row.aim_progress_bp) / 10000.0, progress, bool(row.aim_obsolete))
 	_change.visible = not _editing and _pending.is_empty() and not row.is_empty()
 	show_line(_selected_line)
 	_editor.visible = _editing
 	_note.visible = _editing or not _pending.is_empty()
-	_note.text = "诉求引导推进方向和议和草案，不限制最终条款。" if _pending.is_empty() else "已提交，等待第 %d 日结算。" % _pending.day
+	_note.text = "诉求用于引导推进方向与议和草案。" if _pending.is_empty() else "诉求已下达，次日生效。"
 	if _editing:
 		_show_kind(_kind.selected)
 
@@ -169,7 +225,7 @@ func _show_kind(kind: int) -> void:
 	_prev.visible = kind == 1 and _claims.size() > PAGE
 	_next.visible = _prev.visible
 	_confirm.disabled = kind == 1 and _claims.is_empty()
-	_note.text = "没有已探索的对方地区。" if _confirm.disabled else "诉求引导推进方向和议和草案，不限制最终条款。"
+	_note.text = "没有已探索的对方地区。" if _confirm.disabled else "诉求用于引导推进方向与议和草案。"
 
 
 func _close() -> void:

@@ -197,18 +197,23 @@ static func _refresh_fronts(workspace: MilitaryWorkspace, data: Dictionary) -> v
 	if front_source_missing:
 		workspace._front_empty.text = "暂时读不到战线情报。"
 	if workspace._changed("fronts", rows):
+		var zone_counts := {}
+		for row in rows:
+			var z := String(row.zone)
+			zone_counts[z] = int(zone_counts.get(z, 0)) + 1
 		var list_rows: Array = []
 		for row in rows:
 			var engaged_share := float(row.engaged_share)
+			var z := String(row.zone)
+			var front_label := "%s #%d" % [z, row.front_id] if (row.front_id and int(zone_counts.get(z, 0)) > 1) else z
 			list_rows.append({
 				"id": String(row.id),
-				"label": "#%d  %s" % [row.front_id, row.zone] if row.front_id else String(row.zone),
+				"label": front_label,
 				"text": String(row.text) if row.engaged_edges else "对峙 · %d 处接触" % int(row.edges),
 				"value": engaged_share,
 				"color": UITokens.DOSSIER_OXBLOOD if engaged_share > 0.0
 					else UITokens.DOSSIER_SLATE,
-				"tooltip": "%s · %d 处接触\n色条表示交战接触占比，不是领土推进。点击进入战线指挥" % [String(row.zone),
-					int(row.edges)],
+				"tooltip": "%s · %d 处接触\n色条表示交战接触占比。点击进入战线指挥" % [z, int(row.edges)],
 			})
 		workspace._front_list.set_rows(list_rows)
 

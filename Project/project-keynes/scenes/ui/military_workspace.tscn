@@ -328,7 +328,18 @@ theme_type_variation = &"PKDossierCaption"
 [node name="PolicyRule" type="HSeparator" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
 layout_mode = 2
 
+[node name="PolicyToggle" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 0
+toggle_mode = true
+text = "▸  征募与换装条例"
+alignment = 0
+
 [node name="PolicyRow" type="HFlowContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 6

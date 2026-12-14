@@ -46,21 +46,45 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("settled military day %d" % day, false)
 			return {}
 		if day == 1:
+			var merged_cat: Dictionary = CountryViewModel.new()._merge_military_catalog(
+				scenario._military.catalog(), scenario._military.catalog_view())
 			var section := {"snapshot": scenario._military.country_snapshot(scenario._player),
-				"available": true, "catalog": scenario._military.catalog(), "map": map,
-				"country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}
-			workspace.set_model({"military": section})
-			_expect("corps chapter exposes militia quota", editor.visible and editor._fields.has(scenario._militia))
-			if editor._fields.has(scenario._militia):
+				"available": true, "catalog": merged_cat, "map": map,
+				"researched_tech_ids": scenario._country.snapshot(scenario._player).get("technology_ids", PackedStringArray()),
+				"tech_gate_known": true, "country_handle": scenario._player,
+				"player_controller": player, "generator": host.get_generator()}
+			workspace.set_model({"country_handle": scenario._player, "country_facade": scenario._country, "military": section})
+			_expect("corps chapter hides locked militia and disables save before war bands",
+				editor.visible and not editor._meters.has(scenario._militia)
+				and editor._save.disabled and "战团组织" in editor._feedback.text)
+			var locked_militia: Dictionary = scenario._military.submit([{"op": "corps.create",
+				"country": scenario._player, "int_pairs": PackedInt32Array([scenario._militia, 60])}])
+			_expect("locked militia refused before war bands", locked_militia.get("code") == "technology_locked")
+			var granted: Dictionary = scenario._country.grant_technology(scenario._player,
+				&"tech.military.war_bands", 2, 920001, true)
+			_expect("war bands granted for D2", bool(granted.get("ok", false)))
+		if day == 2:
+			var merged_cat: Dictionary = CountryViewModel.new()._merge_military_catalog(
+				scenario._military.catalog(), scenario._military.catalog_view())
+			var section := {"snapshot": scenario._military.country_snapshot(scenario._player),
+				"available": true, "catalog": merged_cat, "map": map,
+				"researched_tech_ids": scenario._country.snapshot(scenario._player).get("technology_ids", PackedStringArray()),
+				"tech_gate_known": true, "country_handle": scenario._player,
+				"player_controller": player, "generator": host.get_generator()}
+			workspace.set_model({"country_handle": scenario._player, "country_facade": scenario._country, "military": section})
+			_expect("corps chapter exposes militia quota after war bands",
+				editor.visible and editor._meters.has(scenario._militia) and not editor._save.disabled)
+			if editor._meters.has(scenario._militia):
 				editor._title.text = "第一军团"
 				editor._priority.select(2)
-				editor._fields[scenario._militia].value = 60
-				workspace.set_model({"military": section})
+				editor._meters[scenario._militia].value = 100
+				editor._total.value = 60
+				workspace.set_model({"country_handle": scenario._player, "country_facade": scenario._country, "military": section})
 				_expect("published refresh keeps unsubmitted quotas", editor._pairs() == PackedInt32Array([scenario._militia, 60]))
-				clock.current_day = 2.0
+				clock.current_day = 3.0
 				editor._save.pressed.emit()
-				print("CORPS_UI ", editor._feedback.text)
-				_expect("corps order admitted without a selected cell", "第 2 日" in editor._feedback.text)
+				_expect("corps order admitted cleanly without queue jargon", not editor._feedback.visible
+					and editor._feedback.text.is_empty())
 			var locked: Dictionary = scenario._military.submit([{"op": "corps.create",
 				"country": scenario._player, "int_pairs": PackedInt32Array([0, 60])}])
 			_expect("locked unit refused in corps quotas", locked.get("code") == "technology_locked")
@@ -151,7 +175,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	workspace.select_chapter("overview")
 	_expect("backend publishes one severe alert per uncovered line, not per edge", country.get("front_alerts", []).size() == 1
 		and country.front_alerts[0].code == "uncovered" and country.front_alerts[0].level == 2
-		and workspace._alerts.visible and "严重" in workspace._alerts._labels[0].text)
+		and workspace._alerts.visible and workspace._alerts._badges[0].text == "告急")
 	workspace._alerts._actions[0].pressed.emit()
 	_expect("overview warning opens the matching command", workspace.current_chapter() == "war"
 		and workspace._front_command._id(workspace._front_command._front) == ids[0])
@@ -173,7 +197,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("country publishes actual shipment rows even when empty", country.supply_network.get("batches") is Array
 		and enemy.supply_network.get("batches") is Array)
 	_expect("logistics links the active front without inventing deliveries", logistics._selected() == ids[0]
-		and "今日没有净申请" in logistics._detail.text)
+		and "今日暂无新增补给申请" in logistics._front_summary.text and not logistics._front_pipeline.visible)
 	logistics._go.pressed.emit()
 	_expect("logistics opens the same war and stable front", workspace.current_chapter() == "war"
 		and workspace._selected_war == 1 and command._id(command._front) == ids[0])
@@ -189,37 +213,36 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			"status": "blocked" if batch == 0 else "delayed"})
 	example_vm.configure({"military": {"snapshot": example, "available": true, "map": map}})
 	logistics.refresh(example_vm)
-	_expect("logistics shares disjoint shortage explanation", "其他战线优先 90" in logistics._detail.text
-		and "尚缺 320" in logistics._detail.text)
-	_expect("actual use never counts dispatched cargo or local orders", "今日实际满足 23/50（46%）" in logistics._detail.text)
+	_expect("logistics pipeline shares disjoint shortage explanation in real units", "他线优先 0.09" in logistics._front_pipeline.text
+		and "仓发 0.11" in logistics._front_pipeline.text and "就地 0.07" in logistics._front_pipeline.text)
+	_expect("actual use never counts dispatched cargo or local orders", "实供 0.023/0.05（46%）" in logistics._front_pipeline.text)
 	_expect("collapsed ledger shows all exceptions across pages", not logistics._ledger.visible
 		and "断路 1 批" in logistics._inventory_toggle.text and "延误 8 批" in logistics._inventory_toggle.text)
 	logistics._inventory_toggle.button_pressed = true
-	_expect("shipment pages distinguish blocked and delayed", "断路 2 天" in logistics._batches.text
-		and "已延误" in logistics._batches.text and not "#4294967304" in logistics._batches.text)
+	_expect("shipment pages distinguish blocked and delayed without raw ids", logistics._batches_table.row_count() == 8
+		and logistics._batches_table._rows[0].cells.status.text == "断路 2 天"
+		and logistics._batches_table._rows[1].cells.status.text == "延误")
 	logistics._next.pressed.emit()
-	_expect("shipment page preserves full identity", "#4294967304" in logistics._batches.text
-		and not "#4294967296" in logistics._batches.text and logistics._next.disabled)
+	_expect("shipment page preserves full 64-bit identity", logistics._batches_table.row_count() == 1
+		and int(logistics._batches_table._rows[0].id) == 4294967304 and logistics._next.disabled)
 	logistics.refresh(model)
 	_expect("refresh retires stale cargo and shortage rows", logistics._page == 0
-		and not "#4294967304" in logistics._batches.text and not "尚缺 320" in logistics._detail.text)
+		and logistics._batches_table.row_count() == 0 and not logistics._front_pipeline.visible)
 	command.refresh(example_vm, 1)
-	_expect("front card keeps physical shipments separate from unfilled local orders", "仓库实发 110" in command._summary.text
-		and "就地订单 70" in command._summary.text and "尚缺 320" in command._summary.text)
-	_expect("only published portions explain the unfilled order", "其他战线优先 90" in command._summary.text
-		and "运往仓库途中 120" in command._summary.text and "货源不足 110" in command._summary.text
-		and not "运力不足" in command._summary.text)
+	_expect("front pipeline surfaces published shortage causes without inventing lift",
+		"他线优先 0.09" in command._daily.text and "仓库在途 0.12" in command._daily.text
+		and "货源不足 0.11" in command._daily.text and "运力不足" not in command._daily.text)
 	example.corps[0].front_id = ids[0]
 	example.corps[0].order_blockers = [{"reason": "morale", "actual_q16": 49151, "required_q16": 49152},
 		{"reason": "ration", "actual_q16": 32768, "required_q16": 49152}]
 	example_vm.configure({"military": {"snapshot": example, "available": true, "map": map}})
 	command.refresh(example_vm, 1)
-	_expect("decision thresholds do not round a blocked corps up to readiness", "士气 74%，需达 75%" in command._summary.text
-		and "口粮 50%，需达 75%" in command._summary.text and "自动继续" in command._summary.text)
+	_expect("decision thresholds do not round a blocked corps up to readiness", "士气 74%（需 75%）" in command._summary.text
+		and "口粮 50%（需 75%）" in command._summary.text)
 	command.refresh(model, 1)
-	_expect("refresh removes stale blockers", not "需达" in command._summary.text)
+	_expect("refresh removes stale blockers", not "需 75%" in command._summary.text)
 	_expect("uncovered front is flagged before deployment", country.fronts[0].get("uncovered") == true
-		and country.fronts[0].get("assigned_corps") == 0 and "无人覆盖" in command._summary.text)
+		and country.fronts[0].get("assigned_corps") == 0 and "无人驻守" in command._summary.text)
 	for op in ["army.move", "army.area_control", "army.stance", "army.disband",
 			"army.split", "army.merge", "army.create"]:
 		var denied: Dictionary = scenario._military.submit([{"op": op, "country": scenario._player, "army": 1, "cell": adjacent}])
@@ -232,19 +255,18 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	scenario._transfer(adjacent, scenario._enemy, 6)
 	clock.current_day = 5.0
 	command._assign.pressed.emit()
-	_expect("whole corps deployment admitted through workspace", "第 5 日" in command._feedback.text)
+	_expect("whole corps deployment admitted cleanly without queue jargon", not command._feedback.visible)
 	_expect("only the opposing contact is offered", command._objective.item_count == 2
 		and command._objective.get_item_metadata(1) == adjacent)
 	var opposing: Dictionary = scenario._military.submit([{"op": "front.set_objective", "country": scenario._enemy,
 		"front_id": ids[0], "objective": scenario._capital}])
 	_expect("opposing objective admitted on the same line", opposing.get("effective_day") == 5)
 	command._objective.item_selected.emit(1)
-	_expect("landmark waits for publication", "第 5 日" in command._feedback.text and command._objective.selected == 0)
+	_expect("landmark waits for publication", not command._feedback.visible and command._objective.selected == 0)
 	command._supply.item_selected.emit(3)
-	_expect("priority request keeps the published value until D5", "第 5 日" in command._feedback.text and command._supply.selected == 1)
-	command._orders.select(1)
-	command._orders.item_selected.emit(1)
-	_expect("front strategy admitted through workspace", command._orders.selected == 0 and "第 5 日" in command._feedback.text)
+	_expect("priority request keeps the published value until D5", not command._feedback.visible and command._supply.selected == 1)
+	command._order_buttons[1].pressed.emit()
+	_expect("front strategy admitted through graphical order bar", command._orders.selected == 0 and not command._feedback.visible)
 	_expect("admission does not fabricate deployment", not scenario._military.country_snapshot(scenario._player).corps[0].front_id)
 	_publish_day(host, clock, 5)
 	_expect("orders settle on D5", await _wait_golden_read_boundary(host, scenario.economy, 5))
@@ -296,7 +318,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var periods: Array = deployed.fronts[0].get("periods", [])
 	_expect("D5 battle report stops at publication and excludes an invented prior period", periods.size() == 2
 		and periods[0].last == 5 and periods[0].samples > 0 and periods[0].heads == 0 and periods[0].ration_q16 == -1
-		and not periods[1].samples and command._report.visible and "截至第 5 日" in command._report._trend.text
+		and not periods[1].samples and command._report.visible and WorldClock.date_text_for_day(5) in command._report._trend.text
 		and "上期" not in command._report._trend.text)
 	_expect("assigned group hides hypothetical redeployment", not command._estimate.visible)
 	_expect("assigned corps can be recalled even if contact is interrupted", not command._recall.disabled)
@@ -305,7 +327,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and command._objective.get_item_metadata(1) == next_contact and "原目标已不在本线" in command._summary.text)
 	command._objective.item_selected.emit(0)
 	command._recall.pressed.emit()
-	_expect("corps recall admitted", "第 6 日" in command._feedback.text)
+	_expect("corps recall admitted cleanly without queue jargon", not command._feedback.visible)
 	_publish_day(host, clock, 6)
 	_expect("recall settles on D6", await _wait_golden_read_boundary(host, scenario.economy, 6))
 	var recalled: Dictionary = scenario._military.country_snapshot(scenario._player)
@@ -319,33 +341,34 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		"country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
 	workspace.select_chapter("armies")
 	var reserve = workspace._reserve
-	_expect("published reserve defaults to the standard tier", reserve.visible and recalled.reserve_target_days == 10
-		and reserve._options.is_item_disabled(1) and not reserve._options.is_item_disabled(3) and not reserve._options.disabled)
+	_expect("published reserve defaults to the standard tier without exposing knob clutter",
+		reserve.visible and recalled.reserve_target_days == 10 and not ("_options" in reserve) and not ("_transport" in reserve))
 	var invalid: Dictionary = scenario._military.submit([{"op": "policy.set_reserve", "country": scenario._player, "count": 4}])
 	_expect("backend refuses an unknown reserve tier", not invalid.ok and invalid.code == "command_bad_reserve_policy")
-	_expect("no warehouses still allows local supply", recalled.transport_policy == 2 and reserve._transport.is_item_disabled(2) and not reserve._transport.disabled
+	_expect("no warehouses still allows local supply", recalled.transport_policy == 2
 		and recalled.supply_network.capacity == 0 and reserve._network.text.contains("就地采购"))
 	_expect("country publishes physical inventory separately from reserve targets", recalled.supply_network.get("inventory") is Array)
 	reserve._refresh_inventory(model, [{"good": 0, "local": 130, "warehouse": 200, "carriers": 20,
 		"ordered": 100, "transit": 400, "earliest": 12, "blocked": 40, "delayed": 80}])
 	reserve._inventory_toggle.button_pressed = true
-	_expect("inventory distinguishes orders, custody and overdue shipments", reserve._inventory.visible
-		and "待结算 100" in reserve._inventory.text and "运输中 400" in reserve._inventory.text
-		and "最早第 12 日" in reserve._inventory.text and "断路受阻 40" in reserve._inventory.text
-		and "超过预计日期 80" in reserve._inventory.text)
+	_expect("inventory table formats real units and highlights blocked cargo", reserve._inventory_table.visible
+		and reserve._inventory_table.row_count() == 1
+		and reserve._inventory_table._rows[0].cells.ordered.text == "0.1"
+		and reserve._inventory_table._rows[0].cells.transit.text == "0.4"
+		and reserve._inventory_table._rows[0].cells.status.text == "断路 0.04")
 	reserve._refresh_inventory(model, [])
-	_expect("empty publication removes earlier cargo", not reserve._inventory.visible and not reserve._inventory_toggle.visible and reserve._inventory.text.is_empty())
-	_expect("budget split remains accessible without an empty ledger", not reserve._ledger.visible
-		and reserve._inventory.tooltip_text.is_empty() and "军需占军费" in reserve._transport.tooltip_text)
+	_expect("empty publication removes earlier cargo", not reserve._inventory_table.visible
+		and not reserve._inventory_toggle.visible and reserve._inventory_table.row_count() == 0)
+	_expect("collapsed ledger stays closed when empty", not reserve._ledger.visible)
 	var constrained := recalled.duplicate(true)
 	constrained.supply_network.short_lift = 1
-	reserve._refresh_transport(constrained)
+	reserve._refresh_network(constrained)
 	_expect("transport shortage is not called missing supply", "运力不足" in reserve._network.text and not "货源不足" in reserve._network.text)
 	constrained.supply_network.short_lift = 0
 	constrained.supply_network.short_supply = 1
-	reserve._refresh_transport(constrained)
+	reserve._refresh_network(constrained)
 	_expect("market shortage replaces stale transport alert", "货源不足" in reserve._network.text and not "运力不足" in reserve._network.text)
-	reserve._refresh_transport(recalled)
+	reserve._refresh_network(recalled)
 	invalid = scenario._military.submit([{"op": "policy.set_transport", "country": scenario._player, "count": 4}])
 	_expect("backend refuses invalid transport tier", not invalid.ok and invalid.code == "command_bad_transport_policy")
 	clock.current_day = 7.0
@@ -379,16 +402,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	mobilization._confirm.pressed.emit()
 	_expect("mobilization waits for sealed day", mobilization._pending == 2 and mobilization._due == 7
 		and scenario._military.country_snapshot(scenario._player).mobilization == 0)
-	workspace.select_chapter("armies")
-	reserve._transport.select(1)
-	reserve._transport.item_selected.emit(1)
-	_expect("_transport displays published tier while pending", reserve._transport.selected == 2 and reserve._transport.disabled)
-	_expect("transport remains pending until publication", reserve._transport_pending == 1 and reserve._transport_due == 7
+	var transport_ticket: Dictionary = player.request_command(&"military.policy.set_transport", {"tier": 1})
+	_expect("transport command waits for publication without UI clutter", transport_ticket.get("ok", false)
+		and transport_ticket.get("effective_day") == 7
 		and scenario._military.country_snapshot(scenario._player).transport_policy == 2)
-	reserve._options.select(3)
-	reserve._options.item_selected.emit(3)
-	_expect("_options displays published tier while pending", reserve._options.selected == 1 and reserve._options.disabled)
-	_expect("reserve admission does not alter the current snapshot", reserve._pending == 3 and reserve._due == 7
+	var reserve_ticket: Dictionary = player.request_command(&"military.policy.set_reserve", {"tier": 3})
+	_expect("reserve admission does not alter the current snapshot", reserve_ticket.get("ok", false)
+		and reserve_ticket.get("effective_day") == 7
 		and scenario._military.country_snapshot(scenario._player).reserve_policy == 1)
 	_publish_day(host, clock, 7)
 	_expect("contact expires on D7", await _wait_golden_read_boundary(host, scenario.economy, 7))

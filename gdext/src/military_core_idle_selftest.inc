@@ -58,18 +58,22 @@ bool test_ai_construction_boundary(const MilitaryTerrainInput &terrain, std::str
     return true;
 }
 
-// No building unlock, so the first local posts must come from a real corps order.
+// Militia requires its unlock technology; without built/scheduled barracks the
+// first local posts must come from a real corps order.
 bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &report) {
     auto catalog = make_catalog();
-    catalog.state_buildings[0].unlock_bit = 0;
+    catalog.units[0].unlock_bit = 0;
+    catalog.state_buildings[0].unlock_bit = 1;
+    catalog.unlock_count = 2;
     Sim sim;
     ST_CHECK(sim.init(terrain, 4243, catalog), "local muster fixture");
+    sim.dg.country_unlock_bits[0] = 1;
     sim.dg.country_soldier_living_cost[0] = 1000;
     sim.dg.country_annual_revenue[0] = 50000 * 365;
     ST_STEP(sim, 30);
     sim.core.set_ai_country(0, true);
     const auto home = sim.dg.country_capital_cell[0];
-    for (int mode = 0; mode < 8; ++mode) {
+    for (int mode = 0; mode < 10; ++mode) {
         auto bad = sim;
         if (mode == 0) bad.dg.country_cash[0] = 0;
         if (mode == 1) bad.dg.country_annual_revenue[0] = 0;
@@ -78,7 +82,12 @@ bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &repo
         if (mode == 4) bad.core.cell_state(home, true)->paused = 1;
         if (mode == 5) bad.core._policies[0].levy_enabled = 0;
         if (mode == 6) bad.dg.country_capital_cell[0] = -1;
-        if (mode == 7) bad.dg.country_unlock_bits[0] = 1;
+        if (mode == 7) bad.dg.country_unlock_bits[0] = 0;
+        if (mode == 8) bad.lots.push_back({home, 0, 0, 1});
+        if (mode == 9) {
+            bad.core.cell_state(home, true)->construction_building[0] = 0;
+            bad.core.cell_state(home, true)->construction_done_day[0] = 40;
+        }
         ST_STEP(bad, 32);
         ST_CHECK(bad.core._corps.empty(), "no unauthorized militia establishment: " + std::to_string(mode));
     }

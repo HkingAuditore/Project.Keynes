@@ -36,9 +36,11 @@ static func _on_military_army_create_requested(host, request: Dictionary) -> voi
 			"cell": int(request.get("cell", -1)),
 		})
 	var ok := bool(result.get("ok", false))
-	var message := String(result.get("message", ""))
-	if message.is_empty():
-		message = "探路队已申请" if ok else "无法派出探路队"
+	var message := String(result.get("message", "")).strip_edges()
+	if ok and ("排队" in message or "结算" in message):
+		message = ""
+	if not ok and message.is_empty():
+		message = "无法派出探路队"
 	if not ok and host._right_panel != null \
 			and host._right_panel.has_method("release_military_ledger_busy"):
 		host._right_panel.release_military_ledger_busy()
@@ -81,9 +83,14 @@ static func _on_military_dossier_action_requested(host, action: StringName, payl
 		_:
 			return
 	var accepted := bool(result.get("ok", false))
-	var fallback := "命令已下达。" if accepted else "命令未生效，请重试。"
-	host._right_panel.set_military_dossier_feedback(
-		String(result.get("message", fallback)), accepted)
+	var msg := String(result.get("message", "")).strip_edges()
+	if not accepted:
+		host._right_panel.set_military_dossier_feedback(
+			msg if not msg.is_empty() else "命令未生效，请重试。", false)
+	elif not msg.is_empty() and not ("排队" in msg or "结算" in msg):
+		host._right_panel.set_military_dossier_feedback(msg, true)
+	else:
+		host._right_panel.set_military_dossier_feedback("", true)
 
 
 static func apply_military_command_settled(host, id: StringName, result: Dictionary) -> void:

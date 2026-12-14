@@ -69,6 +69,27 @@ static func family_workspace_model(detail: Dictionary) -> Dictionary:
 	var level := int(row.get("prestige_level", 0))
 	var notable_count := maxi(int(row.get("notable_people", 0)), people.size())
 	var branch_count := maxi(1, branches.size())
+	var transit_population := int(row.get("transit_population", 0))
+	var current_cell := int(row.get("branch_cell", row.get("source_cell", -1)))
+	var origin_cell := int(row.get("origin_cell", -1))
+	var home_cell := int(row.get("home_cell", -1))
+	var current_branch_name := String(row.get("current_branch_name", "")).strip_edges()
+	var current_country_name := String(row.get("current_country_name", "")).strip_edges()
+	if current_branch_name.is_empty() or current_country_name.is_empty():
+		for raw_b in branches:
+			var b: Dictionary = raw_b
+			var b_cell := int(b.get("cell", -1))
+			if (current_cell >= 0 and b_cell == current_cell) or bool(b.get("is_current", false)):
+				if current_cell < 0:
+					current_cell = b_cell
+				if current_branch_name.is_empty():
+					current_branch_name = String(b.get("settlement_name", "")).strip_edges()
+				if current_country_name.is_empty():
+					current_country_name = String(b.get("country_name", "")).strip_edges()
+				break
+	var pop_caption := "%d 分支 · %d 名人" % [branch_count, notable_count]
+	if transit_population > 0:
+		pop_caption += " · %s 在途" % UITokens.format_compact_number_cn(float(transit_population), 1)
 	var cash_text := String(row.get("cash_claim", ""))
 	var asset_text := String(row.get("productive_asset_value", ""))
 	var wealth_caption := "现 %s · 产 %s" % [cash_text, asset_text] \
@@ -77,12 +98,27 @@ static func family_workspace_model(detail: Dictionary) -> Dictionary:
 	var origin_name := String(row.get("origin_settlement_name", "")).strip_edges()
 	var founded_caption := "起源 · %s" % origin_name if not origin_name.is_empty() \
 		else "分布 %d 处据点" % branch_count
+	var header_subtitle := String(detail.get("subtitle", "")).strip_edges()
+	if not current_branch_name.is_empty():
+		var role_tag := ""
+		if current_cell >= 0 and current_cell == home_cell and current_cell == origin_cell:
+			role_tag = "（本宅）"
+		elif current_cell >= 0 and current_cell == home_cell:
+			role_tag = "（主支）"
+		elif current_cell >= 0 and current_cell == origin_cell:
+			role_tag = "（起源）"
+		var sub_parts := PackedStringArray(["当前分支：%s%s" % [current_branch_name, role_tag]])
+		if not current_country_name.is_empty():
+			sub_parts.append(current_country_name)
+		if branch_count > 1:
+			sub_parts.append("共 %d 处据点" % branch_count)
+		header_subtitle = " · ".join(sub_parts)
 	return {
 		"kind": "family_workspace",
 		"row_id": String(detail.get("row_id", "")),
 		"header": {
 			"name": String(detail.get("name", row.get("name", "家族"))),
-			"subtitle": String(detail.get("subtitle", "")),
+			"subtitle": header_subtitle,
 			"crest_icon": "family.workspace.crest",
 			"prestige_level": level,
 			"prestige_label": _prestige_text(level),
@@ -90,15 +126,22 @@ static func family_workspace_model(detail: Dictionary) -> Dictionary:
 			"prestige_percent": prestige_percent,
 			"prestige_progress_text": _q16_percent_text(prestige_q16),
 			"origin_settlement_name": origin_name,
+			"origin_cell": origin_cell,
+			"home_cell": home_cell,
+			"current_cell": current_cell,
+			"current_branch_name": current_branch_name,
+			"branch_count": branches.size(),
+			"transit_population": transit_population,
 			"decline_reviews": int(row.get("decline_reviews", 0)),
 		},
 		"summary": [
 			{"id": "population", "label": "本家族人口",
 				"value": String(row.get("population", "0")),
-				"caption": "%d 分支 · %d 名人" % [branch_count, notable_count],
+				"caption": pop_caption,
 				"icon": "family.metric.population"},
 			{"id": "net_worth", "label": "净资产",
 				"value": String(row.get("net_worth", row.get("cash_claim", "0"))),
+				"money": true,
 				"caption": wealth_caption,
 				"icon": "family.metric.wealth"},
 			{"id": "owned_buildings", "label": "产业数",

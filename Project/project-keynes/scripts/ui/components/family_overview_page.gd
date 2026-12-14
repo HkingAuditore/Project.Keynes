@@ -11,27 +11,27 @@ static func _build_overview_page(owner: FamilyWorkspace, page: VBoxContainer) ->
 	top_grid.name = "OverviewTopGrid"
 	top_grid.columns = 2
 	top_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_grid.add_theme_constant_override("h_separation", 20)
-	top_grid.add_theme_constant_override("v_separation", 14)
+	top_grid.add_theme_constant_override("h_separation", 12)
+	top_grid.add_theme_constant_override("v_separation", 12)
 	page.add_child(top_grid)
 
-	owner._add_overview_branches_card(top_grid, overview.get("branches", []))
-	owner._add_overview_preferences_card(top_grid, overview.get("preferences", []))
+	_add_overview_branches_card(owner, top_grid, overview.get("branches", []))
+	_add_overview_preferences_card(owner, top_grid, overview.get("preferences", []))
 
 	var mid_grid := FamilyWorkspace.FamilyGridScene.instantiate() as GridContainer
 	mid_grid.name = "OverviewMidGrid"
 	mid_grid.columns = 2
 	mid_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid_grid.add_theme_constant_override("h_separation", 20)
-	mid_grid.add_theme_constant_override("v_separation", 14)
+	mid_grid.add_theme_constant_override("h_separation", 12)
+	mid_grid.add_theme_constant_override("v_separation", 12)
 	page.add_child(mid_grid)
 
-	owner._add_overview_list_card(mid_grid, "traits", "家风与家族特性",
+	_add_overview_list_card(owner, mid_grid, "traits", "家风与家族特性",
 		overview.get("traits", []), false)
-	owner._add_overview_list_card(mid_grid, "effects", "稀有独特效果",
+	_add_overview_list_card(owner, mid_grid, "effects", "稀有独特效果",
 		overview.get("effects", []), true)
 
-	owner._add_overview_people_card(page, overview.get("people", []))
+	_add_overview_people_card(owner, page, overview.get("people", []))
 
 
 
@@ -41,7 +41,7 @@ static func _add_overview_branches_card(owner: FamilyWorkspace, host: Control, b
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	host.add_child(card)
 	var body := owner._card_body(card)
-	owner._add_overview_heading(body, "branches", "威望晋升与据点份额")
+	_add_overview_heading(owner, body, "branches", "威望晋升与据点份额")
 
 	var ladder := PrestigeLadderScript.new()
 	ladder.name = "OverviewPrestigeLadder"
@@ -58,30 +58,48 @@ static func _add_overview_branches_card(owner: FamilyWorkspace, host: Control, b
 	for i in range(4):
 		var ring := DossierRingGauge.new()
 		ring.name = "Ring%d" % i
-		ring.custom_minimum_size = Vector2(72.0, 112.0)
+		ring.custom_minimum_size = Vector2(64.0, 108.0)
+		ring.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ring.pressed.connect(func(_id: int) -> void: owner._select_page("branches", true))
 		ring_grid.add_child(ring)
-	owner._refresh_overview_rings(ring_grid, branches)
+	_refresh_overview_rings(owner, ring_grid, branches)
 
 	var meter_list := FamilyWorkspace.MeterListScene.instantiate() as InspectorMeterList
 	meter_list.name = "OverviewBranchMeters"
-	meter_list.set_meters(owner._build_overview_branch_meters(branches))
+	meter_list.set_meters(_build_overview_branch_meters(owner, branches))
 	body.add_child(meter_list)
 
 	var meta_label := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
 	meta_label.name = "BranchMetaLabel"
-	meta_label.text = owner._overview_branch_meta_text(branches)
+	meta_label.text = _overview_branch_meta_text(owner, branches)
 	meta_label.theme_type_variation = &"PKDossierCaption"
 	meta_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(meta_label)
+
+
+static func _all_branches(owner: FamilyWorkspace, fallback: Array) -> Array:
+	var full: Array = owner._model.get("pages", {}).get("branches", [])
+	return full if not full.is_empty() else fallback
+
+
+static func _focus_branch(owner: FamilyWorkspace, branches: Array) -> Dictionary:
+	var all_branches := _all_branches(owner, branches)
+	if all_branches.is_empty():
+		return {}
+	var current_cell := int(owner._model.get("actions", {}).get("cell", -1))
+	if current_cell >= 0:
+		for raw in all_branches:
+			var b: Dictionary = raw
+			if int(b.get("cell", -1)) == current_cell:
+				return b
+	return all_branches[0]
 
 
 static func _refresh_prestige_ladder(owner: FamilyWorkspace, ladder: Control, branches: Array) -> void:
 	if ladder == null:
 		return
 	var header: Dictionary = owner._model.get("header", {})
-	var all_branches: Array = branches if not branches.is_empty() \
-		else (owner._model.get("pages", {}).get("branches", []) as Array)
+	var primary := _focus_branch(owner, branches)
 	var level := int(header.get("prestige_level", 0))
 	var score_pct := float(header.get("prestige_percent", 0.0))
 	if score_pct <= 0.0:
@@ -89,8 +107,7 @@ static func _refresh_prestige_ladder(owner: FamilyWorkspace, ladder: Control, br
 	var target := mini(5, level + 1)
 	var streak := 0
 	var req := 2
-	if not all_branches.is_empty():
-		var primary: Dictionary = all_branches[0]
+	if not primary.is_empty():
 		if primary.has("prestige_level"):
 			level = int(primary.get("prestige_level", level))
 		score_pct = float(primary.get("prestige_percent", score_pct))
@@ -112,11 +129,10 @@ static func _refresh_prestige_ladder(owner: FamilyWorkspace, ladder: Control, br
 	ladder.set_progress(level, score_pct, target, streak, req)
 
 
-
 static func _refresh_overview_rings(owner: FamilyWorkspace, ring_grid: Control, branches: Array) -> void:
 	if ring_grid == null:
 		return
-	var specs := owner._build_overview_Branch_ring_specs(branches)
+	var specs := _build_overview_Branch_ring_specs(owner, branches)
 	var children := ring_grid.get_children()
 	for i in range(children.size()):
 		var ring := children[i] as DossierRingGauge
@@ -136,13 +152,10 @@ static func _refresh_overview_rings(owner: FamilyWorkspace, ring_grid: Control, 
 		)
 
 
-
 static func _build_overview_Branch_ring_specs(owner: FamilyWorkspace, branches: Array) -> Array:
 	var header: Dictionary = owner._model.get("header", {})
-	var all_branches: Array = branches if not branches.is_empty() \
-		else (owner._model.get("pages", {}).get("branches", []) as Array)
-	if not all_branches.is_empty():
-		var primary: Dictionary = all_branches[0]
+	var primary := _focus_branch(owner, branches)
+	if not primary.is_empty():
 		var score_pct := float(primary.get("prestige_percent",
 			float(int(primary.get("prestige_score_q16", 0))) * 100.0 / 65536.0))
 		var pop_pct := float(int(primary.get("population_share_q16", 0))) * 100.0 / 65536.0
@@ -154,11 +167,12 @@ static func _build_overview_Branch_ring_specs(owner: FamilyWorkspace, branches: 
 		var bld_pct := float(int(primary.get("building_share_q16", 0))) * 100.0 / 65536.0
 		if bld_pct <= 0.0 and primary.has("building_share_text"):
 			bld_pct = float(String(primary.get("building_share_text", "0")).trim_suffix("%"))
+		var label_prefix := "当前威望" if bool(primary.get("is_current", false)) else "主支威望"
 		return [
-			{"label": "主支威望", "ratio": clampf(score_pct / 100.0, 0.0, 1.0),
+			{"label": label_prefix, "ratio": clampf(score_pct / 100.0, 0.0, 1.0),
 				"sub": "威望 %s" % String(primary.get("prestige_label", "0")),
 				"color": UITokens.DOSSIER_OXBLOOD,
-				"tooltip": "主支威望"},
+				"tooltip": label_prefix},
 			{"label": "人口份额", "ratio": clampf(pop_pct / 100.0, 0.0, 1.0),
 				"sub": String(primary.get("population_share_text", "%.0f%%" % pop_pct)),
 				"color": UITokens.DOSSIER_VERDIGRIS,
@@ -183,13 +197,10 @@ static func _build_overview_Branch_ring_specs(owner: FamilyWorkspace, branches: 
 	]
 
 
-
 static func _build_overview_branch_meters(owner: FamilyWorkspace, branches: Array) -> Array:
 	var header: Dictionary = owner._model.get("header", {})
-	var all_branches: Array = branches if not branches.is_empty() \
-		else (owner._model.get("pages", {}).get("branches", []) as Array)
-	if not all_branches.is_empty():
-		var primary: Dictionary = all_branches[0]
+	var primary := _focus_branch(owner, branches)
+	if not primary.is_empty():
 		var score_pct := float(primary.get("prestige_percent",
 			float(int(primary.get("prestige_score_q16", 0))) * 100.0 / 65536.0))
 		var sat_known := primary.has("satisfaction_percent")
@@ -225,21 +236,23 @@ static func _build_overview_branch_meters(owner: FamilyWorkspace, branches: Arra
 	]
 
 
-
 static func _overview_branch_meta_text(owner: FamilyWorkspace, branches: Array) -> String:
-	var all_branches: Array = branches if not branches.is_empty() \
-		else (owner._model.get("pages", {}).get("branches", []) as Array)
-	if all_branches.is_empty():
+	var all_branches := _all_branches(owner, branches)
+	var primary := _focus_branch(owner, branches)
+	if primary.is_empty():
 		var header: Dictionary = owner._model.get("header", {})
 		return "威望 %s · 得分 %s" % [
 			String(header.get("prestige_label", "0")),
 			String(header.get("prestige_progress_text", "0%"))]
-	var primary: Dictionary = all_branches[0]
-	var loc := String(primary.get("location_label", "地块 %d" % int(primary.get("cell", -1))))
-	return "核心据点：%s · 晋级目标 %s（复核 %d/%d）· 共 %d 处分支" % [
-		loc, String(primary.get("target_label", "0")),
+	var settlement := String(primary.get("settlement_name", "")).strip_edges()
+	var loc := settlement if not settlement.is_empty() \
+		else String(primary.get("location_label", "地块 %d" % int(primary.get("cell", -1))))
+	var role_label := "当前据点" if bool(primary.get("is_current", false)) else "核心据点"
+	var total_branches := maxi(all_branches.size(), int(owner._model.get("header", {}).get("branch_count", 0)))
+	return "%s：%s · 晋级目标 %s（复核 %d/%d）· 共 %d 处分支" % [
+		role_label, loc, String(primary.get("target_label", "0")),
 		int(primary.get("review_streak", 0)),
-		int(primary.get("review_required", 2)), all_branches.size()]
+		int(primary.get("review_required", 2)), total_branches]
 
 
 
@@ -249,7 +262,7 @@ static func _add_overview_preferences_card(owner: FamilyWorkspace, host: Control
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	host.add_child(card)
 	var body := owner._card_body(card)
-	owner._add_overview_heading(body, "preferences", "显著行为偏好（基准 100%）")
+	_add_overview_heading(owner, body, "preferences", "行为偏好（基准 100%）")
 	if items.is_empty():
 		owner._add_empty_label(body, "该家族各项行为接近常规基准。")
 		return
@@ -259,7 +272,7 @@ static func _add_overview_preferences_card(owner: FamilyWorkspace, host: Control
 	bar_list.label_width = 112.0
 	bar_list.value_width = 96.0
 	bar_list.selectable = true
-	bar_list.set_rows(owner._build_preference_bar_rows(items))
+	bar_list.set_rows(_build_preference_bar_rows(owner, items))
 	bar_list.row_selected.connect(func(_row_id: Variant) -> void:
 		owner._select_page("preferences", true))
 	body.add_child(bar_list)
@@ -280,7 +293,7 @@ static func _build_preference_bar_rows(owner: FamilyWorkspace, items: Array) -> 
 			if not factor_str.contains("(") else factor_str
 		var color := UITokens.DOSSIER_VERDIGRIS if factor_pct >= 105.0 \
 			else (UITokens.DOSSIER_OXBLOOD if factor_pct <= 95.0 else UITokens.DOSSIER_BRASS)
-		var icon_key := owner._preference_icon_key(item)
+		var icon_key := _preference_icon_key(owner, item)
 		var axis_label := String(item.get("axis_name", "偏好"))
 		out.append({
 			"id": item.get("id", item_index),
@@ -317,7 +330,7 @@ static func _add_overview_list_card(owner: FamilyWorkspace, host: Control, page_
 	card.name = "Overview%s" % page_id.capitalize()
 	host.add_child(card)
 	var body := owner._card_body(card)
-	owner._add_overview_heading(body, page_id, title_text)
+	_add_overview_heading(owner, body, page_id, title_text)
 	if items.is_empty():
 		owner._add_empty_label(body, "尚未形成可记录的%s。" % String(FamilyWorkspace.PAGE_META[page_id].title))
 		return
@@ -334,8 +347,7 @@ static func _add_overview_list_card(owner: FamilyWorkspace, host: Control, page_
 	for item_index in range(items.size()):
 		var item_value: Variant = items[item_index]
 		var item: Dictionary = item_value
-		owner._add_overview_list_item(item_host, page_id, item, item_index)
-
+		_add_overview_list_item(owner, item_host, page_id, item, item_index)
 
 
 static func _add_overview_list_item(owner: FamilyWorkspace, host: Control, page_id: String,
@@ -363,30 +375,39 @@ static func _add_overview_list_item(owner: FamilyWorkspace, host: Control, page_
 	var name_label := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
 	name_label.name = "Name"
 	name_label.text = String(item.get("name", item.get("title", "记录")))
+	name_label.clip_text = true
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.theme_type_variation = &"FamilyStrongLabel"
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.tooltip_text = name_label.text
 	title_row.add_child(name_label)
-	if page_id == "traits":
-		owner._append_trait_badges(title_row, item)
 	var value_label := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
 	value_label.name = "Value"
-	value_label.text = owner._overview_item_value_text(page_id, item)
+	value_label.text = _overview_item_value_text(owner, page_id, item)
+	value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	value_label.clip_text = false
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value_label.size_flags_horizontal = Control.SIZE_SHRINK_END
-	value_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	value_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	value_label.tooltip_text = value_label.text
 	value_label.theme_type_variation = &"FamilyMutedLabel"
 	value_label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
 	title_row.add_child(value_label)
+	if page_id == "traits":
+		var badges_flow := FamilyWorkspace.FamilyFlowScene.instantiate() as HFlowContainer
+		badges_flow.name = "TraitBadges"
+		content.add_child(badges_flow)
+		badges_flow.set_meta("badges_sig",
+			FamilyWorkspace.DossierPages._populate_trait_badges(badges_flow, item))
 	if page_id == "traits" or page_id == "effects":
-		var detail_text := owner._overview_item_detail_text(page_id, item)
+		var detail_text := _overview_item_detail_text(owner, page_id, item)
 		if not detail_text.is_empty():
 			var detail := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
 			detail.name = "Detail"
 			detail.text = detail_text
 			detail.tooltip_text = detail_text
+			detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			detail.max_lines_visible = 2
 			detail.theme_type_variation = &"FamilyMutedLabel"
 			detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			content.add_child(detail)
@@ -423,28 +444,8 @@ static func _overview_item_detail_text(owner: FamilyWorkspace, page_id: String, 
 
 
 
-static func _append_trait_badges(owner: FamilyWorkspace, host: HBoxContainer, item: Dictionary) -> void:
-	var badges: Array = item.get("badges", [])
-	if badges.is_empty():
-		badges = FamilyBuffCopy.extract_trait_badges(String(item.get("detail", "")))
-	for i in range(mini(2, badges.size())):
-		var badge_data: Dictionary = badges[i]
-		var pill := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
-		pill.text = String(badge_data.get("text", ""))
-		pill.theme_type_variation = &"FamilyTraitBadgePos" \
-			if bool(badge_data.get("positive", true)) else &"FamilyTraitBadgeNeg"
-		host.add_child(pill)
-	if badges.size() > 2:
-		var more := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
-		more.text = "+%d 项" % (badges.size() - 2)
-		var all_names := PackedStringArray()
-		for badge_value in badges:
-			var badge_entry: Dictionary = badge_value
-			all_names.append(String(badge_entry.get("text", "")))
-		more.tooltip_text = " · ".join(all_names)
-		more.theme_type_variation = &"FamilyMutedLabel"
-		host.add_child(more)
-
+static func _append_trait_badges(_owner: FamilyWorkspace, host: Control, item: Dictionary) -> void:
+	FamilyWorkspace.DossierPages._populate_trait_badges(host, item)
 
 
 static func _add_overview_people_card(owner: FamilyWorkspace, host: Control, items: Array) -> void:
@@ -452,33 +453,28 @@ static func _add_overview_people_card(owner: FamilyWorkspace, host: Control, ite
 	card.name = "OverviewPeople"
 	host.add_child(card)
 	var body := owner._card_body(card)
-	owner._add_overview_heading(body, "people", "主要人物")
+	_add_overview_heading(owner, body, "people", "主要人物")
 	if items.is_empty():
 		owner._add_empty_label(body, "本家族暂未涌现记名人物。")
 		return
 	var people_grid := FamilyWorkspace.FamilyGridScene.instantiate() as GridContainer
 	people_grid.name = "OverviewPeopleGrid"
-	people_grid.columns = owner._overview_people_columns(items.size(), owner.size.x)
+	people_grid.columns = _overview_people_columns(owner, items.size(), owner.size.x)
 	people_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	people_grid.add_theme_constant_override("h_separation", 8)
-	people_grid.add_theme_constant_override("v_separation", 6)
+	people_grid.add_theme_constant_override("h_separation", 12)
+	people_grid.add_theme_constant_override("v_separation", 8)
 	body.add_child(people_grid)
 	for item_index in range(items.size()):
 		var item_value: Variant = items[item_index]
 		var item: Dictionary = item_value
-		var strip_card := FamilyWorkspace.FamilyCardScene.instantiate() as PanelContainer
-		strip_card.name = "Person%d" % item_index
-		strip_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		strip_card.theme_type_variation = &"FamilyTierLocked"
-		people_grid.add_child(strip_card)
-		var strip_body := owner._card_body(strip_card)
 		var row := FamilyWorkspace.FamilyHBoxScene.instantiate() as HBoxContainer
+		row.name = "Person%d" % item_index
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_theme_constant_override("separation", 8)
-		strip_body.add_child(row)
+		people_grid.add_child(row)
 		var portrait := FamilyWorkspace.FamilyTextureScene.instantiate() as TextureRect
 		portrait.name = "Portrait"
-		portrait.custom_minimum_size = Vector2(40.0, 46.0)
+		portrait.custom_minimum_size = Vector2(38.0, 44.0)
 		portrait.texture = IconCatalog.texture_for_key(&"family.workspace.person")
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -491,6 +487,7 @@ static func _add_overview_people_card(owner: FamilyWorkspace, host: Control, ite
 		var name_label := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
 		name_label.name = "Name"
 		name_label.text = String(item.get("name", "未命名人物"))
+		name_label.clip_text = true
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_label.theme_type_variation = &"FamilyStrongLabel"
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -498,32 +495,33 @@ static func _add_overview_people_card(owner: FamilyWorkspace, host: Control, ite
 		var role_label := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
 		role_label.name = "Role"
 		role_label.text = String(item.get("value", item.get("role", "家族成员")))
+		role_label.clip_text = true
 		role_label.theme_type_variation = &"FamilyMutedLabel"
 		role_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		info_box.add_child(role_label)
 		var metrics_label := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
 		metrics_label.name = "PersonMetrics"
-		metrics_label.text = owner._person_overview_metrics_text(item)
+		metrics_label.text = _person_overview_metrics_text(owner, item)
+		metrics_label.clip_text = true
 		metrics_label.theme_type_variation = &"FamilyMutedLabel"
 		metrics_label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
 		metrics_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		info_box.add_child(metrics_label)
 
 
-
-static func _people_ledger_columns(owner: FamilyWorkspace) -> Array:
+static func _people_ledger_columns(_owner: FamilyWorkspace) -> Array:
 	return [
-		{"id": "name", "label": "姓名", "min_width": 90.0, "expand": true, "kind": "text", "sortable": true},
-		{"id": "role", "label": "身份", "width": 108.0, "kind": "text", "sortable": true},
-		{"id": "building", "label": "产业", "width": 94.0, "kind": "text", "optional": true, "sortable": true},
-		{"id": "worth", "label": "净资产", "width": 84.0, "kind": "money", "align": "right", "sortable": true},
-		{"id": "flow", "label": "净收支", "width": 84.0, "kind": "money", "align": "right", "sortable": true},
-		{"id": "sat", "label": "生存", "width": 96.0, "kind": "bar", "optional": true, "sortable": true},
+		{"id": "name", "label": "姓名", "min_width": 86.0, "expand": true, "kind": "text", "sortable": true},
+		{"id": "city", "label": "据点", "width": 76.0, "kind": "text", "optional": true, "sortable": true},
+		{"id": "role", "label": "身份", "width": 98.0, "kind": "text", "sortable": true},
+		{"id": "building", "label": "产业", "width": 86.0, "kind": "text", "optional": true, "sortable": true},
+		{"id": "worth", "label": "净资产", "width": 80.0, "kind": "money", "align": "right", "sortable": true},
+		{"id": "flow", "label": "净收支", "width": 80.0, "kind": "money", "align": "right", "sortable": true},
+		{"id": "sat", "label": "生存", "width": 86.0, "kind": "bar", "optional": true, "sortable": true},
 	]
 
 
-
-static func _people_ledger_rows(owner: FamilyWorkspace, items: Array) -> Array:
+static func _people_ledger_rows(_owner: FamilyWorkspace, items: Array) -> Array:
 	var rows: Array = []
 	for index in range(items.size()):
 		var person: Dictionary = items[index]
@@ -536,14 +534,15 @@ static func _people_ledger_rows(owner: FamilyWorkspace, items: Array) -> Array:
 		var bld := String(person.get("building", "")).strip_edges()
 		if bld.is_empty():
 			bld = "家族本宅"
+		var city := String(person.get("settlement_name", "")).strip_edges()
+		if city.is_empty():
+			city = "—"
 		var worth_str := String(person.get("net_worth_text", "—"))
 		var worth_val := float(person.get("net_worth_val",
 			CellInspectorViewModel._parse_leading_float(worth_str, float(items.size() - index))))
 		var flow_str := String(person.get("net_cashflow_text", "稳健"))
 		var flow_val := float(person.get("net_cashflow_val",
 			CellInspectorViewModel._parse_leading_float(flow_str, 0.0)))
-		# 名人只有「生存」读数（成员 cohort 的 survival），没有综合满意度列；
-		# 读不到就写「—」，绝不拿常量顶上。
 		var sat_str_raw := String(person.get("satisfaction_text", "")).strip_edges()
 		var sat_known := (person.has("satisfaction_percent") or not sat_str_raw.is_empty()) \
 			and sat_str_raw != "—"
@@ -553,11 +552,12 @@ static func _people_ledger_rows(owner: FamilyWorkspace, items: Array) -> Array:
 			else ("%.0f%%" % sat_pct if sat_known and sat_pct >= 0.0 else "—")
 		rows.append({
 			"id": person.get("id", "person_%d" % index),
-			"tooltip": "%s（%s）\n执掌产业：%s" % [
-				String(person.get("name", "成员")), role_str, bld],
+			"tooltip": "%s（%s）\n据点：%s · 执掌产业：%s" % [
+				String(person.get("name", "成员")), role_str, city, bld],
 			"cells": {
 				"name": {"text": String(person.get("name", "未命名人物")),
 					"icon": StringName(person.get("profession_icon", "population.profession.owner"))},
+				"city": {"text": city},
 				"role": {"text": role_str},
 				"building": {"text": bld},
 				"worth": {"text": worth_str, "sort": worth_val},
@@ -609,6 +609,9 @@ static func _add_overview_heading(owner: FamilyWorkspace, host: VBoxContainer, p
 	host.add_child(header_row)
 	var kicker := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
 	kicker.text = title_text
+	kicker.tooltip_text = title_text
+	kicker.clip_text = true
+	kicker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	kicker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kicker.theme_type_variation = &"PKDossierKicker"
 	header_row.add_child(kicker)
@@ -616,6 +619,7 @@ static func _add_overview_heading(owner: FamilyWorkspace, host: VBoxContainer, p
 	heading.name = "Heading"
 	heading.flat = true
 	heading.focus_mode = Control.FOCUS_NONE
+	heading.size_flags_horizontal = Control.SIZE_SHRINK_END
 	heading.text = "查看%s" % String(FamilyWorkspace.PAGE_META[page_id].title)
 	heading.icon = IconCatalog.texture_for_key(&"action.chevron_right")
 	heading.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT

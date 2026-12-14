@@ -3,6 +3,7 @@ extends RefCounted
 ## Builds the inspector header and summary indicators for a selected cell.
 
 const OverviewEmployment = preload("res://scripts/ui/cell_inspector/overview_employment.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 
 static func _build_header(host,
@@ -133,15 +134,22 @@ static func _kpis(host,
 	var satisfaction_tooltip = "生存满足 %s；生活短板见人口页。" % h._q16_percent_text(survival_q16)
 	if composite < 0.0:
 		satisfaction_tooltip = "仅含口粮与御寒满足情况。"
+	var local_army := LocalArmyPopulation.for_cell(host, cell_idx, h._player_country_handle())
+	var army_population := int(local_army.get("population", 0))
+	var display_population: int = int(population) + army_population
 	var over_capacity = carrying > 0 and population > carrying
 	var carrying_text = UITokens.format_compact_number_cn(float(carrying), 1)
+	var pop_caption = "超承载 %s" % carrying_text if over_capacity else (
+		"含部队 %s" % UITokens.format_compact_number_cn(float(army_population), 1) if army_population > 0 else "")
+	var pop_breakdown = "（常住 %d · 在编部队 %d）" % [population, army_population] if army_population > 0 else ""
+	var jobs_pop_label = "常住人口 %d" % population if army_population > 0 else "人口 %d" % population
 	# 页头四格是玩家扫一眼就要读懂的四件事：人头、产值、满意度、就业率。
 	# 标签压到最短（2~3 字），口径全放进悬停提示，卡面只留大数字和一行副行。
 	return [{
 		"id": "kpi_population", "title": "人口", "icon": &"family.metric.population",
-		"kind": "count", "value": float(population),
-		"caption": "超承载 %s" % carrying_text if over_capacity else "",
-		"tooltip": "本格各阶层人口合计 %d 人。%s" % [population,
+		"kind": "count", "value": float(display_population),
+		"caption": pop_caption,
+		"tooltip": "本格各阶层人口合计 %d 人%s。%s" % [display_population, pop_breakdown,
 			"已超出本地粮食承载 %s 人。" % carrying_text if over_capacity
 			else "本地粮食可承载 %s 人。" % carrying_text],
 	}, host._gdp_kpi(cell_idx), {
@@ -153,14 +161,13 @@ static func _kpis(host,
 		"tooltip": satisfaction_tooltip,
 	}, {
 		"id": "kpi_jobs", "title": "就业率", "icon": &"population.profession.worker",
-		"kind": "percent" if population_summary.get("population", 0) > 0 else "text",
-		"value": float(employed_population) / float(population_summary.get("population", 0)) \
-			if int(population_summary.get("population", 0)) > 0 else 0.0,
+		"kind": "percent" if population > 0 else "text",
+		"value": float(employed_population) / float(population) if population > 0 else 0.0,
 		"text": "无人",
 		"caption": "失业 %s 人" % UITokens.format_compact_number_cn(float(unemployed_population), 1) \
 			if unemployed_population > 0 else "",
-		"tooltip": "已就业 %d / 人口 %d；岗位已到岗 %d / 岗位 %d，空缺 %d。" % [
-			employed_population, int(population_summary.get("population", 0)),
+		"tooltip": "已就业 %d / %s；岗位已到岗 %d / 岗位 %d，空缺 %d。" % [
+			employed_population, jobs_pop_label,
 			jobs_filled, jobs_capacity, openings],
 	}]
 

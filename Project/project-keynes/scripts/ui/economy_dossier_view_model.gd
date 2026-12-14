@@ -6,6 +6,7 @@ const DossierMarkets = preload("res://scripts/ui/economy_dossier_markets.gd")
 const DossierStrata = preload("res://scripts/ui/economy_dossier_strata.gd")
 
 const DossierCashflow = preload("res://scripts/ui/economy_dossier_cashflow.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 ## 国民经济卷宗的展示模型。只读消费 EconomyFacade.country_economy_overview
 ## 与国家壳模型（国库、财政、贸易摘要），把原生列式结果整理成各章所需的
@@ -217,6 +218,8 @@ func query(view: String, filter_id: int = -1, offset: int = 0, limit: int = 0,
 		_pending_seen = true
 		if _last_good.has(key):
 			result = _last_good[key]
+	result = LocalArmyPopulation.apply_to_overview_page_cached(
+		_memo, _model, _country_handle, view, result, scope, _facade)
 	_memo[key] = result
 	return result
 
@@ -349,11 +352,16 @@ func kpis() -> Array:
 	# 满意度与国库两张卡不留副行：主数字已经说完了，剩下的口径信息放进悬停提示。
 	var survival := _percent_text(float(summary.get("survival_satisfaction_q16", 0)) / Q16)
 	var tax_per_day := _money_text(values.tax_per_day)
+	var army_pop := int(summary.get("local_army_population", 0))
+	var pop_tip := "含常住 %d · 在编部队 %d" % [int(summary.get("resident_population", 0)), army_pop] \
+		if army_pop > 0 else ""
+	var resident_base := float(summary.get("resident_population", values.population))
 	return [
 		_kpi("population", "人口", values.population, "count", true,
-			"%d 个聚落" % int(summary.get("populated_cell_count", 0)), &"family.metric.population"),
+			"%d 个聚落" % int(summary.get("populated_cell_count", 0)), &"family.metric.population",
+			"", pop_tip),
 		_kpi("income_per_day", "居民收入 / 日", values.income_per_day / MONEY_SCALE, "money",
-			true, "人均 %s" % _money_text(_per_capita(values.income_per_day, values.population)),
+			true, "人均 %s" % _money_text(_per_capita(values.income_per_day, resident_base)),
 			&"family.metric.wealth"),
 		_kpi("employment_rate", "就业率", values.employment_rate, "percent", true,
 			"空缺岗位 %s" % UITokens.format_compact_number_cn(values.job_openings, 1),

@@ -18,6 +18,7 @@ const RESOURCE_TOP_N := 3
 const RESOURCE_EPSILON := 0.000001
 const EMPTY_SETTLED_TIER := "无人区"
 const OverviewProjection = preload("res://scripts/ui/cell_inspector/cell_overview_projection.gd")
+const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 var _map: MapData
 var _generator = null
@@ -118,18 +119,22 @@ func build(cell: HexCell) -> Dictionary:
 	var day := _day()
 	var slot := _country_slot(idx)
 	var military := _military_summary(idx)
+	var local_army := LocalArmyPopulation.for_cell(_generator, idx)
 	# 版本号来自五个已冻结系数的合成，比整份档案轻，所以每次解析都查一次。
 	var efficiency := _sector_efficiency(idx)
 	var factor_version := int(efficiency.get("factor_version", 0))
 	var key := "%d:%d:%d:f%d" % [idx, day, slot, factor_version]
 	if not military.is_empty():
 		key += ":m%d" % int(military.get("revision", 0))
+	var army_pop := int(local_army.get("population", 0))
+	if army_pop > 0:
+		key += ":a%d" % army_pop
 	var cached: Dictionary = _payloads.get(key, {})
 	if not cached.is_empty():
 		_stats["hits"] = int(_stats["hits"]) + 1
 		return cached
 
-	var payload := _compose(cell, idx, day, slot, military, efficiency)
+	var payload := _compose(cell, idx, day, slot, military, efficiency, local_army)
 	payload["cache_key"] = key
 	_stats["builds"] = int(_stats["builds"]) + 1
 	_store_payload(key, payload)
@@ -139,7 +144,8 @@ func build(cell: HexCell) -> Dictionary:
 # ───────────────────────────── 组装 ─────────────────────────────
 
 func _compose(cell: HexCell, idx: int, day: int, slot: int,
-		military: Dictionary = {}, efficiency: Dictionary = {}) -> Dictionary:
+		military: Dictionary = {}, efficiency: Dictionary = {},
+		local_army: Dictionary = {}) -> Dictionary:
 	var terrain_v := _int_at(_map.terrain_arr, idx, int(cell.terrain))
 	var landform_v := _int_at(_map.landform_arr, idx, int(cell.landform))
 	var is_water := _bool_at(_map.is_water_arr, idx, LandformType.is_water(landform_v))
@@ -152,7 +158,7 @@ func _compose(cell: HexCell, idx: int, day: int, slot: int,
 	var temp_band := CellInspectorViewModel.temperature_band(temp)
 
 	var country := _country(idx, slot, is_water)
-	var population := _population(idx)
+	var population := _population(idx, local_army)
 
 	var tech_ids := PackedStringArray()
 	if _inspector != null:
@@ -297,18 +303,19 @@ func _country(idx: int, slot: int, is_water: bool) -> Dictionary:
 	return {"name": country_name, "owned": owned, "known": true}
 
 
-func _population(idx: int) -> Dictionary:
+func _population(idx: int, local_army: Dictionary = {}) -> Dictionary:
 	if _inspector == null:
 		return {"settled": false, "text": "无人定居", "population": 0, "pending": false}
 	_stats["population_calls"] = int(_stats["population_calls"]) + 1
 	var summary: Dictionary = _inspector.population_summary(idx)
 	var pending := bool(summary.get("pending", false))
-	var population := int(summary.get("population", 0))
-	var settled := population > 0
+	var resident := int(summary.get("population", 0))
+	var settled := resident > 0
+	var population := resident + (int(local_army.get("population", 0)) if settled else 0)
 	var text := ""
-	if pending and population <= 0:
+	if pending and resident <= 0:
 		text = "统计中…"
-	elif population <= 0:
+	elif not settled:
 		text = "无人定居"
 	else:
 		text = UITokens.format_compact_number_cn(float(population), 1)
