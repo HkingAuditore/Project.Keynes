@@ -303,6 +303,9 @@ func finish_opening() -> void:
 
 
 func _copy_report() -> void:
+	if _model.get("waiting", false):
+		_show_toast("报告编撰中……")
+		return
 	DisplayServer.clipboard_set(String(_model.get("full_text", "")))
 	_show_toast("完整报告已复制")
 

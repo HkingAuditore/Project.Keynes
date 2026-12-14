@@ -92,7 +92,7 @@ func _build() -> void:
 	_kicker = _label("", UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_BRASS, "label")
 	add_child(_kicker)
 
-	_title = _label("国家年度\n发展报告", UITokens.CHRONICLE_DISPLAY_COVER, UITokens.CHRONICLE_INK, "display")
+	_title = _label("政府工作\n报告", UITokens.CHRONICLE_DISPLAY_COVER, UITokens.CHRONICLE_INK, "display")
 	_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -473,7 +473,7 @@ func _plan(art_height: float, title_height: float, country_height: float, seal: 
 func _measure_title(size_px: int) -> float:
 	var font: Font = UITokens.annual_font("display")
 	# 两行真实排版高度：不能用 Font.get_height()——fallback 链里的宋体行高更高，
-	# 会把报头量虚高、触发降字号，把"国家年度发展报告"压小一档。
+	# 会把报头量虚高、触发降字号，把"政府工作报告"压小一档。
 	return UITokens.shaped_line_height(font, size_px) * 2.0 - round(float(size_px) * 0.16)
 
 

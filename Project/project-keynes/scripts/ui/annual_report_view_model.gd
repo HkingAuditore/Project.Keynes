@@ -1,17 +1,14 @@
 extends RefCounted
 class_name AnnualReportViewModel
 
-## 年度报告视图模型。
+## 政府工作报告视图模型。
 ##
-## 原则：**只加不改**。`chapters[i].rows[j]` 的既有 key（label/current/previous/delta/rate）
-## 与 `full_text` 的输出顺序都被测试与"复制全文"依赖，不允许改动语义。
-## 新增的 `value / before / unit / note / direction` 是给纸本长卷的图表与账簿用的原始量，
-## 全部由同一份 native 快照派生，不引入第二套口径。
+const Draft = preload("res://scripts/annual/annual_report_draft.gd")
 
 const ERA_IDS := ["stone", "agrarian", "kingdom", "empire", "exploration", "enlightenment", "steam", "electrical", "atomic", "information", "intelligent"]
 const ERA_NAMES := ["石器时代", "农耕时代", "王国时代", "帝国时代", "探索时代", "启蒙时代", "蒸汽时代", "电气时代", "原子时代", "信息时代", "智能时代"]
 const TIERS := ["无人区", "聚落", "乡村", "小镇", "县城", "城市", "都市", "特大都市"]
-const CHAPTER_TITLES := ["年度总述", "国民经济", "人口与民生", "产业与建设", "城乡与国土", "科技与文明", "市场与财政", "资源与年度问题", "发展考核"]
+const CHAPTER_TITLES := ["主要指标", "国民经济", "人口与民生", "产业与建设", "城乡与国土", "科技与文明", "市场与财政", "资源与气候", "发展考核"]
 const CHAPTER_ICONS := [&"country.economy", &"country.economy", &"family.house", &"economy.building", &"country.politics", &"country.technology", &"economy.building.transport", &"geo", &"technology.milestone"]
 ## Chapter titles, number bands, charts and ledgers carry the data themselves.
 const CHAPTER_LEADS := ["", "", "", "", "", "", "", "", ""]
@@ -73,46 +70,13 @@ const STOCKS := ["funds", "population", "employed", "satisfaction", "survival", 
 
 
 ## 分段与报告同口径：旧存档（scoring_version = 1）按 V1 阈值，其余按当前阈值。
-## 追加「纪事」末章。AI 写的年度纪事只有这一段文字，不参与任何指标。
-## 单独成章而不是塞进第九章的尾注，是为了让卷首目录里能看见它、能直接跳过去。
-##
-## 幂等：重复调用只替换正文，不会追加第二遍——报告重绘时这一支会被再走一次。
-static func append_chronicle_chapter(model: Dictionary, text: String) -> void:
-	var body := text.strip_edges()
-	if body.is_empty():
-		return
-	var raw_chapters: Variant = model.get("chapters", null)
-	if not (raw_chapters is Array) or (raw_chapters as Array).is_empty():
-		return
-	var chapters: Array = raw_chapters
-	for raw in chapters:
-		if raw is Dictionary and String((raw as Dictionary).get("title", "")) == "纪事":
-			(raw as Dictionary)["details"] = [body]
-			return
-	chapters.append({
-		"title": "纪事",
-		"number": chapters.size() + 1,
-		"lead": "史官记本年之事。",
-		"rows": [], "details": [body],
-		"figures": [], "visuals": [], "margin_notes": [],
-		"has_previous": false,
-		# 这一章的 details 是正文而不是账目附注：section 据此换成墨色大字。
-		"details_ink": true,
-	})
-	# 「复制全文」走的是 full_text，它在 build 里就拼好了；纪事后到，得自己补上，
-	# 否则玩家复制出来的报告会少掉这一段。
-	var full := String(model.get("full_text", "")).strip_edges()
-	if not full.is_empty():
-		model["full_text"] = "%s\n\n纪事\n%s" % [full, body]
-
-
 static func grade_bands(scoring_version: int) -> Array:
 	return GRADE_BANDS_V1 if scoring_version == 1 else GRADE_BANDS_V2
 
 
 static func build(report: Dictionary, previous: Dictionary = {}, catalogs: Dictionary = {}) -> Dictionary:
 	if not bool(report.get("ok", false)):
-		return {"available": false, "title": "年度报告", "chapters": [], "full_text": "尚无年度报告。"}
+		return {"available": false, "title": "政府工作报告", "chapters": [], "full_text": "尚无政府工作报告。"}
 	var totals: Dictionary = report.get("totals", {})
 	var before: Dictionary = previous.get("totals", {})
 	var opening: Dictionary = report.get("opening", {})
@@ -138,7 +102,7 @@ static func build(report: Dictionary, previous: Dictionary = {}, catalogs: Dicti
 	var previous_population: int = int(before.get("population", 0))
 	var previous_pc: Variant = float(before.get("gdp", 0)) / previous_population if previous_population > 0 else null
 
-	# ── 01 年度总述 ────────────────────────────────────────────────────────
+	# ── 01 主要指标 ────────────────────────────────────────────────────────
 	# 本章不放正文：四个总量已由数字带逐项列示（并带同比），章首那行 lead 交代了
 	# 「这是本年总量与上年对照」。此前的叙述句、风险提示句与「见后文」都是解释性文字，
 	# 已按「只说这是什么数据」的口径删除。
@@ -245,8 +209,12 @@ static func build(report: Dictionary, previous: Dictionary = {}, catalogs: Dicti
 	_attach_visuals(chapters, report, tiers, old_tiers, dimensions, old_dimensions, industry_rows, resource_rows, parts, score_value)
 	_attach_notes(chapters, totals)
 
-	var title: String = "%d年 · 年度报告" % year
-	var full_lines: Array[String] = [String(report.get("country_name", "本国")), title, "文明阶段：" + ERA_NAMES[era], ""]
+	var title: String = "%d年 · 政府工作报告" % year
+	var full_lines: Array[String] = ["附录　国民经济和社会发展统计资料", ""]
+	for i in chapters.size():
+		chapters[i].emblem = i
+		chapters[i].appendix = true
+		chapters[i].number = i + 3
 	for chapter in chapters:
 		full_lines.append("%s\n" % String(chapter.title))
 		full_lines.append(String(chapter.lead))
@@ -274,14 +242,14 @@ static func build(report: Dictionary, previous: Dictionary = {}, catalogs: Dicti
 	for part in tax_parts:
 		tax_total += float(part.value)
 
-	return {
+	var model := {
 		"available": true, "id": int(report.get("id", 0)), "title": title,
 		"country_name": String(report.get("country_name", "本国")), "era_name": ERA_NAMES[era],
 		"art_path": "res://assets/ui/annual_chronicle/%s.png" % ERA_IDS[era],
 		"grade": String(report.get("grade", "—")), "grade_index": int(report.get("grade_index", 6)),
 		"score": float(report.get("score_bp", 0)) / 100.0, "complete": complete,
 		"reward_text": points_text(int(report.get("reward_q16", 0))), "reward_settled": bool(report.get("reward_settled", false)),
-		"chapters": chapters, "full_text": "\n".join(full_lines),
+		"chapters": chapters, "appendix_text": "\n".join(full_lines),
 		"kpis": [_row("全年 GDP", gdp, before.get("gdp", null), "money"), _row("年末人口", population, before.get("population", opening.get("population", null)), "people"), _row("全年平均满意度", avg_sat, _previous_quality(previous, 0), "ratio"), _row("新增科技", new_tech.size(), null, "count")],
 		"monthly_gdp": report.get("monthly_gdp", PackedInt64Array()),
 		"monthly_population": report.get("monthly_population", PackedInt64Array()),
@@ -302,6 +270,29 @@ static func build(report: Dictionary, previous: Dictionary = {}, catalogs: Dicti
 		"trade": {"value": _normalized(totals.get("trade_value", 0), "money"), "quantity": _normalized(totals.get("trade_quantity", 0), "goods"), "orders": _normalized(totals.get("trade_orders", 0), "count")},
 		"population_flow": {"births": births, "deaths": deaths, "net": births - deaths, "migration": migration},
 	}
+	model.draft = Draft.new().compose(report, previous, catalogs, METRICS, format_value)
+	chapters.push_front(_body_chapter("当前面临的主要问题", 2, 7))
+	chapters.push_front(_body_chapter("过去一年工作回顾", 1, 0))
+	apply_body(model, model.draft)
+	return model
+
+
+static func _body_chapter(title: String, number: int, emblem: int) -> Dictionary:
+	return {"title": title, "number": number, "emblem": emblem, "lead": "", "details_ink": true,
+		"rows": [], "figures": [], "visuals": [], "margin_notes": [], "has_previous": false}
+
+
+static func apply_body(model: Dictionary, body: Dictionary) -> void:
+	var lines: Array[String] = [model.country_name, model.title, "文明阶段：" + model.era_name, ""]
+	for i in 2:
+		var chapter: Dictionary = model.chapters[i]
+		chapter.details = body.review if i == 0 else body.problems
+		lines.append(chapter.title)
+		lines.append("\n".join(chapter.details))
+		lines.append("")
+	lines.append(model.appendix_text)
+	model.full_text = "\n".join(lines)
+
 
 
 # ── 数字带（每章 2–4 个巨数） ────────────────────────────────────────────────

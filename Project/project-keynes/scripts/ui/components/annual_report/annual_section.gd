@@ -86,6 +86,7 @@ func _build_header() -> void:
 	var title_width: float = _measure
 	var emblem_size: float = clampf(_measure * 0.17, 64.0, 118.0)
 	title_width = maxf(190.0, _measure - emblem_size - 12.0)
+	title_size = mini(title_size, int(title_width / maxf(1.0, String(_chapter.get("title", "")).length() * 1.08)))
 	var kicker_height: float = 18.0
 	var title_top: float = kicker_height + 6.0
 	# 章首标题行高按真实排版量：Font.get_height() 会把 fallback 链上更高的宋体行高算进来。
@@ -118,7 +119,8 @@ func _build_header() -> void:
 	mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_header.add_child(mark)
 
-	var kicker := _text_label("第 %02d 章" % int(_chapter.get("number", index + 1)), UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_RED, true)
+	var caption := "第 %02d 章　统计附录" % (index + 1) if _chapter.get("appendix", false) else "第 %02d 章" % (index + 1)
+	var kicker := _text_label(caption, UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_RED, true)
 	kicker.add_theme_color_override("font_color", UITokens.CHRONICLE_PENCIL_RED)
 	_place(kicker, Vector2(0.0, 0.0), Vector2(title_width, kicker_height))
 	_header.add_child(kicker)
@@ -127,7 +129,7 @@ func _build_header() -> void:
 	_place(title, Vector2(0.0, title_top), Vector2(title_width, title_height + 4.0))
 	_header.add_child(title)
 
-	var emblem_index: int = clampi(index, 0, 8)
+	var emblem_index: int = clampi(int(_chapter.get("emblem", index)), 0, 8)
 	var emblem_art := _ChapterEmblem.new()
 	emblem_art.name = "ChapterEmblem"
 	emblem_art.atlas = CHAPTER_EMBLEMS
@@ -383,7 +385,7 @@ func _build_tail() -> void:
 	var details: Array = _chapter.get("details", [])
 	if details.is_empty():
 		return
-	# 纪事是一整章正文，不是数据脚注：用墨色、略大、行距更松。
+	# 工作回顾和主要问题是正文，不是数据脚注：用墨色、略大、行距更松。
 	# 其余章节的 details 仍是账目附注，保持灰字小号。
 	var is_prose := bool(_chapter.get("details_ink", false))
 	for detail in details:
@@ -395,15 +397,23 @@ func _build_tail() -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_PASS
 		label.custom_minimum_size = Vector2(_measure, 0.0)
 		label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		label.text = String(detail)
 		label.add_theme_font_override("normal_font",
 			UITokens.annual_font("body" if is_prose else "body_soft"))
 		label.add_theme_font_size_override("normal_font_size", 17 if is_prose else 15)
 		var ink: Color = UITokens.CHRONICLE_INK if is_prose else UITokens.CHRONICLE_MUTED
 		label.add_theme_color_override("default_color", Color(ink.r, ink.g, ink.b, 1.0))
 		label.add_theme_constant_override("line_separation", 9 if is_prose else 5)
+		var text := String(detail)
+		var stop := text.find("。")
+		if is_prose and stop > 0 and stop < 20 and stop < text.length() - 1 and not text.begins_with("本年度"):
+			label.push_color(UITokens.CHRONICLE_RED)
+			label.add_text(text.left(stop + 1))
+			label.pop()
+			label.add_text(text.substr(stop + 1))
+		else:
+			label.text = text
 		_column.add_child(label)
-		_spacer(6.0)
+		_spacer(10.0 if is_prose and _viewport.y >= 800 else 6.0)
 	var tail := UIControlParts.color_rect()
 	tail.color = Color(UITokens.CHRONICLE_INK.r, UITokens.CHRONICLE_INK.g, UITokens.CHRONICLE_INK.b, 0.28)
 	tail.custom_minimum_size = Vector2(48.0, 1.0)

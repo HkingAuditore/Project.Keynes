@@ -7,6 +7,8 @@ var _controller
 var _host
 var _ui
 var _scribe = null
+var _waiting_key := ""
+var _waiting_model := {}
 var _queued: int = 0
 var _report_id: int = 0
 var _open: bool = false
@@ -33,7 +35,7 @@ func configure(controller, host, ui) -> void:
 	_ensure_scribe()
 
 
-## 年度纪事需要一个能 add_child 的宿主，而 PlayerController 上已经挂着叙事用的
+## 年报润色需要一个能 add_child 的宿主，而 PlayerController 上已经挂着叙事用的
 ## NarrativeAiClient。复用它，不再建第二个客户端——凭据、endpoint 归一化、超时全在那一份里。
 ## 客户端由叙事运行时配置，可能晚于年报流程；所以每次用前再试一次，不在 configure 里一次定生死。
 func _ensure_scribe() -> void:
@@ -51,6 +53,7 @@ func _ensure_scribe() -> void:
 	node.name = "AnnualChronicleScribe"
 	_controller.add_child(node)
 	node.configure(client)
+	node.finished.connect(_on_polished)
 	_scribe = node
 
 func is_open() -> bool:
@@ -63,20 +66,23 @@ func set_popups_suppressed(value: bool) -> void:
 	if value and _open:
 		_open = false
 		_viewed.clear()
+		_waiting_key = ""
+		_waiting_model = {}
 		_ui.close_annual_report()
 
 
 func queue_report(id: int) -> void:
-	_prewarm_chronicle(id)
 	_queued = id
 	try_present()
+	if _queued == id and not _open and not _popups_suppressed:
+		_prewarm_polish(id)
 
 
-func _prewarm_chronicle(id: int) -> void:
+func _prewarm_polish(id: int) -> void:
 	_ensure_scribe()
 	if _scribe == null or id <= 0 or _host == null:
 		return
-	if not _scribe.cached_text(id).is_empty():
+	if not _scribe.enabled():
 		return
 	if not _host.has_method("annual_report_snapshot") \
 			or not _host.has_method("annual_report_catalogs"):
@@ -85,7 +91,9 @@ func _prewarm_chronicle(id: int) -> void:
 	if not bool(report.get("ok", false)):
 		return
 	var previous: Dictionary = _host.annual_report_snapshot(id - 1) if id > 1 else {}
-	_scribe.request(ViewModel.build(report, previous, _host.annual_report_catalogs()))
+	var model := ViewModel.build(report, previous, _host.annual_report_catalogs())
+	if _scribe.cached(model).is_empty():
+		_scribe.request(model)
 
 func _confirmation_reason() -> String:
 	return String(_controller.player_confirmation_reason())
@@ -143,12 +151,40 @@ func _select_report(id: int, ceremonial: bool = false) -> void:
 	var model: Dictionary = ViewModel.build(report, previous, _catalogs)
 	if not _confirmation_error.is_empty():
 		model["confirmation_error"] = _confirmation_error
-	# 纪事是末章，只加文字。没有缓存就不加，报告与今天完全一致。
-	var chronicle := ""
-	if _scribe != null:
-		chronicle = _scribe.cached_text(id)
-	if not chronicle.is_empty():
-		ViewModel.append_chronicle_chapter(model, chronicle)
+	_waiting_key = ""
+	_waiting_model = {}
+	_ensure_scribe()
+	if model.available and _scribe != null and _scribe.enabled():
+		var cached: Dictionary = _scribe.cached(model)
+		if cached.is_empty():
+			_waiting_key = ScribeScript.cache_key(model)
+			_waiting_model = model
+			var pending := {"id": id, "year": model.year, "country_name": model.country_name,
+				"era_name": model.era_name, "art_path": model.art_path, "available": false,
+				"title": model.title, "waiting": true, "chapters": [{"title":"报告编撰中……", "number":1}]}
+			_present(pending, false)
+			if _open:
+				_scribe.request(model)
+			return
+		ViewModel.apply_body(model, cached)
+	_present(model, ceremonial)
+
+
+func _on_polished(key: String, body: Dictionary) -> void:
+	if not _open or key != _waiting_key:
+		return
+	var model := _waiting_model
+	_waiting_model = {}
+	_waiting_key = ""
+	if not body.is_empty() and _scribe.enabled():
+		ViewModel.apply_body(model, body)
+	_present(model, false)
+	if _open:
+		_load_history(_history_offset)
+
+
+func _present(model: Dictionary, ceremonial: bool) -> void:
+	var id := int(model.get("id", 0))
 	_ui.show_annual_report(model, ceremonial)
 	if _ui.has_method("is_annual_report_open") and not bool(_ui.is_annual_report_open()):
 		push_error("[annual] report workspace failed to open for id=%d" % id)
@@ -156,7 +192,7 @@ func _select_report(id: int, ceremonial: bool = false) -> void:
 		_reopen_pending = true
 		return
 	_reopen_pending = false
-	if bool(report.get("ok", false)) and not _viewed.has(id):
+	if (model.available or model.get("waiting", false)) and not _viewed.has(id):
 		_viewed.append(id)
 
 
@@ -170,6 +206,8 @@ func _on_closed(_id: int) -> void:
 	if not _open:
 		return
 	_open = false
+	_waiting_key = ""
+	_waiting_model = {}
 	# Closing after browsing history also acknowledges the annual report the
 	# player actually opened first, rather than reopening it immediately.
 	var unconfirmed: Array[int] = []
@@ -197,6 +235,9 @@ func capture() -> Dictionary:
 
 
 func restore(state: Dictionary) -> void:
+	_waiting_key = ""
+	_waiting_model = {}
+	_open = false
 	_confirmation_error = ""
 	_report_id = int(state.get("report_id", 0))
 	_viewed.clear()

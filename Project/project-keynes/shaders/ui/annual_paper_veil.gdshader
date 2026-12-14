@@ -14,7 +14,6 @@ render_mode unshaded;
 // 纸色并不相等 —— 那正是纸缘出现竖直切口的原因。
 
 uniform vec4 paper_color : source_color = vec4(0.965, 0.925, 0.835, 1.0);
-uniform float ramp_pow : hint_range(0.5, 4.0) = 1.6;
 // 0 = 页眉（不透明在上）；1 = 页脚（不透明在下）。
 uniform float flip : hint_range(0.0, 1.0) = 0.0;
 
@@ -33,7 +32,8 @@ uniform float mask_v : hint_range(0.0, 1.0) = 0.5;
 
 void fragment() {
 	float t = mix(UV.y, 1.0 - UV.y, step(0.5, flip));
-	float alpha = pow(1.0 - t, ramp_pow);
+	// 页码和操作按钮下方保持实色，正文只在靠近版心的边缘淡出。
+	float alpha = 1.0 - smoothstep(0.76, 1.0, t);
 	// 无条件采样：未绑定 sampler 时拿到白图，has_mask = 0 时靠 mix 忽略它。
 	vec4 tear_mask = texture(paper_mask_tex,
 		vec2(mask_uv_rect.x + UV.x * mask_uv_rect.z, mask_v));
