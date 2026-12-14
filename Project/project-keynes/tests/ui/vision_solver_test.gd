@@ -85,6 +85,8 @@ func _test_native_vision_research_boundary() -> void:
 		"bio_occupancy_bits": occupancy,
 	})
 	_expect("native vision solve succeeds", bool(owned_only.get("ok", false)))
+	_expect("own territory and explored wilderness do not unlock diplomacy",
+		owned_only.get("discovered_foreign_country") == false)
 	var owned_cells: PackedInt32Array = owned_only.get("observation_cells", PackedInt32Array())
 	_expect("owned territory provides evidence by default",
 		owned_cells.has(source) and not owned_cells.has(foreign))
@@ -101,12 +103,15 @@ func _test_native_vision_research_boundary() -> void:
 			expected_revealed.append(cell)
 	_expect("native resource notification includes every newly visible cell",
 		PackedInt32Array(owned_only.get("resource_visual_visible_cells", PackedInt32Array())) == expected_revealed)
+	map.country_slot_arr[foreign] = 1
 	var repeated: Dictionary = ext.run_vision_research_pass({
 		"player_slot": 0, "remote_observation": false,
 		"country_slots": map.country_slot_arr, "visible": owned_only.physical_visible,
 		"explored": owned_only.explored_arr, "fog_k": owned_only.fog_k_arr,
 		"bio_occupancy_bits": occupancy,
 	})
+	_expect("explored foreign territory unlocks diplomacy", repeated.get("discovered_foreign_country") == true)
+	map.country_slot_arr[foreign] = -1
 	_expect("unchanged native visibility does not repeat resource observations",
 		bool(repeated.get("ok", false)) and PackedInt32Array(repeated.get("resource_visual_visible_cells", PackedInt32Array())).is_empty())
 	_expect("native fog blur matches GDScript fallback",

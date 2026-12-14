@@ -176,7 +176,7 @@ func present_offer(offer: Dictionary) -> void:
 			_prompt.text = "%s在%s的本地整支可独立立族，保留原姓氏并择定新家风，原家族仍在其他城市继续存在。" % [
 				String(offer.get("source_family_name", "原家族")), settlement]
 		elif starter:
-			_prompt.text = "%s已经准备好建立最初的家族。请选择一户作为开局家族，其余两户不会出现。" % settlement
+			_prompt.text = "为%s选择一户家族。先比较家风的生效条件，再看哪户适合当地产业。其余两户不会出现。" % settlement
 		else:
 			_prompt.text = "%s人口已达 %s。择一户扶持，其余两户将不再出现。" % [
 				settlement, UITokens.format_compact_number_cn(float(population), 0)]

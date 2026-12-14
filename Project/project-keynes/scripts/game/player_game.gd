@@ -258,6 +258,10 @@ func _on_world_ready(
 	var save: Node = _game_save()
 	if save != null:
 		save.apply_pending_view(map)
+	var guide_home := int(start_report.get("cell", _player_controller.clan_guide.home))
+	if guide_home >= 0 and guide_home < map.cell_count():
+		var book := preload("res://scripts/ui/components/clan_guide_book.gd").new()
+		book.attach(_ui_manager, _player_controller, guide_home)
 
 	_ui_manager.hide_loading()
 	SessionDiagnosticsScript.record_breadcrumb("world_ready", {

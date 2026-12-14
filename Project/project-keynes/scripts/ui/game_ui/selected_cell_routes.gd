@@ -129,6 +129,8 @@ static func set_world_context(host, map: MapData,
 		hex_size: float) -> void:
 	if host._inspector_view_model == null:
 		host._inspector_view_model = CellInspectorViewModel.new()
+	if host._player_controller is PlayerController:
+		host._inspector_view_model.military_available = host._player_controller.panel_access.lock_reason("military").is_empty()
 	host._cancel_inspector_retry()
 	host._map = map
 	host._world_clock = world_clock
@@ -204,7 +206,8 @@ static func _sync_military_map_toolbar(host) -> void:
 		host._cell_hover_view_model.set_military_layers(layers)
 	if host._military_map_toolbar == null:
 		return
-	if layers == null or not layers.has_method("layer_visibility"):
+	if layers == null or not layers.has_method("layer_visibility") or (host._player_controller is PlayerController \
+			and not host._player_controller.panel_access.lock_reason("military").is_empty()):
 		host._military_map_toolbar.set_available(false)
 		return
 	host._military_map_toolbar.set_available(true)
@@ -334,6 +337,8 @@ static func _revision_selection_context(host, revision: Dictionary) -> String:
 	]
 
 static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -> bool:
+	if host._player_controller is PlayerController and not host._player_controller.panel_access.lock_reason("military").is_empty():
+		return false
 	var logistics := kind in ["supply_front", "supply_corps"]
 	if logistics:
 		kind = kind.trim_prefix("supply_")

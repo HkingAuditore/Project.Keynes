@@ -19,12 +19,14 @@ func _ensure_research_toast(host) -> void:
 	host._research_toast.mouse_filter = Control.MOUSE_FILTER_PASS
 	if host._research_toast.has_signal("toast_activated"):
 		var host_ref: WeakRef = weakref(host)
-		host._research_toast.toast_activated.connect(func(kind: String, _entry: Dictionary) -> void:
+		host._research_toast.toast_activated.connect(func(kind: String, entry: Dictionary) -> void:
 			var target = host_ref.get_ref()
 			if target == null or not is_instance_valid(target):
 				return
 			if kind == "research":
 				target.open_country_section("technology")
+			elif kind == "section_unlocked":
+				target.open_country_section(String(entry.section))
 			elif kind == "era" and target.has_method("_on_era_indicator_pressed"):
 				target._on_era_indicator_pressed()
 			elif kind == "family_prestige":
@@ -32,7 +34,35 @@ func _ensure_research_toast(host) -> void:
 	hud.add_child(host._research_toast)
 	host._layout_research_toast()
 
+func sync_panel_access(host) -> void:
+	var locks := {}
+	if host._player_controller is PlayerController:
+		var access = host._player_controller.panel_access
+		for section in access.REQUIREMENTS:
+			var reason: String = access.lock_reason(section)
+			if not reason.is_empty():
+				locks[section] = reason
+	if host._country_action_bar != null:
+		host._country_action_bar.set_section_locks(locks)
+	if host._country_panel != null:
+		host._country_panel.set_section_locks(locks)
+		if host._country_panel.is_panel_open() and locks.has(host._country_panel.current_section()) \
+				and host._player_controller.player_confirmation_reason() != "ideology_choice_required":
+			host.close_country_panel()
+	if host._inspector_view_model != null:
+		var available := not locks.has("military")
+		if host._inspector_view_model.military_available != available:
+			host._inspector_view_model.military_available = available
+			if host._selected_cell != null:
+				host.refresh_selected_panel()
+	if host._military_map_toolbar != null:
+		host._sync_military_map_toolbar()
+
+
 func open_country_section(host, section_id: String, economy_chapter: String = "") -> void:
+	if host._player_controller is PlayerController and not host._player_controller.panel_access.lock_reason(section_id).is_empty():
+		if section_id != "ideology" or host._player_controller.player_confirmation_reason() != "ideology_choice_required":
+			return
 	if section_id == "ideology":
 		section_id = "politics"
 	if host._player_controller != null:

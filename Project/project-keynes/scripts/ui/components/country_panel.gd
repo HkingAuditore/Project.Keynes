@@ -3,6 +3,7 @@ class_name CountryPanel
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
+const Navigation = preload("res://scripts/ui/components/country_navigation.gd")
 const CountryMobileShell = preload("res://scripts/ui/components/country_mobile_shell.gd")
 const CountryDockRoutesScript = preload("res://scripts/ui/game_ui/country_dock_routes.gd")
 const CountryRename = preload("res://scenes/ui/country_rename.tscn")
@@ -60,6 +61,7 @@ var _page_surface: PanelContainer
 var _nav_column: VBoxContainer
 var _mobile_nav: ScrollContainer
 var _nav_buttons: Dictionary = {}
+var section_locks := {}
 var _mobile_nav_buttons: Dictionary = {}
 var _technology_workspace: Control
 var _economy_dossier: EconomyDossier
@@ -135,7 +137,7 @@ func _ready() -> void:
 	IconButton.apply(rename_button, &"action.rename", IconButton.SMALL, "给国家改名，下一个结算日生效")
 	_country_rename.bind_button(rename_button)
 	_country_rename.set_player_controller(_player_controller)
-	_setup_navigation()
+	Navigation.setup(self)
 	IconButton.apply(close_button, &"action.close", IconButton.SMALL, "关闭国家事务")
 	close_button.pressed.connect(close_from_player)
 	var compact_close := get_node("%CompactClose") as Button
@@ -249,6 +251,8 @@ func _notification(what: int) -> void:
 
 
 func show_section(section_id: String, model: Dictionary) -> void:
+	if section_locks.has(_normalized_section(section_id)) and not _required_ideology(section_id):
+		return
 	if _dialog == null:
 		_ready()
 	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_panel_hidden"):
@@ -259,6 +263,8 @@ func show_section(section_id: String, model: Dictionary) -> void:
 	_section_id = _normalized_section(section_id)
 	_update_responsive_layout()
 	_apply_section()
+	if _required_ideology(section_id):
+		_politics_workspace.select_tab("ideology")
 	visible = true
 	if was_open:
 		UIAnimation.crossfade(_section_host, UITokens.ANIM_FAST)
@@ -366,7 +372,7 @@ func focus_economy_district_overview(district_id: int, center_cell: int,
 
 
 func focus_politics_chapter(chapter_id: String, district_id: int = 0, start_boundary: bool = false) -> void:
-	if _politics_workspace == null or chapter_id.is_empty():
+	if section_locks.has("politics") or _politics_workspace == null or chapter_id.is_empty():
 		return
 	if chapter_id == "districts" and district_id > 0 \
 			and _politics_workspace.has_method("focus_district"):
@@ -570,7 +576,7 @@ func _apply_section() -> void:
 	_section_subtitle.text = String(definition.get("subtitle", ""))
 	_section_title.add_theme_color_override("font_color", accent.lerp(UITokens.ARCHIVE_INK, 0.55))
 	_apply_country_identity()
-	_update_navigation_state()
+	Navigation.refresh(self)
 	_sync_docked_chrome()
 	var technology_open := _section_id == "technology"
 	var economy_open := _section_id == "economy"
@@ -658,61 +664,22 @@ func _definition_for(section_id: String) -> Dictionary:
 	return {}
 
 
-func _setup_navigation() -> void:
-	for definition in SECTION_DEFINITIONS:
-		var section_id := String(definition.id)
-		var node_name := section_id.capitalize()
-		var desktop := _nav_column.get_node_or_null(node_name) as Button
-		var mobile := _mobile_nav.get_node_or_null(
-			"Buttons/%s" % node_name) as Button
-		if desktop == null or mobile == null:
-			continue
-		var available := bool(definition.available)
-		desktop.focus_mode = Control.FOCUS_NONE
-		desktop.disabled = not available
-		desktop.tooltip_text = String(definition.subtitle)
-		var nav_icon_key: StringName = definition.get("hud_icon", definition.icon)
-		var icon := desktop.get_node("Row/Icon") as TextureRect
-		icon.texture = IconCatalog.texture_for_key(nav_icon_key)
-		icon.modulate = Color.WHITE if available else Color(0.76, 0.72, 0.64, 0.48)
-		var caption := desktop.get_node("Row/Caption") as Label
-		caption.text = String(definition.label)
-		mobile.focus_mode = Control.FOCUS_NONE
-		mobile.disabled = not available
-		mobile.tooltip_text = String(definition.subtitle)
-		mobile.icon = IconCatalog.texture_for_key(nav_icon_key)
-		mobile.add_theme_constant_override("icon_max_width", 22)
-		if available:
-			desktop.pressed.connect(_request_section.bind(section_id))
-			mobile.pressed.connect(_request_section.bind(section_id))
-		_nav_buttons[section_id] = desktop
-		_mobile_nav_buttons[section_id] = mobile
+func _required_ideology(section: String) -> bool:
+	return section in ["politics", "ideology"] and _player_controller is PlayerController \
+		and _player_controller.player_confirmation_reason() == "ideology_choice_required"
+
+
+func set_section_locks(locks: Dictionary) -> void:
+	section_locks = locks
+	Navigation.refresh(self)
 
 
 func _request_section(section_id: String) -> void:
+	if section_locks.has(_normalized_section(section_id)):
+		return
 	if section_id == _section_id:
 		return
 	section_selected.emit(section_id)
-
-
-func _update_navigation_state() -> void:
-	for section_id in _nav_buttons:
-		var desktop := _nav_buttons[section_id] as Button
-		var mobile := _mobile_nav_buttons.get(section_id) as Button
-		var active: bool = String(section_id) == _section_id
-		if desktop != null and not desktop.disabled:
-			desktop.button_pressed = active
-		var caption := desktop.get_node_or_null("Row/Caption") as Label \
-			if desktop != null else null
-		if caption != null:
-			caption.add_theme_color_override("font_color",
-				Color("#fff0c8") if active else (
-					Color("#3a2414") if not desktop.disabled else Color("#8a7a62")))
-		var icon := desktop.get_node_or_null("Row/Icon") as TextureRect if desktop != null else null
-		if icon != null and not desktop.disabled:
-			icon.modulate = Color(1.08, 1.05, 0.98, 1.0) if active else Color.WHITE
-		if mobile != null and not mobile.disabled:
-			mobile.button_pressed = active
 
 
 func _country_summary_line() -> String:
@@ -744,30 +711,6 @@ func _sync_mobile_nav_width() -> void:
 			need += (child as Control).get_combined_minimum_size().x
 	need += float(maxi(buttons.get_child_count() - 1, 0)) * 4.0
 	buttons.custom_minimum_size.x = maxf(_mobile_nav.size.x, need)
-
-
-func _apply_rail_density(compact_rail: bool) -> void:
-	if _nav_rail == null or _nav_column == null:
-		return
-	_nav_rail.custom_minimum_size.x = 132.0 if compact_rail else 196.0
-	var brand := _nav_column.get_node_or_null("Brand") as Control
-	var rule := _nav_column.get_node_or_null("BrandRule") as Control
-	if brand != null:
-		brand.visible = not compact_rail
-	if rule != null:
-		rule.visible = not compact_rail
-	for button in _nav_buttons.values():
-		var btn := button as Button
-		if btn == null:
-			continue
-		btn.custom_minimum_size.y = 50.0 if compact_rail else 52.0
-		var row := btn.get_node_or_null("Row") as Control
-		if row != null:
-			row.offset_left = 14.0 if compact_rail else 28.0
-			row.offset_right = -10.0 if compact_rail else -18.0
-	var rail_close := get_node_or_null("%RailClose") as Control
-	if rail_close != null:
-		rail_close.visible = compact_rail
 
 
 func _update_responsive_layout() -> void:
@@ -802,7 +745,7 @@ func _update_responsive_layout() -> void:
 	var use_touch_rail := touch and not _docked and shell_width >= 900.0
 	var mobile_nav_mode := not use_touch_rail and (_compact or touch)
 	_nav_rail.visible = not mobile_nav_mode
-	_apply_rail_density(use_touch_rail)
+	Navigation.apply_rail_density(self, use_touch_rail)
 	_mobile_nav.visible = mobile_nav_mode
 	(_mobile_nav.get_parent() as Control).visible = mobile_nav_mode
 	var compact_close := get_node_or_null("%CompactClose") as Control

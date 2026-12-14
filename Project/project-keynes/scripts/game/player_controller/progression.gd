@@ -239,6 +239,8 @@ func focus_family_founding_cell(host, cell_idx: int = -1) -> void:
 
 func capture_view_state(host) -> Dictionary:
 	return {
+		"country_panel_access": host.panel_access.capture(),
+		"clan_guide": host.clan_guide.capture(),
 		"selected_cell": int(host._selected_cell.index) if host._selected_cell != null else -1,
 		"camera_position": host._camera.global_position if host._camera != null else Vector2.ZERO,
 		"camera_zoom": host._camera.zoom if host._camera != null else Vector2.ONE,
@@ -250,6 +252,8 @@ func capture_view_state(host) -> Dictionary:
 	}
 
 func restore_view_state(host, map, state: Dictionary) -> void:
+	host.panel_access.restore(host, state)
+	host.clan_guide.restore(state.get("clan_guide"))
 	host._annual_report_flow.restore(state.get("annual_report_view", {}))
 	host._narrative_flow.restore(state.get("narrative_event_view", {}))
 	host._narrative_service.restore_notice_history(state.get("narrative_notices", []))

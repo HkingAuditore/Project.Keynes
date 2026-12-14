@@ -17,6 +17,7 @@ struct RuntimeVisionFrame {
     int32_t military_source_count = 0;
     int32_t visible_count = 0;
     int32_t explored_count = 0;
+    bool discovered_foreign_country = false;
     double elapsed_ms = 0;
 };
 

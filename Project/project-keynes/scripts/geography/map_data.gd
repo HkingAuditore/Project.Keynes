@@ -287,6 +287,7 @@ var physical_visible_arr:   PackedByteArray = PackedByteArray()
 ## Monotonic transient revision for player-visible route quote invalidation.
 ## It is intentionally excluded from world save authority and rebuilt by VisionSolver.
 var vision_revision: int = 0
+var discovered_foreign_country := false
 var explored_arr:           PackedByteArray = PackedByteArray()
 var fog_k_arr:              PackedByteArray = PackedByteArray()
 # 上面三个数组是否已被 VisionSolver 解算过。数组大小不能当这个判据用——

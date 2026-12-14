@@ -1,8 +1,9 @@
 extends Node
 class_name PlayerController
 @warning_ignore_start("unused_private_class_variable")
-const PlayerControllerState = preload("res://scripts/game/player_controller_state.gd")
-var _state := PlayerControllerState.new()
+var _state := preload("res://scripts/game/player_controller_state.gd").new()
+var panel_access := preload("res://scripts/game/country_panel_access.gd").new()
+var clan_guide := preload("res://scripts/game/clan_guide.gd").new()
 
 const NarrativeSession = preload("res://scripts/game/player_narrative_session.gd")
 

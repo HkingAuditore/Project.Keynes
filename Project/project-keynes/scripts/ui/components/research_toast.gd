@@ -64,12 +64,22 @@ func _gui_input(event: InputEvent) -> void:
 func show_research_completed(display_name: String) -> void:
 	if display_name.strip_edges().is_empty():
 		return
+	_show_note("research", "「%s」研究完成" % display_name)
+
+
+func show_section_unlocked(section: String) -> void:
+	var names := {"politics": "政务", "military": "军事", "diplomacy": "外交"}
+	_show_note("section_unlocked", "%s面板已解锁" % names[section], section)
+
+
+func _show_note(kind: String, text: String, section := "") -> void:
 	var now := Time.get_ticks_msec()
 	while _live_count(now) >= MAX_VISIBLE:
 		_dismiss_oldest(now)
 	_entries.append({
-		"kind": "research",
-		"text": "「%s」研究完成" % display_name,
+		"kind": kind,
+		"text": text,
+		"section": section,
 		"start": now,
 		"until": now + DISPLAY_MSEC,
 	})

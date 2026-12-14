@@ -1,0 +1,339 @@
+extends Control
+
+const Lessons = preload("res://scripts/game/clan_lessons.gd")
+const Routes = preload("res://scripts/ui/game_ui/clan_guide_routes.gd")
+const Paper = preload("res://assets/ui/archive_material_v1/archive_frame_v1.tres")
+const PAGE_INSET := 52
+
+var ui: GameUIManager
+var guide
+var card := PanelContainer.new()
+var viewport_page := ScrollContainer.new()
+var page := VBoxContainer.new()
+var bookmark := Button.new()
+var outline := Panel.new()
+var highlight_timer := Timer.new()
+var lesson: Dictionary = {}
+var browsing := false
+var reading := ""
+var hint := false
+var status := ""
+var switched := false
+var _revision := 0
+
+
+func attach(manager: GameUIManager, player: PlayerController, start_cell: int) -> void:
+	ui = manager
+	guide = player.clan_guide
+	guide.bind(player, start_cell)
+	var layer := ui.get_node("UIRoot/ModalLayer")
+	name = "ClanGuideBook"
+	layer.add_child(self)
+	layer.move_child(self, ui._colonization_panel.get_index() + 1)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var border := StyleBoxFlat.new()
+	border.draw_center = false
+	border.set_border_width_all(3)
+	border.set_corner_radius_all(5)
+	border.border_color = Color("e6ad3d")
+	outline.add_theme_stylebox_override("panel", border)
+	outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outline.hide()
+	add_child(outline)
+	highlight_timer.one_shot = true
+	highlight_timer.timeout.connect(outline.hide)
+	add_child(highlight_timer)
+	var paper := StyleBoxTexture.new()
+	paper.texture = Paper
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		paper.set_texture_margin(side, 35)
+		paper.set_content_margin(side, PAGE_INSET)
+	card.add_theme_stylebox_override("panel", paper)
+	add_child(card)
+	viewport_page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card.add_child(viewport_page)
+	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page.add_theme_constant_override("separation", 10)
+	viewport_page.add_child(page)
+	page.minimum_size_changed.connect(_place)
+	add_child(bookmark)
+	_style_button(bookmark)
+	bookmark.pressed.connect(_expand)
+	guide.changed.connect(_update)
+	resized.connect(_place)
+	ui._colonization_panel.visibility_changed.connect(_place)
+	ui._country_panel.visibility_changed.connect(_place)
+	ui._family_founding_dialog.visibility_changed.connect(_place)
+	_update()
+
+
+func _style_button(button: Button) -> void:
+	button.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	button.add_theme_font_size_override("font_size", 14)
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, UITokens.chronicle_button_style(state))
+	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(color, UITokens.ARCHIVE_INK)
+	button.custom_minimum_size.y = 32
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+func _button(parent: Control, text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	_style_button(button)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
+
+
+func _line(text: String, font_size := 15, accent := false) -> void:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_constant_override("line_spacing", 3)
+	label.add_theme_color_override("font_color", UITokens.CHRONICLE_RED if accent else UITokens.ARCHIVE_INK)
+	label.add_theme_font_override("font", UITokens.dossier_font("sans_strong" if accent else "sans"))
+	label.add_theme_font_size_override("font_size", font_size)
+	page.add_child(label)
+
+
+func _row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	page.add_child(row)
+	return row
+
+
+func _place() -> void:
+	if not is_node_ready() or ui == null:
+		return
+	var right := (ui._colonization_panel.visible or ui._country_panel.visible) != switched
+	var width := minf(362.0, size.x - 12)
+	var available := maxf(0, size.y - PAGE_INSET * 2 - 90)
+	viewport_page.custom_minimum_size.y = minf(page.get_combined_minimum_size().y, available)
+	card.custom_minimum_size.x = width
+	card.size = Vector2(width, 0)
+	var y := minf(126.0, maxf(0.0, size.y - card.size.y))
+	var left := clampf(size.x - card.size.x - 858.0, 0.0, 76.0)
+	if ui._country_panel.visible:
+		y = maxf(0, size.y - card.size.y - 68)
+		left = 0
+	card.position = Vector2(size.x - card.size.x if right else left, y)
+	bookmark.reset_size()
+	bookmark.position = Vector2(size.x - bookmark.size.x - 12 if right else left + 20, 132.0)
+
+
+func _expand() -> void:
+	guide.collapsed = false
+	if guide.mode == "off":
+		guide.mode = "welcome"
+	elif guide.mode == "finished":
+		var unseen: Array = guide.events()
+		browsing = unseen.is_empty()
+		reading = "" if browsing else String(unseen[0].id)
+	_update()
+
+
+func _set_mode(mode: String) -> void:
+	guide.mode = mode
+	guide.collapsed = mode in ["finished", "off"]
+	browsing = false
+	reading = ""
+	_update()
+
+
+func _update() -> void:
+	_revision += 1
+	outline.hide()
+	var next: Dictionary = guide.current()
+	if not reading.is_empty():
+		next = Lessons.find_lesson(reading)
+	elif next.is_empty() and not guide.events().is_empty():
+		next = guide.events()[0]
+	if lesson != next:
+		status = ""
+		hint = false
+	viewport_page.scroll_vertical = 0
+	lesson = next
+	bookmark.visible = guide.collapsed or guide.mode == "off"
+	bookmark.text = "氏族纪事" if guide.mode == "off" or guide.events().is_empty() else "氏族纪事 · 新见闻"
+	card.visible = not bookmark.visible
+	for child in page.get_children():
+		page.remove_child(child)
+		child.queue_free()
+	if card.visible:
+		if guide.mode == "welcome":
+			_line("氏族纪事", 21, true)
+			_line("从一座聚落开始，亲手安排族人的生计、营造产业、调整税收，带领家族去新的土地安家。随时可以收起或跳过引导。")
+			var start := _row()
+			_button(start, "开始引导", _set_mode.bind("active"))
+			_button(start, "自由经营", _set_mode.bind("off"))
+		elif browsing:
+			_index()
+		elif lesson.is_empty():
+			_line("自立之时", 21, true)
+			_line("接下来由你决定聚落的发展方向。新面板开放时，随时可从「氏族纪事」查阅对应见闻。")
+			_button(page, "继续经营", _set_mode.bind("finished"))
+			_button(page, "回顾各章", _browse)
+		else:
+			_lesson_page()
+	_place.call_deferred()
+
+
+func _lesson_page() -> void:
+	var id := String(lesson.id)
+	var number := Lessons.MAIN.find(lesson) + 1
+	var progress := "%d / %d" % [number, Lessons.MAIN.size()] if number > 0 else "新见闻"
+	if id == "founding":
+		progress = "待抉择"
+	_line("氏族纪事   ·   %s      %s" % [lesson.chapter, progress], 13, true)
+	_line(lesson.title, 19, true)
+	_line(lesson.hint if hint else lesson.body)
+	var message := String(guide.feedback.get(id, status))
+	if id == "review" and not guide.tax_change.is_empty():
+		message = guide.tax_change
+	if not message.is_empty():
+		_line(message.left(100), 14, true)
+	var actions := _row()
+	_button(actions, lesson.action, _locate)
+	if id not in guide.PRACTICE:
+		_button(actions, "已看懂", _acknowledge)
+	elif not reading.is_empty():
+		_button(actions, "返回目录", _browse)
+	var tools := _row()
+	_button(tools, "正文" if hint else "提示", _toggle_hint)
+	_button(tools, "目录" if guide.events().is_empty() else "见闻", _browse)
+	if reading.is_empty() and id != "founding":
+		_button(tools, "跳过", _skip)
+	_button(tools, "换边", _switch_side)
+	_button(tools, "收起", _collapse)
+	for button: Button in tools.get_children():
+		button.flat = true
+		for state in ["normal", "hover", "pressed", "focus"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color.TRANSPARENT if state == "normal" else Color("e4cda6")
+			style.set_corner_radius_all(4)
+			button.add_theme_stylebox_override(state, style)
+
+
+func _index() -> void:
+	_line("氏族纪事  ·  目录", 19, true)
+	var scroll := ScrollContainer.new()
+	var rows := clampi(floori(size.y * 0.4 / 36), 3, 7)
+	scroll.custom_minimum_size.y = rows * 36 - 4
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page.add_child(scroll)
+	var items := VBoxContainer.new()
+	items.add_theme_constant_override("separation", 4)
+	items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(items)
+	for entry in Lessons.EVENTS + Lessons.MAIN:
+		var id := String(entry.id)
+		var reason: String = ui._player_controller.panel_access.lock_reason(id)
+		var mark: String = "已学" if guide.completed.has(id) else ("略过" if guide.skipped.has(id) else entry.chapter)
+		var button := _button(items, "%s · %s" % [mark, entry.title], _read.bind(id))
+		button.tooltip_text = reason
+		button.disabled = not reason.is_empty()
+	var controls := _row()
+	if guide.mode == "finished":
+		if not guide.events().is_empty():
+			_button(controls, "新见闻", _expand)
+		_button(controls, "收起目录", _collapse)
+	else:
+		_button(controls, "回到进度", _read.bind(""))
+		_button(controls, "结束引导", _set_mode.bind("off"))
+
+
+func _read(id: String) -> void:
+	browsing = false
+	reading = id
+	_update()
+
+
+func _browse() -> void:
+	browsing = true
+	_update()
+
+
+func _collapse() -> void:
+	guide.collapsed = true
+	_update()
+
+
+func _toggle_hint() -> void:
+	hint = not hint
+	_update()
+
+
+func _switch_side() -> void:
+	switched = not switched
+	_place()
+
+
+func _skip() -> void:
+	var id := String(lesson.id)
+	reading = ""
+	if guide.completed.has(id):
+		_update()
+	else:
+		guide.finish(id, true)
+
+
+func _acknowledge() -> void:
+	var id := String(lesson.id)
+	var target := Routes.target(ui, guide, id)
+	if target == null or not target.is_visible_in_tree():
+		status = "先打开对应页面，看看本局的实际情况。"
+		_update()
+		return
+	if id == "production" and guide.built_cell >= 0:
+		var row := Routes.building_row(ui._right_panel, guide)
+		if int(row.get("count_raw", 0)) < 1:
+			status = "等营造完成后再回访。若已拆除，可跳过本节。"
+			_update()
+			return
+	reading = ""
+	if guide.mode == "finished" and not Lessons.EVENTS.has(lesson):
+		browsing = true
+	elif guide.mode == "finished":
+		var remaining: Array = guide.events()
+		remaining.erase(lesson)
+		if remaining.is_empty():
+			guide.collapsed = true
+		else:
+			reading = remaining[0].id
+	guide.finish(id)
+
+
+func _locate() -> void:
+	var id := String(lesson.id)
+	status = Routes.locate(ui, guide, id)
+	_update()
+	var revision := _revision
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if revision != _revision or not card.visible:
+		return
+	var control := Routes.target(ui, guide, id)
+	if control == null or not control.is_visible_in_tree():
+		return
+	if id == "production":
+		var row := Routes.building_row(ui._right_panel, guide)
+		if not row.is_empty():
+			status = "%s · %s" % [row.name, row.status]
+			_update()
+	var rect := control.get_global_rect().intersection(get_global_rect())
+	var parent := control.get_parent_control()
+	while parent != null:
+		if parent.clip_contents:
+			rect = rect.intersection(parent.get_global_rect())
+		parent = parent.get_parent_control()
+	if rect.has_area():
+		outline.global_position = rect.position
+		outline.size = rect.size
+		outline.show()
+		highlight_timer.start(2.5)

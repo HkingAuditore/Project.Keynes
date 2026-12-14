@@ -2,6 +2,24 @@
 
 只在改到对应功能时读本页；通用规则在 [development-guide.md](development-guide.md)。
 
+## 氏族纪事与新手引导
+
+普通战役在 `apply_pending_view` 后挂载 `ClanGuideBook`。`clan_lessons.gd` 定义立族提示、14 节主线和三条面板见闻。`PlayerController.clan_guide` 记录阅读与操作进度。立族候选来自正式待答视图，优先显示，继续使用家族标记和原有候选弹窗。`clan_guide_routes.gd` 仅定位正式面板。阅读需到达对应页面，营造、全国默认调税、派遣和落户以玩家的正式回执推进。税收按请求编号关联后台回执，回访时展示已发布税制的变化。提前完成的操作可以抵扣后续实践。跳过派遣时略去尚无队伍或新地可看的步骤。
+
+`player_view.clan_guide` v1 存储本局引导模式、收起状态、已读和跳过的章节、定位目标、税率对照和待确认请求。旧档默认收起。教程目录按已开放的面板显示见闻，跳过、回顾和自由经营都沿用正式面板权限。任务册留出纸框透明区和内边距，正文按可用宽度换行，超长内容纵向滚动。
+
+派遣以 `expedition_handle` 跟踪，筹备和出发共用同一条记录。筹备取消、目标丢失、返程、迁入已有领土时移除对应队伍。仍有队伍在途时继续等待，最后一支退出后恢复派遣引导。首次成功落户记下目标地块并结束跟踪。
+
+检查 `tests/game/clan_guide_test.gd`、`tests/game/clan_guide_journey_test.gd` 与 `tests/game/game_save_roundtrip_test.gd`。给旅程测试设置绝对路径 `PK_SAVE_DIR`，使用以 `journey-guide-` 开头的专用空目录可执行途中存读档。图形回归可设置 `PK_FAMILY_CAPTURE_DIR` 保存各章截图。
+
+## 国家面板按进程开放
+
+`scripts/game/country_panel_access.gd` 由 PlayerController 持有，记录本局已经开放的界面。玩家本人成功落户无主地的 `CLAIMED` 回执开放政务。筹备、出发、迁入已有领土和返程均不计。已提交科技 `tech.military.war_bands` 开放国家军事、地块军事页及相关入口。后台视野结算发现已探索格由其他国家持有时发布 `discovered_foreign_country`，同一玩家后续视野帧保留该信息，关闭迷雾显示不会伪造探索。
+
+三个入口独立开放。`player_view.country_panel_access` v1 保存本局界面历史，读档静默恢复。缺少该字段的旧档仅在领土数大于一时推定曾开拓，其他两项依据已完成科技和已探索外领恢复。玩家主动打开 `ideology` 按政务检查，后台要求答复的理念候选可以临时进入理念页，结束后收起仍锁定的政务面板。教学和提示开关不授予权限。
+
+检查 `tests/ui/country_panel_access_test.gd`、`tests/ui/vision_solver_test.gd`、`tests/runtime/vision_fog_command_runtime_test.gd` 和 `tests/runtime/military_early_start_test.gd`。
+
 ## 玩家操作反馈
 
 界面按命令结果和已发布的业务状态更新按钮、数字及列表。常规操作成功时收起旧错误，避免用提示条重复报告提交、排队或结算过程。保留二次确认、下一步操作、实际行程状态、失败原因和会影响决策的生效时间。状态判断使用结果码或状态字段，避免匹配显示文字。回归同时检查成功时提示行收起、失败时有具体原因以及连续操作可用。

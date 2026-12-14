@@ -118,6 +118,8 @@ func _start_era_ceremony(old_index: int, new_index: int, buffs: PackedStringArra
 
 
 func set_player_controller(controller) -> void:
+	if _player_controller is PlayerController and _player_controller.panel_access.changed.is_connected(sync_panel_access):
+		_player_controller.panel_access.changed.disconnect(sync_panel_access)
 	if _player_controller != null and _player_controller.has_signal("command_completed"):
 		var old_audio := Callable(self, "_on_player_command_completed_audio")
 		if _player_controller.command_completed.is_connected(old_audio):
@@ -132,6 +134,9 @@ func set_player_controller(controller) -> void:
 			_player_controller.command_settled.disconnect(old_settled)
 	_disconnect_era_advancement_signals()
 	_player_controller = controller
+	if controller is PlayerController:
+		controller.panel_access.changed.connect(sync_panel_access)
+	sync_panel_access()
 	if _pause_menu != null:
 		_pause_menu.event_pause_reader = Callable(controller.narrative_service(), "event_pause_mask") \
 			if controller != null and controller.has_method("narrative_service") else Callable()
@@ -155,6 +160,13 @@ func set_player_controller(controller) -> void:
 		var settled := Callable(self, "_on_player_command_settled")
 		if not _player_controller.command_settled.is_connected(settled):
 			_player_controller.command_settled.connect(settled)
+
+
+func sync_panel_access(unlocked: Array = []) -> void:
+	_country_component.sync_panel_access(self)
+	if _research_toast != null:
+		for section in unlocked:
+			_research_toast.show_section_unlocked(section)
 
 
 func _connect_era_advancement_signals() -> void:

@@ -39,6 +39,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		var snap := military.country_snapshot(handle)
 		var net: Dictionary = snap.supply_network
 		var has_war_bands: bool = war_bands >= 0 and country.has_completed_technology(handle, war_bands)
+		if day <= 2:
+			_expect("D%d panel follows published war bands research" % day,
+				player.panel_access.lock_reason("military").is_empty() == has_war_bands)
 		_expect("D%d war_bands gate and zero barracks or network" % day, snap.published_day == day
 			and war_bands >= 0 and has_war_bands == (day >= 2)
 			and snap.barracks.is_empty() and not snap.post_count and snap.training.is_empty()
