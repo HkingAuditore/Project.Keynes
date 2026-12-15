@@ -57,7 +57,8 @@ param(
     [switch]$RegisterAutostart,
     [switch]$UnregisterAutostart,
     [switch]$NoProbe,
-    [switch]$Foreground
+    [switch]$Foreground,
+    [string]$PrintWebConfig = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -111,6 +112,87 @@ function Invoke-Native {
 # IP site and a domain site, and updating only one of them leaves "new package on
 # the IP, old package on the domain" - the exact split its README warns about. So
 # every virtual directory ending in /<AppName> is returned, not just the first.
+function Get-IisAppCmd {
+    $appcmd = $env:PK_IIS_APPCMD
+    if (-not $appcmd) { $appcmd = Join-Path $env:windir 'system32\inetsrv\appcmd.exe' }
+    return $appcmd
+}
+
+function Test-IisUrlRewrite {
+    $appcmd = Get-IisAppCmd
+    if (Test-Path -LiteralPath $appcmd) {
+        $mods = Invoke-Native $appcmd @('list', 'module')
+        if ($mods.Code -eq 0) {
+            foreach ($line in $mods.Output) {
+                if ($line -match 'RewriteModule') { return $true }
+            }
+            return $false
+        }
+    }
+    $dll = Join-Path $env:windir 'system32\inetsrv\rewrite.dll'
+    return (Test-Path -LiteralPath $dll)
+}
+
+# Configure server-level IIS static compression once via appcmd.exe (SYSTEM).
+# Putting <httpCompression> inside a site web.config causes HTTP 500.19 when
+# locked at server level; configuring applicationHost.config directly avoids
+# that and enables first-hit gzip compression for .wasm/.pck/.js/.json.
+function Ensure-IisStaticCompression {
+    $appcmd = Get-IisAppCmd
+    if (-not (Test-Path -LiteralPath $appcmd)) {
+        return [pscustomobject]@{ ok = $false; detail = 'appcmd not found' }
+    }
+    $mimes = @(
+        'application/wasm',
+        'application/octet-stream',
+        'text/javascript',
+        'application/javascript',
+        'application/json',
+        'application/manifest+json'
+    )
+    $added = 0
+    $failed = 0
+    $existing = Invoke-Native $appcmd @('list', 'config', '-section:system.webServer/httpCompression')
+    $existingText = ($existing.Output -join "`n")
+    foreach ($mime in $mimes) {
+        $escaped = [regex]::Escape($mime)
+        if ($existingText -match ('mimeType="' + $escaped + '"\s+enabled="true"')) {
+            continue
+        }
+        $setExisting = Invoke-Native $appcmd @('set', 'config', '-section:system.webServer/httpCompression',
+            ("/staticTypes.[mimeType='{0}'].enabled:True" -f $mime), '/commit:apphost')
+        if ($setExisting.Code -eq 0) {
+            $added++
+            continue
+        }
+        $addNew = Invoke-Native $appcmd @('set', 'config', '-section:system.webServer/httpCompression',
+            ("/+staticTypes.[mimeType='{0}',enabled='True']" -f $mime), '/commit:apphost')
+        if ($addNew.Code -eq 0) {
+            $added++
+        } else {
+            $failed++
+            Write-Log ("iis staticTypes add failed for {0}: {1}" -f $mime, ($addNew.Output -join ' ')) 'WARN'
+        }
+    }
+    # Ignore hit frequency so cold first-time visitors get compressed responses immediately.
+    $tuning = @(
+        @('set', 'config', '-section:system.webServer/httpCompression', '/staticCompressionIgnoreHitFrequency:True', '/commit:apphost'),
+        @('set', 'config', '-section:system.webServer/httpCompression', '/maxDiskSpaceUsage:1024', '/commit:apphost'),
+        @('set', 'config', '-section:system.webServer/httpCompression', '/minFileSizeForComp:1024', '/commit:apphost'),
+        @('set', 'config', '-section:system.webServer/urlCompression', '/doStaticCompression:True', '/commit:apphost')
+    )
+    foreach ($cmdArgs in $tuning) {
+        $res = Invoke-Native $appcmd $cmdArgs
+        if ($res.Code -ne 0) {
+            Write-Log ("iis compression tuning skipped ({0}): {1}" -f ($cmdArgs -join ' '), ($res.Output -join ' ')) 'WARN'
+        }
+    }
+    $ok = ($failed -eq 0)
+    $detail = ('configured (updated={0}, failed={1})' -f $added, $failed)
+    Write-Log ("iis static compression: {0}" -f $detail)
+    return [pscustomobject]@{ ok = $ok; detail = $detail }
+}
+
 function Resolve-TargetRoots {
     if ($TargetRoot) {
         $single = $TargetRoot.TrimEnd('\')
@@ -123,8 +205,7 @@ function Resolve-TargetRoots {
             HasHttps  = $false
         })
     }
-    $appcmd = $env:PK_IIS_APPCMD
-    if (-not $appcmd) { $appcmd = Join-Path $env:windir 'system32\inetsrv\appcmd.exe' }
+    $appcmd = Get-IisAppCmd
     if (-not (Test-Path -LiteralPath $appcmd)) {
         throw "IIS appcmd.exe not found: $appcmd (is IIS installed?)"
     }
@@ -217,7 +298,124 @@ function Resolve-TargetRoot {
 }
 
 # ------------------------------------------------------------ site update ----
-$WebConfigTemplate = @'
+function Get-IisWebConfig {
+    param([bool]$EnableRewriteSidecars = $false)
+
+    $extraMimes = ''
+    $rewriteBlock = ''
+    if ($EnableRewriteSidecars) {
+        $extraMimes = @'
+
+      <remove fileExtension=".br" />
+      <mimeMap fileExtension=".br" mimeType="application/x-brotli" />
+      <remove fileExtension=".gz" />
+      <mimeMap fileExtension=".gz" mimeType="application/x-gzip" />
+'@
+        $rewriteBlock = @'
+
+    <rewrite>
+      <rules>
+        <rule name="PK Serve Precompressed Brotli" stopProcessing="true">
+          <match url="^(.*\.(?:wasm|pck|js|mjs|json|html|css|svg|webmanifest|bank))$" ignoreCase="true" />
+          <conditions>
+            <add input="{HTTP_ACCEPT_ENCODING}" pattern="\bbr\b" />
+            <add input="{REQUEST_FILENAME}.br" matchType="IsFile" />
+          </conditions>
+          <action type="Rewrite" url="{R:1}.br" />
+        </rule>
+        <rule name="PK Serve Precompressed Gzip" stopProcessing="true">
+          <match url="^(.*\.(?:wasm|pck|js|mjs|json|html|css|svg|webmanifest|bank))$" ignoreCase="true" />
+          <conditions>
+            <add input="{HTTP_ACCEPT_ENCODING}" pattern="\bgzip\b" />
+            <add input="{REQUEST_FILENAME}.gz" matchType="IsFile" />
+          </conditions>
+          <action type="Rewrite" url="{R:1}.gz" />
+        </rule>
+      </rules>
+      <outboundRules>
+        <rule name="PK Brotli Content-Encoding">
+          <match serverVariable="RESPONSE_Content_Encoding" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.br(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="br" />
+        </rule>
+        <rule name="PK Gzip Content-Encoding">
+          <match serverVariable="RESPONSE_Content_Encoding" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.gz(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="gzip" />
+        </rule>
+        <rule name="PK Sidecar Vary Accept-Encoding">
+          <match serverVariable="RESPONSE_Vary" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.(?:br|gz)(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="Accept-Encoding" />
+        </rule>
+        <rule name="PK Sidecar MIME wasm">
+          <match serverVariable="RESPONSE_Content_Type" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.wasm\.(?:br|gz)(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="application/wasm" />
+        </rule>
+        <rule name="PK Sidecar MIME pck">
+          <match serverVariable="RESPONSE_Content_Type" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.(?:pck|bank)\.(?:br|gz)(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="application/octet-stream" />
+        </rule>
+        <rule name="PK Sidecar MIME js">
+          <match serverVariable="RESPONSE_Content_Type" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.(?:js|mjs)\.(?:br|gz)(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="text/javascript; charset=utf-8" />
+        </rule>
+        <rule name="PK Sidecar MIME json">
+          <match serverVariable="RESPONSE_Content_Type" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.json\.(?:br|gz)(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="application/json; charset=utf-8" />
+        </rule>
+        <rule name="PK Sidecar MIME html">
+          <match serverVariable="RESPONSE_Content_Type" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.html\.(?:br|gz)(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="text/html; charset=utf-8" />
+        </rule>
+        <rule name="PK Sidecar MIME css">
+          <match serverVariable="RESPONSE_Content_Type" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.css\.(?:br|gz)(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="text/css; charset=utf-8" />
+        </rule>
+        <rule name="PK Sidecar MIME svg">
+          <match serverVariable="RESPONSE_Content_Type" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.svg\.(?:br|gz)(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="image/svg+xml" />
+        </rule>
+        <rule name="PK Sidecar MIME webmanifest">
+          <match serverVariable="RESPONSE_Content_Type" pattern=".*" />
+          <conditions>
+            <add input="{REQUEST_URI}" pattern="\.webmanifest\.(?:br|gz)(\?|$)" ignoreCase="true" />
+          </conditions>
+          <action type="Rewrite" value="application/manifest+json; charset=utf-8" />
+        </rule>
+      </outboundRules>
+    </rewrite>
+'@
+    }
+
+    return @"
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
   <system.webServer>
@@ -235,10 +433,82 @@ $WebConfigTemplate = @'
       <mimeMap fileExtension=".pck" mimeType="application/octet-stream" />
       <remove fileExtension=".worklet.js" />
       <mimeMap fileExtension=".worklet.js" mimeType="text/javascript" />
-    </staticContent>
+      <remove fileExtension=".json" />
+      <mimeMap fileExtension=".json" mimeType="application/json" />
+      <remove fileExtension=".webmanifest" />
+      <mimeMap fileExtension=".webmanifest" mimeType="application/manifest+json" />
+      <remove fileExtension=".bank" />
+      <mimeMap fileExtension=".bank" mimeType="application/octet-stream" />$extraMimes
+    </staticContent>$rewriteBlock
   </system.webServer>
+  <location path="ProjectKeynes.html">
+    <system.webServer>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="no-cache" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="index.html">
+    <system.webServer>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="no-cache" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="manifest.json">
+    <system.webServer>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="no-cache" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="ProjectKeynes.service.worker.js">
+    <system.webServer>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="no-cache" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="world_visuals.pck">
+    <system.webServer>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="public, max-age=31536000, immutable" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="pk_desktop.json">
+    <system.webServer>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="public, max-age=31536000, immutable" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
+  <location path="pk_mobile.json">
+    <system.webServer>
+      <httpProtocol>
+        <customHeaders>
+          <add name="Cache-Control" value="public, max-age=31536000, immutable" />
+        </customHeaders>
+      </httpProtocol>
+    </system.webServer>
+  </location>
 </configuration>
-'@
+"@
+}
+
+$WebConfigTemplate = Get-IisWebConfig -EnableRewriteSidecars $false
 
 $IndexHtmlTemplate = @'
 <!DOCTYPE html>
@@ -385,7 +655,7 @@ function Enable-IisApplication {
 # to <target>.bak-<stamp> so a rollback is one rename away; if the second rename
 # fails the original name is restored.
 function Update-OneSite {
-    param([pscustomobject]$TargetInfo, [string]$StagingDir, [string]$Stamp)
+    param([pscustomobject]$TargetInfo, [string]$StagingDir, [string]$Stamp, [bool]$RewriteSidecars = $false)
 
     $target = $TargetInfo.Target
     $parent = Split-Path -Parent $target
@@ -431,6 +701,12 @@ function Update-OneSite {
             $probe = Invoke-SiteProbe -Url $TargetInfo.ProbeUrl -HostHeader $TargetInfo.ProbeHost
         }
     }
+    if ($probe.Code -eq 500 -and $RewriteSidecars) {
+        Write-Log 'probe still returned 500 with rewrite sidecar rules - falling back to base web.config' 'WARN'
+        Write-TextFile -Path (Join-Path $target 'web.config') -Text (Get-IisWebConfig -EnableRewriteSidecars $false)
+        Start-Sleep -Seconds 1
+        $probe = Invoke-SiteProbe -Url $TargetInfo.ProbeUrl -HostHeader $TargetInfo.ProbeHost
+    }
 
     $files = @(Get-ChildItem -LiteralPath $target -Recurse -File)
     $bytes = ($files | Measure-Object -Property Length -Sum).Sum
@@ -470,7 +746,14 @@ function Update-Sites {
         if ($html.Count -eq 0 -or $pck.Count -eq 0) {
             throw ("package rejected: it has {0} html and {1} pck file(s); a Godot web export has both" -f $html.Count, $pck.Count)
         }
-        Write-TextFile -Path (Join-Path $staging 'web.config') -Text $WebConfigTemplate
+        $compResult = Ensure-IisStaticCompression
+        $hasSidecars = (@(Get-ChildItem -LiteralPath $staging -Filter '*.br' -File).Count -gt 0) -or
+                       (@(Get-ChildItem -LiteralPath $staging -Filter '*.gz' -File).Count -gt 0)
+        $hasUrlRewrite = Test-IisUrlRewrite
+        $useRewriteSidecars = ($hasSidecars -and $hasUrlRewrite)
+        Write-Log ("web.config mode: sidecars={0} url_rewrite={1} rewrite_rules={2} iis_static_comp={3}" -f `
+            $hasSidecars, $hasUrlRewrite, $useRewriteSidecars, $compResult.detail)
+        Write-TextFile -Path (Join-Path $staging 'web.config') -Text (Get-IisWebConfig -EnableRewriteSidecars $useRewriteSidecars)
         Write-TextFile -Path (Join-Path $staging 'index.html') -Text $IndexHtmlTemplate
         Write-TextFile -Path (Join-Path $staging 'check.html') -Text $CheckHtmlTemplate
 
@@ -484,7 +767,7 @@ function Update-Sites {
         $failed = $null
         foreach ($t in $targets) {
             try {
-                $results += Update-OneSite -TargetInfo $t -StagingDir $staging -Stamp $stamp
+                $results += Update-OneSite -TargetInfo $t -StagingDir $staging -Stamp $stamp -RewriteSidecars $useRewriteSidecars
             } catch {
                 $failed = $_
                 Write-Log ("update failed for {0}: {1}" -f $t.Target, $_.Exception.Message) 'ERROR'
@@ -749,14 +1032,15 @@ function Handle-Client {
                 $targetText = 'unresolved: ' + $_.Exception.Message
             }
             $payload = [pscustomobject]@{
-                ok        = $true
-                version   = 2
-                app       = $AppName
-                target    = $targetText
-                targets   = $targetInfo
-                max_bytes = $MaxBytes
-                time      = (Get-Date -Format 'o')
-                ps        = $PSVersionTable.PSVersion.ToString()
+                ok          = $true
+                version     = 3
+                app         = $AppName
+                target      = $targetText
+                targets     = $targetInfo
+                max_bytes   = $MaxBytes
+                url_rewrite = (Test-IisUrlRewrite)
+                time        = (Get-Date -Format 'o')
+                ps          = $PSVersionTable.PSVersion.ToString()
             }
             $json = $payload | ConvertTo-Json -Compress -Depth 6
         } elseif ($method -eq 'POST' -and $path -eq '/upload/begin') {
@@ -923,6 +1207,8 @@ function Install-Receiver {
     }
 
     Ensure-FirewallRule
+    $compInstall = Ensure-IisStaticCompression
+    Write-Host ("    iis comp  : {0} (url_rewrite={1})" -f $compInstall.detail, (Test-IisUrlRewrite)) -ForegroundColor Cyan
 
     if (-not $installed) {
         Write-Host ''
@@ -973,6 +1259,8 @@ function Install-Receiver {
 function Start-HiddenReceiver {
     [void](Save-Token)
     Ensure-FirewallRule
+    $compInstall = Ensure-IisStaticCompression
+    Write-Host ("    iis comp  : {0} (url_rewrite={1})" -f $compInstall.detail, (Test-IisUrlRewrite)) -ForegroundColor Cyan
     $pidPath = Join-Path $StateDir 'receiver.pid'
     if (Test-Path -LiteralPath $pidPath) {
         $old = (Get-Content -LiteralPath $pidPath -Raw).Trim()
@@ -1022,6 +1310,8 @@ function Set-Autostart {
     # Runs at logon of any user, not at boot.
     [void](Save-Token)
     Ensure-FirewallRule
+    $compInstall = Ensure-IisStaticCompression
+    Write-Host ("    iis comp  : {0} (url_rewrite={1})" -f $compInstall.detail, (Test-IisUrlRewrite)) -ForegroundColor Cyan
     $key = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
     $value = 'powershell.exe ' + (Get-ChildArguments)
     New-ItemProperty -Path $key -Name $TaskName -Value $value -PropertyType String -Force | Out-Null
@@ -1148,6 +1438,11 @@ if (-not $script:Token) {
     if (Test-Path -LiteralPath $maybe) { $script:Token = (Get-Content -LiteralPath $maybe -Raw).Trim() }
 }
 
+if ($PrintWebConfig) {
+    if ($PrintWebConfig -eq 'base') { Write-Output (Get-IisWebConfig -EnableRewriteSidecars $false); exit 0 }
+    if ($PrintWebConfig -eq 'rewrite') { Write-Output (Get-IisWebConfig -EnableRewriteSidecars $true); exit 0 }
+    throw ("invalid -PrintWebConfig value '{0}' (expected 'base' or 'rewrite')" -f $PrintWebConfig)
+}
 if ($Uninstall) { Uninstall-Receiver; exit 0 }
 if ($Status) { Show-Status; exit 0 }
 if ($Diagnose) { exit (Show-Diagnostics) }

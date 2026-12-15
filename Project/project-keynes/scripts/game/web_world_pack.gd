@@ -7,7 +7,6 @@ const TARGET := "/tmp/world_visuals.pck"
 var mounted := true
 var _digest := ""
 var _bridge: Object
-var _attempted := false
 
 
 func begin() -> void:
@@ -28,7 +27,7 @@ func _fetch() -> void:
     window.pkVisualStatus = 'loading';
     (async () => {
         const url = 'world_visuals.pck?v=' + expected + (window.pkVisualRetry ? '&retry=' + Date.now() : '');
-        const response = await fetch(url, {cache:'no-cache', signal:AbortSignal.timeout(120000)});
+        const response = await fetch(url, {cache: window.pkVisualRetry ? 'reload' : 'default', signal:AbortSignal.timeout(120000)});
         if (!response.ok) throw Error('HTTP ' + response.status);
         const data = await response.arrayBuffer();
         const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
@@ -47,9 +46,8 @@ func ensure(frames, still_current: Callable) -> bool:
 	if _bridge == null:
 		return false
 	var window: Object = _bridge.get_interface("window")
-	if _attempted and window.pkVisualStatus == "failed":
+	if window.pkVisualStatus == "failed":
 		_fetch()
-	_attempted = true
 	while window.pkVisualStatus == "loading":
 		await frames.next_frame()
 		if frames.canceled or not still_current.call():

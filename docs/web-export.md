@@ -1,5 +1,22 @@
 # Web 导出（Project.Keynes → 浏览器）
 
+## 2026-12-15：Web 首屏、压缩传输、全量预链接与多线程地图烘焙默认启用
+
+为彻底解决 Web 版首次冷加载过长问题，`scripts/Build-Web.cmd` 与 Web 运行时现已默认启用完整加速链路（所有选项均保留显式关闭开关用于对照）：
+
+| 项 | 默认值 | 关闭/覆盖开关 | 作用 |
+| --- | --- | --- | --- |
+| 资源分包 (`tools/web_world_pack.py`) | **开** | `PK_WEB_SPLIT_WORLD=0` | 将 57 个仅世界期使用的美术资源拆入 `world_visuals.pck`，首包 `ProjectKeynes.pck` 降至 29.57 MB（Brotli 20.52 MB） |
+| 浏览器前置菜单 (`tools/web_front_menu.py`) | **开** | `PK_WEB_FRONT_MENU=0` | `ProjectKeynes.html.br`（120 KB）加载后 ~0.55 s 即渲染可交互首屏菜单，不再黑屏等引擎 |
+| 直读主包 (`--direct-pack`) | **开** | `PK_WEB_DIRECT_PACK=0` | 字节流直写主包私有缓冲；兼容 `PK_WEB_SHARE_PACK_READS=1` 互斥覆盖 |
+| 全量着色器预链接 (`tools/web_prelink.py`) | **开** | `PK_WEB_SKIP_PRELINK=1` / `PK_WEB_PRELINK_DIR` | 默认使用仓库内 `tools/web/prelink/pk_{desktop,mobile}.json`（桌面 28 组 / 移动端 19 组，Brotli 仅 107 / 79 KB），由 ANGLE 多核并行预编，消除 14–18 s 串行链接卡顿 |
+| WASM SIMD128 (`wasm_simd`) | **开** | `PK_WEB_WASM_SIMD=no` | 启用 `-msimd128` 加速原生 WASM 计算 |
+| 首屏关键资源并行预加载 (`tools/patch_web_shell.py`) | **开** | 自动幂等 | 注入 `<link rel="preload" as="fetch" crossorigin>`，消除 `wasm → side.wasm → libdots_ext → pck` 串行下载瀑布 |
+| Web 确定性多线程地图烘焙 (`gdext/src/bake_parallel.h`) | **开** | — | 在 `LoadingQueue` 后台线程内对行独立的地形/地平线/表面/细节烘焙扇出最多 5 核（不阻塞浏览器主线程，输出逐位等价），同时 Web 下 `terrain_detail` 与 `horizon` 直接按表面目标分辨率 `1024×606` 烘焙 |
+| 场景主线程分片加载与单次着色器初始化 | **开** | — | `loading_resource_request.gd` 在 Web 主线程分片读取（避免 pthread MEMFS 代理风暴），`game_flow_service.gd` 将预烘目录读取与 `world_visuals.pck` 下载重叠，`renderer_scene_services.gd` / `fog_of_war_layer.gd` 预填档位避免首次进图二次重编 |
+
+同机 Edge CDP 实测结果与回归证据见 [`docs/architecture/feature-status.md`](./architecture/feature-status.md#web-加载全链路彻底优化2026-12-15)。
+
 ## 2026-11-26：PC-Web 默认对齐桌面高画质与原生 HiDPI（更新自 2026-10-31）
 
 Web 端现按 `DCFeatureFlags.is_mobile_web()` 区分 **PC 浏览器（PC-Web）** 与 **移动浏览器**：

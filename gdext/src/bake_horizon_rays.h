@@ -28,7 +28,7 @@ class HorizonRays {
     }
 
 public:
-    struct Sample { int offset; double distance; };
+    struct Sample { int offset; double distance; double scale_over_dist; };
     struct Row {
         int begin[8], end[8];
         std::vector<Sample> samples;
@@ -61,7 +61,7 @@ public:
         }
     }
 
-    void prepare_row(Row &row, int y, int h) const {
+    void prepare_row(Row &row, int y, int h, double height_world_scale = 1.0) const {
         row.samples.resize(steps_.size());
         for (int d = 0; d < 8; ++d) {
             int i = start_[d];
@@ -71,7 +71,9 @@ public:
                 if (sy < 0 || sy >= h) break;
                 const double oy = std::abs(double(sy - y)) * ty_;
                 // Wrapped rays travel the full distance even across the seam.
-                row.samples[i] = {sy * width_, (wrap_ ? steps_[i].dx_sq : 0.0) + oy * oy};
+                const double dist_sq = (wrap_ ? steps_[i].dx_sq : 0.0) + oy * oy;
+                const double sod = (wrap_ && dist_sq > 1e-12) ? (height_world_scale / std::sqrt(dist_sq)) : 0.0;
+                row.samples[i] = {sy * width_, dist_sq, sod};
             }
             row.end[d] = i;
         }

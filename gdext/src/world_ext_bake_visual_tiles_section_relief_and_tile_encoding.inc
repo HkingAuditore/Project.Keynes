@@ -61,7 +61,7 @@
     };
     mark("relief_setup");
     if (!canal_refresh_only) {
-        pk::parallel_for_range("pk_bake_visual_tile_relief", RH, bake_row_tasks(RH),
+        pk::parallel_for_bake_rows("pk_bake_visual_tile_relief", RH, bake_row_tasks(RH),
                 /*seq_threshold=*/8, relief_rows);
     }
     mark("relief");
@@ -76,13 +76,15 @@
                 const int di = y * W + x;
                 const double wx = origin_x + (double(x) + 0.5) * step_x;
                 const double h = std::max(0.0, std::min(1.0, double(HW[si])));
-                const int h16 = std::max(0, std::min(65535, int(std::round(h * 65535.0))));
-                const double f = std::max(0.0, std::min(1.0, double(FLOW_W[si])));
-                HD[di * 4] = uint8_t((h16 >> 8) & 0xFF);
-                HD[di * 4 + 1] = uint8_t(h16 & 0xFF);
-                HD[di * 4 + 2] = uint8_t(std::round(f * 255.0));
-                HD[di * 4 + 3] = uint8_t(std::round(std::max(0.0,
-                    std::min(1.0, double(CANAL_W[si]))) * 255.0));
+                if (HD != nullptr) {
+                    const int h16 = std::max(0, std::min(65535, int(std::round(h * 65535.0))));
+                    const double f = std::max(0.0, std::min(1.0, double(FLOW_W[si])));
+                    HD[di * 4] = uint8_t((h16 >> 8) & 0xFF);
+                    HD[di * 4 + 1] = uint8_t(h16 & 0xFF);
+                    HD[di * 4 + 2] = uint8_t(std::round(f * 255.0));
+                    HD[di * 4 + 3] = uint8_t(std::round(std::max(0.0,
+                        std::min(1.0, double(CANAL_W[si]))) * 255.0));
+                }
 
                 const double sx = (double(HW[wy_i * WW + wx_i + normal_radius_x]) -
                         double(HW[wy_i * WW + wx_i - normal_radius_x])) * normal_gain_x;
@@ -163,10 +165,12 @@
                     }
                 }
                 const float inv_ct = 255.0f / std::max(c_total, 0.001f);
-                MD[di * 4] = BIOME_W[si];
-                MD[di * 4 + 1] = ci >= 0 && ci < 0xFFFF ? uint8_t(ci & 0xFF) : 0xFF;
-                MD[di * 4 + 2] = ci >= 0 && ci < 0xFFFF ? uint8_t((ci >> 8) & 0xFF) : 0xFF;
-                MD[di * 4 + 3] = (LF != nullptr && ci >= 0 && ci < landform.size()) ? LF[ci] : 0;
+                if (MD != nullptr) {
+                    MD[di * 4] = BIOME_W[si];
+                    MD[di * 4 + 1] = ci >= 0 && ci < 0xFFFF ? uint8_t(ci & 0xFF) : 0xFF;
+                    MD[di * 4 + 2] = ci >= 0 && ci < 0xFFFF ? uint8_t((ci >> 8) & 0xFF) : 0xFF;
+                    MD[di * 4 + 3] = (LF != nullptr && ci >= 0 && ci < landform.size()) ? LF[ci] : 0;
+                }
 
                 double depth = 0.0;
                 if (CS != nullptr && ci >= 0 && ci < n_cells && CS[ci] > 1e-4f) {
@@ -180,8 +184,10 @@
                 WD[di * 4 + 1] = uint8_t(std::lround(c_lake * inv_ct));
                 WD[di * 4 + 2] = uint8_t(std::lround(c_reef * inv_ct));
                 WD[di * 4 + 3] = uint8_t(std::lround(c_kelp * inv_ct));
-                const double dn = std::max(-1.0, std::min(1.0, detail_periodic(wx, wy)));
-                DD[di] = uint8_t(std::round((dn * 0.5 + 0.5) * 255.0));
+                if (DD != nullptr) {
+                    const double dn = std::max(-1.0, std::min(1.0, detail_periodic(x, wx, wy)));
+                    DD[di] = uint8_t(std::round((dn * 0.5 + 0.5) * 255.0));
+                }
                 ED[di * 2] = EW[si * 2];
                 ED[di * 2 + 1] = EW[si * 2 + 1];
                 // [cell-field warp 2026-11-18] warp 场与 edge_* 同一 halo 工作栅格，逐 texel 直搬
@@ -197,7 +203,7 @@
             }
         }
     };
-    pk::parallel_for_range("pk_bake_visual_tile_encode", H, bake_row_tasks(H),
+    pk::parallel_for_bake_rows("pk_bake_visual_tile_encode", H, bake_row_tasks(H),
             /*seq_threshold=*/8, encode_rows);
     mark("encode");
 

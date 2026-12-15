@@ -143,13 +143,31 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     dem_ridge->set_fractal_gain(float(DEM_RIDGE_GAIN));
     dem_ridge->set_fractal_lacunarity(2.0f);
     FastNoiseLite *NRG = dem_ridge.ptr();
-    // 经线环绕：映射到圆柱面取 3D 噪声，接缝两侧连续且不需要混合带。
-    auto dem_ridge_at = [&](double x, double y) -> double {
+    // 经线环绕：映射到圆柱面取 3D 噪声，按列预计算 cos/sin 避免内循环重复三角函数。
+    const double ridge_e = dem_min_wavelength * 0.25;
+    std::vector<double> ridge_cx0, ridge_cy0, ridge_cx1, ridge_cy1;
+    if (dem_ridge_octaves > 0 && wrap_period_x > 0.0001) {
+        const double inv_period = 6.283185307179586 / wrap_period_x;
+        const double radius = wrap_period_x / 6.283185307179586;
+        const double step_x_pre = size_x / double(W);
+        ridge_cx0.resize(size_t(W)); ridge_cy0.resize(size_t(W));
+        ridge_cx1.resize(size_t(W)); ridge_cy1.resize(size_t(W));
+        for (int x = 0; x < W; ++x) {
+            const double wx0 = origin_x + (double(x) + 0.5) * step_x_pre;
+            const double p0 = wx0 * inv_period;
+            const double p1 = (wx0 + ridge_e) * inv_period;
+            ridge_cx0[size_t(x)] = std::cos(p0) * radius;
+            ridge_cy0[size_t(x)] = std::sin(p0) * radius;
+            ridge_cx1[size_t(x)] = std::cos(p1) * radius;
+            ridge_cy1[size_t(x)] = std::sin(p1) * radius;
+        }
+    }
+    auto dem_ridge_col = [&](int col, bool shifted, double x, double y) -> double {
         if (dem_ridge_octaves <= 0) return 0.0;
         if (wrap_period_x <= 0.0001) return double(NRG->get_noise_2d(x, y));
-        const double phase = x / wrap_period_x * 6.283185307179586;
-        const double radius = wrap_period_x / 6.283185307179586;
-        return double(NRG->get_noise_3d(std::cos(phase) * radius, std::sin(phase) * radius, y));
+        const double cx = shifted ? ridge_cx1[size_t(col)] : ridge_cx0[size_t(col)];
+        const double cy = shifted ? ridge_cy1[size_t(col)] : ridge_cy0[size_t(col)];
+        return double(NRG->get_noise_3d(cx, cy, y));
     };
 
     // ── 数学原语（逐一对齐 map_baker.gd / hex_utils.gd）──
@@ -434,15 +452,14 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
                         const double ridge_amp = DEM_RIDGE_AMP_PER_RELIEF * relief_c * gate;
                         double ridge_off = 0.0, rgx = 0.0, rgy = 0.0;
                         if (ridge_amp > 0.0 && dem_ridge_octaves > 0) {
-                            const double e = dem_min_wavelength * 0.25;
-                            auto crest_at = [&](double x, double y) {
-                                const double u = std::clamp((dem_ridge_at(x, y) + 1.0) * 0.5, 0.0, 1.0);
+                            auto crest_at = [&](bool shifted, double x_pos, double y_pos) {
+                                const double u = std::clamp((dem_ridge_col(x, shifted, x_pos, y_pos) + 1.0) * 0.5, 0.0, 1.0);
                                 return (std::pow(u, DEM_RIDGE_CREST_EXP) - 0.40) * 2.0;
                             };
-                            const double r0 = crest_at(wx_base, wy_base);
+                            const double r0 = crest_at(false, wx_base, wy_base);
                             ridge_off = r0 * ridge_amp;
-                            rgx = (crest_at(wx_base + e, wy_base) - r0) / e * ridge_amp;
-                            rgy = (crest_at(wx_base, wy_base + e) - r0) / e * ridge_amp;
+                            rgx = (crest_at(true, wx_base + ridge_e, wy_base) - r0) / ridge_e * ridge_amp;
+                            rgy = (crest_at(false, wx_base, wy_base + ridge_e) - r0) / ridge_e * ridge_amp;
                         }
                         pk_dem::LandformParams lp = dem_params;
                         lp.gain = DEM_GAIN_WET + (DEM_GAIN_DRY - DEM_GAIN_WET) * (1.0 - moist_blend);
@@ -523,7 +540,12 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
             WCLAMP_ROW[y] = row_clamp;
         }
     };
-    pk::parallel_for_range("pk_bake_terrain_index", H, bake_row_tasks(H),
+    // Pre-initialize godot-cpp static MethodBindPtrs before worker fan-out.
+    (void)NW_LO->get_noise_2d(0.0f, 0.0f);
+    if (dem_ridge_octaves > 0 && wrap_period_x > 0.0001) {
+        (void)NRG->get_noise_3d(0.0f, 0.0f, 0.0f);
+    }
+    pk::parallel_for_bake_rows("pk_bake_terrain_index", H, bake_row_tasks(H),
             /*seq_threshold=*/8, run_rows);
 
     // [cell-field warp 2026-11-18] warp clamp 计数汇总：并行区内每行只写自己的槽，这里串行

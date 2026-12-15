@@ -8,7 +8,7 @@ class WebFrontMenuTests(unittest.TestCase):
     def test_menu_before_engine_and_cache_identity(self):
         html = '<body><div id="status"></div><script src="ProjectKeynes.js"></script>'
         html += "function displayFailureNotice(err) { } setStatusMode('hidden');</body>"
-        worker = "const CACHE_VERSION = '12345678';"
+        worker = "const CACHE_VERSION = '1797301793|30241841';"
         a, b = front.patch(html, worker, '<div id="pk-front">A</div>')
         self.assertLess(a.index('id="pk-front"'), a.index('src="ProjectKeynes.js"'))
         self.assertNotEqual(worker, b)
@@ -18,9 +18,9 @@ class WebFrontMenuTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 front.patch(h, w, 'C')
 
-    def test_build_is_opt_in_before_manifest(self):
+    def test_build_defaults_on_with_opt_out_before_manifest(self):
         build = (Path(front.__file__).parents[1] / 'scripts/Build-Web.cmd').read_text('utf8')
-        self.assertIn('if "%PK_WEB_FRONT_MENU%"=="1"', build)
+        self.assertIn('if /i not "%PK_WEB_FRONT_MENU%"=="0"', build)
         self.assertLess(build.index('web_world_pack.py'), build.index('web_front_menu.py'))
         self.assertLess(build.index('web_front_menu.py'), build.index('web_manifest.py" write'))
 

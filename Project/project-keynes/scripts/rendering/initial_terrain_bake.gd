@@ -110,12 +110,14 @@ static func bake_horizon(baker: MapBaker, world: WorldData, hex_size: float,
 		# 顺带产出 GI 遮挡源 cell id（emit_occluder_cells + map_index_data），
 		# 上传成 world.gi_occluder_tex → 非 tiled surface array 的 layer3（Web HIGH 的 GI 弹射）。
 		# 代价：marching 内多写 4 字节/像素 occluder，horizon 部分逐字节不变。
+		var horizon_target := baker.resolve_legacy_static_surface_size(
+			world.world_bounds.size, world.hm_size, MapBaker.LEGACY_STATIC_SURFACE_MAX_DIM_WEB)
 		var horizon_bundle: Dictionary = DCAtlasEncoders.encode_horizon_bundle(
 			world.height_buffer, world.hm_size, world.world_bounds.size, hex_size, world.terrain_horizon_tex,
 			baker._world_ext, MapBaker.TERRAIN_HORIZON_STEPS_WEB, params.step_px, params.max_horizon_angle,
 			params.bias, params.height_world_scale, params.wrap_period_x,
 			params.sea_level, params.step_growth, params.lowpass_radius,
-			params.max_distance_world, baker._enum_atlas_data, surface)
+			params.max_distance_world, baker._enum_atlas_data, surface, horizon_target)
 		world.terrain_horizon_tex = horizon_bundle.get("horizon_tex", null)
 		world.gi_occluder_tex = horizon_bundle.get("occluder_tex", null)
 		print("[terrain-horizon/web] bundle horizon=%s occluder=%s native_ms=%.1f fallback=%s" % [

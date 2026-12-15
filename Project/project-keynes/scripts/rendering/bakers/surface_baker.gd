@@ -242,6 +242,7 @@ static func _bake_legacy_static_surface(baker: MapBaker, map: MapData, world: Wo
 		"relief_supersample": 1,
 		"algorithm_halo_px": 8,
 		"emit_surface_edge_neighbor_rgba": true,
+		"legacy_surface_only": true,
 	}, true)
 	var horizon_size := SurfaceHorizonLayers.attach_source(
 		world, knobs, MapBaker.TERRAIN_HORIZON_MAX_ANGLE, surface.horizon)

@@ -31,9 +31,12 @@ Usage (from the repository root):
     python tools/deploy_cloud.py --dry-run    # build the zip, print the plan
     python tools/deploy_cloud.py --root WebBuildDebug --app web-debug
 
-The zip deliberately leaves out `.br` / `.gz` sidecars: IIS compresses static
-content itself, and the sidecars are ~100 MB of upload the server would never
-read. `--with-sidecars` restores them for a server that serves them directly.
+By default (`--sidecars auto`), the tool checks the receiver's `/health`
+capabilities: when IIS URL Rewrite is installed it includes `.br` sidecars
+(stored uncompressed in the zip so the server serves pre-compressed Brotli with
+zero CPU); otherwise it omits sidecars and relies on IIS server-level static
+gzip compression configured by `pk_web_receiver.ps1`. `--sidecars br|all|none`
+(or legacy `--with-sidecars`) overrides this explicitly.
 """
 
 from __future__ import annotations
@@ -52,6 +55,8 @@ import zipfile
 
 CONFIG_FILE = pathlib.Path.home() / ".pk_cloud_deploy.json"
 SIDECAR_SUFFIXES = {".gz", ".br"}
+SIDECAR_MODES = ("auto", "br", "all", "none")
+PRECOMPRESSED_SUFFIXES = {".br", ".gz", ".png", ".jpg", ".jpeg", ".webp", ".woff2"}
 DEFAULT_ROOT = "WebBuild"
 CHUNK_MB = 8
 
@@ -108,12 +113,44 @@ def cmd_init(args) -> int:
 
 
 # ------------------------------------------------------------------- packaging
-def collect(root: pathlib.Path, with_sidecars: bool) -> list[pathlib.Path]:
+def normalize_sidecar_mode(mode: str | bool) -> str:
+    """Validate and normalize the sidecar packaging policy. Refuses unknown values."""
+    if isinstance(mode, bool):
+        return "all" if mode else "none"
+    if not isinstance(mode, str):
+        raise ValueError(f"invalid sidecar mode: {mode!r}")
+    normalized = mode.strip().lower()
+    if normalized not in ("br", "all", "none"):
+        raise ValueError(f"unsupported sidecar mode {mode!r}; expected one of: br, all, none")
+    return normalized
+
+
+def resolve_sidecar_mode(requested: str, with_sidecars: bool, receiver_health: dict | None = None) -> str:
+    """Resolve CLI flags + optional receiver /health capability into a concrete sidecar mode."""
+    if with_sidecars:
+        return "all"
+    if not isinstance(requested, str):
+        raise ValueError(f"invalid sidecar mode: {requested!r}")
+    norm = requested.strip().lower()
+    if norm not in SIDECAR_MODES:
+        raise ValueError(f"unsupported sidecar mode {requested!r}; expected one of: {', '.join(SIDECAR_MODES)}")
+    if norm != "auto":
+        return norm
+    if isinstance(receiver_health, dict) and receiver_health.get("url_rewrite") is True:
+        return "br"
+    return "none"
+
+
+def collect(root: pathlib.Path, sidecars: str | bool = "none") -> list[pathlib.Path]:
+    mode = normalize_sidecar_mode(sidecars)
     out = []
     for p in sorted(root.rglob("*")):
         if not p.is_file():
             continue
-        if not with_sidecars and p.suffix.lower() in SIDECAR_SUFFIXES:
+        suffix = p.suffix.lower()
+        if mode == "none" and suffix in SIDECAR_SUFFIXES:
+            continue
+        if mode == "br" and suffix == ".gz":
             continue
         if p.name.startswith("."):
             continue
@@ -121,8 +158,9 @@ def collect(root: pathlib.Path, with_sidecars: bool) -> list[pathlib.Path]:
     return out
 
 
-def build_zip(root: pathlib.Path, out: pathlib.Path, level: int, with_sidecars: bool) -> tuple[int, int, str]:
-    files = collect(root, with_sidecars)
+def build_zip(root: pathlib.Path, out: pathlib.Path, level: int, sidecars: str | bool = "none") -> tuple[int, int, str]:
+    mode = normalize_sidecar_mode(sidecars)
+    files = collect(root, mode)
     if not files:
         raise SystemExit(f"no files under {root} - run scripts\\Build-Web.cmd first")
     if not any(p.suffix.lower() == ".pck" for p in files):
@@ -131,7 +169,11 @@ def build_zip(root: pathlib.Path, out: pathlib.Path, level: int, with_sidecars: 
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=level) as z:
         for p in files:
-            z.write(p, p.relative_to(root).as_posix())
+            arcname = p.relative_to(root).as_posix()
+            if p.suffix.lower() in PRECOMPRESSED_SUFFIXES:
+                z.write(p, arcname, compress_type=zipfile.ZIP_STORED)
+            else:
+                z.write(p, arcname)
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
     return len(files), raw, digest
 
@@ -264,6 +306,7 @@ def cmd_health(cfg: dict, timeout: float) -> int:
     else:
         print(f"  target    : {info.get('target')}")
     print(f"  max bytes : {info.get('max_bytes')}")
+    print(f"  urlrewrite: {info.get('url_rewrite', False)}")
     print(f"  powershell: {info.get('ps')}")
     return 0
 
@@ -306,7 +349,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--chunk-mb", type=int, default=CHUNK_MB, help=f"chunk size in MB (default {CHUNK_MB})")
     ap.add_argument("--retries", type=int, default=4, help="retries per chunk (default 4)")
     ap.add_argument("--timeout", type=float, default=120.0, help="per-request timeout seconds")
-    ap.add_argument("--with-sidecars", action="store_true", help="keep .br/.gz sidecars in the upload")
+    ap.add_argument("--with-sidecars", action="store_true", help="keep both .br and .gz sidecars (alias for --sidecars all)")
+    ap.add_argument("--sidecars", choices=SIDECAR_MODES, default="auto",
+                    help="sidecar upload policy: auto (br if receiver has URL Rewrite, else none), br, all, none")
     ap.add_argument("--app", default=None, help="IIS application name (overrides the config)")
     ap.add_argument("--host", default=None, help="server host (overrides the config)")
     ap.add_argument("--port", default=None, help="receiver port (overrides the config)")
@@ -332,14 +377,24 @@ def main(argv: list[str] | None = None) -> int:
     if not root.is_dir():
         raise SystemExit(f"{root} 不存在 - 先跑 scripts\\Build-Web.cmd")
 
+    receiver_health: dict | None = None
+    if args.sidecars == "auto" and not args.with_sidecars and not args.dry_run:
+        try:
+            code, info = Client(cfg, min(args.timeout, 15.0)).call("GET", "/health", timeout=min(args.timeout, 15.0))
+            if code == 200 and info.get("ok"):
+                receiver_health = info
+        except Exception:
+            receiver_health = None
+    sidecar_mode = resolve_sidecar_mode(args.sidecars, args.with_sidecars, receiver_health)
+
     zip_path = pathlib.Path(args.zip_path) if args.zip_path else pathlib.Path("tmp") / f"pk-web-{root.name}.zip"
     if args.skip_zip and zip_path.exists():
         digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
         print(f"[zip] 复用 {zip_path} ({zip_path.stat().st_size / 1048576:.1f} MB) sha256={digest[:12]}")
     else:
         t0 = time.time()
-        count, raw, digest = build_zip(root, zip_path, args.level, args.with_sidecars)
-        print(f"[zip] {zip_path}  {count} files  raw={raw / 1048576:.1f} MB  "
+        count, raw, digest = build_zip(root, zip_path, args.level, sidecar_mode)
+        print(f"[zip] {zip_path}  {count} files  sidecars={sidecar_mode}  raw={raw / 1048576:.1f} MB  "
               f"zip={zip_path.stat().st_size / 1048576:.1f} MB  "
               f"sha256={digest[:12]}  ({time.time() - t0:.1f}s)")
 

@@ -131,12 +131,7 @@ static func build(world: WorldData, world_bounds: Rect2,
 	stats["block_world"] = block
 	stats["wrap_copies"] = wrap_copies
 
-	# ── 1) 逐像素水掩码（1 = water）。分类源 = pixel_to_cell_lookup → cell.terrain。 ──
-	var pixel_water := _world_water_mask(world, pix_count)
-	if pixel_water.is_empty():
-		return _failure("pixel_water_mask_build_failed", stats, t0_us)
-
-	# ── 2) block 像素窗口（texel 矩形相交判定，保守） ──
+	# ── 1) block 像素窗口（texel 矩形相交判定，保守） ──
 	var texel_w: float = bounds_size.x / float(dw)
 	var texel_h: float = bounds_size.y / float(dh)
 	if texel_w <= 0.0 or texel_h <= 0.0:
@@ -158,43 +153,88 @@ static func build(world: WorldData, world_bounds: Rect2,
 		row0[by] = span.x
 		row1[by] = span.y
 
-	# ── 3) 原始 block 分类：bit0 = 含陆地像素，bit1 = 含水像素 ──
+	# ── 2) 原始 block 分类：bit0 = 含陆地像素，bit1 = 含水像素 ──
 	# 无像素窗口的 block（理论上只会在退化参数下出现）按 padding 规则归 water。
+	# 优先直接读 compact_pixel_slots + per-cell 水表，跳过 2.5M 像素的中间 mask 拷贝。
 	var raw := PackedByteArray(); raw.resize(total_blocks)
 	var mixed_blocks: int = 0
-	for by in range(by_count):
-		var row_base: int = by * bx_count
-		var py0: int = row0[by]
-		var py1: int = row1[by]
-		if py0 > py1:
+	var slots := world.compact_pixel_slots()
+	if not slots.is_empty():
+		var cells := world.compact_pixel_cells()
+		var by_cell := _build_pixel_water_mask(cells, cells.size())
+		if by_cell.is_empty():
+			return _failure("pixel_water_mask_build_failed", stats, t0_us)
+		for by in range(by_count):
+			var row_base: int = by * bx_count
+			var py0: int = row0[by]
+			var py1: int = row1[by]
+			if py0 > py1:
+				for bx in range(bx_count):
+					raw[row_base + bx] = 2
+				continue
 			for bx in range(bx_count):
-				raw[row_base + bx] = 2
-			continue
-		for bx in range(bx_count):
-			var px0: int = col0[bx]
-			var px1: int = col1[bx]
-			var has_land: bool = false
-			var has_water: bool = false
-			if px0 > px1:
-				has_water = true
-			else:
-				for py in range(py0, py1 + 1):
-					var mask_row: int = py * dw
-					for px in range(px0, px1 + 1):
-						if pixel_water[mask_row + px] != 0:
-							has_water = true
-						else:
-							has_land = true
-					if has_land and has_water:
-						break
-			var cls: int = 0
-			if has_land:
-				cls |= 1
-			if has_water:
-				cls |= 2
-			if cls == 3:
-				mixed_blocks += 1
-			raw[row_base + bx] = cls
+				var px0: int = col0[bx]
+				var px1: int = col1[bx]
+				var has_land: bool = false
+				var has_water: bool = false
+				if px0 > px1:
+					has_water = true
+				else:
+					for py in range(py0, py1 + 1):
+						var mask_row: int = py * dw
+						for px in range(px0, px1 + 1):
+							var slot: int = slots[mask_row + px]
+							if slot < 0 or by_cell[slot] != 0:
+								has_water = true
+								if has_land:
+									break
+							else:
+								has_land = true
+								if has_water:
+									break
+						if has_land and has_water:
+							break
+				var cls: int = (1 if has_land else 0) | (2 if has_water else 0)
+				if cls == 3:
+					mixed_blocks += 1
+				raw[row_base + bx] = cls
+	else:
+		var pixel_water := _build_pixel_water_mask(world.pixel_to_cell_lookup, pix_count)
+		if pixel_water.is_empty():
+			return _failure("pixel_water_mask_build_failed", stats, t0_us)
+		for by in range(by_count):
+			var row_base: int = by * bx_count
+			var py0: int = row0[by]
+			var py1: int = row1[by]
+			if py0 > py1:
+				for bx in range(bx_count):
+					raw[row_base + bx] = 2
+				continue
+			for bx in range(bx_count):
+				var px0: int = col0[bx]
+				var px1: int = col1[bx]
+				var has_land: bool = false
+				var has_water: bool = false
+				if px0 > px1:
+					has_water = true
+				else:
+					for py in range(py0, py1 + 1):
+						var mask_row: int = py * dw
+						for px in range(px0, px1 + 1):
+							if pixel_water[mask_row + px] != 0:
+								has_water = true
+								if has_land:
+									break
+							else:
+								has_land = true
+								if has_water:
+									break
+						if has_land and has_water:
+							break
+				var cls: int = (1 if has_land else 0) | (2 if has_water else 0)
+				if cls == 3:
+					mixed_blocks += 1
+				raw[row_base + bx] = cls
 	stats["mixed_blocks"] = mixed_blocks
 
 	# ── 4) 8 邻域外扩 MARGIN_BLOCKS（两张 mesh 各自独立） ──

@@ -111,7 +111,7 @@ def shell(html, worker, size, boot, digest):
     html, n = re.subn(match, lambda m: m[1] + str(len(boot)).encode(), html)
     key = b'"ProjectKeynes.pck",'
     version = hashlib.sha256(boot).hexdigest()[:16].encode()
-    worker, versions = re.subn(rb"const CACHE_VERSION = '[a-f0-9]+';",
+    worker, versions = re.subn(rb"const CACHE_VERSION = '[a-f0-9|]+';",
                                b"const CACHE_VERSION = '" + version + b"';", worker)
     if n != 1 or versions != 1 or worker.count(key) != 1 or b'world_visuals.pck' in worker:
         raise ValueError('unsupported or already modified Web shell')

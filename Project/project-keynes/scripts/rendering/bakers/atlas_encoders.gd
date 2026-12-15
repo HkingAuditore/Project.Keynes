@@ -455,7 +455,8 @@ static func encode_horizon_bundle(buf: PackedFloat32Array, size: Vector2i,
 		max_horizon_angle: float, bias: float, height_world_scale: float,
 		wrap_period_x: float, sea_level: float, step_growth: float,
 		lowpass_radius: int, max_distance_world: float,
-		map_index_data: PackedByteArray, surface: SurfaceInputs = null) -> Dictionary:
+		map_index_data: PackedByteArray, surface: SurfaceInputs = null,
+		target_size: Vector2i = Vector2i.ZERO) -> Dictionary:
 	var W: int = size.x
 	var H: int = size.y
 	var expected: int = W * H * 4
@@ -476,7 +477,7 @@ static func encode_horizon_bundle(buf: PackedFloat32Array, size: Vector2i,
 			% [map_index_data.size(), expected])
 		return out
 	var hscale: float = height_world_scale if height_world_scale > 0.0 else maxf(hex_size * 8.0, 1.0)
-	var ret: Dictionary = _native_data(native_ext, &"encode_bake_horizon_tex_data", {
+	var knobs := {
 		"height_buffer": buf,
 		"width": W,
 		"height": H,
@@ -497,7 +498,16 @@ static func encode_horizon_bundle(buf: PackedFloat32Array, size: Vector2i,
 		# [terrain-gi 2026-07-31] 打开遮挡源 cell id 输出（默认关闭，其它调用点逐字节不变）。
 		"emit_occluder_cells": true,
 		"map_index_data": map_index_data,
-	})
+	}
+	var out_w: int = W
+	var out_h: int = H
+	if target_size.x > 0 and target_size.y > 0 and target_size.x <= W and target_size.y <= H \
+			and (target_size.x < W or target_size.y < H):
+		knobs["output_width"] = target_size.x
+		knobs["output_height"] = target_size.y
+		out_w = target_size.x
+		out_h = target_size.y
+	var ret: Dictionary = _native_data(native_ext, &"encode_bake_horizon_tex_data", knobs)
 	out["elapsed_ms"] = float(ret.get("elapsed_ms", -1.0))
 	if bool(ret.get("fallback", true)):
 		out["reason"] = String(ret.get("reason", "native_fallback"))
@@ -505,23 +515,24 @@ static func encode_horizon_bundle(buf: PackedFloat32Array, size: Vector2i,
 			+ "(reason=%s). Rebuild the GDExtension DLL to enable Web horizon cast shadows.") % out["reason"])
 		return out
 	var data: PackedByteArray = ret.get("data", PackedByteArray())
-	if data.size() != expected:
-		out["reason"] = "horizon_payload_size_mismatch:%d/%d" % [data.size(), expected]
+	var out_expected: int = out_w * out_h * 4
+	if data.size() != out_expected:
+		out["reason"] = "horizon_payload_size_mismatch:%d/%d" % [data.size(), out_expected]
 		push_warning("[terrain_horizon/bundle] " + String(out["reason"]))
 		return out
-	var horizon := Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, data)
+	var horizon := Image.create_from_data(out_w, out_h, false, Image.FORMAT_RGBA8, data)
 	out["horizon_tex"] = _upload_rgba8_image(horizon, existing_horizon)
 	if surface != null:
 		surface.horizon = horizon
 	var occ: PackedByteArray = ret.get("occluder_data", PackedByteArray())
-	if bool(ret.get("occluder_ready", false)) and occ.size() == expected:
-		var occluder := Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, occ)
+	if bool(ret.get("occluder_ready", false)) and occ.size() == out_expected:
+		var occluder := Image.create_from_data(out_w, out_h, false, Image.FORMAT_RGBA8, occ)
 		out["occluder_tex"] = ImageTexture.create_from_image(occluder)
 		if surface != null:
 			surface.occluder = occluder
 	elif bool(ret.get("occluder_ready", false)):
 		push_warning("[terrain_horizon/bundle] occluder payload size mismatch %d/%d; GI bounce disabled"
-			% [occ.size(), expected])
+			% [occ.size(), out_expected])
 	out["fallback"] = false
 	out["reason"] = ""
 	return out

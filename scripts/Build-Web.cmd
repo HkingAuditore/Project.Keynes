@@ -113,6 +113,9 @@ rem module that freezes the page when a world finishes generating.
 set "THREADS=yes"
 if defined PK_WEB_THREADS set "THREADS=%PK_WEB_THREADS%"
 
+set "WASM_SIMD=yes"
+if defined PK_WEB_WASM_SIMD set "WASM_SIMD=%PK_WEB_WASM_SIMD%"
+
 set "WEB_ROOT=%ROOT%WebBuild"
 set "LOG_DIR=%ROOT%tmp"
 if not exist "%LOG_DIR%" mkdir "%LOG_DIR%"
@@ -516,8 +519,8 @@ exit /b 0
 
 rem ---------------------------------------------------------------------------
 :build_native
-echo [native] scons platform=web target=%1 threads=%THREADS% ...
-scons platform=web arch=wasm32 threads=%THREADS% lto=none disable_exceptions=no -j%JOBS% target=%1 dev_build=no ^
+echo [native] scons platform=web target=%1 threads=%THREADS% wasm_simd=%WASM_SIMD% ...
+scons platform=web arch=wasm32 threads=%THREADS% wasm_simd=%WASM_SIMD% lto=none disable_exceptions=no -j%JOBS% target=%1 dev_build=no ^
     >"%LOG_DIR%\web_native_%1.log" 2>&1
 if errorlevel 1 (
     echo === ERROR: native %1 build FAILED ^(see "%LOG_DIR%\web_native_%1.log"^) ===
@@ -577,12 +580,16 @@ rem Reuse the private main PCK and compact known release bindings.
 if /i "%EXPORT_MODE%"=="release" (
     set "PACK_READ_FLAG="
     if "%PK_WEB_SHARE_PACK_READS%"=="1" set "PACK_READ_FLAG=--share-pack-reads"
-    set "DIRECT_PACK_FLAG="
-    if "%PK_WEB_DIRECT_PACK%"=="1" set "DIRECT_PACK_FLAG=--direct-pack"
+    set "DIRECT_PACK_FLAG=--direct-pack"
+    if /i "%PK_WEB_DIRECT_PACK%"=="0" set "DIRECT_PACK_FLAG="
     !PY! "%ROOT%tools\patch_web_pack.py" "!EXPORT_DIR!\ProjectKeynes.js" --compact-exports --bound-heap-growth --worker-index --trim-base-fragments --group-cpp-bindings !PACK_READ_FLAG! !DIRECT_PACK_FLAG!
     if errorlevel 1 exit /b 1
-    if defined PK_WEB_PRELINK_DIR (
-        !PY! "%ROOT%tools\web_prelink.py" "!EXPORT_DIR!\ProjectKeynes.js" "!PK_WEB_PRELINK_DIR!"
+    set "EFFECTIVE_PRELINK_DIR=%PK_WEB_PRELINK_DIR%"
+    if not defined EFFECTIVE_PRELINK_DIR if /i not "%PK_WEB_SKIP_PRELINK%"=="1" if exist "%ROOT%tools\web\prelink\pk_desktop.json" if exist "%ROOT%tools\web\prelink\pk_mobile.json" (
+        set "EFFECTIVE_PRELINK_DIR=%ROOT%tools\web\prelink"
+    )
+    if defined EFFECTIVE_PRELINK_DIR (
+        !PY! "%ROOT%tools\web_prelink.py" "!EXPORT_DIR!\ProjectKeynes.js" "!EFFECTIVE_PRELINK_DIR!"
         if errorlevel 1 exit /b 1
     )
 )
@@ -693,14 +700,14 @@ if defined PY (
     )
 )
 
-rem Optional world-only art pack. Must precede manifest and compression.
-if /i "%EXPORT_MODE%"=="release" if "%PK_WEB_SPLIT_WORLD%"=="1" (
+rem World-only art pack (default ON; disable with PK_WEB_SPLIT_WORLD=0). Must precede manifest and compression.
+if /i "%EXPORT_MODE%"=="release" if /i not "%PK_WEB_SPLIT_WORLD%"=="0" (
     !PY! "%ROOT%tools\web_world_pack.py" --root "!EXPORT_DIR!"
     if errorlevel 1 exit /b 1
 )
 
-rem Optional private browser menu. Requires Pillow for the existing tabletop artwork.
-if /i "%EXPORT_MODE%"=="release" if "%PK_WEB_FRONT_MENU%"=="1" (
+rem Private browser front menu (default ON; disable with PK_WEB_FRONT_MENU=0). Requires Pillow for tabletop artwork.
+if /i "%EXPORT_MODE%"=="release" if /i not "%PK_WEB_FRONT_MENU%"=="0" (
     !PY! "%ROOT%tools\web_front_menu.py" --root "!EXPORT_DIR!"
     if errorlevel 1 exit /b 1
 )

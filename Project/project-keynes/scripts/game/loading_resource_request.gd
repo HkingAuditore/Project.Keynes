@@ -6,7 +6,8 @@ static var pending_count := 0
 static var _pending: Dictionary = {}
 static var _web_queue: Array[RefCounted] = []
 static var _web_frame := -1
-const LOAD_SLICE_USEC := 4000
+const LOAD_SLICE_USEC := 120000
+const _EXPANDABLE_EXTS := {"tscn": true, "scn": true, "tres": true}
 var finished := false
 var result: Resource
 var start_error := OK
@@ -26,7 +27,10 @@ func _init(path: String, type_hint: String = "Resource",
 	if _tree == null:
 		start_error = ERR_UNAVAILABLE
 	else:
-		if not OS.has_feature("web") or OS.has_feature("threads"):
+		# On Web, MEMFS lives on the main thread: loading via a pthread worker
+		# proxies ~75k FS syscalls across threads (~9 s for player_game.tscn).
+		# Cooperative main-thread slicing reads MEMFS directly with zero proxying.
+		if not OS.has_feature("web"):
 			# Godot's threaded-request token can leak when completion is
 			# claimed while the loader is dropping its final reference.
 			_thread = Thread.new()
@@ -50,16 +54,23 @@ func _poll() -> void:
 			_finish(_thread.wait_to_finish())
 		return
 	var frame := Engine.get_process_frames()
-	if _web_queue.front() == self and _web_frame != frame:
+	if not _web_queue.is_empty() and _web_queue.front() == self and _web_frame != frame:
 		_web_frame = frame
-		_load_dependency_slice()
+		var slice_started := Time.get_ticks_usec()
+		while not _web_queue.is_empty():
+			var current = _web_queue.front()
+			current._load_dependency_slice(slice_started)
+			if not current.finished or Time.get_ticks_usec() - slice_started >= LOAD_SLICE_USEC:
+				break
 
 
-func _load_dependency_slice() -> void:
-	var started := Time.get_ticks_usec()
+func _load_dependency_slice(started: int = -1) -> void:
+	if started < 0:
+		started = Time.get_ticks_usec()
 	while not _paths.is_empty():
 		var path: String = _paths.back()
-		if not _expanded.has(path) and not ResourceLoader.has_cached(path):
+		var can_expand := _EXPANDABLE_EXTS.has(path.get_extension().to_lower())
+		if can_expand and not _expanded.has(path) and not ResourceLoader.has_cached(path):
 			_expanded[path] = true
 			# Godot qualifies UID references as uid::fallback with an empty type slot.
 			var dependencies := ResourceLoader.get_dependencies(path)
@@ -70,6 +81,7 @@ func _load_dependency_slice() -> void:
 					var uid := ResourceUID.text_to_id(parts[0])
 					dependency = ResourceUID.get_id_path(uid) if ResourceUID.has_id(uid) else parts[2]
 				if not _expanded.has(dependency) and not _loaded.has(dependency) \
+						and not ResourceLoader.has_cached(dependency) \
 						and ResourceLoader.exists(dependency):
 					_paths.push_back(dependency)
 		else:
@@ -78,7 +90,7 @@ func _load_dependency_slice() -> void:
 				_finish(ResourceLoader.load(path, _type_hint, _cache_mode))
 				return
 			# Retain the dependencies so the scene parse can reuse the engine cache.
-			if not _loaded.has(path):
+			if not _loaded.has(path) and not ResourceLoader.has_cached(path):
 				_loaded[path] = ResourceLoader.load(path)
 		if Time.get_ticks_usec() - started >= LOAD_SLICE_USEC:
 			break

@@ -128,18 +128,17 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	z_index = 12
-	# [fog-z-absolute 2026-11-18] 必须与植被同口径用**绝对 z**。
-	# 植被（ShrubLayer.shrub/lifecycle.gd）是 z_as_relative=false + z=0..3，而本层原先是
-	# 相对 z（12 + HexRenderer 的 0）。两者混用同一个 CanvasLayer 时，相对 z 的项会跟着
-	# 父的绘制组走，实测结果是 z=3 的树冠压在 z=12 的迷雾之上（未探索厚云里浮出树点）。
-	# 改成绝对 z 后，12 与 3 在同一把尺子上比较。
+	# [fog-z-absolute 2026-11-18] 绝对 z，与植被（z=0..3）同尺比较，避免树冠压在迷雾之上。
 	z_as_relative = false
 	top_level = true
 	visible = false
-	# 运行期档平台的首帧兜底：_fog_quality 的成员初值 3 是桌面语义（全效果）。
-	# 移动端在玩家画质档推下来之前不该先按 q3 画一帧——auto 档本来就解出 0。
-	# 只在"还没人推过档"（仍是初值 3）时兜底，避免覆盖先于 _ready 到来的设置。
-	if _fog_runtime_mapping_graded() and _fog_quality == 3:
+	if OS.has_feature("web") and _mobile_quality_tier_define.is_empty():
+		_mobile_quality_tier_define = "MOBILE_QUALITY_LOW"
+		var gs: Node = get_node_or_null("/root/GameSettings")
+		var qs := String(gs.values().get("render_quality", "auto")) if gs != null and gs.has_method("values") else "auto"
+		_visual_quality = 0 if qs == "low" else (1 if qs == "medium" else (2 if qs == "high" else (0 if DCFeatureFlags.is_limited_render_platform() else 2)))
+		_fog_quality = _fog_quality_for(_visual_quality)
+	elif _fog_runtime_mapping_graded() and _fog_quality == 3:
 		_fog_quality = 0
 	_ensure_nodes()
 	visibility_changed.connect(_sync_scaled_visibility)

@@ -3,6 +3,7 @@
 #include "component_bind_table.gen.h"  // A1 / dots-migration-roadmap §3 — autogen by tools/codegen/gen_cpp_bind_table.py
 #include "system_schedule.h"           // Phase C.1 — 静态 DAG 调度图
 #include "parallel_dispatcher.h"       // Phase C.3a — 并行分发 helper（统一 5 个手写 _thread）
+#include "bake_parallel.h"
 #include "bake_dem_landform.h"
 #include "bake_terrain_relief.h"
 #include "bake_surface_horizon.h"
@@ -347,6 +348,10 @@ godot::Dictionary DCWorldExt::run_bake_visual_tile_layer_pass(godot::Dictionary 
     // n_tasks_hint == n 让每个 task 恰好是一整条带（chunk = 1），闭包拿到的
     // begin 就是带号，可以直接索引自己的噪声实例——parallel_for_range 的闭包
     // 只暴露 (begin,end)，没有 task_idx。
+    if (!band_noise.empty()) {
+        (void)band_noise[0]->get_noise_2d(0.0f, 0.0f);
+        if (wrap_noise) (void)band_noise[0]->get_noise_3d(0.0f, 0.0f, 0.0f);
+    }
 #include "world_ext_bake_visual_tiles_section_height_and_water_sampling.inc"
     if (O2I != nullptr && CT != nullptr) {
         static const int NQ[6] = {1, -1, 0, 0, 1, -1};

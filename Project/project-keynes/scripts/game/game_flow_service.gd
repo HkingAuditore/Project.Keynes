@@ -223,14 +223,36 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 	await frames.next_frame()
 	if id != _transition_id:
 		return
+	var ext: DCWorldExt = NativeWorld.create()
+	if ClassDB.class_exists("DCWorldExt") and ext == null:
+		var native_error := NativeWorld.last_error()
+		var missing: PackedStringArray = native_error.get("missing", PackedStringArray())
+		var preview := PackedStringArray()
+		for i in mini(missing.size(), 20):
+			preview.append(String(missing[i]))
+		var suffix := ", …" if missing.size() > preview.size() else ""
+		# 标题行给玩家看，方法清单留在可复制的详情区与日志里。
+		_fail_player_scene_transition(overlay, String(native_error.get("reason", "native_world_unavailable")),
+			"游戏组件版本不匹配，无法启动。请更新或重新安装游戏。",
+			"缺少 %d 个方法（%s%s）" % [missing.size(), ", ".join(preview), suffix])
+		return
+	var t_step := Time.get_ticks_msec()
 	if request == null:
 		overlay.show_message("正在加载地图美术资源")
+		# Overlap prebaked catalog load (in boot PCK) with world_visuals.pck download.
+		await LoadingCatalogCache.prepare(ext, frames)
+		if id != _transition_id:
+			return
+		WebTelemetry.emit("transition_step", {"step": "catalogs_overlap", "dur": Time.get_ticks_msec() - t_step})
+		t_step = Time.get_ticks_msec()
 		var ready_pack := await _world_pack.ensure(frames, func(): return id == _transition_id)
 		if id != _transition_id:
 			return
 		if not ready_pack:
 			_fail_player_scene_transition(overlay, "world_pack_failed", "地图资源加载失败，请检查网络后重试。")
 			return
+		WebTelemetry.emit("transition_step", {"step": "world_pack_wait", "dur": Time.get_ticks_msec() - t_step})
+		t_step = Time.get_ticks_msec()
 		request = ResourceRequest.new(PLAYER_GAME_SCENE, "PackedScene")
 		if request.start_error != OK:
 			_fail_player_scene_transition(overlay, "player_scene_load_failed", "游戏场景载入失败。")
@@ -245,22 +267,13 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 	if scene == null:
 		_fail_player_scene_transition(overlay, "player_scene_load_failed", "游戏场景载入失败。")
 		return
+	WebTelemetry.emit("transition_step", {"step": "player_scene_load", "dur": Time.get_ticks_msec() - t_step})
+	t_step = Time.get_ticks_msec()
 	overlay.set_progress("preparing", 0.15)
-	var ext: DCWorldExt = NativeWorld.create()
-	if ClassDB.class_exists("DCWorldExt") and ext == null:
-		var native_error := NativeWorld.last_error()
-		var missing: PackedStringArray = native_error.get("missing", PackedStringArray())
-		var preview := PackedStringArray()
-		for i in mini(missing.size(), 20):
-			preview.append(String(missing[i]))
-		var suffix := ", …" if missing.size() > preview.size() else ""
-		# 标题行给玩家看，方法清单留在可复制的详情区与日志里。
-		_fail_player_scene_transition(overlay, String(native_error.get("reason", "native_world_unavailable")),
-			"游戏组件版本不匹配，无法启动。请更新或重新安装游戏。",
-			"缺少 %d 个方法（%s%s）" % [missing.size(), ", ".join(preview), suffix])
-		return
 	await LoadingCatalogCache.prepare(ext, frames)
 	if id!=_transition_id:return
+	WebTelemetry.emit("transition_step", {"step": "catalogs_ready", "dur": Time.get_ticks_msec() - t_step})
+	t_step = Time.get_ticks_msec()
 	var closed := await _close_world_sessions()
 	if id != _transition_id:
 		return
@@ -271,6 +284,7 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 	if error != OK:
 		_fail_player_scene_transition(overlay, "scene_change_failed", "无法进入游戏场景。", error_string(error))
 		return
+	WebTelemetry.emit("transition_step", {"step": "scene_change", "dur": Time.get_ticks_msec() - t_step})
 	await frames.next_frame()
 	await frames.next_frame()
 	if id != _transition_id:

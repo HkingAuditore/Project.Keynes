@@ -6,10 +6,10 @@ from tools import patch_web_pack as loader
 
 
 class DirectPackTests(unittest.TestCase):
-    def test_opt_in_release_flag(self):
+    def test_default_on_with_opt_out_release_flag(self):
         build = (Path(loader.__file__).parents[1] / 'scripts/Build-Web.cmd').read_text('utf8')
         line = next(line for line in build.splitlines() if 'patch_web_pack.py' in line)
-        self.assertIn('set "DIRECT_PACK_FLAG="\n    if "%PK_WEB_DIRECT_PACK%"=="1" set "DIRECT_PACK_FLAG=--direct-pack"', build)
+        self.assertIn('set "DIRECT_PACK_FLAG=--direct-pack"\n    if /i "%PK_WEB_DIRECT_PACK%"=="0" set "DIRECT_PACK_FLAG="', build)
         self.assertIn('!PACK_READ_FLAG! !DIRECT_PACK_FLAG!', line)
         self.assertNotIn('--direct-pack', line)
 

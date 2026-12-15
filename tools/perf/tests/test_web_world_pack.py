@@ -45,12 +45,12 @@ class WorldPackTests(unittest.TestCase):
 
     def test_shell_size_and_cache(self):
         html = b'"fileSizes":{"ProjectKeynes.pck":100}'
-        worker = b'''const CACHE_VERSION = '12345678';\nconst CACHEABLE_FILES = ["ProjectKeynes.pck","other"];'''
+        worker = b'''const CACHE_VERSION = '1797301793|30241841';\nconst CACHEABLE_FILES = ["ProjectKeynes.pck","other"];'''
         updated, sw = pack.shell(html, worker, 100, b'abc', 'e' * 64)
         self.assertIn(b'"ProjectKeynes.pck":3', updated)
         self.assertIn(b'world_visuals.pck?v=' + b'e' * 64, sw)
         for h, w in [(html * 2, worker), (html, worker * 2), (html, b''),
-                     (html.replace(b'100', b'1000'), worker), (html, worker.replace(b'12345678', b'other'))]:
+                     (html.replace(b'100', b'1000'), worker), (html, worker.replace(b'1797301793|30241841', b'other'))]:
             with self.assertRaises(ValueError):
                 pack.shell(h, w, 100, b'abc', 'e' * 64)
 

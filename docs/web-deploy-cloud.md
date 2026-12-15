@@ -104,21 +104,18 @@ scripts\Deploy-Cloud.cmd --dry-run  :: 只打 zip，打印计划，不上传
 ```
 
 其它参数：`--root WebBuildDebug`（换源目录）、`--chunk-mb 4`（网关限制请求体时调小）、
-`--retries 6`、`--with-sidecars`（连 `.br/.gz` 一起传）、`--host/--port/--token/--app`
-（临时覆盖配置，不落盘）。
+`--retries 6`、`--sidecars auto|br|all|none`（默认 `auto`：探测服务器 `/health` 的 `url_rewrite` 能力，有 URL Rewrite 时自动随包上传 `.br` 边车并以 `ZIP_STORED` 零二次压缩入包；`--with-sidecars` 等价于 `--sidecars all`）、`--host/--port/--token/--app`（临时覆盖配置，不落盘）。
 
 ## 4. 一次推送实际做了什么
 
-1. **打 zip**：从 `WebBuild/` 取全部文件，**默认丢掉 `.br/.gz` 边车**——IIS 自己压
-   静态内容，边车是 ~100 MB 永不读取的上传量。要求至少有一个 `.pck`，否则直接拒绝。
+1. **打 zip**：从 `WebBuild/` 取全部文件，按 `--sidecars` 策略决定是否携带 `.br`/`.gz` 边车（默认 `auto` 探测 `/health` 的 `url_rewrite` 字段；支持时自动随包上传 `.br` 边车并用 `ZIP_STORED` 存已压缩文件，避免把 116 MB 原始 WASM/PCK 明文发给玩家）。要求至少有一个 `.pck`，否则直接拒绝。
 2. **分块上传**：8 MB 一块，每块带 `offset`。任何一块失败单独重试；服务器已有的字节数
    比客户端多时返回 `409 + expected_offset`，客户端只补发缺的尾巴，不重传整包。
    `begin` 时带整个 zip 的 sha256，服务器在换目录前比对，不一致直接拒绝。
 3. **换目录（在服务器上，原子；有几个站点就做几次）**：
    - 解压一次到 `<状态目录>\staging-<timestamp>`，校验包里有 `.html` 和 `.pck` 才继续；
-   - 往包里补三个文件：`web.config`（COOP/COEP/CORP 三个头 + `.wasm` / `.pck` /
-     `.worklet.js` 的 MIME）、`index.html`（跳转到 `ProjectKeynes.html`，与现网一致）、
-     `check.html`（浏览器端 COI 自检页，见 §4.1）；
+   - 通过 `appcmd.exe` 在 `applicationHost.config` 层自动配置 IIS 静态压缩（启用 `application/wasm`、`application/octet-stream`、`text/javascript`、`application/javascript`、`application/json`、`application/manifest+json`，并设置 `staticCompressionIgnoreHitFrequency=True` 与 `maxDiskSpaceUsage=1024`，避免在站点 `web.config` 写入锁定节触发 HTTP 500.19）；
+   - 往包里补三个文件：`web.config`（COOP/COEP/CORP 三个头 + `.wasm` / `.pck` / `.worklet.js` / `.br` 的 MIME + 分资源 `Cache-Control`：HTML/SW/manifest `no-cache`，带内容哈希的 `world_visuals.pck` / `pk_{desktop,mobile}.json` 长效 `immutable`；若服务器装有 IIS URL Rewrite 且包内含 `.br`/`.gz` 边车，则自动写入安全的边车重写规则并保留 `Content-Type`/`Content-Encoding`/`Vary`，且在本地 HTTP 探测报 500 时自动回退到基础 `web.config`）、`index.html`（跳转到 `ProjectKeynes.html`，与现网一致）、`check.html`（浏览器端 COI 自检页，见 §4.1）；
    - 每个目标各拷一份到 `<目标>.new-<timestamp>`；旧目录改名为
      `<目标>.bak-<timestamp>`，新目录改名上位；换失败自动把旧目录改回来；
    - `icacls` 给 `IIS_IUSRS` 读权限（目录是 SYSTEM 新建的）；

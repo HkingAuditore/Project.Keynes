@@ -3,6 +3,7 @@
 #include "component_bind_table.gen.h"  // A1 / dots-migration-roadmap §3 — autogen by tools/codegen/gen_cpp_bind_table.py
 #include "system_schedule.h"           // Phase C.1 — 静态 DAG 调度图
 #include "parallel_dispatcher.h"       // Phase C.3a — 并行分发 helper（统一 5 个手写 _thread）
+#include "bake_parallel.h"
 #include "bake_dem_landform.h"
 #include "bake_terrain_relief.h"
 #include "bake_horizon_rays.h"
@@ -216,7 +217,7 @@ godot::Dictionary DCWorldExt::encode_bake_terrain_normal_tex_data(godot::Diction
             }
         }
     };
-    pk::parallel_for_range("pk_bake_terrain_normal", h, bake_row_tasks(h),
+    pk::parallel_for_bake_rows("pk_bake_terrain_normal", h, bake_row_tasks(h),
             /*seq_threshold=*/64, run_range);
 
     auto t1 = std::chrono::high_resolution_clock::now();
@@ -252,9 +253,9 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
         return out;
     };
 
-    const int w = int(knobs.get("width", knobs.get("w", 0)));
-    const int h = int(knobs.get("height", knobs.get("h", 0)));
-    const int n = w * h;
+    int w = int(knobs.get("width", knobs.get("w", 0)));
+    int h = int(knobs.get("height", knobs.get("h", 0)));
+    int n = w * h;
     if (w <= 0 || h <= 0 || n <= 0) return fail("invalid size");
 
     PackedFloat32Array src = knobs.get("height_buffer", PackedFloat32Array());
@@ -264,7 +265,7 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
     int steps = int(knobs.get("steps", 48));
     if (steps < 1) steps = 1;
     else if (steps > 256) steps = 256;
-    const double step_px = std::max(0.25, double(knobs.get("step_px", 2.0)));
+    double step_px = std::max(0.25, double(knobs.get("step_px", 2.0)));
     // Near blockers need dense samples, while far blockers are low-frequency silhouettes.
     // Quadratically increasing distance removes the regular fixed-step comb without
     // sacrificing near-field accuracy. 0 restores the legacy fixed stride.
@@ -283,22 +284,62 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
     double world_size_y = double(knobs.get("world_size_y", double(h)));
     if (world_size_x <= 1e-6) world_size_x = double(w);
     if (world_size_y <= 1e-6) world_size_y = double(h);
-    const double texel_x = world_size_x / double(w);
-    const double texel_y = world_size_y / double(h);
     const bool wrap_x = bool(knobs.get("wrap_x", true));
-    // [terrain-horizon-wrap 2026-07-03] 真正经度环绕周期（world units）。柱状地图东西连续，但
-    // height_tex 覆盖的 world_bounds 含 padding（world_size_x = wrap_period_x + 约 4.87·hex），
-    // 必须按此周期在世界经度空间折叠，才能与运行期 wrap_map_uv 对齐、接缝无缝。缺省(0)时退化为整图宽。
     const double wrap_period_x_world = double(knobs.get("wrap_period_x", 0.0));
-    const double period_px = (wrap_period_x_world > 1e-6) ? (wrap_period_x_world / texel_x) : double(w);
 
-    // [terrain-gi 2026-07-31] 可选的遮挡源 cell id 输出。默认关闭，现有调用点逐字节不变。
-    // map_index_data 是 legacy 全局 map_index atlas（RGBA8，G/B = cell.index 低/高字节），
-    // 与 tiled 路径的 compute 共用同一编码；这里只记录几何，颜色由运行期 bounce_lut 提供。
     const bool emit_occluder = bool(knobs.get("emit_occluder_cells", false));
     PackedByteArray map_index_data = knobs.get("map_index_data", PackedByteArray());
-    const bool occluder_ready = emit_occluder && map_index_data.size() >= n * 4;
+    bool occluder_ready = emit_occluder && map_index_data.size() >= n * 4;
     if (emit_occluder && !occluder_ready) return fail("map_index_data too small for occluder");
+
+    // Optional target downsample for Web single-tile surfaces whose consumers resize to output_w x output_h.
+    const int out_w = int(knobs.get("output_width", 0));
+    const int out_h = int(knobs.get("output_height", 0));
+    if (out_w > 0 && out_h > 0 && out_w <= w && out_h <= h && (out_w < w || out_h < h)) {
+        const int src_w = w, src_h = h;
+        PackedFloat32Array ds_h;
+        ds_h.resize(out_w * out_h);
+        const float * const raw_h = src.ptr();
+        float * const dst_h = ds_h.ptrw();
+        for (int y = 0; y < out_h; ++y) {
+            const int sy0 = (y * src_h) / out_h;
+            const int sy1 = std::max(sy0 + 1, ((y + 1) * src_h) / out_h);
+            for (int x = 0; x < out_w; ++x) {
+                const int sx0 = (x * src_w) / out_w;
+                const int sx1 = std::max(sx0 + 1, ((x + 1) * src_w) / out_w);
+                float sum = 0.0f;
+                int cnt = 0;
+                for (int sy = sy0; sy < sy1; ++sy) {
+                    const int srow = sy * src_w;
+                    for (int sx = sx0; sx < sx1; ++sx) { sum += raw_h[srow + sx]; ++cnt; }
+                }
+                dst_h[y * out_w + x] = cnt > 0 ? (sum / float(cnt)) : 0.0f;
+            }
+        }
+        src = ds_h;
+        if (occluder_ready) {
+            PackedByteArray ds_mi;
+            ds_mi.resize(out_w * out_h * 4);
+            const uint8_t * const raw_mi = map_index_data.ptr();
+            uint8_t * const dst_mi = ds_mi.ptrw();
+            for (int y = 0; y < out_h; ++y) {
+                const int sy = std::min(src_h - 1, (y * src_h + out_h / 2) / out_h);
+                for (int x = 0; x < out_w; ++x) {
+                    const int sx = std::min(src_w - 1, (x * src_w + out_w / 2) / out_w);
+                    std::memcpy(dst_mi + (y * out_w + x) * 4, raw_mi + (sy * src_w + sx) * 4, 4);
+                }
+            }
+            map_index_data = ds_mi;
+        }
+        step_px = std::max(1.0, step_px * double(out_w) / double(src_w));
+        w = out_w;
+        h = out_h;
+        n = w * h;
+    }
+
+    const double texel_x = world_size_x / double(w);
+    const double texel_y = world_size_y / double(h);
+    const double period_px = (wrap_period_x_world > 1e-6) ? (wrap_period_x_world / texel_x) : double(w);
 
     // Horizon owns a low-frequency height view. The authoritative eroded/carved height
     // stays untouched and continues to drive normals, rivers and all simulation fields.
@@ -378,41 +419,59 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
     auto run_range = [&](int y0, int y1) {
         pk::HorizonRays::Row samples;
         for (int y = y0; y < y1; ++y) {
-            rays.prepare_row(samples, y, h);
+            rays.prepare_row(samples, y, h, height_world_scale);
             const int row = y * w;
             for (int x = 0; x < w; ++x) {
                 const int idx = row + x;
                 // Horizon is a surface-visibility field. Ocean pixels receive light at
                 // the water surface, not at the authoritative bathymetric height.
                 const double h0 = std::max(double(SRC[idx]), sea_level);
+                const double h0_bias = h0 + bias;
+                const float h0_bias_f = float(h0_bias);
                 uint8_t q[8] = {};
                 int hit_index[8] = {};
                 for (int d = 0; d < 8; ++d) {
-                    // [terrain-horizon perf 2026-07-03] 逐步只维护最大 slope² = (dh·scale)²/dist²。
-                    // atan2 对正 slope 单调 → argmax 不变；把每像素 8×steps 次 sqrt+atan2 降为每方向
-                    // 末尾 1 次 sqrt+atan。量化到 16 级后输出与旧 atan2 路径一致。
-                    double best_slope_sq = 0.0;
                     int best_hit = -1;
-                    for (int i = samples.begin[d]; i < samples.end[d]; ++i) {
-                        const int sx = rays.column(x, i);
-                        if (sx < 0 || sx >= w) break;
-                        const auto &sample = samples.samples[i];
-                        const int hit = sample.offset + sx;
-                        // h0 >= sea_level and bias >= 0. A submerged sample
-                        // cannot yield a positive slope even if raised to sea level.
-                        const double sample_height = double(SRC[hit]);
-                        const double dh = sample_height - h0 - bias;
-                        if (dh <= 0.0) continue;
-                        const double world_dist_sq = rays.distance_sq(sample, sx - x);
-                        if (world_dist_sq <= 1e-12) continue;
-                        const double num = dh * height_world_scale;  // dh>0 → num>0
-                        const double slope_sq = (num * num) / world_dist_sq;
-                        if (slope_sq > best_slope_sq) {
-                            best_slope_sq = slope_sq;
-                            best_hit = hit;
+                    if (wrap_x) {
+                        double best_slope = 0.0;
+                        for (int i = samples.begin[d]; i < samples.end[d]; ++i) {
+                            const int sx = rays.column(x, i);
+                            if (sx < 0 || sx >= w) break;
+                            const auto &sample = samples.samples[i];
+                            const int hit = sample.offset + sx;
+                            const float sh = SRC[hit];
+                            if (sh <= h0_bias_f) continue;
+                            const double dh = double(sh) - h0_bias;
+                            if (dh <= 0.0 || sample.scale_over_dist <= 0.0) continue;
+                            const double slope = dh * sample.scale_over_dist;
+                            if (slope > best_slope) {
+                                best_slope = slope;
+                                best_hit = hit;
+                            }
                         }
+                        if (best_hit >= 0) q[d] = q_horizon(std::atan(best_slope));
+                    } else {
+                        double best_slope_sq = 0.0;
+                        for (int i = samples.begin[d]; i < samples.end[d]; ++i) {
+                            const int sx = rays.column(x, i);
+                            if (sx < 0 || sx >= w) break;
+                            const auto &sample = samples.samples[i];
+                            const int hit = sample.offset + sx;
+                            const float sh = SRC[hit];
+                            if (sh <= h0_bias_f) continue;
+                            const double dh = double(sh) - h0_bias;
+                            if (dh <= 0.0) continue;
+                            const double world_dist_sq = rays.distance_sq(sample, sx - x);
+                            if (world_dist_sq <= 1e-12) continue;
+                            const double num = dh * height_world_scale;
+                            const double slope_sq = (num * num) / world_dist_sq;
+                            if (slope_sq > best_slope_sq) {
+                                best_slope_sq = slope_sq;
+                                best_hit = hit;
+                            }
+                        }
+                        if (best_hit >= 0) q[d] = q_horizon(std::atan(std::sqrt(best_slope_sq)));
                     }
-                    if (best_hit >= 0) q[d] = q_horizon(std::atan(std::sqrt(best_slope_sq)));
                     hit_index[d] = best_hit;
                 }
                 const int di = idx * 4;
@@ -440,7 +499,7 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
             }
         }
     };
-    pk::parallel_for_range("pk_bake_horizon_tex", h, bake_row_tasks(h),
+    pk::parallel_for_bake_rows("pk_bake_horizon_tex", h, bake_row_tasks(h),
             /*seq_threshold=*/32, run_range);
     auto t1 = std::chrono::high_resolution_clock::now();
 

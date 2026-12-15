@@ -1,4 +1,4 @@
-    pk::parallel_for_range("pk_bake_visual_tile_height", height_bands, height_bands, 1,
+    pk::parallel_for_bake_rows("pk_bake_visual_tile_height", height_bands, height_bands, 1,
             [&](int band_begin, int band_end) {
         for (int band = band_begin; band < band_end; ++band) {
             const int y_begin = band * height_band_rows;
@@ -163,7 +163,8 @@
     // [cell-field warp 2026-11-18] boundary_warp RG8: R/G = 边界扭曲场 xy 的 8-bit 编码
     //   （v = clamp((warp+hi)/1.6, -1, 1)，byte = round((v*0.5+0.5)*255)），供 hex cell
     //   field shader 解析格界；与 terrain_index 的同名 buffer 逐字节同源（同栅格直搬）。
-    PackedByteArray height_data; height_data.resize(N * 4);
+    const bool legacy_surface_only = bool(knobs.get("legacy_surface_only", false));
+    PackedByteArray height_data; if (!legacy_surface_only) height_data.resize(N * 4);
     PackedByteArray normal_data; normal_data.resize(N * 4);
     // 细节坡度是 sub-hex 尺度的高频量，按 relief_supersample 倍分辨率烘焙（只这一张），
     // 运行期仍是 1 次采样：tile 寻址是归一化坐标，与该数组的物理尺寸无关。
@@ -171,19 +172,19 @@
     const int RW = W * RS;
     const int RH = H * RS;
     PackedByteArray relief_data; relief_data.resize(RW * RH * 4);
-    PackedByteArray map_index_data; map_index_data.resize(N * 4);
+    PackedByteArray map_index_data; if (!legacy_surface_only) map_index_data.resize(N * 4);
     PackedByteArray water_data; water_data.resize(N * 4);
-    PackedByteArray detail_data; detail_data.resize(N);
+    PackedByteArray detail_data; if (!legacy_surface_only) detail_data.resize(N);
     PackedByteArray edge_data; edge_data.resize(N * 2);
     PackedByteArray edge_distance_data; edge_distance_data.resize(N * 4);
     // [cell-field warp 2026-11-18] 边界扭曲场 RG8：静态几何场，逐 texel 2 字节（与 edge_neighbor 同宽）。
     PackedByteArray boundary_warp_data; boundary_warp_data.resize(N * 2);
-    uint8_t * const HD = height_data.ptrw();
+    uint8_t * const HD = legacy_surface_only ? nullptr : height_data.ptrw();
     uint8_t * const ND = normal_data.ptrw();
     uint8_t * const RD = relief_data.ptrw();
-    uint8_t * const MD = map_index_data.ptrw();
+    uint8_t * const MD = legacy_surface_only ? nullptr : map_index_data.ptrw();
     uint8_t * const WD = water_data.ptrw();
-    uint8_t * const DD = detail_data.ptrw();
+    uint8_t * const DD = legacy_surface_only ? nullptr : detail_data.ptrw();
     uint8_t * const ED = edge_data.ptrw();
     uint8_t * const EDD = edge_distance_data.ptrw();
     uint8_t * const BWD = boundary_warp_data.ptrw();
@@ -204,18 +205,25 @@
             (double(normal_radius_y * 2) * step_y);
 
     godot::Ref<godot::FastNoiseLite> detail_noise;
-    detail_noise.instantiate();
-    detail_noise->set_noise_type(godot::FastNoiseLite::TYPE_SIMPLEX_SMOOTH);
-    detail_noise->set_seed(int(knobs.get("seed", 0)) + 2503);
-    detail_noise->set_frequency(float(0.18 / hex_size));
-    detail_noise->set_fractal_type(godot::FastNoiseLite::FRACTAL_FBM);
-    detail_noise->set_fractal_octaves(4);
-    auto detail_periodic = [&](double wx, double wy) -> double {
-        if (wrap_period_x <= 0.0001) return double(detail_noise->get_noise_2d(wx, wy));
-        const double phase = wrap_world_x(wx) / wrap_period_x * (2.0 * M_PI);
-        const double radius = wrap_period_x / (2.0 * M_PI);
-        return double(detail_noise->get_noise_3d(
-                std::cos(phase) * radius, std::sin(phase) * radius, wy));
+    std::vector<NoiseColumn> detail_columns;
+    if (!legacy_surface_only) {
+        detail_noise.instantiate();
+        detail_noise->set_noise_type(godot::FastNoiseLite::TYPE_SIMPLEX_SMOOTH);
+        detail_noise->set_seed(int(knobs.get("seed", 0)) + 2503);
+        detail_noise->set_frequency(float(0.18 / hex_size));
+        detail_noise->set_fractal_type(godot::FastNoiseLite::FRACTAL_FBM);
+        detail_noise->set_fractal_octaves(4);
+        if (wrap_noise) {
+            detail_columns.reserve(W);
+            for (int x = 0; x < W; ++x) {
+                detail_columns.push_back(noise_column(origin_x + (double(x) + 0.5) * step_x));
+            }
+        }
+    }
+    auto detail_periodic = [&](int x_idx, double wx, double wy) -> double {
+        if (!wrap_noise) return double(detail_noise->get_noise_2d(wx, wy));
+        const NoiseColumn &col = detail_columns[size_t(x_idx)];
+        return double(detail_noise->get_noise_3d(col[0], col[1], wy));
     };
 
     // 分地形细节法线与静态邻域量的输入。运行期着色参数在这里取默认值烘死；

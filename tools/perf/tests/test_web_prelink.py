@@ -70,6 +70,19 @@ class PrelinkTests(unittest.TestCase):
             hints.install(self.loader, self.root)
             self.assertEqual((self.out / 'pk_desktop.json').read_bytes(), b'menu')
 
+    def test_full_warmup_pair_must_be_complete_and_refuses_mismatch(self):
+        captures = {mode: (mode + '_full_warmup').encode() for mode in hints.PINS}
+        pins = {mode: hashlib.sha256(data).hexdigest() for mode, data in captures.items()}
+        with patch.object(hints, 'FULL_WARMUP_PINS', pins):
+            (self.root / 'pk_desktop.json').write_bytes(captures['desktop'])
+            with self.assertRaises(ValueError):
+                hints.install(self.loader, self.root)
+            self.assertEqual(list(self.out.iterdir()), [self.loader])
+            (self.root / 'pk_mobile.json').write_bytes(captures['mobile'])
+            hints.install(self.loader, self.root)
+            for mode, data in captures.items():
+                self.assertEqual((self.out / f'pk_{mode}.json').read_bytes(), data)
+
     def test_install_and_refuse_double_patch(self):
         hints.install(self.loader, self.root, check=True)
         self.assertEqual(list(self.out.iterdir()), [self.loader])

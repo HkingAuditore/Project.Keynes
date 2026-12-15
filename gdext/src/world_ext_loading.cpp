@@ -1,8 +1,10 @@
 #include "world_ext.h"
+#include "bake_warp_row.h"
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/fast_noise_lite.hpp>
 #include "parallel_dispatcher.h"
+#include "bake_parallel.h"
 #include <cmath>
 #include <algorithm>
 #include <limits>
@@ -31,30 +33,28 @@ godot::Dictionary loading_terrain_detail(const godot::Dictionary &input) {
     const double sx=double(input.get("size_x",w))/w,sy=double(input.get("size_y",h))/h;
     const double wrap=double(input.get("wrap_period_x",0)),hex=double(input.get("hex_size",1));
     const double lo=double(input.get("min_detail",.7)),hi=double(input.get("max_detail",1.3));
-    auto sample=[&](FastNoiseLite *noise,double wx,double wy,double freq,double offx,double offy) {
-        double x=wx*freq+offx,y=wy*freq+offy,period=wrap*std::max(freq,.0001);
-        double value;
-        if(period<=.0001) value=noise->get_noise_2d(x,y);
-        else {
-            double phase=std::fmod(x-offx,period);if(phase<0)phase+=period;
-            double base=noise->get_noise_2d(offx+phase,y);
-            double band=std::min(std::max(hex*8*std::max(freq,.0001),1.0),period*.12);
-            value=base;
-            if(band>.0001) {
-                double seam=(double(noise->get_noise_2d(offx,y))+noise->get_noise_2d(offx+period,y))*.5;
-                double t=phase<band?phase/band:(phase>period-band?(period-phase)/band:1.0);
-                t=t*t*(3-2*t);value=seam+(base-seam)*t;
-            }
-        }
-        return std::clamp(value*.5+.5,0.0,1.0);
-    };
+    const double inv_span = (hi > lo) ? (255.0 / (hi - lo)) : 0.0;
+    constexpr double f_n = 0.18, f_m = 0.45, f_r = 0.22;
+    const double p_n = wrap * f_n, p_m = wrap * f_m, p_r = wrap * f_r;
+    const double h_n = hex * f_n, h_m = hex * f_m, h_r = hex * f_r;
     PackedByteArray bytes;bytes.resize(w*h);auto dst=bytes.ptrw();
-    parallel_for_range("loading_terrain_detail",h,[&](int begin,int end) {
-        for(int y=begin;y<end;++y)for(int x=0;x<w;++x) {
-            double wx=ox+(double(x)+.5)*sx,wy=oy+(double(y)+.5)*sy;
-            double n=sample(detail.ptr(),wx,wy,.18,0,0),m=sample(detail.ptr(),wx,wy,.45,13,-7),r=sample(ridge.ptr(),wx,wy,.22,-19,31);
-            double scalar=std::clamp(1+((n-.5)*.54+(r-.5)*.31+(m-.5)*.15)*.34,lo,hi);
-            dst[y*w+x]=uint8_t(std::clamp(int(std::round((scalar-lo)/(hi-lo)*255)),0,255));
+    (void)detail->get_noise_2d(0.0f, 0.0f);
+    parallel_for_bake_rows("loading_terrain_detail",h,std::min(16, std::max(1, h / 16)),16,[&](int begin,int end) {
+        using WarpRow = pk::WarpNoiseRow<FastNoiseLite>;
+        for(int y=begin;y<end;++y) {
+            const double wy=oy+(double(y)+.5)*sy;
+            const WarpRow row_n(detail.ptr(), wy * f_n, 0.0, p_n, h_n);
+            const WarpRow row_m(detail.ptr(), wy * f_m - 7.0, 13.0, p_m, h_m);
+            const WarpRow row_r(ridge.ptr(), wy * f_r + 31.0, -19.0, p_r, h_r);
+            uint8_t *row_dst = dst + y * w;
+            for(int x=0;x<w;++x) {
+                const double wx=ox+(double(x)+.5)*sx;
+                const double n=std::clamp(row_n.sample(wx * f_n) * 0.5 + 0.5, 0.0, 1.0);
+                const double m=std::clamp(row_m.sample(wx * f_m) * 0.5 + 0.5, 0.0, 1.0);
+                const double r=std::clamp(row_r.sample(wx * f_r) * 0.5 + 0.5, 0.0, 1.0);
+                const double scalar=std::clamp(1.0+((n-.5)*.54+(r-.5)*.31+(m-.5)*.15)*.34,lo,hi);
+                row_dst[x]=uint8_t(std::clamp(int(std::round((scalar-lo)*inv_span)),0,255));
+            }
         }
     });
     out["fallback"]=false;out["data"]=bytes;return out;

@@ -17,6 +17,11 @@ EXTENDED_PINS = {
 }
 # Optional desktop map preview, paired with the existing extended mobile profile.
 MENU_DESKTOP_SHA256 = '137f3ee24ab0f0b24d9e7f142c1e93a776ab37637c99b78952928404fd16b833'
+# Full warmup + gameplay slow-shader captures (desktop 28 pairs, mobile 19 pairs).
+FULL_WARMUP_PINS = {
+    'desktop': '9a693016209921918cc5535ec879d2681ee0cdc7707f44732a64cc0b918559aa',
+    'mobile': '5a9f7528490070c49a183040cd2a76a88a9bb1875a86765ebff4a16a34aa7f8e',
+}
 HOOK = 'GLctx.shaderSource(GL.shaders[shader],pkBaseFragment(source))'
 
 
@@ -26,7 +31,12 @@ def install(loader: Path, directory: Path, check: bool = False) -> None:
         raise ValueError('expected a fresh release loader with base-fragment trimming')
     helper = Path(__file__).with_name('web').joinpath('pk_prelink.js').read_text('utf8')
     files = {}
-    profiles = [PINS, EXTENDED_PINS, dict(EXTENDED_PINS, desktop=MENU_DESKTOP_SHA256)]
+    profiles = [
+        PINS,
+        EXTENDED_PINS,
+        dict(EXTENDED_PINS, desktop=MENU_DESKTOP_SHA256),
+        FULL_WARMUP_PINS,
+    ]
     for mode in PINS:
         name = f'pk_{mode}.json'
         data = (directory / name).read_bytes()

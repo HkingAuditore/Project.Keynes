@@ -203,6 +203,14 @@ static func _ready(host) -> void:
 		# 也应该拿到与改动前一样的完成态（`_ready` 不会再被引擎叫第二次）。
 		if not is_instance_valid(host):
 			return
+	# On Web, pre-seed the pinned compile tier and saved visual quality before
+	# the first _load_shader() so _ready() hits the warmed variant directly
+	# instead of compiling desktop -> web_min -> web_high in sequence.
+	if OS.has_feature("web") and host._mobile_quality_tier_define.is_empty():
+		host._mobile_quality_tier_define = "MOBILE_QUALITY_LOW"
+		var settings: Node = host.get_node_or_null("/root/GameSettings")
+		var q_str := String(settings.values().get("render_quality", "auto")) if settings != null and settings.has_method("values") else "auto"
+		host.visual_quality = 0 if q_str == "low" else (1 if q_str == "medium" else (2 if q_str == "high" else (0 if DCFeatureFlags.is_limited_render_platform() else 2)))
 	_load_shader(host, )
 	if host._map != null and host._world != null:
 		host._rebuild()

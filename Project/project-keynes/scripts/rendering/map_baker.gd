@@ -165,15 +165,18 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 	# tiled 路径：主地形走 visual_water_depth_tiles，这里保留旧 2D R8 上传（见下方 tiled 分支）。
 	# 非 tiled 路径：水深改由 _bake_legacy_static_surface 从 native bundle 上传 **RGBA8**
 	# （R=水深，GBA=湖/礁/海带软权重），upload 已移到 static surface bake 之后。
+	var detail_size := resolve_legacy_static_surface_size(
+		world.world_bounds.size, world.derived_size, LEGACY_STATIC_SURFACE_MAX_DIM_WEB) \
+		if OS.has_feature("web") else world.derived_size
 	var detail_payload: Dictionary = await NativeLoadingTasks.compute(_world_ext,"terrain_detail",{
-		"width":world.derived_size.x,"height":world.derived_size.y,"seed":seed_val,
+		"width":detail_size.x,"height":detail_size.y,"seed":seed_val,
 		"origin_x":world.world_bounds.position.x,"origin_y":world.world_bounds.position.y,
 		"size_x":world.world_bounds.size.x,"size_y":world.world_bounds.size.y,
 		"wrap_period_x":world.wrap_period_x,"hex_size":hex_size,
 		"min_detail":TERRAIN_DETAIL_BAKE_MIN,"max_detail":TERRAIN_DETAIL_BAKE_MAX}, _loading_frames)
 	if not bool(detail_payload.get("fallback",true)):
 		world.terrain_detail_tex = DCAtlasEncoders.encode_r8_tex(
-			detail_payload.data, world.derived_size, world.terrain_detail_tex, _world_ext, surface)
+			detail_payload.data, detail_size, world.terrain_detail_tex, _world_ext, surface)
 	else:
 		world.terrain_detail_tex = TerrainBakerScript.rebake_terrain_detail_texture(world,hex_size,_detail_noise,_ridge_noise,_world_ext,TERRAIN_DETAIL_BAKE_MIN,TERRAIN_DETAIL_BAKE_MAX)
 	# 桌面分块烘焙使用 visual_tiles，Web 和旧版桌面共用整图单块烘焙。

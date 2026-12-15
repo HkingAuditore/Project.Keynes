@@ -34,6 +34,15 @@ import sys
 MARKER = "<!-- pk-web-watchdog -->"
 SCRIPT_TAG = '<script src="pk_web_watchdog.js"></script>'
 SCRIPT_NAME = "pk_web_watchdog.js"
+PRELOAD_MARKER = "<!-- pk-web-preload -->"
+PRELOAD_CANDIDATES = (
+    "ProjectKeynes.wasm",
+    "ProjectKeynes.side.wasm",
+    "libdots_ext.web.template_release.wasm32.wasm",
+    "libdots_ext.web.template_release.wasm32.nothreads.wasm",
+    "libdots_ext.web.template_debug.wasm32.wasm",
+    "ProjectKeynes.pck",
+)
 PWA_RELOAD_MARKER = "pk-web-pwa-ready"
 PWA_REGISTRATION = "\t\t\tlet serviceWorkerRegistrationPromise;"
 PWA_REGISTRATION_ERROR = "\t\t\t\tconsole.error('Error while registering service worker:', err);\n\t\t\t});"
@@ -89,6 +98,28 @@ def patch_pwa_reload(html: pathlib.Path) -> int:
     return 0
 
 
+def inject_preloads(web_root: pathlib.Path, html_text: str) -> tuple[str, list[str]]:
+    """Inject <link rel="preload"> hints for critical boot WASM/PCK assets into <head>.
+
+    Eliminates the serial JS -> main.wasm -> side.wasm -> libdots_ext.wasm waterfall
+    so browsers fetch all four in parallel at t=0. Idempotent via PRELOAD_MARKER.
+    """
+    if PRELOAD_MARKER in html_text:
+        return html_text, []
+    found = [name for name in PRELOAD_CANDIDATES if (web_root / name).is_file()]
+    if not found:
+        return html_text, []
+    lowered = html_text.lower()
+    head_close = lowered.find("</head>")
+    if head_close < 0:
+        return html_text, []
+    tags = [f"\t\t{PRELOAD_MARKER}"]
+    for name in found:
+        tags.append(f'\t\t<link rel="preload" as="fetch" href="{name}" crossorigin>')
+    block = "\n".join(tags) + "\n"
+    return html_text[:head_close] + block + html_text[head_close:], found
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--web-root", default=str(REPO_ROOT / "WebBuild"),
@@ -132,7 +163,13 @@ def main() -> int:
     js_dst = web_root / SCRIPT_NAME
     shutil.copyfile(js_src, js_dst)
 
+    text, preloaded = inject_preloads(web_root, text)
+    if preloaded:
+        print(f"patch_web_shell: injected {len(preloaded)} preload link(s) into {html.name}: {', '.join(preloaded)}")
+
     if has_marker:
+        if preloaded:
+            html.write_text(text, encoding="utf-8")
         print(f"patch_web_shell: already injected in {html.name}; refreshed {SCRIPT_NAME} "
               f"({js_dst.stat().st_size} bytes)")
         return 0

@@ -54,7 +54,7 @@ def patch(html, worker, menu):
     # A stale cached game without the handoff must still expose its own menu.
     html = html.replace(hidden, hidden + '\n\t\t\tif(window.pkCloseFront) setTimeout(() => window.pkCloseFront?.(), 10000);')
     digest = hashlib.sha256((html + worker).encode('utf8')).hexdigest()[:16]
-    worker, n = re.subn(r"const CACHE_VERSION = '[a-f0-9]+';", f"const CACHE_VERSION = '{digest}';", worker)
+    worker, n = re.subn(r"const CACHE_VERSION = '[a-f0-9|]+';", f"const CACHE_VERSION = '{digest}';", worker)
     if n != 1:
         raise ValueError('unexpected service worker cache version')
     return html, worker
