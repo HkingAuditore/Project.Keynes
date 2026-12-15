@@ -13,8 +13,13 @@ var hex_size: float = 22.0
 var _wrap_period: float = 0.0
 var _settlement_label_layer: SettlementLabelLayer = null
 var _label_present_host: Node = null
-var _building_visual_intel: BuildingVisualIntelCache = BuildingVisualIntelCacheScript.new()
+var _building_visual_intel: BuildingVisualIntelCache = BuildingVisualIntelCacheScript.new():
+	set(value):
+		if value != _building_visual_intel:
+			_invalidate_building_catalog()
+		_building_visual_intel = value
 var _building_visual_type_count: int = -1
+var _configured_building_catalog: Dictionary = {}
 var _building_visual_force_full_refresh: bool = false
 var _building_visual_diag_logged: bool = false
 var ui_refresh_enabled := true
@@ -99,6 +104,7 @@ func presented_worker_day() -> int:
 	return _presented_day
 
 func reset_worker_views() -> void:
+	_invalidate_building_catalog()
 	_held_ui_refreshes.clear()
 	ui_presented_day = -1
 	_ui_day = -1
@@ -116,6 +122,8 @@ func map_wrap_period_x() -> float:
 
 func bind_resources(map: MapData, generator: Object, renderer: Object,
 		camera: MapCamera, fog: bool, size: float, wrap: float) -> void:
+	if map != _current_map or generator != _generator or renderer != _renderer or size != hex_size:
+		_invalidate_building_catalog()
 	_current_map = map
 	_generator = generator
 	_renderer = renderer
@@ -131,30 +139,44 @@ func release_resources() -> void:
 	_renderer = null
 	_camera = null
 
-func refresh_building_visual_catalog() -> Dictionary:
+func _invalidate_building_catalog() -> void:
+	_building_visual_type_count = -1
+	_configured_building_catalog = {}
+
+func refresh_building_visual_catalog(reuse_current := false) -> Dictionary:
 	if _generator == null or not _generator.has_method("get_economy_facade"):
+		_invalidate_building_catalog()
 		return {"ok": false, "deferred": true,
 			"reason": "building_visual_economy_facade_unavailable"}
 	var economy_facade = _generator.get_economy_facade()
 	if economy_facade == null or not economy_facade.has_method("building_visual_catalog"):
+		_invalidate_building_catalog()
 		return {"ok": false, "deferred": true,
 			"reason": "building_visual_catalog_unavailable"}
 	var visual_catalog: Dictionary = economy_facade.building_visual_catalog()
 	var ids := PackedStringArray(
 		visual_catalog.get("building_type_ids", PackedStringArray()))
 	if ids.is_empty():
-		_building_visual_type_count = -1
+		_invalidate_building_catalog()
 		return {"ok": false, "deferred": true,
 			"reason": "building_visual_catalog_not_ready"}
-	_building_visual_type_count = ids.size()
+	# 首次视野刷新可能已绑定。这里只在准备阶段复用，读档仍强制重新绑定。
+	if reuse_current and _configured_building_catalog == visual_catalog:
+		return {"ok": true, "reused": true, "type_count": ids.size()}
+	_invalidate_building_catalog()
 	# Headless binding intentionally creates no renderer map. Keep the catalog
 	# for PKFG validation, but do not configure visual layers with null context.
+	var result: Dictionary
 	if DisplayServer.get_name() == "headless":
-		return {"ok": true, "headless": true, "type_count": ids.size()}
-	if _renderer == null or not _renderer.has_method("configure_building_visuals"):
+		result = {"ok": true, "headless": true, "type_count": ids.size()}
+	elif _renderer == null or not _renderer.has_method("configure_building_visuals"):
 		return {"ok": false, "reason": "building_visual_renderer_unavailable"}
-	return _renderer.configure_building_visuals(
-		visual_catalog, _building_visual_intel)
+	else:
+		result = _renderer.configure_building_visuals(visual_catalog, _building_visual_intel)
+	if result.get("ok", false):
+		_building_visual_type_count = ids.size()
+		_configured_building_catalog = visual_catalog.duplicate(true)
+	return result
 
 
 func _refresh_building_visual_intel(vision_report: Dictionary) -> Dictionary:

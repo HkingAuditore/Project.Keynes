@@ -59,6 +59,9 @@ Dictionary NativeEconomyRuntime::begin_save(int32_t chunk_bytes) {
         out["reason"] = "save_requires_idle_country_runtime";
         return out;
     }
+    // Paused orders must enter the same persisted command records as daily orders.
+    if (!_ecp2_rollback_backup_export && !_forensics_allow_fatal_export)
+        drain_worker_command_inbox();
     const size_t cells = static_cast<size_t>(_cell_count.get());
     // Name the offending column instead of only the family. The `out["reason"]` string
     // is what reaches the caller, and "economy_save_state_shape_invalid" alone is not

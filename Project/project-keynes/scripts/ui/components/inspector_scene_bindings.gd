@@ -27,9 +27,29 @@ static func bind(panel) -> Button:
 	panel._object_detail_dialog = panel.get_node_or_null("%ObjectDetail") as ObjectDetailDialog
 	panel._family_workspace = panel.get_node_or_null("%FamilyWorkspace") as FamilyWorkspace
 	panel._military_dossier = panel.get_node_or_null("%MilitaryDossier") as MilitaryDossier
+	panel._military_workspace = panel.get_node_or_null("%MilitaryCellWorkspace") as Control
+	panel._state.military_scroll = panel.get_node_or_null("%MilitaryScroll") as ScrollContainer
+	panel._state.military_content = panel.get_node_or_null("%MilitaryContent") as VBoxContainer
+	panel._state.military_close_button = panel.get_node_or_null("%MilitaryCloseButton") as Button
+	if panel._state.military_close_button != null:
+		IconButton.apply(panel._state.military_close_button, &"action.close", IconButton.SMALL, "关闭")
 	panel._construction_workspace = panel.get_node_or_null("%BuildingWorkspace") as BuildingWorkspace
 	panel._clear_tax_confirmation = panel.get_node_or_null("%ClearTaxConfirmation") as ConfirmationDialog
 	panel._state.build_dock = panel.get_node_or_null("%BuildDock") as PanelContainer
+	panel._military_button = panel.get_node_or_null("%MilitaryButton") as Button
+	if panel._military_button != null:
+		panel._military_button.set_meta(&"ui_sound", &"fold")
+		IconButton.configure(panel._military_button, "本地军事", true, false)
+		panel._military_button.text = ""
+		var mil_icon := panel._military_button.get_node_or_null("Column/Icon") as TextureRect
+		if mil_icon != null:
+			mil_icon.texture = IconCatalog.texture_for_key(&"country.military")
+		var mil_caption := panel._military_button.get_node_or_null("Column/Caption") as Label
+		if mil_caption != null:
+			mil_caption.text = "军事"
+			mil_caption.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+			mil_caption.add_theme_font_size_override("font_size", 12)
+			mil_caption.add_theme_color_override("font_color", UITokens.HUD_INK)
 	panel._build_button = panel.get_node_or_null("%BuildButton") as Button
 	if panel._build_button != null:
 		panel._build_button.set_meta(&"ui_sound", &"fold")

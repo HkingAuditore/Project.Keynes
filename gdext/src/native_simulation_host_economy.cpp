@@ -1,3 +1,4 @@
+#include "economy_cost_probe.h"
 #include "economy_authority_transfer.h"
 #include "economy_invariant_probe.h"
 #if defined(_WIN32)
@@ -236,7 +237,9 @@ bool NativeSimulationHost::worker_run_stage_ops_slice(
 
     switch (_stage_ops_day_phase) {
     case StageOpsDayPhase::Prelude: {
-        const auto prelude_started = std::chrono::steady_clock::now();
+        const bool trace_prelude = day % 100 == 0 && EconomyCostProbe::verbose();
+        const auto prelude_started = trace_prelude ? std::chrono::steady_clock::now()
+                                                   : std::chrono::steady_clock::time_point{};
         int64_t prelude_work = 0;
         bool pending = false;
         bool idle_done = false;
@@ -244,7 +247,12 @@ bool NativeSimulationHost::worker_run_stage_ops_slice(
                 day, prelude_work, error, &pending, &idle_done)) {
             return false;
         }
-        if (day % 100 == 0) std::fprintf(stderr, "[economy-prelude-cost] day=%lld ms=%.3f pending=%d\n", static_cast<long long>(day), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prelude_started).count(), pending);
+        if (trace_prelude) {
+            std::fprintf(stderr, "[economy-prelude-cost] day=%lld ms=%.3f pending=%d\n",
+                static_cast<long long>(day),
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prelude_started).count(),
+                pending);
+        }
         if (pending) {
             if (pending_input != nullptr) {
                 *pending_input = true;

@@ -581,6 +581,12 @@ func _check_ceremony(host: Control, badge: EraIndicator) -> void:
 		"buffs": PackedStringArray(["a"]), "target": null})
 	aborted.set_process(false)
 	aborted.advance(1.5)
+	var space_key := InputEventKey.new()
+	space_key.keycode = KEY_SPACE
+	space_key.physical_keycode = KEY_SPACE
+	space_key.pressed = true
+	aborted._input(space_key)
+	_check("Space does not skip ceremony", aborted.elapsed() < aborted.total_duration() - FADE_TAIL)
 	var key := InputEventKey.new()
 	key.keycode = KEY_ESCAPE
 	key.pressed = true

@@ -98,6 +98,18 @@ func _run() -> void:
 	_expect("treasury-sponsored construction is a formal player command",
 		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"construction.build") and
 		controller.has_signal(&"command_settled"))
+	for count in [1, 10, 100, 1000, 0, 2, -1, 10.0, "10", true]:
+		var expected := "ok" if count is int and count in [1, 10, 100, 1000] else "invalid_args"
+		var civil := {"building_id": &"coal_mine", "cell_idx": 0, "count": count,
+			"ownership_policy": &"treasury_sponsored_private"}
+		var military := {"building": 0, "cell": 0, "count": count}
+		_expect("civil and military batch size %s" % var_to_str(count),
+			_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
+				&"construction.build", civil)) == expected and
+			_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
+				&"military.state.build", military)) == expected)
+	_expect("military demolition stays single", _code(PlayerCommandValidationScript._validate_command_args(
+		null, null, Callable(), &"military.state.demolish", {"building": 0, "cell": 0, "count": 10})) == "invalid_args")
 	_expect("civil demolition requires a session and a published owner signature",
 		_code(controller.request_command(&"construction.demolish")) == "runtime_unavailable" and
 		_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
@@ -156,6 +168,7 @@ func _run() -> void:
 		int(controller.capture_view_state().get("next_command_sequence", 0)) == 41)
 	_check_military_routes(controller)
 	_expect("player pause action is registered", InputMap.has_action(&"player_pause"))
+	_check_spacebar_pause_only()
 	_expect("player cancel action is registered", InputMap.has_action(&"player_cancel"))
 	_expect("player fit action is registered", InputMap.has_action(&"player_fit_view"))
 	_expect("player zoom actions are registered",
@@ -611,6 +624,60 @@ func _military_facade_from_host_generator():
 	var resolved = controller.call("_military_facade")
 	controller.free()
 	return resolved if resolved == host.generated.facade else null
+
+
+class _PauseClockStub:
+	var paused := false
+	var toggle_count := 0
+
+	func toggle_pause() -> void:
+		paused = not paused
+		toggle_count += 1
+
+	func pause(state: bool) -> void:
+		paused = state
+
+
+func _check_spacebar_pause_only() -> void:
+	var space := InputEventKey.new()
+	space.keycode = KEY_SPACE
+	space.physical_keycode = KEY_SPACE
+	space.pressed = true
+	_expect("space matches player_pause", space.is_action_pressed(&"player_pause"))
+	_expect("space does not match ui_accept", not space.is_action_pressed(&"ui_accept"))
+	_expect("space does not match ui_select", not space.is_action_pressed(&"ui_select"))
+
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	_expect("enter still matches ui_accept", enter.is_action_pressed(&"ui_accept"))
+
+	var host := Control.new()
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_ALL
+	var button_presses := [0]
+	button.pressed.connect(func() -> void: button_presses[0] += 1)
+	var line_edit := LineEdit.new()
+	var controller := PlayerControllerScript.new()
+	var clock := _PauseClockStub.new()
+	controller.set("_world_clock", clock)
+	host.add_child(button)
+	host.add_child(line_edit)
+	host.add_child(controller)
+	root.add_child(host)
+
+	button.grab_focus()
+	root.push_input(space)
+	_expect("focused button ignores space and lets player_pause toggle clock",
+		button_presses[0] == 0 and clock.paused and clock.toggle_count == 1)
+
+	line_edit.grab_focus()
+	root.push_input(space)
+	_expect("focused text editor blocks space from toggling pause",
+		clock.paused and clock.toggle_count == 1)
+
+	root.remove_child(host)
+	host.free()
 
 
 func _expect(label: String, condition: bool) -> void:

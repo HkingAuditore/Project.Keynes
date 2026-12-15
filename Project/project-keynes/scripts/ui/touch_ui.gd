@@ -44,7 +44,7 @@ const FORM_TABLET := "tablet"
 const FORM_PHONE_LANDSCAPE := "phone_landscape"
 const FORM_PHONE_PORTRAIT := "phone_portrait"
 const SHORT_LOGICAL_HEIGHT := 860.0
-## 记在节点上的元数据键：已经挂过 child_entered_tree 监听。
+## 节点首次安装 child_entered_tree 监听时的选项。
 const META_WATCH := &"pk_touch_watch"
 ## 记在 ScrollContainer 上：已经把它的内容控件改成触摸事件可向上交给滚动容器。
 const META_SCROLL_TOUCH_PREPARED := &"pk_touch_scroll_touch_prepared"
@@ -209,7 +209,7 @@ static func apply_tree(root: Node, options: Dictionary = {}) -> int:
 			continue
 		if node is ScrollContainer:
 			widen_scrollbars(node as ScrollContainer, options)
-		if apply_control(node, options):
+		if _apply_touch_control(node):
 			applied += 1
 		for child in node.get_children():
 			stack.append(child)
@@ -227,8 +227,14 @@ static func apply_tree(root: Node, options: Dictionary = {}) -> int:
 static func apply_control(node: Node, _options: Dictionary = {}) -> bool:
 	if node == null or not is_touch():
 		return false
+	return _apply_touch_control(node)
+
+
+static func _apply_touch_control(node: Node) -> bool:
 	if node is Label and (node as Control).theme_type_variation == &"PKDossierHeading":
-		(node as Label).add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+		var font := UITokens.dossier_font("sans_strong")
+		if not node.has_theme_font_override("font") or node.get_theme_font("font") != font:
+			node.add_theme_font_override("font", font)
 		return true
 	if node is OptionButton:
 		raise_popup_items((node as OptionButton).get_popup(), units(44.0))
@@ -296,12 +302,14 @@ static func widen_scrollbars(target: Node, options: Dictionary = {}) -> void:
 	if v_bar != null:
 		if v_bar.custom_minimum_size.x < width:
 			v_bar.custom_minimum_size.x = width
-		v_bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+		if not v_bar.has_theme_stylebox_override("scroll") or not v_bar.get_theme_stylebox("scroll") is StyleBoxEmpty:
+			v_bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
 	var h_bar := scroll.get_h_scroll_bar()
 	if h_bar != null:
 		if h_bar.custom_minimum_size.y < width:
 			h_bar.custom_minimum_size.y = width
-		h_bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+		if not h_bar.has_theme_stylebox_override("scroll") or not h_bar.get_theme_stylebox("scroll") is StyleBoxEmpty:
+			h_bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
 	if scroll.scroll_deadzone > 4.0:
 		scroll.scroll_deadzone = 4.0
 	_prepare_scroll_touch(scroll)
@@ -408,27 +416,51 @@ static func _scaling() -> Node:
 
 
 static func _watch_subtree(node: Node, options: Dictionary) -> void:
-	if node == null or node.has_meta(META_WATCH):
+	if node == null or node.child_entered_tree.is_connected(_on_child_entered):
 		return
-	node.set_meta(META_WATCH, true)
-	# 动态内容（税卡、列表行、暂停菜单按钮、页签按钮）都是在运行期 add_child 的，
-	# 只在 _ready 遍历一次会漏掉它们；这里对「新加入的子树」再套一遍。
-	node.child_entered_tree.connect(func(child: Node) -> void:
-		apply_tree(child, options)
-		_prepare_scroll_ancestor(child)
-		_watch_subtree(child, options))
+	_watch_node(node, options)
 	for child in node.get_children():
 		_watch_subtree(child, options)
 
 
-static func _prepare_scroll_ancestor(node: Node) -> void:
-	if node == null:
+static func _watch_node(node: Node, options: Dictionary) -> void:
+	node.set_meta(META_WATCH, options)
+	node.child_entered_tree.connect(_on_child_entered.bind(options))
+
+
+static func _on_child_entered(child: Node, options: Dictionary) -> void:
+	# child_entered_tree 先于该节点的子节点入树。在此接上监听，后代各处理一次。
+	if not child.child_entered_tree.is_connected(_on_child_entered):
+		_watch_node(child, options)
+		# _enter_tree 里即时创建的子节点在监听前已入树，须补上这一支。
+		for existing in child.get_children():
+			if existing.is_inside_tree():
+				_on_child_entered(existing, options)
+	if not is_touch():
 		return
-	var ancestor := node.get_parent()
+	if child.get_meta(META_WATCH) != options:
+		# 独立工作区重新挂到有不同选项的父层，保留原监听并叠加外层样式。
+		apply_tree(child, options)
+	elif not _skip_names(options).has(String(child.name)):
+		if child is ScrollContainer:
+			widen_scrollbars(child, options)
+		_apply_touch_control(child)
+	# 已加入的兄弟行已处理过。只让新控件把拖动交给最近的滚动区。
+	if not child is Control or child is ScrollBar or child is ScrollContainer \
+			or child.mouse_filter != Control.MOUSE_FILTER_STOP:
+		return
+	var branch := child
+	var ancestor := child.get_parent()
 	while ancestor != null:
-		if ancestor is ScrollContainer:
-			_prepare_scroll_touch(ancestor as ScrollContainer)
+		if ancestor is ScrollBar:
 			return
+		# 和 _prepare_scroll_touch 的 get_children() 一样跳过引擎内部控件。
+		if ancestor.get_child_count(true) != ancestor.get_child_count() and not ancestor.get_children().has(branch):
+			return
+		if ancestor is ScrollContainer:
+			child.mouse_filter = Control.MOUSE_FILTER_PASS
+			return
+		branch = ancestor
 		ancestor = ancestor.get_parent()
 
 

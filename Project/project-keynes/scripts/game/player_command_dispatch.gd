@@ -213,7 +213,7 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 				result = owner._economy_facade.treasury_sponsored_build(
 					owner._player_country_handle, int(args.get("cell_idx", -1)),
 					StringName(args.get("building_id", &"")), effective_day, sequence,
-					StringName(args.get("ownership_policy", &"")))
+					StringName(args.get("ownership_policy", &"")), int(args.get("count", 1)))
 		PlayerController.COMMAND_POLITICAL_REGIME_SET:
 			result = facade.set_political_regime(owner._player_country_handle,
 				StringName(args.get("regime_id", &"")), effective_day, sequence) \

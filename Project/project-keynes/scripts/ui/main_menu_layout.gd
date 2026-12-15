@@ -92,7 +92,7 @@ static func _apply_responsive_layout(host) -> void:
 		var right_ratio := 0.34 if (touch and host.size.x < 1400.0) else 0.48
 		host._right_column.custom_minimum_size.x = 0.0 if compact_spread else avail_w * right_ratio
 	if host._settings_spread != null:
-		host._settings_spread.vertical = compact_spread or narrow
+		host._settings_spread.vertical = compact_spread or narrow or host.size.y > host.size.x
 	# 大缩放档（125%/150%/200%）把逻辑画布压到 640/480 高，设置页的 ScrollContainer
 	# 会被挤到接近 0，表单整块不可见（实测 200% 只剩标题和按钮）。给一个最低高度兜底：
 	# 宁可让 Column 溢出到页面外由外层裁切，也不能让玩家看不到选项。

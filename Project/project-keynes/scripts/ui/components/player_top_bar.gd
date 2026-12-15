@@ -463,11 +463,11 @@ func _update_date_block_width() -> void:
 	# 也不裁字或让文字压到纸边。
 	if _date_button == null or _date_label == null or _era_name == null:
 		return
-	if _fitting_calendar:
+	if _fitting_calendar or not is_inside_tree():
 		return
 	_fitting_calendar = true
-	var host_w := size.x if size.x > 1.0 else get_viewport_rect().size.x
 	var vp_size := get_viewport_rect().size
+	var host_w := size.x if size.x > 1.0 else vp_size.x
 	var two_rows := PortraitTopBar.should_use_two_rows(host_w, vp_size)
 	if PortraitTopBar.sync_rows(self, two_rows, host_w) or two_rows != _portrait_two_rows:
 		_portrait_two_rows = two_rows
@@ -740,10 +740,11 @@ func is_two_row_mode() -> bool:
 	return _portrait_two_rows
 
 
-## 触摸端命中区：把栏内所有按钮抬到不小于 min_height（设计像素）。
-## 移动端由 GameUIManager 在尺寸变化时调用；桌面/Web 不调用，锁定 1600×960 外观不变。
+## 触摸端命中区：单行顶栏保底高度；竖屏双行紧凑顶栏由 PortraitTopBar 独立定高，不再强撑破坏布局。
 func apply_touch_metrics(min_height: float) -> void:
-	_raise_touch_targets(self, min_height)
+	if _portrait_two_rows:
+		return
+	_raise_touch_targets(self, minf(min_height, 48.0))
 
 
 func _raise_touch_targets(node: Node, min_height: float) -> void:

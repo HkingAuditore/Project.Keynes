@@ -1,12 +1,12 @@
 # 地块档案 · 军事页（驻军 / 部队 / 训练 / 官营建筑）
 
 右栏地块档案的「军事」页签。整页是**一张撕纸台账**（`PKPaperNote`），自上而下读：
-驻军条 → 编成部队 → 当地部队 → 本地训练 → 手绘分隔 → 三行官营建筑。**页面上不写解释性句子**：
+驻军条 → 编成部队 → 当地部队 → 本地训练 → 手绘分隔 → 官营建筑台账。**页面上不写解释性句子**：
 驻军读数照实显示，编成按钮无可用驻军或领土不可用时禁用；只有快照读不到时留一行错误态。
 
 ```
 CellInspectorViewModel._military_category(cell)
-  → category = { "military_cell": { garrison, army_create, troops, training, buildings[3] } }
+  → category = { "military_cell": { garrison, army_create, troops, training, buildings[] } }
   → InspectorPanel._build_military_ledger()      （建一次节点）
   → MilitaryCellLedger.set_model()               （每日只写值）
 ```
@@ -22,7 +22,7 @@ CellInspectorViewModel._military_category(cell)
 | 编成部队 | `garrison_lots[]` 按本格属国筛选并按 dense unit id 汇总 | `编成部队 · N 人`；仅本国、未被占领且有本国驻军时可用，一次把该格本国驻军整编成一支部队 |
 | 部队 | `armies[]`（handle、headcount、foreign） | 一行一支：番号 + 兵力；点行开军务档案 |
 | 训练 | `training[]`（from/to、count、days_done、days_total） | 一行一单：目标兵种纸贴 + `目标兵种 ← 来源兵种` + 人数 + 进度条 + 剩 N 日 |
-| 官营建筑 | `barracks_tiers` / `fort_tier` / `college_tier` / `construction_*` + 目录 | 三行：纸贴图标 + 名称（×座数）+ 效果 + 成本段 + 右侧主键（悬停时另显拆除键，见 §2、§3） |
+| 官营建筑 | `barracks_tiers` / `fort_tier` / `college_tier` / `construction_*` + 目录 | 纸贴图标、名称、数量、效果、维护和拆除键 |
 
 读数一律**照实显示（含 0）**：开局没有兵营时这一页也要看得到 `在驻 0 / 0`、
 `空额 0 · 征召 0 · 军营 0 · 训练 ×1`，玩家据此判断缺的是容量、兵员还是军校。
@@ -33,47 +33,18 @@ CellInspectorViewModel._military_category(cell)
 `IconCatalog.military_unit_semantic_for_id()`；建筑图标走 `military_building_semantic()`。
 数字一律 `UITokens.format_compact_number_cn()`，不出现英文 k/M 或货币记号。
 
-## 2. 三行官营建筑
+## 2. 官营建筑台账
 
-顺序固定：**兵营 / 城防 / 军校**（`STATE_BUILDING_ROLES`，`role` 对齐 `MilitaryStateRole`）。
+按 `STATE_BUILDING_ROLES` 展示兵营、城防、军校及目录中存在的保障设施。`management` 提供实际档位、数量、效果、维护及剩余工期。悬停可查看当前设施的维护情况，已解锁的更高档位在建造目录中查看。
 
-视图模型为每一行判定**两个正交字段**，控件据此最多出现两个纸片键：
-
-- `primary_action`：建设性动作，取值 `build` / `upgrade` / `rebuild` / `none`。
-- `can_demolish` + `demolish_target`：破坏性动作，独立于 `primary_action`。
-
-二者**不允许互相顶替**。旧实现把「拆除」塞进同一个动作位，玩家在到顶档后按下那颗键，
-结果建筑被拆掉——这正是"点了不知道会发生什么"的根源。
-
-| 判定条件 | `primary_action` | `can_demolish` | 命令 |
-| --- | --- | --- | --- |
-| 该角色有在建工程 | `none`（行内写「在建 · 剩 N 日」） | `false` | — |
-| 非本国领土 / 被占领 / 旧 DLL 无分档座数 | `none`（数据照显） | `false` | — |
-| 没有该角色建筑，且存在已解锁档位 | `build`（建造）→ 发 `state.build` + 最高已解锁档下标 | `false` | `state.build` |
-| 有建筑，且存在更高且已解锁档位 | `upgrade`（升级）→ 同上 | `true`（可拆现档） | `state.build` / `state.demolish` |
-| 兵营已在最高可建档 | `rebuild`（再建）→ 同档下标，叠加一座 | `true` | `state.build` / `state.demolish` |
-| 城防 / 军校已在最高可建档 | `none` | `true`（只给拆除） | `state.demolish` |
-| 没有建筑且所有档位都锁着 | `none`（原位一枚锁纸贴，tooltip 写缺的科技；行内照旧写出**最低一档**的名称与效果，不留空行） | `false` | — |
-
-- **科技闸门**：目录每行的 `unlock_tech_id` 与 `CountryFacade.snapshot().technology_ids`
-  比对；科技快照不可读时不过滤（宁可见不误藏）。
-- **命令参数是整型 dense 下标**（`{cell, role, op, building:int}`），由
-  `PlayerController` 再拦一次科技与领土，避免旧 UI 缓存越过门槛。
-- **为什么只有兵营有「再建」**：原生 `barracks_count` 是逐档的计数数组，兵额按
-  `count × capacity` 累加，同档多座确实生效；城防与军校在原生侧是单值取最大档，
-  叠加没有意义，所以到顶档后不给这个入口。
-- **`demolish_target` 不能复用 `target`**：可升级时 `target` 指向更高档，拿它去拆除
-  会拆掉一个还不存在的档位。两个字段分开存，是这条规则的实现落点。
-- 战校在 `military_catalog.json` 里的 `national` / `national_extra` 字段没有被编译器编译，
-  所以界面**不显示**它们（不写无法验证的效果）。
+每行只有拆除操作。`can_demolish` 和 `demolish_target` 取自本格已建档位。领土归属、控制权或档位信息不符合条件时隐藏拆除键。军事页的建筑请求只接受 `state.demolish`。
 
 ### 2.1 建材报价、替代品与结算
 
 官营建筑已在经济目录中注册为 `building_kind == "state"`。军事门面的
 `state_building_economy_id(index)` 把军事目录下标映射到经济类型，视图模型再调用
 `EconomyFacade.construction_quotes`，取得原生 `get_treasury_construction_quotes` 的报价。
-地块军事页与建造窗口共用 `_state_building_economy_quote`，建材方案、现金与可建判定
-均以这份报价为准。
+建造目录对整组项目调用一次报价，建材方案、现金与可建判定均以这份报价为准。
 
 - 建材采用通用的合并替代组：各行数量合计、候选取并集，原生规划器按效率折算。
   战士营地配置原木 20、草砖 10，编译后是 30 单位等效建材，可用 30 原木或 30 草砖。
@@ -86,52 +57,18 @@ CellInspectorViewModel._military_category(cell)
   本地商人现货购买并支付现金，结算时再次校验；失败不留部分扣减。军事侧收到经济回执后
   更新施工缓存，不另扣一次建材或现金。详见 `docs/cpp-dots-runtime/military-runtime.md` §5.3。
 
-回归测试：`tests/ui/military_construction_quote_test.gd` 覆盖全市购、替代品、
-真正缺料/缺钱与无可用报价的判定。
-
 ## 3. 交互
 
-### 3.1 行内信息与成本展示约定
-
-每行固定两行文字（第三行状态位按需）：
-
-| 位置 | 内容 | 缺省态 |
-| --- | --- | --- |
-| 第一行 | 建筑名（×座数，>1 才写） | 锁定时仍写出最低一档名称 |
-| 第二行 | 效果（`+50 兵额` 之类） | 待确认态改写为「将拆除 · {名称}」 |
-| 状态行 | 回执 > 成本 > 效果 的优先级 | 无回执时显示成本 |
-
-成本段的格式是 `{建材} · {工期}`，建材最多列 3 项、超出写「等 N 项」，无建材写
-「无需建材」。缺料或缺资金时，行内成本段改写为短因由（「缺建材」/「资金不足」）并转
-OXBLOOD 色，主键禁用。悬停卡从经济报价逐项读取所需建材、国库供料和待市购数量。
-本地库存可读时，在对应建材旁标出确切缺口。
-
-| 悬停卡分区 | 字段 |
-| --- | --- |
-| 报价 | 现金支出、工期和每栋所需建材 |
-| 建筑效果 | 驻军名额、守备加成或训练速度 |
-| 维护 | 当前日维护费、建成后日维护费，以及可用的物资维护读数 |
-| 在建 | 剩余工期和目标档收益 |
-| 拆除 | 实际将拆除的已建建筑与拆除后果 |
-
-兵营的日维护费按各档现有座数汇总，再建时计入新建的一座。城防和军校升级预览使用目标档。
-升级行的名称、效果、工期和建材均描述目标档；拆除卡读取现有建筑。
-
-地块军事页与营造目录的军事分类共用 `BuildingHoverCard`。军事台账通过独立的显示层挂载卡片，
-可停在整个地块档案旁边。建筑行与建造键打开同一份报价卡，切换地块、隐藏台账或滚动时收起悬停卡。
-
-### 3.2 交互通道
+军事页与建造目录共用 `BuildingHoverCard`。台账显示现有设施的名称、效果和维护情况，施工中的项目显示剩余工期。拆除确认期间显示实际拆除对象。建造目录显示所选批次的建材、现金、效果和日维护费。
 
 | 事件 | 结果 |
 | --- | --- |
-| 点「编成部队」 | `military_army_create_requested` → `PlayerController.request_command(military.army.create)`；`units` 取本格实际驻军 lots 的兵种/人数，原生按总人数登船并将该组合写入补员模板。玩家领土与占领状态在命令入口复核；已排队/拒绝理由显示在按钮旁 |
+| 点「编成部队」 | `military_army_create_requested` → `PlayerController.request_command(military.army.create)`；`units` 取本格实际驻军 lots 的兵种/人数，原生按总人数登船并将该组合写入补员模板。玩家领土与占领状态在命令入口复核；失败原因显示在按钮旁 |
 | 点部队行 | `GameUIManager.open_military_dossier("army", handle, 当前格)`，右栏变宽、地块目录列保留 |
-| 点主键 | 发 `military_state_building_requested` → `PlayerController.request_command`；回执（已排队 / 被拒理由）写回**刚按下的那一行**的状态行，3.5 秒后恢复成本或效果数字 |
-| 按下主键 | 按钮先禁用，等下一次模型落地再解锁（防同日重复下单） |
-| 悬停 / 聚焦行 | 拆除键才显形；离开即隐藏。**默认不显形**是刻意的：破坏性动作不该常驻在建设性动作旁边 |
+| 悬停或聚焦行 | 显示可用的拆除键，触控端常显 |
 | 首次点拆除键 | 不 emit。键文本变「确认拆除」，行内第二行改写为「将拆除 · {名称}」并转 OXBLOOD，3 秒内无第二次点击自动取消 |
 | 二次点拆除键 | 取消确认态并 emit `demolish_pressed` → `state.demolish` + `demolish_target` |
-| 键盘 | 两个键都是 `FOCUS_ALL`，Tab 可达；焦点进入等同悬停（拆除键显形），`Enter`/`Space` 触发同一次按下逻辑 |
+| 键盘 | 拆除键显示时可聚焦，`Enter`/`Space` 触发同一次按下逻辑 |
 | 每已提交日 | 750 ms 合并窗口内重算模型；结构不变就只 `set_model()`，不重建节点 |
 | 切页/换格 | 整块重建（既有行为），滚动位置按页签恢复 |
 
@@ -145,8 +82,7 @@ OXBLOOD 色，主键禁用。悬停卡从经济报价逐项读取所需建材、
 
 - 打开页签 / 每日补丁：一次 `cell_snapshot` + 每日缓存一次的科技 id 列表；目录只在
   facade 身份变化时缓存重排。
-- 绘制全是 `_draw()`：驻军条、部队行、训练行、三行建筑都自绘；按钮只有每行的主键 +
-  拆除键（最多 3×2 = 6 颗，且拆除键常驻隐藏，不参与排版占位）。同一模型重复 `set_model`
+- 绘制全是 `_draw()`：驻军条、部队行、训练行、建筑行都自绘，每行一个拆除键。同一模型重复 `set_model`
   节点数不变（`military_cell_ledger_test` 断言）。编成按钮只提交请求、不创建节点；模型从快照汇总本国驻军 lot。
 - 触摸档行高取 `TouchUI.dense_units()`，桌面保持 27/36/46px 原值。
 
@@ -163,15 +99,8 @@ godot --path Project/project-keynes --resolution 1920x1080 \
 `military_cell_ledger_test` 覆盖：只产出 `military_cell`（旧 `metrics/gauges/military_context`
 不再出现）、三行顺序、科技闸门（锁定无 target、解锁指向最高档）、现存档位与座数、在建剩余日、
 训练进度与兵种名、部队 handle、动作请求形状、424px 目录列不溢出、以及重复补丁的节点数不变。
-本轮新增断言：成本字段存在（`materials_text` / `cost_days_text` / `cost_cash_text`）、
-无建材报价分支（目录未配建材时仍可建造）、缺料时 `cost_reason == "缺建材"`
-且主键判不可点而建材明细仍保留、兵营到顶档 `primary_action == "rebuild"` /
-`action_label == "再建"` / `demolish_target == 1`、拆除键默认不显形、首次按下只进待确认态
-（不 emit）、二次才发 `state.demolish`、三条撤回路径（移开指针 / 新模型落地 / 超时）
-都不发命令、主键与拆除键在 424px 行宽下互不重叠且文本区不被挤压。
+组件断言覆盖每行只有拆除键、首次点击确认、再次点击拆除、移开指针或切格取消确认，以及 424px 栏宽下的排版。
 
-悬停卡回归覆盖逐项建材、针对具体建材的缺口、建成后日维护费、独立拆除提示和同格刷新。
-截图输出到 `res://tmp/military_cell_tab_qa/`，覆盖 424 px 与 604 px 两种栏宽，以及可再建、在建和缺料三种状态。
 两条踩过的坑写在代码注释里，改样式时别踩回去：
 
 - 建筑名用 `sans_strong`，不要用 `serif`：显示字体在 15px 下缺「戍 / 砌 / 馆」这类字，会出方框。
@@ -179,40 +108,6 @@ godot --path Project/project-keynes --resolution 1920x1080 \
 
 ## 6. 建造窗口的「军事」部门
 
-官营建筑**同时**出现在建筑页签的建造窗口里，作为部门索引签的最后一格「军事」
-（`CONSTRUCTION_MILITARY_SECTOR`，`CellInspectorViewModel.build_construction_model`）。
-两个入口共享同一套数据与同一条命令，区别只在呈现：
+军事建筑统一从「建造 → 军事」发起。目录按科技过滤，逐项显示可用档位。`military.state.build` 携带地块、军事建筑索引及数量。兵营和三类保障设施支持 ×1、×10、×100、×1000，每批占一个施工位。城防与军校在同一地块按最高档生效，只开放单座建造和升档。
 
-| | 地块档案 · 军事页 | 建造窗口 · 军事部门 |
-| --- | --- | --- |
-| 粒度 | 每类角色一行（兵营/城防/军校），显示该格现存档位与一个动作 | 每座建筑一行（17 座全平铺），可搜索、可排序、可分页 |
-| 数据源 | `facade.cell_snapshot` + 目录 | 同左 |
-| 可建判定 | 科技 → 在建 → 有无更高档 | 科技 → 在建 → 该档已建成（仅城防/军校）→ 建材/现金 |
-| 命令 | `state.build` / `state.demolish` | `state.build`（条目带 `military_index`，走同一路口） |
-
-**为什么军事建筑不进经济部门循环**：建造窗口的民用部门全部来自经济目录
-（`construction_candidates` / `construction_quotes` / `building_sector_ids`），而经济目录
-没有 `building_kind == "state"` 的建筑类型——`data/economy/buildings/` 下 442 份档案
-无一带 `state_role`。若为了「让它出现在目录里」而给 17 座建筑各造一份经济档案，会撞上
-三条硬约束：`building_technology_binding_must_be_single`（每座经济建筑只能绑一个科技）、
-`technology_content_binding_audit_test` 的 `_assert_required_bindings`（每座经济建筑都要有
-科技绑定）、以及经济侧就业/生产/投资系统对 `kind == 3` 的 state 分支接管
-（`economy_runtime_building_employment.cpp:528` 等）。因此军事部门**读军事目录**，
-在建造窗口里自成一体，不写经济档案。
-
-**方向性差异（刻意）**：军事页的主键是「建设性动作」，到顶档给「再建」；建造窗口是
-「目录」，每一座建筑都是独立条目，因此兵营同档可再建（原生 `barracks_count[tier]` 是计数
-数组），城防/军校同档会写「该档已建成」（原生 `std::max` 覆盖，叠加无意义）。
-
-**成本口径**：复用 `_state_building_cost()`，但整部门共用一次国库与市场快照
-（`treasury_cache` / `market_cache` 参数），避免 17 座各拉一次。现金估值必须与原生同口径：
-`material_qty * MILITARY_MONEY_SCALE / MILITARY_GOODS_SCALE = qty * 10`。早期实现按
-`qty / 1000` 折算，界面报出的现金比真正扣掉的少 100 倍——这条换算写死在
-`_state_building_cost()` 的注释里。
-
-**入口计数**：建筑页签那张建造纸笺的「目录 N 项」把军事目录也算进去
-（`_construction_military_count()`），但它只读缓存里的行数，不读国库/市场、不算成本。
-
-训练队列行只保留目标兵种、人数、进度和剩余天数；来源职业属于模拟转换细节，不再写成
-「源自……」说明。编成部队动作使用军旗纸贴图标和 44px 热区，失败原因仍回写到当前行。
-
+建造目录、暂停预占和数量明细见 [建造窗口](building-workspace.md)。

@@ -717,6 +717,10 @@ func _apply_pending_section() -> void:
 func _update_layout_mode() -> void:
 	var width := size.x
 	var narrow := _compact or (width > 0.0 and width < COMPACT_WIDTH)
+	var tight := narrow or TouchUI.is_touch()
+	add_theme_constant_override(&"separation", 4 if tight else 8)
+	if _page_stack != null:
+		_page_stack.add_theme_constant_override(&"margin_bottom", 8 if tight else 28)
 	for chapter_id in _pages:
 		var target = _pages[chapter_id]
 		if target.has_method("set_narrow"):

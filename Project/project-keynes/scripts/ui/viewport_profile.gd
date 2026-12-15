@@ -62,6 +62,9 @@ static func from_size(logical_size: Vector2, is_touch: bool = false,
 	elif h < HEIGHT_SHORT_MAX:
 		height_tier = HeightTier.SHORT
 
+	var portrait := h > w
+	var orientation := Orientation.PORTRAIT if portrait else Orientation.LANDSCAPE
+
 	var normalized_pref := shell_pref.strip_edges().to_lower()
 	var shell_mode := ShellMode.DESKTOP_MULTI_PANE
 	if normalized_pref == "hierarchical":
@@ -69,11 +72,13 @@ static func from_size(logical_size: Vector2, is_touch: bool = false,
 	elif normalized_pref == "split":
 		shell_mode = ShellMode.MOBILE_HIERARCHICAL if w < MIN_SPLIT_SAFE_WIDTH else ShellMode.DESKTOP_MULTI_PANE
 	else:
-		if is_touch or width_tier == WidthTier.NARROW:
+		# 仅竖屏或极窄宽度进入单列层级钻取；20:9 横屏手机（WIDE）保留双栏与左书脊，
+		# 彻底避免宽屏横屏被强压成单列拉伸。
+		if portrait or width_tier == WidthTier.NARROW:
 			shell_mode = ShellMode.MOBILE_HIERARCHICAL
 
-	var portrait := h > w
-	var orientation := Orientation.PORTRAIT if portrait else Orientation.LANDSCAPE
+	var compact_chrome := is_touch or portrait or width_tier == WidthTier.NARROW \
+		or height_tier == HeightTier.CRAMPED
 
 	return {
 		"size": Vector2(w, h),
@@ -88,6 +93,7 @@ static func from_size(logical_size: Vector2, is_touch: bool = false,
 		"is_touch": is_touch,
 		"shell_mode": shell_mode,
 		"hierarchical": shell_mode == ShellMode.MOBILE_HIERARCHICAL,
+		"compact_chrome": compact_chrome,
 		"compact_header": height_tier != HeightTier.REGULAR or width_tier == WidthTier.NARROW,
 		"cramped_height": height_tier == HeightTier.CRAMPED,
 		"narrow_width": width_tier == WidthTier.NARROW,
@@ -193,3 +199,39 @@ static func table_density_factor(profile: Dictionary) -> float:
 		return 1.05 if w >= PORTRAIT_NARROW_MAX else 1.15
 	# 宽屏横屏手机不必套用 1.68x 惩罚系数删光关键列；仅在窄宽下温和放宽列宽。
 	return 1.25 if w < WIDTH_NARROW_MAX else 1.08
+
+
+static func is_compact_chrome(control: Control) -> bool:
+	return bool(from_control(control).get("compact_chrome", false))
+
+
+## 为移动端/紧凑态复制并收紧控件的 StyleBox content_margin；
+## 桌面非紧凑态移除覆写，零视觉回归。
+static func apply_compact_stylebox_margins(control: Control, style_name: StringName,
+		compact: bool, left: float, top: float, right: float, bottom: float) -> void:
+	if control == null:
+		return
+	var meta_key := StringName("_pk_compact_sb_" + String(style_name))
+	if not compact:
+		if control.has_meta(meta_key):
+			control.remove_theme_stylebox_override(style_name)
+			control.remove_meta(meta_key)
+		return
+	if control.has_meta(meta_key):
+		var cached = control.get_meta(meta_key)
+		if cached is StyleBox:
+			if control.get_theme_stylebox(style_name) != cached:
+				control.add_theme_stylebox_override(style_name, cached)
+			return
+	var base := control.get_theme_stylebox(style_name)
+	if base == null:
+		return
+	var dup := base.duplicate() as StyleBox
+	if dup == null:
+		return
+	dup.content_margin_left = left
+	dup.content_margin_top = top
+	dup.content_margin_right = right
+	dup.content_margin_bottom = bottom
+	control.set_meta(meta_key, dup)
+	control.add_theme_stylebox_override(style_name, dup)

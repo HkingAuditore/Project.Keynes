@@ -14,6 +14,23 @@ static func _collect_sections(owner, saved_paused: bool, saved_speed: float,
 	return _collect_sections_impl(owner, saved_paused, saved_speed, native_bundle, defer_provider_hashes)
 
 
+static func capture_header(day: int, seed: int, reason: String, manifest: Array) -> Dictionary:
+	var config: Dictionary = GameFlow.session().get("new_game_config", {})
+	var base: Dictionary = config.get("base", {})
+	var country: Dictionary = config.get("country", {})
+	return {
+		"country_name": String(country.get("name", "未知国家")),
+		"day": day,
+		"seed": int(base.get("initial_seed", seed)),
+		"width": int(base.get("map_width", 0)),
+		"height": int(base.get("map_height", 0)),
+		"saved_at": Time.get_datetime_string_from_system(true),
+		"reason": reason,
+		"technology_industry_revision": ArchiveContract.TECHNOLOGY_INDUSTRY_REVISION,
+		"provider_manifest": manifest,
+	}
+
+
 static func freeze_sections(sections: Dictionary) -> Dictionary:
 	var frozen := {}
 	for section_id in sections:

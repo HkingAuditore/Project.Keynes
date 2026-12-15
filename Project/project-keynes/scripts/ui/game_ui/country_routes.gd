@@ -301,6 +301,15 @@ func _on_inspector_tab_data_requested(host, tab_id: String) -> void:
 		host._schedule_inspector_retry()
 
 
+func _on_military_cell_requested(host) -> void:
+	if host._selected_cell == null or host._inspector_view_model == null or host._right_panel == null:
+		return
+	var category: Dictionary = host._inspector_view_model.build_tab_category(
+		host._selected_cell, "military")
+	if not category.is_empty():
+		host._right_panel.set_military_cell_model(category)
+
+
 
 func _cancel_inspector_retry(host) -> void:
 	host._inspector_retry_generation += 1
@@ -354,15 +363,20 @@ func _on_construction_page_requested(host, sector: String, search: String,
 	if host._selected_cell == null or host._inspector_view_model == null or host._right_panel == null:
 		return
 	host._last_construction_refresh_ms = Time.get_ticks_msec()
+	var workspace: BuildingWorkspace = host._right_panel._construction_workspace
+	if workspace == null:
+		return
+	workspace.query_serial += 1
+	var serial := workspace.query_serial
+	var cell := int(host._selected_cell.index)
 	var model: Dictionary = host._inspector_view_model.build_construction_model(
-		int(host._selected_cell.index), sector, search, sort_id, offset)
-	if bool(model.get("data_pending", false)):
-		# 原生读视图尚未就绪时不要覆盖已显示的目录，更不要把执行器边界
-		# 变成玩家文案。报价只在后台视图可用后提交给窗口。
+		cell, sector, search, sort_id, offset, workspace.build_count)
+	if bool(model.get("data_pending", false)) or workspace.needs_order_refresh(model):
 		if host._right_panel.building_workspace_open():
-			host.get_tree().create_timer(0.1).timeout.connect(
-				host._on_construction_page_requested.bind(sector, search, sort_id, offset),
-				CONNECT_ONE_SHOT)
+			host.get_tree().create_timer(0.04).timeout.connect(func() -> void:
+				if is_instance_valid(workspace) and workspace.query_serial == serial and workspace.visible \
+						and host._selected_cell != null and int(host._selected_cell.index) == cell:
+					host._on_construction_page_requested(sector, search, sort_id, offset), CONNECT_ONE_SHOT)
 		return
 	host._right_panel.set_construction_model(model)
 
@@ -380,37 +394,7 @@ func _refresh_building_workspace(host, force: bool = false) -> void:
 
 
 func _on_construction_requested(host, request: Dictionary) -> void:
-	if host._selected_cell == null or host._player_controller == null or host._right_panel == null:
-		push_warning("[construction] click dropped: selected_cell=%s controller=%s right_panel=%s" % [
-			str(host._selected_cell != null), str(host._player_controller != null),
-			str(host._right_panel != null)])
-		return
-	if int(request.get("cell_idx", host._selected_cell.index)) != int(host._selected_cell.index):
-		return
-	# 军事部门的条目带 `military_index`：它是军事目录里的 dense 序，必须走
-	# `state.build`（原生 MCMD_STATE_BUILD）。送进经济侧的 construction.build
-	# 会因为经济目录里没有这座建筑而被拒。
-	if request.has("military_index"):
-		host._on_military_state_building_requested({
-			"cell": int(host._selected_cell.index),
-			"op": String(request.get("op", "state.build")),
-			"building": int(request.get("military_index", -1)),
-			"building_id": String(request.get("building_id", "")) if request.get("stackable", false) else "",
-		})
-		return
-	var command := &"construction.build"
-	var args := {"cell_idx": int(host._selected_cell.index),
-		"building_id": StringName(request.get("building_id", &""))}
-	if request.get("op", "") == "construction.demolish":
-		command = &"construction.demolish"
-		args["owner_signature"] = request.get("owner_signature", -1)
-	else:
-		args["ownership_policy"] = &"treasury_sponsored_private"
-	var result: Dictionary = host._player_controller.request_command(command, args)
-	host._right_panel.set_construction_feedback(
-		String(result.get("message", result.get("reason", "暂时无法建造。"))),
-		bool(result.get("ok", false)), String(request.get("building_id", "")))
-
+	SelectedCellRoutes._on_construction_requested(host, request)
 
 
 # ── peace window (MilitaryPeaceWindow) ──────────────────────────────────
@@ -498,8 +482,15 @@ func _on_player_command_settled(host, id: StringName, result: Dictionary) -> voi
 			host._country_panel.notify_district_command_settled(id, result)
 		host._mark_country_panel_dirty(host.COUNTRY_DIRTY_POLITICS, "district_settled")
 		return
+	if id in [&"construction.build", &"military.state.build"] and host._right_panel != null:
+		if host._right_panel._construction_workspace != null:
+			host._right_panel._construction_workspace.settle_order(int(result.get("sequence", 0)))
+		if host._inspector_view_model != null:
+			host._inspector_view_model._building_snapshot_memo.clear()
 	if String(id).begins_with("military."):
 		host._on_military_command_settled(id, result)
+		if id == &"military.state.build":
+			host._refresh_building_workspace(true)
 		return
 	if bool(result.get("ok", false)):
 		var cues = {&"ideology.equip": &"ideology_use",

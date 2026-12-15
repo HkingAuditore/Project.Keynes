@@ -11,7 +11,9 @@ const ResourceRequest = preload("res://scripts/game/loading_resource_request.gd"
 const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
 
 const WorldPack = preload("res://scripts/game/web_world_pack.gd")
+const GraphicsQualitySettings = preload("res://scripts/game/graphics_quality_settings.gd")
 var _world_pack := WorldPack.new()
+var terrain_pack := WorldPack.new("terrain_materials")
 var _pending_request: Dictionary = {}
 var _session: Dictionary = {}
 var _transition_id := 0
@@ -25,6 +27,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	SessionDiagnosticsScript.begin_session()
 	_world_pack.begin()
+	_prefetch_terrain()
 	# 最早能跑到的应用代码（autoload 先于主场景）。用它把「引擎/wasm 启动」与
 	# 「菜单构建」分开：`boot` → `menu_ready` → `ready`（进世界）。
 	WebTelemetry.emit("boot", {"engine_msec": Time.get_ticks_msec()})
@@ -184,10 +187,22 @@ func _finish_menu_transition(id: int) -> void:
 		push_error("[game-flow] main menu transition failed: %s" % error)
 
 
+func _prefetch_terrain() -> void:
+	if terrain_pack.mounted:
+		return
+	var settings := get_tree().root.get_node("GameSettings")
+	var graphics := GraphicsQualitySettings.resolve(settings.values(), DCFeatureFlags.is_limited_render_platform())
+	if graphics.render_quality != "low":
+		# This pack is optional. Mount it as soon as possible, without blocking
+		# the transition on a slow connection or an offline cache miss.
+		await terrain_pack.ensure(TransitionFrames.new(), func(): return not _quitting)
+
+
 func _queue_player_scene() -> Error:
 	var overlay_scene := load("res://scenes/ui/world_loading_overlay.tscn") as PackedScene
 	if overlay_scene == null:
 		return ERR_CANT_OPEN
+	_prefetch_terrain()
 	var request: ResourceRequest
 	if _world_pack.mounted:
 		request = ResourceRequest.new(PLAYER_GAME_SCENE, "PackedScene")
@@ -197,6 +212,10 @@ func _queue_player_scene() -> Error:
 	_transition_id += 1
 	_transition_frames.cancel()
 	_transition_frames = TransitionFrames.new()
+	# Replace the previous failure panel only once the new request was accepted.
+	# It lives on the root viewport and would otherwise outlive the menu scene.
+	if is_instance_valid(_transition_layer):
+		_transition_layer.queue_free()
 	_transition_layer = CanvasLayer.new()
 	_transition_layer.layer = 100
 	# 先把 overlay 挂到（尚未入树的）CanvasLayer 上，再整体 deferred 入树。
@@ -209,10 +228,13 @@ func _queue_player_scene() -> Error:
 	overlay.set_restoring(_pending_request.get("kind") == "load_game")
 	overlay.show_message("正在创建世界")
 	overlay.set_layout_state((_pending_request.get("config",{}) as Dictionary).get("base",{}))
-	overlay.return_requested.connect(return_to_main_menu)
+	var id := _transition_id
+	overlay.return_requested.connect(func() -> void:
+		if id == _transition_id:
+			return_to_main_menu())
 	overlay.retry_requested.connect(func() -> void:
-		if is_instance_valid(_transition_layer):_transition_layer.queue_free()
-		_queue_player_scene())
+		if id == _transition_id and not _transition_active:
+			_queue_player_scene())
 	get_tree().root.add_child.call_deferred(_transition_layer)
 	call_deferred("_finish_player_scene_transition",_transition_id,overlay,_transition_frames,request)
 	return OK
@@ -222,9 +244,13 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 		request: ResourceRequest) -> void:
 	await frames.next_frame()
 	if id != _transition_id:
+		if request != null:
+			request.cancel_web()
 		return
 	var ext: DCWorldExt = NativeWorld.create()
 	if ClassDB.class_exists("DCWorldExt") and ext == null:
+		if request != null:
+			request.cancel_web()
 		var native_error := NativeWorld.last_error()
 		var missing: PackedStringArray = native_error.get("missing", PackedStringArray())
 		var preview := PackedStringArray()
@@ -262,7 +288,9 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 	while id == _transition_id and not request.finished:
 		overlay.set_progress("preparing", lerpf(0.02, 0.15, request.progress))
 		await frames.next_frame()
-	if id!=_transition_id:return
+	if id != _transition_id:
+		request.cancel_web()
+		return
 	var scene := request.result as PackedScene
 	if scene == null:
 		_fail_player_scene_transition(overlay, "player_scene_load_failed", "游戏场景载入失败。")
@@ -274,13 +302,26 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 	if id!=_transition_id:return
 	WebTelemetry.emit("transition_step", {"step": "catalogs_ready", "dur": Time.get_ticks_msec() - t_step})
 	t_step = Time.get_ticks_msec()
+	if WebShaderWarmup.is_running():
+		overlay.set_progress("正在准备地图着色器", 0.15)
+		await WebShaderWarmup.await_ready(self)
+		if id != _transition_id:
+			return
+		WebTelemetry.emit("transition_step", {"step": "shader_wait", "dur": Time.get_ticks_msec() - t_step})
+		t_step = Time.get_ticks_msec()
 	var closed := await _close_world_sessions()
 	if id != _transition_id:
 		return
 	if not bool(closed.get("ok", false)):
 		_fail_player_scene_transition(overlay, "previous_world_close_failed", "上一局游戏尚未关闭，请重试。", str(closed))
 		return
-	var error := get_tree().change_scene_to_packed(scene)
+	var error: Error
+	if OS.has_feature("web"):
+		error = await _install_web_player(scene, frames)
+		if id != _transition_id or frames.canceled:
+			return
+	else:
+		error = get_tree().change_scene_to_packed(scene)
 	if error != OK:
 		_fail_player_scene_transition(overlay, "scene_change_failed", "无法进入游戏场景。", error_string(error))
 		return
@@ -292,6 +333,22 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 	if is_instance_valid(_transition_layer):
 		_transition_layer.queue_free()
 	_transition_active = false
+
+
+func _install_web_player(scene: PackedScene, frames) -> Error:
+	# Keep the loading screen on the old scene while constructing the player.
+	# Inserting the full HUD in the same frame also runs all its ready handlers.
+	var player := scene.instantiate()
+	if player == null:
+		return ERR_CANT_CREATE
+	await frames.next_frame()
+	if frames.canceled:
+		player.free()
+		return ERR_SKIP
+	var error := get_tree().change_scene_to_node(player)
+	if error != OK:
+		player.free()
+	return error
 
 
 func _fail_player_scene_transition(overlay: WorldLoadingOverlay, code: String,

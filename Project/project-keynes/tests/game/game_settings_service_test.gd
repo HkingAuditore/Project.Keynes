@@ -105,12 +105,12 @@ func _check_audio_migration_and_form(service: Node) -> void:
 	_expect("zero master volume mutes Master bus", master < 0 or AudioServer.is_bus_mute(master))
 	service.update({"master_volume": 0.5, "music_volume": 0.4, "sfx_volume": 0.7}, false)
 	_expect("non-zero master volume unmutes Master bus", master < 0 or not AudioServer.is_bus_mute(master))
-	var form := preload("res://scenes/ui/pause_settings_form.tscn").instantiate() as VBoxContainer
-	_expect("pause settings form exposes master/music/sfx sliders without mute checkbox",
-		form.get_node_or_null("Volume") is HSlider
-		and form.get_node_or_null("MusicVolume") is HSlider
-		and form.get_node_or_null("SfxVolume") is HSlider
-		and form.get_node_or_null("Mute") == null)
+	var form := preload("res://scenes/ui/game_settings_form.tscn").instantiate() as BoxContainer
+	_expect("shared settings form exposes master/music/sfx sliders without mute checkbox",
+		form.find_child("Volume", true, false) is HSlider
+		and form.find_child("MusicVolume", true, false) is HSlider
+		and form.find_child("SfxVolume", true, false) is HSlider
+		and form.find_child("Mute", true, false) == null)
 	form.free()
 
 

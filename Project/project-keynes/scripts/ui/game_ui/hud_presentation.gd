@@ -1,6 +1,9 @@
 extends "res://scripts/ui/game_ui/world_panel_routes.gd"
 
 const SelectedCellRoutesScript = preload("res://scripts/ui/game_ui/selected_cell_routes.gd")
+const SceneRequest = preload("res://scripts/game/loading_resource_request.gd")
+const ANNUAL_SCENE := "res://scenes/ui/annual_report_workspace.tscn"
+var _annual_prefetch: SceneRequest
 
 ## Lays out the HUD and routes map overlays and modal workspaces.
 
@@ -57,6 +60,8 @@ func set_day_night_enabled(enabled: bool) -> void:
 
 func show_loading(message: String) -> void:
 	_overlay_component.show_loading(self, message)
+	if OS.has_feature("web"):
+		_prepare_annual_report()
 
 
 func set_generation_progress(stage: String, fraction: float) -> void:
@@ -108,8 +113,6 @@ func _watch_touch_panels() -> void:
 		var layer := get_node_or_null(path)
 		if layer != null:
 			TouchUI.watch(layer, options)
-	if _right_panel != null:
-		TouchUI.watch(_right_panel)
 
 
 func _base_map_safe_area() -> Rect2:
@@ -128,12 +131,12 @@ func show_exit_save_failure(action: String, result: Dictionary) -> void:
 	_overlay_component.show_exit_save_failure(self, action, result)
 
 
-func _ensure_narrative_ui() -> void:
+func _ensure_narrative_ui(chronicle := false) -> void:
 	var modal_layer := get_node_or_null("UIRoot/ModalLayer") as Control
 	if modal_layer == null:
 		return
-	if _narrative_event_dialog == null:
-		_narrative_event_dialog = NarrativeEventDialogScript.new()
+	if not chronicle and _narrative_event_dialog == null:
+		_narrative_event_dialog = load("res://scripts/ui/components/narrative_event_dialog.gd").new()
 		_narrative_event_dialog.name = "NarrativeEventDialog"
 		modal_layer.add_child(_narrative_event_dialog)
 		_narrative_event_dialog.option_selected.connect(
@@ -151,8 +154,8 @@ func _ensure_narrative_ui() -> void:
 			func() -> void:
 				narrative_chronicle_requested.emit()
 		)
-	if _narrative_chronicle_panel == null:
-		_narrative_chronicle_panel = NarrativeChroniclePanelScript.new()
+	if chronicle and _narrative_chronicle_panel == null:
+		_narrative_chronicle_panel = load("res://scripts/ui/components/narrative_chronicle_panel.gd").new()
 		_narrative_chronicle_panel.name = "NarrativeChroniclePanel"
 		modal_layer.add_child(_narrative_chronicle_panel)
 		_narrative_chronicle_panel.visibility_changed.connect(func() -> void:
@@ -163,6 +166,8 @@ func _ensure_narrative_ui() -> void:
 				_narrative_chronicle_panel.close_panel()
 				_locate_cell_from_family_founding(cell_idx)
 		)
+	if chronicle:
+		_narrative_chronicle_panel.move_to_front()
 	if _pause_menu != null and _pause_menu.get_parent() == modal_layer:
 		modal_layer.move_child(_pause_menu, modal_layer.get_child_count() - 1)
 
@@ -326,10 +331,59 @@ func _hud_layout():
 
 
 func can_open_annual_report() -> bool:
-	if not is_instance_valid(_annual_report_workspace) or not _annual_report_workspace.is_inside_tree():
+	var modal_layer := get_node_or_null("UIRoot/ModalLayer") as Control
+	if modal_layer == null or not modal_layer.is_visible_in_tree():
 		return false
-	var modal_layer := _annual_report_workspace.get_parent() as Control
-	return modal_layer != null and modal_layer.is_visible_in_tree()
+	# 尚未打开过的年报可以按需创建；脱离树的旧面板须等待重新挂载。
+	return _annual_report_workspace == null or (is_instance_valid(_annual_report_workspace) \
+		and _annual_report_workspace.get_parent() == modal_layer)
+
+
+func _prepare_annual_report() -> void:
+	# 高速推进时十二月可能只有二十多帧。地图生成期间分帧预取，场景加载和
+	# 隐藏面板的初始化也分开，避免第一份年报弹出时集中处理这些工作。
+	if _annual_report_workspace != null or _annual_prefetch != null or not is_inside_tree():
+		return
+	var start := Time.get_ticks_msec()
+	_annual_prefetch = SceneRequest.new(ANNUAL_SCENE, "PackedScene", ResourceLoader.CACHE_MODE_REUSE, 4000)
+	# 面板可能在等待下一帧时被销毁。协程只保存 ID，让退出路径能释放整个请求。
+	var request_id := _annual_prefetch.get_instance_id()
+	while not _annual_prefetch.finished:
+		await get_tree().process_frame
+		if _annual_prefetch == null or _annual_prefetch.get_instance_id() != request_id:
+			return
+	var loaded := Time.get_ticks_msec()
+	await get_tree().process_frame
+	if _annual_prefetch == null or _annual_prefetch.get_instance_id() != request_id:
+		return
+	if not is_inside_tree() or is_queued_for_deletion() or _annual_report_workspace != null \
+			or not _annual_prefetch.result is PackedScene:
+		_release_annual_prefetch()
+		return
+	var mount_start := Time.get_ticks_msec()
+	_mount_annual_report(_annual_prefetch.result)
+	WebTelemetry.emit("annual_prefetch", {"load_ms": loaded - start, "mount_ms": Time.get_ticks_msec() - mount_start})
+
+
+func _mount_annual_report(scene: PackedScene = null) -> void:
+	if scene == null:
+		scene = load(ANNUAL_SCENE) as PackedScene
+	_release_annual_prefetch()
+	_annual_report_workspace = scene.instantiate()
+	get_node("UIRoot/ModalLayer").add_child(_annual_report_workspace)
+	_annual_report_workspace.closed.connect(func(id: int) -> void:
+		annual_report_closed.emit(id)
+		notify_workspace_closed())
+	_annual_report_workspace.report_selected.connect(func(id: int) -> void: annual_report_selected.emit(id))
+	_annual_report_workspace.history_page_requested.connect(func(offset: int) -> void: annual_history_page_requested.emit(offset))
+	_annual_report_workspace.tree_entered.connect(_announce_annual_report_workspace)
+	annual_backdrop_ready.emit(_annual_report_workspace.get_node("Desk"))
+
+
+func _release_annual_prefetch() -> void:
+	if _annual_prefetch != null:
+		_annual_prefetch.cancel_web()
+		_annual_prefetch = null
 
 
 func _announce_annual_report_workspace() -> void:

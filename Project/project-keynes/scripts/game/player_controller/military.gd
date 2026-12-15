@@ -500,6 +500,8 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"military.state.build", "military.state.demolish":
 			entry["cell"] = int(args.get("cell", -1))
 			entry["unit_to"] = int(args.get("building", -1))
+			if id == &"military.state.build":
+				entry["count"] = int(args.get("count", 1))
 		"military.policy.set_wage":
 			entry["count"] = int(args.get("mode", 0))
 			entry["value"] = int(args.get("value", 0))

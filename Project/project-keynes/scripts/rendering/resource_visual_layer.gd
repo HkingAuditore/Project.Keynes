@@ -225,30 +225,9 @@ func _invalidate_resource_geometry() -> void:
 func _process(_delta: float) -> void:
 	if profile == null:
 		return
-	var signature := _cover_profile_signature()
+	var signature := Materials.cover_profile_signature(profile)
 	if signature != _profile_signature:
 		_apply_profile(signature)
-
-func _cover_profile_signature() -> Array:
-	var values: Array = [profile.enabled, profile.ground_cover_enabled,
-		profile.ground_cover_opacity, profile.ground_cover_far_opacity,
-		profile.animal_trace_opacity, profile.ground_cover_noise_strength,
-		profile.ground_cover_noise_scale_hex, profile.ground_cover_noise_threshold,
-		profile.ground_cover_noise_feather, profile.ground_cover_noise_power,
-		profile.ground_cover_height_blend, profile.ground_cover_height_probe_hex,
-		profile.ground_cover_height_relief_low, profile.ground_cover_height_relief_high,
-		profile.ground_cover_trace_noise_strength, profile.ground_cover_trace_noise_scale_hex,
-		profile.ground_cover_trace_noise_threshold, profile.ground_cover_trace_noise_feather,
-		profile.ground_cover_trace_noise_power, profile.ground_cover_trace_height_blend,
-		profile.ground_cover_plant_alpha_low, profile.ground_cover_plant_alpha_high,
-		profile.ground_cover_plant_clump_low, profile.ground_cover_plant_clump_high,
-		profile.ground_cover_trace_alpha_low, profile.ground_cover_trace_alpha_high,
-		profile.ground_cover_trace_clump_low, profile.ground_cover_trace_clump_high,
-		profile.ground_cover_trace_light_gain, profile.ground_cover_saturation,
-		profile.ground_cover_gain, profile.ground_cover_grade,
-		profile.ground_cover_light_gain, profile.ground_cover_light_neutralize,
-		profile.ground_cover_sky_gain, profile.ground_cover_sun_gain]
-	return values
 
 func _bind_profile_changes() -> void:
 	if _bound_profile == profile:
@@ -340,13 +319,9 @@ func configure(map: MapData, world: WorldData, hex_size: float,
 func _sync_terrain_textures() -> void:
 	Materials._sync_terrain_textures(self)
 
-
-
 func set_cloud_shadow_field(texture: Texture2D, direct_enabled: bool,
 		wrap_origin_uv: float, wrap_period_uv: float) -> void:
 	Materials.set_cloud_shadow_field(self, texture, direct_enabled, wrap_origin_uv, wrap_period_uv)
-
-
 
 func _push_cloud_shadow_uniforms() -> void:
 	Materials._push_cloud_shadow_uniforms(self)
@@ -357,8 +332,6 @@ func _push_cloud_shadow_uniforms() -> void:
 func _assign_variant(target: ShaderMaterial, prefix: String) -> void:
 	Materials._assign_variant(self, target, prefix)
 
-
-
 ## 每个 uniform 都要推到**两份** impostor 材质上：web 的两份程序共享同一套 uniform，
 ## 漏推一份就是"另一份 pass 画错/不画"。
 ## 注意不包含 ground cover：那是另一张 shader（resource_ground_cover.gdshader），
@@ -366,12 +339,8 @@ func _assign_variant(target: ShaderMaterial, prefix: String) -> void:
 func _set_param(name: String, value) -> void:
 	Materials._set_param(self, name, value)
 
-
-
 func _material_for(family: int) -> ShaderMaterial:
 	return Materials._material_for(self, family)
-
-
 
 func _materials() -> Array[ShaderMaterial]:
 	return Materials._materials(self)
@@ -388,7 +357,7 @@ func set_terrain_lighting(source: ShaderMaterial) -> void:
 
 func _apply_profile(signature: Array = []) -> void:
 	Materials._apply_profile(self)
-	_profile_signature = _cover_profile_signature() if signature.is_empty() else signature
+	_profile_signature = Materials.cover_profile_signature(profile) if signature.is_empty() else signature
 
 
 ## Herd instance radius in hexes: room for herd_size_max animals of animal_length_hex.
@@ -509,67 +478,37 @@ func set_quality(value: int, mobile_tier: int = -1) -> void:
 func cell_position(cell: int) -> Vector2:
 	return Vector2(_map.cell_pos_x_arr[cell], _map.cell_pos_y_arr[cell]) * _hex
 
-func set_camera_view(rect: Rect2, center: Vector2, zoom_value: float) -> void:
-	_camera = rect
-	_center = center
-	_zoom = clampf(zoom_value, 0.01, 16.0)
-	if _material == null:
+# Zoom can arrive before the matching camera bounds. Update the material and
+# visibility threshold now, and select resident chunks only with the new view.
+func set_camera_zoom(zoom_value: float) -> void:
+	var next := clampf(zoom_value, 0.01, 16.0)
+	if _zoom == next:
 		return
+	var was_visible := _material != null and _detail_visible()
+	_zoom = next
+	if _material != null:
+		_sync_zoom()
+		if was_visible != _detail_visible():
+			for key in _resident:
+				_sync_wrap_visibility(key)
+
+func _sync_zoom() -> void:
 	_set_param("camera_zoom", _zoom)
 	if _cover != null:
 		_cover.set_zoom(_zoom)
-	if rect.size.x <= 0.0 or _map == null:
-		return
-	var next := {}
-	var grown := rect.grow(_hex * 2.0)
-	var size := Vector2(_hex * 16.0 * sqrt(3.0), _hex * 24.0)
-	var period := _world.wrap_period_x if _world != null else 0.0
-	for wrap in [-1, 0, 1]:
-		if wrap != 0 and period <= 0.0:
-			continue
-		var local := Rect2(grown.position - Vector2(float(wrap) * period, 0), grown.size)
-		var start := Vector2i(floori(local.position.x / size.x), floori(local.position.y / size.y))
-		var end := Vector2i(floori(local.end.x / size.x), floori(local.end.y / size.y))
-		for y in range(start.y, end.y + 1):
-			for x in range(start.x, end.x + 1):
-				var key := Vector2i(x, y)
-				if _chunks.has(key):
-					next[key] = true
-	var ordered: Array = next.keys()
-	ordered.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return _chunk_distance(a) < _chunk_distance(b))
-	var cap := int(profile.resident_chunks_mobile if _mobile_tier >= 0 else profile.resident_chunks_desktop)
-	var old_active := _active.duplicate()
-	_active.clear()
-	for i in mini(cap, ordered.size()):
-		var key: Vector2i = ordered[i]
-		_active[key] = true
-		if not _resident.has(key):
-			_dirty[key] = true
-	if old_active != _active or _near_cells.is_empty():
-		_build_round.clear()
-		_near_cells.clear()
-		for key in _active:
-			for cell in _chunks[key]:
-				_near_cells.append(int(cell))
-		# Prioritize entering the camera without restarting the global sweep.
-		if not _near_cells.is_empty():
-			var unknown: PackedInt32Array = _chunk_inputs.prepare_view(_map, _near_cells,
-				_cell_chunk, _intel.resource_observations.rows, _fog)
-			if not unknown.is_empty():
-				_observation_queue.request(ObservationQueue.ALL, unknown)
-	for key in _resident.keys():
-		if not _active.has(key):
-			_evict(key)
-	for key in _resident:
-		_sync_wrap_visibility(key)
 
-func _chunk_distance(key: Vector2i) -> float:
-	var point := (Vector2(key) + Vector2(0.5, 0.5)) * Vector2(_hex * 16.0 * sqrt(3.0), _hex * 24.0)
-	var dx := point.x - _center.x
-	if _world != null and _world.wrap_period_x > 0.0:
-		dx = wrapf(dx, -_world.wrap_period_x * 0.5, _world.wrap_period_x * 0.5)
-	return Vector2(dx, point.y - _center.y).length_squared()
+func set_camera_view(rect: Rect2, center: Vector2, zoom_value: float) -> void:
+	_camera = rect
+	_center = center
+	var next := clampf(zoom_value, 0.01, 16.0)
+	var sync_zoom := not _configured or _zoom != next
+	_zoom = next
+	if _material == null:
+		return
+	if sync_zoom:
+		_sync_zoom()
+	if rect.size.x > 0.0 and _map != null:
+		Geometry.select_camera_chunks(self, rect, center)
 
 # CPU work is cell/chunk based. Never walk instances for weather or animation.
 func prepare_frame(time: float, sun: Vector3, state: Dictionary) -> void:

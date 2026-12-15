@@ -37,10 +37,14 @@ var day_night_enabled: bool = DEFAULT_DAY_NIGHT_ENABLED
 @onready var _ui_manager: GameUIManager = $UI
 @onready var _player_controller = $PlayerController
 
-var _viewport_refit_pending := false
 ## 本次场景的会话请求（new_game 或 load_game），供失败面板「重试」原样重放。
 ## 重试必须重建**同一个**会话：换成随机世界会把存档的 PKCN/领土恢复进另一张图。
 var _session_request: Dictionary = {}
+
+
+func _enter_tree() -> void:
+	if OS.has_feature("web") and not is_node_ready():
+		$"%WorldRoot/HexRenderer".defer_scene_setup = true
 
 
 func _ready() -> void:
@@ -50,30 +54,44 @@ func _ready() -> void:
 	_attach_web_autotest()
 	var modals := _ui_manager.get_node("UIRoot/ModalLayer")
 	var loading := modals.get_node("WorldLoadingOverlay") as WorldLoadingOverlay
-	%WorldRoot.backdrops.assign([loading, modals.get_node("AnnualReportWorkspace/Desk")])
+	%WorldRoot.bind_loading_backdrop(loading, %EraIndicator)
+	_ui_manager.annual_backdrop_ready.connect(%WorldRoot.register_backdrop)
+	%WorldRoot.register_backdrop(modals.get_node_or_null("AnnualReportWorkspace/Desk"))
 	$MapViewport.configure($MapOutput/MapImage, _camera)
 	$SettlementLabelViewport.configure($MapViewport, $UI/UIRoot/HUDLayer/SettlementLabelImage)
 	$SettlementLabelViewport.set_always_presenting(true)
 	_runtime_host.set_settlement_label_present($SettlementLabelViewport)
 	$MapViewport.map_view_drawn.connect(_player_controller.refresh_selected_map_view)
-	_configure_runtime()
-	_connect_signals()
-	get_viewport().size_changed.connect(_on_viewport_size_changed)
-	loading.retry_requested.connect(_retry_session)
-	loading.return_requested.connect(_return_from_loading_failure)
 	var flow: Node = _game_flow()
-	var request: Dictionary = flow.consume_request() if flow != null else {}
-	if request.is_empty():
-		var fallback := NewGameConfig.create_default()
-		request = {"kind": "new_game", "config": fallback.to_dictionary()}
-	_session_request = request.duplicate(true)
-	if not _prepare_session(loading):
-		return
-	# 让加载画面绘制两帧。开局时钟由 generate_world 接管，不能把这两帧的耗时计入首日天气。
+	_session_request = flow.consume_request() if flow != null else {}
+	if _session_request.is_empty():
+		_session_request = {"kind": "new_game", "config": NewGameConfig.create_default().to_dictionary()}
+	# 先接手加载页和请求，入树与图层创建分帧时也不能把加载耗时计入首日天气。
 	var clock_was_processing := _world_clock.is_processing()
 	_world_clock.set_process(false)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	var frames = _runtime_host._session_frames
+	if _renderer.defer_scene_setup:
+		# configure() normally stops polling synchronously. Wait for the first
+		# published world before starting runtime frame and heartbeat sampling.
+		_runtime_host.set_process(false)
+		if _session_request.get("kind") == "load_game":
+			loading.set_restoring(true)
+			loading.show_message("正在重开旧图")
+		loading.set_layout_state(_session_request.get("config", {}).get("base", {}))
+		await _renderer.finish_deferred_setup(frames)
+		if frames.canceled or is_queued_for_deletion():
+			return
+	_configure_runtime()
+	_connect_signals()
+	loading.retry_requested.connect(_retry_session)
+	loading.return_requested.connect(_return_from_loading_failure)
+	if not _prepare_session(loading):
+		_world_clock.set_process(clock_was_processing)
+		return
+	await frames.next_frame()
+	await frames.next_frame()
+	if frames.canceled or is_queued_for_deletion():
+		return
 	_world_clock.set_process(clock_was_processing)
 	await _runtime_host.generate_world(-1, _ui_manager.map_safe_area())
 
@@ -111,21 +129,6 @@ func _attach_web_autotest() -> void:
 	var soak := WebAutotestScript.new()
 	soak.configure(_runtime_host, _world_clock)
 	add_child(soak)
-
-
-func _on_viewport_size_changed() -> void:
-	if _viewport_refit_pending:
-		return
-	_viewport_refit_pending = true
-	call_deferred("_refit_after_viewport_resize")
-
-
-func _refit_after_viewport_resize() -> void:
-	_viewport_refit_pending = false
-	if _camera != null and _camera.has_method("clamp_to_bounds"):
-		_camera.call("clamp_to_bounds")
-	elif _camera != null and _camera.has_method("set_viewport_safe_area"):
-		_camera.call("set_viewport_safe_area", _ui_manager.map_safe_area())
 
 
 func _configure_runtime() -> void:
@@ -225,6 +228,9 @@ func _on_world_ready(
 			_runtime_host.hex_size, _map_overlay._wrap_period_x, p_slot)
 	_ui_manager.set_world_summary(map.width, map.height, map.cell_count(), _runtime_host.last_seed())
 	print("[player-ready-step] UI context %.1fms" % [float(Time.get_ticks_usec()-ready_t0)/1000.0])
+	SessionDiagnosticsScript.record_breadcrumb("ui_context_ready", {
+		"map_covered": %WorldRoot.covered_by_ui(), "visual_quality": visual_quality,
+	})
 	var frames = _runtime_host._session_frames
 	await frames.next_frame()
 	if frames.canceled:
@@ -267,16 +273,8 @@ func _on_world_ready(
 	SessionDiagnosticsScript.record_breadcrumb("world_ready", {
 		"cells": map.cell_count() if map != null else 0,
 	})
-	_mark_first_frame_ok()
-
-
-func _mark_first_frame_ok() -> void:
-	for _frame in range(3):
-		if not is_inside_tree():
-			return
-		await get_tree().process_frame
-	if is_inside_tree():
-		SessionDiagnosticsScript.mark_running("first_frame_ok")
+	if DisplayServer.get_name() == "headless":
+		SessionDiagnosticsScript.mark_running("world_ready_headless")
 
 
 func _on_world_generation_failed(reason: String) -> void:
@@ -433,17 +431,7 @@ func _push_visual_toggles() -> void:
 	if _renderer.has_method("set_terrain_materials_enabled"):
 		_renderer.set_terrain_materials_enabled(_resolved_terrain_materials(quality_setting))
 	_renderer.set_graphics_details(graphics)
-	var map_scale := int(graphics["map_render_scale"])
-	if mobile and has_node("MapViewport") and $MapViewport.has_method("set_render_scale"):
-		# 移动端直接由 MapViewport 承载地图清晰度缩放（UI 仍在主窗口保持 100% 原生清晰度），
-		# 避免在 MapViewport 内再套一层 TerrainViewport + 全屏 TerrainBlit，
-		# 同时让建筑/资源/植被/国界/天气/Bloom 也按同一地图分辨率渲染。
-		$MapViewport.set_render_scale(map_scale)
-		_renderer.set_terrain_render_scale(100, msaa)
-	else:
-		if has_node("MapViewport") and $MapViewport.has_method("set_render_scale"):
-			$MapViewport.set_render_scale(100)
-		_renderer.set_terrain_render_scale(map_scale, msaa)
+	$MapViewport.apply_render_scale(_renderer, int(graphics["map_render_scale"]), mobile, msaa)
 	if _trade_activity != null:
 		_trade_activity.set_quality(visual_quality)
 	if _renderer.has_method("set_perf_sampler_enabled"):
@@ -549,34 +537,10 @@ func _mobile_quality_tier_to_define(tier: int) -> String:
 
 
 func _shader_quality_define_from_setting(quality: String) -> String:
-	# [web 编译期档钉死 LOW] Web 上「这一档」是**编译期宏**：换档 = 换 shader 源码 =
-	# 换一个 program。而菜单期的 shader 预热（web_shader_warmup.gd）只能在菜单里按
-	# 一个固定档编一遍 —— 它读不到进游戏后才生效的画质设置。玩家一旦在设置里选
-	# 中/高，运行期前缀就与预热不同 ⇒ 驱动缓存必然不命中 ⇒ 所有 tier-dependent
-	# shader 在游戏里重编一次（实测单张 world_map 就是 20 s 量级）。
-	# Web 的编译期档仍固定 LOW，但它不再代表最终画质：visual_quality>=1
-	# 在同一预热程序中启用地形 PBR/线性光照/ACES；植被同样按运行期档
-	# 启用四类近景形态与法线着色。切档只改 uniform/实例预算，不换程序。
+	# Web 编译期宏与菜单预热对齐，运行期通过 visual_quality 选择光照与植被细节。
 	if OS.has_feature("web"):
 		return "MOBILE_QUALITY_LOW"
-	# [mobile-pin-low 2026-11-02 → quality-tier-unpin 2026-11-17] 安卓真机实测
-	# （小米 15 / 2670x1200 / 2400 格，同图同视角）：
-	#   MOBILE_QUALITY_MID  → 31~33 fps，单日成本 28~36ms
-	#   MOBILE_QUALITY_HIGH → 26.5 fps
-	#   MOBILE_QUALITY_LOW + visual_quality=2 → 56~61 fps，单日成本 7~9ms
-	# 当时的结论是"编译期档固定 LOW、画质交给 visual_quality"。但那个结论有前提缺陷：
-	# 大量光照细节（水面 SSS / 闪点 / 海藻 / 河面法线 / 山体阴影 / 地形像素噪声 /
-	# 云的 fbm 层）是 **`#if !defined(PK_MOBILE_ANY)` 的编译期裁剪**，visual_quality
-	# 根本够不到它们 —— 于是"高画质"只剩 bare 光照，真机反馈"各种光照极其丑陋"。
-	#
-	# 现在的分配：
-	#   auto / low → LOW   （默认档，帧率优先，与 2026-11-02 的结论一致）
-	#   medium     → MID
-	#   high       → HIGH  （HIGH 档在 shader_quality.gdshaderinc 里已改为不再
-	#                        定义 PK_MOBILE_ANY，即走桌面同款光照路径）
-	# 代价：切到中/高会换 program（首帧编译 + 帧率按上表下降），这是玩家显式选择的
-	# 取舍。要回到旧的"一律 LOW"用 pk_debug.cfg 的 `[render] mobile_shader_tier`
-	# 或环境变量 PK_MOBILE_SHADER_TIER 覆盖。
+	# 原生移动端的光照和水面细节由宏裁剪，显式中/高档需要切换程序。
 	var tier_override := OS.get_environment("PK_MOBILE_SHADER_TIER").strip_edges()
 	if tier_override == "":
 		var debug_cfg := ConfigFile.new()

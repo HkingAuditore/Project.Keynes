@@ -1244,28 +1244,27 @@ func _test_cold_start_inventory_horizon(compiled: Dictionary,
 	var realized: PackedInt64Array = market.realized_withdrawal_ema
 	var offered: PackedInt64Array = market.offered_supply_ema
 	var reserves: PackedInt64Array = market.production_input_reserve
+	var relief: PackedInt32Array = market.trade_relief_pressure_q16
 	var targets: PackedInt64Array = market.merchant_inventory_target
 	var ratios: PackedInt32Array = compiled.good_inventory_target_ratios_q16
 	var storage_modes: PackedInt32Array = compiled.good_storage_modes
-	var candidate := -1
+	var checked := 0
 	for good in range(goods.size()):
-		if storage_modes[good] == 0 and demand[good] + business[good] > 0 and \
-				realized[good] == 0 and offered[good] == 0 and reserves[good] == 0:
-			candidate = good
-			break
-	var exact := false
-	var exceeds_epoch_recovery := false
-	var expected_debug := -1
-	if candidate >= 0:
-		var feasible_daily := int(demand[candidate] + business[candidate])
-		var period_days := maxi(1, int(profile.economy_cadence_force_market_days))
+		var feasible_daily := int(demand[good] + business[good])
+		if storage_modes[good] != 0 or feasible_daily <= 0 or realized[good] != 0 \
+				or offered[good] != 0 or reserves[good] != 0:
+			continue
+		# Demand EMAs are daily. Shortages add relief before the inventory
+		# horizon is applied, with one goods unit (1000) as the minimum base.
+		var protected_daily := feasible_daily + maxi(1000, feasible_daily) * relief[good] / 65536
 		var target_days_q16 := int(profile.merchant_market_making_days_q16) * \
-			int(ratios[candidate]) / 65536
-		expected_debug = feasible_daily * period_days * target_days_q16 / 65536
-		exact = absi(int(targets[candidate]) - expected_debug) <= period_days * 128
-		exceeds_epoch_recovery = expected_debug > feasible_daily * int(profile.market_cycle_days)
-	_expect("zero-supply demand still receives its configured inventory horizon",
-		candidate >= 0 and exact and exceeds_epoch_recovery)
+			int(ratios[good]) / 65536
+		var expected := protected_daily * target_days_q16 / 65536
+		_expect("zero-supply inventory horizon for %s: %d vs %d" % [
+			goods[good], targets[good], expected], targets[good] == expected and
+			expected > feasible_daily * int(profile.market_cycle_days))
+		checked += 1
+	_expect("zero-supply demand still receives its configured inventory horizon", checked > 0)
 
 func _test_survival_shortage_relief_routes(compiled: Dictionary, catalog: Dictionary) -> void:
 	var ext := _new_ext(compiled, 2)
@@ -1810,13 +1809,23 @@ func _exercise_accuracy_frontier(
 				(compiled.good_default_price as PackedInt32Array)[good])
 	var merchant_signature := (
 		compiled.signature_keys as PackedStringArray).find("merchant|default")
+	var artisan := (compiled.signature_keys as PackedStringArray).find("artisan|default")
+	var workshop := (compiled.building_type_ids as PackedStringArray).find("knapping_workshop")
+	# Seed a real group so both operating quotes are present before the first
+	# investment review. Its owner is separate from the two merchant cohorts.
 	_expect("accuracy ACTIVE markets bootstrap", bool(ext.bootstrap_economy({
-		"cell_indices": PackedInt32Array([0, 1]),
+		"cell_indices": PackedInt32Array([0, 1, 0]),
 		"signature_ids": PackedInt32Array([
-			merchant_signature, merchant_signature]),
-		"population": PackedInt64Array([100, 100]),
-		"funds": PackedInt64Array([1000000000, 1000000000]),
-	}, {"stock": stock, "price": prices}).get("ok", false)))
+			merchant_signature, merchant_signature, artisan]),
+		"population": PackedInt64Array([100, 100, 3]),
+		"funds": PackedInt64Array([1000000000, 1000000000, 1000000000]),
+	}, {
+		"stock": stock, "price": prices,
+		"building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([workshop]),
+		"building_owner_signature_ids": PackedInt32Array([artisan]),
+		"building_counts": PackedInt64Array([3]),
+	}).get("ok", false)))
 	var report := _advance_day(ext, 0, true)
 	_expect("accuracy ACTIVE uses certified nested frontier",
 		String(report.get("economy_accuracy_preset", "")) == "BALANCED" and
@@ -1838,6 +1847,7 @@ func _exercise_accuracy_frontier(
 	_expect("frontier fallback is active at save", cooldown > 0 and bool(saved.get("ok", false)))
 	if not saved.get("ok", false):
 		return
+	var frontier_hash: int = ext.get_economy_state_hash()
 	var restored := _new_ext(compiled, 2)
 	CountryTestHelper.configure_all_technologies(restored, catalog, 2, 4411)
 	restored.configure_economy(catalog, profile, 2, 4411)
@@ -1888,21 +1898,36 @@ func _exercise_accuracy_frontier(
 		_expect("reject invalid frontier header %s" % [damage], not rejected.get("ok", false) and
 			rejected.get("reason", "") == reason)
 
-	_exercise_incumbent_history(compiled, catalog, profile, saved.chunks)
+	var seeded := _seed_startup_demand(saved.chunks, goods)
+	if seeded.is_empty():
+		return
+	var with_demand := _new_ext(compiled, 2)
+	CountryTestHelper.configure_all_technologies(with_demand, catalog, 2, 4411)
+	with_demand.configure_economy(catalog, profile, 2, 4411)
+	var loaded_demand := _restore_economy(with_demand, seeded)
+	_expect("valid local startup demand restores", loaded_demand.get("ok", false))
+	if loaded_demand.get("ok", false):
+		_expect("startup demand affects state hash", with_demand.get_economy_state_hash() != frontier_hash)
+		var resaved := _save_economy(with_demand)
+		for chunk in seeded:
+			if chunk.decode_u16(6) == 33:
+				_expect("startup demand preserves touched order and quantities",
+					resaved.get("ok", false) and chunk in resaved.chunks)
+	_exercise_incumbent_history(compiled, catalog, profile, seeded)
 
 	for damage in ["input", "maintenance", "count", "quantity", "duplicate", "remote",
 			"remote_range", "remote_order", "missing_footer"]:
 		var corrupt := _new_ext(compiled, 2)
 		CountryTestHelper.configure_all_technologies(corrupt, catalog, 2, 4411)
 		corrupt.configure_economy(catalog, profile, 2, 4411)
-		var chunks: Array = saved.chunks.duplicate()
+		var chunks: Array = seeded.duplicate()
 		var expected := ""
 		for i in chunks.size():
 			var chunk: PackedByteArray = chunks[i].duplicate()
 			var section := chunk.decode_u16(6)
 			var records := chunk.decode_u32(8)
 			if section == 5 and records > 0 and damage in ["input", "maintenance"]:
-				# PKEC70: first building's two i64 operating quotes precede the role count.
+				# Section 5: the two i64 operating quotes precede the role count.
 				chunk.encode_s64(345 if damage == "input" else 353, -1)
 				expected = "save_building_operating_quotes_invalid"
 			elif section == 33 and not damage in ["input", "maintenance"]:
@@ -1948,6 +1973,35 @@ func _exercise_accuracy_frontier(
 		_expect("reject corrupt operating continuation: " + damage, not expected.is_empty() and
 			not refused.get("ok", false) and refused.get("reason", "") == expected)
 
+
+func _seed_startup_demand(original: Array, goods: PackedStringArray) -> Array:
+	# Day one precedes the investment review. Seed a known historical demand
+	# table in first-touch order, including the same good in different cells.
+	var stone := goods.find("raw_stone")
+	var cloth := goods.find("cloth")
+	var keys := PackedInt64Array([(1 << 32) | stone, stone, cloth])
+	var chunks := original.duplicate()
+	for i in chunks.size():
+		var chunk: PackedByteArray = chunks[i].duplicate()
+		if chunk.decode_u16(6) != 33:
+			continue
+		var footer := 16 + 50 * chunk.decode_u32(8)
+		if chunk.size() <= footer:
+			continue
+		var tail := chunk.slice(footer + 4 + 16 * chunk.decode_u32(footer))
+		chunk.resize(footer + 4 + 16 * keys.size())
+		chunk.encode_u32(footer, keys.size())
+		for row in keys.size():
+			chunk.encode_u64(footer + 4 + row * 16, keys[row])
+			chunk.encode_s64(footer + 12 + row * 16, 101 + row)
+		chunk.append_array(tail)
+		chunk.encode_u32(12, chunk.size() - 16)
+		chunks[i] = chunk
+		return chunks
+	_expect("startup demand fixture has a cadence footer", false)
+	return []
+
+
 func _exercise_incumbent_history(compiled: Dictionary, catalog: Dictionary,
 		profile: Dictionary, original: Array) -> void:
 	# A historical supplier may no longer have a building on the map.
@@ -1972,6 +2026,13 @@ func _exercise_incumbent_history(compiled: Dictionary, catalog: Dictionary,
 				continue
 			pos += 4 + 16 * chunk.decode_u32(pos)
 			pos += 4 + 20 * chunk.decode_u32(pos)
+			# PKEC74+ writes expedition purchases before incumbent history.
+			# This world has neither an active line (u8) nor orphans (u32).
+			if chunk.decode_u16(4) >= 74:
+				if chunk.size() < pos + 9 or chunk.decode_u8(pos) != 0 or chunk.decode_u32(pos + 1) != 0:
+					_expect("incumbent fixture has an empty expedition table", false)
+					return
+				pos += 5
 			var tail := chunk.slice(pos + 4 + 68 * chunk.decode_u32(pos))
 			chunk.resize(pos + 4)
 			chunk.encode_u32(pos, 2 if damage == "duplicate" else (0xffffffff if damage == "count" else 1))
@@ -2002,8 +2063,13 @@ func _exercise_incumbent_history(compiled: Dictionary, catalog: Dictionary,
 		cold.configure_economy(catalog, profile, 2, 4411)
 		var result := _restore_economy(cold, chunks)
 		if damage not in ["none", "price"]:
+			var expected := "save_incumbent_row_invalid"
+			if damage in ["not_produced", "duplicate"]:
+				expected = "save_incumbent_key_invalid"
+			elif damage in ["count", "truncated"]:
+				expected = "save_incumbent_count_invalid"
 			_expect("reject incumbent " + damage, not result.get("ok", false) and
-				str(result.get("reason", "")).begins_with("save_incumbent_"))
+				result.get("reason", "") == expected)
 			continue
 		_expect("restore incumbent " + damage, result.get("ok", false))
 		if result.get("ok", false):

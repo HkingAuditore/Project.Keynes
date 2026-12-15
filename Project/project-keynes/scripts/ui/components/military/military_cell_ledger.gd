@@ -15,14 +15,6 @@ signal action_requested(request: Dictionary)
 
 const RosterListScript := preload("res://scripts/ui/components/military/military_roster_list.gd")
 const BuildingRowScript := preload("res://scripts/ui/components/military/military_building_row.gd")
-## 视图模型的主键动作 → 正式军事命令。主键语义恒定：只会是这三个正向动作。
-const ACTION_OPS := {
-	"build": "state.build",
-	"upgrade": "state.build",
-	"rebuild": "state.build",
-	"demolish": "state.demolish",
-}
-
 @onready var _garrison: Control = %GarrisonStrip
 @onready var _troops_tag: Label = %TroopsTag
 @onready var _troops: Control = %TroopList
@@ -75,7 +67,6 @@ func _build_rows(count: int) -> void:
 		var row := BuildingRowScript.new()
 		row.name = "Row%d" % index
 		_rows_box.add_child(row)
-		row.action_pressed.connect(_on_row_action.bind(index))
 		row.demolish_pressed.connect(_on_row_demolish.bind(index))
 		row.preview_changed.connect(_on_row_preview.bind(index))
 		_rows.append(row)
@@ -209,30 +200,7 @@ func feedback_text() -> String:
 	return String((_rows[_action_index] as Control).notice_text())
 
 
-func _on_row_action(index: int) -> void:
-	var buildings: Array = _model.get("buildings", [])
-	if index < 0 or index >= buildings.size():
-		return
-	var entry: Dictionary = buildings[index]
-	# 主键只走正向动作：视图模型的 primary_action 只会是 build / upgrade / rebuild。
-	var primary := String(entry.get("primary_action", "none"))
-	var op := String(ACTION_OPS.get(primary, "")) if primary != "none" \
-		else String(ACTION_OPS.get(String(entry.get("action", "")), ""))
-	var target := int(entry.get("target", -1))
-	if op.is_empty() or target < 0 or _cell < 0:
-		return
-	_action_index = index
-	(_rows[index] as Control).set_busy(true)
-	action_requested.emit({
-		"cell": _cell,
-		"role": String(entry.get("role", "")),
-		"op": op,
-		"building": target,
-	})
-
-
-## 拆除是独立通道：它的目标必须是**已建成的那一档**，不是主键的 target
-## （主键在可升级时指向更高档，拿它去拆会拆错建筑）。
+## 拆除目标取自已建成的设施档位。
 func _on_row_demolish(index: int) -> void:
 	var buildings: Array = _model.get("buildings", [])
 	if index < 0 or index >= buildings.size():
@@ -248,7 +216,7 @@ func _on_row_demolish(index: int) -> void:
 	action_requested.emit({
 		"cell": _cell,
 		"role": String(entry.get("role", "")),
-		"op": String(ACTION_OPS.get("demolish", "state.demolish")),
+		"op": "state.demolish",
 		"building": target,
 	})
 

@@ -57,10 +57,12 @@ static func _construction_tooltip(host, entry: Dictionary, item: Dictionary, mat
 		if shortfall <= 0:
 			continue
 		var good_id = String(material.get("good_id", ""))
+		var stock := int(material.get("market_available", -1))
+		if stock < 0:
+			stock = int(local_stock.get(good_id, 0))
 		lines.append("现货：%s 现有 %s / 缺口 %s" % [
-			String(material.get("name", "建材")),
-			host._goods_scaled(int(local_stock.get(good_id, 0))),
-			host._goods_scaled(shortfall)])
+			String(material.get("name", "建材")), host._goods_scaled(stock),
+			host._goods_scaled(maxi(0, shortfall - stock))])
 	var facts = PackedStringArray()
 	if not maturity.is_empty():
 		facts.append(maturity)
@@ -76,7 +78,7 @@ static func _construction_tooltip(host, entry: Dictionary, item: Dictionary, mat
 	return "\n".join(lines)
 
 
-## 报价按一栋建筑计算，国库供料之后才向本地市场采购。
+## 报价按整批建筑计算，国库供料之后才向本地市场采购。
 static func _construction_material_status_rows(host, materials: Array,
 		local_stock: Dictionary) -> Array:
 	var h = host
@@ -87,9 +89,12 @@ static func _construction_material_status_rows(host, materials: Array,
 		var required := int(material.get("required", 0))
 		var treasury := int(material.get("treasury", 0))
 		var market_need := int(material.get("market", 0))
-		var market_stock := int(local_stock.get(good_id, 0))
+		var market_stock := int(material.get("market_available", -1))
+		var has_stock := market_stock >= 0 or local_stock.has(good_id)
+		if market_stock < 0:
+			market_stock = int(local_stock.get(good_id, 0))
 		var missing := maxi(0, required - treasury - market_need)
-		if local_stock.has(good_id):
+		if has_stock:
 			missing += maxi(0, market_need - market_stock)
 		var sources := PackedStringArray()
 		if treasury > 0:

@@ -118,13 +118,15 @@
                 RuntimeDayPlan day_plan = build_day_plan(
                     day, speed, environment.get(), admitted_submit_order);
                 _day_waterfall.mark(RuntimeDayWaterfall::BUILD_PLAN);
-                const auto day_attempt_started = std::chrono::steady_clock::now();
+                const bool trace_day = day % 100 == 0 && EconomyCostProbe::verbose();
+                const auto day_attempt_started = trace_day ? std::chrono::steady_clock::now()
+                                                          : std::chrono::steady_clock::time_point{};
                 _inline_day_pending.store(true, std::memory_order_release);
                 const RuntimeDayCommit day_commit = execute_day_plan(
                     day_plan, environment.get(), day_commands, day_receipts,
                     admitted_submit_order);
                 _day_waterfall.mark(RuntimeDayWaterfall::POST_LOOP);
-                if (day % 100 == 0) {
+                if (trace_day) {
                     std::fprintf(stderr, "[runtime-day-cost] day=%lld ok=%u ms=%.3f\n",
                         static_cast<long long>(day), static_cast<unsigned>(day_commit.preflight_ok),
                         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - day_attempt_started).count());

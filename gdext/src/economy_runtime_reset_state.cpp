@@ -275,8 +275,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _investment_active_good_words.clear();
     _investment_active_goods_scratch.clear();
     _startup_demand_values.clear();
-    _startup_demand_stamps.clear();
-    _startup_demand_generation = 0;
+    _startup_demand_row_by_cell.clear();
     _startup_demand_touched_keys.clear();
     _startup_monetary_good_indices.clear();
     _startup_remote_lanes.clear();
@@ -449,6 +448,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _country_pending_credit = 0;
     _country_pending_credit_last_raw = -1;
     _epoch_cell_neighbor_distinct_goods.clear();
+    _neighbor_dominant_goods_scratch.clear();
     _neighbor_distinct_goods_source_hash = 0;
     _neighbor_distinct_goods_rebuilds.store(0, std::memory_order_relaxed);
     _class_opinion_override_population.clear();

@@ -380,11 +380,19 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                                     _market_signals.business_demand_ema[signal]),
                                     candidate.efficiency_q16, Q16_ONE, sat));
                         }
+                        const bool suspended_restart_eligible =
+                            lot.operating_state == 1 &&
+                            group < static_cast<int32_t>(
+                                _building_suspended_restart_demand_eligible.size()) &&
+                            _building_suspended_restart_demand_eligible[group] != 0;
                         const int64_t intent_q16 = lot.operating_state == 1
-                            ? Q16_ONE : std::clamp<int64_t>(
+                            ? (suspended_restart_eligible ? Q16_ONE : 0)
+                            : std::clamp<int64_t>(
                                 lot.purchase_intent_capacity_q16, 0, Q16_ONE);
+                        const int64_t demand_units = lot.operating_state == 1
+                            ? std::min<int64_t>(lot.count, 1) : lot.count;
                         const int64_t slot_demand = mul_div_sat(saturating_mul(
-                            lot.count, input.quantity, sat), intent_q16, Q16_ONE, sat);
+                            demand_units, input.quantity, sat), intent_q16, Q16_ONE, sat);
                         // 其他用途也可能购买同一 SKU；每槽最多转述自身活动
                         // 所需的日量，不能把整格需求复制到每一个配方槽。
                         effective_demand = std::min(effective_demand, slot_demand);

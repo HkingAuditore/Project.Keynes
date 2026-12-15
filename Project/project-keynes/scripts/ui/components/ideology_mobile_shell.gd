@@ -66,9 +66,13 @@ static func apply_layout(host) -> void:
 		return
 	ensure_built(host)
 	var mobile := is_mobile_mode(host)
+	var tight := mobile or TouchUI.is_touch()
+	ViewportProfile.apply_compact_stylebox_margins(host, &"panel", tight, 8.0, 6.0, 8.0, 8.0)
+	if host._root != null:
+		host._root.add_theme_constant_override(&"separation", 4 if tight else 8)
 	if host._state.mobile_segment_bar != null:
 		host._state.mobile_segment_bar.visible = mobile
-		var min_h := maxf(36.0, TouchUI.min_units())
+		var min_h := maxf(34.0, TouchUI.min_units())
 		if host._state.mobile_slots_button != null:
 			host._state.mobile_slots_button.custom_minimum_size.y = min_h
 		if host._state.mobile_collection_button != null:

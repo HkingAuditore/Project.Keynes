@@ -60,6 +60,8 @@ signal colonization_requested(request: Dictionary)
 signal trade_orders_page_requested(offset: int)
 signal trade_order_locate_requested(cell_idx: int)
 signal good_chain_requested(good_id: String, context: Dictionary)
+## 左侧边槽「军事」工作区打开/换格时请求地块军事台账。
+signal military_cell_requested()
 ## 军事页签的官营建筑请求：{cell, role, op, building}。接收方（GameUIManager）翻成正式命令。
 signal military_state_building_requested(request: Dictionary)
 signal military_corps_roster_requested(request: Dictionary)
@@ -100,6 +102,7 @@ var _detail_shell: PanelContainer
 var _object_detail_dialog: ObjectDetailDialog
 var _family_workspace: FamilyWorkspace
 var _military_dossier: MilitaryDossier
+var _military_workspace: Control
 ## 没有选中地块时（只开着军务档案），目录列必须收起，否则会露出空档案。
 var _directory_available := true
 var _construction_workspace: BuildingWorkspace
@@ -131,6 +134,7 @@ var _kpi_values: Dictionary = {}
 var _player_controller = null
 var _settlement_rename: VBoxContainer
 var _build_button: Button
+var _military_button: Button
 var _colonization_button: Button
 var _tax_context: Dictionary = {}
 ## 页尾税务节所属地块：给「全部」分组轴查国家税快照用。
@@ -168,6 +172,16 @@ func _ready() -> void:
 		_build_button.pressed.connect(func() -> void: DetailWorkspaces.toggle_building_workspace(self))
 		_build_button.mouse_entered.connect(func() -> void: DetailWorkspaces.sync_build_dock(self, true))
 		_build_button.mouse_exited.connect(func() -> void: DetailWorkspaces.sync_build_dock(self, false))
+	if _military_button != null:
+		_military_button.pressed.connect(func() -> void: DetailWorkspaces.toggle_military_workspace(self))
+		_military_button.mouse_entered.connect(func() -> void:
+			_state.military_button_hovered = true
+			DetailWorkspaces.sync_build_dock(self))
+		_military_button.mouse_exited.connect(func() -> void:
+			_state.military_button_hovered = false
+			DetailWorkspaces.sync_build_dock(self))
+	if _state.military_close_button != null:
+		_state.military_close_button.pressed.connect(func() -> void: close_detail())
 	item_rect_changed.connect(func() -> void: DetailWorkspaces.sync_build_dock(self))
 	visibility_changed.connect(func() -> void: DetailWorkspaces.sync_build_dock(self))
 	_colonization_button.pressed.connect(func() -> void:
@@ -335,7 +349,8 @@ func _clear_block_controls() -> void:
 	_section_refs.clear()
 	_chart_controls.clear()
 	_badge_row = null
-	_military_ledger = null
+	if _military_ledger != _state.military_workspace_ledger:
+		_military_ledger = null
 	_state.tax_hub = null
 	_resource_list = null
 	_cohort_list = null
@@ -614,6 +629,22 @@ func building_workspace_open() -> bool:
 	return DetailWorkspaces.building_workspace_open(self)
 
 
+func military_workspace_open() -> bool:
+	return DetailWorkspaces.military_workspace_open(self)
+
+
+func set_military_cell_model(category: Dictionary) -> void:
+	DetailWorkspaces.set_military_cell_model(self, category)
+
+
+func toggle_military_workspace() -> bool:
+	return DetailWorkspaces.toggle_military_workspace(self)
+
+
+func open_military_workspace() -> void:
+	DetailWorkspaces.open_military_workspace(self)
+
+
 func release_military_ledger_busy() -> void:
 	DetailWorkspaces.release_military_ledger_busy(self)
 
@@ -743,6 +774,8 @@ func build_dock_left_edge() -> float:
 	return DetailWorkspaces.build_dock_left_edge(self)
 func build_dock_reserved_width() -> float:
 	return DetailWorkspaces.build_dock_reserved_width(self)
+func build_dock_portrait_top_reserve() -> float:
+	return DetailWorkspaces.build_dock_portrait_top_reserve(self)
 func set_build_dock_bottom_clearance(clearance: float) -> void:
 	DetailWorkspaces.set_build_dock_bottom_clearance(self, clearance)
 func _show_detail_shell() -> void:

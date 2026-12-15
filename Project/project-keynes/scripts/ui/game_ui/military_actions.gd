@@ -3,9 +3,9 @@ extends RefCounted
 static func _on_military_state_building_requested(host, request: Dictionary) -> void:
 	if host._player_controller == null:
 		return
-	var op := String(request.get("op", "state.build"))
-	var command_id: StringName = host.PlayerControllerScript.COMMAND_MILITARY_STATE_BUILD \
-		if op == "state.build" else host.PlayerControllerScript.COMMAND_MILITARY_STATE_DEMOLISH
+	if request.get("op", "") != "state.demolish":
+		return
+	var command_id: StringName = host.PlayerControllerScript.COMMAND_MILITARY_STATE_DEMOLISH
 	var result: Dictionary = host._player_controller.request_command(command_id, {
 		"cell": int(request.get("cell", -1)),
 		"building": int(request.get("building", -1)),
@@ -16,11 +16,8 @@ static func _on_military_state_building_requested(host, request: Dictionary) -> 
 	if not ok and host._right_panel != null \
 			and host._right_panel.has_method("release_military_ledger_busy"):
 		host._right_panel.release_military_ledger_busy()
-	# 地块档案与营造目录都要显示失败原因。
 	if host._right_panel != null and host._right_panel.has_method("set_military_ledger_feedback"):
 		host._right_panel.set_military_ledger_feedback(message, ok)
-	if host._right_panel != null and host._right_panel.has_method("set_construction_feedback"):
-		host._right_panel.set_construction_feedback(message, ok, String(request.get("building_id", "")))
 
 
 static func _on_military_corps_roster_requested(host, _request: Dictionary) -> void:
@@ -108,10 +105,12 @@ static func apply_military_command_settled(host, id: StringName, result: Diction
 	if panel != null:
 		var ok := bool(result.get("ok", false))
 		var message := String(result.get("message", ""))
-		if id in [&"military.state.build", &"military.state.demolish"]:
+		if id == &"military.state.build":
+			if host._selected_cell != null and int(host._selected_cell.index) == int(result.get("cell_idx", -1)):
+				panel.set_construction_feedback(message, ok)
+		elif id == &"military.state.demolish":
 			panel.release_military_ledger_busy()
 			panel.set_military_ledger_feedback(message, ok)
-			panel.set_construction_feedback(message, ok)
 		elif not ok and id == &"military.train":
 			panel.set_military_army_feedback(message, false)
 			panel.set_military_ledger_feedback(message, false)

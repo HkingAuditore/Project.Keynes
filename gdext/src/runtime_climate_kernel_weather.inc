@@ -262,7 +262,7 @@
             const bool cyclone_enabled_for_day =
                 input.cyclone_enabled || cyclone_force_enabled;
             static std::atomic<int> s_cyc_gate_debug{2};
-            if (s_cyc_gate_debug.fetch_sub(1, std::memory_order_relaxed) > 0) {
+            if (trace_climate && s_cyc_gate_debug.fetch_sub(1, std::memory_order_relaxed) > 0) {
                 std::fprintf(stderr,
                     "[climate/worker][b8] cyclone_gate day=%lld input_enabled=%d "
                     "force_env=%d effective=%d\n",
@@ -334,7 +334,7 @@
                         static_cast<int32_t>(_physics.cyclone_total_decayed);
                     report.cyclone_touched = cyc_stats.touched_cells;
                     static std::atomic<int> s_cyclone_reports_left{24};
-                    if (s_cyclone_reports_left.fetch_sub(
+                    if (trace_climate && s_cyclone_reports_left.fetch_sub(
                             1, std::memory_order_relaxed) > 0) {
                         std::fprintf(stderr,
                             "[climate/worker][b8] cyclone day=%lld cells=%zu "
@@ -593,7 +593,7 @@
                     // 边界没送到」与「候选确实都在带外」。lat_norm 存在时应走
                     // 规范纬度（赤道=0.5），打印两次即封顶。
                     static std::atomic<int> s_cyclone_lat_reports_left{2};
-                    if (s_cyclone_lat_reports_left.fetch_sub(
+                    if (trace_climate && s_cyclone_lat_reports_left.fetch_sub(
                             1, std::memory_order_relaxed) > 0) {
                         float ny_min = 1e30f, ny_max = -1e30f;
                         float lat_min = 1e30f, lat_max = -1e30f;
@@ -639,7 +639,7 @@
                         static_cast<int32_t>(_physics.cyclone_total_replaced);
                     report.cyclone_alive = gen_stats.alive;
                     static std::atomic<int> s_cyclone_genesis_reports_left{24};
-                    if (s_cyclone_genesis_reports_left.fetch_sub(
+                    if (trace_climate && s_cyclone_genesis_reports_left.fetch_sub(
                             1, std::memory_order_relaxed) > 0) {
                         std::fprintf(stderr,
                             "[climate/worker][b8] cyclone_genesis day=%lld "
@@ -669,7 +669,7 @@
             // B8 诊断：确认 weather field solve 真的产出非零场。headless soak 里
             // 如果这一行全零，问题在输入 lane 或 solve 资格，而不是 writeback。
             static std::atomic<int> s_weather_solve_reports_left{4};
-            if (s_weather_solve_reports_left.fetch_sub(1, std::memory_order_relaxed) > 0) {
+            if (trace_climate && s_weather_solve_reports_left.fetch_sub(1, std::memory_order_relaxed) > 0) {
                 std::fprintf(stderr,
                     "[climate/worker][b8] weather_solve day=%lld cells=%zu psi=%d "
                     "vapor0=%.6g precip0=%.6g cloud0=%.6g type0=%u field_init0=%u\n",

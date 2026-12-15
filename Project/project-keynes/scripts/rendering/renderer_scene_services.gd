@@ -77,7 +77,7 @@ static func _after_world_lighting_profile(host) -> void:
 	if host.is_inside_tree():
 		host._bind_world_lighting_profile()
 
-static func _ready(host) -> void:
+static func _ready(host, frames = null) -> void:
 
 	# [parallax-rain] 初始化俯视角度
 	host._camera_pitch = deg_to_rad(host.camera_pitch_deg)
@@ -175,18 +175,18 @@ static func _ready(host) -> void:
 	host._fog_layer.name = "FogOfWarLayer"
 	host.add_child(host._fog_layer)
 	host.add_child(preload("res://scripts/rendering/renderer_fog_culling.gd").new())
+	# The player scene can present the loading overlay between layers and material setup.
+	if frames != null:
+		await frames.next_frame()
+		if frames.canceled or not is_instance_valid(host) or not host.is_inside_tree():
+			return
 	# [cell-field-web 2026-11-18 / W6] 桌面 Compatibility 的 boot 自检调用点。
-	# 为什么必须有：W4 的 `CellFieldWebProbe.ensure_decided()` 此前只在
-	# `WebShaderWarmup.run()` 里被调用，而那个入口对非 web 直接 return ⇒ 桌面
-	# Compatibility 永远停在「未判定」，而 `_cell_field_boot_allows()` 对"未判定"的
-	# 结论是**不启用**。W6 撤销预算/world-min 两条排除后，本地这条路径就再没有别的
-	# 理由不启用 —— 不补这个调用点，开关在桌面 Compatibility 上打开等于没打开
-	# （且只有一行 warning，属于最难查的静默）。
+	# 桌面 Compatibility 不跑 WebShaderWarmup，需要在首次材质创建前自行判定。
 	# 为什么选这里（而不是 hex_renderer.gd::_ready 第一行）：
 	#   ① 它正好是**首次构建世界材质之前**的最后一行 —— 紧跟着的 `_load_shader()` 是
 	#      `_apply_shader_variant_prefix()` 的唯一入口，也是 PK_CELL_FIELD 被拼进前缀的
 	#      唯一时机，await 放在这里才能保证"结论先落 meta、再拼前缀"；
-	#   ② 节点树/图层的创建保持**同步**：`add_child(renderer)` 之后立刻访问 `_world_quad` /
+	#   ② 独立渲染器的图层创建保持同步：`add_child(renderer)` 之后立刻访问 `_world_quad` /
 	#      各图层的调用方（含 tests/world/*_node_test.gd）在非 Compatibility 后端上完全
 	#      看不到区别；放在 `HexRenderer._ready()` 第一行则会把整棵子树的创建一起推迟。
 	#   ③ 万一 `set_map()` 在 await 期间插进来，它自己会 `_load_shader()` + `_rebuild()`
@@ -359,7 +359,9 @@ static func _load_shader(host) -> void:
 	if host.world_material != null:
 		var source_mat = host.world_material
 		host._shader_state.active_material_source_path = source_mat.resource_path
-		if source_mat.resource_path != "":
+		# Release Web packs are immutable. Reuse the source, but keep a fresh
+		# per-world material for texture bindings and runtime overrides.
+		if source_mat.resource_path != "" and not _bundled_web_source(source_mat.resource_path):
 			var disk_mat = ResourceLoader.load(
 				source_mat.resource_path,
 				"ShaderMaterial",
@@ -420,6 +422,10 @@ static func _validate_world_program_variant(host) -> void:
 	_load_shader(host, )
 
 
+static func _bundled_web_source(path: String) -> bool:
+	return OS.has_feature("web") and not OS.is_debug_build() and path.begins_with("res://")
+
+
 static func _load_fresh_shader_for_material(host, mat: ShaderMaterial) -> Shader:
 
 	var source_path = host.shader_path
@@ -428,6 +434,8 @@ static func _load_fresh_shader_for_material(host, mat: ShaderMaterial) -> Shader
 	host._active_shader_source_path = source_path
 	if source_path == "":
 		return mat.shader
+	if mat.shader != null and mat.shader.resource_path == source_path and _bundled_web_source(source_path):
+		return host._apply_shader_variant_prefix(mat.shader, source_path)
 	var shader = ResourceLoader.load(source_path, "Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
 	if shader == null:
 		push_warning("HexRenderer: shader not found at %s" % source_path)
@@ -726,8 +734,9 @@ static func set_visual_quality(host, q: int) -> void:
 	var horizon_changed: bool = OS.has_feature("web") and host._world_map_web_min_active() \
 		and (host.visual_quality >= 2) != (q >= 2)
 	var old_sky_quality_prefix = host._desktop_sky_quality_prefix()
+	var upgrading: bool = q > host.visual_quality
 	host.visual_quality = clampi(q, 0, 2)
-	var material_loaded := MapBaker.ensure_terrain_materials(host._world, host.visual_quality)
+	var material_loaded: bool = host.RendererMaterialPublish.ensure_terrain_materials(host, upgrading)
 	var sky_variant_changed = old_sky_quality_prefix != host._desktop_sky_quality_prefix()
 	if (was_cloud_direct != host._cloud_shadow_direct_active() \
 			or was_web_pc_high != host._web_pc_high_active() or horizon_changed or sky_variant_changed) \

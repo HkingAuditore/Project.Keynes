@@ -82,7 +82,7 @@ uniform int gi_debug_view = 0;
 // 能量占比极低，公式偏差不可见，不值得再引入一处必须永久同步的 CPU/GPU 双份实现。
 // [pk-web-texture-budget] 唯一消费者 gi_evaluate_bounce() 整体挂在
 // #ifdef VT_USE_GI_OCCLUDER 下（见 brdf.gdshaderinc）；该宏关闭时一并裁掉声明。
-#ifndef PK_WEB_TEXTURE_BUDGET
+#if !defined(PK_WEB_TEXTURE_BUDGET) && !defined(PK_NATIVE_LOW_LIGHTING)
 uniform sampler2D bounce_lut : filter_nearest, repeat_disable;
 #endif
 uniform bool gi_bounce_bound = false;

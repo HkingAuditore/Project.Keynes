@@ -88,7 +88,7 @@ class PrelinkTests(unittest.TestCase):
         self.assertEqual(list(self.out.iterdir()), [self.loader])
         hints.install(self.loader, self.root)
         text = self.loader.read_text('utf8')
-        self.assertIn('pkPrelink(GLctx,pkFragmentHash(source))', text)
+        self.assertIn('pkPrelink(GLctx,pkFragmentHash(source),pkFragmentHash)', text)
         self.assertNotIn('__desktop__', text)
         self.assertNotIn('__mobile__', text)
         for mode in ('desktop', 'mobile'):
@@ -117,11 +117,54 @@ const helper = process.argv[1];
   vm.runInContext(helper,ctx);
   if(test!=='late')await new Promise(resolve=>setImmediate(resolve));
   const hash=test==='wrong'?0:0xb367f261;
-  await ctx.pkPrelink(gl,hash);await new Promise(resolve=>setImmediate(resolve));await ctx.pkPrelink(gl,hash);
+  await ctx.pkPrelink(gl,hash,()=>0);await new Promise(resolve=>setImmediate(resolve));await ctx.pkPrelink(gl,hash,()=>0);
   assert.equal(requests,test==='disabled'?0:1,test);
   if(requests)assert.ok(requested.startsWith(test==='mobile'?'pk_mobile.json?':'pk_desktop.json?'));
   assert.equal(linked,['ok','mobile'].includes(test)?2:0,test);
   assert.equal(released,test==='partial'?1:linked,test);assert.equal(deleted,shaders);
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});
+""", helper], check=True)
+
+    def test_terrain_pending_only_until_its_own_hint_completes(self):
+        # The real Emscripten loader keeps pkFragmentHash inside the Godot factory.
+        self.loader.write_text('''(function () {
+            function pkFragmentHash(s) { return s[0]==='m' ? 0xfb36ad67 : 0xb367f261; }
+            const GL = {shaders:[]}, shader = 0, pkBaseFragment = s => s;
+            var _emscripten_glShaderSource=(GLctx,source)=>{''' + hints.HOOK + '''};
+            window.start = gl => _emscripten_glShaderSource(gl,'s'.repeat(72291));
+        })();''', 'utf8')
+        hints.install(self.loader, self.root)
+        helper = self.loader.read_text('utf8')
+        subprocess.run(['node', '-e', r"""
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+(async () => {
+ for (const test of ['ready', 'unrelated', 'lost', 'timeout', 'poll-failure']) {
+  let now = 0, next = 0, deleted = 0, lost = false;
+  const window = {__pkIsMobileWeb:true,location:{search:''}};
+  const fragment = (test === 'unrelated' ? 'x' : 'm').repeat(153334);
+  const ctx = vm.createContext({window, Request:{prototype:{integrity:''}}, URLSearchParams,
+   fetch: async () => ({ok:true,json:async()=>[['v',fragment],['v','ui']]}),
+   performance:{now:()=>now},setTimeout: resolve => {next = resolve;}});
+  const land = {};
+  let i=0;
+  const gl = {getExtension:()=>({COMPLETION_STATUS_KHR:7}),isContextLost:()=>lost,
+   createProgram:()=>i++ === 0 ? land : {},createShader:()=>({}),shaderSource(){},compileShader(){},
+   attachShader(){},deleteShader(){},linkProgram(){},flush(){},deleteProgram(){deleted++},
+   getProgramParameter(p,k){assert.equal(k,7);if(test==='poll-failure')throw Error();
+    return test !== 'timeout' && (p===land || now>=200);}};
+  vm.runInContext(process.argv[1],ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  window.start(gl);
+  assert.equal(!!window.__pkTerrainPrelinkPending, test !== 'unrelated',test);
+  lost = test === 'lost';
+  now = test === 'timeout' ? 15001 : 100;
+  next(); await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(!!window.__pkTerrainPrelinkPending,false,test);
+  if(test==='ready'||test==='unrelated') {assert.equal(deleted,0);now=200;next();}
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(deleted,2,test);
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
 """, helper], check=True)

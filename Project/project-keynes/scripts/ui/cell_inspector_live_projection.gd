@@ -60,6 +60,8 @@ static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 			idx, intel_visible, passable_land, is_water, country_summary),
 		"construction_action": _construction_action(
 			owner, idx, intel_visible, is_water, country_summary),
+		"military_action": _military_action(
+			owner, idx, intel_visible, is_water),
 		"tabs": tabs,
 		"categories": categories,
 	}
@@ -235,11 +237,12 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 	]
 	return {
 		"tab_id": tab_id,
-		"selection_context": "%d/%d/%d/%d" % [
+		"selection_context": "%d/%d/%d/%d/%d" % [
 			fog,
 			1 if bool(country_summary.get("owned", false)) else 0,
 			int(country_summary.get("country_handle", -1)),
 			1 if (intel_visible and owner._country_allows_treasury_construction(country_summary)) else 0,
+			1 if bool(_military_action(owner, idx, intel_visible, LandformType.is_water(owner._landform(cell, idx))).get("available", false)) else 0,
 		],
 		"tabs_signature": _tabs_signature(owner, cell, idx, intel_visible, population_summary),
 		"common_hash": hash(common_state),
@@ -334,6 +337,8 @@ static func build_live_patch(owner: CellInspectorViewModel,
 			population_summary, country_summary, idx),
 		"construction_action": _construction_action(
 			owner, idx, intel_visible, is_water, country_summary),
+		"military_action": _military_action(
+			owner, idx, intel_visible, is_water),
 		"tab_id": tab_id,
 	}
 	if include_category:
@@ -349,11 +354,22 @@ static func _construction_action(owner: CellInspectorViewModel, cell_idx: int,
 		and int(country_summary.get("country_handle", 0)) == player_handle
 	var regime_allowed := player_owned \
 		and owner._country_allows_treasury_construction(country_summary)
-	var available := intel_visible and not is_water and regime_allowed
+	var available := intel_visible and not is_water and player_owned and (regime_allowed \
+		or owner._Construction_delegate._construction_military_count(owner) > 0)
 	return {
 		"available": available,
 		"player_owned": intel_visible and not is_water and player_owned,
 		"regime_allowed": regime_allowed,
+		"target_cell": cell_idx,
+	}
+
+
+static func _military_action(owner: CellInspectorViewModel, cell_idx: int,
+		intel_visible: bool, is_water: bool) -> Dictionary:
+	var available := intel_visible and owner.military_available \
+		and not is_water and owner._military_facade() != null
+	return {
+		"available": available,
 		"target_cell": cell_idx,
 	}
 
@@ -451,9 +467,7 @@ static func _visible_tabs(owner: CellInspectorViewModel, idx: int, intel_visible
 	tabs.append({"id": "geography", "label": "地理", "icon": "geo"})
 	tabs.append({"id": "economy", "label": "经济", "icon": "metric.goods"})
 	tabs.append({"id": "families", "label": "家族", "icon": "family.house"})
-	# 军事页签只在有军事绑定、且这是陆地格时出现：水域永远不会归属任何国家。
-	if owner.military_available and not is_water and owner._military_facade() != null:
-		tabs.append({"id": "military", "label": "军事", "icon": "country.military"})
+	# 军事页已迁至左侧边槽动作工作区（见 military_action），顶栏仅保留信息类页签。
 	return tabs
 
 

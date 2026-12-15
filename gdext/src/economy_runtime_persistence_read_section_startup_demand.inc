@@ -20,14 +20,12 @@ if (schema >= 70) {
             error = "save_startup_demand_row_invalid";
             return false;
         }
-        const size_t index = static_cast<size_t>(key >> 32) * goods + static_cast<uint32_t>(key);
-        if (index >= _startup_demand_stamps.size() || _startup_demand_stamps[index] == _startup_demand_generation) {
+        int64_t &slot = startup_demand_slot(static_cast<int32_t>(key >> 32), static_cast<int32_t>(key));
+        if (slot != 0) {
             error = "save_startup_demand_key_invalid";
             return false;
         }
-        _startup_demand_stamps[index] = _startup_demand_generation;
-        _startup_demand_values[index] = value;
-        _startup_demand_touched_keys.push_back(key);
+        slot = value;
     }
     if (!read_le(bytes, cursor, remote) || remote > capacity || remote > (bytes.size() - cursor) / 20 ||
             remote > static_cast<uint32_t>(std::numeric_limits<int32_t>::max()) ||

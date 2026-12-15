@@ -28,15 +28,13 @@ const WEB_PROGRESS_MIN_WIDTH := 280.0
 @onready var _home_hinges: Control = %HomeHinges
 @onready var _dual_spread: BoxContainer = %DualSpread
 @onready var _right_column: Control = %RightColumn
+@onready var _settings_scroll: ScrollContainer = %SettingsScroll
 @onready var _settings_spread: BoxContainer = %SettingsSpread
+@onready var _ai_settings_card: Control = %AiSettingsCard
+@onready var _ai_settings_form = %AiSettingsForm
 @onready var _load_slots: VBoxContainer = %LoadSlots
-@onready var _volume_value_label: Label = %VolumeValueLabel
-@onready var _music_volume_value_label: Label = %MusicVolumeValueLabel
-@onready var _sfx_volume_value_label: Label = %SfxVolumeValueLabel
-var _settings_controls: Dictionary = {}
 var _current_page_key := "home"
-var _page_revision := 0
-var _waiting_for_warmup := false
+var _settings_subpage := "main"
 
 ## Web 预热进度条。**桌面上永远是 null**（不创建任何节点）。
 var _shader_progress: Control = null
@@ -68,15 +66,10 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--editor-tech-tree") or OS.get_cmdline_args().has("--editor-tech-tree"):
 		call_deferred("_open_technology_authoring_editor")
 		return
-	# Web：在玩家还没点「开始游戏」之前，先把所有会在运行期首次绘制的 shader 编译掉
-	# （清单见 web_shader_warmup.gd 的 SHADERS）。这里**不再 await** —— 菜单先变成
-	# 可操作，预热在后台逐张跑（每帧一张，带 warmup_shader 事件上报耗时），
-	# 「开始游戏」和 autotest 再各自等它就绪。否则整块 17–22 秒的编译会把菜单冻住，
-	# 既没有进度也看不出谁最贵。
+	# GameFlow overlaps scene loading with menu shader warmup. It waits for
+	# pending draws before replacing this scene, including on a save restore.
 	WebShaderWarmup.begin(self)
-	# Web 自动测试：URL 带 autotest=1 时跳过整个菜单直接开局，其余玩家完全不受影响。
-	# 必须等预热结束再开局，否则编译会漏进游戏里（那正是我们要消灭的冻结帧）。
-	if await _start_web_autotest():
+	if _start_web_autotest():
 		return
 	_configure_new_game_form()
 	_bind_settings_controls()
@@ -132,9 +125,11 @@ func _open_technology_authoring_editor() -> void:
 ## 桌面 / 清单还没建好时**不创建任何节点**：没有真实进度可显示就不显示，
 ## 不做"假进度条"。
 func _spawn_web_shader_progress() -> void:
-	if is_instance_valid(_shader_progress) or not OS.has_feature("web"):
+	if not WebShaderWarmup.is_running() or not WebShaderWarmup.has_plan():
 		return
-	if not WebShaderWarmup.has_plan():
+	if is_instance_valid(_shader_progress):
+		if not _shader_progress.is_processing():
+			_shader_progress.show_batch()
 		return
 	var packed := load(WebShaderProgressScenePath) as PackedScene
 	if packed == null:
@@ -149,8 +144,6 @@ func _spawn_web_shader_progress() -> void:
 func _start_web_autotest() -> bool:
 	if not WebAutotestScript.enabled():
 		return false
-	# 预热没跑完就开局 = 把 shader 编译丢进游戏里，所以这里必须等。
-	await WebShaderWarmup.await_ready(self)
 	# 用节点路径而不是 autoload 裸标识符，避免 --check-only --script 下编译不了。
 	var result := WebAutotestScript.start_new_game(get_node_or_null("/root/GameFlow"))
 	return bool(result.get("ok", false))
@@ -159,6 +152,9 @@ func _start_web_autotest() -> bool:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if _diagnostics_panel != null and _diagnostics_panel.dismiss_modal():
+			return
+		if _current_page_key == "settings" and _settings_subpage == "ai":
+			_show_settings()
 			return
 		if _current_page_key != "home":
 			_show_home()
@@ -169,40 +165,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _diagnostics_panel != null and _diagnostics_panel.dismiss_modal():
 			get_viewport().set_input_as_handled()
 			return
+		if _current_page_key == "settings" and _settings_subpage == "ai":
+			_show_settings()
+			get_viewport().set_input_as_handled()
+			return
 		if _current_page_key != "home":
 			_show_home()
 			get_viewport().set_input_as_handled()
 
 
 func _bind_settings_controls() -> void:
-	_settings_controls = {
-		"window_mode": %WindowMode,
-		"resolution": %Resolution,
-		"vsync": %Vsync,
-		"graphics": %GraphicsQualityOptions,
-		"event_pause": get_node_or_null("%EventPauseOptions"),
-		"ui_scale": %UIScale,
-		"ui_layout": %UILayout,
-		"screen_orientation": get_node_or_null("%ScreenOrientation"),
-		"ui_shell": get_node_or_null("%UIShell"),
-		"volume": %Volume,
-		"music_volume": %MusicVolume,
-		"sfx_volume": %SfxVolume,
-		"reduce_motion": %ReduceMotion,
-	}
-	%Vsync.toggled.connect(_settings_controls.graphics.set_vsync_enabled)
-	(%Volume as HSlider).value_changed.connect(func(val: float) -> void:
-		if _volume_value_label != null:
-			_volume_value_label.text = "%d%%" % int(round(val * 100.0))
-	)
-	(%MusicVolume as HSlider).value_changed.connect(func(val: float) -> void:
-		if _music_volume_value_label != null:
-			_music_volume_value_label.text = "%d%%" % int(round(val * 100.0))
-	)
-	(%SfxVolume as HSlider).value_changed.connect(func(val: float) -> void:
-		if _sfx_volume_value_label != null:
-			_sfx_volume_value_label.text = "%d%%" % int(round(val * 100.0))
-	)
+	if _settings_spread != null and _settings_spread.has_signal("ai_settings_requested"):
+		_settings_spread.ai_settings_requested.connect(_show_ai_settings)
 
 
 func _connect_static_actions() -> void:
@@ -219,9 +193,9 @@ func _connect_static_actions() -> void:
 	%QuitButton.pressed.connect(GameFlow.quit_game)
 	%NewBackButton.pressed.connect(_show_home)
 	%LoadBackButton.pressed.connect(_show_home)
-	%SettingsBackButton.pressed.connect(_show_home)
+	%SettingsBackButton.pressed.connect(_on_settings_back_pressed)
 	%StartButton.pressed.connect(_start_new_game)
-	%ApplySettingsButton.pressed.connect(_apply_settings)
+	%ApplySettingsButton.pressed.connect(_on_settings_apply_pressed)
 	%RandomSeedButton.pressed.connect(func() -> void:
 		_seed_box.value = NewGameConfig.random_seed()
 		_sync_map_preview(true)
@@ -298,10 +272,7 @@ func _safe_area_insets(scaling: Node) -> Dictionary:
 
 func _show_page(page: Control, page_key: String = "home", animate: bool = true) -> void:
 	_status_label.text = ""
-	if _waiting_for_warmup:
-		_finish_warmup_feedback()
 	_current_page_key = page_key
-	_page_revision += 1
 	if _backdrop != null and _backdrop.has_method("set_page_mode"):
 		_backdrop.call("set_page_mode", page_key)
 	for candidate in get_tree().get_nodes_in_group("main_menu_pages"):
@@ -406,102 +377,51 @@ func _add_save_slot(slot: Dictionary, save_service) -> void:
 	_load_slots.add_child(row)
 
 
-## 移动端设置页只保留「真正有用」的项：窗口模式/分辨率/垂直同步在安卓上由系统决定，
-## game_settings.apply() 也已经跳过这些调用，UI 上继续显示只会让人以为"改了没生效"。
-func _apply_settings_platform_visibility() -> void:
-	# [pc-fit] 用 _ui_layout_mode_active() 而不是裸 OS.has_feature：
-	# 窗口模式/分辨率/垂直同步要隐藏的平台，与「是否走触摸档布局」必须同一个判据。
-	# 否则桌面 QA（模拟 profile=mobile）看到的是「五项都在」，真机却是「隐藏三项」，
-	# 截图和真机对不上，排查时会被误导。
-	var touch := _ui_layout_mode_active()
-	for node_name in ["WindowModeLabel", "WindowMode", "ResolutionLabel", "Resolution", "Vsync"]:
-		var node := find_child(node_name, true, false) as Control
-		if node != null:
-			node.visible = not touch
+func _set_settings_header_title(text_value: String) -> void:
+	var title := get_node_or_null("PageMargin/PageStack/SettingsPage/Column/HeaderBar/HeaderRow/Title") as Label
+	if title != null:
+		title.text = text_value
 
 
 func _show_settings() -> void:
+	_settings_subpage = "main"
+	_set_settings_header_title("设置")
+	if _settings_scroll != null:
+		_settings_scroll.visible = true
+	if _ai_settings_card != null:
+		_ai_settings_card.visible = false
+	_decorate_text_button(%ApplySettingsButton, "应用", "confirm", 15)
 	_show_page(%SettingsPage, "settings", true)
-	_apply_settings_platform_visibility()
-	var current: Dictionary = GameSettings.values()
-	_configure_option(_settings_controls.window_mode,
-		["窗口", "无边框", "全屏"], ["windowed", "borderless", "fullscreen"], current.window_mode)
-	_configure_option(_settings_controls.resolution,
-		["1280 × 720", "1366 × 768", "1600 × 900", "1920 × 1080", "2560 × 1440"],
-		[Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)],
-		Vector2i(current.resolution_width, current.resolution_height))
-	_settings_controls.graphics.configure(current)
-	# 触摸档：布局策略三档（fit/fill/dense）+ 布局之上的再缩放（50/75/100）。
-	# 桌面档：只有百分比缩放（80/100/125/150），布局行隐藏。
-	var layout_active := _ui_layout_mode_active()
-	var scale_label := get_node_or_null("%UIScaleLabel") as Label
-	var layout_label := get_node_or_null("%UILayoutLabel") as Label
-	var orient_label := get_node_or_null("%ScreenOrientationLabel") as Label
-	var orient_opt := _settings_controls.get("screen_orientation") as OptionButton
-	if layout_active:
-		if scale_label != null:
-			scale_label.text = "界面缩放"
-		if layout_label != null:
-			layout_label.visible = true
-		_configure_option(_settings_controls.ui_scale,
-			["50%（更小）", "75%", "100%（原大）", "125%", "150%", "200%"],
-			[50, 75, 100, 125, 150, 200],
-			int(current.get("ui_layout_scale", 100)))
-		_settings_controls.ui_layout.visible = true
-		_configure_option(_settings_controls.ui_layout,
-			["完整 · 桌面比例", "铺满 · 手机推荐", "紧凑 · 更多内容"],
-			["fit", "fill", "dense"], String(current.get("ui_layout_mode", "fill")))
-		if orient_label != null:
-			orient_label.visible = true
-		if orient_opt != null:
-			orient_opt.visible = true
-			_configure_option(orient_opt,
-				["自动旋转（推荐）", "锁定横屏", "锁定竖屏"],
-				["auto", "landscape", "portrait"],
-				String(current.get("screen_orientation", "auto")))
+	if _settings_spread != null and _settings_spread.has_method("configure"):
+		_settings_spread.configure(GameSettings.values(), _ui_layout_mode_active())
+
+
+func _show_ai_settings() -> void:
+	_settings_subpage = "ai"
+	_set_settings_header_title("AI 生成")
+	if _settings_scroll != null:
+		_settings_scroll.visible = false
+	if _ai_settings_card != null:
+		_ai_settings_card.visible = true
+	_decorate_text_button(%ApplySettingsButton, "保存", "confirm", 15)
+	if _ai_settings_form != null and _ai_settings_form.has_method("load_from_settings"):
+		_ai_settings_form.load_from_settings(get_node_or_null("/root/GameSettings"))
+
+
+func _on_settings_back_pressed() -> void:
+	if _settings_subpage == "ai":
+		_show_settings()
 	else:
-		if scale_label != null:
-			scale_label.text = "界面缩放"
-		if layout_label != null:
-			layout_label.visible = false
-		_settings_controls.ui_layout.visible = false
-		if orient_label != null:
-			orient_label.visible = false
-		if orient_opt != null:
-			orient_opt.visible = false
-		_configure_option(_settings_controls.ui_scale,
-			["80%", "100%", "125%", "150%"], [80, 100, 125, 150], current.ui_scale_percent)
-	var ui_shell_opt := _settings_controls.get("ui_shell") as OptionButton
-	if ui_shell_opt != null:
-		_configure_option(ui_shell_opt,
-			["自动（小屏分级）", "分级目录", "桌面分栏"],
-			["auto", "hierarchical", "split"],
-			String(current.get("ui_shell_preference", "auto")))
-	_settings_controls.vsync.button_pressed = bool(current.vsync)
-	_settings_controls.volume.value = float(current.master_volume)
-	if _volume_value_label != null:
-		_volume_value_label.text = "%d%%" % int(round(float(current.master_volume) * 100.0))
-	var music_vol := float(current.get("music_volume", 1.0))
-	_settings_controls.music_volume.value = music_vol
-	if _music_volume_value_label != null:
-		_music_volume_value_label.text = "%d%%" % int(round(music_vol * 100.0))
-	var sfx_vol := float(current.get("sfx_volume", 1.0))
-	_settings_controls.sfx_volume.value = sfx_vol
-	if _sfx_volume_value_label != null:
-		_sfx_volume_value_label.text = "%d%%" % int(round(sfx_vol * 100.0))
-	_settings_controls.reduce_motion.button_pressed = bool(current.get("reduce_motion",false))
-	var event_pause = _settings_controls.get("event_pause")
-	if event_pause != null and event_pause.has_method("configure"):
-		event_pause.configure(int(current.get("event_pause_mask", 255)))
+		_show_home()
 
 
-func _configure_option(option: OptionButton, labels: Array, values: Array, selected) -> void:
-	option.clear()
-	for index in range(labels.size()):
-		option.add_item(String(labels[index]))
-		option.set_item_metadata(index, values[index])
-		if values[index] == selected:
-			option.select(index)
+func _on_settings_apply_pressed() -> void:
+	if _settings_subpage == "ai":
+		if _ai_settings_form != null and _ai_settings_form.has_method("save_to_settings"):
+			var ok: bool = bool(_ai_settings_form.save_to_settings(get_node_or_null("/root/GameSettings")))
+			_status_label.text = "AI 生成设置已保存。" if ok else "保存失败，请检查设置文件权限。"
+		return
+	_apply_settings()
 
 
 func _make_button(text_value: String, icon: String, callback: Callable) -> Button:
@@ -611,34 +531,7 @@ func _configure_button(button: Button, text_value: String, icon: String,
 	button.pressed.connect(callback)
 
 
-func _finish_warmup_feedback() -> void:
-	_waiting_for_warmup = false
-	if is_instance_valid(_shader_progress):
-		_shader_progress.call("release_pending_button")
-	else:
-		%StartButton.disabled = false
-
-
 func _start_new_game() -> void:
-	if _waiting_for_warmup:
-		return
-	# Web：预热在后台跑，玩家可能先点了开始。这里等它就绪：按钮换成
-	# 「正在准备着色器 n/N…」并禁用，左下角那条同样的进度继续走。
-	# await 的是 WebShaderWarmup.await_ready()，内部逐帧 await process_frame，
-	# 所以等待期间 UI 照常重绘（不是忙等），进度条也照常按已完成张数推进。
-	# 桌面：is_finished() 恒为 true，整段跳过，行为与改动前完全一致。
-	if not WebShaderWarmup.is_finished():
-		_waiting_for_warmup = true
-		var revision := _page_revision
-		var start_button: Button = %StartButton
-		if is_instance_valid(_shader_progress) and _shader_progress.has_method("bind_pending_button"):
-			_shader_progress.call("bind_pending_button", start_button)
-		elif start_button != null:
-			start_button.disabled = true
-		await WebShaderWarmup.await_ready(self)
-		if revision != _page_revision:
-			return
-		_finish_warmup_feedback()
 	var config := NewGameConfig.new()
 	config.country.name = _country_edit.text
 	config.country.foreign_count = int(_foreign_count_box.value)
@@ -680,36 +573,11 @@ func _load_slot(slot_id: String) -> void:
 
 
 func _apply_settings() -> void:
-	var resolution: Vector2i = _settings_controls.resolution.get_selected_metadata()
-	var picked_scale = _settings_controls.ui_scale.get_selected_metadata()
-	var payload := {
-		"window_mode": _settings_controls.window_mode.get_selected_metadata(),
-		"resolution_width": resolution.x,
-		"resolution_height": resolution.y,
-		"vsync": _settings_controls.vsync.button_pressed,
-		"master_volume": _settings_controls.volume.value,
-		"music_volume": _settings_controls.music_volume.value,
-		"sfx_volume": _settings_controls.sfx_volume.value,
-		"reduce_motion": _settings_controls.reduce_motion.button_pressed,
-	}
-	# 触摸档：UIScale 装缩放百分比（int）、UILayout 装布局档位（String）。
-	# 桌面档：UIScale 装桌面百分比（int），UILayout 隐藏。
-	if _ui_layout_mode_active():
-		payload["ui_layout_scale"] = picked_scale
-		payload["ui_layout_mode"] = _settings_controls.ui_layout.get_selected_metadata()
-		var orient_opt := _settings_controls.get("screen_orientation") as OptionButton
-		if orient_opt != null and orient_opt.selected >= 0:
-			payload["screen_orientation"] = String(orient_opt.get_selected_metadata())
-	else:
-		payload["ui_scale_percent"] = picked_scale
-	var ui_shell_opt := _settings_controls.get("ui_shell") as OptionButton
-	if ui_shell_opt != null and ui_shell_opt.selected >= 0:
-		payload["ui_shell_preference"] = String(ui_shell_opt.get_selected_metadata())
-	var event_pause = _settings_controls.get("event_pause")
-	if event_pause != null and event_pause.has_method("value"):
-		payload["event_pause_mask"] = int(event_pause.value())
-	var result := GameSettings.update(payload.merged(_settings_controls.graphics.settings_payload()))
+	var payload: Dictionary = _settings_spread.build_payload() \
+		if _settings_spread != null and _settings_spread.has_method("build_payload") else {}
+	var result := GameSettings.update(payload)
 	WebShaderWarmup.begin(self)
+	_spawn_web_shader_progress()
 	_status_label.text = "设置已应用。" if bool(result.get("ok", false)) else String(result.message)
 
 

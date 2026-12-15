@@ -6,8 +6,19 @@ const BUILDING_BASE_OVERRIDES := {
 	&"fish_farm": &"economy.building.fishing",
 }
 
+# 一次列表刷新可用到同一张图集的多枚纸贴。只在本批绘制期间保留源图。
+const READBACK_BUDGET := 8 * 1024 * 1024
+static var _readbacks: Dictionary[Texture2D, Image] = {}
+static var _readback_bytes := 0
+static var _base_layers: Dictionary[Texture2D, Image] = {}
+
+
 static func compose(base_texture: Texture2D, product_texture: Texture2D) -> Texture2D:
-	var base := _read_layer(base_texture, 108)
+	var base: Image = _base_layers.get(base_texture)
+	if base == null:
+		base = _read_layer(base_texture, 108)
+		if base != null and base_texture is AtlasTexture and base_texture.atlas is CompressedTexture2D:
+			_cache_for_batch(_base_layers, base_texture, base)
 	var product := _read_layer(product_texture, 66)
 	if base == null or product == null:
 		return null
@@ -35,21 +46,70 @@ static func _read_pixels(texture: Texture2D) -> Image:
 	var slice := texture as AtlasTexture
 	if slice == null or not (slice.atlas is CompressedTexture2D):
 		return texture.get_image()
-	var pixels := slice.atlas.get_image()
-	if pixels == null or pixels.is_empty():
-		return null
-	if pixels.is_compressed() and pixels.decompress() != OK:
-		return null
+	var pixels: Image = _readbacks.get(slice.atlas)
+	if pixels == null:
+		pixels = slice.atlas.get_image()
+		if pixels == null or pixels.is_empty():
+			return null
+		_cache_for_batch(_readbacks, slice.atlas, pixels)
+	return _atlas_region(pixels, slice.atlas.get_size(), slice.region)
+
+
+static func _cache_for_batch(cache: Dictionary[Texture2D, Image], texture: Texture2D, pixels: Image) -> void:
+	var bytes := pixels.get_data_size()
+	if _readback_bytes + bytes > READBACK_BUDGET:
+		return
+	if _readback_bytes == 0:
+		_release_readbacks.call_deferred()
+	cache[texture] = pixels
+	_readback_bytes += bytes
+
+
+static func _release_readbacks() -> void:
+	_readbacks.clear()
+	_base_layers.clear()
+	_readback_bytes = 0
+
+
+static func _atlas_region(pixels: Image, logical_size: Vector2, region: Rect2) -> Image:
 	# Web 缩图保留逻辑尺寸，CPU 裁切要换算到实际图集像素。
-	var ratio := Vector2(pixels.get_size()) / slice.atlas.get_size()
-	var region := slice.region
+	var ratio := Vector2(pixels.get_size()) / logical_size
 	if region.size.x == 0.0:
-		region.size.x = slice.atlas.get_width()
+		region.size.x = logical_size.x
 	if region.size.y == 0.0:
-		region.size.y = slice.atlas.get_height()
+		region.size.y = logical_size.y
 	var start := Vector2i((region.position * ratio).round())
 	var end := Vector2i(((region.position + region.size.floor()) * ratio).round())
-	return pixels.get_region(Rect2i(start, end - start))
+	var crop := Rect2i(start, end - start)
+	if not crop.has_area():
+		return null
+	if not pixels.is_compressed():
+		return pixels.get_region(crop)
+	var mipmaps := pixels.has_mipmaps()
+	if pixels.get_format() in [Image.FORMAT_BPTC_RGBA, Image.FORMAT_ASTC_4x4] \
+			and Rect2i(Vector2i.ZERO, pixels.get_size()).encloses(crop):
+		# BC7 和 ASTC 4x4 每个块独立占 16 字节。取第一级中相交的块，
+		# 解压后再裁掉边缘，避免为一枚纸贴展开整张图集和它的 mip 链。
+		var first := start / 4
+		var past := (end + Vector2i(3, 3)) / 4
+		var blocks := past - first
+		var stride := ceili(pixels.get_width() / 4.0) * 16
+		var source := pixels.get_data()
+		var packed := PackedByteArray()
+		for row in range(first.y, past.y):
+			var offset := row * stride + first.x * 16
+			packed.append_array(source.slice(offset, offset + blocks.x * 16))
+		pixels = Image.create_from_data(blocks.x * 4, blocks.y * 4, false,
+			pixels.get_format(), packed)
+		crop.position -= first * 4
+	else:
+		pixels = pixels.duplicate() as Image
+	if pixels.decompress() != OK:
+		return null
+	# 与完整解压后 Image.get_region 的格式和 mip 布局一致。
+	var result := Image.create(crop.size.x, crop.size.y, mipmaps, pixels.get_format())
+	result.blit_rect(pixels, crop, Vector2i.ZERO)
+	return result
 
 
 static func _paper_building_base(kind: String, product_id: StringName,

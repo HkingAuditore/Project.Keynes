@@ -295,9 +295,19 @@ var _wf_diag_total_cells: int = 0   # cell_pixel_lists.size()，最近一次记�
 const PREBAKED_LOADING_DIR := "res://assets/textures/loading_prebaked_v1/"
 const PrebakedResourceRequest = preload("res://scripts/game/loading_resource_request.gd")
 static var _prebaked_images: Dictionary = {}
+
+static func pending_terrain_pack() -> RefCounted:
+	var tree := Engine.get_main_loop() as SceneTree
+	var flow := tree.root.get_node_or_null("GameFlow") if tree != null else null
+	if flow != null and not flow.terrain_pack.mounted:
+		return flow.terrain_pack
+	return null
+
 # LOW does not sample the array. Web shares its LOW program with higher
 # settings, so use the runtime quality policy, never the shader prefix.
 static func _defer_terrain_materials() -> bool:
+	if pending_terrain_pack() != null:
+		return true
 	var limited := DCFeatureFlags.is_limited_render_platform()
 	if not limited and not OS.has_feature("web"):
 		return false
@@ -325,7 +335,7 @@ static func _bind_terrain_materials(world: WorldData) -> void:
 			terrain_material_size,
 			TERRAIN_MATERIAL_MICRO_LAYER if world.terrain_material_tex.get_layers() >= 5 else -1])
 	elif world.terrain_material_deferred:
-		print("[terrain-material-tiles] deferred for low quality")
+		print("[terrain-material-tiles] deferred")
 	else:
 		print("[terrain-material-tiles] disabled (%s)" %
 			shared_terrain_material_error(terrain_material_size))

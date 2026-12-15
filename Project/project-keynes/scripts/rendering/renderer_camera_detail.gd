@@ -66,7 +66,7 @@ static func set_camera_zoom(host, value: float) -> void:
 	host._camera_zoom = next_zoom
 	_refresh_pixel_world_size(host, )
 	if host._resource_visual_layer != null:
-		host._resource_visual_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
+		host._resource_visual_layer.set_camera_zoom(host._camera_zoom)
 	if host._shader_mat != null:
 		host._push_world_uniform("camera_zoom", host._camera_zoom)
 		host._push_world_uniform("pixel_world_size", host._pixel_world_size)

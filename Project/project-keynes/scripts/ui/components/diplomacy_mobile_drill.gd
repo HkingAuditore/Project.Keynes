@@ -120,7 +120,10 @@ static func apply(host, state: DrillState) -> void:
 	if host == null or state == null:
 		return
 	var drill := is_drill_mode(host)
+	var tight := drill or TouchUI.is_touch()
 	var countries_grid := host.get_node_or_null("%CountriesGrid") as GridContainer
+	if countries_grid != null:
+		countries_grid.add_theme_constant_override(&"h_separation", 8 if tight else 24)
 	if countries_grid != null and countries_grid.get_child_count() >= 2:
 		var roster := countries_grid.get_child(0) as Control
 		var sheet := countries_grid.get_child(1) as Control
@@ -129,6 +132,8 @@ static func apply(host, state: DrillState) -> void:
 		if state.country_back_bar != null:
 			state.country_back_bar.visible = drill and state.country_detail_open
 	var wars_grid := host.get_node_or_null("%WarsGrid") as GridContainer
+	if wars_grid != null:
+		wars_grid.add_theme_constant_override(&"h_separation", 8 if tight else 24)
 	if wars_grid != null and wars_grid.get_child_count() >= 2:
 		var war_list := wars_grid.get_child(0) as Control
 		var war_sheet := wars_grid.get_child(1) as Control

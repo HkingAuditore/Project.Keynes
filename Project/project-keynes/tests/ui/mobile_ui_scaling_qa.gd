@@ -285,6 +285,8 @@ func _collect(page: String, target_size: Vector2i, actual: Vector2i,
 	for spec in PAGE_TARGETS[page]:
 		var path := String(spec[0])
 		var control := menu.get_node_or_null(path) as Control
+		if control == null and path.begins_with("%"):
+			control = menu.find_child(path.substr(1), true, false) as Control
 		_record(target_size, actual, page, control, String(spec[1]), view, scale)
 
 

@@ -39,7 +39,7 @@ extends RefCounted
 ##   var r: Dictionary = await CellFieldWebProbeScript.run(host)      # 裸探针
 ##   var d: Dictionary = await CellFieldWebProbeScript.ensure_decided(host)  # boot 判定
 
-const RendererShaderWaterScript = preload("res://scripts/rendering/renderer_shader_water.gd")
+const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
 const FieldScript = preload("res://scripts/geography/hex_cell_field.gd")
 
 const SHADER_PATH := "res://shaders/debug/cell_field_web_probe.gdshader"
@@ -93,15 +93,15 @@ const CACHE_SECTION := "cell_field_probe"
 ## 判定结论字符串（与 RendererShaderWater 的三态常量同一份字面量；那边是对外契约，
 ## 这里只读不写）。用函数转发而不是复制常量，避免两处各写一份字符串。
 static func _pass_verdict() -> String:
-	return RendererShaderWaterScript.CELL_FIELD_VERDICT_PASS
+	return ShaderVariants.CELL_FIELD_VERDICT_PASS
 
 
 static func _fail_verdict() -> String:
-	return RendererShaderWaterScript.CELL_FIELD_VERDICT_FAIL
+	return ShaderVariants.CELL_FIELD_VERDICT_FAIL
 
 
 static func _skipped_verdict() -> String:
-	return RendererShaderWaterScript.CELL_FIELD_VERDICT_SKIPPED
+	return ShaderVariants.CELL_FIELD_VERDICT_SKIPPED
 
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -425,7 +425,7 @@ static func _normalize_config(host_or_config) -> Dictionary:
 static func ensure_decided(host = null) -> Dictionary:
 	var adapter := adapter_name()
 	var driver := driver_version()
-	var water := RendererShaderWaterScript
+	var water := ShaderVariants
 	# ① boot 后固定：已经有结论就不再判定（否则游戏中途切 URL 会触发驱动重编）。
 	if water.cell_field_boot_decided():
 		return _decided(water.cell_field_boot_verdict(), "already_" + water.cell_field_boot_verdict(),

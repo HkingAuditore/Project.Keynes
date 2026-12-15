@@ -81,47 +81,87 @@ func _rebuild_rows() -> void:
 		return
 	for child in _items_box.get_children():
 		child.queue_free()
+	var action_count := 0
 	for entry in _items:
-		var row := RowScene.instantiate() as Button
+		if not bool(entry.get("section_header", false)):
+			action_count += 1
+	var use_two_cols := action_count >= 8
+	_items_box.add_theme_constant_override(&"separation", 4 if use_two_cols else 6)
+	var current_grid: GridContainer = null
+	for entry in _items:
+		var is_header := bool(entry.get("section_header", false))
+		var row := _build_row_button(entry, is_header, use_two_cols)
 		if row == null:
 			continue
-		var id := StringName(entry.get("id", &""))
-		var label_text := String(entry.get("label", String(id)))
-		var badge_text := String(entry.get("badge", ""))
-		var icon_key := StringName(entry.get("icon_key", &""))
-		var is_header := bool(entry.get("section_header", false))
-		var is_disabled := bool(entry.get("disabled", false))
-		var is_selected := (id == _active_id) or bool(entry.get("active", false))
-
-		var icon := row.get_node_or_null("%Icon") as IconBadge
-		var title_lbl := row.get_node_or_null("%Title") as Label
-		var badge_lbl := row.get_node_or_null("%Badge") as Label
-
-		if icon != null:
-			icon.visible = not icon_key.is_empty()
-			if icon.visible:
-				icon.set_semantic(icon_key, UITokens.DOSSIER_INK if not is_disabled else UITokens.DOSSIER_INK_MUTED)
-		if title_lbl != null:
-			title_lbl.text = label_text
-		if badge_lbl != null:
-			badge_lbl.text = badge_text
-			badge_lbl.visible = not badge_text.is_empty()
-
-		row.button_pressed = is_selected
-		row.disabled = is_disabled or is_header
-		if is_header:
-			row.custom_minimum_size.y = 32.0
-			row.flat = true
-			if title_lbl != null:
-				title_lbl.add_theme_font_size_override("font_size", 14)
-				title_lbl.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+		if is_header or not use_two_cols:
+			current_grid = null
+			_items_box.add_child(row)
 		else:
-			var captured := entry.duplicate(true)
-			row.pressed.connect(func() -> void:
-				_active_id = id
-				close_drawer()
-				item_selected.emit(id, captured))
-		_items_box.add_child(row)
+			if current_grid == null:
+				current_grid = UIControlParts.grid_container()
+				current_grid.columns = 2
+				current_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				current_grid.add_theme_constant_override(&"h_separation", 4)
+				current_grid.add_theme_constant_override(&"v_separation", 4)
+				_items_box.add_child(current_grid)
+			current_grid.add_child(row)
+
+
+func _build_row_button(entry: Dictionary, is_header: bool, compact_grid: bool) -> Button:
+	var row := RowScene.instantiate() as Button
+	if row == null:
+		return null
+	var id := StringName(entry.get("id", &""))
+	var label_text := String(entry.get("label", String(id)))
+	var badge_text := String(entry.get("badge", ""))
+	var icon_key := StringName(entry.get("icon_key", &""))
+	var is_disabled := bool(entry.get("disabled", false))
+	var is_selected := (id == _active_id) or bool(entry.get("active", false))
+
+	var icon := row.get_node_or_null("%Icon") as IconBadge
+	var title_lbl := row.get_node_or_null("%Title") as Label
+	var badge_lbl := row.get_node_or_null("%Badge") as Label
+
+	if icon != null:
+		icon.visible = not icon_key.is_empty()
+		if icon.visible:
+			if compact_grid:
+				icon.custom_minimum_size = Vector2(18.0, 18.0)
+			icon.set_semantic(icon_key, UITokens.DOSSIER_INK if not is_disabled else UITokens.DOSSIER_INK_MUTED)
+	if title_lbl != null:
+		title_lbl.text = label_text
+		if compact_grid and not is_header:
+			title_lbl.add_theme_font_size_override(&"font_size", 14)
+	if badge_lbl != null:
+		badge_lbl.text = badge_text
+		badge_lbl.visible = not badge_text.is_empty() and (not compact_grid or is_selected)
+
+	row.button_pressed = is_selected
+	row.disabled = is_disabled or is_header
+	if is_header:
+		row.custom_minimum_size.y = 26.0
+		row.flat = true
+		if title_lbl != null:
+			title_lbl.add_theme_font_size_override("font_size", 13)
+			title_lbl.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+	else:
+		row.custom_minimum_size.y = 38.0 if compact_grid else 42.0
+		if compact_grid:
+			var margin := row.get_node_or_null("Margin") as MarginContainer
+			if margin != null:
+				margin.add_theme_constant_override(&"margin_left", 8)
+				margin.add_theme_constant_override(&"margin_right", 8)
+				margin.add_theme_constant_override(&"margin_top", 4)
+				margin.add_theme_constant_override(&"margin_bottom", 4)
+			var hbox := row.get_node_or_null("Margin/Row") as HBoxContainer
+			if hbox != null:
+				hbox.add_theme_constant_override(&"separation", 6)
+		var captured := entry.duplicate(true)
+		row.pressed.connect(func() -> void:
+			_active_id = id
+			close_drawer()
+			item_selected.emit(id, captured))
+	return row
 
 
 func _layout_drawer() -> void:

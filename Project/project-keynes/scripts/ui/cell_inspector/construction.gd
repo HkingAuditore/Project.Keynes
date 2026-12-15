@@ -8,39 +8,6 @@ const ConstructionContext = preload("res://scripts/ui/cell_inspector/constructio
 const Recipes = preload("res://scripts/ui/cell_inspector/construction_recipes.gd")
 const ObjectDossiers = preload("res://scripts/ui/cell_inspector/object_dossiers.gd")
 
-const CONSTRUCTION_SECTOR_LABELS = {
-	"agriculture": "农业",
-	"extractive": "采掘",
-	"manufacturing": "制造",
-	"energy": "能源",
-	"knowledge": "知识",
-	"military": "军事",
-}
-const CONSTRUCTION_SECTOR_ICONS = {
-	"agriculture": &"economy.building.farm",
-	"extractive": &"economy.building.mine",
-	"manufacturing": &"economy.building.factory",
-	"energy": &"economy.building.power",
-	"knowledge": &"economy.building.science",
-	"military": &"military.building.barracks",
-}
-## 建造目录的排序档。三档都遵守「可建优先」，档位只决定可建项之间的次序。
-const CONSTRUCTION_SORT_IDS = ["recommended", "cost", "newest"]
-## 原生报价的拒绝码 → 玩家可读的短因由（行内标签用，长解释在 hover 里）。
-const CONSTRUCTION_REASON_TEXT = {
-	"construction_cell_not_owned": "非本国领土",
-	"construction_technology_locked": "科技未解锁",
-	"construction_obsolete": "已被高阶取代",
-	"construction_conditions_failed": "地块不符",
-	"construction_resource_unavailable": "自然资源不足",
-	"construction_materials_insufficient": "建材不足",
-	"construction_market_short": "市场缺货",
-	"construction_treasury_cash_insufficient": "资金不足",
-	"construction_market_unavailable": "市场不可结算",
-	"construction_owner_signature_unavailable": "无合适业主",
-	"construction_target_invalid": "目标无效",
-}
-
 func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -> Dictionary:
 	return ObjectDossiers._building_category(host, snapshot, cell_idx)
 
@@ -95,7 +62,7 @@ func build_construction_entry(host, cell_idx: int) -> Dictionary:
 		entry["regime_name"] = regime_name
 		entry["title"] = "民间自主建造"
 		entry["message"] = "当前体制不开放国库建造。"
-		entry["hint"] = "「%s」不开放国库民用建造，可用营业税引导投资（国防建筑请在军事页建造）" % regime_name
+		entry["hint"] = "「%s」不开放国库民用建造，可用营业税引导投资" % regime_name
 		entry["district_id"] = ConstructionContext.cell_district_id(host, cell_idx)
 		return entry
 	entry["available"] = true
@@ -110,7 +77,7 @@ func build_construction_entry(host, cell_idx: int) -> Dictionary:
 
 func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		search: String = "", sort_id: String = "recommended",
-		offset: int = 0, exact_building_id: String = "") -> Dictionary:
+		offset: int = 0, exact_building_id: String = "", count: int = 1) -> Dictionary:
 	var h = host
 	var requested_offset = maxi(0, offset)
 	var sort = String(sort_id)
@@ -121,6 +88,7 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		"message": "建造目录暂不可用。",
 		"data_pending": false,
 		"cell": cell_idx,
+		"build_count": count,
 		"sector": sector_id,
 		"search": search,
 		"sort": sort,
@@ -151,17 +119,25 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 			or int(target_summary.get("country_handle", 0)) != player_handle:
 		model["message"] = "只能在本国领土内建造。"
 		return model
-	if not host._country_allows_treasury_construction(target_summary):
-		model["visible"] = false
-		model["message"] = "当前体制不开放国库建造。"
-		return model
+	var civil_allowed: bool = host._country_allows_treasury_construction(target_summary)
+	if not civil_allowed:
+		if not exact_building_id.is_empty() or host._Construction_delegate._construction_military_count(host) == 0:
+			model["message"] = "当前体制下，民用建筑由民间投资。"
+			return model
+		if sector_id != host.CONSTRUCTION_MILITARY_SECTOR:
+			search = ""
+			model.search = ""
+			model.query.search = ""
+			requested_offset = 0
+		sector_id = host.CONSTRUCTION_MILITARY_SECTOR
+		model.header.title = "军事建设"
 	var snapshot = host._Construction_delegate._construction_building_snapshot(host, cell_idx)
 	if snapshot.is_empty():
 		model["message"] = "建造目录暂不可读，稍后再试。"
 		return model
 	if host._snapshot_pending(snapshot):
 		model["data_pending"] = true
-		model["message"] = "正在读取建造目录…"
+		model["message"] = ""
 		return model
 	if not bool(snapshot.get("ok", false)):
 		model["message"] = "建造目录暂不可读，稍后再试。"
@@ -184,6 +160,8 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	# `state` 建筑类型），改由下面单独的军事部门列出，数据来自军事目录。
 	var kinds: PackedInt32Array = snapshot.get("building_kinds", PackedInt32Array())
 	var page_availability = technology.duplicate()
+	if not civil_allowed:
+		page_availability.fill(0)
 	var counts = {}
 	for type_id in range(type_ids.size()):
 		if int(page_availability[type_id]) == 0:
@@ -209,8 +187,8 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	# 军事部门：条目来自军事目录而非经济目录，所以只取规模做部门计数。
 	# 真正切到这一页时才组行（组行要读国库/市场快照，不能白算）。
 	var civil_total := 0
-	for count in counts.values():
-		civil_total += int(count)
+	for sector_count in counts.values():
+		civil_total += int(sector_count)
 	var military_total = host._Construction_delegate._construction_military_count(host)
 	if military_total > 0:
 		counts[host.CONSTRUCTION_MILITARY_SECTOR] = military_total
@@ -251,7 +229,7 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	model["sector_total"] = int(counts.get(resolved_sector, 0))
 	if resolved_sector == host.CONSTRUCTION_MILITARY_SECTOR:
 		return host._Construction_delegate._construction_military_page(host, model,
-			host._Construction_delegate._construction_military_rows(host, cell_idx, search), sort, requested_offset)
+			MilitaryRows._construction_military_rows(host, cell_idx, search, count, snapshot, model), sort, requested_offset)
 	var sector_index = sector_ids.find(resolved_sector)
 	model["overview"] = sector_index < 0
 	var candidates: PackedInt32Array = economy.construction_candidates(
@@ -267,13 +245,14 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		model["message"] = "暂无符合条件的建筑"
 		return model
 	# 整部门一次报价（实测 0.14–0.26 ms）：排序才能作用于整个部门，而不是只排当前页。
-	var quotes: Dictionary = economy.construction_quotes(
-		player_handle, cell_idx, candidates)
+	var quotes: Dictionary = economy.construction_quotes(player_handle, cell_idx, candidates) if count == 1 \
+		else economy.construction_quotes(player_handle, cell_idx, candidates, count)
+	model["order_sequences"] = quotes.get("order_sequences", PackedInt64Array())
 	if not bool(quotes.get("ok", false)):
 		if bool(quotes.get("busy", false)) \
 				or bool(quotes.get("read_view_pending", false)):
 			model["data_pending"] = true
-			model["message"] = "正在读取建造报价…"
+			model["message"] = ""
 		else:
 			model["message"] = "建造报价暂不可用。"
 		return model
@@ -290,9 +269,10 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	if sector_index < 0:
 		var local := ConstructionContext.existing_and_pending_counts(snapshot)
 		visible_entries = visible_entries.filter(func(entry: Dictionary) -> bool:
+			var item: Dictionary = quotes.items[entry.index]
 			match resolved_sector:
-				"owned": return local.existing.has(entry.type_id)
-				"pending": return local.pending.has(entry.type_id)
+				"owned": return int(item.get("existing_count", local.existing.get(entry.type_id, 0))) > 0
+				"pending": return int(item.get("pending_count", local.pending.get(entry.type_id, 0))) > 0 or int(item.get("ordered_count", 0)) > 0
 				"buildable": return bool(entry.eligible)
 			return true)
 	visible_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -340,10 +320,12 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 			memo["card_metrics"] = _card_metrics(host, snapshot)
 		for card in model.items:
 			card["sector"] = sector_ids[sectors[card.type_id]]
+			card["build_count"] = count
 			var action: Dictionary = card.fold_action
 			if not action.is_empty() and not action.get("single_variant", false):
 				card["existing_count"] = 0
 				card["pending_count"] = 0
+				card["ordered_count"] = 0
 				continue
 			card.merge(memo.card_metrics.get(card.building_id, {}))
 	model["available"] = true
@@ -351,34 +333,8 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	return model
 
 
-## 复用建筑档案的到岗和净额口径。按类型合计，多个业主组不能代选拆除目标。
 static func _card_metrics(host, snapshot: Dictionary) -> Dictionary:
-	var result := {}
-	if snapshot.get("group_type_ids", PackedInt32Array()).is_empty():
-		return result
-	var category := Recipes._building_category(host, snapshot)
-	for group in category.get("building_rows", []):
-		if int(group.get("count_raw", 0)) <= 0:
-			continue
-		var id: String = group.building_type_id
-		if not result.has(id):
-			result[id] = {"filled": 0, "required": 0, "output": 0, "profit": 0,
-				"demolition_owner": group.demolition_owner}
-		else:
-			result[id].demolition_owner = -1
-		var data: Dictionary = result[id]
-		data.filled += group.staffing_actual_raw
-		data.required += group.staffing_required_raw
-		data.output += group.output_raw
-		data.profit += group.profit_raw
-		if not group.state_summary.is_empty():
-			data["alert"] = group.status
-	var days := maxi(1, int(snapshot.get("period_days", 1)))
-	for data in result.values():
-		data["daily_output"] = UITokens.format_compact_number_cn(float(data.output) / 1000.0 / days, 3)
-		data["profit_text"] = host._money_text(data.profit)
-	return result
-
+	return RowPresentation._card_metrics(host, snapshot)
 
 
 func _construction_header(host, cell_idx: int) -> Dictionary:
@@ -419,19 +375,8 @@ func _construction_military_count(host, ) -> int:
 	return MilitaryRows._construction_military_count(host)
 
 
-func _construction_military_rows(host, cell_idx: int, search: String) -> Array:
-	return MilitaryRows._construction_military_rows(host, cell_idx, search)
-
-
 func _construction_military_occupied(host, catalog_rows: Array, snapshot: Dictionary) -> Dictionary:
 	return MilitaryRows._construction_military_occupied(host, catalog_rows, snapshot)
-
-
-func _construction_military_row(host, facade, index: int, row: Dictionary,
-		snapshot: Dictionary, researched: PackedStringArray, gate_known: bool,
-		can_build: bool, cash: int, cell_idx: int, occupied: Dictionary,
-		treasury_stock: Dictionary, market_stock: Dictionary) -> Dictionary:
-	return MilitaryRows._construction_military_row(host, facade, index, row, snapshot, researched, gate_known, can_build, cash, cell_idx, occupied, treasury_stock, market_stock)
 
 
 func _construction_military_block_text(host, snapshot: Dictionary) -> String:

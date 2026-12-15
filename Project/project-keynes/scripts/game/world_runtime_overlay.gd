@@ -107,8 +107,9 @@ func set_map_overlay(request: Dictionary) -> void:
 		"resource_id": StringName(request.get("resource_id", &"")),
 		"signal_id": signal_id,
 		"occupancy_bit": occupancy_bit,
-		"tax_kind": String(request.get("tax_kind", "consumption")),
 	}
+	if mode == OverlayMode.MODE.TAX_OVERRIDE or mode == OverlayMode.MODE.TAX_RATE:
+		_map_overlay_request["tax_kind"] = String(request.get("tax_kind", "consumption"))
 	_input_check = &""
 	_track_wind(mode == OverlayMode.MODE.WIND_DIR)
 	_map_overlay_dirty = true

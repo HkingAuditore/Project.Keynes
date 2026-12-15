@@ -95,7 +95,7 @@ Dictionary NativeEconomyRuntime::evaluate_read_query(const ReadKey &key) {
     case ReadQuery::BUILDING_CELL_SNAPSHOT:
         return building_cell_snapshot(i32(a[0]));
     case ReadQuery::TREASURY_CONSTRUCTION_QUOTES:
-        return treasury_construction_quotes(a[0], i32(a[1]), key.ints);
+        return treasury_construction_quotes(a[0], i32(a[1]), key.ints, a[2]);
     case ReadQuery::CONSTRUCTION_COMMAND_RECEIPTS:
         return construction_command_receipts(a[0], i32(a[1]));
     case ReadQuery::CANAL_ROUTE_QUOTE:
@@ -211,6 +211,12 @@ godot::Array NativeEconomyRuntime::take_family_founding_receipts() {
 bool NativeEconomyRuntime::read_view_subscribe(const ReadKey &key) {
     const uint64_t now_us = steady_now_us();
     std::lock_guard<std::mutex> lock(_read_subscription_mutex);
+    if (key.query == ReadQuery::TREASURY_CONSTRUCTION_QUOTES) {
+        _read_subscriptions.erase(std::remove_if(_read_subscriptions.begin(), _read_subscriptions.end(),
+            [&](const ReadSubscription &s) {
+                return s.key.query == key.query && s.key.args[3] < key.args[3];
+            }), _read_subscriptions.end());
+    }
     for (ReadSubscription &subscription : _read_subscriptions) {
         if (subscription.key.same(key)) {
             subscription.last_access_us = now_us;

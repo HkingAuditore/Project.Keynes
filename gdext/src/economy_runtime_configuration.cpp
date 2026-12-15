@@ -534,8 +534,7 @@ Dictionary NativeEconomyRuntime::configure(const Dictionary &catalog, const Dict
     _investment_review_cell_indices.clear();
     _investment_active_goods_scratch.clear();
     _startup_demand_values.clear();
-    _startup_demand_stamps.clear();
-    _startup_demand_generation = 0;
+    _startup_demand_row_by_cell.clear();
     _startup_demand_touched_keys.clear();
     _startup_remote_lanes.clear();
     _startup_remote_groups.clear();

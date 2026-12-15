@@ -19,14 +19,27 @@
         if (group.cell != cell || group.count <= 0 ||
             !building_available(cell, group.type_id, true)) continue;
         const BuildingType &type = _building_types[group.type_id];
-        const int64_t building_days = saturating_mul(
-            group.count, cell_days, _saturation_count);
-        // Suspended groups do not purchase, but they still publish nameplate
-        // desired input demand (and business EMA observations) so upstream
-        // producers can discover the latent restart buyer. Funded demand
+        // Suspended groups do not purchase. Only suspended lots that are
+        // scheduled to restart or physically blocked by missing hard inputs
+        // while otherwise profitable may publish a one-building desired input
+        // signal so upstream producers and trade can unlock restart; unviable
+        // / demand-starved suspended lots (e.g. unliquidated buildings under
+        // clan/treasury regimes) emit zero business demand. Funded demand
         // stays active-only — suspended buildings must not claim cash-backed
         // procurement.
         const bool suspended = group.operating_state == 1;
+        if (suspended) {
+            const bool restart_demand_eligible =
+                g < static_cast<int32_t>(
+                    _building_suspended_restart_demand_eligible.size()) &&
+                _building_suspended_restart_demand_eligible[g] != 0;
+            if (!restart_demand_eligible) continue;
+        }
+        const int64_t demand_units = suspended
+            ? std::min<int64_t>(group.count, 1)
+            : group.count;
+        const int64_t building_days = saturating_mul(
+            demand_units, cell_days, _saturation_count);
         const int64_t intent_q16 = suspended
             ? Q16_ONE
             : group.purchase_intent_capacity_q16;

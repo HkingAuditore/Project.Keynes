@@ -1,0 +1,204 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/game_settings_form.gd" id="1_form"]
+[ext_resource type="PackedScene" path="res://scenes/ui/graphics_quality_options.tscn" id="2_graphics"]
+[ext_resource type="Script" path="res://scripts/ui/components/event_pause_options.gd" id="3_event_pause"]
+
+[node name="GameSettingsForm" type="BoxContainer"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+script = ExtResource("1_form")
+
+[node name="DisplayCard" type="PanelContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKArchivePanel"
+
+[node name="DisplayCol" type="VBoxContainer" parent="DisplayCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CardTitle" type="Label" parent="DisplayCard/DisplayCol"]
+layout_mode = 2
+theme_type_variation = &"PKSectionTitle"
+text = "显示"
+
+[node name="DisplayGrid" type="GridContainer" parent="DisplayCard/DisplayCol"]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="WindowModeLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+text = "窗口模式"
+
+[node name="WindowMode" type="OptionButton" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ResolutionLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+text = "分辨率"
+
+[node name="Resolution" type="OptionButton" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="UIScaleLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+text = "界面缩放"
+
+[node name="UIScale" type="OptionButton" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="UILayoutLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+text = "界面布局"
+
+[node name="UILayout" type="OptionButton" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ScreenOrientationLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+text = "屏幕方向"
+
+[node name="ScreenOrientation" type="OptionButton" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="UIShellLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+text = "界面形态"
+
+[node name="UIShell" type="OptionButton" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="GraphicsQualityOptions" parent="DisplayCard/DisplayCol" instance=ExtResource("2_graphics")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Vsync" type="CheckBox" parent="DisplayCard/DisplayCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "垂直同步"
+
+[node name="ReduceMotion" type="CheckBox" parent="DisplayCard/DisplayCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "减少动态效果"
+
+[node name="AudioCard" type="PanelContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKArchivePanel"
+
+[node name="AudioCol" type="VBoxContainer" parent="AudioCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CardTitle" type="Label" parent="AudioCard/AudioCol"]
+layout_mode = 2
+theme_type_variation = &"PKSectionTitle"
+text = "声音"
+
+[node name="VolumeHeader" type="HBoxContainer" parent="AudioCard/AudioCol"]
+layout_mode = 2
+
+[node name="VolumeLabel" type="Label" parent="AudioCard/AudioCol/VolumeHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierBody"
+text = "主音量"
+
+[node name="VolumeValueLabel" type="Label" parent="AudioCard/AudioCol/VolumeHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+text = "100%"
+
+[node name="Volume" type="HSlider" parent="AudioCard/AudioCol"]
+unique_name_in_owner = true
+layout_mode = 2
+max_value = 1.0
+step = 0.01
+value = 1.0
+
+[node name="MusicVolumeHeader" type="HBoxContainer" parent="AudioCard/AudioCol"]
+layout_mode = 2
+
+[node name="MusicVolumeLabel" type="Label" parent="AudioCard/AudioCol/MusicVolumeHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierBody"
+text = "音乐音量"
+
+[node name="MusicVolumeValueLabel" type="Label" parent="AudioCard/AudioCol/MusicVolumeHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+text = "100%"
+
+[node name="MusicVolume" type="HSlider" parent="AudioCard/AudioCol"]
+unique_name_in_owner = true
+layout_mode = 2
+max_value = 1.0
+step = 0.01
+value = 1.0
+
+[node name="SfxVolumeHeader" type="HBoxContainer" parent="AudioCard/AudioCol"]
+layout_mode = 2
+
+[node name="SfxVolumeLabel" type="Label" parent="AudioCard/AudioCol/SfxVolumeHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierBody"
+text = "音效音量"
+
+[node name="SfxVolumeValueLabel" type="Label" parent="AudioCard/AudioCol/SfxVolumeHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+text = "100%"
+
+[node name="SfxVolume" type="HSlider" parent="AudioCard/AudioCol"]
+unique_name_in_owner = true
+layout_mode = 2
+max_value = 1.0
+step = 0.01
+value = 1.0
+
+[node name="EventPauseOptions" type="VBoxContainer" parent="AudioCard/AudioCol"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3_event_pause")
+
+[node name="AiSeparator" type="HSeparator" parent="AudioCard/AudioCol"]
+layout_mode = 2
+
+[node name="AiSettingsButton" type="Button" parent="AudioCard/AudioCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "AI 生成设置"

@@ -158,7 +158,7 @@ Dictionary NativeEconomyRuntime::submit_commands(const Dictionary &batch) {
             return out;
         }
         if (treasury_build &&
-            (i64_0[i] != 1 ||
+            (!valid_construction_count(i64_0[i]) ||
              i64_1[i] != OWNERSHIP_TREASURY_SPONSORED_PRIVATE ||
              _country_runtime == nullptr ||
              !country_reads().valid_handle(handles[i]))) {

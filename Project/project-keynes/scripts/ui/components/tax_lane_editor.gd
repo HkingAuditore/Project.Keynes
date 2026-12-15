@@ -73,6 +73,7 @@ func _ready() -> void:
 			"title": func() -> String: return _label.text,
 			"hint": func() -> String: return _touch_hint_text(),
 			"mode": func() -> int: return _current_mode(),
+			"allow_decimal": true,
 			"open_override": func() -> void: _open_touch_sheet(),
 			"commit": func(text: String, mode: int) -> void:
 				_commit_from_touch(text, mode),
@@ -232,7 +233,8 @@ func _configure_spin_for_mode(mode: int) -> void:
 		# currency. Keep the conversion at this UI boundary only.
 		_spin.min_value = absolute_amount_to_currency(TAX_ABSOLUTE_MIN)
 		_spin.max_value = absolute_amount_to_currency(TAX_ABSOLUTE_MAX)
-		_spin.step = 1.0 if TouchUI.is_touch() else 0.01
+		_spin.step = 0.01
+		_spin.custom_arrow_step = 1.0 if TouchUI.is_touch() else 0.0
 		# 单位不写字：定额模式下 SpinBox 左边亮起一枚金币（MoneyIcon），
 		# 对话框里剩下的「货币」字样全部收进这枚图标。
 		_spin.suffix = ""
@@ -241,7 +243,8 @@ func _configure_spin_for_mode(mode: int) -> void:
 		return
 	_spin.min_value = -1000.0
 	_spin.max_value = 100.0
-	_spin.step = 1.0 if TouchUI.is_touch() else 0.01
+	_spin.step = 0.01
+	_spin.custom_arrow_step = 1.0 if TouchUI.is_touch() else 0.0
 	_spin.suffix = "%"
 	_spin.tooltip_text = "按百分比计"
 	_set_money_icon_visible(false)

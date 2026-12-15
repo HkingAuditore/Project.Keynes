@@ -14,55 +14,68 @@
 
 namespace pk {
 
-void NativeEconomyRuntime::begin_startup_demand_generation() {
-    const size_t lane_count = static_cast<size_t>(std::max(0, _cell_count.get())) *
-        static_cast<size_t>(std::max(0, market_store().good_count.get()));
-    if (_startup_demand_values.size() != lane_count)
-        _startup_demand_values.assign(lane_count, 0);
-    if (_startup_demand_stamps.size() != lane_count)
-        _startup_demand_stamps.assign(lane_count, 0);
-    ++_startup_demand_generation;
-    if (_startup_demand_generation == 0) {
-        std::fill(_startup_demand_stamps.begin(),
-                  _startup_demand_stamps.end(), 0);
-        _startup_demand_generation = 1;
-    }
+void NativeEconomyRuntime::reset_local_startup_demand() {
+    _startup_demand_row_by_cell.assign(static_cast<size_t>(std::max(0, _cell_count.get())), -1);
+    _startup_demand_values.clear();
     _startup_demand_touched_keys.clear();
+}
+
+void NativeEconomyRuntime::begin_startup_demand_generation() {
+    reset_local_startup_demand();
     _startup_remote_lanes.clear();
     _startup_remote_groups.clear();
     _startup_inbound_lanes.clear();
+}
+
+// Both the propagation pass and the restore parser validate the indices and
+// only store positive quantities. Zero therefore marks a newly touched key.
+int64_t &NativeEconomyRuntime::startup_demand_slot(int32_t cell, int32_t good_id) {
+    const size_t goods = static_cast<size_t>(market_store().good_count.get());
+    int32_t &row = _startup_demand_row_by_cell[cell];
+    if (row < 0) {
+        row = static_cast<int32_t>(_startup_demand_values.size() / goods);
+        _startup_demand_values.resize(_startup_demand_values.size() + goods, 0);
+    }
+    int64_t &value = _startup_demand_values[static_cast<size_t>(row) * goods + good_id];
+    if (value == 0) {
+        _startup_demand_touched_keys.push_back(
+            (static_cast<uint64_t>(cell) << 32) | static_cast<uint32_t>(good_id));
+    }
+    return value;
 }
 
 void NativeEconomyRuntime::record_startup_demand(
         int32_t cell, int32_t good_id, int64_t daily_quantity) {
     if (_startup_demand_runtime_mode.get() == 0 || daily_quantity <= 0 ||
         cell < 0 || cell >= _cell_count.get() || good_id < 0 ||
-        good_id >= market_store().good_count.get()) return;
-    const size_t lane = static_cast<size_t>(cell) *
-        static_cast<size_t>(market_store().good_count.get()) + static_cast<size_t>(good_id);
-    if (lane >= _startup_demand_stamps.size()) return;
-    if (_startup_demand_stamps[lane] != _startup_demand_generation) {
-        _startup_demand_stamps[lane] = _startup_demand_generation;
-        _startup_demand_values[lane] = daily_quantity;
-        _startup_demand_touched_keys.push_back(
-            (static_cast<uint64_t>(static_cast<uint32_t>(cell)) << 32) |
-            static_cast<uint32_t>(good_id));
-        ++_startup_demand_touched_lanes;
-    } else {
-        _startup_demand_values[lane] = std::max(
-            _startup_demand_values[lane], daily_quantity);
-    }
+        good_id >= market_store().good_count.get() ||
+        static_cast<size_t>(cell) >= _startup_demand_row_by_cell.size()) return;
+    int64_t &value = startup_demand_slot(cell, good_id);
+    if (value == 0) ++_startup_demand_touched_lanes;
+    value = std::max(value, daily_quantity);
 }
 
 int64_t NativeEconomyRuntime::startup_demand_for(
         int32_t cell, int32_t good_id) const {
+    const int32_t goods = market_store().good_count.get();
     if (_startup_demand_runtime_mode.get() == 0 || cell < 0 || cell >= _cell_count.get() ||
-        good_id < 0 || good_id >= market_store().good_count.get()) return 0;
-    const size_t lane = static_cast<size_t>(cell) *
-        static_cast<size_t>(market_store().good_count.get()) + static_cast<size_t>(good_id);
-    return lane < _startup_demand_stamps.size() &&
-            _startup_demand_stamps[lane] == _startup_demand_generation
-        ? std::max<int64_t>(0, _startup_demand_values[lane]) : 0;
+        good_id < 0 || good_id >= goods ||
+        static_cast<size_t>(cell) >= _startup_demand_row_by_cell.size()) return 0;
+    const int32_t row = _startup_demand_row_by_cell[cell];
+    if (row < 0) return 0;
+    return _startup_demand_values[static_cast<size_t>(row) * goods + good_id];
+}
+
+int64_t NativeEconomyRuntime::startup_demand_scratch_bytes() const {
+    return static_cast<int64_t>(
+        _startup_demand_values.capacity() * sizeof(int64_t) +
+        _startup_demand_row_by_cell.capacity() * sizeof(int32_t) +
+        _startup_demand_touched_keys.capacity() * sizeof(uint64_t) +
+        _startup_remote_lanes.capacity() * sizeof(StartupRemoteLane) +
+        _startup_remote_groups.capacity() * sizeof(StartupRemoteGroup) +
+        _startup_inbound_lanes.capacity() * sizeof(StartupInboundLane) +
+        _startup_remote_accumulator_scratch.capacity() *
+            sizeof(StartupRemoteAccumulator));
 }
 
 int64_t NativeEconomyRuntime::remote_startup_demand_for(
@@ -132,9 +145,7 @@ void NativeEconomyRuntime::prepare_startup_demand() {
     const auto started = Clock::now();
     begin_startup_demand_generation();
     if (_startup_demand_runtime_mode.get() == 0) {
-        _startup_demand_scratch_bytes = static_cast<int64_t>(
-            _startup_demand_values.capacity() * sizeof(int64_t) +
-            _startup_demand_stamps.capacity() * sizeof(uint32_t));
+        _startup_demand_scratch_bytes = startup_demand_scratch_bytes();
         _startup_demand_prepare_ms += elapsed_ms(started);
         return;
     }
@@ -145,9 +156,7 @@ void NativeEconomyRuntime::prepare_startup_demand() {
     if (!_trade_topology.ready ||
         _trade_topology.component.size() != static_cast<size_t>(_cell_count.get()) ||
         _epoch_cell_country.size() != static_cast<size_t>(_cell_count.get())) {
-        _startup_demand_scratch_bytes = static_cast<int64_t>(
-            _startup_demand_values.capacity() * sizeof(int64_t) +
-            _startup_demand_stamps.capacity() * sizeof(uint32_t));
+        _startup_demand_scratch_bytes = startup_demand_scratch_bytes();
         _startup_demand_prepare_ms += elapsed_ms(started);
         return;
     }
@@ -440,15 +449,7 @@ void NativeEconomyRuntime::prepare_startup_demand() {
     }
     _startup_demand_remote_lanes = static_cast<int64_t>(
         _startup_remote_lanes.size());
-    _startup_demand_scratch_bytes = static_cast<int64_t>(
-        _startup_demand_values.capacity() * sizeof(int64_t) +
-        _startup_demand_stamps.capacity() * sizeof(uint32_t) +
-        _startup_demand_touched_keys.capacity() * sizeof(uint64_t) +
-        _startup_remote_lanes.capacity() * sizeof(StartupRemoteLane) +
-        _startup_remote_groups.capacity() * sizeof(StartupRemoteGroup) +
-        _startup_inbound_lanes.capacity() * sizeof(StartupInboundLane) +
-        _startup_remote_accumulator_scratch.capacity() *
-            sizeof(StartupRemoteAccumulator));
+    _startup_demand_scratch_bytes = startup_demand_scratch_bytes();
     _startup_demand_prepare_ms += elapsed_ms(started);
 }
 

@@ -164,6 +164,7 @@ func _run() -> void:
 	# The headless root is 64 x 64. Give this desktop layout case a real stage;
 	# subsequent compact and wide cases each supply their own safe rectangle.
 	dialog.set_safe_area(Rect2(24, 52, 1552, 860))
+	_expect("a hidden founding dialog does not schedule card measurement", dialog._layout_revision == 0)
 	dialog.present_offer({
 		"offer_id": 9,
 		"generation": 3,

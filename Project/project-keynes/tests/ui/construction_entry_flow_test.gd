@@ -26,6 +26,7 @@ func _run() -> void:
 	await _test_mobile_header_build_return_level()
 	await _test_hotkey_route_gates()
 	await _test_build_dock_and_action_bar_layout_1280()
+	await _test_mobile_landscape_and_portrait_build_dock_and_sheet()
 	_test_construction_context_helpers()
 	print("=== construction entry flow: %d failures ===" % _failures.size())
 	quit(0 if _failures.is_empty() else 1)
@@ -67,8 +68,8 @@ func _test_desktop_header_sticky_and_wing_flow() -> void:
 	var grid_1280 := GameUIManager.inspector_layout_for_width(1280.0, true, false, false, true)
 	var grid_1920 := GameUIManager.inspector_layout_for_width(1920.0, true, false, false, true)
 	_expect("building grid expands while reserving at least 320 px for the map",
-		is_equal_approx(float(grid_1280.get("panel_width", 0.0)), 928.0)
-		and is_equal_approx(float(grid_1920.get("panel_width", 0.0)), 1248.0)
+		is_equal_approx(float(grid_1280.get("panel_width", 0.0)), 880.0)
+		and is_equal_approx(float(grid_1920.get("panel_width", 0.0)), 1000.0)
 		and float(grid_1280.map_width) >= 320.0)
 
 	# 切到建筑页签并确认宽屏 ListShell 打开。
@@ -373,6 +374,127 @@ func _test_build_dock_and_action_bar_layout_1280() -> void:
 		_find_node_by_name(panel._content_box, "ConstructionEntry") == null)
 
 	root.queue_free()
+	await process_frame
+
+
+func _test_mobile_landscape_and_portrait_build_dock_and_sheet() -> void:
+	# 1. 纯几何函数校验（含非法输入拒绝）
+	_expect("mobile_landscape_sheet_width refuses non-positive and NaN widths",
+		is_equal_approx(HUDLayout.mobile_landscape_sheet_width(0.0, false), HUDLayout.RIGHT_PANEL_WIDTH)
+		and is_equal_approx(HUDLayout.mobile_landscape_sheet_width(-200.0, true, false, true), HUDLayout.RIGHT_PANEL_WIDTH)
+		and is_equal_approx(HUDLayout.mobile_landscape_sheet_width(NAN, false), HUDLayout.RIGHT_PANEL_WIDTH))
+	var land_dossier_1600 := HUDLayout.mobile_landscape_sheet_width(1600.0, false)
+	var land_build_1600 := HUDLayout.mobile_landscape_sheet_width(1600.0, true, false, true)
+	var land_build_1280 := HUDLayout.mobile_landscape_sheet_width(1280.0, true, false, true)
+	_expect("mobile landscape dossier keeps 460px width at 1600px",
+		is_equal_approx(land_dossier_1600, 460.0))
+	_expect("mobile landscape construction panel stays compact and leaves map room at 1600/1280px",
+		is_equal_approx(land_build_1600, 740.0)
+		and land_build_1280 >= 520.0 and land_build_1280 <= 740.0
+		and (1280.0 - 20.0 - land_build_1280) >= HUDLayout.MAP_REMAINING_MIN_WIDTH)
+
+	# 2. 横屏移动端场景（强制 hierarchical 模式验证 1600x720）
+	var prev_shell_env := OS.get_environment("PK_UI_SHELL_MODE")
+	OS.set_environment("PK_UI_SHELL_MODE", "hierarchical")
+	var land_root := Control.new()
+	land_root.name = "UIRoot"
+	land_root.size = Vector2(1600.0, 720.0)
+	land_root.theme = load(THEME_PATH) as Theme
+	get_root().add_child(land_root)
+
+	var land_panel := (load(INSPECTOR_SCENE) as PackedScene).instantiate() as InspectorPanel
+	land_root.add_child(land_panel)
+	land_panel.visible = true
+
+	var land_layout := HUDLayout.new()
+	land_layout._viewport = get_root()
+	land_layout._ui_root = land_root
+	land_layout._right_panel = land_panel
+
+	land_panel.set_model_for_selection(_cell_model(10, true, true))
+	for _i in range(3):
+		land_layout._layout_right_panel()
+		await process_frame
+	var land_dock := land_panel._state.build_dock as Control
+	_expect("mobile landscape 1600x720 dossier stays 460px and BuildDock attaches to panel left edge",
+		is_equal_approx(land_panel.size.x, 460.0)
+		and land_dock != null and land_dock.visible
+		and absf(land_dock.global_position.x - (land_panel.global_position.x - 72.0)) <= 1.5
+		and land_dock.global_position.x > 500.0)
+
+	land_panel.toggle_building_workspace()
+	land_panel.set_construction_model(_workspace_model(10, "agriculture", "recommended", ""))
+	for _i in range(3):
+		land_layout._layout_right_panel()
+		await process_frame
+	_expect("mobile landscape 1600x720 construction panel does not cover full screen and BuildDock follows panel",
+		is_equal_approx(land_panel.size.x, 740.0)
+		and land_dock.visible
+		and absf(land_dock.global_position.x - (land_panel.global_position.x - 72.0)) <= 1.5)
+
+	land_root.queue_free()
+	await process_frame
+	OS.set_environment("PK_UI_SHELL_MODE", prev_shell_env)
+
+	# 3. 竖屏移动端场景（720x1600）：建造按钮在面板上方、不压顶栏，建造面板可切半屏并恢复档位
+	var port_root := Control.new()
+	port_root.name = "UIRoot"
+	port_root.size = Vector2(720.0, 1600.0)
+	port_root.theme = load(THEME_PATH) as Theme
+	get_root().add_child(port_root)
+
+	var port_panel := (load(INSPECTOR_SCENE) as PackedScene).instantiate() as InspectorPanel
+	port_root.add_child(port_panel)
+	port_panel.visible = true
+
+	var port_layout := HUDLayout.new()
+	port_layout._viewport = get_root()
+	port_layout._ui_root = port_root
+	port_layout._right_panel = port_panel
+	port_layout.bind_portrait_sheet_signals(port_panel)
+
+	port_panel.set_model_for_selection(_cell_model(10, true, true))
+	for _i in range(3):
+		port_layout._layout_right_panel()
+		await process_frame
+	var port_dock := port_panel._state.build_dock as Control
+	var inline_build := port_panel._inspector_root.get_node_or_null("Header/Row/PortraitBuildButton") as Button
+	_expect("portrait 720x1600 embeds build button in Header and hides floating BuildDock",
+		port_dock != null and not port_dock.visible
+		and inline_build != null and inline_build.visible
+		and is_zero_approx(port_panel.build_dock_portrait_top_reserve()))
+
+	port_panel.toggle_building_workspace()
+	port_panel.set_construction_model(_workspace_model(10, "agriculture", "recommended", ""))
+	for _i in range(3):
+		port_layout._layout_right_panel()
+		await process_frame
+	var handle := port_panel._mobile_stack._sheet_handle as Control
+	_expect("portrait construction opens full sheet below top bar with visible drag handle",
+		port_panel.building_workspace_open()
+		and port_layout._portrait.sheet().detent() == &"full"
+		and not port_dock.visible
+		and port_panel.global_position.y >= PlayerTopBar.BAR_HEIGHT
+		and handle != null and handle.is_visible_in_tree())
+
+	# 在建造面板打开时切换半屏：必须生效，不被 layout_right_panel 强制锁回 full。
+	port_layout.handle_portrait_sheet_toggle()
+	await process_frame
+	_expect("portrait construction sheet can toggle to half detent to view map",
+		port_layout._portrait.sheet().detent() == &"half")
+
+	# 切回 full 再关闭建造面板：自动恢复到打开前的 half 档位。
+	port_layout.handle_portrait_sheet_toggle()
+	await process_frame
+	port_panel.toggle_building_workspace()
+	for _i in range(3):
+		port_layout._layout_right_panel()
+		await process_frame
+	_expect("closing portrait construction restores previous half detent",
+		not port_panel.building_workspace_open()
+		and port_layout._portrait.sheet().detent() == &"half")
+
+	port_root.queue_free()
 	await process_frame
 
 

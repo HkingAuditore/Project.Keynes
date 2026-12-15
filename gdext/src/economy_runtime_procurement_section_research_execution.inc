@@ -312,8 +312,8 @@ bool NativeEconomyRuntime::run_government_research_procurement(std::string &erro
     }
     if (_country_research_procurement_done) return true;
 
-    {
-        static int s_procure_diag_left = 24;
+    if (EconomyCostProbe::verbose()) {
+        static thread_local int s_procure_diag_left = 24;
         if (s_procure_diag_left > 0) {
             int64_t enabled_n = 0;
             int64_t remaining_sum = 0;

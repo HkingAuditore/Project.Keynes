@@ -57,7 +57,8 @@ static func _configure_spin_for_mode(owner: EconomyWorkspace, spin: SpinBox, mod
 	if mode == EconomyWorkspace.TAX_MODE_ABSOLUTE:
 		spin.min_value = TaxLaneEditor.absolute_amount_to_currency(EconomyWorkspace.TAX_ABSOLUTE_MIN)
 		spin.max_value = TaxLaneEditor.absolute_amount_to_currency(EconomyWorkspace.TAX_ABSOLUTE_MAX)
-		spin.step = 1.0 if EconomyWorkspace.TouchUI.is_touch() else 0.01
+		spin.step = 0.01
+		spin.custom_arrow_step = 1.0 if EconomyWorkspace.TouchUI.is_touch() else 0.0
 		# 单位不写字：定额模式下这一行的行尾亮起一枚金币（MoneyIcon 节点），
 		# 输入框里只剩数字，和顶栏国库纸签的读法一致。
 		spin.suffix = ""
@@ -66,7 +67,8 @@ static func _configure_spin_for_mode(owner: EconomyWorkspace, spin: SpinBox, mod
 	else:
 		spin.min_value = -1000.0
 		spin.max_value = 100.0
-		spin.step = 1.0 if EconomyWorkspace.TouchUI.is_touch() else 0.01
+		spin.step = 0.01
+		spin.custom_arrow_step = 1.0 if EconomyWorkspace.TouchUI.is_touch() else 0.0
 		spin.suffix = "%"
 		spin.tooltip_text = "按百分比计"
 		owner._set_lane_money_icon(spin, false)
@@ -166,6 +168,7 @@ static func _ensure_card(owner: EconomyWorkspace, page: String, item_id: String,
 			field.attach(spin, {
 				"title": owner._pad_title(label, kind_label),
 				"mode": func() -> int: return owner._pad_mode(key, kind),
+				"allow_decimal": true,
 				"hint": func() -> String:
 					return "国家默认 %s" % TaxLaneEditor._format_value(
 						owner._default_rate(kind), owner._default_mode(kind)),

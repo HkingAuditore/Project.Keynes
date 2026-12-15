@@ -45,7 +45,7 @@ static func _web_weather_layer_draw_allowed(host) -> bool:
 
 
 static func web_weather_visible(detail: int, mobile_web: bool) -> bool:
-	return detail >= (2 if mobile_web else 1)
+	return ShaderVariants.web_weather_visible(detail, mobile_web)
 
 
 ## 上一次推给天气层的门状态（只用于首帧/切档时打一行诊断）。
@@ -453,8 +453,7 @@ static func _apply_water_uniforms(host) -> void:
 				var value = host._shader_mat.get_shader_parameter(key)
 				if value != null:
 					host._water_mat.set_shader_parameter(key, value)
-	if ShaderVariants._world_lighting_field_active(host) \
-			or host._shader_state.water_variant_prefix.contains(ShaderVariants.WORLD_LIGHTING_DEFINE):
+	if host._shader_state.water_variant_prefix.contains(ShaderVariants.WORLD_LIGHTING_DEFINE):
 		host._push_world_lighting_field_inputs()
 
 

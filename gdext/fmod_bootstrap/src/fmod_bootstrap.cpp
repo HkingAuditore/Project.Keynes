@@ -20,6 +20,7 @@
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/string.hpp>
 
+#include <cstdint>
 #include <dlfcn.h>
 #include <jni.h>
 
@@ -30,6 +31,7 @@ namespace {
 typedef jint (*GetCreatedJavaVMsFn)(JavaVM **, jsize, jsize *);
 typedef jint (*JniOnLoadFn)(JavaVM *, void *);
 typedef jint (*AndroidJniInitFn)(JNIEnv *, jobject);
+typedef int (*MixerLifecycleFn)(void *);
 
 constexpr int STATUS_OK = 0;
 constexpr int STATUS_NO_JAVA_VM = -1;
@@ -43,6 +45,35 @@ constexpr int STATUS_ACTIVITY_INIT_FAILED = -7;
 /// 挂起异常的情况下再次 FindClass，CheckJNI 直接 abort 整个进程。所以这里先探测，
 /// 缺类就干净地失败，让 GDScript 回退到 portable 混音并打印原因。
 constexpr int STATUS_MISSING_JAVA_CLASS = -8;
+constexpr int STATUS_INVALID_HANDLE = -10;
+constexpr int STATUS_NO_SYMBOL = -11;
+
+void *g_fmod_handle = nullptr;
+
+void *resolve_fmod_symbol(const char *p_symbol) {
+	if (g_fmod_handle != nullptr) {
+		void *sym = dlsym(g_fmod_handle, p_symbol);
+		if (sym != nullptr) {
+			return sym;
+		}
+	}
+	void *sym = dlsym(RTLD_DEFAULT, p_symbol);
+	if (sym != nullptr) {
+		return sym;
+	}
+	const char *candidates[] = { "libfmodL.so", "libfmod.so" };
+	for (const char *name : candidates) {
+		void *handle = dlopen(name, RTLD_NOW | RTLD_NOLOAD);
+		if (handle != nullptr) {
+			sym = dlsym(handle, p_symbol);
+			if (sym != nullptr) {
+				g_fmod_handle = handle;
+				return sym;
+			}
+		}
+	}
+	return nullptr;
+}
 
 JavaVM *find_java_vm() {
 	GetCreatedJavaVMsFn get_vms = (GetCreatedJavaVMsFn)dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs");
@@ -141,9 +172,41 @@ protected:
 	static void _bind_methods() {
 		ClassDB::bind_static_method("FmodJniBootstrap", D_METHOD("prime", "library"),
 				&FmodJniBootstrap::prime);
+		ClassDB::bind_static_method("FmodJniBootstrap", D_METHOD("mixer_suspend", "core_handle"),
+				&FmodJniBootstrap::mixer_suspend);
+		ClassDB::bind_static_method("FmodJniBootstrap", D_METHOD("mixer_resume", "core_handle"),
+				&FmodJniBootstrap::mixer_resume);
 	}
 
 public:
+	/// Suspends FMOD's Core mixer thread and audio output device (Android background).
+	/// Returns FMOD_OK (0) on success, positive FMOD_RESULT on FMOD error, or negative status code.
+	static int mixer_suspend(int64_t p_core_handle) {
+		if (p_core_handle == 0) {
+			return STATUS_INVALID_HANDLE;
+		}
+		MixerLifecycleFn fn = reinterpret_cast<MixerLifecycleFn>(
+				resolve_fmod_symbol("FMOD_System_MixerSuspend"));
+		if (fn == nullptr) {
+			return STATUS_NO_SYMBOL;
+		}
+		return fn(reinterpret_cast<void *>(static_cast<uintptr_t>(p_core_handle)));
+	}
+
+	/// Resumes FMOD's Core mixer thread and audio output device (Android foreground).
+	/// Returns FMOD_OK (0) on success, positive FMOD_RESULT on FMOD error, or negative status code.
+	static int mixer_resume(int64_t p_core_handle) {
+		if (p_core_handle == 0) {
+			return STATUS_INVALID_HANDLE;
+		}
+		MixerLifecycleFn fn = reinterpret_cast<MixerLifecycleFn>(
+				resolve_fmod_symbol("FMOD_System_MixerResume"));
+		if (fn == nullptr) {
+			return STATUS_NO_SYMBOL;
+		}
+		return fn(reinterpret_cast<void *>(static_cast<uintptr_t>(p_core_handle)));
+	}
+
 	/// `p_library` is the FMOD core shared object actually shipped in the APK
 	/// (`libfmodL.so` for debug builds, `libfmod.so` for release).
 	static int prime(const String &p_library) {
@@ -156,6 +219,7 @@ public:
 		if (handle == nullptr) {
 			return STATUS_LIBRARY_NOT_FOUND;
 		}
+		g_fmod_handle = handle;
 		JNIEnv *env = nullptr;
 		if (vm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK) {
 			if (vm->AttachCurrentThread(&env, nullptr) != JNI_OK || env == nullptr) {

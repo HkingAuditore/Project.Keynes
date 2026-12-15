@@ -144,9 +144,9 @@ func _bind_presentation_resources() -> void:
 		_fog_of_war_enabled, hex_size, map_wrap_period_x())
 
 
-func refresh_building_visual_catalog() -> Dictionary:
+func refresh_building_visual_catalog(reuse_current := false) -> Dictionary:
 	_bind_presentation_resources()
-	return _presentation.refresh_building_visual_catalog()
+	return _presentation.refresh_building_visual_catalog(reuse_current)
 
 
 func set_selected_cell(cell: HexCell) -> void:

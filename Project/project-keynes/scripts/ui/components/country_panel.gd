@@ -714,7 +714,7 @@ func _sync_mobile_nav_width() -> void:
 
 
 func _update_responsive_layout() -> void:
-	if _dialog == null or _center == null:
+	if not is_inside_tree() or _dialog == null or _center == null:
 		return
 	var viewport_size := get_viewport_rect().size
 	var touch := TouchUI.is_touch()
@@ -722,14 +722,14 @@ func _update_responsive_layout() -> void:
 	# 把上下 170 设计像素的黄金纵向空间全数归还给国家工作区。桌面档保持原边距零变化。
 	if _docked:
 		_center.offset_left = docked_offset_left(viewport_size.x)
-		_center.offset_top = 8.0 if touch else 80.0
-		_center.offset_right = -8.0 if touch else -16.0
-		_center.offset_bottom = -8.0 if touch else -90.0
+		_center.offset_top = 4.0 if touch else 80.0
+		_center.offset_right = -4.0 if touch else -16.0
+		_center.offset_bottom = -4.0 if touch else -90.0
 	elif touch:
-		_center.offset_left = 8.0
-		_center.offset_top = 8.0
-		_center.offset_right = -8.0
-		_center.offset_bottom = -8.0
+		_center.offset_left = 4.0
+		_center.offset_top = 4.0
+		_center.offset_right = -4.0
+		_center.offset_bottom = -4.0
 	else:
 		_center.offset_left = 16.0
 		_center.offset_top = 80.0
@@ -738,6 +738,12 @@ func _update_responsive_layout() -> void:
 	var available_height := viewport_size.y - _center.offset_top + _center.offset_bottom
 	var shell_width := viewport_size.x - _center.offset_left + _center.offset_right
 	_compact = shell_width < 900.0 or available_height < 520.0 or TouchUI.is_short_viewport()
+	var compact_chrome := touch or _compact
+	ViewportProfileScript.apply_compact_stylebox_margins(
+		_page_surface, &"panel", compact_chrome, 8.0, 6.0, 8.0, 8.0)
+	var page_area := _page_surface.get_node_or_null("PageArea") as VBoxContainer
+	if page_area != null:
+		page_area.add_theme_constant_override(&"separation", 4 if compact_chrome else 8)
 	_dialog.custom_minimum_size = Vector2.ZERO
 	# 20:9 手机横屏全屏打开时（shell_width >= 900），横向极宽而纵向极缺：
 	# 启用 132px 紧凑左竖向书脊 + 隐藏顶部桌面 Header，使纵向导航开销降为 0px！

@@ -253,11 +253,11 @@ static func construction_catalog(host, search: String = "", offset: int = 0,
 
 
 static func construction_quotes(host, country_handle: int, cell_idx: int,
-		type_ids: PackedInt32Array) -> Dictionary:
+		type_ids: PackedInt32Array, count: int = 1) -> Dictionary:
 	if not host._configured:
 		return {"ok": false, "reason": "construction_quote_api_unavailable"}
 	var quotes: Dictionary = host._world_ext.get_treasury_construction_quotes(
-		country_handle, cell_idx, type_ids)
+		country_handle, cell_idx, type_ids, count)
 	if not bool(quotes.get("ok", false)):
 		return quotes
 	var stable_ids: PackedStringArray = host._catalog.get(
@@ -284,6 +284,10 @@ static func construction_quotes(host, country_handle: int, cell_idx: int,
 	# subtotals must add up to the quoted cash even if a tick happens between.
 	var material_prices: PackedInt32Array = quotes.get(
 		"material_prices", PackedInt32Array())
+	var existing: PackedInt64Array = quotes.get("existing_counts", PackedInt64Array())
+	var pending: PackedInt64Array = quotes.get("pending_counts", PackedInt64Array())
+	var ordered: PackedInt64Array = quotes.get("ordered_counts", PackedInt64Array())
+	var available: PackedInt64Array = quotes.get("material_available", PackedInt64Array())
 	var items := []
 	for i in range(type_ids.size()):
 		var type_id := int(type_ids[i])
@@ -302,9 +306,13 @@ static func construction_quotes(host, country_handle: int, cell_idx: int,
 				"required": int(material_required[edge]),
 				"treasury": int(material_treasury[edge]),
 				"market": int(material_market[edge]),
+				"market_available": int(available[edge]) if edge < available.size() else -1,
 				"unit_price": int(material_prices[edge]) \
 					if edge < material_prices.size() else 0})
 		items.append({"type_id": type_id, "building_id": stable_id,
+			"existing_count": int(existing[i]) if i < existing.size() else 0,
+			"pending_count": int(pending[i]) if i < pending.size() else 0,
+			"ordered_count": int(ordered[i]) if i < ordered.size() else 0,
 			"name": String(host._building_display_names.get(stable_id, stable_id)),
 			"eligible": i < eligible.size() and eligible[i] != 0,
 			"reason_code": String(reasons[i]) if i < reasons.size() else "command_rejected",
@@ -313,6 +321,8 @@ static func construction_quotes(host, country_handle: int, cell_idx: int,
 			"market_goods_used": int(market_totals[i]) if i < market_totals.size() else 0,
 			"materials": materials})
 	return {"ok": true, "items": items,
+		"order_sequences": quotes.get("order_sequences", PackedInt64Array()),
+		"military_orders": int(quotes.get("military_orders", 0)),
 		"snapshot_day": int(quotes.get("snapshot_day", -1)), "nonbinding": true}
 
 
@@ -324,7 +334,7 @@ static func construction_quotes(host, country_handle: int, cell_idx: int,
 
 static func treasury_sponsored_build(host, country_handle: int, cell_idx: int,
 		building_id: StringName, effective_day: int, sequence: int,
-		ownership_policy: StringName = &"treasury_sponsored_private") -> Dictionary:
+		ownership_policy: StringName = &"treasury_sponsored_private", count: int = 1) -> Dictionary:
 	if ownership_policy != &"treasury_sponsored_private":
 		return {"ok": false, "code": "unsupported_ownership_policy",
 			"reason": "unsupported_ownership_policy",
@@ -341,7 +351,7 @@ static func treasury_sponsored_build(host, country_handle: int, cell_idx: int,
 			"effective_day": effective_day, "sequence": sequence}
 	if host._configured:
 		var queued: Dictionary = host._world_ext.queue_treasury_sponsored_build(
-			country_handle, cell_idx, type_id, effective_day, sequence)
+			country_handle, cell_idx, type_id, effective_day, sequence, count)
 		if not bool(queued.get("ok", false)):
 			var code := String(queued.get("code", "command_rejected"))
 			queued["reason"] = code
@@ -353,7 +363,7 @@ static func treasury_sponsored_build(host, country_handle: int, cell_idx: int,
 	var command_batch: Array[Dictionary] = [{"opcode": Opcode.TREASURY_SPONSORED_BUILD,
 		"effective_day": effective_day, "sequence": sequence,
 		"target_handle": country_handle, "i32_0": cell_idx, "i32_1": type_id,
-		"i64_0": 1, "i64_1": OWNERSHIP_TREASURY_SPONSORED_PRIVATE}]
+		"i64_0": count, "i64_1": OWNERSHIP_TREASURY_SPONSORED_PRIVATE}]
 	var legacy: Dictionary = host.submit(command_batch)
 	if not bool(legacy.get("ok", false)) \
 			and String(legacy.get("reason", "")) == "economy_legacy_ingress_disabled":

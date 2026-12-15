@@ -703,9 +703,9 @@ MILB v6 采购只保存待结或明确失败的请求，不接受自报已成交
 
 ## 军事界面命令
 
-地块军事页和营造目录的军事分类共用建筑悬停卡。建材数量取经济报价，逐项缺口取同格市场库存。
-已开工项目显示快照发布的剩余工期。兵营的当前日维护费按现存各档座数汇总，建成后的读数使用目标档；
-城防和军校的升级预览使用目标档的日维护费。
+建造目录统一发起民用 `construction.build` 和军事 `military.state.build`。民用受国库营造权控制，军事项目按已解锁科技开放。地块军事台账负责设施现状、维护和拆除。兵营和三类保障设施每批占一个施工位，城防与军校只允许单座升档。
+
+建造数量只接受 1、10、100、1000，缺省为 1。整批共用一条命令和一个工期，经济侧按数量规划替代建材、复核并整批扣款。报价按命令顺序预占同一国家的现金与国库建材、相同市场的现货。发布帧带已建、在建、计划数量和序号，前端按序号替换刚受理的本地显示。卡片仅显示合计，明细放在悬停卡。受理和刷新保持静默，失败显示具体原因。暂停存档复用 ECP2 中的命令记录。
 
 军事纯 C++ 热路径的行为约束见
 [`military-performance-redesign-20261114.md`](../plans/military-performance-redesign-20261114.md)：
@@ -1902,6 +1902,12 @@ Web 整图单块烘焙结束后，`MapBaker.retire_web_surface_inputs()` 在水�
 Web 着色器可选预链接默认关闭。先用 `tools/serve_web.py` 在本机提供不带预链接的发布包。安装了 Node Playwright 的环境运行 `node tools/web/capture_prelink.js http://127.0.0.1:8126/ProjectKeynes.html <空目录>`，按实际预览端口修改，可通过 `PK_EDGE_PATH` 指定浏览器。默认采集地形和水面。在命令末尾添加 `--extended` 同时采集建筑主体、资源立绘和桌面建筑地贴。使用 `--menu` 代替 `--extended` 时，桌面额外采集新游戏地图预览，移动沿用扩展配置。采集时优先使用网页预选，否则通过主菜单焦点进入新游戏页。核对首次打开与重开时的绘制间隔、菜单就绪和预热总时长。桌面和移动文件必须来自同一种采集模式。用 `python tools/web_prelink.py <发布目录>/ProjectKeynes.js <采集目录> --check` 核验。设置 `PK_WEB_PRELINK_DIR` 为采集目录的绝对路径后重建 release。只使用已经核实的着色器组合。模板或程序改变时用 `?prelink=off` 对照并重新检查实际 WebGL 源码、绘制、释放及启动时间，不能只更新散列。预链接不改动 Godot 的真实程序、材质和预热清单。加载失败或错过初始化窗口时继续常规预热。`?tier`、`?micro`、`?cellfield` 和 `?prelink=off` 跳过预链接。
 
 `Build-Web.cmd` 的发布构建通过 `tools/patch_web_pack.py --trim-base-fragments` 处理经核对的 GLES 模板。`tools/web/pk_base_fragment.js` 只匹配已经核对的基础片元源码。建筑主体、建筑地贴、资源立绘、贸易车辆、植被主体、植被阴影及天气幕使用 `MultiMeshInstance2D`。迷雾、天气叠层、建筑远景和数据叠层使用 `MeshInstance2D`。资源地表覆盖使用两种网格。实际绘制必须走 `USE_ATTRIBUTES`，新增矩形绘制前先移除对应匹配项。未知模板、未知源码、网格与实例程序保留原文。更新匹配项时，采集桌面和移动模拟的 WebGL 源码、链接和绘制次数，确认建筑主体、地贴和资源立绘的基础程序各只在预热时绘制一次，其余匹配的基础程序没有绘制，实际程序与对照逐字相同，再检查首次缩放。不要将 WebGL 的 `drawElementsInstanced` 方法名作为变体依据，画布批处理也会用它，必须核对着色器宏和调用方。
+
+### Web 存档与浏览器事务
+
+`SaveRepository` 在临时文件通过完整校验并改名后，由主线程调用 `commit_web_slot`。浏览器只在 IndexedDB 事务完成后报告成功。手动删除也要 `await GameSave.delete_manual_slot(...)`。`_busy` 覆盖事务以及中止后的同页恢复，退出时沿用 `wait_for_pending_io`。
+
+`tools/web/pk_save_sync.js` 保留引擎启动时的 IDBFS 读取。普通文件同步跳过四个 PKSV 槽的主档、备份和临时文件，避免关闭临时文件时抢先写入，或从旧标签页覆盖另一页的存档。正式提交在同一事务内轮转该槽已持久化的主档。改项目名、用户目录、槽名或导出模板时，同步检查路径、模板摘要和 `tools/perf/tests/test_web_save_sync.py`，再用独立浏览器验证跨年、刷新、覆盖、删除与中止后的主备内容。
 
 ### Web 发布加载器的 C++ 导出绑定
 

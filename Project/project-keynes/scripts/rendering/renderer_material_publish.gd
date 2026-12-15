@@ -1,6 +1,7 @@
 extends RefCounted
 
 const TerrainHorizon = preload("res://scripts/rendering/renderer_terrain_horizon.gd")
+const LoadingFrames = preload("res://scripts/geography/loading_frame_gate.gd")
 
 ## Material publish collaborator for HexRenderer.
 
@@ -200,12 +201,47 @@ static func _apply_cell_lut_rebind(host, lut_name: String, world_tex: Texture2D)
 				layer.set_enum_lut_texture(world_tex))
 
 
+static func ensure_terrain_materials(host, retry := false) -> bool:
+	if host._world == null or not host._world.terrain_material_deferred or host.visual_quality <= 0:
+		return false
+	var world_id: int = host._world.get_instance_id()
+	if host._runtime_state.pending_terrain_world_id == world_id:
+		return false
+	var pack := MapBaker.pending_terrain_pack()
+	if pack == null:
+		return MapBaker.ensure_terrain_materials(host._world, host.visual_quality)
+	# A failed optional fetch keeps the micro-texture fallback. Retry only on
+	# a quality upgrade or when GameFlow starts another session.
+	if not pack.failed or retry:
+		host._runtime_state.pending_terrain_world_id = world_id
+		_load_terrain_pack(host, pack, world_id)
+	return false
+
+
+static func _load_terrain_pack(host, pack, world_id: int) -> void:
+	# A scene can be freed while the download is still pending. Capturing the
+	# Node itself in a lambda would report a freed capture before its first line.
+	var renderer: WeakRef = weakref(host)
+	var current := func() -> bool:
+		var active = renderer.get_ref()
+		return active != null and active.is_inside_tree() and not active.is_queued_for_deletion() \
+			and active._world != null and active._world.get_instance_id() == world_id \
+			and active.visual_quality > 0 and active._map != null and active._shader_mat != null
+	var ready: bool = await pack.ensure(LoadingFrames.new(), current)
+	if ready and current.call():
+		await MapBaker.prepare_shared_materials_async()
+	if is_instance_valid(host) and host._runtime_state.pending_terrain_world_id == world_id:
+		host._runtime_state.pending_terrain_world_id = 0
+		if ready and current.call() and MapBaker.ensure_terrain_materials(host._world, host.visual_quality):
+			host._apply_uniforms()
+
+
 static func _apply_uniforms(host) -> void:
 	if host._land_base_cache != null:
 		host._land_base_cache.invalidate()
 
 	var sm = host._shader_mat
-	MapBaker.ensure_terrain_materials(host._world, host.visual_quality)
+	ensure_terrain_materials(host)
 	var bounds = host._world.world_bounds
 	var tiled = host._visual_tiles_active()
 	var visual_tiles = host._world.visual_tiles if tiled else null

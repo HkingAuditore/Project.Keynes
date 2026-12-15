@@ -91,10 +91,7 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     _investment_employment_cells.clear();
     _investment_review_cell_indices.clear();
     _investment_active_goods_scratch.clear();
-    _startup_demand_touched_keys.clear();
-    _startup_remote_lanes.clear();
-    _startup_remote_groups.clear();
-    _startup_inbound_lanes.clear();
+    begin_startup_demand_generation();
     _startup_remote_accumulator_scratch.clear();
     std::string country_error;
     if (!capture_country_epoch(country_error)) {
@@ -191,10 +188,6 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
         (static_cast<size_t>(market_store().good_count.get()) + 63U) / 64U;
     _investment_active_good_words.assign(investment_good_words, 0);
     _investment_active_goods_scratch.clear();
-    _startup_demand_values.assign(static_cast<size_t>(matrix_size), 0);
-    _startup_demand_stamps.assign(static_cast<size_t>(matrix_size), 0);
-    _startup_demand_generation = 0;
-    _startup_demand_touched_keys.clear();
     market_store().cell_to_market.resize(_cell_count.get());
     for (int32_t c = 0; c < _cell_count.get(); ++c) market_store().cell_to_market.write_scalar(c, c % market_count, market_mutation_sink());
     for (int32_t m = 0; m < market_count; ++m) {

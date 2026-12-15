@@ -17,8 +17,9 @@ class Feed extends RefCounted:
 		return {"country_slots": PackedInt32Array([3])}
 
 class Catalog extends RefCounted:
+	var ids := PackedStringArray(["probe"])
 	func building_visual_catalog() -> Dictionary:
-		return {"building_type_ids": PackedStringArray(["probe"])}
+		return {"building_type_ids": ids}
 
 class Generator extends RefCounted:
 	var feed := Feed.new()
@@ -37,6 +38,8 @@ class Intel extends BuildingVisualIntelCache:
 
 class Renderer extends Node:
 	var updates: Array = []
+	func configure_building_visuals(_catalog: Dictionary, _intel: Object) -> Dictionary:
+		return {"ok": true}
 	func update_building_visual_intel(_intel: Object, cells: PackedInt32Array) -> void:
 		updates.append(cells)
 	func building_visual_diagnostics() -> Dictionary: return {}
@@ -87,12 +90,17 @@ func _compare_overlay() -> void:
 	previous.clear_map_overlay()
 	current.clear_map_overlay()
 	_check("overlay clear", previous.map_overlay_diagnostics() == current.map_overlay_diagnostics())
+	current.set_map_overlay({"mode": OverlayMode.MODE.TAX_RATE})
+	_check("default tax category", current.map_overlay_diagnostics().request.get("tax_kind") == "consumption")
+	current.set_map_overlay({"mode": OverlayMode.MODE.TAX_OVERRIDE, "tax_kind": "income"})
+	_check("explicit tax category", current.map_overlay_diagnostics().request.get("tax_kind") == "income")
 	current.release_resources()
 	_check("overlay releases references", current._renderer == null and current._map_overlay_layer == null and not current._process_request.is_valid() and current._map_overlay_tex == null)
 	for layer in layers:
 		layer.free()
 
 func _init() -> void:
+	_check_catalog_reuse()
 	_compare_overlay()
 	for fog in [false, true]:
 		for force in [false, true]:
@@ -112,6 +120,33 @@ func _init() -> void:
 	host.free()
 	print("host presentation: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+func _check_catalog_reuse() -> void:
+	var adapter := Adapter.new()
+	var generator := Generator.new()
+	var renderer := Renderer.new()
+	var map := MapData.new(3, 1)
+	adapter.bind_resources(map, generator, renderer, null, false, 22.0, 50.0)
+	_check("cold catalog", adapter.refresh_building_visual_catalog().get("ok", false))
+	adapter.bind_resources(map, generator, renderer, null, false, 22.0, 50.0)
+	_check("preparation reuses vision catalog", adapter.refresh_building_visual_catalog(true).get("reused", false))
+	generator.catalog.ids[0] = "different"
+	_check("same-sized new catalog", not adapter.refresh_building_visual_catalog(true).get("reused", false))
+	adapter._building_visual_intel = Intel.new()
+	_check("replaced intel invalidates", not adapter.refresh_building_visual_catalog(true).get("reused", false))
+	adapter.reset_worker_views()
+	_check("session reset invalidates", not adapter.refresh_building_visual_catalog(true).get("reused", false))
+	_check("restore forces configuration", not adapter.refresh_building_visual_catalog().get("reused", false))
+	generator.catalog.ids = PackedStringArray()
+	_check("unavailable invalidates", not adapter.refresh_building_visual_catalog(true).ok and adapter._building_visual_type_count == -1)
+	generator.catalog.ids = PackedStringArray(["different"])
+	_check("recovered catalog is configured", not adapter.refresh_building_visual_catalog(true).get("reused", false))
+	adapter.bind_resources(MapData.new(3, 1), generator, renderer, null, false, 22.0, 50.0)
+	_check("new map invalidates", adapter._building_visual_type_count == -1)
+	adapter.refresh_building_visual_catalog()
+	adapter.release_resources()
+	_check("release invalidates", adapter._building_visual_type_count == -1)
+	renderer.free()
 
 func _compare(fog: bool, force: bool, success: bool) -> void:
 	var old := Reference.new()

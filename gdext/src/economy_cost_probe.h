@@ -88,6 +88,10 @@ class EconomyCostProbe {
     Clock::time_point begin;
 
 public:
+    // Web proxies worker stderr synchronously to the browser thread. Keep the
+    // console samples with the explicitly requested, per-sample CSV trace.
+    static bool verbose() { return output().full && output().file != nullptr; }
+
     EconomyCostProbe(const char *name, int64_t sample_day, uint64_t units = 0)
         : phase(name), day(sample_day), work(units), enabled(false), full(false) {
         Output &out = output();

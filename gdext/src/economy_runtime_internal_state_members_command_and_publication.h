@@ -6,6 +6,8 @@
     struct WorkerCommandInbox {
         std::mutex mutex;
         std::vector<Command> commands;
+        // Even on a paused day an admitted order changes the projected quote.
+        std::atomic<uint64_t> construction_revision{0};
     };
     std::unique_ptr<WorkerCommandInbox> _worker_command_inbox =
         std::make_unique<WorkerCommandInbox>();

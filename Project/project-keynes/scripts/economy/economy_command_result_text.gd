@@ -41,7 +41,9 @@ static func _colonization_result_message(code: String) -> String:
 
 static func _construction_result_message(code: String) -> String:
 	return {
-		"ok": "建筑已开工。",
+		"ok": "",
+		"construction_queued": "",
+		"construction_single_only": "该设施限建一座。",
 		"construction_cell_not_owned": "目标地块已不属于玩家国家。",
 		"construction_technology_locked": "建造所需科技尚未解锁。",
 		"technology_locked": "建造所需科技尚未解锁。",

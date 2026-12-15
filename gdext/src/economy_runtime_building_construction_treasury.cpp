@@ -82,7 +82,7 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_build_command(
     if (_country_runtime == nullptr ||
         !country_reads().valid_handle(static_cast<int64_t>(cmd.target_handle)) ||
         cell < 0 || cell >= _cell_count.get() || type_id < 0 ||
-        type_id >= static_cast<int32_t>(_building_types.size()) || cmd.i64_0 != 1)
+        type_id >= static_cast<int32_t>(_building_types.size()) || !valid_construction_count(cmd.i64_0))
         return reject("construction_target_invalid");
     if (country_reads().country_handle_for_cell(cell) !=
             static_cast<int64_t>(cmd.target_handle))
@@ -94,13 +94,16 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_build_command(
     // laissez-faire or council regimes.
     if (!cmd.military_construction() && !country_controls_civil_buildings(cell))
         return reject("political_regime_lacks_treasury_construction");
+    const BuildingType &type = _building_types[type_id];
+    if ((type.state_role == STATE_ROLE_FORTIFICATION || type.state_role == STATE_ROLE_WAR_COLLEGE) &&
+        cmd.i64_0 != 1) return reject("construction_single_only");
     if (!building_available(cell, type_id, true))
         return reject("construction_technology_locked");
     if (!building_constructible(cell, type_id, true))
         return reject("construction_obsolete");
     if (!evaluate_building_conditions(type_id, cell))
         return reject("construction_conditions_failed");
-    if (!family_free_building_resources_legal(cell, type_id, 1))
+    if (!family_free_building_resources_legal(cell, type_id, cmd.i64_0))
         return reject("construction_resource_unavailable");
 
     int32_t military_building = -1;
@@ -130,12 +133,11 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_build_command(
                 static_cast<int32_t>(good)));
     }
     ConstructionMaterialPlan material_plan;
-    if (!plan_construction_materials(cell, type_id, 1, cost_factor,
+    if (!plan_construction_materials(cell, type_id, cmd.i64_0, cost_factor,
                                      material_plan, &country_stock))
         return reject("construction_materials_insufficient");
     const std::vector<int32_t> &good_ids = material_plan.good_ids;
     const std::vector<int64_t> &required = material_plan.quantities;
-    const BuildingType &type = _building_types[type_id];
 
     std::vector<int64_t> treasury_used(good_ids.size(), 0);
     std::vector<int64_t> market_used(good_ids.size(), 0);
@@ -196,11 +198,11 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_build_command(
     const int32_t construction_days = type.construction_days <= 0 ? 0 :
         std::max<int32_t>(1, static_cast<int32_t>(mul_div_sat(
             type.construction_days, time_factor, Q16_ONE, _saturation_count)));
-    append_pending_construction({cell, type_id, owner_signature, 1,
+    append_pending_construction({cell, type_id, owner_signature, cmd.i64_0,
         _sample_day + construction_days, cmd.sequence, 0, 0, 0, 0});
     trace_append(EVENT_CONSTRUCTION_STARTED, static_cast<int32_t>(_stage),
         cell, SUBJECT_BUILDING_GROUP, owner_signature, type_id,
-        OWNERSHIP_TREASURY_SPONSORED_PRIVATE, 1, total_cash,
+        cmd.i64_1, cmd.i64_0, total_cash,
         _sample_day + construction_days, cmd.sequence, nullptr);
     if (cmd.military_construction())
         _simulation_host->commit_military_construction(
@@ -224,7 +226,7 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_build_command(
 // epoch-frozen `_epoch_cell_country` and the country cost/time factors.
 godot::Dictionary NativeEconomyRuntime::queue_treasury_sponsored_build(
         int64_t country_handle, int32_t cell_idx, int32_t type_id,
-        int64_t effective_day, int64_t sequence, bool queue_for_worker, bool military_order) {
+        int64_t effective_day, int64_t sequence, bool queue_for_worker, bool military_order, int64_t count) {
     godot::Dictionary out;
     out["effective_day"] = effective_day;
     out["sequence"] = sequence;
@@ -236,7 +238,8 @@ godot::Dictionary NativeEconomyRuntime::queue_treasury_sponsored_build(
         out["message"] = godot::String(code);
         return out;
     };
-    if (effective_day < 0 || sequence < 0) return reject("construction_target_invalid");
+    if (effective_day < 0 || sequence < 0 || !valid_construction_count(count))
+        return reject("construction_target_invalid");
     if (!queue_for_worker) {
         if (!_bootstrapped) return reject("economy_not_bootstrapped");
         if (_fatal) return reject("economy_fatal");
@@ -256,7 +259,7 @@ godot::Dictionary NativeEconomyRuntime::queue_treasury_sponsored_build(
     command.target_handle = static_cast<uint64_t>(country_handle);
     command.i32_0 = cell_idx;
     command.i32_1 = type_id;
-    command.i64_0 = 1;
+    command.i64_0 = count;
     command.i64_1 = military_order ? OWNERSHIP_TREASURY_MILITARY_ORDER
                                    : OWNERSHIP_TREASURY_SPONSORED_PRIVATE;
     // The caller is the main thread and may race the worker mid-day, so the
@@ -270,6 +273,8 @@ godot::Dictionary NativeEconomyRuntime::queue_treasury_sponsored_build(
     }
     out["ok"] = true;
     out["admitted"] = true;
+    _worker_command_inbox->construction_revision.fetch_add(1, std::memory_order_release);
+    out["count"] = count;
     out["code"] = "construction_queued";
     out["message"] = "construction_queued";
     out["queued"] = true;

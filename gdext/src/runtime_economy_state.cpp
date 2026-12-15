@@ -210,9 +210,16 @@ uint64_t RuntimeEconomyResourceStore::wire_content_hash() const noexcept {
         const auto *bytes = reinterpret_cast<const uint8_t *>(&value);
         mix_bytes(bytes, sizeof(value));
     }
-    for (uint32_t value : cell_generation) {
-        const auto *bytes = reinterpret_cast<const uint8_t *>(&value);
-        mix_bytes(bytes, sizeof(value));
+    if (!scalar_stock && little_endian) {
+        // The ABI appends four bytes per cell, unlike eight-byte stock lanes.
+        const auto &generations = cell_generation.values();
+        hash = economy_hash_bytes(hash, reinterpret_cast<const uint8_t *>(generations.data()),
+            generations.size() * sizeof(uint32_t));
+    } else {
+        for (uint32_t value : cell_generation) {
+            const auto *bytes = reinterpret_cast<const uint8_t *>(&value);
+            mix_bytes(bytes, sizeof(value));
+        }
     }
     if (verify) {
         uint64_t reference = kOffset;

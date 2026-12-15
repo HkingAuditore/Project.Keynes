@@ -27,5 +27,26 @@ func _init() -> void:
 		push_error("[ui-font-readability] display font is not Muyao")
 		quit(1)
 		return
+	# First opening an annual report must not invalidate the live HUD's theme.
+	var session := preload("res://assets/themes/player_session_theme.tres")
+	var changes: Array[String] = []
+	var watched := [UITokens.ANNUAL_PENCIL_DISPLAY, UITokens.UI_DISPLAY_FONT, session]
+	var record_change := func(path: String) -> void: changes.append(path)
+	for resource: Resource in watched:
+		resource.changed.connect(record_change.bind(resource.resource_path))
+	var heading := "年度纪事 · 铝钨镍 365"
+	var reference := UITokens.UI_DISPLAY_FONT.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 92)
+	var title := UITokens.annual_font("display")
+	var soft := UITokens.annual_font("display_soft") as FontVariation
+	var size := title.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 92)
+	await process_frame
+	await process_frame
+	for resource: Resource in watched:
+		resource.changed.disconnect(record_change.bind(resource.resource_path))
+	if not changes.is_empty() or size != reference or soft == null \
+			or not is_equal_approx(soft.variation_embolden, 0.08) or not soft.fallbacks.has(UITokens.UI_FONT):
+		push_error("[ui-font-readability] annual heading %s vs %s, invalidated %s" % [size, reference, changes])
+		quit(1)
+		return
 	print("[ui-font-readability] PASS: Swei regular %.1fpx / bold %.1fpx; Muyao display and full Chinese glyphs" % [regular_width, strong_width])
 	quit()

@@ -218,7 +218,15 @@ func load_slot(slot_id: String) -> Dictionary:
 func delete_manual_slot(slot_id: String) -> Dictionary:
 	if _busy:
 		return _result(false, "save_busy", "已有存档请求正在处理。")
-	return _repository.delete_manual_slot(slot_id)
+	var change: Dictionary = _repository.begin_slot_change(slot_id, true)
+	if not change.ok:
+		return change
+	var result: Dictionary = _repository.delete_manual_slot(slot_id)
+	if change.has("ticket"):
+		_busy = true
+		result = await SaveRepositoryScript.commit_web_slot(get_tree(), change, result)
+		_busy = false
+	return result
 
 
 func prepare_load(slot_id: String) -> Dictionary:
@@ -354,6 +362,9 @@ func _save(slot_id: String, reason: String) -> Dictionary:
 	var generation := _runtime_generation
 	if not _session_active(generation):
 		return _result(false, "save_runtime_missing", "游戏尚未就绪。")
+	var change: Dictionary = _repository.begin_slot_change(slot_id, false)
+	if not change.ok:
+		return change
 	var capture: Dictionary = _runtime_host.begin_state_capture()
 	if not bool(capture.get("ok", false)):
 		return _result(false, "save_runtime_not_ready", "游戏仍在准备或关闭中，暂时无法保存。")
@@ -402,45 +413,19 @@ func _save(slot_id: String, reason: String) -> Dictionary:
 		_restore_clock_mode(was_paused, previous_speed, generation)
 		_busy = false
 		return collected
-	var session := GameFlow.session()
-	var config: Dictionary = session.get("new_game_config", {})
-	var base: Dictionary = config.get("base", {})
-	var country: Dictionary = config.get("country", {})
-	var header := {
-		"country_name": String(country.get("name", "未知国家")),
-		"day": _world_clock.day_index(),
-		"seed": int(base.get("initial_seed", _runtime_host.last_seed())),
-		"width": int(base.get("map_width", 0)),
-		"height": int(base.get("map_height", 0)),
-		"saved_at": Time.get_datetime_string_from_system(true),
-		"reason": reason,
-		"technology_industry_revision": TECHNOLOGY_INDUSTRY_REVISION,
-		"provider_manifest": collected.provider_manifest,
-	}
 	# provider 可能返回含运行时 PackedArray 的 Dictionary；在恢复时钟之前
 	# 序列化成私有字节，后台任务不能再读 Node、facade 或活跃的世界容器。
-	var frozen_sections: Dictionary = SaveSections.freeze_sections(collected.sections)
-	var result: Dictionary
+	var header := SaveSections.capture_header(_world_clock.day_index(), _runtime_host.last_seed(),
+		reason, collected.provider_manifest)
+	var frozen_sections := SaveSections.freeze_sections(collected.sections)
+	if background_write:
+		_restore_clock_mode(was_paused, previous_speed, generation)
+	var result: Dictionary = await _repository.write_frozen_slot(get_tree(), slot_id, header,
+		frozen_sections, collected.get("provider_hash_payloads", []), background_write)
 	if not background_write:
-		result = _repository.write_slot(slot_id, header, frozen_sections)
-		frozen_sections.clear()
 		_restore_clock_mode(was_paused, previous_speed, generation)
-	else:
-		# 捕获已经完成；恢复模拟后，压缩/SHA/回读验证/原子替换仍走原仓库路径。
-		# _busy 保持到真正落盘完成，禁止另一个写入、删除或加载与它交叉。
-		_restore_clock_mode(was_paused, previous_speed, generation)
-		var completion: Array[Dictionary] = []
-		var task := WorkerThreadPool.add_task(_repository.write_slot_background.bind(
-			slot_id, header, frozen_sections, completion,
-			collected.get("provider_hash_payloads", []), true), false, "Write PKSV save")
-		if task < 0:
-			result = _result(false, "save_writer_failed", "无法启动后台存档写入。")
-		else:
-			while not WorkerThreadPool.is_task_completed(task):
-				await get_tree().process_frame
-			var task_error := WorkerThreadPool.wait_for_task_completion(task)
-			result = completion[0] if task_error == OK and not completion.is_empty() \
-				else _result(false, "save_writer_failed", "后台存档写入未完成。")
+	if change.has("ticket"):
+		result = await SaveRepositoryScript.commit_web_slot(get_tree(), change, result)
 	_busy = false
 	save_completed.emit(slot_id, result)
 	return result

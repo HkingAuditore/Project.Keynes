@@ -37,7 +37,13 @@ func close_world(host) -> Dictionary:
 	if is_instance_valid(host._world_clock):
 		host._world_clock.pause(true)
 		host.on_clock_running_changed(false)
-	return await host._runtime_session.close()
+	# A player may still be waiting for its loading frames while the session
+	# is CONFIGURING. No module has started yet to cancel them during close.
+	var frames = host._session_frames
+	var result: Dictionary = await host._runtime_session.close()
+	if not frames.canceled:
+		frames.cancel()
+	return result
 
 func cancel_world_preparation(host) -> void:
 	host._clock_binding.detach()

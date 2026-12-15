@@ -627,21 +627,14 @@ func _test_ledger_component() -> void:
 	if min_width > 424.0:
 		_failures.append("military ledger needs %s px, wider than the 424px dossier column"
 			% str(min_width))
-	# 成本必须能在 424px 里活着：主键常驻 + 次级键占位，即使在最窄页宽也不能把
-	# 文字挤出容器，否则玩家看不到「这一座要吃掉多少建材」。
-	for raw in rows:
-		var row: Control = raw
-		var primary: Button = row.action_button()
+	for row in rows:
 		var demolish: Button = row.demolish_button()
-		if primary.visible and primary.position.x + primary.size.x > row.size.x + 1.0:
-			_failures.append("%s primary chip overflows the 424px row" % row.name)
 		if demolish.position.x + demolish.size.x > row.size.x + 1.0:
 			_failures.append("%s demolish chip overflows the 424px row" % row.name)
-		if demolish.position.x + demolish.size.x > primary.position.x + 0.5 \
-				and demolish.visible:
-			_failures.append("%s demolish chip overlaps the primary chip" % row.name)
-	# 行及其两个按钮现在共享一张 BuildingHoverCard。走实际信号验证锁定原因换行，
-	# 而不是调用已删除的原生 tooltip 工厂（脚本异常会跳过下面所有拆除断言）。
+		if row.find_children("*", "Button", false, false) != [demolish] or row.has_signal("action_pressed"):
+			_failures.append("military ledger offered a construction control")
+		if not demolish.tooltip_text.is_empty() or demolish.mouse_entered.get_connections().is_empty():
+			_failures.append("demolish bypasses the shared paper preview")
 	var probe_row: Control = rows[1]
 	var card: Control = ledger.get_node("HoverLayer/BuildingHover")
 	probe_row.preview_changed.emit(true, false)
@@ -655,33 +648,11 @@ func _test_ledger_component() -> void:
 	probe_row.preview_changed.emit(false, false)
 	if card.visible:
 		_failures.append("preview remains visible after leaving row")
-	for row in rows:
-		for chip in [row.action_button(), row.demolish_button()]:
-			if not chip.tooltip_text.is_empty() or chip.mouse_entered.get_connections().is_empty():
-				_failures.append("chip bypasses the shared paper preview")
 	var barracks_row = rows[0]
-	if not barracks_row.action_button().visible:
-		_failures.append("barracks action button hidden while rebuild is available")
-	if barracks_row.action_button().text != "再建":
-		_failures.append("barracks action label: %s" % barracks_row.action_button().text)
-	# 拆除键默认不显形：破坏性操作不能和主键抢同一落点。
+	if not requests.is_empty():
+		_failures.append("military ledger routed a build request")
 	if barracks_row.demolish_button().visible:
 		_failures.append("demolish chip visible without hover")
-	# 主键按下只发正向命令：到顶档是「再建」，仍是 state.build。
-	barracks_row.action_button().pressed.emit()
-	if requests.size() != 1:
-		_failures.append("ledger did not emit a build request")
-	else:
-		var request: Dictionary = requests[0]
-		if String(request.get("op", "")) != "state.build" \
-				or int(request.get("building", -1)) != 1 \
-				or int(request.get("cell", -1)) != CELL:
-			_failures.append("rebuild request shape: %s" % [request])
-	ledger.show_feedback("", true)
-	barracks_row.action_button().pressed.emit()
-	if requests.size() != 2 or requests[0] != requests[1]:
-		_failures.append("accepted barracks build must allow another click immediately")
-	ledger.show_feedback("", true)
 	# 拆除键：悬停后显形，第一次按下只进入待确认，第二次才发命令。
 	barracks_row.mouse_entered.emit()
 	if not barracks_row.demolish_button().visible:
@@ -742,7 +713,7 @@ func _test_ledger_component() -> void:
 		_failures.append("an expired demolish confirm still emitted a command")
 	ledger.release_busy()
 	var fort_row = rows[1]
-	if fort_row.action_button().visible:
+	if fort_row.demolish_button().visible:
 		_failures.append("locked fortification row still shows a button")
 	ledger.release_busy()
 	# 同一身份重复 set_model：节点数必须不变（每日补丁走这条路径）。
@@ -751,21 +722,19 @@ func _test_ledger_component() -> void:
 	await process_frame
 	if _count_nodes(ledger) != nodes_before:
 		_failures.append("ledger node count changed on a refresh")
-	if not barracks_row.action_button().visible:
-		_failures.append("ledger stayed busy after a fresh model")
-	# 命令被拒时通过 release_busy() 解锁，不必等下一次日推进。
-	barracks_row.action_button().pressed.emit()
-	if not barracks_row.action_button().disabled:
-		_failures.append("action button stayed enabled after a press")
-	# 命令回执落在刚按下那一行上：地块档案这一页是它唯一的可见回音，
-	# 营造反馈条只在营造窗口打开时可见，不能被当成这一页的反馈。
-	ledger.show_feedback("尚未解锁这项科技。", false)
-	if ledger.feedback_text() != "尚未解锁这项科技。":
-		_failures.append("ledger feedback did not land on the pressed row: '%s'" % \
-			ledger.feedback_text())
+	if barracks_row.find_children("*", "Button", false, false) != [barracks_row.demolish_button()]:
+		_failures.append("model refresh restored the duplicate construction action")
+	barracks_row.mouse_entered.emit()
+	barracks_row.demolish_button().pressed.emit()
+	barracks_row.demolish_button().pressed.emit()
+	if not barracks_row.demolish_button().disabled:
+		_failures.append("demolish button stayed enabled after a press")
+	ledger.show_feedback("数量不足", false)
+	if ledger.feedback_text() != "数量不足":
+		_failures.append("ledger feedback did not land on the pressed row")
 	ledger.release_busy()
-	if barracks_row.action_button().disabled:
-		_failures.append("release_busy() did not re-enable the action button")
+	if barracks_row.demolish_button().disabled:
+		_failures.append("release_busy() did not re-enable demolition")
 	var local := {"armies": []}
 	for heads in [4, 4, 1]:
 		local.armies.append({"handle": 0x100000002 + local.armies.size(), "corps_id": 7,
@@ -804,30 +773,65 @@ func _test_panel_integration() -> void:
 		"cell_index": CELL,
 		"header": {"kicker": "区域 1, 1", "title": "低地 · 平原", "subtitle": "测试国"},
 		"kpis": [],
+		"construction_action": {"available": true, "target_cell": CELL},
+		"military_action": {"available": true, "target_cell": CELL},
 		"tabs": [
 			{"id": "geography", "label": "地理", "icon": "geo"},
-			{"id": "military", "label": "军事", "icon": "country.military"},
+			{"id": "economy", "label": "经济", "icon": "metric.goods"},
 		],
-		"categories": {"geography": {}, "military": category},
+		"categories": {"geography": {}, "economy": {}},
 	}
+	var requested := [0]
+	panel.military_cell_requested.connect(func() -> void:
+		requested[0] += 1
+		panel.set_military_cell_model(category))
 	panel.set_model_for_selection(model)
-	panel.select_tab("military")
+	await process_frame
+	if panel._military_button == null or not panel._military_button.visible:
+		_failures.append("left dock MilitaryButton did not appear when military_action is available")
+	if not panel._state.build_dock.visible:
+		_failures.append("left BuildDock stayed hidden when military_action is available")
+	panel._military_button.pressed.emit()
 	await process_frame
 	await process_frame
+	if not panel.military_workspace_open() or requested[0] != 1:
+		_failures.append("pressing MilitaryButton did not open military workspace or request model")
 	if panel._military_ledger == null:
-		_failures.append("inspector panel did not mount the military ledger")
+		_failures.append("inspector panel did not mount the military ledger in side workspace")
 		root.queue_free()
 		await process_frame
 		return
 	var nodes_before: int = panel.visible_node_count()
-	panel.apply_live_patch({
-		"tab_id": "military",
-		"category": _view_model(PackedStringArray(["tech.military.standing_army"]),
-			_snapshot()),
-	})
+	panel.set_military_cell_model(_view_model(PackedStringArray(["tech.military.standing_army"]),
+		_snapshot()))
 	await process_frame
 	if panel.visible_node_count() != nodes_before:
-		_failures.append("military live patch changed the inspector node count")
+		_failures.append("military live refresh changed the inspector node count")
+	# 切换右侧信息页签时保持左侧军事工作区打开
+	panel.select_tab("economy")
+	await process_frame
+	if not panel.military_workspace_open():
+		_failures.append("switching right info tab closed the side military workspace")
+	# 切到建造工作区应互斥关闭军事工作区
+	panel.toggle_building_workspace()
+	await process_frame
+	if panel.military_workspace_open() or not panel.building_workspace_open():
+		_failures.append("opening building workspace did not replace military workspace")
+	# 切回军事工作区，再切到不可用地块应关闭并拒绝再次打开（Refusal）
+	panel.toggle_military_workspace()
+	await process_frame
+	if not panel.military_workspace_open():
+		_failures.append("toggle_military_workspace failed to reopen from building workspace")
+	var water_model := model.duplicate(true)
+	water_model["cell_index"] = CELL + 1
+	water_model["construction_action"] = {"available": false, "target_cell": CELL + 1}
+	water_model["military_action"] = {"available": false, "target_cell": CELL + 1}
+	panel.set_model_for_selection(water_model)
+	await process_frame
+	if panel.military_workspace_open() or panel._military_button.visible:
+		_failures.append("switching to non-military cell kept military workspace or button visible")
+	if panel.toggle_military_workspace():
+		_failures.append("toggle_military_workspace did not refuse when military_action is unavailable")
 	root.queue_free()
 	await process_frame
 

@@ -9,6 +9,8 @@ const PortraitBottomSheet = preload("res://scripts/ui/components/mobile/portrait
 const HudAlertStripScript = preload("res://scripts/ui/components/hud_alert_strip.gd")
 
 var _sheet := PortraitBottomSheet.new()
+var _was_detail_open := false
+var _detent_before_detail := PortraitBottomSheet.DETENT_HALF
 
 
 static func is_portrait_host(host_size: Vector2) -> bool:
@@ -28,15 +30,49 @@ func top_bar_height(layout) -> float:
 	return PlayerTopBar.BAR_HEIGHT
 
 
+func _sheet_top_clearance(layout) -> float:
+	var top_h := top_bar_height(layout)
+	var panel = layout._right_panel
+	if panel != null and panel.has_method("build_dock_portrait_top_reserve"):
+		top_h += float(panel.call("build_dock_portrait_top_reserve"))
+	return top_h
+
+
+func _sheet_bottom_margin(layout) -> float:
+	if _sheet.detent() == PortraitBottomSheet.DETENT_FULL:
+		return 4.0
+	if layout._country_action_bar != null:
+		return float(CountryActionBar.PORTRAIT_BAR_HEIGHT) + 8.0
+	return 8.0
+
+
+func can_collapse_sheet(layout) -> bool:
+	return layout != null and is_portrait_host(layout._host_size()) \
+		and layout._right_panel != null and layout._right_panel.visible \
+		and _sheet.detent() == PortraitBottomSheet.DETENT_FULL
+
+
+func collapse_sheet(layout) -> bool:
+	if not can_collapse_sheet(layout):
+		return false
+	_sheet.set_detent(PortraitBottomSheet.DETENT_HALF)
+	layout._layout_right_panel()
+	layout._layout_overlay_legend()
+	layout._layout_country_action_bar()
+	return true
+
+
 func base_ui_safe_area(layout) -> Rect2:
 	var host_size: Vector2 = layout._host_size()
 	var top_h := top_bar_height(layout) + 4.0
 	var bottom_reserved := 0.0
 	if layout._right_panel != null and layout._right_panel.visible:
-		var rect := _sheet.current_rect(host_size, top_h, 8.0, 8.0)
+		var rect := _sheet.current_rect(host_size, _sheet_top_clearance(layout),
+			4.0, _sheet_bottom_margin(layout))
 		bottom_reserved = maxf(bottom_reserved, host_size.y - rect.position.y + UITokens.SPACE_SM)
 	elif layout._country_action_bar != null and layout._country_action_bar.visible:
-		bottom_reserved = maxf(bottom_reserved, CountryActionBar.BAR_HEIGHT + UITokens.ARCHIVE_EDGE_INSET)
+		bottom_reserved = maxf(bottom_reserved,
+			float(CountryActionBar.PORTRAIT_BAR_HEIGHT) + UITokens.SPACE_SM)
 	return Rect2(
 		Vector2(UITokens.SPACE_SM, top_h),
 		Vector2(
@@ -70,14 +106,17 @@ func layout_right_panel(layout) -> void:
 	if panel == null:
 		return
 	var host_sz: Vector2 = layout._host_size()
-	var top_h := top_bar_height(layout)
+	var top_clearance := _sheet_top_clearance(layout)
 	var detail_open := panel.detail_open()
 	var family_open := panel.family_workspace_open()
-	if detail_open or family_open:
+	var detail_now := detail_open or family_open
+	if detail_now and not _was_detail_open:
+		_detent_before_detail = _sheet.detent()
 		_sheet.set_detent(PortraitBottomSheet.DETENT_FULL)
-	elif _sheet.detent() == PortraitBottomSheet.DETENT_FULL and not detail_open and not family_open:
-		pass
-	var rect := _sheet.current_rect(host_sz, top_h, 8.0, 8.0)
+	elif not detail_now and _was_detail_open:
+		_sheet.set_detent(_detent_before_detail)
+	_was_detail_open = detail_now
+	var rect := _sheet.current_rect(host_sz, top_clearance, 4.0, _sheet_bottom_margin(layout))
 	panel.set_compact_detail_mode(true)
 	panel.set_list_wing_enabled(false)
 	panel.custom_minimum_size.x = 0.0
@@ -92,6 +131,7 @@ func layout_right_panel(layout) -> void:
 		panel.call("sync_portrait_sheet_handle", true, _sheet.detent())
 	UIAnimation.refresh_rest_position(panel)
 	layout._layout_cell_board()
+	layout._layout_country_action_bar()
 
 
 func layout_overlay_legend(layout) -> void:
@@ -104,9 +144,10 @@ func layout_overlay_legend(layout) -> void:
 	legend.modulate.a = 0.0 if full_sheet else 1.0
 	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE if full_sheet else Control.MOUSE_FILTER_PASS
 	var legend_w: float = minf(float(layout.OVERLAY_LEGEND_WIDTH), maxf(168.0, host_sz.x * 0.46))
-	var bottom_offset := CountryActionBar.BAR_HEIGHT + UITokens.SPACE_LG
+	var bottom_offset := float(CountryActionBar.PORTRAIT_BAR_HEIGHT) + UITokens.SPACE_MD
 	if layout._right_panel != null and layout._right_panel.visible:
-		var rect := _sheet.current_rect(host_sz, top_bar_height(layout), 8.0, 8.0)
+		var rect := _sheet.current_rect(host_sz, _sheet_top_clearance(layout),
+			4.0, _sheet_bottom_margin(layout))
 		bottom_offset = maxf(bottom_offset, host_sz.y - rect.position.y + UITokens.SPACE_SM)
 	elif layout._country_panel != null and layout._country_panel.visible and layout._country_panel.is_docked():
 		bottom_offset = maxf(bottom_offset, host_sz.y * 0.50 + UITokens.SPACE_SM)
@@ -154,16 +195,21 @@ func layout_country_action_bar(layout) -> void:
 		return
 	var host: Vector2 = layout._host_size()
 	var viewport_width: float = host.x
-	var sheet_open: bool = layout._right_panel != null and layout._right_panel.visible \
-		and _sheet.detent() != PortraitBottomSheet.DETENT_PEEK
-	bar.visible = not sheet_open
+	# 竖屏半屏或收起看地块时保持底栏国家入口常驻，一步直达科技/经济/军事/外交；
+	# 仅在全屏抽屉态隐藏底栏给详情腾出最大空间。
+	var full_sheet: bool = layout._right_panel != null and layout._right_panel.visible \
+		and _sheet.detent() == PortraitBottomSheet.DETENT_FULL
+	bar.visible = not full_sheet
+	if bar.has_method("set_portrait_compact"):
+		bar.set_portrait_compact(true)
 	var compact := viewport_width < 460.0
-	var bar_width := minf(412.0 if not compact else 348.0, viewport_width - UITokens.SPACE_SM * 2.0)
-	var side_margin := maxf((viewport_width - bar_width) * 0.5, UITokens.SPACE_SM)
+	var bar_h := float(bar.bar_height())
+	var bar_width := minf(360.0 if not compact else 320.0, viewport_width - 8.0)
+	var side_margin := maxf((viewport_width - bar_width) * 0.5, 4.0)
 	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.offset_left = side_margin
 	bar.offset_right = -side_margin
-	bar.offset_top = -CountryActionBar.BAR_HEIGHT - UITokens.SPACE_SM
-	bar.offset_bottom = -UITokens.SPACE_SM
+	bar.offset_top = -bar_h - 4.0
+	bar.offset_bottom = -4.0
 	bar.set_compact(compact)
 	layout._layout_research_toast()

@@ -1,12 +1,8 @@
 # 建造窗口（地块左侧书签页耳直达 → 紧凑双栏建造目录）
 
-在拥有国库建造权（`treasury_construction`）的政体下，选中本国领土后，地块档案左下边缘会自然伸出一枚与档案宣纸/铜边一体相连的**书签页耳钮「建造」**（`BuildDock`，图标 `hud.action.build`，桌面另配快捷键 **`B`**；悬停/展开时微微向左抽出，展开态切换为深胭脂红书签色）。
-点击即可在右栏左侧展开一张紧凑的**建造目录**（双栏总宽 `736–788px`，右栏收窄至 `340px`，最大化保留左侧地图视野）：
-按产业部门浏览本格可以建造的建筑、每一项的建造成本、本地已有/在建座数、主产出本地物价偏离，以及「现在能不能建」。
+选中本国可见陆地后，点击地块档案的「建造」书签或按 `B` 打开目录。拥有国库民用建造权的政体可浏览民用部门。军事建筑按本国已掌握的科技开放，独立于民用权限。民用由民间投资时，解锁首座军事设施即可打开仅含军事项目的目录。「经济 → 建筑」保留营业税与体制引导。
 
-有国库建造权时，「经济 → 建筑」分段内**不再保留**旧式「建造新建筑 → 选择项目」重复入口纸笺。
-无国库建造权政体（如地方议会、古典自由主义）下，左侧「建造」书签自动隐去不留灰死按钮；
-「经济 → 建筑」分段中则显示「民间自主建造」体制引导卡（一键跳营业税与体制页），国防官营建筑仍由地块「军事」页签建造。
+表头的 `BuildCount` 提供 ×1、×10、×100 和 ×1000。选择倍数后，整批材料与现金同步更新。切换部门、地块和翻页保留倍数，关闭目录后恢复 ×1。兵营、军需仓库、运输枢纽、区域供应站每批占一个施工位。城防与军校按地块保留最高档，选择大于一的倍数时显示「限建一座」。
 
 它是外挂在地块档案上的窗口，与对象详情、家族档案、军务档案共用同一个
 `InspectorPanel`（`UIRoot/PanelLayer/RightPanel`），因此共享页头语法、
@@ -17,7 +13,7 @@
   → InspectorPanel.toggle_building_workspace()
      → 发出 construction_page_requested(sector, search, sort, offset=0)
      → GameUIManager._on_construction_page_requested()
-     → CellInspectorViewModel.build_construction_model(cell, sector, search, sort, offset)
+     → CellInspectorViewModel.build_construction_model(cell, sector, search, sort, offset, count)
         ├ 建筑快照（同格同日 memo）
         ├ EconomyFacade.construction_type_columns()     部门 / 工期 / 成熟度档
         ├ EconomyFacade.construction_candidates(...)    部门 + 科技 + 搜索过滤（不分页）
@@ -26,8 +22,8 @@
         ├ EconomyFacade.market_cell_snapshot()          本地现货、短缺与价格偏离
         └ ConstructionContext                           行内已有/在建数、主产出物价信号与悬停市价/人力补注
      → BuildingWorkspace.set_model(model)
-  → 点行内「建造」：construction_requested → PlayerController.request_command("construction.build")
-     → 次日结算 → construction_command_settled → 强制刷新窗口
+  → 点行内「建造」 → construction_requested → construction.build 或 military.state.build
+     → 受理后更新卡片合计 → 经济结算回执触发重新报价
 ```
 
 ## 1. 面板行为
@@ -38,12 +34,12 @@
 | 建造目录打开时切换右栏页签 / 经济分段 | **不关闭建造目录**；宽屏下右栏列表自动收进右栏正文列，玩家可一边查阅总览图表、自然资源、人口、市场物价与已有建筑，一边在左栏下单建造；关闭建造目录后自动恢复宽屏左翼列表 |
 | 建造目录打开时点右栏对象行 → 关闭对象详情 | 打开对象详情后按 `×` / `ESC` 关闭时自动恢复建造目录 |
 | 换选中地块 | 切到另一块**本国可建格**时保持建造目录打开，沿用当前部门/排序/搜索词并即时重算新地块报价；切到非本国/水域/无权格时自动收起并隐藏左下「建造」钮 |
-| 政体切换失去国库建造权 | `live_patch_revision` 触发刷新，左下「建造」图标自动隐藏，已打开的建造目录立即关闭 |
+| 政体切换失去国库建造权 | 已解锁军事建筑时切到军事部门，其余情况关闭目录并收起书签 |
 | 点部门索引签 | 换部门并从第 1 页重取；滚动回顶 |
 | 点排序签（推荐 / 造价 / 最新） | 换排序档并从第 1 页重取；再点当前档不重取 |
 | 点「上一页 / 下一页」 | `offset ± 16`；越界时 VM 回落到第 1 页 |
 | 搜索框回车 | 在当前部门内按名称/稳定 id 过滤；搜索词非空时搜索行常驻 |
-| 点行内「建造」 | 立即提交 `construction.build`；该行进入「建造中…」1.2 s（防手抖重复下单，不阻止当天连排两座） |
+| 点行内「建造」 | 每次点击产生一批。受理后立即更新总数，取得新报价后可再次点击 |
 | 命令被立即拒绝 | 反馈纸笺转朱红，清掉 pending |
 | 次日结算 | 结算回执到达后强制重取同一页；未结算时按 1 s 墙钟节流重取 |
 | × / ESC / 再按 `B` / 再点左下图标 | 关闭详情；桌面回到地块档案，移动端从 L1 直开时返回直达 L1 |
@@ -54,7 +50,7 @@
 BuildingWorkspace (Control)
 └ Margin (8/6/6/8)
   └ Body (VBox, sep 6)
-    ├ TitleRow: HeaderIcon(28px 剪纸徽记) + Kicker/Title(24px)/Subtitle + CloseButton
+    ├ TitleRow: HeaderIcon(28px 剪纸徽记) + Kicker/Title(24px)/Subtitle + BuildCount + CloseButton
     ├ RuleTop  (2px 朱红细线)
     ├ SectorNav (DossierChapterNav)          部门索引签
     ├ SortRow (PKDossierChip ×3)             排序签：推荐 / 造价 / 最新
@@ -63,13 +59,13 @@ BuildingWorkspace (Control)
     │   ├ Scroll → Rows (VBox, sep 4)        运行时实例化紧凑版 building_option_row.tscn
     │   └ EmptyNote (PKDossierNote)          空/不可用时的纸笺
     ├ Footer (上一页 / 页码 / 下一页)         仅 total > limit
-    └ StatusNote (PKDossierNote)             命令回执与刷新提示，空则隐藏
+    └ StatusNote (PKDossierNote)             只显示失败原因
 ```
 
 页头文案：`建造目录` / `新建建筑` / `{地貌} · {地形} · 国库出资，缺料市购`。
 
 **这里不设顶部 KPI 带或冗余速览条。** 失业人数、资源储量与已建总数已在相邻右栏的 KPI 与各页签直接可读，
-建造目录只保留每个建筑条目自身的决策信息（已有/在建座数 `×N`、主产出本地物价信号、建材/现金与悬停配方拆解），
+建造目录只保留每个建筑条目自身的决策信息（建筑合计 `×N`、主产出本地物价信号、建材/现金与悬停配方拆解），
 避免重复占位并把更多空间留给左侧地图与建筑列表。
 
 ## 3. 排序
@@ -95,7 +91,7 @@ BuildingOptionRow (PanelContainer, PKPaperCard)
 
 - **按钮即可用性**：可建 = 深胭脂纸钮 +「建造」；不可建 = 浅纸 + 弱墨字且禁用。
   这是「能不能建」的唯一视觉表达，行本身不可点（避免手滑花掉国库）。
-- **已有/在建徽标（`%OwnedBadge`）**：名称右侧显示本格已有与在建座数（`×2`、`建1`、`×2·建1`），均为 0 时隐藏。
+- **数量徽标（`%OwnedBadge`）** 只显示一个合计 `×N`，为零时隐藏。悬停卡按已建、在建、计划分别列出数量。
 - **Meta 单行**：可建时优先显示主产出本地物价/短缺信号（如 `产木材 +28%`）与建材；
   不可建时**先说因由**（`缺建材 · 木材 2.4 …`）并转朱红。
 - **现金列**：`cash_required > 0` 时显示，为 0 时整列隐藏。
@@ -129,16 +125,16 @@ BuildingOptionRow (PanelContainer, PKPaperCard)
 
 ## 5. 数据契约
 
-`CellInspectorViewModel.build_construction_model(cell, sector, search, sort, offset)` 输出：
+`CellInspectorViewModel.build_construction_model(cell, sector, search, sort, offset, count)` 输出：
 
 | 键 | 内容 |
 | --- | --- |
-| `available` / `message` / `data_pending` | 可用性；`data_pending` 时窗口保留上一份行只提示「正在刷新」 |
+| `available` / `message` / `data_pending` | `data_pending` 时保留上一份可见内容，静默取得新报价 |
 | `cell` / `sector` / `search` / `sort` / `offset` / `limit` / `total` / `sector_total` / `page_label` | 分页身份 |
 | `header` | `{kicker, title, subtitle}` |
 | `sectors` | `[{id,label,icon,count,question,selected}]`（count=0 的部门不出现） |
 | `sorts` | `[{id,label,tooltip,selected}]`，固定三档 |
-| `items` | 当前页行数据（含 `existing_count / pending_count / output_market_hint / output_market_tone / preview` 等） |
+| `items` | 当前页行数据（含 `existing_count / pending_count / ordered_count / output_market_hint / output_market_tone / preview` 等） |
 | `query` | `{sector,search,sort,offset}`，窗口据此重发同一页 |
 
 模型里**没有 `kpis`**：窗口不显示跨行聚合读数（见第二节）。
@@ -155,8 +151,7 @@ knowledge / military`，见 `EconomyCatalog.BUILDING_SECTOR_IDS`，顺序即编�
 `building_available`：直接科技标签 + 必需科技标签 + 依赖闭包），VM 再按报价的
 `construction_technology_locked` 兜底剔除一次。军事部门同理：按每行
 `unlock_tech_id` 与玩家已掌握科技比对，未解锁的档位**不进列表**，部门计数与建造入口
-的「目录 N 项」也按过滤后的数量算；科技快照不可读时保留「宁可见不误藏」的兜底，
-命令层再拦一次。
+按同一条件计数。科技快照尚未发布时，军事目录按零项处理。
 
 报价来源是原生的 `get_treasury_construction_quotes`：`eligible` 已经同时包含
 科技、地形、自然资源、建材（国库 + 本地市场）、市场可结算与国库现金五道门；
@@ -174,6 +169,10 @@ UI 不重算这些规则，只做展示、排序与细分因由。报价对象�
 `construction_resource_unavailable`（UI 显示「自然资源不足」），而玩家看到的
 其实是充足的 `timber` 存量。资源可用性交给生产侧的存量密度 CPUE 处理，与投资闸门
 （`economy_runtime_building_investment.cpp`）口径一致。
+
+### 暂停和结算
+
+`order_sequences` 用于将刚受理的订单与后台报价去重。原生报价同时发布本格各类型的已建、在建和计划数量。后台按生效日和序号投影同一国库的在途订单，先预占国库物资，再预占相应市场现货与采购款。报价只改变临时余额。经济结算时按整批重新核价并一次扣款，失败时整批撤销。暂停存档沿用 ECP2 的命令数量字段，读档重新生成报价。
 
 ## 6. 性能与刷新契约
 

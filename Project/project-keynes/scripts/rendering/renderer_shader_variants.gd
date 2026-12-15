@@ -4,11 +4,18 @@ const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
 
 const RendererCloudShadowBinding = preload("res://scripts/rendering/renderer_cloud_shadow_binding.gd")
 
-## Selects the shared land and water shader variants and their compile-time prefixes.
+## Shared by the renderer and the menu, before any world layers are loaded.
+const WEB_WEATHER_MIN_DEFINE := "#define PK_WEB_WEATHER_MIN\n"
+const WEATHER_CELL_FIELD_SETTING := "project_keynes/rendering/map_tiles/weather_cell_field_enabled"
 
 
-# 每帧把 world_time 推进给 shader（驱动洋流流纹）
-# 注意：这里只 push 一个 float uniform，几乎零开销
+static func weather_cell_field_setting_enabled() -> bool:
+	return bool(ProjectSettings.get_setting(WEATHER_CELL_FIELD_SETTING, true))
+
+
+static func web_weather_visible(detail: int, mobile_web: bool) -> bool:
+	return detail >= (2 if mobile_web else 1)
+
 
 static func _visual_tiles_active(host) -> bool:
 	return RendererCloudShadowBinding._visual_tiles_active(host)
@@ -574,8 +581,7 @@ static func _water_program_prefix(host, kind: String) -> String:
 		prefix += PK_WEB_TEXTURE_BUDGET_DEFINE
 	if _cloud_shadow_direct_active(host):
 		prefix += "#define PK_CLOUD_SHADOW_DIRECT\n"
-	if _world_lighting_field_active(host):
-		prefix += "#define PK_WORLD_LIGHTING_FIELD\n"
+	prefix += _map_lighting_prefix(host)
 	prefix += host.SPLIT_WATER_ONLY_DEFINE
 	# [cell-field 2026-11-18] 放在**最后**：既有 define 的顺序一个字节都不动（字节契约），
 	# 而「关 = 空串」时这条语句本身不产生任何字节。陆地侧的同名调用在
@@ -611,11 +617,15 @@ static func _desktop_sky_quality_prefix(host) -> String:
 
 
 
-static func _world_lighting_field_active(host) -> bool:
+static func _map_lighting_prefix(host) -> String:
+	if OS.has_feature("web") or DCFeatureFlags.is_compatibility_renderer():
+		return ""
+	# Native LOW already has neutral horizon/GI and WorldLightingField clears its inputs.
+	# Compile both map passes without those textures, including on a live tier change.
+	if host._mobile_quality_tier_define == "MOBILE_QUALITY_LOW" and DCFeatureFlags.uses_shader_quality_tier():
+		return "#define PK_NATIVE_LOW_LIGHTING\n"
 	var lighting_field = host.get_world_lighting_field() if host.has_method("get_world_lighting_field") else null
-	return lighting_field != null \
-		and not OS.has_feature("web") \
-		and not DCFeatureFlags.is_compatibility_renderer()
+	return WORLD_LIGHTING_DEFINE if lighting_field != null else ""
 
 
 static func _apply_shader_variant_prefix(host, shader: Shader, source_path: String) -> Shader:
@@ -643,8 +653,8 @@ static func _apply_shader_variant_prefix(host, shader: Shader, source_path: Stri
 		prefix += _desktop_sky_quality_prefix(host)
 	if _cloud_shadow_direct_active(host) and _is_world_map_shader_path(host, source_path):
 		prefix += "#define PK_CLOUD_SHADOW_DIRECT\n"
-	if _world_lighting_field_active(host) and _is_world_map_shader_path(host, source_path):
-		prefix += "#define PK_WORLD_LIGHTING_FIELD\n"
+	if _is_world_map_shader_path(host, source_path):
+		prefix += _map_lighting_prefix(host)
 	# mobile/web 共用 MOBILE_QUALITY_* 编译期档（由 set_mobile_quality_tier 推送）。
 	if host._mobile_quality_tier_define != "" and DCFeatureFlags.uses_shader_quality_tier():
 		prefix += _shader_quality_define_prefix(host, host._mobile_quality_tier_define)

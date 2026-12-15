@@ -310,6 +310,11 @@ static func refresh_selected_daily_lines(host, force: bool = false, day_idx: int
 		host._live_revision_valid = true
 	var apply_started_usec := Time.get_ticks_usec()
 	host._right_panel.apply_live_patch(patch)
+	if host._right_panel.military_workspace_open():
+		var mil_category: Dictionary = host._inspector_view_model.build_tab_category(
+			host._selected_cell, "military")
+		if not mil_category.is_empty():
+			host._right_panel.set_military_cell_model(mil_category)
 	host._refresh_object_detail(force or not population_list)
 	timing["live_patch_apply_ms"] = (
 		Time.get_ticks_usec() - apply_started_usec) / 1000.0
@@ -325,6 +330,11 @@ static func refresh_selected_panel(host) -> void:
 			and host._right_panel.has_method("economy_segment"):
 		host._inspector_view_model.set_economy_segment(host._right_panel.economy_segment())
 	host._right_panel.set_model_for_selection(host._inspector_view_model.build(host._selected_cell))
+	if host._right_panel.military_workspace_open():
+		var mil_category: Dictionary = host._inspector_view_model.build_tab_category(
+			host._selected_cell, "military")
+		if not mil_category.is_empty():
+			host._right_panel.set_military_cell_model(mil_category)
 	host._selection_context = host._revision_selection_context(
 		host._inspector_view_model.live_patch_revision(
 			host._selected_cell, host._right_panel.current_tab()))
@@ -609,6 +619,36 @@ static func toggle_selected_cell_construction(host) -> bool:
 		return true
 	var action: Dictionary = host._right_panel._model.get("construction_action", {})
 	if bool(action.get("player_owned", false)) and not bool(action.get("regime_allowed", false)):
-		host.show_transient_message("当前体制不开放国库民用建造，国防设施请前往军事页。")
+		host.show_transient_message("当前体制下，民用建筑由民间投资建造。")
 		return true
 	return false
+
+
+static func _on_construction_requested(host, request: Dictionary) -> void:
+	if host._selected_cell == null or host._player_controller == null or host._right_panel == null:
+		push_warning("[construction] click dropped: selected_cell=%s controller=%s right_panel=%s" % [
+			str(host._selected_cell != null), str(host._player_controller != null),
+			str(host._right_panel != null)])
+		return
+	if int(request.get("cell_idx", host._selected_cell.index)) != int(host._selected_cell.index):
+		return
+	var cell := int(host._selected_cell.index)
+	var id := StringName(request.get("building_id", &""))
+	var count: int = request.get("count", 1)
+	var command := &"construction.build"
+	var args := {"cell_idx": cell, "building_id": id}
+	if request.has("military_index"):
+		command = &"military.state.build"
+		args = {"cell": cell, "building": int(request.military_index), "count": count}
+	elif request.get("op", "") == "construction.demolish":
+		command = &"construction.demolish"
+		args["owner_signature"] = request.get("owner_signature", -1)
+	else:
+		args["count"] = count
+		args["ownership_policy"] = &"treasury_sponsored_private"
+	var result: Dictionary = host._player_controller.request_command(command, args)
+	if result.get("ok", false) and command != &"construction.demolish" and host._right_panel._construction_workspace != null:
+		host._right_panel._construction_workspace.record_order(int(result.get("sequence", 0)), cell, String(id), count)
+	host._right_panel.set_construction_feedback(
+		String(result.get("message", result.get("reason", "暂时无法建造。"))),
+		bool(result.get("ok", false)), String(request.get("building_id", "")))

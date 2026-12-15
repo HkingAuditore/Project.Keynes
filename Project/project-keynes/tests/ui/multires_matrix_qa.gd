@@ -355,7 +355,7 @@ func _check_main_menu(cname: String, sz: Vector2i) -> void:
 	await process_frame
 	await process_frame
 	var apply_btn := menu.get_node_or_null("%ApplySettingsButton") as Control
-	var shell_opt := menu.get_node_or_null("%UIShell") as OptionButton
+	var shell_opt := menu.find_child("UIShell", true, false) as OptionButton
 	var arect := apply_btn.get_global_rect() if apply_btn != null else Rect2()
 	_expect("%s/MainMenu: UIShell selector populated" % cname,
 		shell_opt != null and shell_opt.item_count == 3)

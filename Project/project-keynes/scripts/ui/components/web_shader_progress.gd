@@ -20,8 +20,6 @@ extends Control
 
 ## 文案口径：说明"在等什么"和"为什么值得等"，不承诺任何时间。
 const CAPTION := "正在预编译着色器（首次进入较慢，之后会快很多）"
-## 玩家点了「开始游戏」、预热还没完时按钮上的文案（带真实计数）。
-const PENDING_BUTTON_TEXT := "正在准备着色器 %d/%d…"
 
 @onready var _caption: Label = %Caption
 @onready var _count: Label = %Count
@@ -30,11 +28,7 @@ const PENDING_BUTTON_TEXT := "正在准备着色器 %d/%d…"
 ## 上一次渲染的计数。用它做"数值变化才刷新"的闸门。
 var _last_done := -1
 var _last_total := -1
-var _finishing := false
-## 被占用的「开始游戏」按钮（只在等待期间存在）。
-var _pending_button: Button = null
-var _pending_label: Label = null
-var _pending_idle_text := ""
+var _fade: Tween
 
 
 func _ready() -> void:
@@ -51,18 +45,22 @@ func _ready() -> void:
 	# step=0：条子按 done/total 的连续比例走，不被 Range 的整数步进吃掉。
 	_bar.step = 0.0
 	_bar.value = 0.0
+	show_batch()
+
+
+func show_batch() -> void:
 	# 可见性 = 「预热正在跑」且「清单已建好」。少了任一条就没有真实进度可显示，
 	# 整条收起来，绝不画 0/0、也不做假进度。
 	if not WebShaderWarmup.is_running() or not WebShaderWarmup.has_plan():
 		visible = false
 		set_process(false)
 		return
+	if _fade != null and _fade.is_valid():
+		_fade.kill()
+	modulate.a = 1.0
+	visible = true
+	set_process(true)
 	set_counts(WebShaderWarmup.done_count(), WebShaderWarmup.total_count())
-	if WebShaderWarmup.is_finished():
-		# 极端情况：条子建好时预热刚好结束。不闪一下，直接不显示。
-		visible = false
-		set_process(false)
-		return
 	WebTelemetry.emit("warmup_ui", {
 		"phase": "show",
 		"total": WebShaderWarmup.total_count(),
@@ -72,7 +70,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if WebShaderWarmup.is_finished():
+	if not WebShaderWarmup.is_running():
 		_finish()
 		return
 	set_counts(WebShaderWarmup.done_count(), WebShaderWarmup.total_count())
@@ -88,54 +86,12 @@ func set_counts(done: int, total: int) -> void:
 	_last_total = total
 	_count.text = "%d/%d" % [done, total]
 	_bar.value = 0.0 if total <= 0 else clampf(float(done) / float(total), 0.0, 1.0)
-	if _pending_button != null and is_instance_valid(_pending_button):
-		_set_pending_button_text(PENDING_BUTTON_TEXT % [done, total])
 
 
-## 「开始游戏」被点下而预热还没完：按钮进入明确状态（禁用 + 带计数的文案）。
-## 同一条进度继续由 `set_counts()` 推进 —— 调用方 `await` 的是逐帧出帧的
-## `WebShaderWarmup.await_ready()`，所以这不是忙等，UI 照常重绘。
-func bind_pending_button(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
-	if _pending_button == button:
-		return
-	_pending_button = button
-	# 主菜单按钮的可见文字在装饰层里（Content/Row/Label），
-	# 直接改 `button.text` 会把这行字压在装饰文字上面。
-	_pending_label = button.get_node_or_null("Content/Row/Label") as Label
-	_pending_idle_text = _pending_label.text if _pending_label != null else button.text
-	button.disabled = true
-	_set_pending_button_text(PENDING_BUTTON_TEXT % [
-		maxi(_last_done, 0), maxi(_last_total, 0)])
-
-
-## 预热结束 / 开局已排队：把按钮还原成玩家点之前的样子。幂等（重复调用安全）。
-func release_pending_button() -> void:
-	if _pending_button != null and is_instance_valid(_pending_button):
-		_pending_button.disabled = false
-	if _pending_label != null and is_instance_valid(_pending_label):
-		_pending_label.text = _pending_idle_text
-	_pending_button = null
-	_pending_label = null
-
-
-func _set_pending_button_text(text_value: String) -> void:
-	if _pending_label != null and is_instance_valid(_pending_label):
-		_pending_label.text = text_value
-	elif _pending_button != null and is_instance_valid(_pending_button):
-		_pending_button.text = text_value
-
-
-## 预热完成：先还按钮，再淡出。之后不再有逐帧回调。
 func _finish() -> void:
-	if _finishing:
-		return
-	_finishing = true
 	set_process(false)
 	# 最后一次把终值推上去（最后一张的 +1 和 _finished 是同一时刻发生的）。
 	set_counts(WebShaderWarmup.done_count(), WebShaderWarmup.total_count())
-	release_pending_button()
 	WebTelemetry.emit("warmup_ui", {
 		"phase": "hide",
 		"done": _last_done,
@@ -146,7 +102,7 @@ func _finish() -> void:
 	if UIAnimation.reduced_motion() or not is_inside_tree():
 		visible = false
 		return
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tween.tween_property(self, "modulate:a", 0.0, UITokens.ANIM_SLOW)
-	tween.tween_callback(func() -> void: visible = false)
+	_fade = create_tween()
+	_fade.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_fade.tween_property(self, "modulate:a", 0.0, UITokens.ANIM_SLOW)
+	_fade.tween_callback(func() -> void: visible = false)

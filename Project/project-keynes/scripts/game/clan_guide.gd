@@ -110,7 +110,7 @@ func admitted(command: StringName, result: Dictionary) -> void:
 			for request in result.get("request_ids", []):
 				if int(request) > 0:
 					pending_tax[int(request)] = true
-	feedback[key] = "请求已受理。请让时间继续，等待生效。"
+	feedback.erase(key)
 	changed.emit()
 
 
@@ -261,10 +261,4 @@ func restore(data: Variant) -> void:
 			if request is int and request > 0 and is_same(data.pending_tax[request], true):
 				pending_tax[request] = true
 	feedback.clear()
-	if not pending_tax.is_empty():
-		feedback.tax = "税率已提交。请让时间继续，等待生效。"
-	if pending_build >= 0:
-		feedback.build = "营造已提交。请让时间继续，等待生效。"
-	if pending_dispatch >= 0:
-		feedback.dispatch = "派遣已提交。请让时间继续，等待生效。"
 	changed.emit()

@@ -134,13 +134,10 @@
     // Per-cell active plus pending monetary capacity, prepared once per
     // investment batch so candidate evaluation does not rescan building groups.
     std::vector<int64_t> _investment_monetary_units_by_cell;
-    // v44 transient startup-demand graph. The dense value/stamp pair is the
-    // fixed 12-byte (cell, good) budget; only stamped/touched lanes are read.
-    // Remote/inbound lanes are sparse, rebuilt once per investment batch, and
-    // excluded from PKEC and the authoritative state hash.
+    // Only cells with local startup demand own a goods row. Row ordinals are
+    // derived. Save and hash traverse the original first-touch keys in order.
+    std::vector<int32_t> _startup_demand_row_by_cell;
     std::vector<int64_t> _startup_demand_values;
-    std::vector<uint32_t> _startup_demand_stamps;
-    uint32_t _startup_demand_generation = 0;
     std::vector<uint64_t> _startup_demand_touched_keys;
     std::vector<int32_t> _startup_monetary_good_indices;
     std::vector<StartupRemoteLane> _startup_remote_lanes;

@@ -122,10 +122,10 @@ const CONSTRUCTION_REASON_TEXT := {
 	"construction_market_unavailable": "市场不可结算",
 	"construction_owner_signature_unavailable": "无合适业主",
 	"construction_target_invalid": "目标无效",
+	"construction_single_only": "限建一座",
 	"political_regime_lacks_treasury_construction": "当前体制不开放国库建造",
 }
-## one-tick memo for the (large) cell building snapshot: the buildings tab and
-## the construction window share one read per cell per committed day.
+## Shared by the buildings tab and catalog per cell and committed day.
 var _building_snapshot_memo: Dictionary = {}
 
 var _map: MapData
@@ -528,8 +528,8 @@ func build_construction_entry(cell_idx: int) -> Dictionary:
 
 func build_construction_model(cell_idx: int, sector_id: String = "",
 		search: String = "", sort_id: String = "recommended",
-		offset: int = 0) -> Dictionary:
-	return _Construction_delegate.build_construction_model(self, cell_idx, sector_id, search, sort_id, offset)
+		offset: int = 0, count: int = 1) -> Dictionary:
+	return _Construction_delegate.build_construction_model(self, cell_idx, sector_id, search, sort_id, offset, "", count)
 
 func _country_allows_treasury_construction(summary: Dictionary) -> bool:
 	return _Construction.country_allows_treasury_construction(summary)

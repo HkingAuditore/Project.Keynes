@@ -244,6 +244,8 @@ func _on_runtime_gm_toggle_changed(host, toggle_id: String, enabled: bool) -> vo
 
 func show_annual_report(host, model: Dictionary, ceremonial: bool) -> void:
 	if host.can_open_annual_report():
+		if host._annual_report_workspace == null:
+			host._mount_annual_report()
 		host._annual_report_workspace.present(model, ceremonial)
 
 
@@ -303,7 +305,7 @@ func is_narrative_event_modal_open(host) -> bool:
 
 
 func show_narrative_chronicle(host, records: Array) -> void:
-	host._ensure_narrative_ui()
+	host._ensure_narrative_ui(true)
 	if host._narrative_chronicle_panel != null and host._narrative_chronicle_panel.has_method("open_panel"):
 		host._narrative_chronicle_panel.open_panel(records)
 
@@ -508,6 +510,13 @@ func _ensure_screen_stack(host):
 		func() -> bool:
 			host._right_panel.close_detail()
 			return true)
+	stack.register(&"portrait_sheet_collapse", L_INSPECTOR + 15,
+		func() -> bool:
+			return host._hud_layout_component != null \
+				and host._hud_layout_component.can_collapse_portrait_sheet(),
+		func() -> bool:
+			return host._hud_layout_component != null \
+				and host._hud_layout_component.collapse_portrait_sheet())
 	stack.register(&"inspector_root", L_INSPECTOR + 10,
 		func() -> bool: return host._right_panel != null and host._right_panel.visible,
 		func() -> bool:

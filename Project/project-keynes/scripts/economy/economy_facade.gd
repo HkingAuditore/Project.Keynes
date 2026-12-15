@@ -222,13 +222,13 @@ func construction_catalog(search: String = "", offset: int = 0,
 	return EconomyCommands.construction_catalog(self, search, offset, limit, technology_available, sector)
 
 func construction_quotes(country_handle: int, cell_idx: int,
-		type_ids: PackedInt32Array) -> Dictionary:
-	return EconomyCommands.construction_quotes(self, country_handle, cell_idx, type_ids)
+		type_ids: PackedInt32Array, count: int = 1) -> Dictionary:
+	return EconomyCommands.construction_quotes(self, country_handle, cell_idx, type_ids, count)
 
 func treasury_sponsored_build(country_handle: int, cell_idx: int,
 		building_id: StringName, effective_day: int, sequence: int,
-		ownership_policy: StringName = &"treasury_sponsored_private") -> Dictionary:
-	return EconomyCommands.treasury_sponsored_build(self, country_handle, cell_idx, building_id, effective_day, sequence, ownership_policy)
+		ownership_policy: StringName = &"treasury_sponsored_private", count: int = 1) -> Dictionary:
+	return EconomyCommands.treasury_sponsored_build(self, country_handle, cell_idx, building_id, effective_day, sequence, ownership_policy, count)
 
 func treasury_sponsored_demolish(country_handle: int, cell_idx: int,
 		building_id: StringName, count: int, effective_day: int,

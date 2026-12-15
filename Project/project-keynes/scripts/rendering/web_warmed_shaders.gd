@@ -5,7 +5,23 @@ extends RefCounted
 ## Consumers may share a Shader, never a material or mutable world uniforms.
 const SHARED_RESOURCES := ["map_post_composite", "country_border", "trade_vehicle", "data_overlay"]
 const MAP_SHARED_ONLY := "#define PK_MAP_SHARED_ONLY\n"
+const DIRECT_RADIANCE_SHADER_PATH := "res://shaders/world_gi_direct_radiance.gdshader"
+const GATHER_SHADER_PATH := "res://shaders/world_gi_gather.gdshader"
+const COMPOSITE_SHADER_PATH := "res://shaders/world_lighting_composite.gdshader"
+const WEB_PASS_PATHS := [DIRECT_RADIANCE_SHADER_PATH, GATHER_SHADER_PATH, COMPOSITE_SHADER_PATH]
+static var _web_pass_shaders := {}
 static var _programs: Dictionary = {}
+
+
+# Preserve the same lighting RIDs between menu warmup and world setup. A tiled
+# composite duplicates the base before changing its code in WorldLightingField.
+static func load_pass_shader(path: String, web: bool) -> Shader:
+	if web and _web_pass_shaders.has(path):
+		return _web_pass_shaders[path]
+	var shader := ResourceLoader.load(path, "Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
+	if web and shader != null:
+		_web_pass_shaders[path] = shader
+	return shader
 
 
 static func remember(label: String, shader: Shader) -> void:

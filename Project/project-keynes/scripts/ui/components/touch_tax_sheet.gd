@@ -258,6 +258,7 @@ func _open_keypad() -> void:
 		"mode": _draft_mode,
 		"show_modes": true,
 		"allow_negative": true,
+		"allow_decimal": true,
 	})
 
 

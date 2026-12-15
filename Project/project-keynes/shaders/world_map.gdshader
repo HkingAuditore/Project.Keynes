@@ -253,11 +253,14 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 #define VT_USE_TERRAIN_DETAIL
 #define VT_USE_EDGE_NEIGHBOR
 #define VT_USE_EDGE_DISTANCE
+// Native LOW's horizon sample is always neutral (has_data=false), including for bounce.
+#ifndef PK_NATIVE_LOW_LIGHTING
 #define VT_USE_HORIZON
 // [pk-web-texture-budget] GI 单次弹射（gi_occluder tile + bounce_lut）只在桌面
 // 启用；Compatibility 下裁掉——sky visibility/direct shadow 等其余 horizon 派生量
 // 不受影响，只丢弹射色溢出这一项纯装饰性增强。
 #define VT_USE_GI_OCCLUDER
+#endif
 #endif
 // [web-high-features 2026-11-01 / 方案 B] 非 tiled Web/Compatibility 的 HIGH 地表特性包：
 // 全部复用已有 sampler，不增加材质槽：

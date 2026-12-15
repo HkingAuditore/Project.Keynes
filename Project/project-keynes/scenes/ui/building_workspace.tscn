@@ -82,6 +82,14 @@ size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"PKDossierMuted"
 
+[node name="BuildCount" type="OptionButton" parent="Margin/Body/TitleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 36)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "每次建造数量"
+accessibility_name = "每次建造数量"
+
 [node name="CloseButton" type="Button" parent="Margin/Body/TitleRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(36, 36)

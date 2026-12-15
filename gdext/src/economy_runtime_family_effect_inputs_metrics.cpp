@@ -520,6 +520,7 @@ void NativeEconomyRuntime::refresh_neighbor_distinct_goods_metrics() {
     if (cells <= 0 ||
         _building_cell_offsets.size() != static_cast<size_t>(cells) + 1 ||
         _building_neighbors.size() != static_cast<size_t>(cells) * 6) {
+        _neighbor_dominant_goods_scratch.clear();
         if (!_epoch_cell_neighbor_distinct_goods.empty()) {
             _epoch_cell_neighbor_distinct_goods.clear();
             _neighbor_distinct_goods_source_hash = 0;
@@ -529,6 +530,21 @@ void NativeEconomyRuntime::refresh_neighbor_distinct_goods_metrics() {
         return;
     }
 
+    // Capture invalidates the scratch on a topology change, and rebuilding the
+    // CSR invalidates it on structural changes. Only occupied cells can change
+    // their dominant output in between. Keep the original full hash on misses.
+    const bool have_previous = _neighbor_dominant_goods_scratch.size() == static_cast<size_t>(cells) &&
+        _epoch_cell_neighbor_distinct_goods.size() == static_cast<size_t>(cells);
+    if (have_previous) {
+        bool changed = false;
+        for (const int32_t cell : _building_active_cells) {
+            int32_t share_q16 = 0;
+            const int32_t good = dominant_output_good_at(cell, share_q16);
+            changed |= _neighbor_dominant_goods_scratch[cell] != good;
+            _neighbor_dominant_goods_scratch[cell] = good;
+        }
+        if (!changed) return;
+    }
     uint64_t source_hash = 1469598103934665603ULL;
     const auto mix = [](uint64_t hash, uint64_t value) {
         hash ^= value;
@@ -563,12 +579,13 @@ void NativeEconomyRuntime::refresh_neighbor_distinct_goods_metrics() {
     _neighbor_dominant_goods_scratch.resize(static_cast<size_t>(cells));
     int32_t *dominant_goods = _neighbor_dominant_goods_scratch.data();
     for (int32_t cell = 0; cell < cells; ++cell) {
-        int32_t share_q16 = 0;
-        const int32_t good = offsets_data[cell] == offsets_data[cell + 1]
-            ? -1 : dominant_output_good_at(cell, share_q16);
-        dominant_goods[cell] = good;
+        if (!have_previous) {
+            int32_t share_q16 = 0;
+            dominant_goods[cell] = offsets_data[cell] == offsets_data[cell + 1]
+                ? -1 : dominant_output_good_at(cell, share_q16);
+        }
         source_hash = mix(source_hash,
-            static_cast<uint64_t>(static_cast<uint32_t>(good + 1)));
+            static_cast<uint64_t>(static_cast<uint32_t>(dominant_goods[cell] + 1)));
     }
     if (source_hash == _neighbor_distinct_goods_source_hash &&
         _epoch_cell_neighbor_distinct_goods.size() ==

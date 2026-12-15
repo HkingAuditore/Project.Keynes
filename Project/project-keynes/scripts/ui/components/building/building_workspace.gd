@@ -20,8 +20,10 @@ const RowScene := preload("res://scenes/ui/building_option_row.tscn")
 const HoverCardScene := preload("res://scenes/ui/building_hover_card.tscn")
 ## 未收到提交回执时的兜底解锁时间。
 const PENDING_SECONDS := 1.2
+const BUILD_COUNTS = preload("res://scripts/game/player_command_validation.gd").CONSTRUCTION_COUNTS
 const SCOPES := ["overview", "owned", "buildable", "pending"]
 const CARD_WIDTH := 118.0
+const NARROW_FILTER_STACK_WIDTH := 560.0
 
 @onready var _header_icon: IconBadge = %HeaderIcon
 @onready var _title: Label = %Title
@@ -38,6 +40,7 @@ const CARD_WIDTH := 118.0
 @onready var _scroll: ScrollContainer = %Scroll
 @onready var _groups: VBoxContainer = %Groups
 @onready var _rows: GridContainer = %Rows
+@onready var _quantity: OptionButton = %BuildCount
 @onready var _scope: OptionButton = %Scope
 @onready var _empty_note: Control = %EmptyNote
 @onready var _empty_label: Label = %EmptyLabel
@@ -55,6 +58,9 @@ var _chapters: Array = []
 var _sector_signature := ""
 var _pending_ids: Dictionary = {}
 var _request_serial := 0
+var _unpublished_orders := {}
+var query_serial := 0
+var build_count := 1
 var _feedback := ""
 var _hover_card: BuildingHoverCard
 var _hovered_row_id := ""
@@ -76,6 +82,13 @@ func _ready() -> void:
 	for sort_id in _sort_buttons.keys():
 		(_sort_buttons[sort_id] as Button).pressed.connect(
 			_on_sort_selected.bind(String(sort_id)))
+	for count in BUILD_COUNTS:
+		_quantity.add_item("×%d" % count, count)
+	_quantity.item_selected.connect(_on_quantity_selected)
+	if TouchUI.is_touch():
+		_quantity.custom_minimum_size.y = 44.0
+	resized.connect(_sync_narrow_header_layout)
+	_sync_narrow_header_layout()
 	for label in ["全部", "已建造", "可建造", "在建中"]:
 		_scope.add_item(label)
 	_scope.item_selected.connect(func(index: int) -> void:
@@ -94,6 +107,43 @@ func _ready() -> void:
 			_on_row_hover_ended())
 	if not _model.is_empty():
 		_apply_model()
+
+
+func _on_quantity_selected(index: int) -> void:
+	build_count = _quantity.get_item_id(index)
+	_on_row_hover_ended()
+	_apply_rows(_model.get("items", []), false)
+	request_refresh()
+
+
+func reset_quantity() -> void:
+	query_serial += 1
+	build_count = 1
+	_quantity.select(0)
+
+
+func record_order(sequence: int, cell: int, id: String, count: int) -> void:
+	if sequence <= 0 or _unpublished_orders.has(sequence):
+		return
+	_unpublished_orders[sequence] = {"cell": cell, "id": id, "count": count}
+	if visible and int(_model.get("cell", -1)) == cell:
+		_apply_rows(_model.get("items", []), false)
+		request_refresh()
+
+
+func settle_order(sequence: int) -> void:
+	_unpublished_orders.erase(sequence)
+
+
+func needs_order_refresh(model: Dictionary) -> bool:
+	if not model.has("order_sequences") or not model.get("available", false):
+		return false
+	for sequence in model.order_sequences:
+		_unpublished_orders.erase(sequence)
+	for order in _unpublished_orders.values():
+		if order.cell == int(model.get("cell", -1)):
+			return true
+	return false
 
 
 func set_model(model: Dictionary) -> void:
@@ -240,6 +290,11 @@ func _apply_filters() -> void:
 
 
 func _apply_rows(items: Array, rebuild: bool) -> void:
+	var quote_stale := int(_model.get("build_count", 1)) != build_count
+	for order in _unpublished_orders.values():
+		if order.cell == int(_model.get("cell", -1)):
+			quote_stale = true
+			break
 	if rebuild or _rows_by_id.size() != items.size() or not _rows_match(items):
 		_build_rows(items)
 	for raw in items:
@@ -247,10 +302,18 @@ func _apply_rows(items: Array, rebuild: bool) -> void:
 		var row := _rows_by_id.get(_row_key_of(item)) as BuildingOptionRow
 		if row == null:
 			continue
-		row.set_row(item, _pending_ids.has(String(item.get("building_id", ""))))
+		var id := String(item.get("building_id", ""))
+		var displayed := item.duplicate()
+		displayed["quote_stale"] = quote_stale
+		var action: Dictionary = item.get("fold_action", {})
+		if action.is_empty() or action.get("single_variant", false):
+			for order in _unpublished_orders.values():
+				if order.cell == _model.cell and order.id == id:
+					displayed["ordered_count"] = int(displayed.get("ordered_count", 0)) + order.count
+		row.set_row(displayed, _pending_ids.has(id))
 		if _row_key_of(item) == _hovered_row_id \
 				and _hover_card != null and _hover_card.visible:
-			_hover_card.refresh(item)
+			_hover_card.refresh(displayed)
 	var empty := items.is_empty()
 	# 空态整节不渲染：无真实反馈时不再留无用提示句；model.message 属后果提示，保留。
 	var empty_text := _empty_text() if empty else ""
@@ -317,6 +380,7 @@ func _add_section(sector: String, grid: GridContainer) -> void:
 
 
 func _layout_grids() -> void:
+	_sync_narrow_header_layout()
 	var width := _scroll.size.x
 	if width < CARD_WIDTH:
 		return
@@ -333,6 +397,24 @@ func _layout_grids() -> void:
 			for card in child.get_children():
 				card.custom_minimum_size.x = floorf((width + gap) / columns) - gap
 				card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+
+
+func _sync_narrow_header_layout() -> void:
+	if _filter_row == null:
+		return
+	var body := get_node_or_null("Margin/Body") as VBoxContainer
+	var title_row := get_node_or_null("Margin/Body/TitleRow") as HBoxContainer
+	if body == null or title_row == null:
+		return
+	var narrow := size.x > 1.0 and size.x < NARROW_FILTER_STACK_WIDTH
+	if narrow and _filter_row.get_parent() == title_row:
+		title_row.remove_child(_filter_row)
+		body.add_child(_filter_row)
+		body.move_child(_filter_row, title_row.get_index() + 1)
+	elif not narrow and _filter_row.get_parent() == body:
+		body.remove_child(_filter_row)
+		title_row.add_child(_filter_row)
+		title_row.move_child(_filter_row, _quantity.get_index())
 
 
 func _on_row_hover_started(row_data: Dictionary, source: Control) -> void:
@@ -478,7 +560,10 @@ func _on_row_build_requested(building_id: StringName) -> void:
 		return
 	_request_serial += 1
 	_pending_ids[key] = _request_serial
-	var request := {"building_id": building_id}
+	if int(_model.get("build_count", 1)) != build_count:
+		_release_pending(key)
+		return
+	var request := {"building_id": building_id, "cell_idx": int(_model.cell), "count": build_count}
 	# 军事部门的条目带原生 dense 序（`state.build` 的 `building` 参数），必须一起
 	# 送到守卫层，否则它会被当成经济建筑的稳定 id。
 	for raw in _model.get("items", []):

@@ -20,7 +20,7 @@ const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 ## 手指移动超过这个距离（设计像素）就认为是在滑动列表，不弹键盘。
 const DRAG_TOLERANCE := 12.0
 
-## 宿主保留的配置：title / hint / commit / mode / show_modes / allow_negative
+## 宿主保留的配置：title / hint / commit / mode / show_modes / allow_negative / allow_decimal
 ## commit 的签名是 func(text: String, mode: int) —— 口径跟数值一起交回去，
 ## 宿主不必先落一次「归零」命令再落真正的税率。
 var _config: Dictionary = {}
@@ -117,6 +117,7 @@ func _open_pad() -> void:
 		"mode": _current_mode(),
 		"show_modes": bool(_config.get("show_modes", true)),
 		"allow_negative": bool(_config.get("allow_negative", true)),
+		"allow_decimal": bool(_config.get("allow_decimal", false)),
 	})
 
 

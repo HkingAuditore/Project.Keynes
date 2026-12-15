@@ -594,6 +594,10 @@ if /i "%EXPORT_MODE%"=="release" (
     )
 )
 
+rem Both debug and release must persist verified saves after the final rename.
+!PY! "%ROOT%tools\patch_web_pack.py" "!EXPORT_DIR!\ProjectKeynes.js" --save-sync-only
+if errorlevel 1 exit /b 1
+
 rem --- 4.6 drop FmodGodot from the shell's gdextensionLibs --------------------
 rem audio_backend_policy.gd 定的是 Web 走 Godot/Vorbis、不走 FMOD，但 Web 预设照样
 rem 把 FmodGodot 打进包，导出又把它写进 GODOT_CONFIG.gdextensionLibs，引擎启动就

@@ -202,9 +202,21 @@ func _run() -> void:
 		_count_nodes(workspace) == nodes_before_ctx
 		and workspace.get_combined_minimum_size().x <= 340.0)
 	_expect("owned badge formats existing and pending counts",
-		ctx_row0._owned_badge.visible and ctx_row0._owned_badge.text == "×2·建1"
+		ctx_row0._owned_badge.visible and ctx_row0._owned_badge.text == "×3"
 		and ctx_row1._owned_badge.visible and ctx_row1._owned_badge.text == "×3"
-		and ctx_row2._owned_badge.visible and ctx_row2._owned_badge.text == "建1")
+		and ctx_row2._owned_badge.visible and ctx_row2._owned_badge.text == "×1")
+	workspace.record_order(3001, 12, "weaving", 10)
+	workspace.record_order(3002, 12, "weaving", 10)
+	_expect("two paused orders update one total, detail is hover-only",
+		ctx_row0._owned_badge.text == "×23" and ctx_row0._owned_badge.tooltip_text.contains("计划 20")
+		and not workspace._status_note.visible)
+	_expect("stale prices cannot be spent again", ctx_row0._build.disabled and ctx_row1._build.disabled)
+	context_model["order_sequences"] = PackedInt64Array([3001, 3002])
+	context_model.items[0]["ordered_count"] = 20
+	_expect("published sequence replaces local order", not workspace.needs_order_refresh(context_model))
+	workspace.set_model(context_model)
+	_expect("fresh quote restores construction without double counting",
+		ctx_row0._owned_badge.text == "×23" and not ctx_row0._build.disabled)
 	_expect("buildable row displays output market signal inline",
 		ctx_row0._meta.visible and ctx_row0._meta.text.contains("产木板 +28%"))
 
@@ -304,6 +316,19 @@ func _run() -> void:
 	_expect("confirmed demolition routes only to the chosen owner", requests.size() == 1
 		and requests[0].op == "construction.demolish" and requests[0].owner_signature == 8
 		and requests[0].cell_idx == 12 and requests[0].building_id == &"weaving")
+	workspace._quantity.select(3)
+	workspace._quantity.item_selected.emit(3)
+	var military := _model([_row("warrior_lodge", "战士营地", true, 0, "").merged({
+		"military_index": 4, "sector": "military", "build_count": 1000})])
+	military.merge({"cell": 13, "sector": "military", "build_count": 1000}, true)
+	workspace.set_model(military)
+	await process_frame
+	workspace._rows_by_id["warrior_lodge"]._build.pressed.emit()
+	_expect("military click retains selected quantity across cell and sector changes",
+		requests.size() == 2 and requests[1].count == 1000 and requests[1].military_index == 4
+		and requests[1].cell_idx == 13 and not workspace._status_note.visible)
+	workspace.reset_quantity()
+	_expect("closing restores single construction", workspace.build_count == 1 and workspace._quantity.selected == 0)
 	host.queue_free()
 	await process_frame
 	_finish()

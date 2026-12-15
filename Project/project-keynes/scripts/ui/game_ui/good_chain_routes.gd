@@ -3,15 +3,8 @@ extends RefCounted
 ## 物资产业链图谱弹窗的挂载、唤起与跳转路由（产业）。
 ## 独立成协作者以保持 GameUIManager 与 country_routes 精简。
 
-const ChainDialogScene := preload("res://scenes/ui/good_production_chain_dialog.tscn")
-const ChainViewModelScript := preload("res://scripts/ui/good_production_chain_view_model.gd")
-
-
 static func bind_ui(host) -> void:
 	if host == null:
-		return
-	var dialog := _ensure_dialog(host)
-	if dialog == null:
 		return
 	if host._right_panel != null and host._right_panel.has_signal("good_chain_requested"):
 		var cb := Callable(host, "_on_good_chain_requested")
@@ -50,7 +43,7 @@ static func open_good_chain(host, good_id: String, context: Dictionary = {}) -> 
 	var dossier := _economy_dossier(host)
 	var dossier_vm = dossier.get("_vm") if dossier != null else null
 
-	var vm := ChainViewModelScript.new()
+	var vm = load("res://scripts/ui/good_production_chain_view_model.gd").new()
 	if not vm.configure_from_facades(economy_facade, country_facade, player_handle, selected_cell_idx, dossier_vm):
 		return
 	dialog.open_for_good(vm, good_id, context)
@@ -74,13 +67,14 @@ static func on_building_jump_requested(
 		dossier.call_deferred("focus_industry_building", type_id)
 
 
-static func _ensure_dialog(host) -> GoodProductionChainDialog:
+static func _ensure_dialog(host) -> Control:
 	if host._good_chain_dialog != null and is_instance_valid(host._good_chain_dialog):
 		return host._good_chain_dialog
 	var modal_layer := host.get_node_or_null("UIRoot/ModalLayer") as Control
 	if modal_layer == null:
 		return null
-	var dialog := ChainDialogScene.instantiate() as GoodProductionChainDialog
+	var scene := load("res://scenes/ui/good_production_chain_dialog.tscn") as PackedScene
+	var dialog := scene.instantiate() as Control
 	modal_layer.add_child(dialog)
 	dialog.building_jump_requested.connect(func(action: String, type_id: int, stable_id: String, sector_id: String, building_name: String) -> void:
 		on_building_jump_requested(host, action, type_id, stable_id, sector_id, building_name))

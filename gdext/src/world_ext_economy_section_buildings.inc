@@ -139,14 +139,15 @@ Dictionary DCWorldExt::consume_building_visual_dirty_cells() {
 
 Dictionary DCWorldExt::get_treasury_construction_quotes(
         int64_t country_handle, int cell_idx,
-        const PackedInt32Array &type_ids) const {
+        const PackedInt32Array &type_ids, int64_t count) const {
     if (_economy_runtime == nullptr) return unavailable();
     NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
     ReadKey key = read_key(ReadQuery::TREASURY_CONSTRUCTION_QUOTES,
-                           {country_handle, cell_idx});
+                           {country_handle, cell_idx, count,
+                            static_cast<int64_t>(runtime->construction_quote_revision())});
     key.ints = type_ids;
     return committed_read(_runtime_host.get(), runtime, key, [&] {
-        return runtime->treasury_construction_quotes(country_handle, cell_idx, type_ids);
+        return runtime->treasury_construction_quotes(country_handle, cell_idx, type_ids, count);
     });
 }
 
@@ -162,7 +163,7 @@ Dictionary DCWorldExt::get_construction_command_receipts(
 
 Dictionary DCWorldExt::queue_treasury_sponsored_build(
         int64_t country_handle, int cell_idx, int type_id,
-        int64_t effective_day, int64_t sequence) {
+        int64_t effective_day, int64_t sequence, int64_t count) {
     if (_economy_runtime == nullptr) return unavailable();
     const bool worker_owned = _runtime_host != nullptr &&
         _runtime_host->economy_worker_owns_execution();
@@ -171,7 +172,7 @@ Dictionary DCWorldExt::queue_treasury_sponsored_build(
     if (worker_owned && !admission.accepted()) return unavailable();
     return economy_api::queue_treasury_sponsored_build(*runtime_from(_economy_runtime),
         country_handle, cell_idx, type_id, effective_day, sequence,
-        worker_owned);
+        worker_owned, false, count);
 }
 
 Dictionary DCWorldExt::queue_treasury_sponsored_demolish(

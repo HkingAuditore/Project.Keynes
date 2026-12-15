@@ -1,18 +1,7 @@
 extends DossierChart
 
-## 一行官营建筑：剪纸建筑贴图 + 名称（×座数）+ 效果 + 建材成本 + 右侧纸片键。
-##
-## 动作完全由视图模型判定（`primary_action` / `can_demolish`），这里只负责画和把
-## 点击抛回台账。两条通道必须物理分开：
-##   - 主键 `_primary`：语义恒定，只可能是「建造 / 升级 / 再建」，到顶档不会变成拆除。
-##   - 次级键 `_demolish`：默认不显形，悬停或获得焦点才出现，按下先进待确认态，
-##     第二次按下才真的发拆除命令。
-## 这样「右下角那个键」永远代表在这一格里增加建筑，破坏性操作不会和它共用落点。
-##
-## 文本三层：第一行建筑名 + 座数，第二行效果（青绿），第三行成本（黄铜色）或
-## 缺料因由（胭脂）。回执临时占用效果行 3.5 秒，不新建节点。
+## 军事台账显示设施与维护情况，拆除需要二次确认。
 
-signal action_pressed()
 signal demolish_pressed()
 signal preview_changed(show: bool, demolition: bool)
 
@@ -22,8 +11,6 @@ const NAME_SIZE := 15
 const EFFECT_SIZE := 12
 const META_SIZE := 11
 const COST_SIZE := 11
-## 两个键共用同一套纸片尺寸：尺寸一致、只在墨色与层级上区分，才算同一套键体系。
-const ACTION_WIDTH := 56.0
 const ACTION_HEIGHT := 26.0
 const DEMOLISH_WIDTH := 56.0
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
@@ -31,7 +18,7 @@ const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const NOTICE_SECONDS := 3.5
 ## 拆除待确认态存活时间：超时就自动取消，避免「我以为已经取消了」的误确认。
 const CONFIRM_SECONDS := 3.0
-## 建造成功后的纸片贴落动效时长（需求上限 260 ms）。
+## 拆除确认动效时长。
 const STAMP_SECONDS := 0.24
 ## 数值变更的墨迹下划线淡出时长。
 const INK_SECONDS := 0.4
@@ -39,7 +26,6 @@ const INK_SECONDS := 0.4
 
 var _entry: Dictionary = {}
 var _cell := -1
-var _primary: Button
 var _demolish: Button
 var _busy := false
 var _notice := ""
@@ -48,9 +34,7 @@ var _notice_until_msec := 0
 var _confirm_until_msec := 0
 ## 悬停/焦点：次级键只在「玩家已经指着这一行」时出现。
 var _hovered := false
-## 文本区可用宽度，由 `_sync_layout()` 统一算出：右侧要给两个键让位，
-## 悬停时次级键从左边挤进来，不能让成本文字钻到键底下。
-## 名字不能叫 `_text_width`：基类 `DossierChart` 已有同名测量方法。
+## 悬停前就预留拆除键的位置，避免文本跳动。
 var _text_room := 0.0
 var _stamp := 1.0
 var _stamp_tween: Tween
@@ -68,8 +52,6 @@ func _init() -> void:
 	super()
 	custom_minimum_size = Vector2(0.0, ROW_HEIGHT)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_primary = _make_chip(ACTION_WIDTH)
-	_primary.pressed.connect(_on_primary_pressed)
 	_demolish = _make_chip(DEMOLISH_WIDTH)
 	_demolish.visible = false
 	_demolish.pressed.connect(_on_demolish_pressed)
@@ -115,7 +97,6 @@ func preview_data(demolition: bool) -> Dictionary:
 
 
 func _ready() -> void:
-	add_child(_primary)
 	add_child(_demolish)
 	mouse_entered.connect(_on_pointer_changed.bind(true))
 	mouse_exited.connect(_on_pointer_changed.bind(false))
@@ -135,7 +116,7 @@ func set_data(entry: Dictionary, cell: int = -1) -> void:
 		_cancel_confirm()
 		_notice = ""
 	_cell = cell
-	_entry = entry
+	_entry = entry.get("management", entry)
 	_busy = false
 	_note_value_change()
 	_sync_action()
@@ -192,11 +173,6 @@ func entry() -> Dictionary:
 	return _entry
 
 
-## 主键（建造 / 升级 / 再建）。测试与台账都通过它触发正向动作。
-func action_button() -> Button:
-	return _primary
-
-
 ## 次级拆除键。默认不可见，只有悬停/焦点时显形。
 func demolish_button() -> Button:
 	return _demolish
@@ -243,54 +219,39 @@ func _on_focus_entered() -> void:
 
 
 func _on_focus_exited() -> void:
-	# 焦点移到同一行的另一个键时不收起，否则键盘用户会看到键在眼前消失。
-	if _primary.has_focus() or _demolish.has_focus() or get_global_rect().has_point(get_global_mouse_position()):
+	# 指针或键盘焦点仍在行内时保留拆除键。
+	if _demolish.has_focus() or get_global_rect().has_point(get_global_mouse_position()):
 		return
 	_set_hovered(false)
 	queue_redraw()
 
 
 func _sync_layout() -> void:
-	if _primary == null or _demolish == null:
+	if _demolish == null:
 		return
 	# 4096 这种极小尺寸只出现在容器还没排版时：此时用宽度算位置会把键推到容器外，
 	# 让溢出断言抓到假阳性。等真实尺寸落地后再排。
 	var row_width := size.x
 	if row_width <= 0.0:
 		return
-	_primary.size = Vector2(ACTION_WIDTH, ACTION_HEIGHT)
-	_primary.position = Vector2(maxf(0.0, row_width - ACTION_WIDTH),
-		(size.y - ACTION_HEIGHT) * 0.5)
-	# 拆除键贴在主键左侧：破坏性操作永远是「次要的那一个」。
 	_demolish.size = Vector2(DEMOLISH_WIDTH, ACTION_HEIGHT)
 	_demolish.position = Vector2(
-		maxf(0.0, row_width - ACTION_WIDTH - DEMOLISH_WIDTH - 4.0),
+		maxf(0.0, row_width - DEMOLISH_WIDTH),
 		(size.y - ACTION_HEIGHT) * 0.5)
-	# 文本区始终扣掉两个键的位置（+ 8px 间隔）：次级键显形时文字不动、不被压住。
+	# 文本区始终扣掉拆除键的位置（+ 8px 间隔）：次级键显形时文字不动、不被压住。
 	var text_x := ICON_SIZE + 8.0
 	_text_room = maxf(0.0,
-		row_width - text_x - (ACTION_WIDTH + DEMOLISH_WIDTH + 4.0 + 8.0))
+		row_width - text_x - DEMOLISH_WIDTH - 8.0)
 	queue_redraw()
 
 
-## 文本区可用宽度（扣掉两个纸片键的占位）。424px 页宽下成本段仍有它的位置，
-## 就说明成本与双键确实共存，而不是靠隐藏按钮换来的。
 func text_room() -> float:
 	return _text_room
 
 
 func _sync_action() -> void:
-	if _primary == null or _demolish == null:
+	if _demolish == null:
 		return
-	var primary := String(_entry.get("primary_action", "none"))
-	var blocked := not String(_entry.get("cost_reason", "")).is_empty()
-	_primary.visible = primary != "none"
-	_primary.disabled = _busy or blocked
-	_primary.text = String(_entry.get("action_label", ""))
-	if _primary.visible:
-		_primary.focus_mode = Control.FOCUS_ALL
-	else:
-		_primary.focus_mode = Control.FOCUS_NONE
 	# 次级键：桌面端在「有建筑可拆 + 悬停/焦点」时出现；触控端常显以便手指拆除。
 	var demo_ok := bool(_entry.get("can_demolish", false))
 	_demolish.visible = demo_ok and (_hovered or _confirm_until_msec > 0 or TouchUI.is_touch())
@@ -301,14 +262,6 @@ func _sync_action() -> void:
 	if not demo_ok:
 		_cancel_confirm()
 	queue_redraw()
-
-
-func _on_primary_pressed() -> void:
-	if _primary.disabled or not _primary.visible:
-		return
-	_cancel_confirm()
-	# 主键永远只做正向的事：建造 / 升级 / 再建。
-	action_pressed.emit()
 
 
 func _on_demolish_pressed() -> void:
@@ -400,10 +353,10 @@ func _draw() -> void:
 			origin + Vector2(0.0, (size.y - ICON_SIZE) * 0.5),
 			Vector2(ICON_SIZE, ICON_SIZE)))
 	var text_x := ICON_SIZE + 8.0 + shake_x
-	# 文本区宽度只在 `_sync_layout()` 里算一次（已扣掉主键 + 次级键的占位）。
+	# 文本区宽度只在 `_sync_layout()` 里算一次（已扣掉拆除键的占位）。
 	# 这里若再自己推一遍，悬停时次级键显形就会压住成本文字。
 	var text_width := _text_room if _text_room > 0.0 \
-		else maxf(40.0, w - text_x - ACTION_WIDTH - 8.0)
+		else maxf(40.0, w - text_x - DEMOLISH_WIDTH - 8.0)
 	var name := String(_entry.get("name", ""))
 	# 建筑名与部队番号用同一套无衬线粗体：显示字体的宋体在 15px 会缺字（戍/砌/馆 变方框）。
 	var fitted := _fit_text(name, NAME_SIZE, text_width)

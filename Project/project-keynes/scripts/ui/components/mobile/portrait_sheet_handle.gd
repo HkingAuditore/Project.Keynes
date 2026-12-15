@@ -11,6 +11,7 @@ signal detent_toggle_requested()
 @onready var _detent_button: Button = %DetentButton
 
 var _dragging := false
+var _touch_index := -1
 var _start_y := 0.0
 var _last_y := 0.0
 
@@ -41,6 +42,27 @@ func set_detent_label(detent_id: StringName) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed and _touch_index == -1:
+			_touch_index = st.index
+			_dragging = true
+			_start_y = st.position.y
+			_last_y = st.position.y
+			accept_event()
+		elif not st.pressed and st.index == _touch_index:
+			_touch_index = -1
+			_finish_drag(st.position.y)
+			accept_event()
+		return
+	if event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if _dragging and sd.index == _touch_index:
+			_step_drag(sd.position.y)
+			accept_event()
+		return
+	if _touch_index != -1:
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index != MOUSE_BUTTON_LEFT:
@@ -51,17 +73,25 @@ func _gui_input(event: InputEvent) -> void:
 			_last_y = mb.global_position.y
 			accept_event()
 		elif _dragging:
-			_dragging = false
-			var total_dy := mb.global_position.y - _start_y
-			if absf(total_dy) < 10.0:
-				detent_toggle_requested.emit()
-			else:
-				drag_finished.emit(total_dy)
+			_finish_drag(mb.global_position.y)
 			accept_event()
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
-		var dy := mm.global_position.y - _last_y
-		_last_y = mm.global_position.y
-		if absf(dy) > 0.01:
-			drag_delta.emit(dy)
+		_step_drag(mm.global_position.y)
 		accept_event()
+
+
+func _step_drag(current_y: float) -> void:
+	var dy := current_y - _last_y
+	_last_y = current_y
+	if absf(dy) > 0.01:
+		drag_delta.emit(dy)
+
+
+func _finish_drag(end_y: float) -> void:
+	_dragging = false
+	var total_dy := end_y - _start_y
+	if absf(total_dy) < 10.0:
+		detent_toggle_requested.emit()
+	else:
+		drag_finished.emit(total_dy)

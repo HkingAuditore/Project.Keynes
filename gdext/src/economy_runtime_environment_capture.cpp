@@ -361,7 +361,13 @@ bool NativeEconomyRuntime::capture_building_context(
     _building_vegetation.resize(count);
     _building_is_water.resize(count);
     _building_has_river.resize(count);
-    _building_neighbors.assign(static_cast<size_t>(count) * 6, -1);
+    const size_t neighbor_count = static_cast<size_t>(count) * 6;
+    const bool replace_neighbors = _building_neighbors.size() != neighbor_count ||
+        !neighbor_indices || !std::equal(_building_neighbors.begin(), _building_neighbors.end(), neighbor_indices);
+    if (replace_neighbors) {
+        _building_neighbors.assign(neighbor_count, -1);
+        _neighbor_dominant_goods_scratch.clear();
+    }
     for (int32_t cell = 0; cell < count; ++cell) {
         _building_elevation_q16[cell] = elevation != nullptr ? quantize_q16(elevation[cell]) : 0;
         _building_terrain[cell] = terrain != nullptr ? terrain[cell] : 0;
@@ -369,7 +375,7 @@ bool NativeEconomyRuntime::capture_building_context(
         _building_vegetation[cell] = vegetation != nullptr ? vegetation[cell] : 0;
         _building_is_water[cell] = is_water != nullptr ? is_water[cell] : 0;
         _building_has_river[cell] = has_river != nullptr ? has_river[cell] : 0;
-        if (neighbor_indices != nullptr) {
+        if (replace_neighbors && neighbor_indices != nullptr) {
             for (int32_t direction = 0; direction < 6; ++direction) {
                 const int32_t neighbor = neighbor_indices[cell * 6 + direction];
                 _building_neighbors[static_cast<size_t>(cell) * 6 + direction] =

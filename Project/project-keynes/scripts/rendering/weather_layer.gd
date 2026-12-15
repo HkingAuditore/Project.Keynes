@@ -17,6 +17,7 @@ const WeatherLayerState = preload("res://scripts/rendering/weather_layer_state.g
 const WeatherLayerParticlesScript = preload("res://scripts/rendering/weather_layer_particles.gd")
 const WeatherCellCurtains = preload("res://scripts/rendering/weather_cell_curtains.gd")
 const WeatherRenderTarget = preload("res://scripts/rendering/weather_render_target.gd")
+const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
 const DEFAULT_CLOUD_MATERIAL_PROFILE = preload("res://data/visual/cloud_material_default.tres")
 
 signal visual_fronts_changed(fronts: Array)
@@ -35,7 +36,7 @@ const MAX_WEATHER_FRONTS := 16
 const PK_WEB_ENABLE_WEATHER_SHADERS := true
 ## weather_overlay.gdshader 的 web 裁剪变体宏。只在 OS.has_feature("web") 时 prepend，
 ## 桌面/移动端不受影响（宏未定义 → 走原来的桌面路径）。
-const WEB_WEATHER_MIN_DEFINE := "#define PK_WEB_WEATHER_MIN\n"
+const WEB_WEATHER_MIN_DEFINE := ShaderVariants.WEB_WEATHER_MIN_DEFINE
 const OVERLAY_SHADER_PATH := "res://shaders/weather_overlay.gdshader"
 const VALLEY_FOG_SETTING := "project_keynes/rendering/weather/valley_fog_enabled"
 
@@ -52,10 +53,10 @@ const VALLEY_FOG_SETTING := "project_keynes/rendering/weather/valley_fog_enabled
 
 ## 开关的项目设置键。命名照 `project_keynes/rendering/map_tiles/terrain_cell_field_enabled`
 ## 的惯例（`project_keynes/rendering/<子系>/<键>`），但**是另一个键** ⇒ 两个开关互不影响。
-const CELL_FIELD_SETTING := "project_keynes/rendering/map_tiles/weather_cell_field_enabled"
+const CELL_FIELD_SETTING := ShaderVariants.WEATHER_CELL_FIELD_SETTING
 ## PK_CELL_FIELD 的前缀片段：开 = 一个 define 行，关 = 空串。
 ## 关时必须**恰好**空串：关态编译产物要与加这套功能之前逐字节相同（回退保证）。
-const CELL_FIELD_DEFINE := "#define PK_CELL_FIELD\n"
+const CELL_FIELD_DEFINE := ShaderVariants.CELL_FIELD_DEFINE
 ## 迷雾带宽（gap 单位）等三个「迷雾门控参数」的**唯一真源在 FogOfWarLayer**。
 ##
 ## [O23 2026-11-18] 方案 §3.7 的硬要求：云的消失边界与迷雾薄纱边界必须是**同一条线**。
@@ -206,7 +207,7 @@ func _set(property: StringName, value: Variant) -> bool:
 
 
 static func cell_field_setting_enabled() -> bool:
-	return bool(ProjectSettings.get_setting(CELL_FIELD_SETTING, true))
+	return ShaderVariants.weather_cell_field_setting_enabled()
 
 
 ## [cell-field-overlays 2026-11-18 / O2] export 开关翻转后的重建入口。

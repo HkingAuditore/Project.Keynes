@@ -577,15 +577,7 @@ bool NativeEconomyRuntime::decode_restore_header(
     _investment_active_good_words.assign(
         (static_cast<size_t>(goods) + 63U) / 64U, 0);
     _investment_active_goods_scratch.clear();
-    _startup_demand_values.assign(
-        static_cast<size_t>(markets) * static_cast<size_t>(goods), 0);
-    _startup_demand_stamps.assign(
-        static_cast<size_t>(markets) * static_cast<size_t>(goods), 0);
-    _startup_demand_generation = 0;
-    _startup_demand_touched_keys.clear();
-    _startup_remote_lanes.clear();
-    _startup_remote_groups.clear();
-    _startup_inbound_lanes.clear();
+    begin_startup_demand_generation();
     _trade_active_keys.clear();
     _trade_active_key_present.assign(static_cast<size_t>(markets) * goods, 0);
     market_store().cell_to_market.assign(_cell_count.get(), -1);

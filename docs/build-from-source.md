@@ -201,12 +201,16 @@ scripts/Build-Web.cmd skip-native  :: 不重编 wasm，只预烘 + 重新导出�
 :: 1) 原生 wasm
 cd gdext
 scons platform=web arch=wasm32 threads=yes lto=none disable_exceptions=no -j16 target=template_release dev_build=no
+cd ..
 
 :: 2) 预烘加载目录（必须在导出之前，且必须是独立进程）
 "%GODOT_BIN%" --headless --path Project\project-keynes --script res://tools/prebake_loading_catalogs.gd
 
 :: 3) 导出
-"%GODOT_BIN%" --headless --path Project\project-keynes --export-release Web WebBuild\ProjectKeynes.html
+"%GODOT_BIN%" --headless --path Project\project-keynes --export-release Web "%CD%\WebBuild\ProjectKeynes.html"
+
+:: 4) 安装浏览器存档提交逻辑，debug 和 release 均在生成清单与压缩前执行
+python tools\patch_web_pack.py WebBuild\ProjectKeynes.js --save-sync-only
 ```
 
 第 2 步不能省、也不能拿到编辑器导出 hook 里做：编辑器进程里 GDScript 的 scripting

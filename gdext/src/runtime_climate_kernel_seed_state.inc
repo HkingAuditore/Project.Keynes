@@ -19,9 +19,10 @@
             g_diag_stage_line = nullptr; g_diag_stage_store = nullptr;
         }
     } diag_stage_trace{day, next};
+    const bool trace_climate = g_diag_stage_line != nullptr;
     // B8 P2：物理环流 prepass 的就绪状态。worker 用自己的 lane，只缺 profile 标量；
     // 未就绪时物理继续读生产 transport（不静默算错），这一行给出第一手证据。
-    {
+    if (trace_climate) {
         // 前 6 天都打：bake 的 knob base 可能在首日 capture 之后才建好，只打前两天
         // 会看不到 ready 从 0→1 的切换（实测踩过）。
         static std::atomic<int> s_physics_ready_reports_left{6};
@@ -56,7 +57,9 @@
     }
     // next 是可丢弃工作区。上次失败留下的无效值不能阻止从有效 current 重试。
     if (!next.validate_shape(next_error)) next.reset(current.cell_count);
-    copy_store_lanes(next, current, reuse_committed_history);
+    // Both idle and active plans overwrite the full physics blob before commit.
+    // Leave the spare buffer sized so serialization can write it directly.
+    copy_store_lanes(next, current, reuse_committed_history, false, PhysicsBlob::Overwrite);
     {
         const bool own_extras = input.climate_worker_authoritative &&
             current.committed_day >= 0;

@@ -333,7 +333,7 @@ bool economy_dispatch_mutate_stage(EconomySoAView &view,
         const auto probe_publish = std::chrono::steady_clock::now();
         finish_ok(result, input, runtime, stage);
         probe.set_work(static_cast<uint64_t>(work));
-        if (input.sample_day % 100 == 0 && !input.stage_hashes_enabled) {
+        if (input.sample_day % 100 == 0 && !input.stage_hashes_enabled && EconomyCostProbe::verbose()) {
             std::fprintf(stderr, "[economy-aggregate-cost] day=%lld publish_ms=%.3f native_hash_ms=%.3f\n",
                 static_cast<long long>(input.sample_day),
                 std::chrono::duration<double, std::milli>(probe_publish - probe_begin).count(),

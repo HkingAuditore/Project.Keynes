@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 #include <string_view>
 #include <utility>
 
@@ -124,6 +125,18 @@ struct RuntimeWorldEnvironment::State {
     PackedByteArray water_lut, volcanoes;
     std::array<Slot, SEASON_COLUMN_COUNT> columns;
     std::shared_ptr<RuntimeEnvironmentSnapshot> prepared;
+    // Readers can outlive a world. Only the last release returns the storage,
+    // and the slot itself lives until every outstanding frame has retired.
+    struct FrameSlot {
+        std::mutex mutex;
+        std::unique_ptr<RuntimeEnvironmentSnapshot> spare;
+
+        void exchange(std::unique_ptr<RuntimeEnvironmentSnapshot> &frame) {
+            std::lock_guard<std::mutex> lock(mutex);
+            spare.swap(frame);
+        }
+    };
+    std::shared_ptr<FrameSlot> slot = std::make_shared<FrameSlot>();
     std::shared_ptr<const RuntimeSeasonView> season, previous_season;
     RuntimeClimateCalendar calendar_committed, calendar_prepared;
     int days_per_year, period, albedo_stride, vegetation_stride, feedback_stride, convergence_stride;
@@ -226,7 +239,17 @@ std::shared_ptr<const RuntimeEnvironmentSnapshot> RuntimeWorldEnvironment::prepa
         bool annual_report, const char *&error) {
     auto &state = *_state;
     if (state.prepared && state.prepared->day == day) return state.prepared;
-    auto frame = std::make_shared<RuntimeEnvironmentSnapshot>(state.opening);
+    // Reset every lane outside the lock, including optional inputs. Each day
+    // gets a new shared ownership lifetime even when its buffers are reused.
+    std::unique_ptr<RuntimeEnvironmentSnapshot> storage;
+    state.slot->exchange(storage);
+    if (storage) *storage = state.opening;
+    else storage = std::make_unique<RuntimeEnvironmentSnapshot>(state.opening);
+    std::shared_ptr<RuntimeEnvironmentSnapshot> frame(storage.release(),
+        [slot = state.slot](RuntimeEnvironmentSnapshot *value) {
+            std::unique_ptr<RuntimeEnvironmentSnapshot> retired(value);
+            slot->exchange(retired);
+        });
     auto &next = *frame;
     const auto &current = climate.store();
     const auto &extra = climate.continuation();

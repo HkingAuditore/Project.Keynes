@@ -217,6 +217,10 @@ class PerfSampler extends RendererSceneServices.PerfSampler:
 var _trade_visual_layer: TradeActivityLayer = null
 var _building_visual_layer: BuildingVisualLayer = null
 
+## The Web player scene owns the loading frame. Standalone renderers and previews
+## still create their layers synchronously when added to the tree.
+var defer_scene_setup := false
+
 
 func get_last_detail_drain_ms() -> float: return RendererSceneServices.get_last_detail_drain_ms(self)
 
@@ -232,7 +236,19 @@ func _init() -> void:
 	terrain_cell_field_enabled = cell_field_setting_enabled()
 
 func _ready() -> void:
+	if defer_scene_setup:
+		set_process(false)
+		return
 	RendererSceneServices._ready(self)
+
+func finish_deferred_setup(frames) -> void:
+	if not defer_scene_setup:
+		return
+	await frames.next_frame()
+	if frames.canceled or not is_inside_tree() or is_queued_for_deletion():
+		return
+	defer_scene_setup = false
+	await RendererSceneServices._ready(self, frames)
 
 func _web_weather_layer_draw_allowed() -> bool: return RendererShaderWater._web_weather_layer_draw_allowed(self)
 

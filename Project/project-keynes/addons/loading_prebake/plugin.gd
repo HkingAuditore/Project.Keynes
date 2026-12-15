@@ -35,6 +35,12 @@ class CatalogExport extends EditorExportPlugin:
 		# 同一编辑器会话可能连续导多个平台；上一次的注入清单不能带到这一次，
 		# 否则本次 add_file() 提前 return 时 skip() 会把正常资源也删掉。
 		_injected.clear()
+		if _features.has("web"):
+			var planner = load("res://tools/web_scene_prefetch.gd").new()
+			for scene in ["res://scenes/player_game.tscn", "res://scenes/ui/annual_report_workspace.tscn"]:
+				var plan: PackedStringArray = planner.prefetch_plan(scene)
+				add_file(scene + ".prefetch", "\n".join(plan).to_utf8_buffer(), false)
+				print("[loading] Web script prefetch %s: %d" % [scene, plan.size()])
 		var baker = load(BAKE_SCRIPT)
 		if baker == null:
 			push_error("[loading-catalog] 无法加载 %s，导出将没有预烘快照。请检查脚本是否被改名/删除。" % BAKE_SCRIPT)

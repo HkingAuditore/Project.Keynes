@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 import unittest
 from tempfile import TemporaryDirectory
 import struct
@@ -6,6 +7,54 @@ from tools import web_world_pack as pack
 
 
 class WorldPackTests(unittest.TestCase):
+    def test_terrain_pack_is_independent_and_optional_offline(self):
+        header = struct.pack('<4s5IQQ', b'GDPC', 3, 4, 6, 2, 2, 112, 0).ljust(112, b'\0')
+        materials = {f'assets/textures/loading_prebaked_v1/material_1024_{i}.res': bytes([i])
+                     for i in range(4)}
+        world = {'assets/textures/loading_prebaked_v1/noise_rgba.res': b'noise'}
+        boot = {'project.binary': b'settings', 'scripts/game/web_world_pack.gdc': b'code'}
+        worker = b'''const CACHE_VERSION = '1797301793|30241841';
+const CACHED_FILES = ["ProjectKeynes.html"];
+const CACHEABLE_FILES = ["ProjectKeynes.pck","other"];
+const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
+if (isCacheable) { cache.put(event.request, response.clone()); }
+const isCacheable = FULL_CACHE.some((v) => v === local);
+let cached = await cache.match(event.request);
+const fullCache = await Promise.all(FULL_CACHE.map((name) => cache.match(name)));'''
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            def export(materials):
+                old = pack.write(folder / pack.MAIN, header, {**boot, **world, **materials})
+                (folder / pack.HTML).write_bytes(b'"ProjectKeynes.pck":' + str(len(old)).encode() + b'}')
+                (folder / pack.WORKER).write_bytes(worker)
+                pack.split(folder)
+
+            export(materials)
+            terrain = folder / 'terrain_materials.pck'
+            self.assertEqual(pack.unpack(terrain)[1], materials)
+            self.assertEqual(pack.unpack(folder / pack.WORLD)[1], world)
+            world_hash = hashlib.sha256((folder / pack.WORLD).read_bytes()).hexdigest().encode()
+            terrain_hash = hashlib.sha256(terrain.read_bytes()).hexdigest().encode()
+            self.assertEqual(pack.unpack(folder / pack.MAIN)[1], {
+                **boot, 'world_visuals.sha256': world_hash, 'terrain_materials.sha256': terrain_hash})
+            sw = (folder / pack.WORKER).read_bytes()
+            self.assertIn(b'world_visuals.pck?v=' + world_hash, sw)
+            self.assertNotIn(b'terrain_materials.pck', sw.split(b'const FULL_CACHE')[0])
+            self.assertIn(b'terrain_materials.pck?v=' + terrain_hash, sw)
+            self.assertIn(b'Promise.all(FULL_CACHE.map(', sw)
+            self.assertIn(b"event.request.cache === 'reload' ? null : await cache.match(event.request)", sw)
+            self.assertIn(b'if (isCacheable && response.ok)', sw)
+            self.assertNotIn(b'&retry=', (Path(pack.__file__).parents[1] /
+                'Project/project-keynes/scripts/game/web_world_pack.gd').read_bytes())
+            materials['assets/textures/loading_prebaked_v1/material_1024_2.res'] = b'new'
+            export(materials)
+            upgraded = (folder / pack.WORKER).read_bytes()
+            self.assertNotEqual(sw.splitlines()[0], upgraded.splitlines()[0])
+            self.assertNotIn(terrain_hash, upgraded)
+            materials.pop('assets/textures/loading_prebaked_v1/material_1024_2.res')
+            with self.assertRaises(ValueError):
+                export(materials)
+
     def test_only_world_art(self):
         self.assertTrue(pack.visual('assets/ui/annual_chronicle/stone.cutout.webp'))
         self.assertTrue(pack.visual('assets/textures/loading_prebaked_v1/material_1024_2.res'))
@@ -49,15 +98,20 @@ class WorldPackTests(unittest.TestCase):
         updated, sw = pack.shell(html, worker, 100, b'abc', 'e' * 64)
         self.assertIn(b'"ProjectKeynes.pck":3', updated)
         self.assertIn(b'world_visuals.pck?v=' + b'e' * 64, sw)
+        with self.assertRaises(ValueError):
+            pack.shell(html, worker, 100, b'abc', 'e' * 64, 'f' * 64)
         for h, w in [(html * 2, worker), (html, worker * 2), (html, b''),
                      (html.replace(b'100', b'1000'), worker), (html, worker.replace(b'1797301793|30241841', b'other'))]:
             with self.assertRaises(ValueError):
                 pack.shell(h, w, 100, b'abc', 'e' * 64)
 
     def test_malformed_and_pre_split_rejected(self):
-        for name in ('../escape', 'res://wrong', 'scripts//x', 'a\\b', 'world_visuals.sha256'):
+        for name in ('../escape', 'res://wrong', 'scripts//x', 'a\\b', 'world_visuals.sha256',
+                     'terrain_materials.sha256'):
             with self.assertRaises(ValueError):
-                pack.partition({name: b'x'}, {})
+                pack.partition({name: b'x', 'project.binary': b'project',
+                                'scripts/game/web_world_pack.gdc': b'code',
+                                'assets/textures/loading_prebaked_v1/noise_rgba.res': b'world'}, {})
         with self.assertRaises(ValueError):
             pack.partition({'project.binary': b'x'}, {})
 

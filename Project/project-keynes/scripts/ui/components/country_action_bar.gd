@@ -5,9 +5,12 @@ class_name CountryActionBar
 signal section_selected(section_id: String)
 
 const BAR_HEIGHT := 86.0
+const PORTRAIT_BAR_HEIGHT := 54.0
 const BUTTON_SIZE := Vector2(72.0, 66.0)
+const PORTRAIT_BUTTON_SIZE := Vector2(58.0, 44.0)
 const COMPACT_BUTTON_WIDTH := 62.0
 const ICON_SIZE := 42
+const PORTRAIT_ICON_SIZE := 24
 const SECTIONS := [
 	{"id": "technology", "label": "科技", "icon": &"hud.country.technology", "available": true},
 	{"id": "politics", "label": "政务", "icon": &"hud.country.ideology", "available": true},
@@ -18,6 +21,7 @@ const SECTIONS := [
 
 var _buttons: Dictionary = {}
 var _active_section := ""
+var _portrait_compact := false
 
 
 func _ready() -> void:
@@ -117,23 +121,41 @@ func _sync_button_visual(section_id: String, hovered: bool) -> void:
 
 
 func bar_height() -> float:
-	return BAR_HEIGHT
+	return PORTRAIT_BAR_HEIGHT if _portrait_compact else BAR_HEIGHT
 
 
-## 触摸端命中区：66 设计像素本来就 ≥44dp，这里只保证不会被更小的主题覆盖回去。
-## 由 GameUIManager 在移动端尺寸变化时调用；桌面/Web 不调用。
-func apply_touch_metrics(min_height: float) -> void:
+## 触摸端命中区：底栏按钮本身已足够可点，不再盲目把竖屏紧凑底栏撑回 86px。
+func apply_touch_metrics(_min_height: float) -> void:
+	pass
+
+
+func set_portrait_compact(enabled: bool) -> void:
+	if _portrait_compact == enabled:
+		return
+	_portrait_compact = enabled
+	custom_minimum_size.y = bar_height()
+	var row := get_node_or_null("Sections") as HBoxContainer
+	if row != null:
+		row.add_theme_constant_override(&"separation", 4 if enabled else 6)
+	var icon_px := PORTRAIT_ICON_SIZE if enabled else ICON_SIZE
 	for id in _buttons:
 		var button := _buttons[id] as Button
-		if button != null:
-			button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, min_height)
+		if button == null:
+			continue
+		var icon := button.get_node_or_null("Column/Icon") as TextureRect
+		if icon != null:
+			icon.custom_minimum_size = Vector2(icon_px, icon_px)
+		var caption := button.get_node_or_null("Column/Caption") as Label
+		if caption != null:
+			caption.add_theme_font_size_override(&"font_size", 11 if enabled else 12)
 
 
 func set_compact(compact: bool) -> void:
+	var btn_h := PORTRAIT_BUTTON_SIZE.y if _portrait_compact else BUTTON_SIZE.y
+	var btn_w := (PORTRAIT_BUTTON_SIZE.x if compact else 64.0) if _portrait_compact \
+		else (COMPACT_BUTTON_WIDTH if compact else BUTTON_SIZE.x)
 	for id in _buttons:
 		var button := _buttons[id] as Button
-		if button != null:
-			button.custom_minimum_size = Vector2(
-				COMPACT_BUTTON_WIDTH if compact else BUTTON_SIZE.x,
-				BUTTON_SIZE.y
-			)
+		if button == null:
+			continue
+		button.custom_minimum_size = Vector2(btn_w, btn_h)

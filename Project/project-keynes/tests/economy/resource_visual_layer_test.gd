@@ -155,10 +155,14 @@ func run() -> void:
 		layer.quality() == 2 and layer.profile.instance_cap(layer.quality(), true)
 			== layer.profile.mobile_instance_caps[2])
 	layer.profile.mobile_instance_caps = PackedInt32Array([2, 2, 2])
+	# Finish the initial observation sweep before asking for a resident chunk.
+	# Keep the synthetic resource visible after the sweep reads the map.
+	layer._observe_until(Time.get_ticks_usec() + 10000)
+	observations.rows[0] = {"bands": test_bands, "climate": Color(0.6, 0.6, 0, 1)}
 	for frame in 40:
 		layer._build_until(Time.get_ticks_usec() + 10000)
 		layer.drain_one_upload()
-	_expect("hard global instance cap", int(layer.diagnostics().instances) <= 2)
+	_expect("hard global instance cap", int(layer.diagnostics().instances) in [1, 2])
 	var below_canopy := true
 	for families_row in layer._resident.values():
 		for node in families_row.values():
@@ -189,12 +193,22 @@ func run() -> void:
 	layer.set_filter("")
 	layer._lens_amount = 0.0
 	layer.prepare_frame(0.0, Vector3.UP, {})
-	layer.set_camera_view(world.world_bounds, world.world_bounds.get_center(), 0.1)
+	var current_chunks := layer._active.duplicate()
+	var current_cells := layer._near_cells.duplicate()
+	layer.set_camera_zoom(0.1)
+	_expect("zoom keeps the last view until the camera publishes the new bounds",
+		layer._active == current_chunks and layer._near_cells == current_cells and layer._camera == world.world_bounds)
 	var far_hidden := true
 	for families_row in layer._resident.values():
 		for node in families_row.values():
 			far_hidden = far_hidden and not node.visible
 	_expect("subpixel overview submits no visible detail batches", far_hidden)
+	layer.set_camera_zoom(3.0)
+	var near_visible := false
+	for families_row in layer._resident.values():
+		for node in families_row.values():
+			near_visible = near_visible or node.visible
+	_expect("zoom alone can restore detail visibility", near_visible)
 	layer.set_camera_view(Rect2(100000, 100000, 100, 100), Vector2(100000, 100000), 1.0)
 	_expect("offscreen chunks are evicted", int(layer.diagnostics().instances) == 0)
 	intel.restore_pkfg(old)

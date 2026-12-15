@@ -19,7 +19,7 @@ namespace pk {
 // pthreads, NativeParallelExecutor stays serial so tiny daily ticks never pay
 // worker wake-up latency, while multi-hundred-millisecond map-bake passes
 // running on LoadingQueue's background worker thread safely fan out disjoint
-// row slices across up to 5 cores (4 helpers + caller) with bit-exact output.
+// row slices across the loading coordinator and two helpers with bit-exact output.
 template <typename F>
 inline void parallel_for_bake_rows(const char *label,
                                    int n,
@@ -38,7 +38,11 @@ inline void parallel_for_bake_rows(const char *label,
         return;
     }
     const int hw = std::max(1, int(std::thread::hardware_concurrency()));
-    const int max_workers = std::min(n_tasks, std::min(5, std::max(1, hw - 1)));
+    // Emscripten recycles a joined pthread on the browser event loop. During a
+    // tile bake several consecutive passes can still own JS workers. Six of the
+    // twelve prestarted workers already serve Godot, audio and the coordinator.
+    constexpr int max_helpers = 2;
+    const int max_workers = std::min({n_tasks, 1 + max_helpers, std::max(1, hw - 1)});
     if (max_workers <= 1) {
         parallel_for_range(label, n, n_tasks_hint, seq_threshold, std::forward<F>(run_range));
         return;

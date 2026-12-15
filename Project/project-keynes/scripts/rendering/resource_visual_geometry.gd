@@ -1,6 +1,7 @@
 extends RefCounted
 
 ## Resource placement, resumable chunk construction and GPU publication.
+const ObservationQueue = preload("res://scripts/rendering/resource_visual_work_queue.gd")
 const FogDrawBounds = preload("res://scripts/rendering/fog_draw_bounds.gd")
 const NativeSlice = preload("res://scripts/rendering/resource_visual_native_slice.gd")
 const Plan = preload("res://scripts/rendering/resource_instance_plan.gd")
@@ -599,13 +600,70 @@ static func _install_upload(host, task: Dictionary) -> bool:
 	host._stats.uploads = int(host._stats.uploads) + 1
 	return true
 
+static func select_camera_chunks(host, rect: Rect2, center: Vector2) -> void:
+	var hex: float = host._hex
+	var grown := rect.grow(hex * 2.0)
+	var size := Vector2(hex * 16.0 * sqrt(3.0), hex * 24.0)
+	var period: float = host._world.wrap_period_x if host._world != null else 0.0
+	var chunks: Dictionary = host._chunks
+	var distances := {}
+	for wrap in [-1, 0, 1]:
+		if wrap != 0 and period <= 0.0:
+			continue
+		var local := Rect2(grown.position - Vector2(float(wrap) * period, 0), grown.size)
+		var start := Vector2i(floori(local.position.x / size.x), floori(local.position.y / size.y))
+		var end := Vector2i(floori(local.end.x / size.x), floori(local.end.y / size.y))
+		for y in range(start.y, end.y + 1):
+			for x in range(start.x, end.x + 1):
+				var key := Vector2i(x, y)
+				if not chunks.has(key) or distances.has(key):
+					continue
+				var offset := (Vector2(key) + Vector2(0.5, 0.5)) * size - center
+				if period > 0.0:
+					offset.x = wrapf(offset.x, -period * 0.5, period * 0.5)
+				distances[key] = offset.length_squared()
+	var ordered := distances.keys()
+	ordered.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return distances[a] < distances[b])
+	var profile: ResourceVisualProfile = host.profile
+	var cap := int(profile.resident_chunks_mobile if host._mobile_tier >= 0 else profile.resident_chunks_desktop)
+	var active := {}
+	var resident: Dictionary = host._resident
+	for i in mini(cap, ordered.size()):
+		var key: Vector2i = ordered[i]
+		active[key] = true
+		if not resident.has(key):
+			host._dirty[key] = true
+	var near_cells: Array[int] = host._near_cells
+	var changed: bool = active != host._active
+	host._active = active
+	if changed or near_cells.is_empty():
+		host._build_round.clear()
+		near_cells.clear()
+		for key in active:
+			for cell in chunks[key]:
+				near_cells.append(int(cell))
+		# Prioritize entering the camera without restarting the global sweep.
+		if not near_cells.is_empty():
+			var unknown: PackedInt32Array = host._chunk_inputs.prepare_view(host._map, near_cells,
+				host._cell_chunk, host._intel.resource_observations.rows, host._fog)
+			if not unknown.is_empty():
+				host._observation_queue.request(ObservationQueue.ALL, unknown)
+	for key in resident.keys():
+		if not active.has(key):
+			host._evict(key)
+	for key in resident:
+		host._sync_wrap_visibility(key)
+
 static func _sync_wrap_visibility(host, key: Vector2i) -> void:
 	var size = Vector2(host._hex * 16.0 * sqrt(3.0), host._hex * 24.0)
 	var bounds = Rect2(Vector2(key) * size, size).grow(host._hex)
+	var detail: bool = host._detail_visible()
+	var visible: bool = detail and host._camera.intersects(bounds)
 	for node in host._resident[key].values():
-		node.visible = host._detail_visible() and host._camera.intersects(bounds)
+		node.visible = visible
 		for copy in node.get_meta("wraps", []):
-			copy.visible = host._detail_visible() and host._camera.intersects(Rect2(bounds.position + copy.position, bounds.size))
+			copy.visible = detail and host._camera.intersects(Rect2(bounds.position + copy.position, bounds.size))
 
 static func _detail_visible(host) -> bool:
 	if not host.profile.enabled:

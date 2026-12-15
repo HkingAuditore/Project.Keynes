@@ -94,6 +94,8 @@ void NativeEconomyRuntime::capture_completed_perf_snapshot() {
         _startup_demand_matched_review_cells;
     snapshot.startup_demand_buildings_started =
         _startup_demand_buildings_started;
+    // Local rows can grow during propagation after prepare_startup_demand().
+    _startup_demand_scratch_bytes = startup_demand_scratch_bytes();
     snapshot.startup_demand_scratch_bytes = _startup_demand_scratch_bytes;
     snapshot.approximation_decisions = _approximation_decisions;
     snapshot.approximation_exact_probes = _approximation_exact_probes;

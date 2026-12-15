@@ -240,6 +240,8 @@ try {
     & $py $bridgeTool $outDir $jsName
     if ($LASTEXITCODE -ne 0) { throw 'FMOD side-module JS bridge patch failed; the package would ship silent' }
     Write-Host '[web] FMOD JS bridge patched'
+    & $py (Join-Path $root 'tools\patch_web_pack.py') (Join-Path $outDir $jsName) --save-sync-only
+    if ($LASTEXITCODE -ne 0) { throw 'Web save bridge patch failed' }
 
     # P0 复核：era bank 一个都不能漏进包，漏了就是白背 ~90 MB。
     $pckPath = [IO.Path]::ChangeExtension($outPath, '.pck')

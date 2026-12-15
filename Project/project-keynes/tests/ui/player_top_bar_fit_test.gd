@@ -91,6 +91,15 @@ func _run() -> void:
 
 	await _check_status_plates()
 	await _check_portrait_two_rows()
+	var leaving := _mount(Vector2i(1600, 960))
+	leaving.update_time_state(0, 1, 1, false, 1.0)
+	await process_frame
+	var old_width := leaving._applied_block_width
+	var page := leaving.get_parent()
+	root.remove_child(page)
+	leaving.update_time_state(9999, 12, 31, true, 5.0)
+	_check("离树期间时钟信号不重排日历", is_equal_approx(leaving._applied_block_width, old_width))
+	page.free()
 
 	print("player_top_bar_fit_test: %s" % ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)
@@ -107,8 +116,8 @@ func _check_portrait_two_rows() -> void:
 		bar.set_country_status(1234560000.0, true, 67890, true)
 		await process_frame
 		await process_frame
-		_check("%s 竖屏顶栏自动切换双行模式且高度为 108px" % dimensions,
-			bar.is_two_row_mode() and is_equal_approx(bar.bar_height(), 108.0))
+		_check("%s 竖屏顶栏自动切换双行模式且高度为 86px" % dimensions,
+			bar.is_two_row_mode() and is_equal_approx(bar.bar_height(), 86.0))
 		_check("%s 竖屏顶栏日期与国库读数完整落在框内不裁字" % dimensions,
 			_fits_inside(bar) and not _clipped(bar) and _status_text_fits(bar))
 		var status_row := bar.get_node("%PortraitStatusRow") as Control

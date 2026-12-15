@@ -690,10 +690,7 @@ static func web_building_min_active() -> bool:
 
 static func compose_shader_code(source: Shader, tiled: bool,
 		cloud_shadow_direct: bool = false, shared_only: bool = false) -> String:
-	var code := BuildingVisualAssets.compose_shader_code(source, tiled, cloud_shadow_direct)
-	if shared_only and code.contains("PK_BUILDING_SHARED_ONLY"):
-		return "#define PK_BUILDING_SHARED_ONLY\n" + code
-	return code
+	return BuildingVisualAssets.compose_shader_code(source, tiled, cloud_shadow_direct, shared_only)
 
 
 func _set_shared_building_variant(bound: bool) -> void:

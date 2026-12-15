@@ -56,14 +56,15 @@ func sync(panel) -> void:
 	var portrait := bool(prof.get("portrait", false))
 	if panel._docked and panel.visible:
 		if portrait:
-			# 竖屏定位看图：上半屏留给实时地图高亮，下半屏保持国家卷宗可见可操作。
+			# 竖屏定位看图：上半屏 100% 留给实时地图（不再额外飘顶部胶囊与告警条重叠），
+			# 下半屏保持国家卷宗可见可操作，并在卷宗顶栏直接提供「恢复全屏」按钮。
 			var vp_h := float(prof.get("height", 1280.0))
+			_dismiss_dock_pill()
 			panel._center.visible = true
-			panel._center.offset_left = 8.0
-			panel._center.offset_right = -8.0
+			panel._center.offset_left = 4.0
+			panel._center.offset_right = -4.0
 			panel._center.offset_top = roundf(vp_h * 0.50)
-			panel._center.offset_bottom = -8.0
-			_show_dock_pill(panel)
+			panel._center.offset_bottom = -4.0
 		else:
 			panel._center.visible = false
 			_show_dock_pill(panel)
@@ -84,6 +85,7 @@ func sync(panel) -> void:
 		compact_close.visible = false
 	if _header != null:
 		_header.visible = true
+		_header.call("configure_actions", "恢复全屏" if (portrait and panel._docked) else "", true, "≡ 目录")
 		update_header(panel)
 
 
@@ -173,6 +175,9 @@ func _ensure_header(panel) -> void:
 	_header.call("configure_actions", "", true, "≡ 目录")
 	_header.back_requested.connect(func(_popped: Dictionary, _cur: Dictionary) -> void:
 		open_section_drawer(panel))
+	_header.secondary_pressed.connect(func() -> void:
+		if panel._docked:
+			panel.undock_from_player())
 	_header.close_pressed.connect(func() -> void: panel.close_from_player())
 	page_area.add_child(_header)
 	page_area.move_child(_header, 0)

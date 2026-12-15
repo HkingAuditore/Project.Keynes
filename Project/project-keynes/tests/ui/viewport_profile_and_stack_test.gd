@@ -9,6 +9,8 @@ const UIScreenStackScript = preload("res://scripts/ui/ui_screen_stack.gd")
 const TouchTapGuardScript = preload("res://scripts/ui/components/touch_tap_guard.gd")
 const PortraitBottomSheetScript = preload("res://scripts/ui/components/mobile/portrait_bottom_sheet.gd")
 const GameSettingsScript = preload("res://scripts/game/game_settings_service.gd")
+const PortraitDockScript = preload("res://scripts/ui/components/map_overlay_portrait_dock.gd")
+const MapOverlayToolbarScene = preload("res://scenes/ui/map_overlay_toolbar.tscn")
 const DrillHeaderScene = preload("res://scenes/ui/mobile/mobile_drill_header.tscn")
 const DrawerScene = preload("res://scenes/ui/mobile/mobile_directory_drawer.tscn")
 const WorkPillScene = preload("res://scenes/ui/mobile/map_work_mode_pill.tscn")
@@ -35,6 +37,7 @@ func _run() -> void:
 	_test_touch_tap_guard()
 	await _test_mobile_drill_stack()
 	await _test_mobile_directory_drawer()
+	await _test_map_overlay_portrait_dock_categories()
 	await _test_map_work_mode_pill()
 	await _test_ui_animation_container_guard()
 	print("viewport_profile_and_stack_test: %d failures" % _failures.size())
@@ -63,9 +66,10 @@ func _test_viewport_profile() -> void:
 		and bool(narrow_pc.hierarchical))
 
 	var wide_phone: Dictionary = ViewportProfileScript.from_size(Vector2(1600, 720), true, "auto")
-	_expect("1600x720 touch stays WIDE width tier but uses MOBILE_HIERARCHICAL",
+	_expect("1600x720 touch stays WIDE / DESKTOP_MULTI_PANE with compact_chrome=true",
 		wide_phone.width_tier == ViewportProfileScript.WidthTier.WIDE
-		and bool(wide_phone.is_touch) and bool(wide_phone.hierarchical))
+		and bool(wide_phone.is_touch) and not bool(wide_phone.hierarchical)
+		and bool(wide_phone.compact_chrome))
 
 	var force_hier: Dictionary = ViewportProfileScript.from_size(Vector2(1920, 1080), false, "hierarchical")
 	_expect("shell_pref=hierarchical forces hierarchical on 1080p desktop",
@@ -295,7 +299,70 @@ func _test_mobile_directory_drawer() -> void:
 	_expect("selecting enabled drawer item emits id and closes drawer",
 		picked == [&"economy"] and not bool(drawer.call("is_open")))
 
+	# >= 8 action items auto-switches to 2-column compact grid
+	var many_items: Array = [{"id": &"__hdr__", "label": "图层", "section_header": true}]
+	for idx in range(8):
+		many_items.append({"id": StringName("item_%d" % idx), "label": "项 %d" % idx})
+	var opened_grid := bool(drawer.call("open_items", "地图图层", many_items, &"item_0", "left"))
+	await process_frame
+	var grid_node := items_box.get_child(1) as GridContainer if items_box.get_child_count() >= 2 else null
+	_expect("drawer switches to 2-column grid for >= 8 items",
+		opened_grid and grid_node != null and grid_node.columns == 2 and grid_node.get_child_count() == 8)
+
 	drawer.queue_free()
+	await process_frame
+
+
+func _test_map_overlay_portrait_dock_categories() -> void:
+	var toolbar := MapOverlayToolbarScene.instantiate() as Control
+	root.add_child(toolbar)
+	await process_frame
+
+	var geo_items: Array = PortraitDockScript.build_drawer_items(toolbar, toolbar.Category.GEOGRAPHY)
+	var geo_cats: Dictionary = {}
+	var geo_actions := 0
+	for raw in geo_items:
+		var item := raw as Dictionary
+		if not bool(item.get("section_header", false)):
+			geo_actions += 1
+			geo_cats[int(item.get("category", -1))] = true
+	_expect("GEOGRAPHY drawer contains only GEOGRAPHY items (8 modes, no TAX)",
+		geo_actions == 8 and geo_cats.size() == 1 and geo_cats.has(toolbar.Category.GEOGRAPHY))
+
+	var tax_items: Array = PortraitDockScript.build_drawer_items(toolbar, toolbar.Category.TAX)
+	var tax_cats: Dictionary = {}
+	var tax_actions := 0
+	for raw in tax_items:
+		var item := raw as Dictionary
+		if not bool(item.get("section_header", false)):
+			tax_actions += 1
+			tax_cats[int(item.get("category", -1))] = true
+	_expect("TAX drawer contains only TAX items (6 modes, no GEOGRAPHY)",
+		tax_actions == 6 and tax_cats.size() == 1 and tax_cats.has(toolbar.Category.TAX))
+
+	var all_items: Array = PortraitDockScript.build_drawer_items(toolbar, toolbar.Category.NONE)
+	var all_cats: Dictionary = {}
+	var has_res_dir := false
+	var has_bio_dir := false
+	for raw in all_items:
+		var item := raw as Dictionary
+		var id := StringName(item.get("id", &""))
+		if id == &"__cat_res__":
+			has_res_dir = true
+		elif id == &"__cat_bio__":
+			has_bio_dir = true
+		elif not bool(item.get("section_header", false)):
+			all_cats[int(item.get("category", -1))] = true
+	_expect("NONE (portrait FAB) drawer includes directory entries + GEOGRAPHY + TAX",
+		has_res_dir and has_bio_dir
+		and all_cats.has(toolbar.Category.GEOGRAPHY)
+		and all_cats.has(toolbar.Category.TAX))
+
+	var bad_items: Array = PortraitDockScript.build_drawer_items(toolbar, -99)
+	_expect("REFUSE unknown overlay category without merging GEOGRAPHY/TAX",
+		bad_items.is_empty())
+
+	toolbar.queue_free()
 	await process_frame
 
 

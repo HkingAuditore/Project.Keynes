@@ -118,6 +118,54 @@ static func provider_digest(payload: Dictionary) -> String:
 	return context.finish().hex_encode()
 
 
+## Only frozen byte arrays cross the worker boundary. The coordinator keeps
+## _busy until the verified rename and, on Web, the final IDB transaction.
+func write_frozen_slot(tree: SceneTree, slot_id: String, header: Dictionary, sections: Dictionary,
+		provider_hash_payloads: Array, background: bool) -> Dictionary:
+	if not background:
+		var result := write_slot(slot_id, header, sections)
+		sections.clear()
+		return result
+	var completion: Array[Dictionary] = []
+	var task := WorkerThreadPool.add_task(write_slot_background.bind(slot_id, header, sections,
+		completion, provider_hash_payloads, true), false, "Write PKSV save")
+	if task < 0:
+		return _error("save_writer_failed", "无法启动后台存档写入。")
+	while not WorkerThreadPool.is_task_completed(task):
+		await tree.process_frame
+	var task_error := WorkerThreadPool.wait_for_task_completion(task)
+	sections.clear()
+	if task_error != OK or completion.is_empty():
+		return _error("save_writer_failed", "后台存档写入未完成。")
+	return completion[0]
+
+
+func begin_slot_change(slot_id: String, deleting: bool) -> Dictionary:
+	if not OS.has_feature("web"):
+		return {"ok": true}
+	if deleting and (slot_id not in SLOT_IDS or slot_id == "autosave"):
+		return _error("slot_invalid", "只能删除手动存档。")
+	var bridge := Engine.get_singleton("JavaScriptBridge")
+	var storage: Object = bridge.get_interface("__pkSaveSync") if bridge != null else null
+	if storage == null:
+		push_error("[save] Missing Web save bridge. Run patch_web_pack.py --save-sync-only on the Web export.")
+		return _error("save_bridge_missing", "当前网页版本缺少存档组件，请刷新后重试。")
+	var path := ProjectSettings.globalize_path(_slot_path(slot_id))
+	var ticket: Object = storage.begin(path, deleting)
+	if ticket == null:
+		return _error("save_persistence_failed", "浏览器未能打开存档，请检查存储权限和可用空间。")
+	return {"ok": true, "storage": storage, "ticket": ticket}
+
+
+static func commit_web_slot(tree: SceneTree, change: Dictionary, result: Dictionary) -> Dictionary:
+	var receipt: Object = change.storage.commit(change.ticket, result.ok)
+	while receipt != null and receipt.pending:
+		await tree.process_frame
+	if result.ok and (receipt == null or not receipt.ok):
+		return _error("save_persistence_failed", "浏览器未能写入存档，请检查存储权限和可用空间。")
+	return result
+
+
 ## WorkerThreadPool 入口：调用方先把全部 section 冻结为 PackedByteArray。
 ## completion 只由此任务写，调用方在 wait_for_task_completion 后读取。
 func write_slot_background(slot_id: String, header_fields: Dictionary,

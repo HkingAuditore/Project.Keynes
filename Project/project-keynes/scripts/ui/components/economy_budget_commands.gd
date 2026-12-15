@@ -69,7 +69,7 @@ static func _on_military_budget_committed(owner: EconomyWorkspace, total_bp: int
 	var message := String(result.get("message", result.get("reason", ""))).strip_edges()
 	var code := String(result.get("code", ""))
 	if code == "unsupported_command":
-		message = "请先在军事页建立军务机构"
+		message = "请先在建造面板建立军务机构"
 	elif code == "command_budget_channels_exceed_10000":
 		message = "三项通道份额之和超过 100%，请下调任一项"
 	elif code.is_empty() and message.is_empty():

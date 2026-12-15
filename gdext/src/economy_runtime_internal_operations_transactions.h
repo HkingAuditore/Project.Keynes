@@ -126,7 +126,10 @@
     void reserve_first_research_construction(int32_t cell);
     void prepare_startup_demand();
     void propagate_startup_demand_for_cell(int32_t cell);
+    void reset_local_startup_demand();
     void begin_startup_demand_generation();
+    int64_t &startup_demand_slot(int32_t cell, int32_t good_id);
+    int64_t startup_demand_scratch_bytes() const;
     void record_startup_demand(int32_t cell, int32_t good_id,
                                int64_t daily_quantity);
     int64_t startup_demand_for(int32_t cell, int32_t good_id) const;

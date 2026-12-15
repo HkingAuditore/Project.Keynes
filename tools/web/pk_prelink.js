@@ -17,12 +17,16 @@ let pkPrelinkPairs;
     } catch (_) { /* Missing or rejected hint. */ }
 })();
 
-async function pkPrelink(gl, hash) {
+async function pkPrelink(gl, hash, fragmentHash) {
     if (pkPrelinkPairs === null || hash !== 0xb367f261) return;
     const pairs = pkPrelinkPairs;
     pkPrelinkPairs = null;
     if (!pairs) return;
     const programs = [];
+    // Reviewed mobile and desktop land/water fragment fingerprints. Older or
+    // unrelated hints can still warm the driver without delaying a real draw.
+    const terrainHashes = new Set([0xfb36ad67, 0xd852b675, 0xb92d3637, 0x19c5bb2e]);
+    const terrain = [];
     try {
         const ext = gl.getExtension('KHR_parallel_shader_compile');
         if (!ext || gl.isContextLost()) return;
@@ -41,15 +45,25 @@ async function pkPrelink(gl, hash) {
                 } finally { gl.deleteShader(shader); }
             }
             gl.linkProgram(program);
+            if (pair[1].length >= 75000 && terrainHashes.has(fragmentHash(pair[1]))) {
+                terrain.push(program);
+            }
         }
         gl.flush();
+        const complete = program => gl.getProgramParameter(program, ext.COMPLETION_STATUS_KHR);
+        window.__pkTerrainPrelinkPending = terrain.length > 0;
         while (!gl.isContextLost() && performance.now() - started < 15000) {
             await new Promise(resolve => setTimeout(resolve, 100));
-            if (programs.every(p => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR))) break;
+            if (gl.isContextLost()) break;
+            if (window.__pkTerrainPrelinkPending && terrain.every(complete)) {
+                window.__pkTerrainPrelinkPending = false;
+            }
+            if (programs.every(complete)) break;
         }
     } catch (_) {
         // The engine still compiles its own programs.
     } finally {
+        window.__pkTerrainPrelinkPending = false;
         for (const p of programs) gl.deleteProgram(p);
     }
 }

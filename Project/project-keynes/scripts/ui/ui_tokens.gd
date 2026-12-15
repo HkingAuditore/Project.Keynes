@@ -82,11 +82,13 @@ static func annual_font(kind: String) -> Font:
 	var font: Font
 	match kind:
 		"display":
-			font = ANNUAL_PENCIL_DISPLAY
+			# 已配置 Muyao 和 Swei 回退。改写共享字面会让整个玩家主题重新布局。
+			font = UI_DISPLAY_FONT
 		"display_soft":
 			var soft := FontVariation.new()
 			soft.base_font = ANNUAL_PENCIL_BODY
 			soft.variation_embolden = 0.08
+			soft.fallbacks = [UI_FONT]
 			font = soft
 		"numeral":
 			font = UI_FONT_BOLD
@@ -96,8 +98,6 @@ static func annual_font(kind: String) -> Font:
 			font = UI_FONT
 		_:
 			font = UI_FONT
-	if font == ANNUAL_PENCIL_DISPLAY or font is FontVariation:
-		font.fallbacks = [UI_FONT, CHRONICLE_SERIF]
 	_annual_fonts[kind] = font
 	return font
 

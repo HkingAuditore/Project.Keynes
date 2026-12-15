@@ -73,9 +73,12 @@ bool RuntimeClimateKernel::self_test(std::string &error) {
             if (day == 14) k.water_terrain_ids[1] = 1;
             RuntimeClimateKernel reference = cached;
             RuntimeClimateStore expected = next;
+            // A failed or abandoned plan can leave arbitrary bytes in the spare buffer.
+            next.physics_state.assign(19, 0xa5);
             RuntimeClimateKernelReport got_report, expected_report;
             if (!cached.plan_day(day, in, catalog, current, next, got_report, false, false, true) ||
                 !reference.plan_day(day, in, catalog, current, expected, expected_report, false, false, false) ||
+                next.physics_state != expected.physics_state ||
                 next.state_hash() != expected.state_hash() ||
                 cached._physics.wind_traj_idx != reference._physics.wind_traj_idx ||
                 cached._physics.wind_traj_w != reference._physics.wind_traj_w ||
@@ -163,6 +166,11 @@ bool RuntimeClimateKernel::self_test(std::string &error) {
         visible.temperature_history = source.temperature_history;
         if (visible.state_hash() != source.state_hash()) {
             error = "climate_visible_snapshot_lost_public_fields";
+            return false;
+        }
+        copy_visible_store(visible, source, false);
+        if (!visible.physics_state.empty()) {
+            error = "climate_visible_snapshot_retained_stale_physics";
             return false;
         }
     }

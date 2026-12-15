@@ -31,6 +31,7 @@ func _run() -> void:
 	await process_frame
 	_expect("mobile touch profile active", TouchUI.is_touch())
 	await _check_touch_tax_card_tap_and_commit()
+	await _check_touch_tax_decimal_keypad_and_lane_editor()
 	for failure in _failures:
 		push_error(failure)
 	print("[touch-tax-card-interaction] %d failures" % _failures.size())
@@ -165,6 +166,192 @@ func _check_touch_tax_card_tap_and_commit() -> void:
 					controller.commands.size() == prev_group_cmds + 1
 					and controller.commands[prev_group_cmds].id == &"country.tax.set_override_group"
 					and int((controller.commands[prev_group_cmds].args as Dictionary).get("rate_basis_points", -1)) == 1000)
+
+	layer.queue_free()
+	await process_frame
+
+
+func _check_touch_tax_decimal_keypad_and_lane_editor() -> void:
+	var layer := CanvasLayer.new()
+	root.add_child(layer)
+	var workspace := load("res://scenes/ui/economy_workspace.tscn").instantiate() as EconomyWorkspace
+	workspace.theme = load("res://assets/themes/player_session_theme.tres")
+	layer.add_child(workspace)
+	workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var controller := FakeController.new()
+	controller.economy.columns = {
+		"good_ids": PackedStringArray(["grain"]),
+		"good_layer_ids": PackedStringArray(["raw"]),
+		"building_type_ids": PackedStringArray([]),
+	}
+	workspace.set_player_controller(controller)
+
+	var policy := {
+		"ok": true, "policy_version": 1,
+		"default_rates_basis_points": PackedInt32Array([0, 500, 0, 200, 300]),
+		"default_assessment_modes": PackedInt32Array([0, 0, 0, 0, 0]),
+		"good_ids": PackedStringArray(["grain"]),
+	}
+	for kind in ["consumption", "import", "export"]:
+		policy[kind] = {
+			"rates_basis_points": PackedInt32Array([500]),
+			"effective_rates_basis_points": PackedInt32Array([500]),
+			"has_override": PackedByteArray([0]),
+			"assessment_modes": PackedInt32Array([0]),
+		}
+	var grain := {"id": "grain", "display_name": "谷物", "icon_key": "good.grain"}
+	workspace.set_model({
+		"available": true, "current_day": 1, "country_name": "测试国",
+		"tax_policy": policy,
+		"tax_presentation": {
+			"consumption": {"unlocked": [grain], "total_count": 1},
+			"import": {"unlocked": [grain], "total_count": 1},
+			"export": {"unlocked": [grain], "total_count": 1},
+		},
+	})
+	workspace.select_page_for_test("consumption")
+	await process_frame
+	await process_frame
+
+	var rows: Dictionary = workspace.get("_rows")
+	var default_panel := (rows.get("consumption:__default__", {}) as Dictionary).get("control") as Control
+	await _tap_control(default_panel)
+	var sheet := layer.get_node_or_null("TouchTaxSheet") as Control
+	_expect("decimal test opens TouchTaxSheet", sheet != null and sheet.visible)
+	if sheet != null and sheet.visible:
+		# 1. 百分比正小数 12.5%（并校验重复点击小数点不会产生第二个点）
+		(sheet.get_node("%KeypadButton") as Button).pressed.emit()
+		await process_frame
+		var pad := layer.get_node_or_null("TouchNumberPad") as Control
+		_expect("pressing KeypadButton opens TouchNumberPad", pad != null and pad.visible)
+		if pad != null and pad.visible:
+			var decimal_btn := pad.get_node("%Decimal") as Button
+			_expect("decimal button is visible for tax rate keypad", decimal_btn != null and decimal_btn.visible)
+			(pad.get_node("%Clear") as Button).pressed.emit()
+			(pad.get_node("%Digit1") as Button).pressed.emit()
+			(pad.get_node("%Digit2") as Button).pressed.emit()
+			decimal_btn.pressed.emit()
+			decimal_btn.pressed.emit()
+			(pad.get_node("%Digit5") as Button).pressed.emit()
+			_expect("keypad displays 12.5 without duplicate decimal point",
+				(pad.get_node("%Value") as Label).text == "12.5")
+			(pad.get_node("%Confirm") as Button).pressed.emit()
+			await process_frame
+		_expect("TouchTaxSheet reflects 12.5 from keypad",
+			(sheet.get_node("%ValueLabel") as Label).text == "12.5")
+		(sheet.get_node("%ConfirmButton") as Button).pressed.emit()
+		await process_frame
+		_expect("confirming 12.5%% submits 1250 basis points",
+			controller.commands.size() == 1
+			and controller.commands[0].id == &"country.tax.set_default"
+			and int((controller.commands[0].args as Dictionary).get("rate_basis_points", -1)) == 1250)
+
+		# 2. 负小数（补贴）-2.75% 与定额小数 1.25
+		await _tap_control(default_panel)
+		sheet = layer.get_node_or_null("TouchTaxSheet") as Control
+		if sheet != null and sheet.visible:
+			(sheet.get_node("%KeypadButton") as Button).pressed.emit()
+			await process_frame
+			var pad2 := layer.get_node_or_null("TouchNumberPad") as Control
+			if pad2 != null and pad2.visible:
+				(pad2.get_node("%Clear") as Button).pressed.emit()
+				(pad2.get_node("%Subsidy") as Button).pressed.emit()
+				(pad2.get_node("%Digit2") as Button).pressed.emit()
+				(pad2.get_node("%Decimal") as Button).pressed.emit()
+				(pad2.get_node("%Digit7") as Button).pressed.emit()
+				(pad2.get_node("%Digit5") as Button).pressed.emit()
+				_expect("keypad displays -2.75 subsidy",
+					(pad2.get_node("%Value") as Label).text == "-2.75")
+				(pad2.get_node("%Confirm") as Button).pressed.emit()
+				await process_frame
+			(sheet.get_node("%ConfirmButton") as Button).pressed.emit()
+			await process_frame
+			_expect("confirming -2.75%% submits -275 basis points",
+				controller.commands.size() == 2
+				and int((controller.commands[1].args as Dictionary).get("rate_basis_points", 0)) == -275)
+
+		await _tap_control(default_panel)
+		sheet = layer.get_node_or_null("TouchTaxSheet") as Control
+		if sheet != null and sheet.visible:
+			(sheet.get_node("%ModeAbsolute") as Button).pressed.emit()
+			(sheet.get_node("%KeypadButton") as Button).pressed.emit()
+			await process_frame
+			var pad3 := layer.get_node_or_null("TouchNumberPad") as Control
+			if pad3 != null and pad3.visible:
+				(pad3.get_node("%Clear") as Button).pressed.emit()
+				(pad3.get_node("%Digit1") as Button).pressed.emit()
+				(pad3.get_node("%Decimal") as Button).pressed.emit()
+				(pad3.get_node("%Digit2") as Button).pressed.emit()
+				(pad3.get_node("%Digit5") as Button).pressed.emit()
+				(pad3.get_node("%Confirm") as Button).pressed.emit()
+				await process_frame
+			(sheet.get_node("%ConfirmButton") as Button).pressed.emit()
+			await process_frame
+			_expect("confirming 1.25 absolute tax submits 12500 subunits in absolute mode",
+				controller.commands.size() == 3
+				and int((controller.commands[2].args as Dictionary).get("rate_basis_points", -1)) == 12500
+				and int((controller.commands[2].args as Dictionary).get("tax_assessment_mode", -1)) == 1)
+
+		# 3. 校验 allow_decimal: false 必须隐藏并拒绝小数点输入
+		var pad_ref := layer.get_node_or_null("TouchNumberPad") as Control
+		if pad_ref != null:
+			pad_ref.call("open", {
+				"title": "纯整数输入",
+				"value": "5",
+				"show_modes": false,
+				"allow_negative": false,
+				"allow_decimal": false,
+			})
+			await process_frame
+			var dec_hidden := not (pad_ref.get_node("%Decimal") as Button).visible
+			pad_ref.call("_push_decimal")
+			var unchanged := (pad_ref.get_node("%Value") as Label).text == "5"
+			pad_ref.call("close")
+			_expect("allow_decimal=false hides decimal button and refuses decimal input",
+				dec_hidden and unchanged)
+
+	# 4. 校验 TaxLaneEditor（检查器税率行）在触摸档下不因 SpinBox.step 被四舍五入成整数
+	var lane_editor := load("res://scenes/ui/object_tax_lane.tscn").instantiate() as TaxLaneEditor
+	layer.add_child(lane_editor)
+	lane_editor.set_data({
+		"scope": "item",
+		"kind": "consumption",
+		"kind_label": "交易税",
+		"item_id": "grain",
+		"base": 500,
+		"default_rate": 500,
+		"effective": 500,
+		"mode": 0,
+		"default_mode": 0,
+		"effective_mode": 0,
+		"has_override": false,
+		"editable": true,
+	})
+	await process_frame
+	var lane_submitted := {"rate": -1, "mode": -1}
+	lane_editor.override_requested.connect(func(_scope: String, _kind: String, _item_id: String, rate: int, mode: int) -> void:
+		lane_submitted["rate"] = rate
+		lane_submitted["mode"] = mode)
+	lane_editor.call("_open_touch_sheet")
+	await process_frame
+	var lane_sheet := layer.get_node_or_null("TouchTaxSheet") as Control
+	_expect("TaxLaneEditor opens TouchTaxSheet in touch mode", lane_sheet != null and lane_sheet.visible)
+	if lane_sheet != null and lane_sheet.visible:
+		(lane_sheet.get_node("%KeypadButton") as Button).pressed.emit()
+		await process_frame
+		var lane_pad := layer.get_node_or_null("TouchNumberPad") as Control
+		if lane_pad != null and lane_pad.visible:
+			(lane_pad.get_node("%Clear") as Button).pressed.emit()
+			(lane_pad.get_node("%Digit7") as Button).pressed.emit()
+			(lane_pad.get_node("%Decimal") as Button).pressed.emit()
+			(lane_pad.get_node("%Digit5") as Button).pressed.emit()
+			(lane_pad.get_node("%Confirm") as Button).pressed.emit()
+			await process_frame
+		(lane_sheet.get_node("%ConfirmButton") as Button).pressed.emit()
+		await process_frame
+	_expect("TaxLaneEditor preserves 7.5%% (750 bp) in touch mode without integer rounding",
+		int(lane_submitted["rate"]) == 750 and int(lane_submitted["mode"]) == 0)
 
 	layer.queue_free()
 	await process_frame

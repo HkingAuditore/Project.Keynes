@@ -144,6 +144,27 @@ static func _fish_school_motion(quality: int, limited: bool, web: bool, web_pc_h
 	return quality == 2 and not limited and (not web or web_pc_high)
 
 
+static func cover_profile_signature(profile: ResourceVisualProfile) -> Array:
+	var values: Array = [profile.enabled, profile.ground_cover_enabled,
+		profile.ground_cover_opacity, profile.ground_cover_far_opacity,
+		profile.animal_trace_opacity, profile.ground_cover_noise_strength,
+		profile.ground_cover_noise_scale_hex, profile.ground_cover_noise_threshold,
+		profile.ground_cover_noise_feather, profile.ground_cover_noise_power,
+		profile.ground_cover_height_blend, profile.ground_cover_height_probe_hex,
+		profile.ground_cover_height_relief_low, profile.ground_cover_height_relief_high,
+		profile.ground_cover_trace_noise_strength, profile.ground_cover_trace_noise_scale_hex,
+		profile.ground_cover_trace_noise_threshold, profile.ground_cover_trace_noise_feather,
+		profile.ground_cover_trace_noise_power, profile.ground_cover_trace_height_blend,
+		profile.ground_cover_plant_alpha_low, profile.ground_cover_plant_alpha_high,
+		profile.ground_cover_plant_clump_low, profile.ground_cover_plant_clump_high,
+		profile.ground_cover_trace_alpha_low, profile.ground_cover_trace_alpha_high,
+		profile.ground_cover_trace_clump_low, profile.ground_cover_trace_clump_high,
+		profile.ground_cover_trace_light_gain, profile.ground_cover_saturation,
+		profile.ground_cover_gain, profile.ground_cover_grade,
+		profile.ground_cover_light_gain, profile.ground_cover_light_neutralize,
+		profile.ground_cover_sky_gain, profile.ground_cover_sun_gain]
+	return values
+
 static func _apply_profile(host) -> void:
 	for name in ["vitality_dead_threshold", "vitality_power", "climate_response", "snow_response",
 		"wind_strength", "animal_motion", "detailed_pixels", "simple_pixels", "fade_pixels",

@@ -691,6 +691,9 @@ func diagnostics() -> Dictionary:
 		"spatial": _spatial_enabled,
 		"master_volume": ClassDB.class_call_static("StudioBus", "get_volume", _master),
 		"master_muted": ClassDB.class_call_static("StudioBus", "get_mute", _master),
+		"master_paused": bool(ClassDB.class_call_static("StudioBus", "get_paused", _master)) if _master != 0 else false,
+		"lifecycle_paused": _lifecycle_paused,
+		"mixer_suspended": _mixer_suspended,
 		"music_volume": ClassDB.class_call_static("StudioEventInstance", "get_volume", _music) if _music != 0 else _music_volume,
 		"sfx_volume": _sfx_volume,
 		"tension": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Tension") if _music != 0 else 0.0,
@@ -708,5 +711,7 @@ func diagnostics() -> Dictionary:
 
 
 func _exit_tree() -> void:
+	if _lifecycle_paused or _mixer_suspended:
+		resume_from_lifecycle("exit_tree")
 	stop_music()
 	_release_banks()

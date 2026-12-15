@@ -257,9 +257,36 @@ def share_pack_reads(text: str) -> str:
     return text
 
 
+def patch_save_sync(text: str) -> str:
+    """Install the commit bridge only on audited Godot 4.6.2 IDBFS implementations."""
+    marker = 'var GodotOS='
+    helper = (Path(__file__).parent / 'web/pk_save_sync.js').read_text('utf8') + '\n'
+    blocks = (
+        ('var GodotFS=', ',copy_to_fs:', {
+            'dc93d78261141de644d9b075b3bda0dad885ff50a72446c054c6d8490ed5e293',
+        }),
+        ('var IDBFS=', 'IDBFS.removeRemoteEntry(store,path,done)}}}};', {
+            'ce6cadd3c8c9c8538a466cd1b4dcec924d1bb4e6c05208a93e5d6f843b352a08',  # release
+            'a865f69bb56e0a9b6dddb67e7256552b494e61065fd4112a660314dfdfa0c8a0',  # debug
+        }),
+    )
+    installed = text.count(helper + marker) == 1
+    if text.count(marker) != 1 or text.count('__pkSaveSync') != int(installed):
+        raise ValueError('unexpected Web save bridge or GodotOS initializer')
+    for start, end, pins in blocks:
+        if text.count(start) != 1 or text.count(end) != 1:
+            raise ValueError(f'missing or ambiguous Web save template block: {start}')
+        first, last = text.index(start), text.index(end) + len(end)
+        if last > text.index(marker) or hashlib.sha256(text[first:last].encode()).hexdigest() not in pins:
+            raise ValueError(f'unreviewed Web save template block: {start}')
+    return text if installed else text.replace(marker, helper + marker)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('loader', type=Path)
+    parser.add_argument('--save-sync-only', action='store_true',
+                        help='Install the IndexedDB commit bridge after all optional optimizations')
     parser.add_argument('--compact-exports', action='store_true',
                         help='Factor repeated bindings in the verified release template')
     parser.add_argument('--bound-heap-growth', action='store_true',
@@ -277,6 +304,12 @@ def main() -> None:
     args = parser.parse_args()
     path = args.loader
     original = path.read_bytes().decode('utf8')
+    if args.save_sync_only:
+        updated = patch_save_sync(original)
+        if updated != original:
+            path.write_bytes(updated.encode('utf8'))
+        print('[web-pack] verified IndexedDB save commit bridge')
+        return
     updated = patch_loader(original)
     if updated != original:
         print('[web-pack] main pack uses the downloaded buffer')

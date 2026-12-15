@@ -40,13 +40,11 @@ signal annual_report_closed(report_id: int)
 signal annual_report_selected(report_id: int)
 signal annual_history_page_requested(offset: int)
 signal annual_report_workspace_available()
+signal annual_backdrop_ready(desk: Control)
 signal narrative_event_option_selected(offer_id: int, offer_generation: int, option_index: int)
 signal narrative_event_outcome_acknowledged()
 signal narrative_chronicle_requested()
 
-const AnnualReportWorkspaceScene = preload("res://scenes/ui/annual_report_workspace.tscn")
-const NarrativeEventDialogScript = preload("res://scripts/ui/components/narrative_event_dialog.gd")
-const NarrativeChroniclePanelScript = preload("res://scripts/ui/components/narrative_chronicle_panel.gd")
 const TouchUI = GameHudLayout.TouchUI
 
 var _annual_report_workspace: Control
@@ -151,7 +149,7 @@ var _player_controller = null
 var _country_view_model: CountryViewModel
 var _country_action_bar: CountryActionBar
 var _country_panel: CountryPanel
-var _gm_console: DebugConsole
+var _gm_console: Control
 var _gm_sun_camera: MapCamera
 var _gm_sun_handle: Button
 var _gm_sun_dragging := false
@@ -668,6 +666,10 @@ func _retry_inspector_reads(generation: int) -> void:
 func _on_construction_page_requested(sector: String, search: String,
 		sort_id: String, offset: int) -> void:
 	_country_component._on_construction_page_requested(self, sector, search, sort_id, offset)
+
+
+func _on_military_cell_requested() -> void:
+	_country_component._on_military_cell_requested(self)
 
 
 func _refresh_building_workspace(force: bool = false) -> void:

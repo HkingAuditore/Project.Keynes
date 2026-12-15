@@ -71,14 +71,22 @@ custom_minimum_size = Vector2(84, 84)
 mouse_filter = 2
 theme_override_styles/panel = SubResource("BookmarkDockEmpty")
 
-[node name="BuildButton" type="Button" parent="BuildDock"]
+[node name="DockColumn" type="VBoxContainer" parent="BuildDock"]
 unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
+theme_override_constants/separation = 6
+
+[node name="MilitaryButton" type="Button" parent="BuildDock/DockColumn"]
+unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(84, 84)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
 mouse_default_cursor_shape = 2
-tooltip_text = "建造（快捷键 B）"
+tooltip_text = "本地军事"
 theme_override_styles/normal = SubResource("BookmarkTabNormal")
 theme_override_styles/hover = SubResource("BookmarkTabHover")
 theme_override_styles/pressed = SubResource("BookmarkTabActive")
@@ -86,7 +94,7 @@ theme_override_styles/hover_pressed = SubResource("BookmarkTabActive")
 theme_override_styles/disabled = SubResource("BookmarkTabNormal")
 theme_override_styles/focus = SubResource("BookmarkDockEmpty")
 
-[node name="Column" type="VBoxContainer" parent="BuildDock/BuildButton"]
+[node name="Column" type="VBoxContainer" parent="BuildDock/DockColumn/MilitaryButton"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -101,7 +109,7 @@ mouse_filter = 2
 alignment = 1
 theme_override_constants/separation = 0
 
-[node name="Icon" type="TextureRect" parent="BuildDock/BuildButton/Column"]
+[node name="Icon" type="TextureRect" parent="BuildDock/DockColumn/MilitaryButton/Column"]
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 size_flags_horizontal = 4
@@ -110,7 +118,53 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Caption" type="Label" parent="BuildDock/BuildButton/Column"]
+[node name="Caption" type="Label" parent="BuildDock/DockColumn/MilitaryButton/Column"]
+layout_mode = 2
+mouse_filter = 2
+horizontal_alignment = 1
+text = "军事"
+theme_type_variation = &"PKHUDLabel"
+
+[node name="BuildButton" type="Button" parent="BuildDock/DockColumn"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 84)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+mouse_default_cursor_shape = 2
+tooltip_text = "建造（快捷键 B）"
+theme_override_styles/normal = SubResource("BookmarkTabNormal")
+theme_override_styles/hover = SubResource("BookmarkTabHover")
+theme_override_styles/pressed = SubResource("BookmarkTabActive")
+theme_override_styles/hover_pressed = SubResource("BookmarkTabActive")
+theme_override_styles/disabled = SubResource("BookmarkTabNormal")
+theme_override_styles/focus = SubResource("BookmarkDockEmpty")
+
+[node name="Column" type="VBoxContainer" parent="BuildDock/DockColumn/BuildButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -14.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 0
+
+[node name="Icon" type="TextureRect" parent="BuildDock/DockColumn/BuildButton/Column"]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Caption" type="Label" parent="BuildDock/DockColumn/BuildButton/Column"]
 layout_mode = 2
 mouse_filter = 2
 horizontal_alignment = 1
@@ -194,6 +248,61 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+
+[node name="MilitaryCellWorkspace" type="MarginContainer" parent="Margin/Split/DetailShell"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="Body" type="VBoxContainer" parent="Margin/Split/DetailShell/MilitaryCellWorkspace"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Margin/Split/DetailShell/MilitaryCellWorkspace/Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Margin/Split/DetailShell/MilitaryCellWorkspace/Body/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "本地军事"
+theme_type_variation = &"PKSectionTitle"
+
+[node name="MilitaryCloseButton" type="Button" parent="Margin/Split/DetailShell/MilitaryCellWorkspace/Body/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_type_variation = &"PKIconButton"
+
+[node name="Rule" type="ColorRect" parent="Margin/Split/DetailShell/MilitaryCellWorkspace/Body"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.48, 0.16, 0.1, 0.7)
+
+[node name="MilitaryScroll" type="ScrollContainer" parent="Margin/Split/DetailShell/MilitaryCellWorkspace/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="MilitaryContent" type="VBoxContainer" parent="Margin/Split/DetailShell/MilitaryCellWorkspace/Body/MilitaryScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
 
 [node name="InspectorRoot" type="VBoxContainer" parent="Margin/Split"]
 unique_name_in_owner = true

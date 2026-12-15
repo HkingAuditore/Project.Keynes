@@ -50,7 +50,7 @@ def install(loader: Path, directory: Path, check: bool = False) -> None:
     if source.count(marker) != 1:
         raise ValueError('unexpected WebGL template')
     updated = helper + '\n' + source.replace(
-        HOOK, HOOK + ';if(source.length===72291)pkPrelink(GLctx,pkFragmentHash(source))')
+        HOOK, HOOK + ';if(source.length===72291)pkPrelink(GLctx,pkFragmentHash(source),pkFragmentHash)')
     if not check:
         for name, data in files.items():
             (loader.parent / name).write_bytes(data)

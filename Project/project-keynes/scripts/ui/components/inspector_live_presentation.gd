@@ -120,8 +120,11 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	var had_tabs: bool = not panel._model.get("tabs", []).is_empty()
 	var choose_default: bool = not had_tabs or (cell_changed and not panel.visible)
 	var construction_action: Dictionary = model.get("construction_action", {})
+	var military_action: Dictionary = model.get("military_action", {})
 	var keep_construction: bool = cell_changed and panel.building_workspace_open() \
 		and bool(construction_action.get("available", false))
+	var keep_military: bool = cell_changed and panel.military_workspace_open() \
+		and bool(military_action.get("available", false))
 	if cell_changed:
 		panel._state.scroll_by_tab.clear()
 		panel._state.list_scroll_by_tab.clear()
@@ -129,11 +132,13 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 		panel._draft_tax.clear()
 		panel._state.deferred_object_detail_payload.clear()
 		panel._state.return_to_construction_after_detail = false
+		panel._state.return_to_military_after_detail = false
 		panel._section_collapsed.clear()
 		panel._kpi_values.clear()
-		if not keep_construction:
+		if not keep_construction and not keep_military:
 			panel.close_detail(false)
 		panel._state.construction_model = {}
+		panel._state.military_cell_model = {}
 		panel._cell_index = new_cell_index
 		if panel._scroll != null:
 			panel._scroll.scroll_vertical = 0
@@ -172,6 +177,8 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	panel._mobile_stack.on_model_applied(panel, cell_changed)
 	if keep_construction:
 		panel.DetailWorkspaces.refresh_building_workspace_for_new_cell(panel)
+	if keep_military:
+		panel.DetailWorkspaces.refresh_military_workspace_for_new_cell(panel)
 	if cell_changed:
 		panel._animate_content_in()
 
@@ -193,6 +200,12 @@ static func apply_live_patch(panel, patch: Dictionary) -> void:
 		panel._model["construction_action"] = action
 		_apply_construction_action(panel, action)
 		if not bool(action.get("available", false)) and panel.building_workspace_open():
+			panel.close_detail(false)
+	if patch.has("military_action"):
+		var mil_action: Dictionary = patch.get("military_action", {})
+		panel._model["military_action"] = mil_action
+		_apply_construction_action(panel, mil_action)
+		if not bool(mil_action.get("available", false)) and panel.military_workspace_open():
 			panel.close_detail(false)
 	var patch_tab := String(patch.get("tab_id", ""))
 	if not patch.has("category"):
@@ -268,7 +281,7 @@ static func _on_tab_selected(panel, tab_id: String) -> void:
 		panel._state.scroll_by_tab[panel._current_tab] = panel._scroll.scroll_vertical
 	if panel._list_scroll != null:
 		panel._state.list_scroll_by_tab[panel._current_tab] = panel._list_scroll.scroll_vertical
-	if not panel.building_workspace_open():
+	if panel.detail_open() and not panel.building_workspace_open() and not panel.military_workspace_open():
 		panel.close_detail()
 	panel._current_tab = tab_id
 	var default_tab := String(panel._model.get("default_tab", ""))
@@ -313,6 +326,8 @@ static func reset_for_world(panel) -> void:
 	panel._state.last_construction_sort = "recommended"
 	panel._state.last_construction_search = ""
 	panel._state.return_to_construction_after_detail = false
+	panel._state.return_to_military_after_detail = false
+	panel._state.military_cell_model = {}
 	_apply_construction_action(panel, {})
 	panel._pending_tax.clear()
 	panel._draft_tax.clear()
@@ -373,7 +388,7 @@ static func _render_content(panel, reset_scroll: bool) -> void:
 
 
 static func _open_economy_segment(panel) -> void:
-	if not panel.building_workspace_open():
+	if panel.detail_open() and not panel.building_workspace_open() and not panel.military_workspace_open():
 		panel.close_detail(false)
 	if panel._current_tab != "economy":
 		if panel._has_tab(panel._model.get("tabs", []), "economy"):

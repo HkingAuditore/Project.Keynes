@@ -2220,9 +2220,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "完成早期知识机构后揭示自然观察",
 			"reveal_template_reason": "石器时代节点“自然观察”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -2876,9 +2874,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，季节性采集作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“季节性采集”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -3315,9 +3311,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，动物追踪作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“动物追踪”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -3497,9 +3491,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，土建筑作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“土建筑”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -3768,9 +3760,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，野生香料采集作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“野生香料采集”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -4010,9 +4000,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，粗陶淘金作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“粗陶淘金”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -4289,9 +4277,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，炉火保存作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“炉火保存”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -4721,9 +4707,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，野生玉米采集作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“野生玉米采集”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -4932,9 +4916,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，野生谷穗采集作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“野生谷穗采集”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -5243,9 +5225,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，野生块茎挖掘作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“野生块茎挖掘”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -5363,9 +5343,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，块茎保存作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“块茎保存”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -5599,9 +5577,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，野生棉铃采集作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“野生棉铃采集”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -5828,9 +5804,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，野生韧皮采集作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“野生韧皮采集”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -6384,9 +6358,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "method_progression",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "完成野生药草辨识后揭示。",
 			"reveal_template_reason": "药草采集包含独立的安全采收与处理知识。",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -6646,9 +6618,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，野生稻采集作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“野生稻采集”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -6889,9 +6859,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由开局地理求解器揭示，不以通用生存资源或开局视野自动发现",
 			"reveal_template_reason": "石器时代节点“口述记忆实践”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -6972,9 +6940,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由开局地理求解器揭示，不以通用生存资源或开局视野自动发现",
 			"reveal_template_reason": "石器时代节点“物候观察实践”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -7609,9 +7575,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，打制石器作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“打制石器”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -7913,9 +7877,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，磨制石器作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“磨制石器”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -8183,9 +8145,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，手制陶器作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“手制陶器”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -8290,9 +8250,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "定居知识由首次资源、生物或地貌目击揭示",
 			"reveal_template_reason": "石器时代节点“定居知识”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -8425,9 +8383,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "战团组织在共同体确立基本思考与协作后即可开展研究",
 			"reveal_template_reason": "军事节点“战团组织”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -9356,9 +9312,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，口述传统作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“口述传统”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -9531,9 +9485,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，季节历作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“季节历”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -9618,9 +9570,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，玉米留种作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“玉米留种”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -9707,9 +9657,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，玉米繁育作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“玉米繁育”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -9794,9 +9742,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，小麦留种作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“小麦留种”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -9881,9 +9827,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，小麦繁育作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“小麦繁育”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -9983,9 +9927,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，块茎繁育作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“块茎繁育”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -10070,9 +10012,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，稻种留存作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“稻种留存”的对象与处理阶段不同",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -10345,9 +10285,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由开局地理求解器揭示，不以通用生存资源或开局视野自动发现",
 			"reveal_template_reason": "石器时代节点“牧群路线记忆”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -10450,9 +10388,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，共同体分工作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“共同体分工”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -10585,9 +10521,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，家庭生产作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“家庭生产”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -11094,12 +11028,10 @@
 			"application_target_rationales": [],
 			"branch_family_id": "branch.nonferrous_metals",
 			"branch_successor_ids": [
-				"tech.natural_copper_working",
-				"tech.copper_mine_engineering"
+				"tech.natural_copper_working"
 			],
 			"branch_successor_rationales": [
-				"该科技是后续节点「自然铜冷锤」的直接前置。",
-				"该科技是后续节点「铜矿井开采」的直接前置。"
+				"该科技是后续节点「自然铜冷锤」的直接前置。"
 			],
 			"building_unlock_review": {
 				"policy": "support_only",
@@ -11451,9 +11383,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，自然铜冷锤作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“自然铜冷锤”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -11659,9 +11589,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，铜退火作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“铜退火”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -11692,10 +11620,12 @@
 			"application_target_rationales": [],
 			"branch_family_id": "branch.nonferrous_metals",
 			"branch_successor_ids": [
-				"tech.bronze_casting"
+				"tech.bronze_casting",
+				"tech.copper_mine_engineering"
 			],
 			"branch_successor_rationales": [
-				"该科技是后续节点「铜器铸造」的直接前置。"
+				"该科技是后续节点「铜器铸造」的直接前置。",
+				"该科技是后续节点「铜矿井开采」的直接前置。"
 			],
 			"building_unlock_review": {
 				"policy": "single",
@@ -11983,9 +11913,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "留种选育由多点观察、初步种植或短期实践揭示",
 			"reveal_template_reason": "农耕节点“留种选育”保留其专属地理与实践对象",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -12182,9 +12110,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "永久聚落由多点观察、初步种植或短期实践揭示",
 			"reveal_template_reason": "农耕节点“永久聚落”保留其专属地理与实践对象",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -12434,9 +12360,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "犁耕农业由多点观察、初步种植或短期实践揭示",
 			"reveal_template_reason": "农耕节点“犁耕农业”保留其专属地理与实践对象",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -16652,9 +16576,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "农耕社会由多点观察、初步种植或短期实践揭示",
 			"reveal_template_reason": "农耕节点“农耕社会”保留其专属地理与实践对象",
 			"route_exemption_reason": "不可替代知识已经由可见硬前置完整表达。",
@@ -21250,29 +21172,32 @@
 			"application_target_ids": [],
 			"application_target_rationales": [],
 			"branch_family_id": "branch.nonferrous_metals",
-			"branch_successor_ids": [],
-			"branch_successor_rationales": [],
+			"branch_successor_ids": [
+				"tech.copper_metallurgy"
+			],
+			"branch_successor_rationales": [
+				"该科技是后续节点「木炭坩埚炼铜」的直接前置。"
+			],
 			"building_unlock_review": {
-				"policy": "paired",
-				"rationale": "本科技开放一组共享同一核心知识的生产设施。"
+				"policy": "support_only",
+				"rationale": "本科技提供矿井开采能力与采铜效率修正，不新增独立建筑壳体。"
 			},
 			"content_effects": [],
 			"cost_points": 20000.0,
 			"display_name": "铜矿井开采",
-			"domain_id": "science",
+			"domain_id": "engineering",
 			"effect_design_review": {
 				"non_numeric_consumers_allowed": true,
 				"numeric_effect_policy": "explicit_only",
 				"status": "reviewed"
 			},
 			"effect_profile": "observation",
-			"effect_summary": "",
+			"effect_summary": "山地·采掘产出 +12%；商品「铜矿石」产量 +12%；铜矿耗用 -10%",
 			"era_entry_milestone_id": "tech.agrarian_society",
 			"era_id": "kingdom",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.natural_copper_identification",
-				"tech.ground_stone_tools"
+				"tech.tin_identification"
 			],
 			"id": "tech.copper_mine_engineering",
 			"is_era_key": false,
@@ -21282,7 +21207,7 @@
 			"knowledge_basis": {
 				"alternative_groups": [
 					[
-						"tech.copper_annealing"
+						"tech.stone_quarrying"
 					],
 					[
 						"tech.kiln_firing"
@@ -21290,25 +21215,60 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.natural_copper_identification",
-					"tech.ground_stone_tools"
+					"tech.tin_identification"
 				]
 			},
 			"layout_order": 12.01,
-			"modifier_terms": [],
+			"modifier_terms": [
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升山地采掘产出效率。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
+					"stat": "country.output.landform.mountain.extractive_factor",
+					"subject_display_name": "extractive",
+					"subject_id": "country.output.landform.mountain.extractive_factor",
+					"subject_kind": "v0_verified",
+					"value": 0.12
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升铜矿石产量。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
+					"stat": "country.output.good.copper_ore_factor",
+					"subject_display_name": "copper_ore",
+					"subject_id": "country.output.good.copper_ore_factor",
+					"subject_kind": "v0_verified",
+					"value": 0.12
+				},
+				{
+					"effect_class": "v0_verified_shape",
+					"effect_rationale": "该科技降低铜矿资源耗用。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeEconomyRuntime::effective_resource_use_quantity",
+					"stat": "country.resource.copper_ore.use_factor",
+					"subject_display_name": "use",
+					"subject_id": "country.resource.copper_ore.use_factor",
+					"subject_kind": "v0_verified_shape",
+					"value": -0.1
+				}
+			],
 			"network_role": "branch",
 			"node_role": "applied_method",
-			"opportunity_cost": "自然铜辨识与打制石器汇合后，才能把矿物观察转化为铜矿开采。",
+			"opportunity_cost": "铜矿选矿与井巷开凿经验汇合后，才能推进深层铜矿井开采并支撑后续炼铜。",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「自然铜辨识」。",
-				"该科技需要先掌握 「磨制石器」。"
+				"该科技需要先掌握 「铜矿选矿」。"
 			],
 			"research_routes": [
 				{
 					"condition": {
 						"children": [
 							{
-								"id": "tech.copper_annealing",
+								"id": "tech.stone_quarrying",
 								"kind": 0.0,
 								"value": 1.0
 							},
@@ -21320,7 +21280,7 @@
 						],
 						"operator": 1.0
 					},
-					"description": "以「铜退火」及对应实际产业/聚落规模组织本项研究；不替代硬前置和上一时代里程碑。",
+					"description": "以「采石与琢石」及对应实际产业/聚落规模组织本项研究；不替代硬前置和上一时代里程碑。",
 					"display_name": "专业知识整合",
 					"id": "research_route.copper_mine_engineering.grounded_knowledge",
 					"route_type": "professional_knowledge"
@@ -21376,11 +21336,13 @@
 					"name": "铜矿"
 				}
 			],
-			"terminal_reason": "应用节点直接呈现该建筑的完整解锁条件。",
+			"terminal_reason": "",
 			"topology_review": {
-				"expected_hard_family_ids": [],
-				"rationale": "该节点是本路线的知识起点，不以其他科技替代对象发现或基础实践。",
-				"role": "origin"
+				"expected_hard_family_ids": [
+					"branch.nonferrous_metals"
+				],
+				"rationale": "该节点承接农耕时代铜矿选矿，推进王国时代井下采铜工程，并作为木炭坩埚炼铜的直接前置。",
+				"role": "branch"
 			}
 		},
 		{
@@ -21430,7 +21392,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "metallurgy",
-			"effect_summary": "解锁建筑：土法炼铜炉；铜矿耗用 -10%；「采铜」系列建筑产出 +20%；建筑「铜矿」产出 -3%",
+			"effect_summary": "解锁建筑：土法炼铜炉；「采铜」系列建筑产出 +20%；建筑「铜矿」产出 -3%",
 			"era_entry_milestone_id": "tech.agrarian_society",
 			"era_id": "kingdom",
 			"expected_bindings": [
@@ -21445,7 +21407,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.charcoal_burning",
-				"tech.hand_pottery"
+				"tech.hand_pottery",
+				"tech.copper_mine_engineering"
 			],
 			"id": "tech.copper_metallurgy",
 			"is_era_key": false,
@@ -21457,23 +21420,12 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.charcoal_burning",
-					"tech.hand_pottery"
+					"tech.hand_pottery",
+					"tech.copper_mine_engineering"
 				]
 			},
 			"layout_order": 89.0,
 			"modifier_terms": [
-				{
-					"effect_class": "v0_verified_shape",
-					"effect_rationale": "该科技调整use_factor。",
-					"implementation_status": "runtime_consumed",
-					"operation": 0.0,
-					"runtime_consumer": "NativeEconomyRuntime::effective_resource_use_quantity",
-					"stat": "country.resource.copper_ore.use_factor",
-					"subject_display_name": "use",
-					"subject_id": "country.resource.copper_ore.use_factor",
-					"subject_kind": "v0_verified_shape",
-					"value": -0.1
-				},
 				{
 					"effect_class": "v0_verified",
 					"effect_rationale": "该科技调整copper_extraction_factor。",
@@ -21504,7 +21456,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 2 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「木炭烧制」。",
-				"该科技需要先掌握 「手制陶器」。"
+				"该科技需要先掌握 「手制陶器」。",
+				"该科技需要先掌握 「铜矿井开采」。"
 			],
 			"research_routes": [
 				{
@@ -25779,9 +25732,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由本时代候选科技的 4/8 进度揭示",
 			"reveal_template_reason": "时代里程碑使用候选进度，不复用发展指标",
 			"route_exemption_reason": "时代里程碑由固定 4/8 候选契约决定，不附加研究路线",
@@ -26260,9 +26211,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "常备军由国家治理实践和反复的边境征发揭示",
 			"reveal_template_reason": "军事节点“常备军”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -33538,9 +33487,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由本时代候选科技的 4/8 进度揭示",
 			"reveal_template_reason": "时代里程碑使用候选进度，不复用发展指标",
 			"route_exemption_reason": "时代里程碑由固定 4/8 候选契约决定，不附加研究路线",
@@ -34242,9 +34189,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "军需体系由区域粮仓的调拨经验与军团驻防实践揭示",
 			"reveal_template_reason": "军事节点“军需体系”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -35178,9 +35123,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "林间休耕玉米 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -35296,9 +35239,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "高原梯田工程 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -35523,9 +35464,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "丘陵采石伐木 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -35641,9 +35580,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "矿坑用材 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -35915,9 +35852,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "草场租约 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -36143,9 +36078,7 @@
 				}
 			],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "在掌握核心知识后，野生割胶作为后续处理问题被揭示",
 			"reveal_template_reason": "石器时代节点“野生割胶”的对象与处理阶段不同",
 			"route_exemption_reason": "",
@@ -39715,9 +39648,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "核心前置完成后即进入可见研究前沿。",
 			"reveal_template_reason": "节点专属发展问题：远洋补给",
 			"route_exemption_reason": "",
@@ -40817,9 +40748,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "行会作坊接到远程商人的大宗订单后，开始把工匠集中到同一工场分工生产。",
 			"reveal_template_reason": "",
 			"route_exemption_reason": "",
@@ -40926,9 +40855,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由本时代候选科技的 4/8 进度揭示",
 			"reveal_template_reason": "时代里程碑使用候选进度，不复用发展指标",
 			"route_exemption_reason": "时代里程碑由固定 4/8 候选契约决定，不附加研究路线",
@@ -40966,7 +40893,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "military",
-			"effect_summary": "全国部队攻击 +6%",
+			"effect_summary": "全国部队攻击 +8%；战斗宽度 +10%",
 			"era_entry_milestone_id": "tech.imperial_integration",
 			"era_id": "exploration",
 			"expected_bindings": [],
@@ -41003,7 +40930,19 @@
 					"subject_display_name": "attack",
 					"subject_id": "country.military.attack_factor",
 					"subject_kind": "military",
-					"value": 0.06
+					"value": 0.08
+				},
+				{
+					"effect_class": "military",
+					"effect_rationale": "该科技调整frontage_factor，扩大野战火力展开宽度。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "military_core_war.cpp:683",
+					"stat": "country.military.frontage_factor",
+					"subject_display_name": "frontage",
+					"subject_id": "country.military.frontage_factor",
+					"subject_kind": "military",
+					"value": 0.1
 				}
 			],
 			"network_role": "branch",
@@ -41525,9 +41464,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "粒状火药由火药作坊的反复试验与水力驱动的研磨实践揭示",
 			"reveal_template_reason": "军事节点“粒状火药”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -41564,7 +41501,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "military",
-			"effect_summary": "商品「硫磺」产量 +8%",
+			"effect_summary": "商品「硫磺」产量 +12%；商品「军用发射药」产量 +10%",
 			"era_entry_milestone_id": "tech.imperial_integration",
 			"era_id": "exploration",
 			"expected_bindings": [],
@@ -41588,16 +41525,28 @@
 			"layout_order": 0.0,
 			"modifier_terms": [
 				{
-					"stat": "country.output.good.sulfur_factor",
-					"operation": "add",
-					"value": 0.08,
-					"subject_id": "country.output.good.sulfur_factor",
 					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整sulfur（精简冗余建筑后保留科技加成）。",
+					"effect_rationale": "该科技提升硫磺产量。",
 					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
 					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
+					"stat": "country.output.good.sulfur_factor",
 					"subject_display_name": "sulfur",
-					"subject_kind": "v0_verified"
+					"subject_id": "country.output.good.sulfur_factor",
+					"subject_kind": "v0_verified",
+					"value": 0.12
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升军用发射药产量。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
+					"stat": "country.output.good.black_powder_factor",
+					"subject_display_name": "black_powder",
+					"subject_id": "country.output.good.black_powder_factor",
+					"subject_kind": "v0_verified",
+					"value": 0.1
 				}
 			],
 			"network_role": "branch",
@@ -45393,9 +45342,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "完成不可替代的核心知识前置后揭示",
 			"reveal_template_reason": "节点专属发展问题：系统育种",
 			"route_exemption_reason": "",
@@ -46349,9 +46296,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "完成不可替代的核心知识前置后揭示",
 			"reveal_template_reason": "节点专属发展问题：蒸汽密封",
 			"route_exemption_reason": "",
@@ -46741,9 +46686,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "商社频繁遭遇海损后，开始按统计出的损失率集资互保。",
 			"reveal_template_reason": "",
 			"route_exemption_reason": "",
@@ -46850,9 +46793,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由本时代候选科技的 4/8 进度揭示",
 			"reveal_template_reason": "时代里程碑使用候选进度，不复用发展指标",
 			"route_exemption_reason": "时代里程碑由固定 4/8 候选契约决定，不附加研究路线",
@@ -46986,9 +46927,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "机械制药由水力研磨与标准化工匠的分工实践揭示",
 			"reveal_template_reason": "军事节点“机械制药”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -47167,9 +47106,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "操典由军营操练的反复订正与印刷条文的扩散揭示",
 			"reveal_template_reason": "军事节点“操典”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -47318,9 +47255,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "军事测绘由地籍与地图在军事调度中的使用揭示",
 			"reveal_template_reason": "军事节点“军事测绘”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -47434,9 +47369,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "军医制度由军营卫生与战地救护的实践揭示",
 			"reveal_template_reason": "军事节点“军医制度”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -47885,9 +47818,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "转口港 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -48006,9 +47937,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "农牧轮作 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -48124,9 +48053,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "绿洲渠网 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -48399,9 +48326,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "圩田稻作 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -48879,9 +48804,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "罐藏食品需求扩大后，作坊开始改用蒸汽杀菌与机械制罐。",
 			"reveal_template_reason": "",
 			"route_exemption_reason": "",
@@ -49751,9 +49674,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "核心前置完成后即进入可见研究前沿。",
 			"reveal_template_reason": "节点专属发展问题：工业采煤",
 			"route_exemption_reason": "",
@@ -51668,9 +51589,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "完成不可替代的核心知识前置后揭示",
 			"reveal_template_reason": "节点专属发展问题：机械收割",
 			"route_exemption_reason": "",
@@ -52348,9 +52267,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "核心前置完成后即进入可见研究前沿。",
 			"reveal_template_reason": "节点专属发展问题：工业统计",
 			"route_exemption_reason": "",
@@ -53315,9 +53232,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "核心前置完成后即进入可见研究前沿。",
 			"reveal_template_reason": "节点专属发展问题：工人合作工场",
 			"route_exemption_reason": "",
@@ -53483,9 +53398,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "工厂与铁路所需资本超出合伙人财力，立法开始限定股东责任。",
 			"reveal_template_reason": "",
 			"route_exemption_reason": "",
@@ -53630,9 +53543,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "酿造与食品反复腐坏后，学者开始用显微镜追查其中的微小生物。",
 			"reveal_template_reason": "",
 			"route_exemption_reason": "",
@@ -53739,9 +53650,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由本时代候选科技的 4/8 进度揭示",
 			"reveal_template_reason": "时代里程碑使用候选进度，不复用发展指标",
 			"route_exemption_reason": "时代里程碑由固定 4/8 候选契约决定，不附加研究路线",
@@ -53958,9 +53867,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "线膛枪炮由机床加工与可互换零件的生产实践揭示",
 			"reveal_template_reason": "军事节点“线膛枪炮”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -54137,9 +54044,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "铁路动员由铁路调度与军队集中演练的实践揭示",
 			"reveal_template_reason": "军事节点“铁路动员”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -54322,9 +54227,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "总参谋部由大规模战争中的指挥协调实践揭示",
 			"reveal_template_reason": "军事节点“总参谋部”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -54463,9 +54366,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "无烟火药由硝化实验与化工厂的工艺改进揭示",
 			"reveal_template_reason": "军事节点“无烟火药”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -55292,9 +55193,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "出口工业 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -55435,9 +55334,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "远洋渔业 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -55558,9 +55455,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "矿冶联合 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -55825,9 +55720,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "港口腹地 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -55943,9 +55836,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "集雨网络 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -56832,9 +56723,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "旱区矿水 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -59144,9 +59033,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "核心前置完成后即进入可见研究前沿。",
 			"reveal_template_reason": "节点专属发展问题：无线电",
 			"route_exemption_reason": "",
@@ -60012,9 +59899,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "核心前置完成后即进入可见研究前沿。",
 			"reveal_template_reason": "节点专属发展问题：机动农业",
 			"route_exemption_reason": "",
@@ -61057,9 +60942,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "完成不可替代的核心知识前置后揭示",
 			"reveal_template_reason": "节点专属发展问题：工业质量控制",
 			"route_exemption_reason": "",
@@ -61611,9 +61494,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "银行挤兑反复冲击市场后，国家开始设立统一发行与清算的银行。",
 			"reveal_template_reason": "",
 			"route_exemption_reason": "",
@@ -61768,9 +61649,7 @@
 				}
 			],
 			"reveal_category": "composite_science",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "育种者发现性状按固定比例分离，开始寻找背后的遗传规律。",
 			"reveal_template_reason": "",
 			"route_exemption_reason": "",
@@ -61876,9 +61755,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由本时代候选科技的 4/8 进度揭示",
 			"reveal_template_reason": "时代里程碑使用候选进度，不复用发展指标",
 			"route_exemption_reason": "时代里程碑由固定 4/8 候选契约决定，不附加研究路线",
@@ -62050,9 +61927,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "机枪由大规模生产的公差控制与野外试射揭示",
 			"reveal_template_reason": "军事节点“机枪”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -62256,9 +62131,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "装甲战由内燃机车辆与钢板轧制的实践揭示",
 			"reveal_template_reason": "军事节点“装甲战”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -62423,9 +62296,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "无线电指挥由无线电在军队通信中的使用揭示",
 			"reveal_template_reason": "军事节点“无线电指挥”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -62581,9 +62452,7 @@
 				}
 			],
 			"reveal_category": "practice_diffusion",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "连续硝化由电化学工厂的连续流程实践揭示",
 			"reveal_template_reason": "军事节点“连续硝化”保留其专属战术或工程观察对象",
 			"route_exemption_reason": "",
@@ -63532,9 +63401,7 @@
 				}
 			],
 			"reveal_category": "environment_observation",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "冶炼整合 按地理/产业观测条件揭示。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
@@ -68890,9 +68757,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由本时代候选科技的 4/8 进度揭示",
 			"reveal_template_reason": "时代里程碑使用候选进度，不复用发展指标",
 			"route_exemption_reason": "时代里程碑由固定 4/8 候选契约决定，不附加研究路线",
@@ -74420,9 +74285,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由本时代候选科技的 4/8 进度揭示",
 			"reveal_template_reason": "时代里程碑使用候选进度，不复用发展指标",
 			"route_exemption_reason": "时代里程碑由固定 4/8 候选契约决定，不附加研究路线",
@@ -76851,7 +76714,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "automation",
-			"effect_summary": "制造部门产出 +5%",
+			"effect_summary": "制造部门产出 +20%；全社会生产投入 -8%",
 			"era_entry_milestone_id": "tech.information_society",
 			"era_id": "intelligent",
 			"expected_bindings": [],
@@ -76883,16 +76746,28 @@
 			"layout_order": 345.0,
 			"modifier_terms": [
 				{
-					"stat": "country.output.manufacturing_factor",
-					"operation": "add",
-					"value": 0.05,
-					"subject_id": "country.output.manufacturing_factor",
 					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整country.output.manufacturing_factor（精简冗余建筑后保留科技加成）。",
+					"effect_rationale": "该科技大幅提升制造部门产出效率。",
 					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
 					"runtime_consumer": "NativeEconomyRuntime::refresh_building_modifier_factors",
-					"subject_display_name": "country.output.manufacturing_factor",
-					"subject_kind": "v0_verified"
+					"stat": "country.output.manufacturing_factor",
+					"subject_display_name": "manufacturing",
+					"subject_id": "country.output.manufacturing_factor",
+					"subject_kind": "v0_verified",
+					"value": 0.2
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技降低全社会生产投入消耗。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeEconomyRuntime::effective_production_input_quantity",
+					"stat": "country.production.input_factor",
+					"subject_display_name": "input",
+					"subject_id": "country.production.input_factor",
+					"subject_kind": "v0_verified",
+					"value": -0.08
 				}
 			],
 			"network_role": "branch",
@@ -79848,9 +79723,7 @@
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
-			"reveal_condition": {
-
-			},
+			"reveal_condition": {},
 			"reveal_summary": "由本时代候选科技的 4/8 进度揭示",
 			"reveal_template_reason": "时代里程碑使用候选进度，不复用发展指标",
 			"route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
@@ -81813,11 +81686,6 @@
 		},
 		{
 			"from": "tech.ground_stone_tools",
-			"to": "tech.copper_mine_engineering",
-			"kind": "hard"
-		},
-		{
-			"from": "tech.ground_stone_tools",
 			"to": "tech.masonry",
 			"kind": "branch"
 		},
@@ -82259,16 +82127,6 @@
 			"kind": "hard"
 		},
 		{
-			"from": "tech.natural_copper_identification",
-			"to": "tech.copper_mine_engineering",
-			"kind": "branch"
-		},
-		{
-			"from": "tech.natural_copper_identification",
-			"to": "tech.copper_mine_engineering",
-			"kind": "hard"
-		},
-		{
 			"from": "tech.natural_copper_working",
 			"to": "tech.copper_annealing",
 			"kind": "branch"
@@ -82293,12 +82151,6 @@
 			"from": "tech.copper_annealing",
 			"to": "tech.tin_identification",
 			"kind": "hard"
-		},
-		{
-			"from": "tech.copper_annealing",
-			"to": "tech.copper_mine_engineering",
-			"kind": "alternative",
-			"route_id": "research_route.copper_mine_engineering.grounded_knowledge"
 		},
 		{
 			"from": "tech.copper_annealing",
@@ -90455,6 +90307,32 @@
 			"from": "tech.autonomous_labor_coordination",
 			"to": "tech.cognitive_automation",
 			"kind": "milestone_candidate"
+		},
+		{
+			"from": "tech.tin_identification",
+			"to": "tech.copper_mine_engineering",
+			"kind": "hard"
+		},
+		{
+			"from": "tech.tin_identification",
+			"to": "tech.copper_mine_engineering",
+			"kind": "branch"
+		},
+		{
+			"from": "tech.stone_quarrying",
+			"to": "tech.copper_mine_engineering",
+			"kind": "alternative",
+			"route_id": "research_route.copper_mine_engineering.grounded_knowledge"
+		},
+		{
+			"from": "tech.copper_mine_engineering",
+			"to": "tech.copper_metallurgy",
+			"kind": "hard"
+		},
+		{
+			"from": "tech.copper_mine_engineering",
+			"to": "tech.copper_metallurgy",
+			"kind": "branch"
 		}
 	]
 }

@@ -46,6 +46,44 @@ func _run() -> void:
 	var looped: Dictionary = audio.diagnostics()
 	_check(int(looped.ui_voices) == 0, "all UI one-shots finished and released")
 	_check(looped.timeline_ms > 0 and looped.timeline_ms < 2000, "eight-second loop wraps")
+
+	# Lifecycle pause/resume: Master bus pauses in place, one-shots are suppressed,
+	# timeline freezes while backgrounded, and resumes on foreground.
+	_check(audio.pause_for_lifecycle("smoke") == true, "pause_for_lifecycle pauses FMOD Master")
+	_check(audio.pause_for_lifecycle("smoke_dup") == false, "pause_for_lifecycle is idempotent")
+	var paused_diag: Dictionary = audio.diagnostics()
+	_check(bool(paused_diag.lifecycle_paused) and bool(paused_diag.master_paused),
+		"diagnostics report lifecycle_paused and master_paused")
+	_check(audio.play_ui(&"click") == false, "UI one-shots are blocked while backgrounded")
+	var paused_ms: int = int(paused_diag.timeline_ms)
+	await get_tree().create_timer(0.35).timeout
+	var still_paused_ms: int = int(audio.diagnostics().timeline_ms)
+	_check(abs(still_paused_ms - paused_ms) <= 40,
+		"FMOD timeline frozen while paused (%d -> %d)" % [paused_ms, still_paused_ms])
+	_check(audio.resume_from_lifecycle("smoke") == true, "resume_from_lifecycle resumes FMOD Master")
+	_check(audio.resume_from_lifecycle("smoke_dup") == false, "resume_from_lifecycle is idempotent")
+	var resumed_diag: Dictionary = audio.diagnostics()
+	_check(not bool(resumed_diag.lifecycle_paused) and not bool(resumed_diag.master_paused),
+		"diagnostics clear lifecycle_paused and master_paused")
+	await get_tree().create_timer(0.35).timeout
+	var resumed_ms: int = int(audio.diagnostics().timeline_ms)
+	_check(resumed_ms > paused_ms + 150,
+		"FMOD timeline advances after resume (%d -> %d)" % [paused_ms, resumed_ms])
+
+	# Real SceneTree notification propagation (Android background & desktop focus-out).
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_PAUSED)
+	await get_tree().process_frame
+	_check(bool(audio.diagnostics().master_paused), "APPLICATION_PAUSED pauses FMOD Master")
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_RESUMED)
+	await get_tree().process_frame
+	_check(not bool(audio.diagnostics().master_paused), "APPLICATION_RESUMED resumes FMOD Master")
+	get_tree().root.propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	await get_tree().process_frame
+	_check(bool(audio.diagnostics().master_paused), "WM_WINDOW_FOCUS_OUT pauses FMOD Master")
+	get_tree().root.propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_IN)
+	await get_tree().process_frame
+	_check(not bool(audio.diagnostics().master_paused), "WM_WINDOW_FOCUS_IN resumes FMOD Master")
+
 	audio.stop_music()
 	_check(not audio.diagnostics().music_playing, "persistent instance released")
 	if settings != null:

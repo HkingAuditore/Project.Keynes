@@ -164,7 +164,7 @@
     godot::Dictionary consume_building_visual_dirty_cells();
     godot::Dictionary get_treasury_construction_quotes(
         int64_t country_handle, int cell_idx,
-        const godot::PackedInt32Array &type_ids) const;
+        const godot::PackedInt32Array &type_ids, int64_t count = 1) const;
     godot::Dictionary get_construction_command_receipts(
         int64_t after_receipt_id, int limit = 64) const;
     // Formal player construction ingress. `submit_economy_commands` is
@@ -172,7 +172,7 @@
     // queued on the economy epoch boundary instead (canal lane contract).
     godot::Dictionary queue_treasury_sponsored_build(
         int64_t country_handle, int cell_idx, int type_id,
-        int64_t effective_day, int64_t sequence);
+        int64_t effective_day, int64_t sequence, int64_t count = 1);
     // Removal mirror of `queue_treasury_sponsored_build`: a state lot leaves the
     // economy ledger on the epoch boundary and the military bookkeeping command
     // is only forwarded afterwards (requirement 6.5).

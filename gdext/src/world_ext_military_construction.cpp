@@ -82,7 +82,7 @@ void NativeMilitaryRuntime::queue_player_construction(MilitaryCommandBatch::Row 
         ? economy_api::queue_treasury_sponsored_demolish(*_economy_runtime, country,
             command.cell, type, 1, command.effective_day, row.caller_sequence, false, true)
         : economy_api::queue_treasury_sponsored_build(*_economy_runtime, country,
-            command.cell, type, command.effective_day, row.caller_sequence, false, true);
+            command.cell, type, command.effective_day, row.caller_sequence, false, true, command.count);
     if (!static_cast<bool>(queued.get("ok", false))) {
         row.error = godot::String(queued.get("code", "command_rejected")).utf8().get_data();
         return;
@@ -120,6 +120,19 @@ const char *NativeMilitaryRuntime::preflight_construction(const RuntimeCountryPo
         [](const MilitaryCellState &row, int32_t key) { return row.cell < key; });
     const MilitaryCellState *cell_state =
         state_row == states.end() || state_row->cell != cell ? nullptr : &*state_row;
+    if (cell_state && (found->role == MILITARY_STATE_FORTIFICATION ||
+                       found->role == MILITARY_STATE_WAR_COLLEGE)) {
+        const int32_t current = found->role == MILITARY_STATE_FORTIFICATION
+            ? cell_state->fort_tier : cell_state->college_tier;
+        if (current >= found->tier) return "construction_single_only";
+        for (int32_t i = 0; i < MILITARY_STATE_BUILD_SLOTS; ++i) {
+            const int32_t active = cell_state->construction_building[i];
+            if (active >= 0 && active < static_cast<int32_t>(buildings.size()) &&
+                buildings[active].role == found->role &&
+                (!cell_state->construction_slot_available(i, day) || buildings[active].tier >= found->tier))
+                return "construction_single_only";
+        }
+    }
     const auto due_echoes = std::count_if(core()._pending.begin(), core()._pending.end(),
         [&](const MilitaryCommand &command) {
             return command.op == MCMD_STATE_BUILD && command.cell == cell &&

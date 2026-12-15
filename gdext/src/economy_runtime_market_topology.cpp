@@ -330,10 +330,7 @@ bool NativeEconomyRuntime::reconcile_market_topology(
     _trade_active_keys.clear();
     _trade_active_key_idle_cycles.clear();
     _trade_plan.clear_transient();
-    _startup_demand_values.assign(new_matrix, 0);
-    _startup_demand_stamps.assign(new_matrix, 0);
-    _startup_demand_generation = 0;
-    _startup_demand_touched_keys.clear();
+    reset_local_startup_demand();
     mark_market_signal_full_rebuild("market_topology_reconciled");
     mark_input_reserve_full_rebuild("market_topology_reconciled");
 

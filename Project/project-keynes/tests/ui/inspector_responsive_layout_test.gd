@@ -33,6 +33,7 @@ func _run() -> void:
 	await _check_detail_close_width_restore(failures)
 	await _check_list_wing_scene(failures)
 	await _check_mobile_drill_scene(failures)
+	await _check_portrait_economy_segment_switch(failures)
 	await _check_military_row_cost(failures)
 	if failures.is_empty():
 		print("[inspector-responsive-layout] PASS")
@@ -295,12 +296,11 @@ func _check_military_row_cost(failures: PackedStringArray) -> void:
 	if room < 120.0:
 		failures.append(
 			"military row left only %.0fpx for name/effect/cost at 424px width" % room)
-	var primary: Button = row.action_button()
 	var demolish: Button = row.demolish_button()
-	if primary.position.x + primary.size.x > row.size.x + 1.0:
-		failures.append("military primary chip escaped the 424px row")
-	if demolish.position.x + demolish.size.x > primary.position.x + 0.5:
-		failures.append("military demolish chip is not clear of the primary chip")
+	if demolish.position.x + demolish.size.x > row.size.x + 1.0:
+		failures.append("military demolition chip escaped the 424px row")
+	if row.find_children("*", "Button", false, false) != [demolish]:
+		failures.append("military management row has an extra action")
 	# 拆除键的右边界必须落在文本区之外：文本按 `text_room()` 排版，
 	# 两者重叠就说明成本段会被按住的按钮压掉。
 	var text_right := 24.0 + 8.0 + room
@@ -460,18 +460,103 @@ func _check_mobile_drill_scene(failures: PackedStringArray) -> void:
 	})
 	await process_frame
 	if not panel.is_mobile_hierarchical():
-		failures.append("640x360 inspector did not enter mobile hierarchical drill mode")
+		failures.append("640x360 inspector did not enter mobile hierarchical mode")
+	if not panel._chapter_nav.visible:
+		failures.append("640x360 inspector should expose direct chapter tabs without L1 directory indirection")
 	panel.select_tab("population")
 	await process_frame
-	if not panel.can_go_back_mobile_step():
-		failures.append("selecting a tab on mobile did not drill into L2 subview")
+	if panel.current_tab() != "population":
+		failures.append("selecting a tab on mobile did not switch directly to population")
+	panel.show_object_detail(_family_detail_payload())
+	await process_frame
+	if not panel.detail_open() or not panel.can_go_back_mobile_step():
+		failures.append("opening object detail on mobile did not enter detail step")
+	if not panel.go_back_mobile_step() or panel.detail_open():
+		failures.append("mobile back did not pop object detail")
+	if panel.can_go_back_mobile_step():
+		failures.append("mobile back should be exhausted after returning to direct tab content")
+	root.queue_free()
+	await process_frame
+
+
+func _check_portrait_economy_segment_switch(failures: PackedStringArray) -> void:
+	var root := Control.new()
+	root.name = "UIRoot"
+	root.size = Vector2(390.0, 844.0)
+	root.theme = load("res://assets/themes/player_ui_theme.tres") as Theme
+	get_root().add_child(root)
+	var panel := (load("res://scenes/ui/inspector_panel.tscn") as PackedScene) \
+		.instantiate() as InspectorPanel
+	root.add_child(panel)
+	panel.visible = true
+	panel.size = Vector2(382.0, 420.0)
+	var segments: Array = [
+		{"id": "population", "label": "人口"},
+		{"id": "market", "label": "物资"},
+		{"id": "buildings", "label": "建筑"},
+	]
+	var make_economy_cat := func(seg: String) -> Dictionary:
+		return {
+			"economy_segment": seg,
+			"economy_segments": segments,
+			"metrics": [{"id": "seg_%s" % seg, "title": "当前分段", "value": seg}],
+		}
+	panel.tab_data_requested.connect(func(tab_id: String) -> void:
+		if tab_id == "economy":
+			panel.set_tab_category("economy", make_economy_cat.call(panel.economy_segment())))
+	var detail_events: Array = []
+	panel.detail_visibility_changed.connect(func(is_open: bool) -> void:
+		detail_events.append(is_open))
+	panel.set_model_for_selection({
+		"cell_index": 9,
+		"default_tab": "overview",
+		"header": {"kicker": "聚落 2, 3", "title": "河谷镇", "subtitle": "测试国"},
+		"kpis": [],
+		"tabs": [
+			{"id": "overview", "label": "总览", "icon": "summary.overview"},
+			{"id": "economy", "label": "经济", "icon": "metric.goods"},
+		],
+		"categories": {
+			"overview": {"metrics": [{"id": "o1", "title": "概览", "value": "正常"}]},
+			"economy": make_economy_cat.call("population"),
+		},
+	})
+	await process_frame
+	panel.select_tab("economy")
+	await process_frame
+	if panel.current_tab() != "economy":
+		failures.append("portrait inspector did not enter economy tab")
+	# 未打开详情时切换经济分段不应触发详情关闭事件、不应退出经济页签或隐藏正文。
+	for seg in ["market", "buildings", "population"]:
+		panel.select_economy_segment(seg)
+		await process_frame
+		if panel.current_tab() != "economy":
+			failures.append("portrait economy segment '%s' unexpectedly left economy tab (got '%s')" % [
+				seg, panel.current_tab()])
+		if panel.economy_segment() != seg:
+			failures.append("portrait economy segment did not switch to '%s' (got '%s')" % [
+				seg, panel.economy_segment()])
+		if panel.detail_open():
+			failures.append("portrait economy segment '%s' unexpectedly opened detail" % seg)
+		if not panel._inspector_root.visible or panel._content_box.get_child_count() == 0:
+			failures.append("portrait economy segment '%s' hid content box" % seg)
+	if not detail_events.is_empty():
+		failures.append("switching economy segments with no detail open emitted detail_visibility_changed: %s" % [
+			detail_events])
+	# close_detail 在详情本就关闭时应直接早退，不误改目录可见性。
+	panel.set_directory_available(false)
+	panel.close_detail(false)
+	if panel._inspector_root.visible:
+		failures.append("close_detail(false) with no detail open should not override _directory_available=false")
+	panel.set_directory_available(true)
+	# 当确实打开对象详情时，切换分段应正常关闭详情并停留在经济页。
 	panel.show_object_detail(_family_detail_payload())
 	await process_frame
 	if not panel.detail_open():
-		failures.append("opening object detail on mobile did not enter L3")
-	if not panel.go_back_mobile_step() or panel.detail_open():
-		failures.append("first mobile back did not pop L3 object detail")
-	if not panel.go_back_mobile_step() or panel.can_go_back_mobile_step():
-		failures.append("second mobile back did not return from L2 to L1 overview")
+		failures.append("portrait economy detail did not open")
+	panel.select_economy_segment("market")
+	await process_frame
+	if panel.detail_open() or panel.current_tab() != "economy" or panel.economy_segment() != "market":
+		failures.append("switching economy segment with open detail did not close detail and stay on economy/market")
 	root.queue_free()
 	await process_frame

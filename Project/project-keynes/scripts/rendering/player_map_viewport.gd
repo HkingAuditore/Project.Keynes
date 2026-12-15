@@ -4,6 +4,7 @@ extends SubViewport
 ## window. Its CanvasLayer composites the last texture under the native-size UI.
 const DrawnFrame := preload("res://scripts/rendering/map_drawn_frame.gd")
 const MapPostProcess := preload("res://scripts/rendering/map_post_process.gd")
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
 signal map_view_drawn(day: int)
 
 @export var bloom_strength := MapPostProcess.DEFAULT_STRENGTH
@@ -49,6 +50,13 @@ func set_bloom_quality(quality: int, mobile: bool, web: bool) -> void:
 	_bloom_quality = MapPostProcess.quality_for(quality, mobile, web)
 	if _bloom_quality == 0:
 		_bloom.stop()
+
+
+func apply_render_scale(renderer: HexRenderer, percent: int, mobile: bool, msaa: Viewport.MSAA) -> void:
+	# 移动端整张地图共用同一分辨率，避免多嵌套一层 TerrainViewport 和全屏拷贝。
+	# 桌面只缩放地形，两个路径都让主窗口 UI 保持原生分辨率。
+	set_render_scale(percent if mobile else 100)
+	renderer.set_terrain_render_scale(100 if mobile else percent, msaa)
 
 
 func set_render_scale(percent: int) -> void:
@@ -117,11 +125,11 @@ func _prepare_draw() -> void:
 	_drawing = false
 	if not is_instance_valid(_output):
 		return
-	var uncovered: bool = not _world_root.covered_by_ui()
+	var uncovered: bool = not _world_root.update_draw_coverage()
 	_output.visible = uncovered and _frame.valid
-	_world_root.visible = uncovered and draw_enabled
+	_world_root.visible = _map != null and uncovered and draw_enabled
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
-	if _map == null or not _world_root.visible or not DisplayServer.window_can_draw(get_window().get_window_id()):
+	if not _world_root.visible or not DisplayServer.window_can_draw(get_window().get_window_id()):
 		_bloom.stop()
 		return
 	var view_size := _source.get_visible_rect().size
@@ -141,8 +149,19 @@ func _prepare_draw() -> void:
 		_bloom.stop()
 	# The root samples this update in the same render pass, including on the first frame.
 	_output.show()
+	if not _frame.valid:
+		_record_first_map_draw()
 	_frame.submit(canvas_transform, view_size)
 	_drawing = true
+
+
+func _record_first_map_draw() -> void:
+	var detail := {"size": str(size), "render_scale": _render_scale_percent}
+	var device := RenderingServer.get_rendering_device()
+	if device != null:
+		detail["textures_per_stage"] = device.limit_get(RenderingDevice.LIMIT_MAX_TEXTURES_PER_SHADER_STAGE)
+		detail["samplers_per_stage"] = device.limit_get(RenderingDevice.LIMIT_MAX_SAMPLERS_PER_SHADER_STAGE)
+	SessionDiagnosticsScript.record_breadcrumb("first_map_draw", detail)
 
 
 func _finish_draw() -> void:
@@ -152,7 +171,10 @@ func _finish_draw() -> void:
 	if not DisplayServer.window_can_draw(get_window().get_window_id()):
 		return
 	draw_count += 1
+	var first_draw := not _frame.valid
 	if _frame.present():
+		if first_draw:
+			SessionDiagnosticsScript.mark_running("first_frame_ok")
 		map_view_drawn.emit(_frame.day)
 
 

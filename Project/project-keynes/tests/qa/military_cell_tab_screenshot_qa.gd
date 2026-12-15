@@ -81,7 +81,7 @@ func _run_width(width: int, state: String, viewport: Vector2i) -> void:
 	await _capture("%s_%d" % [state, width])
 
 	var row: Control = ledger.building_rows()[index]
-	var target: Control = row.action_button() if row.action_button().visible else row
+	var target: Control = row
 	_move_pointer(target.get_global_rect().get_center())
 	await _settle()
 	var card: BuildingHoverCard = ledger._building_hover

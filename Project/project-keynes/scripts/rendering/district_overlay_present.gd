@@ -7,6 +7,28 @@ var _map_viewport: SubViewport
 var _image: TextureRect
 var _presenting := false
 var _always := false
+var _needs_draw := true
+
+
+func _init() -> void:
+	child_entered_tree.connect(_on_layer_entered)
+	child_exiting_tree.connect(_on_layer_exiting)
+
+
+func _on_layer_entered(layer: Node) -> void:
+	if layer is SettlementLabelLayer:
+		layer.presentation_changed.connect(_request_draw)
+	_request_draw()
+
+
+func _on_layer_exiting(layer: Node) -> void:
+	if layer is SettlementLabelLayer:
+		layer.presentation_changed.disconnect(_request_draw)
+	_request_draw()
+
+
+func _request_draw() -> void:
+	_needs_draw = true
 
 
 func _enter_tree() -> void:
@@ -41,6 +63,7 @@ func set_always_presenting(on: bool) -> void:
 
 func set_presenting(on: bool) -> void:
 	_presenting = on or _always
+	_needs_draw = true
 	if _image != null:
 		_image.visible = _presenting
 	if not _presenting:
@@ -54,18 +77,28 @@ func _process(_delta: float) -> void:
 
 
 func _prepare_draw() -> void:
-	if not _presenting or _map_viewport == null:
+	# MapViewport runs first. Keep its last labels while the map is covered or held.
+	if not _presenting or _map_viewport == null \
+			or _map_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	_sync_from_map()
-	render_target_update_mode = SubViewport.UPDATE_ONCE
+	render_target_update_mode = SubViewport.UPDATE_ONCE if _needs_draw else SubViewport.UPDATE_DISABLED
+	_needs_draw = false
 
 
 func _sync_from_map() -> void:
 	if _map_viewport == null:
 		return
-	canvas_transform = _map_viewport.canvas_transform
+	if canvas_transform != _map_viewport.canvas_transform:
+		canvas_transform = _map_viewport.canvas_transform
+		_needs_draw = true
 	if _map_viewport.size.x > 1 and _map_viewport.size.y > 1 and size != _map_viewport.size:
 		size = _map_viewport.size
+		_needs_draw = true
 	if _map_viewport.size_2d_override.x > 1 and size_2d_override != _map_viewport.size_2d_override:
 		size_2d_override = _map_viewport.size_2d_override
-	size_2d_override_stretch = _map_viewport.size_2d_override_stretch
+		_needs_draw = true
+	if size_2d_override_stretch != _map_viewport.size_2d_override_stretch:
+		size_2d_override_stretch = _map_viewport.size_2d_override_stretch
+		_needs_draw = true

@@ -9,8 +9,8 @@
 [ext_resource type="Texture2D" path="res://assets/ui/tabletop/scroll.webp" id="8_scroll"]
 [ext_resource type="Shader" uid="uid://cuehdjldca646" path="res://shaders/paper_command_slip.gdshader" id="9_slip_shader"]
 [ext_resource type="Texture2D" uid="uid://dbw72vpul2qsy" path="res://assets/ui/paper_aux_v1/torn_note_v1.png" id="10_grain"]
-[ext_resource type="PackedScene" path="res://scenes/ui/graphics_quality_options.tscn" id="11_graphics"]
-[ext_resource type="Script" path="res://scripts/ui/components/event_pause_options.gd" id="12_event_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_settings_form.tscn" id="11_settings_form"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_ai_settings_form.tscn" id="12_ai_settings_form"]
 
 [sub_resource type="ShaderMaterial" id="SlipMat0"]
 shader = ExtResource("9_slip_shader")
@@ -751,194 +751,20 @@ size_flags_vertical = 3
 horizontal_scroll_mode = 0
 follow_focus = true
 
-[node name="SettingsSpread" type="BoxContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll" unique_id=1749793702]
+[node name="SettingsSpread" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll" unique_id=1749793702 instance=ExtResource("11_settings_form")]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 14
 
-[node name="DisplayCard" type="PanelContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread" unique_id=837306534]
+[node name="AiSettingsCard" type="PanelContainer" parent="PageMargin/PageStack/SettingsPage/Column"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
-size_flags_horizontal = 3
+size_flags_vertical = 3
 theme_type_variation = &"PKArchivePanel"
 
-[node name="DisplayCol" type="VBoxContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard" unique_id=434011491]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="CardTitle" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol" unique_id=639395617]
-layout_mode = 2
-theme_type_variation = &"PKSectionTitle"
-text = "显示"
-
-[node name="DisplayGrid" type="GridContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol" unique_id=151746162]
-layout_mode = 2
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 10
-columns = 2
-
-[node name="WindowModeLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=1315746614]
-layout_mode = 2
-theme_type_variation = &"PKDossierBody"
-text = "窗口模式"
-
-[node name="WindowMode" type="OptionButton" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=2081385416]
+[node name="AiSettingsForm" parent="PageMargin/PageStack/SettingsPage/Column/AiSettingsCard" instance=ExtResource("12_ai_settings_form")]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ResolutionLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=1248435616]
-layout_mode = 2
-theme_type_variation = &"PKDossierBody"
-text = "分辨率"
-
-[node name="Resolution" type="OptionButton" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=305963554]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="UIScaleLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=807138996]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierBody"
-text = "界面缩放"
-
-[node name="UIScale" type="OptionButton" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=528493351]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="UILayoutLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=807138997]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierBody"
-text = "界面布局"
-
-[node name="UILayout" type="OptionButton" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=528493352]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ScreenOrientationLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=807139001]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierBody"
-text = "屏幕方向"
-
-[node name="ScreenOrientation" type="OptionButton" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=528493355]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="UIShellLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=807138998]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierBody"
-text = "界面形态"
-
-[node name="UIShell" type="OptionButton" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol/DisplayGrid" unique_id=528493353]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="GraphicsQualityOptions" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol" instance=ExtResource("11_graphics")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="Vsync" type="CheckBox" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol" unique_id=6452880]
-unique_name_in_owner = true
-layout_mode = 2
-text = "垂直同步"
-
-[node name="ReduceMotion" type="CheckBox" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/DisplayCard/DisplayCol" unique_id=985686564]
-unique_name_in_owner = true
-layout_mode = 2
-text = "减少动态效果"
-
-[node name="AudioCard" type="PanelContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread" unique_id=1312697644]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"PKArchivePanel"
-
-[node name="AudioCol" type="VBoxContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard" unique_id=1952326598]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="CardTitle" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol" unique_id=1252576291]
-layout_mode = 2
-theme_type_variation = &"PKSectionTitle"
-text = "声音"
-
-[node name="VolumeHeader" type="HBoxContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol" unique_id=965994079]
-layout_mode = 2
-
-[node name="VolumeLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol/VolumeHeader" unique_id=1606125561]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"PKDossierBody"
-text = "主音量"
-
-[node name="VolumeValueLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol/VolumeHeader" unique_id=1582139450]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierValue"
-text = "100%"
-
-[node name="Volume" type="HSlider" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol" unique_id=962814147]
-unique_name_in_owner = true
-layout_mode = 2
-max_value = 1.0
-step = 0.01
-value = 1.0
-
-[node name="MusicVolumeHeader" type="HBoxContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol"]
-layout_mode = 2
-
-[node name="MusicVolumeLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol/MusicVolumeHeader"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"PKDossierBody"
-text = "音乐音量"
-
-[node name="MusicVolumeValueLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol/MusicVolumeHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierValue"
-text = "100%"
-
-[node name="MusicVolume" type="HSlider" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol"]
-unique_name_in_owner = true
-layout_mode = 2
-max_value = 1.0
-step = 0.01
-value = 1.0
-
-[node name="SfxVolumeHeader" type="HBoxContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol"]
-layout_mode = 2
-
-[node name="SfxVolumeLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol/SfxVolumeHeader"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"PKDossierBody"
-text = "音效音量"
-
-[node name="SfxVolumeValueLabel" type="Label" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol/SfxVolumeHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierValue"
-text = "100%"
-
-[node name="SfxVolume" type="HSlider" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol"]
-unique_name_in_owner = true
-layout_mode = 2
-max_value = 1.0
-step = 0.01
-value = 1.0
-
-[node name="EventPauseOptions" type="VBoxContainer" parent="PageMargin/PageStack/SettingsPage/Column/SettingsScroll/SettingsSpread/AudioCard/AudioCol"]
-unique_name_in_owner = true
-layout_mode = 2
-script = ExtResource("12_event_pause")
 
 [node name="SettingsActions" type="HBoxContainer" parent="PageMargin/PageStack/SettingsPage/Column" unique_id=594841108]
 layout_mode = 2

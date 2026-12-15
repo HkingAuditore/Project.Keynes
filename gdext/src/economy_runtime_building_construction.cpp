@@ -156,7 +156,8 @@ bool NativeEconomyRuntime::plan_construction_materials(
             int64_t selected_quantity = 0;
             int64_t selected_cost = std::numeric_limits<int64_t>::max();
             bool selected_real_stocked = false;
-            const bool virtual_quote_mode = stock_inout != nullptr;
+            // Treasury projections supply exact remaining stock, including national stores.
+            const bool virtual_quote_mode = stock_inout != nullptr && additional_stock == nullptr;
             for (int32_t candidate_index = candidate_begin;
                  candidate_index < candidate_end; ++candidate_index) {
                 const ConstructionCandidate &candidate =
@@ -225,6 +226,7 @@ bool NativeEconomyRuntime::plan_construction_materials(
 void NativeEconomyRuntime::stage_construction_receipt(
         const Command &cmd, bool ok, const char *code, int64_t cash_paid,
         int64_t treasury_goods_used, int64_t market_goods_used, const char *step) {
+    _worker_command_inbox->construction_revision.fetch_add(1, std::memory_order_release);
     _staging_construction_receipts.push_back({0, cmd.sequence,
         cmd.effective_day, _current_day.get(), cmd.target_handle, cmd.i32_0,
         cmd.i32_1, ok, code == nullptr ? "command_rejected" : code,

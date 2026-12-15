@@ -597,7 +597,16 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
     if (op == MCMD_SET_MOBILIZATION && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
         error = "command_bad_mobilization"; return false;
     }
-    command.count = dict_i64(row, "count", 0);
+    if (op == MCMD_STATE_BUILD && row.has("count") && Variant(row["count"]).get_type() != Variant::INT) {
+        error = "command_bad_count";
+        return false;
+    }
+    command.count = dict_i64(row, "count", command.op == MCMD_STATE_BUILD ? 1 : 0);
+    if (command.op == MCMD_STATE_BUILD && (command.count != 1 && command.count != 10 &&
+            command.count != 100 && command.count != 1000)) {
+        error = "command_bad_count";
+        return false;
+    }
     if (op == MCMD_POLICY_SET_TRANSPORT && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
         error = "command_bad_transport_policy"; return false;
     }

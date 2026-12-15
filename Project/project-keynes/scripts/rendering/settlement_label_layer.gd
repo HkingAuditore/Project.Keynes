@@ -1,6 +1,8 @@
 extends Node2D
 class_name SettlementLabelLayer
 
+signal presentation_changed
+
 ## 地图上的地名层。三件事：
 ##   1. 常年可见的聚落地名，按繁荣等级（= 人口档）与首都地位分档显示。
 ##   2. LOD：拉远只留少数几个大城，放大才放出小城；首都任何时候都在。
@@ -64,7 +66,7 @@ var _pool: Array[Label] = []
 var _slot_cell := PackedInt32Array()
 var _slot_key: Array[String] = []
 var _slot_style: Array[StringName] = []
-var _slot_tweens: Array = []
+var _slot_tweens: Dictionary[int, Tween] = {}
 var _last_camera_position := Vector2.INF
 var _last_zoom := -1.0
 var _last_viewport_size := Vector2.ZERO
@@ -190,12 +192,18 @@ func _process(_delta: float) -> void:
 		_last_viewport_size = viewport_size
 		_last_canvas_transform = canvas_transform
 		_dirty = true
+	var needs_draw := _dirty or not _slot_tweens.is_empty() or _hover_tween != null
 	if _dirty:
 		var rebuild_started_usec := Time.get_ticks_usec()
 		_rebuild_visible_labels()
 		_last_rebuild_ms = float(Time.get_ticks_usec() - rebuild_started_usec) / 1000.0
 	# 悬停标签走单独通道：它不在碰撞与预算里，也不该让整层重建。
 	_update_hover_label()
+	# The last hover rise offset is applied on the process frame after the tween finishes.
+	if _hover_tween != null and not _hover_tween.is_valid():
+		_hover_tween = null
+	if needs_draw:
+		presentation_changed.emit()
 
 
 func get_last_rebuild_ms() -> float:
@@ -448,9 +456,8 @@ func _fade_in(slot: int) -> void:
 		label.modulate.a = 1.0
 		return
 	_kill_slot_tween(slot)
-	var tween := label.create_tween()
+	var tween := _new_slot_tween(slot)
 	tween.tween_property(label, "modulate:a", 1.0, FADE_IN_SEC)
-	_slot_tweens[slot] = tween
 
 
 func _ensure_alpha(label: Label, alpha: float) -> void:
@@ -470,21 +477,24 @@ func _release_slot(slot: int) -> void:
 		label.visible = false
 		label.modulate.a = 1.0
 		return
-	var tween := label.create_tween()
+	var tween := _new_slot_tween(slot)
 	tween.tween_property(label, "modulate:a", 0.0, FADE_OUT_SEC)
 	tween.tween_callback(func() -> void:
 		label.visible = false
 		label.modulate.a = 1.0)
+
+
+func _new_slot_tween(slot: int) -> Tween:
+	var tween := _pool[slot].create_tween()
 	_slot_tweens[slot] = tween
+	tween.finished.connect(func() -> void: _slot_tweens.erase(slot))
+	return tween
 
 
 func _kill_slot_tween(slot: int) -> void:
-	if slot < 0 or slot >= _slot_tweens.size():
-		return
-	var tween = _slot_tweens[slot]
-	if tween != null and is_instance_valid(tween) and (tween as Tween).is_valid():
-		(tween as Tween).kill()
-	_slot_tweens[slot] = null
+	if _slot_tweens.has(slot):
+		_slot_tweens[slot].kill()
+		_slot_tweens.erase(slot)
 
 
 # ───────────────────────────── 首都火漆印 ─────────────────────────────
@@ -636,7 +646,6 @@ func _ensure_pool(capacity: int) -> void:
 		_slot_cell.append(-1)
 		_slot_key.append("")
 		_slot_style.append(&"")
-		_slot_tweens.append(null)
 	_seed_seals()
 
 

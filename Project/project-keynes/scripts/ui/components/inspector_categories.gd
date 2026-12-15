@@ -10,7 +10,8 @@ static func _build_category_content(panel, data: Dictionary) -> void:
 	var split := InspectorListWing.split_category(panel._current_tab, data)
 	panel._state.has_list_wing = bool(split.get("has_left", false))
 	var use_wing: bool = panel._state.has_list_wing and panel._state.list_wing_enabled \
-		and panel._list_content != null and not panel.building_workspace_open()
+		and panel._list_content != null and not panel.building_workspace_open() \
+		and not panel.military_workspace_open()
 	var right_source: Dictionary = split.get("right", data) if use_wing else data
 	var root_data := right_source.duplicate(false)
 	root_data.erase("sections")
@@ -214,3 +215,71 @@ static func _apply_category_block_patch(panel, data: Dictionary) -> void:
 		panel._set_list_caption,
 		panel._apply_section_texts,
 		data)
+
+
+## 建筑页签里的「建造新建筑」纸笺。页签每日重建时只刷新这句话，报价留给
+## 真正打开建造窗口的那一次请求。无国库建造权体制下切为民间自主建造引导卡。
+static func _build_construction_entry(panel, host: Control, entry_data: Dictionary) -> void:
+	if entry_data.has("visible") and not bool(entry_data.get("visible", true)):
+		return
+	var entry := panel.ConstructionEntryScene.instantiate() as PanelContainer
+	var mode := String(entry_data.get("mode", "build"))
+	var icon := entry.get_node("%Icon") as IconBadge
+	icon.set_semantic(
+		&"country.politics" if mode == "regime_private" else &"economy.building",
+		UITokens.DOSSIER_BRASS)
+	var title := entry.get_node("%Title") as Label
+	title.text = String(entry_data.get("title", "建造新建筑"))
+	var hint := entry.get_node_or_null("%Hint") as Label
+	if hint != null:
+		var hint_text := String(entry_data.get("hint", ""))
+		hint.text = hint_text
+		hint.visible = not hint_text.is_empty()
+		panel._construction_entry_hint = hint
+	var open_button := entry.get_node("%OpenButton") as Button
+	var action_row := entry.get_node_or_null("%ActionRow") as Control
+	var tax_button := entry.get_node_or_null("%TaxButton") as Button
+	var secondary_button := entry.get_node_or_null("%SecondaryButton") as Button
+	if mode == "regime_private":
+		open_button.visible = false
+		if action_row != null:
+			action_row.visible = true
+		var district_id := int(entry_data.get("district_id", 0))
+		if tax_button != null:
+			tax_button.text = "调营业税"
+			tax_button.disabled = false
+			tax_button.tooltip_text = "打开经济卷宗调整营业税与补贴，引导民间建造"
+			tax_button.pressed.connect(func() -> void:
+				panel.open_country_business_tax_requested.emit(district_id))
+		if secondary_button != null:
+			secondary_button.visible = true
+			secondary_button.text = "查看体制"
+			secondary_button.tooltip_text = "查看或切换国家体制"
+			secondary_button.pressed.connect(func() -> void:
+				panel.open_country_regime_requested.emit())
+	else:
+		var available := bool(entry_data.get("available", false))
+		open_button.visible = true
+		open_button.text = "选择项目"
+		open_button.disabled = not available
+		open_button.tooltip_text = "" if available \
+			else String(entry_data.get("message", "只能在玩家领土内建造。"))
+		open_button.pressed.connect(panel._open_building_workspace)
+		if action_row != null:
+			action_row.visible = false
+	host.add_child(entry)
+
+
+static func set_construction_model(panel, model: Dictionary) -> void:
+	panel._state.construction_model = model
+	if not model.is_empty():
+		var sec := String(model.get("sector", ""))
+		if not sec.is_empty():
+			panel._state.last_construction_sector = sec
+		var srt := String(model.get("sort", ""))
+		if not srt.is_empty():
+			panel._state.last_construction_sort = srt
+		if model.has("search"):
+			panel._state.last_construction_search = String(model.get("search", ""))
+	if panel._construction_workspace != null:
+		panel._construction_workspace.set_model(panel._state.construction_model)

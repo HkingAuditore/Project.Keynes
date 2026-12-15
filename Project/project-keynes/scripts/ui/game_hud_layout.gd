@@ -8,9 +8,15 @@ const DETAIL_PANEL_MAX_WIDTH := 1040.0
 
 const DETAIL_PANEL_MIN_WIDTH := 860.0
 
-const BUILDING_PANEL_MAX_WIDTH := 1248.0
+const BUILDING_PANEL_MAX_WIDTH := 1000.0
 
-const BUILDING_PANEL_MIN_WIDTH := 928.0
+const BUILDING_PANEL_MIN_WIDTH := 880.0
+
+const MOBILE_BUILDING_PANEL_MIN_WIDTH := 520.0
+
+const MOBILE_BUILDING_PANEL_MAX_WIDTH := 740.0
+
+const MOBILE_DETAIL_PANEL_MAX_WIDTH := 860.0
 
 const LIST_WING_PANEL_MAX_WIDTH := 880.0
 
@@ -46,7 +52,7 @@ var _colonization_panel: ColonizationPlannerPanel
 var _country_action_bar: CountryActionBar
 var _country_panel: CountryPanel
 var _family_founding_dialog: FamilyFoundingDialog
-var _gm_console: DebugConsole
+var _gm_console: Control
 var _map_overlay_legend: OverlayLegend
 var _map_overlay_toolbar: MapOverlayToolbar
 var _military_map_toolbar: Control
@@ -226,6 +232,8 @@ func _layout_country_action_bar() -> void:
 	if PortraitLayoutScript.is_portrait_host(_host_size()):
 		_portrait.layout_country_action_bar(self)
 		return
+	if _country_action_bar.has_method("set_portrait_compact"):
+		_country_action_bar.set_portrait_compact(false)
 	_country_action_bar.visible = true
 	var host := _host_size()
 	var viewport_width := host.x
@@ -466,7 +474,8 @@ func _layout_right_panel() -> void:
 		host_sz, TouchUI.is_touch(), ViewportProfileScript.shell_preference())
 	var detail_open := _right_panel.detail_open()
 	var family_open := _right_panel.family_workspace_open()
-	var building_open := _right_panel.building_workspace_open()
+	var building_open := _right_panel.building_workspace_open() \
+		or _right_panel.military_workspace_open()
 	var list_wing_open := _right_panel.has_list_wing()
 	var army_open := _right_panel.military_dossier_open() and \
 		String(_military_dossier_context.get("kind", "")) == "army"
@@ -476,11 +485,8 @@ func _layout_right_panel() -> void:
 		_right_panel.set_compact_detail_mode(true)
 		_right_panel.set_list_wing_enabled(false)
 		var margin := 10.0
-		var max_w := maxf(viewport_width - margin * 2.0, 280.0)
-		var sheet_w := max_w if (detail_open or family_open) \
-			else clampf(viewport_width * 0.90, 300.0, minf(680.0, max_w))
-		if army_open:
-			sheet_w = minf(520.0, max_w)
+		var sheet_w := mobile_landscape_sheet_width(
+			viewport_width, detail_open, family_open, building_open, army_open, margin)
 		_right_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 		_right_panel.offset_left = -sheet_w - margin
 		_right_panel.offset_right = -margin
@@ -491,6 +497,7 @@ func _layout_right_panel() -> void:
 		_right_panel.custom_minimum_size.x = sheet_w
 		UIAnimation.refresh_rest_position(_right_panel)
 		_layout_cell_board()
+		_layout_country_action_bar()
 		return
 	var layout := inspector_layout_for_width(
 		viewport_width, detail_open, family_open, list_wing_open, building_open)
@@ -565,6 +572,31 @@ static func resolve_panel_content_width(viewport_width: float,
 		maxf(viewport_width * 0.55, RIGHT_PANEL_WIDTH))
 
 
+static func mobile_landscape_sheet_width(viewport_width: float, detail_open: bool,
+		family_open: bool = false, building_open: bool = false,
+		army_open: bool = false, margin: float = 10.0) -> float:
+	if not is_finite(viewport_width) or viewport_width <= 0.0:
+		return RIGHT_PANEL_WIDTH
+	var safe_margin := clampf(margin, 0.0, viewport_width * 0.25)
+	var max_w := maxf(viewport_width - safe_margin * 2.0, 280.0)
+	if army_open:
+		return minf(520.0, max_w)
+	if building_open:
+		if viewport_width < ViewportProfileScript.WIDTH_NARROW_MAX:
+			return minf(maxf(RIGHT_PANEL_WIDTH, viewport_width * 0.78), max_w)
+		var target := clampf(viewport_width * 0.52,
+			MOBILE_BUILDING_PANEL_MIN_WIDTH, MOBILE_BUILDING_PANEL_MAX_WIDTH)
+		var map_cap := maxf(RIGHT_PANEL_WIDTH, max_w - MAP_REMAINING_MIN_WIDTH)
+		return minf(minf(target, map_cap), max_w)
+	if detail_open or family_open:
+		if viewport_width < ViewportProfileScript.WIDTH_NARROW_MAX:
+			return max_w
+		return minf(max_w, clampf(viewport_width * 0.62, 620.0, MOBILE_DETAIL_PANEL_MAX_WIDTH))
+	if viewport_width < ViewportProfileScript.WIDTH_NARROW_MAX:
+		return clampf(viewport_width * 0.72, 300.0, minf(RIGHT_PANEL_WIDTH, max_w))
+	return minf(RIGHT_PANEL_WIDTH, max_w)
+
+
 static func inspector_layout_for_width(viewport_width: float,
 		detail_open: bool, family_open: bool = false,
 		list_wing_open: bool = false, building_open: bool = false) -> Dictionary:
@@ -591,7 +623,7 @@ static func inspector_layout_for_width(viewport_width: float,
 		if compact:
 			panel_width = available_width
 		elif building_open:
-			panel_width = clampf(viewport_width * 0.65,
+			panel_width = clampf(viewport_width * 0.525,
 				BUILDING_PANEL_MIN_WIDTH, BUILDING_PANEL_MAX_WIDTH)
 			panel_width = minf(panel_width,
 				maxf(RIGHT_PANEL_WIDTH,
@@ -632,7 +664,7 @@ func bind_portrait_sheet_signals(panel: Control) -> void:
 func handle_portrait_sheet_drag_delta(dy: float) -> void:
 	if not PortraitLayoutScript.is_portrait_host(_host_size()):
 		return
-	_portrait.sheet().apply_drag_delta(dy, _host_size().y, _portrait.top_bar_height(self))
+	_portrait.sheet().apply_drag_delta(dy, _host_size().y, _portrait._sheet_top_clearance(self))
 	_layout_right_panel()
 	_layout_overlay_legend()
 	_layout_country_action_bar()
@@ -654,6 +686,14 @@ func handle_portrait_sheet_toggle() -> void:
 	_layout_right_panel()
 	_layout_overlay_legend()
 	_layout_country_action_bar()
+
+
+func can_collapse_portrait_sheet() -> bool:
+	return _portrait.can_collapse_sheet(self)
+
+
+func collapse_portrait_sheet() -> bool:
+	return _portrait.collapse_sheet(self)
 
 
 func _log_ui_layout_diagnostics(tag: String) -> void:

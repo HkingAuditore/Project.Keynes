@@ -5,9 +5,15 @@
     godot::Dictionary building_visual_snapshot(
         const godot::PackedInt32Array &requested_cells) const;
     godot::Dictionary consume_building_visual_dirty_cells();
+    static bool valid_construction_count(int64_t count) {
+        return count == 1 || count == 10 || count == 100 || count == 1000;
+    }
+    uint64_t construction_quote_revision() const {
+        return _worker_command_inbox->construction_revision.load(std::memory_order_acquire);
+    }
     godot::Dictionary treasury_construction_quotes(
         int64_t country_handle, int32_t cell_idx,
-        const godot::PackedInt32Array &type_ids) const;
+        const godot::PackedInt32Array &type_ids, int64_t count = 1) const;
     godot::Dictionary construction_command_receipts(int64_t after_receipt_id,
                                                      int32_t limit,
                                                      int64_t settled_day = -1) const;
@@ -17,7 +23,7 @@
     // contract as the canal / family-colonization lanes).
     godot::Dictionary queue_treasury_sponsored_build(
         int64_t country_handle, int32_t cell_idx, int32_t type_id,
-        int64_t effective_day, int64_t sequence, bool queue_for_worker, bool military_order = false);
+        int64_t effective_day, int64_t sequence, bool queue_for_worker, bool military_order = false, int64_t count = 1);
     // Removal mirror of `queue_treasury_sponsored_build`: a state lot leaves the
     // economy ledger first, and the military bookkeeping command is only
     // forwarded afterwards (requirement 6.5).

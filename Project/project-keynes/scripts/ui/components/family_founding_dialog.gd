@@ -123,7 +123,6 @@ func _ready() -> void:
 		else:
 			set_collapsed(false))
 	get_viewport().size_changed.connect(_update_columns)
-	_update_columns()
 
 
 func set_safe_area(rect: Rect2) -> void:
@@ -425,7 +424,8 @@ func _resolved_safe_area() -> Rect2:
 
 
 func _update_columns() -> void:
-	if _grid == null or _archive_surface == null:
+	# present_offer lays out the cards with the latest safe area before showing them.
+	if not _offer_open or _grid == null or _archive_surface == null:
 		return
 	var safe := _resolved_safe_area()
 	var available := maxf(safe.size.x - UITokens.SPACE_LG, 1.0)

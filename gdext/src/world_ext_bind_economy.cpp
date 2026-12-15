@@ -179,16 +179,16 @@ void DCWorldExt::_bind_economy_methods() {
     ClassDB::bind_method(D_METHOD("consume_building_visual_dirty_cells"),
                           &DCWorldExt::consume_building_visual_dirty_cells);
     ClassDB::bind_method(D_METHOD("get_treasury_construction_quotes",
-                                  "country_handle", "cell_idx", "type_ids"),
-                         &DCWorldExt::get_treasury_construction_quotes);
+                                  "country_handle", "cell_idx", "type_ids", "count"),
+                         &DCWorldExt::get_treasury_construction_quotes, DEFVAL(1));
     ClassDB::bind_method(D_METHOD("get_construction_command_receipts",
                                   "after_receipt_id", "limit"),
                          &DCWorldExt::get_construction_command_receipts,
                          DEFVAL(64));
     ClassDB::bind_method(D_METHOD("queue_treasury_sponsored_build",
                                   "country_handle", "cell_idx", "type_id",
-                                  "effective_day", "sequence"),
-                         &DCWorldExt::queue_treasury_sponsored_build);
+                                  "effective_day", "sequence", "count"),
+                         &DCWorldExt::queue_treasury_sponsored_build, DEFVAL(1));
     ClassDB::bind_method(D_METHOD("queue_treasury_sponsored_demolish",
                                   "country_handle", "cell_idx", "type_id",
                                   "count", "effective_day", "sequence", "owner_signature"),

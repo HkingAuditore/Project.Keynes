@@ -23,7 +23,8 @@ func show_cell_panel(host, cell: HexCell) -> void:
 	# 面板已可见时再选另一格不会发出该信号。
 	if host._cell_hover_card != null:
 		host._cell_hover_card.dismiss(true)
-	if host._right_panel != null and not host._right_panel.building_workspace_open():
+	if host._right_panel != null and not host._right_panel.building_workspace_open() \
+			and not host._right_panel.military_workspace_open():
 		host._right_panel.close_detail(false)
 	host._object_detail_context.clear()
 	host._military_dossier_context.clear()

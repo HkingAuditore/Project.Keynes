@@ -271,7 +271,7 @@ func _input(event: InputEvent) -> void:
 		return
 	var key := event as InputEventKey
 	if key.pressed and not key.echo:
-		if key.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] \
+		if key.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER] \
 				or (InputMap.has_action(&"ui_cancel") and key.is_action_pressed(&"ui_cancel")):
 			skip()
 	# 演出期间键盘也不穿透到地图/时钟快捷键。

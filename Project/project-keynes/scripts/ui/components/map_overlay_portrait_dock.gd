@@ -57,16 +57,7 @@ static func bind_fab(toolbar) -> void:
 	sync_mode(toolbar)
 
 
-static func open_mobile_drawer(toolbar, initial_category: int) -> void:
-	var host := ViewportProfileScript.modal_host_for(toolbar)
-	if host == null:
-		toolbar._set_category(toolbar.Category.NONE if toolbar._category == initial_category else initial_category)
-		return
-	if not is_instance_valid(toolbar._mobile_drawer):
-		toolbar._mobile_drawer = MobileDirectoryDrawerScene.instantiate() as Control
-		toolbar._mobile_drawer.name = "MobileDirectoryDrawer"
-		toolbar._mobile_drawer.item_selected.connect(toolbar._on_mobile_drawer_selected)
-		host.add_child(toolbar._mobile_drawer)
+static func build_drawer_items(toolbar, initial_category: int) -> Array:
 	var items: Array = []
 	var cat_titles := {
 		toolbar.Category.GEOGRAPHY: "地理与气候",
@@ -123,6 +114,8 @@ static func open_mobile_drawer(toolbar, initial_category: int) -> void:
 	else:
 		for sec in sections:
 			var sec_cat: int = int(sec[0])
+			if initial_category != toolbar.Category.NONE and sec_cat != initial_category:
+				continue
 			items.append({"id": StringName("__hdr_%d__" % sec_cat), "label": String(cat_titles.get(sec_cat, "图层")), "section_header": true})
 			for mode_entry in sec[1]:
 				var req := {"mode": int(mode_entry[0])}
@@ -135,7 +128,9 @@ static func open_mobile_drawer(toolbar, initial_category: int) -> void:
 					"request": req,
 					"category": sec_cat,
 				})
-	if is_instance_valid(toolbar._military_toolbar) and toolbar._military_toolbar.has_method("layer_visibility"):
+	if initial_category == toolbar.Category.NONE \
+			and is_instance_valid(toolbar._military_toolbar) \
+			and toolbar._military_toolbar.has_method("layer_visibility"):
 		var mil_avail: bool = bool(toolbar._military_toolbar.visible)
 		if mil_avail:
 			var vis: Dictionary = toolbar._military_toolbar.call("layer_visibility")
@@ -163,8 +158,30 @@ static func open_mobile_drawer(toolbar, initial_category: int) -> void:
 					"military_layer_id": lid,
 					"military_enabled": on,
 				})
-	if toolbar.has_active_overlay():
+	if not items.is_empty() and toolbar.has_active_overlay():
 		items.append({"id": &"__clear__", "label": "关闭当前地图图层", "badge": "重置", "icon_key": &"hud.overlay.clear"})
+	return items
+
+
+static func open_mobile_drawer(toolbar, initial_category: int) -> void:
+	var host := ViewportProfileScript.modal_host_for(toolbar)
+	if host == null:
+		toolbar._set_category(toolbar.Category.NONE if toolbar._category == initial_category else initial_category)
+		return
+	if not is_instance_valid(toolbar._mobile_drawer):
+		toolbar._mobile_drawer = MobileDirectoryDrawerScene.instantiate() as Control
+		toolbar._mobile_drawer.name = "MobileDirectoryDrawer"
+		toolbar._mobile_drawer.item_selected.connect(toolbar._on_mobile_drawer_selected)
+		host.add_child(toolbar._mobile_drawer)
+	var cat_titles := {
+		toolbar.Category.GEOGRAPHY: "地理与气候",
+		toolbar.Category.RESOURCES: "资源储量",
+		toolbar.Category.BIOLOGY: "生物分布",
+		toolbar.Category.TAX: "国家与经济",
+	}
+	var items := build_drawer_items(toolbar, initial_category)
+	if items.is_empty():
+		return
 	var active_id := &""
 	for it in items:
 		if bool((it as Dictionary).get("active", false)):

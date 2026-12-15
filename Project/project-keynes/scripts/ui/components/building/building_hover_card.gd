@@ -117,7 +117,8 @@ func _apply_payload() -> void:
 	var icon := StringName(_payload.get("icon", &"economy.building"))
 	var eligible := bool(_payload.get("eligible", false))
 	_icon.set_semantic(icon, UITokens.DOSSIER_BRASS if eligible else UITokens.DOSSIER_UMBER)
-	_title.text = name
+	var count := int(_payload.get("build_count", 1))
+	_title.text = "%s ×%d" % [name, count] if count > 1 else name
 	_status.text = String(_payload.get("status_text", "可建造" if eligible else "暂不可建造"))
 	var status_tone := String(_payload.get("status_tone", "good" if eligible else "risk"))
 	_status.add_theme_font_size_override("font_size", 15)
@@ -132,7 +133,14 @@ func _apply_payload() -> void:
 	_duration.text = "%d 日" % days
 	(_duration.get_parent().get_node("Label") as Label).text = String(_payload.get("days_label", "工期"))
 	_stats.visible = has_cost or days > 0
-	_subtitle.text = _subtitle_text()
+	var lines := PackedStringArray()
+	var subtitle := _subtitle_text()
+	if not subtitle.is_empty():
+		lines.append(subtitle)
+	var counts := BuildingOptionRow.count_detail(_payload)
+	if not counts.is_empty():
+		lines.append(counts)
+	_subtitle.text = "\n".join(lines)
 	_subtitle.visible = not _subtitle.text.is_empty()
 
 	_apply_quote(eligible)

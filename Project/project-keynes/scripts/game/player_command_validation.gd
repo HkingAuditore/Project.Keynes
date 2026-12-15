@@ -73,6 +73,7 @@ const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE := &"country.admin.district.tax.
 
 const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY := &"country.admin.district.tax.clear_policy"
 
+const CONSTRUCTION_COUNTS := [1, 10, 100, 1000]
 const COMMAND_CONSTRUCTION_BUILD := &"construction.build"
 const COMMAND_CONSTRUCTION_DEMOLISH := &"construction.demolish"
 const COMMAND_POLITICAL_REGIME_SET := &"politics.regime.set"
@@ -380,6 +381,8 @@ static func _validate_command_args(
 				if typeof(args.get(field)) != TYPE_INT or args[field] < 0 or args[field] > 2147483647:
 					return _result(false, "demolish_target_invalid", "请选择本国已建成的民用建筑。")
 		COMMAND_CONSTRUCTION_BUILD:
+			if not args.get("count", 1) is int or args.get("count", 1) not in CONSTRUCTION_COUNTS:
+				return _result(false, "invalid_args", "建造数量无效。")
 			if StringName(args.get("building_id", &"")).is_empty():
 				return _result(false, "invalid_args", "缺少建筑标识。")
 			if StringName(args.get("ownership_policy", &"")) \
@@ -474,6 +477,9 @@ static func _validate_command_args(
 					or int(args.get("count", 0)) <= 0:
 				return _result(false, "invalid_args", "训练命令缺少地块、兵种或人数。")
 		COMMAND_MILITARY_STATE_BUILD, COMMAND_MILITARY_STATE_DEMOLISH:
+			if not args.get("count", 1) is int or args.get("count", 1) not in CONSTRUCTION_COUNTS \
+					or (id == COMMAND_MILITARY_STATE_DEMOLISH and args.get("count", 1) != 1):
+				return _result(false, "invalid_args", "建筑数量无效。")
 			if int(args.get("cell", -1)) < 0 or int(args.get("building", -1)) < 0:
 				return _result(false, "invalid_args", "官营建筑命令缺少地块或建筑。")
 		COMMAND_MILITARY_WAGE:

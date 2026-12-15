@@ -185,7 +185,7 @@ func _run() -> void:
 	_check_construction_feedback(foreign_build, _foreign_cell,
 		"目标地块已不属于玩家国家。")
 	_check_military_feedback(locked_train, "尚未解锁这项科技。")
-	_check_military_feedback(locked_build, "建造所需科技尚未解锁。")
+	_check_construction_feedback(locked_build, _capital, "建造所需科技尚未解锁。")
 	_check_military_feedback(foreign_demolish, "目标地块已不属于玩家国家。")
 	_check_military_dossier_feedback(vanished, "部队已不存在。")
 
@@ -204,16 +204,44 @@ func _run() -> void:
 		and failure.get("treasury_goods_used") == 0 and failure.get("market_goods_used") == 0
 		and _construction_count(build_type) == before and _schedules() == slots
 		and _country.treasury_snapshot(_ours).get("quantities") == cash_before.get("quantities"))
-	_check_military_feedback(cashless, "国库资金不足以购买缺少的建材。")
+	_check_construction_feedback(cashless, _capital, "国库资金不足以购买缺少的建材。")
 	_expect("return funds to the treasury for the schedule case",
 		_transfer_cash(_theirs, _ours, _day() + 1, 520))
 	await _advance(_day() + 1)
 	var requests: Array[Dictionary] = []
-	requests.append(_issue(&"military.state.build", {"cell": _capital, "building": barracks}))
+	var batch_size := 10
+	requests.append(_issue(&"military.state.build", {"cell": _capital, "building": barracks, "count": batch_size}))
+	var paused_day := _day()
+	var quote: Dictionary = {}
+	for frame in range(120):
+		quote = _economy.construction_quotes(_ours, _capital, PackedInt32Array([build_type]), batch_size)
+		if quote.get("order_sequences", PackedInt64Array()).has(requests[0].sequence):
+			break
+		await process_frame
+	_expect("paused military quote publishes the batch and reserves one slot",
+		_day() == paused_day and quote.get("military_orders", 0) == 1
+		and quote.items[0].ordered_count == batch_size and _schedules() == slots)
+	var vm := CellInspectorViewModel.new()
+	vm.set_context(map, generator, null, _clock, 0.0, 1.0)
+	var military_page: Dictionary = {}
+	for frame in range(120):
+		military_page = vm.build_construction_model(_capital, "military", "", "recommended", 0, batch_size)
+		if military_page.get("order_sequences", PackedInt64Array()).has(requests[0].sequence):
+			break
+		await process_frame
+	var private_action := preload("res://scripts/ui/cell_inspector_live_projection.gd")._construction_action(
+		vm, _capital, true, false, {"owned": true, "country_handle": _ours, "can_treasury_construction": false})
+	_expect("military unlock opens construction for a private regime", private_action.available)
+	_expect("paused catalog shows the military batch with its full price and capacity",
+		_day() == paused_day and military_page.items.any(func(card: Dictionary) -> bool:
+			return (card.get("military_index") == barracks and card.ordered_count == batch_size
+				and card.build_count == batch_size and card.cash_required == quote.items[0].cash_required
+				and not card.preview.outputs.is_empty())))
 	var first_day := int(requests[0].get("effective_day", -1))
 	await _advance(first_day)
 	var first_reply: Dictionary = _receipts.get(int(requests[0].sequence), {}).get("result", {})
-	_expect("first schedule order settles", first_reply.get("ok") == true
+	_expect("batch occupies one slot and settles all units", first_reply.get("ok") == true
+		and _construction_count(build_type) == before + batch_size and _schedules().count(barracks) == 1
 		and int(first_reply.get("cash_paid", 0)) > 0)
 	var first_done_days: PackedInt32Array = _military.cell_snapshot(_capital, _ours).construction_done_days
 	var first_ready_day := first_done_days[0]
@@ -236,14 +264,14 @@ func _run() -> void:
 	_expect("schedule rejection has no economy effects and preserves the earlier slots",
 		full.get("step") == "military" and full.get("cash_paid") == 0
 		and full.get("treasury_goods_used") == 0 and full.get("market_goods_used") == 0
-		and cash_paid > 0 and _construction_count(build_type) == before + slots.size()
+		and cash_paid > 0 and _construction_count(build_type) == before + batch_size + slots.size() - 1
 		and _schedules().count(barracks) == slots.size())
-	_check_military_feedback(full_ticket, "当地官营建筑的建造排期已满。")
+	_check_construction_feedback(full_ticket, _capital, "当地官营建筑的建造排期已满。")
 	var missing_demolish := _issue(&"military.state.demolish", {"cell": _capital, "building": barracks})
 	await _advance(int(missing_demolish.effective_day))
 	_rejected(missing_demolish, "demolish_state_building_absent")
 	_expect("rejected demolition does not cancel active construction",
-		_construction_count(build_type) == before + slots.size() and _schedules().count(barracks) == slots.size())
+		_construction_count(build_type) == before + batch_size + slots.size() - 1 and _schedules().count(barracks) == slots.size())
 	var ready_days: PackedInt32Array = _military.cell_snapshot(_capital, _ours).construction_done_days
 	var ready_day := ready_days[0]
 	await _advance(ready_day)
@@ -253,7 +281,7 @@ func _run() -> void:
 	var removed: Dictionary = _receipts.get(int(demolish.sequence), {}).get("result", {})
 	_expect("demolition removes exactly one completed lot",
 		removed.get("ok", false) and removed.get("settled_day") == demolish.effective_day
-		and built == before + slots.size() and _construction_count(build_type) == built - 1
+		and built == before + batch_size + slots.size() - 1 and _construction_count(build_type) == built - 1
 		and _schedules().count(barracks) == 0)
 	var overlap_first := _issue(&"military.state.build", {"cell": _capital, "building": barracks})
 	var overlap_second := _issue(&"military.state.build", {"cell": _capital, "building": barracks})

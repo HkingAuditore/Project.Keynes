@@ -1,3 +1,4 @@
+#include "economy_cost_probe.h"
 #include "economy_authority_transfer.h"
 #include "economy_invariant_probe.h"
 #if defined(_WIN32)

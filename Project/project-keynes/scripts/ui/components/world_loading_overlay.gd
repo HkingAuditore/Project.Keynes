@@ -107,6 +107,20 @@ func _notification(what: int) -> void:
 		return_requested.emit()
 
 
+func _input(event: InputEvent) -> void:
+	# The full-screen ColorRect intercepts pointer input, but the menu button
+	# underneath can still have keyboard or controller focus.
+	if not is_visible_in_tree() or not (event is InputEventKey or event is InputEventAction \
+			or event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		return
+	if not _failed:
+		get_viewport().set_input_as_handled()
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or not is_ancestor_of(focused):
+		get_node("Center/Card/Content/FailureActions/Retry").grab_focus()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and _failed and event.is_action_pressed("ui_cancel"):
 		return_requested.emit()
@@ -305,6 +319,8 @@ func show_failure_detailed(summary: String, detail: String) -> void:
 	if not _last_failure_log_path.is_empty():
 		print("[mapgen][fatal] detail_file=%s" % _last_failure_log_path)
 	get_node("Center/Card/Content/FailureActions").show()
+	if is_visible_in_tree():
+		get_node("Center/Card/Content/FailureActions/Retry").grab_focus()
 
 
 ## 把失败详情写到 user://logs/map_generation_failure_<时间戳>.txt。

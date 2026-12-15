@@ -17,7 +17,9 @@ func _init() -> void:
 		profile.market_runtime_mode = "ACTIVE"
 		profile.market_cycle_days = 5
 		_test_private_investment_by_regime(catalog, profile)
+		_test_clan_suspended_building_demand_gating(catalog, profile)
 		_test_market_funded_build(catalog, profile)
+		_test_batch_construction(catalog, profile)
 		_test_cash_failure_is_atomic(catalog, profile)
 		if not OS.get_cmdline_user_args().has("--regime-only"):
 			_test_gm_treasury_mint(catalog, profile)
@@ -47,6 +49,151 @@ func _test_private_investment_by_regime(catalog: Dictionary, profile: Dictionary
 			_test_investment_switch(ext)
 		else:
 			_expect("%s permits private investment" % regime, reviews > 0 and starts > 0)
+
+
+func _test_clan_suspended_building_demand_gating(source_catalog: Dictionary,
+		source_profile: Dictionary) -> void:
+	var catalog := source_catalog.duplicate(true)
+	var profile := source_profile.duplicate(true)
+	profile.starvation_death_rate_q32 = 0
+	profile.building_severe_loss_cycles = 3
+	var building_ids: PackedStringArray = catalog.building_type_ids
+	var goods: PackedStringArray = catalog.good_ids
+	var signatures: PackedStringArray = catalog.signature_keys
+	var merchant_sig := signatures.find("merchant|default")
+	var kinds: PackedInt32Array = catalog.building_kinds
+	var owner_profs: PackedInt32Array = catalog.building_owner_profession_ids
+	var prof_ids: PackedStringArray = catalog.profession_ids
+	var input_offsets: PackedInt32Array = catalog.building_input_offsets
+	var input_required: PackedInt32Array = catalog.building_input_required_q16
+	var cand_offsets: PackedInt32Array = catalog.building_input_candidate_offsets
+	var cand_goods: PackedInt32Array = catalog.building_input_candidate_good_ids
+	var output_offsets: PackedInt32Array = catalog.building_output_offsets
+	var output_goods: PackedInt32Array = catalog.building_output_good_ids
+	var loom_id := -1
+	var cloth_good := -1
+	var hard_input_good := -1
+	var artisan_sig := -1
+	for b in range(building_ids.size()):
+		if int(kinds[b]) == 2 or int(kinds[b]) == 3:
+			continue
+		if int(output_offsets[b]) >= int(output_offsets[b + 1]):
+			continue
+		var found_hard := -1
+		for edge in range(int(input_offsets[b]), int(input_offsets[b + 1])):
+			if int(input_required[edge]) >= 65536 and int(cand_offsets[edge]) < int(cand_offsets[edge + 1]):
+				found_hard = int(cand_goods[int(cand_offsets[edge])])
+				break
+		if found_hard < 0:
+			continue
+		var owner_prof := int(owner_profs[b])
+		if owner_prof < 0 or owner_prof >= prof_ids.size():
+			continue
+		var sig := signatures.find("%s|default" % String(prof_ids[owner_prof]))
+		if sig < 0:
+			continue
+		loom_id = b
+		cloth_good = int(output_goods[int(output_offsets[b])])
+		hard_input_good = found_hard
+		artisan_sig = sig
+		break
+	if loom_id < 0 or cloth_good < 0 or hard_input_good < 0 or artisan_sig < 0 or merchant_sig < 0:
+		_expect("clan suspended demand fixture catalog entries exist", false)
+		return
+	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
+	var max_prices: PackedInt32Array = catalog.good_reference_max_price.duplicate()
+	prices[cloth_good] = 1
+	max_prices[cloth_good] = 1
+	catalog.good_default_price = prices
+	catalog.good_reference_max_price = max_prices
+	var ext := _new_ext(catalog)
+	var technology_indices := PackedInt32Array()
+	for technology_id in range((catalog.technology_ids as PackedStringArray).size()):
+		technology_indices.append(technology_id)
+	var configured: Dictionary = ext.configure_country(catalog, {
+		"country_runtime_mode": "ACTIVE",
+	}, 1, 915)
+	var country_boot: Dictionary = ext.bootstrap_country({
+		"country_ids": PackedStringArray(["country.player"]),
+		"country_names": PackedStringArray(["Player"]),
+		"regime_ids": PackedStringArray(["early_clan"]),
+		"country_cash": PackedInt64Array([100000000]),
+		"territory_offsets": PackedInt32Array([0, 1]),
+		"territory_cells": PackedInt32Array([0]),
+		"technology_offsets": PackedInt32Array([0, technology_indices.size()]),
+		"technology_indices": technology_indices,
+		"treasury_offsets": PackedInt32Array([0, 0]),
+		"treasury_good_indices": PackedInt32Array(),
+		"treasury_quantities": PackedInt64Array(),
+	}, PackedByteArray([0]))
+	var econ_configured: Dictionary = ext.configure_economy(catalog, profile, 1, 915)
+	var stock := PackedInt64Array()
+	stock.resize(goods.size())
+	stock.fill(1000000000)
+	var econ_boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 0]),
+		"signature_ids": PackedInt32Array([artisan_sig, merchant_sig]),
+		"population": PackedInt64Array([3, 1]),
+		"funds": PackedInt64Array([1000000000000, 1000000000]),
+	}, {
+		"stock": stock,
+		"price": prices,
+		"building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([loom_id]),
+		"building_owner_signature_ids": PackedInt32Array([artisan_sig]),
+		"building_counts": PackedInt64Array([3]),
+	})
+	_expect("clan suspended demand fixture bootstraps",
+		bool(configured.get("ok", false))
+		and bool(country_boot.get("ok", false))
+		and bool(econ_configured.get("ok", false))
+		and bool(econ_boot.get("ok", false)))
+	if not bool(econ_boot.get("ok", false)):
+		return
+	var suspended_period := -1
+	var ema_at_suspension := -1
+	for period in range(12):
+		var report := _run_day(ext, period)
+		if not bool(report.get("done", false)) or int(report.get("money_error", 1)) != 0 or int(report.get("goods_error", 1)) != 0:
+			_expect("clan suspended demand fixture conserves ledgers before suspension", false)
+			return
+		var bsnap: Dictionary = ext.get_building_cell_snapshot(0)
+		var g := (bsnap.group_type_ids as PackedInt32Array).find(loom_id)
+		if g >= 0 and int((bsnap.operating_state as PackedByteArray)[g]) == 1:
+			suspended_period = period
+			var msnap: Dictionary = ext.get_market_cell_snapshot(0)
+			ema_at_suspension = int((msnap.business_demand_ema as PackedInt64Array)[hard_input_good])
+			break
+	_expect("early_clan loss-making building reaches suspension", suspended_period >= 0)
+	if suspended_period < 0:
+		return
+	var zero_desired_every_period := true
+	var final_count := -1
+	var final_state := -1
+	var final_ema := -1
+	var conserved := true
+	for offset in range(1, 10):
+		var report := _run_day(ext, suspended_period + offset)
+		conserved = conserved and bool(report.get("done", false)) \
+			and int(report.get("population_error", 1)) == 0 \
+			and int(report.get("money_error", 1)) == 0 \
+			and int(report.get("goods_error", 1)) == 0
+		var bsnap: Dictionary = ext.get_building_cell_snapshot(0)
+		var g := (bsnap.group_type_ids as PackedInt32Array).find(loom_id)
+		final_count = int((bsnap.group_counts as PackedInt64Array)[g]) if g >= 0 else 0
+		final_state = int((bsnap.operating_state as PackedByteArray)[g]) if g >= 0 else -1
+		var msnap: Dictionary = ext.get_market_cell_snapshot(0)
+		var desired := int((msnap.desired_business_demand as PackedInt64Array)[hard_input_good])
+		final_ema = int((msnap.business_demand_ema as PackedInt64Array)[hard_input_good])
+		if desired != 0:
+			zero_desired_every_period = false
+	_expect("early_clan retains unliquidated suspended buildings",
+		final_count == 3 and final_state == 1)
+	_expect("unviable suspended building under early_clan emits zero desired business demand",
+		zero_desired_every_period)
+	_expect("hard input business_demand_ema decays after unviable suspension",
+		ema_at_suspension > 0 and final_ema < ema_at_suspension)
+	_expect("clan suspended demand gating preserves ledger conservation", conserved)
 
 
 func _test_investment_switch(ext: Object) -> void:
@@ -126,6 +273,78 @@ func _all_even(values: PackedInt32Array) -> bool:
 		if value % 2 != 0:
 			return false
 	return true
+
+
+func _test_batch_construction(catalog: Dictionary, profile: Dictionary) -> void:
+	var ext := _fixture(catalog, profile, 1000000000000)
+	_run_day(ext, 0)
+	var handle := int(ext.get_country_cell_summary(0).country_handle)
+	var candidate := _eligible_candidate(ext, catalog, handle)
+	var ids := PackedInt32Array([candidate])
+	var before: Dictionary = ext.get_building_cell_snapshot(0)
+	for invalid in [-1, 0, 2, 1001]:
+		_expect("invalid batch rejected %d" % invalid,
+			not ext.queue_treasury_sponsored_build(handle, 0, candidate, 5, 710, invalid).ok
+			and not ext.get_treasury_construction_quotes(handle, 0, ids, invalid).ok)
+	var walls := PackedInt32Array([catalog.building_type_ids.find("stone_walls")])
+	var unique: Dictionary = ext.get_treasury_construction_quotes(handle, 0, walls, 10)
+	_expect("fortification rejects stacked quantities", unique.eligible[0] == 0
+		and unique.reason_codes[0] == "construction_single_only")
+	var quote: Dictionary = ext.get_treasury_construction_quotes(handle, 0, ids, 10)
+	_expect("ten buildings affordable", quote.eligible[0] == 1 and quote.cash_required[0] > 0)
+	var cash := int(ext.get_country_treasury_snapshot(handle).cash)
+	_expect("batch queues once", ext.queue_treasury_sponsored_build(handle, 0, candidate, 5, 711, 10).ok)
+	var next: Dictionary = ext.get_treasury_construction_quotes(handle, 0, ids, 10)
+	_expect("paused quote includes the whole order without spending",
+		next.ordered_counts[0] == 10 and next.reserved_cash == quote.cash_required[0]
+		and ext.get_country_treasury_snapshot(handle).cash == cash
+		and _type_total(ext.get_building_cell_snapshot(0), candidate) == _type_total(before, candidate))
+	var checkpoint: Dictionary = ext.capture_economy_ecp2(0)
+	var restored := _fixture(catalog, profile, 1000000000000)
+	var loaded: Dictionary = restored.restore_economy_ecp2(checkpoint.get("bytes", PackedByteArray()))
+	_expect("paused order survives ECP2 capture and restore", checkpoint.ok and loaded.ok)
+	if loaded.ok:
+		var restored_quote: Dictionary = restored.get_treasury_construction_quotes(handle, 0, ids, 10)
+		_expect("restored order reserves the same cash and quantity",
+			restored_quote.ordered_counts == next.ordered_counts and restored_quote.reserved_cash == next.reserved_cash)
+		_run_day(restored, 1)
+		var settled: Dictionary = restored.get_treasury_construction_quotes(handle, 0, ids, 10)
+		_expect("restored batch moves from ordered to pending or built exactly once",
+			settled.ordered_counts[0] == 0 and settled.reserved_cash == 0
+			and settled.existing_counts[0] + settled.pending_counts[0] == _type_total(before, candidate) + 10)
+	var report := _run_day(ext, 1)
+	var receipts: Array = ext.get_construction_command_receipts(0, 8).receipts
+	_expect("batch settles exactly once at quoted cost", receipts.size() == 1 and receipts[0].ok
+		and receipts[0].cash_paid == quote.cash_required[0]
+		and _type_total(ext.get_building_cell_snapshot(0), candidate) == _type_total(before, candidate) + 10
+		and ext.get_treasury_construction_quotes(handle, 0, ids, 10).ordered_counts[0] == 0)
+	_expect("batch conserves cash and goods", report.money_error == 0 and report.goods_error == 0)
+	var exact := _fixture(catalog, profile, quote.cash_required[0])
+	_run_day(exact, 0)
+	_expect("exact cash pays for a single batch", exact.get_treasury_construction_quotes(handle, 0, ids, 10).eligible[0] == 1
+		and exact.queue_treasury_sponsored_build(handle, 0, candidate, 5, 712, 10).ok)
+	var more: Dictionary = exact.get_treasury_construction_quotes(handle, 0, ids, 10)
+	_expect("second batch cannot spend the same cash", more.eligible[0] == 0
+		and more.reason_codes[0] == "construction_treasury_cash_insufficient")
+	var tech := PackedStringArray(["tech.deadwood_collection", "tech.military.war_bands"])
+	var lodge := PackedInt32Array([catalog.building_type_ids.find("warrior_lodge")])
+	for count in [10, 100, 1000]:
+		var materials := _fixture(catalog, profile, 1000000000000, {"logs": 0}, tech,
+			"logs", count * 30000, "classical_liberalism")
+		_run_day(materials, 0)
+		var military: Dictionary = materials.get_treasury_construction_quotes(handle, 0, lodge, count)
+		_expect("military batch %d uses full treasury recipe under private construction" % count,
+			military.eligible[0] == 1 and military.treasury_goods_used[0] == count * 30000)
+	var stock := _fixture(catalog, profile, 1000000000000, {"logs": 300000}, tech, "logs", 150000)
+	_run_day(stock, 0)
+	var combined: Dictionary = stock.get_treasury_construction_quotes(handle, 0, lodge, 10)
+	_expect("lot uses treasury and local market", combined.eligible[0] == 1
+		and combined.treasury_goods_used[0] == 150000 and combined.market_goods_used[0] == 150000
+		and stock.queue_treasury_sponsored_build(handle, 0, lodge[0], 5, 713, 10).ok)
+	var empty: Dictionary = stock.get_treasury_construction_quotes(handle, 0, lodge, 10)
+	_expect("paused orders reserve both material sources", empty.eligible[0] == 0
+		and empty.reason_codes[0] == "construction_materials_insufficient"
+		and empty.treasury_goods_used[0] == 0 and empty.material_available[0] == _market_good_stock(stock, "logs") - 150000)
 
 
 func _test_market_funded_build(catalog: Dictionary, profile: Dictionary) -> void:

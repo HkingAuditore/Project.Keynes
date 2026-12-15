@@ -2,6 +2,7 @@ extends RefCounted
 
 ## Projects published military building data into the construction list.
 
+const Maintenance = preload("res://scripts/ui/military_maintenance_presentation.gd")
 const StateBuildings = preload("res://scripts/ui/cell_inspector/state_building_rows.gd")
 
 ## 军事目录规模：只读缓存里的行数，不读国库/市场、不算成本。部门计数与
@@ -18,6 +19,8 @@ static func _construction_military_count(host, ) -> int:
 	var rows: Array = h._military_catalog_cache(facade).get("buildings", [])
 	var researched = host.player_technology_ids()
 	var gate_known = host._technology_ids_resolved
+	if not gate_known:
+		return 0
 	var count = 0
 	for raw in rows:
 		if raw is Dictionary and host._Military_delegate._state_building_unlocked(host, raw, researched, gate_known):
@@ -34,15 +37,16 @@ static func _construction_military_count(host, ) -> int:
 ## 库里经济目录的同类型定义（`COMMAND_TREASURY_SPONSORED_BUILD` 会真正扣的那
 ## 笔钱），不再用 v1 的建材折现估计（见 docs/ui/military-cell-tab.md §2.1）。
 
-static func _construction_military_rows(host, cell_idx: int, search: String) -> Array:
+static func _construction_military_rows(host, cell_idx: int, search: String,
+		count: int, buildings: Dictionary, model: Dictionary) -> Array:
 	var h = host
 	var facade = host._military_facade()
 	if facade == null:
 		return []
-	var country = host._generator.get_country_facade() if host._generator != null \
-		and h._generator.has_method("get_country_facade") else null
 	var snapshot: Dictionary = facade.cell_snapshot(cell_idx,
 		host._player_country_handle())
+	if host._snapshot_pending(snapshot):
+		return [{"_data_pending": true}]
 	if not bool(snapshot.get("ok", false)):
 		return []
 	var catalog = host._military_catalog_cache(facade)
@@ -52,15 +56,30 @@ static func _construction_military_rows(host, cell_idx: int, search: String) -> 
 	var researched = host.player_technology_ids()
 	var gate_known = host._technology_ids_resolved
 	var can_build = host._Military_delegate._military_can_build(host, snapshot, host._Overview_delegate._country_summary(host, cell_idx))
-	var cash = host._country_cash() if can_build else -1
-	# 库存与市场各读一次：17 座建筑共用，避免逐行重复拉国库与市场快照。
-	var treasury_stock = host._Military_delegate._treasury_good_stock(host) if can_build else {}
-	var market_snapshot = host._Overview_delegate._market_snapshot(host, cell_idx) if can_build else {}
-	if can_build and host._snapshot_pending(market_snapshot):
-		return [{"_data_pending": true}]
-	var market_stock = host._Construction_delegate._construction_local_stock(host, market_snapshot) \
-		if can_build else {}
+	var quotes := {}
+	var economy = host._economy_facade()
+	var reserved_slots := 0
+	if can_build:
+		var ids := PackedInt32Array()
+		for index in range(catalog_rows.size()):
+			ids.append(facade.state_building_economy_id(index))
+		var prices: Dictionary = economy.construction_quotes(host._player_country_handle(), cell_idx, ids, count)
+		if host._snapshot_pending(prices):
+			return [{"_data_pending": true}]
+		if prices.get("ok", false):
+			model["order_sequences"] = prices.get("order_sequences", PackedInt64Array())
+		reserved_slots = int(prices.get("military_orders", 0))
+		for item in prices.get("items", []):
+			quotes[int(item.type_id)] = item
+	var counts := preload("res://scripts/ui/cell_inspector/construction_context.gd").existing_and_pending_counts(buildings)
 	var occupied = host._Construction_delegate._construction_military_occupied(host, catalog_rows, snapshot)
+	var active_roles := {}
+	for index in range(catalog_rows.size()):
+		var type: int = facade.state_building_economy_id(index)
+		var price: Dictionary = quotes.get(type, {})
+		if int(price.get("ordered_count", 0)) > 0 or int(price.get("pending_count", 0)) > 0 \
+				or _state_building_pending_by_index(host, snapshot, index) > 0:
+			active_roles[int(catalog_rows[index].role)] = true
 	var query = search.strip_edges().to_lower()
 	var rows: Array = []
 	for index in range(catalog_rows.size()):
@@ -74,9 +93,9 @@ static func _construction_military_rows(host, cell_idx: int, search: String) -> 
 		if not query.is_empty() and name.to_lower().find(query) < 0 \
 				and String(row.get("id", "")).to_lower().find(query) < 0:
 			continue
-		rows.append(host._Construction_delegate._construction_military_row(host, facade, index, row, snapshot,
-			researched, gate_known, can_build, cash, cell_idx, occupied,
-			treasury_stock, market_stock))
+		var type_id: int = facade.state_building_economy_id(index)
+		rows.append(_construction_military_row(host, index, row, snapshot, can_build, occupied,
+			quotes.get(type_id, {}), count, reserved_slots, counts, type_id, active_roles.has(int(row.role))))
 	return rows
 
 
@@ -104,10 +123,9 @@ static func _construction_military_occupied(host, catalog_rows: Array, snapshot:
 ## `materials_text` / `cash_required` / `tooltip`），好让同一个行控件画两种条目。
 ## 额外带 `military_index`（原生 `state.build` 的 `building` 参数）与 `role_id`。
 
-static func _construction_military_row(host, facade, index: int, row: Dictionary,
-		snapshot: Dictionary, researched: PackedStringArray, gate_known: bool,
-		can_build: bool, cash: int, cell_idx: int, occupied: Dictionary,
-		treasury_stock: Dictionary, market_stock: Dictionary) -> Dictionary:
+static func _construction_military_row(host, index: int, row: Dictionary,
+		snapshot: Dictionary, can_build: bool, occupied: Dictionary, quote: Dictionary,
+		count: int, reserved_slots: int, counts: Dictionary, type_id: int, role_active: bool) -> Dictionary:
 	var h = host
 	var role = int(row.get("role", -1))
 	var role_id = String((host.STATE_BUILDING_ROLES[clampi(role, 0,
@@ -121,12 +139,8 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 		name = role_label
 	var disrepair = bool(snapshot.get("disrepair", false))
 	var effect = host._Military_delegate._state_building_effect(host, role_id, row, disrepair)
-	var cost = host._Military_delegate._empty_state_building_cost(host)
-	if can_build:
-		cost = host._Military_delegate._state_building_cost(host, facade, index, row, cash, cell_idx,
-			treasury_stock, market_stock)
-	var unlocked = host._Military_delegate._state_building_unlocked(host, row, researched, gate_known)
-	var pending = host._Construction_delegate._state_building_pending_by_index(host, snapshot, index)
+	var cost := StateBuildings.quoted_cost(host, row, quote)
+	var ordered := int(quote.get("ordered_count", 0))
 	var stackable := StateBuildings.is_stackable(role_id, role)
 	# 可建判定与地块档案那一行同序：科技 -> 施工位 -> 该档已存在 -> 建材/现金。
 	# 顺序决定玩家先看到「差科技」而不是「缺钱」，因为科技是更硬的闸门。
@@ -135,14 +149,12 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 	var eligible = false
 	if not can_build:
 		reason = host._Construction_delegate._construction_military_block_text(host, snapshot)
-	elif not unlocked:
-		reason = "科技未解锁"
-	elif pending >= 0 and not stackable:
-		reason = "在建 · 剩 %d 日" % pending
-	elif StateBuildings.schedule_full(host, snapshot):
+	elif not stackable and (count > 1 or role_active):
+		reason = "限建一座"
+	elif StateBuildings.schedule_full(host, snapshot, reserved_slots):
 		reason = "施工位已满"
 	elif not stackable \
-			and bool((occupied.get(role_id, {}) as Dictionary).get(tier, false)):
+			and ((occupied.get(role_id, {}) as Dictionary).keys().any(func(level): return level >= tier)):
 		reason = "该档已建成"
 	elif bool(cost.get("blocked", false)):
 		reason = String(cost.get("reason_text", "暂不可建造"))
@@ -155,12 +167,17 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 			existing_count = int((b_tiers as PackedInt32Array)[tier])
 	elif bool((occupied.get(role_id, {}) as Dictionary).get(tier, false)):
 		existing_count = 1
-	var pending_count := 0
-	var c_built = snapshot.get("construction_buildings", null)
-	if c_built is PackedInt32Array:
-		for b_idx in (c_built as PackedInt32Array):
-			if int(b_idx) == index:
-				pending_count += 1
+	if stackable:
+		existing_count = int(quote.get("existing_count", counts.existing.get(type_id, existing_count)))
+	var pending_count := int(quote.get("pending_count", counts.pending.get(type_id, 0)))
+	var batch := row.duplicate()
+	var units := count if stackable else 1
+	batch["capacity"] = int(row.get("capacity", 0)) * units
+	var preview := Maintenance.building_hover_preview(host, role_id, batch, false, 0,
+		Maintenance.building_upkeep(host, row) * units)
+	preview["outputs_title"] = "本批效果" if stackable else "建筑效果"
+	for line in preview.upkeep:
+		line["name"] = "本批日维护费" if stackable else "日维护费"
 	var cash_required = int(cost.get("cash_required", 0))
 	var tooltip_lines = PackedStringArray()
 	tooltip_lines.append(name)
@@ -192,6 +209,10 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 	return {
 		"building_id": building_id,
 		"military_index": index,
+		"build_count": count,
+		"ordered_count": ordered,
+		"preview": preview,
+		"sector": "military",
 		"stackable": stackable,
 		"role_id": role_id,
 		"role_label": role_label,
@@ -210,7 +231,7 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 		"existing_count": existing_count,
 		"pending_count": pending_count,
 		"material_status": host._Construction_delegate._construction_material_status_rows(host,
-			cost.get("materials", []), market_stock),
+			cost.get("materials", []), {}),
 		"cash_blocked": String(cost.get("reason_code", ""))
 			== "construction_treasury_cash_insufficient",
 		"tooltip": "\n".join(tooltip_lines),
@@ -257,7 +278,7 @@ static func _construction_military_page(host, model: Dictionary, rows: Array,
 	var h = host
 	if rows.size() == 1 and bool((rows[0] as Dictionary).get("_data_pending", false)):
 		model["data_pending"] = true
-		model["message"] = "正在读取建造报价…"
+		model["message"] = ""
 		return model
 	var sorted_rows = rows.duplicate()
 	sorted_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:

@@ -47,6 +47,7 @@ void NativeEconomyRuntime::prepare_restore_candidate_scratch() {
     _market_signals.clear(_cell_count.get());
     _epoch_desired_business_demand.clear();
     _epoch_funded_business_demand.clear();
+    _building_suspended_restart_demand_eligible.clear();
     _production_input_reserve.clear();
     _construction_material_reserve.clear();
     _epoch_producer_sellable_current.clear();

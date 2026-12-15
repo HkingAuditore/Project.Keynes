@@ -376,6 +376,7 @@ func _ensure_group(key: String, page: String, group_id: String, label: String,
 			field.attach(spin, {
 				"title": "%s（整组）" % label,
 				"mode": func() -> int: return _group_mode(key, kind),
+				"allow_decimal": true,
 				"hint": func() -> String: return "将整组税率统一设为该值",
 				"commit": func(text: String, mode: int) -> void:
 					_on_group_rate_confirmed(text, key, kind, mode),

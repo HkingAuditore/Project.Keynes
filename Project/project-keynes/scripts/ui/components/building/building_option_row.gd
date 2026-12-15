@@ -18,7 +18,6 @@ signal fold_toggled(action: Dictionary)
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const TouchInspectable := preload("res://scripts/ui/components/touch_inspectable.gd")
 const CASH_FONT_SIZE := 15
-const PENDING_TEXT := "处理中…"
 const TOUCH_TAP_SLOP := 12.0
 
 var building_id := ""
@@ -92,8 +91,7 @@ func set_row(row: Dictionary, pending: bool = false) -> void:
 		_owned_badge.text = owned_text
 		_owned_badge.visible = not owned_text.is_empty()
 		if _owned_badge.visible:
-			_owned_badge.tooltip_text = "本地已有 %d 座，在建 %d 座" % [
-				int(row.get("existing_count", 0)), int(row.get("pending_count", 0))]
+			_owned_badge.tooltip_text = count_detail(row)
 	_apply_staff(row)
 	_apply_output(row)
 	_apply_status(row)
@@ -171,22 +169,25 @@ func is_pending() -> bool:
 
 
 static func owned_badge_text(row: Dictionary) -> String:
-	var existing := int(row.get("existing_count", 0))
-	var pending_count := int(row.get("pending_count", 0))
-	if existing > 0 and pending_count > 0:
-		return "×%d·建%d" % [existing, pending_count]
-	if existing > 0:
-		return "×%d" % existing
-	if pending_count > 0:
-		return "建%d" % pending_count
-	return ""
+	var total := int(row.get("existing_count", 0)) + int(row.get("pending_count", 0)) + int(row.get("ordered_count", 0))
+	return "×%d" % total if total > 0 else ""
+
+
+static func count_detail(row: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for key in ["existing_count", "pending_count", "ordered_count"]:
+		var count := int(row.get(key, 0))
+		if count > 0:
+			var label: String = {"existing_count": "已建", "pending_count": "在建", "ordered_count": "计划"}[key]
+			parts.append("%s %d" % [label, count])
+	return " · ".join(parts)
 
 
 ## 折叠行用「展开/收起 N 项」，普通行仍是「建造」。单变体的作物选项
 ## 等同于直接建造，所以不显示展开。
 func _button_label() -> String:
 	if _fold_action.is_empty():
-		return PENDING_TEXT if _pending else ""
+		return ""
 	var kind := String(_fold_action.get("kind", ""))
 	var opened := bool(_fold_action.get("expanded", false))
 	if kind == "toggle_rank":
@@ -195,22 +196,22 @@ func _button_label() -> String:
 		return "%d 种作物 ▾" % int(_fold_action.get("crop_count", 0))
 	if kind == "toggle_crop":
 		if bool(_fold_action.get("single_variant", false)):
-			return PENDING_TEXT if _pending else ""
+			return ""
 		if opened:
 			return "收起 ▴"
 		return "%d 种做法 ▾" % int(_fold_action.get("variant_count", 1))
-	return PENDING_TEXT if _pending else ""
+	return ""
 
 
 func _build_tooltip_text() -> String:
 	if _fold_action.is_empty():
-		return "从国库与本地市场备料，建造一座%s" % _name.text
+		return "建造 %d 座%s" % [int(_row_data.get("build_count", 1)), _name.text]
 	var kind := String(_fold_action.get("kind", ""))
 	if kind == "toggle_rank":
 		return "展开这一档的作物选项"
 	if kind == "toggle_crop" and not bool(_fold_action.get("single_variant", false)):
 		return "展开这一作物的具体做法"
-	return "从国库与本地市场备料，建造一座%s" % _name.text
+	return "建造 %d 座%s" % [int(_row_data.get("build_count", 1)), _name.text]
 
 
 func _is_group() -> bool:
@@ -238,8 +239,8 @@ func _apply_button_state() -> void:
 	if _build == null:
 		return
 	_build.text = _button_label()
-	_build.disabled = _blocked or _pending
-	_cash_row.visible = int(_row_data.get("cash_required", 0)) > 0 and not _pending and not _is_group()
+	_build.disabled = _blocked or _pending or (not _is_group() and _row_data.get("quote_stale", false))
+	_cash_row.visible = int(_row_data.get("cash_required", 0)) > 0 and not _is_group()
 	%BuildButton/Action.visible = _build.text.is_empty()
 	%BuildButton/Action.modulate = Color(1, 1, 1, 0.72 if _blocked else 1.0)
 	_build.accessibility_name = _build_tooltip_text()
@@ -275,7 +276,7 @@ func _on_build_pressed() -> void:
 	if _is_group():
 		fold_toggled.emit(_fold_action)
 		return
-	if _blocked or building_id.is_empty():
+	if _build.disabled or building_id.is_empty():
 		return
 	_confirm.stop()
 	set_pending(true)

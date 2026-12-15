@@ -656,11 +656,9 @@ func _finish_perf_record(reason: String) -> void:
 
 
 func _lighting_render_count() -> int:
-	if _host == null or not _host.has_method("get_renderer"):
-		return 0
-	var renderer := _host.call("get_renderer") as HexRenderer
-	var field := renderer.get_node_or_null("WorldLightingField") as WorldLightingField if renderer != null else null
-	return field.get_render_trigger_count() if field != null else 0
+	var renderer: Node = _host.call("get_renderer") if _host != null and _host.has_method("get_renderer") else null
+	var field := renderer.get_node_or_null("WorldLightingField") if renderer != null else null
+	return field.get_render_trigger_count() if field != null and field.has_method("get_render_trigger_count") else 0
 
 
 ## 每 100ms 一次的验收循环：故障 → 已知弹窗 → 日推进看门狗 → 暂停看门狗 → pass → 进度。

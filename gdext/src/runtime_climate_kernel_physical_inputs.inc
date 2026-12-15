@@ -99,14 +99,15 @@
         // 还是权重口径不同"三选一，而不是继续猜。
         static std::atomic<int> s_paw_reports_left{12};
         size_t paw_probe_cell = current.cell_count;
-        for (size_t i = 0; i < current.cell_count; ++i) {
-            if (i >= water.size() || water[i] == 0u) {
-                paw_probe_cell = i;
-                break;
+        if (trace_climate && s_paw_reports_left.load(std::memory_order_relaxed) > 0) {
+            for (size_t i = 0; i < current.cell_count; ++i) {
+                if (i >= water.size() || water[i] == 0u) {
+                    paw_probe_cell = i;
+                    break;
+                }
             }
         }
-        const bool paw_probe = paw_probe_cell < current.cell_count &&
-            s_paw_reports_left.load(std::memory_order_relaxed) > 0;
+        const bool paw_probe = paw_probe_cell < current.cell_count;
         for (size_t i = 0; i < current.cell_count; ++i) {
             // 水域格 PAW 恒 0，与生产两处调用点的 is_water 分支一致
             // （runtime_climate_passes.cpp:2602 与 :5043）。
@@ -223,9 +224,7 @@
     if (!input.climate_round_ran && !input.climate_albedo.ran &&
         !vegetation_requested && !feedback_requested && !weather_requested &&
         !hydrology_requested && !distribute_requested) {
-        if (!pk_async_physics::serialize_physics_state(_physics, next.physics_state, error)) {
-            copy_error(report, error.c_str()); return false;
-        }
+        if (!serialize_next_physics()) return false;
         next.committed_day = day;
         ++next.generation;
         ++next.climate_generation;

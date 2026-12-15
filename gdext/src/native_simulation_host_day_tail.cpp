@@ -284,6 +284,14 @@ void NativeSimulationHost::publish_cell_lut_changes(RuntimeDayTail &tail, const 
     const auto &opening_landform = _world_environment->opening_landform();
     const auto &prior = previous && previous->climate ? &previous->climate->payload : nullptr;
     const auto &old_age = previous ? &previous->cell_luts.transition_age : nullptr;
+    const bool has_prior = prior && prior->vegetation.size() == count && old_age && old_age->size() == count;
+    // The two commits keep their season views alive for the entire scan. Resolve
+    // the fallback once without retaining and releasing a shared_ptr per cell.
+    const auto *season = tail.climate->season.get();
+    const auto *old_season = prior ? previous->climate->season.get() : nullptr;
+    const auto &landform = season && season->landform.size() == count ? season->landform : opening_landform;
+    const auto &old_landform = old_season && old_season->landform.size() == count
+        ? old_season->landform : opening_landform;
     const bool initialized = _cell_lut_words.size() == count;
     _cell_lut_words.resize(count);
     _executor_cell_lut_pending.assign(count, 0);
@@ -295,14 +303,11 @@ void NativeSimulationHost::publish_cell_lut_changes(RuntimeDayTail &tail, const 
         const uint8_t terrain = state.terrain[cell];
         const uint8_t vegetation = state.vegetation[cell];
         const uint8_t fog = tail.vision && tail.vision->fog_enabled ? tail.vision->fog[cell] : 255;
-        const uint8_t landform = tail.climate->season && tail.climate->season->landform.size() == count
-            ? tail.climate->season->landform[cell] : opening_landform[cell];
         const float temp = state.temperature[cell];
         const float moisture = state.moisture[cell];
         const float snow = state.snow_cover[cell];
         const float vitality = state.vegetation_vitality[cell];
         const auto cur_vitality = uint8_t(pk_q01_byte(vitality));
-        const bool has_prior = prior && prior->vegetation.size() == count && old_age && old_age->size() == count;
         const uint8_t prev_veg = has_prior ? prior->vegetation[cell] : vegetation;
         const auto prev_vitality = has_prior
             ? uint8_t(pk_q01_byte(prior->vegetation_vitality[cell])) : cur_vitality;
@@ -321,11 +326,8 @@ void NativeSimulationHost::publish_cell_lut_changes(RuntimeDayTail &tail, const 
             (uint32_t(pk_q01_byte(state.weather_intensity[cell])) << 8) |
             (uint32_t(pk_q01_byte(state.cloud_cover[cell])) << 16) |
             (uint32_t(pk_q01_byte(state.vapor[cell])) << 24);
-        const auto &season = previous && previous->climate ? previous->climate->season : nullptr;
-        const uint8_t old_landform = season && season->landform.size() == count
-            ? season->landform[cell] : opening_landform[cell];
         const std::array<uint32_t, 4> words{classes, dynamics, ecology, weather};
-        if (!initialized || classes != _cell_lut_words[cell][0] || old_landform != landform)
+        if (!initialized || classes != _cell_lut_words[cell][0] || old_landform[cell] != landform[cell])
             _executor_cell_lut_pending[cell] |= 3;
         else if (words != _cell_lut_words[cell] || age != 0)
             _executor_cell_lut_pending[cell] |= 1;

@@ -24,6 +24,7 @@ var _failures: Array[String] = []
 
 
 func _init() -> void:
+	_audit_compressed_regions()
 	_audit_registered_semantics()
 	_audit_source_boundaries(SCRIPT_ROOT)
 	_audit_assets()
@@ -41,6 +42,30 @@ func _init() -> void:
 	for failure in _failures:
 		push_error("[icon-catalog-audit] FAIL: %s" % failure)
 	quit(1)
+
+
+func _audit_compressed_regions() -> void:
+	# Web 保留 2 倍逻辑尺寸；裁切跨压缩块并用到图集右下角。
+	for mode in [Image.COMPRESS_BPTC, Image.COMPRESS_ASTC]:
+		var source := Image.create(32, 24, true, Image.FORMAT_RGBA8)
+		for y in source.get_height():
+			for x in source.get_width():
+				source.set_pixel(x, y, Color(x / 32.0, y / 24.0, 0.8, 0.75))
+		source.generate_mipmaps()
+		if source.compress(mode) != OK:
+			_failures.append("could not prepare compressed paper atlas fixture")
+			continue
+		var reference := source.duplicate() as Image
+		if reference.decompress() != OK:
+			_failures.append("could not decode paper atlas reference")
+			continue
+		for region: Rect2i in [Rect2i(5, 7, 22, 12), Rect2i(27, 19, 5, 5), Rect2i(0, 0, 1, 1)]:
+			var logical := Rect2(region.position * 2, region.size * 2)
+			var actual := IconCatalog.PaperBuildingIcon._atlas_region(source, Vector2(64, 48), logical)
+			var expected := reference.get_region(region)
+			if actual == null or actual.get_size() != expected.get_size() \
+					or actual.get_data() != expected.get_data() or not source.is_compressed():
+				_failures.append("paper crop must preserve compressed atlas and match all pixels: %s %s" % [mode, region])
 
 
 func _audit_registered_semantics() -> void:

@@ -2,8 +2,8 @@ extends SceneTree
 
 ## X8 acceptance on the production Effect path.
 ##
-## A real copper mine -> copper smelter -> bronze-tool workshop chain proves
-## metric 87 and the generated upstream DNF tag. The workshop cell gains the
+## A real copper mine -> copper smelter -> copper-tool workshop chain proves
+## metric 87 and the production ore selectors. The workshop cell gains the
 ## kind-16 upstream bonus, removing the mine removes the source, and 30 unchanged
 ## economy commits rebuild neither the derived column nor any Effect instance.
 
@@ -24,12 +24,12 @@ const METRIC_DOMINANT_OUTPUT_GOOD := 45
 const METRIC_NEIGHBOR_DISTINCT_GOODS := 87
 const STAT_MANUFACTURING := (
 	"economy.city.building.manufacturing_output_factor")
-const UPSTREAM_TAG := (
-	"cell.produces.copper_ore|cell.produces.tin_ore")
-const COPPER_MINE := "early_copper_mine"
+const UPSTREAM_TAG := "cell.produces.copper_ore"
+const UPSTREAM_DNF := "cell.produces.copper_ore|cell.produces.iron_ore"
+const COPPER_MINE := "copper_ore_collector"
 const COPPER_SMELTER := "early_copper_smelter"
-const TIN_MINE := "early_tin_mine"
-const BRONZE_WORKSHOP := "bronze_tool_workshop"
+const IRON_MINE := "iron_ore_collector"
+const COPPER_WORKSHOP := "copper_tool_workshop"
 const CountryTestHelper = preload("res://tests/country/country_test_helper.gd")
 
 
@@ -207,18 +207,18 @@ func _build_ext(map: MapData) -> Object:
 	var buildings: PackedStringArray = _catalog.building_type_ids
 	var mine := buildings.find(COPPER_MINE)
 	var smelter := buildings.find(COPPER_SMELTER)
-	var tin_mine := buildings.find(TIN_MINE)
-	var workshop := buildings.find(BRONZE_WORKSHOP)
+	var iron_mine := buildings.find(IRON_MINE)
+	var workshop := buildings.find(COPPER_WORKSHOP)
 	var mine_signature: int = (_catalog.signature_keys as PackedStringArray).find(
-		"landlord|default")
+		"industrialist|default")
 	var artisan_signature: int = (
 		_catalog.signature_keys as PackedStringArray).find("artisan|default")
 	if not _require(
-			"copper/tin chain and owner signatures exist",
-			mine >= 0 and smelter >= 0 and tin_mine >= 0 and workshop >= 0
+			"copper/iron chain and owner signatures exist",
+			mine >= 0 and smelter >= 0 and iron_mine >= 0 and workshop >= 0
 				and mine_signature >= 0 and artisan_signature >= 0,
-			"mine=%d smelter=%d tin=%d workshop=%d landlord=%d artisan=%d" % [
-				mine, smelter, tin_mine, workshop, mine_signature,
+			"mine=%d smelter=%d iron=%d workshop=%d industrialist=%d artisan=%d" % [
+				mine, smelter, iron_mine, workshop, mine_signature,
 				artisan_signature]):
 		return null
 	var goods: int = (_catalog.good_ids as PackedStringArray).size()
@@ -283,12 +283,15 @@ func _build_ext(map: MapData) -> Object:
 func _test_chain_metrics() -> bool:
 	var copper := _good_id("copper")
 	var copper_ore := _good_id("copper_ore")
-	var bronze_tools := _good_id("bronze_tools")
+	var copper_tools := _good_id("copper_tools")
 	if not _require("the real production outputs exist",
-			copper >= 0 and copper_ore >= 0 and bronze_tools >= 0,
-			"copper=%d copper_ore=%d bronze_tools=%d" % [
-				copper, copper_ore, bronze_tools]):
+			copper >= 0 and copper_ore >= 0 and copper_tools >= 0,
+			"copper=%d copper_ore=%d copper_tools=%d" % [
+				copper, copper_ore, copper_tools]):
 		return false
+	# The production card now reads copper alone. The multi-ore DNF is used
+	# by space_mining, so materialize that additional tag for this probe too.
+	_ext.set_tag_force_all_for_test(true)
 	# Let the first committed epoch publish the building-output column before
 	# reading it. The opening commit establishes baselines; the next commit is
 	# the first stable snapshot used by this chain.
@@ -300,14 +303,18 @@ func _test_chain_metrics() -> bool:
 	_expect("metric 45 names the smelter as copper",
 		_metric(METRIC_DOMINANT_OUTPUT_GOOD, 1) == copper * Q16_ONE,
 		str(_metric(METRIC_DOMINANT_OUTPUT_GOOD, 1)))
-	_expect("metric 45 names the workshop as bronze tools",
-		_metric(METRIC_DOMINANT_OUTPUT_GOOD, 2) == bronze_tools * Q16_ONE,
+	_expect("metric 45 names the workshop as copper tools",
+		_metric(METRIC_DOMINANT_OUTPUT_GOOD, 2) == copper_tools * Q16_ONE,
 		str(_metric(METRIC_DOMINANT_OUTPUT_GOOD, 2)))
 	_expect("metric 87 counts two distinct neighbour goods at the workshop",
 		_metric(METRIC_NEIGHBOR_DISTINCT_GOODS, 2) == 2 * Q16_ONE,
 		str(_metric(METRIC_NEIGHBOR_DISTINCT_GOODS, 2)))
 	var tag_id := _tag_id(UPSTREAM_TAG)
-	return _require("the generator's mine-rooted upstream DNF tag exists",
+	var dnf_tag_id := _tag_id(UPSTREAM_DNF)
+	_expect("the production copper/iron DNF tag exists", dnf_tag_id >= 0, UPSTREAM_DNF)
+	_expect("the copper mine is the only upstream DNF source",
+		_source_count(dnf_tag_id, 2) == 1)
+	return _require("the generator's mine-rooted upstream tag exists",
 		tag_id >= 0, UPSTREAM_TAG)
 
 
@@ -325,9 +332,9 @@ func _test_upstream_card() -> bool:
 		_is_close(baseline, 1.0), "%.5f" % baseline)
 	if not _equip_card("bronze_casting"):
 		return false
-	var actual := _wait_manufacturing(workshop, 1.0001, 20)
-	_expect("bronze_casting applies the upstream +15%% only at the workshop",
-		actual > 1.0, "%.5f" % actual)
+	var actual := _wait_manufacturing(workshop, 1.15, 20)
+	_expect("bronze_casting applies the upstream +15% at the workshop",
+		_is_close(actual, 1.15), "%.5f" % actual)
 	_expect("an unrelated cell keeps the manufacturing baseline",
 		_is_close(_manufacturing(3), 1.0), "%.5f" % _manufacturing(3))
 	if not _unequip_card("bronze_casting"):
@@ -337,9 +344,10 @@ func _test_upstream_card() -> bool:
 		_is_close(restored, 1.0), "%.5f" % restored)
 	if not _equip_card("bronze_casting"):
 		return false
-	actual = _wait_manufacturing(workshop, 1.0001, 20)
-	_expect("re-equipping restores the upstream bonus for removal proof",
-		actual > 1.0, "%.5f" % actual)
+	# The first equip granted eight understanding points, unlocking L2.
+	actual = _wait_manufacturing(workshop, 1.20, 20)
+	_expect("re-equipping restores the L2 upstream bonus for removal proof",
+		_is_close(actual, 1.20), "%.5f" % actual)
 	return true
 
 
@@ -358,11 +366,11 @@ func _test_mine_removal() -> bool:
 	# The production StageOps writer refuses the legacy demolition ingress.
 	# Force only the derived tag input false to isolate the removal transition;
 	# the mine, smelter, workshop and metric-87 source remain real.
-	var removed: Dictionary = _ext.set_cell_tag_override_for_test(
-		UPSTREAM_TAG, 0, false)
-	if not _require("the mine's production tag can be removed for the proof",
-			bool(removed.get("ok", false)), str(removed)):
-		return false
+	for tag in [UPSTREAM_TAG, UPSTREAM_DNF]:
+		var removed: Dictionary = _ext.set_cell_tag_override_for_test(tag, 0, false)
+		if not _require("the mine's production tag can be removed: " + tag,
+				bool(removed.get("ok", false)), str(removed)):
+			return false
 	var removal_day := _logic_day
 	_logic_day += 3
 	if not _require("the tag-removal epoch commits", _run_day()):
@@ -376,6 +384,8 @@ func _test_mine_removal() -> bool:
 				str(_ext.get_modifier_report())]):
 		return false
 	var source_count := _source_count(tag_id, workshop)
+	_expect("removing the mine removes the upstream DNF source",
+		_source_count(_tag_id(UPSTREAM_DNF), workshop) == 0)
 	_expect("removing the mine removes the mine-rooted upstream source",
 		source_count == 0, str(source_count))
 	var actual := _wait_manufacturing(workshop, 1.0, 20)
@@ -384,6 +394,7 @@ func _test_mine_removal() -> bool:
 	_expect("metric 87 remains the two surviving distinct neighbour goods",
 		_metric(METRIC_NEIGHBOR_DISTINCT_GOODS, 2) == 2 * Q16_ONE,
 		str(_metric(METRIC_NEIGHBOR_DISTINCT_GOODS, 2)))
+	_ext.set_tag_force_all_for_test(false)
 	var cleared: Dictionary = _ext.clear_cell_tag_overrides_for_test()
 	_expect("the removal-only tag override clears", bool(cleared.get("ok", false)),
 		str(cleared))
@@ -496,9 +507,7 @@ func _equip_card(card: String) -> bool:
 			"ideology_slots_used", -1)) >= 1,
 		str(_ext.get_ideology_snapshot(_handle))):
 		return false
-	# 内容基线把持久效果放在 L1（default_ideology_catalog.tres:2444-2456），
-	# 而本 fixture 把每日理解清零，卡片会永远停在 L0、不产生任何 program 行。
-	# 这里显式推一条 understanding 把卡送过 L1（x6b 用同一手法推到 L2/L3）。
+	# 日理解增长已清零，显式授予 8 点理解，重装时验证 L2 加成。
 	var understanding_day := _logic_day
 	_logic_day += 3
 	var levelled: Dictionary = _submit_ideology([
@@ -632,9 +641,9 @@ func _dense_card(card: String) -> int:
 
 
 func _workshop_cell() -> int:
-	var bronze_tools := _good_id("bronze_tools")
+	var copper_tools := _good_id("copper_tools")
 	for cell in range(CELLS):
-		if _metric(METRIC_DOMINANT_OUTPUT_GOOD, cell) == bronze_tools * Q16_ONE:
+		if _metric(METRIC_DOMINANT_OUTPUT_GOOD, cell) == copper_tools * Q16_ONE:
 			return cell
 	return -1
 

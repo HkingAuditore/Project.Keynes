@@ -54,9 +54,11 @@ void copy_lane(std::vector<T> &destination, const std::vector<T> &source) {
     destination.assign(source.begin(), source.end());
 }
 
+enum class PhysicsBlob { Copy, Clear, Overwrite };
+
 void copy_store_lanes(RuntimeClimateStore &next, const RuntimeClimateStore &current,
                       bool reuse_committed_history = false, bool visible_only = false,
-                      bool include_physics_blob = true) {
+                      PhysicsBlob physics_blob = PhysicsBlob::Copy) {
     copy_lane(next.temperature, current.temperature);
     copy_lane(next.temperature_30d_ema, current.temperature_30d_ema);
     copy_lane(next.temperature_365d_ema, current.temperature_365d_ema);
@@ -151,8 +153,8 @@ void copy_store_lanes(RuntimeClimateStore &next, const RuntimeClimateStore &curr
     next.rng_state = current.rng_state;
     next.annual_rng_state = current.annual_rng_state;
     next.history_cursor = current.history_cursor;
-    if (include_physics_blob) next.physics_state = current.physics_state;
-    else next.physics_state.clear();
+    if (physics_blob == PhysicsBlob::Copy) next.physics_state = current.physics_state;
+    if (physics_blob == PhysicsBlob::Clear) next.physics_state.clear();
     next.cyclone_state = current.cyclone_state;
 }
 
@@ -564,6 +566,15 @@ bool RuntimeClimateKernel::plan_day(int64_t day, const RuntimeEnvironmentSnapsho
                                     bool validate_input, bool reuse_committed_history) const {
     _weather_commit_day = -1;
 #include "runtime_climate_kernel_seed_state.inc"
+    const auto serialize_next_physics = [&]() {
+        EconomyCostProbe probe("climate.physics_serialize", day);
+        if (!pk_async_physics::serialize_physics_state(_physics, next.physics_state, error)) {
+            copy_error(report, error.c_str());
+            return false;
+        }
+        probe.set_work(next.physics_state.size());
+        return true;
+    };
 #include "runtime_climate_kernel_physical_inputs.inc"
 #include "runtime_climate_kernel_daily_round.inc"
 #include "runtime_climate_kernel_surface_feedback.inc"
@@ -647,12 +658,7 @@ bool RuntimeClimateKernel::plan_day(int64_t day, const RuntimeEnvironmentSnapsho
     }
     if (physics_owned && shared_round_ran && _round_out.ocean_thermal_anomaly.size() == cells)
         _physics.ocean_thermal_anomaly = _round_out.ocean_thermal_anomaly;
-    {
-        EconomyCostProbe probe("climate.physics_serialize", day, next.physics_state.size());
-        if (!pk_async_physics::serialize_physics_state(_physics, next.physics_state, error)) {
-            copy_error(report, error.c_str()); return false;
-        }
-    }
+    if (!serialize_next_physics()) return false;
     _planned_physics_generation = next.generation;
     if (compute_state_hash) report.state_hash = next.state_hash();
     // B8-2：把 cyclone 的累计动作数与当前存活数无条件写进 report。weather 是
@@ -669,7 +675,8 @@ bool RuntimeClimateKernel::plan_day(int64_t day, const RuntimeEnvironmentSnapsho
 
 void RuntimeClimateKernel::copy_visible_store(RuntimeClimateStore &destination,
         const RuntimeClimateStore &source, bool include_physics_blob) {
-    copy_store_lanes(destination, source, false, true, include_physics_blob);
+    copy_store_lanes(destination, source, false, true,
+        include_physics_blob ? PhysicsBlob::Copy : PhysicsBlob::Clear);
 }
 
 std::shared_ptr<const pk_async_physics::RuntimeClimatePhysicsState>

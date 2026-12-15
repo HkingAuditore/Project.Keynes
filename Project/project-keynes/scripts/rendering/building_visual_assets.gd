@@ -13,10 +13,12 @@ static func web_building_min_active() -> bool:
 
 
 static func compose_shader_code(source: Shader, tiled: bool,
-		cloud_shadow_direct: bool = false) -> String:
+		cloud_shadow_direct: bool = false, shared_only: bool = false) -> String:
 	if source == null:
 		return ""
 	var prefix := ""
+	if shared_only and source.code.contains("PK_BUILDING_SHARED_ONLY"):
+		prefix += "#define PK_BUILDING_SHARED_ONLY\n"
 	if web_building_min_active():
 		prefix += PK_WEB_BUILDING_MIN_PREFIX
 	if tiled:

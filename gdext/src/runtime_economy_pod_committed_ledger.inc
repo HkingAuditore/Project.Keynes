@@ -275,7 +275,7 @@ bool RuntimeEconomyPodAuthority::export_committed_ledger_internal(
         std::chrono::duration<double, std::milli>(hash_started - validation_started).count());
     EconomyCostProbe::record("ledger_export.hash", ledger.committed_day,
         elapsed_ms(hash_started));
-    if (ledger.committed_day > 0 && ledger.committed_day % 100 == 0) {
+    if (ledger.committed_day > 0 && ledger.committed_day % 100 == 0 && EconomyCostProbe::verbose()) {
         std::fprintf(stderr, "[economy-ledger-cost] day=%lld copy_ms=%.3f validate_ms=%.3f hash_ms=%.3f cohorts=%zu markets=%zu\n",
             static_cast<long long>(ledger.committed_day),
             std::chrono::duration<double, std::milli>(validation_started - copy_started).count(),

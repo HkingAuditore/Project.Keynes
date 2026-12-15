@@ -20,15 +20,11 @@ const DEFAULT_GI_SIZE := Vector2i(128, 64)
 const PttGiBaker = preload("res://scripts/rendering/bakers/ptt_gi_baker.gd")
 const RendererMapAssets = preload("res://scripts/rendering/renderer_map_assets.gd")
 
-const DIRECT_RADIANCE_SHADER_PATH := "res://shaders/world_gi_direct_radiance.gdshader"
-const GATHER_SHADER_PATH := "res://shaders/world_gi_gather.gdshader"
-const COMPOSITE_SHADER_PATH := "res://shaders/world_lighting_composite.gdshader"
-
-# Keep the three Web programs alive from menu draw through world setup. Each
-# world owns its ShaderMaterials and uniforms. Tiled composites duplicate the
-# base before changing code, so they cannot invalidate the menu shader.
-const WEB_PASS_PATHS := [DIRECT_RADIANCE_SHADER_PATH, GATHER_SHADER_PATH, COMPOSITE_SHADER_PATH]
-static var _web_pass_shaders := {}
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+const DIRECT_RADIANCE_SHADER_PATH := WarmedShaders.DIRECT_RADIANCE_SHADER_PATH
+const GATHER_SHADER_PATH := WarmedShaders.GATHER_SHADER_PATH
+const COMPOSITE_SHADER_PATH := WarmedShaders.COMPOSITE_SHADER_PATH
+const WEB_PASS_PATHS := WarmedShaders.WEB_PASS_PATHS
 
 const DEFAULT_HORIZON_STRENGTH := 1.20
 const DEFAULT_HORIZON_SOFTNESS := 0.30
@@ -546,12 +542,7 @@ static func _create_pass_quad(quad_name: String) -> ColorRect:
 
 
 static func load_pass_shader(path: String, web: bool) -> Shader:
-	if web and _web_pass_shaders.has(path):
-		return _web_pass_shaders[path]
-	var shader := ResourceLoader.load(path, "Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
-	if web and shader != null:
-		_web_pass_shaders[path] = shader
-	return shader
+	return WarmedShaders.load_pass_shader(path, web)
 
 
 func _configure_shaders() -> void:

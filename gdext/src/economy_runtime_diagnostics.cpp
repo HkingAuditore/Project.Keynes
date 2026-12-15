@@ -526,6 +526,7 @@ int64_t NativeEconomyRuntime::memory_bytes() const {
     cap(_building_merchant_credit_limit);
     cap(_building_recovery_probe_capacity_q16);
     cap(_building_recovery_liquidation_eligible);
+    cap(_building_suspended_restart_demand_eligible);
     cap(_building_investment_score_q16); cap(_building_investment_payback_days);
     cap(_building_investment_rejection); cap(_trade_active_keys);
     cap(_trade_active_key_present);
@@ -549,7 +550,7 @@ int64_t NativeEconomyRuntime::memory_bytes() const {
     cap(_investment_review_types_scratch);
     cap(_investment_good_queue_scratch);
     cap(_startup_demand_values);
-    cap(_startup_demand_stamps);
+    cap(_startup_demand_row_by_cell);
     cap(_startup_demand_touched_keys);
     cap(_startup_monetary_good_indices);
     cap(_startup_remote_lanes);

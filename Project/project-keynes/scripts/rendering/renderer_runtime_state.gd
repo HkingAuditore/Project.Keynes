@@ -13,3 +13,4 @@ var detail_wind_boost: float = 0.0
 var tod_valid: bool = false
 var perf_sampler = null
 var set_weather_fronts_log_count: int = 0
+var pending_terrain_world_id: int = 0

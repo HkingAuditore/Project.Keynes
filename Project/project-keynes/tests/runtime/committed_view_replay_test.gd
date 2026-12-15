@@ -136,6 +136,10 @@ func _run() -> void:
 	if annual and mode == "resume":
 		await _check_annual_report_pause(host, clock, generator, save_day)
 	var previous_target := int(commands[save_day - 1].value) if mode == "resume" else 0
+	# Each process starts a fresh display-token sequence, including on cold load.
+	# Compare the exact publication count between boundaries and all committed data.
+	var previous_publication := int(military.country_snapshot(handle).get("publication_id", 0))
+	_expect("replay starts with a published military view", previous_publication > 0)
 	for command in commands:
 		var day := int(command.day)
 		if mode == "resume" and day <= save_day: continue
@@ -311,6 +315,10 @@ func _run() -> void:
 			_expect("military field heads change from zero on day 20 to four on day 21",
 				field_heads == (4 if day == 21 else 0))
 		var army: Dictionary = military.country_snapshot(handle)
+		var publication := int(army.get("publication_id", 0))
+		_expect("military view advances at the committed boundary", publication > previous_publication)
+		var publications := publication - previous_publication
+		previous_publication = publication
 		_expect("the target settles on its admitted day", int(army.get("target_value", -1)) == previous_target)
 		previous_target = int(command.value)
 		if scenario == "military" and day >= 40:
@@ -334,12 +342,17 @@ func _run() -> void:
 		var vision_hash := _digest([replay_map.physical_visible_arr.hex_encode(),
 			replay_map.explored_arr.hex_encode(), replay_map.fog_k_arr.hex_encode()])
 		rows.append({"day": day, "domains": domains, "whole_economy_hash": _whole_economy_hash,
-			"military": _canonical(army), "resources": _resource_state(ext).hash,
+			"military": _canonical(_boundary_view(army, publication, publications)),
+			"resources": _resource_state(ext).hash,
 			"vision": vision_hash, "species": _digest(replay_map.bio_occupancy_bits_arr.to_byte_array().hex_encode())})
 		if scenario == "military":
 			var formations: Array = military.armies(handle)
-			rows[-1]["field_armies"] = _canonical(formations)
-			rows[-1]["military_control"] = _canonical(military.control_snapshot())
+			var field_views := []
+			for formation in formations:
+				field_views.append(_boundary_view(formation, publication, publications))
+			rows[-1]["field_armies"] = _canonical(field_views)
+			rows[-1]["military_control"] = _canonical(_boundary_view(
+				military.control_snapshot(), publication, publications))
 			if day == 23:
 				_expect("military march order settles on day 23",
 					not formations.is_empty() and int(formations[0].mission) == 1)
@@ -400,6 +413,16 @@ func _run() -> void:
 	host.free()
 	clock.free()
 	_finish()
+
+
+func _boundary_view(view: Dictionary, publication: int, publications: int) -> Dictionary:
+	var copy := view.duplicate(true)
+	var rows := [copy]
+	rows.append_array(copy.get("armies", []))
+	for row in rows:
+		_expect("every military read belongs to the same publication", row.get("publication_id") == publication)
+		row["publication_id"] = publications
+	return copy
 
 
 func _confirm_ready_report(host: WorldRuntimeHost, clock: WorldClock, next_day: int) -> void:

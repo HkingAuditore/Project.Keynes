@@ -64,8 +64,9 @@ static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
 			"market_used": int(entry.get("market_used", 0)),
 			"material_status": material_status,
 			"preview": preview,
-			"existing_count": int(existing_counts.get(type_id, 0)),
-			"pending_count": int(pending_counts.get(type_id, 0)),
+			"existing_count": int(item.get("existing_count", existing_counts.get(type_id, 0))),
+			"pending_count": int(item.get("pending_count", pending_counts.get(type_id, 0))),
+			"ordered_count": int(item.get("ordered_count", 0)),
 			"output_market_hint": String(out_signal.get("text", "")),
 			"output_market_tone": String(out_signal.get("tone", "")),
 			"material_free": eligible and item.has("materials") and materials.is_empty(),
@@ -114,7 +115,10 @@ static func _construction_reason_text(host, code: String, materials: Array,
 			if shortfall <= 0:
 				continue
 			var good_id = String(material.get("good_id", ""))
-			if int(local_stock.get(good_id, 0)) < shortfall:
+			var stock := int(material.get("market_available", -1))
+			if stock < 0:
+				stock = int(local_stock.get(good_id, 0))
+			if stock < shortfall:
 				return String(host.CONSTRUCTION_REASON_TEXT.get(
 					"construction_market_short", "市场缺货"))
 	return String(h.CONSTRUCTION_REASON_TEXT.get(code, "暂不可建造"))
@@ -442,3 +446,32 @@ static func _has_cashflow_row(host, rows: Array, source_id: String) -> bool:
 			("income_" + source_id if String((row_value as Dictionary).get("id", "")).begins_with("income_") else "expense_" + source_id):
 			return true
 	return false
+
+
+## 复用建筑档案的到岗和净额口径。按类型合计，多个业主组不能代选拆除目标。
+static func _card_metrics(host, snapshot: Dictionary) -> Dictionary:
+	var result := {}
+	if snapshot.get("group_type_ids", PackedInt32Array()).is_empty():
+		return result
+	var category := Recipes._building_category(host, snapshot)
+	for group in category.get("building_rows", []):
+		if int(group.get("count_raw", 0)) <= 0:
+			continue
+		var id: String = group.building_type_id
+		if not result.has(id):
+			result[id] = {"filled": 0, "required": 0, "output": 0, "profit": 0,
+				"demolition_owner": group.demolition_owner}
+		else:
+			result[id].demolition_owner = -1
+		var data: Dictionary = result[id]
+		data.filled += group.staffing_actual_raw
+		data.required += group.staffing_required_raw
+		data.output += group.output_raw
+		data.profit += group.profit_raw
+		if not group.state_summary.is_empty():
+			data["alert"] = group.status
+	var days := maxi(1, int(snapshot.get("period_days", 1)))
+	for data in result.values():
+		data["daily_output"] = UITokens.format_compact_number_cn(float(data.output) / 1000.0 / days, 3)
+		data["profit_text"] = host._money_text(data.profit)
+	return result

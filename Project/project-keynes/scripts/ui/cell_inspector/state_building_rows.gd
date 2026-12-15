@@ -9,17 +9,17 @@ static func is_stackable(role_id: String, role: int) -> bool:
 	return role_id == "barracks" or role >= 3
 
 
-static func schedule_full(host, snapshot: Dictionary) -> bool:
+static func schedule_full(host, snapshot: Dictionary, reserved: int = 0) -> bool:
 	var slots = snapshot.get("construction_buildings")
-	if not slots is PackedInt32Array or slots.is_empty() or slots.has(-1):
+	if not slots is PackedInt32Array or slots.is_empty():
 		return false
-	var days = snapshot.get("construction_done_days")
-	if days is PackedInt32Array:
-		var today: int = host._Geography_delegate._current_sample_day(host)
-		for end_day in days:
-			if end_day >= 0 and end_day <= today:
-				return false
-	return true
+	var days: PackedInt32Array = snapshot.get("construction_done_days", PackedInt32Array())
+	var today: int = host._Geography_delegate._current_sample_day(host)
+	var available := 0
+	for i in range(slots.size()):
+		if slots[i] < 0 or (i < days.size() and days[i] >= 0 and days[i] <= today):
+			available += 1
+	return available <= reserved
 
 
 static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictionary,
@@ -214,7 +214,27 @@ static func _state_building_entry(host, role_def: Dictionary, snapshot: Dictiona
 		var maintenance_line = "实物维护：%s（5 日结算）" % maintenance_text
 		tooltip = maintenance_line if tooltip.is_empty() \
 			else "%s\n%s" % [tooltip, maintenance_line]
+	# 台账的名称、效果、维护和拆除目标都指向当前设施。尚未落成时显示档位和工期。
+	var standing: Dictionary = current.get("row", display_row)
+	var standing_name := String(standing.get("name", label))
+	var standing_icon := IconCatalog.military_building_semantic(String(standing.get("id", "")),
+		role_id, int(standing.get("tier", current_tier)))
+	var management := {
+		"name": standing_name, "icon": standing_icon, "count": count, "stackable": stackable,
+		"can_demolish": can_demolish and can_build and known_tiers,
+		"demolish_target": built_index if can_demolish else -1, "demolish_hover": demolish_hover,
+		"effect": h._Military_delegate._state_building_effect(h, role_id, standing, disrepair) if not standing.is_empty() else effect,
+		"maintenance_text": maintenance_text, "disrepair": disrepair,
+		"cost_days_text": "剩 %d 日" % pending_days if pending_index >= 0 else "",
+		"hover": {"name": standing_name, "icon": standing_icon, "role_label": label,
+			"status_text": "在建" if pending_index >= 0 else "已建成" if count > 0 else "未解锁" if action == "locked" else "未建成",
+			"status_tone": "neutral", "reason_text": tooltip if action == "locked" else "",
+			"days": pending_days if pending_index >= 0 else 0, "days_label": "剩余工期",
+			"preview": MaintenancePresentation.building_hover_preview(h, role_id, standing,
+				disrepair, current_daily, -1, maintenance)},
+	}
 	return {
+		"management": management,
 		"role": role_id,
 		"stackable": stackable,
 		"label": label,
@@ -306,7 +326,6 @@ static func _state_building_economy_quote(host, facade, building_index: int,
 	if facade != null and facade.has_method("state_building_economy_id"):
 		economy_id = int(facade.state_building_economy_id(building_index))
 	var quote: Dictionary = {}
-	var reason_code = ""
 	var economy = host._economy_facade()
 	if economy_id >= 0 and economy != null \
 			and economy.has_method("construction_quotes"):
@@ -318,7 +337,6 @@ static func _state_building_economy_quote(host, facade, building_index: int,
 		if not items.is_empty():
 			var item: Dictionary = items[0] as Dictionary
 			quote = item
-			reason_code = String(item.get("reason_code", ""))
 	elif economy == null or economy_id < 0 \
 			or not economy.has_method("construction_quotes"):
 		# economy == null（受限 headless / 旧夹具）或桥接失效：退回本地安全空档。
@@ -327,7 +345,13 @@ static func _state_building_economy_quote(host, facade, building_index: int,
 		locked["reason_text"] = "暂不可建造"
 		locked["blocked"] = true
 		return locked
-	# 未传现有档（营造目录是在报「还没建的这一档」）时，维护就按目标档算。
+	return quoted_cost(host, building_row, quote, standing_row, held_count)
+
+
+static func quoted_cost(host, building_row: Dictionary, quote: Dictionary,
+		standing_row: Dictionary = {}, held_count: int = 0) -> Dictionary:
+	var h = host
+	var reason_code := String(quote.get("reason_code", ""))
 	var has_standing = not standing_row.is_empty()
 	var upkeep_row = standing_row if has_standing else building_row
 	var effective_held = held_count if has_standing else 0

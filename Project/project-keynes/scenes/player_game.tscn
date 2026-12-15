@@ -336,6 +336,7 @@ layout_mode = 1
 
 [node name="WorldLoadingOverlay" parent="UI/UIRoot/ModalLayer" unique_id=1010889164 instance=ExtResource("21_loading")]
 unique_name_in_owner = true
+top_level = true
 layout_mode = 1
 
 [node name="PauseMenu" parent="UI/UIRoot/ModalLayer" unique_id=1591619413 instance=ExtResource("22_pause")]

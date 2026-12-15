@@ -331,7 +331,20 @@ bool NativeEconomyRuntime::advance_worker_resource_reserves(
             active.push_back(rr);
         }
         double seg = 0.0;
+        // All resources read the same modifier snapshot for this recovery plan.
+        // Keep the generic value in double until the resource-specific clamp.
+        std::vector<double> generic_factors;
         for (NatResRuntime &rr : active) {
+            // Static reserves still consume pending changes and habitat gates
+            // in the cell loop below, but never use regeneration factors.
+            if (!rr.has_natural_dynamics) continue;
+            if (generic_stat >= 0 && generic_factors.empty()) {
+                generic_factors.reserve(cells.size());
+                for (const int32_t cell : cells) {
+                    generic_factors.push_back(modifier_api::effective_value(*modifier,
+                        ModifierApi::ECONOMY, generic_stat, 0, static_cast<uint64_t>(cell), 1.0));
+                }
+            }
             const int32_t resource_stat = modifier_ready
                 ? modifier_api::stat_id_for_key(*modifier, "economy.city.resource." +
                     _resource_ids[static_cast<size_t>(rr.resource_index)] + ".regen_factor")
@@ -339,11 +352,9 @@ bool NativeEconomyRuntime::advance_worker_resource_reserves(
             if (generic_stat >= 0 || resource_stat >= 0) {
                 std::vector<float> &factors = _worker_resource_regen_factors;
                 bool any = false;
-                for (const int32_t cell : cells) {
-                    double factor = 1.0;
-                    if (generic_stat >= 0)
-                        factor = modifier_api::effective_value(*modifier, ModifierApi::ECONOMY,
-                            generic_stat, 0, static_cast<uint64_t>(cell), 1.0);
+                for (size_t k = 0; k < cells.size(); ++k) {
+                    const int32_t cell = cells[k];
+                    double factor = generic_stat >= 0 ? generic_factors[k] : 1.0;
                     if (resource_stat >= 0)
                         factor = modifier_api::effective_value(*modifier, ModifierApi::ECONOMY,
                             resource_stat, 0, static_cast<uint64_t>(cell), factor);

@@ -287,6 +287,22 @@
             // exemption.
             const bool viable = executable &&
                 recovery_profit_margin >= _building_restart_margin_q16.get();
+            if (group_index < static_cast<int32_t>(
+                    _building_suspended_restart_demand_eligible.size())) {
+                // Only publish a one-building restart input signal when the
+                // suspended lot is either scheduled to restart or physically
+                // blocked by missing hard inputs while still having labor,
+                // resources, and a profitable counterfactual margin. Unviable
+                // / demand-starved suspended lots (including unliquidated lots
+                // under clan/treasury regimes) must not broadcast phantom
+                // business demand.
+                const bool restart_demand_eligible = viable ||
+                    (!physical_inputs_available && owner_available &&
+                     physical_resources_available &&
+                     expected_profit_margin >= _building_restart_margin_q16.get());
+                _building_suspended_restart_demand_eligible[group_index] =
+                    restart_demand_eligible ? 1 : 0;
+            }
             if (viable) {
                 group.pending_operating_state = 0;
                 group.severe_loss_cycles = 0;

@@ -84,7 +84,10 @@ var status := "not_initialized"
 ## "native" | "fmod" | "disabled"; set once in _ready() and surfaced to tests/logs.
 var backend := "not_initialized"
 var _system := 0
+var _core := 0
 var _master := 0
+var _lifecycle_paused := false
+var _mixer_suspended := false
 var _music_volume := 1.0
 var _sfx_volume := 1.0
 var _banks: Array[int] = []
@@ -125,6 +128,7 @@ func _bank_root() -> String:
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	# [android-fmod 2026-11-01] Android 走 FMOD，但带"能补 JNI 才走"的硬门禁：
 	#   * 设备实测已确认：扩展能在 Android 上加载、prime() 能返回 0；
 	#   * 之前的 abort 是 FMOD 的 JNI_OnLoad 在 FindClass("org/fmod/FMOD") 失败后
@@ -170,7 +174,9 @@ func _ready() -> void:
 	if not Engine.has_singleton("FmodAudioServer"):
 		_fmod_init_failed("server_missing")
 		return
-	_system = int(Engine.get_singleton("FmodAudioServer").call("get_studio"))
+	var server: Object = Engine.get_singleton("FmodAudioServer")
+	_system = int(server.call("get_studio"))
+	_core = int(server.call("get_core")) if server.has_method("get_core") else 0
 	for name in ["Master.strings", "Master", "Music", "UI"]:
 		var bank := int(ClassDB.class_call_static("StudioSystem", "load_bank_file", _system,
 			_bank_root() + name + ".bank", 0))
@@ -384,10 +390,72 @@ func _process(_delta: float) -> void:
 	_update_listener()
 
 
+func _notification(what: int) -> void:
+	if _native != null:
+		return
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			pause_for_lifecycle("notification:%d" % what)
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			resume_from_lifecycle("notification:%d" % what)
+
+
+func _can_control_core_mixer() -> bool:
+	return OS.has_feature("android") and _core != 0 \
+		and ClassDB.class_exists("FmodJniBootstrap") \
+		and ClassDB.class_has_method("FmodJniBootstrap", "mixer_suspend") \
+		and ClassDB.class_has_method("FmodJniBootstrap", "mixer_resume")
+
+
+## 退后台/失焦时暂停 FMOD Master bus，并在 Android 上调用 FMOD_System_MixerSuspend
+## 挂起混音线程与音频输出设备。幂等：连续收到 FOCUS_OUT + APPLICATION_PAUSED 只执行一次。
+func pause_for_lifecycle(reason: String = "") -> bool:
+	if _native != null:
+		return _native.pause_for_lifecycle(reason)
+	if status != "ready" or _lifecycle_paused:
+		return false
+	_lifecycle_paused = true
+	if _master != 0:
+		ClassDB.class_call_static("StudioBus", "set_paused", _master, true)
+	if _system != 0:
+		ClassDB.class_call_static("StudioSystem", "flush_commands", _system)
+	var suspend_code := -1
+	if _can_control_core_mixer():
+		suspend_code = int(ClassDB.class_call_static("FmodJniBootstrap", "mixer_suspend", _core))
+		_mixer_suspended = (suspend_code == 0)
+	print_verbose("[audio] lifecycle=pause backend=fmod reason=%s mixer_suspend=%d" % [reason, suspend_code])
+	return true
+
+
+## 回到前台/恢复焦点时先恢复 FMOD Core mixer，再解除 Master bus 暂停。
+func resume_from_lifecycle(reason: String = "") -> bool:
+	if _native != null:
+		return _native.resume_from_lifecycle(reason)
+	if status != "ready" or not _lifecycle_paused:
+		return false
+	_lifecycle_paused = false
+	var resume_code := -1
+	if _mixer_suspended and _can_control_core_mixer():
+		resume_code = int(ClassDB.class_call_static("FmodJniBootstrap", "mixer_resume", _core))
+		_mixer_suspended = false
+	if _master != 0:
+		ClassDB.class_call_static("StudioBus", "set_paused", _master, false)
+	if _system != 0:
+		ClassDB.class_call_static("StudioSystem", "flush_commands", _system)
+	print_verbose("[audio] lifecycle=resume backend=fmod reason=%s mixer_resume=%d" % [reason, resume_code])
+	return true
+
+
+func is_lifecycle_paused() -> bool:
+	if _native != null:
+		return _native.is_lifecycle_paused()
+	return _lifecycle_paused
+
+
 ## 播放一次游戏事件音效。按 cue 冷却，高频事件不会刷屏。
 ## 返回 false 表示被冷却挡下或事件不在 bank 里 —— 调用方不需要处理。
 func play_event_cue(cue: StringName, world_pos: Vector2 = Vector2.INF) -> bool:
-	if status != "ready" or not EVENT_CUES.has(cue):
+	if status != "ready" or _lifecycle_paused or not EVENT_CUES.has(cue):
 		return false
 	var now := Time.get_ticks_msec()
 	if now < int(_event_next_ms.get(cue, 0)):
@@ -425,7 +493,7 @@ func play_ui_click() -> bool:
 
 ## Semantic one-shots share the FMOD Master bus with music and settings.
 func play_ui(cue: StringName = &"click") -> bool:
-	if status != "ready" or not UI_EVENTS.has(cue):
+	if status != "ready" or _lifecycle_paused or not UI_EVENTS.has(cue):
 		return false
 	var now := Time.get_ticks_msec()
 	if now < int(_ui_next_ms.get(cue, 0)):
@@ -468,7 +536,7 @@ func play_stinger(key: StringName) -> bool:
 func _play_one_shot(event_path: String) -> bool:
 	if _native != null:
 		return _native.play_transition(event_path)
-	if status != "ready" or event_path.is_empty():
+	if status != "ready" or _lifecycle_paused or event_path.is_empty():
 		return false
 	var description := _music_description(event_path)
 	if description == 0:

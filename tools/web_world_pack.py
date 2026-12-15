@@ -13,10 +13,13 @@ else:
 
 
 MARKER = 'world_visuals.sha256'
+TERRAIN_MARKER = 'terrain_materials.sha256'
 MAIN = 'ProjectKeynes.pck'
 WORLD = 'world_visuals.pck'
+TERRAIN = 'terrain_materials.pck'
 HTML = 'ProjectKeynes.html'
 WORKER = 'ProjectKeynes.service.worker.js'
+MATERIALS = tuple(f'assets/textures/loading_prebaked_v1/material_1024_{i}.res' for i in range(4))
 ART = {
     # IconCatalog resolves these in the player scene. The menu crest and
     # controls, as well as the .import and AtlasTexture mappings, stay in boot.
@@ -41,7 +44,7 @@ ART = {
     'assets/textures/weather/fog_cloud_erosion.png',
     'assets/textures/weather/valley_fog_noise.png',
     'assets/textures/loading_prebaked_v1/noise_rgba.res',
-    *(f'assets/textures/loading_prebaked_v1/material_1024_{i}.res' for i in range(4)),
+    *MATERIALS,
     *(f'assets/textures/resource_art/{n}.png' for n in
       ('cover_albedo', 'crown_normal', 'fauna_atlas', 'resource_material')),
     *(f'assets/ui/annual_chronicle/{n}.png' for n in
@@ -60,7 +63,7 @@ def visual(path):
 def partition(files, imported):
     boot, world = {}, {}
     for name, data in files.items():
-        if (name == MARKER or ':' in name or '\\' in name or
+        if (name in (MARKER, TERRAIN_MARKER) or ':' in name or '\\' in name or
                 any(part in ('', '.', '..') for part in name.split('/'))):
             raise ValueError(f'invalid or already split entry {name}')
         source = name
@@ -106,33 +109,54 @@ def write(path, header, files):
     return data
 
 
-def shell(html, worker, size, boot, digest):
+def shell(html, worker, size, boot, digest, terrain_digest=None):
     match = rb'("ProjectKeynes\.pck"\s*:\s*)' + str(size).encode() + rb'(?=\s*[,}])'
     html, n = re.subn(match, lambda m: m[1] + str(len(boot)).encode(), html)
     key = b'"ProjectKeynes.pck",'
     version = hashlib.sha256(boot).hexdigest()[:16].encode()
     worker, versions = re.subn(rb"const CACHE_VERSION = '[a-f0-9|]+';",
                                b"const CACHE_VERSION = '" + version + b"';", worker)
-    if n != 1 or versions != 1 or worker.count(key) != 1 or b'world_visuals.pck' in worker:
+    if (n != 1 or versions != 1 or worker.count(key) != 1 or
+            WORLD.encode() in worker or TERRAIN.encode() in worker):
         raise ValueError('unsupported or already modified Web shell')
+    if terrain_digest is not None:
+        # FULL_CACHE doubles as Godot's offline completeness check. A LOW player
+        # must be able to relaunch offline without ever requesting this pack.
+        predicate = b'const isCacheable = FULL_CACHE.some('
+        lookup = b'let cached = await cache.match(event.request);'
+        cache_write = b'if (isCacheable) {'
+        if any(worker.count(token) != 1 for token in (predicate, lookup, cache_write)):
+            raise ValueError('unsupported service worker cache logic')
+        optional = TERRAIN.encode() + b'?v=' + terrain_digest.encode()
+        worker = worker.replace(predicate, b'const isCacheable = local === "' + optional + b'" || FULL_CACHE.some(')
+        # A retry after failed SHA validation must replace the canonical cache
+        # entry, so the repaired pack is also available on the next offline run.
+        worker = worker.replace(lookup, b"let cached = local.includes('.pck?v=') && "
+                                b"event.request.cache === 'reload' ? null : await cache.match(event.request);")
+        worker = worker.replace(cache_write, b'if (isCacheable && response.ok) {')
     return html, worker.replace(key, key + b'"world_visuals.pck?v=' + digest.encode() + b'",')
 
 
 def split(root):
     header, files, imported = unpack(root / MAIN)
     boot, world = partition(files, imported)
+    if not all(world.get(path) for path in MATERIALS) or len(world) == len(MATERIALS):
+        raise ValueError('incomplete terrain materials or world art')
+    terrain = {path: world.pop(path) for path in MATERIALS}
     with TemporaryDirectory(dir=root) as temp:
         stage = Path(temp)
         digest = hashlib.sha256(write(stage / WORLD, header, world)).hexdigest()
+        terrain_digest = hashlib.sha256(write(stage / TERRAIN, header, terrain)).hexdigest()
         boot[MARKER] = digest.encode()
+        boot[TERRAIN_MARKER] = terrain_digest.encode()
         main = write(stage / MAIN, header, boot)
         html, worker = shell((root / HTML).read_bytes(), (root / WORKER).read_bytes(),
-                             (root / MAIN).stat().st_size, main, digest)
+                             (root / MAIN).stat().st_size, main, digest, terrain_digest)
         (stage / HTML).write_bytes(html)
         (stage / WORKER).write_bytes(worker)
-        for name in (WORLD, WORKER, HTML, MAIN):
+        for name in (WORLD, TERRAIN, WORKER, HTML, MAIN):
             (stage / name).replace(root / name)
-    print(f'[world-pack] {len(world)} entries, boot {len(main)} bytes, world SHA256 {digest}')
+    print(f'[world-pack] {len(world)} entries, boot {len(main)} bytes, world SHA256 {digest}, terrain SHA256 {terrain_digest}')
 
 
 if __name__ == '__main__':

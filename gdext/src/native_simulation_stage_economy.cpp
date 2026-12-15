@@ -1,3 +1,4 @@
+#include "economy_cost_probe.h"
 #include <cassert>
 #include "native_simulation_day_context.h"
 #include "runtime_vision.h"
@@ -145,7 +146,19 @@ bool NativeSimulationHost::stage_economy(DayExecution &day, RuntimeDomainPlan &s
                     economy_day_input->cell_count, economy_day_input->fields[0].size(),
                     climate_view)) {
                 assert(_climate_authority.observe_economy_view(climate_view));
-                worker_climate_input = *economy_day_input;
+                // Copy the frozen non-climate lanes only. The committed view
+                // below already owns all eight float lanes and both categories.
+                const auto &frozen = *economy_day_input;
+                worker_climate_input.day = frozen.day;
+                worker_climate_input.cell_count = frozen.cell_count;
+                worker_climate_input.fields[7] = frozen.fields[7]; // elevation
+                worker_climate_input.geography = frozen.geography;
+                worker_climate_input.explored = frozen.explored;
+                worker_climate_input.neighbors = frozen.neighbors;
+                worker_climate_input.reserves = frozen.reserves;
+                worker_climate_input.changes = frozen.changes;
+                worker_climate_input.resource_habitat = frozen.resource_habitat;
+                worker_climate_input.fog_solved = frozen.fog_solved;
                 for (size_t field = 0; field < 7; ++field)
                     worker_climate_input.fields[field] = std::move(climate_view.fields[field]);
                 worker_climate_input.fields[8] = std::move(climate_view.fields[7]);
@@ -528,7 +541,8 @@ bool NativeSimulationHost::stage_economy(DayExecution &day, RuntimeDomainPlan &s
                     std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - import_started).count());
                 static thread_local unsigned mirror_samples = 0;
-                if (mirror_samples++ < 8) {
+                if (EconomyCostProbe::verbose() && mirror_samples < 8) {
+                    ++mirror_samples;
                     std::fprintf(stderr, "[economy-mirror-cost] day=%lld capture_ms=%.3f import_ms=%.3f\n",
                         static_cast<long long>(plan.context.day),
                         std::chrono::duration<double, std::milli>(import_started - capture_started).count(),
@@ -565,7 +579,7 @@ bool NativeSimulationHost::stage_economy(DayExecution &day, RuntimeDomainPlan &s
             _economy_pod_state_hash.store(_economy_pod_authority.state_hash(), std::memory_order_release);
         }
         _day_waterfall.mark(RuntimeDayWaterfall::ECONOMY_POD_HASH);
-        if (plan.context.day % 100 == 0) {
+        if (plan.context.day % 100 == 0 && EconomyCostProbe::verbose()) {
             double stages_ms = 0;
             for (const auto &ms : _economy_replay_stage_ms) stages_ms += ms.load(std::memory_order_relaxed);
             std::fprintf(stderr, "[economy-boundary-cost] day=%lld formulas_ms=%.3f stages_ms=%.3f mirror_ms=%.3f\n",

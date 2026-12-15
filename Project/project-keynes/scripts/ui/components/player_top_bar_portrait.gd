@@ -5,7 +5,7 @@ extends RefCounted
 ## and cleanly moves CountryStatus + DispatchButton onto Row 2 in portrait viewports.
 
 const SINGLE_ROW_HEIGHT := 80.0
-const TWO_ROW_HEIGHT := 108.0
+const TWO_ROW_HEIGHT := 86.0
 const PORTRAIT_TWO_ROW_MAX_WIDTH := 860.0
 const ULTRA_NARROW_TWO_ROW_WIDTH := 660.0
 const HIDE_DAY_NIGHT_WIDTH := 580.0
@@ -53,34 +53,34 @@ static func sync_rows(bar, two_rows: bool, host_width: float) -> bool:
 	if portrait_margin != null:
 		portrait_margin.visible = two_rows
 		if two_rows:
-			portrait_margin.add_theme_constant_override("margin_top", 54)
+			portrait_margin.add_theme_constant_override("margin_top", 44)
 			portrait_margin.add_theme_constant_override("margin_bottom", 4)
 	var margin := bar.get_node_or_null("Margin") as MarginContainer
 	if margin != null:
-		margin.add_theme_constant_override("margin_top", 6 if two_rows else 16)
-		margin.add_theme_constant_override("margin_bottom", 52 if two_rows else 4)
+		margin.add_theme_constant_override("margin_top", 4 if two_rows else 16)
+		margin.add_theme_constant_override("margin_bottom", 44 if two_rows else 4)
 	var day_night := bar.get_node_or_null("%DayNightButton") as Control
 	if day_night != null:
 		day_night.visible = not (two_rows and host_width < HIDE_DAY_NIGHT_WIDTH)
 	var divider := bar.get_node_or_null("Margin/Row/ControlsDock/Controls/Divider") as Control
 	if divider != null and day_night != null:
 		divider.visible = day_night.visible
-	var btn_h := 42.0 if two_rows else 48.0
-	var btn_w := 42.0 if (two_rows and host_width < 640.0) else 48.0
+	var btn_h := 36.0 if two_rows else 48.0
+	var btn_w := 38.0 if (two_rows and host_width < 640.0) else (40.0 if two_rows else 48.0)
 	for path in ["%PauseButton", "%DayNightButton", "%SetupButton"]:
 		var btn := bar.get_node_or_null(path) as Control
 		if btn != null:
 			btn.custom_minimum_size = Vector2(btn_w, btn_h)
 	var speed_btn := bar.get_node_or_null("%SpeedCycleButton") as Control
 	if speed_btn != null:
-		speed_btn.custom_minimum_size = Vector2(52.0 if (two_rows and host_width < 640.0) else 60.0, btn_h)
+		speed_btn.custom_minimum_size = Vector2(48.0 if (two_rows and host_width < 640.0) else (52.0 if two_rows else 60.0), btn_h)
 	var date_block := bar.get_node_or_null("%DateBlock") as Control
 	if date_block != null:
 		date_block.custom_minimum_size.y = btn_h
 	for s_path in ["%TreasuryButton", "%PopulationButton"]:
 		var sb := bar.get_node_or_null(s_path) as Control
 		if sb != null:
-			sb.custom_minimum_size.y = 40.0 if two_rows else 50.0
+			sb.custom_minimum_size.y = 34.0 if two_rows else 50.0
 	var target_h := desired_bar_height(two_rows)
 	if not is_equal_approx(float(bar.custom_minimum_size.y), target_h):
 		bar.custom_minimum_size.y = target_h

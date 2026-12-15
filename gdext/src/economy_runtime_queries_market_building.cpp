@@ -8,6 +8,8 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <map>
+#include <tuple>
 #include <set>
 
 #include <godot_cpp/variant/dictionary.hpp>
@@ -432,7 +434,7 @@ Dictionary NativeEconomyRuntime::consume_building_visual_dirty_cells() {
 
 Dictionary NativeEconomyRuntime::treasury_construction_quotes(
         int64_t country_handle, int32_t cell_idx,
-        const PackedInt32Array &requested_type_ids) const {
+        const PackedInt32Array &requested_type_ids, int64_t count) const {
     Dictionary out;
     out["ok"] = false;
     out["cell_idx"] = cell_idx;
@@ -464,146 +466,172 @@ Dictionary NativeEconomyRuntime::treasury_construction_quotes(
     PackedInt32Array material_prices;
     material_offsets.push_back(0);
 
-    const int32_t market = market_store().cell_to_market[cell_idx];
-    const bool owned = country_reads().country_handle_for_cell(cell_idx) == country_handle;
-    const int32_t country_slot = country_reads().country_slot_for_cell(cell_idx);
-    const bool treasury_capable = country_slot >= 0 &&
-        country_slot < static_cast<int32_t>(_epoch_country_political_regime_capabilities.size()) &&
-        (_epoch_country_political_regime_capabilities[static_cast<size_t>(country_slot)] &
-         CountryApi::CAP_TREASURY_CONSTRUCTION) != 0;
-    const int32_t cost_factor = country_slot >= 0 && country_slot <
-            static_cast<int32_t>(_epoch_country_construction_cost_factor_q16.size())
-        ? _epoch_country_construction_cost_factor_q16[country_slot] : Q16_ONE;
-    std::vector<int64_t> country_stock(_good_ids.size(), 0);
-    for (size_t good = 0; good < country_stock.size(); ++good) {
-        country_stock[good] = std::max<int64_t>(0,
-            country_reads().good_for_handle(country_handle,
-                static_cast<int32_t>(good)));
+    if (!valid_construction_count(count)) {
+        out["reason"] = "construction_target_invalid";
+        return out;
     }
-
-    for (int64_t cursor = 0; cursor < requested_type_ids.size(); ++cursor) {
-        const int32_t type_id = requested_type_ids[cursor];
-        type_ids.push_back(type_id);
-        const bool is_state_building = type_id >= 0 &&
-            type_id < static_cast<int32_t>(_building_types.size()) &&
-            _building_types[type_id].kind == 3;
-        const bool regime_allows = treasury_capable || is_state_building;
-        bool can_build = owned && regime_allows;
-        std::string reason = !owned ? "construction_cell_not_owned" :
-            (!regime_allows ? "political_regime_lacks_treasury_construction" : "ok");
-        int64_t quote_cash = 0;
-        int64_t quote_treasury = 0;
-        int64_t quote_market = 0;
-        int64_t quote_sat = 0;
-        if (can_build && (type_id < 0 ||
-                type_id >= static_cast<int32_t>(_building_types.size()))) {
-            can_build = false;
-            reason = "construction_target_invalid";
+    // Project admitted orders in settlement order. Only these scratch balances change.
+    std::vector<Command> orders;
+    auto collect = [&](const auto &commands) {
+        for (const Command &cmd : commands) {
+            if (cmd.opcode == COMMAND_TREASURY_SPONSORED_BUILD &&
+                cmd.target_handle == static_cast<uint64_t>(country_handle) &&
+                cmd.i32_0 >= 0 && cmd.i32_0 < _cell_count.get() &&
+                cmd.i32_1 >= 0 && cmd.i32_1 < static_cast<int32_t>(_building_types.size()) &&
+                valid_construction_count(cmd.i64_0)) orders.push_back(cmd);
         }
-        if (can_build && !building_available(cell_idx, type_id, false)) {
-            can_build = false;
-            reason = "construction_technology_locked";
+    };
+    collect(_pending_commands);
+    {
+        std::lock_guard<std::mutex> lock(_worker_command_inbox->mutex);
+        collect(_worker_command_inbox->commands);
+    }
+    std::stable_sort(orders.begin(), orders.end(), [](const Command &a, const Command &b) {
+        return std::tie(a.effective_day, a.sequence, a.i32_0, a.i32_1, a.i64_0, a.i64_1) <
+               std::tie(b.effective_day, b.sequence, b.i32_0, b.i32_1, b.i64_0, b.i64_1);
+    });
+    const int64_t cash = country_reads().cash_for_handle(country_handle);
+    int64_t available_cash = cash;
+    int64_t sat = 0;
+    std::vector<int64_t> treasury(_good_ids.size());
+    for (size_t good = 0; good < treasury.size(); ++good)
+        treasury[good] = std::max<int64_t>(0, country_reads().good_for_handle(
+            country_handle, static_cast<int32_t>(good)));
+    std::map<int32_t, std::vector<int64_t>> reserved_market;
+    std::vector<int64_t> ordered(_building_types.size(), 0);
+    // Keep the three displayed counts in the same published frame as the quote.
+    std::vector<int64_t> existing(_building_types.size(), 0), pending(_building_types.size(), 0);
+    if (_building_cell_offsets.size() == static_cast<size_t>(_cell_count.get() + 1)) {
+        for (int32_t i = _building_cell_offsets[cell_idx]; i < _building_cell_offsets[cell_idx + 1]; ++i) {
+            const auto group = building_view(static_cast<size_t>(i));
+            if (group.count > 0)
+                existing[group.type_id] = saturating_add(existing[group.type_id], group.count, sat);
         }
-        if (can_build && !building_constructible(cell_idx, type_id, false)) {
-            can_build = false;
-            reason = "construction_obsolete";
-        }
-        if (can_build && !evaluate_building_conditions(type_id, cell_idx)) {
-            can_build = false;
-            reason = "construction_conditions_failed";
-        }
-        if (can_build && !family_free_building_resources_legal(
-                cell_idx, type_id, 1)) {
-            can_build = false;
-            reason = "construction_resource_unavailable";
-        }
-
-        if (treasury_capable && type_id >= 0 && type_id < static_cast<int32_t>(_building_types.size())) {
-            const BuildingType &type = _building_types[type_id];
-            std::vector<int32_t> quote_good_ids;
-            std::vector<int64_t> quote_required;
-            quote_good_ids.reserve(type.construction_count);
-            quote_required.reserve(type.construction_count);
-            ConstructionMaterialPlan material_plan;
-            const bool material_plan_ready = plan_construction_materials(
-                cell_idx, type_id, 1, cost_factor, material_plan,
-                &country_stock);
-            if (!material_plan_ready && can_build) {
-                can_build = false;
-                reason = "construction_materials_insufficient";
+    }
+    for (const auto lot : pending_construction()) {
+        if (lot.cell == cell_idx)
+            pending[lot.type_id] = saturating_add(pending[lot.type_id], lot.count, sat);
+    }
+    PackedInt64Array existing_counts, pending_counts, ordered_counts, order_sequences, material_available;
+    int32_t military_orders = 0;
+    const int32_t slot = country_reads().country_slot_for_cell(cell_idx);
+    const int32_t factor = slot >= 0 && slot < static_cast<int32_t>(
+            _epoch_country_construction_cost_factor_q16.size())
+        ? _epoch_country_construction_cost_factor_q16[slot] : Q16_ONE;
+    auto price = [&](int32_t cell, int32_t id, int64_t units, bool reserve) {
+        const int32_t market = market_store().cell_to_market[cell];
+        const bool valid = id >= 0 && id < static_cast<int32_t>(_building_types.size());
+        const BuildingType *type = valid ? &_building_types[id] : nullptr;
+        const bool state = valid && type->kind == 3;
+        const bool allowed = state || country_controls_civil_buildings(cell);
+        const bool single = state && (type->state_role == STATE_ROLE_FORTIFICATION ||
+                                     type->state_role == STATE_ROLE_WAR_COLLEGE);
+        const bool market_valid = market >= 0 && market < market_store().market_count.get();
+        const char *reason = nullptr;
+        if (!valid) reason = "construction_target_invalid";
+        else if (country_reads().country_handle_for_cell(cell) != country_handle) reason = "construction_cell_not_owned";
+        else if (!allowed) reason = "political_regime_lacks_treasury_construction";
+        else if (single && units != 1) reason = "construction_single_only";
+        else if (!building_available(cell, id, false)) reason = "construction_technology_locked";
+        else if (!building_constructible(cell, id, false)) reason = "construction_obsolete";
+        else if (!evaluate_building_conditions(id, cell)) reason = "construction_conditions_failed";
+        else if (!family_free_building_resources_legal(cell, id, units)) reason = "construction_resource_unavailable";
+        else if (!market_valid) reason = "construction_market_unavailable";
+        if (reserve && reason) return;
+        ConstructionMaterialPlan plan;
+        int64_t total_cash = 0, from_country = 0, from_market = 0;
+        if (valid && allowed && market_valid) {
+            auto &used = reserved_market[market];
+            if (used.empty()) used.resize(_good_ids.size(), 0);
+            std::vector<int64_t> stock(treasury.size());
+            for (int32_t good = 0; good < static_cast<int32_t>(stock.size()); ++good) {
+                const auto lane = market_store().index(market, good);
+                stock[good] = saturating_add(treasury[good],
+                    std::max<int64_t>(0, market_store().stock[lane] - used[good]), sat);
             }
-            if (material_plan_ready) {
-                quote_good_ids = material_plan.good_ids;
-                quote_required = material_plan.quantities;
-            } else {
-                // Keep a useful quote for locked/invalid entries using the
-                // preferred legacy recipe; eligibility remains false above.
-                for (int32_t edge = 0; edge < type.construction_count; ++edge) {
-                    const GoodAmount &item = _building_construction_goods[
-                        type.construction_begin + edge];
-                    const int64_t required = std::max<int64_t>(1, mul_div_sat(
-                        item.quantity, cost_factor, Q16_ONE, quote_sat));
-                    auto found = std::find(quote_good_ids.begin(),
-                                           quote_good_ids.end(), item.good_id);
-                    if (found == quote_good_ids.end()) {
-                        quote_good_ids.push_back(item.good_id);
-                        quote_required.push_back(required);
+            if (!plan_construction_materials(cell, id, units, factor, plan, &treasury, &stock)) {
+                if (reserve) return;
+                if (!reason) reason = "construction_materials_insufficient";
+                // A blocked card still shows the preferred recipe for the full batch.
+                plan = ConstructionMaterialPlan{};
+                for (int32_t edge = 0; edge < type->construction_count; ++edge) {
+                    const auto &item = _building_construction_goods[type->construction_begin + edge];
+                    const int64_t per_unit = std::max<int64_t>(1, mul_div_sat(
+                        item.quantity, factor, Q16_ONE, sat));
+                    const int64_t quantity = saturating_mul(units, per_unit, sat);
+                    auto it = std::find(plan.good_ids.begin(), plan.good_ids.end(), item.good_id);
+                    if (it == plan.good_ids.end()) {
+                        plan.good_ids.push_back(item.good_id);
+                        plan.quantities.push_back(quantity);
                     } else {
-                        const size_t index = static_cast<size_t>(
-                            found - quote_good_ids.begin());
-                        quote_required[index] = saturating_add(
-                            quote_required[index], required, quote_sat);
+                        auto &required = plan.quantities[it - plan.good_ids.begin()];
+                        required = saturating_add(required, quantity, sat);
                     }
                 }
             }
-            for (size_t item_index = 0; item_index < quote_good_ids.size();
-                 ++item_index) {
-                const int32_t good_id = quote_good_ids[item_index];
-                const int64_t required = quote_required[item_index];
-                const int64_t treasury = std::min<int64_t>(required,
-                    std::max<int64_t>(0, country_reads().good_for_handle(
-                        country_handle, good_id)));
-                const int64_t shortfall = required - treasury;
-                const int64_t local_stock = market >= 0 && market < market_store().market_count.get()
-                    ? std::max<int64_t>(0, market_store().stock[
-                        market_store().index(market, good_id)]) : 0;
-                const int32_t price = market >= 0 && market < market_store().market_count.get()
-                    ? market_store().price[market_store().index(market, good_id)] : 0;
-                material_good_ids.push_back(good_id);
-                material_required.push_back(required);
-                material_treasury.push_back(treasury);
-                material_market.push_back(shortfall);
-                material_prices.push_back(price);
-                quote_treasury = saturating_add(
-                    quote_treasury, treasury, quote_sat);
-                quote_market = saturating_add(
-                    quote_market, shortfall, quote_sat);
-                quote_cash = saturating_add(quote_cash, mul_div_sat(
-                    shortfall, price, GOODS_SCALE, quote_sat), quote_sat);
-                if (can_build && local_stock < shortfall) {
-                    can_build = false;
-                    reason = "construction_materials_insufficient";
+            GoodsBill bill;
+            for (size_t i = 0; i < plan.good_ids.size(); ++i) {
+                const int32_t good = plan.good_ids[i];
+                const auto lane = market_store().index(market, good);
+                const int64_t available = std::max<int64_t>(0, market_store().stock[lane] - used[good]);
+                const int64_t supplied = std::min(plan.quantities[i], treasury[good]);
+                const int64_t purchase = plan.quantities[i] - supplied;
+                const int32_t unit_price = market_store().price[lane];
+                from_country = saturating_add(from_country, supplied, sat);
+                from_market = saturating_add(from_market, purchase, sat);
+                total_cash = saturating_add(total_cash, bill.add(purchase, unit_price, sat), sat);
+                if (!reason && purchase > available) reason = "construction_materials_insufficient";
+                if (!reserve) {
+                    material_good_ids.push_back(good);
+                    material_required.push_back(plan.quantities[i]);
+                    material_treasury.push_back(supplied);
+                    material_market.push_back(purchase);
+                    material_available.push_back(available);
+                    material_prices.push_back(unit_price);
+                }
+            }
+            if (!reason && total_cash > 0 && (_merchant_offsets.size() != static_cast<size_t>(_cell_count.get() + 1) ||
+                    _merchant_offsets[cell] >= _merchant_offsets[cell + 1])) reason = "construction_market_unavailable";
+            if (!reason && total_cash > available_cash) reason = "construction_treasury_cash_insufficient";
+            if (reserve && !reason) {
+                available_cash -= total_cash;
+                for (size_t i = 0; i < plan.good_ids.size(); ++i) {
+                    const int32_t good = plan.good_ids[i];
+                    const int64_t supplied = std::min(plan.quantities[i], treasury[good]);
+                    treasury[good] -= supplied;
+                    used[good] += plan.quantities[i] - supplied;
                 }
             }
         }
-        if (can_build && quote_cash > 0 &&
-            (_merchant_offsets.size() != static_cast<size_t>(_cell_count.get() + 1) ||
-             _merchant_offsets[cell_idx] >= _merchant_offsets[cell_idx + 1])) {
-            can_build = false;
-            reason = "construction_market_unavailable";
-        }
-        if (can_build && country_reads().cash_for_handle(country_handle) < quote_cash) {
-            can_build = false;
-            reason = "construction_treasury_cash_insufficient";
-        }
-        eligible.push_back(can_build ? 1 : 0);
-        reason_codes.push_back(String(reason.c_str()));
-        cash_required.push_back(quote_cash);
-        treasury_goods_total.push_back(quote_treasury);
-        market_goods_total.push_back(quote_market);
+        if (reserve) return;
+        type_ids.push_back(id);
+        existing_counts.push_back(valid ? existing[id] : 0);
+        pending_counts.push_back(valid ? pending[id] : 0);
+        ordered_counts.push_back(valid ? ordered[id] : 0);
+        eligible.push_back(reason ? 0 : 1);
+        reason_codes.push_back(String(reason ? reason : "ok"));
+        cash_required.push_back(total_cash);
+        treasury_goods_total.push_back(from_country);
+        market_goods_total.push_back(from_market);
         material_offsets.push_back(material_good_ids.size());
+    };
+    for (const Command &cmd : orders) {
+        order_sequences.push_back(cmd.sequence);
+        if (cmd.i32_0 == cell_idx) {
+            ordered[cmd.i32_1] = saturating_add(ordered[cmd.i32_1], cmd.i64_0, sat);
+            if (cmd.military_construction()) ++military_orders;
+        }
+        price(cmd.i32_0, cmd.i32_1, cmd.i64_0, true);
     }
-
+    for (int64_t i = 0; i < requested_type_ids.size(); ++i)
+        price(cell_idx, requested_type_ids[i], count, false);
+    out["order_sequences"] = order_sequences;
+    out["existing_counts"] = existing_counts;
+    out["pending_counts"] = pending_counts;
+    out["ordered_counts"] = ordered_counts;
+    out["military_orders"] = military_orders;
+    out["reserved_cash"] = cash - available_cash;
+    out["material_available"] = material_available;
     out["ok"] = true;
     out["type_ids"] = type_ids;
     out["eligible"] = eligible;

@@ -504,6 +504,8 @@ void NativeEconomyRuntime::rebuild_building_role_storage() {
 }
 
 void NativeEconomyRuntime::rebuild_building_cell_offsets() {
+    // The active set can lose a cell, even when the number of groups is stable.
+    _neighbor_dominant_goods_scratch.clear();
     _building_cell_offsets.assign(static_cast<size_t>(std::max(0, _cell_count.get())) + 1, 0);
     _building_active_cells.clear();
     for (size_t pk_row = 0; pk_row < building_count(); ++pk_row) {

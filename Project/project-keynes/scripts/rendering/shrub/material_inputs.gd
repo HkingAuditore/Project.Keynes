@@ -1,6 +1,7 @@
 extends RefCounted
 
 const VegetationShaderVariants = preload("res://scripts/rendering/vegetation_shader_variants.gd")
+const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
 const PK_WEB_ENABLE_VEG_NEAR_FORMS = VegetationShaderVariants.PK_WEB_ENABLE_VEG_NEAR_FORMS
 const PK_WEB_VEG_NEAR_FULL_FORMS = VegetationShaderVariants.PK_WEB_VEG_NEAR_FULL_FORMS
 
@@ -415,7 +416,7 @@ static func _shader_quality_define_prefix(host, force_far_only: bool = false) ->
 	var tiled = _visual_tiles_active(host, )
 	if OS.has_feature("web"):
 		var web_prefix = host.web_define_prefix(host.WEB_SHADER_QUALITY_TIER, tiled, host._world != null, force_far_only,
-			host._visual_quality >= 2 and HexRenderer.RendererShaderWater.web_pc_high_boot_enabled())
+			host._visual_quality >= 2 and ShaderVariants.web_pc_high_boot_enabled())
 		if host._cloud_shadow_direct:
 			web_prefix += "#define PK_CLOUD_SHADOW_DIRECT\n"
 		return web_prefix

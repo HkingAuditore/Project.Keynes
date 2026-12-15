@@ -153,7 +153,7 @@ func _prepare_world_presentation(host) -> Dictionary:
 		host._session_prepare_options.safe_area, host._bind_renderer_and_camera,
 		host._session_preparation_active, host._session_preparation_failure, host._session_frames,
 		host._advance_visual_progress, host._loading_visual_step,
-		host._defer_building_visual_catalog_after_ready, host.refresh_building_visual_catalog)
+		host._defer_building_visual_catalog_after_ready, host.refresh_building_visual_catalog.bind(true))
 
 
 func _prepare_world_restore(host) -> Dictionary:
@@ -387,11 +387,12 @@ func _defer_building_visual_catalog_after_ready(host) -> void:
 	if host._exiting_tree or not host.is_inside_tree() or not session.is_current(token):
 		return
 	var started = Time.get_ticks_msec()
-	var report: Dictionary = host.refresh_building_visual_catalog()
+	var report: Dictionary = host.refresh_building_visual_catalog(true)
 	var elapsed = Time.get_ticks_msec() - started
-	print("[building-visual] web deferred catalog ok=%s %dms" % [
-		str(report.get("ok", false)), elapsed])
-	WebTelemetry.emit("bind_step", {"s": "deferred_building_visual_done", "dur": elapsed})
+	WebTelemetry.emit("bind_step", {"s": "deferred_building_visual_done", "dur": elapsed,
+		"ok": report.get("ok", false), "reused": report.get("reused", false)})
+	if not report.get("ok", false):
+		push_warning("[building-visual] deferred setup failed: %s" % report.get("reason", "unknown"))
 
 func _adopt_generated_seed(host, generated_seed: int) -> void:
 	if generated_seed <= 0 or host._new_game_config.is_empty():

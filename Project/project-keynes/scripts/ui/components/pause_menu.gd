@@ -2,12 +2,10 @@ class_name PauseMenu
 extends Control
 
 const MenuButtonScene := preload("res://scenes/ui/pause_menu_button.tscn")
-const SettingsFormScene := preload("res://scenes/ui/pause_settings_form.tscn")
+const SettingsFormScene := preload("res://scenes/ui/game_settings_form.tscn")
 const AiSettingsFormScene := preload("res://scenes/ui/pause_ai_settings_form.tscn")
-const EventPauseOptions := preload("res://scripts/ui/components/event_pause_options.gd")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
-const NarrativeAiClientScript = preload("res://scripts/narrative/ai/narrative_ai_client.gd")
 
 signal continue_requested()
 signal return_menu_requested()
@@ -26,6 +24,7 @@ var _desired_width := 390.0
 var _current_page := "main"
 var _pending_destructive_action: String = ""
 var _panel_generation := 0
+var _active_settings_form: Control = null
 var event_pause_reader: Callable
 
 
@@ -38,7 +37,12 @@ func _ready() -> void:
 	_center = get_node_or_null("Center") as CenterContainer
 	if _panel == null or _title_label == null or _rows == null or _status == null:
 		push_error("PauseMenu 必须通过 pause_menu.tscn 实例化。")
-	_ensure_rows_scroll.call_deferred()
+	_setup_active_rows.call_deferred()
+
+
+func _setup_active_rows() -> void:
+	if is_inside_tree():
+		_ensure_rows_scroll()
 
 
 ## 存档列表、设置与主菜单共用滚动区，页眉、状态和吸底操作栏始终留在视口内。
@@ -72,11 +76,33 @@ func _fit_scrolled_panel() -> void:
 		return
 	var host_w := size.x if size.x > 1.0 else get_viewport_rect().size.x
 	var host_h := size.y if size.y > 1.0 else get_viewport_rect().size.y
+	var safe_x := 0.0
+	var safe_y := 0.0
+	var settings_service := get_node_or_null("/root/GameSettings")
+	if settings_service != null and settings_service.has_method("ui_scaling"):
+		var scaling = settings_service.call("ui_scaling")
+		if scaling != null and scaling.has_method("safe_area_insets"):
+			var insets: Dictionary = scaling.call("safe_area_insets")
+			safe_x = float(insets.get("left", 0.0)) + float(insets.get("right", 0.0))
+			safe_y = float(insets.get("top", 0.0)) + float(insets.get("bottom", 0.0))
+	var avail_w := maxf(280.0, host_w - safe_x - 24.0)
+	var avail_h := maxf(220.0, host_h - safe_y - 24.0)
+	if _current_page == "settings" and is_instance_valid(_active_settings_form):
+		# 宽屏横屏走双列卡片，与主菜单设置一致；竖屏、窄窗或移动端高缩放档自动切单列。
+		var stacked := avail_w < 840.0 or host_h > host_w
+		if _active_settings_form.has_method("set_stacked"):
+			_active_settings_form.call("set_stacked", stacked)
+		if host_w > 0.0:
+			var target_w := 560.0 if stacked else 1080.0
+			_frame.custom_minimum_size.x = minf(target_w, avail_w)
+		if host_h > 0.0:
+			_frame.custom_minimum_size.y = minf(780.0, avail_h)
+		return
 	if host_w > 0.0:
-		_frame.custom_minimum_size.x = minf(_desired_width, maxf(280.0, host_w - 24.0))
+		_frame.custom_minimum_size.x = minf(_desired_width, avail_w)
 	if host_h > 0.0:
 		var max_h := 760.0 if host_h > host_w else 540.0
-		_frame.custom_minimum_size.y = minf(max_h, maxf(220.0, host_h - 24.0))
+		_frame.custom_minimum_size.y = minf(max_h, avail_h)
 
 
 func go_back() -> bool:
@@ -227,112 +253,27 @@ func _show_settings() -> void:
 	_current_page = "settings"
 	_clear_panel()
 	_title("设置")
-	_set_desired_width(540.0)
 	var settings_service := get_node_or_null("/root/GameSettings")
 	var current: Dictionary = settings_service.values() if settings_service != null else {
 		"render_quality": "auto", "ui_scale_percent": 100,
 		"master_volume": 0.8, "music_volume": 1.0, "sfx_volume": 1.0}
-	var form := SettingsFormScene.instantiate() as VBoxContainer
-	_ensure_rows_scroll()
-	_rows.add_child(form)
-	var event_options := EventPauseOptions.new()
-	form.add_child(event_options)
-	var initial_event_mask := int(event_pause_reader.call()) if event_pause_reader.is_valid() \
-		else int(current.get("event_pause_mask", 255))
-	event_options.configure(initial_event_mask)
-	var graphics := form.get_node("GraphicsQualityOptions")
-	graphics.configure(current)
-	if visible:
-		graphics.call_deferred("focus_preset")
-	var scale := form.get_node("Scale") as OptionButton
-	scale.clear()
-	var layout := form.get_node_or_null("Layout") as OptionButton
-	var orientation_opt := form.get_node_or_null("ScreenOrientation") as OptionButton
-	# 与主菜单同一口径：触摸档给「布局档位 + 屏幕方向 + 再缩放」，桌面档只给百分比。
 	var layout_active := false
 	if settings_service != null and settings_service.has_method("ui_scaling"):
 		var scaling = settings_service.call("ui_scaling")
 		layout_active = scaling != null and bool(scaling.call("is_touch_profile"))
-	if layout != null:
-		layout.visible = layout_active
-		layout.clear()
-	if orientation_opt != null:
-		orientation_opt.visible = layout_active
-		orientation_opt.clear()
-	if layout_active:
-		for value in [50, 75, 100, 125, 150, 200]:
-			scale.add_item("界面缩放 %d%%" % value)
-			scale.set_item_metadata(scale.item_count - 1, value)
-			if value == int(current.get("ui_layout_scale", 100)):
-				scale.select(scale.item_count - 1)
-		if layout != null:
-			for entry in [{"label": "界面布局 · 完整", "id": "fit"},
-					{"label": "界面布局 · 铺满（推荐）", "id": "fill"},
-					{"label": "界面布局 · 紧凑", "id": "dense"}]:
-				layout.add_item(String(entry.label))
-				layout.set_item_metadata(layout.item_count - 1, entry.id)
-				if String(entry.id) == String(current.get("ui_layout_mode", "fill")):
-					layout.select(layout.item_count - 1)
-		if orientation_opt != null:
-			for entry in [{"label": "屏幕方向 · 自动旋转（推荐）", "id": "auto"},
-					{"label": "屏幕方向 · 锁定横屏", "id": "landscape"},
-					{"label": "屏幕方向 · 锁定竖屏", "id": "portrait"}]:
-				orientation_opt.add_item(String(entry.label))
-				orientation_opt.set_item_metadata(orientation_opt.item_count - 1, entry.id)
-				if String(entry.id) == String(current.get("screen_orientation", "auto")):
-					orientation_opt.select(orientation_opt.item_count - 1)
-	else:
-		for value in [80, 100, 125, 150]:
-			scale.add_item("界面缩放 %d%%" % value)
-			scale.set_item_metadata(scale.item_count - 1, value)
-			if value == int(current.ui_scale_percent): scale.select(scale.item_count - 1)
-	var volume := form.get_node("Volume") as HSlider
-	var volume_value := form.get_node_or_null("VolumeHeader/VolumeValueLabel") as Label
-	var master_vol := float(current.get("master_volume", 0.8))
-	volume.value = master_vol
-	if volume_value != null:
-		volume_value.text = "%d%%" % int(round(master_vol * 100.0))
-		volume.value_changed.connect(func(val: float) -> void:
-			volume_value.text = "%d%%" % int(round(val * 100.0)))
-	var music_volume := form.get_node("MusicVolume") as HSlider
-	var music_value := form.get_node_or_null("MusicVolumeHeader/MusicVolumeValueLabel") as Label
-	var music_vol := float(current.get("music_volume", 1.0))
-	music_volume.value = music_vol
-	if music_value != null:
-		music_value.text = "%d%%" % int(round(music_vol * 100.0))
-		music_volume.value_changed.connect(func(val: float) -> void:
-			music_value.text = "%d%%" % int(round(val * 100.0)))
-	var sfx_volume := form.get_node("SfxVolume") as HSlider
-	var sfx_value := form.get_node_or_null("SfxVolumeHeader/SfxVolumeValueLabel") as Label
-	var sfx_vol := float(current.get("sfx_volume", 1.0))
-	sfx_volume.value = sfx_vol
-	if sfx_value != null:
-		sfx_value.text = "%d%%" % int(round(sfx_vol * 100.0))
-		sfx_volume.value_changed.connect(func(val: float) -> void:
-			sfx_value.text = "%d%%" % int(round(val * 100.0)))
-	var reduce_motion := form.get_node("ReduceMotion") as CheckBox
-	reduce_motion.button_pressed = bool(current.get("reduce_motion",false))
-	# AI 生成配置从这里进入：它是玩法设置，必须能在没有任何事件时打开。
-	_add_button("AI 生成设置", "settings", _show_ai_settings)
+	var form := SettingsFormScene.instantiate() as BoxContainer
+	_active_settings_form = form
+	_rows.add_child(form)
+	var initial_event_mask := int(event_pause_reader.call()) if event_pause_reader.is_valid() else -1
+	form.configure(current, layout_active, initial_event_mask)
+	form.ai_settings_requested.connect(_show_ai_settings)
+	if visible:
+		form.call_deferred("focus_default")
+	_fit_scrolled_panel()
 	_add_footer_button("返回", "back", _show_main)
 	_add_footer_button("应用", "confirm", func() -> void:
 		if settings_service != null:
-			var picked = scale.get_selected_metadata()
-			var payload: Dictionary = graphics.settings_payload()
-			if event_options.value() != initial_event_mask:
-				payload["event_pause_mask"] = event_options.value()
-			payload.merge({"master_volume": volume.value,
-				"music_volume": music_volume.value, "sfx_volume": sfx_volume.value,
-				"reduce_motion": reduce_motion.button_pressed})
-			# 触摸档：Scale 装缩放百分比，Layout 装布局档位。桌面档：只有百分比。
-			if layout_active:
-				payload["ui_layout_scale"] = picked
-				if layout != null:
-					payload["ui_layout_mode"] = layout.get_selected_metadata()
-				if orientation_opt != null and orientation_opt.selected >= 0:
-					payload["screen_orientation"] = String(orientation_opt.get_selected_metadata())
-			else:
-				payload["ui_scale_percent"] = picked
+			var payload: Dictionary = form.build_payload()
 			var result: Dictionary = settings_service.update(payload)
 			if not bool(result.get("ok", false)):
 				_status.text = String(result.get("message", "无法保存设置。"))
@@ -347,55 +288,17 @@ func _show_ai_settings() -> void:
 	_current_page = "ai"
 	_clear_panel()
 	_title("AI 生成")
-	_set_desired_width(540.0)
+	_set_desired_width(560.0)
 	var settings_service := get_node_or_null("/root/GameSettings")
-	var current: Dictionary = settings_service.values() \
-		if settings_service != null and settings_service.has_method("values") else {}
-	var keys := NarrativeAiClientScript.load_api_keys()
-
 	var form := AiSettingsFormScene.instantiate() as ScrollContainer
 	form.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	form.custom_minimum_size = Vector2.ZERO
 	form.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_rows.add_child(form)
-	var enabled := form.get_node("Column/Enabled") as CheckButton
-	enabled.button_pressed = bool(current.get("ai_narrative_enabled", false))
-	var llm_url := _ai_field(form, "LlmUrl", String(current.get("ai_llm_base_url", "")))
-	var llm_model := _ai_field(form, "LlmModel", String(current.get("ai_llm_model", "")))
-	var llm_key := _ai_field(form, "LlmKey", String(keys.get("llm_api_key", "")))
-	var image_enabled := form.get_node("Column/ImageEnabled") as CheckButton
-	image_enabled.button_pressed = bool(current.get("ai_image_enabled", false))
-	var img_url := _ai_field(form, "ImageUrl", String(current.get("ai_image_base_url", "")))
-	var img_model := _ai_field(form, "ImageModel", String(current.get("ai_image_model", "")))
-	var img_key := _ai_field(form, "ImageKey", String(keys.get("image_api_key", "")))
-	var status := form.get_node("Column/Status") as Label
-
+	form.load_from_settings(settings_service)
 	_add_footer_button("返回", "back", _show_settings)
 	_add_footer_button("保存", "confirm", func() -> void:
-		var payload := {
-			"ai_narrative_enabled": enabled.button_pressed,
-			"ai_llm_base_url": llm_url.text.strip_edges(),
-			"ai_llm_model": llm_model.text.strip_edges(),
-			"ai_image_enabled": image_enabled.button_pressed,
-			"ai_image_base_url": img_url.text.strip_edges(),
-			"ai_image_model": img_model.text.strip_edges(),
-		}
-		var settings_result: Dictionary = {"ok": true}
-		if settings_service != null and settings_service.has_method("update"):
-			settings_result = settings_service.update(payload, true)
-		var keys_result: Dictionary = NarrativeAiClientScript.save_api_keys(
-			llm_key.text.strip_edges(), img_key.text.strip_edges())
-		var saved_ok := bool(settings_result.get("ok", true)) and bool(keys_result.get("ok", false))
-		status.text = "已保存。" if saved_ok else "保存失败，请检查设置文件权限。"
-		status.visible = true
-	)
-
-
-## 字段行在 pause_ai_settings_form.tscn 里，一行一个「标签 + 输入框」。
-func _ai_field(form: Control, row: String, value: String) -> LineEdit:
-	var edit := form.get_node("Column/%s/Edit" % row) as LineEdit
-	edit.text = value
-	return edit
+		form.save_to_settings(settings_service))
 
 
 static func format_slot_label(slot: Dictionary) -> String:
@@ -444,6 +347,8 @@ func _save_slot(slot_id: String) -> void:
 	if bool(result.ok):
 		_show_save()
 	_status.text = "存档完成。" if bool(result.ok) else "存档未完成，请重试。"
+	if result.get("code", "") in ["save_persistence_failed", "save_bridge_missing"]:
+		_status.text = result.message
 	_status.visible = true
 
 
@@ -467,6 +372,7 @@ func _set_desired_width(width: float) -> void:
 
 func _clear_panel() -> void:
 	_panel_generation += 1
+	_active_settings_form = null
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()

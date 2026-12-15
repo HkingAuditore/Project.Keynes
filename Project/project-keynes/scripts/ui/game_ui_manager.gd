@@ -3,12 +3,13 @@ extends "res://scripts/ui/game_ui/hud_presentation.gd"
 
 const GoodChainRoutesScript = preload("res://scripts/ui/game_ui/good_chain_routes.gd")
 
-var _good_chain_dialog: GoodProductionChainDialog
+var _good_chain_dialog: Control
 
 ## Connects the game HUD scene and player session to the presentation routes.
 
 
 func _exit_tree() -> void:
+	_release_annual_prefetch()
 	_overlay_component.release_screen_stack()
 
 func _ready() -> void:
@@ -28,6 +29,8 @@ func _ready() -> void:
 		&"country_ui_event_refresh_enabled", true))
 	_gm_available = gm_available_for_build(OS.is_debug_build(), Engine.is_editor_hint())
 	_bind_ui()
+	# 悬停卡和展板统一扫描。族谱随后入树，让动态监听也覆盖下拉框的内部滚动区。
+	_apply_touch_hud_metrics()
 	_family_pins = $UIRoot/PanelLayer/FamilyPins
 	_family_pins.hud = self
 	_family_pins.bind_registry()
@@ -239,6 +242,7 @@ func _bind_ui() -> void:
 		_on_trade_orders_page_requested)
 	_right_panel.trade_order_locate_requested.connect(
 		_on_trade_order_locate_requested)
+	_right_panel.military_cell_requested.connect(_on_military_cell_requested)
 	_right_panel.military_state_building_requested.connect(
 		_on_military_state_building_requested)
 	_right_panel.military_corps_roster_requested.connect(
@@ -345,9 +349,11 @@ func _bind_ui() -> void:
 	_debug_layer = get_node("UIRoot/DebugLayer") as Control
 
 	if _gm_available:
-		_gm_console = DebugConsole.new()
+		# Keep debug panels and recorders out of the release scene's script dependencies.
+		var console_script: Script = load("res://scripts/ui/debug_console.gd")
+		_gm_console = console_script.new()
 		_gm_console.name = "GMConsole"
-		_gm_console.console_mode = DebugConsole.ConsoleMode.PLAYER_GM
+		_gm_console.console_mode = console_script.ConsoleMode.PLAYER_GM
 		_gm_console.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 		_gm_console.custom_minimum_size = Vector2.ZERO
 		_debug_layer.add_child(_gm_console)
@@ -399,7 +405,6 @@ func _bind_ui() -> void:
 	get_viewport().size_changed.connect(_apply_ui_safe_area)
 	get_viewport().size_changed.connect(_apply_touch_hud_metrics)
 	_apply_ui_safe_area()
-	_apply_touch_hud_metrics()
 	_layout_overlay_legend()
 	_log_ui_layout_diagnostics("bind_ui")
 
@@ -445,16 +450,8 @@ func _bind_ui() -> void:
 
 	_loading_overlay = get_node("UIRoot/ModalLayer/WorldLoadingOverlay") as WorldLoadingOverlay
 
-	_annual_report_workspace = AnnualReportWorkspaceScene.instantiate()
 	var modal_layer := get_node("UIRoot/ModalLayer") as Control
-	modal_layer.add_child(_annual_report_workspace)
-	_annual_report_workspace.closed.connect(func(id: int) -> void:
-		annual_report_closed.emit(id)
-		notify_workspace_closed())
-	_annual_report_workspace.report_selected.connect(func(id: int) -> void: annual_report_selected.emit(id))
-	_annual_report_workspace.history_page_requested.connect(func(offset: int) -> void: annual_history_page_requested.emit(offset))
 	modal_layer.visibility_changed.connect(_announce_annual_report_workspace)
-	_annual_report_workspace.tree_entered.connect(_announce_annual_report_workspace)
 	_announce_annual_report_workspace()
 	_pause_menu = get_node("UIRoot/ModalLayer/PauseMenu") as PauseMenu
 	_pause_menu.visibility_requested.connect(
@@ -491,7 +488,7 @@ func _bind_ui() -> void:
 		_family_founding_dialog.collapsed_changed.connect(_on_founding_collapsed_changed)
 		_layout_family_founding_dialog()
 	_ensure_cell_hover_card()
-	_ensure_narrative_ui()
+	_pause_menu.move_to_front()
 	GoodChainRoutesScript.bind_ui(self)
 
 
