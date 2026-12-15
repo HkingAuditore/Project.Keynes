@@ -79,7 +79,8 @@ func _run() -> void:
 	var blocked_row := workspace._rows.get_child(2) as BuildingOptionRow
 	_expect("eligible row enables its build button",
 		eligible_row != null and not eligible_row._build.disabled
-		and eligible_row._build.text == "建造")
+		and eligible_row._build.get_node("Action/Add").icon_key == &"action.add"
+		and eligible_row._build.accessibility_name.contains("建造"))
 	_expect("blocked row disables its build button",
 		blocked_row != null and blocked_row._build.disabled)
 	_expect("blocked row states the reason inline",
@@ -277,6 +278,34 @@ func _run() -> void:
 		workspace._status_note.visible and workspace._status_label.text == "国库现金不足。"
 		and workspace._status_label.get_theme_color("font_color") == UITokens.DOSSIER_OXBLOOD)
 
+	var overview := _model([
+		_row("weaving", "织造工坊", true, 0, "").merged({"sector": "manufacturing",
+			"existing_count": 3, "demolition_owner": 7, "required": 9, "filled": 3}),
+		_row("mine", "采石场", true, 0, "").merged({"sector": "extractive"}),
+	])
+	overview.merge({"overview": true, "sector": "overview"}, true)
+	workspace.set_model(overview)
+	await process_frame
+	var first := workspace._rows_by_id["weaving"] as BuildingOptionRow
+	_expect("sector grids share column sizing and show employment",
+		workspace._groups.get_child_count() == 4 and workspace._rows.columns >= 2
+		and first._gauge.value == 3 and first._gauge.max_value == 9)
+	var requests := []
+	workspace.build_requested.connect(func(request: Dictionary) -> void:
+		requests.append(request)
+		workspace.set_feedback("", true, request.building_id))
+	first._demolish.pressed.emit()
+	_expect("demolition waits for confirmation", requests.is_empty() and first._demolish.text == "确认拆除")
+	overview.items[0].demolition_owner = 8
+	workspace.set_model(overview)
+	first._demolish.pressed.emit()
+	_expect("owner changes cancel confirmation", requests.is_empty())
+	first._demolish.pressed.emit()
+	_expect("confirmed demolition routes only to the chosen owner", requests.size() == 1
+		and requests[0].op == "construction.demolish" and requests[0].owner_signature == 8
+		and requests[0].cell_idx == 12 and requests[0].building_id == &"weaving")
+	host.queue_free()
+	await process_frame
 	_finish()
 
 

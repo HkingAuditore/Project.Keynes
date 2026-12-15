@@ -147,6 +147,9 @@ func _apply_payload() -> void:
 
 
 func _subtitle_text() -> String:
+	if _payload.has("daily_output"):
+		return "到岗 %d/%d · 日产 %s · 本期净额 %s" % [
+			_payload.filled, _payload.required, _payload.daily_output, _payload.profit_text]
 	var role := String(_payload.get("role_label", ""))
 	var tier := int(_payload.get("tier", -1))
 	if not role.is_empty() and tier > 0:
@@ -225,6 +228,7 @@ func _place_card() -> void:
 	var safe := _safe_rect()
 	if safe.size.x <= 0.0 or safe.size.y <= 0.0:
 		return
+	scale = Vector2.ONE
 	var source_rect := _source.get_global_rect()
 	var desired_width := minf(CARD_WIDTH, safe.size.x)
 	if _beside_workspace:
@@ -240,27 +244,27 @@ func _place_card() -> void:
 				workspace_rect.position.x - POINTER_GAP - size.x if left else workspace_rect.end.x + POINTER_GAP,
 				clampf(source_rect.position.y, safe.position.y, maxf(safe.position.y, safe.end.y - size.y)))
 			return
-	var fits_below := source_rect.end.y + POINTER_GAP + size.y <= safe.end.y
-	var fits_above := source_rect.position.y - POINTER_GAP - size.y >= safe.position.y
-	var beside_button := false
-	if not fits_below and not fits_above:
-		var action := _source.get_node_or_null("%BuildButton") as Control
-		if action != null:
-			var side_width := action.get_global_rect().position.x - safe.position.x - EDGE_MARGIN
-			if side_width >= MIN_SIDE_WIDTH:
-				desired_width = minf(desired_width, side_width)
-				beside_button = true
+	# 网格两边都可能有空位。窄栏按操作区上下的可用高度放置，避免挡住按钮。
+	var action := _source.get_node_or_null("%BuildButton") as Control
+	var avoid := action.get_global_rect() if action != null else source_rect
+	var left_room := source_rect.position.x - safe.position.x - POINTER_GAP
+	var right_room := safe.end.x - source_rect.end.x - POINTER_GAP
+	var beside := maxf(left_room, right_room) >= MIN_SIDE_WIDTH
+	if beside:
+		desired_width = minf(desired_width, maxf(left_room, right_room))
 	custom_minimum_size.x = desired_width
 	size.x = desired_width
-	var card_size := size
-	var pointer := get_viewport().get_mouse_position()
-	var pos := Vector2(pointer.x + POINTER_GAP, source_rect.end.y + POINTER_GAP)
-	if beside_button:
-		pos.x = safe.position.x
-	if not fits_below and fits_above:
-		pos.y = source_rect.position.y - card_size.y - POINTER_GAP
-	pos.x = clampf(pos.x, safe.position.x, maxf(safe.position.x, safe.end.x - card_size.x))
-	pos.y = clampf(pos.y, safe.position.y, maxf(safe.position.y, safe.end.y - card_size.y))
+	var pos := safe.position
+	if beside:
+		pos.x = safe.end.x - size.x if right_room >= left_room else safe.position.x
+		pos.y = clampf(source_rect.position.y, safe.position.y, maxf(safe.position.y, safe.end.y - size.y))
+	else:
+		var above := avoid.position.y - safe.position.y - POINTER_GAP
+		var below := safe.end.y - avoid.end.y - POINTER_GAP
+		var factor := minf(1.0, maxf(above, below) / maxf(1.0, size.y))
+		scale = Vector2.ONE * factor
+		pos.x += (safe.size.x - size.x * factor) * 0.5
+		pos.y = avoid.position.y - POINTER_GAP - size.y * factor if above >= below else avoid.end.y + POINTER_GAP
 	global_position = pos
 
 

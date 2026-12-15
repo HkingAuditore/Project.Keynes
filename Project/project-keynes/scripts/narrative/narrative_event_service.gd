@@ -107,6 +107,10 @@ func active_offer() -> Dictionary:
 	return (_view.get("active_offer", {}) as Dictionary).duplicate(true)
 
 
+func refresh_offer() -> void:
+	_refresh_view()
+
+
 func has_active_offer() -> bool:
 	return not (_view.get("active_offer", {}) as Dictionary).is_empty()
 
@@ -128,7 +132,7 @@ func choose_option(args: Dictionary, sequence: int) -> Dictionary:
 	command["country"] = _country
 	command["sequence"] = sequence
 	var result := _request(&"choose", command)
-	if bool(result.get("ok", false)):
+	if bool(result.get("ok", false)) or result.get("code") == "narrative_offer_mismatch":
 		_refresh_view()
 	return result
 

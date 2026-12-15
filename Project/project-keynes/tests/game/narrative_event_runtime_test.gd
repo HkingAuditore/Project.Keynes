@@ -106,6 +106,8 @@ func _test_ai_landing_balance() -> void:
 	var option_rows: Array = []
 	for funded in [false, true]:
 		var config := _background_config()
+		# 本用例只让第 3 日的转账改变国库余额，隔离开局税收。
+		config.country.starting_tax_rate_bp = 0
 		config.research.starting_country_cash = 100
 		if not await _start_story({"ai_enabled": true, "last_ai_request_day": 1, "scheduled_events": [
 			{"due_day": 4, "chain_id": "cash_fixture", "ai_prompt_hint": "赈济。"},

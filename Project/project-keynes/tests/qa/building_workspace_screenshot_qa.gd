@@ -71,6 +71,12 @@ func _run_width(width: int, height: int) -> void:
 	await _capture("hover_%d" % width)
 	first_row.hover_ended.emit()
 
+	page.set_model(_overview_model())
+	await _settle()
+	await _capture("overview_%d" % width, Rect2i(page.get_global_rect()))
+	for card in page._rows_by_id.values():
+		if card.get_global_rect().end.x > page.get_global_rect().end.x:
+			_failures.append("card overflows the %d px column" % width)
 	page.set_model(_blocked_model())
 	await _settle()
 	_dump(width, page, "blocked")
@@ -131,8 +137,10 @@ func _dump(column: int, page: Control, tag: String) -> void:
 		rows.get_child_count()])
 
 
-func _capture(label: String) -> void:
+func _capture(label: String, region := Rect2i()) -> void:
 	var shot := root.get_texture().get_image()
+	if region.has_area() and shot != null:
+		shot = shot.get_region(region)
 	var path := "%s/%s.png" % [OUTPUT, label]
 	if shot == null or shot.is_empty() or shot.save_png(path) != OK:
 		_failures.append("could not capture %s" % label)
@@ -148,6 +156,26 @@ func _ready_model() -> Dictionary:
 		_row("loom", "提花作坊", false, 0, 0, "地块不符", "木材 1.5"),
 		_row("kiln", "砖窑", false, 9600, 900, "市场缺货", "黏土 4.5"),
 	], 24, 0)
+
+
+func _overview_model() -> Dictionary:
+	var cards := []
+	for data in [["grain", "农田", 3, 3, 9, "17", 15], ["logs", "伐木场", 3, 0, 9, "0", 22],
+			["raw_stone", "采石场", 1, 0, 3, "0", 59], ["cloth", "织布坊", 1, 1, 3, "2", 60],
+			["lumber", "木工坊", 2, 4, 6, "8", 32], ["tools", "工具坊", 1, 3, 3, "6", 28]]:
+		var sector := "agriculture" if cards.size() < 3 else "manufacturing"
+		var card := _row(data[0], data[1], true, data[6] * 10000, 0, "", "原木 3")
+		card.merge({"sector": sector, "icon": IconCatalog.building_semantic(data[0], data[0],
+			0 if sector == "agriculture" else 1), "existing_count": data[2], "filled": data[3],
+			"required": data[4], "daily_output": data[5], "demolition_owner": 0,
+			"profit": data[3] * 10000, "profit_text": str(data[3]), "cash_text": str(data[6]),
+			"preview": {"outputs": [{"name": data[1], "icon": IconCatalog.good_semantic(data[0])}]}}, true)
+		cards.append(card)
+	var model := _model("overview", cards, cards.size(), 0)
+	model.header.title = "地块产业"
+	model.overview = true
+	model.sectors.push_front({"id": "overview", "label": "总览", "icon": "economy.building"})
+	return model
 
 
 func _blocked_model() -> Dictionary:

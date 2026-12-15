@@ -56,6 +56,12 @@ func _check_policy() -> void:
 		and story_service.active_offer().get("event_id") == "evt.ages.first_seed")
 	story_clock.pause(true)
 	story_host._sync_runtime_worker_clock()
+	var dialog := StoryDialog.new()
+	var flow: NarrativeEventFlow = story_controller.narrative_flow()
+	flow.configure(story_controller, story_host, story_clock, dialog, story_service)
+	var original := story_service.active_offer()
+	flow.open_from_marker(original)
+	_expect("the original choice opens before a policy change", dialog.offer == original)
 	var category := Categories.category("evt.ages.first_seed")
 	var mask := 255 ^ (1 << category)
 	var change := story_service.update_event_pause_mask(mask)
@@ -77,6 +83,10 @@ func _check_policy() -> void:
 		and int(before.get("event_pause_mask", -1)) == 255
 		and before.get("pending_event_pause_masks") == [[3, mask]])
 	_expect("accepting a policy does not release the player's pause", story_clock.paused)
+	var rejected: Dictionary = flow.on_option_chosen(original.offer_id, original.offer_generation, 0)
+	_expect("a withdrawn offer closes on rejection even without a new calendar day",
+		rejected.get("code") == "narrative_offer_mismatch" and not flow.is_locked()
+		and not dialog.is_narrative_event_modal_open() and not story_service.has_active_offer())
 	story_clock.pause(false)
 	story_host._sync_runtime_worker_clock()
 	if not await _advance_story(3):
@@ -120,6 +130,17 @@ func _check_policy() -> void:
 		story_ext.runtime_committed_day() == 7 and story_host._calendar_admitted_through >= 7
 		and String(story_host.player_confirmation_view().get("reason", "")).is_empty()
 		and story_service.active_offer().get("event_id") == "evt.climate.severe_drought")
+	flow.restore({"settling_offer": original.offer_id})
+	var markers: Array[Dictionary] = []
+	flow.offer_changed.connect(func(value: Dictionary) -> void: markers.append(value))
+	var refusal := {"command": "narrative.choose", "ok": false, "offer_id": original.offer_id,
+		"code": "narrative_offer_mismatch"}
+	story_controller._on_simulation_command_results([refusal.merged({"offer_id": -1}, true)])
+	_expect("an unrelated rejection cannot release a pending choice", markers.is_empty()
+		and flow.capture().settling_offer == original.offer_id)
+	story_controller._on_simulation_command_results([refusal])
+	_expect("a boundary rejection releases the next event", flow.capture().settling_offer == 0
+		and markers == [story_service.active_offer()])
 
 
 func _check_choice_while_paused() -> void:
@@ -137,13 +158,22 @@ func _check_choice_while_paused() -> void:
 	# The offer only floats on the map; the panel opens when the player clicks it.
 	_expect("a real offer waits on the map without opening the panel",
 		not dialog.is_narrative_event_modal_open())
+	var stale := offer.duplicate(true)
+	stale.offer_generation += 1
+	flow.open_from_marker(stale)
+	_expect("a stale marker cannot open a different generation", not dialog.is_narrative_event_modal_open())
 	flow.open_from_marker(offer)
 	_expect("clicking the marker opens the panel", dialog.is_narrative_event_modal_open())
+	var markers: Array[Dictionary] = []
+	flow.offer_changed.connect(func(value: Dictionary) -> void: markers.append(value))
 	var receipt: Dictionary = flow.on_option_chosen(int(offer.offer_id), int(offer.offer_generation), 0)
 	_expect("the accepted choice leaves the player able to resume the paused clock",
 		bool(receipt.get("ok", false)) and receipt.get("effective_day") == 3
 		and story_clock.paused and story_host._calendar_admitted_through == -1
 		and not dialog.is_narrative_event_modal_open())
+	flow.open_from_marker(offer)
+	_expect("an admitted answer retires its marker and cannot reopen while settling",
+		markers == [{}] and not dialog.is_narrative_event_modal_open())
 	story_clock.pause(false)
 	if not await _advance_story(3):
 		return

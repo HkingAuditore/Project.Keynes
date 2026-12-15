@@ -57,7 +57,10 @@ static func _on_player_confirmation_updated(owner: PlayerController, view: Dicti
 static func _on_simulation_command_results(owner: PlayerController, results: Array) -> void:
 	for result: Dictionary in results:
 		var id := StringName(result.get("command", ""))
-		if id in [PlayerController.COMMAND_ERA_REWARD_CHOOSE, PlayerController.COMMAND_FAMILY_FOUNDING_CHOOSE]:
+		if id == PlayerController.COMMAND_NARRATIVE_CHOOSE:
+			if not bool(result.get("ok", false)):
+				owner._narrative_flow.on_choice_rejected(result)
+		elif id in [PlayerController.COMMAND_ERA_REWARD_CHOOSE, PlayerController.COMMAND_FAMILY_FOUNDING_CHOOSE]:
 			if not bool(result.get("ok", false)):
 				var reason := String(result.get("reason", ""))
 				result["message"] = PlayerController._confirmation_error_message(reason)

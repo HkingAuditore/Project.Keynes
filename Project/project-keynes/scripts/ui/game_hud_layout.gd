@@ -8,9 +8,9 @@ const DETAIL_PANEL_MAX_WIDTH := 1040.0
 
 const DETAIL_PANEL_MIN_WIDTH := 860.0
 
-const BUILDING_PANEL_MAX_WIDTH := 788.0
+const BUILDING_PANEL_MAX_WIDTH := 1248.0
 
-const BUILDING_PANEL_MIN_WIDTH := 736.0
+const BUILDING_PANEL_MIN_WIDTH := 928.0
 
 const LIST_WING_PANEL_MAX_WIDTH := 880.0
 
@@ -591,7 +591,7 @@ static func inspector_layout_for_width(viewport_width: float,
 		if compact:
 			panel_width = available_width
 		elif building_open:
-			panel_width = clampf(viewport_width * 0.50,
+			panel_width = clampf(viewport_width * 0.65,
 				BUILDING_PANEL_MIN_WIDTH, BUILDING_PANEL_MAX_WIDTH)
 			panel_width = minf(panel_width,
 				maxf(RIGHT_PANEL_WIDTH,

@@ -1,97 +1,277 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="1_icon"]
 [ext_resource type="PackedScene" path="res://scenes/ui/money_icon.tscn" id="2_money"]
 [ext_resource type="Script" path="res://scripts/ui/components/building/building_option_row.gd" id="3_script"]
 
-[ext_resource type="Script" path="res://scripts/ui/components/building/building_quantity_list.gd" id="4_quantity"]
+[sub_resource type="StyleBoxFlat" id="Build"]
+bg_color = Color(0.17, 0.43, 0.33, 1)
+border_width_bottom = 2
+border_color = Color(0.10, 0.29, 0.22, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+shadow_color = Color(0.16, 0.10, 0.05, 0.15)
+shadow_size = 1
+shadow_offset = Vector2(0, 1)
+
+[sub_resource type="StyleBoxFlat" id="Hover"]
+bg_color = Color(0.21, 0.52, 0.4, 1)
+border_width_bottom = 2
+border_color = Color(0.11, 0.34, 0.25, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+shadow_color = Color(0.16, 0.10, 0.05, 0.15)
+shadow_size = 1
+shadow_offset = Vector2(0, 1)
+
+[sub_resource type="StyleBoxFlat" id="Pressed"]
+bg_color = Color(0.12, 0.34, 0.26, 1)
+border_width_bottom = 1
+border_color = Color(0.11, 0.28, 0.21, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+shadow_color = Color(0.16, 0.10, 0.05, 0.15)
+shadow_size = 0
+shadow_offset = Vector2(0, 1)
+
+[sub_resource type="StyleBoxFlat" id="Disabled"]
+bg_color = Color(0.87, 0.81, 0.68, 1)
+border_width_bottom = 1
+border_color = Color(0.72, 0.64, 0.51, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+shadow_color = Color(0.16, 0.10, 0.05, 0.15)
+shadow_size = 0
+shadow_offset = Vector2(0, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.82, 0.61, 0.25, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Track"]
+bg_color = Color(0.4, 0.29, 0.17, 0.15)
+
+[sub_resource type="StyleBoxFlat" id="Fill"]
+bg_color = Color(0.24, 0.46, 0.4, 1)
+
+[sub_resource type="StyleBoxFlat" id="Card"]
+content_margin_left = 5.0
+content_margin_right = 5.0
+content_margin_top = 4.0
+content_margin_bottom = 5.0
+bg_color = Color(0.966, 0.918, 0.805, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.54, 0.36, 0.16, 0.62)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+shadow_size = 2
+shadow_offset = Vector2(0, 1)
+shadow_color = Color(0.18, 0.12, 0.06, 0.17)
+
+[sub_resource type="StyleBoxFlat" id="Remove"]
+bg_color = Color(0.55, 0.19, 0.13, 0.11)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
 
 [node name="BuildingOptionRow" type="PanelContainer"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 120)
 size_flags_horizontal = 3
 theme_type_variation = &"PKPaperCard"
+theme_override_styles/panel = SubResource("Card")
 script = ExtResource("3_script")
 
 [node name="Row" type="VBoxContainer" parent="."]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 3
-
-[node name="Info" type="VBoxContainer" parent="Row"]
-layout_mode = 2
-mouse_filter = 2
 theme_override_constants/separation = 1
 
-[node name="Summary" type="HBoxContainer" parent="Row/Info"]
+[node name="Summary" type="HBoxContainer" parent="Row"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 5
+alignment = 1
+theme_override_constants/separation = 2
 
-[node name="Icon" parent="Row/Info/Summary" instance=ExtResource("1_icon")]
+[node name="Icon" parent="Row/Summary" instance=ExtResource("1_icon")]
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
-size_flags_vertical = 4
+mouse_filter = 2
 
-[node name="Name" type="Label" parent="Row/Info/Summary"]
-layout_mode = 2
+[node name="Name" type="Label" parent="Row/Summary"]
 size_flags_horizontal = 3
-size_flags_vertical = 4
+layout_mode = 2
 mouse_filter = 2
 clip_text = true
 text_overrun_behavior = 3
+horizontal_alignment = 1
+theme_type_variation = &"PKDossierRowText"
+theme_override_font_sizes/font_size = 15
+
+[node name="OwnedBadge" type="Label" parent="Row/Summary"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 14
+layout_mode = 2
+mouse_filter = 2
 theme_type_variation = &"PKDossierRowText"
 
-[node name="OwnedBadge" type="Label" parent="Row/Info/Summary"]
-unique_name_in_owner = true
-visible = false
+[node name="StaffLine" type="HBoxContainer" parent="Row"]
 layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-theme_type_variation = &"PKDossierMuted"
-
-[node name="CashRow" type="HBoxContainer" parent="Row/Info/Summary"]
-layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="CashIcon" parent="Row/Info/Summary/CashRow" instance=ExtResource("2_money")]
-layout_mode = 2
-
-[node name="Cash" type="Label" parent="Row/Info/Summary/CashRow"]
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"PKDossierBody"
-
-[node name="BuildButton" type="Button" parent="Row/Info/Summary"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(60, 34)
+[node name="Icon" parent="Row/StaffLine" instance=ExtResource("1_icon")]
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
-focus_mode = 2
-mouse_default_cursor_shape = 2
-text = "建造"
-theme_type_variation = &"PKPrimaryButton"
 
-[node name="Meta" type="Label" parent="Row/Info"]
+[node name="Gauge" type="ProgressBar" parent="Row/StaffLine"]
+custom_minimum_size = Vector2(24, 5)
+size_flags_horizontal = 3
+size_flags_vertical = 4
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("Track")
+theme_override_styles/fill = SubResource("Fill")
+show_percentage = false
+
+[node name="Staff" type="Label" parent="Row/StaffLine"]
+layout_mode = 2
+mouse_filter = 2
+clip_text = false
+horizontal_alignment = 0
+theme_type_variation = &"PKDossierMuted"
+theme_override_font_sizes/font_size = 14
+
+[node name="OutputLine" type="HBoxContainer" parent="Row"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Icon" parent="Row/OutputLine" instance=ExtResource("1_icon")]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Output" type="Label" parent="Row/OutputLine"]
 layout_mode = 2
 mouse_filter = 2
 clip_text = true
+size_flags_horizontal = 3
 text_overrun_behavior = 3
-theme_type_variation = &"PKDossierMuted"
+horizontal_alignment = 0
+theme_type_variation = &"PKDossierBody"
+theme_override_font_sizes/font_size = 14
 
-[node name="Materials" type="VBoxContainer" parent="Row"]
+[node name="MetaLine" type="HBoxContainer" parent="Row"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Icon" parent="Row/MetaLine" instance=ExtResource("1_icon")]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Meta" type="Label" parent="Row/MetaLine"]
+layout_mode = 2
+mouse_filter = 2
+clip_text = true
+size_flags_horizontal = 3
+text_overrun_behavior = 3
+horizontal_alignment = 0
+theme_type_variation = &"PKDossierMuted"
+theme_override_font_sizes/font_size = 14
+
+[node name="Spacer" type="Control" parent="Row"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Actions" type="HBoxContainer" parent="Row"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="BuildButton" type="Button" parent="Row/Actions"]
+size_flags_horizontal = 3
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"PKPrimaryButton"
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("Build")
+theme_override_styles/hover = SubResource("Hover")
+theme_override_styles/pressed = SubResource("Pressed")
+theme_override_styles/disabled = SubResource("Disabled")
+theme_override_styles/focus = SubResource("Focus")
+theme_override_colors/font_disabled_color = Color(0.38, 0.31, 0.24, 1)
+clip_text = true
+
+[node name="Action" type="HBoxContainer" parent="Row/Actions/BuildButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 1.0
+offset_right = -1.0
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 3
+
+[node name="Add" parent="Row/Actions/BuildButton/Action" instance=ExtResource("1_icon")]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="CashRow" type="HBoxContainer" parent="Row/Actions/BuildButton/Action"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="CashIcon" parent="Row/Actions/BuildButton/Action/CashRow" instance=ExtResource("2_money")]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Cash" type="Label" parent="Row/Actions/BuildButton/Action/CashRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+
+[node name="Demolish" type="Button" parent="Row/Actions"]
+custom_minimum_size = Vector2(28, 0)
+theme_override_styles/normal = SubResource("Remove")
+theme_override_styles/disabled = SubResource("Remove")
+theme_override_colors/font_color = Color(0.55, 0.19, 0.13, 1)
 visible = false
 layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 2
+clip_text = true
+mouse_default_cursor_shape = 2
+theme_type_variation = &"PKDossierChip"
+theme_override_font_sizes/font_size = 14
 
-[node name="Title" type="Label" parent="Row/Materials"]
-layout_mode = 2
-theme_type_variation = &"PKDossierKicker"
-text = "每栋建材"
-
-[node name="List" type="VBoxContainer" parent="Row/Materials"]
-layout_mode = 2
-mouse_filter = 2
-script = ExtResource("4_quantity")
+[node name="Confirm" type="Timer" parent="."]
+wait_time = 3.0
+one_shot = true

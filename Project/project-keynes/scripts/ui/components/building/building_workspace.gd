@@ -3,11 +3,10 @@ class_name BuildingWorkspace
 
 ## 外挂在地块档案上的「建造目录」窗口。
 ##
-## 页骨与对象详情 / 家族档案 / 军务档案同源：Kicker + 大标题 + 副标题页头、
-## DossierChapterNav 部门索引签、排序签、纸片行、纸笺提示。
+## DossierChapterNav 部门索引签、搜索、排序签、分组卡片、纸笺提示。
 ##
 ## 页面只读 view model 的输出（CellInspectorViewModel.build_construction_model）：
-## 一行 = 一座可建造建筑，按钮的可用性表达「现在能不能建」，细节走 hover 提示。
+## 每张卡片对应一个建筑选项，按钮的可用性表达「现在能不能建」，细节走 hover 提示。
 ## 刷新契约：查询身份（地块 + 部门 + 搜索 + 偏移）不变时只写值，不重建行节点。
 
 signal closed()
@@ -21,14 +20,13 @@ const RowScene := preload("res://scenes/ui/building_option_row.tscn")
 const HoverCardScene := preload("res://scenes/ui/building_hover_card.tscn")
 ## 未收到提交回执时的兜底解锁时间。
 const PENDING_SECONDS := 1.2
+const SCOPES := ["overview", "owned", "buildable", "pending"]
+const CARD_WIDTH := 118.0
 
 @onready var _header_icon: IconBadge = %HeaderIcon
-@onready var _kicker: Label = %Kicker
 @onready var _title: Label = %Title
-@onready var _subtitle: Label = %Subtitle
 @onready var _close_button: Button = %CloseButton
 @onready var _sector_nav: DossierChapterNav = %SectorNav
-@onready var _sort_label: Label = %SortRow/SortLabel
 @onready var _sort_buttons: Dictionary = {
 	"recommended": %SortRecommended,
 	"cost": %SortCost,
@@ -38,7 +36,9 @@ const PENDING_SECONDS := 1.2
 @onready var _search: LineEdit = %Search
 @onready var _count_label: Label = %Count
 @onready var _scroll: ScrollContainer = %Scroll
-@onready var _rows: VBoxContainer = %Rows
+@onready var _groups: VBoxContainer = %Groups
+@onready var _rows: GridContainer = %Rows
+@onready var _scope: OptionButton = %Scope
 @onready var _empty_note: Control = %EmptyNote
 @onready var _empty_label: Label = %EmptyLabel
 @onready var _footer: Control = %Footer
@@ -54,6 +54,7 @@ var _rows_by_id: Dictionary = {}
 var _chapters: Array = []
 var _sector_signature := ""
 var _pending_ids: Dictionary = {}
+var _request_serial := 0
 var _feedback := ""
 var _hover_card: BuildingHoverCard
 var _hovered_row_id := ""
@@ -75,14 +76,22 @@ func _ready() -> void:
 	for sort_id in _sort_buttons.keys():
 		(_sort_buttons[sort_id] as Button).pressed.connect(
 			_on_sort_selected.bind(String(sort_id)))
-	_sort_label.text = "排序"
+	for label in ["全部", "已建造", "可建造", "在建中"]:
+		_scope.add_item(label)
+	_scope.item_selected.connect(func(index: int) -> void:
+		page_requested.emit(SCOPES[index], _search.text, _current_sort(), 0))
+	_groups.resized.connect(_layout_grids)
+	_scroll.resized.connect(_layout_grids)
+	_scroll.get_v_scroll_bar().visibility_changed.connect(_layout_grids)
 	_search.text_submitted.connect(_on_search_submitted)
+	_search.text_changed.connect(func(text: String) -> void:
+		if text.is_empty() and not String(_model.get("search", "")).is_empty():
+			_on_search_submitted(text))
 	_prev_button.pressed.connect(_on_prev_pressed)
 	_next_button.pressed.connect(_on_next_pressed)
 	if _scroll != null and _scroll.get_v_scroll_bar() != null:
 		_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void:
-			if TouchUI.is_touch():
-				_on_row_hover_ended())
+			_on_row_hover_ended())
 	if not _model.is_empty():
 		_apply_model()
 
@@ -158,7 +167,10 @@ func _apply_model() -> bool:
 		_pending_ids.clear()
 		_feedback = ""
 	_apply_header(_model.get("header", {}))
-	_apply_sectors(_model.get("sectors", []), String(_model.get("sector", "")))
+	var sector := String(_model.get("sector", ""))
+	_scope.visible = _model.get("overview", false)
+	_scope.select(SCOPES.find(sector))
+	_apply_sectors(_model.get("sectors", []), "overview" if _scope.visible else sector)
 	_apply_sorts(_model.get("sorts", []), String(_model.get("sort", "recommended")))
 	var items: Array = _model.get("items", [])
 	_apply_filters()
@@ -171,11 +183,8 @@ func _apply_model() -> bool:
 
 
 func _apply_header(header: Dictionary) -> void:
-	_kicker.text = String(header.get("kicker", "建造目录"))
 	_title.text = String(header.get("title", "新建建筑"))
-	_subtitle.text = String(header.get("subtitle", ""))
-	_subtitle.tooltip_text = _subtitle.text
-	_subtitle.visible = not _subtitle.text.is_empty()
+	_title.tooltip_text = String(header.get("subtitle", ""))
 
 
 func _apply_sectors(sectors: Array, current: String) -> void:
@@ -220,12 +229,12 @@ func _apply_filters() -> void:
 	var total := int(_model.get("total", 0))
 	var limit := maxi(1, int(_model.get("limit", 1)))
 	var search := String(_model.get("search", ""))
-	var needed := total > limit or not search.strip_edges().is_empty()
+	var needed := _scope.visible or total > limit or not search.strip_edges().is_empty()
 	_filter_row.visible = needed
 	if not needed:
 		_count_label.text = ""
 		return
-	if _search.text != search:
+	if _search.text != search and not _search.has_focus():
 		_search.text = search
 	_count_label.text = "%d 项" % total
 
@@ -239,7 +248,7 @@ func _apply_rows(items: Array, rebuild: bool) -> void:
 		if row == null:
 			continue
 		row.set_row(item, _pending_ids.has(String(item.get("building_id", ""))))
-		if String(item.get("building_id", "")) == _hovered_row_id \
+		if _row_key_of(item) == _hovered_row_id \
 				and _hover_card != null and _hover_card.visible:
 			_hover_card.refresh(item)
 	var empty := items.is_empty()
@@ -262,15 +271,68 @@ func _build_rows(items: Array) -> void:
 	if _hover_card != null:
 		_hover_card.hide_card()
 	_hovered_row_id = ""
-	for raw in items:
-		var item: Dictionary = raw
+	# 先复制空网格，再填充卡片，避免复制已绑定数据的子树。
+	var grids := {}
+	for item in items:
+		var sector := String(item.get("sector", ""))
+		if grids.has(sector):
+			continue
+		var grid := _rows if grids.is_empty() else _rows.duplicate() as GridContainer
+		if _scope.visible:
+			_add_section(sector, grid)
+		if grid != _rows:
+			grid.unique_name_in_owner = false
+			_groups.add_child(grid)
+		grids[sector] = grid
+	for item in items:
+		var sector := String(item.get("sector", ""))
 		var row := RowScene.instantiate() as BuildingOptionRow
-		_rows.add_child(row)
+		grids[sector].add_child(row)
+		row.demolition_requested.connect(_on_demolition_requested)
 		row.build_requested.connect(_on_row_build_requested)
 		row.hover_started.connect(_on_row_hover_started)
 		row.hover_ended.connect(_on_row_hover_ended)
 		row.fold_toggled.connect(_on_row_fold_toggled)
 		_rows_by_id[_row_key_of(item)] = row
+	_layout_grids()
+
+
+func _add_section(sector: String, grid: GridContainer) -> void:
+	var heading := $SectionHeading.duplicate() as Button
+	heading.show()
+	var label := sector
+	for chapter in _chapters:
+		if chapter.id == sector:
+			label = chapter.label
+			heading.icon = IconCatalog.texture_for_key(chapter.icon)
+			break
+	heading.text = label
+	heading.toggled.connect(func(collapsed: bool) -> void:
+		grid.visible = not collapsed
+		heading.text = label + ("  +" if collapsed else "")
+		_on_row_hover_ended())
+	_groups.add_child(heading)
+	if grid == _rows:
+		_groups.move_child(heading, 0)
+
+
+func _layout_grids() -> void:
+	var width := _scroll.size.x
+	if width < CARD_WIDTH:
+		return
+	var bar := _scroll.get_v_scroll_bar()
+	if bar.visible:
+		width -= bar.size.x
+	width = minf(width, 961.0)
+	var minimum := 148.0 if TouchUI.is_touch() else CARD_WIDTH
+	var gap := _rows.get_theme_constant("h_separation")
+	var columns := clampi(floori((width + gap) / (minimum + gap)), 1, 6)
+	for child in _groups.get_children():
+		if child is GridContainer:
+			child.columns = columns
+			for card in child.get_children():
+				card.custom_minimum_size.x = floorf((width + gap) / columns) - gap
+				card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
 
 func _on_row_hover_started(row_data: Dictionary, source: Control) -> void:
@@ -281,7 +343,8 @@ func _on_row_hover_started(row_data: Dictionary, source: Control) -> void:
 		_on_row_hover_ended()
 		return
 	_hovered_row_id = key
-	_hover_card.show_for(row_data, source, self, TouchUI.is_touch())
+	var beside := TouchUI.is_touch() or get_parent() is PanelContainer
+	_hover_card.show_for(row_data, source, self, beside)
 
 
 ## 折叠卡与它的变体可能共用 building_id，所以列表索引用 row_key 优先。
@@ -332,6 +395,11 @@ func _apply_status() -> void:
 
 
 func _clear_rows() -> void:
+	for child in _groups.get_children():
+		if child != _rows:
+			_groups.remove_child(child)
+			child.queue_free()
+	_rows.show()
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
@@ -349,8 +417,6 @@ func _focus_first_buildable() -> void:
 		if row == null:
 			continue
 		var button := row.get_node_or_null("%BuildButton") as Button
-		if button == null:
-			button = row.get_node_or_null("Row/BuildButton") as Button
 		if button != null and not button.disabled:
 			button.grab_focus()
 			return
@@ -395,11 +461,23 @@ func _on_next_pressed() -> void:
 		String(_model.get("search", "")), _current_sort(), offset)
 
 
+func _on_demolition_requested(building_id: StringName, owner: int) -> void:
+	if owner < 0 or building_id.is_empty():
+		return
+	var key := String(building_id)
+	_request_serial += 1
+	_pending_ids[key] = _request_serial
+	build_requested.emit({"op": "construction.demolish", "cell_idx": _model.cell,
+		"building_id": building_id, "owner_signature": owner})
+	_schedule_release(key)
+
+
 func _on_row_build_requested(building_id: StringName) -> void:
 	var key := String(building_id)
 	if key.is_empty():
 		return
-	_pending_ids[key] = true
+	_request_serial += 1
+	_pending_ids[key] = _request_serial
 	var request := {"building_id": building_id}
 	# 军事部门的条目带原生 dense 序（`state.build` 的 `building` 参数），必须一起
 	# 送到守卫层，否则它会被当成经济建筑的稳定 id。
@@ -418,9 +496,15 @@ func _on_row_build_requested(building_id: StringName) -> void:
 			UIAnimation.stamp_confirm(row)
 		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm")
 	build_requested.emit(request)
+	_schedule_release(key)
+
+
+func _schedule_release(key: String) -> void:
 	if _pending_ids.has(key) and is_inside_tree():
-		get_tree().create_timer(PENDING_SECONDS).timeout.connect(
-			_release_pending.bind(key), CONNECT_ONE_SHOT)
+		var serial := int(_pending_ids[key])
+		get_tree().create_timer(PENDING_SECONDS).timeout.connect(func() -> void:
+			if _pending_ids.get(key) == serial:
+				_release_pending(key), CONNECT_ONE_SHOT)
 
 
 func _release_pending(building_id: String) -> void:

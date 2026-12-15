@@ -85,11 +85,20 @@ func is_open() -> bool:
 
 
 ## 玩家点击地图提示后展开事件面板。
-func open_from_marker(offer: Dictionary) -> void:
-	if offer.is_empty():
+func open_from_marker(marker: Dictionary) -> void:
+	if marker.is_empty() or _popups_suppressed or _settling_offer_id != 0 or not _outcome_record.is_empty():
 		return
+	# 暂停时可能已有新发布帧，气泡只用于核对身份，面板使用最新内容。
+	if _service != null and _service.has_method("refresh_offer"):
+		_service.refresh_offer()
+	var offer := _resolve_active_offer()
 	var offer_id := int(offer.get("offer_id", 0))
 	var offer_generation := int(offer.get("offer_generation", offer.get("generation", 1)))
+	if offer.is_empty() or offer_id != int(marker.get("offer_id", 0)) \
+			or offer_generation != int(marker.get("offer_generation", marker.get("generation", 1))) \
+			or is_mandatory_offer(offer):
+		try_present()
+		return
 	_locked = true
 	_active_offer_id = offer_id
 	_active_offer_generation = offer_generation
@@ -207,6 +216,8 @@ func _maybe_request_ai_illustration(offer: Dictionary) -> void:
 
 
 func on_option_chosen(offer_id: int, offer_generation: int, option_index: int) -> Dictionary:
+	if _choosing or _settling_offer_id != 0 or not _outcome_record.is_empty():
+		return {"ok": false, "code": "narrative_choice_already_pending"}
 	_choosing = true
 	var result: Dictionary = {}
 	if _controller != null and _controller.has_method("request_command"):
@@ -218,16 +229,28 @@ func on_option_chosen(offer_id: int, offer_generation: int, option_index: int) -
 
 	_choosing = false
 	if not bool(result.get("ok", false)):
+		if result.get("code") == "narrative_offer_mismatch":
+			try_present()
+			if not _locked or offer_id != _active_offer_id or offer_generation != _active_offer_generation:
+				return result
+			result["message"] = "暂时无法提交选择，请重新打开事件。"
 		var err_msg := String(result.get("message", result.get("reason", "操作未生效，请重试。")))
 		if _ui_manager != null and _ui_manager.has_method("show_narrative_event_error"):
 			_ui_manager.show_narrative_event_error(err_msg)
 		return result
 
 	_settling_offer_id = offer_id
-	_locked = false
-	if _ui_manager != null and _ui_manager.has_method("close_narrative_event_offer"):
-		_ui_manager.close_narrative_event_offer()
+	_withdraw_offer()
 	return result
+
+
+func on_choice_rejected(result: Dictionary) -> void:
+	if _settling_offer_id == 0 or _settling_offer_id != int(result.get("offer_id", 0)):
+		return
+	_settling_offer_id = 0
+	if _service != null and _service.has_method("refresh_offer"):
+		_service.refresh_offer()
+	try_present()
 
 
 func on_outcome_acknowledged() -> void:

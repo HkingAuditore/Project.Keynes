@@ -24,11 +24,10 @@ func _run() -> void:
 	await _capture("overview")
 	var toolbar := game.get_node("UI/UIRoot/HUDLayer/MapOverlayToolbar") as MapOverlayToolbar
 	var categories: Dictionary = toolbar.get("_category_buttons")
-	for category in [MapOverlayToolbar.Category.GEOGRAPHY, MapOverlayToolbar.Category.CLIMATE,
-			MapOverlayToolbar.Category.RESOURCES]:
+	for category in [MapOverlayToolbar.Category.GEOGRAPHY, MapOverlayToolbar.Category.RESOURCES]:
 		(categories[category] as Button).pressed.emit()
 		await create_timer(0.35).timeout
-		await _capture(["geography", "climate", "resources"][category-1])
+		await _capture("geography" if category == MapOverlayToolbar.Category.GEOGRAPHY else "resources")
 		toolbar.dismiss_submenu()
 		await create_timer(0.25).timeout
 	runtime.set_fog_of_war_enabled(false)

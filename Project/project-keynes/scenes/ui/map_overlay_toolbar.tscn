@@ -45,10 +45,6 @@ theme_override_constants/separation = 4
 custom_minimum_size = Vector2(60, 60)
 layout_mode = 2
 
-[node name="Climate" parent="PrimaryPanel/Margin/PrimaryBox" instance=ExtResource("2_button")]
-custom_minimum_size = Vector2(60, 60)
-layout_mode = 2
-
 [node name="Resources" parent="PrimaryPanel/Margin/PrimaryBox" instance=ExtResource("2_button")]
 custom_minimum_size = Vector2(60, 60)
 layout_mode = 2

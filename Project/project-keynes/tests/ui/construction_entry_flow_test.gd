@@ -64,11 +64,12 @@ func _test_desktop_header_sticky_and_wing_flow() -> void:
 		and panel._colonization_button.theme_type_variation == &"PKPrimaryButton")
 	_expect("InspectorPanel keeps <= 460px minimum width with BuildDock",
 		panel._inspector_root.get_combined_minimum_size().x <= 460.0)
-	var slim_1280 := GameUIManager.inspector_layout_for_width(1280.0, true, false, false, true)
-	var slim_1920 := GameUIManager.inspector_layout_for_width(1920.0, true, false, false, true)
-	_expect("building workspace uses slimmer dual-column layout than generic detail",
-		is_equal_approx(float(slim_1280.get("panel_width", 0.0)), 736.0)
-		and is_equal_approx(float(slim_1920.get("panel_width", 0.0)), 788.0))
+	var grid_1280 := GameUIManager.inspector_layout_for_width(1280.0, true, false, false, true)
+	var grid_1920 := GameUIManager.inspector_layout_for_width(1920.0, true, false, false, true)
+	_expect("building grid expands while reserving at least 320 px for the map",
+		is_equal_approx(float(grid_1280.get("panel_width", 0.0)), 928.0)
+		and is_equal_approx(float(grid_1920.get("panel_width", 0.0)), 1248.0)
+		and float(grid_1280.map_width) >= 320.0)
 
 	# 切到建筑页签并确认宽屏 ListShell 打开。
 	panel.select_tab("buildings")

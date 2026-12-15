@@ -132,8 +132,8 @@ static func target(ui: GameUIManager, guide, id: String) -> Control:
 		return null
 	if id == "build" and panel.building_workspace_open():
 		var workspace := panel._construction_workspace
-		for row in workspace._rows.get_children():
-			if row is BuildingOptionRow and row.visible and not row._build.disabled:
+		for row in workspace._rows_by_id.values():
+			if row is BuildingOptionRow and row._build.is_visible_in_tree() and not row._build.disabled:
 				return row._build
 		return workspace._sector_nav
 	if id == "families" and panel.current_tab() == "families":

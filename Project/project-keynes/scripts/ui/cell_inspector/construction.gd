@@ -208,6 +208,9 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 			return model
 	# 军事部门：条目来自军事目录而非经济目录，所以只取规模做部门计数。
 	# 真正切到这一页时才组行（组行要读国库/市场快照，不能白算）。
+	var civil_total := 0
+	for count in counts.values():
+		civil_total += int(count)
 	var military_total = host._Construction_delegate._construction_military_count(host)
 	if military_total > 0:
 		counts[host.CONSTRUCTION_MILITARY_SECTOR] = military_total
@@ -219,6 +222,11 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	if military_total > 0 and page_sector_ids.find(host.CONSTRUCTION_MILITARY_SECTOR) < 0:
 		page_sector_ids.append(host.CONSTRUCTION_MILITARY_SECTOR)
 	var resolved_sector = sector_id
+	if civil_total > 0:
+		for key in ["overview", "owned", "buildable", "pending"]:
+			counts[key] = civil_total
+		if resolved_sector.is_empty():
+			resolved_sector = "overview"
 	if resolved_sector == host.CONSTRUCTION_MILITARY_SECTOR:
 		if military_total <= 0:
 			resolved_sector = ""
@@ -232,6 +240,9 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 				break
 	model["sectors"] = h._Construction_delegate._construction_sector_entries(h,
 		page_sector_ids, counts, resolved_sector)
+	if civil_total > 0:
+		model.sectors.push_front({"id": "overview", "label": "总览", "count": civil_total,
+			"icon": &"economy.building", "question": "全部民用产业"})
 	if resolved_sector.is_empty():
 		model["message"] = ""
 		return model
@@ -242,6 +253,7 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		return host._Construction_delegate._construction_military_page(host, model,
 			host._Construction_delegate._construction_military_rows(host, cell_idx, search), sort, requested_offset)
 	var sector_index = sector_ids.find(resolved_sector)
+	model["overview"] = sector_index < 0
 	var candidates: PackedInt32Array = economy.construction_candidates(
 		search, page_availability, sector_index)
 	if target >= 0:
@@ -252,7 +264,7 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		model["offset"] = 0
 		model["query"]["offset"] = 0
 		model["available"] = true
-		model["message"] = ""
+		model["message"] = "暂无符合条件的建筑"
 		return model
 	# 整部门一次报价（实测 0.14–0.26 ms）：排序才能作用于整个部门，而不是只排当前页。
 	var quotes: Dictionary = economy.construction_quotes(
@@ -275,7 +287,14 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		if bool(entry.get("tech_locked", false)):
 			continue
 		visible_entries.append(entry)
-	var total = visible_entries.size()
+	if sector_index < 0:
+		var local := ConstructionContext.existing_and_pending_counts(snapshot)
+		visible_entries = visible_entries.filter(func(entry: Dictionary) -> bool:
+			match resolved_sector:
+				"owned": return local.existing.has(entry.type_id)
+				"pending": return local.pending.has(entry.type_id)
+				"buildable": return bool(entry.eligible)
+			return true)
 	visible_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return CellInspectorViewModel._Construction._construction_entry_before(a, b, sort))
 	# 主粮建筑折叠成「rank 卡 → 作物选项 → 变体」。展开状态由视图模型提供
@@ -287,10 +306,21 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		var fold_state: Dictionary = host._construction_fold_state()
 		expanded_ranks = fold_state.get("ranks", {})
 		expanded_crops = fold_state.get("crops", {})
-	if exact_building_id.is_empty():
+	if exact_building_id.is_empty() and resolved_sector not in ["owned", "pending"]:
 		visible_entries = StapleGroups.fold_staple_entries(
 			visible_entries, columns, expanded_ranks, expanded_crops)
-	total = visible_entries.size()
+	if sector_index < 0:
+		# 分页前分组，保留产业内的排序和主粮展开顺序。
+		var groups := {}
+		for entry in visible_entries:
+			var sector: String = sector_ids[sectors[entry.type_id]]
+			if not groups.has(sector):
+				groups[sector] = []
+			groups[sector].append(entry)
+		visible_entries = []
+		for sector in sector_ids:
+			visible_entries.append_array(groups.get(sector, []))
+	var total = visible_entries.size()
 	var safe_offset = requested_offset
 	if safe_offset >= total:
 		safe_offset = 0
@@ -304,9 +334,50 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	model["items"] = h._construction_page_rows(page_entries, quotes, snapshot,
 		economy, market, columns.get("building_maturity_display_names",
 			PackedStringArray()))
+	if exact_building_id.is_empty():
+		var memo: Dictionary = host._building_snapshot_memo
+		if not memo.has("card_metrics"):
+			memo["card_metrics"] = _card_metrics(host, snapshot)
+		for card in model.items:
+			card["sector"] = sector_ids[sectors[card.type_id]]
+			var action: Dictionary = card.fold_action
+			if not action.is_empty() and not action.get("single_variant", false):
+				card["existing_count"] = 0
+				card["pending_count"] = 0
+				continue
+			card.merge(memo.card_metrics.get(card.building_id, {}))
 	model["available"] = true
-	model["message"] = ""
+	model["message"] = "暂无符合条件的建筑" if total == 0 else ""
 	return model
+
+
+## 复用建筑档案的到岗和净额口径。按类型合计，多个业主组不能代选拆除目标。
+static func _card_metrics(host, snapshot: Dictionary) -> Dictionary:
+	var result := {}
+	if snapshot.get("group_type_ids", PackedInt32Array()).is_empty():
+		return result
+	var category := Recipes._building_category(host, snapshot)
+	for group in category.get("building_rows", []):
+		if int(group.get("count_raw", 0)) <= 0:
+			continue
+		var id: String = group.building_type_id
+		if not result.has(id):
+			result[id] = {"filled": 0, "required": 0, "output": 0, "profit": 0,
+				"demolition_owner": group.demolition_owner}
+		else:
+			result[id].demolition_owner = -1
+		var data: Dictionary = result[id]
+		data.filled += group.staffing_actual_raw
+		data.required += group.staffing_required_raw
+		data.output += group.output_raw
+		data.profit += group.profit_raw
+		if not group.state_summary.is_empty():
+			data["alert"] = group.status
+	var days := maxi(1, int(snapshot.get("period_days", 1)))
+	for data in result.values():
+		data["daily_output"] = UITokens.format_compact_number_cn(float(data.output) / 1000.0 / days, 3)
+		data["profit_text"] = host._money_text(data.profit)
+	return result
 
 
 
@@ -314,7 +385,7 @@ func _construction_header(host, cell_idx: int) -> Dictionary:
 	var h = host
 	var header = {
 		"kicker": "建造目录",
-		"title": "新建建筑",
+		"title": "地块产业",
 		"subtitle": "国库物资优先，缺口向本地市场购入",
 	}
 	if cell_idx < 0 or host._map == null or not host._map.has_indices():

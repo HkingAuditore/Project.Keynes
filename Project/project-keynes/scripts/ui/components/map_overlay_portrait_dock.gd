@@ -68,11 +68,8 @@ static func open_mobile_drawer(toolbar, initial_category: int) -> void:
 		toolbar._mobile_drawer.item_selected.connect(toolbar._on_mobile_drawer_selected)
 		host.add_child(toolbar._mobile_drawer)
 	var items: Array = []
-	if toolbar.has_active_overlay():
-		items.append({"id": &"__clear__", "label": "关闭当前地图图层", "badge": "重置", "icon_key": &"hud.overlay.clear"})
 	var cat_titles := {
-		toolbar.Category.GEOGRAPHY: "地理信息",
-		toolbar.Category.CLIMATE: "气候信息",
+		toolbar.Category.GEOGRAPHY: "地理与气候",
 		toolbar.Category.RESOURCES: "资源储量",
 		toolbar.Category.BIOLOGY: "生物分布",
 		toolbar.Category.TAX: "国家与经济",
@@ -81,18 +78,7 @@ static func open_mobile_drawer(toolbar, initial_category: int) -> void:
 		items.append({"id": &"__cat_res__", "label": "资源储量图层 ›", "badge": "目录", "icon_key": &"hud.overlay.resources"})
 		items.append({"id": &"__cat_bio__", "label": "生物分布图层 ›", "badge": "目录", "icon_key": &"hud.overlay.biology"})
 	var sections := [
-		[toolbar.Category.GEOGRAPHY, [
-			[OverlayMode.MODE.ELEVATION, &"geography.elevation", "海拔"],
-			[OverlayMode.MODE.LANDFORM, &"geography.surface", "地貌"],
-			[OverlayMode.MODE.BIOME_GROUP, &"geography.terrain", "群系"],
-			[OverlayMode.MODE.VEGETATION_TYPE, &"ecology.vegetation", "植被"],
-		]],
-		[toolbar.Category.CLIMATE, [
-			[OverlayMode.MODE.TEMPERATURE, &"climate.temperature", "温度"],
-			[OverlayMode.MODE.HUMIDITY, &"climate.humidity", "湿度"],
-			[OverlayMode.MODE.WIND_DIR, &"climate.wind", "风向"],
-			[OverlayMode.MODE.OCEAN_CURRENT_DIR, &"hydrology.current", "洋流"],
-		]],
+		[toolbar.Category.GEOGRAPHY, toolbar.GEOGRAPHY_MODES + toolbar.CLIMATE_MODES],
 		[toolbar.Category.TAX, [
 			[OverlayMode.MODE.ADMIN_DISTRICTS, &"metric.territory", "行政区划"],
 			[OverlayMode.MODE.CELL_GDP, &"metric.treasury", "GDP"],
@@ -177,6 +163,8 @@ static func open_mobile_drawer(toolbar, initial_category: int) -> void:
 					"military_layer_id": lid,
 					"military_enabled": on,
 				})
+	if toolbar.has_active_overlay():
+		items.append({"id": &"__clear__", "label": "关闭当前地图图层", "badge": "重置", "icon_key": &"hud.overlay.clear"})
 	var active_id := &""
 	for it in items:
 		if bool((it as Dictionary).get("active", false)):

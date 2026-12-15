@@ -25,7 +25,20 @@ const ITEM_FONT_SIZE := 15
 const MAX_RECENT_ITEMS := 3
 const RECENT_MIN_CATALOG_SIZE := 9
 
-enum Category { NONE, GEOGRAPHY, CLIMATE, RESOURCES, BIOLOGY, TAX }
+const GEOGRAPHY_MODES := [
+	[OverlayMode.MODE.ELEVATION, &"geography.elevation", "海拔"],
+	[OverlayMode.MODE.LANDFORM, &"geography.surface", "地貌"],
+	[OverlayMode.MODE.BIOME_GROUP, &"geography.terrain", "群系"],
+	[OverlayMode.MODE.VEGETATION_TYPE, &"ecology.vegetation", "植被"],
+]
+const CLIMATE_MODES := [
+	[OverlayMode.MODE.TEMPERATURE, &"climate.temperature", "温度"],
+	[OverlayMode.MODE.HUMIDITY, &"climate.humidity", "湿度"],
+	[OverlayMode.MODE.WIND_DIR, &"climate.wind", "风向"],
+	[OverlayMode.MODE.OCEAN_CURRENT_DIR, &"hydrology.current", "洋流"],
+]
+
+enum Category { NONE, GEOGRAPHY, RESOURCES = 3, BIOLOGY, TAX }
 
 var _primary_panel: PanelContainer
 var _secondary_panel: PanelContainer
@@ -73,9 +86,7 @@ func _ready() -> void:
 		push_error("MapOverlayToolbar 必须通过 map_overlay_toolbar.tscn 实例化。")
 		return
 	_configure_category_button(Category.GEOGRAPHY,
-		_primary_box.get_node("Geography") as Button, &"hud.overlay.geography", "地理信息", "")
-	_configure_category_button(Category.CLIMATE,
-		_primary_box.get_node("Climate") as Button, &"hud.overlay.climate", "气候信息", "")
+		_primary_box.get_node("Geography") as Button, &"hud.overlay.geography", "地理与气候", "")
 	_configure_category_button(Category.RESOURCES,
 		_primary_box.get_node("Resources") as Button, &"hud.overlay.resources", "资源信息", "")
 	_configure_category_button(Category.BIOLOGY,
@@ -152,6 +163,8 @@ func set_military_toolbar(toolbar: Control) -> void:
 	_military_toolbar = toolbar
 	if toolbar != null and toolbar.has_method("attach_mode_menu"):
 		toolbar.call("attach_mode_menu", _primary_box)
+		if _primary_clear_button != null:
+			_primary_box.move_child(_primary_clear_button, -1)
 
 func _uses_mobile_drawer() -> bool:
 	if not is_inside_tree():
@@ -318,29 +331,25 @@ func _rebuild_secondary() -> void:
 
 	if _category_title != null:
 		var titles := {
-			Category.GEOGRAPHY: "地理",
-			Category.CLIMATE: "气候",
+			Category.GEOGRAPHY: "地理与气候",
 			Category.RESOURCES: "资源",
 			Category.BIOLOGY: "生物",
 			Category.TAX: "国家与经济",
 		}
 		_category_title.text = String(titles.get(_category, "图层"))
 	var is_wide_catalog := _category == Category.RESOURCES or _category == Category.BIOLOGY
-	_secondary_box.columns = 2 if is_wide_catalog else 1
+	_secondary_box.columns = 2 if is_wide_catalog or _category == Category.GEOGRAPHY else 1
 	if _search_input != null:
 		_search_input.visible = is_wide_catalog
 
 	match _category:
 		Category.GEOGRAPHY:
-			_add_mode_button(OverlayMode.MODE.ELEVATION, &"geography.elevation", "海拔", "")
-			_add_mode_button(OverlayMode.MODE.LANDFORM, &"geography.surface", "地貌", "")
-			_add_mode_button(OverlayMode.MODE.BIOME_GROUP, &"geography.terrain", "群系", "")
-			_add_mode_button(OverlayMode.MODE.VEGETATION_TYPE, &"ecology.vegetation", "植被", "")
-		Category.CLIMATE:
-			_add_mode_button(OverlayMode.MODE.TEMPERATURE, &"climate.temperature", "温度", "")
-			_add_mode_button(OverlayMode.MODE.HUMIDITY, &"climate.humidity", "湿度", "")
-			_add_mode_button(OverlayMode.MODE.WIND_DIR, &"climate.wind", "风向", "")
-			_add_mode_button(OverlayMode.MODE.OCEAN_CURRENT_DIR, &"hydrology.current", "洋流", "")
+			# 网格按行填充，左列地理，右列气候。
+			for row in maxi(GEOGRAPHY_MODES.size(), CLIMATE_MODES.size()):
+				for modes in [GEOGRAPHY_MODES, CLIMATE_MODES]:
+					if row < modes.size():
+						var entry: Array = modes[row]
+						_add_mode_button(entry[0], entry[1], entry[2], "")
 		Category.RESOURCES:
 			_add_resource_buttons()
 		Category.BIOLOGY:
@@ -455,7 +464,8 @@ func _add_mode_button(
 ) -> void:
 	var request := {"mode": mode, "resource_id": &""}
 	request.merge(extra_request, true)
-	var button := _make_item_button(icon_key, title, description, SINGLE_COL_ITEM_WIDTH, null)
+	var width := GRID_ITEM_WIDTH if _secondary_box.columns > 1 else SINGLE_COL_ITEM_WIDTH
+	var button := _make_item_button(icon_key, title, description, width, null)
 	var active_match := int(_active_request.get("mode", -1)) == mode
 	if active_match and extra_request.has("tax_kind"):
 		active_match = String(_active_request.get("tax_kind", "")) == String(extra_request.get("tax_kind", ""))

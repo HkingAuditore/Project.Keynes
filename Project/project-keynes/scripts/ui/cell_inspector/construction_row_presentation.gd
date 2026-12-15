@@ -46,6 +46,7 @@ static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
 			placement, market_signals, pop_summary)
 		var out_signal := ConstructionContext.primary_output_market_signal(placement, market_signals)
 		rows.append({
+			"row_key": entry.get("row_key", ""),
 			"building_id": building_id,
 			"type_id": type_id,
 			"name": String(entry.get("name", building_id)),
@@ -164,7 +165,7 @@ static func _construction_preview_rows(host, placement: Dictionary, job_spec: Di
 	for raw in h._construction_recipe_rows(placement, "output_good_ids",
 			"output_quantities", "产出"):
 		var row: Dictionary = raw
-		outputs.append({"name": String(row.get("name", "")), "icon": &"metric.goods",
+		outputs.append({"name": String(row.get("name", "")), "icon": row.get("icon", &"metric.goods"),
 			"text": String(row.get("quantity", ""))})
 	var inputs: Array = []
 	for raw in h._construction_input_recipe_rows(placement, unlocked_goods):

@@ -69,10 +69,14 @@ class ConstructionFixture extends RefCounted:
 	func building_cell_snapshot(_cell): return snapshot
 	func construction_sector_ids(): return PackedStringArray(["agriculture", "extractive"])
 	func construction_type_columns(): return {"building_economic_sectors": PackedInt32Array([0, 1])}
-	func construction_candidates(_search, _available, sector): return PackedInt32Array([sector])
+	func construction_candidates(_search, _available, sector):
+		return PackedInt32Array([0, 1]) if sector < 0 else PackedInt32Array([sector])
 	func construction_quotes(_country, _cell, ids):
 		quoted = ids
-		return {"ok": true, "items": [{"building_id": "mine", "eligible": true, "materials": []}]}
+		var items := []
+		for id in ids:
+			items.append({"building_id": snapshot.building_type_ids[id], "eligible": id == 1, "materials": []})
+		return {"ok": true, "items": items}
 
 
 func _test_detail_quotes() -> bool:
@@ -99,6 +103,36 @@ func _test_detail_quotes() -> bool:
 	var model: Dictionary = quote.call()
 	if fixture.quoted != PackedInt32Array([1]) or model.items.size() != 1 or not model.items[0].eligible:
 		_fail("dossier did not quote the exact building in its own sector")
+		return false
+	fixture.snapshot["building_counts_by_type"] = PackedInt64Array([2, 0])
+	fixture.snapshot["construction_type_ids"] = PackedInt32Array([1])
+	fixture.snapshot["construction_counts"] = PackedInt64Array([1])
+	vm._building_snapshot_memo.clear()
+	var overview: Dictionary = vm.build_construction_model(0)
+	if not overview.get("overview", false) or overview.items.size() != 2 \
+			or overview.items[0].sector != "agriculture" or overview.items[1].sector != "extractive":
+		_fail("default overview did not group both civil sectors in catalog order")
+		return false
+	for scope in ["owned", "pending", "buildable"]:
+		var filtered: Dictionary = vm.build_construction_model(0, scope)
+		if filtered.items.size() != 1 or filtered.items[0].building_id != ("farm" if scope == "owned" else "mine"):
+			_fail("incorrect construction filter: " + scope)
+			return false
+	var mine := _suspended_silver_mine_snapshot()
+	mine["building_kinds"] = PackedInt32Array([0])
+	mine.last_output = PackedInt64Array([15000])
+	var metrics: Dictionary = vm._Construction_delegate._card_metrics(vm, mine)
+	var card: Dictionary = metrics.placer_gold_working
+	if card.demolition_owner != 0 or card.alert != "亏损停产" or float(card.daily_output) != 3.0:
+		_fail("card lost owner, status or period-scaled output")
+		return false
+	mine.group_type_ids = PackedInt32Array([0, 0])
+	mine.group_counts = PackedInt64Array([1247, 2])
+	mine.owner_signature_ids = PackedInt32Array([0, 1])
+	mine.last_output = PackedInt64Array([15000, 5000])
+	metrics = vm._Construction_delegate._card_metrics(vm, mine)
+	if metrics.placer_gold_working.demolition_owner != -1 or float(metrics.placer_gold_working.daily_output) != 4.0:
+		_fail("multiple owner groups must aggregate without selecting a demolition target")
 		return false
 	return true
 

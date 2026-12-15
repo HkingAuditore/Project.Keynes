@@ -25,7 +25,7 @@ static func _construction_recipe_rows(host, placement: Dictionary, ids_key: Stri
 	var quantities: PackedInt64Array = placement.get(quantities_key, PackedInt64Array())
 	for index in range(ids.size()):
 		var good_id = String(ids[index])
-		rows.append({"name": h._good_display_name(good_id),
+		rows.append({"name": h._good_display_name(good_id), "icon": IconCatalog.good_semantic(good_id),
 			"quantity": "%s/日" % h._goods_scaled(quantities[index]) \
 				if index < quantities.size() else "—",
 			"label": label})
@@ -669,6 +669,8 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 			"count_raw": count,
 			"owner": "业主 · %s" % h._Construction_delegate._owner_profession_name(h, snapshot, int(owner_signatures[i]) if i < owner_signatures.size() else -1),
 			"status": state_label,
+			"output_raw": int(last_output[i]) if i < last_output.size() else 0,
+			"profit_raw": profit,
 			"staffing_actual_raw": staffing_actual,
 			"staffing_required_raw": staffing_required,
 			"actual_utilization_float": clampf(actual_percent / 100.0, 0.0, 1.0),

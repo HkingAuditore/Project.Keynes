@@ -1,7 +1,7 @@
 extends PanelContainer
 class_name BuildingOptionRow
 
-## 建造目录的一行，显示每栋建材、现金支出和停用原因。
+## 产业卡展示本地经营数据，完整建材报价和配方由悬浮详情承载。
 ## 折叠卡行（档位卡 / 作物选项）额外带 fold_action：按钮变成展开/收起，
 ## 单变体的作物选项仍然直接建造。
 ##
@@ -10,14 +10,15 @@ class_name BuildingOptionRow
 ## （见 _start_touch_card / _input）。桌面档下面新增的每个分支都被 is_touch() 挡掉。
 
 signal build_requested(building_id: StringName)
+signal demolition_requested(building_id: StringName, owner: int)
 signal hover_started(row: Dictionary, source: Control)
 signal hover_ended()
 signal fold_toggled(action: Dictionary)
 
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const TouchInspectable := preload("res://scripts/ui/components/touch_inspectable.gd")
-const CASH_FONT_SIZE := 17
-const PENDING_TEXT := "建造中…"
+const CASH_FONT_SIZE := 15
+const PENDING_TEXT := "处理中…"
 const TOUCH_TAP_SLOP := 12.0
 
 var building_id := ""
@@ -29,30 +30,42 @@ var _pending := false
 var _touch_press := false
 var _touch_press_pos := Vector2.ZERO
 
-# 路径必须与 scenes/ui/building_option_row.tscn 的实际节点一致：704de6648 把布局改成
-# Row/Info/Summary/... 之后这几条没跟上，行在 _ready 就断（全平台，含桌面）。
-@onready var _icon: IconBadge = $Row/Info/Summary/Icon
-@onready var _name: Label = $Row/Info/Summary/Name
-@onready var _owned_badge: Label = get_node_or_null("%OwnedBadge") as Label
-@onready var _meta: Label = $Row/Info/Meta
-@onready var _cash_row: Control = $Row/Info/Summary/CashRow
-@onready var _cash_icon: TextureRect = $Row/Info/Summary/CashRow/CashIcon
-@onready var _cash: Label = $Row/Info/Summary/CashRow/Cash
+@onready var _icon: IconBadge = $Row/Summary/Icon
+@onready var _name: Label = $Row/Summary/Name
+@onready var _owned_badge: Label = %OwnedBadge
+@onready var _meta: Label = $Row/MetaLine/Meta
+@onready var _meta_icon: IconBadge = $Row/MetaLine/Icon
+@onready var _staff: Label = $Row/StaffLine/Staff
+@onready var _staff_icon: IconBadge = $Row/StaffLine/Icon
+@onready var _gauge: ProgressBar = $Row/StaffLine/Gauge
+@onready var _output: Label = $Row/OutputLine/Output
+@onready var _output_icon: IconBadge = $Row/OutputLine/Icon
+@onready var _cash_row: Control = %BuildButton/Action/CashRow
+@onready var _cash_icon: TextureRect = %BuildButton/Action/CashRow/CashIcon
+@onready var _cash: Label = %BuildButton/Action/CashRow/Cash
 @onready var _build: Button = %BuildButton
-@onready var _materials: VBoxContainer = $Row/Materials
-@onready var _material_list = $Row/Materials/List
+@onready var _demolish: Button = $Row/Actions/Demolish
+@onready var _confirm: Timer = $Confirm
 
 
 func _ready() -> void:
 	if _build.pressed.is_connected(_on_build_pressed):
 		return
 	MoneyDisplay.apply_icon(_cash_icon, CASH_FONT_SIZE)
+	%BuildButton/Action/Add.set_semantic(&"action.add")
 	_build.pressed.connect(_on_build_pressed)
+	_build.resized.connect(_fit_price)
+	_demolish.pressed.connect(_on_demolish_pressed)
+	_confirm.timeout.connect(_apply_button_state)
+	visibility_changed.connect(_cancel_confirmation)
+	_owned_badge.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
+	_output.add_theme_color_override("font_color", UITokens.DOSSIER_INK_SOFT)
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
 	set_process_input(false)
 	if TouchUI.is_touch():
 		_build.custom_minimum_size = Vector2(72, 44)
+		_demolish.custom_minimum_size = Vector2(44, 44)
 		gui_input.connect(_on_touch_gui_input)
 		TouchInspectable.bind_disabled_reason(_build, "暂不可建造",
 			func() -> String: return String(_row_data.get("reason_text", "")))
@@ -62,11 +75,14 @@ func _ready() -> void:
 func set_row(row: Dictionary, pending: bool = false) -> void:
 	if _build == null:
 		_ready()
+	if building_id != String(row.get("building_id", "")) or int(row.get("existing_count", 0)) <= 0 or \
+			_row_data.get("demolition_owner", -1) != row.get("demolition_owner", -1):
+		_confirm.stop()
 	_row_data = row.duplicate(true)
 	building_id = String(row.get("building_id", ""))
 	_fold_action = row.get("fold_action", {}) if row.has("fold_action") else {}
-	_blocked = not bool(row.get("eligible", false))
-	_pending = pending and not _blocked
+	_blocked = not bool(row.get("eligible", false)) and not _is_group()
+	_pending = pending and not _is_group()
 	_icon.set_semantic(StringName(row.get("icon", &"economy.building")),
 		UITokens.DOSSIER_UMBER if _blocked else UITokens.DOSSIER_INK_SOFT)
 	_name.text = String(row.get("name", "建筑"))
@@ -78,28 +94,69 @@ func set_row(row: Dictionary, pending: bool = false) -> void:
 		if _owned_badge.visible:
 			_owned_badge.tooltip_text = "本地已有 %d 座，在建 %d 座" % [
 				int(row.get("existing_count", 0)), int(row.get("pending_count", 0))]
-	var materials: Array = row.get("material_status", [])
-	var quoted: Array = materials.filter(func(material: Dictionary) -> bool:
-		return material.has("text"))
-	_material_list.set_rows(quoted, false)
-	_materials.visible = not quoted.is_empty()
-	_meta.text = meta_text(row, _materials.visible)
-	_meta.visible = not _meta.text.is_empty()
-	_meta.tooltip_text = _meta.text
-	var market_tone := String(row.get("output_market_tone", ""))
-	var has_market_hint := not String(row.get("output_market_hint", "")).strip_edges().is_empty()
-	_meta.add_theme_color_override("font_color",
-		UITokens.DOSSIER_OXBLOOD if _blocked else (
-			UITokens.DOSSIER_VERDIGRIS if (has_market_hint and market_tone == "good")
-			else UITokens.DOSSIER_INK_MUTED))
-	var cash := int(row.get("cash_required", 0))
-	_cash_row.visible = cash > 0
+	_apply_staff(row)
+	_apply_output(row)
+	_apply_status(row)
 	_cash.text = String(row.get("cash_text", ""))
-	# 详情由 BuildingHoverCard 承担；清空原生 tooltip，避免两张卡重叠。
-	tooltip_text = ""
-	_build.tooltip_text = String(row.get("reason_text", "")) if _blocked \
-		else _build_tooltip_text()
+	_demolish.visible = int(row.get("existing_count", 0)) > 0 and row.has("demolition_owner")
+	_demolish.tooltip_text = "拆除一座%s" % _name.text if int(row.get("demolition_owner", -1)) >= 0 \
+		else "请在建筑档案中选择业主后拆除"
+	_build.tooltip_text = String(row.get("reason_text", "")) if _blocked else _build_tooltip_text()
 	_apply_button_state()
+
+
+func _apply_staff(row: Dictionary) -> void:
+	var required := int(row.get("required", 0))
+	var filled := int(row.get("filled", 0))
+	_gauge.visible = required > 0
+	_gauge.max_value = maxi(1, required)
+	_gauge.value = filled
+	var days := int(row.get("days", 0))
+	_staff_icon.set_semantic(&"population.crowd" if required > 0 else &"system.calendar")
+	_staff.text = "%s/%s" % [UITokens.format_compact_number_cn(filled, 0),
+		UITokens.format_compact_number_cn(required, 0)] if required > 0 else "%d 天" % days
+	_staff.get_parent().visible = required > 0 or days > 0
+
+
+func _apply_output(row: Dictionary) -> void:
+	var outputs: Array = row.get("preview", {}).get("outputs", [])
+	_output.text = ""
+	if not outputs.is_empty():
+		var output: Dictionary = outputs[0]
+		_output_icon.set_semantic(output.get("icon", &"metric.goods"))
+		if row.has("daily_output"):
+			if outputs.size() > 1:
+				_output_icon.set_semantic(&"metric.goods")
+			_output.text = "+%s/日" % row.daily_output
+		else:
+			_output.text = String(output.get("text", "")).replace(" 单位", "")
+			if outputs.size() > 1:
+				_output.text += " …"
+	elif row.has("role_label"):
+		_output_icon.set_semantic(&"economy.building")
+		_output.text = String(row.role_label)
+	_output.get_parent().visible = not _output.text.is_empty()
+
+
+func _apply_status(row: Dictionary) -> void:
+	_meta.text = String(row.get("output_market_hint", ""))
+	_meta_icon.set_semantic(&"metric.goods")
+	if _blocked or row.has("alert"):
+		_meta_icon.set_semantic(&"status.warning")
+		_meta.text = String(row.get("alert", row.get("reason_text", "")))
+	elif row.has("profit_text"):
+		_meta_icon.set_semantic(&"metric.treasury")
+		_meta.text = ("+" if int(row.profit) > 0 else "") + String(row.profit_text)
+	elif _meta.text.is_empty():
+		var materials: Array = row.get("material_status", [])
+		if not materials.is_empty():
+			_meta_icon.set_semantic(materials[0].get("icon", &"metric.goods"))
+			_meta.text = String(materials[0].get("text", "")).replace(" 单位", "")
+			if materials.size() > 1:
+				_meta.text += " …"
+	_meta.get_parent().visible = not _meta.text.is_empty()
+	var risk := _blocked or row.has("alert") or int(row.get("profit", 0)) < 0
+	_meta.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD if risk else UITokens.DOSSIER_VERDIGRIS)
 
 
 func set_pending(pending: bool) -> void:
@@ -125,31 +182,11 @@ static func owned_badge_text(row: Dictionary) -> String:
 	return ""
 
 
-## 行内文字：不可建时先说因由，再说成本——玩家一眼看到「为什么点不动」。
-static func meta_text(row: Dictionary, has_material_rows: bool = false) -> String:
-	var materials := "" if has_material_rows else String(row.get("materials_text", "")).strip_edges()
-	if not materials.is_empty() and materials != "不耗建材":
-		materials = "每栋建材 %s" % materials
-	elif materials == "不耗建材" or bool(row.get("material_free", false)):
-		materials = "不耗建材"
-	var reason := String(row.get("reason_text", "")).strip_edges()
-	if reason.is_empty():
-		var market_hint := String(row.get("output_market_hint", "")).strip_edges()
-		if market_hint.is_empty():
-			return materials
-		if materials.is_empty():
-			return market_hint
-		return "%s · %s" % [market_hint, materials]
-	if materials.is_empty():
-		return reason
-	return "%s · %s" % [reason, materials]
-
-
 ## 折叠行用「展开/收起 N 项」，普通行仍是「建造」。单变体的作物选项
 ## 等同于直接建造，所以不显示展开。
 func _button_label() -> String:
 	if _fold_action.is_empty():
-		return PENDING_TEXT if _pending else "建造"
+		return PENDING_TEXT if _pending else ""
 	var kind := String(_fold_action.get("kind", ""))
 	var opened := bool(_fold_action.get("expanded", false))
 	if kind == "toggle_rank":
@@ -158,11 +195,11 @@ func _button_label() -> String:
 		return "%d 种作物 ▾" % int(_fold_action.get("crop_count", 0))
 	if kind == "toggle_crop":
 		if bool(_fold_action.get("single_variant", false)):
-			return PENDING_TEXT if _pending else "建造"
+			return PENDING_TEXT if _pending else ""
 		if opened:
 			return "收起 ▴"
 		return "%d 种做法 ▾" % int(_fold_action.get("variant_count", 1))
-	return PENDING_TEXT if _pending else "建造"
+	return PENDING_TEXT if _pending else ""
 
 
 func _build_tooltip_text() -> String:
@@ -176,25 +213,71 @@ func _build_tooltip_text() -> String:
 	return "从国库与本地市场备料，建造一座%s" % _name.text
 
 
+func _is_group() -> bool:
+	return not _fold_action.is_empty() and not _fold_action.get("single_variant", false)
+
+
+func _cancel_confirmation() -> void:
+	_confirm.stop()
+	_apply_button_state()
+
+
+func _on_demolish_pressed() -> void:
+	if _demolish.disabled or not _demolish.is_visible_in_tree():
+		return
+	if _confirm.is_stopped():
+		_confirm.start()
+		_apply_button_state()
+		return
+	_confirm.stop()
+	set_pending(true)
+	demolition_requested.emit(StringName(building_id), int(_row_data.demolition_owner))
+
+
 func _apply_button_state() -> void:
 	if _build == null:
 		return
 	_build.text = _button_label()
 	_build.disabled = _blocked or _pending
+	_cash_row.visible = int(_row_data.get("cash_required", 0)) > 0 and not _pending and not _is_group()
+	%BuildButton/Action.visible = _build.text.is_empty()
+	%BuildButton/Action.modulate = Color(1, 1, 1, 0.72 if _blocked else 1.0)
+	_build.accessibility_name = _build_tooltip_text()
+	_cash.add_theme_color_override("font_color", _build.get_theme_color("font_disabled_color" if _blocked else "font_color"))
+	var ambiguous := int(_row_data.get("demolition_owner", -1)) < 0
+	_demolish.disabled = ambiguous or _pending
+	var confirming := not _confirm.is_stopped()
+	_demolish.text = "确认拆除" if confirming else "−"
+	_demolish.accessibility_name = "确认拆除" if confirming else _demolish.tooltip_text
+	_build.visible = not confirming
+	_demolish.size_flags_horizontal = Control.SIZE_EXPAND_FILL if confirming else Control.SIZE_FILL
+	_demolish.add_theme_font_size_override("font_size", 14 if confirming else 20)
+	_fit_price()
+
+
+func _fit_price() -> void:
+	var add := %BuildButton/Action/Add as Control
+	if not _cash_row.visible or _build.size.x <= 0:
+		add.show()
+		return
+	var font := _cash.get_theme_font("font")
+	var width := font.get_string_size(_cash.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	var budget := _build.size.x - _cash_icon.custom_minimum_size.x - 10.0
+	add.visible = width + 19.0 <= budget
+	if add.visible:
+		budget -= 19.0
+	_cash.add_theme_font_size_override("font_size", clampi(floori(17.0 * budget / maxf(width, 1.0)), 11, 17))
 
 
 func _on_build_pressed() -> void:
-	if _pending:
+	if _pending or not _confirm.is_stopped():
 		return
-	if not _fold_action.is_empty():
-		var kind := String(_fold_action.get("kind", ""))
-		var is_toggle := kind == "toggle_rank" \
-			or (kind == "toggle_crop" and not bool(_fold_action.get("single_variant", false)))
-		if is_toggle:
-			fold_toggled.emit(_fold_action)
-			return
+	if _is_group():
+		fold_toggled.emit(_fold_action)
+		return
 	if _blocked or building_id.is_empty():
 		return
+	_confirm.stop()
 	set_pending(true)
 	build_requested.emit(StringName(building_id))
 
