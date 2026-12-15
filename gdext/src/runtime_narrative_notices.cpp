@@ -23,7 +23,7 @@ constexpr NoticeDefinition NOTICES[] = {
     {1, 3, "vegetation.succession", "植被演替"},
     {2, 3, "terrain.flip", "地形变化"},
     {3, 3, "weather.front_changed", "天气锋面变化"},
-    {6, 5, "economy.construction_settled", "营造完工"},
+    {6, 5, "economy.construction_settled", "建造完工"},
     {7, 4, "economy.trade_arrived", "贸易到货"},
     {8, 0, "economy.social_pressure", "民生压力变化"},
     {9, 6, "country.research_signal_discovered", "科研线索发现"},
@@ -138,7 +138,7 @@ void RuntimeNarrative::economy_notices(const NarrativeDay &input,
     for (const auto &row : rows) {
         switch (row.kind) {
         case Kind::CONSTRUCTION:
-            enqueue_notice(input, row.cell, 5, "economy.construction_settled", "营造回执");
+            enqueue_notice(input, row.cell, 5, "economy.construction_settled", "建造回执");
             break;
         case Kind::INFRASTRUCTURE:
             enqueue_notice(input, row.cell, 5, "economy.infrastructure_settled", "基建回执");

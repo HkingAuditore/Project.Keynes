@@ -5,38 +5,45 @@
 [node name="ConstructionEntry" type="PanelContainer"]
 theme_type_variation = &"PKDossierNote"
 
-[node name="Row" type="HBoxContainer" parent="."]
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Row" type="HBoxContainer" parent="Body"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Icon" parent="Row" instance=ExtResource("1_icon")]
+[node name="Icon" parent="Body/Row" instance=ExtResource("1_icon")]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 size_flags_vertical = 4
 
-[node name="Text" type="VBoxContainer" parent="Row"]
+[node name="Text" type="VBoxContainer" parent="Body/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_constants/separation = 0
+theme_override_constants/separation = 2
 
-[node name="Title" type="Label" parent="Row/Text"]
+[node name="Title" type="Label" parent="Body/Row/Text"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 clip_text = true
 text_overrun_behavior = 3
-text = "营造新建筑"
+text = "建造新建筑"
 theme_type_variation = &"PKDossierRowText"
 
-[node name="Hint" type="Label" parent="Row/Text"]
+[node name="Hint" type="Label" parent="Body/Row/Text"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-clip_text = true
-text_overrun_behavior = 3
+autowrap_mode = 3
 text = "按部门浏览，国库物资优先"
 theme_type_variation = &"PKDossierCaption"
 
-[node name="OpenButton" type="Button" parent="Row"]
+[node name="OpenButton" type="Button" parent="Body/Row"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(92, 36)
 layout_mode = 2
 size_flags_vertical = 4
@@ -44,3 +51,29 @@ focus_mode = 2
 mouse_default_cursor_shape = 2
 text = "选择项目"
 theme_type_variation = &"PKPrimaryButton"
+
+[node name="ActionRow" type="HBoxContainer" parent="Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TaxButton" type="Button" parent="Body/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "调营业税"
+theme_type_variation = &"PKPrimaryButton"
+
+[node name="SecondaryButton" type="Button" parent="Body/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "查看体制"
+theme_type_variation = &"PKTabButton"

@@ -123,30 +123,33 @@ func _draw() -> void:
 	if dense:
 		_draw_dense(w, h)
 		return
-	var x := 10.0
+	var narrow_card := w < 96.0
+	var pad_x := 6.0 if narrow_card else 10.0
+	var x := pad_x
 	var has_footer := not caption.is_empty() or (not is_nan(_delta) and absf(_delta) > 1e-6)
 	var dy := 0.0 if has_footer else 7.0
 	var compact_card := w < 135.0
+	var icon_sz := 20.0 if narrow_card else ICON_SIZE
 	if icon_key != &"":
-		_icon(icon_key, Rect2(Vector2(x, 7.0 + dy), Vector2(ICON_SIZE, ICON_SIZE)),
+		_icon(icon_key, Rect2(Vector2(x, (9.0 if narrow_card else 7.0) + dy), Vector2(icon_sz, icon_sz)),
 			UITokens.DOSSIER_INK_SOFT)
-		x += ICON_SIZE + 5.0
+		x += icon_sz + (3.0 if narrow_card else 5.0)
 	# 标签永远画：地块档案四格并排只有 100px 左右，原先「窄卡不画标题」的结果是
 	# 玩家只看到图标和数字，根本不知道这四格在说什么。窄卡降一档字号，仍然够放 2~3 字。
 	if not title.is_empty():
-		var title_size := 13 if compact_card else 15
-		_text(Vector2(x, 25.0 + dy), _fit_text(title, title_size, w - x - 8.0), title_size,
+		var title_size := 12 if narrow_card else (13 if compact_card else 15)
+		_text(Vector2(x, 25.0 + dy), _fit_text(title, title_size, w - x - (4.0 if narrow_card else 8.0)), title_size,
 			UITokens.DOSSIER_INK_MUTED)
 	var shown := lerpf(_from_value, _value, _blend) if _has_grown else _value
 	var value_string := _reading_text(shown)
-	var foot_size := 13 if compact_card else 15
+	var foot_size := 12 if narrow_card else (13 if compact_card else 15)
 	var spark_width := (clampf(w * 0.28, 0.0, 28.0) if compact_card else clampf(w * 0.34, 0.0, 86.0)) \
 		if _spark.size() >= 2 else 0.0
 	var value_size := 26 if w >= 170.0 else (22 if w >= 135.0 else 20)
-	var avail_value_w := w - spark_width - (14.0 if compact_card else 18.0)
+	var avail_value_w := w - spark_width - (10.0 if narrow_card else (14.0 if compact_card else 18.0))
 	if value_size > 20 and _reading_width(value_string, value_size) > avail_value_w:
 		value_size = 20
-	_draw_reading(Vector2(10.0, 57.0 + dy), value_string, value_size, _value_color(),
+	_draw_reading(Vector2(pad_x, 57.0 + dy), value_string, value_size, _value_color(),
 		avail_value_w)
 	var delta_line := caption
 	var delta_color := UITokens.DOSSIER_INK_MUTED if tone.is_empty() else _value_color()
@@ -180,7 +183,7 @@ func _draw() -> void:
 			_text(Vector2(delta_x, h - 8.0), _fit_text(delta_line_text, foot_size, delta_room),
 				foot_size, delta_color)
 	else:
-		_text(Vector2(10.0, h - 8.0), _fit_text(delta_line, foot_size, w - spark_width - 18.0),
+		_text(Vector2(pad_x, h - 8.0), _fit_text(delta_line, foot_size, w - spark_width - (pad_x + 6.0)),
 			foot_size, delta_color)
 	if spark_width > 0.0:
 		_draw_spark(Rect2(Vector2(w - spark_width - 10.0, 28.0), Vector2(spark_width, h - 40.0)))

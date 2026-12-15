@@ -9,7 +9,7 @@ const CAPABILITY_LABELS := {
 	"domestic_free_migration": "国内自由流动",
 }
 const CAPABILITY_TOOLTIPS := {
-	"treasury_construction": "可在本国领土上动用国库资源发起建筑营造。",
+	"treasury_construction": "可在本国领土上动用国库资源发起建筑建造。",
 	"domestic_free_migration": "允许本国失业人口在境内可达地块间自由迁徙，流向存在岗位空缺或人口稀疏的地区。",
 }
 const ERA_LABELS := {

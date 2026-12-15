@@ -69,12 +69,17 @@ static func _apply_colonization_action(panel, action: Dictionary) -> void:
 	var kind := String(action.get("kind", "colonize"))
 	panel._colonization_button.visible = available
 	panel._colonization_button.disabled = not available
+	panel._colonization_button.theme_type_variation = &"PKPrimaryButton"
 	panel._colonization_button.text = "迁徙" if kind == "relocate" else "开拓"
 	if available:
 		panel._colonization_button.tooltip_text = "向此地派遣家族分支迁徙" \
 			if kind == "relocate" else "派遣境内家族分支开拓这块无主地"
 	else:
 		panel._colonization_button.tooltip_text = String(action.get("reason", ""))
+
+
+static func _apply_construction_action(panel, _action: Dictionary) -> void:
+	panel.DetailWorkspaces.sync_build_dock(panel)
 
 
 
@@ -114,15 +119,20 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	# cell must choose its default, not inherit the placeholder's fallback.
 	var had_tabs: bool = not panel._model.get("tabs", []).is_empty()
 	var choose_default: bool = not had_tabs or (cell_changed and not panel.visible)
+	var construction_action: Dictionary = model.get("construction_action", {})
+	var keep_construction: bool = cell_changed and panel.building_workspace_open() \
+		and bool(construction_action.get("available", false))
 	if cell_changed:
 		panel._state.scroll_by_tab.clear()
 		panel._state.list_scroll_by_tab.clear()
 		panel._pending_tax.clear()
 		panel._draft_tax.clear()
 		panel._state.deferred_object_detail_payload.clear()
+		panel._state.return_to_construction_after_detail = false
 		panel._section_collapsed.clear()
 		panel._kpi_values.clear()
-		panel.close_detail(false)
+		if not keep_construction:
+			panel.close_detail(false)
 		panel._state.construction_model = {}
 		panel._cell_index = new_cell_index
 		if panel._scroll != null:
@@ -131,12 +141,14 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 			panel._list_scroll.scroll_vertical = 0
 	panel._model = model
 	if panel._model.is_empty():
+		_apply_construction_action(panel, {})
 		panel._publish_population_discontent({})
 		return
 	panel._apply_header(panel._model.get("header", {}), false)
 	if cell_changed and panel.visible and panel.is_inside_tree():
 		UIAnimation.crossfade(panel._state.titles_box, UITokens.ANIM_FAST)
 	panel._apply_colonization_action(panel._model.get("colonization_action", {}))
+	_apply_construction_action(panel, panel._model.get("construction_action", {}))
 	panel._apply_kpis(panel._model.get("kpis", []), not cell_changed)
 	var tabs: Array = panel._model.get("tabs", [])
 	var preferred_tab := String(panel._model.get("default_tab", ""))
@@ -158,6 +170,8 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 		panel._request_tab_data_if_missing(panel._current_tab)
 	panel._render_content(false)
 	panel._mobile_stack.on_model_applied(panel, cell_changed)
+	if keep_construction:
+		panel.DetailWorkspaces.refresh_building_workspace_for_new_cell(panel)
 	if cell_changed:
 		panel._animate_content_in()
 
@@ -174,6 +188,12 @@ static func apply_live_patch(panel, patch: Dictionary) -> void:
 		var kpis: Array = patch.get("kpis", [])
 		panel._model["kpis"] = kpis.duplicate()
 		panel._apply_kpis(kpis, true)
+	if patch.has("construction_action"):
+		var action: Dictionary = patch.get("construction_action", {})
+		panel._model["construction_action"] = action
+		_apply_construction_action(panel, action)
+		if not bool(action.get("available", false)) and panel.building_workspace_open():
+			panel.close_detail(false)
 	var patch_tab := String(patch.get("tab_id", ""))
 	if not patch.has("category"):
 		return
@@ -248,7 +268,8 @@ static func _on_tab_selected(panel, tab_id: String) -> void:
 		panel._state.scroll_by_tab[panel._current_tab] = panel._scroll.scroll_vertical
 	if panel._list_scroll != null:
 		panel._state.list_scroll_by_tab[panel._current_tab] = panel._list_scroll.scroll_vertical
-	panel.close_detail()
+	if not panel.building_workspace_open():
+		panel.close_detail()
 	panel._current_tab = tab_id
 	var default_tab := String(panel._model.get("default_tab", ""))
 	if default_tab == "overview" or default_tab == "population":
@@ -288,6 +309,11 @@ static func reset_for_world(panel) -> void:
 	panel._state.economy_focus_row = ""
 	panel._state.economy_focus_kind = ""
 	panel._state.economy_focus_open = false
+	panel._state.last_construction_sector = ""
+	panel._state.last_construction_sort = "recommended"
+	panel._state.last_construction_search = ""
+	panel._state.return_to_construction_after_detail = false
+	_apply_construction_action(panel, {})
 	panel._pending_tax.clear()
 	panel._draft_tax.clear()
 	panel.close_detail(false)
@@ -347,7 +373,8 @@ static func _render_content(panel, reset_scroll: bool) -> void:
 
 
 static func _open_economy_segment(panel) -> void:
-	panel.close_detail(false)
+	if not panel.building_workspace_open():
+		panel.close_detail(false)
 	if panel._current_tab != "economy":
 		if panel._has_tab(panel._model.get("tabs", []), "economy"):
 			_on_tab_selected(panel, "economy")

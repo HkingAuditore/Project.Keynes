@@ -297,6 +297,10 @@ func _bind_ui() -> void:
 		)
 	if _right_panel.has_signal("open_country_district_tax_requested"):
 		_right_panel.open_country_district_tax_requested.connect(open_country_district_tax)
+	if _right_panel.has_signal("open_country_business_tax_requested"):
+		_right_panel.open_country_business_tax_requested.connect(open_country_business_tax)
+	if _right_panel.has_signal("open_country_regime_requested"):
+		_right_panel.open_country_regime_requested.connect(open_country_regime)
 	if _right_panel.has_signal("open_country_district_politics_requested"):
 		_right_panel.open_country_district_politics_requested.connect(open_country_district_politics)
 	if _right_panel.has_signal("open_country_district_boundary_requested"):
@@ -730,14 +734,11 @@ func _reopen_family_branch_dossier(request: Dictionary, resume_page: String) -> 
 func show_family_founding_offer(offer: Dictionary) -> void:
 	_era_component.show_family_founding_offer(self, offer)
 
-
 func show_family_founding_error(message: String) -> void:
 	_era_component.show_family_founding_error(self, message)
 
-
 func close_family_founding_offer() -> void:
 	_era_component.close_family_founding_offer(self)
-
 
 func is_family_founding_modal_open() -> bool:
 	return _era_component.is_family_founding_modal_open(self)

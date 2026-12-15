@@ -161,7 +161,7 @@ func _blocked_model() -> Dictionary:
 func _empty_model() -> Dictionary:
 	var model := _model("agriculture", [], 0, 0)
 	model["available"] = false
-	model["message"] = "只能在本国领土内营造。"
+	model["message"] = "只能在本国领土内建造。"
 	model["sectors"] = []
 	model["kpis"] = []
 	return model
@@ -214,6 +214,10 @@ func _row(building_id: String, display_name: String, eligible: bool, cash: int,
 		"cash_required": cash,
 		"cash_text": "%.2f" % (float(cash) / 10000.0),
 		"market_used": market_used,
+		"existing_count": 2 if building_id == "hunting" else (1 if eligible else 0),
+		"pending_count": 1 if building_id == "hunting" else 0,
+		"output_market_hint": "产野味 +24%" if building_id == "hunting" else ("产木材 +18%" if eligible else ""),
+		"output_market_tone": "good" if eligible else "",
 		"days": 3,
 		"tooltip": "%s\n合计需现金 %.2f\n岗位：业主 工匠 ×1 · 雇员 工人 ×3\n投入：亚麻 / 棉花 0.5/日、燃料 0.25/日\n产出：布料 0.25/日%s" % [
 			display_name, float(cash) / 10000.0,
@@ -283,7 +287,7 @@ func _model(sector: String, rows: Array, total: int, offset: int) -> Dictionary:
 		sectors.append({
 			"id": ids[index], "label": labels[index],
 			"icon": icons[index], "count": counts[index],
-			"question": "%s · %d 项可营造" % [labels[index], counts[index]],
+			"question": "%s · %d 项可建造" % [labels[index], counts[index]],
 			"selected": ids[index] == sector,
 		})
 	return {
@@ -291,7 +295,7 @@ func _model(sector: String, rows: Array, total: int, offset: int) -> Dictionary:
 		"cell": 12, "sector": sector, "search": "", "sort": "recommended",
 		"offset": offset, "limit": 16,
 		"total": total, "sector_total": total,
-		"header": {"kicker": "营造目录", "title": "新建建筑",
+		"header": {"kicker": "建造目录", "title": "新建建筑",
 			"subtitle": "低地 · 平原 · 国库出资，缺料市购"},
 		"sectors": sectors,
 		"sorts": _sorts("recommended"),

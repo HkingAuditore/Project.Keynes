@@ -586,3 +586,29 @@ static func apply_country_commit(host, report: Dictionary) -> void:
 
 ## economy_chapter 非空时直接落到经济卷宗的指定章节（总览 / 阶层民生），
 ## 顶栏纸签点击走这条路；其它调用方保持原来的「记住上次章节」行为。
+
+
+static func toggle_selected_cell_construction(host) -> bool:
+	if host == null or host._right_panel == null or not host._right_panel.visible \
+			or host._selected_cell == null:
+		return false
+	if host._country_panel != null and host._country_panel.is_panel_open():
+		return false
+	if host._pause_menu != null and host._pause_menu.visible:
+		return false
+	if host._colonization_panel != null and host._colonization_panel.visible:
+		return false
+	if host._gm_console != null and host._gm_console.is_panel_open():
+		return false
+	if host.is_peace_window_open() or host.is_era_reward_modal_open() \
+			or host.is_family_founding_modal_open() or host.is_narrative_event_modal_open() \
+			or host.is_era_panel_open() or host.is_era_ceremony_playing():
+		return false
+	if host._right_panel.toggle_building_workspace():
+		host.call_deferred("_layout_right_panel")
+		return true
+	var action: Dictionary = host._right_panel._model.get("construction_action", {})
+	if bool(action.get("player_owned", false)) and not bool(action.get("regime_allowed", false)):
+		host.show_transient_message("当前体制不开放国库民用建造，国防设施请前往军事页。")
+		return true
+	return false

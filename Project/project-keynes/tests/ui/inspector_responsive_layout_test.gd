@@ -384,7 +384,7 @@ func _check_list_wing_scene(failures: PackedStringArray) -> void:
 			},
 			"buildings": {
 				"metrics": [{"id": "building_total", "title": "建筑总数", "value": "2 栋"}],
-				"construction_entry": {"title": "营造新建筑", "available": true},
+				"construction_entry": {"title": "建造新建筑", "available": true},
 				"building_rows": [
 					{"id": "b_1", "name": "农田", "count": "2", "owner": "业主 · 农民",
 						"status": "正常", "profit": "+5", "visible": true},

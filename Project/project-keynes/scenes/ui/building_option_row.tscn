@@ -7,7 +7,7 @@
 [ext_resource type="Script" path="res://scripts/ui/components/building/building_quantity_list.gd" id="4_quantity"]
 
 [node name="BuildingOptionRow" type="PanelContainer"]
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 44)
 size_flags_horizontal = 3
 theme_type_variation = &"PKPaperCard"
 script = ExtResource("3_script")
@@ -15,20 +15,20 @@ script = ExtResource("3_script")
 [node name="Row" type="VBoxContainer" parent="."]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 3
 
 [node name="Info" type="VBoxContainer" parent="Row"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 1
 
 [node name="Summary" type="HBoxContainer" parent="Row/Info"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 5
 
 [node name="Icon" parent="Row/Info/Summary" instance=ExtResource("1_icon")]
-custom_minimum_size = Vector2(32, 32)
+custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 size_flags_vertical = 4
 
@@ -40,6 +40,14 @@ mouse_filter = 2
 clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierRowText"
+
+[node name="OwnedBadge" type="Label" parent="Row/Info/Summary"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"PKDossierMuted"
 
 [node name="CashRow" type="HBoxContainer" parent="Row/Info/Summary"]
 layout_mode = 2
@@ -57,12 +65,12 @@ theme_type_variation = &"PKDossierBody"
 
 [node name="BuildButton" type="Button" parent="Row/Info/Summary"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(78, 44)
+custom_minimum_size = Vector2(60, 34)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 2
 mouse_default_cursor_shape = 2
-text = "营造"
+text = "建造"
 theme_type_variation = &"PKPrimaryButton"
 
 [node name="Meta" type="Label" parent="Row/Info"]

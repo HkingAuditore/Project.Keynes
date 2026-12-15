@@ -145,9 +145,22 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 			and bool((occupied.get(role_id, {}) as Dictionary).get(tier, false)):
 		reason = "该档已建成"
 	elif bool(cost.get("blocked", false)):
-		reason = String(cost.get("reason_text", "暂不可营造"))
+		reason = String(cost.get("reason_text", "暂不可建造"))
 	else:
 		eligible = true
+	var existing_count := 0
+	if role_id == "barracks":
+		var b_tiers = snapshot.get("barracks_tiers", null)
+		if b_tiers is PackedInt32Array and tier >= 0 and tier < (b_tiers as PackedInt32Array).size():
+			existing_count = int((b_tiers as PackedInt32Array)[tier])
+	elif bool((occupied.get(role_id, {}) as Dictionary).get(tier, false)):
+		existing_count = 1
+	var pending_count := 0
+	var c_built = snapshot.get("construction_buildings", null)
+	if c_built is PackedInt32Array:
+		for b_idx in (c_built as PackedInt32Array):
+			if int(b_idx) == index:
+				pending_count += 1
 	var cash_required = int(cost.get("cash_required", 0))
 	var tooltip_lines = PackedStringArray()
 	tooltip_lines.append(name)
@@ -194,6 +207,8 @@ static func _construction_military_row(host, facade, index: int, row: Dictionary
 		"cash_required": cash_required,
 		"cash_text": h._money_text(cash_required) if cash_required > 0 else "",
 		"market_used": 0,
+		"existing_count": existing_count,
+		"pending_count": pending_count,
 		"material_status": host._Construction_delegate._construction_material_status_rows(host,
 			cost.get("materials", []), market_stock),
 		"cash_blocked": String(cost.get("reason_code", ""))
@@ -242,7 +257,7 @@ static func _construction_military_page(host, model: Dictionary, rows: Array,
 	var h = host
 	if rows.size() == 1 and bool((rows[0] as Dictionary).get("_data_pending", false)):
 		model["data_pending"] = true
-		model["message"] = "正在读取营造报价…"
+		model["message"] = "正在读取建造报价…"
 		return model
 	var sorted_rows = rows.duplicate()
 	sorted_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:

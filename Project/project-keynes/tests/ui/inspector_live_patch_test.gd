@@ -677,11 +677,11 @@ func _building_workspace_model() -> Dictionary:
 		"cell": 12, "sector": "manufacturing", "search": "", "sort": "recommended",
 		"offset": 0, "limit": 16,
 		"total": rows.size(), "sector_total": rows.size(),
-		"header": {"kicker": "营造目录", "title": "新建建筑",
+		"header": {"kicker": "建造目录", "title": "新建建筑",
 			"subtitle": "低地 · 平原 · 国库出资，缺料市购"},
 		"sectors": [
 			{"id": "manufacturing", "label": "制造", "count": 2,
-				"icon": "economy.building.factory", "question": "制造 · 2 项可营造",
+				"icon": "economy.building.factory", "question": "制造 · 2 项可建造",
 				"selected": true},
 		],
 		"sorts": [
@@ -855,7 +855,7 @@ func _building_category(step: float) -> Dictionary:
 		"construction_entry": {
 			"available": true,
 			"message": "",
-			"title": "营造新建筑",
+			"title": "建造新建筑",
 			"hint": "目录 12 项 · 按部门浏览，国库物资优先",
 			"count": 12,
 		},

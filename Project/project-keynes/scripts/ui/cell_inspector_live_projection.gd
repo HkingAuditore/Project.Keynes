@@ -58,6 +58,8 @@ static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 			population_summary, country_summary, idx),
 		"colonization_action": owner._colonization_action(
 			idx, intel_visible, passable_land, is_water, country_summary),
+		"construction_action": _construction_action(
+			owner, idx, intel_visible, is_water, country_summary),
 		"tabs": tabs,
 		"categories": categories,
 	}
@@ -233,10 +235,11 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 	]
 	return {
 		"tab_id": tab_id,
-		"selection_context": "%d/%d/%d" % [
+		"selection_context": "%d/%d/%d/%d" % [
 			fog,
 			1 if bool(country_summary.get("owned", false)) else 0,
 			int(country_summary.get("country_handle", -1)),
+			1 if (intel_visible and owner._country_allows_treasury_construction(country_summary)) else 0,
 		],
 		"tabs_signature": _tabs_signature(owner, cell, idx, intel_visible, population_summary),
 		"common_hash": hash(common_state),
@@ -329,11 +332,30 @@ static func build_live_patch(owner: CellInspectorViewModel,
 			population_summary, intel_visible, owner._has_river(cell, idx)),
 		"kpis": owner._kpis(intel_visible, temp, moist, habitability, is_water,
 			population_summary, country_summary, idx),
+		"construction_action": _construction_action(
+			owner, idx, intel_visible, is_water, country_summary),
 		"tab_id": tab_id,
 	}
 	if include_category:
 		patch["category"] = category
 	return patch
+
+
+static func _construction_action(owner: CellInspectorViewModel, cell_idx: int,
+		intel_visible: bool, is_water: bool, country_summary: Dictionary) -> Dictionary:
+	var owned := bool(country_summary.get("owned", false))
+	var player_handle := int(owner._player_country_handle())
+	var player_owned := owned and player_handle > 0 \
+		and int(country_summary.get("country_handle", 0)) == player_handle
+	var regime_allowed := player_owned \
+		and owner._country_allows_treasury_construction(country_summary)
+	var available := intel_visible and not is_water and regime_allowed
+	return {
+		"available": available,
+		"player_owned": intel_visible and not is_water and player_owned,
+		"regime_allowed": regime_allowed,
+		"target_cell": cell_idx,
+	}
 
 
 

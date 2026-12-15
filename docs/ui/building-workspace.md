@@ -1,18 +1,21 @@
-# 营造窗口（右栏建筑页 → 外附营造目录）
+# 建造窗口（地块左侧书签页耳直达 → 紧凑双栏建造目录）
 
-在地块档案的「建筑」页签里点「选择项目」，右侧档案面板会变宽并展开一张**营造目录**：
-按产业部门浏览本格可以营造的建筑、每一项的建造成本，以及「现在能不能建」。
+在拥有国库建造权（`treasury_construction`）的政体下，选中本国领土后，地块档案左下边缘会自然伸出一枚与档案宣纸/铜边一体相连的**书签页耳钮「建造」**（`BuildDock`，图标 `hud.action.build`，桌面另配快捷键 **`B`**；悬停/展开时微微向左抽出，展开态切换为深胭脂红书签色）。
+点击即可在右栏左侧展开一张紧凑的**建造目录**（双栏总宽 `736–788px`，右栏收窄至 `340px`，最大化保留左侧地图视野）：
+按产业部门浏览本格可以建造的建筑、每一项的建造成本、本地已有/在建座数、主产出本地物价偏离，以及「现在能不能建」。
 
-它是外挂在土地档案上的窗口，与对象详情、家族档案、军务档案共用同一个
+有国库建造权时，「经济 → 建筑」分段内**不再保留**旧式「建造新建筑 → 选择项目」重复入口纸笺。
+无国库建造权政体（如地方议会、古典自由主义）下，左侧「建造」书签自动隐去不留灰死按钮；
+「经济 → 建筑」分段中则显示「民间自主建造」体制引导卡（一键跳营业税与体制页），国防官营建筑仍由地块「军事」页签建造。
+
+它是外挂在地块档案上的窗口，与对象详情、家族档案、军务档案共用同一个
 `InspectorPanel`（`UIRoot/PanelLayer/RightPanel`），因此共享页头语法、
-加宽分栏、开合动效与 ESC 关闭。
+双栏对照、开合动效与 ESC 关闭。
 
 ```
-建筑页签（地块档案）
-  → 底部纸笺「营造新建筑」（CellInspectorViewModel.build_construction_entry）
-     └ 只报目录规模，不报价
-  → 点「选择项目」：InspectorPanel._open_building_workspace()
-     → 发出 construction_page_requested(sector="", search="", sort="recommended", offset=0)
+本国地块档案左侧「建造」书签页耳（BuildDock） / 快捷键 B
+  → InspectorPanel.toggle_building_workspace()
+     → 发出 construction_page_requested(sector, search, sort, offset=0)
      → GameUIManager._on_construction_page_requested()
      → CellInspectorViewModel.build_construction_model(cell, sector, search, sort, offset)
         ├ 建筑快照（同格同日 memo）
@@ -20,9 +23,10 @@
         ├ EconomyFacade.construction_candidates(...)    部门 + 科技 + 搜索过滤（不分页）
         ├ EconomyFacade.construction_quotes(...)        整部门一次报价（国库/市场/现金）
         ├ 排序（可建优先 → 推荐/造价/最新）→ 切一页
-        └ EconomyFacade.market_cell_snapshot()          本地现货（估算毛利与现货提示）
+        ├ EconomyFacade.market_cell_snapshot()          本地现货、短缺与价格偏离
+        └ ConstructionContext                           行内已有/在建数、主产出物价信号与悬停市价/人力补注
      → BuildingWorkspace.set_model(model)
-  → 点行内「营造」：construction_requested → PlayerController.request_command("construction.build")
+  → 点行内「建造」：construction_requested → PlayerController.request_command("construction.build")
      → 次日结算 → construction_command_settled → 强制刷新窗口
 ```
 
@@ -30,42 +34,43 @@
 
 | 事件 | 结果 |
 | --- | --- |
-| 点入口纸笺「选择项目」 | 面板变宽到 `min(1040, max(860, 视口×0.62))`，显示营造目录；首次打开由 VM 选默认部门（第一个有可选项目的部门） |
+| 点左侧「建造」书签页耳 / 按 `B` | 面板调整到紧凑双栏宽 `clamp(视口×0.50, 736, 788)`（右栏档案收窄至 `340px`），显示建造目录；首次打开由 VM 选默认部门，后续沿用上次部门与排序 |
+| 建造目录打开时切换右栏页签 / 经济分段 | **不关闭建造目录**；宽屏下右栏列表自动收进右栏正文列，玩家可一边查阅总览图表、自然资源、人口、市场物价与已有建筑，一边在左栏下单建造；关闭建造目录后自动恢复宽屏左翼列表 |
+| 建造目录打开时点右栏对象行 → 关闭对象详情 | 打开对象详情后按 `×` / `ESC` 关闭时自动恢复建造目录 |
+| 换选中地块 | 切到另一块**本国可建格**时保持建造目录打开，沿用当前部门/排序/搜索词并即时重算新地块报价；切到非本国/水域/无权格时自动收起并隐藏左下「建造」钮 |
+| 政体切换失去国库建造权 | `live_patch_revision` 触发刷新，左下「建造」图标自动隐藏，已打开的建造目录立即关闭 |
 | 点部门索引签 | 换部门并从第 1 页重取；滚动回顶 |
 | 点排序签（推荐 / 造价 / 最新） | 换排序档并从第 1 页重取；再点当前档不重取 |
 | 点「上一页 / 下一页」 | `offset ± 16`；越界时 VM 回落到第 1 页 |
 | 搜索框回车 | 在当前部门内按名称/稳定 id 过滤；搜索词非空时搜索行常驻 |
-| 点行内「营造」 | 立即提交 `construction.build`；该行进入「营造中…」1.2 s（防手抖重复下单，不阻止当天连排两座） |
+| 点行内「建造」 | 立即提交 `construction.build`；该行进入「建造中…」1.2 s（防手抖重复下单，不阻止当天连排两座） |
 | 命令被立即拒绝 | 反馈纸笺转朱红，清掉 pending |
 | 次日结算 | 结算回执到达后强制重取同一页；未结算时按 1 s 墙钟节流重取 |
-| × / ESC | 关闭详情；有地块档案则回到目录列，没有则面板整体收起 |
-| 换选中地块 | 清掉上一格的目录模型；再打开时重新解析默认部门 |
+| × / ESC / 再按 `B` / 再点左下图标 | 关闭详情；桌面回到地块档案，移动端从 L1 直开时返回直达 L1 |
 
 ## 2. 页面骨架（`scenes/ui/building_workspace.tscn`）
 
 ```
 BuildingWorkspace (Control)
-└ Margin (10/8/6/10)
-  └ Body (VBox, sep 8)
-    ├ TitleRow: HeaderIcon(剪纸徽记) + Kicker/Title/Subtitle + CloseButton
+└ Margin (8/6/6/8)
+  └ Body (VBox, sep 6)
+    ├ TitleRow: HeaderIcon(28px 剪纸徽记) + Kicker/Title(24px)/Subtitle + CloseButton
     ├ RuleTop  (2px 朱红细线)
     ├ SectorNav (DossierChapterNav)          部门索引签
     ├ SortRow (PKDossierChip ×3)             排序签：推荐 / 造价 / 最新
     ├ FilterRow (LineEdit + 计数)            仅 total > limit 或搜索词非空
     ├ ListArea (VBox)
-    │   ├ Scroll → Rows (VBox)               运行时实例化 building_option_row.tscn
+    │   ├ Scroll → Rows (VBox, sep 4)        运行时实例化紧凑版 building_option_row.tscn
     │   └ EmptyNote (PKDossierNote)          空/不可用时的纸笺
     ├ Footer (上一页 / 页码 / 下一页)         仅 total > limit
     └ StatusNote (PKDossierNote)             命令回执与刷新提示，空则隐藏
 ```
 
-页头文案：`营造目录` / `新建建筑` / `{地貌} · {地形} · 国库出资，缺料市购`。
+页头文案：`建造目录` / `新建建筑` / `{地貌} · {地形} · 国库出资，缺料市购`。
 
-**这里没有 KPI 带。** 曾经有过「可营造 / 国库资金 / 现金支出 / 市场采购」四格，已删除：
-前三格把整页 16 行加起来（一个玩家永远同时建不完的假设值），国库余额顶栏本来就有；
-一格「市场采购」只是同页里需要外购的行数。玩家的决定是「这一座建不建」，
-答案已经在行里（成本 + 按钮可用性 + 短因由 + hover 拆解），所以页面只留
-部门签、排序签、行与翻页。
+**这里不设顶部 KPI 带或冗余速览条。** 失业人数、资源储量与已建总数已在相邻右栏的 KPI 与各页签直接可读，
+建造目录只保留每个建筑条目自身的决策信息（已有/在建座数 `×N`、主产出本地物价信号、建材/现金与悬停配方拆解），
+避免重复占位并把更多空间留给左侧地图与建筑列表。
 
 ## 3. 排序
 
@@ -88,9 +93,10 @@ BuildingOptionRow (PanelContainer, PKPaperCard)
 └ Row: Icon(剪纸徽记) + Info(Name / Meta) + Cash(金币+数字) + BuildButton(PKPrimaryButton)
 ```
 
-- **按钮即可用性**：可建 = 深胭脂纸钮 +「营造」；不可建 = 浅纸 + 弱墨字且禁用。
+- **按钮即可用性**：可建 = 深胭脂纸钮 +「建造」；不可建 = 浅纸 + 弱墨字且禁用。
   这是「能不能建」的唯一视觉表达，行本身不可点（避免手滑花掉国库）。
-- **Meta 单行**：可建写建材（`木材 2.4 · 石料 1.2`，超过 3 组写「等 N 项」）；
+- **已有/在建徽标（`%OwnedBadge`）**：名称右侧显示本格已有与在建座数（`×2`、`建1`、`×2·建1`），均为 0 时隐藏。
+- **Meta 单行**：可建时优先显示主产出本地物价/短缺信号（如 `产木材 +28%`）与建材；
   不可建时**先说因由**（`缺建材 · 木材 2.4 …`）并转朱红。
 - **现金列**：`cash_required > 0` 时显示，为 0 时整列隐藏。
 - **hover 详情**（行 tooltip，先答「提供什么岗位、吃什么、产什么」，再答成本与卡点）：
@@ -132,13 +138,13 @@ BuildingOptionRow (PanelContainer, PKPaperCard)
 | `header` | `{kicker, title, subtitle}` |
 | `sectors` | `[{id,label,icon,count,question,selected}]`（count=0 的部门不出现） |
 | `sorts` | `[{id,label,tooltip,selected}]`，固定三档 |
-| `items` | 当前页行数据（见第四节；`building_id/name/icon/eligible/reason_text/materials_text/cash_text/tooltip`…） |
+| `items` | 当前页行数据（含 `existing_count / pending_count / output_market_hint / output_market_tone / preview` 等） |
 | `query` | `{sector,search,sort,offset}`，窗口据此重发同一页 |
 
-模型里**没有 `kpis`**：窗口不显示任何聚合读数（见第二节）。
+模型里**没有 `kpis`**：窗口不显示跨行聚合读数（见第二节）。
 
 目录口径：**科技可用 + 非官营**。官营建筑（`building_kinds == 3`：兵营 / 城防 / 军校）
-不进民用部门，改由营造目录末尾的**第 6 个部门「军事」**列出，条目来自
+不进民用部门，改由建造目录末尾的**第 6 个部门「军事」**列出，条目来自
 `MilitaryCatalog.state_buildings`，命令走军事运行时的 `state.build`。部门取
 `building_economic_sectors`（`agriculture / extractive / manufacturing / energy /
 knowledge / military`，见 `EconomyCatalog.BUILDING_SECTOR_IDS`，顺序即编译列索引，
@@ -148,7 +154,7 @@ knowledge / military`，见 `EconomyCatalog.BUILDING_SECTOR_IDS`，顺序即编�
 科技未解锁的条目在目录层就被 `building_technology_available` 过滤（原生侧它就是完整的
 `building_available`：直接科技标签 + 必需科技标签 + 依赖闭包），VM 再按报价的
 `construction_technology_locked` 兜底剔除一次。军事部门同理：按每行
-`unlock_tech_id` 与玩家已掌握科技比对，未解锁的档位**不进列表**，部门计数与营造入口
+`unlock_tech_id` 与玩家已掌握科技比对，未解锁的档位**不进列表**，部门计数与建造入口
 的「目录 N 项」也按过滤后的数量算；科技快照不可读时保留「宁可见不误藏」的兜底，
 命令层再拦一次。
 
@@ -192,6 +198,7 @@ UI 不重算这些规则，只做展示、排序与细分因由。报价对象�
 
 ```text
 godot --headless --path Project/project-keynes -s res://tests/ui/building_workspace_test.gd
+godot --headless --path Project/project-keynes -s res://tests/ui/construction_entry_flow_test.gd
 godot --headless --path Project/project-keynes -s res://tests/ui/inspector_live_patch_test.gd
 godot --headless --path Project/project-keynes -s res://tests/ui/ui_scene_structure_test.gd
 godot --headless --path Project/project-keynes -s res://tests/economy/treasury_construction_runtime_test.gd
@@ -200,7 +207,7 @@ godot --path Project/project-keynes --resolution 1920x1080 \
 ```
 
 端到端回归（新开局走真实 `begin_new_game`，一次覆盖部门签去重、军事科技过滤、
-枯枝采集营地的原生报价与营造命令；探针会往目录里注入一行已解锁 + 一行未解锁，
+枯枝采集营地的原生报价与建造命令；探针会往目录里注入一行已解锁 + 一行未解锁，
 因为开局军事科技全锁，真实目录里两项都进不了列表）：
 
 ```text
@@ -213,4 +220,4 @@ PK_CONSTRUCTION_PROBE=1 <godot_console> --headless --path Project/project-keynes
 `DEADWOOD eligible=1 code=ok` 与 `DIRECT ... "ok": true`（枯枝营地可建并成功排队）。
 
 截图输出在 `res://tmp/building_workspace_qa/`（424 / 604 / 1236 三种页宽 ×
-可营造 / 被拒 / 空目录）。
+可建造 / 被拒 / 空目录）。

@@ -5,17 +5,12 @@ const InspectorPanelState = preload("res://scripts/ui/components/inspector_panel
 var _state := InspectorPanelState.new()
 
 const DetailWorkspaces = preload("res://scripts/ui/components/inspector_details.gd")
-
 const TaxPanel = preload("res://scripts/ui/components/inspector_tax.gd")
-
 const CategoryContent = preload("res://scripts/ui/components/inspector_categories.gd")
-
 const LivePresentation = preload("res://scripts/ui/components/inspector_live_presentation.gd")
 const SettlementRename = preload("res://scenes/ui/settlement_rename.tscn")
-
 const SceneBindings = preload("res://scripts/ui/components/inspector_scene_bindings.gd")
 const InspectorTaxDrafts = preload("res://scripts/ui/components/inspector_tax_drafts.gd")
-
 const InspectorStructure = preload("res://scripts/ui/components/inspector_structure.gd")
 const InspectorCategoryPatch = preload("res://scripts/ui/components/inspector_category_patch.gd")
 const InspectorMobileStack = preload("res://scripts/ui/components/inspector_mobile_stack.gd")
@@ -78,6 +73,8 @@ signal admin_district_add_requested(center_cell: int)
 signal admin_district_remove_requested(district_id: int, center_cell: int)
 signal admin_district_preview_requested(center_cell: int, active: bool)
 signal open_country_district_tax_requested(district_id: int)
+signal open_country_business_tax_requested(district_id: int)
+signal open_country_regime_requested()
 signal open_country_district_politics_requested(district_id: int)
 signal open_country_district_boundary_requested(district_id: int)
 signal portrait_sheet_drag_delta(dy: float)
@@ -133,6 +130,7 @@ var _pinned_cells := {}
 var _kpi_values: Dictionary = {}
 var _player_controller = null
 var _settlement_rename: VBoxContainer
+var _build_button: Button
 var _colonization_button: Button
 var _tax_context: Dictionary = {}
 ## 页尾税务节所属地块：给「全部」分组轴查国家税快照用。
@@ -166,6 +164,12 @@ func _ready() -> void:
 			close_detail()
 		else:
 			close_requested.emit())
+	if _build_button != null:
+		_build_button.pressed.connect(func() -> void: DetailWorkspaces.toggle_building_workspace(self))
+		_build_button.mouse_entered.connect(func() -> void: DetailWorkspaces.sync_build_dock(self, true))
+		_build_button.mouse_exited.connect(func() -> void: DetailWorkspaces.sync_build_dock(self, false))
+	item_rect_changed.connect(func() -> void: DetailWorkspaces.sync_build_dock(self))
+	visibility_changed.connect(func() -> void: DetailWorkspaces.sync_build_dock(self))
 	_colonization_button.pressed.connect(func() -> void:
 		colonization_requested.emit(_model.get("colonization_action", {})))
 	_clear_tax_confirmation.confirmed.connect(_on_category_tax_reset_confirmed)
@@ -200,7 +204,7 @@ func _ready() -> void:
 	_construction_workspace.closed.connect(func() -> void: close_detail())
 	_construction_workspace.page_requested.connect(
 		func(sector: String, search: String, sort: String, offset: int) -> void:
-			construction_page_requested.emit(sector, search, sort, offset))
+			DetailWorkspaces.on_construction_page_requested(self, sector, search, sort, offset))
 	_construction_workspace.build_requested.connect(
 		func(request: Dictionary) -> void: construction_requested.emit(request))
 	_construction_workspace.fold_action_requested.connect(
@@ -731,52 +735,36 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _build_construction_entry(host: Control, entry_data: Dictionary) -> void:
 	DetailWorkspaces._build_construction_entry(self, host, entry_data)
-
-
 func _open_building_workspace() -> void:
 	DetailWorkspaces._open_building_workspace(self)
-
-
+func toggle_building_workspace() -> bool:
+	return DetailWorkspaces.toggle_building_workspace(self)
+func build_dock_left_edge() -> float:
+	return DetailWorkspaces.build_dock_left_edge(self)
+func build_dock_reserved_width() -> float:
+	return DetailWorkspaces.build_dock_reserved_width(self)
+func set_build_dock_bottom_clearance(clearance: float) -> void:
+	DetailWorkspaces.set_build_dock_bottom_clearance(self, clearance)
 func _show_detail_shell() -> void:
 	DetailWorkspaces._show_detail_shell(self)
-
-
 func _on_detail_closed() -> void:
 	DetailWorkspaces._on_detail_closed(self)
-
-
 func _set_family_chrome(active: bool) -> void:
 	DetailWorkspaces._set_family_chrome(self, active)
-
-
 func _sync_split_layout() -> void:
 	DetailWorkspaces._sync_split_layout(self)
-
-
 func _open_economy_segment() -> void:
 	LivePresentation._open_economy_segment(self)
-
-
 func _on_tab_selected(tab_id: String) -> void:
 	LivePresentation._on_tab_selected(self, tab_id)
-
-
 func _restore_tab_scroll(tab_id: String) -> void:
 	LivePresentation._restore_tab_scroll(self, tab_id)
-
-
 func _request_tab_data_if_missing(tab_id: String) -> void:
 	LivePresentation._request_tab_data_if_missing(self, tab_id)
-
-
 func _category_structure(data: Dictionary) -> String:
 	return LivePresentation._category_structure(self, data)
-
-
 func _tabs_signature(tabs: Array) -> String:
 	return LivePresentation._tabs_signature(self, tabs)
-
-
 func _has_tab(tabs: Array, tab_id: String) -> bool:
 	return LivePresentation._has_tab(self, tabs, tab_id)
 

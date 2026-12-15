@@ -172,8 +172,8 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(92, 34)
 layout_mode = 2
 focus_mode = 2
-text = "选址营造"
-tooltip_text = "检索可建地块并在地图高亮；再次点击确认国库出资营造"
+text = "选址建造"
+tooltip_text = "检索可建地块并在地图高亮；再次点击确认国库出资建造"
 theme_type_variation = &"PKPrimaryButton"
 
 [node name="InlineFeedback" type="Label" parent="Detail/DetailRoot"]

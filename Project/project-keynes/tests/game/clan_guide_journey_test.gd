@@ -18,10 +18,10 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 		await process_frame
 	await capture("guide-invitation")
 	book.page.get_child(-1).get_child(1).pressed.emit()
-	check(guide.mode == "off" and book.bookmark.visible, "free play leaves a bookmark")
+	check(guide.mode == "off" and not book.card.visible and not book.bookmark.visible, "free play hides card and bookmark")
 	for id in ["politics", "military", "diplomacy"]:
 		check(not player.panel_access.lock_reason(id).is_empty(), "free play preserves lock " + id)
-	book.bookmark.pressed.emit()
+	book._set_mode("welcome")
 	book.page.get_child(-1).get_child(0).pressed.emit()
 	var marker = game._decision_markers._family_marker
 	while not marker.shown and Time.get_ticks_msec() < deadline:
@@ -125,13 +125,14 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	await book._locate()
 	book._acknowledge()
 	check(guide.completed.has("politics"), "politics learned")
-	book.page.get_child(2).pressed.emit()
-	check(guide.mode == "finished" and book.bookmark.visible, "finish and keep bookmark")
-	book.bookmark.pressed.emit()
+	book.page.get_child(3).pressed.emit()
 	check(book.browsing and book.card.visible, "reopen chapter index")
 	await capture("guide-index")
 	book._read("build")
 	check(book.lesson.id == "build" and guide.current().is_empty(), "review does not restart progress")
+	book._read("")
+	book.page.get_child(2).pressed.emit()
+	check(guide.mode == "finished" and not book.card.visible and not book.bookmark.visible, "finish hides card and bookmark when no unread events")
 	check(runtime.is_runtime_ready_for_ticks(), "world still playable")
 
 

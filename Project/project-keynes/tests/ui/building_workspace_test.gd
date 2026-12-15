@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 营造窗口（BuildingWorkspace）的契约测试：不需要渲染，也不需要原生扩展。
+## 建造窗口（BuildingWorkspace）的契约测试：不需要渲染，也不需要原生扩展。
 ##
 ##   godot --headless --path Project/project-keynes \
 ##     -s res://tests/ui/building_workspace_test.gd
@@ -60,7 +60,7 @@ func _run() -> void:
 	root.add_child(pending)
 	pending.set_model({
 		"cell": 12, "data_pending": true,
-		"message": "正在读取营造报价…", "items": [],
+		"message": "正在读取建造报价…", "items": [],
 	})
 	await process_frame
 	_expect("pending quote reads do not become player-facing text",
@@ -78,7 +78,8 @@ func _run() -> void:
 	var free_row := workspace._rows.get_child(1) as BuildingOptionRow
 	var blocked_row := workspace._rows.get_child(2) as BuildingOptionRow
 	_expect("eligible row enables its build button",
-		eligible_row != null and not eligible_row._build.disabled)
+		eligible_row != null and not eligible_row._build.disabled
+		and eligible_row._build.text == "建造")
 	_expect("blocked row disables its build button",
 		blocked_row != null and blocked_row._build.disabled)
 	_expect("blocked row states the reason inline",
@@ -178,6 +179,34 @@ func _run() -> void:
 		sort_requests.size() == 1)
 	workspace.page_requested.disconnect(sort_handler)
 
+	# 行内已有座数/产出物价提示（不再在页顶重复堆砌失业/资源/已建速览条）。
+	_expect("page has no redundant local context strip",
+		workspace.get_node_or_null("%LocalContextStrip") == null)
+	var context_model := _model([
+		_row("weaving", "织造工坊", true, 32000, "").merged({
+			"existing_count": 2, "pending_count": 1,
+			"output_market_hint": "产木板 +28%", "output_market_tone": "good",
+		}),
+		_row("masonry", "石作工坊", true, 0, "").merged({"existing_count": 3}),
+		_row("forge", "锻造工坊", false, 0, "资金不足").merged({"pending_count": 1}),
+	])
+	var nodes_before_ctx := _count_nodes(workspace)
+	workspace.set_model(context_model)
+	await process_frame
+	await process_frame
+	var ctx_row0 := workspace._rows.get_child(0) as BuildingOptionRow
+	var ctx_row1 := workspace._rows.get_child(1) as BuildingOptionRow
+	var ctx_row2 := workspace._rows.get_child(2) as BuildingOptionRow
+	_expect("row context update keeps node count and fits compact width",
+		_count_nodes(workspace) == nodes_before_ctx
+		and workspace.get_combined_minimum_size().x <= 340.0)
+	_expect("owned badge formats existing and pending counts",
+		ctx_row0._owned_badge.visible and ctx_row0._owned_badge.text == "×2·建1"
+		and ctx_row1._owned_badge.visible and ctx_row1._owned_badge.text == "×3"
+		and ctx_row2._owned_badge.visible and ctx_row2._owned_badge.text == "建1")
+	_expect("buildable row displays output market signal inline",
+		ctx_row0._meta.visible and ctx_row0._meta.text.contains("产木板 +28%"))
+
 	# 同身份刷新：只写值，节点数不变。
 	var nodes_before := _count_nodes(workspace)
 	var refreshed := _model([_row("weaving", "织造工坊", true, 64000, ""),
@@ -228,13 +257,13 @@ func _run() -> void:
 	# 空目录 / 非本国领土：只留纸笺。
 	var blocked := _model([])
 	blocked["available"] = false
-	blocked["message"] = "只能在本国领土内营造。"
+	blocked["message"] = "只能在本国领土内建造。"
 	workspace.set_model(blocked)
 	await process_frame
 	await process_frame
 	_expect("blocked model shows the paper note",
 		workspace._empty_note.visible
-		and workspace._empty_label.text == "只能在本国领土内营造。")
+		and workspace._empty_label.text == "只能在本国领土内建造。")
 	_expect("blocked model renders no rows", workspace._rows.get_child_count() == 0)
 	_expect("blocked model fits the detail column",
 		workspace.get_combined_minimum_size().x <= PAGE_WIDTH + 1.0)
@@ -355,7 +384,7 @@ func _model(rows: Array) -> Dictionary:
 		sectors.append({
 			"id": names[index], "label": labels[index],
 			"icon": "economy.building.factory", "count": 3 if index == 2 else 1,
-			"question": "%s · 可营造" % labels[index],
+			"question": "%s · 可建造" % labels[index],
 			"selected": index == 2,
 		})
 	return {
@@ -363,7 +392,7 @@ func _model(rows: Array) -> Dictionary:
 		"cell": 12, "sector": "manufacturing", "search": "", "sort": "recommended",
 		"offset": 0, "limit": 16,
 		"total": rows.size(), "sector_total": rows.size(),
-		"header": {"kicker": "营造目录", "title": "新建建筑",
+		"header": {"kicker": "建造目录", "title": "新建建筑",
 			"subtitle": "低地 · 平原 · 国库出资，缺料市购"},
 		"sectors": sectors,
 		"sorts": _sorts("recommended"),

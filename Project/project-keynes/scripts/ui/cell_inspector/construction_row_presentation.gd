@@ -3,6 +3,7 @@ extends RefCounted
 ## Builds construction display rows from the snapshots and quotes already loaded by the inspector.
 
 const ConstructionTooltip = preload("res://scripts/ui/cell_inspector/construction_tooltip.gd")
+const ConstructionContext = preload("res://scripts/ui/cell_inspector/construction_context.gd")
 const Recipes = preload("res://scripts/ui/cell_inspector/construction_recipes.gd")
 
 
@@ -14,6 +15,13 @@ static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
 	var items: Array = quotes.get("items", [])
 	var local_stock = host._construction_local_stock(market)
 	var unlocked_goods = host._unlocked_good_ids(market)
+	var counts_map := ConstructionContext.existing_and_pending_counts(snapshot)
+	var existing_counts: Dictionary = counts_map["existing"]
+	var pending_counts: Dictionary = counts_map["pending"]
+	var market_signals := ConstructionContext.market_signal_by_good(market)
+	var snap_cell := int(snapshot.get("cell_idx", -1))
+	var pop_summary := ConstructionContext.population_summary_safe(host, snap_cell) \
+		if snap_cell >= 0 else {}
 	for raw in entries:
 		var entry: Dictionary = raw
 		var index = int(entry.get("index", -1))
@@ -33,7 +41,10 @@ static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
 			StringName(building_id)) if economy.has_method("building_job_spec") else {}
 		var cash = int(entry.get("cash_required", 0))
 		var material_status = host._construction_material_status_rows(materials, local_stock)
-		var preview := _construction_preview_rows(host, placement, job_spec, unlocked_goods)
+		var preview := ConstructionContext.enrich_preview(
+			_construction_preview_rows(host, placement, job_spec, unlocked_goods),
+			placement, market_signals, pop_summary)
+		var out_signal := ConstructionContext.primary_output_market_signal(placement, market_signals)
 		rows.append({
 			"building_id": building_id,
 			"type_id": type_id,
@@ -52,9 +63,13 @@ static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
 			"market_used": int(entry.get("market_used", 0)),
 			"material_status": material_status,
 			"preview": preview,
-		"material_free": eligible and item.has("materials") and materials.is_empty(),
-		"fold": entry.get("fold", {}),
-		"fold_action": entry.get("fold_action", {}),
+			"existing_count": int(existing_counts.get(type_id, 0)),
+			"pending_count": int(pending_counts.get(type_id, 0)),
+			"output_market_hint": String(out_signal.get("text", "")),
+			"output_market_tone": String(out_signal.get("tone", "")),
+			"material_free": eligible and item.has("materials") and materials.is_empty(),
+			"fold": entry.get("fold", {}),
+			"fold_action": entry.get("fold_action", {}),
 			"cash_blocked": String(entry.get("reason_code", ""))
 				== "construction_treasury_cash_insufficient",
 			"tooltip": h._construction_tooltip(entry, item, materials, local_stock,
@@ -101,7 +116,7 @@ static func _construction_reason_text(host, code: String, materials: Array,
 			if int(local_stock.get(good_id, 0)) < shortfall:
 				return String(host.CONSTRUCTION_REASON_TEXT.get(
 					"construction_market_short", "市场缺货"))
-	return String(h.CONSTRUCTION_REASON_TEXT.get(code, "暂不可营造"))
+	return String(h.CONSTRUCTION_REASON_TEXT.get(code, "暂不可建造"))
 
 
 static func _construction_tooltip(host, entry: Dictionary, item: Dictionary, materials: Array,

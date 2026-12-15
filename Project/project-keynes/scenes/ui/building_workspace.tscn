@@ -17,15 +17,15 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 8
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 6
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_bottom = 8
 
 [node name="Body" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="TitleRow" type="HBoxContainer" parent="Margin/Body"]
 layout_mode = 2
@@ -33,7 +33,7 @@ theme_override_constants/separation = 6
 
 [node name="HeaderIcon" parent="Margin/Body/TitleRow" instance=ExtResource("2_icon")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 32)
+custom_minimum_size = Vector2(28, 28)
 layout_mode = 2
 size_flags_vertical = 0
 
@@ -57,7 +57,7 @@ mouse_filter = 2
 clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKTitle"
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 
 [node name="Subtitle" type="Label" parent="Margin/Body/TitleRow/Titles"]
 unique_name_in_owner = true
@@ -158,7 +158,7 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="EmptyNote" type="PanelContainer" parent="Margin/Body/ListArea"]
 unique_name_in_owner = true

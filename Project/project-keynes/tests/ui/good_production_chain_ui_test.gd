@@ -207,7 +207,7 @@ func _run() -> void:
 	if bloomery_card != null:
 		for btn in bloomery_card.find_children("*", "Button", true, false):
 			var b := btn as Button
-			if b.text == "前往营造":
+			if b.text == "前往营造" or b.text == "前往建造":
 				saw_construction = true
 			elif b.text == "查看产业":
 				b.pressed.emit()

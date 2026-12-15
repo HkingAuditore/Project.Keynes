@@ -324,7 +324,7 @@ static func _state_building_economy_quote(host, facade, building_index: int,
 		# economy == null（受限 headless / 旧夹具）或桥接失效：退回本地安全空档。
 		# blocked 置真，让行显示「暂不可营造」，绝不编造一条「差 X 料」的假报价。
 		var locked = host._Military_delegate._empty_state_building_cost(host)
-		locked["reason_text"] = "暂不可营造"
+		locked["reason_text"] = "暂不可建造"
 		locked["blocked"] = true
 		return locked
 	# 未传现有档（营造目录是在报「还没建的这一档」）时，维护就按目标档算。
@@ -341,7 +341,7 @@ static func _state_building_economy_quote(host, facade, building_index: int,
 	var reason = ""
 	if not eligible:
 		# 用与经济部门同一套文案；这里只是把码变成短因由，长解释交给行内 tooltip。
-		reason = String(h.CONSTRUCTION_REASON_TEXT.get(reason_code, "暂不可营造"))
+		reason = String(h.CONSTRUCTION_REASON_TEXT.get(reason_code, "暂不可建造"))
 	return {
 		"materials": materials,
 		"materials_text": _state_building_materials_text(h, materials),

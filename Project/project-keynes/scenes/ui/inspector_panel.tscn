@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/inspector_panel.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_kpi_card.gd" id="2_kpi"]
@@ -7,6 +7,44 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/building_workspace.tscn" id="5_construction"]
 [ext_resource type="PackedScene" path="res://scenes/ui/family_workspace.tscn" id="6_family"]
 [ext_resource type="PackedScene" path="res://scenes/ui/military_dossier.tscn" id="7_military"]
+[ext_resource type="Texture2D" path="res://assets/ui/archive_material_v1/archive_bookmark_tab_normal.png" id="8_bm_normal"]
+[ext_resource type="Texture2D" path="res://assets/ui/archive_material_v1/archive_bookmark_tab_hover.png" id="9_bm_hover"]
+[ext_resource type="Texture2D" path="res://assets/ui/archive_material_v1/archive_bookmark_tab_active.png" id="10_bm_active"]
+
+[sub_resource type="StyleBoxEmpty" id="BookmarkDockEmpty"]
+
+[sub_resource type="StyleBoxTexture" id="BookmarkTabNormal"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+texture = ExtResource("8_bm_normal")
+expand_margin_left = 10.0
+expand_margin_top = 16.0
+expand_margin_right = 0.0
+expand_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxTexture" id="BookmarkTabHover"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+texture = ExtResource("9_bm_hover")
+expand_margin_left = 10.0
+expand_margin_top = 16.0
+expand_margin_right = 0.0
+expand_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxTexture" id="BookmarkTabActive"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+texture = ExtResource("10_bm_active")
+expand_margin_left = 10.0
+expand_margin_top = 16.0
+expand_margin_right = 0.0
+expand_margin_bottom = 10.0
 
 [node name="RightPanel" type="PanelContainer"]
 visible = false
@@ -23,6 +61,61 @@ grow_horizontal = 0
 grow_vertical = 2
 theme_type_variation = &"PKArchivePanel"
 script = ExtResource("1_script")
+
+[node name="BuildDock" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+z_index = -1
+top_level = true
+visible = false
+custom_minimum_size = Vector2(84, 84)
+mouse_filter = 2
+theme_override_styles/panel = SubResource("BookmarkDockEmpty")
+
+[node name="BuildButton" type="Button" parent="BuildDock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 84)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+mouse_default_cursor_shape = 2
+tooltip_text = "建造（快捷键 B）"
+theme_override_styles/normal = SubResource("BookmarkTabNormal")
+theme_override_styles/hover = SubResource("BookmarkTabHover")
+theme_override_styles/pressed = SubResource("BookmarkTabActive")
+theme_override_styles/hover_pressed = SubResource("BookmarkTabActive")
+theme_override_styles/disabled = SubResource("BookmarkTabNormal")
+theme_override_styles/focus = SubResource("BookmarkDockEmpty")
+
+[node name="Column" type="VBoxContainer" parent="BuildDock/BuildButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -14.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 0
+
+[node name="Icon" type="TextureRect" parent="BuildDock/BuildButton/Column"]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Caption" type="Label" parent="BuildDock/BuildButton/Column"]
+layout_mode = 2
+mouse_filter = 2
+horizontal_alignment = 1
+text = "建造"
+theme_type_variation = &"PKHUDLabel"
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 2

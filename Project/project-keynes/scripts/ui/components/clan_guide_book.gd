@@ -157,16 +157,18 @@ func _update() -> void:
 		hint = false
 	viewport_page.scroll_vertical = 0
 	lesson = next
-	bookmark.visible = guide.collapsed or guide.mode == "off"
-	bookmark.text = "氏族纪事" if guide.mode == "off" or guide.events().is_empty() else "氏族纪事 · 新见闻"
-	card.visible = not bookmark.visible
+	var off: bool = guide.mode == "off"
+	var finished_idle: bool = guide.mode == "finished" and guide.collapsed and guide.events().is_empty()
+	card.visible = not off and not guide.collapsed
+	bookmark.visible = not off and guide.collapsed and not finished_idle
+	bookmark.text = "氏族纪事" if guide.events().is_empty() else "氏族纪事 · 新见闻"
 	for child in page.get_children():
 		page.remove_child(child)
 		child.queue_free()
 	if card.visible:
 		if guide.mode == "welcome":
 			_line("氏族纪事", 21, true)
-			_line("从一座聚落开始，亲手安排族人的生计、营造产业、调整税收，带领家族去新的土地安家。随时可以收起或跳过引导。")
+			_line("从一座聚落开始，亲手安排族人的生计、建造产业、调整税收，带领家族去新的土地安家。随时可以收起或跳过引导。")
 			var start := _row()
 			_button(start, "开始引导", _set_mode.bind("active"))
 			_button(start, "自由经营", _set_mode.bind("off"))
@@ -174,9 +176,15 @@ func _update() -> void:
 			_index()
 		elif lesson.is_empty():
 			_line("自立之时", 21, true)
-			_line("接下来由你决定聚落的发展方向。新面板开放时，随时可从「氏族纪事」查阅对应见闻。")
-			_button(page, "继续经营", _set_mode.bind("finished"))
-			_button(page, "回顾各章", _browse)
+			if guide.has_pending_events():
+				_line("接下来由你决定聚落的发展方向。新面板开放时，「氏族纪事」会提示对应见闻；如不再需要，也可彻底关闭。")
+				_button(page, "继续经营", _set_mode.bind("finished"))
+				_button(page, "回顾各章", _browse)
+				_button(page, "不再显示", _set_mode.bind("off"))
+			else:
+				_line("全部章节与见闻均已看完，接下来由你决定聚落的发展方向。")
+				_button(page, "继续经营", _set_mode.bind("finished"))
+				_button(page, "回顾各章", _browse)
 		else:
 			_lesson_page()
 	_place.call_deferred()
@@ -205,7 +213,9 @@ func _lesson_page() -> void:
 	var tools := _row()
 	_button(tools, "正文" if hint else "提示", _toggle_hint)
 	_button(tools, "目录" if guide.events().is_empty() else "见闻", _browse)
-	if reading.is_empty() and id != "founding":
+	var unread_event: bool = guide.mode == "finished" and Lessons.EVENTS.has(lesson) \
+			and not guide.completed.has(id) and not guide.skipped.has(id)
+	if (reading.is_empty() or unread_event) and id != "founding":
 		_button(tools, "跳过", _skip)
 	_button(tools, "换边", _switch_side)
 	_button(tools, "收起", _collapse)
@@ -241,6 +251,7 @@ func _index() -> void:
 		if not guide.events().is_empty():
 			_button(controls, "新见闻", _expand)
 		_button(controls, "收起目录", _collapse)
+		_button(controls, "不再显示", _set_mode.bind("off"))
 	else:
 		_button(controls, "回到进度", _read.bind(""))
 		_button(controls, "结束引导", _set_mode.bind("off"))
@@ -275,6 +286,13 @@ func _switch_side() -> void:
 func _skip() -> void:
 	var id := String(lesson.id)
 	reading = ""
+	if guide.mode == "finished" and Lessons.EVENTS.has(lesson):
+		var remaining: Array = guide.events()
+		remaining.erase(lesson)
+		if remaining.is_empty():
+			guide.collapsed = true
+		else:
+			reading = remaining[0].id
 	if guide.completed.has(id):
 		_update()
 	else:
@@ -291,7 +309,7 @@ func _acknowledge() -> void:
 	if id == "production" and guide.built_cell >= 0:
 		var row := Routes.building_row(ui._right_panel, guide)
 		if int(row.get("count_raw", 0)) < 1:
-			status = "等营造完成后再回访。若已拆除，可跳过本节。"
+			status = "等建造完成后再回访。若已拆除，可跳过本节。"
 			_update()
 			return
 	reading = ""

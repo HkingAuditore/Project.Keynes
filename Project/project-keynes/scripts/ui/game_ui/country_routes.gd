@@ -408,7 +408,7 @@ func _on_construction_requested(host, request: Dictionary) -> void:
 		args["ownership_policy"] = &"treasury_sponsored_private"
 	var result: Dictionary = host._player_controller.request_command(command, args)
 	host._right_panel.set_construction_feedback(
-		String(result.get("message", result.get("reason", "暂时无法营造。"))),
+		String(result.get("message", result.get("reason", "暂时无法建造。"))),
 		bool(result.get("ok", false)), String(request.get("building_id", "")))
 
 
@@ -521,7 +521,7 @@ func _on_player_command_settled(host, id: StringName, result: Dictionary) -> voi
 		return
 	if host._right_panel != null:
 		host._right_panel.set_construction_feedback(
-			String(result.get("message", "暂时无法营造。")),
+			String(result.get("message", "暂时无法建造。")),
 			bool(result.get("ok", false)), String(result.get("building_id", "")))
 	# 同一结算可带回多条营造回执。只按最新发布帧更新一次当前页、详情和报价。
 	if host.is_inside_tree():

@@ -72,7 +72,7 @@ CellInspectorViewModel._military_category(cell)
 官营建筑已在经济目录中注册为 `building_kind == "state"`。军事门面的
 `state_building_economy_id(index)` 把军事目录下标映射到经济类型，视图模型再调用
 `EconomyFacade.construction_quotes`，取得原生 `get_treasury_construction_quotes` 的报价。
-地块军事页与营造窗口共用 `_state_building_economy_quote`，建材方案、现金与可建判定
+地块军事页与建造窗口共用 `_state_building_economy_quote`，建材方案、现金与可建判定
 均以这份报价为准。
 
 - 建材采用通用的合并替代组：各行数量合计、候选取并集，原生规划器按效率折算。
@@ -81,7 +81,7 @@ CellInspectorViewModel._military_category(cell)
 - `materials[].required / treasury / market` 的单位为 GOODS_SCALE（1000 = 1 单位）。
   `market` 表示国库之外计划市购的数量，**不是缺货量**；不能因其大于零而显示「建材不足」。
 - 是否缺料、缺钱或无法结算由报价的 `eligible / reason_code` 决定。UI 不用另一份现金或市场
-  快照重算；报价失败、为空或未返回可建判定时，显示「暂不可营造」并禁用营造。
+  快照重算；报价失败、为空或未返回可建判定时，显示「暂不可建造」并禁用建造。
 - `state.build` 由桥侧转入经济侧 `queue_treasury_sponsored_build`：优先扣国库物资，剩余从
   本地商人现货购买并支付现金，结算时再次校验；失败不留部分扣减。军事侧收到经济回执后
   更新施工缓存，不另扣一次建材或现金。详见 `docs/cpp-dots-runtime/military-runtime.md` §5.3。
@@ -177,20 +177,20 @@ godot --path Project/project-keynes --resolution 1920x1080 \
 - 建筑名用 `sans_strong`，不要用 `serif`：显示字体在 15px 下缺「戍 / 砌 / 馆」这类字，会出方框。
 - 三行建筑之间只留每行自己的手绘底线，不要再插 `MilitaryPaperRule`，否则两层线叠在一起。
 
-## 6. 营造窗口的「军事」部门
+## 6. 建造窗口的「军事」部门
 
-官营建筑**同时**出现在建筑页签的营造窗口里，作为部门索引签的最后一格「军事」
+官营建筑**同时**出现在建筑页签的建造窗口里，作为部门索引签的最后一格「军事」
 （`CONSTRUCTION_MILITARY_SECTOR`，`CellInspectorViewModel.build_construction_model`）。
 两个入口共享同一套数据与同一条命令，区别只在呈现：
 
-| | 地块档案 · 军事页 | 营造窗口 · 军事部门 |
+| | 地块档案 · 军事页 | 建造窗口 · 军事部门 |
 | --- | --- | --- |
 | 粒度 | 每类角色一行（兵营/城防/军校），显示该格现存档位与一个动作 | 每座建筑一行（17 座全平铺），可搜索、可排序、可分页 |
 | 数据源 | `facade.cell_snapshot` + 目录 | 同左 |
 | 可建判定 | 科技 → 在建 → 有无更高档 | 科技 → 在建 → 该档已建成（仅城防/军校）→ 建材/现金 |
 | 命令 | `state.build` / `state.demolish` | `state.build`（条目带 `military_index`，走同一路口） |
 
-**为什么军事建筑不进经济部门循环**：营造窗口的民用部门全部来自经济目录
+**为什么军事建筑不进经济部门循环**：建造窗口的民用部门全部来自经济目录
 （`construction_candidates` / `construction_quotes` / `building_sector_ids`），而经济目录
 没有 `building_kind == "state"` 的建筑类型——`data/economy/buildings/` 下 442 份档案
 无一带 `state_role`。若为了「让它出现在目录里」而给 17 座建筑各造一份经济档案，会撞上
@@ -198,9 +198,9 @@ godot --path Project/project-keynes --resolution 1920x1080 \
 `technology_content_binding_audit_test` 的 `_assert_required_bindings`（每座经济建筑都要有
 科技绑定）、以及经济侧就业/生产/投资系统对 `kind == 3` 的 state 分支接管
 （`economy_runtime_building_employment.cpp:528` 等）。因此军事部门**读军事目录**，
-在营造窗口里自成一体，不写经济档案。
+在建造窗口里自成一体，不写经济档案。
 
-**方向性差异（刻意）**：军事页的主键是「建设性动作」，到顶档给「再建」；营造窗口是
+**方向性差异（刻意）**：军事页的主键是「建设性动作」，到顶档给「再建」；建造窗口是
 「目录」，每一座建筑都是独立条目，因此兵营同档可再建（原生 `barracks_count[tier]` 是计数
 数组），城防/军校同档会写「该档已建成」（原生 `std::max` 覆盖，叠加无意义）。
 
@@ -210,7 +210,7 @@ godot --path Project/project-keynes --resolution 1920x1080 \
 `qty / 1000` 折算，界面报出的现金比真正扣掉的少 100 倍——这条换算写死在
 `_state_building_cost()` 的注释里。
 
-**入口计数**：建筑页签那张营造纸笺的「目录 N 项」把军事目录也算进去
+**入口计数**：建筑页签那张建造纸笺的「目录 N 项」把军事目录也算进去
 （`_construction_military_count()`），但它只读缓存里的行数，不读国库/市场、不算成本。
 
 训练队列行只保留目标兵种、人数、进度和剩余天数；来源职业属于模拟转换细节，不再写成

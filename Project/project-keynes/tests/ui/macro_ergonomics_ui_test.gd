@@ -298,13 +298,13 @@ func _test_inline_dossier_policy_and_refusals() -> void:
 	var cmd_before := controller.commands.size()
 	btn_build.pressed.emit()
 	_check(controller.commands.size() == cmd_before and not target_signals.is_empty(),
-		"1st click on '选址营造' previews & highlights eligible cells without immediately spending treasury")
+		"1st click on '选址建造' previews & highlights eligible cells without immediately spending treasury")
 	btn_build.pressed.emit()
 	_check(controller.commands.size() == cmd_before + 1
 		and controller.commands[-1].type == PlayerController.COMMAND_CONSTRUCTION_BUILD
 		and int(controller.commands[-1].payload.get("cell", -1)) == 11
 		and String(controller.commands[-1].payload.get("building_id", "")) == "farm",
-		"2nd click on '确认营造' dispatches COMMAND_CONSTRUCTION_BUILD on lowest-cash eligible cell")
+		"2nd click on '确认建造' dispatches COMMAND_CONSTRUCTION_BUILD on lowest-cash eligible cell")
 
 	# MarketPage detail card omits inline policy/action buttons
 	dossier.select_chapter("market")

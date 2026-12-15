@@ -63,6 +63,12 @@ func _initialize() -> void:
 			_check(guide.current().id == lesson.id, "order " + lesson.id)
 			guide.finish(lesson.id)
 	_check(guide.current().is_empty(), "all core lessons reachable")
+	_check(guide.has_pending_events(), "events still pending before completion")
+	guide.finish("politics")
+	guide.finish("military", true)
+	_check(guide.has_pending_events(), "diplomacy event still pending")
+	guide.finish("diplomacy")
+	_check(not guide.has_pending_events(), "all events completed or skipped")
 	var fresh := Guide.new()
 	for lesson in Guide.Lessons.MAIN:
 		if lesson.id == "land":

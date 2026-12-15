@@ -5,10 +5,15 @@ const ROW_LIST_KEYS := ["family_rows", "cohort_rows", "resource_rows",
 
 static func _category_structure(data: Dictionary) -> String:
 	var parts := PackedStringArray()
-	for key in ["insights", "metrics", "gauges", "construction_entry", "military_cell", "cell_tax_hub"] \
+	for key in ["insights", "metrics", "gauges", "military_cell", "cell_tax_hub"] \
 			+ ROW_LIST_KEYS:
 		if data.has(key):
 			parts.append(String(key))
+	if data.has("construction_entry"):
+		var ce: Dictionary = data.get("construction_entry", {})
+		parts.append("construction_entry:%s:%s" % [
+			String(ce.get("mode", "build")),
+			str(bool(ce.get("visible", true)))])
 	if not (data.get("badges", []) as Array).is_empty():
 		parts.append("badges:%d" % (data["badges"] as Array).size())
 	for key in ROW_LIST_KEYS:

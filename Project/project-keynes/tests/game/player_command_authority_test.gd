@@ -238,7 +238,7 @@ func _run() -> void:
 		and full.get("treasury_goods_used") == 0 and full.get("market_goods_used") == 0
 		and cash_paid > 0 and _construction_count(build_type) == before + slots.size()
 		and _schedules().count(barracks) == slots.size())
-	_check_military_feedback(full_ticket, "当地官营建筑的营造排期已满。")
+	_check_military_feedback(full_ticket, "当地官营建筑的建造排期已满。")
 	var missing_demolish := _issue(&"military.state.demolish", {"cell": _capital, "building": barracks})
 	await _advance(int(missing_demolish.effective_day))
 	_rejected(missing_demolish, "demolish_state_building_absent")

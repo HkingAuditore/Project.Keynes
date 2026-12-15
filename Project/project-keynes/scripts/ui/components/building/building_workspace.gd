@@ -1,13 +1,13 @@
 extends Control
 class_name BuildingWorkspace
 
-## 外挂在地块档案上的「营造目录」窗口。
+## 外挂在地块档案上的「建造目录」窗口。
 ##
 ## 页骨与对象详情 / 家族档案 / 军务档案同源：Kicker + 大标题 + 副标题页头、
-## PKDossierBand KPI 带、DossierChapterNav 部门索引签、纸片行、纸笺提示。
+## DossierChapterNav 部门索引签、排序签、纸片行、纸笺提示。
 ##
 ## 页面只读 view model 的输出（CellInspectorViewModel.build_construction_model）：
-## 一行 = 一座可营造建筑，按钮的可用性表达「现在能不能建」，细节走 hover 提示。
+## 一行 = 一座可建造建筑，按钮的可用性表达「现在能不能建」，细节走 hover 提示。
 ## 刷新契约：查询身份（地块 + 部门 + 搜索 + 偏移）不变时只写值，不重建行节点。
 
 signal closed()
@@ -171,7 +171,7 @@ func _apply_model() -> bool:
 
 
 func _apply_header(header: Dictionary) -> void:
-	_kicker.text = String(header.get("kicker", "营造目录"))
+	_kicker.text = String(header.get("kicker", "建造目录"))
 	_title.text = String(header.get("title", "新建建筑"))
 	_subtitle.text = String(header.get("subtitle", ""))
 	_subtitle.tooltip_text = _subtitle.text

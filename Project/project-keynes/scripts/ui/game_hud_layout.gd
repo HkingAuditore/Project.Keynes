@@ -8,6 +8,10 @@ const DETAIL_PANEL_MAX_WIDTH := 1040.0
 
 const DETAIL_PANEL_MIN_WIDTH := 860.0
 
+const BUILDING_PANEL_MAX_WIDTH := 788.0
+
+const BUILDING_PANEL_MIN_WIDTH := 736.0
+
 const LIST_WING_PANEL_MAX_WIDTH := 880.0
 
 const LIST_WING_PANEL_MIN_WIDTH := 800.0
@@ -227,14 +231,38 @@ func _layout_country_action_bar() -> void:
 	var viewport_width := host.x
 	var safe := _base_ui_safe_area()
 	var bar_width := 412.0
+	var compact_bar := viewport_width < 720.0 or TouchUI.is_short_viewport()
 	var mobile_sheet_open := _right_panel != null and _right_panel.visible \
 		and _right_panel.has_method("is_mobile_hierarchical") \
 		and bool(_right_panel.call("is_mobile_hierarchical"))
 	_country_action_bar.visible = not mobile_sheet_open and not (_right_panel != null \
 		and _right_panel.family_workspace_open() \
 		and safe.size.x < bar_width + UITokens.ARCHIVE_EDGE_INSET * 2.0)
+	var dock_reserved := 0.0
+	var panel_left := viewport_width
+	if _right_panel != null and _right_panel.visible:
+		if _right_panel.offset_left < 0.0:
+			panel_left = viewport_width + _right_panel.offset_left
+		else:
+			var pw := _right_panel.size.x if _right_panel.size.x > 0.0 else RIGHT_PANEL_WIDTH
+			panel_left = viewport_width - pw - UITokens.ARCHIVE_EDGE_INSET
+		if _right_panel.has_method("build_dock_reserved_width"):
+			dock_reserved = float(_right_panel.call("build_dock_reserved_width"))
+	var right_limit := panel_left - dock_reserved - UITokens.SPACE_SM
+	if dock_reserved > 0.0 and right_limit - UITokens.ARCHIVE_EDGE_INSET < bar_width:
+		compact_bar = true
+		bar_width = 350.0
 	var side_margin := maxf(safe.position.x + (safe.size.x - bar_width) * 0.5,
 		UITokens.ARCHIVE_EDGE_INSET)
+	if dock_reserved > 0.0:
+		side_margin = maxf(UITokens.ARCHIVE_EDGE_INSET,
+			minf(side_margin, right_limit - bar_width))
+	var dock_clearance := 0.0
+	if dock_reserved > 0.0 and _country_action_bar.visible \
+			and side_margin + bar_width + UITokens.SPACE_SM > panel_left - dock_reserved:
+		dock_clearance = CountryActionBar.BAR_HEIGHT + UITokens.SPACE_SM
+	if _right_panel != null and _right_panel.has_method("set_build_dock_bottom_clearance"):
+		_right_panel.call("set_build_dock_bottom_clearance", dock_clearance)
 	var right_margin := maxf(viewport_width - side_margin - bar_width,
 		UITokens.ARCHIVE_EDGE_INSET)
 	_country_action_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -242,7 +270,7 @@ func _layout_country_action_bar() -> void:
 	_country_action_bar.offset_right = -right_margin
 	_country_action_bar.offset_top = -CountryActionBar.BAR_HEIGHT - UITokens.ARCHIVE_EDGE_INSET
 	_country_action_bar.offset_bottom = -UITokens.ARCHIVE_EDGE_INSET
-	_country_action_bar.set_compact(viewport_width < 720.0 or TouchUI.is_short_viewport())
+	_country_action_bar.set_compact(compact_bar)
 	_layout_research_toast()
 
 
@@ -438,6 +466,7 @@ func _layout_right_panel() -> void:
 		host_sz, TouchUI.is_touch(), ViewportProfileScript.shell_preference())
 	var detail_open := _right_panel.detail_open()
 	var family_open := _right_panel.family_workspace_open()
+	var building_open := _right_panel.building_workspace_open()
 	var list_wing_open := _right_panel.has_list_wing()
 	var army_open := _right_panel.military_dossier_open() and \
 		String(_military_dossier_context.get("kind", "")) == "army"
@@ -464,7 +493,7 @@ func _layout_right_panel() -> void:
 		_layout_cell_board()
 		return
 	var layout := inspector_layout_for_width(
-		viewport_width, detail_open, family_open, list_wing_open)
+		viewport_width, detail_open, family_open, list_wing_open, building_open)
 	# 部队指挥常驻地图旁；单页不携带地块目录，也不占用整幅地图。
 	if army_open:
 		layout["panel_width"] = minf(520.0, viewport_width - UITokens.ARCHIVE_EDGE_INSET * 2.0)
@@ -512,6 +541,7 @@ func _layout_right_panel() -> void:
 	# 之后每次开合面板都会被带回那个错误坐标——这正是"详情框缩在左上角"的成因。
 	UIAnimation.refresh_rest_position(_right_panel)
 	_layout_cell_board()
+	_layout_country_action_bar()
 
 
 ## 右栏"内容最小宽度"：量之前先把本函数上一轮写进 custom_minimum_size 的宽度清零。
@@ -537,7 +567,7 @@ static func resolve_panel_content_width(viewport_width: float,
 
 static func inspector_layout_for_width(viewport_width: float,
 		detail_open: bool, family_open: bool = false,
-		list_wing_open: bool = false) -> Dictionary:
+		list_wing_open: bool = false, building_open: bool = false) -> Dictionary:
 	var available_width := maxf(viewport_width - UITokens.ARCHIVE_EDGE_INSET * 2.0, 1.0)
 	if detail_open and family_open:
 		# 地块栏的 460 已含外框与分栏间距；窄窗先让地图，再压缩家族正文。
@@ -560,6 +590,12 @@ static func inspector_layout_for_width(viewport_width: float,
 	if detail_open:
 		if compact:
 			panel_width = available_width
+		elif building_open:
+			panel_width = clampf(viewport_width * 0.50,
+				BUILDING_PANEL_MIN_WIDTH, BUILDING_PANEL_MAX_WIDTH)
+			panel_width = minf(panel_width,
+				maxf(RIGHT_PANEL_WIDTH,
+					available_width - MAP_REMAINING_MIN_WIDTH))
 		else:
 			panel_width = minf(DETAIL_PANEL_MAX_WIDTH,
 				maxf(DETAIL_PANEL_MIN_WIDTH, viewport_width * 0.62))

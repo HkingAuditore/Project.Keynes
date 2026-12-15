@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## 移动端与极窄窗的地块档案三级钻取壳层：
-##   L1（总览 + 分类目录卡）→ L2（满宽单页分类清单）→ L3（满宽对象/营造/家族/军务详情）
+##   L1（总览 + 分类目录卡）→ L2（满宽单页分类清单）→ L3（满宽对象/建造/家族/军务详情）
 ## 顶部常驻 MobileDrillHeader（「← 返回」/ 面包屑 /「收起看图」/「×」），
 ## 桌面多栏档（DESKTOP_MULTI_PANE）下完全旁路、零视觉与几何改动。
 
@@ -16,6 +16,7 @@ const LEVEL_CATEGORY := 2
 const LEVEL_DETAIL := 3
 
 var _level: int = LEVEL_OVERVIEW
+var _level_before_detail: int = LEVEL_OVERVIEW
 var _active_shell: bool = false
 var _peeking_map: bool = false
 var _header: Control = null
@@ -72,7 +73,9 @@ func go_back(panel) -> bool:
 func on_model_applied(panel, cell_changed: bool) -> void:
 	var active := is_active(panel)
 	if cell_changed:
-		_level = LEVEL_OVERVIEW
+		if not panel.building_workspace_open():
+			_level = LEVEL_OVERVIEW
+			_level_before_detail = LEVEL_OVERVIEW
 		if _peeking_map:
 			_dismiss_peek_pill()
 			_peeking_map = false
@@ -99,6 +102,8 @@ func on_tab_selected(panel, tab_id: String) -> void:
 func on_detail_opened(panel) -> void:
 	if not _active_shell:
 		return
+	if _level != LEVEL_DETAIL:
+		_level_before_detail = _level
 	_level = LEVEL_DETAIL
 	sync(panel)
 
@@ -106,7 +111,9 @@ func on_detail_opened(panel) -> void:
 func on_detail_closed(panel) -> void:
 	if not _active_shell:
 		return
-	_level = LEVEL_CATEGORY if _tabs_count(panel) > 1 else LEVEL_OVERVIEW
+	_level = _level_before_detail \
+		if (_level_before_detail != LEVEL_CATEGORY or _tabs_count(panel) > 1) \
+		else LEVEL_OVERVIEW
 	sync(panel)
 
 
@@ -127,9 +134,13 @@ func sync(panel) -> void:
 	var content_shell := panel._inspector_root.get_node_or_null("ContentShell") as Control
 	var inspecting: bool = panel.detail_open()
 	if inspecting:
+		if _level != LEVEL_DETAIL:
+			_level_before_detail = _level
 		_level = LEVEL_DETAIL
 	elif _level == LEVEL_DETAIL:
-		_level = LEVEL_CATEGORY if _tabs_count(panel) > 1 else LEVEL_OVERVIEW
+		_level = _level_before_detail \
+			if (_level_before_detail != LEVEL_CATEGORY or _tabs_count(panel) > 1) \
+			else LEVEL_OVERVIEW
 
 	var tabs: Array = panel._model.get("tabs", [])
 	var has_tabs := tabs.size() > 1
@@ -217,7 +228,7 @@ func _dismiss_peek_pill() -> void:
 
 
 func _set_desktop_visibility(panel) -> void:
-	panel._inspector_root.custom_minimum_size.x = 424.0
+	panel._inspector_root.custom_minimum_size.x = 340.0 if panel.building_workspace_open() else 424.0
 	if _header != null:
 		_header.visible = false
 	if _directory_scroll != null:

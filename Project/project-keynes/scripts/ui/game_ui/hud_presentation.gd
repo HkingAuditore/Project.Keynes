@@ -1,5 +1,7 @@
 extends "res://scripts/ui/game_ui/world_panel_routes.gd"
 
+const SelectedCellRoutesScript = preload("res://scripts/ui/game_ui/selected_cell_routes.gd")
+
 ## Lays out the HUD and routes map overlays and modal workspaces.
 
 
@@ -300,9 +302,9 @@ static func resolve_panel_content_width(viewport_width: float,
 
 static func inspector_layout_for_width(viewport_width: float,
 		detail_open: bool, family_open: bool = false,
-		list_wing_open: bool = false) -> Dictionary:
+		list_wing_open: bool = false, building_open: bool = false) -> Dictionary:
 	return GameHudLayout.inspector_layout_for_width(
-		viewport_width, detail_open, family_open, list_wing_open)
+		viewport_width, detail_open, family_open, list_wing_open, building_open)
 
 
 # 排查 Web 构建"详情框/状态栏跑到左上角"问题用的一次性诊断输出；不影响任何
@@ -351,7 +353,7 @@ func close_annual_report() -> void:
 	_overlay_component.close_annual_report(self)
 
 
-## [popup-deferral 2026-11-20] 玩家正开着自己的窗口（国家卷宗 / 营造 / 家族档案 /
+## [popup-deferral 2026-11-20] 玩家正开着自己的窗口（国家卷宗 / 建造 / 家族档案 /
 ## 军务档案 / 派遣 / 议和 / 史册 / GM / 时代纸笺）。叙事弹窗读它决定是否先静置。
 func is_player_workspace_open() -> bool:
 	return _overlay_component.is_player_workspace_open(self)
@@ -396,3 +398,17 @@ func close_narrative_chronicle() -> void:
 
 func is_narrative_chronicle_open() -> bool:
 	return _overlay_component.is_narrative_chronicle_open(self)
+
+
+func open_country_business_tax(district_id: int = 0) -> void:
+	open_country_district_tax(district_id, "business")
+
+
+func open_country_regime() -> void:
+	open_country_section("politics")
+	if _country_panel != null and _country_panel.has_method("focus_politics_chapter"):
+		_country_panel.focus_politics_chapter("regime")
+
+
+func toggle_selected_cell_construction() -> bool:
+	return SelectedCellRoutesScript.toggle_selected_cell_construction(self)

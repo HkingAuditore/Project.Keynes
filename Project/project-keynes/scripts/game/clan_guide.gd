@@ -76,6 +76,13 @@ func events() -> Array:
 	return available
 
 
+func has_pending_events() -> bool:
+	for lesson in Lessons.EVENTS:
+		if not completed.has(lesson.id) and not skipped.has(lesson.id):
+			return true
+	return false
+
+
 func finish(id: String, skip := false) -> void:
 	if skip:
 		skipped[id] = true

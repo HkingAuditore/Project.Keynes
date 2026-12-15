@@ -359,7 +359,7 @@ static func treasury_sponsored_build(host, country_handle: int, cell_idx: int,
 			and String(legacy.get("reason", "")) == "economy_legacy_ingress_disabled":
 		# 旧 DLL 没有专用入口，而当前生产写入边界拒绝旧批量提交。
 		legacy["code"] = "construction_ingress_unavailable"
-		legacy["message"] = "游戏组件版本过旧，营造功能不可用。请更新游戏。"
+		legacy["message"] = "游戏组件版本过旧，建造功能不可用。请更新游戏。"
 	return legacy
 
 

@@ -294,9 +294,9 @@ func _refresh_inline_policy(row: Dictionary) -> void:
 	if _btn_ignite_build != null:
 		_btn_ignite_build.visible = _player_controller != null and not stable_id.is_empty()
 		if _armed_build_type == int(row.get("id", -1)) and _armed_build_cell >= 0:
-			_btn_ignite_build.text = "确认营造 · %s" % _armed_build_name
+			_btn_ignite_build.text = "确认建造 · %s" % _armed_build_name
 		else:
-			_btn_ignite_build.text = "选址营造"
+			_btn_ignite_build.text = "选址建造"
 
 
 func _step_business_tax(delta_bp: int) -> void:
@@ -348,7 +348,7 @@ func _on_ignite_build_pressed() -> void:
 	var eval := InlinePolicy.evaluate_construction_sites(_last_vm, type_id)
 	if not bool(eval.get("ok", false)):
 		_disarm_build(false)
-		_show_feedback("当前无法国库营造：%s" % String(eval.get("reason", "条件不满足")), true)
+		_show_feedback("当前无法国库建造：%s" % String(eval.get("reason", "条件不满足")), true)
 		return
 	var eligible: PackedInt32Array = eval.get("eligible_cells", PackedInt32Array())
 	_armed_build_type = type_id
@@ -358,7 +358,7 @@ func _on_ignite_build_pressed() -> void:
 		target_cells_requested.emit(eligible)
 	var cash_cost := float(eval.get("cash_cost", 0.0))
 	var cost_txt := " · 需国库现金 %s" % money(cash_cost) if cash_cost > 0.0 else ""
-	_show_feedback("已在地图高亮 %d 处可建地块；再次点击将于 %s 营造%s。" % [
+	_show_feedback("已在地图高亮 %d 处可建地块；再次点击将于 %s 建造%s。" % [
 		eligible.size(), _armed_build_name, cost_txt], false)
 	_refresh_inline_policy(_selected_row)
 
@@ -370,7 +370,7 @@ func _disarm_build(hide_note: bool) -> void:
 	if hide_note and _inline_feedback != null:
 		_inline_feedback.visible = false
 	if _btn_ignite_build != null:
-		_btn_ignite_build.text = "选址营造"
+		_btn_ignite_build.text = "选址建造"
 
 
 func _show_feedback(msg: String, is_warn: bool) -> void:

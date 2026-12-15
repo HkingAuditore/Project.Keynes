@@ -73,6 +73,7 @@ const SPECS := {
 	&"geography.elevation": true,
 	&"geography.surface": true,
 	&"geography.terrain": true,
+	&"hud.action.build": true,
 	&"hud.clock.calendar": true,
 	&"hud.clock.pause": true,
 	&"hud.clock.play": true,

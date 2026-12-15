@@ -45,7 +45,7 @@ static func _construction_result_message(code: String) -> String:
 		"construction_cell_not_owned": "目标地块已不属于玩家国家。",
 		"construction_technology_locked": "建造所需科技尚未解锁。",
 		"technology_locked": "建造所需科技尚未解锁。",
-		"military_construction_schedule_full": "当地官营建筑的营造排期已满。",
+		"military_construction_schedule_full": "当地官营建筑的建造排期已满。",
 		"construction_obsolete": "已有更高阶生产方式；当前方式仍可建造。",
 		"construction_conditions_failed": "目标地块不满足建筑放置条件。",
 		"construction_resource_unavailable": "当地自然资源承载不足。",
@@ -58,7 +58,7 @@ static func _construction_result_message(code: String) -> String:
 		"construction_treasury_preflight_drift": "建造费用已变化，请重新确认。",
 		"country_economy_asset_host_pending": "国库结算尚未完成，请稍后重试。",
 		"economy_not_bootstrapped": "经济系统尚未就绪，请稍后再试。",
-		"economy_fatal": "经济模拟已停止，无法营造。",
+		"economy_fatal": "经济模拟已停止，无法建造。",
 		"save_restore_active": "存档正在读写，稍后再试。",
 		"unsupported_ownership_policy": "该建筑的产权不允许这项操作。",
 	}.get(code, "暂时无法建造。")

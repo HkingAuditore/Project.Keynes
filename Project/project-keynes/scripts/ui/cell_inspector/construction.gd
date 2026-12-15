@@ -1,15 +1,11 @@
 extends RefCounted
 
 const RowPresentation = preload("res://scripts/ui/cell_inspector/construction_row_presentation.gd")
-
 const MilitaryRows = preload("res://scripts/ui/cell_inspector/construction_military_rows.gd")
-
 const StapleGroups = preload("res://scripts/ui/cell_inspector/construction_staple_groups.gd")
 const ConstructionTooltip = preload("res://scripts/ui/cell_inspector/construction_tooltip.gd")
-
+const ConstructionContext = preload("res://scripts/ui/cell_inspector/construction_context.gd")
 const Recipes = preload("res://scripts/ui/cell_inspector/construction_recipes.gd")
-
-
 const ObjectDossiers = preload("res://scripts/ui/cell_inspector/object_dossiers.gd")
 
 const CONSTRUCTION_SECTOR_LABELS = {
@@ -28,7 +24,7 @@ const CONSTRUCTION_SECTOR_ICONS = {
 	"knowledge": &"economy.building.science",
 	"military": &"military.building.barracks",
 }
-## 营造目录的排序档。三档都遵守「可建优先」，档位只决定可建项之间的次序。
+## 建造目录的排序档。三档都遵守「可建优先」，档位只决定可建项之间的次序。
 const CONSTRUCTION_SORT_IDS = ["recommended", "cost", "newest"]
 ## 原生报价的拒绝码 → 玩家可读的短因由（行内标签用，长解释在 hover 里）。
 const CONSTRUCTION_REASON_TEXT = {
@@ -49,7 +45,7 @@ func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -> Dicti
 	return ObjectDossiers._building_category(host, snapshot, cell_idx)
 
 
-## 建筑页签里的「营造新建筑」纸笺。只统计目录规模，**不报价**：这张纸笺会随
+## 建筑页签里的「建造新建筑」纸笺。只统计目录规模，**不报价**：这张纸笺会随
 ## 建筑页签的每日 live patch 重建，报价必须留给真正打开窗口的那一次。
 
 ## Capability is published by Country and copied into cell_summary. UI treats
@@ -73,10 +69,11 @@ func build_construction_entry(host, cell_idx: int) -> Dictionary:
 	var h = host
 	var entry = {
 		"available": false,
-		"visible": true,
-		"message": "只能在玩家领土内营造。",
-		"title": "营造新建筑",
-		"hint": "按部门浏览，国库物资优先",
+		"visible": false,
+		"mode": "hidden",
+		"message": "只能在玩家领土内建造。",
+		"title": "建造新建筑",
+		"hint": "",
 		"count": 0,
 	}
 	if cell_idx < 0 or host._generator == null \
@@ -91,29 +88,24 @@ func build_construction_entry(host, cell_idx: int) -> Dictionary:
 			or int(summary.get("country_handle", 0)) != player_handle:
 		return entry
 	if not host._country_allows_treasury_construction(summary):
-		entry["visible"] = false
+		var regime_name := ConstructionContext.regime_display_name(summary)
+		entry["visible"] = true
+		entry["available"] = false
+		entry["mode"] = "regime_private"
+		entry["regime_name"] = regime_name
+		entry["title"] = "民间自主建造"
 		entry["message"] = "当前体制不开放国库建造。"
-		entry["hint"] = ""
+		entry["hint"] = "「%s」不开放国库民用建造，可用营业税引导投资（国防建筑请在军事页建造）" % regime_name
+		entry["district_id"] = ConstructionContext.cell_district_id(host, cell_idx)
 		return entry
 	entry["available"] = true
+	entry["visible"] = false
+	entry["mode"] = "hidden"
 	entry["message"] = ""
-	var snapshot = host._Construction_delegate._construction_building_snapshot(host, cell_idx)
-	if snapshot.is_empty():
-		entry["hint"] = "营造目录暂不可读"
-		return entry
-	if host._snapshot_pending(snapshot):
-		entry["hint"] = "正在读取营造目录…"
-		return entry
-	var count = host._Construction_delegate._construction_catalog_count(host, snapshot)
-	# 军事部门也是这个窗口的一部分：只数民用会给玩家一个偏小的目录读数。
-	var military_count = host._Construction_delegate._construction_military_count(host)
-	entry["count"] = count + military_count
-	entry["hint"] = "目录 %d 项 · 按部门浏览，国库物资优先" % (count + military_count) \
-		if count + military_count > 0 else ""
 	return entry
 
 
-## 营造窗口模型。查询身份 = cell + sector + search + offset：同身份刷新由窗口
+## 建造窗口模型。查询身份 = cell + sector + search + offset：同身份刷新由窗口
 ## 只写值，不重建行节点。
 
 func build_construction_model(host, cell_idx: int, sector_id: String = "",
@@ -126,7 +118,7 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		sort = String(host.CONSTRUCTION_SORT_IDS[0])
 	var model = {
 		"available": false,
-		"message": "营造目录暂不可用。",
+		"message": "建造目录暂不可用。",
 		"data_pending": false,
 		"cell": cell_idx,
 		"sector": sector_id,
@@ -157,7 +149,7 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	var target_summary: Dictionary = country.cell_summary(cell_idx)
 	if player_handle <= 0 or not bool(target_summary.get("owned", false)) \
 			or int(target_summary.get("country_handle", 0)) != player_handle:
-		model["message"] = "只能在本国领土内营造。"
+		model["message"] = "只能在本国领土内建造。"
 		return model
 	if not host._country_allows_treasury_construction(target_summary):
 		model["visible"] = false
@@ -165,14 +157,14 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		return model
 	var snapshot = host._Construction_delegate._construction_building_snapshot(host, cell_idx)
 	if snapshot.is_empty():
-		model["message"] = "营造目录暂不可读，稍后再试。"
+		model["message"] = "建造目录暂不可读，稍后再试。"
 		return model
 	if host._snapshot_pending(snapshot):
 		model["data_pending"] = true
-		model["message"] = "正在读取营造目录…"
+		model["message"] = "正在读取建造目录…"
 		return model
 	if not bool(snapshot.get("ok", false)):
-		model["message"] = "营造目录暂不可读，稍后再试。"
+		model["message"] = "建造目录暂不可读，稍后再试。"
 		return model
 	var technology: PackedByteArray = snapshot.get(
 		"building_technology_available", PackedByteArray())
@@ -186,7 +178,7 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 	var sector_ids: PackedStringArray = economy.construction_sector_ids()
 	if technology.size() != type_ids.size() or sectors.size() != type_ids.size() \
 			or sector_ids.is_empty():
-		model["message"] = "营造目录暂不可读，稍后再试。"
+		model["message"] = "建造目录暂不可读，稍后再试。"
 		return model
 	# 民用目录 = 科技可用 + 非官营。官营建筑不进经济部门循环（经济目录没有
 	# `state` 建筑类型），改由下面单独的军事部门列出，数据来自军事目录。
@@ -269,9 +261,9 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		if bool(quotes.get("busy", false)) \
 				or bool(quotes.get("read_view_pending", false)):
 			model["data_pending"] = true
-			model["message"] = "正在读取营造报价…"
+			model["message"] = "正在读取建造报价…"
 		else:
-			model["message"] = "营造报价暂不可用。"
+			model["message"] = "建造报价暂不可用。"
 		return model
 	var market = host._Overview_delegate._market_snapshot(host, cell_idx)
 	var entries = host._Construction_delegate._construction_entries(host, candidates, quotes, snapshot, market,
@@ -321,7 +313,7 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 func _construction_header(host, cell_idx: int) -> Dictionary:
 	var h = host
 	var header = {
-		"kicker": "营造目录",
+		"kicker": "建造目录",
 		"title": "新建建筑",
 		"subtitle": "国库物资优先，缺口向本地市场购入",
 	}
@@ -448,7 +440,7 @@ func _construction_sector_entries(host, sector_ids: PackedStringArray,
 			"label": label,
 			"count": count,
 			"icon": h.CONSTRUCTION_SECTOR_ICONS.get(sector_name, &"economy.building"),
-			"question": "%s · %d 项可营造" % [label, count],
+			"question": "%s · %d 项可建造" % [label, count],
 			"selected": sector_name == selected,
 		})
 	return entries

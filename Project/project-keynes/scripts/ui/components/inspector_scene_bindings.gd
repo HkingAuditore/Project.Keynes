@@ -29,6 +29,21 @@ static func bind(panel) -> Button:
 	panel._military_dossier = panel.get_node_or_null("%MilitaryDossier") as MilitaryDossier
 	panel._construction_workspace = panel.get_node_or_null("%BuildingWorkspace") as BuildingWorkspace
 	panel._clear_tax_confirmation = panel.get_node_or_null("%ClearTaxConfirmation") as ConfirmationDialog
+	panel._state.build_dock = panel.get_node_or_null("%BuildDock") as PanelContainer
+	panel._build_button = panel.get_node_or_null("%BuildButton") as Button
+	if panel._build_button != null:
+		panel._build_button.set_meta(&"ui_sound", &"fold")
+		IconButton.configure(panel._build_button, "建造（快捷键 B）", true, false)
+		panel._build_button.text = ""
+		var build_icon := panel._build_button.get_node_or_null("Column/Icon") as TextureRect
+		if build_icon != null:
+			build_icon.texture = IconCatalog.texture_for_key(&"hud.action.build")
+		var build_caption := panel._build_button.get_node_or_null("Column/Caption") as Label
+		if build_caption != null:
+			build_caption.text = "建造"
+			build_caption.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+			build_caption.add_theme_font_size_override("font_size", 12)
+			build_caption.add_theme_color_override("font_color", UITokens.HUD_INK)
 	panel._colonization_button = panel.get_node_or_null("%ColonizationButton") as Button
 	var close_button := panel.get_node_or_null("%CloseButton") as Button
 	if panel._title_label == null or panel._subtitle_label == null or panel._kicker_label == null \

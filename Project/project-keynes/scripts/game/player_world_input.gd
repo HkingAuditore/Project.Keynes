@@ -116,6 +116,10 @@ static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -
 		if renderer != null and renderer.has_method("set_resource_visual_lens"):
 			renderer.set_resource_visual_lens(not renderer.resource_visual_lens_enabled())
 			owner.get_viewport().set_input_as_handled()
+	elif key.keycode == KEY_B and not (key.ctrl_pressed or key.alt_pressed or key.meta_pressed):
+		if owner._ui_manager != null and owner._ui_manager.has_method("toggle_selected_cell_construction"):
+			if owner._ui_manager.toggle_selected_cell_construction():
+				owner.get_viewport().set_input_as_handled()
 
 
 

@@ -162,7 +162,7 @@ static func command_rejection_message(code: String) -> String:
 		"command_army_in_engagement": "交战中无法开始探路。",
 		"military_path_unreachable": "部队与目标之间没有可通行的路线。",
 		"command_bad_state_building": "建筑不在军事目录里。",
-		"military_state_building_unmapped": "该建筑暂未接入营造系统。",
+		"military_state_building_unmapped": "该建筑暂未接入建造系统。",
 		"military_executor_unavailable": "军事机构尚未接通。",
 		"command_shares_exceed_10000": "兵种份额合计不能超过 100%。",
 	}.get(code, "无法执行该军事指令。")

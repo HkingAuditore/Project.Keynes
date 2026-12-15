@@ -1,7 +1,7 @@
 extends PanelContainer
 class_name BuildingHoverCard
 
-## 只读营造报价与生产配方，随当前目录报价更新。
+## 只读建造报价与生产配方，随当前目录报价更新。
 
 const EDGE_MARGIN := 8.0
 const POINTER_GAP := 12.0
@@ -118,7 +118,7 @@ func _apply_payload() -> void:
 	var eligible := bool(_payload.get("eligible", false))
 	_icon.set_semantic(icon, UITokens.DOSSIER_BRASS if eligible else UITokens.DOSSIER_UMBER)
 	_title.text = name
-	_status.text = String(_payload.get("status_text", "可营造" if eligible else "暂不可营造"))
+	_status.text = String(_payload.get("status_text", "可建造" if eligible else "暂不可建造"))
 	var status_tone := String(_payload.get("status_tone", "good" if eligible else "risk"))
 	_status.add_theme_font_size_override("font_size", 15)
 	_status.add_theme_color_override("font_color",

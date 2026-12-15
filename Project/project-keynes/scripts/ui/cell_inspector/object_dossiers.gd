@@ -176,7 +176,7 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 		if not building_id.is_empty():
 			row = row.duplicate()
 			var entry: Dictionary = category.get("construction_entry", {})
-			if entry.get("available", false) and entry.get("visible", false) and int(row.get("demolition_owner", -1)) >= 0:
+			if entry.get("available", false) and int(row.get("demolition_owner", -1)) >= 0:
 				row["construction_cell"] = idx
 				row["can_demolish"] = true
 			var model: Dictionary = host._Construction_delegate.build_construction_model(
