@@ -9,8 +9,8 @@ func _init() -> void:
 	_expect("starting treasury is 10000 currency", int(config.research.starting_country_cash) == 10000 * 10000)
 	config.country.name = "  大河联邦  "
 	_expect("foreign default", int(config.country.foreign_count) == 20)
-	_expect("starting tax rate default is 5%",
-		int(config.country.starting_tax_rate_bp) == 500)
+	_expect("starting tax rate default is 10%",
+		int(config.country.starting_tax_rate_bp) == 1000)
 	_expect("unicode country accepted", bool(config.validate().ok))
 	_expect("country trimmed", String(config.country.name) == "大河联邦")
 	config.world_controls.terrain_ruggedness = 30
@@ -55,7 +55,7 @@ func _init() -> void:
 	config.country.starting_tax_rate_bp = 10001
 	_expect("starting tax rate out of range rejected",
 		String(config.validate().code) == "starting_tax_rate_out_of_range")
-	config.country.starting_tax_rate_bp = 500
+	config.country.starting_tax_rate_bp = 1000
 	config.country.name = "bad\nname"
 	_expect("control character rejected", String(config.validate().code) == "country_name_control_character")
 	config.country.name = "ok"

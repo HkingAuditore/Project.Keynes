@@ -614,4 +614,120 @@
                 snapshot.climate_vegetation = vd;
             }
         }
+
+        // stage 12 RUNTIME_HYDROLOGY —— 径流、河道汇流、河流/河岸湿度托底与运河供水。
+        // 键名与 clamp 口径 1:1 镜像 world_ext_climate_surface_section_water_balance.inc。
+        if (stage_knobs.has("stage_hydrology") &&
+            stage_knobs["stage_hydrology"].get_type() == Variant::DICTIONARY) {
+            const Dictionary hd = stage_knobs["stage_hydrology"];
+            auto hy = std::make_shared<pk_async_climate::HydrologyInput>();
+            hy->n_cells = static_cast<int>(cells);
+            hy->ran = true;
+            hy->own_state = true;
+            const auto hf = [&hd](const char *key, float fallback) {
+                return hd.has(key) ? float(hd[key]) : fallback;
+            };
+            const auto hclamp = [](float v, float lo, float hi) {
+                return v < lo ? lo : (v > hi ? hi : v);
+            };
+            auto &hk = hy->knobs;
+            hk.n_cells = static_cast<int>(cells);
+            hk.precip_scale = hf("hydro_precip_scale", 1.0f);
+            hk.snowmelt_scale = hf("hydro_snowmelt_scale", 0.55f);
+            hk.soil_capacity = std::max(0.05f, hf("hydro_soil_capacity", 0.75f));
+            hk.infiltration_rate = hclamp(hf("hydro_infiltration_rate", 0.52f), 0.0f, 1.0f);
+            hk.quickflow_fraction = hclamp(hf("hydro_quickflow_fraction", 0.36f), 0.0f, 1.0f);
+            hk.baseflow_recession = hclamp(hf("hydro_baseflow_recession", 0.035f), 0.0f, 1.0f);
+            hk.channel_release = hclamp(hf("hydro_channel_release_rate", 0.62f), 0.01f, 1.0f);
+            hk.lake_release = hclamp(hf("hydro_lake_release_rate", 0.18f), 0.005f, 1.0f);
+            hk.discharge_ema = hclamp(hf("hydro_discharge_ema", 0.08f), 0.01f, 1.0f);
+            hk.bank_moisture_gain = hclamp(hf("hydro_bank_moisture_gain", 0.035f), 0.0f, 0.25f);
+            hk.river_moisture_floor = hclamp(hf("hydro_river_moisture_floor", 0.66f), 0.0f, 1.0f);
+            hk.riparian_moisture_floor = hclamp(hf("hydro_riparian_moisture_floor", 0.38f), 0.0f, 1.0f);
+            hk.river_evap_gain = hclamp(hf("hydro_river_evap_gain", 0.12f), 0.0f, 1.0f);
+            hk.moisture_response_rate = hclamp(hf("hydro_moisture_response_rate", 0.08f), 0.0f, 1.0f);
+            hk.flood_threshold = std::max(0.01f, hf("hydro_flood_threshold", 2.2f));
+            hk.snowpack_melt_temp_gain = hf("snowpack_melt_temp_gain", 0.22f);
+            hk.snowpack_melt_sun_gain = hf("snowpack_melt_sun_gain", 0.12f);
+            hk.plant_water_balance_weight = hf("plant_water_balance_weight", 0.35f);
+            hk.plant_soil_buffer_weight = hf("plant_soil_buffer_weight", 0.25f);
+            hk.plant_drought_penalty = hf("plant_drought_penalty", 0.65f);
+            hk.dt_days = hclamp(hf("dt_days", 1.0f), 1.0f, 30.0f);
+
+            const auto slot_u8 = [&](const char *slot_name, std::vector<uint8_t> &dst) {
+                const int sid = component_id(StringName(slot_name));
+                if (sid >= 0 && sid < _slots.size() && _slots[sid].dtype == SlotDType::U8 &&
+                    static_cast<size_t>(_slots[sid].arr_u8.size()) == cells) {
+                    const uint8_t *p = _slots[sid].arr_u8.ptr();
+                    dst.assign(p, p + cells);
+                } else {
+                    dst.assign(cells, 0u);
+                }
+            };
+            const auto slot_f32 = [&](const char *slot_name, std::vector<float> &dst) {
+                const int sid = component_id(StringName(slot_name));
+                if (sid >= 0 && sid < _slots.size() && _slots[sid].dtype == SlotDType::F32 &&
+                    static_cast<size_t>(_slots[sid].arr_f32.size()) == cells) {
+                    const float *p = _slots[sid].arr_f32.ptr();
+                    dst.assign(p, p + cells);
+                } else {
+                    dst.assign(cells, 0.0f);
+                }
+            };
+
+            const auto pick_u8 = [&](const std::vector<uint8_t> &snap_vec,
+                                     const char *slot_name,
+                                     std::vector<uint8_t> &dst) {
+                if (snap_vec.size() == cells) {
+                    dst = snap_vec;
+                } else {
+                    slot_u8(slot_name, dst);
+                }
+            };
+            const auto pick_f32 = [&](const std::vector<float> &snap_vec,
+                                      const char *slot_name,
+                                      std::vector<float> &dst) {
+                if (snap_vec.size() == cells) {
+                    dst = snap_vec;
+                } else {
+                    slot_f32(slot_name, dst);
+                }
+            };
+
+            pick_u8(snapshot.has_river, "cell_has_river", hy->has_river);
+            pick_u8(snapshot.terrain, "cell_terrain", hy->terrain);
+            pick_u8(snapshot.landform, "cell_landform", hy->landform);
+            pick_u8(snapshot.vegetation, "cell_vegetation", hy->vegetation);
+            pick_u8(snapshot.cover, "cell_cover", hy->cover);
+            pick_f32(snapshot.cell_elevation, "cell_elevation", hy->elevation);
+            pick_f32(snapshot.cell_weather_precip, "cell_weather_precip", hy->precip);
+            pick_f32(snapshot.cell_weather_intensity, "cell_weather_intensity", hy->intensity);
+            pick_u8(snapshot.cell_weather_type, "cell_weather_type", hy->weather_type);
+            pick_f32(snapshot.cell_temp, "cell_temp", hy->temp);
+            pick_f32(snapshot.cell_heat_input, "cell_heat_input", hy->heat);
+            slot_f32("cell_snowpack", hy->snowpack);
+            pick_f32(snapshot.cell_base_moisture, "cell_base_moisture", hy->base_moisture);
+            pick_u8(snapshot.is_water, "cell_is_water", hy->is_water);
+            pick_f32(snapshot.cell_vegetation_vitality, "cell_vegetation_vitality", hy->vitality);
+            pick_u8(snapshot.canal_edge_mask, "cell_canal_edge_mask", hy->canal_mask);
+            pick_f32(snapshot.cell_soil_moisture, "cell_soil_moisture", hy->soil_moisture);
+            pick_f32(snapshot.cell_river_discharge_30d, "cell_river_discharge_30d", hy->discharge_30d);
+            pick_f32(snapshot.canal_water, "cell_canal_water", hy->canal_water);
+            hy->canal_topology_generation = _canal_topology_generation;
+
+            if (snapshot.climate_round_static_knobs.neighbor_indices.size() !=
+                    cells * 6u) {
+                const Variant raw = hd.get("neighbor_indices", Variant());
+                if (raw.get_type() == Variant::PACKED_INT32_ARRAY) {
+                    const PackedInt32Array nb = raw;
+                    if (static_cast<size_t>(nb.size()) == cells * 6u) {
+                        snapshot.climate_round_static_knobs.neighbor_indices
+                            .assign(nb.ptr(), nb.ptr() + nb.size());
+                    }
+                }
+            }
+            hy->has_neighbors =
+                snapshot.climate_round_static_knobs.neighbor_indices.size() >= cells * 6u;
+            snapshot.climate_hydrology = hy;
+        }
     }

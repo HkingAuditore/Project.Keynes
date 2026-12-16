@@ -9,6 +9,16 @@ const ELEVATION_MIN := 0.08
 const ELEVATION_MAX := 0.82
 const VITALITY_MIN := 0.18
 
+## 外国高密度选址第二档（宽松气候/植被门槛）：开局会补足基础生存资源，
+## 允许外国在半干旱、高寒或较稀疏的草原/高原边缘开局。
+const RELAXED_TEMPERATURE_MIN := 0.10
+const RELAXED_TEMPERATURE_MAX := 0.92
+const RELAXED_MOISTURE_MIN := 0.10
+const RELAXED_MOISTURE_MAX := 0.96
+const RELAXED_ELEVATION_MIN := 0.02
+const RELAXED_ELEVATION_MAX := 0.90
+const RELAXED_VITALITY_MIN := 0.04
+
 const MINIMUM_RESERVES := {
 	"fertile_soil": 350000.0,
 	"timber": 300000.0,

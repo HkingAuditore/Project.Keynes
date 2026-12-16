@@ -33,6 +33,8 @@ void RuntimeClimateKernel::restore_continuation(const Continuation &state) {
     _committed_insolation_now.clear();
     _committed_insolation_dev.clear();
     _committed_heat_input.clear();
+    _hydrology_q30_scratch.clear();
+    _hydrology_canal_water_scratch.clear();
 }
 
 } // namespace pk

@@ -216,9 +216,9 @@ func _run() -> void:
 		_expect("player starts with exactly 10000 currency",
 			int(country.treasury_snapshot(int(start_summary.country_handle)).get("cash", -1)) == 100000000)
 		var player_tax: Dictionary = country.tax_policy_snapshot(int(start_summary.country_handle))
-		_expect("player starts with 5% domestic default tax rates",
+		_expect("player starts with 10% domestic default tax rates",
 			(player_tax.get("default_rates_basis_points", PackedInt32Array()) as PackedInt32Array)
-				== PackedInt32Array([500, 500, 500, 0, 0]))
+				== PackedInt32Array([1000, 1000, 1000, 0, 0]))
 		var minimum_distance := int(start.get("minimum_country_distance", 0))
 		var expected_distance := StartLocationPolicy.minimum_country_distance(
 			60, 40, int(start.get("foreign_count", 0)))

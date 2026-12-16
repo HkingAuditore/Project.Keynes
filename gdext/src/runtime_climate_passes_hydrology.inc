@@ -123,6 +123,9 @@ struct HydrologyInput {
     int  n_cells = 0;
     bool ran = false;
     bool has_neighbors = false;
+    // ACTIVE 模式下为 true：由 worker 跨天自持 soil / discharge_30d / canal_water，
+    // 且读取 worker 当天刚刚更新的 next.* 场（避免滞后一天或被停滞的主线程缓存重置）。
+    bool own_state = false;
 
     std::vector<uint8_t> has_river;
     std::vector<uint8_t> terrain;

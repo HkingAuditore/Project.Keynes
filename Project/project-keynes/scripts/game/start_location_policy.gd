@@ -16,6 +16,7 @@ const COUNTRY_NAME_PACK_PATH := "res://data/country/default_country_names.tres"
 const UNREACHABLE_DISTANCE := 0x3fffffff
 const COUNTRY_DISTANCE_MAP_RATIO := 0.15
 const MIN_COUNTRY_DISTANCE := 2
+const FALLBACK_MIN_COUNTRY_DISTANCE := 1
 const MAX_COUNTRY_DISTANCE := 8
 const STARTER_POPULATION := StartRoutes.STARTER_POPULATION
 ## 玩家落点门槛：所在大陆的陆地格数下限（水格 landmass_id == 0，不计数）。
@@ -88,48 +89,54 @@ static func select_and_prepare(map: MapData, world: WorldData, seed: int, foreig
 	var foreign_selection_distances := PackedInt32Array()
 	var foreign_routes: Array[Dictionary] = []
 	var remaining: Array[Dictionary] = []
+	var seen_cells: Dictionary = {cell_idx: true}
 	for candidate in candidates:
-		if int(candidate.cell) != cell_idx:
+		var cand_cell := int(candidate.cell)
+		seen_cells[cand_cell] = true
+		if cand_cell != cell_idx:
 			remaining.append(candidate)
+	var candidate_tier := 0
 	for _foreign_index in range(foreign_count):
 		var best: Dictionary = {}
 		var best_distance := -1
-		var attempt_distance := minimum_distance
-		while attempt_distance >= MIN_COUNTRY_DISTANCE and best.is_empty():
-			var preferred_distance := attempt_distance + 2
-			var ordered: Array[Dictionary] = []
-			for candidate in remaining:
-				var candidate_distance := int(nearest_start[int(candidate.cell)])
-				if candidate_distance < attempt_distance:
-					continue
-				ordered.append(candidate)
-			ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-				return _foreign_candidate_better(
-					a, int(nearest_start[int(a.cell)]),
-					b, int(nearest_start[int(b.cell)]),
-					preferred_distance))
-			for candidate in ordered:
-				if not _close_candidate_route(map, world, neighbors, starter_catalog,
-						candidate):
-					continue
-				best = candidate
-				best_distance = int(nearest_start[int(candidate.cell)])
+		var chosen_distance := minimum_distance
+		while best.is_empty():
+			var dist_floor := MIN_COUNTRY_DISTANCE if candidate_tier < 2 else FALLBACK_MIN_COUNTRY_DISTANCE
+			var attempt_distance := minimum_distance
+			while attempt_distance >= dist_floor and best.is_empty():
+				var preferred_distance := attempt_distance + 2
+				var ordered: Array[Dictionary] = []
+				for candidate in remaining:
+					var candidate_distance := int(nearest_start[int(candidate.cell)])
+					if candidate_distance < attempt_distance:
+						continue
+					ordered.append(candidate)
+				ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+					return _foreign_candidate_better(
+						a, int(nearest_start[int(a.cell)]),
+						b, int(nearest_start[int(b.cell)]),
+						preferred_distance))
+				for candidate in ordered:
+					if not _close_candidate_route(map, world, neighbors, starter_catalog,
+							candidate):
+						continue
+					best = candidate
+					best_distance = int(nearest_start[int(candidate.cell)])
+					chosen_distance = attempt_distance
+					break
+				if best.is_empty():
+					attempt_distance -= 1
+			if not best.is_empty():
 				break
-			if best.is_empty():
-				attempt_distance -= 1
-		if attempt_distance < minimum_distance and not best.is_empty():
-			minimum_distance = attempt_distance
+			if candidate_tier < 2:
+				candidate_tier += 1
+				_append_foreign_fallback_candidates(map, neighbors, seen_cells, remaining, candidate_tier)
+			else:
+				break
 		if best.is_empty():
-			return {
-				"ok": false,
-				"code": "foreign_start_count_unavailable",
-				"message": ("无法在至少 %d 格的陆路距离之外放置 %d 个外国；"
-					+ "当前只能放置 %d 个。请减少外国数量或增大地图。") % [
-						minimum_distance, foreign_count, foreign_cells.size()],
-				"requested_count": foreign_count,
-				"available_count": foreign_cells.size(),
-				"minimum_distance": minimum_distance,
-			}
+			break
+		if chosen_distance < minimum_distance:
+			minimum_distance = chosen_distance
 		var selected_cell := int(best.cell)
 		foreign_cells.append(selected_cell)
 		foreign_selection_distances.append(best_distance)
@@ -140,11 +147,15 @@ static func select_and_prepare(map: MapData, world: WorldData, seed: int, foreig
 				break
 		_relax_minimum_distances(map, neighbors, selected_cell, nearest_start)
 
+	var actual_foreign_count := foreign_cells.size()
+	if actual_foreign_count < foreign_count:
+		print("[start_location] requested=%d foreign countries, placed maximum available=%d (min_distance=%d, tier=%d)" % [
+			foreign_count, actual_foreign_count, minimum_distance, candidate_tier])
 	var name_pack = ResourceLoader.load(COUNTRY_NAME_PACK_PATH, "Resource")
 	if name_pack == null or not name_pack.has_method("select"):
 		return _error("country_name_pack_unavailable", "外国名字库不可用。")
 	var selected_names: Dictionary = name_pack.select(
-		seed, foreign_count, player_country_name.strip_edges())
+		seed, actual_foreign_count, player_country_name.strip_edges())
 	if not bool(selected_names.get("ok", false)):
 		return _error(String(selected_names.get("reason", "country_name_pack_invalid")),
 			"外国名字库无效或名字数量不足。")
@@ -167,7 +178,7 @@ static func select_and_prepare(map: MapData, world: WorldData, seed: int, foreig
 	player_start.merge((chosen.starter_route as Dictionary).duplicate(true), true)
 	_append_precious_route(player_start, player_precious)
 	country_starts.append(player_start)
-	for foreign_index in range(foreign_count):
+	for foreign_index in range(actual_foreign_count):
 		var foreign_cell := int(foreign_cells[foreign_index])
 		var foreign_route: Dictionary = foreign_routes[foreign_index]
 		var foreign_start := {
@@ -193,7 +204,8 @@ static func select_and_prepare(map: MapData, world: WorldData, seed: int, foreig
 		"candidate_count": candidates.size(),
 		"top_quartile_count": top_count,
 		"score": float(chosen.score),
-		"foreign_count": foreign_count,
+		"foreign_count": actual_foreign_count,
+		"requested_foreign_count": foreign_count,
 		"minimum_country_distance": minimum_distance,
 		"foreign_cells": foreign_cells,
 		"foreign_names": foreign_names,
@@ -448,6 +460,56 @@ static func _is_candidate(map: MapData, cell_idx: int, _neighbors: PackedInt32Ar
 	return true
 
 
+static func _is_relaxed_candidate(map: MapData, cell_idx: int) -> bool:
+	if map.is_water_arr[cell_idx] != 0:
+		return false
+	if not TerrainType.is_passable_land(int(map.terrain_arr[cell_idx])):
+		return false
+	var temperature := float(map.temp_arr[cell_idx])
+	var moisture := float(map.moisture_arr[cell_idx])
+	var elevation := float(map.elevation_arr[cell_idx])
+	var vitality := float(map.vegetation_vitality_arr[cell_idx])
+	if temperature < Profile.RELAXED_TEMPERATURE_MIN or temperature > Profile.RELAXED_TEMPERATURE_MAX:
+		return false
+	if moisture < Profile.RELAXED_MOISTURE_MIN or moisture > Profile.RELAXED_MOISTURE_MAX:
+		return false
+	if elevation < Profile.RELAXED_ELEVATION_MIN or elevation > Profile.RELAXED_ELEVATION_MAX:
+		return false
+	if vitality < Profile.RELAXED_VITALITY_MIN:
+		return false
+	return true
+
+
+static func _is_passable_land_candidate(map: MapData, cell_idx: int) -> bool:
+	if map.is_water_arr[cell_idx] != 0:
+		return false
+	return TerrainType.is_passable_land(int(map.terrain_arr[cell_idx]))
+
+
+static func _append_foreign_fallback_candidates(map: MapData, _neighbors: PackedInt32Array,
+		seen_cells: Dictionary, remaining: Array[Dictionary], tier: int) -> int:
+	var added := 0
+	for cell_idx in range(map.cell_count()):
+		if seen_cells.has(cell_idx):
+			continue
+		var ok := _is_relaxed_candidate(map, cell_idx) if tier == 1 \
+			else _is_passable_land_candidate(map, cell_idx)
+		if not ok:
+			continue
+		seen_cells[cell_idx] = true
+		var gold := _raw_reserve(map, "gold_ore", cell_idx)
+		var survival_score := _survival_score(map, cell_idx)
+		remaining.append({
+			"cell": cell_idx,
+			"score": survival_score,
+			"survival_score": survival_score,
+			"natural_precious": gold > 0.0,
+			"closure_missing_count": 0,
+		})
+		added += 1
+	return added
+
+
 static func _survival_score(map: MapData, cell_idx: int) -> float:
 	var temperature_fit := 1.0 - absf(float(map.temp_arr[cell_idx]) - 0.55) / 0.55
 	var moisture_fit := 1.0 - absf(float(map.moisture_arr[cell_idx]) - 0.60) / 0.60
@@ -562,14 +624,18 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 	var foreign_selection_distances := PackedInt32Array()
 	var foreign_routes: Array[Dictionary] = []
 	var remaining: Array[Dictionary] = []
+	var seen_cells: Dictionary = {cell_idx: true}
 	for candidate in candidates:
 		if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
 			await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
 			if frame_gate != null and frame_gate.canceled:
 				return _error("loading_canceled", "生成已取消。")
 			slice_start = Time.get_ticks_usec()
-		if int(candidate.cell) != cell_idx:
+		var cand_cell := int(candidate.cell)
+		seen_cells[cand_cell] = true
+		if cand_cell != cell_idx:
 			remaining.append(candidate)
+	var candidate_tier := 0
 	for _foreign_index in range(foreign_count):
 		if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
 			await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
@@ -578,52 +644,54 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 			slice_start = Time.get_ticks_usec()
 		var best: Dictionary = {}
 		var best_distance := -1
-		var attempt_distance := minimum_distance
-		while attempt_distance >= MIN_COUNTRY_DISTANCE and best.is_empty():
-			var preferred_distance := attempt_distance + 2
-			var ordered: Array[Dictionary] = []
-			for candidate in remaining:
-				if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
-					await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
-					if frame_gate != null and frame_gate.canceled:
-						return _error("loading_canceled", "生成已取消。")
-					slice_start = Time.get_ticks_usec()
-				var candidate_distance := int(nearest_start[int(candidate.cell)])
-				if candidate_distance < attempt_distance:
-					continue
-				ordered.append(candidate)
-			ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-				return _foreign_candidate_better(
-					a, int(nearest_start[int(a.cell)]),
-					b, int(nearest_start[int(b.cell)]),
-					preferred_distance))
-			for candidate in ordered:
-				if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
-					await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
-					if frame_gate != null and frame_gate.canceled:
-						return _error("loading_canceled", "生成已取消。")
-					slice_start = Time.get_ticks_usec()
-				if not _close_candidate_route(map, world, neighbors, starter_catalog,
-						candidate):
-					continue
-				best = candidate
-				best_distance = int(nearest_start[int(candidate.cell)])
+		var chosen_distance := minimum_distance
+		while best.is_empty():
+			var dist_floor := MIN_COUNTRY_DISTANCE if candidate_tier < 2 else FALLBACK_MIN_COUNTRY_DISTANCE
+			var attempt_distance := minimum_distance
+			while attempt_distance >= dist_floor and best.is_empty():
+				var preferred_distance := attempt_distance + 2
+				var ordered: Array[Dictionary] = []
+				for candidate in remaining:
+					if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
+						await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
+						if frame_gate != null and frame_gate.canceled:
+							return _error("loading_canceled", "生成已取消。")
+						slice_start = Time.get_ticks_usec()
+					var candidate_distance := int(nearest_start[int(candidate.cell)])
+					if candidate_distance < attempt_distance:
+						continue
+					ordered.append(candidate)
+				ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+					return _foreign_candidate_better(
+						a, int(nearest_start[int(a.cell)]),
+						b, int(nearest_start[int(b.cell)]),
+						preferred_distance))
+				for candidate in ordered:
+					if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
+						await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
+						if frame_gate != null and frame_gate.canceled:
+							return _error("loading_canceled", "生成已取消。")
+						slice_start = Time.get_ticks_usec()
+					if not _close_candidate_route(map, world, neighbors, starter_catalog,
+							candidate):
+						continue
+					best = candidate
+					best_distance = int(nearest_start[int(candidate.cell)])
+					chosen_distance = attempt_distance
+					break
+				if best.is_empty():
+					attempt_distance -= 1
+			if not best.is_empty():
 				break
-			if best.is_empty():
-				attempt_distance -= 1
-		if attempt_distance < minimum_distance and not best.is_empty():
-			minimum_distance = attempt_distance
+			if candidate_tier < 2:
+				candidate_tier += 1
+				_append_foreign_fallback_candidates(map, neighbors, seen_cells, remaining, candidate_tier)
+			else:
+				break
 		if best.is_empty():
-			return {
-				"ok": false,
-				"code": "foreign_start_count_unavailable",
-				"message": ("无法在至少 %d 格的陆路距离之外放置 %d 个外国；"
-					+ "当前只能放置 %d 个。请减少外国数量或增大地图。") % [
-						minimum_distance, foreign_count, foreign_cells.size()],
-				"requested_count": foreign_count,
-				"available_count": foreign_cells.size(),
-				"minimum_distance": minimum_distance,
-			}
+			break
+		if chosen_distance < minimum_distance:
+			minimum_distance = chosen_distance
 		var selected_cell := int(best.cell)
 		foreign_cells.append(selected_cell)
 		foreign_selection_distances.append(best_distance)
@@ -639,11 +707,15 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 				break
 		_relax_minimum_distances(map, neighbors, selected_cell, nearest_start)
 
+	var actual_foreign_count := foreign_cells.size()
+	if actual_foreign_count < foreign_count:
+		print("[start_location] requested=%d foreign countries, placed maximum available=%d (min_distance=%d, tier=%d)" % [
+			foreign_count, actual_foreign_count, minimum_distance, candidate_tier])
 	var name_pack = ResourceLoader.load(COUNTRY_NAME_PACK_PATH, "Resource")
 	if name_pack == null or not name_pack.has_method("select"):
 		return _error("country_name_pack_unavailable", "外国名字库不可用。")
 	var selected_names: Dictionary = name_pack.select(
-		seed, foreign_count, player_country_name.strip_edges())
+		seed, actual_foreign_count, player_country_name.strip_edges())
 	if not bool(selected_names.get("ok", false)):
 		return _error(String(selected_names.get("reason", "country_name_pack_invalid")),
 			"外国名字库无效或名字数量不足。")
@@ -666,7 +738,7 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 	player_start.merge((chosen.starter_route as Dictionary).duplicate(true), true)
 	_append_precious_route(player_start, player_precious)
 	country_starts.append(player_start)
-	for foreign_index in range(foreign_count):
+	for foreign_index in range(actual_foreign_count):
 		if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
 			await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
 			if frame_gate != null and frame_gate.canceled:
@@ -697,7 +769,8 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 		"candidate_count": candidates.size(),
 		"top_quartile_count": top_count,
 		"score": float(chosen.score),
-		"foreign_count": foreign_count,
+		"foreign_count": actual_foreign_count,
+		"requested_foreign_count": foreign_count,
 		"minimum_country_distance": minimum_distance,
 		"foreign_cells": foreign_cells,
 		"foreign_names": foreign_names,

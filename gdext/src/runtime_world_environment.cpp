@@ -353,6 +353,17 @@ std::shared_ptr<const RuntimeEnvironmentSnapshot> RuntimeWorldEnvironment::prepa
         distribute->soil_moisture = next.cell_soil_moisture;
         next.climate_weather_distribute = std::move(distribute);
     }
+    if (next.climate_hydrology) {
+        auto hydro = std::make_shared<pk_async_climate::HydrologyInput>(
+            *next.climate_hydrology);
+        hydro->landform = next.landform;
+        hydro->base_moisture = next.cell_base_moisture;
+        if (next.canal_edge_mask.size() == next.cell_count)
+            hydro->canal_mask = next.canal_edge_mask;
+        if (next.canal_water.size() == next.cell_count)
+            hydro->canal_water = next.canal_water;
+        next.climate_hydrology = std::move(hydro);
+    }
     next.climate_albedo.ran = next.climate_albedo.ran && stage_b_call % state.albedo_stride == 0;
     if (next.climate_vegetation && stage_b_call % state.vegetation_stride == 0 &&
             cursors[9] != double(date)) {

@@ -135,36 +135,67 @@
                 // 与 round 的 starved 同类：输入边界不完整，不是算法分叉。
                 return static_cast<uint64_t>(0);
             }
-            // soil_moisture / river_discharge_30d / canal_water 没有 store 成员。前两
-            // 条都是 in/out 的累积量，用 scratch 承接生产读到的初值再丢弃 —— 与
-            // feedback 的 soil_moisture 同处理。canal_water 是每轮重算的派生量。
-            _hydrology_soil_scratch = hy.soil_moisture;
-            _hydrology_q30_scratch = hy.discharge_30d;
-            if (hy.canal_water.size() == cells) {
-                // 与 soil / q30 同理：canal_water 跨日存活，必须每天回到生产读到的
-                // 初值。只在首次分配就等于让 worker 带着自己那份独立累积往邻格灌水。
-                _hydrology_canal_water_scratch = hy.canal_water;
-            } else if (_hydrology_canal_water_scratch.size() != cells) {
-                _hydrology_canal_water_scratch.assign(cells, 0.0f);
+            // soil_moisture / river_discharge_30d / canal_water 没有 store 成员。
+            // SHADOW（!own_state）每天回到生产读到的初值以便逐位对拍；
+            // ACTIVE（own_state）下主线程水文被抑制，所以 soil 承接当天 distribute
+            // 的输出，q30 与 canal_water 只在首次播种后跨天自持。
+            if (hy.own_state) {
+                if (shared_distribute_ran && _distribute_soil_scratch.size() == cells) {
+                    _hydrology_soil_scratch = _distribute_soil_scratch;
+                } else if (soil_in.size() == cells) {
+                    _hydrology_soil_scratch = soil_in;
+                } else {
+                    _hydrology_soil_scratch = hy.soil_moisture;
+                }
+                if (_hydrology_q30_scratch.size() != cells) {
+                    _hydrology_q30_scratch = hy.discharge_30d;
+                }
+                if (_hydrology_canal_water_scratch.size() != cells) {
+                    if (hy.canal_water.size() == cells) {
+                        _hydrology_canal_water_scratch = hy.canal_water;
+                    } else {
+                        _hydrology_canal_water_scratch.assign(cells, 0.0f);
+                    }
+                }
+            } else {
+                _hydrology_soil_scratch = hy.soil_moisture;
+                _hydrology_q30_scratch = hy.discharge_30d;
+                if (hy.canal_water.size() == cells) {
+                    // 与 soil / q30 同理：canal_water 跨日存活，必须每天回到生产读到的
+                    // 初值。只在首次分配就等于让 worker 带着自己那份独立累积往邻格灌水。
+                    _hydrology_canal_water_scratch = hy.canal_water;
+                } else if (_hydrology_canal_water_scratch.size() != cells) {
+                    _hydrology_canal_water_scratch.assign(cells, 0.0f);
+                }
             }
 
             pk_async_climate::HydrologyLanes lanes;
             lanes.hydro_parent = input.hydro_parent.data();
             lanes.has_river = hy.has_river.data();
-            lanes.terrain = hy.terrain.data();
+            lanes.terrain = (hy.own_state && next.terrain.size() == cells)
+                ? next.terrain.data() : hy.terrain.data();
             lanes.landform = hy.landform.data();
-            lanes.vegetation = hy.vegetation.data();
-            lanes.cover = hy.cover.data();
+            lanes.vegetation = (hy.own_state && next.vegetation.size() == cells)
+                ? next.vegetation.data() : hy.vegetation.data();
+            lanes.cover = (hy.own_state && next.cover.size() == cells)
+                ? next.cover.data() : hy.cover.data();
             lanes.elevation = hy.elevation.data();
-            lanes.precip = hy.precip.data();
-            lanes.intensity = hy.intensity.data();
-            lanes.weather_type = hy.weather_type.data();
-            lanes.temp = hy.temp.data();
-            lanes.heat = hy.heat.data();
-            lanes.snowpack = hy.snowpack.data();
+            lanes.precip = (hy.own_state && next.weather_precipitation.size() == cells)
+                ? next.weather_precipitation.data() : hy.precip.data();
+            lanes.intensity = (hy.own_state && next.weather_intensity.size() == cells)
+                ? next.weather_intensity.data() : hy.intensity.data();
+            lanes.weather_type = (hy.own_state && next.weather_type.size() == cells)
+                ? next.weather_type.data() : hy.weather_type.data();
+            lanes.temp = (hy.own_state && next.temperature.size() == cells)
+                ? next.temperature.data() : hy.temp.data();
+            lanes.heat = (hy.own_state && _committed_heat_input.size() == cells)
+                ? _committed_heat_input.data() : hy.heat.data();
+            lanes.snowpack = (hy.own_state && next.snowpack.size() == cells)
+                ? next.snowpack.data() : hy.snowpack.data();
             lanes.base_moisture = hy.base_moisture.data();
             lanes.is_water = hy.is_water.data();
-            lanes.vitality = hy.vitality.data();
+            lanes.vitality = (hy.own_state && next.vegetation_vitality.size() == cells)
+                ? next.vegetation_vitality.data() : hy.vitality.data();
             lanes.canal_mask = hy.canal_mask.data();
             lanes.neighbor_indices = (hy.has_neighbors && neighbors.size() >= cells * 6u)
                 ? neighbors.data() : nullptr;
@@ -183,6 +214,11 @@
             pk_async_climate::HydrologyStats stats;
             pk_async_climate::hydrology_pass_pure(hy.knobs, lanes, _hydrology_canal,
                                                 _hydrology_scratch, stats);
+            // ACTIVE 下把水文更新后的土壤水回写进 _distribute_soil_scratch，供次日
+            // _committed_soil 与存档 continuation 承接（避免河流补水次日丢失）。
+            if (hy.own_state && _hydrology_soil_scratch.size() == cells) {
+                _distribute_soil_scratch = _hydrology_soil_scratch;
+            }
             // riparian_moisture 是 store 成员但生产侧没有对应 slot（分叉表里标
             // map_data.gd declares no riparian_moisture_arr）。它的物理定义就是河道
             // 影响后的可用水，这里跟着 plant_available_water 走，免得停在昨天的值。

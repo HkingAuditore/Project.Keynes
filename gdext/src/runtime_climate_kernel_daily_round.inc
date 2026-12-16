@@ -298,7 +298,7 @@
             else if (lat_t > 1.0f) lat_t = 1.0f;
             const float lat_w = lat_t * lat_t * (3.0f - 2.0f * lat_t);
             const float season_amp = is_water ? (0.08f + 0.50f * lat_w)
-                                              : (0.12f + 0.36f * lat_w);
+                                              : (0.06f + 0.16f * lat_w);
             const float season_term = (is_water ? season_amp : -season_amp) * deviation;
             float synoptic = 0.0f;
             if (input.cell_weather_vapor.size() == cells &&

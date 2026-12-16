@@ -100,6 +100,10 @@ func _build_runtime_climate_stage_knobs(map: MapData, day: int,
 			% [str(_generator._weather_system),
 				str(_generator._weather_system != null and _generator._weather_system.has_method(
 					"build_distribute_knobs_for_worker"))])
+	var hydro: Dictionary = _generator._get_native_daily_bundle_builder()._build_native_daily_runtime_hydrology_knobs(
+		map, cp_now, 1.0)
+	if not hydro.is_empty():
+		out["stage_hydrology"] = hydro
 	return out
 
 func _build_runtime_climate_round_input(

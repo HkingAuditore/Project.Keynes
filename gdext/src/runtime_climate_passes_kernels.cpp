@@ -240,7 +240,7 @@ bool _async_pass_a_kernel_pure(const ClimateInputBuf &in,
         if (bm > 1.0f) bm = 1.0f;
         else if (bm < 0.0f) bm = 0.0f;
         const float lat_w = pk_moisture_lat_weight(ny_clamped);
-        float season_amp = is_water ? (0.08f + 0.50f * lat_w) : (0.12f + 0.36f * lat_w);
+        float season_amp = is_water ? (0.08f + 0.50f * lat_w) : (0.06f + 0.16f * lat_w);
         if (!is_water && PMAR != nullptr && maritime_damp > 0.0f) {
             float coast = 1.0f - maritime_damp * PMAR[i];
             if (coast < 0.25f) coast = 0.25f;
