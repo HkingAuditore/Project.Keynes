@@ -106,6 +106,8 @@ var _fiscal_page: Control
 
 func _ready() -> void:
 	WorkspaceControls._ready(self)
+	if ViewportProfile.is_portrait(self):
+		set_compact(true)
 
 
 func set_model(model: Dictionary) -> void:
@@ -174,7 +176,7 @@ func reset_selected_district_tax() -> void:
 func set_compact(compact: bool) -> void:
 	# 触摸档：手机横屏逻辑高只有 873，摘要卡 + 洞察条 + 88 像素的页签栏会挤掉国库列表，
 	# 所以恒走紧凑版（只留页签与可滚动的账本）。
-	_compact = compact or TouchUI.is_short_viewport()
+	_compact = compact or TouchUI.is_short_viewport() or ViewportProfile.is_portrait(self)
 	_apply_summary_visibility()
 	if _insights != null:
 		_insights.visible = not _compact

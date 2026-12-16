@@ -21,6 +21,14 @@ render_mode unshaded;
 uniform sampler2D dyn_lut : filter_nearest, repeat_disable;
 uniform sampler2D enum_lut : filter_nearest, repeat_disable;
 uniform sampler2D weather_lut : filter_nearest, repeat_disable;
+// B1 16-layer seamless painterly material pack (BM_THATCH=0 .. BM_STONE=15).
+// Eliminates the 14-branch procedural roof shader and 3-octave fBm divergence.
+uniform sampler2DArray building_mat_albedo : filter_linear_mipmap, repeat_enable;
+uniform bool building_mat_bound = false;
+#ifndef PK_WEB_BUILDING_MIN
+uniform sampler2DArray building_mat_aux : filter_linear_mipmap, repeat_enable;
+uniform bool building_mat_aux_bound = false;
+#endif
 uniform vec2 lut_dims = vec2(1.0);
 uniform float cell_count = 1.0;
 uniform float camera_zoom = 1.0;
@@ -248,141 +256,81 @@ TerrainHorizonSample building_horizon(vec2 map_uv, bool covered, out vec3 wl_bou
 #endif
 }
 
-// 一个 fragment 里最多会叠 3 层（屋面 + 墙面 + 窗/内院），但地面位置相同，所以 horizon
-// 采样在 fragment 顶部做一次、按值传进来——每多一次调用就多 4 次 tap。
-vec3 light_at(vec3 n, TerrainHorizonSample hs, vec3 wl_bounce) {
-	if (hs.sky_visibility < 0.0) {
-		return max(wl_bounce, vec3(0.15)) * tod_exposure;
-	}
-	float ndl = max(dot(n, v_sun_dir), 0.0) * v_day.x * hs.direct_visibility
-		* v_cloud_sun_visibility;
-	float mdl = max(dot(n, -v_sun_dir), 0.0) * v_day.z;
+// Unified linear PBR + ACES surface lighting sharing terrain's horizon/GI/cloud
+// visibility and Narkowicz ACES curve (building_form.gdshaderinc).
+vec3 shade_building(vec3 albedo_srgb, vec3 n, TerrainHorizonSample hs,
+		vec3 wl_bounce, float roughness, float metallic, float spec_scale,
+		vec3 emit_srgb) {
 	vec3 amb_n = n;
 	float sky = 1.0;
 	if (hs.has_data) {
-		// 与 brdf.gi_ambient_normal / gi_ambient_occlusion 同源：bent normal 只改天光方向，
-		// sky visibility 乘在天光强度上，两者来自同一次 horizon 采样。
 		amb_n = normalize(mix(n, hs.bent_normal, gi_bent_strength));
 		sky = terrain_horizon_apply_normal(hs.sky_visibility, n, hs.bent_normal);
 	}
 	vec3 amb = sky_ambient_srgb(v_day.x, amb_n, v_amb_col, v_sun_col, v_sun_dir);
-	// The reduced ambient gain balances roofs against direct sun; at night the
-	// sky is the only light the terrain gets, so roofs must match it.
-	float amb_gain = mix(1.0, BUILDING_AMBIENT_GAIN, v_day.x);
-	return (amb * amb_gain * sky + wl_bounce
-		+ v_sun_col * ndl * BUILDING_SUN_GAIN
-		+ EARTH_MOONLIGHT * mdl * BUILDING_MOON_GAIN) * tod_exposure;
+	return bf_shade_surface(albedo_srgb, n, v_sun_dir, v_sun_col, amb,
+		EARTH_MOONLIGHT, v_day.x, v_day.z,
+		hs.direct_visibility * v_cloud_sun_visibility, sky, wl_bounce,
+		hs.sky_visibility < 0.0, tod_exposure, roughness, metallic, spec_scale,
+		emit_srgb);
 }
 
-// Courses run along `along`, rows step down the slope along `across`.
-vec3 roof_albedo(int mat, vec2 P, float along, float across, float px,
-		float seed, float era, out float spec, out float snow_hold) {
-	vec2 q = P + seed * 37.0;
-	float n = bf_fbm(q * 1.7);
-	spec = 0.0;
-	snow_hold = 0.9;
-	vec3 c = vec3(0.5);
-	if (mat == BM_THATCH) {
-		c = mix(vec3(0.55, 0.45, 0.28), vec3(0.66, 0.55, 0.34), seed);
-		float streak = bf_vnoise(vec2(along * 9.0, across * 1.4) + seed * 13.0);
-		c *= 0.80 + 0.32 * mix(0.5, streak, bf_detail(9.0, px));
-		c = mix(c, vec3(0.36, 0.38, 0.24), smoothstep(0.58, 0.82, n) * 0.40);
-	} else if (mat == BM_SHINGLE || mat == BM_TILE || mat == BM_SLATE || mat == BM_BRICK) {
-		float rows = mat == BM_TILE ? 6.0 : (mat == BM_SLATE ? 6.5 : 5.0);
-		vec3 a = mat == BM_TILE ? vec3(0.60, 0.31, 0.20)
-			: (mat == BM_SLATE ? vec3(0.30, 0.32, 0.36)
-			: (mat == BM_BRICK ? vec3(0.52, 0.29, 0.21) : vec3(0.42, 0.35, 0.29)));
-		vec3 b = mat == BM_TILE ? vec3(0.70, 0.43, 0.28)
-			: (mat == BM_SLATE ? vec3(0.37, 0.37, 0.42)
-			: (mat == BM_BRICK ? vec3(0.60, 0.36, 0.26) : vec3(0.50, 0.42, 0.33)));
-		c = mix(a, b, seed);
-		float row = across * rows;
-		float fd = bf_detail(rows, px);
-		float jitter = bf_hash12(vec2(floor(along * rows * 0.8 + floor(row) * 0.5), floor(row)) + seed);
-		c *= mix(1.0, 0.86 + 0.26 * jitter, fd);
-		c *= mix(1.0, 0.74 + 0.26 * smoothstep(0.0, 0.22, fract(row)), fd);
-		if (mat == BM_TILE) {
-			c *= mix(1.0, 0.90 + 0.12 * cos(along * 6.2831853 * 6.0), bf_detail(6.0, px));
+// Branchless B1 Texture2DArray material lookup replacing the 14-branch procedural
+// roof_albedo + 3-octave fBm. Falls back cleanly to a compact flat palette only
+// in headless test rigs without imported texture arrays.
+vec3 roof_material_sample(int mat, vec2 P, float along, float across,
+		float seed, float era, out float roughness, out float snow_hold,
+		out vec2 micro_nxy) {
+	micro_nxy = vec2(0.0);
+	float layer = clamp(float(mat), 0.0, 15.0);
+	// Roof-slope oriented UV with deterministic per-building phase offset.
+	float tile_scale = (mat == BM_CONCRETE || mat == BM_GLASS || mat == BM_GREEN || mat == BM_SOLAR)
+		? 0.42 : 0.62;
+	vec2 mat_uv = vec2(along, across) * tile_scale + vec2(seed * 3.7, seed * 5.3);
+	vec3 c;
+	if (building_mat_bound) {
+		c = texture(building_mat_albedo, vec3(mat_uv, layer)).rgb;
+		roughness = 0.78;
+#ifndef PK_WEB_BUILDING_MIN
+		if (building_mat_aux_bound && visual_quality >= 1) {
+			vec4 aux = texture(building_mat_aux, vec3(mat_uv, layer));
+			micro_nxy = (aux.rg * 2.0 - 1.0) * 0.34;
+			roughness = aux.b;
+			c *= mix(0.84, 1.04, aux.a);
 		}
-		c = mix(c, c * vec3(0.78, 0.84, 0.70), smoothstep(0.6, 0.85, n) * 0.5);
-		spec = mat == BM_SLATE ? 0.10 : 0.04;
-	} else if (mat == BM_METAL) {
-		c = mix(vec3(0.54, 0.55, 0.55), vec3(0.47, 0.40, 0.34), smoothstep(0.55, 0.85, n) * seed * 0.45);
-		c *= mix(1.0, 0.90 + 0.10 * sin(along * 6.2831853 * 9.0), bf_detail(9.0, px));
-		spec = 0.30;
-		snow_hold = 0.75;
-	} else if (mat == BM_BITUMEN) {
-		c = vec3(0.27, 0.27, 0.28) * (0.88 + 0.22 * bf_vnoise(q * 9.0));
-		spec = 0.05;
-	} else if (mat == BM_CONCRETE) {
-		c = vec3(0.64, 0.63, 0.60) * (0.92 + 0.10 * n);
-		vec2 g = q * 1.1;
-		vec2 gi = floor(g);
-		float has = step(0.55, bf_hash12(gi + 3.1));
-		vec2 off = vec2(bf_hash12(gi + 7.3), bf_hash12(gi + 1.9)) * 0.5 + 0.25;
-		float unit = 1.0 - smoothstep(0.10, 0.10 + px, bf_box(fract(g) - off, vec2(0.14, 0.10)));
-		c = mix(c, vec3(0.50, 0.51, 0.50), unit * has * bf_detail(1.1, px));
-	} else if (mat == BM_GLASS) {
-		// Curtain-wall towers still carry a membrane roof with plant on top;
-		// the glass reads on the facade, not from above.
-		c = vec3(0.36, 0.38, 0.40) * (0.92 + 0.10 * n);
-		vec2 g = q * 0.9;
-		vec2 gi = floor(g);
-		vec2 off = vec2(bf_hash12(gi + 5.7), bf_hash12(gi + 2.3)) * 0.4 + 0.3;
-		float plant = 1.0 - smoothstep(0.12, 0.12 + px, bf_box(fract(g) - off, vec2(0.18, 0.13)));
-		c = mix(c, vec3(0.56, 0.57, 0.56), plant * step(0.4, bf_hash12(gi + 8.1)) * bf_detail(0.9, px));
-		spec = 0.12;
-		snow_hold = 0.6;
-	} else if (mat == BM_GREEN) {
-		c = mix(vec3(0.30, 0.42, 0.22), vec3(0.42, 0.52, 0.28), n);
-		snow_hold = 1.0;
-	} else if (mat == BM_COPPER) {
-		c = mix(vec3(0.36, 0.56, 0.48), vec3(0.46, 0.64, 0.56), n);
-		c = mix(c, vec3(0.30, 0.40, 0.33), smoothstep(0.55, 0.8, bf_vnoise(vec2(along * 2.0, across * 12.0))) * 0.3);
-		spec = 0.15;
-	} else if (mat == BM_EARTH) {
-		c = mix(vec3(0.42, 0.35, 0.27), vec3(0.52, 0.43, 0.32), n);
-		c *= 0.86 + 0.2 * bf_vnoise(q * 7.0);
-		c = mix(c, vec3(0.38, 0.42, 0.26), smoothstep(0.62, 0.8, bf_fbm(q * 0.8)) * 0.45);
-		snow_hold = 1.0;
-	} else if (mat == BM_HAY) {
-		c = mix(vec3(0.72, 0.60, 0.33), vec3(0.80, 0.68, 0.40), n);
-		c *= 0.86 + 0.18 * bf_vnoise(vec2(along * 11.0, across * 2.0) + seed * 5.0);
-		snow_hold = 1.0;
-	} else if (mat == BM_CHARCOAL) {
-		c = mix(vec3(0.32, 0.27, 0.21), vec3(0.15, 0.14, 0.13), smoothstep(0.4, 0.7, n));
-		snow_hold = 0.4;
-	} else if (mat == BM_SOLAR) {
-		c = vec3(0.60, 0.60, 0.58);
-		vec2 cellp = vec2(along * 1.4, across * 2.2);
-		vec2 f = fract(cellp);
-		float panel = step(0.08, f.x) * step(f.x, 0.92) * step(0.10, f.y) * step(f.y, 0.86);
-		panel = mix(0.8, panel, bf_detail(2.2, px));
-		c = mix(c, vec3(0.10, 0.15, 0.26), panel);
-		spec = 0.65 * panel;
-		snow_hold = 0.3;
-	} else if (mat == BM_STONE) {
-		c = mix(vec3(0.56, 0.54, 0.49), vec3(0.64, 0.61, 0.55), n);
-		vec2 b = vec2(along * 3.0 + floor(across * 4.0) * 0.5, across * 4.0);
-		vec2 f = abs(fract(b) - 0.5);
-		c *= mix(1.0, 0.82 + 0.18 * smoothstep(0.42, 0.36, max(f.x * 0.9, f.y)), bf_detail(4.0, px));
-		spec = 0.03;
+#endif
+	} else {
+		// Minimal branchless fallback for unimported headless test environments.
+		c = mat == BM_TILE ? vec3(0.65, 0.37, 0.23)
+			: (mat == BM_SLATE ? vec3(0.34, 0.36, 0.41)
+			: (mat == BM_SHINGLE ? vec3(0.45, 0.37, 0.30)
+			: (mat == BM_CONCRETE ? vec3(0.60, 0.59, 0.56)
+			: (mat == BM_GLASS ? vec3(0.37, 0.48, 0.55)
+			: (mat == BM_EARTH ? vec3(0.56, 0.48, 0.35)
+			: (mat == BM_STONE ? vec3(0.56, 0.53, 0.48)
+			: (mat == BM_BRICK ? vec3(0.56, 0.33, 0.23) : vec3(0.56, 0.47, 0.29))))))));
+		roughness = (mat == BM_GLASS || mat == BM_SOLAR) ? 0.26
+			: ((mat == BM_METAL || mat == BM_COPPER) ? 0.42 : 0.82);
 	}
-	// Age the roofs of older eras a little more than modern ones.
-	c *= mix(0.92, 1.0, smoothstep(0.0, 8.0, era)) * (0.94 + 0.12 * n);
-	return c;
+	snow_hold = mat == BM_SOLAR ? 0.30 : (mat == BM_CHARCOAL ? 0.40
+		: (mat == BM_GLASS ? 0.58 : (mat == BM_METAL ? 0.74 : 0.92)));
+	// Subtle per-building warm/cool painterly pigment shift + era weathering.
+	vec3 pigment = mix(vec3(0.94, 0.97, 1.04), vec3(1.07, 0.99, 0.92), fract(seed * 7.31));
+	c *= pigment * mix(0.91, 1.0, smoothstep(0.0, 8.0, era));
+	return clamp(c, vec3(0.02), vec3(0.95));
 }
 
 vec3 wall_albedo(int mat, float era, float archetype, float seed) {
-	if (mat == BM_GLASS) return vec3(0.30, 0.38, 0.44);
-	if (mat == BM_METAL) return vec3(0.50, 0.50, 0.48);
+	if (mat == BM_GLASS) return vec3(0.28, 0.36, 0.42);
+	if (mat == BM_METAL) return vec3(0.46, 0.46, 0.44);
 	if (mat == BM_CONCRETE || mat == BM_BITUMEN || mat == BM_SOLAR || mat == BM_GREEN)
-		return mix(vec3(0.62, 0.60, 0.56), vec3(0.72, 0.70, 0.64), seed);
-	if (mat == BM_BRICK || mat == BM_CHARCOAL) return vec3(0.50, 0.30, 0.22);
-	if (mat == BM_STONE || mat == BM_COPPER) return vec3(0.62, 0.59, 0.52);
-	if (era < 1.5) return mix(vec3(0.46, 0.36, 0.25), vec3(0.54, 0.43, 0.30), seed);
-	if (era < 6.0) return mix(vec3(0.78, 0.72, 0.60), vec3(0.70, 0.60, 0.47), seed);
-	return mix(vec3(0.58, 0.40, 0.30), vec3(0.70, 0.66, 0.58), seed);
+		return mix(vec3(0.56, 0.54, 0.50), vec3(0.64, 0.62, 0.57), seed);
+	if (mat == BM_BRICK || mat == BM_CHARCOAL) return vec3(0.48, 0.29, 0.21);
+	if (mat == BM_STONE || mat == BM_COPPER) return vec3(0.55, 0.52, 0.46);
+	if (era < 1.5) return mix(vec3(0.42, 0.34, 0.24), vec3(0.49, 0.40, 0.28), seed);
+	// Muted earthy plaster (Soothing Canvas vs Crisp Signal; eliminates bright sticker walls).
+	if (era < 6.0) return mix(vec3(0.65, 0.59, 0.49), vec3(0.57, 0.50, 0.40), seed);
+	return mix(vec3(0.52, 0.38, 0.29), vec3(0.62, 0.58, 0.51), seed);
 }
 
 void fragment() {
@@ -442,10 +390,8 @@ void fragment() {
 	TerrainHorizonSample hs = building_horizon(map_uv, covered, wl_bounce);
 
 	if (roof_cov > 0.0) {
-		float e = max(0.025, px * 0.5);
-		float zx = roof_z(P + vec2(e, 0.0)) - roof_z(P - vec2(e, 0.0));
-		float zy = roof_z(P + vec2(0.0, e)) - roof_z(P - vec2(0.0, e));
-		vec3 n_loc = normalize(vec3(-zx / (2.0 * e), -zy / (2.0 * e), 1.0));
+		// Analytical roof normal replaces 4-tap finite-difference roof_z evaluation.
+		vec3 n_loc = bf_roof_normal_local(form, P, v_half, he, hr);
 		vec2 slope = n_loc.xy;
 		float along = P.x;
 		float across = P.y;
@@ -454,11 +400,62 @@ void fragment() {
 			along = dot(P, vec2(-down.y, down.x));
 			across = dot(P, down);
 		}
-		float spec_amt;
+		float mat_rough;
 		float snow_hold;
-		vec3 albedo = roof_albedo(mat, P, along, across, px, seed, era, spec_amt, snow_hold);
-		vec3 n = tilt_to_ground(to_world(n_loc));
+		vec2 micro_nxy;
+		vec3 albedo = roof_material_sample(mat, P, along, across, seed, era, mat_rough, snow_hold, micro_nxy);
+		vec3 n_pert = normalize(vec3(n_loc.xy + micro_nxy, n_loc.z));
+		vec3 n = tilt_to_ground(to_world(n_pert));
 
+		// Rowhouse bay seams and subtle per-bay roof pigment variation.
+		if (form == BF_ROWHOUSE) {
+			float bays = bf_rowhouse_bays(v_half);
+			float bx = (P.x + v_half.x) / max(2.0 * v_half.x, 0.001) * bays;
+			float bay_id = floor(bx);
+			float bay_f = abs(fract(bx) - 0.5);
+			float party_seam = smoothstep(0.45, 0.495, bay_f) * bf_detail(bays / max(2.0 * v_half.x, 0.5), px);
+			vec3 bay_tint = mix(vec3(0.93, 0.94, 0.96), vec3(1.07, 1.02, 0.96),
+				bf_hash12(vec2(bay_id + seed * 19.0, 3.7)));
+			albedo *= bay_tint * (1.0 - party_seam * 0.22);
+		}
+		// Battlement crenels along historic fortification walls.
+		if (form == BF_WALL_SEG) {
+			float crenel = step(0.45, fract(P.x * 2.8 + seed * 3.0))
+				* (1.0 - smoothstep(0.05, 0.09 + px, -f_roof));
+			albedo = mix(albedo * 0.88, albedo * 1.08, crenel * bf_detail(2.8, px));
+		}
+		// Era-styled cross-river bridges: timber planks (0..2), stone arch (3..6),
+		// steel/concrete highway deck (7..10) with side parapets and piers.
+		if (form == BF_BRIDGE) {
+			float ay = abs(P.y) / max(v_half.y, 0.001);
+			float rail = smoothstep(0.70, 0.78, ay);
+			float abut = smoothstep(0.76, 0.90, abs(P.x) / max(v_half.x, 0.001));
+			if (era < 2.5) {
+				float plank = abs(fract(P.x * 3.8 + seed) - 0.5);
+				vec3 deck = vec3(0.49, 0.37, 0.24) * (0.88 + 0.20 * bf_hash12(vec2(floor(P.x * 3.8), seed)));
+				deck *= mix(1.0, 0.78 + 0.22 * smoothstep(0.48, 0.40, plank), bf_detail(3.8, px));
+				albedo = mix(deck, vec3(0.36, 0.27, 0.17), rail * 0.9);
+				albedo = mix(albedo, vec3(0.46, 0.42, 0.36), abut * 0.55);
+				mat_rough = 0.88;
+			} else if (era < 6.5) {
+				vec2 cob = abs(fract(P * 2.8 + seed * 5.0) - 0.5);
+				vec3 deck = vec3(0.54, 0.51, 0.46) * (0.92 + 0.14 * bf_vnoise(P * 3.0 + seed * 13.0));
+				deck *= mix(1.0, 0.86 + 0.14 * smoothstep(0.47, 0.36, max(cob.x, cob.y)), bf_detail(2.8, px));
+				float coping = 0.90 + 0.16 * step(0.5, fract(P.x * 2.0 + seed));
+				albedo = mix(deck, vec3(0.62, 0.59, 0.53) * coping, rail);
+				albedo = mix(albedo, vec3(0.46, 0.44, 0.40), abut * 0.45);
+				mat_rough = 0.84;
+			} else {
+				vec3 deck = vec3(0.28, 0.29, 0.31) * (0.94 + 0.10 * bf_vnoise(P * 3.5 + seed * 7.0));
+				float dash = (1.0 - smoothstep(0.05, 0.10, ay)) * step(0.45, fract(P.x * 1.6)) * bf_detail(2.0, px);
+				deck = mix(deck, vec3(0.84, 0.81, 0.70), dash * 0.65);
+				float girder = (1.0 - smoothstep(0.04, 0.09, abs(fract(P.x * 1.4) - 0.5))) * bf_detail(1.8, px);
+				vec3 rail_c = era >= 8.5 ? vec3(0.62, 0.64, 0.66) : vec3(0.40, 0.44, 0.47);
+				albedo = mix(deck, rail_c, max(rail, girder * 0.24 * step(0.35, ay)));
+				mat_rough = mix(0.76, 0.42, rail);
+			}
+			snow_hold = 0.65;
+		}
 		if (form == BF_CHIMNEY || form == BF_COOLING) {
 			float r = length(P) / max(v_half.y, 0.001);
 			float inner = form == BF_COOLING ? 0.80 : 0.55;
@@ -467,18 +464,17 @@ void fragment() {
 			snow_hold *= 1.0 - hole;
 			if (form == BF_COOLING) {
 				float steam = bf_fbm(P * 1.6 + vec2(TIME * 0.12, TIME * 0.05) + seed * 9.0);
-				albedo = mix(albedo, vec3(0.86, 0.88, 0.90), hole * smoothstep(0.35, 0.75, steam) * 0.85);
+				albedo = mix(albedo, vec3(0.84, 0.86, 0.88), hole * smoothstep(0.35, 0.75, steam) * 0.85);
 			}
 		}
 		if (form == BF_GREENHOUSE) {
-			albedo = mix(albedo, vec3(0.36, 0.50, 0.32), 0.35);
+			albedo = mix(albedo, vec3(0.34, 0.47, 0.30), 0.35);
 		}
-		// Flat roofs read through a lit parapet line around the edge.
+		// Subtle warm stone/parapet bevel (eliminates stark white plastic outline).
 		if (form == BF_FLAT || form == BF_COURTYARD || form == BF_SAWTOOTH || form == BF_TANK) {
-			float rim = 1.0 - smoothstep(0.06, 0.06 + px * 1.5, -f_roof);
-			albedo = mix(albedo, albedo * 1.22 + 0.04, rim * 0.6 * bf_detail(4.0, px));
+			float rim = 1.0 - smoothstep(0.05, 0.06 + px * 1.4, -f_roof);
+			albedo = mix(albedo, albedo * 1.07 + 0.015, rim * 0.42 * bf_detail(4.0, px));
 		}
-		// Tank lids: a welded seam ring and a central hatch.
 		if (form == BF_TANK) {
 			float r = length(P) / max(v_half.y, 0.001);
 			float seam = 1.0 - smoothstep(0.0, 0.04 + px, abs(r - 0.62));
@@ -486,71 +482,73 @@ void fragment() {
 			albedo *= 1.0 - (seam * 0.18 + hatch * 0.25) * bf_detail(3.0, px);
 		}
 		float snow_amt = snow * snow_hold * smoothstep(0.30, 0.80, n.z);
-		albedo = mix(albedo, vec3(0.88, 0.91, 0.95), snow_amt);
+		albedo = mix(albedo, vec3(0.84, 0.87, 0.92), snow_amt);
 		albedo *= 1.0 - wet * 0.18;
-		spec_amt = spec_amt * (1.0 - snow_amt) + wet * 0.30;
 
-		vec3 c = albedo * light_at(n, hs, wl_bounce);
-		vec3 h = normalize(v_sun_dir + vec3(0.0, 0.0, 1.0));
-		c += v_sun_col * pow(max(dot(n, h), 0.0), 28.0) * spec_amt * v_day.x * 0.6 * tod_exposure;
+		// Soft eave micro-occlusion (prevents hard cartoon sticker outlines).
+		float eave = smoothstep(0.0, 0.09 + px * 1.4, -f_roof);
+		albedo *= mix(0.82, 1.0, eave);
 
-		// Eave shade darkens the outline so roofs stay legible against fields.
-		float eave = smoothstep(0.0, 0.10 + px * 1.5, -f_roof);
-		c *= mix(0.68, 1.0, eave);
-		if (live && night > 0.0 && early_era > 0.0
-				&& form != BF_MOUND && mat != BM_HAY) {
-			// Firelight bounce: a dim warm wash over the whole roof plus a stronger
-			// band at the eave, so early huts keep a readable volume instead of
-			// turning into black blocks. Keep it a wash, not an outline.
+		float roughness = clamp(mix(mat_rough, 0.92, snow_amt) * (1.0 - wet * 0.38), 0.16, 0.95);
+		float metallic = (mat == BM_METAL || mat == BM_COPPER) ? 0.38 * (1.0 - snow_amt) : 0.0;
+		float spec_scale = mix(0.28, 1.0, clamp((1.0 - mat_rough) * (1.0 - snow_amt) + wet * 0.45, 0.0, 1.0));
+
+		vec3 emit = vec3(0.0);
+		if (live && night > 0.0 && early_era > 0.0 && form != BF_MOUND && mat != BM_HAY) {
 			float eave_warm = 1.0 - eave;
-			c += BUILDING_HEARTH_FILL * hearth * night
-				* (0.55 + 0.95 * eave_warm) * tod_exposure;
+			emit += BUILDING_HEARTH_FILL * hearth * night * (0.50 + 0.85 * eave_warm);
 		}
 		if (live && era >= 7.5 && (form == BF_FLAT || form == BF_TOWER) && visual_quality > 0) {
 			vec2 g = fract(P * 2.2 + seed * 3.0);
 			float skylight = step(0.82, bf_hash12(floor(P * 2.2 + seed * 3.0)))
 				* (1.0 - smoothstep(0.12, 0.2, length(g - 0.5)));
-			c += vec3(1.0, 0.78, 0.48) * skylight * night * 0.8 * tod_exposure;
+			emit += vec3(1.0, 0.78, 0.48) * skylight * night * 0.72;
 		}
 		if (live && mat == BM_CHARCOAL) {
 			float ember = smoothstep(0.78, 0.92, bf_vnoise(P * 5.0 + TIME * 0.3));
-			c += vec3(1.0, 0.42, 0.12) * ember * mix(0.15, 0.9, night) * tod_exposure;
+			emit += vec3(1.0, 0.42, 0.12) * ember * mix(0.15, 0.85, night);
 		}
+		if (live && form == BF_BRIDGE && era >= 3.5 && night > 0.0) {
+			float ay = abs(P.y) / max(v_half.y, 0.001);
+			float post = (1.0 - smoothstep(0.08, 0.16, abs(ay - 0.74)))
+				* (1.0 - smoothstep(0.10, 0.22, abs(fract(P.x * 1.25 + 0.5) - 0.5)));
+			emit += vec3(1.0, 0.72, 0.36) * post * night * 0.85;
+		}
+
+		vec3 c = shade_building(albedo, n, hs, wl_bounce, roughness, metallic, spec_scale, emit);
 		col = c * roof_cov;
 		alpha = roof_cov;
 	}
 
 	if (wall_cov > 0.0) {
 		vec2 n2 = bf_wall_normal(form, wall_B, v_half);
-		vec3 n = tilt_to_ground(to_world(normalize(vec3(n2, 0.12))));
+		vec3 n = tilt_to_ground(to_world(normalize(vec3(n2, 0.14))));
 		float face = dot(wall_B, vec2(-n2.y, n2.x));
-		float hf = clamp(wall_t / max(he, 0.05), 0.0, 1.0);
 		vec3 albedo;
 		float snow_hold;
-		float spec_amt;
-		if (form == BF_MOUND || form == BF_CONE && he < 0.05) {
-			albedo = roof_albedo(mat, wall_B, face, wall_t, px, seed, era, spec_amt, snow_hold);
+		float wall_mat_rough;
+		vec2 wall_micro_nxy;
+		if (form == BF_MOUND || (form == BF_CONE && he < 0.05)) {
+			albedo = roof_material_sample(mat, wall_B, face, wall_t, seed, era, wall_mat_rough, snow_hold, wall_micro_nxy);
 		} else {
 			albedo = wall_albedo(mat, era, archetype, seed);
 			albedo *= 0.92 + 0.14 * bf_vnoise(vec2(face * 3.0, wall_t * 2.0) + seed * 11.0);
 		}
-		// Contact darkening near the ground and a darker gable band above the eave.
-		albedo *= mix(0.62, 1.0, smoothstep(0.0, 0.45, wall_t));
+		// Ground contact darkening + subtle shadow under eaves.
+		albedo *= mix(0.56, 1.0, smoothstep(0.0, 0.48, wall_t));
 		albedo *= wall_t > he + 0.02 ? 0.88 : 1.0;
-		vec3 c = albedo * light_at(n, hs, wl_bounce);
 
-		// [early-hearth 2026-11-20] Warm firelight wash on windowless walls,
-		// strongest at the base where the hearth sits.
+		vec3 emit = vec3(0.0);
 		bool early_wall = live && night > 0.0 && era < 1.5
 			&& form != BF_MOUND && mat != BM_HAY;
 		if (early_wall) {
 			float base_t = 1.0 - clamp(wall_t / max(he, 0.05), 0.0, 1.0);
-			c += BUILDING_HEARTH_FILL * hearth * night * (0.45 + 0.85 * base_t) * tod_exposure;
+			emit += BUILDING_HEARTH_FILL * hearth * night * (0.45 + 0.80 * base_t);
 		}
 
 		bool windows = era >= 1.5 && form != BF_MOUND && form != BF_CHIMNEY
 			&& form != BF_COOLING && form != BF_DOME && form != BF_TANK
-			&& mat != BM_HAY && mat != BM_CHARCOAL;
+			&& form != BF_WALL_SEG && form != BF_BRIDGE && mat != BM_HAY && mat != BM_CHARCOAL;
 		if (windows && wall_t < he) {
 			float floor_h = era >= 7.5 ? 0.62 : 0.85;
 			float spacing = era >= 7.5 ? 0.34 : 0.48;
@@ -561,27 +559,23 @@ void fragment() {
 				* step(0.25, wall_t) * win_detail;
 			if (mat == BM_GLASS) in_win = 0.6;
 			float lit = step(0.35, bf_hash12(vec2(floor(face / spacing), floor(wall_t / floor_h)) + seed * 17.0));
-			c = mix(c, vec3(0.10, 0.11, 0.13) * light_at(n, hs, wl_bounce) * 1.6, in_win * 0.8);
+			albedo = mix(albedo, vec3(0.11, 0.13, 0.16), in_win * 0.78);
 			if (live) {
-				// Once individual windows are below pixel size their average
-				// glow keeps lit facades readable at night. The first glazed eras
-				// are sparser, so they get a little extra gain.
 				float glow = in_win * lit + (1.0 - win_detail) * 0.16 * step(0.25, wall_t);
-				float window_gain = BUILDING_WINDOW_LIGHT_GAIN * (1.0 + 0.35 * early_era);
-				c += vec3(1.0, 0.64, 0.28) * glow * night * window_gain * tod_exposure;
+				float window_gain = BUILDING_WINDOW_LIGHT_GAIN * (1.0 + 0.32 * early_era);
+				emit += vec3(1.0, 0.64, 0.28) * glow * night * window_gain * 0.72;
 			}
 		} else if (early_wall) {
-			// [early-hearth 2026-11-20] Stone and agrarian walls carry no window grid;
-			// their night read is one firelit doorway per face. Once the opening falls
-			// below a pixel the whole base band glows instead, so distant huts read too.
 			float door_detail = bf_detail(0.9, px);
 			float door = (1.0 - smoothstep(0.04, 0.09,
 				abs(fract(face * 0.9 + seed * 5.0) - 0.5))) * door_detail;
 			door += (1.0 - door_detail) * 0.45;
 			door *= 1.0 - smoothstep(0.18, 0.32, wall_t / max(he, 0.05));
-			c += BUILDING_HEARTH_COLOR * door * hearth * night
-				* BUILDING_HEARTH_GAIN * tod_exposure;
+			emit += BUILDING_HEARTH_COLOR * door * hearth * night * BUILDING_HEARTH_GAIN * 0.72;
 		}
+		float wall_rough = mat == BM_GLASS ? 0.22 : 0.88;
+		vec3 c = shade_building(albedo, n, hs, wl_bounce, wall_rough, 0.0,
+			mat == BM_GLASS ? 0.95 : 0.20, emit);
 		col += c * wall_cov;
 		alpha += wall_cov;
 	}
@@ -592,13 +586,14 @@ void fragment() {
 		float d_inner = bf_box(s, v_half - vec2(wing));
 		float yard = 1.0 - smoothstep(-px, px, d_inner);
 		if (yard > 0.0) {
-			vec3 ground = era < 3.5 ? vec3(0.60, 0.56, 0.47) : vec3(0.40, 0.48, 0.30);
+			vec3 ground = era < 3.5 ? vec3(0.54, 0.50, 0.42) : vec3(0.37, 0.44, 0.28);
 			vec2 cob = abs(fract(s * 3.0 + seed * 5.0) - 0.5);
 			ground *= mix(1.0, 0.88 + 0.12 * smoothstep(0.46, 0.36, max(cob.x, cob.y)),
 				bf_detail(3.0, px) * (era < 3.5 ? 1.0 : 0.3));
-			ground = mix(ground, vec3(0.88, 0.91, 0.95), snow * 0.9);
-			float court_ao = mix(0.55, 1.0, smoothstep(0.0, 0.7, -d_inner));
-			vec3 c = ground * light_at(tilt_to_ground(vec3(0.0, 0.0, 1.0)), hs, wl_bounce) * court_ao;
+			ground = mix(ground, vec3(0.84, 0.87, 0.92), snow * 0.9);
+			float court_ao = mix(0.50, 1.0, smoothstep(0.0, 0.7, -d_inner));
+			vec3 c = shade_building(ground * court_ao, tilt_to_ground(vec3(0.0, 0.0, 1.0)),
+				hs, wl_bounce, 0.92, 0.0, 0.12, vec3(0.0));
 			float a = yard * (1.0 - alpha);
 			col += c * a;
 			alpha += a;
@@ -610,8 +605,9 @@ void fragment() {
 		bool turbine = bf_is_turbine(mat);
 		float angle = seed * 6.2831853 + TIME * (turbine ? 1.1 : 0.35);
 		float sail = bf_sails(hub, mat, v_half.y, angle, px);
-		vec3 sail_col = turbine ? vec3(0.86, 0.87, 0.88) : vec3(0.74, 0.69, 0.58);
-		vec3 lit_sail = sail_col * light_at(vec3(0.0, 0.0, 1.0), hs, wl_bounce);
+		vec3 sail_col = turbine ? vec3(0.82, 0.83, 0.84) : vec3(0.68, 0.63, 0.53);
+		vec3 lit_sail = shade_building(sail_col, vec3(0.0, 0.0, 1.0), hs, wl_bounce,
+			0.75, 0.0, 0.25, vec3(0.0));
 		col = col * (1.0 - sail) + lit_sail * sail;
 		alpha = alpha + sail * (1.0 - alpha);
 	}

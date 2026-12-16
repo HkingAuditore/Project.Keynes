@@ -20,6 +20,7 @@
 #include <deque>
 #include <limits>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <utility>
@@ -48,7 +49,7 @@ constexpr int kHouseCap[3] = {6, 16, 30};
 constexpr int kVillaCap = 4;
 constexpr int kShantyCap = 5;
 // Farmland drawn in the outer ring of agricultural cells.
-constexpr int kFieldFillCap[3] = {0, 8, 16};
+constexpr int kFieldFillCap[3] = {0, 12, 22};
 // Layout lengths are authored for hex_size 22 and scaled linearly.
 constexpr double kReferenceHexSize = 22.0;
 // Instance colour carries eave/ridge heights normalised by this world length.
@@ -86,6 +87,8 @@ enum Form : int {
     kGable = 0, kHipped = 1, kCone = 2, kDome = 3, kFlat = 4, kSawtooth = 5,
     kCross = 6, kCourtyard = 7, kTower = 8, kMound = 9, kWindmill = 10,
     kChimney = 11, kGreenhouse = 12, kCooling = 13, kTank = 14,
+    kLWing = 15, kUWing = 16, kRowhouse = 17, kWallSeg = 18, kGatehouse = 19,
+    kBridge = 20,
 };
 enum Material : int {
     kThatch = 0, kShingle = 1, kTile = 2, kSlate = 3, kMetal = 4, kBitumen = 5,
@@ -95,7 +98,7 @@ enum Material : int {
 enum GroundKind : int {
     kPlaza = 0, kRoad = 1, kField = 2, kPit = 3, kYard = 4, kSolarField = 5,
     kStoneRing = 6, kPaddy = 7, kOrchard = 8, kPasture = 9, kGarden = 10,
-    kLogYard = 11, kSaltPan = 12, kQuay = 13,
+    kLogYard = 11, kSaltPan = 12, kQuay = 13, kUrbanMat = 14, kParcel = 15,
 };
 // Runtime eras 0..10 collapse into the bands that change building culture.
 enum EraBand : int {
@@ -294,112 +297,15 @@ struct Settlement {
     double wealth = 0.5;  // cell living standard 0..1
     int village_roof = kThatch;
     double tall = 1.0;
+    int region_style = 0;
+    uint8_t coast_mask = 0;
+    uint8_t neighbor_mask = 0;
+    double slope = 0.0;
+    double slope_angle = 0.0;
 };
 
-int village_roof_for(int band, Rng &r) {
-    switch (band) {
-    case kStoneAge:
-    case kAgrarian: return kThatch;
-    case kClassical: return r.chance(0.7) ? kTile : kThatch;
-    case kEarlyModern: return r.chance(0.55) ? kTile : kSlate;
-    case kIndustrial: return r.chance(0.6) ? kSlate : kTile;
-    case kAtomic: return r.chance(0.5) ? kTile : kBitumen;
-    default: return kConcrete;
-    }
-}
-
-// Poor households roof with what is at hand, the middle follows the village
-// roof, the rich buy the era's best material.
-int house_roof(const Settlement &st, Rng &r, double w) {
-    const bool poor = w < 0.30;
-    const bool rich = w >= 0.75;
-    if (!poor && !rich && r.chance(0.72)) return st.village_roof;
-    switch (st.band) {
-    case kStoneAge: return kThatch;
-    case kAgrarian:
-        return poor ? kThatch : (rich ? (r.chance(0.6) ? kShingle : kTile)
-                : (r.chance(0.75) ? kThatch : kShingle));
-    case kClassical:
-        return poor ? kThatch : (rich ? kTile : (r.chance(0.6) ? kTile : kThatch));
-    case kEarlyModern:
-        return poor ? (r.chance(0.6) ? kThatch : kShingle)
-                : (rich ? kSlate : (r.chance(0.5) ? kTile : kSlate));
-    case kIndustrial:
-        return poor ? (r.chance(0.6) ? kMetal : kBitumen)
-                : (rich ? (r.chance(0.75) ? kSlate : kCopper) : (r.chance(0.6) ? kSlate : kTile));
-    case kAtomic:
-        return poor ? (r.chance(0.5) ? kMetal : kBitumen)
-                : (rich ? kTile : (r.chance(0.5) ? kTile : kBitumen));
-    default:
-        return poor ? (r.chance(0.5) ? kMetal : kConcrete)
-                : (rich ? (r.chance(0.5) ? kGreenRoof : kSolarRoof)
-                        : (r.chance(0.5) ? kConcrete : kSolarRoof));
-    }
-}
-
-int flat_roof(const Settlement &st, Rng &r, double w) {
-    if (st.band <= kAtomic) {
-        return w < 0.30 ? kBitumen : (r.chance(0.5) ? kBitumen : kConcrete);
-    }
-    if (w < 0.30) return kConcrete;
-    if (w >= 0.70) return r.chance(0.5) ? kGreenRoof : kSolarRoof;
-    return r.chance(0.5) ? kConcrete : kSolarRoof;
-}
-
-// One detached house; wealth scales its footprint and roof.
-Part dwelling(const Settlement &st, Rng &r, double w) {
-    const int roof = house_roof(st, r, w);
-    const double m = 0.85 + 0.35 * w;
-    Part p;
-    switch (st.band) {
-    case kStoneAge: {
-        const double radius = r.range(0.62, 0.86) * m;
-        return make_part(kCone, kThatch, radius, radius, 0.30, r.range(1.05, 1.30));
-    }
-    case kAgrarian:
-        p = make_part(r.chance(0.5) ? kHipped : kGable, roof,
-            r.range(1.20, 1.55), r.range(0.74, 0.90), 0.48, r.range(1.35, 1.55));
-        break;
-    case kClassical:
-    case kEarlyModern:
-        p = make_part(r.chance(0.65) ? kGable : kHipped, roof,
-            r.range(1.05, 1.45), r.range(0.76, 0.92), r.range(0.80, 1.00), r.range(1.55, 1.80));
-        break;
-    case kIndustrial:
-        p = make_part(kGable, roof, r.range(1.15, 1.55), r.range(0.82, 0.95),
-            1.20, r.range(1.90, 2.10));
-        break;
-    case kAtomic:
-        if (r.chance(0.55)) {
-            p = make_part(kHipped, roof, r.range(1.10, 1.40), r.range(0.85, 1.00), 0.90, 1.45);
-        } else {
-            const double he = r.range(1.5, 2.1);
-            p = make_part(kFlat, flat_roof(st, r, w), r.range(1.40, 1.80), r.range(0.90, 1.10), he, he);
-        }
-        break;
-    default: {
-        const double he = r.range(1.2, 1.8);
-        p = make_part(kFlat, flat_roof(st, r, w), r.range(1.20, 1.70), r.range(0.95, 1.25), he, he);
-        break;
-    }
-    }
-    p.hl *= m;
-    p.hw *= m;
-    return p;
-}
-
-void add_plots(const Settlement &st, Rng &r, Lot &lot, int kind, int count,
-        double v_front, double flag) {
-    const double scale = st.band >= kIndustrial ? 1.35 : 1.0;
-    const double plot_hw = r.range(0.72, 0.98) * scale;
-    for (int k = 0; k < count; ++k) {
-        const double plot_hl = r.range(1.9, 3.0) * scale;
-        const double u = (double(k) - 0.5 * double(count - 1)) * (2.0 * plot_hw + 0.16);
-        lot.put_ground(make_ground(kind, plot_hl, plot_hw, r.next(), flag, true, true),
-            u, v_front);
-    }
-}
-
+#include "world_ext_building_visual_section_context.inc"
+#include "world_ext_building_visual_section_housing.inc"
 #include "world_ext_building_visual_section_building_families.inc"
 struct Obb {
     double cx = 0.0, cy = 0.0;
@@ -472,7 +378,7 @@ struct GroundInstance {
     float px = 0.0f, py = 0.0f, ax = 1.0f, ay = 0.0f;
     float hl = 1.0f, hw = 1.0f;
     int kind = 0;
-    float param = 0.0f, flag = 0.0f;
+    float param = 0.0f, flag = 0.0f, aux_b = 0.0f;
     float style = 0.0f, seed = 0.0f;
 };
 
@@ -518,6 +424,12 @@ struct PlanInputs {
     const uint8_t *living = nullptr;
     const uint8_t *rich = nullptr;
     const uint8_t *poor = nullptr;
+    // Optional per-cell topology & regional context (K entries, nullptr = neutral 0).
+    const uint8_t *coast_mask = nullptr;
+    const uint8_t *terrain_slope = nullptr;
+    const uint8_t *slope_dir = nullptr;
+    const uint8_t *region_style = nullptr;
+    const uint8_t *neighbor_settlement_mask = nullptr;
     const uint8_t *arch = nullptr;
     int type_count = 0;
     // Optional per-type tables (type_count entries).
@@ -535,6 +447,11 @@ struct PlanInputs {
     double flow_origin_x = 0.0, flow_origin_y = 0.0;
     double flow_size_x = 0.0, flow_size_y = 0.0;
     double flow_wrap_x = 0.0;
+    // Compact RGBA8 terrain pack (height, local slope, ocean/lake water, flow).
+    const uint8_t *terrain_rgba = nullptr;
+    int terrain_w = 0, terrain_h = 0;
+    bool terrain_has_height = false;
+    bool terrain_has_water = false;
 };
 
 struct PlanOutputs {
@@ -545,6 +462,9 @@ struct PlanOutputs {
     std::vector<int> cursor_order;
     int candidate_count = 0;
     int river_rejected = 0;
+    int water_rejected = 0;
+    int slope_rejected = 0;
+    int bridge_total = 0;
     int lot_total = 0;
     int house_total = 0;
     int villa_total = 0;
@@ -553,7 +473,8 @@ struct PlanOutputs {
     std::array<int, kFamilyCount> family_lots{};
 
     void reset_counters() {
-        candidate_count = river_rejected = lot_total = 0;
+        candidate_count = river_rejected = water_rejected = slope_rejected = 0;
+        bridge_total = lot_total = 0;
         house_total = villa_total = shanty_total = field_total = 0;
         family_lots.fill(0);
     }
@@ -574,6 +495,9 @@ int cell_tier(const PlanInputs &in, int i, int64_t total) {
     return raw <= 7 ? raw : estimated_tier(total);
 }
 
+#include "world_ext_building_visual_section_terrain.inc"
+#include "world_ext_building_visual_section_urban_fabric.inc"
+#include "world_ext_building_visual_section_roads_bridges.inc"
 #include "world_ext_building_visual_section_settlement_plan.inc"
 
 void encode_body(const BodyInstance &b, float cell_scale, float *dst) {
@@ -606,7 +530,7 @@ void encode_ground(const GroundInstance &g, float cell_scale, float *dst) {
     dst[7] = g.py;
     dst[8] = g.param;
     dst[9] = g.flag;
-    dst[10] = 0.0f;
+    dst[10] = g.aux_b;
     dst[11] = 1.0f;
     dst[12] = g.style;
     dst[13] = g.seed;
@@ -660,6 +584,11 @@ godot::Dictionary DCWorldExt::bake_building_visual_chunk(godot::Dictionary knobs
     PackedByteArray living = knobs.get("living_levels", PackedByteArray());
     PackedByteArray rich = knobs.get("rich_buckets", PackedByteArray());
     PackedByteArray poor = knobs.get("poor_buckets", PackedByteArray());
+    PackedByteArray coast_mask = knobs.get("coast_mask", PackedByteArray());
+    PackedByteArray terrain_slope = knobs.get("terrain_slope", PackedByteArray());
+    PackedByteArray slope_dir = knobs.get("slope_dir", PackedByteArray());
+    PackedByteArray region_style = knobs.get("region_style", PackedByteArray());
+    PackedByteArray neighbor_mask = knobs.get("neighbor_settlement_mask", PackedByteArray());
     const int64_t K = cell_indices.size();
     auto optional_ok = [](const PackedByteArray &column, int64_t size) {
         return column.is_empty() || column.size() == size;
@@ -674,7 +603,10 @@ godot::Dictionary DCWorldExt::bake_building_visual_chunk(godot::Dictionary knobs
             !optional_ok(type_to_scale, type_to_archetype.size()) ||
             !optional_ok(type_to_grade, type_to_archetype.size()) ||
             !optional_ok(tiers, K) || !optional_ok(living, K) ||
-            !optional_ok(rich, K) || !optional_ok(poor, K)) {
+            !optional_ok(rich, K) || !optional_ok(poor, K) ||
+            !optional_ok(coast_mask, K) || !optional_ok(terrain_slope, K) ||
+            !optional_ok(slope_dir, K) || !optional_ok(region_style, K) ||
+            !optional_ok(neighbor_mask, K)) {
         return fail("building_visual_chunk_input_shape_invalid");
     }
     const int32_t *offset_data = type_offsets.ptr();
@@ -703,6 +635,11 @@ godot::Dictionary DCWorldExt::bake_building_visual_chunk(godot::Dictionary knobs
     in.living = living.is_empty() ? nullptr : living.ptr();
     in.rich = rich.is_empty() ? nullptr : rich.ptr();
     in.poor = poor.is_empty() ? nullptr : poor.ptr();
+    in.coast_mask = coast_mask.is_empty() ? nullptr : coast_mask.ptr();
+    in.terrain_slope = terrain_slope.is_empty() ? nullptr : terrain_slope.ptr();
+    in.slope_dir = slope_dir.is_empty() ? nullptr : slope_dir.ptr();
+    in.region_style = region_style.is_empty() ? nullptr : region_style.ptr();
+    in.neighbor_settlement_mask = neighbor_mask.is_empty() ? nullptr : neighbor_mask.ptr();
     in.quality = quality;
     in.instance_cap = instance_cap;
     in.hex_size = hex_size;
@@ -720,6 +657,18 @@ godot::Dictionary DCWorldExt::bake_building_visual_chunk(godot::Dictionary knobs
     if (!flow_buffer.is_empty() && in.flow_w > 0 && in.flow_h > 0 &&
             flow_buffer.size() >= int64_t(in.flow_w) * int64_t(in.flow_h)) {
         in.flow = flow_buffer.ptr();
+    }
+    TerrainPack terrain_pack;
+    std::string terrain_err;
+    if (!build_terrain_pack_from_dict(knobs, hex_size, terrain_pack, terrain_err)) {
+        return fail(terrain_err.c_str());
+    }
+    if (!terrain_pack.rgba.empty()) {
+        in.terrain_rgba = terrain_pack.rgba.data();
+        in.terrain_w = terrain_pack.w;
+        in.terrain_h = terrain_pack.h;
+        in.terrain_has_height = terrain_pack.has_height;
+        in.terrain_has_water = terrain_pack.has_water;
     }
 
     PlanOutputs po;
@@ -782,6 +731,9 @@ godot::Dictionary DCWorldExt::bake_building_visual_chunk(godot::Dictionary knobs
     out["family_lots"] = family_lots;
     out["candidate_count"] = candidate_count;
     out["river_rejected"] = river_rejected;
+    out["water_rejected"] = po.water_rejected;
+    out["slope_rejected"] = po.slope_rejected;
+    out["bridge_count"] = po.bridge_total;
     out["buffer"] = buffer;
     out["decal_buffer"] = decal_buffer;
     out["far_count"] = static_cast<int>(body_keep);

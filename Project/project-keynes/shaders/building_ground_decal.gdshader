@@ -19,6 +19,15 @@ render_mode unshaded;
 uniform sampler2D dyn_lut : filter_nearest, repeat_disable;
 uniform sampler2D enum_lut : filter_nearest, repeat_disable;
 uniform sampler2D weather_lut : filter_nearest, repeat_disable;
+#ifndef PK_WEB_BUILDING_MIN
+// Shared world water depth (ocean + lakes) and height/flow textures for
+// pixel-exact decal water clipping; compiled out on Web restricted tier.
+uniform sampler2D water_depth_tex : filter_linear, repeat_disable;
+uniform bool water_depth_tex_bound = false;
+uniform sampler2D terrain_height_tex : filter_linear, repeat_disable;
+uniform bool terrain_height_tex_bound = false;
+uniform float river_clear_threshold = 0.42;
+#endif
 uniform vec2 lut_dims = vec2(1.0);
 uniform float cell_count = 1.0;
 uniform float camera_zoom = 1.0;
@@ -72,14 +81,15 @@ vec2 wrap_map_uv(vec2 uv) { return visual_static_wrap_uv(uv); }
 varying vec2 v_p;
 varying flat vec2 v_half;
 varying flat vec4 v_ids;      // kind, era, archetype, seed
-varying flat vec2 v_param;    // param, flag
+varying flat vec3 v_param;    // param, flag, aux_b (road bend or region style)
 varying flat float v_cell;
 varying flat vec2 v_map_uv;   // 实例中心的 map uv，供逐像素重建地面位置
 varying flat vec2 v_ux;       // 实例 x 轴单位向量（y 轴为其法向）
 varying flat vec3 v_ground_n; // 地形法线（shader 空间，+z=天顶）
 varying flat vec3 v_sun_dir;
-varying flat vec3 v_amb;      // 天光 + 月光（已含 tod_exposure）
-varying flat vec3 v_sun_l;    // 直射（已含 tod_exposure）
+varying flat vec3 v_sun_col;
+varying flat vec3 v_amb_col;
+varying flat vec3 v_day;      // local_day, pixel_night, moon_strength
 varying flat float v_season;  // hemisphere-corrected season, 0 spring .. 3 winter
 varying flat float v_night;
 
@@ -98,11 +108,16 @@ void vertex() {
 	v_half = vec2(hl, hw);
 	v_ux = ax / hl;
 	float style = floor(INSTANCE_CUSTOM.r * 65.0 + 0.5);
-	v_ids = vec4(floor(INSTANCE_CUSTOM.a * 16.0), floor(style / 6.0), mod(style, 6.0),
+	float kind_f = floor(INSTANCE_CUSTOM.a * 16.0);
+	v_ids = vec4(kind_f, floor(style / 6.0), mod(style, 6.0),
 		INSTANCE_CUSTOM.g);
-	v_param = COLOR.rg;
+	v_param = COLOR.rgb;
 	v_cell = INSTANCE_CUSTOM.b;
-	vec2 p = VERTEX * (v_half + vec2(0.12));
+	// Curved roads bend laterally inside the quad; expand y-margin so arches never clip.
+	vec2 quad_pad = (int(kind_f + 0.5) == BG_ROAD)
+		? vec2(0.18, v_half.y * 1.45)
+		: vec2(0.14);
+	vec2 p = VERTEX * (v_half + quad_pad);
 	v_p = p;
 	VERTEX = p / v_half;
 
@@ -113,6 +128,9 @@ void vertex() {
 	v_season = mod(season_phase + (lat_signed < 0.0 ? 2.0 : 0.0), 4.0);
 	EarthDaylight ed = eval_earth_daylight(map_uv, lat_signed, day_night_enabled);
 	v_sun_dir = ed.sun_dir;
+	v_sun_col = ed.sun_col;
+	v_amb_col = ed.amb_col;
+	v_day = vec3(ed.local_day, ed.pixel_night, ed.moon_strength);
 	// 铺装跟地形同坡：坡度直接进法线；低/中画质保持 +z，与接入前逐位一致。
 	vec2 ground_slope = vec2(0.0);
 	if (visual_quality >= 2 && terrain_normal_tex_bound) {
@@ -120,12 +138,6 @@ void vertex() {
 			* terrain_normal_influence;
 	}
 	v_ground_n = normalize(vec3(ground_slope, 1.0));
-	vec3 sun_term = ed.sun_col * max(dot(v_ground_n, ed.sun_dir), 0.0)
-		* ed.local_day * GROUND_SUN_GAIN;
-	vec3 amb_term = sky_ambient_srgb(ed.local_day, v_ground_n, ed.amb_col, ed.sun_col, ed.sun_dir)
-		* GROUND_AMBIENT_GAIN + EARTH_MOONLIGHT * ed.moon_strength * 0.20;
-	v_amb = amb_term * tod_exposure;
-	v_sun_l = sun_term * tod_exposure;
 	v_night = smoothstep(0.18, 0.62, ed.pixel_night);
 }
 
@@ -257,21 +269,25 @@ void fragment() {
 		}
 		snow_hold = 0.8;
 	} else if (kind == BG_ROAD) {
-		// A gentle meander keeps streets from reading as ruled lines.
-		float along_t = (p.x + v_half.x) / (2.0 * v_half.x);
-		float wander = (bf_vnoise(vec2(p.x * 0.16, seed * 17.0)) - 0.5) * v_half.y * 1.4
-			* smoothstep(0.15, 0.5, along_t);
-		vec2 rp = vec2(p.x, p.y - wander);
+		// Parabolic Watabou road curvature packed in COLOR.b (0.5 = straight, 0..1 = bend)
+		// plus gentle organic meander so roads never look like rigid ruler lines.
+		float along_t = clamp((p.x + v_half.x) / max(2.0 * v_half.x, 1e-4), 0.0, 1.0);
+		float nx = along_t * 2.0 - 1.0;
+		float bend = v_param.z > 0.001 ? (v_param.z * 2.0 - 1.0) : 0.0;
+		float arch = bend * v_half.y * 1.55 * (1.0 - nx * nx);
+		float wander = (bf_vnoise(vec2(p.x * 0.15, seed * 17.0)) - 0.5) * v_half.y * 0.95
+			* smoothstep(0.12, 0.45, along_t) * (1.0 - smoothstep(0.75, 1.0, along_t));
+		vec2 rp = vec2(p.x, p.y - arch - wander);
 		float across = abs(rp.y) / v_half.y;
 		float end_x = v_half.x - v_half.y;
-		float d_side = abs(rp.y) - v_half.y * (1.0 + (bf_vnoise(q * vec2(0.8, 0.0)) - 0.5) * 0.25);
+		float d_side = abs(rp.y) - v_half.y * (1.0 + (bf_vnoise(q * vec2(0.8, 0.0)) - 0.5) * 0.22);
 		float d_end = p.x - end_x;
 		float tail = v_param.y > 0.5
-			? (1.0 - smoothstep(-0.8, 0.0, d_end)) * mix(1.0, 0.45, smoothstep(0.45, 1.0, along_t))
+			? (1.0 - smoothstep(-0.35, 0.15, d_end))
 			: 1.0;
 		float cap = v_param.y > 0.5 ? 1.0 : 1.0 - smoothstep(-px, v_half.y * 0.6,
 			length(vec2(max(d_end, 0.0), rp.y)) - v_half.y);
-		a = (1.0 - smoothstep(-0.6 * v_half.y, 0.25 * v_half.y, d_side)) * tail * cap * 0.85;
+		a = (1.0 - smoothstep(-0.55 * v_half.y, 0.28 * v_half.y, d_side)) * tail * cap * 0.88;
 		// Poor towns keep dirt streets one band longer than rich ones.
 		float road_era = v_param.x < 0.2 ? min(era, 1.0) : (v_param.x < 0.4 ? era - 1.0 : era);
 		if (road_era < 1.5) {
@@ -467,19 +483,63 @@ void fragment() {
 		stones = 1.0 - smoothstep(0.08, 0.08 + px, length(sp / vec2(1.0, 1.4)));
 		c = mix(c, vec3(0.52, 0.50, 0.46), stones);
 		a = max(a, stones);
+	} else if (kind == BG_URBAN_MAT) {
+		// Organic settlement underlay mat grounding buildings into the terrain.
+		vec2 np = p / max(v_half, vec2(0.05));
+		float r = length(np);
+		float wobble = (bf_vnoise(q * 0.45) - 0.5) * 0.28 + (bf_vnoise(q * 1.15) - 0.5) * 0.14;
+		float radial = r + wobble;
+		a = (1.0 - smoothstep(0.42, 0.98, radial)) * mix(0.46, 0.78, clamp(v_param.y, 0.0, 1.0));
+		int reg = int(v_param.z * 16.0);
+		vec3 soil = reg == 2 ? vec3(0.54, 0.46, 0.34)
+			: (reg == 1 ? vec3(0.51, 0.45, 0.36)
+			: (reg == 4 ? vec3(0.40, 0.38, 0.34)
+			: (reg == 3 ? vec3(0.41, 0.38, 0.31) : vec3(0.44, 0.39, 0.31))));
+		vec3 paved = era >= 7.0 ? vec3(0.35, 0.36, 0.36)
+			: (era >= 3.0 ? vec3(0.47, 0.44, 0.39) : soil);
+		c = mix(soil, paved, smoothstep(1.5, 6.5, era) * (0.45 + 0.45 * v_param.x));
+		c *= 0.90 + 0.18 * bf_vnoise(q * 1.6);
+		snow_hold = 0.85;
+	} else if (kind == BG_PARCEL) {
+		// Per-lot courtyard/parcel pad directly underneath building blocks.
+		float d = bf_box(p, v_half - vec2(0.04)) + (bf_vnoise(q * 1.4) - 0.5) * 0.08;
+		a = edge_fade(d, 0.24, px) * 0.68;
+		int reg = int(v_param.z * 16.0);
+		vec3 base = reg == 2 ? vec3(0.57, 0.50, 0.38)
+			: (reg == 1 ? vec3(0.54, 0.49, 0.41) : vec3(0.46, 0.43, 0.37));
+		if (era >= 7.0) base = mix(base, vec3(0.42, 0.42, 0.41), 0.72);
+		else if (era < 2.0) base = mix(base, vec3(0.43, 0.36, 0.27), 0.75);
+		float edge_ao = mix(0.84, 1.0, smoothstep(0.0, 0.25, -d));
+		c = base * edge_ao * (0.93 + 0.14 * bf_vnoise(q * 2.6));
+		snow_hold = 0.85;
 	}
 
 	if (a < 0.004) discard;
 	if (live) {
 		float wet = clamp(dyn.g * weather.g, 0.0, 1.0);
-		c *= 1.0 - wet * 0.22;
-		c = mix(c, vec3(0.86, 0.89, 0.93), clamp(dyn.b * 1.2, 0.0, 1.0) * snow_hold * 0.9);
+		c *= 1.0 - wet * 0.20;
+		c = mix(c, vec3(0.84, 0.87, 0.92), clamp(dyn.b * 1.2, 0.0, 1.0) * snow_hold * 0.9);
 	}
 	// 逐像素地面位置：只有跨过一条山脊的铺装才会在内部出现明暗过渡。
 	vec2 uy = vec2(-v_ux.y, v_ux.x);
 	vec2 map_uv = v_map_uv + (v_ux * p.x + uy * p.y) / max(world_size, vec2(0.0001));
+#ifndef PK_WEB_BUILDING_MIN
+	if (kind != BG_QUAY && (water_depth_tex_bound || terrain_height_tex_bound)) {
+		vec2 water_uv = visual_static_wrap_uv(map_uv);
+		if (water_depth_tex_bound) {
+			float wd = texture(water_depth_tex, water_uv).r;
+			a *= 1.0 - smoothstep(0.004, 0.045, wd);
+		}
+		if (terrain_height_tex_bound && kind != BG_PADDY) {
+			float rf = texture(terrain_height_tex, water_uv).b;
+			a *= 1.0 - smoothstep(river_clear_threshold * 0.76, river_clear_threshold * 1.02, rf);
+		}
+		if (a < 0.004) discard;
+	}
+#endif
 	float direct = 1.0;
 	float sky = 1.0;
+	vec3 amb_n = v_ground_n;
 	vec3 wl_bounce = vec3(0.0);
 	if (visual_quality >= 2) {
 		if (world_lighting_active()) {
@@ -493,16 +553,18 @@ void fragment() {
 			TerrainHorizonSample hs = terrain_horizon_evaluate(map_uv, v_sun_dir);
 			if (hs.has_data) {
 				direct = hs.direct_visibility;
+				amb_n = normalize(mix(v_ground_n, hs.bent_normal, gi_bent_strength));
 				sky = terrain_horizon_apply_normal(hs.sky_visibility, v_ground_n, hs.bent_normal);
 			}
 		}
 #endif
 	}
-	float cloud_visibility = cloud_shadow_direct_visibility(map_uv, 1.0);
-	c *= sky < 0.0
-		? wl_bounce
-		: v_amb * sky + wl_bounce + v_sun_l * direct * cloud_visibility;
-	if (live) c += emit * tod_exposure;
+	float cloud_visibility = cloud_shadow_direct_visibility(map_uv, v_day.x);
+	vec3 amb_srgb = sky_ambient_srgb(v_day.x, amb_n, v_amb_col, v_sun_col, v_sun_dir);
+	c = bf_shade_surface(c, v_ground_n, v_sun_dir, v_sun_col, amb_srgb,
+		EARTH_MOONLIGHT, v_day.x, v_day.z, direct * cloud_visibility,
+		max(sky, 0.0), wl_bounce, sky < 0.0, tod_exposure, 0.90, 0.0, 0.14,
+		live ? emit : vec3(0.0));
 	if (!live) {
 		float gray = dot(c, vec3(0.299, 0.587, 0.114));
 		c = mix(vec3(gray), c, 0.30) * 0.72;

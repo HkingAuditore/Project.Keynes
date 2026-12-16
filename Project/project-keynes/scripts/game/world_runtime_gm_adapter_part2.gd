@@ -80,14 +80,16 @@ func _gm_one_recorder_state(host, recorder: RefCounted) -> Dictionary:
 func _gm_execute_country_command(host, command_id: String, args: Dictionary,
 		effective_day: int, sequence: int) -> Dictionary:
 	return host.HostGmCommands._gm_execute_country_command(command_id, args, effective_day, sequence,
-		host._generator, host._gm_selected_country_handle, host._gm_resolve_cell)
+		host._generator, host._gm_selected_country_handle, host._gm_resolve_cell,
+		host._resolve_player_country_handle)
 
 
 
 func _gm_execute_economy_command(host, command_id: String, args: Dictionary,
 		effective_day: int, sequence: int) -> Dictionary:
 	return host.HostGmCommands._gm_execute_economy_command(command_id, args, effective_day, sequence,
-		host._generator, host._resolve_player_country_handle, host._resolve_player_start_cell, host._gm_resolve_cell)
+		host._generator, host._resolve_player_country_handle, host._resolve_player_start_cell,
+		host._gm_resolve_cell, host)
 
 
 

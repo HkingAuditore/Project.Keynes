@@ -101,6 +101,8 @@ theme_override_constants/separation = 8
 [node name="Title" type="Label" parent="OverviewPage/CashflowCard/Box/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
 text = "日常收支对冲与构成"
 theme_type_variation = &"PKDossierSectionTitle"
 
@@ -161,6 +163,9 @@ theme_type_variation = &"PKDossierSectionTitle"
 [node name="SummaryLabel" type="Label" parent="OperationsPage/DemandCard/Box/Header"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierMuted"
 
 [node name="TierKicker" type="Label" parent="OperationsPage/DemandCard/Box"]

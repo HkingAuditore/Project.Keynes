@@ -23,6 +23,8 @@ static func _set_mode(owner: TechnologyWorkspace, mode: int) -> void:
 	if owner._overview_host != null:
 		owner._overview_host.visible = owner._mode == TechnologyWorkspace.MODE_OVERVIEW
 	owner._era_plate.visible = owner._mode == TechnologyWorkspace.MODE_FOCUS
+	if owner._state.endowment_filter_btn != null:
+		owner._state.endowment_filter_btn.visible = owner._mode == TechnologyWorkspace.MODE_AVAILABLE
 	owner._state.prev_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
 	owner._state.next_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
 	if owner._mode == TechnologyWorkspace.MODE_FOCUS:

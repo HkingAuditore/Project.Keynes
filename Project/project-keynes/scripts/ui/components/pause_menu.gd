@@ -81,8 +81,8 @@ func _fit_scrolled_panel() -> void:
 	var settings_service := get_node_or_null("/root/GameSettings")
 	if settings_service != null and settings_service.has_method("ui_scaling"):
 		var scaling = settings_service.call("ui_scaling")
-		if scaling != null and scaling.has_method("safe_area_insets"):
-			var insets: Dictionary = scaling.call("safe_area_insets")
+		if scaling != null and scaling.has_method("safe_insets"):
+			var insets: Dictionary = scaling.call("safe_insets")
 			safe_x = float(insets.get("left", 0.0)) + float(insets.get("right", 0.0))
 			safe_y = float(insets.get("top", 0.0)) + float(insets.get("bottom", 0.0))
 	var avail_w := maxf(280.0, host_w - safe_x - 24.0)

@@ -62,9 +62,12 @@ func run() -> void:
 		var weather_mat: ShaderMaterial = weather.get("_overlay_mat")
 		check(field.get_quality_resolution() == CloudShadowField.resolution_for_quality(q,false), "cloud resolution q=%d" % q)
 		check(cloud_mat != old_cloud and weather_mat != old_weather, "materials rebuilt q=%d" % q)
-		check(cloud_mat.get_shader_parameter("weather_lut") == world.weather_lut_tex, "cloud weather rebound q=%d" % q)
+		check(field.has_weather_source() and field.get_field_texture() != null
+			and cloud_mat.get_shader_parameter("weather_lut") == null,
+			"cloud field tracks weather without dead shader LUT q=%d" % q)
 		check(weather_mat.get_shader_parameter("weather_lut_prev") == world.weather_lut_prev_tex, "weather previous LUT rebound q=%d" % q)
-		check(weather_mat.get_shader_parameter("wind_lut") == cloud_mat.get_shader_parameter("wind_lut"), "shared wind rebound q=%d" % q)
+		check(weather_mat.get_shader_parameter("wind_lut") == field._wind_source.current
+			and field._wind_source.current != null, "shared wind rebound q=%d" % q)
 		check(weather_mat.shader.code.begins_with("#define " + ["PK_WEATHER_LOW","PK_WEATHER_MID","PK_WEATHER_HIGH"][q]), "weather compile tier q=%d" % q)
 		check(is_equal_approx(float(cloud_mat.get_shader_parameter("cloud_shadow_tile_repeat")),
 			float(MaterialSyncHub.get_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 1.0)))
@@ -196,11 +199,13 @@ func _check_wind_shape_decoupling() -> void:
 	check(script.contains("NativeCloudShadowField")
 		and script.contains("Image.FORMAT_R8")
 		and not script.contains("SubViewport.new()")
-		and not source.contains("phase0 <= 0.001")
-		and not source.contains("phase1 <= 0.001")
-		and not source.contains("wind_flow_warp")
-		and not source.contains("flow_ortho"),
-		"cloud shadows use zero-RT native semi-Lagrangian advection without SubViewports")
+		and not script.contains('set_shader_parameter("weather_lut"')
+		and not script.contains('set_shader_parameter("wind_lut"')
+		and not source.contains("weather_at(")
+		and not source.contains("sample_wind_triple(")
+		and not source.contains("visual_tile_sampling.gdshaderinc")
+		and not source.contains("sampler2D"),
+		"cloud shadows use zero-RT native advection with an authoring-only shader surface")
 	var weather_source := FileAccess.get_file_as_string("res://shaders/weather_overlay.gdshader")
 	var fog_source := FileAccess.get_file_as_string("res://shaders/include/valley_fog.gdshaderinc")
 	check(weather_source.contains("cumulus_advect(wp, phase_previous_axis, phases.x, cycles.x)")
@@ -230,8 +235,8 @@ func _check_wind_shape_decoupling() -> void:
 		and publish.contains("if layer.valley_fog_enabled and not OS.has_feature(\"web\"):")
 		and fog_source.contains("valley_fog_noise_height")
 		and fog_source.contains("valley_fog_noise_period_hex")
-		and source.contains("clamp(cloud_shadow_noise_warp, 0.0, 1.0) * 0.014")
-		and not source.contains("#ifdef CLOUD_SHADOW_DETAIL_HIGH\n\tfloat warp_x"),
+		and source.contains("uniform float cloud_shadow_noise_warp")
+		and source.contains("uniform float cloud_shadow_dynamic_warp_gain"),
 		"authored cloud and valley fog noise controls remain active below high quality")
 
 
@@ -409,15 +414,28 @@ func _check_cloud_shadow_material_contract(world: WorldData, map: MapData) -> vo
 	var edited_repeat := float(field_material.get_shader_parameter(&"cloud_shadow_tile_repeat"))
 	check(not MaterialSyncHub.push_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 2.5),
 		"invalid non-integral tiling edits are rejected")
+	var before_repeat_dirty: bool = field._dirty
+	field._dirty = false
 	check(MaterialSyncHub.push_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 2.0),
 		"valid field edits are accepted")
 	check(not ResourceLoader.has_cached("res://assets/textures/cloud_shadow/cloud_noise_rgba.res")
 		and not field.has_method("_shared_noise_texture"), "native cloud field needs no legacy GPU noise allocation")
-	var noise_texture := load("res://assets/textures/cloud_shadow/cloud_noise_rgba.res") as Image
-	var expected_texel := maxf(field._wrap_period_x, 1.0) / 2.0 / float(noise_texture.get_width())
 	check(is_equal_approx(float(field._field_material.get_shader_parameter(&"cloud_shadow_tile_repeat")), 2.0)
-		and is_equal_approx(float(field._field_material.get_shader_parameter(&"cloud_noise_texel_world")), expected_texel),
-		"runtime tiling edits update the field and its derived noise scale")
+		and field._dirty,
+		"runtime tiling edits sync to the authoring mirror and mark the native field dirty")
+	field._dirty = before_repeat_dirty
+	var cloud_tres := FileAccess.get_file_as_string("res://materials/cloud_shadow_field_material.tres")
+	var cloud_tres_count := 0
+	var cloud_tres_all_authoring := true
+	for line in cloud_tres.split("\n"):
+		if not line.begins_with("shader_parameter/"):
+			continue
+		var parameter := StringName(line.get_slice(" =", 0).trim_prefix("shader_parameter/"))
+		cloud_tres_all_authoring = cloud_tres_all_authoring \
+			and MaterialCatalog.is_authoring_uniform(&"cloud_shadow_field", parameter, TYPE_FLOAT)
+		cloud_tres_count += 1
+	check(cloud_tres_count > 0 and cloud_tres_all_authoring,
+		"cloud_shadow_field_material.tres stores only authoring uniforms")
 	check(MaterialSyncHub.push_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", edited_repeat),
 		"field material values can be restored after the edit probe")
 	check(MaterialSyncHub.push_param(&"cloud_shadow_composite", &"cloud_shadow_strength", 0.55),

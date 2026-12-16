@@ -5,6 +5,8 @@ extends RefCounted
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const EconomyFacadeDisplayScript = preload(
 	"res://scripts/economy/economy_facade_display.gd")
+const EconomyFacadeGMScript = preload(
+	"res://scripts/economy/economy_facade_gm.gd")
 const OWNERSHIP_TREASURY_SPONSORED_PRIVATE := 1
 enum Opcode {
 	TRANSFER_TO_COHORT = 1,
@@ -93,7 +95,7 @@ static func add_stock(host, cell_idx: int, good_id: StringName, quantity: int,
 		"i64_0": quantity,
 		"i64_1": 0,
 	}]
-	return host.submit(command_batch)
+	return host.queue_gm_commands(command_batch)
 
 
 static func mint_to_cohort(host, cohort_handle: int, amount: int,
@@ -107,27 +109,17 @@ static func mint_to_cohort(host, cohort_handle: int, amount: int,
 		"target_handle": cohort_handle,
 		"i64_0": amount,
 	}]
-	return host.submit(command_batch)
+	return host.queue_gm_commands(command_batch)
 
-## GM 铸币与转账同批提交，复用原生审计和国家资金协调器。
+## GM 铸币直达国库：走 worker 安全的 COMMAND_GM_TREASURY_CASH，不再依赖地块存在阶层。
 
 
-static func mint_to_treasury(host, country_handle: int, cell_idx: int, amount: int,
+static func mint_to_treasury(host, country_handle: int, _cell_idx: int, amount: int,
 		effective_day: int, sequence: int) -> Dictionary:
 	if amount <= 0 or country_handle == 0:
 		return {"ok": false, "reason": "invalid_treasury_mint"}
-	var snapshot: Dictionary = host.population_cell_snapshot(cell_idx)
-	var handles: PackedInt64Array = snapshot.get("handles", PackedInt64Array())
-	if handles.is_empty():
-		return {"ok": false, "reason": "treasury_mint_cohort_unavailable"}
-	var command_batch: Array[Dictionary] = [
-		{"opcode": Opcode.MINT_TO_COHORT, "target_handle": handles[0],
-			"i64_0": amount, "effective_day": effective_day, "sequence": sequence},
-		{"opcode": Opcode.TRANSFER_FROM_COHORT, "target_handle": handles[0],
-			"i64_0": amount, "i64_1": country_handle,
-			"effective_day": effective_day, "sequence": sequence + 1},
-	]
-	return host.submit(command_batch)
+	return EconomyFacadeGMScript.gm_treasury_cash(
+		host, country_handle, amount, "delta", effective_day, sequence)
 
 
 static func burn_from_cohort(host, cohort_handle: int, amount: int,
@@ -141,7 +133,7 @@ static func burn_from_cohort(host, cohort_handle: int, amount: int,
 		"target_handle": cohort_handle,
 		"i64_0": amount,
 	}]
-	return host.submit(command_batch)
+	return host.queue_gm_commands(command_batch)
 
 
 static func add_population(host, cohort_handle: int, amount: int,
@@ -155,7 +147,7 @@ static func add_population(host, cohort_handle: int, amount: int,
 		"target_handle": cohort_handle,
 		"i64_0": amount,
 	}]
-	return host.submit(command_batch)
+	return host.queue_gm_commands(command_batch)
 
 
 static func transfer_country_cash_to_cohort(host, country_handle: int, cohort_handle: int,
@@ -695,7 +687,7 @@ static func build(host, cell_idx: int, building_id: StringName, count: int, owne
 		"i64_0": count,
 		"i64_1": 0,
 	}]
-	return host.submit(command_batch)
+	return host.queue_gm_commands(command_batch)
 
 
 static func demolish(host, cell_idx: int, building_id: StringName, count: int, owner_handle: int,
@@ -713,4 +705,4 @@ static func demolish(host, cell_idx: int, building_id: StringName, count: int, o
 		"i64_0": count,
 		"i64_1": 0,
 	}]
-	return host.submit(command_batch)
+	return host.queue_gm_commands(command_batch)

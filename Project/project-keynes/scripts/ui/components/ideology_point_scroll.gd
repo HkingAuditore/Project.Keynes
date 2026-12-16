@@ -52,7 +52,7 @@ func _init() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _row != null:
-		var inset := _cap_width() + 12.0
+		var inset := minf(_cap_width() + 12.0, size.x * 0.20)
 		_row.offset_left = inset
 		_row.offset_right = -inset
 		queue_redraw()
@@ -186,7 +186,8 @@ static func build_ledger(snapshot: Dictionary) -> Control:
 	var peak := 1
 	for value in chart.history:
 		peak = maxi(peak, int(value))
-	chart.custom_minimum_size = Vector2(360, 96)
+	chart.custom_minimum_size = Vector2(260, 96)
+	chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chart.tooltip_text = "最近 32 次收益"
 	column.add_child(chart)
 	column.add_child(ArtScript.label("纵轴 0–%s · 最近 32 次收益" % ArtScript.q16(peak),

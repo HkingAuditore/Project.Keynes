@@ -55,6 +55,7 @@ static func prepare(opt_dict: Dictionary, make_button: Callable) -> Dictionary:
 	if not eligible and not ineligible_reason.is_empty():
 		var reason_lbl := UIControlParts.label()
 		reason_lbl.text = ineligible_reason
+		reason_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		reason_lbl.add_theme_font_override("font", UITokensScript.dossier_font("sans"))
 		reason_lbl.add_theme_font_size_override("font_size", 14)
 		reason_lbl.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
@@ -90,7 +91,8 @@ static func prepare(opt_dict: Dictionary, make_button: Callable) -> Dictionary:
 
 			var pct_badge := UIControlParts.label()
 			pct_badge.text = "%d%% %s" % [prob_pct, out_title]
-			pct_badge.custom_minimum_size = Vector2(124.0, 0.0)
+			pct_badge.custom_minimum_size = Vector2(96.0, 0.0)
+			pct_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			pct_badge.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
 			pct_badge.add_theme_font_size_override("font_size", 14)
 			pct_badge.add_theme_color_override("font_color",
@@ -108,7 +110,7 @@ static func prepare(opt_dict: Dictionary, make_button: Callable) -> Dictionary:
 
 	# Right-side action button
 	var choose_btn: Button = make_button.call("选择")
-	choose_btn.custom_minimum_size = Vector2(98.0, 38.0)
+	choose_btn.custom_minimum_size = Vector2(82.0, 38.0)
 	choose_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	choose_btn.disabled = not eligible
 	var hint := String(opt_dict.get("tooltip_hint", "")).strip_edges()

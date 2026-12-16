@@ -40,7 +40,7 @@ offset_left = 16.0
 offset_top = 80.0
 offset_right = -16.0
 offset_bottom = -90.0
-grow_horizontal = 2
+grow_horizontal = 1
 grow_vertical = 2
 mouse_filter = 2
 
@@ -432,31 +432,58 @@ size_flags_vertical = 0
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
-[node name="SectionHost" type="MarginContainer" parent="Center/Dialog/Main/PageSurface/PageArea"]
+[node name="SectionHost" type="Control" parent="Center/Dialog/Main/PageSurface/PageArea"]
 unique_name_in_owner = true
+clip_contents = true
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 [node name="TechnologyWorkspace" parent="Center/Dialog/Main/PageSurface/PageArea/SectionHost" instance=ExtResource("3_technology")]
 unique_name_in_owner = true
 visible = false
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 1
+grow_vertical = 2
 [node name="EconomyDossier" parent="Center/Dialog/Main/PageSurface/PageArea/SectionHost" instance=ExtResource("4_economy")]
 unique_name_in_owner = true
 visible = false
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 1
+grow_vertical = 2
 [node name="PoliticsWorkspace" parent="Center/Dialog/Main/PageSurface/PageArea/SectionHost" instance=ExtResource("5_politics")]
 unique_name_in_owner = true
 visible = false
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 1
+grow_vertical = 2
 [node name="MilitaryWorkspace" parent="Center/Dialog/Main/PageSurface/PageArea/SectionHost" instance=ExtResource("7_military")]
 unique_name_in_owner = true
 visible = false
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 1
+grow_vertical = 2
 
 [node name="DiplomacyWorkspace" parent="Center/Dialog/Main/PageSurface/PageArea/SectionHost" instance=ExtResource("8_diplomacy")]
 unique_name_in_owner = true
 visible = false
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 1
+grow_vertical = 2
 
 [node name="Hinges" type="Control" parent="Center/Dialog"]
 unique_name_in_owner = true

@@ -82,6 +82,10 @@ func _test_viewport_profile() -> void:
 	var split_refused: Dictionary = ViewportProfileScript.from_size(Vector2(640, 360), false, "split")
 	_expect("REFUSE split shell below MIN_SPLIT_SAFE_WIDTH (640x360)",
 		bool(split_refused.hierarchical))
+	for portrait_sz in [Vector2(720, 1600), Vector2(800, 1600), Vector2(960, 1600)]:
+		var p_split: Dictionary = ViewportProfileScript.from_size(portrait_sz, true, "split")
+		_expect("REFUSE split shell in portrait viewport (%dx%d)" % [int(portrait_sz.x), int(portrait_sz.y)],
+			bool(p_split.portrait) and bool(p_split.hierarchical))
 
 	var zero_size: Dictionary = ViewportProfileScript.from_size(Vector2(-50, 0), false, "auto")
 	_expect("REFUSE non-positive viewport dimensions safely",

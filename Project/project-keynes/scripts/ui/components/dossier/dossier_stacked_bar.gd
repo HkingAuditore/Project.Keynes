@@ -201,14 +201,18 @@ func _draw() -> void:
 			ly += LEGEND_ROW
 		var color: Color = segment.get("color", UITokens.DOSSIER_BRASS)
 		draw_rect(Rect2(Vector2(lx, ly + 4.0), Vector2(9.0, 9.0)), color)
-		_text(Vector2(lx + 14.0, ly + 13.0), String(segment.get("label", "")), 11,
+		var val_text := _segment_text(segment) if money_icon else String(segment.get("text", ""))
+		var val_w := (MoneyDisplay.slot_width(11) if money_icon else 0.0) + _text_width(val_text, 11, "sans_strong")
+		var max_lbl_w := maxf(24.0, w - lx - 14.0 - val_w - 6.0)
+		var lbl := _fit_text(String(segment.get("label", "")), 11, max_lbl_w)
+		_text(Vector2(lx + 14.0, ly + 13.0), lbl, 11,
 			UITokens.DOSSIER_INK_MUTED)
-		var label_width := _text_width(String(segment.get("label", "")) + " ", 11)
+		var label_width := _text_width(lbl + " ", 11)
 		var value_x := lx + 14.0 + label_width
 		if money_icon:
-			_money_text(Vector2(value_x, ly + 13.0), _segment_text(segment), 11,
+			_money_text(Vector2(value_x, ly + 13.0), val_text, 11,
 				UITokens.DOSSIER_INK, "sans_strong")
 		else:
-			_text(Vector2(value_x, ly + 13.0), String(segment.get("text", "")), 11,
+			_text(Vector2(value_x, ly + 13.0), _fit_text(val_text, 11, maxf(20.0, w - value_x)), 11,
 				UITokens.DOSSIER_INK, "sans_strong")
 		lx += item_width

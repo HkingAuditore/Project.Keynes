@@ -231,7 +231,7 @@ static func _build_dynamic_parts(host) -> void:
 		host._state.offer_column.add_child(host._draw_stack)
 		host._state.offer_column.move_child(host._draw_stack, offer_cards.get_index())
 	host._draw_stack.visible = false
-	host._state.offer_actions = host._reroll_button.get_parent() as HBoxContainer
+	host._state.offer_actions = host._reroll_button.get_parent() as Container
 	host._state.offer_body = host._offer.get_node("OfferBody") as MarginContainer
 	host._build_stage_footer()
 	host._apply_stage_metrics()
@@ -690,7 +690,9 @@ static func _build_stage_footer(host) -> void:
 			confirm_btn.name = "ConfirmOffer"
 			confirm_btn.text = "确认选择"
 			confirm_btn.theme_type_variation = &"PKSealPrimaryButton"
-			confirm_btn.custom_minimum_size = Vector2(150.0, maxf(36.0, host.TouchUI.min_units()))
+			confirm_btn.custom_minimum_size = Vector2(148.0, maxf(36.0, host.TouchUI.min_units()))
+			confirm_btn.clip_text = true
+			confirm_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			confirm_btn.visible = false
 			confirm_btn.pressed.connect(func() -> void:
 				var idx: int = int(host._state.armed_offer_index)
@@ -700,5 +702,6 @@ static func _build_stage_footer(host) -> void:
 			host._state.offer_actions.move_child(confirm_btn, 0)
 			host._state.confirm_offer_button = confirm_btn
 			host._state.offer_hint = host.ArtScript.label("悬停查看详情 · 单击选定 · Esc 收起",
-				14, host.ArtScript.INK_MUTED)
+				14, host.ArtScript.INK_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+			host._state.offer_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			footer.add_child(host._state.offer_hint)

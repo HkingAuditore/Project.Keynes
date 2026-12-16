@@ -396,14 +396,14 @@ func _bind_ui() -> void:
 	_map_overlay_legend.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_map_overlay_legend.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_map_overlay_legend.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	get_viewport().size_changed.connect(_apply_ui_safe_area)
+	get_viewport().size_changed.connect(_apply_touch_hud_metrics)
 	get_viewport().size_changed.connect(_layout_overlay_legend)
 	get_viewport().size_changed.connect(_layout_gm_panel)
 	get_viewport().size_changed.connect(_layout_country_action_bar)
 	get_viewport().size_changed.connect(_layout_top_bar)
 	get_viewport().size_changed.connect(_layout_right_panel)
 	get_viewport().size_changed.connect(_layout_family_founding_dialog)
-	get_viewport().size_changed.connect(_apply_ui_safe_area)
-	get_viewport().size_changed.connect(_apply_touch_hud_metrics)
 	_apply_ui_safe_area()
 	_layout_overlay_legend()
 	_log_ui_layout_diagnostics("bind_ui")

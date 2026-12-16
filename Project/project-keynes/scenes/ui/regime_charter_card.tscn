@@ -37,6 +37,7 @@ theme_override_constants/separation = 0
 [node name="Status" type="Label" parent="Margin/Column/Head/Titles"]
 layout_mode = 2
 text = "现行体制"
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierKicker"
 
 [node name="Name" type="Label" parent="Margin/Column/Head/Titles"]

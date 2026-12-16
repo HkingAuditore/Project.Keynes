@@ -50,11 +50,26 @@ static func sync_rows(bar, two_rows: bool, host_width: float) -> bool:
 			row1.move_child(dispatch, mini(base_idx + 1, row1.get_child_count() - 1))
 	row2.visible = two_rows
 	var portrait_margin := bar.get_node_or_null("%PortraitStatusMargin") as MarginContainer
+	var narrow_portrait := two_rows and host_width < 600.0
 	if portrait_margin != null:
 		portrait_margin.visible = two_rows
 		if two_rows:
+			var side_m := 6 if narrow_portrait else 12
+			portrait_margin.add_theme_constant_override("margin_left", side_m)
+			portrait_margin.add_theme_constant_override("margin_right", side_m)
 			portrait_margin.add_theme_constant_override("margin_top", 44)
 			portrait_margin.add_theme_constant_override("margin_bottom", 4)
+	row2.add_theme_constant_override("separation", 3 if narrow_portrait else 6)
+	if status is HBoxContainer:
+		(status as HBoxContainer).add_theme_constant_override("separation", 3 if narrow_portrait else 6)
+	if dispatch is Button:
+		var dbtn := dispatch as Button
+		dbtn.clip_text = narrow_portrait
+		dbtn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if narrow_portrait else TextServer.OVERRUN_NO_TRIMMING
+		if narrow_portrait:
+			dbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			dbtn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var margin := bar.get_node_or_null("Margin") as MarginContainer
 	if margin != null:
 		margin.add_theme_constant_override("margin_top", 4 if two_rows else 16)

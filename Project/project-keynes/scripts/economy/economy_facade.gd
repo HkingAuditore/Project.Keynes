@@ -65,6 +65,7 @@ const BUILDING_VISUAL_CATALOG_KEYS := [
 
 const EconomyQueries = preload("res://scripts/economy/economy_facade_queries.gd")
 const EconomyCommands = preload("res://scripts/economy/economy_facade_commands.gd")
+const EconomyGM = preload("res://scripts/economy/economy_facade_gm.gd")
 const EconomySession = preload("res://scripts/economy/economy_facade_session.gd")
 const Opcode = EconomyCommands.Opcode
 
@@ -92,6 +93,37 @@ func bootstrap(population_packet: Dictionary = {}, market_packet: Dictionary = {
 
 func submit(commands: Array[Dictionary]) -> Dictionary:
 	return EconomyCommands.submit(self, commands)
+
+func queue_gm_commands(commands: Array[Dictionary]) -> Dictionary:
+	return EconomyGM.queue_gm_commands(self, commands)
+
+func gm_treasury_cash(country_handle: int, amount_scaled: int, mode: String,
+		effective_day: int, sequence: int) -> Dictionary:
+	return EconomyGM.gm_treasury_cash(self, country_handle, amount_scaled, mode, effective_day, sequence)
+
+func gm_treasury_good(country_handle: int, good_id: StringName, quantity_scaled: int,
+		mode: String, effective_day: int, sequence: int) -> Dictionary:
+	return EconomyGM.gm_treasury_good(self, country_handle, good_id, quantity_scaled, mode, effective_day, sequence)
+
+func gm_treasury_goods_batch(country_handle: int, items: Array[Dictionary],
+		effective_day: int, sequence_start: int) -> Dictionary:
+	return EconomyGM.gm_treasury_goods_batch(self, country_handle, items, effective_day, sequence_start)
+
+func gm_market_stock(cell_idx: int, good_id: StringName, quantity_scaled: int,
+		mode: String, effective_day: int, sequence: int) -> Dictionary:
+	return EconomyGM.gm_market_stock(self, cell_idx, good_id, quantity_scaled, mode, effective_day, sequence)
+
+func gm_set_settlement_tier(cell_idx: int, tier: int,
+		effective_day: int, sequence: int) -> Dictionary:
+	return EconomyGM.gm_set_settlement_tier(self, cell_idx, tier, effective_day, sequence)
+
+func gm_set_cell_population(cell_idx: int, amount: int, mode: String,
+		effective_day: int, sequence: int) -> Dictionary:
+	return EconomyGM.gm_set_cell_population(self, cell_idx, amount, mode, effective_day, sequence)
+
+func gm_adjust_building(cell_idx: int, building_id: StringName, count: int,
+		mode: String, effective_day: int, sequence: int) -> Dictionary:
+	return EconomyGM.gm_adjust_building(self, cell_idx, building_id, count, mode, effective_day, sequence)
 
 func add_stock(cell_idx: int, good_id: StringName, quantity: int,
 		effective_day: int, sequence: int) -> Dictionary:

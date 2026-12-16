@@ -124,6 +124,8 @@ static func _set_stage_visible(owner: IdeologyWorkspace, show: bool) -> void:
 	if owner._offer_layer.visible:
 		return
 	owner._offer_layer.visible = true
+	owner._apply_stage_metrics()
+	owner.call_deferred("_apply_stage_metrics")
 	if IdeologyWorkspace.motion_reduced():
 		owner._offer_layer.modulate.a = 1.0
 		return

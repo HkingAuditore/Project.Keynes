@@ -17,7 +17,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
+grow_horizontal = 1
 grow_vertical = 2
 horizontal_scroll_mode = 0
 
@@ -37,6 +37,7 @@ columns = 2
 [node name="Empty" type="Label" parent="Scroll/Column"]
 visible = false
 layout_mode = 2
+autowrap_mode = 3
 theme_type_variation = &"PKWorkspaceLabel"
 
 [node name="Status" type="Label" parent="Scroll/Column"]

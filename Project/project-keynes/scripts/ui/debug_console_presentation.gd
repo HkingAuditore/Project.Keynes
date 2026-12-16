@@ -48,6 +48,7 @@ static func _build_player_gm_ui(host) -> void:
 	page_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(page_stack)
 	host._build_gm_data_page(page_stack, "overview")
+	host._build_gm_sandbox_page(page_stack)
 	host._build_gm_data_page(page_stack, "selected")
 	host._build_gm_command_page(page_stack)
 	host._build_gm_toggle_page(page_stack)

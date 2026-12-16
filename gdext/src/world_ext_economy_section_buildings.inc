@@ -188,3 +188,23 @@ Dictionary DCWorldExt::queue_treasury_sponsored_demolish(
         country_handle, cell_idx, type_id, count, effective_day, sequence,
         worker_owned, false, owner_signature);
 }
+
+Dictionary DCWorldExt::queue_gm_economy_commands(const Dictionary &packed_batch) {
+    if (_economy_runtime == nullptr) return unavailable();
+    const bool worker_owned = _runtime_host != nullptr &&
+        _runtime_host->economy_worker_owns_execution();
+    int64_t seal_floor = 0;
+    auto admission = worker_owned ? _runtime_host->admit_command(seal_floor)
+                                  : RuntimeCommandAdmission();
+    if (worker_owned && !admission.accepted()) {
+        Dictionary out;
+        out["ok"] = false;
+        out["admitted"] = false;
+        out["reason"] = "economy_worker_not_accepting_commands";
+        out["code"] = "economy_worker_not_accepting_commands";
+        return out;
+    }
+    return economy_api::queue_gm_commands(
+        *runtime_from(_economy_runtime), packed_batch, worker_owned,
+        worker_owned ? seal_floor : -1);
+}

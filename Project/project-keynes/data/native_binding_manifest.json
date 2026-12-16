@@ -1,6 +1,6 @@
 {
   "class": "DCWorldExt",
-  "count": 698,
+  "count": 699,
   "methods": [
     "_debug_poke_f32",
     "_debug_poke_f32_with_flush",
@@ -434,6 +434,7 @@
     "queue_effect_pod_instance",
     "queue_effect_pod_metric",
     "queue_effect_pod_remove",
+    "queue_gm_economy_commands",
     "queue_settlement_rename",
     "queue_treasury_sponsored_build",
     "queue_treasury_sponsored_demolish",

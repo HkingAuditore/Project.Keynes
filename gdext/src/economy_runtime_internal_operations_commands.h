@@ -97,6 +97,24 @@
                                         std::string &error);
     bool apply_family_set_split_policy(const Command &cmd,
                                        std::string &error);
+    static bool is_gm_command_opcode(int32_t opcode) noexcept {
+        return opcode >= COMMAND_GM_TREASURY_CASH &&
+               opcode <= COMMAND_GM_ADJUST_BUILDING;
+    }
+    bool gm_command_preflight_valid(const Command &cmd) const;
+    bool coordinate_gm_treasury_asset(int64_t country_handle, int32_t operation,
+                                      int32_t good_id, int64_t amount,
+                                      int64_t &committed, std::string &error);
+    bool apply_gm_treasury_cash(const Command &cmd, std::string &error,
+                                int64_t &settled_value);
+    bool apply_gm_treasury_good(const Command &cmd, std::string &error,
+                                int64_t &settled_value);
+    bool apply_gm_market_stock(const Command &cmd, std::string &error,
+                               int64_t &settled_value);
+    bool apply_gm_set_cell_population(const Command &cmd, std::string &error,
+                                      int64_t &settled_value);
+    bool apply_gm_adjust_building(const Command &cmd, std::string &error,
+                                  int64_t &settled_value);
     bool process_market_cell(int32_t market, MarketResult &result, std::string &error);
     bool commit_structural(const StructuralCommand &cmd, std::string &error);
     // BEGIN army personnel lane (contract §1.2/§1.3).

@@ -15,6 +15,8 @@ custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 [node name="Title" type="Label" parent="Box/TitleRow"]
 layout_mode = 2
+size_flags_horizontal = 3
+text_overrun_behavior = 3
 theme_type_variation = &"PKSectionTitle"
 [node name="Rows" type="VBoxContainer" parent="Box"]
 layout_mode = 2

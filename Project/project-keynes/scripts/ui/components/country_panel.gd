@@ -48,7 +48,7 @@ const DOCK_MAP_SHARE := 0.48
 
 var _dialog: Control
 var _center: MarginContainer
-var _section_host: MarginContainer
+var _section_host: Control
 var _section_icon: IconBadge
 var _section_title: Label
 var _section_subtitle: Label
@@ -91,7 +91,7 @@ func _ready() -> void:
 	_nav_column = get_node_or_null("Center/Dialog/Main/NavRail/NavColumn") as VBoxContainer
 	_page_surface = get_node_or_null("Center/Dialog/Main/PageSurface") as PanelContainer
 	_mobile_nav = get_node_or_null("%MobileNav") as ScrollContainer
-	_section_host = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/SectionHost") as MarginContainer
+	_section_host = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/SectionHost") as Control
 	_section_icon = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/SectionIcon") as IconBadge
 	_section_title = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/SectionBlock/SectionTitle") as Label
 	_section_subtitle = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/SectionBlock/SectionSubtitle") as Label
@@ -716,7 +716,7 @@ func _sync_mobile_nav_width() -> void:
 func _update_responsive_layout() -> void:
 	if not is_inside_tree() or _dialog == null or _center == null:
 		return
-	var viewport_size := get_viewport_rect().size
+	var viewport_size := ViewportProfileScript.safe_size_for(self)
 	var touch := TouchUI.is_touch()
 	# 触摸全屏模式（未停靠定位）：面板直接贴齐安全区铺满可视区，压住外围重复底栏与顶栏，
 	# 把上下 170 设计像素的黄金纵向空间全数归还给国家工作区。桌面档保持原边距零变化。
@@ -737,7 +737,8 @@ func _update_responsive_layout() -> void:
 		_center.offset_bottom = -90.0
 	var available_height := viewport_size.y - _center.offset_top + _center.offset_bottom
 	var shell_width := viewport_size.x - _center.offset_left + _center.offset_right
-	_compact = shell_width < 900.0 or available_height < 520.0 or TouchUI.is_short_viewport()
+	var portrait := ViewportProfileScript.is_portrait(self)
+	_compact = portrait or shell_width < 900.0 or available_height < 520.0 or TouchUI.is_short_viewport()
 	var compact_chrome := touch or _compact
 	ViewportProfileScript.apply_compact_stylebox_margins(
 		_page_surface, &"panel", compact_chrome, 8.0, 6.0, 8.0, 8.0)
@@ -748,7 +749,7 @@ func _update_responsive_layout() -> void:
 	# 20:9 手机横屏全屏打开时（shell_width >= 900），横向极宽而纵向极缺：
 	# 启用 132px 紧凑左竖向书脊 + 隐藏顶部桌面 Header，使纵向导航开销降为 0px！
 	# 仅在停靠半屏（_docked）或窄窗口（shell_width < 900）下切换为顶部单行 MobileHeader。
-	var use_touch_rail := touch and not _docked and shell_width >= 900.0
+	var use_touch_rail := touch and not _docked and not portrait and shell_width >= 900.0
 	var mobile_nav_mode := not use_touch_rail and (_compact or touch)
 	_nav_rail.visible = not mobile_nav_mode
 	Navigation.apply_rail_density(self, use_touch_rail)
@@ -761,7 +762,7 @@ func _update_responsive_layout() -> void:
 	_sync_mobile_nav_width.call_deferred()
 	_header_panel.visible = not _compact and not use_touch_rail
 	_country_title.add_theme_font_size_override("font_size", 22 if _compact else 30)
-	var country_block := _country_title.get_parent() as Control
+	var country_block := get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryBlock") as Control
 	if country_block != null:
 		country_block.custom_minimum_size.x = 150.0 if _compact else 240.0
 	_section_subtitle.visible = not _compact

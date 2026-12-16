@@ -14,8 +14,9 @@ text_overrun_behavior = 3
 theme_type_variation = &"PKMutedLabel"
 [node name="Value" type="Label" parent="Line"]
 layout_mode = 2
-size_flags_horizontal = 8
-clip_text = false
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
 horizontal_alignment = 2
 [node name="Detail" type="Label" parent="."]
 visible = false

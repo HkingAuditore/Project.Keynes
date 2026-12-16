@@ -39,6 +39,8 @@ var _applied_mode := ""
 var _last_model: Dictionary = {}
 
 @onready var _body: GridContainer = %Body
+@onready var _top_row: BoxContainer = %TopRow
+@onready var _lower_row: GridContainer = %LowerRow
 @onready var _table: DossierLedgerTable = %StrataTable
 @onready var _list_kicker: Label = %ListKicker
 @onready var _detail_title: Label = %DetailTitle
@@ -399,6 +401,10 @@ func _apply_narrow() -> void:
 	# 那时 @onready 节点还是 null，等 _ready 后的第一次布局再说。
 	if _body == null:
 		return
+	if _lower_row != null:
+		_lower_row.columns = 1 if _narrow else 2
+	if _top_row != null:
+		_top_row.vertical = _narrow and (_layout_width <= 1.0 or _layout_width < 560.0)
 	var columns := 1 if _narrow else 2
 	if _body.columns == columns:
 		return

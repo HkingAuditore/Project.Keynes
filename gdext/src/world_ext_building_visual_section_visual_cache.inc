@@ -28,6 +28,7 @@ bool populated(const SocialBands &social) {
 struct CachedCell {
     int32_t era = 0;
     uint8_t water = 0;
+    uint8_t neighbor_mask = 0;
     SocialBands social = kUnknownSocial;
     bool has_input = false;
     bool queued = false;
@@ -41,8 +42,8 @@ struct CachedCell {
     int lots = 0;
 };
 
-uint64_t cell_input_hash(int32_t era, uint8_t water, const SocialBands &social,
-        const int32_t *types, const int64_t *counts, int n) {
+uint64_t cell_input_hash(int32_t era, uint8_t water, uint8_t neighbor_mask,
+        const SocialBands &social, const int32_t *types, const int64_t *counts, int n) {
     uint64_t h = 1469598103934665603ULL;
     auto mix = [&h](uint64_t v) {
         h ^= v;
@@ -50,6 +51,7 @@ uint64_t cell_input_hash(int32_t era, uint8_t water, const SocialBands &social,
     };
     mix(static_cast<uint32_t>(era));
     mix(water);
+    mix(neighbor_mask);
     for (uint8_t band : social) mix(band);
     mix(static_cast<uint64_t>(n));
     for (int e = 0; e < n; ++e) {
@@ -77,10 +79,12 @@ struct BuildingVisualCacheState {
     double river_threshold = 0.42;
     std::vector<float> pos_x, pos_y; // world units
     std::vector<uint8_t> arch, family, scale, grade;
+    std::vector<uint8_t> coast_mask, terrain_slope, slope_dir, region_style;
     std::vector<float> flow;
     int flow_w = 0, flow_h = 0;
     double flow_origin_x = 0.0, flow_origin_y = 0.0;
     double flow_size_x = 0.0, flow_size_y = 0.0, flow_wrap_x = 0.0;
+    TerrainPack terrain_pack;
     std::vector<float> chunk_bounds; // min_x, min_y, max_x, max_y per chunk
 
     // Everything below is guarded by `mutex`.
@@ -130,15 +134,20 @@ struct BuildingVisualCacheState {
         }
     }
 
-    void plan_one(int32_t cell, int32_t era, uint8_t water, const SocialBands &social,
-            const std::vector<int32_t> &types,
+    void plan_one(int32_t cell, int32_t era, uint8_t water, uint8_t neighbor_mask,
+            const SocialBands &social, const std::vector<int32_t> &types,
             const std::vector<int64_t> &counts, int plan_quality, PlanOutputs &po,
             std::vector<float> &body, std::vector<float> &decal, int &lots) const {
         po.bodies.clear();
         po.grounds.clear();
         po.reset_counters();
-        const float px = pos_x[static_cast<size_t>(cell)];
-        const float py = pos_y[static_cast<size_t>(cell)];
+        const size_t ci = static_cast<size_t>(cell);
+        const float px = pos_x[ci];
+        const float py = pos_y[ci];
+        const uint8_t cm = ci < coast_mask.size() ? coast_mask[ci] : 0;
+        const uint8_t ts = ci < terrain_slope.size() ? terrain_slope[ci] : 0;
+        const uint8_t sd = ci < slope_dir.size() ? slope_dir[ci] : 0;
+        const uint8_t rs = ci < region_style.size() ? region_style[ci] : 0;
         const int32_t offsets[2] = {0, static_cast<int32_t>(types.size())};
         PlanInputs in;
         in.K = 1;
@@ -159,6 +168,11 @@ struct BuildingVisualCacheState {
         in.living = &social[1];
         in.rich = &social[2];
         in.poor = &social[3];
+        in.coast_mask = coast_mask.empty() ? nullptr : &cm;
+        in.terrain_slope = terrain_slope.empty() ? nullptr : &ts;
+        in.slope_dir = slope_dir.empty() ? nullptr : &sd;
+        in.region_style = region_style.empty() ? nullptr : &rs;
+        in.neighbor_settlement_mask = &neighbor_mask;
         in.quality = plan_quality;
         in.instance_cap = kUnboundedCellCap;
         in.hex_size = hex_size;
@@ -169,11 +183,18 @@ struct BuildingVisualCacheState {
             in.flow = flow.data();
             in.flow_w = flow_w;
             in.flow_h = flow_h;
-            in.flow_origin_x = flow_origin_x;
-            in.flow_origin_y = flow_origin_y;
-            in.flow_size_x = flow_size_x;
-            in.flow_size_y = flow_size_y;
-            in.flow_wrap_x = flow_wrap_x;
+        }
+        in.flow_origin_x = flow_origin_x;
+        in.flow_origin_y = flow_origin_y;
+        in.flow_size_x = flow_size_x;
+        in.flow_size_y = flow_size_y;
+        in.flow_wrap_x = flow_wrap_x;
+        if (!terrain_pack.rgba.empty()) {
+            in.terrain_rgba = terrain_pack.rgba.data();
+            in.terrain_w = terrain_pack.w;
+            in.terrain_h = terrain_pack.h;
+            in.terrain_has_height = terrain_pack.has_height;
+            in.terrain_has_water = terrain_pack.has_water;
         }
         plan_cells(in, po);
         const float cell_scale = 1.0f / float(std::max(1, cell_count - 1));
@@ -202,6 +223,7 @@ struct BuildingVisualCacheState {
             uint32_t gen = 0;
             int32_t era = 0;
             uint8_t water = 0;
+            uint8_t neighbor_mask = 0;
             SocialBands social = kUnknownSocial;
             int plan_quality = 1;
             {
@@ -223,6 +245,7 @@ struct BuildingVisualCacheState {
                 gen = c.input_gen;
                 era = c.era;
                 water = c.water;
+                neighbor_mask = c.neighbor_mask;
                 social = c.social;
                 types = c.types;
                 counts = c.counts;
@@ -231,7 +254,7 @@ struct BuildingVisualCacheState {
             }
             const auto begin = std::chrono::steady_clock::now();
             int lots = 0;
-            plan_one(cell, era, water, social, types, counts, plan_quality, po, body, decal, lots);
+            plan_one(cell, era, water, neighbor_mask, social, types, counts, plan_quality, po, body, decal, lots);
             const double us = elapsed_us(begin);
             {
                 std::lock_guard<std::mutex> lock(mutex);
@@ -322,13 +345,28 @@ godot::Dictionary NativeBuildingVisualCache::configure(const godot::Dictionary &
     PackedByteArray family = config.get("type_to_family", PackedByteArray());
     PackedByteArray scale_table = config.get("type_to_scale", PackedByteArray());
     PackedByteArray grade = config.get("type_to_grade", PackedByteArray());
+    PackedByteArray coast_mask = config.get("coast_mask", PackedByteArray());
+    PackedByteArray terrain_slope = config.get("terrain_slope", PackedByteArray());
+    PackedByteArray slope_dir = config.get("slope_dir", PackedByteArray());
+    PackedByteArray region_style = config.get("region_style", PackedByteArray());
     auto table_ok = [&arch](const PackedByteArray &table) {
         return table.is_empty() || table.size() == arch.size();
     };
+    auto cell_table_ok = [cell_count](const PackedByteArray &table) {
+        return table.is_empty() || table.size() >= cell_count;
+    };
     if (cell_count <= 0 || map_width <= 0 || chunk_size <= 0 || hex_size <= 0.0 ||
             pos_x.size() < cell_count || pos_y.size() < cell_count ||
-            !table_ok(family) || !table_ok(scale_table) || !table_ok(grade)) {
+            !table_ok(family) || !table_ok(scale_table) || !table_ok(grade) ||
+            !cell_table_ok(coast_mask) || !cell_table_ok(terrain_slope) ||
+            !cell_table_ok(slope_dir) || !cell_table_ok(region_style)) {
         out["reason"] = String("building_visual_cache_config_invalid");
+        return out;
+    }
+    TerrainPack next_terrain_pack;
+    std::string terrain_err;
+    if (!build_terrain_pack_from_dict(config, hex_size, next_terrain_pack, terrain_err)) {
+        out["reason"] = String(terrain_err.c_str());
         return out;
     }
 
@@ -354,6 +392,10 @@ godot::Dictionary NativeBuildingVisualCache::configure(const godot::Dictionary &
     s.family.assign(family.ptr(), family.ptr() + family.size());
     s.scale.assign(scale_table.ptr(), scale_table.ptr() + scale_table.size());
     s.grade.assign(grade.ptr(), grade.ptr() + grade.size());
+    s.coast_mask.assign(coast_mask.ptr(), coast_mask.ptr() + std::min<int64_t>(coast_mask.size(), cell_count));
+    s.terrain_slope.assign(terrain_slope.ptr(), terrain_slope.ptr() + std::min<int64_t>(terrain_slope.size(), cell_count));
+    s.slope_dir.assign(slope_dir.ptr(), slope_dir.ptr() + std::min<int64_t>(slope_dir.size(), cell_count));
+    s.region_style.assign(region_style.ptr(), region_style.ptr() + std::min<int64_t>(region_style.size(), cell_count));
 
     PackedFloat32Array flow = config.get("flow_buffer", PackedFloat32Array());
     s.flow_w = int(config.get("flow_w", 0));
@@ -368,6 +410,7 @@ godot::Dictionary NativeBuildingVisualCache::configure(const godot::Dictionary &
             flow.size() >= int64_t(s.flow_w) * int64_t(s.flow_h)) {
         s.flow.assign(flow.ptr(), flow.ptr() + flow.size());
     }
+    s.terrain_pack = std::move(next_terrain_pack);
 
     const float inf = std::numeric_limits<float>::infinity();
     s.chunk_bounds.assign(static_cast<size_t>(s.chunk_count) * 4U, 0.0f);
@@ -420,8 +463,9 @@ godot::Dictionary NativeBuildingVisualCache::submit_cells(const godot::Dictionar
         rows.get("rich_buckets", PackedByteArray()),
         rows.get("poor_buckets", PackedByteArray()),
     };
+    PackedByteArray neighbor_masks = rows.get("neighbor_settlement_masks", PackedByteArray());
     const int64_t K = cells.size();
-    bool social_ok = true;
+    bool social_ok = neighbor_masks.is_empty() || neighbor_masks.size() >= K;
     for (const PackedByteArray &column : social_columns) {
         social_ok = social_ok && (column.is_empty() || column.size() >= K);
     }
@@ -456,12 +500,13 @@ godot::Dictionary NativeBuildingVisualCache::submit_cells(const godot::Dictionar
             const int n = OFF[i + 1] - OFF[i];
             const int32_t era = std::max(0, std::min(10, int(eras[i])));
             const uint8_t wet = water[i] != 0 ? 1 : 0;
+            const uint8_t nmask = neighbor_masks.is_empty() ? 0 : (neighbor_masks[i] & 0x3FU);
             SocialBands social = kUnknownSocial;
             for (size_t col = 0; col < social.size(); ++col) {
                 if (!social_columns[col].is_empty()) social[col] = social_columns[col][i];
             }
             const uint64_t hash =
-                    cell_input_hash(era, wet, social, TYPES + OFF[i], COUNTS + OFF[i], n);
+                    cell_input_hash(era, wet, nmask, social, TYPES + OFF[i], COUNTS + OFF[i], n);
             auto it = s.cells.find(cell);
             if (it == s.cells.end()) {
                 if (n == 0 && !populated(social)) {
@@ -481,6 +526,7 @@ godot::Dictionary NativeBuildingVisualCache::submit_cells(const godot::Dictionar
             c.input_hash = hash;
             c.era = era;
             c.water = wet;
+            c.neighbor_mask = nmask;
             c.social = social;
             c.types.assign(TYPES + OFF[i], TYPES + OFF[i + 1]);
             c.counts.assign(COUNTS + OFF[i], COUNTS + OFF[i + 1]);

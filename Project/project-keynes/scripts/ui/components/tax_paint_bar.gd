@@ -66,6 +66,8 @@ func _init() -> void:
 	visible = false
 	theme_type_variation = &"PKArchivePanel"
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	grow_horizontal = Control.GROW_DIRECTION_END
+	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_build_ui()
 
 
@@ -167,6 +169,9 @@ func _build_ui() -> void:
 	top_row.add_child(_stroke_toggle)
 
 	_overlay_picker = OptionButton.new()
+	_overlay_picker.fit_to_longest_item = false
+	_overlay_picker.clip_text = true
+	_overlay_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_overlay_picker.custom_minimum_size = Vector2(132.0, btn_h)
 	for entry in [
 		["图层：行政区划", OverlayMode.MODE.ADMIN_DISTRICTS],
@@ -189,7 +194,11 @@ func _build_ui() -> void:
 	col.add_child(config_row)
 
 	_profile_picker = OptionButton.new()
-	_profile_picker.custom_minimum_size = Vector2(210.0, btn_h)
+	_profile_picker.fit_to_longest_item = false
+	_profile_picker.clip_text = true
+	_profile_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_profile_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_profile_picker.custom_minimum_size = Vector2(180.0, btn_h)
 	_profile_picker.item_selected.connect(_on_profile_selected)
 	config_row.add_child(_profile_picker)
 
@@ -202,6 +211,9 @@ func _build_ui() -> void:
 	config_row.add_child(_replace_toggle)
 
 	_single_kind_picker = OptionButton.new()
+	_single_kind_picker.fit_to_longest_item = false
+	_single_kind_picker.clip_text = true
+	_single_kind_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_single_kind_picker.custom_minimum_size = Vector2(110.0, btn_h)
 	for kind in KIND_ORDER:
 		_single_kind_picker.add_item(String(KIND_LABELS.get(kind, kind)))
@@ -210,6 +222,9 @@ func _build_ui() -> void:
 	config_row.add_child(_single_kind_picker)
 
 	_single_mode_picker = OptionButton.new()
+	_single_mode_picker.fit_to_longest_item = false
+	_single_mode_picker.clip_text = true
+	_single_mode_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_single_mode_picker.custom_minimum_size = Vector2(78.0, btn_h)
 	_single_mode_picker.add_item("%", 0)
 	_single_mode_picker.add_item("定额", 1)

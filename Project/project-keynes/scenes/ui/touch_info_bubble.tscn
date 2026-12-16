@@ -68,4 +68,6 @@ visible = false
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKPrimaryButton"

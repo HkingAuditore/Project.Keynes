@@ -54,6 +54,9 @@ func _compare(name_tag: String, original: String, code: String) -> void:
 		mat.shader = Shader.new()
 		mat.shader.code = body.replace("TIME", "1.234")
 		mat.set_shader_parameter("world_size", Vector2(140, 110))
+		if name_tag == "building_macro":
+			# Match pointy-top hex spacing (sqrt(3)*5 x 1.5*5) to the 10x10 fixture grid.
+			mat.set_shader_parameter("hex_size", 5.0)
 		mat.set_shader_parameter("day_night_enabled", true)
 		mat.set_shader_parameter("camera_zoom", 0.2 if name_tag == "building_macro" else 10.0)
 		mat.set_shader_parameter("visual_quality", 2)

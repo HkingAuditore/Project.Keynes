@@ -126,7 +126,8 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	IconButton.apply(relocate, &"system.target", IconButton.SMALL, "重新定位研究前沿")
 	relocate.pressed.connect(owner._apply_default_focus)
 	TechnologyWorkspace.TouchUI.watch(owner)
-	if TechnologyWorkspace.TouchUI.is_short_viewport():
+	if TechnologyWorkspace.TouchUI.is_short_viewport() or ViewportProfile.is_portrait(owner):
 		owner._update_effective_compact()
 	else:
+		owner._update_toolbar_layout()
 		owner._apply_column_layout()

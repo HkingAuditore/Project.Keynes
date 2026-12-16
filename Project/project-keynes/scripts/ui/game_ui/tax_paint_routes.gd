@@ -241,6 +241,9 @@ static func _ensure_bar(host) -> Control:
 	bar.undo_requested.connect(func() -> void: _on_undo_requested(host))
 	bar.clear_selection_requested.connect(func() -> void: _clear_selection(host))
 	bar.close_requested.connect(func() -> void: close_tax_paint(host))
+	modal_layer.resized.connect(func() -> void:
+		if is_instance_valid(bar) and bar.visible:
+			_layout_bar(host, bar))
 	state["bar"] = bar
 	return bar
 
@@ -250,12 +253,17 @@ static func _layout_bar(host, bar: Control) -> void:
 	bar.anchor_right = 0.5
 	bar.anchor_top = 1.0
 	bar.anchor_bottom = 1.0
-	var vp_w: float = float(host.get_viewport_rect().size.x) if host.has_method("get_viewport_rect") else 1280.0
-	var w := clampf(vp_w - 32.0, 320.0, 760.0)
+	bar.grow_horizontal = Control.GROW_DIRECTION_END
+	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var safe_sz := ViewportProfile.safe_size_for(bar)
+	var vp_w: float = safe_sz.x if safe_sz.x > 1.0 else (
+		float(host.get_viewport_rect().size.x) if host.has_method("get_viewport_rect") else 1280.0)
+	var max_w := maxf(240.0, vp_w - 16.0)
+	var w := clampf(vp_w - 24.0, minf(320.0, max_w), minf(760.0, max_w))
 	bar.offset_left = -w * 0.5
 	bar.offset_right = w * 0.5
 	bar.offset_bottom = -16.0
-	bar.offset_top = -176.0
+	bar.offset_top = -16.0 - maxf(120.0, bar.get_combined_minimum_size().y)
 
 
 static func _state(host) -> Dictionary:

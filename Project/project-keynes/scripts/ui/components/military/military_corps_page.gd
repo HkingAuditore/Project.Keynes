@@ -273,7 +273,7 @@ func _close_form() -> void:
 	_layout()
 
 func _layout() -> void:
-	_rail.visible = size.x >= 850
+	_rail.visible = not ViewportProfile.is_portrait(self) and size.x >= 850
 	_selector.visible = not _rail.visible
 	if not _back: return
 	var closing := bool(_rows.get(_selected, {}).get("closing", false))

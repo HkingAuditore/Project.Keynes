@@ -28,6 +28,7 @@ var runtime_diagnostics_only: bool = false
 const GM_REFRESH_SECONDS := 0.5
 const GM_TABS := [
 	{"id": "overview", "label": "总览", "icon": &"summary.overview"},
+	{"id": "sandbox", "label": "沙盒", "icon": &"map.construction"},
 	{"id": "selected", "label": "选中对象", "icon": &"system.target"},
 	{"id": "commands", "label": "指令", "icon": &"system.settings"},
 	{"id": "toggles", "label": "开关", "icon": &"geography.surface"},
@@ -36,6 +37,7 @@ const GM_TABS := [
 
 var _gm_tabs: CategoryTabs
 var _gm_pages: Dictionary = {}
+var _gm_active_page_id: String = "overview"
 var _gm_data_labels: Dictionary = {}
 var _gm_capabilities: Dictionary = {}
 var _gm_command_input: LineEdit
@@ -52,10 +54,12 @@ var _gm_local_toggle_getter: Callable
 var _gm_local_toggle_setter: Callable
 
 const GmTodSunPadScript = preload("res://scripts/ui/gm_tod_sun_pad.gd")
+const GmSandboxPageScript = preload("res://scripts/ui/debug_console_sandbox_page.gd")
 const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 
 var _gm_tod_sun_pad
+var _gm_sandbox_page
 var _telemetry_timer: Timer
 var _legacy_scroll: ScrollContainer
 
@@ -233,6 +237,12 @@ func _build_gm_data_page(parent: Control, page_id: String) -> void:
 	ConsolePresentation._build_gm_data_page(self, parent, page_id)
 
 
+func _build_gm_sandbox_page(parent: Control) -> void:
+	var page := _new_gm_page(parent, "sandbox")
+	_gm_sandbox_page = GmSandboxPageScript.new()
+	_gm_sandbox_page.build(self, page)
+
+
 func _build_gm_command_page(parent: Control) -> void:
 	var page := _new_gm_page(parent, "commands")
 	_gm_command_help = Label.new()
@@ -322,6 +332,7 @@ func _on_gm_tab_selected(tab_id: String) -> void:
 
 
 func _show_gm_page(page_id: String) -> void:
+	_gm_active_page_id = page_id
 	for key in _gm_pages.keys():
 		var page := _gm_pages[key] as Control
 		if page != null:
@@ -343,6 +354,8 @@ func _gm_load_capabilities() -> void:
 		usage.append(GMPanelViewModel.describe_command(command))
 	if _gm_command_help != null:
 		_gm_command_help.tooltip_text = "\n".join(usage)
+	if _gm_sandbox_page != null:
+		_gm_sandbox_page.apply_capabilities(_gm_capabilities)
 
 
 func _rebuild_gm_toggle_controls(toggles: Array) -> void:
@@ -385,9 +398,12 @@ func _on_gm_refresh_tick() -> void:
 func _gm_refresh_current_page() -> void:
 	if console_mode != ConsoleMode.PLAYER_GM or not visible:
 		return
-	var page_id := _gm_tabs.current_tab() if _gm_tabs != null else "overview"
+	var page_id := _gm_active_page_id if not _gm_active_page_id.is_empty() else "overview"
 	if page_id == "overview" or page_id == "selected":
 		_refresh_gm_data_page(page_id)
+	elif page_id == "sandbox":
+		if _gm_sandbox_page != null:
+			_gm_sandbox_page.refresh(_main)
 	elif page_id == "toggles":
 		_refresh_gm_toggles()
 	elif page_id == "recording":
@@ -577,12 +593,36 @@ func _execute_pending_gm_command() -> void:
 	_gm_pending_command.clear()
 
 
+func _run_gm_visual_command(command_id: String, raw_args: Dictionary) -> void:
+	var checked := GMPanelViewModel.validate_command(
+		{"ok": true, "command_id": command_id, "args": raw_args},
+		_gm_capabilities.get("commands", []))
+	if not bool(checked.get("ok", false)):
+		var err_msg := String(checked.get("message", "指令参数无效"))
+		_append_gm_output(err_msg, true)
+		if _gm_sandbox_page != null:
+			_gm_sandbox_page.show_feedback(err_msg, true)
+		return
+	var spec: Dictionary = checked.get("spec", {})
+	var skip_confirm: bool = _gm_sandbox_page != null and bool(_gm_sandbox_page.skip_confirmation_enabled())
+	if bool(spec.get("destructive", false)) and not skip_confirm:
+		_gm_pending_command = checked
+		_gm_confirmation.dialog_text = _format_gm_confirmation(checked)
+		_gm_confirmation.popup_centered(Vector2i(500, 260))
+	else:
+		_execute_gm_checked_command(checked)
+
+
 func _execute_gm_checked_command(checked: Dictionary) -> void:
 	var result: Dictionary = _main.call("execute_gm_command",
 		String(checked.get("command_id", "")), checked.get("args", {})) \
 		if _main != null and _main.has_method("execute_gm_command") else {
 			"ok": false, "message": "运行时不支持 GM 指令。"}
-	_append_gm_output(String(result.get("message", "无返回信息")), not bool(result.get("ok", false)))
+	var msg := String(result.get("message", "无返回信息"))
+	var failed := not bool(result.get("ok", false))
+	_append_gm_output(msg, failed)
+	if _gm_sandbox_page != null:
+		_gm_sandbox_page.show_feedback(msg, failed)
 	if _gm_command_input != null:
 		_gm_command_input.clear()
 	_gm_refresh_current_page()

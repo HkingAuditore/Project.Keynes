@@ -167,6 +167,9 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(116, 36)
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="TabsScroll" type="ScrollContainer" parent="Root/Body/CollectionColumn/CollectionHeading"]
 custom_minimum_size = Vector2(0, 36)
@@ -326,21 +329,22 @@ custom_minimum_size = Vector2(208, 276)
 layout_mode = 2
 script = ExtResource("5_card")
 
-[node name="OfferActions" type="HBoxContainer" parent="OfferLayer/TrayCenter/Offer/OfferBody/Column"]
+[node name="OfferActions" type="HFlowContainer" parent="OfferLayer/TrayCenter/Offer/OfferBody/Column"]
 layout_mode = 2
 alignment = 1
-theme_override_constants/separation = 12
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
 
 [node name="Reroll" type="Button" parent="OfferLayer/TrayCenter/Offer/OfferBody/Column/OfferActions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(170, 36)
+custom_minimum_size = Vector2(132, 36)
 layout_mode = 2
 text = "重抽"
 theme_type_variation = &"PKPrimaryButton"
 
 [node name="Dismiss" type="Button" parent="OfferLayer/TrayCenter/Offer/OfferBody/Column/OfferActions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 36)
+custom_minimum_size = Vector2(104, 36)
 layout_mode = 2
 text = "收起"
 

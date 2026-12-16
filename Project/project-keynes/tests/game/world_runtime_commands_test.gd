@@ -96,7 +96,17 @@ func _run() -> void:
 		host._world_clock = WorldClock.new()
 		host._world_clock.auto_start = false
 		host._gm_sequence = 100
-	_check("specifications identical", old.get_gm_capabilities() == current.get_gm_capabilities())
+	var old_specs: Array = old.get_gm_capabilities().get("commands", [])
+	var current_specs: Array = current.get_gm_capabilities().get("commands", [])
+	_check("legacy specifications identical prefix",
+		current_specs.size() >= old_specs.size() and current_specs.slice(0, old_specs.size()) == old_specs)
+	var current_ids := PackedStringArray()
+	for spec in current_specs:
+		current_ids.append(String((spec as Dictionary).get("id", "")))
+	for expected_id in ["country.set_era", "economy.treasury_cash", "economy.treasury_good",
+			"economy.fill_era_procurement", "economy.market_stock", "economy.set_settlement_tier",
+			"economy.set_cell_population", "economy.adjust_building"]:
+		_check("new GM command registered: " + expected_id, current_ids.has(expected_id))
 	var commands: Array = [
 		["country.rename", {"name": "Name"}], ["country.grant_technology", {"technology_id": "tech"}],
 		["country.reveal_all_technologies", {"country_handle": 23}],

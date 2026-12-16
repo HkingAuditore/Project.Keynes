@@ -24,7 +24,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
+grow_horizontal = 1
 grow_vertical = 2
 theme_type_variation = &"PKPaperNote"
 
@@ -457,6 +457,7 @@ layout_mode = 2
 [node name="Note" type="Label" parent="Sheet/Margin/Body/Scroll/Content/ArmyGroup/StatusBlock"]
 unique_name_in_owner = true
 layout_mode = 2
+autowrap_mode = 3
 theme_type_variation = &"PKDossierCaption"
 
 [node name="SameCellBlock" type="VBoxContainer" parent="Sheet/Margin/Body/Scroll/Content/ArmyGroup"]
@@ -516,6 +517,7 @@ theme_override_constants/separation = 8
 [node name="FrontFootnote" type="Label" parent="Sheet/Margin/Body/Scroll/Content/FrontGroup"]
 unique_name_in_owner = true
 layout_mode = 2
+autowrap_mode = 3
 theme_type_variation = &"PKDossierMuted"
 
 [node name="FrontArmiesBlock" type="VBoxContainer" parent="Sheet/Margin/Body/Scroll/Content/FrontGroup"]

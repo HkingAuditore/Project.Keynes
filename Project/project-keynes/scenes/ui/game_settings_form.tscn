@@ -39,6 +39,9 @@ text = "窗口模式"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="ResolutionLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
 unique_name_in_owner = true
@@ -50,6 +53,9 @@ text = "分辨率"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="UIScaleLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
 unique_name_in_owner = true
@@ -61,6 +67,9 @@ text = "界面缩放"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="UILayoutLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
 unique_name_in_owner = true
@@ -72,6 +81,9 @@ text = "界面布局"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="ScreenOrientationLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
 unique_name_in_owner = true
@@ -83,6 +95,9 @@ text = "屏幕方向"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="UIShellLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
 unique_name_in_owner = true
@@ -94,6 +109,9 @@ text = "界面形态"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="GraphicsQualityOptions" parent="DisplayCard/DisplayCol" instance=ExtResource("2_graphics")]
 unique_name_in_owner = true

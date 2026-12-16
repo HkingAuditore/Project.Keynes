@@ -2,6 +2,7 @@ extends RefCounted
 class_name DCPhysicalCirculationBaker
 
 const WindFieldBaker = preload("res://scripts/rendering/bakers/daily_wind_field_baker.gd")
+const OceanFlowTextureBaker = preload("res://scripts/rendering/bakers/ocean_flow_texture_baker.gd")
 
 
 
@@ -96,6 +97,7 @@ static func begin_runtime_physics_visual(baker: MapBaker, map: MapData, world: W
 	for key in ["slp", "wind_x", "wind_y", "wind_speed", "ocean_current_x", "ocean_current_y", "upwelling"]:
 		if not view.get(key) is PackedFloat32Array or view[key].size() != map.soa_size():
 			return false
+	baker._last_bake_map = map
 	baker._runtime_physics_visual_view = view.duplicate()
 	baker._pending_phase = phase
 	baker._pending_phys_solved_phase = phase
@@ -640,6 +642,7 @@ static func _bake_initial_vector_buffers(baker: MapBaker, map: MapData, world: W
 		baker._pending_size = Vector2i.ZERO
 		print("  wind/ocean/upwelling pixel buffers: deferred until DCWorldExt bind (%dms)" % (Time.get_ticks_msec() - t_vec))
 		return
+	baker._last_bake_map = map
 	if baker._use_physical_circulation(cfg):
 		baker._ensure_pending_currents_size(world)
 		baker._ensure_pending_wind_size(world)
@@ -677,24 +680,7 @@ static func _bake_initial_vector_buffers(baker: MapBaker, map: MapData, world: W
 
 
 static func _update_ocean_current_flow_texture(baker: MapBaker, world: WorldData) -> void:
-	if world == null:
-		return
-	var w: int = world.derived_size.x
-	var h: int = world.derived_size.y
-	var data: PackedByteArray = world.ocean_current_buffer
-	if w <= 0 or h <= 0 or data.size() < w * h * 2:
-		world.ocean_current_flow_tex = null
-		return
-	var image := Image.create_from_data(w, h, false, Image.FORMAT_RG8, data)
-	image.generate_mipmaps()
-	var texture_size_matches := false
-	if world.ocean_current_flow_tex != null:
-		var texture_size: Vector2 = world.ocean_current_flow_tex.get_size()
-		texture_size_matches = int(texture_size.x) == w and int(texture_size.y) == h
-	if texture_size_matches:
-		world.ocean_current_flow_tex.update(image)
-	else:
-		world.ocean_current_flow_tex = ImageTexture.create_from_image(image)
+	OceanFlowTextureBaker.update_ocean_current_flow_texture(baker, world)
 
 
 

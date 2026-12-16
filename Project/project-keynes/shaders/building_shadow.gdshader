@@ -29,10 +29,10 @@ uniform vec2 tod_debug_sun_uv = vec2(0.25, 0.5);
 uniform float tod_debug_sun_height_scale = 1.0;
 uniform vec3 tod_sun_dir = vec3(0.4, -0.7, 0.6);
 
-const vec3 SHADOW_TINT = vec3(0.30, 0.35, 0.47);
-const float SHADOW_MAX_REACH = 5.0;
+const vec3 SHADOW_TINT = vec3(0.24, 0.28, 0.39);
+const float SHADOW_MAX_REACH = 5.6;
 // Ground margin around the hull that carries contact occlusion and penumbra.
-const float SHADOW_MARGIN = 0.45;
+const float SHADOW_MARGIN = 0.85;
 
 #include "res://shaders/include/earth_daylight.gdshaderinc"
 #include "res://shaders/include/cloud_shadow.gdshaderinc"
@@ -57,13 +57,13 @@ vec2 lut_uv(float cell_value) {
 // Height whose sweep stands in for the roof: pitched roofs shade about half
 // way up the pitch, round roofs less, a mound from its crown.
 float shadow_height(int form, float he, float hr) {
-	if (form == BF_FLAT || form == BF_CHIMNEY || form == BF_COOLING || form == BF_WINDMILL
-			|| form == BF_TANK) {
+	if (form == BF_FLAT || form == BF_WALL_SEG || form == BF_BRIDGE || form == BF_CHIMNEY
+			|| form == BF_COOLING || form == BF_WINDMILL || form == BF_TANK) {
 		return hr;
 	}
 	if (form == BF_MOUND) return hr * 0.6;
 	if (bf_is_round(form)) return mix(he, hr, 0.35);
-	return mix(he, hr, 0.5);
+	return mix(he, hr, 0.55);
 }
 
 // Courtyards shade as their outer block; the court itself is drawn by the body.
@@ -134,11 +134,14 @@ void fragment() {
 	float live = step(0.88, knowledge);
 	float darkness = cast * shadow_strength * v_day * v_cloud_sun_visibility;
 
-	// Contact occlusion survives night and overcast: it grounds the volume.
-	float fg = bf_footprint(form, s, v_half);
-	darkness = max(darkness, exp(-max(fg, 0.0) * 5.0) * 0.32);
+	// Dual-band contact occlusion survives night and overcast: crisp dark wall-root
+	// crease + wide soft ambient halo so settlements sit physically grounded.
+	float fg = max(bf_footprint(form, s, v_half), 0.0);
+	float ao_tight = exp(-fg * 7.5) * 0.30;
+	float ao_wide = exp(-fg * 2.5) * 0.42;
+	darkness = max(darkness, clamp(ao_tight + ao_wide * 0.72, 0.0, 0.62));
 
 	darkness *= mix(0.65, 1.0, live) * smoothstep(0.36, 0.54, camera_zoom);
 	if (darkness < 0.003) discard;
-	COLOR = vec4(mix(vec3(1.0), SHADOW_TINT, clamp(darkness, 0.0, 0.9)), 1.0);
+	COLOR = vec4(mix(vec3(1.0), SHADOW_TINT, clamp(darkness, 0.0, 0.88)), 1.0);
 }

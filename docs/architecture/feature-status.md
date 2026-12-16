@@ -1,3 +1,28 @@
+## 云影场 Shader 死代码清理与探针修复（2026-12-16）
+
+- 现状与改动：
+  - `Project/project-keynes/shaders/cloud_shadow_field.gdshader` 精简为纯作者参数声明（与 `weather_overlay_authoring.gdshader` 同模式），保留全部 16 个 Material Studio 可调 `cloud_shadow_*` 浮点 uniform，移除运行期不再执行的两遍 7 格六邻域循环（`weather_at` / `sample_wind_triple`）、`visual_tile_sampling.gdshaderinc` 引入及 26 个旧运行期采样器/uniform。运行期云影仍由 C++ `NativeCloudShadowField` 零 RT 推进并输出 R8 `ImageTexture`。
+  - `Project/project-keynes/materials/cloud_shadow_field_material.tres` 移除废弃运行期 `shader_parameter/*` 条目，仅保留 16 项作者值。
+  - `Project/project-keynes/scripts/rendering/cloud_shadow_field.gd` 移除向未渲染的 `_field_material` 镜像推送 `weather_lut`/`wind_lut`/`world_time`/`cloud_noise_texel_world` 的死绑定及未用 `_visual_tiles`/`_shader_tiled` 字段，并在 `_on_field_tuning_changed` 中先同步原生参数再重置历史。
+  - 更新 `tests/rendering/cloud_weather_quality_test.gd`（校验纯作者 Shader 与 `.tres` 契约、零死 LUT 绑定），修复 `tools/probe_cloud_shadow_field.gd` 适配零 RT 原生场与 `FORMAT_R8` 统计。
+- 验证记录：
+  - `python tools/ci/check_material_catalog.py` 通过（23 entries, 23 registered runtime ids）；`python tools/ci/check_module_map.py` 0 违规；`python -m unittest discover -s tools/perf/tests -p test_portable_visual_payload.py` 15/15 通过；`git diff --check -- Project docs` 无错误。
+  - Godot 4.6.2 headless `tests/rendering/cloud_weather_quality_test.gd` 通过（`failures=0`，无脚本错误）。
+  - Godot 4.6.2 OpenGL 3.3（RTX 3070 Ti）运行 `tools/probe_cloud_shadow_field.gd` 通过：`256×128` 恒定天气 `mean=0.3519`、`==1.0: 0.00%`、`middle: 96.66%`、`cpu_step_ms avg=1.6015 / p95=1.6280 ms`；直射 `1.0000 -> 0.7255 (PASS)`、合成 `1.0000 -> 0.9333 (PASS)`。
+
+## 定居点美术与空间结构系统性优化（2026-12-16）
+
+- 现状与改动：
+  1. **跨格拓扑、空间语法与无状态伪 4D 历史层积**：新增 `scripts/rendering/building_visual_topology.gd` 与原生规划拆分文件 `gdext/src/world_ext_building_visual_section_{context,terrain,housing,urban_fabric,roads_bridges}.inc`（全部源码文件保持在 746 行以内，远低于 799 行守卫阈值；不读取建造中实时状态、不改存档段或经济哈希）。静态采集 6 邻海岸掩码、地形坡度/坡向与 5 套地域建筑风格，动态从玩家已观测 `BuildingVisualIntelCache` 同步零泄密邻格定居点掩码。新增形态 `15..20`（`kLWing`/`kUWing`/`kRowhouse`/`kWallSeg`/`kGatehouse`/`kBridge`）与地面贴花 `14..15`（`kUrbanMat`/`kParcel`），落地 Emilien `-1` 硬否决核心选址、跨格边中点干道与弯曲村道、深度-2 OBB 楔形街块切分、岸线贴合码头、历史城墙/城门、外围等高线农田拼布以及零额外存档开销的 `effective_slot_era()` 伪 4D 历史核留存。
+  2. **像素级水体/岸线/陡坡避让、等高线道路与跨河桥梁**：C++ 配置期零拷贝接收 `WorldData` 的 `water_depth_buffer`/`biome_buffer`/`height_buffer`/`flow_buffer` 并打包为紧凑 4 通道 `RGBA8` 地形包（海拔/局部坡度/海湖水深/河流流量，Rule 6 严格校验缓冲长度），在后台线程统一对海湾/内陆湖、河道与陡崖做硬否决（古典/中世纪城镇优先缓坡微高地核心，陡坡农田与街块顺局部等高线排布，`kUrbanMat` 同步向干地/平地收缩）；道路遇陡坡或海湾自动 2 段等高线绕行并保持跨格出口对齐，遇河道自动切出干岸接坡并生成分时代立体桥梁（`BF_BRIDGE = 20`：木栈桥/石拱桥/现代钢砼桥，复用阴影 pass 投射河面阴影），临水侧增配干地滨水步道与按真实水陆边界切向贴齐的码头。非 Web 受限档下，`building_ground_decal.gdshader` 复用现成 `water_depth_tex` 与 `height_tex.b` 做像素级岸线/河道裁剪（`PK_WEB_BUILDING_MIN` 编译期裁除）；`building_macro.gdshader` 复用已绑定 `map_index_atlas` 剔除水像素（0 新增采样器）。
+  3. **B1 16 层无缝手绘材质阵列与统一线性 PBR/ACES 光照**：新增确定性生成脚本 `tools/art/generate_building_materials.py`、16 层 256²×16 无缝纹理阵列 `assets/textures/building_materials/building_mat_{albedo,aux}.png`（已导入 VRAM s3tc+etc2 `CompressedTexture2DArray`，单套显存约 2.0 MB）与 `scripts/rendering/building_visual_material_pack.gd`；`building_compound.gdshader` 以无分支 `sampler2DArray` 替换 14 分支过程屋面，Web 受限档（`PK_WEB_BUILDING_MIN`）在编译期裁除 `building_mat_aux`；`building_form.gdshaderinc` 改为解析屋面法线（省去 4-tap 有限差分）并统一 `building_compound` / `building_ground_decal` / `building_macro` 的线性 PBR + ACES 色调映射；`building_shadow.gdshader` 加入双层接触 AO；`building_macro.gdshader` 改写为尖顶六边形中心对齐的 90° 俯视微缩城市簇。同步更新 `tools/web_tex_downgrade.py` 高质量档规则、林冠避让参数 `forest_canopy_city_mask.gd`、`building_visual_intel_cache.gd` 密度保底，以及架构文档与 `skills/building-visual-pcg`。
+- 验证记录：
+  - Windows x64 `template_debug` 与 `template_release` 双目标扩展（`dots_ext_war_bands_gate`）编译通过；`godot --headless --import` 生成 `CompressedTexture2DArray` 缓存。
+  - Godot 无头回归全部零失败：`building_visual_terrain_bridge_test`（8/8，覆盖弯曲海湾干地对照、岸线码头贴合、陡崖硬否决、跨河桥梁、地形包缓存/分块逐字节一致与 Rule 6 畸形缓冲拒绝）、`building_visual_layer_test`（35/35，含真 16 层 `TextureLayered` 绑定与跨格建城/扩张增量重算断言）、`building_visual_native_bridge_test`（44/44，256 格 worker 均值 `347.5 us/cell`、提交 `0.114 ms`、组装中位 `0.145 ms`）、`building_visual_intel_cache_test`（21/21）、`building_visual_catalog_test`（0 失败）、`world_draw_band_order_test`（38/38）、`settlement_vegetation_avoidance_test`（39/39）、`building_ambient_anchors_test`、`building_light_variants_test`、`building_upload_order_test`、`building_ground_noise_test`、`terrain_gi_test`。
+  - 真机 GPU 渲染验证（Godot 4.6.2，RTX 3070 Ti）：`building_light_pixel_test.gd`（校准 `building_macro` 夹具 `hex_size=5.0` 对齐 `10×10` 网格）在 **Forward+ (D3D12)** 与 **GL Compatibility (OpenGL 3.3)** 下均 `pixel check PASS`；`_tmp_building_art_harness.tscn` 实机 8 组截图与河流桥梁/弯曲海湾/陡崖山谷专项夹具 4 组实机截图均验收通过。
+  - 确定性与工具回归：`check_golden_determinism.py` 2/2 轮零差异通过；`tools/perf/tests`（89 项）与 `tools/map_authoring/tests`（16 项）全绿；静态守卫 15 项（`check_cpp_deps`、`check_cross_domain_inventory`、`check_runtime_advancers`、`check_runtime_switches`、`check_committed_views`、`check_save_contracts`、`check_module_contracts`、`check_resolve_apply`、`check_module_api`、`check_skill_mirrors`、`check_module_map`、`world_ext_bindings`、`check_world_ext_bindings`、`check_script_native_access`、`test_regression_evidence`）全部 0 违规；`check_size_ratchet` 本次新增/改动文件 0 违规（21 处存量无关超限）。
+- 已知环境边界与待办项：`scripts/diagnostics/coast_pan.gd` 在本机修改前即触发既有窗口自检失败（`Land and water must render directly into the benchmark window`），本轮改用 `building_light_pixel_test` 与 `_tmp_building_art_harness` 完成实机 GPU 验证；Windows 缺少 `clang++` 与 `os.getloadavg` 导致 `test_architecture_guards.py` 与 `test_runtime_load_consistency.py` 个别 POSIX 子用例无法直接执行；未执行浏览器端 Web 实机导出验证与 Qodo 评审。
+
 ## 建造目录与暂停批量下单（2026-12-15）
 
 - Windows x64 调试及发布扩展构建通过。Godot 4.6.2 无头测试覆盖民用批量、军事批次占位、科技与政体入口、暂停预占、数量去重、材料替代和 ECP2 读档后单次扣款。军事台账保留拆除确认，建造目录提供四档数量。

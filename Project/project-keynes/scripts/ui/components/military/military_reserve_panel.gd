@@ -66,10 +66,12 @@ func _ready() -> void:
 	var title := Label.new()
 	MilitaryPaperStyle.title(title, 22)
 	title.text = "仓储与运输"
-	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title_strip.add_child(title)
 	_facilities.theme_type_variation = &"PKDossierCaption"
+	_facilities.size_flags_horizontal = SIZE_EXPAND_FILL
 	_facilities.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_facilities.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_facilities.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_strip.add_child(_facilities)
 	body.add_child(_network_rows)
 	_network.theme_type_variation = &"PKDossierCaption"
@@ -77,8 +79,9 @@ func _ready() -> void:
 	body.add_child(_network)
 
 	_inventory_toggle.toggle_mode = true
-	_inventory_toggle.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	_inventory_toggle.size_flags_horizontal = SIZE_EXPAND_FILL
 	_inventory_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_inventory_toggle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	MilitaryPaperStyle.ink_link(_inventory_toggle)
 	_inventory_toggle.toggled.connect(_toggle_ledger)
 	body.add_child(_inventory_toggle)
@@ -128,7 +131,10 @@ func _ready() -> void:
 	front_title.size_flags_horizontal = SIZE_EXPAND_FILL
 	_front_strip.add_child(front_title)
 	_fronts.fit_to_longest_item = false
-	_fronts.custom_minimum_size.x = 240
+	_fronts.clip_text = true
+	_fronts.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_fronts.custom_minimum_size.x = 180
+	_fronts.size_flags_horizontal = SIZE_EXPAND_FILL
 	_fronts.item_selected.connect(func(_idx): _show_front())
 	_front_strip.add_child(_fronts)
 	_go.text = "前往指挥"

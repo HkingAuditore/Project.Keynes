@@ -257,6 +257,50 @@ func _run() -> void:
 		65537, first, counts, PackedInt32Array([0]), 2)
 	_expect("macro index preserves the third byte beyond 65535 cells",
 		high_bytes == PackedByteArray([1, 255]))
+	var mat_albedo = layer._body_material.get_shader_parameter("building_mat_albedo")
+	_expect("B1 material pack binds a 16-layer TextureLayered array to the body material",
+		mat_albedo is TextureLayered and (mat_albedo as TextureLayered).get_layers() == 16
+		and bool(layer._body_material.get_shader_parameter("building_mat_bound")))
+	# Fog-safe cross-hex connectivity: founding a known settlement on adjacent
+	# land cell 4 (SE of cell 0) flips cell 0's neighbor mask and replans both;
+	# growing cell 4 afterwards does not needlessly replan cell 0.
+	var before_found := int(layer.diagnostics().get("cache", {}).get("planned_cells", 0))
+	var found := intel.apply_snapshot({
+		"cell_indices": PackedInt32Array([0, 1, 4]),
+		"country_slots": PackedInt32Array([0, 0, 0]),
+		"era_indices": PackedInt32Array([6, 6, 6]),
+		"type_offsets": PackedInt32Array([0, 1, 2, 3]),
+		"type_indices": PackedInt32Array([0, 0, 0]),
+		"counts": PackedInt64Array([400, 32, 32]),
+		"settlement_tiers": PackedByteArray([6, 0, 3]),
+		"living_levels": PackedByteArray([5, 255, 3]),
+		"rich_buckets": PackedByteArray([3, 255, 0]),
+		"poor_buckets": PackedByteArray([3, 255, 0]),
+	})
+	layer.update_intel(intel, PackedInt32Array(found.get("changed_cells", PackedInt32Array())))
+	layer.wait_for_layout(5000)
+	var after_found := int(layer.diagnostics().get("cache", {}).get("planned_cells", 0))
+	_expect("founding a known adjacent settlement updates its neighbor mask and replans both",
+		after_found - before_found == 2
+		and layer._topology.neighbor_settlement_mask[0] != 0
+		and layer._topology.neighbor_settlement_mask[4] != 0)
+	var grow_nb := intel.apply_snapshot({
+		"cell_indices": PackedInt32Array([0, 1, 4]),
+		"country_slots": PackedInt32Array([0, 0, 0]),
+		"era_indices": PackedInt32Array([6, 6, 6]),
+		"type_offsets": PackedInt32Array([0, 1, 2, 3]),
+		"type_indices": PackedInt32Array([0, 0, 0]),
+		"counts": PackedInt64Array([400, 32, 256]),
+		"settlement_tiers": PackedByteArray([6, 0, 4]),
+		"living_levels": PackedByteArray([5, 255, 3]),
+		"rich_buckets": PackedByteArray([3, 255, 0]),
+		"poor_buckets": PackedByteArray([3, 255, 0]),
+	})
+	layer.update_intel(intel, PackedInt32Array(grow_nb.get("changed_cells", PackedInt32Array())))
+	layer.wait_for_layout(5000)
+	var after_grow_nb := int(layer.diagnostics().get("cache", {}).get("planned_cells", 0))
+	_expect("growing an already-connected neighbor replans only itself",
+		after_grow_nb - after_found == 1)
 	_finish(layer)
 
 

@@ -2,6 +2,7 @@ extends VBoxContainer
 class_name EconomyDossier
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 
 ## 国民经济卷宗：国家事务外壳里的一页。章节索引 + 范围选择 + KPI 条 + 章节视口。
 ## 每日刷新只把新数据推给当前可见章节；章节节点、滚动位置和选中项在刷新间保留。
@@ -41,8 +42,9 @@ var _chips: Array[Button] = []
 var _player_controller = null
 var _tax_reset_armed_did := -1
 
+@onready var _top_bar: BoxContainer = $TopBar
 @onready var _chapter_nav: DossierChapterNav = %ChapterNav
-@onready var _scope_box: HBoxContainer = %ScopeBox
+@onready var _scope_box: HFlowContainer = %ScopeBox
 @onready var _scope_caption: Label = %ScopeCaption
 @onready var _scope_option: OptionButton = %ScopeOption
 @onready var _scope_tax_badge: Label = %ScopeTaxBadge
@@ -125,8 +127,10 @@ func _ready() -> void:
 	_apply_chapter_visibility()
 	_viewport_was_visible = _viewport.is_visible_in_tree()
 	_viewport.visibility_changed.connect(_on_viewport_visibility_changed)
-	if TouchUI.is_short_viewport():
+	if TouchUI.is_short_viewport() or ViewportProfileScript.is_portrait(self):
 		set_compact(true)
+	else:
+		_update_layout_mode()
 
 
 func _notification(what: int) -> void:
@@ -506,6 +510,7 @@ func _refresh_scope_options() -> void:
 	if _scope_back_politics != null:
 		var back_did := active_tax_did if is_tax else _vm.scope_district
 		_scope_back_politics.visible = back_did > 0
+	_sync_scope_box_layout()
 
 
 func _on_scope_tax_reset_pressed() -> void:
@@ -714,11 +719,51 @@ func _apply_pending_section() -> void:
 	_viewport.scroll_vertical = clampi(target, 0, int(max_scroll))
 
 
+func _effective_layout_width() -> float:
+	var parent_ctrl := get_parent() as Control
+	if parent_ctrl != null and parent_ctrl.size.x > 1.0:
+		return parent_ctrl.size.x
+	if size.x > 1.0:
+		return size.x
+	return ViewportProfileScript.safe_size_for(self).x
+
+
+func _is_narrow_layout(width: float) -> bool:
+	return _compact or ViewportProfileScript.is_portrait(self) or (width > 0.0 and width < COMPACT_WIDTH)
+
+
+func _sync_scope_box_layout() -> void:
+	if _scope_box == null or _top_bar == null:
+		return
+	var width := _effective_layout_width()
+	var narrow := _is_narrow_layout(width)
+	_top_bar.vertical = narrow
+	_top_bar.add_theme_constant_override(&"separation", 6 if narrow else 14)
+	if _scope_option != null:
+		_scope_option.custom_minimum_size.x = 156.0 if narrow else 190.0
+	if narrow:
+		_scope_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_scope_box.custom_minimum_size.x = 0.0
+		return
+	_scope_box.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var total := 0.0
+	var shown := 0
+	for child in _scope_box.get_children():
+		if child is Control and (child as Control).visible:
+			total += (child as Control).get_combined_minimum_size().x
+			shown += 1
+	if shown > 1:
+		total += float(shown - 1) * 8.0
+	var max_desktop_w := maxf(240.0, width - 360.0) if width > 1.0 else total
+	_scope_box.custom_minimum_size.x = minf(total, max_desktop_w)
+
+
 func _update_layout_mode() -> void:
-	var width := size.x
-	var narrow := _compact or (width > 0.0 and width < COMPACT_WIDTH)
+	var width := _effective_layout_width()
+	var narrow := _is_narrow_layout(width)
 	var tight := narrow or TouchUI.is_touch()
 	add_theme_constant_override(&"separation", 4 if tight else 8)
+	_sync_scope_box_layout()
 	if _page_stack != null:
 		_page_stack.add_theme_constant_override(&"margin_bottom", 8 if tight else 28)
 	for chapter_id in _pages:
@@ -726,7 +771,7 @@ func _update_layout_mode() -> void:
 		if target.has_method("set_narrow"):
 			target.set_narrow(narrow, width)
 	if _kpi_row != null:
-		_kpi_row.columns = 2 if (width > 1.0 and width < 680.0) else (3 if narrow else 5)
+		_kpi_row.columns = 2 if (narrow and (width <= 1.0 or width < 680.0)) else (3 if narrow else 5)
 	for card in _kpi_row.get_children():
 		if card is DossierKpiCard:
 			(card as Control).custom_minimum_size.x = 120.0 if narrow else 150.0

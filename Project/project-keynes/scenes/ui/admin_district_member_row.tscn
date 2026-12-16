@@ -18,6 +18,10 @@ theme_type_variation = &"PKBodyLabel"
 
 [node name="Metrics" type="Label" parent="."]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.6
+horizontal_alignment = 2
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierMuted"
 
 [node name="BtnEco" type="Button" parent="."]

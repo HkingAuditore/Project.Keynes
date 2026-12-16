@@ -54,6 +54,8 @@ theme_override_constants/separation = 10
 [node name="DetailTitle" type="Label" parent="Body/Detail/DetailBox/DetailHeader" unique_id=2031944917]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierHeading"
 
 [node name="DetailMeta" type="Label" parent="Body/Detail/DetailBox/DetailHeader" unique_id=216450529]
@@ -70,7 +72,8 @@ unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("6_living")
 
-[node name="TopRow" type="HBoxContainer" parent="Body/Detail/DetailBox" unique_id=1566749369]
+[node name="TopRow" type="BoxContainer" parent="Body/Detail/DetailBox" unique_id=1566749369]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 14
 
@@ -109,6 +112,7 @@ layout_mode = 2
 script = ExtResource("5_kpi")
 
 [node name="LowerRow" type="GridContainer" parent="Body/Detail/DetailBox" unique_id=969722296]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 18
 theme_override_constants/v_separation = 10
@@ -133,6 +137,7 @@ script = ExtResource("4_bars")
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+autowrap_mode = 3
 theme_type_variation = &"PKDossierCaption"
 
 [node name="ProfessionColumn" type="VBoxContainer" parent="Body/Detail/DetailBox/LowerRow" unique_id=1547400995]
@@ -165,4 +170,5 @@ script = ExtResource("4_bars")
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+autowrap_mode = 3
 theme_type_variation = &"PKDossierCaption"

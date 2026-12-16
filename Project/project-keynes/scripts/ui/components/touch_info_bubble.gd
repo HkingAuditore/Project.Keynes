@@ -69,11 +69,12 @@ func _place_near(anchor_rect: Rect2) -> void:
 	var local_anchor := anchor_rect
 	var inv := get_global_transform_with_canvas().affine_inverse()
 	local_anchor.position = inv * anchor_rect.position
-	var max_w := minf(420.0, maxf(240.0, host_size.x - 24.0))
+	var max_w := minf(420.0, maxf(220.0, host_size.x - 24.0))
 	var max_body_h := clampf(host_size.y * 0.45, 80.0, 260.0)
-	_body.custom_minimum_size.x = max_w - 36.0
+	var inner_w := maxf(172.0, max_w - 48.0)
+	_body.custom_minimum_size.x = inner_w
 	if _body_scroll != null:
-		_body_scroll.custom_minimum_size = Vector2(max_w - 36.0, 0.0)
+		_body_scroll.custom_minimum_size = Vector2(inner_w, 0.0)
 	_card.size = Vector2(max_w, 0.0)
 	await get_tree().process_frame
 	if not visible or not is_inside_tree():

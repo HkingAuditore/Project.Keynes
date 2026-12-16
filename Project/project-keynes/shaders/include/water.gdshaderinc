@@ -276,8 +276,10 @@ vec3 sample_water_normal(vec2 wp, float t, float amp_scale, float freq_scale, in
 //   · 成本：每层 2 次 ALU 哈希 + 少量乘加，无 sin/cos / atan / 额外纹理采样；
 //     整个函数只剩 2 次 noise_tex 采样（背景浪向 + 海况分区）。
 // ═══════════════════════════════════════════════════════════════════════════
-// RG8 的零流编码解码后模长约为 0.00555。
+// 零点居中 RG8 编码下 128 == 0.0；WATER_FLOW_KNEE 为背景流向洋流 C∞ 无奇点过渡的膝点流强。
 const float WATER_FLOW_ZERO = 0.006;
+const float WATER_FLOW_KNEE = 0.038;
+const float WATER_FLOW_KNEE2 = WATER_FLOW_KNEE * WATER_FLOW_KNEE;
 const float WATER_FLOW_PRESENCE_LO = 0.015;
 const float WATER_FLOW_PRESENCE_HI = 0.16;
 
@@ -404,35 +406,43 @@ vec3 water_hash_ripple(vec2 wp, float cell, vec2 drift, float seed, float shear,
 	return vec3(dq.x / cw, (dq.y + shear * dq.x) / cell, h - 0.5);
 }
 
-// 两相位 flowmap：每个相位内位移有界；周期序号换哈希种子 ⇒ 不循环；保方差混合。
+// 两相位居中 flowmap：以生命周期中点 ph=0.5 为零位移点（峰值权重处畸变为 0），
+// 三次 Hermite 窗（无三角函数，严格 w0+w1=1）在周期两端二次衰减拉伸；周期序号换哈希种子 ⇒ 不循环。
 vec3 water_hash_ripple_flow(vec2 wp, float cell, vec2 adv_world, float t, float rate, float seed, float shear, int page) {
 	float ph0 = fract(t * rate);
 	float ph1 = fract(ph0 + 0.5);
-	float w0 = 1.0 - abs(1.0 - 2.0 * ph0);
+	float u0 = 1.0 - abs(1.0 - 2.0 * ph0);
+	float w0 = u0 * u0 * (3.0 - 2.0 * u0);
 	float w1 = 1.0 - w0;
 	vec2 seeds = water_ripple_seeds(floor(t * rate), floor(t * rate + 0.5), seed);
-	vec3 a = water_hash_ripple(wp - adv_world * ph0, cell, vec2(0.0), seeds.x, shear, page, 0);
-	vec3 b = water_hash_ripple(wp - adv_world * ph1, cell, vec2(0.37, 0.11), seeds.y, shear, page, 1);
+	vec3 a = water_hash_ripple(wp - adv_world * (ph0 - 0.5), cell, vec2(0.0), seeds.x, shear, page, 0);
+	vec3 b = water_hash_ripple(wp - adv_world * (ph1 - 0.5), cell, vec2(0.37, 0.11), seeds.y, shear, page, 1);
 	return (a * w0 + b * w1) * inversesqrt(w0 * w0 + w1 * w1);
 }
 
-// ─── 洋流驱动的波浪法线 + 波高 ─────────────────────────────────────────
+// ─── 洋流驱动的波浪法线 + 波高 + 纯连续折射斜率 ────────────────────────────
 // 返回：z-up 法线；wave_height：波高（浪脊为正、后方为负，供明暗与浪尖）；
+// refract_n_xy：仅由连续涟漪导出的法线 xy（不含离散浪脊笔触，供海底折射防硬边）；
 // wave_mask = 冰面剔除权重。
-vec3 water_flow_surface(vec2 wp, float t, vec2 flow, float amp_scale,
+vec3 water_flow_surface_ex(vec2 wp, float t, vec2 flow, float amp_scale,
 		float freq_scale, float noise_lf, float wave_mask,
-		inout float wave_height) {
+		inout float wave_height, out vec2 refract_n_xy) {
 	wave_height = 0.0;
+	refract_n_xy = vec2(0.0);
 	if (wave_mask <= 0.001) {
 		return vec3(0.0, 0.0, 1.0);
 	}
 	// 屏幕像素的世界尺寸：必须在任何分支之外求导数。
 	float fp = max(length(dFdx(wp)), length(dFdy(wp)));
-	float flow_mag = length(flow);
+	float flow_mag2 = dot(flow, flow);
+	float flow_mag = sqrt(flow_mag2);
 	// sqrt：弱流（0.03~0.08，占海面大头）也要有可见的振幅变化，停滞点仍平滑归零。
 	float cur = sqrt(smoothstep(WATER_FLOW_PRESENCE_LO, WATER_FLOW_PRESENCE_HI, flow_mag))
 			* clamp(ocean_current_strength * 1.15, 0.0, 1.0);
-	bool has_current = flow_mag > WATER_FLOW_ZERO;
+	// C∞ 无分支有理过渡：消除旧 flow_mag > 0.006 硬切、近零归一化翻转奇点与窄窗陡峭剪切。
+	float flow_denom = flow_mag2 + WATER_FLOW_KNEE2;
+	float cur_w = flow_mag2 / flow_denom;
+	vec2 flow_unit = flow * inversesqrt(flow_denom);
 
 	bool wrapped = wrap_period_x > 0.0001;
 	float theta = wrapped ? water_wrap_lon_angle(wp) : 0.0;
@@ -442,7 +452,14 @@ vec3 water_flow_surface(vec2 wp, float t, vec2 flow, float amp_scale,
 	float bg_r = value_noise(water_cyl_p_cs(cs, wp, 0.0030, vec2(t * 0.0030, t * 0.0021)));
 	float bg_ang = (bg_r - 0.5) * 2.6 + 0.35;
 	vec2 bg_dir = vec2(cos(bg_ang), sin(bg_ang));
-	vec2 dirv = has_current ? flow / flow_mag : bg_dir;
+	// 在速度向量空间做 C∞ 连续混合：flow=0 退化为 bg_dir*drift_base，强流趋近 flow_dir*(base+mag*cur)。
+	vec2 adv_big = bg_dir * (water_flow_drift_base * (1.0 - cur_w))
+			+ flow_unit * water_flow_drift_base
+			+ flow * water_flow_drift_current;
+	float adv_big_len = length(adv_big);
+	vec2 dirv = (adv_big_len > 1e-4) ? (adv_big / adv_big_len) : bg_dir;
+	// 滞止点（如背景流与弱洋流反相相消处）平缓淡出定向浪脊笔触，避免方向奇点扭折笔触。
+	float mark_dir_w = smoothstep(0.05, 0.35, adv_big_len / max(water_flow_drift_base, 1.0));
 
 	// 海况分区：一次 fbm 采样，同时决定涌浪笔触与碎浪笔触的覆盖率（互补）。
 	float zone_n = 0.37;
@@ -454,8 +471,6 @@ vec3 water_flow_surface(vec2 wp, float t, vec2 flow, float amp_scale,
 	float zs = smoothstep(0.20, 0.55, zone_n);
 	// 海况强度场：两个尺度的低频哈希噪声合成「粗糙度」rough ∈ [0,1]：平静海域法线接近
 	// water_rough_min、风浪海域拉满到 water_rough_max；同时调制笔触覆盖率与波高。
-	//   water_rough_scale    ：海况分区的空间尺度（越大，平静 / 风浪区块越大）
-	//   water_rough_coverage ：风浪区所占比例（0 = 几乎全平静，1 = 几乎全风浪）
 	float rs = max(water_rough_scale, 0.05);
 	float rough_n = water_hash_ripple(wp, 420.0 * rs, vec2(t * 0.0040, -t * 0.0027) / rs, 211.0, 0.31, 2, 0).z * 0.62
 			+ water_hash_ripple(wp, 150.0 * rs, vec2(-t * 0.0060, t * 0.0040) / rs, 307.0, -0.27, 2, 1).z * 0.38 + 0.5;
@@ -469,47 +484,66 @@ vec3 water_flow_surface(vec2 wp, float t, vec2 flow, float amp_scale,
 	// water_ripple_scale 只缩放底层涟漪的格子大小。
 	float dens = max(water_flow_wave_density * freq_scale * water_base_normal_scale, 0.05);
 	float sc = 1.27 / dens;
-	// 流动速度 ∝ water_flow_advection（位移固定、周期缩放；旧版位移与周期都乘它，速度成了平方关系）。
 	float rate_s = water_flow_advection / 1.15;
 	float rsc = sc * max(water_ripple_scale, 0.05);
 	// 底层细节海面：先于浪脊笔触求值，笔触叠在其上。
-	// 两层涟漪先在世界空间顺流平移，再进入斜切网格，避免南北流出现横向偏移。
-	vec2 adv_big = dirv * (water_flow_drift_base + flow_mag * water_flow_drift_current);
 	vec3 rp1 = water_hash_ripple_flow(wp, 52.0 * rsc, adv_big, t, 0.04 * rate_s, 71.0, 0.47, 0);
 	float rip_k = 6.5 * water_ripple_strength;
-	vec2 grad = rp1.xy * rip_k;
+	vec2 ripple_grad = rp1.xy * rip_k;
 	float height = rp1.z * 0.60 * water_ripple_strength;
 	if (water_detail_override >= 2 || (water_detail_override < 0 && visual_quality >= 1)) {
-		vec2 small_dir = has_current ? dirv : vec2(bg_dir.x * 0.5 - bg_dir.y * 0.87, bg_dir.x * 0.87 + bg_dir.y * 0.5);
-		vec2 adv_small = small_dir * (water_flow_drift_base * 0.47 + flow_mag * water_flow_drift_current * 0.60);
+		vec2 bg_small_dir = vec2(bg_dir.x * 0.5 - bg_dir.y * 0.87, bg_dir.x * 0.87 + bg_dir.y * 0.5);
+		vec2 adv_small = bg_small_dir * (water_flow_drift_base * 0.47 * (1.0 - cur_w))
+				+ flow_unit * (water_flow_drift_base * 0.47)
+				+ flow * (water_flow_drift_current * 0.60);
 		vec3 rp2 = water_hash_ripple_flow(wp, 23.0 * rsc, adv_small, t, 0.06 * rate_s, 133.0, -0.39, 1);
-		grad += rp2.xy * rip_k * water_ripple_detail_mix;
+		ripple_grad += rp2.xy * rip_k * water_ripple_detail_mix;
 		height += rp2.z * 0.45 * water_ripple_strength;
 	}
+	vec2 grad = ripple_grad;
 	float mlen = max(water_mark_length, 0.05);
 	float mark_rate = rate_s * water_mark_speed;
 	vec4 la = water_mark_layer(wp, 66.0 * sc, 0.21, dirv, cover_a,
 			t, 0.06 * mark_rate, 0.40, 0.14, 0.26 * mlen, fp, 3.0, noise_lf);
-	grad += la.xy * (0.55 * water_mark_strength);
-	height += la.z;
+	grad += la.xy * (0.55 * water_mark_strength * mark_dir_w);
+	height += la.z * mark_dir_w;
 	if (water_detail_override >= 2 || (water_detail_override < 0 && visual_quality >= 1)) {
-		vec2 dirb = has_current ? dirv : vec2(dirv.x * 0.64 - dirv.y * 0.77, dirv.x * 0.77 + dirv.y * 0.64);
+		vec2 rot_dirv = vec2(dirv.x * 0.64 - dirv.y * 0.77, dirv.x * 0.77 + dirv.y * 0.64);
+		vec2 dirb_raw = mix(rot_dirv, dirv, cur_w);
+		vec2 dirb = dirb_raw * inversesqrt(dot(dirb_raw, dirb_raw));
 		vec4 lb = water_mark_layer(wp, 37.0 * sc, -0.27, dirb, cover_b,
 				t, 0.10 * mark_rate, 0.50, 0.14, 0.22 * mlen, fp, 11.0, noise_lf);
-		grad += lb.xy * (0.40 * water_mark_strength);
-		height += lb.z * 0.80;
+		grad += lb.xy * (0.40 * water_mark_strength * mark_dir_w);
+		height += lb.z * (0.80 * mark_dir_w);
 	}
 	float amp_mod = mix(0.90, 1.20, cur);
 	wave_height = clamp(height * amp_mod * mix(0.35, 1.0, rough), -1.0, 1.0);
 
 	// 法线强度：平静区 = water_rough_min、风浪区 = water_rough_max。
 	float env = mix(water_rough_min, water_rough_max, rough) * mix(0.85, 1.15, zs);
-	grad *= 0.6 * water_base_normal_strength * amp_scale * env * wave_mask
+	float grad_scale = 0.6 * water_base_normal_strength * amp_scale * env * wave_mask
 			* water_flow_wave_amplitude * amp_mod;
-	return normalize(vec3(-grad, 1.0));
+	refract_n_xy = normalize(vec3(-ripple_grad * grad_scale, 1.0)).xy;
+	return normalize(vec3(-grad * grad_scale, 1.0));
+}
+
+// 兼容既有 8 参调用方（含 water_ripple_lattice_checks 单测）。
+vec3 water_flow_surface(vec2 wp, float t, vec2 flow, float amp_scale,
+		float freq_scale, float noise_lf, float wave_mask,
+		inout float wave_height) {
+	vec2 unused_refract_n_xy;
+	return water_flow_surface_ex(wp, t, flow, amp_scale, freq_scale, noise_lf,
+			wave_mask, wave_height, unused_refract_n_xy);
 }
 
 // ─── 洋流驱动的波浪法线入口 ──────────────────────────────────────────────
+vec3 sample_flow_water_surface(vec2 wp, float t, vec2 flow, float amp_scale,
+		float freq_scale, float noise_lf, float wave_mask,
+		inout float wave_height, out vec2 refract_n_xy) {
+	return water_flow_surface_ex(wp, t, flow, amp_scale, freq_scale, noise_lf,
+			wave_mask, wave_height, refract_n_xy);
+}
+
 vec3 sample_flow_water_normal(vec2 wp, float t, vec2 flow, float amp_scale,
 		float freq_scale, float noise_lf, float wave_mask,
 		inout float wave_height) {

@@ -46,8 +46,10 @@ static func populate_shared_drawer(container: VBoxContainer, candidate: Dictiona
 
 static func _add_header(container: VBoxContainer, candidate: Dictionary,
 		accent: Color, bold_font: FontVariation, on_close: Callable) -> void:
-	var header := UIControlParts.h_box_container()
-	header.add_theme_constant_override("separation", 10)
+	var header := HFlowContainer.new()
+	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_theme_constant_override("h_separation", 10)
+	header.add_theme_constant_override("v_separation", 6)
 	container.add_child(header)
 
 	var icon := IconScene.instantiate() as IconBadge
@@ -57,6 +59,7 @@ static func _add_header(container: VBoxContainer, candidate: Dictionary,
 	icon.set_semantic(&"family.workspace.crest", accent)
 
 	var title_box := UIControlParts.v_box_container()
+	title_box.custom_minimum_size.x = 150.0
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_box.add_theme_constant_override("separation", 0)
 	header.add_child(title_box)
@@ -93,7 +96,7 @@ static func _add_header(container: VBoxContainer, candidate: Dictionary,
 	header.add_child(close_btn)
 
 
-static func _build_metrics_row(candidate: Dictionary, bold_font: FontVariation) -> HBoxContainer:
+static func _build_metrics_row(candidate: Dictionary, bold_font: FontVariation) -> HFlowContainer:
 	var items: Array = []
 	var founders := float(candidate.get("founders", 0))
 	items.append(["初始", UITokens.format_compact_number_cn(founders, 0), UITokens.DOSSIER_OXBLOOD])
@@ -107,9 +110,10 @@ static func _build_metrics_row(candidate: Dictionary, bold_font: FontVariation) 
 	if prestige > 0:
 		items.append(["威望", _prestige_roman(prestige),
 			UITokens.DOSSIER_OXBLOOD if prestige >= 3 else UITokens.DOSSIER_BRASS])
-	var row := UIControlParts.h_box_container()
+	var row := HFlowContainer.new()
 	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("h_separation", 10)
+	row.add_theme_constant_override("v_separation", 4)
 	for item in items:
 		var cell := UIControlParts.h_box_container()
 		cell.add_theme_constant_override("separation", 3)
@@ -171,8 +175,9 @@ static func _add_traits_section(column: VBoxContainer, candidate: Dictionary,
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_theme_constant_override("separation", 1)
 		traits_list.add_child(row)
-		var title_line := UIControlParts.h_box_container()
-		title_line.add_theme_constant_override("separation", 6)
+		var title_line := HFlowContainer.new()
+		title_line.add_theme_constant_override("h_separation", 6)
+		title_line.add_theme_constant_override("v_separation", 2)
 		row.add_child(title_line)
 		var name_label := UIControlParts.label()
 		name_label.text = String(item.get("name", "家风"))

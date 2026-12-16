@@ -186,11 +186,14 @@ func _layout_popup() -> void:
 	if _motes != null:
 		_motes.position = host_size * 0.5
 		_motes.emission_rect_extents = host_size * 0.45
-	var wide := host_size.x >= 780.0
+	var wide := not ViewportProfile.is_portrait_size(host_size) and host_size.x >= 860.0
 	_grid.columns = 3 if wide else 1
-	var margin_x := 36.0 if wide else 20.0
-	var width := minf(980.0, maxf(300.0, host_size.x - margin_x * 2.0))
-	var card_w := clampf((width - 40.0) / 3.0, 220.0, 300.0) if wide else minf(width - 12.0, 340.0)
+	var margin_x := 36.0 if wide else 16.0
+	var width := minf(980.0, maxf(260.0, host_size.x - margin_x * 2.0))
+	var gold_rule := get_node_or_null("%GoldRule") as Control
+	if gold_rule != null:
+		gold_rule.custom_minimum_size.x = minf(360.0, maxf(160.0, width - 24.0))
+	var card_w := clampf((width - 40.0) / 3.0, 220.0, 300.0) if wide else minf(width - 20.0, 340.0)
 	var frame_h := card_w * (538.0 / 421.0)
 	var card_h := clampf(frame_h, 300.0, maxf(300.0, host_size.y - 188.0)) if wide \
 		else clampf(frame_h, 280.0, maxf(280.0, host_size.y - 150.0))

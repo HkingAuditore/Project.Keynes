@@ -4,8 +4,10 @@
 
 [node name="FamilyRegistryRow" type="PanelContainer"]
 
-[node name="Line" type="HBoxContainer" parent="."]
+[node name="Line" type="HFlowContainer" parent="."]
 layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
 
 [node name="Seal" type="Control" parent="Line"]
 layout_mode = 2

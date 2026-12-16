@@ -192,7 +192,8 @@ func _stage_card_size(host) -> Vector2:
 	var view_height = host._offer_layer.size.y if host._offer_layer != null \
 		and host._offer_layer.size.y > 0.0 else host.size.y if host.size.y > 0.0 else 576.0
 	var view_width = host._offer_layer.size.x if host._offer_layer != null \
-		and host._offer_layer.size.x > 0.0 else 1024.0
+		and host._offer_layer.size.x > 0.0 else (host.size.x if host.size.x > 0.0 \
+			else ViewportProfile.safe_size_for(host).x)
 	var base_chrome = host.STAGE_CHROME_HEIGHT_COMPACT if host._compact else host.STAGE_CHROME_HEIGHT
 	var action_min_y = maxf(32.0, host.TouchUI.min_units())
 	if host._state.offer_actions != null:
@@ -222,8 +223,10 @@ func _apply_stage_metrics(host) -> void:
 	if host._offer != null:
 		var chrome_width = 54.0 if host._compact else 92.0
 		var desired_width = card_size.x * 3.0 + separation * 2.0 + chrome_width
+		var layer_w: float = float(host._offer_layer.size.x) if host._offer_layer != null \
+			and float(host._offer_layer.size.x) > 0.0 else ViewportProfile.safe_size_for(host).x
 		host._offer.custom_minimum_size = Vector2(
-			minf(host._offer_layer.size.x - host.STAGE_OUTER_INSET * 2.0, desired_width), 0)
+			maxf(240.0, minf(layer_w - host.STAGE_OUTER_INSET * 2.0, desired_width)), 0)
 	if cards != null:
 		# 720p keeps the three offer cards and their actions inside one viewport.
 		cards.add_theme_constant_override("separation", separation)

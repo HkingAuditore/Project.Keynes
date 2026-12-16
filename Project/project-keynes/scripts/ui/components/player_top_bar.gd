@@ -475,11 +475,11 @@ func _update_date_block_width() -> void:
 	var compact_dispatch := _dispatch_button != null and _dispatch_button.visible \
 		and host_w < UITokens.DETAIL_BREAKPOINT_COMPACT * 0.8
 	var compact_narrow := host_w < 860.0 or _portrait_two_rows
+	_era_name.visible = not compact_dispatch and (host_w >= 680.0 or (_portrait_two_rows and host_w >= 540.0))
 	if compact_dispatch != _compact_dispatch_hud or compact_narrow != _compact_narrow_hud:
 		_compact_dispatch_hud = compact_dispatch
 		_compact_narrow_hud = compact_narrow
 		var tight := compact_dispatch or compact_narrow
-		_era_name.visible = not compact_dispatch and (host_w >= 680.0 or (_portrait_two_rows and host_w >= 540.0))
 		var margin := get_node("Margin") as MarginContainer
 		margin.add_theme_constant_override("margin_left", 8 if tight else 16)
 		margin.add_theme_constant_override("margin_right", 8 if tight else 16)

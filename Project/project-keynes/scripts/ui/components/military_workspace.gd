@@ -211,7 +211,7 @@ func _ready() -> void:
 			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			card.gui_input.connect(_on_kpi_input.bind(kpi_targets[idx]))
 	_apply_chapter_visibility()
-	if TouchUI.is_short_viewport():
+	if TouchUI.is_short_viewport() or ViewportProfile.is_portrait(self):
 		set_compact(true)
 	# Themes and container sizes settle one frame later; without this second pass
 	# a workspace mounted before the player theme keeps the icon-only tab row.
@@ -370,7 +370,7 @@ func refresh_model(model: Dictionary) -> void:
 
 
 func set_compact(compact: bool) -> void:
-	_compact = compact or TouchUI.is_short_viewport()
+	_compact = compact or TouchUI.is_short_viewport() or ViewportProfile.is_portrait(self)
 	_apply_layout()
 
 
@@ -559,8 +559,8 @@ func _apply_chapter_visibility() -> void:
 
 
 func _apply_layout() -> void:
-	var narrow := _compact or size.x < NARROW_WIDTH
-	var kpi_cols := 2 if (size.x > 1.0 and size.x < 680.0) else 4
+	var narrow := _compact or ViewportProfile.is_portrait(self) or size.x < NARROW_WIDTH
+	var kpi_cols := 2 if ((narrow and size.x <= 1.0) or (size.x > 1.0 and size.x < 680.0)) else 4
 	var themed := _chapter_nav.has_theme_stylebox("pressed", "PKChapterTab")
 	_size_chapter_nav()
 	var stamp := "%s|%s|%d" % [narrow, themed, kpi_cols]

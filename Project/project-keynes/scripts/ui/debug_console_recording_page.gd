@@ -11,8 +11,10 @@ static func _build_gm_recording_page(host, parent: Control) -> void:
 	host._add_gm_recorder_row(page, "performance", "性能采样", host._on_btn_toggle_record)
 	host._add_gm_recorder_row(page, "tiles", "地块全量", host._on_btn_toggle_tile_record)
 
-	var dims := UIControlParts.h_box_container()
-	dims.add_theme_constant_override("separation", UITokens.SPACE_SM)
+	var dims := HFlowContainer.new()
+	dims.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dims.add_theme_constant_override("h_separation", UITokens.SPACE_SM)
+	dims.add_theme_constant_override("v_separation", UITokens.SPACE_XS)
 	host._economy_record_checkboxes.clear()
 	for pair in [["summary", "汇总"], ["cohorts", "阶层"], ["buildings", "建筑"],
 			["resources", "资源"], ["market", "市场"]]:
@@ -39,6 +41,7 @@ static func _build_gm_recording_page(host, parent: Control) -> void:
 	var snapshot_label := UIControlParts.label()
 	snapshot_label.text = "导出当前调度与性能快照"
 	snapshot_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	snapshot_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	snapshot_row.add_child(snapshot_label)
 	page.add_child(snapshot_row)
 	host._snapshot_btn = snapshot_button

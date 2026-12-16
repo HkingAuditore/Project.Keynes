@@ -429,7 +429,9 @@ func _update_columns() -> void:
 		return
 	var safe := _resolved_safe_area()
 	var available := maxf(safe.size.x - UITokens.SPACE_LG, 1.0)
-	var stage_columns := 3 if available >= _THREE_COLUMN_MIN_WIDTH else (2 if available >= 520.0 else 1)
+	var portrait := ViewportProfile.is_portrait_size(safe.size)
+	var stage_columns := 3 if (not portrait and available >= _THREE_COLUMN_MIN_WIDTH) \
+		else (2 if available >= 600.0 else 1)
 	var width: float
 	if stage_columns == 3:
 		width = minf(1380.0, available - 12.0)
@@ -444,7 +446,7 @@ func _update_columns() -> void:
 		width = clampf(width, minf(available, 320.0), available)
 
 	if _header is BoxContainer:
-		var stack_header := width < 560.0
+		var stack_header := width < 600.0
 		(_header as BoxContainer).vertical = stack_header
 		var actions := _header.get_node_or_null("HeaderActions") as Control
 		if actions != null:

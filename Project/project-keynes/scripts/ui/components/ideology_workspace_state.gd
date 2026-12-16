@@ -19,7 +19,7 @@ var offer_hint: Label
 var offer_column: VBoxContainer
 var offer_body: MarginContainer
 var offer_cards: HBoxContainer
-var offer_actions: HBoxContainer
+var offer_actions: Container
 var offer_header: VBoxContainer
 var offer_footer: VBoxContainer
 var ideology_slots: VBoxContainer

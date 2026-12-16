@@ -32,7 +32,7 @@ static func show_status(banner: PanelContainer, banner_lbl: Label, legacy_lbl: L
 		UIAnimation.fade_slide_in(banner, Vector2(0.0, -4.0), UITokens.ANIM_FAST, 0.5)
 
 
-static func bind_rename_controls(btn_rename: Button, rename_row: HBoxContainer,
+static func bind_rename_controls(btn_rename: Button, rename_row: Control,
 		rename_input: LineEdit, btn_save: Button, btn_default: Button, btn_cancel: Button,
 		on_open: Callable, on_submit: Callable, on_cancel: Callable) -> void:
 	if btn_rename != null:

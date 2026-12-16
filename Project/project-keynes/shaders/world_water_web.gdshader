@@ -290,15 +290,16 @@ vec3 web_ripple(vec2 wp, float cell, vec2 drift, float seed, float shear) {
 	return vec3(dq.x / cw, (dq.y + shear * dq.x) / cell, h - 0.5);
 }
 
-// 局部流向随位置变化，双相位将位移限制在一个周期内，避免长期拉伸。
+// 局部流向随位置变化，双相位居中位移（ph-0.5）使峰值权重处畸变为 0，三次 Hermite 窗平滑淡出两端。
 vec3 web_ripple_flow(vec2 wp, float cell, vec2 adv, float phase, float seed, float shear) {
 	float ph0 = fract(phase);
 	float ph1 = fract(phase + 0.5);
-	float w0 = 1.0 - abs(1.0 - 2.0 * ph0);
+	float u0 = 1.0 - abs(1.0 - 2.0 * ph0);
+	float w0 = u0 * u0 * (3.0 - 2.0 * u0);
 	float w1 = 1.0 - w0;
-	vec3 a = web_ripple(wp - adv * ph0, cell, vec2(0.0),
+	vec3 a = web_ripple(wp - adv * (ph0 - 0.5), cell, vec2(0.0),
 			seed + mod(floor(phase), 997.0) * 13.7, shear);
-	vec3 b = web_ripple(wp - adv * ph1, cell, vec2(0.37, 0.11),
+	vec3 b = web_ripple(wp - adv * (ph1 - 0.5), cell, vec2(0.37, 0.11),
 			seed + mod(floor(phase + 0.5), 997.0) * 13.7 + 5.0, shear);
 	return (a * w0 + b * w1) * inversesqrt(w0 * w0 + w1 * w1);
 }
@@ -307,20 +308,29 @@ vec3 shade_water_web(vec3 albedo_srgb, vec2 uv, float ice, EarthDaylight ed, vec
 	float longitude = earth_daylight_longitude_u(uv) * EARTH_DAYLIGHT_TAU;
 	vec2 flow = vec2(0.0);
 	if (ocean_current_enabled && ocean_current_flow_tex_bound) {
-		flow = textureLod(ocean_current_flow_tex, uv, 2.0).rg * 2.0 - 1.0;
+		vec2 flow_raw = textureLod(ocean_current_flow_tex, uv, 0.0).rg;
+		flow = clamp((flow_raw * 255.0 - 128.0) / 127.0, vec2(-1.0), vec2(1.0));
 	}
 	// [water-wave-marks 2026-11-06] 与桌面同构：背景浪向 / 海况分区用整数经向频率的低频正弦
 	// （环绕缝连续、零纹理采样）。
-	float flow_mag = length(flow);
+	float flow_mag2 = dot(flow, flow);
+	float flow_mag = sqrt(flow_mag2);
 	float cur = sqrt(smoothstep(0.015, 0.16, flow_mag)) * clamp(ocean_current_strength * 1.15, 0.0, 1.0);
-	// RG8 的零流编码解码后模长约为 0.00555。
-	bool has_current = flow_mag > 0.006;
+	// [water-flow-smooth 2026-12-16] C∞ 无奇点有理过渡：消除 0.006 硬切、近零归一化翻转奇点与窄窗陡峭剪切。
+	float flow_denom = flow_mag2 + 0.001444; // 0.038^2，与桌面 WATER_FLOW_KNEE2 一致
+	float cur_w = flow_mag2 / flow_denom;
+	vec2 flow_unit = flow * inversesqrt(flow_denom);
 	float ice_free = 1.0 - smoothstep(0.08, 0.48, clamp(ice, 0.0, 1.0));
 	float fp = max(length(dFdx(v_world)), length(dFdy(v_world)));
 	float bg_ang = sin(longitude * 5.0 + v_world.y * 0.0019 + world_time * 0.011) * 0.95
 			+ sin(longitude * 13.0 - v_world.y * 0.0031 + 1.3 - world_time * 0.007) * 0.30 + 0.35;
 	vec2 bgd = vec2(cos(bg_ang), sin(bg_ang));
-	vec2 dirv = has_current ? flow / flow_mag : bgd;
+	vec2 adv_big = bgd * (water_flow_drift_base * (1.0 - cur_w))
+			+ flow_unit * water_flow_drift_base
+			+ flow * water_flow_drift_current;
+	float adv_big_len = length(adv_big);
+	vec2 dirv = (adv_big_len > 1e-4) ? (adv_big / adv_big_len) : bgd;
+	float mark_dir_w = smoothstep(0.05, 0.35, adv_big_len / max(water_flow_drift_base, 1.0));
 	float zone_a = 0.5 + 0.5 * sin(longitude * 7.0 + v_world.y * 0.0021 + world_time * 0.031);
 	float zone_b = 0.5 + 0.5 * sin(longitude * 11.0 - v_world.y * 0.0033 + 1.7 - world_time * 0.023);
 	float zs = smoothstep(0.22, 0.78, zone_a * 0.55 + zone_b * 0.45);
@@ -333,15 +343,16 @@ vec3 shade_water_web(vec3 albedo_srgb, vec2 uv, float ice, EarthDaylight ed, vec
 	float sc = 1.27 / max(water_flow_wave_density * 0.7254, 0.05);
 	float rate_s = water_flow_advection / 1.15;
 	float rsc = sc * max(water_ripple_scale, 0.05);
-	// 基础漂移只提供速度，方向与浪脊共用流场。先在世界空间平移，再斜切采样。
-	vec2 adv_big = dirv * (water_flow_drift_base + flow_mag * water_flow_drift_current);
+	// 基础漂移与洋流在速度向量空间连续融合，再进入斜切采样。
 	vec3 r1 = web_ripple_flow(v_world, 52.0 * rsc, adv_big, world_time * 0.04 * rate_s, 71.0, 0.47);
 	float rip_k = 6.5 * water_ripple_strength;
 	vec2 slope = r1.xy * rip_k;
 	float height = r1.z * 0.6 * water_ripple_strength;
 	if (visual_quality >= 1) {
-		vec2 adv_small = has_current ? dirv * (water_flow_drift_base * 0.47 + flow_mag * water_flow_drift_current * 0.60)
-				: vec2(0.30, -0.52) * (23.0 * 0.11 / 0.06);
+		vec2 bg_vel_small = vec2(0.30, -0.52) * (23.0 * 0.11 / 0.06);
+		vec2 adv_small = bg_vel_small * (1.0 - cur_w)
+				+ flow_unit * (water_flow_drift_base * 0.47)
+				+ flow * (water_flow_drift_current * 0.60);
 		vec3 r2 = web_ripple_flow(v_world, 23.0 * rsc, adv_small, world_time * 0.06 * rate_s, 133.0, -0.39);
 		slope += r2.xy * rip_k * water_ripple_detail_mix;
 		height += r2.z * 0.45 * water_ripple_strength;
@@ -353,15 +364,17 @@ vec3 shade_water_web(vec3 albedo_srgb, vec2 uv, float ice, EarthDaylight ed, vec
 	vec4 la = web_mark_layer(v_world, 66.0 * sc, 0.21, dirv,
 			clamp(mix(0.20, 0.66, zs) * mix(0.25, 1.25, rough) * cov_k, 0.0, 0.95),
 			world_time, 0.07 * mark_rate, 0.50, 0.105, 0.42 * mlen, fp, 3.0);
-	slope += la.xy * (0.9 * water_mark_strength);
-	height += la.z;
+	slope += la.xy * (0.9 * water_mark_strength * mark_dir_w);
+	height += la.z * mark_dir_w;
 	if (visual_quality >= 1) {
-		vec2 dirb = has_current ? dirv : vec2(dirv.x * 0.64 - dirv.y * 0.77, dirv.x * 0.77 + dirv.y * 0.64);
+		vec2 rot_dirv = vec2(dirv.x * 0.64 - dirv.y * 0.77, dirv.x * 0.77 + dirv.y * 0.64);
+		vec2 dirb_raw = mix(rot_dirv, dirv, cur_w);
+		vec2 dirb = dirb_raw * inversesqrt(dot(dirb_raw, dirb_raw));
 		vec4 lb = web_mark_layer(v_world, 34.0 * sc, -0.27, dirb,
 				clamp(mix(0.58, 0.18, zs) * mix(0.30, 1.20, rough) * cov_k, 0.0, 0.95),
 				world_time, 0.12 * mark_rate, 0.65, 0.11, 0.36 * mlen, fp, 11.0);
-		slope += lb.xy * (0.68 * water_mark_strength);
-		height += lb.z * 0.80;
+		slope += lb.xy * (0.68 * water_mark_strength * mark_dir_w);
+		height += lb.z * (0.80 * mark_dir_w);
 	}
 	float wave = water_effect_enabled ? ice_free : 0.0;
 	// 法线强度：平静区 = water_rough_min，风浪区 = water_rough_max（与桌面同义）。

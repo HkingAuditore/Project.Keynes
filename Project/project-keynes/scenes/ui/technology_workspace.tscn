@@ -27,7 +27,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
+grow_horizontal = 1
 grow_vertical = 2
 theme_override_constants/separation = 6
 
@@ -36,9 +36,10 @@ custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_type_variation = &"PKArchivePage"
 
-[node name="Row" type="HBoxContainer" parent="Root/Toolbar"]
+[node name="Row" type="HFlowContainer" parent="Root/Toolbar"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="ModeNav" type="Control" parent="Root/Toolbar/Row"]
 custom_minimum_size = Vector2(330, 38)
@@ -63,11 +64,12 @@ focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
 [node name="EraLabel" type="Label" parent="Root/Toolbar/Row/EraPlate/EraRow"]
-custom_minimum_size = Vector2(96, 36)
+custom_minimum_size = Vector2(88, 36)
 layout_mode = 2
 text = "—"
 horizontal_alignment = 1
 vertical_alignment = 1
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierHeading"
 
 [node name="NextEra" type="Button" parent="Root/Toolbar/Row/EraPlate/EraRow"]

@@ -9,7 +9,7 @@
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
+grow_horizontal = 1
 grow_vertical = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -30,28 +30,28 @@ columns = 4
 
 [node name="TopKpiCount" type="Control" parent="TopKpiBand/TopKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="TopKpiRadius" type="Control" parent="TopKpiBand/TopKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="TopKpiCoverage" type="Control" parent="TopKpiBand/TopKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="TopKpiTax" type="Control" parent="TopKpiBand/TopKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
@@ -68,7 +68,7 @@ unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-grow_horizontal = 2
+grow_horizontal = 1
 theme_type_variation = &"PKPaperCard"
 
 [node name="PlanCol" type="VBoxContainer" parent="PlanningWrapper/PlanningBanner"]
@@ -90,6 +90,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "地图规划新治所"
+text_overrun_behavior = 3
 theme_type_variation = &"PKSectionTitle"
 
 [node name="BtnExitPlan" type="Button" parent="PlanningWrapper/PlanningBanner/PlanCol/PlanTopRow"]
@@ -250,6 +251,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "首都直辖区"
+text_overrun_behavior = 3
 theme_type_variation = &"PKArchiveTitle"
 
 [node name="BtnRename" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/TitleRow"]
@@ -266,11 +268,12 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKDossierKicker"
 
-[node name="InlineRenameRow" type="HBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader"]
+[node name="InlineRenameRow" type="HFlowContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
 
 [node name="RenameInput" type="LineEdit" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/InlineRenameRow"]
 unique_name_in_owner = true
@@ -375,42 +378,42 @@ columns = 3
 
 [node name="KpiPop" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiGdp" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiSat" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiTax" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiJobs" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiBiz" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 86)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
@@ -424,9 +427,10 @@ theme_type_variation = &"PKPaperCard"
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="TaxHeader" type="HBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn"]
+[node name="TaxHeader" type="HFlowContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
 
 [node name="TaxIcon" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxHeader"]
 unique_name_in_owner = true
@@ -441,6 +445,7 @@ theme_type_variation = &"PKSectionTitle"
 
 [node name="TaxStateHint" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxHeader"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 text_overrun_behavior = 3
@@ -518,15 +523,18 @@ theme_type_variation = &"PKInsetPanel"
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="TopRow" type="HBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col"]
+[node name="TopRow" type="HFlowContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="DrawerTitle" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/TopRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "就地粗调：所得税"
+text_overrun_behavior = 3
 theme_type_variation = &"PKSectionTitle"
 
 [node name="BaselineHint" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/TopRow"]

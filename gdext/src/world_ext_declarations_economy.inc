@@ -39,6 +39,7 @@
     godot::Dictionary bootstrap_economy(const godot::Dictionary &population_packet,
                                         const godot::Dictionary &market_packet);
     godot::Dictionary submit_economy_commands(const godot::Dictionary &packed_batch);
+    godot::Dictionary queue_gm_economy_commands(const godot::Dictionary &packed_batch);
     // Phase 4: Host POD command queue scaffolding (admission/receipt). Production
     // opcode apply remains submit_economy_commands → NativeEconomyRuntime.
     godot::Dictionary submit_economy_pod_commands(

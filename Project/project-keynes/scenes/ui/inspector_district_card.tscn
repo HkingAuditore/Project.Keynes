@@ -89,13 +89,16 @@ theme_type_variation = &"PKInsetPanel"
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="TopRow" type="HBoxContainer" parent="Body/TaxSection/CoarseDrawer/Col"]
+[node name="TopRow" type="HFlowContainer" parent="Body/TaxSection/CoarseDrawer/Col"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="KindTitle" type="Label" parent="Body/TaxSection/CoarseDrawer/Col/TopRow"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 size_flags_horizontal = 3
+text_overrun_behavior = 3
 theme_type_variation = &"PKBodyLabel"
 
 [node name="BaselineLabel" type="Label" parent="Body/TaxSection/CoarseDrawer/Col/TopRow"]
@@ -115,24 +118,25 @@ text = "当前为定额计税，请跳转经济面板细调或恢复继承全国
 autowrap_mode = 3
 theme_type_variation = &"PKDossierMuted"
 
-[node name="SliderRow" type="HBoxContainer" parent="Body/TaxSection/CoarseDrawer/Col"]
+[node name="SliderRow" type="HFlowContainer" parent="Body/TaxSection/CoarseDrawer/Col"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
 
 [node name="Minus5Btn" type="Button" parent="Body/TaxSection/CoarseDrawer/Col/SliderRow"]
-custom_minimum_size = Vector2(44, 36)
+custom_minimum_size = Vector2(38, 36)
 layout_mode = 2
 text = "-5%"
 theme_type_variation = &"PKTabButton"
 
 [node name="Minus1Btn" type="Button" parent="Body/TaxSection/CoarseDrawer/Col/SliderRow"]
-custom_minimum_size = Vector2(42, 36)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 text = "-1%"
 theme_type_variation = &"PKTabButton"
 
 [node name="RateSlider" type="HSlider" parent="Body/TaxSection/CoarseDrawer/Col/SliderRow"]
-custom_minimum_size = Vector2(72, 28)
+custom_minimum_size = Vector2(64, 28)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -141,19 +145,19 @@ max_value = 60.0
 step = 1.0
 
 [node name="RateVal" type="Label" parent="Body/TaxSection/CoarseDrawer/Col/SliderRow"]
-custom_minimum_size = Vector2(48, 0)
+custom_minimum_size = Vector2(44, 0)
 layout_mode = 2
 horizontal_alignment = 1
 theme_type_variation = &"PKSectionTitle"
 
 [node name="Plus1Btn" type="Button" parent="Body/TaxSection/CoarseDrawer/Col/SliderRow"]
-custom_minimum_size = Vector2(42, 36)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 text = "+1%"
 theme_type_variation = &"PKTabButton"
 
 [node name="Plus5Btn" type="Button" parent="Body/TaxSection/CoarseDrawer/Col/SliderRow"]
-custom_minimum_size = Vector2(44, 36)
+custom_minimum_size = Vector2(38, 36)
 layout_mode = 2
 text = "+5%"
 theme_type_variation = &"PKTabButton"

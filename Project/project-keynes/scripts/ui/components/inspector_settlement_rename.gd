@@ -17,7 +17,7 @@ var _cell := -1
 var _current_name := ""
 var _pending_sequence := -1
 var _button: Button
-@onready var _row: HBoxContainer = $RenameRow
+@onready var _row: Control = $RenameRow
 @onready var _input: LineEdit = $RenameRow/RenameInput
 @onready var _status: Label = $RenameStatus
 

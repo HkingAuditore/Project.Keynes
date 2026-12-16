@@ -91,7 +91,7 @@ var _member_row_pool: Array[HBoxContainer] = []
 @onready var _detail_title: Label = %DetailTitle
 @onready var _btn_rename: Button = %BtnRename
 @onready var _detail_tag: Label = %DetailTag
-@onready var _rename_row: HBoxContainer = %InlineRenameRow
+@onready var _rename_row: Control = %InlineRenameRow
 @onready var _rename_input: LineEdit = %RenameInput
 @onready var _btn_rename_save: Button = %BtnRenameSave
 @onready var _btn_rename_default: Button = %BtnRenameDefault
@@ -408,7 +408,7 @@ func _on_visibility_changed() -> void:
 
 
 func _apply_layout_mode() -> void:
-	var stack_vertical := _docked or _compact
+	var stack_vertical := _docked or _compact or ViewportProfile.is_portrait(self)
 	var top_cols := 2 if stack_vertical else 4
 	var dist_cols := 2 if stack_vertical else 3
 	if _main_split != null:

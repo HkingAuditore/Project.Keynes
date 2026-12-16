@@ -38,6 +38,8 @@ theme_override_constants/separation = 8
 [node name="Title" type="Label" parent="OverviewPage/SupplyCard/Box/Header" unique_id=634639925]
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierSectionTitle"
 text = "供需对冲与构成"
 
@@ -70,6 +72,8 @@ theme_override_constants/separation = 8
 [node name="Title" type="Label" parent="OverviewPage/PriceCard/Box/Header" unique_id=320145430]
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierSectionTitle"
 text = "物价和库存"
 
@@ -102,6 +106,8 @@ theme_override_constants/separation = 8
 [node name="Title" type="Label" parent="OperationsPage/TradeCard/Box/Header" unique_id=1636855849]
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierSectionTitle"
 text = "跨区贸易与在途物流"
 
@@ -139,19 +145,26 @@ theme_type_variation = &"PKDossierAside"
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Header" type="HBoxContainer" parent="OperationsPage/OrdersCard/Box" unique_id=1500000003]
+[node name="Header" type="HFlowContainer" parent="OperationsPage/OrdersCard/Box" unique_id=1500000003]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="Title" type="Label" parent="OperationsPage/OrdersCard/Box/Header" unique_id=1500000004]
+custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierSectionTitle"
 text = "逐单商路"
 
 [node name="TradeOrdersHint" type="Label" parent="OperationsPage/OrdersCard/Box/Header" unique_id=1500000005]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
 theme_type_variation = &"PKDossierMuted"
 
 [node name="TradeOrdersTable" type="Control" parent="OperationsPage/OrdersCard/Box" unique_id=1500000006]

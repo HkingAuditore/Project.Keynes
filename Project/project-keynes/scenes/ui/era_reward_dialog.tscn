@@ -117,6 +117,7 @@ theme_override_font_sizes/font_size = 15
 unique_name_in_owner = true
 layout_mode = 2
 horizontal_alignment = 1
+autowrap_mode = 3
 text = "步入新时代"
 theme_override_colors/font_color = Color(0.99, 0.94, 0.82, 1)
 theme_override_colors/font_outline_color = Color(0.10, 0.06, 0.02, 0.9)
@@ -124,7 +125,8 @@ theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 30
 
 [node name="GoldRule" type="ColorRect" parent="Popup/StageHeader"]
-custom_minimum_size = Vector2(360, 2)
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 2)
 layout_mode = 2
 size_flags_horizontal = 4
 mouse_filter = 2

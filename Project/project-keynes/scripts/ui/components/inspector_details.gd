@@ -746,12 +746,12 @@ static func _set_family_chrome(panel, active: bool) -> void:
 static func _sync_split_layout(panel) -> void:
 	if panel._inspector_root == null or panel._detail_shell == null:
 		return
+	var mobile_hier: bool = panel.is_mobile_hierarchical()
 	var split := panel._inspector_root.get_parent() as Control
 	if split != null:
-		split.clip_contents = not panel._state.family_chrome_active
+		split.clip_contents = mobile_hier or not panel._state.family_chrome_active
 	var inspecting: bool = panel._detail_shell.visible
-	panel._detail_shell.clip_contents = not panel._state.family_chrome_active
-	var mobile_hier: bool = panel.is_mobile_hierarchical()
+	panel._detail_shell.clip_contents = mobile_hier or not panel._state.family_chrome_active
 	var wing_visible: bool = not mobile_hier and panel._state.list_shell != null \
 		and panel._state.has_list_wing \
 		and panel._state.list_wing_enabled and not inspecting \

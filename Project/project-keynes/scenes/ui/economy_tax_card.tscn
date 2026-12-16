@@ -21,6 +21,7 @@ text_overrun_behavior = 3
 [node name="Sub" type="Label" parent="Body"]
 visible = false
 layout_mode = 2
+text_overrun_behavior = 3
 theme_type_variation = &"PKMutedLabel"
 [node name="Lanes" type="VBoxContainer" parent="Body"]
 layout_mode = 2

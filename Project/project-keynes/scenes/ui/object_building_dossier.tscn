@@ -167,17 +167,22 @@ script = ExtResource("6_construction")
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Header" type="HBoxContainer" parent="OverviewPage/ConstructionCard/Box"]
+[node name="Header" type="HFlowContainer" parent="OverviewPage/ConstructionCard/Box"]
 layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
 
 [node name="Title" type="Label" parent="OverviewPage/ConstructionCard/Box/Header"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierSectionTitle"
 text = "每栋基础建材"
 
 [node name="Build" type="Button" parent="OverviewPage/ConstructionCard/Box/Header"]
-custom_minimum_size = Vector2(104, 36)
+custom_minimum_size = Vector2(84, 36)
 layout_mode = 2
 theme_type_variation = &"PKPrimaryButton"
 text = "建造"
@@ -185,7 +190,7 @@ mouse_default_cursor_shape = 2
 
 [node name="Demolish" type="Button" parent="OverviewPage/ConstructionCard/Box/Header"]
 visible = false
-custom_minimum_size = Vector2(100, 36)
+custom_minimum_size = Vector2(80, 36)
 layout_mode = 2
 theme_type_variation = &"PKTabButton"
 text = "拆除"

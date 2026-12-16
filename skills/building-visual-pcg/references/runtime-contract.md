@@ -45,16 +45,23 @@ cases. Snapshot failure must leave the existing intelligence untouched.
 
 The runtime path is the per-cell cache: `configure` takes the static tables (cell positions,
 map width, chunk size, `type_to_archetype` plus optional `type_to_family/type_to_scale/
-type_to_grade`, quality, flow field), and `submit_cells` takes changed rows (cell, era, water
-flag, type/count CSR, optional `settlement_tiers/living_levels/rich_buckets/poor_buckets`).
-The input hash includes the social bands. A row with no types but tier 1–7 stays cached and
-draws houses; a row with no types and tier 0/unknown is removed after its empty plan. The
-worker plans off-thread and the layer assembles chunks with `build_chunk`. The synchronous
-chunk baker accepts the same tables and columns (optional ones empty or exactly aligned).
-Both return two packed 16-float-per-instance buffers (`buffer` for building volumes,
-`decal_buffer` for ground features); the baker also reports `instance_count/
-decal_instance_count/lot_count/house_count/villa_count/shanty_count/field_count/
-family_lots(22)/candidate_count/river_rejected/elapsed_ms`. Input shape, monotonic offsets,
+type_to_grade`, static topology `coast_mask/terrain_slope/slope_dir/region_style` built by
+`BuildingVisualTopology`, quality, flow field plus optional `water_depth_buffer/biome_buffer/
+height_buffer` packed in C++ into a compact RGBA8 terrain pack with strict shape validation),
+and `submit_cells` takes changed rows (cell,
+era, water flag, type/count CSR, optional `settlement_tiers/living_levels/rich_buckets/
+poor_buckets` and fog-of-war-safe `neighbor_settlement_masks` derived solely from known rows
+in `BuildingVisualIntelCache`). The input hash includes the social bands and neighbor mask;
+only flipping a cell's known-settlement presence (`0 <-> 1`) triggers up to 6 known land
+neighbors to replan. A row with no types but tier 1–7 stays cached and draws houses; a row
+with no types and tier 0/unknown is removed after its empty plan. The worker plans off-thread
+and the layer assembles chunks with `build_chunk`. The synchronous chunk baker accepts the same
+tables and columns (optional ones empty or exactly aligned, refusing mismatched lengths).
+Both return two packed 16-float-per-instance buffers (`buffer` for building volumes and
+`kBridge = 20` cross-river bridges, `decal_buffer` for ground features); the baker also reports
+`instance_count/decal_instance_count/lot_count/house_count/villa_count/shanty_count/field_count/
+family_lots(22)/candidate_count/river_rejected/water_rejected/slope_rejected/bridge_count/
+elapsed_ms`. Input shape, monotonic offsets,
 type ranges, positive counts, and numeric knobs are validated before generation.
 
 Family, scale, and grade are derived by `BuildingVisualLayer.configure_catalog` through

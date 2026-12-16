@@ -163,9 +163,13 @@ static func _on_collection_resized(host) -> void:
 static func _apply_collection_columns(host) -> void:
 	if host._state.collection == null or host._scroll == null:
 		return
-	var available = maxf(1.0, host._scroll.size.x - 16.0)
+	var scroll_w: float = float(host._scroll.size.x)
+	var safe_cap := ViewportProfile.safe_size_for(host).x - 48.0
+	if safe_cap > 120.0:
+		scroll_w = minf(scroll_w, safe_cap) if scroll_w > 1.0 else safe_cap
+	var available = maxf(120.0, scroll_w - 16.0)
 	var columns = maxi(1, int(floorf((available + 12.0) / 372.0)))
-	var width = floorf((available - (columns - 1) * 12.0) / columns)
+	var width = maxf(120.0, floorf((available - (columns - 1) * 12.0) / columns))
 	for child in host._collection_entries.values():
 		var entry = child as Control
 		entry.custom_minimum_size.x = width

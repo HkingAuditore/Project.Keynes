@@ -96,6 +96,8 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKIconButton"
 
 [node name="Lane1" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/LaneRow"]
@@ -104,6 +106,8 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKIconButton"
 
 [node name="Lane2" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/LaneRow"]
@@ -112,6 +116,8 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKIconButton"
 
 [node name="ReadingBox" type="PanelContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn"]
@@ -179,6 +185,8 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 text = "按百分比 (%)"
 theme_type_variation = &"PKPrimaryButton"
 
@@ -188,14 +196,18 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 text = "按定额 (金币)"
 theme_type_variation = &"PKIconButton"
 
 [node name="SignToggle" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ModeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 44)
+custom_minimum_size = Vector2(68, 44)
 layout_mode = 2
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 text = "征税 (+)"
 theme_type_variation = &"PKIconButton"
 
@@ -214,6 +226,8 @@ custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKIconButton"
 
 [node name="Preset1" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/PresetRow"]
@@ -222,6 +236,8 @@ custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKIconButton"
 
 [node name="Preset2" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/PresetRow"]
@@ -230,6 +246,8 @@ custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKIconButton"
 
 [node name="Preset3" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/PresetRow"]
@@ -238,6 +256,8 @@ custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKIconButton"
 
 [node name="Preset4" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/PresetRow"]
@@ -246,6 +266,8 @@ custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKIconButton"
 
 [node name="StepRow" type="HBoxContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn"]
@@ -258,6 +280,8 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 text = "-5"
 theme_type_variation = &"PKIconButton"
 
@@ -267,6 +291,8 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 text = "-1"
 theme_type_variation = &"PKIconButton"
 
@@ -276,6 +302,8 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 text = "+1"
 theme_type_variation = &"PKIconButton"
 
@@ -285,14 +313,18 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 text = "+5"
 theme_type_variation = &"PKIconButton"
 
 [node name="KeypadButton" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/StepRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(88, 48)
+custom_minimum_size = Vector2(68, 48)
 layout_mode = 2
 focus_mode = 0
+clip_text = true
+text_overrun_behavior = 3
 text = "键盘…"
 theme_type_variation = &"PKIconButton"
 

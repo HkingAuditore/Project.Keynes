@@ -46,12 +46,14 @@ func set_tabs(tabs: Array, current_tab: String = "", show_labels: bool = false) 
 		btn.toggle_mode = true
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.custom_minimum_size = Vector2(0.0, 34.0) if show_labels else Vector2(54.0, 34.0)
+		btn.custom_minimum_size = Vector2(0.0, 34.0) if show_labels else Vector2(44.0, 34.0)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var icon_center := btn.get_node("IconCenter") as CenterContainer
 		var icon := btn.get_node("IconCenter/Icon") as IconBadge
 		if show_labels:
 			btn.custom_minimum_size = Vector2(0.0, 36.0)
+			btn.clip_text = true
+			btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			icon_center.anchor_right = 0.0
 			icon_center.offset_left = 6.0

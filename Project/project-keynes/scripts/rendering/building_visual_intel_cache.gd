@@ -164,6 +164,8 @@ func apply_snapshot(snapshot: Dictionary) -> Dictionary:
 		for value in row_counts:
 			total += int(value)
 		var density_bucket := clampi(_floor_log2(1 + total), 0, 15)
+		if tier >= 1 and tier <= 7:
+			density_bucket = maxi(density_bucket, clampi(tier * 2, 1, 15))
 		var row := {
 			"cell_idx": cell,
 			"observed_country_slot": countries[i],

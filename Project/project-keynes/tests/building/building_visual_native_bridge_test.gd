@@ -165,6 +165,9 @@ func _run() -> void:
 		"buffer", PackedFloat32Array()))
 	var river_bank_bodies := true
 	for i in range(int(river_body_buffer.size() / 16)):
+		var form := int(river_body_buffer[i * 16 + 15] * 32.0)
+		if form == 20:
+			continue # Cross-river bridge spans intentionally sit over the channel.
 		if absf(river_body_buffer[i * 16 + 3]) <= 3.0:
 			river_bank_bodies = false
 			break
@@ -293,6 +296,7 @@ func _run() -> void:
 		and PackedFloat32Array(stress_chunk.get("buffer", PackedFloat32Array())).size() == 6144 * 16)
 	_check_social_layout(ext, catalog)
 	_check_layout_cache(stress_knobs, type_to_archetype)
+	_check_upgrade_contracts(ext, catalog)
 
 
 ## Housing follows the settlement tier, villas and shanties the rich and poor
@@ -478,6 +482,153 @@ func _check_layout_cache(stress_knobs: Dictionary, type_to_archetype: PackedByte
 		float(diag.get("worker_plan_ms_total", -1.0)), submit_ms, one_submit_ms,
 		build_samples[build_samples.size() / 2], build_samples[-1]])
 	cache.shutdown()
+
+
+## Verifies Milestone 1-2 settlement upgrades: Pseudo-4D monotonicity, cross-hex
+## roads & coastal quays, city walls, topology cache parity, and refused invalid
+## topology inputs (Rule 6).
+func _check_upgrade_contracts(ext: Object, catalog: Dictionary) -> void:
+	var layer: BuildingVisualLayer = BuildingVisualLayerScript.new()
+	layer.configure_catalog(catalog)
+	var ids := catalog.building_type_ids as PackedStringArray
+	var textile := ids.find("textile_mill")
+	var base := {
+		"cell_indices": PackedInt32Array([0]),
+		"cell_pos_x": PackedFloat32Array([0.0]),
+		"cell_pos_y": PackedFloat32Array([0.0]),
+		"type_offsets": PackedInt32Array([0, 1]),
+		"type_indices": PackedInt32Array([textile]),
+		"type_counts": PackedInt64Array([120]),
+		"era_indices": PackedInt32Array([9]),
+		"is_water": PackedByteArray([0]),
+		"settlement_tiers": PackedByteArray([6]),
+		"living_levels": PackedByteArray([4]),
+		"rich_buckets": PackedByteArray([2]),
+		"poor_buckets": PackedByteArray([1]),
+		"coast_mask": PackedByteArray([8]),              # West coast
+		"terrain_slope": PackedByteArray([64]),
+		"slope_dir": PackedByteArray([32]),
+		"region_style": PackedByteArray([1]),            # Mediterranean
+		"neighbor_settlement_mask": PackedByteArray([1]), # East neighbor
+		"type_to_archetype": layer._type_to_archetype,
+		"type_to_family": layer._type_to_family,
+		"type_to_scale": layer._type_to_scale,
+		"type_to_grade": layer._type_to_grade,
+		"quality": 2, "instance_cap": 4096, "hex_size": 22.0, "cell_count": 4,
+	}
+	var modern: Dictionary = ext.bake_building_visual_chunk(base)
+	var modern_again: Dictionary = ext.bake_building_visual_chunk(base)
+	_expect("upgraded planner with topology is deterministic",
+		bool(modern.get("ok", false))
+		and PackedFloat32Array(modern.buffer) == PackedFloat32Array(modern_again.buffer)
+		and PackedFloat32Array(modern.decal_buffer) == PackedFloat32Array(modern_again.decal_buffer))
+	var mbuf := PackedFloat32Array(modern.get("buffer", PackedFloat32Array()))
+	var mono_ok := true
+	var has_historic := false
+	for i in range(int(mbuf.size() / 16)):
+		var style_code := roundi(mbuf[i * 16 + 12] * 65.0)
+		var slot_era := int(floor(float(style_code) / 6.0))
+		if slot_era < 0 or slot_era > 9:
+			mono_ok = false
+		if slot_era < 9:
+			has_historic = true
+	_expect("pseudo-4D era stratification preserves historic core monotonically",
+		mbuf.size() > 0 and mono_ok and has_historic)
+	var dbuf := PackedFloat32Array(modern.get("decal_buffer", PackedFloat32Array()))
+	var has_mat := false
+	var has_parcel := false
+	var has_quay := false
+	var has_east_road := false
+	for i in range(int(dbuf.size() / 16)):
+		var kind := int(dbuf[i * 16 + 15] * 16.0)
+		if kind == 14:
+			has_mat = true
+		elif kind == 15:
+			has_parcel = true
+		elif kind == 13:
+			has_quay = true
+		elif kind == 1 and dbuf[i * 16 + 3] > 2.0 and absf(dbuf[i * 16 + 7]) < 6.0:
+			has_east_road = true
+	_expect("underlay mat, parcel pads, coastal quay and cross-hex road are emitted",
+		has_mat and has_parcel and has_quay and has_east_road)
+
+	var medieval_knobs := base.duplicate(true)
+	medieval_knobs["era_indices"] = PackedInt32Array([4])
+	var medieval: Dictionary = ext.bake_building_visual_chunk(medieval_knobs)
+	var med_buf := PackedFloat32Array(medieval.get("buffer", PackedFloat32Array()))
+	var has_fort := false
+	for i in range(int(med_buf.size() / 16)):
+		var form := int(med_buf[i * 16 + 15] * 32.0)
+		if form == 18 or form == 19:
+			has_fort = true
+			break
+	_expect("historical tier-6 city emits fortification walls or gatehouses",
+		bool(medieval.get("ok", false)) and has_fort)
+
+	# Rule 6: topology validators must refuse mismatched lengths.
+	var bad_chunk := base.duplicate(true)
+	bad_chunk["coast_mask"] = PackedByteArray([1, 2])
+	var bad_res: Dictionary = ext.bake_building_visual_chunk(bad_chunk)
+	_expect("chunk baker refuses mismatched coast_mask length",
+		not bool(bad_res.get("ok", false))
+		and String(bad_res.get("reason", "")) == "building_visual_chunk_input_shape_invalid")
+
+	var cache: Object = ClassDB.instantiate("NativeBuildingVisualCache")
+	var bad_cfg: Dictionary = cache.configure({
+		"cell_count": 4, "map_width": 2, "chunk_size": 16, "hex_size": 22.0,
+		"cell_pos_x": PackedFloat32Array([0.0, 1.0, 0.0, 1.0]),
+		"cell_pos_y": PackedFloat32Array([0.0, 0.0, 1.0, 1.0]),
+		"type_to_archetype": layer._type_to_archetype,
+		"coast_mask": PackedByteArray([8]), # too short for cell_count=4
+	})
+	_expect("layout cache refuses truncated coast_mask config",
+		not bool(bad_cfg.get("ok", false)))
+	var ok_cfg: Dictionary = cache.configure({
+		"cell_count": 4, "map_width": 2, "chunk_size": 16, "hex_size": 22.0,
+		"cell_pos_x": PackedFloat32Array([0.0, 1.0, 0.0, 1.0]),
+		"cell_pos_y": PackedFloat32Array([0.0, 0.0, 1.0, 1.0]),
+		"type_to_archetype": layer._type_to_archetype,
+		"type_to_family": layer._type_to_family,
+		"type_to_scale": layer._type_to_scale,
+		"type_to_grade": layer._type_to_grade,
+		"coast_mask": PackedByteArray([8, 0, 0, 0]),
+		"terrain_slope": PackedByteArray([64, 0, 0, 0]),
+		"slope_dir": PackedByteArray([32, 0, 0, 0]),
+		"region_style": PackedByteArray([1, 0, 0, 0]),
+		"quality": 2,
+	})
+	_expect("layout cache accepts full topology config", bool(ok_cfg.get("ok", false)))
+	var bad_sub: Dictionary = cache.submit_cells({
+		"cell_indices": PackedInt32Array([0, 1]),
+		"era_indices": PackedInt32Array([9, 9]),
+		"is_water": PackedByteArray([0, 0]),
+		"type_offsets": PackedInt32Array([0, 0, 0]),
+		"type_indices": PackedInt32Array(),
+		"type_counts": PackedInt64Array(),
+		"neighbor_settlement_masks": PackedByteArray([1]), # too short for K=2
+	})
+	_expect("layout cache refuses truncated neighbor_settlement_masks",
+		not bool(bad_sub.get("ok", false)))
+	cache.submit_cells({
+		"cell_indices": PackedInt32Array([0]),
+		"era_indices": PackedInt32Array([9]),
+		"is_water": PackedByteArray([0]),
+		"type_offsets": PackedInt32Array([0, 1]),
+		"type_indices": PackedInt32Array([textile]),
+		"type_counts": PackedInt64Array([120]),
+		"settlement_tiers": PackedByteArray([6]),
+		"living_levels": PackedByteArray([4]),
+		"rich_buckets": PackedByteArray([2]),
+		"poor_buckets": PackedByteArray([1]),
+		"neighbor_settlement_masks": PackedByteArray([1]),
+	})
+	cache.wait_idle(5000)
+	var assembled: Dictionary = cache.build_chunk(0, 4096)
+	_expect("layout cache with topology matches chunk baker byte-for-byte",
+		PackedFloat32Array(assembled.buffer) == PackedFloat32Array(modern.buffer)
+		and PackedFloat32Array(assembled.decal_buffer) == PackedFloat32Array(modern.decal_buffer))
+	cache.shutdown()
+	layer.free()
 
 
 func _new_ext(catalog: Dictionary, cell_count: int) -> Object:

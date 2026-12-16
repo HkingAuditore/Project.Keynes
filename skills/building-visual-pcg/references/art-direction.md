@@ -4,12 +4,14 @@
 
 The strategic map is painted terrain lit by a real sun. Buildings must sit in that world, so
 they are rendered as a true top-down view of real roofs: each building volume is one
-instance whose roof height field (gable, hipped, cone, dome, flat, sawtooth, cross,
-courtyard, tower, mound, windmill, chimney, greenhouse, cooling tower, tank) is drawn with
-one parallax step in the shader (no ray marching), lit with the shared earth daylight model,
-and leaned slightly screen-up (0.30 per unit height) so a thin facade sliver with windows
-shows below the eave. Shadows are vertex-built hulls toward the local sun. There are no
-sprites, atlases, or authored images.
+instance whose roof height field (21 forms: gable, hipped, cone, dome, flat, sawtooth, cross,
+courtyard, tower, mound, windmill, chimney, greenhouse, cooling tower, tank, L-wing, U-wing,
+rowhouse strip, city wall segment, gatehouse, cross-river bridge) is drawn with one parallax step, analytical roof
+normals, a B1 16-layer seamless painterly `CompressedTexture2DArray` material pack
+(`assets/textures/building_materials/building_mat_{albedo,aux}.png`), and unified linear PBR +
+ACES tonemapping shared with terrain (`material_constants.gdshaderinc`/`tonemap.gdshaderinc`).
+Shadows are vertex-built hulls with dual-band contact AO (`SHADOW_MARGIN = 0.85`). Far zoom
+Macro LOD renders true hex-centered 90° top-down miniature city clusters.
 
 The first visual test is always recognition from the strategic camera: a cell must read as a
 settlement of its era, with a plaza, streets, roofs and fields, before any texture detail.
@@ -18,9 +20,17 @@ differ: dominant industry, size, and wealth must be visible without the inspecto
 
 ## Settlement readability rules
 
-- Plan the settlement, not the building: plaza at the centre, 1–4 streets (by tier), lots
-  fronting the streets in rings — civic, villas, houses with light industry, heavy industry,
-  shanties, extraction and power, farmland. Stone age uses a ring camp.
+- Plan the settlement, not the building: Emilien `-1` hard-veto interest-field core placement
+  (avoiding ocean/lake bays, rivers, and steep cliffs while favoring dry riverbanks, harbors,
+  and Classical/Medieval highland citadels), multi-lobe organic underlay mat (`BG_URBAN_MAT`
+  with water/cliff radius shrink + shader pixel water clipping) and per-lot parcel pads
+  (`BG_PARCEL`), contour-following cross-hex arteries meeting adjacent known settlements at
+  exact hex-edge midpoints, era-styled cross-river bridges (`BF_BRIDGE = 20`: timber/stone/steel),
+  waterfront promenades, shoreline-snapped coastal quays, era-appropriate city walls + gatehouses
+  (`era 2..6, tier >= 4`), depth-2 OBB subdivided wedge blocks aligned to local contours on
+  slopes, and 5 regional styles (Temperate, Mediterranean, Arid, East Asian, Nordic).
+- Preserve stateless Pseudo-4D historical stratification (`0 <= slot_era <= cell_era`): mature
+  high-era cities retain ~30% historic core buildings while poor/rural fringe lags 1–2 eras.
 - Keep visible ground between lots. Houses mix with shops along streets; they do not pave
   the hex. Dense cells may read as a town, never as one opaque blob.
 - Orientation follows the street, not a fixed screen direction. The lean and shadows provide

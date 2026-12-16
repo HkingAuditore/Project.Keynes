@@ -24,7 +24,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
+grow_horizontal = 1
 grow_vertical = 2
 theme_override_constants/margin_left = 8
 theme_override_constants/margin_top = 6
@@ -84,11 +84,14 @@ theme_type_variation = &"PKDossierMuted"
 
 [node name="BuildCount" type="OptionButton" parent="Margin/Body/TitleRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 36)
+custom_minimum_size = Vector2(88, 36)
 layout_mode = 2
 size_flags_vertical = 4
 tooltip_text = "每次建造数量"
 accessibility_name = "每次建造数量"
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="CloseButton" type="Button" parent="Margin/Body/TitleRow"]
 unique_name_in_owner = true
@@ -111,10 +114,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("4_nav")
 
-[node name="SortRow" type="HBoxContainer" parent="Margin/Body"]
+[node name="SortRow" type="HFlowContainer" parent="Margin/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="SortRecommended" type="Button" parent="Margin/Body/SortRow"]
 unique_name_in_owner = true
@@ -142,8 +146,12 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="Scope" type="OptionButton" parent="Margin/Body/SortRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 34)
 layout_mode = 2
 size_flags_horizontal = 10
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 theme_override_font_sizes/font_size = 14
 
 [node name="ListArea" type="VBoxContainer" parent="Margin/Body"]

@@ -71,13 +71,14 @@ Dictionary enqueue_country_host_command_batch(
         "display_names", PackedStringArray());
     const int64_t count = opcodes.size();
     Dictionary out;
-    // A vision sweep can discover more signals than a normal player batch.
-    // Admit the full sweep atomically into the Host queue.
+    // A vision sweep or GM era jump can issue more commands than a normal
+    // player batch. Admit the full sweep/grant atomically into the Host queue.
     const bool too_many_commands =
         count > static_cast<int64_t>(RUNTIME_COMMAND_QUEUE_CAPACITY) ||
         (count > static_cast<int64_t>(RUNTIME_COUNTRY_COMMAND_BATCH_CAPACITY) &&
          !std::all_of(opcodes.ptr(), opcodes.ptr() + count, [](int32_t opcode) {
-             return opcode == CountryApi::COMMAND_DISCOVER_COUNTRY_SIGNAL;
+             return opcode == CountryApi::COMMAND_DISCOVER_COUNTRY_SIGNAL ||
+                    opcode == CountryApi::COMMAND_GRANT_TECHNOLOGY;
          }));
     if (count <= 0 || too_many_commands) {
         out["ok"] = false;

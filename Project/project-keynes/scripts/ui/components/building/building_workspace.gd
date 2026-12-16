@@ -388,7 +388,7 @@ func _layout_grids() -> void:
 	if bar.visible:
 		width -= bar.size.x
 	width = minf(width, 961.0)
-	var minimum := 148.0 if TouchUI.is_touch() else CARD_WIDTH
+	var minimum := 148.0 if (TouchUI.is_touch() or ViewportProfile.is_portrait(self)) else CARD_WIDTH
 	var gap := _rows.get_theme_constant("h_separation")
 	var columns := clampi(floori((width + gap) / (minimum + gap)), 1, 6)
 	for child in _groups.get_children():

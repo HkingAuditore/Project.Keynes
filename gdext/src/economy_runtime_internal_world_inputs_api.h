@@ -31,6 +31,11 @@
         int64_t country_handle, int32_t cell_idx, int32_t type_id,
         int64_t count, int64_t effective_day, int64_t sequence,
         bool queue_for_worker, bool military_order = false, int32_t owner_signature = -1);
+    // Worker-safe GM sandbox command ingress. Validates an explicit GM opcode
+    // allowlist and queues through the worker inbox when Economy is worker-owned.
+    godot::Dictionary queue_gm_commands(
+        const godot::Dictionary &batch, bool queue_for_worker,
+        int64_t admitted_day_floor = -1);
     godot::Dictionary canal_route_quote(
         int64_t country_handle, int32_t start_cell, int32_t end_cell,
         const godot::PackedInt32Array &waypoints);

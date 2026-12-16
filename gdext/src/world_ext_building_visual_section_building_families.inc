@@ -1,148 +1,7 @@
-// --- Housing ---------------------------------------------------------------
-
-// Typology follows the settlement tier: farmsteads, then row houses, then
-// courtyard blocks / terraces / flats, then slabs and towers.
-void build_house(const Settlement &st, Rng &r, double w, Lot &lot) {
-    const double m = 0.85 + 0.35 * w;
-    const int t = st.tier;
-    if (st.band == kStoneAge) {
-        Part hut = dwelling(st, r, w);
-        lot.put(hut, 0.0, 0.15);
-        if (t >= 3 && r.chance(0.5)) {
-            Part second = dwelling(st, r, w);
-            lot.put(second, hut.hl + 0.20 + second.hl, r.range(0.10, 0.40));
-        }
-        return;
-    }
-    if (t <= 2 || (st.band == kAgrarian && t <= 4)) {
-        Part house = dwelling(st, r, w);
-        lot.put(house, 0.0, 0.15);
-        if (r.chance(0.35 + 0.3 * w)) {
-            Part shed = make_part(kGable, house_roof(st, r, w * 0.6), 0.55 * m, 0.42 * m,
-                0.32, 0.85, true);
-            lot.put(shed, house.hl + 0.25 + shed.hw, 0.20);
-        }
-        if (r.chance(w * 0.8)) {
-            lot.put_ground(make_ground(kGarden, house.hl * 0.95, 0.55 * m, w, 0.0, false, true),
-                0.0, lot.depth() + 0.12);
-        }
-        return;
-    }
-    const int roof = house_roof(st, r, w);
-    if (t <= 4 || st.band == kAgrarian) {
-        const int units = 2 + r.pick(3);
-        const double unit_hl = r.range(0.58, 0.72) * m;
-        const double he = st.band >= kIndustrial ? 1.35 : 1.0;
-        for (int k = 0; k < units; ++k) {
-            lot.put(make_part(kGable, roof, unit_hl, 0.80 * m, he, he + 0.65),
-                double(k) * 2.0 * unit_hl, 0.15);
-        }
-        if (r.chance(w * 0.6)) {
-            lot.put_ground(make_ground(kGarden, double(units) * unit_hl, 0.45 * m, w, 0.0,
-                false, true), double(units - 1) * unit_hl, lot.depth() + 0.10);
-        }
-        return;
-    }
-    if (st.band <= kEarlyModern) {
-        const double s = (t >= 6 ? 1.25 : 1.0) * m;
-        lot.put(make_part(kCourtyard, roof, 1.60 * s, 1.40 * s,
-            st.band == kEarlyModern ? 1.25 : 1.0, 1.80), 0.0, 0.15);
-        return;
-    }
-    if (st.band == kIndustrial) {
-        const int units = 3 + r.pick(3);
-        const double unit_hl = r.range(0.60, 0.72) * m;
-        const double he = 1.5 + 0.35 * double(t - 5);
-        for (int k = 0; k < units; ++k) {
-            lot.put(make_part(kGable, roof, unit_hl, 0.85 * m, he, he + 0.70),
-                double(k) * 2.0 * unit_hl, 0.15);
-        }
-        return;
-    }
-    const int top = flat_roof(st, r, w);
-    if (t >= 7 && st.band >= kInformation) {
-        const double he = r.range(2.6, 3.6) * st.tall;
-        lot.put(make_part(kFlat, w > 0.6 ? kGlass : top, 0.95 * m, 0.95 * m, he, he), 0.0, 0.20);
-        lot.put_ground(make_ground(w > 0.5 ? kGarden : kYard, 1.3 * m, 0.45 * m, w, 0.0,
-            false, true), 0.0, lot.depth() + 0.10);
-        return;
-    }
-    if (t >= 6) {
-        const double he = r.range(1.7, 2.2) * st.tall;
-        lot.put(make_part(kFlat, top, 1.90 * m, 0.75 * m, he, he), 0.0, 0.20);
-    } else {
-        const double he = r.range(1.4, 1.8) * st.tall;
-        lot.put(make_part(kFlat, top, 1.40 * m, 1.00 * m, he, he), 0.0, 0.20);
-    }
-    if (w > 0.5) {
-        lot.put_ground(make_ground(kGarden, 1.4 * m, 0.45 * m, w, 0.0, false, true),
-            0.0, lot.depth() + 0.10);
-    }
-}
-
-void build_villa(const Settlement &st, Rng &r, Lot &lot) {
-    const double w = 1.0;
-    switch (st.band) {
-    case kStoneAge:
-        lot.put(make_part(kCone, kThatch, 1.20, 1.20, 0.40, 1.80), 0.0, 0.20);
-        lot.put(make_part(kCone, kThatch, 0.60, 0.60, 0.30, 1.10), 1.20 + 0.30 + 0.60, 0.40);
-        return;
-    case kAgrarian: {
-        Part hall = make_part(kHipped, house_roof(st, r, w), 2.00, 0.95, 0.60, 1.80);
-        lot.put(hall, 0.0, 0.25);
-        lot.put_ground(make_ground(kGarden, 1.8, 0.70, w, 0.0, false, true), 0.0, lot.depth() + 0.15);
-        return;
-    }
-    case kClassical:
-    case kEarlyModern: {
-        Part court = make_part(kCourtyard, house_roof(st, r, w), 1.90, 1.70, 1.10, 1.85);
-        lot.put(court, 0.0, 0.25);
-        lot.put_ground(make_ground(kGarden, 1.9, 0.75, w, 0.0, false, true), 0.0, lot.depth() + 0.15);
-        return;
-    }
-    case kIndustrial: {
-        Part mansion = make_part(kHipped, r.chance(0.7) ? kSlate : kCopper, 1.70, 1.15, 1.70, 2.60);
-        lot.put(mansion, 0.0, 0.40);
-        lot.put(make_part(kGable, kSlate, 0.70, 0.50, 1.00, 1.60, true),
-            mansion.hl + 0.40 + 0.50, 0.45);
-        lot.put_ground(make_ground(kGarden, 2.0, 0.80, w, 0.0, false, true), 0.0, lot.depth() + 0.15);
-        return;
-    }
-    default: {
-        const int top = flat_roof(st, r, w);
-        Part house = make_part(kFlat, top, 1.60, 1.10, 1.20, 1.20);
-        lot.put(house, 0.0, 0.30);
-        lot.put(make_part(kFlat, top, 0.80, 0.60, 2.10, 2.10), house.hl + 0.25 + 0.80, 0.35);
-        lot.put_ground(make_ground(kGarden, 2.0, 0.85, w, 1.0, false, true), 0.0, lot.depth() + 0.15);
-        return;
-    }
-    }
-}
-
-// Informal settlement: a tight cluster of tiny huts around a muddy yard.
-void build_shanty(const Settlement &st, Rng &r, Lot &lot) {
-    const int huts = 3 + r.pick(3);
-    const bool early = st.band <= kAgrarian;
-    for (int k = 0; k < huts; ++k) {
-        Part hut;
-        if (early) {
-            const double radius = r.range(0.38, 0.50);
-            hut = make_part(kCone, kThatch, radius, radius, 0.22, 0.65);
-        } else {
-            const int roof = st.band <= kEarlyModern ? (r.chance(0.6) ? kThatch : kShingle)
-                    : (r.chance(0.6) ? kMetal : kBitumen);
-            hut = make_part(kGable, roof, r.range(0.38, 0.50), r.range(0.30, 0.38), 0.28, 0.52);
-        }
-        lot.put(hut, double(k % 3) * 0.98 - 0.98 + r.range(-0.08, 0.08),
-            0.12 + double(k / 3) * 0.90 + r.range(0.0, 0.15));
-    }
-    lot.put_ground(make_ground(kYard, 1.45, 0.40, 0.0, 1.0, false, true), 0.0, lot.depth() + 0.06);
-}
-
 // --- Agriculture -----------------------------------------------------------
 
 void build_field(const Settlement &st, Rng &r, Lot &lot) {
-    Part house = dwelling(st, r, st.wealth);
+    Part house = regional_dwelling(st, r, st.wealth);
     lot.put(house, 0.0, 0.30);
     if (st.band == kStoneAge) {
         lot.put_ground(make_ground(kField, r.range(0.85, 1.15), r.range(0.55, 0.75),
@@ -181,7 +40,7 @@ void build_field(const Settlement &st, Rng &r, Lot &lot) {
 }
 
 void build_paddy(const Settlement &st, Rng &r, Lot &lot) {
-    Part house = dwelling(st, r, st.wealth * 0.8);
+    Part house = regional_dwelling(st, r, st.wealth * 0.8);
     lot.put(house, 0.0, 0.30);
     if (st.band >= kIndustrial) {
         lot.put(make_part(kGable, kMetal, 0.80, 0.55, 0.90, 1.40, true),
@@ -196,7 +55,7 @@ void build_plantation(const Settlement &st, Rng &r, Lot &lot) {
     Part shed = make_part(kGable, st.band <= kAgrarian ? kThatch : house_roof(st, r, st.wealth),
         1.60, 0.55, 0.45, 1.05);
     lot.put(shed, 0.0, 0.30);
-    Part house = dwelling(st, r, st.wealth);
+    Part house = regional_dwelling(st, r, st.wealth);
     lot.put(house, -(shed.hl + 0.40 + house.hl), 0.25);
     if (st.band >= kIndustrial) {
         lot.put(make_part(kFlat, kMetal, 1.10, 0.80, 1.00, 1.00), shed.hl + 0.40 + 1.10, 0.30);
@@ -696,36 +555,38 @@ void build_service(const Settlement &st, Rng &r, Lot &lot) {
     case kAgrarian:
         lot.put(make_part(kHipped, kThatch, 2.10, 0.95, 0.55, 1.75), 0.0, 0.30);
         return;
-    case kClassical:
+    case kClassical: {
+        const int roof = regional_roof_material(
+                st.band == kClassical ? kTile : house_roof(st, r, st.wealth),
+                st, st.wealth, r);
         if (variant == 1) {
-            lot.put(make_part(kCourtyard, kTile, 1.80, 1.60, 0.95, 1.70), 0.0, 0.30);
+            lot.put(make_part(kUWing, roof, 1.65, 1.40, 0.95, 1.65), 0.0, 0.25);
         } else if (variant == 2) {
-            lot.put(dwelling(st, r, st.wealth), -1.6, 0.30);
-            lot.put(dwelling(st, r, st.wealth), 1.6, 0.30);
+            lot.put(regional_dwelling(st, r, st.wealth), -1.5, 0.25);
+            lot.put(regional_dwelling(st, r, st.wealth), 1.5, 0.25);
         } else {
-            lot.put(make_part(kHipped, kTile, 1.70, 1.05, 1.00, 1.90), 0.0, 0.30);
+            lot.put(make_part(st.region_style == kRegArid ? kFlat : kHipped,
+                    roof, 1.65, 1.00, 1.00, st.region_style == kRegArid ? 1.00 : 1.85), 0.0, 0.25);
         }
         return;
+    }
     case kEarlyModern:
     case kIndustrial: {
+        const int roof_em = regional_roof_material(house_roof(st, r, st.wealth), st, st.wealth, r);
         if (variant == 1 && st.band == kEarlyModern) {
-            lot.put(make_part(kCourtyard, house_roof(st, r, st.wealth), 1.80, 1.60, 1.10, 1.85),
-                0.0, 0.25);
+            lot.put(make_part(r.chance(0.5) ? kCourtyard : kUWing, roof_em, 1.55, 1.35, 1.10, 1.80),
+                0.0, 0.22);
             return;
         }
         if (variant == 2 && st.band == kIndustrial) {
-            lot.put(make_part(kFlat, kBitumen, 2.0, 1.3, 2.2, 2.2), 0.0, 0.25);
+            lot.put(make_part(kFlat, kBitumen, 1.9, 1.2, 2.2, 2.2), 0.0, 0.22);
             return;
         }
         const bool industrial = st.band == kIndustrial;
-        const int units = industrial ? 3 + r.pick(2) : 2 + r.pick(2);
-        const double unit_hl = industrial ? 0.78 : 0.88;
-        const int roof = industrial ? kSlate : house_roof(st, r, st.wealth);
-        for (int k = 0; k < units; ++k) {
-            const double he = industrial ? 1.60 : 1.30;
-            lot.put(make_part(kGable, roof, unit_hl, 0.90, he, he + 0.75),
-                double(k) * 2.0 * unit_hl, 0.20);
-        }
+        const int roof = industrial ? regional_roof_material(kSlate, st, st.wealth, r) : roof_em;
+        const double strip_hl = industrial ? 1.75 : 1.55;
+        const double he = industrial ? 1.60 : 1.25;
+        lot.put(make_part(kRowhouse, roof, strip_hl, 0.85, he, he + 0.72), 0.0, 0.18);
         return;
     }
     case kAtomic: {

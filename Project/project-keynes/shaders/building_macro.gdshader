@@ -12,6 +12,7 @@ render_mode unshaded;
 #endif
 
 uniform sampler2D map_index_atlas : filter_nearest, repeat_disable;
+uniform bool map_index_atlas_bound = false;
 uniform sampler2D cell_index_high_atlas : filter_nearest, repeat_disable;
 uniform sampler2D building_macro_lut : filter_nearest, repeat_disable;
 uniform sampler2D enum_lut : filter_nearest, repeat_disable;
@@ -72,16 +73,41 @@ uniform float gi_normal_floor = 0.85;
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
 vec2 wrap_map_uv(vec2 uv) { return visual_static_wrap_uv(uv); }
 #include "res://shaders/include/terrain_horizon.gdshaderinc"
+#include "res://shaders/include/building_form.gdshaderinc"
 
 // The macro pass is a world-sized QuadMesh. Derive its lookup coordinate from
 // the transformed vertex position instead of trusting the mesh UV orientation.
 // This keeps the cell index atlas aligned with the terrain when the scene or
 // renderer applies a non-zero world origin or a vertically flipped canvas.
 varying vec2 v_world_map_uv;
+varying vec2 v_world_pos;
 
 void vertex() {
 	vec2 world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	v_world_pos = world_pos;
 	v_world_map_uv = (world_pos - world_origin) / max(world_size, vec2(0.0001));
+}
+
+// Pointy-top hex center recovery matching HexUtils.world_to_cube + cube_to_world.
+// Returns hex-local coordinates normalized by hex_size (inradius ≈ 0.866).
+vec2 macro_hex_local(vec2 world_pos, float hs) {
+	float inv_hs = 1.0 / max(hs, 1.0);
+	float qf = (0.57735027 * world_pos.x - 0.33333333 * world_pos.y) * inv_hs;
+	float rf = (0.66666667 * world_pos.y) * inv_hs;
+	float sf = -qf - rf;
+	float rq = round(qf);
+	float rr = round(rf);
+	float rs = round(sf);
+	float dq = abs(rq - qf);
+	float dr = abs(rr - rf);
+	float ds = abs(rs - sf);
+	if (dq > dr && dq > ds) {
+		rq = -rr - rs;
+	} else if (dr > ds) {
+		rr = -rq - rs;
+	}
+	vec2 center = vec2(hs * 1.7320508 * (rq + rr * 0.5), hs * 1.5 * rr);
+	return (world_pos - center) * inv_hs;
 }
 
 vec2 lut_uv(float cell) {
@@ -136,6 +162,13 @@ void fragment() {
 	// LUT entry belonging to a distant cell.
 	vec2 map_uv = visual_static_wrap_uv(v_world_map_uv);
 	vec4 index_sample = texture(map_index_atlas, map_uv);
+	if (map_index_atlas_bound) {
+		int biome_id = int(floor(index_sample.r * 255.0 + 0.5));
+		if (biome_id == 0 || biome_id == 1 || biome_id == 18 || biome_id == 19
+				|| biome_id == 20 || biome_id == 21) {
+			discard;
+		}
+	}
 	float cell = floor(index_sample.g * 255.0 + 0.5)
 		+ 256.0 * floor(index_sample.b * 255.0 + 0.5)
 		+ 65536.0 * floor(texture(cell_index_high_atlas, map_uv).r * 255.0 + 0.5);
@@ -147,80 +180,119 @@ void fragment() {
 	// presentation mode (live vs remembered), never an occupancy gate.
 	float knowledge = texture(enum_lut, cell_uv).a;
 	float density = data.r;
-	float archetype = floor(data.g * 255.0 + 0.5);
-	float era = floor(data.b * 255.0 + 0.5);
+	float g_byte = floor(data.g * 255.0 + 0.5);
+	float b_byte = floor(data.b * 255.0 + 0.5);
+	float region_style = floor(g_byte / 16.0);
+	float era = mod(b_byte, 16.0);
+	float walled = step(0.5, mod(floor(b_byte / 16.0), 2.0));
 
-	float lat_signed = clamp(UV.y, 0.0, 1.0) * 2.0 - 1.0;
-	EarthDaylight ed = eval_earth_daylight(UV, lat_signed, day_night_enabled);
+	float lat_signed = clamp(map_uv.y, 0.0, 1.0) * 2.0 - 1.0;
+	EarthDaylight ed = eval_earth_daylight(map_uv, lat_signed, day_night_enabled);
 
-	// Terrain slope under the cell, then the horizon/GI sample for this pixel. Both are
-	// per pixel because the macro layer is one world-sized quad, not one instance per cell.
 	vec2 terrain_xy = vec2(0.0);
 	if (visual_quality >= 2 && terrain_normal_tex_bound) {
-		terrain_xy = (visual_sample_terrain_normal(UV).rg * 2.0 - 1.0)
+		terrain_xy = (visual_sample_terrain_normal(map_uv).rg * 2.0 - 1.0)
 			* terrain_normal_influence;
 	}
 	vec3 wl_bounce = vec3(0.0);
-	TerrainHorizonSample hs = macro_horizon(UV, ed.sun_dir, wl_bounce);
-	float cloud_visibility = cloud_shadow_direct_visibility(UV, ed.local_day);
+	TerrainHorizonSample hs = macro_horizon(map_uv, ed.sun_dir, wl_bounce);
+	float cloud_visibility = cloud_shadow_direct_visibility(map_uv, ed.local_day);
 
-	// The macro mark is a tiny house glyph rather than a flat occupancy blob:
-	// dark foundation, warm wall band, pitched roof and a cast shadow that follows
-	// the sun instead of a fixed southeast smudge.
-	vec2 p = fract(v_world_map_uv * world_size / max(hex_size * 0.92, 1.0));
-	vec2 q = p - vec2(0.5, 0.53);
-	float body = (1.0 - smoothstep(0.31 + density * 0.08,
-		0.34 + density * 0.08, abs(q.x)))
-		* (1.0 - smoothstep(0.20 + density * 0.04,
-		0.23 + density * 0.04, abs(q.y + 0.045)));
-	float roof_top = -0.22 - density * 0.025;
-	float roof_bottom = 0.03;
-	float roof_t = clamp((q.y - roof_top) / max(roof_bottom - roof_top, 0.001), 0.0, 1.0);
-	float roof_width = (0.055 + roof_t * (0.34 + density * 0.06));
-	float roof = (1.0 - smoothstep(-0.025, 0.025,
-		roof_width - abs(q.x)))
-		* smoothstep(roof_top - 0.025, roof_top + 0.025, q.y)
-		* (1.0 - smoothstep(roof_bottom - 0.025, roof_bottom + 0.025, q.y));
-	float foundation = (1.0 - smoothstep(0.29, 0.32, abs(q.x)))
-		* (1.0 - smoothstep(0.045, 0.065, abs(q.y - 0.19)));
-	float door = (1.0 - smoothstep(0.035, 0.050, abs(q.x)))
-		* (1.0 - smoothstep(0.095, 0.12, abs(q.y - 0.08)));
-	float window_l = (1.0 - smoothstep(0.040, 0.060, abs(q.x + 0.13)))
-		* (1.0 - smoothstep(0.045, 0.065, abs(q.y - 0.075)));
-	float window_r = (1.0 - smoothstep(0.040, 0.060, abs(q.x - 0.13)))
-		* (1.0 - smoothstep(0.045, 0.065, abs(q.y - 0.075)));
-	float windows = max(window_l, window_r) * body;
-	// Shadow capsule from the house base along -sun.xy: lengths grow as the sun drops,
-	// so dawn/dusk gives long smears and noon a short patch under the eaves.
+	// True 90-degree top-down miniature city cluster aligned to the hex center.
+	vec2 local = macro_hex_local(v_world_pos, hex_size);
+	float r_hex = length(local);
+	float apron_r = mix(0.24, 0.68, density);
+	if (r_hex > apron_r + 0.16) discard;
+
+	float cell_seed = bf_hash12(vec2(mod(cell, 251.0), floor(cell / 251.0)));
+	float apron_wobble = (bf_vnoise(local * 4.5 + cell_seed * 19.0) - 0.5) * 0.11;
+	float apron_cov = (1.0 - smoothstep(apron_r * 0.55, apron_r + 0.05, r_hex + apron_wobble)) * 0.72;
+
+	// Regional / era base palette matching building_compound + BG_URBAN_MAT.
+	vec3 mat_col = region_style > 1.5 && region_style < 2.5 ? vec3(0.55, 0.47, 0.35)
+		: (region_style > 0.5 && region_style < 1.5 ? vec3(0.52, 0.46, 0.37)
+		: (region_style > 3.5 ? vec3(0.41, 0.39, 0.36) : vec3(0.45, 0.41, 0.34)));
+	mat_col = mix(mat_col, vec3(0.37, 0.38, 0.39), smoothstep(5.5, 9.0, era) * 0.65);
+
+	vec3 roof_early = region_style > 1.5 && region_style < 2.5 ? vec3(0.66, 0.55, 0.39)
+		: (region_style > 0.5 && region_style < 1.5 ? vec3(0.68, 0.39, 0.25)
+		: (region_style > 2.5 && region_style < 3.5 ? vec3(0.36, 0.39, 0.44)
+		: vec3(0.58, 0.44, 0.27)));
+	vec3 roof_mid = region_style > 1.5 && region_style < 2.5 ? vec3(0.62, 0.53, 0.40)
+		: (region_style > 0.5 && region_style < 1.5 ? vec3(0.66, 0.35, 0.22)
+		: (region_style > 2.5 && region_style < 3.5 ? vec3(0.34, 0.37, 0.43)
+		: vec3(0.54, 0.34, 0.24)));
+	vec3 roof_late = vec3(0.48, 0.52, 0.56);
+	vec3 roof_base = era < 3.0 ? mix(roof_early, roof_mid, era / 3.0)
+		: mix(roof_mid, roof_late, smoothstep(4.5, 9.5, era));
+
+	// Sun cast direction in hex-local plane.
 	vec2 sun_h = ed.sun_dir.xy;
-	float sun_h_len = max(length(sun_h), 1e-4);
-	vec2 cast_dir = -sun_h / sun_h_len;
-	float cast_len = 0.10 + 0.17 * (1.0 - clamp(ed.sun_dir.z, 0.0, 1.0));
-	vec2 rel = q - vec2(0.0, 0.13);
-	float along = dot(rel, cast_dir);
-	float across = abs(dot(rel, vec2(-cast_dir.y, cast_dir.x)));
-	float shadow = (1.0 - smoothstep(0.045, 0.075, across))
-		* smoothstep(-0.02, 0.03, along)
-		* (1.0 - smoothstep(cast_len * 0.70, cast_len, along));
-	shadow *= clamp(ed.local_day, 0.0, 1.0) * hs.direct_visibility * cloud_visibility;
-	float glyph = max(max(body, roof), max(foundation, door));
-	if (archetype < 1.5) glyph *= step(length(q * vec2(1.0, 1.15)), 0.46);
-	if (archetype > 1.5 && archetype < 3.5) glyph *= step(abs(q.x), 0.43 + density * 0.08);
-	vec3 early = vec3(0.35, 0.25, 0.17);
-	vec3 late = vec3(0.25, 0.34, 0.39);
-	vec3 wall_color = mix(early, late, era / 10.0);
-	vec3 roof_color = mix(vec3(0.62, 0.43, 0.24), vec3(0.48, 0.60, 0.64), era / 10.0);
-	vec3 color = mix(wall_color, roof_color, roof);
-	color = mix(color, vec3(0.12, 0.11, 0.10), foundation * 0.72);
-	color = mix(color, vec3(0.10, 0.075, 0.05), door * 0.80);
-	color = mix(color, vec3(0.16, 0.19, 0.20), shadow * 0.38);
-	color *= mix(0.86, 1.12, step(0.0, q.y));
+	vec2 cast_dir = -sun_h / max(length(sun_h), 1e-4);
+	float cast_len = 0.045 + 0.065 * (1.0 - clamp(ed.sun_dir.z, 0.0, 1.0));
 
-	// Glyph normal: the two roof halves lean away from the ridge, the walls read as up.
-	// Terrain slope is added on top, so a settlement on a north-facing hillside is
-	// darker than its neighbour in the valley even at overview zoom.
-	vec2 roof_slope = vec2(q.x < 0.0 ? -0.40 : 0.40, 0.0) * roof;
-	vec3 N = normalize(vec3(terrain_xy + roof_slope, 1.0));
+	// Evaluate 5..11 deterministic miniature top-down roofs in the hex cluster.
+	int roof_count = 5 + int(floor(density * 6.0 + 0.5));
+	float roof_hit = 0.0;
+	float shadow_hit = 0.0;
+	float window_hit = 0.0;
+	vec2 roof_slope = vec2(0.0);
+	vec3 roof_tint = roof_base;
+	for (int k = 0; k < 11; k++) {
+		if (k >= roof_count) break;
+		float fk = float(k);
+		float h0 = bf_hash12(vec2(cell_seed * 97.0 + fk * 13.7, fk * 5.3 + 1.1));
+		float h1 = bf_hash12(vec2(cell_seed * 53.0 + fk * 7.1, fk * 11.9 + 2.3));
+		float h2 = bf_hash12(vec2(cell_seed * 29.0 + fk * 17.3, fk * 3.1 + 4.7));
+		float ang = (k == 0) ? (cell_seed * 6.2831853)
+			: (fk * 2.3999632 + cell_seed * 6.2831853);
+		float dist = (k == 0) ? 0.0
+			: mix(0.14, apron_r * 0.78, sqrt((fk + 0.3) / float(roof_count)));
+		vec2 center_k = vec2(cos(ang), sin(ang)) * dist;
+		float rot = ang + (h0 - 0.5) * 0.6;
+		float cr = cos(rot);
+		float sr = sin(rot);
+		vec2 rel = local - center_k;
+		vec2 rp = vec2(cr * rel.x + sr * rel.y, -sr * rel.x + cr * rel.y);
+		vec2 bsize = (k == 0)
+			? vec2(0.11 + density * 0.04, 0.085 + density * 0.03)
+			: vec2(0.075 + h1 * 0.045, 0.055 + h2 * 0.030) * mix(0.85, 1.15, density);
+		float d_box = bf_box(rp, bsize);
+		float cov = 1.0 - smoothstep(-0.015, 0.015, d_box);
+		if (cov > roof_hit) {
+			roof_hit = cov;
+			float slope_sign = rp.y >= 0.0 ? 0.38 : -0.38;
+			roof_slope = vec2(-sr * slope_sign, cr * slope_sign);
+			// Pseudo-4D tint hint at macro scale: inner central roofs preserve historic hue.
+			vec3 c_var = (k <= 2 && era >= 6.0 && density >= 0.5)
+				? mix(roof_mid, roof_base, 0.35)
+				: roof_base;
+			roof_tint = c_var * mix(0.86, 1.14, h2);
+			window_hit = max(window_hit, cov * step(0.35, h1) * smoothstep(0.01, 0.04, -d_box));
+		}
+		vec2 srel = rel - cast_dir * cast_len;
+		vec2 srp = vec2(cr * srel.x + sr * srel.y, -sr * srel.x + cr * srel.y);
+		float d_sh = bf_box(srp, bsize * 1.04);
+		shadow_hit = max(shadow_hit, (1.0 - smoothstep(-0.025, 0.035, d_sh)) * (1.0 - cov));
+	}
+
+	// Optional historic stone wall hint around dense classical/medieval clusters.
+	float wall_ring = 0.0;
+	if (walled > 0.5) {
+		float wr = apron_r * 0.84;
+		wall_ring = (1.0 - smoothstep(0.012, 0.032, abs(r_hex - wr))) * 0.85;
+	}
+
+	float glyph = max(apron_cov, max(roof_hit, max(wall_ring, shadow_hit * 0.42)));
+	if (glyph <= 0.01) discard;
+
+	vec3 color = mat_col;
+	color = mix(color, vec3(0.18, 0.21, 0.26), shadow_hit * 0.42 * clamp(ed.local_day, 0.0, 1.0)
+		* hs.direct_visibility * cloud_visibility);
+	color = mix(color, vec3(0.50, 0.47, 0.42), wall_ring);
+	color = mix(color, roof_tint, roof_hit);
+
+	vec3 N = normalize(vec3(terrain_xy + roof_slope * roof_hit, 1.0));
 	bool macro_lit = hs.sky_visibility < 0.0;
 	vec3 amb_n = N;
 	float sky = 1.0;
@@ -229,36 +301,25 @@ void fragment() {
 		sky = terrain_horizon_apply_normal(hs.sky_visibility, N, hs.bent_normal);
 	}
 	vec3 amb = sky_ambient_srgb(ed.local_day, amb_n, ed.amb_col, ed.sun_col, ed.sun_dir);
-	float amb_gain = mix(1.0, BUILDING_MACRO_AMBIENT_GAIN, ed.local_day);
-	float ndl = max(dot(N, ed.sun_dir), 0.0) * ed.local_day * hs.direct_visibility
-		* cloud_visibility;
-	float mdl = max(dot(N, -ed.sun_dir), 0.0) * ed.moon_strength;
-	vec3 building_light = macro_lit ? max(wl_bounce, vec3(0.15)) : (amb * amb_gain * sky
-		+ wl_bounce
-		+ ed.sun_col * ndl * BUILDING_MACRO_SUN_GAIN
-		+ EARTH_MOONLIGHT * mdl * BUILDING_MACRO_MOON_GAIN);
-	building_light *= tod_exposure;
-	color *= max(building_light, vec3(0.05));
-	// The macro layer used to lose all emissive information, making most
-	// settlements become black blocks as soon as this LOD took over.
+	vec3 emit = vec3(0.0);
 	if (knowledge > 0.88) {
 		float window_night = smoothstep(BUILDING_MACRO_WINDOW_NIGHT_START,
 			BUILDING_MACRO_WINDOW_NIGHT_FULL, ed.pixel_night);
-		color += vec3(1.0, 0.60, 0.22) * windows * window_night
-			* BUILDING_MACRO_WINDOW_LIGHT_GAIN * tod_exposure;
-		// [early-hearth 2026-11-20] Before the kingdom era there is no window grid
-		// to read: the lit doorway and the warm ground around it carry the
-		// settlement so early towns do not disappear at far zoom.
+		float cluster_glow = (1.0 - smoothstep(0.0, apron_r * 0.85, r_hex)) * 0.35;
+		emit += vec3(1.0, 0.62, 0.26) * (window_hit * 0.95 + cluster_glow)
+			* window_night * BUILDING_MACRO_WINDOW_LIGHT_GAIN * 0.72;
 		float early = 1.0 - smoothstep(1.5, 4.0, era);
-		float hearth = (1.0 - smoothstep(0.0, 0.30, length(q - vec2(0.0, 0.14)))) * 0.45;
-		color += vec3(1.0, 0.50, 0.19) * (door * 1.25 + hearth) * window_night
-			* early * tod_exposure;
+		float hearth = (1.0 - smoothstep(0.0, 0.24, r_hex)) * 0.55;
+		emit += vec3(1.0, 0.50, 0.18) * hearth * window_night * early;
 	}
+	color = bf_shade_surface(color, N, ed.sun_dir, ed.sun_col, amb, EARTH_MOONLIGHT,
+		ed.local_day, ed.moon_strength, hs.direct_visibility * cloud_visibility,
+		sky, wl_bounce, macro_lit, tod_exposure, 0.82, 0.0, 0.24, emit);
 	if (knowledge < 0.88) {
 		float gray = dot(color, vec3(0.299, 0.587, 0.114));
 		color = mix(vec3(gray), color, 0.35) * 0.72;
 	}
 	float memory_alpha = mix(0.66, 1.0, step(0.04, knowledge));
-	float alpha = glyph * macro_fade * memory_alpha;
+	float alpha = clamp(glyph * (0.68 + 0.32 * density), 0.0, 1.0) * macro_fade * memory_alpha;
 	COLOR = vec4(color, alpha * 0.94);
 }

@@ -150,7 +150,7 @@ func _build_ui() -> void:
 
 	_main_sheet = UIControlParts.panel_container()
 	_main_sheet.name = "MainSheet"
-	_main_sheet.custom_minimum_size = Vector2(740.0, 500.0)
+	_main_sheet.custom_minimum_size = Vector2(300.0, 320.0)
 	var sheet_style := EraNoteStyle.duplicate() as StyleBoxTexture
 	sheet_style.content_margin_left = 30.0
 	sheet_style.content_margin_right = 30.0
@@ -350,6 +350,7 @@ func _build_ui() -> void:
 	_quote_block.add_child(quote_col)
 
 	_quote_speaker_label = UIControlParts.label()
+	_quote_speaker_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_quote_speaker_label.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
 	_quote_speaker_label.add_theme_font_size_override("font_size", 14)
 	_quote_speaker_label.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
@@ -462,6 +463,7 @@ func _build_ui() -> void:
 
 	_error_label = UIControlParts.label()
 	_error_label.visible = false
+	_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_error_label.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
 	_error_label.add_theme_font_size_override("font_size", 14)
 	_error_label.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
@@ -575,6 +577,7 @@ func present_offer(offer: Dictionary) -> void:
 	DialogLayout.exit_locate_mode(self)
 	if _content_scroll != null:
 		_content_scroll.scroll_vertical = 0
+	_layout_sheet()
 	_layout_sheet.call_deferred()
 	_play_sheet_entrance()
 

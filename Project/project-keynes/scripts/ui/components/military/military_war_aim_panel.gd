@@ -75,13 +75,17 @@ func _ready() -> void:
 	body.add_child(heading)
 	heading.add_child(MilitaryPaperStyle.sticker("military.war.score", 24))
 	_title.theme_type_variation = &"PKDossierKicker"
+	_title.size_flags_horizontal = SIZE_EXPAND_FILL
 	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_title.custom_minimum_size.x = 160
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.add_child(_title)
 	heading.add_child(_change)
 	heading.add_child(_jump)
 	body.add_child(_progress_bar)
 	body.add_child(_editor)
 	_editor.add_theme_constant_override("h_separation", 8)
+	_editor.add_theme_constant_override("v_separation", 6)
 	for item in [_kind, _prev, _place, _next, _amount, _confirm, _cancel]:
 		_editor.add_child(item)
 	body.add_child(_note)
@@ -93,6 +97,14 @@ func _ready() -> void:
 	_jump.text = "查看相关战线"
 	MilitaryPaperStyle.ink_link(_jump)
 	_jump.pressed.connect(func(): _host.open_front_command(_war.war_id, _war.recommended_front))
+	_kind.fit_to_longest_item = false
+	_kind.clip_text = true
+	_kind.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_kind.custom_minimum_size.x = 124
+	_place.fit_to_longest_item = false
+	_place.clip_text = true
+	_place.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_place.custom_minimum_size.x = 156
 	for label in NAMES:
 		_kind.add_item(label)
 	_kind.item_selected.connect(_show_kind)

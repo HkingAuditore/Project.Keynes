@@ -306,6 +306,14 @@ func _layout_gm_panel() -> void:
 		if compact_detail else Control.MOUSE_FILTER_PASS
 	if compact_detail:
 		return
+	if PortraitLayoutScript.is_portrait_host(_host_size()):
+		var max_w := maxf(viewport_width - UITokens.SPACE_SM * 2.0, 200.0)
+		var portrait_w := clampf(max_w, minf(GM_PANEL_MIN_WIDTH, max_w), GM_PANEL_TARGET_WIDTH)
+		_gm_console.offset_left = UITokens.SPACE_SM
+		_gm_console.offset_right = UITokens.SPACE_SM + portrait_w
+		_gm_console.offset_top = _portrait.top_bar_height(self) + UITokens.SPACE_SM
+		_gm_console.offset_bottom = -UITokens.SPACE_SM
+		return
 	var panel_width_right := RIGHT_PANEL_WIDTH
 	if _right_panel != null and _right_panel.visible:
 		panel_width_right = _right_panel.size.x if _right_panel.size.x > 0.0 \
@@ -347,12 +355,13 @@ func _layout_map_overlay_toolbar() -> void:
 		top_bar_height = maxf(_top_bar.size.y, PlayerTopBar.BAR_HEIGHT)
 	var left_edge := UITokens.ARCHIVE_EDGE_INSET
 	var origin_x := _ui_origin().x
-	# 派遣/议和面板停靠在左侧时，把地图图层工具条顺移到其右侧，避免遮挡。
-	if _colonization_panel != null and _colonization_panel.visible:
+	var portrait := PortraitLayoutScript.is_portrait_host(_host_size())
+	# 派遣/议和面板在横屏停靠左侧时顺移地图图层工具条；竖屏它们停靠底部，不占左侧。
+	if not portrait and _colonization_panel != null and _colonization_panel.visible:
 		var panel_rect := _colonization_panel.get_global_rect()
 		if panel_rect.size.x > 0.0:
 			left_edge = maxf(left_edge, panel_rect.end.x - origin_x + UITokens.SPACE_SM)
-	if _peace_window != null and _peace_window.visible:
+	if not portrait and _peace_window != null and _peace_window.visible:
 		var peace_rect: Rect2 = _peace_window.get_global_rect()
 		if peace_rect.size.x > 0.0:
 			left_edge = maxf(left_edge, peace_rect.end.x - origin_x + UITokens.SPACE_SM)

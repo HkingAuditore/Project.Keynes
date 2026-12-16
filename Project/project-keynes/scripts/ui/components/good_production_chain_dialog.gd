@@ -22,6 +22,7 @@ const MAX_HISTORY := 8
 @onready var _toggle_locked: Button = %ToggleLockedButton
 @onready var _close_button: Button = %CloseButton
 @onready var _back_button: Button = %BackButton
+@onready var _breadcrumb_scroll: ScrollContainer = %BreadcrumbScroll
 @onready var _breadcrumbs: HBoxContainer = %Breadcrumbs
 @onready var _scroll: ScrollContainer = %Scroll
 @onready var _canvas: GoodChainCanvas = %ChainCanvas
@@ -213,6 +214,15 @@ func _rebuild_breadcrumbs() -> void:
 			btn.pressed.connect(_focus_good.bind(gid, false))
 			UIAnimation.bind_tactile_button(btn)
 			_breadcrumbs.add_child(btn)
+	call_deferred("_scroll_breadcrumbs_to_end")
+
+
+func _scroll_breadcrumbs_to_end() -> void:
+	if _breadcrumb_scroll == null or not is_inside_tree():
+		return
+	var hbar := _breadcrumb_scroll.get_h_scroll_bar()
+	if hbar != null:
+		_breadcrumb_scroll.scroll_horizontal = int(hbar.max_value)
 
 
 func _on_good_selected(good_id: String) -> void:
@@ -245,7 +255,7 @@ func _fit_dialog_size() -> void:
 		return
 	var vp := size
 	if vp.x <= 1.0 or vp.y <= 1.0:
-		vp = get_viewport_rect().size
+		vp = ViewportProfile.safe_size_for(self)
 	var portrait := vp.y > vp.x
 	var pad_x := 12.0 if portrait else (28.0 if TouchUI.is_phone() else 56.0)
 	var pad_y := 20.0 if (portrait or TouchUI.is_short_viewport()) else 56.0

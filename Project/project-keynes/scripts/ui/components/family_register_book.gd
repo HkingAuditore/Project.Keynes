@@ -43,7 +43,8 @@ func _ready() -> void:
 	$Top/Count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	$Top/Count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	$Top.add_theme_constant_override("separation", 14)
-	$Filters.add_theme_constant_override("separation", 12)
+	$Filters.add_theme_constant_override("h_separation", 10)
+	$Filters.add_theme_constant_override("v_separation", 6)
 	$Filters/Query.add_theme_stylebox_override("normal", ARCHIVE.get_stylebox("normal", "Button"))
 	var focus := ARCHIVE.get_stylebox("hover", "Button").duplicate() as StyleBoxTexture
 	focus.modulate_color = Color("fff2d6")
@@ -83,8 +84,24 @@ func _draw() -> void:
 		draw_line(Vector2(0,y), Vector2(size.x,y), Color("92612caa"), 1)
 		draw_line(Vector2(0,y+2), Vector2(size.x,y+2), Color("b2925755"), 1)
 
-func bind_row(line: HBoxContainer) -> void:
-	line.add_theme_constant_override("separation", 10)
+func apply_compact(compact: bool) -> void:
+	var cover := get_parent().get_theme_stylebox("panel") as StyleBoxTexture
+	if cover != null:
+		var side_m := 14.0 if compact else 36.0
+		cover.content_margin_left = side_m
+		cover.content_margin_right = side_m
+		cover.content_margin_top = 16.0 if compact else 30.0
+		cover.content_margin_bottom = 18.0 if compact else 43.0
+	for slip in slips:
+		slip.content_margin_left = 12.0 if compact else 23.0
+		slip.content_margin_right = 14.0 if compact else 30.0
+	$Top/Title.custom_minimum_size.x = 104.0 if compact else 132.0
+	$Top/Title.add_theme_font_size_override("font_size", 24 if compact else 30)
+
+
+func bind_row(line: Container) -> void:
+	line.add_theme_constant_override("h_separation", 10)
+	line.add_theme_constant_override("v_separation", 6)
 	line.get_node("Identity").size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.get_node("Rules").size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.get_node("Seal").size_flags_vertical = Control.SIZE_SHRINK_CENTER

@@ -32,6 +32,8 @@ void DCWorldExt::_bind_economy_methods() {
                          &DCWorldExt::bootstrap_economy);
     ClassDB::bind_method(D_METHOD("submit_economy_commands", "packed_batch"),
                          &DCWorldExt::submit_economy_commands);
+    ClassDB::bind_method(D_METHOD("queue_gm_economy_commands", "packed_batch"),
+                         &DCWorldExt::queue_gm_economy_commands);
     ClassDB::bind_method(D_METHOD("submit_economy_pod_commands", "packed_batch"),
                          &DCWorldExt::submit_economy_pod_commands);
     ClassDB::bind_method(D_METHOD("poll_economy_pod_receipts", "max_items"),

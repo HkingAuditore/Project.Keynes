@@ -540,6 +540,26 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error,
             return apply_treasury_sponsored_demolish_command(cmd, error);
         case COMMAND_BUILD_CANAL:
             return apply_canal_build_command(cmd, error);
+        case COMMAND_GM_TREASURY_CASH:
+            event_cell = -1;
+            if (!apply_gm_treasury_cash(cmd, error, settled_value)) return false;
+            break;
+        case COMMAND_GM_TREASURY_GOOD:
+            event_cell = -1;
+            if (!apply_gm_treasury_good(cmd, error, settled_value)) return false;
+            break;
+        case COMMAND_GM_MARKET_STOCK:
+            event_cell = cmd.i32_0;
+            if (!apply_gm_market_stock(cmd, error, settled_value)) return false;
+            break;
+        case COMMAND_GM_SET_CELL_POPULATION:
+            event_cell = cmd.i32_0;
+            if (!apply_gm_set_cell_population(cmd, error, settled_value)) return false;
+            break;
+        case COMMAND_GM_ADJUST_BUILDING:
+            event_cell = cmd.i32_0;
+            if (!apply_gm_adjust_building(cmd, error, settled_value)) return false;
+            break;
         default:
             error = "unsupported_command_opcode";
             return false;

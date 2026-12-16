@@ -302,7 +302,8 @@ static func _append_buildings(sections: Array, snapshot: Dictionary) -> void:
 		return
 	var rows := []
 	var ids: PackedStringArray = snapshot.get("building_type_ids", PackedStringArray())
-	var counts: PackedInt64Array = snapshot.get("building_counts", PackedInt64Array())
+	var counts: PackedInt64Array = snapshot.get("building_counts_by_type",
+		snapshot.get("building_counts", PackedInt64Array()))
 	for i in range(mini(ids.size(), counts.size())):
 		if int(counts[i]) <= 0:
 			continue
@@ -424,19 +425,23 @@ static func _convert_value(value, spec: Dictionary) -> Dictionary:
 	var type := String(spec.get("type", "string"))
 	var converted = value
 	if type == "int":
-		var int_text := String(value)
+		var int_text := str(value)
 		if not int_text.is_valid_int():
 			return {"ok": false, "message": "必须是整数"}
 		converted = int_text.to_int()
 	elif type == "float":
-		var float_text := String(value)
+		var float_text := str(value)
 		if not float_text.is_valid_float():
 			return {"ok": false, "message": "必须是数字"}
 		converted = float_text.to_float()
+		if not is_finite(float(converted)):
+			return {"ok": false, "message": "必须是有限数字"}
 	else:
-		converted = String(value)
+		converted = str(value)
 	if spec.has("min") and float(converted) < float(spec.get("min", 0.0)):
 		return {"ok": false, "message": "不能小于 %s" % spec.get("min")}
+	if spec.has("max") and float(converted) > float(spec.get("max", 0.0)):
+		return {"ok": false, "message": "不能大于 %s" % spec.get("max")}
 	var choice_values := []
 	for raw_choice in spec.get("choices", []):
 		choice_values.append(raw_choice)

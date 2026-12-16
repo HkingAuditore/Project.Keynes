@@ -147,7 +147,7 @@ layout_mode = 2
 size_flags_vertical = 4
 
 [node name="Gauge" type="ProgressBar" parent="Row/StaffLine"]
-custom_minimum_size = Vector2(24, 5)
+custom_minimum_size = Vector2(18, 5)
 size_flags_horizontal = 3
 size_flags_vertical = 4
 layout_mode = 2
@@ -158,9 +158,11 @@ show_percentage = false
 
 [node name="Staff" type="Label" parent="Row/StaffLine"]
 layout_mode = 2
+size_flags_horizontal = 3
 mouse_filter = 2
-clip_text = false
-horizontal_alignment = 0
+clip_text = true
+text_overrun_behavior = 3
+horizontal_alignment = 2
 theme_type_variation = &"PKDossierMuted"
 theme_override_font_sizes/font_size = 14
 

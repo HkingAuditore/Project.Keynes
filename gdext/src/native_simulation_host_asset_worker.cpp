@@ -538,9 +538,15 @@ bool NativeSimulationHost::prepare_worker_cohort_cash(
     // Contract violations. Wrong thread, Country not worker-authoritative, or
     // an operation outside the M2 cohort-cash pair are caller bugs: no retry
     // can make them valid.
+    const bool gm_treasury_good =
+        (request.operation == RuntimeEconomyAssetOperation::GOOD_FROM_MARKET ||
+         request.operation == RuntimeEconomyAssetOperation::GOOD_TO_MARKET) &&
+        request.target_slot == -1 && request.target_handle == 0 &&
+        request.requested_cash == 0 && request.good_count == 1;
     if (!on_worker_thread() ||
         !domain_is_worker_authoritative(RuntimeDomainId::COUNTRY) ||
-        (request.operation != RuntimeEconomyAssetOperation::CASH_TO_COHORT &&
+        (!gm_treasury_good &&
+         request.operation != RuntimeEconomyAssetOperation::CASH_TO_COHORT &&
          request.operation != RuntimeEconomyAssetOperation::CASH_FROM_COHORT &&
          // Army pay (opcode 34) uses the same synchronous peer cycle for its
          // treasury debit: prepare -> Economy side effect -> finish, all inside
@@ -602,6 +608,38 @@ bool NativeSimulationHost::prepare_worker_cohort_cash(
                 error = "country_economy_asset_cash_insufficient";
                 return false;
             }
+        }
+    }
+    if (gm_treasury_good) {
+        const int32_t slot = find_country_slot_for_asset(
+            *borrowed, request.country_slot, request.country_handle);
+        const int32_t good = request.good_ids[0];
+        if (slot < 0 || good < 0 ||
+            good >= static_cast<int32_t>(borrowed->good_count) ||
+            request.good_quantities[0] <= 0) {
+            error = "country_economy_asset_good_invalid";
+            return false;
+        }
+        const size_t good_idx = static_cast<size_t>(slot) * borrowed->good_count +
+            static_cast<size_t>(good);
+        if (good_idx >= borrowed->country_goods.size()) {
+            error = "country_economy_asset_good_invalid";
+            return false;
+        }
+        const int64_t stock = std::max<int64_t>(0, borrowed->country_goods[good_idx]);
+        if (request.operation == RuntimeEconomyAssetOperation::GOOD_TO_MARKET) {
+            if (stock <= 0) {
+                error = "country_economy_asset_goods_insufficient";
+                return false;
+            }
+            if (request.good_quantities[0] > stock) {
+                request.good_quantities[0] = stock;
+                request.requested_quantity = stock;
+                request.requested_goods_total = stock;
+            }
+        } else if (stock > INT64_MAX - request.good_quantities[0]) {
+            error = "country_economy_asset_goods_overflow";
+            return false;
         }
     }
     if (!country_core_apply_economy_asset_prepare(

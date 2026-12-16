@@ -75,12 +75,15 @@ outer fields `[0, 8, 16]`. q0 has no ground decals; Web has no cast shadows.
 ## Shader cost
 
 No ray marching. Body: one parallax correction onto the roof height field, analytic wall
-intersection (box slabs, disc quadratic, cross union, courtyard inner wall), numerical roof
-normals (4 roof taps). Shadow follows the vegetation blob approach: the shape is built in
-the vertex stage on a 9-vertex hull fan (edges facing away from the sun pushed along the
-shadow), and the fragment evaluates one footprint distance for the soft edge plus one for
-contact AO. Daylight is evaluated once per vertex and passed as flat varyings.
-Patterns fade through `bf_detail` at far zoom so high-frequency noise does not alias.
+intersection (box slabs, disc quadratic, cross/L/U/gatehouse unions, courtyard inner wall),
+**analytical roof normals** (`bf_roof_normal_local`, removing 4-tap finite-difference roof
+taps), and **branchless B1 16-layer `CompressedTexture2DArray` sampling** (`building_mat_albedo`
+plus optional `building_mat_aux` compiled out on `PK_WEB_BUILDING_MIN`, eliminating the old
+14-branch procedural `roof_albedo()` warp divergence; total fragment samplers stay at 2–5
+slots vs the 16-slot WebGL2/GLES3 limit). Shadow follows the vegetation blob approach on a
+9-vertex hull fan (`SHADOW_MARGIN = 0.85`) with dual-band contact AO. Macro renders true
+hex-centered 90° top-down miniature city clusters with unified linear PBR + ACES tonemapping.
+Daylight is evaluated once per vertex and passed as flat varyings.
 
 ## Scheduling and resident lifecycle
 

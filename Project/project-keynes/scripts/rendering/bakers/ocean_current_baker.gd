@@ -252,6 +252,7 @@ static func rebake_ocean_currents(baker: MapBaker, map: MapData, world: WorldDat
 		cfg: MapConfig, season_phase: float) -> void:
 	if map == null or world == null:
 		return
+	baker._last_bake_map = map
 	var total: int = world.derived_size.x * world.derived_size.y
 	if total <= 0:
 		return

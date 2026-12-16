@@ -144,16 +144,14 @@ int64_t NativeCountryRuntime::transfer_cash_to_cohort(
 int64_t NativeCountryRuntime::cash_for_handle(int64_t country_handle) const {
     int32_t slot = -1;
     return validate_handle(static_cast<uint64_t>(country_handle), slot)
-        ? _countries.cash[static_cast<size_t>(slot)] : 0;
+        ? cash_for_slot(slot) : 0;
 }
 
 int64_t NativeCountryRuntime::good_for_handle(int64_t country_handle,
                                                int32_t good_id) const {
     int32_t slot = -1;
-    if (good_id < 0 || good_id >= static_cast<int32_t>(_good_ids.size()) ||
-        !validate_handle(static_cast<uint64_t>(country_handle), slot)) return 0;
-    return _country_goods[static_cast<size_t>(slot) * _good_ids.size() +
-                          static_cast<size_t>(good_id)];
+    return validate_handle(static_cast<uint64_t>(country_handle), slot)
+        ? good_for_slot(slot, good_id) : 0;
 }
 
 bool NativeCountryRuntime::spend_treasury_assets(

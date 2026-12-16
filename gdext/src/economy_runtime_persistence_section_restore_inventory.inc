@@ -219,6 +219,7 @@
             cmd.opcode == COMMAND_COUNTRY_GOOD_TO_MARKET ||
             cmd.opcode == COMMAND_MARKET_GOOD_TO_COUNTRY;
         const bool family_reward = is_family_ledger_command(cmd.opcode);
+        const bool gm_command = is_gm_command_opcode(cmd.opcode);
         const bool split_policy = cmd.opcode == COMMAND_FAMILY_SET_SPLIT_POLICY;
         const bool treasury_build =
             cmd.opcode == COMMAND_TREASURY_SPONSORED_BUILD;
@@ -239,6 +240,7 @@
             : (cmd.opcode == COMMAND_MILITARY_PURCHASE || cmd.opcode == COMMAND_MILITARY_PURCHASE_ACK)
             ? (cmd.i64_0 >= 0 && cmd.i64_1 >= 0)
             : cmd.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ? military_procurement_demand_valid(cmd)
+            : gm_command ? gm_command_preflight_valid(cmd)
             : family_reward ? family_ledger_command_preflight(cmd)
             : split_policy
             ? family_split_policy_command_preflight(cmd)
@@ -277,12 +279,12 @@
         const bool opcode_ok =
             (cmd.opcode >= COMMAND_TRANSFER_TO_COHORT &&
              cmd.opcode <= COMMAND_BUILD_CANAL) ||
-            family_reward || split_policy || cmd.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ||
+            family_reward || gm_command || split_policy || cmd.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ||
             cmd.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT ||
             cmd.opcode == COMMAND_MILITARY_PURCHASE || cmd.opcode == COMMAND_MILITARY_PURCHASE_ACK;
         if (!opcode_ok ||
             !target_ok || cmd.effective_day < 0 || cmd.sequence < 0 ||
-            (cmd.i64_0 < 0 && cmd.opcode != COMMAND_ADD_POPULATION &&
+            (cmd.i64_0 < 0 && !gm_command && cmd.opcode != COMMAND_ADD_POPULATION &&
              cmd.opcode != COMMAND_FAMILY_PURCHASE_DISCOUNT &&
              cmd.opcode != COMMAND_FAMILY_ABSORB_ANONYMOUS)) {
             out["ok"] = false;

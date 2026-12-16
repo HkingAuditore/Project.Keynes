@@ -70,7 +70,7 @@ static func from_size(logical_size: Vector2, is_touch: bool = false,
 	if normalized_pref == "hierarchical":
 		shell_mode = ShellMode.MOBILE_HIERARCHICAL
 	elif normalized_pref == "split":
-		shell_mode = ShellMode.MOBILE_HIERARCHICAL if w < MIN_SPLIT_SAFE_WIDTH else ShellMode.DESKTOP_MULTI_PANE
+		shell_mode = ShellMode.MOBILE_HIERARCHICAL if (portrait or w < MIN_SPLIT_SAFE_WIDTH) else ShellMode.DESKTOP_MULTI_PANE
 	else:
 		# 仅竖屏或极窄宽度进入单列层级钻取；20:9 横屏手机（WIDE）保留双栏与左书脊，
 		# 彻底避免宽屏横屏被强压成单列拉伸。

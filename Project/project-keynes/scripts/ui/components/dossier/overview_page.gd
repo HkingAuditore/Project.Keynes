@@ -215,6 +215,6 @@ func _apply_narrow() -> void:
 		wanted = 2
 	_columns.columns = wanted
 	_lower.columns = 1 if wanted == 1 else 2
-	var stacked := _layout_width > 0.0 and _layout_width < CASHFLOW_STACK_WIDTH
+	var stacked := _narrow or (_layout_width > 0.0 and _layout_width < CASHFLOW_STACK_WIDTH)
 	_body.vertical = stacked
 	_bars.custom_minimum_size.x = 0.0 if stacked else FLOW_BARS_WIDTH

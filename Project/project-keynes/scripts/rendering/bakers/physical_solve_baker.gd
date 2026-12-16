@@ -507,3 +507,73 @@ static func run_wind_field_rasterize_full(baker: MapBaker, map: MapData, world: 
 	out["pixels"] = int(res.get("pixels", 0))
 	out["atlas_updated"] = bool(res.get("atlas_updated", false))
 	return out
+
+
+## [water-flow-smooth 2026-12-16] 复用 run_ocean_field_rasterize 的 smooth_flow_tex 模式，
+## 在 C++ 内一次性完成六邻域视觉平滑 + 贴海陆地外推 + 对偶三角重心插值 + 柱面高斯滤波。
+static func run_ocean_flow_tex_smooth_native(baker: MapBaker, map: MapData, world: WorldData,
+		hex_size: float, flow_size: Vector2i, offset_to_index: PackedInt32Array,
+		smooth_passes: int = 2, coast_extrapolate_rings: int = 2,
+		blur_passes: int = 2) -> Dictionary:
+	var out := { "fallback": true, "elapsed_ms": -1.0, "flow_bytes": PackedByteArray(),
+		"flow_w": 0, "flow_h": 0 }
+	if baker == null or map == null or world == null or baker._world_ext == null:
+		out["reason"] = "missing_refs"
+		return out
+	var n_cells: int = map.cell_count()
+	var map_w: int = map.width
+	var map_h: int = map.height
+	if n_cells <= 0 or map_w <= 0 or map_h <= 0 or flow_size.x <= 0 or flow_size.y <= 0 \
+			or hex_size <= 0.001 or offset_to_index.size() != map_w * map_h:
+		out["reason"] = "invalid_dims"
+		return out
+	var nb: PackedInt32Array = map.neighbor_indices_packed()
+	if nb.size() < n_cells * 6:
+		out["reason"] = "neighbor_indices_missing"
+		return out
+	var bounds: Rect2 = world.world_bounds
+	var knobs: Dictionary = {
+		"mode": "smooth_flow_tex",
+		"n_cells": n_cells,
+		"map_w": map_w,
+		"map_h": map_h,
+		"hex_size": hex_size,
+		"world_origin_x": bounds.position.x,
+		"world_origin_y": bounds.position.y,
+		"world_size_x": bounds.size.x,
+		"world_size_y": bounds.size.y,
+		"wrap_origin_x": 0.0,
+		"wrap_period_x": world.wrap_period_x,
+		"flow_w": flow_size.x,
+		"flow_h": flow_size.y,
+		"neighbor_indices": nb,
+		"offset_to_index": offset_to_index,
+		"smooth_passes": smooth_passes,
+		"coast_extrapolate_rings": coast_extrapolate_rings,
+		"blur_passes": blur_passes,
+	}
+	if not baker._runtime_physics_visual_view.is_empty():
+		knobs["physics_read_view"] = baker._runtime_physics_visual_view
+	elif map.has_soa() and map.ocean_current_x_arr.size() == n_cells \
+			and map.ocean_current_y_arr.size() == n_cells:
+		knobs["physics_read_view"] = {
+			"ocean_current_x": map.ocean_current_x_arr,
+			"ocean_current_y": map.ocean_current_y_arr,
+		}
+	var res: Dictionary = baker._world_ext.run_ocean_field_rasterize(knobs)
+	if bool(res.get("fallback", true)):
+		out["reason"] = String(res.get("reason", "unknown"))
+		return out
+	var bytes_v: Variant = res.get("flow_bytes", PackedByteArray())
+	var rw: int = int(res.get("flow_w", 0))
+	var rh: int = int(res.get("flow_h", 0))
+	if not (bytes_v is PackedByteArray) or rw <= 0 or rh <= 0 \
+			or (bytes_v as PackedByteArray).size() != rw * rh * 2:
+		out["reason"] = "invalid_output"
+		return out
+	out["fallback"] = false
+	out["elapsed_ms"] = float(res.get("elapsed_ms", 0.0))
+	out["flow_bytes"] = bytes_v
+	out["flow_w"] = rw
+	out["flow_h"] = rh
+	return out

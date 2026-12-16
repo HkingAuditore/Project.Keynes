@@ -11,6 +11,7 @@ var _choice := -1
 var _pending := -1
 var _due := -1
 var _rows: Array = []
+var _choices: GridContainer = null
 var _options: Array[Button] = []
 var _title := Label.new()
 var _meta := Label.new()
@@ -39,18 +40,20 @@ func _ready() -> void:
 	_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_strip.add_child(_meta)
 	var choices := GridContainer.new()
-	choices.columns = 4
+	_choices = choices
+	choices.columns = 2
 	choices.add_theme_constant_override("h_separation", 10)
 	choices.add_theme_constant_override("v_separation", 8)
-	choices.resized.connect(func():
-		choices.columns = 4 if choices.size.x >= 720 else (2 if choices.size.x >= 380 else 1))
+	choices.resized.connect(_update_choice_columns)
 	body.add_child(choices)
 	for tier in TIERS.size():
 		var button := Button.new()
 		button.pressed.connect(_select.bind(tier))
 		button.tooltip_text = "点击预览该档位的征召规模、军费与潜在风险。"
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
-		button.custom_minimum_size = Vector2(140, 56)
+		button.custom_minimum_size = Vector2(120, 56)
+		button.clip_text = true
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.flat = true
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -82,6 +85,28 @@ func _ready() -> void:
 	_cancel.text = "取消"
 	MilitaryPaperStyle.ink_link(_cancel)
 	_cancel.pressed.connect(_select.bind(-1))
+	_update_choice_columns()
+
+
+func _available_choice_width() -> float:
+	var bound := ViewportProfile.safe_size_for(self).x - 48.0
+	var cur: Node = get_parent()
+	while cur != null:
+		if cur is ScrollContainer and (cur as Control).size.x > 1.0:
+			bound = minf(bound, (cur as Control).size.x - 40.0)
+			break
+		cur = cur.get_parent()
+	if _choices != null and _choices.size.x > 1.0:
+		return minf(_choices.size.x, bound) if bound > 1.0 else _choices.size.x
+	return maxf(bound, 240.0)
+
+
+func _update_choice_columns() -> void:
+	if _choices == null:
+		return
+	var avail := _available_choice_width()
+	var portrait := ViewportProfile.is_portrait(self)
+	_choices.columns = 4 if (not portrait and avail >= 720.0) else (2 if avail >= 320.0 else 1)
 
 
 func refresh(vm) -> void:
@@ -121,6 +146,7 @@ func refresh(vm) -> void:
 	if snap.get("outgoing_heads", 0):
 		meta_parts.append("待退役 %s" % UITokens.format_compact_number_cn(float(snap.outgoing_heads), 0))
 	_meta.text = "　·　".join(meta_parts)
+	_update_choice_columns()
 	_draw_choice()
 
 

@@ -490,7 +490,8 @@ func _apply_responsive_layout() -> void:
 		return
 	# 触摸档也走紧凑版：手机的**逻辑宽度有 1942**，纯宽度断点会把竖排书脊导航留在
 	# 屏幕上——那一列按钮只有 19dp 高，而且挤压正文。手机改用横向滚动页签条。
-	var compact := size.x < COMPACT_WIDTH or TouchUI.is_short_viewport()
+	var portrait := ViewportProfile.is_portrait(self)
+	var compact := size.x < COMPACT_WIDTH or TouchUI.is_short_viewport() or portrait
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	var restore_navigation := compact != _mobile_nav.visible and (
 		_nav_buttons.values().has(focus_owner) or _mobile_buttons.values().has(focus_owner))
@@ -524,10 +525,10 @@ func _apply_responsive_layout() -> void:
 	var main := $SafeMargin/Main as HBoxContainer
 	main.add_theme_constant_override("separation", roundi(main_sep))
 
-	var content_width := maxf(280.0, size.x - left_pad - right_pad \
+	var content_width := maxf(220.0, size.x - left_pad - right_pad \
 		- (0.0 if compact else nav_col_width + main_sep))
 	var dense_kpi := size.y > 1.0 and size.y < 520.0
-	var kpi_cols := 4 if content_width >= 480.0 else 2
+	var kpi_cols := 4 if (content_width >= 480.0 and not portrait) else 2
 	if _kpi_row != null and _kpi_row.columns != kpi_cols:
 		_kpi_row.columns = kpi_cols
 	for i in range(_kpi_cards.size()):

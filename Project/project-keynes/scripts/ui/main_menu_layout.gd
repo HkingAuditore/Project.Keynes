@@ -72,6 +72,9 @@ static func _apply_responsive_layout(host) -> void:
 		var grid := host.find_child(grid_name, true, false) as GridContainer
 		if grid != null:
 			grid.columns = 1 if host.size.x < 920.0 else 2
+	var adv_grid := host.get_node_or_null("%AdvancedGrid") as GridContainer
+	if adv_grid != null:
+		adv_grid.columns = 1 if avail_w < 480.0 else 2
 	if host._layout_cards_row is GridContainer:
 		(host._layout_cards_row as GridContainer).columns = 2 if host.size.x < 680.0 else (3 if host.size.x < 1080.0 else 5)
 	# 手机横屏（逻辑高 ~460）时，地图预览卡片的 min height（画布 196 + 标题 + 摘要）

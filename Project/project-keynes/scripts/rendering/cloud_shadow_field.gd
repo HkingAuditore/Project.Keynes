@@ -8,9 +8,6 @@ signal lighting_tuning_changed()
 const FIELD_SHADER_PATH := "res://shaders/cloud_shadow_field.gdshader"
 const COMPOSITE_SHADER_PATH := "res://shaders/cloud_shadow_composite.gdshader"
 const DEBUG_SHADER_PATH := "res://shaders/cloud_shadow_debug.gdshader"
-# Material Studio mirrors the authored noise scale. NativeCloudShadowField builds
-# its own periodic LUT and never samples the legacy GPU noise or base textures.
-const AUTHORED_NOISE_WIDTH := 1024.0
 const WEATHER_CURTAIN_LUT_PAIR := &"weather_curtain_lut_pair"
 const FIELD_UPDATE_HZ := 60.0
 const MOBILE_FIELD_UPDATE_HZ := 20.0
@@ -38,7 +35,6 @@ var _map: MapData
 var _bounds := Rect2()
 var _wrap_period_x := 0.0
 var _hex_world_diameter := 44.0
-var _visual_tiles
 var _visual_quality := 1
 var _mobile_tier := ""
 var _direct_mode := false
@@ -55,7 +51,6 @@ var _field_update_accum := 1.0
 var _has_weather_source := false
 var _dirty := true
 var _configured := false
-var _shader_tiled := false
 
 # Zero-RT cloud shadow field: C++ NativeCloudShadowField advects a compact R8
 # grid (e.g. 128x64 = 8 KB) and uploads directly to _field_texture (ImageTexture).
@@ -133,16 +128,14 @@ func _ready() -> void:
 	set_process(true)
 
 
-func configure(bounds: Rect2, world: WorldData, map: MapData, visual_tiles,
+func configure(bounds: Rect2, world: WorldData, map: MapData, _visual_tiles,
 		wrap_period_x: float, quality: int, mobile_tier: String, direct_mode: bool,
 		hex_world_diameter: float = 44.0) -> void:
 	var world_changed := _world != world
 	var map_changed := _map != map
-	var tiled := visual_tiles != null and bool(visual_tiles.ready) \
-			and String(visual_tiles.layout.mode) == "tiled"
 	var next_quality := quality_for_tier(quality, mobile_tier)
-	var shader_changed := not _configured or _shader_tiled != tiled \
-			or _direct_mode != direct_mode or _visual_quality != next_quality
+	var shader_changed := not _configured or _direct_mode != direct_mode \
+			or _visual_quality != next_quality
 	var geometry_changed := not _configured or _bounds != bounds \
 			or not is_equal_approx(_wrap_period_x, wrap_period_x) \
 			or not is_equal_approx(_hex_world_diameter, maxf(hex_world_diameter, 1.0))
@@ -151,14 +144,12 @@ func configure(bounds: Rect2, world: WorldData, map: MapData, visual_tiles,
 	_bounds = bounds
 	_wrap_period_x = maxf(wrap_period_x, 0.0)
 	_hex_world_diameter = maxf(hex_world_diameter, 1.0)
-	_visual_tiles = visual_tiles
 	_visual_quality = next_quality
 	_mobile_tier = mobile_tier
 	_direct_mode = direct_mode
 	z_index = 4
 	_ensure_nodes()
 	if shader_changed:
-		_shader_tiled = tiled
 		_configure_shaders()
 	var size_changed := _resize_field()
 	if geometry_changed:
@@ -170,7 +161,7 @@ func configure(bounds: Rect2, world: WorldData, map: MapData, visual_tiles,
 		_configure_native_field()
 	_sync_native_params()
 	_wind_source.bind(world, map)
-	_sync_weather_sources(shader_changed or world_changed)
+	_sync_weather_sources()
 	_sync_wind_lut(not _configured or map_changed or world_changed or shader_changed)
 	if size_changed or geometry_changed or world_changed or map_changed or shader_changed:
 		_push_weather_and_wind_to_native(true)
@@ -193,7 +184,7 @@ func set_quality(quality: int, mobile_tier: String, direct_mode: bool) -> void:
 	if size_changed or not _native_configured:
 		_configure_native_field()
 	_sync_native_params()
-	_sync_weather_sources(true)
+	_sync_weather_sources()
 	_sync_wind_lut(true)
 	_push_weather_and_wind_to_native(true)
 	_step_field_now(0.0, 0.0)
@@ -213,8 +204,6 @@ func set_world_time(value: float) -> void:
 			_native_field.call(&"reset_history", next_time)
 	_world_time = next_time
 	_world_time_external = true
-	if _field_material != null:
-		_field_material.set_shader_parameter("world_time", _world_time)
 
 
 func set_debug_view(enabled: bool) -> void:
@@ -252,11 +241,10 @@ func get_water_scale() -> float:
 
 
 func _on_field_tuning_changed(parameter: StringName, _value: Variant) -> void:
+	_sync_native_params()
 	if parameter == &"" or parameter == &"cloud_shadow_tile_repeat":
-		_push_noise_texel_world()
 		if _native_field != null and _native_configured:
 			_native_field.call(&"reset_history", _world_time)
-	_sync_native_params()
 	_mark_dirty()
 
 
@@ -293,7 +281,6 @@ func clear_inputs() -> void:
 func clear_shadow_inputs() -> void:
 	_world = null
 	_map = null
-	_visual_tiles = null
 	_has_weather_source = false
 	_direct_mode = false
 	_dirty = false
@@ -339,8 +326,6 @@ func _process(delta: float) -> void:
 		return
 	if not _world_time_external:
 		_world_time += maxf(delta, 0.0)
-		if _field_material != null:
-			_field_material.set_shader_parameter("world_time", _world_time)
 	var update_usec := int(_world.weather_lut_update_usec)
 	if update_usec != _last_lut_update_usec:
 		var publication := note_weather_publication(
@@ -349,7 +334,7 @@ func _process(delta: float) -> void:
 		_last_lut_update_usec = update_usec
 		_commit_interval_usec = publication.x
 		_interval_pending = publication.y > 0.5
-		_sync_weather_sources(false)
+		_sync_weather_sources()
 		_weather_bytes_dirty = true
 		_mark_dirty()
 	if not _map_drawn:
@@ -403,7 +388,6 @@ func _configure_shaders() -> void:
 		_field_material = ShaderMaterial.new()
 		_field_material.shader = shader
 		MaterialSyncHub.register_runtime_material(&"cloud_shadow_field", _field_material)
-		_push_noise_texel_world()
 	var composite_shader := ResourceLoader.load(COMPOSITE_SHADER_PATH, "Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
 	if composite_shader != null and _composite_quad != null:
 		_composite_material = ShaderMaterial.new()
@@ -612,15 +596,7 @@ func _configure_geometry() -> void:
 		_debug_quad.mesh = mesh
 
 
-func _push_noise_texel_world() -> void:
-	if _field_material == null:
-		return
-	var period := maxf(_wrap_period_x, 1.0) / maxf(round(float(MaterialSyncHub.get_param(
-		&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 1.0))), 1.0)
-	_field_material.set_shader_parameter("cloud_noise_texel_world", period / AUTHORED_NOISE_WIDTH)
-
-
-func _sync_weather_sources(force: bool) -> void:
+func _sync_weather_sources() -> void:
 	var had_weather_source := _has_weather_source
 	if _world == null:
 		_has_weather_source = false
@@ -629,13 +605,7 @@ func _sync_weather_sources(force: bool) -> void:
 		_update_visibility()
 		return
 	var current: Texture2D = _world.weather_lut_tex
-	var previous: Texture2D = _world.weather_lut_prev_tex
 	_has_weather_source = has_valid_weather_source(current, _world.lut_dims)
-	if _field_material != null and (force or _has_weather_source):
-		_field_material.set_shader_parameter("weather_lut", current)
-		_field_material.set_shader_parameter("weather_lut_prev", previous if previous != null else current)
-		_field_material.set_shader_parameter("has_weather_prev", previous != null)
-		_field_material.set_shader_parameter("lut_dims", Vector2(_world.lut_dims))
 	if had_weather_source != _has_weather_source:
 		weather_source_changed.emit()
 	_weather_bytes_dirty = true
@@ -649,11 +619,6 @@ func _sync_wind_lut(force: bool) -> void:
 	if changed:
 		_weather_bytes_dirty = true
 		_mark_dirty()
-	if _field_material != null:
-		_field_material.set_shader_parameter("wind_lut", _wind_source.current)
-		_field_material.set_shader_parameter("wind_lut_prev", _wind_source.previous)
-		_field_material.set_shader_parameter("has_wind_prev", _wind_source.has_previous)
-		_field_material.set_shader_parameter("has_local_wind", _wind_source.current != null)
 	wind_lut_changed.emit(_wind_source.current, _wind_source.previous, _wind_source.has_previous)
 
 

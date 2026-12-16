@@ -26,7 +26,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
+grow_horizontal = 1
 grow_vertical = 2
 theme_override_constants/separation = 6
 
@@ -241,9 +241,10 @@ theme_type_variation = &"PKChapterTab"
 toggle_mode = true
 text = "按预算"
 
-[node name="TargetRow" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
+[node name="TargetRow" type="HFlowContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
 
 [node name="TargetMinus" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
 unique_name_in_owner = true
@@ -256,7 +257,7 @@ tooltip_text = "降低招募目标"
 
 [node name="TargetSlider" type="HSlider" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 26)
+custom_minimum_size = Vector2(120, 26)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -283,7 +284,7 @@ text = "满编"
 tooltip_text = "设为当前兵营总兵额"
 
 [node name="Readout" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
-custom_minimum_size = Vector2(170, 0)
+custom_minimum_size = Vector2(148, 0)
 layout_mode = 2
 theme_override_constants/separation = 0
 
@@ -508,6 +509,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 alignment = 0
+clip_text = true
+text_overrun_behavior = 3
 mouse_default_cursor_shape = 2
 custom_minimum_size = Vector2(0, 38)
 
@@ -557,6 +560,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 alignment = 0
+clip_text = true
+text_overrun_behavior = 3
 mouse_default_cursor_shape = 2
 custom_minimum_size = Vector2(0, 38)
 

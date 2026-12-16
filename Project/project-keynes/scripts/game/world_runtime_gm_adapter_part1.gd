@@ -1,6 +1,7 @@
 extends RefCounted
 
 const GMToggles = preload("res://scripts/game/world_runtime_gm_toggles.gd")
+const GmSandbox = preload("res://scripts/game/world_runtime_gm_sandbox.gd")
 
 ## Extracted world_runtime_gm_adapter.gd group 1; state stays with host.
 
@@ -197,8 +198,9 @@ func get_gm_capabilities(host) -> Dictionary:
 			if economy.has_method("building_type_ids"):
 				buildings = economy.building_type_ids()
 	var capabilities = {
-		"sections": PackedStringArray(["overview", "selected"]),
+		"sections": PackedStringArray(["overview", "selected", "sandbox"]),
 		"commands": host._gm_command_specs(technologies, goods, buildings),
+		"sandbox_catalog": GmSandbox.build_sandbox_catalog(host),
 		"toggles": [
 			{"id": "simulation.paused", "label": "暂停模拟", "group": "模拟"},
 			{"id": "ui.suppress_popups", "label": "屏蔽弹窗（跳过事件/年报暂停）", "group": "界面"},
@@ -250,7 +252,7 @@ func get_gm_capabilities(host) -> Dictionary:
 
 
 
-func get_gm_snapshot(host, section: String, _context: Dictionary = {}) -> Dictionary:
+func get_gm_snapshot(host, section: String, context: Dictionary = {}) -> Dictionary:
 	match section:
 		"overview":
 			return {"ok": true, "revision": host._fast_tick_count, "data": host._gm_overview_snapshot()}
@@ -259,6 +261,9 @@ func get_gm_snapshot(host, section: String, _context: Dictionary = {}) -> Dictio
 				return {"ok": false, "code": "no_selection", "message": "尚未选中地块。", "data": {}}
 			return {"ok": true, "revision": host._fast_tick_count,
 				"data": host._gm_selected_snapshot(int(host._selected_cell.index))}
+		"sandbox":
+			return {"ok": true, "revision": host._fast_tick_count,
+				"data": GmSandbox.build_sandbox_snapshot(host, context)}
 	return {"ok": false, "code": "unknown_section", "message": "未知 GM 数据页。", "data": {}}
 
 

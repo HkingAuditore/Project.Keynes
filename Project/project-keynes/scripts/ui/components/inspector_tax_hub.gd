@@ -111,6 +111,9 @@ func _build_skeleton() -> void:
 	add_child(filter_row)
 
 	_kind_picker = OptionButton.new()
+	_kind_picker.fit_to_longest_item = false
+	_kind_picker.clip_text = true
+	_kind_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_kind_picker.custom_minimum_size = Vector2(104.0, btn_h)
 	for kind in KIND_ORDER:
 		_kind_picker.add_item(String(KIND_LABELS.get(kind, kind)))
@@ -119,6 +122,9 @@ func _build_skeleton() -> void:
 	filter_row.add_child(_kind_picker)
 
 	_axis_picker = OptionButton.new()
+	_axis_picker.fit_to_longest_item = false
+	_axis_picker.clip_text = true
+	_axis_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_axis_picker.custom_minimum_size = Vector2(116.0, btn_h)
 	_axis_picker.item_selected.connect(_on_axis_selected)
 	filter_row.add_child(_axis_picker)
@@ -194,6 +200,7 @@ func _rebuild_active_overrides(overrides: Array) -> void:
 	if overrides.is_empty():
 		var empty := Label.new()
 		empty.text = "暂无本地单项覆写，可在下方按分组添加。"
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.theme_type_variation = &"PKMutedLabel"
 		_overrides_box.add_child(empty)
 		return
@@ -241,6 +248,7 @@ func _rebuild_browser() -> void:
 	if filtered.is_empty():
 		var none_lbl := Label.new()
 		none_lbl.text = "没有匹配的条目。"
+		none_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		none_lbl.theme_type_variation = &"PKMutedLabel"
 		_browser_box.add_child(none_lbl)
 		return
@@ -264,6 +272,8 @@ func _rebuild_browser() -> void:
 				_expanded_groups[grp_key] = not expanded
 				_rebuild_browser())
 		toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		toggle_btn.clip_text = true
+		toggle_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		toggle_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		header.add_child(toggle_btn)
 
@@ -285,6 +295,7 @@ func _rebuild_browser() -> void:
 			if lanes.size() > shown:
 				var more := Label.new()
 				more.text = "还有 %d 项未展开，可用搜索框精确定位或点「整组调税」。" % (lanes.size() - shown)
+				more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				more.theme_type_variation = &"PKMutedLabel"
 				sub_box.add_child(more)
 
@@ -444,6 +455,7 @@ static func _parse_rate_for_mode(text: String, mode: int) -> int:
 static func _make_section_label(text: String) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.theme_type_variation = &"PKSectionTitle"
 	return lbl
 

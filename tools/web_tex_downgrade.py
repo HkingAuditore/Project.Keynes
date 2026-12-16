@@ -86,6 +86,12 @@ RULES: list[tuple[str, dict[str, str], int]] = [
     ("res://assets/textures/resource_art/crown_normal.png",
      {"compress/mode": "1", "compress/lossy_quality": "0.92"}, 0),
 
+    # 建筑 16 层无缝手绘材质阵列（256²×16）：近景屋顶高频细节与微法线不能被全局 q=0.55 毁掉。
+    ("res://assets/textures/building_materials/building_mat_albedo.png",
+     {"compress/mode": "1", "compress/lossy_quality": "0.90"}, 0),
+    ("res://assets/textures/building_materials/building_mat_aux.png",
+     {"compress/mode": "1", "compress/lossy_quality": "0.92"}, 0),
+
     # 天气层小图（雨滴/雪花，只有 alpha 信息）：动 mode 省不了几 KB 还可能糊边
     ("res://assets/textures/weather/**", {}, 0),
     ("res://textures/weather/**", {}, 0),

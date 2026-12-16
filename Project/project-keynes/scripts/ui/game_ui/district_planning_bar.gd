@@ -10,9 +10,10 @@ signal confirm_pressed(display_name: String)
 signal reselect_pressed
 signal cancel_pressed
 
+var _top_row: BoxContainer
 var _title: Label
 var _meta: Label
-var _name_row: HBoxContainer
+var _name_row: Container
 var _name_input: LineEdit
 var _confirm: Button
 var _reselect: Button
@@ -23,7 +24,7 @@ func _init() -> void:
 	name = "DistrictPlanningBar"
 	theme_type_variation = &"PKPaperPopup"
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_horizontal = Control.GROW_DIRECTION_END
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	z_index = 40
 
@@ -38,16 +39,17 @@ func _init() -> void:
 	col.add_theme_constant_override("separation", 8)
 	margin.add_child(col)
 
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 12)
-	col.add_child(top_row)
+	_top_row = BoxContainer.new()
+	_top_row.add_theme_constant_override("separation", 10)
+	col.add_child(_top_row)
 
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.add_theme_constant_override("separation", 2)
-	top_row.add_child(texts)
+	_top_row.add_child(texts)
 
 	_title = Label.new()
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title.theme_type_variation = &"PKDossierTitle"
 	texts.add_child(_title)
 
@@ -57,10 +59,11 @@ func _init() -> void:
 	_meta.custom_minimum_size.x = 340.0
 	texts.add_child(_meta)
 
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 8)
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", 8)
+	actions.add_theme_constant_override("v_separation", 6)
 	actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top_row.add_child(actions)
+	_top_row.add_child(actions)
 
 	_confirm = Button.new()
 	_confirm.name = "BtnConfirmDistrictPlan"
@@ -90,8 +93,9 @@ func _init() -> void:
 	UIAnimation.bind_tactile_button(_cancel)
 	actions.add_child(_cancel)
 
-	_name_row = HBoxContainer.new()
-	_name_row.add_theme_constant_override("separation", 8)
+	_name_row = HFlowContainer.new()
+	_name_row.add_theme_constant_override("h_separation", 8)
+	_name_row.add_theme_constant_override("v_separation", 4)
 	_name_row.visible = false
 	col.add_child(_name_row)
 
@@ -143,12 +147,41 @@ func show_state(state: Dictionary) -> void:
 	call_deferred("_reanchor_bottom")
 
 
+func _ready() -> void:
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_reanchor_bottom):
+		vp.size_changed.connect(_reanchor_bottom)
+
+
 func _reanchor_bottom() -> void:
 	if not is_inside_tree():
 		return
+	var host := ViewportProfile.safe_size_for(self)
+	var narrow := ViewportProfile.is_portrait_size(host) or host.x < 700.0
+	if _top_row != null:
+		_top_row.vertical = narrow
+	if _meta != null:
+		_meta.custom_minimum_size.x = 0.0 if narrow else 340.0
+	if _name_input != null:
+		_name_input.custom_minimum_size.x = 140.0 if narrow else 220.0
+	var max_w := maxf(240.0, host.x - 16.0)
+	custom_minimum_size.x = minf(max_w, 560.0) if narrow else 0.0
 	reset_size()
+	if narrow or size.x > max_w:
+		var target_w := minf(max_w, maxf(size.x, minf(max_w, 520.0))) if narrow else max_w
+		anchor_left = 0.5
+		anchor_right = 0.5
+		anchor_top = 1.0
+		anchor_bottom = 1.0
+		offset_left = -target_w * 0.5
+		offset_right = target_w * 0.5
+		offset_bottom = -20.0 if narrow else -36.0
+		offset_top = offset_bottom - maxf(68.0, get_combined_minimum_size().y)
+		grow_horizontal = Control.GROW_DIRECTION_END
+		grow_vertical = Control.GROW_DIRECTION_BEGIN
+		return
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 36)
-	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_horizontal = Control.GROW_DIRECTION_END
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 

@@ -898,6 +898,8 @@ custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 size_flags_horizontal = 3
 disabled = true
+clip_text = true
+text_overrun_behavior = 3
 text = "确认派遣"
 theme_type_variation = &"PKPrimaryButton"
 

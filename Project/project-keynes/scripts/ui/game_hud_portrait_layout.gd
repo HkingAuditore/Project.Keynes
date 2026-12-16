@@ -125,7 +125,7 @@ func layout_right_panel(layout) -> void:
 	panel.offset_right = -(host_sz.x - rect.end.x)
 	panel.offset_top = -(host_sz.y - rect.position.y)
 	panel.offset_bottom = -(host_sz.y - rect.end.y)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_horizontal = Control.GROW_DIRECTION_END
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	if panel.has_method("sync_portrait_sheet_handle"):
 		panel.call("sync_portrait_sheet_handle", true, _sheet.detent())

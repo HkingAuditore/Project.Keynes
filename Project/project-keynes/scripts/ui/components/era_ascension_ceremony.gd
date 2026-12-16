@@ -315,7 +315,16 @@ func _layout() -> void:
 		var rect := emblem as TextureRect
 		rect.size = Vector2.ONE * _emblem
 		rect.pivot_offset = rect.size * 0.5
-	_title.add_theme_font_size_override("font_size", roundi(92.0 * _scale))
+	var pad_x := 20.0
+	var max_title_w := maxf(180.0, view.x - pad_x * 2.0)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var title_font_px := roundi(92.0 * _scale)
+	var font := _title.get_theme_font("font")
+	if font != null and not _title.text.is_empty():
+		var measured := font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, title_font_px).x
+		if measured > max_title_w and measured > 1.0:
+			title_font_px = maxi(30, int(floorf(float(title_font_px) * (max_title_w / measured))))
+	_title.add_theme_font_size_override("font_size", title_font_px)
 	_title.add_theme_constant_override("outline_size", maxi(4, roundi(12.0 * _scale)))
 	_title.add_theme_constant_override("shadow_offset_y", roundi(4.0 * _scale))
 	_kicker.add_theme_font_size_override("font_size", roundi(20.0 * _scale))
@@ -334,12 +343,10 @@ func _layout() -> void:
 	if TouchUI.is_touch():
 		_skip_hint.text = "轻点屏幕加速 / 跳过"
 	# 文字块落在刻度环（0.76×徽记）之外，左右留安全边距避免宽文案贴边。
-	var pad_x := 20.0
 	_text.position = Vector2(pad_x, _center.y + _emblem * 0.78 + 6.0 * _scale)
 	_text.size = Vector2(maxf(200.0, view.x - pad_x * 2.0), 0.0)
 	_text.custom_minimum_size = Vector2(maxf(200.0, view.x - pad_x * 2.0), 0.0)
 	# 运笔揭示的横向范围 = 标题字形实际宽度（标签水平居中）。
-	var font := _title.get_theme_font("font")
 	var font_size := _title.get_theme_font_size("font_size")
 	var text_width := font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x \
 		if font != null else view.x * 0.4
@@ -502,7 +509,7 @@ func _apply(_delta: float) -> void:
 	# 文字：书法运笔 → 副标题 → 加成逐条。飞回时整体淡出。
 	var text_alpha := 1.0 - _seg(fly, 0.0, 0.6)
 	_text.modulate.a = text_alpha
-	_text.position.x = _shake.x * 0.5
+	_text.position.x = 20.0 + _shake.x * 0.5
 	_kicker.modulate.a = _seg(t, T_TITLE - 0.2, T_TITLE + 0.3)
 	var brush := _smooth(_seg(t, T_TITLE, T_TITLE_END))
 	(_title.material as ShaderMaterial).set_shader_parameter("progress", brush)

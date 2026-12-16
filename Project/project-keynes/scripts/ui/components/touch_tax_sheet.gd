@@ -90,11 +90,27 @@ func open_for_card(title_text: String, lanes: Array, initial_index: int = 0) -> 
 func _layout_drawer() -> void:
 	if _drawer == null:
 		return
-	var host_w := size.x if size.x > 1.0 else get_viewport_rect().size.x
-	var w := clampf(minf(480.0, host_w - 24.0), 280.0, 480.0)
+	var host_w := size.x if size.x > 1.0 else ViewportProfileScript.safe_size_for(self).x
+	var tight := host_w < 440.0
+	var pad := 8.0 if tight else 12.0
+	var margin := _drawer.get_node_or_null("Margin") as MarginContainer
+	if margin != null:
+		var h_m := 10 if tight else 20
+		margin.add_theme_constant_override("margin_left", h_m)
+		margin.add_theme_constant_override("margin_right", h_m)
+	var sep := 4 if tight else 8
+	for row_path in ["Margin/Column/BodyScroll/BodyColumn/LaneRow",
+			"Margin/Column/BodyScroll/BodyColumn/ModeRow",
+			"Margin/Column/BodyScroll/BodyColumn/PresetRow",
+			"Margin/Column/BodyScroll/BodyColumn/StepRow"]:
+		var row := _drawer.get_node_or_null(row_path) as BoxContainer
+		if row != null:
+			row.add_theme_constant_override("separation", sep)
+	var max_w := maxf(240.0, host_w - pad * 2.0)
+	var w := clampf(minf(480.0, max_w), minf(280.0, max_w), 480.0)
 	_drawer.custom_minimum_size.x = w
-	_drawer.offset_right = -12.0
-	_drawer.offset_left = -(12.0 + w)
+	_drawer.offset_right = -pad
+	_drawer.offset_left = -(pad + w)
 
 
 func close_sheet() -> void:

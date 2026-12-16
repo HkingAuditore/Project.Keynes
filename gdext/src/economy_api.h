@@ -176,6 +176,17 @@ struct EconomyApi {
         // opcode 16: i32_0=cell, i32_1=type_id, i64_0=count,
         // i64_1=OWNERSHIP_TREASURY_SPONSORED_PRIVATE, target_handle=country.
         COMMAND_TREASURY_SPONSORED_DEMOLISH = 35,
+        // GM sandbox commands (worker-safe via queue_gm_economy_commands).
+        // 42: target_handle=country, i32_0=mode(0=delta,1=set), i64_0=MONEY_SCALE.
+        COMMAND_GM_TREASURY_CASH = 42,
+        // 43: target_handle=country, i32_0=mode(0=delta,1=set), i32_1=good_id, i64_0=GOODS_SCALE.
+        COMMAND_GM_TREASURY_GOOD = 43,
+        // 44: i32_0=cell_idx, i32_1=good_id, i64_0=GOODS_SCALE, i64_1=mode(0=delta,1=set).
+        COMMAND_GM_MARKET_STOCK = 44,
+        // 45: i32_0=cell_idx, i32_1=mode(0=set_tier,1=set_pop,2=add_delta), i64_0=tier/pop/delta.
+        COMMAND_GM_SET_CELL_POPULATION = 45,
+        // 46: i32_0=cell_idx, i32_1=building_type_id, i64_0=count, i64_1=mode(0=delta,1=set).
+        COMMAND_GM_ADJUST_BUILDING = 46,
     };
 
     enum FamilyEffectMetricId : int32_t {
@@ -661,6 +672,7 @@ bool military_purchase_receipt(const NativeEconomyRuntime &economy, int64_t sequ
 bool military_read_state_buildings(const NativeEconomyRuntime &economy, std::vector<int32_t> &out_cells, std::vector<int32_t> &out_type_ids, std::vector<int32_t> &out_state_roles, std::vector<int64_t> &out_units);
 godot::Dictionary queue_treasury_sponsored_build(NativeEconomyRuntime &economy, int64_t country_handle, int32_t cell_idx, int32_t type_id, int64_t effective_day, int64_t sequence, bool queue_for_worker, bool military_order = false, int64_t count = 1);
 godot::Dictionary queue_treasury_sponsored_demolish(NativeEconomyRuntime &economy, int64_t country_handle, int32_t cell_idx, int32_t type_id, int64_t count, int64_t effective_day, int64_t sequence, bool queue_for_worker, bool military_order = false, int32_t owner_signature = -1);
+godot::Dictionary queue_gm_commands(NativeEconomyRuntime &economy, const godot::Dictionary &batch, bool queue_for_worker, int64_t admitted_day_floor = -1);
 godot::Dictionary family_colonization_quotes(NativeEconomyRuntime &economy,
     int64_t country, int32_t target, int64_t family, int32_t source, int32_t offset, int32_t limit,
     const uint8_t *visible, int32_t visible_count, uint64_t vision_revision);

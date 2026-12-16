@@ -275,7 +275,7 @@ func _update_effective_compact() -> void:
 	# 触摸档：手机的**逻辑宽度有 1942**（2670/1.375），纯宽度断点永远判成「宽屏」，
 	# 于是手机上跑的是三栏桌面版、页签只有 17dp。这里补一条「触摸 + 纵向吃紧」的判据。
 	var effective := _compact_requested or (size.x > 0.0 and size.x < INTERNAL_COMPACT_WIDTH) \
-		or TouchUI.is_short_viewport()
+		or TouchUI.is_short_viewport() or ViewportProfile.is_portrait(self)
 	if _compact != effective:
 		_compact = effective
 		_policy_open = not effective
@@ -289,9 +289,25 @@ func _update_effective_compact() -> void:
 		queue_card.show_divider = not _compact
 		queue_card.queue_redraw()
 	var dense := size.y > 0.0 and size.y < DENSE_KPI_HEIGHT
+	var kpi_min_x := 104.0 if _compact else 150.0
 	for card in _kpi_cards.values():
+		(card as Control).custom_minimum_size.x = kpi_min_x
 		(card as DossierKpiCard).dense = dense
+	_update_toolbar_layout()
 	_apply_column_layout()
+
+
+func _update_toolbar_layout() -> void:
+	if _mode_nav == null or _search == null:
+		return
+	var avail_w := size.x if size.x > 1.0 else ViewportProfile.safe_size_for(self).x
+	var narrow_bar := _compact or ViewportProfile.is_portrait(self) or avail_w < 860.0
+	var spacer := get_node_or_null("Root/Toolbar/Row/Spacer") as Control
+	if spacer != null:
+		spacer.visible = not narrow_bar
+	_mode_nav.custom_minimum_size.x = 228.0 if narrow_bar else MODE_NAV_WIDTH
+	_search.custom_minimum_size.x = 140.0 if narrow_bar else 200.0
+	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow_bar else Control.SIZE_SHRINK_BEGIN
 
 
 func reset_navigation() -> void:

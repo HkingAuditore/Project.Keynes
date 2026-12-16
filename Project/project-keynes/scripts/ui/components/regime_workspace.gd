@@ -193,7 +193,7 @@ func _update_columns() -> void:
 	if _grid == null:
 		return
 	# 只按实际宽度切列：紧凑档（矮视口）往往正是最需要并排比较的时候。
-	var columns := 1 if size.x < TWO_COLUMN_WIDTH else 2
+	var columns := 1 if (size.x < TWO_COLUMN_WIDTH or ViewportProfile.is_portrait(self)) else 2
 	columns = mini(columns, maxi(1, _cards.size()))
 	if _grid.columns != columns:
 		_grid.columns = columns

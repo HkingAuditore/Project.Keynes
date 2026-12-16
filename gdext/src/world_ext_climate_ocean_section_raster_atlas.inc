@@ -23,6 +23,291 @@
 // run_ocean_field_rasterize — hex→pixel rasterize 一次性 C++ 直出。
 // 替代 GDScript _rasterize_ocean_current_slice_from_hex + _rasterize_upwelling_slice_from_hex
 // 的 17 个 pixel slice，消除 ocean_currents 25ms slow slice 源头。
+// [water-flow-smooth 2026-12-16] 可选 mode="smooth_flow_tex"：在不触碰权威模拟列与
+// ocean_current_buffer 契约的前提下，从 hex 洋流直接构建低分辨率、六方向对称平滑、
+// 海岸外推、对偶三角重心插值并柱面高斯滤波的 RG8 Flowmap（128 精准编码 0.0）。
+static godot::Dictionary pk_run_ocean_flow_tex_smooth(
+    const uint8_t *TERR,
+    const float *OCX,
+    const float *OCY,
+    const int32_t *NB,
+    const int32_t *O2I,
+    int n_cells,
+    int map_w,
+    int map_h,
+    float hex_size,
+    float world_origin_x,
+    float world_origin_y,
+    float world_size_x,
+    float world_size_y,
+    float wrap_origin_x,
+    float wrap_period_x,
+    int flow_w,
+    int flow_h,
+    int smooth_passes,
+    int coast_extrapolate_rings,
+    int blur_passes) {
+    using godot::Dictionary;
+    using godot::PackedByteArray;
+    using godot::String;
+
+    auto t0 = std::chrono::high_resolution_clock::now();
+
+    auto is_ocean_flow = [](uint8_t t) -> bool {
+        // OCEAN(0), COAST(1), REEF(19), SEA_ICE(20), KELP(21)；排除 LAKE(18) 与陆地。
+        return t == 0 || t == 1 || t == 19 || t == 20 || t == 21;
+    };
+    auto posmod_i = [](int a, int m) -> int {
+        int r = a % m;
+        return (r < 0) ? (r + m) : r;
+    };
+    auto wrap_x_f = [&](float x) -> float {
+        if (wrap_period_x <= 1e-4f) return x;
+        const float rel = x - wrap_origin_x;
+        return wrap_origin_x + (rel - wrap_period_x * std::floor(rel / wrap_period_x));
+    };
+
+    std::vector<float> vx(static_cast<size_t>(n_cells), 0.0f);
+    std::vector<float> vy(static_cast<size_t>(n_cells), 0.0f);
+    std::vector<uint8_t> valid(static_cast<size_t>(n_cells), 0);
+    for (int i = 0; i < n_cells; ++i) {
+        if (is_ocean_flow(TERR[i])) {
+            float cx = std::isfinite(OCX[i]) ? OCX[i] : 0.0f;
+            float cy = std::isfinite(OCY[i]) ? OCY[i] : 0.0f;
+            vx[i] = std::max(-1.0f, std::min(1.0f, cx));
+            vy[i] = std::max(-1.0f, std::min(1.0f, cy));
+            valid[i] = 1;
+        }
+    }
+
+    // 1) 六邻域各向同性水格平滑（仅视觉拷贝，不改模拟槽）。
+    std::vector<float> nx(static_cast<size_t>(n_cells), 0.0f);
+    std::vector<float> ny(static_cast<size_t>(n_cells), 0.0f);
+    for (int pass = 0; pass < smooth_passes; ++pass) {
+        for (int i = 0; i < n_cells; ++i) {
+            if (!valid[i]) {
+                nx[i] = 0.0f;
+                ny[i] = 0.0f;
+                continue;
+            }
+            float sx = 0.0f;
+            float sy = 0.0f;
+            int cnt = 0;
+            const int b = i * 6;
+            for (int d = 0; d < 6; ++d) {
+                const int32_t ni = NB[b + d];
+                if (uint32_t(ni) < uint32_t(n_cells) && valid[ni]) {
+                    sx += vx[ni];
+                    sy += vy[ni];
+                    ++cnt;
+                }
+            }
+            if (cnt > 0) {
+                const float inv_c = 1.0f / float(cnt);
+                nx[i] = 0.5f * vx[i] + 0.5f * (sx * inv_c);
+                ny[i] = 0.5f * vy[i] + 0.5f * (sy * inv_c);
+            } else {
+                nx[i] = vx[i];
+                ny[i] = vy[i];
+            }
+        }
+        vx.swap(nx);
+        vy.swap(ny);
+    }
+
+    // 2) 贴海陆地外推（跳过湖泊），防止近岸插值与高斯滤波把洋流硬拽向零。
+    std::vector<uint8_t> nvalid(static_cast<size_t>(n_cells), 0);
+    for (int ring = 0; ring < coast_extrapolate_rings; ++ring) {
+        nx = vx;
+        ny = vy;
+        nvalid = valid;
+        for (int i = 0; i < n_cells; ++i) {
+            if (valid[i] || pk_is_water_terrain(TERR[i])) {
+                continue;
+            }
+            float sx = 0.0f;
+            float sy = 0.0f;
+            int cnt = 0;
+            const int b = i * 6;
+            for (int d = 0; d < 6; ++d) {
+                const int32_t ni = NB[b + d];
+                if (uint32_t(ni) < uint32_t(n_cells) && valid[ni]) {
+                    sx += vx[ni];
+                    sy += vy[ni];
+                    ++cnt;
+                }
+            }
+            if (cnt > 0) {
+                const float inv_c = 1.0f / float(cnt);
+                nx[i] = sx * inv_c;
+                ny[i] = sy * inv_c;
+                nvalid[i] = 1;
+            }
+        }
+        vx.swap(nx);
+        vy.swap(ny);
+        valid.swap(nvalid);
+    }
+
+    // 3) 对偶三角重心插值（与 hex_cell_core.gdshaderinc::pk_hex_tri 同口径，无海岸 warp）。
+    const int n_flow = flow_w * flow_h;
+    std::vector<float> fx_a(static_cast<size_t>(n_flow), 0.0f);
+    std::vector<float> fy_a(static_cast<size_t>(n_flow), 0.0f);
+    const float dx = world_size_x / float(flow_w);
+    const float dy = world_size_y / float(flow_h);
+    const float inv_s = 1.0f / hex_size;
+    constexpr float kSqrt3Over3 = 0.5773502691896258f;
+
+    auto fetch_vertex = [&](int q, int r, float &ox, float &oy) {
+        const int raw_col = q + ((r - (r & 1)) / 2);
+        const int row = std::max(0, std::min(map_h - 1, r));
+        int col = raw_col;
+        if (wrap_period_x > 1e-4f) {
+            col = posmod_i(col, map_w);
+        } else if (col < 0 || col >= map_w) {
+            ox = 0.0f;
+            oy = 0.0f;
+            return;
+        }
+        const int32_t ci = O2I[row * map_w + col];
+        if (uint32_t(ci) < uint32_t(n_cells) && valid[ci]) {
+            ox = vx[ci];
+            oy = vy[ci];
+        } else {
+            ox = 0.0f;
+            oy = 0.0f;
+        }
+    };
+
+    auto bary_rows = [&](int y_begin, int y_end) {
+        for (int y = y_begin; y < y_end; ++y) {
+            const float wy = world_origin_y + (float(y) + 0.5f) * dy;
+            const int row_base = y * flow_w;
+            for (int x = 0; x < flow_w; ++x) {
+                const float wx = wrap_x_f(world_origin_x + (float(x) + 0.5f) * dx);
+                const float aq = (kSqrt3Over3 * wx - wy * (1.0f / 3.0f)) * inv_s;
+                const float ar = ((2.0f / 3.0f) * wy) * inv_s;
+                const int oq = int(std::floor(aq));
+                const int or_ = int(std::floor(ar));
+                const float tx = aq - float(oq);
+                const float ty = ar - float(or_);
+                const int u = (tx + ty >= 1.0f) ? 1 : 0;
+                const float w0 = u ? (tx + ty - 1.0f) : (1.0f - tx - ty);
+                const float w1 = u ? (1.0f - tx) : tx;
+                const float w2 = u ? (1.0f - ty) : ty;
+                float x0, y0, x1, y1, x2, y2;
+                fetch_vertex(oq + u, or_ + u, x0, y0);
+                fetch_vertex(oq + (1 - u), or_ + u, x1, y1);
+                fetch_vertex(oq + u, or_ + (1 - u), x2, y2);
+                fx_a[row_base + x] = w0 * x0 + w1 * x1 + w2 * x2;
+                fy_a[row_base + x] = w0 * y0 + w1 * y1 + w2 * y2;
+            }
+        }
+    };
+    pk::parallel_for_range("pk_ocean_flow_bary", flow_h, /*n_tasks_hint=*/0,
+        /*seq_threshold=*/64, bary_rows);
+
+    // 4) 可分离 5-tap 高斯平滑（水平精确柱面回绕，垂直钳位）。
+    if (blur_passes > 0) {
+        std::vector<float> fx_b(static_cast<size_t>(n_flow), 0.0f);
+        std::vector<float> fy_b(static_cast<size_t>(n_flow), 0.0f);
+        static constexpr float kGauss[5] = { 0.0625f, 0.25f, 0.375f, 0.25f, 0.0625f };
+        const float inv_dx = 1.0f / dx;
+        const float max_x_f = float(flow_w - 1);
+        for (int pass = 0; pass < blur_passes; ++pass) {
+            // Horizontal pass: fx_a/fy_a -> fx_b/fy_b
+            for (int y = 0; y < flow_h; ++y) {
+                const int row_base = y * flow_w;
+                const float *src_x = fx_a.data() + row_base;
+                const float *src_y = fy_a.data() + row_base;
+                float *dst_x = fx_b.data() + row_base;
+                float *dst_y = fy_b.data() + row_base;
+                if (wrap_period_x > 1e-4f) {
+                    for (int x = 0; x < flow_w; ++x) {
+                        const float wx = world_origin_x + (float(x) + 0.5f) * dx;
+                        float sx = 0.0f;
+                        float sy = 0.0f;
+                        for (int k = -2; k <= 2; ++k) {
+                            const float tap_wx = wrap_x_f(wx + float(k) * dx);
+                            float pos = (tap_wx - world_origin_x) * inv_dx - 0.5f;
+                            if (pos < 0.0f) pos = 0.0f;
+                            else if (pos > max_x_f) pos = max_x_f;
+                            const int i0 = int(std::floor(pos));
+                            const int i1 = std::min(i0 + 1, flow_w - 1);
+                            const float frac = pos - float(i0);
+                            const float w = kGauss[k + 2];
+                            sx += (src_x[i0] + (src_x[i1] - src_x[i0]) * frac) * w;
+                            sy += (src_y[i0] + (src_y[i1] - src_y[i0]) * frac) * w;
+                        }
+                        dst_x[x] = sx;
+                        dst_y[x] = sy;
+                    }
+                } else {
+                    for (int x = 0; x < flow_w; ++x) {
+                        float sx = 0.0f;
+                        float sy = 0.0f;
+                        for (int k = -2; k <= 2; ++k) {
+                            const int xi = std::max(0, std::min(flow_w - 1, x + k));
+                            const float w = kGauss[k + 2];
+                            sx += src_x[xi] * w;
+                            sy += src_y[xi] * w;
+                        }
+                        dst_x[x] = sx;
+                        dst_y[x] = sy;
+                    }
+                }
+            }
+            // Vertical pass: fx_b/fy_b -> fx_a/fy_a
+            for (int y = 0; y < flow_h; ++y) {
+                const int r0 = std::max(0, std::min(flow_h - 1, y - 2)) * flow_w;
+                const int r1 = std::max(0, std::min(flow_h - 1, y - 1)) * flow_w;
+                const int r2 = y * flow_w;
+                const int r3 = std::max(0, std::min(flow_h - 1, y + 1)) * flow_w;
+                const int r4 = std::max(0, std::min(flow_h - 1, y + 2)) * flow_w;
+                const int dst_row = y * flow_w;
+                for (int x = 0; x < flow_w; ++x) {
+                    fx_a[dst_row + x] =
+                        fx_b[r0 + x] * 0.0625f + fx_b[r1 + x] * 0.25f +
+                        fx_b[r2 + x] * 0.375f  + fx_b[r3 + x] * 0.25f +
+                        fx_b[r4 + x] * 0.0625f;
+                    fy_a[dst_row + x] =
+                        fy_b[r0 + x] * 0.0625f + fy_b[r1 + x] * 0.25f +
+                        fy_b[r2 + x] * 0.375f  + fy_b[r3 + x] * 0.25f +
+                        fy_b[r4 + x] * 0.0625f;
+                }
+            }
+        }
+    }
+
+    // 5) 零点居中的 RG8 编码（128 == 0.0，1 == -1.0，255 == +1.0）。
+    auto encode_flow_byte = [](float v) -> uint8_t {
+        if (!std::isfinite(v)) return 128;
+        if (v < -1.0f) v = -1.0f;
+        else if (v > 1.0f) v = 1.0f;
+        int q = int(std::floor(v * 127.0f + 128.5f));
+        if (q < 1) return 1;
+        if (q > 255) return 255;
+        return uint8_t(q);
+    };
+    PackedByteArray flow_bytes;
+    flow_bytes.resize(n_flow * 2);
+    uint8_t * const __restrict OUT = flow_bytes.ptrw();
+    for (int i = 0; i < n_flow; ++i) {
+        OUT[i * 2]     = encode_flow_byte(fx_a[i]);
+        OUT[i * 2 + 1] = encode_flow_byte(fy_a[i]);
+    }
+
+    auto t1 = std::chrono::high_resolution_clock::now();
+    Dictionary out;
+    out["fallback"] = false;
+    out["reason"] = String();
+    out["flow_bytes"] = flow_bytes;
+    out["flow_w"] = flow_w;
+    out["flow_h"] = flow_h;
+    out["elapsed_ms"] = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    return out;
+}
+
 godot::Dictionary DCWorldExt::run_ocean_field_rasterize(godot::Dictionary knobs) {
     using godot::Dictionary;
     using godot::PackedByteArray;
@@ -45,6 +330,80 @@ godot::Dictionary DCWorldExt::run_ocean_field_rasterize(godot::Dictionary knobs)
     };
 
     if (!_bound) return fail("not bound");
+
+    if (knobs.has("mode") && String(knobs["mode"]) == String("smooth_flow_tex")) {
+        static const char *req[] = {
+            "n_cells", "map_w", "map_h", "hex_size",
+            "world_origin_x", "world_origin_y", "world_size_x", "world_size_y",
+            "flow_w", "flow_h", "neighbor_indices", "offset_to_index", nullptr
+        };
+        for (int k = 0; req[k] != nullptr; ++k) {
+            if (!knobs.has(req[k])) return fail("smooth_flow_tex missing knob");
+        }
+        const int n_cells = int(knobs["n_cells"]);
+        const int map_w   = int(knobs["map_w"]);
+        const int map_h   = int(knobs["map_h"]);
+        const int flow_w  = int(knobs["flow_w"]);
+        const int flow_h  = int(knobs["flow_h"]);
+        const float hex_size       = float(double(knobs["hex_size"]));
+        const float world_origin_x = float(double(knobs["world_origin_x"]));
+        const float world_origin_y = float(double(knobs["world_origin_y"]));
+        const float world_size_x   = float(double(knobs["world_size_x"]));
+        const float world_size_y   = float(double(knobs["world_size_y"]));
+        const float wrap_origin_x  = knobs.has("wrap_origin_x") ? float(double(knobs["wrap_origin_x"])) : 0.0f;
+        const float wrap_period_x  = knobs.has("wrap_period_x") ? float(double(knobs["wrap_period_x"])) : 0.0f;
+        if (n_cells <= 0 || map_w <= 0 || map_h <= 0 ||
+            flow_w <= 0 || flow_h <= 0 || flow_w > 4096 || flow_h > 4096 ||
+            !std::isfinite(hex_size) || hex_size <= 1e-4f ||
+            !std::isfinite(world_origin_x) || !std::isfinite(world_origin_y) ||
+            !std::isfinite(world_size_x) || world_size_x <= 1e-4f ||
+            !std::isfinite(world_size_y) || world_size_y <= 1e-4f ||
+            !std::isfinite(wrap_origin_x) || !std::isfinite(wrap_period_x) || wrap_period_x < 0.0f) {
+            return fail("smooth_flow_tex invalid geometry");
+        }
+        PackedInt32Array nb_arr = knobs["neighbor_indices"];
+        PackedInt32Array o2i_arr = knobs["offset_to_index"];
+        if (nb_arr.size() < n_cells * 6 || o2i_arr.size() != map_w * map_h) {
+            return fail("smooth_flow_tex topology size mismatch");
+        }
+        const int sid_terrain = component_id(StringName("cell_terrain"));
+        const int sid_ocx     = component_id(StringName("cell_ocean_current_x"));
+        const int sid_ocy     = component_id(StringName("cell_ocean_current_y"));
+        if (sid_terrain < 0 || sid_ocx < 0 || sid_ocy < 0) return fail("missing slot id");
+        Slot &s_terr = _slots.write[sid_terrain];
+        Slot &s_ocx  = _slots.write[sid_ocx];
+        Slot &s_ocy  = _slots.write[sid_ocy];
+        if (s_terr.arr_u8.size() != n_cells || s_ocx.arr_f32.size() != n_cells || s_ocy.arr_f32.size() != n_cells) {
+            return fail("slot array size mismatch");
+        }
+        PackedFloat32Array visual_x = s_ocx.arr_f32;
+        PackedFloat32Array visual_y = s_ocy.arr_f32;
+        if (knobs.has("physics_read_view")) {
+            if (knobs["physics_read_view"].get_type() != Variant::DICTIONARY) return fail("physics_view_type");
+            const Dictionary view = knobs["physics_read_view"];
+            for (const char *key : {"ocean_current_x", "ocean_current_y"}) {
+                if (!view.has(key) || view[key].get_type() != Variant::PACKED_FLOAT32_ARRAY ||
+                    PackedFloat32Array(view[key]).size() != n_cells) return fail("physics_view_shape");
+                const PackedFloat32Array lane = view[key];
+                for (int i = 0; i < n_cells; ++i) {
+                    if (!std::isfinite(lane[i])) return fail("physics_view_nonfinite");
+                }
+            }
+            visual_x = view["ocean_current_x"];
+            visual_y = view["ocean_current_y"];
+        }
+        const int smooth_passes = std::max(0, std::min(6, knobs.has("smooth_passes") ? int(knobs["smooth_passes"]) : 2));
+        const int coast_rings   = std::max(0, std::min(4, knobs.has("coast_extrapolate_rings") ? int(knobs["coast_extrapolate_rings"]) : 2));
+        const int blur_passes   = std::max(0, std::min(4, knobs.has("blur_passes") ? int(knobs["blur_passes"]) : 2));
+        return pk_run_ocean_flow_tex_smooth(
+            s_terr.arr_u8.ptr(), visual_x.ptr(), visual_y.ptr(),
+            nb_arr.ptr(), o2i_arr.ptr(),
+            n_cells, map_w, map_h, hex_size,
+            world_origin_x, world_origin_y, world_size_x, world_size_y,
+            wrap_origin_x, wrap_period_x, flow_w, flow_h,
+            smooth_passes, coast_rings, blur_passes);
+    }
+
     if (!knobs.has("n_cells") || !knobs.has("w") || !knobs.has("h") ||
         !knobs.has("pixel_to_cell_idx") ||
         !knobs.has("dst_currents") || !knobs.has("dst_upwelling")) {

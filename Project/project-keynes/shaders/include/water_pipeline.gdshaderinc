@@ -75,6 +75,7 @@ struct WaterStageCtx {
 	float macro_vlf;     // 极低频共享（deep_ripple + calm_tint）
 	// [water-optical-overhaul 2026-12-01] 前置波面几何 + 折射 + 光照门控状态
 	vec3  N_water;
+	vec2  N_refract_xy;
 	float wave_h;
 	float wave_amp_scale;
 	float ice_free;
@@ -730,15 +731,18 @@ vec3 apply_kelp_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 	vec3 kelp_tint = mix(vec3(0.11, 0.40, 0.37), vec3(0.06, 0.35, 0.29), kelp_core);
 	vec3 kelp_base = mix(water_depth_gradient(ctx.offshore_depth, ctx.elev),
 						  kelp_tint, mix(0.46, 0.62, kelp_core));
-	vec2 oc_k = ctx.ocean_current_v;
-	vec2 oc_norm = (length(oc_k) > WATER_FLOW_ZERO) ? normalize(oc_k) : vec2(1.0, 0.0);
-	vec2 perp_k = vec2(-oc_norm.y, oc_norm.x);
-	float along_k = water_periodic_wave_phase(ctx.wpw, oc_norm, 0.030);
-	float across_k = water_periodic_wave_phase(ctx.wpw, perp_k, 0.095);
+	// [water-flow-smooth 2026-12-16] 顺洋流双相位居中平流（消除 WATER_FLOW_ZERO 硬切与整数周期跳阶）
 	float kelp_streak = 0.5;
 #ifndef PK_WEB_WORLD_MIN
 	if (ctx.quality >= 1) {
-		kelp_streak = fbm(vec2(along_k - world_time * 0.035, across_k), ctx.detail_oct);
+		float k_ph0 = fract(world_time * 0.025);
+		float k_ph1 = fract(k_ph0 + 0.5);
+		float k_u = 1.0 - abs(1.0 - 2.0 * k_ph0);
+		float k_w0 = k_u * k_u * (3.0 - 2.0 * k_u);
+		vec2 k_adv = ctx.ocean_current_v * 18.0 + vec2(4.0, 0.0);
+		float ks0 = water_fbm_cyl(ctx.wpw - k_adv * (k_ph0 - 0.5), 0.045, vec2(0.0, 0.0), ctx.detail_oct);
+		float ks1 = water_fbm_cyl(ctx.wpw - k_adv * (k_ph1 - 0.5), 0.045, vec2(17.3, -11.7), ctx.detail_oct);
+		kelp_streak = mix(ks1, ks0, k_w0);
 	}
 #endif // PK_WEB_WORLD_MIN
 	float kelp_patch = 0.5;
@@ -799,6 +803,7 @@ void compute_water_wave_geometry(inout WaterStageCtx ctx, WaterWeights ww) {
 	ctx.waves_on = false;
 #ifdef PK_WATER_FLAT_LOW
 	ctx.N_water = vec3(0.0, 0.0, 1.0);
+	ctx.N_refract_xy = vec2(0.0);
 #else
 	float ocean_w = clamp(1.0 - ww.w_lake - ww.w_reef - ww.w_kelp, 0.0, 1.0);
 	ctx.wave_amp_scale = (ocean_w * 0.78 + ww.w_lake * 0.34
@@ -811,6 +816,7 @@ void compute_water_wave_geometry(inout WaterStageCtx ctx, WaterWeights ww) {
 	float wave_freq_scale = 0.78;
 	vec2 wave_wp = ctx.wpw;
 	float wave_h = 0.0;
+	vec2 refract_n_xy = vec2(0.0);
 	bool waves_on = water_waves_enabled && ctx.wave_amp_scale > 0.001 && water_detail_override != 0;
 #ifdef PK_QUALITY_LOW
 	waves_on = waves_on && water_detail_override >= 1;
@@ -818,12 +824,16 @@ void compute_water_wave_geometry(inout WaterStageCtx ctx, WaterWeights ww) {
 	ctx.waves_on = waves_on;
 #ifdef PK_WEB_WORLD_MIN
 	ctx.N_water = vec3(0.0, 0.0, 1.0);
+	ctx.N_refract_xy = vec2(0.0);
 #else
-	ctx.N_water = waves_on
-			? sample_flow_water_normal(wave_wp, world_time, ctx.ocean_current_v,
+	if (waves_on) {
+		ctx.N_water = sample_flow_water_surface(wave_wp, world_time, ctx.ocean_current_v,
 				ctx.wave_amp_scale, wave_freq_scale, ctx.pixel_noise.g, ctx.ice_free,
-				wave_h)
-			: vec3(0.0, 0.0, 1.0);
+				wave_h, refract_n_xy);
+	} else {
+		ctx.N_water = vec3(0.0, 0.0, 1.0);
+	}
+	ctx.N_refract_xy = refract_n_xy;
 #endif
 	ctx.wave_h = wave_h;
 
@@ -832,8 +842,10 @@ void compute_water_wave_geometry(inout WaterStageCtx ctx, WaterWeights ww) {
 	float ocean_surface_w = water_ctx_type_mix(ctx, B_OCEAN) + water_ctx_type_mix(ctx, B_COAST);
 	if (waves_on && coast_sdf < 0.05 && ocean_surface_w > 0.001) {
 		float near_shore_boost = 1.0 + 0.12 * (1.0 - smoothstep(0.0, 0.05, coast_sdf));
-		ctx.N_water.xy *= mix(1.0, near_shore_boost, clamp(ocean_surface_w, 0.0, 1.0));
+		float shore_mul = mix(1.0, near_shore_boost, clamp(ocean_surface_w, 0.0, 1.0));
+		ctx.N_water.xy *= shore_mul;
 		ctx.N_water = normalize(ctx.N_water);
+		ctx.N_refract_xy *= shore_mul;
 	}
 #endif
 }
@@ -869,10 +881,10 @@ void compute_water_refraction(inout WaterStageCtx ctx, WaterWeights ww) {
 		float depth_refract_scale = smoothstep(0.0, 0.025, raw_d)
 				* (raw_d / (raw_d + 0.22)) * 1.45 * ctx.ice_free;
 		if (depth_refract_scale > 0.001) {
-			// 水面波浪法线通常较缓（|N.xy| ≈ 0.03~0.12），乘以 8.0 标定到物理直观的折射位移，
-			// 并 clamp 到 ±36 wu 防止大风浪下跨过海岸线产生穿帮。
+			// [water-flow-smooth 2026-12-16] 折射只吃连续涟漪法线 N_refract_xy，与离散浪脊解耦，
+			// 避免浪脊笔触与洋流边界在 36 wu 折射位移下切出硬折射缝。
 			vec2 refract_ofs_w = clamp(
-					ctx.N_water.xy * (water_refract_strength * 8.0) * depth_refract_scale,
+					ctx.N_refract_xy * (water_refract_strength * 8.0) * depth_refract_scale,
 					vec2(-36.0), vec2(36.0));
 			vec2 inv_world = 1.0 / max(world_size, vec2(1.0));
 			ctx.wp_refract = wrap_world_pos(ctx.wp + refract_ofs_w);
@@ -1026,7 +1038,7 @@ vec3 compute_seabed_and_caustics_linear(WaterStageCtx ctx, WaterWeights ww) {
 		if (gate > 0.001) {
 			float c_scale = max(water_caustics_scale, 0.02);
 			float c_t = world_time * water_caustics_speed * 24.0;
-			vec2 c_wp = ctx.wp_refract + ctx.N_water.xy * (water_refract_strength * 1.6);
+			vec2 c_wp = ctx.wp_refract + ctx.N_refract_xy * (water_refract_strength * 1.6);
 			// 双层反向平流世界空间采样（B 层 Y 向翻转 + 不同尺度，保持横向环绕无缝且无拉伸）
 			vec2 uv_a = water_world_noise_uv(c_wp, c_scale, vec2(c_t * 0.42, -c_t * 0.31));
 			vec2 uv_b = water_world_noise_uv(vec2(c_wp.x, -c_wp.y), c_scale * 1.31, vec2(-c_t * 0.34 + 37.0, c_t * 0.46 - 19.0));
@@ -1246,6 +1258,7 @@ SurfaceParams compute_water_base_surface(
 	ctx.pixel_night = pixel_night;
 	ctx.direct_shadow = 1.0;
 	ctx.N_water = vec3(0.0, 0.0, 1.0);
+	ctx.N_refract_xy = vec2(0.0);
 	ctx.wave_h = 0.0;
 	ctx.wave_amp_scale = 0.0;
 	ctx.ice_free = 1.0;

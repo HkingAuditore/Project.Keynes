@@ -112,9 +112,10 @@ layout_mode = 2
 mouse_filter = 2
 color = Color(0.48, 0.16, 0.1, 0.65)
 
-[node name="NavRow" type="HBoxContainer" parent="Center/Dialog/Body"]
+[node name="NavRow" type="HFlowContainer" parent="Center/Dialog/Body"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="BackButton" type="Button" parent="Center/Dialog/Body/NavRow"]
 unique_name_in_owner = true
@@ -125,14 +126,23 @@ focus_mode = 2
 theme_type_variation = &"PKDossierChip"
 text = "返回"
 
-[node name="Breadcrumbs" type="HBoxContainer" parent="Center/Dialog/Body/NavRow"]
+[node name="BreadcrumbScroll" type="ScrollContainer" parent="Center/Dialog/Body/NavRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_scroll_mode = 1
+vertical_scroll_mode = 0
+follow_focus = true
+
+[node name="Breadcrumbs" type="HBoxContainer" parent="Center/Dialog/Body/NavRow/BreadcrumbScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
 [node name="Legend" type="Control" parent="Center/Dialog/Body/NavRow"]
-custom_minimum_size = Vector2(310, 22)
+custom_minimum_size = Vector2(240, 22)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2

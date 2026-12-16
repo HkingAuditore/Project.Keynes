@@ -66,24 +66,27 @@ living_levels/rich_buckets/poor_buckets`。写入前按 cell 排序；恢复先�
 
 ## 渲染组织
 
-表现目标是**真俯视的程序化聚落**：每栋建筑是一个独立实例，屋顶、墙面、投影和地面全部在
-GPU 上按实时太阳、季节积雪和 11 个时代的材质程序化生成，零外部美术资产。
+表现目标是**真俯视的程序化聚落 + B1 16 层手绘无缝材质阵列**：每栋建筑是一个独立实例，
+C++ 后台规划器结合静/动态 6 邻格拓扑、5 套地域建筑风格（温带/地中海/干旱/东亚/北欧）
+与无状态伪 4D 历史层积生成有机街区、跨格干道、海岸码头与历史城墙；GPU 端采用解析屋面法线、
+`CompressedTexture2DArray` 16 层材质包（`assets/textures/building_materials/building_mat_{albedo,aux}.png`）
+与统一线性 PBR + ACES 色调映射（与地形共享 `material_constants.gdshaderinc`/`tonemap.gdshaderinc`）。
 
 `BuildingVisualLayer` 使用 16×16 cell render chunk。远景 Macro 层是一个世界 quad，读取
-RGBA8 `building_macro_lut`（密度、主类别、时代、occupied）和共享 glyph 语法。原有
+RGBA8 `building_macro_lut`（`R=密度`，`G=主类别 | (region_style << 4)`，`B=时代 | (walled << 4) | (coastal << 5)`，`A=occupied`），
+并通过解析 `macro_hex_local()` 对齐真实六边形中心绘制 **90° 顶视微缩城市簇**（底衬垫 + 可选城墙微环 +
+5–11 栋带解析双坡法线与随太阳旋转微投影的微缩屋顶），替代旧侧视图小房子。原有
 `enum_atlas` 只有 16 位 cell ID，因此建筑层额外生成 R8 high-byte atlas，宏观 shader
-组合 24 位索引，覆盖 500×400 桌面压力地图而不回绕。Macro 的照明与 Body 同一套公式
-（L1 天光 + 方向光 × horizon 直射遮蔽 + 月光，增益同为 0.62/0.78/0.40），法线由字形屋面坡度
-叠加地表坡度给出，投影像素沿 `-sun.xy` 拉长，因此 0.46–0.78 的交叉淡入区不再有亮度跳变；
+组合 24 位索引，覆盖 500×400 桌面压力地图而不回绕。Macro 与 Body/Decal 共用线性 PBR + ACES 光照，
 `camera_zoom >= 0.78` 时整层直接 discard，不为不可见像素付地图索引/LUT/horizon 采样。
 
 近景每 chunk 至多三个 MultiMesh 节点；Body 与 GroundDecal 共享单位 quad，Shadow 用凸包扇形网格：
 
 | 节点 | shader | z | 内容 |
 |---|---|---|---|
-| GroundDecal | `building_ground_decal.gdshader` | 1 | 广场、街道、农田、水田、果园/草料地、牧场、庭院花园、矿坑、堆场、木料场、盐田、码头、光伏场、石器时代石圈 |
-| Shadow | `building_shadow.gdshader` | 2 | 与 Body 共享 buffer 的投影 + 接触 AO（`blend_mul`） |
-| Body | `building_compound.gdshader` | 3 | 屋顶、墙面立面、风车叶片、烟囱/冷却塔蒸汽 |
+| GroundDecal | `building_ground_decal.gdshader` | 1 | 底衬垫（`BG_URBAN_MAT`）、地块庭院垫（`BG_PARCEL`）、广场、弯曲/沿等高线/跨格街道、滨水步道、农田、水田、果园/草料地、牧场、庭院花园、矿坑、堆场、木料场、盐田、贴岸码头、光伏场、石器时代石圈；非 Web 受限档复采 `water_depth_tex` 与 `height_tex.b` 做像素级岸线/河道裁剪 |
+| Shadow | `building_shadow.gdshader` | 1 | 与 Body 共享 buffer 的凸包投影（含跨河桥身投影）+ 双带深接触 AO（`blend_mul`） |
+| Body | `building_compound.gdshader` | 2 | 屋顶（16 层材质阵列 + 解析坡面法线）、墙面立面、城墙/城门、联排/L/U/院落、跨河桥梁（木栈/石拱/现代钢砼桥）、风车叶片、烟囱/冷却塔蒸汽 |
 
 q0 与 Web 不生成 GroundDecal；Web 不生成 Shadow。LOD 是 Body 与 Shadow 材质上的同一个
 `lod_fraction` uniform：缩放 < 0.82 为 0.28，< 1.30 为 0.62，否则 1.0；< 0.46 整体清空，
@@ -102,20 +105,22 @@ macro `smoothstep(0.78, 0.40)`，所以远景是"近景变淡 + 投影变淡 + �
 
 - transform：`[ax*hl, -ay*hw, 0, px, ay*hl, ax*hw, 0, py]`。basis 列长度就是半长/半宽，
   shader 在 vertex 阶段自行把单位 quad 扩张到所需范围（屋顶倾斜、投影、风车叶片）。
-- Body color：`(eave_h/16, ridge_h/16, (material+0.5)/16, rank)`，rank 是本格重要度名次
-  `(n+0.5)/N`，供 LOD 使用。
-- Body custom：`((era*6 + archetype)/65, seed, cell/(cell_count-1), (form+0.5)/32)`。
-  form 用 /32 编码为新体量留余量，shader 统一用 `BF_FORM_SCALE` 解码。民居使用 service
-  的 style；产业 lot 的 era 已按建造档截到该族允许的最新时代。
-- Decal color：`(param, flag, 0, 1)`；decal custom.a 为 `(kind+0.5)/16`。广场与街道的
-  param 是该格财富 `living_level/6`（未知为 0.5）；yard flag 1 = 棚户泥地；garden
-  param = 财富、flag 1 = 泳池/水池；quay flag 1 = 混凝土码头；pasture/field flag 1 =
-  篱笆；orchard flag 1 = 草料地（无树）。
+- Body color：`(eave_h/16, ridge_h/16, (material+0.5)/16, rank)`，`material` 1:1 映射 B1 16 层材质阵列；
+  `rank` 是本格重要度名次 `(n+0.5)/N`，供 LOD 使用。
+- Body custom：`((slot_era*6 + archetype)/65, seed, cell/(cell_count-1), (form+0.5)/32)`。
+  `slot_era` 由伪 4D 无状态层积算法算出（`0 <= slot_era <= cell_era`，高时代高等级内城保留约 30%
+  历史建筑，贫民/郊区滞后 1–2 个时代；0 字节存档）。form 用 /32 编码，shader 统一用 `BF_FORM_SCALE` 解码。
+- Decal color：`(param, flag, aux_b, 1)`；decal custom.a 为 `(kind+0.5)/16`。`aux_b` 在 `BG_ROAD`
+  中携带抛物线曲率 `0.5 + bend * 0.5`（0.5 = 直路），在 `BG_URBAN_MAT`/`BG_PARCEL` 等贴花中携带
+  `(region_style + 0.5) / 16.0`。
 
-Form 15 种（gable、hipped、cone、dome、flat、sawtooth、cross、courtyard、tower、
-mound、windmill、chimney、greenhouse、cooling、tank），Material 16 种（thatch … stone），
-Ground 14 种（plaza、road、field、pit、yard、solar、stone_ring、paddy、orchard、pasture、
-garden、log_yard、salt_pan、quay）。
+Form 21 种（gable、hipped、cone、dome、flat、sawtooth、cross、courtyard、tower、mound、
+windmill、chimney、greenhouse、cooling、tank、l_wing、u_wing、rowhouse、wall_seg、gatehouse、bridge），
+Material 16 种（thatch … stone），Ground 16 种（plaza、road、field、pit、yard、solar、
+stone_ring、paddy、orchard、pasture、garden、log_yard、salt_pan、quay、urban_mat、parcel）。
+C++ 配置期可将 `WorldData` 的 `water_depth_buffer`/`biome_buffer`/`height_buffer`/`flow_buffer`
+打包为紧凑 4 通道 `RGBA8` 地形包（海拔/局部坡度/海湖水深/河流流量），供后台线程统一做像素级海湖与悬崖硬否决、
+岸线码头贴合、等高线折线道路、滨水步道与分时代跨河桥梁生成。
 
 ### Shader 要点
 

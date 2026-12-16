@@ -243,6 +243,9 @@ godot::Dictionary queue_treasury_sponsored_demolish(NativeEconomyRuntime &econom
     return economy.queue_treasury_sponsored_demolish(country_handle, cell_idx, type_id,
         count, effective_day, sequence, queue_for_worker, military_order, owner_signature);
 }
+godot::Dictionary queue_gm_commands(NativeEconomyRuntime &economy, const godot::Dictionary &batch, bool queue_for_worker, int64_t admitted_day_floor) {
+    return economy.queue_gm_commands(batch, queue_for_worker, admitted_day_floor);
+}
 godot::Dictionary family_colonization_quotes(NativeEconomyRuntime &economy,
     int64_t country, int32_t target, int64_t family, int32_t source, int32_t offset, int32_t limit,
     const uint8_t *visible, int32_t visible_count, uint64_t vision_revision) {

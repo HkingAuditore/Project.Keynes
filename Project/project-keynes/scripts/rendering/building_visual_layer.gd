@@ -9,6 +9,7 @@ const BuildingChunkUpload = preload("res://scripts/rendering/building_visual_chu
 const BuildingMaterialState = preload("res://scripts/rendering/building_visual_material_state.gd")
 const FogDrawBounds = preload("res://scripts/rendering/fog_draw_bounds.gd")
 const BuildingVisualAssets = preload("res://scripts/rendering/building_visual_assets.gd")
+const BuildingVisualTopology = preload("res://scripts/rendering/building_visual_topology.gd")
 
 
 const FamilyTableScript = preload("res://scripts/rendering/building_visual_family_table.gd")
@@ -69,6 +70,7 @@ const TERRAIN_LIGHTING_PARAMS := [
 var _map: MapData
 var _world: WorldData
 var _intel: BuildingVisualIntelCache
+var _topology := BuildingVisualTopology.new()
 var _hex_size := 22.0
 var ambient_anchors: Dictionary = {} # chunk_id -> PackedVector4Array(x, y, odd-r offset, kind)
 var ambient_bounds: Dictionary = {} # Same lifetime as ambient_anchors; actual world bounds, not cell IDs.
@@ -206,6 +208,7 @@ func _configure_cache() -> void:
 		_report_native_unavailable("native_class_missing")
 		return
 	var cache: Object = ClassDB.instantiate("NativeBuildingVisualCache")
+	_topology.configure(_map)
 	var config := {
 		"cell_count": _map.cell_count(), "map_width": _map.width,
 		"chunk_size": CHUNK_SIZE, "hex_size": _hex_size,
@@ -214,18 +217,14 @@ func _configure_cache() -> void:
 		"type_to_family": _type_to_family,
 		"type_to_scale": _type_to_scale,
 		"type_to_grade": _type_to_grade,
+		"coast_mask": _topology.coast_mask,
+		"terrain_slope": _topology.terrain_slope,
+		"slope_dir": _topology.slope_dir,
+		"region_style": _topology.region_style,
 		"quality": _visual_quality, "layout_seed": 0,
 		"river_clear_threshold": RIVER_CLEAR_THRESHOLD,
 	}
-	if _world != null and not _world.flow_buffer.is_empty():
-		config["flow_buffer"] = _world.flow_buffer
-		config["flow_w"] = _world.derived_size.x
-		config["flow_h"] = _world.derived_size.y
-		config["flow_origin_x"] = _world.world_bounds.position.x
-		config["flow_origin_y"] = _world.world_bounds.position.y
-		config["flow_size_x"] = _world.world_bounds.size.x
-		config["flow_size_y"] = _world.world_bounds.size.y
-		config["flow_wrap_period_x"] = _world.wrap_period_x
+	BuildingVisualTopology.append_world_terrain_config(config, _world)
 	var result: Dictionary = cache.configure(config)
 	if not bool(result.get("ok", false)):
 		_diagnostics.native_failures = int(_diagnostics.native_failures) + 1
@@ -261,6 +260,7 @@ func update_intel(intel: BuildingVisualIntelCache,
 	if _map == null or _world == null or not _catalog_ready:
 		return
 	var begin_usec := Time.get_ticks_usec()
+	var expanded := _topology.sync_known_cells(_intel, changed_cells)
 	var cells := PackedInt32Array()
 	var eras := PackedInt32Array()
 	var water := PackedByteArray()
@@ -271,7 +271,8 @@ func update_intel(intel: BuildingVisualIntelCache,
 	var living := PackedByteArray()
 	var rich := PackedByteArray()
 	var poor := PackedByteArray()
-	for cell in changed_cells:
+	var neighbor_masks := PackedByteArray()
+	for cell in expanded:
 		if cell < 0 or cell >= _map.cell_count():
 			continue
 		var row := _intel.row_for_cell(cell) if _intel != null else {}
@@ -290,6 +291,8 @@ func update_intel(intel: BuildingVisualIntelCache,
 		living.append(int(row.get("living_level", 255)))
 		rich.append(int(row.get("rich_bucket", 255)))
 		poor.append(int(row.get("poor_bucket", 255)))
+		neighbor_masks.append(_topology.neighbor_settlement_mask[cell]
+			if cell < _topology.neighbor_settlement_mask.size() else 0)
 	_macro_upload_pending = true
 	if _visual_cache == null or cells.is_empty():
 		return
@@ -298,6 +301,7 @@ func update_intel(intel: BuildingVisualIntelCache,
 		"type_offsets": offsets, "type_indices": types, "type_counts": counts,
 		"settlement_tiers": tiers, "living_levels": living,
 		"rich_buckets": rich, "poor_buckets": poor,
+		"neighbor_settlement_masks": neighbor_masks,
 	})
 	if not bool(submitted.get("ok", false)):
 		_diagnostics.native_failures = int(_diagnostics.native_failures) + 1

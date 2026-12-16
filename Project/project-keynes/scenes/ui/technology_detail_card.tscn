@@ -109,6 +109,7 @@ visible = false
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 focus_mode = 2
+autowrap_mode = 3
 theme_type_variation = &"PKIconButton"
 
 [node name="Gauge" type="Control" parent="Column/Scroll/Body/DetailBlock"]
@@ -186,4 +187,5 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 focus_mode = 0
+autowrap_mode = 3
 theme_type_variation = &"PKPrimaryButton"

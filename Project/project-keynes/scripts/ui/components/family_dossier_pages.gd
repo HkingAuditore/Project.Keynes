@@ -115,10 +115,11 @@ static func _build_preference_page(owner: FamilyWorkspace, page: VBoxContainer, 
 		value_label.name = "Value"
 		value_label.text = String(row.get("factor_text", row.get("value", "100%")))
 		value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		value_label.clip_text = false
-		value_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		value_label.clip_text = true
+		value_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		value_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+		value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value_label.size_flags_stretch_ratio = 0.65
 		value_label.theme_type_variation = &"PKDossierValue"
 		value_label.add_theme_color_override("font_color",
 			UITokens.DOSSIER_VERDIGRIS if factor_pct >= 105.0 \

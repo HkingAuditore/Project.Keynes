@@ -20,6 +20,9 @@ custom_minimum_size = Vector2(64, 36)
 layout_mode = 2
 focus_mode = 0
 tooltip_text = "百分比或绝对值计税"
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 [node name="Spin" type="SpinBox" parent="Box/Row"]
 custom_minimum_size = Vector2(88, 30)
 layout_mode = 2
@@ -48,4 +51,5 @@ custom_minimum_size = Vector2(18, 20)
 layout_mode = 2
 [node name="Note" type="Label" parent="Box"]
 layout_mode = 2
+autowrap_mode = 3
 theme_type_variation = &"PKMutedLabel"

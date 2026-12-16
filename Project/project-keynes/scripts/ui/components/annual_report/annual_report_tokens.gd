@@ -90,7 +90,9 @@ static func unit(viewport: Vector2) -> float:
 ## 正文栏宽：竖屏优先铺满纸面（~84% 屏宽），横屏保持桌布留白与版心上限。
 static func measure(viewport: Vector2) -> float:
 	if viewport.y > viewport.x:
-		return clampf(viewport.x * 0.84, 300.0, 680.0)
+		var max_paper := maxf(280.0, viewport.x - 16.0)
+		var fit_w := minf(max_paper / 1.16, max_paper - 36.0)
+		return clampf(minf(viewport.x * 0.84, fit_w), minf(260.0, fit_w), 680.0)
 	return clampf(viewport.x * 0.44, 360.0, 680.0)
 
 
@@ -214,7 +216,7 @@ static func chart_width(viewport: Vector2) -> float:
 
 ## 封面主标题字号：由纸宽决定，纸越窄标题越小，但永远占纸宽的 55–62%。
 static func cover_title_size(paper_width_value: float) -> int:
-	return int(clampf(paper_width_value * 0.138, 92.0, 128.0))
+	return int(clampf(paper_width_value * 0.138, 52.0, 128.0))
 
 
 static func cover_seal_size(paper_width_value: float) -> float:

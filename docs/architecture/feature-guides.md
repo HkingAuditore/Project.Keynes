@@ -540,10 +540,12 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
 - 天气 LUT 与谷雾 payload 允许相邻 presentation 调用到达。缺少新谷雾 payload 时，发布器
   保留上一份有效 fog endpoint 并只更新其显示时间戳，不得调用 `invalidate()` 让 fog layer
   在等待窗口整层关闭；新 generation 到达后再原子替换当前端点。
-- 云影参数的单一编辑入口为 `cloud_shadow_field_material.tres`（云形、覆盖与运动）
+- 云影参数的单一编辑入口为 `cloud_shadow_field_material.tres`（云形、覆盖与运动，配套的
+  `cloud_shadow_field.gdshader` 仅保留纯作者参数声明，不含 7 格邻域循环或运行期采样器；
+  实际平流由 C++ `NativeCloudShadowField` 输出紧凑 R8 `ImageTexture`）
   和 `cloud_shadow_composite_material.tres`（遮挡强度及光照比例）。运行材质重建时从这两份资源按 uniform 名同步，
-  渲染器不再接受另一组同名调参字段。两条光照路径共用合成资源中的强度值；档位只选择 shader 变体和场分辨率。
-- 云影参数面板按 Shader 声明的类型与范围编辑。环绕平铺次数限定整数，调参后同步更新采样纹素尺度；
+  渲染器不再接受另一组同名调参字段。两条光照路径共用合成资源中的强度值；档位只选择渲染路径和场分辨率。
+- 云影参数面板按 Shader 声明的类型与范围编辑。环绕平铺次数限定整数，调参后同步到原生场并重置平流历史；
   Reset 恢复打开材质时的资源值，Save 后更新基准值。环境光和水面比例只影响直射光路径，整屏合成路径只使用强度。
 - 地形、水面、树冠材质中重复的云影消费者字段隐藏于参数面板。它们由上述两份资源集中同步，
   纹理、绑定状态、天气 LUT、时间和环绕参数由运行时拥有。

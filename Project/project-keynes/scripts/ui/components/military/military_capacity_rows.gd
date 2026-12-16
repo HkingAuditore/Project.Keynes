@@ -9,30 +9,33 @@ var _notes: Array[Label] = []
 
 func _init() -> void:
 	columns = 4
-	add_theme_constant_override("h_separation", 12)
+	add_theme_constant_override("h_separation", 8)
 	add_theme_constant_override("v_separation", 6)
 
 
 func display(rows: Array) -> void:
 	while _tracks.size() < rows.size():
 		var title := Label.new()
-		title.custom_minimum_size.x = 76
+		title.custom_minimum_size.x = 58
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_labels.append(title)
 		add_child(title)
 		var track := Control.new()
-		track.custom_minimum_size = Vector2(72, 22)
+		track.custom_minimum_size = Vector2(48, 22)
 		track.size_flags_horizontal = SIZE_EXPAND_FILL
 		track.draw.connect(_paint.bind(track, _tracks.size()))
 		_tracks.append(track)
 		add_child(track)
 		var number := Label.new()
-		number.custom_minimum_size.x = 128
+		number.custom_minimum_size.x = 84
+		number.size_flags_horizontal = SIZE_EXPAND_FILL
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		number.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_numbers.append(number)
 		add_child(number)
 		var note := Label.new()
 		note.theme_type_variation = &"PKDossierCaption"
-		note.custom_minimum_size.x = 148
+		note.custom_minimum_size.x = 96
 		note.size_flags_horizontal = SIZE_EXPAND_FILL
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_notes.append(note)

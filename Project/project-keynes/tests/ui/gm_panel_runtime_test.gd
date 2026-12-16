@@ -40,7 +40,36 @@ class FakeRuntime:
 				{"id": "country.rename", "destructive": true, "args": [
 					{"name": "country_handle", "type": "int", "required": true},
 					{"name": "name", "type": "string", "required": true}]},
+				{"id": "economy.treasury_cash", "destructive": true, "args": [
+					{"name": "country_handle", "type": "int", "required": false},
+					{"name": "amount", "type": "float", "required": true},
+					{"name": "mode", "type": "enum", "required": false, "default": "delta",
+						"choices": PackedStringArray(["delta", "set"])}]},
+				{"id": "country.set_era", "destructive": true, "args": [
+					{"name": "country_handle", "type": "int", "required": false},
+					{"name": "era", "type": "int", "required": true, "min": 0, "max": 10},
+					{"name": "include_current_era", "type": "enum", "required": false,
+						"default": "false", "choices": PackedStringArray(["false", "true"])}]},
+				{"id": "economy.set_settlement_tier", "destructive": true, "args": [
+					{"name": "cell", "type": "int", "required": false},
+					{"name": "tier", "type": "int", "required": true, "min": 0, "max": 7}]},
+				{"id": "economy.adjust_building", "destructive": true, "args": [
+					{"name": "cell", "type": "int", "required": false},
+					{"name": "building_id", "type": "string", "required": true,
+						"choices": PackedStringArray(["granary", "farm"])},
+					{"name": "count", "type": "int", "required": true},
+					{"name": "mode", "type": "enum", "required": false, "default": "delta",
+						"choices": PackedStringArray(["delta", "set"])}]},
 			],
+			"sandbox_catalog": {
+				"eras": [{"index": 0, "id": "stone", "name": "石器时代"},
+					{"index": 6, "id": "steam", "name": "蒸汽时代"}],
+				"settlement_tiers": [{"tier": 0, "id": "wilderness", "name": "无人区", "threshold": 0},
+					{"tier": 4, "id": "county_seat", "name": "县城", "threshold": 2500}],
+				"goods": [{"id": "grain", "name": "粮食"}, {"id": "coal", "name": "煤炭"}],
+				"buildings": [{"id": "granary", "name": "粮仓"}, {"id": "farm", "name": "农田"}],
+				"technologies": [{"id": "tech.writing", "name": "文字", "era_index": 1}],
+			},
 			"toggles": [
 				{"id": "simulation.paused", "label": "暂停模拟", "group": "模拟"},
 				{"id": "visual.day_night", "label": "昼夜循环", "group": "视觉"},
@@ -57,6 +86,29 @@ class FakeRuntime:
 		snapshot_calls += 1
 		if section == "selected":
 			return {"ok": false, "message": "尚未选中地块。"}
+		if section == "sandbox":
+			return {"ok": true, "revision": snapshot_calls, "data": {
+				"world_ready": true,
+				"player_country_handle": 101,
+				"target_country_handle": 101,
+				"target_country": {"handle": 101, "slot": 0, "is_player": true,
+					"name": "测试帝国", "cash": 500000000, "era_index": 0,
+					"era_name": "石器时代", "technology_count": 4, "territory_count": 5},
+				"target_treasury_goods": {"grain": 25000},
+				"countries": [
+					{"handle": 101, "slot": 0, "is_player": true, "name": "测试帝国",
+						"cash": 500000000, "era_index": 0, "era_name": "石器时代",
+						"technology_count": 4, "territory_count": 5},
+					{"handle": 202, "slot": 1, "is_player": false, "name": "邻国",
+						"cash": 100000000, "era_index": 1, "era_name": "农耕时代",
+						"technology_count": 12, "territory_count": 3},
+				],
+				"selected_cell": {"index": 7, "q": 1, "r": 2, "country_handle": 101,
+					"country_name": "测试帝国", "settlement_name": "安城",
+					"tier": 2, "tier_name": "乡村", "population": 120, "cohort_count": 3,
+					"buildings": [{"id": "farm", "name": "农田", "count": 2}],
+					"market_stock": {"grain": 4000}},
+			}}
 		return {"ok": true, "revision": snapshot_calls, "data": {
 			"world": {"ready": true, "seed": 7, "width": 10, "height": 8, "cells": 80},
 			"clock": {"day_index": 12, "year": 1, "month": 1, "day": 13,
@@ -190,6 +242,42 @@ func _run() -> void:
 		"GM open log dir buttons ensure and open the resolved log directory", failures)
 	_expect(output.text.contains("已打开日志文件夹"),
 		"GM open log dir feedback recorded in output", failures)
+
+	# Visual sandbox tab checks: country selector, Chinese filter, skip-confirm toggle, and dispatch.
+	console.call("_on_gm_tab_selected", "sandbox")
+	await process_frame
+	var country_opt := console.find_child("GMSandboxCountryOption", true, false) as OptionButton
+	var good_search := console.find_child("GMSandboxGoodSearch", true, false) as LineEdit
+	var good_opt := console.find_child("GMSandboxGoodOption", true, false) as OptionButton
+	var skip_confirm := console.find_child("GMSandboxSkipConfirm", true, false) as CheckBox
+	var apply_era_btn := console.find_child("GMSandboxApplyEra", true, false) as Button
+	var build_add_btn := console.find_child("GMSandboxBuildAdd", true, false) as Button
+	_expect(country_opt != null and country_opt.item_count == 2,
+		"sandbox country dropdown lists active countries", failures)
+	_expect(skip_confirm != null and not skip_confirm.button_pressed,
+		"sandbox skip-confirmation defaults to false", failures)
+	if good_search != null and good_opt != null:
+		good_search.text = "煤"
+		good_search.text_changed.emit("煤")
+		_expect(good_opt.item_count == 1 and good_opt.get_item_text(0).contains("煤炭"),
+			"sandbox goods search filters by Chinese display name", failures)
+	if apply_era_btn != null and skip_confirm != null:
+		var before_era_calls := runtime.command_calls
+		apply_era_btn.pressed.emit()
+		_expect(runtime.command_calls == before_era_calls
+			and not (console.get("_gm_pending_command") as Dictionary).is_empty(),
+			"sandbox action requires confirmation when skip toggle is off", failures)
+		(console.get("_gm_confirmation") as ConfirmationDialog).hide()
+		console.set("_gm_pending_command", {})
+		skip_confirm.button_pressed = true
+		apply_era_btn.pressed.emit()
+		_expect(runtime.command_calls == before_era_calls + 1,
+			"sandbox action executes directly when skip toggle is on", failures)
+	if build_add_btn != null:
+		var before_build_calls := runtime.command_calls
+		build_add_btn.pressed.emit()
+		_expect(runtime.command_calls == before_build_calls + 1,
+			"sandbox building add dispatches economy.adjust_building", failures)
 
 	for failure in failures:
 		push_error("[gm-panel-runtime] FAIL: %s" % failure)

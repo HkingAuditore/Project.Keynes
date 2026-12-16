@@ -1,8 +1,17 @@
 extends RefCounted
 
+const BuildingMaterialPack = preload("res://scripts/rendering/building_visual_material_pack.gd")
+
 ## Refreshes the building materials from the world textures and lighting.
 
+static func _bind_material_pack(layer: BuildingVisualLayer) -> void:
+	if layer._body_material != null:
+		BuildingMaterialPack.bind_to_material(layer._body_material,
+			not BuildingVisualLayer.web_building_min_active())
+
+
 static func _rebind_world_textures(layer: BuildingVisualLayer) -> void:
+	_bind_material_pack(layer)
 	if layer._world == null:
 		return
 	var materials := [layer._body_material, layer._shadow_material, layer._decal_material]
@@ -18,8 +27,21 @@ static func _rebind_world_textures(layer: BuildingVisualLayer) -> void:
 		layer._body_material.set_shader_parameter("weather_lut", layer._world.weather_lut_tex)
 	if layer._decal_material != null:
 		layer._decal_material.set_shader_parameter("weather_lut", layer._world.weather_lut_tex)
+		var allow_water_clip := not BuildingVisualLayer.web_building_min_active()
+		var has_wd := allow_water_clip and layer._world.water_depth_tex != null
+		var has_ht := allow_water_clip and layer._world.height_tex != null
+		if has_wd:
+			layer._decal_material.set_shader_parameter("water_depth_tex", layer._world.water_depth_tex)
+		layer._decal_material.set_shader_parameter("water_depth_tex_bound", has_wd)
+		if has_ht:
+			layer._decal_material.set_shader_parameter("terrain_height_tex", layer._world.height_tex)
+		layer._decal_material.set_shader_parameter("terrain_height_tex_bound", has_ht)
+		layer._decal_material.set_shader_parameter("river_clear_threshold",
+			BuildingVisualLayer.RIVER_CLEAR_THRESHOLD)
 	if layer._macro_material != null:
 		layer._macro_material.set_shader_parameter("map_index_atlas", layer._world.enum_atlas_tex)
+		layer._macro_material.set_shader_parameter("map_index_atlas_bound",
+			layer._world.enum_atlas_tex != null)
 		if layer._macro_index_high_texture != null:
 			layer._macro_material.set_shader_parameter(
 				"cell_index_high_atlas", layer._macro_index_high_texture)

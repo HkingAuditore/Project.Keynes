@@ -168,6 +168,21 @@ bool NativeEconomyRuntime::apply_peer_asset_side_effects(
     switch (request.operation) {
     case RuntimeEconomyAssetOperation::CASH_TO_COHORT:
     case RuntimeEconomyAssetOperation::CASH_FROM_COHORT: {
+        if (request.target_slot == -1 && request.target_handle == 0) {
+            if (!request.country_handle || amount <= 0 ||
+                request.requested_cash != amount || request.requested_quantity != amount) {
+                error = "gm_treasury_cash_request_invalid";
+                return false;
+            }
+            if (request.operation == RuntimeEconomyAssetOperation::CASH_FROM_COHORT) {
+                _explicit_money_mint = saturating_add(
+                    _explicit_money_mint, amount, _saturation_count);
+            } else {
+                _explicit_money_burn = saturating_add(
+                    _explicit_money_burn, amount, _saturation_count);
+            }
+            return true;
+        }
         if (request.target_slot == -1 && request.target_handle != 0 &&
             request.operation == RuntimeEconomyAssetOperation::CASH_FROM_COHORT) {
             const auto row = _army_personnel.find(request.target_handle);
@@ -216,6 +231,24 @@ bool NativeEconomyRuntime::apply_peer_asset_side_effects(
     }
     case RuntimeEconomyAssetOperation::GOOD_TO_MARKET:
     case RuntimeEconomyAssetOperation::GOOD_FROM_MARKET: {
+        if (request.target_slot == -1 && request.target_handle == 0) {
+            const int32_t good = request.good_id >= 0 ? request.good_id
+                : (request.good_count > 0 ? request.good_ids[0] : -1);
+            if (!request.country_handle || request.requested_cash != 0 ||
+                request.good_count != 1 || good < 0 ||
+                good >= market_store().good_count.get() || amount <= 0) {
+                error = "gm_treasury_good_request_invalid";
+                return false;
+            }
+            if (request.operation == RuntimeEconomyAssetOperation::GOOD_FROM_MARKET) {
+                _explicit_stock_delta = saturating_add(
+                    _explicit_stock_delta, amount, _saturation_count);
+            } else {
+                _explicit_stock_delta = saturating_sub(
+                    _explicit_stock_delta, amount, _saturation_count);
+            }
+            return true;
+        }
         const int32_t market = request.target_slot;
         const int32_t good = request.good_id >= 0 ? request.good_id
             : (request.good_count > 0 ? request.good_ids[0] : -1);

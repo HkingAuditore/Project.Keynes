@@ -641,6 +641,7 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
     _epoch_commands.erase_if(
                                          [&](const Command &cmd) {
         const bool family_reward = is_family_ledger_command(cmd.opcode);
+        const bool gm_command = is_gm_command_opcode(cmd.opcode);
         const bool expedition_command =
             cmd.opcode == COMMAND_START_FAMILY_EXPEDITION ||
             cmd.opcode == COMMAND_CANCEL_FAMILY_EXPEDITION ||
@@ -649,7 +650,7 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
         // cohort handles. Treating SETTLE as a cohort write dropped the
         // command, left the Effect request incomplete, and froze the
         // expedition in SETTLING.
-        const bool targets_cohort = !family_reward && !expedition_command &&
+        const bool targets_cohort = !family_reward && !gm_command && !expedition_command &&
                                     cmd.opcode != COMMAND_MILITARY_PURCHASE &&
                                     cmd.opcode != COMMAND_MILITARY_PURCHASE_ACK &&
                                     cmd.opcode != COMMAND_TREASURY_SPONSORED_BUILD &&
@@ -703,6 +704,9 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
         if (family_reward && !family_ledger_command_preflight(cmd)) {
             return reject_epoch_command(cmd);
         }
+        if (gm_command && !gm_command_preflight_valid(cmd)) {
+            return reject_epoch_command(cmd);
+        }
         return false;
     });
     // Population adjustments must be visible to building plan / recovery. The
@@ -712,7 +716,8 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
         std::vector<Command> remaining;
         remaining.reserve(_epoch_commands.size());
         for (const Command &cmd : _epoch_commands) {
-            if (cmd.opcode != COMMAND_ADD_POPULATION) {
+            if (cmd.opcode != COMMAND_ADD_POPULATION &&
+                cmd.opcode != COMMAND_GM_SET_CELL_POPULATION) {
                 remaining.push_back(cmd);
                 continue;
             }

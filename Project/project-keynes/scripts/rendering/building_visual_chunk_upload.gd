@@ -77,8 +77,13 @@ static func _update_macro_cell(layer: BuildingVisualLayer, cell: int, row: Dicti
 	if tier >= 1 and tier <= 7:
 		density = maxf(density, float(tier) / 8.0)
 	var era := clampi(int(row.get("observed_era_index", -1)), 0, 10)
-	layer._macro_image.set_pixel(x, y, Color(density, float(dominant) / 255.0,
-		float(era) / 255.0, 1.0))
+	var reg := clampi(layer._topology.region_style_for_cell(cell), 0, 15) if layer._topology != null else 0
+	var walled := 1 if (era >= 2 and era <= 6 and (tier >= 4 or (tier == 255 and density >= 0.45))) else 0
+	var coastal := 1 if (layer._topology != null and layer._topology.is_coastal_cell(cell)) else 0
+	var g_byte := (dominant & 0x0F) | ((reg & 0x0F) << 4)
+	var b_byte := (era & 0x0F) | (walled << 4) | (coastal << 5)
+	layer._macro_image.set_pixel(x, y, Color(density, float(g_byte) / 255.0,
+		float(b_byte) / 255.0, 1.0))
 
 
 ## Residency is chosen natively from per-chunk bounds of non-empty chunks, so a

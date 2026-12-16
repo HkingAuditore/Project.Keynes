@@ -1,19 +1,17 @@
 extends SceneTree
 
-## 云影场回归探针：把 CloudShadowField 单独渲染到离屏视口（恒定天气 = 只看云形），
-## 统计三件事，用来守住 2026-11-18 那次修复：
+## 云影场回归探针：在恒定天气下驱动零 RT 原生 CloudShadowField（NativeCloudShadowField），
+## 统计三件事，并验证直射（cloud_shadow.gdshaderinc）与整屏合成（cloud_shadow_composite.gdshader）路径：
 ##
-##   1. ==1.0 的 texel 比例 —— 云心"铁板"程度。修好前 5.8~7.8%，现在 <0.1%。
-##   2. 东西 wrap 的两列梯度 vs 全图中位数 —— 接缝。修好前是 4.6 倍、列均值有
-##      0.034 的阶梯（成因：噪声倍频不是整数，wrap 处采样相位跳 0.35 个纹理周期）；
-##      现在两列梯度落在中位数附近，列均值平滑。
-##   3. 场视口 GPU 时间（30 帧预热 + 120 帧采样）。
+##   1. ==1.0 的 texel 比例 —— 云心"铁板"程度。
+##   2. 东西 wrap 接缝与相邻列梯度 —— 周期连续性。
+##   3. 原生平流步进耗时（30 步预热 + 120 步采样）。
 ##
-## 必须用图形渲染跑（headless 是 dummy 渲染器，读回全 0）：
+## 必须用图形渲染跑（direct/composite shader 读回在 headless dummy 渲染器下全 0）：
 ##   godot --path Project/project-keynes --rendering-driver opengl3 \
 ##     --resolution 320x200 --script res://tools/probe_cloud_shadow_field.gd
 ##
-## 环境变量（排查用）：PK_FOLD_SHIFT / PK_NO_WRAP / PK_TILE_REPEAT
+## 环境变量（排查用）：PK_NO_WRAP / PK_TILE_REPEAT
 
 const OUT_DIR := "res://tmp/cloud_tex_dump"
 const MAP_W := 80
@@ -30,17 +28,34 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 
 	var world := WorldData.new()
-	var period := HexUtils.wrap_period_x(MAP_W, HEX_SIZE)
+	var no_wrap := OS.has_environment("PK_NO_WRAP")
+	var period := 0.0 if no_wrap else HexUtils.wrap_period_x(MAP_W, HEX_SIZE)
 	var bounds: Rect2 = DCSurfaceBaker.compute_world_bounds(MAP_W, MAP_H, HEX_SIZE)
 	world.world_bounds = bounds
 	world.wrap_period_x = period
-	world.lut_dims = Vector2i(8, 8)
+	world.lut_dims = Vector2i(MAP_W, MAP_H)
 	world.enum_atlas_tex = _flat_tex(32, 32, Color(0, 0, 0, 1))
-	world.weather_lut_tex = _flat_tex(8, 8, Color(0.0, 0.0, 0.92, 0.0))
+	world.weather_lut_tex = _flat_tex(MAP_W, MAP_H, Color(0.0, 0.0, 0.92, 0.0))
 	world.weather_lut_prev_tex = world.weather_lut_tex
 	world.weather_lut_update_usec = 1234
 
 	var map := MapData.new(MAP_W, MAP_H)
+	for row in range(MAP_H):
+		for col in range(MAP_W):
+			var cube := HexUtils.offset_to_cube(col, row)
+			map.set_cell(HexCell.new(cube.x, cube.y))
+	map._build_indices()
+	var cell_count := MAP_W * MAP_H
+	map.wind_x_arr = PackedFloat32Array()
+	map.wind_y_arr = PackedFloat32Array()
+	map.wind_speed_arr = PackedFloat32Array()
+	map.wind_x_arr.resize(cell_count)
+	map.wind_y_arr.resize(cell_count)
+	map.wind_speed_arr.resize(cell_count)
+	map.wind_x_arr.fill(1.0)
+	map.wind_y_arr.fill(0.0)
+	map.wind_speed_arr.fill(4.0)
+
 	var field := CloudShadowField.new()
 	root.add_child(field)
 	field.wind_lut_changed.connect(func(_a, _b, _c): pass)
@@ -49,23 +64,16 @@ func _run() -> void:
 	if OS.has_environment("PK_TILE_REPEAT"):
 		MaterialSyncHub.push_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat",
 			float(OS.get_environment("PK_TILE_REPEAT")))
-	# 把 fold 挪到别的经度：若接缝跟着 fold 走，说明是 wrap 的伪影；若消失，
-	# 说明原来那一列强梯度只是这块噪声在这一经度上本来就很陡。
-	var shift := float(OS.get_environment("PK_FOLD_SHIFT")) if OS.has_environment("PK_FOLD_SHIFT") else 0.0
-	if shift > 0.0:
-		field._field_material.set_shader_parameter("wrap_origin_x", shift)
-	if OS.has_environment("PK_NO_WRAP"):
-		field._field_material.set_shader_parameter("wrap_period_x", 0.0)
+	if no_wrap:
 		print("[probe] wrap disabled")
-	print("[probe] fold_shift=%.1f" % shift)
-	field.set_world_time(0.0)
 	for i in range(6):
+		field.set_world_time(float(i) * 0.05)
 		await process_frame
 		await RenderingServer.frame_post_draw
 
-	print("[probe] has_weather=%s mode=%d viewport=%s" % [
-		field.has_weather_source(), field._viewport.render_target_update_mode,
-		field._viewport.size])
+	print("[probe] has_weather=%s native=%s field=%s steps=%d" % [
+		field.has_weather_source(), field._native_configured,
+		field.get_quality_resolution(), field.get_step_count()])
 	var size := field.get_quality_resolution()
 	print("[probe] period=%.2f bounds=%s field=%s" % [period, bounds, size])
 	var image: Image = field.get_field_texture().get_image()
@@ -75,7 +83,7 @@ func _run() -> void:
 		return
 	image.save_png(OUT_DIR + "/field_uniform_weather.png")
 	_stats(image, "uniform")
-	print("[probe] gpu_ms=%s" % (await _gpu_ms(field)))
+	print("[probe] cpu_step_ms=%s" % _step_ms(field))
 	var direct_ok := await _check_include(image)
 	var composite_ok := await _check_composite(image)
 	print("[probe] png -> %s/field_uniform_weather.png" % OUT_DIR)
@@ -119,24 +127,20 @@ void fragment() {
 
 
 
-## composite 变体只在非 direct 路径（LOW / 移动 / Web）出现，其它测试都不编它。
-## 这里把它真的画一遍：编译失败会打印 shader 错误，读回值也会明显偏白。
-## 场视口的 GPU 时间：预热 30 帧再采 120 帧，取平均/p95（与 2026-11-09 那份
-## 分档验证用同一套 RenderingServer 计时接口）。
-func _gpu_ms(field) -> String:
-	var viewport: SubViewport = field._viewport
-	var rid := viewport.get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(rid, true)
+## 原生零 RT 云影场单步耗时：预热 30 步再采 120 步，取平均/p95/最大（ms）。
+func _step_ms(field: CloudShadowField) -> String:
+	var t := field._world_time
 	for i in range(30):
-		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-		await process_frame
-		await RenderingServer.frame_post_draw
+		t += 0.016
+		field.set_world_time(t)
+		field._step_field_now(0.016, 0.016)
 	var samples := PackedFloat32Array()
 	for i in range(120):
-		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-		await process_frame
-		await RenderingServer.frame_post_draw
-		samples.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+		t += 0.016
+		field.set_world_time(t)
+		var t0 := Time.get_ticks_usec()
+		field._step_field_now(0.016, 0.016)
+		samples.append(float(Time.get_ticks_usec() - t0) / 1000.0)
 	samples.sort()
 	var total := 0.0
 	for v in samples:
@@ -199,6 +203,7 @@ func _stats(image: Image, tag: String) -> void:
 	var w := image.get_width()
 	var h := image.get_height()
 	var data := image.get_data()
+	var stride := maxi(data.size() / maxi(w * h, 1), 1)
 	var counts := PackedInt32Array()
 	counts.resize(16)
 	var sum := 0.0
@@ -208,15 +213,15 @@ func _stats(image: Image, tag: String) -> void:
 	var row_step_sum := 0.0
 	for y in range(h):
 		for x in range(w):
-			var v := float(data[(y * w + x) * 4]) / 255.0
+			var v := float(data[(y * w + x) * stride]) / 255.0
 			sum += v
 			counts[mini(int(v * 16.0), 15)] += 1
 			if x + 1 < w:
-				var dx := absf(float(data[(y * w + x + 1) * 4]) / 255.0 - v)
+				var dx := absf(float(data[(y * w + x + 1) * stride]) / 255.0 - v)
 				col_step_sum += dx
 				max_col_step = maxf(max_col_step, dx)
 			if y + 1 < h:
-				var dy := absf(float(data[((y + 1) * w + x) * 4]) / 255.0 - v)
+				var dy := absf(float(data[((y + 1) * w + x) * stride]) / 255.0 - v)
 				row_step_sum += dy
 				max_row_step = maxf(max_row_step, dy)
 	var n := float(w * h)
@@ -241,8 +246,8 @@ func _stats(image: Image, tag: String) -> void:
 	var wrap_dx := 0.0
 	var wrap_dy := 0.0
 	for y in range(h):
-		wrap_dx += absf(float(data[(y * w + 0) * 4]) - float(data[(y * w + w - 1) * 4])) / 255.0
+		wrap_dx += absf(float(data[(y * w + 0) * stride]) - float(data[(y * w + w - 1) * stride])) / 255.0
 	for x in range(w):
-		wrap_dy += absf(float(data[((h - 1) * w + x) * 4]) - float(data[(0 * w + x) * 4])) / 255.0
+		wrap_dy += absf(float(data[((h - 1) * w + x) * stride]) - float(data[(0 * w + x) * stride])) / 255.0
 	print("[probe] %s wrap_dx=%.4f wrap_dy=%.4f" % [
 		tag, wrap_dx / float(h), wrap_dy / float(w)])

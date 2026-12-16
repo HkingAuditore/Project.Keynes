@@ -104,6 +104,9 @@ func _add_option(node_name: String, title: String, labels: Array, values: Array)
 	var option := UIControlParts.option_button()
 	option.name = node_name
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	option.fit_to_longest_item = false
+	option.clip_text = true
+	option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for index in range(values.size()):
 		option.add_item(labels[index])
 		option.set_item_metadata(index, values[index])

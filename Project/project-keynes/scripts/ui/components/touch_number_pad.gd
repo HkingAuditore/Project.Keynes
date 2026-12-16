@@ -92,10 +92,26 @@ func open(config: Dictionary) -> void:
 func _fit_viewport() -> void:
 	if _paper == null or _scroll == null:
 		return
-	var host_size := size if size.x > 1.0 and size.y > 1.0 else get_viewport_rect().size
-	var max_w := maxf(300.0, minf(520.0, host_size.x - 24.0))
+	var host_size := size if size.x > 1.0 and size.y > 1.0 else ViewportProfile.safe_size_for(self)
+	var tight := host_size.x < 420.0
+	var pad_margin := _paper.get_node_or_null("Margin") as MarginContainer
+	var h_margin := 10 if tight else 18
+	if pad_margin != null:
+		pad_margin.add_theme_constant_override("margin_left", h_margin)
+		pad_margin.add_theme_constant_override("margin_right", h_margin)
+	var sep := 5 if tight else 8
+	for box_path in ["Column/Steps", "Column/Body", "Column/Body/Digits/Bottom"]:
+		var box := _scroll.get_node_or_null(box_path) as BoxContainer
+		if box != null:
+			box.add_theme_constant_override("separation", sep)
+	var grid := _scroll.get_node_or_null("Column/Body/Digits/Grid") as GridContainer
+	if grid != null:
+		grid.add_theme_constant_override("h_separation", sep)
+		grid.add_theme_constant_override("v_separation", sep)
+	var max_w := clampf(host_size.x - 16.0, minf(260.0, host_size.x - 12.0), 520.0)
 	var max_h := maxf(240.0, host_size.y - 24.0)
-	_scroll.custom_minimum_size = Vector2(minf(476.0, max_w - 36.0), minf(520.0, max_h - 28.0))
+	var chrome := float(h_margin * 2) + 20.0
+	_scroll.custom_minimum_size = Vector2(maxf(200.0, minf(464.0, max_w - chrome)), minf(520.0, max_h - 48.0))
 
 
 ## 宿主切换口径之后回读：量纲变了，值会归零、单位会换（% ↔ 金币）。

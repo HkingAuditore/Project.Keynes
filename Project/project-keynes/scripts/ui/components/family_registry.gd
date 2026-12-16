@@ -99,9 +99,10 @@ func _ready() -> void:
 
 func make_row(index: int) -> Dictionary:
 	var sheet := Row.instantiate() as PanelContainer
+	sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sheet.add_theme_stylebox_override("panel", $Book.slips[index % 2])
 	entries.add_child(sheet)
-	var line := sheet.get_node("Line") as HBoxContainer
+	var line := sheet.get_node("Line") as Container
 	var seal := line.get_node("Seal") as Control
 	seal.custom_minimum_size = Vector2(60, 46)
 	var title := label(line.get_node("Identity/Title"), "", 170, INK, 17)
@@ -124,7 +125,7 @@ func make_row(index: int) -> Dictionary:
 		btn.pressed.connect(choose.bind(index, key))
 		buttons[key] = btn
 	$Book.bind_row(line)
-	return {"sheet":sheet, "title":title, "place":place, "seal":seal, "abilities":abilities, "progress":progress, "buttons":buttons}
+	return {"sheet":sheet, "line":line, "title":title, "place":place, "seal":seal, "abilities":abilities, "progress":progress, "buttons":buttons}
 
 func choose(index: int, kind: String) -> void:
 	var position_in_list := page * PAGE + index
@@ -167,9 +168,33 @@ func reset_world() -> void:
 	history.text = ""
 	history.tooltip_text = ""
 
+func _apply_responsive_metrics(narrow: bool) -> void:
+	$Book.apply_compact(narrow)
+	var id_w := 132.0 if narrow else 170.0
+	var rules_w := 160.0 if narrow else 260.0
+	var seal_sz := Vector2(48, 40) if narrow else Vector2(60, 46)
+	var pin_w := 74.0 if narrow else 82.0
+	var btn_w := 54.0 if narrow else 62.0
+	for c in controls:
+		(c.seal as Control).custom_minimum_size = seal_sz
+		(c.title as Control).custom_minimum_size.x = id_w
+		(c.place as Control).custom_minimum_size.x = id_w
+		(c.abilities as Control).custom_minimum_size.x = rules_w
+		(c.progress as Control).custom_minimum_size.x = rules_w
+		for key in c.buttons:
+			(c.buttons[key] as Control).custom_minimum_size.x = pin_w if key == "钉选" else btn_w
+
+
 func show_book() -> void:
-	var screen := get_parent().get_viewport().get_visible_rect().size
-	popup_centered_clamped(Vector2i(minf(1180, screen.x - 42), minf(820, screen.y - 60)), 0.96)
+	var screen := ViewportProfile.safe_size_for(self)
+	if screen.x <= 1.0 or screen.y <= 1.0:
+		screen = get_parent().get_viewport().get_visible_rect().size
+	var narrow := ViewportProfile.is_portrait_size(screen) or screen.x < 920.0
+	_apply_responsive_metrics(narrow)
+	var pad_x := 16.0 if narrow else 42.0
+	var pad_y := 24.0 if narrow else 60.0
+	popup_centered_clamped(Vector2i(int(minf(1180.0, maxf(280.0, screen.x - pad_x))),
+		int(minf(820.0, maxf(320.0, screen.y - pad_y)))), 0.96)
 	$Book.turn_page(1)
 	query.call_deferred("grab_focus")
 

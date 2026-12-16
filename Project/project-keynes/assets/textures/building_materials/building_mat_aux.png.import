@@ -1,0 +1,30 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://b6nxmdkfv6cus"
+path.s3tc="res://.godot/imported/building_mat_aux.png-e1706baf99316d4d51d480bf5201929b.s3tc.ctexarray"
+path.etc2="res://.godot/imported/building_mat_aux.png-e1706baf99316d4d51d480bf5201929b.etc2.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/textures/building_materials/building_mat_aux.png"
+dest_files=["res://.godot/imported/building_mat_aux.png-e1706baf99316d4d51d480bf5201929b.s3tc.ctexarray", "res://.godot/imported/building_mat_aux.png-e1706baf99316d4d51d480bf5201929b.etc2.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.88
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=4
+slices/vertical=4
