@@ -181,7 +181,8 @@
                                   int64_t moved_population,
                                   uint64_t preferred_family_handle,
                                   bool preferred_family_strict,
-                                  bool *will_drain_out = nullptr);
+                                  bool *will_drain_out = nullptr,
+                                  int32_t target_profession = -1);
     bool apply_start_family_expedition(const Command &cmd, std::string &error,
         const uint8_t *visible = nullptr, int32_t visible_count = 0, uint64_t kit_identity = 0);
     bool apply_cancel_family_expedition(const Command &cmd,
@@ -228,7 +229,9 @@
                                             const ColonizationKitPlan &kit,
                                             std::string &error);
     bool advance_preparing_family_expedition(int32_t expedition, int64_t day,
-                                             std::string &error);
+                                             std::string &error,
+                                             bool yield_after_completion = false,
+                                             bool *out_yielded = nullptr);
     bool family_expedition_settle_inflight(uint64_t expedition_handle) const;
     void recover_lost_family_settlement_commands();
     bool stage_allows_in_epoch_family_settlement() const;

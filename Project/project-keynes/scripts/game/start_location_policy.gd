@@ -15,8 +15,8 @@ const VisionSolverScript = preload("res://scripts/geography/vision_solver.gd")
 const COUNTRY_NAME_PACK_PATH := "res://data/country/default_country_names.tres"
 const UNREACHABLE_DISTANCE := 0x3fffffff
 const COUNTRY_DISTANCE_MAP_RATIO := 0.15
-const MIN_COUNTRY_DISTANCE := 4
-const MAX_COUNTRY_DISTANCE := 12
+const MIN_COUNTRY_DISTANCE := 2
+const MAX_COUNTRY_DISTANCE := 8
 const STARTER_POPULATION := StartRoutes.STARTER_POPULATION
 ## 玩家落点门槛：所在大陆的陆地格数下限（水格 landmass_id == 0，不计数）。
 ## 取 4 而不是 2：LM2（3 格）、LM7（2 格）也要退出玩家候选（gate_10 §2）。
@@ -79,7 +79,7 @@ static func select_and_prepare(map: MapData, world: WorldData, seed: int, foreig
 			"没有找到能以真实本地资源和可见地理信号闭合生存核心开局的出生地。")
 	var top_count := maxi(1, candidates.size() / 4)
 	var cell_idx := int(chosen.cell)
-	var minimum_distance := minimum_country_distance(map.width, map.height)
+	var minimum_distance := minimum_country_distance(map.width, map.height, foreign_count)
 	var nearest_start := PackedInt32Array()
 	nearest_start.resize(map.cell_count())
 	nearest_start.fill(UNREACHABLE_DISTANCE)
@@ -92,25 +92,33 @@ static func select_and_prepare(map: MapData, world: WorldData, seed: int, foreig
 		if int(candidate.cell) != cell_idx:
 			remaining.append(candidate)
 	for _foreign_index in range(foreign_count):
-		var ordered: Array[Dictionary] = []
-		for candidate in remaining:
-			var candidate_distance := int(nearest_start[int(candidate.cell)])
-			if candidate_distance < minimum_distance:
-				continue
-			ordered.append(candidate)
-		ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return _foreign_candidate_better(
-				a, int(nearest_start[int(a.cell)]),
-				b, int(nearest_start[int(b.cell)])))
 		var best: Dictionary = {}
 		var best_distance := -1
-		for candidate in ordered:
-			if not _close_candidate_route(map, world, neighbors, starter_catalog,
-					candidate):
-				continue
-			best = candidate
-			best_distance = int(nearest_start[int(candidate.cell)])
-			break
+		var attempt_distance := minimum_distance
+		while attempt_distance >= MIN_COUNTRY_DISTANCE and best.is_empty():
+			var preferred_distance := attempt_distance + 2
+			var ordered: Array[Dictionary] = []
+			for candidate in remaining:
+				var candidate_distance := int(nearest_start[int(candidate.cell)])
+				if candidate_distance < attempt_distance:
+					continue
+				ordered.append(candidate)
+			ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				return _foreign_candidate_better(
+					a, int(nearest_start[int(a.cell)]),
+					b, int(nearest_start[int(b.cell)]),
+					preferred_distance))
+			for candidate in ordered:
+				if not _close_candidate_route(map, world, neighbors, starter_catalog,
+						candidate):
+					continue
+				best = candidate
+				best_distance = int(nearest_start[int(candidate.cell)])
+				break
+			if best.is_empty():
+				attempt_distance -= 1
+		if attempt_distance < minimum_distance and not best.is_empty():
+			minimum_distance = attempt_distance
 		if best.is_empty():
 			return {
 				"ok": false,
@@ -194,11 +202,19 @@ static func select_and_prepare(map: MapData, world: WorldData, seed: int, foreig
 	}
 
 
-static func minimum_country_distance(map_width: int, map_height: int) -> int:
-	return clampi(
+static func minimum_country_distance(map_width: int, map_height: int,
+		foreign_count: int = 0) -> int:
+	var base_distance := clampi(
 		int(round(float(mini(map_width, map_height)) * COUNTRY_DISTANCE_MAP_RATIO)),
 		MIN_COUNTRY_DISTANCE,
 		MAX_COUNTRY_DISTANCE)
+	if foreign_count <= 0:
+		return base_distance
+	var approx_land := maxf(16.0, float(map_width * map_height) * 0.40)
+	var area_per_country := approx_land / float(foreign_count + 1)
+	var density_distance := int(floor(sqrt(area_per_country / 3.0)))
+	return clampi(mini(base_distance, density_distance),
+		MIN_COUNTRY_DISTANCE, MAX_COUNTRY_DISTANCE)
 
 
 ## Read-only route evaluation shared by the new-game solver, explain UI and
@@ -228,9 +244,12 @@ static func _signals_for_visible_cells(map: MapData, visible: PackedByteArray,
 
 
 static func _foreign_candidate_better(candidate: Dictionary, distance: int,
-		current: Dictionary, current_distance: int) -> bool:
-	if distance != current_distance:
-		return distance > current_distance
+		current: Dictionary, current_distance: int,
+		preferred_distance: int = UNREACHABLE_DISTANCE) -> bool:
+	var eff_distance := mini(distance, preferred_distance)
+	var eff_current_distance := mini(current_distance, preferred_distance)
+	if eff_distance != eff_current_distance:
+		return eff_distance > eff_current_distance
 	if int(candidate.closure_missing_count) != int(current.closure_missing_count):
 		return int(candidate.closure_missing_count) < int(current.closure_missing_count)
 	if bool(candidate.natural_precious) != bool(current.natural_precious):
@@ -269,8 +288,8 @@ static func _relax_minimum_distances(map: MapData, neighbors: PackedInt32Array,
 			tail += 1
 
 
-## 玩家出生格必须是真燧石格。这里必须用 _raw_reserve：_starter_resource_overlay
-## 会把燧石补到 MINIMUM_RESERVES["flint"] = 120000，改用 _reserve 判定会恒真。
+## 玩家出生格必须是真石料格。这里必须用 _raw_reserve：_starter_resource_overlay
+## 会把石料补到 MINIMUM_RESERVES["stone"]，改用 _reserve 判定会恒真。
 static func _has_real_flint(map: MapData, cell_idx: int) -> bool:
 	return _raw_reserve(map, "stone", cell_idx) > 0.0
 
@@ -345,10 +364,21 @@ static func _apply_start_resource_topups(map: MapData,
 				_write_reserve(map, String(resource_id), cell_idx, target)
 				topups[String(resource_id)] = target - current
 				missing.append(String(resource_id))
+		var caps := {}
+		for resource_id in Profile.CAPITAL_MAX_RESERVES:
+			var cap := float(Profile.CAPITAL_MAX_RESERVES[resource_id])
+			if cap <= 0.0:
+				continue
+			var current := _raw_reserve(map, String(resource_id), cell_idx)
+			if current > cap + 0.0001:
+				_write_reserve(map, String(resource_id), cell_idx, cap)
+				caps[String(resource_id)] = current - cap
 		start.erase("reserve_overlay")
 		if not topups.is_empty():
 			start["resource_topups"] = topups
 			start["missing_resource_ids"] = missing
+		if not caps.is_empty():
+			start["resource_caps"] = caps
 
 
 static func _write_reserve(map: MapData, resource_id: String, cell_idx: int,
@@ -523,7 +553,7 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 			"没有找到能以真实本地资源和可见地理信号闭合生存核心开局的出生地。")
 	var top_count := maxi(1, candidates.size() / 4)
 	var cell_idx := int(chosen.cell)
-	var minimum_distance := minimum_country_distance(map.width, map.height)
+	var minimum_distance := minimum_country_distance(map.width, map.height, foreign_count)
 	var nearest_start := PackedInt32Array()
 	nearest_start.resize(map.cell_count())
 	nearest_start.fill(UNREACHABLE_DISTANCE)
@@ -546,35 +576,43 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 			if frame_gate != null and frame_gate.canceled:
 				return _error("loading_canceled", "生成已取消。")
 			slice_start = Time.get_ticks_usec()
-		var ordered: Array[Dictionary] = []
-		for candidate in remaining:
-			if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
-				await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
-				if frame_gate != null and frame_gate.canceled:
-					return _error("loading_canceled", "生成已取消。")
-				slice_start = Time.get_ticks_usec()
-			var candidate_distance := int(nearest_start[int(candidate.cell)])
-			if candidate_distance < minimum_distance:
-				continue
-			ordered.append(candidate)
-		ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return _foreign_candidate_better(
-				a, int(nearest_start[int(a.cell)]),
-				b, int(nearest_start[int(b.cell)])))
 		var best: Dictionary = {}
 		var best_distance := -1
-		for candidate in ordered:
-			if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
-				await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
-				if frame_gate != null and frame_gate.canceled:
-					return _error("loading_canceled", "生成已取消。")
-				slice_start = Time.get_ticks_usec()
-			if not _close_candidate_route(map, world, neighbors, starter_catalog,
-					candidate):
-				continue
-			best = candidate
-			best_distance = int(nearest_start[int(candidate.cell)])
-			break
+		var attempt_distance := minimum_distance
+		while attempt_distance >= MIN_COUNTRY_DISTANCE and best.is_empty():
+			var preferred_distance := attempt_distance + 2
+			var ordered: Array[Dictionary] = []
+			for candidate in remaining:
+				if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
+					await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
+					if frame_gate != null and frame_gate.canceled:
+						return _error("loading_canceled", "生成已取消。")
+					slice_start = Time.get_ticks_usec()
+				var candidate_distance := int(nearest_start[int(candidate.cell)])
+				if candidate_distance < attempt_distance:
+					continue
+				ordered.append(candidate)
+			ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				return _foreign_candidate_better(
+					a, int(nearest_start[int(a.cell)]),
+					b, int(nearest_start[int(b.cell)]),
+					preferred_distance))
+			for candidate in ordered:
+				if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:
+					await (frame_gate.next_frame() if frame_gate != null else tree.process_frame)
+					if frame_gate != null and frame_gate.canceled:
+						return _error("loading_canceled", "生成已取消。")
+					slice_start = Time.get_ticks_usec()
+				if not _close_candidate_route(map, world, neighbors, starter_catalog,
+						candidate):
+					continue
+				best = candidate
+				best_distance = int(nearest_start[int(candidate.cell)])
+				break
+			if best.is_empty():
+				attempt_distance -= 1
+		if attempt_distance < minimum_distance and not best.is_empty():
+			minimum_distance = attempt_distance
 		if best.is_empty():
 			return {
 				"ok": false,

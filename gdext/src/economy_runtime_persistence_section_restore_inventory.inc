@@ -258,7 +258,9 @@
                cmd.i32_1 >= 0 && cmd.i32_1 < static_cast<int32_t>(
                    _building_types.size()) && cmd.i64_0 > 0 &&
                (!cmd.civil_demolition() || (_building_types[cmd.i32_1].kind != 3 &&
-                   cmd.i64_0 <= static_cast<int64_t>(_signatures.size()))) &&
+                   cmd.civil_demolition_owner_signature() >= 0 &&
+                   cmd.civil_demolition_owner_signature() < static_cast<int32_t>(_signatures.size()) &&
+                   valid_construction_count(cmd.civil_demolition_count()))) &&
                cmd.treasury_construction_policy_valid())
             : canal_build
             ? (_country_runtime != nullptr && country_reads().valid_handle(

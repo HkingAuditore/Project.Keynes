@@ -16,9 +16,11 @@ namespace {
 constexpr int64_t kMobQ16 = 65536;
 // 0.50: below this a profession starts accumulating organization.
 constexpr int64_t kMobThetaLowQ16 = 32768;
-// Stage gates on organization, then on combined power.
-constexpr int64_t kMobStageGate[5] = {0, 19661, 39322, 58983, kMobQ16 - 1};
-constexpr int64_t kMobTierGate[5] = {0, 16384, 29491, 40632, 52429};
+// 0.15: at or below this EMA satisfaction, grievance saturates at 100%.
+constexpr int64_t kMobThetaCriticalQ16 = 9830;
+// Stage gates on organization (0 / 30% / 45% / 62% / 78%), then on combined power.
+constexpr int64_t kMobStageGate[5] = {0, 19661, 29491, 40632, 51118};
+constexpr int64_t kMobTierGate[5] = {0, 16384, 24904, 35389, 45875};
 constexpr int64_t kMobBaseHazardQ16 = 6554;      // 10% per epoch at full severity
 constexpr int64_t kMobMaxHazardQ16 = 3277;       // 5% cap
 constexpr int64_t kMobTauUpDays = 180;
@@ -211,8 +213,14 @@ void NativeEconomyRuntime::advance_cell_mobilization(
             std::clamp<int64_t>(other_satisfaction, 0, kMobQ16 - 1));
 
         int64_t grievance = 0;
-        if (ema < kMobThetaLowQ16)
-            grievance = (kMobThetaLowQ16 - ema) * kMobQ16 / kMobThetaLowQ16;
+        if (ema < kMobThetaLowQ16) {
+            if (ema <= kMobThetaCriticalQ16) {
+                grievance = kMobQ16;
+            } else {
+                grievance = (kMobThetaLowQ16 - ema) * kMobQ16 /
+                    (kMobThetaLowQ16 - kMobThetaCriticalQ16);
+            }
+        }
         const int64_t floor = profession >= static_cast<int32_t>(
                 _profession_mobilization_floor_q16.size())
             ? 3277
@@ -220,7 +228,7 @@ void NativeEconomyRuntime::advance_cell_mobilization(
         const int64_t influence = std::min<int64_t>(kMobQ16, share * 4);
         int64_t capacity = floor +
             (kMobQ16 - floor) * grievance / kMobQ16 *
-                (39322 + 26214 * influence / kMobQ16) / kMobQ16;
+                (49152 + 22938 * influence / kMobQ16) / kMobQ16;
         capacity += row.trauma_q16 / 2;
         capacity = mob_clamp_q16(capacity);
 

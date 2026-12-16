@@ -26,6 +26,8 @@ static func _preparing_missing_text(controller, handle: int, state: int, snapsho
 			clampi(required - missing, 0, required) * 100 / required,
 			_stock_percent(bridge_required, bridge_missing),
 			_stock_percent(material_required, material_missing)])
+	var procurement_blocked := bool(snap.get("kit_procurement_blocked_by_peer", false))
+	var procurement_pending := bool(snap.get("kit_procurement_pending", false))
 	var blocker := String(snap.get("kit_blocker", ""))
 	match blocker:
 		"UNBUILDABLE":
@@ -37,9 +39,19 @@ static func _preparing_missing_text(controller, handle: int, state: int, snapsho
 		"READY":
 			lines.append("开工包已齐套，等待出发")
 		"BRIDGE":
-			lines.append("仍缺旅途补给（食品、衣物或必需工具），等源地备货")
+			if procurement_blocked:
+				lines.append("仍缺旅途补给，排队采购中")
+			elif procurement_pending:
+				lines.append("仍缺旅途补给，国库采购中")
+			else:
+				lines.append("仍缺旅途补给（食品、衣物或必需工具），等源地备货")
 		"MATERIALS":
-			lines.append("仍缺开工建材，等源地产出")
+			if procurement_blocked:
+				lines.append("仍缺开工建材，排队采购中")
+			elif procurement_pending:
+				lines.append("仍缺开工建材，国库采购中")
+			else:
+				lines.append("仍缺开工建材，等源地产出")
 		"INCOMPLETE":
 			lines.append("开工包未齐")
 	var procurement := _procurement_status_text(controller, snap)

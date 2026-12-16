@@ -11,7 +11,8 @@ bool decide_local_muster(MilitaryCore &core, const MilitaryWorldDigest &d, const
         if (group.country == handle && !group.closing && !group.is_template) return false;
     for (const auto &cmd : core._pending)
         if (cmd.country == handle && cmd.op == MCMD_CORPS_CREATE) return false;
-    const auto cap = mul_div(s.owned_pop[slot], fighting ? kPopCapWarBp : kPopCapPeaceBp, 10000);
+    const auto raw_cap = mul_div(s.owned_pop[slot], fighting ? kPopCapWarBp : kPopCapPeaceBp, 10000);
+    const auto cap = s.owned_pop[slot] >= 40 ? std::max<int64_t>(raw_cap, 3) : raw_cap;
     const auto heads = std::min({budget / cost, cap, core.local_muster_capacity(d, slot)});
     if (heads < 2) return false;
     MilitaryCommand cmd;

@@ -67,7 +67,8 @@ enum CountryAiModule : uint8_t {
     COUNTRY_AI_MODULE_TAX = 2,
     COUNTRY_AI_MODULE_COLONIZE = 3,
     COUNTRY_AI_MODULE_FAMILY = 4,
-    COUNTRY_AI_MODULE_COUNT = 5,
+    COUNTRY_AI_MODULE_CONSTRUCTION = 5,
+    COUNTRY_AI_MODULE_COUNT = 6,
 };
 
 enum CountryAiOutcome : uint8_t {
@@ -179,6 +180,15 @@ struct CountryAiCatalog {
     int32_t subsidy_food_rate_bp = -3000;          // 0 disables
     int32_t subsidy_on_hungry_share_q16 = 3932;    // 0.06
     int32_t subsidy_off_hungry_share_q16 = 1311;   // 0.02
+    // Treasury-sponsored civil construction (used when regime grants
+    // CAP_TREASURY_CONSTRUCTION and blocks private investment, e.g. early_clan).
+    int32_t treasury_build_days = 30;
+    int32_t treasury_build_max_per_eval = 1;
+    int32_t treasury_build_min_reserve_days = 90;
+    int32_t treasury_build_budget_share_bp = 4000;
+    // AI production output multiplier in Q16 (65536 = 1.0x). Applied only to
+    // AI-controlled countries in Economy; player-excluded handles keep 1.0x.
+    int32_t production_output_factor_q16 = COUNTRY_AI_Q16;
     std::array<CountryAiAgendaDef, COUNTRY_AI_AGENDA_COUNT> agendas{};
     std::vector<CountryAiPersonality> personalities;
     uint64_t catalog_hash = 0;
@@ -238,6 +248,7 @@ struct CountryAiCommand {
     int32_t tax_mode = 0;
     int64_t value = 0;
     int32_t tax_item = -1;
+    std::string stable_id;
 };
 
 // Research budget as an Economy procurement policy: the whole treasury is the
@@ -259,11 +270,21 @@ struct CountryAiColonizationIntent {
     std::vector<int32_t> visible_cells;
 };
 
+struct CountryAiConstructionIntent {
+    int64_t day = -1;
+    uint64_t country_handle = 0;
+    int32_t cell = -1;
+    int32_t type_id = -1;
+    int64_t count = 1;
+    uint64_t sequence = 0;
+};
+
 // Frozen per-country founding preference consumed by Economy FAMILY_COMMIT for
 // AI-owned cells. Weights: realized margin, revenue, founders, hash jitter.
 struct CountryAiFamilyPreferenceRow {
     uint64_t country_handle = 0;
     std::array<int32_t, COUNTRY_AI_FAMILY_PREF_DIM> weights{};
+    int32_t production_output_factor_q16 = COUNTRY_AI_Q16;
 };
 
 struct CountryAiDecision {
@@ -364,6 +385,7 @@ struct CountryAiPlanOutput {
     std::vector<CountryAiCommand> commands;
     std::vector<CountryAiColonizationIntent> colonization;
     std::vector<CountryAiProcurementIntent> procurement;
+    std::vector<CountryAiConstructionIntent> construction;
     std::vector<CountryAiDecision> decisions;
     std::vector<CountryAiRecordRow> records;
     uint32_t countries_thought = 0;

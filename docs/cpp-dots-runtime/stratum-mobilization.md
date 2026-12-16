@@ -57,8 +57,8 @@ struct StratumMobilizationRow {
 
 ```text
 s_ema  += (s − s_ema) × min(1, dt/12)
-grievance = clamp((0.50 − s_ema)/0.50, 0, 1)
-capacity  = floor(p) + (1−floor(p)) × grievance × (0.6 + 0.4×min(1, share/0.25))
+grievance = clamp((0.50 − s_ema)/0.35, 0, 1)   # 满意度 ≤ 15% 时即达满怨 1.0
+capacity  = floor(p) + (1−floor(p)) × grievance × (0.75 + 0.35×min(1, share/0.25))
 capacity += trauma/2（钳 0..1）
 mob      += (capacity − mob) × dt / (capacity≥mob ? 180 : 35)
 ```
@@ -80,8 +80,8 @@ mob      += (capacity − mob) × dt / (capacity≥mob ? 180 : 35)
 
 ```text
 power = mob × (0.55 + 0.45×min(1, share/0.25)) + 0.20 × (1 − local_sat)
-stage_gate = [0, 0.30, 0.60, 0.90, 1.00]
-tier_gate  = [0, 0.25, 0.45, 0.62, 0.80]
+stage_gate = [0, 0.30, 0.45, 0.62, 0.78]
+tier_gate  = [0, 0.25, 0.38, 0.54, 0.70]
 
 stage 0 → 1：mob ≥ 0.30 且冷却结束，按 epoch 掷骰
   p = 0.10 × (mob−gate)/(1−gate) × influence × weight × (0.6+0.4×(1−local_sat)) × dt

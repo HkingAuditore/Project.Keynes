@@ -3,6 +3,7 @@ extends SceneTree
 const WorkspaceScene = preload("res://scenes/ui/ideology_workspace.tscn")
 const CountryViewModelScript = preload("res://scripts/ui/country_view_model.gd")
 const IdeologyCatalogScript = preload("res://scripts/ideology/ideology_catalog.gd")
+const TouchUIScript = preload("res://scripts/ui/touch_ui.gd")
 
 
 class PromotionController extends RefCounted:
@@ -216,6 +217,32 @@ func _check_spirit_promotion(workspace: Control, facade: FakeIdeologyFacade, cat
 	_expect("promotion releases old controls and moves the idea into the spirit slot",
 		not is_instance_valid(promote) and not is_instance_valid(card_button)
 		and state.spirit_slots.get_child(0).occupied_id == 0 and state.ideology_slots.get_child(0).is_empty_slot())
+	# ScrollContainer wrapping IdeologyWorkspace (like PoliticsWorkspace/IdeologyScroll)
+	# must not downgrade CanvasLayer modal controls to MOUSE_FILTER_PASS.
+	var outer_scroll := ScrollContainer.new()
+	outer_scroll.size = Vector2(1200, 800)
+	root.add_child(outer_scroll)
+	workspace.reparent(outer_scroll)
+	TouchUIScript._prepare_scroll_touch(outer_scroll)
+	var promo_layer: Control = workspace.get("_promotion_layer")
+	var promo_veil := promo_layer.get_node("PromotionVeil") as Control
+	_expect("TouchUI scroll preparation stops at CanvasLayer boundary for promotion modal",
+		promo_layer.mouse_filter == Control.MOUSE_FILTER_STOP
+		and promo_veil.mouse_filter == Control.MOUSE_FILTER_STOP
+		and state.promotion_sheet.mouse_filter == Control.MOUSE_FILTER_STOP
+		and state.promotion_cancel.mouse_filter == Control.MOUSE_FILTER_STOP
+		and state.promotion_confirm.mouse_filter == Control.MOUSE_FILTER_STOP)
+	workspace.call("_request_promotion", 0)
+	_expect("promotion modal opens inside outer scroll container", promo_layer.visible)
+	var veil_tap := InputEventScreenTouch.new()
+	veil_tap.position = Vector2(8.0, 8.0)
+	veil_tap.pressed = true
+	promo_veil.gui_input.emit(veil_tap)
+	_expect("tapping promotion veil closes promotion modal", not promo_layer.visible)
+	workspace.call("_request_promotion", 0)
+	workspace.visible = false
+	_expect("hiding workspace closes promotion modal", not promo_layer.visible)
+	workspace.visible = true
 
 
 func _catalog() -> Dictionary:

@@ -8,8 +8,11 @@ extends "res://tests/economy/economy_stratum_save_restore_test.gd"
 ## The native row is seeded through the same public PKEC fixture the save test
 ## uses; nothing here reaches into runtime internals.
 
-const CELL := 0
+const CELL := 1
 const FAILED_REVIEW_DAYS := 10
+const STAGE_2_GATE_Q16 := 29491
+const STAGE_3_GATE_Q16 := 40632
+const STAGE_4_GATE_Q16 := 51118
 const FULL_ORGANIZATION_Q16 := 65535
 const Rebellion = preload("res://scripts/politics/stratum_rebellion_content.gd")
 
@@ -71,27 +74,37 @@ func _organization_builds_gradually(catalog: Dictionary, profile: Dictionary,
 func _organization_gates_match_thresholds(catalog: Dictionary, profile: Dictionary,
 		country: Array[PackedByteArray], original: Array[PackedByteArray],
 		schema: int, profession: int) -> void:
-	# This city has enough mobilization power. Maximum organizing capacity also
-	# exercises the last fixed-point step from just below full organization.
+	# This city has enough mobilization power. Verify the lowered stage 2-4
+	# gates (45% / 62% / 78%) and that nonzero satisfaction (15%) with zero
+	# trauma can still cross the stage-4 gate, as well as the last fixed-point
+	# step to full organization.
 	var cases := [
-		[1, 36045, 1], [1, 39322, 2],
-		[2, 52429, 2], [2, 58983, 3],
-		[3, 64881, 3], [3, FULL_ORGANIZATION_Q16 - 1, 4],
+		[1, 26214, 1, 0, FULL_ORGANIZATION_Q16],
+		[1, STAGE_2_GATE_Q16, 2, 0, FULL_ORGANIZATION_Q16],
+		[2, 36045, 2, 0, FULL_ORGANIZATION_Q16],
+		[2, STAGE_3_GATE_Q16, 3, 0, FULL_ORGANIZATION_Q16],
+		[3, 47186, 3, 0, FULL_ORGANIZATION_Q16],
+		[3, STAGE_4_GATE_Q16, 4, 0, FULL_ORGANIZATION_Q16],
+		[3, STAGE_4_GATE_Q16 - 10, 4, 9830, 0],
+		[3, FULL_ORGANIZATION_Q16 - 1, 4, 0, FULL_ORGANIZATION_Q16],
 	]
 	for scenario in cases:
 		var stage: int = scenario[0]
 		var initial: int = scenario[1]
 		var expected_stage: int = scenario[2]
+		var initial_sat: int = scenario[3]
+		var trauma: int = scenario[4]
 		var ext := _seeded(catalog, profile, country, original, schema, profession,
-			stage, initial, 1, 1, 0, FULL_ORGANIZATION_Q16)
+			stage, initial, 1, 1, initial_sat, trauma)
 		if ext == null:
 			return
 		var report := _run_day(ext, 1)
 		_check("stage %d threshold review commits" % stage, bool(report.get("done", false)))
 		var row := _snapshot(ext)
-		_check("stage %d starting at %d Q16 reaches stage %d" % [stage, initial, expected_stage],
+		_check("stage %d starting at %d Q16 (sat=%d, trauma=%d) reaches stage %d" % [
+			stage, initial, initial_sat, trauma, expected_stage],
 			int(row.get("stage", -1)) == expected_stage)
-		if expected_stage == 4:
+		if initial == FULL_ORGANIZATION_Q16 - 1:
 			_check("natural accumulation can reach full organization",
 				int(row.get("mobilization_q16", -1)) == FULL_ORGANIZATION_Q16)
 
@@ -118,7 +131,7 @@ func _restored_long_interval_returns_to_normal(catalog: Dictionary, profile: Dic
 func _failed_action_does_not_escalate(catalog: Dictionary, profile: Dictionary,
 		country: Array[PackedByteArray], original: Array[PackedByteArray],
 		schema: int, profession: int) -> void:
-	var initial_organization := [19661, 39322, 58983]
+	var initial_organization := [19661, STAGE_2_GATE_Q16, STAGE_3_GATE_Q16]
 	var failed_action_increase := [1311, 1966, 2621]
 	for index in initial_organization.size():
 		var stage := index + 1
@@ -141,7 +154,7 @@ func _failed_action_does_not_escalate(catalog: Dictionary, profile: Dictionary,
 			_check("stage-three failure reaches its scheduled review", bool(report.get("done", false)))
 			row = _snapshot(ext)
 			_check("the failed crackdown cannot carry stage three through the next gate",
-				int(row.get("stage", -1)) == 3 and int(row.get("mobilization_q16", -1)) < FULL_ORGANIZATION_Q16
+				int(row.get("stage", -1)) == 3 and int(row.get("mobilization_q16", -1)) < STAGE_4_GATE_Q16
 				and int(row.get("next_check_day", -1)) == FAILED_REVIEW_DAYS * 2)
 
 

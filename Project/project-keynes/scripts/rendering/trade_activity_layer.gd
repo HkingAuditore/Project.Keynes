@@ -399,6 +399,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			or modes.size() != cells.size() or eras.size() != sources.size() \
 			or intensity.size() != sources.size():
 		return
+	if _host != null:
+		var renderer = _host.get("_renderer") if _host.get("_renderer") != null else _host.get("renderer")
+		if renderer != null and renderer.has_method("update_road_network_trade_snapshot"):
+			renderer.update_road_network_trade_snapshot(snapshot, int(snapshot.get("snapshot_day", -1)))
 	for record in _records.values():
 		if bool(record.active):
 			record.seen = _wall_time

@@ -4253,7 +4253,7 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 	var protected_group: Dictionary = clan.get_building_cell_snapshot(0)
 	_expect("clan retains all three vacant units", protected_group.building_counts_by_type[loom_id] == 3)
 	var handle := int(clan.get_country_cell_summary(0).country_handle)
-	_expect("civil demolition rejects bulk requests", not clan.queue_treasury_sponsored_demolish(
+	_expect("civil demolition rejects invalid batch counts", not clan.queue_treasury_sponsored_demolish(
 		handle, 0, loom_id, 2, 225, 802, artisan_sig).get("ok", false))
 	for owner in [merchant_sig, artisan_sig, artisan_sig, artisan_sig, artisan_sig]:
 		var prior: Array = clan.get_construction_command_receipts(0, 8).receipts
@@ -4268,6 +4268,50 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 			results.size() == prior.size() + 1 and results.back().command == "construction.demolish"
 			and results.back().ok == expected and report.money_error == 0 and report.goods_error == 0
 			and clan.get_building_cell_snapshot(0).building_counts_by_type[loom_id] == maxi(0, 3 - prior.size()))
+
+	# Bulk civil demolition respects valid multipliers and clamps to remaining units.
+	var bulk_clan := _make_world(catalog, profile, 1)
+	var bulk_boot := _bootstrap(bulk_clan, {
+		"cell_indices": PackedInt32Array([0, 0]),
+		"signature_ids": PackedInt32Array([artisan_sig, merchant_sig]),
+		"population": PackedInt64Array([10, 10]),
+		"funds": PackedInt64Array([10000000, 10000000]),
+	}, _market_packet(1, goods.size(), {}), {
+		"building_cell_indices": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([loom_id]),
+		"building_owner_signature_ids": PackedInt32Array([artisan_sig]),
+		"building_counts": PackedInt64Array([15]),
+	})
+	_expect("bulk demolition fixture bootstraps", bulk_boot.get("ok", false))
+	if bulk_boot.get("ok", false):
+		_run_day(bulk_clan, 0)
+		var bulk_handle := int(bulk_clan.get_country_cell_summary(0).country_handle)
+		var first_bulk: Dictionary = bulk_clan.queue_treasury_sponsored_demolish(
+			bulk_handle, 0, loom_id, 10, 5, 901, artisan_sig)
+		_expect("bulk civil demolition queues for x10", first_bulk.get("ok", false))
+		var first_report := _run_day(bulk_clan, 1)
+		var bulk_receipts: Array = bulk_clan.get_construction_command_receipts(0, 8).receipts
+		_expect("bulk civil demolition removes 10 units cleanly",
+			bulk_receipts.size() == 1 and bulk_receipts.back().ok == true
+			and first_report.money_error == 0 and first_report.goods_error == 0
+			and bulk_clan.get_building_cell_snapshot(0).building_counts_by_type[loom_id] == 5)
+		var second_bulk: Dictionary = bulk_clan.queue_treasury_sponsored_demolish(
+			bulk_handle, 0, loom_id, 10, 10, 902, artisan_sig)
+		_expect("second bulk civil demolition queues when remaining < multiplier", second_bulk.get("ok", false))
+		var second_report := _run_day(bulk_clan, 2)
+		bulk_receipts = bulk_clan.get_construction_command_receipts(0, 8).receipts
+		_expect("bulk civil demolition clamps to remaining 5 units",
+			bulk_receipts.size() == 2 and bulk_receipts.back().ok == true
+			and second_report.money_error == 0 and second_report.goods_error == 0
+			and bulk_clan.get_building_cell_snapshot(0).building_counts_by_type[loom_id] == 0)
+		var empty_bulk: Dictionary = bulk_clan.queue_treasury_sponsored_demolish(
+			bulk_handle, 0, loom_id, 10, 15, 903, artisan_sig)
+		_expect("empty bulk civil demolition queues before epoch check", empty_bulk.get("ok", false))
+		_run_day(bulk_clan, 3)
+		bulk_receipts = bulk_clan.get_construction_command_receipts(0, 8).receipts
+		_expect("bulk civil demolition rejects once 0 units remain",
+			bulk_receipts.size() == 3 and bulk_receipts.back().ok == false
+			and bulk_receipts.back().code == "demolish_owned_count_insufficient")
 
 
 func _test_endogenous_investment_repairs_dead_merchant(source_catalog: Dictionary,

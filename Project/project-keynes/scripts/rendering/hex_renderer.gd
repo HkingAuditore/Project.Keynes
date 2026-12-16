@@ -62,6 +62,7 @@ const VisualTileHorizonBakerScript = preload(
 const DetailScatterChangeSetScript = preload("res://scripts/data/detail_scatter_change_set.gd")
 const VegetationFamilyLayerScript = preload("res://scripts/rendering/vegetation_family_layer.gd")
 const BuildingVisualLayerScript = preload("res://scripts/rendering/building_visual_layer.gd")
+const RoadNetworkLayerScript = preload("res://scripts/rendering/road_network_layer.gd")
 const ResourceVisualLayerScript = preload("res://scripts/rendering/resource_visual_layer.gd")
 const WorldSkyBackgroundScript = preload("res://scripts/rendering/world_sky_background.gd")
 const CloudShadowFieldScript = preload("res://scripts/rendering/cloud_shadow_field.gd")
@@ -216,6 +217,7 @@ class PerfSampler extends RendererSceneServices.PerfSampler:
 
 var _trade_visual_layer: TradeActivityLayer = null
 var _building_visual_layer: BuildingVisualLayer = null
+var _road_network_layer: RoadNetworkLayer = null
 
 ## The Web player scene owns the loading frame. Standalone renderers and previews
 ## still create their layers synchronously when added to the tree.
@@ -465,6 +467,15 @@ func resource_visual_diagnostics() -> Dictionary:
 func update_building_visual_intel(intel: BuildingVisualIntelCache,
 		changed_cells: PackedInt32Array) -> void:
 	RendererSceneServices.update_building_visual_intel(self, intel, changed_cells)
+
+
+func update_road_network_trade_snapshot(snapshot: Dictionary, current_day: int = -1) -> void:
+	if _road_network_layer != null:
+		_road_network_layer.update_trade_snapshot(snapshot, current_day)
+
+
+func road_network_diagnostics() -> Dictionary:
+	return _road_network_layer.diagnostics() if _road_network_layer != null else {"ok": false}
 
 func _expand_building_detail_refresh_cells(
 		changed_cells: PackedInt32Array) -> PackedInt32Array:

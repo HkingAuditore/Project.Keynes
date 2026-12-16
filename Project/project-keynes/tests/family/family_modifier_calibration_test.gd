@@ -1,7 +1,7 @@
 extends SceneTree
 ## Signed basis points by command, stat and prestige tier.
 const EXPECTED := {
-	"birth_plenty": [[0, "economy.city.birth_factor", [600, 1200, 1800, 2500, 3200]]],
+	"birth_plenty": [[0, "economy.city.birth_factor", [300, 600, 900, 1250, 1600]]],
 	"birth_decline": [[0, "economy.city.birth_factor", [-600, -1200, -1800, -2500, -3200]]],
 	"production_boost": [[0, "economy.city.output_factor", [300, 600, 900, 1300, 1800]]],
 	"hedonism": [[0, "economy.city.need.luxury.consumption_factor", [800, 1600, 2400, 3200, 4000]], [0, "economy.city.output_factor", [-300, -600, -900, -1200, -1500]]],

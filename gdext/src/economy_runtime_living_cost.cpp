@@ -315,7 +315,7 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
             const int64_t price_ratio = mul_div_sat(
                 variant.reference_unit_price, Q16_ONE, unit_price, sat);
             int64_t score = mul_div_sat(
-                variant.preference_q16,
+                variant_effective_preference_q16(variant),
                 pow_q16(std::max<int64_t>(1, price_ratio),
                         variant.price_elasticity_q16, sat), Q16_ONE, sat);
             score = mul_div_sat(score,

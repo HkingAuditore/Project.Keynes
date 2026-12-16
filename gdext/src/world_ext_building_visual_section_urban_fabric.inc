@@ -62,7 +62,8 @@ void emit_urban_underlay(int32_t cell, double cx, double cy, double home_x, doub
         base_r = std::max(clear_r, std::min(base_r, 2.2 * unit));
     }
     const float region_aux = (float(st.region_style) + 0.5f) / 16.0f;
-    const int lobes = st.tier >= 5 ? 4 : (st.tier >= 3 ? 3 : 2);
+    // Keep underlay lobes bounded (1..2) to avoid 4x full-hex transparent overdraw.
+    const int lobes = st.tier >= 5 ? 2 : 1;
     const int64_t underlay_imp = std::numeric_limits<int64_t>::max() / 2 + 16;
     for (int k = 0; k < lobes; ++k) {
         const double ang = rng.range(0.0, kTau);
@@ -145,8 +146,11 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
     const int desired_min = st.tier <= 1 ? 1 : (st.tier == 2 ? 2 : (st.tier == 3 ? 3 : (st.tier >= 6 ? 5 : 4)));
     const int max_arms = 6;
 
-    // 1. Cross-hex arteries toward known populated land neighbors.
-    for (int d = 0; d < 6; ++d) {
+    // 1. Align up to 2..3 primary town streets toward populated land neighbors (as
+    //    local frontage/gate directions only; cross-hex arteries are rendered by
+    //    RoadNetworkLayer as terrain-following Ribbon meshes).
+    const int max_local_arms = st.tier <= 1 ? 2 : (st.tier <= 3 ? 3 : (st.tier >= 6 ? 5 : 4));
+    for (int d = 0; d < 6 && int(arms.size()) < max_local_arms; ++d) {
         if ((st.neighbor_mask & (1U << d)) == 0) continue;
         if (st.coast_mask & (1U << d)) continue;
         const double ex = home_x + kHexDirX[d] * inradius;
@@ -156,14 +160,24 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
         const double dy = ey - cy;
         const double len = std::hypot(dx, dy);
         if (len < 1.0e-4) continue;
+        const double ux = dx / len;
+        const double uy = dy / len;
+        bool too_close = false;
+        for (const StreetArm &prev : arms) {
+            if (ux * prev.ux + uy * prev.uy > 0.72) {
+                too_close = true;
+                break;
+            }
+        }
+        if (too_close) continue;
         StreetArm a;
-        a.ux = dx / len;
-        a.uy = dy / len;
-        a.target_len = len;
+        a.ux = ux;
+        a.uy = uy;
+        a.target_len = std::min(len * 0.72, inradius * 0.68);
         a.dir_index = d;
-        a.is_exit = true;
-        a.is_cross_hex = true;
-        const double bend_amp = modern_grid ? 0.08 : (urban ? 0.24 : 0.48);
+        a.is_exit = false;
+        a.is_cross_hex = false;
+        const double bend_amp = modern_grid ? 0.08 : (urban ? 0.24 : 0.42);
         a.bend = plan.range(-bend_amp, bend_amp);
         arms.push_back(a);
     }
@@ -172,7 +186,7 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
     const double base_ang = (modern_grid && !steep)
             ? (std::floor(theta0 / (kPi * 0.5)) * (kPi * 0.5) + plan.range(-0.08, 0.08))
             : (steep ? contour_ang : theta0);
-    const int target_total = std::min(max_arms, std::max(desired_min, int(arms.size())));
+    const int target_total = std::min(max_local_arms, std::max(desired_min, int(arms.size())));
     for (int slot = 0; int(arms.size()) < target_total && slot < 12; ++slot) {
         double cand_ang = (modern_grid && !steep)
                 ? base_ang + double(slot % 4) * (kPi * 0.5) + (slot >= 4 ? kPi * 0.25 : 0.0)
@@ -189,7 +203,7 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
             }
         }
         if (!conflict && terrain.has_water) {
-            const double probe_r = inradius * 0.52;
+            const double probe_r = inradius * 0.45;
             if (terrain.is_wet_coast(cx + ux * probe_r, cy + uy * probe_r)) {
                 conflict = true;
             }
@@ -204,9 +218,10 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
         StreetArm a;
         a.ux = ux;
         a.uy = uy;
-        a.target_len = ray_hex_exit(cx - home_x, cy - home_y, ux, uy, inradius) * 0.94;
-        a.is_exit = (st.tier >= 5 && arms.size() < 2) || (arms.empty());
-        const double bend_amp = modern_grid ? 0.06 : (urban ? 0.28 : 0.58);
+        a.target_len = std::min(ray_hex_exit(cx - home_x, cy - home_y, ux, uy, inradius) * 0.68,
+                inradius * 0.66);
+        a.is_exit = false;
+        const double bend_amp = modern_grid ? 0.06 : (urban ? 0.26 : 0.48);
         a.bend = plan.range(-bend_amp, bend_amp);
         arms.push_back(a);
     }

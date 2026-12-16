@@ -46,15 +46,16 @@ namespace {
 using namespace mil;
 
 constexpr int64_t kAiPeriodDays = 30;
-constexpr int64_t kWarCooldownDays = 3 * 365;
+constexpr int64_t kWarCooldownDays = 180;
 constexpr int32_t kBudgetPeaceBp = 800;
-constexpr int32_t kBudgetAlertBp = 2000;
+constexpr int32_t kBudgetBorderBp = 1600;
+constexpr int32_t kBudgetAlertBp = 2500;
 constexpr int32_t kBudgetWarBp = 4000;
-constexpr int32_t kPopCapPeaceBp = 300;      // soldiers <= 3% of population (sec 24)
+constexpr int32_t kPopCapPeaceBp = 500;      // soldiers <= 5% of population in peace
 constexpr int32_t kPopCapWarBp = 1000;       // <= 10% at war
 constexpr int32_t kMaxBuildsPerDecision = 2;
 constexpr size_t kMaxCorpsPerCountry = 8;
-constexpr int64_t kPeaceCedeMinDays = 180;
+constexpr int64_t kPeaceCedeMinDays = 120;
 constexpr int64_t kPeaceWhiteLongDays = 2 * 365;
 constexpr int64_t kPeaceWhiteLosingDays = 90;
 constexpr int32_t kMaxCedeTerms = 16;
@@ -252,7 +253,7 @@ WarEconomy decide_logistics(MilitaryCore &core, const MilitaryWorldDigest &d, in
     const int64_t revenue = size_t(slot) < d.country_annual_revenue.size() ? d.country_annual_revenue[slot] : 0;
     const int64_t cash = size_t(slot) < d.country_cash.size() ? d.country_cash[slot] : 0;
     WarEconomy plan;
-    plan.austerity = revenue <= 0 || cash <= 0 || cash < revenue / 52 || policy.pay_ratio_30_q16 < MILITARY_Q16 * 3 / 4;
+    plan.austerity = revenue <= 0 || cash <= 0 || policy.pay_ratio_30_q16 < MILITARY_Q16 * 3 / 4;
     int active = 0;
     for (const auto &line : core._fronts) {
         if (line.last_contact != core.last_day()) continue;
@@ -288,12 +289,14 @@ WarEconomy decide_logistics(MilitaryCore &core, const MilitaryWorldDigest &d, in
 int64_t decide_budget(MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s,
                    int32_t slot, uint64_t handle, bool at_war_any, WarEconomy plan) {
     const int64_t own = s.strength[(size_t)slot];
+    bool has_border = false;
     bool alert = false;
-    for (int32_t b = 0; b < s.cap && !alert; ++b) {
+    for (int32_t b = 0; b < s.cap; ++b) {
         if (!s.adjacent[(size_t)slot * (size_t)s.cap + (size_t)b]) continue;
+        has_border = true;
         if (s.estimate(slot, b) / 2 >= std::max<int64_t>(own, 1)) alert = true;
     }
-    int32_t bp = at_war_any ? kBudgetWarBp : (alert ? kBudgetAlertBp : kBudgetPeaceBp);
+    int32_t bp = at_war_any ? kBudgetWarBp : (alert ? kBudgetAlertBp : (has_border ? kBudgetBorderBp : kBudgetPeaceBp));
     if (plan.austerity) bp = std::min(bp, kBudgetAlertBp);
     // The target is the standing budget. Do not multiply the wartime ceiling
     // by the mobilization factor a second time.
@@ -422,7 +425,8 @@ void decide_barracks(MilitaryCore &core, const MilitaryWorldDigest &digest, cons
         }
     }
     const int64_t target = core._policies[(size_t)slot].effective_target;
-    const int64_t pop_cap = mul_div(s.owned_pop[(size_t)slot], at_war_any ? kPopCapWarBp : kPopCapPeaceBp, 10000);
+    const int64_t raw_pop_cap = mul_div(s.owned_pop[(size_t)slot], at_war_any ? kPopCapWarBp : kPopCapPeaceBp, 10000);
+    const int64_t pop_cap = s.owned_pop[(size_t)slot] >= 40 ? std::max<int64_t>(raw_pop_cap, 3) : raw_pop_cap;
     const int64_t want = std::min(target, pop_cap);
     if (posts >= want) return;
     int64_t builds = ceil_div_pos(want - posts, capacity);
@@ -647,7 +651,7 @@ bool decide_declare(MilitaryCore &core, const MilitaryWorldDigest &digest, const
         if (hb == 0 || core.country_slot_for_handle(hb) != b) continue;
         if (core.at_war(slot, b) || core.truce_active(slot, b, day)) continue;
         const int64_t theirs = s.estimate(slot, b);
-        if (own * 2 < theirs * 3) continue;   // ratio >= 1.5
+        if (own * 10 < theirs * 11) continue;   // ratio >= 1.1
         if (target < 0 || theirs < s.estimate(slot, target)) target = b;
     }
     if (target < 0) return false;

@@ -166,8 +166,9 @@ void NativeEconomyRuntime::build_demand_basis(
                     *price_entry = {unit_price, elasticity_factor, sat - price_sat_before, true, true};
                 ++computed_prices;
             }
+            const int64_t effective_pref = variant_effective_preference_q16(variant);
             int64_t score = mul_div_sat(
-                variant.preference_q16,
+                effective_pref,
                 elasticity_factor, Q16_ONE, sat);
             score = mul_div_sat(score,
                 sample_environment_curve(variant.preference_env_curve, sample), Q16_ONE, sat);
@@ -176,7 +177,7 @@ void NativeEconomyRuntime::build_demand_basis(
             variant_scores[variant_id] = score;
             score_sum = saturating_add(score_sum, score, sat);
             preference_sum = saturating_add(
-                preference_sum, std::max<int32_t>(1, variant.preference_q16), sat);
+                preference_sum, std::max<int64_t>(1, effective_pref), sat);
         }
         need_score_sums[need_index] = score_sum;
         const int64_t raw_composite = score_sum > 0
@@ -478,8 +479,9 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
             ++computed_prices;
             }
             if (!available) continue;
+            const int64_t effective_pref = variant_effective_preference_q16(variant);
             int64_t score = mul_div_sat(
-                variant.preference_q16,
+                effective_pref,
                 elasticity_factor, Q16_ONE, sat);
             score = mul_div_sat(score,
                 sample_environment_curve(variant.preference_env_curve, sample), Q16_ONE, sat);
@@ -487,7 +489,7 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
             variant_scores[variant_id] = score;
             score_sum = saturating_add(score_sum, score, sat);
             preference_sum = saturating_add(
-                preference_sum, std::max<int32_t>(1, variant.preference_q16), sat);
+                preference_sum, std::max<int64_t>(1, effective_pref), sat);
         }
         need_score_sums[need_index] = score_sum;
         const int64_t raw_composite = score_sum > 0

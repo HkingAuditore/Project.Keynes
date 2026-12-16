@@ -229,7 +229,7 @@ func begin_corps_order(host, id: int, mode: String) -> Dictionary:
 	host._state.military_order_corps = id
 	host._state.military_order_mode = mode
 	host._state.military_order_radius = 2 if mode == "explore" else 0
-	host._state.military_order_message = "点击地图选择侦查中心，确认后整团出发。" if mode == "explore" else "点击地图选择军团目的地。"
+	host._state.military_order_message = ""
 	_notify_military_arm_order(host)
 	return host._result(true, "ok", "")
 
@@ -308,6 +308,10 @@ func confirm_military_arm_order(host) -> Dictionary:
 func military_arm_order_click(host, cell: int) -> bool:
 	if host._state.military_order_mode.is_empty() or cell < 0:
 		return false
+	# 行军模式下再次点击同一预览格直接出发，免去回侧栏点确认。
+	if host._state.military_order_mode == "move" and host._state.military_order_target == cell:
+		host.confirm_military_arm_order()
+		return true
 	host._state.military_order_target = -1
 	host._state.military_order_preview.clear()
 	host._military_component._clear_military_path_preview(host)
@@ -315,7 +319,7 @@ func military_arm_order_click(host, cell: int) -> bool:
 	if host._state.military_order_mode == "move":
 		host._state.military_order_target = cell
 		host.highlight_cells(PackedInt32Array([cell]), false)
-		host._state.military_order_message = "已标出目的地，确认后整团行军。"
+		host._state.military_order_message = ""
 		_notify_military_arm_order(host)
 		return true
 	var explore_cells = host._military_area_cells(cell, host._state.military_order_radius)
@@ -323,8 +327,7 @@ func military_arm_order_click(host, cell: int) -> bool:
 	host._state.military_order_preview = {"area": explore_cells, "days": 0,
 		"cells": PackedInt32Array()}
 	host.highlight_cells(explore_cells, false)
-	host._state.military_order_message = "探查范围已标出（半径 %d 格，共 %d 格），确认后部队将自动探路并返回出发点。" % [
-		host._state.military_order_radius, explore_cells.size()]
+	host._state.military_order_message = ""
 	host._military_component._notify_military_arm_order(host)
 	return true
 

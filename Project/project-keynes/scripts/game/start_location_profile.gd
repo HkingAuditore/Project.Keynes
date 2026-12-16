@@ -13,14 +13,16 @@ const MINIMUM_RESERVES := {
 	"fertile_soil": 350000.0,
 	"timber": 300000.0,
 	"wild_game": 120000.0,
-	"stone": 180000.0,
-	"paddy_land": 120000.0,
+	"stone": 60000.0,
 	"pasture": 160000.0,
-	"clay": 120000.0,
-	"freshwater_fish": 90000.0,
-	"marine_fish": 90000.0,
 	# Opening placer-gold deposits are deliberately marginal workings, not mines.
 	"gold_ore": 15000.0,
+}
+
+## Upper bound on capital-cell mineral deposits that should stay marginal at game start
+## rather than turning every capital into a mega-mine.
+const CAPITAL_MAX_RESERVES := {
+	"gold_ore": 25000.0,
 }
 
 ## Opening top-up never invents fish, paddy or clay on dry inland cells.

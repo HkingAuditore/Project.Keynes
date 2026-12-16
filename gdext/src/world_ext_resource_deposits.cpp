@@ -440,12 +440,19 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
     // 大陆标号只算一次，供所有资源的配额段复用。is_water 缺失 → 不标、配额整段跳过。
     std::vector<int32_t> landmass_of;
     std::vector<int32_t> landmass_size;
+    int32_t quota_min_landmass = kMinQuotaCells;
     if (have_landmass) {
         landmass_of.resize(static_cast<size_t>(n));
         const int32_t count = label_world_landmasses(
             water_arr.ptr(), neighbors, n, landmass_of.data());
         landmass_size.assign(static_cast<size_t>(count) + 1, 0);
         for (int32_t landmass : landmass_of) ++landmass_size[static_cast<size_t>(landmass)];
+        int32_t max_landmass = 0;
+        for (size_t l = 1; l < landmass_size.size(); ++l) {
+            if (landmass_size[l] > max_landmass) max_landmass = landmass_size[l];
+        }
+        quota_min_landmass = std::max<int32_t>(
+            kMinQuotaCells, int32_t(std::lround(0.18 * double(max_landmass))));
     }
 
     // 纯诊断，不进存档、不进 state hash。
@@ -752,7 +759,7 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
                 if (l > 0 && values[i] >= floor_v) ++have[size_t(l)];
             }
             for (size_t l = 1; l < landmass_size.size(); ++l) {
-                if (landmass_size[l] < kMinQuotaCells) continue;
+                if (landmass_size[l] < quota_min_landmass) continue;
                 const int q = std::min(floor_n,
                         std::max(1, int(std::ceil(0.01 * double(landmass_size[l])))));
                 if (have[l] < q) {

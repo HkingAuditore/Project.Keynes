@@ -659,6 +659,8 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		var bld_hist: Dictionary = host._building_history.get(bld_hist_key, {})
 		var profit_series: PackedFloat32Array = bld_hist.get("profit", PackedFloat32Array())
 		var util_series: PackedFloat32Array = bld_hist.get("utilization", PackedFloat32Array())
+		var has_hard_input := _building_has_hard_input(snapshot, type_idx)
+		var resource_capacity_info := _building_resource_capacity(snapshot, type_idx, count, period_days)
 		rows.append({
 			"id": "building_%d_%d" % [type_idx, i],
 			"name": String(type_names[type_idx]) if type_idx >= 0 and type_idx < type_names.size() else (String(type_ids[type_idx]) if type_idx >= 0 and type_idx < type_ids.size() else "建筑"),
@@ -668,6 +670,13 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 			"count": "%d" % count,
 			"count_raw": count,
 			"owner": "业主 · %s" % h._Construction_delegate._owner_profession_name(h, snapshot, int(owner_signatures[i]) if i < owner_signatures.size() else -1),
+			"owner_icon": owner_icon,
+			"owner_actual_raw": owner_actual,
+			"owner_required_raw": owner_required,
+			"owner_capacity_raw": owner_physical_capacity,
+			"has_hard_input": has_hard_input,
+			"has_resource_constraint": bool(resource_capacity_info.get("has_constraint", false)),
+			"resource_capacity_float": float(resource_capacity_info.get("ratio", 1.0)),
 			"status": state_label,
 			"output_raw": int(last_output[i]) if i < last_output.size() else 0,
 			"profit_raw": profit,
@@ -714,3 +723,54 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		category["list_header"] = {"lead": "建筑 · 业主 · 状况", "indent": 41.0, "columns": [
 			{"text": "数量", "width": 44.0}, {"text": "利润", "width": 78.0}]}
 	return category
+
+
+static func _building_has_hard_input(snapshot: Dictionary, type_idx: int) -> bool:
+	var offsets: PackedInt32Array = snapshot.get("building_input_offsets", PackedInt32Array())
+	if type_idx < 0 or type_idx + 1 >= offsets.size():
+		return false
+	var begin := int(offsets[type_idx])
+	var end := int(offsets[type_idx + 1])
+	if end <= begin:
+		return false
+	var required: PackedInt32Array = snapshot.get("building_input_required_q16", PackedInt32Array())
+	if required.is_empty():
+		return true
+	for cursor in range(begin, end):
+		if cursor >= required.size() or int(required[cursor]) >= 65536:
+			return true
+	return false
+
+
+static func _building_resource_capacity(snapshot: Dictionary, type_idx: int,
+		building_count: int, period_days: int) -> Dictionary:
+	var offsets: PackedInt32Array = snapshot.get("building_resource_offsets", PackedInt32Array())
+	if type_idx < 0 or type_idx + 1 >= offsets.size():
+		return {"has_constraint": false, "ratio": 1.0}
+	var begin := int(offsets[type_idx])
+	var end := int(offsets[type_idx + 1])
+	if end <= begin:
+		return {"has_constraint": false, "ratio": 1.0}
+	var resource_indices: PackedInt32Array = snapshot.get("building_production_resource_ids", PackedInt32Array())
+	var quantities: PackedInt64Array = snapshot.get("building_production_resource_quantities", PackedInt64Array())
+	var modes: PackedInt32Array = snapshot.get("building_production_resource_modes", PackedInt32Array())
+	var access_modes: PackedInt32Array = snapshot.get("building_production_resource_access_modes", PackedInt32Array())
+	var local_reserve: PackedInt64Array = snapshot.get("building_resource_effective_reserve", PackedInt64Array())
+	var nearby_reserve: PackedInt64Array = snapshot.get("building_resource_accessible_effective_reserve", PackedInt64Array())
+	var ratio := 1.0
+	var count_i := maxi(1, building_count)
+	var days_i := maxi(1, period_days)
+	for cursor in range(begin, end):
+		var qty := int(quantities[cursor]) if cursor < quantities.size() else 0
+		if qty <= 0:
+			continue
+		var res_idx := int(resource_indices[cursor]) if cursor < resource_indices.size() else -1
+		var mode := int(modes[cursor]) if cursor < modes.size() else 0
+		var access_mode := int(access_modes[cursor]) if cursor < access_modes.size() else 0
+		var reserve := nearby_reserve if access_mode == 1 else local_reserve
+		if res_idx < 0 or res_idx >= reserve.size():
+			continue
+		var base := float(qty * count_i) if mode == 1 else float(qty * count_i * days_i)
+		if base > 0.0:
+			ratio *= clampf(float(maxi(0, int(reserve[res_idx]))) / base, 0.0, 1.0)
+	return {"has_constraint": true, "ratio": clampf(ratio, 0.0, 1.0)}

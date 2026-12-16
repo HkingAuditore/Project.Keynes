@@ -241,14 +241,119 @@ bool NativeEconomyRuntime::capture_trade_visibility(
         return false;
     }
     _epoch_cell_visible.assign(visible, visible + count);
-    _epoch_country_discovered.assign(
-        static_cast<size_t>(std::max(0, _epoch_country_count)), 0);
+    const int32_t c_count = std::max(0, _epoch_country_count);
+    _epoch_country_discovered.assign(static_cast<size_t>(c_count), 0);
     if (_epoch_cell_country.size() == static_cast<size_t>(_cell_count.get())) {
         for (int32_t cell = 0; cell < _cell_count.get(); ++cell) {
             if (explored[cell] == 0) continue;
             const int32_t country = _epoch_cell_country[static_cast<size_t>(cell)];
-            if (country >= 0 && country < _epoch_country_count) {
+            if (country >= 0 && country < c_count) {
                 _epoch_country_discovered[static_cast<size_t>(country)] = 1;
+            }
+        }
+    }
+
+    // Grow monotonic symmetric country-to-country contact matrix if country count grew.
+    if (c_count > 0) {
+        if (_country_trade_contact_stride != c_count ||
+            _country_trade_contact.size() !=
+                static_cast<size_t>(c_count) * static_cast<size_t>(c_count)) {
+            std::vector<uint8_t> grown(
+                static_cast<size_t>(c_count) * static_cast<size_t>(c_count), 0);
+            const int32_t copy_n = std::min(_country_trade_contact_stride, c_count);
+            for (int32_t r = 0; r < copy_n; ++r) {
+                for (int32_t k = 0; k < copy_n; ++k) {
+                    grown[static_cast<size_t>(r) * static_cast<size_t>(c_count) +
+                          static_cast<size_t>(k)] =
+                        _country_trade_contact[static_cast<size_t>(r) *
+                            static_cast<size_t>(_country_trade_contact_stride) +
+                            static_cast<size_t>(k)];
+                }
+            }
+            for (int32_t c = 0; c < c_count; ++c) {
+                grown[static_cast<size_t>(c) * static_cast<size_t>(c_count) +
+                      static_cast<size_t>(c)] = 1;
+            }
+            _country_trade_contact = std::move(grown);
+            _country_trade_contact_stride = c_count;
+        }
+        auto mark_contact = [&](int32_t a, int32_t b) {
+            if (a < 0 || b < 0 || a >= c_count || b >= c_count) return;
+            _country_trade_contact[static_cast<size_t>(a) * static_cast<size_t>(c_count) +
+                                   static_cast<size_t>(b)] = 1;
+            _country_trade_contact[static_cast<size_t>(b) * static_cast<size_t>(c_count) +
+                                   static_cast<size_t>(a)] = 1;
+        };
+        // Mirror player fog-of-war discoveries into the symmetric contact matrix.
+        if (_epoch_player_country_slot >= 0 && _epoch_player_country_slot < c_count) {
+            for (int32_t c = 0; c < c_count; ++c) {
+                if (_epoch_country_discovered[static_cast<size_t>(c)] != 0) {
+                    mark_contact(_epoch_player_country_slot, c);
+                }
+            }
+        }
+        // Bounded hex-graph BFS from each country's territory to establish symmetric
+        // AI<->AI contact once territories come within era-scaled sensing radius.
+        if (_trade_topology.ready &&
+            _trade_topology.neighbors.size() == static_cast<size_t>(_cell_count.get()) * 6U &&
+            _epoch_cell_country.size() == static_cast<size_t>(_cell_count.get())) {
+            std::vector<std::vector<int32_t>> country_cells(static_cast<size_t>(c_count));
+            for (int32_t cell = 0; cell < _cell_count.get(); ++cell) {
+                const int32_t owner = _epoch_cell_country[static_cast<size_t>(cell)];
+                if (owner >= 0 && owner < c_count) {
+                    country_cells[static_cast<size_t>(owner)].push_back(cell);
+                }
+            }
+            const int32_t tech_words = std::max(0, _epoch_country_technology_words);
+            std::vector<int32_t> visit_stamp(static_cast<size_t>(_cell_count.get()), 0);
+            int32_t stamp = 0;
+            std::vector<int32_t> frontier;
+            std::vector<int32_t> next_frontier;
+            for (int32_t c = 0; c < c_count; ++c) {
+                if (c == _epoch_player_country_slot || country_cells[static_cast<size_t>(c)].empty()) {
+                    continue;
+                }
+                int32_t tech_done = 0;
+                if (tech_words > 0 &&
+                    static_cast<size_t>(c + 1) * static_cast<size_t>(tech_words) <=
+                        _epoch_country_technologies.size()) {
+                    const size_t base = static_cast<size_t>(c) * static_cast<size_t>(tech_words);
+                    for (int32_t w = 0; w < tech_words; ++w) {
+                        uint64_t bits = _epoch_country_technologies[base + static_cast<size_t>(w)];
+                        while (bits != 0) {
+                            bits &= (bits - 1);
+                            ++tech_done;
+                        }
+                    }
+                }
+                const int32_t radius = tech_done <= 2 ? 3
+                    : (tech_done <= 10 ? 5 : (tech_done <= 25 ? 8 : 14));
+                ++stamp;
+                frontier.clear();
+                for (int32_t cell : country_cells[static_cast<size_t>(c)]) {
+                    visit_stamp[static_cast<size_t>(cell)] = stamp;
+                    frontier.push_back(cell);
+                }
+                for (int32_t step = 0; step < radius && !frontier.empty(); ++step) {
+                    next_frontier.clear();
+                    for (int32_t cur : frontier) {
+                        const size_t nb_base = static_cast<size_t>(cur) * 6U;
+                        for (int32_t d = 0; d < 6; ++d) {
+                            const int32_t nb = _trade_topology.neighbors[nb_base + static_cast<size_t>(d)];
+                            if (nb < 0 || nb >= _cell_count.get() ||
+                                visit_stamp[static_cast<size_t>(nb)] == stamp) {
+                                continue;
+                            }
+                            visit_stamp[static_cast<size_t>(nb)] = stamp;
+                            const int32_t owner = _epoch_cell_country[static_cast<size_t>(nb)];
+                            if (owner >= 0 && owner != c && owner != _epoch_player_country_slot) {
+                                mark_contact(c, owner);
+                            }
+                            next_frontier.push_back(nb);
+                        }
+                    }
+                    frontier.swap(next_frontier);
+                }
             }
         }
     }
@@ -258,8 +363,9 @@ bool NativeEconomyRuntime::capture_trade_visibility(
 
 bool NativeEconomyRuntime::trade_vision_allows_pair(
         int32_t source, int32_t destination) const {
-    // 未解算 = 全知。解算后只有玩家开局国参与的订单要求对端国家已发现；
-    // AI↔AI 与走廊格不受玩家迷雾限制。
+    // 未解算 = 全知。解算后：
+    // - 玩家开局国参与的订单要求对端国家已进入玩家探索视野；
+    // - AI↔AI 跨国订单要求两国已在 `_country_trade_contact` 中互相发现/接触。
     if (!_epoch_trade_vision_gated) return true;
     if (source < 0 || destination < 0 || source >= _cell_count.get() ||
         destination >= _cell_count.get()) return false;
@@ -271,6 +377,17 @@ bool NativeEconomyRuntime::trade_vision_allows_pair(
     const int32_t destination_country =
         _epoch_cell_country[static_cast<size_t>(destination)];
     if (source_country != player && destination_country != player) {
+        if (source_country < 0 || destination_country < 0 ||
+            source_country == destination_country) {
+            return true;
+        }
+        if (_country_trade_contact_stride == _epoch_country_count &&
+            source_country < _country_trade_contact_stride &&
+            destination_country < _country_trade_contact_stride) {
+            return _country_trade_contact[static_cast<size_t>(source_country) *
+                    static_cast<size_t>(_country_trade_contact_stride) +
+                    static_cast<size_t>(destination_country)] != 0;
+        }
         return true;
     }
     const int32_t foreign_country =

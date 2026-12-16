@@ -20,45 +20,7 @@ using namespace godot;
 
 namespace {
 
-constexpr uint32_t PKAW_MAGIC = 0x57414b50u; // "PKAW"
-constexpr uint32_t PKAW_VERSION = 3u;
-uint64_t archive_checksum(const uint8_t *data, size_t length) {
-    uint64_t hash=14695981039346656037ull;
-    for (size_t i=0;i<length;++i) hash=(hash^data[i])*1099511628211ull;
-    return hash;
-}
-constexpr uint32_t COUNTRY_AI_ECONOMY_DIGEST = 0x32444143u; // CAD2
-
-template<class IO, class Row>
-bool country_ai_economy_fields(IO &io, Row &row) {
-    return io.field(row.country_handle) && io.field(row.population) &&
-        io.field(row.satisfaction_q16) && io.field(row.essentials_q16) &&
-        io.field(row.tax_paid) && io.field(row.subsidy_received) &&
-        io.field(row.income) && io.field(row.expense) &&
-        io.field(row.family_count) && io.field(row.expeditions_active) &&
-        io.field(row.ai_colonization_failures) && io.field(row.ai_colonization_started) &&
-        io.field(row.carrying_k_eff) && io.field(row.carrying_k_geo) &&
-        io.field(row.carrying_load_q16) && io.field(row.hungry_share_q16) &&
-        io.field(row.research_market.observed) && io.field(row.research_market.markets) &&
-        io.field(row.research_market.offered_daily) && io.field(row.research_market.stock) &&
-        io.field(row.research_market.requested) && io.field(row.research_market.delivered) &&
-        io.field(row.research_market.demand);
-}
-
-template<class IO, class Digest>
-bool country_ai_economy_digest_fields(IO &io, Digest &digest) {
-    if (!io.field(digest.revision) || !io.field(digest.commit_day) ||
-        !io.rows(digest.rows, [](auto &codec, auto &row) {
-            return country_ai_economy_fields(codec, row);
-        })) return false;
-    uint64_t last=0;
-    for (const auto &row:digest.rows) {
-        if (row.country_handle<=last || !row.research_market.valid()) return false;
-        last=row.country_handle;
-    }
-    return io.rows(digest.food_building_types, checkpoint_scalar) &&
-        io.rows(digest.cell_population, checkpoint_scalar);
-}
+#include "world_ext_country_ai_digest.inc"
 
 CountryAiRuntime *ai_from(void *opaque) { return static_cast<CountryAiRuntime *>(opaque); }
 const CountryAiRuntime *ai_from(const void *opaque) {
@@ -184,6 +146,11 @@ bool parse_catalog(const Dictionary &d, CountryAiCatalog &c, std::vector<std::st
     c.subsidy_food_rate_bp = dict_i32(d, "subsidy_food_rate_bp", c.subsidy_food_rate_bp);
     c.subsidy_on_hungry_share_q16 = dict_i32(d, "subsidy_on_hungry_share_q16", c.subsidy_on_hungry_share_q16);
     c.subsidy_off_hungry_share_q16 = dict_i32(d, "subsidy_off_hungry_share_q16", c.subsidy_off_hungry_share_q16);
+    c.treasury_build_days = dict_i32(d, "treasury_build_days", c.treasury_build_days);
+    c.treasury_build_max_per_eval = dict_i32(d, "treasury_build_max_per_eval", c.treasury_build_max_per_eval);
+    c.treasury_build_min_reserve_days = dict_i32(d, "treasury_build_min_reserve_days", c.treasury_build_min_reserve_days);
+    c.treasury_build_budget_share_bp = dict_i32(d, "treasury_build_budget_share_bp", c.treasury_build_budget_share_bp);
+    c.production_output_factor_q16 = dict_i32(d, "production_output_factor_q16", c.production_output_factor_q16);
     const Array agendas = d.get("agendas", Array());
     if (agendas.size() != COUNTRY_AI_AGENDA_COUNT) {
         error = "country_ai_agenda_count_invalid";
@@ -440,6 +407,7 @@ Dictionary DCWorldExt::get_country_ai_report() const {
     out["commands_rejected"] = static_cast<int64_t>(r.commands_rejected);
     out["retries"] = static_cast<int64_t>(r.retries);
     out["colonization_intents"] = static_cast<int64_t>(r.colonization_intents);
+    out["construction_intents"] = static_cast<int64_t>(r.construction_intents);
     out["decisions_total"] = static_cast<int64_t>(r.decisions_total);
     out["records_total"] = static_cast<int64_t>(r.records_total);
     out["records_dropped"] = static_cast<int64_t>(r.records_dropped);
@@ -740,7 +708,7 @@ void DCWorldExt::country_ai_sync_plan(int64_t day) {
         tax_items.push_back(c.tax_item);
         tax_rates.push_back(c.tax_rate_basis_points);
         tax_modes.push_back(c.tax_assessment_mode);
-        stable_ids.push_back(String());
+        stable_ids.push_back(String(c.stable_id.data()));
         names.push_back(String());
     }
     batch["opcodes"] = opcodes;
@@ -788,6 +756,10 @@ void DCWorldExt::country_ai_sync_finish(int64_t day, bool ok, Dictionary &out) {
     for (const auto &policy : result.procurement)
         economy->queue_research_procurement_policy(policy.country_handle,
             policy.research_share_bp, policy.day, static_cast<int64_t>(policy.sequence));
+    for (const auto &build : result.construction)
+        economy->queue_treasury_sponsored_build(
+            static_cast<int64_t>(build.country_handle), build.cell, build.type_id,
+            build.day, static_cast<int64_t>(build.sequence), false, false, build.count);
 }
 
 

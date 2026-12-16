@@ -547,10 +547,13 @@ func _on_demolition_requested(building_id: StringName, owner: int) -> void:
 	if owner < 0 or building_id.is_empty():
 		return
 	var key := String(building_id)
+	if int(_model.get("build_count", 1)) != build_count:
+		_release_pending(key)
+		return
 	_request_serial += 1
 	_pending_ids[key] = _request_serial
 	build_requested.emit({"op": "construction.demolish", "cell_idx": _model.cell,
-		"building_id": building_id, "owner_signature": owner})
+		"building_id": building_id, "owner_signature": owner, "count": build_count})
 	_schedule_release(key)
 
 

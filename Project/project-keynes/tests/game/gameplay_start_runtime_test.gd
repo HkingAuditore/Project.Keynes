@@ -220,9 +220,11 @@ func _run() -> void:
 			(player_tax.get("default_rates_basis_points", PackedInt32Array()) as PackedInt32Array)
 				== PackedInt32Array([500, 500, 500, 0, 0]))
 		var minimum_distance := int(start.get("minimum_country_distance", 0))
+		var expected_distance := StartLocationPolicy.minimum_country_distance(
+			60, 40, int(start.get("foreign_count", 0)))
 		_expect("country distance uses the reduced map-scale requirement",
-			minimum_distance == StartLocationPolicy.minimum_country_distance(60, 40)
-			and minimum_distance == 6)
+			minimum_distance >= StartLocationPolicy.MIN_COUNTRY_DISTANCE
+			and minimum_distance <= expected_distance)
 		for left in range(country_starts.size()):
 			for right in range(left + 1, country_starts.size()):
 				var distance := _land_distance(map,

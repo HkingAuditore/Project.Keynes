@@ -101,6 +101,14 @@ static func _ready(host, frames = null) -> void:
 		_load_shader(host, )
 		host.set_process(true)
 		return
+	host._road_network_layer = host.RoadNetworkLayerScript.new()
+	host._road_network_layer.name = "RoadNetworkLayer"
+	host.add_child(host._road_network_layer)
+	host._road_network_layer.set_tod_parameter(&"season_phase", host._season_phase)
+	host._road_network_layer.set_tod_parameter(&"day_phase", host._day_phase)
+	host._road_network_layer.set_tod_parameter(&"axial_tilt_rad", deg_to_rad(host.axial_tilt_deg))
+	host._road_network_layer.set_tod_parameter(&"day_night_enabled", host.day_night_enabled)
+	host._road_network_layer.set_tod_parameter(&"tod_exposure", host._tod_exposure)
 	host._building_visual_layer = host.BuildingVisualLayerScript.new()
 	host._building_visual_layer.name = "BuildingVisualLayer"
 	host.add_child(host._building_visual_layer)
@@ -270,6 +278,8 @@ static func _process(host, delta: float) -> void:
 			"wind_dir": host._runtime_state.detail_wind_dir,
 			"weather_wind_boost": wind_boost})
 	host._runtime_state.resource_visual_cpu_ms = float(Time.get_ticks_usec() - drain_started_usec) / 1000.0
+	if not host._detail_deferred_chunks.is_empty() and host._detail_refresh_queue.size() <= 4:
+		host._reactivate_deferred_detail_chunks()
 	host._drain_detail_refresh_queue()
 	host._detail_scatter_state.last_detail_drain_ms = float(Time.get_ticks_usec() - drain_started_usec) / 1000.0
 	# 任务 1：性能采样（仅当 perf_sampler_enabled 为 true 时启用）
@@ -519,6 +529,10 @@ static func configure_building_visuals(host, catalog: Dictionary,
 		host._map, host._world, host.hex_size, catalog, intel)
 	# [building-terrain-light 2026-10-18] 高画质建筑与地形共用 horizon/GI 与地表法线。
 	host._building_visual_layer.set_terrain_lighting(host._shader_mat)
+	if host._road_network_layer != null:
+		host._road_network_layer.configure(host._map, host._world, host.hex_size, intel)
+		host._road_network_layer.set_terrain_lighting(host._shader_mat)
+		host._road_network_layer.set_camera_zoom(host._camera_zoom)
 	host._push_cloud_shadow_material_inputs()
 	return building_result
 
@@ -564,6 +578,8 @@ static func update_building_visual_intel(host, intel: BuildingVisualIntelCache,
 		host._resource_visual_layer.notify_cells(changed_cells)
 	if host._building_visual_layer != null:
 		host._building_visual_layer.update_intel(intel, changed_cells)
+	if host._road_network_layer != null:
+		host._road_network_layer.update_intel(intel, changed_cells)
 	var core_buckets = intel.settlement_core_buckets()
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.set_settlement_core_buckets(core_buckets, changed_cells)

@@ -23,6 +23,7 @@ struct CountryAiCommitResult {
     bool committed = false;
     std::vector<CountryAiColonizationIntent> colonization;
     std::vector<CountryAiProcurementIntent> procurement;
+    std::vector<CountryAiConstructionIntent> construction;
     bool family_preferences_changed = false;
     std::vector<CountryAiFamilyPreferenceRow> family_preferences;
 };
@@ -46,6 +47,7 @@ struct CountryAiReport {
     uint64_t commands_rejected = 0;
     uint64_t retries = 0;
     uint64_t colonization_intents = 0;
+    uint64_t construction_intents = 0;
     uint64_t decisions_total = 0;
     uint64_t records_total = 0;
     uint64_t records_dropped = 0;

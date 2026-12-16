@@ -292,6 +292,136 @@ bool DCWorldExt::runtime_country_ai_self_test() const {
         if (off != 2 || fed.country_business_tax_overrides[3] != inherit)
             return fail("subsidy_not_cleared");
     }
+    // Political regime advancement + treasury-sponsored civil construction.
+    {
+        CountryAiCatalog bad = catalog;
+        bad.treasury_build_days = 0;
+        if (country_ai_validate_catalog(bad, error)) return fail("bad_treasury_days_accepted");
+        bad = catalog;
+        bad.treasury_build_budget_share_bp = 10001;
+        if (country_ai_validate_catalog(bad, error)) return fail("bad_treasury_share_accepted");
+        bad = catalog;
+        bad.treasury_build_max_per_eval = 9;
+        if (country_ai_validate_catalog(bad, error)) return fail("bad_treasury_max_accepted");
+        bad = catalog;
+        bad.production_output_factor_q16 = COUNTRY_AI_Q16 - 1;
+        if (country_ai_validate_catalog(bad, error)) return fail("bad_prod_factor_low_accepted");
+        bad = catalog;
+        bad.production_output_factor_q16 = COUNTRY_AI_Q16 * 10 + 1;
+        if (country_ai_validate_catalog(bad, error)) return fail("bad_prod_factor_high_accepted");
+
+        RuntimeCountryPodCatalog rpod = pod;
+        rpod.political_regime_ids = {"early_clan", "local_council", "classical_liberalism"};
+        rpod.political_regime_capability_bits = {
+            CountryApi::CAP_TREASURY_CONSTRUCTION, 0u, CountryApi::CAP_DOMESTIC_FREE_MIGRATION};
+        rpod.political_regime_required_technology_ids = {-1, 1, 2};
+
+        RuntimeCountryPodSnapshot rstate = state;
+        rstate.country_political_regime_ids = {0, 0};
+        rstate.country_political_regime_capabilities = {
+            CountryApi::CAP_TREASURY_CONSTRUCTION, CountryApi::CAP_TREASURY_CONSTRUCTION};
+
+        CountryAiEconomyDigest rdig = digest;
+        rdig.rows[0].essentials_q16 = COUNTRY_AI_Q16;
+        rdig.rows[0].hungry_share_q16 = 0;
+        CountryAiTreasuryBuildCandidate c_econ;
+        c_econ.country_handle = (uint64_t{1} << 32) | 1u;
+        c_econ.cell = 1;
+        c_econ.type_id = 2;
+        c_econ.cash_required = 100000;
+        c_econ.score = 9000;
+        c_econ.is_food = 0;
+        CountryAiTreasuryBuildCandidate c_food;
+        c_food.country_handle = (uint64_t{1} << 32) | 1u;
+        c_food.cell = 2;
+        c_food.type_id = 0;
+        c_food.cash_required = 80000;
+        c_food.score = 5000;
+        c_food.is_food = 1;
+        rdig.treasury_build_candidates = {c_econ, c_food};
+
+        CountryAiCatalog rcat = catalog;
+        rcat.treasury_build_days = 5;
+        rcat.production_output_factor_q16 = COUNTRY_AI_Q16 * 3 / 2;
+        CountryAiRuntime r;
+        std::vector<CountryAiCommand> cmds;
+        if (!r.configure(rcat, error)) return fail("regime_configure");
+        r.set_mode(CountryAiMode::ACTIVE);
+        r.set_excluded_handles({(uint64_t{1} << 32) | 0u});
+        // Day 1 (first think): tech 1 not completed, must NOT switch regime.
+        if (!r.plan(1, rstate, rpod, &rdig, cmds)) return fail("regime_plan_day1");
+        for (const auto &cmd : cmds)
+            if (cmd.opcode == CountryApi::COMMAND_SET_POLITICAL_REGIME)
+                return fail("regime_switched_while_locked");
+        auto res1 = r.commit(1);
+        if (!res1.construction.empty()) return fail("construction_on_first_day");
+        if (!res1.family_preferences_changed || res1.family_preferences.size() != 1u ||
+            res1.family_preferences[0].country_handle != ((uint64_t{1} << 32) | 1u) ||
+            res1.family_preferences[0].production_output_factor_q16 != COUNTRY_AI_Q16 * 3 / 2)
+            return fail("ai_production_factor_not_propagated");
+
+        // Day 4: (4 + 1) % 5 == 0 -> treasury build due; picks highest-score non-food when not hungry.
+        if (!r.plan(4, rstate, rpod, &rdig, cmds)) return fail("build_plan_day4");
+        auto res4 = r.commit(4);
+        if (res4.construction.size() != 1u || res4.construction[0].type_id != 2 ||
+            res4.construction[0].cell != 1 || res4.construction[0].day != 5 ||
+            static_cast<int64_t>(res4.construction[0].sequence) < 0)
+            return fail("treasury_build_econ_pick");
+
+        // Day 9: hungry -> prioritizes food candidate despite lower raw score.
+        rdig.rows[0].hungry_share_q16 = COUNTRY_AI_Q16 / 4;
+        if (!r.plan(9, rstate, rpod, &rdig, cmds)) return fail("build_plan_day9");
+        auto res9 = r.commit(9);
+        if (res9.construction.size() != 1u || res9.construction[0].type_id != 0 ||
+            res9.construction[0].cell != 2)
+            return fail("treasury_build_food_priority");
+
+        // Day 14: cash below floor -> refuses treasury build.
+        rstate.country_cash[1] = 0;
+        if (!r.plan(14, rstate, rpod, &rdig, cmds)) return fail("build_plan_day14");
+        auto res14 = r.commit(14);
+        if (!res14.construction.empty()) return fail("treasury_build_zero_cash_not_refused");
+
+        // Day 34 (strategy_days=30 elapsed): tech 1 completed -> switches to local_council.
+        rstate.country_cash[1] = 1000000;
+        rstate.country_technologies[1] |= (uint64_t{1} << 1);
+        if (!r.plan(34, rstate, rpod, &rdig, cmds)) return fail("regime_plan_day34");
+        bool switched_council = false;
+        RuntimeCountryPodPlan rplan;
+        for (uint32_t i = 0; i < cmds.size(); ++i) {
+            if (cmds[i].opcode != CountryApi::COMMAND_SET_POLITICAL_REGIME) continue;
+            if (cmds[i].stable_id != "local_council") return fail("regime_wrong_target_council");
+            if (!country_core_apply_command(rstate, rpod,
+                    CountryAiRuntime::to_runtime_command(cmds[i], 34, i), rplan, error))
+                return fail((std::string("regime_apply_council:") + error).c_str());
+            switched_council = true;
+        }
+        r.commit(34);
+        if (!switched_council || rstate.country_political_regime_ids[1] != 1 ||
+            (rstate.country_political_regime_capabilities[1] & CountryApi::CAP_TREASURY_CONSTRUCTION) != 0u)
+            return fail("regime_council_not_applied");
+
+        // Day 39: after switching to local_council (no CAP_TREASURY_CONSTRUCTION), no treasury build.
+        if (!r.plan(39, rstate, rpod, &rdig, cmds)) return fail("build_plan_day39");
+        auto res39 = r.commit(39);
+        if (!res39.construction.empty()) return fail("treasury_build_after_leaving_clan");
+
+        // Day 64: tech 2 completed -> advances to classical_liberalism.
+        rstate.country_technologies[1] |= (uint64_t{1} << 2);
+        if (!r.plan(64, rstate, rpod, &rdig, cmds)) return fail("regime_plan_day64");
+        bool switched_lib = false;
+        for (uint32_t i = 0; i < cmds.size(); ++i) {
+            if (cmds[i].opcode != CountryApi::COMMAND_SET_POLITICAL_REGIME) continue;
+            if (cmds[i].stable_id != "classical_liberalism") return fail("regime_wrong_target_lib");
+            if (!country_core_apply_command(rstate, rpod,
+                    CountryAiRuntime::to_runtime_command(cmds[i], 64, i), rplan, error))
+                return fail((std::string("regime_apply_lib:") + error).c_str());
+            switched_lib = true;
+        }
+        r.commit(64);
+        if (!switched_lib || rstate.country_political_regime_ids[1] != 2)
+            return fail("regime_lib_not_applied");
+    }
     return true;
 }
 

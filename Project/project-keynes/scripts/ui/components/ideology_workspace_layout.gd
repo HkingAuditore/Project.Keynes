@@ -24,6 +24,16 @@ static func _build_promotion_overlay(host) -> void:
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.color = Color(0.07, 0.045, 0.025, 0.46)
 	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	veil.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mouse := event as InputEventMouseButton
+			if mouse.button_index == MOUSE_BUTTON_LEFT and mouse.pressed:
+				host._close_promotion_overlay()
+				veil.accept_event()
+		elif event is InputEventScreenTouch:
+			if (event as InputEventScreenTouch).pressed:
+				host._close_promotion_overlay()
+				veil.accept_event())
 	host._promotion_layer.add_child(veil)
 	var center = CenterContainer.new()
 	center.name = "PromotionCenter"
@@ -32,6 +42,7 @@ static func _build_promotion_overlay(host) -> void:
 	host._promotion_layer.add_child(center)
 	host._state.promotion_sheet = PanelContainer.new()
 	host._state.promotion_sheet.name = "PromotionSheet"
+	host._state.promotion_sheet.mouse_filter = Control.MOUSE_FILTER_STOP
 	var promo_w := minf(460.0, maxf(280.0, ViewportProfile.safe_size_for(host).x - 32.0))
 	host._state.promotion_sheet.custom_minimum_size = Vector2(promo_w, 238)
 	host._state.promotion_sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -65,17 +76,19 @@ static func _build_promotion_overlay(host) -> void:
 	var actions = HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	actions.add_theme_constant_override("separation", 12)
+	actions.mouse_filter = Control.MOUSE_FILTER_STOP
 	column.add_child(actions)
+	var button_h := maxf(38.0, host.TouchUI.min_units())
 	host._state.promotion_cancel = Button.new()
 	host._state.promotion_cancel.text = "暂不晋升"
-	host._state.promotion_cancel.custom_minimum_size = Vector2(132, 38)
+	host._state.promotion_cancel.custom_minimum_size = Vector2(132, button_h)
 	host._state.promotion_cancel.theme_type_variation = &"PKHUDButton"
 	host._state.promotion_cancel.focus_mode = Control.FOCUS_ALL
 	host._state.promotion_cancel.pressed.connect(host._close_promotion_overlay)
 	actions.add_child(host._state.promotion_cancel)
 	host._state.promotion_confirm = Button.new()
 	host._state.promotion_confirm.text = "确认晋升"
-	host._state.promotion_confirm.custom_minimum_size = Vector2(148, 38)
+	host._state.promotion_confirm.custom_minimum_size = Vector2(148, button_h)
 	host._state.promotion_confirm.theme_type_variation = &"PKSealPrimaryButton"
 	host._state.promotion_confirm.focus_mode = Control.FOCUS_ALL
 	host._state.promotion_confirm.pressed.connect(host._confirm_promotion)

@@ -75,7 +75,8 @@ func set_row(row: Dictionary, pending: bool = false) -> void:
 	if _build == null:
 		_ready()
 	if building_id != String(row.get("building_id", "")) or int(row.get("existing_count", 0)) <= 0 or \
-			_row_data.get("demolition_owner", -1) != row.get("demolition_owner", -1):
+			_row_data.get("demolition_owner", -1) != row.get("demolition_owner", -1) or \
+			int(_row_data.get("build_count", 1)) != int(row.get("build_count", 1)):
 		_confirm.stop()
 	_row_data = row.duplicate(true)
 	building_id = String(row.get("building_id", ""))
@@ -97,8 +98,7 @@ func set_row(row: Dictionary, pending: bool = false) -> void:
 	_apply_status(row)
 	_cash.text = String(row.get("cash_text", ""))
 	_demolish.visible = int(row.get("existing_count", 0)) > 0 and row.has("demolition_owner")
-	_demolish.tooltip_text = "拆除一座%s" % _name.text if int(row.get("demolition_owner", -1)) >= 0 \
-		else "请在建筑档案中选择业主后拆除"
+	_demolish.tooltip_text = _demolish_tooltip_text()
 	_build.tooltip_text = String(row.get("reason_text", "")) if _blocked else _build_tooltip_text()
 	_apply_button_state()
 
@@ -214,6 +214,18 @@ func _build_tooltip_text() -> String:
 	return "建造 %d 座%s" % [int(_row_data.get("build_count", 1)), _name.text]
 
 
+func _demolish_count() -> int:
+	var existing := int(_row_data.get("existing_count", 0))
+	return mini(maxi(1, int(_row_data.get("build_count", 1))), existing) if existing > 0 else 0
+
+
+func _demolish_tooltip_text() -> String:
+	if int(_row_data.get("demolition_owner", -1)) < 0:
+		return "请在建筑档案中选择业主后拆除"
+	var count := maxi(1, _demolish_count())
+	return "拆除 %d 座%s" % [count, _name.text] if count > 1 else "拆除一座%s" % _name.text
+
+
 func _is_group() -> bool:
 	return not _fold_action.is_empty() and not _fold_action.get("single_variant", false)
 
@@ -246,10 +258,12 @@ func _apply_button_state() -> void:
 	_build.accessibility_name = _build_tooltip_text()
 	_cash.add_theme_color_override("font_color", _build.get_theme_color("font_disabled_color" if _blocked else "font_color"))
 	var ambiguous := int(_row_data.get("demolition_owner", -1)) < 0
-	_demolish.disabled = ambiguous or _pending
+	_demolish.disabled = ambiguous or _pending or bool(_row_data.get("quote_stale", false))
 	var confirming := not _confirm.is_stopped()
-	_demolish.text = "确认拆除" if confirming else "−"
-	_demolish.accessibility_name = "确认拆除" if confirming else _demolish.tooltip_text
+	var confirm_count := maxi(1, _demolish_count())
+	var confirm_text := "确认拆×%d" % confirm_count if confirm_count > 1 else "确认拆除"
+	_demolish.text = confirm_text if confirming else "−"
+	_demolish.accessibility_name = confirm_text if confirming else _demolish.tooltip_text
 	_build.visible = not confirming
 	_demolish.size_flags_horizontal = Control.SIZE_EXPAND_FILL if confirming else Control.SIZE_FILL
 	_demolish.add_theme_font_size_override("font_size", 14 if confirming else 20)

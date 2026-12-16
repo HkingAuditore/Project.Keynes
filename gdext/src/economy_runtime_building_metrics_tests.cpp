@@ -287,20 +287,67 @@ bool EconomyTargetSelectorTests::run_building_chain_metrics(std::string &error) 
                 error = "fully_retained_probe_building_falsely_suspended"; return false;
             }
         }
-        // 7. Inventory excess smoothly damps utilization below Q16_ONE.
-        {
-            auto rt = make_plan_rt();
-            rt->market_store().stock = {10000, 200000};
+        auto make_profitable_group = []() {
             NativeEconomyRuntime::BuildingGroup g;
             g.cell = 0; g.type_id = 0; g.owner_signature_id = 0; g.count = 1; g.filled_owner = 2;
             g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
             g.last_capacity_q16 = NativeEconomyRuntime::Q16_ONE; g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
             g.last_market_receipt = 103600; g.last_output = 2960; g.last_sold = 2960; g.last_revenue = 103600; g.last_input_cost = 68880;
-            rt->append_building_group(g);
+            return g;
+        };
+        // 7. Inventory excess smoothly damps utilization below Q16_ONE.
+        {
+            auto rt = make_plan_rt();
+            rt->market_store().stock = {10000, 200000};
+            rt->append_building_group(make_profitable_group());
             if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error)) return false;
             const int32_t util = rt->building_view(0).planned_utilization_q16;
             if (util >= NativeEconomyRuntime::Q16_ONE || util < NativeEconomyRuntime::Q16_ONE / 32) {
                 error = "inventory_excess_did_not_smoothly_damp_utilization"; return false;
+            }
+        }
+        // 7b. Active market shortage must never trigger inventory damping.
+        {
+            auto rt = make_plan_rt();
+            rt->market_store().stock = {10000, 200000};
+            rt->market_store().last_shortage_q16 = {0, NativeEconomyRuntime::Q16_ONE / 2};
+            rt->append_building_group(make_profitable_group());
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error)) return false;
+            if (rt->building_view(0).planned_utilization_q16 != NativeEconomyRuntime::Q16_ONE) {
+                error = "shortage_output_falsely_damped_by_inventory"; return false;
+            }
+        }
+        // 7c. Stock locked behind reserves must not trigger damping; only free
+        //     stock above 1.25x target damps utilization.
+        {
+            auto rt = make_plan_rt();
+            rt->_market_signals.cell_offsets = {0, 1}; rt->_market_signals.good_ids = {1};
+            rt->_market_signals.cost_anchor_price = {0}; rt->_market_signals.offered_supply_ema = {2960};
+            rt->_market_signals.business_demand_ema = {0}; rt->_market_signals.realized_withdrawal_ema = {500};
+            rt->_production_input_reserve = {0}; rt->_construction_material_reserve = {100000};
+            rt->market_store().stock = {10000, 200000}; // free_stock = 100k <= 125k
+            rt->append_building_group(make_profitable_group());
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error)) return false;
+            if (rt->building_view(0).planned_utilization_q16 != NativeEconomyRuntime::Q16_ONE) {
+                error = "reserved_stock_falsely_damped_utilization"; return false;
+            }
+            rt->market_store().stock = {10000, 300000}; // free_stock = 200k > 125k
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error)) return false;
+            if (rt->building_view(0).planned_utilization_q16 >= NativeEconomyRuntime::Q16_ONE) {
+                error = "free_stock_excess_failed_to_damp_utilization"; return false;
+            }
+        }
+        // 7d. Damping horizon must be cadence-independent (no _epoch_days clamp).
+        {
+            for (const int32_t cadence : {1, 5}) {
+                auto rt = make_plan_rt();
+                rt->_epoch_days = cadence;
+                rt->market_store().stock = {10000, 110000}; // healthy [1.0, 1.25]x target
+                rt->append_building_group(make_profitable_group());
+                if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error)) return false;
+                if (rt->building_view(0).planned_utilization_q16 != NativeEconomyRuntime::Q16_ONE) {
+                    error = "healthy_buffer_damped_by_epoch_days_clamp"; return false;
+                }
             }
         }
         // 8. Vacant surplus workshop (kind=1) must not quote phantom buyback when stock >= target.

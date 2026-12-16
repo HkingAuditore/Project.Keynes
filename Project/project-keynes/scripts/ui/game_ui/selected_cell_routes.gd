@@ -643,6 +643,7 @@ static func _on_construction_requested(host, request: Dictionary) -> void:
 	elif request.get("op", "") == "construction.demolish":
 		command = &"construction.demolish"
 		args["owner_signature"] = request.get("owner_signature", -1)
+		args["count"] = count
 	else:
 		args["count"] = count
 		args["ownership_policy"] = &"treasury_sponsored_private"

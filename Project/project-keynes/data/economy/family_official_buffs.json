@@ -760,8 +760,8 @@
         {
           "axis": 2,
           "selector_kind": 0,
-          "selector_id": "housing",
-          "factor_q16": 131072,
+          "selector_id": "clothing",
+          "factor_q16": 0,
           "score_term": 0,
           "conditions": [
             {
@@ -784,8 +784,440 @@
         {
           "axis": 2,
           "selector_kind": 0,
-          "selector_id": "clothing",
-          "factor_q16": 131072,
+          "selector_id": "communication",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "domestic_wares",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "durable_goods",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "education_culture",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "food_fat",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "healthcare",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "home_energy",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "household_goods",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "housing",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "hygiene",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "luxury",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "produce",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "protein",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "recreation",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "seasoning",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "staple_food",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "status_goods",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "transport",
+          "factor_q16": 0,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 10,
+              "value_q16": 393216
+            },
+            {
+              "op": 3,
+              "arg0": 10,
+              "value_q16": 524288
+            },
+            {
+              "op": 6,
+              "arg0": 0,
+              "value_q16": 0
+            }
+          ]
+        },
+        {
+          "axis": 2,
+          "selector_kind": 0,
+          "selector_id": "work_equipment",
+          "factor_q16": 0,
           "score_term": 0,
           "conditions": [
             {
@@ -2498,7 +2930,833 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "*",
+          "selector_id": "adobe_yard",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "automated_farm",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "bast_fiber_camp",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "bricks_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "charcoal_pit",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "classical_glass_kiln",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "classical_masonry_yard",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "coal_mine",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "communal_hearth",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "concrete_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "construction_components_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "deadwood_gathering_camp",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "electricity_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "fertile_soil_collector",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "fish_farm",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "freshwater_fishing_camp",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "gathering_ground",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "glass_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "highland_tuber_plot",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "household_flax_plot",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "hydropower_station",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "landed_estate",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "lumber_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "marine_fish_collector",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "mechanized_farm",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "mechanized_slaughterhouse",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "method_highland_precision_agriculture",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "method_lumber_plant_r4",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "method_lumber_plant_r6",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "method_marine_fish_collector_r4",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "method_potato_collector_r6",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "method_rice_collector_r10",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "method_rice_collector_r6",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "nuclear_power_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "oil_collector",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "oil_power_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "pastoral_camp",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "potato_collector",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "processed_food_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "rainfed_wheat_plot",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "ranching_station",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "refined_fuel_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "slaughterhouse",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "small_game_trapline",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "staple_food_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "staple_kitchen",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "steam_steel_works",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "steel_plant",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "stone_age_hunting_camp",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "stone_collector",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "subsistence_farm",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "swidden_maize_plot",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "tenant_paddy",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "terrace_farm",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "timber_collector",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "upland_rice_plot",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "wetland_rice_garden",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "wild_rice_marsh",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "wild_tuber_patch",
+          "factor_q16": 131072,
+          "score_term": 0,
+          "conditions": [
+            {
+              "op": 2,
+              "arg0": 11,
+              "value_q16": 13107
+            }
+          ]
+        },
+        {
+          "axis": 0,
+          "selector_kind": 0,
+          "selector_id": "wild_wheat_stand",
           "factor_q16": 131072,
           "score_term": 0,
           "conditions": [
@@ -3910,7 +5168,7 @@
     {
       "key": "birth_plenty",
       "display_name": "多子多福",
-      "description": "威望Ⅰ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高6%。\n威望Ⅱ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高12%。\n威望Ⅲ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高18%。\n威望Ⅳ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高25%。\n威望Ⅴ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高32%。",
+      "description": "威望Ⅰ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高3%。\n威望Ⅱ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高6%。\n威望Ⅲ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高9%。\n威望Ⅳ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高12.5%。\n威望Ⅴ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高16%。",
       "weight": 100,
       "source_kind": 1,
       "target_domain": 2,
@@ -3926,12 +5184,12 @@
         "wealthy_few_heirs"
       ],
       "magnitude_by_prestige_q16": [
+        6144,
+        6144,
         12288,
-        12288,
-        24576,
-        36864,
-        51200,
-        65536
+        18432,
+        25600,
+        32768
       ],
       "commands": [
         {
@@ -3967,11 +5225,11 @@
       "trigger_reward_target": 0,
       "cadence_days": 1,
       "prestige_descriptions": [
-        "威望Ⅰ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高6%。",
-        "威望Ⅱ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高12%。",
-        "威望Ⅲ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高18%。",
-        "威望Ⅳ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高25%。",
-        "威望Ⅴ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高32%。"
+        "威望Ⅰ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高3%。",
+        "威望Ⅱ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高6%。",
+        "威望Ⅲ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高9%。",
+        "威望Ⅳ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高12.5%。",
+        "威望Ⅴ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高16%。"
       ],
       "appearance_condition": "无条件",
       "target_copy": "该家族分支所在的本地块",
@@ -4444,7 +5702,7 @@
     {
       "key": "expansionism",
       "display_name": "扩张主义",
-      "description": "威望Ⅰ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加60。\n威望Ⅱ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加90。\n威望Ⅲ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加130。\n威望Ⅳ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加180。\n威望Ⅴ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加250。",
+      "description": "威望Ⅰ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加5。\n威望Ⅱ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加10。\n威望Ⅲ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加15。\n威望Ⅳ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加20。\n威望Ⅴ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加25。",
       "weight": 100,
       "source_kind": 1,
       "target_domain": 0,
@@ -4457,12 +5715,12 @@
       "target_selector_id": "",
       "exclusion_keys": [],
       "magnitude_by_prestige_q16": [
-        60,
-        60,
-        90,
-        130,
-        180,
-        250
+        5,
+        5,
+        10,
+        15,
+        20,
+        25
       ],
       "commands": [],
       "instructions": [
@@ -4481,11 +5739,11 @@
       "trigger_reward_target": 0,
       "cadence_days": 1,
       "prestige_descriptions": [
-        "威望Ⅰ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加60。",
-        "威望Ⅱ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加90。",
-        "威望Ⅲ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加130。",
-        "威望Ⅳ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加180。",
-        "威望Ⅴ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加250。"
+        "威望Ⅰ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加5。",
+        "威望Ⅱ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加10。",
+        "威望Ⅲ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加15。",
+        "威望Ⅳ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加20。",
+        "威望Ⅴ：当该家族成功开拓一个新地块时，新开拓的地块会获得以下效果：初始人口直接增加25。"
       ],
       "appearance_condition": "该家族成功开拓一个新地块",
       "target_copy": "新开拓的地块",
@@ -5575,7 +6833,7 @@
     {
       "key": "city_founder",
       "display_name": "城市奠基者",
-      "description": "威望Ⅰ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加70。\n威望Ⅱ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加110。\n威望Ⅲ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加160。\n威望Ⅳ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加220。\n威望Ⅴ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加300。",
+      "description": "威望Ⅰ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加5。\n威望Ⅱ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加10。\n威望Ⅲ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加15。\n威望Ⅳ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加20。\n威望Ⅴ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加25。",
       "weight": 100,
       "source_kind": 1,
       "target_domain": 0,
@@ -5588,12 +6846,12 @@
       "target_selector_id": "",
       "exclusion_keys": [],
       "magnitude_by_prestige_q16": [
-        70,
-        70,
-        110,
-        160,
-        220,
-        300
+        5,
+        5,
+        10,
+        15,
+        20,
+        25
       ],
       "commands": [
         {
@@ -5605,7 +6863,7 @@
           "duration_days": -1,
           "stacks": 1,
           "value_mode": 1,
-          "value_q16": 70
+          "value_q16": 5
         }
       ],
       "instructions": [
@@ -5629,11 +6887,11 @@
       "trigger_reward_target": 0,
       "cadence_days": 1,
       "prestige_descriptions": [
-        "威望Ⅰ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加70。",
-        "威望Ⅱ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加110。",
-        "威望Ⅲ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加160。",
-        "威望Ⅳ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加220。",
-        "威望Ⅴ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加300。"
+        "威望Ⅰ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加5。",
+        "威望Ⅱ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加10。",
+        "威望Ⅲ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加15。",
+        "威望Ⅳ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加20。",
+        "威望Ⅴ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加25。"
       ],
       "appearance_condition": "本地聚落等级提升",
       "target_copy": "等级提升的本地块",
@@ -7301,7 +8559,7 @@
     {
       "key": "new_nobility",
       "display_name": "新贵崛起",
-      "description": "威望Ⅰ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加15。\n威望Ⅱ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加30。\n威望Ⅲ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加50。\n威望Ⅳ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加80。\n威望Ⅴ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加120。",
+      "description": "威望Ⅰ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加2。\n威望Ⅱ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加4。\n威望Ⅲ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加8。\n威望Ⅳ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加16。\n威望Ⅴ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加32。",
       "weight": 100,
       "source_kind": 1,
       "target_domain": 0,
@@ -7314,12 +8572,12 @@
       "target_selector_id": "",
       "exclusion_keys": [],
       "magnitude_by_prestige_q16": [
-        15,
-        15,
-        30,
-        50,
-        80,
-        120
+        2,
+        2,
+        4,
+        8,
+        16,
+        32
       ],
       "commands": [
         {
@@ -7331,7 +8589,7 @@
           "duration_days": -1,
           "stacks": 1,
           "value_mode": 1,
-          "value_q16": 15
+          "value_q16": 2
         }
       ],
       "instructions": [
@@ -7355,11 +8613,11 @@
       "trigger_reward_target": 0,
       "cadence_days": 1,
       "prestige_descriptions": [
-        "威望Ⅰ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加15。",
-        "威望Ⅱ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加30。",
-        "威望Ⅲ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加50。",
-        "威望Ⅳ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加80。",
-        "威望Ⅴ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加120。"
+        "威望Ⅰ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加2。",
+        "威望Ⅱ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加4。",
+        "威望Ⅲ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加8。",
+        "威望Ⅳ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加16。",
+        "威望Ⅴ：当该家族分支的威望等级提升时，威望提升的家族分支会获得以下效果：分支人口直接增加32。"
       ],
       "appearance_condition": "该家族分支的威望等级提升",
       "target_copy": "威望提升的家族分支",

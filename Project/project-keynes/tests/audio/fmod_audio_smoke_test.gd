@@ -79,10 +79,13 @@ func _run() -> void:
 	_check(not bool(audio.diagnostics().master_paused), "APPLICATION_RESUMED resumes FMOD Master")
 	get_tree().root.propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 	await get_tree().process_frame
-	_check(bool(audio.diagnostics().master_paused), "WM_WINDOW_FOCUS_OUT pauses FMOD Master")
-	get_tree().root.propagate_notification(NOTIFICATION_WM_WINDOW_FOCUS_IN)
+	_check(not bool(audio.diagnostics().master_paused), "WM_WINDOW_FOCUS_OUT (e.g. OptionButton popup) does not pause FMOD Master")
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	await get_tree().process_frame
-	_check(not bool(audio.diagnostics().master_paused), "WM_WINDOW_FOCUS_IN resumes FMOD Master")
+	_check(bool(audio.diagnostics().master_paused), "APPLICATION_FOCUS_OUT pauses FMOD Master")
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	await get_tree().process_frame
+	_check(not bool(audio.diagnostics().master_paused), "APPLICATION_FOCUS_IN resumes FMOD Master")
 
 	audio.stop_music()
 	_check(not audio.diagnostics().music_playing, "persistent instance released")

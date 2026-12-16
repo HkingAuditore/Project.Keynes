@@ -72,6 +72,8 @@ static func set_camera_zoom(host, value: float) -> void:
 		host._push_world_uniform("pixel_world_size", host._pixel_world_size)
 	if host._building_visual_layer != null:
 		host._building_visual_layer.set_camera_zoom(host._camera_zoom)
+	if host._road_network_layer != null:
+		host._road_network_layer.set_camera_zoom(host._camera_zoom)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
 		layer.set_camera_zoom(host._camera_zoom)
 	)
@@ -94,6 +96,8 @@ static func set_camera_view(host, world_rect: Rect2, center: Vector2, zoom_value
 		host._resource_visual_layer.set_camera_view(world_rect, center, host._camera_zoom)
 	if host._building_visual_layer != null:
 		host._building_visual_layer.set_camera_view(world_rect, center, host._camera_zoom)
+	if host._road_network_layer != null:
+		host._road_network_layer.set_camera_zoom(host._camera_zoom)
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.set_camera_view(world_rect, center, host._camera_zoom)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
@@ -184,10 +188,15 @@ static func _reactivate_deferred_detail_chunks(host) -> void:
 			or not probe.has_method("detail_chunk_cells"):
 		return
 	var resumed = PackedInt32Array()
+	var resumed_chunks := 0
+	const MAX_RESUME_CHUNKS_PER_CALL := 2
 	for raw_chunk_id in host._detail_deferred_chunks.keys():
+		if resumed_chunks >= MAX_RESUME_CHUNKS_PER_CALL:
+			break
 		var chunk_id = int(raw_chunk_id)
 		if not bool(probe.detail_chunk_is_in_prefetch(chunk_id)):
 			continue
+		resumed_chunks += 1
 		var family_mask = int(host._detail_deferred_chunks[raw_chunk_id])
 		var profile_mask = int(host._detail_scatter_state.detail_deferred_profile_masks.get(
 			raw_chunk_id, (1 << host._detail_layers.size()) - 1))

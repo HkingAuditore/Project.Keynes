@@ -356,6 +356,10 @@ public:
     int64_t stock_add(uint8_t holder_kind, int32_t holder, int32_t country_slot,
                       int32_t good, int64_t delta);
     void handover_army_stock(int32_t army, uint8_t kind, int32_t holder, int32_t country);
+    void transfer_consumable_stock(uint8_t src_kind, int32_t src_holder,
+                                   uint8_t dst_kind, int32_t dst_holder,
+                                   int32_t country, int64_t take_heads,
+                                   int64_t total_heads_before);
     int64_t ledger_stock_total() const;      // sum of held stock
     int64_t ledger_transit_total() const;    // sum of in-transit shipments
     void reconcile_ledger();                 // fills report.reconcile_delta (§9.7)

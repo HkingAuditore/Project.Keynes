@@ -427,10 +427,11 @@ func _seed_mineral_test_map(gen: MapGenerator, map: MapData, cfg: MapConfig, use
 
 
 func _test_landmass_deposit_quota() -> void:
-	# The eight-cell island qualifies even though the ecological continent
-	# threshold is higher beside the 96-cell landmass. Seven cells do not.
-	var landmasses := [Vector2i(0, 96), Vector2i(96, 104), Vector2i(104, 111)]
-	var n := 111
+	# Continent threshold is max(8, round(0.18 * max_landmass)): with a 96-cell
+	# primary landmass (threshold = 17), an 18-cell secondary continent qualifies
+	# while an 8-cell small island does not.
+	var landmasses := [Vector2i(0, 96), Vector2i(96, 114), Vector2i(114, 122)]
+	var n := 122
 	var neighbors := PackedInt32Array()
 	neighbors.resize(n * 6)
 	neighbors.fill(-1)
@@ -448,7 +449,7 @@ func _test_landmass_deposit_quota() -> void:
 	moisture.resize(n)
 	moisture.fill(0.0)
 	var temperature := moisture.duplicate()
-	temperature[102] = 0.9
+	temperature[110] = 0.9
 	var scalars := PackedFloat32Array()
 	scalars.resize(32)
 	scalars.fill(0.0)
@@ -480,11 +481,11 @@ func _test_landmass_deposit_quota() -> void:
 	if columns.size() != 1:
 		return
 	var values: PackedFloat32Array = columns[0]
-	_expect("resource quota supplies both eligible landmasses",
+	_expect("resource quota supplies both eligible continents",
 		int(result.get("quota_cells", -1)) == 2 and int(result.get("quota_unmet", -1)) == 0)
 	_expect("resource quota ranks by suitability and falls back to cell order on a tie",
-		values[0] == 10.0 and values[96] == 0.0 and values[102] == 10.0)
-	_expect("resource quota leaves the seven-cell island unchanged", values[104] == 0.0)
+		values[0] == 10.0 and values[96] == 0.0 and values[110] == 10.0)
+	_expect("resource quota leaves the eight-cell island unchanged", values[114] == 0.0)
 
 
 func _test_script_fallback_landmass_quota(profiles: Array) -> void:
@@ -497,11 +498,11 @@ func _test_script_fallback_landmass_quota(profiles: Array) -> void:
 	if salt == null:
 		return
 
-	# Three disconnected landmasses of 96, 8 and 7 cells, including across
+	# Three disconnected landmasses of 96, 18 and 8 cells, including across
 	# the wrapped edge of the single-row map.
-	var map := _build_flat_geology_map(114)
+	var map := _build_flat_geology_map(125)
 	var water := map.is_water_arr
-	for cell in [0, 97, 106]:
+	for cell in [0, 97, 116]:
 		water[cell] = 1
 	map.is_water_arr = water
 	var gen := MapGenerator.new()
@@ -528,10 +529,10 @@ func _test_script_fallback_landmass_quota(profiles: Array) -> void:
 		return
 	_expect("script quota supplies the 96-cell landmass without global coverage",
 		_count_full_deposits(reserves, 1, 97, floor_reserve) == 1)
-	_expect("script quota supplies the eight-cell landmass independently",
-		_count_full_deposits(reserves, 98, 106, floor_reserve) == 1)
-	_expect("script quota leaves the seven-cell landmass below the floor",
-		_count_full_deposits(reserves, 107, 114, floor_reserve) == 0)
+	_expect("script quota supplies the 18-cell secondary continent",
+		_count_full_deposits(reserves, 98, 116, floor_reserve) == 1)
+	_expect("script quota leaves the eight-cell island below the continent floor",
+		_count_full_deposits(reserves, 117, 125, floor_reserve) == 0)
 
 
 func _count_full_deposits(reserves: PackedFloat32Array, begin: int, end: int,

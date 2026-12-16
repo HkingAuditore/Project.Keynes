@@ -8,7 +8,7 @@ func _init() -> void:
 	var config := NewGameConfig.create_default()
 	_expect("starting treasury is 10000 currency", int(config.research.starting_country_cash) == 10000 * 10000)
 	config.country.name = "  大河联邦  "
-	_expect("foreign default", int(config.country.foreign_count) == 10)
+	_expect("foreign default", int(config.country.foreign_count) == 20)
 	_expect("starting tax rate default is 5%",
 		int(config.country.starting_tax_rate_bp) == 500)
 	_expect("unicode country accepted", bool(config.validate().ok))
@@ -48,7 +48,7 @@ func _init() -> void:
 		and int((migrated.config as NewGameConfig).country.foreign_count) == 0
 		and int((migrated.config as NewGameConfig).country.starting_tax_rate_bp) == 0
 		and int(migrated.migrated_from_version) == 2)
-	config.country.foreign_count = 13
+	config.country.foreign_count = 61
 	_expect("foreign count rejected",
 		String(config.validate().code) == "foreign_count_out_of_range")
 	config.country.foreign_count = 5

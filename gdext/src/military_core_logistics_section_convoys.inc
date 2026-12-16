@@ -88,11 +88,17 @@ int32_t shipment_dest_cell(const MilitaryCore &core, const MilitaryShipment &shi
     }
     return shipment.dest;
 }
-// Bounded deterministic BFS over friendly-controlled passable cells so convoys
-// route around lakes, mountains, glaciers, and concave foreign borders.
+inline bool convoy_cell_allowed(const MilitaryCore &core, const MilitaryWorldDigest &digest,
+                                int32_t country_slot, int32_t cell, bool allow_neutral) {
+    const int32_t ctrl = controller_of_cell(core, digest, cell);
+    return ctrl == country_slot || (allow_neutral && ctrl < 0);
+}
+// Bounded deterministic BFS over friendly-controlled (and optionally neutral
+// unowned) passable cells so convoys route around lakes, mountains, glaciers,
+// and concave foreign borders.
 int32_t convoy_step(const MilitaryTerrainInput &terrain, const MilitaryCore &core,
                     const MilitaryWorldDigest &digest, int32_t country_slot,
-                    int32_t from, int32_t target, bool land_only) {
+                    int32_t from, int32_t target, bool land_only, bool allow_neutral) {
     const int32_t cells = terrain.cell_count;
     const int32_t neighbor_total = static_cast<int32_t>(terrain.neighbors.size());
     if (from < 0 || from >= cells || target < 0 || target >= cells) return -1;
@@ -125,7 +131,7 @@ int32_t convoy_step(const MilitaryTerrainInput &terrain, const MilitaryCore &cor
     for (int32_t dir = 0; dir < 6; ++dir) {
         const int32_t nb = terrain.neighbors[from * 6 + dir];
         if (nb < 0 || nb >= cells) continue;
-        if (controller_of_cell(core, digest, nb) != country_slot) continue;
+        if (!convoy_cell_allowed(core, digest, country_slot, nb, allow_neutral)) continue;
         if ((land_only && terrain.is_water[nb]) || !core.passable_for(nb, country_slot, digest)) continue;
         init_nbs[init_cnt++] = nb;
     }
@@ -164,7 +170,7 @@ int32_t convoy_step(const MilitaryTerrainInput &terrain, const MilitaryCore &cor
             if (next < 0 || next >= cells) continue;
             if (next == target) return hop;
             if (stamp[static_cast<size_t>(next)] == gen) continue;
-            if (controller_of_cell(core, digest, next) != country_slot) continue;
+            if (!convoy_cell_allowed(core, digest, country_slot, next, allow_neutral)) continue;
             if ((land_only && terrain.is_water[next]) || !core.passable_for(next, country_slot, digest)) continue;
             if (q_tail >= kMaxConvoyBfsNodes) continue;
             stamp[static_cast<size_t>(next)] = gen;
@@ -233,20 +239,21 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
             continue;
         }
         const bool land_only = shipment.freight > 0 || shipment.dest_kind >= MILITARY_LOT_WAREHOUSE;
-        if (shipment.current_cell == dest_cell && (!land_only || !_terrain.is_water[dest_cell]) && controller_of_cell(*this, digest, dest_cell) == slot) {
+        const bool allow_neutral = shipment.dest_kind == MILITARY_LOT_ARMY;
+        if (shipment.current_cell == dest_cell && (!land_only || !_terrain.is_water[dest_cell]) &&
+            convoy_cell_allowed(*this, digest, slot, dest_cell, allow_neutral)) {
             if (digest.day >= shipment.eta_day) deliver(shipment);
             else _shipments[write++] = shipment;
             continue;
         }
         ++_report.convoys_due;
-        const int32_t next = convoy_step(_terrain, *this, digest, slot, shipment.current_cell, dest_cell, land_only);
-        const int32_t dest_controller = controller_of_cell(*this, digest, dest_cell);
+        const int32_t next = convoy_step(_terrain, *this, digest, slot, shipment.current_cell,
+                                         dest_cell, land_only, allow_neutral);
         bool blocked = next < 0;
         if (!blocked) {
-            const int32_t next_controller = controller_of_cell(*this, digest, next);
-            if (dest_controller != slot) {
+            if (!convoy_cell_allowed(*this, digest, slot, dest_cell, allow_neutral)) {
                 blocked = true;   // destination lost: wait for reconnection
-            } else if (next != dest_cell && next_controller != slot) {
+            } else if (next != dest_cell && !convoy_cell_allowed(*this, digest, slot, next, allow_neutral)) {
                 blocked = true;
             }
         }

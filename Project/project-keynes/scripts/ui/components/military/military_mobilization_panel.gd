@@ -205,28 +205,27 @@ func _draw_choice() -> void:
 		_detail.text = ""
 		return
 	var r: Dictionary = _rows[_choice]
-	_confirm.text = "确认调整为%s" % TIERS[_choice]
-	var lines := PackedStringArray()
-	lines.append("预计征召 %s 人（在职 %s）　·　复员 %s 人　·　编组上限 %s 人%s" % [
-		UITokens.format_compact_number_cn(float(r.recruits), 1),
-		UITokens.format_compact_number_cn(float(r.employed), 1),
-		UITokens.format_compact_number_cn(float(r.release), 1),
-		UITokens.format_compact_number_cn(float(r.field_limit), 1),
-		"　·　训练约 %d 天" % r.training_days if r.training_days else ""])
-	lines.append("预计每日军费 %+.2f　·　口粮变动 %+d 份" % [MilitaryViewModel.money(r.daily_cost_delta), -r.ration_delta])
+	_confirm.text = "调整为%s" % TIERS[_choice]
+	var parts := PackedStringArray()
+	if r.recruits > 0:
+		parts.append("征召 +%s" % UITokens.format_compact_number_cn(float(r.recruits), 1))
+	if r.release > 0:
+		parts.append("复员 -%s" % UITokens.format_compact_number_cn(float(r.release), 1))
+	parts.append("日费 %+.1f" % MilitaryViewModel.money(r.daily_cost_delta))
+	if r.ration_delta != 0:
+		parts.append("口粮 %+d" % (-r.ration_delta))
 	var risks := PackedStringArray()
 	if r.posts_short:
-		risks.append("驻地空位不足")
+		risks.append("缺营位")
 	if r.cash_short:
-		risks.append("国库不足一日军费")
+		risks.append("缺军费")
 	if r.ration_short:
-		risks.append("口粮余量不足一日")
+		risks.append("缺口粮")
 	if r.employed > 0:
-		risks.append("在职征召将影响生产")
+		risks.append("抽调在职 %s" % UITokens.format_compact_number_cn(float(r.employed), 0))
 	if not risks.is_empty():
-		lines.append("注意：" + "、".join(risks))
-	_detail.tooltip_text = "按当前驻地与人口估算，未计装备等待时间与战时损耗。"
-	_detail.text = "\n".join(lines)
+		parts.append("⚠ " + " · ".join(risks))
+	_detail.text = "　·　".join(parts)
 
 
 func _send() -> void:

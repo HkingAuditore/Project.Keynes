@@ -33,6 +33,7 @@ static func _bind_nodes(owner: IdeologyWorkspace) -> void:
 		modal_canvas.visible = owner.is_visible_in_tree()
 		if not owner.is_visible_in_tree():
 			owner._close_detail_modal()
+			owner._close_promotion_overlay()
 		else:
 			owner.call_deferred("_focus_initial_action"))
 	owner._offer_layer.reparent(modal_canvas)

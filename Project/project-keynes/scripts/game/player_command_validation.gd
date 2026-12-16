@@ -375,6 +375,8 @@ static func _validate_command_args(
 			if int(args.get("district_id", 0)) <= 0:
 				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
 		COMMAND_CONSTRUCTION_DEMOLISH:
+			if not args.get("count", 1) is int or args.get("count", 1) not in CONSTRUCTION_COUNTS:
+				return _result(false, "invalid_args", "拆除数量无效。")
 			if StringName(args.get("building_id", &"")).is_empty():
 				return _result(false, "invalid_args", "缺少建筑标识。")
 			for field in ["cell_idx", "owner_signature"]:

@@ -13,7 +13,7 @@ static func _build_building_details(owner: ObjectDetailDialog, row: Dictionary, 
 	var loss_summary := root.get_node("%LossCard/Box/Summary") as Label
 	var loss_diverging_bar := root.get_node("%LossCard/Box/DivergingBar") as DossierDivergingBar
 	var loss_cost_bar := root.get_node("%LossCard/Box/CostBar") as DossierStackedBar
-	var capacity_bars := root.get_node("%CapacityBars") as DossierBarList
+	var capacity_bars := root.get_node("%CapacityBars") as BuildingUtilizationChart
 	var job_kicker := root.get_node("%JobKicker") as Label
 	var job_bars := root.get_node("%JobBars") as DossierBarList
 	var unused_inputs_note := root.get_node("%UnusedInputsNote") as Label
@@ -98,10 +98,11 @@ static func _apply_building_dossier_data(owner: ObjectDetailDialog, row: Diction
 			var loss_segments: Array = dossier.get("loss_cost_segments", [])
 			loss_cost_bar.set_segments("支出构成", loss_segments,
 				String(loss_fd.get("left_text", "0")), true)
-	var cap_bars := owner._building_refs.get("capacity_bars") as DossierBarList
+	var cap_bars := owner._building_refs.get("capacity_bars") as BuildingUtilizationChart
 	if cap_bars != null:
-		var cbars: Array = dossier.get("capacity_bars", [])
-		cap_bars.set_rows(cbars)
+		var util_chart: Dictionary = dossier.get("utilization_chart", {})
+		var cbars: Array = util_chart.get("rows", [])
+		cap_bars.set_utilization_data(util_chart)
 		cap_bars.visible = not cbars.is_empty()
 	var jbars_data: Array = dossier.get("job_bars", [])
 	var job_kicker := owner._building_refs.get("job_kicker") as Label

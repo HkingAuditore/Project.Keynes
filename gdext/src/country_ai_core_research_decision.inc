@@ -136,6 +136,20 @@ void think_research(ThinkContext &ctx, TechView &view) {
             }
         }
     }
+    // Ensure AI countries unlock foundational military technologies (war bands / standing army)
+    // once their prerequisites are met instead of staying militarily unarmed indefinitely.
+    if (pod.technology_effect_key_hashes.size() == pod.technology_count) {
+        static const uint64_t kWarBandsHash = runtime_text_hash("technology.tech.military.war_bands");
+        static const uint64_t kStandingArmyHash = runtime_text_hash("technology.tech.military.standing_army");
+        for (int32_t tech = 0; tech < static_cast<int32_t>(pod.technology_count); ++tech) {
+            const uint64_t key_hash = pod.technology_effect_key_hashes[static_cast<size_t>(tech)];
+            if (key_hash != kWarBandsHash && key_hash != kStandingArmyHash) continue;
+            if (!view.available(tech)) continue;
+            const int64_t effective = std::max<int64_t>(0, pod.technology_costs[static_cast<size_t>(tech)]) *
+                10000 / affinity(tech);
+            want(tech, 1, effective);
+        }
+    }
     if (wants.empty()) {
         for (int32_t tech = 0; tech < static_cast<int32_t>(pod.technology_count); ++tech) {
             if (index.is_milestone[static_cast<size_t>(tech)] != 0 && tech != goal) continue;

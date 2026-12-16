@@ -87,9 +87,10 @@ varying flat vec2 v_map_uv;   // 实例中心的 map uv，供逐像素重建地�
 varying flat vec2 v_ux;       // 实例 x 轴单位向量（y 轴为其法向）
 varying flat vec3 v_ground_n; // 地形法线（shader 空间，+z=天顶）
 varying flat vec3 v_sun_dir;
-varying flat vec3 v_sun_col;
-varying flat vec3 v_amb_col;
-varying flat vec3 v_day;      // local_day, pixel_night, moon_strength
+varying flat vec3 v_sun_irr;        // 预计算太阳直射线性辐照度（含 N·L 与 local_day）
+varying flat vec3 v_amb_irr;        // 预计算天光线性辐照度（含 amb_gain）
+varying flat vec3 v_night_moon_irr; // 预计算夜底 + 月光线性辐照度
+varying flat float v_local_day;
 varying flat float v_season;  // hemisphere-corrected season, 0 spring .. 3 winter
 varying flat float v_night;
 
@@ -102,43 +103,75 @@ vec2 lut_uv(float cell_value) {
 }
 
 void vertex() {
-	vec2 ax = MODEL_MATRIX[0].xy;
-	float hl = max(length(ax), 1e-4);
-	float hw = max(length(MODEL_MATRIX[1].xy), 1e-4);
-	v_half = vec2(hl, hw);
-	v_ux = ax / hl;
-	float style = floor(INSTANCE_CUSTOM.r * 65.0 + 0.5);
-	float kind_f = floor(INSTANCE_CUSTOM.a * 16.0);
-	v_ids = vec4(kind_f, floor(style / 6.0), mod(style, 6.0),
-		INSTANCE_CUSTOM.g);
-	v_param = COLOR.rgb;
-	v_cell = INSTANCE_CUSTOM.b;
-	// Curved roads bend laterally inside the quad; expand y-margin so arches never clip.
-	vec2 quad_pad = (int(kind_f + 0.5) == BG_ROAD)
-		? vec2(0.18, v_half.y * 1.45)
-		: vec2(0.14);
-	vec2 p = VERTEX * (v_half + quad_pad);
-	v_p = p;
-	VERTEX = p / v_half;
+	// 远景贴花完全透明（smoothstep(0.36, 0.54, camera_zoom) == 0），在顶点阶段直接塌缩，
+	// 避免退化像素继续进入 fragment 浪费噪声、水体采样与光照算力。
+	if (camera_zoom <= 0.36) {
+		v_p = vec2(0.0);
+		v_half = vec2(1.0);
+		v_ux = vec2(1.0, 0.0);
+		v_ids = vec4(0.0);
+		v_param = vec3(0.0);
+		v_cell = 0.0;
+		v_map_uv = vec2(0.0);
+		v_ground_n = vec3(0.0, 0.0, 1.0);
+		v_sun_dir = vec3(0.0, 0.0, 1.0);
+		v_sun_irr = vec3(0.0);
+		v_amb_irr = vec3(0.0);
+		v_night_moon_irr = vec3(0.0);
+		v_local_day = 1.0;
+		v_season = 0.0;
+		v_night = 0.0;
+		VERTEX = vec2(0.0);
+	} else {
+		vec2 ax = MODEL_MATRIX[0].xy;
+		float hl = max(length(ax), 1e-4);
+		float hw = max(length(MODEL_MATRIX[1].xy), 1e-4);
+		v_half = vec2(hl, hw);
+		v_ux = ax / hl;
+		float style = floor(INSTANCE_CUSTOM.r * 65.0 + 0.5);
+		float kind_f = floor(INSTANCE_CUSTOM.a * 16.0);
+		v_ids = vec4(kind_f, floor(style / 6.0), mod(style, 6.0),
+			INSTANCE_CUSTOM.g);
+		v_param = COLOR.rgb;
+		v_cell = INSTANCE_CUSTOM.b;
+		// Curved roads bend laterally inside the quad; keep y-margin tight enough to avoid excess overdraw.
+		vec2 quad_pad = (int(kind_f + 0.5) == BG_ROAD)
+			? vec2(0.16, v_half.y * 0.95)
+			: vec2(0.14);
+		vec2 p = VERTEX * (v_half + quad_pad);
+		v_p = p;
+		VERTEX = p / v_half;
 
-	vec2 world_center = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
-	vec2 map_uv = (world_center - world_origin) / max(world_size, vec2(0.0001));
-	v_map_uv = map_uv;
-	float lat_signed = clamp(map_uv.y, 0.0, 1.0) * 2.0 - 1.0;
-	v_season = mod(season_phase + (lat_signed < 0.0 ? 2.0 : 0.0), 4.0);
-	EarthDaylight ed = eval_earth_daylight(map_uv, lat_signed, day_night_enabled);
-	v_sun_dir = ed.sun_dir;
-	v_sun_col = ed.sun_col;
-	v_amb_col = ed.amb_col;
-	v_day = vec3(ed.local_day, ed.pixel_night, ed.moon_strength);
-	// 铺装跟地形同坡：坡度直接进法线；低/中画质保持 +z，与接入前逐位一致。
-	vec2 ground_slope = vec2(0.0);
-	if (visual_quality >= 2 && terrain_normal_tex_bound) {
-		ground_slope = (visual_sample_terrain_normal(map_uv).rg * 2.0 - 1.0)
-			* terrain_normal_influence;
+		vec2 world_center = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
+		vec2 map_uv = (world_center - world_origin) / max(world_size, vec2(0.0001));
+		v_map_uv = map_uv;
+		float lat_signed = clamp(map_uv.y, 0.0, 1.0) * 2.0 - 1.0;
+		v_season = mod(season_phase + (lat_signed < 0.0 ? 2.0 : 0.0), 4.0);
+		EarthDaylight ed = eval_earth_daylight(map_uv, lat_signed, day_night_enabled);
+		v_sun_dir = ed.sun_dir;
+		v_local_day = ed.local_day;
+		// 铺装跟地形同坡：坡度直接进法线；低/中画质保持 +z，与接入前逐位一致。
+		vec2 ground_slope = vec2(0.0);
+		if (visual_quality >= 2 && terrain_normal_tex_bound) {
+			ground_slope = (visual_sample_terrain_normal(map_uv).rg * 2.0 - 1.0)
+				* terrain_normal_influence;
+		}
+		v_ground_n = normalize(vec3(ground_slope, 1.0));
+		// 地面贴花为纯漫反射且法线按实例恒定：把天光/日光/月光 sRGB→线性转换提到顶点阶段，
+		// 避免每个重叠贴花像素重复执行 15+ 次 pow() 与 GGX 计算。
+		float ndl = max(dot(v_ground_n, ed.sun_dir), 0.0) * ed.local_day;
+		float mdl = max(dot(v_ground_n, -ed.sun_dir), 0.0) * ed.moon_strength;
+		vec3 sun_lin = srgb_to_linear(clamp(ed.sun_col, vec3(0.0), vec3(1.5))) * 1.32;
+		vec3 amb_srgb = sky_ambient_srgb(ed.local_day, v_ground_n, ed.amb_col, ed.sun_col, ed.sun_dir);
+		vec3 amb_lin = srgb_to_linear(clamp(amb_srgb, vec3(0.0), vec3(1.5)));
+		vec3 moon_lin = srgb_to_linear(EARTH_MOONLIGHT) * 0.55;
+		float amb_gain = mix(1.08, 0.58, ed.local_day);
+		vec3 night_floor = vec3(0.018, 0.024, 0.042) * (1.0 - ed.local_day);
+		v_sun_irr = sun_lin * ndl;
+		v_amb_irr = amb_lin * amb_gain;
+		v_night_moon_irr = night_floor + moon_lin * mdl;
+		v_night = smoothstep(0.18, 0.62, ed.pixel_night);
 	}
-	v_ground_n = normalize(vec3(ground_slope, 1.0));
-	v_night = smoothstep(0.18, 0.62, ed.pixel_night);
 }
 
 float edge_fade(float d, float width, float px) {
@@ -487,7 +520,8 @@ void fragment() {
 		// Organic settlement underlay mat grounding buildings into the terrain.
 		vec2 np = p / max(v_half, vec2(0.05));
 		float r = length(np);
-		float wobble = (bf_vnoise(q * 0.45) - 0.5) * 0.28 + (bf_vnoise(q * 1.15) - 0.5) * 0.14;
+		float n_mat = bf_vnoise(q * 0.65);
+		float wobble = (n_mat - 0.5) * 0.34;
 		float radial = r + wobble;
 		a = (1.0 - smoothstep(0.42, 0.98, radial)) * mix(0.46, 0.78, clamp(v_param.y, 0.0, 1.0));
 		int reg = int(v_param.z * 16.0);
@@ -498,7 +532,7 @@ void fragment() {
 		vec3 paved = era >= 7.0 ? vec3(0.35, 0.36, 0.36)
 			: (era >= 3.0 ? vec3(0.47, 0.44, 0.39) : soil);
 		c = mix(soil, paved, smoothstep(1.5, 6.5, era) * (0.45 + 0.45 * v_param.x));
-		c *= 0.90 + 0.18 * bf_vnoise(q * 1.6);
+		c *= 0.91 + 0.16 * n_mat;
 		snow_hold = 0.85;
 	} else if (kind == BG_PARCEL) {
 		// Per-lot courtyard/parcel pad directly underneath building blocks.
@@ -524,7 +558,8 @@ void fragment() {
 	vec2 uy = vec2(-v_ux.y, v_ux.x);
 	vec2 map_uv = v_map_uv + (v_ux * p.x + uy * p.y) / max(world_size, vec2(0.0001));
 #ifndef PK_WEB_BUILDING_MIN
-	if (kind != BG_QUAY && (water_depth_tex_bound || terrain_height_tex_bound)) {
+	// BG_PARCEL 已在 C++ 端严格位于干地建筑下方，跳过逐像素水深/河道双纹理采样。
+	if (kind != BG_QUAY && kind != BG_PARCEL && (water_depth_tex_bound || terrain_height_tex_bound)) {
 		vec2 water_uv = visual_static_wrap_uv(map_uv);
 		if (water_depth_tex_bound) {
 			float wd = texture(water_depth_tex, water_uv).r;
@@ -539,7 +574,6 @@ void fragment() {
 #endif
 	float direct = 1.0;
 	float sky = 1.0;
-	vec3 amb_n = v_ground_n;
 	vec3 wl_bounce = vec3(0.0);
 	if (visual_quality >= 2) {
 		if (world_lighting_active()) {
@@ -553,18 +587,27 @@ void fragment() {
 			TerrainHorizonSample hs = terrain_horizon_evaluate(map_uv, v_sun_dir);
 			if (hs.has_data) {
 				direct = hs.direct_visibility;
-				amb_n = normalize(mix(v_ground_n, hs.bent_normal, gi_bent_strength));
 				sky = terrain_horizon_apply_normal(hs.sky_visibility, v_ground_n, hs.bent_normal);
 			}
 		}
 #endif
 	}
-	float cloud_visibility = cloud_shadow_direct_visibility(map_uv, v_day.x);
-	vec3 amb_srgb = sky_ambient_srgb(v_day.x, amb_n, v_amb_col, v_sun_col, v_sun_dir);
-	c = bf_shade_surface(c, v_ground_n, v_sun_dir, v_sun_col, amb_srgb,
-		EARTH_MOONLIGHT, v_day.x, v_day.z, direct * cloud_visibility,
-		max(sky, 0.0), wl_bounce, sky < 0.0, tod_exposure, 0.90, 0.0, 0.14,
-		live ? emit : vec3(0.0));
+	float cloud_visibility = cloud_shadow_direct_visibility(map_uv, v_local_day);
+	vec3 alb_lin = srgb_to_linear(clamp(c, vec3(0.0), vec3(1.0)));
+	vec3 lit_lin;
+	if (sky < 0.0) {
+		vec3 wl_lin = srgb_to_linear(max(wl_bounce, vec3(0.14)));
+		lit_lin = alb_lin * wl_lin * 1.12;
+	} else {
+		vec3 kd = vec3(1.0) - F0_DIELECTRIC_DEFAULT;
+		lit_lin = kd * alb_lin * (v_amb_irr * sky + v_night_moon_irr
+			+ v_sun_irr * (direct * cloud_visibility));
+	}
+	lit_lin *= tod_exposure;
+	if (live && (emit.r + emit.g + emit.b) > 0.0) {
+		lit_lin += srgb_to_linear(max(emit, vec3(0.0))) * 2.15 * tod_exposure;
+	}
+	c = linear_to_srgb(apply_tonemap_luminance(lit_lin));
 	if (!live) {
 		float gray = dot(c, vec3(0.299, 0.587, 0.114));
 		c = mix(vec3(gray), c, 0.30) * 0.72;

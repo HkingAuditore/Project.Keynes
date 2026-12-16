@@ -327,3 +327,14 @@
                         _epoch_country_handles[static_cast<size_t>(country)]));
         }
     }
+    for (int32_t country = 0; country < _epoch_country_count; ++country) {
+        const uint64_t country_handle = _epoch_country_handles[static_cast<size_t>(country)];
+        const int32_t ai_factor = country_ai_output_factor_q16(country_handle);
+        if (ai_factor > Q16_ONE) {
+            _epoch_country_output_factor_q16[static_cast<size_t>(country)] =
+                static_cast<int32_t>(std::min<int64_t>(
+                    INT32_MAX,
+                    mul_div_sat(_epoch_country_output_factor_q16[static_cast<size_t>(country)],
+                                ai_factor, Q16_ONE, _saturation_count)));
+        }
+    }

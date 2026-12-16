@@ -80,6 +80,19 @@
         int32_t price_basis_source = -1;
     };
 
+    static int64_t variant_effective_preference_q16(const VariantChoice &variant) {
+        const int64_t base_pref = std::max<int64_t>(0, variant.preference_q16);
+        if (base_pref <= 0) return 0;
+        const int64_t grade_q16 = std::clamp<int64_t>(
+            variant.satisfaction_grade_q16, 0, Q16_ONE);
+        const int64_t quality_q16 = 39322 + ((52429 * grade_q16) >> 16);
+        const int64_t service_q16 = std::clamp<int64_t>(
+            variant.service_q16, Q16_ONE / 2, Q16_ONE * 4);
+        const int64_t service_mult_q16 = (Q16_ONE + service_q16) >> 1;
+        const int64_t value_q16 = (quality_q16 * service_mult_q16) >> 16;
+        return std::max<int64_t>(1, (base_pref * value_q16) >> 16);
+    }
+
     struct VariantPriceBasis {
         int64_t unit_price = 1;
         int64_t elasticity_factor = 0;

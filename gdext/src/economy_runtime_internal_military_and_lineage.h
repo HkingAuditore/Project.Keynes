@@ -55,7 +55,8 @@
                                         int32_t destination_cell,
                                         int64_t moved_population,
                                         uint64_t preferred_family_handle,
-                                        bool preferred_family_strict);
+                                        bool preferred_family_strict,
+                                        int32_t target_profession = -1);
     struct FamilyMovePlanRow {
         int32_t edge = -1;
         int64_t people = 0;

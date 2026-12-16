@@ -292,6 +292,10 @@ void NativeSimulationHost::commit_country_ai_day(int64_t day) {
         _economy_production_runtime->queue_research_procurement_policy(
             policy.country_handle, policy.research_share_bp, policy.day,
             static_cast<int64_t>(policy.sequence));
+    for (const auto &build : result.construction)
+        _economy_production_runtime->queue_treasury_sponsored_build(
+            static_cast<int64_t>(build.country_handle), build.cell, build.type_id,
+            build.day, static_cast<int64_t>(build.sequence), false, false, build.count);
 }
 
 void NativeSimulationHost::publish_country_command_terminals(

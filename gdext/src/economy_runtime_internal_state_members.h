@@ -295,6 +295,12 @@
     // gone with R-3.
     std::vector<uint8_t> _epoch_cell_visible;
     std::vector<uint8_t> _epoch_country_discovered;
+    // Symmetric monotonic country-to-country diplomatic/vision contact matrix
+    // (country_count x country_count). Gates AI<->AI cross-country trade when
+    // `_epoch_trade_vision_gated` is active so undiscovered distant states do
+    // not trade across unexplored wilderness.
+    std::vector<uint8_t> _country_trade_contact;
+    int32_t _country_trade_contact_stride = 0;
     int32_t _epoch_player_country_slot = -1;
     bool _epoch_trade_vision_gated = false;
     bool _trade_visibility_manual = false;

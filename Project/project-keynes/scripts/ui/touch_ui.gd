@@ -329,7 +329,7 @@ static func _prepare_scroll_touch(scroll: ScrollContainer) -> void:
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		for child in node.get_children():
-			if child is ScrollContainer or child is ScrollBar:
+			if child is ScrollContainer or child is ScrollBar or child is CanvasLayer:
 				continue
 			if child is Control:
 				var control := child as Control
@@ -452,7 +452,7 @@ static func _on_child_entered(child: Node, options: Dictionary) -> void:
 	var branch := child
 	var ancestor := child.get_parent()
 	while ancestor != null:
-		if ancestor is ScrollBar:
+		if ancestor is ScrollBar or ancestor is CanvasLayer:
 			return
 		# 和 _prepare_scroll_touch 的 get_children() 一样跳过引擎内部控件。
 		if ancestor.get_child_count(true) != ancestor.get_child_count() and not ancestor.get_children().has(branch):

@@ -7,6 +7,7 @@
 
 [ext_resource type="Script" path="res://scripts/ui/components/building/building_quantity_list.gd" id="5_quantity"]
 [ext_resource type="Script" path="res://scripts/ui/components/building/dossier_construction.gd" id="6_construction"]
+[ext_resource type="Script" path="res://scripts/ui/components/building/building_utilization_chart.gd" id="7_utilization"]
 
 [node name="BuildingDossier" type="VBoxContainer" unique_id=1813135752]
 size_flags_horizontal = 3
@@ -99,7 +100,7 @@ text_overrun_behavior = 3
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-script = ExtResource("2_bars")
+script = ExtResource("7_utilization")
 
 [node name="Rule" type="ColorRect" parent="OverviewPage/CapacityCard/Box" unique_id=1090787586]
 unique_name_in_owner = true

@@ -180,6 +180,13 @@ void fragment() {
 	// presentation mode (live vs remembered), never an occupancy gate.
 	float knowledge = texture(enum_lut, cell_uv).a;
 	float density = data.r;
+	// 先做六边形半径早退，避免外围 60%+ 最终被 discard 的空白像素白跑天光、地形法线、
+	// 地平线阴影与云影采样。
+	vec2 local = macro_hex_local(v_world_pos, hex_size);
+	float r_hex = length(local);
+	float apron_r = mix(0.24, 0.68, density);
+	if (r_hex > apron_r + 0.16) discard;
+
 	float g_byte = floor(data.g * 255.0 + 0.5);
 	float b_byte = floor(data.b * 255.0 + 0.5);
 	float region_style = floor(g_byte / 16.0);
@@ -188,21 +195,6 @@ void fragment() {
 
 	float lat_signed = clamp(map_uv.y, 0.0, 1.0) * 2.0 - 1.0;
 	EarthDaylight ed = eval_earth_daylight(map_uv, lat_signed, day_night_enabled);
-
-	vec2 terrain_xy = vec2(0.0);
-	if (visual_quality >= 2 && terrain_normal_tex_bound) {
-		terrain_xy = (visual_sample_terrain_normal(map_uv).rg * 2.0 - 1.0)
-			* terrain_normal_influence;
-	}
-	vec3 wl_bounce = vec3(0.0);
-	TerrainHorizonSample hs = macro_horizon(map_uv, ed.sun_dir, wl_bounce);
-	float cloud_visibility = cloud_shadow_direct_visibility(map_uv, ed.local_day);
-
-	// True 90-degree top-down miniature city cluster aligned to the hex center.
-	vec2 local = macro_hex_local(v_world_pos, hex_size);
-	float r_hex = length(local);
-	float apron_r = mix(0.24, 0.68, density);
-	if (r_hex > apron_r + 0.16) discard;
 
 	float cell_seed = bf_hash12(vec2(mod(cell, 251.0), floor(cell / 251.0)));
 	float apron_wobble = (bf_vnoise(local * 4.5 + cell_seed * 19.0) - 0.5) * 0.11;
@@ -231,14 +223,15 @@ void fragment() {
 	vec2 cast_dir = -sun_h / max(length(sun_h), 1e-4);
 	float cast_len = 0.045 + 0.065 * (1.0 - clamp(ed.sun_dir.z, 0.0, 1.0));
 
-	// Evaluate 5..11 deterministic miniature top-down roofs in the hex cluster.
-	int roof_count = 5 + int(floor(density * 6.0 + 0.5));
+	// Evaluate 3..6 deterministic miniature top-down roofs in the hex cluster
+	// (halves per-pixel ALU while keeping far-zoom silhouettes readable).
+	int roof_count = 3 + int(floor(density * 3.0 + 0.5));
 	float roof_hit = 0.0;
 	float shadow_hit = 0.0;
 	float window_hit = 0.0;
 	vec2 roof_slope = vec2(0.0);
 	vec3 roof_tint = roof_base;
-	for (int k = 0; k < 11; k++) {
+	for (int k = 0; k < 6; k++) {
 		if (k >= roof_count) break;
 		float fk = float(k);
 		float h0 = bf_hash12(vec2(cell_seed * 97.0 + fk * 13.7, fk * 5.3 + 1.1));
@@ -247,7 +240,7 @@ void fragment() {
 		float ang = (k == 0) ? (cell_seed * 6.2831853)
 			: (fk * 2.3999632 + cell_seed * 6.2831853);
 		float dist = (k == 0) ? 0.0
-			: mix(0.14, apron_r * 0.78, sqrt((fk + 0.3) / float(roof_count)));
+			: mix(0.16, apron_r * 0.74, sqrt((fk + 0.3) / float(roof_count)));
 		vec2 center_k = vec2(cos(ang), sin(ang)) * dist;
 		float rot = ang + (h0 - 0.5) * 0.6;
 		float cr = cos(rot);
@@ -255,8 +248,8 @@ void fragment() {
 		vec2 rel = local - center_k;
 		vec2 rp = vec2(cr * rel.x + sr * rel.y, -sr * rel.x + cr * rel.y);
 		vec2 bsize = (k == 0)
-			? vec2(0.11 + density * 0.04, 0.085 + density * 0.03)
-			: vec2(0.075 + h1 * 0.045, 0.055 + h2 * 0.030) * mix(0.85, 1.15, density);
+			? vec2(0.125 + density * 0.045, 0.095 + density * 0.035)
+			: vec2(0.088 + h1 * 0.050, 0.065 + h2 * 0.035) * mix(0.85, 1.15, density);
 		float d_box = bf_box(rp, bsize);
 		float cov = 1.0 - smoothstep(-0.015, 0.015, d_box);
 		if (cov > roof_hit) {
@@ -264,7 +257,7 @@ void fragment() {
 			float slope_sign = rp.y >= 0.0 ? 0.38 : -0.38;
 			roof_slope = vec2(-sr * slope_sign, cr * slope_sign);
 			// Pseudo-4D tint hint at macro scale: inner central roofs preserve historic hue.
-			vec3 c_var = (k <= 2 && era >= 6.0 && density >= 0.5)
+			vec3 c_var = (k <= 1 && era >= 6.0 && density >= 0.5)
 				? mix(roof_mid, roof_base, 0.35)
 				: roof_base;
 			roof_tint = c_var * mix(0.86, 1.14, h2);
@@ -285,6 +278,15 @@ void fragment() {
 
 	float glyph = max(apron_cov, max(roof_hit, max(wall_ring, shadow_hit * 0.42)));
 	if (glyph <= 0.01) discard;
+
+	vec2 terrain_xy = vec2(0.0);
+	if (visual_quality >= 2 && terrain_normal_tex_bound) {
+		terrain_xy = (visual_sample_terrain_normal(map_uv).rg * 2.0 - 1.0)
+			* terrain_normal_influence;
+	}
+	vec3 wl_bounce = vec3(0.0);
+	TerrainHorizonSample hs = macro_horizon(map_uv, ed.sun_dir, wl_bounce);
+	float cloud_visibility = cloud_shadow_direct_visibility(map_uv, ed.local_day);
 
 	vec3 color = mat_col;
 	color = mix(color, vec3(0.18, 0.21, 0.26), shadow_hit * 0.42 * clamp(ed.local_day, 0.0, 1.0)

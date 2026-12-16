@@ -345,6 +345,7 @@
             const VariantChoice &variant = _variants[need.variant_begin + v];
             key.insert(key.end(), {variant.preference_q16,
                 variant.price_elasticity_q16, variant.preference_env_curve,
+                variant.service_q16, variant.satisfaction_grade_q16,
                 variant.reference_unit_price, variant.component_count});
             for (int32_t c = 0; c < variant.component_count; ++c) {
                 const NeedComponent &component = _components[variant.component_begin + c];

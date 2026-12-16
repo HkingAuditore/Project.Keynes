@@ -92,9 +92,10 @@ void emit_roads_and_bridges(int32_t cell, double cx, double cy, double home_x, d
                 push_road_piece(x0 + dx * tc, y0 + dy * tc, x0 + dx * t0, y0 + dy * t0,
                         hw, 0.0, false);
             }
-            // Do not build an awkward longitudinal causeway running down a river
-            // channel for non-cross-hex local streets; stop cleanly at the bank.
-            if (!is_cross_hex_seg && wet_len > inradius * 0.58) {
+            // Do not build an awkward longitudinal causeway or wide-river bridge inside
+            // local settlement streets; stop cleanly at the bank (major river crossings
+            // are planned globally by NativeRoadNetworkCache).
+            if (wet_len > inradius * 0.40) {
                 cursor = end_step;
                 break;
             }
@@ -144,15 +145,15 @@ void emit_roads_and_bridges(int32_t cell, double cx, double cy, double home_x, d
 
     for (size_t k = 0; k < arms.size(); ++k) {
         const StreetArm &arm = arms[k];
-        const bool exit = arm.is_cross_hex || arm.is_exit || k == 0 || st.tier >= 5;
-        if (!exit && arm.reach <= 0.0) continue;
-        const double length = arm.is_cross_hex
-                ? arm.target_len
-                : (exit ? arm.target_len : std::min(arm.target_len, arm.reach + 0.35 * unit));
+        if (arm.reach <= 0.0) continue;
+        // Keep local settlement streets bounded to the actual built frontage footprint
+        // plus a short town-edge stub; cross-hex highways are rendered by RoadNetworkLayer.
+        const double length = std::min(arm.target_len, arm.reach + 0.45 * unit);
         if (length <= plaza_r) continue;
+        const bool exit = false;
         const double ex = cx + arm.ux * length;
         const double ey = cy + arm.uy * length;
-        const double hw = arm.is_cross_hex ? road_hw * 1.12 : road_hw;
+        const double hw = road_hw;
 
         if (can_contour && !modern_flat && length > 3.6 * unit) {
             const double mid_x = 0.5 * (cx + ex);

@@ -24,8 +24,8 @@ const FAMILY_PREF_IDS := ["margin", "revenue", "founders", "jitter"]
 const Q16 := 65536
 
 @export_enum("OFF", "PROBE", "ACTIVE") var mode: String = "ACTIVE"
-## easy: more noise, slower cadence, conservative budgets.  hard/extreme: the reverse.
-## The AI never receives extra resources at any difficulty.
+## easy: more noise, slower cadence, conservative budgets, 1.0x output (baseline).
+## normal/hard/extreme: tighter cadence and AI production output multipliers.
 ## 世界开局后这一项由世界难度决定（见 `scripts/game/world_difficulty.gd`），
 ## 资源里的值只是 `compile_native_catalog()` 的缺省。
 @export_enum("easy", "normal", "hard", "extreme") var difficulty: String = "normal"
@@ -104,6 +104,17 @@ const Q16 := 65536
 @export_range(0.0, 1.0, 0.01) var subsidy_on_hungry_share: float = 0.06
 @export_range(0.0, 1.0, 0.01) var subsidy_off_hungry_share: float = 0.02
 
+@export_group("Treasury construction and production bonus")
+@export_range(1, 365, 1) var treasury_build_days: int = 30
+@export_range(0, 8, 1) var treasury_build_max_per_eval: int = 1
+@export_range(0, 3650, 1) var treasury_build_min_reserve_days: int = 90
+@export_range(0, 10000, 1) var treasury_build_budget_share_bp: int = 4000
+## AI production output multiplier per difficulty (easy must stay 1.0 for baseline parity).
+@export_range(1.0, 10.0, 0.05) var production_output_multiplier_easy: float = 1.0
+@export_range(1.0, 10.0, 0.05) var production_output_multiplier_normal: float = 1.25
+@export_range(1.0, 10.0, 0.05) var production_output_multiplier_hard: float = 1.50
+@export_range(1.0, 10.0, 0.05) var production_output_multiplier_extreme: float = 2.00
+
 @export_group("Agendas and personalities")
 ## Exactly one entry per AGENDA_IDS id.  Each consideration:
 ## {input, curve, x0, x1, y0, y1}; y values are 0..1 floats.
@@ -145,20 +156,23 @@ func compile_native_catalog(seed: int, difficulty_override: String = "") -> Dict
 	var noise_scale := 1.0
 	var cadence_scale := 1.0
 	var reserve_scale := 1.0
+	var output_mult := production_output_multiplier_normal
 	match resolved_difficulty:
 		"easy":
 			noise_scale = 2.5
 			cadence_scale = 1.5
 			reserve_scale = 1.5
+			output_mult = production_output_multiplier_easy
 		"hard":
 			noise_scale = 0.4
 			cadence_scale = 0.75
 			reserve_scale = 0.75
+			output_mult = production_output_multiplier_hard
 		"extreme":
-			# 从 hard 外推：判定更少噪声、节奏更快、储备更薄，但仍不给额外资源。
 			noise_scale = 0.25
 			cadence_scale = 0.6
 			reserve_scale = 0.6
+			output_mult = production_output_multiplier_extreme
 	var out := {
 		"schema": 1,
 		"mode": resolved_mode,
@@ -208,6 +222,11 @@ func compile_native_catalog(seed: int, difficulty_override: String = "") -> Dict
 		"subsidy_food_rate_bp": subsidy_food_rate_bp,
 		"subsidy_on_hungry_share_q16": roundi(subsidy_on_hungry_share * Q16),
 		"subsidy_off_hungry_share_q16": roundi(subsidy_off_hungry_share * Q16),
+		"treasury_build_days": maxi(1, roundi(treasury_build_days * cadence_scale)),
+		"treasury_build_max_per_eval": clampi(treasury_build_max_per_eval, 0, 8),
+		"treasury_build_min_reserve_days": maxi(0, roundi(treasury_build_min_reserve_days * reserve_scale)),
+		"treasury_build_budget_share_bp": clampi(treasury_build_budget_share_bp, 0, 10000),
+		"production_output_factor_q16": clampi(roundi(output_mult * Q16), Q16, Q16 * 10),
 	}
 	var agenda_rows: Array = []
 	var seen := {}

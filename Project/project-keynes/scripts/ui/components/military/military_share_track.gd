@@ -78,6 +78,19 @@ static func rebalance(picked: int, unit: int, weights: Dictionary, track) -> boo
 	elif track.in_drag:
 		track.set_meta("basis", others)
 		track.set_meta("parts", parts)
+	if parts > 0:
+		track.set_meta("last_nonzero_basis", others.duplicate())
+		track.set_meta("last_nonzero_parts", parts)
+	elif track.has_meta("last_nonzero_basis"):
+		var saved: Dictionary = track.get_meta("last_nonzero_basis")
+		var valid := true
+		for key in saved:
+			if not others.has(key):
+				valid = false
+				break
+		if valid and int(track.get_meta("last_nonzero_parts", 0)) > 0:
+			others = saved
+			parts = int(track.get_meta("last_nonzero_parts", 0))
 	if not parts:
 		for key in others: others[key] = 1
 		parts = others.size()

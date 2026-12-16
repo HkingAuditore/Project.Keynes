@@ -1,6 +1,7 @@
 #include "country_ai_core.h"
 
 #include "country_core_apply.h"
+#include "runtime_text_hash.h"
 
 #include <algorithm>
 #include <cstring>
@@ -308,6 +309,7 @@ int32_t think_subsidy(ThinkContext &ctx) {
 }
 
 #include "country_ai_core_colonization.inc"
+#include "country_ai_core_regime_construction.inc"
 #include "country_ai_policy.inc"
 bool slot_thinks(const CountryAiCatalog &catalog, const CountryAiMemory &mem,
                  int32_t slot, int64_t day) {
@@ -591,7 +593,10 @@ void country_ai_plan(const CountryAiCatalog &catalog, const CountryAiPlanInput &
         mem.milestone_gap = ctx.milestones.gap;
         mem.completed_milestones = ctx.milestones.completed;
         const bool first = mem.initialized == 0;
-        if (first || day - mem.last_strategy_day >= catalog.strategy_days) think_strategy(ctx);
+        if (first || day - mem.last_strategy_day >= catalog.strategy_days) {
+            think_strategy(ctx);
+            think_political_regime(ctx, view);
+        }
         std::string trace;
         const bool branch = input.experiment && input.experiment->day==day && input.experiment->slot==obs.slot;
         if (!first && obs.economy && input.experiment && (branch || input.experiment->survey || input.experiment->policy!=AiPolicy::RULES))
@@ -667,6 +672,7 @@ void country_ai_plan(const CountryAiCatalog &catalog, const CountryAiPlanInput &
             }
         }
         const int32_t food_subsidy_bp = first ? 0 : think_subsidy(ctx);
+        if (!first) think_treasury_construction(ctx);
         if (obs.queued_techs == 0) {
             for (int32_t tech = 0; tech < static_cast<int32_t>(pod.technology_count); ++tech)
                 obs.queued_techs += view.is_queued(tech) ? 1 : 0;
@@ -768,6 +774,7 @@ const char *country_ai_module_name(uint8_t module) {
     case COUNTRY_AI_MODULE_TAX: return "tax";
     case COUNTRY_AI_MODULE_COLONIZE: return "colonize";
     case COUNTRY_AI_MODULE_FAMILY: return "family";
+    case COUNTRY_AI_MODULE_CONSTRUCTION: return "construction";
     default: return "unknown";
     }
 }

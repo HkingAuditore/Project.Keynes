@@ -22,8 +22,8 @@ func _run() -> void:
 	_expect("foreign count control exists", box is SpinBox)
 	if box is SpinBox:
 		_expect("foreign count minimum", int(box.min_value) == 0)
-		_expect("foreign count maximum", int(box.max_value) == 12)
-		_expect("foreign count default", int(box.value) == 10)
+		_expect("foreign count maximum", int(box.max_value) == 60)
+		_expect("foreign count default", int(box.value) == 20)
 	var scrolls := current_scene.find_children("*", "ScrollContainer", true, false)
 	_expect("new-game form remains scrollable", not scrolls.is_empty())
 	_finish()

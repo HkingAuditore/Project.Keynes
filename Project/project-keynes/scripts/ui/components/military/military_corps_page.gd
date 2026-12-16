@@ -10,6 +10,7 @@ const RosterList := preload("res://scripts/ui/components/military/military_corps
 const HistoryChart := preload("res://scripts/ui/components/military/military_corps_history_chart.gd")
 const StrengthChart := preload("res://scripts/ui/components/military/military_strength_chart.gd")
 const ShareTrack := preload("res://scripts/ui/components/military/military_share_track.gd")
+const HeadcountBar := preload("res://scripts/ui/components/military/military_headcount_bar.gd")
 var _batch := preload("res://scripts/ui/components/military/military_batch_selector.gd").new()
 var _rail := MilitaryFramePanel.new()
 var _roster := RosterList.new()
@@ -18,7 +19,7 @@ var _heading := Label.new()
 var _form_heading := Label.new()
 var _identity := HBoxContainer.new()
 var _list := ItemList.new()
-var _sheets := HBoxContainer.new()
+var _sheets := VBoxContainer.new()
 var _form_spacer := Control.new()
 var _form_open := true
 var _summary_card: Control
@@ -45,7 +46,7 @@ var _feedback := Label.new()
 var _grid := GridContainer.new()
 var _counts := {}
 var _fields := {}
-var _total := SpinBox.new()
+var _total := HeadcountBar.new()
 var _weights := {}
 var _previews := {}
 var _meters := {}
@@ -55,14 +56,18 @@ var _more: Button
 var _hint := Label.new()
 var _gate_hint := ""
 var _editing := false
+var _dirty := false
 var _invalid := false
 var _template_save: Button
 var _restricted := {}
 var _rows := {}
 var _selected := 0
 var _owner := 0
+var _soldiers_total := 0
+var _soldiers_garrisoned := 0
 var _catalog_key := []
 var _save: Button
+var _revert: Button
 var _delete: Button
 var _confirm := false
 
@@ -148,7 +153,7 @@ func _build_summary() -> void:
 	_field = _button(head_actions, "地图指挥", func(): command_requested.emit(_selected))
 	_field.theme_type_variation = &"PKSealPrimaryButton"
 	_adjust = _button(head_actions, "调整编制", _open_form)
-	_adjust.theme_type_variation = &"PKSealPrimaryButton"
+	_adjust.visible = false
 	_deployment = _button(head_actions, "调配战线", func(): deployment_requested.emit(_selected))
 	MilitaryPaperStyle.ink_link(_deployment)
 	roster.add_child(_readiness)
@@ -184,40 +189,35 @@ func _build_editor() -> void:
 	MilitaryPaperStyle.title(_form_heading, 19)
 	form_head.add_child(_form_heading)
 	_back = _button(form_head, "返回概况", _close_form)
+	_back.visible = false
 	MilitaryPaperStyle.ink_link(_back)
 	var header := HFlowContainer.new()
 	header.add_theme_constant_override("h_separation", 8)
 	editor.add_child(header)
-	_title.placeholder_text = "军团或模板名称"
+	_title.placeholder_text = "军团名称"
 	_title.max_length = 48
-	_title.text_changed.connect(func(value): _title.tooltip_text = value)
-	_title.custom_minimum_size.x = 220
+	_title.text_changed.connect(func(value):
+		_title.tooltip_text = value
+		_mark_dirty())
+	_title.custom_minimum_size.x = 200
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title)
 	for priority in ["补员 · 低", "补员 · 普通", "补员 · 高"]:
 		_priority.add_item(priority)
 	_priority.tooltip_text = "补员优先级"
 	_priority.select(1)
+	_priority.item_selected.connect(func(_idx): _mark_dirty())
 	header.add_child(_priority)
-	var sizing := HFlowContainer.new()
-	sizing.add_theme_constant_override("h_separation", 6)
+	var sizing := VBoxContainer.new()
+	sizing.add_theme_constant_override("separation", 4)
 	editor.add_child(sizing)
-	_total.prefix = "总计"
-	_total.tooltip_text = "目标总人数。设为 0 可建立预备军团。"
-	_total.suffix = "人"
-	_total.max_value = 2147483647
-	_total.custom_minimum_size.x = 186
-	_total.value_changed.connect(func(_value): _allocate())
+	_total.value_changed.connect(func(_value):
+		_mark_dirty()
+		_allocate())
 	sizing.add_child(_total)
-	for delta in [10, 50, 100]:
-		var chip := _button(sizing, "+%d" % delta, func():
-			_total.value = minf(_total.max_value, _total.value + float(delta)))
-		chip.custom_minimum_size = Vector2(46, 28)
-		chip.tooltip_text = "目标人数增加 %d 人" % delta
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.theme_type_variation = &"PKDossierCaption"
-	_hint.custom_minimum_size.x = 150
-	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint.visible = false
 	sizing.add_child(_hint)
 	_grid.columns = 3
 	_grid.add_theme_constant_override("h_separation", 10)
@@ -228,8 +228,12 @@ func _build_editor() -> void:
 	editor.add_child(actions)
 	_save = _button(actions, "创建军团", _commit)
 	_save.theme_type_variation = &"PKSealPrimaryButton"
-	_more = _button(actions, "更多操作", _toggle_options)
+	_revert = _button(actions, "还原", func(): _select(_selected))
+	_revert.visible = false
+	MilitaryPaperStyle.ink_link(_revert)
+	_more = _button(actions, "⋯", _toggle_options)
 	_more.toggle_mode = true
+	_more.tooltip_text = "复制、存模板或解散"
 	MilitaryPaperStyle.ink_link(_more)
 	editor.add_child(_options)
 	_options.hide()
@@ -277,12 +281,11 @@ func _layout() -> void:
 	_selector.visible = not _rail.visible
 	if not _back: return
 	var closing := bool(_rows.get(_selected, {}).get("closing", false))
-	var editing_now := not closing and (_form_open or _selected == 0)
-	_summary_card.visible = _selected != 0 and not editing_now
-	_form_card.visible = editing_now
-	_form_spacer.visible = editing_now and size.x >= 1220
-	_back.visible = _selected != 0
-	_adjust.visible = not closing
+	_summary_card.visible = _selected != 0
+	_form_card.visible = not closing
+	_form_spacer.visible = false
+	_back.visible = false
+	_adjust.visible = false
 	_identity.visible = true
 
 
@@ -309,6 +312,8 @@ func _button(parent: Control, text: String, action: Callable) -> Button:
 
 func refresh(vm) -> void:
 	var snap: Dictionary = vm.snapshot()
+	_soldiers_total = int(snap.get("soldiers_total", 0))
+	_soldiers_garrisoned = int(snap.get("soldiers_garrisoned", 0))
 	var previous := _can_deploy
 	_can_deploy = not snap.get("fronts", []).is_empty()
 	var owner := int(snap.get("country", 0))
@@ -422,7 +427,7 @@ func refresh(vm) -> void:
 		_roster.set_rows(_rows, _zones, _selected)
 	if reset or (_selected != 0 and not _rows.has(_selected)):
 		_select(0)
-	elif old_pairs != _rows.get(_selected, {}).get("int_pairs", PackedInt32Array()):
+	elif not _dirty and old_pairs != _rows.get(_selected, {}).get("int_pairs", PackedInt32Array()):
 		_select(_selected)
 	else:
 		_sync_summary()
@@ -546,23 +551,57 @@ func _sync_summary() -> void:
 		historical = historical or shown
 	if historical:
 		_details.text += "　·　历史兵种不可补充，复制时略过。"
+	_sync_headcount_context(row)
+
+
+func _sync_headcount_context(row: Dictionary) -> void:
+	var actual := int(row.get("actual_heads", 0))
+	var cap := -1
+	if _soldiers_total > 0:
+		var other_targets := 0
+		for id in _rows:
+			if id == _selected:
+				continue
+			var r: Dictionary = _rows[id]
+			if not r.get("template", false) and not r.get("closing", false):
+				other_targets += int(r.get("target_heads", 0))
+		cap = maxi(actual, maxi(_soldiers_garrisoned + actual, _soldiers_total - other_targets))
+	var unit_cost := -1.0
+	var q_cost := int(row.get("quota_daily_cost", -1))
+	var t_heads := int(row.get("target_heads", 0))
+	if q_cost >= 0 and t_heads > 0:
+		unit_cost = MilitaryViewModel.money(q_cost) / float(t_heads)
+	_total.set_context(actual, cap, unit_cost)
+
+
+func _mark_dirty() -> void:
+	if _editing:
+		return
+	_dirty = true
+	if _revert != null:
+		_revert.visible = _selected != 0 and _dirty
 
 
 func _select(id: int) -> void:
 	_more.button_pressed = false
 	_options.hide()
 	_confirm = false
+	_dirty = false
+	if _revert != null:
+		_revert.visible = false
 	_show_history.button_pressed = false
 	_selected = id
 	var row: Dictionary = _rows.get(id, {})
+	_editing = true
 	_title.text = row.get("name", "")
 	_title.tooltip_text = _title.text
 	_priority.select(row.get("priority", 1))
+	_editing = false
 	_feedback.text = ""
 	_feedback.hide()
 	_sync_summary()
 	_set_pairs(row.get("int_pairs", PackedInt32Array()))
-	_form_open = id == 0
+	_form_open = true
 	_layout()
 
 
@@ -628,8 +667,9 @@ func _write(op: StringName, id: int) -> void:
 	if result.get("ok", false):
 		_feedback.text = ""
 		_feedback.hide()
-		if op == &"military.corps.edit" and _selected != 0:
-			_close_form()
+		_dirty = false
+		if _revert != null:
+			_revert.visible = false
 	else:
 		_feedback.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
 		var msg := String(result.get("message", ""))
@@ -737,6 +777,7 @@ func _show_allocation(invalid := false) -> void:
 
 func _move_share(value: float, unit: int) -> void:
 	if _editing or _restricted.has(unit) or not _weights.has(unit): return
+	_mark_dirty()
 	if ShareTrack.rebalance(roundi(value), unit, _weights, _meters[unit]):
 		_allocate()
 	else:

@@ -517,6 +517,17 @@
             return opcode == COMMAND_TREASURY_SPONSORED_DEMOLISH &&
                 i64_1 == OWNERSHIP_CIVIL_DEMOLITION;
         }
+        static int64_t encode_civil_demolition_payload(int32_t owner_signature, int64_t count) {
+            const int64_t encoded_owner = static_cast<int64_t>(owner_signature) + 1;
+            return count > 1 ? ((count << 32) | encoded_owner) : encoded_owner;
+        }
+        int32_t civil_demolition_owner_signature() const {
+            return static_cast<int32_t>((i64_0 & 0xFFFFFFFFLL) - 1);
+        }
+        int64_t civil_demolition_count() const {
+            const int64_t upper = i64_0 >> 32;
+            return upper > 0 ? upper : 1;
+        }
         bool treasury_construction_policy_valid() const {
             return military_construction() || civil_demolition() ||
                 i64_1 == OWNERSHIP_TREASURY_SPONSORED_PRIVATE;

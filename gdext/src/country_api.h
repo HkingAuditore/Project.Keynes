@@ -59,6 +59,19 @@ struct CountryAiEconomyRow {
     CountryAiResearchMarket research_market;
 };
 
+struct CountryAiTreasuryBuildCandidate {
+    uint64_t country_handle = 0;
+    int32_t cell = -1;
+    int32_t type_id = -1;
+    int64_t cash_required = 0;
+    int64_t score = 0;
+    uint8_t is_food = 0;
+    bool valid() const {
+        return country_handle != 0 && cell >= 0 && type_id >= 0 &&
+            cash_required >= 0 && score > 0 && is_food <= 1;
+    }
+};
+
 struct CountryAiEconomyDigest {
     uint64_t revision = 0;
     int64_t commit_day = -1;
@@ -69,6 +82,10 @@ struct CountryAiEconomyDigest {
     // Per-map-cell living population at digest publish (0 for empty/unowned).
     // Used by colonize reinforce to find thin own-territory outposts.
     std::vector<int64_t> cell_population;
+    // Top treasury-sponsored civil construction candidates for countries whose
+    // regime grants CAP_TREASURY_CONSTRUCTION and blocks private investment.
+    // Sorted by (country_handle asc, score desc, is_food desc, cash_required asc, cell asc, type_id asc).
+    std::vector<CountryAiTreasuryBuildCandidate> treasury_build_candidates;
     const CountryAiEconomyRow *find(uint64_t handle) const;
 };
 

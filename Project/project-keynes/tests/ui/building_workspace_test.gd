@@ -315,7 +315,26 @@ func _run() -> void:
 	first._demolish.pressed.emit()
 	_expect("confirmed demolition routes only to the chosen owner", requests.size() == 1
 		and requests[0].op == "construction.demolish" and requests[0].owner_signature == 8
-		and requests[0].cell_idx == 12 and requests[0].building_id == &"weaving")
+		and requests[0].cell_idx == 12 and requests[0].building_id == &"weaving"
+		and requests[0].count == 1)
+	first._demolish.pressed.emit()
+	_expect("demolition re-enters confirmation before multiplier change", first._demolish.text == "确认拆除")
+	workspace._quantity.select(1)
+	workspace._quantity.item_selected.emit(1)
+	overview["build_count"] = 10
+	overview.items[0]["build_count"] = 10
+	workspace.set_model(overview)
+	await process_frame
+	first = workspace._rows_by_id["weaving"] as BuildingOptionRow
+	_expect("changing build multiplier cancels demolition confirmation and updates tooltip",
+		first._demolish.text == "−" and first._demolish.tooltip_text == "拆除 3 座织造工坊")
+	first._demolish.pressed.emit()
+	_expect("bulk demolition confirmation shows clamped count",
+		requests.size() == 1 and first._demolish.text == "确认拆×3")
+	first._demolish.pressed.emit()
+	_expect("confirmed bulk demolition carries selected multiplier",
+		requests.size() == 2 and requests[1].op == "construction.demolish"
+		and requests[1].owner_signature == 8 and requests[1].count == 10)
 	workspace._quantity.select(3)
 	workspace._quantity.item_selected.emit(3)
 	var military := _model([_row("warrior_lodge", "战士营地", true, 0, "").merged({
@@ -325,8 +344,8 @@ func _run() -> void:
 	await process_frame
 	workspace._rows_by_id["warrior_lodge"]._build.pressed.emit()
 	_expect("military click retains selected quantity across cell and sector changes",
-		requests.size() == 2 and requests[1].count == 1000 and requests[1].military_index == 4
-		and requests[1].cell_idx == 13 and not workspace._status_note.visible)
+		requests.size() == 3 and requests[2].count == 1000 and requests[2].military_index == 4
+		and requests[2].cell_idx == 13 and not workspace._status_note.visible)
 	workspace.reset_quantity()
 	_expect("closing restores single construction", workspace.build_count == 1 and workspace._quantity.selected == 0)
 	host.queue_free()

@@ -110,6 +110,10 @@ uint64_t hash_command(uint64_t h, const CountryAiCommand &c, int64_t day) {
             h *= FNV_PRIME;
         }
     }
+    for (unsigned char ch : c.stable_id) {
+        h ^= ch;
+        h *= FNV_PRIME;
+    }
     return h;
 }
 
@@ -230,6 +234,7 @@ bool CountryAiRuntime::plan(int64_t day, const RuntimeCountryPodSnapshot &state,
         _staged_out.commands.clear();
         _staged_out.colonization.clear();
         _staged_out.procurement.clear();
+        _staged_out.construction.clear();
     }
     commands = _staged_out.commands;
     _staged = true;
@@ -261,6 +266,7 @@ void CountryAiRuntime::reject_staged(int64_t day, const char *reason) {
         // queue, so a rejected command batch does not withdraw them.
         if (d.outcome != COUNTRY_AI_OUTCOME_EMITTED || d.module == COUNTRY_AI_MODULE_STRATEGY ||
             d.module == COUNTRY_AI_MODULE_COLONIZE ||
+            d.module == COUNTRY_AI_MODULE_CONSTRUCTION ||
             std::strcmp(d.reason.data(), "set_research_share") == 0)
             continue;
         d.outcome = COUNTRY_AI_OUTCOME_REJECTED;
@@ -292,6 +298,7 @@ CountryAiCommitResult CountryAiRuntime::commit(int64_t day) {
     _report.countries_thought += _staged_out.countries_thought;
     _report.commands_emitted += _staged_out.commands.size();
     _report.colonization_intents += _staged_out.colonization.size();
+    _report.construction_intents += _staged_out.construction.size();
     for (const CountryAiCommand &c : _staged_out.commands)
         _report.command_hash = hash_command(_report.command_hash == 0 ? FNV_OFFSET
                                                                       : _report.command_hash, c, day);
@@ -311,6 +318,7 @@ CountryAiCommitResult CountryAiRuntime::commit(int64_t day) {
     result.committed = true;
     result.colonization = std::move(_staged_out.colonization);
     result.procurement = std::move(_staged_out.procurement);
+    result.construction = std::move(_staged_out.construction);
     const uint64_t signature = family_signature_locked(_memory);
     if (signature != _family_signature) {
         _family_signature = signature;
@@ -351,6 +359,12 @@ RuntimeCountryCommand CountryAiRuntime::to_runtime_command(const CountryAiComman
     command.tax_rate_basis_points = c.tax_rate_bp;
     command.tax_assessment_mode = c.tax_mode;
     command.value = c.value;
+    command.stable_id.fill('\0');
+    if (!c.stable_id.empty()) {
+        std::strncpy(command.stable_id.data(), c.stable_id.c_str(),
+                     command.stable_id.size() - 1);
+        command.stable_id[command.stable_id.size() - 1] = '\0';
+    }
     return command;
 }
 
@@ -429,6 +443,7 @@ std::vector<CountryAiFamilyPreferenceRow> CountryAiRuntime::family_preferences_l
         row.country_handle = m.handle;
         row.weights = _catalog.personalities[std::min<size_t>(m.personality,
             _catalog.personalities.size() - 1)].family_pref;
+        row.production_output_factor_q16 = _catalog.production_output_factor_q16;
         rows.push_back(row);
     }
     std::sort(rows.begin(), rows.end(), [](const auto &l, const auto &r) {
@@ -440,6 +455,7 @@ std::vector<CountryAiFamilyPreferenceRow> CountryAiRuntime::family_preferences_l
 uint64_t CountryAiRuntime::family_signature_locked(
         const std::vector<CountryAiMemory> &memory) const {
     uint64_t h = FNV_OFFSET ^ static_cast<uint64_t>(_mode);
+    h = (h ^ static_cast<uint64_t>(_catalog.production_output_factor_q16)) * FNV_PRIME;
     for (const CountryAiMemory &m : memory) {
         if (m.controlled == 0) continue;
         h = (h ^ m.handle) * FNV_PRIME;

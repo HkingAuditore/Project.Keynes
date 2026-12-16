@@ -69,6 +69,22 @@ void NativeEconomyRuntime::set_country_ai_family_preferences(
     _country_ai->family_preferences = std::move(frozen);
 }
 
+int32_t NativeEconomyRuntime::country_ai_output_factor_q16(uint64_t country_handle) const {
+    if (country_handle == 0 || !_country_ai) return Q16_ONE;
+    decltype(_country_ai->family_preferences) prefs;
+    {
+        std::lock_guard<std::mutex> lock(_country_ai->mutex);
+        prefs = _country_ai->family_preferences;
+    }
+    if (!prefs || prefs->empty()) return Q16_ONE;
+    const auto it = std::lower_bound(prefs->begin(), prefs->end(), country_handle,
+        [](const auto &r, uint64_t h) {
+            return r.country_handle < h;
+        });
+    if (it == prefs->end() || it->country_handle != country_handle) return Q16_ONE;
+    return std::clamp<int32_t>(it->production_output_factor_q16, Q16_ONE, Q16_ONE * 10);
+}
+
 void NativeEconomyRuntime::queue_country_ai_colonization(
         std::vector<CountryAiColonizationIntent> intents) {
     if (intents.empty()) return;
@@ -327,6 +343,7 @@ void NativeEconomyRuntime::publish_country_ai_digest() {
         }
     }
     digest->cell_population = std::move(cell_people);
+#include "economy_runtime_country_ai_construction.inc"
     std::lock_guard<std::mutex> lock(_country_ai->mutex);
     _country_ai->digest = std::move(digest);
 }

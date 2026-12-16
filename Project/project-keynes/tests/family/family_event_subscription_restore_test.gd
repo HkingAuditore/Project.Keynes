@@ -43,9 +43,9 @@ func _run_all() -> void:
 			var after := _subscription(_save_economy_chunks(ext).get("chunks", []))
 			_expect("one fire per promotion", after.size() == 29 and after.decode_u32(21) == day + 1)
 			var tx: Dictionary = ext.poll_effect_transactions(0, 64)
-			_expect("exactly one +70 command from the same subscription",
+			_expect("exactly one +5 command from the same subscription",
 				tx.get("command_opcodes") == PackedInt32Array([15])
-				and tx.get("command_values_q16") == PackedInt64Array([70])
+				and tx.get("command_values_q16") == PackedInt64Array([5])
 				and tx.get("source_instance_ids") == PackedInt64Array([before.decode_s64(13)])
 				and tx.get("source_generations") == PackedInt32Array([day + 1]))
 			var receipt := {"transaction_ids": tx.transaction_ids, "ack_masks": tx.required_ack_masks}

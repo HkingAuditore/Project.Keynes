@@ -276,10 +276,14 @@ bool NativeIdeologyRuntime::apply_pod_snapshot(
                         retire_effect_activations(state, snapshot.committed_day);
                         state.activation_signature = 0;
                     }
-                    // Same-tier promotion keeps the equipped binding. Deriving a
+                    // Same-tier promotion keeps the equipped binding on the
+                    // promotion day AND on subsequent days while the promoted
+                    // spirit stays at the same level and generation. Deriving a
                     // new id from the spirit slot would make the next refresh
-                    // retire and resubmit every target of this card.
-                    if (previous.location == IDEOLOGY &&
+                    // retire and resubmit every target of this card or drift
+                    // PKID vs PKEF on save.
+                    if ((previous.location == IDEOLOGY ||
+                            previous.location == NATIONAL_SPIRIT) &&
                             state.location == NATIONAL_SPIRIT &&
                             previous.level == state.level &&
                             previous.generation == state.generation &&

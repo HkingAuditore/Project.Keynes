@@ -9,7 +9,7 @@ namespace pk {
 int64_t NativeEconomyRuntime::plan_cohort_move_cash(int32_t source_slot,
         int32_t destination_cell, int64_t moved_population,
         uint64_t preferred_family_handle, bool preferred_family_strict,
-        bool *will_drain_out) {
+        bool *will_drain_out, int32_t target_profession) {
     if (will_drain_out != nullptr) *will_drain_out = false;
     if (source_slot < 0 ||
         source_slot >= static_cast<int32_t>(population_store().active.size()))
@@ -30,7 +30,8 @@ int64_t NativeEconomyRuntime::plan_cohort_move_cash(int32_t source_slot,
     // Same split the write performs: resolve the family/anonymous parties
     // first, then let the shared rule turn that split into cash.
     const int64_t anonymous_moved = plan_family_membership_move(source_slot,
-        destination_cell, move_pop, preferred_family_handle, preferred_family_strict);
+        destination_cell, move_pop, preferred_family_handle, preferred_family_strict,
+        target_profession);
     int64_t family_claim = 0;
     int64_t family_people = 0;
     int64_t moved_claim = 0;
@@ -70,8 +71,13 @@ bool NativeEconomyRuntime::move_cohort_population(int32_t source, int32_t dest_c
     // shared rule so the portfolio replay and the investment pre-write gate
     // compute exactly this transfer (economy_cohort_move_cash.h).
     bool will_drain = false;
+    const int32_t target_profession =
+        cmd_signature >= 0 && cmd_signature < static_cast<int32_t>(_signatures.size())
+            ? _signatures[static_cast<size_t>(cmd_signature)].profession_id
+            : -1;
     const int64_t move_funds = plan_cohort_move_cash(source, cmd_cell, move_pop,
-        preferred_family_handle, preferred_family_strict, &will_drain);
+        preferred_family_handle, preferred_family_strict, &will_drain,
+        target_profession);
     (void)will_drain;
     const int64_t move_income = move_pop == source_pop
                                     ? population_store().epoch_income[source]

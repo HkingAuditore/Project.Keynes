@@ -157,7 +157,7 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
                 static_cast<size_t>(family)], invest_factor);
         } else if (binding.definition_key == kEffectExpansionism) {
             static constexpr int32_t kExpansionReward[6] = {
-                20, 20, 30, 40, 60, 80
+                5, 5, 10, 15, 20, 25
             };
             const int32_t amount = magnitude <= 256
                 ? std::max(1, magnitude)

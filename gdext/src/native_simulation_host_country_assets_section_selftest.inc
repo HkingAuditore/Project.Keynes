@@ -753,6 +753,166 @@ bool NativeSimulationHost::country_economy_asset_protocol_self_test(
             error = "country_economy_asset_self_test_fiscal_reserve_partial_invalid";
             return false;
         }
+
+        // Case 5: in-flight TREASURY_SPEND goods reservation must block both a
+        // second Economy-origin TREASURY_SPEND and a worker-prepared
+        // TREASURY_SPEND (e.g. construction/canal) from over-committing the
+        // same country_goods slot.
+        pod.country_goods = {50, 0};
+        RuntimeEconomyAssetRequest goods_hold;
+        goods_hold.operation = RuntimeEconomyAssetOperation::TREASURY_SPEND;
+        goods_hold.origin_domain =
+            static_cast<uint32_t>(RuntimeDomainId::ECONOMY);
+        goods_hold.state = RuntimeEconomyAssetState::CREATED;
+        goods_hold.session_epoch = 41;
+        goods_hold.transaction_id = 7305;
+        goods_hold.request_id = 7305;
+        goods_hold.operation_sequence = 7305;
+        goods_hold.day = 14;
+        goods_hold.peer_generation = 5;
+        goods_hold.country_handle = country_handle;
+        goods_hold.country_slot = -1;
+        goods_hold.country_generation = 0;
+        goods_hold.target_handle = 0;
+        goods_hold.requested_cash = 0;
+        goods_hold.good_count = 1;
+        goods_hold.good_id = goods_hold.good_ids[0] = 0;
+        goods_hold.good_quantities[0] = 40;
+        goods_hold.requested_quantity = 40;
+        goods_hold.requested_goods_total = 40;
+
+        RuntimeEconomyAssetRequest goods_conflict = goods_hold;
+        goods_conflict.transaction_id = 7306;
+        goods_conflict.request_id = 7306;
+        goods_conflict.operation_sequence = 7306;
+        goods_conflict.good_quantities[0] = 20;
+        goods_conflict.requested_quantity = 20;
+        goods_conflict.requested_goods_total = 20;
+
+        if (!reject_probe->enqueue_economy_origin_country_asset(
+                goods_hold, local_error) ||
+            !reject_probe->enqueue_economy_origin_country_asset(
+                goods_conflict, local_error)) {
+            error = local_error.empty()
+                ? "country_economy_asset_self_test_goods_reserve_seed_failed"
+                : local_error;
+            return false;
+        }
+        prepare_error.clear();
+        (void)reject_probe->prepare_economy_origin_country_assets(prepare_error);
+        if (!prepare_error.empty()) {
+            error = "country_economy_asset_self_test_goods_reserve_prepare_error:" +
+                prepare_error;
+            return false;
+        }
+        const auto hold_it =
+            reject_probe->_country_economy_asset_requests.find(
+                goods_hold.request_id);
+        RuntimeEconomyAssetResult conflict_term;
+        if (hold_it == reject_probe->_country_economy_asset_requests.end() ||
+            hold_it->second.state != RuntimeEconomyAssetState::COUNTRY_PREPARED ||
+            !reject_probe->country_economy_asset_terminal_result(
+                goods_conflict.request_id, conflict_term) ||
+            conflict_term.code != RuntimeEconomyAssetResultCode::REJECTED ||
+            std::strcmp(conflict_term.reason.data(),
+                        "country_economy_asset_goods_insufficient") != 0) {
+            error = "country_economy_asset_self_test_goods_reserve_conflict_invalid";
+            return false;
+        }
+
+        // Case 6: deferred goods-only TREASURY_SPEND encountering drained
+        // treasury goods at commit time must downgrade cleanly to REJECTED
+        // instead of failing flush_country_economy_asset_commits / faulting.
+        const auto live_snapshot = std::atomic_load_explicit(
+            &_country_snapshot, std::memory_order_acquire);
+        if (live_snapshot != nullptr &&
+            _country_pod_catalog.catalog_hash != 0 &&
+            live_snapshot->good_count > 0) {
+            uint32_t active_slot = 0;
+            while (active_slot < live_snapshot->country_count &&
+                   !live_snapshot->country_active[active_slot]) {
+                ++active_slot;
+            }
+            if (active_slot < live_snapshot->country_count) {
+                auto drift_probe = std::make_unique<NativeSimulationHost>();
+                drift_probe->_country_worker_session_epoch = 41;
+                drift_probe->_country_authority_owner =
+                    CountryAuthorityOwner::WORKER;
+                drift_probe->_country_pod_catalog = _country_pod_catalog;
+                RuntimeCountryPodSnapshot drift_snap = *live_snapshot;
+                const size_t good0_idx =
+                    static_cast<size_t>(active_slot) * drift_snap.good_count;
+                if (good0_idx < drift_snap.country_goods.size()) {
+                    drift_snap.country_goods[good0_idx] = 10;
+                }
+                std::string drift_error;
+                if (!drift_probe->_country_pod_authority.bootstrap(
+                        drift_snap, drift_probe->_country_pod_catalog,
+                        drift_error)) {
+                    error = drift_error.empty()
+                        ? "country_economy_asset_self_test_treasury_goods_drift_bootstrap_failed"
+                        : drift_error;
+                    return false;
+                }
+                drift_probe->_country_pod_configured.store(
+                    true, std::memory_order_release);
+                RuntimeEconomyAssetRequest prepared_hold = hold_it->second;
+                prepared_hold.country_slot = static_cast<int32_t>(active_slot);
+                prepared_hold.country_handle =
+                    (static_cast<uint64_t>(
+                         drift_snap.country_generation[active_slot]) << 32u) |
+                    static_cast<uint64_t>(active_slot);
+                prepared_hold.country_generation =
+                    drift_probe->_country_pod_authority.borrow_state()->generation;
+                if (!drift_probe->publish_country_economy_asset_requests(
+                        {prepared_hold}, drift_error)) {
+                    error = drift_error.empty()
+                        ? "country_economy_asset_self_test_treasury_goods_drift_publish_failed"
+                        : drift_error;
+                    return false;
+                }
+                RuntimeEconomyAssetResult hold_done;
+                hold_done.session_epoch = 41;
+                hold_done.transaction_id = prepared_hold.transaction_id;
+                hold_done.request_id = prepared_hold.request_id;
+                hold_done.operation = prepared_hold.operation;
+                hold_done.day = prepared_hold.day;
+                hold_done.state = RuntimeEconomyAssetState::COMPLETED;
+                hold_done.code = RuntimeEconomyAssetResultCode::COMPLETED;
+                hold_done.accepted = 1;
+                hold_done.country_slot = prepared_hold.country_slot;
+                hold_done.target_slot = prepared_hold.target_slot;
+                hold_done.country_generation = prepared_hold.country_generation;
+                hold_done.peer_generation = prepared_hold.peer_generation;
+                hold_done.committed_peer_generation = prepared_hold.peer_generation;
+                hold_done.committed_quantity = 40;
+                hold_done.committed_cash = 0;
+                if (!drift_probe->submit_country_economy_asset_result(
+                        hold_done, drift_error) ||
+                    !drift_probe->flush_country_economy_asset_commits(
+                        drift_error)) {
+                    error = drift_error.empty()
+                        ? "country_economy_asset_self_test_treasury_goods_drift_failed"
+                        : "country_economy_asset_self_test_treasury_goods_drift_failed:" +
+                              drift_error;
+                    return false;
+                }
+                RuntimeEconomyAssetResult downgraded;
+                const RuntimeCountryPodSnapshot *after_drift =
+                    drift_probe->_country_pod_authority.borrow_state();
+                if (!drift_probe->country_economy_asset_terminal_result(
+                        prepared_hold.request_id, downgraded) ||
+                    downgraded.code != RuntimeEconomyAssetResultCode::REJECTED ||
+                    std::strcmp(downgraded.reason.data(),
+                                "country_economy_asset_goods_insufficient") != 0 ||
+                    after_drift == nullptr ||
+                    good0_idx >= after_drift->country_goods.size() ||
+                    after_drift->country_goods[good0_idx] != 10) {
+                    error = "country_economy_asset_self_test_treasury_goods_drift_invalid";
+                    return false;
+                }
+            }
+        }
     }
     return true;
 }

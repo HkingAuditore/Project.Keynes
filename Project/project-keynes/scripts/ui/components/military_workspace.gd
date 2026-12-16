@@ -199,6 +199,8 @@ func _ready() -> void:
 		card.action_requested.connect(func(war_id: int) -> void: peace_negotiation_requested.emit(war_id))
 		card.gui_input.connect(_on_war_card_input.bind(card))
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_target_minus.visible = false
+	_target_plus.visible = false
 	_bind_forces()
 	_bind_armies()
 	_bind_war()

@@ -357,9 +357,16 @@ bool NativeEconomyRuntime::investment_commit_portfolio(
                 // per-epoch diagnostic counter, not a transfer side effect.
                 const int64_t guarded_before = _family_owner_seats_guarded;
                 bool planned_drain = false;
+                const int32_t planned_target_profession =
+                    candidate.plan.owner_signature_id >= 0 &&
+                    candidate.plan.owner_signature_id < static_cast<int32_t>(_signatures.size())
+                        ? _signatures[static_cast<size_t>(
+                            candidate.plan.owner_signature_id)].profession_id
+                        : -1;
                 const int64_t planned_carried = plan_cohort_move_cash(
                     candidate.plan.sponsor, cell, planned_owner_population,
-                    candidate.plan.sponsor_family_handle, true, &planned_drain);
+                    candidate.plan.sponsor_family_handle, true, &planned_drain,
+                    planned_target_profession);
                 _family_owner_seats_guarded = guarded_before;
                 // Exact per-branch mirror of the two backstops below.
                 //  * Drained source (:971-978) fires iff carried < required.

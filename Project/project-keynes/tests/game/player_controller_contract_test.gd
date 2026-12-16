@@ -102,10 +102,13 @@ func _run() -> void:
 		var expected := "ok" if count is int and count in [1, 10, 100, 1000] else "invalid_args"
 		var civil := {"building_id": &"coal_mine", "cell_idx": 0, "count": count,
 			"ownership_policy": &"treasury_sponsored_private"}
+		var demolish := {"building_id": &"coal_mine", "cell_idx": 0, "owner_signature": 0, "count": count}
 		var military := {"building": 0, "cell": 0, "count": count}
 		_expect("civil and military batch size %s" % var_to_str(count),
 			_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
 				&"construction.build", civil)) == expected and
+			_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
+				&"construction.demolish", demolish)) == expected and
 			_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
 				&"military.state.build", military)) == expected)
 	_expect("military demolition stays single", _code(PlayerCommandValidationScript._validate_command_args(

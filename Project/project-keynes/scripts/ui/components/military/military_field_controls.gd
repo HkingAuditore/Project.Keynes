@@ -1,45 +1,99 @@
 extends RefCounted
 
+## 右侧栏军团整编控件：默认 50% 纸条拆分滑轨、同格合并、编制/部署快捷入口。
+## 拆分与合并收在可展开的整编区，不占高频指挥热区。
+
+class _SplitSlider extends HSlider:
+	func _init() -> void:
+		min_value = 1
+		max_value = 1
+		step = 1
+		rounded = true
+		scrollable = false
+		custom_minimum_size = Vector2(96, 28)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for key in ["slider", "grabber_area", "grabber_area_highlight"]:
+			add_theme_stylebox_override(key, StyleBoxEmpty.new())
+		var blank := ImageTexture.create_from_image(Image.create_empty(16, 16, false, Image.FORMAT_RGBA8))
+		for key in ["grabber", "grabber_highlight", "grabber_disabled"]:
+			add_theme_icon_override(key, blank)
+
+	func _draw() -> void:
+		var start := Vector2(8, floorf(size.y * 0.5))
+		var span := maxf(8.0, size.x - 16.0)
+		var tip := Vector2(start.x + span * ratio, start.y)
+		var track := Rect2(Vector2(start.x, start.y - 3.5), Vector2(span, 7.0))
+		MilitaryPaperStyle.paper_bar(self, track, UITokens.DOSSIER_TRACK, 5, 3.5)
+		if tip.x > start.x + 1.0:
+			MilitaryPaperStyle.paper_bar(self, Rect2(track.position, Vector2(tip.x - start.x, 7.0)),
+				UITokens.DOSSIER_VERDIGRIS, 11, 3.5)
+		if editable:
+			draw_circle(tip + Vector2(0, 1.5), 7.5, Color(0.2, 0.1, 0, 0.18), true, -1, true)
+			draw_circle(tip, 7.0, Color("fff3d4"), true, -1, true)
+			draw_arc(tip, 6.0, 0.0, TAU, 20, UITokens.DOSSIER_VERDIGRIS, 2.0, true)
+			draw_circle(tip, 2.2, UITokens.DOSSIER_VERDIGRIS, true, -1, true)
+
+
 var _field_controls := VBoxContainer.new()
-var heads := SpinBox.new()
+var _reorg_box := VBoxContainer.new()
+var heads: HSlider = _SplitSlider.new()
+var _split_left := Label.new()
+var _split_right := Label.new()
 var _split := Button.new()
 var _merge := Button.new()
 var _targets := OptionButton.new()
 var _merge_choices := {}
 var _merge_confirm := 0
 var _deployment: Button
+var _total_heads := 0
+var _user_moved := false
+var _last_corps := 0
 
 
 func build(panel) -> void:
+	_field_controls.add_theme_constant_override("separation", 6)
 	panel._army_group.add_child(_field_controls)
 	panel._army_group.move_child(_field_controls, 0)
+
+	_reorg_box.visible = false
+	_reorg_box.add_theme_constant_override("separation", 6)
+	_field_controls.add_child(_reorg_box)
+
 	var numbers := HBoxContainer.new()
-	_field_controls.add_child(numbers)
-	var caption := Label.new()
-	caption.text = "拆分人数"
-	caption.theme_type_variation = &"PKDossierCaption"
-	numbers.add_child(caption)
-	heads.min_value = 1
-	heads.rounded = true
-	heads.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	numbers.add_theme_constant_override("separation", 6)
+	_reorg_box.add_child(numbers)
+	_split_left.theme_type_variation = &"PKDossierCaption"
+	_split_left.custom_minimum_size.x = 34
+	_split_left.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	numbers.add_child(_split_left)
+	heads.value_changed.connect(func(_v: float):
+		_user_moved = true
+		_update_split_labels())
 	numbers.add_child(heads)
-	_split.text = "拆分军团"
+	_split_right.theme_type_variation = &"PKDossierCaption"
+	_split_right.custom_minimum_size.x = 34
+	numbers.add_child(_split_right)
+	_split.text = "拆分"
 	_split.pressed.connect(panel._emit_action.bind(&"split", {}))
 	numbers.add_child(_split)
+
 	var merge_row := HBoxContainer.new()
-	_field_controls.add_child(merge_row)
+	merge_row.add_theme_constant_override("separation", 6)
+	_reorg_box.add_child(merge_row)
 	_targets.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_targets.fit_to_longest_item = false
 	_targets.item_selected.connect(func(_index): _reset_merge())
 	merge_row.add_child(_targets)
-	_merge.text = "合并军团"
+	_merge.text = "合并"
 	_merge.pressed.connect(_confirm_merge.bind(panel))
 	merge_row.add_child(_merge)
+
 	var links := HFlowContainer.new()
+	links.visible = false
 	_field_controls.add_child(links)
 	for action in [&"manage", &"deploy"]:
 		var link := Button.new()
-		link.text = "编制与纪要" if action == &"manage" else "部署战线"
+		link.text = "编制" if action == &"manage" else "部署战线"
 		link.pressed.connect(panel._emit_action.bind(action, {}))
 		if action == &"deploy":
 			_deployment = link
@@ -49,9 +103,25 @@ func build(panel) -> void:
 		button.custom_minimum_size.y = 34
 
 
+func set_reorg_open(open: bool) -> void:
+	_reorg_box.visible = open
+
+
+func is_reorg_open() -> bool:
+	return _reorg_box.visible
+
+
+func _update_split_labels() -> void:
+	var split_n := int(heads.value)
+	var keep_n := maxi(0, _total_heads - split_n)
+	_split_left.text = "%d" % keep_n
+	_split_right.text = "%d" % split_n
+	heads.queue_redraw()
+
+
 func _reset_merge() -> void:
 	_merge_confirm = 0
-	_merge.text = "合并军团"
+	_merge.text = "合并"
 
 
 func _confirm_merge(panel) -> void:
@@ -72,17 +142,28 @@ func refresh(panel, payload: Dictionary) -> void:
 	panel._explore_button.text = "侦查" if field else "探路"
 	panel._area_button.toggle_mode = not field
 	panel._area_button.text = "驻防" if field else "控区"
-	panel._area_button.tooltip_text = "停止任务并在当前位置固守" if field else "在地图上点选控制中心"
-	panel._move_button.tooltip_text = "在地图上选择军团目的地"
+	panel._area_button.tooltip_text = "原地固守" if field else "点选控制中心"
+	panel._move_button.tooltip_text = "点选目的地"
 	panel.get_node("%SameCellTag").text = "同格军团" if field else "同格部队"
 	if not field:
 		return
+	var cid := int(payload.get("corps_id", 0))
+	if cid != _last_corps:
+		_last_corps = cid
+		_user_moved = false
+		_reorg_box.visible = false
 	_deployment.disabled = not payload.has_fronts
-	_deployment.tooltip_text = "当前没有战线。" if _deployment.disabled else "选择战线并调配军团"
-	heads.get_parent().visible = payload.heads > 1
-	heads.max_value = maxi(1, payload.heads - 1)
+	_deployment.tooltip_text = "无活跃战线" if _deployment.disabled else "派往战线"
+	_total_heads = int(payload.heads)
+	heads.get_parent().visible = _total_heads > 1
+	heads.max_value = maxi(1, _total_heads - 1)
+	if not _user_moved:
+		heads.set_value_no_signal(maxi(1, _total_heads / 2))
+	elif heads.value > heads.max_value:
+		heads.set_value_no_signal(heads.max_value)
+	_update_split_labels()
 	_split.disabled = not payload.split_error.is_empty()
-	_split.tooltip_text = payload.split_error if _split.disabled else "将指定人数及对应兵种编制转到新军团"
+	_split.tooltip_text = payload.split_error if _split.disabled else "拆出 %d 人" % int(heads.value)
 	if _merge_choices != payload.targets:
 		_reset_merge()
 		_merge_choices = payload.targets
@@ -95,5 +176,8 @@ func refresh(panel, payload: Dictionary) -> void:
 
 
 func reset() -> void:
-	heads.value = 1
+	_user_moved = false
+	_last_corps = 0
+	_reorg_box.visible = false
+	heads.set_value_no_signal(1)
 	_reset_merge()

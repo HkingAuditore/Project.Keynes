@@ -153,7 +153,9 @@ bool NativeEconomyRuntime::preparing_kit_launchable(
 }
 
 bool NativeEconomyRuntime::advance_preparing_family_expedition(
-        int32_t expedition, int64_t day, std::string &error) {
+        int32_t expedition, int64_t day, std::string &error,
+        bool yield_after_completion, bool *out_yielded) {
+    if (out_yielded != nullptr) *out_yielded = false;
     const int32_t source = family_expeditions_store().source_cell[expedition];
     const int32_t target = family_expeditions_store().target_cell[expedition];
     const uint64_t country = family_expeditions_store().country_handle[expedition];
@@ -175,6 +177,7 @@ bool NativeEconomyRuntime::advance_preparing_family_expedition(
         abort_preparing_family_expedition(expedition, day, 7, "PREPARING_ABORTED");
         return true;
     }
+    bool completed_continuation = false;
     EconomyExpeditionPurchase &continuation =
         _family_expedition_procurement_continuation;
     if (continuation.active) {
@@ -195,6 +198,7 @@ bool NativeEconomyRuntime::advance_preparing_family_expedition(
             push_family_expedition_due(expedition);
             return true;
         }
+        completed_continuation = !continuation.active;
         if (!purchased)
             note_family_expedition_procurement_rejection(expedition, good,
                 cargo_flags, day, error.empty() ? continuation.last_error : error);
@@ -290,6 +294,49 @@ bool NativeEconomyRuntime::advance_preparing_family_expedition(
         abort_preparing_family_expedition(expedition, day, 7,
             "PREPARING_UNBUILDABLE");
         return true;
+    }
+    // When another preparing expedition is waiting for the single global
+    // procurement slot, yield after finishing one continuation line so an
+    // earlier-indexed expedition (including AI countries) cannot starve peers
+    // across dozens of partial or multi-line purchases. If this party already
+    // holds every line in escrow, do not yield: let it launch right away.
+    if (yield_after_completion && completed_continuation) {
+        const uint32_t cargo_begin =
+            family_expeditions_store().cargo_begin[expedition];
+        const uint32_t cargo_end = std::min<uint32_t>(
+            static_cast<uint32_t>(family_expedition_cargo().size()),
+            cargo_begin + family_expeditions_store().cargo_count[expedition]);
+        bool has_shortfall = false;
+        int64_t sat = 0;
+        for (size_t i = 0; i < kit.cargo.size() && !has_shortfall; ++i) {
+            const auto &line = kit.cargo[i];
+            bool seen = false;
+            for (size_t j = 0; j < i; ++j) {
+                if (kit.cargo[j].good_id == line.good_id &&
+                    kit.cargo[j].flags == line.flags) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (seen) continue;
+            int64_t required = 0;
+            for (const auto &row : kit.cargo) {
+                if (row.good_id == line.good_id && row.flags == line.flags)
+                    required = saturating_add(required, row.quantity, sat);
+            }
+            int64_t held = 0;
+            for (uint32_t k = cargo_begin; k < cargo_end; ++k) {
+                const auto &row = family_expedition_cargo()[k];
+                if (row.good_id == line.good_id && row.flags == line.flags)
+                    held = saturating_add(held, row.quantity, sat);
+            }
+            if (required > held) has_shortfall = true;
+        }
+        if (has_shortfall) {
+            store_preparing_missing_goods(expedition, kit);
+            if (out_yielded != nullptr) *out_yielded = true;
+            return true;
+        }
     }
     if (!reserve_preparing_family_expedition_cargo(expedition, kit, error, day)) {
         // Escrow accounting must never fatal the economy: keep what is already

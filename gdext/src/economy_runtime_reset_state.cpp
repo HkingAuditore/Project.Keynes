@@ -492,6 +492,8 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
         std::shared_ptr<const TagSnapshot>(), std::memory_order_release);
     _epoch_cell_visible.clear();
     _epoch_country_discovered.clear();
+    _country_trade_contact.clear();
+    _country_trade_contact_stride = 0;
     _epoch_player_country_slot = -1;
     _epoch_trade_vision_gated = false;
     _trade_visibility_manual = false;

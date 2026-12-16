@@ -526,6 +526,12 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
         if (_simulation_host->domain_is_worker_authoritative(RuntimeDomainId::ECONOMY)) {
             if (!_simulation_host->finish_worker_country_asset(
                     c.pending_request_id, terminal, error)) {
+                if (terminal.code != RuntimeEconomyAssetResultCode::COMPLETED) {
+                    c.active = false;
+                    c.pending_request_id = 0;
+                    c.last_error = error.empty()
+                        ? "colonization_treasury_transfer_rejected" : error;
+                }
                 return false;
             }
         } else if (!_simulation_host->flush_country_economy_asset_commits(
@@ -627,8 +633,13 @@ bool NativeEconomyRuntime::settle_family_expedition_procurement_orphans(
         if (_simulation_host->domain_is_worker_authoritative(
                 RuntimeDomainId::ECONOMY)) {
             if (!_simulation_host->finish_worker_country_asset(
-                    c.pending_request_id, terminal, error))
+                    c.pending_request_id, terminal, error)) {
+                if (terminal.code != RuntimeEconomyAssetResultCode::COMPLETED) {
+                    error.clear();
+                    continue;
+                }
                 return false;
+            }
         } else if (!_simulation_host->flush_country_economy_asset_commits(
                        error, c.pending_request_id) ||
                    !_simulation_host->publish_country_worker_snapshot(

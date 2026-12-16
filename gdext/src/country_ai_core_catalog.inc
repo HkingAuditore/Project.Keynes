@@ -23,6 +23,9 @@ uint64_t country_ai_catalog_hash(const CountryAiCatalog &c) {
     mix(c.research_hungry_share_max_q16); mix(c.colonize_hungry_share_max_q16);
     mix(c.subsidy_food_rate_bp); mix(c.subsidy_on_hungry_share_q16);
     mix(c.subsidy_off_hungry_share_q16);
+    mix(c.treasury_build_days); mix(c.treasury_build_max_per_eval);
+    mix(c.treasury_build_min_reserve_days); mix(c.treasury_build_budget_share_bp);
+    mix(c.production_output_factor_q16);
     for (const CountryAiAgendaDef &a : c.agendas) {
         mix(a.consideration_count);
         for (uint32_t i = 0; i < a.consideration_count; ++i) {
@@ -94,5 +97,12 @@ bool country_ai_validate_catalog(const CountryAiCatalog &c, std::string &error) 
         c.subsidy_off_hungry_share_q16 < 0 ||
         c.subsidy_off_hungry_share_q16 > c.subsidy_on_hungry_share_q16)
         return fail("country_ai_food_subsidy_invalid");
+    if (c.treasury_build_days < 1 || c.treasury_build_max_per_eval < 0 ||
+        c.treasury_build_max_per_eval > 8 || c.treasury_build_min_reserve_days < 0 ||
+        c.treasury_build_budget_share_bp < 0 || c.treasury_build_budget_share_bp > 10000)
+        return fail("country_ai_treasury_build_invalid");
+    if (c.production_output_factor_q16 < COUNTRY_AI_Q16 ||
+        c.production_output_factor_q16 > COUNTRY_AI_Q16 * 10)
+        return fail("country_ai_production_factor_invalid");
     return true;
 }

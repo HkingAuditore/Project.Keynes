@@ -176,7 +176,30 @@ void NativeEconomyRuntime::queue_family_settlement_command(
 bool NativeEconomyRuntime::process_due_family_expeditions(
         int64_t day, std::string &error) {
     const auto started = std::chrono::steady_clock::now();
+    // Defensively reap any continuation whose owning expedition is no longer
+    // active/preparing so the single global procurement slot can never deadlock.
+    if (_family_expedition_procurement_continuation.active) {
+        const int32_t owner = _family_expedition_procurement_continuation.expedition;
+        const bool owner_preparing = owner >= 0 &&
+            owner < static_cast<int32_t>(family_expeditions_store().active.size()) &&
+            family_expeditions_store().active[owner] != 0 &&
+            family_expeditions_store().state[owner] == EXPEDITION_PREPARING;
+        if (!owner_preparing) {
+            EconomyExpeditionPurchase &c =
+                _family_expedition_procurement_continuation;
+            if (c.pending_request_id != 0 && (c.phase == 1 || c.phase == 5)) {
+                c.expedition = -1;
+                _family_expedition_procurement_orphans.push_back(std::move(c));
+            } else if (_simulation_host != nullptr && c.pending_request_id != 0) {
+                _simulation_host->release_country_economy_asset_settlement(
+                    c.pending_request_id);
+            }
+            _family_expedition_procurement_continuation =
+                EconomyExpeditionPurchase{};
+        }
+    }
     if (!settle_family_expedition_procurement_orphans(error)) return false;
+    std::vector<int32_t> due_preparing;
     while (!_family_expedition_due_heap.empty()) {
         const auto top = _family_expedition_due_heap.front();
         if (top.first > day) break;
@@ -189,8 +212,10 @@ bool NativeEconomyRuntime::process_due_family_expeditions(
             family_expeditions_store().active[expedition] == 0 ||
             family_expeditions_store().due_day[expedition] != top.first) continue;
         if (family_expeditions_store().state[expedition] == EXPEDITION_PREPARING) {
-            if (!advance_preparing_family_expedition(expedition, day, error))
-                return false;
+            if (std::find(due_preparing.begin(), due_preparing.end(), expedition) ==
+                due_preparing.end()) {
+                due_preparing.push_back(expedition);
+            }
             continue;
         }
         if (family_expeditions_store().state[expedition] == EXPEDITION_SETTLING) {
@@ -345,6 +370,52 @@ bool NativeEconomyRuntime::process_due_family_expeditions(
             family_expeditions_store().state.write_scalar(expedition, EXPEDITION_SETTLING, market_mutation_sink());
             family_expeditions_store().due_day.write_scalar(expedition, day + 1, market_mutation_sink());
             push_family_expedition_due(expedition);
+        }
+    }
+    if (due_preparing.size() == 1) {
+        if (!advance_preparing_family_expedition(due_preparing[0], day, error))
+            return false;
+    } else if (due_preparing.size() > 1) {
+        std::sort(due_preparing.begin(), due_preparing.end());
+        const int32_t owner = _family_expedition_procurement_continuation.active
+            ? _family_expedition_procurement_continuation.expedition : -1;
+        int32_t yielded_owner = -1;
+        if (owner >= 0 && std::binary_search(
+                due_preparing.begin(), due_preparing.end(), owner)) {
+            bool yielded = false;
+            if (!advance_preparing_family_expedition(
+                    owner, day, error, true, &yielded))
+                return false;
+            if (yielded) yielded_owner = owner;
+        }
+        size_t start_index = 0;
+        if (owner >= 0) {
+            start_index = static_cast<size_t>(std::upper_bound(
+                due_preparing.begin(), due_preparing.end(), owner) -
+                due_preparing.begin());
+            if (start_index >= due_preparing.size()) start_index = 0;
+        }
+        for (size_t offset = 0; offset < due_preparing.size(); ++offset) {
+            const int32_t expedition = due_preparing[
+                (start_index + offset) % due_preparing.size()];
+            if (expedition == owner) continue;
+            if (!advance_preparing_family_expedition(expedition, day, error))
+                return false;
+        }
+        if (yielded_owner >= 0 &&
+            yielded_owner < static_cast<int32_t>(
+                family_expeditions_store().active.size()) &&
+            family_expeditions_store().active[yielded_owner] != 0 &&
+            family_expeditions_store().state[yielded_owner] ==
+                EXPEDITION_PREPARING) {
+            if (_family_expedition_procurement_continuation.active) {
+                family_expeditions_store().due_day.write_scalar(
+                    yielded_owner, day + 1, market_mutation_sink());
+                push_family_expedition_due(yielded_owner);
+            } else if (!advance_preparing_family_expedition(
+                           yielded_owner, day, error)) {
+                return false;
+            }
         }
     }
     _colonization_cross_domain_ms = std::chrono::duration<double, std::milli>(

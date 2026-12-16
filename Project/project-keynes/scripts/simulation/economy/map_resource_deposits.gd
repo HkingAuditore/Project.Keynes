@@ -326,11 +326,16 @@ static func _label_landmasses(water: PackedByteArray, neighbors: PackedInt32Arra
 static func _apply_landmass_quota(reserves: PackedFloat32Array, ranked_cells: Array,
 		minimum: float, quota: int, labels: PackedInt32Array,
 		sizes: PackedInt32Array) -> Vector2i:
+	var max_landmass := 0
+	for landmass in range(1, sizes.size()):
+		max_landmass = maxi(max_landmass, int(sizes[landmass]))
+	var quota_min_cells := maxi(
+		MIN_DEPOSIT_QUOTA_LANDMASS_CELLS, int(round(0.18 * float(max_landmass))))
 	var remaining := PackedInt32Array()
 	remaining.resize(sizes.size())
 	remaining.fill(0)
 	for landmass in range(1, sizes.size()):
-		if sizes[landmass] >= MIN_DEPOSIT_QUOTA_LANDMASS_CELLS:
+		if sizes[landmass] >= quota_min_cells:
 			remaining[landmass] = mini(quota, ceili(0.01 * sizes[landmass]))
 	for cell in range(labels.size()):
 		var landmass := labels[cell]

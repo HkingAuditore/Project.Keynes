@@ -122,7 +122,7 @@ RULES: Dict[Tuple[str, Tuple[str, ...]], Tuple[Optional[List[int]], float, float
     ("luxury", ("fine_furniture",)): (None, 1.00, 0.80, "", 0.0, 0.0),
     ("luxury", ("fine_clothing",)): (None, 1.00, 0.90, "", 0.0, 0.0),
 
-    ("status_goods", ("fur",)): (None, 1.00, 0.55, "", 0.0, 0.0),
+    ("status_goods", ("fur",)): ([250], 1.00, 0.55, "", 0.0, 0.0),
     ("status_goods", ("jewelry",)): (None, 1.00, 0.70, "", 0.0, 0.0),
 }
 
@@ -216,7 +216,7 @@ def process_plan(path: Path) -> Dict[Tuple[str, Tuple[str, ...]], Tuple[Tuple[in
                     "elast": ref_clothing["elast"],
                     "wealth_delta": ref_clothing["wealth_delta"],
                     "threshold_factor": threshold,
-                    "env_curve": "warm_cloth_preference",
+                    "env_curve": "",
                     "goods": ["fine_clothing"],
                     "qtys": [1000],
                 })

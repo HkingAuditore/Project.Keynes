@@ -91,6 +91,7 @@ var _own := false
 var _disband_armed_until_ms := 0
 var _command_in_scroll := false
 var _order_pill: Control
+var _more_menu: MenuButton
 
 
 var _field := preload("res://scripts/ui/components/military/military_field_controls.gd").new()
@@ -100,6 +101,7 @@ func _ready() -> void:
 	_field.build(self)
 	_guard_scene()
 	_apply_deck_styles()
+	_build_header_menu()
 	for card in _kpi_cards:
 		if card is Control:
 			(card as Control).custom_minimum_size = Vector2(72.0, DossierKpiCard.HEIGHT)
@@ -162,8 +164,10 @@ func _ready() -> void:
 		var radius_button := _radius_buttons[index] as Button
 		if radius_button == null:
 			continue
+		if radius_value in [3, 5]:
+			radius_button.visible = false
 		radius_button.focus_mode = Control.FOCUS_ALL
-		radius_button.tooltip_text = "半径 %d 格（约 %d 格）" % [
+		radius_button.tooltip_text = "%d 格（约 %d 格）" % [
 			radius_value, _hex_area_count(radius_value)]
 		_apply_radius_chip_style(radius_button)
 		UIAnimation.bind_tactile_button(radius_button)
@@ -393,6 +397,7 @@ func _apply_army(payload: Dictionary) -> void:
 	%StatusBlock.visible = _badges.visible or _note.visible
 	_apply_actions(army.get("actions", []), int(payload.get("selected", 0)))
 	_field.refresh(self, payload)
+	_sync_more_menu(payload)
 	var same_rows: Array = army.get("same_cell_rows", [])
 	_same_cell_block.visible = not same_rows.is_empty()
 	if not same_rows.is_empty():
@@ -428,10 +433,77 @@ func _apply_actions(actions: Array, selected: int) -> void:
 	_disband_button.disabled = selected <= 0 or not bool(by_id.get("disband", false))
 	if Time.get_ticks_msec() > _disband_armed_until_ms:
 		_disband_button.text = "解散部队"
-	%LifecycleRow.visible = _station_button.visible or _disband_button.visible
+	var is_field := _model.has("corps_id")
+	# 低频整编与生命周期按钮收进页头 ⋯ 菜单；点击页头直接定位镜头。
+	%LifecycleRow.visible = false
+	_locate_button.visible = false
+	_stop_button.visible = _own and not is_field and by_id.has("stop") and bool(by_id.get("stop", false))
 	%ArmyActions.visible = _move_button.visible or _area_button.visible \
 		or _explore_button.visible
-	%UtilityRow.visible = _locate_button.visible or _stop_button.visible or %StanceRow.visible
+	%UtilityRow.visible = _stop_button.visible or %StanceRow.visible
+
+
+func _build_header_menu() -> void:
+	var header_row := _close_button.get_parent() as HBoxContainer
+	if header_row == null:
+		return
+	var titles := _title.get_parent() as Control
+	if titles != null:
+		titles.mouse_filter = Control.MOUSE_FILTER_STOP
+		titles.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		titles.tooltip_text = "点击定位镜头"
+		titles.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_emit_action(&"locate", {}))
+	_more_menu = MenuButton.new()
+	_more_menu.name = "MoreActions"
+	_more_menu.text = "⋯"
+	_more_menu.tooltip_text = "整编与更多"
+	_more_menu.custom_minimum_size = Vector2(34, 34)
+	_more_menu.focus_mode = Control.FOCUS_ALL
+	_more_menu.visible = false
+	_apply_command_button_style(_more_menu, false)
+	_more_menu.get_popup().id_pressed.connect(_on_more_menu_selected)
+	header_row.add_child(_more_menu)
+	header_row.move_child(_more_menu, _close_button.get_index())
+
+
+func _sync_more_menu(payload: Dictionary) -> void:
+	if _more_menu == null:
+		return
+	var popup := _more_menu.get_popup()
+	popup.clear()
+	if not _own:
+		_more_menu.visible = false
+		return
+	var is_field := payload.has("corps_id")
+	if is_field:
+		if bool(payload.get("has_fronts", false)):
+			popup.add_item("部署战线", 1)
+		if int(payload.get("heads", 0)) > 1 or not (payload.get("targets", {}) as Dictionary).is_empty():
+			popup.add_item("收起整编" if _field.is_reorg_open() else "拆分 / 合并", 2)
+		popup.add_item("编制与纪要", 3)
+	else:
+		if not _station_button.disabled:
+			popup.add_item("驻防回营", 4)
+		if not _disband_button.disabled:
+			popup.add_item("解散部队", 5)
+	_more_menu.visible = popup.item_count > 0
+
+
+func _on_more_menu_selected(id: int) -> void:
+	match id:
+		1:
+			_emit_action(&"deploy", {"anchor": _more_menu})
+		2:
+			_field.set_reorg_open(not _field.is_reorg_open())
+			_sync_more_menu(_model)
+		3:
+			_emit_action(&"manage", {})
+		4:
+			_emit_action(&"station", {})
+		5:
+			_on_disband_pressed()
 
 
 func _on_disband_pressed() -> void:
@@ -491,7 +563,6 @@ func set_order_state(state: Dictionary) -> void:
 	if not active and was_active and _kind == "army" and is_visible_in_tree():
 		(_move_button if _own else _locate_button).grab_focus()
 	if active:
-		%CommandHint.text += "  ·  Esc 返回"
 		if bool(state.get("ready", false)) and not was_ready:
 			%ConfirmOrder.grab_focus()
 		elif not bool(state.get("ready", false)):

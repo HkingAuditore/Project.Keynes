@@ -591,7 +591,8 @@ func _gameplay_player_country_handles() -> PackedInt64Array:
 func _gameplay_start_has_resource_topups(report: Dictionary) -> bool:
 	for start_value in report.get("country_starts", []):
 		var start: Dictionary = start_value
-		if not (start.get("resource_topups", {}) as Dictionary).is_empty():
+		if not (start.get("resource_topups", {}) as Dictionary).is_empty() \
+				or not (start.get("resource_caps", {}) as Dictionary).is_empty():
 			return true
 	return false
 

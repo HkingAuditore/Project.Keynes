@@ -95,7 +95,12 @@ Dictionary DCWorldExt::submit_country_economy_asset_result(
 bool DCWorldExt::runtime_country_host_economy_protocol_self_test() const {
     if (_runtime_host == nullptr) return false;
     std::string error;
-    return _runtime_host->country_economy_asset_protocol_self_test(error);
+    const bool ok = _runtime_host->country_economy_asset_protocol_self_test(error);
+    if (!ok) {
+        UtilityFunctions::printerr(
+            String("[country economy protocol self-test] ") + String(error.c_str()));
+    }
+    return ok;
 }
 
 bool DCWorldExt::runtime_country_host_handoff_self_test() const {

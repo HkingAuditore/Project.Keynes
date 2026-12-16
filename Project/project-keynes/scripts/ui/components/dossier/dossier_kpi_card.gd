@@ -26,6 +26,10 @@ var dense := false:
 		queue_redraw()
 
 var text_value := ""
+var delta_kind := ""
+var ratio_meter := false
+var spark_min := NAN
+var spark_max := NAN
 var show_money_coin := false
 ## 货币口径的小数位（-1 = 交给统一格式化）。GDP 这类大额只要整数：
 ## 「520.42」加金币在 100px 卡里会被截成「520.…」，整数才读得完。
@@ -65,6 +69,10 @@ func set_metric(data: Dictionary) -> void:
 		_from_value = _value
 	_delta = float(data.get("delta", NAN))
 	_spark = data.get("spark", PackedFloat32Array())
+	delta_kind = String(data.get("delta_kind", ""))
+	ratio_meter = bool(data.get("ratio_meter", false))
+	spark_min = float(data.get("spark_min", NAN))
+	spark_max = float(data.get("spark_max", NAN))
 	text_value = String(data.get("text", ""))
 	show_money_coin = bool(data.get("money", false))
 	decimals = int(data.get("decimals", -1))
@@ -126,7 +134,7 @@ func _draw() -> void:
 	var narrow_card := w < 96.0
 	var pad_x := 6.0 if narrow_card else 10.0
 	var x := pad_x
-	var has_footer := not caption.is_empty() or (not is_nan(_delta) and absf(_delta) > 1e-6)
+	var has_footer := not caption.is_empty() or (not is_nan(_delta) and absf(_delta) > 1e-6) or ratio_meter
 	var dy := 0.0 if has_footer else 7.0
 	var compact_card := w < 135.0
 	var icon_sz := 20.0 if narrow_card else ICON_SIZE
@@ -164,8 +172,9 @@ func _draw() -> void:
 			Vector2(arrow_x + 8.0, arrow_y - (1.0 if up else 7.0)),
 			Vector2(arrow_x + 4.0, arrow_y - (8.0 if up else 0.0))])
 		draw_colored_polygon(tri, delta_color)
-		var delta_text := EconomyDossierViewModel.format_value(absf(_delta), kind)
-		if kind == "percent":
+		var effective_delta_kind := delta_kind if not delta_kind.is_empty() else kind
+		var delta_text := EconomyDossierViewModel.format_value(absf(_delta), effective_delta_kind)
+		if effective_delta_kind == "percent":
 			delta_text = "%.1f 百分点" % (absf(_delta) * 100.0)
 		# 没有副行时不要留下「0.02 · 」这样的空分隔符。
 		var delta_line_text := delta_text if caption.is_empty() \
@@ -183,8 +192,17 @@ func _draw() -> void:
 			_text(Vector2(delta_x, h - 8.0), _fit_text(delta_line_text, foot_size, delta_room),
 				foot_size, delta_color)
 	else:
-		_text(Vector2(pad_x, h - 8.0), _fit_text(delta_line, foot_size, w - spark_width - (pad_x + 6.0)),
-			foot_size, delta_color)
+		if ratio_meter and delta_line.is_empty():
+			var meter_w := maxf(24.0, w - spark_width - pad_x - 10.0)
+			var meter_rect := Rect2(Vector2(pad_x, h - 14.0), Vector2(meter_w, 5.0))
+			_rounded_bar(meter_rect, UITokens.DOSSIER_TRACK, 2.0)
+			var meter_ratio := clampf(shown, 0.0, 1.0) * _grow
+			var meter_color := UITokens.DOSSIER_VERDIGRIS if tone.is_empty() else _value_color()
+			_rounded_bar(Rect2(meter_rect.position, Vector2(meter_w * meter_ratio, 5.0)),
+				meter_color, 2.0)
+		else:
+			_text(Vector2(pad_x, h - 8.0), _fit_text(delta_line, foot_size, w - spark_width - (pad_x + 6.0)),
+				foot_size, delta_color)
 	if spark_width > 0.0:
 		_draw_spark(Rect2(Vector2(w - spark_width - 10.0, 28.0), Vector2(spark_width, h - 40.0)))
 
@@ -233,15 +251,17 @@ func _value_color() -> Color:
 
 
 func _draw_spark(rect: Rect2) -> void:
-	var lo := INF
-	var hi := -INF
-	for v in _spark:
-		if is_nan(v):
-			continue
-		lo = minf(lo, v)
-		hi = maxf(hi, v)
-	if lo == INF:
-		return
+	var fixed_range := not is_nan(spark_min) and not is_nan(spark_max) and spark_max > spark_min
+	var lo := spark_min if fixed_range else INF
+	var hi := spark_max if fixed_range else -INF
+	if not fixed_range:
+		for v in _spark:
+			if is_nan(v):
+				continue
+			lo = minf(lo, v)
+			hi = maxf(hi, v)
+		if lo == INF:
+			return
 	var span := maxf(hi - lo, absf(hi) * 0.02 + 1e-6)
 	var points := PackedVector2Array()
 	var count := _spark.size()
@@ -250,10 +270,14 @@ func _draw_spark(rect: Rect2) -> void:
 		if is_nan(_spark[i]):
 			continue
 		var x := rect.position.x + rect.size.x * float(i) / float(count - 1)
-		var y := rect.end.y - rect.size.y * (_spark[i] - lo) / span
+		var norm := clampf((_spark[i] - lo) / span, 0.0, 1.0)
+		var y := rect.end.y - rect.size.y * norm
 		points.append(Vector2(x, y))
 	if points.size() < 2:
 		return
+	if fixed_range:
+		draw_line(Vector2(rect.position.x, rect.position.y), Vector2(rect.end.x, rect.position.y),
+			Color(UITokens.DOSSIER_RULE, 0.35), 1.0)
 	draw_line(Vector2(rect.position.x, rect.end.y + 0.5), Vector2(rect.end.x, rect.end.y + 0.5),
 		UITokens.DOSSIER_RULE, 1.0)
 	draw_polyline(points, Color(UITokens.DOSSIER_INK_SOFT, 0.85), 1.4, true)

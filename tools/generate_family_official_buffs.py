@@ -486,6 +486,54 @@ def effect(key: str, name: str, desc: str, *,
     return row
 
 
+def _load_all_need_ids() -> list[str]:
+    ids: list[str] = []
+    for path in sorted(NEED_DIR.glob("*.tres")):
+        text = path.read_text(encoding="utf-8")
+        match = re.search(r'(?m)^id\s*=\s*&?"([^"]+)"', text)
+        if match:
+            ids.append(match.group(1))
+    return sorted(set(ids))
+
+
+def _load_essential_producer_building_ids() -> list[str]:
+    target_needs = {"staple_food", "produce", "protein", "home_energy", "housing"}
+    plan_dir = ROOT / "Project/project-keynes/data/economy/consumption_plans"
+    essential_goods: set[str] = set()
+    for path in sorted(plan_dir.glob("*.tres")):
+        text = path.read_text(encoding="utf-8")
+        m_needs = re.search(r'(?m)^need_ids\s*=\s*PackedStringArray\(([^)]*)\)', text)
+        m_nv = re.search(r'(?m)^need_variant_offsets\s*=\s*PackedInt32Array\(([^)]*)\)', text)
+        m_vc = re.search(r'(?m)^variant_component_offsets\s*=\s*PackedInt32Array\(([^)]*)\)', text)
+        m_goods = re.search(r'(?m)^component_good_ids\s*=\s*PackedStringArray\(([^)]*)\)', text)
+        if not (m_needs and m_nv and m_vc and m_goods):
+            continue
+        need_ids = re.findall(r'"([^"]+)"', m_needs.group(1))
+        nv_off = [int(x.strip()) for x in m_nv.group(1).split(",") if x.strip()]
+        vc_off = [int(x.strip()) for x in m_vc.group(1).split(",") if x.strip()]
+        comp_goods = re.findall(r'"([^"]+)"', m_goods.group(1))
+        for i, nid in enumerate(need_ids):
+            if nid not in target_needs or i + 1 >= len(nv_off):
+                continue
+            for v in range(nv_off[i], nv_off[i + 1]):
+                if v + 1 >= len(vc_off):
+                    continue
+                for c in range(vc_off[v], vc_off[v + 1]):
+                    if c < len(comp_goods):
+                        essential_goods.add(comp_goods[c])
+    buildings: list[str] = []
+    for path in sorted(BUILDING_DIR.rglob("*.tres")):
+        text = path.read_text(encoding="utf-8")
+        m_id = re.search(r'(?m)^id\s*=\s*&?"([^"]+)"', text)
+        m_out = re.search(r'(?m)^output_good_ids\s*=\s*PackedStringArray\(([^)]*)\)', text)
+        if not (m_id and m_out):
+            continue
+        outputs = set(re.findall(r'"([^"]+)"', m_out.group(1)))
+        if outputs & essential_goods:
+            buildings.append(m_id.group(1))
+    return sorted(set(buildings))
+
+
 def build_traits() -> list[dict]:
     hill = [LF_HILL, LF_MOUNTAIN, LF_PEAK]
     metals = ["iron_ore", "copper_ore", "tin_ore", "gold_ore", "silver_ore",
@@ -593,10 +641,11 @@ def build_traits() -> list[dict]:
     rows.append(trait("c019_austere", "节俭", "降低非生存需求消费，不减主食蔬果蛋白居住能源。", [
         behavior(AXIS_NEED, need, 0) for need in austere_needs
     ], exclusions=["c001_gluttony", "c013_luxury"], reduce=True, lo=0.10, hi=0.30))
-    rows.append(trait("c020_highlander", "山民", "位于丘陵山地时提高居住与衣着消费。", [
-        behavior(AXIS_NEED, "housing", -1, conditions=land_hill),
-        behavior(AXIS_NEED, "clothing", -1, conditions=land_hill),
-    ], landforms=hill))
+    all_needs = _load_all_need_ids()
+    essential_buildings = _load_essential_producer_building_ids()
+    rows.append(trait("c020_highlander", "山民", "位于丘陵山地时降低总消费量。", [
+        behavior(AXIS_NEED, need, 0, conditions=land_hill) for need in all_needs
+    ], landforms=hill, reduce=True, lo=0.05, hi=0.20))
     rows.append(trait("c021_drink", "酗酒", "提高酒饮消费；需发酵保存。", [
         behavior(AXIS_GOOD, "beverages", -1),
     ], techs=["发酵保存"]))
@@ -753,8 +802,8 @@ def build_traits() -> list[dict]:
     rows.append(trait("i027_tax", "听床师", "按税后利润敏感度调整投资；起源需有建筑税或补贴。", [
         behavior(AXIS_INVEST, "*", -1, score=SCORE_TAX),
     ], tax=True))
-    rows.append(trait("i028_counter", "逆周期经营", "必需品短缺时提高投资权重。", [
-        behavior(AXIS_INVEST, "*", -1, conditions=[shortage]),
+    rows.append(trait("i028_counter", "逆周期经营", "必需品短缺时提高食物、家庭能源与居住维护相关建筑投资权重。", [
+        behavior(AXIS_INVEST, bid, -1, conditions=[shortage]) for bid in essential_buildings
     ]))
     rows.append(trait("i029_coastal", "沿海资本", "提高渔捞、贸易与船舶投资；起源需邻接水体。", [
         behavior(AXIS_INVEST, "activity.fishing", -1, SEL_TAG),
@@ -993,7 +1042,7 @@ def build_effects() -> list[dict]:
     rows = []
     rows.append(effect("birth_plenty", "多子多福", "提高本城出生系数。",
         commands=[mod_cmd("family.charter.city.birth_boost")],
-        mags=mag_abs("family.charter.city.birth_boost", [0.06, 0.12, 0.18, 0.25, 0.32]),
+        mags=mag_abs("family.charter.city.birth_boost", [0.03, 0.06, 0.09, 0.125, 0.16]),
         exclusions=["birth_decline", "wealthy_few_heirs"]))
     rows.append(effect("birth_decline", "少子化", "降低本城出生系数。",
         commands=[mod_cmd("family.charter.city.birth_cut")],
@@ -1023,7 +1072,7 @@ def build_effects() -> list[dict]:
         mags=mag_q16_tiers([q16(0.25), q16(0.40), q16(0.55), q16(0.70), q16(0.85)])))
     rows.append(effect("expansionism", "扩张主义", "开拓落户时追加人口奖励。",
         domain=DOM_FAMILY, selector=SEL_OWNER, commands=[],
-        mags=mag_q16_tiers([60, 90, 130, 180, 250])))
+        mags=mag_q16_tiers([5, 10, 15, 20, 25])))
     rows.append(effect("hardship", "忧患意识", "必需品短缺时压低非必需消费。",
         commands=[mod_cmd("family.charter.city.austere_consumption")],
         mags=mag_abs("family.charter.city.austere_consumption", [0.12, 0.22, 0.32, 0.42, 0.50]),
@@ -1092,8 +1141,8 @@ def build_effects() -> list[dict]:
         triggers=e022, techs=TRADE_POOL_TECHS))
     rows.append(effect("city_founder", "城市奠基者", "聚落升档时一次性奖励人口。",
         domain=DOM_FAMILY, selector=SEL_OWNER, operation=OP_EVENT, lifecycle=LIFE_ONCE,
-        commands=[econ_cmd(15, "family.population_reward", 70, value_mode=1)],
-        mags=mag_q16_tiers([70, 110, 160, 220, 300])))
+        commands=[econ_cmd(15, "family.population_reward", 5, value_mode=1)],
+        mags=mag_q16_tiers([5, 10, 15, 20, 25])))
     rows.append(effect("ancestral_precept", "时代鼓舞", "国家进入新时代表扬本国家族产出。",
         source=SRC_COUNTRY, lifecycle=LIFE_DUR, duration=365, stack=STACK_REFRESH,
         commands=[mod_cmd("family.city.production_boost_high", duration=365)],
@@ -1199,8 +1248,8 @@ def build_effects() -> list[dict]:
         mags=mag_abs("family.charter.city.owned_building_output", [0.015, 0.02, 0.025, 0.03, 0.04])))
     rows.append(effect("new_nobility", "新贵崛起", "威望升级时吸收匿名人口。",
         domain=DOM_FAMILY, selector=SEL_OWNER, operation=OP_EVENT, lifecycle=LIFE_ONCE,
-        commands=[econ_cmd(21, "family.absorb_anonymous", 15, value_mode=1)],
-        mags=mag_q16_tiers([15, 30, 50, 80, 120])))
+        commands=[econ_cmd(21, "family.absorb_anonymous", 2, value_mode=1)],
+        mags=mag_q16_tiers([2, 4, 8, 16, 32])))
     rows.append(effect("split_dowry", "分家馈赠", "分裂时赠予建筑与人口。",
         domain=DOM_FAMILY, selector=SEL_OWNER, commands=[],
         mags=mag_q16_tiers([1, 1, 2, 2, 3])))

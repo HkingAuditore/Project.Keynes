@@ -53,6 +53,13 @@ bool economy_asset_operation_debits_country(
         operation == Op::TREASURY_SPEND;
 }
 
+bool economy_asset_operation_debits_country_goods(
+        RuntimeEconomyAssetOperation operation) noexcept {
+    using Op = RuntimeEconomyAssetOperation;
+    return operation == Op::GOOD_TO_MARKET ||
+        operation == Op::TREASURY_SPEND;
+}
+
 int32_t find_country_slot_for_asset(
         const RuntimeCountryPodSnapshot &state,
         int32_t hint_slot, uint64_t handle) noexcept {
@@ -98,6 +105,48 @@ int64_t reserved_uncommitted_country_cash_locked(
             return std::numeric_limits<int64_t>::max();
         }
         total += reserved;
+    }
+    return total;
+}
+
+int64_t reserved_uncommitted_country_good_locked(
+        const std::unordered_map<uint64_t, RuntimeEconomyAssetRequest> &requests,
+        const std::unordered_map<uint64_t, RuntimeEconomyAssetResult> &terminals,
+        const std::unordered_set<uint64_t> &committed,
+        int32_t country_slot, uint64_t country_handle, int32_t good_id,
+        uint64_t exclude_request_id, bool include_created) noexcept {
+    if ((country_slot < 0 && country_handle == 0) || good_id < 0) return 0;
+    int64_t total = 0;
+    for (const auto &entry : requests) {
+        if (entry.first == exclude_request_id) continue;
+        const RuntimeEconomyAssetRequest &req = entry.second;
+        if (!economy_asset_operation_debits_country_goods(req.operation)) continue;
+        if (req.state != RuntimeEconomyAssetState::COUNTRY_PREPARED &&
+            !(include_created &&
+              req.state == RuntimeEconomyAssetState::CREATED)) {
+            continue;
+        }
+        const bool same_country =
+            (country_slot >= 0 && req.country_slot == country_slot) ||
+            (req.country_slot < 0 && country_handle != 0 &&
+             req.country_handle == country_handle);
+        if (!same_country) continue;
+        if (committed.find(entry.first) != committed.end()) continue;
+        const auto term = terminals.find(entry.first);
+        if (term != terminals.end() &&
+            (term->second.code == RuntimeEconomyAssetResultCode::REJECTED ||
+             term->second.code == RuntimeEconomyAssetResultCode::FAULTED)) {
+            continue;
+        }
+        for (uint32_t i = 0; i < req.good_count &&
+             i < RUNTIME_ECONOMY_ASSET_GOOD_CAPACITY; ++i) {
+            if (req.good_ids[i] != good_id) continue;
+            const int64_t reserved = std::max<int64_t>(0, req.good_quantities[i]);
+            if (total > std::numeric_limits<int64_t>::max() - reserved) {
+                return std::numeric_limits<int64_t>::max();
+            }
+            total += reserved;
+        }
     }
     return total;
 }
@@ -229,6 +278,63 @@ uint32_t NativeSimulationHost::prepare_economy_origin_country_assets(
                 } else if (available < request.reserved_cash) {
                     prepared_ok = false;
                     snap_error = "country_economy_asset_cash_insufficient";
+                }
+            }
+            if (prepared_ok &&
+                economy_asset_operation_debits_country_goods(request.operation) &&
+                request.good_count > 0) {
+                const int32_t slot = request.country_slot;
+                const size_t country = static_cast<size_t>(slot);
+                for (uint32_t i = 0; i < request.good_count &&
+                     i < RUNTIME_ECONOMY_ASSET_GOOD_CAPACITY; ++i) {
+                    const int32_t good = request.good_ids[i];
+                    const int64_t qty = request.good_quantities[i];
+                    if (qty <= 0) continue;
+                    if (good < 0 || good >= static_cast<int32_t>(borrowed->good_count)) {
+                        prepared_ok = false;
+                        snap_error = "country_economy_asset_good_invalid";
+                        break;
+                    }
+                    int64_t req_for_good = qty;
+                    for (uint32_t j = i + 1; j < request.good_count &&
+                         j < RUNTIME_ECONOMY_ASSET_GOOD_CAPACITY; ++j) {
+                        if (request.good_ids[j] == good && request.good_quantities[j] > 0) {
+                            req_for_good = req_for_good >
+                                std::numeric_limits<int64_t>::max() - request.good_quantities[j]
+                                ? std::numeric_limits<int64_t>::max()
+                                : req_for_good + request.good_quantities[j];
+                        }
+                    }
+                    const size_t good_idx = country * borrowed->good_count +
+                        static_cast<size_t>(good);
+                    int64_t effective_stock = borrowed->country_goods[good_idx];
+                    if (plan_active && authority_state != nullptr &&
+                        slot >= 0 &&
+                        slot < static_cast<int32_t>(authority_state->country_count) &&
+                        good < static_cast<int32_t>(authority_state->good_count)) {
+                        effective_stock = std::min(
+                            effective_stock,
+                            authority_state->country_goods[
+                                country * authority_state->good_count +
+                                static_cast<size_t>(good)]);
+                    }
+                    int64_t in_flight = 0;
+                    {
+                        std::lock_guard<std::mutex> lock(_country_transport_mutex);
+                        in_flight = reserved_uncommitted_country_good_locked(
+                            _country_economy_asset_requests,
+                            _country_economy_asset_terminal_results,
+                            _country_economy_asset_committed,
+                            slot, request.country_handle, good,
+                            request.request_id, false);
+                    }
+                    const int64_t available =
+                        std::max<int64_t>(0, effective_stock - in_flight);
+                    if (available < req_for_good) {
+                        prepared_ok = false;
+                        snap_error = "country_economy_asset_goods_insufficient";
+                        break;
+                    }
                 }
             }
             if (!prepared_ok) {
@@ -363,10 +469,19 @@ bool NativeSimulationHost::flush_country_economy_asset_commits(
         const bool research_cash_drift =
             item.request.operation == RuntimeEconomyAssetOperation::RESEARCH_PURCHASE &&
             item.result.code == RuntimeEconomyAssetResultCode::COMPLETED;
+        // A deferred goods-only TREASURY_SPEND (colonization phase 5) has no
+        // Economy-side mutation yet; if treasury goods changed between prepare
+        // and commit (e.g. Country era sink or legacy save state), downgrade to
+        // REJECTED just like research_cash_drift instead of faulting the worker.
+        const bool treasury_goods_drift =
+            item.request.operation == RuntimeEconomyAssetOperation::TREASURY_SPEND &&
+            item.request.target_handle == 0 &&
+            item.request.requested_cash == 0 &&
+            item.result.code == RuntimeEconomyAssetResultCode::COMPLETED;
         if (plan_active) {
-            // Check authority_state cash BEFORE mutating next_state so a
-            // research drift or cash insufficiency cannot leave next_state
-            // debited while authority_state rejects the same commit.
+            // Check authority_state cash and goods BEFORE mutating next_state so
+            // a drift or insufficiency cannot leave next_state debited while
+            // authority_state rejects the same commit.
             const RuntimeCountryPodSnapshot *authority_state =
                 _country_pod_authority.borrow_state();
             if (economy_asset_operation_debits_country(item.request.operation) &&
@@ -399,14 +514,57 @@ bool NativeSimulationHost::flush_country_economy_asset_commits(
                     _country_economy_asset_committed.insert(item.request_id);
                     continue;
                 }
+                if (economy_asset_operation_debits_country_goods(item.request.operation) &&
+                    item.request.good_count > 0) {
+                    const size_t country = static_cast<size_t>(item.request.country_slot);
+                    bool authority_goods_short = false;
+                    for (uint32_t i = 0; i < item.request.good_count &&
+                         i < RUNTIME_ECONOMY_ASSET_GOOD_CAPACITY; ++i) {
+                        const int32_t good = item.request.good_ids[i];
+                        const int64_t qty = item.request.good_quantities[i];
+                        if (qty <= 0 || good < 0 ||
+                            good >= static_cast<int32_t>(authority_state->good_count)) {
+                            continue;
+                        }
+                        const size_t idx = country * authority_state->good_count +
+                            static_cast<size_t>(good);
+                        if (idx < authority_state->country_goods.size() &&
+                            authority_state->country_goods[idx] < qty) {
+                            authority_goods_short = true;
+                            break;
+                        }
+                    }
+                    if (authority_goods_short) {
+                        error = "country_economy_asset_goods_insufficient";
+                        if (!treasury_goods_drift) return false;
+                        RuntimeEconomyAssetResult rejected = item.result;
+                        rejected.code = RuntimeEconomyAssetResultCode::REJECTED;
+                        rejected.state = RuntimeEconomyAssetState::REJECTED;
+                        rejected.accepted = 0;
+                        std::snprintf(rejected.reason.data(), rejected.reason.size(),
+                                      "%s", error.c_str());
+                        error.clear();
+                        if (!country_core_apply_economy_asset_commit(
+                                _country_pod_plan.next_state, _country_pod_catalog,
+                                item.request, rejected, error))
+                            return false;
+                        std::lock_guard<std::mutex> lock(_country_transport_mutex);
+                        _country_economy_asset_terminal_results[item.request_id] = rejected;
+                        _country_economy_asset_committed.insert(item.request_id);
+                        continue;
+                    }
+                }
             }
             // Plan next_state must see the debit so commit_day stays consistent.
             if (!country_core_apply_economy_asset_commit(
                     _country_pod_plan.next_state, _country_pod_catalog,
                     item.request, item.result, error)) {
-                if (!research_cash_drift ||
-                    error != "country_economy_asset_cash_insufficient")
-                    return false;
+                const bool recoverable_drift =
+                    (research_cash_drift &&
+                     error == "country_economy_asset_cash_insufficient") ||
+                    (treasury_goods_drift &&
+                     error == "country_economy_asset_goods_insufficient");
+                if (!recoverable_drift) return false;
                 RuntimeEconomyAssetResult rejected = item.result;
                 rejected.code = RuntimeEconomyAssetResultCode::REJECTED;
                 rejected.state = RuntimeEconomyAssetState::REJECTED;
@@ -434,9 +592,12 @@ bool NativeSimulationHost::flush_country_economy_asset_commits(
             _country_pod_plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
         } else if (!_country_pod_authority.apply_economy_asset_result(
                        item.request, item.result, error)) {
-            if (!research_cash_drift ||
-                error != "country_economy_asset_cash_insufficient")
-                return false;
+            const bool recoverable_drift =
+                (research_cash_drift &&
+                 error == "country_economy_asset_cash_insufficient") ||
+                (treasury_goods_drift &&
+                 error == "country_economy_asset_goods_insufficient");
+            if (!recoverable_drift) return false;
             RuntimeEconomyAssetResult rejected = item.result;
             rejected.code = RuntimeEconomyAssetResultCode::REJECTED;
             rejected.state = RuntimeEconomyAssetState::REJECTED;
@@ -628,18 +789,76 @@ bool NativeSimulationHost::prepare_worker_cohort_cash(
         }
         const int64_t stock = std::max<int64_t>(0, borrowed->country_goods[good_idx]);
         if (request.operation == RuntimeEconomyAssetOperation::GOOD_TO_MARKET) {
-            if (stock <= 0) {
+            int64_t in_flight = 0;
+            {
+                std::lock_guard<std::mutex> lock(_country_transport_mutex);
+                in_flight = reserved_uncommitted_country_good_locked(
+                    _country_economy_asset_requests,
+                    _country_economy_asset_terminal_results,
+                    _country_economy_asset_committed,
+                    slot, request.country_handle, good, 0, true);
+            }
+            const int64_t available = std::max<int64_t>(0, stock - in_flight);
+            if (available <= 0) {
                 error = "country_economy_asset_goods_insufficient";
                 return false;
             }
-            if (request.good_quantities[0] > stock) {
-                request.good_quantities[0] = stock;
-                request.requested_quantity = stock;
-                request.requested_goods_total = stock;
+            if (request.good_quantities[0] > available) {
+                request.good_quantities[0] = available;
+                request.requested_quantity = available;
+                request.requested_goods_total = available;
             }
         } else if (stock > INT64_MAX - request.good_quantities[0]) {
             error = "country_economy_asset_goods_overflow";
             return false;
+        }
+    } else if (economy_asset_operation_debits_country_goods(request.operation) &&
+               request.good_count > 0) {
+        const int32_t slot = find_country_slot_for_asset(
+            *borrowed, request.country_slot, request.country_handle);
+        if (slot >= 0) {
+            const size_t country = static_cast<size_t>(slot);
+            for (uint32_t i = 0; i < request.good_count &&
+                 i < RUNTIME_ECONOMY_ASSET_GOOD_CAPACITY; ++i) {
+                const int32_t good = request.good_ids[i];
+                const int64_t qty = request.good_quantities[i];
+                if (qty <= 0) continue;
+                if (good < 0 || good >= static_cast<int32_t>(borrowed->good_count)) {
+                    error = "country_economy_asset_good_invalid";
+                    return false;
+                }
+                int64_t req_for_good = qty;
+                for (uint32_t j = i + 1; j < request.good_count &&
+                     j < RUNTIME_ECONOMY_ASSET_GOOD_CAPACITY; ++j) {
+                    if (request.good_ids[j] == good && request.good_quantities[j] > 0) {
+                        req_for_good = req_for_good >
+                            std::numeric_limits<int64_t>::max() - request.good_quantities[j]
+                            ? std::numeric_limits<int64_t>::max()
+                            : req_for_good + request.good_quantities[j];
+                    }
+                }
+                const size_t good_idx = country * borrowed->good_count +
+                    static_cast<size_t>(good);
+                if (good_idx >= borrowed->country_goods.size()) {
+                    error = "country_economy_asset_good_invalid";
+                    return false;
+                }
+                int64_t in_flight = 0;
+                {
+                    std::lock_guard<std::mutex> lock(_country_transport_mutex);
+                    in_flight = reserved_uncommitted_country_good_locked(
+                        _country_economy_asset_requests,
+                        _country_economy_asset_terminal_results,
+                        _country_economy_asset_committed,
+                        slot, request.country_handle, good, 0, true);
+                }
+                const int64_t available = std::max<int64_t>(
+                    0, borrowed->country_goods[good_idx] - in_flight);
+                if (available < req_for_good) {
+                    error = "country_economy_asset_goods_insufficient";
+                    return false;
+                }
+            }
         }
     }
     if (!country_core_apply_economy_asset_prepare(

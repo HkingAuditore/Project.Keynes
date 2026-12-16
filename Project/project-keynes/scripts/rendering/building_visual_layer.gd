@@ -36,8 +36,8 @@ const FALLBACK_FAMILY_BY_ARCHETYPE := [0, 6, 11, 19, 20, 21]
 
 const LOD_FRACTION_FAR := 0.28
 const LOD_FRACTION_MID := 0.62
-const UPLOADS_PER_FRAME := 4
-const UPLOAD_BUDGET_USEC := 1500
+const UPLOADS_PER_FRAME := 2
+const UPLOAD_BUDGET_USEC := 1000
 const BODY_SHADER_PATH := "res://shaders/building_compound.gdshader"
 const DECAL_SHADER_PATH := "res://shaders/building_ground_decal.gdshader"
 # 绝对绘制层带（top_level + z_as_relative=false，见 _ready），与 vegetation_family_layer.gd

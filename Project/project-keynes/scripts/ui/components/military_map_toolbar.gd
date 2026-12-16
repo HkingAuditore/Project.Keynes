@@ -21,8 +21,9 @@ signal layer_toggled(layer_id: StringName, enabled: bool)
 
 var _buttons: Dictionary = {}
 var _enabled := {&"hidden": false, &"detailed": false}
+var _mode := 0
 var _mode_button: MenuButton
-const MODES := ["普通地图", "军事地图", "隐藏军事标记"]
+const MODES := ["标准地图", "作战地图", "隐藏军事标记", "后勤地图"]
 
 
 func _ready() -> void:
@@ -68,22 +69,30 @@ func attach_mode_menu(column: VBoxContainer) -> void:
 func _choose_mode(index: int) -> void:
 	if index < 0 or index >= MODES.size():
 		return
-	var changes := {&"logistics": false, &"detailed": index == 1, &"hidden": index == 2}
+	_mode = index
+	var changes := {
+		&"logistics": index == 3,
+		&"convoy": index == 3,
+		&"detailed": index == 1,
+		&"hidden": index == 2,
+	}
 	if index != 2:
 		changes[&"armies"] = true
 	for key in changes:
 		if _enabled[key] != changes[key]:
 			set_layer_visibility(key, changes[key])
 			layer_toggled.emit(key, changes[key])
+	_sync_mode()
 
 
 func _sync_mode() -> void:
-	var index := 2 if _enabled.hidden else (1 if _enabled.detailed else 0)
-	$Panel.visible = index == 1
+	var index := 2 if _enabled.hidden else (1 if _enabled.detailed else (3 if _mode == 3 and _enabled.get(&"logistics", false) else 0))
+	# 预设菜单已覆盖作战/后勤/标准/隐藏，不再弹出 8 按钮侧栏。
+	$Panel.visible = false
 	if not is_instance_valid(_mode_button):
 		return
 	_mode_button.visible = visible
-	IconButton.apply(_mode_button, &"hud.overlay.military", MapOverlayToolbar.PRIMARY_ICON_SIZE, "军事标记 · %s" % MODES[index], true)
+	IconButton.apply(_mode_button, &"hud.overlay.military", MapOverlayToolbar.PRIMARY_ICON_SIZE, "军事视角 · %s" % MODES[index], true)
 	_mode_button.modulate.a = 0.65 if index == 2 else 1.0
 	for i in MODES.size():
 		_mode_button.get_popup().set_item_checked(i, i == index)

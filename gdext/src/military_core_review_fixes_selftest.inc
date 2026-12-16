@@ -142,5 +142,116 @@ bool test_military_review_p0_fixes(const MilitaryTerrainInput &base_t, std::stri
         ST_CHECK(sim.core.at_war(0, 1),
                  "review_p0 peace: AI cannot unilaterally force-sign peace against human country");
     }
+
+    // --- 4. Embark/split carry-along supplies & convoys entering neutral unowned cells ---
+    {
+        Sim sim;
+        ST_CHECK(sim.init(base_t, 202612054), "expedition supply: init");
+        const int32_t home = cell_at(6, 10);
+        const int32_t neutral_step = cell_at(7, 10);
+        const int32_t neutral_dest = cell_at(8, 10);
+        const int32_t foreign_dest = cell_at(9, 10);
+        sim.dg.cell_owner_slot[(size_t)home] = 0;
+        sim.dg.cell_owner_slot[(size_t)neutral_step] = -1;
+        sim.dg.cell_owner_slot[(size_t)neutral_dest] = -1;
+        sim.dg.cell_owner_slot[(size_t)foreign_dest] = 1;
+        sim.core._last_digest = sim.dg;
+
+        const int32_t glot = sim.core.lot_find_or_create(MILITARY_LOT_GARRISON, home, 0, 0, 256);
+        sim.core._lots.count[(size_t)glot] = 100;
+        // Seed 1000 rations (good 0) and 400 non-consumable equipment (good 1) in garrison.
+        sim.core.stock_add(MILITARY_LOT_GARRISON, home, 0, 0, 1000);
+        sim.core.stock_add(MILITARY_LOT_GARRISON, home, 0, 1, 400);
+        sim.core._ledger_received += 1400;
+
+        // Embark 60 of 100 soldiers: army carries 600 rations, garrison keeps 400 rations and all equipment.
+        {
+            MilitaryCommand form;
+            form.cell = home;
+            form.ints = {0, 60};
+            ST_CHECK(sim.submit(MCMD_ARMY_CREATE, 0, form), "expedition supply: embark 60");
+        }
+        sim.core.apply_due_commands(sim.day + 1);
+        const int32_t army = sim.army_of(0);
+        ST_CHECK(army >= 0, "expedition supply: army created");
+        ST_CHECK(sim.core.stock_get(MILITARY_LOT_ARMY, army, 0, 0) == 600 &&
+                 sim.core.stock_get(MILITARY_LOT_GARRISON, home, 0, 0) == 400 &&
+                 sim.core.stock_get(MILITARY_LOT_ARMY, army, 0, 1) == 0 &&
+                 sim.core.stock_get(MILITARY_LOT_GARRISON, home, 0, 1) == 400,
+                 "expedition supply: embark transfers proportional consumables only");
+
+        // Split 20 of 60 soldiers into a detached army: 200 rations follow, 400 stay.
+        {
+            MilitaryCommand split;
+            split.army = sim.core.army_handle(army);
+            split.ints = {0, 20};
+            ST_CHECK(sim.submit(MCMD_ARMY_SPLIT, 0, split), "expedition supply: split 20");
+        }
+        sim.core.apply_due_commands(sim.day + 1);
+        int32_t detached = -1;
+        for (size_t i = 0; i < sim.core._armies.active.size(); ++i) {
+            if (sim.core._armies.active[i] && (int32_t)i != army) detached = (int32_t)i;
+        }
+        ST_CHECK(detached >= 0 &&
+                 sim.core.stock_get(MILITARY_LOT_ARMY, detached, 0, 0) == 200 &&
+                 sim.core.stock_get(MILITARY_LOT_ARMY, army, 0, 0) == 400,
+                 "expedition supply: split transfers proportional consumables");
+        sim.core.reconcile_ledger();
+        ST_CHECK(sim.core._report.reconcile_delta == 0,
+                 "expedition supply: carry-along handover is ledger-neutral");
+
+        // Move army onto neutral unowned land 2 hexes away and dispatch a convoy from home.
+        sim.core.index_remove(army);
+        sim.core._armies.cell[(size_t)army] = neutral_dest;
+        sim.core.index_insert(army, neutral_dest);
+        sim.core._cell_controller.assign((size_t)base_t.cell_count, -1);
+        sim.core._cell_controller[(size_t)home] = 0;
+        sim.core._cell_controller[(size_t)foreign_dest] = 1;
+        sim.core.build_threat_fields(sim.dg);
+
+        MilitaryShipment s;
+        s.id = sim.core._next_id++;
+        s.country_slot = 0;
+        s.dest_kind = MILITARY_LOT_ARMY;
+        s.dest = army;
+        s.dest_handle = sim.core.army_handle(army);
+        s.origin_cell = home;
+        s.current_cell = home;
+        s.good = 0;
+        s.real_good = -1;
+        s.qty = 300;
+        s.departure_day = sim.dg.day;
+        s.eta_day = sim.dg.day + 2;
+        sim.core._shipments.push_back(s);
+        sim.core._ledger_received += 300;
+
+        std::vector<MilitaryIntent> out;
+        for (int step = 0; step < 4 && !sim.core._shipments.empty(); ++step) {
+            ++sim.dg.day;
+            sim.core.run_convoys(sim.dg, out);
+        }
+        ST_CHECK(sim.core._shipments.empty() &&
+                 sim.core.stock_get(MILITARY_LOT_ARMY, army, 0, 0) == 700,
+                 "expedition supply: convoy traverses neutral unowned cells and delivers to army");
+
+        // Foreign-controlled cell still blocks convoy delivery.
+        sim.core.index_remove(army);
+        sim.core._armies.cell[(size_t)army] = foreign_dest;
+        sim.core.index_insert(army, foreign_dest);
+        MilitaryShipment blocked_s = s;
+        blocked_s.id = sim.core._next_id++;
+        blocked_s.current_cell = neutral_dest;
+        blocked_s.departure_day = sim.dg.day;
+        blocked_s.eta_day = sim.dg.day + 1;
+        sim.core._shipments.push_back(blocked_s);
+        sim.core._ledger_received += 300;
+        ++sim.dg.day;
+        sim.core.run_convoys(sim.dg, out);
+        ST_CHECK(sim.core._shipments.size() == 1 && sim.core._shipments.front().blocked_days == 1,
+                 "expedition supply: foreign-controlled destination still blocks convoy");
+        sim.core.reconcile_ledger();
+        ST_CHECK(sim.core._report.reconcile_delta == 0,
+                 "expedition supply: convoy delivery preserves ledger conservation");
+    }
     return true;
 }

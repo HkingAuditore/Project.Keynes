@@ -78,6 +78,42 @@ func _test_catalog_compile() -> void:
 	var domain_ir: Dictionary = domain.compile_native_catalog()
 	_expect("effect domain catalog compiles trigger.economy family commands",
 		bool(domain_ir.get("ok", false)))
+	var trait_ids: PackedStringArray = compiled.get(
+		"family_trait_ids", PackedStringArray())
+	var behavior_offsets: PackedInt32Array = compiled.get(
+		"family_trait_behavior_offsets", PackedInt32Array())
+	var behavior_selector_kinds: PackedInt32Array = compiled.get(
+		"family_trait_behavior_selector_kinds", PackedInt32Array())
+	var behavior_selector_ids: PackedInt32Array = compiled.get(
+		"family_trait_behavior_selector_ids", PackedInt32Array())
+	var behavior_factors: PackedInt32Array = compiled.get(
+		"family_trait_behavior_factors_q16", PackedInt32Array())
+	var need_count: int = (compiled.get("need_ids", PackedStringArray()) as PackedStringArray).size()
+	var building_count: int = (compiled.get("building_type_ids", PackedStringArray()) as PackedStringArray).size()
+	var c020_idx := trait_ids.find("c020_highlander")
+	var c020_ok := c020_idx >= 0 and c020_idx + 1 < behavior_offsets.size()
+	if c020_ok:
+		var c020_begin := behavior_offsets[c020_idx]
+		var c020_end := behavior_offsets[c020_idx + 1]
+		c020_ok = (c020_end - c020_begin) == need_count
+		for edge in range(c020_begin, c020_end):
+			if axes[edge] != 2 or behavior_factors[edge] >= Q16_ONE:
+				c020_ok = false
+				break
+	_expect("c020_highlander reduces all needs instead of increasing two", c020_ok)
+	var i028_idx := trait_ids.find("i028_counter")
+	var i028_ok := i028_idx >= 0 and i028_idx + 1 < behavior_offsets.size()
+	if i028_ok:
+		var i028_begin := behavior_offsets[i028_idx]
+		var i028_end := behavior_offsets[i028_idx + 1]
+		var i028_edges := i028_end - i028_begin
+		i028_ok = i028_edges > 0 and i028_edges < building_count
+		for edge in range(i028_begin, i028_end):
+			if axes[edge] != 0 or behavior_selector_kinds[edge] != 0 \
+					or behavior_selector_ids[edge] < 0 or behavior_factors[edge] <= Q16_ONE:
+				i028_ok = false
+				break
+	_expect("i028_counter targets essential producer buildings instead of wildcard", i028_ok)
 	var metric_keys: PackedStringArray = domain_ir.get("metric_keys", PackedStringArray())
 	_expect("family effect metrics 0-21 stay stable and 22-36 append at the end",
 		metric_keys.size() >= 37

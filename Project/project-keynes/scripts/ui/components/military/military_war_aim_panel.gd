@@ -184,8 +184,8 @@ func refresh(host) -> void:
 	_change.visible = not _editing and _pending.is_empty() and not row.is_empty()
 	show_line(_selected_line)
 	_editor.visible = _editing
-	_note.visible = _editing or not _pending.is_empty()
-	_note.text = "诉求用于引导推进方向与议和草案。" if _pending.is_empty() else "新诉求明日生效。"
+	_note.visible = not _pending.is_empty()
+	_note.text = "明日生效" if not _pending.is_empty() else ""
 	if _editing:
 		_show_kind(_kind.selected)
 
@@ -237,7 +237,8 @@ func _show_kind(kind: int) -> void:
 	_prev.visible = kind == 1 and _claims.size() > PAGE
 	_next.visible = _prev.visible
 	_confirm.disabled = kind == 1 and _claims.is_empty()
-	_note.text = "没有已探索的对方地区。" if _confirm.disabled else "诉求用于引导推进方向与议和草案。"
+	_note.visible = _confirm.disabled or not _pending.is_empty()
+	_note.text = "无已探索敌地" if _confirm.disabled else ("明日生效" if not _pending.is_empty() else "")
 
 
 func _close() -> void:

@@ -26,8 +26,15 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 			if slash >= 0:
 				staff_actual += int(FamilyWorkspaceProjection._parse_leading_float(jval.substr(0, slash), 0.0))
 				staff_req += int(FamilyWorkspaceProjection._parse_leading_float(jval.substr(slash + 1), 0.0))
-	var staff_ratio = float(staff_actual) / float(staff_req) if staff_req > 0 else 1.0
-	var staff_text = "%d / %d" % [staff_actual, staff_req] if staff_req > 0 else "—"
+	var staff_ratio = float(staff_actual) / float(staff_req) if staff_req > 0 else 0.0
+	var staff_text = "%d / %d" % [staff_actual, staff_req] if staff_req > 0 else "0 / 0"
+
+	var owner_actual = int(row.get("owner_actual_raw", -1))
+	var owner_required = int(row.get("owner_required_raw", -1))
+	var owner_capacity = int(row.get("owner_capacity_raw", -1))
+	var has_owner_capacity := owner_capacity > 0 and owner_actual >= 0
+	var owner_fill_ratio = clampf(float(owner_actual) / float(owner_capacity), 0.0, 1.0) \
+		if has_owner_capacity else staff_ratio
 
 	var actual_util = float(row.get("actual_utilization_float", -1.0))
 	var has_activity_sample: bool = actual_util >= 0.0
@@ -78,12 +85,15 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 			"title": "开工率",
 			"value": actual_util,
 			"kind": "text",
+			"delta_kind": "percent",
 			"text": util_text,
 			"ratio_meter": has_activity_sample and not in_construction and not is_halted,
 			"caption": util_caption,
 			"tone": "risk" if (is_halted or actual_util < 0.25) else ("warn" if actual_util < 0.75 else ""),
 			"positive_good": true,
 			"spark": row.get("utilization_spark", PackedFloat32Array()),
+			"spark_min": 0.0,
+			"spark_max": 1.0,
 			"delta": float(row.get("utilization_delta", NAN)),
 			"icon": &"economy.building.factory",
 		},
@@ -130,46 +140,106 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 		})
 
 	var capacity_bars = []
-	if not in_construction and not is_halted and planned_util < 0.995:
-		capacity_bars.append({
-			"id": "cap_plan",
-			"label": "计划开工",
-			"icon": &"economy.building.factory",
-			"value": planned_util,
-			"text": "%.0f%%" % (planned_util * 100.0),
-			"color": UITokens.DOSSIER_BRASS,
-		})
-	if not is_halted and bool(row.get("has_climate_profile", false)):
-		var climate_cap = clampf(float(row.get("climate_capacity_float", 1.0)), 0.0, 1.0)
-		var temp_fit = clampf(float(row.get("temperature_fit_float", 1.0)), 0.0, 1.0)
-		var water_fit = clampf(float(row.get("water_fit_float", 1.0)), 0.0, 1.0)
-		capacity_bars.append({
-			"id": "cap_climate",
-			"label": "气候影响",
-			"icon": &"climate",
-			"value": climate_cap,
-			"text": "%.0f%%" % (climate_cap * 100.0),
-			"color": UITokens.DOSSIER_VERDIGRIS if climate_cap >= 0.90 else (UITokens.DOSSIER_BRASS if climate_cap >= 0.60 else UITokens.DOSSIER_OXBLOOD),
-			"tooltip": "温度适宜度 %.1f%% · 水分适宜度 %.1f%% · 综合气候出力 %.1f%%" % [
-				temp_fit * 100.0, water_fit * 100.0, climate_cap * 100.0],
-		})
-		if temp_fit < 0.995 or water_fit < 0.995:
+	if not in_construction and not is_halted:
+		var owner_icon: StringName = StringName(row.get("owner_icon", &"family.metric.wealth"))
+		var has_climate := bool(row.get("has_climate_profile", false))
+		var climate_cap := clampf(float(row.get("climate_capacity_float", 1.0)), 0.0, 1.0) if has_climate else 1.0
+		var temp_fit := clampf(float(row.get("temperature_fit_float", 1.0)), 0.0, 1.0) if has_climate else 1.0
+		var water_fit := clampf(float(row.get("water_fit_float", 1.0)), 0.0, 1.0) if has_climate else 1.0
+		var has_resource := bool(row.get("has_resource_constraint", false))
+		var resource_cap := clampf(float(row.get("resource_capacity_float", 1.0)), 0.0, 1.0) if has_resource else 1.0
+		var has_hard_input := bool(row.get("has_hard_input", false))
+		var env_factor := climate_cap * resource_cap
+		var pre_env_intent := minf(owner_fill_ratio, planned_util)
+		var supply_cap := 1.0
+		var show_supply_cap := false
+		if has_activity_sample and env_factor > 0.001:
+			var pre_env_actual := clampf(actual_util / env_factor, 0.0, 1.0)
+			if pre_env_actual < pre_env_intent - 0.005 and (has_hard_input or pre_env_actual < 0.995):
+				supply_cap = pre_env_actual
+				show_supply_cap = true
+
+		# 1) 上限因素（参与取低上限，右侧为 %）
+		if has_owner_capacity:
 			capacity_bars.append({
-				"id": "cap_temp",
-				"label": "温度适宜度",
-				"icon": &"climate.temperature",
-				"value": temp_fit,
-				"text": "%.0f%%" % (temp_fit * 100.0),
-				"color": UITokens.DOSSIER_VERDIGRIS if temp_fit >= 0.85 else UITokens.DOSSIER_BRASS,
+				"id": "cap_owner",
+				"label": "业主到岗",
+				"icon": owner_icon,
+				"group": "cap",
+				"value": owner_fill_ratio,
+				"text": "%.0f%%" % (owner_fill_ratio * 100.0),
+				"color": _factor_color(owner_fill_ratio),
 			})
+		if planned_util < 0.995 or has_owner_capacity:
 			capacity_bars.append({
-				"id": "cap_water",
-				"label": "水分适宜度",
-				"icon": &"climate.humidity",
-				"value": water_fit,
-				"text": "%.0f%%" % (water_fit * 100.0),
-				"color": UITokens.DOSSIER_SLATE if water_fit >= 0.85 else UITokens.DOSSIER_BRASS,
+				"id": "cap_plan",
+				"label": "计划开工",
+				"icon": &"economy.building.factory",
+				"group": "cap",
+				"value": planned_util,
+				"text": "%.0f%%" % (planned_util * 100.0),
+				"color": _factor_color(planned_util),
 			})
+		if show_supply_cap:
+			capacity_bars.append({
+				"id": "cap_supply",
+				"label": "原料与资金",
+				"icon": &"metric.goods",
+				"group": "cap",
+				"value": supply_cap,
+				"text": "%.0f%%" % (supply_cap * 100.0),
+				"color": _factor_color(supply_cap),
+			})
+
+		# 2) 环境折减因素（连乘系数，右侧为 ×%）
+		if has_resource and resource_cap < 0.995:
+			capacity_bars.append({
+				"id": "mul_resource",
+				"label": "资源承载",
+				"icon": &"economy.resource",
+				"group": "mul",
+				"value": resource_cap,
+				"text": "×%.0f%%" % (resource_cap * 100.0),
+				"color": _factor_color(resource_cap),
+			})
+		if has_climate:
+			var climate_lost_text := String(row.get("climate_lost_daily_text", "")).strip_edges()
+			capacity_bars.append({
+				"id": "mul_climate",
+				"label": "气候出力",
+				"icon": &"climate",
+				"group": "mul",
+				"value": climate_cap,
+				"text": "×%.0f%%" % (climate_cap * 100.0),
+				"color": _factor_color(climate_cap),
+				"tooltip": "日减产 %s" % climate_lost_text if not climate_lost_text.is_empty() else "",
+			})
+			if temp_fit < 0.995 or water_fit < 0.995:
+				capacity_bars.append({
+					"id": "mul_temp",
+					"label": "温度",
+					"icon": &"climate.temperature",
+					"group": "mul_sub",
+					"indent": 1,
+					"value": temp_fit,
+					"text": "%.0f%%" % (temp_fit * 100.0),
+					"color": UITokens.DOSSIER_VERDIGRIS if temp_fit >= 0.85 else UITokens.DOSSIER_BRASS,
+				})
+				capacity_bars.append({
+					"id": "mul_water",
+					"label": "水分",
+					"icon": &"climate.humidity",
+					"group": "mul_sub",
+					"indent": 1,
+					"value": water_fit,
+					"text": "%.0f%%" % (water_fit * 100.0),
+					"color": UITokens.DOSSIER_SLATE if water_fit >= 0.85 else UITokens.DOSSIER_BRASS,
+				})
+
+	var utilization_chart := {
+		"actual": actual_util,
+		"rows": capacity_bars,
+	}
 
 	var job_bars = []
 	for idx in range(job_rows.size()):
@@ -192,15 +262,25 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 				jratio = 1.0
 		var clamped_j = clampf(jratio, 0.0, 1.0)
 		var is_owner_row = jname.begins_with("业主")
-		job_bars.append({
+		var job_text := "%s 人" % jval.split("（")[0].strip_edges()
+		var job_marker := -1.0
+		if is_owner_row and not is_halted and has_owner_capacity \
+				and owner_required > 0 and owner_capacity > owner_required:
+			clamped_j = owner_fill_ratio
+			job_marker = clampf(float(owner_required) / float(owner_capacity), 0.0, 1.0)
+			job_text = "%d / %d 人" % [owner_actual, owner_capacity]
+		var job_bar := {
 			"id": String(jdict.get("id", "job_%d" % idx)),
 			"label": jname,
 			"icon": jdict.get("icon", &"family.metric.wealth" if is_owner_row else &"population.profession.worker"),
 			"value": clamped_j,
-			"text": "%s 人" % jval.split("（")[0].strip_edges(),
+			"text": job_text,
 			"color": UITokens.DOSSIER_OXBLOOD if clamped_j < 0.50 else (UITokens.DOSSIER_BRASS if clamped_j < 0.99 else UITokens.DOSSIER_VERDIGRIS),
 			"tooltip": "%s：%s" % [jname, jval],
-		})
+		}
+		if job_marker >= 0.0:
+			job_bar["marker"] = job_marker
+		job_bars.append(job_bar)
 
 	var prod_rows: Array = row.get("production_rows", [])
 	var production_bars = []
@@ -327,6 +407,7 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 		"kpis": kpis,
 		"insights": insights,
 		"capacity_bars": capacity_bars,
+		"utilization_chart": utilization_chart,
 		"construction_requirements": row.get("construction_requirements", []),
 		"job_bars": job_bars,
 		"production_bars": production_bars,
@@ -355,3 +436,11 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 			"right_text": String(finance.get("gross_revenue_text", UITokens.format_compact_number_cn(gross_revenue, 2))),
 		},
 	}
+
+
+static func _factor_color(ratio: float) -> Color:
+	if ratio < 0.50:
+		return UITokens.DOSSIER_OXBLOOD
+	if ratio < 0.90:
+		return UITokens.DOSSIER_BRASS
+	return UITokens.DOSSIER_VERDIGRIS

@@ -393,10 +393,11 @@ func _process(_delta: float) -> void:
 func _notification(what: int) -> void:
 	if _native != null:
 		return
+	# 只响应应用级失焦/退后台；不监听 WM_WINDOW_FOCUS_OUT/IN，避免 OptionButton/PopupMenu 等子窗口抢焦点时误停音乐。
 	match what:
-		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			pause_for_lifecycle("notification:%d" % what)
-		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
 			resume_from_lifecycle("notification:%d" % what)
 
 

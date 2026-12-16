@@ -501,11 +501,17 @@ func _fill_terms(data: Dictionary) -> void:
 	_lump.set_pressed_no_signal(bool(_draft.get("lump", false)))
 	_install.set_pressed_no_signal(bool(_draft.get("install", false)))
 	_annex.set_pressed_no_signal(bool(_draft.get("annex", false)))
-	_lump_amount.editable = bool(_draft.get("lump", false))
-	_install_amount.editable = bool(_draft.get("install", false))
-	_install_count.editable = bool(_draft.get("install", false))
+	var lump_on := bool(_draft.get("lump", false))
+	var install_on := bool(_draft.get("install", false))
+	_lump_amount.editable = lump_on
+	_lump_amount.visible = lump_on
+	_install_amount.editable = install_on
+	_install_amount.visible = install_on
+	_install_count.editable = install_on
+	_install_count.visible = install_on
+	_install_total.visible = install_on
 	_install_total.text = "总额 %s" % _compact(
-		_install_amount.value * _install_count.value) if bool(_draft.get("install", false)) else ""
+		_install_amount.value * _install_count.value) if install_on else ""
 	_annex.disabled = not bool(annex.get("can", false))
 	_annex_hint.text = "" if bool(annex.get("can", false)) else (
 		"需对方全境沦陷且由我方独占" if not bool(annex.get("fully_occupied", false))
@@ -529,11 +535,10 @@ func _fill_terms(data: Dictionary) -> void:
 func _cede_caption_text(cession: Dictionary) -> String:
 	var total := int(cession.get("total", 0))
 	if total <= 0:
-		return "无占领格"
-	var text := "点地图斜纹格增删割地"
+		return ""
 	if bool(cession.get("capped", false)):
-		text += "（清单列前 %d 格）" % int(cession.get("rows", []).size())
-	return text
+		return "列前 %d 格" % int(cession.get("rows", []).size())
+	return ""
 
 
 func _fill_readout(data: Dictionary) -> void:

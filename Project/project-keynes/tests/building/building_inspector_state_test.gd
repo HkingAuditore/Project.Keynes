@@ -48,6 +48,8 @@ func _initialize() -> void:
 		_test_subsidy_profit_accounting(view_model)
 		if not _test_absolute_vs_withheld_business_tax_accounting(view_model):
 			return
+		if not _test_utilization_factor_chart(view_model):
+			return
 		if not _test_detail_quotes():
 			return
 		print("[building-inspector-state] PASS")
@@ -290,6 +292,65 @@ func _test_absolute_vs_withheld_business_tax_accounting(view_model: CellInspecto
 			or absf(float(pct_prod_fin.get("gross_revenue_float", 0.0)) - 10.0) > 0.0001 \
 			or absf(float(pct_prod_fin.get("total_cost_with_tax_float", 0.0)) - 6.0) > 0.0001:
 		_fail("producing building with percentage business tax double-counted tax")
+		return false
+	return true
+
+
+func _test_utilization_factor_chart(view_model: CellInspectorViewModel) -> bool:
+	var snap := _suspended_silver_mine_snapshot()
+	snap["operating_state"] = PackedByteArray([0])
+	snap["severe_loss_cycles"] = PackedInt32Array([0])
+	snap["group_counts"] = PackedInt64Array([10])
+	snap["owner_capacity"] = PackedInt64Array([10])
+	snap["owner_required"] = PackedInt64Array([8])
+	snap["filled_owner"] = PackedInt64Array([8])
+	snap["planned_utilization_q16"] = PackedInt32Array([52429]) # ~80%
+	# Actual utilization 28.8% = 40% supply cap * 72% climate (80% temp, 90% water)
+	snap["capacity_q16"] = PackedInt64Array([18874])
+	snap["building_input_offsets"] = PackedInt32Array([0, 1])
+	snap["building_input_good_ids"] = PackedInt32Array([1])
+	snap["building_input_quantities"] = PackedInt64Array([1000])
+	snap["building_input_required_q16"] = PackedInt32Array([65536])
+	snap["building_production_climate_profile_indices"] = PackedInt32Array([0])
+	snap["last_climate_capacity_q16"] = PackedInt64Array([47186]) # ~72%
+	snap["last_temperature_fit_q16"] = PackedInt64Array([52429]) # ~80%
+	snap["last_water_fit_q16"] = PackedInt64Array([58982]) # ~90%
+	var rows: Array = view_model._building_category(snap).get("building_rows", [])
+	if rows.size() != 1:
+		_fail("utilization factor test row missing")
+		return false
+	var dossier := CellInspectorViewModel.building_dossier_model(rows[0])
+	var util_kpi := _find_by_id(dossier.get("kpis", []), "building_utilization")
+	if String(util_kpi.get("delta_kind", "")) != "percent" \
+			or float(util_kpi.get("spark_min", -1.0)) != 0.0 \
+			or float(util_kpi.get("spark_max", -1.0)) != 1.0:
+		_fail("utilization KPI did not fix percent delta_kind and [0,1] spark range")
+		return false
+	var chart: Dictionary = dossier.get("utilization_chart", {})
+	var chart_rows: Array = chart.get("rows", [])
+	var cap_owner := _find_by_id(chart_rows, "cap_owner")
+	var cap_plan := _find_by_id(chart_rows, "cap_plan")
+	var cap_supply := _find_by_id(chart_rows, "cap_supply")
+	var mul_climate := _find_by_id(chart_rows, "mul_climate")
+	var mul_temp := _find_by_id(chart_rows, "mul_temp")
+	var mul_water := _find_by_id(chart_rows, "mul_water")
+	if cap_owner.is_empty() or cap_plan.is_empty() or cap_supply.is_empty() \
+			or mul_climate.is_empty() or mul_temp.is_empty() or mul_water.is_empty():
+		_fail("utilization chart omitted expected factor rows")
+		return false
+	if absf(float(cap_supply.get("value", 0.0)) - 0.40) > 0.02:
+		_fail("supply cap did not invert actual / env_factor accurately")
+		return false
+	if not String(mul_climate.get("text", "")).begins_with("×"):
+		_fail("climate multiplier row did not use × prefix")
+		return false
+	if int(mul_temp.get("indent", 0)) != 1 or int(mul_water.get("indent", 0)) != 1:
+		_fail("temperature/water rows were not indented under climate")
+		return false
+	var owner_job_bar := _find_by_id(dossier.get("job_bars", []), "owner_job")
+	if absf(float(owner_job_bar.get("marker", -1.0)) - 0.8) > 0.01 \
+			or String(owner_job_bar.get("text", "")) != "8 / 10 人":
+		_fail("owner job bar did not align to full capacity with planned marker")
 		return false
 	return true
 

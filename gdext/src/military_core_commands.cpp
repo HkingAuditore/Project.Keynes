@@ -92,6 +92,14 @@ void set_template(MilitaryCore &core, int32_t army, const std::vector<int32_t> &
 int32_t military_embark_army(MilitaryCore &core, int32_t owner, int32_t cell, int64_t count) {
     if (owner < 0 || cell < 0 || cell >= core._terrain.cell_count) return -1;
     if (count <= 0) return -1;
+    int64_t garrison_heads_before = 0;
+    for (size_t i = 0; i < core._lots.active.size(); ++i) {
+        if (!core._lots.active[i] || core._lots.count[i] <= 0) continue;
+        if (core._lots.location_kind[i] != (uint8_t)MILITARY_LOT_GARRISON) continue;
+        if (core._lots.location[i] != cell) continue;
+        if (core._lots.country_slot[i] != owner) continue;
+        garrison_heads_before += core._lots.count[i];
+    }
     const int32_t army = core.create_army(owner, cell);
     if (army < 0) return -1;
     int64_t left = count;
@@ -124,10 +132,15 @@ int32_t military_embark_army(MilitaryCore &core, int32_t owner, int32_t cell, in
         core.destroy_army(army);
         return -1;
     }
+    const int64_t boarded = count - left;
+    // Carry a proportional share of the local garrison's consumable supplies
+    // so newly formed armies do not march out empty-handed.
+    core.transfer_consumable_stock(MILITARY_LOT_GARRISON, cell, MILITARY_LOT_ARMY, army, owner,
+                                   boarded, garrison_heads_before);
     // Personnel lane (contract §2.1): the boarded heads leave the cell's soldier
     // cohort on the Economy side and live in this formation's lane. One intent
     // per formation, so the lane row is created once and named by army handle.
-    core.emit_army_lane_intent(MILITARY_INTENT_ARMY_EMBARK, army, cell, count - left);
+    core.emit_army_lane_intent(MILITARY_INTENT_ARMY_EMBARK, army, cell, boarded);
     return army;
 }
 
@@ -579,6 +592,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             cancel_exploration_task(army_slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
             const int32_t cell = _armies.cell[(size_t)army_slot];
             const int32_t owner = _armies.owner_slot[(size_t)army_slot];
+            const int64_t src_heads_before = _armies.cached_headcount[(size_t)army_slot];
             // Split out (unit, count) pairs into a new formation at the same cell.
             int64_t total = 0;
             for (size_t i = 0; i + 1 < cmd.ints.size(); i += 2) total += std::max(0, cmd.ints[i + 1]);
@@ -597,6 +611,8 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             // lot counts that actually left the source formation; the source lane
             // loses exactly those heads and the new formation's lane gains them.
             if (moved > 0) {
+                transfer_consumable_stock(MILITARY_LOT_ARMY, army_slot, MILITARY_LOT_ARMY, created,
+                                          owner, moved, src_heads_before);
                 emit_army_lane_intent(MILITARY_INTENT_ARMY_SPLIT_LANES, created, cell, moved,
                                       army_handle(army_slot));
                 // Same rule as the transfer above: the new formation's lots run

@@ -468,6 +468,7 @@ void NativeEconomyRuntime::prune_substituted_variant_scores(
         const int32_t v_count = std::min<int32_t>(
             need.variant_count, MAX_VARIANTS_PER_NEED);
         int64_t cheapest_in_stock_index_q16 = 0;
+        int32_t cheapest_in_stock_grade_q16 = 0;
         for (int32_t v = 0; v < v_count; ++v) {
             const int32_t variant_id = need.variant_begin + v;
             variant_in_stock[static_cast<size_t>(v)] = 0;
@@ -490,6 +491,7 @@ void NativeEconomyRuntime::prune_substituted_variant_scores(
             if (in_stock && (cheapest_in_stock_index_q16 == 0 ||
                              price_index_q16 < cheapest_in_stock_index_q16)) {
                 cheapest_in_stock_index_q16 = price_index_q16;
+                cheapest_in_stock_grade_q16 = variant.satisfaction_grade_q16;
             }
         }
         if (cheapest_in_stock_index_q16 <= 0) continue;
@@ -513,10 +515,14 @@ void NativeEconomyRuntime::prune_substituted_variant_scores(
             if (variant_in_stock[static_cast<size_t>(v)] != 0) {
                 prune = variant_index_q16[static_cast<size_t>(v)] > in_stock_cap_q16;
             } else {
-                if (variant_index_q16[static_cast<size_t>(v)] > unstocked_cap_q16) {
+                const VariantChoice &variant = _variants[static_cast<size_t>(variant_id)];
+                const bool higher_grade_upgrade =
+                    variant.satisfaction_grade_q16 >
+                    cheapest_in_stock_grade_q16 + (Q16_ONE / 8);
+                if (!higher_grade_upgrade &&
+                    variant_index_q16[static_cast<size_t>(v)] > unstocked_cap_q16) {
                     prune = true;
                 } else {
-                    const VariantChoice &variant = _variants[static_cast<size_t>(variant_id)];
                     for (int32_t c = 0; c < variant.component_count; ++c) {
                         const int32_t good_id = _components[
                             static_cast<size_t>(variant.component_begin + c)].good_id;

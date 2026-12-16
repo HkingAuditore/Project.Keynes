@@ -511,6 +511,40 @@ void MilitaryCore::handover_army_stock(int32_t army, uint8_t kind, int32_t holde
     for (const auto &row : goods) stock_add(kind, holder, country, row.good, row.qty);
 }
 
+// Proportional handover of consumable supply goods (non-equipment) on embark /
+// split. Ledger-neutral: every unit removed from src is credited to dst.
+void MilitaryCore::transfer_consumable_stock(uint8_t src_kind, int32_t src_holder,
+                                             uint8_t dst_kind, int32_t dst_holder,
+                                             int32_t country, int64_t take_heads,
+                                             int64_t total_heads_before) {
+    if (src_holder < 0 || dst_holder < 0 || country < 0) return;
+    if (src_kind == dst_kind && src_holder == dst_holder) return;
+    if (take_heads <= 0 || total_heads_before <= 0) return;
+    const int64_t clamped_take = std::min(take_heads, total_heads_before);
+    for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+        if (cls == STOCK_CLASS_EQUIPMENT) continue;
+        const std::vector<int32_t> &goods = _catalog.supply_goods[(size_t)cls];
+        for (size_t g = 0; g < goods.size(); ++g) {
+            const int32_t good = goods[g];
+            // Skip dual-listed goods already transferred in an earlier class.
+            bool seen_earlier = false;
+            for (int32_t prev = 0; prev < cls && !seen_earlier; ++prev) {
+                if (prev == STOCK_CLASS_EQUIPMENT) continue;
+                if (class_index_of_good(_catalog, prev, good) >= 0) seen_earlier = true;
+            }
+            if (seen_earlier) continue;
+            const int64_t held = stock_get(src_kind, src_holder, country, good);
+            if (held <= 0) continue;
+            const int64_t share = clamped_take >= total_heads_before
+                                      ? held
+                                      : mul_div(held, clamped_take, total_heads_before);
+            if (share <= 0) continue;
+            stock_add(src_kind, src_holder, country, good, -share);
+            stock_add(dst_kind, dst_holder, country, good, share);
+        }
+    }
+}
+
 // ========================================================= supply indexes
 // Design 9.3 (user decision): a demander (garrison cell, army cell, training
 // order) may only buy from markets in cells it OWNS and CONTROLS within hex

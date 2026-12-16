@@ -204,7 +204,7 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 			else:
 				result = owner._economy_facade.treasury_sponsored_demolish(
 					owner._player_country_handle, args.cell_idx, StringName(args.building_id),
-					1, effective_day, sequence, args.owner_signature)
+					int(args.get("count", 1)), effective_day, sequence, args.owner_signature)
 		PlayerController.COMMAND_CONSTRUCTION_BUILD:
 			if owner._economy_facade == null or not owner._economy_facade.has_method(
 					"treasury_sponsored_build"):

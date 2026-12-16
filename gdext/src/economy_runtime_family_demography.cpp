@@ -521,7 +521,8 @@ void NativeEconomyRuntime::apply_family_birth_attribution(int32_t slot, int64_t 
 
 int64_t NativeEconomyRuntime::plan_family_membership_move(
         int32_t source_slot, int32_t destination_cell, int64_t moved_population,
-        uint64_t preferred_family_handle, bool preferred_family_strict) {
+        uint64_t preferred_family_handle, bool preferred_family_strict,
+        int32_t target_profession) {
     _family_move_plan.clear();
     if (moved_population <= 0 || family_memberships().empty()) return moved_population;
     collect_family_edges_for_cohort(source_slot, _family_edge_scratch);
@@ -557,6 +558,14 @@ int64_t NativeEconomyRuntime::plan_family_membership_move(
     thread_local std::vector<int64_t> guarded;
     guarded.assign(_family_edge_scratch.size() + 1, 0);
     const uint64_t source_handle = population_store().handle_for_slot(source_slot);
+    const uint32_t source_sig = population_store().signature_id[source_slot];
+    const int32_t source_profession = source_sig < _signatures.size()
+        ? _signatures[source_sig].profession_id : -1;
+    const bool apply_profession_weights = !preferred_family_strict &&
+        target_profession >= 0 && target_profession != source_profession;
+    const bool target_is_unemployed = target_profession == _unemployed_profession_id;
+    const int32_t profession_share = apply_profession_weights && !target_is_unemployed
+        ? cell_profession_share_q16(destination_cell, target_profession) : 0;
     int64_t total_weight = 0;
     for (size_t i = 0; i < _family_edge_scratch.size(); ++i) {
         const FamilyMembershipEdge &row = family_memberships()[_family_edge_scratch[i]];
@@ -572,9 +581,27 @@ int64_t NativeEconomyRuntime::plan_family_membership_move(
             row.family_handle, destination_cell, FAMILY_SCORE_CAREER_MOBILITY);
         if (mobility < kQ16) cap = mul_div_sat(people, mobility, kQ16, sat);
         int64_t weight = saturating_mul(cap, kQ16, sat);
-        if (!preferred_family_strict && preferred_family_handle != 0 &&
-            row.family_handle == preferred_family_handle)
+        if (apply_profession_weights) {
+            int32_t factor = family_trait_behavior_factor_q16(
+                row.family_handle, 1, 0, target_profession, destination_cell);
+            if (!target_is_unemployed) {
+                const int32_t popularity = family_behavior_score_term_q16(
+                    row.family_handle, destination_cell, FAMILY_SCORE_LOCAL_POPULARITY);
+                if (popularity != kQ16) {
+                    factor = static_cast<int32_t>(mul_div_sat(factor,
+                        kQ16 + mul_div_sat(popularity - kQ16,
+                            profession_share, kQ16, sat), kQ16, sat));
+                }
+                if (mobility > kQ16) {
+                    factor = static_cast<int32_t>(mul_div_sat(
+                        factor, mobility, kQ16, sat));
+                }
+            }
+            weight = saturating_mul(cap, std::max<int32_t>(0, factor), sat);
+        } else if (!preferred_family_strict && preferred_family_handle != 0 &&
+            row.family_handle == preferred_family_handle) {
             weight = saturating_mul(cap, FAMILY_PREFERRED_MOVE_WEIGHT_Q16, sat);
+        }
         total_weight = saturating_add(total_weight, weight, sat);
         shares.push_back({weight, cap, row.family_handle, 0});
         full_caps.push_back(people);

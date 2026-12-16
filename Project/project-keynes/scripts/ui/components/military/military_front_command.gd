@@ -47,6 +47,7 @@ var _status := Label.new()
 var _estimate := Label.new()
 var _columns := GridContainer.new()
 var _deployment := HFlowContainer.new()
+var _corps_list := VBoxContainer.new()
 var _feedback := Label.new()
 var _feedback_key := []
 var _assign := Button.new()
@@ -122,6 +123,8 @@ func _ready() -> void:
 	_columns.add_child(posting)
 	posting.add_child(_daily)
 	posting.add_child(_summary)
+	_corps_list.add_theme_constant_override("separation", 4)
+	posting.add_child(_corps_list)
 	posting.add_child(_deployment)
 	_deployment.add_theme_constant_override("h_separation", 8)
 	_deployment.add_child(_corps)
@@ -143,6 +146,7 @@ func _ready() -> void:
 	_estimate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	posting.add_child(_estimate)
 	_batch._toggle.toggled.connect(_batch_mode)
+	_batch.visible = false
 	posting.add_child(_batch)
 	posting.add_child(_feedback)
 	_columns.add_child(_report)
@@ -389,6 +393,8 @@ func _show_selection() -> void:
 	if not batch_line.is_empty() and _places.has(line.front_id):
 		batch_line["zone"] = _places[line.front_id]
 	_batch.bind_rows(_nation, batch_line, _groups, false, submit)
+	_batch.visible = false
+	_rebuild_corps_checklist(line)
 	if line.is_empty():
 		return
 	if _chart != null and _chart.selected_id != str(line.front_id):
@@ -470,6 +476,51 @@ func _batch_mode(open: bool) -> void:
 	_deployment.visible = not open
 	_status.visible = not open
 	_estimate.visible = not open and not _estimate.text.is_empty()
+
+
+## 军团驻守直切列表：点一下即在「驻守本线 ↔ 撤回预备队」间切换，替代单/批两套繁琐控件。
+func _rebuild_corps_checklist(line: Dictionary) -> void:
+	for child in _corps_list.get_children():
+		_corps_list.remove_child(child)
+		child.queue_free()
+	if line.is_empty() or _groups.is_empty():
+		_corps_list.visible = false
+		return
+	var fid := int(line.front_id)
+	var line_active := bool(line.get("active", false))
+	var ordered: Array[Dictionary] = []
+	for group in _groups.values():
+		ordered.append(group)
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_here := int(a.get("front_id", 0)) == fid
+		var b_here := int(b.get("front_id", 0)) == fid
+		if a_here != b_here:
+			return a_here
+		return int(a.get("id", 0)) < int(b.get("id", 0)))
+	for group in ordered:
+		var cid := int(group.get("id", 0))
+		var on_line := int(group.get("front_id", 0)) == fid
+		var btn := CheckBox.new()
+		btn.button_pressed = on_line
+		btn.disabled = not on_line and not line_active
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size.y = 32
+		var cname := String(group.get("name", ""))
+		if cname.is_empty():
+			cname = "第 %d 军团" % cid
+		var tag := ""
+		if not on_line and int(group.get("front_id", 0)) > 0:
+			tag = " · %s" % _zone_label(int(group.get("front_id", 0)))
+		btn.text = "%s   %d/%d 人%s" % [cname, int(group.get("actual_heads", 0)),
+			int(group.get("target_heads", 0)), tag]
+		btn.toggled.connect(func(pressed: bool) -> void:
+			focus_corps(cid)
+			if pressed:
+				_send(&"military.corps.assign_front", {"front_id": fid, "corps_id": cid})
+			else:
+				_send(&"military.corps.recall", {"corps_id": cid}))
+		_corps_list.add_child(btn)
+	_corps_list.visible = true
 
 
 func _send(op: StringName, payload: Dictionary) -> void:

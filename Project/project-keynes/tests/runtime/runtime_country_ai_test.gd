@@ -325,17 +325,17 @@ func _run_ai_colonization_regression(overflow_cache: bool) -> void:
 
 
 func _test_economy_archive(ext: Object, saved: PackedByteArray) -> void:
-	# Walk PKAW 3, including variable-length pending expedition intents.
+	# Walk PKAW 4, including variable-length pending expedition intents.
 	var cursor := 12 + saved.decode_u32(8)
 	var intents := saved.decode_u32(cursor)
 	cursor += 4
 	for i in intents:
 		cursor += 44 + 4 * saved.decode_u32(cursor + 40)
 	cursor += 4 + 16 * saved.decode_u32(cursor) + 8
-	var first := cursor + 28 # presence, CAD2, revision, day, count
-	_expect("PKAW 3 contains PKAI 7 and a committed CAD2 sample",
-		saved.decode_u32(4) == 3 and saved.decode_u32(16) == 7
-		and saved.decode_u32(cursor) == 1 and saved.decode_u32(cursor + 4) == 0x32444143
+	var first := cursor + 28 # presence, CAD3, revision, day, count
+	_expect("PKAW 4 contains PKAI 7 and a committed CAD3 sample",
+		saved.decode_u32(4) == 4 and saved.decode_u32(16) == 7
+		and saved.decode_u32(cursor) == 1 and saved.decode_u32(cursor + 4) == 0x33444143
 		and saved.decode_u32(first - 4) >= 2)
 	if first + 282 > saved.size():
 		_fail("missing economy rows")
@@ -345,7 +345,7 @@ func _test_economy_archive(ext: Object, saved: PackedByteArray) -> void:
 	for field in ["version", "inner", "inner_v5", "missing", "presence", "order", "observed", "requested"]:
 		var changed := saved.duplicate()
 		match field:
-			"version": changed.encode_u32(4, 2)
+			"version": changed.encode_u32(4, 3)
 			"inner": changed.encode_u32(16, 6)
 			"inner_v5": changed.encode_u32(16, 5)
 			"missing": changed.resize(cursor + 8)

@@ -299,49 +299,101 @@
                         has_undamped_output = true;
                         break;
                     }
-                    const int32_t out_lane = market_store().index(market, out.good_id);
+                    const int64_t out_lane = market_store().index(market, out.good_id);
                     const int32_t out_sig = market_signal_index(group.cell, out.good_id);
+                    // Never damp output while the market is actively reporting
+                    // a shortage for this good.
+                    if (out_lane >= 0 &&
+                        out_lane < static_cast<int64_t>(
+                            market_store().last_shortage_q16.size()) &&
+                        market_store().last_shortage_q16[out_lane] > 0) {
+                        has_undamped_output = true;
+                        break;
+                    }
                     const int64_t stock = std::max<int64_t>(
                         0, market_store().stock[out_lane]);
+                    // Match market clearing's production_input_floor so stock
+                    // locked by production/construction reserves is never
+                    // misclassified as unsold glut.
+                    int64_t input_reserve_sum = 0;
+                    int64_t construction_reserve_max = 0;
+                    auto accumulate_reserve = [&](int32_t sig) {
+                        if (sig < 0) return;
+                        if (sig < static_cast<int32_t>(_production_input_reserve.size())) {
+                            input_reserve_sum = saturating_add(
+                                input_reserve_sum,
+                                std::max<int64_t>(0, _production_input_reserve[sig]),
+                                _saturation_count);
+                        }
+                        if (sig < static_cast<int32_t>(_construction_material_reserve.size())) {
+                            construction_reserve_max = std::max(
+                                construction_reserve_max,
+                                std::max<int64_t>(0, _construction_material_reserve[sig]));
+                        }
+                    };
+                    const bool has_market_cells =
+                        market >= 0 &&
+                        market < market_store().market_count.get() &&
+                        _market_cell_offsets.size() ==
+                            static_cast<size_t>(market_store().market_count.get()) + 1U;
+                    if (has_market_cells) {
+                        const int32_t c_begin = _market_cell_offsets[static_cast<size_t>(market)];
+                        const int32_t c_end = _market_cell_offsets[static_cast<size_t>(market) + 1U];
+                        for (int32_t k = c_begin; k < c_end; ++k) {
+                            accumulate_reserve(market_signal_index(
+                                _market_cells[static_cast<size_t>(k)], out.good_id));
+                        }
+                    } else {
+                        accumulate_reserve(out_sig);
+                    }
+                    const int64_t market_floor = std::max(
+                        input_reserve_sum, construction_reserve_max);
+                    const int64_t free_stock = std::max<int64_t>(0, stock - market_floor);
                     const int64_t withdrawal = out_sig >= 0 &&
                             out_sig < static_cast<int32_t>(
                                 _market_signals.realized_withdrawal_ema.size())
                         ? std::max<int64_t>(
                             0, _market_signals.realized_withdrawal_ema[out_sig])
                         : 0;
+                    const int32_t out_flow = trade_flow_index(group.cell, out.good_id, false);
+                    const int64_t export_ema = out_flow >= 0 &&
+                            out_flow < static_cast<int32_t>(_trade_flows.export_ema.size())
+                        ? std::max<int64_t>(0, _trade_flows.export_ema[out_flow])
+                        : 0;
+                    const int64_t realized_outflow = saturating_add(
+                        withdrawal, export_ema, _saturation_count);
                     const int64_t full_out = effective_building_output_quantity(
                         group, out.good_id, out.quantity, Q16_ONE,
                         std::max<int64_t>(1, group.count), _saturation_count);
                     const int64_t merchant_target = merchant_inventory_target(
-                        market, out.good_id, out_sig, withdrawal, 0,
+                        market, out.good_id, out_sig, withdrawal, export_ema,
                         full_out, _saturation_count);
-                    // Align damping with the pricing inventory horizon: pricing
-                    // already pushes price down once stock exceeds
-                    // min(good_target_days, epoch_days). Waiting for the full
-                    // 60+ day merchant target lets gluts crash price below cost
-                    // before damping ever engages.
-                    const int64_t price_days_q16 = std::min<int64_t>(
-                        _good_target_inventory_days_q16[out.good_id],
-                        saturating_mul(std::max(1, _epoch_days.get()),
-                            Q16_ONE, _saturation_count));
+                    // Align damping with the cadence-independent pricing
+                    // inventory horizon (economy_runtime_pricing.cpp):
+                    // [0.5, 1.25] * target is the healthy buffer deadband and
+                    // (1.25, 2.5] * target is the mild-to-moderate glut band.
+                    const int64_t price_days_q16 = std::max<int64_t>(
+                        0, static_cast<int64_t>(_good_target_inventory_days_q16[out.good_id]));
                     const int64_t daily_demand = std::max<int64_t>(
-                        withdrawal,
+                        realized_outflow,
                         saturating_add(
-                            std::max<int64_t>(0, market_store().demand_ema[out_lane]),
-                            out_sig >= 0 && out_sig < static_cast<int32_t>(
-                                    _market_signals.business_demand_ema.size())
-                                ? std::max<int64_t>(0,
-                                    _market_signals.business_demand_ema[out_sig])
-                                : 0,
-                            _saturation_count));
-                    const int64_t price_band_target = saturating_mul(
-                        mul_div_sat(daily_demand, price_days_q16, Q16_ONE,
-                            _saturation_count),
-                        2, _saturation_count);
-                    const int64_t target = price_band_target > 0 && merchant_target > 0
-                        ? std::min(merchant_target, price_band_target)
-                        : merchant_target;
-                    if (target <= 0 || stock <= target) {
+                            saturating_add(
+                                std::max<int64_t>(0, market_store().demand_ema[out_lane]),
+                                out_sig >= 0 && out_sig < static_cast<int32_t>(
+                                        _market_signals.business_demand_ema.size())
+                                    ? std::max<int64_t>(0,
+                                        _market_signals.business_demand_ema[out_sig])
+                                    : 0,
+                                _saturation_count),
+                            export_ema, _saturation_count));
+                    const int64_t pricing_target = mul_div_sat(
+                        daily_demand, price_days_q16, Q16_ONE, _saturation_count);
+                    const int64_t target = pricing_target > 0 && merchant_target > 0
+                        ? std::min(merchant_target, pricing_target)
+                        : std::max(merchant_target, pricing_target);
+                    const int64_t damp_start = mul_div_sat(
+                        target, (Q16_ONE * 5) / 4, Q16_ONE, _saturation_count);
+                    if (damp_start <= 0 || free_stock <= damp_start) {
                         has_undamped_output = true;
                         break;
                     }
@@ -350,15 +402,15 @@
                         full_out > 0
                             ? std::max<int64_t>(
                                 min_damp_floor_q16,
-                                mul_div_sat(withdrawal, Q16_ONE, full_out,
+                                mul_div_sat(realized_outflow, Q16_ONE, full_out,
                                             _saturation_count))
                             : min_damp_floor_q16,
                         min_damp_floor_q16, Q16_ONE);
-                    const int64_t excess = stock - target;
+                    const int64_t excess = free_stock - damp_start;
                     int64_t damped_q16 = floor_q16;
-                    if (excess < target) {
+                    if (excess < damp_start) {
                         damped_q16 = Q16_ONE - mul_div_sat(
-                            Q16_ONE - floor_q16, excess, target,
+                            Q16_ONE - floor_q16, excess, damp_start,
                             _saturation_count);
                     }
                     best_damped_q16 = std::max(best_damped_q16, damped_q16);

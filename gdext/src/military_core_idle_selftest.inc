@@ -69,7 +69,7 @@ bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &repo
     ST_CHECK(sim.init(terrain, 4243, catalog), "local muster fixture");
     sim.dg.country_unlock_bits[0] = 1;
     sim.dg.country_soldier_living_cost[0] = 1000;
-    sim.dg.country_annual_revenue[0] = 50000 * 365;
+    sim.dg.country_annual_revenue[0] = 25000 * 365;
     ST_STEP(sim, 30);
     sim.core.set_ai_country(0, true);
     const auto home = sim.dg.country_capital_cell[0];
@@ -78,7 +78,7 @@ bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &repo
         if (mode == 0) bad.dg.country_cash[0] = 0;
         if (mode == 1) bad.dg.country_annual_revenue[0] = 0;
         if (mode == 2) bad.dg.cell_population[home] = 5;
-        if (mode == 3) bad.dg.country_annual_revenue[0] = 12500 * 365;
+        if (mode == 3) bad.dg.country_annual_revenue[0] = 6000 * 365;
         if (mode == 4) bad.core.cell_state(home, true)->paused = 1;
         if (mode == 5) bad.core._policies[0].levy_enabled = 0;
         if (mode == 6) bad.dg.country_capital_cell[0] = -1;
