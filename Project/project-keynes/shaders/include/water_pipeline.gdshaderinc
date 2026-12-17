@@ -827,7 +827,7 @@ void compute_water_wave_geometry(inout WaterStageCtx ctx, WaterWeights ww) {
 	ctx.N_refract_xy = vec2(0.0);
 #else
 	if (waves_on) {
-		ctx.N_water = sample_flow_water_surface(wave_wp, world_time, ctx.ocean_current_v,
+		ctx.N_water = sample_flow_water_surface(wave_wp, world_time, ctx.ocean_current_v, ctx.wind_v,
 				ctx.wave_amp_scale, wave_freq_scale, ctx.pixel_noise.g, ctx.ice_free,
 				wave_h, refract_n_xy);
 	} else {
@@ -1096,7 +1096,7 @@ vec3 apply_ocean_currents(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 
 	vec2 oc = ctx.ocean_current_v;
 	float flow_mag = clamp(length(oc), 0.0, 1.0);
-	vec2 oc_dir = (flow_mag > 0.035) ? normalize(oc) : normalize(ctx.wind_v + vec2(0.0001, 0.0));
+	vec2 oc_dir = (flow_mag > 0.035) ? normalize(oc) : vec2(1.0, 0.0);
 	float non_static = clamp(1.0 - ww.w_ice - ww.w_lake * 0.85, 0.0, 1.0);
 	float current_w = ocean_current_strength * non_static
 				   * mix(0.48, 1.0, smoothstep(0.08, 0.74, ctx.offshore_depth));
@@ -1127,34 +1127,42 @@ vec3 apply_ocean_currents(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 
 
 // ═══════════════════════════════════════════════════════════════════════
-// SEA 1.13: apply_estuary_plume —— 河口羽流
+// SEA 1.13: apply_estuary_plume —— 河口羽流与水色衔接
 // ═══════════════════════════════════════════════════════════════════════
-//   scalar_atlas 已退役，河口羽流只保留入口并自然退化为无效果。
+//   在 Beer-Lambert 吸收之后执行，避免浅海湿沙海床高透射把河口水色冲白；
+//   利用 height*.B 的完整河流 SDF 渐变域，在河口核心承接陆侧河水色、向外围
+//   随噪声柔化扩散进浅海。
 // ─────────────────────────────────────────────────────────────────────
 vec3 apply_estuary_plume(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 	float river_sdf_water = ctx.scals.g;
-	if (!(estuary_plume_strength > 0.001 && river_sdf_water > river_threshold_low * 0.58)) return col;
+	if (!(estuary_plume_strength > 0.001 && river_sdf_water > 0.08 && river_strength > 0.001)) return col;
 
-	vec2 plume_vec = ctx.ocean_current_v + ctx.wind_v * 0.24;
+	vec2 plume_vec = ctx.ocean_current_v;
 	vec2 plume_dir = (length(plume_vec) > 0.05) ? normalize(plume_vec) : vec2(1.0, 0.0);
-	vec2 plume_step = plume_dir * (1.0 / hm_resolution) * mix(3.0, 7.0, water_transition_softness);
-	float tail_a = river_sdf_water;
-	float tail_b = river_sdf_water;
-	float plume_src = max(river_sdf_water, max(tail_a * 0.82, tail_b * 0.62));
-	float plume_noise = 0.5;
+	float plume_noise = ctx.macro_lf;
 #ifndef PK_WEB_WORLD_MIN
 	if (ctx.quality >= 1) {
-		plume_noise = water_fbm_cyl(ctx.wpw, 0.055, plume_dir * world_time * 0.065, ctx.detail_oct);
+		plume_noise = water_fbm_cyl(ctx.wpw, 0.048,
+				plume_dir * world_time * 0.055 - ctx.wind_v * 0.14, ctx.detail_oct);
 	}
 #endif // PK_WEB_WORLD_MIN
-	float plume = smoothstep(river_threshold_low * 0.72, river_threshold_high, plume_src);
-	plume *= mix(0.88, 1.14, plume_noise);
-	plume *= clamp(1.0 - ww.w_ice - ww.w_lake * 0.22, 0.0, 1.0);
-	vec3 plume_col = mix(
-		river_color * vec3(1.12, 1.10, 1.02),
-		color_coast_water * vec3(0.84, 1.14, 1.20),
-		smoothstep(0.12, 0.70, ctx.offshore_depth));
-	col = mix(col, plume_col, clamp(plume * estuary_plume_strength * 0.55, 0.0, 0.55));
+	float organic = (plume_noise - 0.5) * 0.24 + (ctx.macro_lf - 0.5) * 0.12;
+	float sdf_warped = clamp(river_sdf_water + organic * (1.0 - river_sdf_water * 0.55), 0.0, 1.0);
+	// 外延淡羽流（低 SDF）+ 河口核心水体衔接（高 SDF）
+	float plume_tail = smoothstep(0.10, max(river_threshold_low, 0.12), sdf_warped);
+	float mouth_core = smoothstep(river_threshold_low * 0.52, river_threshold_high, river_sdf_water);
+	float ice_gate = clamp(1.0 - ww.w_ice, 0.0, 1.0);
+	float depth_fade = 1.0 - smoothstep(0.18, 0.62, ctx.offshore_depth);
+	vec3 mouth_water = mix(color_coast_water, lake_water_color, ww.w_lake);
+	vec3 river_mouth_col = mix(
+		mix(river_color * vec3(1.02, 1.04, 1.02), color_mid_ocean, 0.18),
+		mouth_water,
+		0.48);
+	vec3 plume_col = mix(river_mouth_col, mouth_water * vec3(0.94, 1.04, 1.05), 0.45);
+	float tail_w = clamp(plume_tail * (0.42 + 0.58 * depth_fade) * estuary_plume_strength * 0.52 * ice_gate, 0.0, 0.52);
+	float core_w = clamp(mouth_core * estuary_plume_strength * 0.72 * ice_gate * river_strength, 0.0, 0.72);
+	col = mix(col, plume_col, tail_w);
+	col = mix(col, river_mouth_col, core_w);
 	return col;
 }
 
@@ -1341,12 +1349,13 @@ SurfaceParams compute_water_base_surface(
 #ifndef PK_WEB_WORLD_MIN
 	col = apply_ocean_currents(col, ctx, ww);
 #endif
-	col = apply_estuary_plume(col, ctx, ww);
 
 	// ── Stage 4: Linear Beer-Lambert Absorption + Seabed + Fake Caustics
 #ifndef PK_WEB_WORLD_MIN
 	col = apply_beer_lambert_absorption(col, ctx, ww);
 #endif
+	// 河口羽流在 Beer-Lambert 之后叠加，防止浅海海床高透射把河口水色冲淡截断
+	col = apply_estuary_plume(col, ctx, ww);
 
 	// ── Stage 5: 表层海冰与波高明暗（绝不参与水下折射）────────────────
 	col = apply_sea_ice_features(col, ctx, ww);
@@ -1374,7 +1383,8 @@ SurfaceParams apply_water_overlay_surface(
 		vec2 uv,
 		vec2 wind_v,
 		vec2 shore_frac,
-		float dyn_ice_frac
+		float dyn_ice_frac,
+		float river_flow
 // [cell-field 2026-11-18] 解析格界数据包（仅 PK 变体；关闭时原型与今日逐字相同）。
 #ifdef PK_CELL_FIELD
 		, HexCellField field, vec4 fcls0, vec4 fcls1, vec4 fcls2
@@ -1382,6 +1392,10 @@ SurfaceParams apply_water_overlay_surface(
 		) {
 	vec3 col = surface.base_color;
 	float coast_sdf = abs(elev - sea_level);
+	// 入海口开口掩码：河水直接汇入海面处应减弱海岸浅滩泛白、海岸光晕、陆色过渡与拍岸浪花，
+	// 避免在河口横截出一条生硬的浅色海岸弧线。
+	float estuary_mouth_w = smoothstep(river_threshold_low * 0.45, river_threshold_high, river_flow)
+			* clamp(river_strength, 0.0, 1.0);
 	// [water-flow-waves 2026-11-06] 冰面不该有滚动浪花：静态冰 biome 与动态冰量
 	// 取最大，用与法线同口径的连续窗口把 foam 整段压掉（冰缘渐变不硬切）。
 	float foam_ice_free = 1.0 - smoothstep(0.18, 0.60, clamp(max(
@@ -1399,7 +1413,8 @@ SurfaceParams apply_water_overlay_surface(
 	if (shoal_domain_w > 0.001) {
 		float shore_dist_w = 1.0 - smoothstep(0.0, 0.045, coast_sdf);
 		float special_shoal_w = reef_type_w * 0.30;
-		float shoal_w = clamp(max(shore_dist_w * 0.42, special_shoal_w), 0.0, 1.0) * shoal_domain_w;
+		float shoal_w = clamp(max(shore_dist_w * 0.42, special_shoal_w), 0.0, 1.0)
+				* shoal_domain_w * (1.0 - estuary_mouth_w * 0.78);
 		vec3 shoal_col = mix(color_coast_water, color_beach * vec3(0.78, 0.93, 1.02), 0.34);
 		col = mix(col, shoal_col, shoal_w * 0.22);
 		surface.roughness = mix(surface.roughness, 0.58, shoal_w * 0.18);
@@ -1419,14 +1434,16 @@ SurfaceParams apply_water_overlay_surface(
 	ShoreSamples shore_samp = sample_shore_neighborhood(uv, shore_frac);
 #endif
 	ShoreHaloResult shore_halo_r = compute_shore_halo(shore_samp, elev, 0.0, 1);
-	col = mix(col, shore_halo_r.halo_color, shore_halo_r.halo_weight);
+	float water_halo_w = shore_halo_r.halo_weight * (1.0 - estuary_mouth_w * 0.85);
+	col = mix(col, shore_halo_r.halo_color, water_halo_w);
 	surface.roughness = mix(surface.roughness, shore_halo_r.roughness_target,
-							clamp(shore_halo_r.halo_weight, 0.0, 1.0));
+							clamp(water_halo_w, 0.0, 1.0));
 	// [coast-smooth 2026-06-26] 海岸过渡带（水侧）：在贴陆的一圈把水色混向"水色与陆色的中间色"，与陆侧
 	// 对称收敛成一条柔和过渡带。粗细 = shore_w(贴陆接触度)×coast_smooth_width；开阔水/浅湖内部 shore_w=0
 	// 不染(不发灰)。颜色 = mix(color_coast_water, color_lowland, coast_shore_land_bias) → 水色+陆色混合。
 	if (coast_smooth_strength > 0.001) {
-		float band = smoothstep(0.0, 1.0, clamp(shore_halo_r.shore_w * coast_smooth_width, 0.0, 1.0));
+		float band = smoothstep(0.0, 1.0, clamp(shore_halo_r.shore_w * coast_smooth_width, 0.0, 1.0))
+				* (1.0 - estuary_mouth_w * 0.90);
 		vec3 shore_mix = mix(color_coast_water, color_lowland, coast_shore_land_bias);
 		col = mix(col, shore_mix, band * coast_smooth_strength);
 	}
@@ -1443,7 +1460,9 @@ SurfaceParams apply_water_overlay_surface(
 		float reef_foam_scale = clamp(
 			coast_type_w + ocean_type_w + reef_type_w * 0.72 + kelp_type_w * 0.50,
 			0.0, 1.0);
-		float foam_mask_raw = 1.0 - smoothstep(0.0, 0.045, coast_sdf);
+		float wind_mag = clamp(length(wind_v), 0.0, 1.4);
+		float foam_mask_raw = (1.0 - smoothstep(0.0, 0.045 * (1.0 + wind_mag * 0.18), coast_sdf))
+				* (1.0 - estuary_mouth_w * 0.92);
 		if (foam_mask_raw > 0.001) {
 			float local_noise = 0.5;
 			float sub_wave = 0.5;
@@ -1454,7 +1473,8 @@ SurfaceParams apply_water_overlay_surface(
 #else
 				int foam_oct = (water_detail_override >= 2 || visual_quality >= 2) ? 2 : 1;
 #endif
-				local_noise = water_fbm_cyl(wp, 0.10, vec2(world_time * 0.08, -world_time * 0.06), foam_oct);
+				local_noise = water_fbm_cyl(wp, 0.10,
+						vec2(world_time * 0.08, -world_time * 0.06) - wind_v * 0.25, foam_oct);
 			}
 			float main_phase = coast_sdf * 130.0 - world_time * 1.10 + local_noise * 1.20;
 			float main_wave = sin(main_phase) * 0.5 + 0.5;
@@ -1463,9 +1483,7 @@ SurfaceParams apply_water_overlay_surface(
 				sub_wave = sin(sub_phase) * 0.5 + 0.5;
 			}
 			float wave_stack = main_wave * 0.82 + sub_wave * 0.18;
-			float wind_mag = clamp(length(wind_v), 0.0, 1.4);
-			float wind_widen = 1.0 + wind_mag * 0.18;
-			float foam_mask = 1.0 - smoothstep(0.0, 0.045 * wind_widen, coast_sdf);
+			float foam_mask = foam_mask_raw * (1.0 + wind_mag * 0.28);
 			float foam = smoothstep(0.74, 0.98, wave_stack) * foam_mask * 0.16 * reef_foam_scale;
 			float crest = smoothstep(0.95, 1.0, main_wave) * foam_mask * 0.07 * reef_foam_scale;
 			float foam_w = clamp(foam + crest, 0.0, 0.24);
@@ -1708,9 +1726,16 @@ vec3 render_water_pipeline_raw(
 
 	LightingContext lc;
 	vec2 cloud_visibility;
+	vec2 wave_wind = wind_v;
+#if defined(PK_SURFACE_WIND_INCLUDED) && !defined(PK_WATER_FLAT_LOW)
+	if (pk_surface_wind_active() && water_waves_enabled && water_detail_override != 0 && ice_cover < 0.62) {
+		vec4 local = pk_surface_wind(wp);
+		wave_wind = local.xy * (0.56 + 0.28 * local.w + 0.16 * local.z);
+	}
+#endif
 	SurfaceParams surface = compute_water_base_surface(
 		biome, secondary_biome, edge_mix, elev, wp, uv, scals, lat_signed,
-		current_temp, ocean_current_v, wind_v, dyn_ice_frac, pixel_noise,
+		current_temp, ocean_current_v, wave_wind, dyn_ice_frac, pixel_noise,
 		sun_dir_px, pixel_night, ed, ice_cover, lc, cloud_visibility
 #ifdef PK_CELL_FIELD
 		, field, fcls0, fcls1, fcls2
@@ -1737,8 +1762,8 @@ vec3 render_water_pipeline_raw(
 			clamp(0.20 + (bloom - 0.5) * 0.14, 0.0, 0.34) * bloom_cover_w);
 	}
 	surface = apply_water_overlay_surface(
-		surface, biome, secondary_biome, edge_mix, elev, wp, uv, wind_v, shore_frac,
-		dyn_ice_frac
+		surface, biome, secondary_biome, edge_mix, elev, wp, uv, wave_wind, shore_frac,
+		dyn_ice_frac, scals.g
 #ifdef PK_CELL_FIELD
 		, field, fcls0, fcls1, fcls2
 #endif

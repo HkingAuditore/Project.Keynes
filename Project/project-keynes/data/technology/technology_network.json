@@ -1311,22 +1311,6 @@
 		},
 		{
 			"building_ids": [
-				"small_game_trapline"
-			],
-			"description": "小型陷阱线由2项已掌握知识自动形成，不消耗研究点。",
-			"display_name": "小型陷阱线",
-			"domain_id": "society",
-			"era_id": "stone",
-			"id": "app.small_game_trapline",
-			"industry_chain_id": "branch.pastoral_livestock",
-			"layout_order": 21.01,
-			"required_technology_ids": [
-				"tech.animal_tracking",
-				"tech.deadwood_collection"
-			]
-		},
-		{
-			"building_ids": [
 				"soap_plant"
 			],
 			"description": "制皂工坊由3项已掌握知识自动形成，不消耗研究点。",
@@ -3154,61 +3138,10 @@
 				"该科技是后续节点「畜牧驯养」的直接前置。"
 			],
 			"building_unlock_review": {
-				"policy": "single",
-				"rationale": "本科技直接开放一座代表性生产设施。"
+				"policy": "support_only",
+				"rationale": "本科技只提高狩猎系列建筑产出，不新增建筑解锁。"
 			},
 			"content_effects": [
-				{
-					"attribute": "production_access",
-					"binding_kind": 1.0,
-					"display_name": "毛皮",
-					"id": "fur",
-					"implementation": "GoodProfile.technology_tags",
-					"kind": "good",
-					"operation": "unlock",
-					"status": "existing_binding",
-					"subject": "good.fur",
-					"summary_visible": false,
-					"value": 1.0
-				},
-				{
-					"attribute": "production_access",
-					"binding_kind": 1.0,
-					"display_name": "肉类",
-					"id": "meat",
-					"implementation": "GoodProfile.technology_tags",
-					"kind": "good",
-					"operation": "unlock",
-					"status": "existing_binding",
-					"subject": "good.meat",
-					"summary_visible": false,
-					"value": 1.0
-				},
-				{
-					"attribute": "production_access",
-					"binding_kind": 1.0,
-					"display_name": "生皮",
-					"id": "raw_hide",
-					"implementation": "GoodProfile.technology_tags",
-					"kind": "good",
-					"operation": "unlock",
-					"status": "existing_binding",
-					"subject": "good.raw_hide",
-					"summary_visible": false,
-					"value": 1.0
-				},
-				{
-					"attribute": "construction_and_production_access",
-					"binding_kind": 2.0,
-					"display_name": "小型陷阱线",
-					"id": "small_game_trapline",
-					"implementation": "BuildingProfile.technology_tags",
-					"kind": "building",
-					"operation": "unlock",
-					"status": "existing_binding",
-					"subject": "building.small_game_trapline",
-					"value": 1.0
-				},
 				{
 					"attribute": "resource_discovery",
 					"binding_kind": 3.0,
@@ -3231,26 +3164,10 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "foraging",
-			"effect_summary": "解锁建筑：小型陷阱线；可利用资源：野生动物；「狩猎」系列建筑产出 +14%",
+			"effect_summary": "可利用资源：野生动物；「狩猎」系列建筑产出 +14%",
 			"era_entry_milestone_id": "",
 			"era_id": "stone",
 			"expected_bindings": [
-				{
-					"id": "fur",
-					"kind": 1.0
-				},
-				{
-					"id": "meat",
-					"kind": 1.0
-				},
-				{
-					"id": "raw_hide",
-					"kind": 1.0
-				},
-				{
-					"id": "small_game_trapline",
-					"kind": 2.0
-				},
 				{
 					"id": "wild_game",
 					"kind": 3.0
@@ -3319,13 +3236,8 @@
 				"route.ecology.game"
 			],
 			"starter_capability_tags": [],
-			"support_buildings": [
-				{
-					"id": "small_game_trapline",
-					"name": "小型陷阱线"
-				}
-			],
-			"terminal_reason": "动物追踪是草原、马匹与畜牧业在当前目录中的应用端点，其终点效果由wild_game、method_stone_age_hunting_camp_r4、small_game_trapline消费",
+			"support_buildings": [],
+			"terminal_reason": "动物追踪提高狩猎系列建筑产出，并作为畜牧驯养等后续畜牧知识的前置",
 			"topology_review": {
 				"expected_hard_family_ids": [
 					"branch.pastoral_livestock"

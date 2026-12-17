@@ -96,6 +96,50 @@ func _bake_checks(ext: Object) -> void:
 		"route_offsets": PackedInt32Array([0, 5]), "route_cells": PackedInt32Array([0]),
 		"edge_modes": PackedByteArray([0])}, 8, 22.0)
 	expect("invalid path buffers fail closed", not bool(invalid.get("ok", true)))
+	_road_bake_checks(ext)
+
+
+func _road_bake_checks(ext: Object) -> void:
+	# 0 → 1 按路网反向走，1 → 2 正向过桥，2 → 3 切水路。
+	var geometry := {"edge_cells": PackedInt32Array([1, 2, 1, 0]),
+		"road_cell_offsets": PackedInt32Array([0, 1, 3, 4, 4]),
+		"road_cell_edges": PackedInt32Array([1, 0, 1, 0]), "edge_offsets": PackedInt32Array([0, 4, 7]),
+		"edge_points": PackedVector2Array([Vector2(39, 3), Vector2(48, 9), Vector2(64, 9),
+			Vector2(76, 1), Vector2(39, 3), Vector2(14, 6), Vector2(1, 2)])}
+	var paths := {"route_offsets": PackedInt32Array([0, 4]), "route_cells": PackedInt32Array([0, 1, 2, 3]),
+		"edge_modes": PackedByteArray([0, 0, 1, 0]), "road_geometry": geometry}
+	var baked: Dictionary = ext.bake_trade_visual_paths(paths, 8, 22.0)
+	var data: PackedFloat32Array = baked.path_bytes.to_float32_array()
+	expect("land follows both orientations, bridge abutments and town plazas",
+		baked.point_counts[0] == 8 and Vector2(data[0], data[1]) == Vector2(1, 2)
+		and Vector2(data[8], data[9]) == Vector2(14, 6) and Vector2(data[12], data[13]) == Vector2(39, 3)
+		and Vector2(data[16], data[17]) == Vector2(48, 9) and Vector2(data[20], data[21]) == Vector2(64, 9))
+	var payload := PackedInt32Array()
+	for i in baked.point_counts[0]:
+		payload.append(int(data[i * 4 + 3]))
+	expect("every road subsegment checks both visibility cells and preserves the water transfer",
+		payload == PackedInt32Array([0, 4, 0, 4, 8, 4, 9, 12])
+		and is_equal_approx(data[28], sqrt(3.0) * 22.0 * 3.0))
+	paths.edge_modes = PackedByteArray([1, 1, 1, 0])
+	baked = ext.bake_trade_visual_paths(paths, 8, 22.0)
+	expect("shipping ignores overlapping land geometry", baked.point_counts[0] == 4
+		and is_equal_approx(baked.path_lengths[0], 3 * sqrt(3.0) * 22.0))
+	var long_cells := PackedInt32Array()
+	var long_modes := PackedByteArray()
+	for i in 801:
+		long_cells.append(i % 2)
+		long_modes.append(0)
+	paths.route_offsets = PackedInt32Array([0, 801])
+	paths.route_cells = long_cells
+	paths.edge_modes = long_modes
+	baked = ext.bake_trade_visual_paths(paths, 8, 22.0)
+	expect("oversized road samples preserve the last plaza and fixed texture capacity",
+		baked.point_counts[0] == 1023 and baked.path_bytes.size() == 524288
+		and is_equal_approx(baked.path_bytes.decode_float(1022 * 16), 1.0))
+	geometry.road_cell_edges = PackedInt32Array([999999, 999999, 999999, 999999])
+	baked = ext.bake_trade_visual_paths(paths, 8, 22.0)
+	expect("invalid optional road index never dereferences missing geometry",
+		baked.ok and baked.point_counts[0] == 801)
 
 func _hash_ab() -> void:
 	var on := Fixture.make(4, false, true, true)

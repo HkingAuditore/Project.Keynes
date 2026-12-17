@@ -5,6 +5,9 @@ extends Node2D
 ## Consumes NativeRoadNetworkCache (C++ terrain-following Ribbon Mesh + shortest-span
 ## reused river bridges) and mirrors BuildingVisualLayer's fog/lighting/wrap contract.
 
+signal geometry_changed
+var changed_road_cells := PackedInt32Array()
+
 const BuildingVisualTopology = preload("res://scripts/rendering/building_visual_topology.gd")
 const RIBBON_SHADER: Shader = preload("res://shaders/road_network_ribbon.gdshader")
 const BRIDGE_SHADER: Shader = preload("res://shaders/road_network_bridge.gdshader")
@@ -12,6 +15,7 @@ const BRIDGE_SHADER: Shader = preload("res://shaders/road_network_bridge.gdshade
 const Z_BAND_ROAD := 1
 const Z_BAND_BRIDGE := 1
 const MAX_BRIDGES := 4096
+const REBUILD_MIN_INTERVAL_SEC := 0.30
 
 var _cache: Variant = null
 var _native_missing_logged := false
@@ -24,16 +28,32 @@ var _camera_zoom := 1.0
 
 var _ribbon_mat: ShaderMaterial = null
 var _bridge_mat: ShaderMaterial = null
-var _ribbon_nodes: Array[MeshInstance2D] = []
+var _wrap_roots: Array[Node2D] = []
+var _chunk_nodes: Array[Dictionary] = [{}, {}, {}] # per-wrap-copy: chunk_key(int) -> MeshInstance2D
+var _chunk_chains: Dictionary = {}
+var _geometry: Dictionary = {}
+var _bridge_data := PackedFloat32Array()
 var _bridge_nodes: Array[MultiMeshInstance2D] = []
 var _bridge_quad: QuadMesh = null
 var _last_trade_day := -999999
+var _rebuild_pending := false
+var _rebuild_cooldown := 0.0
+var _has_built_once := false
 
 
 func _ready() -> void:
 	z_index = 0
 	_ensure_materials()
 	_ensure_nodes()
+
+
+func _process(delta: float) -> void:
+	if _rebuild_cooldown > 0.0:
+		_rebuild_cooldown = maxf(0.0, _rebuild_cooldown - delta)
+	if _rebuild_pending and _rebuild_cooldown <= 0.0:
+		_rebuild_pending = false
+		_rebuild_cooldown = REBUILD_MIN_INTERVAL_SEC
+		_flush_rebuild()
 
 
 func _ensure_materials() -> void:
@@ -46,45 +66,68 @@ func _ensure_materials() -> void:
 
 
 func _ensure_nodes() -> void:
-	if not _ribbon_nodes.is_empty():
+	if not _wrap_roots.is_empty():
 		return
 	# 3 copies (-wrap, 0, +wrap) for seamless cylindrical world wrapping, matching BuildingVisualLayer
 	for i in 3:
-		var mi := MeshInstance2D.new()
-		mi.name = "RoadRibbon_%d" % i
-		mi.z_index = Z_BAND_ROAD
-		mi.material = _ribbon_mat
-		mi.visible = (i == 1)
-		add_child(mi)
-		_ribbon_nodes.append(mi)
+		var root := Node2D.new()
+		root.name = "RoadChunkWrap_%d" % i
+		root.z_index = Z_BAND_ROAD
+		root.visible = (i == 1)
+		add_child(root)
+		_wrap_roots.append(root)
 
 	_bridge_quad = QuadMesh.new()
 	_bridge_quad.size = Vector2(2.0, 2.0)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_2D
+	mm.use_custom_data = true
+	mm.mesh = _bridge_quad
 	for i in 3:
 		var mmi := MultiMeshInstance2D.new()
 		mmi.name = "RoadBridges_%d" % i
 		mmi.z_index = Z_BAND_BRIDGE
 		mmi.material = _bridge_mat
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_2D
-		mm.use_custom_data = true
-		mm.mesh = _bridge_quad
-		mm.instance_count = 0
 		mmi.multimesh = mm
 		mmi.visible = (i == 1)
 		add_child(mmi)
 		_bridge_nodes.append(mmi)
 
 
+func _clear_chunk_meshes() -> void:
+	_chunk_chains.clear()
+	_bridge_data.clear()
+	_bridge_nodes[0].multimesh.instance_count = 0
+	for i in 3:
+		var map_dict: Dictionary = _chunk_nodes[i]
+		for mi in map_dict.values():
+			if is_instance_valid(mi):
+				mi.queue_free()
+		map_dict.clear()
+
+
+func road_geometry() -> Dictionary:
+	return _geometry
+
+
 func configure(map: MapData, world: WorldData, hex_size: float,
 		intel: BuildingVisualIntelCache) -> Dictionary:
 	_ensure_materials()
 	_ensure_nodes()
+	_clear_chunk_meshes()
+	if not _geometry.is_empty():
+		changed_road_cells = _geometry.get("edge_cells", PackedInt32Array())
+		_geometry = {}
+		geometry_changed.emit()
+	changed_road_cells = PackedInt32Array()
 	_map = map
 	_world = world
 	_hex_size = maxf(hex_size, 1.0)
 	_wrap_period_x = world.wrap_period_x if world != null else 0.0
 	_last_trade_day = -999999
+	_rebuild_pending = false
+	_rebuild_cooldown = 0.0
+	_has_built_once = false
 	_configured = false
 
 	if _cache == null:
@@ -137,6 +180,8 @@ func configure(map: MapData, world: WorldData, hex_size: float,
 		"ford_exclusion_radius": 2,
 		"river_penalty": 9.0,
 		"road_discount": 0.42,
+		"chunked_output": true,
+		"chunk_world_size": _hex_size * 18.0,
 	}
 	BuildingVisualTopology.append_world_terrain_config(cfg, _world)
 	var res: Dictionary = _cache.configure(cfg)
@@ -146,11 +191,11 @@ func configure(map: MapData, world: WorldData, hex_size: float,
 	_configured = true
 	_sync_wrap_positions()
 	_sync_world_bounds()
-	_ribbon_mat.set_shader_parameter("hex_size", _hex_size)
-	_ribbon_mat.set_shader_parameter("cell_count", float(n))
-	_bridge_mat.set_shader_parameter("cell_count", float(n))
-	_ribbon_mat.set_shader_parameter("camera_zoom", _camera_zoom)
-	_bridge_mat.set_shader_parameter("camera_zoom", _camera_zoom)
+	for mat in [_ribbon_mat, _bridge_mat]:
+		mat.set_shader_parameter("hex_size", _hex_size)
+		mat.set_shader_parameter("road_columns", _map.width)
+		mat.set_shader_parameter("cell_count", float(n))
+		mat.set_shader_parameter("camera_zoom", _camera_zoom)
 
 	if intel != null:
 		var all_cells := PackedInt32Array()
@@ -183,8 +228,10 @@ func update_intel(intel: BuildingVisualIntelCache, changed_cells: PackedInt32Arr
 			var t := int(row.settlement_tier)
 			tiers[i] = 1 if t == BuildingVisualIntelCache.UNKNOWN else clampi(t, 1, 7)
 			eras[i] = clampi(int(row.observed_era_index), 0, 10)
-	_cache.update_settlements(changed_cells, tiers, eras, anchors)
-	_flush_rebuild()
+	var ures: Dictionary = _cache.update_settlements(changed_cells, tiers, eras, anchors)
+	if int(ures.get("changed", 0)) <= 0 and _has_built_once:
+		return
+	_request_rebuild()
 
 
 func update_trade_snapshot(snapshot: Dictionary, current_day: int = -1) -> void:
@@ -200,7 +247,19 @@ func update_trade_snapshot(snapshot: Dictionary, current_day: int = -1) -> void:
 		return
 	_last_trade_day = current_day
 	_cache.update_trade_flows(offsets, cells, modes)
-	_flush_rebuild()
+	_request_rebuild()
+
+
+func _request_rebuild() -> void:
+	# Flush immediately on first build or in headless/off-tree unit tests;
+	# debounce inside the live scene tree to coalesce rapid intel bursts.
+	if not _has_built_once or not is_inside_tree():
+		_has_built_once = true
+		_rebuild_pending = false
+		_rebuild_cooldown = REBUILD_MIN_INTERVAL_SEC
+		_flush_rebuild()
+		return
+	_rebuild_pending = true
 
 
 func _flush_rebuild() -> void:
@@ -209,45 +268,91 @@ func _flush_rebuild() -> void:
 	var res: Dictionary = _cache.rebuild_if_dirty()
 	if not bool(res.get("ok", false)) or not bool(res.get("changed", false)):
 		return
+	# Era changes can repaint the same mesh without moving any road.
+	var geometry: Dictionary = res.get("geometry", {})
+	if _geometry != geometry:
+		var has_edges: bool = not geometry.get("edge_cells", PackedInt32Array()).is_empty()
+		var notify := has_edges or not _geometry.is_empty()
+		_geometry = geometry
+		if notify:
+			changed_road_cells = res.get("changed_road_cells", PackedInt32Array())
+			geometry_changed.emit()
+	if _wrap_roots.is_empty():
+		return
 
-	var verts: PackedVector2Array = res.get("vertices", PackedVector2Array())
-	var uvs: PackedVector2Array = res.get("uvs", PackedVector2Array())
-	var uv2s: PackedVector2Array = res.get("uv2s", PackedVector2Array())
-	var cols: PackedColorArray = res.get("colors", PackedColorArray())
-	var idx: PackedInt32Array = res.get("indices", PackedInt32Array())
+	var seen_keys := {}
+	if res.has("chunks"):
+		var chunks: Array = res.get("chunks", [])
+		for cd_var in chunks:
+			var cd: Dictionary = cd_var
+			var key := int(cd.get("key", 0))
+			_apply_chunk_mesh(key, cd, seen_keys)
+	else:
+		_apply_chunk_mesh(0, res, seen_keys)
 
-	var mesh: ArrayMesh = null
-	if not verts.is_empty() and not idx.is_empty():
-		mesh = ArrayMesh.new()
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = verts
-		arrays[Mesh.ARRAY_TEX_UV] = uvs
-		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
-		arrays[Mesh.ARRAY_COLOR] = cols
-		arrays[Mesh.ARRAY_INDEX] = idx
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	for mi in _ribbon_nodes:
-		mi.mesh = mesh
+	# Hide any stale chunk nodes no longer present
+	for i in 3:
+		var map_dict: Dictionary = _chunk_nodes[i]
+		for k in map_dict.keys():
+			if not seen_keys.has(k):
+				_chunk_chains.erase(k)
+				var mi: MeshInstance2D = map_dict[k]
+				if is_instance_valid(mi):
+					mi.mesh = null
+					mi.visible = false
 
 	var bridge_data: PackedFloat32Array = res.get("bridges", PackedFloat32Array())
+	if bridge_data == _bridge_data:
+		return
+	_bridge_data = bridge_data
 	var bcount := mini(bridge_data.size() / 8, MAX_BRIDGES)
-	for mmi in _bridge_nodes:
-		var mm := mmi.multimesh
-		mm.instance_count = bcount
-		for b in bcount:
-			var o := b * 8
-			var bx := bridge_data[o]
-			var by := bridge_data[o + 1]
-			var ux := bridge_data[o + 2]
-			var uy := bridge_data[o + 3]
-			var hl := bridge_data[o + 4]
-			var hw := bridge_data[o + 5]
-			var era_norm := bridge_data[o + 6]
-			var cell_norm := bridge_data[o + 7]
-			var xform := Transform2D(Vector2(ux * hl, uy * hl), Vector2(-uy * hw, ux * hw), Vector2(bx, by))
-			mm.set_instance_transform_2d(b, xform)
-			mm.set_instance_custom_data(b, Color(era_norm, cell_norm, 0.0, 0.0))
+	var mm := _bridge_nodes[0].multimesh
+	mm.instance_count = bcount
+	for b in bcount:
+		var o := b * 8
+		var origin := Vector2(bridge_data[o], bridge_data[o + 1])
+		var axis := Vector2(bridge_data[o + 2], bridge_data[o + 3])
+		var side := Vector2(-axis.y, axis.x)
+		var xform := Transform2D(axis * bridge_data[o + 4], side * bridge_data[o + 5], origin)
+		mm.set_instance_transform_2d(b, xform)
+		mm.set_instance_custom_data(b, Color(bridge_data[o + 6], bridge_data[o + 7], 0.0, 0.0))
+	mm.emit_changed()
+
+
+func _apply_chunk_mesh(key: int, data: Dictionary, seen_keys: Dictionary) -> void:
+	var verts: PackedVector2Array = data.get("vertices", PackedVector2Array())
+	var uvs: PackedVector2Array = data.get("uvs", PackedVector2Array())
+	var uv2s: PackedVector2Array = data.get("uv2s", PackedVector2Array())
+	var cols: PackedColorArray = data.get("colors", PackedColorArray())
+	var idx: PackedInt32Array = data.get("indices", PackedInt32Array())
+	if verts.is_empty() or idx.is_empty():
+		return
+	seen_keys[key] = true
+	var chains: PackedInt32Array = data.get("chains", PackedInt32Array())
+	if not chains.is_empty() and _chunk_chains.get(key, PackedInt32Array()) == chains:
+		return
+	_chunk_chains[key] = chains
+
+	var mesh := ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	for i in 3:
+		var map_dict: Dictionary = _chunk_nodes[i]
+		var mi: MeshInstance2D = map_dict.get(key, null)
+		if mi == null or not is_instance_valid(mi):
+			mi = MeshInstance2D.new()
+			mi.material = _ribbon_mat
+			_wrap_roots[i].add_child(mi)
+			map_dict[key] = mi
+		mi.mesh = mesh
+		mi.visible = true
 
 
 func _sync_wrap_positions() -> void:
@@ -255,9 +360,9 @@ func _sync_wrap_positions() -> void:
 	for i in 3:
 		var offset_x := (float(i - 1) * _wrap_period_x) if has_wrap else 0.0
 		var show_copy := (i == 1) or has_wrap
-		if i < _ribbon_nodes.size():
-			_ribbon_nodes[i].position = Vector2(offset_x, 0.0)
-			_ribbon_nodes[i].visible = show_copy
+		if i < _wrap_roots.size():
+			_wrap_roots[i].position = Vector2(offset_x, 0.0)
+			_wrap_roots[i].visible = show_copy
 		if i < _bridge_nodes.size():
 			_bridge_nodes[i].position = Vector2(offset_x, 0.0)
 			_bridge_nodes[i].visible = show_copy

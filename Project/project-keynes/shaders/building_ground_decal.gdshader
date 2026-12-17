@@ -74,6 +74,7 @@ uniform float gi_normal_floor = 0.85;
 #define PK_WORLD_LIGHTING_FIELD
 #endif
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 vec2 wrap_map_uv(vec2 uv) { return visual_static_wrap_uv(uv); }
 #include "res://shaders/include/terrain_horizon.gdshaderinc"
 #include "res://shaders/include/building_form.gdshaderinc"
@@ -228,6 +229,7 @@ void fragment() {
 	vec3 c = vec3(0.4);
 	float a = 0.0;
 	float snow_hold = 1.0;
+	float wave_mask = 0.0;
 	vec3 emit = vec3(0.0);
 	vec2 q = p + seed * 53.0;
 #ifdef PK_WEB_BUILDING_MIN
@@ -354,11 +356,15 @@ void fragment() {
 		a = edge_fade(d, 0.32, px) * 0.92;
 		float rows;
 		c = field_color(p, v_param.x, v_season, px, rows);
+		float hedge = 0.0;
 		if (v_param.y > 0.5) {
-			float hedge = 1.0 - smoothstep(0.0, 0.10 + px, -d);
+			hedge = 1.0 - smoothstep(0.0, 0.10 + px, -d);
 			float bush = 0.6 + 0.4 * bf_vnoise(q * 6.0);
 			c = mix(c, vec3(0.20, 0.27, 0.14) * bush, hedge * 0.85);
 		}
+		float field_live = smoothstep(0.05, 0.95, v_season)
+			* (1.0 - smoothstep(2.55, 3.0, v_season));
+		wave_mask = field_live * 0.92 * (1.0 - hedge);
 	} else if (kind == BG_PIT) {
 		float r = length(p / v_half);
 		float d = (r - 1.0) * min(v_half.x, v_half.y) + (bf_vnoise(q * 1.5) - 0.5) * 0.25;
@@ -403,6 +409,9 @@ void fragment() {
 		bund = max(bund, 1.0 - smoothstep(0.0, 0.07 + px, -d));
 		c = mix(c, vec3(0.40, 0.36, 0.26), bund * 0.75);
 		c *= 0.92 + 0.14 * bf_fbm(q * 2.2);
+		float paddy_live = smoothstep(0.42, 0.95, s)
+			* (1.0 - smoothstep(2.70, 3.0, s));
+		wave_mask = paddy_live * (1.0 - bund) * 0.95;
 		snow_hold = 0.6;
 	} else if (kind == BG_ORCHARD) {
 		float d = bf_box(p, v_half - vec2(0.05)) + (bf_vnoise(q * 1.1) - 0.5) * 0.15;
@@ -413,6 +422,7 @@ void fragment() {
 			float swath = 0.5 + 0.5 * sin(p.y * 6.2831853 * 1.6 + bf_vnoise(q) * 2.0);
 			c = mix(grass, vec3(0.62, 0.58, 0.34), smoothstep(0.55, 0.9, swath) * bf_detail(1.6, px)
 				* step(1.0, v_season));
+			wave_mask = 0.72;
 		} else {
 			// Tree rows: dark canopy dots on a grass floor.
 			vec2 g = p * vec2(1.6, 1.8) + v_param.x * 7.0;
@@ -421,7 +431,9 @@ void fragment() {
 			vec3 canopy = v_season >= 2.0 && v_season < 3.0 ? vec3(0.50, 0.42, 0.20)
 				: vec3(0.20, 0.32, 0.15);
 			canopy *= 0.85 + 0.3 * bf_hash12(floor(g) + seed * 9.0);
-			c = mix(grass, canopy, tree * mix(0.6, 1.0, bf_detail(1.8, px)));
+			float tree_mix = tree * mix(0.6, 1.0, bf_detail(1.8, px));
+			c = mix(grass, canopy, tree_mix);
+			wave_mask = 0.72 * (1.0 - tree_mix * 0.85);
 		}
 	} else if (kind == BG_PASTURE) {
 		float d = bf_box(p, v_half - vec2(0.05)) + (bf_vnoise(q * 0.9) - 0.5) * 0.25;
@@ -436,6 +448,7 @@ void fragment() {
 			float fence = 1.0 - smoothstep(0.0, 0.05 + px, -d);
 			c = mix(c, vec3(0.36, 0.30, 0.22), fence * 0.8);
 		}
+		wave_mask = 0.86;
 	} else if (kind == BG_GARDEN) {
 		// Private garden: lawn, clipped beds and, for the rich, a pool.
 		float d = bf_box(p, v_half - vec2(0.05));
@@ -557,6 +570,21 @@ void fragment() {
 	// 逐像素地面位置：只有跨过一条山脊的铺装才会在内部出现明暗过渡。
 	vec2 uy = vec2(-v_ux.y, v_ux.x);
 	vec2 map_uv = v_map_uv + (v_ux * p.x + uy * p.y) / max(world_size, vec2(0.0001));
+	float wave_snow = live ? clamp(dyn.b * 1.2, 0.0, 1.0) * snow_hold * 0.9 : 0.0;
+	float live_wave_mask = wave_mask * (1.0 - smoothstep(0.12, 0.72, wave_snow));
+	if (pk_surface_wind_active() && live_wave_mask > 0.001) {
+		vec2 world_pos = world_origin + map_uv * max(world_size, vec2(0.0001));
+		vec4 shared = pk_surface_wind(world_pos);
+		float activity = pk_surface_wind_activity(shared);
+		float speed = length(shared.xy);
+		vec2 wind_dir = shared.xy / max(speed, 0.0001);
+		float phase = dot(world_pos, wind_dir) * 0.14
+			- surface_wind_time * (0.62 + shared.z * 0.78);
+		float wave_lod = 1.0 - smoothstep(0.85, 1.65, 0.20 * px);
+		float crest = cos(phase + shared.z * 1.7) * 0.5 + 0.5;
+		float sweep = smoothstep(0.24, 0.86, crest) - 0.34;
+		c *= 1.0 + activity * live_wave_mask * wave_lod * sweep * 0.12;
+	}
 #ifndef PK_WEB_BUILDING_MIN
 	// BG_PARCEL 已在 C++ 端严格位于干地建筑下方，跳过逐像素水深/河道双纹理采样。
 	if (kind != BG_QUAY && kind != BG_PARCEL && (water_depth_tex_bound || terrain_height_tex_bound)) {

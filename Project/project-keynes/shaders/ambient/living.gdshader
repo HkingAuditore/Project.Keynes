@@ -15,6 +15,7 @@ uniform float wrap_origin_x = 0.0;
 uniform vec3 fallback_light = vec3(1.0);
 #define PK_WORLD_LIGHTING_FIELD
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 
 // Atlas artwork points east. Rotate the dorsal view along the orbit tangent.
 vec2 orient(vec2 p, vec2 tangent) {
@@ -38,6 +39,12 @@ void vertex() {
 		bool stack = kind == 8;
 		float age = fract(clock * (0.19 + seed * 0.05) + seed + member * 0.25);
 		vec2 drift = wind * (0.13 + age * 0.22) + vec2(0.030 * sin(clock * 1.7 + phase + age * 5.0), -0.13);
+		if (pk_surface_wind_active()) {
+			vec4 shared = pk_surface_wind(center);
+			float activity = pk_surface_wind_activity(shared);
+			float sway = 0.030 * activity * sin(surface_wind_time * 1.7 + phase + age * 5.0);
+			drift = shared.xy * (0.16 + age * 0.26) + vec2(sway, -0.13);
+		}
 		p = p * (0.073 + age * 0.22) + age * drift;
 		alpha = smoothstep(0.0, 0.15, age) * (1.0 - age) * (stack ? 0.75 : 0.64);
 		tint = stack ? vec3(0.45, 0.42, 0.39) : vec3(1.0, 0.96, 0.89);

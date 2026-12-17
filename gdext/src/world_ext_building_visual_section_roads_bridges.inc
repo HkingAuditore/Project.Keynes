@@ -145,12 +145,14 @@ void emit_roads_and_bridges(int32_t cell, double cx, double cy, double home_x, d
 
     for (size_t k = 0; k < arms.size(); ++k) {
         const StreetArm &arm = arms[k];
-        if (arm.reach <= 0.0) continue;
+        // Network streets and their bridges are already drawn by the ribbon layer.
+        if (st.band == kStoneAge || arm.frontage != nullptr || arm.reach <= 0.0) continue;
         // Keep local settlement streets bounded to the actual built frontage footprint
-        // plus a short town-edge stub; cross-hex highways are rendered by RoadNetworkLayer.
+        // plus a short town-edge stub. Neighbor-mask fallback arms instead reach the
+        // hex edge so their decals meet the published network when it appears.
         const double length = std::min(arm.target_len, arm.reach + 0.45 * unit);
         if (length <= plaza_r) continue;
-        const bool exit = false;
+        const bool exit = arm.is_exit;
         const double ex = cx + arm.ux * length;
         const double ey = cy + arm.uy * length;
         const double hw = road_hw;

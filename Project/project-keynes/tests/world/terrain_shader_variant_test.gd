@@ -103,6 +103,12 @@ func _init() -> void:
 		"land base surface keeps material detail out of macro_normal")
 	_expect(land_source.contains("sp.material_normal = material_normal"),
 		"land base surface keeps runtime shading normal out of albedo classification")
+	_expect(land_source.contains("fwidth(bedding)")
+		and land_source.contains("shading_normal = normalize(vec3(shading_normal.xy * facet, shading_normal.z))")
+		and land_source.contains("roughness = clamp(roughness + ledges"),
+		"rock strata bends lighting and roughness inside the existing steep-slope material path")
+	_expect(land_source.find("fwidth(bedding)") > land_source.find("if (slope_rock_w <= 0.001)"),
+		"rock bedding derivatives run only after the steep-slope early out")
 	_expect(land_source.contains("float facing = dot(Nh, Ln) * tod_terrain_relief_slope_gain")
 		and not land_source.contains("slope_face = Nh / slope"),
 		"tod relief scales with slope instead of a normalized binary aspect")

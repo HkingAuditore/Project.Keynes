@@ -157,6 +157,7 @@ uniform float tod_exposure = 1.0;
 #define PK_WORLD_LIGHTING_FIELD
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
 #include "res://shaders/include/fog_memory.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 vec2 wrap_map_uv(vec2 uv) { return visual_static_wrap_uv(uv); }
 #include "res://shaders/include/terrain_horizon.gdshaderinc"
 #if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
@@ -519,14 +520,30 @@ void fragment() {
 		}
 #endif
 
-		// Gentle wind sway, phase-shifted across the meadow.
-		// [cover-ground-fit 2026-11-18] 相位频率提高：0.7 / 0.45 hex → 0.26 / 0.17 hex。
-		// 原来一个波长覆盖 0.7 格，整片区域近似同相，UV 平移读作"纹样在爬"而不是
-		// "草在摇"。频率提高后每 0.2 格独立摆动，才像细碎草浪。
+		// Shared local wind drives both a bounded UV sway and a world-space wave crest.
+		// The legacy phase stays as the fallback where the global sampler is gated out.
 		vec2 w = normalize(wind_dir + vec2(0.0001));
 		float gust = sin(world_time * 1.15 + dot(wp, w) / (hex_size * 0.26))
 			+ 0.4 * sin(world_time * 2.3 + dot(wp, vec2(-w.y, w.x)) / (hex_size * 0.17));
 		vec2 sway = w * gust * 0.0055 * (0.5 + wind_strength + weather_wind_boost * 0.6);
+		float shared_activity = 0.0;
+		float shared_crest = 0.0;
+		if (pk_surface_wind_active()) {
+			vec4 shared = pk_surface_wind(wp);
+			shared_activity = pk_surface_wind_activity(shared);
+			float speed = length(shared.xy);
+			vec2 shared_dir = shared.xy / max(speed, 0.0001);
+			float phase = dot(wp, shared_dir) * 0.14
+				- surface_wind_time * (0.62 + shared.z * 0.78);
+			float phase_per_pixel = 0.14 * max(length(dx), length(dy)) * tile;
+			float wave_lod = 1.0 - smoothstep(0.85, 1.65, phase_per_pixel);
+			float crest = cos(phase + shared.z * 1.7) * 0.5 + 0.5;
+			shared_crest = (smoothstep(0.24, 0.86, crest) - 0.34) * wave_lod;
+			float pressure = mix(shared.z, shared.w, 0.28);
+			float flutter = sin(phase * 2.0 + shared.w * 3.1);
+			sway = shared.xy * shared_activity * wave_lod
+				* (0.0012 + 0.0018 * pressure + 0.0006 * flutter);
+		}
 
 		float clump = gc_noise(wp, clump_scale_hex * hex_size, 5.0) * 0.7
 			+ gc_noise(wp, clump_scale_hex * hex_size * 0.37, 6.0) * 0.3;
@@ -639,6 +656,7 @@ void fragment() {
 		float cool_l = dot(plant, vec3(0.299, 0.587, 0.114));
 		plant = mix(plant, vec3(cool_l) * vec3(0.96, 1.0, 1.06), cool * climate_response * 0.30);
 		plant = mix(plant, vec3(0.56, 0.47, 0.29) * (0.7 + 0.6 * dot(plant, vec3(0.333))), dry * climate_response * 0.45);
+		plant *= 1.0 + shared_activity * shared_crest * 0.11;
 		plant = mix(plant, vec3(0.84, 0.88, 0.92), snow * 0.45);
 		// [cover-ground-fit 2026-11-18] 地表色继承。群落原本只有一套固定的
 		// cover_saturation/gain/grade 全局调色，与它脚下是什么地无关 —— 这是

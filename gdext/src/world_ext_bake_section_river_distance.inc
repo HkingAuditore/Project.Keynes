@@ -62,6 +62,15 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
 
     auto t0 = std::chrono::high_resolution_clock::now();
 
+    // 仅地表瓦片需要河道相位。OUT 在最终归一化前复用作最近河缘的有符号距离，
+    // 让河心的重叠笔触也按距离选段，而不影响几何 SDF 的种子和传播。
+    PackedByteArray river_surface;
+    if (bool(knobs.get("emit_river_surface", false))) {
+        if (river_surface.resize(int64_t(n) * 2) != OK) return fail("river surface allocation failed");
+        river_surface.fill(0);
+    }
+    uint8_t * const surface = river_surface.is_empty() ? nullptr : river_surface.ptrw();
+
     // warp 噪声：复刻 map_baker.gd::_init_noise 的 _warp_noise_lo / _warp_noise_hi。
     Ref<FastNoiseLite> warp_lo;  warp_lo.instantiate();
     Ref<FastNoiseLite> warp_hi;  warp_hi.instantiate();
@@ -133,7 +142,7 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
 
     // 单段 run（≥2 原始点）：CR 致密化 + warp + 变宽 stamp。中间 buffer 全留 C++。
     // rt：每个 coarse 点的"端点半径乘子"(1=满宽，<1=向尖点淡出)，随 CR 一并致密化、逐像素缩放半径。
-    std::vector<float> dpx, dpy, dwd, dtp;  // dense warped points + widths + taper（run-local，复用）
+    std::vector<float> dpx, dpy, dwd, dtp, turns;  // dense warped points + widths + taper（run-local，复用）
     auto stamp_run = [&](const std::vector<float> &rx, const std::vector<float> &ry,
                          const std::vector<float> &rw, const std::vector<float> &rt) {
         const int m = int(rx.size());
@@ -172,6 +181,29 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
         dtp.push_back(rt[m - 1]);
         // ── 变宽 polyline stamp（镜像 _stamp_polyline_variable）──
         const int dn = int(dpx.size());
+        float arc = 0.0f;
+        const float radians_per_unit = float(2.0 * M_PI) / std::max(1e-4f, 1.6f * hex_size);
+        if (surface != nullptr) {
+            // 在曲线顶点上以约半格的弦估计转角，段内插值，避免每段交界出一阶沙洲。
+            const int reach = std::max(1, cr_step / 3);
+            turns.assign(size_t(dn), 0.0f);
+            for (int i = 1; i + 1 < dn; ++i) {
+                const int before = std::max(0, i - reach);
+                const int after = std::min(dn - 1, i + reach);
+                const float ax = dpx[i] - dpx[before];
+                const float ay = dpy[i] - dpy[before];
+                const float bx = dpx[after] - dpx[i];
+                const float by = dpy[after] - dpy[i];
+                const float scale = std::sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+                turns[i] = std::clamp((ax * by - ay * bx) / std::max(scale, 1e-6f) * 1.5f, -1.0f, 1.0f);
+            }
+            float previous = turns[0];
+            for (int i = 1; i + 1 < dn; ++i) {
+                const float current = turns[i];
+                turns[i] = current * 0.5f + (previous + turns[i + 1]) * 0.25f;
+                previous = current;
+            }
+        }
         for (int i = 0; i < dn - 1; ++i) {
             const double w0 = double(dwd[i]);
             const double w1 = double(dwd[i + 1]);
@@ -179,7 +211,11 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
             // [river-hierarchy 2026-07-31] 与 map_baker._stamp_polyline_variable 同步：
             // 0.40+pow(w,1.4)*3.7 → 0.18+pow(w,1.85)*5.2，拉开干支流宽度差。
             const double seg_radius_px = base_radius_px * (0.18 + std::pow(wmax, 1.85) * 5.2);
-            const int pad = int(std::ceil(seg_radius_px)) + 1;
+            const int geometry_pad = int(std::ceil(seg_radius_px)) + 1;
+            // 可见湿岸比几何种子更宽。相位须覆盖整个 SDF 带及一圈双线性滤波足迹，
+            // 否则笔触矩形边上的相位插值到 0，会穿过有效半径产生细亮线。
+            const int extra = surface != nullptr ? int(std::ceil(sdf_max_dist_px)) : 0;
+            const int pad = geometry_pad + extra;
             const float p0x = (dpx[i] - origin_x) * inv_world_x;
             const float p0y = (dpy[i] - origin_y) * inv_world_y;
             const float p1x = (dpx[i + 1] - origin_x) * inv_world_x;
@@ -188,11 +224,24 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
             int max_x = int(std::ceil(double(p0x > p1x ? p0x : p1x))) + pad;
             int min_y = int(std::floor(double(p0y < p1y ? p0y : p1y))) - pad;
             int max_y = int(std::ceil(double(p0y > p1y ? p0y : p1y))) + pad;
+            const int geom_x0 = min_x + extra, geom_x1 = max_x - extra;
+            const int geom_y0 = min_y + extra, geom_y1 = max_y - extra;
             if (min_x < 0) min_x = 0; if (max_x > w - 1) max_x = w - 1;
             if (min_y < 0) min_y = 0; if (max_y > h - 1) max_y = h - 1;
             const float segx = p1x - p0x;
             const float segy = p1y - p0y;
             const float seg_len_sq = segx * segx + segy * segy;
+            // 里程按世界坐标累计，跨瓦片、周期副本和纹理密度保持相同相位。
+            // 即使这一段在瓦片外也必须累计，避免每块瓦片都从零开始。
+            const float arc_start = arc;
+            float inv_length = 0.0f;
+            if (surface != nullptr) {
+                const float dx = dpx[i + 1] - dpx[i];
+                const float dy = dpy[i + 1] - dpy[i];
+                arc += std::sqrt(dx * dx + dy * dy);
+                if (min_x > max_x || min_y > max_y) continue;
+                inv_length = 1.0f / std::sqrt(std::max(seg_len_sq, 1e-6f));
+            }
             const double tp0 = double(dtp[i]);
             const double tp1 = double(dtp[i + 1]);
             for (int y = min_y; y <= max_y; ++y) {
@@ -218,8 +267,25 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
                     // to the same one-pixel source before the SDF pass can see its flow.
                     const double edge_distance = std::max(0.0, double(dpix) - radius);
                     const float chamfer_seed = float(edge_distance * 3.0);
-                    float &seed = mask[size_t(y) * w + x];
-                    if (chamfer_seed < seed) seed = chamfer_seed;
+                    const size_t pixel = size_t(y) * w + x;
+                    float &seed = mask[pixel];
+                    const float bank_distance = dpix - float(radius);
+                    if (surface != nullptr && (surface[pixel * 2 + 1] == 0 || bank_distance < OUT[pixel])) {
+                        OUT[pixel] = bank_distance;
+                        const float bend = turns[i] + (turns[i + 1] - turns[i]) * float(t);
+                        const float lateral = (segx * ddy - segy * ddx) * inv_length;
+                        const float bank_span = std::max(0.5f, float(radius + sdf_max_dist_px * 0.20));
+                        const float side = std::clamp(lateral / bank_span, -1.0f, 1.0f);
+                        const float phase = (arc_start + float(t) * (arc - arc_start)) * radians_per_unit;
+                        // 极角是朝下游递增的弧长相位，半径标记内弯沉积(+)与外弯深槽(-)。
+                        // (B,A) 的整个圆在 A>B 区域，与湖占比 <= 水占比的岸线编码互斥。
+                        const float amplitude = 31.0f + 19.0f * bend * side;
+                        surface[pixel * 2] = uint8_t(std::lround(64.0f + amplitude * std::cos(phase)));
+                        surface[pixel * 2 + 1] = uint8_t(std::lround(191.0f + amplitude * std::sin(phase)));
+                    }
+                    if (chamfer_seed < seed && x >= geom_x0 && x <= geom_x1 && y >= geom_y0 && y <= geom_y1) {
+                        seed = chamfer_seed;
+                    }
                 }
             }
         }
@@ -445,6 +511,7 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
     out["path"] = String("gdext");
     out["elapsed_ms"] = std::chrono::duration<double, std::milli>(t1 - t0).count();
     out["out_buf"] = out_buf;
+    if (surface != nullptr) out["river_surface"] = river_surface;
     out["width"] = w;
     out["height"] = h;
     out["format"] = String("F32");

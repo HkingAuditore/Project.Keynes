@@ -36,7 +36,7 @@ static func active_instance_count(host) -> int:
 
 static func _lod_visible_count(host, total: int, far_count: int) -> int:
 
-	if total <= 0:
+	if total <= 0 or host._camera_lod_hidden:
 		return 0
 	# 路线 A：静态树冠层在非合批路径下保持稳定可见数，不随缩放滚轮或配额抖动增减实例造成闪烁。
 	if not host._family_batch_suppressed and host.has_method("is_static_canopy_layer") \

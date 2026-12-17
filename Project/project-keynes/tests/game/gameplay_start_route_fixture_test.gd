@@ -17,7 +17,7 @@ func _init() -> void:
 				"wild_game": 200000.0, "timber": 400000.0, "gold_ore": 100000.0},
 			"signals": ["resource.fertile_soil", "resource.wild_game",
 				"resource.pasture", "resource.timber", "resource.gold_ore"],
-			"foods": ["gathered_plants", "game_meat"],
+			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
 			"construction": "logs",
 			"knowledge_tech": "tech.early_knowledge_institution",
@@ -33,7 +33,7 @@ func _init() -> void:
 				"wild_game": 200000.0, "gold_ore": 100000.0},
 			"signals": ["resource.fertile_soil", "resource.timber",
 				"resource.wild_game", "resource.gold_ore"],
-			"foods": ["gathered_plants", "game_meat"],
+			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
 			"construction": "logs",
 			"knowledge_tech": "tech.early_knowledge_institution",
@@ -51,7 +51,7 @@ func _init() -> void:
 			"signals": ["resource.freshwater_fish", "resource.fertile_soil",
 				"resource.wild_game", "resource.timber", "landform.river_valley",
 				"resource.gold_ore"],
-			"foods": ["gathered_plants", "game_meat"],
+			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
 			"construction": "logs",
 			"knowledge_tech": "tech.early_knowledge_institution",
@@ -68,7 +68,7 @@ func _init() -> void:
 				"fertile_soil": 400000.0},
 			"signals": ["resource.wild_game", "resource.timber", "resource.clay",
 				"resource.fertile_soil", "landform.grassland", "resource.gold_ore"],
-			"foods": ["gathered_plants", "game_meat"],
+			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
 			"construction": "logs",
 			"knowledge_tech": "tech.early_knowledge_institution",
@@ -84,7 +84,7 @@ func _init() -> void:
 				"wild_game": 200000.0, "gold_ore": 100000.0},
 			"signals": ["resource.fertile_soil", "resource.timber",
 				"resource.wild_game", "resource.gold_ore"],
-			"foods": ["gathered_plants", "game_meat"],
+			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
 			"construction": "logs",
 			"knowledge_tech": "tech.early_knowledge_institution",
@@ -102,7 +102,7 @@ func _init() -> void:
 			"signals": ["resource.marine_fish", "landform.coast",
 				"resource.fertile_soil", "resource.wild_game", "resource.timber",
 				"resource.gold_ore"],
-			"foods": ["gathered_plants", "game_meat"],
+			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
 			"construction": "logs",
 			"knowledge_tech": "tech.early_knowledge_institution",
@@ -147,6 +147,8 @@ func _init() -> void:
 		var buildings: PackedStringArray = route.get(
 			"starter_building_ids", PackedStringArray())
 		_assert_plan_contract(expected_route, route)
+		if expected_route == "cold_highland":
+			_assert_cold_hide_supply_chain(expected_route, route)
 		var knowledge_tech := String(fixture.knowledge_tech)
 		var knowledge_building := String(fixture.knowledge_building)
 		var discovered: PackedStringArray = route.get(
@@ -223,7 +225,7 @@ func _assert_food_discovery_union() -> void:
 	assert(bool(route.get("ok", false)), "food-rich fixture route succeeds")
 	var foods: PackedStringArray = route.get("starter_food_good_ids",
 		PackedStringArray())
-	for food_id in ["gathered_plants", "game_meat"]:
+	for food_id in ["gathered_plants", "meat"]:
 		assert(foods.has(food_id), "food-rich fixture discovers %s" % food_id)
 	assert(not foods.has("fish") and not foods.has("potatoes"),
 		"food-rich fixture does not grant leftover food substitutes")
@@ -282,7 +284,7 @@ func _assert_plan_contract(label: String, route: Dictionary) -> void:
 	var supply: Dictionary = route.get("supply_by_good", {})
 	var demand: Dictionary = route.get("input_demand_by_good", {})
 	for good_id in demand:
-		if String(good_id) in ["raw_hide", "clothing"]:
+		if String(good_id) == "clothing":
 			continue
 		assert(int(supply.get(good_id, 0)) >= int(demand[good_id]),
 			"%s closes input %s" % [label, good_id])
@@ -329,6 +331,22 @@ func _assert_plan_contract(label: String, route: Dictionary) -> void:
 			assert(not authored_candidates.has(String(output_good)),
 				"%s %s cannot be built from its own output %s" % [
 					label, building_id, output_good])
+
+
+func _assert_cold_hide_supply_chain(label: String, route: Dictionary) -> void:
+	var hunting_count := _planned_count(route, "stone_age_hunting_camp")
+	var shelter_count := _planned_count(route, "hide_scraping_shelter")
+	assert(hunting_count > 0 and shelter_count > 0,
+		"%s plans both hunting camps and hide scraping for cold clothing" % label)
+	var supply: Dictionary = route.get("supply_by_good", {})
+	var demand: Dictionary = route.get("input_demand_by_good", {})
+	var hide_supply := int(supply.get("raw_hide", 0))
+	var hide_demand := int(demand.get("raw_hide", 0))
+	assert(hide_supply > 0 and hide_demand > 0,
+		"%s cold hide chain has positive raw_hide supply and demand" % label)
+	assert(hide_supply >= hide_demand,
+		"%s plans enough hunting camps for hide scraping: %d < %d" % [
+			label, hide_supply, hide_demand])
 
 
 func _is_food_producer(building_id: String,

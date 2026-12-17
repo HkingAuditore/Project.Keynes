@@ -31,7 +31,6 @@ def show(bid: str) -> None:
 for bid in [
     "stone_age_hunting_camp",
     "method_stone_age_hunting_camp_r4",
-    "small_game_trapline",
     "gathering_ground",
     "method_gathering_ground_r1",
     "deadwood_gathering_camp",

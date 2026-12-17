@@ -3532,20 +3532,6 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "small_game_trapline",
-          "factor_q16": 131072,
-          "score_term": 0,
-          "conditions": [
-            {
-              "op": 2,
-              "arg0": 11,
-              "value_q16": 13107
-            }
-          ]
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
           "selector_id": "staple_food_plant",
           "factor_q16": 131072,
           "score_term": 0,

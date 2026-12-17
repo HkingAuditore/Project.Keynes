@@ -78,7 +78,7 @@ struct BuildingVisualCacheState {
     int layout_seed = 0;
     double river_threshold = 0.42;
     std::vector<float> pos_x, pos_y; // world units
-    std::vector<uint8_t> arch, family, scale, grade;
+    std::vector<uint8_t> arch, family, scale, grade, grain_types;
     std::vector<uint8_t> coast_mask, terrain_slope, slope_dir, region_style;
     std::vector<float> flow;
     int flow_w = 0, flow_h = 0;
@@ -95,6 +95,7 @@ struct BuildingVisualCacheState {
     bool stop = false;
     int quality = 1;
     std::unordered_map<int32_t, CachedCell> cells;
+    std::unordered_map<int32_t, CellRoads> roads;
     std::deque<int32_t> queue;
     int in_flight = 0;
     std::vector<int32_t> chunk_pending;   // cells whose plan is older than their input
@@ -135,7 +136,7 @@ struct BuildingVisualCacheState {
     }
 
     void plan_one(int32_t cell, int32_t era, uint8_t water, uint8_t neighbor_mask,
-            const SocialBands &social, const std::vector<int32_t> &types,
+            const CellRoads &frontages, const SocialBands &social, const std::vector<int32_t> &types,
             const std::vector<int64_t> &counts, int plan_quality, PlanOutputs &po,
             std::vector<float> &body, std::vector<float> &decal, int &lots) const {
         po.bodies.clear();
@@ -164,6 +165,7 @@ struct BuildingVisualCacheState {
         in.family = family.empty() ? nullptr : family.data();
         in.scale = scale.empty() ? nullptr : scale.data();
         in.grade = grade.empty() ? nullptr : grade.data();
+        in.produces_grain = grain_types.empty() ? nullptr : grain_types.data();
         in.tiers = &social[0];
         in.living = &social[1];
         in.rich = &social[2];
@@ -173,6 +175,7 @@ struct BuildingVisualCacheState {
         in.slope_dir = slope_dir.empty() ? nullptr : &sd;
         in.region_style = region_style.empty() ? nullptr : &rs;
         in.neighbor_settlement_mask = &neighbor_mask;
+        in.roads = &frontages;
         in.quality = plan_quality;
         in.instance_cap = kUnboundedCellCap;
         in.hex_size = hex_size;
@@ -218,6 +221,7 @@ struct BuildingVisualCacheState {
         std::vector<int64_t> counts;
         std::vector<float> body;
         std::vector<float> decal;
+        CellRoads frontages;
         for (;;) {
             int32_t cell = -1;
             uint32_t gen = 0;
@@ -249,12 +253,16 @@ struct BuildingVisualCacheState {
                 social = c.social;
                 types = c.types;
                 counts = c.counts;
+                auto road_it = roads.find(cell);
+                if (road_it == roads.end()) frontages.clear();
+                else frontages = road_it->second;
                 plan_quality = quality;
                 ++in_flight;
             }
             const auto begin = std::chrono::steady_clock::now();
             int lots = 0;
-            plan_one(cell, era, water, neighbor_mask, social, types, counts, plan_quality, po, body, decal, lots);
+            plan_one(cell, era, water, neighbor_mask, frontages, social, types, counts,
+                    plan_quality, po, body, decal, lots);
             const double us = elapsed_us(begin);
             {
                 std::lock_guard<std::mutex> lock(mutex);
@@ -345,6 +353,7 @@ godot::Dictionary NativeBuildingVisualCache::configure(const godot::Dictionary &
     PackedByteArray family = config.get("type_to_family", PackedByteArray());
     PackedByteArray scale_table = config.get("type_to_scale", PackedByteArray());
     PackedByteArray grade = config.get("type_to_grade", PackedByteArray());
+    PackedByteArray grain_types = config.get("type_produces_grain", PackedByteArray());
     PackedByteArray coast_mask = config.get("coast_mask", PackedByteArray());
     PackedByteArray terrain_slope = config.get("terrain_slope", PackedByteArray());
     PackedByteArray slope_dir = config.get("slope_dir", PackedByteArray());
@@ -358,6 +367,7 @@ godot::Dictionary NativeBuildingVisualCache::configure(const godot::Dictionary &
     if (cell_count <= 0 || map_width <= 0 || chunk_size <= 0 || hex_size <= 0.0 ||
             pos_x.size() < cell_count || pos_y.size() < cell_count ||
             !table_ok(family) || !table_ok(scale_table) || !table_ok(grade) ||
+            !table_ok(grain_types) ||
             !cell_table_ok(coast_mask) || !cell_table_ok(terrain_slope) ||
             !cell_table_ok(slope_dir) || !cell_table_ok(region_style)) {
         out["reason"] = String("building_visual_cache_config_invalid");
@@ -392,6 +402,8 @@ godot::Dictionary NativeBuildingVisualCache::configure(const godot::Dictionary &
     s.family.assign(family.ptr(), family.ptr() + family.size());
     s.scale.assign(scale_table.ptr(), scale_table.ptr() + scale_table.size());
     s.grade.assign(grade.ptr(), grade.ptr() + grade.size());
+    s.grain_types.clear();
+    if (!grain_types.is_empty()) s.grain_types.assign(grain_types.ptr(), grain_types.ptr() + grain_types.size());
     s.coast_mask.assign(coast_mask.ptr(), coast_mask.ptr() + std::min<int64_t>(coast_mask.size(), cell_count));
     s.terrain_slope.assign(terrain_slope.ptr(), terrain_slope.ptr() + std::min<int64_t>(terrain_slope.size(), cell_count));
     s.slope_dir.assign(slope_dir.ptr(), slope_dir.ptr() + std::min<int64_t>(slope_dir.size(), cell_count));
@@ -429,6 +441,7 @@ godot::Dictionary NativeBuildingVisualCache::configure(const godot::Dictionary &
     }
 
     s.cells.clear();
+    s.roads.clear();
     s.queue.clear();
     s.in_flight = 0;
     s.chunk_pending.assign(static_cast<size_t>(s.chunk_count), 0);
@@ -546,6 +559,8 @@ godot::Dictionary NativeBuildingVisualCache::submit_cells(const godot::Dictionar
     out["unchanged"] = unchanged;
     return out;
 }
+
+#include "world_ext_building_visual_section_frontages.inc"
 
 void NativeBuildingVisualCache::set_quality(int quality) {
     BuildingVisualCacheState &s = *_state;
@@ -727,6 +742,7 @@ godot::Dictionary NativeBuildingVisualCache::diagnostics() const {
 void NativeBuildingVisualCache::_bind_methods() {
     ClassDB::bind_method(D_METHOD("configure", "config"), &NativeBuildingVisualCache::configure);
     ClassDB::bind_method(D_METHOD("submit_cells", "rows"), &NativeBuildingVisualCache::submit_cells);
+    ClassDB::bind_method(D_METHOD("update_road_geometry", "geometry"), &NativeBuildingVisualCache::update_road_geometry);
     ClassDB::bind_method(D_METHOD("set_quality", "quality"), &NativeBuildingVisualCache::set_quality);
     ClassDB::bind_method(D_METHOD("take_ready_chunks"), &NativeBuildingVisualCache::take_ready_chunks);
     ClassDB::bind_method(D_METHOD("chunks_in_rect", "rect", "center", "limit"),

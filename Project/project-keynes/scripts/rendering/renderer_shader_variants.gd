@@ -13,6 +13,10 @@ static func weather_cell_field_setting_enabled() -> bool:
 	return bool(ProjectSettings.get_setting(WEATHER_CELL_FIELD_SETTING, true))
 
 
+static func surface_wind_compile_disabled() -> bool:
+	return OS.has_feature("web") or DCFeatureFlags.is_compatibility_renderer()
+
+
 static func web_weather_visible(detail: int, mobile_web: bool) -> bool:
 	return detail >= (2 if mobile_web else 1)
 
@@ -32,7 +36,9 @@ static func _visual_tiles_active(host) -> bool:
 # 改动前完全一致（它们真的会跑 ctx.quality>=1 的水体分支）。
 # 详见 shaders/include/world_map_web_min.gdshaderinc 文件头。
 const PK_WEB_TEXTURE_BUDGET_DEFINE := "#define PK_WEB_TEXTURE_BUDGET\n"
+const PK_SURFACE_WIND_OFF_DEFINE := "#define PK_SURFACE_WIND_OFF\n"
 const QUALITY_PREFIX_LOW := "#define MOBILE_QUALITY_LOW\n#define PK_SHADER_TIER_LOW\n"
+const WEATHER_CURTAIN_PREFIX := QUALITY_PREFIX_LOW + PK_SURFACE_WIND_OFF_DEFINE
 const WORLD_MAP_WEB_MIN_DEFINE := "#define PK_WEB_WORLD_MIN\n"
 ## [web-world-no-micro] 真机实测（RTX 4080 + Chrome，已钉住 GPU）的 world_map 首次编译：
 ##   完整 web 变体                                      20 727 ms

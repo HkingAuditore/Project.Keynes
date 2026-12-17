@@ -234,6 +234,9 @@ static func push_world_lighting_profile(host) -> void:
 		host._road_network_layer.set_tod_parameter(&"season_phase", host._season_phase)
 		host._road_network_layer.set_tod_parameter(&"day_night_enabled", host.day_night_enabled)
 		host._road_network_layer.set_tod_parameter(&"tod_exposure", host._tod_exposure)
+	if host._grass_compute_layer != null:
+		host._grass_compute_layer.set_tod_exposure(host._tod_exposure)
+		host._grass_compute_layer.set_tod_sun_dir(host._tod_sun_dir)
 	_push_world_lighting_profile(
 		host._building_visual_layer,
 		host._day_phase,
@@ -414,6 +417,8 @@ static func push_world_lighting_material_inputs(host) -> void:
 			_push_world_lighting_to_material(bmat, tex, bound, radiance_scale)
 	if host._road_network_layer != null:
 		host._road_network_layer.set_world_lighting_inputs(tex, bound, radiance_scale)
+	if host._grass_compute_layer != null:
+		host._grass_compute_layer.set_world_lighting_inputs(tex, bound, radiance_scale)
 	if host._resource_visual_layer != null:
 		if host._resource_visual_layer.has_method("_materials"):
 			for rmat in host._resource_visual_layer._materials():

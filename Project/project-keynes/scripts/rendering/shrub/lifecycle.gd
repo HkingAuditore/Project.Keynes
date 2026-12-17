@@ -5,6 +5,8 @@ extends RefCounted
 static func set_settlement_core_buckets(host, value: PackedByteArray) -> void:
 
 	host._settlement_core_buckets = value
+	if not host._native_delta_common_knobs.is_empty():
+		host._native_delta_common_knobs["settlement_core_buckets"] = value
 
 
 
@@ -24,8 +26,7 @@ static func setup(host, map: MapData, world: WorldData, bounds: Rect2, hex_size:
 	host._invalidate_chunk_spatial_cache()
 	host._active_instance_count_valid = false
 	host._visual_quality = clampi(visual_quality, 0, 2)
-	host._state.native_offset_is_water_cache = PackedByteArray()
-	host._state.native_offset_cache_dims = Vector2i.ZERO
+	refresh_camera_lod(host)
 	host._native_delta_common_knobs = {}
 	# _ready/_ensure_resources 在 world/tiles 就绪前会编出 legacy 变体；setup 才是
 	# 第一次拿到 visual_tiles 的入口，必须按实际 tiled 状态重建 shader，不能只 sync。
@@ -93,13 +94,22 @@ static func family_lod_fraction(host, zoom_value: float) -> float:
 	return base
 
 
-static func set_camera_zoom(host, value: float) -> void:
+static func refresh_camera_lod(host) -> void:
+	host._state.camera_zoom_initialized = false
+	set_camera_zoom(host, host._camera_zoom, host._camera_pixel_world_size)
+
+
+static func set_camera_zoom(host, value: float, pixel_world_size: float = 0.0) -> void:
 
 	var next_zoom = clampf(value, 0.01, 16.0)
-	if host._state.camera_zoom_initialized and absf(next_zoom - host._camera_zoom) < 0.001:
+	var next_pixel_size: float = pixel_world_size if pixel_world_size > 0.0 else 1.0 / next_zoom
+	if host._state.camera_zoom_initialized and absf(next_zoom - host._camera_zoom) < 0.001 \
+			and is_equal_approx(next_pixel_size, host._camera_pixel_world_size):
 		return
 	host._camera_zoom = next_zoom
+	host._camera_pixel_world_size = next_pixel_size
 	host._state.camera_zoom_initialized = true
+	host._lod_alpha = 1.0
 	if host._family_batch_suppressed:
 		host._zoom_visible_fraction = host._family_lod_fraction(host._camera_zoom)
 		host._lod_zoom_t = host._zoom_visible_fraction
@@ -108,17 +118,26 @@ static func set_camera_zoom(host, value: float) -> void:
 		var thresholds = host._resolved_lod_thresholds()
 		var start = thresholds.x
 		var finish = maxf(thresholds.y, start + 0.001)
-		host._lod_zoom_t = smoothstep(start, finish, host._camera_zoom)
+		if host.ShrubLodPolicy.dense_grass(host):
+			# 与陆地草浪按同一物理像素区间交接。先淡入已有的远景前缀，再逐步放出近景尾部。
+			var hex_px: float = host._hex_size / next_pixel_size
+			host._lod_alpha = smoothstep(host.ShrubLodPolicy.GRASS_BLEND_START_PX,
+				host.ShrubLodPolicy.GRASS_BLEND_END_PX, hex_px)
+			host._lod_zoom_t = smoothstep(22.0, 62.0, hex_px)
+		else:
+			host._lod_zoom_t = smoothstep(start, finish, host._camera_zoom)
 		var near_multiplier = host._resolved_lod_near_density_multiplier()
 		host._state.lod_far_visible_fraction = 1.0 / maxf(near_multiplier, 1.0)
 		host._zoom_visible_fraction = lerpf(host._state.lod_far_visible_fraction, 1.0, host._lod_zoom_t)
-	host._lod_alpha = 1.0
 	if host._material != null:
 		host._material.set_shader_parameter("lod_alpha", host._lod_alpha)
 	if host._shadow_material != null:
 		host._shadow_material.set_shader_parameter("lod_alpha", host._lod_alpha)
 
-	host._camera_lod_hidden = host._family_batch_suppressed and host._zoom_visible_fraction <= 0.0001
+	host._camera_lod_hidden = host._lod_alpha <= 0.001 \
+		or (host._family_batch_suppressed and host._zoom_visible_fraction <= 0.0001)
+	if host._camera_lod_hidden:
+		host._zoom_visible_fraction = 0.0
 	host._active_instance_count_valid = false
 	host.apply_visible_instance_fraction(host._shadow_fraction)
 	# Shadows fade with zoom instead of switching off at one threshold.

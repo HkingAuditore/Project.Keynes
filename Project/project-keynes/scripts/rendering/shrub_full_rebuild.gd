@@ -2,38 +2,33 @@ extends RefCounted
 
 ## Rebuilds shrub instance buffers and nodes from the native or script scatter results.
 
-static func _native_offset_is_water(layer: ShrubLayer, grid_w: int, grid_h: int) -> PackedByteArray:
-	if layer._state.native_offset_cache_dims == Vector2i(grid_w, grid_h) and layer._state.native_offset_is_water_cache.size() == grid_w * grid_h:
+static var _shared_offset_grid: Dictionary = {}
+
+
+static func native_offset_grid(layer: ShrubLayer, grid_w: int, grid_h: int) -> Dictionary:
+	# 所有图层共用同一份水域和格号表。只保留当前地图，换图或格号重排后一起失效。
+	var key := [layer._map.get_instance_id(), layer._map.cell_index_revision, grid_w, grid_h]
+	if _shared_offset_grid.get("key", []) == key:
 		layer._state.last_native_water_cache_ms = 0.0
-		return layer._state.native_offset_is_water_cache
+		return _shared_offset_grid
 	var t0_us := Time.get_ticks_usec()
-	var map_id := layer._map.get_instance_id() if layer._map != null else 0
-	var cache_key := "%d:%d:%d" % [map_id, grid_w, grid_h]
-	var shared: PackedByteArray = ShrubLayer._shared_offset_is_water_cache.get(cache_key, PackedByteArray())
-	if shared.size() == grid_w * grid_h:
-		layer._state.native_offset_is_water_cache = shared
-		layer._state.native_offset_cache_dims = Vector2i(grid_w, grid_h)
-		layer._state.last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		return layer._state.native_offset_is_water_cache
-	layer._state.native_offset_is_water_cache = PackedByteArray()
-	layer._state.native_offset_is_water_cache.resize(grid_w * grid_h)
-	layer._state.native_offset_is_water_cache.fill(1)
-	if layer._map == null:
-		layer._state.last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		return layer._state.native_offset_is_water_cache
-	var cells: Array = layer._map.iter_cells()
-	for order in range(cells.size()):
-		var cell = cells[order]
+	var water := PackedByteArray()
+	water.resize(grid_w * grid_h)
+	water.fill(1)
+	var indices := PackedInt32Array()
+	indices.resize(grid_w * grid_h)
+	indices.fill(-1)
+	for cell in layer._map.iter_cells():
 		if cell == null:
 			continue
-		var idx := layer._cell_index(cell, order)
 		var off := HexUtils.cube_to_offset(int(cell.q), int(cell.r))
 		if off.x >= 0 and off.x < grid_w and off.y >= 0 and off.y < grid_h:
-			layer._state.native_offset_is_water_cache[off.y * grid_w + off.x] = (1 if layer._is_water_cell(cell, idx) else 0)
-	layer._state.native_offset_cache_dims = Vector2i(grid_w, grid_h)
-	ShrubLayer._shared_offset_is_water_cache[cache_key] = layer._state.native_offset_is_water_cache
+			var slot := off.y * grid_w + off.x
+			water[slot] = 1 if layer._is_water_cell(cell, cell.index) else 0
+			indices[slot] = cell.index
+	_shared_offset_grid = {"key": key, "water": water, "indices": indices}
 	layer._state.last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-	return layer._state.native_offset_is_water_cache
+	return _shared_offset_grid
 
 
 static func _vegetation_climate_tables(layer: ShrubLayer) -> Dictionary:

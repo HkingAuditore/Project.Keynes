@@ -82,6 +82,21 @@ func _run() -> void:
 	unchanged.serial = 2
 	layer.apply_snapshot(unchanged)
 	expect("unchanged paths do not upload again", layer.debug_snapshot().upload_bytes == 0)
+	var roads := RoadNetworkLayer.new()
+	holder.add_child(roads)
+	layer.bind_road_network(roads)
+	roads._geometry = {"edge_cells": PackedInt32Array([0, 1]), "road_cell_offsets": PackedInt32Array([0, 1, 2]),
+		"road_cell_edges": PackedInt32Array([0, 0]),
+		"edge_offsets": PackedInt32Array([0, 3]), "edge_points": PackedVector2Array([
+			Vector2(1, 1), Vector2(15, 8), Vector2(36, 2)])}
+	roads.geometry_changed.emit()
+	layer._process(0.01)
+	expect("late road publication updates cached routes without a new trade snapshot",
+		layer._info[0].x == 4 and layer.debug_snapshot().upload_bytes == 524288)
+	roads._geometry = {}
+	roads.geometry_changed.emit()
+	layer._process(0.01)
+	expect("road removal discards stale geometry", layer._info[0].x == 2)
 	var old_bounds: AABB = layer._batch.multimesh.custom_aabb
 	layer.set_camera_view(Rect2(4000, -150, 1280, 720), Vector2(4600, 70), 1.0)
 	layer._process(0.01)
@@ -132,6 +147,7 @@ func _run() -> void:
 		expect("era %d has a land/water sprite pair" % era, Layer.ERA_ROWS[era] >= 0
 			and Layer.ERA_ROWS[era] <= 10 and Layer.ERA_ROWS[era] % 2 == 0)
 	layer.clear()
+	expect("rebind disconnects the previous road source", not roads.geometry_changed.is_connected(layer._mark_roads_dirty))
 	expect("rebind clears old buffers and subscriptions", layer.debug_snapshot().record_count == 0
 		and layer.debug_snapshot().vehicle_count == 0 and not bool(layer.debug_snapshot().subscribed))
 	layer.configure(map, camera, host, player, economy, clock)

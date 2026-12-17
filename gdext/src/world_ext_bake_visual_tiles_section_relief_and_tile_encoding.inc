@@ -1,6 +1,5 @@
     // ── 分地形细节坡度（RS 倍分辨率）─────────────────────────────────────
     // 子 texel 的粗法线 / 平滑高程场都从工作高度场双线性取，与基础分辨率的粗法线同半径同增益。
-    const bool canal_refresh_only = bool(knobs.get("canal_refresh_only", false));
     std::vector<float> crease_sub(size_t(RW) * size_t(RH), 0.0f);
     const float sub_texel_world = float(std::sqrt(step_x * step_y) / double(RS));
     auto relief_rows = [&](int ry_begin, int ry_end) {
@@ -53,7 +52,19 @@
                     out_c[1] = ro.coarse_y;
                     out_c[2] = ro.fine_x;
                     out_c[3] = ro.fine_y;
-                    crease_sub[size_t(ri_idx)] = ro.crease;
+                    // 同一格半径的四向高差已用于侵蚀。只在有起伏的内陆补谷底遮蔽，
+                    // 凸脊则削弱程序沟纹。坡面上的线性高程梯度在四向均值中相消。
+                    const float curvature = ri.flow_mean - ri.elev;
+                    const float cut = curvature / (std::fabs(curvature) + 0.032f);
+                    const float inland = pk_relief::smoothstepf(0.012f, 0.070f, ri.elev - ri.sea_level)
+                            * (1.0f - pk_relief::smoothstepf(0.10f, 0.45f, FLOW_W[si]));
+                    const float span = std::max(std::max(std::fabs(hr - hl), std::fabs(hd - hu)),
+                            std::fabs(curvature) * 2.0f);
+                    const float terrain_weight = inland * pk_relief::smoothstepf(0.025f, 0.115f, span)
+                            * std::min(ri.strength, 1.0f);
+                    const float trough = std::max(0.0f, cut) * (1.0f - ro.crease);
+                    const float crest = std::max(0.0f, -cut) * ro.crease;
+                    crease_sub[size_t(ri_idx)] = ro.crease + terrain_weight * (0.62f * trough - 0.72f * crest);
                 }
                 for (int c = 0; c < 4; ++c) RD[ri_idx * 4 + c] = pk_relief::encode_slope(out_c[c]);
             }
@@ -200,6 +211,23 @@
                 EDD[di * 4 + 1] = uint8_t(std::lround(pk_relief::clampf(crease, 0.0f, 1.0f) * 255.0f));
                 EDD[di * 4 + 2] = uint8_t(std::lround(float(n_water) * (255.0f / 8.0f)));
                 EDD[di * 4 + 3] = uint8_t(std::lround(float(n_lake) * (255.0f / 8.0f)));
+                // 仅覆盖原本 BA=0 的内陆，额外保留一圈零值，双线性采样不会把河道
+                // 相位和真实岸线占比混在一起。halo 已为法线、海岸和 SDF 留出 >= 2 格。
+                if (RIVER_W != nullptr && RIVER_W[si * 2 + 1] != 0 && !own_water && n_water == 0) {
+                    bool inland = true;
+                    for (int oy = -2; oy <= 2 && inland; ++oy) {
+                        for (int ox = -2; ox <= 2; ++ox) {
+                            if (pk_relief::is_water(BIOME_W[si + oy * WW + ox])) {
+                                inland = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (inland) {
+                        EDD[di * 4 + 2] = RIVER_W[si * 2];
+                        EDD[di * 4 + 3] = RIVER_W[si * 2 + 1];
+                    }
+                }
             }
         }
     };

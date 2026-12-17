@@ -40,8 +40,13 @@
 
     mark("height");
 
+    const bool canal_refresh_only = bool(knobs.get("canal_refresh_only", false));
+    work_knobs["emit_river_surface"] = !canal_refresh_only;
     Dictionary river = run_bake_river_sdf_pass(work_knobs);
     PackedFloat32Array flow_work = river.get("out_buf", PackedFloat32Array());
+    PackedByteArray river_surface = river.get("river_surface", PackedByteArray());
+    const uint8_t * const RIVER_W = river_surface.size() == int64_t(WN) * 2
+            ? river_surface.ptr() : nullptr;
     if (bool(river.get("fallback", true)) || flow_work.size() != WN) {
         flow_work.resize(WN);
         float * const FW = flow_work.ptrw();
@@ -159,7 +164,7 @@
     // terrain_detail R8: 连续细节噪声。
     // water_depth RGBA8: R=水深，G/B/A=湖 / 礁 / 海带的 3×3 软权重。
     // edge_distance RGBA8: R=到次生格的距离，G=沟谷深度（凹处遮蔽），B/A=8 邻域水 / 湖占比
-    //   （海岸过渡；海占比 ≈ 水 − 湖）。fragment setup 每像素只读这一次，陆地和水面共用。
+    //   （海岸过渡；海占比 ≈ 水 − 湖）。内陆河流复用 A>B 空间，见下方瓦片编码。
     // [cell-field warp 2026-11-18] boundary_warp RG8: R/G = 边界扭曲场 xy 的 8-bit 编码
     //   （v = clamp((warp+hi)/1.6, -1, 1)，byte = round((v*0.5+0.5)*255)），供 hex cell
     //   field shader 解析格界；与 terrain_index 的同名 buffer 逐字节同源（同栅格直搬）。

@@ -15,3 +15,21 @@
 `pixel_lookup_size()` 可用于只检查行数。`compact_pixel_slots()` 与 `compact_pixel_cells()` 只供读取。兼容调用方访问 `pixel_to_cell_lookup` 时才展开对象表。整表替换会使数值快照失效。修改对象表元素或 `HexCell.index` 后仍须显式调用 `invalidate_pixel_owner_snapshot()`。不要用读取对象表的方式检查是否已释放，读取动作本身可能产生整张表。
 
 这些数组属于渲染派生数据，不写入存档。回归入口为 `tests/rendering/terrain_draw_coverage_test.gd`、`tests/economy/resource_visual_native_test.gd`、`tests/world/terrain_index_edge_bake_test.gd` 与 `tests/rendering/ptt_gi_baker_test.gd`。日期和运行实测见[功能状态](../architecture/feature-status.md)。
+
+## 河道与弯岸
+
+地表静态烘焙用 `emit_river_surface` 请求两字节临时像素。沿有向曲线累积世界弧长，插值顶点转角并乘横向有符号距离。河流几何种子的范围保持独立，表面相位额外覆盖湿岸和过滤足迹。单独刷新运河时跳过这份数据。
+
+地表沿用 `edge_distance`。RG 储存次生格距离与沟谷深度。通常 BA 是水、湖邻域占比，满足 A ≤ B。内陆河段只在原占比均为零且两纹素内没有水域时使用 A > B 的保留范围。以字节坐标 (64, 191) 为圆心，极角随下游里程递增，半径大于 31 表示内弯，小于 31 表示外弯。海岸读取统一经 `visual_shore_fraction` 还原占比。旧图和无相位区域沿用中性岸带。桌面中高档在近景按时间推进顺流亮纹，移动精简档保留静态弯岸。
+
+## 岩层、山崖与侵蚀沟壑
+
+岩层继续复用陡坡感知的岩石材质，不增加采样器。着色器按连续高程生成岩唇与陡坎相位，陡坎使宏观法线更陡、粗糙度更高，岩唇则压平并轻提矿物色；相位受周期岩石纹理颗粒与沟槽扰动，距离使层厚不足数像素时整体淡出。该段位于陡坡 early-out 之后，平地和缓坡不执行 `fwidth`。法线扰动只进入实际着色法线，材质分类仍读取原烘焙法线，避免岩层反向扩大裸岩覆盖。
+
+原生视觉瓦片烘焙在既有四向高程曲率上区分谷底与凸脊：内陆且有足够高差时，凹处增强 `edge_distance.g` 的沟谷遮蔽，凸脊削弱程序沟纹。几何法与分地形 relief 仍来自原有 `terrain_normal` / `terrain_relief` 字段，不写新纹理或存档，也不在运行期读取高度邻域。`tests/world/terrain_shader_variant_test.gd` 锁定陡坡 early-out、法线与粗糙度接线及全平台采样预算，`tests/ui/visual_tile_native_bake_test.gd` 锁定谷地遮蔽高于山脊和平原及烘焙确定性。
+
+## 地物散布与道路占地
+
+全图、协作加载和分块刷新通过 `shrub/cell_suitability.gd` 传入各形态的 `surface_response`。草、灌木、芦苇、岩块和碎石在候选点及四向 0.22 格处采样烘焙高度，根据坡度、凸凹、河岸距离改变接受率、簇大小和排序。地表输入缺失时沿用原散布规则。陆生石块与碎石独立于植被死亡阈值和阵风。位置评分和道路留白在原生与脚本两端使用相同公式。
+
+`RoadNetworkLayer.road_geometry()` 每次发布完整的可见路网。成对的 `edge_cells`、`edge_offsets`、`edge_points` 和 `edge_half_widths` 给出带方向的世界坐标折线及路基半宽。折线两端恰好在格内道路中心，接缝上各点保持连续。按格反查的 `road_cell_offsets` 和 `road_cell_edges` 每行至多六条边。建筑规划在线程内使用所涉格的折线副本，植被依据候选点实际所在格与最近水平副本留白，商队按运输方向读取。无道路时允许省略反查列。由 `geometry_changed` 触发显示刷新，所有派生量均可由地图与已知情报重建。

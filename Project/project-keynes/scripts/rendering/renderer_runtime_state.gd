@@ -2,7 +2,10 @@ extends RefCounted
 
 ## Internal runtime layer references, camera/wind/TOD cache, and diagnostics owned by HexRenderer.
 
+const SurfaceWindScript = preload("res://scripts/rendering/surface_wind.gd")
+
 var sky_background: Node
+var surface_wind = SurfaceWindScript.new()
 var military_visual_layer: MilitaryArmyTokenLayer = null
 var military_convoy_layer: MilitaryConvoyLayer = null
 var visual_tile_horizon_baker = null

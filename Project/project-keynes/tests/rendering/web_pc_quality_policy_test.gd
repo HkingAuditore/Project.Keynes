@@ -102,7 +102,7 @@ func _check_warmup_and_shader_boot() -> void:
 				and effects.has("weather_cell_curtain") == rain)
 			if rain:
 				_expect(tag + " curtain matches runtime", String(effects.get("weather_cell_curtain", "")) ==
-					WebShaderWarmup.FOG_PREFIX + preload("res://shaders/weather_cell_curtain.gdshader").code)
+					WebShaderWarmup.WEATHER_CURTAIN_PREFIX + preload("res://shaders/weather_cell_curtain.gdshader").code)
 	var base_plan := WebShaderWarmup._plan_settings({"render_quality": "low"}, true)
 	var custom := {"render_quality": "low", "graphics_custom": true, "weather_detail": 2}
 	var wet := WebShaderWarmup._plan_settings(custom, true)
@@ -128,9 +128,9 @@ func _check_warmup_and_shader_boot() -> void:
 	var curtains := preload("res://scripts/rendering/weather_cell_curtains.gd").new()
 	var cache := preload("res://scripts/rendering/web_warmed_shaders.gd")
 	var submitted := Shader.new()
-	submitted.code = WebShaderWarmup.FOG_PREFIX + preload("res://shaders/weather_cell_curtain.gdshader").code
+	submitted.code = WebShaderWarmup.WEATHER_CURTAIN_PREFIX + preload("res://shaders/weather_cell_curtain.gdshader").code
 	cache.remember("weather_cell_curtain", submitted)
-	_expect("Curtains reuse the submitted program", curtains.load_materials(2, WebShaderWarmup.FOG_PREFIX)
+	_expect("Curtains reuse the submitted program", curtains.load_materials(2, WebShaderWarmup.WEATHER_CURTAIN_PREFIX)
 		and curtains.materials[0].shader == submitted and curtains.materials[1].shader == submitted
 		and curtains.materials[0] != curtains.materials[1])
 	WebShaderWarmup.reset()

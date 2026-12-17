@@ -112,6 +112,7 @@ godot::Dictionary DCWorldExt::encode_detail_scatter_delta(godot::Dictionary knob
         const double hex_size = double(knobs.get("hex_size", 22.0));
         if (hex_size <= 0.0) return fail("bad hex_size");
         const int detail_kind = int(knobs.get("detail_kind", 0));
+        const bool mineral = bool(knobs.get("mineral_scatter", false));
         const int spawn_domain = int(knobs.get("spawn_domain", 0));
         const int max_per_cell = std::max(0, int(knobs.get("max_per_cell", 1)));
         const double quality_density = std::max(0.0, double(knobs.get("quality_density_scale", 1.0)));
@@ -206,6 +207,7 @@ godot::Dictionary DCWorldExt::encode_detail_scatter_delta(godot::Dictionary knob
                 if (cover == 2 || cover == 3) return 0.0;
                 return 1.0;
             }
+            if (mineral) return 1.0;
             return climate_presence(moisture, snow, vitality, heat, drought, cold, wt, wi);
         };
         auto vitality_density = [&](double vitality) -> double {
@@ -385,7 +387,9 @@ godot::Dictionary DCWorldExt::encode_detail_scatter_delta(godot::Dictionary knob
                 s = (1.0 - vitality_norm(vitality)) * lerpd(0.65, 1.5, clampd(stress, 0.0, 1.0));
                 if (lf == 4 || lf == 5 || lf == 6) s *= 1.3; else if (lf == 10) s *= 0.95; else s *= 0.55;
             }
-            s *= lerpd(0.18, 1.0, climate_presence(moisture, snow, vitality, heat, drought, cold, wt, wi));
+            if (!mineral) {
+                s *= lerpd(0.18, 1.0, climate_presence(moisture, snow, vitality, heat, drought, cold, wt, wi));
+            }
             // 点缀层的 vegetation_weight_overrides 当白名单用（镜像
             // shrub_layer.gd::_decoration_vegetation_filter）：未列出的植被只留残量。
             if (!veg_over.is_empty()) {

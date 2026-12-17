@@ -9,6 +9,7 @@
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_int64_array.hpp>
+#include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include <algorithm>
@@ -45,6 +46,7 @@ constexpr int kIndustryLotMax = 20;
 constexpr int kIndustryLotCap[3] = {6, 12, 20};
 // Housing follows the settlement tier (population), not the building count.
 constexpr int kHouseCount[8] = {0, 3, 6, 10, 15, 20, 26, 32};
+constexpr int kFoundingHomes = kHouseCount[2];
 constexpr int kHouseCap[3] = {6, 16, 30};
 constexpr int kVillaCap = 4;
 constexpr int kShantyCap = 5;
@@ -389,12 +391,16 @@ struct SlotRequest {
     int family = 0;
     int local_rank = 0;
     int ring = 0;
-    double frac = 0.0;     // position inside its ring, interleaves houses and shops
+    int phase = 0;         // first occupied tier, independent of the current slot count
     int64_t importance = 0;
     double wealth = 0.5;
     double hscale = 1.0;
     int band = kStoneAge;
     int era = 0;
+
+    bool founding_home() const {
+        return kind == kSlotHouse && local_rank < kFoundingHomes;
+    }
 };
 
 // Settlement rings from the plaza outward: civic, villas, houses with light
@@ -406,6 +412,25 @@ int family_ring(int family) {
     if (family == kFamEnergy || (family >= kFamMine && family <= kFamWells)) return 5;
     return 6;
 }
+
+// Outbound portion of an emitted road, clipped at this settlement's hex.
+// Arc lengths are in world units. No Godot containers cross the worker lock.
+struct FrontagePoint {
+    double x, y, distance;
+    bool operator==(const FrontagePoint &other) const {
+        return x == other.x && y == other.y;
+    }
+};
+
+struct FrontageRoad {
+    int32_t neighbor;
+    double half_width;
+    std::vector<FrontagePoint> points;
+    bool operator==(const FrontageRoad &other) const {
+        return neighbor == other.neighbor && half_width == other.half_width && points == other.points;
+    }
+};
+using CellRoads = std::vector<FrontageRoad>;
 
 // Raw, Godot-free planner input: K cells in CSR form plus the static tables.
 // Both the synchronous chunk bake and the background cache worker fill it.
@@ -430,12 +455,14 @@ struct PlanInputs {
     const uint8_t *slope_dir = nullptr;
     const uint8_t *region_style = nullptr;
     const uint8_t *neighbor_settlement_mask = nullptr;
+    const CellRoads *roads = nullptr;
     const uint8_t *arch = nullptr;
     int type_count = 0;
     // Optional per-type tables (type_count entries).
     const uint8_t *family = nullptr;
     const uint8_t *scale = nullptr;
     const uint8_t *grade = nullptr;
+    const uint8_t *produces_grain = nullptr;
     int quality = 1;
     int instance_cap = 0;
     double hex_size = 22.0;
@@ -498,6 +525,7 @@ int cell_tier(const PlanInputs &in, int i, int64_t total) {
 #include "world_ext_building_visual_section_terrain.inc"
 #include "world_ext_building_visual_section_urban_fabric.inc"
 #include "world_ext_building_visual_section_roads_bridges.inc"
+#include "world_ext_building_visual_section_frontage_cursor_plan.inc"
 #include "world_ext_building_visual_section_settlement_plan.inc"
 
 void encode_body(const BodyInstance &b, float cell_scale, float *dst) {
@@ -579,6 +607,7 @@ godot::Dictionary DCWorldExt::bake_building_visual_chunk(godot::Dictionary knobs
     PackedByteArray type_to_family = knobs.get("type_to_family", PackedByteArray());
     PackedByteArray type_to_scale = knobs.get("type_to_scale", PackedByteArray());
     PackedByteArray type_to_grade = knobs.get("type_to_grade", PackedByteArray());
+    PackedByteArray grain_types = knobs.get("type_produces_grain", PackedByteArray());
     PackedByteArray is_water = knobs.get("is_water", PackedByteArray());
     PackedByteArray tiers = knobs.get("settlement_tiers", PackedByteArray());
     PackedByteArray living = knobs.get("living_levels", PackedByteArray());
@@ -602,6 +631,7 @@ godot::Dictionary DCWorldExt::bake_building_visual_chunk(godot::Dictionary knobs
             !optional_ok(type_to_family, type_to_archetype.size()) ||
             !optional_ok(type_to_scale, type_to_archetype.size()) ||
             !optional_ok(type_to_grade, type_to_archetype.size()) ||
+            !optional_ok(grain_types, type_to_archetype.size()) ||
             !optional_ok(tiers, K) || !optional_ok(living, K) ||
             !optional_ok(rich, K) || !optional_ok(poor, K) ||
             !optional_ok(coast_mask, K) || !optional_ok(terrain_slope, K) ||
@@ -631,6 +661,7 @@ godot::Dictionary DCWorldExt::bake_building_visual_chunk(godot::Dictionary knobs
     in.family = type_to_family.is_empty() ? nullptr : type_to_family.ptr();
     in.scale = type_to_scale.is_empty() ? nullptr : type_to_scale.ptr();
     in.grade = type_to_grade.is_empty() ? nullptr : type_to_grade.ptr();
+    in.produces_grain = grain_types.is_empty() ? nullptr : grain_types.ptr();
     in.tiers = tiers.is_empty() ? nullptr : tiers.ptr();
     in.living = living.is_empty() ? nullptr : living.ptr();
     in.rich = rich.is_empty() ? nullptr : rich.ptr();

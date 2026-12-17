@@ -96,6 +96,7 @@ const AWAIT_READY_TIMEOUT_MSEC := 600000
 
 ## 迷雾 / 国界这类层使用的前缀：只有质量档，没有纹理预算宏。
 const FOG_PREFIX := "#define MOBILE_QUALITY_LOW\n#define PK_SHADER_TIER_LOW\n"
+const WEATHER_CURTAIN_PREFIX := ShaderVariants.WEATHER_CURTAIN_PREFIX
 
 ## [O23 2026-11-18] 迷雾 web 变体的**静态**前缀 = 质量档 + 运行期画质宏。
 ## 顺序照 fog_of_war_layer.gd::_load_shader()：tier（web 上是 MOBILE_QUALITY_LOW +
@@ -212,11 +213,11 @@ const SHADERS := [
 	# `resource_ground_cover.gd` 的 `_select_shader()` 在 web 上只 prepend
 	# `#define MOBILE_QUALITY_LOW\n`。给空串就会预热到桌面变体、进游戏再真编一次。
 	{"path": "res://shaders/resource_ground_cover.gdshader",
-		"prefix": "#define MOBILE_QUALITY_LOW\n"},
+		"prefix": "#define MOBILE_QUALITY_LOW\n" + ShaderVariants.PK_SURFACE_WIND_OFF_DEFINE},
 	{"path": "res://shaders/trade_vehicle.gdshader", "prefix": ""},
 	{"path": "res://shaders/data_overlay.gdshader", "prefix": ""},
 	# 雨幕/雪幕：天气事件发生时才第一次可见，也就是说编译会落在游戏中的某一帧。
-	{"path": "res://shaders/weather_cell_curtain.gdshader", "prefix": FOG_PREFIX},
+	{"path": "res://shaders/weather_cell_curtain.gdshader", "prefix": WEATHER_CURTAIN_PREFIX},
 ]
 
 # ─── 会话级状态 ────────────────────────────────────────────────────────────

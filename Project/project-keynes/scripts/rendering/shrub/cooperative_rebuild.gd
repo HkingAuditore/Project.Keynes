@@ -11,8 +11,7 @@ static func setup_cooperative(host, map: MapData, world: WorldData, bounds: Rect
 	host._invalidate_chunk_spatial_cache()
 	host._active_instance_count_valid = false
 	host._visual_quality = clampi(visual_quality, 0, 2)
-	host._state.native_offset_is_water_cache = PackedByteArray()
-	host._state.native_offset_cache_dims = Vector2i.ZERO
+	host.Lifecycle.refresh_camera_lod(host)
 	host._native_delta_common_knobs = {}
 	# _ready/_ensure_resources 在 world/tiles 就绪前会编出 legacy 变体；setup 才是
 	# 第一次拿到 visual_tiles 的入口，必须按实际 tiled 状态重建 shader，不能只 sync。

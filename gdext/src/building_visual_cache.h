@@ -25,6 +25,7 @@ public:
 
     godot::Dictionary configure(const godot::Dictionary &config);
     godot::Dictionary submit_cells(const godot::Dictionary &rows);
+    godot::Dictionary update_road_geometry(const godot::Dictionary &geometry);
     void set_quality(int quality);
     godot::PackedInt32Array take_ready_chunks();
     godot::PackedInt32Array chunks_in_rect(const godot::Rect2 &rect,

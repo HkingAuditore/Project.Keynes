@@ -2,6 +2,137 @@ extends RefCounted
 
 ## Determines each map cell's suitability for a vegetation or decorative form.
 
+# 平地基数、陡坡、凸脊（沟谷取反）、河岸。整图、分块和脚本共用这组系数。
+const SURFACE_RESPONSE := {
+	ShrubVisualProfile.FORM_GRASS: Vector4(1.08, -0.89, -0.23, 0.32),
+	ShrubVisualProfile.FORM_SHRUB: Vector4(0.85, -0.44, -0.48, 0.76),
+	ShrubVisualProfile.FORM_REED: Vector4(0.78, -0.56, -0.28, 1.65),
+	ShrubVisualProfile.FORM_ROCK: Vector4(0.40, 1.10, 0.86, -0.31),
+	ShrubVisualProfile.FORM_SCREE: Vector4(0.34, 0.50, -0.92, 0.22),
+}
+
+
+static func road_geometry_view(geometry: Dictionary) -> Dictionary:
+	if geometry.is_empty() or not geometry.get("road_cell_offsets") is PackedInt32Array \
+			or not geometry.get("road_cell_edges") is PackedInt32Array \
+			or not geometry.get("edge_offsets") is PackedInt32Array \
+			or not geometry.get("edge_points") is PackedVector2Array \
+			or not geometry.get("edge_half_widths") is PackedFloat32Array:
+		return {}
+	var rows: PackedInt32Array = geometry.road_cell_offsets
+	var edges: PackedInt32Array = geometry.road_cell_edges
+	var starts: PackedInt32Array = geometry.edge_offsets
+	var count: int = geometry.edge_half_widths.size()
+	if count == 0 or rows.size() < 2 or edges.size() != count * 2 \
+			or starts.size() != count + 1 or starts[0] != 0 or starts[count] != geometry.edge_points.size() \
+			or rows[0] != 0 or rows[-1] != edges.size():
+		return {}
+	return geometry
+
+
+static func road_footprint(host) -> float:
+	# 以实际实例尺寸为单位。树冠整簇让开路面，低矮草丛可以自然贴近路肩。
+	match host.detail_visual_form():
+		ShrubVisualProfile.FORM_BROADLEAF, ShrubVisualProfile.FORM_CONIFER, \
+				ShrubVisualProfile.FORM_PALM, ShrubVisualProfile.FORM_SNAG:
+			return host.IMPOSTOR_QUAD_HALF * host.SUB_FORM_PATCH_RADIUS
+		ShrubVisualProfile.FORM_GRASS, ShrubVisualProfile.FORM_FLOWER, ShrubVisualProfile.FORM_LICHEN, \
+				ShrubVisualProfile.FORM_PEAT_TUFT, ShrubVisualProfile.FORM_SCREE:
+			return 0.10
+	return 0.32
+
+
+static func overlaps_road(host, pos: Vector2, size: float) -> bool:
+	var roads: Dictionary = host._road_geometry
+	if roads.is_empty() or host._map == null:
+		return false
+	var cell: HexCell = HexUtils.world_to_wrapped_cell(host._map, pos, host._hex_size)
+	var rows: PackedInt32Array = roads.road_cell_offsets
+	if cell == null or cell.index < 0 or cell.index + 1 >= rows.size():
+		return false
+	var first := rows[cell.index]
+	var end := rows[cell.index + 1]
+	var edges: PackedInt32Array = roads.road_cell_edges
+	if first < 0 or end > edges.size() or first >= end or end - first > 6:
+		return false
+	var starts: PackedInt32Array = roads.edge_offsets
+	var points: PackedVector2Array = roads.edge_points
+	var widths: PackedFloat32Array = roads.edge_half_widths
+	var period := HexUtils.wrap_period_x(host._map.width, host._hex_size)
+	var footprint := size * road_footprint(host)
+	for i in range(first, end):
+		var edge := edges[i]
+		if edge < 0 or edge >= widths.size():
+			continue
+		var begin := starts[edge]
+		var stop := starts[edge + 1]
+		if begin < 0 or stop > points.size() or stop - begin < 2 \
+				or not is_finite(widths[edge]) or widths[edge] <= 0.0:
+			continue
+		var radius := widths[edge] + footprint
+		var p := HexUtils.nearest_display_world(pos, points[begin].x, period)
+		for j in range(begin, stop - 1):
+			var a := points[j]
+			var b := points[j + 1]
+			if a.distance_squared_to(b) <= 1e-12:
+				continue
+			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, a, b)) < radius * radius:
+				return true
+	return false
+
+
+static func is_mineral(host) -> bool:
+	# 珊瑚也使用 ROCK 类别，仅陆上的岩石和碎石独立于植物枯死阈值。
+	return host._detail_kind() == host.DETAIL_ROCK and host.ShrubScatter._spawn_domain(host) == host.SPAWN_LAND
+
+
+static func surface_form(host) -> int:
+	var world: WorldData = host._world
+	if world == null or world.hm_size.x <= 1 or world.hm_size.y <= 1 \
+			or world.height_buffer.size() != world.hm_size.x * world.hm_size.y \
+			or world.world_bounds.size.x <= 0.001 or world.world_bounds.size.y <= 0.001:
+		return -1
+	var form: int = host.detail_visual_form()
+	return form if SURFACE_RESPONSE.has(form) else -1
+
+
+static func surface_angle_salt(form: int) -> int:
+	# 共享同一片山坡，错开不同图层的候选点，避免大小岩石、草丛与灌木叠在同一位置。
+	return (form + 1) * 509
+
+
+static func add_placement_knobs(host, knobs: Dictionary) -> void:
+	knobs["settlement_core_buckets"] = host._settlement_core_buckets
+	if not host._road_geometry.is_empty():
+		knobs["road_geometry"] = host._road_geometry
+		knobs["road_footprint"] = road_footprint(host)
+	var form := surface_form(host)
+	if form >= 0:
+		knobs["surface_response"] = SURFACE_RESPONSE[form]
+		knobs["surface_angle_salt"] = surface_angle_salt(form)
+		knobs["height_buffer"] = host._world.height_buffer
+		knobs["hm_w"] = host._world.hm_size.x
+		knobs["hm_h"] = host._world.hm_size.y
+
+
+static func surface_weight(host, form: int, pos: Vector2, river: float) -> float:
+	if form < 0:
+		return 1.0
+	var world: WorldData = host._world
+	var step: float = host._hex_size * 0.22
+	var center := world.sample_height(pos)
+	var left := world.sample_height(pos - Vector2(step, 0.0))
+	var right := world.sample_height(pos + Vector2(step, 0.0))
+	var up := world.sample_height(pos - Vector2(0.0, step))
+	var down := world.sample_height(pos + Vector2(0.0, step))
+	var steep := smoothstep(0.045, 0.18, Vector2(right - left, down - up).length() / 0.44)
+	var relief := center - (left + right + up + down) * 0.25
+	var ridge := signf(relief) * smoothstep(0.0008, 0.008, absf(relief))
+	var bank := smoothstep(0.05, 0.80, river / maxf(0.001, host._profile().river_clear_threshold))
+	var response: Vector4 = SURFACE_RESPONSE[form]
+	return clampf(response.x + response.y * steep + response.z * ridge + response.w * bank, 0.08, 2.4)
+
+
 static func _cell_quota(host, suitability: float, max_per_cell: int) -> Vector2:
 
 	var cap: int = maxi(1, max_per_cell)
@@ -82,7 +213,7 @@ static func _biomass_factor(host, veg: int) -> float:
 	return lerpf(float(cfg.biomass_floor), float(cfg.biomass_ceil), shaped)
 
 
-# 河流格的密度系数。河道本体的像素已在候选点阶段被 _is_river_body_position 剔除，
+# 河流格的密度系数。河道本体的像素在候选点阶段按河道距离场剔除，
 # 所以这里不该再对整格做一刀切惩罚：暖湿带的河谷是全图植被最密的地方，只有冷/旱带
 # 的河床才是负面地形。
 
@@ -293,7 +424,8 @@ static func _decoration_suitability(host, arch: int, lf: int, cover: int, river:
 					s *= 0.95
 				_:
 					s *= 0.55
-	s *= lerpf(0.18, 1.0, host.ShrubScatter._climate_presence(host, state))
+	if not is_mineral(host):
+		s *= lerpf(0.18, 1.0, host.ShrubScatter._climate_presence(host, state))
 	# 点缀层的形态由 archetype 决定，但配置了 vegetation_weight_overrides 的层
 	# （红树气生根、倒木、碎石坡）要靠它把自己收束到目标生物群系；不接进来的话
 	# 那几张表是死配置，红树根会按"枯立木"规则长满所有低活力旱地。

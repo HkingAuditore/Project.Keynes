@@ -1,6 +1,7 @@
 extends RefCounted
 
 const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
 
 ## Applies weather table inputs, fog layers, particles, and overlay materials.
 
@@ -323,6 +324,8 @@ static func _load_overlay_shader(layer) -> void:
 static func _load_curtain_shader(layer) -> void:
 	var tier: String = layer._weather_shader_tier()
 	var prefix: String = layer._shader_quality_define_prefix(tier) if tier != "" and DCFeatureFlags.uses_shader_quality_tier() else ""
+	if ShaderVariants.surface_wind_compile_disabled():
+		prefix += ShaderVariants.PK_SURFACE_WIND_OFF_DEFINE
 	if layer._curtains.load_materials(layer._curtain_layer_capacity(), prefix):
 		layer._push_curtain_runtime_state()
 

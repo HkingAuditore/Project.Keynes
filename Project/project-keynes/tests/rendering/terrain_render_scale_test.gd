@@ -1,6 +1,12 @@
 extends SceneTree
 
 const TerrainRenderScale = preload("res://scripts/rendering/terrain_render_scale.gd")
+const CameraDetail = preload("res://scripts/rendering/renderer_camera_detail.gd")
+
+class ScaleProbe extends Node2D:
+	var _camera_zoom := 2.5
+	var _pixel_world_size := 1.0
+	var _graphics_details := {"terrain_scale_percent": 80}
 
 class LeftFog extends "res://scripts/rendering/renderer_fog_culling.gd":
 	func _covers_screen(region: Rect2, _world: WorldData, _hex_size: float) -> bool:
@@ -19,9 +25,11 @@ func _run() -> void:
 	output.disable_3d = true
 	output.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(output)
-	var renderer := Node2D.new()
+	var renderer := ScaleProbe.new()
 	output.add_child(renderer)
 	output.canvas_transform = Transform2D(0.0, Vector2(20, 0))
+	_check(is_equal_approx(CameraDetail._refresh_pixel_world_size(renderer), 0.5),
+		"ground and vegetation use published zoom before the viewport copies its canvas transform")
 	var land := _add_surface(renderer, Color.RED, Vector2(50, 50))
 	var water := _add_surface(renderer, Color.BLUE, Vector2(110, 50))
 	var marker := _add_surface(renderer, Color.GREEN, Vector2(110, 50))

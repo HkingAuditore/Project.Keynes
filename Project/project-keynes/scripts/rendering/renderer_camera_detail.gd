@@ -44,14 +44,14 @@ static func pixel_scale_report(host) -> Dictionary:
 
 static func _refresh_pixel_world_size(host) -> float:
 
-	# get_global_transform_with_canvas 同时含本节点局部缩放与 Camera2D/content_scale；
-	# 场景里 _world_quad 是单位变换，所以它等于 canvas 缩放。树外的调用（构建期、
-	# 材质预热）拿不到 canvas，退回 camera_zoom，避免把 1.0 写进 uniform。
+	# MapCamera 先发布新 zoom，PlayerMapViewport 随后才复制其 canvas_transform。
+	# 直接使用本次发布值，另计视口拉伸和渲染节点缩放，避免瞬切后沿用上一档。
 	var scale_x = maxf(host._camera_zoom, 0.0001)
 	if host.is_inside_tree():
-		var canvas_scale = host.get_global_transform_with_canvas().get_scale().x
-		if is_finite(canvas_scale) and canvas_scale > 0.000001:
-			scale_x = canvas_scale
+		var stretch: float = host.get_viewport().get_final_transform().get_scale().x
+		var world_scale: float = host.get_global_transform().get_scale().x
+		if is_finite(stretch * world_scale) and stretch * world_scale > 0.000001:
+			scale_x *= stretch * world_scale
 	var render_fraction: float = host._graphics_details.terrain_scale_percent / 100.0
 	host._pixel_world_size = clampf(1.0 / (scale_x * render_fraction), 0.00001, 1024.0)
 	return host._pixel_world_size
@@ -75,7 +75,7 @@ static func set_camera_zoom(host, value: float) -> void:
 	if host._road_network_layer != null:
 		host._road_network_layer.set_camera_zoom(host._camera_zoom)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
-		layer.set_camera_zoom(host._camera_zoom)
+		layer.set_camera_zoom(host._camera_zoom, host._pixel_world_size)
 	)
 	host._mark_detail_budget_total_dirty()
 
@@ -98,10 +98,13 @@ static func set_camera_view(host, world_rect: Rect2, center: Vector2, zoom_value
 		host._building_visual_layer.set_camera_view(world_rect, center, host._camera_zoom)
 	if host._road_network_layer != null:
 		host._road_network_layer.set_camera_zoom(host._camera_zoom)
+	if host._grass_compute_layer != null:
+		host._grass_compute_layer.set_camera_view(world_rect, center, host._camera_zoom)
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.set_camera_view(world_rect, center, host._camera_zoom)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
 		if layer.has_method("set_camera_view"):
+			layer.set_camera_zoom(host._camera_zoom, host._pixel_world_size)
 			layer.set_camera_view(world_rect, center, host._camera_zoom)
 	)
 	if host._detail_family_layer != null and is_instance_valid(host._detail_family_layer):

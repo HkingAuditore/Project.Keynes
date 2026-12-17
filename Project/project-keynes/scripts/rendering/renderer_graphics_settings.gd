@@ -36,6 +36,10 @@ func apply_terrain_scale(host, percent: int, msaa: Viewport.MSAA) -> void:
 	_terrain_scale.attach_water(host._water_quad)
 	if changed:
 		host._push_world_uniform("pixel_world_size", host._refresh_pixel_world_size())
+		host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
+			layer.set_camera_zoom(host._camera_zoom, host._pixel_world_size)
+		)
+		host._mark_detail_budget_total_dirty()
 
 
 func scaled_surface_parent(surface: MeshInstance2D) -> Node2D:

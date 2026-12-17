@@ -464,6 +464,19 @@ func _on_gm_tod_sun_preview_requested(active: bool, uv: Vector2, height_scale: f
 		_gm_tod_sun_pad.apply_runtime_state(state)
 
 
+func _on_gm_grass_tuner_pressed() -> void:
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		_append_gm_output("场景树未就绪，无法打开草地调试面板", true)
+		return
+	var gcl := tree.root.find_child("GrassComputeLayer", true, false)
+	if gcl == null or not gcl.has_method("_toggle_tuner_panel"):
+		_append_gm_output("当前未进入地图世界，未找到 GrassComputeLayer", true)
+		return
+	gcl.call("_toggle_tuner_panel")
+	_append_gm_output("已切换草地实时调试面板 (Compute / Shell A/B)", false)
+
+
 func _get_gm_toggle_state(toggle_id: String) -> Dictionary:
 	if toggle_id == "diagnostics.perf_hud":
 		return _gm_local_toggle_getter.call(toggle_id) if _gm_local_toggle_getter.is_valid() else {

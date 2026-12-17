@@ -514,6 +514,7 @@ func _check_upgrade_contracts(ext: Object, catalog: Dictionary) -> void:
 		"type_to_family": layer._type_to_family,
 		"type_to_scale": layer._type_to_scale,
 		"type_to_grade": layer._type_to_grade,
+		"type_produces_grain": layer._type_produces_grain,
 		"quality": 2, "instance_cap": 4096, "hex_size": 22.0, "cell_count": 4,
 	}
 	var modern: Dictionary = ext.bake_building_visual_chunk(base)
@@ -566,6 +567,10 @@ func _check_upgrade_contracts(ext: Object, catalog: Dictionary) -> void:
 		bool(medieval.get("ok", false)) and has_fort)
 
 	# Rule 6: topology validators must refuse mismatched lengths.
+	var bad_grain := base.duplicate(true)
+	bad_grain["type_produces_grain"] = PackedByteArray([1])
+	_expect("chunk baker refuses truncated field output table",
+		not bool(ext.bake_building_visual_chunk(bad_grain).get("ok", false)))
 	var bad_chunk := base.duplicate(true)
 	bad_chunk["coast_mask"] = PackedByteArray([1, 2])
 	var bad_res: Dictionary = ext.bake_building_visual_chunk(bad_chunk)
@@ -583,6 +588,12 @@ func _check_upgrade_contracts(ext: Object, catalog: Dictionary) -> void:
 	})
 	_expect("layout cache refuses truncated coast_mask config",
 		not bool(bad_cfg.get("ok", false)))
+	var bad_crops: Dictionary = cache.configure({
+		"cell_count": 1, "map_width": 1, "cell_pos_x": PackedFloat32Array([0]),
+		"cell_pos_y": PackedFloat32Array([0]), "type_to_archetype": layer._type_to_archetype,
+		"type_produces_grain": PackedByteArray([1]),
+	})
+	_expect("layout cache refuses truncated field output table", not bool(bad_crops.get("ok", false)))
 	var ok_cfg: Dictionary = cache.configure({
 		"cell_count": 4, "map_width": 2, "chunk_size": 16, "hex_size": 22.0,
 		"cell_pos_x": PackedFloat32Array([0.0, 1.0, 0.0, 1.0]),
@@ -591,6 +602,7 @@ func _check_upgrade_contracts(ext: Object, catalog: Dictionary) -> void:
 		"type_to_family": layer._type_to_family,
 		"type_to_scale": layer._type_to_scale,
 		"type_to_grade": layer._type_to_grade,
+		"type_produces_grain": layer._type_produces_grain,
 		"coast_mask": PackedByteArray([8, 0, 0, 0]),
 		"terrain_slope": PackedByteArray([64, 0, 0, 0]),
 		"slope_dir": PackedByteArray([32, 0, 0, 0]),

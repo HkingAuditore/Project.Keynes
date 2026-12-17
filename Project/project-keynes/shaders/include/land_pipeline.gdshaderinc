@@ -45,8 +45,10 @@ void apply_slope_aware_texture_mapping(
 		inout vec2 mat_normal_xy,
 		inout float roughness,
 		inout float mixed_micro_strength,
+		inout vec3 shading_normal,
 		int biome,
 		float elev,
+		float dry_rock,
 		vec2 wp,
 		vec3 macro_normal,
 		float crease) {
@@ -59,6 +61,10 @@ void apply_slope_aware_texture_mapping(
 	if (slope_rock_w <= 0.001) {
 		return;
 	}
+	// 取材于连续高程，拉远到每层不足数像素或崖面过陡时去掉细层，避免等高线闪烁。
+	// 只在真正露岩的像素执行 fwidth，平地和缓坡不承担岩层开销。
+	float bedding = (elev - sea_level) / (4.0 * TERRAIN_STRATA_THICKNESS);
+	float bed_visibility = 1.0 - smoothstep(0.10, 0.36, fwidth(bedding));
 
 	float biome_rock_gain = 1.0;
 	if (biome == B_GLACIER || biome == B_SNOW) {
@@ -68,6 +74,7 @@ void apply_slope_aware_texture_mapping(
 	}
 	float rock_blend = clamp(slope_rock_w * biome_rock_gain * slope_rock_strength, 0.0, 1.0);
 	bool already_rock_layer = (terrain_material_layer(biome) == 2);
+	float stone_grain = 0.0;
 
 #if !defined(PK_MOBILE_HIGH_SLIM)
 	if (terrain_materials_active()) {
@@ -75,6 +82,7 @@ void apply_slope_aware_texture_mapping(
 		// 沿高程做轻微层理偏移，保持 cylindrical wrap_period_x 周期连续性
 		rock_uv += vec2(0.0, elev * slope_strata_uv_shift);
 		vec4 rock_mat = texture(terrain_material_tex, vec3(rock_uv, 2.0));
+		stone_grain = rock_mat.r - 0.5;
 		if (!already_rock_layer) {
 			vec3 rock_detail = terrain_material_albedo_detail(rock_mat);
 			vec3 rock_base = biome_hue_modulate(hypsometric_tint(elev, false), B_MOUNTAIN);
@@ -100,15 +108,28 @@ void apply_slope_aware_texture_mapping(
 		mixed_micro_strength = mix(mixed_micro_strength, 0.72, rock_blend);
 	}
 
-	// 地质层理与沟谷压暗：纯 ALU 强化陡坡与峡谷的纵深层次
-	float strata = sin(elev * 150.0) * 0.5 + 0.5;
-	float strata_mod = mix(
-			1.0,
-			mix(0.93, 1.06, strata),
-			clamp(slope_rock_w * slope_rock_strength * slope_strata_contrast, 0.0, 1.0));
-	float gully_shade = 1.0 - clamp(crease, 0.0, 1.0)
-			* clamp(slope_rock_w * slope_rock_strength, 0.0, 1.0) * slope_gully_ao_strength;
-	col *= strata_mod * gully_shade;
+	// 层面随山体缓倾，沟槽切断层理。隆起的岩唇较浅，下面是短而陡的背光面。
+	// 横向只使用已周期化的岩石纹理，东西向接缝两侧的相位一致。
+	float hollow = smoothstep(0.035, 0.68, crease);
+	float wall = smoothstep(0.15, 0.60, slope_mag);
+	float face = rock_blend * dry_rock;
+	float phase = fract(bedding + wp.y * 0.0035 + stone_grain * 0.18 - crease * 0.18);
+	float lip = smoothstep(0.07, 0.27, phase) * (1.0 - smoothstep(0.36, 0.56, phase));
+	float riser = smoothstep(0.48, 0.61, phase) * (1.0 - smoothstep(0.67, 0.93, phase));
+	float ledges = face * wall * bed_visibility * clamp(slope_strata_contrast, 0.0, 1.0)
+			* (1.0 - 0.72 * hollow);
+	// 地形起伏由宏观法线参与日照；材质分类仍用原烘焙法线，不能让岩层反过来放大自己的覆盖面。
+	float facet = 1.0 + ledges * (riser * 0.94 - lip * 0.57);
+	shading_normal = normalize(vec3(shading_normal.xy * facet, shading_normal.z));
+	float talus = dry_rock * (1.0 - wall) * smoothstep(0.0, 0.44, rock_blend);
+	vec3 mineral = vec3(1.0) + vec3(0.28, 0.24, 0.18) * lip - vec3(0.12, 0.105, 0.075) * riser;
+	col *= mix(vec3(1.0), mineral, ledges) * (1.0 + ledges * stone_grain * 0.16);
+	// 岩唇受风化较平滑，陡坎断面更粗糙；低角度光照下会读成真正转折的岩面。
+	roughness = clamp(roughness + ledges * (riser * 0.11 - lip * 0.09), 0.62, 0.98);
+	col = mix(col, col * vec3(1.04, 1.0, 0.95) + vec3(0.035, 0.027, 0.016), talus);
+	// 凹槽已在共享光照与局部 AO 中遮蔽。限制材质压暗，并给凸脊保留漫反射。
+	float gully = clamp(slope_gully_ao_strength, 0.0, 1.0) * hollow;
+	col *= 1.0 + face * (0.13 * (1.0 - hollow) - 0.22 * gully);
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -122,8 +143,13 @@ SurfaceParams compute_land_base_surface(
 		vec2 wp,
 		vec2 uv,
 		vec4 scals,
+		vec2 shore_frac,
+		vec2 river_profile,
+		float bank_noise,
 		TerrainStaticMaterial static_mat,
+		out float river_glint,
 		out float mixed_micro_strength) {
+	river_glint = 0.0;
 	vec3 col = static_mat.color;
 	mixed_micro_strength = static_mat.micro_strength;
 	vec2 mat_normal_xy = static_mat.material_normal_xy;
@@ -134,23 +160,21 @@ SurfaceParams compute_land_base_surface(
 	vec3 material_normal;
 	vec4 erosion = terrain_baked_normal(uv, visual_quality, scals.a, material_normal);
 	vec3 macro_normal = erosion.xyz;
+	float dry_rock = smoothstep(0.012, 0.070, elev - sea_level)
+			* (1.0 - smoothstep(0.10, 0.45, max(scals.g, scals.b)));
 	apply_slope_aware_texture_mapping(
-			col, mat_normal_xy, roughness, mixed_micro_strength,
-			biome, elev, wp, material_normal, erosion.w);
+			col, mat_normal_xy, roughness, mixed_micro_strength, macro_normal,
+			biome, elev, dry_rock, wp, material_normal, erosion.w);
 
 	// [river-render-restore 2026-06-19] 河流 SDF 视觉层重新接回：flow 来自 scals.g
 	//（height*.B：Legacy=height_tex，Tiled=visual_height_tiles）。
 	float flow = scals.g;
+	float shore_water_w = smoothstep(0.06, 0.56, shore_frac.x);
+	float shore_lake_ratio = clamp(shore_frac.y / max(shore_frac.x, 1e-4), 0.0, 1.0);
 	float river_t_raw = smoothstep(river_threshold_low, river_threshold_high, flow);
 	float river_t = river_t_raw;
 	float outline_t = smoothstep(river_threshold_low * 0.78, river_threshold_low, flow)
 			* (1.0 - smoothstep(river_threshold_high, min(river_threshold_high + 0.22, 1.0), flow));
-#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
-	if (river_t > 0.001 && river_flow_enabled && river_flow_speed > 0.001 && visual_quality >= 1) {
-		float pulse = 1.0 + 0.055 * sin(dot(wp, vec2(0.35, 0.42)) - world_time * 0.55);
-		river_t = clamp(river_t * pulse, 0.0, 1.0);
-	}
-#endif
 	// [river-hierarchy 2026-07-31] 河心浓度决定深浅：窄支流河心 peak 较低 → 偏浅青；
 	// 宽干流河心长时间停在 1.0 → 偏深蓝。阈值带收紧后 depth 更跟 stamp 半径挂钩。
 	float river_depth_w = smoothstep(0.35, 1.0, river_t_raw);
@@ -158,6 +182,64 @@ SurfaceParams compute_land_base_surface(
 	vec3 river_deep = mix(river_color * vec3(0.66, 0.80, 0.98), color_deep_ocean, 0.30);
 	vec3 river_body = mix(river_surface, river_deep, river_depth_w * 0.60);
 	vec3 river_edge_col = mix(river_outline_color, river_color * vec3(0.82, 0.95, 1.05), 0.32);
+	if (flow > river_threshold_low * 0.48 && river_strength > 0.001) {
+		// 与烘焙端共用极坐标契约。相位用圆上的向量表示，插值跨过 2π 也连续。
+		// 普通海岸和旧图的 A<=B，离圆心至少 89 个字节单位，自动退回中性岸带。
+		vec2 phase_xy = river_profile * 255.0 - vec2(64.0, 191.0);
+		float radius = length(phase_xy);
+		float valid = smoothstep(5.0, 12.0, radius) * (1.0 - smoothstep(50.0, 55.0, radius));
+		float close_view = smoothstep(9.0, 36.0, pk_hex_px());
+		float bend = clamp((radius - 31.0) / 19.0, -1.0, 1.0);
+		float inner_bend = smoothstep(0.08, 0.88, bend) * valid;
+		float outer_bend = smoothstep(0.14, 0.94, -bend) * valid;
+		float grain = (bank_noise - 0.5) * close_view;
+		float bank = smoothstep(river_threshold_low * 0.48, max(river_threshold_low, 0.001),
+				flow) * (1.0 - river_t_raw) * (0.92 + grain * 0.16)
+				* (1.0 - shore_water_w * 0.85);
+		// 湿岸先压暗本地土色，内弯砂砾向河心渐没，外弯冲刷处露出深槽。
+		vec3 damp = col * vec3(0.70, 0.79, 0.76);
+		vec3 sand = mix(color_beach, vec3(0.69, 0.56, 0.36), 0.47) * (0.95 + grain * 0.20);
+		float bar = inner_bend * (0.35 + 0.53 * close_view) * (1.0 - shore_water_w * 0.80);
+		float exposed = bar * (1.0 - 0.82 * smoothstep(0.45, 1.0, river_t_raw + grain * 0.22));
+		col = mix(col, mix(damp, sand, bar), bank * river_strength);
+		col = mix(col, sand, exposed * river_t_raw * river_strength);
+		outline_t *= 1.0 - 0.92 * bar;
+		river_t *= 1.0 - exposed;
+		river_body = mix(river_body, mix(sand, river_surface, 0.58), bar * 0.78);
+		river_body = mix(river_body, river_deep * 0.86, outer_bend * 0.84);
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
+		if (river_flow_enabled && river_flow_speed > 0.001 && visual_quality >= 1
+				&& close_view > 0.0 && valid * river_t > 0.001) {
+			// 双尺度二维噪声打破 1D 弧长相位的等距条纹：保留顺流推进感，
+			// 让波纹在沿河与横跨河道方向上呈现错落断续的自然碎波。
+			vec4 n_macro = textureLod(noise_tex, terrain_periodic_world_uv(wp, 240.0), 0.0);
+			vec4 n_micro = textureLod(noise_tex, terrain_periodic_world_uv(wp + vec2(41.0, -67.0), 84.0), 0.0);
+			float warp_a = (n_macro.g - 0.5) * 3.4 + (n_micro.g - 0.5) * 2.2 + grain * 1.1;
+			float warp_b = (n_macro.b - 0.5) * 4.2 - (n_micro.b - 0.5) * 2.6 + bend * 0.9;
+			float flow_t = world_time * river_flow_speed;
+			float channel_drag = (1.0 - river_t) * 1.15;
+			float travel_a = flow_t * 0.86 + warp_a + bend * 0.45 - channel_drag;
+			float travel_b = flow_t * 1.29 + warp_b - channel_drag * 1.35;
+			vec2 wave = phase_xy / max(radius, 1.0);
+			float c1 = dot(wave, vec2(cos(travel_a), sin(travel_a)));
+			float c2 = 2.0 * c1 * c1 - 1.0;
+			float cb = dot(wave, vec2(cos(travel_b), sin(travel_b)));
+			float c3 = cb * (4.0 * cb * cb - 3.0);
+			float freq_w = clamp(sqrt(clamp(river_flow_freq, 0.0, 1.0)), 0.0, 1.0);
+			float wave_mix = mix(c1 * 0.55 + c2 * 0.45, c2 * 0.58 + c3 * 0.42, freq_w);
+			float patch_mask = smoothstep(0.24, 0.78, n_macro.g * 0.55 + n_micro.r * 0.45);
+			float break_mask = smoothstep(0.28, 0.82, n_micro.g * 0.62 + n_macro.a * 0.38);
+			float glint = smoothstep(0.18, 0.94, wave_mix * 0.72 + (n_micro.b - 0.5) * 0.65 + grain * 0.25);
+			float mouth_fade = 1.0 - shore_water_w * 0.78;
+			river_glint = glint * patch_mask * (0.28 + 0.72 * break_mask)
+					* valid * river_t * river_strength * close_view * mouth_fade;
+		}
+#endif
+	}
+	// 入海/入湖口：淡出河岸描边并让河水颜色提前向近岸浅水色过渡，消除跨岸线色差硬切。
+	outline_t *= 1.0 - shore_water_w * 0.92;
+	vec3 mouth_water_col = mix(color_coast_water, lake_water_color, shore_lake_ratio);
+	river_body = mix(river_body, mouth_water_col, shore_water_w * 0.62);
 	col = mix(col, river_edge_col, outline_t * 0.50 * river_strength);
 	col = mix(col, river_body, river_t * river_strength);
 
@@ -179,45 +261,6 @@ SurfaceParams compute_land_base_surface(
 #endif
 	col = mix(col, canal_bank_col, canal_bank * 0.72);
 	col = mix(col, canal_water_col, canal_t * 0.92);
-
-	// LAND 1.3：河流顺坡流动明暗（Water Visual Overhaul）
-#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
-	if (river_t > 0.001
-			&& river_flow_enabled
-			&& river_flow_speed > 0.001
-			&& visual_quality >= 1) {
-		// [baked-surface 2026-11-01] 顺坡梯度只读烘焙粗法线：两端都不再用 height 邻域
-		// 差分。未绑定烘焙法线（旧存档/单 tile 失败）时整段跳过，不做差分回退。
-		vec2 grad = vec2(0.0, 0.0);
-		bool grad_ready = false;
-#ifdef PK_TERRAIN_BAKED_NORMALS
-		if (terrain_baked_normals) {
-			vec2 nxy = visual_sample_terrain_normal(uv).rg * 2.0 - 1.0;
-			float nz = sqrt(max(1e-4, 1.0 - clamp(dot(nxy, nxy), 0.0, 0.998)));
-			float texel_world = world_size.x / max(hm_resolution.x, 1.0);
-			grad = -nxy / nz * (2.0 * texel_world
-					/ max(terrain_normal_height_scale_hex * max(hex_size, 1e-4), 1e-4));
-			grad_ready = true;
-		}
-#endif
-		float slope_mag = length(grad);
-		if (grad_ready && slope_mag > 0.002) {
-			vec2 fbm_smooth = vec2(
-				fbm(wp * 0.045, 1) - 0.5,
-				fbm(wp * 0.045 + vec2(21.0, -13.0), 1) - 0.5
-			) * 0.11;
-			vec2 flow_dir = normalize(-grad + fbm_smooth);
-			vec2 flow_perp = vec2(-flow_dir.y, flow_dir.x);
-			float along = dot(wp, flow_dir) * river_flow_freq;
-			float across = dot(wp, flow_perp) * river_flow_freq * 0.42;
-			vec2 flow_uv = vec2(along + world_time * river_flow_speed * 0.42, across);
-			int river_flow_oct = (visual_quality >= 2) ? 2 : 1;
-			float flow_streak = fbm(flow_uv, river_flow_oct);
-			vec3 flow_tint = river_body * mix(0.92, 1.09, flow_streak);
-			col = mix(col, flow_tint, river_t * river_strength * 0.28);
-		}
-	}
-#endif
 
 	// LAND 1.4：等高线 basecolor（仅 contour_enabled）
 	if (contour_enabled) {
@@ -254,7 +297,7 @@ SurfaceParams compute_land_base_surface(
 		float river_w = clamp(river_t * river_strength, 0.0, 1.0);
 		float river_enabled_w = smoothstep(0.001, 0.20, river_strength);
 		float river_normal_w = smoothstep(
-				RIVER_NORMAL_BLEND_START, RIVER_NORMAL_BLEND_END, river_t_raw)
+				RIVER_NORMAL_BLEND_START, RIVER_NORMAL_BLEND_END, river_t)
 				* river_enabled_w;
 		// [baked-surface 2026-11-01] Web 陆地程序（PK_WEB_LAND_ONLY）不 include
 		// water.gdshaderinc，河道水波法线退化为水平面，不新增采样。
@@ -574,19 +617,24 @@ SurfaceParams apply_land_color_overlays(
 #else
 	ShoreSamples shore_samp = sample_shore_neighborhood(uv, shore_frac);
 	ShoreHaloResult shore_halo_r = compute_shore_halo(shore_samp, elev, scals.g, 0);
-	col = mix(col, shore_halo_r.halo_color, shore_halo_r.halo_weight);
+	float river_channel_w = smoothstep(river_threshold_low * 0.82, river_threshold_high, scals.g)
+			* clamp(river_strength, 0.0, 1.0);
+	col = mix(col, shore_halo_r.halo_color, shore_halo_r.halo_weight * (1.0 - river_channel_w * 0.45));
 	// [coast-smooth 2026-06-26] 海岸过渡带（陆侧）：在贴水的一圈把陆色混向"水色与陆色的中间色"，柔化
 	// 六边形硬边。粗细 = shore_w(贴水接触度,已 smoothstep)×coast_smooth_width；内陆/远岸 shore_w=0 不染。
 	// 颜色 = mix(color_coast_water, color_lowland, coast_shore_land_bias) → 水色+陆色混合(非灰褐)。
 	// [shore-feather 2026-12-01] 岸边陆地湿润过渡带：按近水接触度自然浸湿压暗并微降粗糙度，
-	// 保留草地/沙滩/岩石/雪地各自原本纹理，避免死板纯色覆盖。
+	// 保留草地/沙滩/岩石/雪地各自原本纹理，避免死板纯色覆盖。河口水流部分豁免陆地压暗与陆色混合。
 	if (water_shore_wet_strength > 0.001) {
-		float wet_band = smoothstep(0.08, 0.78, shore_halo_r.shore_w) * (1.0 - clamp(dyn_snow * 0.65, 0.0, 0.65));
+		float wet_band = smoothstep(0.08, 0.78, shore_halo_r.shore_w)
+				* (1.0 - clamp(dyn_snow * 0.65, 0.0, 0.65))
+				* (1.0 - river_channel_w * 0.90);
 		col *= mix(1.0, 0.78, wet_band * water_shore_wet_strength);
 		surface.roughness = mix(surface.roughness, 0.28, wet_band * water_shore_wet_strength * 0.55);
 	}
 	if (coast_smooth_strength > 0.001) {
-		float band = smoothstep(0.0, 1.0, clamp(shore_halo_r.shore_w * coast_smooth_width, 0.0, 1.0));
+		float band = smoothstep(0.0, 1.0, clamp(shore_halo_r.shore_w * coast_smooth_width, 0.0, 1.0))
+				* (1.0 - river_channel_w * 0.88);
 		vec3 shore_mix = mix(color_coast_water, color_lowland, coast_shore_land_bias);
 		col = mix(col, shore_mix, band * coast_smooth_strength);
 	}
@@ -675,7 +723,7 @@ SurfaceParams apply_land_material_overlays(
 // ═══════════════════════════════════════════════════════════════════════
 // LAND 4：BRDF Shading —— 走 brdf.gdshaderinc 的统一 evaluate_brdf
 // ═══════════════════════════════════════════════════════════════════════
-vec3 shade_land_surface(SurfaceParams surface, vec2 uv, float lat_signed) {
+vec3 shade_land_surface(SurfaceParams surface, vec2 uv, float lat_signed, float river_glint) {
 	// [cylindrical-earth-daylight] 传 uv+lat_signed 进光照上下文 → 逐像素经纬度日照。
 	LightingContext lc = make_lighting_context(AMBIENT_FLOOR_LAND, uv, lat_signed);
 	vec2 cloud_visibility = cloud_shadow_land_visibility(uv, lc.local_day);
@@ -732,6 +780,11 @@ vec3 shade_land_surface(SurfaceParams surface, vec2 uv, float lat_signed) {
 #else
 	vec3 lit = evaluate_brdf(surface, lc, SPEC_MAX_LAND_LEGACY, SPEC_MIN_LAND_LEGACY);
 #endif // PK_PROBE_NO_BRDF
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
+	// 河面反光在地表调色之后参与光照，随当地昼夜和云影衰减，保留后面的山影。
+	lit += (min(lit * 0.95, vec3(0.060)) + vec3(0.016, 0.032, 0.042))
+			* (river_glint * mix(0.56, 1.0, lc.local_day) * lc.cloud_ambient);
+#endif
 
 	// [tod 地形方向性 2026-06-25 / 加强 2026-06-25b] 在 BRDF 之上叠一层 terrain-only 的方向性
 	// 明暗，让"太阳南北移动"在地形起伏上清晰可读。仅陆地调用，不污染水面反射；夜侧按昼夜系数淡出。
@@ -811,6 +864,7 @@ vec3 render_land_pipeline(
 		float dyn_vitality,
 		vec4 pixel_noise,
 		vec2 shore_frac,
+		vec2 river_profile,
 		TerrainEdgeSample terrain_edge
 // [cell-field 2026-11-18] 解析格界数据包（world_map SETUP 算一次后传入）。
 // 关闭 PK_CELL_FIELD 时这几行被预处理剔除 ⇒ 函数原型与今日逐字相同。
@@ -851,13 +905,15 @@ vec3 render_land_pipeline(
 		return static_mat.color;
 	}
 	float mixed_micro_strength = terrain_biome_micro_strength(biome);
+	float river_glint = 0.0;
 #ifdef PK_PROBE_NO_LAND_BASE
 	// [probe] 整段 LAND 1（静态材质采样 + 河流/运河 + 法线/侵蚀 + landform 着色）
 	mixed_micro_strength = 0.5;
 	SurfaceParams surface = 		make_surface_params(vec3(0.34, 0.42, 0.26), vec3(0.0, 0.0, 1.0), 0.90, 0.0, 1.0);
 #else
 	SurfaceParams surface = compute_land_base_surface(
-			biome, geo_biome, landform, elev, wp, uv, scals, static_mat, mixed_micro_strength);
+			biome, geo_biome, landform, elev, wp, uv, scals, shore_frac, river_profile,
+			pixel_noise.g, static_mat, river_glint, mixed_micro_strength);
 #endif // PK_PROBE_NO_LAND_BASE
 
 	LandModInputs mi;
@@ -904,6 +960,6 @@ vec3 render_land_pipeline(
 #ifdef PK_PROBE_NO_SHADE
 	return surface.base_color;   // [probe] 整段 BRDF/hillshade/投影
 #else
-	return shade_land_surface(surface, uv, lat_signed);
+	return shade_land_surface(surface, uv, lat_signed, river_glint * (1.0 - micro_snow));
 #endif // PK_PROBE_NO_SHADE
 }

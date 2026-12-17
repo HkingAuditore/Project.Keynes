@@ -21,8 +21,6 @@ var last_cache_update_ms: float = 0.0
 
 # Native caches & chunk layout caches
 var cell_instance_lookup: Dictionary = {}
-var native_offset_is_water_cache: PackedByteArray = PackedByteArray()
-var native_offset_cache_dims: Vector2i = Vector2i.ZERO
 var native_veg_climate_tables: Dictionary = {}
 var chunked_multimesh_enabled: bool = true
 var chunk_cell_indices_cache: Dictionary = {}

@@ -1,7 +1,7 @@
 # Technology Unlock Progression Audit
 
-- Reviewed same-output technology edges: `17`
-- Reviewed building pairs: `19`
+- Reviewed same-output technology edges: `16`
+- Reviewed building pairs: `18`
 - Identification nodes with direct building unlocks: `0`
 - Non-increasing same-family upgrade pairs: `0`
 - Result: `PASS`
@@ -16,7 +16,6 @@
 | 畜群管理 (`tech.herd_management`) | 屠宰分割 (`tech.meat_processing`) | `specialization` | 游牧营地 -> 屠宰场 (edible_oil) |
 | 生皮刮制 (`tech.hide_scraping`) | 毛皮缝制 (`tech.fur_sewing`) | `specialization` | 生皮刮制棚 -> 毛皮缝制棚 (clothing) |
 | 马匹驯化 (`tech.horse_domestication`) | 牧业网络 (`tech.pastoral_networks`) | `upgrade` | 马匹繁育营地 -> 养马场 (horses) |
-| 狩猎 (`tech.hunting`) | 动物追踪 (`tech.animal_tracking`) | `specialization` | 狩猎营地 -> 小型陷阱线 (fur, meat, raw_hide) |
 | 工业化学 (`tech.industrial_chemistry`) | 电化学 (`tech.electrochemistry`) | `specialization` | 化学工场 -> 电化工厂 (industrial_chemicals) |
 | 块炼铁 (`tech.iron_smelting`) | 高炉冶炼 (`tech.blast_furnace`) | `upgrade` | 块炼炉 -> 高炉厂 (wrought_iron) |
 | 垄作块茎 (`tech.ridge_tuber_cultivation`) | 高地块茎农业 (`tech.highland_tuber_farming`) | `specialization` | 垄作马铃薯田 -> 冷凉高地块茎田 (potatoes) |

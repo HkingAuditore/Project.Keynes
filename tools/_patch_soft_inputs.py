@@ -75,7 +75,6 @@ FARM_CAPACITY_RESOURCES = {
 # Authored predecessor/upgrade links miss several early->later yield ladders.
 EXTRA_EDGES = [
     ("stone_age_hunting_camp", "method_stone_age_hunting_camp_r4"),
-    ("stone_age_hunting_camp", "small_game_trapline"),
     ("gathering_ground", "method_gathering_ground_r1"),
     ("gathering_ground", "subsistence_farm"),
     ("deadwood_gathering_camp", "method_timber_collector_r2"),

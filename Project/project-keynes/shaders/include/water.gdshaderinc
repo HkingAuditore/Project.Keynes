@@ -424,7 +424,7 @@ vec3 water_hash_ripple_flow(vec2 wp, float cell, vec2 adv_world, float t, float 
 // 返回：z-up 法线；wave_height：波高（浪脊为正、后方为负，供明暗与浪尖）；
 // refract_n_xy：仅由连续涟漪导出的法线 xy（不含离散浪脊笔触，供海底折射防硬边）；
 // wave_mask = 冰面剔除权重。
-vec3 water_flow_surface_ex(vec2 wp, float t, vec2 flow, float amp_scale,
+vec3 water_flow_surface_wind(vec2 wp, float t, vec2 flow, vec2 wind, float amp_scale,
 		float freq_scale, float noise_lf, float wave_mask,
 		inout float wave_height, out vec2 refract_n_xy) {
 	wave_height = 0.0;
@@ -456,6 +456,8 @@ vec3 water_flow_surface_ex(vec2 wp, float t, vec2 flow, float amp_scale,
 	vec2 adv_big = bg_dir * (water_flow_drift_base * (1.0 - cur_w))
 			+ flow_unit * water_flow_drift_base
 			+ flow * water_flow_drift_current;
+	// 风只偏转弱洋流区的背景涌浪。位移沿用有界双相位，风向翻转时不会积累整局时长。
+	adv_big += wind * (water_flow_drift_base * 0.32 * (1.0 - cur_w));
 	float adv_big_len = length(adv_big);
 	vec2 dirv = (adv_big_len > 1e-4) ? (adv_big / adv_big_len) : bg_dir;
 	// 滞止点（如背景流与弱洋流反相相消处）平缓淡出定向浪脊笔触，避免方向奇点扭折笔触。
@@ -476,6 +478,7 @@ vec3 water_flow_surface_ex(vec2 wp, float t, vec2 flow, float amp_scale,
 			+ water_hash_ripple(wp, 150.0 * rs, vec2(-t * 0.0060, t * 0.0040) / rs, 307.0, -0.27, 2, 1).z * 0.38 + 0.5;
 	float rough_c = mix(0.75, 0.25, clamp(water_rough_coverage, 0.0, 1.0));
 	float rough = smoothstep(rough_c - 0.20, rough_c + 0.20, rough_n);
+	rough += (1.0 - rough) * (0.42 * min(length(wind), 1.0));
 	float cov_k = max(water_mark_coverage, 0.0);
 	float cover_a = clamp(mix(0.20, 0.66, zs) * mix(0.25, 1.25, rough) * cov_k, 0.0, 0.95);
 	float cover_b = clamp(mix(0.58, 0.18, zs) * mix(0.30, 1.20, rough) * cov_k, 0.0, 0.95);
@@ -495,7 +498,8 @@ vec3 water_flow_surface_ex(vec2 wp, float t, vec2 flow, float amp_scale,
 		vec2 bg_small_dir = vec2(bg_dir.x * 0.5 - bg_dir.y * 0.87, bg_dir.x * 0.87 + bg_dir.y * 0.5);
 		vec2 adv_small = bg_small_dir * (water_flow_drift_base * 0.47 * (1.0 - cur_w))
 				+ flow_unit * (water_flow_drift_base * 0.47)
-				+ flow * (water_flow_drift_current * 0.60);
+				+ flow * (water_flow_drift_current * 0.60)
+				+ wind * (water_flow_drift_base * 0.78);
 		vec3 rp2 = water_hash_ripple_flow(wp, 23.0 * rsc, adv_small, t, 0.06 * rate_s, 133.0, -0.39, 1);
 		ripple_grad += rp2.xy * rip_k * water_ripple_detail_mix;
 		height += rp2.z * 0.45 * water_ripple_strength;
@@ -509,7 +513,7 @@ vec3 water_flow_surface_ex(vec2 wp, float t, vec2 flow, float amp_scale,
 	height += la.z * mark_dir_w;
 	if (water_detail_override >= 2 || (water_detail_override < 0 && visual_quality >= 1)) {
 		vec2 rot_dirv = vec2(dirv.x * 0.64 - dirv.y * 0.77, dirv.x * 0.77 + dirv.y * 0.64);
-		vec2 dirb_raw = mix(rot_dirv, dirv, cur_w);
+		vec2 dirb_raw = mix(rot_dirv, dirv, cur_w) + wind * 0.35;
 		vec2 dirb = dirb_raw * inversesqrt(dot(dirb_raw, dirb_raw));
 		vec4 lb = water_mark_layer(wp, 37.0 * sc, -0.27, dirb, cover_b,
 				t, 0.10 * mark_rate, 0.50, 0.14, 0.22 * mlen, fp, 11.0, noise_lf);
@@ -527,6 +531,14 @@ vec3 water_flow_surface_ex(vec2 wp, float t, vec2 flow, float amp_scale,
 	return normalize(vec3(-grad * grad_scale, 1.0));
 }
 
+// 独立洋流采样保持原有无风输入，便于单独校验波场和折射连续性。
+vec3 water_flow_surface_ex(vec2 wp, float t, vec2 flow, float amp_scale,
+		float freq_scale, float noise_lf, float wave_mask,
+		inout float wave_height, out vec2 refract_n_xy) {
+	return water_flow_surface_wind(wp, t, flow, vec2(0.0), amp_scale, freq_scale, noise_lf,
+			wave_mask, wave_height, refract_n_xy);
+}
+
 // 兼容既有 8 参调用方（含 water_ripple_lattice_checks 单测）。
 vec3 water_flow_surface(vec2 wp, float t, vec2 flow, float amp_scale,
 		float freq_scale, float noise_lf, float wave_mask,
@@ -537,10 +549,10 @@ vec3 water_flow_surface(vec2 wp, float t, vec2 flow, float amp_scale,
 }
 
 // ─── 洋流驱动的波浪法线入口 ──────────────────────────────────────────────
-vec3 sample_flow_water_surface(vec2 wp, float t, vec2 flow, float amp_scale,
+vec3 sample_flow_water_surface(vec2 wp, float t, vec2 flow, vec2 wind, float amp_scale,
 		float freq_scale, float noise_lf, float wave_mask,
 		inout float wave_height, out vec2 refract_n_xy) {
-	return water_flow_surface_ex(wp, t, flow, amp_scale, freq_scale, noise_lf,
+	return water_flow_surface_wind(wp, t, flow, wind, amp_scale, freq_scale, noise_lf,
 			wave_mask, wave_height, refract_n_xy);
 }
 

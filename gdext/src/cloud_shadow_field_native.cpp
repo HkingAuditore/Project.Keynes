@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
 
 using namespace godot;
 
@@ -99,6 +101,10 @@ void NativeCloudShadowField::_bind_methods() {
             &NativeCloudShadowField::reset_history);
     ClassDB::bind_method(D_METHOD("step", "real_dt", "advect_dt", "world_time"),
             &NativeCloudShadowField::step);
+    ClassDB::bind_method(D_METHOD("update_surface_wind", "inputs"),
+            &NativeCloudShadowField::update_surface_wind);
+    ClassDB::bind_method(D_METHOD("step_surface_wind", "dt", "time"),
+            &NativeCloudShadowField::step_surface_wind);
     ClassDB::bind_method(D_METHOD("get_width"), &NativeCloudShadowField::get_width);
     ClassDB::bind_method(D_METHOD("get_height"), &NativeCloudShadowField::get_height);
 }
@@ -113,6 +119,8 @@ void NativeCloudShadowField::configure(int width, int height, const Rect2 &bound
     _wrap_period_x = std::max(wrap_period_x, 0.0f);
     _hex_world_diameter = std::max(hex_world_diameter, 1.0f);
     _initialized = false;
+    _surface_frames.clear();
+    _seed_surface = true;
     _has_weather = false;
     _has_wind = false;
 
@@ -130,6 +138,15 @@ void NativeCloudShadowField::configure(int width, int height, const Rect2 &bound
     _scratch_b.assign(count, 0.0f);
     _cloud_mass.assign(count, 0.5f);
     _cloud_mass_next.assign(count, 0.5f);
+    _surface_gust.assign(count, 0.5f);
+    _surface_gust_next.assign(count, 0.5f);
+    _surface_target_wind_x.assign(count, 0.0f);
+    _surface_target_wind_y.assign(count, 0.0f);
+    _surface_smooth_wind_x.assign(count, 0.0f);
+    _surface_smooth_wind_y.assign(count, 0.0f);
+    _surface_target_coverage.assign(count, 0.0f);
+    _surface_smooth_coverage.assign(count, 0.0f);
+    _surface_height.assign(count, 0.0f);
     _output_bytes.resize(static_cast<int64_t>(count));
     if (count > 0) {
         std::fill_n(_output_bytes.ptrw(), count, static_cast<uint8_t>(0));
@@ -397,6 +414,36 @@ void NativeCloudShadowField::reset_history(float world_time) {
 }
 
 inline float NativeCloudShadowField::sample_mass_catmull_rom(float sx, float sy) const {
+    return sample_field_catmull_rom(_cloud_mass, sx, sy);
+}
+
+inline float NativeCloudShadowField::sample_field_bilinear(const std::vector<float> &field,
+        float sx, float sy) const {
+    const bool wrap_x = _wrap_period_x > 1e-4f;
+    const float w_f = static_cast<float>(_width);
+    const float h_f = static_cast<float>(_height);
+    if (wrap_x) {
+        sx -= std::floor(sx / w_f) * w_f;
+    } else {
+        sx = clampf_range(sx, 0.0f, w_f - 1.001f);
+    }
+    sy = clampf_range(sy, 0.0f, h_f - 1.001f);
+    const int x0 = static_cast<int>(sx);
+    const int y0 = static_cast<int>(sy);
+    const float fx = sx - static_cast<float>(x0);
+    const float fy = sy - static_cast<float>(y0);
+    const int x1 = wrap_x ? (x0 + 1 >= _width ? 0 : x0 + 1) : std::min(x0 + 1, _width - 1);
+    const int y1 = std::min(y0 + 1, _height - 1);
+    const float *src = field.data();
+    const float *r0 = src + static_cast<size_t>(y0) * _width;
+    const float *r1 = src + static_cast<size_t>(y1) * _width;
+    const float top = r0[x0] + (r0[x1] - r0[x0]) * fx;
+    const float bottom = r1[x0] + (r1[x1] - r1[x0]) * fx;
+    return top + (bottom - top) * fy;
+}
+
+inline float NativeCloudShadowField::sample_field_catmull_rom(const std::vector<float> &field,
+        float sx, float sy) const {
     const bool wrap_x = _wrap_period_x > 1e-4f;
     const float w_f = static_cast<float>(_width);
     const float h_f = static_cast<float>(_height);
@@ -433,7 +480,7 @@ inline float NativeCloudShadowField::sample_mass_catmull_rom(float sx, float sy)
     const int y2 = iy + 1 < h ? iy + 1 : h - 1;
     const int y3 = iy + 2 < h ? iy + 2 : h - 1;
 
-    const float *mass = _cloud_mass.data();
+    const float *mass = field.data();
     const float *r0 = mass + static_cast<size_t>(y0) * w;
     const float *r1 = mass + static_cast<size_t>(y1) * w;
     const float *r2 = mass + static_cast<size_t>(y2) * w;
@@ -453,6 +500,8 @@ inline float NativeCloudShadowField::sample_mass_catmull_rom(float sx, float sy)
     const float hi = std::max(std::max(c00, c10), std::max(c01, c11));
     return clampf_range(val, lo, hi);
 }
+
+#include "cloud_shadow_surface_wind.inc"
 
 PackedByteArray NativeCloudShadowField::step(float real_dt, float advect_dt, float world_time) {
     const size_t count = static_cast<size_t>(_width) * static_cast<size_t>(_height);

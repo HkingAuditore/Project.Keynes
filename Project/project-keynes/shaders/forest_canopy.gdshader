@@ -82,6 +82,7 @@ uniform float fog_gray_strength = 0.75;
 #include "res://shaders/include/cloud_shadow.gdshaderinc"
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
 #include "res://shaders/include/vegetation_climate.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 
 varying vec2 v_world_pos;
 
@@ -191,12 +192,25 @@ void fragment() {
 	vec3 L = normalize(ed.sun_dir);
 	float local_day = ed.local_day;
 
-	// Travelling gust wave across the canopy.
+	// Travelling coherent gust wave across the canopy (no dot(large_wp, varying_wdir) phase jumps).
 	vec2 wdir = normalize(wind_dir + vec2(0.0001, 0.0));
-	float gust_phase = dot(wp, wdir) * 0.022 - wind_time * 1.65;
-	float gust_wave = sin(gust_phase) + 0.45 * sin(gust_phase * 2.13 + dot(wp, vec2(-wdir.y, wdir.x)) * 0.031);
-	float micro_sway = sin(wind_time * 2.4 + wp.x * 0.09 + wp.y * 0.07);
-	float sway_scale = (0.010 * gust_wave + 0.0035 * micro_sway) * wind_strength * clamp(cov_sample.a + 0.25, 0.0, 1.0);
+	float gust_phase = wp.x * 0.016 + wp.y * 0.010 - wind_time * 1.35;
+	float gust_wave = sin(gust_phase) * 0.70 + sin(gust_phase * 0.57 - wp.y * 0.009 + wind_time * 0.35) * 0.30;
+	float micro_sway = sin(wind_time * 1.6 + wp.x * 0.025 + wp.y * 0.018);
+	float wind_gain = wind_strength;
+	if (pk_surface_wind_active()) {
+		vec4 shared = pk_surface_wind(wp);
+		float speed = length(shared.xy);
+		wdir = speed > 0.0001 ? (shared.xy / speed) : wdir;
+		float activity = pk_surface_wind_activity(shared);
+		float pressure = mix(shared.z, shared.w, 0.76);
+		gust_phase = wp.x * 0.016 + wp.y * 0.010 - surface_wind_time * 1.35;
+		gust_wave = sin(gust_phase) * 0.70
+			+ sin(gust_phase * 0.57 - wp.y * 0.009 + surface_wind_time * 0.35) * 0.30;
+		micro_sway = sin(surface_wind_time * 1.6 + wp.x * 0.025 + wp.y * 0.018);
+		wind_gain = max(activity, 0.35) * (0.38 + 0.62 * pressure);
+	}
+	float sway_scale = (0.036 * gust_wave + 0.009 * micro_sway) * max(wind_gain, 0.35) * clamp(cov_sample.a + 0.25, 0.0, 1.0);
 
 	float tile_world = max(hex_size * tile_hex_span, 16.0);
 	vec2 tile_uv = wp / tile_world + wdir * sway_scale;
@@ -332,7 +346,7 @@ void fragment() {
 	// Crown dome normal blended onto terrain macro slope normal (vegetation_impostor L630).
 	vec3 n_loc = vec3(0.0, 0.0, 1.0);
 	if (normal_enabled) {
-		vec2 nxy = acc_nxy + wdir * (gust_wave * 0.07 * wind_strength * acc_h);
+		vec2 nxy = acc_nxy + wdir * (gust_wave * 0.07 * wind_gain * acc_h);
 		float nz = sqrt(max(0.08, 1.0 - clamp(dot(nxy, nxy), 0.0, 0.92)));
 		n_loc = normalize(vec3(nxy, nz));
 	}

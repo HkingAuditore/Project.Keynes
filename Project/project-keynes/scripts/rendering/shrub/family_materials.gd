@@ -128,8 +128,7 @@ static func set_family_batch_suppressed(host, suppressed: bool) -> void:
 		_restore_family_material_near_forms(host, )
 	# 两条渲染路径使用不同的 LOD 曲线。切换路径时即使 zoom 没变，也必须
 	# 重新计算实例比例；否则会把上一条路径的断崖式密度继续带到回退路径。
-	host._state.camera_zoom_initialized = false
-	host.set_camera_zoom(host._camera_zoom)
+	host.Lifecycle.refresh_camera_lod(host)
 	for raw_node in host._chunk_nodes.values():
 		_set_family_source_node_attached(host, raw_node as MultiMeshInstance2D, not suppressed)
 	for raw_node in host._shadow_chunk_nodes.values():

@@ -24,6 +24,8 @@ static func _rebuild(host) -> void:
 		)
 		if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 			host._forest_canopy_layer.clear_world()
+		if host._grass_compute_layer != null and is_instance_valid(host._grass_compute_layer):
+			host._grass_compute_layer.clear_world()
 		host._mark_detail_budget_total_dirty()
 		return
 
@@ -580,6 +582,8 @@ static func _apply_uniforms(host) -> void:
 	host._push_world_lighting_field_inputs()
 	host._configure_cloud_shadow_field()
 	host._push_cloud_shadow_material_inputs()
+	if host._grass_compute_layer != null and is_instance_valid(host._grass_compute_layer):
+		host._grass_compute_layer.configure_world(host._map, host._world, host.hex_size, host._wrap_period_x())
 
 # ─── map-visual-overhaul-v1：植被四季 LUT 推送 ──────────────────────────
 # 把 VegetationProfileRegistry 加载的 24 个 VegetationProfile 的

@@ -22,6 +22,7 @@ render_mode blend_mix, unshaded;
 // 也是"水色方块 + 硬边浅滩"变成连续过渡的全部原因。
 
 #include "res://shaders/include/shader_quality.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 
 // This compact program is prewarmed with the LOW compile tier.
 #ifndef PK_QUALITY_LOW
@@ -321,6 +322,12 @@ vec3 shade_water_web(vec3 albedo_srgb, vec2 uv, float ice, EarthDaylight ed, vec
 	float cur_w = flow_mag2 / flow_denom;
 	vec2 flow_unit = flow * inversesqrt(flow_denom);
 	float ice_free = 1.0 - smoothstep(0.08, 0.48, clamp(ice, 0.0, 1.0));
+	// LOW 平水面不会调用本函数；中档的风向、阵风与风压和桌面水面同源。
+	vec2 wind = vec2(0.0);
+	if (pk_surface_wind_active() && water_effect_enabled && ice_free > 0.0) {
+		vec4 local = pk_surface_wind(v_world);
+		wind = local.xy * (0.56 + 0.28 * local.w + 0.16 * local.z);
+	}
 	float fp = max(length(dFdx(v_world)), length(dFdy(v_world)));
 	float bg_ang = sin(longitude * 5.0 + v_world.y * 0.0019 + world_time * 0.011) * 0.95
 			+ sin(longitude * 13.0 - v_world.y * 0.0031 + 1.3 - world_time * 0.007) * 0.30 + 0.35;
@@ -328,6 +335,7 @@ vec3 shade_water_web(vec3 albedo_srgb, vec2 uv, float ice, EarthDaylight ed, vec
 	vec2 adv_big = bgd * (water_flow_drift_base * (1.0 - cur_w))
 			+ flow_unit * water_flow_drift_base
 			+ flow * water_flow_drift_current;
+	adv_big += wind * (water_flow_drift_base * 0.32 * (1.0 - cur_w));
 	float adv_big_len = length(adv_big);
 	vec2 dirv = (adv_big_len > 1e-4) ? (adv_big / adv_big_len) : bgd;
 	float mark_dir_w = smoothstep(0.05, 0.35, adv_big_len / max(water_flow_drift_base, 1.0));
@@ -339,6 +347,7 @@ vec3 shade_water_web(vec3 albedo_srgb, vec2 uv, float ice, EarthDaylight ed, vec
 	float rough_n = web_ripple(v_world, 300.0 * rs, vec2(world_time * 0.0040, -world_time * 0.0027) / rs, 211.0, 0.31).z * 1.0 + 0.5;
 	float rough_c = mix(0.75, 0.25, clamp(water_rough_coverage, 0.0, 1.0));
 	float rough = smoothstep(rough_c - 0.20, rough_c + 0.20, rough_n);
+	rough += (1.0 - rough) * (0.42 * min(length(wind), 1.0));
 	// 格尺寸 / 流速倍率：默认值下均为 1，与桌面一致。
 	float sc = 1.27 / max(water_flow_wave_density * 0.7254, 0.05);
 	float rate_s = water_flow_advection / 1.15;
@@ -352,7 +361,8 @@ vec3 shade_water_web(vec3 albedo_srgb, vec2 uv, float ice, EarthDaylight ed, vec
 		vec2 bg_vel_small = vec2(0.30, -0.52) * (23.0 * 0.11 / 0.06);
 		vec2 adv_small = bg_vel_small * (1.0 - cur_w)
 				+ flow_unit * (water_flow_drift_base * 0.47)
-				+ flow * (water_flow_drift_current * 0.60);
+				+ flow * (water_flow_drift_current * 0.60)
+				+ wind * (water_flow_drift_base * 0.78);
 		vec3 r2 = web_ripple_flow(v_world, 23.0 * rsc, adv_small, world_time * 0.06 * rate_s, 133.0, -0.39);
 		slope += r2.xy * rip_k * water_ripple_detail_mix;
 		height += r2.z * 0.45 * water_ripple_strength;
@@ -368,7 +378,7 @@ vec3 shade_water_web(vec3 albedo_srgb, vec2 uv, float ice, EarthDaylight ed, vec
 	height += la.z * mark_dir_w;
 	if (visual_quality >= 1) {
 		vec2 rot_dirv = vec2(dirv.x * 0.64 - dirv.y * 0.77, dirv.x * 0.77 + dirv.y * 0.64);
-		vec2 dirb_raw = mix(rot_dirv, dirv, cur_w);
+		vec2 dirb_raw = mix(rot_dirv, dirv, cur_w) + wind * 0.35;
 		vec2 dirb = dirb_raw * inversesqrt(dot(dirb_raw, dirb_raw));
 		vec4 lb = web_mark_layer(v_world, 34.0 * sc, -0.27, dirb,
 				clamp(mix(0.58, 0.18, zs) * mix(0.30, 1.20, rough) * cov_k, 0.0, 0.95),
@@ -927,7 +937,7 @@ void fragment() {
 		// terrain_edge_layers_bound 门控，绝不采样越界层。
 		if (has_terrain_edge_data && cell_id >= 0) {
 			vec4 edge_px = visual_sample_edge_distance(uv);
-			shore_frac = edge_px.ba;
+			shore_frac = visual_shore_fraction(edge_px);
 			float edge_w = terrain_static_edge_weight(
 					edge_px.r, terrain_ecotone_width * WATER_EDGE_LOW_SCALE);
 			if (edge_w > 0.0001) {

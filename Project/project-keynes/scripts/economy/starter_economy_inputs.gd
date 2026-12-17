@@ -67,6 +67,11 @@ static func _starter_initial_goods(starter_route: Dictionary) -> Dictionary:
 
 static func _starter_buffered_goods(starter_route: Dictionary) -> Dictionary:
 	var goods := _starter_initial_goods(starter_route)
+	# Initial input stock only bridges the first days.  It must not waive the
+	# opening plan's upstream supply check for a building that consumes it.
+	var input_buffer_good := String(starter_route.get("starter_input_buffer_good_id", ""))
+	if not input_buffer_good.is_empty():
+		goods.erase(input_buffer_good)
 	var construction_good := String(starter_route.get("starter_construction_good_id", ""))
 	if not construction_good.is_empty():
 		goods[construction_good] = true

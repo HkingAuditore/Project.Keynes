@@ -54,6 +54,11 @@ func run() -> void:
 				slope_image.set_pixel(x, y, Color(0.12 if x < 32 else 0.88, 0.5, 0, 1))
 	for variant in ["source", "family", "tiled_family", "mobile_high", "mobile_mid"]:
 		_configure(variant)
+		if variant == "tiled_family":
+			var uniforms := mat.shader.get_shader_uniform_list().map(func(u): return String(u.name))
+			_expect("vegetation keeps the horizon and releases unused sky and direction arrays",
+				uniforms.has("visual_horizon_tiles") and not uniforms.has("visual_gi_sky_tiles")
+				and not uniforms.has("visual_horizon_dir0_tiles") and not uniforms.has("visual_horizon_dir1_tiles"))
 		mat.set_shader_parameter("terrain_normal_tex_bound", true)
 		for quality in [1, 2]:
 			mat.set_shader_parameter("veg_shade_quality", quality)
@@ -113,6 +118,7 @@ func run() -> void:
 	await _check_bitmap_forms()
 	await _check_ordinary_ao_params()
 	await _check_forest_grove()
+	await _check_surface_wind()
 	print("vegetation pixel normals: %d checks, %d failures; %s" % [checks, failures, output])
 	viewport.queue_free()
 	await process_frame
@@ -131,6 +137,8 @@ func _configure(variant: String) -> void:
 		prefix += "#define MOBILE_QUALITY_MID\n"
 	if variant == "bitmap_far":
 		prefix += "#define PK_VEG_FAR_ONLY\n"
+	if variant == "wind_direct":
+		prefix += "#define PK_CLOUD_SHADOW_DIRECT\n"
 	var grove := variant.begins_with("forest_grove")
 	if grove:
 		prefix += "#define PK_VEG_GROVE\n"
@@ -262,9 +270,69 @@ func _check_bitmap_forms() -> void:
 			_set_form(form)
 			var sprite := await _capture("%s_form_%02d" % [variant, form])
 			_expect("%s form %d has bitmap coverage" % [variant, form], _alpha(sprite) > 15.0)
+			if variant == "source" and form in [Profile.FORM_GRASS, Profile.FORM_ROCK, Profile.FORM_SCREE]:
+				mat.set_shader_parameter("weather_wind_boost", 1.0)
+				var gust := await _capture("%s_form_%02d_gust" % [variant, form])
+				mat.set_shader_parameter("weather_wind_boost", 0.0)
+				var delta := _pixel_difference(sprite, gust)
+				_expect("wind moves grass and leaves minerals fixed (form %d, delta %.6f)" % [form, delta],
+					delta > 0.0005 if form == Profile.FORM_GRASS else delta < 0.00001)
 		mat.set_shader_parameter("crown_art_bound", false)
 		var missing := await _capture(variant + "_missing_bitmap")
 		_expect(variant + " missing art produces no procedural body", _alpha(missing) < 0.01)
+
+
+func _check_surface_wind() -> void:
+	_configure("wind_direct")
+	var source := Shrubs.new()
+	subject.multimesh.mesh = Shrubs.ShrubScatter._build_shrub_mesh(source)
+	source.free()
+	mat.set_shader_parameter("wind_strength", 1.0)
+	# 每段各 4 行，第三段为风车积分角度，植被只消费前两段。
+	var field := Image.create(8, 12, false, Image.FORMAT_RGBA8)
+	field.fill(Color8(255, 128, 255, 128))
+	for y in 8:
+		for x in 8:
+			var east := (x < 4) == (y < 4)
+			field.set_pixel(x, y, Color8(255 if east else 1, 128, 255, 255))
+	var wind := ImageTexture.create_from_image(field)
+	RenderingServer.global_shader_parameter_set("surface_wind_tex", wind)
+	RenderingServer.global_shader_parameter_set("surface_wind_domain", Vector4(0, 0, 1.0 / 256.0, 1.0 / 128.0))
+	RenderingServer.global_shader_parameter_set("surface_wind_bound", true)
+	for form in [Profile.FORM_GRASS, Profile.FORM_REED, Profile.FORM_SHRUB,
+			Profile.FORM_BROADLEAF, Profile.FORM_CONIFER, Profile.FORM_PALM, Profile.FORM_ROCK, Profile.FORM_SCREE]:
+		_set_form(form)
+		subject.multimesh.set_instance_custom_data(0, Color(0.25, 0.5, 0.37, Shrubs.pack_form(0, 1)))
+		RenderingServer.global_shader_parameter_set("surface_wind_phase", 0.0)
+		var right := await _capture("wind_%d_right" % form)
+		RenderingServer.global_shader_parameter_set("surface_wind_phase", 1.0)
+		var left := await _capture("wind_%d_left" % form)
+		var diff := _pixel_difference(right, left)
+		var rigid: bool = form in [Profile.FORM_ROCK, Profile.FORM_SCREE]
+		_expect("local wind response form %d (delta %.6f)" % [form, diff],
+			_alpha(right) > 15.0 and (diff < 0.00001 if rigid else diff > 0.001))
+		if form == Profile.FORM_GRASS:
+			var root_rect := Rect2i(125, 61, 6, 6)
+			_expect("grass roots remain fixed while leaf tips bend", _alpha(right.get_region(root_rect)) > 5.0
+				and _pixel_difference(right.get_region(root_rect), left.get_region(root_rect)) < 0.00001)
+			RenderingServer.global_shader_parameter_set("surface_wind_phase", 0.0)
+			subject.multimesh.set_instance_custom_data(0, Color(0.75, 0.5, 0.37, Shrubs.pack_form(0, 1)))
+			var other := await _capture("wind_spatial_left")
+			_expect("the same local wind in either weather slice bends the same way",
+				_pixel_difference(other, left) < 0.00001)
+	_set_form(Profile.FORM_GRASS)
+	field.fill_rect(Rect2i(0, 0, 8, 8), Color8(128, 128, 255, 255))
+	wind.update(field)
+	var still := await _capture("wind_still")
+	RenderingServer.global_shader_parameter_set("surface_wind_time", 7.0)
+	var later := await _capture("wind_still_later")
+	_expect("calm grass stays still even with residual pressure and a moving clock",
+		_alpha(still) > 15.0 and _pixel_difference(still, later) < 0.00001)
+	RenderingServer.global_shader_parameter_set("surface_wind_bound", false)
+	RenderingServer.global_shader_parameter_set("surface_wind_time", 0.0)
+	RenderingServer.global_shader_parameter_set("surface_wind_phase", 0.0)
+	RenderingServer.global_shader_parameter_set("surface_wind_domain", Vector4(0, 0, 1, 1))
+	RenderingServer.global_shader_parameter_set("surface_wind_tex", null)
 
 
 func _check_ground_tod() -> void:

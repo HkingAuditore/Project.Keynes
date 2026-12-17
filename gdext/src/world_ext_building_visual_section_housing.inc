@@ -125,6 +125,20 @@ Part regional_dwelling(const Settlement &st, Rng &r, double w) {
     return p;
 }
 
+// Preserve the earliest property boundaries. A new roof and taller walls can
+// replace a hut on a known plot without moving its frontage or its neighbors.
+void build_founding_home(const Settlement &st, Rng &r, uint32_t plot_seed, Lot &lot) {
+    Rng boundary(plot_seed);
+    Part home = regional_dwelling(st, r, st.wealth);
+    home.hl = boundary.range(0.80, 1.02);
+    home.hw = boundary.range(0.66, 0.84);
+    lot.put(home, 0.0, 0.14);
+    if (boundary.chance(0.55)) {
+        lot.put_ground(make_ground(kGarden, home.hl * 0.94, 0.48, st.wealth, 0.0, false, true),
+                0.0, lot.depth() + 0.14);
+    }
+}
+
 // Typology follows tier, era band, regional style and wealth:
 // replaces the old 100% kCourtyard monopoly at tier >= 5 with a rich mix of
 // street-hugging rowhouses, L-wing / U-wing compounds, compact townhouses,

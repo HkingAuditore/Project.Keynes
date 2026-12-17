@@ -29,6 +29,10 @@ func _init() -> void:
 			all_used = all_used and family_counts[family] > 0
 		_expect("every visual family draws at least one authored type", all_used)
 		var ids := economy.building_type_ids as PackedStringArray
+		_expect("cereal and other dry fields resolve from their output goods",
+			layer._type_produces_grain[ids.find("rainfed_wheat_plot")] == 1
+			and layer._type_produces_grain[ids.find("swidden_maize_plot")] == 1
+			and layer._type_produces_grain[ids.find("highland_tuber_plot")] == 0)
 		var spot := {
 			"tenant_paddy": "paddy", "rainfed_wheat_plot": "field", "spice_shade_garden": "plantation",
 			"pastoral_camp": "pasture", "wool_shed": "pasture", "gathering_ground": "forage",

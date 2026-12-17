@@ -61,6 +61,7 @@ const VisualTileHorizonBakerScript = preload(
 	"res://scripts/rendering/visual_tile_horizon_baker.gd")
 const DetailScatterChangeSetScript = preload("res://scripts/data/detail_scatter_change_set.gd")
 const VegetationFamilyLayerScript = preload("res://scripts/rendering/vegetation_family_layer.gd")
+const GrassComputeLayerScript = preload("res://scripts/rendering/grass_compute_layer.gd")
 const BuildingVisualLayerScript = preload("res://scripts/rendering/building_visual_layer.gd")
 const RoadNetworkLayerScript = preload("res://scripts/rendering/road_network_layer.gd")
 const ResourceVisualLayerScript = preload("res://scripts/rendering/resource_visual_layer.gd")
@@ -218,6 +219,7 @@ class PerfSampler extends RendererSceneServices.PerfSampler:
 var _trade_visual_layer: TradeActivityLayer = null
 var _building_visual_layer: BuildingVisualLayer = null
 var _road_network_layer: RoadNetworkLayer = null
+var _grass_compute_layer: GrassComputeLayerScript = null
 
 ## The Web player scene owns the loading frame. Standalone renderers and previews
 ## still create their layers synchronously when added to the tree.
@@ -263,6 +265,7 @@ const LivingWorld = preload("res://scripts/rendering/ambient/living_world.gd")
 var _living_world: LivingWorld
 
 func _process(delta: float) -> void:
+	_runtime_state.surface_wind.advance(self, delta)
 	RendererSceneServices._process(self, delta)
 	if _building_visual_layer != null and _world != null and LivingWorld.enabled(visual_quality):
 		# The camera signal can precede the SubViewport transform copy by a frame.
@@ -278,6 +281,9 @@ func _process(delta: float) -> void:
 		_living_world = null
 	if _ripple_table != null:
 		RendererShaderWater.sync_ripple_lattice(self)
+
+func _exit_tree() -> void:
+	_runtime_state.surface_wind.clear()
 
 func _load_shader() -> void: return RendererSceneServices._load_shader(self)
 func _visual_tiles_active() -> bool: return RendererShaderWater._visual_tiles_active(self)

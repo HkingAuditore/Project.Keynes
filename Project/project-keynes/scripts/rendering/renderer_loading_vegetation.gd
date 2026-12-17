@@ -13,6 +13,7 @@ static func _setup_loading_vegetation_layer(host, layer: ShrubLayer) -> void:
 	layer.setup(host._map, host._world, host._world.world_bounds, host.hex_size, host.visual_quality)
 	print("[loading-renderer-step] %s %.1fms" % [layer.name,float(Time.get_ticks_usec()-layer_t0)/1000.0])
 	if host._camera_view_initialized and layer.has_method("set_camera_view"):
+		layer.set_camera_zoom(host._camera_zoom, host._pixel_world_size)
 		layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 
 ## 加载尾段（进度条 98% 之后）原先对每一层 `await setup_cooperative()`，单层 200–400ms
@@ -136,6 +137,7 @@ static func _setup_loading_vegetation_layer_deferred(host, layer: ShrubLayer) ->
 	print("[loading-renderer-step] %s %.1fms (deferred)" % [
 		layer.name, float(Time.get_ticks_usec() - layer_t0) / 1000.0])
 	if host._camera_view_initialized and layer.has_method("set_camera_view"):
+		layer.set_camera_zoom(host._camera_zoom, host._pixel_world_size)
 		layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 
 
@@ -153,6 +155,7 @@ static func _setup_loading_vegetation_layer_cooperative(host, layer: ShrubLayer)
 	await layer.setup_cooperative(host._map, host._world, host._world.world_bounds, host.hex_size, host.visual_quality)
 	print("[loading-renderer-step] %s %.1fms" % [layer.name,float(Time.get_ticks_usec()-layer_t0)/1000.0])
 	if host._camera_view_initialized and layer.has_method("set_camera_view"):
+		layer.set_camera_zoom(host._camera_zoom, host._pixel_world_size)
 		layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 
 

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
@@ -39,6 +40,12 @@ inline uint64_t make_edge_key(int32_t a, int32_t b) {
     return (static_cast<uint64_t>(lo) << 32U) | static_cast<uint64_t>(hi);
 }
 
+inline bool biome_id_is_water(uint8_t b) {
+    // Matches terrain_static_biome_is_water() in terrain_surface_detail.gdshaderinc:
+    // B_OCEAN=0, B_COAST=1, B_LAKE=18, B_REEF=19, B_SEA_ICE=20, B_KELP=21.
+    return b == 0 || b == 1 || b == 18 || b == 19 || b == 20 || b == 21;
+}
+
 struct Vec2d {
     double x = 0.0;
     double y = 0.0;
@@ -52,6 +59,8 @@ struct TerrainField {
     int height_w = 0, height_h = 0;
     double ox = 0.0, oy = 0.0, sx = 1.0, sy = 1.0, wrap_x = 0.0;
     double river_threshold = 0.42;
+    double sea_level = 0.42;
+    bool has_explicit_sea_level = false;
 
     bool has_flow() const { return !flow.empty() && flow_w > 1 && flow_h > 1 && sx > 1.0e-6 && sy > 1.0e-6; }
     bool has_water() const { return !water_depth.empty() && flow_w > 1 && flow_h > 1 && sx > 1.0e-6 && sy > 1.0e-6; }
@@ -96,18 +105,36 @@ struct TerrainField {
     }
 
     double sample_height(double wx, double wy) const {
-        return has_height() ? sample_bilinear(height, height_w, height_h, wx, wy) : 0.35;
+        return has_height() ? sample_bilinear(height, height_w, height_h, wx, wy) : sea_level + 0.15;
+    }
+
+    // Normalized land height in [0, 1] anchored at sea_level so plains (~0.0..0.25),
+    // hills (~0.25..0.55), and mountains (~0.55..1.0) stay consistent across maps.
+    double sample_land_height(double wx, double wy) const {
+        if (!has_height()) return 0.15;
+        const double h = sample_bilinear(height, height_w, height_h, wx, wy);
+        if (!has_explicit_sea_level) {
+            return clampd(h, 0.0, 1.0);
+        }
+        const double denom = std::max(1.0 - sea_level, 0.05);
+        return clampd((h - sea_level) / denom, 0.0, 1.0);
     }
 
     double sample_slope(double wx, double wy, double step) const {
         if (!has_height() || step <= 1.0e-5) return 0.0;
-        const double gx = (sample_height(wx + step, wy) - sample_height(wx - step, wy)) / (2.0 * step);
-        const double gy = (sample_height(wx, wy + step) - sample_height(wx, wy - step)) / (2.0 * step);
+        const double gx = (sample_land_height(wx + step, wy) - sample_land_height(wx - step, wy)) / (2.0 * step);
+        const double gy = (sample_land_height(wx, wy + step) - sample_land_height(wx, wy - step)) / (2.0 * step);
         return std::hypot(gx, gy) * step * 6.0;
     }
 
     bool is_lake_or_sea(double wx, double wy) const {
-        return has_water() && sample_water(wx, wy) >= 0.025;
+        if (has_water()) {
+            return sample_water(wx, wy) >= 0.08;
+        }
+        if (has_explicit_sea_level && has_height()) {
+            return sample_height(wx, wy) <= sea_level + 1.0e-4;
+        }
+        return false;
     }
 
     bool is_river(double wx, double wy) const {
@@ -122,6 +149,8 @@ struct TerrainField {
 struct PrecomputedEdge {
     int32_t u = -1;
     int32_t v = -1;
+    uint8_t dir_from_u = 0;
+    bool evaluated = false;
     double v_x_offset = 0.0; // Unwrapped X offset applied to v so u->v is locally continuous
     double ford_x = 0.0;
     double ford_y = 0.0;
@@ -129,7 +158,7 @@ struct PrecomputedEdge {
     double bank_bx = 0.0, bank_by = 0.0;
     double wet_len = 0.0;
     double slope = 0.0;
-    double max_height = 0.35;
+    double max_land_height = 0.15;
     double base_cost = 1.0;
     bool has_river = false;
     bool has_banks = false;
@@ -139,184 +168,14 @@ struct PrecomputedEdge {
 struct CrossingEval {
     double wet_len = 0.0;
     double slope_avg = 0.0;
-    double max_height = 0.35;
+    double max_land_height = 0.15;
     double bank_ax = 0.0, bank_ay = 0.0;
     double bank_bx = 0.0, bank_by = 0.0;
     bool hits_lake = false;
     bool has_banks = false;
 };
 
-CrossingEval evaluate_crossing(const TerrainField &tf, double ax, double ay,
-        double mx, double my, double bx, double by, double slope_step) {
-    CrossingEval out;
-    constexpr int kSamples = 20;
-    Vec2d pts[kSamples + 1];
-    int wet_count = 0;
-    int first_wet = -1;
-    int last_wet = -1;
-    double slope_sum = 0.0;
-    double max_h = 0.0;
-
-    for (int i = 0; i <= kSamples; ++i) {
-        const double t = double(i) / double(kSamples);
-        const double omt = 1.0 - t;
-        const double x = omt * omt * ax + 2.0 * omt * t * mx + t * t * bx;
-        const double y = omt * omt * ay + 2.0 * omt * t * my + t * t * by;
-        pts[i] = {x, y};
-        if (tf.is_lake_or_sea(x, y)) out.hits_lake = true;
-        if (tf.is_river(x, y)) {
-            ++wet_count;
-            if (first_wet < 0) first_wet = i;
-            last_wet = i;
-        }
-        slope_sum += tf.sample_slope(x, y, slope_step);
-        const double h = tf.sample_height(x, y);
-        if (h > max_h) max_h = h;
-    }
-
-    const double approx_len = std::hypot(mx - ax, my - ay) + std::hypot(bx - mx, by - my);
-    out.wet_len = (double(wet_count) / double(kSamples)) * approx_len;
-    out.slope_avg = slope_sum / double(kSamples + 1);
-    out.max_height = max_h;
-    if (first_wet >= 0) {
-        const Vec2d &ba = pts[std::max(0, first_wet - 1)];
-        const Vec2d &bb = pts[std::min(kSamples, last_wet + 1)];
-        out.bank_ax = ba.x;
-        out.bank_ay = ba.y;
-        out.bank_bx = bb.x;
-        out.bank_by = bb.y;
-        out.has_banks = true;
-    }
-    return out;
-}
-
-std::vector<Vec2d> chaikin_smooth(const TerrainField &tf, const std::vector<Vec2d> &pts, int iters) {
-    std::vector<Vec2d> cur = pts;
-    for (int it = 0; it < iters; ++it) {
-        if (cur.size() <= 2) break;
-        std::vector<Vec2d> next;
-        next.reserve(cur.size() * 2);
-        next.push_back(cur.front());
-        for (size_t i = 0; i + 1 < cur.size(); ++i) {
-            const Vec2d &p0 = cur[i];
-            const Vec2d &p1 = cur[i + 1];
-            const Vec2d q{p0.x * 0.75 + p1.x * 0.25, p0.y * 0.75 + p1.y * 0.25};
-            const Vec2d r{p0.x * 0.25 + p1.x * 0.75, p0.y * 0.25 + p1.y * 0.75};
-            next.push_back(tf.is_wet(q.x, q.y) ? p0 : q);
-            next.push_back(tf.is_wet(r.x, r.y) ? p1 : r);
-        }
-        next.push_back(cur.back());
-        cur.swap(next);
-    }
-    return cur;
-}
-
-// Micro-level local terrain A* (Galin 2010): hugs contours, detours hills & water.
-std::vector<Vec2d> trace_dry_segment(const TerrainField &tf, double x0, double y0,
-        double x1, double y1, double hex_size) {
-    const double dist = std::hypot(x1 - x0, y1 - y0);
-    if (dist < hex_size * 0.18 || (!tf.has_height() && !tf.has_flow() && !tf.has_water())) {
-        return {{x0, y0}, {x1, y1}};
-    }
-    const double step = std::max(2.0, hex_size * 0.22);
-    const double pad = hex_size * 0.85;
-    const double min_x = std::min(x0, x1) - pad;
-    const double max_x = std::max(x0, x1) + pad;
-    const double min_y = std::min(y0, y1) - pad;
-    const double max_y = std::max(y0, y1) + pad;
-    const int gw = std::max(3, std::min(40, int(std::ceil((max_x - min_x) / step)) + 1));
-    const int gh = std::max(3, std::min(40, int(std::ceil((max_y - min_y) / step)) + 1));
-    const double dx_grid = (max_x - min_x) / double(gw - 1);
-    const double dy_grid = (max_y - min_y) / double(gh - 1);
-    const int total = gw * gh;
-
-    auto to_g = [&](double wx, double wy, int &gx, int &gy) {
-        gx = std::max(0, std::min(gw - 1, int(std::round((wx - min_x) / dx_grid))));
-        gy = std::max(0, std::min(gh - 1, int(std::round((wy - min_y) / dy_grid))));
-    };
-    int sx = 0, sy = 0, ex = 0, ey = 0;
-    to_g(x0, y0, sx, sy);
-    to_g(x1, y1, ex, ey);
-    const int s_idx = sy * gw + sx;
-    const int e_idx = ey * gw + ex;
-    if (s_idx == e_idx) return {{x0, y0}, {x1, y1}};
-
-    std::vector<double> g_cost(static_cast<size_t>(total), 1.0e18);
-    std::vector<int> prev(static_cast<size_t>(total), -1);
-    std::vector<uint8_t> closed(static_cast<size_t>(total), 0);
-
-    using PQItem = std::pair<double, int>;
-    std::priority_queue<PQItem, std::vector<PQItem>, std::greater<PQItem>> pq;
-    g_cost[static_cast<size_t>(s_idx)] = 0.0;
-    pq.push({std::hypot(double(ex - sx), double(ey - sy)), s_idx});
-
-    static const int kDx[8] = {1, -1, 0, 0, 1, 1, -1, -1};
-    static const int kDy[8] = {0, 0, 1, -1, 1, -1, 1, -1};
-    static const double kDd[8] = {1.0, 1.0, 1.0, 1.0, 1.41421356, 1.41421356, 1.41421356, 1.41421356};
-
-    bool found = false;
-    while (!pq.empty()) {
-        const int cur = pq.top().second;
-        pq.pop();
-        if (closed[static_cast<size_t>(cur)]) continue;
-        closed[static_cast<size_t>(cur)] = 1;
-        if (cur == e_idx) {
-            found = true;
-            break;
-        }
-        const int cx = cur % gw;
-        const int cy = cur / gw;
-        const double wx0 = min_x + double(cx) * dx_grid;
-        const double wy0 = min_y + double(cy) * dy_grid;
-        const double h0 = tf.sample_height(wx0, wy0);
-
-        for (int k = 0; k < 8; ++k) {
-            const int nx = cx + kDx[k];
-            const int ny = cy + kDy[k];
-            if (nx < 0 || nx >= gw || ny < 0 || ny >= gh) continue;
-            const int n_idx = ny * gw + nx;
-            if (closed[static_cast<size_t>(n_idx)]) continue;
-
-            const double wx1 = min_x + double(nx) * dx_grid;
-            const double wy1 = min_y + double(ny) * dy_grid;
-            const double h1 = tf.sample_height(wx1, wy1);
-            const double dh = std::fabs(h1 - h0);
-            const double sl = tf.sample_slope(wx1, wy1, step);
-
-            double water_pen = 0.0;
-            if (n_idx != e_idx) {
-                const double wd = tf.sample_water(wx1, wy1);
-                const double rf = tf.sample_flow(wx1, wy1);
-                if (wd >= 0.025) water_pen = 90.0;
-                else if (rf >= tf.river_threshold) water_pen = 70.0;
-                else if (rf >= tf.river_threshold * 0.72 || wd >= 0.008) water_pen = 1.6;
-            }
-            const double climb_pen = dh * 26.0 + dh * dh * 180.0;
-            const double elev_pen = std::max(0.0, h1 - 0.55) * 14.0 + std::max(0.0, h1 - 0.72) * 32.0;
-            const double slope_pen = sl * sl * 1.4;
-            const double ng = g_cost[static_cast<size_t>(cur)] +
-                    kDd[k] * (1.0 + climb_pen + elev_pen + slope_pen + water_pen);
-            if (ng < g_cost[static_cast<size_t>(n_idx)]) {
-                g_cost[static_cast<size_t>(n_idx)] = ng;
-                prev[static_cast<size_t>(n_idx)] = cur;
-                const double h_rem = std::hypot(double(ex - nx), double(ey - ny));
-                pq.push({ng + h_rem * 0.98, n_idx});
-            }
-        }
-    }
-
-    if (!found) return {{x0, y0}, {x1, y1}};
-    std::vector<Vec2d> raw;
-    for (int cur = e_idx; cur != -1; cur = prev[static_cast<size_t>(cur)]) {
-        const int gx = cur % gw;
-        const int gy = cur / gw;
-        raw.push_back({min_x + double(gx) * dx_grid, min_y + double(gy) * dy_grid});
-    }
-    std::reverse(raw.begin(), raw.end());
-    raw.front() = {x0, y0};
-    raw.back() = {x1, y1};
-    return chaikin_smooth(tf, raw, 2);
-}
+#include "road_network_cache_terrain.inc"
 
 struct Dsu {
     std::vector<int32_t> parent;
@@ -339,16 +198,36 @@ struct Dsu {
     }
 };
 
+struct MeshChunkBuilder {
+    PackedVector2Array vertices;
+    PackedVector2Array uvs;
+    PackedVector2Array uv2s;
+    PackedColorArray colors;
+    PackedInt32Array indices, chains;
+};
+
+struct EmittedEdgeSig {
+    int32_t edge_idx = -1;
+    uint8_t tier = 0;
+    uint8_t era = 0;
+    bool operator==(const EmittedEdgeSig &o) const {
+        return edge_idx == o.edge_idx && tier == o.tier && era == o.era;
+    }
+};
+
 } // namespace
 
 struct RoadNetworkCacheState {
     bool configured = false;
     bool topology_dirty = false;
     bool mesh_dirty = false;
+    bool chunked_output = false;
+    bool has_emitted_once = false;
 
     int32_t cell_count = 0;
     double hex_size = 22.0;
     double inradius = 22.0 * 0.8660254037844386;
+    double chunk_world_size = 22.0 * 18.0;
     int ford_exclusion_radius = 2;
     double river_penalty = 9.0;
     double road_discount = 0.42;
@@ -358,6 +237,7 @@ struct RoadNetworkCacheState {
     std::vector<float> pos_y;
     std::vector<double> core_x;
     std::vector<double> core_y;
+    std::vector<uint8_t> core_evaluated;
     std::vector<uint8_t> water;
     std::vector<uint8_t> settlement_tier;
     std::vector<uint8_t> settlement_era;
@@ -367,7 +247,21 @@ struct RoadNetworkCacheState {
     std::unordered_map<uint64_t, int32_t> edge_lookup;
     std::vector<std::vector<int32_t>> cell_adj; // cell -> edge indices
     std::vector<double> smoothed_trade_flow;
+    std::vector<int32_t> active_trade_edges;
+    std::vector<uint8_t> active_trade_mark;
     std::vector<uint8_t> prev_tier;
+
+    // Reusable flat Dijkstra buffers (zero per-query hash map allocations)
+    std::vector<double> dijk_dist;
+    std::vector<uint32_t> dijk_stamp;
+    std::vector<int32_t> dijk_prev_edge;
+    std::vector<int32_t> dijk_prev_node;
+    uint32_t dijk_epoch = 0;
+
+    std::vector<uint32_t> edge_mark;
+    uint32_t edge_mark_epoch = 0;
+
+    std::vector<EmittedEdgeSig> last_emitted_sig;
 
     // Permanent per-edge terrain curve cache (invalidated only on configure())
     std::unordered_map<int32_t, std::vector<Vec2d>> curve_cache;
@@ -376,9 +270,138 @@ struct RoadNetworkCacheState {
     int32_t last_edge_count = 0;
     int32_t last_bridge_count = 0;
     int32_t last_vertex_count = 0;
+    int32_t last_chunk_count = 0;
     int64_t last_rebuild_usec = 0;
+    int64_t evaluated_edge_count = 0;
     int64_t cache_hits = 0;
     int64_t cache_misses = 0;
+
+    void ensure_cell_core(int32_t i) {
+        if (i < 0 || i >= cell_count) return;
+        const size_t idx = static_cast<size_t>(i);
+        if (core_evaluated[idx]) return;
+        core_evaluated[idx] = 1;
+
+        const double hx = double(pos_x[idx]);
+        const double hy = double(pos_y[idx]);
+        core_x[idx] = hx;
+        core_y[idx] = hy;
+        if (water[idx] != 0) return;
+        if (!terrain.has_height() && !terrain.has_flow() && !terrain.has_water()) return;
+
+        const double slope_step = std::max(1.5, hex_size * 0.20);
+        double best_score = 1.0e18;
+        double best_x = hx;
+        double best_y = hy;
+        auto try_pt = [&](double tx, double ty) {
+            if (terrain.is_wet(tx, ty)) return;
+            const double lh = terrain.sample_land_height(tx, ty);
+            const double ls = terrain.sample_slope(tx, ty, slope_step);
+            const double lf = terrain.sample_flow(tx, ty);
+            const double sc = lh * 1.6 + ls * 2.2 + (lf > terrain.river_threshold * 0.72 ? 0.8 : 0.0) +
+                    std::hypot(tx - hx, ty - hy) / std::max(1.0, inradius) * 0.16;
+            if (sc < best_score) {
+                best_score = sc;
+                best_x = tx;
+                best_y = ty;
+            }
+        };
+        try_pt(hx, hy);
+        for (int a = 0; a < 8; ++a) {
+            const double ang = kTau * double(a) / 8.0 + double(i % 7) * 0.13;
+            const double ca = std::cos(ang);
+            const double sa = std::sin(ang);
+            try_pt(hx + ca * inradius * 0.28, hy + sa * inradius * 0.28);
+            try_pt(hx + ca * inradius * 0.48, hy + sa * inradius * 0.48);
+        }
+        core_x[idx] = best_x;
+        core_y[idx] = best_y;
+    }
+
+    void ensure_edge_evaluated(int32_t eidx) {
+        if (eidx < 0 || static_cast<size_t>(eidx) >= edges.size()) return;
+        PrecomputedEdge &pe = edges[static_cast<size_t>(eidx)];
+        if (pe.evaluated) return;
+        pe.evaluated = true;
+        ++evaluated_edge_count;
+
+        ensure_cell_core(pe.u);
+        ensure_cell_core(pe.v);
+
+        const double ux = double(pos_x[static_cast<size_t>(pe.u)]);
+        const double uy = double(pos_y[static_cast<size_t>(pe.u)]);
+        const double cux = core_x[static_cast<size_t>(pe.u)];
+        const double cuy = core_y[static_cast<size_t>(pe.u)];
+        const double cvx = core_x[static_cast<size_t>(pe.v)] + pe.v_x_offset;
+        const double cvy = core_y[static_cast<size_t>(pe.v)];
+        const int d = int(pe.dir_from_u) % 6;
+        const double mid_x = ux + kHexDirX[d] * inradius;
+        const double mid_y = uy + kHexDirY[d] * inradius;
+        const double tx = -kHexDirY[d];
+        const double ty = kHexDirX[d];
+        const double half_edge = hex_size * 0.44;
+        const double slope_step = std::max(1.5, hex_size * 0.20);
+
+        CrossingEval best_ev;
+        double best_score = 1.0e18;
+        double best_px = mid_x;
+        double best_py = mid_y;
+        for (int s = -3; s <= 3; ++s) {
+            const double frac = double(s) / 3.0;
+            const double px_cand = mid_x + tx * (frac * half_edge);
+            const double py_cand = mid_y + ty * (frac * half_edge);
+            const CrossingEval ev = evaluate_crossing(terrain, cux, cuy, px_cand, py_cand,
+                    cvx, cvy, slope_step);
+            const double sc = (ev.hits_lake ? 1.0e6 : 0.0) + ev.wet_len * 3.0 +
+                    std::fabs(frac) * (hex_size * 0.12) + ev.slope_avg * 1.5 +
+                    std::max(0.0, ev.max_land_height - 0.35) * 3.0;
+            if (sc < best_score) {
+                best_score = sc;
+                best_ev = ev;
+                best_px = px_cand;
+                best_py = py_cand;
+            }
+        }
+
+        pe.ford_x = best_px;
+        pe.ford_y = best_py;
+        pe.bank_ax = best_ev.bank_ax;
+        pe.bank_ay = best_ev.bank_ay;
+        pe.bank_bx = best_ev.bank_bx;
+        pe.bank_by = best_ev.bank_by;
+        pe.wet_len = best_ev.wet_len;
+        pe.slope = best_ev.slope_avg;
+        pe.max_land_height = best_ev.max_land_height;
+        pe.has_banks = best_ev.has_banks;
+        pe.has_river = best_ev.wet_len > hex_size * 0.09;
+        pe.blocked = best_ev.hits_lake || best_ev.wet_len > inradius * 1.22;
+
+        const double river_ratio = pe.wet_len / std::max(1.0, inradius);
+        const double river_cost = pe.has_river
+                ? (2.2 + river_penalty * river_ratio * river_ratio * 6.5) : 0.0;
+        const double mountain_pen = std::max(0.0, pe.max_land_height - 0.30) * 16.0 +
+                std::max(0.0, pe.max_land_height - 0.55) * 32.0;
+        const double slope_pen = pe.slope * pe.slope * 3.8 + pe.slope * 2.2;
+        pe.base_cost = 1.0 + slope_pen + mountain_pen + river_cost;
+    }
+
+    uint32_t next_dijk_epoch() {
+        ++dijk_epoch;
+        if (dijk_epoch == 0) {
+            std::fill(dijk_stamp.begin(), dijk_stamp.end(), 0U);
+            dijk_epoch = 1;
+        }
+        return dijk_epoch;
+    }
+
+    uint32_t next_edge_mark_epoch() {
+        ++edge_mark_epoch;
+        if (edge_mark_epoch == 0) {
+            std::fill(edge_mark.begin(), edge_mark.end(), 0U);
+            edge_mark_epoch = 1;
+        }
+        return edge_mark_epoch;
+    }
 };
 
 NativeRoadNetworkCache::NativeRoadNetworkCache() : _state(std::make_unique<RoadNetworkCacheState>()) {}
@@ -409,11 +432,15 @@ Dictionary NativeRoadNetworkCache::configure(const Dictionary &config) {
     st.cell_count = cell_count;
     st.hex_size = hex_size;
     st.inradius = hex_size * 0.8660254037844386;
+    st.chunk_world_size = std::max(hex_size * 10.0, double(config.get("chunk_world_size", hex_size * 18.0)));
+    st.chunked_output = bool(config.get("chunked_output", false));
     st.ford_exclusion_radius = std::max(0, int(config.get("ford_exclusion_radius", 2)));
     st.river_penalty = std::max(0.5, double(config.get("river_penalty", 9.0)));
     st.road_discount = clampd(double(config.get("road_discount", 0.42)), 0.15, 1.0);
 
     st.terrain.river_threshold = double(config.get("river_threshold", 0.42));
+    st.terrain.has_explicit_sea_level = config.has("sea_level");
+    st.terrain.sea_level = double(config.get("sea_level", 0.42));
     st.terrain.ox = double(config.get("flow_origin_x", 0.0));
     st.terrain.oy = double(config.get("flow_origin_y", 0.0));
     st.terrain.sx = double(config.get("flow_size_x", 0.0));
@@ -422,22 +449,60 @@ Dictionary NativeRoadNetworkCache::configure(const Dictionary &config) {
 
     const int fw = int(config.get("flow_w", 0));
     const int fh = int(config.get("flow_h", 0));
+    const int64_t derived_n = int64_t(fw) * int64_t(fh);
     const PackedFloat32Array flow_buf = config.get("flow_buffer", PackedFloat32Array());
-    if (fw > 1 && fh > 1 && flow_buf.size() == fw * fh) {
+    if (fw > 1 && fh > 1 && flow_buf.size() == derived_n) {
         st.terrain.flow_w = fw;
         st.terrain.flow_h = fh;
         st.terrain.flow.assign(flow_buf.ptr(), flow_buf.ptr() + flow_buf.size());
     }
-    const PackedFloat32Array wd_buf = config.get("water_depth_buffer", PackedFloat32Array());
-    if (fw > 1 && fh > 1 && wd_buf.size() == fw * fh) {
-        st.terrain.flow_w = fw;
-        st.terrain.flow_h = fh;
-        st.terrain.water_depth.assign(wd_buf.ptr(), wd_buf.ptr() + wd_buf.size());
+
+    // Production WorldData passes PackedByteArray (0..255); tests may pass PackedFloat32Array (0..1).
+    if (fw > 1 && fh > 1 && config.has("water_depth_buffer")) {
+        const Variant wd_var = config.get("water_depth_buffer", Variant());
+        if (wd_var.get_type() == Variant::PACKED_BYTE_ARRAY) {
+            const PackedByteArray wd_u8 = wd_var;
+            if (wd_u8.size() == derived_n) {
+                st.terrain.flow_w = fw;
+                st.terrain.flow_h = fh;
+                st.terrain.water_depth.resize(static_cast<size_t>(derived_n));
+                const uint8_t *p = wd_u8.ptr();
+                for (int64_t i = 0; i < derived_n; ++i) {
+                    st.terrain.water_depth[static_cast<size_t>(i)] = float(p[i]) * (1.0f / 255.0f);
+                }
+            }
+        } else if (wd_var.get_type() == Variant::PACKED_FLOAT32_ARRAY) {
+            const PackedFloat32Array wd_f32 = wd_var;
+            if (wd_f32.size() == derived_n) {
+                st.terrain.flow_w = fw;
+                st.terrain.flow_h = fh;
+                st.terrain.water_depth.assign(wd_f32.ptr(), wd_f32.ptr() + wd_f32.size());
+            }
+        }
     }
+
+    if (fw > 1 && fh > 1 && config.has("biome_buffer")) {
+        const PackedByteArray biome_buf = config.get("biome_buffer", PackedByteArray());
+        if (biome_buf.size() == derived_n) {
+            st.terrain.flow_w = fw;
+            st.terrain.flow_h = fh;
+            if (st.terrain.water_depth.size() != static_cast<size_t>(derived_n)) {
+                st.terrain.water_depth.assign(static_cast<size_t>(derived_n), 0.0f);
+            }
+            const uint8_t *bp = biome_buf.ptr();
+            for (int64_t i = 0; i < derived_n; ++i) {
+                if (biome_id_is_water(bp[i])) {
+                    st.terrain.water_depth[static_cast<size_t>(i)] =
+                            std::max(st.terrain.water_depth[static_cast<size_t>(i)], 0.65f);
+                }
+            }
+        }
+    }
+
     const int hw = int(config.get("height_w", 0));
     const int hh = int(config.get("height_h", 0));
     const PackedFloat32Array h_buf = config.get("height_buffer", PackedFloat32Array());
-    if (hw > 1 && hh > 1 && h_buf.size() == hw * hh) {
+    if (hw > 1 && hh > 1 && h_buf.size() == int64_t(hw) * int64_t(hh)) {
         st.terrain.height_w = hw;
         st.terrain.height_h = hh;
         st.terrain.height.assign(h_buf.ptr(), h_buf.ptr() + h_buf.size());
@@ -452,62 +517,20 @@ Dictionary NativeRoadNetworkCache::configure(const Dictionary &config) {
     st.settlement_tier.assign(static_cast<size_t>(cell_count), 0);
     st.settlement_era.assign(static_cast<size_t>(cell_count), 0);
     st.market_anchor.assign(static_cast<size_t>(cell_count), -1);
-    st.core_x.resize(static_cast<size_t>(cell_count));
-    st.core_y.resize(static_cast<size_t>(cell_count));
+    st.core_x.assign(static_cast<size_t>(cell_count), 0.0);
+    st.core_y.assign(static_cast<size_t>(cell_count), 0.0);
+    st.core_evaluated.assign(static_cast<size_t>(cell_count), 0);
 
-    const double slope_step = std::max(1.5, hex_size * 0.20);
-    // 1. Precompute dry, valley-preferring core (core_x, core_y) per land cell
-    for (int32_t i = 0; i < cell_count; ++i) {
-        const double hx = double(st.pos_x[static_cast<size_t>(i)]);
-        const double hy = double(st.pos_y[static_cast<size_t>(i)]);
-        st.core_x[static_cast<size_t>(i)] = hx;
-        st.core_y[static_cast<size_t>(i)] = hy;
-        if (st.water[static_cast<size_t>(i)] != 0) continue;
-        if (!st.terrain.has_height() && !st.terrain.has_flow() && !st.terrain.has_water()) continue;
-
-        double best_score = 1.0e18;
-        double best_x = hx;
-        double best_y = hy;
-        auto try_pt = [&](double tx, double ty) {
-            if (st.terrain.is_wet(tx, ty)) return;
-            const double lh = st.terrain.sample_height(tx, ty);
-            const double ls = st.terrain.sample_slope(tx, ty, slope_step);
-            const double lf = st.terrain.sample_flow(tx, ty);
-            const double sc = lh * 1.4 + ls * 2.0 + (lf > st.terrain.river_threshold * 0.72 ? 0.8 : 0.0) +
-                    std::hypot(tx - hx, ty - hy) / std::max(1.0, st.inradius) * 0.16;
-            if (sc < best_score) {
-                best_score = sc;
-                best_x = tx;
-                best_y = ty;
-            }
-        };
-        try_pt(hx, hy);
-        for (int a = 0; a < 8; ++a) {
-            const double ang = kTau * double(a) / 8.0 + double(i % 7) * 0.13;
-            const double ca = std::cos(ang);
-            const double sa = std::sin(ang);
-            try_pt(hx + ca * st.inradius * 0.28, hy + sa * st.inradius * 0.28);
-            try_pt(hx + ca * st.inradius * 0.48, hy + sa * st.inradius * 0.48);
-        }
-        st.core_x[static_cast<size_t>(i)] = best_x;
-        st.core_y[static_cast<size_t>(i)] = best_y;
-    }
-
-    // 2. Precompute unique undirected land-land edges with shortest ford profile
+    // Lightweight O(N) undirected land-land edge topology ONLY; terrain profiles are lazy.
     st.edges.reserve(static_cast<size_t>(cell_count) * 3U);
     st.edge_lookup.reserve(static_cast<size_t>(cell_count) * 3U);
     st.cell_adj.assign(static_cast<size_t>(cell_count), {});
     const int32_t *nb_ptr = neighbors.ptr();
-    const double half_edge = st.hex_size * 0.44;
     const double wrap_x = st.terrain.wrap_x;
 
     for (int32_t u = 0; u < cell_count; ++u) {
         if (st.water[static_cast<size_t>(u)] != 0) continue;
         const double ux = double(st.pos_x[static_cast<size_t>(u)]);
-        const double uy = double(st.pos_y[static_cast<size_t>(u)]);
-        const double cux = st.core_x[static_cast<size_t>(u)];
-        const double cuy = st.core_y[static_cast<size_t>(u)];
-
         for (int d = 0; d < 6; ++d) {
             const int32_t v = nb_ptr[u * 6 + d];
             if (v <= u || v < 0 || v >= cell_count) continue;
@@ -516,76 +539,36 @@ Dictionary NativeRoadNetworkCache::configure(const Dictionary &config) {
             const uint64_t key = make_edge_key(u, v);
             if (st.edge_lookup.find(key) != st.edge_lookup.end()) continue;
 
-            // Unwrap v across cylindrical map seam if needed
             double v_off = 0.0;
             if (wrap_x > 1.0e-6) {
                 const double dx_raw = double(st.pos_x[static_cast<size_t>(v)]) - ux;
                 if (dx_raw > wrap_x * 0.5) v_off = -wrap_x;
                 else if (dx_raw < -wrap_x * 0.5) v_off = wrap_x;
             }
-            const double cvx = st.core_x[static_cast<size_t>(v)] + v_off;
-            const double cvy = st.core_y[static_cast<size_t>(v)];
-            const double mid_x = ux + kHexDirX[d] * st.inradius;
-            const double mid_y = uy + kHexDirY[d] * st.inradius;
-            const double tx = -kHexDirY[d];
-            const double ty = kHexDirX[d];
-
-            CrossingEval best_ev;
-            double best_score = 1.0e18;
-            double best_px = mid_x;
-            double best_py = mid_y;
-            for (int s = -3; s <= 3; ++s) {
-                const double frac = double(s) / 3.0;
-                const double px_cand = mid_x + tx * (frac * half_edge);
-                const double py_cand = mid_y + ty * (frac * half_edge);
-                const CrossingEval ev = evaluate_crossing(st.terrain, cux, cuy, px_cand, py_cand,
-                        cvx, cvy, slope_step);
-                const double sc = (ev.hits_lake ? 1.0e6 : 0.0) + ev.wet_len * 3.0 +
-                        std::fabs(frac) * (st.hex_size * 0.12) + ev.slope_avg * 1.5;
-                if (sc < best_score) {
-                    best_score = sc;
-                    best_ev = ev;
-                    best_px = px_cand;
-                    best_py = py_cand;
-                }
-            }
 
             PrecomputedEdge pe;
             pe.u = u;
             pe.v = v;
+            pe.dir_from_u = static_cast<uint8_t>(d);
             pe.v_x_offset = v_off;
-            pe.ford_x = best_px;
-            pe.ford_y = best_py;
-            pe.bank_ax = best_ev.bank_ax;
-            pe.bank_ay = best_ev.bank_ay;
-            pe.bank_bx = best_ev.bank_bx;
-            pe.bank_by = best_ev.bank_by;
-            pe.wet_len = best_ev.wet_len;
-            pe.slope = best_ev.slope_avg;
-            pe.max_height = best_ev.max_height;
-            pe.has_banks = best_ev.has_banks;
-            pe.has_river = best_ev.wet_len > st.hex_size * 0.09;
-            pe.blocked = best_ev.hits_lake || best_ev.wet_len > st.inradius * 1.22;
-
-            const double river_ratio = pe.wet_len / std::max(1.0, st.inradius);
-            const double river_cost = pe.has_river
-                    ? (2.2 + st.river_penalty * river_ratio * river_ratio * 6.5) : 0.0;
-            const double mountain_pen = std::max(0.0, pe.max_height - 0.56) * 22.0;
-            const double slope_pen = pe.slope * pe.slope * 3.8 + pe.slope * 2.2;
-            pe.base_cost = 1.0 + slope_pen + mountain_pen + river_cost;
+            pe.evaluated = false;
 
             const int32_t eidx = static_cast<int32_t>(st.edges.size());
             st.edges.push_back(pe);
             st.edge_lookup.emplace(key, eidx);
-            if (!pe.blocked) {
-                st.cell_adj[static_cast<size_t>(u)].push_back(eidx);
-                st.cell_adj[static_cast<size_t>(v)].push_back(eidx);
-            }
+            st.cell_adj[static_cast<size_t>(u)].push_back(eidx);
+            st.cell_adj[static_cast<size_t>(v)].push_back(eidx);
         }
     }
 
     st.smoothed_trade_flow.assign(st.edges.size(), 0.0);
+    st.active_trade_mark.assign(st.edges.size(), 0);
     st.prev_tier.assign(st.edges.size(), 0);
+    st.dijk_dist.assign(static_cast<size_t>(cell_count), 0.0);
+    st.dijk_stamp.assign(static_cast<size_t>(cell_count), 0U);
+    st.dijk_prev_edge.assign(static_cast<size_t>(cell_count), -1);
+    st.dijk_prev_node.assign(static_cast<size_t>(cell_count), -1);
+    st.edge_mark.assign(st.edges.size(), 0U);
     st.configured = true;
     st.topology_dirty = false;
     st.mesh_dirty = false;
@@ -621,8 +604,8 @@ Dictionary NativeRoadNetworkCache::update_settlements(const PackedInt32Array &ce
     const uint8_t *e_ptr = eras.ptr();
     for (int64_t i = 0; i < n; ++i) {
         const int32_t c = c_ptr[i];
-        if (!anchors.is_empty() && anchors[i] != st.market_anchor[c]) {
-            st.market_anchor[c] = anchors[i];
+        if (!anchors.is_empty() && anchors[i] != st.market_anchor[static_cast<size_t>(c)]) {
+            st.market_anchor[static_cast<size_t>(c)] = anchors[i];
             st.topology_dirty = true;
             ++changed;
         }
@@ -634,7 +617,11 @@ Dictionary NativeRoadNetworkCache::update_settlements(const PackedInt32Array &ce
             ++changed;
         }
         if (st.settlement_era[static_cast<size_t>(c)] != ne) {
+            const uint8_t old_era = st.settlement_era[static_cast<size_t>(c)];
             st.settlement_era[static_cast<size_t>(c)] = ne;
+            if ((old_era == 0) != (ne == 0)) {
+                st.topology_dirty = true;
+            }
             st.mesh_dirty = true;
             ++changed;
         }
@@ -652,8 +639,23 @@ Dictionary NativeRoadNetworkCache::update_trade_flows(const PackedInt32Array &ro
         out["ok"] = false;
         return out;
     }
-    // Exponential smoothing prevents flickering from transient order fluctuations
-    for (double &f : st.smoothed_trade_flow) f *= 0.72;
+
+    // Decay only active trade edges instead of scanning all E edges on the map.
+    std::vector<int32_t> next_active;
+    next_active.reserve(st.active_trade_edges.size());
+    bool decayed_any = false;
+    for (int32_t eidx : st.active_trade_edges) {
+        double &f = st.smoothed_trade_flow[static_cast<size_t>(eidx)];
+        f *= 0.72;
+        if (f >= 0.02) {
+            next_active.push_back(eidx);
+        } else {
+            f = 0.0;
+            st.active_trade_mark[static_cast<size_t>(eidx)] = 0;
+            decayed_any = true;
+        }
+    }
+    st.active_trade_edges.swap(next_active);
 
     const int64_t r_count = route_offsets.size() - 1;
     const int32_t *off_ptr = route_offsets.ptr();
@@ -669,19 +671,61 @@ Dictionary NativeRoadNetworkCache::update_trade_flows(const PackedInt32Array &ro
             for (int32_t i = begin; i + 1 < end; ++i) {
                 if (mode_ptr[i] != 0) continue; // Only land edges (mode == 0)
                 const auto it = st.edge_lookup.find(make_edge_key(cell_ptr[i], cell_ptr[i + 1]));
-                if (it != st.edge_lookup.end() && !st.edges[static_cast<size_t>(it->second)].blocked) {
-                    st.smoothed_trade_flow[static_cast<size_t>(it->second)] += 1.0;
+                if (it == st.edge_lookup.end()) continue;
+                const int32_t eidx = it->second;
+                st.ensure_edge_evaluated(eidx);
+                if (!st.edges[static_cast<size_t>(eidx)].blocked) {
+                    st.smoothed_trade_flow[static_cast<size_t>(eidx)] += 1.0;
+                    if (!st.active_trade_mark[static_cast<size_t>(eidx)]) {
+                        st.active_trade_mark[static_cast<size_t>(eidx)] = 1;
+                        st.active_trade_edges.push_back(eidx);
+                    }
                     ++touched;
                 }
             }
         }
     }
-    if (touched > 0) {
+    if (touched > 0 || decayed_any) {
         st.topology_dirty = true;
     }
     out["ok"] = true;
     out["touched_edges"] = touched;
     return out;
+}
+
+// Shared cell -> incident edge index. Each segment belongs to its two
+// endpoints. Fill backwards using the prefix ends as insertion cursors.
+static void index_road_geometry(Dictionary &geometry, const PackedInt32Array &cells, int32_t count) {
+    if (cells.is_empty()) return;
+    PackedInt32Array offsets, edges;
+    offsets.resize(count + 1);
+    offsets.fill(0);
+    edges.resize(cells.size());
+    int32_t *rows = offsets.ptrw();
+    int32_t *indices = edges.ptrw();
+    const int32_t *ends = cells.ptr();
+    for (int64_t i = 0; i < cells.size(); ++i) ++rows[ends[i]];
+    for (int32_t c = 1; c <= count; ++c) rows[c] += rows[c - 1];
+    for (int64_t i = cells.size(); i-- > 0;) indices[--rows[ends[i]]] = int32_t(i / 2);
+    geometry["road_cell_offsets"] = offsets;
+    geometry["road_cell_edges"] = edges;
+}
+
+static PackedInt32Array changed_road_cells(const RoadNetworkCacheState &st,
+        const std::vector<EmittedEdgeSig> &next, const std::vector<uint8_t> &tier) {
+    PackedInt32Array changed;
+    auto mark = [&](int32_t index) {
+        const auto &edge = st.edges[size_t(index)];
+        changed.push_back(edge.u);
+        changed.push_back(edge.v);
+    };
+    for (const auto &sig : next) {
+        if (sig.tier != st.prev_tier[size_t(sig.edge_idx)]) mark(sig.edge_idx);
+    }
+    for (const auto &sig : st.last_emitted_sig) {
+        if (tier[size_t(sig.edge_idx)] == 0) mark(sig.edge_idx);
+    }
+    return changed;
 }
 
 #include "road_network_cache_rebuild.inc"
@@ -691,9 +735,11 @@ Dictionary NativeRoadNetworkCache::diagnostics() const {
     Dictionary d;
     d["configured"] = st.configured;
     d["precomputed_edges"] = int64_t(st.edges.size());
+    d["evaluated_edges"] = st.evaluated_edge_count;
     d["edge_count"] = st.last_edge_count;
     d["bridge_count"] = st.last_bridge_count;
     d["vertex_count"] = st.last_vertex_count;
+    d["chunk_count"] = st.last_chunk_count;
     d["rebuild_usec"] = st.last_rebuild_usec;
     d["curve_cache_size"] = int64_t(st.curve_cache.size());
     d["cache_hits"] = st.cache_hits;

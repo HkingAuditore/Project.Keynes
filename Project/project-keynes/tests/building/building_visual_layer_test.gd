@@ -34,6 +34,8 @@ func _run() -> void:
 	_expect("catalog compiles", bool(compiled.get("ok", false)))
 	var layer: BuildingVisualLayer = LayerScript.new()
 	get_root().add_child(layer)
+	if DisplayServer.get_name() != "headless":
+		await _check_resident_batch_bounds(layer)
 	_expect("layer has no GDScript baker to fall back on",
 		bool(layer.diagnostics().get("native_required", false))
 		and not ("allow_gdscript_baker_fallback" in layer))
@@ -302,6 +304,22 @@ func _run() -> void:
 	_expect("growing an already-connected neighbor replans only itself",
 		after_grow_nb - after_found == 1)
 	_finish(layer)
+
+
+func _check_resident_batch_bounds(layer: BuildingVisualLayer) -> void:
+	# 街区重排只替换缓冲区。即使数量不变，画布也必须舍弃旧地点的裁剪矩形。
+	var nodes := {}
+	var buffer := PackedFloat32Array([4, 0, 0, 2200, 0, 4, 0, 2200, 1, 1, 1, 1, 0, 0, 0, 0])
+	for x in [2200, 40]:
+		buffer[3] = x
+		buffer[7] = x
+		layer._put_batch(nodes, "body", "MovingTown", null, buffer, 1, null,
+			LayerScript.Z_BAND_BODY, LayerScript.FogDrawBounds.Kind.BUILDING_BODY)
+		await RenderingServer.frame_post_draw
+		var bounds := RenderingServer.debug_canvas_item_get_rect(nodes.body.get_canvas_item())
+		_expect("canvas bounds follow the uploaded settlement at %d" % x,
+			bounds.has_point(Vector2(x, x)) and bounds.size.x < 20.0)
+	layer._drop_batch(nodes, "body")
 
 
 func _finish(layer: Node) -> void:

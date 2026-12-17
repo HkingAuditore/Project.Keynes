@@ -27,6 +27,8 @@ var _lighting_values: Dictionary = {}
 var _shader_tiled := false
 var _batch: MultiMeshInstance2D
 var _paths: ImageTexture
+var _roads: RoadNetworkLayer
+var _roads_dirty := false
 var _visibility: ImageTexture
 var _records: Dictionary = {}
 var _row_keys: Array[String] = []
@@ -80,6 +82,8 @@ func configure(map: MapData, camera: Camera2D, host, player, economy,
 
 func clear() -> void:
 	_unsubscribe()
+	bind_road_network(null)
+	_roads_dirty = false
 	_records.clear()
 	_row_keys.clear()
 	_interest.clear()
@@ -110,6 +114,21 @@ func clear() -> void:
 
 func _exit_tree() -> void:
 	_unsubscribe()
+	bind_road_network(null)
+
+
+func bind_road_network(roads: RoadNetworkLayer) -> void:
+	if is_instance_valid(_roads) and _roads.geometry_changed.is_connected(_mark_roads_dirty):
+		_roads.geometry_changed.disconnect(_mark_roads_dirty)
+	_roads = roads
+	if is_instance_valid(_roads):
+		_roads.geometry_changed.connect(_mark_roads_dirty)
+	_mark_roads_dirty()
+
+
+func _mark_roads_dirty() -> void:
+	# 路网可能晚于贸易快照发布，等可见帧合并两次更新。
+	_roads_dirty = not _records.is_empty()
 
 
 func _unsubscribe() -> void:
@@ -293,6 +312,8 @@ func _process(delta: float) -> void:
 		_next_refresh = _wall_time + (UITokens.TRADE_LOW_REFRESH_SECONDS
 			if _low_quality() else UITokens.TRADE_REFRESH_SECONDS)
 		_refresh()
+	if _roads_dirty:
+		_rebuild_upload()
 
 
 func _sync_visibility() -> void:
@@ -399,10 +420,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			or modes.size() != cells.size() or eras.size() != sources.size() \
 			or intensity.size() != sources.size():
 		return
-	if _host != null:
-		var renderer = _host.get("_renderer") if _host.get("_renderer") != null else _host.get("renderer")
-		if renderer != null and renderer.has_method("update_road_network_trade_snapshot"):
-			renderer.update_road_network_trade_snapshot(snapshot, int(snapshot.get("snapshot_day", -1)))
+	if is_instance_valid(_roads):
+		_roads.update_trade_snapshot(snapshot, int(snapshot.get("snapshot_day", -1)))
 	for record in _records.values():
 		if bool(record.active):
 			record.seen = _wall_time
@@ -464,6 +483,7 @@ func _expire_records(upload: bool = true) -> void:
 func _rebuild_upload() -> void:
 	if _map == null or _economy == null:
 		return
+	_roads_dirty = false
 	if _records.is_empty():
 		_row_keys.clear()
 		_batch.multimesh.visible_instance_count = 0
@@ -491,8 +511,10 @@ func _rebuild_upload() -> void:
 		cells.append_array(_records[key].cells)
 		modes.append_array(_records[key].modes)
 		offsets.append(cells.size())
-	var baked: Dictionary = _economy.bake_trade_visual_paths({"route_cells": cells,
-		"edge_modes": modes, "route_offsets": offsets}, _map.width, _hex_size)
+	var inputs := {"route_cells": cells, "edge_modes": modes, "route_offsets": offsets}
+	if is_instance_valid(_roads):
+		inputs.road_geometry = _roads.road_geometry()
+	var baked: Dictionary = _economy.bake_trade_visual_paths(inputs, _map.width, _hex_size)
 	if not bool(baked.get("ok", false)):
 		_batch.multimesh.visible_instance_count = 0
 		return

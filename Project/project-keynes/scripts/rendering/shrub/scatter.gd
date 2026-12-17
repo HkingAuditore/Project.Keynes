@@ -68,7 +68,7 @@ static func _try_append_instance(host,
 	if climate_presence <= 0.02:
 		return
 	var vitality = clampf(float(state.get("vitality", 0.7)), 0.0, 1.0)
-	if vitality <= cfg.vitality_dead_threshold:
+	if vitality <= cfg.vitality_dead_threshold and not CellSuitability.is_mineral(host):
 		var dieback_noise = host._hash01(key, 931 + attempt)
 		if dieback_noise < 1.0 - cfg.vitality_dieback_noise_strength:
 			return
@@ -78,20 +78,13 @@ static func _try_append_instance(host,
 	var world_noise = _world_noise_suitability(host, pos)
 	if world_noise <= 0.001:
 		return
-	var form = _candidate_form(host, key, attempt, world_noise, cell_suitability,
-		clampf(_sample_density_for_size(host, idx, cell), 0.0, 1.0))
-	var size = form.z
-	# Candidate discs intentionally overlap adjacent hexes. Check the actual
-	# destination cell and its six neighbours, not the source cell, so a canopy
-	# spawned across a boundary cannot intrude into a known settlement.
-	if domain != host.SPAWN_WATER and _overlaps_known_settlement(host, pos, size):
-		return
 	var candidate_is_water = _is_water_position(host, pos, cell, idx)
 	if domain == host.SPAWN_LAND and candidate_is_water:
 		return
 	if domain == host.SPAWN_WATER and not candidate_is_water:
 		return
-	if domain != host.SPAWN_WATER and _is_river_body_position(host, pos):
+	var river := _river_sample(host, pos) if domain != host.SPAWN_WATER else -1.0
+	if river >= cfg.river_clear_threshold:
 		return
 	var micro_noise = _world_micro_gap(host, pos, key, attempt)
 	if micro_noise < cfg.micro_gap_threshold:
@@ -101,8 +94,21 @@ static func _try_append_instance(host,
 	# 乘在量级上，accept_p 只要超过 1/acceptance 就会被 clamp 到 1，顶端差异又被抹平。
 	var noise_gate = pow(clampf(world_noise, 0.0, 1.0), 1.35)
 	var patch_gate = clampf(noise_gate * cfg.world_noise_acceptance, 0.0, 1.0)
-	var local_acceptance = clampf(accept_p * patch_gate, 0.0, 1.0)
+	var surface_form := CellSuitability.surface_form(host)
+	var surface := CellSuitability.surface_weight(host, surface_form, pos, river)
+	var local_acceptance = clampf(accept_p * patch_gate * surface, 0.0, 1.0)
 	if host._hash01(key, 9300 + attempt) > local_acceptance:
+		return
+	var bias := 0.0
+	if surface_form >= 0:
+		bias = clampf((surface - 1.0) * 0.35 + (world_noise - 0.5) * 0.38, -0.4, 0.4)
+	var form = _candidate_form(host, key, attempt, world_noise, cell_suitability,
+		clampf(_sample_density_for_size(host, idx, cell), 0.0, 1.0), bias)
+	var size = form.z
+	# 按最终尺寸检查候选点实际所在格与邻格，避免跨格树冠压住房屋。
+	if domain != host.SPAWN_WATER and _overlaps_known_settlement(host, pos, size):
+		return
+	if domain != host.SPAWN_WATER and CellSuitability.overlaps_road(host, pos, size):
 		return
 	if _sub_form_enabled(host) and _overlaps_cell_instance(host, idx, pos, size):
 		return
@@ -116,14 +122,16 @@ static func _try_append_instance(host,
 	host._state.instance_seeds.append(host._hash01(key, 600 + attempt))
 	host._state.instance_variants.append(variant)
 	host._state.instance_forms.append(host.pack_form(int(form.x), int(form.y)))
-	host._state.instance_scores.append(world_noise * 0.66 + cell_suitability * 0.27 + host._hash01(key, 7600 + attempt) * 0.07)
+	host._state.instance_scores.append(world_noise * 0.66 + cell_suitability * 0.27
+		+ host._hash01(key, 7600 + attempt) * 0.07 + (surface - 1.0) * 0.28)
 
 
 
 static func _form_knobs(host) -> Dictionary:
 
 	var cfg = _profile(host)
-	return {
+	var knobs := {
+		"mineral_scatter": CellSuitability.is_mineral(host),
 		"sub_form_enabled": _sub_form_enabled(host),
 		"crown_diameter_hex": float(cfg.get("crown_diameter_hex")),
 		"cluster_density_threshold": float(cfg.get("cluster_density_threshold")),
@@ -135,6 +143,8 @@ static func _form_knobs(host) -> Dictionary:
 		"element_count_max": int(cfg.get("element_count_max")),
 		"impostor_quad_half": host.IMPOSTOR_QUAD_HALF,
 	}
+	CellSuitability.add_placement_knobs(host, knobs)
+	return knobs
 
 
 
@@ -166,11 +176,11 @@ static func _overlaps_cell_instance(host, idx: int, pos: Vector2, size: float) -
 # at their authored size. SAME_SOURCE: world_ext_detail.cpp candidate_form.
 
 static func _candidate_form(host, key: int, attempt: int, world_noise: float, cell_suitability: float,
-		size_density: float) -> Vector3:
+		size_density: float, bias: float = 0.0) -> Vector3:
 
 	var cfg = _profile(host)
-	var size_hash = host._hash01(key, 400 + attempt)
-	var count_hash = host._hash01(key, 8100 + attempt)
+	var size_hash := clampf(host._hash01(key, 400 + attempt) + bias, 0.0, 1.0)
+	var count_hash := clampf(host._hash01(key, 8100 + attempt) + bias, 0.0, 1.0)
 	if _sub_form_enabled(host):
 		var density = clampf(sqrt(clampf(world_noise, 0.0, 1.0)) * 0.6
 			+ minf(cell_suitability, 1.0) * 0.4, 0.0, 1.0)
@@ -316,7 +326,8 @@ static func _candidate_position(host, center: Vector2, key: int, attempt: int) -
 
 	var cfg = _profile(host)
 	# R2 low-discrepancy sequence: successive attempts cover the hex disc evenly.
-	var angle: float = fposmod(host._hash01(key, 101) + float(attempt) * 0.7548776662, 1.0) * TAU
+	var salt := CellSuitability.surface_angle_salt(CellSuitability.surface_form(host))
+	var angle: float = fposmod(host._hash01(key, 101 + salt) + float(attempt) * 0.7548776662, 1.0) * TAU
 	var radius: float = sqrt(fposmod(host._hash01(key, 200) + float(attempt) * 0.5698402910, 1.0)) \
 		* host._hex_size * _effective_spawn_radius_factor(host)
 	var jitter: Vector2 = Vector2(cos(angle), sin(angle)) * radius
@@ -477,6 +488,8 @@ static func _climate_presence(host, state: Dictionary) -> float:
 
 
 static func _scatter_presence(host, state: Dictionary) -> float:
+	if CellSuitability.is_mineral(host):
+		return 1.0
 	return CellAppearance._scatter_presence(host, state)
 
 
@@ -525,11 +538,12 @@ static func _is_water_position(host, world_pos: Vector2, _fallback_cell, fallbac
 
 
 
-static func _is_river_body_position(host, world_pos: Vector2) -> bool:
-
-	if host._world == null or host._world.flow_buffer.is_empty():
-		return false
-	return host._world.sample_flow(world_pos) >= _profile(host).river_clear_threshold
+static func _river_sample(host, world_pos: Vector2) -> float:
+	var world: WorldData = host._world
+	if world == null or world.flow_buffer.is_empty() \
+			or world.flow_buffer.size() != world.derived_size.x * world.derived_size.y:
+		return -1.0
+	return world.sample_flow(world_pos)
 
 
 
@@ -674,7 +688,10 @@ static func _quality_size_scale(host) -> float:
 		1:
 			return maxf(0.0, cfg.desktop_size_scale_quality1)
 		_:
-			return maxf(0.0, cfg.desktop_size_scale_quality2)
+			var scale := maxf(0.0, cfg.desktop_size_scale_quality2)
+			if host.ShrubLodPolicy.dense_grass(host):
+				scale *= host.ShrubLodPolicy.GRASS_RADIUS_SCALE
+			return scale
 
 
 

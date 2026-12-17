@@ -66,7 +66,6 @@ const SUB_FORM_PATCH_RADIUS := 0.88
 const SUB_FORM_OVERLAP := 0.72
 
 static var _mesh_cache: Dictionary = {}
-static var _shared_offset_is_water_cache: Dictionary = {}
 
 
 # custom.a of every instance: sub_form + (count - 0.5) / 32. Decoded by
@@ -131,6 +130,7 @@ var native_lod_order_enabled := true:
 var _last_scatter_path: String = "none"
 var _last_rebuild_ms: float = 0.0
 var _settlement_core_buckets := PackedByteArray()
+var _road_geometry: Dictionary = {}
 var _eternal_min_elevation_rad: float = deg_to_rad(10.0)
 var _eternal_max_hour_angle_rad: float = deg_to_rad(70.0)
 var _family_materials: Array = []
@@ -154,6 +154,12 @@ const SETTLEMENT_DETAIL_FOOTPRINT_RADIUS := 0.85
 
 func set_settlement_core_buckets(value: PackedByteArray) -> void:
 	return Lifecycle.set_settlement_core_buckets(self, value)
+
+
+func set_road_geometry(geometry: Dictionary) -> void:
+	_road_geometry = ShrubScatter.CellSuitability.road_geometry_view(geometry)
+	_native_delta_common_knobs = {}
+
 
 var _last_assemble_ms: float = 0.0
 var _native_delta_common_knobs: Dictionary = {}
@@ -201,6 +207,7 @@ var _shadow_chunk_nodes: Dictionary = {}
 var _shadow_chunk_wrap_nodes: Dictionary = {}
 var _shadow_fraction: float = 1.0
 var _camera_zoom: float = 1.0
+var _camera_pixel_world_size: float = 1.0
 var _camera_lod_hidden: bool = false
 var _lod_alpha: float = 1.0
 var _lod_zoom_t: float = 1.0
@@ -302,8 +309,8 @@ func set_visual_quality(q: int) -> void:
 func set_density_detail(detail: int) -> void:
 	return Material_inputs.set_density_detail(self, detail)
 
-func set_camera_zoom(value: float) -> void:
-	return Lifecycle.set_camera_zoom(self, value)
+func set_camera_zoom(value: float, pixel_world_size: float = 0.0) -> void:
+	return Lifecycle.set_camera_zoom(self, value, pixel_world_size)
 
 func _family_far_fraction() -> float:
 	return VegetationLodFractions._family_far_fraction(detail_render_family())
@@ -386,7 +393,8 @@ func set_camera_view(world_rect: Rect2, center: Vector2, zoom_value: float) -> v
 	)
 	_camera_prefetch_rect = world_rect.grow(chunk_margin)
 	_active_instance_count_valid = false
-	set_camera_zoom(zoom_value)
+	if not _state.camera_zoom_initialized or not is_equal_approx(zoom_value, _camera_zoom):
+		set_camera_zoom(zoom_value)
 	Chunk_nodes._refresh_chunk_visibility(self)
 
 
@@ -418,9 +426,6 @@ func _apply_native_delta_payload(
 	return Chunk_refresh._apply_native_delta_payload(self, valid_indices, buffer, cell_indices,
 		inst, candidate_count, wrap_count, t0_us)
 
-
-func _native_offset_is_water(grid_w: int, grid_h: int) -> PackedByteArray:
-	return ShrubFullRebuild._native_offset_is_water(self, grid_w, grid_h)
 
 func _vegetation_climate_tables() -> Dictionary:
 	return ShrubFullRebuild._vegetation_climate_tables(self)

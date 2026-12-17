@@ -2,6 +2,7 @@ extends MultiMeshInstance2D
 
 ## One bounded, view-local sprite batch. No live simulation reads or per-sprite ticks.
 const Variants = preload("res://scripts/rendering/renderer_shader_variants.gd")
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
 const ATLAS := "res://assets/rendering/ambient/living.png"
 const PROGRAM := "res://shaders/ambient/living.gdshader"
 const STRIDE := 12 # Transform2D + INSTANCE_CUSTOM; no color stream.
@@ -38,7 +39,11 @@ func _init() -> void:
 	z_index = 3 # Above buildings, below the weather composite (4) and fog (12).
 	texture = load(ATLAS)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_mat.shader = load(PROGRAM)
+	var program := load(PROGRAM) as Shader
+	if Variants.surface_wind_compile_disabled():
+		program = WarmedShaders.variant(
+			Variants.PK_SURFACE_WIND_OFF_DEFINE + program.code, program)
+	_mat.shader = program
 	material = _mat
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_2D

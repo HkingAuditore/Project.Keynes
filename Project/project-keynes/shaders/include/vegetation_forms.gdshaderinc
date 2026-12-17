@@ -28,6 +28,7 @@ const float VF_TAU = 6.2831853;
 struct VegCtx {
 	float seed;
 	vec2 seed_offset;
+	vec2 bend;       // displacement at the leaf tip in local element radii
 	float radius;
 	float count;     // elements carried by the instance (1..32)
 	float leaf;      // foliage amount: deciduous crowns thin to bare branches
@@ -386,6 +387,7 @@ VegSurf vf_bitmap(int form, vec2 p, VegCtx ctx, bool far) {
 	int layer = bare ? 4 : form == VF_SNAG ? 3 : form;
 	float column = step(1.5, ctx.count) + step(5.5, ctx.count) + step(13.5, ctx.count);
 	float row = step(0.5, fract(ctx.seed * 5.731 + 0.13));
+	mat2 rot = mat2(vec2(1.0, 0.0), vec2(0.0, 1.0));
 	vec2 qr = p;
 	float footprint = ctx.px;
 	float element = ctx.seed;
@@ -408,14 +410,12 @@ VegSurf vf_bitmap(int form, vec2 p, VegCtx ctx, bool far) {
 	}
 #endif
 	vec2 q = (p - e.c) / max(e.r, 0.0001);
-	float ang = e.id * VF_TAU * 3.0;
+	// 芦苇图案有明确的穗尖和根部，保持成片直立，只给每束细小偏角。
+	float ang = form == VF_REED ? VF_TAU * 0.5 + (e.id - 0.5) * 0.42 : e.id * VF_TAU * 3.0;
 	float ca = cos(ang);
 	float sa = sin(ang);
 	mat2 rot = mat2(vec2(ca, sa), vec2(-sa, ca));
 	vec2 qr = rot * q;
-	if (max(abs(qr.x), abs(qr.y)) >= 1.0) {
-		return s;
-	}
 	ivec2 sprite = vf_bitmap_cell(form, e.id, ctx.leaf);
 	int layer = sprite.x;
 	vec2 cell = vec2(float(sprite.y % 4), float(sprite.y / 4));
@@ -423,6 +423,14 @@ VegSurf vf_bitmap(int form, vec2 p, VegCtx ctx, bool far) {
 	float element = e.id;
 	bool bare = form == VF_BROADLEAF && layer == 6;
 #endif
+	// 先选静止的株心，再按距根部的距离弯折。投影和株心不跟着整块滑动。
+	float tip = form == VF_REED ? smoothstep(-0.64, 0.80, qr.y)
+			: smoothstep(0.025, 0.72, dot(qr, qr));
+	vec2 bend = ctx.bend * tip;
+	qr -= rot * bend;
+	if (max(abs(qr.x), abs(qr.y)) >= 1.0) {
+		return s;
+	}
 	vec2 uv = (cell + vec2(qr.x, -qr.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
 	// Clamp the footprint within a sprite's mip chain to avoid mixing neighbours.
 	float k = min(footprint, 0.125);
@@ -447,7 +455,7 @@ VegSurf vf_bitmap(int form, vec2 p, VegCtx ctx, bool far) {
 #ifdef PK_VEG_GROVE_LIGHTING
 	if (c.a > 0.0) {
 		vec4 nm = textureGrad(crown_normal_art, uvw, gx, gy);
-		vec2 nxy = (nm.rg * 2.0 - 1.0) * crown_art_normal;
+		vec2 nxy = (nm.rg * 2.0 - 1.0) * crown_art_normal + bend * nm.b;
 		s.n = normalize(vec3(nxy, max(sqrt(max(1.0 - dot(nxy, nxy), 0.0)), 0.35)));
 		s.ao = nm.a;
 	}
@@ -455,6 +463,7 @@ VegSurf vf_bitmap(int form, vec2 p, VegCtx ctx, bool far) {
 	if (!far && c.a > 0.0) {
 		vec4 nm = textureGrad(crown_normal_art, uvw, gx, gy);
 		vec2 nxy = transpose(rot) * ((nm.rg * 2.0 - 1.0) * crown_art_normal);
+		nxy += bend * nm.b;
 		s.n = normalize(vec3(nxy, max(sqrt(max(1.0 - dot(nxy, nxy), 0.0)), 0.35)));
 		s.ao = mix(0.55, 1.0, nm.a);
 	}

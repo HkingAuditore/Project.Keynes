@@ -8,6 +8,7 @@ static func configure_trade_visuals(host, layer: TradeActivityLayer, world: Worl
 
 	host._trade_visual_layer = layer
 	if is_instance_valid(layer):
+		layer.bind_road_network(host._road_network_layer)
 		layer.set_terrain_lighting(world, host._shader_mat)
 		_sync_trade_daylight(host)
 

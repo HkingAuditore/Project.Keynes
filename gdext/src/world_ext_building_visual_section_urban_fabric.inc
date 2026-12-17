@@ -20,7 +20,24 @@ struct StreetArm {
     int dir_index = -1;       // 0..5 if snapped to a cross-hex edge midpoint, else -1
     bool is_exit = false;
     bool is_cross_hex = false;
+    const FrontageRoad *frontage = nullptr;
 };
+
+// Sample the center and tangent at the same arc length used by the lot cursor.
+bool frontage_frame(const FrontageRoad &road, double distance,
+        double &x, double &y, double &ux, double &uy) {
+    const auto &points = road.points;
+    const auto end = std::lower_bound(points.begin() + 1, points.end(), distance,
+            [](const FrontagePoint &p, double d) { return p.distance < d; });
+    if (end == points.end()) return false;
+    const auto &start = *(end - 1);
+    const double length = end->distance - start.distance;
+    ux = (end->x - start.x) / length;
+    uy = (end->y - start.y) / length;
+    x = start.x + ux * (distance - start.distance);
+    y = start.y + uy * (distance - start.distance);
+    return true;
+}
 
 struct BlockSubSlot {
     double ox = 0.0, oy = 0.0;
@@ -124,18 +141,22 @@ void emit_lot_parcel(int32_t cell, int slot_order, int64_t slot_importance,
     grounds.push_back(pad);
 }
 
-// Build primary street skeleton:
-//   - Every active land bit in neighbor_mask produces a cross-hex artery aimed
-//     precisely at the shared hex edge midpoint.
-//   - Remaining arms follow local contour tangent on slopes, avoiding coastal water.
+// Emitted road geometry takes precedence over approximate neighbor bearings.
+// Supplement the actual approaches with local contour-aligned side streets.
 void build_street_skeleton(const Settlement &st, double cx, double cy,
         double home_x, double home_y, double inradius, double theta0,
-        const TerrainSampler &terrain, Rng &plan, std::vector<StreetArm> &arms) {
+        const TerrainSampler &terrain, Rng &plan, const CellRoads &roads, std::vector<StreetArm> &arms) {
     arms.clear();
-    if (st.band == kStoneAge) return;
-
-    const bool urban = st.tier >= 4;
-    const bool modern_grid = st.era >= 7 && urban;
+    for (const FrontageRoad &road : roads) {
+        StreetArm a;
+        a.frontage = &road;
+        a.target_len = road.points.back().distance;
+        double x, y;
+        frontage_frame(road, std::min(inradius * 0.3, a.target_len), x, y, a.ux, a.uy);
+        arms.push_back(a);
+    }
+    // Reserve the same route candidates at every tier. Only branches with
+    // actual occupied frontage are drawn, in order of development.
     double gx = 0.0, gy = 0.0;
     const bool has_local_grad = terrain.sample_grad(cx, cy, inradius * 0.18, gx, gy);
     const double local_slope = terrain.has_height ? terrain.sample_slope(cx, cy) : st.slope;
@@ -143,14 +164,8 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
     const double contour_ang = has_local_grad
             ? std::atan2(gx, -gy)
             : (st.slope_angle + kPi * 0.5);
-    const int desired_min = st.tier <= 1 ? 1 : (st.tier == 2 ? 2 : (st.tier == 3 ? 3 : (st.tier >= 6 ? 5 : 4)));
-    const int max_arms = 6;
-
-    // 1. Align up to 2..3 primary town streets toward populated land neighbors (as
-    //    local frontage/gate directions only; cross-hex arteries are rendered by
-    //    RoadNetworkLayer as terrain-following Ribbon meshes).
-    const int max_local_arms = st.tier <= 1 ? 2 : (st.tier <= 3 ? 3 : (st.tier >= 6 ? 5 : 4));
-    for (int d = 0; d < 6 && int(arms.size()) < max_local_arms; ++d) {
+    constexpr int max_local_arms = 5;
+    for (int d = 0; roads.empty() && d < 6 && int(arms.size()) < max_local_arms; ++d) {
         if ((st.neighbor_mask & (1U << d)) == 0) continue;
         if (st.coast_mask & (1U << d)) continue;
         const double ex = home_x + kHexDirX[d] * inradius;
@@ -173,25 +188,25 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
         StreetArm a;
         a.ux = ux;
         a.uy = uy;
-        a.target_len = std::min(len * 0.72, inradius * 0.68);
+        // Without explicit road_geometry this arm is the fallback road to the
+        // populated neighbor. Keep its full edge-to-edge span; when the road
+        // network is published, build_street_skeleton uses FrontageRoads
+        // instead and the Ribbon layer owns the inter-hex connector.
+        a.target_len = len;
+        a.reach = a.target_len;
         a.dir_index = d;
-        a.is_exit = false;
-        a.is_cross_hex = false;
-        const double bend_amp = modern_grid ? 0.08 : (urban ? 0.24 : 0.42);
-        a.bend = plan.range(-bend_amp, bend_amp);
+        a.is_exit = true;
+        a.is_cross_hex = true;
+        a.bend = plan.range(-0.28, 0.28);
         arms.push_back(a);
     }
 
-    // 2. Supplement with contour-aligned / organic / orthogonal arms.
-    const double base_ang = (modern_grid && !steep)
-            ? (std::floor(theta0 / (kPi * 0.5)) * (kPi * 0.5) + plan.range(-0.08, 0.08))
-            : (steep ? contour_ang : theta0);
-    const int target_total = std::min(max_local_arms, std::max(desired_min, int(arms.size())));
-    for (int slot = 0; int(arms.size()) < target_total && slot < 12; ++slot) {
-        double cand_ang = (modern_grid && !steep)
-                ? base_ang + double(slot % 4) * (kPi * 0.5) + (slot >= 4 ? kPi * 0.25 : 0.0)
-                : base_ang + double(slot) * kTau / double(std::max(3, target_total))
-                        + plan.range(-0.22, 0.22);
+    // Continue the first approach through the square, then open side streets.
+    const double base_ang = steep ? contour_ang : theta0;
+    for (int slot = 0; int(arms.size()) < max_local_arms && slot < 12; ++slot) {
+        const double cand_ang = arms.size() == 1 && slot < 2
+                ? std::atan2(-arms[0].uy, -arms[0].ux) + plan.range(-0.19, 0.19)
+                : base_ang + double(slot) * 2.399963229728653 + plan.range(-0.16, 0.16);
         const double ux = std::cos(cand_ang);
         const double uy = std::sin(cand_ang);
         bool conflict = false;
@@ -221,10 +236,16 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
         a.target_len = std::min(ray_hex_exit(cx - home_x, cy - home_y, ux, uy, inradius) * 0.68,
                 inradius * 0.66);
         a.is_exit = false;
-        const double bend_amp = modern_grid ? 0.06 : (urban ? 0.26 : 0.48);
-        a.bend = plan.range(-bend_amp, bend_amp);
+        a.bend = plan.range(-0.32, 0.32);
         arms.push_back(a);
     }
+}
+
+bool overlaps_plots(const Obb &box, const std::vector<Obb> &blockers, size_t first_plot) {
+    for (size_t i = first_plot; i < blockers.size(); ++i) {
+        if (obb_overlap(box, blockers[i], 0.0)) return true;
+    }
+    return false;
 }
 
 // Emit coastal waterfront quays & promenades. When pixel-exact water_depth / biome
@@ -233,14 +254,14 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
 void emit_coastal_quays(int32_t cell, double cx, double cy, double home_x, double home_y,
         double inradius, double hex_limit, double unit, const Settlement &st,
         const TerrainSampler &terrain, float style, int layout_seed,
-        std::vector<Obb> &blockers, std::vector<GroundInstance> &grounds) {
+        size_t first_plot, std::vector<Obb> &blockers, std::vector<GroundInstance> &grounds) {
     if (st.tier < 2 || st.band == kStoneAge) return;
     if (st.coast_mask == 0 && !terrain.has_water) return;
     int emitted = 0;
-    const int max_quays = st.tier >= 5 ? 2 : 1;
+    const int max_quays = 2;
     const int64_t quay_imp = std::numeric_limits<int64_t>::max() / 2 - 20;
-    const double qhl = std::min(inradius * 0.40, (2.2 + 0.35 * double(st.tier)) * unit);
-    const double qhw = (0.58 + 0.06 * double(st.tier)) * unit;
+    const double qhl = std::min(inradius * 0.40, 4.0 * unit);
+    const double qhw = 0.88 * unit;
 
     for (int d = 0; d < 6 && emitted < max_quays; ++d) {
         const bool mask_hit = (st.coast_mask & (1U << d)) != 0;
@@ -293,6 +314,7 @@ void emit_coastal_quays(int32_t cell, double cx, double cy, double home_x, doubl
 
         if (!inside_hex(qx - home_x, qy - home_y, hex_limit * 0.96)) continue;
         Obb qbox{qx, qy, tx, ty, qhl, qhw};
+        if (overlaps_plots(qbox, blockers, first_plot)) continue;
         blockers.push_back(qbox);
         GroundInstance gi;
         gi.importance = quay_imp - emitted;
@@ -315,19 +337,45 @@ void emit_coastal_quays(int32_t cell, double cx, double cy, double home_x, doubl
     }
 }
 
+// Intersect the actual centerline with one polygon side. Use a half-open
+// interval so a road hitting a corner never spawns a gate on both sides.
+bool frontage_gate(const FrontageRoad &road, double x0, double y0, double ux, double uy,
+        double wall_length, double &x, double &y, double &gate_ux, double &gate_uy) {
+    for (size_t i = 1; i < road.points.size(); ++i) {
+        const auto &a = road.points[i - 1];
+        const auto &b = road.points[i];
+        const double dx = b.x - a.x, dy = b.y - a.y;
+        const double cross = dx * uy - dy * ux;
+        if (std::fabs(cross) < 1.0e-8) continue;
+        const double t = ((x0 - a.x) * uy - (y0 - a.y) * ux) / cross;
+        if (t < 0.0 || t > 1.0) continue;
+        const double hit_x = a.x + dx * t;
+        const double hit_y = a.y + dy * t;
+        const double along = (hit_x - x0) * ux + (hit_y - y0) * uy;
+        if (along < 0.0 || along >= wall_length) continue;
+        x = hit_x;
+        y = hit_y;
+        gate_ux = -dy / (b.distance - a.distance);
+        gate_uy = dx / (b.distance - a.distance);
+        return true;
+    }
+    return false;
+}
+
 // Emit historical polygonal fortification walls & twin-tower gatehouses around
-// Classical / Medieval / Early Modern towns (era 2..6, tier >= 4), skipping
-// coastal harbor faces, rivers, and natural cliff escarpments.
+// Fortifications enter at classical tier 4 and remain as the historic shell
+// while the city grows. Geometry is reserved at the maximum extent from the
+// first appearance so later lots cannot move when walls are added or retained.
 void emit_city_walls_and_gates(int32_t cell, double cx, double cy,
         double home_x, double home_y, double inradius, double hex_size, double unit,
         const Settlement &st, const std::vector<StreetArm> &arms,
         const TerrainSampler &terrain, double river_threshold,
-        float style, int layout_seed,
+        float style, int layout_seed, size_t first_plot,
         std::vector<Obb> &blockers, std::vector<BodyInstance> &bodies) {
-    if (st.era < 2 || st.era > 6 || st.tier < 4) return;
-    const double wall_r = std::min(inradius * 0.64, (5.4 + 0.65 * double(st.tier - 3)) * unit);
+    if (st.era < 2 || st.tier < 4) return;
+    const double wall_r = std::min(inradius * 0.64, 8.4 * unit);
     if (wall_r < 3.6 * unit) return;
-    const int sides = st.tier >= 6 ? 8 : 7;
+    const int sides = 8;
     Rng rng(stable_hash(cell, 0, 0, 341, layout_seed));
     const double rot = rng.range(0.0, kTau / double(sides));
     const double wall_hw = 0.34 * unit;
@@ -368,25 +416,39 @@ void emit_city_walls_and_gates(int32_t cell, double cx, double cy,
         }
 
         bool has_gate = false;
+        double gate_x = mx, gate_y = my, gate_ux = ux, gate_uy = uy, gate_width = 0.0;
+        const bool connected = !arms.empty() && arms.front().frontage != nullptr;
         for (const StreetArm &arm : arms) {
-            if (arm.ux * out_x + arm.uy * out_y > 0.90) {
+            if (arm.frontage != nullptr && frontage_gate(*arm.frontage, x0, y0, ux, uy,
+                    seg_len, gate_x, gate_y, gate_ux, gate_uy)) {
+                has_gate = true;
+                gate_width = arm.frontage->half_width;
+                break;
+            }
+            if (!connected && arm.ux * out_x + arm.uy * out_y > 0.90) {
                 has_gate = true;
                 break;
             }
         }
 
         if (has_gate) {
-            const double gate_hl = std::min(seg_len * 0.28, 0.82 * unit);
+            const double reserved_gate_width = std::max(gate_width, 0.052 * hex_size);
+            const double gate_hl = std::max(std::min(seg_len * 0.28, 0.82 * unit),
+                    reserved_gate_width * 1.55);
             const double gate_hw = wall_hw * 1.55;
-            if (body_fits_in_hex(mx, my, gate_hl, gate_hw, home_x, home_y, hex_size)) {
+            const Obb gate_box{gate_x, gate_y, gate_ux, gate_uy, gate_hl, gate_hw};
+            if (overlaps_plots(gate_box, blockers, first_plot)) continue;
+            if (!terrain.is_water_or_river(gate_x, gate_y, river_threshold) &&
+                    !terrain.is_steep_cliff(gate_x, gate_y, 0.68) &&
+                    body_fits_in_hex(gate_x, gate_y, gate_hl, gate_hw, home_x, home_y, hex_size)) {
                 BodyInstance gate;
                 gate.importance = wall_imp + 100 - s;
                 gate.cell = cell;
                 gate.order = 500 + s;
-                gate.px = float(mx);
-                gate.py = float(my);
-                gate.ax = float(ux);
-                gate.ay = float(uy);
+                gate.px = float(gate_x);
+                gate.py = float(gate_y);
+                gate.ax = float(gate_ux);
+                gate.ay = float(gate_uy);
                 gate.hl = float(gate_hl);
                 gate.hw = float(gate_hw);
                 gate.he = float(wall_h * 1.45);
@@ -396,14 +458,16 @@ void emit_city_walls_and_gates(int32_t cell, double cx, double cy,
                 gate.style = style;
                 gate.seed = float(stable_hash(cell, s, 1, 342, layout_seed) & 0xffffU) / 65535.0f;
                 bodies.push_back(gate);
-                blockers.push_back(Obb{mx, my, ux, uy, gate_hl, gate_hw});
+                blockers.push_back(gate_box);
             }
             continue;
         }
 
         const double hl = seg_len * 0.47;
         if (!body_fits_in_hex(mx, my, hl, wall_hw, home_x, home_y, hex_size)) continue;
-        blockers.push_back(Obb{mx, my, ux, uy, hl, wall_hw});
+        const Obb wall_box{mx, my, ux, uy, hl, wall_hw};
+        if (overlaps_plots(wall_box, blockers, 0)) continue;
+        blockers.push_back(wall_box);
         BodyInstance wall;
         wall.importance = wall_imp - s;
         wall.cell = cell;
@@ -447,8 +511,10 @@ void build_wedge_block_slots(int32_t cell, double cx, double cy,
     });
 
     Rng rng(stable_hash(cell, 0, 0, 367, layout_seed));
+    // Reserve both interior belts from the smallest town onward. Random draws
+    // are always consumed, so a later tier or era cannot shift earlier seats.
     const bool modern_grid = st.era >= 7 && st.tier >= 4;
-    const int ring_bands = st.tier >= 5 ? 2 : 1;
+    const int ring_bands = 2;
     const int64_t alley_imp = std::numeric_limits<int64_t>::max() / 2 - 40;
     int alley_seq = 0;
 
@@ -469,6 +535,8 @@ void build_wedge_block_slots(int32_t cell, double cx, double cy,
             const double arc_half = r_mid * std::sin(std::min(span * 0.42, 0.95));
             if (arc_half < 1.3 * unit) continue;
 
+            const double alley_bend = rng.range(-0.18, 0.18);
+            const double jitter_r = rng.range(-0.35, 0.35) * unit;
             if (st.tier >= 4 && band == 0 && arc_half >= 1.8 * unit) {
                 const double ax = cx + rx * r_mid;
                 const double ay = cy + ry * r_mid;
@@ -490,7 +558,7 @@ void build_wedge_block_slots(int32_t cell, double cx, double cy,
                     alley.kind = kRoad;
                     alley.param = float(st.wealth);
                     alley.flag = 0.0f;
-                    alley.aux_b = float(0.5 + (modern_grid ? 0.0 : rng.range(-0.18, 0.18)) * 0.5);
+                    alley.aux_b = float(0.5 + (modern_grid ? 0.0 : alley_bend) * 0.5);
                     alley.style = style;
                     alley.seed = float(stable_hash(cell, alley_seq, 0, 368, layout_seed) & 0xffffU) / 65535.0f;
                     alley_decals.push_back(alley);
@@ -503,18 +571,16 @@ void build_wedge_block_slots(int32_t cell, double cx, double cy,
             for (int d = 0; d < divs; ++d) {
                 const double frac = (double(d) + 0.5) / double(divs) - 0.5;
                 const double tang_off = frac * arc_half * 1.55;
-                const double jitter_r = modern_grid ? 0.0 : rng.range(-0.35, 0.35) * unit;
                 const double ox = cx + rx * (r_mid + jitter_r) + tx * tang_off;
                 const double oy = cy + ry * (r_mid + jitter_r) + ty * tang_off;
                 if (!inside_hex(ox - home_x, oy - home_y, hex_limit * 0.90)) continue;
                 if (terrain.is_water_or_river(ox, oy, river_threshold)) continue;
-                double face_ang = modern_grid
-                        ? (std::round((mid + kPi * 0.5) / (kPi * 0.5)) * (kPi * 0.5))
-                        : (mid + kPi * 0.5 + rng.range(-0.10, 0.10));
+                const double face_jitter = rng.range(-0.10, 0.10);
+                double face_ang = mid + kPi * 0.5 + face_jitter;
                 if (terrain.has_height && terrain.sample_slope(ox, oy) >= 0.24) {
                     double gx = 0.0, gy = 0.0;
                     if (terrain.sample_grad(ox, oy, unit * 1.4, gx, gy)) {
-                        face_ang = std::atan2(gx, -gy) + rng.range(-0.08, 0.08);
+                        face_ang = std::atan2(gx, -gy) + face_jitter * 0.8;
                     }
                 }
                 const double fux = std::cos(face_ang);
@@ -537,96 +603,142 @@ void build_wedge_block_slots(int32_t cell, double cx, double cy,
             [](const BlockSubSlot &a, const BlockSubSlot &b) { return a.key < b.key; });
 }
 
-// Watabou-style outer patchwork farmland & terraced contour fields, strictly avoiding
-// ocean/lake water (all kinds) and rivers (non-paddy) plus steep cliffs.
+bool cultivated_ground(int kind) {
+    return kind == kField || kind == kPaddy || kind == kOrchard || kind == kPasture;
+}
+
+// building_ground_decal.field_color uses [0, .45) for cereals and [.45, .8)
+// for row crops. Preserve legacy variety only when a caller omits the table.
+float field_variant(double seed, double grain_share) {
+    if (grain_share < 0.0) return float(seed);
+    if (grain_share >= 1.0 || seed < grain_share) return float(seed * 0.44);
+    return float(0.46 + seed * 0.33);
+}
+
+// A paddy can be flooded by its own shader, but its bund must stand on dry
+// land. Probe both edges and the middle to catch channels crossing a strip.
+bool dry_parcel(const Obb &box, const TerrainSampler &terrain, double river_threshold) {
+    if (!terrain.has_height && !terrain.has_water && !terrain.has_flow) return true;
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            const double wx = box.cx + box.ax * box.hx * x - box.ay * box.hy * y;
+            const double wy = box.cy + box.ay * box.hx * x + box.ax * box.hy * y;
+            if (terrain.is_water_or_river(wx, wy, river_threshold) ||
+                    terrain.is_steep_cliff(wx, wy, 0.68)) return false;
+        }
+    }
+    return true;
+}
+
+// Split holdings into neighboring strips aligned with the road or the local
+// contour. The same observed agricultural mix produces the same belt on load.
 void emit_outer_farmland(int32_t cell, double home_x, double home_y, double inradius,
         double hex_limit, double unit, double pad, const TerrainSampler &terrain,
         double river_threshold, int era, int quality, int layout_seed,
         const Settlement &st, const std::array<double, kFamilyCount> &weight,
         double weight_total, const std::array<int, kFamilyCount> &family_grade,
-        std::vector<Obb> &blockers, std::vector<GroundInstance> &grounds,
-        int &field_total) {
+        double grain_share, const std::vector<StreetArm> &arms, std::vector<Obb> &blockers,
+        std::vector<GroundInstance> &grounds, int &field_total) {
     const double agri_weight = weight[kFamField] + weight[kFamPaddy] +
             weight[kFamPlantation] + weight[kFamPasture] + weight[kFamForage];
     if (agri_weight <= 0.0 || kFieldFillCap[quality] <= 0) return;
-    const double share = agri_weight / std::max(weight_total, 1.0e-9);
+    const double share = agri_weight / weight_total;
     const int wanted = int(std::lround(double(kFieldFillCap[quality]) * std::sqrt(share) *
             std::min(1.0, std::log2(1.0 + agri_weight) / 8.0)));
+    std::array<int, kFamForage + 1> placed{};
+    int count = 0;
     Rng fill(stable_hash(cell, 0, 0, 211, layout_seed));
-    int placed_fields = 0;
-    const bool cell_terrace = st.slope > 0.35;
-    const double cell_contour = st.slope_angle + kPi * 0.5;
-    for (int attempt = 0; attempt < wanted * 4 && placed_fields < wanted; ++attempt) {
-        double pick = fill.next() * agri_weight;
-        int family = kFamField;
+    const double phase = fill.range(0.0, kTau);
+    for (int block = 0; block < wanted * 2 + 4 && count < wanted; ++block) {
+        // Select by the next strip's share of the observed capacity. A failed
+        // wet/blocked site consumes no quota. Never paint an absent industry.
+        int family = -1;
+        double next_share = std::numeric_limits<double>::infinity();
         for (int f = kFamField; f <= kFamForage; ++f) {
-            pick -= weight[static_cast<size_t>(f)];
-            if (pick <= 0.0 && weight[static_cast<size_t>(f)] > 0.0) {
+            if (weight[f] <= 0.0) continue;
+            const double share_after = (placed[f] + 0.5) / weight[f];
+            if (share_after < next_share) {
                 family = f;
-                break;
+                next_share = share_after;
             }
         }
-        const int grade = family_grade[static_cast<size_t>(family)];
-        const int band = std::min(st.band, grade_band_cap(grade < 0 ? 3 : grade));
+        if (family < 0) break;
+        const int band = std::min(st.band, grade_band_cap(family_grade[family]));
         const int kind = family == kFamPaddy ? kPaddy
                 : family == kFamPlantation || family == kFamForage ? kOrchard
                 : family == kFamPasture ? kPasture : kField;
-        const double flag = family == kFamForage ? 1.0
-                : (kind == kField || kind == kPasture) && band >= kClassical ? 1.0 : 0.0;
-        const double grow = band >= kIndustrial ? 1.28 : 1.0;
-        const double angle = fill.range(0.0, kTau);
-        const double radius = fill.range(0.48, 0.90) * inradius;
-        const double fx = home_x + std::cos(angle) * radius;
-        const double fy = home_y + std::sin(angle) * radius;
-        double field_ang = cell_terrace ? (cell_contour + fill.range(-0.12, 0.12)) : (angle + kPi * 0.5);
-        if (terrain.has_height && terrain.sample_slope(fx, fy) >= 0.22) {
-            double gx = 0.0, gy = 0.0;
-            if (terrain.sample_grad(fx, fy, unit * 1.5, gx, gy)) {
-                field_ang = std::atan2(gx, -gy) + fill.range(-0.10, 0.10);
+        const double grow = band >= kIndustrial ? 1.16 : 1.0;
+        const double radius = fill.range(0.54, 0.83) * inradius;
+        const double angle = phase + double(block) * 2.399963229728653;
+        double ux = std::cos(angle), uy = std::sin(angle);
+        double fx = home_x + ux * radius, fy = home_y + uy * radius;
+        // Lay out the roadside holdings first. On a curved trade route take
+        // the frame at the field, not the heading of the central square.
+        if (block < int(arms.size()) * 2) {
+            const StreetArm &arm = arms[static_cast<size_t>(block / 2)];
+            ux = arm.ux;
+            uy = arm.uy;
+            fx = home_x + ux * radius;
+            fy = home_y + uy * radius;
+            if (arm.frontage != nullptr && !frontage_frame(*arm.frontage, radius, fx, fy, ux, uy)) continue;
+            const double lateral = (block % 2 == 0 ? 1.0 : -1.0) * fill.range(3.8, 5.8) * unit;
+            fx -= uy * lateral;
+            fy += ux * lateral;
+        }
+        double gx, gy;
+        if (terrain.sample_slope(fx, fy) >= 0.22 &&
+                terrain.sample_grad(fx, fy, 1.5 * unit, gx, gy)) {
+            const double norm = std::hypot(gx, gy);
+            ux = -gy / norm;
+            uy = gx / norm;
+        } else if (st.slope > 0.35) {
+            ux = -std::sin(st.slope_angle);
+            uy = std::cos(st.slope_angle);
+        }
+        const double half_length = fill.range(1.85, 3.05) * unit * grow;
+        const double half_width = (kind == kPasture ? fill.range(1.08, 1.45) : fill.range(0.72, 1.0)) * unit * grow;
+        const double spacing = 2.0 * half_width + 0.14 * unit;
+        for (int strip : {0, 1, -1}) {
+            if (count >= wanted) break;
+            const Obb box{fx - uy * spacing * strip, fy + ux * spacing * strip,
+                    ux, uy, half_length, half_width};
+            bool fits = true;
+            for (int corner = 0; corner < 4 && fits; ++corner) {
+                const double u = (corner & 1) ? box.hx : -box.hx;
+                const double v = (corner & 2) ? box.hy : -box.hy;
+                fits = inside_hex(box.cx + ux * u - uy * v - home_x,
+                        box.cy + uy * u + ux * v - home_y, hex_limit);
             }
+            if (!fits || !dry_parcel(box, terrain, river_threshold)) continue;
+            for (const Obb &other : blockers) {
+                if (obb_overlap(box, other, pad * 0.16)) {
+                    fits = false;
+                    break;
+                }
+            }
+            if (!fits) continue;
+            blockers.push_back(box);
+            GroundInstance gi;
+            gi.importance = int64_t(share * 1.0e5) - count;
+            gi.cell = cell;
+            gi.order = 100000 + count;
+            gi.px = float(box.cx);
+            gi.py = float(box.cy);
+            gi.ax = float(ux);
+            gi.ay = float(uy);
+            gi.hl = float(box.hx);
+            gi.hw = float(box.hy);
+            gi.kind = kind;
+            gi.seed = float(stable_hash(cell, block, strip, 212, layout_seed) & 0xffffU) / 65535.0f;
+            gi.param = kind == kField ? field_variant(gi.seed, grain_share) : gi.seed;
+            gi.flag = family == kFamForage ||
+                    ((kind == kField || kind == kPasture) && band >= kClassical) ? 1.0f : 0.0f;
+            gi.aux_b = (float(st.region_style) + 0.5f) / 16.0f;
+            gi.style = float(std::min(era, kBandLastEra[band]) * kArchetypeCount + kAgriculture) / 65.0f;
+            grounds.push_back(gi);
+            ++placed[family];
+            ++count;
         }
-        Obb box;
-        box.cx = fx;
-        box.cy = fy;
-        box.ax = std::cos(field_ang);
-        box.ay = std::sin(field_ang);
-        box.hx = fill.range(1.7, 3.0) * unit * grow;
-        box.hy = fill.range(0.88, 1.32) * unit * grow;
-        const double param = fill.next();
-        bool fits = !terrain.is_wet_coast(box.cx, box.cy) &&
-                !terrain.is_steep_cliff(box.cx, box.cy, 0.68) &&
-                (kind == kPaddy || terrain.sample_flow(box.cx, box.cy) < river_threshold);
-        for (int corner = 0; corner < 4 && fits; ++corner) {
-            const double sx = corner & 1 ? 1.0 : -1.0;
-            const double sy = corner & 2 ? 1.0 : -1.0;
-            const double wx = box.cx + box.ax * box.hx * sx - box.ay * box.hy * sy;
-            const double wy = box.cy + box.ay * box.hx * sx + box.ax * box.hy * sy;
-            fits = inside_hex(wx - home_x, wy - home_y, hex_limit) &&
-                    !terrain.is_wet_coast(wx, wy);
-        }
-        for (size_t b = 0; fits && b < blockers.size(); ++b) {
-            if (obb_overlap(box, blockers[b], pad * 0.16)) fits = false;
-        }
-        if (!fits) continue;
-        blockers.push_back(box);
-        GroundInstance gi;
-        gi.importance = int64_t(share * 1.0e5) - placed_fields;
-        gi.cell = cell;
-        gi.order = 100000 + placed_fields;
-        gi.px = float(box.cx);
-        gi.py = float(box.cy);
-        gi.ax = float(box.ax);
-        gi.ay = float(box.ay);
-        gi.hl = float(box.hx);
-        gi.hw = float(box.hy);
-        gi.kind = kind;
-        gi.param = float(param);
-        gi.flag = float(flag);
-        gi.aux_b = (float(st.region_style) + 0.5f) / 16.0f;
-        gi.style = float(std::min(era, kBandLastEra[band]) * kArchetypeCount + kAgriculture) / 65.0f;
-        gi.seed = float(stable_hash(cell, placed_fields, 0, 212, layout_seed) & 0xffffU) / 65535.0f;
-        grounds.push_back(gi);
-        ++placed_fields;
     }
-    field_total += placed_fields;
+    field_total += count;
 }

@@ -19,18 +19,11 @@ uniform float tod_exposure = 1.0;
 #include "res://shaders/include/tonemap.gdshaderinc"
 #define PK_WORLD_LIGHTING_FIELD
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
+#include "res://shaders/include/road_cell.gdshaderinc"
 
 varying vec2 v_local;
 varying flat vec2 v_meta; // era_norm, cell_norm
 varying vec2 v_map_uv;
-
-vec2 lut_uv(float cell_value) {
-	float cell = clamp(floor(cell_value * max(cell_count - 1.0, 1.0) + 0.5),
-		0.0, max(cell_count - 1.0, 0.0));
-	float x = mod(cell, max(lut_dims.x, 1.0));
-	float y = floor(cell / max(lut_dims.x, 1.0));
-	return (vec2(x, y) + 0.5) / max(lut_dims, vec2(1.0));
-}
 
 void vertex() {
 	v_local = VERTEX; // Quad in [-1, 1] x [-1, 1]
@@ -43,7 +36,7 @@ void fragment() {
 	float zoom_a = smoothstep(0.18, 0.34, camera_zoom);
 	if (zoom_a < 0.01) discard;
 
-	vec2 cell_uv = lut_uv(v_meta.y);
+	vec2 cell_uv = road_cell_uv(v_map_uv);
 	vec4 knowledge = texture(enum_lut, cell_uv);
 	if (knowledge.a < 0.04) discard;
 	bool live = knowledge.a > 0.88;
@@ -59,8 +52,13 @@ void fragment() {
 	float era = v_meta.x * 10.0;
 	vec3 deck_col = era < 2.5 ? vec3(0.49, 0.38, 0.26)
 		: (era < 7.0 ? vec3(0.64, 0.60, 0.52) : vec3(0.56, 0.57, 0.56));
+	float planks = v_local.x * (era < 2.5 ? 8.0 : 4.0);
+	float detail = 1.0 - smoothstep(0.22, 0.48, fwidth(planks));
+	float joint = 1.0 - smoothstep(0.04, 0.16, abs(fract(planks) - 0.5));
+	deck_col *= 1.0 - detail * joint * (era < 2.5 ? 0.28 : 0.10);
 	vec3 rail_col = deck_col * 0.55;
 	vec3 col = mix(deck_col, rail_col, parapet);
+	col += deck_col * 0.28 * parapet * smoothstep(0.76, 0.84, ax);
 
 	if (live) {
 		col = mix(col, vec3(0.84, 0.87, 0.92), clamp(dyn.b * 1.1, 0.0, 1.0) * 0.65);

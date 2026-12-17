@@ -17,6 +17,7 @@ static func _build_native_delta_common_knobs(host) -> Dictionary:
 		host._state.last_native_context_ms = 0.0
 		return {}
 	var cfg = host._profile()
+	var grid: Dictionary = host.ShrubFullRebuild.native_offset_grid(host, grid_w, grid_h)
 	var veg_tables = host._vegetation_climate_tables()
 	var override_color: Color = cfg.base_color_override
 	var common = {
@@ -40,7 +41,6 @@ static func _build_native_delta_common_knobs(host) -> Dictionary:
 		"wind_speed_arr": host._map.wind_speed_arr,
 		"is_water_arr": host._map.is_water_arr,
 		"has_river_arr": host._map.has_river_arr,
-		"settlement_core_buckets": host._settlement_core_buckets,
 		"veg_ideal_temp": veg_tables.get("ideal_temp", PackedFloat32Array()),
 		"veg_ideal_moist": veg_tables.get("ideal_moist", PackedFloat32Array()),
 		"veg_temp_tol": veg_tables.get("temp_tol", PackedFloat32Array()),
@@ -55,7 +55,8 @@ static func _build_native_delta_common_knobs(host) -> Dictionary:
 		"wrap_edge_margin": 0.0,
 		"grid_w": grid_w,
 		"grid_h": grid_h,
-		"offset_is_water": host._native_offset_is_water(grid_w, grid_h),
+		"offset_is_water": grid.water,
+		"offset_cell_indices": grid.indices,
 		"flow_buffer": host._world.flow_buffer if host._world != null else PackedFloat32Array(),
 		"flow_w": int(host._world.derived_size.x) if host._world != null else 0,
 		"flow_h": int(host._world.derived_size.y) if host._world != null else 0,

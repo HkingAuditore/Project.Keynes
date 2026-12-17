@@ -121,6 +121,7 @@ uniform float weather_wind_boost = 0.0;
 #endif
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
 #include "res://shaders/include/fog_memory.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 vec2 wrap_map_uv(vec2 uv) { return visual_static_wrap_uv(uv); }
 // [web-resource-min] Web/GLES3 精简变体：地形地平线 GI 在 web 上恒为中性值
 // （terrain_horizon_tex_bound 恒 false，见 include 文件头的逐条依据），因此整段
@@ -596,6 +597,30 @@ void fragment() {
 	float px_px = max(1.0 / max(v_rank.y, 1.0), 0.004);
 	float health = pow(clamp(v_climate.a, 0.0, 1.0), vitality_power);
 	float motion = world_time * live;
+	vec2 rv_plant_wind_dir = vec2(1.0, 0.0);
+	float rv_plant_pressure = 0.0;
+	float rv_plant_phase = motion;
+	float rv_plant_wind_activity = 0.0;
+	if (family == 0 && form != 26) {
+		vec2 axis_y = vec2(-v_axis.y, v_axis.x);
+		vec2 legacy_wind = normalize(wind_dir + vec2(0.0001));
+		rv_plant_wind_dir = vec2(dot(legacy_wind, v_axis), -dot(legacy_wind, axis_y));
+		rv_plant_pressure = clamp(wind_strength + weather_wind_boost * 0.6, 0.0, 1.0);
+		rv_plant_wind_activity = 1.0;
+		if (pk_surface_wind_active()) {
+			vec4 shared_wind = pk_surface_wind(v_world_position);
+			float shared_activity = pk_surface_wind_activity(shared_wind);
+			float shared_speed = length(shared_wind.xy);
+			vec2 shared_dir = shared_wind.xy / max(shared_speed, 0.0001);
+			rv_plant_wind_dir = vec2(dot(shared_dir, v_axis), -dot(shared_dir, axis_y));
+			rv_plant_pressure = clamp(mix(shared_wind.z, shared_wind.w, 0.25), 0.0, 1.0);
+			rv_plant_phase = dot(v_world_position, shared_dir) * 0.14
+				- surface_wind_time * (0.62 + shared_wind.z * 0.78);
+			rv_plant_wind_activity = shared_activity;
+			// 内部微颤与轮廓偏移共用同一阵风相位；静风活动度归零且无相位跳变。
+			motion = surface_wind_time * live;
+		}
+	}
 	vec3 tint = v_style.rgb;
 	float snow = clamp(v_climate.b * snow_response, 0.0, 1.0);
 	// Ground decals and submerged cues span enough terrain that anchor-only lighting
@@ -661,13 +686,20 @@ void fragment() {
 		float px = px_px * form_zoom;
 		// 风只移动枝叶轮廓，地面贴花与矿石不随风漂移。
 		if (family == 0 && form != 26) {
-			float wind_time = motion;
-			vec2 w = normalize(wind_dir + vec2(0.0001));
-			vec2 local_w = vec2(dot(w, v_axis), -dot(w, vec2(-v_axis.y, v_axis.x)));
-			float gust = sin(wind_time * 1.25 + seed * 21.0 + pf.y * 2.8)
-				+ 0.38 * sin(wind_time * 2.1 + seed * 9.0 + pf.x * 3.0);
-			float amp = (wind_strength + weather_wind_boost * 0.6) * (form == 0 || form == 7 ? 0.085 : 0.045);
-			pf -= local_w * gust * amp * (1.0 - lens * 0.65);
+			if (pk_surface_wind_active()) {
+				float gust = sin(rv_plant_phase + seed * 21.0 + pf.y * 2.8)
+					+ 0.38 * sin(rv_plant_phase * 1.55 + seed * 9.0 + pf.x * 3.0);
+				float amp = rv_plant_wind_activity * (0.030 + 0.050 * rv_plant_pressure)
+					* (form == 0 || form == 7 ? 1.75 : 1.0);
+				pf -= rv_plant_wind_dir * gust * amp * (1.0 - lens * 0.65);
+			} else {
+				float wind_time = motion;
+				float gust = sin(wind_time * 1.25 + seed * 21.0 + pf.y * 2.8)
+					+ 0.38 * sin(wind_time * 2.1 + seed * 9.0 + pf.x * 3.0);
+				float amp = rv_plant_pressure
+					* (form == 0 || form == 7 ? 0.085 : 0.045);
+				pf -= rv_plant_wind_dir * gust * amp * (1.0 - lens * 0.65);
+			}
 		}
 		RSurf s = rs_empty();
 		vec4 mat_albedo = vec4(0.0);
@@ -697,7 +729,8 @@ void fragment() {
 			// 水里真的会绘制的鱼群走 rv_herd() 位图兽群（art_fish），下面这段 4 鱼 + 8 鳍
 			// 的绘制只在 lens 徽章里出现，整段不参与编译（含 2×rs_blade 内联）。
 			s = rt_resource(pf, form, family, sub_style, tint, seed, px,
-				family == 1 ? motion * animal_motion : motion, lens < 0.5);
+				family == 1 ? motion * animal_motion : motion, lens < 0.5,
+				rv_plant_wind_dir, rv_plant_pressure, rv_plant_phase, rv_plant_wind_activity);
 #else
 			if (family == 3) {
 				// Badge picture of marine & freshwater fish: 4 curved silver-aqua fish in a shoal.
@@ -715,7 +748,9 @@ void fragment() {
 				s.spec = 0.82;
 				s.rim = 0.35;
 			} else {
-				s = rt_resource(pf, form, family, sub_style, tint, seed, px, family == 1 ? motion * animal_motion : motion, lens < 0.5);
+				s = rt_resource(pf, form, family, sub_style, tint, seed, px,
+					family == 1 ? motion * animal_motion : motion, lens < 0.5,
+					rv_plant_wind_dir, rv_plant_pressure, rv_plant_phase, rv_plant_wind_activity);
 			}
 #endif // PK_WEB_RESOURCE_MIN
 		}

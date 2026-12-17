@@ -13,7 +13,6 @@ uniform sampler2D weather_lut : filter_nearest, repeat_disable;
 uniform vec2 lut_dims = vec2(1.0);
 uniform float cell_count = 1.0;
 uniform float camera_zoom = 1.0;
-uniform float hex_size = 22.0;
 uniform vec2 world_origin = vec2(0.0);
 uniform vec2 world_size = vec2(1.0);
 uniform float wrap_origin_x = 0.0;
@@ -33,6 +32,7 @@ uniform float tod_exposure = 1.0;
 #include "res://shaders/include/earth_daylight.gdshaderinc"
 #define PK_WORLD_LIGHTING_FIELD
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
+#include "res://shaders/include/road_cell.gdshaderinc"
 
 varying vec2 v_uv;
 varying vec4 v_data; // tier_norm, era_norm, cell_norm, alpha
@@ -40,14 +40,6 @@ varying vec2 v_map_uv;
 varying vec3 v_sun_irr;
 varying vec3 v_amb_irr;
 varying vec3 v_night_moon_irr;
-
-vec2 lut_uv(float cell_value) {
-	float cell = clamp(floor(cell_value * max(cell_count - 1.0, 1.0) + 0.5),
-		0.0, max(cell_count - 1.0, 0.0));
-	float x = mod(cell, max(lut_dims.x, 1.0));
-	float y = floor(cell / max(lut_dims.x, 1.0));
-	return (vec2(x, y) + 0.5) / max(lut_dims, vec2(1.0));
-}
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -87,7 +79,7 @@ void fragment() {
 	if (zoom_alpha < 0.01) discard;
 
 	// Fog-of-war knowledge gating
-	vec2 cell_uv = lut_uv(v_data.b);
+	vec2 cell_uv = road_cell_uv(v_map_uv);
 	vec4 knowledge = texture(enum_lut, cell_uv);
 	if (knowledge.a < 0.04) discard;
 	bool live = knowledge.a > 0.88;
@@ -96,11 +88,13 @@ void fragment() {
 
 	// Soft ribbon cross-section with screen-space AA so far-zoom arteries stay crisp
 	float across = abs(v_uv.y);
-	float aa = max(fwidth(v_uv.y) * 1.15, 0.14);
+	float footprint = max(fwidth(v_uv.y), 0.001);
+	float aa = max(footprint * 1.15, 0.14);
 	float core_w = mix(0.92, 0.68, smoothstep(0.35, 1.1, camera_zoom));
 	float edge_alpha = 1.0 - smoothstep(core_w - aa, min(1.0, core_w + aa), across);
 	float shoulder = smoothstep(core_w * 0.55, core_w, across);
-	float grain = hash12(floor(vec2(v_uv.x * 16.0, v_uv.y * 5.0))) * 0.12 - 0.06;
+	float near_detail = 1.0 - smoothstep(0.24, 0.62, footprint);
+	float grain = (hash12(floor(vec2(v_uv.x * 16.0, v_uv.y * 5.0))) - 0.5) * 0.10 * near_detail;
 
 	// Era-authentic & tier-differentiated natural palette (warm ochre/stone, never harsh UI white)
 	vec3 dirt = vec3(0.45, 0.38, 0.28);
@@ -118,8 +112,16 @@ void fragment() {
 	}
 	road_col += vec3(grain);
 
-	// Subtle wheel ruts on early dirt roads, or center highlight on major trade arteries
-	if (tier >= 2.5 && era >= 7.5) {
+	// 车辙位于两侧，路心留有断续草脊。按屏幕宽度收起亚像素纹理。
+	if (tier < 2.5 && (tier < 1.5 || era < 7.5)) {
+		float track = abs(across - core_w * 0.48);
+		float rut = 1.0 - smoothstep(0.046, 0.13 + footprint * 0.34, track);
+		float center = 1.0 - smoothstep(0.03, 0.25, across);
+		float tuft = smoothstep(0.25, 0.82, hash12(vec2(floor(v_uv.x * 7.0), 3.7)));
+		float grass = center * tuft * (tier < 1.5 ? 0.54 : 0.18);
+		vec3 worn = mix(road_col, vec3(0.37, 0.40, 0.19), grass);
+		road_col = mix(road_col, worn * (1.0 - rut * 0.32), near_detail);
+	} else if (tier >= 2.5 && era >= 7.5) {
 		float center_dash = (1.0 - smoothstep(0.05, 0.12, across)) * step(0.45, fract(v_uv.x * 3.0));
 		road_col = mix(road_col, vec3(0.76, 0.72, 0.58), center_dash * 0.55 * smoothstep(0.6, 1.1, camera_zoom));
 	} else if (tier >= 2.5) {

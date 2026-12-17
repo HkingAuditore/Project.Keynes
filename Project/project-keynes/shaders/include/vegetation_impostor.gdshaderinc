@@ -42,6 +42,7 @@ uniform float wrap_period_x = 0.0;
 #define VT_USE_TERRAIN_NORMAL
 #if (!defined(PK_WEB_VEGETATION) || defined(PK_WEB_PC_HIGH)) && !defined(PK_SKIP_HORIZON_SHADOWS)
 #define VT_USE_HORIZON
+#define VT_HORIZON_ONLY
 #endif
 #include "res://shaders/include/visual_tile_sampling.gdshaderinc"
 
@@ -148,6 +149,7 @@ vec4 detail_style_param(float style_id, float slot) {
 #endif
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
 #include "res://shaders/include/vegetation_climate.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 
 vec2 shrub_macro_normal(vec2 uv) {
 	vec2 macro_xy = (visual_sample_terrain_normal(uv).rg * 2.0 - 1.0)
@@ -162,7 +164,7 @@ varying flat vec3 v_crown_params;
 varying float v_cloud_visibility;
 varying flat vec3 v_a;  // seed, count, leaf
 varying flat vec4 v_b;  // vigor, bloom, form, albedo floor
-varying flat vec2 v_c;  // sway offset (local)
+varying flat vec2 v_c;  // leaf-tip bend (local element radii)
 varying flat vec4 v_d;  // autumn red colour, red support
 varying flat vec4 v_e;  // climate foliage colour, veg_response
 varying flat vec4 v_f;  // snow amount, snow cap retention, body alpha, floor alpha
@@ -366,6 +368,44 @@ bool veg_form_follows_ground(int form) {
 #endif
 }
 
+vec2 vegetation_tip_bend(int form, vec2 anchor, float response, float seed, float presence) {
+	if (form == VF_ROCK || form == VF_SCREE || form == VF_SNAG || form == VF_FALLEN_LOG
+			|| form == VF_SNOW_MOUND || form == VF_CORAL) {
+		return vec2(0.0);
+	}
+	bool canopy = veg_form_is_canopy(form);
+	float live = smoothstep(0.10, 0.75, presence);
+	if (pk_surface_wind_active()) {
+		// 每簇共用一次顶点风场：严禁用大世界坐标点乘动态 wdir（避免风向微转引发相位抽搐）。
+		// 使用连片大尺度风浪 + 极小单树延迟，让整片树林同频起伏而非各自乱抖。
+		vec4 wind = pk_surface_wind(anchor);
+		float speed = length(wind.xy);
+		vec2 wdir = speed > 0.0001 ? (wind.xy / speed) : normalize(wind_dir + vec2(0.0001, 0.0));
+		vec2 wperp = vec2(-wdir.y, wdir.x);
+		float inertia = canopy ? 0.85 : (form == VF_SHRUB ? 0.62 : (form == VF_REED ? 0.30 : 0.12));
+		float gust = wind.z;
+		float pressure = mix(gust, wind.w, inertia);
+		float t = surface_wind_time;
+		// 连片行进风浪（波长 ~350 世界单位，相邻树木高度同频，仅加 0.35 rad 微小错落）
+		float macro_p = anchor.x * 0.016 + anchor.y * 0.010 - t * mix(2.2, 1.35, inertia) + seed * 0.35;
+		float macro_wave = sin(macro_p) * 0.68 + sin(macro_p * 0.57 - anchor.y * 0.009 + t * 0.35) * 0.32;
+		float micro_sway = cos(t * mix(2.5, 1.25, inertia) + anchor.x * 0.012 + seed * 0.85) * 0.22;
+		float gust_env = clamp(0.35 + 0.65 * gust, 0.25, 1.0);
+		float strength = mix(0.38, 1.0, clamp(speed * 1.6 + pressure * 0.65, 0.0, 1.0));
+		float amp = (canopy ? 0.18 : (form == VF_SHRUB ? 0.22 : 0.28)) * clamp(max(response, 0.65), 0.5, 1.5) * strength;
+		vec2 disp = wdir * (0.20 * strength + macro_wave * gust_env) + wperp * micro_sway;
+		return disp * (min(amp, 0.34) * live);
+	}
+	// 预览和加载期间尚无已发布风场，保留原有天气输入（同样使用连片大尺度风浪）。
+	vec2 dir = normalize(wind_dir + vec2(0.0001, 0.0));
+	vec2 perp = vec2(-dir.y, dir.x);
+	float mp = anchor.x * 0.016 + anchor.y * 0.010 - world_time * 1.35 + seed * 0.35;
+	float sway = sin(mp) * 0.72 + sin(mp * 0.57 + 1.1) * 0.28;
+	float cross_s = cos(world_time * 1.2 + anchor.x * 0.012 + seed * 0.85) * 0.22;
+	float amplitude = mix(0.09, 0.16, fract(seed * 17.13)) * clamp(max(response, 0.65) + weather_wind_boost * 0.6, 0.5, 1.6);
+	return (dir * sway + perp * cross_s) * (min(amplitude, 0.32) * (canopy ? 1.0 : 1.35) * live);
+}
+
 void vertex() {
 	float form_f = float(detail_form);
 	float wind_s = wind_strength;
@@ -459,7 +499,7 @@ void vertex() {
 	scale *= 1.0 - bury * 0.36;
 	// [static-canopy-no-pop] 树冠不在 disappear_alpha_threshold 处一帧硬缩成 0，
 	// 避免干旱/积雪/活力在阈值上下抖动时整簇树冠闪烁消失；改用平滑过渡。
-	bool hidden = !canopy && (body_alpha < disappear_alpha_threshold);
+	bool hidden = !canopy && (body_alpha < disappear_alpha_threshold * lod_alpha || lod_alpha <= 0.001);
 	float canopy_fade = canopy
 		? smoothstep(disappear_alpha_threshold * 0.4, disappear_alpha_threshold * 2.0, body_alpha)
 		: 1.0;
@@ -468,14 +508,12 @@ void vertex() {
 	v_ground_uv = ((MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy - world_origin)
 		/ max(world_size, vec2(0.00001));
 
-	vec2 wdir = normalize(wind_dir + vec2(0.0001, 0.0));
-	vec2 wdir_local = vec2(dot(wdir, bx), dot(wdir, by));
-	float sway = sin(world_time * (0.75 + fract(seed * 7.7) * 1.65) + seed * 6.2831853);
-	sway += 0.45 * sin(world_time * 1.7 + seed * 11.0);
-	sway += weather_wind_boost * (0.9 * sin(world_time * 3.4 + seed * 5.13) + 0.5);
-	float sway_amp = mix(0.010, 0.024, fract(seed * 17.13)) * (wind_s + weather_wind_boost)
-		* (canopy ? 1.0 : 1.8) * smoothstep(0.10, 0.75, presence);
-	vec2 sway_off = wdir_local * sway * sway_amp;
+	vec2 bend = vegetation_tip_bend(form, world_origin + uv * world_size, wind_s, seed, presence);
+	vec2 local_bend = vec2(dot(bend, bx), dot(bend, by));
+	// Gentle crown silhouette sway in local quad space so trees visibly breathe & sway with wind.
+	if (!hidden) {
+		VERTEX += local_bend * (canopy ? 0.28 : 0.16);
+	}
 
 	VegPalette pal = veg_palette(COLOR.rgb, cs, seed, phen_resp, phen_dom, veg_resp, sat_gain, val_gain);
 	float bloom = bloom_s * clamp(pal.sprouting * 1.8 + presence * 0.35, 0.0, 1.0)
@@ -546,7 +584,7 @@ void vertex() {
 	}
 	v_a = vec3(seed, count, leaf);
 	v_b = vec4(vigor, bloom, form_f, alb_floor);
-	v_c = sway_off;
+	v_c = local_bend;
 	v_d = vec4(pal.red_col, pal.red_amt);
 	v_e = vec4(pal.leaf, veg_resp);
 	v_f = vec4(pal.snow_amt, snow_ret, hidden ? 0.0 : body_alpha, hidden ? 0.0 : floor_alpha);
@@ -571,7 +609,7 @@ void fragment() {
 	ctx.bloom = v_b.y;
 	ctx.px = px;
 	int form = int(v_b.z + 0.5);
-	vec2 pe = p - v_c;
+	ctx.bend = v_c;
 
 #ifdef PK_VEG_GROVE
 	bool far = true;
@@ -594,7 +632,11 @@ void fragment() {
 	far = true;
 #endif
 #endif
-	VegSurf s = vf_bitmap(form, pe, ctx, far);
+	VegSurf s = vf_bitmap(form, p, ctx, far);
+	// 草地没有单独的地面阴影，透明区无需再采地形光照和法线。
+	if (form == VF_GRASS && s.cov * v_f.z < 0.004) {
+		discard;
+	}
 
 	vec3 L = v_h.xyz;
 	vec4 daylight = v_i;
@@ -640,14 +682,14 @@ void fragment() {
 			float col_ao = step(1.5, ctx.count) + step(5.5, ctx.count) + step(13.5, ctx.count);
 			float row_ao = step(0.5, fract(ctx.seed * 5.731 + 0.13));
 			vec2 cell_ao = vec2(col_ao, row_ao);
-			vec2 uv_ao = (cell_ao + vec2(pe.x, -pe.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
+			vec2 uv_ao = (cell_ao + vec2(p.x, -p.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
 			float blur_k = clamp(0.032 * ground_ao_radius, 0.015, 0.095);
 			float halo_cov = textureGrad(crown_art, vec3(uv_ao, float(layer_ao)),
 				vec2(blur_k * 0.25, 0.0), vec2(0.0, blur_k * 0.5)).a;
 			ground_ao = smoothstep(0.04, 0.72, halo_cov) * border_ao * ground_ao_strength;
 			if (local_day > 0.02 && floor_shadow_strength > 0.001) {
 				vec2 sl_g = vec2(dot(L.xy, bx), dot(L.xy, by)) / max(L.z, 0.30);
-				vec2 p_sh = pe + clamp(sl_g * 0.14, vec2(-0.24), vec2(0.24));
+				vec2 p_sh = p + clamp(sl_g * 0.14, vec2(-0.24), vec2(0.24));
 				if (max(abs(p_sh.x), abs(p_sh.y)) < 0.98) {
 					vec2 uv_sh = (cell_ao + vec2(p_sh.x, -p_sh.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
 					float sh_cov = textureGrad(crown_art, vec3(uv_sh, float(layer_ao)),
@@ -666,8 +708,8 @@ void fragment() {
 		if (casts_shadow || ao_radius > 0.0) {
 			vec2 sv = -vec2(dot(L.xy, bx), dot(L.xy, by)) * hs / max(L.z, 0.28);
 			vec3 sh = canopy
-				? vf_canopy_shadows(pe, ctx, form, sv, casts_shadow, ao_radius)
-				: vec3(vf_soft_shadow(pe, ctx.radius, s.shadow_crown, sv), 0.0);
+				? vf_canopy_shadows(p, ctx, form, sv, casts_shadow, ao_radius)
+				: vec3(vf_soft_shadow(p, ctx.radius, s.shadow_crown, sv), 0.0);
 			sun_vis = 1.0 - sh.y * 0.50 * step(0.001, s.cov);
 			float quad_edge = max(abs(p.x), abs(p.y));
 			floor_shadow = sh.x * (1.0 - smoothstep(0.72, 0.98, quad_edge));

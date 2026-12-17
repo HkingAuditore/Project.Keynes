@@ -96,6 +96,7 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 // [water-freq-seam-fix 2026-12-11] 固定 water_pipeline 的 wave_freq_scale 为空间常量，消除 B_KELP/B_REEF/B_LAKE 与 B_COAST 边界处 wp/cell 扫频与 n_cells 跳格轮廓线；touch 触发重编。
 // [water-kelp-blend-soften 2026-12-11b] PK_CELL_FIELD 水体软权重改用水格归一 w_raw + 对称宽 smoothstep + 有机羽化，并分层柔化海藻林色相/海床/浊度过渡、移除 kelp 硬边浅滩叠色；touch 触发重编。
 // [water-flow-smooth 2026-12-16] 预平滑低分六向连续洋流 Flowmap（mip 0 零点居中解码）+ 无分支向量平流 + 居中双相位 Hermite 窗 + 折射与离散浪脊解耦；touch 触发重编。
+// [river-ripple-estuary-soften 2026-12-17] 河流波纹改双尺度二维噪声打散与错相双频干涉 + 入海口陆侧/水侧/羽化/羽流四段协同柔化；touch 触发重编。
 //   （R 格界距离 / G 沟谷 crease / BA 8 邻域水·湖占比）、layer5 = edge_neighbor RG
 //   （次生 cell id 16-bit；B = water_depth R，A 预留）。数据本来就在 native tile bundle 里
 //   ⇒ 扩层零新增烘焙；陆地与两个水面程序共用同一 sampler ⇒ 恢复次生生态过渡 / crease /
@@ -336,6 +337,7 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
 #include "res://shaders/include/brdf.gdshaderinc"
 #include "res://shaders/include/cloud_shadow.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 // [land-water-split 2026-11-02] 水面 program 不 include 陆地管线（与陆地 program
 // 不 include 水面管线对称）。Web HIGH 水面程序（PK_WEB_WATER_ONLY）经上面的别名也是
 // PK_WATER_ONLY，因此同样只编自己那条着色来源；fragment 里陆地分支退化为占位常量，
@@ -491,7 +493,7 @@ void fragment() {
 	vec4 scals = vec4(0.0);  // scalar_atlas 退役：moist/lat 由 LUT/uv 重建。
 	// [river-render-restore / height-flow-pack] flow：Legacy/Tiled 均自 height*.B。
 	// land/water pipeline 读 scals.g 画河网。低画质仍要保留静态河网；昂贵的河流动效/
-	// 坡向流纹已在 land_pipeline 里按质量档裁掉。
+	// 顺河流纹在 land_pipeline 里按质量档裁掉。
 	// 降级必须走 has_flow_tex 而不是"没绑就采样得 0"：GLES3/WebGL2 下解析不到的
 	// sampler2D 兜底成 4×4 白纹理，flow 会恒为 1，整片陆地被混上河水色。
 	float flow_raw = height_px.b;
@@ -504,8 +506,10 @@ void fragment() {
 	// 出现次数守着"整条 fragment 只采一次 edge_distance"（所以这里连注释都别再写
 	// 那个带括号的调用形式）。PK_CELL_FIELD 下仍然要这一次采样（只为 .g 的沟谷 crease）。
 	vec2 shore_frac = vec2(0.0);
+	vec2 river_profile = vec2(0.0);
 #if defined(VT_USE_EDGE_DISTANCE) && !(defined(PK_WATER_ONLY) && defined(PK_CELL_FIELD))
 	vec4 edge_px = visual_sample_edge_distance(uv);
+	river_profile = edge_px.ba;
 #endif
 #ifdef PK_CELL_FIELD
 	// [cell-field 2026-11-18] 三个量拆成两条来源（方案 §3.7）：
@@ -514,7 +518,7 @@ void fragment() {
 	//                terrain_edge_secondary_weight_d() / 静态材质边缘公式一个字都不用改。
 	//   shore_frac ← 解析：三格里水格 / 湖格按 w_raw 累加，不再读 layer4.BA 的 8 邻域统计。
 	//   scals.a    —— **保留**读 layer4.G：沟谷 crease 是烘焙连续量，与格界归属无关，
-	//                方案 §3.8 明确要求留着（该次采样仍在，只是不再读 .r / .ba）。
+	//                方案 §3.8 明确要求留着。内陆河弯继续复用 .ba。
 	float field_edge_gap = pk_cell_field_edge_gap(cell_field);
 	scals.r = field_edge_gap;
 #if defined(VT_USE_EDGE_DISTANCE) && !defined(PK_WATER_ONLY)
@@ -525,7 +529,7 @@ void fragment() {
 #ifdef VT_USE_EDGE_DISTANCE
 	scals.r = edge_px.r;
 	scals.a = edge_px.g;
-	shore_frac = edge_px.ba;
+	shore_frac = visual_shore_fraction(edge_px);
 #else
 	scals.r = 1.0;
 #endif
@@ -910,7 +914,7 @@ void fragment() {
 			col = render_land_pipeline(
 				visual_land_biome, biome, visual_land_veg, visual_land_cover, landform,
 				elev, moist, wp, uv, scals, lat_signed, current_temp,
-				wind_v, dyn_snow, dyn_valid, dyn_vitality, pixel_noise, shore_frac, terrain_edge
+				wind_v, dyn_snow, dyn_valid, dyn_vitality, pixel_noise, shore_frac, river_profile, terrain_edge
 #ifdef PK_CELL_FIELD
 				, cell_field, cell_e0, cell_e1, cell_e2
 #endif
@@ -1136,12 +1140,17 @@ void fragment() {
 			if (water_shore_feather_width > 0.001) {
 				float feather_gap = shore_gap_from_field(cell_field, cell_e0, cell_e1, cell_e2);
 				float feather_dist_wu = shore_distance_wu(feather_gap);
-				float max_feather_wu = min(water_shore_feather_width,
-						0.50 * PK_FIELD_SHORE_UNDERLAY_GAP * hex_size);
-				// 叠加极轻微有机噪声打破几何等距感，但在岸线处(dist==0)严格归零。
-				float edge_jitter = (pixel_noise.g - 0.5) * 0.22 * smoothstep(0.0, 0.25, feather_dist_wu / max(max_feather_wu, 0.001));
+				float underlay_max_wu = 0.50 * PK_FIELD_SHORE_UNDERLAY_GAP * hex_size;
+				float estuary_feather_w = smoothstep(river_threshold_low * 0.38, river_threshold_high, scals.g)
+						* clamp(river_strength, 0.0, 1.0);
+				float base_feather_wu = min(water_shore_feather_width, underlay_max_wu);
+				float max_feather_wu = mix(base_feather_wu, underlay_max_wu, estuary_feather_w);
+				// 叠加极轻微有机噪声打破几何等距感，但在岸线处(dist==0)严格归零；入海口放宽过渡带。
+				float edge_jitter_amp = mix(0.22, 0.34, estuary_feather_w);
+				float edge_jitter = (pixel_noise.g - 0.5) * edge_jitter_amp * smoothstep(0.0, 0.25, feather_dist_wu / max(max_feather_wu, 0.001));
 				float feather_t = clamp(feather_dist_wu / max(max_feather_wu, 0.001) + edge_jitter, 0.0, 1.0);
-				float shore_alpha = pow(smoothstep(0.0, 1.0, feather_t), water_shore_feather_curve);
+				float feather_curve = mix(water_shore_feather_curve, max(water_shore_feather_curve * 0.85, 0.75), estuary_feather_w);
+				float shore_alpha = pow(smoothstep(0.0, 1.0, feather_t), feather_curve);
 				// 冻结海冰保持不透明，防止冰缘半透明露底。
 				shore_alpha = mix(shore_alpha, 1.0, smoothstep(0.25, 0.70, visual_water_ice_fraction));
 				COLOR.a = shore_alpha;

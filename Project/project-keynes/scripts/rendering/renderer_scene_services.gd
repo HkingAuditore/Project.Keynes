@@ -112,9 +112,19 @@ static func _ready(host, frames = null) -> void:
 	host._building_visual_layer = host.BuildingVisualLayerScript.new()
 	host._building_visual_layer.name = "BuildingVisualLayer"
 	host.add_child(host._building_visual_layer)
+	host._building_visual_layer.bind_road_network(host._road_network_layer)
+	host._road_network_layer.geometry_changed.connect(_refresh_road_clearance.bind(host))
 	host._resource_visual_layer = host.ResourceVisualLayerScript.new()
 	host._resource_visual_layer.name = "ResourceVisualLayer"
 	host.add_child(host._resource_visual_layer)
+	# GrassComputeLayer (z=0) must be added after ResourceVisualLayer so ResourceGroundCover (z=0)
+	# renders underneath grass while roads/buildings/resources/shrubs/canopy (z>=1) stay above grass.
+	host._grass_compute_layer = host.GrassComputeLayerScript.new()
+	host._grass_compute_layer.name = "GrassComputeLayer"
+	host._grass_compute_layer.z_index = 0
+	host._grass_compute_layer.set_surface_wind_source(host._runtime_state.surface_wind)
+	host._grass_compute_layer.set_visual_quality(host.visual_quality)
+	host.add_child(host._grass_compute_layer)
 	if host._building_visual_layer.has_method("set_world_ext"):
 		host._building_visual_layer.set_world_ext(host._world_ext)
 	# Buildings share the same astronomical daylight state as terrain,
@@ -238,6 +248,8 @@ static func _process(host, delta: float) -> void:
 	host._sync_cell_lut_textures()
 	if host._clock_running:
 		host._world_time += delta * host._clock_speed_multiplier
+	else:
+		host._world_time += delta * 0.65
 	host._push_world_uniform("world_time", host._world_time)
 	if host._cloud_shadow_field != null and is_instance_valid(host._cloud_shadow_field) \
 			and host._cloud_shadow_field.has_method("set_world_time"):
@@ -563,6 +575,7 @@ static func update_building_visual_intel(host, intel: BuildingVisualIntelCache,
 		host._building_visual_layer.update_intel(intel, changed_cells)
 	if host._road_network_layer != null:
 		host._road_network_layer.update_intel(intel, changed_cells)
+	host._runtime_state.surface_wind.mark_inputs_dirty()
 	var core_buckets = intel.settlement_core_buckets()
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.set_settlement_core_buckets(core_buckets, changed_cells)
@@ -578,7 +591,17 @@ static func update_building_visual_intel(host, intel: BuildingVisualIntelCache,
 			_expand_building_detail_refresh_cells(host, changed_cells))
 
 
-static func _expand_building_detail_refresh_cells(host, 
+static func _refresh_road_clearance(host) -> void:
+	var roads: RoadNetworkLayer = host._road_network_layer
+	var geometry := roads.road_geometry()
+	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
+		layer.set_road_geometry(geometry)
+	)
+	if roads._map == host._map and not roads.changed_road_cells.is_empty():
+		host.queue_detail_scatter_refresh(
+			_expand_building_detail_refresh_cells(host, roads.changed_road_cells))
+
+static func _expand_building_detail_refresh_cells(host,
 		changed_cells: PackedInt32Array) -> PackedInt32Array:
 
 	if host._map == null or changed_cells.is_empty():
@@ -754,6 +777,8 @@ static func set_visual_quality(host, q: int) -> void:
 		_apply_fog_early_out(host, )
 	if host._building_visual_layer != null:
 		host._building_visual_layer.set_visual_quality(host.visual_quality)
+	if host._grass_compute_layer != null:
+		host._grass_compute_layer.set_visual_quality(host.visual_quality)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
 		layer.set_visual_quality(host.visual_quality)
 	)

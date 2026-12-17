@@ -29,6 +29,9 @@ static func upload(batch: MultiMesh, buffer: PackedFloat32Array, kind: Kind,
 	var footprint := measure(buffer, batch.instance_count) if same_geometry == null \
 		else _get_footprint(same_geometry)
 	batch.set_meta(FOOTPRINT, footprint)
+	# Godot 4.6 的批量写入不会通知画布更新裁剪矩形。道路改线后，建筑和植被
+	# 可能在实例数不变时移动到原包围盒外，环绕副本也必须同步重绘。
+	batch.emit_changed()
 
 
 static func measure(buffer: PackedFloat32Array, count: int) -> Footprint:

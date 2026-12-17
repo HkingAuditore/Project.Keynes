@@ -1,4 +1,5 @@
 #include "world_ext.h"
+#include "detail_road_clearance.h"
 
 #include "component_bind_table.gen.h"  // A1 / dots-migration-roadmap §3 — autogen by tools/codegen/gen_cpp_bind_table.py
 #include "system_schedule.h"           // Phase C.1 — 静态 DAG 调度图
@@ -19,6 +20,7 @@
 #include <godot_cpp/variant/char_string.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/variant/variant.hpp>
+#include <godot_cpp/variant/vector4.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -58,7 +60,7 @@ using namespace godot;
 // 只读 knobs 内 flat PackedArray，不触 _slots / _bound。逐位复刻
 // shrub_layer.gd 的 _try_append_instance / _candidate_position /
 // _world_noise_suitability / _world_micro_gap / _hash01 / _value_noise2 /
-// _is_water_position（world_to_cube→offset 栅格）/ _is_river_body_position（flow 双线性）。
+// _is_water_position（world_to_cube→offset 栅格）/ _river_sample（flow 双线性）。
 godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
     using godot::Dictionary;
     using godot::PackedFloat32Array;
@@ -189,8 +191,18 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
     const int offw_n = offw.size();
     const int32_t *OFFI = offi.ptr();
     const int offi_n = offi.size();
+    const bool has_flow = flow_w > 0 && flow_h > 0 && flow.size() == int64_t(flow_w) * flow_h;
     const float *FLOW = flow.ptr();
-    const int flow_n = flow.size();
+    const PackedFloat32Array height = knobs.get("height_buffer", PackedFloat32Array());
+    const int hm_w = int(knobs.get("hm_w", 0));
+    const int hm_h = int(knobs.get("hm_h", 0));
+    const float *HEIGHT = height.ptr();
+    const Vector4 response = knobs.get("surface_response", Vector4());
+    const bool use_surface = response.x > 0 && hm_w > 1 && hm_h > 1 &&
+        height.size() == int64_t(hm_w) * hm_h && bsize_x > 0.001 && bsize_y > 0.001;
+    const int angle_salt = use_surface ? int(knobs.get("surface_angle_salt", 0)) : 0;
+    const bool mineral = bool(knobs.get("mineral_scatter", false));
+    const DetailRoadClearance roads(knobs);
 
     const double TAU = 6.283185307179586;
 
@@ -347,37 +359,34 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
         return false;
     };
 
-    // _is_river_body_position：flow_buffer 双线性（derived_size），>= 阈值即拒绝。
-    auto river_body = [&](double px, double py) -> bool {
-        if (flow_n <= 0 || flow_w <= 0 || flow_h <= 0) {
-            return false;
+    // WorldData.sample_height / sample_flow：每个探针独立跨越圆柱接缝。
+    auto sample = [&](const float *field, int w, int h, double x, double y) -> double {
+        if (wrap_period_x > 0.0001f && (x < 0 || x >= wrap_period_x)) {
+            x = posmodd(x, wrap_period_x);
         }
-        double sample_x = (wrap_period_x > 0.0001f) ? posmodd(px, (double)wrap_period_x) : px;
-        double u = (bsize_x < 0.001) ? 0.5 : (sample_x - origin_x) / bsize_x;
-        double v = (bsize_y < 0.001) ? 0.5 : (py - origin_y) / bsize_y;
-        u = clampd(u, 0.0, 1.0);
-        v = clampd(v, 0.0, 1.0);
-        double fx = u * double(flow_w - 1);
-        double fy = v * double(flow_h - 1);
-        int x0 = (int)std::floor(fx);
-        if (x0 < 0) x0 = 0; else if (x0 > flow_w - 1) x0 = flow_w - 1;
-        int y0 = (int)std::floor(fy);
-        if (y0 < 0) y0 = 0; else if (y0 > flow_h - 1) y0 = flow_h - 1;
-        int x1 = x0 + 1; if (x1 > flow_w - 1) x1 = flow_w - 1;
-        int y1 = y0 + 1; if (y1 > flow_h - 1) y1 = flow_h - 1;
-        double tx = fx - double(x0);
-        double ty = fy - double(y0);
-        int64_t i11 = (int64_t)y1 * flow_w + x1;
-        if (i11 >= flow_n) {
-            return false;
-        }
-        double v00 = FLOW[(int64_t)y0 * flow_w + x0];
-        double v10 = FLOW[(int64_t)y0 * flow_w + x1];
-        double v01 = FLOW[(int64_t)y1 * flow_w + x0];
-        double v11 = FLOW[i11];
-        double a0 = lerpd(v00, v10, tx);
-        double a1 = lerpd(v01, v11, tx);
-        return lerpd(a0, a1, ty) >= river_clear;
+        const double u = bsize_x < 0.001 ? 0.5 : (x - origin_x) / bsize_x;
+        const double v = bsize_y < 0.001 ? 0.5 : (y - origin_y) / bsize_y;
+        const double fx = clampd(u, 0.0, 1.0) * (w - 1);
+        const double fy = clampd(v, 0.0, 1.0) * (h - 1);
+        const int x0 = int(fx), x1 = std::min(x0 + 1, w - 1);
+        const int64_t row0 = int64_t(fy) * w, row1 = int64_t(std::min(int(fy) + 1, h - 1)) * w;
+        return lerpd(lerpd(field[row0 + x0], field[row0 + x1], fx - x0),
+                     lerpd(field[row1 + x0], field[row1 + x1], fx - x0), fy - int(fy));
+    };
+    // SAME_SOURCE: shrub/cell_suitability.gd::surface_weight。正曲率为凸脊，负值为沟谷。
+    auto surface_weight = [&](double x, double y, double river) -> double {
+        const double step = hex_size * 0.22;
+        const double center = sample(HEIGHT, hm_w, hm_h, x, y);
+        const double left = sample(HEIGHT, hm_w, hm_h, x - step, y);
+        const double right = sample(HEIGHT, hm_w, hm_h, x + step, y);
+        const double up = sample(HEIGHT, hm_w, hm_h, x, y - step);
+        const double down = sample(HEIGHT, hm_w, hm_h, x, y + step);
+        const double dx = right - left, dy = down - up;
+        const double steep = smoothstep(0.045, 0.18, std::sqrt(dx * dx + dy * dy) / 0.44);
+        const double relief = center - (left + right + up + down) * 0.25;
+        const double ridge = std::copysign(smoothstep(0.0008, 0.008, std::abs(relief)), relief);
+        const double bank = smoothstep(0.05, 0.80, river / std::max(0.001, double(river_clear)));
+        return clampd(response.x + response.y * steep + response.z * ridge + response.w * bank, 0.08, 2.4);
     };
 
     auto world_noise_suit = [&](double px, double py) -> double {
@@ -417,10 +426,12 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
         double size = 0.0;
     };
     auto candidate_form = [&](int64_t key, int attempt, double wn, double cell_suit,
-            double size_density) -> FormChoice {
+            double size_density, double surface) -> FormChoice {
         FormChoice f;
-        const double size_hash = hash01(key, 400 + attempt);
-        const double count_hash = hash01(key, 8100 + attempt);
+        // 斑块边缘的草簇更低、更疏，始终限制在原 profile 的尺寸及元素范围内。
+        const double bias = use_surface ? clampd((surface - 1.0) * 0.35 + (wn - 0.5) * 0.38, -0.4, 0.4) : 0.0;
+        const double size_hash = clampd(hash01(key, 400 + attempt) + bias, 0.0, 1.0);
+        const double count_hash = clampd(hash01(key, 8100 + attempt) + bias, 0.0, 1.0);
         if (sub_form_enabled) {
             const double density = clampd(std::sqrt(clampd(wn, 0.0, 1.0)) * 0.6
                 + std::min(cell_suit, 1.0) * 0.4, 0.0, 1.0);
@@ -480,7 +491,7 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
         const double base_b = (double)CB[c];
         const double base_a = (double)CA[c];
         for (int attempt = 0; attempt < attempts; ++attempt) {
-            if (vitality <= dead_thr) {
+            if (!mineral && vitality <= dead_thr) {
                 double dn = hash01(key, 931 + attempt);
                 if (dn < 1.0 - (double)dieback) {
                     continue;
@@ -488,7 +499,7 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
             }
             // _candidate_position
             // R2 low-discrepancy sequence over the hex disc.
-            double angle = posmodd(hash01(key, 101) + double(attempt) * 0.7548776662, 1.0) * TAU;
+            double angle = posmodd(hash01(key, 101 + angle_salt) + double(attempt) * 0.7548776662, 1.0) * TAU;
             double radius = std::sqrt(posmodd(hash01(key, 200) + double(attempt) * 0.5698402910, 1.0))
                 * hex_size * (double)spawn_radius_factor;
             double bpx = center_x + std::cos(angle) * radius;
@@ -501,14 +512,7 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
             if (wn <= 0.001) {
                 continue;
             }
-            const FormChoice form = candidate_form(key, attempt, wn, cell_suit, size_density);
-            const double size = form.size;
             const GridLocation location = world_grid_location(px, py);
-            if (spawn_domain != 1 && candidate_overlaps_settlement(
-                    location, px, py, size, cell_idx, center_x, center_y)) {
-                continue;
-            }
-
             const bool pos_is_water = world_is_water(location);
             if (spawn_domain == 0 && pos_is_water) {
                 continue;
@@ -516,7 +520,9 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
             if (spawn_domain == 1 && !pos_is_water) {
                 continue;
             }
-            if (spawn_domain != 1 && river_body(px, py)) {
+            const bool check_river = spawn_domain != 1 && has_flow;
+            const double river = check_river ? sample(FLOW, flow_w, flow_h, px, py) : 0.0;
+            if (check_river && river >= river_clear) {
                 continue;
             }
             double micro = world_micro_gap(px, py, key, attempt);
@@ -526,8 +532,19 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
             // wn_acceptance 只塑造斑块门，不放大密度量级（镜像 shrub_layer.gd）。
             double noise_gate = std::pow(clampd(wn, 0.0, 1.0), 1.35);
             double patch_gate = clampd(noise_gate * (double)wn_acceptance, 0.0, 1.0);
-            double local_acc = clampd(accept_p * patch_gate, 0.0, 1.0);
+            const double surface = use_surface ? surface_weight(px, py, river) : 1.0;
+            double local_acc = clampd(accept_p * patch_gate * surface, 0.0, 1.0);
             if (hash01(key, 9300 + attempt) > local_acc) {
+                continue;
+            }
+            const FormChoice form = candidate_form(key, attempt, wn, cell_suit, size_density, surface);
+            const double size = form.size;
+            if (spawn_domain != 1 && settlement_core_n > 0 && candidate_overlaps_settlement(
+                    location, px, py, size, cell_idx, center_x, center_y)) {
+                continue;
+            }
+            if (spawn_domain != 1 && location.valid && location.grid_index < offi_n &&
+                    roads.overlaps(OFFI[location.grid_index], px, py, size, wrap_period_x)) {
                 continue;
             }
             if (sub_form_enabled) {
@@ -558,6 +575,7 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
             }
             double seed = hash01(key, 600 + attempt);
             double score = wn * 0.66 + cell_suit * 0.27 + hash01(key, 7600 + attempt) * 0.07;
+            score += (surface - 1.0) * 0.28;
 
             // _base_color_for_state：variant 明暗微调。
             double shade = (variant - 0.5) * 0.16;

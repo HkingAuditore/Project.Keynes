@@ -573,8 +573,8 @@ func _test_native_pass() -> void:
 		_expect("wild_game ordinary habitat has no abnormal two-year natural die-off",
 			wild[5] >= ordinary_no_harvest_start * 0.98)
 
-		# 从权威建筑内容读取真实采收率。715 GOODS_SCALE = 0.715 资源单位/栋/日；
-		# 24 座营地按五日周期一次扣 85.8，避免用过时的 60 低估生态压力。
+		# 从权威建筑内容读取真实采收率。250 GOODS_SCALE = 0.250 资源单位/栋/日；
+		# 24 座营地按五日周期一次扣 30.00。
 		var hunting_profile = load(
 			"res://data/economy/buildings/stone_age_hunting_camp.tres")
 		var harvest_per_cycle := 24.0 * float(

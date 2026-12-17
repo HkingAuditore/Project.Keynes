@@ -187,6 +187,8 @@ static func _spawn_detail_layers(host) -> void:
 		if layer.has_method("set_chunked_multimesh_enabled"):
 			layer.set_chunked_multimesh_enabled(host.detail_scatter_chunked_multimesh_enabled, host.detail_scatter_chunk_size_cells)
 		layer.set_world_ext(host._world_ext)
+		if host._road_network_layer != null and host._road_network_layer._map == host._map:
+			layer.set_road_geometry(host._road_network_layer.road_geometry())
 		host.add_child(layer)
 		# [cylindrical-earth-daylight] 新层补推昼夜光照所需状态（与地形同源）：
 		# 相位/季节驱动晨昏线，axial_tilt 决定季节赤纬，day_night_enabled 为总开关。
@@ -203,7 +205,7 @@ static func _spawn_detail_layers(host) -> void:
 			layer.set_tod(host._tod_sun_color, host._tod_ambient_color, host._tod_night_factor, host._tod_exposure)
 			if layer.has_method("set_tod_sun_dir"):
 				layer.set_tod_sun_dir(host._tod_sun_dir)
-		layer.set_camera_zoom(host._camera_zoom)
+		layer.set_camera_zoom(host._camera_zoom, host._pixel_world_size)
 		if host._camera_view_initialized and layer.has_method("set_camera_view"):
 			layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 		layer.set_lod_debug_view(host.terrain_surface_debug_view == 6)

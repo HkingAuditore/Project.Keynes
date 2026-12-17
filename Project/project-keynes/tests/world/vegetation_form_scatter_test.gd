@@ -12,6 +12,9 @@ extends SceneTree
 const ShrubLayerScript := preload("res://scripts/rendering/shrub_layer.gd")
 const TreeProfile := preload("res://data/visual/tree_default.tres")
 const ShrubProfile := preload("res://data/visual/shrub_default.tres")
+const RockProfile := preload("res://data/visual/rock_default.tres")
+const GrassProfile := preload("res://data/visual/grass_default.tres")
+const Suitability := preload("res://scripts/rendering/shrub/cell_suitability.gd")
 
 const HEX := 10.0
 const GRID_W := 8
@@ -29,12 +32,130 @@ func _init() -> void:
 
 func _run() -> void:
 	_test_pack_round_trip()
+	_test_surface_scatter()
+	_test_grass_lod()
 	if not ClassDB.class_exists("DCWorldExt"):
 		print("  [SKIP] DCWorldExt unavailable; native form scatter not exercised")
 	else:
 		_test_canopy_native()
 		_test_element_count_native()
+		_test_road_clearance()
 	print("=== vegetation form scatter: %d checks, %d failures ===" % [_checks, _failures])
+
+
+func _test_grass_lod() -> void:
+	if DCFeatureFlags.is_limited_render_platform():
+		return
+	var layer = _make_layer(GrassProfile)
+	layer._visual_quality = 2
+	layer.set_density_detail(2)
+	var near_count: int = layer.ShrubScatter._max_per_cell(layer)
+	_expect("dense grass increases near coverage within the existing area budget",
+		near_count >= 28 and near_count * pow(layer._quality_size_scale(), 2.0) < 20.0)
+	layer.set_camera_zoom(1.0, HEX / 14.0)
+	_expect("distant grass yields to continuous ground shading", layer._camera_lod_hidden
+		and layer.Chunk_budget._lod_visible_count(layer, 30, 13) == 0)
+	layer.set_camera_zoom(1.0, HEX / 30.0)
+	var middle: int = layer.Chunk_budget._lod_visible_count(layer, 30, 13)
+	_expect("pixel scale fades in the stable grass prefix even at unchanged zoom",
+		not layer._camera_lod_hidden and layer._lod_alpha > 0.0 and layer._lod_alpha < 1.0
+		and middle >= 13 and middle < 30)
+	layer.set_camera_zoom(1.0, HEX / 80.0)
+	_expect("close grass draws the entire prefix without resampling",
+		layer._lod_alpha == 1.0 and layer.Chunk_budget._lod_visible_count(layer, 30, 13) == 30)
+	layer.set_density_detail(1)
+	_expect("medium density retains the original per-cell limit and scale",
+		layer.ShrubScatter._max_per_cell(layer) == 11 and is_equal_approx(layer._quality_size_scale(), 1.06))
+	layer.free()
+
+
+func _test_surface_scatter() -> void:
+	var layer = _make_layer(RockProfile)
+	var world := WorldData.new()
+	world.wrap_period_x = HexUtils.wrap_period_x(GRID_W, HEX)
+	world.world_bounds = Rect2(0.0, 0.0, world.wrap_period_x, 90.0)
+	# 让凸脊落在圆柱接缝，河道从第二行格心穿过。两个采样场采用不同分辨率。
+	world.hm_size = Vector2i(129, 2)
+	for y in world.hm_size.y:
+		for x in world.hm_size.x:
+			world.height_buffer.append(0.65 + 0.08 * cos(TAU * x / 16.0))
+	world.derived_size = Vector2i(2, 31)
+	for y in world.derived_size.y:
+		var flow := maxf(0.0, 1.0 - absf(y - 10.0) * 0.4)
+		world.flow_buffer.append(flow)
+		world.flow_buffer.append(flow)
+	layer._world = world
+	layer._bounds = world.world_bounds
+	var ridge := Vector2(0.0, 15.0)
+	var valley := Vector2(world.wrap_period_x / 16.0, 15.0)
+	var slope := ridge.lerp(valley, 0.5)
+	_expect("convex crests favour outcrops, hollows favour scree",
+		Suitability.surface_weight(layer, ShrubVisualProfile.FORM_ROCK, ridge, 0.0) >
+			Suitability.surface_weight(layer, ShrubVisualProfile.FORM_ROCK, valley, 0.0)
+		and Suitability.surface_weight(layer, ShrubVisualProfile.FORM_SCREE, ridge, 0.0) <
+			Suitability.surface_weight(layer, ShrubVisualProfile.FORM_SCREE, valley, 0.0))
+	_expect("grass retreats from steep slopes and brush favours hollows",
+		Suitability.surface_weight(layer, ShrubVisualProfile.FORM_GRASS, slope, 0.0) <
+			Suitability.surface_weight(layer, ShrubVisualProfile.FORM_GRASS, valley, 0.0)
+		and Suitability.surface_weight(layer, ShrubVisualProfile.FORM_SHRUB, ridge, 0.0) <
+			Suitability.surface_weight(layer, ShrubVisualProfile.FORM_SHRUB, valley, 0.0))
+	_expect("reeds prefer banks over dry ground",
+		Suitability.surface_weight(layer, ShrubVisualProfile.FORM_REED, valley, 0.4) >
+			Suitability.surface_weight(layer, ShrubVisualProfile.FORM_REED, valley, 0.0))
+	if ClassDB.class_exists("DCWorldExt"):
+		_test_bare_rock_delta(layer)
+	world.height_buffer = PackedFloat32Array([0.5])
+	_expect("incomplete height data keeps legacy scatter", not layer._form_knobs().has("surface_response"))
+	layer.free()
+
+
+func _test_bare_rock_delta(layer) -> void:
+	var map := MapData.new(GRID_W, GRID_H)
+	for row in GRID_H:
+		# 逆序插入，防止把 offset 网格下标当成 cell.index。
+		for col in range(GRID_W - 1, -1, -1):
+			var cube := HexUtils.offset_to_cube(col, row)
+			var cell := HexCell.new(cube.x, cube.y)
+			cell.terrain = TerrainType.TERRAIN.MOUNTAIN
+			cell.landform = LandformType.LF.MOUNTAIN
+			cell.elevation = 0.65
+			map.set_cell(cell)
+	map.init_soa_from_bake()
+	layer._map = map
+	var ids := PackedInt32Array()
+	for col in GRID_W:
+		ids.append(2 * GRID_W + col)
+	var buckets := PackedByteArray()
+	buckets.resize(map.cell_count())
+	buckets[ids[-1]] = 15
+	layer.set_settlement_core_buckets(buckets)
+	var knobs: Dictionary = layer.Chunk_refresh._build_native_delta_common_knobs(layer)
+	var offsets: PackedInt32Array = knobs.get("offset_cell_indices", PackedInt32Array())
+	_expect("full and chunk scatter use the same settlement mask and offset lookup",
+		layer._form_knobs().get("settlement_core_buckets") == buckets and knobs.settlement_core_buckets == buckets
+		and offsets.size() == GRID_W * GRID_H and offsets[2 * GRID_W] == ids[-1])
+	knobs["sample_cell_indices"] = ids
+	knobs["lod_order_enabled"] = false
+	var ext := DCWorldExt.new()
+	var result: Dictionary = ext.call("encode_detail_scatter_delta", knobs)
+	var buf: PackedFloat32Array = result.get("buffer", PackedFloat32Array())
+	_expect("zero vegetation vitality permits rock on bare mountains", not buf.is_empty())
+	var cursor := 0
+	var parity := true
+	for idx in ids:
+		var gd: Dictionary = layer.Chunk_refresh._generate_cell_instance_payload(layer, map.cell_at(idx), idx)
+		for i in gd.transforms.size():
+			if cursor + 16 > buf.size():
+				parity = false
+				break
+			var xf: Transform2D = gd.transforms[i]
+			var pos := Vector2(buf[cursor + 3], buf[cursor + 7])
+			var size := Vector2(buf[cursor], buf[cursor + 4]).length()
+			parity = parity and xf.origin.distance_to(pos) < 1e-3 and absf(xf.x.length() - size) < 1e-3 \
+				and gd.customs[i].a == buf[cursor + 15] and layer._world.sample_flow(pos) < layer.profile.river_clear_threshold
+			cursor += 16
+	_expect("native deltas and script scatter agree on position, size, form and river clearance",
+		parity and cursor == buf.size())
 
 
 func _test_pack_round_trip() -> void:
@@ -45,6 +166,78 @@ func _test_pack_round_trip() -> void:
 			ok = ok and ShrubLayerScript.unpack_sub_form(packed) == sub_form \
 				and ShrubLayerScript.unpack_form_count(packed) == count
 	_expect("pack_form round-trips every sub_form and element count", ok)
+
+
+func _test_road_clearance() -> void:
+	var map := MapData.new(GRID_W, GRID_H)
+	for row in GRID_H:
+		for col in GRID_W:
+			var cube := HexUtils.offset_to_cube(col, row)
+			map.set_cell(HexCell.new(cube.x, cube.y))
+	map._build_indices()
+	var layer = _make_layer(TreeProfile)
+	layer._map = map
+	var period := HexUtils.wrap_period_x(GRID_W, HEX)
+	var west := 2 * GRID_W
+	var east := west + GRID_W - 1
+	var rows := PackedInt32Array([0])
+	var edges := PackedInt32Array()
+	for i in map.cell_count():
+		if i == west or i == east:
+			edges.append(0)
+		rows.append(edges.size())
+	var a := Vector2(period - sqrt(3.0) * HEX, HEX * 3.0)
+	var b := Vector2(period, HEX * 3.0)
+	var bend := b + Vector2(-6.0, 3.5)
+	var geometry := {
+		"road_cell_offsets": rows, "road_cell_edges": edges,
+		"edge_cells": PackedInt32Array([east, west]),
+		"edge_offsets": PackedInt32Array([0, 3]),
+		"edge_points": PackedVector2Array([a, bend, b]),
+		"edge_half_widths": PackedFloat32Array([0.52]),
+	}
+	var knobs := _knobs(layer, [0.80, 0.80])
+	knobs["wrap_period_x"] = period
+	knobs["center_x"] = PackedFloat32Array([a.x, 0.0])
+	knobs["center_y"] = PackedFloat32Array([a.y, b.y])
+	knobs["cell_indices"] = PackedInt32Array([east, west])
+	var ext := DCWorldExt.new()
+	var open: Dictionary = ext.call("encode_detail_scatter", knobs)
+	layer.set_road_geometry(geometry)
+	var shoulder := Vector2(0.0, b.y - 1.5)
+	var grass = _make_layer(GrassProfile)
+	grass._map = map
+	grass.set_road_geometry(geometry)
+	_expect("low grass hugs the shoulder while crowns leave the road clear",
+		Suitability.overlaps_road(layer, shoulder, 3.0) and not Suitability.overlaps_road(grass, shoulder, 3.0))
+	_expect("the curved segment is respected across the horizontal seam",
+		Suitability.overlaps_road(grass, bend - Vector2(period, 0), 0.1)
+		and not Suitability.overlaps_road(grass, Vector2(-6.0, b.y), 0.1))
+	var request := knobs.duplicate()
+	request.merge(layer._form_knobs(), true)
+	var result: Dictionary = ext.call("encode_detail_scatter", request)
+	var buf: PackedFloat32Array = result.buffer
+	_expect("native placement clears roads while keeping off-road crowns",
+		_road_hits(layer, open.buffer) > 0 and not buf.is_empty() and _road_hits(layer, buf) == 0)
+	_expect("road avoidance agrees with script placement", _gd_parity(layer, request, buf))
+	layer._native_delta_common_knobs = request
+	layer.set_road_geometry({})
+	_expect("clearing roads drops cached exclusions",
+		layer._native_delta_common_knobs.is_empty() and not layer._form_knobs().has("road_geometry"))
+	layer.set_road_geometry({"edge_points": geometry.edge_points})
+	_expect("older geometry without row offsets is ignored", not Suitability.overlaps_road(layer, b, 3.0))
+	grass.free()
+	layer.free()
+
+
+func _road_hits(layer, buffer: PackedFloat32Array) -> int:
+	var hits := 0
+	for i in range(0, buffer.size(), 16):
+		var pos := Vector2(buffer[i + 3], buffer[i + 7])
+		var size := Vector2(buffer[i], buffer[i + 4]).length()
+		if Suitability.overlaps_road(layer, pos, size):
+			hits += 1
+	return hits
 
 
 func _test_canopy_native() -> void:
@@ -252,6 +445,8 @@ func _gd_parity(layer, knobs: Dictionary, buf: PackedFloat32Array) -> bool:
 			var form: Vector3 = layer._candidate_form(key, attempt, wn, suit[c], 1.0)
 			var gate := clampf(pow(clampf(wn, 0.0, 1.0), 1.35) * float(cfg.world_noise_acceptance), 0.0, 1.0)
 			if layer._hash01(key, 9300 + attempt) > gate:
+				continue
+			if Suitability.overlaps_road(layer, pos, form.z):
 				continue
 			if layer._sub_form_enabled() and layer._overlaps_cell_instance(c, pos, form.z):
 				continue

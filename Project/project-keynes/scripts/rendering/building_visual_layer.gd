@@ -93,7 +93,9 @@ var _type_to_archetype := PackedByteArray()
 var _type_to_family := PackedByteArray()
 var _type_to_scale := PackedByteArray()
 var _type_to_grade := PackedByteArray()
+var _type_produces_grain := PackedByteArray()
 var _visual_cache: Object
+var _road_network: RoadNetworkLayer
 var _chunk_nodes := {}
 var _chunk_instance_counts := {}
 var _upload_queue: Array[int] = []
@@ -197,6 +199,28 @@ func native_cache_available() -> bool:
 	return _visual_cache != null
 
 
+func bind_road_network(network: RoadNetworkLayer) -> void:
+	if is_instance_valid(_road_network) and _road_network.geometry_changed.is_connected(_sync_road_geometry):
+		_road_network.geometry_changed.disconnect(_sync_road_geometry)
+	_road_network = network
+	if is_instance_valid(network):
+		network.geometry_changed.connect(_sync_road_geometry)
+	_sync_road_geometry()
+
+
+func _sync_road_geometry() -> void:
+	if _visual_cache == null:
+		return
+	var geometry := {}
+	if is_instance_valid(_road_network) and _road_network._map == _map and _road_network._world == _world:
+		geometry = _road_network.road_geometry()
+	var result: Dictionary = _visual_cache.update_road_geometry(geometry)
+	if not bool(result.get("ok", false)):
+		_diagnostics.native_failures = int(_diagnostics.native_failures) + 1
+		_diagnostics.last_native_reason = String(result.get("reason", ""))
+		push_error("BuildingVisualLayer: %s" % _diagnostics.last_native_reason)
+
+
 func _configure_cache() -> void:
 	if _visual_cache != null:
 		_visual_cache.shutdown()
@@ -217,11 +241,12 @@ func _configure_cache() -> void:
 		"type_to_family": _type_to_family,
 		"type_to_scale": _type_to_scale,
 		"type_to_grade": _type_to_grade,
+		"type_produces_grain": _type_produces_grain,
 		"coast_mask": _topology.coast_mask,
 		"terrain_slope": _topology.terrain_slope,
 		"slope_dir": _topology.slope_dir,
 		"region_style": _topology.region_style,
-		"quality": _visual_quality, "layout_seed": 0,
+		"quality": _visual_quality, "layout_seed": _world.bake_seed if _world != null else 0,
 		"river_clear_threshold": RIVER_CLEAR_THRESHOLD,
 	}
 	BuildingVisualTopology.append_world_terrain_config(config, _world)

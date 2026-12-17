@@ -12,6 +12,8 @@ const CanopyField = preload("res://scripts/rendering/forest/forest_canopy_field.
 const CanopyMesh = preload("res://scripts/rendering/forest/forest_canopy_mesh.gd")
 const CityMask = preload("res://scripts/rendering/forest/forest_canopy_city_mask.gd")
 const FogDrawBounds = preload("res://scripts/rendering/fog_draw_bounds.gd")
+const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
 
 const CANOPY_SHADER := preload("res://shaders/forest_canopy.gdshader")
 const SHADOW_SHADER := preload("res://shaders/forest_canopy_shadow.gdshader")
@@ -488,7 +490,11 @@ func _build_chunk(chunk_key: Vector2i) -> Dictionary:
 
 func _create_canopy_material(cov_tex: Texture2D, city_tex: Texture2D, meta_tex: Texture2D) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	mat.shader = CANOPY_SHADER
+	if ShaderVariants.surface_wind_compile_disabled():
+		mat.shader = WarmedShaders.variant(
+			ShaderVariants.PK_SURFACE_WIND_OFF_DEFINE + CANOPY_SHADER.code, CANOPY_SHADER)
+	else:
+		mat.shader = CANOPY_SHADER
 	mat.set_shader_parameter("coverage_tex", cov_tex)
 	mat.set_shader_parameter("city_mask_tex", city_tex)
 	mat.set_shader_parameter("cell_meta_tex", meta_tex)

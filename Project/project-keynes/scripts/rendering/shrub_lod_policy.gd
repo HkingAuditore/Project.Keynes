@@ -2,6 +2,21 @@ extends RefCounted
 
 ## Resolves vegetation distance and density limits from the selected profile.
 
+# 近景增加独立草簇，半径随密度缩小，避免透明四边形覆盖面积同步翻倍。
+const GRASS_NEAR_MULTIPLIER := 2.45
+const GRASS_RADIUS_SCALE := 0.74
+const GRASS_BLEND_START_PX := 15.0
+const GRASS_BLEND_END_PX := 44.0
+
+
+static func dense_grass(layer: ShrubLayer) -> bool:
+	return layer._visual_quality >= 2 and layer._detail_kind() == ShrubLayer.DETAIL_GRASS \
+		and not DCFeatureFlags.is_limited_render_platform() \
+		and ShrubLayer.ShrubScatter._density_tier(layer) >= 2 \
+		and layer.detail_visual_form() == ShrubVisualProfile.FORM_GRASS \
+		and layer._profile().lod_near_density_multiplier < 1.0
+
+
 static func _resolved_lod_thresholds(layer: ShrubLayer) -> Vector2:
 	var cfg := layer._profile()
 	var configured_start := float(cfg.get("lod_fade_start_zoom"))
@@ -31,7 +46,7 @@ static func _resolved_lod_near_density_multiplier(layer: ShrubLayer) -> float:
 	# [veg-lod-high 2026-10-18] 高画质不再按 1.75 把远景砍到 57%：拉远后整片森林只剩零散
 	# 几撮，和地形/建筑的自然过渡断掉。高画质远景保留 ≈89%，中/低保持原密度以守住实例预算。
 	if ShrubLayer.ShrubScatter._active_quality_tier(layer) >= 2:
-		return 1.12
+		return GRASS_NEAR_MULTIPLIER if dense_grass(layer) else 1.12
 	if ShrubLayer.ShrubScatter._spawn_domain(layer) == ShrubLayer.SPAWN_WATER:
 		return 1.30
 	match layer._detail_kind():

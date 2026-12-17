@@ -159,7 +159,7 @@ uniform bool terrain_static_baked = false;
 uniform bool terrain_static_baked = false;
 #endif
 
-#if defined(VT_USE_HORIZON) && (defined(MAP_VISUAL_TILED) || defined(VT_USE_TERRAIN_SURFACE_ARRAY))
+#if defined(VT_USE_HORIZON) && !defined(VT_HORIZON_ONLY) && (defined(MAP_VISUAL_TILED) || defined(VT_USE_TERRAIN_SURFACE_ARRAY))
 #define PK_HAS_GI_SKY_TEX
 uniform bool gi_sky_tex_bound = false;
 #endif
@@ -171,6 +171,7 @@ uniform bool horizon_dir_tex_bound = false;
 #ifdef VT_USE_HORIZON
 #ifdef MAP_VISUAL_TILED
 uniform sampler2DArray visual_horizon_tiles : filter_nearest, repeat_disable;
+#ifndef VT_HORIZON_ONLY
 uniform sampler2DArray visual_gi_sky_tiles : filter_linear, repeat_disable;
 uniform sampler2DArray visual_horizon_dir0_tiles : filter_linear, repeat_disable;
 uniform sampler2DArray visual_horizon_dir1_tiles : filter_linear, repeat_disable;
@@ -183,6 +184,7 @@ vec4 visual_sample_horizon_dir0(vec2 uv) {
 vec4 visual_sample_horizon_dir1(vec2 uv) {
 	return texture(visual_horizon_dir1_tiles, visual_tile_address(uv));
 }
+#endif
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 // Vulkan 后端：horizon 的 4 字节按 RG16 存（VisualTileSet._field_texture_format），
 // 两次 textureGather 拿到 2×2 全部 texel。GLES3 没有 gather，保留 RGBA8 + 4 次采样。
@@ -401,6 +403,12 @@ vec4 visual_sample_edge_neighbor(vec2 uv) { return texture(terrain_edge_neighbor
 #endif
 
 #ifdef VT_USE_EDGE_DISTANCE
+// 湖是水的子集。A>B 是内陆河弯的保留编码，原岸线占比为零。
+// 单图与瓦片均为无 mip 的线性采样，烘焙时两组非零像素间保留一圈零值。
+vec2 visual_shore_fraction(vec4 edge_px) {
+	return edge_px.a > edge_px.b ? vec2(0.0) : edge_px.ba;
+}
+
 #ifdef MAP_VISUAL_TILED
 uniform sampler2DArray visual_edge_distance_tiles : filter_linear, repeat_disable;
 vec4 visual_sample_edge_distance(vec2 uv) { return texture(visual_edge_distance_tiles, visual_tile_address(uv)); }

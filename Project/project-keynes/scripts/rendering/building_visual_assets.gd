@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Builds building shaders, shared pass meshes and macro texture bytes. Owns no scene or simulation state.
 
+const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
+
 const PK_WEB_BUILDING_MIN_PREFIX := "#define PK_WEB_BUILDING_MIN\n"
 
 static func web_building_min_active() -> bool:
@@ -25,6 +27,8 @@ static func compose_shader_code(source: Shader, tiled: bool,
 		prefix += "#define MAP_VISUAL_TILED\n"
 	if cloud_shadow_direct:
 		prefix += "#define PK_CLOUD_SHADOW_DIRECT\n"
+	if ShaderVariants.surface_wind_compile_disabled():
+		prefix += ShaderVariants.PK_SURFACE_WIND_OFF_DEFINE
 	return prefix + source.code
 
 

@@ -127,3 +127,26 @@ rendering_device/driver.windows="d3d12"
 textures/vram_compression/import_etc2_astc=true
 gl_compatibility/item_buffer_size.web=4096
 rendering_device/driver.ios.coast_pan="metal"
+
+[shader_globals]
+
+surface_wind_bound={
+"type": "bool",
+"value": false
+}
+surface_wind_time={
+"type": "float",
+"value": 0.0
+}
+surface_wind_domain={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+surface_wind_phase={
+"type": "float",
+"value": 0.0
+}
+surface_wind_tex={
+"type": "sampler2D",
+"value": ""
+}

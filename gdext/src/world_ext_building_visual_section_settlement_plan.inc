@@ -39,6 +39,7 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
     std::vector<SlotRequest> &slots = po.slots;
     std::vector<int> &cursor_order = po.cursor_order;
     std::vector<StreetArm> arms;
+    const CellRoads no_roads;
     std::vector<BlockSubSlot> wedge_slots;
     int &candidate_count = po.candidate_count;
     int &river_rejected = po.river_rejected;
@@ -65,13 +66,17 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
         std::array<int, kFamilyCount> family_grade;
         family_grade.fill(-1);
         int64_t total = 0;
+        double grain_weight = 0.0;
         for (int edge = begin; edge < end; ++edge) {
             const int type = TYPES[edge];
             if (type < 0 || type >= type_count || COUNTS[edge] <= 0) continue;
             const int family = type_family(type);
             if (family < 0) continue;
             const double scale = in.scale == nullptr ? 8.0 : std::max(8.0, double(in.scale[type]));
-            weight[static_cast<size_t>(family)] += double(COUNTS[edge]) * scale / 8.0;
+            const double capacity = double(COUNTS[edge]) * scale / 8.0;
+            weight[static_cast<size_t>(family)] += capacity;
+            if (family == kFamField && in.produces_grain != nullptr && in.produces_grain[type] != 0)
+                grain_weight += capacity;
             family_count[static_cast<size_t>(family)] = saturating_add_i64(
                     family_count[static_cast<size_t>(family)], COUNTS[edge]);
             const int grade = in.grade == nullptr ? 3 : std::min(3, int(in.grade[type]));
@@ -81,6 +86,8 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
         }
         const int tier = cell_tier(in, i, total);
         if (total <= 0 && tier < 1) continue;
+        const double grain_share = in.produces_grain != nullptr && weight[kFamField] > 0.0
+                ? grain_weight / weight[kFamField] : -1.0;
 
         const int living_raw = in.living == nullptr ? kUnknownBand : int(in.living[i]);
         const int rich_raw = in.rich == nullptr ? kUnknownBand : int(in.rich[i]);
@@ -106,12 +113,15 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
         st.neighbor_mask = neighbor_mask;
         st.slope = double(slope_u8) / 255.0;
         st.slope_angle = double(slope_dir_u8) / 255.0 * kTau;
-        st.village_roof = regional_village_roof(st.band, region_style, plan);
         st.tall = st.band >= kAtomic ? 1.0 + 0.35 * double(std::max(0, tier - 3)) : 1.0;
 
         const double inequality = st.band <= kAgrarian ? 0.35 : 1.0;
         const double rich_share = (rich_raw <= 3 ? double(rich_raw) : 1.0) / 3.0 * inequality;
         const double poor_share = (poor_raw <= 3 ? double(poor_raw) : 1.0) / 3.0 * inequality;
+        // Living standards improve existing homes vertically without moving
+        // their historic frontage or footprint. Neutral living data (3/6)
+        // leaves the authored height unchanged.
+        const double dwelling_lift = 0.85 + 0.30 * wealth;
         const float style = float(era * kArchetypeCount) / 65.0f;
         const double home_x = double(POS_X[i]);
         const double home_y = double(POS_Y[i]);
@@ -119,9 +129,19 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
         // --- Core placement (Emilien 2012 -1 hard-veto water/river/cliff interest field) ---
         double cx = home_x;
         double cy = home_y;
-        select_settlement_core(home_x, home_y, inradius, hex_limit, river_threshold,
-                coast_mask, neighbor_mask, slope_u8, era, tier,
-                stable_hash(CELL[i], 0, 0, 103, layout_seed), terrain, cx, cy);
+        const CellRoads &approaches = in.roads != nullptr ? in.roads[i] : no_roads;
+        const FrontagePoint *core = approaches.empty() ? nullptr : &approaches.front().points.front();
+        const bool use_road_core = core != nullptr &&
+                !terrain.is_water_or_river(core->x, core->y, river_threshold) &&
+                !terrain.is_steep_cliff(core->x, core->y, 0.68);
+        if (use_road_core) {
+            cx = core->x;
+            cy = core->y;
+        } else {
+            select_settlement_core(home_x, home_y, inradius, hex_limit, river_threshold,
+                    coast_mask, neighbor_mask, slope_u8,
+                    stable_hash(CELL[i], 0, 0, 103, layout_seed), terrain, cx, cy);
+        }
         const double cliff_thresh = (terrain.has_height && terrain.sample_slope(cx, cy) >= 0.58)
                 ? 0.85 : 0.65;
 
@@ -168,27 +188,28 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
             const int q = quota[static_cast<size_t>(f)];
             if (q <= 0) continue;
             const double w = weight[static_cast<size_t>(f)];
-            const double avg_scale = w / std::max(1.0, double(family_count[static_cast<size_t>(f)]));
-            const double per_lot = w / double(q);
-            const double hscale = clampd(0.78 + 0.09 * avg_scale +
-                    0.04 * std::log2(std::max(1.0, per_lot)), 0.80, 1.38);
             const int grade = family_grade[static_cast<size_t>(f)];
             const int ring = family_ring(f);
             for (int rank = 0; rank < q; ++rank) {
                 const uint32_t sh = stable_hash(CELL[i], f, rank, 409, layout_seed);
-                const int slot_era = effective_slot_era(era, tier, ring, false,
+                const int cohort_tier = f <= kFamForage ? 3
+                        : (f <= kFamTextile ? 4 : (f <= kFamChemical ? 6 : 7));
+                const int slot_era = historical_slot_era(era, cohort_tier, ring, false,
                         ring == 0 && rank == 0, sh);
+                const double stable_u = double(sh & 0xffffU) / 65536.0;
+                const double hscale = clampd(0.88 + 0.18 * stable_u +
+                        0.035 * std::min(rank, 4), 0.84, 1.18);
                 const int band = std::min(era_band(slot_era), grade_band_cap(grade < 0 ? 3 : grade));
                 SlotRequest request;
                 request.kind = kSlotLot;
                 request.family = f;
                 request.local_rank = rank;
                 request.ring = ring;
-                request.frac = (double(rank) + 0.5) / double(q);
+                request.phase = std::min(7, 3 + rank / 2);
                 request.importance = ring == 0
                         ? (int64_t(1) << 50) - rank
                         : int64_t(w / weight_total * 1.0e6 / double(1 + rank));
-                request.wealth = wealth;
+                request.wealth = 0.36 + 0.50 * stable_u;
                 request.hscale = hscale;
                 request.band = band;
                 request.era = std::min(slot_era, kBandLastEra[band]);
@@ -199,14 +220,19 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
         for (int k = 0; k < house_count; ++k) {
             const uint32_t sh = stable_hash(CELL[i], 40, k, 53, layout_seed);
             Rng house_rng(sh);
-            const double hw = clampd(wealth + (house_rng.next() - 0.5) * 0.3, 0.0, 1.0);
-            const int ring = (k < house_count / 3 && tier >= 4) ? 1 : 2;
-            const int slot_era = effective_slot_era(era, tier, ring, hw < 0.24, false, sh ^ 0x13579U);
+            const double hw = 0.30 + 0.58 * house_rng.next();
+            int first_tier = 1;
+            while (k >= kHouseCount[first_tier]) ++first_tier;
+            const int ring = k < kFoundingHomes ? 1 : 2;
+            int slot_era = historical_slot_era(era, first_tier, ring, hw < 0.24, false,
+                    sh ^ 0x13579U);
+            // Some houses facing the square retain their original roof line.
+            if (k < kFoundingHomes && k % 2 == 0) slot_era = std::min(slot_era, 3 + k / 2);
             SlotRequest request;
             request.kind = kSlotHouse;
             request.local_rank = k;
             request.ring = ring;
-            request.frac = (double(k) + 0.5) / double(house_count);
+            request.phase = first_tier;
             request.importance = int64_t(0.5e6 / double(1 + k));
             request.wealth = hw;
             request.band = era_band(slot_era);
@@ -217,12 +243,13 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                 int(std::lround(rich_share * (1.0 + double(tier) / 3.0)))) : 0;
         for (int k = 0; k < villa_count; ++k) {
             const uint32_t sh = stable_hash(CELL[i], 41, k, 59, layout_seed);
-            const int slot_era = effective_slot_era(era, tier, 1, false, k == 0, sh);
+            const int slot_era = historical_slot_era(era, std::min(7, 3 + k), 1, false,
+                    k == 0, sh);
             SlotRequest request;
             request.kind = kSlotVilla;
             request.local_rank = k;
             request.ring = 1;
-            request.frac = (double(k) + 0.5) / double(villa_count);
+            request.phase = 3 + k;
             request.importance = int64_t(0.4e6 / double(1 + k));
             request.wealth = 1.0;
             request.band = era_band(slot_era);
@@ -233,12 +260,13 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                 int(std::lround(poor_share * (1.0 + double(tier) / 2.0)))) : 0;
         for (int k = 0; k < shanty_count; ++k) {
             const uint32_t sh = stable_hash(CELL[i], 42, k, 61, layout_seed);
-            const int slot_era = effective_slot_era(era, tier, 4, true, false, sh);
+            const int slot_era = historical_slot_era(era, std::min(7, 3 + k), 4, true,
+                    false, sh);
             SlotRequest request;
             request.kind = kSlotShanty;
             request.local_rank = k;
             request.ring = 4;
-            request.frac = (double(k) + 0.5) / double(shanty_count);
+            request.phase = 3 + k;
             request.importance = int64_t(0.2e6 / double(1 + k));
             request.wealth = 0.0;
             request.band = era_band(slot_era);
@@ -246,19 +274,22 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
             slots.push_back(request);
         }
         std::stable_sort(slots.begin(), slots.end(), [](const SlotRequest &a, const SlotRequest &b) {
+            if (a.phase != b.phase) return a.phase < b.phase;
             if (a.ring != b.ring) return a.ring < b.ring;
-            if (a.frac != b.frac) return a.frac < b.frac;
+            if (a.local_rank != b.local_rank) return a.local_rank < b.local_rank;
             if (a.kind != b.kind) return a.kind < b.kind;
-            if (a.family != b.family) return a.family < b.family;
-            return a.local_rank < b.local_rank;
+            return a.family < b.family;
         });
 
         // --- Skeleton: underlay, cross-hex roads, quays, walls & wedge blocks ---
         blockers.clear();
         const size_t cell_body_start = bodies.size();
         const size_t cell_ground_start = grounds.size();
-        const bool ring_mode = st.band == kStoneAge;
-        const double plaza_r = (ring_mode ? 0.92 : 0.62 + 0.21 * double(tier)) * unit;
+        // The historical lanes are reserved from the first occupied tier.
+        // Switching a founding village from concentric rings to frontage lots
+        // later would move every non-founding building.
+        const bool ring_mode = false;
+        const double plaza_r = plan.range(1.08, 1.34) * unit;
         const double theta0 = plan.range(0.0, kTau);
 
         if (quality > 0) {
@@ -266,26 +297,46 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                     st, terrain, river_threshold, style, layout_seed, grounds);
         }
 
-        build_street_skeleton(st, cx, cy, home_x, home_y, inradius, theta0, terrain, plan, arms);
-        const double road_hw = (st.band <= kAgrarian ? 0.21 : st.band <= kEarlyModern ? 0.28
-                : st.band == kIndustrial ? 0.34 : 0.42) * unit;
-        const double setback = (st.band <= kAgrarian ? 0.30 : st.band <= kIndustrial ? 0.18 : 0.34) * unit;
+        build_street_skeleton(st, cx, cy, home_x, home_y, inradius, theta0, terrain, plan,
+                use_road_core ? approaches : no_roads, arms);
+        const double road_hw = 0.34 * unit;
+        // Reserve the largest possible trunk width when laying out frontage.
+        // Trade intensity may then widen an existing road without moving a house.
+        const double trunk_hw = 0.052 * hex_size;
+        const double setback = 0.26 * unit;
         const double pad = 0.11 * unit;
 
         Obb plaza_box{cx, cy, std::cos(theta0), std::sin(theta0), plaza_r * 0.85, plaza_r * 0.85};
         blockers.push_back(plaza_box);
+        // Reserve the actual bends through town even when the very endpoint
+        // isn't a buildable plaza. No house or field may occupy the roadbed.
+        for (const FrontageRoad &road : approaches) {
+            for (size_t p = 1; p < road.points.size(); ++p) {
+                const auto &a = road.points[p - 1];
+                const auto &b = road.points[p];
+                const double length = b.distance - a.distance;
+                blockers.push_back(Obb{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5,
+                        (b.x - a.x) / length, (b.y - a.y) / length, length * 0.5,
+                        std::max(road.half_width, trunk_hw)});
+            }
+        }
         for (const StreetArm &arm : arms) {
+            if (arm.frontage != nullptr) continue;
             const double len = std::max(plaza_r, arm.target_len);
             Obb road{cx + arm.ux * len * 0.5, cy + arm.uy * len * 0.5,
                     arm.ux, arm.uy, len * 0.5, road_hw};
             blockers.push_back(road);
         }
-        if (quality > 0) {
-            emit_coastal_quays(CELL[i], cx, cy, home_x, home_y, inradius, hex_limit, unit,
-                    st, terrain, style, layout_seed, blockers, grounds);
-        }
-        emit_city_walls_and_gates(CELL[i], cx, cy, home_x, home_y, inradius, hex_size,
-                unit, st, arms, terrain, river_threshold, style, layout_seed, blockers, bodies);
+        // Fortifications and quays grow around the first occupied plots.
+        const size_t first_plot = blockers.size();
+        auto add_civic_boundary = [&]() {
+            if (quality > 0) {
+                emit_coastal_quays(CELL[i], cx, cy, home_x, home_y, inradius, hex_limit, unit,
+                        st, terrain, style, layout_seed, first_plot, blockers, grounds);
+            }
+            emit_city_walls_and_gates(CELL[i], cx, cy, home_x, home_y, inradius, hex_size,
+                    unit, st, arms, terrain, river_threshold, style, layout_seed, first_plot, blockers, bodies);
+        };
 
         // Water preference direction for paddies/fisheries (coast or river).
         double water_ux = 0.0, water_uy = 0.0;
@@ -320,9 +371,7 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
             }
         }
 
-        // Frontage cursors + depth-2 OBB wedge interior slots (or stone-age rings).
-        struct Cursor { int arm; double side; int row; double t; bool closed; };
-        std::vector<Cursor> cursors;
+        std::vector<FrontageCursor> cursors;
         struct RingSite { double ox, oy, rx, ry; bool used; };
         std::vector<RingSite> ring_sites;
         wedge_slots.clear();
@@ -339,14 +388,9 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                     ring_sites.push_back(RingSite{cx + rx * radius, cy + ry * radius, rx, ry, false});
                 }
             }
-        } else {
-            for (size_t k = 0; k < arms.size(); ++k) {
-                for (int row = 0; row < 2; ++row) {
-                    for (double side : {1.0, -1.0}) {
-                        cursors.push_back(Cursor{int(k), side, row, plaza_r + 0.22 * unit, false});
-                    }
-                }
-            }
+        }
+        build_frontage_cursors(arms, plaza_r, unit, cursors);
+        if (!ring_mode) {
             std::vector<GroundInstance> alley_decals;
             build_wedge_block_slots(CELL[i], cx, cy, home_x, home_y, inradius, hex_limit,
                     plaza_r, road_hw, unit, st, arms, terrain, river_threshold, layout_seed,
@@ -356,14 +400,14 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
             }
         }
 
-        int fail_streak = 0;
         int prev_ring = -1;
         int prev_kind = -1;
+        const size_t founders = static_cast<size_t>(std::min(kFoundingHomes, house_count));
         for (size_t slot_index = 0; slot_index < slots.size(); ++slot_index) {
+            if (slot_index == founders) add_civic_boundary();
             if (bodies.size() - cell_body_start >= cell_body_budget) break;
             const SlotRequest &slot = slots[slot_index];
             if (slot.ring != prev_ring || slot.kind != prev_kind) {
-                fail_streak = 0;
                 prev_ring = slot.ring;
                 prev_kind = slot.kind;
             }
@@ -372,12 +416,20 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
             Settlement ls = st;
             ls.band = slot.band;
             ls.era = slot.era;
+            ls.tier = slot.phase;
             ls.wealth = slot.wealth;
             ls.village_roof = regional_village_roof(ls.band, ls.region_style, lot_rng);
             Lot lot;
             int archetype = kService;
             switch (slot.kind) {
-            case kSlotHouse: build_house(ls, lot_rng, slot.wealth, lot); break;
+            case kSlotHouse:
+                if (slot.founding_home()) {
+                    build_founding_home(ls, lot_rng,
+                            stable_hash(CELL[i], salt_family, slot.local_rank, 54, layout_seed), lot);
+                } else {
+                    build_house(ls, lot_rng, slot.wealth, lot);
+                }
+                break;
             case kSlotVilla: build_villa(ls, lot_rng, lot); break;
             case kSlotShanty: build_shanty(ls, lot_rng, lot); break;
             default:
@@ -397,6 +449,7 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                 Lot work = lot;
                 std::array<Obb, 8> part_boxes{};
                 double umin = 1e9, umax = -1e9, vmin = 1e9, vmax = -1e9;
+                const double living_gain = slot.kind == kSlotHouse ? dwelling_lift : 1.0;
                 for (int p = 0; p < work.part_count; ++p) {
                     const Part &part = work.parts[static_cast<size_t>(p)];
                     Obb box;
@@ -445,8 +498,6 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                 for (int g = 0; g < work.ground_count; ++g) {
                     GroundPart &ground = work.grounds[static_cast<size_t>(g)];
                     ground_ok[static_cast<size_t>(g)] = false;
-                    const bool bank = ground.kind == kField || ground.kind == kPaddy ||
-                            ground.kind == kQuay;
                     for (int shrink = 0; shrink < 2; ++shrink) {
                         const double v_front = ground.v - (ground.across ? ground.hl : ground.hw);
                         Obb box;
@@ -467,7 +518,9 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                                     (ground.kind == kQuay || !terrain.is_wet_coast(wx, wy));
                         }
                         if (fits && ground.kind != kQuay && terrain.is_wet_coast(box.cx, box.cy)) fits = false;
-                        if (fits && !bank && terrain.sample_flow(box.cx, box.cy) >= river_threshold) fits = false;
+                        if (fits && ground.kind != kQuay && terrain.sample_flow(box.cx, box.cy) >= river_threshold) fits = false;
+                        if (fits && cultivated_ground(ground.kind))
+                            fits = dry_parcel(box, terrain, river_threshold);
                         for (size_t b = 0; fits && b < blockers.size(); ++b) {
                             if (obb_overlap(box, blockers[b], pad * 0.5)) fits = false;
                         }
@@ -520,8 +573,8 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                     body.ay = float(box.ay);
                     body.hl = float(part.hl);
                     body.hw = float(part.hw);
-                    body.he = float(part.he * h_grad);
-                    body.hr = float(part.hr * h_grad);
+                    body.he = float(part.he * h_grad * living_gain);
+                    body.hr = float(part.hr * h_grad * living_gain);
                     body.form = part.form;
                     body.material = part.material;
                     body.style = slot_style;
@@ -544,7 +597,7 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                     gi.hl = float(box.hx);
                     gi.hw = float(box.hy);
                     gi.kind = ground.kind;
-                    gi.param = float(ground.param);
+                    gi.param = ground.kind == kField ? field_variant(ground.param, grain_share) : float(ground.param);
                     gi.flag = float(ground.flag);
                     gi.aux_b = (float(st.region_style) + 0.5f) / 16.0f;
                     gi.style = slot_style;
@@ -555,7 +608,7 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
             };
 
             bool placed = false;
-            if (ring_mode) {
+            if (ring_mode && !slot.founding_home()) {
                 for (RingSite &site : ring_sites) {
                     if (site.used) continue;
                     if (try_frame(site.ox, site.oy, -site.ry, site.rx, site.rx, site.ry)) {
@@ -568,9 +621,9 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                 // In urban tiers, route roughly half of residential/infill lots into
                 // depth-2 OBB wedge interior blocks FIRST so cities form rich multi-angle
                 // blocks and cross-alley fabric instead of pure radial spoke stripes.
-                const bool prefer_wedge = !wedge_slots.empty() && tier >= 4 &&
-                        (slot.kind == kSlotHouse || slot.kind == kSlotVilla || slot.ring >= 2) &&
-                        ((slot_index + size_t(CELL[i])) % 2U == 1U);
+                const bool prefer_wedge = !wedge_slots.empty() &&
+                        slot.kind == kSlotHouse && slot.phase >= 4 &&
+                        ((size_t(slot.local_rank) + size_t(CELL[i])) % 2U == 1U);
                 if (prefer_wedge) {
                     for (BlockSubSlot &ws : wedge_slots) {
                         if (ws.used) continue;
@@ -583,44 +636,41 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                 }
                 const bool wet = has_water_dir && slot.kind == kSlotLot &&
                         (slot.family == kFamPaddy || slot.family == kFamFishery);
-                auto cursor_key = [&](int c) {
-                    const Cursor &cursor = cursors[static_cast<size_t>(c)];
-                    double key = cursor.t + double(cursor.row) * 2.9 * unit;
-                    if (wet) {
-                        const StreetArm &arm = arms[static_cast<size_t>(cursor.arm)];
-                        const double along = arm.ux * water_ux + arm.uy * water_uy;
-                        key += (1.0 - along) * inradius;
-                    }
-                    return key;
-                };
                 if (!placed) {
-                    cursor_order.clear();
-                    for (size_t c = 0; c < cursors.size(); ++c) {
-                        if (!cursors[c].closed) cursor_order.push_back(int(c));
-                    }
-                    std::sort(cursor_order.begin(), cursor_order.end(), [&](int a, int b) {
-                        const double ka = cursor_key(a);
-                        const double kb = cursor_key(b);
-                        return ka != kb ? ka < kb : a < b;
-                    });
+                    order_frontage_cursors(cursors, arms, slot, wet, water_ux, water_uy,
+                            inradius, unit, cursor_order);
                     int attempts = 0;
                     for (int c : cursor_order) {
                         if (placed || attempts >= 40) break;
-                        Cursor &cursor = cursors[static_cast<size_t>(c)];
+                        FrontageCursor &cursor = cursors[static_cast<size_t>(c)];
                         StreetArm &arm = arms[static_cast<size_t>(cursor.arm)];
-                        const double ux = arm.ux;
-                        const double uy = arm.uy;
-                        const double vx = -uy * cursor.side;
-                        const double vy = ux * cursor.side;
-                        const double v0 = road_hw + setback + double(cursor.row) * 3.1 * unit;
+                        const double hw = arm.frontage != nullptr
+                                ? std::max(trunk_hw, arm.frontage->half_width) : road_hw;
+                        const double v0 = hw + setback + double(cursor.row) * 3.1 * unit +
+                                cursor.lateral * unit;
+                        const double max_center_t = slot.kind == kSlotHouse
+                                ? 6.2 * unit : inradius;
                         for (int probe = 0; probe < 3 && attempts < 40; ++probe, ++attempts) {
                             const double start = cursor.t + double(probe) * 0.85 * unit;
-                            if (start > inradius) break;
                             const double center_t = start + lot.half_width;
+                            if (center_t > max_center_t) {
+                                cursor.closed = true;
+                                break;
+                            }
+                            double ux = arm.ux, uy = arm.uy;
+                            double street_x = cx + ux * center_t;
+                            double street_y = cy + uy * center_t;
+                            if (arm.frontage != nullptr && !frontage_frame(*arm.frontage,
+                                    center_t, street_x, street_y, ux, uy)) {
+                                cursor.closed = true;
+                                break;
+                            }
+                            const double vx = -uy * cursor.side;
+                            const double vy = ux * cursor.side;
                             const double along_u = clampd(center_t / std::max(arm.target_len, 1.0), 0.0, 1.0);
                             const double curve_shift = arm.bend * road_hw * 1.4 * 4.0 * along_u * (1.0 - along_u);
-                            const double ox = cx + ux * center_t + vx * (v0 + curve_shift * cursor.side);
-                            const double oy = cy + uy * center_t + vy * (v0 + curve_shift * cursor.side);
+                            const double ox = street_x + vx * (v0 + curve_shift * cursor.side);
+                            const double oy = street_y + vy * (v0 + curve_shift * cursor.side);
                             if (try_frame(ox, oy, ux, uy, vx, vy)) {
                                 placed = true;
                                 cursor.t = center_t + lot.half_width + 0.24 * unit;
@@ -633,7 +683,8 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                     }
                 }
                 // Fall back to remaining depth-2 OBB wedge interior slots.
-                if (!placed && !wedge_slots.empty()) {
+                if (!placed && slot.kind == kSlotHouse && !slot.founding_home() &&
+                        !wedge_slots.empty()) {
                     for (BlockSubSlot &ws : wedge_slots) {
                         if (ws.used) continue;
                         if (try_frame(ws.ox, ws.oy, ws.ux, ws.uy, ws.vx, ws.vy)) {
@@ -645,9 +696,8 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                 }
             }
             if (!placed) {
-                if (++fail_streak >= 8) break;
+                continue;
             } else {
-                fail_streak = 0;
                 switch (slot.kind) {
                 case kSlotHouse: ++po.house_total; break;
                 case kSlotVilla: ++po.villa_total; break;
@@ -660,10 +710,7 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
             }
         }
 
-        // --- Farmland patchwork in outer ring (Watabou sector fields + contour alignment) ---
-        emit_outer_farmland(CELL[i], home_x, home_y, inradius, hex_limit, unit, pad,
-                terrain, river_threshold, era, quality, layout_seed, st, weight, weight_total,
-                family_grade, blockers, grounds, po.field_total);
+        if (founders == slots.size()) add_civic_boundary();
 
         // --- Plaza, terrain-adapted roads, waterfront promenade & cross-river bridges ---
         const int64_t civic_importance = std::numeric_limits<int64_t>::max() / 2;
@@ -689,6 +736,19 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
         emit_roads_and_bridges(CELL[i], cx, cy, home_x, home_y, inradius, hex_size, plaza_r,
                 road_hw, unit, st, arms, terrain, river_threshold, style, layout_seed,
                 grounds, bodies, po.bridge_total);
+
+        // The waterfront promenade and bent side streets can leave the straight
+        // alignment reserved above. Keep the final road surface free of crops.
+        if (quality > 0) {
+            for (size_t g = cell_ground_start; g < grounds.size(); ++g) {
+                const auto &road = grounds[g];
+                if (road.kind == kRoad)
+                    blockers.push_back({road.px, road.py, road.ax, road.ay, road.hl, road.hw});
+            }
+            emit_outer_farmland(CELL[i], home_x, home_y, inradius, hex_limit, unit, pad,
+                    terrain, river_threshold, era, quality, layout_seed, st, weight, weight_total,
+                    family_grade, grain_share, arms, blockers, grounds, po.field_total);
+        }
 
         std::sort(bodies.begin() + static_cast<std::ptrdiff_t>(cell_body_start), bodies.end(),
                 [](const BodyInstance &lhs, const BodyInstance &rhs) {

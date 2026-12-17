@@ -13,6 +13,9 @@
 经济日结审核在 `gdext/src/economy_runtime_publish.cpp` 固定核算时点，`gdext/src/economy_runtime_diagnostics_report.cpp` 发布明细，`Project/project-keynes/tests/game/starter_settlement_soak_test.gd` 验证逐日守恒和日结后出库。
 
 跨格道路由 `gdext/src/road_network_cache.cpp` 维护地形图，`gdext/src/road_network_cache_rebuild.inc` 规划和烘焙。
+贴地曲线见 `gdext/src/road_network_cache_terrain.inc`，进城道路裁切见 `gdext/src/world_ext_building_visual_section_frontages.inc`。
+商队路径烘焙和地物避让共用每格的道路索引，入口分别为 `gdext/src/world_ext_trade_visual.cpp` 和 `gdext/src/detail_road_clearance.h`。
+河流弯道和顺流相位在 `gdext/src/world_ext_bake_section_river_distance.inc` 生成，着色入口为 `Project/project-keynes/shaders/include/land_pipeline.gdshaderinc`。
 经济快照经 `Project/project-keynes/scripts/rendering/building_visual_intel_cache.gd` 交给 `Project/project-keynes/scripts/rendering/road_network_layer.gd`。
 回归见 `Project/project-keynes/tests/building/road_network_visual_test.gd` 和 `Project/project-keynes/tests/economy/economy_shared_market_test.gd`。
 

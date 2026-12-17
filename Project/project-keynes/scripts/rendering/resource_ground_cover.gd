@@ -2,6 +2,7 @@ class_name ResourceGroundCover
 extends Node2D
 
 const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
 
 # Wild plant communities and grazing traces as a continuous ground cover.
 #
@@ -192,6 +193,8 @@ func _select_shader() -> void:
 	var prefix := "#define MAP_VISUAL_TILED\n" if _tiled else ""
 	if _mobile_tier >= 0:
 		prefix += ["#define MOBILE_QUALITY_LOW\n", "#define MOBILE_QUALITY_MID\n", "#define MOBILE_QUALITY_HIGH\n"][clampi(_mobile_tier, 0, 2)]
+	if OS.has_feature("web") or DCFeatureFlags.is_compatibility_renderer():
+		prefix += ShaderVariants.PK_SURFACE_WIND_OFF_DEFINE
 	if _cloud_shadow_direct:
 		prefix += "#define PK_CLOUD_SHADOW_DIRECT\n"
 	if prefix.is_empty():

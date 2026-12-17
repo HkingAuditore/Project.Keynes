@@ -4,6 +4,7 @@ shader_type canvas_item;
 render_mode blend_mix, unshaded;
 
 #include "res://shaders/include/shader_quality.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 
 // Cell 级天气雨幕/雪幕。每个 MultiMesh instance 直接携带 cell_id，
 // 避免通过 dither 后的 map_index_atlas 反查而混入邻格天气。
@@ -46,7 +47,8 @@ const int FLAG_RAIN_STREAK = 8;
 const int FLAG_FOG_BREATHE = 16;
 
 varying vec4 v_custom;
-varying vec2 v_world;
+varying vec2 v_grid_pos;
+varying flat vec2 v_wind;
 varying flat vec4 v_weather;
 varying flat float v_fog_vis;
 varying flat int v_flags;
@@ -106,7 +108,8 @@ vec4 sample_weather(int cid) {
 
 void vertex() {
 	v_custom = INSTANCE_CUSTOM;
-	v_world = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	v_grid_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	v_wind = normalize(wind_dir + vec2(0.0001)) * wind_strength;
 	// 天气和视野在整个实例上恒定，每个顶点读一次即可，不逐像素重复读 LUT。
 	int cid = decode_cell_id(INSTANCE_CUSTOM);
 	v_weather = sample_weather(cid);
@@ -122,6 +125,12 @@ void vertex() {
 		? smoothstep(0.5, 1.0, texture(enum_lut, cell_lut_uv(cid)).a) : 1.0;
 	if (!has_effect || v_fog_vis <= 0.0 || lut_dims.x < 1.0 || weather_strength <= 0.001) {
 		VERTEX = vec2(0.0);
+	} else if (pk_surface_wind_active()) {
+		// 三层共用格心取风；风变时只绕本格中心旋转下落坐标，避免整图粒子跳动。
+		vec2 anchor = MODEL_MATRIX[3].xy;
+		vec4 local = pk_surface_wind(anchor);
+		v_wind = local.xy * (0.55 + 0.36 * local.z + 0.09 * local.w);
+		v_grid_pos -= anchor;
 	}
 }
 
@@ -150,9 +159,9 @@ float rain_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 	int quality_tier = effective_cell_curtain_quality();
 
 	// ── 风向量 ──
-	vec2 wind_n = normalize(wind_dir + vec2(0.0001));
-	// fall_dir: 主要向下，风产生水平偏移。wind_strength=0 时近乎垂直
-	vec2 fall_dir = normalize(vec2(wind_n.x * wind_strength * 2.5, 1.0));
+	vec2 fall_dir = pk_surface_wind_active()
+			? normalize(vec2(v_wind.x * 1.05, 1.0 + v_wind.y * 0.32))
+			: normalize(vec2(v_wind.x * 2.5, 1.0));
 	vec2 side_dir = vec2(-fall_dir.y, fall_dir.x);
 
 	// ── 俯视投影收缩（核心）──
@@ -262,16 +271,22 @@ float snow_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 	float haze_factor = mix(0.0, 0.35, layer_depth);
 	float density_jitter = mix(0.84, 1.18, hash21(vec2(seed * 97.3, layer_depth * 31.7)));
 	float fall_visibility = pow(max(cos(camera_pitch), 0.05), 0.7);
-	vec2 wind_n = normalize(wind_dir + vec2(0.0001));
 	float t = world_time;
-	vec2 drift = vec2(wind_n.x * wind_strength * t * 0.3,
-		-t * fall_speed * fall_visibility + wind_n.y * wind_strength * t * 0.12);
-	vec2 p = wp * density_mult * density_jitter / scale + drift;
+	// 时间只推进沿落线的路程，风向只影响有界的局部位置。暴雪转向与已运行时长无关。
+	vec2 fall_dir = vec2(0.0, 1.0);
+	vec2 drift = vec2(0.0, -t * fall_speed * fall_visibility);
+	if (pk_surface_wind_active()) {
+		fall_dir = normalize(vec2(v_wind.x * 1.55, 1.0 + v_wind.y * 0.42));
+	} else {
+		drift += v_wind * vec2(0.30, 0.12) * t;
+	}
+	vec2 across = vec2(fall_dir.y, -fall_dir.x);
+	vec2 p = vec2(dot(wp, across), dot(wp, fall_dir)) * density_mult * density_jitter / scale + drift;
 	// 旋转查找格而非飘落方向；每块/每层不再共用屏幕纵列。
 	float angle = 0.35 + seed * 2.4 + layer_depth * 0.73;
 	float ca = cos(angle);
 	float sa = sin(angle);
-	mat2 scatter_to_world = mat2(vec2(ca, -sa), vec2(sa, ca));
+	mat2 scatter_to_world = mat2(across, fall_dir) * mat2(vec2(ca, -sa), vec2(sa, ca));
 	p = mat2(vec2(ca, sa), vec2(-sa, ca)) * p
 		+ vec2(seed * 31.7 + layer_depth * 7.1, seed * 17.9 - layer_depth * 5.3);
 	vec2 base_cell = floor(p);
@@ -312,6 +327,14 @@ float snow_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 }
 
 float fog_veil(vec2 uv, float seed, float intensity) {
+	if (pk_surface_wind_active()) {
+		float phase = fract(world_time * 0.035);
+		vec2 anchor = uv * vec2(3.5, 1.6) + vec2(seed * 11.0, seed * 3.0);
+		vec2 offset = v_wind * 1.6;
+		float a = value_noise(anchor - offset * (phase - 0.5));
+		float b = value_noise(anchor - offset * (fract(phase + 0.5) - 0.5));
+		return smoothstep(0.32, 0.78, mix(b, a, 1.0 - abs(phase * 2.0 - 1.0))) * intensity;
+	}
 	vec2 p = uv * vec2(3.5, 1.6) + vec2(world_time * 0.05, sin(world_time * 0.17 + seed) * 0.12);
 	float a = hash21(floor(p));
 	float b = hash21(floor(p) + vec2(1.0, 0.0));
@@ -345,8 +368,8 @@ void fragment() {
 		float seed = v_custom.b;
 		float depth = v_custom.a;
 
-		float rain = ((flags & FLAG_RAIN_STREAK) != 0) ? rain_curtain(UV, v_world, seed, depth, precip, wx_strength) : 0.0;
-		float snow = ((flags & FLAG_SNOW_GRAIN) != 0) ? snow_curtain(UV, v_world, seed, depth, precip, wx_strength) : 0.0;
+		float rain = ((flags & FLAG_RAIN_STREAK) != 0) ? rain_curtain(UV, v_grid_pos, seed, depth, precip, wx_strength) : 0.0;
+		float snow = ((flags & FLAG_SNOW_GRAIN) != 0) ? snow_curtain(UV, v_grid_pos, seed, depth, precip, wx_strength) : 0.0;
 		float fog = 0.0;
 		float flash = 0.0;
 #if !defined(PK_MOBILE_ANY)

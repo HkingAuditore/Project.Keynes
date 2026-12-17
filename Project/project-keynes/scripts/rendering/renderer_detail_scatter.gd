@@ -16,6 +16,8 @@ static func _effective_detail_enqueue_coalesce_ms(host) -> float:
 static func queue_detail_scatter_refresh(host, indices: PackedInt32Array) -> void:
 
 	var changes = host.DetailScatterChangeSetScript.new()
+	# 城镇和道路刷新来自显示缓存，不参与生态演替发布代数的比较。
+	changes.generation = -1
 	for raw_idx in indices:
 		changes.append_change(int(raw_idx), host.DetailScatterChangeSetScript.AXIS_UNKNOWN, 0, 0, 0, 0, 0, 0)
 	queue_detail_scatter_changes(host, changes)

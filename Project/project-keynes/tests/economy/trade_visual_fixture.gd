@@ -17,6 +17,8 @@ static func make(cells: int = 4, sea: bool = false, water_capability: bool = tru
 		for i in range(1, cells - 1):
 			water[i] = 1
 	var profile: Dictionary = load("res://data/economy/default_economy.tres").to_native_profile()
+	# 未划区的两端各自持有库存，才能产生需要运输的真实订单。
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 1
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -25,24 +27,19 @@ static func make(cells: int = 4, sea: bool = false, water_capability: bool = tru
 	profile.trade_max_route_expansions = 65536
 	profile.trade_capacity_per_merchant_q16 = 67108864
 	profile.trade_min_margin_q16 = 0
+	# 每日走一段，确保短途订单在交接给后台后的首个提交日仍然在途。
+	profile.trade_speed_cost_per_day = 1
 	if fixed_cadence:
 		# A/B controls the machine-timing cadence input as well as the seed.
 		profile.economy_cadence_force_market_days = 1
 		profile.economy_cadence_force_plan_days = 5
 		profile.economy_cadence_force_investment_days = 10
-	var country_ok := false
-	if water_capability:
-		country_ok = CountryHelper.configure_all_technologies(ext, catalog, cells, 77331, water)
-	else:
-		var starting := PackedStringArray()
-		for id in catalog.technology_ids:
-			if id not in ["tech.river_transport", "tech.celestial_navigation",
-				"tech.oceanic_navigation", "tech.oceanic_ship_design"]:
-				starting.append(id)
-		country_ok = bool(ext.configure_country(catalog, {"country_runtime_mode": "ACTIVE",
-			"starting_technology_ids": starting}, cells, 77331).get("ok", false))
-		country_ok = country_ok and bool(ext.bootstrap_country({}, water).get("ok", false))
-	if not country_ok:
+	var excluded := PackedStringArray()
+	if not water_capability:
+		# 与经济目录绑定的河运、浅海、远海和深海能力一致。
+		excluded = PackedStringArray(["tech.river_transport", "tech.military.coastal_transport",
+			"tech.celestial_navigation", "tech.oceanic_ship_design"])
+	if not CountryHelper.configure_all_technologies(ext, catalog, cells, 77331, water, excluded):
 		return {"ok": false, "reason": "country"}
 	var configured: Dictionary = ext.configure_economy(catalog, profile, cells, 77331)
 	if not bool(configured.get("ok", false)):

@@ -277,7 +277,7 @@ struct TerrainSampler {
 // pixel-exact ocean/lake water, river flow, local terrain slope, and highland elevation.
 void select_settlement_core(double home_x, double home_y, double inradius,
         double hex_limit, double river_threshold, uint8_t coast_mask,
-        uint8_t neighbor_mask, uint8_t slope_u8, int era, int tier,
+        uint8_t neighbor_mask, uint8_t slope_u8,
         uint32_t search_seed, const TerrainSampler &terrain,
         double &core_x, double &core_y) {
     const double centre_clearance = river_threshold * 0.78;
@@ -350,7 +350,9 @@ void select_settlement_core(double home_x, double home_y, double inradius,
     if (nb_len > 1.0e-4) { nb_vx /= nb_len; nb_vy /= nb_len; }
 
     const double home_h = terrain.sample_height(home_x, home_y);
-    const bool highland_citadel = terrain.has_height && era >= 2 && era <= 6 && tier >= 3;
+    // The site predates the walls. Keep the same high-ground preference when
+    // population or architectural era changes.
+    const bool highland_citadel = terrain.has_height && steep_near;
     const double phase = double(search_seed & 0xffffU) / 65536.0 * kTau;
     const double cell_slope_pen = double(slope_u8) / 255.0;
 

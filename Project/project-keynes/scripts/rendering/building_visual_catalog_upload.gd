@@ -16,6 +16,7 @@ static func configure_catalog(layer: BuildingVisualLayer, catalog: Dictionary) -
 	layer._type_to_family.resize(ids.size())
 	layer._type_to_scale.resize(ids.size())
 	layer._type_to_grade.resize(ids.size())
+	layer._type_produces_grain.resize(ids.size())
 	var unresolved := PackedStringArray()
 	if kinds.size() != ids.size() or sectors.size() != ids.size() \
 			or offsets.size() != ids.size() + 1 or offsets.is_empty() \
@@ -81,6 +82,7 @@ static func configure_catalog(layer: BuildingVisualLayer, catalog: Dictionary) -
 		sources[source] = int(sources.get(source, 0)) + 1
 		family_counts[family] += 1
 		layer._type_to_family[i] = family
+		layer._type_produces_grain[i] = int(outputs.has("grain"))
 		layer._type_to_archetype[i] = table.archetype_of(family)
 		var slots := int(owner_slots[i]) if i < owner_slots.size() else 1
 		if employee_offsets.size() == ids.size() + 1:

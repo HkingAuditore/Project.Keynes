@@ -33,6 +33,9 @@ public:
     void set_params(const godot::Dictionary &params);
     void reset_history(float world_time);
     godot::PackedByteArray step(float real_dt, float advect_dt, float world_time);
+    // Surface motion uses its own instance of the same periodic advection grid.
+    bool update_surface_wind(const godot::Dictionary &inputs);
+    godot::PackedByteArray step_surface_wind(float dt, float time);
     int get_width() const { return _width; }
     int get_height() const { return _height; }
 
@@ -43,6 +46,8 @@ private:
     float sample_lut_noise(float u, float v) const;
     float eval_source_mass(int x, int y, float morph_t) const;
     float sample_mass_catmull_rom(float sx, float sy) const;
+    float sample_field_catmull_rom(const std::vector<float> &field, float sx, float sy) const;
+    float sample_field_bilinear(const std::vector<float> &field, float sx, float sy) const;
     void build_noise_lut();
     void seed_cloud_mass(float world_time);
 
@@ -86,6 +91,23 @@ private:
     std::vector<float> _cloud_mass_next;
     std::vector<float> _noise_lut;
     godot::PackedByteArray _output_bytes;
+    godot::PackedByteArray _surface_frames;
+    std::vector<float> _surface_gust;
+    std::vector<float> _surface_gust_next;
+    std::vector<float> _surface_target_wind_x;
+    std::vector<float> _surface_target_wind_y;
+    std::vector<float> _surface_smooth_wind_x;
+    std::vector<float> _surface_smooth_wind_y;
+    std::vector<float> _surface_target_coverage;
+    std::vector<float> _surface_smooth_coverage;
+    std::vector<float> _surface_height;
+    std::vector<float> _surface_cell_wind_x;
+    std::vector<float> _surface_cell_wind_y;
+    std::vector<float> _surface_cell_height;
+    std::vector<float> _surface_cell_shelter;
+    std::vector<float> _rotor_x;
+    std::vector<float> _rotor_y;
+    bool _seed_surface = true;
 };
 
 } // namespace pk

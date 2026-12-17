@@ -72,3 +72,13 @@ static func _push_cloud_shadow_material_inputs(host) -> void:
 		host.cloud_shadow_debug_mode)
 	if is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.sync_shared_textures_from_terrain_material(host._shader_mat)
+	if is_instance_valid(host._grass_compute_layer):
+		var cs_has_source: bool = host._cloud_shadow_field.has_weather_source()
+		var cs_tex: Texture2D = host._cloud_shadow_field.get_field_texture() if cs_has_source else null
+		var cs_direct: bool = host._cloud_shadow_field.is_direct_mode() and host._graphics_details.cloud_shadow_enabled()
+		host._grass_compute_layer.set_cloud_shadow_field(
+			cs_tex,
+			cs_direct and cs_has_source,
+			host._cloud_shadow_field.get_wrap_origin_uv(),
+			host._cloud_shadow_field.get_wrap_period_uv(),
+			host._cloud_shadow_field.get_strength())

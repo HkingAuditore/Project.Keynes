@@ -339,6 +339,7 @@ static func _push_cloud_shadow_uniforms_to(host, material: ShaderMaterial) -> vo
 
 static func _rebuild_or_defer(host) -> void:
 
+	host.Lifecycle.refresh_camera_lod(host)
 	if host._state.defer_initial_rebuild and host._state.chunked_multimesh_enabled:
 		host.clear()
 		host._state.last_rebuild_reason = "cache_invalidated_until_prefetch"
@@ -424,6 +425,8 @@ static func _shader_quality_define_prefix(host, force_far_only: bool = false) ->
 	# 但档位来自推送值、form 档在非 web 上恒为空串（也逐字节同改动前）。
 	if not OS.has_feature("mobile"):
 		var desktop_prefix = "#define MAP_VISUAL_TILED\n" if tiled else ""
+		if ShaderVariants.surface_wind_compile_disabled():
+			desktop_prefix += ShaderVariants.PK_SURFACE_WIND_OFF_DEFINE
 		if host._cloud_shadow_direct:
 			desktop_prefix += "#define PK_CLOUD_SHADOW_DIRECT\n"
 		return desktop_prefix

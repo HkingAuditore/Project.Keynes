@@ -699,7 +699,7 @@ network.visual_edges = (network.visual_edges ?? []).map((edge) => ({
 const SEMANTIC_ERA_OVERRIDES = {
   agrarian: [
     "tech.application.early_clay_pit", "tech.application.pastoral_camp",
-    "tech.application.surface_silver_working", "tech.application.small_game_trapline",
+    "tech.application.surface_silver_working",
     "tech.horse_domestication", "tech.application.maize_garden",
     "tech.application.swidden_maize_plot", "tech.application.floodplain_maize_plot",
     "tech.application.floodplain_wheat_plot", "tech.application.wetland_rice_garden",

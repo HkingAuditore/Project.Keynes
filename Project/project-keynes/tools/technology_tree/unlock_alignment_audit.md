@@ -1,6 +1,6 @@
 # 解锁对齐审计（解锁即可建）
 
-error 8 | warning 24 | 建筑 191 | 货物 99 | 科技 467
+error 8 | warning 23 | 建筑 192 | 货物 98 | 科技 465
 
 ## errors
 - cartridge_works(常规弹药厂) 解锁[exploration] 投入门: industrial_chemicals 候选[industrial_chemicals] 需[steam]
@@ -28,7 +28,6 @@ error 8 | warning 24 | 建筑 191 | 货物 99 | 科技 467
 - potato_collector(垄作马铃薯田) 解锁[agrarian] 投入门: tools 候选[copper_tools,tools] 需[agrarian]
 - railway_equipment_plant(铁路设备厂) 解锁[steam] 投入门: industrial_machinery 候选[industrial_machinery] 需[steam]
 - salt_collector(盐场) 解锁[stone] 投入门: tools 候选[chipped_stone_tools,copper_tools,tools] 需[stone]
-- small_game_trapline(小型陷阱线) 解锁[stone] 投入门: tools 候选[chipped_stone_tools,copper_tools,tools] 需[stone]
 - stone_age_hunting_camp(狩猎营地) 解锁[stone] 投入门: tools 候选[chipped_stone_tools,copper_tools,tools] 需[stone]
 - wild_cotton_stand(野生棉丛) 解锁[stone] 投入门: tools 候选[chipped_stone_tools,copper_tools,tools] 需[stone]
 - wild_medicinal_herb_patch(野生药草采集地) 解锁[stone] 投入门: tools 候选[chipped_stone_tools,copper_tools,tools] 需[stone]

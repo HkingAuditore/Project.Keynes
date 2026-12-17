@@ -1298,7 +1298,7 @@ func _print_watched_cells(day: int, economy, cells: PackedInt32Array) -> bool:
 	var watch_goods := ["gathered_plants", "game_meat", "wheat_grain", "prepared_staples",
 		"chipped_stone_tools", "flint", "logs", "clothing", "raw_hide", "fur", "bast_fiber"]
 	var watch_types := ["gathering_ground", "wild_wheat_stand", "stone_age_hunting_camp",
-		"small_game_trapline", "knapping_workshop", "flint_quarry", "communal_hearth",
+		"knapping_workshop", "flint_quarry", "communal_hearth",
 		"timber_collector"]
 	for cell in cells:
 		var s: Dictionary = economy.population_cell_summary(cell)

@@ -68,6 +68,9 @@ func _init() -> void:
 	if not _test_static_relief_payload(first):
 		quit(1)
 		return
+	if not _test_valley_occlusion(ext):
+		quit(1)
+		return
 	if not _test_procedural_detail(ext):
 		quit(1)
 		return
@@ -91,6 +94,9 @@ func _init() -> void:
 	if not _test_canal_height_alpha_and_partial_payload(ext):
 		quit(1)
 		return
+	if not _test_river_surface():
+		quit(1)
+		return
 	if ext.has_method("run_resample_visual_horizon_layer_pass"):
 		if not _test_horizon_resample(ext):
 			quit(1)
@@ -99,6 +105,97 @@ func _init() -> void:
 		print("visual_tile_native_bake_test: horizon resample SKIP (stale DLL)")
 	print("visual_tile_native_bake_test: PASS %s" % JSON.stringify(hashes))
 	quit(0)
+
+
+# 平地上向东的河流转弯后入湖。比较同一片区域的单图/瓦片相位，
+# 同时对照无河版本的每个岸线样本，防止滤波把河弯读作海岸。
+func _test_river_surface() -> bool:
+	var ext := DCWorldExt.new()
+	var knobs := _make_knobs(6, 4)
+	knobs.merge({"width": 180, "height": 90, "size_x": 90.0, "size_y": 45.0,
+		"wrap_period_x": sqrt(3.0) * 60.0, "sdf_max_dist_px": 0.65,
+		"river_stroke_hex_factor": 0.055}, true)
+	knobs.cell_terrain[17] = 18
+	knobs.cell_elevation[17] = 0.55
+	var reference: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+	var topo := {"width": 6, "height": 4, "terrain_arr": knobs.cell_terrain,
+		"elevation_arr": knobs.cell_elevation, "q_arr": PackedInt32Array(),
+		"r_arr": PackedInt32Array(), "has_river_arr": PackedByteArray(),
+		"river_flow_arr": PackedFloat32Array(), "river_downstream_arr": PackedInt32Array()}
+	var route := [6, 7, 8, 9, 16, 17]
+	for i in 24:
+		var row := floori(i / 6.0)
+		topo.q_arr.append(i % 6 - floori(row / 2.0))
+		topo.r_arr.append(row)
+		var step := route.find(i)
+		var active := step >= 0 and step < route.size() - 1
+		topo.has_river_arr.append(int(active))
+		topo.river_flow_arr.append(0.94 if active else 0.0)
+		topo.river_downstream_arr.append(route[step + 1] if active else -1)
+	if not ext.restuff_generation_river_cache(topo).ok:
+		push_error("visual_tile_native_bake_test: river fixture rejected")
+		return false
+	var tiled: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+	var refresh := knobs.duplicate()
+	refresh.canal_refresh_only = true
+	var geometry: Dictionary = ext.run_bake_visual_tile_layer_pass(refresh)
+	if tiled.fallback or geometry.fallback or geometry.height != tiled.height:
+		push_error("visual_tile_native_bake_test: river styling changed height, flow or canal geometry")
+		return false
+	knobs.legacy_surface_only = true
+	var single: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+	if reference.fallback or single.fallback or tiled.edge_distance != single.edge_distance:
+		push_error("visual_tile_native_bake_test: single/tiled river fields differ")
+		return false
+	var edges: PackedByteArray = tiled.edge_distance
+	var original: PackedByteArray = reference.edge_distance
+	# 同一段在相邻经度副本、半幅裁剪后仍使用整条河的起始里程。
+	knobs.origin_x = knobs.wrap_period_x + 24.0
+	knobs.size_x = 20.0
+	knobs.width = 40
+	var cropped: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+	if cropped.fallback:
+		push_error("visual_tile_native_bake_test: wrapped river crop failed")
+		return false
+	var crop: PackedByteArray = cropped.edge_distance
+	var inward := 0
+	var outward := 0
+	var lake := 0
+	var downstream := 0.0
+	for y in 90:
+		var previous := Vector2.ZERO
+		for x in 180:
+			var pos := (y * 180 + x) * 4 + 2
+			var profile := Vector2(edges[pos], edges[pos + 1])
+			if x >= 48 and x < 88 and tiled.height[pos] >= 128:
+				var other := (y * 40 + x - 48) * 4 + 2
+				if profile.y <= profile.x or profile.distance_to(Vector2(crop[other], crop[other + 1])) > 1.5:
+					push_error("visual_tile_native_bake_test: missing or discontinuous river phase at %d,%d" % [x, y])
+					return false
+			if profile.y <= profile.x:
+				if original[pos] != edges[pos] or original[pos + 1] != edges[pos + 1]:
+					push_error("visual_tile_native_bake_test: changed water/lake fractions")
+					return false
+				lake += int(profile.y > 0)
+				previous = Vector2.ZERO
+				continue
+			for oy in range(-1, 2):
+				for ox in range(-1, 2):
+					var nb := (clampi(y + oy, 0, 89) * 180 + clampi(x + ox, 0, 179)) * 4 + 2
+					if original[nb] != 0 or original[nb + 1] != 0:
+						push_error("visual_tile_native_bake_test: river overlaps bilinear shore footprint")
+						return false
+			var phase := profile - Vector2(64.0, 191.0)
+			inward += int(phase.length() > 37.0)
+			outward += int(phase.length() < 25.0)
+			if x > 40 and x < 100:
+				downstream += previous.cross(phase.normalized())
+			previous = phase.normalized()
+	if lake == 0 or inward == 0 or outward == 0 or downstream <= 0.0:
+		push_error("visual_tile_native_bake_test: lake=%d inner=%d outer=%d downstream=%.3f"
+			% [lake, inward, outward, downstream])
+		return false
+	return true
 
 
 # 分地形细节坡度 / 海岸邻域 / 水面软权重：全陆地的倾斜平原应有非零细节坡度，
@@ -118,6 +215,30 @@ func _test_static_relief_payload(result: Dictionary) -> bool:
 				or water[i * 4 + 2] != 0 or water[i * 4 + 3] != 0:
 			push_error("visual_tile_native_bake_test: land-only tile reports water neighbours")
 			return false
+	return true
+
+
+# Same height, slope and biome at the centre. Only the two flanks differ.
+func _test_valley_occlusion(ext: Object) -> bool:
+	var knobs := _make_knobs()
+	knobs.merge({"width": 40, "height": 30, "wrap_period_x": 0.0,
+		"baseline_origin_x": 0.0, "baseline_origin_y": 0.0,
+		"baseline_size_x": 40.0, "baseline_size_y": 30.0}, true)
+	var levels := PackedInt32Array()
+	for form in [-1.0, 0.0, 1.0]:
+		var heights: PackedFloat32Array = knobs.baseline_height_buffer
+		for i in heights.size():
+			var dx := absf((float(i % 32) + 0.5) / 32.0 - 0.5)
+			heights[i] = 0.82 + form * 0.12 * smoothstep(0.04, 0.23, dx)
+		knobs.baseline_height_buffer = heights
+		var baked: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+		if baked.fallback:
+			push_error("visual_tile_native_bake_test: valley fixture failed")
+			return false
+		levels.append(baked.edge_distance[(15 * 40 + 20) * 4 + 1])
+	if levels[2] <= maxi(levels[0], levels[1]) + 32:
+		push_error("visual_tile_native_bake_test: valley needs more occlusion than ridge and plain %s" % [levels])
+		return false
 	return true
 
 

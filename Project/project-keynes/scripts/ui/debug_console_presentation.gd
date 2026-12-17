@@ -24,6 +24,13 @@ static func _build_player_gm_ui(host) -> void:
 	title.add_theme_font_size_override("font_size", UITokens.FONT_TITLE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
+	var grass_header_btn = UIControlParts.button()
+	grass_header_btn.name = "GMHeaderGrassTunerButton"
+	grass_header_btn.tooltip_text = "打开或关闭草地实时调参浮窗 (Compute / Shell A/B)"
+	grass_header_btn.custom_minimum_size = Vector2(0.0, 32.0)
+	IconButton.apply_with_text(grass_header_btn, &"summary.overview", "草地调试", 14)
+	grass_header_btn.pressed.connect(host._on_gm_grass_tuner_pressed)
+	header.add_child(grass_header_btn)
 	var log_dir_button = UIControlParts.button()
 	log_dir_button.name = "GMHeaderOpenLogDirButton"
 	log_dir_button.tooltip_text = "打开日志输出文件夹（%s）" % host._resolve_log_output_dir()
@@ -137,6 +144,13 @@ static func _rebuild_gm_toggle_controls(host, toggles: Array) -> void:
 	host._gm_tod_sun_pad.sun_preview_requested.connect(host._on_gm_tod_sun_preview_requested)
 	host._gm_toggle_container.add_child(host._gm_tod_sun_pad)
 	host._sync_gm_tod_sun_pad()
+	var grass_tuner_btn = UIControlParts.button()
+	grass_tuner_btn.text = "草地实时调试 (Compute / Shell A/B)"
+	grass_tuner_btn.tooltip_text = "打开或关闭草地实时调参浮窗，支持在 关闭 / Compute 草 / Shell 壳层草 之间热切换"
+	grass_tuner_btn.custom_minimum_size = Vector2(0.0, 34.0)
+	grass_tuner_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grass_tuner_btn.pressed.connect(host._on_gm_grass_tuner_pressed)
+	host._gm_toggle_container.add_child(grass_tuner_btn)
 	var last_group = ""
 	for raw in toggles:
 		var spec: Dictionary = raw

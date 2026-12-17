@@ -11,6 +11,7 @@
 const vec3 RS_RIGHT = vec3(0.7071068, -0.7071068, 0.0);
 const vec3 RS_DOWN = vec3(0.5, 0.5, -0.7071068);
 const vec3 RS_VIEW = vec3(0.5, 0.5, 0.7071068);
+const vec3 RS_SCREEN_UP_GROUND = vec3(-0.7071068, -0.7071068, 0.0);
 
 struct RsRay {
 	vec3 o;
@@ -31,6 +32,21 @@ RsRay rs3_ray(vec2 p, float seed) {
 	ray.o = rs3_yaw(RS_RIGHT * sp.x + RS_DOWN * (sp.y - 0.24) + RS_VIEW * 2.5, -ray.yaw);
 	ray.d = rs3_yaw(-RS_VIEW, -ray.yaw);
 	return ray;
+}
+
+// Convert the resource quad's directional wind into the solid form's ground
+// plane. Root geometry stays fixed; callers apply this only to elevated tips.
+vec3 rs3_plant_wind_offset(vec2 plant_dir, float pressure, float phase, float activity,
+		float phase_offset, float amplitude, float yaw) {
+	float lean = 0.55 + 0.45 * sin(phase + phase_offset);
+	float gust = 0.68 + 0.32 * sin(phase * 1.71 + phase_offset * 0.57 + 1.2);
+	vec2 across = vec2(-plant_dir.y, plant_dir.x);
+	float flutter = sin(phase * 1.37 + phase_offset * 1.9) * 0.12;
+	vec2 bend = (plant_dir * lean * gust + across * flutter)
+		* pressure * activity * amplitude;
+	vec3 screen_right = rs3_yaw(RS_RIGHT, -yaw);
+	vec3 screen_up = rs3_yaw(RS_SCREEN_UP_GROUND, -yaw);
+	return screen_right * bend.x + screen_up * (bend.y * 1.41421356);
 }
 
 void rs3_shape_smooth(inout RSurf s, RsRay ray, vec3 center, vec3 radii,
@@ -327,7 +343,8 @@ RSurf rs3_animal(vec2 p, int form, float seed, float motion, float px) {
 	return s;
 }
 
-RSurf rs3_plants(vec2 p, int form, int sub_style, float seed, float motion, float px) {
+RSurf rs3_plants(vec2 p, int form, int sub_style, float seed, float motion, float px,
+		vec2 plant_wind_dir, float plant_pressure, float plant_phase, float plant_activity) {
 	RSurf s = rs_empty();
 	RsRay ray = rs3_ray(p, seed);
 	bool detailed = visual_quality > 0 && v_rank.y >= detailed_pixels;
@@ -335,23 +352,29 @@ RSurf rs3_plants(vec2 p, int form, int sub_style, float seed, float motion, floa
 	if (!detailed) {
 		vec3 base_col = form == 0 ? vec3(0.90, 0.72, 0.24) : (form == 2 ? vec3(0.68, 0.78, 0.28) : vec3(0.28, 0.52, 0.22));
 		rs3_oval(s, ray, vec3(0.0, 0.0, 0.26), vec3(0.42, 0.38, 0.28), base_col, 2, seed);
+		vec3 far_bend = rs3_plant_wind_offset(plant_wind_dir, plant_pressure,
+			plant_phase, plant_activity, seed * 17.0, 0.065, ray.yaw);
 		if (form == 4 || form == 15) {
-			rs3_oval(s, ray, vec3(0.14, 0.14, 0.42), vec3(0.24, 0.22, 0.18), vec3(0.98, 0.96, 0.90), 8, seed);
+			rs3_oval(s, ray, vec3(0.14, 0.14, 0.42) + far_bend,
+				vec3(0.24, 0.22, 0.18), vec3(0.98, 0.96, 0.90), 8, seed);
 		} else if (form == 5) {
-			rs3_oval(s, ray, vec3(0.14, 0.14, 0.42), vec3(0.24, 0.22, 0.16), v_style.rgb, 0, seed);
+			rs3_oval(s, ray, vec3(0.14, 0.14, 0.42) + far_bend,
+				vec3(0.24, 0.22, 0.16), v_style.rgb, 0, seed);
 		}
 		return s;
 	}
 
 	// Special dedicated composition for Silkworm (form 15): Lush mulberry leaf bed + 3 HUGE luminous silk cocoons!
 	if (form == 15) {
+		vec3 cocoon_bend = rs3_plant_wind_offset(plant_wind_dir, plant_pressure,
+			plant_phase, plant_activity, seed * 17.0, 0.090, ray.yaw);
 		rs3_oval_smooth(s, ray, vec3(-0.10, -0.10, 0.18), vec3(0.44, 0.40, 0.20), vec3(0.22, 0.52, 0.20), 2, 0.05);
 		rs3_oval_smooth(s, ray, vec3(0.16, -0.08, 0.16), vec3(0.34, 0.30, 0.18), vec3(0.28, 0.60, 0.24), 2, 0.05);
 		rs3_oval_smooth(s, ray, vec3(-0.08, 0.16, 0.16), vec3(0.34, 0.30, 0.18), vec3(0.25, 0.56, 0.22), 2, 0.05);
 		// 3 prominent satin-white & imperial-gold oval silk cocoons on top
-		rs3_shape_smooth(s, ray, vec3(-0.02, 0.02, 0.38), vec3(0.26, 0.18, 0.19), normalize(vec3(0.8, 0.6, 0.0)), normalize(vec3(-0.6, 0.8, 0.0)), vec3(0.0, 0.0, 1.0), vec3(0.99, 0.98, 0.92), 8, 0.01);
-		rs3_shape_smooth(s, ray, vec3(0.24, 0.08, 0.32), vec3(0.23, 0.16, 0.17), normalize(vec3(0.6, -0.8, 0.0)), normalize(vec3(0.8, 0.6, 0.0)), vec3(0.0, 0.0, 1.0), vec3(0.98, 0.86, 0.40), 4, 0.01);
-		rs3_shape_smooth(s, ray, vec3(0.06, 0.26, 0.30), vec3(0.22, 0.15, 0.16), normalize(vec3(0.9, 0.4, 0.0)), normalize(vec3(-0.4, 0.9, 0.0)), vec3(0.0, 0.0, 1.0), vec3(0.99, 0.97, 0.90), 8, 0.01);
+		rs3_shape_smooth(s, ray, vec3(-0.02, 0.02, 0.38) + cocoon_bend, vec3(0.26, 0.18, 0.19), normalize(vec3(0.8, 0.6, 0.0)), normalize(vec3(-0.6, 0.8, 0.0)), vec3(0.0, 0.0, 1.0), vec3(0.99, 0.98, 0.92), 8, 0.01);
+		rs3_shape_smooth(s, ray, vec3(0.24, 0.08, 0.32) + cocoon_bend, vec3(0.23, 0.16, 0.17), normalize(vec3(0.6, -0.8, 0.0)), normalize(vec3(0.8, 0.6, 0.0)), vec3(0.0, 0.0, 1.0), vec3(0.98, 0.86, 0.40), 4, 0.01);
+		rs3_shape_smooth(s, ray, vec3(0.06, 0.26, 0.30) + cocoon_bend, vec3(0.22, 0.15, 0.16), normalize(vec3(0.9, 0.4, 0.0)), normalize(vec3(-0.4, 0.9, 0.0)), vec3(0.0, 0.0, 1.0), vec3(0.99, 0.97, 0.90), 8, 0.01);
 		if (s.d < px * 1.5) { rs3_apply_organic_material(s, seed); }
 		s.rim = 0.28;
 		s.floor_col = vec3(0.14, 0.18, 0.11);
@@ -372,30 +395,34 @@ RSurf rs3_plants(vec2 p, int form, int sub_style, float seed, float motion, floa
 		float a = fi * 2.39996 + seed * 6.28318;
 		float ring_r = i == 0 ? 0.0 : (0.18 + 0.036 * fi);
 		vec2 center = vec2(cos(a), sin(a)) * ring_r;
-		float sway = sin(motion * 0.65 + fi * 0.9) * 0.032 * wind_strength;
+		float wind_amp = form == 7 ? 0.105 : 0.072;
+		vec3 stem_bend = rs3_plant_wind_offset(plant_wind_dir, plant_pressure,
+			plant_phase, plant_activity, seed * 21.0 + fi * 1.7, wind_amp, ray.yaw);
 
 		// Cereals, Rice & Wetland Reeds (form 0 = wheat, 2 = rice, 7 = reed)
 		if (form == 0 || form == 2 || form == 7) {
 			float height = (form == 7 ? 0.68 : 0.56) + rv_hash(fi + seed * 31.0) * 0.18;
 			// Fan outward from a tight sheaf base so stalks never look like separated fence posts!
 			vec3 root = vec3(center * 0.36, 0.04);
-			vec3 tip = vec3(center * 1.05 + vec2(sway, 0.0), height);
+			vec3 tip = vec3(center * 1.05, height) + stem_bend;
 			vec3 stem_col = form == 0 ? vec3(0.84, 0.68, 0.26) : (form == 2 ? vec3(0.48, 0.74, 0.26) : vec3(0.46, 0.62, 0.34));
 			rs3_bone_smooth(s, ray, root, tip, vec2(0.038), stem_col, 2, 0.02);
-			rs3_bone_smooth(s, ray, root + vec3(0.0, 0.0, 0.12), root + vec3(cos(a) * 0.34, sin(a) * 0.34, 0.42), vec2(0.072, 0.028), stem_col * 0.94, 2, 0.02);
+			vec3 leaf_tip = root + vec3(cos(a) * 0.34, sin(a) * 0.34, 0.42)
+				+ stem_bend * 0.55;
+			rs3_bone_smooth(s, ray, root + vec3(0.0, 0.0, 0.12), leaf_tip, vec2(0.072, 0.028), stem_col * 0.94, 2, 0.02);
 
 			if (form == 0) {
-				vec3 ear_top = tip + vec3(0.06 + sway, 0.02, 0.28);
+				vec3 ear_top = tip + vec3(0.06, 0.02, 0.28) + stem_bend * 0.35;
 				rs3_spike(s, ray, tip - vec3(0.0, 0.0, 0.08), ear_top, vec3(0.98, 0.80, 0.22));
-				rs3_bone(s, ray, ear_top, ear_top + vec3(0.06, 0.02, 0.14), vec2(0.016), vec3(1.0, 0.92, 0.52));
+				rs3_bone(s, ray, ear_top, ear_top + vec3(0.06, 0.02, 0.14) + stem_bend * 0.15, vec2(0.016), vec3(1.0, 0.92, 0.52));
 			} else if (form == 2) {
-				vec3 arch = tip + vec3(0.18, (fi - 3.0) * 0.03, -0.04);
-				vec3 droop = arch + vec3(0.14, 0.02, -0.22);
+				vec3 arch = tip + vec3(0.18, (fi - 3.0) * 0.03, -0.04) + stem_bend * 0.35;
+				vec3 droop = arch + vec3(0.14, 0.02, -0.22) + stem_bend * 0.25;
 				vec3 rice_gold = vec3(0.92, 0.84, 0.28);
 				rs3_bone_smooth(s, ray, tip, arch, vec2(0.052, 0.042), rice_gold, 4, 0.02);
 				rs3_bone_smooth(s, ray, arch, droop, vec2(0.056, 0.044), rice_gold * 1.06, 4, 0.02);
 			} else {
-				vec3 plume_top = tip + vec3(0.10 + sway * 1.4, 0.02, 0.28);
+				vec3 plume_top = tip + vec3(0.10, 0.02, 0.28) + stem_bend * 0.45;
 				rs3_oval_smooth(s, ray, (tip + plume_top) * 0.5, vec3(0.125, 0.105, 0.20), vec3(0.95, 0.92, 0.82), 8, 0.03);
 			}
 		}
@@ -403,20 +430,21 @@ RSurf rs3_plants(vec2 p, int form, int sub_style, float seed, float motion, floa
 		else if (form == 1) {
 			float height = 0.84 + rv_hash(fi + seed * 31.0) * 0.16;
 			vec3 root = vec3(center, 0.02);
-			vec3 tip = vec3(center + vec2(sway, 0.0), height);
+			vec3 tip = vec3(center, height) + stem_bend;
 			vec3 stalk_green = vec3(0.28, 0.58, 0.20);
 			rs3_bone(s, ray, root, tip + vec3(0.0, 0.0, 0.10), vec2(0.038), stalk_green);
 			for (int leaf = 0; leaf < 4; leaf++) {
 				float fa = float(leaf) * 2.1 + a;
 				vec3 joint = root + vec3(0.0, 0.0, 0.20 + float(leaf) * 0.15);
-				vec3 edge = joint + vec3(cos(fa) * 0.44, sin(fa) * 0.44, 0.08);
+				vec3 edge = joint + vec3(cos(fa) * 0.44, sin(fa) * 0.44, 0.08)
+					+ stem_bend * (0.38 + float(leaf) * 0.10);
 				rs3_bone(s, ray, joint, edge, vec2(0.085, 0.028), stalk_green * (0.95 + float(leaf) * 0.06));
 			}
 			vec3 cob_base = tip - vec3(-0.06, -0.06, 0.36);
-			vec3 cob_tip = cob_base + vec3(0.16, 0.12, 0.28);
+			vec3 cob_tip = cob_base + vec3(0.16, 0.12, 0.28) + stem_bend * 0.25;
 			rs3_bone_smooth(s, ray, cob_base, cob_tip, vec2(0.092, 0.078), vec3(1.0, 0.84, 0.14), 4, 0.015);
 			vec3 tassel_col = vec3(0.92, 0.80, 0.36);
-			rs3_bone(s, ray, tip + vec3(0.0, 0.0, 0.06), tip + vec3(0.10, 0.03, 0.22), vec2(0.022), tassel_col);
+			rs3_bone(s, ray, tip + vec3(0.0, 0.0, 0.06), tip + vec3(0.10, 0.03, 0.22) + stem_bend * 0.35, vec2(0.022), tassel_col);
 		}
 		// Potato & Bast Fiber (form 3)
 		else if (form == 3) {
@@ -431,7 +459,7 @@ RSurf rs3_plants(vec2 p, int form, int sub_style, float seed, float motion, floa
 			} else {
 				float h_stalk = 0.72 + rv_hash(fi + seed * 17.0) * 0.18;
 				vec3 root = vec3(center * 0.75 - vec2(0.12, 0.12), 0.02);
-				vec3 top = vec3(root.xy + vec2(sway, 0.0), h_stalk);
+				vec3 top = vec3(root.xy, h_stalk) + stem_bend;
 				rs3_bone(s, ray, root, top, vec2(0.034), vec3(0.30, 0.58, 0.22));
 				rs3_oval_smooth(s, ray, top, vec3(0.23, 0.21, 0.16), vec3(0.26, 0.52, 0.20), 2, 0.04);
 				if (i == 0) {
@@ -443,7 +471,7 @@ RSurf rs3_plants(vec2 p, int form, int sub_style, float seed, float motion, floa
 		else if (form == 4) {
 			vec3 crown = vec3(center * 0.88, 0.22);
 			rs3_oval_smooth(s, ray, crown, vec3(0.25, 0.23, 0.19), vec3(0.20, 0.44, 0.20), 2, 0.04);
-			vec3 front_spot = crown + vec3(0.13, 0.13, 0.18);
+			vec3 front_spot = crown + vec3(0.13, 0.13, 0.18) + stem_bend * 0.85;
 			rs3_blossom(s, ray, front_spot, vec3(0.19, 0.18, 0.16), 4.0, 0.22, vec3(1.0, 0.99, 0.96), vec3(0.88, 0.84, 0.72));
 		}
 		// Flowering / Aromatic / Dye / Medicinal Botanicals (form 5): Petaled blossoms & tapered berry spikes (never spheres!)
@@ -451,7 +479,7 @@ RSurf rs3_plants(vec2 p, int form, int sub_style, float seed, float motion, floa
 			vec3 crown = vec3(center * 0.88, 0.19);
 			vec3 foliage_col = sub_style == 0 ? vec3(0.26, 0.54, 0.28) : (sub_style == 1 ? vec3(0.18, 0.44, 0.18) : (sub_style == 2 ? vec3(0.22, 0.42, 0.32) : vec3(0.24, 0.50, 0.22)));
 			rs3_oval_smooth(s, ray, crown, vec3(0.24, 0.22, 0.16), foliage_col, 2, 0.035);
-			vec3 bloom_pos = crown + vec3(0.12, 0.12, 0.17);
+			vec3 bloom_pos = crown + vec3(0.12, 0.12, 0.17) + stem_bend * 0.90;
 			if (sub_style == 0) {
 				// Flax: 5-petaled sky-blue flower corolla with bright golden stamen core
 				rs3_blossom(s, ray, bloom_pos, vec3(0.19, 0.18, 0.10), 5.0, 0.28, vec3(0.30, 0.70, 1.0), vec3(1.0, 0.88, 0.22));

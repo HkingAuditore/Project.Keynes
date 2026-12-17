@@ -139,3 +139,25 @@ int effective_slot_era(int cell_era, int tier, int ring, bool is_poor,
     }
     return std::max(0, std::min(clamped_era, target));
 }
+
+// Construction age follows a fixed tier ladder rather than the current cell
+// aggregate. A house that existed at tier 4 keeps its original build era when
+// the city later reaches tier 7, while newly added lots inherit the new tier's
+// era. The current cell era still acts as an upper bound.
+int historical_slot_era(int cell_era, int cohort_tier, int ring, bool is_poor,
+        bool is_landmark, uint32_t slot_hash) {
+    constexpr int kCohortEra[8] = {0, 0, 1, 2, 4, 6, 8, 9};
+    const int clamped_tier = std::max(0, std::min(7, cohort_tier));
+    const int ceiling = kCohortEra[clamped_tier];
+    const int clamped_era = std::max(0, std::min(10, cell_era));
+    const uint32_t u = slot_hash & 0xffffU;
+    int target = ceiling;
+    if (is_poor && ceiling >= 2 && u < 0x9c00U) target = ceiling - 1;
+    else if (ring >= 5 && ceiling >= 4 && u < 0x7400U) target = ceiling - 1;
+    else if (ring == 0 && ceiling >= 7 && is_landmark && u < 0x8000U) {
+        target = 3 + int((slot_hash >> 16U) % 3U);
+    } else if (ring <= 1 && ceiling >= 5 && u < 0x3800U) {
+        target = std::max(2, ceiling - 2);
+    }
+    return std::min(clamped_era, std::max(0, target));
+}

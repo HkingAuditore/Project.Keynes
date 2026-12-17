@@ -106,6 +106,7 @@ uniform float gi_normal_floor = 0.85;
 #define PK_WORLD_LIGHTING_FIELD
 #endif
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
+#include "res://shaders/include/surface_wind.gdshaderinc"
 vec2 wrap_map_uv(vec2 uv) { return visual_static_wrap_uv(uv); }
 #include "res://shaders/include/terrain_horizon.gdshaderinc"
 #include "res://shaders/include/building_form.gdshaderinc"
@@ -463,7 +464,22 @@ void fragment() {
 			albedo = mix(albedo, vec3(0.07, 0.07, 0.075), hole);
 			snow_hold *= 1.0 - hole;
 			if (form == BF_COOLING) {
-				float steam = bf_fbm(P * 1.6 + vec2(TIME * 0.12, TIME * 0.05) + seed * 9.0);
+				vec2 steam_drift = vec2(TIME * 0.12, TIME * 0.05);
+				vec2 steam_curl = vec2(0.0);
+				if (pk_surface_wind_active()) {
+					vec2 steam_world = world_origin + map_uv * max(world_size, vec2(0.0001));
+					vec4 wind = pk_surface_wind(steam_world);
+					float activity = pk_surface_wind_activity(wind);
+					float pressure = clamp(mix(wind.z, wind.w, 0.25), 0.0, 1.0);
+					vec2 steam_wind_dir = wind.xy / max(length(wind.xy), 0.0001);
+					float phase = dot(steam_world, steam_wind_dir) * 0.14
+						- surface_wind_time * (0.62 + wind.z * 0.78);
+					steam_drift = -steam_wind_dir * surface_wind_time * activity
+						* (0.18 + 0.30 * pressure);
+					steam_curl = vec2(-steam_wind_dir.y, steam_wind_dir.x)
+						* sin(phase + seed * 11.0) * activity * (0.10 + 0.16 * pressure);
+				}
+				float steam = bf_fbm(P * 1.6 + steam_drift + steam_curl + seed * 9.0);
 				albedo = mix(albedo, vec3(0.84, 0.86, 0.88), hole * smoothstep(0.35, 0.75, steam) * 0.85);
 			}
 		}
@@ -603,7 +619,9 @@ void fragment() {
 	if (form == BF_WINDMILL) {
 		vec2 hub = s - v_lift * (hr + 0.08);
 		bool turbine = bf_is_turbine(mat);
-		float angle = seed * 6.2831853 + TIME * (turbine ? 1.1 : 0.35);
+		vec2 world_center = world_origin + v_map_uv * max(world_size, vec2(0.0001));
+		float angle = seed * 6.2831853
+			+ (pk_surface_wind_active() ? pk_wind_rotor(world_center) : TIME * (turbine ? 1.1 : 0.35));
 		float sail = bf_sails(hub, mat, v_half.y, angle, px);
 		vec3 sail_col = turbine ? vec3(0.82, 0.83, 0.84) : vec3(0.68, 0.63, 0.53);
 		vec3 lit_sail = shade_building(sail_col, vec3(0.0, 0.0, 1.0), hs, wl_bounce,

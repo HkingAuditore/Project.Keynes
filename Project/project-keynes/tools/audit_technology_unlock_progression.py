@@ -23,7 +23,6 @@ REVIEWED_RELATIONS = {
     ("tech.herd_management", "tech.meat_processing"): "specialization",
     ("tech.hide_scraping", "tech.fur_sewing"): "specialization",
     ("tech.horse_domestication", "tech.pastoral_networks"): "upgrade",
-    ("tech.hunting", "tech.animal_tracking"): "specialization",
     ("tech.industrial_chemistry", "tech.electrochemistry"): "specialization",
     ("tech.iron_smelting", "tech.blast_furnace"): "upgrade",
     ("tech.ridge_tuber_cultivation", "tech.highland_tuber_farming"): "specialization",

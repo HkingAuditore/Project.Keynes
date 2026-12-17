@@ -11,8 +11,9 @@
 - 自然资源只表达地形/生态容量或确实有地区分布与科技门槛差异的对象。牛、羊、猪、马不再是自然资源；`pasture` 表达畜牧容量。
 - 淡水不进入经济配方。河湖供水和公共事业以后单独设计，不作为面包、米食、饮料等物资的隐藏投入。
 - 鱼类保留粗粒度链条：`marine_fish -> fish`；淡水捕鱼由 `freshwater_fish` 湖泊/湖岸资源和淡水捕鱼营地表达。
-- 野生动物保留为早期生态资源：`wild_game -> game_meat/raw_hide/fur`，由 `stone_age_hunting_camp` 产出，农业时代后重要性下降。当前石器营地为 1 个猎人自营岗位，标称日产 `310/36` GOODS_SCALE 野味/生皮，并抽取 `163` 野生动物；食品产量按主食采集营地 `948` 与蛋白/主食需求比（约 `153/468`）对齐，野生动物抽取则对齐采集营地资源强度 `500/948`（`310 × 500 / 948`）。副产品生皮仍受本地衣着链约束。资源扣减使用独立资源单位，不能直接解释为商品重量转换率。
-- 同档蛋白建筑一并按该比例校准：`freshwater_fishing_camp` 日产 `310` 鱼并抽取 `52`；`marine_fish_collector`（2 岗）日产 `620`、抽取 `104`（与淡水同强度 `52/岗`）；`small_game_trapline` 相对狩猎营保留约 `17%` 产量升级与更低抽取强度（`364/20/7`，抽取 `96`）。
+- 野生动物保留为早期生态资源：`wild_game -> meat/raw_hide/fur`，由石器时代 `tech.hunting` 的 `stone_age_hunting_camp` 产出，标称日产肉/生皮/毛皮 `2250/650/550`、抽取野生动物 `250`；`tech.animal_tracking` 继续提供狩猎建筑族 `+14%` 产出。三座狩猎营地可覆盖一座 `hide_scraping_shelter` 的 `1722` 生皮需求；资源扣减使用独立资源单位，不能直接解释为商品重量转换率。
+- `communal_hearth` 的蛋白槽在 `meat`、`fish`、`livestock_products` 之间替代，并设为软投入：缺蛋白时仍可生产 `prepared_staples`；肉、鱼或畜牧产品与工具各提供最高 `+20%` 产量加成，两项合计封顶 `+40%`。
+- 同档蛋白建筑各自按资源与岗位设定标称值：`freshwater_fishing_camp` 日产 `1855` 鱼并抽取 `104`；`marine_fish_collector`（2 岗）日产 `7208` 鱼并抽取 `279`。具体数值以对应建筑 profile 为准。
 - 雇佣关系随时代复杂化：自营/家庭劳动 -> 学徒和行会 -> 地主/农奴/契约劳工 -> 工业工人/技师/工程师/经理。
 
 ### 食物劳动生产率基线
@@ -37,7 +38,7 @@
 | 时代 | 科技标签 | 新引入链条 | 深化旧链条 | 劳工关系 |
 |---|---|---|---|---|
 | 石器时代 | `tech.hunting`, `tech.gathering`, `tech.stone_knapping`, `tech.fire_control` | 采集植物、野生动物、海鱼、木材、石材、燧石、打制石器、公共火塘 | 家庭手织棚提供低效布料；狩猎营地同时产出肉、皮、毛皮 | 公共火塘/手工业由 artisan 经营；采集由 forager/hunter/fisher 自营 |
-| 青铜/早期农业 | `tech.pottery`, `tech.bronze_casting` | 旱作/水田/牧场容量，地域原粮、畜牧产品、陶器、铜锡青铜 | 原粮由统一厨房产 `prepared_staples`；面包房直接接受合理谷物候选；牧场产肉、皮、乳、毛 | 自耕农、牧民、工匠、学徒、早期地主/依附劳工 |
+| 青铜/早期农业 | `tech.pottery`, `tech.bronze_casting` | 旱作/水田/牧场容量，地域原粮、畜牧产品、陶器、铜锡青铜 | 原粮由统一厨房产 `prepared_staples`；面包房直接接受合理谷物候选；游牧营地提供畜牧产品与食用油 | 自耕农、牧民、工匠、学徒、早期地主/依附劳工 |
 | 古典时代 | `tech.writing`, `tech.masonry` | 早期铁矿、铁制工具、纸草、手稿、砖、石灰、玻璃、金银匠、酿造 | `tools` 从本时代起表示铁/钢等通用金属工具；石作直接产 `construction_components`，不再经过切石/精砌石 | 工匠作坊和少量雇佣帮工 |
 | 封建时代 | `tech.manuscript_culture`, `tech.guild_organization` | 轮作小农、行会织造、裁缝、鞋匠、华服、精美家具 | 亚麻、棉、羊毛直接织成 `cloth`，再分流 clothing、footwear、fine_clothing | 地主/农奴、地租代理、行会师傅、学徒、熟练工 |
 | 探索时代 | `tech.oceanic_navigation`, `tech.printing_press` | 棉花、橡胶、香料、药草、碎布造纸、印刷、蒸馏、远洋船 | 纸张在本时代可启动；盐、包装和纸不再依赖现代工厂 | 种植园契约劳工、运输工、城市雇工 |

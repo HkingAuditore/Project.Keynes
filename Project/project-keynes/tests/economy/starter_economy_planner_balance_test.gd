@@ -25,6 +25,7 @@ func _init() -> void:
 	_test_minimum_capacity_without_soft_inputs()
 	_test_multi_food_coverage_and_job_target()
 	_test_hard_input_closure()
+	_test_initial_input_buffer_does_not_waive_supply()
 	_test_soft_inputs_do_not_discount_extraction()
 	_test_opening_cash_preserves_food_bridge()
 	print("[starter-planner-balance] checks=%d failures=%d" % [_checks, _failures])
@@ -138,6 +139,18 @@ func _test_hard_input_closure() -> void:
 	_expect("global output efficiency does not multiply input consumption",
 		int(candidates[0].inputs.get("flint", 0)) == 100)
 	map = null
+
+
+func _test_initial_input_buffer_does_not_waive_supply() -> void:
+	var route := _route()
+	route["starter_clothing_good_id"] = "fur"
+	route["starter_input_buffer_good_id"] = "raw_hide"
+	var initial: Dictionary = Planner.StarterInputs._starter_initial_goods(route)
+	var buffered: Dictionary = Planner.StarterInputs._starter_buffered_goods(route)
+	_expect("raw_hide stays in the first-day opening stock",
+		initial.has("raw_hide"))
+	_expect("raw_hide stock is not treated as permanent upstream supply",
+		not buffered.has("raw_hide"))
 
 
 func _test_soft_inputs_do_not_discount_extraction() -> void:

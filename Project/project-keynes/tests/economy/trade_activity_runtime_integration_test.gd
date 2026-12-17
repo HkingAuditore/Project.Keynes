@@ -90,6 +90,9 @@ func _run() -> void:
 		"trade": ext.get_economy_report().get("trade_orders_dispatched", -1),
 		"cells": map.cell_count()})
 	expect("renderer registers the production trade lighting consumer", renderer._trade_visual_layer == activity)
+	expect("production settlements and caravans share the road network",
+		is_instance_valid(activity._roads) and activity._roads == renderer._road_network_layer
+		and activity._roads == renderer._building_visual_layer._road_network)
 	renderer.set_day_phase(0.36)
 	expect("day phase reaches both trade passes", is_equal_approx(float(activity._material.get_shader_parameter("day_phase")), 0.36)
 		and is_equal_approx(float(activity._shadow_material.get_shader_parameter("day_phase")), 0.36))

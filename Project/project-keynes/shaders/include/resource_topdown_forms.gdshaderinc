@@ -22,6 +22,18 @@ float rt_field_d(vec2 q) {
 	return rs_organic_patch_sdf(q * 0.62, 0.0) / 0.62;
 }
 
+// Directional tip displacement shared by all procedural plant silhouettes.
+// The caller keeps each plant root fixed and adds this offset only to its tips.
+vec2 rt_plant_wind_bend(vec2 plant_dir, float pressure, float phase, float activity,
+		float phase_offset, float amplitude) {
+	float lean = 0.55 + 0.45 * sin(phase + phase_offset);
+	float gust = 0.68 + 0.32 * sin(phase * 1.71 + phase_offset * 0.57 + 1.2);
+	vec2 across = vec2(-plant_dir.y, plant_dir.x);
+	float flutter = sin(phase * 1.37 + phase_offset * 1.9) * 0.12;
+	return (plant_dir * lean * gust + across * flutter)
+		* pressure * activity * amplitude;
+}
+
 // Rotated, bevel-shaded box (crystals, coal lumps, galena cubes, flint shards).
 void rt_box(inout RSurf s, vec2 p, vec2 c, float ang, vec2 half_size, vec3 col, float h, float px) {
 	vec2 q = rs_rot(ang) * (p - c);
@@ -59,9 +71,12 @@ void rt_boulder(inout RSurf s, vec2 p, vec2 c, vec2 r, vec3 col, float h, float 
 #ifndef PK_WEB_RESOURCE_MIN
 
 // Small irregular tufts; only the recognition badge retains the old field picture.
-RSurf rt_cereal(vec2 p, vec3 tint, float seed, float px, float motion, bool scenery) {
+RSurf rt_cereal(vec2 p, vec3 tint, float seed, float px, float motion, bool scenery,
+		vec2 plant_wind_dir, float plant_pressure, float plant_phase, float plant_activity) {
 	RSurf s = rs_empty();
-	vec2 q = rs_rot((seed - 0.5) * 1.6) * p;
+	float q_rot = (seed - 0.5) * 1.6;
+	vec2 q = rs_rot(q_rot) * p;
+	vec2 wind_q = rs_rot(q_rot) * plant_wind_dir;
 	if (scenery) {
 		for (int i = 0; i < 7; i++) {
 			float fi = float(i);
@@ -69,9 +84,12 @@ RSurf rt_cereal(vec2 p, vec3 tint, float seed, float px, float motion, bool scen
 				* 0.57 * sqrt((fi + 0.5) / 7.0) + rt_jit(fi, seed, 0.07);
 			for (int j = 0; j < 4; j++) {
 				float fj = float(j);
-				float phase = seed * 21.0 + fi * 2.1 + fj * 0.6;
-				float ang = fj * 1.65 + fi + sin(motion * 1.5 + phase) * 0.13;
-				vec2 e = c + vec2(cos(ang), sin(ang)) * (0.12 + rt_h(fi * 4.0 + fj, seed) * 0.12);
+				float ang = fj * 1.65 + fi;
+				float bend_phase = seed * 21.0 + fi * 2.1 + fj * 0.6;
+				vec2 bend = rt_plant_wind_bend(wind_q, plant_pressure, plant_phase,
+					plant_activity, bend_phase, 0.062);
+				vec2 e = c + vec2(cos(ang), sin(ang))
+					* (0.12 + rt_h(fi * 4.0 + fj, seed) * 0.12) + bend;
 				rs_stroke(s, q, c, e, 0.012, tint * 0.72, 0.10, px);
 				rs_part(s, q, e, vec2(0.025, 0.045), tint * (0.9 + 0.18 * rt_h(fi + fj, seed)), 0.18, px);
 			}
@@ -95,9 +113,13 @@ RSurf rt_cereal(vec2 p, vec3 tint, float seed, float px, float motion, bool scen
 }
 
 // Planted fields: maize(1) rice(2) potato/bast(3) cotton(4) flowers(5) mulberry+cocoons(15).
-RSurf rt_crops(vec2 p, int form, int sub, vec3 tint, float seed, float px, float motion, bool scenery) {
+RSurf rt_crops(vec2 p, int form, int sub, vec3 tint, float seed, float px, float motion,
+		bool scenery, vec2 plant_wind_dir, float plant_pressure, float plant_phase,
+		float plant_activity) {
 	RSurf s = rs_empty();
-	vec2 q = rs_rot((seed - 0.5) * 1.2) * p;
+	float q_rot = (seed - 0.5) * 1.2;
+	vec2 q = rs_rot(q_rot) * p;
+	vec2 wind_q = rs_rot(q_rot) * plant_wind_dir;
 	float d = rt_field_d(q) + (vf_vnoise(q * 6.0 + seed * 9.0) - 0.5) * 0.10;
 	s.d = d;
 	float inner = smoothstep(0.0, 0.10, -d);
@@ -129,10 +151,16 @@ RSurf rt_crops(vec2 p, int form, int sub, vec3 tint, float seed, float px, float
 	vec2 f = fract(g) - 0.5;
 	float hh = vf_hash12(id + seed * 13.0);
 	vec2 v = f - (vf_hash22(id + seed * 7.0) - 0.5) * 0.58;
-	v -= vec2(sin(motion * 1.4 + hh * 17.0), cos(motion * 1.1 + hh * 13.0)) * 0.045;
+	// Keep the cell root anchored; only the outer crown bends downwind.
+	float root_r = length(v);
+	vec2 bend = rt_plant_wind_bend(wind_q, plant_pressure, plant_phase, plant_activity,
+		hh * 17.0 + seed * 13.0, 0.058);
+	v -= bend * smoothstep(0.04, rad, root_r);
 	float r = length(v);
 	float a = atan(v.y, v.x);
-	float lobe_mod = 0.5 + 0.5 * cos(lobes * 0.5 * a + hh * 3.0 + sin(motion * 0.8 + hh * 6.0) * 0.08);
+	float lobe_mod = 0.5 + 0.5 * cos(lobes * 0.5 * a + hh * 3.0
+		+ sin(plant_phase * 1.27 + hh * 6.0) * 0.08 * plant_activity
+			* (0.35 + 0.65 * plant_pressure));
 	float R = rad * (0.70 + 0.30 * lobe_mod);
 	float d_crown = (r - R) / cells;
 	bool present = form == 5 ? hh > 0.24 : hh > 0.18;
@@ -236,7 +264,8 @@ RSurf rt_tree(vec2 p, vec3 tint, float seed, float px) {
 	return s;
 }
 
-RSurf rt_reed(vec2 p, vec3 tint, float seed, float px, float motion) {
+RSurf rt_reed(vec2 p, vec3 tint, float seed, float px, float motion,
+		vec2 plant_wind_dir, float plant_pressure, float plant_phase, float plant_activity) {
 	RSurf s = rs_empty();
 	for (int i = 0; i < 3; i++) {
 		float fi = float(i);
@@ -246,8 +275,11 @@ RSurf rt_reed(vec2 p, vec3 tint, float seed, float px, float motion) {
 		}
 		for (int k = 0; k < 7; k++) {
 			float hk = rt_h(fi * 9.0 + float(k), seed);
-			float ka = float(k) * 0.9 + hk * 0.6 + sin(motion * 0.8 + fi + float(k)) * 0.05;
-			vec2 e = c + vec2(cos(ka), sin(ka)) * (0.30 + 0.12 * hk);
+			float ka = float(k) * 0.9 + hk * 0.6;
+			vec2 bend = rt_plant_wind_bend(plant_wind_dir, plant_pressure,
+				plant_phase, plant_activity,
+				seed * 19.0 + fi * 3.1 + float(k) * 0.77, 0.074 + 0.036 * hk);
+			vec2 e = c + vec2(cos(ka), sin(ka)) * (0.30 + 0.12 * hk) + bend;
 			rs_stroke(s, p, c, e, 0.024, tint * (0.80 + 0.35 * hk), 0.10 + 0.05 * hk, px);
 			rs_part(s, p, e, vec2(0.034), mix(tint, vec3(0.62, 0.50, 0.34), 0.5) * (0.9 + 0.2 * hk), 0.16, px);
 		}
@@ -678,7 +710,9 @@ RSurf rt_badge_silhouette(vec2 p, int form, int family, vec3 tint, float seed, f
 
 #ifdef PK_WEB_RESOURCE_MIN
 #endif // PK_WEB_RESOURCE_MIN
-RSurf rt_resource(vec2 p, int form, int family, int sub, vec3 tint, float seed, float px, float motion, bool scenery) {
+RSurf rt_resource(vec2 p, int form, int family, int sub, vec3 tint, float seed, float px,
+		float motion, bool scenery, vec2 plant_wind_dir, float plant_pressure,
+		float plant_phase, float plant_activity) {
 #ifdef PK_WEB_RESOURCE_MIN
 	// 世界里真正会绘制的两族（岩矿 16/17/18、地面 19..25）走原路径；
 	// 只在 lens 徽章里出现的家族（植物 0 / 动物 1 / 鱼 3 / 木材 26）用剪影顶替。
@@ -712,13 +746,16 @@ RSurf rt_resource(vec2 p, int form, int family, int sub, vec3 tint, float seed, 
 		return rt_timber(p, tint, seed, px);
 	}
 	if (form == 7) {
-		return rt_reed(p, tint, seed, px, motion);
+		return rt_reed(p, tint, seed, px, motion,
+			plant_wind_dir, plant_pressure, plant_phase, plant_activity);
 	}
 	if (form == 0) {
-		return rt_cereal(p, tint, seed, px, motion, scenery);
+		return rt_cereal(p, tint, seed, px, motion, scenery,
+			plant_wind_dir, plant_pressure, plant_phase, plant_activity);
 	}
 	if (family == 0) {
-		return rt_crops(p, form, sub, tint, seed, px, motion, scenery);
+		return rt_crops(p, form, sub, tint, seed, px, motion, scenery,
+			plant_wind_dir, plant_pressure, plant_phase, plant_activity);
 	}
 	if (form == 16 || form == 17 || form == 18) {
 		return rt_geology_solid(p, form, sub, tint, seed, px, scenery);
