@@ -24,8 +24,8 @@ const GRASS_SHELL_LAYER_SCRIPT := preload("res://scripts/rendering/grass_shell_l
 @export_range(3.0, 28.0, 0.5) var blade_height_px: float = 28.00
 @export_range(1.0, 3.0, 0.5) var blade_width_px: float = 1.50
 @export_range(4, 48, 1) var max_blades_per_tile: int = 48
-@export_range(0.2, 2.5, 0.05) var density_scale: float = 2.50
-@export_range(0.0, 24.0, 0.5) var wind_bend_px: float = 17.50
+@export_range(0.2, 2.5, 0.05) var density_scale: float = 0.95
+@export_range(0.0, 24.0, 0.5) var wind_bend_px: float = 18.50
 @export_range(0.0, 6.0, 0.25) var sway_amp_px: float = 1.00
 @export_range(0.12, 0.65, 0.01) var world_tile_ratio: float = 0.12
 @export_range(0.4, 2.2, 0.05) var brightness_gain: float = 0.75
@@ -36,8 +36,8 @@ const GRASS_SHELL_LAYER_SCRIPT := preload("res://scripts/rendering/grass_shell_l
 @export_range(0.1, 1.0, 0.02) var tip_alpha: float = 0.62
 @export_range(0.05, 0.80, 0.02) var min_light_floor: float = 0.09
 @export_range(0.0, 0.85, 0.02) var aa_strength: float = 0.85
-@export_range(0.0, 1.0, 0.02) var root_ao_strength: float = 1.00
-@export_range(0.0, 1.2, 0.05) var sun_sss_strength: float = 0.70
+@export_range(0.0, 1.0, 0.02) var root_ao_strength: float = 0.84
+@export_range(0.0, 1.2, 0.05) var sun_sss_strength: float = 0.75
 
 var _tuner_layer: CanvasLayer
 var _tuner_panel: PanelContainer
@@ -53,13 +53,28 @@ var _shell_layer: Node2D
 var _shell_field_tex: ImageTexture
 var _shell_color_tex: ImageTexture
 
-# Cached per-pixel cell lookup for fast (<0.4ms) daily climate / snow / vitality refreshes
+# Cached sparse active-grass lookup + per-cell LUT for zero-hitch (<0.5ms/frame) time-sliced refreshes
 var _map_ref: MapData
 var _world_ref: WorldData
 var _field_w: int = 0
 var _field_h: int = 0
-var _field_cell_idx: PackedInt32Array = PackedInt32Array()
-var _field_river_blocked: PackedByteArray = PackedByteArray()
+var _field_bytes: PackedByteArray = PackedByteArray()
+var _color_bytes: PackedByteArray = PackedByteArray()
+var _active_pix_off: PackedInt32Array = PackedInt32Array()
+var _active_cell_idx: PackedInt32Array = PackedInt32Array()
+var _active_land_mask: PackedFloat32Array = PackedFloat32Array()
+var _active_cells_unique: PackedInt32Array = PackedInt32Array()
+# Per-cell precomputed climate LUT (indexed by cell_id)
+var _cell_col_r: PackedByteArray = PackedByteArray()
+var _cell_col_g: PackedByteArray = PackedByteArray()
+var _cell_col_b: PackedByteArray = PackedByteArray()
+var _cell_dens: PackedFloat32Array = PackedFloat32Array()
+var _cell_height: PackedFloat32Array = PackedFloat32Array()
+var _cell_hue_dry: PackedByteArray = PackedByteArray()
+var _cell_env_ok: PackedByteArray = PackedByteArray()
+var _refresh_active: bool = false
+var _refresh_cursor: int = 0
+const _REFRESH_PIXELS_PER_FRAME := 5000
 var _last_climate_stamp: int = -1
 var _climate_poll_accum: float = 0.0
 
@@ -170,8 +185,14 @@ func clear_world() -> void:
 	_world_ready = false
 	_map_ref = null
 	_world_ref = null
-	_field_cell_idx = PackedInt32Array()
-	_field_river_blocked = PackedByteArray()
+	_field_bytes = PackedByteArray()
+	_color_bytes = PackedByteArray()
+	_active_pix_off = PackedInt32Array()
+	_active_cell_idx = PackedInt32Array()
+	_active_land_mask = PackedFloat32Array()
+	_active_cells_unique = PackedInt32Array()
+	_refresh_active = false
+	_refresh_cursor = 0
 	_last_climate_stamp = -1
 	visible = false
 
@@ -269,14 +290,17 @@ func _refresh_visibility() -> void:
 func _process(delta: float) -> void:
 	if not visible or _last_zoom_fade <= 0.005:
 		return
-	# Refresh ecological snow / vitality / color field whenever daily climate updates.
+	if _refresh_active:
+		_step_incremental_grass_refresh()
+		return
+	# Poll daily climate updates (throttled to >=1.5s) and start a zero-hitch time-sliced refresh.
 	_climate_poll_accum += delta
-	if _climate_poll_accum >= 0.45 and _map_ref != null and _world_ref != null:
+	if _climate_poll_accum >= 1.5 and _map_ref != null and _world_ref != null:
 		_climate_poll_accum = 0.0
 		var cur_stamp := int(_world_ref.weather_lut_update_usec)
 		if cur_stamp != _last_climate_stamp:
 			_last_climate_stamp = cur_stamp
-			_refresh_dynamic_grass_field()
+			_start_incremental_grass_refresh()
 
 
 func _on_frame_pre_draw() -> void:
@@ -408,61 +432,128 @@ func _on_frame_pre_draw() -> void:
 
 
 func _build_field_lookup(map: MapData, world: WorldData) -> void:
-	_field_w = clampi(map.width * 4, 128, 320)
-	_field_h = clampi(map.height * 4, 80, 200)
+	var hm_size: Vector2i = world.hm_size
+	if hm_size.x > 0 and hm_size.y > 0:
+		var scale_down := maxf(float(hm_size.x) / 1024.0, float(hm_size.y) / 640.0)
+		if scale_down > 1.0:
+			_field_w = clampi(int(round(float(hm_size.x) / scale_down)), 384, 1024)
+			_field_h = clampi(int(round(float(hm_size.y) / scale_down)), 240, 640)
+		else:
+			_field_w = clampi(hm_size.x, 256, 1024)
+			_field_h = clampi(hm_size.y, 160, 640)
+	else:
+		_field_w = clampi(map.width * 8, 256, 1024)
+		_field_h = clampi(map.height * 8, 160, 640)
+
 	var total := _field_w * _field_h
-	_field_cell_idx.resize(total)
-	_field_river_blocked.resize(total)
+	_field_bytes = PackedByteArray()
+	_field_bytes.resize(total * 4)
+	_color_bytes = PackedByteArray()
+	_color_bytes.resize(total * 4)
+	_active_pix_off = PackedInt32Array()
+	_active_cell_idx = PackedInt32Array()
+	_active_land_mask = PackedFloat32Array()
+	_active_cells_unique = PackedInt32Array()
+	_refresh_active = false
+	_refresh_cursor = 0
+
 	var bounds := world.world_bounds
 	var count := map.cell_count()
+	var terr_arr := map.terrain_arr
+	var seen_cell := PackedByteArray()
+	seen_cell.resize(count)
+	var hbuf: PackedFloat32Array = world.height_buffer
+	var fbuf: PackedFloat32Array = world.flow_buffer
+	var has_hm := hm_size.x > 0 and hm_size.y > 0 and hbuf.size() >= hm_size.x * hm_size.y
+	var has_flow := hm_size.x > 0 and hm_size.y > 0 and fbuf.size() >= hm_size.x * hm_size.y
+	var sea_level: float = world.sea_level
+
+	# Use exact terrain-warped pixel->cell slots when available so grass hugs curved coastlines 1:1.
+	var pslots: PackedInt32Array = world.compact_pixel_slots()
+	var pcells: Array = world.compact_pixel_cells()
+	var has_slots := has_hm and pslots.size() >= hm_size.x * hm_size.y and not pcells.is_empty()
+	var hm_w := hm_size.x
+	var hm_h := hm_size.y
+
 	for py in range(_field_h):
 		var v := (float(py) + 0.5) / float(_field_h)
 		var wy := bounds.position.y + v * bounds.size.y
+		var hy := clampi(int(floor(v * float(hm_h))), 0, maxi(hm_h - 1, 0))
+		var hy_u := maxi(hy - 1, 0)
+		var hy_d := mini(hy + 1, maxi(hm_h - 1, 0))
 		for px in range(_field_w):
 			var u := (float(px) + 0.5) / float(_field_w)
 			var wx := bounds.position.x + u * bounds.size.x
-			var wp := Vector2(wx, wy)
 			var p_idx := py * _field_w + px
-			var cube := HexUtils.world_to_wrapped_cube(wp, _hex_size, map.width, map.height)
-			if cube.x == 2147483647:
-				_field_cell_idx[p_idx] = -1
-				_field_river_blocked[p_idx] = 1
-				continue
-			var off := HexUtils.cube_to_offset(cube.x, cube.y)
-			var cell := off.y * map.width + off.x
+			var hx := clampi(int(floor(u * float(hm_w))), 0, maxi(hm_w - 1, 0))
+
+			# 1) Resolve exact warped cell index (fallback to hex cube lookup)
+			var cell := -1
+			if has_slots:
+				var slot := pslots[hy * hm_w + hx]
+				if slot >= 0 and slot < pcells.size():
+					var c_obj = pcells[slot]
+					if c_obj != null:
+						cell = int(c_obj.index)
+			if cell < 0:
+				var cube := HexUtils.world_to_wrapped_cube(Vector2(wx, wy), _hex_size, map.width, map.height)
+				if cube.x != 2147483647:
+					var off := HexUtils.cube_to_offset(cube.x, cube.y)
+					cell = off.y * map.width + off.x
+
 			if cell < 0 or cell >= count or map.is_water_arr[cell] != 0:
-				_field_cell_idx[p_idx] = -1
-				_field_river_blocked[p_idx] = 1
 				continue
-			_field_cell_idx[p_idx] = cell
-			_field_river_blocked[p_idx] = 1 if world.sample_flow(wp) > 0.16 else 0
+			# Only track pixels belonging to grass-bearing biomes (skips 80%+ ocean/forest/desert/mountain pixels!)
+			if _biome_grass_suitability(int(terr_arr[cell])).x <= 0.01:
+				continue
+
+			# 2) Exact coastline clip + shoreline inset from continuous height_buffer vs sea_level.
+			#    Check immediate 4-neighbors so tall/wind-bent grass tips never overhang into ocean water.
+			var land_mask := 1.0
+			if has_hm:
+				var hx_l := (hx - 1 + hm_w) % hm_w
+				var hx_r := (hx + 1) % hm_w
+				var h_c := hbuf[hy * hm_w + hx]
+				var h_min := minf(
+					minf(h_c, minf(hbuf[hy * hm_w + hx_l], hbuf[hy * hm_w + hx_r])),
+					minf(hbuf[hy_u * hm_w + hx], hbuf[hy_d * hm_w + hx])
+				)
+				if h_min <= sea_level + 0.012:
+					continue
+				land_mask *= smoothstep(sea_level + 0.012, sea_level + 0.038, h_min)
+
+			# 3) Smooth river bank fade
+			if has_flow:
+				var fl := fbuf[hy * hm_w + hx]
+				if fl > 0.22:
+					continue
+				land_mask *= (1.0 - smoothstep(0.10, 0.22, fl))
+			else:
+				var fl := world.sample_flow(Vector2(wx, wy))
+				if fl > 0.22:
+					continue
+				land_mask *= (1.0 - smoothstep(0.10, 0.22, fl))
+
+			if land_mask <= 0.01:
+				continue
+
+			_active_pix_off.append(p_idx * 4)
+			_active_cell_idx.append(cell)
+			_active_land_mask.append(land_mask)
+			if seen_cell[cell] == 0:
+				seen_cell[cell] = 1
+				_active_cells_unique.append(cell)
+
+	_cell_col_r.resize(count)
+	_cell_col_g.resize(count)
+	_cell_col_b.resize(count)
+	_cell_dens.resize(count)
+	_cell_height.resize(count)
+	_cell_hue_dry.resize(count)
+	_cell_env_ok.resize(count)
 
 
-func _refresh_dynamic_grass_field() -> void:
-	if _map_ref == null or _field_w <= 0 or _field_h <= 0:
-		return
-	var built := _bake_dynamic_grass_field_images(_map_ref)
-	if built.is_empty():
-		return
-	if _shell_field_tex != null:
-		_shell_field_tex.update(built["field"])
-	if _shell_color_tex != null:
-		_shell_color_tex.update(built["color"])
-	RenderingServer.call_on_render_thread(
-		_upload_grass_field_on_render_thread.bind(built["field"], built["color"]))
-
-
-func _bake_dynamic_grass_field_images(map: MapData) -> Dictionary:
-	var w := _field_w
-	var h := _field_h
-	var total := w * h
-	if total <= 0 or _field_cell_idx.size() != total:
-		return {}
-	var field_bytes := PackedByteArray()
-	field_bytes.resize(total * 4)
-	var color_bytes := PackedByteArray()
-	color_bytes.resize(total * 4)
-
+func _precompute_active_cells_lut(map: MapData) -> void:
 	var terr_arr := map.terrain_arr
 	var vit_arr := map.vegetation_vitality_arr
 	var moist_arr := map.moisture_arr
@@ -475,11 +566,8 @@ func _bake_dynamic_grass_field_images(map: MapData) -> Dictionary:
 	var has_snow := snow_arr.size()
 	var has_pack := pack_arr.size()
 
-	for p_idx in range(total):
-		var cell := _field_cell_idx[p_idx]
-		if cell < 0:
-			continue
-		var idx := p_idx * 4
+	for i in range(_active_cells_unique.size()):
+		var cell := _active_cells_unique[i]
 		var b := int(terr_arr[cell])
 		var vit := float(vit_arr[cell]) if cell < has_vit else 0.7
 		var moist := float(moist_arr[cell]) if cell < has_moist else 0.5
@@ -488,35 +576,27 @@ func _bake_dynamic_grass_field_images(map: MapData) -> Dictionary:
 		if cell < has_pack:
 			snow = maxf(snow, float(pack_arr[cell]))
 
-		# Ecological RGB shifted toward dry straw / frost when cold or lightly snowed.
 		var eco_col := _biome_grass_color(b, temp, moist, vit)
 		var frost_w := clampf((snow - 0.01) / 0.08, 0.0, 1.0)
 		eco_col = eco_col.lerp(Color(0.68, 0.64, 0.48), frost_w * 0.75)
-		color_bytes[idx] = int(round(clampf(eco_col.r, 0.0, 1.0) * 255.0))
-		color_bytes[idx + 1] = int(round(clampf(eco_col.g, 0.0, 1.0) * 255.0))
-		color_bytes[idx + 2] = int(round(clampf(eco_col.b, 0.0, 1.0) * 255.0))
-		color_bytes[idx + 3] = 255
+		_cell_col_r[cell] = int(round(clampf(eco_col.r, 0.0, 1.0) * 255.0))
+		_cell_col_g[cell] = int(round(clampf(eco_col.g, 0.0, 1.0) * 255.0))
+		_cell_col_b[cell] = int(round(clampf(eco_col.b, 0.0, 1.0) * 255.0))
 
-		if _field_river_blocked[p_idx] != 0:
-			continue
 		var suit := _biome_grass_suitability(b)
-		if suit.x <= 0.01:
-			continue
-
-		# Strict snow suppression: snow > 0.10 completely eliminates grass; cold freezes grass down.
 		var snow_free := 1.0 - clampf((snow - 0.025) / 0.08, 0.0, 1.0)
 		var temp_ok := clampf((temp - 0.08) / 0.14, 0.0, 1.0)
 		var env_ok := snow_free * temp_ok
-		if env_ok <= 0.01:
+		if suit.x <= 0.01 or env_ok <= 0.01:
+			_cell_dens[cell] = 0.0
+			_cell_height[cell] = 0.0
+			_cell_hue_dry[cell] = 0
+			_cell_env_ok[cell] = 0
 			continue
 
 		var vit_factor := clampf((vit - 0.12) / 0.58, 0.0, 1.0)
-		var density := clampf(suit.x * vit_factor * env_ok, 0.0, 1.0)
+		_cell_dens[cell] = clampf(suit.x * vit_factor * env_ok, 0.0, 1.0)
 
-		# Climate- & biome-driven blade height multiplier (encoded into gf.g as [0..1.4] -> [0..1]):
-		# - Moisture: lush wet soil grows tall blades (up to 1.22x), arid soil stunts grass (0.46x).
-		# - Temperature: cold climates stunt growth, warm temperate/subtropical peaks, extreme dry heat shrinks slightly.
-		# - Vitality & snow: seasonal growth/senescence + snow weight pressing blades down.
 		var moist_h := mix_f(0.46, 1.22, clampf((moist - 0.14) / 0.62, 0.0, 1.0))
 		var temp_cold_w := clampf((temp - 0.10) / 0.38, 0.0, 1.0)
 		var temp_warm_boost := clampf((temp - 0.45) / 0.35, 0.0, 1.0) * 0.12
@@ -524,20 +604,76 @@ func _bake_dynamic_grass_field_images(map: MapData) -> Dictionary:
 		var temp_h := mix_f(0.45, 1.0, temp_cold_w) + temp_warm_boost - dry_heat_stress * 0.20
 		var vit_h := mix_f(0.48, 1.08, vit_factor)
 		var snow_h := mix_f(0.35, 1.0, snow_free)
-		var raw_height := suit.y * moist_h * temp_h * vit_h * snow_h
-		var height_m := clampf(raw_height / 1.4, 0.0, 1.0)
+		_cell_height[cell] = clampf((suit.y * moist_h * temp_h * vit_h * snow_h) / 1.4, 0.0, 1.0)
 
 		var green_support := clampf((moist - 0.20) / 0.45, 0.0, 1.0) * vit_factor * env_ok
 		var hue_dry := clampf(mix_f(1.0 - green_support, suit.z, 0.45), 0.0, 1.0)
+		_cell_hue_dry[cell] = int(round(hue_dry * 255.0))
+		_cell_env_ok[cell] = int(round(clampf(env_ok, 0.0, 1.0) * 255.0))
 
-		field_bytes[idx] = int(round(density * 255.0))
-		field_bytes[idx + 1] = int(round(height_m * 255.0))
-		field_bytes[idx + 2] = int(round(hue_dry * 255.0))
-		field_bytes[idx + 3] = int(round(clampf(env_ok, 0.0, 1.0) * 255.0))
 
+func _write_active_grass_slice(start_i: int, end_i: int) -> void:
+	for i in range(start_i, end_i):
+		var idx := _active_pix_off[i]
+		var cell := _active_cell_idx[i]
+		var lm := _active_land_mask[i]
+		_color_bytes[idx] = _cell_col_r[cell]
+		_color_bytes[idx + 1] = _cell_col_g[cell]
+		_color_bytes[idx + 2] = _cell_col_b[cell]
+		_color_bytes[idx + 3] = 255
+
+		var dens := _cell_dens[cell] * lm
+		if dens <= 0.005:
+			_field_bytes[idx] = 0
+			_field_bytes[idx + 1] = 0
+			_field_bytes[idx + 2] = 0
+			_field_bytes[idx + 3] = 0
+			continue
+		var shore_h := 0.35 + 0.65 * lm
+		var hm := _cell_height[cell] * shore_h
+		_field_bytes[idx] = int(round(dens * 255.0))
+		_field_bytes[idx + 1] = int(round(hm * 255.0))
+		_field_bytes[idx + 2] = _cell_hue_dry[cell]
+		_field_bytes[idx + 3] = _cell_env_ok[cell]
+
+
+func _start_incremental_grass_refresh() -> void:
+	if _map_ref == null or _field_w <= 0 or _field_h <= 0:
+		return
+	_precompute_active_cells_lut(_map_ref)
+	_refresh_cursor = 0
+	_refresh_active = true
+	_step_incremental_grass_refresh()
+
+
+func _step_incremental_grass_refresh() -> void:
+	var n := _active_pix_off.size()
+	if n <= 0:
+		_refresh_active = false
+		return
+	var end_i := mini(_refresh_cursor + _REFRESH_PIXELS_PER_FRAME, n)
+	_write_active_grass_slice(_refresh_cursor, end_i)
+	_refresh_cursor = end_i
+	if _refresh_cursor >= n:
+		_refresh_active = false
+		var f_img := Image.create_from_data(_field_w, _field_h, false, Image.FORMAT_RGBA8, _field_bytes)
+		var c_img := Image.create_from_data(_field_w, _field_h, false, Image.FORMAT_RGBA8, _color_bytes)
+		if _shell_field_tex != null:
+			_shell_field_tex.update(f_img)
+		if _shell_color_tex != null:
+			_shell_color_tex.update(c_img)
+		RenderingServer.call_on_render_thread(
+			_upload_grass_field_on_render_thread.bind(f_img, c_img))
+
+
+func _bake_dynamic_grass_field_images(map: MapData) -> Dictionary:
+	if _field_w <= 0 or _field_h <= 0:
+		return {}
+	_precompute_active_cells_lut(map)
+	_write_active_grass_slice(0, _active_pix_off.size())
 	return {
-		"field": Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, field_bytes),
-		"color": Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, color_bytes),
+		"field": Image.create_from_data(_field_w, _field_h, false, Image.FORMAT_RGBA8, _field_bytes),
+		"color": Image.create_from_data(_field_w, _field_h, false, Image.FORMAT_RGBA8, _color_bytes),
 	}
 
 
@@ -864,11 +1000,11 @@ const _TUNER_DEFAULTS := {
 	"blade_height_px": 28.00,
 	"blade_width_px": 1.50,
 	"max_blades_per_tile": 48,
-	"density_scale": 2.50,
+	"density_scale": 0.95,
 	"world_tile_ratio": 0.12,
 	"zoom_fade_start": 1.85,
 	"zoom_fade_full": 3.20,
-	"wind_bend_px": 17.50,
+	"wind_bend_px": 18.50,
 	"sway_amp_px": 1.00,
 	"brightness_gain": 0.75,
 	"saturation_gain": 0.90,
@@ -878,8 +1014,8 @@ const _TUNER_DEFAULTS := {
 	"tip_alpha": 0.62,
 	"min_light_floor": 0.09,
 	"aa_strength": 0.85,
-	"root_ao_strength": 1.00,
-	"sun_sss_strength": 0.70,
+	"root_ao_strength": 0.84,
+	"sun_sss_strength": 0.75,
 }
 
 const _SHELL_DEFAULTS := {
