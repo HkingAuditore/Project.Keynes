@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <limits>
 #include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -448,14 +449,15 @@ bool NativeEconomyRuntime::read_family_founding_save_records(
 
 bool NativeEconomyRuntime::validate_restored_family_founding(
         std::string &error) const {
-    std::unordered_set<int64_t> offer_ids;
+    std::unordered_map<int64_t, const FamilyFoundingOffer *> offers;
+    std::unordered_set<int64_t> candidate_ids;
     std::unordered_set<int32_t> offer_cells;
     const int32_t surname_count = static_cast<int32_t>(_family_surname_weights.size());
     const int32_t trait_count = static_cast<int32_t>(_family_trait_ids.size());
     const int32_t effect_count = static_cast<int32_t>(_family_effect_keys.size());
     for (const FamilyFoundingOffer &offer : _family_founding_offers) {
         if (offer.offer_id <= 0 || offer.offer_id >= _next_family_founding_offer_id.get() ||
-            !offer_ids.insert(offer.offer_id).second || offer.cell < 0 ||
+            !offers.emplace(offer.offer_id, &offer).second || offer.generation == 0 || offer.cell < 0 ||
             offer.cell >= _cell_count.get() || !offer_cells.insert(offer.cell).second ||
             (offer.status != FAMILY_FOUNDING_OPEN &&
              offer.status != FAMILY_FOUNDING_SELECTED && offer.status != FAMILY_FOUNDING_WAIT_POOL) ||
@@ -468,24 +470,29 @@ bool NativeEconomyRuntime::validate_restored_family_founding(
             (offer.status == FAMILY_FOUNDING_SELECTED &&
              (offer.chosen_index < 0 || offer.chosen_index >=
                 static_cast<int32_t>(offer.candidates.size()))) ||
-            offer.failed_reviews < 0) {
+            (offer.status != FAMILY_FOUNDING_SELECTED && (offer.chosen_index != -1 || offer.failed_reviews != 0)) ||
+            offer.failed_reviews < 0 || offer.failed_reviews >= FAMILY_FOUNDING_MAX_FAILED_REVIEWS) {
             error = "restore_family_founding_offer_invalid";
             return false;
         }
         if (offer.source_family_handle != 0) {
             int32_t parent = -1;
-            if (families_store().valid_handle(offer.source_family_handle, parent)) {
-                for (const auto &candidate : offer.candidates) {
-                    if (candidate.surname_id != families_store().surname_id[parent] ||
-                        candidate.culture_group_id != families_store().culture_group_id[parent]) {
-                        error = "restore_family_split_identity_invalid";
-                        return false;
-                    }
+            if (!families_store().valid_handle(offer.source_family_handle, parent) ||
+                offer.cell == families_store().origin_cell[parent]) {
+                error = "restore_family_split_identity_invalid";
+                return false;
+            }
+            for (const auto &candidate : offer.candidates) {
+                if (candidate.surname_id != families_store().surname_id[parent] ||
+                    candidate.culture_group_id != families_store().culture_group_id[parent]) {
+                    error = "restore_family_split_identity_invalid";
+                    return false;
                 }
             }
         }
         for (const FamilyFoundingCandidate &candidate : offer.candidates) {
-            if (candidate.stable_id <= 0 || candidate.surname_id < -1 ||
+            if (candidate.stable_id <= 0 || _family_stable_ids.count(candidate.stable_id) ||
+                !candidate_ids.insert(candidate.stable_id).second || candidate.surname_id < -1 ||
                 candidate.surname_id >= surname_count || candidate.founders <= 0 ||
                 candidate.effect_id < -1 || candidate.effect_id >= effect_count ||
                 static_cast<int32_t>(candidate.effect_ids.size()) >
@@ -516,9 +523,19 @@ bool NativeEconomyRuntime::validate_restored_family_founding(
             }
         }
     }
+    std::unordered_set<int64_t> answered;
+    std::unordered_set<uint64_t> orders;
     for (const FamilyFoundingChoiceCommand &command : _family_founding_choices) {
-        if (offer_ids.count(command.offer_id) == 0) {
+        const auto found = offers.find(command.offer_id);
+        if (found == offers.end()) {
             error = "restore_family_founding_choice_orphan";
+            return false;
+        }
+        const auto &offer = *found->second;
+        if (offer.status != FAMILY_FOUNDING_OPEN || command.generation != offer.generation ||
+            command.choice_index < 0 || static_cast<size_t>(command.choice_index) >= offer.candidates.size() ||
+            !answered.insert(command.offer_id).second || !orders.insert(command.submit_order).second) {
+            error = "restore_family_founding_choice_invalid";
             return false;
         }
     }

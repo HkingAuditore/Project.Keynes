@@ -44,6 +44,7 @@ func _run() -> void:
 		_test_unassigned_then_district(catalog, scope, true)
 		_test_district_family_cap_4(catalog, true, scope)
 		_test_district_family_cap_4(catalog, false, scope)
+		_test_district_family_cap_4(catalog, true, scope, true)
 	_test_full_family_colonization_and_migration(catalog)
 
 	print("=== family cap & full migration: %d failures ===" % _failures.size())
@@ -243,12 +244,13 @@ func _seat_command(country: int, seat: int, day: int) -> Dictionary:
 	return command
 
 
-func _test_district_family_cap_4(catalog: Dictionary, separate := false, scope := 0) -> void:
+func _test_district_family_cap_4(catalog: Dictionary, separate := false, scope := 0, player := false) -> void:
 	var overrides := {
 		"market_scope": scope, "family_milestone_populations": PackedInt64Array([1, 2, 3, 4, 5, 6, 7, 8]),
 		"family_min_founder_people": 2,
 		"family_review_days": 1,
 	}
+	if player: overrides.family_founding_choice_mode = "PLAYER"
 	var f := _new_fixture(catalog, 2612091, 2, PackedInt32Array([0, 1]), overrides)
 	var ext: Object = f.ext
 	var country := int(f.country_handle)
@@ -283,6 +285,9 @@ func _test_district_family_cap_4(catalog: Dictionary, separate := false, scope :
 		var command := _seat_command(country, 1, 1)
 		_expect("neighboring district requested", ext.submit_country_commands(command).get("ok", false))
 		_expect("neighboring district committed", ext.run_country_slice({"day_index": 1}).get("ok", false))
+	if player:
+		_test_competing_offers(ext, country)
+		return
 	for d in range(1 if separate else 0, 10):
 		_run_day(ext, d)
 	if separate:
@@ -544,3 +549,52 @@ func _check_merged_continuation(ext: Object, catalog: Dictionary, overrides: Dic
 				and not report.get("fatal", true) and report.goods_error == 0 and report.money_error == 0 and report.population_error == 0)
 		_expect("over-cap day %d continues identically in scope %d" % [day, overrides.market_scope],
 			ext.get_economy_state_hash() == restored.get_economy_state_hash())
+
+
+# Two adjacent seats have three existing houses and two outstanding offers.
+# After merging, only the older offer may occupy the final place, even though
+# the newer one belongs to the lower cell index and already has a queued reply.
+func _test_competing_offers(ext: Object, country: int) -> void:
+	const Country = preload("res://scripts/country/country_facade.gd")
+	for day in range(1, 6):
+		_run_day(ext, day)
+		if day not in [1, 3]: continue
+		var offers: Array = ext.get_family_founding_offers(0, 16).offers
+		_expect("two districts offer independently on day %d" % day, offers.size() == 2)
+		for offer in offers:
+			if day == 3 and offer.cell == 1: continue
+			var ack: Dictionary = ext.submit_family_founding_choice(
+				offer.offer_id, offer.generation, 0, day + 1, offer.offer_id)
+			_expect("district reply queues", ack.get("ok", false))
+	var waiting: Array = ext.get_family_founding_offers(0, 16).offers
+	_expect("two seats have pending cards", waiting.size() == 2)
+	if waiting.size() != 2: return
+	var older: Dictionary = waiting[0]
+	var newer: Dictionary = waiting[1]
+	_expect("earlier card belongs to the higher cell index", older.created_day < newer.created_day
+		and older.cell == 1 and newer.cell == 0)
+	var early: Dictionary = ext.submit_family_founding_choice(newer.offer_id, newer.generation, 0, 6, 100)
+	_expect("reply for the newer card queues before merge", early.get("ok", false))
+	var command := _seat_command(country, 1, 6)
+	command.opcodes = PackedInt32Array([Country.Opcode.REMOVE_ADMIN_DISTRICT])
+	command.aux_i32 = PackedInt32Array([older.district_id])
+	command.sequences = PackedInt64Array([2])
+	_expect("merge competing districts queues", ext.submit_country_commands(command).get("ok", false))
+	_expect("merge competing districts commits", ext.run_country_slice({"day_index": 6}).get("ok", false))
+	_run_day(ext, 6)
+	var remaining: Array = ext.get_family_founding_offers(0, 16).offers
+	var merged: Dictionary = ext.get_market_cell_snapshot(0)
+	_expect("merged district reserves only the earliest remaining offer", remaining.size() == 1
+		and remaining[0].offer_id == older.offer_id and merged.family_count == 3
+		and merged.family_reserved == 1 and merged.family_remaining == 0)
+	var late: Dictionary = ext.submit_family_founding_choice(newer.offer_id, newer.generation, 0, 7, 101)
+	_expect("reply to voided card is stale", not late.get("ok", true)
+		and late.get("reason") == "family_founding_offer_stale")
+	var accepted: Dictionary = ext.submit_family_founding_choice(older.offer_id, older.generation, 0, 7, 102)
+	_expect("earliest reply remains valid", accepted.get("ok", false))
+	for day in range(7, 10):
+		_run_day(ext, day)
+		var full: Dictionary = ext.get_market_cell_snapshot(1)
+		_expect("last place consumed exactly once on day %d" % day, full.family_count == 4
+			and full.family_reserved == 0 and full.family_remaining == 0
+			and ext.get_family_founding_offers(0, 16).total == 0)

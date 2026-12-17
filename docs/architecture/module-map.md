@@ -6,6 +6,8 @@
 
 难度预设见 `Project/project-keynes/scripts/game/world_difficulty.gd`。Country 经已提交视图提供主权与行政区，Economy 在 `gdext/src/economy_runtime_market_topology.cpp` 构建两套索引，在 `gdext/src/economy_runtime_districts.cpp` 管理家族预占与规划影响。回归见 `Project/project-keynes/tests/family/family_cap_and_full_migration_test.gd` 和 `Project/project-keynes/tests/economy/national_market_stress_test.gd`。存档与 UI 约束见 [专项开发约束](feature-guides.md)。
 
+税制冻结见 `gdext/src/economy_runtime_country_epoch_capture_tax_rows.inc`。两种模式取得未划区领土后存读的测试见 `Project/project-keynes/tests/runtime/committed_view_replay_test.gd` 和 `tools/ci/check_replay_matrix.py` 的 national2、hell2。家族损坏输入与续跑见 `Project/project-keynes/tests/family/family_founding_offer_runtime_test.gd`。全国生产科技条件见 `Project/project-keynes/tests/technology/technology_national_market_test.gd`。
+
 市场和家族共用的存读档测试辅助见 `Project/project-keynes/tests/economy/market_checkpoint.gd`。地块成本见 `gdext/src/economy_runtime_living_cost.cpp`，地方流量由 `gdext/src/economy_runtime_publish_commit.cpp` 提交，贸易续跑见 `gdext/src/economy_runtime_trade_checkpoint.cpp`。正式菜单、开拓和设区旅程见 `Project/project-keynes/tests/game/clan_guide_journey_test.gd`。
 
 经济日结审核在 `gdext/src/economy_runtime_publish.cpp` 固定核算时点，`gdext/src/economy_runtime_diagnostics_report.cpp` 发布明细，`Project/project-keynes/tests/game/starter_settlement_soak_test.gd` 验证逐日守恒和日结后出库。
@@ -208,7 +210,7 @@ terrain baker 调用共用发布接口；这些数据仅供显示，不拥有模
 
 ### 国家 AI 经济预测（实验）
 
-反事实续算：`gdext/src/economy_runtime_persistence_event_subscriptions.inc`（家族事件订阅）、`gdext/src/economy_runtime_family_founding_persistence.cpp`（PKEC75 §35）、`gdext/src/economy_authority_transfer.cpp`（重新绑定），回归 `Project/project-keynes/tests/family/family_event_subscription_restore_test.gd`。
+反事实续算：`gdext/src/economy_runtime_persistence_event_subscriptions.inc`（家族事件订阅）、`gdext/src/economy_runtime_family_founding_persistence.cpp`（PKEC 76 §35）、`gdext/src/economy_authority_transfer.cpp`（重新绑定），回归 `Project/project-keynes/tests/family/family_event_subscription_restore_test.gd`。
 
 [长期战略路线与轨迹契约](country-ai-strategy.md)：分层边界、研究顺序及部署条件；非现行强化学习运行时。
 
@@ -252,13 +254,13 @@ AI 无玩家命令对照：`tests/game/starter_settlement_soak_test.gd::_auto_ch
 
 国家 AI 前瞻验证：`tools/country_ai_train/progress_panel.py` 预登记和首命中分叉；`progress_audit.py` 复核全组证据；`land_rank.py` 区分完整包决策与地块间排名。负例见 `test_progress_panel.py`、`test_land_effects.py`。
 
-扩张采购续算：`gdext/src/economy_runtime_expedition_codec.h`（PKEC74 / ECP2 73）、`economy_runtime_expedition_codec_selftest.inc`（经济不变量探针）、`economy_authority_transfer.cpp`（请求匹配）、`native_simulation_host_journal.cpp`（D7T1 v3）。回归：`runtime_country_host_protocol_test.gd`、`runtime_authority_m5_m6_gate_test.gd` 与 `tools/country_ai_train/continuity.py`。
+扩张采购续算：`gdext/src/economy_runtime_expedition_codec.h`（PKEC 76 / ECP2 75）、`economy_runtime_expedition_codec_selftest.inc`（经济不变量探针）、`economy_authority_transfer.cpp`（请求匹配）、`native_simulation_host_journal.cpp`（D7T1 v3）。回归：`runtime_country_host_protocol_test.gd`、`runtime_authority_m5_m6_gate_test.gd` 与 `tools/country_ai_train/continuity.py`。
 
 
 ### 家族构筑（Economy 内部，非独立运行时）
 
 `gdext/src/economy_runtime_family_founding.cpp` 封存候选，`gdext/src/economy_runtime_lineage_build.cpp` 判定协作和投影视图，`gdext/src/economy_runtime_lineage_synergy.cpp` 处理事件，`gdext/src/economy_runtime_family_buff_policy.inc` 应用农业修正。通过 Economy API 的报价、分支查询和 `COUNTRY_FAMILY_REGISTRY` 发布。分支 `build.applied_keys` 经 `effect_api::applied` 读取与实例代数一致的已施加状态。全国入口 `family_registry.gd`，纸册表现 `family_register_book.gd`，插画生成 `tools/family/register_art.py`，状态差分 `family_registry_monitor.gd`，由 `family_pin_board.gd` 将同一已提交视图转发给地图。Godot 入口为 `Project/project-keynes/scripts/family/family_build_copy.gd`、`scripts/ui/components/family_founding_dialog.gd`、`family_pin_board.gd`、`family_plan_menu.gd` 和 `scripts/rendering/colonization_route_layer.gd`（后几项相对 Godot 工程）。验证入口与审计见 [家族构筑试玩记录](family-build-v1.md)。
-在途筹备持久化：`gdext/src/economy_runtime_expedition_codec.h`（主目录 PKEC 74，独立试玩版为 69）与 `native_simulation_host_journal.cpp`（D7T1 v3）。`tests/family/family_player_journey_test.gd` 可覆盖双派遣冷启动，`family_dense_trade_perf.gd` 覆盖多市场贸易，`tests/family/family_full_pool_test.gd` 以完整正式目录和玩家选项验证三条组合的实际触发。图形专项 `tests/family/family_campaign_test.gd` 与 `tests/family/family_second_founding_test.gd` 分别验证三年分支、自然第二次立族，存档前置见 [V1](family-build-v1.md)。分支人口发布见 `economy_runtime_queries_market_building_section_lineage.inc`，冷读入口 `colonization_map_workflow.gd`，分布层 `colonization_route_layer.gd` / `decision_marker_layer.gd`，区位信息按显示帧过滤见 `scripts/rendering/family_placement_visibility.gd` 和 `tests/family/family_planning_continuity_test.gd`。地图卡避让与可见内容分别见 `scripts/ui/components/cell_hover_layout.gd`、`cell_hover_view_model.gd`，回归 `tests/ui/cell_hover_card_test.gd`、`tests/ui/cell_hover_view_model_test.gd`。贸易对端缓存见 `scripts/ui/cell_inspector/market_projection.gd` 与 `tests/game/player_ui_view_model_test.gd`。
+在途筹备持久化：`gdext/src/economy_runtime_expedition_codec.h`（主目录 PKEC 76，独立试玩版为 69）与 `native_simulation_host_journal.cpp`（D7T1 v3）。`tests/family/family_player_journey_test.gd` 可覆盖双派遣冷启动，`family_dense_trade_perf.gd` 覆盖多市场贸易，`tests/family/family_full_pool_test.gd` 以完整正式目录和玩家选项验证三条组合的实际触发。图形专项 `tests/family/family_campaign_test.gd` 与 `tests/family/family_second_founding_test.gd` 分别验证三年分支、自然第二次立族，存档前置见 [V1](family-build-v1.md)。分支人口发布见 `economy_runtime_queries_market_building_section_lineage.inc`，冷读入口 `colonization_map_workflow.gd`，分布层 `colonization_route_layer.gd` / `decision_marker_layer.gd`，区位信息按显示帧过滤见 `scripts/rendering/family_placement_visibility.gd` 和 `tests/family/family_planning_continuity_test.gd`。地图卡避让与可见内容分别见 `scripts/ui/components/cell_hover_layout.gd`、`cell_hover_view_model.gd`，回归 `tests/ui/cell_hover_card_test.gd`、`tests/ui/cell_hover_view_model_test.gd`。贸易对端缓存见 `scripts/ui/cell_inspector/market_projection.gd` 与 `tests/game/player_ui_view_model_test.gd`。
 
 专项：`tests/family/family_build_continuation_test.gd` 测冷恢复与到期边界，`tests/family/family_reveal_perf.gd` 测独立揭幕舞台耗时。
 - 家族目录与场景：`tools/family/verify_scenarios.py`（复用 CI 的 `FAMILY_SCENARIOS` 与 `run_check`）、`tools/family/audit.py`、`tools/check_family_buff_balance.py`；`tests/family/family_{modifier_calibration,branch_base_rules,loom_shipments,market_recovery,rain_pulse,diaspora_settlement,claim_and_relocation}_test.gd`。

@@ -327,7 +327,9 @@ func _test_offer_survives_save_restore(catalog: Dictionary, selected: bool) -> v
 	if after.get("total", 0) != 1: return
 	_expect("restored status and reservation match", after.offers[0].status == before.offers[0].status
 		and restored.get_market_cell_snapshot(0).family_reserved == 1)
-	if not selected:
+	if selected:
+		_reject_damaged_choices(restored, chunks, offer, hash_before)
+	else:
 		for world in [ext, restored]:
 			var choice: Dictionary = world.submit_family_founding_choice(offer.offer_id, offer.generation, 1, 1, 1)
 			_expect("same choice after open checkpoint", choice.get("ok", false))
@@ -411,3 +413,51 @@ func _run_calendar_day(ext: Object, simulation_day: int) -> Dictionary:
 		if bool(report.get("done", false)):
 			return report
 	return report
+
+
+# PKEC 76 section 35. This fixture has one pending offer, no completed
+# milestones and one queued choice. Keep the envelope valid for each error.
+func _reject_damaged_choices(world: Object, chunks: Array, offer: Dictionary, expected_hash: int) -> void:
+	const Checkpoint = preload("res://tests/economy/market_checkpoint.gd")
+	for index in chunks.size():
+		var frame: PackedByteArray = chunks[index]
+		if frame.decode_u16(6) != 35: continue
+		const CARD := 16 + 37 + 55
+		var traits := CARD + 48 + 4 * frame.decode_u32(CARD + 44)
+		var second := traits + 4 + 8 * frame.decode_u32(traits)
+		var choice := frame.size() - 41
+		var shape: bool = frame.decode_u32(8) == 3 and frame[53] == 2 and frame[choice] == 3 \
+			and frame.decode_s64(CARD) == offer.candidates[0].stable_id \
+			and frame.decode_s64(second) == offer.candidates[1].stable_id
+		_expect("single founding choice frame has expected records", shape)
+		if not shape: return
+		var expected := {
+			"duplicate_identity": "restore_family_founding_candidate_invalid",
+			"invalid_parent": "restore_family_split_identity_invalid",
+			"stale_generation": "restore_family_founding_choice_invalid",
+			"invalid_index": "restore_family_founding_choice_invalid",
+			"duplicate_choice": "save_family_founding_header_invalid",
+			"orphan": "restore_family_founding_choice_orphan",
+		}
+		for fault in expected:
+			var bad := frame.duplicate()
+			match fault:
+				"duplicate_identity": bad.encode_s64(second, frame.decode_s64(CARD))
+				"invalid_parent": bad.encode_s64(CARD - 9, 4294967399)
+				"stale_generation": bad.encode_u32(choice + 9, offer.generation + 1)
+				"invalid_index": bad.encode_s32(choice + 13, offer.candidates.size())
+				"orphan": bad.encode_s64(choice + 1, offer.offer_id + 99)
+				"duplicate_choice":
+					bad.append_array(frame.slice(choice))
+					bad.encode_u32(8, 4)
+					bad.encode_u32(12, bad.size() - 16)
+					bad.encode_u32(33, 2)
+			var damaged := chunks.duplicate()
+			damaged[index] = bad
+			var result := Checkpoint.restore_economy(world, damaged)
+			_expect("reject %s without changing the active offer (%s)" % [fault, result.get("reason")],
+				not result.get("ok", true) and result.get("reason") == expected[fault]
+				and world.get_economy_state_hash() == expected_hash
+				and world.get_market_cell_snapshot(0).family_reserved == 1)
+		return
+	_expect("founding frame present", false)

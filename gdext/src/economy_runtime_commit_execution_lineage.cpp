@@ -172,13 +172,15 @@ bool NativeEconomyRuntime::run_family_commit_slice(int64_t &work_done,
     if (_family_indices_dirty) rebuild_family_indices(false);
     const auto lifecycle_started = Clock::now();
     review_family_lifecycle();
-    rebuild_district_families();
-    reconcile_family_reservations(false);
     _family_commit_lifecycle_ms += elapsed_ms(lifecycle_started);
     const auto second_index_started = Clock::now();
     structure_changed = structure_changed || _family_indices_dirty;
     if (_family_indices_dirty) rebuild_family_indices(false);
     _family_commit_index_ms += elapsed_ms(second_index_started);
+    // The lifecycle pass can remove the source branch of a pending split.
+    // Check its residency only after rebuilding the membership index.
+    rebuild_district_families();
+    reconcile_family_reservations(false);
     // Derived caches are published once from the final canonical edge set.
     // Industry metrics must precede influence/effect reconciliation because
     // conditional Family metrics read them.

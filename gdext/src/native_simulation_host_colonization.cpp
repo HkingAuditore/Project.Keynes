@@ -145,11 +145,12 @@ bool NativeSimulationHost::service_economy_boundary_requests() {
                     r.country_handle, r.subject_id, r.effective_day, r.sequence);
                 break;
             case RuntimeEconomyBoundaryRequest::Kind::FOUNDING_CHOICE: {
-                const auto confirmation = std::atomic_load(&_player_confirmation.published);
-                const bool stopped_for_family = confirmation && confirmation->family_offer_offset >= 0;
+                // Admission runs on the owner at a closed boundary. Even a dated
+                // reply must identify an open card before it can enter a save.
+                // The effective-day pass checks eligibility again.
                 r.result = economy_api::submit_family_founding_choice(*economy,
                     r.subject_id, r.offer_generation, r.choice, r.effective_day, r.sequence,
-                    stopped_for_family && r.effective_day == committed_day_value() + 1);
+                    true);
                 if (bool(r.result.get("ok", false))) admit_player_response_through(r.effective_day);
                 break;
             }

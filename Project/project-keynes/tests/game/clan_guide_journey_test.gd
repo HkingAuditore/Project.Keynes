@@ -395,6 +395,8 @@ func _district_journey(runtime: WorldRuntimeHost, ui: GameUIManager, player: Pla
 							await process_frame
 						if not check(not dialog._dealing and dialog._archive_surface.modulate.a == 1.0,
 							"fourth family fully revealed"): return
+						check(dialog._prompt.text.contains("首都直辖区") and dialog._prompt.text.contains("3/4"),
+							"fourth offer names the district and remaining place")
 						await capture("district-fourth-family")
 					else:
 						dialog.reveal_all()

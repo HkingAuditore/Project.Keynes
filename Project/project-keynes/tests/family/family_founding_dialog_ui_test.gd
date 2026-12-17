@@ -324,11 +324,14 @@ func _run() -> void:
 	split_card["choice_tooltip"] = "将本地整支族人、产业与名人统一转入新家族。"
 	dialog.present_offer({"offer_id": 12, "generation": 1, "kind": "SPLIT",
 		"settlement_name": "洛阳", "source_family_name": "雅典陈氏",
+		"district_id": 7, "district_name": "河谷", "family_count": 3, "family_limit": 4,
 		"candidates": [split_card, split_card.duplicate(true), split_card.duplicate(true)]})
 	var split_prompt := String(dialog.get_node("ArchiveSurface/Frame/Margin/Column/Body/Prompt/Margin/Text").text)
 	_expect("split proposal explains surname, whole-branch transfer and the continuing parent",
 		split_prompt.contains("保留原姓氏") and split_prompt.contains("本地整支")
 		and split_prompt.contains("其他城市继续存在"))
+	_expect("split displays the named district and the reserved place",
+		split_prompt.contains("河谷") and split_prompt.contains("3/4") and split_prompt.contains("预占一席"))
 	_expect("split cards keep population iconography and a distinct confirmation action",
 		String((first.get_node("%Population") as Label).text) == "42"
 		and not (first.get_node("%Origin") as Label).text.contains("分支族人")

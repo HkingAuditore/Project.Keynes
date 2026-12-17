@@ -17,7 +17,10 @@ func _run() -> void:
 	var scenario := OS.get_environment("PK_COMMITTED_REPLAY_SCENARIO")
 	var config := NewGameConfig.create_default()
 	config.country.name = "Committed View Replay"
-	config.country.foreign_count = 2 if scenario in ["multicountry", "military"] else 0
+	var market_test := scenario in ["national", "hell"]
+	if market_test:
+		config.base.difficulty = WorldDifficulty.HELL if scenario == "hell" else WorldDifficulty.NORMAL
+	config.country.foreign_count = 2 if market_test or scenario in ["multicountry", "military"] else 0
 	config.base.map_width = 40
 	config.base.map_height = 28
 	config.base.initial_seed = 20260727
@@ -118,6 +121,15 @@ func _run() -> void:
 				vision_target = candidate
 				break
 		_expect("military replay has distant land for a vision change", vision_target >= 0)
+	var outpost := -1
+	if market_test:
+		# Select by immutable terrain so cold load chooses the same land cell.
+		var map := host.get_current_map()
+		for candidate in range(map.cell_count()):
+			if candidate != cell and map.is_water_arr[candidate] == 0:
+				outpost = candidate
+				break
+		_expect("a separate land cell exists", outpost >= 0)
 	var rows: Array = []
 	if mode == "resume" and OS.get_environment("PK_COMMITTED_REPLAY_ROUNDTRIP") == "1":
 		var reencoded: Dictionary = await save_service.request_manual_save("manual_2")
@@ -148,6 +160,12 @@ func _run() -> void:
 			# before confirming it can release the next commit.
 			await _answer_family_offers(economy, day)
 			await _confirm_ready_report(host, clock, day)
+		if market_test and day == 1:
+			var claim: Dictionary = generator.get_country_facade().transfer_territory(outpost, handle, 2, 910002, true)
+			_expect("claim outpost on D2", claim.get("ok", false) and claim.get("effective_day") == 2)
+			var settled: Dictionary = host.execute_gm_command("economy.set_cell_population", {
+				"cell": outpost, "day": 2, "amount": 12, "mode": "set"})
+			_expect("found outpost on D2", settled.get("ok", false))
 		if scenario == "military" and day == 1:
 			# Every barracks needs a military technology; the scenario grants
 			# the earliest one (warrior lodge) instead of researching it. Like
@@ -348,6 +366,29 @@ func _run() -> void:
 			"military": _canonical(_boundary_view(army, publication, publications)),
 			"resources": _resource_state(ext).hash,
 			"vision": vision_hash, "species": _digest(replay_map.bio_occupancy_bits_arr.to_byte_array().hex_encode())})
+		if market_test and day >= 2:
+			var home := await _market_replay_view(economy.market_cell_snapshot.bind(cell), day)
+			var away := await _market_replay_view(economy.market_cell_snapshot.bind(outpost), day)
+			var population := await _market_replay_view(economy.population_cell_snapshot.bind(outpost),
+				day, "epoch_tax_paid_by_cohort")
+			var tax_paid := 0
+			for amount in population.get("epoch_tax_paid_by_cohort", PackedInt64Array()):
+				tax_paid += amount
+			_expect("outpost has living residents", population.get("population", 0) > 0)
+			if scenario == "national" and day in [2, 3]:
+				_expect("new merchants pay tax from their first shared settlement", tax_paid > 0)
+			var owner := int(ext.get_country_cell_summary(outpost).get("country_handle", 0))
+			var scope := int(WorldDifficulty.preset(config.base.difficulty).market_scope)
+			_expect("outpost belongs to the player", owner == handle and owner > 0)
+			_expect("scope follows original difficulty", home.get("world_difficulty") == config.base.difficulty
+				and away.get("world_difficulty") == config.base.difficulty and home.get("market_scope") == scope
+				and away.get("market_scope") == scope)
+			_expect("market membership survives checkpoint", home.get("district_id", 0) > 0 and away.get("district_id") == 0
+				and (home.get("market_id") == away.get("market_id")) == (scenario == "national"))
+			_expect("no new families outside districts", away.get("family_founding_reason") == "no_district"
+				and away.get("family_remaining") == 0 and away.get("family_reserved") == 0)
+			rows[-1]["markets"] = [home.get("market_id"), away.get("market_id"), owner, home.get("family_count"),
+				population.get("population"), tax_paid, away.get("family_count"), home.get("family_reserved"), away.get("family_founding_reason")]
 		if scenario == "military":
 			var formations: Array = military.armies(handle)
 			var field_views := []
@@ -502,3 +543,13 @@ class ReplayHost extends WorldRuntimeHost:
 			h.update(bytes)
 			columns[key] = h.finish().hex_encode()
 		return {"cached": str(old_hash), "computed": str(computed), "columns": columns}
+
+
+func _market_replay_view(query: Callable, day: int, required: String = "market_id") -> Dictionary:
+	for _frame in MAX_SLICES_PER_DAY:
+		var row: Dictionary = query.call()
+		if row.get("ok", false) and row.get("read_view_day") == day and row.has(required):
+			return row
+		await process_frame
+	_expect("published %s on day %d" % [required, day], false)
+	return {}

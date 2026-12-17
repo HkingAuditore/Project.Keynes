@@ -74,7 +74,10 @@ bool NativeEconomyRuntime::decode_restore_family_tables(
                 pending_population_reward);
             if (active != 0) {
                 ++families_store().active_count;
-                _family_stable_ids.insert(stable_id);
+                if (!_family_stable_ids.insert(stable_id).second) {
+                    error = "save_family_record_invalid";
+                    return false;
+                }
                 if (static_cast<size_t>(surname) >=
                     _family_surname_members.size())
                     _family_surname_members.resize(

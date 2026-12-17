@@ -30,7 +30,9 @@ def main():
     args.log_dir.mkdir(parents=True, exist_ok=False)
     # First-day setup, then a regular post-settlement checkpoint.
     cases = [("save1", "standard", 1), ("save2", "standard", 2), ("calendar5", "calendar", 5),
-             ("multicountry5", "multicountry", 5), ("military20", "military", 20)]
+             ("multicountry5", "multicountry", 5), ("military20", "military", 20),
+             # A populated outpost changes sovereignty on the checkpoint day.
+             ("national2", "national", 2), ("hell2", "hell", 2)]
     # military365 is opt-in (--military-annual): whether the day-365 Effect->
     # Country command reaches Country before the annual save checks for an
     # idle Effect depends on wall-clock timing (docs/architecture/migration.md,

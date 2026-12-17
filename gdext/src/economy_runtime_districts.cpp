@@ -50,7 +50,10 @@ bool NativeEconomyRuntime::reconcile_family_reservations(bool validate_only) {
         const auto &offer = _family_founding_offers[i];
         const int32_t d = district_index(offer.cell);
         const bool lost = _family_founding_choice_mode == 1 && !family_founding_player_choice(offer.cell);
-        if (lost || d < 0 || (offer.status != FAMILY_FOUNDING_WAIT_POOL && !family_place_available(offer.cell))) {
+        const bool lost_branch = offer.source_family_handle != 0 &&
+            family_population_in_cell(offer.source_family_handle, offer.cell) <= 0;
+        if (lost || lost_branch || d < 0 ||
+            (offer.status != FAMILY_FOUNDING_WAIT_POOL && !family_place_available(offer.cell))) {
             if (validate_only) return false;
             invalid.insert(offer.offer_id);
         } else if (offer.status != FAMILY_FOUNDING_WAIT_POOL) {

@@ -11,6 +11,7 @@ func _run() -> void:
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 	var metrics := Achievements.compile_native_catalog(catalog.research_signal_ids)
+	_sustain_output(compiled, catalog, metrics)
 	var measured := _measure_output(compiled, catalog, metrics, WorldDifficulty.MarketScope.NATIONAL)
 	var regional := _measure_output(compiled, catalog, metrics, WorldDifficulty.MarketScope.ADMIN_DISTRICT)
 	_expect("both workshops produce the same goods", measured >= 10000 * Achievements.GOODS_SCALE and measured == regional)
@@ -121,3 +122,125 @@ func _check_catalog() -> void:
 	ok = ok and affected == 16
 	print("national market technology: %d reveal alternatives, valid=%s" % [affected, ok])
 	_expect("all sixteen reveal conditions keep their original path", ok)
+
+
+# A large market consumes the prepared food. Forward the actual production
+# events through Trigger and Effect, without injecting research evidence.
+func _sustain_output(compiled: Dictionary, catalog: Dictionary, metrics: Dictionary) -> void:
+	const NETWORK_DEPENDENTS := ["tech.platform_coordination", "tech.digital_marketplaces"]
+	var locked := PackedStringArray()
+	var reveal_days := {}
+	var ids: PackedStringArray = metrics.development_metric_ids
+	var deadlines := {}
+	for row in [[100, 180], [1000, 360], [10000, 720]]:
+		var key := "development.national_output.%d_%dd" % row
+		deadlines[ids.find(key)] = row[1]
+	for row in TechnologyCatalog.public_definitions(TechnologyCatalog.compile_native_catalog()):
+		var condition := str(row.get("reveal_condition", {}))
+		for metric in deadlines:
+			if condition.contains(ids[metric]):
+				locked.append(row.id)
+				reveal_days[row.id] = deadlines[metric]
+	_expect("each affected node has a production threshold", reveal_days.size() == 16)
+	var ext := _new_ext(compiled, 2)
+	var profile := _economy_profile(false)
+	profile.market_scope = WorldDifficulty.MarketScope.NATIONAL
+	_expect("kitchen country", CountryTools.configure_all_technologies(ext, catalog, 2, 4410, PackedByteArray(), locked))
+	_expect("kitchen economy", ext.configure_economy(catalog, profile, 2, 4410).get("ok", false))
+	_expect("trade connections available", _capture_line_trade_topology(ext, 2))
+	var artisan := (catalog.signature_keys as PackedStringArray).find("artisan|default")
+	var merchant := (catalog.signature_keys as PackedStringArray).find("merchant|default")
+	var stock := PackedInt64Array()
+	stock.resize(2 * catalog.good_ids.size())
+	stock.fill(1_000_000_000_000)
+	var good := (catalog.good_ids as PackedStringArray).find("prepared_staples")
+	stock[good] = 0
+	stock[good + catalog.good_ids.size()] = 0
+	var boot: Dictionary = ext.bootstrap_economy({"cell_indices": PackedInt32Array([0, 0]),
+		"signature_ids": PackedInt32Array([artisan, merchant]), "population": PackedInt64Array([16_000, 150_000]),
+		"funds": PackedInt64Array([10_000_000_000_000, 10_000_000_000_000])}, {"stock": stock,
+		"building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([catalog.building_type_ids.find("staple_kitchen")]),
+		"building_owner_signature_ids": PackedInt32Array([artisan]), "building_counts": PackedInt64Array([1200])})
+	_expect("kitchen bootstrap", boot.get("ok", false))
+	if not boot.get("ok", false): return
+	var mods: Dictionary = preload("res://scripts/modifier/modifier_catalog.gd").load_default().compile_native_catalog()
+	_expect("modifier catalog", ext.configure_modifiers(mods, 4).ok)
+	var effects := preload("res://scripts/effect/effect_domain_catalog.gd").build()
+	_expect("effect catalog", ext.configure_effects(effects.compile_native_catalog()).ok)
+	_expect("trigger catalog", ext.configure_triggers(TriggerRules.load_default().compile_native_catalog()).ok)
+	var country := int(ext.get_country_cell_summary(0).country_handle)
+	var latest := 0
+	for day in 720:
+		var rep := _advance_day(ext, day)
+		if not rep.done or rep.fatal or rep.goods_error or rep.money_error \
+				or rep.population_error or rep.trade_orders_dispatched:
+			_expect("kitchen conserves all assets and has no trade on day %d" % day, false)
+			return
+		var facts: Dictionary = ext.poll_gameplay_events({"consumer_id": &"production_metric",
+			"after_event_id": latest, "max_events": 512, "type": 17})
+		latest = facts.last_event_id
+		for i in facts.payload_i0.size():
+			var metric := int(facts.payload_i0[i])
+			if not deadlines.has(metric): continue
+			if not _forward_production_sample(ext, facts, i, day):
+				_expect("accept production day %d" % day, false)
+				return
+		if not ext.run_trigger_daily(day).ok:
+			_expect("production trigger processes day %d" % day, false)
+			return
+		var fired: Dictionary = ext.handoff_trigger_effects(8)
+		var due := int(day + 1 in [180, 360, 720])
+		if not fired.ok or fired.handed_off != due:
+			_expect("deliver each production signal once, on its due day %d" % (day + 1), false)
+			return
+		if fired.handed_off:
+			_expect("dispatch production signal", ext.dispatch_effect_native_country().submitted_commands == 1)
+			_expect("commit production signal", ext.run_country_slice({"day_index": day + 1}).ok)
+			_expect("acknowledge production signal", ext.ack_effect_native_country().acknowledged == 1)
+		if day + 1 in [179, 180, 359, 360, 719, 720]:
+			var signals: PackedInt32Array = ext.get_country_research_signal_snapshot(country).signal_ids
+			for metric in deadlines:
+				_expect("day %d signal %s" % [day + 1, ids[metric]],
+					signals.has(metrics.development_metric_signal_indices[metric]) == (day + 1 >= deadlines[metric]))
+			var states: PackedInt32Array = ext.get_country_research_snapshot(country).technology_states
+			for id in locked:
+				var visible: bool = day + 1 >= reveal_days[id] and id not in NETWORK_DEPENDENTS
+				_expect("day %d visibility %s" % [day + 1, id], (states[catalog.technology_ids.find(id)] != 0) == visible)
+	_check_network_prerequisite(ext, country, catalog.technology_ids, NETWORK_DEPENDENTS)
+
+
+func _check_network_prerequisite(ext: Object, country: int, ids: PackedStringArray, dependents: Array) -> void:
+	# Only the missing hard prerequisite is granted. The production proof must persist.
+	var networked := ids.find("tech.networked_computing")
+	var grant := {"opcode": CountryFacadeScript.Opcode.GRANT_TECHNOLOGY, "handle": country,
+		"day": 721, "sequence": 901, "aux": networked}
+	_expect("grant networked computing", ext.submit_country_commands(_commands([grant])).ok)
+	_expect("commit prerequisite", ext.run_country_slice({"day_index": 721}).ok)
+	var pending: PackedInt32Array = ext.get_country_research_snapshot(country).technology_states
+	_expect("networked computing pending before effect delivery", pending[networked] == 4)
+	for id in dependents:
+		_expect("pending prerequisite keeps hidden " + id, pending[ids.find(id)] == 0)
+	_expect("register prerequisite effects", ext.run_effect_daily(721).ok)
+	ext.dispatch_effect_native_modifier()
+	ext.dispatch_effect_native_gameplay()
+	_expect("apply modifiers", ext.run_modifier_daily(721).ok)
+	ext.ack_effect_native_modifier()
+	ext.run_gameplay_effects(721)
+	ext.ack_effect_native_gameplay()
+	_expect("activate prerequisite", ext.run_country_slice({"day_index": 722}).ok)
+	var final_states: PackedInt32Array = ext.get_country_research_snapshot(country).technology_states
+	_expect("networked computing is active", final_states[networked] == 5)
+	for id in dependents:
+		_expect("completed prerequisite reveals " + id, final_states[ids.find(id)] != 0)
+
+
+func _forward_production_sample(ext: Object, facts: Dictionary, i: int, day: int) -> bool:
+	var submitted: Dictionary = ext.submit_trigger_events({
+		"event_ids": PackedInt64Array([facts.event_id[i]]), "source_ids": PackedInt32Array([facts.source[i]]),
+		"days": PackedInt64Array([day]), "event_types": PackedInt32Array([facts.type[i]]),
+		"payload_schemas": PackedInt32Array([facts.payload_schema[i]]), "entity_handles": PackedInt64Array([facts.entity_handle[i]]),
+		"group_handles": PackedInt64Array([facts.cell_idx[i]]), "values": PackedInt64Array([facts.value_i64[i]]),
+		"payload_i0": PackedInt64Array([facts.payload_i0[i]]), "payload_i1": PackedInt64Array([facts.payload_i1[i]]),
+		"payload_i2": PackedInt64Array([facts.payload_i2[i]]), "payload_i3": PackedInt64Array([facts.payload_i3[i]])})
+	return submitted.get("accepted", 0) == 1

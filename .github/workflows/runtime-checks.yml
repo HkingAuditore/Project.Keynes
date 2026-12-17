@@ -25,6 +25,16 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /tools/ci/
+            # Module-map references outside the runtime source directories.
+            /tools/art/generate_building_materials.py
+            /tools/check_family_buff_balance.py
+            /tools/country_ai_train/*.py
+            /tools/family/*.py
+            /Project/project-keynes/assets/textures/building_materials/*.import
+            /Project/project-keynes/data/economy/family_official_buffs.json
+            /Project/project-keynes/data/modifiers/default_modifier_catalog.tres
+            /Project/project-keynes/scenes/ui/mobile/portrait_sheet_handle.tscn
+            /Project/project-keynes/shaders/*.gdshader
             /tools/factory/
             /tools/perf/
             /gdext/src/

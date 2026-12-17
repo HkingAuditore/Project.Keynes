@@ -86,13 +86,11 @@
         default_row_ids.emplace(key, row_id);
         return row_id;
     };
-    const std::vector<int32_t> &tax_cells = _economy_live_cells.empty()
-        ? std::vector<int32_t>() : _economy_live_cells;
-    const bool scan_all_tax_cells = tax_cells.empty();
-    const int32_t tax_scan_count = scan_all_tax_cells
-        ? _cell_count.get() : static_cast<int32_t>(tax_cells.size());
-    for (int32_t i = 0; i < tax_scan_count; ++i) {
-        const int32_t cell = scan_all_tax_cells ? i : tax_cells[static_cast<size_t>(i)];
+    // Population commands and expedition arrivals can activate another owned
+    // cell after this freeze. The prior settlement workset is also rebuilt on
+    // cold load, so it cannot define where today's tax policy applies. Use
+    // the same frozen territory index for both overrides and national rates.
+    for (const int32_t cell : _epoch_country_cells) {
         const uint32_t authority_id =
             snapshot_cell_tax_policy_ids[static_cast<size_t>(cell)];
         const int32_t country = _epoch_cell_country[static_cast<size_t>(cell)];
@@ -306,13 +304,7 @@
     _epoch_active_tax_mask = 0;
     _epoch_negative_tax_mask = 0;
     _epoch_absolute_tax_mask = 0;
-    const std::vector<int32_t> &tax_mask_cells = _economy_live_cells.empty()
-        ? std::vector<int32_t>() : _economy_live_cells;
-    const bool mask_all_cells = tax_mask_cells.empty();
-    const int32_t tax_mask_count = mask_all_cells
-        ? _cell_count.get() : static_cast<int32_t>(tax_mask_cells.size());
-    for (int32_t i = 0; i < tax_mask_count; ++i) {
-        const int32_t cell = mask_all_cells ? i : tax_mask_cells[static_cast<size_t>(i)];
+    for (const int32_t cell : _epoch_country_cells) {
         const int32_t country = _epoch_cell_country[static_cast<size_t>(cell)];
         uint8_t mask = 0;
         const uint32_t compiled_id =

@@ -50,9 +50,10 @@ func _run() -> void:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
 	_register_environment(ext)
+	var modifier_catalog: Dictionary = preload("res://scripts/modifier/modifier_catalog.gd").load_default().compile_native_catalog()
 	var country = CountryFacadeScript.new()
 	_expect("country configures", bool(country.configure(ext, 1, 9043,
-		load("res://data/country/default_country.tres"), compiled).get("ok", false)))
+		load("res://data/country/default_country.tres"), compiled, null, modifier_catalog).get("ok", false)))
 	var gathering := (compiled.technology_ids as PackedStringArray).find(
 		"tech.gathering")
 	var maize_identification := (compiled.technology_ids as PackedStringArray).find(

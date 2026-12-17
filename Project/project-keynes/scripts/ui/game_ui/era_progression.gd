@@ -1,5 +1,6 @@
 extends RefCounted
 
+const DistrictDossier = preload("res://scripts/ui/components/district_dossier_source.gd")
 const EraAscensionCeremonyScene = preload("res://scenes/ui/era_ascension_ceremony.tscn")
 const HudAlertStripScript = preload("res://scripts/ui/components/hud_alert_strip.gd")
 const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
@@ -476,9 +477,13 @@ func show_family_founding_offer(host, offer: Dictionary) -> void:
 		host._layout_family_founding_dialog()
 		# The marker can precede the first committed settlement-name page. Refresh
 		# presentation only; never replace the identity sealed on the marker.
+		offer = offer.duplicate(true)
 		if String(offer.get("settlement_name", "")).is_empty() and host._economy_runtime_facade != null:
-			offer = offer.duplicate(true)
 			host._economy_runtime_facade.decorate_family_founding_offer(offer)
+		var district := int(offer.get("district_id", 0))
+		if district > 0 and String(offer.get("district_name", "")).is_empty():
+			var names := DistrictDossier.district_names(host._player_controller)
+			offer.district_name = names.get(district, "")
 		host._family_founding_dialog.present_offer(offer)
 		if host._player_controller != null:
 			host._player_controller.ensure_selected_visible()
