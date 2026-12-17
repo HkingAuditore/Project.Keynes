@@ -28,6 +28,7 @@ func _run() -> void:
 	var ext := _new_ext(compiled, 2)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -359,6 +360,7 @@ func _test_probe_is_read_only(compiled: Dictionary, catalog: Dictionary) -> void
 	var off := _new_ext(compiled, 2)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "PROBE"
@@ -442,6 +444,7 @@ func _test_country_boundary(compiled: Dictionary, catalog: Dictionary) -> void:
 		bool(ext.run_country_slice({"day_index": 0}).get("ok", false)))
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -571,6 +574,7 @@ func _test_player_vision_gates_foreign_trade(compiled: Dictionary, catalog: Dict
 	}, PackedByteArray([0, 0, 0, 0, 0]))
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -879,6 +883,7 @@ func _new_tariff_fixture(compiled: Dictionary, catalog: Dictionary,
 		return {"ok": false, "reason": "tax policy commit failed"}
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 1
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -947,6 +952,7 @@ func _test_topology_contract(compiled: Dictionary, catalog: Dictionary) -> void:
 	var ext := _new_ext(compiled, 2)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.trade_runtime_mode = "PROBE"
 	CountryTestHelper.configure_all_technologies(ext, catalog, 2, 4413)
 	ext.configure_economy(catalog, profile, 2, 4413)
@@ -1011,6 +1017,7 @@ func _test_route_expansion_continuation(compiled: Dictionary,
 	var ext := _new_ext(compiled, CELLS)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -1108,6 +1115,7 @@ func _test_publish_slice_contract(compiled: Dictionary,
 	var ext := _new_ext(compiled, CELLS)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -1217,6 +1225,7 @@ func _test_cold_start_inventory_horizon(compiled: Dictionary,
 	var ext := _new_ext(compiled, 1)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.economy_cadence_force_market_days = 2
 	profile.market_runtime_mode = "ACTIVE"
@@ -1270,6 +1279,7 @@ func _test_survival_shortage_relief_routes(compiled: Dictionary, catalog: Dictio
 	var ext := _new_ext(compiled, 2)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -1317,6 +1327,7 @@ func _test_unprofitable_rejected(compiled: Dictionary, catalog: Dictionary) -> v
 	var ext := _new_ext(compiled, 2)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -1360,6 +1371,7 @@ func _test_invalid_seller_rebind(compiled: Dictionary, catalog: Dictionary) -> v
 	var ext := _new_ext(compiled, 2)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -1436,6 +1448,7 @@ func _test_worker_scalar_equivalence(compiled: Dictionary, catalog: Dictionary) 
 	var worker := _new_ext(compiled, 2)
 	var base: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	base.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	base.market_cycle_days = 2
 	base.market_runtime_mode = "ACTIVE"
 	base.trade_runtime_mode = "ACTIVE"
@@ -1507,6 +1520,7 @@ func _test_v10_migration(compiled: Dictionary, catalog: Dictionary) -> void:
 	var ext := _new_ext(compiled, 1)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 1
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -1788,6 +1802,7 @@ func _exercise_accuracy_frontier(
 	var ext := _new_ext(compiled, 2)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = profile.market_min_cycle_days
 	profile.economy_cadence_force_market_days = profile.market_cycle_days
 	profile.economy_accuracy_preset = "BALANCED"
@@ -2087,6 +2102,7 @@ func _test_multilayer_trade_eta_scaling(
 	var ext := _new_ext(compiled, cells)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -2166,6 +2182,7 @@ func _test_inflight_escrow_not_double_deducted(
 	var ext := _new_ext(compiled, 2)
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"

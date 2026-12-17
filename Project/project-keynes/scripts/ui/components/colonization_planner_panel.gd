@@ -94,7 +94,7 @@ var _source_picking := false
 var _preview_meters: InspectorMeterList
 var _planning_identity := ""
 
-var _plans := preload("res://scripts/ui/components/family_plan_menu.gd").new()
+@onready var _plans := preload("res://scripts/ui/components/family_plan_menu.gd").new()
 
 func clear_family_drafts() -> void:
 	_plans.reset()
@@ -182,8 +182,9 @@ func _retry_family_preview() -> void:
 
 
 func open_target(target_cell: int, family_filter: int = 0,
-		source_filter: int = -1, requested_house: int = 0, draft: Dictionary = {}) -> void:
+		source_filter: int = -1, requested_house: int = 0, draft: Dictionary = {}, progress := false) -> void:
 	_state.reset_source_read(requested_house)
+	_state.awaiting_roster = progress and _controller != null
 	if _list == null:
 		_ready()
 	_plans.restoring = draft
@@ -237,9 +238,10 @@ func open_target(target_cell: int, family_filter: int = 0,
 		_layout_left_panel()
 		UIAnimation.crossfade(self)
 	_refresh_expedition_tab_badge()
-	# 从家族档案进来时已经锁定了出发城与家族，玩家的意图就是派遣：
-	# 不能因为本国还有在途队伍就先把「在途」页签顶上来，否则被锁的家族行还不存在，
-	# 面板会停在选不了任何东西的状态。
+	if _state.awaiting_roster:
+		_show_expeditions()
+		return
+	# 档案入口固定出发地与家族，即便有在途队伍也应进入派遣页。
 	if _controller != null and source_filter < 0:
 		var page := _filter_expedition_page(_expedition_page())
 		if bool(page.get("ok", false)) and int(page.get("total", 0)) > 0:
@@ -251,7 +253,6 @@ func open_target(target_cell: int, family_filter: int = 0,
 		_search.grab_focus()
 	elif is_inside_tree():
 		(get_node("%CloseButton") as Button).grab_focus()
-
 
 func _refresh_expedition_tab_badge() -> void:
 	if _tabs == null or _controller == null:
@@ -381,7 +382,7 @@ func _show_expeditions() -> void: PlannerLists._show_expeditions(self)
 func _filter_expedition_page(page: Dictionary) -> Dictionary: return PlannerLists._filter_expedition_page(self, page)
 func _sync_expedition_rows(page: Dictionary) -> void: PlannerLists._sync_expedition_rows(self, page)
 func _on_reusable_expedition_pressed(row: Button) -> void: PlannerLists._on_reusable_expedition_pressed(self, row)
-func open_expeditions() -> void: PlannerLists.open_expeditions(self)
+func open_expeditions() -> void: open_target(-1, 0, -1, 0, {}, true)
 func _expedition_page() -> Dictionary: return PlannerLists._expedition_page(self)
 func _refresh_expedition_detail() -> void: PlannerLists._refresh_expedition_detail(self)
 func _clear_list() -> void: PlannerLists._clear_list(self)

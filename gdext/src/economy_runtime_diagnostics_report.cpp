@@ -13,14 +13,20 @@ Dictionary NativeEconomyRuntime::report() const {
         : _settlement_max_age_days;
     const int64_t deadline_day = _sample_day;
     const bool commit_due = _epoch_active && _current_day.get() >= deadline_day;
+    const auto ledger = completed_ledger();
+    const int64_t audit_money_mint = ledger ? ledger->money_mint : _explicit_money_mint;
+    const int64_t audit_money_burn = ledger ? ledger->money_burn : _explicit_money_burn;
+    const int64_t audit_stock_delta = ledger ? ledger->stock_delta : _explicit_stock_delta;
+    const int64_t audit_population_delta = ledger ? ledger->population_delta : _external_population_delta;
+    out["post_audit_stock_delta"] = _explicit_stock_delta - audit_stock_delta;
     const int64_t population_expected = _opening_totals.population + _births - _deaths +
-                                        _external_population_delta;
+                                        audit_population_delta;
     const int64_t money_open = _opening_totals.cohort_funds +
         _opening_totals.country_cash + _opening_totals.escrow_cash;
     const int64_t money_close = _closing_totals.cohort_funds +
         _closing_totals.country_cash + _closing_totals.escrow_cash;
     const int64_t goods_expected = _opening_totals.goods_stock +
-        _explicit_stock_delta + _production_output_stock +
+        audit_stock_delta + _production_output_stock +
         _production_output_discarded + _production_output_retained -
         _consumed_goods - _owner_output_consumed -
         _construction_goods_consumed - _production_inputs_consumed -
@@ -383,9 +389,9 @@ Dictionary NativeEconomyRuntime::report() const {
     out["opening_population"] = _opening_totals.population;
     out["closing_population"] = _closing_totals.population;
     out["population_expected"] = population_expected;
-    out["external_population_delta"] = _external_population_delta;
+    out["external_population_delta"] = audit_population_delta;
     out["money_error"] = conservation_reportable
-        ? money_close - (money_open + _explicit_money_mint - _explicit_money_burn)
+        ? money_close - (money_open + audit_money_mint - audit_money_burn)
         : 0;
     godot::Array money_stage_diagnostics;
     money_stage_diagnostics.resize(
@@ -417,9 +423,9 @@ Dictionary NativeEconomyRuntime::report() const {
     out["money_stage_diagnostics"] = money_stage_diagnostics;
     out["money_open"] = money_open;
     out["money_close"] = money_close;
-    out["money_expected"] = money_open + _explicit_money_mint - _explicit_money_burn;
-    out["explicit_money_mint"] = _explicit_money_mint;
-    out["explicit_money_burn"] = _explicit_money_burn;
+    out["money_expected"] = money_open + audit_money_mint - audit_money_burn;
+    out["explicit_money_mint"] = audit_money_mint;
+    out["explicit_money_burn"] = audit_money_burn;
     out["opening_cohort_funds"] = _opening_totals.cohort_funds;
     out["closing_cohort_funds"] = _closing_totals.cohort_funds;
     out["opening_country_cash"] = _opening_totals.country_cash;

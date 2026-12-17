@@ -78,6 +78,7 @@ void NativeEconomyRuntime::commit_food_flow_snapshot() {
             _cell_food_export_eq_period[cell] / trade_days, market_mutation_sink());
     }
     _food_flow_previous_period_days = 1;
+    allocate_food_buffers();
     static const bool serial_cells = [] {
         const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_FOOD_CAPACITY_SERIAL);
         return value && std::strcmp(value, "1") == 0;
@@ -131,6 +132,34 @@ void NativeEconomyRuntime::commit_food_flow_snapshot() {
         static_cast<size_t>(std::max(0, market_store().market_count.get())));
     EconomyCostProbe::record("food_capacity.stock_scan_entries", _current_day.get(),
         0.0, markets_scanned * goods_scanned);
+}
+
+// A single world has one per-person survival denominator. Weighting by living
+// population therefore gives the exact ratio of survival needs without Q16 overflow.
+void NativeEconomyRuntime::allocate_food_buffers() {
+    _food_buffer_by_cell.assign(static_cast<size_t>(_cell_count.get()), 0);
+    int64_t sat = 0;
+    for (int32_t m = 0; m < market_store().market_count.get(); ++m) {
+        const int32_t begin = _market_cell_offsets[m], end = _market_cell_offsets[m + 1];
+        int64_t total = 0;
+        for (int32_t k = begin; k < end; ++k) {
+            const int32_t cell = _market_cells[k];
+            population_store().for_each_in_cell(cell, [&](int32_t slot) {
+                total = saturating_add(total, std::max<int64_t>(0, population_store().population[slot]), sat);
+            });
+            _food_buffer_by_cell[cell] = total;
+        }
+        if (!total) continue;
+        const int64_t available = food_stock_equivalent_for_market(m, sat);
+        int64_t assigned = 0;
+        for (int32_t k = begin; k < end; ++k) {
+            auto &prefix = _food_buffer_by_cell[_market_cells[k]];
+            const int64_t next = prefix == total ? available : mul_div_sat(available, prefix, total, sat);
+            prefix = next - assigned;
+            assigned = next;
+        }
+    }
+    _saturation_count += sat;
 }
 
 int64_t NativeEconomyRuntime::food_stock_equivalent_for_market(
@@ -293,15 +322,7 @@ int64_t NativeEconomyRuntime::food_flow_capacity_for_cell(
     const int64_t effective = std::max<int64_t>(0, local +
         _cell_food_import_eq_previous[lane] -
         _cell_food_export_eq_previous[lane]);
-    const int32_t market = lane < market_store().cell_to_market.size()
-        ? market_store().cell_to_market[lane] : cell;
-    int64_t stock_food_eq = food_stock_equivalent_for_market(market, sat);
-    if (market >= 0 && static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
-        const int32_t members =
-            _market_cell_offsets[static_cast<size_t>(market + 1)] -
-            _market_cell_offsets[static_cast<size_t>(market)];
-        if (members > 1) stock_food_eq /= members;
-    }
+    const int64_t stock_food_eq = lane < _food_buffer_by_cell.size() ? _food_buffer_by_cell[lane] : 0;
     const int64_t stock_period_eq = mul_div_sat(
         stock_food_eq, flow_days,
         std::max<int32_t>(1, _carrying_stock_buffer_days), sat);

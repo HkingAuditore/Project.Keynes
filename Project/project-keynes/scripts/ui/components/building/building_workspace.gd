@@ -24,6 +24,7 @@ const BUILD_COUNTS = preload("res://scripts/game/player_command_validation.gd").
 const SCOPES := ["overview", "owned", "buildable", "pending"]
 const CARD_WIDTH := 118.0
 const NARROW_FILTER_STACK_WIDTH := 560.0
+const SEARCH_SHOW_THRESHOLD := 12
 
 @onready var _header_icon: IconBadge = %HeaderIcon
 @onready var _title: Label = %Title
@@ -274,12 +275,11 @@ func _apply_sorts(sorts: Array, selected: String) -> void:
 		button.set_pressed_no_signal(sort_id == selected)
 
 
-## 搜索框与翻页只在目录规模超出一页（或已在筛选）时出现：目录短时保持单屏干净。
+## 搜索框在总览、条目较多或已在筛选时出现：目录短时保持单屏干净。
 func _apply_filters() -> void:
 	var total := int(_model.get("total", 0))
-	var limit := maxi(1, int(_model.get("limit", 1)))
 	var search := String(_model.get("search", ""))
-	var needed := _scope.visible or total > limit or not search.strip_edges().is_empty()
+	var needed := _scope.visible or total > SEARCH_SHOW_THRESHOLD or not search.strip_edges().is_empty()
 	_filter_row.visible = needed
 	if not needed:
 		_count_label.text = ""
@@ -310,6 +310,12 @@ func _apply_rows(items: Array, rebuild: bool) -> void:
 			for order in _unpublished_orders.values():
 				if order.cell == _model.cell and order.id == id:
 					displayed["ordered_count"] = int(displayed.get("ordered_count", 0)) + order.count
+		else:
+			var member_ids: PackedStringArray = item.get("fold_member_ids", PackedStringArray())
+			if not member_ids.is_empty():
+				for order in _unpublished_orders.values():
+					if order.cell == _model.cell and member_ids.has(String(order.id)):
+						displayed["ordered_count"] = int(displayed.get("ordered_count", 0)) + order.count
 		row.set_row(displayed, _pending_ids.has(id))
 		if _row_key_of(item) == _hovered_row_id \
 				and _hover_card != null and _hover_card.visible:
@@ -453,19 +459,9 @@ func _empty_text() -> String:
 	return String(_model.get("message", "")).strip_edges()
 
 
+## 建造目录统一使用 ScrollContainer 纵向滚动浏览全部条目，不再分页截断。
 func _apply_paging() -> void:
-	var total := int(_model.get("total", 0))
-	var offset := int(_model.get("offset", 0))
-	var limit := maxi(1, int(_model.get("limit", 1)))
-	var items: Array = _model.get("items", [])
-	_footer.visible = total > limit and not items.is_empty()
-	if not _footer.visible:
-		return
-	_prev_button.disabled = offset <= 0
-	_next_button.disabled = offset + items.size() >= total
-	var label := String(_model.get("page_label", ""))
-	_page_label.text = label if not label.is_empty() \
-		else "%d–%d / %d" % [offset + 1, offset + items.size(), total]
+	_footer.visible = false
 
 
 func _apply_status() -> void:
@@ -499,8 +495,12 @@ func _focus_first_buildable() -> void:
 		if row == null:
 			continue
 		var button := row.get_node_or_null("%BuildButton") as Button
-		if button != null and not button.disabled:
+		if button != null and button.is_visible_in_tree() and not button.disabled:
 			button.grab_focus()
+			return
+		var handle := row.get_node_or_null("%FoldHandle") as Button
+		if handle != null and handle.is_visible_in_tree() and not handle.disabled:
+			handle.grab_focus()
 			return
 	var current_sort := _sort_buttons.get(String(_model.get("sort", "recommended"))) as Button
 	if current_sort != null and current_sort.is_visible_in_tree():

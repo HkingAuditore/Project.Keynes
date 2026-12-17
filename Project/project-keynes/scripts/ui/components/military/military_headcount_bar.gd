@@ -39,14 +39,14 @@ var _ceiling: float = MIN_CEILING
 var _dragging := false
 var _editing_text := false
 
-var _minus := Button.new()
-var _plus := Button.new()
+var _minus := UIControlParts.button()
+var _plus := UIControlParts.button()
 var _track := _HeadcountTrack.new()
-var _readout := Button.new()
-var _edit := LineEdit.new()
-var _cost_box := HBoxContainer.new()
+var _readout := UIControlParts.button()
+var _edit := UIControlParts.line_edit()
+var _cost_box := UIControlParts.h_box_container()
 var _cost_icon: TextureRect
-var _cost_label := Label.new()
+var _cost_label := UIControlParts.label()
 
 
 class _HeadcountTrack extends Control:
@@ -190,7 +190,7 @@ func _ready() -> void:
 
 	_cost_box.visible = false
 	_cost_box.add_theme_constant_override("separation", 3)
-	_cost_icon = TextureRect.new()
+	_cost_icon = UIControlParts.texture_rect()
 	_cost_icon.custom_minimum_size = Vector2(14, 14)
 	_cost_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_cost_icon.size_flags_vertical = SIZE_SHRINK_CENTER

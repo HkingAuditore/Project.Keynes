@@ -195,7 +195,7 @@ func _run() -> int:
 	host.configure(null, null, clock)
 	if not synthetic_test_economy:
 		var session_result := _configure_formal_start(
-			host, map_width, map_height, seed, foreign_count, saved_setup)
+			host, map_width, map_height, seed, foreign_count, saved_setup, int(args.get("difficulty", -1)))
 		if not bool(session_result.get("ok", false)):
 			push_error("[headless-perf] formal start configuration failed: %s" %
 				str(session_result))
@@ -944,7 +944,7 @@ func _csv_escape(value) -> String:
 
 func _configure_formal_start(host: WorldRuntimeHost, map_width: int,
 		map_height: int, seed: int, foreign_count: int,
-		saved_setup: Dictionary) -> Dictionary:
+		saved_setup: Dictionary, difficulty: int) -> Dictionary:
 	var config := NewGameConfig.create_default()
 	config.country.name = "Headless Benchmark"
 	config.country.foreign_count = foreign_count
@@ -963,6 +963,9 @@ func _configure_formal_start(host: WorldRuntimeHost, map_width: int,
 		var saved_climate = saved_setup.get("climate", {})
 		if saved_climate is Dictionary:
 			config.climate = (saved_climate as Dictionary).duplicate(true)
+	if difficulty != -1:
+		config.base.difficulty = difficulty
+	print("[headless-perf/rules] difficulty=%d" % int(config.base.difficulty))
 	var validation := config.validate()
 	if not bool(validation.get("ok", false)):
 		return validation

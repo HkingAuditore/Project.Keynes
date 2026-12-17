@@ -25,14 +25,23 @@ func _init() -> void:
 	_expect("easy difficulty is the behaviour baseline",
 		WorldDifficulty.BASELINE == WorldDifficulty.EASY
 		and WorldDifficulty.need_scale_for_tier(WorldDifficulty.BASELINE, 1) == WorldDifficulty.Q16_ONE)
-	# 旧档没有 difficulty 字段：必须落回简单（它们被创建时的行为），不能落回默认档。
-	var legacy_difficulty: Dictionary = (encoded as Dictionary).duplicate(true)
-	(legacy_difficulty["base"] as Dictionary).erase("difficulty")
-	var legacy_difficulty_loaded := NewGameConfig.from_dictionary(legacy_difficulty)
-	_expect("legacy config without difficulty falls back to easy",
-		bool(legacy_difficulty_loaded.ok)
-		and int((legacy_difficulty_loaded.config as NewGameConfig).base.difficulty)
-			== WorldDifficulty.BASELINE)
+	var missing: Dictionary = encoded.duplicate(true)
+	missing.base.erase("difficulty")
+	_expect("missing difficulty rejected", NewGameConfig.from_dictionary(missing).code == "difficulty_invalid")
+	for value in [true, "1", 2.5, null]:
+		missing.base.difficulty = value
+		_expect("invalid difficulty rejected", NewGameConfig.from_dictionary(missing).code == "difficulty_invalid")
+	_expect("five world presets", WorldDifficulty.option_items().size() == 5)
+	for level in range(5):
+		var preset := WorldDifficulty.preset(level)
+		var profile = WorldDifficulty.apply_to_profile(load("res://data/economy/default_economy.tres"), level)
+		var packet: Dictionary = profile.duplicate_deep(Resource.DEEP_DUPLICATE_ALL).to_native_profile()
+		_expect("cooperative configuration keeps world rules %d" % level,
+			packet.world_difficulty == level and packet.market_scope == int(level == 4)
+			and packet.need_scale_by_tier_q16 == WorldDifficulty.need_scale_q16(level))
+		_expect("market mode for level %d" % level, preset.get("market_scope", -1) == int(level == 4))
+	_expect("hell shares extreme economic pressure", WorldDifficulty.ai_difficulty(4) == "extreme"
+		and WorldDifficulty.need_scale_for_tier(4, 1) == 393216)
 	var bad_difficulty := NewGameConfig.new()
 	bad_difficulty.country.name = "ok"
 	bad_difficulty.base.initial_seed = 1

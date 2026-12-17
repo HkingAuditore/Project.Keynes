@@ -296,19 +296,16 @@ void NativeEconomyRuntime::collect_effect_target_cells(
     }
     if (selector_kind == CAP_SELECTOR_SAME_ADMIN_DISTRICT ||
         selector_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND) {
-        const int32_t market =
-            static_cast<size_t>(source_cell) < market_store().cell_to_market.size()
-                ? market_store().cell_to_market[static_cast<size_t>(source_cell)]
-                : -1;
-        const int32_t district_id = market_district_id(market);
-        if (market >= 0 && district_id > 0 &&
-            static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
-            const int32_t anchor = market_anchor_cell(market);
-            const int32_t begin = _market_cell_offsets[static_cast<size_t>(market)];
-            const int32_t end = _market_cell_offsets[static_cast<size_t>(market) + 1U];
+        const int32_t district = district_index(source_cell);
+        const int32_t district_id = district_id_at(source_cell);
+        if (district >= 0 && district_id > 0 &&
+            static_cast<size_t>(district + 1) < _district_offsets.size()) {
+            const int32_t anchor = _district_centers[district];
+            const int32_t begin = _district_offsets[static_cast<size_t>(district)];
+            const int32_t end = _district_offsets[static_cast<size_t>(district) + 1U];
             for (int32_t k = begin; k < end; ++k) {
-                if (k < 0 || static_cast<size_t>(k) >= _market_cells.size()) continue;
-                const int32_t cell = _market_cells[static_cast<size_t>(k)];
+                if (k < 0 || static_cast<size_t>(k) >= _district_cells.size()) continue;
+                const int32_t cell = _district_cells[static_cast<size_t>(k)];
                 if (cell < 0 || cell >= cells) continue;
                 if (selector_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND &&
                     cell == anchor)

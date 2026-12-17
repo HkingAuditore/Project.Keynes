@@ -23,6 +23,7 @@ var _checks: int = 0
 var _failures: int = 0
 
 # cell 布局（n=13）：
+const C_SHRUB: int = 13      # Only present in the expanded geographic contrasts.
 const C_PLAIN: int = 0       # 平原 / 裸地 / 无水无火山（参照基准）
 const C_MOUNTAIN: int = 1    # 山地 + 高海拔（iron 高）
 const C_PEAK: int = 2        # 高峰 + 更高海拔
@@ -57,7 +58,12 @@ func _run() -> void:
 	var gen := MapGenerator.new()
 	gen._bootstrap_natural_resource_deposits(map, null)
 
-	_test_factor_directions(map, profiles)
+	# At 2% ranked ore coverage a 13-cell line has only one primary deposit.
+	# Give each of the three differentiated highlands room to rank independently.
+	var factors := _build_map(160)
+	gen._data_core_world_ext = ClassDB.instantiate("DCWorldExt")
+	gen._bootstrap_natural_resource_deposits(factors, null)
+	_test_factor_directions(factors, profiles)
 	_test_differentiation(map, profiles, n)
 	_test_invariants(map, profiles, n)
 	_test_quantity_scale(map, profiles, n)
@@ -123,11 +129,20 @@ func _build_map(n: int) -> MapData:
 	temp[C_COOL_HILL] = 0.35;      moist[C_COOL_HILL] = 0.55;  lf[C_COOL_HILL] = LF.HILL; elev[C_COOL_HILL] = 0.48; veg[C_COOL_HILL] = VEG.ALPINE_MEADOW; terrain[C_COOL_HILL] = TERRAIN.HILL
 	terrain[C_DESERT] = TERRAIN.DESERT; veg[C_DESERT] = VEG.XERIC_DESERT
 	# 河流配对格共享采样坐标，隔离 init_river 因子，不让局部噪声/地质场混入比较。
+	# Same noise for the geographic contrasts. A viable plain needs vegetation.
+	if n > C_SHRUB:
+		veg[C_SHRUB] = VEG.BOREAL_SHRUB
+		posx[C_SHRUB] = posx[C_PLAIN]
+		posy[C_SHRUB] = posy[C_PLAIN]
+	for cell in [C_MOUNTAIN, C_PEAK, C_VOLCANO, C_FOREST, C_GRASS]:
+		posx[cell] = posx[C_PLAIN]
+		posy[cell] = posy[C_PLAIN]
 	posx[C_NORIVER] = posx[C_RIVER]
 	posy[C_NORIVER] = posy[C_RIVER]
 
 	map.temp_arr = temp
 	map.moisture_arr = moist
+	map.plant_available_water_arr = moist.duplicate()
 	map.is_water_arr = water
 	map.terrain_arr = terrain
 	map.elevation_arr = elev
@@ -163,9 +178,13 @@ func _test_factor_directions(map: MapData, profiles: Array) -> void:
 		_expect("timber: 湿热雨林初始储量达到多百万量级", timber[C_WET_FOREST] >= 3000000.0)
 
 	var wild_game := _res_arr(map, profiles, "wild_game")
-	if wild_game.size() >= 12:
+	_expect("wild_game uses native vegetation productivity", profiles.any(func(p):
+		return String(p.id) == "wild_game" and p.init_genesis_channel == "bio_npp"))
+	_expect("wild_game includes all habitat contrasts", wild_game.size() > C_SHRUB)
+	if wild_game.size() > C_SHRUB:
+		_expect("wild_game: no vegetation or water means no population", wild_game[C_PLAIN] == 0.0)
 		_expect("wild_game: 森林/草地 > 裸地", maxf(wild_game[C_FOREST], wild_game[C_GRASS]) > wild_game[C_PLAIN])
-		_expect("wild_game: 适宜普通陆地保有省级基础种群", wild_game[C_PLAIN] > 3000.0)
+		_expect("wild_game: 适宜普通陆地保有省级基础种群", wild_game[C_SHRUB] > 3000.0)
 		_expect("wild_game: 森林或草地形成高储量种群",
 			maxf(wild_game[C_FOREST], wild_game[C_GRASS]) > 5000.0)
 	var pasture := _res_arr(map, profiles, "pasture")
@@ -281,28 +300,28 @@ func _test_reserve_scale_configuration(profiles: Array) -> void:
 
 
 func _test_reserve_scale_application(profiles: Array) -> void:
-	var scalable = null
-	for profile in profiles:
-		if float(profile.init_reserve_scale) > 0.0 \
-				and float(profile.init_floor_reserve) <= 0.0 \
-				and float(profile.init_min_coverage) <= 0.0 \
-				and float(profile.init_target_coverage) <= 0.0 \
-				and float(profile.init_min_reserve) <= 0.0 \
-				and float(profile.init_micro_coverage) <= 0.0:
-			scalable = profile
-			break
-	if scalable == null:
-		_expect("初始储量倍率实际作用于 bootstrap", false)
-		return
+	# Isolate the raw scale from ranked budgets and mandatory deposit floors.
+	var iron := profiles.filter(func(p): return String(p.id) == "iron_ore")
+	_expect("iron reserve profile exists", iron.size() == 1)
+	if iron.size() != 1: return
+	var scalable = iron[0]
+	var saved := {}
+	for key in ["init_floor_reserve", "init_min_coverage", "init_target_coverage", "init_min_reserve",
+			"init_micro_coverage", "init_continent_floor_cells"]:
+		saved[key] = scalable.get(key)
+		scalable.set(key, 0)
 	var resource_id := String(scalable.id)
 	var configured_scale := float(scalable.init_reserve_scale)
-	var unscaled_map := _build_flat_geology_map(256)
-	var scaled_map := _build_flat_geology_map(256)
+	var unscaled_map := _build_flat_geology_map(256, LandformType.LF.MOUNTAIN)
+	var scaled_map := _build_flat_geology_map(256, LandformType.LF.MOUNTAIN)
 	var gen := MapGenerator.new()
+	gen._data_core_world_ext = ClassDB.instantiate("DCWorldExt")
 	scalable.init_reserve_scale = 1.0
 	gen._bootstrap_natural_resource_deposits(unscaled_map, {"seed": 81031})
 	scalable.init_reserve_scale = configured_scale
 	gen._bootstrap_natural_resource_deposits(scaled_map, {"seed": 81031})
+	for key in saved:
+		scalable.set(key, saved[key])
 	var unscaled := _res_arr(unscaled_map, profiles, resource_id)
 	var scaled := _res_arr(scaled_map, profiles, resource_id)
 	var found_positive := false
@@ -344,10 +363,11 @@ func _has_sparse_mineral_cell(map: MapData, profiles: Array, n: int) -> bool:
 
 
 func _test_geology_fields(profiles: Array) -> void:
-	var a := _build_flat_geology_map(256)
-	var b := _build_flat_geology_map(256)
-	var c := _build_flat_geology_map(256)
+	var a := _build_flat_geology_map(4096, LandformType.LF.MOUNTAIN)
+	var b := _build_flat_geology_map(4096, LandformType.LF.MOUNTAIN)
+	var c := _build_flat_geology_map(4096, LandformType.LF.MOUNTAIN)
 	var gen := MapGenerator.new()
+	gen._data_core_world_ext = ClassDB.instantiate("DCWorldExt")
 	gen._bootstrap_natural_resource_deposits(a, {"seed": 73021})
 	gen._bootstrap_natural_resource_deposits(b, {"seed": 73021})
 	gen._bootstrap_natural_resource_deposits(c, {"seed": 73022})
@@ -544,7 +564,7 @@ func _count_full_deposits(reserves: PackedFloat32Array, begin: int, end: int,
 	return count
 
 
-func _build_flat_geology_map(n: int) -> MapData:
+func _build_flat_geology_map(n: int, form: int = LandformType.LF.HILL) -> MapData:
 	var map := MapData.new(n, 1)
 	for i in range(n):
 		map.set_cell(HexCell.new(i, 0))
@@ -553,7 +573,7 @@ func _build_flat_geology_map(n: int) -> MapData:
 	var moist := PackedFloat32Array(); moist.resize(n); moist.fill(0.5)
 	var water := PackedByteArray(); water.resize(n); water.fill(0)
 	var elevation := PackedFloat32Array(); elevation.resize(n); elevation.fill(0.55)
-	var landform := PackedByteArray(); landform.resize(n); landform.fill(LandformType.LF.HILL)
+	var landform := PackedByteArray(); landform.resize(n); landform.fill(form)
 	var vegetation := PackedByteArray(); vegetation.resize(n); vegetation.fill(VegetationType.VEG.NONE)
 	var zero := PackedByteArray(); zero.resize(n); zero.fill(0)
 	var px := PackedFloat32Array(); px.resize(n)
@@ -563,6 +583,7 @@ func _build_flat_geology_map(n: int) -> MapData:
 		py[i] = float(i / 32) * 23.0
 	map.temp_arr = temp
 	map.moisture_arr = moist
+	map.plant_available_water_arr = moist.duplicate()
 	map.is_water_arr = water
 	map.elevation_arr = elevation
 	map.landform_arr = landform

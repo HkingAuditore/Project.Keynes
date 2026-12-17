@@ -26,6 +26,59 @@ bool EconomyInvariantProbe::run(std::string &error) {
 #include "economy_runtime_expedition_codec_selftest.inc"
     if (!run_demand_basis_cache(error)) return false;
     {
+        // Cell IDs deliberately disagree with both market IDs. A settlement
+        // must see exactly its own market's sparse investment signals.
+        auto economy = std::make_unique<NativeEconomyRuntime>();
+        economy->_cell_count = 4;
+        auto &store = economy->market_store();
+        store.market_count = 2;
+        store.good_count = 3;
+        store.cell_to_market.resize(4);
+        economy->_investment_active_good_words.resize(1);
+        economy->add_trade_active_key(0, 2);
+        economy->add_trade_active_key(1, 0);
+        economy->add_trade_active_key(1, 1);
+        int64_t sat = 0;
+        for (int32_t cell = 0; cell < 4; ++cell) {
+            const int32_t market = 1 - cell % 2;
+            store.cell_to_market.write_scalar(cell, market);
+            economy->refresh_investment_active_goods_for_cell(cell, sat);
+            const std::vector<int32_t> expected = market == 0
+                ? std::vector<int32_t>{2} : std::vector<int32_t>{0, 1};
+            if (economy->_investment_active_goods_scratch != expected) {
+                error = "investment_active_goods_crossed_market_boundary";
+                return false;
+            }
+        }
+        economy->_market_cell_offsets = {0, 2, 4};
+        economy->_market_cells = {1, 3, 0, 2};
+        auto &signals = economy->_market_signals;
+        signals.clear(4);
+        signals.good_ids.assign(4, 1);
+        signals.business_demand_ema.assign(4, 5);
+        signals.offered_supply_ema.assign(4, 0);
+        signals.realized_withdrawal_ema.assign(4, 3);
+        for (int32_t cell = 0; cell < 4; ++cell)
+            signals.cell_offsets.write_scalar(cell + 1, cell + 1);
+        signals.offered_supply_ema.write_scalar(2, 17);
+        signals.offered_supply_ema.write_scalar(1, 41);
+        economy->prepare_shared_investment_flows();
+        auto &a = economy->_shared_investment_flows[store.index(1, 1)];
+        a.capacity = 12;
+        const auto *b = economy->shared_investment_flow(0, 1);
+        if (a.business != 10 || a.supply != 17 || a.withdrawals != 6 ||
+            a.remaining(20, 8) != 8 || a.remaining(10, 8) != 0 || !b ||
+            b->supply != 41 || b->remaining(20, 0) != 20) {
+            error = "investment_shared_supply_or_capacity_double_counted";
+            return false;
+        }
+        economy->prepare_shared_investment_flows();
+        if (economy->shared_investment_flow(1, 1)->remaining(20, 0) != 20) {
+            error = "investment_stale_capacity_after_review";
+            return false;
+        }
+    }
+    {
         auto economy = std::make_unique<NativeEconomyRuntime>();
         RuntimeEconomyEcp2State incomplete;
         incomplete.authority_domain_mask = ECP2_DOMAIN_EPOCH_RESUME;

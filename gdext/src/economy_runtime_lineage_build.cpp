@@ -355,6 +355,32 @@ godot::Dictionary NativeEconomyRuntime::country_family_registry(int64_t country)
         domestic.push_back(b);
         ++counts[branches.family_handle[b]];
     }
+    Dictionary districts;
+    std::unordered_set<uint64_t> resident_families;
+    for (size_t d = 0; d < _district_centers.size(); ++d) {
+        const int32_t center = _district_centers[d];
+        if (country_reads().country_handle_for_cell(center) != country) continue;
+        Dictionary summary;
+        describe_district(summary, center);
+        districts[district_id_at(center)] = summary;
+    }
+    std::map<std::pair<int32_t, uint64_t>, int32_t> representative;
+    for (int32_t b : domestic) {
+        const auto handle = branches.family_handle[b];
+        const int32_t cell = branches.cell[b];
+        if (family_population_in_cell(handle, cell) <= 0) continue;
+        resident_families.insert(handle);
+        const int32_t d = district_index(cell);
+        if (d < 0) continue;
+        auto pair = representative.emplace(std::make_pair(d, handle), b);
+        int32_t &best = pair.first->second;
+        if (branches.prestige_level[b] > branches.prestige_level[best] ||
+            (branches.prestige_level[b] == branches.prestige_level[best] && cell < branches.cell[best])) best = b;
+    }
+    result["family_count"] = static_cast<int64_t>(resident_families.size());
+    result["districts"] = districts;
+    result["market_scope"] = _market_scope.get();
+    result["world_difficulty"] = _world_difficulty.get();
     Array rows;
     const auto &traits = family_trait_rolls();
     for (int32_t b : domestic) {
@@ -367,6 +393,15 @@ godot::Dictionary NativeEconomyRuntime::country_family_registry(int64_t country)
         row["stable_id"] = houses.stable_id[f];
         row["branch_id"] = branches.stable_id[b];
         row["branch_count"] = counts.at(handle);
+        const int32_t d = district_index(cell);
+        row["district_id"] = district_id_at(cell);
+        const auto selected = representative.find({d, handle});
+        if (selected != representative.end() && selected->second == b) {
+            const auto found = _district_families[d].find(handle);
+            row["district_branches"] = found == _district_families[d].end() ? 0 : found->second;
+            const auto *stats = family_industry_stats_for(f, cell);
+            row["dominant_sector"] = stats ? stats->dominant_sector_id : -1;
+        }
         row["cell"] = cell;
         row["origin"] = houses.origin_cell[f];
         row["home"] = houses.home_cell[f];

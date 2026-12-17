@@ -37290,11 +37290,21 @@
 			],
 			"reveal_category": "practice_diffusion",
 			"reveal_condition": {
-				"id": "development.trade.partners_1",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.partners_1",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.100_180d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "复式记账在国家发展指标“trade / partners 1”形成稳定事实后揭示",
+			"reveal_summary": "复式记账在国家发展指标“trade / partners 1”形成稳定事实后揭示。全国市场也可连续 180 日保持日均折算产出达到 100，替代贸易条件。",
 			"reveal_template_reason": "节点专属发展问题：复式记账",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -37490,11 +37500,21 @@
 			],
 			"reveal_category": "practice_diffusion",
 			"reveal_condition": {
-				"id": "development.trade.value_1000",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.value_1000",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.100_180d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "商业网络在国家发展指标“trade / value 1000”形成稳定事实后揭示",
+			"reveal_summary": "商业网络在国家发展指标“trade / value 1000”形成稳定事实后揭示。全国市场也可连续 180 日保持日均折算产出达到 100，替代贸易条件。",
 			"reveal_template_reason": "节点专属发展问题：商业网络",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -38297,11 +38317,21 @@
 			],
 			"reveal_category": "practice_diffusion",
 			"reveal_condition": {
-				"id": "development.trade.quantity_100",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.quantity_100",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.100_180d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "商业农庄在国家发展指标“trade / quantity 100”形成稳定事实后揭示",
+			"reveal_summary": "商业农庄在国家发展指标“trade / quantity 100”形成稳定事实后揭示。全国市场也可连续 180 日保持日均折算产出达到 100，替代贸易条件。",
 			"reveal_template_reason": "节点专属发展问题：商业农庄",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -39215,11 +39245,21 @@
 			],
 			"reveal_category": "practice_diffusion",
 			"reveal_condition": {
-				"id": "development.trade.goods_2",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.goods_2",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.100_180d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "特许商社在国家发展指标“trade / goods 2”形成稳定事实后揭示",
+			"reveal_summary": "特许商社在国家发展指标“trade / goods 2”形成稳定事实后揭示。全国市场也可连续 180 日保持日均折算产出达到 100，替代贸易条件。",
 			"reveal_template_reason": "节点专属发展问题：特许商社",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -39450,11 +39490,21 @@
 			],
 			"reveal_category": "practice_diffusion",
 			"reveal_condition": {
-				"id": "development.trade.partners_1",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.partners_1",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.100_180d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "商品作物管理在国家发展指标“trade / partners 1”形成稳定事实后揭示",
+			"reveal_summary": "商品作物管理在国家发展指标“trade / partners 1”形成稳定事实后揭示。全国市场也可连续 180 日保持日均折算产出达到 100，替代贸易条件。",
 			"reveal_template_reason": "节点专属发展问题：商品作物管理",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -40350,11 +40400,21 @@
 			],
 			"reveal_category": "practice_diffusion",
 			"reveal_condition": {
-				"id": "development.trade.goods_2",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.goods_2",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.100_180d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "契约劳工制度在国家发展指标“trade / goods 2”形成稳定事实后揭示",
+			"reveal_summary": "契约劳工制度在国家发展指标“trade / goods 2”形成稳定事实后揭示。全国市场也可连续 180 日保持日均折算产出达到 100，替代贸易条件。",
 			"reveal_template_reason": "节点专属发展问题：契约劳工制度",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -42675,11 +42735,21 @@
 			],
 			"reveal_category": "composite_science",
 			"reveal_condition": {
-				"id": "development.trade.goods_4",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.goods_4",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.100_180d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "长期租约在国家发展指标“trade / goods 4”形成稳定事实后揭示",
+			"reveal_summary": "长期租约在国家发展指标“trade / goods 4”形成稳定事实后揭示。全国市场也可连续 180 日保持日均折算产出达到 100，替代贸易条件。",
 			"reveal_template_reason": "节点专属发展问题：长期租约",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -60383,11 +60453,21 @@
 			],
 			"reveal_category": "composite_science",
 			"reveal_condition": {
-				"id": "development.trade.goods_4",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.goods_4",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.1000_360d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "公司管理在国家发展指标“trade / goods 4”形成稳定事实后揭示",
+			"reveal_summary": "公司管理在国家发展指标“trade / goods 4”形成稳定事实后揭示。全国市场也可连续 360 日保持日均折算产出达到 1000，替代贸易条件。",
 			"reveal_template_reason": "节点专属发展问题：公司管理",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -61309,11 +61389,21 @@
 			],
 			"reveal_category": "practice_diffusion",
 			"reveal_condition": {
-				"id": "development.trade.quantity_1000",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.quantity_1000",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.1000_360d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "真实实物贸易达到持续运输规模，提出跨市场食品保鲜需求后揭示冷链。",
+			"reveal_summary": "真实实物贸易达到持续运输规模，提出跨市场食品保鲜需求后揭示冷链。全国市场也可连续 360 日保持日均折算产出达到 1000，替代贸易条件。",
 			"reveal_template_reason": "按该科技的实际观察/产业问题逐项审查：能源就业不是冷链运输需求；制冷知识和铁路物流仍是核心前置。",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -62900,11 +62990,21 @@
 			],
 			"reveal_category": "practice_diffusion",
 			"reveal_condition": {
-				"id": "development.trade.quantity_1000",
-				"kind": 1.0,
-				"value": 1.0
+				"children": [
+					{
+						"id": "development.trade.quantity_1000",
+						"kind": 1.0,
+						"value": 1.0
+					},
+					{
+						"id": "development.national_output.1000_360d",
+						"kind": 1.0,
+						"value": 1.0
+					}
+				],
+				"operator": 2.0
 			},
-			"reveal_summary": "远距离食品贸易量达到规模后，全程控温成为必须解决的问题。",
+			"reveal_summary": "远距离食品贸易量达到规模后，全程控温成为必须解决的问题。全国市场也可连续 360 日保持日均折算产出达到 1000，替代贸易条件。",
 			"reveal_template_reason": "按该科技的真实观察或产业问题设置揭示条件，不使用通用模板。",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -66304,6 +66404,11 @@
 								"id": "development.trade.value_100000",
 								"kind": 1.0,
 								"value": 1.0
+							},
+							{
+								"id": "development.national_output.1000_360d",
+								"kind": 1.0,
+								"value": 1.0
 							}
 						],
 						"operator": 2.0
@@ -66311,7 +66416,7 @@
 				],
 				"operator": 1.0
 			},
-			"reveal_summary": "跨伙伴联系或持续大宗交易形成跨区域物流协调需求；单国经济仍可通过实际贸易价值发现。",
+			"reveal_summary": "跨伙伴联系或持续大宗交易形成跨区域物流协调需求。全国市场也可连续 360 日保持日均折算产出达到 1000，替代贸易条件。",
 			"reveal_template_reason": "以真实问题/观测为证据，以已有核心知识作时代背景，不新增统一时代锁。",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -68455,6 +68560,11 @@
 								"id": "development.trade.quantity_1000",
 								"kind": 1.0,
 								"value": 1.0
+							},
+							{
+								"id": "development.national_output.1000_360d",
+								"kind": 1.0,
+								"value": 1.0
 							}
 						],
 						"operator": 2.0
@@ -68462,7 +68572,7 @@
 				],
 				"operator": 1.0
 			},
-			"reveal_summary": "实际商品交易规模扩大，形成跨期支付、耐用品购买与零售信用需求。",
+			"reveal_summary": "实际商品交易规模扩大，形成跨期支付、耐用品购买与零售信用需求。全国市场也可连续 360 日保持日均折算产出达到 1000，替代贸易条件。",
 			"reveal_template_reason": "以真实问题/观测为证据，以已有核心知识作时代背景，不新增统一时代锁。",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -71000,6 +71110,11 @@
 								"id": "development.trade.quantity_10000",
 								"kind": 1.0,
 								"value": 1.0
+							},
+							{
+								"id": "development.national_output.10000_720d",
+								"kind": 1.0,
+								"value": 1.0
 							}
 						],
 						"operator": 2.0
@@ -71007,7 +71122,7 @@
 				],
 				"operator": 1.0
 			},
-			"reveal_summary": "多个交易联系或大量实际交换形成异地信息同步与系统互联需求。",
+			"reveal_summary": "多个交易联系或大量实际交换形成异地信息同步与系统互联需求。全国市场也可连续 720 日保持日均折算产出达到 10000，替代贸易条件。",
 			"reveal_template_reason": "以真实问题/观测为证据，以已有核心知识作时代背景，不新增统一时代锁。",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -71961,14 +72076,24 @@
 						"value": 1.0
 					},
 					{
-						"id": "development.trade.goods_16",
-						"kind": 1.0,
-						"value": 1.0
+						"children": [
+							{
+								"id": "development.trade.goods_16",
+								"kind": 1.0,
+								"value": 1.0
+							},
+							{
+								"id": "development.national_output.10000_720d",
+								"kind": 1.0,
+								"value": 1.0
+							}
+						],
+						"operator": 2.0
 					}
 				],
 				"operator": 1.0
 			},
-			"reveal_summary": "实际流通商品种类扩大，使多方供需、规则与服务需要统一协调。",
+			"reveal_summary": "实际流通商品种类扩大，使多方供需、规则与服务需要统一协调。全国市场也可连续 720 日保持日均折算产出达到 10000，替代贸易条件。",
 			"reveal_template_reason": "以真实问题/观测为证据，以已有核心知识作时代背景，不新增统一时代锁。",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -72109,14 +72234,24 @@
 						"value": 1.0
 					},
 					{
-						"id": "development.trade.value_100000",
-						"kind": 1.0,
-						"value": 1.0
+						"children": [
+							{
+								"id": "development.trade.value_100000",
+								"kind": 1.0,
+								"value": 1.0
+							},
+							{
+								"id": "development.national_output.10000_720d",
+								"kind": 1.0,
+								"value": 1.0
+							}
+						],
+						"operator": 2.0
 					}
 				],
 				"operator": 1.0
 			},
-			"reveal_summary": "实际交易价值持续积累，出现将询价、匹配、支付与履约连接起来的市场需求。",
+			"reveal_summary": "实际交易价值持续积累，出现将询价、匹配、支付与履约连接起来的市场需求。全国市场也可连续 720 日保持日均折算产出达到 10000，替代贸易条件。",
 			"reveal_template_reason": "以真实问题/观测为证据，以已有核心知识作时代背景，不新增统一时代锁。",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [
@@ -78231,14 +78366,24 @@
 						"value": 1.0
 					},
 					{
-						"id": "development.trade.quantity_10000",
-						"kind": 1.0,
-						"value": 1.0
+						"children": [
+							{
+								"id": "development.trade.quantity_10000",
+								"kind": 1.0,
+								"value": 1.0
+							},
+							{
+								"id": "development.national_output.10000_720d",
+								"kind": 1.0,
+								"value": 1.0
+							}
+						],
+						"operator": 2.0
 					}
 				],
 				"operator": 1.0
 			},
-			"reveal_summary": "持续货物流转形成跨节点自主运输、避障和动态调度需求。",
+			"reveal_summary": "持续货物流转形成跨节点自主运输、避障和动态调度需求。全国市场也可连续 720 日保持日均折算产出达到 10000，替代贸易条件。",
 			"reveal_template_reason": "以真实问题/观测为证据，以已有核心知识作时代背景，不新增统一时代锁。",
 			"route_exemption_reason": "",
 			"secondary_route_tags": [

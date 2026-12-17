@@ -463,6 +463,7 @@ private:
 #include "world_ext_declarations_map_state.inc"
 #include "world_ext_declarations_simulation_state.inc"
 #include "world_ext_declarations_world_state.inc"
+    godot::Dictionary district_impact(int64_t country, godot::Dictionary preview) const;
     // ---- helpers ----
     void _ensure_slot_capacity(Slot &slot, int new_count);
     void _flush_slot_to_map(int comp_id, bool notify_resources = true);

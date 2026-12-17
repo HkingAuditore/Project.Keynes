@@ -156,15 +156,19 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 			or sector_ids.is_empty():
 		model["message"] = "建造目录暂不可读，稍后再试。"
 		return model
-	# 民用目录 = 科技可用 + 非官营。官营建筑不进经济部门循环（经济目录没有
+	# 民用目录 = 科技可用 + 本地资源存在 + 非官营。官营建筑不进经济部门循环（经济目录没有
 	# `state` 建筑类型），改由下面单独的军事部门列出，数据来自军事目录。
 	var kinds: PackedInt32Array = snapshot.get("building_kinds", PackedInt32Array())
+	var local_resources: PackedByteArray = snapshot.get("building_local_resources_present", PackedByteArray())
 	var page_availability = technology.duplicate()
 	if not civil_allowed:
 		page_availability.fill(0)
 	var counts = {}
 	for type_id in range(type_ids.size()):
 		if int(page_availability[type_id]) == 0:
+			continue
+		if type_id < local_resources.size() and int(local_resources[type_id]) == 0:
+			page_availability[type_id] = 0
 			continue
 		if type_id < kinds.size() and int(kinds[type_id]) == host.STATE_BUILDING_KIND:
 			page_availability[type_id] = 0
@@ -301,17 +305,12 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		for sector in sector_ids:
 			visible_entries.append_array(groups.get(sector, []))
 	var total = visible_entries.size()
-	var safe_offset = requested_offset
-	if safe_offset >= total:
-		safe_offset = 0
-	model["offset"] = safe_offset
-	model["query"]["offset"] = safe_offset
+	model["offset"] = 0
+	model["query"]["offset"] = 0
 	model["total"] = total
-	model["page_label"] = h._Construction_delegate._construction_page_label(h, safe_offset,
-		mini(host.CONSTRUCTION_PAGE_SIZE, total - safe_offset), total)
-	var page_entries = visible_entries.slice(safe_offset,
-		mini(total, safe_offset + host.CONSTRUCTION_PAGE_SIZE))
-	model["items"] = h._construction_page_rows(page_entries, quotes, snapshot,
+	model["limit"] = maxi(1, total)
+	model["page_label"] = ""
+	model["items"] = h._construction_page_rows(visible_entries, quotes, snapshot,
 		economy, market, columns.get("building_maturity_display_names",
 			PackedStringArray()))
 	if exact_building_id.is_empty():
@@ -323,9 +322,6 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 			card["build_count"] = count
 			var action: Dictionary = card.fold_action
 			if not action.is_empty() and not action.get("single_variant", false):
-				card["existing_count"] = 0
-				card["pending_count"] = 0
-				card["ordered_count"] = 0
 				continue
 			card.merge(memo.card_metrics.get(card.building_id, {}))
 	model["available"] = true
@@ -342,7 +338,7 @@ func _construction_header(host, cell_idx: int) -> Dictionary:
 	var header = {
 		"kicker": "建造目录",
 		"title": "地块产业",
-		"subtitle": "国库物资优先，缺口向本地市场购入",
+		"subtitle": "国库物资优先，缺口向所属市场购入",
 	}
 	if cell_idx < 0 or host._map == null or not host._map.has_indices():
 		return header
@@ -360,10 +356,14 @@ func _construction_catalog_count(host, snapshot: Dictionary) -> int:
 	var h = host
 	var technology: PackedByteArray = snapshot.get(
 		"building_technology_available", PackedByteArray())
+	var local_resources: PackedByteArray = snapshot.get(
+		"building_local_resources_present", PackedByteArray())
 	var kinds: PackedInt32Array = snapshot.get("building_kinds", PackedInt32Array())
 	var count = 0
 	for type_id in range(technology.size()):
 		if int(technology[type_id]) == 0:
+			continue
+		if type_id < local_resources.size() and int(local_resources[type_id]) == 0:
 			continue
 		if type_id < kinds.size() and int(kinds[type_id]) == host.STATE_BUILDING_KIND:
 			continue
@@ -604,64 +604,42 @@ func _construction_preview_rows(host, placement: Dictionary, job_spec: Dictionar
 func _construction_recipe_side(host, rows: Array) -> String:
 	return Recipes._construction_recipe_side(host, rows)
 
-
-
 func _goods_scaled(host, value: int) -> String:
 	return Recipes._goods_scaled(host, value)
-
-
 
 func _construction_recipe_rows(host, placement: Dictionary, ids_key: String,
 		quantities_key: String, label: String) -> Array:
 	return Recipes._construction_recipe_rows(host, placement, ids_key, quantities_key, label)
 
-
-
 func _construction_input_recipe_rows(host, placement: Dictionary,
 		unlocked_goods: Dictionary) -> Array:
 	return Recipes._construction_input_recipe_rows(host, placement, unlocked_goods)
-
-
 
 func _construction_input_candidate_label(host, placement: Dictionary, input_idx: int,
 		unlocked_goods: Dictionary) -> String:
 	return Recipes._construction_input_candidate_label(host, placement, input_idx, unlocked_goods)
 
-
-
 func _unlocked_good_ids(host, snapshot: Dictionary) -> Dictionary:
 	return Recipes._unlocked_good_ids(host, snapshot)
 
-
-
 func _construction_profession_name(host, profession_id: String) -> String:
 	return Recipes._construction_profession_name(host, profession_id)
-
-
 
 func _append_recipe_rows(host, rows: Array, snapshot: Dictionary, type_idx: int, kind: String,
 		actual_total: int, building_count: int, period_days: int, group_idx: int = -1) -> void:
 	return Recipes._append_recipe_rows(host, rows, snapshot, type_idx, kind, actual_total, building_count, period_days, group_idx)
 
-
-
 func _selected_input_short_label(host, snapshot: Dictionary, input_idx: int, local_input_idx: int,
 		group_idx: int, fallback_id: String) -> String:
 	return Recipes._selected_input_short_label(host, snapshot, input_idx, local_input_idx, group_idx, fallback_id)
-
-
 
 func _input_candidate_label(host, snapshot: Dictionary, input_idx: int, local_input_idx: int,
 		group_idx: int, fallback_id: String) -> String:
 	return Recipes._input_candidate_label(host, snapshot, input_idx, local_input_idx, group_idx, fallback_id)
 
-
-
 func _append_resource_recipe_rows(host, rows: Array, snapshot: Dictionary, type_idx: int,
 		actual_total: int, building_count: int, period_days: int) -> void:
 	return Recipes._append_resource_recipe_rows(host, rows, snapshot, type_idx, actual_total, building_count, period_days)
-
-
 
 func _append_resource_generation_rows(host, rows: Array, snapshot: Dictionary, type_idx: int,
 		actual_total: int, building_count: int, period_days: int) -> void:

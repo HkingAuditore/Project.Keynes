@@ -10,9 +10,9 @@ static func _good_ledger_facts(row: Dictionary) -> Array:
 				break
 	var delta_text := String(row.get("delta", "—"))
 	var facts := [
-		{"label": "本地库存", "value": String(row.get("stock_plain", row.get("stock", "—"))),
+		{"label": dossier.kpis[2].title, "value": String(row.get("stock_plain", row.get("stock", "—"))),
 			"accent": UITokens.DOSSIER_INK},
-		{"label": "本地时价", "value": String(row.get("price", "—")),
+		{"label": dossier.kpis[0].title, "value": String(row.get("price", "—")),
 			"accent": UITokens.DOSSIER_INK},
 		{"label": "成本锚价", "value": anchor_text,
 			"accent": UITokens.DOSSIER_INK_SOFT},

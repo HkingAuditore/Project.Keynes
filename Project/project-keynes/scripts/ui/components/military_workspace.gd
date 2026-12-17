@@ -5,7 +5,6 @@ const ArmyConflictRows = preload("res://scripts/ui/components/military_army_conf
 const ForceTarget = preload("res://scripts/ui/components/military_force_target.gd")
 const MilitaryTableRows = preload("res://scripts/ui/components/military_table_rows.gd")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
-const TouchSliderPad = preload("res://scripts/ui/components/touch_slider_pad.gd")
 const PlayerControllerScript = preload("res://scripts/game/player_controller.gd")
 const VIEW_MODEL_SCRIPT = preload("res://scripts/ui/military_view_model.gd")
 const UnitRosterScript = preload("res://scripts/ui/components/military/military_unit_roster.gd")
@@ -16,22 +15,19 @@ signal locate_cell_requested(cell: int)
 signal target_cells_requested(cells: PackedInt32Array)
 
 const LIVE_REFRESH_INTERVAL_MSEC := 200
-const TARGET_COMMIT_DELAY_SEC := 0.25
 const NARROW_WIDTH := 820.0
-const HEADCOUNT_MAX := 50000.0
-const BUDGET_MAX := 50000.0
 const CHAPTER_NAV_PAD := 22.0
 const CHAPTER_NAV_MIN_WIDTH := 330.0
 const SMALL_BUTTON := Vector2(0, 28)
 
-var _alerts := preload("res://scripts/ui/components/military/military_alerts.gd").new()
-var _mobilization := preload("res://scripts/ui/components/military/military_mobilization_panel.gd").new()
-var _reserve := preload("res://scripts/ui/components/military/military_reserve_panel.gd").new()
-var _aim := preload("res://scripts/ui/components/military/military_war_aim_panel.gd").new()
-var _campaigns := preload("res://scripts/ui/components/military/military_campaign_summary.gd").new()
-var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
-var _digest := preload("res://scripts/ui/components/military/military_corps_digest.gd").new()
-var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
+@onready var _alerts := preload("res://scripts/ui/components/military/military_alerts.gd").new()
+@onready var _mobilization := preload("res://scripts/ui/components/military/military_mobilization_panel.gd").new()
+@onready var _reserve := preload("res://scripts/ui/components/military/military_reserve_panel.gd").new()
+@onready var _aim := preload("res://scripts/ui/components/military/military_war_aim_panel.gd").new()
+@onready var _campaigns := preload("res://scripts/ui/components/military/military_campaign_summary.gd").new()
+@onready var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
+@onready var _digest := preload("res://scripts/ui/components/military/military_corps_digest.gd").new()
+@onready var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
 var _vm = VIEW_MODEL_SCRIPT.new()
 var _model: Dictionary = {}
 var _chapter := "overview"
@@ -49,12 +45,7 @@ var _selected_war := 0
 var _front_scroll: Array[int] = []
 var _forces: Dictionary = {}
 var _war_data: Dictionary = {}
-var _slider_dragging := false
-## 目标滑条的待提交值（`_target_pending_mode >= 0` 即视为有），防止快照追上前跳回旧值。
-var _target_pending_mode := -1
-var _target_pending_value := -1.0
 var _pending_forces: Dictionary = {}
-var _target_commit_timer: Timer
 var _flash_text := ""
 var _summoned := false
 
@@ -75,17 +66,6 @@ var _summoned := false
 @onready var _overview_war_kicker: Label = %WarKicker
 @onready var _overview_war_link: Button = %WarLink
 
-@onready var _mode_headcount: Button = %ModeHeadcount
-@onready var _mode_budget: Button = %ModeBudget
-@onready var _target_minus: Button = %TargetMinus
-@onready var _target_slider: HSlider = %TargetSlider
-@onready var _target_plus: Button = %TargetPlus
-@onready var _target_fill: Button = %TargetFillBarracks
-@onready var _target_value: Label = %TargetValue
-@onready var _target_value_icon: TextureRect = %TargetValueIcon
-@onready var _cost_caption: Label = %CostCaption
-@onready var _cost_icon: TextureRect = %CostIcon
-@onready var _cost_value: Label = %CostValue
 @onready var _quality_best: Button = %QualityBest
 @onready var _quality_cheap: Button = %QualityCheap
 @onready var _toggle_auto_retrain: Button = %ToggleAutoRetrain
@@ -131,10 +111,6 @@ func _ready() -> void:
 	for link: Button in [_army_caption, _training_caption]:
 		MilitaryPaperStyle.ink_link(link)
 		link.toggled.connect(func(_pressed): _refresh_now())
-	var policy_toggle := get_node_or_null("%PolicyToggle") as Button
-	if policy_toggle != null:
-		MilitaryPaperStyle.ink_link(policy_toggle)
-		policy_toggle.toggled.connect(func(on: bool): %PolicyRow.visible = on; policy_toggle.text = ("▾  " if on else "▸  ") + "征募与换装条例")
 	_corps_page.submit = _request
 	_corps_page.deployment_requested.connect(_deploy_corps)
 	_mobilization.submit = _request
@@ -161,17 +137,8 @@ func _ready() -> void:
 	_refresh_timer.one_shot = true
 	add_child(_refresh_timer)
 	_refresh_timer.timeout.connect(_flush_pending_refresh)
-	_target_commit_timer = Timer.new()
-	_target_commit_timer.one_shot = true
-	_target_commit_timer.wait_time = TARGET_COMMIT_DELAY_SEC
-	add_child(_target_commit_timer)
-	_target_commit_timer.timeout.connect(_commit_target)
 	IconButton.apply_with_text(_overview_war_link, &"military.war.front", "查看战事",
 		IconButton.SMALL, "打开战争与战线")
-	IconButton.apply_with_text(_mode_headcount, &"military.plan.target", "人数",
-		IconButton.MEDIUM, "按目标兵力设置", true)
-	IconButton.apply_with_text(_mode_budget, &"metric.treasury", "预算",
-		IconButton.MEDIUM, "按每日军费设置", true)
 	IconButton.apply_with_text(_quality_best, &"military.plan.quality", "优先",
 		IconButton.MEDIUM, "优先采购更高品质装备", true)
 	IconButton.apply_with_text(_quality_cheap, &"metric.treasury", "节省",
@@ -182,15 +149,13 @@ func _ready() -> void:
 		IconButton.SMALL, "兵营缺员时强制征召", true)
 	IconButton.apply_with_text(_toggle_auto_discharge, &"action.back", "超编退伍",
 		IconButton.SMALL, "超过目标时自动退伍", true)
-	for button in [_overview_war_link, _mode_headcount, _mode_budget, _quality_best,
+	for button in [_overview_war_link, _quality_best,
 			_quality_cheap, _toggle_auto_retrain, _toggle_levy, _toggle_auto_discharge,
-			_target_minus, _target_plus, _target_fill, _clear_shares]:
+			_clear_shares]:
 		button.focus_mode = Control.FOCUS_ALL
 		button.custom_minimum_size = Vector2(button.custom_minimum_size.x,
 			maxf(button.custom_minimum_size.y, 34.0))
 		UIAnimation.bind_tactile_button(button)
-	_mode_headcount.focus_neighbor_right = _mode_headcount.get_path_to(_mode_budget)
-	_mode_budget.focus_neighbor_left = _mode_budget.get_path_to(_mode_headcount)
 	_quality_best.focus_neighbor_right = _quality_best.get_path_to(_quality_cheap)
 	_quality_cheap.focus_neighbor_left = _quality_cheap.get_path_to(_quality_best)
 	_overview_war_link.pressed.connect(select_chapter.bind("war"))
@@ -199,8 +164,6 @@ func _ready() -> void:
 		card.action_requested.connect(func(war_id: int) -> void: peace_negotiation_requested.emit(war_id))
 		card.gui_input.connect(_on_war_card_input.bind(card))
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_target_minus.visible = false
-	_target_plus.visible = false
 	_bind_forces()
 	_bind_armies()
 	_bind_war()
@@ -225,19 +188,7 @@ func _refresh_layout() -> void:
 	_signatures.erase("__layout_stamp__")
 	_apply_layout()
 func _bind_forces() -> void:
-	_target_slider.drag_started.connect(func() -> void: _slider_dragging = true)
-	_target_slider.drag_ended.connect(_on_target_drag_ended)
-	_target_slider.value_changed.connect(_on_target_value_changed)
-	_target_minus.pressed.connect(func() -> void: ForceTarget.step_target(self, -1))
-	_target_plus.pressed.connect(func() -> void: ForceTarget.step_target(self, 1))
-	_target_fill.pressed.connect(func() -> void: ForceTarget.set_target_to_barracks(self))
 	_clear_shares.pressed.connect(func() -> void: ForceTarget.clear_all_shares(self))
-	TouchSliderPad.attach_to(_target_value, _target_slider, {
-		"title": func() -> String: return "每日军费预算" if _mode_budget.button_pressed else "目标常备兵力",
-		"commit": func(_v: float) -> void: _commit_target(),
-	})
-	_mode_headcount.pressed.connect(_on_target_mode.bind(0))
-	_mode_budget.pressed.connect(_on_target_mode.bind(1))
 	_quality_best.pressed.connect(func() -> void: ForceTarget.on_quality_policy(self, 0))
 	_quality_cheap.pressed.connect(func() -> void: ForceTarget.on_quality_policy(self, 1))
 	_toggle_auto_retrain.toggled.connect(_on_toggle.bind(
@@ -606,8 +557,6 @@ func session_bound() -> bool:
 ## value and the war score were 22–30px inside their own bands. Nothing here is
 ## larger than the 18px value style used by the other dossier workspaces.
 func _rescale_type() -> void:
-	for label in [_target_value]:
-		(label as Label).add_theme_font_size_override("font_size", UITokens.FONT_VALUE)
 	for card in _war_cards:
 		(card as Control).set_type_scale(UITokens.FONT_VALUE)
 
@@ -683,27 +632,6 @@ func _on_kpi_input(event: InputEvent, target_chapter: String) -> void:
 func _refresh_forces() -> void:
 	_mobilization.refresh(_vm)
 	_forces = ForceTarget.apply_pending_forces(self, _vm.build("forces"))
-	var snapshot_mode := int(_forces.get("target_mode", 0))
-	var raw := float(_forces.get("target_value", 0))
-	var snapshot_value := raw if snapshot_mode == 0 \
-		else raw / MilitaryViewModel.MONEY_SCALE
-	if _target_pending_mode >= 0 and snapshot_mode == _target_pending_mode \
-			and is_equal_approx(snapshot_value, _target_pending_value):
-		_target_pending_mode = -1
-		_target_pending_value = -1.0
-	var mode := _target_pending_mode if _target_pending_mode >= 0 else snapshot_mode
-	_mode_headcount.set_pressed_no_signal(mode == 0)
-	_mode_budget.set_pressed_no_signal(mode == 1)
-	var active_value := _target_slider.value if (_slider_dragging or _target_pending_mode >= 0) \
-		else snapshot_value
-	ForceTarget.sync_target_slider_range(self, mode, active_value)
-	if not _slider_dragging and _target_pending_mode < 0:
-		_target_slider.set_value_no_signal(snapshot_value)
-	var posts := int(_vm.snapshot().get("post_count", 0))
-	_target_fill.visible = mode == 0 and posts > 0
-	if _target_fill.visible:
-		_target_fill.tooltip_text = "设为兵营总兵额（%s 人）" % _count(posts)
-	_update_target_readout()
 	_mode_quality_sync(int(_forces.get("quality_policy", 0)))
 	_toggle_auto_retrain.set_pressed_no_signal(bool(_forces.get("auto_retrain", true)))
 	_toggle_levy.set_pressed_no_signal(bool(_forces.get("levy_enabled", true)))
@@ -746,12 +674,6 @@ func _apply_unit_roster(forces: Dictionary) -> void:
 
 func _apply_barracks(rows: Array) -> void: MilitaryTableRows._apply_barracks(_barracks_table, rows)
 func _apply_training(rows: Array) -> void: MilitaryTableRows._apply_training(_training_table, rows)
-func _update_target_readout() -> void: ForceTarget._update_target_readout(self)
-func _on_target_value_changed(_value: float) -> void: ForceTarget._on_target_value_changed(self, _value)
-func _on_target_drag_ended(_changed_value: bool) -> void: ForceTarget._on_target_drag_ended(self, _changed_value)
-func _commit_target() -> void: ForceTarget._commit_target(self)
-func _on_target_mode(mode: int) -> void: ForceTarget._on_target_mode(self, mode)
-func _submit_target(mode: int) -> void: ForceTarget._submit_target(self, mode)
 func _on_toggle(enabled: bool, command: StringName) -> void: ForceTarget.on_toggle(self, enabled, command)
 func _on_roster_step(unit_id: String, delta_bp: int) -> void: ForceTarget._on_roster_step(self, unit_id, delta_bp)
 func _on_share_bar_clicked(unit_id: String, ratio: float) -> void: ForceTarget._on_share_bar_clicked(self, unit_id, ratio)

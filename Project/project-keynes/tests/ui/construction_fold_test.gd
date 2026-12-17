@@ -25,20 +25,38 @@ func _init() -> void:
 		(columns["building_type_ids"] as PackedStringArray).size(), goods.size()])
 	print("  staple buildings=%d, entries=%d" % [expected.size(), entries.size()])
 
-	# A) 全折叠：只有档位卡，主粮变体一个都不出现在本页。
+	# A) 全折叠：多建筑档位只出档位卡，单建筑档位免折叠直接透出原建筑。
+	var rank_counts := {}
+	for tid: int in expected:
+		var r := int(ranks_col[tid])
+		rank_counts[r] = int(rank_counts.get(r, 0)) + 1
+	var expected_folded_ranks := 0
+	var expected_singleton_ranks := 0
+	for r in rank_counts.keys():
+		if int(rank_counts[r]) > 1:
+			expected_folded_ranks += 1
+		else:
+			expected_singleton_ranks += 1
 	var collapsed: Array = Construction.fold_staple_entries(entries, columns)
 	var collapsed_cards := 0
 	var collapsed_variants := 0
+	var singleton_direct_ok := true
 	for raw in collapsed:
 		var row: Dictionary = raw
 		if _is_rank_card(row):
 			collapsed_cards += 1
+			if int(rank_counts.get(int(row["fold"]["rank"]), 0)) <= 1:
+				singleton_direct_ok = false
 		elif expected.has(int(row.get("type_id", -1))):
 			collapsed_variants += 1
+			var tid := int(row.get("type_id", -1))
+			if int(rank_counts.get(int(ranks_col[tid]), 0)) != 1:
+				singleton_direct_ok = false
 	print("  collapsed: cards=%d variants=%d rows=%d" % [
 		collapsed_cards, collapsed_variants, collapsed.size()])
-	_expect("collapsed shows only rank cards",
-		collapsed_cards == 7 and collapsed_variants == 0)
+	_expect("collapsed shows rank cards for multi-building ranks and unwraps singletons",
+		collapsed_cards == expected_folded_ranks and collapsed_variants == expected_singleton_ranks
+		and singleton_direct_ok)
 
 	# B) 全展开：所有主粮变体逐个出现。
 	var expanded_ranks := {}
@@ -52,16 +70,18 @@ func _init() -> void:
 		entries, columns, expanded_ranks, expanded_crops)
 
 	# 1) 变体集合恰好等于主粮建筑，不重不漏。
-	# 单变体的作物不额外输出变体行（点一下直接建），所以从结构里收集。
+	# 单变体的作物不额外输出变体行（点一下直接建），单建筑档位免折叠直接透出。
 	var seen := {}
 	for raw in folded:
 		var row: Dictionary = raw
-		if not _is_rank_card(row):
-			continue
-		for crop_entry in _crops_of(row):
-			for variant in ((crop_entry as Dictionary)["variants"] as Array):
-				var tid := int((variant as Dictionary).get("type_id", -1))
-				seen[tid] = int(seen.get(tid, 0)) + 1
+		if _is_rank_card(row):
+			for crop_entry in _crops_of(row):
+				for variant in ((crop_entry as Dictionary)["variants"] as Array):
+					var tid := int((variant as Dictionary).get("type_id", -1))
+					seen[tid] = int(seen.get(tid, 0)) + 1
+		elif not row.has("fold") and not row.has("fold_member") and expected.has(int(row.get("type_id", -1))):
+			var tid := int(row.get("type_id", -1))
+			seen[tid] = int(seen.get(tid, 0)) + 1
 	var missing := PackedStringArray()
 	var duplicated := PackedInt32Array()
 	for tid: int in expected:
@@ -184,6 +204,28 @@ func _init() -> void:
 		if not variants_ok:
 			break
 	_expect("variants sorted by eligibility, score, cash, type_id", variants_ok)
+
+	# 8) 折叠组命名：一级档位卡用紧凑 4 字组名，二级多变体作物卡用作物名，单变体保留原建筑名。
+	var naming_ok := true
+	for raw in folded:
+		var row: Dictionary = raw
+		var action: Dictionary = row.get("fold_action", {}) if row.has("fold_action") else {}
+		if _is_rank_card(row):
+			var rank_int := int(row["fold"]["rank"])
+			if String(row.get("name", "")) != StapleGroups.rank_display_name(rank_int):
+				naming_ok = false
+				break
+		elif String(action.get("kind", "")) == "toggle_crop":
+			if bool(action.get("single_variant", false)):
+				if String(row.get("name", "")) != String(row.get("building_id", "")):
+					naming_ok = false
+					break
+			else:
+				var crop_id := String(action.get("crop", ""))
+				if String(row.get("name", "")) != StapleGroups.crop_display_name(crop_id, columns):
+					naming_ok = false
+					break
+	_expect("fold group rows use compact 4-char rank names and crop names", naming_ok)
 
 	# 9) 税分组不能和折叠判定漂移：staple_crop 的主粮组必须恰好是这 50 座。
 	#    两边各自实现了一次「首个产出货是否 starchy_staple」，这条就是防它们分叉。

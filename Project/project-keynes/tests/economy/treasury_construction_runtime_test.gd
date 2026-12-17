@@ -19,6 +19,7 @@ func _init() -> void:
 		_test_private_investment_by_regime(catalog, profile)
 		_test_clan_suspended_building_demand_gating(catalog, profile)
 		_test_market_funded_build(catalog, profile)
+		_test_missing_local_resource_rejected(catalog, profile)
 		_test_batch_construction(catalog, profile)
 		_test_cash_failure_is_atomic(catalog, profile)
 		if not OS.get_cmdline_user_args().has("--regime-only"):
@@ -275,6 +276,55 @@ func _all_even(values: PackedInt32Array) -> bool:
 	return true
 
 
+func _test_missing_local_resource_rejected(catalog: Dictionary, profile: Dictionary) -> void:
+	var ext := _fixture(catalog, profile, 1000000000000, {}, PackedStringArray(),
+		"", 0, "early_clan", PackedStringArray(["coal", "fertile_soil"]))
+	_expect("missing-resource fixture bootstraps", ext != null)
+	if ext == null:
+		return
+	_expect("missing-resource fixture publishes day 0", bool(_run_day(ext, 0).get("done", false)))
+	var handle := int(ext.get_country_cell_summary(0).country_handle)
+	var building_ids: PackedStringArray = catalog.building_type_ids
+	var coal_mine_id := building_ids.find("coal_mine")
+	var bast_camp_id := building_ids.find("bast_fiber_camp")
+	var bloomery_id := building_ids.find("bloomery")
+	_expect("catalog defines coal_mine, bast_fiber_camp, and bloomery",
+		coal_mine_id >= 0 and bast_camp_id >= 0 and bloomery_id >= 0)
+	if coal_mine_id < 0 or bast_camp_id < 0 or bloomery_id < 0:
+		return
+	var snapshot: Dictionary = ext.get_building_cell_snapshot(0)
+	var present: PackedByteArray = snapshot.get("building_local_resources_present", PackedByteArray())
+	_expect("snapshot marks buildings with missing local extract/capacity resources as absent",
+		present.size() == building_ids.size()
+		and int(present[coal_mine_id]) == 0
+		and int(present[bast_camp_id]) == 0
+		and int(present[bloomery_id]) == 1)
+	var quotes: Dictionary = ext.get_treasury_construction_quotes(
+		handle, 0, PackedInt32Array([coal_mine_id, bast_camp_id, bloomery_id]))
+	_expect("quotes refuse missing local extract and capacity resources",
+		bool(quotes.get("ok", false))
+		and int(quotes.eligible[0]) == 0
+		and String(quotes.reason_codes[0]) == "construction_resource_unavailable"
+		and int(quotes.eligible[1]) == 0
+		and String(quotes.reason_codes[1]) == "construction_resource_unavailable"
+		and int(quotes.eligible[2]) == 1)
+	var cash_before := int(ext.get_country_treasury_snapshot(handle).cash)
+	var before_coal := _type_total(snapshot, coal_mine_id)
+	var submit := _submit(ext, handle, coal_mine_id, 703)
+	_expect("missing-resource build queues for boundary revalidation", bool(submit.get("ok", false)))
+	var report := _run_day(ext, 1)
+	var receipts: Array = ext.get_construction_command_receipts(0, 8).get("receipts", [])
+	var receipt: Dictionary = receipts[0] if not receipts.is_empty() else {}
+	var after: Dictionary = ext.get_building_cell_snapshot(0)
+	_expect("missing-resource build settles rejected with zero spend and zero buildings",
+		bool(report.get("done", false))
+		and not bool(receipt.get("ok", true))
+		and String(receipt.get("code", "")) == "construction_resource_unavailable"
+		and int(receipt.get("cash_paid", -1)) == 0
+		and int(ext.get_country_treasury_snapshot(handle).cash) == cash_before
+		and _type_total(after, coal_mine_id) == before_coal)
+
+
 func _test_batch_construction(catalog: Dictionary, profile: Dictionary) -> void:
 	var ext := _fixture(catalog, profile, 1000000000000)
 	_run_day(ext, 0)
@@ -476,6 +526,7 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 	catalog.building_construction_candidate_efficiency_q16 = efficiencies
 	_expect("grouped-material fixture has two groups that both admit raw_stone",
 		offsets[building_id + 1] - offsets[building_id] == 2 and stone_groups == 2)
+	_test_two_sites_one_lot(catalog, profile, building_id, stone_id, bill)
 	var funded := _fixture(catalog, profile, 1000000000000,
 		{"raw_stone": bill})
 	_expect("grouped-material funded fixture bootstraps", funded != null)
@@ -550,6 +601,52 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 		int(blocked_report.get("goods_error", 1)) == 0)
 
 
+func _test_two_sites_one_lot(catalog: Dictionary, base: Dictionary, kiln: int, stone: int, bill: int) -> void:
+	# Both unconnected sites can quote the same lot. Only the first command may consume it.
+	var ext := _new_ext(catalog, PackedStringArray(), 2)
+	var profile := base.duplicate(true)
+	profile.market_scope = WorldDifficulty.MarketScope.NATIONAL
+	var tech := PackedInt32Array(range(catalog.technology_ids.size()))
+	var configured: Dictionary = ext.configure_country(catalog, {"country_runtime_mode": "ACTIVE"}, 2, 714)
+	var country: Dictionary = ext.bootstrap_country({
+		"country_ids": PackedStringArray(["country.player"]), "country_names": PackedStringArray(["Player"]),
+		"country_cash": PackedInt64Array([1000000000000]), "regime_ids": PackedStringArray(["early_clan"]),
+		"capital_cells": PackedInt32Array([0]), "territory_offsets": PackedInt32Array([0, 2]),
+		"territory_cells": PackedInt32Array([0, 1]), "technology_offsets": PackedInt32Array([0, tech.size()]),
+		"technology_indices": tech}, PackedByteArray([0, 0]))
+	var rules: Dictionary = ext.configure_economy(catalog, profile, 2, 714)
+	var stock := PackedInt64Array()
+	stock.resize(2 * catalog.good_ids.size())
+	stock[stone] = bill
+	var merchant: int = catalog.signature_keys.find("merchant|default")
+	var boot: Dictionary = ext.bootstrap_economy({"cell_indices": PackedInt32Array([0, 1]),
+		"signature_ids": PackedInt32Array([merchant, merchant]), "population": PackedInt64Array([10, 10]),
+		"funds": PackedInt64Array([100000000, 100000000])}, {"stock": stock})
+	_expect("two construction sites bootstrap", configured.ok and country.ok and rules.ok and boot.ok)
+	if not boot.ok: return
+	_run_day(ext, 0)
+	var handle: int = ext.get_country_cell_summary(0).country_handle
+	for site in [0, 1]:
+		var quote: Dictionary = ext.get_treasury_construction_quotes(handle, site, PackedInt32Array([kiln]))
+		_expect("site %d quotes the same shared lot" % site, quote.get("eligible") == PackedByteArray([1])
+			and quote.get("material_required") == PackedInt64Array([bill]))
+	for site in [1, 0]:
+		_expect("submit construction at %d" % site, ext.queue_treasury_sponsored_build(handle, site, kiln, 5, 806 + site).get("ok", false))
+	var report := _run_day(ext, 1)
+	var receipts: Array = ext.get_construction_command_receipts(0, 8).get("receipts", [])
+	var spent := 0
+	var rejected := 0
+	for row in receipts:
+		if row.get("ok", false): spent += int(row.market_goods_used)
+		elif row.get("code") == "construction_materials_insufficient": rejected += 1
+	_expect("one lot settles exactly once %s" % [receipts], receipts.size() == 2 and spent == bill and rejected == 1
+		and ext.get_market_cell_snapshot(0).stock[stone] == 0 and ext.get_market_cell_snapshot(1).stock[stone] == 0)
+	_expect("lower sequence wins across sites", _type_total(ext.get_building_cell_snapshot(0), kiln) == 1
+		and _type_total(ext.get_building_cell_snapshot(1), kiln) == 0)
+	_expect("shared construction conserves all ledgers", report.done and not report.fatal
+		and report.population_error == 0 and report.money_error == 0 and report.goods_error == 0)
+
+
 func _test_early_military_material_substitutes(catalog: Dictionary,
 		profile: Dictionary) -> void:
 	var type_ids: PackedStringArray = catalog.building_type_ids
@@ -599,8 +696,9 @@ func _test_early_military_material_substitutes(catalog: Dictionary,
 func _fixture(catalog: Dictionary, profile: Dictionary, country_cash: int,
 		market_stock_by_good: Dictionary = {},
 		technologies: PackedStringArray = PackedStringArray(),
-		treasury_good: String = "", treasury_quantity: int = 0, regime: String = "early_clan") -> Object:
-	var ext := _new_ext(catalog)
+		treasury_good: String = "", treasury_quantity: int = 0, regime: String = "early_clan",
+		zero_resources: PackedStringArray = PackedStringArray()) -> Object:
+	var ext := _new_ext(catalog, zero_resources)
 	var good_ids: PackedStringArray = catalog.good_ids
 	var technology_ids: PackedStringArray = catalog.technology_ids
 	var technology_indices := PackedInt32Array()
@@ -702,30 +800,36 @@ func _run_day(ext: Object, day: int) -> Dictionary:
 	return report
 
 
-func _new_ext(catalog: Dictionary) -> Object:
+func _new_ext(catalog: Dictionary, zero_resources: PackedStringArray = PackedStringArray(), cells := 1) -> Object:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
-	ext.create_entities(1)
-	var scalar := PackedFloat32Array([0.5])
+	ext.create_entities(cells)
+	var scalar := PackedFloat32Array()
+	scalar.resize(cells)
+	scalar.fill(0.5)
 	for slot_name in [&"cell_temp", &"cell_temp_30d", &"cell_moisture",
 			&"cell_plant_available_water", &"cell_weather_precip", &"cell_snow_cover",
 			&"cell_weather_intensity", &"cell_elevation", &"cell_temp_365d"]:
 		var slot_id: int = ext.register_component(slot_name, 0, 1, false)
 		ext.write_f32_range(slot_id, 0, scalar)
-	var zero := PackedByteArray([0])
+	var zero := PackedByteArray()
+	zero.resize(cells)
 	for slot_name in [&"cell_terrain", &"cell_landform", &"cell_vegetation",
 			&"cell_is_water", &"cell_has_river", &"cell_weather_type", &"cell_cover"]:
 		var slot_id: int = ext.register_component(slot_name, 2, 1, false)
 		ext.write_u8_range(slot_id, 0, zero)
 	var reserve_slots: PackedStringArray = catalog.building_resource_reserve_slots
 	var extra_slots: PackedStringArray = catalog.building_resource_extra_slots
-	for resource_id in range(
-			(catalog.building_resource_ids as PackedStringArray).size()):
+	var resource_ids: PackedStringArray = catalog.building_resource_ids
+	for resource_id in range(resource_ids.size()):
 		var reserve_slot: int = ext.register_component(
 			StringName(reserve_slots[resource_id]), 0, 1, false)
 		var extra_slot: int = ext.register_component(
 			StringName(extra_slots[resource_id]), 0, 1, false)
-		ext.write_f32_range(reserve_slot, 0, PackedFloat32Array([1000000000.0]))
-		ext.write_f32_range(extra_slot, 0, PackedFloat32Array([0.0]))
+		var amount := 0.0 if zero_resources.has(resource_ids[resource_id]) else 1000000000.0
+		scalar.fill(amount)
+		ext.write_f32_range(reserve_slot, 0, scalar)
+		scalar.fill(0.0)
+		ext.write_f32_range(extra_slot, 0, scalar)
 	return ext
 
 

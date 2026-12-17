@@ -20,6 +20,7 @@ func _run() -> void:
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
 	profile.market_cycle_days = 2
+	profile.market_scope = 1
 	profile.notable_person_runtime_mode = "ACTIVE"
 	profile.family_runtime_mode = "ACTIVE"
 	profile.family_founding_choice_mode = "AUTO"
@@ -31,8 +32,16 @@ func _run() -> void:
 	profile.trade_max_route_expansions = 1024
 	profile.trade_capacity_per_merchant_q16 = 67108864
 	profile.trade_min_margin_q16 = 0
-	_expect("country configures", CountryTestHelper.configure_all_technologies(
-		ext, catalog, 2, 4410))
+	# The destination must belong to an actual district to found a family.
+	_expect("country configures", ext.configure_country(catalog, {
+		"country_runtime_mode": "ACTIVE", "starting_technology_ids": catalog.technology_ids,
+	}, 2, 4410).get("ok", false))
+	_expect("destination capital", ext.bootstrap_country({
+		"country_ids": PackedStringArray(["country.arrivals"]),
+		"country_names": PackedStringArray(["商路"]), "country_cash": PackedInt64Array([1000000000]),
+		"territory_offsets": PackedInt32Array([0, 2]), "territory_cells": PackedInt32Array([0, 1]),
+		"capital_cells": PackedInt32Array([1]),
+	}, PackedByteArray([0, 0])).get("ok", false))
 	_expect("economy configures", bool(ext.configure_economy(
 		catalog, profile, 2, 4410).get("ok", false)))
 	_expect("independent trade topology captures", _capture_line_topology(ext, 2))

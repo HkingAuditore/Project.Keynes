@@ -120,6 +120,9 @@ static func _refresh_dispatch_status(host, from_retry: bool = false) -> void:
 			break
 		offset += states.size()
 	host._top_bar.set_dispatch_status(counts[0], counts[1], counts[2])
+	var panel = host._colonization_panel
+	if panel is ColonizationPlannerPanel and panel._state.awaiting_roster and not stale_read_view:
+		panel.refresh_expeditions_if_visible()
 	if stale_read_view:
 		_schedule_dispatch_status_retry(host)
 	else:
@@ -188,8 +191,9 @@ static func _suppress_ui_for_dispatch(host) -> void:
 	if host._map_overlay_toolbar != null:
 		context.overlay = host._map_overlay_toolbar.capture_overlay()
 	var renderer = host._diagnostics_source.get_renderer() if host._diagnostics_source != null and host._diagnostics_source.has_method("get_renderer") else null
-	if renderer != null and renderer.has_method("resource_visual_lens_enabled"):
-		context.lens = renderer.resource_visual_lens_enabled()
+	if renderer != null and (renderer.has_method("resource_visual_manual_lens_enabled")
+			or renderer.has_method("resource_visual_lens_enabled")):
+		context.lens = _manual_lens_enabled(renderer)
 	host._dispatch_previous_inspector_visible = host._right_panel != null and host._right_panel.visible
 	host._dispatch_previous_toolbar_visible = host._map_overlay_toolbar != null and host._map_overlay_toolbar.visible
 	if host._right_panel != null:
@@ -209,8 +213,9 @@ static func _sync_dispatch_overlay_layout(host) -> void:
 	if host._colonization_panel != null and host._colonization_panel.has_method("sync_resource_lens_state"):
 		var renderer = host._diagnostics_source.get_renderer() \
 			if host._diagnostics_source != null and host._diagnostics_source.has_method("get_renderer") else null
-		if renderer != null and renderer.has_method("resource_visual_lens_enabled"):
-			host._colonization_panel.sync_resource_lens_state(bool(renderer.resource_visual_lens_enabled()))
+		if renderer != null and (renderer.has_method("resource_visual_manual_lens_enabled")
+				or renderer.has_method("resource_visual_lens_enabled")):
+			host._colonization_panel.sync_resource_lens_state(_manual_lens_enabled(renderer))
 
 
 
@@ -275,13 +280,23 @@ static func _on_colonization_cancel_requested(host, expedition_handle: int) -> v
 
 
 
+static func _manual_lens_enabled(renderer) -> bool:
+	if renderer == null:
+		return false
+	if renderer.has_method("resource_visual_manual_lens_enabled"):
+		return bool(renderer.resource_visual_manual_lens_enabled())
+	if renderer.has_method("resource_visual_lens_enabled"):
+		return bool(renderer.resource_visual_lens_enabled())
+	return false
+
+
 static func _on_resource_lens_toggled(host, enabled: bool) -> void:
 	var renderer = host._diagnostics_source.get_renderer() \
 		if host._diagnostics_source != null and host._diagnostics_source.has_method("get_renderer") else null
 	if renderer != null and renderer.has_method("set_resource_visual_lens"):
 		renderer.set_resource_visual_lens(enabled)
 		if host._colonization_panel != null and host._colonization_panel.has_method("sync_resource_lens_state"):
-			host._colonization_panel.sync_resource_lens_state(bool(renderer.resource_visual_lens_enabled()))
+			host._colonization_panel.sync_resource_lens_state(_manual_lens_enabled(renderer))
 
 
 static func _on_locate_cell_requested(host, cell: int) -> void:

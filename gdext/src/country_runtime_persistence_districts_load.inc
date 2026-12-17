@@ -117,19 +117,19 @@
         }
         if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT &&
             (command.aux <= 0 || command.cell < 0 || command.cell >= _cell_count ||
-             _is_water[static_cast<size_t>(command.cell)] != 0)) {
+             cell_water_or_unknown(command.cell))) {
             error = "country_save_district_command_invalid";
             return false;
         }
         if (command.opcode == COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT &&
             (command.cell < 0 || command.cell >= _cell_count ||
-             _is_water[static_cast<size_t>(command.cell)] != 0)) {
+             cell_water_or_unknown(command.cell))) {
             error = "country_save_district_command_invalid";
             return false;
         }
         if (command.opcode == COMMAND_ADD_ADMIN_DISTRICT &&
             (command.cell < 0 || command.cell >= _cell_count ||
-             _is_water[static_cast<size_t>(command.cell)] != 0 ||
+             cell_water_or_unknown(command.cell) ||
              command.display_name.size() >= RUNTIME_COUNTRY_DISPLAY_NAME_CAPACITY)) {
             error = "country_save_district_command_invalid";
             return false;
@@ -142,7 +142,7 @@
         }
         if (command.opcode == COMMAND_MOVE_ADMIN_DISTRICT &&
             (command.aux <= 0 || command.cell < 0 || command.cell >= _cell_count ||
-             _is_water[static_cast<size_t>(command.cell)] != 0)) {
+             cell_water_or_unknown(command.cell))) {
             error = "country_save_district_command_invalid";
             return false;
         }

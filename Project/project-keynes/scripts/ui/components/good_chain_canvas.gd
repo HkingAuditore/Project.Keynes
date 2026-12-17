@@ -36,7 +36,7 @@ var _first_focusable: Control = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	_columns = HBoxContainer.new()
+	_columns = UIControlParts.h_box_container()
 	_columns.name = "Columns"
 	_columns.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -80,7 +80,7 @@ func _toggle_sector_group(sector_id: String) -> void:
 
 
 func _make_column(col_name: String, header_title: String, min_width: float) -> VBoxContainer:
-	var wrap := VBoxContainer.new()
+	var wrap := UIControlParts.v_box_container()
 	wrap.name = col_name + "Wrap"
 	wrap.custom_minimum_size = Vector2(min_width, 0.0)
 	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -88,13 +88,13 @@ func _make_column(col_name: String, header_title: String, min_width: float) -> V
 	wrap.add_theme_constant_override("separation", 10)
 	_columns.add_child(wrap)
 
-	var hdr := Label.new()
+	var hdr := UIControlParts.label()
 	hdr.theme_type_variation = &"PKDossierKicker"
 	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hdr.text = header_title
 	wrap.add_child(hdr)
 
-	var body := VBoxContainer.new()
+	var body := UIControlParts.v_box_container()
 	body.name = col_name
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -151,7 +151,7 @@ func _schedule_redraw() -> void:
 
 
 func _add_column_header(col: VBoxContainer, title_text: String) -> void:
-	var lbl := Label.new()
+	var lbl := UIControlParts.label()
 	lbl.theme_type_variation = &"PKDossierKicker"
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.text = title_text
@@ -195,27 +195,27 @@ func _populate_producers() -> void:
 
 func _populate_focus() -> void:
 	var good: Dictionary = _model.get("good", {})
-	var card := PanelContainer.new()
+	var card := UIControlParts.panel_container()
 	card.theme_type_variation = &"PKDossierBand"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var vb := VBoxContainer.new()
+	var vb := UIControlParts.v_box_container()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 6)
 	card.add_child(vb)
 
 	var group_name := String(good.get("group", ""))
 	if not group_name.is_empty():
-		var kicker := Label.new()
+		var kicker := UIControlParts.label()
 		kicker.theme_type_variation = &"PKDossierKicker"
 		kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		kicker.text = group_name
 		vb.add_child(kicker)
 
-	var icon_wrap := CenterContainer.new()
+	var icon_wrap := UIControlParts.center_container()
 	icon_wrap.add_child(Cards.make_icon_badge(StringName(good.get("icon", &"metric.goods")), 36.0, UITokens.DOSSIER_BRASS))
 	vb.add_child(icon_wrap)
 
-	var title := Label.new()
+	var title := UIControlParts.label()
 	title.theme_type_variation = &"PKDossierHeading"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -224,7 +224,7 @@ func _populate_focus() -> void:
 
 	var status_text := String(good.get("status_text", ""))
 	if not status_text.is_empty():
-		var status_lbl := Label.new()
+		var status_lbl := UIControlParts.label()
 		status_lbl.theme_type_variation = &"PKPaperTag"
 		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		status_lbl.text = status_text
@@ -237,7 +237,7 @@ func _populate_focus() -> void:
 
 	var unlocked_n := int(_model.get("unlocked_producer_count", 0))
 	var total_n := int(_model.get("total_producer_count", 0))
-	var summary := Label.new()
+	var summary := UIControlParts.label()
 	summary.theme_type_variation = &"PKDossierCaption"
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	summary.text = "已解锁 %d / 共 %d 种工艺" % [unlocked_n, total_n] if total_n > unlocked_n \

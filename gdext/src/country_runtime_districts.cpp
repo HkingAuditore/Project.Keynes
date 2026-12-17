@@ -401,6 +401,11 @@ Dictionary NativeCountryRuntime::capture_district_topology(
     _district_topology.canal_edge_mask.assign(static_cast<size_t>(_cell_count), 0u);
 
     const uint8_t *lf_ptr = base_landform.ptr();
+    if (_is_water.empty()) {
+        _is_water.resize(_cell_count);
+        for (int32_t cell = 0; cell < _cell_count; ++cell)
+            _is_water[cell] = lf_ptr[cell] <= 3u ? 1u : 0u;
+    }
     const uint8_t *veg_ptr = base_vegetation.ptr();
     const uint8_t *riv_ptr = has_river.ptr();
     const uint8_t *canal_ptr = canal_edge_mask.size() == _cell_count

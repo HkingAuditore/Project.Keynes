@@ -70,7 +70,7 @@ func tax_editors() -> Array[TaxLaneEditor]:
 
 func _build_skeleton() -> void:
 	var btn_h := 42.0 if TouchUI.is_touch() else 30.0
-	var actions := HFlowContainer.new()
+	var actions := UIControlParts.h_flow_container()
 	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_theme_constant_override("h_separation", 6)
 	actions.add_theme_constant_override("v_separation", 6)
@@ -84,33 +84,33 @@ func _build_skeleton() -> void:
 	for btn in [_paint_button, _copy_button, _paste_button, _save_button, _clear_button]:
 		actions.add_child(btn)
 
-	_status_label = Label.new()
+	_status_label = UIControlParts.label()
 	_status_label.theme_type_variation = &"PKMutedLabel"
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_status_label)
 
 	var def_title := _make_section_label("本地默认税率（未改项沿用国家）")
 	add_child(def_title)
-	_defaults_box = VBoxContainer.new()
+	_defaults_box = UIControlParts.v_box_container()
 	_defaults_box.add_theme_constant_override("separation", 6)
 	add_child(_defaults_box)
 
-	add_child(HSeparator.new())
+	add_child(UIControlParts.h_separator())
 	_overrides_header = _make_section_label("已生效本地单项覆写")
 	add_child(_overrides_header)
-	_overrides_box = VBoxContainer.new()
+	_overrides_box = UIControlParts.v_box_container()
 	_overrides_box.add_theme_constant_override("separation", 6)
 	add_child(_overrides_box)
 
-	add_child(HSeparator.new())
+	add_child(UIControlParts.h_separator())
 	add_child(_make_section_label("按分组添加 / 批量覆写本地税率"))
-	var filter_row := HFlowContainer.new()
+	var filter_row := UIControlParts.h_flow_container()
 	filter_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	filter_row.add_theme_constant_override("h_separation", 6)
 	filter_row.add_theme_constant_override("v_separation", 6)
 	add_child(filter_row)
 
-	_kind_picker = OptionButton.new()
+	_kind_picker = UIControlParts.option_button()
 	_kind_picker.fit_to_longest_item = false
 	_kind_picker.clip_text = true
 	_kind_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -121,7 +121,7 @@ func _build_skeleton() -> void:
 	_kind_picker.item_selected.connect(_on_kind_selected)
 	filter_row.add_child(_kind_picker)
 
-	_axis_picker = OptionButton.new()
+	_axis_picker = UIControlParts.option_button()
 	_axis_picker.fit_to_longest_item = false
 	_axis_picker.clip_text = true
 	_axis_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -129,20 +129,20 @@ func _build_skeleton() -> void:
 	_axis_picker.item_selected.connect(_on_axis_selected)
 	filter_row.add_child(_axis_picker)
 
-	_search_input = LineEdit.new()
+	_search_input = UIControlParts.line_edit()
 	_search_input.placeholder_text = "搜索职业/物资/建筑…"
 	_search_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_search_input.custom_minimum_size = Vector2(140.0, btn_h)
 	_search_input.text_changed.connect(_on_search_changed)
 	filter_row.add_child(_search_input)
 
-	_browser_box = VBoxContainer.new()
+	_browser_box = UIControlParts.v_box_container()
 	_browser_box.add_theme_constant_override("separation", 6)
 	add_child(_browser_box)
 
 	_save_dialog = ConfirmationDialog.new()
 	_save_dialog.title = "保存为特区税制方案"
-	_save_name_input = LineEdit.new()
+	_save_name_input = UIControlParts.line_edit()
 	_save_name_input.placeholder_text = "例如：自由港 / 农业补贴区"
 	_save_dialog.add_child(_save_name_input)
 	_save_dialog.confirmed.connect(_on_save_dialog_confirmed)
@@ -198,7 +198,7 @@ func _rebuild_active_overrides(overrides: Array) -> void:
 	_clear_children(_overrides_box)
 	_overrides_header.text = "已生效本地单项覆写（%d）" % overrides.size()
 	if overrides.is_empty():
-		var empty := Label.new()
+		var empty := UIControlParts.label()
 		empty.text = "暂无本地单项覆写，可在下方按分组添加。"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.theme_type_variation = &"PKMutedLabel"
@@ -246,7 +246,7 @@ func _rebuild_browser() -> void:
 				or String(lane.get("item_id", "")).to_lower().contains(needle):
 			filtered.append(lane)
 	if filtered.is_empty():
-		var none_lbl := Label.new()
+		var none_lbl := UIControlParts.label()
 		none_lbl.text = "没有匹配的条目。"
 		none_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		none_lbl.theme_type_variation = &"PKMutedLabel"
@@ -263,7 +263,7 @@ func _rebuild_browser() -> void:
 		var grp_key := "%s::%s::%s" % [_selected_kind, _selected_axis, grp_id]
 		var expanded := bool(_expanded_groups.get(grp_key, groups.size() == 1 or not needle.is_empty()))
 
-		var header := HBoxContainer.new()
+		var header := UIControlParts.h_box_container()
 		header.add_theme_constant_override("separation", 6)
 		_browser_box.add_child(header)
 
@@ -286,14 +286,14 @@ func _rebuild_browser() -> void:
 			header.add_child(batch_btn)
 
 		if expanded:
-			var sub_box := VBoxContainer.new()
+			var sub_box := UIControlParts.v_box_container()
 			sub_box.add_theme_constant_override("separation", 4)
 			_browser_box.add_child(sub_box)
 			var shown := mini(lanes.size(), 24)
 			for i in range(shown):
 				_spawn_lane(lanes[i] as Dictionary, sub_box)
 			if lanes.size() > shown:
-				var more := Label.new()
+				var more := UIControlParts.label()
 				more.text = "还有 %d 项未展开，可用搜索框精确定位或点「整组调税」。" % (lanes.size() - shown)
 				more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				more.theme_type_variation = &"PKMutedLabel"
@@ -453,7 +453,7 @@ static func _parse_rate_for_mode(text: String, mode: int) -> int:
 
 
 static func _make_section_label(text: String) -> Label:
-	var lbl := Label.new()
+	var lbl := UIControlParts.label()
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.theme_type_variation = &"PKSectionTitle"
@@ -462,7 +462,7 @@ static func _make_section_label(text: String) -> Label:
 
 static func _make_button(text: String, height: float, handler: Callable,
 		variation: StringName = &"PKIconButton") -> Button:
-	var btn := Button.new()
+	var btn := UIControlParts.button()
 	btn.text = text
 	btn.custom_minimum_size = Vector2(0.0, height)
 	btn.focus_mode = Control.FOCUS_NONE

@@ -287,7 +287,8 @@ Dictionary DCWorldExt::preview_country_admin_district(int64_t handle,
                                                       int cell_idx,
                                                       int moving_district_id) const {
     return _country_runtime == nullptr ? country_unavailable()
-        : country_query_runtime()->preview_admin_district(handle, cell_idx, moving_district_id);
+        : district_impact(handle, country_query_runtime()->preview_admin_district(
+              handle, cell_idx, moving_district_id, cell_idx == -2 && moving_district_id > 0));
 }
 
 Dictionary DCWorldExt::preview_country_cell_assignment(
@@ -295,8 +296,8 @@ Dictionary DCWorldExt::preview_country_cell_assignment(
         const PackedInt32Array &pending_cells,
         const PackedInt32Array &release_cells) const {
     return _country_runtime == nullptr ? country_unavailable()
-        : country_query_runtime()->preview_cell_assignment(
-              handle, district_id, pending_cells, release_cells);
+        : district_impact(handle, country_query_runtime()->preview_cell_assignment(
+              handle, district_id, pending_cells, release_cells));
 }
 
 Dictionary DCWorldExt::get_country_cell_district_info(int cell_idx) const {

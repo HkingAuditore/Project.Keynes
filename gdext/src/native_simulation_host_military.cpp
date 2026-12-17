@@ -129,7 +129,7 @@ bool NativeSimulationHost::service_military_commands() {
     // As in publish_day, the executor is the sole writer of the commit.
     if (const auto current = std::atomic_load(&_latest_commit)) {
         auto updated = std::make_shared<RuntimeCommit>(*current);
-        updated->military = military.prepare_frame(military.last_result);
+        updated->military = military.prepare_frame(military.last_result, static_cast<int64_t>(pending.size()));
         std::atomic_store(&_latest_commit, std::shared_ptr<const RuntimeCommit>(std::move(updated)));
     }
     return true;

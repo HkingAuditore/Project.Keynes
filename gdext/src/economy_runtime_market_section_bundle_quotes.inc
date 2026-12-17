@@ -77,23 +77,20 @@
     // lane budget in the same order. A quote that ignores the remaining escrow
     // bills a discount apply_fiscal_tax can no longer fund, and the cohort then
     // owes more cash than its budget reserved.
-    thread_local std::vector<int32_t> subsidy_quota_cells;
-    thread_local std::vector<int64_t> subsidy_quota_remaining;
+    // Only look up quotas by key. The order vector remains the settlement order.
+    thread_local std::unordered_map<int32_t, int64_t> subsidy_quota_remaining;
     const auto apply_subsidy_quotes = [&](std::vector<BundleOrder> &orders) {
         if (!subsidy_settlement) return;
-        subsidy_quota_cells.clear();
         subsidy_quota_remaining.clear();
         const auto quota_for_cell = [&](int32_t cell) -> int64_t & {
-            for (size_t i = 0; i < subsidy_quota_cells.size(); ++i) {
-                if (subsidy_quota_cells[i] == cell)
-                    return subsidy_quota_remaining[i];
+            auto [entry, inserted] = subsidy_quota_remaining.try_emplace(cell, 0);
+            if (inserted) {
+                const size_t lane = static_cast<size_t>(cell) *
+                    ACTIVE_TAX_KIND_COUNT + CountryApi::TAX_CONSUMPTION;
+                if (lane < _fiscal_remaining.size())
+                    entry->second = std::max<int64_t>(0, _fiscal_remaining[lane]);
             }
-            const size_t lane = static_cast<size_t>(cell) *
-                ACTIVE_TAX_KIND_COUNT + CountryApi::TAX_CONSUMPTION;
-            subsidy_quota_cells.push_back(cell);
-            subsidy_quota_remaining.push_back(lane < _fiscal_remaining.size()
-                ? std::max<int64_t>(0, _fiscal_remaining[lane]) : 0);
-            return subsidy_quota_remaining.back();
+            return entry->second;
         };
         for (BundleOrder &order : orders) {
             const int32_t cell = cohort_cell(order.slot);
@@ -467,6 +464,7 @@
         if (building_group >= 0) {
             result.building_in_kind_credits.push_back({building_group, value});
         }
+        record_local_flow(cell, good_id, quantity, false);
         result.retained_consumed_by_good[good_id] = saturating_add(
             result.retained_consumed_by_good[good_id], quantity, sat);
         const int64_t food_eq = food_equivalent(good_id, quantity);
@@ -523,8 +521,10 @@
     // a hunter or fisher can live from the food it physically produced.
     for (int32_t local = 0; local < cohort_count; ++local) {
         int64_t food_filled = 0;
-        for (const NeedState &state : need_states) {
-            if (state.local_cohort != local) continue;
+        // Quotes were appended in local cohort order, including empty ranges.
+        // A household only needs its own entries to calculate retained calories.
+        for (int32_t i = cohort_need_state_offsets[local]; i < cohort_need_state_offsets[local + 1]; ++i) {
+            const NeedState &state = need_states[i];
             const int32_t stable_need = _needs[state.need_index].stable_id;
             if (stable_need < 0 ||
                 stable_need >= static_cast<int32_t>(

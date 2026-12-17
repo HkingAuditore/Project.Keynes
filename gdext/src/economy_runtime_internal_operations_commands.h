@@ -23,8 +23,12 @@
                                       std::vector<int32_t> &out) const;
     int64_t trade_relief_pressure_q16(int32_t market, int32_t good,
                                       int64_t &sat) const;
+    int64_t trade_market_population_daily_floor(int32_t market,
+                                                int64_t &sat) const;
     int64_t trade_local_stock_target(int32_t market, int32_t good,
                                      int64_t &sat) const;
+    int64_t trade_arbitrage_stock_cap(int32_t market, int32_t good,
+                                      int64_t &sat) const;
     int64_t trade_export_floor(int32_t market, int32_t good,
                                int64_t &sat) const;
     int64_t profitable_trade_quantity(int32_t source, int32_t destination,
@@ -44,7 +48,7 @@
                                       int64_t realized_withdrawal,
                                       int64_t export_ema,
                                       int64_t cold_start_daily_supply,
-                                      int64_t &sat) const;
+                                      int64_t &sat, int64_t frozen_relief_q16 = -1) const;
     int64_t merchant_procurement_quota(int32_t market, int32_t good,
                                        int32_t signal_index,
                                        int64_t sellable,

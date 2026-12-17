@@ -2,7 +2,7 @@ extends RefCounted
 
 ## `AdminDistrictsWorkspace` 的纯视图渲染协作者：
 ## 负责顶栏 4 张全国 KPI 卡、左栏区划纸片卡池差量修补、右栏选中行政区/独立散地详情渲染与规划预览文案，
-## 仅更新 `.tscn` 既有控件属性，不在运行时 `Control.new()`。
+## 仅更新 `.tscn` 既有控件属性，控件由场景提供。
 
 const Cards = preload("res://scripts/ui/components/admin_districts_cards.gd")
 const InlineControls = preload("res://scripts/ui/components/admin_districts_inline_controls.gd")
@@ -22,11 +22,14 @@ static func compute_signature(ws, districts: Array, uncovered_count: int) -> Str
 		str(int(dossier.get("district_limit", 0))),
 		str(int(dossier.get("district_radius_cost", 0))),
 		str(int(dossier.get("total_owned_land_cells", 0))),
-		str(uncovered_count),
+		str(uncovered_count), str(dossier.get("family_count", -1)), str(dossier.get("market_scope", -1)),
 		str(int(round(float(dossier.get("total_collected_daily", 0.0)) * 10.0))),
 	])
 	for raw in districts:
 		var d: Dictionary = raw
+		parts.append(str(d.get("family_summary", {}).hash()))
+		for branch in d.get("families", []):
+			parts.append(str([branch.family_handle, branch.cell, branch.prestige, branch.district_branches, branch.dominant_sector]))
 		var ts: Dictionary = d.get("tax_summary", {})
 		var sh_sig := _market_balance_sig(d.get("top_shortages", []))
 		var su_sig := _market_balance_sig(d.get("top_surpluses", []))
@@ -189,6 +192,11 @@ static func render_district_list(ws, districts: Array, uncovered: Dictionary) ->
 		elif has_custom:
 			tag_parts.append("特化税")
 		var swatch: Color = d.get("color", UITokens.ACCENT)
+		var quota: Dictionary = d.get("family_summary", {})
+		if not quota.is_empty():
+			tag_parts.append("家族 %d/%d" % [quota.family_count, quota.family_limit])
+			if int(quota.family_reserved) > 0:
+				tag_parts.append("待立 %d" % quota.family_reserved)
 		var sub := "%d 格 · %s 人 · 日税 %s" % [
 			int(d.get("cell_count", 0)),
 			UITokens.format_compact_number_cn(float(d.get("population", 0.0))),
@@ -201,7 +209,7 @@ static func render_district_list(ws, districts: Array, uncovered: Dictionary) ->
 	if unc_count > 0:
 		var ucard: Button = ws._list_cards_by_id.get(UNCOVERED_ID, null)
 		if ucard != null:
-			var sub := "%d 格 · %s 人 · 单格本地市场" % [
+			var sub := "%d 格 · %s 人 · 不可立族" % [
 				unc_count,
 				UITokens.format_compact_number_cn(float(uncovered.get("population", 0.0))),
 			]
@@ -210,6 +218,7 @@ static func render_district_list(ws, districts: Array, uncovered: Dictionary) ->
 
 
 static func render_selected_detail(ws, districts: Array, uncovered: Dictionary) -> void:
+	ws._district_families.visible = false
 	if ws._selected_id == UNCOVERED_ID:
 		render_uncovered_detail(ws, uncovered)
 		return
@@ -229,6 +238,7 @@ static func render_selected_detail(ws, districts: Array, uncovered: Dictionary) 
 	ws._detail_swatch.color = swatch
 	ws._detail_icon.set_semantic(&"action.pin" if is_cap else &"metric.territory", swatch)
 	ws._detail_title.text = ws._effective_district_name(entry)
+	_render_families(ws._district_families, entry, int(ws._dossier.get("family_count", -1)))
 	ws._btn_rename.visible = true
 	ws._detail_tag.text = "首都直辖" if is_cap else ("特化税区" if has_custom else "常规行政区")
 	var pend_note := ""
@@ -352,8 +362,8 @@ static func render_uncovered_detail(ws, uncovered: Dictionary) -> void:
 	ws._detail_title.text = "独立散地"
 	ws._btn_rename.visible = false
 	ws._rename_row.visible = false
-	ws._detail_tag.text = "单格本地市场"
-	ws._detail_meta.text = "共 %d 格不在任何治所辐射内（含 %d 处聚落），沿用全国默认税率；点击「规划新治所」可归并成区。" % [cnt, settled]
+	ws._detail_tag.text = "全国共同市场" if int(uncovered.get("market_scope", -1)) == 0 else "单格本地市场"
+	ws._detail_meta.text = "共 %d 格不在任何治所辐射内（含 %d 处聚落），沿用全国税率，不能新立族。已有家族仍可迁入。" % [cnt, settled]
 	ws._btn_edit_tax.visible = false
 	ws._btn_economy_dossier.visible = false
 	ws._btn_locate.visible = false
@@ -399,3 +409,25 @@ static func render_uncovered_detail(ws, uncovered: Dictionary) -> void:
 		uncovered.get("members", []), settled, maxi(0, cnt - settled), -1,
 		func(d_id: int, cell: int) -> void: ws.open_district_economy_requested.emit(d_id, cell, "overview"),
 		func(cell: int) -> void: ws.locate_cell_requested.emit(cell))
+
+
+static func _render_families(label: RichTextLabel, entry: Dictionary, total: int) -> void:
+	label.clear()
+	var q: Dictionary = entry.get("family_summary", {})
+	label.visible = not q.is_empty()
+	if q.is_empty():
+		return
+	var note := "剩余 %d 个名额" % int(q.family_remaining)
+	if q.family_founding_reason == "district_full":
+		note = "暂停新立族，已有家族仍可迁入"
+	elif int(q.family_reserved) > 0:
+		note += " · 待立族 %d" % int(q.family_reserved)
+	label.add_text("本区家族 %d/%d    全国 %d 家    %s" % [q.family_count, q.family_limit, total, note])
+	for row in entry.get("families", []):
+		var sector := int(row.dominant_sector)
+		var industry := "多业" if sector < 0 or sector >= EconomyDossierViewModel.SECTORS.size() else String(EconomyDossierViewModel.SECTORS[sector].name)
+		label.newline()
+		label.push_meta({"family":row.family_handle, "cell":row.cell})
+		label.add_text(String(row.name))
+		label.pop()
+		label.add_text("    %s    威望 %d    %d 个分支" % [industry, row.prestige, row.district_branches])

@@ -16,7 +16,8 @@ const FAMILY_CANOPY := 3
 const FAMILY_HARDSCAPE := 4
 const FAMILY_AQUATIC := 5
 # 绝对 z（与 building_visual_layer 的 Z_BAND_* 成对维护，树冠必须压住屋顶）：
-# 地形 0 < 贴花/灌木/资源/建筑投影 1 < 建筑主体 2 < 树冠 3。
+# 地形 0 < 贴花/芦苇/资源/建筑投影 1 < 建筑主体 2 < 灌木/树冠 3。
+# shrub_default 显式加入 CANOPY，避免把 BRUSH 中的芦苇和仙人掌一起抬高。
 const Z_BAND_CANOPY := 3
 const Z_BAND_CANOPY_SHADOW := 1
 const BUFFER_STRIDE := FamilyBatch.STRIDE

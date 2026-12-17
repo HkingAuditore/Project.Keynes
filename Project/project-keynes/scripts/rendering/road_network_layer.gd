@@ -167,20 +167,23 @@ func update_intel(intel: BuildingVisualIntelCache, changed_cells: PackedInt32Arr
 	var count := changed_cells.size()
 	var tiers := PackedByteArray()
 	var eras := PackedByteArray()
+	var anchors := PackedInt32Array()
+	anchors.resize(count)
 	tiers.resize(count)
 	eras.resize(count)
 	for i in count:
 		var cell := int(changed_cells[i])
+		anchors[i] = intel.market_anchor_for_cell(cell)
 		var row: Dictionary = intel.row_for_cell(cell)
 		if row.is_empty():
 			tiers[i] = 0
 			eras[i] = 0
 		else:
-			var t := int(row.get("settlement_tier", 0))
-			var total := int(row.get("total_count", 0))
-			tiers[i] = clampi(maxi(t, 1 if total > 0 else 0), 0, 7)
-			eras[i] = clampi(int(row.get("era", 0)), 0, 10)
-	_cache.update_settlements(changed_cells, tiers, eras)
+			# Intel only retains settlements or cells with a building footprint.
+			var t := int(row.settlement_tier)
+			tiers[i] = 1 if t == BuildingVisualIntelCache.UNKNOWN else clampi(t, 1, 7)
+			eras[i] = clampi(int(row.observed_era_index), 0, 10)
+	_cache.update_settlements(changed_cells, tiers, eras, anchors)
 	_flush_rebuild()
 
 

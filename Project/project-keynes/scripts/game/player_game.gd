@@ -266,7 +266,7 @@ func _on_world_ready(
 		save.apply_pending_view(map)
 	var guide_home := int(start_report.get("cell", _player_controller.clan_guide.home))
 	if guide_home >= 0 and guide_home < map.cell_count():
-		var book := preload("res://scripts/ui/components/clan_guide_book.gd").new()
+		var book = preload("res://scenes/ui/clan_guide_book.tscn").instantiate()
 		book.attach(_ui_manager, _player_controller, guide_home)
 
 	_ui_manager.hide_loading()

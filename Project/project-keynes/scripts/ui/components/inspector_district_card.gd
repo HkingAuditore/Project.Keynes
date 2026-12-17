@@ -40,7 +40,7 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 	(card.get_node("Body/Header/Icon") as IconBadge).set_semantic(
 		&"action.pin" if is_center else (&"metric.territory" if is_covered else &"summary.overview"),
 		swatch_col)
-	(card.get_node("Body/Header/Title") as Label).text = district_name if is_covered else "独立本地市场"
+	(card.get_node("Body/Header/Title") as Label).text = district_name if is_covered else "未划入行政区"
 	(card.get_node("Body/Header/Role") as Label).text = \
 		"首都治所" if (is_center and is_capital) else ("行政治所" if is_center else ("区划辖地" if is_covered else "未归区散地"))
 
@@ -49,8 +49,11 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 	var ov_cnt := int(tax_summary.get("override_count", 0))
 
 	var desc := card.get_node("Body/Desc") as Label
+	var national := int(info.get("market_scope", -1)) == 0
 	if is_covered:
-		var parts := PackedStringArray()
+		var parts := PackedStringArray(["全国共同市场" if national else "行政区共同市场"])
+		if int(info.get("family_count", -1)) >= 0:
+			parts.append("家族 %d/%d · 可立 %d 家" % [info.family_count, info.family_limit, info.family_remaining])
 		if not center_name.is_empty() and not is_center:
 			parts.append("治所：%s" % center_name)
 		if cell_cnt > 0:
@@ -61,7 +64,7 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 			parts.append("沿用全国默认税率")
 		desc.text = " · ".join(parts)
 	else:
-		desc.text = "不在任何治所辐射内 · 单格独立市场，沿用全国默认税率"
+		desc.text = "%s · 沿用全国默认税率 · 无法产生新家族" % ("全国共同市场" if national else "单格独立市场")
 
 	var status_lbl := card.get_node("Body/LocalStatus") as Label
 	var show_local_status := func(msg: String, is_err: bool = false) -> void:

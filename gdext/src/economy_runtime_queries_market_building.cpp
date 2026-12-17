@@ -406,6 +406,9 @@ Dictionary NativeEconomyRuntime::building_visual_snapshot(
     out["type_indices"] = type_indices;
     out["counts"] = counts;
     append_building_visual_social_rows(cells, out);
+    PackedInt32Array anchors;
+    for (const int32_t cell : cells) anchors.push_back(visual_market_anchor(cell));
+    out["market_anchor_cells"] = anchors;
     return out;
 }
 

@@ -7,7 +7,8 @@ const CONTROL_TYPES := ["Control", "PanelContainer", "VBoxContainer", "HBoxConta
 	"GridContainer", "MarginContainer", "ScrollContainer", "Label", "Button",
 	"TextureRect", "ColorRect", "ProgressBar", "LineEdit", "TextEdit",
 	"OptionButton", "CheckBox", "CheckButton", "HSlider", "VSlider", "SpinBox",
-	"TabContainer", "CenterContainer", "AspectRatioContainer", "RichTextLabel"]
+	"TabContainer", "CenterContainer", "AspectRatioContainer", "RichTextLabel",
+	"HSeparator", "ItemList", "HFlowContainer"]
 # These screens intentionally materialize bounded, data-shaped rows at runtime.
 const SCRIPT_EXCLUSIONS := ["debug_console.gd", "info_panel_controller.gd",
 	"perf_mini_hud.gd", "perf_recorder.gd", "tile_data_recorder.gd", "world_setup.gd",
@@ -329,12 +330,12 @@ func _check_component_scenes() -> void:
 		"res://scenes/ui/technology_overview_view.tscn": "",
 		"res://scenes/ui/object_detail_dialog.tscn": "Center/Dialog/Body/Scroll/Content",
 		"res://scenes/ui/building_workspace.tscn": "Margin/Body/ListArea/Scroll/Groups/Rows",
-		"res://scenes/ui/building_option_row.tscn": "Row/MetaLine/Meta",
+		"res://scenes/ui/building_option_row.tscn": "Shell/Row/MetaLine/Meta",
 		"res://scenes/ui/object_good_dossier.tscn": "OperationsPage/OrdersCard/Box/TradeOrdersTable",
 		"res://scenes/ui/family_workspace.tscn": "SafeMargin/Main/PageArea/PageViewport/PageScroll/PageHost",
 		"res://scenes/ui/archival_surface.tscn": "Frame/Margin/Column/Body",
-		"res://scenes/ui/era_reward_dialog.tscn": "Popup/Rewards/Margin/Column/CardsScroll/CardGrid",
-		"res://scenes/ui/era_reward_choice.tscn": "Margin/Row/Choose",
+		"res://scenes/ui/era_reward_dialog.tscn": "Popup/CardsScroll/CardGrid",
+		"res://scenes/ui/era_reward_choice.tscn": "CardFront/Column/Choose",
 		"res://scenes/ui/world_loading_overlay.tscn": "Center/Card/Content/Progress",
 		"res://scenes/ui/map_overlay_toolbar.tscn": "SecondaryPanel/Margin/Root/ResourceScroll/SecondaryBox",
 		"res://scenes/ui/map_overlay_legend.tscn": "Margin/Root/Vector/Wheel",
@@ -399,11 +400,11 @@ func _check_component_scenes() -> void:
 			_expect("economy workspace has treasury insights", scene.has_node("Viewport/Column/Insights"))
 		if scene_path.ends_with("era_reward_dialog.tscn"):
 			_expect("era reward dialog has three stable choices",
-				scene.has_node("Popup/Rewards/Margin/Column/CardsScroll/CardGrid/Card0")
-				and scene.has_node("Popup/Rewards/Margin/Column/CardsScroll/CardGrid/Card1")
-				and scene.has_node("Popup/Rewards/Margin/Column/CardsScroll/CardGrid/Card2"))
+				scene.has_node("Popup/CardsScroll/CardGrid/Card0")
+				and scene.has_node("Popup/CardsScroll/CardGrid/Card1")
+				and scene.has_node("Popup/CardsScroll/CardGrid/Card2"))
 			_expect("era reward dialog keeps a bottom status line",
-				scene.has_node("Popup/Rewards/Margin/Column/Status"))
+				scene.has_node("Popup/Footer/Status"))
 		scene.free()
 
 

@@ -50,8 +50,10 @@ func _run() -> void:
 		"country_cash": PackedInt64Array([1000000, 1000000, 1000000]),
 		"territory_offsets": PackedInt32Array([0, 1, 2, 3]),
 		"territory_cells": PackedInt32Array([0, 1, 2]),
-		"technology_offsets": PackedInt32Array([0, 0, 0, 0]),
-		"technology_indices": PackedInt32Array(),
+		# Percentage subsidies need a priced subsistence basket in each country.
+		"technology_offsets": PackedInt32Array([0, 1, 2, 3]),
+		"technology_indices": PackedInt32Array([catalog.technology_ids.find("tech.gathering"),
+			catalog.technology_ids.find("tech.gathering"), catalog.technology_ids.find("tech.gathering")]),
 		"research_auto_purchase": PackedByteArray([0, 0, 0]),
 		"treasury_offsets": PackedInt32Array([0, 0, 0, 0]),
 		"treasury_good_indices": PackedInt32Array(),
@@ -70,6 +72,7 @@ func _run() -> void:
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
 	profile.market_cycle_days = 1
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "OFF"
 	_expect("economy configures", bool(ext.configure_economy(
@@ -293,8 +296,8 @@ func _run_country_active_fiscal_bridge(catalog: Dictionary, merchant: int) -> vo
 		"country_cash": PackedInt64Array([1000000]),
 		"territory_offsets": PackedInt32Array([0, 1]),
 		"territory_cells": PackedInt32Array([0]),
-		"technology_offsets": PackedInt32Array([0, 0]),
-		"technology_indices": PackedInt32Array(),
+		"technology_offsets": PackedInt32Array([0, 1]),
+		"technology_indices": PackedInt32Array([catalog.technology_ids.find("tech.gathering")]),
 		"research_auto_purchase": PackedByteArray([0]),
 		"treasury_offsets": PackedInt32Array([0, 0]),
 		"treasury_good_indices": PackedInt32Array(),
@@ -308,6 +311,7 @@ func _run_country_active_fiscal_bridge(catalog: Dictionary, merchant: int) -> vo
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
 	profile.market_cycle_days = 1
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "OFF"
 	_expect("bridge Economy configures", bool(ext.configure_economy(

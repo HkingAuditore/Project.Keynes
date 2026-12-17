@@ -382,7 +382,7 @@ struct SupplyNetwork {
                 const auto quota = ds.quota_left[e.country], cash = ds.cash_left[e.country];
                 for (int i = e.reach_begin; i < e.reach_end; ++i) {
                     const auto row = ds.reach[i].row;
-                    if (ds.row_left[row] > 0 && procurement_wallet(1, core._md_row_price[row]) >
+                    if (ds.row_left[core.market_source(row)] > 0 && procurement_wallet(1, core._md_row_price[row]) >
                         (quota < 0 ? cash : std::min(cash, quota))) priced_out = true;
                 }
                 a.flow->blocked[priced_out ? Flow::FUNDS : Flow::MARKET] += e.want - e.sourced;
@@ -473,12 +473,12 @@ struct SupplyNetwork {
                 if (std::find(carrier_goods().begin(), carrier_goods().end(), good) == carrier_goods().end()) continue;
                 const int64_t price = core._md_row_price[row];
                 if (price <= 0) continue;
-                const auto qty = std::min({need, ds.row_left[row], mul_div(budget, MILITARY_GOODS_SCALE, price)});
+                const auto qty = std::min({need, ds.row_left[core.market_source(row)], mul_div(budget, MILITARY_GOODS_SCALE, price)});
                 if (qty <= 0) continue;
                 MilitaryIntent buy;
                 buy.kind = MILITARY_INTENT_PROCURE_GOOD; buy.country_a = country_handle_for(view, node.owner);
                 buy.cell = core._md_row_cell[row]; buy.good = good; buy.count = qty; buy.amount = procurement_wallet(qty, price);
-                budget -= buy.amount; ds.cash_left[node.owner] -= buy.amount; ds.row_left[row] -= qty; need -= qty;
+                budget -= buy.amount; ds.cash_left[node.owner] -= buy.amount; ds.row_left[core.market_source(row)] -= qty; need -= qty;
                 if (quota >= 0) { quota -= buy.amount; policy.procurement_budget_used += buy.amount; }
                 policy.network.carrier_cost += buy.amount;
                 inbound(node, buy, MILITARY_LOT_HAULAGE, out);
@@ -508,9 +508,9 @@ struct SupplyNetwork {
                     const auto budget = quota < 0 ? cash : std::min(cash, quota);
                     const auto minimum = (MILITARY_Q16 + int64_t(y) - 1) / y;
                     const auto affordable = mul_div(budget, MILITARY_GOODS_SCALE, price);
-                    if (ds.row_left[row] >= minimum && affordable < ds.row_left[row] &&
+                    if (ds.row_left[core.market_source(row)] >= minimum && affordable < ds.row_left[core.market_source(row)] &&
                         affordable < node.space / weights[cls]) unaffordable = true;
-                    const auto qty = std::min({ds.row_left[row], node.space / weights[cls],
+                    const auto qty = std::min({ds.row_left[core.market_source(row)], node.space / weights[cls],
                         affordable, (gap * MILITARY_Q16 + y - 1) / y});
                     const auto units = class_units_of(qty, y);
                     if (units <= 0) continue;
@@ -518,7 +518,7 @@ struct SupplyNetwork {
                     buy.kind = MILITARY_INTENT_PROCURE_GOOD; buy.cell = core._md_row_cell[row]; buy.good = good;
                     buy.country_a = country_handle_for(view, node.owner); buy.count = qty;
                     buy.amount = procurement_wallet(qty, price);
-                    cash -= buy.amount; ds.row_left[row] -= qty; gap -= units; node.space -= qty * weights[cls];
+                    cash -= buy.amount; ds.row_left[core.market_source(row)] -= qty; gap -= units; node.space -= qty * weights[cls];
                     if (quota >= 0) {
                         quota -= buy.amount;
                         core._policies[node.owner].procurement_budget_used += buy.amount;

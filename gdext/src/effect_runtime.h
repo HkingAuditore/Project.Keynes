@@ -62,7 +62,7 @@ public:
     //     reads as a divergence rather than a one-off.
     // 14: managed POD instances persist their ACKed lifecycle fields so a
     //     worker/main authority flip cannot replay an APPLY or lose a RETIRE.
-    static constexpr int32_t SAVE_SCHEMA_VERSION = 14;
+    static constexpr int32_t SAVE_SCHEMA_VERSION = 15;
     static constexpr int64_t Q16_ONE = 65536;
 
     enum Instruction : int32_t {

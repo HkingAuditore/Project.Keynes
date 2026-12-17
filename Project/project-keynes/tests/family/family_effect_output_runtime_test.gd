@@ -140,6 +140,52 @@ func _test_catalog_semantics(economy: Dictionary,
 			"family_effect_selector_modifier_stat_mismatch")
 
 
+func _test_simple_targets(economy: Dictionary, modifiers: Dictionary) -> void:
+	var registry := FamilyEffectCatalogScript.load_default()
+	_expect("all local effects have consumers", registry.validate_domain_bindings(economy, modifiers).get("ok", false))
+	var checked := 0
+	for effect in registry.effects:
+		var key := String(effect.key)
+		if not key.begins_with("simple_"): continue
+		var definition: int = modifiers.definition_keys.find("family.city." + key)
+		if definition < 0: continue
+		var offset: int = modifiers.definition_term_offsets[definition]
+		var value: float = modifiers.term_values[offset]
+		var base := value / 100.0 if modifiers.term_operations[offset] == 0 else (value - 1.0) * 100.0
+		_expect("eligible from base tier " + key, effect.random_pool_eligible and effect.weight > 0
+			and effect.magnitude_by_prestige_q16[0] == effect.magnitude_by_prestige_q16[1])
+		for tier in effect.prestige_descriptions.size():
+			var percent: float = base * effect.magnitude_by_prestige_q16[tier + 1] / 65536.0
+			var suffix := ("降低" if percent < 0 else "提高") + String.num(absf(percent), 2).trim_suffix(".0") + "%。"
+			_expect("authored percentage " + key + " " + str(tier) + " " + suffix, effect.prestige_descriptions[tier].ends_with(suffix))
+			checked += 1
+	_expect("all simple tiers match compiled terms", checked == 146 * 5)
+	var broken := modifiers.duplicate(true)
+	var index: int = broken.definition_keys.find("family.city.simple_extract_coal")
+	if index < 0:
+		_expect("coal efficiency definition exists", false)
+		return
+	var term: int = broken.definition_term_offsets[index]
+	broken.term_values[term] = 1.0
+	_expect("neutral multiplier rejected", registry.validate_domain_bindings(economy, broken).get(
+		"reason", "") == "family_simple_term_invalid")
+	broken.term_values[term] = modifiers.term_values[term]
+	broken.definition_term_offsets[index] = -1
+	_expect("out of bounds term rejected", registry.validate_domain_bindings(economy, broken).get(
+		"reason", "") == "family_effect_modifier_catalog_shape_invalid")
+	broken.definition_term_offsets[index] = term
+	for stat in ["economy.city.resource.coal.regen_factor", "economy.city.resource.fertile_soil.use_factor",
+			"economy.city.good.coal.household_use_factor_unused", "economy.city.good.iron_ore.consumption_factor",
+			"economy.city.need.drinking_water.consumption_factor"]:
+		_expect("reject unused target " + stat, not FamilyEffectCatalogScript._has_local_consumer(economy, stat))
+		var id: int = broken.stat_keys.find(stat)
+		if id < 0: continue
+		broken.term_stat_ids[term] = id
+		var result: Dictionary = registry.validate_domain_bindings(economy, broken)
+		_expect("registered but unused stat rejected " + stat,
+			result.get("reason", "") == "family_simple_target_unused")
+
+
 func _test_sparse_good_output(economy: Dictionary,
 		modifier_catalog: Dictionary, good_id: String) -> void:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
@@ -259,6 +305,7 @@ func _init() -> void:
 	var resource_id := String(resources[0])
 	var modifier_catalog: Dictionary = ModifierCatalogScript.load_default().compile_native_catalog()
 	_expect("modifier catalog compiles", bool(modifier_catalog.get("ok", false)))
+	_test_simple_targets(economy, modifier_catalog)
 	_expect("good output stat generated", _append_modifier_definition(
 		modifier_catalog, "test.family.good.output",
 		"economy.city.good.%s.output_factor" % good_id, 1.2))

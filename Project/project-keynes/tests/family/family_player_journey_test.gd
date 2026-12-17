@@ -24,20 +24,25 @@ func run() -> void:
 	if not flow.is_node_ready(): await flow.ready
 	await process_frame
 	root.get_node("GameSettings/MobileUIScaling").call("configure", 100)
-	root.size = Vector2i(1280, 720)
+	var resolution := OS.get_environment("PK_JOURNEY_RESOLUTION")
+	root.size = {"1920x1080": Vector2i(1920, 1080), "2560x1440": Vector2i(2560, 1440)}.get(resolution, Vector2i(1280, 720))
 	var config := NewGameConfig.create_default()
+	var level := OS.get_environment("PK_JOURNEY_DIFFICULTY")
+	if not level.is_empty():
+		if not level.is_valid_int() or int(level) < 0 or int(level) >= WorldDifficulty.COUNT:
+			check(false, "unknown journey difficulty")
+			quit(1)
+			return
+		config.base.difficulty = int(level)
+	print("JOURNEY difficulty=%d viewport=%s" % [config.base.difficulty, root.size])
 	config.base["initial_seed"] = 20260727
 	config.base["map_width"] = 40
 	config.base["map_height"] = 28
 	config.country["foreign_count"] = 0
-	flow.set("_pending_request", {"kind":"new_game", "config":config.to_dictionary()})
-	game = (load("res://scenes/player_game.tscn") as PackedScene).instantiate()
-	game.visual_quality = 0
+	if not await launch_world(flow, config):
+		quit(1)
+		return
 	var runtime: WorldRuntimeHost = game.get_node("RuntimeHost")
-	root.add_child(game)
-	current_scene = game
-	await runtime.world_ready
-	while not runtime.is_runtime_ready_for_ticks(): await process_frame
 	await exercise(runtime)
 	var saves := OS.get_environment("PK_SAVE_DIR").replace("\\", "/").simplify_path()
 	if not received.is_empty() and saves.is_absolute_path() and saves.get_file().begins_with("journey"):
@@ -53,6 +58,17 @@ func run() -> void:
 	await process_frame
 	print("family player journey: %d failures" % failures)
 	quit(int(failures != 0))
+
+func launch_world(flow: Node, config: NewGameConfig) -> bool:
+	flow.set("_pending_request", {"kind":"new_game", "config":config.to_dictionary()})
+	game = (load("res://scenes/player_game.tscn") as PackedScene).instantiate()
+	game.visual_quality = 0
+	var runtime: WorldRuntimeHost = game.get_node("RuntimeHost")
+	root.add_child(game)
+	current_scene = game
+	await runtime.world_ready
+	while not runtime.is_runtime_ready_for_ticks(): await process_frame
+	return true
 
 func verify_journey() -> void:
 	pass # Longer scenarios may require additional checkpoints before teardown.

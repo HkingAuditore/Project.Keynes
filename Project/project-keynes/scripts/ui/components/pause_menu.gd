@@ -306,6 +306,11 @@ static func format_slot_label(slot: Dictionary) -> String:
 	var base_label := "自动存档" if slot_id == "autosave" else "手动存档 %s" % slot_id.trim_prefix("manual_")
 	if not bool(slot.get("exists", false)):
 		return "%s · 空槽位" % base_label
+	if slot.get("incompatible", false):
+		return "%s · 存档不兼容" % base_label
+	var level := int(slot.get("difficulty", -1))
+	if level >= 0 and level < WorldDifficulty.COUNT:
+		base_label += " · " + WorldDifficulty.label_of(level)
 	var cname := String(slot.get("country_name", "")).strip_edges()
 	var day_num := int(slot.get("day", 0))
 	var saved_at := String(slot.get("saved_at", "")).strip_edges()
@@ -319,6 +324,8 @@ static func format_slot_label(slot: Dictionary) -> String:
 static func _save_slot_tooltip(slot: Dictionary) -> String:
 	if not bool(slot.get("exists", false)):
 		return "空槽位，点击保存到此位置。"
+	if slot.get("incompatible", false):
+		return "此档无法载入。确认覆盖后，原存档将被替换。"
 	var saved_at := String(slot.get("saved_at", "")).strip_edges().replace("T", " ")
 	if not saved_at.is_empty():
 		return "保存时间：%s\n点击将覆盖此槽位。" % saved_at
@@ -329,6 +336,9 @@ static func _load_slot_tooltip(slot: Dictionary) -> String:
 	if not bool(slot.get("loadable", false)):
 		return String(slot.get("reason", "存档不可用"))
 	var lines: PackedStringArray = []
+	var level := int(slot.get("difficulty", -1))
+	if level >= 0 and level < WorldDifficulty.COUNT:
+		lines.append(WorldDifficulty.hint_of(level))
 	var saved_at := String(slot.get("saved_at", "")).strip_edges().replace("T", " ")
 	if not saved_at.is_empty():
 		lines.append("保存时间：%s" % saved_at)

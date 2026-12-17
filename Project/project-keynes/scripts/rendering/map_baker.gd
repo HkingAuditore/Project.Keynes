@@ -762,5 +762,6 @@ func cancel_loading_work() -> void:
 func retire_web_surface_inputs(world: WorldData) -> void:
 	_baseline_procedural_height = PackedFloat32Array()
 	world.boundary_warp_buf = PackedByteArray()
+	world.moisture_buffer = PackedFloat32Array()
 	if world.water_depth_tex != null:
 		world.water_depth_buffer = PackedByteArray()

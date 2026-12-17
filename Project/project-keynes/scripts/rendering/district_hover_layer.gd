@@ -13,6 +13,7 @@ extends Node2D
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
 const HoverGeometry = preload("res://scripts/rendering/district_hover_geometry.gd")
 const PlanningPreviewDraw = preload("res://scripts/rendering/district_planning_preview_draw.gd")
+const HoverCellDraw = preload("res://scripts/rendering/district_hover_cell_draw.gd")
 const TagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
 
 const MIN_HOVER_ZOOM := 0.35
@@ -690,69 +691,7 @@ func _draw_lifted_district(offsets: PackedFloat32Array, zc: float) -> void:
 
 
 func _draw_hovered_cell(offsets: PackedFloat32Array, zc: float) -> void:
-	var cell := _map.cell_at(_active_cell)
-	if cell == null:
-		return
-	var base_pos := HexUtils.cube_to_world(cell.q, cell.r, _hex_size)
-	var members: PackedByteArray = _active_geom.get("members", PackedByteArray())
-	var in_lifted := _active_did > 0 and _district_lift_t > 0.005 \
-		and _active_cell >= 0 and _active_cell < members.size() and members[_active_cell] != 0
-	var neighbors := _map.neighbor_indices_packed() if in_lifted else PackedInt32Array()
-	var clip_internal := in_lifted and neighbors.size() >= (_active_cell + 1) * 6
-	var scale_settle := lerpf(CELL_SETTLE_START, 1.0, clampf(_cell_anim_t, 0.0, 1.0))
-	var alpha := clampf(_cell_anim_t, 0.0, 1.0)
-
-	var accent := Color(0.96, 0.84, 0.48, 0.96 * alpha)
-	if in_lifted:
-		var sw: Color = _active_geom.get("color", Color(0.92, 0.78, 0.44))
-		accent = sw.lerp(Color(1.0, 0.95, 0.80), 0.62)
-		accent.a = 0.98 * alpha
-
-	var outer_w := maxf(1.8, 3.2 / zc)
-	var inner_w := maxf(1.2, 1.9 / zc)
-	var lift_scale := float(_active_geom.get("lift_scale", LIFT_SCALE)) if in_lifted else LIFT_SCALE
-	if in_lifted:
-		var cell_positions: Dictionary = _active_geom.get("cell_positions", {})
-		if cell_positions.has(_active_cell):
-			base_pos = cell_positions[_active_cell]
-
-	for ox in offsets:
-		var tile_v := Vector2(float(ox), 0.0)
-		var center := base_pos + tile_v
-		var r := _hex_size * scale_settle
-		if in_lifted:
-			var c_world: Vector2 = _active_geom.centroid + tile_v
-			center = _transform_lifted(center, c_world, _district_lift_t, zc, lift_scale)
-			r *= lerpf(1.0, lift_scale, _district_lift_t)
-
-		var pts := PackedVector2Array()
-		pts.resize(6)
-		for i in range(6):
-			pts[i] = center + _unit_hex[i] * r
-		draw_colored_polygon(pts, Color(1.0, 0.96, 0.86, 0.08 * alpha))
-		var pin_r := maxf(1.2, 1.9 / zc)
-		var ink := Color(0.10, 0.07, 0.04, 0.72 * alpha)
-		if not clip_internal:
-			var ring := pts.duplicate()
-			ring.append(pts[0])
-			draw_polyline(ring, ink, outer_w, true)
-			draw_polyline(ring, accent, inner_w, true)
-			for i in range(6):
-				draw_circle(pts[i], pin_r, accent)
-		else:
-			# 与本区其它可见地块共用的边留在区划内部，不描。
-			var base_n := _active_cell * 6
-			for d in range(6):
-				var nb := int(neighbors[base_n + d])
-				if nb >= 0 and nb < members.size() and members[nb] != 0:
-					continue
-				var va := (6 - d) % 6
-				var p0 := pts[va]
-				var p1 := pts[(va + 1) % 6]
-				draw_line(p0, p1, ink, outer_w, true)
-				draw_line(p0, p1, accent, inner_w, true)
-				draw_circle(p0, pin_r, accent)
-				draw_circle(p1, pin_r, accent)
+	HoverCellDraw.draw(self, offsets, zc)
 
 
 func _draw_planning_preview(offsets: PackedFloat32Array, zc: float) -> void:

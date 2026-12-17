@@ -102,7 +102,9 @@
         append_le<int32_t>(payload, _family_review_days.get());
         append_le<int64_t>(payload, family_milestone_hash());
         append_le<int64_t>(payload, _family_split_population_threshold.get());
-        append_le<int32_t>(payload, _family_max_per_cell.get());
+        append_le<int32_t>(payload, _market_scope.get());
+        append_le<int32_t>(payload, _world_difficulty.get());
+        append_le<int32_t>(payload, _family_max_per_district.get());
         append_le<int32_t>(payload, _family_decline_reviews.get());
         append_le<int64_t>(payload, _person_catalog_hash.get());
         append_le<int32_t>(payload, _person_runtime_mode.get());
@@ -261,7 +263,7 @@
                                static_cast<uint32_t>(_save.market_cursor - begin), payload);
     }
     if (_save.section == SAVE_SECTION_CELLS) {
-        const int32_t record_bytes = 176 +
+        const int32_t record_bytes = 168 + ACTIVE_TAX_KIND_COUNT * 8 +
             static_cast<int32_t>(_ethnicity_ids.size()) * 8;
         const int32_t max_records = std::max(1, (budget - 16) / record_bytes);
         const int32_t end = std::min(_cell_count.get(), _save.cell_cursor + max_records);
@@ -336,6 +338,9 @@
                 food_cell < _cell_food_access_eq_previous.size()
                     ? _cell_food_access_eq_previous[food_cell] : 0);
             append_le<int32_t>(payload, _food_flow_previous_period_days.get());
+            // Demand previews read the previous committed sample before the next labor pass.
+            append_le<int64_t>(payload, _cell_living_cost_per_capita[food_cell]);
+            append_le<int32_t>(payload, _cell_wealth_price_index_q16[food_cell]);
             append_le<int32_t>(payload,
                 food_cell < _cell_dry_streak_days.size()
                     ? _cell_dry_streak_days[food_cell] : 0);

@@ -104,6 +104,7 @@
             const NeedComponent &component = _components[variant.component_begin + c];
             const int64_t quantity = mul_div_sat(order.filled_units,
                 component_quantity(order.slot, component), GOODS_SCALE, sat);
+            record_local_flow(cell, component.good_id, quantity, false);
             food_eq = saturating_add(food_eq,
                 food_equivalent(component.good_id, quantity), sat);
             const int32_t rate = consumption_tax_active ? frozen_tax_rate(

@@ -177,8 +177,15 @@ void NativeCountryRuntime::finish_economy_asset_transaction(
     const EconomyAssetTransaction terminal = transaction;
     _economy_asset_transaction_history.push_back(terminal);
     _economy_asset_transactions_in_flight.erase(transaction_id);
-    while (_economy_asset_transaction_history.size() > 4096)
+    while (_economy_asset_transaction_history.size() > 4096) {
+        const auto &evicted = _economy_asset_transaction_history.front();
+        const auto idx = _economy_asset_request_index.find(evicted.request_id);
+        if (idx != _economy_asset_request_index.end() &&
+            idx->second == evicted.transaction_id) {
+            _economy_asset_request_index.erase(idx);
+        }
         _economy_asset_transaction_history.pop_front();
+    }
     if (_simulation_host != nullptr && !_sync_store_writes_forbidden &&
         _simulation_host->country_pod_configured()) {
         CountryEconomyAssetRequest request;
@@ -407,6 +414,15 @@ Dictionary NativeCountryRuntime::commit_economy_asset_transaction(
         _economy_asset_request_index[transaction.request_id] = transaction_id;
         _economy_asset_transaction_history.push_back(transaction);
         _economy_asset_transactions_in_flight.erase(transaction_id);
+        while (_economy_asset_transaction_history.size() > 4096) {
+            const auto &evicted = _economy_asset_transaction_history.front();
+            const auto idx = _economy_asset_request_index.find(evicted.request_id);
+            if (idx != _economy_asset_request_index.end() &&
+                idx->second == evicted.transaction_id) {
+                _economy_asset_request_index.erase(idx);
+            }
+            _economy_asset_transaction_history.pop_front();
+        }
         return economy_asset_transaction_snapshot(transaction_id);
     }
     transaction.status = ECONOMY_ASSET_AWAITING_PEER_APPLIED;
@@ -445,6 +461,15 @@ Dictionary NativeCountryRuntime::acknowledge_economy_asset_peer_applied(
         _economy_asset_request_index[transaction.request_id] = transaction_id;
         _economy_asset_transaction_history.push_back(transaction);
         _economy_asset_transactions_in_flight.erase(transaction_id);
+        while (_economy_asset_transaction_history.size() > 4096) {
+            const auto &evicted = _economy_asset_transaction_history.front();
+            const auto idx = _economy_asset_request_index.find(evicted.request_id);
+            if (idx != _economy_asset_request_index.end() &&
+                idx->second == evicted.transaction_id) {
+                _economy_asset_request_index.erase(idx);
+            }
+            _economy_asset_transaction_history.pop_front();
+        }
         return economy_asset_transaction_snapshot(transaction_id);
     }
     transaction.status = ECONOMY_ASSET_PEER_APPLIED;

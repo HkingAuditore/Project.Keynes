@@ -31,7 +31,7 @@ constexpr uint32_t RUNTIME_ECONOMY_ECP2_ABI_VERSION = 4u;
 // 72: PKEC73 includes the four pre-epoch trade scan observations.
 // 73: PKEC74 persists expedition procurement in the cadence footer.
 // 74: PKEC75 preserves independent family EVENT_ONCE subscriptions.
-constexpr int32_t RUNTIME_ECONOMY_ECP2_SCHEMA_VERSION = 74;
+constexpr int32_t RUNTIME_ECONOMY_ECP2_SCHEMA_VERSION = 75;
 
 enum EconomyEcp2Domain : uint32_t {
     ECP2_DOMAIN_ENVELOPE = 1u << 0,

@@ -1,4 +1,6 @@
 #include "economy_runtime.h"
+#include "economy_authority_transfer.h"
+#include "economy_hash.h"
 #include "economy_runtime_expedition_codec.h"
 #include "country_api.h"
 #include "economy_runtime_binary_codec.h"
@@ -295,10 +297,54 @@ PackedByteArray NativeEconomyRuntime::read_save_chunk(int32_t max_bytes) {
         }
         if (_save.stratum_mobilization_cursor >=
             static_cast<int32_t>(rows.size()))
-            _save.section = SAVE_SECTION_END;
+            _save.section = SAVE_SECTION_LOCAL_FLOWS;
         return make_save_chunk(SAVE_SECTION_STRATUM_MOBILIZATION,
             static_cast<uint32_t>(_save.stratum_mobilization_cursor - begin),
             payload);
+    }
+    if (_save.section == SAVE_SECTION_LOCAL_FLOWS) {
+        // Chunks cover adjacent cell ranges. Empty cells do not need wire rows.
+        const int32_t begin = _save.flow_cell_cursor;
+        int32_t end = begin;
+        uint32_t records = 0;
+        while (end < _cell_count.get() && end - begin < 4096) {
+            const size_t count = static_cast<size_t>(end) < _published_goods_flow.size()
+                ? _published_goods_flow[end].size() : 0;
+            if (end > begin && 28 + (records + count) * 24 > static_cast<size_t>(budget)) break;
+            records += static_cast<uint32_t>(count);
+            ++end;
+        }
+        payload.reserve(12 + static_cast<size_t>(records) * 24);
+        append_le<int32_t>(payload, _published_flow_days);
+        append_le<int32_t>(payload, begin);
+        append_le<int32_t>(payload, end);
+        for (int32_t cell = begin; cell < end && static_cast<size_t>(cell) < _published_goods_flow.size(); ++cell) {
+            for (const auto &[good, flow] : _published_goods_flow[cell]) {
+                append_le<int32_t>(payload, cell);
+                append_le<int32_t>(payload, good);
+                append_le<int64_t>(payload, flow.produced);
+                append_le<int64_t>(payload, flow.consumed);
+            }
+        }
+        _save.flow_cell_cursor = end;
+        if (end == _cell_count.get()) _save.section = SAVE_SECTION_TRADE_PLAN;
+        return make_save_chunk(SAVE_SECTION_LOCAL_FLOWS, records, payload);
+    }
+    if (_save.section == SAVE_SECTION_TRADE_PLAN) {
+        auto &wire = _save.trade_plan_wire;
+        auto &offset = _save.trade_plan_offset;
+        if (offset == 0) {
+            wire = EconomyAuthorityTransfer::capture_trade_continuation(*this);
+            _save.trade_plan_checksum = economy_save_hash_bytes(wire.data(), wire.size());
+        }
+        const size_t count = std::min(wire.size() - offset, static_cast<size_t>(budget - 40));
+        append_le<uint64_t>(payload, wire.size());
+        append_le<uint64_t>(payload, offset);
+        append_le<uint64_t>(payload, _save.trade_plan_checksum);
+        payload.insert(payload.end(), wire.begin() + offset, wire.begin() + offset + count);
+        offset += count;
+        if (offset == wire.size()) _save.section = SAVE_SECTION_END;
+        return make_save_chunk(SAVE_SECTION_TRADE_PLAN, static_cast<uint32_t>(count), payload);
     }
     _save.end_emitted = true;
     return make_save_chunk(SAVE_SECTION_END, 0, payload);

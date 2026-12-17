@@ -11,6 +11,7 @@
 #include <cstring>
 #include <ctime>
 #include <limits>
+#include <map>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -166,6 +167,10 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
     // _epoch_active 置位之前复用同一冻结掩码，避免每个组件再查询国家运行时。
     LivingCostMemoScope memo(*this, false, use_snapshot);
     StartupProducerMemoScope startup_memo(*this);
+    // Settlement appends new keys even on days without a trade scan.
+    // Order the frozen input before workers binary-search by market.
+    if (!std::is_sorted(_trade_active_keys.begin(), _trade_active_keys.end()))
+        std::sort(_trade_active_keys.begin(), _trade_active_keys.end());
     const int32_t cells = static_cast<int32_t>(_economy_live_cells.size());
     // Derived refresh is per-cell independent: household preview, seed scan and
     // the upstream producer propagation only read frozen epoch inputs. Missing
@@ -303,6 +308,11 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
         // zero fill per task keeps generations local and collision free.
         std::fill(seed_stamp.begin(), seed_stamp.end(), 0);
         std::fill(visit_stamp.begin(), visit_stamp.end(), 0);
+        // Relief reads the frozen stock, reservations and demand, all invariant
+        // over this pass. Memoize only shared markets, inside each task, so
+        // cells never race and nothing survives a boundary or epoch change.
+        std::map<int32_t, std::vector<int64_t>> relief_by_market;
+        int64_t relief_reads = 0, relief_scans = 0;
         uint32_t visit = 0;
         for (int32_t relative = first; relative < last; ++relative) {
             if (derived_spread_active && !derived_spread_refresh_all &&
@@ -320,11 +330,11 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                 _market_signals.cell_offsets[cell] < _market_signals.cell_offsets[cell + 1];
             if (!has_seed) {
                 const uint64_t first_key =
-                    static_cast<uint64_t>(static_cast<uint32_t>(cell)) << 32;
+                    static_cast<uint64_t>(static_cast<uint32_t>(market)) << 32;
                 const auto key = std::lower_bound(
                     _trade_active_keys.begin(), _trade_active_keys.end(), first_key);
                 has_seed = key != _trade_active_keys.end() &&
-                    (*key >> 32) == static_cast<uint32_t>(cell);
+                    (*key >> 32) == static_cast<uint32_t>(market);
             }
             // A market with no installed building signal can still have a
             // demanded finished good whose catalog producer has hard inputs.
@@ -421,6 +431,11 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                 if (good < 0 || good >= good_count || needed <= 0) return;
                 queue.push_back({good, needed});
             };
+            std::vector<int64_t> *relief = nullptr;
+            if (static_cast<size_t>(market + 1) < _market_cell_offsets.size() &&
+                _market_cell_offsets[market + 1] - _market_cell_offsets[market] > 1) {
+                relief = &relief_by_market.try_emplace(market, good_count, -1).first->second;
+            }
             auto seed_good = [&](int32_t good) {
                 if (good >= 0 && good < good_count) {
                     if (seed_stamp[good] == visit) return;
@@ -444,8 +459,18 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                 const int64_t substitute_deficit = std::max<int64_t>(0,
                     substitute_demand_by_good[good] - saturating_add(
                         substitute_supply, substitute_stock_daily, sat));
+                int64_t frozen_relief = -1;
+                if (relief && good >= 0 && good < good_count && _good_storage_modes[good] == 0) {
+                    ++relief_reads;
+                    int64_t &value = (*relief)[good];
+                    if (value < 0) {
+                        ++relief_scans;
+                        value = trade_relief_pressure_q16(market, good, sat);
+                    }
+                    frozen_relief = value;
+                }
                 const int64_t deficit = std::max({
-                    market_flow_deficit_daily(cell, good, false, sat),
+                    market_flow_deficit_daily(cell, good, false, sat, frozen_relief),
                     preview_deficit, substitute_deficit});
                 if (deficit > 0) enqueue(good, deficit);
             };
@@ -457,7 +482,7 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                 }
             }
             const uint64_t key_begin =
-                static_cast<uint64_t>(static_cast<uint32_t>(cell)) << 32;
+                static_cast<uint64_t>(static_cast<uint32_t>(market)) << 32;
             const uint64_t key_end = key_begin | 0xffffffffULL;
             auto active = std::lower_bound(
                 _trade_active_keys.begin(), _trade_active_keys.end(), key_begin);
@@ -679,6 +704,11 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                 }
             }
         }
+        if (derived_trace) {
+            std::fprintf(stderr, "[derived-relief] day=%lld reads=%lld scans=%lld\n",
+                static_cast<long long>(_current_day.get()), static_cast<long long>(relief_reads),
+                static_cast<long long>(relief_scans));
+        }
         EconomyCostProbe::record("derived.task_ms", _current_day.get(),
                                  elapsed_ms(task_started));
         if (derived_trace) {
@@ -760,114 +790,7 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
         derived_trace_task_cpu_us.store(0, std::memory_order_relaxed);
         derived_trace_max_conc.store(0, std::memory_order_relaxed);
     }
-    if (derived_spread_active) {
-        int32_t refreshed_cells = 0;
-        for (int32_t relative = 0; relative < cells; ++relative) {
-            if (!derived_spread_refresh_all &&
-                (relative % track_b_derived_spread) != derived_spread_phase)
-                continue;
-            const DerivedCellWork &work_item = cell_work[static_cast<size_t>(relative)];
-            TrackBDerivedCellWork &cached =
-                _track_b_derived_cell_cache[static_cast<size_t>(relative)];
-            cached.goods = work_item.goods;
-            cached.quantities = work_item.quantities;
-            cached.anchors = work_item.anchors;
-            cached.edges = work_item.edges;
-            cached.startup_calls = work_item.startup_calls;
-            cached.enqueued_goods = work_item.enqueued_goods;
-            cached.seeded = work_item.seeded;
-            ++refreshed_cells;
-        }
-        _track_b_derived_cell_cache_day = _current_day.get();
-        EconomyCostProbe::record("derived.track_b_spread_cells",
-                                 _current_day.get(), 0.0,
-                                 static_cast<uint64_t>(refreshed_cells));
-    }
-    uint64_t derived_seed_cells = 0;
-    uint64_t derived_enqueued_goods = 0;
-    uint64_t derived_startup_calls = 0;
-    {
-        // Ordered merge: same cell order, same per-cell BFS order and the same
-        // deferred ensure_market_signal_index call sequence as the serial
-        // implementation, so the derived vector, lanes/total counters and the
-        // appended signal lanes are bit-identical.
-        EconomyCostProbe merge_probe("derived.merge", _current_day.get(), cells);
-        for (int32_t relative = 0; relative < cells; ++relative) {
-            const bool use_cached = derived_spread_active &&
-                !derived_spread_refresh_all &&
-                (relative % track_b_derived_spread) != derived_spread_phase;
-            const DerivedCellWork &out = use_cached
-                ? _track_b_derived_cell_cache[static_cast<size_t>(relative)]
-                : cell_work[relative];
-            if (!out.seeded) continue;
-            ++derived_seed_cells;
-            derived_enqueued_goods += out.enqueued_goods;
-            derived_startup_calls += out.startup_calls;
-            _derived_business_demand_edges = saturating_add(
-                _derived_business_demand_edges, out.edges, _saturation_count);
-            const int32_t cell = _economy_live_cells[relative];
-            for (size_t index = 0; index < out.goods.size(); ++index) {
-                const int32_t signal = ensure_market_signal_index(
-                    cell, out.goods[index]);
-                if (signal < 0) continue;
-                if (signal >= static_cast<int32_t>(
-                        _epoch_derived_business_demand.size())) {
-                    _epoch_derived_business_demand.resize(
-                        _market_signals.good_ids.size(), 0);
-                }
-                if (derived_price_conduction_enabled()) {
-                    if (signal >= static_cast<int32_t>(
-                            _epoch_derived_anchor_price.size())) {
-                        _epoch_derived_anchor_price.resize(
-                            _market_signals.good_ids.size(), 0);
-                    }
-                    if (index < out.anchors.size() && out.anchors[index] > 0) {
-                        _epoch_derived_anchor_price[signal] = std::max(
-                            _epoch_derived_anchor_price[signal],
-                            out.anchors[index]);
-                    }
-                }
-                const int64_t before = _epoch_derived_business_demand[signal];
-                _epoch_derived_business_demand[signal] = saturating_add(
-                    before, out.quantities[index], _saturation_count);
-                if (before <= 0 &&
-                    _epoch_derived_business_demand[signal] > 0) {
-                    ++_derived_business_demand_lanes;
-                }
-                _derived_business_demand_total = saturating_add(
-                    _derived_business_demand_total, out.quantities[index],
-                    _saturation_count);
-            }
-        }
-    }
-    ++_derived_snapshot_generation;
-    uint64_t derived_hash = 14695981039346656037ull;
-    auto mix = [&](uint64_t value) {
-        derived_hash ^= value;
-        derived_hash *= 1099511628211ull;
-    };
-    mix(static_cast<uint64_t>(_derived_snapshot_generation));
-    mix(static_cast<uint64_t>(_derived_business_demand_total));
-    mix(static_cast<uint64_t>(_derived_business_demand_lanes));
-    for (size_t i = 0; i < _epoch_derived_business_demand.size(); ++i) {
-        if (_epoch_derived_business_demand[i] == 0) continue;
-        mix(static_cast<uint64_t>(i));
-        mix(static_cast<uint64_t>(_epoch_derived_business_demand[i]));
-    }
-    _derived_snapshot_hash = derived_hash;
-    if (track_b_enabled && track_b_derived_spread <= 1 &&
-        track_b_derived_cadence > 1) {
-        _track_b_derived_carry = _epoch_derived_business_demand;
-        _track_b_derived_anchor_carry = _epoch_derived_anchor_price;
-    }
-    // Deterministic work counters for the optimization gates. Aggregated by
-    // EconomyCostProbe into one row per day, so this is cheap.
-    EconomyCostProbe::record("derived.seed_cells", _current_day.get(), 0.0,
-        derived_seed_cells);
-    EconomyCostProbe::record("derived.enqueued_goods", _current_day.get(), 0.0,
-        derived_enqueued_goods);
-    EconomyCostProbe::record("derived.startup_calls", _current_day.get(), 0.0,
-        derived_startup_calls);
+#include "economy_runtime_derived_demand_commit.inc"
 }
 
 } // namespace pk

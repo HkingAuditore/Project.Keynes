@@ -158,7 +158,7 @@ func run() -> void:
 	var water := Copy.build_lines({"rows":[{"provider":42, "provider_surname":"李", "combo":"联渠共耕",
 		"rule_id":"canals", "floodplain":true, "water_bp":300, "skill_bp":200}]})[0]
 	check(water.contains("李氏") and water.contains("+3") and water.contains("+2") and not water.contains("+5"), "separate provider and skill")
-	check(water.contains("联动 +3个百分点") and water.contains("精耕 +2个百分点") and not water.contains("水利 +3"), "bonus is not the ordinary shared water modifier")
+	check(water.contains("联动 +3%") and water.contains("精耕 +2%") and not water.contains("水利 +3"), "bonus is not the ordinary shared water modifier")
 	var board: BoardScript = Board.instantiate()
 	root.add_child(board)
 	board.hud = self

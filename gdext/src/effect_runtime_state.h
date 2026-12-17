@@ -542,6 +542,10 @@
     int64_t _era_reward_next_plan_id = 1;
     int64_t _era_reward_next_generation = 1;
     EraRewardOffer _era_reward_offer;
+    // Only the front offer is actionable. Later milestones retain their own
+    // frozen options, in Country notification order, until the current ACK.
+    std::vector<EraRewardOffer> _era_reward_waiting;
+    void promote_era_reward_after_ack();
     double _last_era_reward_plan_ms = 0.0;
     uint64_t _era_reward_offers_planned = 0;
     int32_t _last_era_reward_expanded_commands = 0;

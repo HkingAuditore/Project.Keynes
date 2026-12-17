@@ -140,6 +140,7 @@ void ModifierRuntime::reset_runtime_state(int32_t cell_count) {
     _pod_applied_store_versions.fill(0);
     _pending_commands.clear();
     _results.clear();
+    _completed_result_order.clear();
     _events.clear();
     _next_request_id = 1;
     _next_event_id = 1;

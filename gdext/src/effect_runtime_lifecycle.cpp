@@ -57,6 +57,7 @@ void EffectRuntime::reset_runtime_state() {
     _era_reward_next_plan_id = 1;
     _era_reward_next_generation = 1;
     _era_reward_offer = EraRewardOffer{};
+    _era_reward_waiting.clear();
     _last_era_reward_plan_ms = 0.0;
     _era_reward_offers_planned = 0;
     _last_era_reward_expanded_commands = 0;

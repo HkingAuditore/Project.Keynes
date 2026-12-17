@@ -184,7 +184,11 @@
     }
     {
         std::string ignored_topo_error;
-        sync_district_topology_from_country(false, ignored_topo_error);
+        if (!sync_district_topology_from_country(false, ignored_topo_error)) {
+            out["ok"] = false;
+            out["reason"] = String(ignored_topo_error.c_str());
+            return out;
+        }
     }
     std::vector<int64_t> personnel_receipts;
     std::unordered_set<int64_t> purchase_receipts;

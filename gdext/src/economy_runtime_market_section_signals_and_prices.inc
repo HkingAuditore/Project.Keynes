@@ -77,6 +77,30 @@
     }
     size_t ceiling_cursor = 0;
     const auto price_start = Clock::now();
+    // Transpose only live signal rows, once, keeping member order within
+    // each good. Singleton markets already have a direct anchor lookup.
+    const int32_t first_member = _market_cell_offsets[market];
+    const int32_t last_member = _market_cell_offsets[market + 1];
+    const bool shared = last_member - first_member > 1;
+    thread_local std::vector<std::vector<int32_t>> signals_by_good;
+    if (shared) {
+        signals_by_good.resize(market_store().good_count.get());
+        for (auto &rows : signals_by_good) rows.clear();
+        if (_market_signals.cell_offsets.size() == static_cast<size_t>(_cell_count.get() + 1)) {
+            for (int32_t i = first_member; i < last_member; ++i) {
+                const int32_t member = _market_cells[i];
+                for (int32_t row = _market_signals.cell_offsets[member];
+                        row < _market_signals.cell_offsets[member + 1]; ++row) {
+                    const int32_t good = _market_signals.good_ids[row];
+                    if (static_cast<size_t>(good) >= signals_by_good.size()) {
+                        error = "market_signal_good_invalid";
+                        return false;
+                    }
+                    signals_by_good[good].push_back(row);
+                }
+            }
+        }
+    }
     for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
         const int64_t idx = market_store().index(market, good);
         const int64_t old_ema = market_store().demand_ema[idx];
@@ -89,11 +113,10 @@
         int64_t business_desired = 0;
         int64_t business_shortfall = 0;
         int64_t total_nonhousehold = 0;
-        const int32_t m_cell_begin = _market_cell_offsets[market];
-        const int32_t m_cell_end = _market_cell_offsets[market + 1];
-        for (int32_t k = m_cell_begin; k < m_cell_end; ++k) {
-            const int32_t member_sig = market_signal_index(_market_cells[k], good);
-            if (member_sig < 0) continue;
+        const size_t signal_count = shared ? signals_by_good[good].size() :
+            static_cast<size_t>(signal_index >= 0);
+        for (size_t k = 0; k < signal_count; ++k) {
+            const int32_t member_sig = shared ? signals_by_good[good][k] : signal_index;
             if (signal_index < 0) signal_index = member_sig;
             if (member_sig < static_cast<int32_t>(_epoch_desired_business_demand.size())) {
                 business_desired = saturating_add(
@@ -129,9 +152,8 @@
                 saturating_add(good_sales[good], total_nonhousehold, sat),
                 result.retained_consumed_by_good[good], sat) /
                 market_days;
-            for (int32_t k = m_cell_begin; k < m_cell_end; ++k) {
-                const int32_t member_sig = market_signal_index(_market_cells[k], good);
-                if (member_sig < 0) continue;
+            for (size_t k = 0; k < signal_count; ++k) {
+                const int32_t member_sig = shared ? signals_by_good[good][k] : signal_index;
                 const int64_t old_withdrawal =
                     _market_signals.realized_withdrawal_ema[member_sig];
                 _market_signals.realized_withdrawal_ema.write_scalar(member_sig, saturating_add(

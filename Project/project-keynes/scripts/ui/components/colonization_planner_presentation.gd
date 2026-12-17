@@ -195,10 +195,9 @@ static func _show_expeditions(host) -> void:
 	host._title.text = "派遣进展"
 	if host._tabs != null:
 		host._tabs.select_tab("expeditions")
-	if host._state.source_filter_scroll != null:
-		host._state.source_filter_scroll.visible = false
-	if host._state.source_filter_bar != null:
-		host._state.source_filter_bar.visible = false
+	for filter in [host._state.source_filter_scroll, host._state.source_filter_bar]:
+		if filter != null:
+			filter.visible = false
 	host.TargetProspect.paint(host)
 	host._hover_timer.stop()
 	host._hover_family = ""
@@ -210,11 +209,12 @@ static func _show_expeditions(host) -> void:
 		host._set_busy_status(false)
 		return
 	var page = host._expedition_page()
+	if ColonizationPlannerPanel.PlannerLists.redirect_empty_roster(host, page): return
 	page = host._filter_expedition_page(page)
 	host._economy_busy = bool(page.get("busy", false))
 	if not bool(page.get("ok", false)):
 		var code = String(page.get("code", "command_rejected"))
-		if host._transient_query_failure(code, page):
+		if page.get("read_view_pending", false) or host._transient_query_failure(code, page):
 			host._economy_busy = true
 			host._set_busy_status(true)
 			if host._has_expedition_rows():

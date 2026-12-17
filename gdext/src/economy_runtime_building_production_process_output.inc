@@ -597,6 +597,7 @@
                     _epoch_nonhousehold_withdrawals[signal] = saturating_add(
                         _epoch_nonhousehold_withdrawals[signal], qty, _saturation_count);
                 }
+                record_local_flow(cell, candidate.good_id, qty, false);
                 group.last_input = saturating_add(group.last_input, qty, _saturation_count);
                 _production_inputs_consumed = saturating_add(
                     _production_inputs_consumed, qty, _saturation_count);
@@ -658,6 +659,7 @@
                 const GoodAmount &item = _building_outputs[type.output_begin + i];
                 const int64_t qty = output_with_productivity(item, scale_q16);
                 if (qty > 0) {
+                    record_local_flow(cell, item.good_id, qty, true);
                     offers.push_back({item.good_id, owner_slot, g, i, group.type_id,
                         qty, 0, qty});
                     queue_bio_introduce_from_good(cell, item.good_id);

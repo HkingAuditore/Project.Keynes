@@ -71,8 +71,13 @@ class ConstructionFixture extends RefCounted:
 	func building_cell_snapshot(_cell): return snapshot
 	func construction_sector_ids(): return PackedStringArray(["agriculture", "extractive"])
 	func construction_type_columns(): return {"building_economic_sectors": PackedInt32Array([0, 1])}
-	func construction_candidates(_search, _available, sector):
-		return PackedInt32Array([0, 1]) if sector < 0 else PackedInt32Array([sector])
+	func construction_candidates(_search, available, sector):
+		var out := PackedInt32Array()
+		for id in ([0, 1] if sector < 0 else [sector]):
+			if available.size() == 2 and int(available[id]) == 0:
+				continue
+			out.append(id)
+		return out
 	func construction_quotes(_country, _cell, ids):
 		quoted = ids
 		var items := []
@@ -120,6 +125,16 @@ func _test_detail_quotes() -> bool:
 		if filtered.items.size() != 1 or filtered.items[0].building_id != ("farm" if scope == "owned" else "mine"):
 			_fail("incorrect construction filter: " + scope)
 			return false
+	fixture.snapshot["building_local_resources_present"] = PackedByteArray([1, 0])
+	vm._building_snapshot_memo.clear()
+	var resource_filtered: Dictionary = vm.build_construction_model(0)
+	var exact_missing: Dictionary = quote.call()
+	fixture.snapshot.erase("building_local_resources_present")
+	vm._building_snapshot_memo.clear()
+	if resource_filtered.items.size() != 1 or resource_filtered.items[0].building_id != "farm" \
+			or not exact_missing.items.is_empty():
+		_fail("construction window displayed a building whose local resource is absent")
+		return false
 	var mine := _suspended_silver_mine_snapshot()
 	mine["building_kinds"] = PackedInt32Array([0])
 	mine.last_output = PackedInt64Array([15000])

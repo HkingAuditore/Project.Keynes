@@ -39,4 +39,10 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		var actual := int(country.cell_summary(vacant).get("country_handle", -1))
 		_expect("D%d release precedes reassignment: expected %d got %d" % [day, expected[day], actual], actual == expected[day])
 		_last_sample = day
+	var release := country.transfer_territory(capital, 0, 7, 107, true)
+	_expect("manual last-cell release enters the command boundary", release.get("ok", false))
+	_publish_day(host, clock, 7)
+	if not await _wait_golden_read_boundary(host, economy, 7): return {}
+	_expect("manual release cannot dissolve a populated country",
+		int(country.cell_summary(capital).get("country_handle", -1)) == owner)
 	return {}

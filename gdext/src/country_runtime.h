@@ -96,7 +96,7 @@ public:
         const godot::PackedInt32Array &release_cells) const;
     godot::Dictionary preview_admin_district(int64_t country_handle,
                                              int32_t candidate_center_cell,
-                                             int32_t moving_district_id = 0) const;
+                                             int32_t moving_district_id = 0, bool removing = false) const;
     godot::Dictionary get_cell_district_info(int32_t cell) const;
     godot::Dictionary get_world_district_overlay_snapshot() const;
     godot::Dictionary submit_commands(const godot::Dictionary &batch);

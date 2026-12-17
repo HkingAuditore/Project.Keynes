@@ -134,7 +134,7 @@ public:
     std::vector<uint8_t> encode_checkpoint() const;
     godot::Dictionary restore_checkpoint(const godot::PackedByteArray &bytes);
     godot::Dictionary restore(const godot::PackedByteArray &bytes);
-    std::shared_ptr<const Published> prepare_frame(godot::Dictionary report) const;
+    std::shared_ptr<const Published> prepare_frame(godot::Dictionary report, int64_t revisions = 1) const;
     std::shared_ptr<const Published> read() const;
     bool forward_events(int64_t day, DCWorldExt *legacy = nullptr);
     const char *prepare_day(const RuntimeEnvironmentSnapshot &environment);

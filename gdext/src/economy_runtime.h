@@ -238,7 +238,8 @@ public:
     // 73: committed market observations used before the next epoch starts.
     // 74: expedition purchases, cancelled in-flight legs and frozen merchant shares.
     // 75: dormant family EVENT_ONCE subscriptions and their next-fire identity.
-    static constexpr int32_t SCHEMA_VERSION = 75;
+    // 76: world market rules and district family admission.
+    static constexpr int32_t SCHEMA_VERSION = 76;
     // Dense order of the compiled `building_economic_sectors` column. It mirrors
     // `BUILDING_SECTOR_IDS` in economy_catalog.gd: agriculture, extractive,
     // manufacturing, energy, knowledge, then the appended `military` sector. The

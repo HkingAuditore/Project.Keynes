@@ -8,9 +8,7 @@ extends RefCounted
 ##   tier 2 舒适
 ##   tier 3 奢侈（`living_cost_weight_q16` 为 0：放大它既不抬工资底线也不抬饿死线）
 ##
-## 简单档必须严格是 Q16_ONE。它逐字节等于现有存档与回放的基线，
-## 所以任何"要当前数值"的测试与工具都应该显式用 `BASELINE`（= 简单），
-## 而不是依赖 `DEFAULT`（= 普通，1.5 倍）。
+## 简单档使用基础需求。需要未缩放数值的测试显式用 BASELINE，普通为默认档。
 ##
 ## 这组倍数同时是生存线（`survival_required_units`）和承载力分母
 ## （`_carrying_survival_food_per_person`）的倍数，所以改数字前先看
@@ -21,9 +19,11 @@ const EASY := 0
 const NORMAL := 1
 const HARD := 2
 const EXTREME := 3
-const COUNT := 4
+const HELL := 4
+const COUNT := 5
+enum MarketScope { NATIONAL, ADMIN_DISTRICT }
 const DEFAULT := NORMAL
-## 现有行为的基线档：断言"当前数值"的测试与工具都用它。
+## 需求倍率为 1 的测试基线。
 const BASELINE := EASY
 
 const PRESETS := [
@@ -31,7 +31,8 @@ const PRESETS := [
 		"id": EASY,
 		"key": "easy",
 		"label": "简单",
-		"hint": "居民需求与现状一致，用于熟悉系统或回归对照。",
+		"hint": "居民需求为基础水平，全国共享商品市场。",
+		"market_scope": MarketScope.NATIONAL,
 		"need_scale_q16": [Q16_ONE, Q16_ONE, Q16_ONE],
 		"ai_difficulty": "easy",
 	},
@@ -39,7 +40,8 @@ const PRESETS := [
 		"id": NORMAL,
 		"key": "normal",
 		"label": "普通",
-		"hint": "居民需求为现状的 1.5 倍，世界的人口上限相应下降。",
+		"hint": "居民需求提高至 1.5 倍，全国共享商品市场。",
+		"market_scope": MarketScope.NATIONAL,
 		"need_scale_q16": [98304, 98304, 98304],
 		"ai_difficulty": "normal",
 	},
@@ -47,7 +49,8 @@ const PRESETS := [
 		"id": HARD,
 		"key": "hard",
 		"label": "困难",
-		"hint": "居民需求为现状的 3 倍：同样的土地只能养活约三分之一的人口。",
+		"hint": "居民需求提高至 3 倍，全国共享商品市场。",
+		"market_scope": MarketScope.NATIONAL,
 		"need_scale_q16": [196608, 196608, 196608],
 		"ai_difficulty": "hard",
 	},
@@ -55,7 +58,17 @@ const PRESETS := [
 		"id": EXTREME,
 		"key": "extreme",
 		"label": "极难",
-		"hint": "居民需求为现状的 6 倍：粮食与生存线一起抬高，扩张极慢。",
+		"hint": "居民需求提高至 6 倍，全国共享商品市场。",
+		"market_scope": MarketScope.NATIONAL,
+		"need_scale_q16": [393216, 393216, 393216],
+		"ai_difficulty": "extreme",
+	},
+	{
+		"id": HELL,
+		"key": "hell",
+		"label": "地狱",
+		"hint": "居民需求提高至 6 倍。各行政区拥有独立市场，未划区地块各自交易，跨市场供给依赖实际运输。",
+		"market_scope": MarketScope.ADMIN_DISTRICT,
 		"need_scale_q16": [393216, 393216, 393216],
 		"ai_difficulty": "extreme",
 	},
@@ -142,9 +155,11 @@ static func ai_difficulty(difficulty: int) -> String:
 ## 把难度写进一份新的 `EconomyProfile`。调用方拿到的是副本，
 ## 不修改共享的 `res://data/economy/default_economy.tres`。
 static func apply_to_profile(profile, difficulty: int):
-	if profile == null:
+	if profile == null or difficulty < 0 or difficulty >= COUNT:
 		return null
 	var scaled = profile.duplicate(true)
+	scaled.market_scope = int(preset(difficulty).market_scope)
+	scaled.world_difficulty = difficulty
 	scaled.need_scale_by_tier_q16 = need_scale_q16(difficulty)
 	return scaled
 

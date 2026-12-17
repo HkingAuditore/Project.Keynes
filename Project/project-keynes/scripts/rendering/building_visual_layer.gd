@@ -41,7 +41,7 @@ const UPLOAD_BUDGET_USEC := 1000
 const BODY_SHADER_PATH := "res://shaders/building_compound.gdshader"
 const DECAL_SHADER_PATH := "res://shaders/building_ground_decal.gdshader"
 # 绝对绘制层带（top_level + z_as_relative=false，见 _ready），与 vegetation_family_layer.gd
-# 的 Z_BAND_* 成对维护：地形 0 < 贴花/投影/灌木/资源 1 < 建筑主体 2 < 树冠 3。
+# 的 Z_BAND_* 成对维护：地形 0 < 贴花/投影/资源 1 < 建筑主体 2 < 灌木/树冠 3。
 # 树冠必须压住屋顶——植被只被排除在 settlement core 半径内，外圈和邻格的树冠天生就会
 # 伸到屋顶上；建筑排在树冠之上时，每栋房子都像贴在森林上的一块贴纸。
 const Z_BAND_DECAL := 1

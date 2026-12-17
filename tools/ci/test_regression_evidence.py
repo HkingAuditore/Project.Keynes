@@ -30,7 +30,7 @@ class EvidenceTests(unittest.TestCase):
             ("market_recovery", "family market recovery: 0 failures", "family market recovery: 1 failures"),
             ("modifier_calibration", "[family_calibration] effects=26 checked=150 failed=0",
              "[family_calibration] effects=26 checked=149 failed=0"),
-            ("full_pool", "family full pool: 44 checks, 0 failures", "family full pool: 36 checks, 0 failures"),
+            ("full_pool", "family full pool: 45 checks, 0 failures", "family full pool: 36 checks, 0 failures"),
         ]:
             name = f"family_{key}_test"
             self.assertEqual(TESTS.count(f"tests/family/{name}.gd"), 1)
@@ -46,7 +46,7 @@ class EvidenceTests(unittest.TestCase):
             ("ui/cell_hover_card_test", "[cell-hover-card]", " PASS"),
             ("family/family_registry_ui_test", "family registry:", " 0 failures"),
             ("family/family_branch_base_rules_test", "family branch base rules:", " 26 checks, 0 failures"),
-            ("family/family_build_presentation_test", "family copy:", " 345 tier statements, 0 failures"),
+            ("family/family_build_presentation_test", "family copy:", " 1075 tier statements, 0 failures"),
             ("family/family_planning_continuity_test", "family planning continuity:", " 0 failures"),
         ]:
             name = path.split("/")[-1]

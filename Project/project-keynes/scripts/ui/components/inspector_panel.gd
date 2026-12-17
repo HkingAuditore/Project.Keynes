@@ -29,6 +29,7 @@ const MeterListScene := preload("res://scenes/ui/inspector_meter_list.tscn")
 const NoteListScene := preload("res://scenes/ui/inspector_note_list.tscn")
 const ColumnHeaderScene := preload("res://scenes/ui/inspector_column_header.tscn")
 const CollapsibleSectionScene := preload("res://scenes/ui/inspector_collapsible_section.tscn")
+const CollapsibleSection = preload("res://scripts/ui/components/inspector_collapsible_section.gd")
 const TaxSectionScene := preload("res://scenes/ui/object_tax_section.tscn")
 const TaxLaneScene := preload("res://scenes/ui/object_tax_lane.tscn")
 const ActionButtonScene := preload("res://scenes/ui/object_action_button.tscn")
@@ -529,40 +530,7 @@ func _apply_category_block_patch(data: Dictionary) -> void:
 
 
 func _add_collapsible_section(section: Dictionary, host: Control = null) -> VBoxContainer:
-	var section_id := String(section.get("id", "section"))
-	var key := "%s:%s" % [_current_tab, section_id]
-	var collapsed := bool(_section_collapsed.get(key, section.get("collapsed", false)))
-	_section_collapsed[key] = collapsed
-	var root := CollapsibleSectionScene.instantiate() as VBoxContainer
-	var header := root.get_node("Header") as Button
-	var chevron := root.get_node("Header/Row/Chevron") as IconBadge
-	var icon := root.get_node("Header/Row/Icon") as IconBadge
-	var label := root.get_node("Header/Row/Label") as Label
-	var body := root.get_node("Body") as VBoxContainer
-	var refs := {
-		"summary": root.get_node("Header/Row/Summary") as Label,
-		"caption": root.get_node("Body/Caption") as Label,
-	}
-	header.set_pressed_no_signal(not collapsed)
-	icon.set_semantic(
-		StringName(IconBadge.normalize_icon(section.get("icon", &"summary.overview"))),
-		section.get("accent", UITokens.ACCENT)
-	)
-	label.text = String(section.get("title", "资料"))
-	_apply_section_texts(refs, section)
-	body.visible = not collapsed
-	_apply_section_chevron(chevron, collapsed)
-	header.toggled.connect(func(expanded: bool) -> void:
-		_section_collapsed[key] = not expanded
-		_apply_section_chevron(chevron, not expanded)
-		body.visible = expanded
-		if expanded:
-			UIAnimation.crossfade(body, UITokens.ANIM_FAST)
-	)
-	var parent_box: Control = host if host != null else _content_box
-	parent_box.add_child(root)
-	_section_refs[section_id] = refs
-	return body
+	return CollapsibleSection.append(self, section, host)
 
 
 func _apply_section_texts(refs: Dictionary, section: Dictionary) -> void:

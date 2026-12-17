@@ -18,6 +18,7 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
     out["settlement_generation"] = static_cast<int64_t>(
         _cell_settlement_generation[cell_idx]);
     out["market_id"] = market;
+    describe_district(out, cell_idx);
     out["epoch_id"] = _epoch_id.get();
     PackedStringArray good_ids;
     PackedInt64Array stock;
@@ -30,7 +31,7 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
     PackedInt64Array funded_business_demand;
     PackedInt64Array unfunded_business_demand;
     PackedInt64Array offered_supply_ema;
-    PackedInt64Array realized_withdrawal_ema;
+    PackedInt64Array local_output, local_consumption, local_net, realized_withdrawal_ema;
     PackedInt64Array production_input_reserve;
     PackedInt64Array construction_material_reserve;
     PackedInt64Array household_available_stock;
@@ -154,6 +155,15 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
         const int64_t realized = signal >= 0 ?
             _market_signals.realized_withdrawal_ema[signal] : 0;
         realized_withdrawal_ema.push_back(realized);
+        LocalGoodsFlow local_flow;
+        if (static_cast<size_t>(cell_idx) < _published_goods_flow.size()) {
+            const auto &rows = _published_goods_flow[cell_idx];
+            const auto it = rows.find(g);
+            if (it != rows.end()) local_flow = it->second;
+        }
+        local_output.push_back(local_flow.produced);
+        local_consumption.push_back(local_flow.consumed);
+        local_net.push_back(local_flow.produced - local_flow.consumed);
         const int64_t input_reserve = signal >= 0 && signal <
                 static_cast<int32_t>(_production_input_reserve.size())
             ? _production_input_reserve[signal] : 0;
@@ -270,6 +280,10 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
     out["funded_business_demand"] = funded_business_demand;
     out["unfunded_business_demand"] = unfunded_business_demand;
     out["offered_supply_ema"] = offered_supply_ema;
+    out["flow_days"] = _published_flow_days;
+    out["local_output"] = local_output;
+    out["local_consumption"] = local_consumption;
+    out["local_net_supply"] = local_net;
     out["realized_withdrawal_ema"] = realized_withdrawal_ema;
     out["production_input_reserve"] = production_input_reserve;
     out["construction_material_reserve"] = construction_material_reserve;

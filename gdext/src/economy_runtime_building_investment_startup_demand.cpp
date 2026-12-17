@@ -153,7 +153,9 @@ void NativeEconomyRuntime::prepare_startup_demand() {
     _trade_active_keys.erase(std::unique(
         _trade_active_keys.begin(), _trade_active_keys.end()),
         _trade_active_keys.end());
-    if (!_trade_topology.ready ||
+    // No second domestic market can buy through a remote component in
+    // national mode. Domestic signals are already available in every member.
+    if (national_market() || !_trade_topology.ready ||
         _trade_topology.component.size() != static_cast<size_t>(_cell_count.get()) ||
         _epoch_cell_country.size() != static_cast<size_t>(_cell_count.get())) {
         _startup_demand_scratch_bytes = startup_demand_scratch_bytes();
@@ -171,7 +173,7 @@ void NativeEconomyRuntime::prepare_startup_demand() {
         if (trade_orders_store().cargo_delivered[order] != 0 ||
             trade_orders_store().destinations[order] < 0 ||
             trade_orders_store().destinations[order] >= _cell_count.get()) continue;
-        const int32_t destination = trade_orders_store().destinations[order];
+        const int32_t destination = market_store().cell_to_market[trade_orders_store().destinations[order]];
         for (int32_t line = trade_orders_store().line_offsets[order];
              line < trade_orders_store().line_offsets[order + 1]; ++line) {
             const int32_t good = trade_orders_store().line_goods[line];
@@ -185,12 +187,12 @@ void NativeEconomyRuntime::prepare_startup_demand() {
     }
     std::sort(_startup_inbound_lanes.begin(), _startup_inbound_lanes.end(),
         [](const StartupInboundLane &a, const StartupInboundLane &b) {
-            return a.cell_good_key < b.cell_good_key;
+            return a.market_good_key < b.market_good_key;
         });
     size_t inbound_out = 0;
     for (const StartupInboundLane &lane : _startup_inbound_lanes) {
-        if (inbound_out > 0 && _startup_inbound_lanes[inbound_out - 1].cell_good_key ==
-                lane.cell_good_key) {
+        if (inbound_out > 0 && _startup_inbound_lanes[inbound_out - 1].market_good_key ==
+                lane.market_good_key) {
             _startup_inbound_lanes[inbound_out - 1].quantity = saturating_add(
                 _startup_inbound_lanes[inbound_out - 1].quantity,
                 lane.quantity, _saturation_count);
@@ -200,35 +202,38 @@ void NativeEconomyRuntime::prepare_startup_demand() {
     }
     _startup_inbound_lanes.resize(inbound_out);
     auto inbound_daily = [&](int32_t cell, int32_t good) {
+        const int32_t market = market_store().cell_to_market[cell];
         const uint64_t key =
-            (static_cast<uint64_t>(static_cast<uint32_t>(cell)) << 32) |
+            (static_cast<uint64_t>(static_cast<uint32_t>(market)) << 32) |
             static_cast<uint32_t>(good);
         const auto it = std::lower_bound(
             _startup_inbound_lanes.begin(), _startup_inbound_lanes.end(), key,
             [](const StartupInboundLane &lhs, uint64_t rhs) {
-                return lhs.cell_good_key < rhs;
+                return lhs.market_good_key < rhs;
             });
-        return it != _startup_inbound_lanes.end() && it->cell_good_key == key
+        return it != _startup_inbound_lanes.end() && it->market_good_key == key
             ? it->quantity / cell_elapsed_days(cell) : int64_t{0};
     };
     auto actual_deficit = [&](int32_t cell, int32_t good) {
         const int32_t market = market_store().cell_to_market[cell];
         const int64_t index = market_store().index(market, good);
         const int32_t signal = market_signal_index(cell, good);
-        const int64_t business = signal >= 0
+        const auto *shared = shared_investment_flow(market, good);
+        const int64_t business = shared ? shared->business : signal >= 0
             ? std::max<int64_t>(0, _market_signals.business_demand_ema[signal]) : 0;
         int64_t demand = saturating_add(
             std::max<int64_t>(0, market_store().demand_ema[index]), business,
             _saturation_count);
         demand = saturating_add(demand,
-            epoch_procurement_demand_daily(cell, good), _saturation_count);
-        const int64_t supply = signal >= 0
+            shared ? epoch_procurement_demand_daily_for_market(market, good)
+                   : epoch_procurement_demand_daily(cell, good), _saturation_count);
+        const int64_t supply = shared ? shared->supply : signal >= 0
             ? std::max<int64_t>(0, _market_signals.offered_supply_ema[signal]) : 0;
-        const int64_t realized = signal >= 0
+        const int64_t realized = shared ? shared->withdrawals : signal >= 0
             ? std::max<int64_t>(0,
                 _market_signals.realized_withdrawal_ema[signal]) : 0;
         const int32_t flow = trade_flow_index(cell, good, false);
-        const int64_t exports = flow >= 0
+        const int64_t exports = shared ? shared->exports : flow >= 0
             ? std::max<int64_t>(0, _trade_flows.export_ema[flow]) : 0;
         const int64_t target = merchant_inventory_target(
             market, good, signal, realized, exports, supply, _saturation_count);
@@ -265,11 +270,8 @@ void NativeEconomyRuntime::prepare_startup_demand() {
                        std::max<int64_t>(0, demand),
                        std::max<int64_t>(0, available)});
     };
-    // Active keys are sorted by (cell, good). Process one cell run at a time
-    // so the cell's pending-construction and building-group lanes are scanned
-    // once instead of once per good key. Per (cell, good) contribution order is
-    // unchanged; the saturation counter is diagnostics-only, so the derived
-    // availability values stay bit-identical to the per-key scan.
+    // Process each (market, good) once. Shared markets already have a
+    // stable aggregate of members' pending and idle production capacity.
     thread_local std::vector<uint32_t> cell_goods;
     thread_local std::vector<uint8_t> cell_active;
     thread_local std::vector<int64_t> cell_available;
@@ -277,11 +279,12 @@ void NativeEconomyRuntime::prepare_startup_demand() {
     size_t key_pos = 0;
     const size_t active_key_count = _trade_active_keys.size();
     while (key_pos < active_key_count) {
-        const int32_t cell = static_cast<int32_t>(
+        const int32_t market = static_cast<int32_t>(
             _trade_active_keys[key_pos] >> 32);
+        const int32_t cell = market_anchor_cell(market);
         size_t run_end = key_pos + 1;
         while (run_end < active_key_count &&
-               static_cast<int32_t>(_trade_active_keys[run_end] >> 32) == cell) {
+               static_cast<int32_t>(_trade_active_keys[run_end] >> 32) == market) {
             ++run_end;
         }
         const size_t run_size = run_end - key_pos;
@@ -320,77 +323,84 @@ void NativeEconomyRuntime::prepare_startup_demand() {
             for (size_t i = active_begin; i < active_end; ++i) {
                 if (cell_active[i] == 0) continue;
                 const int32_t good = static_cast<int32_t>(cell_goods[i]);
-                const int32_t market = market_store().cell_to_market[cell];
                 const int64_t stock = std::max<int64_t>(0,
                     market_store().stock[market_store().index(market, good)]);
                 if (stock > 0) {
-                    const int64_t floor = trade_export_floor(cell, good,
+                    const int64_t floor = trade_export_floor(market, good,
                         _saturation_count);
                     cell_available[i] = std::max<int64_t>(0, stock - floor) /
                         cell_elapsed_days(cell);
                 }
             }
-            // Pending construction lanes, once per cell.
-            if (_pending_construction_cell_offsets.size() ==
-                    static_cast<size_t>(_cell_count.get() + 1)) {
-                for (int32_t cursor = _pending_construction_cell_offsets[cell];
-                     cursor < _pending_construction_cell_offsets[cell + 1];
-                     ++cursor) {
-                    const int32_t pending_index =
-                        _pending_construction_cell_indices[cursor];
-                    if (pending_index < 0 || pending_index >= static_cast<int32_t>(
-                            pending_construction_count())) continue;
-                    const auto pending =
-                        pending_construction()[static_cast<size_t>(pending_index)];
-                    if (pending.count <= 0 || pending.type_id < 0 ||
-                        pending.type_id >= static_cast<int32_t>(
-                            _building_types.size())) continue;
-                    const BuildingType &type = _building_types[pending.type_id];
-                    for (int32_t edge = 0; edge < type.output_count; ++edge) {
-                        const GoodAmount &output =
-                            _building_outputs[type.output_begin + edge];
-                        size_t slot = 0;
-                        if (!find_slot(output.good_id, slot)) continue;
-                        const int64_t climate = production_climate_capacity_q16(
-                            type, cell, nullptr, nullptr, _saturation_count);
-                        int64_t daily = mul_div_sat(output.quantity,
-                            _building_output_efficiency_q16, Q16_ONE,
-                            _saturation_count);
-                        daily = mul_div_sat(daily, climate, Q16_ONE,
-                            _saturation_count);
-                        cell_available[slot] = saturating_add(cell_available[slot],
-                            saturating_mul(daily, pending.count,
-                                _saturation_count), _saturation_count);
+            if (shared_investment_flow(market, cell_goods[active_begin])) {
+                for (size_t i = active_begin; i < active_end; ++i) {
+                    if (!cell_active[i]) continue;
+                    const auto *flow = shared_investment_flow(market, cell_goods[i]);
+                    cell_available[i] = saturating_add(cell_available[i], flow->capacity, _saturation_count);
+                }
+            } else {
+                // Pending construction lanes, once per cell.
+                if (_pending_construction_cell_offsets.size() ==
+                        static_cast<size_t>(_cell_count.get() + 1)) {
+                    for (int32_t cursor = _pending_construction_cell_offsets[cell];
+                         cursor < _pending_construction_cell_offsets[cell + 1];
+                         ++cursor) {
+                        const int32_t pending_index =
+                            _pending_construction_cell_indices[cursor];
+                        if (pending_index < 0 || pending_index >= static_cast<int32_t>(
+                                pending_construction_count())) continue;
+                        const auto pending =
+                            pending_construction()[static_cast<size_t>(pending_index)];
+                        if (pending.count <= 0 || pending.type_id < 0 ||
+                            pending.type_id >= static_cast<int32_t>(
+                                _building_types.size())) continue;
+                        const BuildingType &type = _building_types[pending.type_id];
+                        for (int32_t edge = 0; edge < type.output_count; ++edge) {
+                            const GoodAmount &output =
+                                _building_outputs[type.output_begin + edge];
+                            size_t slot = 0;
+                            if (!find_slot(output.good_id, slot)) continue;
+                            const int64_t climate = production_climate_capacity_q16(
+                                type, cell, nullptr, nullptr, _saturation_count);
+                            int64_t daily = mul_div_sat(output.quantity,
+                                _building_output_efficiency_q16, Q16_ONE,
+                                _saturation_count);
+                            daily = mul_div_sat(daily, climate, Q16_ONE,
+                                _saturation_count);
+                            cell_available[slot] = saturating_add(cell_available[slot],
+                                saturating_mul(daily, pending.count,
+                                    _saturation_count), _saturation_count);
+                        }
                     }
                 }
-            }
-            // Idle building capacity, once per cell.
-            if (_building_cell_offsets.size() ==
-                    static_cast<size_t>(_cell_count.get() + 1)) {
-                for (int32_t group_index = _building_cell_offsets[cell];
-                     group_index < _building_cell_offsets[cell + 1];
-                     ++group_index) {
-                    const auto group = building_view(
-                        static_cast<size_t>(group_index));
-                    if (group.count <= 0 || group.operating_state == 1 ||
-                        group.type_id < 0 || group.type_id >=
-                            static_cast<int32_t>(_building_types.size())) continue;
-                    const int64_t idle_q16 = std::max<int64_t>(0,
-                        std::clamp<int64_t>(group.last_capacity_q16, 0, Q16_ONE) -
-                        std::clamp<int64_t>(group.planned_utilization_q16,
-                            0, Q16_ONE));
-                    if (idle_q16 <= 0) continue;
-                    const BuildingType &type = _building_types[group.type_id];
-                    for (int32_t edge = 0; edge < type.output_count; ++edge) {
-                        const GoodAmount &output =
-                            _building_outputs[type.output_begin + edge];
-                        size_t slot = 0;
-                        if (!find_slot(output.good_id, slot)) continue;
-                        cell_available[slot] = saturating_add(cell_available[slot],
-                            effective_building_output_quantity(
-                                group, output.good_id, output.quantity, idle_q16,
-                                group.count, _saturation_count),
-                            _saturation_count);
+                // Idle building capacity, once per cell.
+                if (_building_cell_offsets.size() ==
+                        static_cast<size_t>(_cell_count.get() + 1)) {
+                    for (int32_t group_index = _building_cell_offsets[cell];
+                         group_index < _building_cell_offsets[cell + 1];
+                         ++group_index) {
+                        const auto group = building_view(
+                            static_cast<size_t>(group_index));
+                        if (group.count <= 0 || group.operating_state == 1 ||
+                            group.type_id < 0 || group.type_id >=
+                                static_cast<int32_t>(_building_types.size())) continue;
+                        const int64_t idle_q16 = std::max<int64_t>(0,
+                            std::clamp<int64_t>(group.last_capacity_q16, 0, Q16_ONE) -
+                            std::clamp<int64_t>(group.planned_utilization_q16,
+                                0, Q16_ONE));
+                        if (idle_q16 <= 0) continue;
+                        const BuildingType &type = _building_types[group.type_id];
+                        for (int32_t edge = 0; edge < type.output_count; ++edge) {
+                            const GoodAmount &output =
+                                _building_outputs[type.output_begin + edge];
+                            size_t slot = 0;
+                            if (!find_slot(output.good_id, slot)) continue;
+                            cell_available[slot] = saturating_add(cell_available[slot],
+                                effective_building_output_quantity(
+                                    group, output.good_id, output.quantity, idle_q16,
+                                    group.count, _saturation_count),
+                                _saturation_count);
+                        }
                     }
                 }
             }
@@ -455,7 +465,7 @@ void NativeEconomyRuntime::prepare_startup_demand() {
 
 int64_t NativeEconomyRuntime::market_flow_deficit_daily(
         int32_t cell, int32_t good_id, bool include_derived,
-        int64_t &sat) const {
+        int64_t &sat, int64_t frozen_relief_q16, bool investment_review) const {
     if (cell < 0 || cell >= _cell_count.get() || good_id < 0 ||
         good_id >= market_store().good_count.get()) return 0;
     const int32_t market = market_store().cell_to_market[cell];
@@ -463,7 +473,11 @@ int64_t NativeEconomyRuntime::market_flow_deficit_daily(
     const int64_t index = market_store().index(market, good_id);
     const int32_t signal = market_signal_index(cell, good_id);
     int64_t demand = std::max<int64_t>(0, market_store().demand_ema[index]);
-    if (signal >= 0) {
+    const auto *shared = investment_review ? shared_investment_flow(market, good_id) : nullptr;
+    if (shared) {
+        demand = saturating_add(demand, shared->business, sat);
+        demand = saturating_add(demand, shared->substitutes, sat);
+    } else if (signal >= 0) {
         demand = saturating_add(demand,
             std::max<int64_t>(0, _market_signals.business_demand_ema[signal]),
             sat);
@@ -480,18 +494,19 @@ int64_t NativeEconomyRuntime::market_flow_deficit_daily(
         }
     }
     demand = saturating_add(demand,
-        epoch_procurement_demand_daily(cell, good_id), sat);
-    const int64_t supply = signal >= 0
+        shared ? epoch_procurement_demand_daily_for_market(market, good_id)
+               : epoch_procurement_demand_daily(cell, good_id), sat);
+    const int64_t supply = shared ? shared->supply : signal >= 0
         ? std::max<int64_t>(0, _market_signals.offered_supply_ema[signal]) : 0;
-    const int64_t realized = signal >= 0
+    const int64_t realized = shared ? shared->withdrawals : signal >= 0
         ? std::max<int64_t>(0,
             _market_signals.realized_withdrawal_ema[signal]) : 0;
     const int32_t flow = const_cast<NativeEconomyRuntime *>(this)->
         trade_flow_index(cell, good_id, false);
-    const int64_t exports = flow >= 0
+    const int64_t exports = shared ? shared->exports : flow >= 0
         ? std::max<int64_t>(0, _trade_flows.export_ema[flow]) : 0;
     const int64_t target = merchant_inventory_target(
-        market, good_id, signal, realized, exports, supply, sat);
+        market, good_id, signal, realized, exports, supply, sat, frozen_relief_q16);
     const int64_t gap = std::max<int64_t>(
         0, target - std::max<int64_t>(0, market_store().stock[index]));
     const int64_t gap_daily = gap > 0
@@ -540,15 +555,16 @@ void NativeEconomyRuntime::propagate_startup_demand_for_cell(int32_t cell) {
         if (good >= 0 && good < market_store().good_count.get())
             _investment_good_queue_scratch.push_back(good);
     };
+    const int32_t market = market_store().cell_to_market[cell];
     auto actual_deficit = [&](int32_t good) {
         int64_t sat = 0;
         // Startup demand is a real-demand lane.  Shadow derived demand may
         // rank an investment candidate, but it cannot create a construction,
         // owner vacancy, input purchase, or startup producer by itself.
-        return market_flow_deficit_daily(cell, good, false, sat);
+        return market_flow_deficit_daily(cell, good, false, sat, -1, true);
     };
     const uint64_t key_begin =
-        static_cast<uint64_t>(static_cast<uint32_t>(cell)) << 32;
+        static_cast<uint64_t>(static_cast<uint32_t>(market)) << 32;
     const uint64_t key_end = key_begin | 0xffffffffULL;
     auto active = std::lower_bound(
         _trade_active_keys.begin(), _trade_active_keys.end(), key_begin);
@@ -621,7 +637,6 @@ void NativeEconomyRuntime::propagate_startup_demand_for_cell(int32_t cell) {
             cell, good, &producer_plan);
         if (type_id < 0) continue;
         const BuildingType &type = _building_types[type_id];
-        const int32_t market = market_store().cell_to_market[cell];
         const int64_t parent_deficit = std::max<int64_t>(
             startup_demand_for(cell, good), actual_deficit(good));
         const int64_t output_qty = producer_plan.planned_output_quantity;

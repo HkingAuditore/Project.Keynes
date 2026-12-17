@@ -13,21 +13,21 @@ var _due := -1
 var _rows: Array = []
 var _choices: GridContainer = null
 var _options: Array[Button] = []
-var _title := Label.new()
-var _meta := Label.new()
-var _detail := Label.new()
-var _feedback := Label.new()
-var _confirm := Button.new()
-var _cancel := Button.new()
+var _title := UIControlParts.label()
+var _meta := UIControlParts.label()
+var _detail := UIControlParts.label()
+var _feedback := UIControlParts.label()
+var _confirm := UIControlParts.button()
+var _cancel := UIControlParts.button()
 
 
 func _ready() -> void:
 	visible = false
 	content_margin = Vector4(16, 12, 16, 12)
-	var body := VBoxContainer.new()
+	var body := UIControlParts.v_box_container()
 	body.add_theme_constant_override("separation", 10)
 	add_child(body)
-	var title_strip := HFlowContainer.new()
+	var title_strip := UIControlParts.h_flow_container()
 	title_strip.add_theme_constant_override("h_separation", 10)
 	body.add_child(title_strip)
 	title_strip.add_child(MilitaryPaperStyle.sticker("military.plan.target", 34))
@@ -39,7 +39,7 @@ func _ready() -> void:
 	_meta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_strip.add_child(_meta)
-	var choices := GridContainer.new()
+	var choices := UIControlParts.grid_container()
 	_choices = choices
 	choices.columns = 2
 	choices.add_theme_constant_override("h_separation", 10)
@@ -47,7 +47,7 @@ func _ready() -> void:
 	choices.resized.connect(_update_choice_columns)
 	body.add_child(choices)
 	for tier in TIERS.size():
-		var button := Button.new()
+		var button := UIControlParts.button()
 		button.pressed.connect(_select.bind(tier))
 		button.tooltip_text = "点击预览该档位的征召规模、军费与潜在风险。"
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -75,7 +75,7 @@ func _ready() -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.theme_type_variation = &"PKDossierCaption"
 		body.add_child(label)
-	var actions := HFlowContainer.new()
+	var actions := UIControlParts.h_flow_container()
 	actions.add_theme_constant_override("h_separation", 10)
 	body.add_child(actions)
 	actions.add_child(_confirm)

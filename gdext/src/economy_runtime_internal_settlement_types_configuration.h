@@ -205,7 +205,7 @@
     int32_t _market_runtime_mode = 1; // 0=OFF, 1=PROBE, 2=ACTIVE.
     EconomyTrackedScalar<int32_t> _trade_runtime_mode{_metadata_changes, {{15, 30}, "metadata.trade_runtime_mode", EconomyFieldEncoding::I32, 4}, 2}; // 0=OFF, 1=PROBE, 2=ACTIVE.
     EconomyTrackedScalar<int32_t> _startup_demand_runtime_mode{_metadata_changes, {{15, 29}, "metadata.startup_demand_runtime_mode", EconomyFieldEncoding::I32, 4}, 1}; // 0=OFF, 1=ACTIVE.
-    EconomyTrackedScalar<int64_t> _trade_capacity_per_merchant_q16{_metadata_changes, {{15, 87}, "config.trade_capacity_per_merchant_q16", EconomyFieldEncoding::I64, 8}, 64 * Q16_ONE};
+    EconomyTrackedScalar<int64_t> _trade_capacity_per_merchant_q16{_metadata_changes, {{15, 87}, "config.trade_capacity_per_merchant_q16", EconomyFieldEncoding::I64, 8}, 192 * Q16_ONE};
     EconomyTrackedScalar<int32_t> _trade_speed_cost_per_day{_metadata_changes, {{15, 102}, "config.trade_speed_cost_per_day", EconomyFieldEncoding::I32, 4}, 4};
     EconomyTrackedScalar<int32_t> _trade_min_margin_q16{_metadata_changes, {{15, 97}, "config.trade_min_margin_q16", EconomyFieldEncoding::I32, 4}, 3277};
     EconomyTrackedScalar<int32_t> _trade_target_count{_metadata_changes, {{15, 103}, "config.trade_target_count", EconomyFieldEncoding::I32, 4}, 4};
@@ -217,10 +217,10 @@
     EconomyTrackedScalar<int32_t> _trade_max_candidates{_metadata_changes, {{15, 92}, "config.trade_max_candidates", EconomyFieldEncoding::I32, 4}, 8192};
     EconomyTrackedScalar<int32_t> _trade_max_orders{_metadata_changes, {{15, 93}, "config.trade_max_orders", EconomyFieldEncoding::I32, 4}, 4096};
     EconomyTrackedScalar<int32_t> _trade_flow_ema_alpha_q16{_metadata_changes, {{15, 90}, "config.trade_flow_ema_alpha_q16", EconomyFieldEncoding::I32, 4}, 8192};
-    EconomyTrackedScalar<int32_t> _trade_max_stock_share_q16{_metadata_changes, {{15, 96}, "config.trade_max_stock_share_q16", EconomyFieldEncoding::I32, 4}, 16384};
+    EconomyTrackedScalar<int32_t> _trade_max_stock_share_q16{_metadata_changes, {{15, 96}, "config.trade_max_stock_share_q16", EconomyFieldEncoding::I32, 4}, 32768};
     EconomyTrackedScalar<int32_t> _trade_export_floor_days{_metadata_changes, {{15, 88}, "config.trade_export_floor_days", EconomyFieldEncoding::I32, 4}, 5};
     EconomyTrackedScalar<int32_t> _trade_export_inventory_fraction_q16{_metadata_changes, {{15, 89}, "config.trade_export_inventory_fraction_q16", EconomyFieldEncoding::I32, 4}, Q16_ONE / 2};
-    EconomyTrackedScalar<int32_t> _trade_import_fill_fraction_q16{_metadata_changes, {{15, 91}, "config.trade_import_fill_fraction_q16", EconomyFieldEncoding::I32, 4}, Q16_ONE / 2};
+    EconomyTrackedScalar<int32_t> _trade_import_fill_fraction_q16{_metadata_changes, {{15, 91}, "config.trade_import_fill_fraction_q16", EconomyFieldEncoding::I32, 4}, 49152};
     EconomyTrackedScalar<int32_t> _trade_response_days{_metadata_changes, {{15, 98}, "config.trade_response_days", EconomyFieldEncoding::I32, 4}, 15};
     EconomyTrackedScalar<int32_t> _investment_review_days{_metadata_changes, {{15, 60}, "config.investment_review_days", EconomyFieldEncoding::I32, 4}, 30};
     // Locked slow-cycle length S. Plan evaluation and investment review share

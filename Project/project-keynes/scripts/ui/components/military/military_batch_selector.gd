@@ -6,11 +6,11 @@ const ESTIMATE_HINT := "按现有兵力与当前路线估算最后抵达时间�
 const UNAVAILABLE := {"empty": "等待兵员", "withdraw": "本线正在撤回", "busy": "部队忙碌，抵达待定",
 	"route": "暂无可用路线", "contact": "接触已中断", "planning": "路线待估"}
 var unit_names := {}
-var _toggle := Button.new()
-var _list := ItemList.new()
-var _summary := Label.new()
-var _confirm := Button.new()
-var _feedback := Label.new()
+var _toggle := UIControlParts.button()
+var _list := UIControlParts.item_list()
+var _summary := UIControlParts.label()
+var _confirm := UIControlParts.button()
+var _feedback := UIControlParts.label()
 var _submit: Callable
 var _groups := {}
 var _target := {}

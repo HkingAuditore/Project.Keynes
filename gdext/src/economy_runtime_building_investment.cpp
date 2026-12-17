@@ -245,6 +245,7 @@ bool NativeEconomyRuntime::run_endogenous_building_investment(
         _building_investment_score_q16.resize(building_count(), 0);
         _building_investment_payback_days.resize(building_count(), 0);
         _building_investment_rejection.resize(building_count(), 0);
+        prepare_shared_investment_flows();
         _investment_pending_by_cell_type.clear();
         _investment_existing_by_cell_type.clear();
         const size_t review_divisor = static_cast<size_t>(
@@ -281,6 +282,8 @@ bool NativeEconomyRuntime::run_endogenous_building_investment(
       };
       const auto prepare_pending_started = Clock::now();
       for (const auto pending : pending_construction()) {
+        reserve_shared_output(pending.cell, pending.type_id,
+            saturating_mul(pending.count, Q16_ONE, _saturation_count), -1);
         if (!is_review_cell(pending.cell)) continue;
         ensure_investment_cell_finance_lane(pending.cell);
         const uint64_t key = BuildingInvestmentCellContext::cell_key(pending.cell, pending.type_id);
@@ -326,14 +329,22 @@ bool NativeEconomyRuntime::run_endogenous_building_investment(
       _investment_prepare_pending_ms += elapsed_ms(prepare_pending_started);
       const auto prepare_groups_started = Clock::now();
       for (const int32_t active_cell : _epoch_building_cells) {
-       if (!is_review_cell(active_cell)) continue;
+       const bool reviewing = is_review_cell(active_cell);
        for (int32_t g = _building_cell_offsets[active_cell];
             g < _building_cell_offsets[active_cell + 1]; ++g) {
        const auto group = building_view(static_cast<size_t>(g));
         if (group.count <= 0 || group.cell < 0 || group.cell >= _cell_count.get() ||
             group.type_id < 0 || group.type_id >= static_cast<int32_t>(_building_types.size()))
             continue;
-       const BuildingType &type = _building_types[group.type_id];
+       if (group.operating_state != 1) {
+            const int64_t idle = std::max<int64_t>(0,
+                std::clamp<int64_t>(group.last_capacity_q16, 0, Q16_ONE) -
+                std::clamp<int64_t>(group.planned_utilization_q16, 0, Q16_ONE));
+            reserve_shared_output(group.cell, group.type_id,
+                saturating_mul(group.count, idle, _saturation_count), g);
+        }
+        if (!reviewing) continue;
+        const BuildingType &type = _building_types[group.type_id];
         if (group.operating_state == 0 && type_emits_monetary(group.type_id)) {
             _investment_monetary_units_by_cell[group.cell] = saturating_add(
                 _investment_monetary_units_by_cell[group.cell], group.count,

@@ -119,15 +119,6 @@ constexpr auto pair_fields = [](auto &io, auto &row) {
     return io.field(row.first) && io.field(row.second);
 };
 
-template<class Labor>
-int64_t archived_living_cost(const Labor &labor, size_t cell) {
-    if (cell + 1 >= labor.cell_offsets.size()) return 0;
-    int64_t cost = 0;
-    // The daily sample is shared across professions. New rows start at zero.
-    for (int32_t row = labor.cell_offsets[cell]; row < labor.cell_offsets[cell + 1]; ++row)
-        cost = std::max(cost, labor.base_living_cost[row]);
-    return cost;
-}
 } // namespace
 
 void EconomyAuthorityTransfer::append_continuations(
@@ -202,23 +193,6 @@ void EconomyAuthorityTransfer::append_continuations(
             persistence_codec::append_publication_block(
                 wire, out.bytes, persistence_codec::OWNED_SETTLEMENT_NAME_BLOCK);
         }
-    }
-    const auto trade = capture_trade_continuation(runtime);
-    if (!trade.empty()) {
-        persistence_codec::append_publication_block(
-            wire, trade, persistence_codec::OWNED_TRADE_PLAN_BLOCK);
-    }
-    std::vector<std::pair<uint32_t, int64_t>> living_cost_exceptions;
-    for (size_t cell = 0; cell < runtime._cell_living_cost_per_capita.size(); ++cell) {
-        const int64_t cost = runtime._cell_living_cost_per_capita[cell];
-        if (cost != archived_living_cost(runtime._labor_signals, cell))
-            living_cost_exceptions.emplace_back(cell, cost);
-    }
-    if (!living_cost_exceptions.empty()) {
-        CheckpointWriter out;
-        out.rows(living_cost_exceptions, pair_fields);
-        persistence_codec::append_publication_block(
-            wire, out.bytes, persistence_codec::OWNED_LIVING_COST_EXCEPTIONS_BLOCK);
     }
 }
 bool EconomyAuthorityTransfer::validate_continuations(
@@ -394,20 +368,6 @@ bool EconomyAuthorityTransfer::restore_continuations(
             rename_inbox.pending.push_back(std::move(pending));
         }
         rename_inbox.next_order = order;
-    }
-    restore_trade_continuation(runtime, persistence_codec::publication_block(
-        state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE),
-        persistence_codec::OWNED_TRADE_PLAN_BLOCK));
-    auto &living_cost = runtime._cell_living_cost_per_capita;
-    for (size_t cell = 0; cell < living_cost.size(); ++cell)
-        living_cost[cell] = archived_living_cost(runtime._labor_signals, cell);
-    const auto exceptions = persistence_codec::publication_block(
-        state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE), persistence_codec::OWNED_LIVING_COST_EXCEPTIONS_BLOCK);
-    CheckpointReader costs_in{exceptions.data(), exceptions.size()};
-    std::vector<std::pair<uint32_t, int64_t>> costs;
-    if (costs_in.rows(costs, pair_fields) && costs_in.cursor == costs_in.size) {
-        for (const auto &[cell, cost] : costs)
-            if (cell < living_cost.size() && cost >= 0) living_cost[cell] = cost;
     }
     return true;
 }

@@ -718,13 +718,15 @@ func _test_price_v3_numeric_guards_and_horizons(compiled: Dictionary) -> void:
 		int(old_max_prices[game_meat]))
 	var price_target := _good_value(
 		shortage_market, "price_inventory_target", "meat")
-	var daily_demand := _good_value(shortage_market, "demand_ema", "meat") + \
-		frozen_business_demand
+	# demand_ema includes businesses. Pricing uses the configured inventory
+	# horizon even if the settlement cadence is shorter.
+	var daily_demand := maxi(_good_value(shortage_market, "demand_ema", "meat"), frozen_business_demand)
+	var days_q16 := int(compiled.good_target_inventory_days_q16[game_meat])
 	var merchant_target := _good_value(
 		shortage_market, "merchant_inventory_target", "meat")
-	_expect("price inventory pressure uses only one settlement period",
-		daily_demand > 0 and price_target == daily_demand *
-			int(shortage_report.get("epoch_days", 0)))
+	_expect("price inventory pressure uses the full configured inventory horizon",
+		daily_demand > 0 and days_q16 > int(shortage_report.get("epoch_days", 0)) * 65536
+		and price_target == daily_demand * days_q16 / 65536)
 	_expect("merchant procurement retains its longer inventory horizon",
 		merchant_target > price_target)
 
@@ -1145,6 +1147,7 @@ func _native_profile(workers: bool, threshold: int) -> Dictionary:
 	out.worker_enabled = workers
 	out.worker_market_threshold = threshold
 	out.worker_tasks_hint = 4 if workers else 0
+	out.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	out.market_runtime_mode = "ACTIVE"
 	out.market_cycle_days = 5
 	return out

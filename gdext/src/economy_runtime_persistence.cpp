@@ -27,6 +27,10 @@ using namespace persistence_codec;
 #include "economy_runtime_persistence_section_save_capture.inc"
 
 Dictionary NativeEconomyRuntime::begin_restore() {
+    return open_restore_session(_bootstrapped);
+}
+
+Dictionary NativeEconomyRuntime::open_restore_session(bool stage_live) {
     Dictionary out;
     if (!_configured || _epoch_active || _save.active || _restore.active ||
         _fiscal_reservation_continuation.active ||
@@ -68,18 +72,13 @@ Dictionary NativeEconomyRuntime::begin_restore() {
             String(out["reason"]).utf8().get_data());
         return out;
     }
-    // The public chunked restore API is itself an ECP2 transaction boundary.
-    // Prepare the candidate surface here so callers using the documented
-    // begin -> feed -> end sequence do not need the internal migrate helper.
-    // The caller's live state remains recoverable through the restore backup
-    // established by begin_restore_internal().
     _restore = {};
     _restore.active = true;
-    _restore.scratch_prepared = false;
-    prepare_restore_candidate_scratch();
+    _restore.staging = stage_live;
+    if (!stage_live) prepare_restore_candidate_scratch();
     out["ok"] = true;
     out["schema_version"] = SCHEMA_VERSION;
-    out["scratch_prepared"] = true;
+    out["scratch_prepared"] = _restore.scratch_prepared;
     out["requires_ecp2"] = true;
     return out;
 }
@@ -100,9 +99,10 @@ Dictionary NativeEconomyRuntime::feed_restore_chunk(const PackedByteArray &chunk
                                                                  : "restore_chunk_empty"));
         set_restore_rejected_reason(
             String(out["reason"]).utf8().get_data());
+        _restore = {};
         return out;
     }
-    if (!_restore.scratch_prepared) {
+    if (!_restore.staging && !_restore.scratch_prepared) {
         out["ok"] = false;
         out["reason"] = "restore_scratch_not_prepared";
         set_restore_rejected_reason("restore_scratch_not_prepared");
@@ -111,15 +111,22 @@ Dictionary NativeEconomyRuntime::feed_restore_chunk(const PackedByteArray &chunk
     std::vector<uint8_t> bytes(static_cast<size_t>(chunk.size()));
     std::memcpy(bytes.data(), chunk.ptr(), bytes.size());
     std::string error;
-    if (!decode_restore_chunk(bytes, error)) {
-        _restore.failed = true;
-        _restore.error = error;
+    if (_restore.staging && (bytes.size() > UINT32_MAX - _restore.staged_bytes ||
+            _restore.staged_chunks.size() >= 1000000u)) {
+        error = "save_stream_too_large";
+    }
+    if (!error.empty() || !decode_restore_chunk(bytes, error)) {
+        _restore = {};
         out["ok"] = false;
         out["reason"] = String(error.c_str());
         set_restore_rejected_reason(error);
         return out;
     }
     out["ok"] = true;
+    if (_restore.staging) {
+        _restore.staged_bytes += bytes.size();
+        _restore.staged_chunks.emplace_back(std::move(bytes));
+    }
     out["header_seen"] = _restore.header_seen;
     out["end_seen"] = _restore.end_seen;
     out["restored_pages"] = _restore.restored_pages;
@@ -137,6 +144,74 @@ Dictionary NativeEconomyRuntime::feed_restore_chunk(const PackedByteArray &chunk
 }
 
 Dictionary NativeEconomyRuntime::end_restore() {
+    Dictionary result = _restore.staging && _restore.end_seen
+        ? install_staged_chunks() : finish_restore_candidate();
+    _restore = {};
+    if (static_cast<bool>(result.get("ok", false))) _restore_rejected_reason.clear();
+    else set_restore_rejected_reason(String(result.get("reason", "restore_end_failed")).utf8().get_data());
+    return result;
+}
+
+Dictionary NativeEconomyRuntime::install_staged_chunks() {
+    // Keep the live columns intact between feed calls. Only the stopped
+    // executor may enter this synchronous transaction at a committed boundary.
+    auto chunks = std::move(_restore.staged_chunks);
+    _restore = {};
+    RuntimeEconomyEcp2State backup;
+    std::vector<std::vector<uint8_t>> opening;
+    std::string error;
+    Dictionary result;
+    result["ok"] = false;
+    const auto previous_hash = state_hash();
+    const auto previous_day = _last_committed_day.get();
+    const auto previous_generation = _committed_generation;
+    if (previous_day == -1) {
+        // Bootstrap has no committed ledger. Preserve its complete opening
+        // stream without manufacturing a day zero ledger for ECP2.
+        constexpr int32_t block = 4 * 1024 * 1024;
+        Dictionary saved = begin_save(block);
+        if (static_cast<bool>(saved.get("ok", false))) {
+            for (;;) {
+                const PackedByteArray frame = read_save_chunk(block);
+                if (frame.is_empty()) break;
+                opening.emplace_back(frame.ptr(), frame.ptr() + frame.size());
+            }
+            saved = end_save();
+        }
+        if (!static_cast<bool>(saved.get("ok", false)) || opening.empty()) {
+            result["reason"] = saved.get("reason", "opening_backup_failed");
+            return result;
+        }
+    } else if (!capture_ecp2_authority(backup, error, ECP2_CAPTURE_ROLLBACK_BACKUP)) {
+        result["reason"] = String(("ecp2_atomic_backup_failed:" + error).c_str());
+        return result;
+    }
+    const auto apply_frames = [this](const auto &frames, Dictionary &report, std::string &why) {
+        if (!begin_restore_internal(why)) return false;
+        for (const auto &bytes : frames) {
+            if (!decode_restore_chunk(bytes, why)) return false;
+        }
+        report = finish_restore_candidate();
+        if (static_cast<bool>(report.get("ok", false))) return true;
+        why = String(report.get("reason", "restore_end_failed")).utf8().get_data();
+        return false;
+    };
+    if (apply_frames(chunks, result, error)) return result;
+    _restore = {};
+    std::string rollback_error;
+    Dictionary restored;
+    const bool recovered = previous_day == -1
+        ? apply_frames(opening, restored, rollback_error)
+        : apply_ecp2_authority_internal(backup, rollback_error);
+    if (!recovered) error += ";rollback_failed:" + rollback_error;
+    else if (state_hash() != previous_hash || _committed_generation != previous_generation ||
+             _last_committed_day.get() != previous_day)
+        error += ";rollback_identity_drift";
+    result["reason"] = String(error.c_str());
+    return result;
+}
+
+Dictionary NativeEconomyRuntime::finish_restore_candidate() {
 #include "economy_runtime_persistence_section_restore_validation.inc"
 #include "economy_runtime_persistence_section_restore_inventory.inc"
 #include "economy_runtime_persistence_section_restore_peers_and_publish.inc"
@@ -144,7 +219,7 @@ Dictionary NativeEconomyRuntime::end_restore() {
 
 bool NativeEconomyRuntime::begin_restore_internal(std::string &error) {
     error.clear();
-    const Dictionary out = begin_restore();
+    const Dictionary out = open_restore_session(false);
     if (!static_cast<bool>(out.get("ok", false))) {
         error = String(out.get("reason", "restore_begin_failed")).utf8().get_data();
         set_restore_rejected_reason(error);

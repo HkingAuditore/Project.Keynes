@@ -1,5 +1,6 @@
 # Pure building catalog compiler. It owns only temporary arrays while compiling.
 extends RefCounted
+const ClimateColumns = preload("res://scripts/economy/building_climate_columns.gd")
 const BuildingPlacementScript = preload(
 	"res://scripts/economy/building_placement_catalog.gd")
 const ResourceRegistryScript = preload("res://scripts/data/resource_profile_registry.gd")
@@ -27,38 +28,9 @@ static func compile(context,
 	var progression_columns := BuildingPlacementScript.validate_building_progression_profiles(profiles)
 	if not bool(progression_columns.get("ok", false)):
 		return progression_columns
-	var climate_profile_ids := PackedStringArray()
-	var climate_temperature_opt_q16 := PackedInt32Array()
-	var climate_temperature_tolerance_q16 := PackedInt32Array()
-	var climate_water_opt_q16 := PackedInt32Array()
-	var climate_water_tolerance_q16 := PackedInt32Array()
-	var climate_exposure_q16 := PackedInt32Array()
-	var climate_floor_q16 := PackedInt32Array()
-	var climate_profile_index := {}
-	for climate in climate_profiles:
-		if context != null:
-			await context.checkpoint("buildings")
-			if context.canceled:
-				return {"ok": false, "reason": "loading_canceled"}
-		var climate_id := String(climate.id).strip_edges()
-		if climate_id == "" or climate_profile_index.has(climate_id) \
-				or float(climate.temperature_opt) < 0.0 or float(climate.temperature_opt) > 1.0 \
-				or float(climate.water_opt) < 0.0 or float(climate.water_opt) > 1.0 \
-				or float(climate.temperature_tolerance) <= 0.0 \
-				or float(climate.temperature_tolerance) > 1.0 \
-				or float(climate.water_tolerance) <= 0.0 \
-				or float(climate.water_tolerance) > 1.0 \
-				or int(climate.exposure_q16) < 0 or int(climate.exposure_q16) > Q16_ONE \
-				or int(climate.floor_q16) < 0 or int(climate.floor_q16) > Q16_ONE:
-			return {"ok": false, "reason": "invalid production climate profile: %s" % climate_id}
-		climate_profile_index[climate_id] = climate_profile_ids.size()
-		climate_profile_ids.append(climate_id)
-		climate_temperature_opt_q16.append(roundi(float(climate.temperature_opt) * Q16_ONE))
-		climate_temperature_tolerance_q16.append(roundi(float(climate.temperature_tolerance) * Q16_ONE))
-		climate_water_opt_q16.append(roundi(float(climate.water_opt) * Q16_ONE))
-		climate_water_tolerance_q16.append(roundi(float(climate.water_tolerance) * Q16_ONE))
-		climate_exposure_q16.append(int(climate.exposure_q16))
-		climate_floor_q16.append(int(climate.floor_q16))
+	var climate_columns := await ClimateColumns.compile(context, climate_profiles)
+	if not climate_columns.ok:
+		return climate_columns
 	var good_count := good_quality_levels.size()
 	if good_efficiencies_q16.size() != good_count \
 			or good_substitution_category_offsets.size() != good_count + 1 \
@@ -285,9 +257,9 @@ static func compile(context,
 				"sector": sector_id}
 		building_economic_sectors.append(sector)
 		var climate_id := String(profile.production_climate_profile_id).strip_edges()
-		if climate_id != "" and not climate_profile_index.has(climate_id):
+		if climate_id != "" and not climate_columns.climate_profile_index.has(climate_id):
 			return {"ok": false, "reason": "missing production climate profile: %s" % climate_id}
-		building_climate_profile_indices.append(int(climate_profile_index.get(climate_id, -1)))
+		building_climate_profile_indices.append(int(climate_columns.climate_profile_index.get(climate_id, -1)))
 		var upgrade_family_id := String(profile.upgrade_family_id).strip_edges()
 		var upgrade_tier := int(profile.upgrade_tier)
 		if (upgrade_family_id == "" and upgrade_tier != 0) \
@@ -721,13 +693,13 @@ static func compile(context,
 		"building_state_roles": building_state_roles,
 		"building_economic_sectors": building_economic_sectors,
 		"building_production_climate_profile_indices": building_climate_profile_indices,
-		"production_climate_profile_ids": climate_profile_ids,
-		"production_climate_temperature_opt_q16": climate_temperature_opt_q16,
-		"production_climate_temperature_tolerance_q16": climate_temperature_tolerance_q16,
-		"production_climate_water_opt_q16": climate_water_opt_q16,
-		"production_climate_water_tolerance_q16": climate_water_tolerance_q16,
-		"production_climate_exposure_q16": climate_exposure_q16,
-		"production_climate_floor_q16": climate_floor_q16,
+		"production_climate_profile_ids": climate_columns.climate_profile_ids,
+		"production_climate_temperature_opt_q16": climate_columns.climate_temperature_opt_q16,
+		"production_climate_temperature_tolerance_q16": climate_columns.climate_temperature_tolerance_q16,
+		"production_climate_water_opt_q16": climate_columns.climate_water_opt_q16,
+		"production_climate_water_tolerance_q16": climate_columns.climate_water_tolerance_q16,
+		"production_climate_exposure_q16": climate_columns.climate_exposure_q16,
+		"production_climate_floor_q16": climate_columns.climate_floor_q16,
 		"building_technology_tag_offsets": technology_tag_offsets,
 		"building_technology_tags": technology_tags,
 		"building_required_technology_tag_offsets": required_technology_tag_offsets,

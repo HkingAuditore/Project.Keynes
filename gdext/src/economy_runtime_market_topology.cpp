@@ -23,6 +23,19 @@ int32_t NativeEconomyRuntime::market_anchor_cell(int32_t market) const {
     return (market >= 0 && market < _cell_count.get()) ? market : -1;
 }
 
+int32_t NativeEconomyRuntime::visual_market_anchor(int32_t cell) const {
+    const int32_t d = district_index(cell);
+    return d < 0 ? cell : _district_centers[d];
+}
+
+int32_t NativeEconomyRuntime::district_index(int32_t cell) const {
+    return cell >= 0 && static_cast<size_t>(cell) < _district_index.size() ? _district_index[cell] : -1;
+}
+
+int32_t NativeEconomyRuntime::district_id_at(int32_t cell) const {
+    return district_index(cell) >= 0 ? _epoch_cell_district_id[cell] : 0;
+}
+
 int32_t NativeEconomyRuntime::market_district_id(int32_t market) const {
     if (market >= 0 && market < static_cast<int32_t>(_market_district_ids.size())) {
         return _market_district_ids[static_cast<size_t>(market)];
@@ -60,118 +73,126 @@ void NativeEconomyRuntime::rebuild_market_merchant_ranges() {
     }
 }
 
-bool NativeEconomyRuntime::reconcile_market_topology(
-        const std::vector<int32_t> &cell_district_id,
-        const std::vector<int32_t> &district_ids,
-        const std::vector<int32_t> &district_center_cells,
-        uint64_t district_topology_hash,
-        std::string &error) {
+bool NativeEconomyRuntime::refresh_market_geography(
+        const CountryReadView::Snapshot &snapshot, bool rebuild, bool restoring, std::string &error) {
+    const size_t n = static_cast<size_t>(_cell_count.get());
+    if (snapshot.cell_country_slot.size() != n ||
+        (!snapshot.cell_district_id.empty() && snapshot.cell_district_id.size() != n) ||
+        snapshot.district_ids.size() != snapshot.district_country_slots.size() ||
+        snapshot.district_ids.size() != snapshot.district_center_cells.size()) {
+        error = "market_geography_invalid";
+        return false;
+    }
+    const bool owners_changed = _market_owner_snapshot != snapshot.cell_country_slot ||
+        _market_country_handles != snapshot.country_handles;
+    const bool admin_changed = owners_changed || _district_index.size() != n ||
+        _last_district_topology_hash != snapshot.district_topology_hash ||
+        _epoch_cell_district_id != snapshot.cell_district_id;
+    const bool capital_changed = _market_capital_snapshot != snapshot.country_capital_cells;
+    if (admin_changed) {
+        using Key = std::pair<int32_t, int32_t>;
+        std::map<Key, int32_t> ids;
+        for (size_t i = 0; i < snapshot.district_ids.size(); ++i) {
+            const int32_t center = snapshot.district_center_cells[i];
+            if (center < 0 || static_cast<size_t>(center) >= n || snapshot.cell_district_id.empty() ||
+                    snapshot.cell_country_slot[center] < 0 || snapshot.district_ids[i] <= 0 ||
+                    snapshot.cell_country_slot[center] != snapshot.district_country_slots[i] ||
+                    snapshot.cell_district_id[center] != snapshot.district_ids[i] ||
+                    !ids.emplace(Key{snapshot.cell_country_slot[center], snapshot.district_ids[i]}, center).second) {
+                error = "district_center_invalid";
+                return false;
+            }
+        }
+        std::vector<int32_t> centers, index(n, -1);
+        for (auto &entry : ids) {
+            centers.push_back(entry.second);
+            entry.second = static_cast<int32_t>(centers.size()) - 1;
+        }
+        _district_offsets.assign(centers.size() + 1, 0);
+        for (size_t c = 0; c < n; ++c) {
+            const int32_t id = snapshot.cell_district_id.empty() ? -1 : snapshot.cell_district_id[c];
+            if (id > 0) {
+                auto it = ids.find({snapshot.cell_country_slot[c], id});
+                if (it == ids.end()) { error = "district_owner_mismatch"; return false; }
+                index[c] = it->second;
+                ++_district_offsets[it->second + 1];
+            }
+            if (_bootstrapped && visual_market_anchor(static_cast<int32_t>(c)) !=
+                    (index[c] < 0 ? static_cast<int32_t>(c) : centers[index[c]]))
+                mark_building_visual_cell(static_cast<int32_t>(c));
+        }
+        std::partial_sum(_district_offsets.begin(), _district_offsets.end(), _district_offsets.begin());
+        auto next = _district_offsets;
+        _district_cells.resize(next.back());
+        for (size_t c = 0; c < n; ++c)
+            if (index[c] >= 0) _district_cells[next[index[c]]++] = static_cast<int32_t>(c);
+        _district_index.swap(index);
+        _district_centers.swap(centers);
+        _epoch_cell_district_id = snapshot.cell_district_id;
+        _last_district_topology_hash = snapshot.district_topology_hash;
+        // Reconstructing the saved district index is not a district change.
+        // An extra influence review here would resample cash and satisfaction
+        // before the next scheduled review on the uninterrupted timeline.
+        _lineage_district_fanout_dirty = !restoring;
+        _district_families.assign(_district_centers.size(), {});
+        _district_reserved.assign(_district_centers.size(), 0);
+    }
+    if (owners_changed) {
+        _market_owner_snapshot = snapshot.cell_country_slot;
+        _market_country_handles = snapshot.country_handles;
+    }
+    if (capital_changed) _market_capital_snapshot = snapshot.country_capital_cells;
+    if (!rebuild) return true;
+    if (!restoring && _bootstrapped && !(national_market() ? owners_changed || capital_changed : admin_changed)) return true;
+    return reconcile_market_topology(restoring, error);
+}
+
+bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string &error) {
     const int32_t cells = _cell_count.get();
     const int32_t goods = market_store().good_count.get();
-    if (cells <= 0 || goods <= 0) {
-        _last_district_topology_hash = district_topology_hash;
-        return true;
+    const bool national = national_market();
+    const auto &groups = national ? _market_owner_snapshot : _district_index;
+    const auto &anchors = national ? _market_capital_snapshot : _district_centers;
+    std::vector<int32_t> group_to_market(national ? _market_country_handles.size() : anchors.size(), -1);
+    std::vector<int32_t> new_cell_to_market(cells, -1), new_market_district_ids, new_market_anchor_cells;
+    for (int32_t group : groups) {
+        if (group < 0) continue;
+        if (static_cast<size_t>(group) >= group_to_market.size()) { error = "invalid_market_group"; return false; }
+        group_to_market[group] = 0;
     }
-    if (cell_district_id.size() != static_cast<size_t>(cells)) {
-        _last_district_topology_hash = district_topology_hash;
-        return true;
+    for (size_t group = 0; group < group_to_market.size(); ++group) {
+        if (group_to_market[group] < 0) continue;
+        group_to_market[group] = static_cast<int32_t>(new_market_anchor_cells.size());
+        int32_t center = group < anchors.size() ? anchors[group] : -1;
+        if (center < 0 || center >= cells || groups[center] != static_cast<int32_t>(group)) center = -1;
+        new_market_anchor_cells.push_back(center);
+        new_market_district_ids.push_back(national ? 0 : district_id_at(center));
     }
-
-    // Build deterministic mapping of new markets:
-    // 1) Each active district_id (ascending) that owns >= 1 cell gets 1 shared market.
-    // 2) Each uncovered cell (district_id <= 0) gets 1 single-cell local market.
-    std::unordered_map<int32_t, int32_t> district_center_map;
-    const size_t dcount = std::min(district_ids.size(),
-                                   district_center_cells.size());
-    district_center_map.reserve(dcount * 2U + 1U);
-    for (size_t i = 0; i < dcount; ++i) {
-        if (district_ids[i] > 0) {
-            district_center_map[district_ids[i]] =
-                district_center_cells[i];
-        }
-    }
-
-    std::vector<int32_t> active_district_ids;
-    active_district_ids.reserve(dcount);
     for (int32_t c = 0; c < cells; ++c) {
-        const int32_t did = cell_district_id[static_cast<size_t>(c)];
-        if (did > 0) active_district_ids.push_back(did);
-    }
-    std::sort(active_district_ids.begin(), active_district_ids.end());
-    active_district_ids.erase(
-        std::unique(active_district_ids.begin(), active_district_ids.end()),
-        active_district_ids.end());
-
-    std::vector<int32_t> new_cell_to_market(static_cast<size_t>(cells), -1);
-    std::vector<int32_t> new_market_district_ids;
-    std::vector<int32_t> new_market_anchor_cells;
-    new_market_district_ids.reserve(static_cast<size_t>(cells));
-    new_market_anchor_cells.reserve(static_cast<size_t>(cells));
-
-    std::unordered_map<int32_t, int32_t> district_to_new_market;
-    district_to_new_market.reserve(active_district_ids.size() * 2U + 1U);
-
-    if (active_district_ids.empty()) {
-        // Pure 1:1 identity layout when no administrative districts exist.
-        new_market_district_ids.assign(static_cast<size_t>(cells), 0);
-        new_market_anchor_cells.resize(static_cast<size_t>(cells));
-        for (int32_t c = 0; c < cells; ++c) {
-            new_cell_to_market[static_cast<size_t>(c)] = c;
-            new_market_anchor_cells[static_cast<size_t>(c)] = c;
-        }
-    } else {
-        for (int32_t did : active_district_ids) {
-            const int32_t new_m =
-                static_cast<int32_t>(new_market_district_ids.size());
-            district_to_new_market[did] = new_m;
-            new_market_district_ids.push_back(did);
-            int32_t center = -1;
-            auto it = district_center_map.find(did);
-            if (it != district_center_map.end() && it->second >= 0 &&
-                it->second < cells &&
-                cell_district_id[static_cast<size_t>(it->second)] == did) {
-                center = it->second;
-            }
-            new_market_anchor_cells.push_back(center);
-        }
-        for (int32_t c = 0; c < cells; ++c) {
-            const int32_t did = cell_district_id[static_cast<size_t>(c)];
-            if (did > 0) {
-                const int32_t new_m = district_to_new_market[did];
-                new_cell_to_market[static_cast<size_t>(c)] = new_m;
-                if (new_market_anchor_cells[static_cast<size_t>(new_m)] < 0) {
-                    new_market_anchor_cells[static_cast<size_t>(new_m)] = c;
-                }
-            } else {
-                const int32_t new_m =
-                    static_cast<int32_t>(new_market_district_ids.size());
-                new_cell_to_market[static_cast<size_t>(c)] = new_m;
-                new_market_district_ids.push_back(0);
-                new_market_anchor_cells.push_back(c);
-            }
+        const int32_t group = groups[c];
+        if (group < 0) {
+            new_cell_to_market[c] = static_cast<int32_t>(new_market_anchor_cells.size());
+            new_market_anchor_cells.push_back(c);
+            new_market_district_ids.push_back(0);
+        } else {
+            const int32_t m = group_to_market[group];
+            new_cell_to_market[c] = m;
+            if (new_market_anchor_cells[m] < 0) new_market_anchor_cells[m] = c;
         }
     }
-
     const int32_t old_market_count = market_store().market_count.get();
-    const int32_t new_market_count =
-        static_cast<int32_t>(new_market_district_ids.size());
-
-    // Fast path: topology unchanged (same market count, identical mapping, anchors & ids).
-    bool same_mapping = (old_market_count == new_market_count) &&
-        market_store().cell_to_market.size() == static_cast<size_t>(cells) &&
-        _market_district_ids == new_market_district_ids &&
-        _market_anchor_cells == new_market_anchor_cells;
-    if (same_mapping) {
-        for (int32_t c = 0; c < cells; ++c) {
-            if (market_store().cell_to_market[static_cast<size_t>(c)] !=
-                new_cell_to_market[static_cast<size_t>(c)]) {
-                same_mapping = false;
-                break;
-            }
-        }
+    const int32_t new_market_count = static_cast<int32_t>(new_market_anchor_cells.size());
+    bool same = old_market_count == new_market_count && market_store().cell_to_market.size() == groups.size();
+    for (int32_t c = 0; same && c < cells; ++c) same = market_store().cell_to_market[c] == new_cell_to_market[c];
+    if (restoring && (!same || _market_anchor_cells != new_market_anchor_cells ||
+            _market_district_ids != new_market_district_ids)) {
+        error = "save_market_geography_mismatch";
+        return false;
     }
-    if (same_mapping) {
-        _last_district_topology_hash = district_topology_hash;
+    if (same) {
+        if (_market_anchor_cells != new_market_anchor_cells) _trade_plan.clear_transient();
+        _market_anchor_cells.swap(new_market_anchor_cells);
+        _market_district_ids.swap(new_market_district_ids);
         return true;
     }
 
@@ -339,7 +360,6 @@ bool NativeEconomyRuntime::reconcile_market_topology(
     rebuild_incremental_audit_shadow();
     mark_family_behavior_cache_dirty(FAMILY_BEHAVIOR_DIRTY_EFFECT_BINDINGS);
     _lineage_district_fanout_dirty = true;
-    _last_district_topology_hash = district_topology_hash;
     return true;
 }
 

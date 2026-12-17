@@ -101,8 +101,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			vm.configure({"military": {"snapshot": snap, "available": true, "map": host.current_map()}})
 			panel.refresh(vm)
 			_expect("D%d muster limit, only relevant pending counts" % day, panel.visible
-				and panel._title.text.count("本地民兵上限 4 人") == 1 and not "待退役" in panel._title.text
-				and ("待入伍 4" in panel._title.text) == (day == 5))
+				and panel._title.text == "国家动员" and panel._meta.text.count("本地民兵上限 4") == 1
+				and not "待退役" in panel._meta.text
+				and ("待入伍 4" in panel._meta.text) == (day == 5))
 		if day == 5:
 			_expect("unsettled levy cannot deploy or draw from an unfilled order", snap.enlisting_heads == 4
 				and not settled and not row.actual_heads and not snap.reserve_coverage[0].fulfilled)
@@ -113,10 +114,20 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day >= 10:
 			var local := await _published_economy(economy.population_cell_snapshot.bind(cell), day)
 			var resident := Labor._profession_population(local, "soldier")
+			# Explicitly release one post, then refill it. This keeps the D77
+			# vacancy and D82 replacement independent of random opening mortality.
+			if day == 73 or day == 78:
+				clock.current_day = float(day + 1)
+				var change := player.request_command(&"military.force.set_target", {"mode": 0, "value": 3 if day == 73 else 4})
+				_expect("temporary guard release and replacement ordered", change.get("effective_day") == day + 1)
+				if day == 73:
+					var discharge := player.request_command(&"military.force.set_auto_discharge", {"enabled": true})
+					_expect("guard exit ordered", discharge.get("effective_day") == 74)
 			_expect("D%d guard matched to employment and unsettled replacements" % day,
 				local.get("read_view_day") == day and resident == (0 if day >= 77 and day < 82 else 1)
-				and snap.enlisting_heads == (1 if day in [80, 81] else 0) and not snap.outgoing_heads
-				and snap.soldiers_garrisoned == resident + snap.enlisting_heads)
+				and snap.enlisting_heads == (1 if day in [80, 81] else 0)
+				and snap.outgoing_heads == (1 if day in [75, 76] else 0)
+				and snap.soldiers_garrisoned == resident + snap.enlisting_heads - snap.outgoing_heads)
 			_expect("D%d three settled in the field" % day, settled == (5 if day >= 82 else 4) and arrived == 3
 				and row.actual_heads == 3 and row.fill_status == "full")
 		if day in [10, 30, 45, 77, 80, 82, 85]:

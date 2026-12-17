@@ -11,7 +11,7 @@ static func _build_gm_recording_page(host, parent: Control) -> void:
 	host._add_gm_recorder_row(page, "performance", "性能采样", host._on_btn_toggle_record)
 	host._add_gm_recorder_row(page, "tiles", "地块全量", host._on_btn_toggle_tile_record)
 
-	var dims := HFlowContainer.new()
+	var dims := UIControlParts.h_flow_container()
 	dims.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dims.add_theme_constant_override("h_separation", UITokens.SPACE_SM)
 	dims.add_theme_constant_override("v_separation", UITokens.SPACE_XS)

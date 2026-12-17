@@ -8,7 +8,38 @@ const EraRewardCatalogScript = preload("res://scripts/effect/era_reward_catalog.
 
 var _failures := 0
 
+func _test_multiple_milestones() -> void:
+	var batch := _fixture(912345, true)
+	if not batch.get("ok", false):
+		_expect("two milestones can share one command day", false)
+		return
+	var ext: Object = batch.ext
+	var active: Dictionary = ext.get_era_reward_offer()
+	_expect("first reward remains visible with one waiting", active.get("queued_offers") == 1)
+	var saved: PackedByteArray = ext.capture_effect_state()
+	var damaged := saved.duplicate()
+	damaged.resize(damaged.size() - 6)
+	_expect("truncated queued alternative preserves current offer", not ext.restore_effect_state(damaged).get("ok", true)
+		and ext.get_era_reward_offer().get("queued_offers") == 1)
+	ext.clear_effect_state()
+	_expect("queue survives PKEF restore", ext.restore_effect_state(saved).get("ok", false)
+		and ext.get_era_reward_offer().get("queued_offers") == 1)
+	for day in [4, 5]:
+		var current: Dictionary = ext.get_era_reward_offer()
+		_expect("next distinct reward in order %d" % day, current.status == "OPEN"
+			and current.offer_generation == active.offer_generation + day - 4)
+		_expect("accept first alternative %d" % day, ext.choose_era_reward(current.offer_generation, 0, day).get("ok", false))
+		ext.dispatch_effect_native_modifier()
+		ext.run_modifier_daily(day)
+		ext.ack_effect_native_modifier()
+		_expect("reject previous choice %d" % day, not ext.choose_era_reward(current.offer_generation, 0, day).get("ok", true))
+	var done: Dictionary = ext.get_era_reward_offer()
+	_expect("both rewards settled exactly once", done.get("queued_offers") == 0 and done.status == "RESOLVED"
+		and done.milestone_technology != active.milestone_technology)
+
+
 func _init() -> void:
+	_test_multiple_milestones()
 	var first := _fixture(912345)
 	if not bool(first.get("ok", false)):
 		print("first fixture diagnostic: ", first)
@@ -83,7 +114,7 @@ func _init() -> void:
 		"PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
 
-func _fixture(seed: int) -> Dictionary:
+func _fixture(seed: int, multiple := false) -> Dictionary:
 	var catalog: Dictionary = EconomyCatalogScript.compile_native_catalog()
 	if not bool(catalog.get("ok", false)):
 		return {"ok": false}
@@ -145,6 +176,9 @@ func _fixture(seed: int) -> Dictionary:
 	if not bool(country.grant_technology(handle, &"tech.agrarian_society",
 			2, evidence_sequence).get("ok", false)):
 		return {"ok": false, "reason": "agrarian_grant_failed"}
+	if multiple and not country.grant_technology(handle, &"tech.kingdom_administration",
+			2, evidence_sequence + 1).get("ok", false):
+		return {"ok": false, "reason": "kingdom_grant_failed"}
 	ext.run_country_slice({"day_index": 2})
 	ext.run_effect_daily(2)
 	ext.dispatch_effect_native_modifier()
@@ -154,6 +188,16 @@ func _fixture(seed: int) -> Dictionary:
 	ext.run_gameplay_effects(2)
 	ext.ack_effect_native_gameplay()
 	ext.run_country_slice({"day_index": 3})
+	if multiple:
+		# The second technology is still awaiting its own modifier ACK on day 3.
+		ext.run_effect_daily(3)
+		ext.dispatch_effect_native_modifier()
+		ext.dispatch_effect_native_gameplay()
+		ext.run_modifier_daily(3)
+		ext.ack_effect_native_modifier()
+		ext.run_gameplay_effects(3)
+		ext.ack_effect_native_gameplay()
+		ext.run_country_slice({"day_index": 4})
 	var offer: Dictionary = ext.get_era_reward_offer()
 	return {"ok": String(offer.get("status", "")) == "OPEN",
 		"stone_silent": stone_silent,

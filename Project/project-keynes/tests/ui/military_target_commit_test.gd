@@ -1,27 +1,15 @@
 extends SceneTree
 
-## 「招募目标」滑条的提交契约。
+## 「军制与动员」页条例契约（原招募目标滑条已移除，兵力规模由军团编制驱动）。
 ##
-## 回归的缺陷（2026-11-20 玩家存档复盘）：目标滑条**只在 `drag_ended` 提交**，
-## 而面板每 200ms 用原生快照重画一次，于是
-##   * 键盘 / 点击轨道 / 无障碍调整根本没有提交入口；
-##   * 任何没有以「拖动松手」结束的调整都会在下一帧被写回旧值；
-## 玩家看到的就是「拖了没用、永远招不到兵」，而原生侧的 `target_value` 一直是 0，
-## 招募算式 `plan = min(目标 − 现役, 空额)` 恒为 0，配额与入伍就都不发生。
-##
-## 这个测试钉住四条：
-##   1. 非拖动来源的改动会防抖提交一次（mode/value 都要对）；
-##   2. 快照还没追上时，把手**不能**被写回旧值；
-##   3. 快照追上后释放本地覆盖，此后完全跟随原生；
-##   4. 拖动路径仍然「松手即提交」，重复点当前模式不再发命令（旧实现会顺手把
-##      目标写成滑条当前值，滑条停在 0 时等于清零）。
+## 验证：
+##   1. 招募目标滑条、人数/预算切换与满编按钮已从军制页移除；
+##   2. 「征募与换装条例」默认直接展开可见，无需折叠开关；
+##   3. 品质策略与三项条例开关点击后会提交命令，并在快照追上前保持乐观状态。
 
 const ControllerScript = preload("res://scripts/game/player_controller.gd")
 const FacadeScript = preload("res://scripts/military/military_facade.gd")
 const WorkspaceScene = preload("res://scenes/ui/military_workspace.tscn")
-
-const TARGET_VALUE := 300.0
-const DRAG_VALUE := 500.0
 
 var _failures := 0
 
@@ -59,8 +47,7 @@ func _expect(label: String, condition: bool) -> void:
 		push_error(label)
 
 
-## 面板能用的一份最小军事模型：只有兵力页要读的字段。
-static func _model(target_mode: int, target_value: int) -> Dictionary:
+static func _model(quality_policy: int, auto_discharge: bool) -> Dictionary:
 	return {
 		"country_handle": 42,
 		"cell_names": {},
@@ -77,12 +64,12 @@ static func _model(target_mode: int, target_value: int) -> Dictionary:
 			"armies": [],
 			"snapshot": {
 				"ok": true, "has_policy": true, "country_slot": 0,
-				"target_mode": target_mode, "target_value": target_value,
-				"effective_target": target_value, "per_soldier_cost": 5462,
+				"target_mode": 0, "target_value": 0,
+				"effective_target": 0, "per_soldier_cost": 5462,
 				"daily_wage": 5462, "soldiers_total": 0, "soldiers_training": 0,
 				"post_count": 0, "config_share_bp": PackedInt32Array(),
-				"barracks": [], "training": [], "quality_policy": 0,
-				"auto_retrain": true, "levy_enabled": true, "auto_discharge": false,
+				"barracks": [], "training": [], "quality_policy": quality_policy,
+				"auto_retrain": true, "levy_enabled": true, "auto_discharge": auto_discharge,
 			},
 		},
 	}
@@ -101,69 +88,40 @@ func _run() -> void:
 	workspace._player_controller = controller
 	root.add_child(workspace)
 	await process_frame
-	workspace.set_model(_model(0, 0))
+	workspace.set_model(_model(0, false))
 	workspace.select_chapter("forces")
 	await process_frame
 	_expect("forces chapter mounted", String(workspace.current_chapter()) == "forces")
 
-	# ---- 1. 非拖动来源（键盘 / 点击轨道）：防抖后必须提交一次 ----
-	workspace._target_slider.value = TARGET_VALUE
-	_expect("value change alone does not submit immediately", native.batches.is_empty())
-	await create_timer(0.5).timeout
-	_expect("debounced commit reaches the native command lane", native.batches.size() == 1)
+	# ---- 1. 招募目标控件已移除 ----
+	for removed_node in ["%TargetSlider", "%ModeHeadcount", "%ModeBudget", "%TargetFillBarracks", "%PolicyToggle"]:
+		_expect("removed node %s is absent" % removed_node, workspace.get_node_or_null(removed_node) == null)
+
+	# ---- 2. 征募与换装条例直接可见 ----
+	var policy_row := workspace.get_node_or_null("%PolicyRow") as Control
+	_expect("policy row is directly visible", policy_row != null and policy_row.is_visible_in_tree())
+
+	# ---- 3. 条例提交与乐观状态保持 ----
+	workspace._quality_cheap.pressed.emit()
+	_expect("quality policy submits once", native.batches.size() == 1)
 	if native.batches.size() == 1:
 		var row: Dictionary = native.batches[0][0]
-		_expect("commit carries force.set_target", String(row.get("op", "")) == "force.set_target")
-		_expect("commit carries the headcount mode", int(row.get("count", -1)) == 0)
-		_expect("commit carries the dragged headcount",
-			int(row.get("value", -1)) == int(TARGET_VALUE))
-	_expect("accepted target changes do not show a command receipt",
-		not workspace._status_label.visible and workspace._status_label.text.is_empty())
+		_expect("quality commit carries config.set_quality_policy",
+			String(row.get("op", "")) == "config.set_quality_policy" and int(row.get("policy", -1)) == 1)
+	workspace.set_model(_model(0, false))
+	_expect("stale snapshot keeps optimistic quality policy", workspace._quality_cheap.button_pressed)
+	workspace.set_model(_model(1, false))
+	_expect("committed snapshot preserves quality policy", workspace._quality_cheap.button_pressed)
 
-	# ---- 2. 快照还没追上：把手不能被写回旧值 ----
-	workspace.set_model(_model(0, 0))
-	_expect("stale snapshot does not snap the grabber back",
-		is_equal_approx(workspace._target_slider.value, TARGET_VALUE))
-	_expect("pending target is still held", int(workspace._target_pending_mode) == 0)
+	workspace._toggle_auto_discharge.button_pressed = true
+	_expect("auto discharge submits once", native.batches.size() == 2)
+	if native.batches.size() == 2:
+		var row2: Dictionary = native.batches[1][0]
+		_expect("discharge commit carries force.set_auto_discharge",
+			String(row2.get("op", "")) == "force.set_auto_discharge" and int(row2.get("count", -1)) == 1)
 
-	# ---- 3. 快照追上：释放覆盖，之后完全跟随原生 ----
-	workspace.set_model(_model(0, int(TARGET_VALUE)))
-	_expect("committed snapshot releases the local override",
-		int(workspace._target_pending_mode) == -1)
-	_expect("grabber keeps the committed value",
-		is_equal_approx(workspace._target_slider.value, TARGET_VALUE))
-
-	# ---- 4. 拖动路径：松手即提交，不等防抖 ----
-	var before := native.batches.size()
-	workspace._target_slider.drag_started.emit()
-	workspace._target_slider.value = DRAG_VALUE
-	_expect("dragging does not submit mid-gesture", native.batches.size() == before)
-	workspace._target_slider.drag_ended.emit(true)
-	_expect("releasing the grabber submits immediately", native.batches.size() == before + 1)
-	if native.batches.size() == before + 1:
-		var dragged: Dictionary = native.batches[-1][0]
-		_expect("drag commit carries the released headcount",
-			int(dragged.get("value", -1)) == int(DRAG_VALUE))
-
-	# ---- 5. 重复点当前模式：不发命令（旧实现会把目标写成滑条当前值） ----
-	var after_drag := native.batches.size()
-	workspace._on_target_mode(0)
-	_expect("clicking the active mode does not resubmit", native.batches.size() == after_drag)
-
-	# ---- 6. 切到预算模式：换算后按预算模式提交一次 ----
-	workspace._on_target_mode(1)
-	_expect("switching to budget mode submits once", native.batches.size() == after_drag + 1)
-	if native.batches.size() == after_drag + 1:
-		var budget: Dictionary = native.batches[-1][0]
-		_expect("budget commit uses the budget mode", int(budget.get("count", -1)) == 1)
-		_expect("budget commit is a positive daily amount", int(budget.get("value", 0)) > 0)
-	_expect("budget mode is reflected on the toggle",
-		workspace._mode_budget.button_pressed and not workspace._mode_headcount.button_pressed)
-
-	# 面板提示的 4 秒回调会持有本节点，等它释放后再卸载。
-	await create_timer(4.2).timeout
 	workspace.queue_free()
 	await process_frame
 	await process_frame
-	print("military target commit: %d failures" % _failures)
+	print("military forces policy: %d failures" % _failures)
 	quit(0 if _failures == 0 else 1)

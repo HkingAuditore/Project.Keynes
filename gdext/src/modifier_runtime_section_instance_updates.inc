@@ -405,7 +405,7 @@ Dictionary ModifierRuntime::run_daily(int64_t day_index) {
         } else {
             result = {false, "modifier_command_opcode_invalid", 0, day_index};
         }
-        _results[command.request_id] = result;
+        record_completed_result(command.request_id, result);
         if (ok) {
             ++applied_count;
             ++_commands_applied;

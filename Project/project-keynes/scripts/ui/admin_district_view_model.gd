@@ -73,6 +73,19 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		total_country_income += float(md.get("daily_income", 0.0))
 		total_country_tax += float(md.get("daily_tax", 0.0))
 
+	var registry := {}
+	if economy_facade != null and economy_facade.has_method("country_family_registry"):
+		registry = economy_facade.country_family_registry(country_handle)
+	var summaries: Dictionary = registry.get("districts", {})
+	var areas := {}
+	for branch in registry.get("branches", []):
+		if not branch.has("district_branches"):
+			continue
+		var district := int(branch.district_id)
+		if not areas.has(district):
+			areas[district] = []
+		areas[district].append(branch)
+	var scope := int(registry.get("market_scope", -1))
 	var district_rows: Array[Dictionary] = []
 	var covered_cells := 0
 	var custom_tax_districts := 0
@@ -109,7 +122,8 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		var agg := _aggregate_cells(cell_list, center, cell_metrics)
 		var res_pack := _aggregate_resources(cell_list, map_data, profiles, technology_ids)
 		var industries := _aggregate_industries(agg.populated_cells, economy_facade, sectors_col)
-		var market_balance := _aggregate_market_balance(
+		var summary: Dictionary = summaries.get(did, {})
+		var market_balance := {"top_shortages": [], "top_surpluses": []} if scope == 0 else _aggregate_market_balance(
 			agg.populated_cells, economy_facade,
 			float(agg.shortage_ratio), String(agg.shortage_good))
 
@@ -119,6 +133,9 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		var swatch := Palette.color_for_bucket(bucket)
 
 		district_rows.append({
+			"family_summary": summary,
+			"families": areas.get(did, []),
+			"market_scope": scope,
 			"district_id": did,
 			"name": display_name,
 			"name_override": custom_name,
@@ -175,6 +192,7 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 	var uncovered_agg := _aggregate_cells(uncovered_cells, -1, cell_metrics)
 	var uncovered_res_pack := _aggregate_resources(uncovered_cells, map_data, profiles, technology_ids)
 	var uncovered_summary := {
+		"market_scope": scope,
 		"cells": uncovered_cells,
 		"cell_count": uncovered_cells.size(),
 		"settled_count": int(uncovered_agg.settled_count),
@@ -206,6 +224,8 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		"ok": true,
 		"country_slot": country_slot,
 		"palette_buckets": bucket_by_did,
+		"family_count": int(registry.get("family_count", -1)),
+		"market_scope": scope,
 		"district_limit": district_limit,
 		"district_count": district_rows.size(),
 		"district_radius_cost": radius_cost,

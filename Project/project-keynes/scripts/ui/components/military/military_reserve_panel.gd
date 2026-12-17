@@ -10,24 +10,24 @@ const CLASSES := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 
 var submit: Callable
 var _coverage_rows := CapacityRows.new()
-var _coverage := Label.new()
+var _coverage := UIControlParts.label()
 var _network_rows := CapacityRows.new()
-var _facilities := Label.new()
-var _network := Label.new()
-var _inventory_toggle := Button.new()
-var _ledger := VBoxContainer.new()
+var _facilities := UIControlParts.label()
+var _network := UIControlParts.label()
+var _inventory_toggle := UIControlParts.button()
+var _ledger := UIControlParts.v_box_container()
 var _inventory_table := DossierLedgerTable.new()
-var _batches_caption := Label.new()
+var _batches_caption := UIControlParts.label()
 var _batches_table := DossierLedgerTable.new()
-var _pager := HFlowContainer.new()
-var _prev := Button.new()
-var _next := Button.new()
+var _pager := UIControlParts.h_flow_container()
+var _prev := UIControlParts.button()
+var _next := UIControlParts.button()
 var _page := 0
 var _rows: Array = []
-var _front_strip := HFlowContainer.new()
-var _fronts := OptionButton.new()
-var _go := Button.new()
-var _front_summary := Label.new()
+var _front_strip := UIControlParts.h_flow_container()
+var _fronts := UIControlParts.option_button()
+var _go := UIControlParts.button()
+var _front_summary := UIControlParts.label()
 var _front_pipeline := SupplyPipeline.new()
 var _lines := {}
 var _vm
@@ -36,16 +36,16 @@ var _country := 0
 
 func _ready() -> void:
 	content_margin = Vector4(16, 14, 16, 14)
-	var body := VBoxContainer.new()
+	var body := UIControlParts.v_box_container()
 	body.add_theme_constant_override("separation", 10)
 	add_child(body)
 
 	# 1. 今日供给
-	var header := HBoxContainer.new()
+	var header := UIControlParts.h_box_container()
 	header.add_theme_constant_override("separation", 8)
 	body.add_child(header)
 	header.add_child(MilitaryPaperStyle.sticker("military.supply.ration", 34))
-	var caption := Label.new()
+	var caption := UIControlParts.label()
 	MilitaryPaperStyle.title(caption, 22)
 	caption.text = "今日供给"
 	caption.tooltip_text = "实供量 / 日需求量与各处最低余量天数（不含在途）。"
@@ -59,11 +59,11 @@ func _ready() -> void:
 	body.add_child(MilitaryPaperRule.new())
 
 	# 2. 仓储与运输
-	var title_strip := HBoxContainer.new()
+	var title_strip := UIControlParts.h_box_container()
 	title_strip.add_theme_constant_override("separation", 8)
 	body.add_child(title_strip)
 	title_strip.add_child(MilitaryPaperStyle.sticker("military.plan.barracks", 34))
-	var title := Label.new()
+	var title := UIControlParts.label()
 	MilitaryPaperStyle.title(title, 22)
 	title.text = "仓储与运输"
 	title_strip.add_child(title)
@@ -124,7 +124,7 @@ func _ready() -> void:
 	_front_strip.add_theme_constant_override("h_separation", 8)
 	body.add_child(_front_strip)
 	_front_strip.add_child(MilitaryPaperStyle.sticker("military.plan.quality", 34))
-	var front_title := Label.new()
+	var front_title := UIControlParts.label()
 	MilitaryPaperStyle.title(front_title, 22)
 	front_title.text = "战线保障"
 	front_title.custom_minimum_size.x = 104

@@ -3,6 +3,7 @@
 #include "runtime_golden_diagnostics.h"
 #include "country_core_apply.h"
 #include "economy_api.h"
+#include "effect_api.h"
 #include <algorithm>
 #include <cstring>
 #include <type_traits>
@@ -458,9 +459,13 @@ RuntimeGoldenSnapshot NativeSimulationHost::capture_golden_snapshot(int64_t day)
     const auto &climate = _climate_authority.store();
     std::string error;
     if (climate.committed_day >= 0) {
-        const uint64_t digest = climate_hash(climate, error);
+        LogicalHash digest;
+        digest.value = climate_hash(climate, error);
+        const auto &continuation = _climate_authority.continuation();
+        digest.column(continuation.discharge_30d);
+        digest.column(continuation.canal_water);
         if (!error.empty()) return out;
-        add("CLIMATE", "committed_store_lanes_and_physics_v2", climate.committed_day, digest);
+        add("CLIMATE", "committed_store_lanes_physics_and_hydrology_v3", climate.committed_day, digest.value);
     }
     if (const auto *country = _country_pod_authority.borrow_state()) {
         trace_country(*country);
@@ -477,7 +482,10 @@ RuntimeGoldenSnapshot NativeSimulationHost::capture_golden_snapshot(int64_t day)
     }
     if (_effect_pod_authority.configured()) {
         const auto &effect = _effect_pod_authority.snapshot();
-        add("EFFECT", "committed_effect_content_without_instance_ids_v1", effect.committed_day, effect_hash(effect));
+        LogicalHash digest;
+        digest.value = effect_hash(effect);
+        digest.add(effect_api::era_reward_hash(_effect_adapter_runtime));
+        add("EFFECT", "committed_effect_content_without_instance_ids_v2", effect.committed_day, digest.value);
     }
     if (_modifier_pod_authority.configured()) {
         const auto &modifier = _modifier_pod_authority.snapshot();

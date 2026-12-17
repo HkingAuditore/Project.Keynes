@@ -461,7 +461,7 @@
     };
 
     struct StartupInboundLane {
-        uint64_t cell_good_key = 0;
+        uint64_t market_good_key = 0;
         int64_t quantity = 0;
     };
 
@@ -612,10 +612,22 @@
         int64_t population_actual = 0, population_expected = 0;
         int64_t money_actual = 0, money_expected = 0;
         int64_t goods_actual = 0, goods_expected = 0;
+        int64_t stock_delta = 0, population_delta = 0;
+        int64_t money_mint = 0, money_burn = 0;
         bool full_verification = false;
     };
     CommittedAuditView _verified_epoch_audit;
     std::shared_ptr<const CommittedAuditView> _committed_audit_view;
+
+    // The worker may settle commands after VERIFY. Their mutations belong
+    // to the next opening, not to the close already published for this day.
+    std::shared_ptr<const CommittedAuditView> completed_ledger() const {
+        if (_epoch_active || _fatal || !_closing_totals_valid) return {};
+        auto ledger = std::atomic_load_explicit(&_committed_audit_view, std::memory_order_acquire);
+        if (!ledger || ledger->day != _sample_day || ledger->generation != _committed_generation)
+            return {};
+        return ledger;
+    }
 
     struct GoodsAuditLaneDiagnostic {
         int32_t market = -1;

@@ -4,7 +4,7 @@ extends RefCounted
 const ContainerReader = preload("res://scripts/game/save_container_reader.gd")
 const FORMAT_VERSION := ContainerReader.FORMAT_VERSION
 const MAGIC := "PKSV"
-const LEGACY_FORMAT_REASON := "该存档来自旧版本，无法载入；旧存档已保留。"
+const LEGACY_FORMAT_REASON := ContainerReader.LEGACY_FORMAT_REASON
 const TECHNOLOGY_INDUSTRY_REVISION := 2
 const LEGACY_TECHNOLOGY_INDUSTRY_REVISION := 1
 const LEGACY_INDUSTRY_REASON := "该存档使用旧产业科技规则，无法载入当前版本。请新建游戏或从兼容版本继续。"
@@ -39,7 +39,7 @@ func list_slots(validate_sections: bool = false) -> Array:
 		var read := _read_container(path, false, validate_sections)
 		if not bool(read.get("ok", false)):
 			var backup := _read_container(path + ".bak", false, validate_sections)
-			if bool(backup.get("ok", false)):
+			if _use_backup(read, backup):
 				read = backup
 		var header: Dictionary = read.get("header", {})
 		var format_version := int(read.get("format_version", -1))
@@ -56,6 +56,7 @@ func list_slots(validate_sections: bool = false) -> Array:
 			"incompatible": exists and (not bool(read.get("ok", false)) or not _compatible(header)),
 			"format_version": format_version,
 			"reason": _reason_for(read, header),
+			"difficulty": int(header.get("difficulty", -1)),
 			"country_name": String(header.get("country_name", "")),
 			"day": int(header.get("day", 0)),
 			"seed": int(header.get("seed", 0)),
@@ -202,6 +203,11 @@ func write_slot_background(slot_id: String, header_fields: Dictionary,
 
 
 func write_slot(slot_id: String, header_fields: Dictionary, sections: Dictionary) -> Dictionary:
+	if slot_id == "autosave":
+		for suffix in ["", ".bak"]:
+			var existing := _peek_format_version(_slot_path(slot_id) + String(suffix))
+			if existing >= 0 and existing != FORMAT_VERSION:
+				return _error("autosave_version_incompatible", "已保留旧版自动存档，请使用手动存档。")
 	if slot_id not in SLOT_IDS:
 		return _error("slot_invalid", "存档槽位无效。")
 	_ensure_directory()
@@ -298,6 +304,12 @@ func write_slot(slot_id: String, header_fields: Dictionary, sections: Dictionary
 	return {"ok": true, "code": "ok", "message": "", "path": path, "header": header}
 
 
+## Preserve the failure of the file that exists. A missing primary with an
+## incompatible backup must be listed the same way it is diagnosed on load.
+static func _use_backup(primary: Dictionary, backup: Dictionary) -> bool:
+	return backup.get("ok", false) or primary.get("code") == "save_missing"
+
+
 func load_slot(slot_id: String) -> Dictionary:
 	if slot_id not in SLOT_IDS:
 		return _error("slot_invalid", "存档槽位无效。")
@@ -305,7 +317,7 @@ func load_slot(slot_id: String) -> Dictionary:
 	var result := _read_container(path, true)
 	if not bool(result.get("ok", false)):
 		var backup := _read_container(path + ".bak", true)
-		if bool(backup.get("ok", false)):
+		if _use_backup(result, backup):
 			result = backup
 	if not bool(result.get("ok", false)):
 		return result
@@ -323,7 +335,9 @@ func load_preview(slot_id: String) -> Dictionary:
 	var path := _slot_path(slot_id)
 	var result := _read_section(path, "preview", false)
 	if not bool(result.get("ok", false)):
-		result = _read_section(path + ".bak", "preview", false)
+		var backup := _read_section(path + ".bak", "preview", false)
+		if _use_backup(result, backup):
+			result = backup
 	return result
 
 

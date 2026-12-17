@@ -257,7 +257,7 @@ func _header(data: Dictionary) -> void:
 
 
 func _status_pill(status: String) -> PanelContainer:
-	var pill := PanelContainer.new()
+	var pill := UIControlParts.panel_container()
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tone := Art.INK_MUTED
@@ -287,7 +287,7 @@ func _summary(detail: String) -> void:
 	var cleaned := detail.strip_edges()
 	if cleaned.is_empty() or cleaned.contains("."):
 		return
-	var margin := MarginContainer.new()
+	var margin := UIControlParts.margin_container()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_theme_constant_override("margin_top", 2)
 	margin.add_theme_constant_override("margin_bottom", 2)
@@ -602,11 +602,11 @@ func _copy(text: String, font_size: int, color: Color) -> void:
 
 
 func _section_rule() -> void:
-	var wrap := MarginContainer.new()
+	var wrap := UIControlParts.margin_container()
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.add_theme_constant_override("margin_top", 5)
 	wrap.add_theme_constant_override("margin_bottom", 2)
-	var line := HSeparator.new()
+	var line := UIControlParts.h_separator()
 	var style := StyleBoxLine.new()
 	style.color = Color(0.38, 0.26, 0.14, 0.20)
 	style.thickness = 1

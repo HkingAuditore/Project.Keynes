@@ -247,6 +247,9 @@ func configure(map: MapData, world: WorldData, hex_size: float,
 	_bind_profile_changes()
 	_last_frame_bindings.clear()
 	_configured = false
+	_lens_manual = false; _filter = ""; _lens_amount = 0.0; _lens_msec = Time.get_ticks_msec()
+	_set_param("lens_amount", 0.0)
+	if _cover != null: _cover.set_lens_amount(0.0)
 	_clear_geometry()
 	if _map != null and _map.resource_visual_inputs_changed.is_connected(notify_resource_inputs):
 		_map.resource_visual_inputs_changed.disconnect(notify_resource_inputs)
@@ -408,11 +411,9 @@ func set_lens(enabled: bool) -> void:
 	# 世界实景的密度门槛不限制主动查找；重新选取当前显示的资源。
 	_invalidate()
 
-func lens_enabled() -> bool:
-	return _lens_manual or _filter != ""
-
-func lens_amount() -> float:
-	return _lens_amount
+func lens_enabled() -> bool: return _lens_manual or _filter != ""
+func manual_lens_enabled() -> bool: return _lens_manual
+func lens_amount() -> float: return _lens_amount
 
 func _update_lens() -> void:
 	var now := Time.get_ticks_msec()

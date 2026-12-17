@@ -123,7 +123,7 @@ func _small_country_birth_report(compiled: Dictionary,
 		cell_populations: Array[int], seed: int) -> Dictionary:
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
-	var signature := (catalog.signature_keys as PackedStringArray).find("worker|default")
+	var signature := (catalog.signature_keys as PackedStringArray).find("industrial_worker|default")
 	var births: PackedInt64Array = catalog.signature_birth_rate_q32
 	var deaths: PackedInt64Array = catalog.signature_death_rate_q32
 	var weights: PackedInt64Array = catalog.signature_satisfaction_birth_weight_q16
@@ -208,7 +208,7 @@ func _test_unlocked_families_are_neutral(compiled: Dictionary) -> void:
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 	var worker_signature := (catalog.signature_keys as PackedStringArray).find(
-		"worker|default")
+		"industrial_worker|default")
 	var profile := _logistic_profile(false)
 	var ext := _new_ext(1, catalog)
 	_expect("unlocked-family country configures without technologies",
@@ -269,7 +269,7 @@ func _test_household_survives_merchant_death(compiled: Dictionary) -> void:
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 	var signatures: PackedStringArray = catalog.signature_keys
-	var worker_signature := signatures.find("worker|default")
+	var worker_signature := signatures.find("industrial_worker|default")
 	var merchant_signature := signatures.find("merchant|default")
 	var death_rates: PackedInt64Array = catalog.signature_death_rate_q32.duplicate()
 	death_rates.fill(0)
@@ -327,10 +327,15 @@ func _test_birth_waits_for_next_employment(compiled: Dictionary) -> void:
 	var deaths: PackedInt64Array = catalog.signature_death_rate_q32
 	births.fill(0)
 	deaths.fill(0)
-	births[artisan_signature] = 858993460
+	births[artisan_signature] = 4294967296 # one birth per artisan-day before the small-country bonus
 	catalog.signature_birth_rate_q32 = births
 	catalog.signature_death_rate_q32 = deaths
 	var profile := _logistic_profile(false)
+	# Isolate the hiring boundary from changes in the consumption basket.
+	profile.market_cycle_days = 1
+	profile.economy_cadence_force_market_days = 1
+	profile.carrying_sat_floor_q16 = 65536
+	profile.carrying_sat_cap_q16 = 65536
 	_expect("birth employment country configures",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 2303))
 	_expect("birth employment economy configures",
@@ -371,7 +376,7 @@ func _test_small_population_birth_residual_save_restore(compiled: Dictionary) ->
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 	var worker_signature := (catalog.signature_keys as PackedStringArray).find(
-		"worker|default")
+		"industrial_worker|default")
 	var births: PackedInt64Array = catalog.signature_birth_rate_q32
 	var deaths: PackedInt64Array = catalog.signature_death_rate_q32
 	var weights: PackedInt64Array = catalog.signature_satisfaction_birth_weight_q16
@@ -451,7 +456,7 @@ func _configured_population_world(compiled: Dictionary, workers: bool,
 		CountryTestHelper.configure_all_technologies(ext, catalog, cells, seed))
 	_expect("birth test economy configures",
 		bool(ext.configure_economy(catalog, profile, cells, seed).get("ok", false)))
-	var worker_signature := (catalog.signature_keys as PackedStringArray).find("worker|default")
+	var worker_signature := (catalog.signature_keys as PackedStringArray).find("industrial_worker|default")
 	var cell_indices := PackedInt32Array()
 	var signature_ids := PackedInt32Array()
 	var populations := PackedInt64Array()
@@ -478,7 +483,7 @@ func _configured_resource_world(compiled: Dictionary, arable: float, seed: int) 
 	var profile := _logistic_profile(false)
 	CountryTestHelper.configure_all_technologies(ext, catalog, 1, seed)
 	ext.configure_economy(catalog, profile, 1, seed)
-	var worker_signature := (catalog.signature_keys as PackedStringArray).find("worker|default")
+	var worker_signature := (catalog.signature_keys as PackedStringArray).find("industrial_worker|default")
 	ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0]),
 		"signature_ids": PackedInt32Array([worker_signature]),
@@ -489,6 +494,8 @@ func _configured_resource_world(compiled: Dictionary, arable: float, seed: int) 
 
 func _logistic_profile(workers: bool) -> Dictionary:
 	var profile = load("res://data/economy/default_economy.tres").to_native_profile()
+	# Worker-parity cases require multiple market partitions.
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_runtime_mode = "ACTIVE"
 	profile.market_cycle_days = 5
 	# Birth-rate fixtures model one complete five-day market cycle.
@@ -605,7 +612,7 @@ func _test_shared_market_carrying_capacity_and_births(compiled: Dictionary) -> v
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 	var worker_signature := (catalog.signature_keys as PackedStringArray).find(
-		"worker|default")
+		"industrial_worker|default")
 	var births: PackedInt64Array = catalog.signature_birth_rate_q32
 	var deaths: PackedInt64Array = catalog.signature_death_rate_q32
 	var weights: PackedInt64Array = catalog.signature_satisfaction_birth_weight_q16

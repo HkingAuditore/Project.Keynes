@@ -187,5 +187,5 @@ func _entry(item: Dictionary) -> String:
 	if r.is_empty(): return "本日没有对应的受益分支"
 	match r.rule_id:
 		"loom": return "到货 %d 次  ·  %d/%d 层  ·  进度 %d/%d\n后续每次到货 +%d 进度" % [item.arrivals, r.stacks, r.cap, r.get("progress", 0), r.threshold, r.delta]
-		"canals": return "邻格水利联动  +%s 个百分点" % Copy._percent(r.water_bp)
+		"canals": return "邻格水利联动  +%s%%" % Copy._percent(r.water_bp)
 		_: return "新城 %d 人  ·  反哺 %d 层  ·  %s" % [item.settlers, r.stacks, "到期日 %d" % r.expiry_day if r.stacks else "开拓时 %d 日" % r.duration_days]

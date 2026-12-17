@@ -9,9 +9,9 @@ var _rows: Array = []
 var _zones := {}
 var _country := 0
 var _page := 0
-var _title := Label.new()
-var _back := Button.new()
-var _next := Button.new()
+var _title := UIControlParts.label()
+var _back := UIControlParts.button()
+var _next := UIControlParts.button()
 var _badges: Array[Label] = []
 var _labels: Array[Label] = []
 var _actions: Array[Button] = []
@@ -20,10 +20,10 @@ var _actions: Array[Button] = []
 func _ready() -> void:
 	visible = false
 	content_margin = Vector4(14, 10, 14, 10)
-	var body := VBoxContainer.new()
+	var body := UIControlParts.v_box_container()
 	body.add_theme_constant_override("separation", 6)
 	add_child(body)
-	var header := HBoxContainer.new()
+	var header := UIControlParts.h_box_container()
 	header.add_theme_constant_override("separation", 8)
 	body.add_child(header)
 	edge = "cinnabar"
@@ -40,10 +40,10 @@ func _ready() -> void:
 	_back.pressed.connect(func(): _show_page(_page - 1))
 	_next.pressed.connect(func(): _show_page(_page + 1))
 	for i in PAGE:
-		var row := HBoxContainer.new()
+		var row := UIControlParts.h_box_container()
 		row.add_theme_constant_override("separation", 8)
 		body.add_child(row)
-		var badge := Label.new()
+		var badge := UIControlParts.label()
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		badge.custom_minimum_size = Vector2(44, 22)
@@ -51,13 +51,13 @@ func _ready() -> void:
 		badge.add_theme_font_size_override("font_size", 11)
 		row.add_child(badge)
 		_badges.append(badge)
-		var label := Label.new()
+		var label := UIControlParts.label()
 		label.size_flags_horizontal = SIZE_EXPAND_FILL
 		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_child(label)
 		_labels.append(label)
-		var action := Button.new()
+		var action := UIControlParts.button()
 		MilitaryPaperStyle.ink_link(action)
 		action.pressed.connect(_inspect.bind(i))
 		row.add_child(action)

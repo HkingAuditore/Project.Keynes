@@ -15,35 +15,35 @@ var _batch := preload("res://scripts/ui/components/military/military_batch_selec
 var _rail := MilitaryFramePanel.new()
 var _roster := RosterList.new()
 var _new_corps: Button
-var _heading := Label.new()
-var _form_heading := Label.new()
-var _identity := HBoxContainer.new()
-var _list := ItemList.new()
-var _sheets := VBoxContainer.new()
-var _form_spacer := Control.new()
+var _heading := UIControlParts.label()
+var _form_heading := UIControlParts.label()
+var _identity := UIControlParts.h_box_container()
+var _list := UIControlParts.item_list()
+var _sheets := UIControlParts.v_box_container()
+var _form_spacer := UIControlParts.control()
 var _form_open := true
 var _summary_card: Control
 var _form_card: MilitaryFramePanel
 var _back: Button
 var _adjust: Button
-var _column := VBoxContainer.new()
-var _selector := OptionButton.new()
-var _title := LineEdit.new()
-var _priority := OptionButton.new()
+var _column := UIControlParts.v_box_container()
+var _selector := UIControlParts.option_button()
+var _title := UIControlParts.line_edit()
+var _priority := UIControlParts.option_button()
 const FrontCommand := preload("res://scripts/ui/components/military/military_front_command.gd")
 const FILL := {"full": "已满编", "empty": "尚未设置定额", "settling": "兵员交接待确认",
 	"returning": "正在缩编返驻", "short": "缺员待补", "unplanned": "待确认会合路线"}
-var _details := Label.new()
+var _details := UIControlParts.label()
 var _readiness := StrengthChart.new()
 var _composition := DossierStackedBar.new()
-var _accounts := Label.new()
+var _accounts := UIControlParts.label()
 var _history := HistoryChart.new()
 var _show_history: Button
 var _field: Button
 var _zones := {}
 var _unit_names := {}
-var _feedback := Label.new()
-var _grid := GridContainer.new()
+var _feedback := UIControlParts.label()
+var _grid := UIControlParts.grid_container()
 var _counts := {}
 var _fields := {}
 var _total := HeadcountBar.new()
@@ -51,9 +51,9 @@ var _weights := {}
 var _previews := {}
 var _meters := {}
 var _copy_button: Button
-var _options := HFlowContainer.new()
+var _options := UIControlParts.h_flow_container()
 var _more: Button
-var _hint := Label.new()
+var _hint := UIControlParts.label()
 var _gate_hint := ""
 var _editing := false
 var _dirty := false
@@ -102,14 +102,14 @@ func _build_rail() -> void:
 	_rail.content_margin = Vector4(12, 10, 12, 10)
 	_rail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	add_child(_rail)
-	var sidebar := VBoxContainer.new()
+	var sidebar := UIControlParts.v_box_container()
 	sidebar.custom_minimum_size.x = 232
 	sidebar.add_theme_constant_override("separation", 8)
 	_rail.add_child(sidebar)
-	var head := HBoxContainer.new()
+	var head := UIControlParts.h_box_container()
 	head.add_theme_constant_override("separation", 6)
 	sidebar.add_child(head)
-	var caption_list := Label.new()
+	var caption_list := UIControlParts.label()
 	caption_list.text = "军团名册"
 	caption_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	MilitaryPaperStyle.title(caption_list, 17)
@@ -134,7 +134,7 @@ func _build_summary() -> void:
 	_identity.add_theme_constant_override("separation", 10)
 	roster.add_child(_identity)
 	_identity.add_child(MilitaryPaperStyle.sticker("military.banner", 42))
-	var title_box := VBoxContainer.new()
+	var title_box := UIControlParts.v_box_container()
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_box.add_theme_constant_override("separation", 2)
 	_identity.add_child(title_box)
@@ -145,7 +145,7 @@ func _build_summary() -> void:
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_details.theme_type_variation = &"PKDossierCaption"
 	title_box.add_child(_details)
-	var head_actions := HFlowContainer.new()
+	var head_actions := UIControlParts.h_flow_container()
 	head_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head_actions.add_theme_constant_override("separation", 8)
@@ -163,7 +163,7 @@ func _build_summary() -> void:
 	_accounts.theme_type_variation = &"PKDossierCaption"
 	_accounts.tooltip_text = "近 30 日实付军饷为本军团历史开销，满编日成本按当前定额估算。"
 	roster.add_child(_accounts)
-	var drawer_bar := HFlowContainer.new()
+	var drawer_bar := UIControlParts.h_flow_container()
 	drawer_bar.add_theme_constant_override("h_separation", 14)
 	roster.add_child(drawer_bar)
 	_show_history = _button(drawer_bar, "军团纪要", _refresh_drawers)
@@ -180,7 +180,7 @@ func _build_editor() -> void:
 	_form_card.edge = "cinnabar"
 	_form_card.size_flags_stretch_ratio = 1.65
 	editor.add_theme_constant_override("separation", 5)
-	var form_head := HBoxContainer.new()
+	var form_head := UIControlParts.h_box_container()
 	form_head.add_theme_constant_override("separation", 8)
 	editor.add_child(form_head)
 	form_head.add_child(MilitaryPaperStyle.sticker("military.plan.share", 28))
@@ -191,7 +191,7 @@ func _build_editor() -> void:
 	_back = _button(form_head, "返回概况", _close_form)
 	_back.visible = false
 	MilitaryPaperStyle.ink_link(_back)
-	var header := HFlowContainer.new()
+	var header := UIControlParts.h_flow_container()
 	header.add_theme_constant_override("h_separation", 8)
 	editor.add_child(header)
 	_title.placeholder_text = "军团名称"
@@ -208,7 +208,7 @@ func _build_editor() -> void:
 	_priority.select(1)
 	_priority.item_selected.connect(func(_idx): _mark_dirty())
 	header.add_child(_priority)
-	var sizing := VBoxContainer.new()
+	var sizing := UIControlParts.v_box_container()
 	sizing.add_theme_constant_override("separation", 4)
 	editor.add_child(sizing)
 	_total.value_changed.connect(func(_value):
@@ -223,7 +223,7 @@ func _build_editor() -> void:
 	_grid.add_theme_constant_override("h_separation", 10)
 	_grid.add_theme_constant_override("v_separation", 2)
 	editor.add_child(_grid)
-	var actions := HFlowContainer.new()
+	var actions := UIControlParts.h_flow_container()
 	actions.add_theme_constant_override("h_separation", 10)
 	editor.add_child(actions)
 	_save = _button(actions, "创建军团", _commit)
@@ -295,14 +295,14 @@ func _card() -> VBoxContainer:
 	_sheets.add_child(card)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var body := VBoxContainer.new()
+	var body := UIControlParts.v_box_container()
 	body.add_theme_constant_override("separation", 10)
 	card.add_child(body)
 	return body
 
 
 func _button(parent: Control, text: String, action: Callable) -> Button:
-	var button := Button.new()
+	var button := UIControlParts.button()
 	button.text = text
 	button.custom_minimum_size.y = 32
 	button.pressed.connect(action)
@@ -359,12 +359,12 @@ func refresh(vm) -> void:
 		_restricted.clear()
 		for unit in units:
 			var unit_id := int(unit[0])
-			var line := HBoxContainer.new()
+			var line := UIControlParts.h_box_container()
 			line.custom_minimum_size.x = 130
 			_grid.add_child(line)
 			var key := String(vm.unit_icon(unit_id)) if vm.has_method("unit_icon") else "military.unit.line"
 			line.add_child(MilitaryPaperStyle.sticker(key, 28))
-			var label := Label.new()
+			var label := UIControlParts.label()
 			label.text = unit[1]
 			label.custom_minimum_size.x = 76
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -375,13 +375,13 @@ func refresh(vm) -> void:
 			_grid.add_child(meter)
 			meter.value_changed.connect(_move_share.bind(unit_id))
 			_meters[unit_id] = meter
-			var column := VBoxContainer.new()
+			var column := UIControlParts.v_box_container()
 			column.custom_minimum_size.x = 136
 			column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_grid.add_child(column)
 			_counts[unit_id] = 0
 			if unit[2]:
-				var preview := Label.new()
+				var preview := UIControlParts.label()
 				preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				preview.theme_type_variation = &"PKDossierCaption"
 				column.add_child(preview)
@@ -389,7 +389,7 @@ func refresh(vm) -> void:
 				_weights[unit_id] = 0
 			else:
 				label.text += " · 不可补充"
-				var heads := SpinBox.new()
+				var heads := UIControlParts.spin_box()
 				heads.min_value = 0
 				heads.max_value = 0
 				heads.custom_minimum_size.x = 136

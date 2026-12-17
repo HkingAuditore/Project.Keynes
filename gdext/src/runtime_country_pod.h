@@ -16,7 +16,10 @@ struct RuntimeCountryPodMilestoneActivation {
     int32_t technology = -1;
 };
 
-struct RejectedAdminDistrictCommand {
+// Only the Host can confirm an empty cell from the committed population view.
+inline constexpr uint32_t COUNTRY_DEPOPULATION_PRODUCER_ID = 0x44504f50u; // DPOP
+
+struct RejectedCountryCommand {
     RuntimeCountryCommand command{};
     std::string reason;
 };
@@ -26,8 +29,8 @@ struct RuntimeCountryPodPlan {
     RuntimeCountryPodSnapshot next_state{};
     std::vector<RuntimeCountryCommand> commands;
     std::map<uint64_t, int64_t> transferred; // plan-local until command commit
-    std::vector<RuntimeCountryCommand> rejected_cell_taxes, rejected_territory_transfers;
-    std::vector<RejectedAdminDistrictCommand> rejected_admin_districts;
+    std::vector<RuntimeCountryCommand> rejected_cell_taxes;
+    std::vector<RejectedCountryCommand> rejected_territory_transfers, rejected_admin_districts;
     std::vector<RuntimeCommandReceipt> receipts;
     std::vector<RuntimeDomainIntent> intents;
     // Country-owned Economy transactions are published as a separate typed

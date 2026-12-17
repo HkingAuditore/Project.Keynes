@@ -635,6 +635,15 @@ int64_t NativeEconomyRuntime::memory_bytes() const {
     cap(_labor_signals_rebuild_scratch.job_days);
     cap(_labor_signals_rebuild_scratch.pay_ratio_q16);
     cap(_market_cell_offsets); cap(_market_cells);
+    cap(_market_district_ids); cap(_market_anchor_cells); cap(_epoch_cell_district_id);
+    cap(_market_owner_snapshot); cap(_market_capital_snapshot); cap(_market_country_handles);
+    cap(_market_merchant_offsets); cap(_market_merchant_slots); cap(_food_buffer_by_cell);
+    cap(_district_index); cap(_district_centers); cap(_district_offsets); cap(_district_cells);
+    cap(_district_reserved); cap(_district_families);
+    // Account for map payload, excluding allocator and implementation-specific node overhead.
+    for (const auto &families : _district_families)
+        bytes += static_cast<int64_t>(families.size() * sizeof(std::pair<const uint64_t, int32_t>));
+    bytes += static_cast<int64_t>(_shared_investment_flows.size() * sizeof(std::pair<const int64_t, SharedInvestmentFlow>));
     cap(_signatures); cap(_plans); cap(_survival_required_need_indices);
     cap(_preview_need_basis_source);
     cap(_family_behavior_source_rows);
@@ -781,11 +790,4 @@ Dictionary NativeEconomyRuntime::household_slice_breakdown_work() const {
     return out;
 }
 
-// ---------------------------------------------------------------------------
-// Sparse-workset probe (diagnostic only).
-//
-// The headless CSV reads the compact slice report, while the full `report()`
-// is what the graphical player consults. Both call this writer so the same
-// counter names exist on both paths; nothing here feeds a settlement decision.
-// ---------------------------------------------------------------------------
 } // namespace pk

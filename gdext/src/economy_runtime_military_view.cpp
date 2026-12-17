@@ -121,6 +121,13 @@ void NativeEconomyRuntime::military_read_cell_view(
     // merchant cohort is currently resident (the merchant may be a lane on the
     // market rather than a cell cohort).
     const MarketStore &market = market_store();
+    out.pickup_market_anchor.clear();
+    if (national_market()) {
+        out.pickup_market_anchor.assign(want, -1);
+        for (size_t c = 0; c < want && c < market.cell_to_market.size(); ++c)
+            if (out.has_merchant[c]) out.pickup_market_anchor[c] = market_anchor_cell(market.cell_to_market[c]);
+        return;
+    }
     for (size_t cell = 0; cell < _merchant_primary_slot.size() && cell < want; ++cell) {
         if (_merchant_primary_slot[cell] >= 0) out.has_merchant[cell] = 1;
     }

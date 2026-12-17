@@ -310,7 +310,10 @@ bool NativeEconomyRuntime::investment_evaluate_cell_types(
             }
             continue;
         }
+        // A service post sells access to the market retail pool. It has no
+        // output edge and can never be discovered by a goods-only traversal.
         const bool sparse_selected = !sparse_mask_ready ||
+            is_merchant_service_post(_building_types[type_id]) ||
             (type_id >= 0 && type_id < static_cast<int32_t>(
                 _investment_type_stamp.size()) &&
              _investment_type_stamp[type_id] == investment_review_stamp);

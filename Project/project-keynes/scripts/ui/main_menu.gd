@@ -352,6 +352,10 @@ func _add_save_slot(slot: Dictionary, save_service) -> void:
 		title_label.text = "%s · %s" % [cname, WorldClock.date_text_for_day(day_num)]
 		saved_at_label.text = saved_at
 		description.text = "%s × %s" % [w_str, h_str]
+		if bool(slot.get("incompatible", false)):
+			description.text = "存档不兼容 · 无法载入"
+		elif int(slot.get("difficulty", -1)) >= 0:
+			description.text += " · " + WorldDifficulty.label_of(int(slot.difficulty))
 		if save_service != null and save_service.has_method("load_preview"):
 			var result: Dictionary = save_service.call("load_preview", slot_id)
 			if bool(result.get("ok", false)):

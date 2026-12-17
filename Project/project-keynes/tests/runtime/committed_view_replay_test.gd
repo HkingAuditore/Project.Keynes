@@ -144,6 +144,9 @@ func _run() -> void:
 		var day := int(command.day)
 		if mode == "resume" and day <= save_day: continue
 		if annual or scenario == "calendar":
+			# A date may already be queued behind the report. Seal decisions
+			# before confirming it can release the next commit.
+			await _answer_family_offers(economy, day)
 			await _confirm_ready_report(host, clock, day)
 		if scenario == "military" and day == 1:
 			# Every barracks needs a military technology; the scenario grants

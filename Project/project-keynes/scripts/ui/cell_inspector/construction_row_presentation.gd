@@ -45,7 +45,19 @@ static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
 			_construction_preview_rows(host, placement, job_spec, unlocked_goods),
 			placement, market_signals, pop_summary)
 		var out_signal := ConstructionContext.primary_output_market_signal(placement, market_signals)
-		rows.append({
+		var fold: Dictionary = entry.get("fold", {})
+		var fold_action: Dictionary = entry.get("fold_action", {})
+		var is_fold_group := not fold_action.is_empty() and not bool(fold_action.get("single_variant", false))
+		var row_existing := int(item.get("existing_count", existing_counts.get(type_id, 0)))
+		var row_pending := int(item.get("pending_count", pending_counts.get(type_id, 0)))
+		var row_ordered := int(item.get("ordered_count", 0))
+		var group_summary := {}
+		if is_fold_group:
+			group_summary = _fold_group_summary(fold, items, existing_counts, pending_counts)
+			row_existing = int(group_summary.get("existing_count", row_existing))
+			row_pending = int(group_summary.get("pending_count", row_pending))
+			row_ordered = int(group_summary.get("ordered_count", row_ordered))
+		var row_dict := {
 			"row_key": entry.get("row_key", ""),
 			"building_id": building_id,
 			"type_id": type_id,
@@ -64,21 +76,84 @@ static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
 			"market_used": int(entry.get("market_used", 0)),
 			"material_status": material_status,
 			"preview": preview,
-			"existing_count": int(item.get("existing_count", existing_counts.get(type_id, 0))),
-			"pending_count": int(item.get("pending_count", pending_counts.get(type_id, 0))),
-			"ordered_count": int(item.get("ordered_count", 0)),
+			"existing_count": row_existing,
+			"pending_count": row_pending,
+			"ordered_count": row_ordered,
 			"output_market_hint": String(out_signal.get("text", "")),
 			"output_market_tone": String(out_signal.get("tone", "")),
 			"material_free": eligible and item.has("materials") and materials.is_empty(),
-			"fold": entry.get("fold", {}),
-			"fold_action": entry.get("fold_action", {}),
+			"fold": fold,
+			"fold_action": fold_action,
+			"fold_member": entry.get("fold_member", {}),
 			"cash_blocked": String(entry.get("reason_code", ""))
 				== "construction_treasury_cash_insufficient",
 			"tooltip": h._construction_tooltip(entry, item, materials, local_stock,
 				placement, job_spec, unlocked_goods, int(entry.get("days", 0)),
 				maturity, reason_text),
-		})
+		}
+		if is_fold_group:
+			row_dict["fold_member_ids"] = group_summary.get("member_ids", PackedStringArray())
+			row_dict["fold_member_names"] = group_summary.get("member_names", PackedStringArray())
+			var eligible_count := int(fold.get("eligible_count", 0))
+			var variant_count := int(fold.get("variant_count", 0))
+			row_dict["status_text"] = "%d/%d 项可建" % [eligible_count, variant_count] if variant_count > 0 else "折叠分组"
+			row_dict["status_tone"] = "good" if eligible_count > 0 else "muted"
+			row_dict["role_label"] = _fold_group_role_label(fold, group_summary)
+		rows.append(row_dict)
 	return rows
+
+
+static func _fold_group_summary(fold: Dictionary, items: Array,
+		existing_counts: Dictionary, pending_counts: Dictionary) -> Dictionary:
+	var variants: Array = []
+	if String(fold.get("kind", "")) == "rank_card":
+		for crop_entry in fold.get("crops", []):
+			for variant in ((crop_entry as Dictionary).get("variants", []) as Array):
+				variants.append(variant)
+	else:
+		variants = fold.get("variants", [])
+	var existing_sum := 0
+	var pending_sum := 0
+	var ordered_sum := 0
+	var member_ids := PackedStringArray()
+	var member_names := PackedStringArray()
+	for raw in variants:
+		var variant: Dictionary = raw
+		var tid := int(variant.get("type_id", -1))
+		var idx := int(variant.get("index", -1))
+		var item: Dictionary = items[idx] if idx >= 0 and idx < items.size() else {}
+		existing_sum += int(item.get("existing_count", existing_counts.get(tid, 0)))
+		pending_sum += int(item.get("pending_count", pending_counts.get(tid, 0)))
+		ordered_sum += int(item.get("ordered_count", 0))
+		var bid := String(variant.get("building_id", ""))
+		if not bid.is_empty():
+			member_ids.append(bid)
+		var vname := String(variant.get("name", ""))
+		if not vname.is_empty():
+			member_names.append(vname)
+	return {
+		"existing_count": existing_sum,
+		"pending_count": pending_sum,
+		"ordered_count": ordered_sum,
+		"member_ids": member_ids,
+		"member_names": member_names,
+	}
+
+
+static func _fold_group_role_label(fold: Dictionary, summary: Dictionary) -> String:
+	var kind := String(fold.get("kind", ""))
+	if kind == "rank_card":
+		var crops: PackedStringArray = fold.get("crop_labels", PackedStringArray())
+		if not crops.is_empty():
+			return "含 %s（共 %d 座）" % [" / ".join(crops), int(fold.get("variant_count", 0))]
+	var names: PackedStringArray = summary.get("member_names", PackedStringArray())
+	if not names.is_empty():
+		var shown := PackedStringArray()
+		for i in mini(3, names.size()):
+			shown.append(names[i])
+		var suffix := " 等 %d 项" % names.size() if names.size() > shown.size() else ""
+		return "含 %s%s" % [" / ".join(shown), suffix]
+	return ""
 
 
 

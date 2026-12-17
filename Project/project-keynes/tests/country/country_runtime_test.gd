@@ -149,6 +149,7 @@ func _run() -> void:
 	_expect("new country inherits source technology",
 		(ext.get_country_snapshot(beta.country_handle).technology_ids as PackedStringArray).has("tech.hunting"))
 
+	var protected_treasury: Dictionary = ext.get_country_treasury_snapshot(alpha.country_handle)
 	var last_land := _commands([{
 		"opcode": 3, "day": 1, "sequence": 1, "handle": 0,
 		"cell": 0, "aux": -1, "stable_id": "", "name": "",
@@ -157,6 +158,11 @@ func _run() -> void:
 	var rejected: Dictionary = ext.run_country_slice({"day_index": 1})
 	_expect("last territory is protected", not bool(rejected.get("ok", true)) and
 		String(rejected.get("fatal_reason", "")) == "country_last_territory_protected")
+	var after_reject: Dictionary = ext.get_country_treasury_snapshot(alpha.country_handle)
+	_expect("last land rejection preserves sovereign identity and treasury",
+		ext.get_country_cell_summary(0).country_handle == alpha.country_handle
+		and after_reject.get("quantities", []) == protected_treasury.quantities
+		and after_reject.get("cash", -1) == protected_treasury.get("cash", -2))
 
 	var rename_and_tech := _commands([
 		{"opcode": 2, "day": 2, "sequence": 1, "handle": beta.country_handle,

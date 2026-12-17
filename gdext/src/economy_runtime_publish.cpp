@@ -486,6 +486,10 @@ bool NativeEconomyRuntime::publish_epoch_slice(
         _verified_epoch_audit.money_expected = money_expected;
         _verified_epoch_audit.goods_actual = _closing_totals.goods_stock;
         _verified_epoch_audit.goods_expected = goods_expected;
+        _verified_epoch_audit.stock_delta = _explicit_stock_delta;
+        _verified_epoch_audit.population_delta = _external_population_delta;
+        _verified_epoch_audit.money_mint = _explicit_money_mint;
+        _verified_epoch_audit.money_burn = _explicit_money_burn;
         _verified_epoch_audit.full_verification = !_closing_audit_incremental_this_epoch;
         _last_closing_audit_was_incremental =
             _closing_audit_incremental_this_epoch;

@@ -196,7 +196,10 @@ func _run() -> void:
 	var cash_before: Dictionary = _country.treasury_snapshot(_ours)
 	var before := _construction_count(build_type)
 	var slots := _schedules()
-	var cashless := _issue(&"military.state.build", {"cell": _capital, "building": barracks})
+	# Two days of actual tax receipts can already pay for a single unit.
+	# Exercise the same full batch before and after restoring the treasury.
+	var batch_size := 10
+	var cashless := _issue(&"military.state.build", {"cell": _capital, "building": barracks, "count": batch_size})
 	await _advance(int(cashless.get("effective_day", _day() + 1)))
 	var failure := _rejected(cashless, "construction_treasury_cash_insufficient")
 	_expect("cash rejection leaves all construction legs untouched",
@@ -209,7 +212,6 @@ func _run() -> void:
 		_transfer_cash(_theirs, _ours, _day() + 1, 520))
 	await _advance(_day() + 1)
 	var requests: Array[Dictionary] = []
-	var batch_size := 10
 	requests.append(_issue(&"military.state.build", {"cell": _capital, "building": barracks, "count": batch_size}))
 	var paused_day := _day()
 	var quote: Dictionary = {}

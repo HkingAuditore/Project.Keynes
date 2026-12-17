@@ -54,6 +54,34 @@ Dictionary NativeEconomyRuntime::configure(const Dictionary &catalog, const Dict
         return out;
     }
     rebuild_building_upgrade_requirements();
+    _local_factors = {};
+    if (_modifier_runtime != nullptr) {
+        auto &local = _local_factors;
+        const auto resolve = [&](const std::string &key) {
+            const int32_t stat = modifier_api::stat_id_for_key(*_modifier_runtime,
+                "economy.city." + key);
+            local.stats.push_back(stat);
+            return stat;
+        };
+        local.trade = resolve("trade_output_factor");
+        local.input = resolve("production_input_factor");
+        local.satisfaction = resolve("satisfaction_bp");
+        for (const auto &id : _good_ids) {
+            local.inputs.push_back(resolve("good." + id + ".input_factor"));
+            local.trade_goods.push_back(resolve("good." + id + ".trade_factor"));
+            local.household_use.push_back(resolve("good." + id + ".household_use_factor"));
+        }
+        for (const auto &id : _resource_ids)
+            local.resource_use.push_back(resolve("resource." + id + ".use_factor"));
+        for (const auto &id : _profession_ids)
+            local.professions.push_back(resolve("profession." + id + ".satisfaction_bp"));
+        if (std::find(local.stats.begin(), local.stats.end(), -1) != local.stats.end()) {
+            reset("modifier_local_economy_stat_missing");
+            out["ok"] = false;
+            out["reason"] = "modifier_local_economy_stat_missing";
+            return out;
+        }
+    }
     const auto resolve_tax_stats = [&](const char *kind,
                                        const std::vector<std::string> &item_ids,
                                        std::vector<int32_t> &out_ids) {

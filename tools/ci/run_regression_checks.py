@@ -23,6 +23,16 @@ TESTS = (
     "tests/ui/era_advancement_panel_test.gd",
     "tests/ui/annual_report_ui_test.gd",
     "tests/technology/era_advancement_service_test.gd",
+    "tests/technology/technology_national_market_test.gd",
+    "tests/ui/district_family_market_ui_test.gd",
+    "tests/economy/economy_shared_market_test.gd",
+    "tests/economy/national_market_stress_test.gd",
+    "tests/economy/national_market_district_tax_test.gd",
+    "tests/economy/economy_birth_runtime_test.gd",
+    "tests/technology/technology_procurement_runtime_test.gd",
+    "tests/technology/technology_development_delivery_test.gd",
+    "tests/family/family_cap_and_full_migration_test.gd",
+    "tests/game/new_game_config_test.gd",
     "tests/ideology/ideology_draw_flow_test.gd",
     "tests/game/player_controller_contract_test.gd",
     "tests/game/player_command_authority_test.gd",
@@ -52,6 +62,7 @@ TESTS = (
     "tests/game/menu_world_dependencies_test.gd",
     "tests/ui/menu_preview_visibility_test.gd",
     "tests/game/game_save_session_test.gd",
+    "tests/ui/pause_menu_save_load_test.gd",
     "tests/game/runtime_module_registry_test.gd",
     "tests/game/world_session_test.gd",
     "tests/game/world_runtime_host_values_test.gd",
@@ -100,6 +111,7 @@ TESTS = (
     "tests/runtime/military_ai_muster_test.gd",
     "tests/military/military_campaign_summary_test.gd",
     "tests/economy/military_deferred_cash_conservation_test.gd",
+    "tests/runtime/military_procurement_demand_test.gd",
     "tests/military/army_personnel_lane_admission_test.gd",
     "tests/military/military_map_pick_test.gd",
     "tests/military/military_marker_layout_test.gd",
@@ -279,7 +291,7 @@ FAMILY_SCENARIOS = {
     "family_claim_and_relocation_test": "family claim and relocation: 0 failures",
     "family_market_recovery_test": "family market recovery: 0 failures",
     "family_modifier_calibration_test": "[family_calibration] effects=26 checked=150 failed=0",
-    "family_full_pool_test": "family full pool: 44 checks, 0 failures",
+    "family_full_pool_test": "family full pool: 45 checks, 0 failures",
 }
 
 
@@ -293,7 +305,7 @@ FAMILY_RUNTIME_SUMMARIES = {
 PLANNING_SUMMARIES = {
     "family_registry_ui_test": "family registry: 0 failures",
     "family_branch_base_rules_test": "family branch base rules: 26 checks, 0 failures",
-    "family_build_presentation_test": "family copy: 345 tier statements, 0 failures",
+    "family_build_presentation_test": "family copy: 1075 tier statements, 0 failures",
     "player_ui_view_model_test": "[player-ui-view-model] PASS",
     "cell_hover_card_test": "[cell-hover-card] PASS",
     "cell_hover_view_model_test": "[cell-hover-view-model] PASS",
@@ -462,6 +474,12 @@ def main() -> int:
     if args.military_fiscal_probe:
         passed = tool("military_fiscal", "check_military_continuation.py",
                       "--military-fiscal-probe", str(args.military_fiscal_probe.resolve())) and passed
+    if args.full and not args.tests:
+        # Check production cadence and AI output factors across four cold starts.
+        with tempfile.TemporaryDirectory(prefix="keynes-postwar-saves-") as saves:
+            passed = run_check(args.godot, "military_postwar_replay_test",
+                               ["--script", "res://tests/runtime/military_postwar_replay_test.gd"], logs,
+                               {"PK_GOLDEN_DOMAINS": "1", "PK_SAVE_DIR": saves}) and passed
     if args.roundtrip:
         with tempfile.TemporaryDirectory(prefix="keynes-regression-saves-") as saves:
             passed = run_check(args.godot, "game_save_roundtrip", [], logs,

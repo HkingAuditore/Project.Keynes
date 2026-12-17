@@ -5,7 +5,7 @@
                 break;
             }
             if (command.cell < 0 || command.cell >= _cell_count ||
-                _is_water[static_cast<size_t>(command.cell)] != 0 ||
+                cell_water_or_unknown(command.cell) ||
                 owner_of(command.cell) != slot) {
                 error = "country_admin_district_center_invalid";
                 break;
@@ -76,7 +76,7 @@
                 break;
             }
             if (command.cell < 0 || command.cell >= _cell_count ||
-                _is_water[static_cast<size_t>(command.cell)] != 0 ||
+                cell_water_or_unknown(command.cell) ||
                 owner_of(command.cell) != slot) {
                 error = "country_admin_district_center_invalid";
                 break;
@@ -122,7 +122,7 @@
                 break;
             }
             if (command.cell < 0 || command.cell >= _cell_count ||
-                _is_water[static_cast<size_t>(command.cell)] != 0 ||
+                cell_water_or_unknown(command.cell) ||
                 owner_of(command.cell) != slot ||
                 slot >= static_cast<int32_t>(batch.countries.capital_cell.size())) {
                 error = "country_capital_target_invalid";

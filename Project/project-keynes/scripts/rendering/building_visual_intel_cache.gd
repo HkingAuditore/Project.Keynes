@@ -21,6 +21,8 @@ var _cell_to_row := PackedInt32Array()
 var _rows: Array[Dictionary] = []
 var _free_rows := PackedInt32Array()
 var _row_generation := PackedInt32Array()
+# Empty land can carry a road without a building row. Rebuilt from visible snapshots.
+var _market_anchors := PackedInt32Array()
 var _core_buckets := PackedByteArray()
 var _revision: int = 0
 
@@ -33,6 +35,8 @@ func configure(cell_count: int) -> void:
 	_free_rows.clear()
 	_row_generation.resize(maxi(0, cell_count))
 	_row_generation.fill(0)
+	_market_anchors.resize(_cell_to_row.size())
+	_market_anchors.fill(-1)
 	_core_buckets.resize(maxi(0, cell_count))
 	_core_buckets.fill(0)
 	_revision = 0
@@ -49,6 +53,10 @@ func revision() -> int:
 func has_cell(cell_idx: int) -> bool:
 	return cell_idx >= 0 and cell_idx < _cell_to_row.size() \
 		and _cell_to_row[cell_idx] >= 0
+
+
+func market_anchor_for_cell(cell: int) -> int:
+	return _market_anchors[cell] if cell >= 0 and cell < _market_anchors.size() else -1
 
 
 func row_for_cell(cell_idx: int) -> Dictionary:
@@ -101,6 +109,9 @@ func apply_snapshot(snapshot: Dictionary) -> Dictionary:
 	var cells := PackedInt32Array(snapshot.get("cell_indices", PackedInt32Array()))
 	var countries := PackedInt32Array(snapshot.get("country_slots", PackedInt32Array()))
 	var eras := PackedInt32Array(snapshot.get("era_indices", PackedInt32Array()))
+	var anchors := PackedInt32Array(snapshot.get("market_anchor_cells", PackedInt32Array()))
+	if snapshot.has("market_anchor_cells") and anchors.size() != cells.size():
+		return {"ok": false, "reason": "market_anchor_shape_invalid"}
 	var offsets := PackedInt32Array(snapshot.get("type_offsets", PackedInt32Array()))
 	var types := PackedInt32Array(snapshot.get("type_indices", PackedInt32Array()))
 	var counts := PackedInt64Array(snapshot.get("counts", PackedInt64Array()))
@@ -122,6 +133,8 @@ func apply_snapshot(snapshot: Dictionary) -> Dictionary:
 	var previous_cell := -1
 	for i in cells.size():
 		var cell := cells[i]
+		if not anchors.is_empty() and (anchors[i] < -1 or anchors[i] >= _cell_to_row.size()):
+			return {"ok": false, "reason": "market_anchor_invalid"}
 		if cell <= previous_cell or cell < 0 or cell >= _cell_to_row.size() \
 				or countries[i] < -1 or eras[i] < -1 or eras[i] > 10 \
 				or offsets[i] < 0 or offsets[i] > offsets[i + 1]:
@@ -145,6 +158,9 @@ func apply_snapshot(snapshot: Dictionary) -> Dictionary:
 			row_types.append(types[edge])
 			row_counts.append(counts[edge])
 		var old_signature := int(row_for_cell(cell).get("visual_signature", -1))
+		var anchor := -1 if anchors.is_empty() else anchors[i]
+		var market_changed := _market_anchors[cell] != anchor
+		_market_anchors[cell] = anchor
 		var values := PackedByteArray()
 		for column in social:
 			values.append(UNKNOWN if column.is_empty() else column[i])
@@ -156,7 +172,7 @@ func apply_snapshot(snapshot: Dictionary) -> Dictionary:
 		# still a settlement and keeps its housing.
 		if row_types.is_empty() and (tier == UNKNOWN or tier == 0):
 			_remove_cell(cell)
-			if old_signature != -1:
+			if old_signature != -1 or market_changed:
 				changed.append(cell)
 			continue
 		var signature := _signature(countries[i], eras[i], row_types, row_counts, values)
@@ -181,7 +197,7 @@ func apply_snapshot(snapshot: Dictionary) -> Dictionary:
 			"dominant_archetype": -1,
 		}
 		_store_row(cell, row)
-		if signature != old_signature:
+		if signature != old_signature or market_changed:
 			changed.append(cell)
 	return {"ok": true, "changed_cells": changed,
 		"building_generation": int(snapshot.get("building_generation", 0)),
@@ -267,6 +283,7 @@ func restore_pkfg(payload: Dictionary, type_count: int = -1) -> Dictionary:
 	_rows = staged._rows
 	_free_rows = staged._free_rows
 	_row_generation = staged._row_generation
+	_market_anchors = staged._market_anchors
 	_core_buckets = staged._core_buckets
 	_revision = staged._revision
 	resource_observations = staged.resource_observations

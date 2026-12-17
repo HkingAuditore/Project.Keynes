@@ -212,6 +212,36 @@ int64_t NativeEconomyRuntime::building_reset_capital_value(
     return saturating_add(construction, reserve, sat);
 }
 
+bool NativeEconomyRuntime::building_local_resources_present(
+        int32_t cell, int32_t type_id) const {
+    if (cell < 0 || cell >= _cell_count.get() || type_id < 0 ||
+        type_id >= static_cast<int32_t>(_building_types.size())) {
+        return false;
+    }
+    const BuildingType &type = _building_types[type_id];
+    const auto &stock = resource_stock_lanes();
+    const auto &remaining_lanes = resource_remaining_lanes();
+    const auto &lane_generation = resource_lane_generation_lanes();
+    for (int32_t edge = 0; edge < type.resource_count; ++edge) {
+        const ResourceAmount &item = _building_resources[
+            type.resource_begin + edge];
+        if ((item.mode != 0 && item.mode != 1) || item.quantity <= 0) continue;
+        if (item.resource_id < 0 || item.resource_id >=
+                static_cast<int32_t>(_resource_ids.size())) {
+            return false;
+        }
+        const size_t idx = static_cast<size_t>(item.resource_id) *
+            static_cast<size_t>(_cell_count.get()) + static_cast<size_t>(cell);
+        if (idx >= stock.size()) return false;
+        const bool initialized = idx < lane_generation.size() &&
+            lane_generation[idx] == _resource_current_generation;
+        const int64_t remaining = initialized && idx < remaining_lanes.size()
+            ? remaining_lanes[idx] : stock[idx];
+        if (remaining <= 0) return false;
+    }
+    return true;
+}
+
 bool NativeEconomyRuntime::family_free_building_resources_legal(
         int32_t cell, int32_t type_id, int64_t count) const {
     if (cell < 0 || cell >= _cell_count.get() || type_id < 0 ||
@@ -225,11 +255,8 @@ bool NativeEconomyRuntime::family_free_building_resources_legal(
          ++target_edge) {
         const ResourceAmount &target = _building_resources[
             reward_type.resource_begin + target_edge];
-        // Open access has no administrative harvest budget. The renewable
-        // budget helper returns zero in that mode, so skip this gate and let
-        // production availability follow the cell's stock/density path.
-        if (target.mode != 0 || target.quantity <= 0 ||
-                _resource_safe_harvest_q16.get() <= 0) continue;
+        if ((target.mode != 0 && target.mode != 1) || target.quantity <= 0)
+            continue;
         if (target.resource_id < 0 || target.resource_id >=
                 static_cast<int32_t>(_resource_ids.size())) {
             return false;
@@ -239,7 +266,7 @@ bool NativeEconomyRuntime::family_free_building_resources_legal(
         for (int32_t edge = 0; edge < reward_type.resource_count; ++edge) {
             const ResourceAmount &item = _building_resources[
                 reward_type.resource_begin + edge];
-            if (item.mode != 0 || item.quantity <= 0 ||
+            if (item.mode != target.mode || item.quantity <= 0 ||
                 item.resource_id != target.resource_id) continue;
             if (edge < target_edge) already_checked = true;
             requested_per_building = saturating_add(
@@ -257,7 +284,7 @@ bool NativeEconomyRuntime::family_free_building_resources_legal(
             for (int32_t edge = 0; edge < type.resource_count; ++edge) {
                 const ResourceAmount &item = _building_resources[
                     type.resource_begin + edge];
-                if (item.mode == 0 && item.quantity > 0 &&
+                if (item.mode == target.mode && item.quantity > 0 &&
                     item.resource_id == target.resource_id) {
                     per_building = saturating_add(
                         per_building, item.quantity, sat);
@@ -296,6 +323,18 @@ bool NativeEconomyRuntime::family_free_building_resources_legal(
                 add_commitment(pending.type_id, pending.count);
         }
 
+        const int64_t requested = saturating_mul(
+            count, requested_per_building, sat);
+        if (target.mode == 1 || _resource_safe_harvest_q16.get() <= 0) {
+            // Capacity edges claim standing habitat against reserve, and
+            // open-access extraction still requires positive local stock.
+            const int64_t available = available_resource_amount(target, cell);
+            if (available <= 0 || committed > available ||
+                requested > available - committed) {
+                return false;
+            }
+            continue;
+        }
         const size_t lane = static_cast<size_t>(target.resource_id) *
             static_cast<size_t>(_cell_count.get()) + static_cast<size_t>(cell);
         int64_t daily_budget = 0;
@@ -313,8 +352,6 @@ bool NativeEconomyRuntime::family_free_building_resources_legal(
             daily_budget = std::max<int64_t>(0, remaining) /
                 std::max<int64_t>(1, _resource_min_horizon_days.get());
         }
-        const int64_t requested = saturating_mul(
-            count, requested_per_building, sat);
         if (committed > daily_budget || requested > daily_budget - committed)
             return false;
     }

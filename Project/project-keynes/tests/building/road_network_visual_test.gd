@@ -119,6 +119,8 @@ func _init() -> void:
 		return
 
 	_test_sparse_skeleton()
+	_test_observed_era()
+	_test_market_roads()
 	_test_river_ford_suppression()
 	_test_lake_blocking()
 	_test_trade_flow_and_idle_cache()
@@ -126,7 +128,7 @@ func _init() -> void:
 	_test_isolated_and_stone_age_no_wilderness_roads()
 
 	if _failures.is_empty():
-		print("PASS: road_network_visual_test (6/6)")
+		print("PASS: road_network_visual_test (8/8)")
 		quit(0)
 	else:
 		push_error("FAILED road_network_visual_test: %d failures" % _failures.size())
@@ -145,6 +147,67 @@ func _populate_all(cache: Object, n: int, tier_val: int = 2, era_val: int = 4) -
 		tiers[i] = tier_val
 		eras[i] = era_val
 	cache.update_settlements(cells, tiers, eras)
+
+
+func _test_observed_era() -> void:
+	var intel := BuildingVisualIntelCache.new()
+	intel.configure(2)
+	var layer := RoadNetworkLayer.new()
+	layer._cache = ClassDB.instantiate(&"NativeRoadNetworkCache")
+	layer._configured = layer._cache.configure(_build_grid_config(2, 1)).ok
+	for era in [-1, 0, 4, 0]:
+		var result := intel.apply_snapshot({"cell_indices": [0, 1], "country_slots": [0, 0],
+			"era_indices": [era, 0], "type_offsets": [0, 0, 0], "settlement_tiers": [2, 2]})
+		_assert(result.ok, "valid settlement snapshot")
+		layer.update_intel(intel, result.changed_cells)
+		_assert(layer.diagnostics().edge_count == int(era > 0),
+			"roads must follow observed era changes without trade, era=%d" % era)
+	layer.free()
+
+
+func _test_market_roads() -> void:
+	var intel := BuildingVisualIntelCache.new()
+	intel.configure(5)
+	var layer := RoadNetworkLayer.new()
+	layer._cache = ClassDB.instantiate(&"NativeRoadNetworkCache")
+	var cfg := _build_grid_config(5, 1)
+	layer._configured = layer._cache.configure(cfg).ok
+	var snapshot := {"cell_indices": [0, 1, 2, 3, 4], "country_slots": [0, 0, 0, 0, 0],
+		"era_indices": [4, 4, 4, 4, 4], "type_offsets": [0, 0, 0, 0, 0, 0],
+		"settlement_tiers": [3, 0, 0, 2, 0], "market_anchor_cells": [3, 3, 3, 3, 3]}
+	layer.update_intel(intel, intel.apply_snapshot(snapshot).changed_cells)
+	_assert(layer.diagnostics().edge_count == 3, "market spans empty land and prunes unused branches")
+	_assert(intel.apply_snapshot(snapshot).changed_cells.is_empty(), "unchanged market stays idle")
+	for bad in [[3], [0, 1, 2, 3, 5], [0, 1, 2, 3, -2]]:
+		snapshot.market_anchor_cells = bad
+		_assert(not intel.apply_snapshot(snapshot).ok and intel.market_anchor_for_cell(0) == 3,
+			"reject invalid anchors before modifying intel")
+	var cells := PackedInt32Array([0, 1])
+	for bad in [[0], [0, 5], [0, -2]]:
+		_assert(not layer._cache.update_settlements(cells, PackedByteArray([0, 0]),
+			PackedByteArray([0, 0]), PackedInt32Array(bad)).ok, "native rejects bad anchors")
+	_assert(not layer._cache.rebuild_if_dirty().changed, "rejected batch must not dirty roads")
+	for gap in [-1, 2, 3]:
+		snapshot.market_anchor_cells = [3, 3, gap, 3, 3]
+		var change := intel.apply_snapshot(snapshot)
+		_assert(change.changed_cells == PackedInt32Array([2]), "only the vacant boundary changed")
+		layer.update_intel(intel, change.changed_cells)
+		_assert(layer.diagnostics().edge_count == (3 if gap == 3 else 0),
+			"no crossing unknown or foreign markets")
+	snapshot.market_anchor_cells = [0, 0, 3, 3, 3]
+	layer.update_intel(intel, intel.apply_snapshot(snapshot).changed_cells)
+	_assert(layer.diagnostics().edge_count == 0, "market split removes the former connection")
+	snapshot.market_anchor_cells = [3, 3, 3, 3, 3]
+	snapshot.era_indices = [0, 0, 0, 0, 0]
+	layer.update_intel(intel, intel.apply_snapshot(snapshot).changed_cells)
+	_assert(layer.diagnostics().edge_count == 0, "stone age market has no automatic roads")
+	cfg.water = PackedByteArray([0, 1, 0, 0, 0])
+	layer._cache.configure(cfg)
+	snapshot.era_indices = [4, 4, 4, 4, 4]
+	intel.apply_snapshot(snapshot)
+	layer.update_intel(intel, PackedInt32Array(snapshot.cell_indices))
+	_assert(layer.diagnostics().edge_count == 0, "market cannot bridge a lake")
+	layer.free()
 
 
 func _test_sparse_skeleton() -> void:

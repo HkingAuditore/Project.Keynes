@@ -51,6 +51,20 @@ const FOREIGN_PIN_COLOR := Color(0.46, 0.43, 0.39, 0.30)
 
 const DISTRICT_PALETTE := Palette.SWATCHES
 
+# Rectangles include the paper texture's margins and use world coordinates.
+# Keep the horizontal alignment with the district even when seats are adjacent.
+static func place_banner(candidate: Rect2, occupied: Array[Rect2]) -> Rect2:
+	for step in occupied.size() + 1:
+		var y := candidate.position.y
+		for previous in occupied:
+			if previous.intersects(candidate):
+				y = maxf(y, previous.end.y)
+		if y == candidate.position.y:
+			break
+		candidate.position.y = y
+	return candidate
+
+
 class _LabelCanvas extends Node2D:
 	var labels: Array[Dictionary] = []
 	var wrap_offsets: PackedFloat32Array = PackedFloat32Array([0.0])
@@ -97,6 +111,7 @@ class _LabelCanvas extends Node2D:
 		var vp := get_viewport()
 		var zoom := maxf(0.0001, vp.get_canvas_transform().get_scale().x) if vp != null else 1.0
 		var inv_zoom := 1.0 / zoom
+		var occupied: Array[Rect2] = []
 		for item in labels:
 			var base_pos: Vector2 = item.get("pos", Vector2.ZERO)
 			var text: String = String(item.get("text", ""))
@@ -113,8 +128,14 @@ class _LabelCanvas extends Node2D:
 				Vector2(-content_w * 0.5 - BANNER_EXPAND_X, -content_h * 0.5 - BANNER_EXPAND_Y),
 				Vector2(content_w + BANNER_EXPAND_X * 2.0, content_h + BANNER_EXPAND_Y * 2.0))
 			var ink := UITokens.DOSSIER_OXBLOOD if is_cap else UITokens.DOSSIER_INK
+			var padded := rect.grow(8.0)
 			for ox in wrap_offsets:
-				draw_set_transform(base_pos + Vector2(float(ox), 0.0), 0.0, Vector2.ONE * inv_zoom)
+				var anchor := base_pos + Vector2(float(ox), 0.0)
+				var bounds := Rect2(anchor + padded.position * inv_zoom, padded.size * inv_zoom)
+				var placed := DataOverlayDistrictBorders.place_banner(bounds, occupied)
+				occupied.append(placed)
+				var position_world := anchor + (placed.position - bounds.position)
+				draw_set_transform(position_world, 0.0, Vector2.ONE * inv_zoom)
 				draw_style_box(style, rect)
 				var dot_c := Vector2(rect.position.x + BANNER_EXPAND_X + BANNER_PAD_X + 3.0,
 					rect.position.y + rect.size.y * 0.5)

@@ -62,6 +62,36 @@ const FAMILIES := [
 		"consumer": "economy_runtime epoch freeze -> per-good city consumption",
 	},
 	{
+		"id": &"city_good_input_factor",
+		"pattern": "economy.city.good.%s.input_factor",
+		"dimensions": ["good"],
+		"consumer": "economy_runtime epoch freeze -> effective_production_input_quantity",
+	},
+	{
+		"id": &"city_good_trade_factor",
+		"pattern": "economy.city.good.%s.trade_factor",
+		"dimensions": ["good"],
+		"consumer": "economy_runtime epoch freeze -> trade planning at source portal",
+	},
+	{
+		"id": &"city_good_household_use_factor",
+		"pattern": "economy.city.good.%s.household_use_factor",
+		"dimensions": ["good"],
+		"consumer": "economy_runtime epoch freeze -> effective_household_good_quantity",
+	},
+	{
+		"id": &"city_resource_use_factor",
+		"pattern": "economy.city.resource.%s.use_factor",
+		"dimensions": ["resource"],
+		"consumer": "economy_runtime epoch freeze -> effective_resource_use_quantity",
+	},
+	{
+		"id": &"city_profession_satisfaction_bp",
+		"pattern": "economy.city.profession.%s.satisfaction_bp",
+		"dimensions": ["profession"],
+		"consumer": "economy_runtime epoch freeze -> satisfaction_bias_q16",
+	},
+	{
 		"id": &"city_good_output",
 		"pattern": "economy.city.good.%s.output_factor",
 		"dimensions": ["good"],

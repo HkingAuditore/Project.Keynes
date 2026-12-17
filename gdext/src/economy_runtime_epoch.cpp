@@ -480,6 +480,8 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
         _epoch_previous_producer_merchant_sold.assign(
             _market_signals.good_ids.size(), 0);
     _epoch_producer_discarded_current.assign(_market_signals.good_ids.size(), 0);
+    _staging_goods_flow.clear();
+    _staging_goods_flow.resize(_cell_count.get());
     _epoch_nonhousehold_withdrawals.assign(_market_signals.good_ids.size(), 0);
     _epoch_cost_anchor_price = _market_signals.cost_anchor_price;
     refresh_epoch_colonization_demand();

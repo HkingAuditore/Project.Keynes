@@ -7,7 +7,13 @@ func _init() -> void:
 	var ext := DCWorldExt.new()
 	ext.create_entities(1)
 	var facade := CountryFacade.new()
-	_expect(bool(facade.configure(ext, 1, 17, null, compiled).get("ok", false)), "configure Country")
+	var mods: Dictionary = preload("res://scripts/modifier/modifier_catalog.gd").load_default().compile_native_catalog()
+	_expect(bool(ext.configure_modifiers(mods, 1).get("ok", false)), "configure Modifier")
+	var configured := facade.configure(ext, 1, 17, null, compiled, null, mods)
+	_expect(bool(configured.get("ok", false)), "configure Country %s" % configured.get("reason", ""))
+	if _failures:
+		quit(1)
+		return
 	_expect(bool(facade.bootstrap(PackedByteArray([0]), {
 		"country_ids": PackedStringArray(["country.delivery"]),
 		"country_names": PackedStringArray(["交付测试"]),

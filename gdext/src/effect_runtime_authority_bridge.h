@@ -147,6 +147,7 @@
         uint64_t country_handle, int32_t technology_id, int64_t day_index,
         std::string &error);
     godot::Dictionary era_reward_offer_snapshot() const;
+    uint64_t era_reward_hash() const noexcept;
     bool era_reward_requires_choice() const noexcept {
         return _era_reward_offer.status == 1 || _era_reward_offer.status == 4;
     }

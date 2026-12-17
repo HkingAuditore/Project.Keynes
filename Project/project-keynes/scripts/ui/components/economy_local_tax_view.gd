@@ -52,7 +52,7 @@ func set_zones(zones: Array, needle: String = "") -> void:
 
 func _build_skeleton() -> void:
 	var btn_h := 44.0 if TouchUI.is_touch() else 36.0
-	var top_row := HFlowContainer.new()
+	var top_row := UIControlParts.h_flow_container()
 	top_row.add_theme_constant_override("h_separation", 8)
 	top_row.add_theme_constant_override("v_separation", 6)
 	add_child(top_row)
@@ -156,7 +156,7 @@ func _ensure_card_slot(idx: int) -> Dictionary:
 	var card := PanelContainer.new()
 	card.theme_type_variation = &"PKPaperCard"
 	_list_box.add_child(card)
-	var row := HFlowContainer.new()
+	var row := UIControlParts.h_flow_container()
 	row.add_theme_constant_override("h_separation", 8)
 	row.add_theme_constant_override("v_separation", 6)
 	card.add_child(row)

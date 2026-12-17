@@ -718,6 +718,8 @@ public:
     std::vector<int32_t> _md_cell_rows;     // row ids ascending by (cell, row)
     std::vector<int32_t> _md_row_cell;      // per market row
     std::vector<int32_t> _md_row_good;      // per row: market good slot
+    std::vector<size_t> _md_source;
+    size_t market_source(size_t row) const { return row < _md_source.size() ? _md_source[row] : row; }
     std::vector<int64_t> _md_row_sellable;  // per row: day quota left (GOODS_SCALE)
     std::vector<int64_t> _md_row_price;     // per row: retail price (MONEY_SCALE)
     std::vector<uint8_t> _md_cell_has_merchant;

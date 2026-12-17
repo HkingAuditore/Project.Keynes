@@ -55,7 +55,7 @@ func _run() -> void:
 	ui.set_player_controller(controller)
 	ui._map = world.map
 	ui._country_view_model = CountryViewModel.new()
-	var book := preload("res://scripts/ui/components/clan_guide_book.gd").new()
+	var book = preload("res://scenes/ui/clan_guide_book.tscn").instantiate()
 	book.attach(ui, controller, 0)
 	var guide = controller.clan_guide
 	for lesson in guide.Lessons.MAIN:
@@ -69,7 +69,7 @@ func _run() -> void:
 	for key in ["military", "politics", "diplomacy", "ideology"]:
 		ui.open_country_section(key)
 		_expect("locked route " + key, not panel.is_panel_open())
-	_expect("military hidden", not _military_tab(ui))
+	_expect("military hidden", not _military_action(ui))
 	for code in ["STARTED", "PREPARING", "RELOCATED", "RETURNED"]:
 		access.observe_receipt(12, {"country_handle": 12, "code": code, "ok": true})
 	access.observe_receipt(12, {"country_handle": 13, "code": "CLAIMED", "ok": true})
@@ -81,7 +81,7 @@ func _run() -> void:
 	await _read_new_event(ui, book, "diplomacy")
 	world.researched = true
 	access.refresh(controller)
-	_expect("both military entries", not bar.military.disabled and _military_tab(ui))
+	_expect("both military entries", not bar.military.disabled and _military_action(ui))
 	await _read_new_event(ui, book, "military")
 	_expect("mobile nav", not panel._mobile_nav_buttons.military.disabled and panel._nav_buttons.politics.disabled)
 	world.required = true
@@ -110,11 +110,11 @@ func _run() -> void:
 		ui._country_view_model._section_cache[section] = {"available": true, "country_name": "测试聚落"}
 		await book._locate()
 		book._acknowledge()
-	_expect("all late chapters acknowledged", guide.events().is_empty() and book.bookmark.visible)
+	_expect("all late chapters acknowledged", guide.events().is_empty() and guide.collapsed and not book.card.visible and not book.bookmark.visible)
 	book.bookmark.pressed.emit()
 	_expect("finished guide index can close", book.browsing and book.page.get_child(-1).get_child(0).text == "收起目录")
 	book.page.get_child(-1).get_child(0).pressed.emit()
-	_expect("closing index preserves future notifications", guide.mode == "finished" and book.bookmark.visible)
+	_expect("closing index preserves future notifications", guide.mode == "finished" and guide.collapsed and not book.bookmark.visible)
 	ui.queue_free()
 	await process_frame
 	controller.free()
@@ -134,10 +134,11 @@ func _read_new_event(ui: GameUIManager, book, id: String) -> void:
 	_expect("event navigates to " + id, ui._country_panel.is_panel_open() and ui._country_panel.current_section() == id)
 	book._acknowledge()
 	_expect("event read " + id, guide.completed.has(id) and guide.events().is_empty())
-	_expect("back to bookmark after late event " + id, book.bookmark.visible and guide.mode == "finished")
+	_expect("hide finished guide after late event " + id, not book.bookmark.visible and not book.card.visible and guide.mode == "finished")
 	ui.close_country_panel()
 
 
-func _military_tab(ui: GameUIManager) -> bool:
+func _military_action(ui: GameUIManager) -> bool:
 	var tabs := CellProjection._visible_tabs(ui._inspector_view_model, 0, true, false, {"population": 1})
-	return CellProjection._has_tab(tabs, "military")
+	_expect("no duplicate military top tab", not CellProjection._has_tab(tabs, "military"))
+	return bool(CellProjection._military_action(ui._inspector_view_model, 0, true, false).available)

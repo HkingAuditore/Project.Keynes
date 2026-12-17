@@ -23,6 +23,7 @@
     // cursors keep both readers' progress monotonic and keep the total work
     // unchanged.
     bool refresh_city_output_modifier_factors();
+    void refresh_local_economy_factors();
     int32_t city_good_output_factor_q16(int32_t cell, int32_t good_id) const;
     int64_t planned_owner_demand(BuildingGroupConstRef group,
                                  int64_t &sat) const;
@@ -211,12 +212,7 @@
     // An emptied market cannot keep merchant stock. Publish sinks the positive
     // lanes through _explicit_stock_delta instead of pausing the clock.
     void release_abandoned_market_stock(int32_t cell);
-    bool reconcile_market_topology(
-        const std::vector<int32_t> &cell_district_id,
-        const std::vector<int32_t> &district_ids,
-        const std::vector<int32_t> &district_center_cells,
-        uint64_t district_topology_hash,
-        std::string &error);
+    bool reconcile_market_topology(bool restoring, std::string &error);
     bool sync_district_topology_from_country(bool reconcile_markets,
                                              std::string &error);
     void rebuild_market_merchant_ranges();

@@ -418,9 +418,10 @@
     const auto add_demography = [&](std::vector<MarketResult::DemographyEntry> &rows,
                                     int32_t cell_id, int64_t count) {
         if (cell_id < 0 || count <= 0) return;
-        for (MarketResult::DemographyEntry &entry : rows) {
-            if (entry.cell != cell_id) continue;
-            entry.count = saturating_add(entry.count, count, sat);
+        // Deaths follow the cell-grouped slots. Births follow the sorted
+        // (cell, ethnicity) keys. A cell's prior row can only be the last.
+        if (!rows.empty() && rows.back().cell == cell_id) {
+            rows.back().count = saturating_add(rows.back().count, count, sat);
             return;
         }
         rows.push_back({cell_id, count});

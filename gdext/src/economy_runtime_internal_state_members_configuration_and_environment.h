@@ -346,7 +346,47 @@
     std::vector<int32_t> _market_anchor_cells;
     uint64_t _last_district_topology_hash = 0;
     std::vector<int32_t> _epoch_cell_district_id;
+    // Dense district index is independent of commercial markets, including on islands.
+    std::vector<int32_t> _district_index, _district_centers, _district_offsets, _district_cells;
+    std::vector<int32_t> _market_owner_snapshot, _market_capital_snapshot;
+    std::vector<uint64_t> _market_country_handles;
+    std::vector<std::map<uint64_t, int32_t>> _district_families;
+    std::vector<int32_t> _district_reserved;
+    std::vector<int64_t> _food_buffer_by_cell;
+    int32_t district_index(int32_t cell) const;
+    int32_t district_id_at(int32_t cell) const;
+    bool refresh_market_geography(const CountryReadView::Snapshot &snapshot, bool rebuild, bool restoring, std::string &error);
+    void rebuild_district_families();
+    bool family_place_available(int32_t cell, int64_t offer_id = 0) const;
+    bool reconcile_family_reservations(bool validate_only);
+    void describe_district(godot::Dictionary &out, int32_t cell) const;
+    void allocate_food_buffers();
     std::vector<int32_t> _market_merchant_offsets;
     std::vector<int32_t> _market_merchant_slots;
     EconomyTrackedRecords<Command> _pending_commands{{{14, 1}, "commands.pending_commands", EconomyFieldEncoding::CanonicalRecord, 1}};
     EconomyTrackedRecords<Command> _epoch_commands{{{14, 2}, "commands.epoch_commands", EconomyFieldEncoding::CanonicalRecord, 1}};
+
+    // Rebuilt from the committed modifier buckets at epoch capture. Only
+    // populated (cell, stat) pairs need storage, never cells × all goods.
+    struct LocalEconomyFactors {
+        int32_t trade = -1, input = -1, satisfaction = -1;
+        std::vector<int32_t> trade_goods, inputs, resource_use, household_use, professions;
+        std::vector<int32_t> stats;
+        std::unordered_map<uint64_t, int32_t> values;
+        uint64_t version = 0;
+        bool valid = false;
+
+        static uint64_t key(int32_t cell, int32_t stat) {
+            return (uint64_t(uint32_t(cell)) << 32) | uint32_t(stat);
+        }
+        int32_t get(int32_t cell, int32_t stat, int32_t neutral = Q16_ONE) const {
+            if (values.empty() || cell < 0 || stat < 0) return neutral;
+            const auto it = values.find(key(cell, stat));
+            return it == values.end() ? neutral : it->second;
+        }
+        int32_t selected(int32_t cell, const std::vector<int32_t> &ids, int32_t id,
+                         int32_t neutral = Q16_ONE) const {
+            return id >= 0 && static_cast<size_t>(id) < ids.size()
+                ? get(cell, ids[id], neutral) : neutral;
+        }
+    } _local_factors;

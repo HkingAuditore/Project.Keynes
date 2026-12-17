@@ -690,6 +690,8 @@ bool NativeEconomyRuntime::investment_commit_portfolio(
         _publish_accum.goods_stock = saturating_sub(
             _publish_accum.goods_stock, consumed, _saturation_count);
         ++_building_investments_started;
+        reserve_shared_output(cell, candidate.plan.type_id,
+            saturating_mul(candidate.plan.allocated_count, Q16_ONE, _saturation_count), -1);
         consume_remote_startup_demand(
             cell, candidate.driver_good_id,
             saturating_mul(candidate.driver_output_per_building,

@@ -287,7 +287,6 @@ static func _process(host, delta: float) -> void:
 		host._runtime_state.perf_sampler.push_frame_ms(delta * 1000.0)
 
 
-
 static func set_world_ext(host, ext) -> void:
 
 	host._world_ext = ext
@@ -298,10 +297,8 @@ static func set_world_ext(host, ext) -> void:
 			layer.set_world_ext(ext)
 
 
-
 static func _poll_shader_hot_reload(host, delta: float) -> void:
 	RendererShaderHotReload._poll_shader_hot_reload(host, delta)
-
 
 
 static func _file_modified_time(_host, path: String) -> int:
@@ -315,7 +312,6 @@ static func _refresh_shader_hot_reload_baseline(host) -> void:
 static func get_last_detail_drain_ms(host) -> float:
 
 	return host._detail_scatter_state.last_detail_drain_ms
-
 
 
 static func _sweep_dormant_detail_chunks(host) -> void:
@@ -455,7 +451,6 @@ static func _load_fresh_shader_for_material(host, mat: ShaderMaterial) -> Shader
 	return host._apply_shader_variant_prefix(shader, source_path)
 
 
-
 static func set_map(host, map: MapData, world: WorldData = null) -> void:
 
 	if host._world != null and world != null and host._world != world \
@@ -511,8 +506,6 @@ static func set_map_cooperative(host, map: MapData, world: WorldData = null) -> 
 				await host._land_base_cache.prepare_for_loading()
 
 
-
-
 static func configure_building_visuals(host, catalog: Dictionary,
 		intel: BuildingVisualIntelCache) -> Dictionary:
 
@@ -537,38 +530,28 @@ static func configure_building_visuals(host, catalog: Dictionary,
 	return building_result
 
 
-
 static func set_resource_visual_context(host, fog_enabled: bool, seed_value: int = 0) -> void:
 
 	if host._resource_visual_layer != null:
 		host._resource_visual_layer.set_context(fog_enabled, seed_value)
 
 
-
 static func set_resource_visual_filter(host, stable_id: String) -> void:
-
-	if host._resource_visual_layer != null:
-		host._resource_visual_layer.set_filter(stable_id)
-
-
+	if host._resource_visual_layer != null: host._resource_visual_layer.set_filter(stable_id)
 
 static func set_resource_visual_lens(host, enabled: bool) -> void:
-
-	if host._resource_visual_layer != null:
-		host._resource_visual_layer.set_lens(enabled)
-
-
+	if host._resource_visual_layer != null: host._resource_visual_layer.set_lens(enabled)
 
 static func resource_visual_lens_enabled(host) -> bool:
-
 	return host._resource_visual_layer != null and host._resource_visual_layer.lens_enabled()
 
+static func resource_visual_manual_lens_enabled(host) -> bool:
+	return host._resource_visual_layer != null and host._resource_visual_layer.manual_lens_enabled()
 
 
 static func resource_visual_diagnostics(host) -> Dictionary:
 
 	return host._resource_visual_layer.diagnostics() if host._resource_visual_layer != null else {}
-
 
 
 static func update_building_visual_intel(host, intel: BuildingVisualIntelCache,
@@ -593,7 +576,6 @@ static func update_building_visual_intel(host, intel: BuildingVisualIntelCache,
 		# so rebuilding only the changed cell leaves stale cross-cell canopies.
 		host.queue_detail_scatter_refresh(
 			_expand_building_detail_refresh_cells(host, changed_cells))
-
 
 
 static func _expand_building_detail_refresh_cells(host, 
@@ -621,12 +603,10 @@ static func _expand_building_detail_refresh_cells(host,
 	return PackedInt32Array(ordered)
 
 
-
 static func building_visual_diagnostics(host) -> Dictionary:
 
 	return host._building_visual_layer.diagnostics() \
 		if host._building_visual_layer != null else {"ok": false}
-
 
 
 static func building_settlement_core_bucket(host, cell_idx: int) -> int:
@@ -674,11 +654,9 @@ static func set_fog_of_war_enabled(host, enabled: bool, early_out: bool = false)
 	_push_fog_uniforms(host, )
 
 
-
 static func is_fog_of_war_enabled(host) -> bool:
 
 	return host._fog_enabled
-
 
 
 static func _push_fog_uniforms(host) -> void:
@@ -707,7 +685,6 @@ static func _effective_fog_early_out(host) -> bool:
 	if not (host._fog_enabled and host._shader_state.fog_early_out):
 		return false
 	return host._fog_layer != null and host._fog_layer.supports_terrain_early_out()
-
 
 
 static func _apply_fog_early_out(host) -> void:
@@ -792,7 +769,6 @@ static func set_visual_quality(host, q: int) -> void:
 	host._push_world_lighting_field_inputs()
 	host._configure_cloud_shadow_field()
 	host._push_cloud_shadow_material_inputs()
-
 
 
 static func set_terrain_materials_enabled(host, enabled: bool) -> void:

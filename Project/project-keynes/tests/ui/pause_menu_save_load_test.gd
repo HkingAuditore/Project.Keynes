@@ -122,6 +122,14 @@ func _run() -> void:
 
 
 func _test_format_slot_label() -> void:
+	for difficulty in WorldDifficulty.COUNT:
+		var slot := {"slot_id": "manual_3", "exists": true, "loadable": true,
+			"country_name": "河谷", "day": 16, "difficulty": difficulty, "integrity_checked": true}
+		var expected := "手动存档 3 · %s · 河谷 · %s" % [WorldDifficulty.label_of(difficulty), WorldClock.date_text_for_day(16)]
+		_expect("pause menu shows the saved difficulty %d" % difficulty, PauseMenu.format_slot_label(slot) == expected)
+		_expect("load tooltip includes the market rule", WorldDifficulty.hint_of(difficulty) in PauseMenu._load_slot_tooltip(slot))
+	_expect("legacy autosave is marked incompatible", PauseMenu.format_slot_label({
+		"slot_id": "autosave", "exists": true, "incompatible": true}) == "自动存档 · 存档不兼容")
 	_expect("empty manual slot format",
 		PauseMenu.format_slot_label({"slot_id": "manual_1", "exists": false}) == "手动存档 1 · 空槽位")
 	_expect("empty autosave slot format",

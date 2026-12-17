@@ -29,6 +29,12 @@ func _run() -> void:
 	var military: Dictionary = MilitaryCatalogCompiler.compile(compiled,
 		TechnologyCatalog.compile_native_catalog(), MilitaryCatalogCompiler.CATALOG_PATH)
 	_expect("military catalog compiles", bool(military.get("ok", false)))
+	# Includes two pickup cells drawing from one market, cold restore before
+	# and after payment, duplicate receipts, then eight transport passes.
+	var native: Dictionary = ext.runtime_military_self_test()
+	_expect("native national pickup and delivery invariants", native.get("ok", false))
+	if not native.get("ok", false):
+		print(native.get("reason", ""))
 	_expect("military configures", bool(ext.configure_military(military, 104172).get("ok", false)))
 	var terrain := {"cell_count": CELL_COUNT, "width": CELL_COUNT, "height": 1}
 	var neighbors := PackedInt32Array()

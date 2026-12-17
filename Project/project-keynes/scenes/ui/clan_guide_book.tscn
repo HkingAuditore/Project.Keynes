@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/clan_guide_book.gd" id="1"]
+
+[node name="ClanGuideBook" type="Control"]
+mouse_filter = 2
+script = ExtResource("1")
+
+[node name="Outline" type="Panel" parent="."]
+visible = false
+mouse_filter = 2
+
+[node name="HighlightTimer" type="Timer" parent="."]
+one_shot = true
+
+[node name="Card" type="PanelContainer" parent="."]
+
+[node name="Scroll" type="ScrollContainer" parent="Card"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Page" type="VBoxContainer" parent="Card/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Bookmark" type="Button" parent="."]

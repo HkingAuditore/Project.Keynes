@@ -155,7 +155,12 @@ static func _build_admin_district_card(owner: CellInspectorViewModel, cell_index
 		else:
 			disp_name = ("第 %d 行政区" % did) if center_name.is_empty() else ("%s行政区" % center_name)
 
+	var rules: Dictionary = owner._Overview_delegate._market_snapshot(owner, cell_index) if is_player_owned else {}
 	return {
+		"market_scope": int(rules.get("market_scope", -1)),
+		"family_count": int(rules.get("family_count", -1)),
+		"family_limit": int(rules.get("family_limit", 4)),
+		"family_remaining": int(rules.get("family_remaining", 0)),
 		"cell": cell_index,
 		"is_player_owned": is_player_owned,
 		"is_covered": covered,

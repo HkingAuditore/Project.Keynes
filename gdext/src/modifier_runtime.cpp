@@ -238,7 +238,7 @@ void ModifierRuntime::push_event(Event event) {
 
 void ModifierRuntime::reject_command(const Command &command, int64_t day,
                                      const std::string &reason) {
-    _results[command.request_id] = {false, reason, 0, day};
+    record_completed_result(command.request_id, {false, reason, 0, day});
     ++_commands_rejected;
     push_event({0, day, EVENT_REJECT, command.domain, command.modifier_handle,
         command.definition_id, command.entity_handle, command.group_handle,

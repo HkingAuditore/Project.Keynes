@@ -176,6 +176,19 @@ static func _local_production_unit_costs_by_good(building_snapshot: Dictionary) 
 	return out
 
 
+static func daily_local_flow(snapshot: Dictionary, good: int) -> Array:
+	var days := int(snapshot.get("flow_days", 0))
+	if days <= 0 or good < 0:
+		return []
+	var result := []
+	for key in ["local_output", "local_consumption", "local_net_supply"]:
+		var values = snapshot.get(key, [])
+		if good >= values.size():
+			return []
+		result.append(float(values[good]) / (1000.0 * days))
+	return result
+
+
 static func _market_category(host, snapshot: Dictionary, building_snapshot: Dictionary = {}) -> Dictionary:
 	var h = host
 	if host._snapshot_pending(snapshot):
@@ -212,6 +225,8 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 	var trade_export_ema: PackedInt64Array = snapshot.get(
 		"trade_export_ema", PackedInt64Array())
 	var enforce_technology = technology_available.size() == good_ids.size()
+	var scope := int(snapshot.get("market_scope", -1))
+	var national := scope == WorldDifficulty.MarketScope.NATIONAL
 	var market_id = int(snapshot.get("market_id", snapshot.get("cell_idx", -1)))
 	var sample_day = int(snapshot.get("sample_day", h._Geography_delegate._current_sample_day(h)))
 	if market_id >= 0:
@@ -295,6 +310,8 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 			"stock": "%s · 在途" % stock_text if in_transit else stock_text,
 			"stock_plain": stock_plain,
 			"stock_units_float": stock_units,
+			"market_scope": scope,
+			"local_flow": daily_local_flow(snapshot, i),
 			"days_of_stock_float": days_of_stock,
 			"price": h._money_text(price_raw),
 			"price_float": price_val,
@@ -362,8 +379,8 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 			],
 		}],
 		"market_rows": rows,
-		"list_header": {"lead": "商品 · 库存", "indent": 39.0, "columns": [
-			{"text": "价格", "width": 84.0}]},
+		"list_header": {"lead": "商品 · 全国共享库存" if national else "商品 · 市场库存", "indent": 39.0, "columns": [
+			{"text": "全国价格" if national else "市场价格", "width": 84.0}]},
 		# 物资详情逐单商路用：订单页只会在 committed generation 变化后失效。
 		"economy_generation": int(snapshot.get("economy_generation", -1)),
 		"sample_day": sample_day,

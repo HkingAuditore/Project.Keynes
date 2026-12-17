@@ -26,7 +26,7 @@ func set_groups(groups: Array, signature: int) -> void:
 		return
 	_signature = signature
 	_clear()
-	var heading := Label.new()
+	var heading := UIControlParts.label()
 	heading.text = "全局加成"
 	heading.theme_type_variation = &"PKDossierHeading"
 	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -39,7 +39,7 @@ func set_groups(groups: Array, signature: int) -> void:
 		if items.is_empty():
 			continue
 		if show_group_titles:
-			var title := Label.new()
+			var title := UIControlParts.label()
 			title.text = String(group.get("title", ""))
 			title.theme_type_variation = &"PKDossierKicker"
 			title.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -70,7 +70,7 @@ func _clear() -> void:
 
 
 func _row(item: Dictionary) -> HBoxContainer:
-	var row := HBoxContainer.new()
+	var row := UIControlParts.h_box_container()
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var accent := UITokens.DOSSIER_VERDIGRIS if bool(item.get("beneficial", false)) \
@@ -81,7 +81,7 @@ func _row(item: Dictionary) -> HBoxContainer:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
 	icon.set_semantic(StringName(item.get("icon", &"metric.technology")), accent)
-	var name_label := Label.new()
+	var name_label := UIControlParts.label()
 	name_label.name = "Name"
 	name_label.text = String(item.get("label", ""))
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -90,7 +90,7 @@ func _row(item: Dictionary) -> HBoxContainer:
 	name_label.clip_text = true
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(name_label)
-	var value_label := Label.new()
+	var value_label := UIControlParts.label()
 	value_label.name = "Value"
 	value_label.text = String(item.get("value", ""))
 	value_label.theme_type_variation = &"PKDossierCaption"

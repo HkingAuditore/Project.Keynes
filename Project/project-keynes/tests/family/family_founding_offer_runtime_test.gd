@@ -36,7 +36,8 @@ func _run() -> void:
 	_test_auto_mode_founds_without_offer(catalog)
 	_test_starter_offer_waits_and_resolves(catalog)
 	_test_small_cohort_opens_no_offer(catalog)
-	_test_offer_survives_save_restore(catalog)
+	for selected in [false, true]:
+		_test_offer_survives_save_restore(catalog, selected)
 	print("=== family founding offer runtime test: %s ===" % [
 		"PASS" if failures == 0 else "FAIL (%d)" % failures])
 
@@ -129,6 +130,9 @@ func _test_player_offer_waits_and_resolves(catalog: Dictionary) -> void:
 	if rows.is_empty():
 		return
 	var offer: Dictionary = rows[0]
+	var place: Dictionary = ext.get_market_cell_snapshot(0)
+	_expect("opening an offer reserves exactly one district place", place.get("family_reserved", -1) == 1
+		and place.get("family_remaining", -1) == 3 - families_before)
 	var candidates: Array = offer.get("candidates", [])
 	var surnames := {}
 	var stable_ids := {}
@@ -162,6 +166,8 @@ func _test_player_offer_waits_and_resolves(catalog: Dictionary) -> void:
 		int(offer.get("offer_id", 0)), int(offer.get("generation", 0)), 1, 1, 2)
 	_expect("valid choice is queued", bool(submit.get("ok", false)))
 	var pending: Dictionary = ext.get_family_founding_offers(0, 16)
+	_expect("submission does not double-reserve the district place",
+		ext.get_market_cell_snapshot(0).get("family_reserved", -1) == 1)
 	_expect("queued choice reports SELECTED_PENDING",
 		String((pending.offers[0] as Dictionary).get("status", "")) == "SELECTED_PENDING")
 	var duplicate: Dictionary = ext.submit_family_founding_choice(
@@ -224,6 +230,9 @@ func _test_starter_offer_waits_and_resolves(catalog: Dictionary) -> void:
 	if rows.is_empty():
 		return
 	var offer: Dictionary = rows[0]
+	var place: Dictionary = ext.get_market_cell_snapshot(0)
+	_expect("opening an offer reserves exactly one district place", place.get("family_reserved", -1) == 1
+		and place.get("family_remaining", -1) == 3)
 	var candidates: Array = offer.get("candidates", [])
 	_expect("starter offer still has three family candidates",
 		candidates.size() == 3)
@@ -268,13 +277,20 @@ func _test_small_cohort_opens_no_offer(catalog: Dictionary) -> void:
 		int(ext.get_family_founding_offers(0, 16).get("total", -1)) == 0)
 
 
-func _test_offer_survives_save_restore(catalog: Dictionary) -> void:
+func _test_offer_survives_save_restore(catalog: Dictionary, selected: bool) -> void:
 	var ext := _boot(catalog, "PLAYER", 240, 261004)
 	if ext == null:
 		_expect("save fixture boots", false)
 		return
 	_run_day(ext, 0)
 	var before: Dictionary = ext.get_family_founding_offers(0, 16)
+	_expect("published offer precedes checkpoint", before.get("total", 0) == 1)
+	if before.get("total", 0) != 1: return
+	var offer: Dictionary = before.offers[0]
+	if selected:
+		var accepted: Dictionary = ext.submit_family_founding_choice(offer.offer_id, offer.generation, 1, 1, 1)
+		_expect("selected offer queues before saving", accepted.get("ok", false))
+		before = ext.get_family_founding_offers(0, 16)
 	var hash_before := int(ext.get_economy_state_hash())
 	var save_begin: Dictionary = ext.begin_economy_save(4096)
 	_expect("PKEC save begins", bool(save_begin.get("ok", false))
@@ -307,6 +323,22 @@ func _test_offer_survives_save_restore(catalog: Dictionary) -> void:
 		and int(after.get("total", 0)) == 1
 		and str((after.offers[0] as Dictionary).get("candidates"))
 			== str((before.offers[0] as Dictionary).get("candidates")))
+
+	if after.get("total", 0) != 1: return
+	_expect("restored status and reservation match", after.offers[0].status == before.offers[0].status
+		and restored.get_market_cell_snapshot(0).family_reserved == 1)
+	if not selected:
+		for world in [ext, restored]:
+			var choice: Dictionary = world.submit_family_founding_choice(offer.offer_id, offer.generation, 1, 1, 1)
+			_expect("same choice after open checkpoint", choice.get("ok", false))
+	for day in range(1, 9):
+		for world in [ext, restored]:
+			var report := _run_calendar_day(world, day)
+			_expect("day %d settles and conserves" % day, report.get("done", false) and not report.get("fatal", false)
+				and report.goods_error == 0 and report.money_error == 0 and report.population_error == 0)
+		_expect("day %d state hash equals uninterrupted timeline (selected=%s)" % [day, selected],
+			ext.get_economy_state_hash() == restored.get_economy_state_hash())
+	_expect("selected identity actually founded", restored.get_family_cell_snapshot(0, 0, 16).total > 0)
 
 
 var _modifier_fixture: Dictionary = {}
@@ -366,8 +398,11 @@ func _configure_country(ext: Object, catalog: Dictionary, seed: int) -> bool:
 
 
 func _run_day(ext: Object, day: int) -> Dictionary:
+	return _run_calendar_day(ext, day * 5)
+
+
+func _run_calendar_day(ext: Object, simulation_day: int) -> Dictionary:
 	var report := {}
-	var simulation_day := day * 5
 	for slice in 512:
 		report = ext.run_economy_slice({
 			"day_index": simulation_day,

@@ -4,6 +4,9 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
     auto mix_u64 = [&](uint64_t value) {
         hash = economy_hash_u64(hash, value);
     };
+    mix_u64(_world_difficulty.get());
+    mix_u64(_market_scope.get());
+    mix_u64(_family_max_per_district.get());
     auto mix_string = [&](const std::string &value) {
         mix_u64(value.size());
         for (unsigned char byte : value) {
@@ -192,10 +195,8 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
     hash = economy_hash_lanes<true>(hash, _birth_residual_q32);
     mix_u64(0x53555050454d41ULL); // "SUPPEMA"
     hash = economy_hash_lanes<true>(hash, _cell_support_ema_q16);
-    mix_u64(0x583133415354524dULL); // "X13ASTRM"
-    hash = economy_hash_lanes<true>(hash, _cell_dry_streak_days);
-    hash = economy_hash_lanes<true>(hash, _cell_days_since_hazard);
-    hash = economy_hash_lanes<true>(hash, _cell_previous_hazard_mask);
+    hash = hash_cell_samples(hash, _cell_dry_streak_days, _cell_days_since_hazard,
+        _cell_previous_hazard_mask, _cell_living_cost_per_capita, _cell_wealth_price_index_q16);
     mix_u64(0x464f4f44464c4f57ULL); // "FOODFLOW"
     mix_u64(static_cast<uint32_t>(_food_flow_previous_period_days.get()));
     hash = economy_hash_lanes<true>(hash, _cell_food_flow_valid);
@@ -561,6 +562,7 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
     }
     if (_trade_runtime_mode.get() == 2 || !trade_orders_store().ids.empty() ||
         !_trade_flows.cells.empty()) {
+    hash = hash_trade_continuation(hash, *this);
     mix_u64(0x5452414445524556ULL); // "TRADEREV"
     mix_u64(_country_trade_revision.get());
     for (int32_t order = 0; order < trade_orders_store().size(); ++order) {

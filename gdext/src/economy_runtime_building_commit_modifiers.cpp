@@ -41,6 +41,88 @@ int32_t NativeEconomyRuntime::combine_additive_output_q16(
 
 #include "economy_runtime_city_consumption_factors.inc"
 
+void NativeEconomyRuntime::refresh_local_economy_factors() {
+    // Family commands target GROUP(cell). Keep just these buckets, including
+    // cell 0. Rebuild after removals, restores and magnitude changes.
+    auto &local = _local_factors;
+    if (_modifier_runtime == nullptr || local.stats.empty()) return;
+    const uint64_t version = modifier_api::stat_bucket_version(*_modifier_runtime,
+        kEconomyDomain, local.stats.data(), local.stats.size());
+    if (local.valid && version == local.version) return;
+    std::vector<uint64_t> cells;
+    std::vector<int32_t> stats;
+    modifier_api::collect_scope_stat_entries(*_modifier_runtime,
+        kEconomyDomain, kCityGroupScope, local.stats.data(), local.stats.size(), cells, stats);
+    local.values.clear();
+    for (size_t i = 0; i < cells.size(); ++i) {
+        if (cells[i] >= static_cast<uint64_t>(_cell_count.get())) continue;
+        const int32_t stat = stats[i];
+        const bool bias = stat == local.satisfaction ||
+            std::find(local.professions.begin(), local.professions.end(), stat) != local.professions.end();
+        const double result = modifier_api::effective_value(*_modifier_runtime,
+            kEconomyDomain, stat, 0, cells[i], bias ? 0.0 : 1.0);
+        const int32_t value = bias ? static_cast<int32_t>(std::round(result))
+                                   : modifier_factor_q16(result);
+        local.values[LocalEconomyFactors::key(static_cast<int32_t>(cells[i]), stat)] = value;
+    }
+    local.version = version;
+    local.valid = true;
+}
+
+int64_t NativeEconomyRuntime::satisfaction_bias_q16(
+        int32_t cell, const Signature &signature) const {
+    const int64_t local_bp = _local_factors.get(cell, _local_factors.satisfaction, 0) +
+        _local_factors.selected(cell, _local_factors.professions, signature.profession_id, 0);
+    const int64_t local_bias = local_bp * Q16_ONE / 10000;
+    const int32_t country_slot = cell_country_slot(cell);
+    if (country_slot < 0) return local_bias;
+    const int32_t profession_id = signature.profession_id;
+    if (profession_id < 0) {
+        if (static_cast<size_t>(country_slot) >=
+                _epoch_country_general_satisfaction_bp.size())
+            return local_bias;
+        return local_bias + static_cast<int64_t>(
+            _epoch_country_general_satisfaction_bp[
+                static_cast<size_t>(country_slot)]) * Q16_ONE / 10000;
+    }
+    const size_t professions = _profession_ids.size();
+    const size_t index = static_cast<size_t>(country_slot) *
+        professions + static_cast<size_t>(profession_id);
+    if (professions == 0 ||
+            static_cast<size_t>(profession_id) >= professions ||
+            index >= _epoch_country_profession_satisfaction_bp.size())
+        return local_bias;
+    return local_bias + static_cast<int64_t>(
+        _epoch_country_profession_satisfaction_bp[index]) * Q16_ONE / 10000;
+}
+
+int32_t NativeEconomyRuntime::city_output_factor_for_test(
+        int32_t cell, int32_t good_id) const {
+    return city_good_output_factor_q16(cell, good_id);
+}
+
+int32_t NativeEconomyRuntime::city_good_output_factor_q16(
+        int32_t cell, int32_t good_id) const {
+    if (good_id < 0 || good_id >= static_cast<int32_t>(
+            _city_output_shared_goods_q16.size()))
+        return Q16_ONE;
+    const int32_t shared = _city_output_shared_goods_q16[
+        static_cast<size_t>(good_id)];
+    if (cell < 0 || cell + 1 >= static_cast<int32_t>(
+            _city_output_cell_offsets.size()))
+        return shared;
+    const int32_t begin = _city_output_cell_offsets[
+        static_cast<size_t>(cell)];
+    const int32_t end = _city_output_cell_offsets[
+        static_cast<size_t>(cell + 1)];
+    const auto first = _city_output_good_indices.begin() + begin;
+    const auto last = _city_output_good_indices.begin() + end;
+    const auto found = std::lower_bound(first, last, good_id);
+    if (found == last || *found != good_id) return shared;
+    return _city_output_factors_q16[static_cast<size_t>(
+        std::distance(_city_output_good_indices.begin(), found))];
+}
+
 bool NativeEconomyRuntime::refresh_city_output_modifier_factors() {
     const size_t cells = static_cast<size_t>(std::max(0, _cell_count.get()));
     const size_t good_count = _good_ids.size();
@@ -269,9 +351,15 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
                 _family_building_offsets[group_index] <
                     _family_building_offsets[group_index + 1])
             ? uint8_t{1} : uint8_t{0};
-        // 非空且无家族持股边的组：当国家归属与 COUNTRY/ECONOMY modifier 版本
-        // 均未变化时，所有 10 个 epoch 因子必与缓存逐位一致，直接命中跳过。
-        if (cache.country_mod_version == country_mod_version &&
+        const int64_t country_factor_q16 = country_slot >= 0 &&
+                country_slot < static_cast<int32_t>(
+                    _epoch_country_output_factor_q16.size())
+            ? _epoch_country_output_factor_q16[
+                static_cast<size_t>(country_slot)] : Q16_ONE;
+        // AI control and its difficulty multiplier can change without any
+        // modifier bucket changing. Check the frozen value on both fast paths.
+        if (cache.country_factor_q16 == country_factor_q16 &&
+            cache.country_mod_version == country_mod_version &&
             cache.economy_mod_version == economy_mod_version &&
             cache.country_handle == country_handle &&
             cache.cell == group.cell && cache.type_id == group.type_id &&
@@ -295,11 +383,6 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
                 }
             }
         }
-        const int64_t country_factor_q16 = country_slot >= 0 &&
-                country_slot < static_cast<int32_t>(
-                    _epoch_country_output_factor_q16.size())
-            ? _epoch_country_output_factor_q16[
-                static_cast<size_t>(country_slot)] : Q16_ONE;
         const int32_t sector = group.type_id >= 0 &&
                 group.type_id < static_cast<int32_t>(_building_types.size())
             ? _building_types[static_cast<size_t>(group.type_id)].economic_sector

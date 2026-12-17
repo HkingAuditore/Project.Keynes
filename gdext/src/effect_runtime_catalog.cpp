@@ -175,6 +175,7 @@ Dictionary EffectRuntime::era_reward_offer_snapshot() const {
     else if (_era_reward_offer.status == 3) status = "RESOLVED";
     else if (_era_reward_offer.status == 4) status = "ERROR";
     out["status"] = status;
+    out["queued_offers"] = static_cast<int64_t>(_era_reward_waiting.size());
     out["plan_id"] = _era_reward_offer.plan_id;
     out["offer_generation"] = _era_reward_offer.generation;
     out["country_handle"] = static_cast<int64_t>(_era_reward_offer.country_handle);

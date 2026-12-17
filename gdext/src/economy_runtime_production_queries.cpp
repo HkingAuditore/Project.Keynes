@@ -243,6 +243,13 @@ int64_t NativeEconomyRuntime::effective_production_input_quantity(
     if (throughput_scale != Q16_ONE) {
         quantity = mul_div_sat(quantity, throughput_scale, Q16_ONE, sat);
     }
+    if (!_local_factors.values.empty()) {
+        const int64_t scale = mul_div_sat(_local_factors.get(cell, _local_factors.input),
+            _local_factors.selected(cell, _local_factors.inputs, good_id), Q16_ONE, sat);
+        if (scale != Q16_ONE)
+            quantity = std::max<int64_t>(1, mul_div_sat(quantity,
+                std::max<int64_t>(PRODUCTION_INPUT_FACTOR_MIN_Q16, scale), Q16_ONE, sat));
+    }
     const int32_t country = cell >= 0 && cell < static_cast<int32_t>(
             _epoch_cell_country.size()) ? _epoch_cell_country[cell] : -1;
     if (country < 0 || good_id < 0 || good_id >= static_cast<int32_t>(
@@ -262,6 +269,9 @@ int64_t NativeEconomyRuntime::effective_production_input_quantity(
 int64_t NativeEconomyRuntime::effective_resource_use_quantity(
         int32_t cell, int32_t resource_id, int64_t base_quantity,
         int64_t &sat) const {
+    const int32_t local = _local_factors.selected(cell, _local_factors.resource_use, resource_id);
+    if (base_quantity > 0 && local != Q16_ONE)
+        base_quantity = std::max<int64_t>(1, mul_div_sat(base_quantity, local, Q16_ONE, sat));
     const int32_t country = cell >= 0 && cell < static_cast<int32_t>(
             _epoch_cell_country.size()) ? _epoch_cell_country[cell] : -1;
     if (country < 0 || resource_id < 0 || resource_id >= static_cast<int32_t>(
@@ -293,6 +303,10 @@ int64_t NativeEconomyRuntime::effective_managed_resource_generation(
 int64_t NativeEconomyRuntime::effective_household_good_quantity(
         int32_t cell, int32_t good_id, int64_t base_quantity,
         int64_t &sat) const {
+    // Physical units per need, distinct from the desired number of needs.
+    const int32_t local = _local_factors.selected(cell, _local_factors.household_use, good_id);
+    if (base_quantity > 0 && local != Q16_ONE)
+        base_quantity = std::max<int64_t>(1, mul_div_sat(base_quantity, local, Q16_ONE, sat));
     const int32_t country = cell >= 0 && cell < static_cast<int32_t>(
             _epoch_cell_country.size()) ? _epoch_cell_country[cell] : -1;
     if (country < 0 || good_id < 0 || good_id >= static_cast<int32_t>(

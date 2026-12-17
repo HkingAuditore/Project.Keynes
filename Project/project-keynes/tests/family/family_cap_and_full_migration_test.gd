@@ -1,8 +1,7 @@
 extends SceneTree
 
 ## 验证两项家族规则：
-## 1. 单城家族上限默认 4 个：达到 4 个后里程碑不再创立新家族，其他家族也不可迁入；
-##    本家族已在目标城有分支时仍可增援。
+## 1. 同区多城共享四个新立族名额，已有家族可迁入。
 ## 2. 开拓与迁徙时，家族人口可 100% 全部迁走（不再强留最后一名族人），
 ##    在途期间家族不解散，落地后原城分支清空、目标城成功落户且总人口守恒。
 
@@ -29,9 +28,9 @@ func _expect(label: String, ok: bool) -> void:
 func _run() -> void:
 	print("=== family cap (4) & full migration test ===")
 	var default_profile := EconomyProfileScript.new()
-	_expect("EconomyProfile default family_max_per_cell is 4",
-		default_profile.family_max_per_cell == 4
-		and int(default_profile.to_native_profile().get("family_max_per_cell", 0)) == 4)
+	_expect("EconomyProfile default family_max_per_district is 4",
+		default_profile.family_max_per_district == 4
+		and int(default_profile.to_native_profile().get("family_max_per_district", 0)) == 4)
 
 	var catalog: Dictionary = EconomyCatalogScript.compile_native_catalog()
 	_expect("economy catalog compiles", bool(catalog.get("ok", false)))
@@ -40,7 +39,11 @@ func _run() -> void:
 		return
 	catalog.erase("ok")
 
-	_test_city_family_cap_4(catalog)
+	for scope in [0, 1]:
+		_test_unassigned_then_district(catalog, scope)
+		_test_unassigned_then_district(catalog, scope, true)
+		_test_district_family_cap_4(catalog, true, scope)
+		_test_district_family_cap_4(catalog, false, scope)
 	_test_full_family_colonization_and_migration(catalog)
 
 	print("=== family cap & full migration: %d failures ===" % _failures.size())
@@ -90,6 +93,7 @@ func _new_fixture(catalog: Dictionary, seed: int, cell_count: int,
 	}, cell_count, seed)
 	_expect("country configures (seed=%d)" % seed, bool(country_cfg.get("ok", false)))
 	var boot_country: Dictionary = ext.bootstrap_country({
+		"capital_cells": PackedInt32Array([owned_cells[0]]),
 		"country_ids": PackedStringArray(["country.cap_test"]),
 		"country_names": PackedStringArray(["测试国"]),
 		"country_cash": PackedInt64Array([100000000000]),
@@ -128,6 +132,9 @@ func _new_fixture(catalog: Dictionary, seed: int, cell_count: int,
 	var terrain := PackedByteArray(); terrain.resize(cell_count); terrain.fill(int(TerrainType.TERRAIN.PLAIN))
 	var passable := PackedByteArray(); passable.resize(256); passable.fill(1)
 	var costs := PackedInt32Array(); costs.resize(256); costs.fill(2)
+	var zeros := PackedByteArray(); zeros.resize(cell_count)
+	var plains := PackedByteArray(); plains.resize(cell_count); plains.fill(4)
+	ext.capture_country_district_topology(neighbors, plains, zeros, zeros, zeros)
 	var topo: Dictionary = ext.capture_economy_trade_topology(neighbors, terrain, passable, costs, 1)
 	_expect("topology captures (seed=%d)" % seed, bool(topo.get("ok", false)))
 
@@ -159,12 +166,90 @@ func _run_day(ext: Object, day: int) -> Dictionary:
 	return report
 
 
-func _test_city_family_cap_4(catalog: Dictionary) -> void:
-	var f := _new_fixture(catalog, 2612091, 2, PackedInt32Array([0, 1]), {
-		"family_milestone_populations": PackedInt64Array([1, 2, 3, 4, 5, 6, 7, 8]),
+func _test_unassigned_then_district(catalog: Dictionary, scope: int, player := false) -> void:
+	const Country = preload("res://scripts/country/country_facade.gd")
+	var f := _new_fixture(catalog, 2612093, 32, PackedInt32Array(range(32)), {
+		"family_founding_choice_mode": "PLAYER" if player else "AUTO",
+		"market_scope": scope, "family_milestone_populations": PackedInt64Array([1, 2, 3]),
+		"family_min_founder_people": 2, "family_review_days": 1,
+	})
+	var ext: Object = f.ext
+	var sigs: PackedStringArray = catalog.signature_keys
+	var forager := sigs.find("forager|default")
+	var stock := PackedInt64Array()
+	stock.resize(32 * (catalog.good_ids as PackedStringArray).size())
+	stock.fill(100000000)
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([31, 31]),
+		"signature_ids": PackedInt32Array([forager, sigs.find("merchant|default")]),
+		"population": PackedInt64Array([8000, 100]),
+		"funds": PackedInt64Array([1000000000000000, 100000000000000]),
+		"forced_named_cells": PackedInt32Array([31]),
+	}, {"stock": stock, "building_cells": PackedInt32Array([31]),
+		"building_type_ids": PackedInt32Array([(catalog.building_type_ids as PackedStringArray).find("gathering_ground")]),
+		"building_owner_signature_ids": PackedInt32Array([forager]), "building_counts": PackedInt64Array([8000])})
+	_expect("unassigned settlement boots", boot.get("ok", false))
+	for day in range(4):
+		_run_day(ext, day)
+		var remote: Dictionary = ext.get_market_cell_snapshot(31)
+		_expect("unassigned blocks all new identities without reservations", remote.family_founding_reason == "no_district"
+			and remote.family_reserved == 0 and ext.get_family_cell_snapshot(31, 0, 64).total == 0)
+	var command := _seat_command(f.country_handle, 31, 4)
+	_expect("district creation queues", ext.submit_country_commands(command).get("ok", false))
+	_expect("district creation commits", ext.run_country_slice({"day_index": 4}).get("ok", false))
+	if player:
+		_run_day(ext, 4)
+		var district: Dictionary = ext.get_market_cell_snapshot(31)
+		var offers: Dictionary = ext.get_family_founding_offers(0, 16)
+		_expect("creating district opens first eligible player milestone", offers.total == 1 and district.family_reserved == 1)
+		if offers.total != 1: return
+		var offer: Dictionary = offers.offers[0]
+		command.opcodes = PackedInt32Array([Country.Opcode.REMOVE_ADMIN_DISTRICT])
+		command.aux_i32 = PackedInt32Array([district.district_id])
+		command.effective_days = PackedInt64Array([5])
+		command.sequences = PackedInt64Array([2])
+		_expect("removal queues during pending offer", ext.submit_country_commands(command).get("ok", false))
+		_expect("removal commits", ext.run_country_slice({"day_index": 5}).get("ok", false))
+		_run_day(ext, 5)
+		var revoked: Dictionary = ext.get_market_cell_snapshot(31)
+		_expect("removal releases pending offer and reservation", revoked.family_reserved == 0
+			and revoked.family_founding_reason == "no_district" and ext.get_family_founding_offers(0, 16).total == 0)
+		var unknown: Dictionary = ext.submit_family_founding_choice(offer.offer_id + 1000, offer.generation, 0, 6, 1)
+		_expect("never issued card is missing", not unknown.get("ok", true)
+			and unknown.get("reason", "") == "family_founding_offer_missing")
+		var stale: Dictionary = ext.submit_family_founding_choice(offer.offer_id, offer.generation, 0, 6, 1)
+		_expect("revoked card explicitly rejects late answer", not stale.get("ok", true)
+			and stale.get("reason", "") == "family_founding_offer_stale")
+		return
+	for day in range(4, 7):
+		_run_day(ext, day)
+		var current: Dictionary = ext.get_market_cell_snapshot(31)
+		_expect("one preserved milestone per review day %d scope %d (actual %d)" % [day, scope, current.family_count],
+			current.district_id > 0 and current.family_count == day - 3)
+
+
+func _seat_command(country: int, seat: int, day: int) -> Dictionary:
+	const Country = preload("res://scripts/country/country_facade.gd")
+	var command := {"opcodes": PackedInt32Array([Country.Opcode.ADD_ADMIN_DISTRICT]),
+		"effective_days": PackedInt64Array([day]), "sequences": PackedInt64Array([1]),
+		"target_handles": PackedInt64Array([country]), "cell_indices": PackedInt32Array([seat]),
+		"stable_ids": PackedStringArray([""]), "display_names": PackedStringArray([""]),
+		"value_i64": PackedInt64Array([0])}
+	for key in ["aux_i32", "domain_i32", "position_i32", "tax_kinds", "tax_item_indices",
+			"tax_rate_basis_points", "tax_assessment_modes", "tax_rate_percent"]:
+		command[key] = PackedInt32Array([0])
+	for i in range(4):
+		command["weight%d_bp" % i] = PackedInt32Array([2500])
+	return command
+
+
+func _test_district_family_cap_4(catalog: Dictionary, separate := false, scope := 0) -> void:
+	var overrides := {
+		"market_scope": scope, "family_milestone_populations": PackedInt64Array([1, 2, 3, 4, 5, 6, 7, 8]),
 		"family_min_founder_people": 2,
 		"family_review_days": 1,
-	})
+	}
+	var f := _new_fixture(catalog, 2612091, 2, PackedInt32Array([0, 1]), overrides)
 	var ext: Object = f.ext
 	var country := int(f.country_handle)
 	var sigs: PackedStringArray = catalog.signature_keys
@@ -175,43 +260,44 @@ func _test_city_family_cap_4(catalog: Dictionary) -> void:
 
 	var stock := PackedInt64Array()
 	stock.resize(2 * (catalog.good_ids as PackedStringArray).size())
-	stock.fill(1000)
+	stock.fill(100000000)
 
-	# Cell 0: 8000 foragers + 6 gathering_grounds (enough to found 6+ families if uncapped).
-	# Cell 1: 400 foragers + 1 gathering_ground (to found 1 separate family that tries to migrate to cell 0).
+	# Each settlement has enough independent households to exhaust its own district.
+	var workers := 8000 if separate else 400
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 1, 1]),
 		"signature_ids": PackedInt32Array([forager, merchant, forager, merchant]),
-		"population": PackedInt64Array([8000, 100, 400, 50]),
-		"funds": PackedInt64Array([1000000000, 100000000, 500000000, 100000000]),
+		"population": PackedInt64Array([8000, 100, workers, 50]),
+		"funds": PackedInt64Array([1000000000000000, 100000000000000, 500000000000000, 100000000000000]),
 		"forced_named_cells": PackedInt32Array([0, 1]),
 	}, {
 		"stock": stock,
 		"building_cells": PackedInt32Array([0, 1]),
 		"building_type_ids": PackedInt32Array([b_gather, b_gather]),
 		"building_owner_signature_ids": PackedInt32Array([forager, forager]),
-		"building_counts": PackedInt64Array([10, 2]),
+		"building_counts": PackedInt64Array([8000, workers]),
 	})
 	_expect("cap fixture bootstraps", bool(boot.get("ok", false)))
 
-	for d in range(10):
+	if separate:
+		var command := _seat_command(country, 1, 1)
+		_expect("neighboring district requested", ext.submit_country_commands(command).get("ok", false))
+		_expect("neighboring district committed", ext.run_country_slice({"day_index": 1}).get("ok", false))
+	for d in range(1 if separate else 0, 10):
 		_run_day(ext, d)
+	if separate:
+		_test_excess_branches(ext, country, scope)
+		_check_merged_continuation(ext, catalog, overrides)
+		return
 
 	var cell0_snap: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
 	var cell0_count := int(cell0_snap.get("total", 0))
-	if cell0_count != 4:
-		print("  [DEBUG] cell0_snap=", cell0_snap, " offers=", ext.get_family_founding_offers(0, 16))
-	_expect("cell 0 reaches and stops at default cap of 4 families (got %d)" % cell0_count,
-		cell0_count == 4)
-
-	# Run 5 more days to verify no 5th family ever appears.
+	var cell1_count := int(ext.get_family_cell_snapshot(1, 0, 64).get("total", 0))
+	_expect("two settlements compete for four places", cell0_count + cell1_count == 4 and cell1_count > 0)
 	for d in range(10, 15):
 		_run_day(ext, d)
-	var cell0_after := int(ext.get_family_cell_snapshot(0, 0, 64).get("total", 0))
-	_expect("cell 0 never exceeds 4 families on further milestones (got %d)" % cell0_after,
-		cell0_after == 4)
-
-	# Find a family in cell 1 that is NOT in cell 0 and verify it cannot migrate into full cell 0.
+	var district: Dictionary = ext.get_market_cell_snapshot(0)
+	_expect("shared district still full", district.get("family_count", -1) == 4 and district.get("family_remaining", -1) == 0)
 	var cell0_handles: PackedInt64Array = cell0_snap.get("family_handles", PackedInt64Array())
 	var cell1_handles: PackedInt64Array = ext.get_family_cell_snapshot(1, 0, 64).get(
 		"family_handles", PackedInt64Array())
@@ -222,10 +308,10 @@ func _test_city_family_cap_4(catalog: Dictionary) -> void:
 			break
 	_expect("cell 1 has an outsider family not present in cell 0", outsider != 0)
 	if outsider != 0:
-		var quotes: Dictionary = ext.get_family_colonization_quotes(country, 0, outsider, 0, 0, 64)
+		var quotes: Dictionary = ext.get_family_colonization_quotes(country, 0, outsider, 1, 0, 64)
 		var q_families: PackedInt64Array = quotes.get("family_handles", PackedInt64Array())
-		_expect("outsider family receives no colonization quote into 4-family cell 0",
-			q_families.is_empty())
+		_expect("existing family can migrate into full district",
+			q_families.has(outsider))
 
 
 func _test_full_family_colonization_and_migration(catalog: Dictionary) -> void:
@@ -372,3 +458,89 @@ func _test_full_family_colonization_and_migration(catalog: Dictionary) -> void:
 		_expect("cell-emptying full-family migration landed in owned cell 2", mig_landed)
 		var c1_after_pop := int(ext.get_population_cell_snapshot(1).population)
 		_expect("source cell 1 has 0 population after cell-emptying full migration (got %d)" % c1_after_pop, c1_after_pop == 0)
+
+
+func _test_excess_branches(ext: Object, country: int, scope: int) -> void:
+	const Country = preload("res://scripts/country/country_facade.gd")
+	var left: Dictionary = ext.get_market_cell_snapshot(0)
+	var right: Dictionary = ext.get_market_cell_snapshot(1)
+	_expect("two full districts, scope %d, counts %d and %d" % [scope, left.family_count, right.family_count],
+		left.district_id != right.district_id and left.family_count == 4 and right.family_count == 4)
+	if left.family_count != 4 or right.family_count != 4: return
+	var from: Dictionary = ext.get_family_cell_snapshot(1, 0, 64)
+	var house := int(from.family_handles[0])
+	var quotes: Dictionary = ext.get_family_colonization_quotes(country, 0, house, 1, 0, 64)
+	_expect("full settlement accepts an outside family quote", quotes.get("total", 0) == 1)
+	if quotes.get("total", 0) != 1: return
+	var start: Dictionary = ext.start_family_colonization(country, house, 1, 0, 1, quotes.quote_tokens[0], 10, 2010)
+	_expect("dispatch one member across districts", start.get("ok", false))
+	if not start.get("ok", false): return
+	for day in range(10, 25):
+		var report := _run_day(ext, day)
+		if not report.done or report.get("fatal", false) or report.goods_error or report.money_error or report.population_error:
+			_expect("conserved migration day %d" % day, false)
+			return
+		if day < start.arrival_day:
+			_expect("in-transit branch excluded", ext.get_market_cell_snapshot(0).family_count == 4)
+	var first: Dictionary = ext.get_family_cell_snapshot(0, 0, 4)
+	var last: Dictionary = ext.get_family_cell_snapshot(0, 4, 4)
+	_expect("fifth branch is queryable on page two", first.total == 5 and first.family_handles.size() == 4
+		and last.total == 5 and last.family_handles.size() == 1 and not first.family_handles.has(last.family_handles[0]))
+	_expect("cross-district branch counts in both districts", ext.get_market_cell_snapshot(0).family_count == 5
+		and ext.get_market_cell_snapshot(1).family_count == 4 and ext.get_family_cell_snapshot(0, 0, 64).family_handles.has(house))
+	var command := _seat_command(country, 1, 25)
+	command.opcodes = PackedInt32Array([Country.Opcode.REMOVE_ADMIN_DISTRICT])
+	command.aux_i32 = PackedInt32Array([right.district_id])
+	command.sequences = PackedInt64Array([2])
+	_expect("merge queues", ext.submit_country_commands(command).get("ok", false))
+	_expect("merge commits", ext.run_country_slice({"day_index": 25}).get("ok", false))
+	for day in range(25, 29):
+		_settle_peers(ext, day)
+		_run_day(ext, day)
+	var merged: Dictionary = ext.get_market_cell_snapshot(0)
+	_expect("merged eight identities retain nine branches and deny new identities",
+		merged.district_id == ext.get_market_cell_snapshot(1).district_id and merged.family_count == 8
+		and merged.family_remaining == 0 and merged.family_reserved == 0
+		and ext.get_family_cell_snapshot(0, 0, 64).total + ext.get_family_cell_snapshot(1, 0, 64).total == 9)
+
+
+func _settle_peers(ext: Object, day: int) -> void:
+	ext.run_effect_daily(day)
+	ext.dispatch_effect_native_modifier()
+	ext.dispatch_effect_native_gameplay()
+	ext.run_modifier_daily(day)
+	ext.ack_effect_native_modifier()
+	ext.run_gameplay_effects(day)
+	ext.ack_effect_native_gameplay()
+
+
+func _check_merged_continuation(ext: Object, catalog: Dictionary, overrides: Dictionary) -> void:
+	const Checkpoint = preload("res://tests/economy/market_checkpoint.gd")
+	var country := Checkpoint.save_country(ext)
+	var economy := Checkpoint.save_economy(ext)
+	var effects: PackedByteArray = ext.capture_effect_state()
+	_expect("country and economy saved after over-cap merge (%s/%s)" % [country.get("reason",country.ok),economy.get("reason",economy.ok)], country.get("ok", false) and economy.get("ok", false))
+	if not country.get("ok", false) or not economy.get("ok", false): return
+	var f := _new_fixture(catalog, 2612091, 2, PackedInt32Array([0, 1]), overrides)
+	var restored: Object = f.ext
+	var ready := Checkpoint.restore_country(restored, country.chunks)
+	_expect("restore country before over-cap families", ready)
+	if not ready: return
+	var result := Checkpoint.restore_economy(restored, economy.chunks)
+	var effect_result: Dictionary = restored.restore_effect_state(effects)
+	_expect("restore effects for merged houses %s" % effect_result.get("reason", ""), effect_result.get("ok", false))
+	_expect("restore over-cap households %s" % result.get("reason", ""), result.get("ok", false)
+		and restored.get_economy_state_hash() == ext.get_economy_state_hash())
+	if not result.get("ok", false): return
+	var district: Dictionary = restored.get_market_cell_snapshot(1)
+	_expect("restore eight distinct houses in nine branches", district.get("family_count") == 8
+		and district.family_remaining == 0 and district.family_reserved == 0
+		and restored.get_family_cell_snapshot(0, 0, 64).total + restored.get_family_cell_snapshot(1, 0, 64).total == 9)
+	for day in range(29, 37):
+		for world in [ext, restored]:
+			_settle_peers(world, day)
+			var report := _run_day(world, day)
+			_expect("over-cap day %d settles and conserves" % day, report.get("done", false)
+				and not report.get("fatal", true) and report.goods_error == 0 and report.money_error == 0 and report.population_error == 0)
+		_expect("over-cap day %d continues identically in scope %d" % [day, overrides.market_scope],
+			ext.get_economy_state_hash() == restored.get_economy_state_hash())

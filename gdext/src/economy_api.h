@@ -69,6 +69,8 @@ struct EconomyMilitaryCellView {
     std::vector<int64_t> population;
     std::vector<int64_t> unemployed;    // unemployed-profession heads
     std::vector<int64_t> soldiers;      // soldier-profession heads
+    // Per-cell reference to the one market inventory row, -1 when no local merchant.
+    std::vector<int32_t> pickup_market_anchor;
     std::vector<uint8_t> has_merchant;  // a live merchant serves the cell
 };
 

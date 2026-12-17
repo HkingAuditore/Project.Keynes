@@ -275,11 +275,17 @@ func _test_world_density(styles: Array[Dictionary]) -> void:
 	_expect("world omits a small deposit", layer.selected_styles(0).is_empty())
 	layer.set_lens(true)
 	_expect("manual resource lens finds a deposit below scenery threshold", layer.selected_styles(0).has(gold))
+	_expect("manual lens flag tracks explicit toggle", layer.manual_lens_enabled() and layer.lens_enabled())
 	layer.set_lens(false)
 	layer.set_filter("gold_ore")
 	_expect("resource filter bypasses scenery threshold", layer.selected_styles(0).has(gold))
+	_expect("filter activates effective lens without setting manual lens", layer.lens_enabled() and not layer.manual_lens_enabled())
 	_expect("display threshold never changes observed reserves", intel.resource_observations.rows[0].bands[gold] == 1)
+	layer.set_lens(true)
+	_expect("reconfiguring layer for a new world resets manual lens and filter",
+		bool(layer.configure(map, WorldData.new(), 22.0, intel).ok) and not layer.manual_lens_enabled() and not layer.lens_enabled())
 	layer.queue_free()
+	_test_lens_dispatch_and_esc_regression()
 
 func _test_save_provider(map: MapData, observed_rows: Dictionary) -> void:
 	var save := root.get_node_or_null("GameSave")
@@ -307,6 +313,102 @@ func _test_save_provider(map: MapData, observed_rows: Dictionary) -> void:
 	var rejected: Dictionary = provider.restore_sections( bad, {"host": host})
 	_expect("production provider rejects bad memory before committing exploration", not bool(rejected.get("ok", false)) and map.explored_arr == before)
 	host.free()
+
+
+class _LensRendererStub extends RefCounted:
+	var manual := false
+	var filter := ""
+	func set_resource_visual_lens(enabled: bool) -> void: manual = enabled
+	func resource_visual_lens_enabled() -> bool: return manual or not filter.is_empty()
+	func resource_visual_manual_lens_enabled() -> bool: return manual
+
+
+class _LensDiagnosticsStub extends RefCounted:
+	var renderer: _LensRendererStub
+	func _init(r: _LensRendererStub) -> void: renderer = r
+	func get_renderer(): return renderer
+
+
+class _LensToolbarStub extends RefCounted:
+	var visible := true
+	var renderer: _LensRendererStub
+	var overlay := {}
+	func _init(r: _LensRendererStub) -> void: renderer = r
+	func capture_overlay() -> Dictionary: return overlay.duplicate()
+	func restore_overlay(req: Dictionary) -> void:
+		overlay = req.duplicate()
+		renderer.filter = String(req.get("resource_id", ""))
+	func is_submenu_open() -> bool: return false
+	func dismiss_submenu() -> bool: return false
+
+
+class _LensPanelStub extends RefCounted:
+	var visible := false
+	var pressed := false
+	func sync_resource_lens_state(enabled: bool) -> void: pressed = enabled
+	func is_source_picking() -> bool: return false
+	func is_target_picking() -> bool: return false
+
+
+class _LensHostStub extends RefCounted:
+	var _dispatch_ui_suppressed := false
+	var _dispatch_return := {}
+	var _dispatch_previous_inspector_visible := false
+	var _dispatch_previous_toolbar_visible := true
+	var _map_overlay_toolbar: _LensToolbarStub
+	var _diagnostics_source: _LensDiagnosticsStub
+	var _colonization_panel: _LensPanelStub
+	var _colonization_targeting := {}
+	var _right_panel = null
+	var _hud_layout_component = null
+	var _cell_hover_card = null
+	var _object_detail_context := {}
+	var _player_controller = null
+	var _family_pins = null
+	var _status_card = null
+	var _pause_menu = null
+	var _era_reward_dialog = null
+	var _era_panel = null
+	var _country_panel = null
+	var _gm_console = null
+	var _family_founding_dialog = null
+	func is_inside_tree() -> bool: return false
+	func get_node_or_null(_path: String): return null
+	func notify_workspace_closed() -> void: pass
+	func _layout_map_overlay_toolbar() -> void: pass
+	func is_era_ceremony_playing() -> bool: return false
+	func is_narrative_chronicle_open() -> bool: return false
+	func is_annual_report_open() -> bool: return false
+	func is_peace_window_open() -> bool: return false
+	func is_family_founding_modal_open() -> bool: return false
+
+
+func _test_lens_dispatch_and_esc_regression() -> void:
+	var Routes = preload("res://scripts/ui/game_ui/colonization_routes.gd")
+	var Overlays = preload("res://scripts/ui/game_ui/overlays.gd").new()
+	var renderer := _LensRendererStub.new()
+	renderer.filter = "gold_ore"
+	var host := _LensHostStub.new()
+	host._diagnostics_source = _LensDiagnosticsStub.new(renderer)
+	host._map_overlay_toolbar = _LensToolbarStub.new(renderer)
+	host._map_overlay_toolbar.overlay = {"mode": 1, "resource_id": "gold_ore"}
+	host._colonization_panel = _LensPanelStub.new()
+
+	Routes._suppress_ui_for_dispatch(host)
+	Routes._sync_dispatch_overlay_layout(host)
+	_expect("filtered overlay does not mark dispatch lens button pressed", not host._colonization_panel.pressed)
+	Routes._on_dispatch_closed(host)
+	renderer.filter = ""
+	_expect("closing dispatch after filtered overlay does not stick manual lens on",
+		not renderer.manual and not renderer.resource_visual_lens_enabled())
+
+	renderer.set_resource_visual_lens(true)
+	host._colonization_panel.sync_resource_lens_state(true)
+	_expect("Esc dismisses manual resource lens and syncs button",
+		Overlays.dismiss_overlay_menu(host) and not renderer.manual and not host._colonization_panel.pressed)
+	_expect("Esc does not consume again once manual resource lens is off",
+		not Overlays.dismiss_overlay_menu(host))
+	Overlays.release_screen_stack()
 
 static func make_map(width: int, height: int) -> MapData:
 	var map := MapData.new(width, height)

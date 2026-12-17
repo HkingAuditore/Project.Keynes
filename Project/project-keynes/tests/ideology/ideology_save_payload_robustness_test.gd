@@ -99,11 +99,8 @@ extends SceneTree
 ##   K19 trailing bytes / cursor coherence (:8021-8023)
 ##                                              pkef_trailing_or_cursor_invalid
 ##
-##   PKEF has NO whole-payload state hash. Its integrity rests on K15 (every
-##   transaction field is covered by an FNV plan hash) plus the per-row shape
-##   checks. Fields outside a transaction -- the header cursors, instance
-##   counters, metric values -- are covered by nothing. Section F MEASURES that
-##   instead of assuming it, and prints the gap as [FINDING].
+##   K20 PKEF v15 checksums the whole body after semantic validation and
+##   before installation. A flipped header field must leave the target intact.
 ##
 ## ATOMICITY. Every "refused" case asserts the runtime is left BYTE-IDENTICAL:
 ## `capture()` before the attempt and again after it must be equal. That is the
@@ -235,7 +232,7 @@ const PKID_HEADER_SIZE := 40
 # ---- PKEF wire format ---------------------------------------------------
 # `effect_runtime.cpp:30` magic, `:7237-7248` header, `:7396-7413` reader.
 const PKEF_MAGIC := 0x46454B50
-const PKEF_SCHEMA := 14
+const PKEF_SCHEMA := 15
 const PKEF_PROTOCOL := 1
 const PKEF_OFF_MAGIC := 0
 const PKEF_OFF_SCHEMA := 4
@@ -1120,8 +1117,7 @@ func _run() -> void:
 			or String(order_result.get("reason", "")) != "",
 		"ok=%s reason=%s" % [str(order_result.get("ok", "?")),
 			String(order_result.get("reason", ""))])
-	# PKEF has no whole-payload hash at all, and `current_day` (:7418) is only
-	# bounds-checked at -1.
+	# The day remains in range, so this specifically tests the body checksum.
 	var injected_effect_day: int = plain["pkef"].decode_s64(PKEF_OFF_CURRENT_DAY) + 1007
 	var effect_day_payload: PackedByteArray = plain["pkef"].duplicate()
 	effect_day_payload.encode_s64(PKEF_OFF_CURRENT_DAY, injected_effect_day)
@@ -1133,16 +1129,9 @@ func _run() -> void:
 		% [injected_effect_day - 1007, injected_effect_day,
 			str(effect_day_accepted), String(effect_day_result.get("reason", "")),
 			adopted_effect_day])
-	if effect_day_accepted and adopted_effect_day == injected_effect_day:
-		_finding("PKEF has no state hash and `current_day` (offset %d) is only "
-			% PKEF_OFF_CURRENT_DAY + "bounds-checked at -1: a rewritten day "
-			+ "(%d -> %d) restores with ok=true and becomes the runtime's day"
-			% [injected_effect_day - 1007, injected_effect_day])
-	_expect("FINDING-DOC: the injected PKEF `current_day` case is REFUSED or the "
-		+ "runtime adopts it verbatim (recorded either way)",
-		(not effect_day_accepted) or adopted_effect_day == injected_effect_day,
-		"accepted=%s adopted=%s injected=%d" % [str(effect_day_accepted),
-			str(adopted_effect_day), injected_effect_day])
+	_expect("PKEF refuses modified current_day without installing it",
+		not effect_day_accepted and effect_day_result.get("reason") == "pkef_checksum_mismatch"
+		and adopted_effect_day != injected_effect_day, str(effect_day_result))
 
 	# ==================================================================
 	# G. BREADTH: a sampled single-byte sweep, no crash, measure the gaps
@@ -1151,13 +1140,10 @@ func _run() -> void:
 	print("[rob] ===== sampled single-byte sweep (every 8th byte) =====")
 	# The cases above name the layers. This sweep is the breadth check behind
 	# "never a crash, never accepted with garbage": one corrupted byte at a time
-	# across the whole stream. Neither format promises to catch EVERY byte -- PKID
-	# hashes `_countries` only, PKEF has no hash at all -- so the accepted offsets
-	# are MEASURED and reported instead of being asserted away. What IS asserted is
-	# that each attempt produces a diagnosable answer and that the runtime still
-	# takes the pristine payload afterwards.
+	# across the whole stream. PKID samples are recorded for diagnostics.
 	_sweep(target, "PKID", plain["pkid"], true)
-	_sweep(target, "PKEF", plain["pkef"], false)
+	var accepted_effects := _sweep(target, "PKEF", plain["pkef"], false)
+	_expect("PKEF rejects every sampled single-byte modification", accepted_effects.is_empty(), str(accepted_effects))
 	_finish()
 
 

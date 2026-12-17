@@ -29,31 +29,31 @@ const SHORTAGES := {
 	"market": "货源不足", "overload": "超出单日运力",
 }
 const PRIORITIES := ["低", "普通", "高", "极高"]
-var _objective := OptionButton.new()
+var _objective := UIControlParts.option_button()
 var _landmarks := {}
-var _supply := OptionButton.new()
-var _front := OptionButton.new()
-var _heading := Label.new()
+var _supply := UIControlParts.option_button()
+var _front := UIControlParts.option_button()
+var _heading := UIControlParts.label()
 const Batch := preload("res://scripts/ui/components/military/military_batch_selector.gd")
 var _batch := Batch.new()
-var _corps := OptionButton.new()
+var _corps := UIControlParts.option_button()
 var _report := preload("res://scripts/ui/components/military/military_front_report.gd").new()
-var _summary := Label.new()
+var _summary := UIControlParts.label()
 var _chart: DossierBarList
 var _chart_ids: Array[int] = []
 const SupplyPipeline := preload("res://scripts/ui/components/military/military_supply_pipeline.gd")
 var _daily := SupplyPipeline.new()
-var _status := Label.new()
-var _estimate := Label.new()
-var _columns := GridContainer.new()
-var _deployment := HFlowContainer.new()
-var _corps_list := VBoxContainer.new()
-var _feedback := Label.new()
+var _status := UIControlParts.label()
+var _estimate := UIControlParts.label()
+var _columns := UIControlParts.grid_container()
+var _deployment := UIControlParts.h_flow_container()
+var _corps_list := UIControlParts.v_box_container()
+var _feedback := UIControlParts.label()
 var _feedback_key := []
-var _assign := Button.new()
-var _recall := Button.new()
-var _orders := OptionButton.new()
-var _order_bar := HFlowContainer.new()
+var _assign := UIControlParts.button()
+var _recall := UIControlParts.button()
+var _orders := UIControlParts.option_button()
+var _order_bar := UIControlParts.h_flow_container()
 var _order_buttons: Array[Button] = []
 var _lines := {}
 var _places := {}
@@ -66,10 +66,10 @@ const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 
 func _ready() -> void:
 	content_margin = Vector4(16, 14, 16, 14)
-	var body := VBoxContainer.new()
+	var body := UIControlParts.v_box_container()
 	body.add_theme_constant_override("separation", 10)
 	add_child(body)
-	var top := HFlowContainer.new()
+	var top := UIControlParts.h_flow_container()
 	top.add_theme_constant_override("h_separation", 8)
 	body.add_child(top)
 	_heading.theme_type_variation = &"PKDossierKicker"
@@ -99,7 +99,7 @@ func _ready() -> void:
 	_order_bar.add_theme_constant_override("v_separation", 6)
 	body.add_child(_order_bar)
 	for i in ORDER_SHORT.size():
-		var btn := Button.new()
+		var btn := UIControlParts.button()
 		btn.text = ORDER_SHORT[i]
 		btn.tooltip_text = ORDER_TIPS[i]
 		btn.custom_minimum_size = Vector2(92, 34)
@@ -116,7 +116,7 @@ func _ready() -> void:
 	_columns.add_theme_constant_override("v_separation", 10)
 	_columns.resized.connect(_layout_columns)
 	body.add_child(_columns)
-	var posting := VBoxContainer.new()
+	var posting := UIControlParts.v_box_container()
 	posting.add_theme_constant_override("separation", 8)
 	posting.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -500,7 +500,7 @@ func _rebuild_corps_checklist(line: Dictionary) -> void:
 	for group in ordered:
 		var cid := int(group.get("id", 0))
 		var on_line := int(group.get("front_id", 0)) == fid
-		var btn := CheckBox.new()
+		var btn := UIControlParts.check_box()
 		btn.button_pressed = on_line
 		btn.disabled = not on_line and not line_active
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -21,17 +21,19 @@
             const int32_t signal = market_signal_index(cell, output.good_id);
             const bool monetary_issue =
                 _good_monetary_issue_values[output.good_id] > 0;
-            const int64_t research_demand =
-                epoch_procurement_demand_daily(cell, output.good_id);
+            const auto *shared = shared_investment_flow(market, output.good_id);
+            const int64_t research_demand = shared
+                ? epoch_procurement_demand_daily_for_market(market, output.good_id)
+                : epoch_procurement_demand_daily(cell, output.good_id);
             const int64_t demand = saturating_add(
                 saturating_add(
                     market_store().demand_ema[index],
                     saturating_add(
-                        signal >= 0 ? _market_signals.business_demand_ema[signal] : 0,
+                        shared ? shared->business : signal >= 0 ? _market_signals.business_demand_ema[signal] : 0,
                         research_demand, _saturation_count),
                     _saturation_count),
                 saturating_add(
-                    signal >= 0 && signal < static_cast<int32_t>(
+                    shared ? shared->substitutes : signal >= 0 && signal < static_cast<int32_t>(
                             _epoch_substitute_business_demand.size())
                         ? std::max<int64_t>(0,
                             _epoch_substitute_business_demand[signal]) : 0,
@@ -42,13 +44,13 @@
                             _saturation_count) : 0,
                     _saturation_count),
                 _saturation_count);
-            const int64_t supply = signal >= 0
+            const int64_t supply = shared ? shared->supply : signal >= 0
                 ? _market_signals.offered_supply_ema[signal] : 0;
-            const int64_t realized_withdrawal = signal >= 0
+            const int64_t realized_withdrawal = shared ? shared->withdrawals : signal >= 0
                 ? _market_signals.realized_withdrawal_ema[signal] : 0;
             const int32_t output_flow = trade_flow_index(
                 cell, output.good_id, false);
-            const int64_t export_ema = output_flow >= 0
+            const int64_t export_ema = shared ? shared->exports : output_flow >= 0
                 ? _trade_flows.export_ema[output_flow] : 0;
             const int64_t inventory_target = merchant_inventory_target(
                 market, output.good_id, signal, realized_withdrawal,
@@ -147,11 +149,11 @@
                     std::max<int64_t>(0, existing->idle_capacity_q16),
                     _saturation_count);
             }
-            const int64_t reserved_output = mul_div_sat(
+            int64_t reserved_output = mul_div_sat(
                 effective_unit_output, reserved_capacity_q16, Q16_ONE,
                 _saturation_count);
-            output_deficit = std::max<int64_t>(
-                0, output_deficit - std::min(output_deficit, reserved_output));
+            if (shared) reserved_output = std::max(reserved_output, shared->capacity);
+            output_deficit = std::max<int64_t>(0, output_deficit - reserved_output);
             const int64_t organic_after_reserved = std::max<int64_t>(
                 0, organic_output_deficit -
                     std::min(organic_output_deficit, reserved_output));
@@ -180,7 +182,8 @@
                         std::clamp<int64_t>(
                             _derived_startup_absorption_q16, 0, Q16_ONE),
                         Q16_ONE, _saturation_count);
-                    output_deficit = std::max(output_deficit, committed);
+                    output_deficit = std::max(output_deficit, shared
+                        ? shared->remaining(committed, reserved_output) : committed);
                 }
             }
             const int64_t anticipated_demand = std::max(

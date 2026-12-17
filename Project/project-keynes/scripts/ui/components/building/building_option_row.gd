@@ -2,8 +2,8 @@ extends PanelContainer
 class_name BuildingOptionRow
 
 ## 产业卡展示本地经营数据，完整建材报价和配方由悬浮详情承载。
-## 折叠卡行（档位卡 / 作物选项）额外带 fold_action：按钮变成展开/收起，
-## 单变体的作物选项仍然直接建造。
+## 折叠组卡（档位卡 / 多变体作物选项）使用右侧竖向展开拉手（▸ / ◂）向右展开，
+## 底部不再复用建造按钮；单变体的作物选项仍然直接建造。
 ##
 ## 触摸档（TouchUI.is_touch()）走单独一条路：引擎在抬手时不发 mouse_exited，
 ## 且同一行连点第二次也不重发 mouse_entered，所以悬停卡必须由「按下/抬手」自己成对驱动
@@ -28,47 +28,76 @@ var _blocked := false
 var _pending := false
 var _touch_press := false
 var _touch_press_pos := Vector2.ZERO
+var _card_style: StyleBoxFlat
+var _fold_closed_style: StyleBoxFlat
+var _fold_open_style: StyleBoxFlat
+var _fold_child_style: StyleBoxFlat
 
-@onready var _icon: IconBadge = $Row/Summary/Icon
-@onready var _name: Label = $Row/Summary/Name
+@onready var _icon: IconBadge = $Shell/Row/Summary/Icon
+@onready var _name: Label = $Shell/Row/Summary/Name
 @onready var _owned_badge: Label = %OwnedBadge
-@onready var _meta: Label = $Row/MetaLine/Meta
-@onready var _meta_icon: IconBadge = $Row/MetaLine/Icon
-@onready var _staff: Label = $Row/StaffLine/Staff
-@onready var _staff_icon: IconBadge = $Row/StaffLine/Icon
-@onready var _gauge: ProgressBar = $Row/StaffLine/Gauge
-@onready var _output: Label = $Row/OutputLine/Output
-@onready var _output_icon: IconBadge = $Row/OutputLine/Icon
+@onready var _meta: Label = $Shell/Row/MetaLine/Meta
+@onready var _meta_icon: IconBadge = $Shell/Row/MetaLine/Icon
+@onready var _staff: Label = $Shell/Row/StaffLine/Staff
+@onready var _staff_icon: IconBadge = $Shell/Row/StaffLine/Icon
+@onready var _gauge: ProgressBar = $Shell/Row/StaffLine/Gauge
+@onready var _output: Label = $Shell/Row/OutputLine/Output
+@onready var _output_icon: IconBadge = $Shell/Row/OutputLine/Icon
+@onready var _group_hint: Label = %GroupHint
+@onready var _actions: Control = $Shell/Row/Actions
 @onready var _cash_row: Control = %BuildButton/Action/CashRow
 @onready var _cash_icon: TextureRect = %BuildButton/Action/CashRow/CashIcon
 @onready var _cash: Label = %BuildButton/Action/CashRow/Cash
 @onready var _build: Button = %BuildButton
-@onready var _demolish: Button = $Row/Actions/Demolish
+@onready var _demolish: Button = $Shell/Row/Actions/Demolish
+@onready var _fold_handle: Button = %FoldHandle
 @onready var _confirm: Timer = $Confirm
 
 
 func _ready() -> void:
 	if _build.pressed.is_connected(_on_build_pressed):
 		return
+	_init_card_styles()
 	MoneyDisplay.apply_icon(_cash_icon, CASH_FONT_SIZE)
 	%BuildButton/Action/Add.set_semantic(&"action.add")
 	_build.pressed.connect(_on_build_pressed)
 	_build.resized.connect(_fit_price)
 	_demolish.pressed.connect(_on_demolish_pressed)
+	_fold_handle.pressed.connect(_on_fold_handle_pressed)
 	_confirm.timeout.connect(_apply_button_state)
 	visibility_changed.connect(_cancel_confirmation)
 	_owned_badge.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
 	_output.add_theme_color_override("font_color", UITokens.DOSSIER_INK_SOFT)
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
+	gui_input.connect(_on_card_gui_input)
 	set_process_input(false)
 	if TouchUI.is_touch():
 		_build.custom_minimum_size = Vector2(72, 44)
 		_demolish.custom_minimum_size = Vector2(44, 44)
-		gui_input.connect(_on_touch_gui_input)
+		_fold_handle.custom_minimum_size = Vector2(32, 0)
 		TouchInspectable.bind_disabled_reason(_build, "暂不可建造",
 			func() -> String: return String(_row_data.get("reason_text", "")))
 	_apply_button_state()
+
+
+func _init_card_styles() -> void:
+	var base := get_theme_stylebox("panel") as StyleBoxFlat
+	if base == null:
+		return
+	_card_style = base
+	_fold_closed_style = base.duplicate() as StyleBoxFlat
+	_fold_closed_style.bg_color = Color(0.935, 0.875, 0.745, 1.0)
+	_fold_closed_style.border_width_right = 2
+	_fold_closed_style.border_color = Color(0.24, 0.45, 0.37, 0.78)
+	_fold_open_style = base.duplicate() as StyleBoxFlat
+	_fold_open_style.bg_color = Color(0.918, 0.945, 0.908, 1.0)
+	_fold_open_style.border_width_left = 2
+	_fold_open_style.border_color = Color(0.18, 0.46, 0.35, 0.82)
+	_fold_child_style = base.duplicate() as StyleBoxFlat
+	_fold_child_style.bg_color = Color(0.958, 0.945, 0.882, 1.0)
+	_fold_child_style.border_width_left = 3
+	_fold_child_style.border_color = Color(0.22, 0.48, 0.38, 0.68)
 
 
 func set_row(row: Dictionary, pending: bool = false) -> void:
@@ -96,14 +125,32 @@ func set_row(row: Dictionary, pending: bool = false) -> void:
 	_apply_staff(row)
 	_apply_output(row)
 	_apply_status(row)
+	_apply_group_hint(row)
+	_apply_card_style()
 	_cash.text = String(row.get("cash_text", ""))
-	_demolish.visible = int(row.get("existing_count", 0)) > 0 and row.has("demolition_owner")
+	_demolish.visible = not _is_group() and int(row.get("existing_count", 0)) > 0 and row.has("demolition_owner")
 	_demolish.tooltip_text = _demolish_tooltip_text()
 	_build.tooltip_text = String(row.get("reason_text", "")) if _blocked else _build_tooltip_text()
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _is_group() else Control.CURSOR_ARROW
 	_apply_button_state()
 
 
+func _apply_card_style() -> void:
+	if _card_style == null:
+		return
+	if _is_group():
+		var opened := bool(_fold_action.get("expanded", false))
+		add_theme_stylebox_override("panel", _fold_open_style if opened else _fold_closed_style)
+	elif _is_fold_child():
+		add_theme_stylebox_override("panel", _fold_child_style)
+	else:
+		add_theme_stylebox_override("panel", _card_style)
+
+
 func _apply_staff(row: Dictionary) -> void:
+	if _is_group():
+		_staff.get_parent().visible = false
+		return
 	var required := int(row.get("required", 0))
 	var filled := int(row.get("filled", 0))
 	_gauge.visible = required > 0
@@ -117,6 +164,19 @@ func _apply_staff(row: Dictionary) -> void:
 
 
 func _apply_output(row: Dictionary) -> void:
+	if _is_group():
+		var kind := String(_fold_action.get("kind", ""))
+		var crop_count := int(_fold_action.get("crop_count", 0))
+		var variant_count := int(_fold_action.get("variant_count", 0))
+		_output_icon.set_semantic(&"economy.building")
+		if kind == "toggle_rank":
+			_output.text = "%d 种作物" % crop_count if crop_count > 1 else "%d 种做法" % variant_count
+		elif kind == "toggle_crop":
+			_output.text = "%d 种做法" % variant_count
+		else:
+			_output.text = ""
+		_output.get_parent().visible = not _output.text.is_empty()
+		return
 	var outputs: Array = row.get("preview", {}).get("outputs", [])
 	_output.text = ""
 	if not outputs.is_empty():
@@ -137,6 +197,19 @@ func _apply_output(row: Dictionary) -> void:
 
 
 func _apply_status(row: Dictionary) -> void:
+	if _is_group():
+		var fold: Dictionary = row.get("fold", {})
+		var eligible_count := int(fold.get("eligible_count", 1 if bool(row.get("eligible", false)) else 0))
+		var variant_count := int(fold.get("variant_count", int(_fold_action.get("variant_count", 0))))
+		if variant_count > 0:
+			_meta_icon.set_semantic(&"status.warning" if eligible_count <= 0 else &"metric.goods")
+			_meta.text = "%d/%d 可建" % [eligible_count, variant_count] if eligible_count > 0 else "暂不可建"
+			_meta.get_parent().visible = true
+			_meta.add_theme_color_override("font_color",
+				UITokens.DOSSIER_OXBLOOD if eligible_count <= 0 else UITokens.DOSSIER_VERDIGRIS)
+		else:
+			_meta.get_parent().visible = false
+		return
 	_meta.text = String(row.get("output_market_hint", ""))
 	_meta_icon.set_semantic(&"metric.goods")
 	if _blocked or row.has("alert"):
@@ -155,6 +228,23 @@ func _apply_status(row: Dictionary) -> void:
 	_meta.get_parent().visible = not _meta.text.is_empty()
 	var risk := _blocked or row.has("alert") or int(row.get("profit", 0)) < 0
 	_meta.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD if risk else UITokens.DOSSIER_VERDIGRIS)
+
+
+func _apply_group_hint(row: Dictionary) -> void:
+	if not _is_group():
+		_group_hint.visible = false
+		_group_hint.text = ""
+		return
+	var opened := bool(_fold_action.get("expanded", false))
+	if opened:
+		_group_hint.text = "已展开"
+		_group_hint.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
+	else:
+		var fold: Dictionary = row.get("fold", {})
+		var labels: PackedStringArray = fold.get("crop_labels", PackedStringArray())
+		_group_hint.text = " · ".join(labels) if not labels.is_empty() else "向右展开"
+		_group_hint.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+	_group_hint.visible = true
 
 
 func set_pending(pending: bool) -> void:
@@ -183,34 +273,21 @@ static func count_detail(row: Dictionary) -> String:
 	return " · ".join(parts)
 
 
-## 折叠行用「展开/收起 N 项」，普通行仍是「建造」。单变体的作物选项
-## 等同于直接建造，所以不显示展开。
-func _button_label() -> String:
+func _fold_tooltip_text() -> String:
 	if _fold_action.is_empty():
 		return ""
-	var kind := String(_fold_action.get("kind", ""))
 	var opened := bool(_fold_action.get("expanded", false))
+	var kind := String(_fold_action.get("kind", ""))
+	if opened:
+		return "收起%s" % _name.text
 	if kind == "toggle_rank":
-		if opened:
-			return "收起 ▴"
-		return "%d 种作物 ▾" % int(_fold_action.get("crop_count", 0))
+		return "向右展开%s（%d 种作物）" % [_name.text, int(_fold_action.get("crop_count", 0))]
 	if kind == "toggle_crop":
-		if bool(_fold_action.get("single_variant", false)):
-			return ""
-		if opened:
-			return "收起 ▴"
-		return "%d 种做法 ▾" % int(_fold_action.get("variant_count", 1))
-	return ""
+		return "向右展开%s（%d 种做法）" % [_name.text, int(_fold_action.get("variant_count", 1))]
+	return "展开%s" % _name.text
 
 
 func _build_tooltip_text() -> String:
-	if _fold_action.is_empty():
-		return "建造 %d 座%s" % [int(_row_data.get("build_count", 1)), _name.text]
-	var kind := String(_fold_action.get("kind", ""))
-	if kind == "toggle_rank":
-		return "展开这一档的作物选项"
-	if kind == "toggle_crop" and not bool(_fold_action.get("single_variant", false)):
-		return "展开这一作物的具体做法"
 	return "建造 %d 座%s" % [int(_row_data.get("build_count", 1)), _name.text]
 
 
@@ -230,6 +307,16 @@ func _is_group() -> bool:
 	return not _fold_action.is_empty() and not _fold_action.get("single_variant", false)
 
 
+func _is_fold_child() -> bool:
+	if _is_group():
+		return false
+	var fold: Dictionary = _row_data.get("fold", {}) if _row_data.has("fold") else {}
+	if String(fold.get("kind", "")) == "crop_option":
+		return true
+	var member: Variant = _row_data.get("fold_member", {})
+	return member is Dictionary and not (member as Dictionary).is_empty()
+
+
 func _cancel_confirmation() -> void:
 	_confirm.stop()
 	_apply_button_state()
@@ -247,13 +334,27 @@ func _on_demolish_pressed() -> void:
 	demolition_requested.emit(StringName(building_id), int(_row_data.demolition_owner))
 
 
+func _on_fold_handle_pressed() -> void:
+	if _is_group():
+		fold_toggled.emit(_fold_action)
+
+
 func _apply_button_state() -> void:
 	if _build == null:
 		return
-	_build.text = _button_label()
-	_build.disabled = _blocked or _pending or (not _is_group() and _row_data.get("quote_stale", false))
-	_cash_row.visible = int(_row_data.get("cash_required", 0)) > 0 and not _is_group()
-	%BuildButton/Action.visible = _build.text.is_empty()
+	var is_group := _is_group()
+	_actions.visible = not is_group
+	_fold_handle.visible = is_group
+	if is_group:
+		var opened := bool(_fold_action.get("expanded", false))
+		_fold_handle.text = "◂" if opened else "▸"
+		_fold_handle.tooltip_text = _fold_tooltip_text()
+		_fold_handle.accessibility_name = _fold_handle.tooltip_text
+		return
+	_build.text = ""
+	_build.disabled = _blocked or _pending or _row_data.get("quote_stale", false)
+	_cash_row.visible = int(_row_data.get("cash_required", 0)) > 0
+	%BuildButton/Action.visible = true
 	%BuildButton/Action.modulate = Color(1, 1, 1, 0.72 if _blocked else 1.0)
 	_build.accessibility_name = _build_tooltip_text()
 	_cash.add_theme_color_override("font_color", _build.get_theme_color("font_disabled_color" if _blocked else "font_color"))
@@ -312,19 +413,22 @@ func _on_mouse_exited() -> void:
 	hover_ended.emit()
 
 
-# ───────────────────────────── 触摸档 ─────────────────────────────
-# 轻点本行常驻展开/收起旁侧报价详情卡（拖动列表不误触闪烁）。
-
-func _on_touch_gui_input(event: InputEvent) -> void:
+func _on_card_gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
-	if mb.pressed:
-		_touch_press = true
-		_touch_press_pos = mb.position
+	if TouchUI.is_touch():
+		# 触摸档：轻点本行常驻展开/收起旁侧报价详情卡（拖动列表不误触闪烁）。
+		if mb.pressed:
+			_touch_press = true
+			_touch_press_pos = mb.position
+			return
+		if not _touch_press:
+			return
+		_touch_press = false
+		if mb.position.distance_to(_touch_press_pos) <= TOUCH_TAP_SLOP and not _row_data.is_empty():
+			hover_started.emit(_row_data, self)
 		return
-	if not _touch_press:
-		return
-	_touch_press = false
-	if mb.position.distance_to(_touch_press_pos) <= TOUCH_TAP_SLOP and not _row_data.is_empty():
-		hover_started.emit(_row_data, self)
+	if _is_group() and mb.pressed:
+		accept_event()
+		fold_toggled.emit(_fold_action)

@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Family synergy effects (E050-E069) & multi-effect notable houses verification:
-## 1. Official 69-effect catalog + 126 economy metrics + Modifier/Effect POD compilation.
+## 1. Official effect catalog + 126 economy metrics + Modifier/Effect POD compilation.
 ## 2. Multi-effect founding distribution (0/1/2 effects, starter >= 1 floor, bidirectional
 ##    exclusion_keys enforcement, and <= 3 cap).
 ## 3. Neighbor spatial synergies (guild_putting_out R1-only exclusion of source_cell,
@@ -11,7 +11,7 @@ extends SceneTree
 ##    SAME_DISTRICT_HINTERLAND subordinate targeting).
 ## 5. Behavioral conversion flywheels (speculative_bubble base penalty -> construction stacks ->
 ##    net positive boost -> 75d drought expiry; population growth & ledger conservation).
-## 6. PKEC v75 save/restore round-trip + Rule 6 corrupt-save refusal (4 effects > cap,
+## 6. PKEC v76 save/restore round-trip + Rule 6 corrupt-save refusal (4 effects > cap,
 ##    mutually exclusive effects, -1 sentinel mixed with effect, and invalid flywheel stacks/expiry).
 ## 7. Multi-effect Founding Card & Dossier UI rendering (传世奇门 · 双效果 badge + dual ladders).
 
@@ -95,8 +95,8 @@ func _run_all() -> void:
 
 func _test_catalog_and_pods(compiled: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary) -> void:
 	var effect_keys: PackedStringArray = compiled.get("family_effect_keys", PackedStringArray())
-	_expect("official catalog packs all 69 family effects (E001-E069)",
-		effect_keys.size() == 69
+	_expect("official catalog packs all family effects",
+		effect_keys.size() == 215
 		and effect_keys.has("family.effect.rural_urban_symbiosis")
 		and effect_keys.has("family.effect.guild_putting_out")
 		and effect_keys.has("family.effect.district_full_chain")
@@ -116,7 +116,7 @@ func _test_catalog_and_pods(compiled: Dictionary, effect_ir: Dictionary, mod_ir:
 	var eff_res: Dictionary = probe.configure_effects(effect_ir)
 	_expect("Modifier POD compiles all 17 family.synergy.* definitions",
 		bool(mod_res.get("ok", false)) and bool(mod_res.get("modifier_pod_ready", false)))
-	_expect("Effect POD compiles all 69 family programs and selectors 18..20",
+	_expect("Effect POD compiles all family programs and selectors 18..20",
 		bool(eff_res.get("ok", false)) and bool(eff_res.get("effect_pod_ready", false)))
 	# Rule 6: FamilyEffectCatalog refuses non-family selector kinds (8..17) and non-cell spatial domains.
 	var official_fx: Resource = FamilyEffectCatalogScript.load_default()
@@ -407,20 +407,20 @@ func _test_behavioral_flywheel_and_save_refusals(
 	_expect("completed construction stacks flip speculative_bubble to net positive output (> 1.05)",
 		boom_out > 1.05)
 
-	# PKEC v75 save/restore round-trip while flywheel stacks are active!
+	# PKEC v76 save/restore round-trip while flywheel stacks are active!
 	var saved := _save_economy_chunks(bext)
 	var saved_eff: PackedByteArray = bext.capture_effect_state()
 	var saved_mod: PackedByteArray = bext.capture_modifier_domain(2)
-	_expect("PKEC save emits schema_version 75", bool(saved.get("ok", false)) and int(saved.get("schema", 0)) == 75)
+	_expect("PKEC save emits schema_version 76", bool(saved.get("ok", false)) and int(saved.get("schema", 0)) == 76)
 	var hash_before := int(bext.get_economy_state_hash())
 	var rext := _setup_world(bcat, bpack.effect_ir, mod_ir, 1, 740101, "AUTO", [0], [0], 14, false,
 		PackedStringArray(["tech.gathering"]))
 	var reff_res: Dictionary = rext.restore_effect_state(saved_eff)
 	var rmod_res: Dictionary = rext.restore_modifier_domain(2, saved_mod)
 	var rres := _restore_economy_chunks(rext, saved.chunks)
-	_expect("PKEC v75 restore accepts active flywheel state",
+	_expect("PKEC v76 restore accepts active flywheel state",
 		bool(rres.get("ok", false)) and bool(reff_res.get("ok", false)) and bool(rmod_res.get("ok", false)))
-	_expect("PKEC v75 restore matches exact economy state hash with active flywheel",
+	_expect("PKEC v76 restore matches exact economy state hash with active flywheel",
 		int(rext.get_economy_state_hash()) == hash_before)
 
 	# Advance past the 75-day construction drought on BOTH original and restored worlds:
@@ -436,7 +436,7 @@ func _test_behavioral_flywheel_and_save_refusals(
 	_expect("post-restore continuation matches uninterrupted execution hash after flywheel expiry",
 		int(rext.get_economy_state_hash()) == int(bext.get_economy_state_hash()))
 
-	# Rule 6: Negative refusal tests against corrupt PKEC v75 founding & flywheel chunks!
+	# Rule 6: Negative refusal tests against corrupt PKEC v76 founding & flywheel chunks!
 	_test_corrupt_founding_save_refusals(_catalog, _effect_ir, mod_ir)
 
 
@@ -466,7 +466,7 @@ func _test_corrupt_founding_save_refusals(
 				mixed[idx] = chunk
 	var mismatch := _restore_economy_chunks(
 		_setup_world(catalog, effect_ir, mod_ir, 1, 750101, "AUTO", [0], [0]), mixed)
-	_expect("mixed v69 founding section in v75 save is rejected at header",
+	_expect("mixed v69 founding section in v76 save is rejected at header",
 		not mismatch.get("ok", true) and mismatch.get("reason") == "save_chunk_header_invalid")
 	_expect("empty procurement fixture is framed in cadence", cadence >= 0 and purchase >= 16
 		and purchase + 5 <= base_save.chunks[cadence].size()
@@ -725,21 +725,30 @@ func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary
 	profile.notable_person_runtime_mode = "ACTIVE"
 	profile.starvation_death_rate_q32 = 0
 	profile.merge(profile_overrides, true)
+	# As in MapCountryInitializer, the economy resolves city stat IDs at configure time.
+	var mod_result: Dictionary = ext.configure_modifiers(mod_ir, n)
+	if not mod_result.get("ok", false):
+		_expect("modifier configuration: %s" % mod_result, false)
 	var cfg_econ: Dictionary = ext.configure_economy(catalog, profile, n, seed)
 	if not bool(cfg_econ.get("ok", false)):
 		print("configure_economy failed: ", cfg_econ)
-	ext.configure_modifiers(mod_ir, n)
 	ext.configure_effects(effect_ir)
 	ext.start_runtime_worker({"simulation_thread_mode": "OFF", "economy_production_writer": "compact_slice"})
+	_capture_family_trade_map(ext, neighbors, terrain, terrain_id, move_cost)
+	ext.capture_economy_day_inputs(0)
+	return ext
+
+
+func _capture_family_trade_map(ext: Object, neighbors: PackedInt32Array, terrain: PackedByteArray,
+		terrain_id: int, move_cost: int) -> void:
 	var passable := PackedByteArray()
 	var costs := PackedInt32Array()
 	passable.resize(256)
 	costs.resize(256)
 	passable[terrain_id] = 1
 	costs[terrain_id] = move_cost
-	ext.capture_economy_trade_topology(neighbors, terrain, passable, costs, 1)
-	ext.capture_economy_day_inputs(0)
-	return ext
+	var result: Dictionary = ext.capture_economy_trade_topology(neighbors, terrain, passable, costs, 1)
+	if not result.get("ok", false): _expect("trade topology capture", false)
 
 
 func _owner_sig_for_building(catalog: Dictionary, b_id: int) -> int:

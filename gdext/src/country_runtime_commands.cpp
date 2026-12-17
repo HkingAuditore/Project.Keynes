@@ -115,7 +115,7 @@ bool NativeCountryRuntime::validate_admission_command(
             command.opcode == COMMAND_SET_CELL_TAX_DEFAULT ||
             command.opcode == COMMAND_SET_CELL_TAX_OVERRIDE;
         if (command.cell < 0 || command.cell >= _cell_count ||
-            _is_water[static_cast<size_t>(command.cell)] != 0 ||
+            cell_water_or_unknown(command.cell) ||
             (has_kind && (command.tax_kind < 0 ||
                           command.tax_kind >= TAX_KIND_COUNT)) ||
             (has_item && (command.tax_item < 0 ||
@@ -129,9 +129,14 @@ bool NativeCountryRuntime::validate_admission_command(
             return false;
         }
     }
+    if (command.opcode == COMMAND_TRANSFER_TERRITORY &&
+        _is_water.size() != static_cast<size_t>(_cell_count)) {
+        error = "country_water_mask_required";
+        return false;
+    }
     if (command.opcode == COMMAND_CLAIM_UNOWNED_TERRITORY &&
         (command.cell < 0 || command.cell >= _cell_count ||
-         _is_water[static_cast<size_t>(command.cell)] != 0)) {
+         cell_water_or_unknown(command.cell))) {
         error = "country_claim_target_invalid";
         return false;
     }
@@ -145,7 +150,7 @@ bool NativeCountryRuntime::validate_admission_command(
     if (command.opcode == COMMAND_ADD_ADMIN_DISTRICT) {
         if (command.target_handle == 0 || command.cell < 0 ||
             command.cell >= _cell_count ||
-            _is_water[static_cast<size_t>(command.cell)] != 0 ||
+            cell_water_or_unknown(command.cell) ||
             command.display_name.size() >= RUNTIME_COUNTRY_DISPLAY_NAME_CAPACITY) {
             error = "country_admin_district_command_invalid";
             return false;
@@ -162,7 +167,7 @@ bool NativeCountryRuntime::validate_admission_command(
     if (command.opcode == COMMAND_MOVE_ADMIN_DISTRICT) {
         if (command.target_handle == 0 || command.aux <= 0 ||
             command.cell < 0 || command.cell >= _cell_count ||
-            _is_water[static_cast<size_t>(command.cell)] != 0) {
+            cell_water_or_unknown(command.cell)) {
             error = "country_admin_district_command_invalid";
             return false;
         }
@@ -170,7 +175,7 @@ bool NativeCountryRuntime::validate_admission_command(
     if (command.opcode == COMMAND_MOVE_CAPITAL) {
         if (command.target_handle == 0 || command.cell < 0 ||
             command.cell >= _cell_count ||
-            _is_water[static_cast<size_t>(command.cell)] != 0) {
+            cell_water_or_unknown(command.cell)) {
             error = "country_capital_command_invalid";
             return false;
         }
@@ -178,7 +183,7 @@ bool NativeCountryRuntime::validate_admission_command(
     if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT) {
         if (command.target_handle == 0 || command.aux <= 0 || command.cell < 0 ||
             command.cell >= _cell_count ||
-            _is_water[static_cast<size_t>(command.cell)] != 0) {
+            cell_water_or_unknown(command.cell)) {
             error = "country_admin_district_assignment_command_invalid";
             return false;
         }
@@ -186,7 +191,7 @@ bool NativeCountryRuntime::validate_admission_command(
     if (command.opcode == COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT) {
         if (command.target_handle == 0 || command.cell < 0 ||
             command.cell >= _cell_count ||
-            _is_water[static_cast<size_t>(command.cell)] != 0) {
+            cell_water_or_unknown(command.cell)) {
             error = "country_admin_district_assignment_command_invalid";
             return false;
         }

@@ -16,7 +16,7 @@ static func _build_good_details(owner: ObjectDetailDialog, row: Dictionary, tax_
 	var operations_page := root.get_node("%OperationsPage") as VBoxContainer
 	var notes := root.get_node("%Notes") as InspectorNoteList
 	var supply_demand_bar := root.get_node("%SupplyDemandBar") as DossierDivergingBar
-	# 与 DemandSupplyBars 同为本地供需读数，二选一渲染避免同值重复。
+	# 与 DemandSupplyBars 同为市场供需读数，二选一渲染避免同值重复。
 	supply_demand_bar.visible = false
 	var demand_supply_bars := root.get_node("%DemandSupplyBars") as DossierBarList
 	var price_stock_bars := root.get_node("%PriceStockBars") as DossierBarList
@@ -92,10 +92,10 @@ static func _apply_good_dossier_data(owner: ObjectDetailDialog, row: Dictionary,
 	var sd_bar := owner._good_refs.get("supply_demand_bar") as DossierDivergingBar
 	if sd_bar != null:
 		sd_bar.set_values(
-			String(sd.get("left_label", "本地需求")),
+			String(sd.get("left_label", "市场需求")),
 			float(sd.get("left_value", 0.0)),
 			String(sd.get("left_text", "0")),
-			String(sd.get("right_label", "本地供给")),
+			String(sd.get("right_label", "市场供给")),
 			float(sd.get("right_value", 0.0)),
 			String(sd.get("right_text", "0"))
 		)

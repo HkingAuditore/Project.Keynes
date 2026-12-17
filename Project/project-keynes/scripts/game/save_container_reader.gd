@@ -2,9 +2,9 @@ extends RefCounted
 
 ## One parser for metadata, preview, verification and full loads. Never allocate
 ## a compressed/decompressed block before validating the complete section table.
-const FORMAT_VERSION := 2
+const FORMAT_VERSION := 3
 const MAGIC := "PKSV"
-const LEGACY_FORMAT_REASON := "该存档使用 PKSV v1 格式，与当前 PKSV v2 不兼容。旧存档会保留，但不能载入。"
+const LEGACY_FORMAT_REASON := "旧版存档缺少市场与家族规则，无法载入。原文件已保留。"
 const MAX_HEADER_BYTES := 1024 * 1024
 const MAX_SECTIONS := 128
 const MAX_SECTION_BYTES := 512 * 1024 * 1024
@@ -24,8 +24,8 @@ static func read_container(path: String, read_sections: bool = false,
 	if magic != MAGIC:
 		return _error("save_header_invalid", "存档头无效。")
 	if version != FORMAT_VERSION:
-		var error := _error("save_format_version_incompatible", LEGACY_FORMAT_REASON \
-			if version == 1 else "存档格式版本不受支持。")
+		var error := _error("save_format_version_incompatible", "PKSV v%d · %s" % [version, LEGACY_FORMAT_REASON] \
+			if version < FORMAT_VERSION else "存档格式版本不受支持。")
 		error["format_version"] = version
 		return error
 	if header_length <= 0 or header_length > MAX_HEADER_BYTES \
@@ -76,6 +76,13 @@ static func validate_header(header: Dictionary, payload_length: int) -> Dictiona
 	if header.get("magic") != MAGIC or not _integer(header.get("format_version"), FORMAT_VERSION) \
 			or int(header.format_version) != FORMAT_VERSION:
 		return _error("save_header_invalid", "存档头格式无效。")
+	# JSON numbers arrive as floats. Validate the integral values before any
+	# slot-list conversion or preset lookup, including header-only reads.
+	if header.has("difficulty") or header.has("market_scope"):
+		if not _integer(header.get("difficulty"), WorldDifficulty.COUNT - 1) \
+				or not _integer(header.get("market_scope"), WorldDifficulty.MarketScope.ADMIN_DISTRICT) \
+				or int(header.market_scope) != WorldDifficulty.preset(int(header.difficulty)).market_scope:
+			return _error("world_rules_incompatible", "存档难度或市场规则无效，无法载入。")
 	for key in ["country_name", "saved_at", "generator_hash", "reason", "application_version"]:
 		if header.has(key) and not header[key] is String:
 			return _error("save_header_invalid", "存档头字段类型无效。")

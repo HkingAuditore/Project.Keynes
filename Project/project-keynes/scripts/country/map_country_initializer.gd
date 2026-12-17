@@ -360,12 +360,9 @@ func _world_difficulty() -> int:
 	return value
 
 
-## 难度对应的经济 profile。简单档返回 null，让门面照旧加载默认资源，
-## 保证"简单 = 当前行为"这条基线连对象构造都完全一致。
+## 五档共用配置路径，避免简单档跳过市场规则。
 func _difficulty_economy_profile():
 	var difficulty := _world_difficulty()
-	if difficulty == WorldDifficulty.BASELINE:
-		return null
 	var profile = load(EconomyFacadeScript.DEFAULT_PROFILE_PATH)
 	if profile == null:
 		return null

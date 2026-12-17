@@ -1,3 +1,4 @@
+#include <map>
 // NativeMilitaryRuntime - logistics (design sec 9).
 //
 // Automatic supply: 3-cell procurement (design 9.3), threat/guard fields,
@@ -560,56 +561,7 @@ int32_t market_good_slot(const MilitaryWorldDigest &digest, int32_t good) {
     (void)digest;
     return good >= 0 ? good : -1;
 }
-// One pass over the committed market rows: per-cell CSR (rows in (cell, row)
-// order), the day quota (50% of the sellable stock, design 9.3) and the
-// per-cell merchant flag used by the connectivity probes.
-void build_market_csr(MilitaryCore &core, const MilitaryWorldDigest &digest) {
-    const int32_t cells = core._terrain.cell_count;
-    const size_t n = (size_t)std::max(0, cells);
-    ++core._report.market_index_builds;
-    core._report.market_index_cells += (int64_t)n;
-    const size_t rows = digest.market_cell.size();
-    core._md_row_cell.clear();
-    core._md_row_good.clear();
-    core._md_row_sellable.clear();
-    core._md_row_price.clear();
-    core._md_row_cell.reserve(rows);
-    core._md_row_good.reserve(rows);
-    core._md_row_sellable.reserve(rows);
-    core._md_row_price.reserve(rows);
-    for (size_t i = 0; i < rows; ++i) {
-        const int32_t cell = digest.market_cell[i];
-        const int32_t good = i < digest.market_good.size() ? digest.market_good[i] : -1;
-        if (cell < 0 || cell >= cells || good < 0) continue;
-        const int32_t slot = market_good_slot(digest, good);
-        if (slot < 0) continue;
-        const int64_t sellable = i < digest.market_sellable.size() ? digest.market_sellable[i] : 0;
-        const int64_t price = i < digest.market_price.size() ? digest.market_price[i] : 0;
-        core._md_row_cell.push_back(cell);
-        core._md_row_good.push_back(slot);
-        core._md_row_sellable.push_back(sellable > 0 ? (sellable * MARKET_DAY_SALE_CAP_Q16) >> 16 : 0);
-        core._md_row_price.push_back(price);
-    }
-    const size_t live = core._md_row_cell.size();
-    core._md_cell_off.assign(n + 1, 0);
-    for (int32_t cell : core._md_row_cell) ++core._md_cell_off[(size_t)cell + 1];
-    for (size_t c = 0; c < n; ++c) core._md_cell_off[c + 1] += core._md_cell_off[c];
-    core._md_cell_rows.assign(live, -1);
-    std::vector<int32_t> cursor(core._md_cell_off.begin(), core._md_cell_off.end() - 1);
-    for (size_t i = 0; i < live; ++i) {
-        const size_t cell = (size_t)core._md_row_cell[i];
-        core._md_cell_rows[(size_t)cursor[cell]++] = (int32_t)i;
-    }
-    core._md_cell_has_merchant.assign(n, 0);
-    const size_t merchants = digest.cell_has_merchant.size();
-    for (size_t c = 0; c < n; ++c) {
-        if (c < merchants) {
-            core._md_cell_has_merchant[c] = digest.cell_has_merchant[c] != 0 ? 1 : 0;
-        } else {
-            core._md_cell_has_merchant[c] = core._md_cell_off[c + 1] > core._md_cell_off[c] ? 1 : 0;
-        }
-    }
-}
+#include "military_core_market_index.inc"
 bool market_csr_current(const MilitaryCore &core, const MilitaryWorldDigest &digest) {
     if (core._md_day != digest.day) return false;
     if (core._md_cell_off.size() != (size_t)std::max(0, core._terrain.cell_count) + 1) return false;
@@ -620,6 +572,7 @@ bool market_csr_current(const MilitaryCore &core, const MilitaryWorldDigest &dig
 void market_csr_drop(MilitaryCore &core) {
     core._md_cell_off.clear();
     core._md_cell_rows.clear();
+    core._md_source.clear();
     core._md_row_cell.clear();
     core._md_row_good.clear();
     core._md_row_sellable.clear();
@@ -657,6 +610,7 @@ void MilitaryMarketDayReuse::exchange_columns() {
     cell_rows.swap(core._md_cell_rows);
     row_cell.swap(core._md_row_cell);
     row_good.swap(core._md_row_good);
+    row_source.swap(core._md_source);
     row_sellable.swap(core._md_row_sellable);
     row_price.swap(core._md_row_price);
     cell_has_merchant.swap(core._md_cell_has_merchant);
@@ -665,6 +619,7 @@ void MilitaryMarketDayReuse::invalidate() {
     allowed = parked = active_rows = false;
     cell_off.clear(); cell_rows.clear(); row_cell.clear(); row_good.clear();
     row_sellable.clear(); row_price.clear(); cell_has_merchant.clear();
+    row_source.clear();
     initial_sellable.clear();
 }
 void military_market_reuse_cancel(MilitaryCore &core) {

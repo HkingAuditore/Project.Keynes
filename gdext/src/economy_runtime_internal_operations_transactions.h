@@ -146,7 +146,8 @@
                                         int64_t planned);
     int64_t market_flow_deficit_daily(int32_t cell, int32_t good_id,
                                       bool include_derived,
-                                      int64_t &sat) const;
+                                      int64_t &sat, int64_t frozen_relief_q16 = -1,
+                                      bool investment_review = false) const;
     int64_t startup_producer_output_quantity(int32_t cell, int32_t type_id,
                                              int32_t good_id,
                                              int64_t &sat) const;

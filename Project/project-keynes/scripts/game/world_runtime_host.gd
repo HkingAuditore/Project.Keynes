@@ -111,11 +111,11 @@ func configure_session(request: Dictionary) -> Dictionary:
 
 ## 用节点路径解析而非全局标识符，因为 `--script` 无头工具链不注册 autoload。
 func _game_save_service() -> Node:
-	return get_node_or_null(^"/root/GameSave")
+	return get_node_or_null(^"/root/GameSave") if is_inside_tree() else null
 
 
 func _game_flow_service() -> Node:
-	return get_node_or_null(^"/root/GameFlow")
+	return get_node_or_null(^"/root/GameFlow") if is_inside_tree() else null
 
 
 func current_map() -> MapData:

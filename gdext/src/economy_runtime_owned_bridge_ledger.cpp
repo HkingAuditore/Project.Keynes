@@ -67,15 +67,20 @@ void NativeEconomyRuntime::fill_economy_audit_snapshot(
         return;
     }
     if (_epoch_active) return;
+    const auto ledger = completed_ledger();
+    const int64_t audit_money_mint = ledger ? ledger->money_mint : _explicit_money_mint;
+    const int64_t audit_money_burn = ledger ? ledger->money_burn : _explicit_money_burn;
+    const int64_t audit_stock_delta = ledger ? ledger->stock_delta : _explicit_stock_delta;
+    const int64_t audit_population_delta = ledger ? ledger->population_delta : _external_population_delta;
     const int64_t population_expected =
         _opening_totals.population + _births - _deaths +
-        _external_population_delta;
+        audit_population_delta;
     const int64_t money_open = _opening_totals.cohort_funds +
         _opening_totals.country_cash + _opening_totals.escrow_cash;
     const int64_t money_close = _closing_totals.cohort_funds +
         _closing_totals.country_cash + _closing_totals.escrow_cash;
     const int64_t goods_expected = _opening_totals.goods_stock +
-        _explicit_stock_delta + _production_output_stock +
+        audit_stock_delta + _production_output_stock +
         _production_output_discarded + _production_output_retained -
         _consumed_goods - _owner_output_consumed -
         _construction_goods_consumed - _production_inputs_consumed -
@@ -84,7 +89,7 @@ void NativeEconomyRuntime::fill_economy_audit_snapshot(
         _bullion_stock_consumed - _country_research_goods_consumed;
     pop_err = _closing_totals.population - population_expected;
     money_err = money_close -
-        (money_open + _explicit_money_mint - _explicit_money_burn);
+        (money_open + audit_money_mint - audit_money_burn);
     goods_err = _closing_totals.goods_stock - goods_expected;
     dirty_family_mask = families_store().active_count > 0 ? 1u : 0u;
     changed_cohorts = population_store().active_count;

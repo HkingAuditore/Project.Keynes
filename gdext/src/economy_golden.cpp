@@ -1,6 +1,8 @@
 // Canonical population/market diagnostics. Callers hold the complete day
 // boundary; this hashes the actual formula stores even before POD ownership.
 #include "economy_runtime.h"
+#include "economy_authority_transfer.h"
+#include "economy_hash.h"
 #include "runtime_economy_pod.h"
 #include "runtime_switch_registry.h"
 #include <cstring>
@@ -105,6 +107,14 @@ uint64_t population_market_hash(const RuntimeEconomyPopulationStore &population,
 
 uint64_t NativeEconomyRuntime::golden_population_market_hash(
         int64_t sample_day, int64_t committed_day) const {
+    const char *trace = runtime_switch_value(RuntimeSwitch::PK_SIM_DAY_TRACE);
+    if (trace && *trace) {
+        trace_continuation_column("ECONOMY", committed_day, "living_cost", _cell_living_cost_per_capita);
+        trace_continuation_column("ECONOMY", committed_day, "wealth_price", _cell_wealth_price_index_q16);
+        const auto wire = EconomyAuthorityTransfer::capture_trade_continuation(*this);
+        trace_continuation_column("ECONOMY", committed_day, "trade_plan_hash",
+            std::array<uint64_t, 1>{economy_save_hash_bytes(wire.data(), wire.size())});
+    }
     return population_market_hash(population_store(), market_store(),
                                   sample_day, committed_day);
 }

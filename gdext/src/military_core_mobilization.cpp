@@ -34,7 +34,20 @@ void MilitaryCore::update_force_targets(const MilitaryWorldDigest &digest) {
                                                  : 0;
         const int64_t expenses = procurement_per_head + std::max<int64_t>(0, upkeep_per_head);
         p.per_soldier_cost = std::max<int64_t>(1, std::min(wage, INT64_MAX - expenses) + expenses);
-        const int64_t target = p.target_mode ? p.target_value / p.per_soldier_cost : p.target_value;
+        int64_t target = 0;
+        if (p.target_mode) {
+            target = p.target_value / p.per_soldier_cost;
+        } else if (p.target_value > 0) {
+            target = p.target_value;
+        } else if (_policy_handle[slot]) {
+            int64_t corps_demand = 0;
+            for (const auto &row : _corps) {
+                if (row.is_template || row.closing || row.country != _policy_handle[slot]) continue;
+                for (size_t i = 1; i < row.quotas.size(); i += 2) corps_demand += row.quotas[i];
+            }
+            // Account for the per-cell resident guard (max(1, posted / 10)) so corps can reach full strength.
+            target = corps_demand > 0 ? corps_demand + std::max<int64_t>(1, corps_demand / 9) : 0;
+        }
         const int64_t old = p.standing_target;
         // Hysteresis belongs to the unscaled budget, never yesterday's wartime strength.
         if (!p.target_mode || !old || target - old > old / 50 || old - target > old / 50)

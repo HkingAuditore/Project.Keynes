@@ -2,16 +2,16 @@ extends VBoxContainer
 
 ## A front's two windows are consumption and personnel observations. The
 ## event list below them is explicitly war-wide and may be truncated.
-var _caption := Label.new()
-var _empty := Label.new()
+var _caption := UIControlParts.label()
+var _empty := UIControlParts.label()
 var _totals := FrontReportChart.new()
 var _days := DossierBarList.new()
 var _day_rows := []
-var _trend := Label.new()
-var _events := Label.new()
-var _toggle := Button.new()
-var _supply := Button.new()
-var _roster := Button.new()
+var _trend := UIControlParts.label()
+var _events := UIControlParts.label()
+var _toggle := UIControlParts.button()
+var _supply := UIControlParts.button()
+var _roster := UIControlParts.button()
 var _country := 0
 var _war := 0
 var _front := 0
@@ -146,10 +146,10 @@ class FrontReportChart extends DossierChart:
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 6)
-	var header := HFlowContainer.new()
+	var header := UIControlParts.h_flow_container()
 	header.add_theme_constant_override("h_separation", 10)
 	add_child(header)
-	var title := HBoxContainer.new()
+	var title := UIControlParts.h_box_container()
 	title.add_theme_constant_override("separation", 6)
 	header.add_child(title)
 	title.add_child(MilitaryPaperStyle.sticker("military.war.front", 28))

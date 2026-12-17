@@ -52,6 +52,11 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 		var report := military.last_daily_report()
 		_expect("D%d defender publication" % day, frame.published_day == day)
 		if day == 1:
+			# Fix the fixture's tax rate rather than injecting an AI order or cash.
+			# At the default rate the D30 budget already covers only two posts,
+			# so the D31 purchase cannot exercise the third post's release.
+			var income := country.set_tax_default(defender, CountryFacade.TaxKind.INCOME, 16, 2, 940003)
+			_expect("defender tax policy accepted for D2", income.get("ok", false))
 			var militia := military.unit_ids().find("militia")
 			for actor in [human, defender]:
 				var locked := military.submit([{"op": "corps.create", "country": actor, "name": "未解锁",
@@ -87,10 +92,12 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 			_expect("review seals rather than creates", frame.corps.is_empty() and not frame.soldiers_total
 				and not frame.effective_target and not recruited and not paid)
 		if day == 30:
-			_expect("real budget can pay a guard and a field party", frame.target_mode == 1 and frame.effective_target >= 2)
+			_expect("real budget can pay a guard and a field party", frame.target_mode == 1 and frame.effective_target == 3)
 			_expect("one empty establishment before the recruitment receipt", frame.corps.size() == 1
 				and not frame.corps[0].actual_heads and frame.enlisting_heads == 3
 				and frame.soldiers_total == frame.enlisting_heads and recruited == 0 and paid == 0)
+		if day == 31:
+			_expect("paid supplies reduce the affordable roster", frame.effective_target == 2 and frame.soldiers_total == 3)
 		if day >= 30:
 			field = field or frame.soldiers_in_armies > 0
 			# D31 paid supply costs lower the affordable target. D35 books the

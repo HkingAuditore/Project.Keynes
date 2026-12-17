@@ -2,9 +2,7 @@ extends Node
 
 const ArchiveContract = preload("res://scripts/game/save_archive_contract.gd")
 const ExecutionContract = preload("res://scripts/game/save_execution_contract.gd")
-
 const SaveSections = preload("res://scripts/game/save_state_sections.gd")
-
 const BoundaryChecks = preload("res://scripts/game/save_boundary_checks.gd")
 const NativeWorld = preload("res://scripts/data_core/native_world.gd")
 const EconomyDisplay = preload("res://scripts/economy/economy_facade_display.gd")
@@ -266,6 +264,8 @@ func prepare_load(slot_id: String) -> Dictionary:
 		if not bool(unpacked.get("ok", false)):
 			return unpacked
 		decoded.merge(unpacked.sections)
+	if not ArchiveContract.world_rules_match(decoded.get("new_game_config"), container.header):
+		return _result(false, "world_rules_incompatible", "存档难度或市场规则不一致，无法载入。")
 	_pending_load = {
 		"slot_id": slot_id,
 		"header": container.header,

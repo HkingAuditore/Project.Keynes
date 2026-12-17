@@ -14,6 +14,10 @@ const CONTROL = preload("res://scenes/ui/parts/control.tscn")
 const GRID_CONTAINER = preload("res://scenes/ui/parts/grid_container.tscn")
 const H_BOX_CONTAINER = preload("res://scenes/ui/parts/h_box_container.tscn")
 const H_SLIDER = preload("res://scenes/ui/parts/h_slider.tscn")
+const H_FLOW_CONTAINER = preload("res://scenes/ui/parts/h_flow_container.tscn")
+const SPIN_BOX = preload("res://scenes/ui/parts/spin_box.tscn")
+const H_SEPARATOR = preload("res://scenes/ui/parts/h_separator.tscn")
+const ITEM_LIST = preload("res://scenes/ui/parts/item_list.tscn")
 const LABEL = preload("res://scenes/ui/parts/label.tscn")
 const LINE_EDIT = preload("res://scenes/ui/parts/line_edit.tscn")
 const MARGIN_CONTAINER = preload("res://scenes/ui/parts/margin_container.tscn")
@@ -104,3 +108,19 @@ static func v_box_container() -> VBoxContainer:
 
 static func check_button() -> CheckButton:
 	return CHECK_BUTTON.instantiate() as CheckButton
+
+
+static func h_flow_container() -> HFlowContainer:
+	return H_FLOW_CONTAINER.instantiate() as HFlowContainer
+
+
+static func spin_box() -> SpinBox:
+	return SPIN_BOX.instantiate() as SpinBox
+
+
+static func h_separator() -> HSeparator:
+	return H_SEPARATOR.instantiate() as HSeparator
+
+
+static func item_list() -> ItemList:
+	return ITEM_LIST.instantiate() as ItemList

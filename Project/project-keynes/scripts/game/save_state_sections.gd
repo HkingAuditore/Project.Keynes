@@ -19,6 +19,8 @@ static func capture_header(day: int, seed: int, reason: String, manifest: Array)
 	var base: Dictionary = config.get("base", {})
 	var country: Dictionary = config.get("country", {})
 	return {
+		"difficulty": int(base.get("difficulty", WorldDifficulty.DEFAULT)),
+		"market_scope": int(WorldDifficulty.preset(int(base.get("difficulty", WorldDifficulty.DEFAULT))).market_scope),
 		"country_name": String(country.get("name", "未知国家")),
 		"day": day,
 		"seed": int(base.get("initial_seed", seed)),

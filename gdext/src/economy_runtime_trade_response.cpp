@@ -329,6 +329,82 @@ int64_t NativeEconomyRuntime::trade_transit_goods() const {
     return total;
 }
 
+int64_t NativeEconomyRuntime::trade_market_population_daily_floor(
+        int32_t market, int64_t &sat) const {
+    if (market < 0 || market >= market_store().market_count.get()) return GOODS_SCALE;
+    int64_t total_pop = 0;
+    auto add_cell_pop = [&](int32_t cell) {
+        if (cell < 0 || cell >= _cell_count.get()) return;
+        population_store().for_each_in_cell(cell, [&](int32_t slot) {
+            total_pop = saturating_add(
+                total_pop, std::max<int64_t>(0, population_store().population[slot]), sat);
+        });
+    };
+    if (static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+        for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+             k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
+            add_cell_pop(_market_cells[static_cast<size_t>(k)]);
+        }
+    } else {
+        add_cell_pop(market_anchor_cell(market));
+    }
+    return std::max<int64_t>(GOODS_SCALE, mul_div_sat(total_pop, GOODS_SCALE, 100, sat));
+}
+
+int64_t NativeEconomyRuntime::trade_arbitrage_stock_cap(
+        int32_t market, int32_t good, int64_t &sat) const {
+    if (market < 0 || market >= market_store().market_count.get() || good < 0 ||
+        good >= market_store().good_count.get() || _good_storage_modes[good] != 0 ||
+        monetary_fixed_price(good) > 0) {
+        return 0;
+    }
+    const int64_t default_price = good < static_cast<int32_t>(_good_default_price.size())
+        ? std::max<int64_t>(0, _good_default_price[static_cast<size_t>(good)]) : 0;
+    if (default_price <= 0) return 0;
+    const int64_t index = market_store().index(market, good);
+    const int64_t current_price = std::max<int64_t>(0, market_store().price[index]);
+    // Only open arbitrage import room above the normal deficit horizon when local
+    // price is meaningfully elevated (>= 1.25x catalog default price).
+    if (saturating_mul(current_price, 4, sat) < saturating_mul(default_price, 5, sat)) {
+        return 0;
+    }
+    int64_t demand = std::max<int64_t>(0, market_store().demand_ema[index]);
+    int64_t realized = 0;
+    auto accumulate_cell = [&](int32_t cell) {
+        const int32_t signal = market_signal_index(cell, good);
+        if (signal < 0) return;
+        demand = saturating_add(
+            demand, std::max<int64_t>(0, _market_signals.business_demand_ema[signal]), sat);
+        realized = saturating_add(
+            realized, std::max<int64_t>(0, _market_signals.realized_withdrawal_ema[signal]), sat);
+    };
+    if (static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+        for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+             k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
+            accumulate_cell(_market_cells[static_cast<size_t>(k)]);
+        }
+    } else {
+        const int32_t anchor = market_anchor_cell(market);
+        if (anchor >= 0) accumulate_cell(anchor);
+    }
+    demand = saturating_add(demand, std::max<int64_t>(0,
+        epoch_procurement_demand_daily_for_market(market, good) -
+        epoch_research_demand_daily_for_market(market, good)), sat);
+    const int64_t active_daily = std::max(demand, realized);
+    if (active_daily <= 0) return 0;
+    int64_t base_daily = active_daily;
+    if (current_price >= saturating_mul(default_price, 2, sat)) {
+        base_daily = std::max(base_daily, trade_market_population_daily_floor(market, sat));
+    }
+    const int64_t price_mult_q16 = std::clamp<int64_t>(
+        mul_div_sat(current_price, Q16_ONE, default_price, sat),
+        Q16_ONE, saturating_mul(Q16_ONE, 4, sat));
+    const int64_t adjusted_daily = mul_div_sat(base_daily, price_mult_q16, Q16_ONE, sat);
+    const int64_t cap = mul_div_sat(
+        adjusted_daily, _good_target_inventory_days_q16[good], Q16_ONE, sat);
+    return std::max<int64_t>(0, cap);
+}
+
 int64_t NativeEconomyRuntime::trade_escrow_cash() const {
     int64_t total = 0;
     int64_t sat = 0;

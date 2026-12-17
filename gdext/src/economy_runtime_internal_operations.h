@@ -433,7 +433,7 @@ private:
         int32_t cell, int32_t building_index, int64_t founders,
         int64_t filled_owner, bool allow_small_starter = false,
         const FamilyFoundingIdentity *identity = nullptr);
-    void review_family_milestone(int32_t cell);
+    void review_family_milestone(int32_t cell, int32_t starter_group = -1);
     int64_t family_milestone_hash() const;
     int64_t family_founding_founders_for_group(int32_t cell,
                                                int32_t group_index,
@@ -441,7 +441,7 @@ private:
     int32_t build_family_founding_candidates(
         int32_t cell, int32_t milestone_index,
         std::vector<FamilyFoundingCandidate> &out,
-        bool allow_small_starter = false) const;
+        bool allow_small_starter = false, int32_t starter_group = -1) const;
     bool resolve_family_founding_offer(FamilyFoundingOffer &offer,
                                        int32_t choice_index);
     bool family_founding_player_choice(int32_t cell) const;
@@ -579,6 +579,9 @@ private:
     bool decode_restore_chunk(const std::vector<uint8_t> &bytes, std::string &error);
     bool decode_restore_header(const std::vector<uint8_t> &bytes, size_t &cursor,
                                uint16_t schema, uint32_t records, std::string &error);
+    godot::Dictionary open_restore_session(bool stage_live);
+    godot::Dictionary finish_restore_candidate();
+    godot::Dictionary install_staged_chunks();
     bool begin_restore_internal(std::string &error);
     bool end_restore_internal(std::string &error);
     // Clears live SoA into an empty candidate rebuild surface. Must only run

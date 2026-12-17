@@ -326,12 +326,14 @@ uint32_t ecp2_domain_for_pkec_section(uint16_t section) noexcept {
     case SAVE_SECTION_PRICE_CEILINGS:
         return ECP2_DOMAIN_MARKETS;
     case SAVE_SECTION_CELLS:
+    case persistence_codec::SAVE_SECTION_LOCAL_FLOWS:
         return ECP2_DOMAIN_CELLS;
     case SAVE_SECTION_SETTLEMENT_NAMES:
         return ECP2_DOMAIN_SETTLEMENTS;
     case SAVE_SECTION_BUILDINGS:
     case SAVE_SECTION_CONSTRUCTION:
         return ECP2_DOMAIN_BUILDINGS;
+    case persistence_codec::SAVE_SECTION_TRADE_PLAN:
     case SAVE_SECTION_TRADE_ORDERS:
         return ECP2_DOMAIN_TRADE_ORDERS;
     case SAVE_SECTION_FAMILY_RECORDS:

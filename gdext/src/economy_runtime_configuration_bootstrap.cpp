@@ -70,7 +70,7 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     _building_free_role_spans_by_type.assign(_building_types.size(), {});
     _building_cell_offsets.clear();
     _building_active_cells.clear();
-    _starter_family_bootstrap_cells.clear();
+    std::vector<std::pair<int32_t, uint64_t>> starters;
     _building_employee_filled.clear();
     _building_last_input_selected_goods.clear();
     _building_role_contract_wage.clear();
@@ -261,6 +261,12 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     if (!rebuild_market_cell_ranges(market_range_error)) {
         out["ok"] = false;
         out["reason"] = String(market_range_error.c_str());
+        return out;
+    }
+    // Only isolated economy fixtures may supply a hand-authored topology.
+    if (explicit_cell_to_market && _world_difficulty.get() >= 0) {
+        out["ok"] = false;
+        out["reason"] = "world_market_mapping_is_derived";
         return out;
     }
     if (!explicit_cell_to_market) {
@@ -487,7 +493,7 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
                 buildings_store().filled_owner[group_index], owner_slots));
             population_store().owner_employed.write_scalar(owner_slot, std::max(
                 population_store().owner_employed[owner_slot], owner_slots), market_mutation_sink());
-            _starter_family_bootstrap_cells.push_back(cell);
+            starters.emplace_back(cell, buildings_store().modifier_handle[group_index]);
         }
         rebuild_family_indices();
         rebuild_person_indices();
@@ -576,14 +582,16 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     _current_day = -1;
     _commit_day = -1;
     _epoch_id = 0;
+    allocate_food_buffers();
     _bootstrapped = true;
     _fatal = false;
     _fatal_reason.clear();
     rebuild_committed_summaries();
-    // Review consumes the bootstrap entry. Iterate a snapshot, not invalidated iterators.
-    const auto starters = _starter_family_bootstrap_cells;
-    for (int32_t cell : starters)
-        review_family_milestone(cell);
+    // Keep the declared opening producer even when demand scaling staffs more than one type.
+    for (const auto &starter : starters) {
+        const int32_t group = building_index_for_handle(starter.second);
+        if (group >= 0) review_family_milestone(starter.first, group);
+    }
     // AUTO resolves during review; PLAYER only stages an offer. Publish newly
     // allocated rows before promotion reads membership and before the first query.
     founder_family_count = families_store().active_count;

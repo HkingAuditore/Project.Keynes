@@ -88,6 +88,10 @@ NativeSimulationHost::poll_save(uint64_t request_id) {
             std::memory_order_acquire)) {
         return nullptr;
     }
+    // Release the host's reference immediately once consumed so the serialized
+    // save bundle does not stay resident in memory until the next save.
+    std::atomic_store_explicit(&_save_bundle,
+        std::shared_ptr<const RuntimeSaveBundle>(), std::memory_order_release);
     return bundle;
 }
 bool NativeSimulationHost::restore_bundle(const uint8_t *bytes, size_t size,

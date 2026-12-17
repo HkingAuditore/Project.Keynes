@@ -82,6 +82,9 @@ struct CountryAiEconomyDigest {
     // Per-map-cell living population at digest publish (0 for empty/unowned).
     // Used by colonize reinforce to find thin own-territory outposts.
     std::vector<int64_t> cell_population;
+    // Settlement facts for evaluating a new seat, not authority to create a family.
+    enum DistrictFacts : uint8_t { SECTORS = 31, MILESTONE = 32, FAMILY_ROOM = 64, REGIONAL = 128 };
+    std::vector<uint8_t> district_facts;
     // Top treasury-sponsored civil construction candidates for countries whose
     // regime grants CAP_TREASURY_CONSTRUCTION and blocks private investment.
     // Sorted by (country_handle asc, score desc, is_food desc, cash_required asc, cell asc, type_id asc).

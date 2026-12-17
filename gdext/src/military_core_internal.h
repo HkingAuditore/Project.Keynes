@@ -359,6 +359,7 @@ struct MilitaryMarketDayReuse {
     bool active_rows = false;
     bool allowed = true;
     std::vector<int32_t> cell_off, cell_rows, row_cell, row_good;
+    std::vector<size_t> row_source;
     std::vector<int64_t> row_sellable, row_price, initial_sellable;
     std::vector<uint8_t> cell_has_merchant;
     MilitaryMarketDayReuse(MilitaryCore &core, const MilitaryWorldDigest &digest);

@@ -163,8 +163,8 @@ func _build_ext() -> Object:
 			_catalog, profile, CELLS, SEED).get("ok", false))):
 		return null
 	var signature: int = (_catalog.signature_keys as PackedStringArray).find(
-		"hunter|default")
-	if not _require("hunter signature exists", signature >= 0):
+		"forager|default")
+	if not _require("forager signature exists", signature >= 0):
 		return null
 	var cell_indices := PackedInt32Array()
 	var signature_ids := PackedInt32Array()

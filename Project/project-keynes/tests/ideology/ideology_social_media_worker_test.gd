@@ -6,8 +6,10 @@ extends SceneTree
 ## override for the floor assertions, then uses the live Economy population
 ## delta path from the X6-a fixture for the x1.4 term. Unequip restores both.
 
-const WIDTH := 16
-const HEIGHT := 12
+# Use the production-sized start fixture. At this seed 16x12 has no
+# resource-complete start, so the worker would never evaluate the card.
+const WIDTH := 60
+const HEIGHT := 40
 const SEED := 20261024
 const WORKER_SPEED := 10.0
 const Q16_ONE := 65536

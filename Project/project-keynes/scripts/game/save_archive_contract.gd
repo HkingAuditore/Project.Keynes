@@ -75,3 +75,11 @@ static func military_archive_error(bytes: PackedByteArray) -> String:
 		seen |= 1 << section
 		at += length
 	return "pkmi_invalid_end"
+
+
+static func world_rules_match(config: Variant, header: Dictionary) -> bool:
+	var base: Variant = config.get("base") if config is Dictionary else null
+	var level: Variant = base.get("difficulty") if base is Dictionary else null
+	if not level is int or level < 0 or level >= WorldDifficulty.COUNT:
+		return false
+	return header.get("difficulty") == level and header.get("market_scope") == WorldDifficulty.preset(level).market_scope

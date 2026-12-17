@@ -258,7 +258,7 @@ extends Resource
 ## investment demand gate, but never writes market demand, price, trade, or EMA
 ## state. OFF preserves the pre-v44 investment behavior.
 @export_enum("OFF", "ACTIVE") var startup_demand_runtime_mode: String = "ACTIVE"
-@export_range(1, 2147483647, 1) var trade_capacity_per_merchant_q16: int = 4194304
+@export_range(1, 2147483647, 1) var trade_capacity_per_merchant_q16: int = 12582912
 @export_range(1, 1000000, 1) var trade_speed_cost_per_day: int = 4
 @export_range(0, 65536, 1) var trade_min_margin_q16: int = 3277
 @export_range(1, 8, 1) var trade_target_count: int = 4
@@ -270,10 +270,10 @@ extends Resource
 @export_range(16, 1048576, 16) var trade_max_candidates: int = 8192
 @export_range(16, 1048576, 16) var trade_max_orders: int = 4096
 @export_range(0, 65536, 1) var trade_flow_ema_alpha_q16: int = 8192
-@export_range(1, 65536, 1) var trade_max_stock_share_q16: int = 16384
+@export_range(1, 65536, 1) var trade_max_stock_share_q16: int = 32768
 @export_range(1, 365, 1) var trade_export_floor_days: int = 5
 @export_range(0, 65536, 1) var trade_export_inventory_fraction_q16: int = 32768
-@export_range(0, 65536, 1) var trade_import_fill_fraction_q16: int = 32768
+@export_range(0, 65536, 1) var trade_import_fill_fraction_q16: int = 49152
 @export_range(1, 365, 1) var trade_response_days: int = 15
 @export_range(10, 30, 1) var investment_review_days: int = 30
 ## Plan P locks in 5–15; investment I locks in 10–30 and must be longer than P.
@@ -335,9 +335,10 @@ extends Resource
 ## PLAYER: player-country milestones wait for a 1-of-3 pick; other cells pick
 ## deterministically in native. AUTO: every milestone picks natively.
 @export_enum("PLAYER", "AUTO") var family_founding_choice_mode: String = "PLAYER"
-## A city keeps only a few notable families. Changing this value invalidates
-## PKEC restores (`save_family_policy_profile_mismatch`).
-@export_range(1, 4096, 1) var family_max_per_cell: int = 4
+## 正式世界由 WorldDifficulty 明确配置。独立经济测试没有世界档位。
+@export_storage var world_difficulty: int = -1
+@export_storage var market_scope: int = 0
+@export_storage var family_max_per_district: int = 4
 @export_range(1, 65536, 1) var family_cells_per_slice: int = 128
 @export_range(1, 32, 1) var family_decline_reviews: int = 3
 ## Local notable household size per owned owner post. A city keeps only a few
@@ -456,6 +457,8 @@ func to_native_profile() -> Dictionary:
 		"tech_consumption_comfort_min_q16": tech_consumption_comfort_min_q16,
 		"tech_consumption_comfort_max_q16": tech_consumption_comfort_max_q16,
 		"need_scale_by_tier_q16": need_scale_by_tier_q16,
+		"preset_need_scale_q16": WorldDifficulty.need_scale_q16(world_difficulty) \
+			if world_difficulty >= 0 and world_difficulty < WorldDifficulty.COUNT else PackedInt32Array(),
 		"living_cost_base_plan_id": String(living_cost_base_plan_id),
 		"starvation_satisfaction_threshold_q16": starvation_satisfaction_threshold_q16,
 		"survival_production_target_q16": survival_production_target_q16,
@@ -547,7 +550,9 @@ func to_native_profile() -> Dictionary:
 		"family_milestone_populations": family_milestone_populations,
 		"family_min_founder_people": family_min_founder_people,
 		"family_founding_choice_mode": family_founding_choice_mode,
-		"family_max_per_cell": family_max_per_cell,
+		"market_scope": market_scope,
+		"world_difficulty": world_difficulty,
+		"family_max_per_district": family_max_per_district,
 		"family_cells_per_slice": family_cells_per_slice,
 		"family_decline_reviews": family_decline_reviews,
 		"family_household_people_per_owner_slot":

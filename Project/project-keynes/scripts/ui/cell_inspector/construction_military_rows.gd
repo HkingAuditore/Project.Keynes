@@ -284,16 +284,12 @@ static func _construction_military_page(host, model: Dictionary, rows: Array,
 	sorted_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return CellInspectorViewModel._Construction._construction_military_before(a, b, sort))
 	var total = sorted_rows.size()
-	var safe_offset = requested_offset
-	if safe_offset >= total:
-		safe_offset = 0
-	model["offset"] = safe_offset
-	model["query"]["offset"] = safe_offset
+	model["offset"] = 0
+	model["query"]["offset"] = 0
 	model["total"] = total
-	model["page_label"] = h._Construction_delegate._construction_page_label(h, safe_offset,
-		mini(host.CONSTRUCTION_PAGE_SIZE, total - safe_offset), total)
-	model["items"] = sorted_rows.slice(safe_offset,
-		mini(total, safe_offset + host.CONSTRUCTION_PAGE_SIZE))
+	model["limit"] = maxi(1, total)
+	model["page_label"] = ""
+	model["items"] = sorted_rows
 	model["available"] = true
 	model["message"] = ""
 	return model

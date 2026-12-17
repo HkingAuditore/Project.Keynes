@@ -25,7 +25,7 @@ func _run_all() -> void:
 				_next.pressed.emit()
 				await process_frame
 				_expect("same offer survives collapse", not _dialog.is_collapsed() and _dialog.current_offer_id() == _view.offer.offer_id)
-			var slot := 0 if alternate else (1 if turn == 0 or route == 1 else 2)
+			var slot := 0 if alternate else (2 if route == 2 and turn == 0 else 1)
 			var button: Button = _dialog._cards[slot].choose_button()
 			_expect("choice enabled", button.is_visible_in_tree() and not button.disabled)
 			if not OS.get_environment("PK_FAMILY_CAPTURE_DIR").is_empty() and DisplayServer.get_name() != "headless":
@@ -51,23 +51,27 @@ func _run_all() -> void:
 			_next.pressed.emit()
 			await _ready_for_input()
 			var row: Dictionary = _view.row
+			if not alternate and row.is_empty():
+				_expect("selected combination has an actual rule", false)
+				break
 			if not alternate and row.get("provider", 0) != 0:
 				var provider_index := 1 if route == 2 else 0
 				var caption: String = _stage.get_node("%Rule" + str(provider_index)).text
 				_expect("published provider shows whom it supports", caption.contains("协助") and caption.contains(row.combo))
 				if route == 1: _expect("an actual applied effect is named", caption.contains("共用水利"))
-			if route == 0 and _view.day == 71:
-				_expect("new rate does not backdate a shipment", row.progress == 4 and row.delta == 2 and _view.arrivals == 19)
+			if route == 0 and _view.day == 83:
+				_expect("new rate does not backdate a shipment", row.progress == 11 and row.delta == 2 and _view.arrivals == 26)
 			if alternate:
 				_expect("other choices never borrow a water bonus", row.get("water_bp", 0) == 0)
 			elif route == 1:
-				_expect("rain contribution visible in journal", _stage.get_node("%Entries").text.contains("+3 个百分点" if _view.day == 96 else "+0 个百分点"))
+				_expect("rain contribution visible in journal", _stage.get_node("%Entries").text.contains("+3%" if _view.day == 96 else "+0%"))
 				_expect("rain only on source day", row.get("water_bp", -1) == (300 if _view.day == 96 else 0))
 			elif route == 2 and _view.day < 193:
 				_expect("no premature layer", row.stacks == 0)
 			if not _view.error.is_empty(): break
 		_expect("no rejected command: %s" % _view.error, _view.done and _view.error.is_empty())
-		if route == 0: _expect("real loom", _view.arrivals == 48 and _view.row.stacks == 5 and _view.row.progress == 2)
+		if _failures: break
+		if route == 0: _expect("real loom", _view.arrivals == 54 and _view.row.stacks == 5 and _view.row.progress == 7)
 		if route == 2: _expect("real settlement", _view.settlers == 1 and _view.row.expiry_day == 463 and _view.row.stacks == 1)
 		completed += 1
 	_expect("all three routes and alternate choice", completed == 4)

@@ -44,8 +44,10 @@
             const int64_t epoch_funded = signal >= 0 && signal <
                     static_cast<int32_t>(_epoch_funded_business_demand.size())
                 ? std::max<int64_t>(0, _epoch_funded_business_demand[signal]) : 0;
-            const int64_t research = epoch_procurement_demand_daily(
-                cell, driver.good_id);
+            const auto *shared_flow = shared_investment_flow(market, driver.good_id);
+            const int64_t research = shared_flow
+                ? epoch_procurement_demand_daily_for_market(market, driver.good_id)
+                : epoch_procurement_demand_daily(cell, driver.good_id);
             const int64_t startup = std::max<int64_t>(
                 startup_demand_for(cell, driver.good_id),
                 remote_startup_demand_for(cell, driver.good_id));
@@ -68,7 +70,10 @@
                     _epoch_derived_anchor_price.size()) &&
                 _epoch_derived_business_demand[boot_signal] > 0 &&
                 _epoch_derived_anchor_price[boot_signal] > 0;
-            driver_real_evidence = household_demand > 0 || business_demand > 0 ||
+            const bool shared_buyer = shared_flow &&
+                (shared_flow->business > 0 || shared_flow->withdrawals > 0 ||
+                 shared_flow->substitutes > 0 || shared_flow->exports > 0);
+            driver_real_evidence = shared_buyer || household_demand > 0 || business_demand > 0 ||
                 withdrawal > 0 || epoch_real > 0 || epoch_substitute > 0 ||
                 epoch_funded > 0 ||
                 research > 0 || startup > 0 || exports > 0 ||

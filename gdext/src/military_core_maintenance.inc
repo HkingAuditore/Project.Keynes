@@ -449,7 +449,7 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
                      k < _md_cell_off[(size_t)market_cell + 1]; ++k) {
                     const int32_t market_row = _md_cell_rows[(size_t)k];
                     if (_md_row_good[(size_t)market_row] != mat.good) continue;
-                    if (_md_row_sellable[(size_t)market_row] <= 0) continue;
+                    if (_md_row_sellable[market_source(market_row)] <= 0) continue;
                     const int64_t price = _md_row_price[(size_t)market_row];
                     if (price <= 0) continue;
                     if (best_row < 0 || price < best_price) {
@@ -464,10 +464,10 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
             }
             const int64_t affordable = mul_div(cash_left[(size_t)row.country_slot],
                                                MILITARY_GOODS_SCALE, best_price);
-            int64_t qty = std::min({missing, _md_row_sellable[(size_t)best_row], affordable});
+            int64_t qty = std::min({missing, _md_row_sellable[market_source(best_row)], affordable});
             if (qty <= 0) continue;
             const int64_t cost = procurement_wallet(qty, best_price);
-            _md_row_sellable[(size_t)best_row] -= qty;
+            _md_row_sellable[market_source(best_row)] -= qty;
             cash_left[(size_t)row.country_slot] -= cost;
             MilitaryIntent buy;
             buy.kind = MILITARY_INTENT_PROCURE_GOOD;

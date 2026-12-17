@@ -78,7 +78,7 @@ static func _construction_tooltip(host, entry: Dictionary, item: Dictionary, mat
 	return "\n".join(lines)
 
 
-## 报价按整批建筑计算，国库供料之后才向本地市场采购。
+## 报价按整批建筑计算，国库供料之后才向所属市场采购。
 static func _construction_material_status_rows(host, materials: Array,
 		local_stock: Dictionary) -> Array:
 	var h = host

@@ -43,7 +43,7 @@ bool NativeEconomyRuntime::route_trade_source(
                 : eff_dst);
         if (dest_market == source_market) return false;
         if (!trade_vision_allows_pair(eff_src, eff_dst) &&
-            !trade_vision_allows_pair(source.cell, destination.cell)) {
+            (national_market() || !trade_vision_allows_pair(source.cell, destination.cell))) {
             ++_trade_rejected_vision;
             record_trade_signal_attempt(
                 destination.cell, source.good, TRADE_SIGNAL_DIAG_ROUTE);
@@ -82,6 +82,13 @@ bool NativeEconomyRuntime::route_trade_source(
                 }
             }
         }
+        // Apply once at the actual departure portal, not the shared market's
+        // anchor. Destination need, export floor, capital and freight still bind.
+        const int64_t local_offer = mul_div_sat(_local_factors.get(eff_src, _local_factors.trade),
+            _local_factors.selected(eff_src, _local_factors.trade_goods, source.good), Q16_ONE, sat);
+        if (local_offer != Q16_ONE)
+            trade_factor_q16 = static_cast<int32_t>(std::clamp<int64_t>(
+                mul_div_sat(trade_factor_q16, local_offer, Q16_ONE, sat), 0, 0x7fffffff));
         const int64_t offered_quantity = trade_factor_q16 == Q16_ONE
             ? source.quantity
             : mul_div_sat(source.quantity, trade_factor_q16, Q16_ONE, sat);
@@ -235,7 +242,7 @@ bool NativeEconomyRuntime::route_trade_source(
         }
         const uint32_t stamp = _trade_plan.search_stamp;
         const size_t mask = _trade_plan.route_cache_keys.size() - 1;
-        // Build source portal set: district center (land anchor) + any coastal/river cell in district.
+        // Build source portal set: anchor, navigable shores and national land borders.
         std::vector<int32_t> source_portals;
         collect_market_water_portals(source_market, cap, source_portals);
         source_portals.push_back(source.cell);
@@ -266,7 +273,7 @@ bool NativeEconomyRuntime::route_trade_source(
                     ? market_store().cell_to_market[static_cast<size_t>(destination.cell)]
                     : destination.cell);
             if (dest_market == source_market || destination.cell == source.cell) continue;
-            if (!trade_vision_allows_pair(source.cell, destination.cell)) {
+            if (!national_market() && !trade_vision_allows_pair(source.cell, destination.cell)) {
                 ++_trade_rejected_vision;
                 record_trade_signal_attempt(
                     destination.cell, source.good, TRADE_SIGNAL_DIAG_ROUTE);
@@ -513,19 +520,22 @@ bool NativeEconomyRuntime::run_trade_planner_slice(
             const int64_t index = market_store().index(market, good);
             int64_t sat = 0;
             const int64_t target = trade_local_stock_target(market, good, sat);
+            const int64_t arbitrage_cap = trade_arbitrage_stock_cap(market, good, sat);
             const int64_t export_floor = trade_export_floor(market, good, sat);
             const int64_t stock = market_store().stock[index];
+            const int64_t inbound = _trade_plan.scan_inbound[_trade_plan.scan_cursor];
+            const int64_t stock_plus_inbound = saturating_add(stock, inbound, sat);
             if (stock > export_floor && static_cast<int32_t>(_trade_plan.sources.size()) <
                     _trade_max_signals.get()) {
-                clear_trade_signal_clock(anchor, good, true);
                 const int64_t cap = mul_div_sat(
                     stock, _trade_max_stock_share_q16.get(), Q16_ONE, sat);
                 const int64_t quantity = std::min(stock - export_floor, cap);
                 if (quantity > 0) _trade_plan.sources.push_back(
                     {anchor, good, country, market_store().price[index], quantity, 0, 0, market});
-            } else if (target > stock + _trade_plan.scan_inbound[_trade_plan.scan_cursor] &&
-                       static_cast<int32_t>(_trade_plan.destinations.size()) <
-                           _trade_max_signals.get()) {
+            }
+            if (target > stock_plus_inbound &&
+                static_cast<int32_t>(_trade_plan.destinations.size()) <
+                    _trade_max_signals.get()) {
                 const int32_t signal_clock = ensure_trade_signal_clock_index(anchor, good);
                 if (signal_clock >= 0 && signal_clock < static_cast<int32_t>(
                         _trade_signal_first_seen_day.size()) &&
@@ -557,12 +567,20 @@ bool NativeEconomyRuntime::run_trade_planner_slice(
                     _trade_signal_first_dispatch_day[signal_clock] >= 0) {
                     response_priority = 2;
                 }
+                const int64_t effective_target = std::max(target, arbitrage_cap);
                 _trade_plan.destinations.push_back(
                     {anchor, good, country, market_store().price[index],
-                     target - stock - _trade_plan.scan_inbound[_trade_plan.scan_cursor], age,
+                     effective_target - stock_plus_inbound, age,
                      response_priority, market});
-            } else if (target <= stock + _trade_plan.scan_inbound[_trade_plan.scan_cursor]) {
+            } else {
                 clear_trade_signal_clock(anchor, good, true);
+                if (arbitrage_cap > stock_plus_inbound &&
+                    static_cast<int32_t>(_trade_plan.destinations.size()) <
+                        _trade_max_signals.get()) {
+                    _trade_plan.destinations.push_back(
+                        {anchor, good, country, market_store().price[index],
+                         arbitrage_cap - stock_plus_inbound, 0, 0, market});
+                }
             }
         }
         _trade_plan_scan_body_ms += elapsed_ms(scan_started);

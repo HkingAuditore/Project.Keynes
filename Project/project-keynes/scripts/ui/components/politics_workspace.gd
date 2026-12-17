@@ -5,6 +5,7 @@ class_name PoliticsWorkspace
 ## 页头右侧在理念章给出现行体制（体制章里已有整张章程卡，不重复）。
 
 signal target_cells_requested(cells: PackedInt32Array)
+signal district_family_requested(cell: int, family_handle: int)
 signal locate_cell_requested(cell: int)
 signal undock_requested()
 signal open_district_tax_requested(district_id: int, tax_page: String)
@@ -20,7 +21,7 @@ const CHAPTERS := [
 	{"id": "ideology", "label": "理念", "icon": &"hud.country.ideology",
 		"question": "推行哪些国家理念与民族精神"},
 	{"id": "districts", "label": "行政区划", "icon": &"metric.territory",
-		"question": "规划治所、划定共同市场范围与分区税率"},
+		"question": "规划治所、管理区内家族与分区税率"},
 ]
 ## 与 DossierChapterNav 的绘制留白一致（图标 + 文字 + 两侧内边距）。
 const CHAPTER_NAV_PAD := 22.0
@@ -42,6 +43,7 @@ var _active_tab := "regime"
 func _ready() -> void:
 	if _districts != null:
 		_districts.visible = false
+		_districts.district_family_requested.connect(district_family_requested.emit)
 		_districts.locate_cell_requested.connect(func(cell: int): locate_cell_requested.emit(cell))
 		_districts.target_cells_requested.connect(
 			func(cells: PackedInt32Array): target_cells_requested.emit(cells))

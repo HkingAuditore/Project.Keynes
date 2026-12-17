@@ -287,11 +287,8 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
                    cell >= 0) {
             if (metrics[FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT] >=
                 2 * Q16_ONE) {
-                const int32_t market =
-                    static_cast<size_t>(cell) < market_store().cell_to_market.size()
-                        ? market_store().cell_to_market[static_cast<size_t>(cell)]
-                        : cell;
-                if (seen_family_district_kin.insert({family, market}).second) {
+                const int32_t district = district_index(cell);
+                if (seen_family_district_kin.insert({family, district >= 0 ? district : -1 - cell}).second) {
                     static constexpr int32_t kKinInvestPerBranchQ16[6] = {
                         6554, 6554, 10486, 15729, 20972, 27525
                     };
@@ -311,24 +308,21 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
                    _epoch_cell_sector_output_factor_q16.size() == sector_span) {
             if (metrics[FAMILY_METRIC_BRANCH_IS_DISTRICT_ANCHOR] >= Q16_ONE &&
                 metrics[FAMILY_METRIC_DISTRICT_CELL_COUNT] >= 3 * Q16_ONE) {
-                const int32_t market =
-                    static_cast<size_t>(cell) < market_store().cell_to_market.size()
-                        ? market_store().cell_to_market[static_cast<size_t>(cell)]
-                        : -1;
-                if (market >= 0 && market_district_id(market) > 0 &&
-                    static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+                const int32_t district = district_index(cell);
+                if (district >= 0 && district_id_at(cell) > 0 &&
+                    static_cast<size_t>(district + 1) < _district_offsets.size()) {
                     static constexpr int32_t kTributePenaltyQ16[6] = {
                         3932, 3932, 5898, 7864, 10486, 13107
                     };
                     const int32_t pen_factor = clamp_factor_q16(
                         static_cast<int64_t>(Q16_ONE) - kTributePenaltyQ16[prestige]);
-                    const int32_t anchor = market_anchor_cell(market);
-                    for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
-                         k < _market_cell_offsets[static_cast<size_t>(market) + 1U];
+                    const int32_t anchor = _district_centers[district];
+                    for (int32_t k = _district_offsets[static_cast<size_t>(district)];
+                         k < _district_offsets[static_cast<size_t>(district) + 1U];
                          ++k) {
-                        if (k < 0 || static_cast<size_t>(k) >= _market_cells.size())
+                        if (k < 0 || static_cast<size_t>(k) >= _district_cells.size())
                             continue;
-                        const int32_t mc = _market_cells[static_cast<size_t>(k)];
+                        const int32_t mc = _district_cells[static_cast<size_t>(k)];
                         if (mc < 0 || static_cast<size_t>(mc) >= cells ||
                             mc == anchor)
                             continue;
@@ -344,11 +338,8 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
                    cell >= 0) {
             if (metrics[FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT] >=
                 3 * Q16_ONE) {
-                const int32_t market =
-                    static_cast<size_t>(cell) < market_store().cell_to_market.size()
-                        ? market_store().cell_to_market[static_cast<size_t>(cell)]
-                        : cell;
-                if (seen_family_district_rivalry.insert({family, market}).second) {
+                const int32_t district = district_index(cell);
+                if (seen_family_district_rivalry.insert({family, district >= 0 ? district : -1 - cell}).second) {
                     static constexpr int32_t kRivalryInvestPerOtherQ16[6] = {
                         7864, 7864, 13107, 19661, 27525, 36045
                     };

@@ -16,6 +16,8 @@ void NativeEconomyRuntime::publish_commit_slice(int64_t &work_done) {
     if (!_publish_commit_initialized) {
         const auto commit_prepare_started = Clock::now();
         _committed_cells.swap(_staging_cells);
+        _published_goods_flow.swap(_staging_goods_flow);
+        _published_flow_days = std::max(1, _epoch_days.get());
         commit_incremental_audit_shadow();
         update_settlements_for_changed_cells();
         _publish_commit_initialized = true;

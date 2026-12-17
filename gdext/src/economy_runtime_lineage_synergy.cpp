@@ -556,18 +556,15 @@ void NativeEconomyRuntime::fill_family_synergy_metrics(
         requested(FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT) ||
         requested(FAMILY_METRIC_DISTRICT_DISTINCT_FAMILY_SECTORS) ||
         requested(FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT)) {
-        const int32_t market =
-            static_cast<size_t>(cell) < market_store().cell_to_market.size()
-                ? market_store().cell_to_market[static_cast<size_t>(cell)]
-                : -1;
-        const int32_t district_id = market_district_id(market);
-        const bool in_district = market >= 0 && district_id > 0 &&
-            static_cast<size_t>(market + 1) < _market_cell_offsets.size();
-        const int32_t anchor = in_district ? market_anchor_cell(market) : -1;
+        const int32_t district = district_index(cell);
+        const int32_t district_id = district_id_at(cell);
+        const bool in_district = district >= 0 && district_id > 0 &&
+            static_cast<size_t>(district + 1) < _district_offsets.size();
+        const int32_t anchor = in_district ? _district_centers[district] : -1;
         const int32_t c_begin = in_district
-            ? _market_cell_offsets[static_cast<size_t>(market)] : 0;
+            ? _district_offsets[static_cast<size_t>(district)] : 0;
         const int32_t c_end = in_district
-            ? _market_cell_offsets[static_cast<size_t>(market) + 1U] : 0;
+            ? _district_offsets[static_cast<size_t>(district) + 1U] : 0;
 
         if (requested(FAMILY_METRIC_BRANCH_IS_DISTRICT_ANCHOR)) {
             metrics[FAMILY_METRIC_BRANCH_IS_DISTRICT_ANCHOR] =
@@ -578,9 +575,9 @@ void NativeEconomyRuntime::fill_family_synergy_metrics(
             if (in_district) {
                 d_cells = 0;
                 for (int32_t k = c_begin; k < c_end; ++k) {
-                    if (k >= 0 && static_cast<size_t>(k) < _market_cells.size() &&
-                        _market_cells[static_cast<size_t>(k)] >= 0 &&
-                        _market_cells[static_cast<size_t>(k)] < cells)
+                    if (k >= 0 && static_cast<size_t>(k) < _district_cells.size() &&
+                        _district_cells[static_cast<size_t>(k)] >= 0 &&
+                        _district_cells[static_cast<size_t>(k)] < cells)
                         ++d_cells;
                 }
             }
@@ -590,9 +587,9 @@ void NativeEconomyRuntime::fill_family_synergy_metrics(
             int32_t sub_pop_cells = 0;
             if (in_district) {
                 for (int32_t k = c_begin; k < c_end; ++k) {
-                    if (k < 0 || static_cast<size_t>(k) >= _market_cells.size())
+                    if (k < 0 || static_cast<size_t>(k) >= _district_cells.size())
                         continue;
-                    const int32_t mc = _market_cells[static_cast<size_t>(k)];
+                    const int32_t mc = _district_cells[static_cast<size_t>(k)];
                     if (mc < 0 || mc >= cells || mc == anchor) continue;
                     if (static_cast<size_t>(mc) < _committed_cells.size() &&
                         _committed_cells[static_cast<size_t>(mc)].population > 0)
@@ -624,9 +621,9 @@ void NativeEconomyRuntime::fill_family_synergy_metrics(
                 }
                 std::vector<uint32_t> district_tiers(uf_count, 0);
                 for (int32_t k = c_begin; k < c_end; ++k) {
-                    if (k < 0 || static_cast<size_t>(k) >= _market_cells.size())
+                    if (k < 0 || static_cast<size_t>(k) >= _district_cells.size())
                         continue;
-                    const int32_t mc = _market_cells[static_cast<size_t>(k)];
+                    const int32_t mc = _district_cells[static_cast<size_t>(k)];
                     if (mc < 0 || mc >= cells) continue;
                     for (int32_t gi = _building_cell_offsets[static_cast<size_t>(mc)];
                          gi < _building_cell_offsets[static_cast<size_t>(mc) + 1U];
@@ -677,8 +674,7 @@ void NativeEconomyRuntime::fill_family_synergy_metrics(
                 const int32_t bc = family_influences().cell[b];
                 if (bc < 0 || bc >= cells) continue;
                 const bool same_scope = in_district
-                    ? (static_cast<size_t>(bc) < market_store().cell_to_market.size() &&
-                       market_store().cell_to_market[static_cast<size_t>(bc)] == market)
+                    ? district_index(bc) == district
                     : (bc == cell);
                 if (!same_scope) continue;
                 ++total_branches;

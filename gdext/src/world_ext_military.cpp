@@ -150,7 +150,7 @@ void NativeMilitaryRuntime::prepare_exploration(int32_t player_slot,
 #include "world_ext_military_section_declarations.inc"
 
 std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::prepare_frame(
-        godot::Dictionary report) const {
+        godot::Dictionary report, int64_t revisions) const {
     auto frame = std::make_shared<Published>();
     auto view = std::make_shared<MilitaryCore>(core());
     military_prepare_briefing(*view);
@@ -163,10 +163,10 @@ std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::p
     // Skip days still have a committed calendar day. Do not substitute the
     // previous expensive step, or sample Country on the UI thread later.
     frame->published_day = static_cast<int64_t>(report.get("day_index", _military_last_step_day));
-    // Two publications of D can differ after a boundary command. This process-local
-    // token also prevents a cached quote being reused after a session replacement.
+    // A process-wide token invalidates old quotes. Advance once per logical batch
+    // even when the worker coalesces several into one frame copy.
     static std::atomic<int64_t> next_publication{1};
-    frame->publication_id = next_publication.fetch_add(1, std::memory_order_relaxed);
+    frame->publication_id = next_publication.fetch_add(revisions, std::memory_order_relaxed) + revisions - 1;
     CountryEconomySnapshot initial;
     if (country_state) {
         frame->owner_slots = country_state->cell_country_slot;

@@ -56,7 +56,7 @@ func _execute() -> void:
 	if country.is_empty() or original.is_empty():
 		return
 	var schema := original[0].decode_u16(4)
-	if not _check("fixture uses current PKEC75", schema == 75):
+	if not _check("fixture uses current PKEC76", schema == 76):
 		return
 	# PKEC65 adds fields to expedition rows. This fixture has no expeditions,
 	# so its PKEC62 variant needs the header, market and signal conversions below.
@@ -112,20 +112,14 @@ func _execute() -> void:
 	_roundtrip(warm, empty_saved.get("bytes", PackedByteArray()), PackedByteArray(),
 		empty_hash, "empty_current")
 
-	# Exercise the existing PKEC62 decoder contract only. This uses today's
-	# identical catalog and country identity, not a claim of old PKSV migration.
+	# A pre-market-rules chunk must fail before any continuation fields are decoded.
 	var legacy_target := _target(catalog, profile, initial_country)
 	if legacy_target == null or not _restore_pkec(legacy_target, initial, "initial current reference"):
 		return
-	var initial_hash: int = legacy_target.get_economy_state_hash()
-	var initial_seeded := _replace_mobilization(initial, expected, schema)
-	if not _restore_pkec(legacy_target, initial_seeded, "reseed warm before PKEC62"):
-		return
-	_check("legacy warm fixture has current rows", _saved_payload(legacy_target) == expected)
-	if _restore_pkec(legacy_target, old_absent, "existing PKEC62 structural compatibility"):
-		_check("PKEC62 absence clears previous world rows", _saved_payload(legacy_target).is_empty())
-		_check("PKEC62 empty state hash equals current empty state",
-			int(legacy_target.get_economy_state_hash()) == initial_hash)
+	_check("old PKEC begins validation", legacy_target.begin_economy_restore().get("ok", false))
+	var refused: Dictionary = legacy_target.feed_economy_restore_chunk(old_absent[0])
+	_check("PKEC62 without market rules is refused", not refused.get("ok", true)
+		and refused.get("reason", "") == "economy_save_price_v6_requires_new_game")
 
 	# A rejected ECP2 must leave both authoritative rows and whole state intact.
 	if not _restore_pkec(warm, seeded, "reseed warm before bad ECP2"):

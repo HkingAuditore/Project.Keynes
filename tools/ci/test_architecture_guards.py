@@ -28,16 +28,31 @@ import json
 import shutil
 
 
+def compile_native_check(exe: Path, *sources: str, threaded: bool = False) -> Path:
+    """Build the same assertion-enabled check on CI and Windows developer shells."""
+    root = resolve_apply.ROOT / 'gdext'
+    files = [str(root / source) for source in sources]
+    if os.name == 'nt':
+        exe = exe.with_suffix('.exe')
+    msvc = shutil.which('cl.exe') if os.name == 'nt' else None
+    if msvc:
+        cmd = [msvc, '/nologo', '/std:c++17', '/EHsc', '/utf-8', '/UNDEBUG',
+               '/I' + str(root / 'src'), *files, '/Fe:' + str(exe)]
+    else:
+        compiler = shutil.which('clang++') or shutil.which('g++')
+        if compiler is None:
+            raise RuntimeError('Requires clang++, g++ or an MSVC developer shell')
+        cmd = [compiler, '-std=c++17', '-UNDEBUG', *(['-pthread'] if threaded else []),
+               '-I' + str(root / 'src'), *files, '-o', str(exe)]
+    subprocess.run(cmd, cwd=exe.parent, check=True)
+    return exe
+
+
 class GuardsTest(unittest.TestCase):
     def test_control_wakeup_check_to_wait_transition(self):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / 'control-wakeup-test'
-            compiler = shutil.which('clang++') or shutil.which('g++')
-            self.assertIsNotNone(compiler)
-            subprocess.run([compiler, '-std=c++17', '-pthread',
-                            '-I' + str(resolve_apply.ROOT / 'gdext/src'),
-                            str(resolve_apply.ROOT / 'gdext/tests/runtime_control_wakeup_test.cpp'),
-                            '-o', str(exe)], check=True)
+            exe = compile_native_check(exe, 'tests/runtime_control_wakeup_test.cpp', threaded=True)
             subprocess.run([str(exe)], check=True, timeout=10)
 
     def test_resolve_apply_actual_source_negatives(self):
@@ -87,9 +102,8 @@ class GuardsTest(unittest.TestCase):
         self.assertEqual(hygiene.unexpected_artifacts({'old.bin'},{'old.bin','1','1.continuation','new.cpp'}),['1','1.continuation'])
         with tempfile.TemporaryDirectory() as directory:
             exe=Path(directory)/'contract-test'
-            subprocess.run([shutil.which('clang++') or shutil.which('g++'),'-std=c++17','-I'+str(resolve_apply.ROOT/'gdext/src'),
-                str(resolve_apply.ROOT/'gdext/tests/runtime_resolve_contract_test.cpp'),
-                str(resolve_apply.ROOT/'gdext/src/runtime_switch_registry.cpp'),'-o',str(exe)],check=True)
+            exe = compile_native_check(exe, 'tests/runtime_resolve_contract_test.cpp',
+                                       'src/runtime_switch_registry.cpp')
             subprocess.run([str(exe)],check=True)
 
     def test_freeze_registration_and_stage_order_reject_new_bypasses(self):

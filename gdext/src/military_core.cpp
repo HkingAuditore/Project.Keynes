@@ -73,6 +73,7 @@ void military_cache_replay(const MilitaryCore &src, MilitaryCore &dst) {
     dst._md_row_cell.clear();
     dst._md_row_good.clear();
     dst._md_row_price.clear();
+    dst._md_source.clear();
     dst._md_row_sellable.clear();
     dst._md_cell_has_merchant.assign((size_t)std::max(0, dst._terrain.cell_count), 1);
     dst._md_cell_off.clear();
@@ -88,6 +89,7 @@ void military_cache_replay(const MilitaryCore &src, MilitaryCore &dst) {
     dst._md_row_cell.clear();
     dst._md_row_good.clear();
     dst._md_row_price.clear();
+    dst._md_source.clear();
     dst._md_row_sellable.clear();
     dst._md_cell_off.clear();
     dst._md_cell_rows.clear();
@@ -654,6 +656,7 @@ void MilitaryCore::reset_state() {
     _md_cell_rows.clear();
     _md_row_cell.clear();
     _md_row_good.clear();
+    _md_source.clear();
     _md_row_sellable.clear();
     _md_row_price.clear();
     _md_cell_has_merchant.clear();

@@ -20,6 +20,8 @@ func _run() -> void:
 	var failures := PackedStringArray()
 	root.size = Vector2i(1280, 720)
 	var stage := Control.new()
+	# 与 player_game.tscn 一致，按全屏根节点判断方向，避免把详情栏当成竖屏。
+	stage.name = "UIRoot"
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage.theme = load("res://assets/themes/player_session_theme.tres") as Theme
 	root.add_child(stage)
@@ -48,6 +50,11 @@ func _run() -> void:
 			"name": "曾氏" if handle == 17 else "王氏宗族%d" % handle,
 			"population": "128", "owned_buildings": "12", "cash_claim": "3.56万",
 			"prestige": "IV"})
+	rows[0].merge({"stable_id": 17, "prestige": "0", "prestige_level": 0,
+		"traits": ["勤耕"], "trait_descriptions": ["粮食需求增加10%。"],
+		"effects": {"effect_display_names": ["城市奠基者"],
+			"effect_current_descriptions": ["当前未达威望Ⅰ"],
+			"effect_prestige_descriptions": [["威望Ⅰ：当本地聚落等级提升时，等级提升的本地块会获得以下效果：人口直接增加5。"]]}}, true)
 	var model := {"cell_index": 0, "header": {"title": "白桥堡", "subtitle": "本国城市 · 地块档案"},
 		"tabs": [{"id": "geography", "label": "地理"}, {"id": "families", "label": "家族"}],
 		"categories": {"geography": {"insights": [{"text": "平原"}]},
@@ -58,6 +65,22 @@ func _run() -> void:
 	await _settle()
 	var list := panel._family_list as FamilyList
 	var first := (list._row_refs.family_17 as Dictionary).button as Button
+	var card: Dictionary = list._row_refs.family_17
+	if not card.meta.text.contains("族人 128") or not card.meta.text.contains("产业 12") \
+			or not card.traits.text.contains("勤耕") or not card.effect_title.text.contains("城市奠基者") \
+			or card.effects.text != "威望Ⅰ · 聚落升级时，本城人口 +5" or first.tooltip_text.contains("解锁"):
+		failures.append("family card lost local stats, traits or gated effect preview")
+	rows[0].effects.effect_current_descriptions = ["本地跨地区贸易到货后，家族建筑产量提高10%，持续30天。".repeat(4)]
+	list.update_rows(rows)
+	await _settle()
+	if card.effects.get_line_count() < 2 or not first.get_global_rect().encloses(card.effects.get_global_rect()) \
+			or first.get_global_rect().end.y > list._row_refs.family_18.button.global_position.y:
+		failures.append("wrapped family card exceeds row bounds")
+	rows[0].effects.effect_current_descriptions = ["基础效果 · 聚落升级时人口 +2"]
+	list.update_rows(rows)
+	await _settle()
+	if card.button != first or not card.effects.text.contains("人口 +2") or card.effects.text.contains("解锁"):
+		failures.append("base effect replaced by locked tier or row rebuilt on refresh")
 	first.pressed.emit()
 	await _settle()
 	var workspace := panel._family_workspace

@@ -82,8 +82,11 @@
         auto destination_it = destination_remaining.find(destination_key);
         if (destination_it == destination_remaining.end()) {
             int64_t destination_sat = 0;
-            const int64_t target = trade_local_stock_target(
-                destination_market, candidate.good, destination_sat);
+            const int64_t target = std::max(
+                trade_local_stock_target(
+                    destination_market, candidate.good, destination_sat),
+                trade_arbitrage_stock_cap(
+                    destination_market, candidate.good, destination_sat));
             int64_t inbound = 0;
             for (int32_t order = 0; order < trade_orders_store().size(); ++order) {
                 const int32_t odest = trade_orders_store().destinations[order];

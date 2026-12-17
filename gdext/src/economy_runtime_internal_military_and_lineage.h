@@ -42,6 +42,7 @@
                                          int32_t selector_kind,
                                          int32_t selector_id) const;
     int64_t building_reset_capital_value(BuildingGroupConstRef group) const;
+    bool building_local_resources_present(int32_t cell, int32_t type_id) const;
     bool family_free_building_resources_legal(int32_t cell, int32_t type_id,
                                               int64_t count) const;
     void dissolve_family(uint64_t family_handle);

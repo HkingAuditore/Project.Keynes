@@ -31,7 +31,8 @@ constexpr uint32_t CLIMATE_SECTION_MARKER = 0x324d4c43u; // CLM2
 // 55% of the file) and nothing reads it: the daily kernel only appends to it and
 // the gameplay lane is temperature_365d_ema. ABI 9 stays readable so existing
 // saves still load; only new writes omit the ring.
-constexpr uint32_t CLIMATE_SECTION_ABI = 10u;
+// ABI 11 keeps the committed stage-12 hydrology accumulators.
+constexpr uint32_t CLIMATE_SECTION_ABI = 11u;
 constexpr uint32_t CLIMATE_SECTION_ABI_MIN_SUPPORTED = 9u;
 
 #include "runtime_climate_authority_checksum.inc"
@@ -240,6 +241,8 @@ bool RuntimeClimateAuthority::serialize(std::vector<uint8_t> &bytes,
         uint64_t bits = 0; std::memcpy(&bits, &value, sizeof(bits));
         append_u64(payload, bits);
     }
+    append_float_vector(payload, _continuation.discharge_30d);
+    append_float_vector(payload, _continuation.canal_water);
     if (payload.size() > MAX_SECTION_BYTES - 80u) {
         error = "climate_section_too_large";
         return false;
@@ -470,6 +473,12 @@ bool RuntimeClimateAuthority::restore(const uint8_t *bytes, size_t size,
             if (!payload.u64(bits)) { error = "climate_capture_cursor_truncated"; return false; }
             std::memcpy(&value, &bits, sizeof(value));
             if (!std::isfinite(value)) { error = "climate_capture_cursor_invalid"; return false; }
+        }
+        if (section_abi >= 11u && (!read_floats(continuation.discharge_30d) ||
+            !read_floats(continuation.canal_water) ||
+            continuation.discharge_30d.size() != continuation.canal_water.size())) {
+            error = "climate_hydrology_continuation_invalid";
+            return false;
         }
     }
     if (payload.cursor != payload.size) {

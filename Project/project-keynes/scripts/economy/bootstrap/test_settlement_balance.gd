@@ -60,6 +60,11 @@ static func _rebalance_building_groups(groups_by_cell: Dictionary,
 					if wanted > 0 and total_supply > 0:
 						required = maxi(required,
 							(current * wanted + total_supply - 1) / total_supply)
+				# Respect the authored per-settlement collector ceiling during the
+				# upstream demand pass as well as during initial placement.
+				var type_id := String(spec.get("stable_id", ""))
+				if Policy.TEST_COLLECTOR_COUNT_CAPS.has(type_id):
+					required = mini(required, scale * int(Policy.TEST_COLLECTOR_COUNT_CAPS[type_id]))
 				var resource_cap := CapacityInputs._resource_building_count_cap(
 					spec, cell_idx, resource_arrays, resource_rules)
 				if resource_cap >= 0:

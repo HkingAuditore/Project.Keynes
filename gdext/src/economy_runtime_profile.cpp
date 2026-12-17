@@ -321,7 +321,7 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     }
     _startup_demand_runtime_mode = startup_demand_mode == "ACTIVE" ? 1 : 0;
     _trade_capacity_per_merchant_q16 = std::clamp<int64_t>(dict_num<int64_t>(
-        profile, "trade_capacity_per_merchant_q16", 64 * Q16_ONE), 1,
+        profile, "trade_capacity_per_merchant_q16", 192 * Q16_ONE), 1,
         std::numeric_limits<int32_t>::max());
     _trade_speed_cost_per_day = std::clamp(dict_num<int32_t>(
         profile, "trade_speed_cost_per_day", 4), 1, 1000000);
@@ -346,14 +346,14 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     _trade_flow_ema_alpha_q16 = std::clamp(dict_num<int32_t>(
         profile, "trade_flow_ema_alpha_q16", 8192), 0, static_cast<int32_t>(Q16_ONE));
     _trade_max_stock_share_q16 = std::clamp(dict_num<int32_t>(
-        profile, "trade_max_stock_share_q16", 16384), 1, static_cast<int32_t>(Q16_ONE));
+        profile, "trade_max_stock_share_q16", 32768), 1, static_cast<int32_t>(Q16_ONE));
     _trade_export_floor_days = std::clamp(dict_num<int32_t>(
         profile, "trade_export_floor_days", 5), 1, 365);
     _trade_export_inventory_fraction_q16 = std::clamp(dict_num<int32_t>(
         profile, "trade_export_inventory_fraction_q16", 32768), 0,
         static_cast<int32_t>(Q16_ONE));
     _trade_import_fill_fraction_q16 = std::clamp(dict_num<int32_t>(
-        profile, "trade_import_fill_fraction_q16", 32768), 0,
+        profile, "trade_import_fill_fraction_q16", 49152), 0,
         static_cast<int32_t>(Q16_ONE));
     _trade_response_days = std::clamp(dict_num<int32_t>(
         profile, "trade_response_days", 15), 1, 365);
@@ -476,8 +476,26 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
         profile, "family_min_founder_people", 30), 1, 1000000LL);
     _family_founding_choice_mode = dict_string(
         profile, "family_founding_choice_mode", "PLAYER") == "AUTO" ? 0 : 1;
-    _family_max_per_cell = std::clamp(dict_num<int32_t>(
-        profile, "family_max_per_cell", 4), 1, 4096);
+    for (const char *key : {"market_scope", "world_difficulty", "family_max_per_district"}) {
+        if (profile.has(key) && profile[key].get_type() != Variant::INT) {
+            error = "economy_world_rules_invalid";
+            return false;
+        }
+    }
+    const int64_t scope = dict_num<int64_t>(profile, "market_scope", 0);
+    const int64_t difficulty = dict_num<int64_t>(profile, "world_difficulty", -1);
+    const auto expected = packed_i32(profile, "preset_need_scale_q16");
+    const auto supplied = packed_i32(profile, "need_scale_by_tier_q16");
+    if (scope < 0 || scope > 1 || difficulty < -1 || difficulty > 4 ||
+        (difficulty >= 0 && (difficulty == 4) != (scope == 1)) ||
+        (difficulty >= 0 && (expected.size() != _need_scale_by_tier_q16.size() || supplied != expected)) ||
+        dict_num<int64_t>(profile, "family_max_per_district", 4) != 4) {
+        error = "economy_world_rules_invalid";
+        return false;
+    }
+    _market_scope = static_cast<int32_t>(scope);
+    _world_difficulty = static_cast<int32_t>(difficulty);
+    _family_max_per_district = 4;
     _family_cells_per_slice = std::clamp(dict_num<int32_t>(
         profile, "family_cells_per_slice", 128), 1, 65536);
     _family_decline_reviews = std::clamp(dict_num<int32_t>(

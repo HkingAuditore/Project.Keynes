@@ -601,61 +601,94 @@ Dictionary EffectRuntime::restore(const PackedByteArray &packed) {
     uint64_t restored_player_country = 0;
     int64_t restored_next_plan_id = 1;
     int64_t restored_next_generation = 1;
-    EraRewardOffer restored_offer;
     if (!read_le(bytes, size, cursor, restored_player_country) ||
         !read_le(bytes, size, cursor, restored_next_plan_id) ||
-        !read_le(bytes, size, cursor, restored_next_generation) ||
-        !read_le(bytes, size, cursor, restored_offer.plan_id) ||
-        !read_le(bytes, size, cursor, restored_offer.generation) ||
-        !read_le(bytes, size, cursor, restored_offer.pool_index) ||
-        !read_le(bytes, size, cursor, restored_offer.milestone_technology) ||
-        !read_le(bytes, size, cursor, restored_offer.country_handle) ||
-        !read_le(bytes, size, cursor, restored_offer.country_generation) ||
-        !read_le(bytes, size, cursor, restored_offer.status) ||
-        !read_le(bytes, size, cursor, restored_offer.selected_choice) ||
-        !read_le(bytes, size, cursor, restored_offer.transaction_id) ||
-        !read_le(bytes, size, cursor, restored_offer.plan_hash) ||
-        !read_string(bytes, size, cursor, restored_offer.error))
+        !read_le(bytes, size, cursor, restored_next_generation))
         return failure("pkef_era_reward_truncated");
-    for (EraRewardAlternative &alternative : restored_offer.alternatives) {
-        if (!read_le(bytes, size, cursor, alternative.option_index) ||
-            !read_le(bytes, size, cursor, alternative.weight) ||
-            !read_le(bytes, size, cursor, alternative.target_handle) ||
-            !read_le(bytes, size, cursor, alternative.target_generation) ||
-            !read_le(bytes, size, cursor, alternative.reason_count) ||
-            !read_string(bytes, size, cursor, alternative.reasons[0]) ||
-            !read_string(bytes, size, cursor, alternative.reasons[1]) ||
-            !read_string(bytes, size, cursor, alternative.target_summary))
-            return failure("pkef_era_reward_alternative_truncated");
-    }
-    if (restored_next_plan_id <= 0 || restored_next_generation <= 0 ||
-        restored_offer.status < 0 || restored_offer.status > 4 ||
-        restored_offer.pool_index < -1 ||
-        restored_offer.pool_index >= static_cast<int32_t>(_era_reward_pools.size()) ||
-        restored_offer.selected_choice < -1 || restored_offer.selected_choice > 2 ||
-        (restored_offer.status == 0 &&
-         (restored_offer.plan_id != 0 || restored_offer.transaction_id != 0)) ||
-        (restored_offer.status != 0 &&
-         (restored_offer.plan_id <= 0 || restored_offer.generation <= 0 ||
-          restored_offer.country_handle == 0 || restored_offer.country_generation == 0)) ||
-        (restored_offer.status == 1 && restored_offer.transaction_id != 0) ||
-        (restored_offer.status == 2 &&
-         (restored_offer.transaction_id < 0 ||
-          (restored_offer.transaction_id > 0 &&
-           restored_transaction_ids.find(restored_offer.transaction_id) ==
-               restored_transaction_ids.end()))) ||
-        (restored_offer.status == 2 && restored_offer.transaction_id == 0 &&
-         (restored_offer.selected_choice < 0 || restored_offer.selected_choice > 2)))
-        return failure("pkef_era_reward_identity_invalid");
-    if (restored_offer.status != 0) {
-        for (const EraRewardAlternative &alternative : restored_offer.alternatives) {
-            if (alternative.option_index < 0 ||
-                alternative.option_index >= static_cast<int32_t>(_era_reward_options.size()) ||
-                alternative.weight <= 0 || alternative.target_handle == 0 ||
-                alternative.target_generation == 0 ||
-                alternative.reason_count < 0 || alternative.reason_count > 2)
-                return failure("pkef_era_reward_alternative_invalid");
+    const auto read_offer = [&](EraRewardOffer &restored_offer) -> const char * {
+        if (!read_le(bytes, size, cursor, restored_offer.plan_id) ||
+            !read_le(bytes, size, cursor, restored_offer.generation) ||
+            !read_le(bytes, size, cursor, restored_offer.pool_index) ||
+            !read_le(bytes, size, cursor, restored_offer.milestone_technology) ||
+            !read_le(bytes, size, cursor, restored_offer.country_handle) ||
+            !read_le(bytes, size, cursor, restored_offer.country_generation) ||
+            !read_le(bytes, size, cursor, restored_offer.status) ||
+            !read_le(bytes, size, cursor, restored_offer.selected_choice) ||
+            !read_le(bytes, size, cursor, restored_offer.transaction_id) ||
+            !read_le(bytes, size, cursor, restored_offer.plan_hash) ||
+            !read_string(bytes, size, cursor, restored_offer.error))
+            return "pkef_era_reward_truncated";
+        for (EraRewardAlternative &alternative : restored_offer.alternatives) {
+            if (!read_le(bytes, size, cursor, alternative.option_index) ||
+                !read_le(bytes, size, cursor, alternative.weight) ||
+                !read_le(bytes, size, cursor, alternative.target_handle) ||
+                !read_le(bytes, size, cursor, alternative.target_generation) ||
+                !read_le(bytes, size, cursor, alternative.reason_count) ||
+                !read_string(bytes, size, cursor, alternative.reasons[0]) ||
+                !read_string(bytes, size, cursor, alternative.reasons[1]) ||
+                !read_string(bytes, size, cursor, alternative.target_summary))
+                return "pkef_era_reward_alternative_truncated";
         }
+        if (restored_next_plan_id <= 0 || restored_next_generation <= 0 ||
+            restored_offer.status < 0 || restored_offer.status > 4 ||
+            restored_offer.pool_index < -1 ||
+            restored_offer.pool_index >= static_cast<int32_t>(_era_reward_pools.size()) ||
+            restored_offer.selected_choice < -1 || restored_offer.selected_choice > 2 ||
+            (restored_offer.status == 0 &&
+             (restored_offer.plan_id != 0 || restored_offer.transaction_id != 0)) ||
+            (restored_offer.status != 0 &&
+             (restored_offer.plan_id <= 0 || restored_offer.generation <= 0 ||
+              restored_offer.country_handle == 0 || restored_offer.country_generation == 0)) ||
+            (restored_offer.status == 1 && restored_offer.transaction_id != 0) ||
+            (restored_offer.status == 2 &&
+             (restored_offer.transaction_id < 0 ||
+              (restored_offer.transaction_id > 0 &&
+               restored_transaction_ids.find(restored_offer.transaction_id) ==
+                   restored_transaction_ids.end()))) ||
+            (restored_offer.status == 2 && restored_offer.transaction_id == 0 &&
+             (restored_offer.selected_choice < 0 || restored_offer.selected_choice > 2)))
+            return "pkef_era_reward_identity_invalid";
+        if (restored_offer.status != 0) {
+            for (const EraRewardAlternative &alternative : restored_offer.alternatives) {
+                if (alternative.option_index < 0 ||
+                    alternative.option_index >= static_cast<int32_t>(_era_reward_options.size()) ||
+                    alternative.weight <= 0 || alternative.target_handle == 0 ||
+                    alternative.target_generation == 0 ||
+                    alternative.reason_count < 0 || alternative.reason_count > 2)
+                    return "pkef_era_reward_alternative_invalid";
+            }
+        }
+        if (restored_offer.status == 0) return nullptr;
+        if (restored_offer.pool_index < 0 || restored_offer.generation >= restored_next_generation ||
+            restored_offer.plan_id >= restored_next_plan_id || restored_offer.country_handle != restored_player_country ||
+            restored_offer.country_generation != static_cast<uint32_t>(restored_player_country >> 32u))
+            return "pkef_era_reward_identity_invalid";
+        const auto &pool = _era_reward_pools[static_cast<size_t>(restored_offer.pool_index)];
+        if (restored_offer.milestone_technology != pool.trigger_technology)
+            return "pkef_era_reward_identity_invalid";
+        for (const auto &option : restored_offer.alternatives)
+            if (option.option_index < pool.option_begin || option.option_index >= pool.option_begin + pool.option_count ||
+                option.target_handle != restored_offer.country_handle || option.target_generation != restored_offer.country_generation)
+                return "pkef_era_reward_alternative_invalid";
+        return nullptr;
+    };
+    EraRewardOffer restored_offer;
+    if (const auto *reason = read_offer(restored_offer)) return failure(reason);
+    uint32_t queued = 0;
+    if (!read_le(bytes, size, cursor, queued) || (queued != 0 &&
+        (queued >= _era_reward_pools.size() || restored_offer.status == 0 || restored_offer.status == 3)))
+        return failure("pkef_era_reward_queue_invalid");
+    std::vector<EraRewardOffer> waiting(queued);
+    const EraRewardOffer *previous = &restored_offer;
+    std::vector<uint8_t> seen_pools(_era_reward_pools.size());
+    if (queued != 0) seen_pools[static_cast<size_t>(restored_offer.pool_index)] = 1;
+    for (auto &offer : waiting) {
+        if (const auto *reason = read_offer(offer)) return failure(reason);
+        if (offer.status != 1 || offer.selected_choice != -1 || offer.generation != previous->generation + 1 ||
+            offer.plan_id != previous->plan_id + 1 || seen_pools[static_cast<size_t>(offer.pool_index)])
+            return failure("pkef_era_reward_queue_invalid");
+        seen_pools[static_cast<size_t>(offer.pool_index)] = 1;
+        previous = &offer;
     }
     if (_country_runtime != nullptr) {
         const CountryApi::EraRewardReference country_reference =
@@ -667,11 +700,17 @@ Dictionary EffectRuntime::restore(const PackedByteArray &packed) {
             country_reference.status != restored_offer.status)
             return failure("era_reward_cross_section_mismatch");
     }
-    if (!read_le(bytes, size, cursor, end_magic) || end_magic != SAVE_END)
+    const size_t body_size = cursor;
+    uint64_t checksum = 0;
+    if (!read_le(bytes, size, cursor, checksum) ||
+        !read_le(bytes, size, cursor, end_magic) || end_magic != SAVE_END)
         return failure("pkef_end_marker_missing");
     if (cursor != size || run_cursor > static_cast<int32_t>(restored_instances.size()) ||
         next_tx <= max_transaction_id)
         return failure("pkef_trailing_or_cursor_invalid");
+
+    if (checksum != fnv_mix(1469598103934665603ULL, bytes, body_size))
+        return failure("pkef_checksum_mismatch");
 
     // Commit the parsed snapshot only after every bound and marker has passed.
     // A malformed/truncated save therefore cannot destroy the live runtime.
@@ -716,6 +755,7 @@ Dictionary EffectRuntime::restore(const PackedByteArray &packed) {
     _era_reward_next_plan_id = restored_next_plan_id;
     _era_reward_next_generation = restored_next_generation;
     _era_reward_offer = std::move(restored_offer);
+    _era_reward_waiting = std::move(waiting);
     rebuild_command_idempotency_index();
     // Installing a restored snapshot publishes a new peer-domain view. Keep
     // the watermark monotonic so pre-restore ACKs cannot be reused.

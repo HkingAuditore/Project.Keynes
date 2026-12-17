@@ -267,9 +267,14 @@ bool NativeEconomyRuntime::begin_trade_plan_slice(
                 continue;
             }
             const int32_t line = _trade_plan_init.line_cursor++;
+            const int32_t dest = trade_orders_store().destinations[order];
+            if (dest < 0 || dest >= _cell_count.get() || trade_orders_store().cargo_delivered[order]) {
+                ++processed;
+                continue;
+            }
             _trade_plan_init.inflight_keys.push_back(
                 (static_cast<uint64_t>(static_cast<uint32_t>(
-                    trade_orders_store().destinations[order])) << 32) |
+                    market_store().cell_to_market[dest])) << 32) |
                 static_cast<uint32_t>(trade_orders_store().line_goods[line]));
             ++processed;
         }
@@ -294,16 +299,27 @@ bool NativeEconomyRuntime::begin_trade_plan_slice(
         const size_t end = std::min(_trade_active_keys.size(), start + budget);
         for (; _trade_plan_init.cursor < end; ++_trade_plan_init.cursor) {
             const uint64_t key = _trade_active_keys[_trade_plan_init.cursor];
-            const int32_t cell = static_cast<int32_t>(key >> 32);
+            const int32_t market = static_cast<int32_t>(key >> 32);
             const int32_t good = static_cast<int32_t>(key & 0xffffffffU);
-            bool idle = cell < 0 || cell >= market_store().market_count.get() || good < 0 ||
+            bool idle = market < 0 || market >= market_store().market_count.get() || good < 0 ||
                 good >= market_store().good_count.get();
             if (!idle) {
-                const int64_t index = market_store().index(cell, good);
-                const int32_t signal = market_signal_index(cell, good);
-                const bool building_signal = signal >= 0 &&
-                    (_market_signals.business_demand_ema[signal] > 0 ||
-                     _market_signals.offered_supply_ema[signal] > 0);
+                const int64_t index = market_store().index(market, good);
+                // Active keys are (market, good). Check member businesses only
+                // when the market itself is otherwise eligible for pruning.
+                bool building_signal = false;
+                if (market_store().stock[index] <= 0 && market_store().demand_ema[index] <= 0 &&
+                    market_store().last_shortage_q16[index] == 0 &&
+                    static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+                    for (int32_t k = _market_cell_offsets[market]; k < _market_cell_offsets[market + 1]; ++k) {
+                        const int32_t signal = market_signal_index(_market_cells[k], good);
+                        if (signal >= 0 && (_market_signals.business_demand_ema[signal] > 0 ||
+                                _market_signals.offered_supply_ema[signal] > 0)) {
+                            building_signal = true;
+                            break;
+                        }
+                    }
+                }
                 idle = market_store().stock[index] <= 0 && market_store().demand_ema[index] <= 0 &&
                     market_store().last_shortage_q16[index] == 0 && !building_signal &&
                     !std::binary_search(_trade_plan_init.inflight_keys.begin(),
@@ -321,14 +337,13 @@ bool NativeEconomyRuntime::begin_trade_plan_slice(
                 _trade_plan_init.retained_active_keys.push_back(key);
             else {
                 _trade_active_key_idle_cycles.erase(key);
-                if (cell >= 0 && cell < market_store().market_count.get() && good >= 0 &&
+                if (market >= 0 && market < market_store().market_count.get() && good >= 0 &&
                     good < market_store().good_count.get() &&
                     _trade_active_key_present.size() == market_store().stock.size()) {
-                    _trade_active_key_present[market_store().index(cell, good)] = 0;
+                    _trade_active_key_present[market_store().index(market, good)] = 0;
                 }
-                const int32_t anchor = market_anchor_cell(cell);
+                const int32_t anchor = market_anchor_cell(market);
                 if (anchor >= 0) clear_trade_signal_clock(anchor, good, true);
-                if (cell >= 0 && cell != anchor) clear_trade_signal_clock(cell, good, false);
             }
         }
         work_done += static_cast<int64_t>(end - start);
@@ -364,10 +379,11 @@ bool NativeEconomyRuntime::begin_trade_plan_slice(
             }
             const int32_t line = _trade_plan_init.line_cursor++;
             const int32_t dest_cell = trade_orders_store().destinations[order];
-            const int32_t dest_market =
-                dest_cell >= 0 && static_cast<size_t>(dest_cell) < market_store().cell_to_market.size()
-                    ? market_store().cell_to_market[static_cast<size_t>(dest_cell)]
-                    : dest_cell;
+            if (dest_cell < 0 || dest_cell >= _cell_count.get() || trade_orders_store().cargo_delivered[order]) {
+                ++processed;
+                continue;
+            }
+            const int32_t dest_market = market_store().cell_to_market[dest_cell];
             const uint64_t key =
                 (static_cast<uint64_t>(static_cast<uint32_t>(dest_market)) << 32) |
                 static_cast<uint32_t>(trade_orders_store().line_goods[line]);
@@ -495,7 +511,7 @@ void NativeEconomyRuntime::refresh_investment_active_goods_for_cell(
 
     // All sources below are sparse. No review cell scans the goods catalog.
     const uint64_t key_begin =
-        static_cast<uint64_t>(static_cast<uint32_t>(cell)) << 32;
+        static_cast<uint64_t>(static_cast<uint32_t>(market)) << 32;
     const uint64_t key_end = key_begin | 0xffffffffULL;
     auto active = std::lower_bound(
         _trade_active_keys.begin(), _trade_active_keys.end(), key_begin);

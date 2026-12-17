@@ -214,6 +214,10 @@ static func _strip_suffix(value: String, suffix: String) -> String:
 ## Resolves a selector-addressable stat key into {"label", "unit"}.
 ## Returns {} for keys this formatter does not understand.
 static func _describe_stat_key(stat_key: String) -> Dictionary:
+	match stat_key:
+		"economy.city.production_input_factor": return {"label":"本地生产原料用量", "unit":UNIT_FACTOR}
+		"economy.city.satisfaction_bp": return {"label":"本地居民满意度", "unit":UNIT_POINTS}
+		"economy.city.trade_output_factor": return {"label":"本地跨市场计划发货量", "unit":UNIT_FACTOR}
 	var parts := stat_key.split(".")
 	var count := parts.size()
 	if count == 4:
@@ -322,12 +326,21 @@ static func _describe_stat_key(stat_key: String) -> Dictionary:
 		if parts[0] == "economy" and parts[1] == "city":
 			var city_id := parts[3]
 			match parts[2]:
+				"profession":
+					if parts[4] == "satisfaction_bp":
+						return {"label":"本地%s满意度" % _profession_display_name(city_id), "unit":UNIT_POINTS}
 				"building":
 					if parts[4] == "output_factor":
 						return {"label": "%s 城市产出" % display_name_of(&"building", city_id),
 							"unit": UNIT_FACTOR}
 				"good":
 					match parts[4]:
+						"input_factor":
+							return {"label":"本地生产所需的%s用量" % display_name_of(&"good", city_id), "unit":UNIT_FACTOR}
+						"household_use_factor":
+							return {"label":"本地居民满足同等需求的%s用量" % display_name_of(&"good", city_id), "unit":UNIT_FACTOR}
+						"trade_factor":
+							return {"label":"本地%s计划发货量" % display_name_of(&"good", city_id), "unit":UNIT_FACTOR}
 						"output_factor":
 							return {"label": "%s 城市产出" % display_name_of(&"good", city_id),
 								"unit": UNIT_FACTOR}
@@ -336,9 +349,11 @@ static func _describe_stat_key(stat_key: String) -> Dictionary:
 								"unit": UNIT_FACTOR}
 				"need":
 					if parts[4] == "consumption_factor":
-						return {"label": "%s 需求消" % display_name_of(&"need", city_id),
+						return {"label": "%s需求量" % display_name_of(&"need", city_id),
 							"unit": UNIT_FACTOR}
 				"resource":
+					if parts[4] == "use_factor":
+						return {"label":"本地%s储量消耗" % display_name_of(&"resource", city_id), "unit":UNIT_FACTOR}
 					if parts[4] == "regen_factor":
 						return {"label": "%s 城市再生" % display_name_of(&"resource", city_id),
 							"unit": UNIT_FACTOR}
@@ -414,6 +429,8 @@ static func present_stat_delta(stat_key: String, operation: int, value: float,
 		if absf(delta) < 0.5:
 			return ""
 		var satisfaction_points := delta * 0.01
+		if stat_key.begins_with("economy.city."):
+			return "%s %+.2f%%" % [label, satisfaction_points]
 		if plain_language:
 			return "%s%s %s 点" % [label,
 				"提高" if delta > 0.0 else "降低",

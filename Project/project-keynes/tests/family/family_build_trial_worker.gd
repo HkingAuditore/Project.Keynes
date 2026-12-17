@@ -1,7 +1,7 @@
 extends RefCounted
 ## Isolated scenario runner for the playable test. All native objects live on
 ## this worker. Only a deep copy of a completed observation crosses to the UI.
-const STEPS := [[55, 71, 95, 183, 189], [95, 96, 97], [103, 189, 193, 194]]
+const STEPS := [[55, 83, 95, 183, 189], [95, 96, 97], [103, 189, 193, 194]]
 const RULES := ["loom", "canals", "diaspora"]
 var _thread := Thread.new()
 var _gate := Semaphore.new()

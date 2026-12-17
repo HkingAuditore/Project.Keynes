@@ -15,25 +15,25 @@ func _init() -> void:
 
 func display(rows: Array) -> void:
 	while _tracks.size() < rows.size():
-		var title := Label.new()
+		var title := UIControlParts.label()
 		title.custom_minimum_size.x = 58
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_labels.append(title)
 		add_child(title)
-		var track := Control.new()
+		var track := UIControlParts.control()
 		track.custom_minimum_size = Vector2(48, 22)
 		track.size_flags_horizontal = SIZE_EXPAND_FILL
 		track.draw.connect(_paint.bind(track, _tracks.size()))
 		_tracks.append(track)
 		add_child(track)
-		var number := Label.new()
+		var number := UIControlParts.label()
 		number.custom_minimum_size.x = 84
 		number.size_flags_horizontal = SIZE_EXPAND_FILL
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		number.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_numbers.append(number)
 		add_child(number)
-		var note := Label.new()
+		var note := UIControlParts.label()
 		note.theme_type_variation = &"PKDossierCaption"
 		note.custom_minimum_size.x = 96
 		note.size_flags_horizontal = SIZE_EXPAND_FILL

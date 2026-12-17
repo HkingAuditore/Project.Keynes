@@ -120,7 +120,7 @@ func _refresh_market(vm: EconomyDossierViewModel, filter = null) -> void:
 	var selected: Dictionary = {}
 	for cell in cells:
 		cell["status"] = _status_text(cell)
-		# price 已是当前范围（全国 / 行政区共同市场 / 单城）内按需求加权的均价。
+		# price 已是当前范围（全国 / 行政区 / 单城）内按需求加权的均价。
 		cell["price_text"] = money(float(cell.price))
 		cell["tooltip"] = "%s\n需求 %s · 供给 %s\n均价 %s · 价格指数 %.2f" % [cell.name,
 			count(float(cell.demand)), count(float(cell.supply)),
@@ -194,6 +194,14 @@ func _refresh_detail(cell: Dictionary) -> void:
 		int(cell.shortage_cells)]
 	_supply_bar.set_values("需求", float(cell.demand), count(float(cell.demand)),
 		"供给", float(cell.supply), count(float(cell.supply)))
+	if bool(cell.get("national_market", false)):
+		_detail_meta.text = "全国共享库存 %s · 全国价格 %s · 全国需求 %s" % [count(float(cell.stock)), String(cell.price_text), count(float(cell.demand))]
+	var period := float(cell.get("flow_days", 0))
+	if period > 0:
+		_supply_bar.set_values("本地日产", float(cell.local_output) / period, count(float(cell.local_output) / period),
+			"本地日耗", float(cell.local_consumption) / period, count(float(cell.local_consumption) / period))
+		_detail_meta.text += " · 日净供给 %s" % count(float(cell.local_net) / period)
+	_detail_meta.tooltip_text = _detail_meta.text
 	var days := float(cell.days_of_stock)
 	var price_index := float(cell.price_index)
 	_stats.set_rows([

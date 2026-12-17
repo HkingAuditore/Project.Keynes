@@ -10,6 +10,8 @@ const GameHudLayout = preload("res://scripts/ui/game_hud_layout.gd")
 const ColonizationRoutesScript = preload("res://scripts/ui/game_ui/colonization_routes.gd")
 const GameUICountryRoutesScript = preload("res://scripts/ui/game_ui/country_routes.gd")
 const GameUIEraProgressionScript = preload("res://scripts/ui/game_ui/era_progression.gd")
+const TaxPaintRoutesScript = preload("res://scripts/ui/game_ui/tax_paint_routes.gd")
+const DistrictPlanningRoutesScript = preload("res://scripts/ui/game_ui/district_planning_routes.gd")
 const GameUIOverlaysScript = preload("res://scripts/ui/game_ui/overlays.gd")
 const MobilizationCategoryModelScript = preload("res://scripts/ui/mobilization_category_model.gd")
 
@@ -712,10 +714,6 @@ func _suppress_ui_for_dispatch() -> void:
 
 func _on_dispatch_closed() -> void:
 	ColonizationRoutesScript._on_dispatch_closed(self)
-
-
-const TaxPaintRoutesScript = preload("res://scripts/ui/game_ui/tax_paint_routes.gd")
-const DistrictPlanningRoutesScript = preload("res://scripts/ui/game_ui/district_planning_routes.gd")
 
 
 func open_military_peace(war_id: int) -> void: _country_component.open_military_peace(self, war_id)

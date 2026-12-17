@@ -80,6 +80,7 @@ static func _on_source_city_selected(owner: ColonizationPlannerPanel, index: int
 
 static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 	var returning := owner._current_tab == "expeditions"
+	owner._state.awaiting_roster = false
 	owner._current_tab = "quotes"
 	if owner._tabs != null:
 		owner._tabs.select_tab("quotes")
@@ -326,16 +327,16 @@ static func _on_reusable_expedition_pressed(owner: ColonizationPlannerPanel, row
 
 
 
-static func open_expeditions(owner: ColonizationPlannerPanel) -> void:
-	owner.open_target(-1)
-	if owner._controller != null:
-		var page := owner._expedition_page()
-		if bool(page.get("ok", false)) and int(page.get("total", 0)) > 0:
-			owner._show_expeditions()
-			return
-	# 全国没有活动开拓队时，不要把玩家困在空列表里，直接落在可派遣引导页，点地图即可开拓。
+# Only a published empty roster redirects the progress shortcut. An explicitly
+# selected progress tab must stay open when the last expedition arrives.
+static func redirect_empty_roster(owner: ColonizationPlannerPanel, page: Dictionary) -> bool:
+	if not owner._state.awaiting_roster or not page.get("ok", false):
+		return false
+	owner._state.awaiting_roster = false
+	if int(page.get("total", -1)) != 0:
+		return false
 	owner._show_quotes()
-
+	return true
 
 
 static func _expedition_page(owner: ColonizationPlannerPanel) -> Dictionary:

@@ -42,6 +42,33 @@ static func _construction_entry_before(a: Dictionary, b: Dictionary,
 ## 「点一下直接建」依旧落到原有命令参数上，折叠只改分组与分页。
 const STAPLE_CATEGORY := "starchy_staple"
 const CROP_ORDER := ["grain", "rice_grain", "potatoes"]
+const RANK_DISPLAY_NAMES := {
+	1: "采集主粮",
+	2: "农耕主粮",
+	3: "精耕主粮",
+	4: "规模主粮",
+	5: "机械主粮",
+	6: "精准主粮",
+	7: "自动主粮",
+}
+const CROP_FALLBACK_NAMES := {
+	"grain": "谷物",
+	"rice_grain": "稻米",
+	"potatoes": "马铃薯",
+}
+
+
+static func rank_display_name(rank: int) -> String:
+	return String(RANK_DISPLAY_NAMES.get(rank, "%d档主粮" % rank))
+
+
+static func crop_display_name(crop: String, columns: Dictionary) -> String:
+	var names: Variant = columns.get("good_display_names", {})
+	if names is Dictionary:
+		var displayed := String((names as Dictionary).get(crop, "")).strip_edges()
+		if not displayed.is_empty():
+			return displayed
+	return String(CROP_FALLBACK_NAMES.get(crop, crop))
 
 
 ## 该 building 的主粮作物键；不是主粮建筑返回空串。
@@ -145,60 +172,94 @@ static func fold_staple_entries(entries: Array, columns: Dictionary,
 				continue
 			crops.append(extra_group)
 		var head: Dictionary = {}
+		var total_variants := 0
+		var eligible_variants := 0
+		var crop_labels := PackedStringArray()
 		for crop_entry in crops:
+			var crop_id := String((crop_entry as Dictionary)["crop"])
+			crop_labels.append(crop_display_name(crop_id, columns))
 			for variant in ((crop_entry as Dictionary)["variants"] as Array):
 				var candidate: Dictionary = variant
+				total_variants += 1
+				if bool(candidate.get("eligible", false)):
+					eligible_variants += 1
 				if head.is_empty() or staple_variant_before(candidate, head):
 					head = candidate
+		# 单建筑档位免折叠：这一档只剩 1 座建筑时直接透出普通建筑卡。
+		if total_variants <= 1:
+			if not head.is_empty():
+				rows.append(head)
+			continue
 		var rank_open := expanded_ranks.has(rank_int)
 		rows.append(_fold_head_row(head, {
 			"kind": "rank_card",
 			"rank": rank_int,
 			"crops": crops,
+			"crop_labels": crop_labels,
+			"crop_count": crops.size(),
+			"variant_count": total_variants,
+			"eligible_count": eligible_variants,
 			"expanded": rank_open,
 		}, {
 			"kind": "toggle_rank",
 			"rank": rank_int,
 			"expanded": rank_open,
 			"crop_count": crops.size(),
-		}))
+			"variant_count": total_variants,
+		}, rank_display_name(rank_int)))
 		if not rank_open:
 			continue
 		for crop_entry in crops:
 			var group: Dictionary = crop_entry
-			var crop_key := "%d|%s" % [rank_int, String(group["crop"])]
+			var crop_id := String(group["crop"])
+			var crop_key := "%d|%s" % [rank_int, crop_id]
 			var crop_open := expanded_crops.has(crop_key)
 			var variants: Array = group["variants"]
 			var crop_head: Dictionary = variants[0] if not variants.is_empty() else {}
+			var single := variants.size() <= 1
+			var crop_eligible := 0
+			for variant in variants:
+				if bool((variant as Dictionary).get("eligible", false)):
+					crop_eligible += 1
+			var crop_label := crop_display_name(crop_id, columns)
 			rows.append(_fold_head_row(crop_head, {
 				"kind": "crop_option",
+				"depth": 1,
 				"rank": rank_int,
-				"crop": String(group["crop"]),
+				"crop": crop_id,
+				"crop_label": crop_label,
 				"two_goods": bool(group["two_goods"]),
 				"variant_count": variants.size(),
+				"eligible_count": crop_eligible,
 				"expanded": crop_open,
 				"variants": variants,
 			}, {
 				"kind": "toggle_crop",
 				"rank": rank_int,
-				"crop": String(group["crop"]),
+				"crop": crop_id,
 				"expanded": crop_open,
 				"variant_count": variants.size(),
-				"single_variant": variants.size() <= 1,
-			}))
-			if not crop_open or variants.size() <= 1:
+				"single_variant": single,
+			}, "" if single else crop_label))
+			if not crop_open or single:
 				continue
 			for variant in variants:
-				rows.append(variant)
+				var member := (variant as Dictionary).duplicate()
+				member["fold_member"] = {
+					"rank": rank_int,
+					"crop": crop_id,
+					"depth": 2,
+				}
+				rows.append(member)
 	for row in passthrough:
 		rows.append(row)
 	return rows
 
 
 ## 折叠出来的卡行：字段与普通 entry 同形，另带 fold（层级数据）与
-## fold_action（点击行为）。type_id 取自该层首选变体，所以点一下能直接建。
+## fold_action（点击行为）。type_id 取自该层首选变体，所以单变体点一下能直接建。
 static func _fold_head_row(head: Dictionary, fold: Dictionary,
-		action: Dictionary) -> Dictionary:
+		action: Dictionary, display_name: String = "") -> Dictionary:
 	# 折叠卡与它的变体可能共用同一个 building_id（卡面取首选变体），
 	# 所以列表索引必须用独立的 row_key，否则卡与变体会互相覆盖。
 	var kind := String(fold.get("kind", ""))
@@ -212,7 +273,7 @@ static func _fold_head_row(head: Dictionary, fold: Dictionary,
 		"index": int(head.get("index", -1)),
 		"type_id": int(head.get("type_id", -1)),
 		"building_id": String(head.get("building_id", "")),
-		"name": String(head.get("name", "")),
+		"name": display_name if not display_name.is_empty() else String(head.get("name", "")),
 		"icon": head.get("icon", &"economy.building"),
 		"eligible": bool(head.get("eligible", false)),
 		"reason_code": String(head.get("reason_code", "")),

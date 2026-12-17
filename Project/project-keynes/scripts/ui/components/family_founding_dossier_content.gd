@@ -18,7 +18,7 @@ static func populate_shared_drawer(container: VBoxContainer, candidate: Dictiona
 	bold_font.variation_embolden = 0.6
 
 	_add_header(container, candidate, accent, bold_font, on_close)
-	var rule := HSeparator.new()
+	var rule := UIControlParts.h_separator()
 	container.add_child(rule)
 
 	var columns := UIControlParts.grid_container()
@@ -46,7 +46,7 @@ static func populate_shared_drawer(container: VBoxContainer, candidate: Dictiona
 
 static func _add_header(container: VBoxContainer, candidate: Dictionary,
 		accent: Color, bold_font: FontVariation, on_close: Callable) -> void:
-	var header := HFlowContainer.new()
+	var header := UIControlParts.h_flow_container()
 	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_theme_constant_override("h_separation", 10)
 	header.add_theme_constant_override("v_separation", 6)
@@ -110,7 +110,7 @@ static func _build_metrics_row(candidate: Dictionary, bold_font: FontVariation) 
 	if prestige > 0:
 		items.append(["威望", _prestige_roman(prestige),
 			UITokens.DOSSIER_OXBLOOD if prestige >= 3 else UITokens.DOSSIER_BRASS])
-	var row := HFlowContainer.new()
+	var row := UIControlParts.h_flow_container()
 	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_theme_constant_override("h_separation", 10)
 	row.add_theme_constant_override("v_separation", 4)
@@ -175,7 +175,7 @@ static func _add_traits_section(column: VBoxContainer, candidate: Dictionary,
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_theme_constant_override("separation", 1)
 		traits_list.add_child(row)
-		var title_line := HFlowContainer.new()
+		var title_line := UIControlParts.h_flow_container()
 		title_line.add_theme_constant_override("h_separation", 6)
 		title_line.add_theme_constant_override("v_separation", 2)
 		row.add_child(title_line)
@@ -240,7 +240,7 @@ static func _add_effect_section(column: VBoxContainer, candidate: Dictionary,
 		return
 	for idx in range(effect_items.size()):
 		if idx > 0:
-			var divider := HSeparator.new()
+			var divider := UIControlParts.h_separator()
 			column.add_child(divider)
 		_add_single_effect_block(column, effect_items[idx] as Dictionary, idx,
 			effect_items.size(), current_level, bold_font)

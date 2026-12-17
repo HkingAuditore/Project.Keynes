@@ -1,7 +1,7 @@
     if (view == "goods") {
         const size_t goods = static_cast<size_t>(std::max(0, good_count));
         std::vector<int64_t> stock(goods, 0), demand(goods, 0), business(goods, 0),
-            supply(goods, 0), withdrawal(goods, 0), imports(goods, 0),
+            supply(goods, 0), withdrawal(goods, 0), imports(goods, 0), produced(goods, 0), consumed(goods, 0),
             exports(goods, 0), value(goods, 0), price_weighted(goods, 0),
             price_weight(goods, 0), anchor_weighted(goods, 0), anchor_weight(goods, 0),
             shortage_weighted(goods, 0), shortage_weight(goods, 0),
@@ -16,6 +16,12 @@
         unique_markets.reserve(cells.size());
         market_member_cells.reserve(cells.size());
         for (const int32_t cell : cells) {
+            if (static_cast<size_t>(cell) < _published_goods_flow.size()) {
+                for (const auto &entry : _published_goods_flow[cell]) {
+                    add(produced[entry.first], entry.second.produced);
+                    add(consumed[entry.first], entry.second.consumed);
+                }
+            }
             if (cell_population(cell) <= 0) continue;
             ++populated_cells;
             note_state_day(cell);
@@ -105,15 +111,18 @@
         }
         PackedInt32Array good_indices, prices, mins, maxes, anchors, shortages;
         PackedStringArray stable_ids, categories;
-        PackedInt64Array stock_out, demand_out, business_out, supply_out, withdrawal_out,
+        PackedInt64Array production, consumption, net, stock_out, demand_out, business_out, supply_out, withdrawal_out,
             import_out, export_out, value_out, shortage_cells_out, market_cells_out;
         for (int32_t good = 0; good < good_count; ++good) {
             const size_t g = static_cast<size_t>(good);
-            if (market_cells[g] <= 0) continue;
+            if (market_cells[g] <= 0 && produced[g] <= 0 && consumed[g] <= 0) continue;
             good_indices.push_back(good);
             stable_ids.push_back(from_utf8(_good_ids[good]));
             categories.push_back(g < _good_category_ids.size()
                 ? from_utf8(_good_category_ids[g]) : String());
+            production.push_back(produced[g]);
+            consumption.push_back(consumed[g]);
+            net.push_back(produced[g] - consumed[g]);
             stock_out.push_back(stock[g]);
             demand_out.push_back(demand[g]);
             business_out.push_back(business[g]);
@@ -131,10 +140,15 @@
             shortage_cells_out.push_back(shortage_cells[g]);
             market_cells_out.push_back(market_cells[g]);
         }
+        out["flow_days"] = _published_flow_days;
+        out["local_output"] = production;
+        out["local_consumption"] = consumption;
+        out["local_net_supply"] = net;
         out["goods_scale"] = GOODS_SCALE;
         out["good_indices"] = good_indices;
         out["good_stable_ids"] = stable_ids;
         out["category_ids"] = categories;
+        out["market_scope"] = _market_scope.get();
         out["stock"] = stock_out;
         out["demand_ema"] = demand_out;
         out["business_demand_ema"] = business_out;

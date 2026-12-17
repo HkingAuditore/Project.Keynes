@@ -485,27 +485,34 @@ PackedByteArray EffectRuntime::capture() const {
     append_le<uint64_t>(bytes, _era_reward_player_country);
     append_le<int64_t>(bytes, _era_reward_next_plan_id);
     append_le<int64_t>(bytes, _era_reward_next_generation);
-    append_le<int64_t>(bytes, _era_reward_offer.plan_id);
-    append_le<int64_t>(bytes, _era_reward_offer.generation);
-    append_le<int32_t>(bytes, _era_reward_offer.pool_index);
-    append_le<int32_t>(bytes, _era_reward_offer.milestone_technology);
-    append_le<uint64_t>(bytes, _era_reward_offer.country_handle);
-    append_le<uint32_t>(bytes, _era_reward_offer.country_generation);
-    append_le<int32_t>(bytes, _era_reward_offer.status);
-    append_le<int32_t>(bytes, _era_reward_offer.selected_choice);
-    append_le<int64_t>(bytes, _era_reward_offer.transaction_id);
-    append_le<uint64_t>(bytes, _era_reward_offer.plan_hash);
-    append_string(bytes, _era_reward_offer.error);
-    for (const EraRewardAlternative &alternative : _era_reward_offer.alternatives) {
-        append_le<int32_t>(bytes, alternative.option_index);
-        append_le<int64_t>(bytes, alternative.weight);
-        append_le<uint64_t>(bytes, alternative.target_handle);
-        append_le<uint32_t>(bytes, alternative.target_generation);
-        append_le<int32_t>(bytes, alternative.reason_count);
-        append_string(bytes, alternative.reasons[0]);
-        append_string(bytes, alternative.reasons[1]);
-        append_string(bytes, alternative.target_summary);
-    }
+    const auto write_offer = [&](const EraRewardOffer &offer) {
+        append_le<int64_t>(bytes, offer.plan_id);
+        append_le<int64_t>(bytes, offer.generation);
+        append_le<int32_t>(bytes, offer.pool_index);
+        append_le<int32_t>(bytes, offer.milestone_technology);
+        append_le<uint64_t>(bytes, offer.country_handle);
+        append_le<uint32_t>(bytes, offer.country_generation);
+        append_le<int32_t>(bytes, offer.status);
+        append_le<int32_t>(bytes, offer.selected_choice);
+        append_le<int64_t>(bytes, offer.transaction_id);
+        append_le<uint64_t>(bytes, offer.plan_hash);
+        append_string(bytes, offer.error);
+        for (const EraRewardAlternative &alternative : offer.alternatives) {
+            append_le<int32_t>(bytes, alternative.option_index);
+            append_le<int64_t>(bytes, alternative.weight);
+            append_le<uint64_t>(bytes, alternative.target_handle);
+            append_le<uint32_t>(bytes, alternative.target_generation);
+            append_le<int32_t>(bytes, alternative.reason_count);
+            append_string(bytes, alternative.reasons[0]);
+            append_string(bytes, alternative.reasons[1]);
+            append_string(bytes, alternative.target_summary);
+        }
+    };
+    write_offer(_era_reward_offer);
+    append_le<uint32_t>(bytes, static_cast<uint32_t>(_era_reward_waiting.size()));
+    for (const auto &offer : _era_reward_waiting) write_offer(offer);
+    const uint64_t checksum = fnv_mix(1469598103934665603ULL, bytes.data(), bytes.size());
+    append_le<uint64_t>(bytes, checksum);
     append_le<uint32_t>(bytes, SAVE_END);
     PackedByteArray out;
     out.resize(bytes.size());

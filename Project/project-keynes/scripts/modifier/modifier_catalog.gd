@@ -167,6 +167,11 @@ func _compile_native_catalog(context) -> Dictionary:
 	# the cold catalog boundary. Runtime consumers resolve them to dense IDs and
 	# only read frozen POD factors in hot loops.
 	var economy_factor_groups := [
+		["economy.city.profession.%s.satisfaction_bp", economy.profession_ids, 2500.0, -2500.0],
+		["economy.city.good.%s.input_factor", economy.good_ids, 4.0, 0.4],
+		["economy.city.good.%s.trade_factor", economy.good_ids, 8.0, 0.0],
+		["economy.city.good.%s.household_use_factor", economy.good_ids, 4.0, 0.4],
+		["economy.city.resource.%s.use_factor", economy.building_resource_ids, 4.0, 0.4],
 		["economy.city.need.%s.consumption_factor", economy.need_ids, 4.0],
 		["economy.city.good.%s.consumption_factor", economy.good_ids, 4.0],
 		["economy.city.good.%s.output_factor", economy.good_ids, 16.0],
@@ -187,11 +192,11 @@ func _compile_native_catalog(context) -> Dictionary:
 			stat_ids[factor_key] = out.stat_keys.size()
 			out.stat_keys.append(String(factor_key))
 			out.stat_domains.append(2)
-			out.stat_min_values.append(0.0)
+			out.stat_min_values.append(float(group[3]) if group.size() > 3 else 0.0)
 			out.stat_max_values.append(float(group[2]))
 			out.stat_persistable.append(1)
 			stat_domains_by_id.append(2)
-			stat_allowed_operations_by_id.append(15)
+			stat_allowed_operations_by_id.append(1 if factor_key.ends_with(".satisfaction_bp") else 15)
 	var family_ids: PackedStringArray = economy.get(
 		"building_upgrade_family_ids", PackedStringArray())
 	for family_id in family_ids:

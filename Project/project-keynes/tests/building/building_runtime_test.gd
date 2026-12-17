@@ -689,6 +689,11 @@ func _test_construction_rebuild_preserves_employee_fill(
 	var catalog := source_catalog.duplicate(true)
 	var profile := source_profile.duplicate(true)
 	profile.starvation_death_rate_q32 = 0
+	profile.employment_mobility_daily_q16 = 65536
+	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
+	var coal: int = catalog.good_ids.find("coal")
+	prices[coal] = catalog.good_reference_max_price[coal]
+	catalog.good_default_price = prices
 	var ext := _new_ext(catalog)
 	_expect("role-rebuild country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 9193))
@@ -700,9 +705,11 @@ func _test_construction_rebuild_preserves_employee_fill(
 	var manager_sig := signatures.find("manager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var mine_id := (catalog.building_type_ids as PackedStringArray).find("coal_mine")
+	_seed_resource_reserve(ext, catalog, "coal", 1000000000.0)
 	var stock := PackedInt64Array()
 	stock.resize((catalog.good_ids as PackedStringArray).size())
 	stock.fill(100000000)
+	stock[coal] = 0
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
 		"signature_ids": PackedInt32Array([
@@ -991,7 +998,11 @@ func _test_births_wait_for_next_employment(source_catalog: Dictionary,
 	birth_rates.fill(0)
 	death_rates.fill(0)
 	# One artisan at full satisfaction contributes exactly one birth per five-day period.
-	birth_rates[artisan_sig] = 858993460
+	profile.market_cycle_days = 1
+	profile.economy_cadence_force_market_days = 1
+	profile.carrying_sat_floor_q16 = 65536
+	profile.carrying_sat_cap_q16 = 65536
+	birth_rates[artisan_sig] = 4294967296
 	catalog.signature_birth_rate_q32 = birth_rates
 	catalog.signature_death_rate_q32 = death_rates
 	var ext := _new_ext(catalog)
@@ -1367,7 +1378,7 @@ func _test_active_owner_income_reallocation(source_catalog: Dictionary,
 	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var flint_id := building_ids.find("flint_quarry")
+	var raw_stone_id := building_ids.find("stone_collector")
 	var knapping_id := building_ids.find("knapping_workshop")
 	var goods: PackedStringArray = catalog.good_ids
 	var tool_good := goods.find("chipped_stone_tools")
@@ -1377,11 +1388,13 @@ func _test_active_owner_income_reallocation(source_catalog: Dictionary,
 	max_prices[tool_good] = 1000000000
 	catalog.good_default_price = prices
 	catalog.good_reference_max_price = max_prices
+	_set_building_owner_slots(catalog, raw_stone_id, 1)
 	var ext := _new_ext(catalog)
 	_expect("owner-job mobility country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 431))
 	_expect("owner-job mobility runtime configures", bool(ext.configure_economy(
 		catalog, profile, 1, 431).get("ok", false)))
+	_seed_resource_reserve(ext, catalog, "stone", 1000000000.0)
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000)
@@ -1395,7 +1408,7 @@ func _test_active_owner_income_reallocation(source_catalog: Dictionary,
 		"stock": stock,
 		"price": prices,
 		"building_cells": PackedInt32Array([0, 0]),
-		"building_type_ids": PackedInt32Array([flint_id, knapping_id]),
+		"building_type_ids": PackedInt32Array([raw_stone_id, knapping_id]),
 		"building_owner_signature_ids": PackedInt32Array([forager_sig, artisan_sig]),
 		"building_counts": PackedInt64Array([1, 1]),
 	})
@@ -1405,7 +1418,7 @@ func _test_active_owner_income_reallocation(source_catalog: Dictionary,
 		return
 	var report := _run_day(ext, 0)
 	var buildings: Dictionary = ext.get_building_cell_snapshot(0)
-	var flint_group := (buildings.group_type_ids as PackedInt32Array).find(flint_id)
+	var raw_stone_group := (buildings.group_type_ids as PackedInt32Array).find(raw_stone_id)
 	var knapping_group := (buildings.group_type_ids as PackedInt32Array).find(knapping_id)
 	var population: Dictionary = ext.get_population_cell_snapshot(0)
 	var forager_row := _row_for_signature(population, forager_sig)
@@ -1417,11 +1430,11 @@ func _test_active_owner_income_reallocation(source_catalog: Dictionary,
 	var artisan_funds := int((population.funds_by_cohort as PackedInt64Array)[artisan_row]) \
 		if artisan_row >= 0 else 0
 	_expect("higher owner income attracts the final low-income ACTIVE owner",
-		flint_group >= 0 and knapping_group >= 0 and
-		int((buildings.owner_required as PackedInt64Array)[flint_group]) == 1 and
+		raw_stone_group >= 0 and knapping_group >= 0 and
+		int((buildings.owner_required as PackedInt64Array)[raw_stone_group]) == 1 and
 		int((buildings.projected_owner_income_per_day as PackedInt64Array)[knapping_group]) >
-			int((buildings.projected_owner_income_per_day as PackedInt64Array)[flint_group]) and
-		int((buildings.filled_owner as PackedInt64Array)[flint_group]) == 0 and
+			int((buildings.projected_owner_income_per_day as PackedInt64Array)[raw_stone_group]) and
+		int((buildings.filled_owner as PackedInt64Array)[raw_stone_group]) == 0 and
 		int((buildings.filled_owner as PackedInt64Array)[knapping_group]) == 1 and
 		int(report.get("building_owner_job_reallocations", 0)) == 1 and
 		int(report.get("building_owner_job_profession_changes", 0)) == 1)
@@ -1556,20 +1569,20 @@ func _test_employee_job_to_job_realized_income(source_catalog: Dictionary,
 	profile.investment_max_growth_share_q16 = 0
 	profile.producer_support_monthly_cap_q16 = 0
 	var buildings: PackedStringArray = catalog.building_type_ids
-	var hunting_id := buildings.find("method_stone_age_hunting_camp_r4")
+	var hunting_id := buildings.find("stone_age_hunting_camp")
 	var mine_id := buildings.find("rare_earth_collector")
 	var tailor_id := buildings.find("tailor_shop")
 	var signatures: PackedStringArray = catalog.signature_keys
-	var hunter_sig := signatures.find("hunter|default")
+	var hunter_sig := signatures.find("forager|default")
 	var industrialist_sig := signatures.find("industrialist|default")
-	var guild_master_sig := signatures.find("guild_master|default")
+	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var goods: PackedStringArray = catalog.good_ids
 	var rare_earth_ore := goods.find("rare_earth_ore")
 	var tools_good := goods.find("tools")
 	var clothing_good := goods.find("clothing")
 	var cloth_good := goods.find("cloth")
-	var game_meat_good := goods.find("game_meat")
+	var game_meat_good := goods.find("meat")
 	var raw_hide_good := goods.find("raw_hide")
 	var fur_good := goods.find("fur")
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
@@ -1585,6 +1598,7 @@ func _test_employee_job_to_job_realized_income(source_catalog: Dictionary,
 	max_prices[cloth_good] = 1
 	catalog.good_default_price = prices
 	catalog.good_reference_max_price = max_prices
+	_strip_building_inputs(catalog, mine_id)
 	var ext := _new_ext(catalog)
 	_expect("job-to-job country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 443))
@@ -1594,12 +1608,12 @@ func _test_employee_job_to_job_realized_income(source_catalog: Dictionary,
 	stock.resize(goods.size())
 	stock.fill(1000000000)
 	for demanded_good in [
-			game_meat_good, raw_hide_good, fur_good, clothing_good]:
+			game_meat_good, raw_hide_good, fur_good, clothing_good, rare_earth_ore]:
 		stock[demanded_good] = 0
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			hunter_sig, industrialist_sig, guild_master_sig, merchant_sig]),
+			hunter_sig, industrialist_sig, artisan_sig, merchant_sig]),
 		"population": PackedInt64Array([9, 1, 1, 1]),
 		"funds": PackedInt64Array([
 			1000, 1000000000, 1000000000, 100000000]),
@@ -1610,7 +1624,7 @@ func _test_employee_job_to_job_realized_income(source_catalog: Dictionary,
 		"building_type_ids": PackedInt32Array([
 			hunting_id, mine_id, tailor_id]),
 		"building_owner_signature_ids": PackedInt32Array([
-			hunter_sig, industrialist_sig, guild_master_sig]),
+			hunter_sig, industrialist_sig, artisan_sig]),
 		"building_counts": PackedInt64Array([1, 1, 1]),
 	})
 	_expect("job-to-job fixture bootstraps", bool(boot.get("ok", false)))
@@ -1628,14 +1642,9 @@ func _test_employee_job_to_job_realized_income(source_catalog: Dictionary,
 			report.get("building_employee_job_profession_changes", 0))
 	var population: Dictionary = ext.get_population_cell_snapshot(0)
 	var apprentice_sig := signatures.find("apprentice|default")
-	var journeyman_sig := signatures.find("journeyman|default")
 	var apprentice_row := _row_for_signature(population, apprentice_sig)
-	var journeyman_row := _row_for_signature(population, journeyman_sig)
-	var moved_population := 0
-	for row in [apprentice_row, journeyman_row]:
-		if row >= 0:
-			moved_population += int(
-				(population.employee_employed_by_cohort as PackedInt64Array)[row])
+	var moved_population := int((population.employee_employed_by_cohort as PackedInt64Array)[apprentice_row]) \
+		if apprentice_row >= 0 else 0
 	_expect("zero-unemployment employee moves to higher collectible pay",
 		moved > 0 and profession_changes > 0 and
 		moved_population > 0)
@@ -1649,15 +1658,15 @@ func _test_employee_job_to_job_realized_income(source_catalog: Dictionary,
 		building_snapshot.employee_expected_wages_per_day
 	var forecast_ratios: PackedInt32Array = \
 		building_snapshot.employee_forecast_pay_ratio_q16
-	var mine_cold_start_rejected := mine_group >= 0
+	var collectible_mine_wages := mine_group >= 0
 	if mine_group >= 0:
 		for role_index in range(role_offsets[mine_group],
 				role_offsets[mine_group + 1]):
-			mine_cold_start_rejected = mine_cold_start_rejected and \
+			collectible_mine_wages = collectible_mine_wages and \
 				forecast_ratios[role_index] > 0 and \
 				expected[role_index] > 0 and expected[role_index] <= contracts[role_index]
 	_expect("support-funded output supplies a collectible employee wage forecast",
-		mine_cold_start_rejected and
+		collectible_mine_wages and
 		int(report.get("producer_support_money_issued", 0)) > 0)
 	_expect("job-to-job transition conserves every ledger",
 		int(report.get("population_error", 1)) == 0 and
@@ -1674,7 +1683,7 @@ func _test_surplus_merchant_can_change_owner_job(source_catalog: Dictionary,
 	var merchant_sig := signatures.find("merchant|default")
 	var artisan_sig := signatures.find("artisan|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var merchant_post_id := building_ids.find("merchant_post")
+	var merchant_post_id := building_ids.find("early_merchant_post")
 	var knapping_id := building_ids.find("knapping_workshop")
 	var goods: PackedStringArray = catalog.good_ids
 	var tool_good := goods.find("chipped_stone_tools")
@@ -1732,7 +1741,7 @@ func _test_same_profession_owner_income_reallocation(source_catalog: Dictionary,
 	var forager_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var flint_id := building_ids.find("flint_quarry")
+	var raw_stone_id := building_ids.find("stone_collector")
 	var timber_id := building_ids.find("timber_collector")
 	var goods: PackedStringArray = catalog.good_ids
 	var tool_good := goods.find("chipped_stone_tools")
@@ -1763,7 +1772,7 @@ func _test_same_profession_owner_income_reallocation(source_catalog: Dictionary,
 		"stock": stock,
 		"price": prices,
 		"building_cells": PackedInt32Array([0, 0]),
-		"building_type_ids": PackedInt32Array([flint_id, timber_id]),
+		"building_type_ids": PackedInt32Array([raw_stone_id, timber_id]),
 		"building_owner_signature_ids": PackedInt32Array([forager_sig, forager_sig]),
 		"building_counts": PackedInt64Array([1, 1]),
 	})
@@ -1773,13 +1782,13 @@ func _test_same_profession_owner_income_reallocation(source_catalog: Dictionary,
 	ext.set_economy_inspector_trace_cell(0)
 	var report := _run_day(ext, 0)
 	var buildings: Dictionary = ext.get_building_cell_snapshot(0)
-	var flint_group := (buildings.group_type_ids as PackedInt32Array).find(flint_id)
+	var raw_stone_group := (buildings.group_type_ids as PackedInt32Array).find(raw_stone_id)
 	var timber_group := (buildings.group_type_ids as PackedInt32Array).find(timber_id)
 	var population: Dictionary = ext.get_population_cell_snapshot(0)
 	var forager_row := _row_for_signature(population, forager_sig)
 	_expect("same-profession owner movement only reallocates group fill",
-		flint_group >= 0 and timber_group >= 0 and forager_row >= 0 and
-		int((buildings.filled_owner as PackedInt64Array)[flint_group]) == 0 and
+		raw_stone_group >= 0 and timber_group >= 0 and forager_row >= 0 and
+		int((buildings.filled_owner as PackedInt64Array)[raw_stone_group]) == 0 and
 		int((buildings.filled_owner as PackedInt64Array)[timber_group]) == 1 and
 		int((population.populations as PackedInt64Array)[forager_row]) == 1 and
 		int((population.owner_employed_by_cohort as PackedInt64Array)[forager_row]) == 1 and
@@ -1812,7 +1821,7 @@ func _test_same_profession_owner_income_reallocation(source_catalog: Dictionary,
 		"stock": stock,
 		"price": skip_prices,
 		"building_cells": PackedInt32Array([0, 0]),
-		"building_type_ids": PackedInt32Array([flint_id, timber_id]),
+		"building_type_ids": PackedInt32Array([raw_stone_id, timber_id]),
 		"building_owner_signature_ids": PackedInt32Array([forager_sig, forager_sig]),
 		"building_counts": PackedInt64Array([1, 1]),
 	})
@@ -1821,8 +1830,8 @@ func _test_same_profession_owner_income_reallocation(source_catalog: Dictionary,
 		return
 	var skip_report := _run_day(skip_ext, 0)
 	var skip_buildings: Dictionary = skip_ext.get_building_cell_snapshot(0)
-	var skip_flint_group := (skip_buildings.group_type_ids as PackedInt32Array).find(
-		flint_id)
+	var skip_raw_stone_group := (skip_buildings.group_type_ids as PackedInt32Array).find(
+		raw_stone_id)
 	var skip_timber_group := (skip_buildings.group_type_ids as PackedInt32Array).find(
 		timber_id)
 	var skip_income: PackedInt64Array = skip_buildings.projected_owner_income_per_day
@@ -1830,9 +1839,9 @@ func _test_same_profession_owner_income_reallocation(source_catalog: Dictionary,
 		"/", skip_report.get("building_owner_job_reallocations", 0), "/",
 		skip_report.get("building_owner_job_probability_skips", 0))
 	_expect("lower-income vacancy does not attract an incumbent owner",
-		skip_flint_group >= 0 and skip_timber_group >= 0 and
-		int(skip_income[skip_timber_group]) <= int(skip_income[skip_flint_group]) and
-		int((skip_buildings.filled_owner as PackedInt64Array)[skip_flint_group]) == 1 and
+		skip_raw_stone_group >= 0 and skip_timber_group >= 0 and
+		int(skip_income[skip_timber_group]) <= int(skip_income[skip_raw_stone_group]) and
+		int((skip_buildings.filled_owner as PackedInt64Array)[skip_raw_stone_group]) == 1 and
 		int((skip_buildings.filled_owner as PackedInt64Array)[skip_timber_group]) == 0 and
 		int(skip_report.get("building_owner_job_reallocations", 0)) == 0 and
 		int(skip_report.get("building_owner_job_probability_skips", 0)) == 0)
@@ -1850,7 +1859,7 @@ func _test_owner_income_reallocation_prefers_unemployed(source_catalog: Dictiona
 	var unemployed_sig := signatures.find("unemployed|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var flint_id := building_ids.find("flint_quarry")
+	var raw_stone_id := building_ids.find("stone_collector")
 	var knapping_id := building_ids.find("knapping_workshop")
 	var goods: PackedStringArray = catalog.good_ids
 	var tool_good := goods.find("chipped_stone_tools")
@@ -1860,11 +1869,15 @@ func _test_owner_income_reallocation_prefers_unemployed(source_catalog: Dictiona
 	max_prices[tool_good] = 1000000000
 	catalog.good_default_price = prices
 	catalog.good_reference_max_price = max_prices
+	_set_building_owner_slots(catalog, raw_stone_id, 1)
+	_strip_building_inputs(catalog, raw_stone_id)
+	_block_construction_except(catalog, PackedInt32Array(), _luxury_blocking_good(catalog))
 	var ext := _new_ext(catalog)
 	_expect("unemployed-first mobility country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 437))
 	_expect("unemployed-first mobility runtime configures", bool(ext.configure_economy(
 		catalog, profile, 1, 437).get("ok", false)))
+	_seed_resource_reserve(ext, catalog, "stone", 1000000000.0)
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000)
@@ -1877,7 +1890,7 @@ func _test_owner_income_reallocation_prefers_unemployed(source_catalog: Dictiona
 		"stock": stock,
 		"price": prices,
 		"building_cells": PackedInt32Array([0, 0]),
-		"building_type_ids": PackedInt32Array([flint_id, knapping_id]),
+		"building_type_ids": PackedInt32Array([raw_stone_id, knapping_id]),
 		"building_owner_signature_ids": PackedInt32Array([forager_sig, artisan_sig]),
 		"building_counts": PackedInt64Array([1, 1]),
 	})
@@ -1887,14 +1900,14 @@ func _test_owner_income_reallocation_prefers_unemployed(source_catalog: Dictiona
 	var first_report := _run_day(ext, 0)
 	var report := _run_day(ext, 1)
 	var buildings: Dictionary = ext.get_building_cell_snapshot(0)
-	var flint_group := (buildings.group_type_ids as PackedInt32Array).find(flint_id)
+	var raw_stone_group := (buildings.group_type_ids as PackedInt32Array).find(raw_stone_id)
 	var knapping_group := (buildings.group_type_ids as PackedInt32Array).find(knapping_id)
 	var population: Dictionary = ext.get_population_cell_snapshot(0)
 	var forager_row := _row_for_signature(population, forager_sig)
 	var artisan_row := _row_for_signature(population, artisan_sig)
 	_expect("unemployed owner hiring precedes ACTIVE owner attraction",
-		flint_group >= 0 and knapping_group >= 0 and
-		int((buildings.filled_owner as PackedInt64Array)[flint_group]) == 1 and
+		raw_stone_group >= 0 and knapping_group >= 0 and
+		int((buildings.filled_owner as PackedInt64Array)[raw_stone_group]) == 1 and
 		int((buildings.filled_owner as PackedInt64Array)[knapping_group]) == 1 and
 		forager_row >= 0 and artisan_row >= 0 and
 		int((population.populations as PackedInt64Array)[forager_row]) == 1 and
@@ -1922,55 +1935,64 @@ func _test_understaffed_owners_do_not_raid_each_other(source_catalog: Dictionary
 	var forager_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var flint_id := building_ids.find("flint_quarry")
-	var rubble_id := building_ids.find("rubble_stone_working")
+	var raw_stone_id := building_ids.find("stone_collector")
+	var timber_id := building_ids.find("timber_collector")
 	var slots: PackedInt64Array = catalog.building_owner_slots.duplicate()
-	slots[flint_id] = 1
-	slots[rubble_id] = 1
+	slots[raw_stone_id] = 1
+	slots[timber_id] = 1
 	catalog.building_owner_slots = slots
-	for type_id in [flint_id, rubble_id]:
+	for type_id in [raw_stone_id, timber_id]:
 		_strip_building_inputs(catalog, type_id)
 		_clear_building_climate(catalog, type_id)
 		_set_building_first_output_quantity(catalog, type_id, 10000)
 	_block_construction_except(catalog, PackedInt32Array(), _luxury_blocking_good(catalog))
 	var goods: PackedStringArray = catalog.good_ids
-	var flint_good := goods.find("flint")
-	var stone_good := goods.find("raw_stone")
+	var raw_stone_good := goods.find("raw_stone")
+	var logs_good := goods.find("logs")
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
 	var max_prices: PackedInt32Array = catalog.good_reference_max_price.duplicate()
 	# Near-equal positive opportunities so understaffed↔understaffed noise
 	# stays below the raised hysteresis hurdle.
-	prices[flint_good] = 10000000
-	prices[stone_good] = 10000000
-	max_prices[flint_good] = 10000000
-	max_prices[stone_good] = 10000000
+	prices[raw_stone_good] = 50000
+	prices[logs_good] = 50000
+	max_prices[raw_stone_good] = 50000
+	max_prices[logs_good] = 50000
 	# Hold the comparison prices fixed; differing commodity markets otherwise
 	# turn an initially small opportunity gap into a large one during the test.
 	for key in ["good_max_price_rise_q16", "good_max_price_fall_q16"]:
 		var rates: PackedInt32Array = catalog[key]
-		rates[flint_good] = 0
-		rates[stone_good] = 0
+		rates[raw_stone_good] = 0
+		rates[logs_good] = 0
 		catalog[key] = rates
 	catalog.good_default_price = prices
 	catalog.good_reference_max_price = max_prices
+	# Match the two producer outputs and give both lots the same demand signal.
+	var outputs: PackedInt32Array = catalog.building_output_good_ids.duplicate()
+	outputs[catalog.building_output_offsets[timber_id]] = raw_stone_good
+	catalog.building_output_good_ids = outputs
+	_pin_household_need_good(catalog, "home_energy", raw_stone_good, 10000)
 	var ext := _new_ext(catalog)
 	_expect("understaffed-raid country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 434))
 	_expect("understaffed-raid runtime configures", bool(ext.configure_economy(
 		catalog, profile, 1, 434).get("ok", false)))
+	_seed_resource_reserve(ext, catalog, "stone", 1000000000.0)
+	_seed_resource_reserve(ext, catalog, "timber", 1000000000.0)
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000)
+	stock[raw_stone_good] = 0
+	stock[logs_good] = 0
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0]),
 		"signature_ids": PackedInt32Array([forager_sig, merchant_sig]),
 		"population": PackedInt64Array([2, 1]),
-		"funds": PackedInt64Array([4000000, 1000000]),
+		"funds": PackedInt64Array([400000000, 10000000000]),
 	}, {
 		"stock": stock,
 		"price": prices,
 		"building_cells": PackedInt32Array([0, 0]),
-		"building_type_ids": PackedInt32Array([flint_id, rubble_id]),
+		"building_type_ids": PackedInt32Array([raw_stone_id, timber_id]),
 		"building_owner_signature_ids": PackedInt32Array([forager_sig, forager_sig]),
 		"building_counts": PackedInt64Array([2, 2]),
 		"building_owner_fill": PackedInt64Array([1, 1]),
@@ -1981,9 +2003,9 @@ func _test_understaffed_owners_do_not_raid_each_other(source_catalog: Dictionary
 	ext.set_economy_inspector_trace_cell(0)
 	var first := _run_day(ext, 0)
 	var buildings: Dictionary = ext.get_building_cell_snapshot(0)
-	var flint_group := (buildings.group_type_ids as PackedInt32Array).find(flint_id)
-	var rubble_group := (buildings.group_type_ids as PackedInt32Array).find(rubble_id)
-	if flint_group < 0 or rubble_group < 0:
+	var raw_stone_group := (buildings.group_type_ids as PackedInt32Array).find(raw_stone_id)
+	var timber_group := (buildings.group_type_ids as PackedInt32Array).find(timber_id)
+	if raw_stone_group < 0 or timber_group < 0:
 		_expect("understaffed-raid groups exist", false)
 		return
 	var continued := 0
@@ -1999,11 +2021,11 @@ func _test_understaffed_owners_do_not_raid_each_other(source_catalog: Dictionary
 			"output": later_buildings.get("last_output"),
 			"sold": later_buildings.get("last_sold")})
 	buildings = ext.get_building_cell_snapshot(0)
-	var flint_later := int((buildings.filled_owner as PackedInt64Array)[flint_group])
-	var rubble_later := int((buildings.filled_owner as PackedInt64Array)[rubble_group])
+	var raw_stone_later := int((buildings.filled_owner as PackedInt64Array)[raw_stone_group])
+	var timber_later := int((buildings.filled_owner as PackedInt64Array)[timber_group])
 	_expect("understaffed owner lots do not thrash on a small opportunity gap",
-		flint_later + rubble_later == 2 and
-		flint_later >= 0 and rubble_later >= 0 and
+		raw_stone_later + timber_later == 2 and
+		raw_stone_later >= 0 and timber_later >= 0 and
 		continued == 0 and
 		int(first.get("population_error", 1)) == 0)
 	_expect("understaffed-raid conserves every ledger",
@@ -2028,21 +2050,21 @@ func _test_understaffed_labor_flows_to_higher_opportunity(source_catalog: Dictio
 	var unemployed_sig := signatures.find("unemployed|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var flint_id := building_ids.find("flint_quarry")
-	var rubble_id := building_ids.find("rubble_stone_working")
+	var raw_stone_id := building_ids.find("stone_collector")
+	var timber_id := building_ids.find("timber_collector")
 	var slots: PackedInt64Array = catalog.building_owner_slots.duplicate()
-	slots[flint_id] = 1
-	slots[rubble_id] = 1
+	slots[raw_stone_id] = 1
+	slots[timber_id] = 1
 	catalog.building_owner_slots = slots
 	var goods: PackedStringArray = catalog.good_ids
-	var flint_good := goods.find("flint")
-	var stone_good := goods.find("raw_stone")
+	var raw_stone_good := goods.find("raw_stone")
+	var logs_good := goods.find("logs")
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
 	var max_prices: PackedInt32Array = catalog.good_reference_max_price.duplicate()
-	prices[flint_good] = 500000000
-	prices[stone_good] = 5000000
-	max_prices[flint_good] = 500000000
-	max_prices[stone_good] = 5000000
+	prices[raw_stone_good] = 500000000
+	prices[logs_good] = 5000000
+	max_prices[raw_stone_good] = 500000000
+	max_prices[logs_good] = 5000000
 	catalog.good_default_price = prices
 	catalog.good_reference_max_price = max_prices
 	var ext := _new_ext(catalog)
@@ -2062,7 +2084,7 @@ func _test_understaffed_labor_flows_to_higher_opportunity(source_catalog: Dictio
 		"stock": stock,
 		"price": prices,
 		"building_cells": PackedInt32Array([0, 0]),
-		"building_type_ids": PackedInt32Array([rubble_id, flint_id]),
+		"building_type_ids": PackedInt32Array([timber_id, raw_stone_id]),
 		"building_owner_signature_ids": PackedInt32Array([forager_sig, forager_sig]),
 		"building_counts": PackedInt64Array([2, 2]),
 	})
@@ -2071,8 +2093,8 @@ func _test_understaffed_labor_flows_to_higher_opportunity(source_catalog: Dictio
 		return
 	var realloc_total := 0
 	var understaffed_realloc_total := 0
-	var flint_fill := 0
-	var rubble_fill := 0
+	var raw_stone_fill := 0
+	var timber_fill := 0
 	var last_report: Dictionary = {}
 	for day in range(0, 8):
 		last_report = _run_day(ext, day)
@@ -2080,17 +2102,17 @@ func _test_understaffed_labor_flows_to_higher_opportunity(source_catalog: Dictio
 		understaffed_realloc_total += int(last_report.get(
 			"building_owner_understaffed_reallocations", 0))
 		var buildings: Dictionary = ext.get_building_cell_snapshot(0)
-		var flint_group := (buildings.group_type_ids as PackedInt32Array).find(flint_id)
-		var rubble_group := (buildings.group_type_ids as PackedInt32Array).find(rubble_id)
-		if flint_group < 0 or rubble_group < 0:
+		var raw_stone_group := (buildings.group_type_ids as PackedInt32Array).find(raw_stone_id)
+		var timber_group := (buildings.group_type_ids as PackedInt32Array).find(timber_id)
+		if raw_stone_group < 0 or timber_group < 0:
 			_expect("understaffed-flow groups exist", false)
 			return
-		flint_fill = int((buildings.filled_owner as PackedInt64Array)[flint_group])
-		rubble_fill = int((buildings.filled_owner as PackedInt64Array)[rubble_group])
+		raw_stone_fill = int((buildings.filled_owner as PackedInt64Array)[raw_stone_group])
+		timber_fill = int((buildings.filled_owner as PackedInt64Array)[timber_group])
 	_expect("understaffed labor concentrates on the higher-opportunity lot",
-		flint_fill + rubble_fill >= 1 and
-		flint_fill > rubble_fill and
-		(realloc_total > 0 or understaffed_realloc_total > 0 or flint_fill >= 2) and
+		raw_stone_fill + timber_fill >= 1 and
+		raw_stone_fill > timber_fill and
+		(realloc_total > 0 or understaffed_realloc_total > 0 or raw_stone_fill >= 2) and
 		int(last_report.get("population_error", 1)) == 0)
 	_expect("understaffed-flow conserves every ledger",
 		int(last_report.get("money_error", 1)) == 0 and
@@ -2109,7 +2131,13 @@ func _test_unemployment_subsidy_is_reservation_income(source_catalog: Dictionary
 	var merchant_sig := signatures.find("merchant|default")
 	var unemployed_profession := int((catalog.signature_profession_ids as PackedInt32Array)[
 		unemployed_sig])
-	var flint_id := (catalog.building_type_ids as PackedStringArray).find("flint_quarry")
+	var raw_stone_id := (catalog.building_type_ids as PackedStringArray).find("stone_collector")
+	_strip_building_inputs(catalog, raw_stone_id)
+	_set_building_owner_slots(catalog, raw_stone_id, 1)
+	_set_building_first_output_quantity(catalog, raw_stone_id, 2000)
+	_pin_household_need_good(catalog, "home_energy", catalog.good_ids.find("raw_stone"), 1000)
+	# A real outlet must exist for a positive offer. Keep output low enough
+	# that the funded reservation income exceeds the disposable wage.
 	var ext := _new_ext(catalog)
 	var country_catalog := catalog.duplicate(false)
 	country_catalog.erase("ok")
@@ -2162,12 +2190,13 @@ func _test_unemployment_subsidy_is_reservation_income(source_catalog: Dictionary
 	stock.fill(1000000)
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
 	var output_edge := int((catalog.building_output_offsets as PackedInt32Array)[
-		flint_id])
+		raw_stone_id])
 	var output_good := int((catalog.building_output_good_ids as PackedInt32Array)[
 		output_edge])
 	prices[output_good] = maxi(
 		maxi(1, int((catalog.good_default_price as PackedInt32Array)[output_good]) / 10),
 		int(prices[output_good]) * 2 / 3)
+	stock[output_good] = 1
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0]),
 		"signature_ids": PackedInt32Array([unemployed_sig, merchant_sig]),
@@ -2177,14 +2206,13 @@ func _test_unemployment_subsidy_is_reservation_income(source_catalog: Dictionary
 		"stock": stock,
 		"price": prices,
 		"building_cells": PackedInt32Array([0]),
-		"building_type_ids": PackedInt32Array([flint_id]),
+		"building_type_ids": PackedInt32Array([raw_stone_id]),
 		"building_owner_signature_ids": PackedInt32Array([forager_sig]),
 		"building_counts": PackedInt64Array([1]),
 	})
 	_expect("unemployment-subsidy fixture bootstraps", bool(boot.get("ok", false)))
 	if not bool(boot.get("ok", false)):
 		return
-	_seed_resource_reserve(ext, catalog, "flint", 1000000000.0)
 	_seed_resource_reserve(ext, catalog, "stone", 1000000000.0)
 	var report := _run_day(ext, 0)
 	var buildings: Dictionary = ext.get_building_cell_snapshot(0)
@@ -2199,7 +2227,7 @@ func _test_unemployment_subsidy_is_reservation_income(source_catalog: Dictionary
 	var unemployed_population := int((population.populations as PackedInt64Array)[
 		unemployed_row]) if unemployed_row >= 0 else 0
 	_expect("funded unemployment subsidy is job reservation income",
-		opportunity > 0 and subsidy_paid > 0 and owner_filled == 0 and
+		opportunity > 0 and subsidy_paid > opportunity and owner_filled == 0 and
 		unemployed_population == 1)
 	_expect("funded unemployment subsidy remains a fiscal transfer",
 		subsidy_paid > 0 and int(report.get("money_error", 1)) == 0 and
@@ -2218,7 +2246,6 @@ func _test_endogenous_owner_investment(source_catalog: Dictionary,
 	# profitable candidate merely because pressure/utilization is below them.
 	var signatures: PackedStringArray = catalog.signature_keys
 	var artisan_sig := signatures.find("artisan|default")
-	var hunter_sig := signatures.find("hunter|default")
 	var forager_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
@@ -2231,12 +2258,24 @@ func _test_endogenous_owner_investment(source_catalog: Dictionary,
 	_block_construction_except(catalog, PackedInt32Array([knapping_id]),
 		_luxury_blocking_good(catalog))
 	_minimize_household_good_demand(catalog, tool_good)
-	# Hunting camps are authored tool-free. This fixture still needs a local
+	# The hunting camp normally allows substitutes. Pin the local
 	# tool sink so knapping sees a positive, unsaturated gap.
 	_ensure_building_input(catalog, hunting_id, tool_good, 100, 65536)
 	_pin_building_input_candidates(catalog, timber_id, tool_good)
-	var material_good := goods.find("raw_stone")
+	var material_good := goods.find("clay")
 	if scarce_materials:
+		# Separate the construction-only signal from the daily maintenance
+		# generated from the same bill when no explicit upkeep is authored.
+		var upkeep: PackedInt32Array = catalog.building_maintenance_offsets
+		var upkeep_goods: PackedInt32Array = catalog.building_maintenance_good_ids
+		var upkeep_qty: PackedInt64Array = catalog.building_maintenance_quantities
+		upkeep_goods.insert(upkeep[knapping_id], goods.find("logs"))
+		upkeep_qty.insert(upkeep[knapping_id], 1)
+		for i in range(knapping_id + 1, upkeep.size()):
+			upkeep[i] += 1
+		catalog.building_maintenance_offsets = upkeep
+		catalog.building_maintenance_good_ids = upkeep_goods
+		catalog.building_maintenance_quantities = upkeep_qty
 		var offsets: PackedInt32Array = catalog.building_construction_offsets
 		var construction_goods: PackedInt32Array = catalog.building_construction_good_ids
 		var quantities: PackedInt64Array = catalog.building_construction_quantities
@@ -2270,11 +2309,11 @@ func _test_endogenous_owner_investment(source_catalog: Dictionary,
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
 	prices[tool_good] = int((catalog.good_reference_max_price as PackedInt32Array)[tool_good])
 	var boot: Dictionary = ext.bootstrap_economy({
-		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
+		"cell_indices": PackedInt32Array([0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			artisan_sig, hunter_sig, forager_sig, merchant_sig]),
-		"population": PackedInt64Array([1, 20, 3, 1]),
-		"funds": PackedInt64Array([100000, 500000000, 30000000, 100000000]),
+			artisan_sig, forager_sig, merchant_sig]),
+		"population": PackedInt64Array([1, 23, 1]),
+		"funds": PackedInt64Array([100000, 530000000, 100000000]),
 	}, {
 		"stock": stock,
 		"price": prices,
@@ -2282,7 +2321,7 @@ func _test_endogenous_owner_investment(source_catalog: Dictionary,
 		"building_type_ids": PackedInt32Array([
 			knapping_id, hunting_id, timber_id]),
 		"building_owner_signature_ids": PackedInt32Array([
-			artisan_sig, hunter_sig, forager_sig]),
+			artisan_sig, forager_sig, forager_sig]),
 		"building_counts": PackedInt64Array([2, 10, 3]),
 	})
 	_expect("owner-investment settlement bootstraps", bool(boot.get("ok", false)))
@@ -2296,20 +2335,20 @@ func _test_endogenous_owner_investment(source_catalog: Dictionary,
 		var bounded := true
 		var maintenance_baseline := 0
 		var price_responded := false
-		var opening_price := _good_value(ext.get_market_cell_snapshot(0), "price", "raw_stone")
+		var opening_price := _good_value(ext.get_market_cell_snapshot(0), "price", goods[material_good])
 		for day in range(8):
 			var report := _run_day(ext, day)
 			var market: Dictionary = ext.get_market_cell_snapshot(0)
-			var material_demand := _good_value(market, "desired_business_demand", "raw_stone")
+			var material_demand := _good_value(market, "desired_business_demand", goods[material_good])
 			if day == 0: maintenance_baseline = material_demand
 			bounded = bounded and material_demand <= (maintenance_baseline if unaffordable else 49500)
-			price_responded = price_responded or _good_value(market, "price", "raw_stone") > opening_price
-			demand_seen = demand_seen or _good_value(market, "desired_business_demand", "raw_stone") > 0
-			ema_seen = ema_seen or _good_value(market, "business_demand_ema", "raw_stone") > 0
-			target_seen = target_seen or _good_value(market, "merchant_inventory_target", "raw_stone") >= 49500
+			price_responded = price_responded or _good_value(market, "price", goods[material_good]) > opening_price
+			demand_seen = demand_seen or _good_value(market, "desired_business_demand", goods[material_good]) > 0
+			ema_seen = ema_seen or _good_value(market, "business_demand_ema", goods[material_good]) > 0
+			target_seen = target_seen or _good_value(market, "merchant_inventory_target", goods[material_good]) >= 49500
 			ledgers_ok = ledgers_ok and int(report.get("population_error", 1)) == 0 and int(report.get("money_error", 1)) == 0 and int(report.get("goods_error", 1)) == 0
 		if unaffordable:
-			_expect("unaffordable construction adds no demand above existing maintenance", bounded)
+			_expect("unaffordable construction adds no demand above existing maintenance", bounded and maintenance_baseline == 0)
 			_expect("unaffordable construction conserves ledgers", ledgers_ok)
 			return
 		_expect("ordinary workshop material shortage reaches desired demand", demand_seen)
@@ -2406,6 +2445,20 @@ func _test_endogenous_owner_investment(source_catalog: Dictionary,
 		total_building_count == invested_total)
 
 
+# Use a second existing mine with the same deposit and output SKU. The two
+# producers must compete for the same orders without aliasing a building type.
+func _coal_challenger(catalog: Dictionary) -> int:
+	var cheap_id := (catalog.building_type_ids as PackedStringArray).find(
+		"gold_mine")
+	var outputs: PackedInt32Array = catalog.building_output_good_ids.duplicate()
+	outputs[catalog.building_output_offsets[cheap_id]] = catalog.good_ids.find("coal")
+	catalog.building_output_good_ids = outputs
+	var deposits: PackedInt32Array = catalog.building_production_resource_ids.duplicate()
+	deposits[catalog.building_resource_offsets[cheap_id]] = catalog.building_resource_ids.find("coal")
+	catalog.building_production_resource_ids = deposits
+	return cheap_id
+
+
 func _test_merit_order_offtake_prefers_low_unit_cost(source_catalog: Dictionary,
 		source_profile: Dictionary) -> void:
 	var catalog := source_catalog.duplicate(true)
@@ -2413,8 +2466,8 @@ func _test_merit_order_offtake_prefers_low_unit_cost(source_catalog: Dictionary,
 	profile.starvation_death_rate_q32 = 0
 	profile.producer_support_monthly_cap_q16 = 0
 	profile.family_runtime_mode = "OFF"
-	var cheap_id := (catalog.building_type_ids as PackedStringArray).find(
-		"steam_coal_mine")
+	var cheap_id := _coal_challenger(catalog)
+	_set_building_first_output_quantity(catalog, cheap_id, 132600)
 	var expensive_id := (catalog.building_type_ids as PackedStringArray).find(
 		"coal_mine")
 	_set_building_input_quantity(catalog, cheap_id, 100)
@@ -2493,14 +2546,14 @@ func _test_cost_advantage_displaces_covered_incumbents(source_catalog: Dictionar
 	profile.resource_safe_harvest_q16 = 0
 	profile.family_runtime_mode = "OFF"
 	profile.merchant_market_making_days_q16 = 1966080
-	var cheap_id := (catalog.building_type_ids as PackedStringArray).find(
-		"steam_coal_mine")
+	var cheap_id := _coal_challenger(catalog)
+	_set_building_first_output_quantity(catalog, cheap_id, 265200)
 	var expensive_id := (catalog.building_type_ids as PackedStringArray).find(
 		"coal_mine")
 	var blocking_good := _luxury_blocking_good(catalog)
 	_block_construction_except(catalog, PackedInt32Array([cheap_id]), blocking_good)
 	_set_building_input_quantity(catalog, cheap_id, 100)
-	_set_building_input_quantity(catalog, expensive_id, 200)
+	_set_building_input_quantity(catalog, expensive_id, 10000)
 	_set_building_input_required_q16(catalog, cheap_id, 65536)
 	_set_building_input_required_q16(catalog, expensive_id, 65536)
 	var input_offsets: PackedInt32Array = catalog.building_input_offsets
@@ -2554,12 +2607,12 @@ func _test_cost_advantage_displaces_covered_incumbents(source_catalog: Dictionar
 		"investment_candidate_rejection_reasons", PackedInt32Array())
 	var stealable: PackedInt64Array = buildings.get(
 		"investment_candidate_stealable", PackedInt64Array())
-	var steam_row := diagnostic_types.find(cheap_id)
+	var challenger_row := diagnostic_types.find(cheap_id)
 	var pending_types: PackedInt32Array = buildings.get(
 		"construction_type_ids", PackedInt32Array())
-	var steam_pending := pending_types.find(cheap_id) >= 0
-	var steam_reject := int(diagnostic_rejections[steam_row]) if steam_row >= 0 else -1
-	var steam_stealable := int(stealable[steam_row]) if steam_row >= 0 else -1
+	var challenger_pending := pending_types.find(cheap_id) >= 0
+	var challenger_reject := int(diagnostic_rejections[challenger_row]) if challenger_row >= 0 else -1
+	var challenger_stealable := int(stealable[challenger_row]) if challenger_row >= 0 else -1
 	print("  displacement candidates=", {
 		"types": diagnostic_types,
 		"reject": diagnostic_rejections,
@@ -2570,15 +2623,15 @@ func _test_cost_advantage_displaces_covered_incumbents(source_catalog: Dictionar
 		"profit": buildings.get("investment_candidate_projected_profit_per_day"),
 		"driver": buildings.get("investment_candidate_driver_good_id"),
 		"driver_pressure": buildings.get("investment_candidate_driver_pressure_q16")})
-	if steam_row >= 0:
+	if challenger_row >= 0:
 		print("  displacement steam row=", {
-			"reject": int(diagnostic_rejections[steam_row]),
-			"stealable": int(stealable[steam_row]),
-			"challenger_cost": int((buildings.get("investment_candidate_challenger_unit_cost") as PackedInt64Array)[steam_row]),
-			"incumbent_cost": int((buildings.get("investment_candidate_incumbent_unit_cost") as PackedInt64Array)[steam_row]),
-			"required": int((buildings.get("investment_candidate_required_capital") as PackedInt64Array)[steam_row]),
-			"profit": int((buildings.get("investment_candidate_projected_profit_per_day") as PackedInt64Array)[steam_row]),
-			"driver": int((buildings.get("investment_candidate_driver_good_id") as PackedInt32Array)[steam_row])})
+			"reject": int(diagnostic_rejections[challenger_row]),
+			"stealable": int(stealable[challenger_row]),
+			"challenger_cost": int((buildings.get("investment_candidate_challenger_unit_cost") as PackedInt64Array)[challenger_row]),
+			"incumbent_cost": int((buildings.get("investment_candidate_incumbent_unit_cost") as PackedInt64Array)[challenger_row]),
+			"required": int((buildings.get("investment_candidate_required_capital") as PackedInt64Array)[challenger_row]),
+			"profit": int((buildings.get("investment_candidate_projected_profit_per_day") as PackedInt64Array)[challenger_row]),
+			"driver": int((buildings.get("investment_candidate_driver_good_id") as PackedInt32Array)[challenger_row])})
 	print("  displacement incumbents=", {
 		"types": buildings.get("group_type_ids"),
 		"counts": buildings.get("building_counts"),
@@ -2586,25 +2639,25 @@ func _test_cost_advantage_displaces_covered_incumbents(source_catalog: Dictionar
 		"output": buildings.get("last_output"),
 		"op_cost": buildings.get("last_operating_cost"),
 		"state": buildings.get("operating_state")})
-	if steam_row < 0 or steam_reject == 15 or steam_reject == 18 or steam_stealable <= 0 \
-			or not (steam_pending or
+	if challenger_row < 0 or challenger_reject == 15 or challenger_reject == 18 or challenger_stealable <= 0 \
+			or not (challenger_pending or
 				int(review.get("building_investment_displacement_starts", 0)) >= 1 or
 				int((buildings.building_counts_by_type as PackedInt64Array)[cheap_id]) > 0):
 		print("  displacement debug=", {
-			"steam_row": steam_row,
-			"reject": steam_reject,
-			"stealable": steam_stealable,
-			"pending": steam_pending,
+			"challenger_row": challenger_row,
+			"reject": challenger_reject,
+			"stealable": challenger_stealable,
+			"pending": challenger_pending,
 			"starts": int(review.get("building_investment_displacement_starts", -1)),
 			"catchup_cells": int(review.get("building_investment_employment_catchup_cells", -1)),
 			"cheap_count": int((buildings.building_counts_by_type as PackedInt64Array)[cheap_id]),
 		})
 	_expect("cheaper unlocked type can displace covered high-cost incumbents",
-		steam_row >= 0 and
-		int(diagnostic_rejections[steam_row]) != 15 and
-		int(diagnostic_rejections[steam_row]) != 18 and
-		int(stealable[steam_row]) > 0 and
-		(steam_pending or
+		challenger_row >= 0 and
+		int(diagnostic_rejections[challenger_row]) != 15 and
+		int(diagnostic_rejections[challenger_row]) != 18 and
+		int(stealable[challenger_row]) > 0 and
+		(challenger_pending or
 			int(review.get("building_investment_displacement_starts", 0)) >= 1 or
 			int((buildings.building_counts_by_type as PackedInt64Array)[cheap_id]) > 0))
 	_expect("displacement investment conserves every ledger",
@@ -2640,7 +2693,7 @@ func _test_first_research_building_auto_investment(source_catalog: Dictionary,
 	var gathering_technology := technology_ids.find("tech.gathering")
 	var queued_technology := technology_ids.find("tech.natural_observation")
 	var research_good := goods.find("technology_points")
-	var lorekeeper_sig := signatures.find("lorekeeper|default")
+	var scholar_sig := signatures.find("scholar|default")
 	var forager_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var domain_indices: PackedInt32Array = catalog.technology_domain_indices
@@ -2650,11 +2703,11 @@ func _test_first_research_building_auto_investment(source_catalog: Dictionary,
 		oral_memory_id >= 0 and gathering_id >= 0 and
 		oral_memory_technology >= 0 and early_knowledge_technology >= 0 and wild_flax_technology >= 0 and gathering_technology >= 0 and
 		queued_technology >= 0 and research_good >= 0 and
-		lorekeeper_sig >= 0 and forager_sig >= 0 and merchant_sig >= 0)
+		scholar_sig >= 0 and forager_sig >= 0 and merchant_sig >= 0)
 	if oral_memory_id < 0 or gathering_id < 0 or oral_memory_technology < 0 \
 			or early_knowledge_technology < 0 or wild_flax_technology < 0 or gathering_technology < 0 \
 			or queued_technology < 0 or research_good < 0 \
-			or lorekeeper_sig < 0 or forager_sig < 0 or merchant_sig < 0:
+			or scholar_sig < 0 or forager_sig < 0 or merchant_sig < 0:
 		return
 	_block_construction_except(catalog, PackedInt32Array([oral_memory_id]),
 		_luxury_blocking_good(catalog))
@@ -2728,7 +2781,7 @@ func _test_first_research_building_auto_investment(source_catalog: Dictionary,
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			lorekeeper_sig, forager_sig, merchant_sig]),
+			scholar_sig, forager_sig, merchant_sig]),
 		"population": PackedInt64Array([20, 10, 1]),
 		"funds": PackedInt64Array([1000000000, 1000000000, 1000000000]),
 	}, {
@@ -2835,46 +2888,49 @@ func _test_high_unemployment_investment_catchup(
 		_luxury_blocking_good(catalog))
 	var signatures: PackedStringArray = catalog.signature_keys
 	var artisan_sig := signatures.find("artisan|default")
-	var hunter_sig := signatures.find("hunter|default")
 	var forager_sig := signatures.find("forager|default")
 	var unemployed_sig := signatures.find("unemployed|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var goods: PackedStringArray = catalog.good_ids
 	var tool_good := goods.find("chipped_stone_tools")
-	_set_building_first_output_quantity(catalog, knapping_id, 100)
+	_set_building_first_output_quantity(catalog, knapping_id, 300)
 	_strip_building_inputs(catalog, knapping_id)
-	_ensure_building_input(catalog, knapping_id, goods.find("flint"), 1, 65536)
+	_ensure_building_input(catalog, knapping_id, goods.find("raw_stone"), 1, 65536)
 	_pin_household_need_good(catalog, "household_goods", tool_good, 3000)
-	_pin_household_need_good(catalog, "staple_food", goods.find("game_meat"), 1000)
+	_pin_household_need_good(catalog, "staple_food", goods.find("meat"), 1000)
 	_pin_household_need_good(catalog, "home_energy", goods.find("logs"), 1000)
 	# Hold output prices while testing job creation; market price adjustment
 	# has separate regressions. The demand and purchases remain real.
 	for key in ["good_max_price_rise_q16", "good_max_price_fall_q16"]:
 		var rates: PackedInt32Array = catalog[key].duplicate()
-		for good in [tool_good, goods.find("game_meat"), goods.find("logs")]:
+		for good in [tool_good, goods.find("meat"), goods.find("logs")]:
 			rates[good] = 0
 		catalog[key] = rates
+	_strip_building_inputs(catalog, timber_id)
+	_set_building_owner_slots(catalog, hunting_id, 2)
+	_set_building_owner_slots(catalog, timber_id, 1)
 	var ext := _new_ext(catalog)
 	_expect("employment-catchup country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 9035))
 	_expect("employment-catchup runtime configures",
 		bool(ext.configure_economy(catalog, profile, 1, 9035).get("ok", false)))
 	_seed_resource_reserve(ext, catalog, "wild_game", 1000000000.0)
+	_seed_resource_reserve(ext, catalog, "timber", 1000000000.0)
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000000)
 	_zero_tool_good_stock(catalog, stock)
-	stock[goods.find("game_meat")] = 0
+	stock[goods.find("meat")] = 0
 	stock[goods.find("logs")] = 0
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
 	prices[tool_good] = int((catalog.good_reference_max_price as PackedInt32Array)[tool_good])
 	var boot: Dictionary = ext.bootstrap_economy({
-		"cell_indices": PackedInt32Array([0, 0, 0, 0, 0]),
+		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			artisan_sig, hunter_sig, forager_sig, unemployed_sig, merchant_sig]),
-		"population": PackedInt64Array([1, 20, 3, 35, 1]),
+			artisan_sig, forager_sig, unemployed_sig, merchant_sig]),
+		"population": PackedInt64Array([1, 23, 35, 1]),
 		"funds": PackedInt64Array([
-			1000, 20000, 3000, 35, 1000000000]),
+			1000000, 23000000, 35, 1000000000]),
 	}, {
 		"stock": stock,
 		"price": prices,
@@ -2882,7 +2938,7 @@ func _test_high_unemployment_investment_catchup(
 		"building_type_ids": PackedInt32Array([
 			knapping_id, hunting_id, timber_id]),
 		"building_owner_signature_ids": PackedInt32Array([
-			artisan_sig, hunter_sig, forager_sig]),
+			artisan_sig, forager_sig, forager_sig]),
 		"building_counts": PackedInt64Array([2, 10, 3]),
 	})
 	_expect("employment-catchup fixture injects 35 additional unemployed",
@@ -3036,6 +3092,9 @@ func _test_construction_substitute_price_caps_investment_batch(
 		_luxury_blocking_good(catalog))
 	_replace_building_construction_with_substitute(catalog, timber_id,
 		cheap_good, costly_good, 1000)
+	_set_building_owner_slots(catalog, timber_id, 1)
+	_set_building_input_quantity(catalog, lumber_id, 1000000)
+	_pin_household_need_good(catalog, "home_energy", logs_good, 6000)
 	var ext := _new_ext(catalog)
 	_expect("substitute-price country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 287))
@@ -3060,7 +3119,7 @@ func _test_construction_substitute_price_caps_investment_batch(
 		"cell_indices": PackedInt32Array([0, 0, 0]),
 		"signature_ids": PackedInt32Array([artisan_sig, unemployed_sig, merchant_sig]),
 		"population": PackedInt64Array([1, 20, 1]),
-		"funds": PackedInt64Array([300000000, 900000000, 300000000]),
+		"funds": PackedInt64Array([30000000, 90000000, 30000000]),
 	}, {
 		"stock": stock,
 		"price": prices,
@@ -3169,7 +3228,7 @@ func _test_building_maintenance_recipes_differ_by_type(catalog: Dictionary) -> v
 	var offsets: PackedInt32Array = catalog.building_maintenance_offsets
 	var good_ids: PackedInt32Array = catalog.building_maintenance_good_ids
 	var quantities: PackedInt64Array = catalog.building_maintenance_quantities
-	var wheat := type_ids.find("dryland_wheat_field")
+	var fish_farm := type_ids.find("fish_farm")
 	var kiln := type_ids.find("bricks_plant")
 	var ocean_fishery := type_ids.find("method_marine_fish_collector_r4")
 	var oceanic_vessels := (catalog.good_ids as PackedStringArray).find(
@@ -3177,23 +3236,23 @@ func _test_building_maintenance_recipes_differ_by_type(catalog: Dictionary) -> v
 	_expect("maintenance CSR columns exist",
 		offsets.size() == type_ids.size() + 1 and
 		good_ids.size() == quantities.size() and
-		wheat >= 0 and kiln >= 0)
-	if wheat < 0 or kiln < 0 or offsets.size() != type_ids.size() + 1:
+		fish_farm >= 0 and kiln >= 0)
+	if fish_farm < 0 or kiln < 0 or offsets.size() != type_ids.size() + 1:
 		return
-	var wheat_goods := PackedInt32Array()
-	for item in range(int(offsets[wheat]), int(offsets[wheat + 1])):
-		wheat_goods.append(int(good_ids[item]))
+	var fish_farm_goods := PackedInt32Array()
+	for item in range(int(offsets[fish_farm]), int(offsets[fish_farm + 1])):
+		fish_farm_goods.append(int(good_ids[item]))
 	var kiln_goods := PackedInt32Array()
 	for item in range(int(offsets[kiln]), int(offsets[kiln + 1])):
 		kiln_goods.append(int(good_ids[item]))
-	var differ := wheat_goods.size() != kiln_goods.size()
+	var differ := fish_farm_goods.size() != kiln_goods.size()
 	if not differ:
-		for item in range(wheat_goods.size()):
-			if int(wheat_goods[item]) != int(kiln_goods[item]):
+		for item in range(fish_farm_goods.size()):
+			if int(fish_farm_goods[item]) != int(kiln_goods[item]):
 				differ = true
 				break
 	_expect("farm and kiln maintenance recipes differ",
-		wheat_goods.size() > 0 and kiln_goods.size() > 0 and differ)
+		fish_farm_goods.size() > 0 and kiln_goods.size() > 0 and differ)
 	var ocean_maintenance_ok := ocean_fishery >= 0 and oceanic_vessels >= 0
 	if ocean_maintenance_ok:
 		var begin := int(offsets[ocean_fishery])
@@ -3272,7 +3331,6 @@ func _test_investment_capacity_is_not_gate(source_catalog: Dictionary,
 	profile.starvation_death_rate_q32 = 0
 	var signatures: PackedStringArray = catalog.signature_keys
 	var artisan_sig := signatures.find("artisan|default")
-	var hunter_sig := signatures.find("hunter|default")
 	var forager_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
@@ -3296,17 +3354,17 @@ func _test_investment_capacity_is_not_gate(source_catalog: Dictionary,
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
 	prices[tool_good] = int((catalog.good_reference_max_price as PackedInt32Array)[tool_good])
 	var boot: Dictionary = ext.bootstrap_economy({
-		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
+		"cell_indices": PackedInt32Array([0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			artisan_sig, hunter_sig, forager_sig, merchant_sig]),
-		"population": PackedInt64Array([3, 3, 20, 1]),
-		"funds": PackedInt64Array([300000000, 300000000, 900000000, 300000000]),
+			artisan_sig, forager_sig, merchant_sig]),
+		"population": PackedInt64Array([3, 23, 1]),
+		"funds": PackedInt64Array([300000000, 1200000000, 300000000]),
 	}, {
 		"stock": stock,
 		"price": prices,
 		"building_cells": PackedInt32Array([0, 0]),
 		"building_type_ids": PackedInt32Array([knapping_id, hunting_id]),
-		"building_owner_signature_ids": PackedInt32Array([artisan_sig, hunter_sig]),
+		"building_owner_signature_ids": PackedInt32Array([artisan_sig, forager_sig]),
 		"building_counts": PackedInt64Array([3, 3]),
 	})
 	_expect("existing-market entry fixture bootstraps", bool(boot.get("ok", false)))
@@ -3346,29 +3404,31 @@ func _test_investment_capacity_is_not_gate(source_catalog: Dictionary,
 		construction_good_ids[item] = logs_good
 	coverage_catalog.building_construction_good_ids = construction_good_ids
 	_sync_construction_candidates(coverage_catalog)
-	var flint_good := goods.find("flint")
+	var raw_stone_good := goods.find("raw_stone")
 	var coverage_stock := PackedInt64Array()
 	coverage_stock.resize(goods.size())
 	coverage_stock.fill(1000000)
 	coverage_stock[tool_good] = 0
-	coverage_stock[flint_good] = 0
+	coverage_stock[raw_stone_good] = 0
+	_block_construction_except(coverage_catalog, PackedInt32Array([knapping_id]),
+		_luxury_blocking_good(coverage_catalog))
 	var coverage_ext := _new_ext(coverage_catalog)
 	_expect("input-coverage country bootstraps",
 		CountryTestHelper.configure_all_technologies(coverage_ext, coverage_catalog, 1, 289))
 	_expect("input-coverage runtime configures", bool(coverage_ext.configure_economy(
 		coverage_catalog, profile, 1, 289).get("ok", false)))
 	var coverage_boot: Dictionary = coverage_ext.bootstrap_economy({
-		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
+		"cell_indices": PackedInt32Array([0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			artisan_sig, hunter_sig, forager_sig, merchant_sig]),
-		"population": PackedInt64Array([3, 3, 20, 1]),
-		"funds": PackedInt64Array([300000000, 300000000, 900000000, 300000000]),
+			artisan_sig, forager_sig, merchant_sig]),
+		"population": PackedInt64Array([3, 23, 1]),
+		"funds": PackedInt64Array([300000000, 1200000000, 300000000]),
 	}, {
 		"stock": coverage_stock,
 		"price": prices,
 		"building_cells": PackedInt32Array([0, 0]),
 		"building_type_ids": PackedInt32Array([knapping_id, hunting_id]),
-		"building_owner_signature_ids": PackedInt32Array([artisan_sig, hunter_sig]),
+		"building_owner_signature_ids": PackedInt32Array([artisan_sig, forager_sig]),
 		"building_counts": PackedInt64Array([3, 3]),
 	})
 	_expect("input-coverage fixture bootstraps", bool(coverage_boot.get("ok", false)))
@@ -3398,7 +3458,6 @@ func _test_investment_requires_owner_livelihood(source_catalog: Dictionary,
 	profile.starvation_death_rate_q32 = 0
 	var signatures: PackedStringArray = catalog.signature_keys
 	var artisan_sig := signatures.find("artisan|default")
-	var hunter_sig := signatures.find("hunter|default")
 	var forager_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
@@ -3417,27 +3476,30 @@ func _test_investment_requires_owner_livelihood(source_catalog: Dictionary,
 	catalog.good_reference_max_price = max_prices
 	catalog.good_default_price = default_prices
 	_ensure_building_input(catalog, hunting_id, tool_good, 2000, 65536)
+	profile.employment_mobility_daily_q16 = 1
+	_strip_building_inputs(catalog, knapping_id)
 	var ext := _new_ext(catalog)
 	_expect("owner-livelihood country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 288))
 	_expect("owner-livelihood runtime configures",
 		bool(ext.configure_economy(catalog, profile, 1, 288).get("ok", false)))
+	_seed_resource_reserve(ext, catalog, "wild_game", 1000000000.0)
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000)
 	stock[tool_good] = 0
 	var boot: Dictionary = ext.bootstrap_economy({
-		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
+		"cell_indices": PackedInt32Array([0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			artisan_sig, hunter_sig, forager_sig, merchant_sig]),
-		"population": PackedInt64Array([1, 20, 20, 1]),
-		"funds": PackedInt64Array([1000000, 500000000, 900000000, 300000000]),
+			artisan_sig, forager_sig, merchant_sig]),
+		"population": PackedInt64Array([1, 40, 1]),
+		"funds": PackedInt64Array([1000000, 1400000000, 300000000]),
 	}, {
 		"stock": stock,
 		"price": default_prices,
 		"building_cells": PackedInt32Array([0, 0]),
 		"building_type_ids": PackedInt32Array([knapping_id, hunting_id]),
-		"building_owner_signature_ids": PackedInt32Array([artisan_sig, hunter_sig]),
+		"building_owner_signature_ids": PackedInt32Array([artisan_sig, forager_sig]),
 		"building_counts": PackedInt64Array([1, 10]),
 	})
 	_expect("owner-livelihood fixture bootstraps", bool(boot.get("ok", false)))
@@ -3475,7 +3537,7 @@ func _test_incumbent_gathering_expansion_uses_revealed_livelihood(
 	var tools_good := goods.find("tools")
 	var plants_good := goods.find("gathered_plants")
 	var logs_good := goods.find("logs")
-	var bast_good := goods.find("bast_fiber")
+	var bast_good := goods.find("flax_fiber")
 	_block_construction_except(catalog, PackedInt32Array([gathering_id]),
 		_luxury_blocking_good(catalog))
 	_clear_building_climate(catalog, gathering_id)
@@ -3654,7 +3716,7 @@ func _test_owner_only_loss_enters_lifecycle(source_catalog: Dictionary,
 	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var loom_id := building_ids.find("household_loom")
+	var loom_id := building_ids.find("household_weaving_shelter")
 	_zero_building_input_quantities(catalog, loom_id)
 	_strip_building_resources(catalog, loom_id)
 	_clear_building_climate(catalog, loom_id)
@@ -3767,7 +3829,7 @@ func _test_recovery_failure_commits_next_cycle(source_catalog: Dictionary,
 	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var unemployed_sig := signatures.find("unemployed|default")
-	var loom_id := (catalog.building_type_ids as PackedStringArray).find("household_loom")
+	var loom_id := (catalog.building_type_ids as PackedStringArray).find("household_weaving_shelter")
 	_zero_building_input_quantities(catalog, loom_id)
 	_strip_building_resources(catalog, loom_id)
 	_clear_building_climate(catalog, loom_id)
@@ -3888,7 +3950,7 @@ func _test_soft_input_missing_does_not_block_suspended_restart(
 		source_catalog: Dictionary, source_profile: Dictionary) -> void:
 	# Soft tools are optional productivity. A suspended producer that becomes
 	# counterfactually profitable must restart and restaff even when the tools
-	# shelf is empty — matching flint_quarry after a flint price spike.
+	# shelf is empty — matching stone_collector after a raw_stone price spike.
 	var catalog := source_catalog.duplicate(true)
 	var profile := source_profile.duplicate(true)
 	profile.starvation_death_rate_q32 = 0
@@ -3898,7 +3960,7 @@ func _test_soft_input_missing_does_not_block_suspended_restart(
 	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var unemployed_sig := signatures.find("unemployed|default")
-	var loom_id := (catalog.building_type_ids as PackedStringArray).find("household_loom")
+	var loom_id := (catalog.building_type_ids as PackedStringArray).find("household_weaving_shelter")
 	_strip_building_resources(catalog, loom_id)
 	_clear_building_climate(catalog, loom_id)
 	_set_building_first_output_quantity(catalog, loom_id, 1000)
@@ -4010,7 +4072,7 @@ func _test_service_building_excluded_from_producer_lifecycle(
 	var signatures: PackedStringArray = catalog.signature_keys
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var merchant_post_id := building_ids.find("merchant_post")
+	var merchant_post_id := building_ids.find("early_merchant_post")
 	var goods: PackedStringArray = catalog.good_ids
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
@@ -4270,14 +4332,16 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 			and clan.get_building_cell_snapshot(0).building_counts_by_type[loom_id] == maxi(0, 3 - prior.size()))
 
 	# Bulk civil demolition respects valid multipliers and clamps to remaining units.
-	var bulk_clan := _make_world(catalog, profile, 1)
-	var bulk_boot := _bootstrap(bulk_clan, {
+	var bulk_clan := _new_ext(catalog)
+	_expect("bulk clan configures", CountryTestHelper.configure_all_technologies(bulk_clan, catalog, 1, 294)
+		and bulk_clan.configure_economy(catalog, profile, 1, 294).get("ok", false))
+	var bulk_boot: Dictionary = bulk_clan.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0]),
 		"signature_ids": PackedInt32Array([artisan_sig, merchant_sig]),
 		"population": PackedInt64Array([10, 10]),
 		"funds": PackedInt64Array([10000000, 10000000]),
-	}, _market_packet(1, goods.size(), {}), {
-		"building_cell_indices": PackedInt32Array([0]),
+	}, {
+		"stock": stock, "building_cells": PackedInt32Array([0]),
 		"building_type_ids": PackedInt32Array([loom_id]),
 		"building_owner_signature_ids": PackedInt32Array([artisan_sig]),
 		"building_counts": PackedInt64Array([15]),
@@ -4321,7 +4385,6 @@ func _test_endogenous_investment_repairs_dead_merchant(source_catalog: Dictionar
 	profile.starvation_death_rate_q32 = 0
 	var signatures: PackedStringArray = catalog.signature_keys
 	var artisan_sig := signatures.find("artisan|default")
-	var hunter_sig := signatures.find("hunter|default")
 	var forager_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var death_rates: PackedInt64Array = catalog.signature_death_rate_q32.duplicate()
@@ -4334,19 +4397,11 @@ func _test_endogenous_investment_repairs_dead_merchant(source_catalog: Dictionar
 	var goods: PackedStringArray = catalog.good_ids
 	var tool_good := goods.find("chipped_stone_tools")
 	_minimize_household_good_demand(catalog, tool_good)
-	var input_offsets: PackedInt32Array = catalog.building_input_offsets
-	var hunting_input := int(input_offsets[hunting_id])
-	var input_quantities: PackedInt64Array = catalog.building_input_quantities
-	input_quantities[hunting_input] = 1000
-	catalog.building_input_quantities = input_quantities
-	_set_building_input_required_q16(catalog, hunting_id, 65536)
-	var candidate_offsets: PackedInt32Array = catalog.building_input_candidate_offsets
-	var candidate_goods: PackedInt32Array = catalog.building_input_candidate_good_ids
-	for candidate_idx in range(
-			int(candidate_offsets[hunting_input]),
-			int(candidate_offsets[hunting_input + 1])):
-		candidate_goods[candidate_idx] = tool_good
-	catalog.building_input_candidate_good_ids = candidate_goods
+	_ensure_building_input(catalog, hunting_id, tool_good, 1000, 65536)
+	profile.merchant_market_making_days_q16 = 1966080
+	profile.resource_safe_harvest_q16 = 0
+	_pin_building_input_candidates(catalog, timber_id, tool_good)
+	_block_construction_except(catalog, PackedInt32Array([knapping_id]), _luxury_blocking_good(catalog))
 	var ext := _new_ext(catalog)
 	_expect("dead-merchant investment country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 286))
@@ -4361,15 +4416,16 @@ func _test_endogenous_investment_repairs_dead_merchant(source_catalog: Dictionar
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000)
-	stock[tool_good] = 0
+	_zero_tool_good_stock(catalog, stock)
+	stock[tool_good] = 250
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
 	prices[tool_good] = int((catalog.good_reference_max_price as PackedInt32Array)[tool_good])
 	var boot: Dictionary = ext.bootstrap_economy({
-		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
+		"cell_indices": PackedInt32Array([0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			artisan_sig, hunter_sig, forager_sig, merchant_sig]),
-		"population": PackedInt64Array([2, 20, 3, 1]),
-		"funds": PackedInt64Array([100000, 500000000, 30000000, 100000000]),
+			artisan_sig, forager_sig, merchant_sig]),
+		"population": PackedInt64Array([2, 23, 1]),
+		"funds": PackedInt64Array([100000, 530000000, 100000000]),
 	}, {
 		"stock": stock,
 		"price": prices,
@@ -4377,7 +4433,7 @@ func _test_endogenous_investment_repairs_dead_merchant(source_catalog: Dictionar
 		"building_type_ids": PackedInt32Array([
 			knapping_id, hunting_id, timber_id]),
 		"building_owner_signature_ids": PackedInt32Array([
-			artisan_sig, hunter_sig, forager_sig]),
+			artisan_sig, forager_sig, forager_sig]),
 		"building_counts": PackedInt64Array([2, 10, 3]),
 	})
 	_expect("dead-merchant investment fixture bootstraps", bool(boot.get("ok", false)))
@@ -4695,7 +4751,7 @@ func _test_hunter_subsistence_and_working_capital(source_catalog: Dictionary,
 	resource_quantities[int(resource_offsets[hunting_id])] = 1
 	catalog.building_production_resource_quantities = resource_quantities
 	var tool_good := (catalog.good_ids as PackedStringArray).find("chipped_stone_tools")
-	var game_good := (catalog.good_ids as PackedStringArray).find("game_meat")
+	var game_good := (catalog.good_ids as PackedStringArray).find("meat")
 	# A solvent subsistence fixture: one tool unit per day, not an
 	# indefinitely escalating hundred-unit industrial bill for a hand camp.
 	_ensure_building_input(catalog, hunting_id, tool_good, 1, 65536)
@@ -4712,7 +4768,7 @@ func _test_hunter_subsistence_and_working_capital(source_catalog: Dictionary,
 		bool(ext.configure_economy(catalog, profile, 1, 181).get("ok", false)))
 	_seed_resource_reserve(ext, catalog, "wild_game", 1000000000.0)
 	var signatures: PackedStringArray = catalog.signature_keys
-	var hunter_sig := signatures.find("hunter|default")
+	var hunter_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var goods: PackedStringArray = catalog.good_ids
 	var stock := PackedInt64Array()
@@ -4761,8 +4817,8 @@ func _test_hunter_subsistence_and_working_capital(source_catalog: Dictionary,
 				"climate": _snapshot_i32(day_buildings, "last_climate_capacity_q16", 0),
 				"observed": _snapshot_i32(day_buildings, "last_observed_capacity_days_q16", 0),
 				"target": _snapshot_i64(day_market_trace, "merchant_inventory_target", game_good),
-				"game_stock": _good_value(day_market_trace, "stock", "game_meat"),
-				"game_withdraw": _good_value(day_market_trace, "realized_withdrawal_ema", "game_meat"),
+				"game_stock": _good_value(day_market_trace, "stock", "meat"),
+				"game_withdraw": _good_value(day_market_trace, "realized_withdrawal_ema", "meat"),
 				"epoch_income": _snapshot_i64(day_pop_trace, "epoch_income_by_cohort", 0),
 				"epoch_expense": _snapshot_i64(day_pop_trace, "epoch_expense_by_cohort", 0),
 				"inkind_pop": _snapshot_i64(day_pop_trace, "epoch_in_kind_income_by_cohort", 0),
@@ -4837,7 +4893,7 @@ func _test_renewable_harvest_budget_is_shared(source_catalog: Dictionary,
 	_expect("renewable-budget runtime configures",
 		bool(ext.configure_economy(catalog, profile, 1, 8181).get("ok", false)))
 	var signatures: PackedStringArray = catalog.signature_keys
-	var hunter_sig := signatures.find("hunter|default")
+	var hunter_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var stock := PackedInt64Array()
 	stock.resize((catalog.good_ids as PackedStringArray).size())
@@ -4896,7 +4952,7 @@ func _test_open_access_cpue_tracks_stock_density(source_catalog: Dictionary,
 		var boot: Dictionary = ext.bootstrap_economy({
 			"cell_indices": PackedInt32Array([0, 0]),
 			"signature_ids": PackedInt32Array([
-				signatures.find("hunter|default"),
+				signatures.find("forager|default"),
 				signatures.find("merchant|default"),
 			]),
 			"population": PackedInt64Array([1, 1]),
@@ -4906,7 +4962,7 @@ func _test_open_access_cpue_tracks_stock_density(source_catalog: Dictionary,
 			"building_cells": PackedInt32Array([0]),
 			"building_type_ids": PackedInt32Array([hunting_id]),
 			"building_owner_signature_ids": PackedInt32Array([
-				signatures.find("hunter|default"),
+				signatures.find("forager|default"),
 			]),
 			"building_counts": PackedInt64Array([1]),
 		})
@@ -5074,19 +5130,19 @@ func _test_input_shortage_propagates_to_upstream(source_catalog: Dictionary,
 	var profile := source_profile.duplicate(true)
 	profile.starvation_death_rate_q32 = 0
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var flint_quarry_id := building_ids.find("flint_quarry")
+	var stone_collector_id := building_ids.find("stone_collector")
 	var knapping_id := building_ids.find("knapping_workshop")
 	var timber_id := building_ids.find("timber_collector")
 	var goods: PackedStringArray = catalog.good_ids
-	var flint_good := goods.find("flint")
+	var raw_stone_good := goods.find("raw_stone")
 	var tool_good := goods.find("chipped_stone_tools")
 	var logs_good := goods.find("logs")
-	_ensure_building_input(catalog, knapping_id, flint_good, 100, 65536)
+	_ensure_building_input(catalog, knapping_id, raw_stone_good, 100, 65536)
 	_ensure_building_input(catalog, timber_id, tool_good, 100, 65536)
 	_minimize_household_good_demand(catalog, tool_good)
 	_require_materials_for_primitive_collectors(catalog, tool_good)
 	_block_construction_except(catalog, PackedInt32Array([
-		flint_quarry_id, knapping_id, timber_id]), _luxury_blocking_good(catalog))
+		stone_collector_id, knapping_id, timber_id]), _luxury_blocking_good(catalog))
 	# Make the downstream timber producer consume the same tools made by the
 	# knapping workshop, so its output gap creates a business demand signal.
 	var input_offsets: PackedInt32Array = catalog.building_input_offsets
@@ -5102,7 +5158,7 @@ func _test_input_shortage_propagates_to_upstream(source_catalog: Dictionary,
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 191))
 	_expect("shortage-propagation runtime configures",
 		bool(ext.configure_economy(catalog, profile, 1, 191).get("ok", false)))
-	_seed_resource_reserve(ext, catalog, "flint", 1000000000.0)
+	_seed_resource_reserve(ext, catalog, "stone", 1000000000.0)
 	var signatures: PackedStringArray = catalog.signature_keys
 	var artisan_sig := signatures.find("artisan|default")
 	var forager_sig := signatures.find("forager|default")
@@ -5110,7 +5166,7 @@ func _test_input_shortage_propagates_to_upstream(source_catalog: Dictionary,
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000)
-	stock[flint_good] = 0
+	stock[raw_stone_good] = 0
 	stock[tool_good] = 0
 	stock[logs_good] = 0
 	var boot: Dictionary = ext.bootstrap_economy({
@@ -5123,7 +5179,7 @@ func _test_input_shortage_propagates_to_upstream(source_catalog: Dictionary,
 		"stock": stock,
 		"building_cells": PackedInt32Array([0, 0, 0]),
 		"building_type_ids": PackedInt32Array([
-			knapping_id, timber_id, flint_quarry_id]),
+			knapping_id, timber_id, stone_collector_id]),
 		"building_owner_signature_ids": PackedInt32Array([
 			artisan_sig, forager_sig, forager_sig]),
 		"building_counts": PackedInt64Array([1, 3, 1]),
@@ -5135,7 +5191,7 @@ func _test_input_shortage_propagates_to_upstream(source_catalog: Dictionary,
 	var unfunded_seen := false
 	var ema_seen := false
 	var quarry_opportunity := false
-	var flint_recovered := false
+	var raw_stone_recovered := false
 	var knapping_output_seen := false
 	for day in range(10):
 		var report := _run_day(ext, day)
@@ -5145,28 +5201,28 @@ func _test_input_shortage_propagates_to_upstream(source_catalog: Dictionary,
 		var market: Dictionary = ext.get_market_cell_snapshot(0)
 		var buildings: Dictionary = ext.get_building_cell_snapshot(0)
 		var knapping_row := (buildings.group_type_ids as PackedInt32Array).find(knapping_id)
-		var quarry_row := (buildings.group_type_ids as PackedInt32Array).find(flint_quarry_id)
+		var quarry_row := (buildings.group_type_ids as PackedInt32Array).find(stone_collector_id)
 		if knapping_row >= 0:
 			intent_seen = intent_seen or int((buildings.purchase_intent_capacity_q16 as PackedInt64Array)[knapping_row]) > 0
 			knapping_output_seen = knapping_output_seen or int((buildings.last_output as PackedInt64Array)[knapping_row]) > 0
 		if quarry_row >= 0:
 			quarry_opportunity = quarry_opportunity or int((buildings.last_output as PackedInt64Array)[quarry_row]) > 0
-		desired_seen = desired_seen or _good_value(market, "desired_business_demand", "flint") > 0
-		unfunded_seen = unfunded_seen or _good_value(market, "unfunded_business_demand", "flint") > 0
-		ema_seen = ema_seen or _good_value(market, "business_demand_ema", "flint") > 0
-		flint_recovered = flint_recovered or _good_value(market, "stock", "flint") > 0
+		desired_seen = desired_seen or _good_value(market, "desired_business_demand", "raw_stone") > 0
+		unfunded_seen = unfunded_seen or _good_value(market, "unfunded_business_demand", "raw_stone") > 0
+		ema_seen = ema_seen or _good_value(market, "business_demand_ema", "raw_stone") > 0
+		raw_stone_recovered = raw_stone_recovered or _good_value(market, "stock", "raw_stone") > 0
 	_expect("missing input keeps a bounded purchase intent", intent_seen)
 	_expect("missing input publishes unfunded upstream demand", desired_seen and unfunded_seen)
 	_expect("upstream demand reaches the business-demand EMA", ema_seen)
-	_expect("flint quarry receives a production opportunity", quarry_opportunity)
-	_expect("flint stock recovers without synthetic goods", flint_recovered)
-	_expect("knapping eventually resumes after flint recovery", knapping_output_seen)
+	_expect("stone collector receives a production opportunity", quarry_opportunity)
+	_expect("raw_stone stock recovers without synthetic goods", raw_stone_recovered)
+	_expect("knapping eventually resumes after raw_stone recovery", knapping_output_seen)
 	_expect("shortage-propagation cycles conserve every ledger", ledgers_ok)
 
 func _test_leontief_derived_demand_cold_start(source_catalog: Dictionary,
 		source_profile: Dictionary) -> void:
-	# Vacant knapping + household tool shortage must create flint shadow demand
-	# and lift flint price without any realized knapping purchases.
+	# Vacant knapping + household tool shortage must create raw_stone shadow demand
+	# and lift raw_stone price without any realized knapping purchases.
 	var catalog := source_catalog.duplicate(true)
 	var profile := source_profile.duplicate(true)
 	profile.starvation_death_rate_q32 = 0
@@ -5175,25 +5231,25 @@ func _test_leontief_derived_demand_cold_start(source_catalog: Dictionary,
 	# Keep the downstream workshop vacant while testing demand propagation.
 	profile.employment_mobility_daily_q16 = 0
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var flint_quarry_id := building_ids.find("flint_quarry")
+	var stone_collector_id := building_ids.find("stone_collector")
 	var knapping_id := building_ids.find("knapping_workshop")
 	var goods: PackedStringArray = catalog.good_ids
-	var flint_good := goods.find("flint")
+	var raw_stone_good := goods.find("raw_stone")
 	var tool_good := goods.find("chipped_stone_tools")
 	_block_construction_except(catalog, PackedInt32Array([
-		flint_quarry_id, knapping_id]), _luxury_blocking_good(catalog))
-	_ensure_building_input(catalog, knapping_id, flint_good, 1000, 65536)
+		stone_collector_id, knapping_id]), _luxury_blocking_good(catalog))
+	_ensure_building_input(catalog, knapping_id, raw_stone_good, 1000, 65536)
 	var owner_slots: PackedInt64Array = catalog.building_owner_slots.duplicate()
-	owner_slots[flint_quarry_id] = 6
+	owner_slots[stone_collector_id] = 6
 	catalog.building_owner_slots = owner_slots
-	_set_building_first_output_quantity(catalog, flint_quarry_id, 1)
+	_set_building_first_output_quantity(catalog, stone_collector_id, 1)
 	_pin_household_need_good(catalog, "household_goods", tool_good, 1000)
 	var ext := _new_ext(catalog)
 	_expect("leontief-derived country bootstraps",
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 203))
 	_expect("leontief-derived runtime configures",
 		bool(ext.configure_economy(catalog, profile, 1, 203).get("ok", false)))
-	_seed_resource_reserve(ext, catalog, "flint", 1000000000.0)
+	_seed_resource_reserve(ext, catalog, "stone", 1000000000.0)
 	var signatures: PackedStringArray = catalog.signature_keys
 	var artisan_sig := signatures.find("artisan|default")
 	var forager_sig := signatures.find("forager|default")
@@ -5201,7 +5257,7 @@ func _test_leontief_derived_demand_cold_start(source_catalog: Dictionary,
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(500000)
-	stock[flint_good] = 0
+	stock[raw_stone_good] = 0
 	_zero_tool_good_stock(catalog, stock)
 	# No artisans: knapping stays vacant while foragers still demand tools.
 	var boot: Dictionary = ext.bootstrap_economy({
@@ -5212,16 +5268,16 @@ func _test_leontief_derived_demand_cold_start(source_catalog: Dictionary,
 	}, {
 		"stock": stock,
 		"building_cells": PackedInt32Array([0, 0]),
-		"building_type_ids": PackedInt32Array([knapping_id, flint_quarry_id]),
+		"building_type_ids": PackedInt32Array([knapping_id, stone_collector_id]),
 		"building_owner_signature_ids": PackedInt32Array([
 			artisan_sig, forager_sig]),
 		"building_counts": PackedInt64Array([2, 1]),
 	})
 	_expect("leontief-derived fixture bootstraps", bool(boot.get("ok", false)))
 	print("  derived sig map=", {"keys": catalog.signature_keys, "ids": {"artisan": artisan_sig, "forager": forager_sig, "merchant": merchant_sig}})
-	var flint_price0 := _good_value(ext.get_market_cell_snapshot(0), "price", "flint")
+	var raw_stone_price0 := _good_value(ext.get_market_cell_snapshot(0), "price", "raw_stone")
 	var derived_seen := false
-	var flint_price_up := false
+	var raw_stone_price_up := false
 	var knapping_stayed_vacant := true
 	var ledgers_ok := true
 	for day in range(8):
@@ -5233,24 +5289,24 @@ func _test_leontief_derived_demand_cold_start(source_catalog: Dictionary,
 		if trace_group >= 0:
 			var trace_pop_dbg: Dictionary = ext.get_population_cell_snapshot(0)
 			print("  derived pop debug=", {"sigs": trace_pop_dbg.get("signature_ids"), "pops": trace_pop_dbg.get("populations"), "owners": trace_pop_dbg.get("owner_employed_by_cohort"), "employees": trace_pop_dbg.get("employee_employed_by_cohort")})
-			print("  derived day trace=", day, {"filled": _snapshot_i64(trace_buildings, "filled_owner", trace_group), "required": _snapshot_i64(trace_buildings, "owner_required", trace_group), "openings": _snapshot_i64(trace_buildings, "owner_openings", trace_group), "util": _snapshot_i32(trace_buildings, "planned_utilization_q16", trace_group), "funded": _snapshot_i32(trace_buildings, "funded_capacity_q16", trace_group), "working": _snapshot_i64(trace_buildings, "owner_working_capital_allocated", trace_group), "projected": _snapshot_i64(trace_buildings, "projected_owner_income_per_day", trace_group), "price": _good_value(trace_market, "price", "flint"), "derived": _good_value(trace_market, "derived_business_demand", "flint"), "business_flint": _good_value(trace_market, "business_demand_ema", "flint"), "business_tools": _good_value(trace_market, "business_demand_ema", "chipped_stone_tools"), "tool_stock": _good_value(trace_market, "stock", "chipped_stone_tools")})
+			print("  derived day trace=", day, {"filled": _snapshot_i64(trace_buildings, "filled_owner", trace_group), "required": _snapshot_i64(trace_buildings, "owner_required", trace_group), "openings": _snapshot_i64(trace_buildings, "owner_openings", trace_group), "util": _snapshot_i32(trace_buildings, "planned_utilization_q16", trace_group), "funded": _snapshot_i32(trace_buildings, "funded_capacity_q16", trace_group), "working": _snapshot_i64(trace_buildings, "owner_working_capital_allocated", trace_group), "projected": _snapshot_i64(trace_buildings, "projected_owner_income_per_day", trace_group), "price": _good_value(trace_market, "price", "raw_stone"), "derived": _good_value(trace_market, "derived_business_demand", "raw_stone"), "business_raw_stone": _good_value(trace_market, "business_demand_ema", "raw_stone"), "business_tools": _good_value(trace_market, "business_demand_ema", "chipped_stone_tools"), "tool_stock": _good_value(trace_market, "stock", "chipped_stone_tools")})
 		ledgers_ok = ledgers_ok and int(report.get("population_error", 1)) == 0 \
 			and int(report.get("money_error", 1)) == 0 \
 			and int(report.get("goods_error", 1)) == 0
 		var market: Dictionary = ext.get_market_cell_snapshot(0)
-		var derived := _good_value(market, "derived_business_demand", "flint")
+		var derived := _good_value(market, "derived_business_demand", "raw_stone")
 		derived_seen = derived_seen or derived > 0
-		flint_price_up = flint_price_up or _good_value(market, "price", "flint") > flint_price0
+		raw_stone_price_up = raw_stone_price_up or _good_value(market, "price", "raw_stone") > raw_stone_price0
 		var buildings: Dictionary = ext.get_building_cell_snapshot(0)
 		var knap_group := (buildings.group_type_ids as PackedInt32Array).find(knapping_id)
 		if knap_group >= 0 and int((buildings.filled_owner as PackedInt64Array)[knap_group]) > 0:
 			knapping_stayed_vacant = false
 	_expect("vacant knapping remains unstaffed in derived-demand fixture",
 		knapping_stayed_vacant)
-	_expect("tool shortage derives flint shadow demand without knapping sales",
+	_expect("tool shortage derives raw_stone shadow demand without knapping sales",
 		derived_seen)
-	_expect("derived flint demand lifts flint price over cold-start cycles",
-		flint_price_up)
+	_expect("derived raw_stone demand lifts raw_stone price over cold-start cycles",
+		raw_stone_price_up)
 	_expect("leontief-derived cycles conserve every ledger", ledgers_ok)
 	var final_report: Dictionary = ext.get_economy_report()
 	_expect("derived demand diagnostics are published",
@@ -5263,9 +5319,9 @@ func _supply_chain_catalog(source_catalog: Dictionary, single_tool: bool) -> Dic
 	var goods: PackedStringArray = catalog.good_ids
 	_block_construction_except(catalog, PackedInt32Array([
 		ids.find("gathering_ground"), ids.find("knapping_workshop"),
-		ids.find("flint_quarry")]), 0)
+		ids.find("stone_collector")]), 0)
 	if single_tool:
-		for stable_id in ["gathering_ground", "flint_quarry"]:
+		for stable_id in ["gathering_ground", "stone_collector"]:
 			_pin_building_input_candidates(catalog, ids.find(stable_id),
 				goods.find("chipped_stone_tools"))
 	return catalog
@@ -5288,13 +5344,13 @@ func _supply_chain_stock(catalog: Dictionary, cells: int) -> PackedInt64Array:
 	var stock := PackedInt64Array()
 	stock.resize(goods.size() * cells)
 	stock.fill(10000000)
-	# Keep the authored food/tool/flint recipes and prices. Only these shelves
+	# Keep the authored food/tool/raw_stone recipes and prices. Only these shelves
 	# are empty; unrelated survival and construction goods cannot bind the test.
 	var one_market := PackedInt64Array()
 	one_market.resize(goods.size())
 	one_market.fill(10000000)
 	_zero_tool_good_stock(catalog, one_market)
-	one_market[goods.find("flint")] = 0
+	one_market[goods.find("raw_stone")] = 0
 	one_market[goods.find("gathered_plants")] = 0
 	for cell in cells:
 		for good in goods.size():
@@ -5331,16 +5387,16 @@ func _test_unbuilt_multilevel_input_chain(source_catalog: Dictionary,
 	}, {"stock": _supply_chain_stock(catalog, 1)}).get("ok", false)))
 	var report := _supply_chain_day(ext, 0)
 	var market: Dictionary = ext.get_market_cell_snapshot(0)
-	_expect("food shortage conducts through unbuilt tools to unbuilt flint",
+	_expect("food shortage conducts through unbuilt tools to unbuilt raw_stone",
 		_good_value(market, "derived_business_demand", "chipped_stone_tools") > 0
-		and _good_value(market, "derived_business_demand", "flint") > 0)
-	_expect("upstream forecast raises flint price before the first purchase",
-		_good_value(market, "price", "flint") > int(catalog.good_default_price[
-			(catalog.good_ids as PackedStringArray).find("flint")])
-		and _good_value(market, "business_demand_ema", "flint") == 0)
-	_expect("cyclic tool/flint recipes stay bounded and create no goods",
-		_good_value(market, "derived_business_demand", "flint") < 100000
-		and _good_value(market, "stock", "flint") == 0
+		and _good_value(market, "derived_business_demand", "raw_stone") > 0)
+	_expect("upstream forecast raises raw_stone price before the first purchase",
+		_good_value(market, "price", "raw_stone") > int(catalog.good_default_price[
+			(catalog.good_ids as PackedStringArray).find("raw_stone")])
+		and _good_value(market, "business_demand_ema", "raw_stone") == 0)
+	_expect("cyclic tool/raw_stone recipes stay bounded and create no goods",
+		_good_value(market, "derived_business_demand", "raw_stone") < 100000
+		and _good_value(market, "stock", "raw_stone") == 0
 		and _good_value(market, "stock", "chipped_stone_tools") == 0
 		and (ext.get_building_cell_snapshot(0).group_type_ids as PackedInt32Array).is_empty())
 	_expect("unbuilt chain forecast conserves all ledgers",
@@ -5396,13 +5452,16 @@ func _test_empty_tool_substitute_chain(source_catalog: Dictionary,
 	# recipes/prices and 60 currency/person; do not insert either producer.
 	var catalog := _supply_chain_catalog(source_catalog, false)
 	var profile := _supply_chain_profile(source_profile, worker)
+	# The original one-owner quarry was retired. Keep its staffing requirement
+	# while using the current stone collector, price, inputs and output.
+	_set_building_owner_slots(catalog, catalog.building_type_ids.find("stone_collector"), 1)
 	var cells := 1024 if OS.get_cmdline_user_args().has("--supply-chain-sparse") else 2
 	var ext := _new_ext(catalog, cells)
 	_expect("substitute chain country configures",
 		CountryTestHelper.configure_all_technologies(ext, catalog, cells, 203))
 	_expect("substitute chain economy configures",
 		bool(ext.configure_economy(catalog, profile, cells, 203).get("ok", false)))
-	var resource := (catalog.building_resource_ids as PackedStringArray).find("flint")
+	var resource := (catalog.building_resource_ids as PackedStringArray).find("stone")
 	ext.write_f32_range(ext.component_id(StringName(
 		catalog.building_resource_reserve_slots[resource])), 0,
 		PackedFloat32Array([1000000000.0, 1000000000.0]))
@@ -5426,10 +5485,10 @@ func _test_empty_tool_substitute_chain(source_catalog: Dictionary,
 	var hashes := PackedInt64Array()
 	var ledgers_ok := true
 	var derived_seen := false
-	var flint_produced := false
+	var raw_stone_produced := false
 	var tools_produced := false
-	var flint_price_up := false
-	var first_flint_day := -1
+	var raw_stone_price_up := false
+	var first_raw_stone_day := -1
 	var first_tools_day := -1
 	var elapsed_samples := PackedFloat64Array()
 	var elapsed_sum := 0.0
@@ -5450,34 +5509,34 @@ func _test_empty_tool_substitute_chain(source_catalog: Dictionary,
 		hashes.append(ext.get_economy_state_hash())
 		var market: Dictionary = ext.get_market_cell_snapshot(0)
 		var buildings: Dictionary = ext.get_building_cell_snapshot(0)
-		derived_seen = derived_seen or _good_value(market, "derived_business_demand", "flint") > 0
-		flint_price_up = flint_price_up or _good_value(market, "price", "flint") > \
-			int(catalog.good_default_price[(catalog.good_ids as PackedStringArray).find("flint")])
+		derived_seen = derived_seen or _good_value(market, "derived_business_demand", "raw_stone") > 0
+		raw_stone_price_up = raw_stone_price_up or _good_value(market, "price", "raw_stone") > \
+			int(catalog.good_default_price[(catalog.good_ids as PackedStringArray).find("raw_stone")])
 		var groups: PackedInt32Array = buildings.group_type_ids
-		var quarry := groups.find(ids.find("flint_quarry"))
+		var quarry := groups.find(ids.find("stone_collector"))
 		var workshop := groups.find(ids.find("knapping_workshop"))
-		flint_produced = flint_produced or (quarry >= 0 and
+		raw_stone_produced = raw_stone_produced or (quarry >= 0 and
 			_snapshot_i64(buildings, "last_output", quarry) > 0)
 		tools_produced = tools_produced or (workshop >= 0 and
 			_snapshot_i64(buildings, "last_output", workshop) > 0)
-		if flint_produced and first_flint_day < 0:
-			first_flint_day = day
+		if raw_stone_produced and first_raw_stone_day < 0:
+			first_raw_stone_day = day
 		if tools_produced and first_tools_day < 0:
 			first_tools_day = day
-	_expect("empty substitute demand reaches flint and raises its price", derived_seen and flint_price_up)
-	_expect("residents finance and operate the first flint quarry", flint_produced)
+	_expect("empty substitute demand reaches raw_stone and raises its price", derived_seen and raw_stone_price_up)
+	_expect("residents finance and operate the first stone collector", raw_stone_produced)
 	_expect("residents build the first workshop and produce tools", tools_produced)
 	_expect("every cold-start chain day conserves population, money and goods", ledgers_ok)
 	var final_market: Dictionary = ext.get_market_cell_snapshot(0)
-	_expect("recovered flint inventory can lower price despite shadow demand",
-		_good_value(final_market, "stock", "flint") > 0 and
-		_good_value(final_market, "price", "flint") < int(catalog.good_default_price[
-			(catalog.good_ids as PackedStringArray).find("flint")]))
+	_expect("recovered raw_stone inventory can lower price despite shadow demand",
+		_good_value(final_market, "stock", "raw_stone") > 0 and
+		_good_value(final_market, "price", "raw_stone") < int(catalog.good_default_price[
+			(catalog.good_ids as PackedStringArray).find("raw_stone")]))
 	_expect("empty wilderness does not enter the supply-chain live workset",
 		int(ext.get_economy_report().get("economy_live_cells", -1)) == 2)
 	elapsed_samples.sort()
-	print("[cold_start_chain] cells=%d live=2 worker=%s first_flint_day=%d first_tools_day=%d N=1 P=5 I=10 samples=%d avg=%.3fms p95=%.3fms max=%.3fms memory=%.3fMiB" % [
-		cells, str(worker), first_flint_day, first_tools_day, elapsed_samples.size(),
+	print("[cold_start_chain] cells=%d live=2 worker=%s first_raw_stone_day=%d first_tools_day=%d N=1 P=5 I=10 samples=%d avg=%.3fms p95=%.3fms max=%.3fms memory=%.3fMiB" % [
+		cells, str(worker), first_raw_stone_day, first_tools_day, elapsed_samples.size(),
 		elapsed_sum / elapsed_samples.size(), elapsed_samples[
 			int(ceil(elapsed_samples.size() * 0.95)) - 1], elapsed_samples[-1],
 		float(peak_memory) / 1048576.0])
@@ -5509,13 +5568,13 @@ func _test_production_input_hard_reserve(source_catalog: Dictionary,
 	_seed_resource_reserve(ext, catalog, "wild_game", 1000000000.0)
 	var signatures: PackedStringArray = catalog.signature_keys
 	var artisan_sig := signatures.find("artisan|default")
-	var hunter_sig := signatures.find("hunter|default")
+	var hunter_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var goods: PackedStringArray = catalog.good_ids
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(0)
-	stock[goods.find("flint")] = 1000000
+	stock[goods.find("raw_stone")] = 1000000
 	stock[tool_id] = 100000
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0]),
@@ -5587,7 +5646,7 @@ func _run_hunting_soft_input_case(source_catalog: Dictionary, profile: Dictionar
 		bool(ext.configure_economy(catalog, profile, 1, seed).get("ok", false)))
 	_seed_resource_reserve(ext, catalog, "wild_game", 1000000000.0)
 	var signatures: PackedStringArray = catalog.signature_keys
-	var hunter_sig := signatures.find("hunter|default")
+	var hunter_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
@@ -5752,8 +5811,7 @@ func _test_cycle_flow_output_clears_before_discard(source_catalog: Dictionary,
 	var signatures: PackedStringArray = catalog.signature_keys
 	var owner_sig := signatures.find("industrialist|default")
 	var worker_sig := signatures.find("industrial_worker|default")
-	var electrician_sig := signatures.find("electrician|default")
-	var technician_sig := signatures.find("technician|default")
+	var engineer_sig := signatures.find("engineer|default")
 	var manager_sig := signatures.find("manager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var plant_id := (catalog.building_type_ids as PackedStringArray).find("electricity_plant")
@@ -5764,12 +5822,12 @@ func _test_cycle_flow_output_clears_before_discard(source_catalog: Dictionary,
 	stock[goods.find("coal")] = 100000000
 	stock[goods.find("tools")] = 100000000
 	var boot: Dictionary = ext.bootstrap_economy({
-		"cell_indices": PackedInt32Array([0, 0, 0, 0, 0, 0]),
+		"cell_indices": PackedInt32Array([0, 0, 0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			owner_sig, worker_sig, electrician_sig, technician_sig,
+			owner_sig, worker_sig, engineer_sig,
 			manager_sig, merchant_sig]),
-		"population": PackedInt64Array([5, 100, 20, 20, 20, 10]),
-		"funds": PackedInt64Array([100000000, 0, 0, 0, 0, 0]),
+		"population": PackedInt64Array([5, 100, 40, 20, 10]),
+		"funds": PackedInt64Array([100000000, 0, 0, 0, 0]),
 	}, {
 		"stock": stock,
 		"building_cells": PackedInt32Array([0]),
@@ -5939,13 +5997,21 @@ func _test_building_plan_continuation(source_catalog: Dictionary,
 
 func _test_production_worker_scalar_equivalence(source_catalog: Dictionary,
 		source_profile: Dictionary) -> void:
+	# Sparse mode is part of the authoritative digest. Compare both worker
+	# settings with the same rules, then check full vs sparse market outcomes.
+	for scope in [WorldDifficulty.MarketScope.ADMIN_DISTRICT, WorldDifficulty.MarketScope.NATIONAL]:
+		_test_worker_market_scope(source_catalog, source_profile, scope)
+
+
+func _test_worker_market_scope(source_catalog: Dictionary, source_profile: Dictionary, scope: int) -> void:
 	# Keep the slice below the default 64-cell WTP threshold. Production must
 	# dispatch from weighted recipe work, not from the number of cells alone.
 	const CELL_COUNT := 48
 	var catalog := source_catalog.duplicate(true)
 	var scalar_profile := source_profile.duplicate(true)
 	scalar_profile.worker_enabled = false
-	scalar_profile.economy_investment_sparse_mode = "OFF"
+	scalar_profile.market_scope = scope
+	scalar_profile.economy_investment_sparse_mode = "ACTIVE"
 	scalar_profile.economy_closing_audit_mode = "FULL"
 	scalar_profile.worker_market_threshold = 64
 	scalar_profile.building_cells_per_slice = CELL_COUNT
@@ -5958,6 +6024,12 @@ func _test_production_worker_scalar_equivalence(source_catalog: Dictionary,
 	worker_profile.worker_tasks_hint = 4
 	worker_profile.economy_investment_sparse_mode = "ACTIVE"
 	worker_profile.economy_closing_audit_mode = "INCREMENTAL"
+	var dense_profile := scalar_profile.duplicate(true)
+	dense_profile.economy_investment_sparse_mode = "OFF"
+	var dense := _new_ext(catalog, CELL_COUNT)
+	_expect("dense reference initializes", CountryTestHelper.configure_all_technologies(dense, catalog, CELL_COUNT, 997)
+		and dense.configure_economy(catalog, dense_profile, CELL_COUNT, 997).get("ok", false)
+		and _bootstrap_continuation_fixture(dense, catalog, CELL_COUNT))
 	var scalar := _new_ext(catalog, CELL_COUNT)
 	var worker := _new_ext(catalog, CELL_COUNT)
 	_expect("production scalar country bootstraps",
@@ -5974,14 +6046,21 @@ func _test_production_worker_scalar_equivalence(source_catalog: Dictionary,
 		_bootstrap_continuation_fixture(worker, catalog, CELL_COUNT))
 	var scalar_report := _run_day(scalar, 0)
 	var worker_report := _run_day(worker, 0)
-	_expect("building production dispatches multiple worker tasks",
-		int(worker_report.get(
-			"building_production_worker_tasks_max", 1)) > 1)
-	_expect("sub-threshold production uses weighted parallel dispatch",
-		int(worker_report.get(
-			"building_production_worker_parallel_dispatches", 0)) > 0 and
-		int(worker_report.get(
-			"building_production_worker_weight_total", 0)) >= 256)
+	_run_day(dense, 0)
+	_compare_investment_results(dense, worker, CELL_COUNT, 0)
+	if scope == WorldDifficulty.MarketScope.ADMIN_DISTRICT:
+		_expect("building production dispatches multiple worker tasks",
+			int(worker_report.get(
+				"building_production_worker_tasks_max", 1)) > 1)
+		_expect("sub-threshold production uses weighted parallel dispatch",
+			int(worker_report.get(
+				"building_production_worker_parallel_dispatches", 0)) > 0 and
+			int(worker_report.get(
+				"building_production_worker_weight_total", 0)) >= 256)
+	else:
+		_expect("one national stock has one production writer",
+			int(worker_report.get("building_production_worker_tasks_max", -1)) == 1
+			and int(worker_report.get("building_production_worker_weight_total", 0)) >= 256)
 	_expect("building plan uses weighted parallel dispatch",
 		int(worker_report.get(
 			"building_plan_worker_parallel_dispatches", 0)) > 0
@@ -6015,10 +6094,12 @@ func _test_production_worker_scalar_equivalence(source_catalog: Dictionary,
 		"last_completed_investment_review_cells", 0))
 	var sparse_considered := 0
 	var sparse_skipped := 0
-	var sparse_mismatches := 0
+	var sparse_mismatches := int(worker_report.get("last_completed_investment_sparse_mismatches", 0))
 	for day in range(1, 6):
 		rolling_scalar_report = _run_day(scalar, day)
 		rolling_worker_report = _run_day(worker, day)
+		_run_day(dense, day)
+		_compare_investment_results(dense, worker, CELL_COUNT, day)
 		rolling_hashes_match = rolling_hashes_match and \
 			scalar.get_economy_state_hash() == worker.get_economy_state_hash()
 		rolling_ledgers_match = rolling_ledgers_match and \
@@ -6063,6 +6144,18 @@ func _test_production_worker_scalar_equivalence(source_catalog: Dictionary,
 		sparse_considered > 0 and sparse_skipped > 0)
 	_expect("ACTIVE investment sparse filter reports no viable-candidate mismatch",
 		sparse_mismatches == 0)
+
+func _compare_investment_results(dense: Object, sparse: Object, cells: int, day: int) -> void:
+	for cell in cells:
+		for method in [&"get_building_cell_snapshot", &"get_market_cell_snapshot", &"get_population_cell_snapshot"]:
+			var expected: Dictionary = dense.call(method, cell)
+			var actual: Dictionary = sparse.call(method, cell)
+			if actual != expected or not actual.get("ok", false):
+				var differences := expected.keys().filter(func(key): return expected[key] != actual.get(key))
+				_expect("dense vs sparse %s day %d cell %d differs in %s" % [method, day, cell, differences], false)
+				return
+	_expect("all economic snapshots match full investment review on day %d" % day, true)
+
 
 func _bootstrap_continuation_fixture(ext: Object, catalog: Dictionary,
 		cell_count: int) -> bool:

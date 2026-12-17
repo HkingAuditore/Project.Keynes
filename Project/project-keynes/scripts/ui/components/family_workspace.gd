@@ -128,7 +128,7 @@ var _close_generation := 0
 
 signal pin_requested(model: Dictionary)
 @onready var _pin_button: Button = %PinFamily
-var _seal := preload("res://scripts/ui/components/family_crest.gd").new()
+@onready var _seal := preload("res://scripts/ui/components/family_crest.gd").new()
 
 const PinAction = preload("res://scripts/ui/components/family_pin_action.gd")
 var _pinned_cells := {}

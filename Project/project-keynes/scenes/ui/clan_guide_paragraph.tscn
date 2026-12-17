@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[node name="Text" type="Label"]
+autowrap_mode = 3
+theme_override_constants/line_spacing = 3

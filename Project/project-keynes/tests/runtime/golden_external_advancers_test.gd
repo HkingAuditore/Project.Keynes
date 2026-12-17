@@ -21,7 +21,9 @@ func _run() -> void:
 	OS.set_environment("PK_GOLDEN_DOMAINS", "0")
 	var config := NewGameConfig.create_default()
 	config.country.name = "External Golden Nation"
-	config.country.foreign_count = 0
+	# At D1 the player still has the unanswered starter offer. An AI capital
+	# provides a real founded family and person on every observed day.
+	config.country.foreign_count = 1
 	config.base.map_width = 40
 	config.base.map_height = 28
 	config.base.initial_seed = 20260727

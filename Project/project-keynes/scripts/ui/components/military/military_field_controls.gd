@@ -34,14 +34,14 @@ class _SplitSlider extends HSlider:
 			draw_circle(tip, 2.2, UITokens.DOSSIER_VERDIGRIS, true, -1, true)
 
 
-var _field_controls := VBoxContainer.new()
-var _reorg_box := VBoxContainer.new()
+var _field_controls := UIControlParts.v_box_container()
+var _reorg_box := UIControlParts.v_box_container()
 var heads: HSlider = _SplitSlider.new()
-var _split_left := Label.new()
-var _split_right := Label.new()
-var _split := Button.new()
-var _merge := Button.new()
-var _targets := OptionButton.new()
+var _split_left := UIControlParts.label()
+var _split_right := UIControlParts.label()
+var _split := UIControlParts.button()
+var _merge := UIControlParts.button()
+var _targets := UIControlParts.option_button()
 var _merge_choices := {}
 var _merge_confirm := 0
 var _deployment: Button
@@ -59,7 +59,7 @@ func build(panel) -> void:
 	_reorg_box.add_theme_constant_override("separation", 6)
 	_field_controls.add_child(_reorg_box)
 
-	var numbers := HBoxContainer.new()
+	var numbers := UIControlParts.h_box_container()
 	numbers.add_theme_constant_override("separation", 6)
 	_reorg_box.add_child(numbers)
 	_split_left.theme_type_variation = &"PKDossierCaption"
@@ -77,7 +77,7 @@ func build(panel) -> void:
 	_split.pressed.connect(panel._emit_action.bind(&"split", {}))
 	numbers.add_child(_split)
 
-	var merge_row := HBoxContainer.new()
+	var merge_row := UIControlParts.h_box_container()
 	merge_row.add_theme_constant_override("separation", 6)
 	_reorg_box.add_child(merge_row)
 	_targets.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -88,11 +88,11 @@ func build(panel) -> void:
 	_merge.pressed.connect(_confirm_merge.bind(panel))
 	merge_row.add_child(_merge)
 
-	var links := HFlowContainer.new()
+	var links := UIControlParts.h_flow_container()
 	links.visible = false
 	_field_controls.add_child(links)
 	for action in [&"manage", &"deploy"]:
-		var link := Button.new()
+		var link := UIControlParts.button()
 		link.text = "编制" if action == &"manage" else "部署战线"
 		link.pressed.connect(panel._emit_action.bind(action, {}))
 		if action == &"deploy":

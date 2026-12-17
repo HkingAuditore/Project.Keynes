@@ -10,9 +10,7 @@ constexpr uint32_t OWNED_STATE_VERSION = 4u;
 constexpr uint32_t OWNED_PENDING_STRUCTURE_BLOCK = 14u;
 constexpr uint32_t OWNED_POPULATION_RECONCILE_BLOCK = 15u;
 constexpr uint32_t OWNED_PROCUREMENT_BLOCK = 16u;
-constexpr uint32_t OWNED_TRADE_PLAN_BLOCK = 17u;
-constexpr uint32_t OWNED_LIVING_COST_EXCEPTIONS_BLOCK = 18u;
-constexpr uint32_t OWNED_SETTLEMENT_NAME_BLOCK = 19u;
+constexpr uint32_t OWNED_SETTLEMENT_NAME_BLOCK = 17u;
 
 inline void owned_put_u32(std::vector<uint8_t> &out, uint32_t value) {
     for (int i = 0; i < 4; ++i)

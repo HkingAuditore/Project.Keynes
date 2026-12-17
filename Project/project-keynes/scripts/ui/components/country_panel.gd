@@ -12,6 +12,7 @@ const CountryRename = preload("res://scenes/ui/country_rename.tscn")
 # but framing, so no screen inherits another domain's dossier chrome or tabs.
 signal close_requested()
 signal section_selected(section_id: String)
+signal district_family_requested(cell: int, family_handle: int)
 signal locate_cell_requested(cell: int)
 ## Same intent as `locate_cell_requested`, but for "these N cells", which is what
 ## a card with a per-cell selector resolves to. Kept separate because the two
@@ -188,6 +189,7 @@ func _ready() -> void:
 	if _politics_workspace.has_signal("target_cells_requested"):
 		_politics_workspace.target_cells_requested.connect(
 			func(cells: PackedInt32Array): target_cells_requested.emit(cells))
+	_politics_workspace.district_family_requested.connect(district_family_requested.emit)
 	if _politics_workspace.has_signal("locate_cell_requested"):
 		_politics_workspace.locate_cell_requested.connect(
 			func(cell: int): locate_cell_requested.emit(cell))

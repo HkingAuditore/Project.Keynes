@@ -28,10 +28,8 @@ def main():
     args = parser.parse_args()
     require_fixed_replay_cadence()
     args.log_dir.mkdir(parents=True, exist_ok=False)
-    # No day-1 case: a new-process resume of a day-1 save differs in ECONOMY on
-    # day 2 only (first-day vision solve order) and matches again from day 3;
-    # see docs/architecture/feature-status.md.
-    cases = [("save2", "standard", 2), ("calendar5", "calendar", 5),
+    # First-day setup, then a regular post-settlement checkpoint.
+    cases = [("save1", "standard", 1), ("save2", "standard", 2), ("calendar5", "calendar", 5),
              ("multicountry5", "multicountry", 5), ("military20", "military", 20)]
     # military365 is opt-in (--military-annual): whether the day-365 Effect->
     # Country command reaches Country before the annual save checks for an

@@ -309,11 +309,6 @@ bool NativeEconomyRuntime::apply_ecp2_authority_internal(
         return false;
     }
     if (!begin_restore_internal(error)) return false;
-    // Live was preserved through begin_restore; only now open the candidate
-    // rebuild surface (caller already holds a rollback backup when live was
-    // previously bootstrapped).
-    prepare_restore_candidate_scratch();
-
     std::vector<std::vector<uint8_t>> ordered_chunks;
     // Every optional extension section must be inside this range; END (31)
     // maps to no ECP2 domain, so visiting it here collects nothing and the

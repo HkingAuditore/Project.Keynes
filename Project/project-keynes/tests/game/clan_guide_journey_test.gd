@@ -1,6 +1,71 @@
 extends "res://tests/family/family_player_journey_test.gd"
 
+const Planning = preload("res://scripts/ui/game_ui/district_planning_routes.gd")
 const Routes = preload("res://scripts/ui/game_ui/clan_guide_routes.gd")
+
+
+var selected_level := WorldDifficulty.DEFAULT
+
+
+# Route input through the viewport so a modal cover, disabled button or
+# off-screen hit target actually fails the journey instead of bypassing it.
+func _click_button(button: BaseButton, label: String) -> bool:
+	await process_frame
+	if not check(is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled,
+			label + " is available"): return false
+	var point := button.get_global_transform_with_canvas() * (button.size * 0.5)
+	if not check(root.get_visible_rect().has_point(point), label + " is on screen"): return false
+	var move := InputEventMouseMotion.new()
+	move.position = point
+	move.global_position = point
+	root.push_input(move, true)
+	var hit := root.gui_get_hovered_control()
+	if not check(hit == button or (hit != null and button.is_ancestor_of(hit)),
+			label + " receives mouse input, hit " + str(hit)): return false
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		event.pressed = pressed
+		root.push_input(event, true)
+	return true
+
+
+func launch_world(_flow: Node, config: NewGameConfig) -> bool:
+	var menu = (load("res://scenes/main_menu.tscn") as PackedScene).instantiate()
+	root.add_child(menu)
+	current_scene = menu
+	await process_frame
+	if not await _click_button(menu.get_node("%NewGameButton"), "new campaign"): return false
+	await process_frame
+	var options: OptionButton = menu.get_node("%DifficultyOption")
+	check(options.item_count == WorldDifficulty.COUNT and options.selected == WorldDifficulty.DEFAULT,
+		"new campaign offers five levels, default normal")
+	selected_level = config.base.difficulty
+	options.select(selected_level)
+	options.item_selected.emit(selected_level)
+	check(menu._selected_difficulty() == selected_level and menu._difficulty_hint.text == WorldDifficulty.hint_of(selected_level),
+		"menu description matches selected rule")
+	menu._size_option.select(0)
+	menu._size_option.item_selected.emit(0)
+	menu._seed_box.value = config.base.initial_seed
+	menu._foreign_count_box.value = config.country.foreign_count
+	await process_frame
+	var start: Button = menu.get_node("%StartButton")
+	if not check(start.is_visible_in_tree() and not start.disabled, "main menu start is available"):
+		return false
+	await capture("menu-world")
+	if not await _click_button(start, "start campaign"): return false
+	var deadline := Time.get_ticks_msec() + 30000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if current_scene is PlayerGame:
+			game = current_scene
+			if game.get_node("RuntimeHost").is_runtime_ready_for_ticks():
+				return true
+	return check(false, "main menu opened a playable campaign")
 
 
 func exercise(runtime: WorldRuntimeHost) -> void:
@@ -34,7 +99,7 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	await process_frame
 	var dialog := ui._family_founding_dialog
 	dialog.reveal_all()
-	dialog._cards[0].choose_button().pressed.emit()
+	if not await _click_button(dialog._cards[0].choose_button(), "found a family"): return
 	while dialog.visible and Time.get_ticks_msec() < deadline:
 		await process_frame
 	clock.pause(true)
@@ -50,6 +115,9 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 		var target := Routes.target(ui, guide, id)
 		if not check(target != null, "locate " + id + " " + book.status):
 			return
+		if id == "market":
+			var expected := "贸易运输" if selected_level == WorldDifficulty.HELL else "全国市场"
+			check(book.page.get_child(2).text.contains(expected), "market lesson explains this world's scope")
 		if id == "production":
 			check(not Routes.building_row(ui._right_panel, guide).is_empty(), "published row for new building")
 		if id == "review":
@@ -117,6 +185,34 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	clock.pause(true)
 	if not check(guide.new_cell >= 0 and guide.new_cell != guide.home, "settled new territory"):
 		return
+	var economy = runtime.get_generator().get_economy_facade()
+	var home := {}
+	var colony := {}
+	# The settlement receipt and on-demand market views can publish separately.
+	for frame in 256:
+		home = economy.market_cell_snapshot(guide.home)
+		colony = economy.market_cell_snapshot(guide.new_cell)
+		if home.get("ok", false) and colony.get("ok", false) and home.get("read_view_day", -1) == colony.get("read_view_day", -2):
+			break
+		await process_frame
+	if not check(home.get("ok", false) and colony.get("ok", false) and home.get("read_view_day", -1) == colony.get("read_view_day", -2), "both markets published for the same date"):
+		print("JOURNEY_UNAVAILABLE ", colony.get("reason"), " ", colony.get("code"))
+		return
+	var level := selected_level
+	var scope := int(WorldDifficulty.preset(level).market_scope)
+	check(home.world_difficulty == level and colony.world_difficulty == level
+		and home.market_scope == scope and colony.market_scope == scope, "world rules survive expedition reload")
+	check(home.district_id > 0 and colony.district_id == 0 and colony.family_remaining == 0
+		and colony.family_founding_reason == "no_district" and not player.family_founding_locked(),
+		"unassigned settlement cannot found or block play")
+	if scope == WorldDifficulty.MarketScope.NATIONAL:
+		check(home.market_id == colony.market_id and home.stock == colony.stock and home.price == colony.price,
+			"new territory shares national inventory and prices")
+	else:
+		check(home.market_id != colony.market_id, "hell settlement retains its own market")
+	print("JOURNEY_MARKETS ", [guide.home, guide.new_cell, home.get("market_scope"), home.get("district_id"),
+		home.get("market_id"), colony.get("district_id"), colony.get("market_id"), colony.get("family_founding_reason"),
+		home.get("read_view_day"), colony.get("read_view_day")])
 	ui._colonization_panel.close_panel()
 	await process_frame
 	await book._locate()
@@ -134,17 +230,270 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	book.page.get_child(2).pressed.emit()
 	check(guide.mode == "finished" and not book.card.visible and not book.bookmark.visible, "finish hides card and bookmark when no unread events")
 	check(runtime.is_runtime_ready_for_ticks(), "world still playable")
+	await _district_journey(runtime, ui, player, clock, guide.home, guide.new_cell, scope)
+
+
+func _run_days(clock: WorldClock, player: PlayerController, days: int, expected_rewards := 0) -> bool:
+	var target := clock.day_index() + days
+	var until := Time.get_ticks_msec() + 15000
+	var chosen := -1
+	var rewards := 0
+	while clock.day_index() < target and Time.get_ticks_msec() < until:
+		if player.era_reward_locked():
+			var generation := int(player.get("_era_reward_generation"))
+			if chosen != generation:
+				var reply: Dictionary = player.request_command(&"era_reward.choose", {
+					"offer_generation": generation, "choice_index": 0})
+				if not check(reply.get("ok", false), "choose new era reward " + str(reply.get("reason", ""))):
+					return false
+				chosen = generation
+				rewards += 1
+		elif clock.paused:
+			clock.pause(false)
+		await process_frame
+	clock.pause(true)
+	check(rewards == expected_rewards, "only the expected era rewards were issued")
+	return check(clock.day_index() >= target, "campaign advances to day %d" % target)
+
+
+func _district_journey(runtime: WorldRuntimeHost, ui: GameUIManager, player: PlayerController,
+		clock: WorldClock, capital: int, cell: int, scope: int) -> void:
+	var economy = runtime.get_generator().get_economy_facade()
+	var view: Dictionary = player.get_country_districts_snapshot()
+	var plan: Dictionary
+	for frame in 128:
+		plan = player.preview_admin_district(cell, 0)
+		if plan.get("impact", {}).get("ok", false): break
+		await process_frame
+	if not check(plan.get("reason") == "district_limit_reached" and plan.get("impact", {}).get("population") == 1,
+			"opening limit blocks premature district despite valid population preview"):
+		return
+	# Advance the test economy with GM commands. Keep zoning and family choices on player paths.
+	var era := runtime.execute_gm_command("country.set_era", {"country_handle": view.country_handle,
+		"era": 3, "include_current_era": "false"})
+	var cash := runtime.execute_gm_command("economy.treasury_cash", {"amount": 1000000, "mode": "delta"})
+	if not check(era.get("ok", false) and cash.get("ok", false), "test world queues first era and budget"):
+		return
+	if not await _run_days(clock, player, 6, 3): return
+	var ceremony_deadline := Time.get_ticks_msec() + 10000
+	while ui.is_era_ceremony_playing() and Time.get_ticks_msec() < ceremony_deadline:
+		if ui._era_ceremony.can_skip(): ui._era_ceremony.skip()
+		await process_frame
+	if not check(not ui.is_era_ceremony_playing(), "map clear after era ceremony"): return
+	clock.pause(true)
+	for frame in 128:
+		plan = player.preview_admin_district(cell, 0)
+		if plan.get("can_create", false) and plan.get("impact", {}).get("ok", false): break
+		await process_frame
+	print("JOURNEY_DISTRICT ", plan)
+	if not check(plan.get("can_create", false) and plan.get("impact", {}).get("ok", false), "available district and family preview"): return
+	var impact: Dictionary = plan.impact
+	var expected_changes := 0 if scope == WorldDifficulty.MarketScope.NATIONAL else 1
+	check(impact.limit == 4 and impact.market_scope == scope and impact.market_cells_changed == expected_changes
+		and impact.families.size() == 1 and impact.districts.back().after == 1, "family counted once in proposed district")
+	Planning.set_active(ui, true)
+	Planning.handle_map_cell(ui, cell)
+	if not check(ui._district_planning_selected_cell == cell, "select district seat on map"): return
+	check(Planning.clear_selected_candidate(ui) and ui._district_planning_selected_cell == -1, "cancel without charging")
+	Planning.set_active(ui, false)
+	Planning.set_active(ui, true)
+	Planning.handle_map_cell(ui, cell)
+	await process_frame
+	var planning_rect: Rect2 = ui._district_planning_bar.get_global_rect()
+	check(root.get_visible_rect().encloses(planning_rect) and planning_rect.end.y <= root.get_visible_rect().end.y - 96,
+		"planning preview clears navigation")
+	await capture("district-new")
+	ui._district_planning_bar._name_input.text = "河谷"
+	if not await _click_button(ui._district_planning_bar._confirm, "confirm district from map"): return
+	if not check(not Planning.is_active(ui), "creation accepted"): return
+	if not await _run_days(clock, player, 3): return
+	var home: Dictionary
+	var colony: Dictionary
+	for frame in 128:
+		home = economy.market_cell_snapshot(capital)
+		colony = economy.market_cell_snapshot(cell)
+		if home.get("ok", false) and colony.get("ok", false) and home.read_view_day == colony.read_view_day and colony.district_id != home.district_id: break
+		await process_frame
+	if not check(colony.get("district_id", 0) > 0 and colony.district_id != home.get("district_id")
+		and colony.family_count == 1 and home.family_count == 1 and colony.family_remaining == 3
+		and (home.market_id == colony.market_id) == (scope == WorldDifficulty.MarketScope.NATIONAL),
+		"one household active in both districts and correct market sharing"): return
+	print("JOURNEY_NEW_DISTRICT ", [home.district_id, colony.district_id, home.market_id, colony.market_id])
+	for direction in 6:
+		var neighbor: int = ui._map.neighbor_index(capital, direction)
+		if neighbor < 0 or neighbor == cell or ui._map.is_water_arr[neighbor] != 0: continue
+		check(runtime.execute_gm_command("economy.set_cell_population", {
+			"cell": neighbor, "amount": 12, "mode": "set"}).get("ok", false), "populate neighboring territory")
+		check(runtime.execute_gm_command("country.transfer_territory", {
+			"cell": neighbor, "country_handle": view.country_handle}).get("ok", false), "transfer neighboring territory")
+	if not await _run_days(clock, player, 2): return
+	var front: Dictionary = player.preview_cell_assignment(colony.district_id, PackedInt32Array(), PackedInt32Array())
+	if not check(not front.get("legal_frontier", []).is_empty(), "legal frontier for boundary planning"): return
+	var pick: int = front.legal_frontier[0]
+	Planning.set_active(ui, true, -int(colony.district_id))
+	Planning.handle_map_cell(ui, pick)
+	for frame in 128:
+		Planning.BoundaryRoutes.refresh(ui)
+		if ui._district_boundary_session.view.get("impact", {}).get("ok", false): break
+		await process_frame
+	var edit: Dictionary = ui._district_boundary_session.view
+	if not check(edit.get("accepted_assign_cells", []).has(pick) and edit.get("affordable", false)
+		and edit.get("impact", {}).get("population") == 12 and edit.impact.market_cells_changed == expected_changes
+		and edit.impact.districts.size() == 2 and edit.impact.families.is_empty(), "published boundary preview and cost"): return
+	await process_frame
+	var boundary_rect: Rect2 = ui._district_boundary_bar.get_global_rect()
+	check(root.get_visible_rect().encloses(boundary_rect) and boundary_rect.end.y <= root.get_visible_rect().end.y - 96,
+		"boundary preview clears navigation")
+	await capture("district-boundary")
+	if not await _click_button(ui._district_boundary_bar._confirm, "confirm boundary"): return
+	check(ui._district_boundary_session.submitted.has(pick), "confirm assignment")
+	Planning.set_active(ui, false)
+	if not await _run_days(clock, player, 2): return
+	var after: Dictionary = player.get_country_districts_snapshot()
+	var matched := false
+	for district in after.districts:
+		if district.district_id == colony.district_id: matched = district.locked_cells.has(pick)
+	check(matched, "boundary edit is committed to the selected district")
+	# Give existing professions enough households, private businesses and goods
+	# to qualify for three distinct milestones. No GM command creates a family.
+	var pop: Dictionary
+	for frame in 128:
+		pop = economy.population_cell_snapshot(capital)
+		if pop.get("ok", false) and pop.has("handles"): break
+		await process_frame
+	if not check(not pop.get("handles", []).is_empty(), "capital professions published"): return
+	for handle in pop.handles:
+		check(runtime.execute_gm_command("economy.add_population", {
+			"cohort_handle": handle, "amount": 800}).get("ok", false), "grow incumbent profession")
+	for good in ["gathered_plants", "grain", "clothing"]:
+		check(runtime.execute_gm_command("economy.market_stock", {"cell": capital, "good_id": good,
+			"quantity": 2000000, "mode": "delta"}).get("ok", false), "supply " + good)
+	for building in ["gathering_ground", "subsistence_farm", "deadwood_gathering_camp"]:
+		check(runtime.execute_gm_command("economy.adjust_building", {"cell": capital, "building_id": building,
+			"count": 400, "mode": "delta"}).get("ok", false), "staff " + building)
+	clock.set_speed(20.0)
+	var until := Time.get_ticks_msec() + 30000
+	var choices := 0
+	var chosen := -1
+	while clock.day_index() < 82 and Time.get_ticks_msec() < until:
+		if player.family_founding_locked():
+			var id := int(player.get("_family_founding_offer_id"))
+			if chosen != id:
+				var reward: Dictionary = runtime.player_confirmation_view().get("family_offer", {})
+				if not reward.is_empty():
+					var marker = game._decision_markers._family_marker
+					if not marker.shown:
+						await process_frame
+						continue
+					choices += 1
+					if not check(choices <= 3 and reward.get("family_count") == choices and reward.get("cell") == capital,
+						"only eligible district milestones can interrupt play"): return
+					marker.pressed.emit()
+					var dialog := ui._family_founding_dialog
+					if choices == 3:
+						while dialog._dealing and Time.get_ticks_msec() < until:
+							await process_frame
+						if not check(not dialog._dealing and dialog._archive_surface.modulate.a == 1.0,
+							"fourth family fully revealed"): return
+						await capture("district-fourth-family")
+					else:
+						dialog.reveal_all()
+					if not check(dialog.visible and not dialog._cards[0].choose_button().disabled, "additional household selectable"): return
+					if not await _click_button(dialog._cards[0].choose_button(), "found a family"): return
+					chosen = id
+			player._sync_family_founding_offer()
+		elif clock.paused: clock.pause(false)
+		await process_frame
+	clock.pause(true)
+	for frame in 128:
+		home = economy.market_cell_snapshot(capital)
+		if home.get("read_view_day", -1) >= 81: break
+		await process_frame
+	if not check(choices == 3 and home.get("family_count") == 4 and home.get("family_reserved") == 0
+		and home.family_founding_reason == "district_full" and not player.family_founding_locked()
+		and home.read_view_day >= 81, "four households and no fifth interruption across the next review"): return
+	# Relocate the seat to the populated cell assigned above. Keep its identity
+	# and the original colony's family even if the nearest boundaries change.
+	var moving := int(colony.district_id)
+	for frame in 128:
+		plan = player.preview_admin_district(pick, moving)
+		if plan.get("impact", {}).get("ok", false): break
+		await process_frame
+	print("JOURNEY_MOVE ",plan)
+	if not check(plan.get("can_create", false) and plan.get("impact", {}).get("ok", false),
+			"published seat relocation preview"): return
+	check(plan.impact.market_cells_changed == expected_changes and plan.impact.population == 1
+		and plan.impact.get("covered_population", -1) == 10
+		and plan.impact.families.size() == 1 and plan.impact.districts.back().after == 0,
+		"moving the seat releases the last local family without creating another identity")
+	Planning.set_active(ui, true, moving)
+	Planning.handle_map_cell(ui, pick)
+	await process_frame
+	if not check(ui._district_planning_selected_cell == pick, "map locks the new seat"): return
+	await capture("district-move")
+	if not await _click_button(ui._district_planning_bar._confirm, "confirm relocation from map"): return
+	if not check(not Planning.is_active(ui), "relocation accepted"): return
+	if not await _run_days(clock, player, 3): return
+	var relocated := false
+	for frame in 128:
+		for row in player.get_country_districts_snapshot().get("districts", []):
+			if row.district_id == moving and row.center_cell == pick and row.name_override == "河谷":
+				relocated = true
+		if relocated: break
+		await process_frame
+	if not check(relocated, "district keeps its name and identity after moving the seat"): return
+	var seat: Dictionary
+	for frame in 128:
+		seat = economy.market_cell_snapshot(pick)
+		colony = economy.market_cell_snapshot(cell)
+		if seat.get("ok", false) and colony.get("ok", false) and seat.read_view_day == colony.read_view_day \
+				and seat.district_id == moving and colony.district_id == home.district_id: break
+		await process_frame
+	if not check(seat.get("district_id") == moving and seat.get("family_count") == 0
+		and colony.get("family_count") == 4 and (seat.market_id == colony.market_id) == (expected_changes == 0),
+		"relocation updates both actual family counts and the correct market scope"): return
+	ui._right_panel.admin_district_remove_requested.emit(moving, pick)
+	if not await _run_days(clock, player, 3): return
+	for frame in 128:
+		colony = economy.market_cell_snapshot(cell)
+		seat = economy.market_cell_snapshot(pick)
+		if seat.get("ok", false) and colony.get("ok", false) and seat.read_view_day == colony.read_view_day \
+				and seat.district_id == home.district_id: break
+		await process_frame
+	check(seat.get("district_id") == home.district_id and seat.get("market_id") == colony.get("market_id")
+		and colony.get("district_id") == home.district_id and colony.family_count == 4 and colony.family_remaining == 0,
+		"removing the seat reunites branches without double counting")
+	var saves := OS.get_environment("PK_SAVE_DIR").replace("\\", "/").simplify_path()
+	if not saves.is_absolute_path() or not saves.get_file().begins_with("journey-guide-"): return
+	if not await _reload_slot("manual_2"): return
+	var resumed: WorldRuntimeHost = game.get_node("RuntimeHost")
+	var restored = resumed.get_generator().get_economy_facade()
+	var restored_clock: WorldClock = game.get_node("WorldClock")
+	var restored_player: PlayerController = game.get_node("PlayerController")
+	if not await _run_days(restored_clock, restored_player, 8): return
+	for frame in 128:
+		home = restored.market_cell_snapshot(capital)
+		colony = restored.market_cell_snapshot(cell)
+		if home.get("ok", false) and colony.get("ok", false) and home.read_view_day == colony.read_view_day: break
+		await process_frame
+	check(home.get("family_count") == 4 and colony.get("family_count") == 4 and home.market_scope == scope
+		and home.district_id == colony.district_id and home.market_id == colony.market_id
+		and home.family_remaining == 0 and not restored_player.family_founding_locked(), "restored merged district remains full")
 
 
 func _reload_expedition(saves: String) -> bool:
 	if not check(DirAccess.get_files_at(saves).is_empty(), "dedicated empty guide save directory"):
 		return false
-	var saved: Dictionary = await root.get_node("GameSave").request_manual_save("manual_1")
-	if not check(saved.get("ok", false), "save en route " + str(saved.get("code", ""))):
+	return await _reload_slot("manual_1")
+
+
+func _reload_slot(slot: String) -> bool:
+	var saved: Dictionary = await root.get_node("GameSave").request_manual_save(slot)
+	if not check(saved.get("ok", false), "save " + slot + " " + str(saved.get("code", ""))):
 		return false
 	var previous := game.get_instance_id()
-	var started: Dictionary = root.get_node("GameFlow").begin_load_game("manual_1")
-	if not check(started.get("ok", false), "load expedition through GameFlow"):
+	var started: Dictionary = root.get_node("GameFlow").begin_load_game(slot)
+	if not check(started.get("ok", false), "load through GameFlow " + slot):
 		return false
 	var deadline := Time.get_ticks_msec() + 30000
 	while Time.get_ticks_msec() < deadline:

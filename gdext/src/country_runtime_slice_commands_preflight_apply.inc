@@ -10,7 +10,7 @@
                           command.stable_id) != batch.countries.stable_id.end()) {
                 error = "country_create_identity_invalid"; break;
             }
-            if (command.cell < 0 || command.cell >= _cell_count || _is_water[static_cast<size_t>(command.cell)] != 0) {
+            if (command.cell < 0 || command.cell >= _cell_count || cell_water_or_unknown(command.cell)) {
                 error = "country_create_territory_invalid"; break;
             }
             const int32_t old_owner = batch.direct_unique_territory
@@ -127,7 +127,7 @@
             event_new_country_slot = slot;
         } else if (command.opcode == COMMAND_TRANSFER_TERRITORY ||
                    command.opcode == COMMAND_CLAIM_UNOWNED_TERRITORY) {
-            if (command.cell < 0 || command.cell >= _cell_count || _is_water[static_cast<size_t>(command.cell)] != 0) {
+            if (command.cell < 0 || command.cell >= _cell_count || cell_water_or_unknown(command.cell)) {
                 error = "country_transfer_cell_invalid"; break;
             }
             int32_t target = NEUTRAL_SLOT;
@@ -152,7 +152,7 @@
                 ++batch.countries.territory_count[static_cast<size_t>(target)];
                 ++batch.countries.state_version[static_cast<size_t>(target)];
                 mark_country(target);
-            } else if (old_owner >= 0 &&
+            } else if (old_owner >= 0 && command.producer_id == COUNTRY_DEPOPULATION_PRODUCER_ID &&
                        batch.countries.territory_count[static_cast<size_t>(old_owner)] <= 0) {
                 // The last populated claim is gone. Dissolve instead of leaving
                 // an active country with no land (country_last_territory_protected).
@@ -683,7 +683,7 @@
                 break;
             }
             if (command.cell < 0 || command.cell >= _cell_count ||
-                _is_water[static_cast<size_t>(command.cell)] != 0 ||
+                cell_water_or_unknown(command.cell) ||
                 owner_of(command.cell) != slot) {
                 error = "country_cell_tax_territory_invalid";
                 break;

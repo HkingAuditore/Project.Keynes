@@ -11,6 +11,11 @@ func _init() -> void:
 	var catalog: Dictionary = Catalog.compile_native_catalog()
 	_expect("catalog compiles", bool(catalog.get("ok", false)))
 	catalog.erase("ok")
+	# The default starting regime blocks private investment. Run the
+	# comparison under the council, with the same catalog of recipes.
+	catalog.political_regime_ids = PackedStringArray(["local_council"])
+	catalog.political_regime_capability_bits = PackedInt32Array([0])
+	catalog.political_regime_required_technology_ids = PackedStringArray([""])
 	var profile: Dictionary = load("res://data/economy/default_economy.tres").to_native_profile()
 	_test_unit_cost_symmetry_and_in_kind_incumbent(catalog, profile)
 	_test_npv_ranking_and_driver_dedup(catalog, profile)
@@ -31,36 +36,36 @@ func _test_unit_cost_symmetry_and_in_kind_incumbent(source_catalog: Dictionary,
 	profile.family_runtime_mode = "OFF"
 	profile.merchant_market_making_days_q16 = 1966080
 	var ids: PackedStringArray = catalog.building_type_ids
-	var surface_coal := ids.find("surface_coal_gathering")
-	var coal_mine := ids.find("coal_mine")
+	var hide_shelter := ids.find("hide_scraping_shelter")
+	var tailor_shop := ids.find("tailor_shop")
 	var deadwood := ids.find("deadwood_gathering_camp")
 	var logging_camp := ids.find("timber_collector")
 	var blocking_good := _blocking_good(catalog)
-	_block_construction_except(catalog, PackedInt32Array([coal_mine, logging_camp]), blocking_good)
+	_block_construction_except(catalog, PackedInt32Array([tailor_shop, logging_camp]), blocking_good)
 	var ext := _configured(catalog, profile, 9301)
 	_seed_all_reserves(ext, catalog, 1000000000.0)
 	var sigs: PackedStringArray = catalog.signature_keys
-	var miner := sigs.find("miner|default")
+	var apprentice := sigs.find("apprentice|default")
 	var forager := sigs.find("forager|default")
-	var industrialist := sigs.find("industrialist|default")
+	var artisan := sigs.find("artisan|default")
 	var manager := sigs.find("manager|default")
 	var merchant := sigs.find("merchant|default")
 	var goods: PackedStringArray = catalog.good_ids
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000000)
-	stock[goods.find("coal")] = 0
+	stock[goods.find("clothing")] = 0
 	stock[goods.find("logs")] = 0
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0, 0, 0]),
-		"signature_ids": PackedInt32Array([miner, forager, industrialist, manager, merchant]),
-		"population": PackedInt64Array([160, 40, 12, 20, 4]),
+		"signature_ids": PackedInt32Array([apprentice, forager, artisan, manager, merchant]),
+		"population": PackedInt64Array([160, 40, 32, 20, 4]),
 		"funds": PackedInt64Array([50000000, 10000000, 5000000000, 10000000, 1000000000]),
 	}, {
 		"stock": stock,
 		"building_cells": PackedInt32Array([0, 0]),
-		"building_type_ids": PackedInt32Array([surface_coal, deadwood]),
-		"building_owner_signature_ids": PackedInt32Array([forager, forager]),
+		"building_type_ids": PackedInt32Array([hide_shelter, deadwood]),
+		"building_owner_signature_ids": PackedInt32Array([artisan, forager]),
 		"building_counts": PackedInt64Array([12, 10]),
 	})
 	_expect("symmetry fixture bootstraps (%s)" % str(boot), bool(boot.get("ok", false)))
@@ -73,11 +78,11 @@ func _test_unit_cost_symmetry_and_in_kind_incumbent(source_catalog: Dictionary,
 	var ch_costs: PackedInt64Array = snap.get("investment_candidate_challenger_unit_cost", PackedInt64Array())
 	var inc_costs: PackedInt64Array = snap.get("investment_candidate_incumbent_unit_cost", PackedInt64Array())
 	var stealables: PackedInt64Array = snap.get("investment_candidate_stealable", PackedInt64Array())
-	var coal_row := cand_types.find(coal_mine)
+	var tailor_row := cand_types.find(tailor_shop)
 	var log_row := cand_types.find(logging_camp)
-	_expect("coal_mine challenger computes lower unit cost than self-employed surface_coal_gathering",
-		coal_row >= 0 and ch_costs[coal_row] > 0 and inc_costs[coal_row] > ch_costs[coal_row]
-		and stealables[coal_row] > 0)
+	_expect("tailor_shop challenger computes lower unit cost than self-employed hide_scraping_shelter",
+		tailor_row >= 0 and ch_costs[tailor_row] > 0 and inc_costs[tailor_row] > ch_costs[tailor_row]
+		and stealables[tailor_row] > 0)
 	_expect("self-retaining deadwood_gathering_camp still registers positive incumbent unit cost",
 		log_row >= 0 and inc_costs[log_row] > 0)
 	_expect("symmetry fixture conserves ledgers",
@@ -95,40 +100,40 @@ func _test_npv_ranking_and_driver_dedup(source_catalog: Dictionary,
 	profile.investment_portfolio_max_types = 4
 	profile.investment_review_days = 5
 	var ids: PackedStringArray = catalog.building_type_ids
-	var surface_coal := ids.find("surface_coal_gathering")
-	var coal_mine := ids.find("coal_mine")
+	var primitive_clay := ids.find("primitive_clay_pit")
+	var clay_collector := ids.find("clay_collector")
 	var hide_shelter := ids.find("hide_scraping_shelter")
 	var tailor_shop := ids.find("tailor_shop")
 	var blocking_good := _blocking_good(catalog)
 	_block_construction_except(catalog, PackedInt32Array([
-		surface_coal, coal_mine, hide_shelter, tailor_shop]), blocking_good)
+		primitive_clay, clay_collector, hide_shelter, tailor_shop]), blocking_good)
 	var goods: PackedStringArray = catalog.good_ids
-	var coal_good := goods.find("coal")
+	var clay_good := goods.find("clay")
 	var clothing_good := goods.find("clothing")
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
-	prices[coal_good] = int((catalog.good_reference_max_price as PackedInt32Array)[coal_good])
+	prices[clay_good] = int((catalog.good_reference_max_price as PackedInt32Array)[clay_good])
 	prices[clothing_good] = int((catalog.good_reference_max_price as PackedInt32Array)[clothing_good])
 	catalog.good_default_price = prices
 	var ext := _configured(catalog, profile, 9302)
 	_seed_all_reserves(ext, catalog, 1000000000.0)
 	var sigs: PackedStringArray = catalog.signature_keys
 	var industrialist := sigs.find("industrialist|default")
-	var guild_master := sigs.find("guild_master|default")
+	var artisan := sigs.find("artisan|default")
 	var forager := sigs.find("forager|default")
 	var miner := sigs.find("miner|default")
 	var apprentice := sigs.find("apprentice|default")
-	var journeyman := sigs.find("journeyman|default")
+	var industrial_worker := sigs.find("industrial_worker|default")
 	var manager := sigs.find("manager|default")
 	var merchant := sigs.find("merchant|default")
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000000)
-	stock[coal_good] = 0
+	stock[clay_good] = 0
 	stock[clothing_good] = 0
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0]),
 		"signature_ids": PackedInt32Array([
-			industrialist, guild_master, forager, miner, apprentice, journeyman, manager, merchant]),
+			industrialist, artisan, forager, miner, apprentice, industrial_worker, manager, merchant]),
 		"population": PackedInt64Array([50, 50, 200, 1500, 1000, 1000, 200, 20]),
 		"funds": PackedInt64Array([
 			50000000000, 50000000000, 500000000, 500000000, 500000000, 500000000, 500000000, 20000000000]),
@@ -153,8 +158,8 @@ func _test_npv_ranking_and_driver_dedup(source_catalog: Dictionary,
 		for tid in snap.get("group_type_ids", PackedInt32Array()) as PackedInt32Array:
 			if not built_types.has(int(tid)):
 				built_types.append(int(tid))
-	_expect("higher-NPV coal_mine beats low-capex surface_coal_gathering",
-		built_types.has(coal_mine) and not built_types.has(surface_coal))
+	_expect("higher-NPV clay_collector beats low-capex primitive_clay_pit",
+		built_types.has(clay_collector) and not built_types.has(primitive_clay))
 	_expect("higher-NPV tailor_shop beats low-capex hide_scraping_shelter",
 		built_types.has(tailor_shop) and not built_types.has(hide_shelter))
 	_expect("npv fixture conserves ledgers",
@@ -287,7 +292,7 @@ func _test_merchant_post_retains_second_merchant_and_cold_loads(source_catalog: 
 	profile.family_runtime_mode = "OFF"
 	profile.investment_max_growth_share_q16 = 0
 	var ids: PackedStringArray = catalog.building_type_ids
-	var post_id := ids.find("merchant_post")
+	var post_id := ids.find("early_merchant_post")
 	var gathering_id := ids.find("gathering_ground")
 	var ext := _configured(catalog, profile, 9305)
 	_seed_all_reserves(ext, catalog, 1000000000.0)
@@ -358,85 +363,85 @@ func _test_ownerless_employer_building_does_not_hire_or_accrue_wages(
 	profile.family_runtime_mode = "OFF"
 	profile.investment_max_growth_share_q16 = 0
 	var ids: PackedStringArray = catalog.building_type_ids
-	var clay_pit := ids.find("early_clay_pit")
+	var mine := ids.find("coal_mine")
 	var sigs: PackedStringArray = catalog.signature_keys
-	var landlord := sigs.find("landlord|default")
-	var enslaved := sigs.find("enslaved_laborer|default")
+	var industrialist := sigs.find("industrialist|default")
+	var miner := sigs.find("miner|default")
 	var unemployed := sigs.find("unemployed|default")
 	var merchant := sigs.find("merchant|default")
 	var goods: PackedStringArray = catalog.good_ids
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(100000000)
-	stock[goods.find("clay")] = 0
-	# 1) Refused/ownerless case: broke unemployed cannot become landlord,
-	#    but could become enslaved_laborer if employee demand ignored filled_owner.
+	stock[goods.find("coal")] = 0
+	# 1) Refused/ownerless case: broke unemployed cannot become industrialist,
+	#    but could become miner if employee demand ignored filled_owner.
 	var ext_empty := _configured(catalog, profile, 9306)
 	_seed_all_reserves(ext_empty, catalog, 1000000000.0)
 	var boot_empty: Dictionary = ext_empty.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0]),
-		"signature_ids": PackedInt32Array([unemployed, enslaved, merchant]),
+		"signature_ids": PackedInt32Array([unemployed, miner, merchant]),
 		"population": PackedInt64Array([10, 4, 1]),
 		"funds": PackedInt64Array([0, 0, 1000000000]),
 	}, {
 		"stock": stock,
 		"building_cells": PackedInt32Array([0]),
-		"building_type_ids": PackedInt32Array([clay_pit]),
-		"building_owner_signature_ids": PackedInt32Array([landlord]),
+		"building_type_ids": PackedInt32Array([mine]),
+		"building_owner_signature_ids": PackedInt32Array([industrialist]),
 		"building_counts": PackedInt64Array([1]),
 		"building_owner_fill": PackedInt64Array([0]),
 	})
-	_expect("ownerless clay pit fixture bootstraps", bool(boot_empty.get("ok", false)))
+	_expect("ownerless mine fixture bootstraps", bool(boot_empty.get("ok", false)))
 	var rep_empty := {}
 	for day in range(2):
 		rep_empty = _run_day(ext_empty, day)
 	var snap_empty: Dictionary = ext_empty.get_building_cell_snapshot(0)
-	var grp_empty := (snap_empty.group_type_ids as PackedInt32Array).find(clay_pit)
+	var grp_empty := (snap_empty.group_type_ids as PackedInt32Array).find(mine)
 	var emp_empty := 0
 	for filled in snap_empty.get("employee_filled", PackedInt64Array()) as PackedInt64Array:
 		emp_empty += int(filled)
-	_expect("ownerless clay pit hires zero employees and accrues zero unpaid wages",
+	_expect("ownerless mine hires zero employees and accrues zero unpaid wages",
 		grp_empty >= 0
 		and int((snap_empty.filled_owner as PackedInt64Array)[grp_empty]) == 0
 		and emp_empty == 0
 		and int((snap_empty.last_wages_due as PackedInt64Array)[grp_empty]) == 0
 		and int((snap_empty.wage_suspended as PackedByteArray)[grp_empty]) == 0)
-	_expect("ownerless clay pit conserves ledgers",
+	_expect("ownerless mine conserves ledgers",
 		int(rep_empty.get("money_error", 1)) == 0
 		and int(rep_empty.get("goods_error", 1)) == 0
 		and int(rep_empty.get("population_error", 1)) == 0)
-	# 2) Paired positive case: once a landlord is seated, employees hire and produce.
+	# 2) Paired positive case: once an industrialist is seated, employees hire and produce.
 	var ext_staffed := _configured(catalog, profile, 9307)
 	_seed_all_reserves(ext_staffed, catalog, 1000000000.0)
 	var boot_staffed: Dictionary = ext_staffed.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0]),
-		"signature_ids": PackedInt32Array([landlord, unemployed, merchant]),
+		"signature_ids": PackedInt32Array([industrialist, unemployed, merchant]),
 		"population": PackedInt64Array([1, 10, 1]),
 		"funds": PackedInt64Array([100000000, 0, 1000000000]),
 	}, {
 		"stock": stock,
 		"building_cells": PackedInt32Array([0]),
-		"building_type_ids": PackedInt32Array([clay_pit]),
-		"building_owner_signature_ids": PackedInt32Array([landlord]),
+		"building_type_ids": PackedInt32Array([mine]),
+		"building_owner_signature_ids": PackedInt32Array([industrialist]),
 		"building_counts": PackedInt64Array([1]),
 		"building_owner_fill": PackedInt64Array([1]),
 	})
-	_expect("staffed clay pit fixture bootstraps", bool(boot_staffed.get("ok", false)))
+	_expect("staffed mine fixture bootstraps", bool(boot_staffed.get("ok", false)))
 	var rep_staffed := {}
 	for day in range(2):
 		rep_staffed = _run_day(ext_staffed, day)
 	var snap_staffed: Dictionary = ext_staffed.get_building_cell_snapshot(0)
-	var grp_staffed := (snap_staffed.group_type_ids as PackedInt32Array).find(clay_pit)
+	var grp_staffed := (snap_staffed.group_type_ids as PackedInt32Array).find(mine)
 	var emp_staffed := 0
 	for filled in snap_staffed.get("employee_filled", PackedInt64Array()) as PackedInt64Array:
 		emp_staffed += int(filled)
-	_expect("staffed clay pit hires employees and produces without wage suspension",
+	_expect("staffed mine hires employees and produces without wage suspension",
 		grp_staffed >= 0
 		and int((snap_staffed.filled_owner as PackedInt64Array)[grp_staffed]) == 1
 		and emp_staffed > 0
 		and int((snap_staffed.last_output as PackedInt64Array)[grp_staffed]) > 0
 		and int((snap_staffed.wage_suspended as PackedByteArray)[grp_staffed]) == 0)
-	_expect("staffed clay pit conserves ledgers",
+	_expect("staffed mine conserves ledgers",
 		int(rep_staffed.get("money_error", 1)) == 0
 		and int(rep_staffed.get("goods_error", 1)) == 0
 		and int(rep_staffed.get("population_error", 1)) == 0)

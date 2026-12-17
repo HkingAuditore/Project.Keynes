@@ -293,7 +293,7 @@ static func _append_market(sections: Array, snapshot: Dictionary) -> void:
 			_goods(int(stock[i])), _money(int(prices[i]) if i < prices.size() else 0)]})
 		if rows.size() >= MAX_MARKET_ROWS:
 			break
-	sections.append({"title": "本地市场", "rows": rows if not rows.is_empty() else [
+	sections.append({"title": "所属市场", "rows": rows if not rows.is_empty() else [
 		{"label": "库存", "value": "无非零库存"}]})
 
 

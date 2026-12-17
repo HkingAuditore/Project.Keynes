@@ -33,6 +33,8 @@ static func _detail_row_value_map(detail_rows: Array) -> Dictionary:
 
 static func good_dossier_model(row: Dictionary) -> Dictionary:
 	var detail_map = _detail_row_value_map(row.get("detail_rows", []))
+	var national := int(row.get("market_scope", -1)) == WorldDifficulty.MarketScope.NATIONAL
+	var stock_title := "全国共享库存" if national else "市场库存"
 	var stock_plain = String(row.get("stock_plain", row.get("stock", "0 单位")))
 	var stock_units = float(row.get("stock_units_float", _parse_leading_float(stock_plain, 0.0)))
 	var price_text = String(row.get("price", "—"))
@@ -102,11 +104,11 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 	var kpis = [
 		{
 			"id": "good_price",
-			"title": "本地时价",
+			"title": "全国价格" if national else "市场价格",
 			"value": price_val,
 			"kind": "text",
 			"text": price_text,
-			"caption": "锚价 %s" % anchor_text if has_anchor else "本地零售单价",
+			"caption": "锚价 %s" % anchor_text if has_anchor else "市场零售单价",
 			"tone": price_tone,
 			"positive_good": false,
 			"spark": row.get("price_spark", PackedFloat32Array()),
@@ -126,7 +128,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 		},
 		{
 			"id": "good_stock",
-			"title": "本地库存",
+			"title": stock_title,
 			"value": stock_units,
 			"kind": "text",
 			"text": UITokens.format_compact_number_cn(stock_units, 1),
@@ -136,7 +138,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"spark": row.get("stock_spark", PackedFloat32Array()),
 			"delta": float(row.get("stock_delta", NAN)),
 			"icon": &"economy.resource",
-			"tooltip": "本地库存：%s\n%s" % [stock_plain, stock_caption],
+			"tooltip": "%s：%s\n%s" % [stock_title, stock_plain, stock_caption],
 		},
 		{
 			"id": "good_balance",
@@ -151,8 +153,12 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 		},
 	]
 
-	# 物资卷宗不再附修饰性批注；短缺/盈余由 KPI 与条形图直接表达。
 	var insights = []
+	var local: Array = row.get("local_flow", [])
+	if local.size() == 3:
+		insights.append({"id": "local_daily_flow", "icon": "resource", "accent": UITokens.TEXT_MUTED,
+			"text": "本地日产 %s · 日耗 %s · 日净供给 %s" % [UITokens.format_compact_number_cn(local[0], 2),
+				UITokens.format_compact_number_cn(local[1], 2), UITokens.format_compact_number_cn(local[2], 2)]})
 
 	var flow_peak = maxf(maxf(total_demand, supply_units), 0.001)
 	var demand_supply_bars = [
@@ -163,7 +169,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"value": clampf(hh_demand / flow_peak, 0.0, 1.0) if (total_demand > 0.0 or supply_units > 0.0) else 0.0,
 			"text": "%s/日" % UITokens.format_compact_number_cn(hh_demand, 2),
 			"color": UITokens.DOSSIER_OXBLOOD,
-			"tooltip": "本地各阶层居民日常消费需求",
+			"tooltip": "所属市场各阶层居民日常消费需求",
 		},
 		{
 			"id": "biz_demand",
@@ -172,16 +178,16 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"value": clampf(biz_demand / flow_peak, 0.0, 1.0) if (total_demand > 0.0 or supply_units > 0.0) else 0.0,
 			"text": "%s/日" % UITokens.format_compact_number_cn(biz_demand, 2),
 			"color": UITokens.DOSSIER_BRASS,
-			"tooltip": "本地生产建筑与在建工程的原料需求",
+			"tooltip": "所属市场生产建筑与在建工程的原料需求",
 		},
 		{
 			"id": "local_supply",
-			"label": "本地供给",
+			"label": "市场供给",
 			"icon": &"economy.building.farm",
 			"value": clampf(supply_units / flow_peak, 0.0, 1.0) if (total_demand > 0.0 or supply_units > 0.0) else 0.0,
 			"text": "%s/日" % UITokens.format_compact_number_cn(supply_units, 2),
 			"color": UITokens.DOSSIER_VERDIGRIS,
-			"tooltip": "本地建筑向市场提供的日常供给",
+			"tooltip": "市场成员建筑提供的日常供给",
 		},
 	]
 
@@ -248,7 +254,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"value": clampf(import_flow_units / trade_peak, 0.0, 1.0) if has_any_trade else 0.0,
 			"text": "%s/日" % UITokens.format_compact_number_cn(import_flow_units, 2),
 			"color": UITokens.DOSSIER_VERDIGRIS,
-			"tooltip": "外地向本地市场输入的日均流量",
+			"tooltip": "外地向所属市场输入的日均流量",
 		},
 		{
 			"id": "trade_export_flow",
@@ -257,7 +263,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"value": clampf(export_flow_units / trade_peak, 0.0, 1.0) if has_any_trade else 0.0,
 			"text": "%s/日" % UITokens.format_compact_number_cn(export_flow_units, 2),
 			"color": UITokens.DOSSIER_OXBLOOD,
-			"tooltip": "本地市场向外地输出的日均流量",
+			"tooltip": "所属市场向外地输出的日均流量",
 		},
 		{
 			"id": "trade_inbound",
@@ -266,7 +272,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"value": clampf(inbound_units / trade_peak, 0.0, 1.0) if has_any_trade else 0.0,
 			"text": "%s 单位" % UITokens.format_compact_number_cn(inbound_units, 2),
 			"color": UITokens.DOSSIER_SLATE,
-			"tooltip": "商队正在运往本地的在途货物总量",
+			"tooltip": "商队正在运往所属市场的在途货物总量",
 		},
 		{
 			"id": "trade_outbound",
@@ -275,7 +281,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"value": clampf(outbound_units / trade_peak, 0.0, 1.0) if has_any_trade else 0.0,
 			"text": "%s 单位" % UITokens.format_compact_number_cn(outbound_units, 2),
 			"color": UITokens.DOSSIER_BRASS,
-			"tooltip": "商队正从本地运往外地的在途货物总量",
+			"tooltip": "商队正从所属市场运往外地的在途货物总量",
 		},
 	]
 
@@ -283,10 +289,10 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 		"kpis": kpis,
 		"insights": insights,
 		"supply_demand_bar": {
-			"left_label": "本地需求",
+			"left_label": "市场需求",
 			"left_value": total_demand,
 			"left_text": "%s/日" % UITokens.format_compact_number_cn(total_demand, 2),
-			"right_label": "本地供给",
+			"right_label": "市场供给",
 			"right_value": supply_units,
 			"right_text": "%s/日" % UITokens.format_compact_number_cn(supply_units, 2),
 		},
@@ -582,7 +588,7 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 		var preview = PackedStringArray()
 		for idx in range(mini(4, inactive_names.size())):
 			preview.append(inactive_names[idx])
-		inactive_summary = "未采购替代品：另有 %s%s（共 %d 种）已解锁商品因本地无货或性价比偏低暂未消费。" % [
+		inactive_summary = "未采购替代品：另有 %s%s（共 %d 种）已解锁商品因所属市场无货或性价比偏低暂未消费。" % [
 			"、".join(preview),
 			" 等" if inactive_names.size() > preview.size() else "",
 			inactive_names.size(),

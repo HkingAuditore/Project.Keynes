@@ -8,6 +8,7 @@ extends SceneTree
 const BuildingLayer = preload("res://scripts/rendering/building_visual_layer.gd")
 const VegetationLayer = preload("res://scripts/rendering/vegetation_family_layer.gd")
 const ResourceLayer = preload("res://scripts/rendering/resource_visual_layer.gd")
+const RoadLayer = preload("res://scripts/rendering/road_network_layer.gd")
 
 var _checks := 0
 var _failures := 0
@@ -33,6 +34,7 @@ func run() -> void:
 	var brush: int = vegetation._family_z(VegetationLayer.FAMILY_BRUSH)
 	var hardscape: int = vegetation._family_z(VegetationLayer.FAMILY_HARDSCAPE)
 	var ground: int = vegetation._family_z(VegetationLayer.FAMILY_GROUND)
+	_check_shrub(vegetation, canopy)
 	vegetation.free()
 
 	check("canopy draws above house bodies", canopy > BuildingLayer.Z_BAND_BODY)
@@ -46,7 +48,7 @@ func run() -> void:
 		BuildingLayer.Z_BAND_BODY > BuildingLayer.Z_BAND_MACRO)
 	check("shadow hull stays above the decal it darkens",
 		BuildingLayer.Z_BAND_SHADOW >= BuildingLayer.Z_BAND_DECAL)
-	check("brush stays below house bodies", brush < BuildingLayer.Z_BAND_BODY)
+	check("low brush batch stays below house bodies", brush < BuildingLayer.Z_BAND_BODY)
 	check("hardscape stays below house bodies",
 		hardscape < BuildingLayer.Z_BAND_BODY)
 	check("ground cover stays below every other band",
@@ -59,6 +61,19 @@ func run() -> void:
 
 	print("[world-draw-bands] checks=%d failures=%d" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
+
+
+func _check_shrub(vegetation: VegetationFamilyLayer, canopy: int) -> void:
+	var shrub := ShrubLayer.new()
+	shrub.profile = preload("res://data/visual/shrub_default.tres")
+	root.add_child(shrub)
+	var family := shrub.detail_render_family()
+	check("shrub draws above roofs and roads", shrub.z_index == canopy
+		and shrub.z_index > BuildingLayer.Z_BAND_BODY and shrub.z_index > RoadLayer.Z_BAND_ROAD)
+	check("batched shrub also draws on the canopy band", vegetation._family_z(family) == canopy)
+	check("shrub shadows stay below roofs", shrub.z_index + shrub._shadow_mmi.z_index
+		< BuildingLayer.Z_BAND_BODY and vegetation._family_shadow_z(family) < BuildingLayer.Z_BAND_BODY)
+	shrub.free()
 
 
 # 默认运行时走的是旧散布层（detail_scatter_family_renderer_enabled=false），

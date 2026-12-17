@@ -15,6 +15,7 @@ const BoundaryEntry = preload("res://scripts/ui/components/admin_districts_bound
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const UNCOVERED_ID := -100
 
+signal district_family_requested(cell: int, family_handle: int)
 signal locate_cell_requested(cell_idx: int)
 signal target_cells_requested(cells: PackedInt32Array)
 signal undock_requested()
@@ -99,6 +100,7 @@ var _member_row_pool: Array[HBoxContainer] = []
 @onready var _detail_meta: Label = %DetailMeta
 @onready var _btn_edit_tax: Button = %BtnEditTax
 @onready var _btn_economy_dossier: Button = %BtnEconomyDossier
+@onready var _district_families: RichTextLabel = %DistrictFamilies
 @onready var _btn_locate: Button = %BtnLocate
 @onready var _btn_relocate: Button = %BtnRelocate
 @onready var _btn_highlight: Button = %BtnHighlight
@@ -159,12 +161,17 @@ func _ready() -> void:
 	_btn_exit_plan.pressed.connect(func() -> void: set_planning_mode(false, true))
 	_btn_edit_tax.pressed.connect(_on_edit_tax_pressed)
 	_btn_economy_dossier.pressed.connect(_on_economy_dossier_pressed.bind("overview"))
+	_district_families.add_theme_color_override("default_color", UITokens.DOSSIER_INK)
+	_district_families.meta_clicked.connect(func(target: Variant) -> void:
+		if target is Dictionary:
+			district_family_requested.emit(int(target.cell), int(target.family)))
 	_btn_locate.pressed.connect(_on_locate_pressed)
 	_btn_relocate.pressed.connect(_on_relocate_pressed)
 	BoundaryEntry.install(self)
 	_install_uncovered_plan_button()
 	_btn_highlight.pressed.connect(_on_highlight_pressed)
 	_btn_remove.pressed.connect(_on_remove_pressed)
+	preload("res://scripts/ui/components/district_dossier_source.gd").bind_removal(self)
 	_btn_reset_tax.pressed.connect(_on_reset_tax_pressed)
 	_btn_go_industry.pressed.connect(_on_economy_dossier_pressed.bind("industry"))
 	_btn_go_market.pressed.connect(_on_economy_dossier_pressed.bind("market"))
@@ -500,34 +507,10 @@ func _sync_plan_button() -> void:
 		_btn_uncovered_plan_new.theme_type_variation = _btn_plan_new.theme_type_variation
 		_btn_uncovered_plan_new.tooltip_text = _btn_plan_new.tooltip_text
 
-
-func _resolve_dossier() -> Dictionary:
-	var dossier = _model.get("districts_dossier", {})
-	if dossier is Dictionary and bool((dossier as Dictionary).get("ok", false)):
-		return dossier as Dictionary
-	var politics = _model.get("politics", {})
-	if politics is Dictionary:
-		var nested = (politics as Dictionary).get("districts_dossier", {})
-		if nested is Dictionary and bool((nested as Dictionary).get("ok", false)):
-			return nested as Dictionary
-	var raw = _model.get("districts", {})
-	if not (raw is Dictionary and bool((raw as Dictionary).get("ok", false))):
-		if politics is Dictionary and politics.get("districts", null) is Dictionary:
-			raw = politics.get("districts", {})
-	if not (raw is Dictionary and bool((raw as Dictionary).get("ok", false))):
-		if _player_controller != null and _player_controller.has_method("get_country_districts_snapshot"):
-			raw = _player_controller.get_country_districts_snapshot()
-	if raw is Dictionary and bool((raw as Dictionary).get("ok", false)):
-		return AdminDistrictViewModelScript.build(
-			int(_model.get("country_handle", 0)), null, null, null,
-			raw as Dictionary, _model.get("tax_policy", {}), _model.get("fiscal", {}),
-			PackedStringArray())
-	return {}
-
-
 func _refresh_all(force: bool) -> void:
-	_dossier = _resolve_dossier()
+	_dossier = preload("res://scripts/ui/components/district_dossier_source.gd").resolve_dossier(_model, _player_controller)
 	if not bool(_dossier.get("ok", false)):
+		_district_families.visible = false
 		_top_kpi_band.visible = false
 		_detail_title.text = "行政区划暂不可用"
 		_detail_tag.text = ""
@@ -745,11 +728,7 @@ func _on_remove_pressed() -> void:
 	var entry := _current_district()
 	if entry.is_empty() or bool(entry.get("is_capital", false)):
 		return
-	if _armed_remove_id != _selected_id:
-		_armed_remove_id = _selected_id
-		_sync_remove_button()
-		_show_status("再次点击确认撤销「%s」：管辖的 %d 格将就近并入邻区或退回独立散地。" % [
-			_effective_district_name(entry), int(entry.get("cell_count", 0))], false)
+	if not preload("res://scripts/ui/components/district_dossier_source.gd").confirm_removal(self, entry):
 		return
 	var target_did := _selected_id
 	_armed_remove_id = -1
@@ -769,6 +748,7 @@ func _on_reset_tax_pressed() -> void:
 	if _player_controller == null or _selected_id <= 0:
 		return
 	if _armed_reset_tax_id != _selected_id:
+		_disarm_actions()
 		_armed_reset_tax_id = _selected_id
 		_sync_reset_tax_button()
 		_show_status("再次点击确认清除本区全部特化税率与覆写，恢复沿用全国默认税制。", false)
@@ -788,6 +768,8 @@ func _on_reset_tax_pressed() -> void:
 
 
 func _disarm_actions() -> void:
+	if _armed_remove_id > 0:
+		%RemovalPreviewTimer.stop()
 	_armed_remove_id = -1
 	_armed_reset_tax_id = -1
 	_sync_remove_button()

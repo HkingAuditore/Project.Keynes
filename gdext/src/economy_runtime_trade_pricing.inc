@@ -1,0 +1,428 @@
+int32_t NativeEconomyRuntime::estimate_trade_price(
+        int32_t market, int32_t good, int64_t stock_after, int64_t &sat) const {
+    if (const int32_t fixed_price = monetary_fixed_price(good); fixed_price > 0) {
+        return fixed_price;
+    }
+    const int64_t index = market_store().index(market, good);
+    const int32_t anchor = market_anchor_cell(market);
+    int32_t signal = anchor >= 0 ? market_signal_index(anchor, good) : -1;
+    if (signal < 0 && market >= 0 &&
+        static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+        for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+             k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
+            signal = market_signal_index(_market_cells[static_cast<size_t>(k)], good);
+            if (signal >= 0) break;
+        }
+    }
+    const PricePressure pressure = price_pressure(
+        market, good, market_store().demand_ema[index], std::max<int64_t>(0, stock_after),
+        market_store().last_shortage_q16[index], signal, sat);
+    bool rate_clamped = false;
+    bool rise_damped = false;
+    const int64_t current_price = market_store().price[index];
+    const int64_t next = next_price_v6(good, current_price, pressure,
+        std::max(1, _epoch_days.get()), sat, rate_clamped, rise_damped);
+    // Share the settlement shaping so a planned destination price can never
+    // exceed a price the settlement path is actually able to reach.
+    return static_cast<int32_t>(shape_price(
+        market_price_ceiling(market, good, pressure.adjustment_anchor_price),
+        current_price, next, sat, nullptr, nullptr));
+}
+
+int64_t NativeEconomyRuntime::trade_relief_pressure_q16(
+        int32_t market, int32_t good, int64_t &sat) const {
+    if (market < 0 || market >= market_store().market_count.get() || good < 0 ||
+        good >= market_store().good_count.get()) return 0;
+    const int64_t index = market_store().index(market, good);
+    int64_t pressure = 0;
+    const bool survival_good =
+        (good < static_cast<int32_t>(_survival_food_good_mask.size()) &&
+         _survival_food_good_mask[good] != 0) ||
+        (good < static_cast<int32_t>(_survival_clothing_good_mask.size()) &&
+         _survival_clothing_good_mask[good] != 0);
+    if (survival_good) {
+        pressure = std::max<int64_t>(pressure,
+            std::clamp<int64_t>(market_store().last_shortage_q16[index], 0, Q16_ONE));
+    }
+    int64_t desired_total = 0;
+    int64_t funded_total = 0;
+    int64_t input_reserve_sum = 0;
+    int64_t constr_reserve_max = 0;
+    auto accumulate_cell_signal = [&](int32_t cell) {
+        const int32_t signal = market_signal_index(cell, good);
+        if (signal < 0) return;
+        if (signal < static_cast<int32_t>(_epoch_desired_business_demand.size())) {
+            desired_total = saturating_add(desired_total,
+                std::max<int64_t>(0, _epoch_desired_business_demand[signal]), sat);
+        }
+        if (signal < static_cast<int32_t>(_epoch_funded_business_demand.size())) {
+            funded_total = saturating_add(funded_total,
+                std::max<int64_t>(0, _epoch_funded_business_demand[signal]), sat);
+        }
+        if (signal < static_cast<int32_t>(_production_input_reserve.size())) {
+            input_reserve_sum = saturating_add(input_reserve_sum,
+                std::max<int64_t>(0, _production_input_reserve[signal]), sat);
+        }
+        if (signal < static_cast<int32_t>(_construction_material_reserve.size())) {
+            constr_reserve_max = std::max(constr_reserve_max,
+                std::max<int64_t>(0, _construction_material_reserve[signal]));
+        }
+    };
+    if (static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+        for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+             k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
+            accumulate_cell_signal(_market_cells[static_cast<size_t>(k)]);
+        }
+    } else {
+        const int32_t anchor = market_anchor_cell(market);
+        if (anchor >= 0) accumulate_cell_signal(anchor);
+    }
+    const int64_t reserve_total = std::max(input_reserve_sum, constr_reserve_max);
+    if (desired_total > funded_total) {
+        pressure = std::max<int64_t>(pressure, std::clamp<int64_t>(
+            mul_div_sat(desired_total - funded_total, Q16_ONE,
+                        std::max<int64_t>(1, desired_total), sat), 0, Q16_ONE));
+    }
+    const int64_t procurement = std::max<int64_t>(0,
+        epoch_procurement_demand_daily_for_market(market, good) -
+        epoch_research_demand_daily_for_market(market, good));
+    if (procurement > 0) {
+        pressure = std::max(pressure, std::clamp<int64_t>(mul_div_sat(
+            std::max<int64_t>(0, procurement - market_store().stock[index]), Q16_ONE,
+            procurement, sat), 0, Q16_ONE));
+    }
+    // Shadow derived demand is intentionally absent from the relief lane.
+    // Otherwise a price-only upstream signal would create an actual import
+    // target and spend merchant cash before a real downstream withdrawal.
+    if (reserve_total > 0) {
+        const int64_t stock = std::max<int64_t>(0, market_store().stock[index]);
+        if (reserve_total > stock) {
+            pressure = std::max<int64_t>(pressure, std::clamp<int64_t>(
+                mul_div_sat(reserve_total - stock, Q16_ONE, std::max<int64_t>(1, reserve_total), sat),
+                0, Q16_ONE));
+        }
+    }
+    return pressure;
+}
+
+int64_t NativeEconomyRuntime::trade_local_stock_target(
+        int32_t market, int32_t good, int64_t &sat) const {
+    if (market < 0 || market >= market_store().market_count.get() || good < 0 ||
+        good >= market_store().good_count.get()) return 0;
+    const int64_t index = market_store().index(market, good);
+    int64_t demand = market_store().demand_ema[index];
+    int64_t input_reserve_sum = 0;
+    int64_t constr_reserve_max = 0;
+    auto accumulate_cell_signal = [&](int32_t cell) {
+        const int32_t signal = market_signal_index(cell, good);
+        if (signal < 0) return;
+        demand = saturating_add(
+            demand, _market_signals.business_demand_ema[signal], sat);
+        if (signal < static_cast<int32_t>(_production_input_reserve.size())) {
+            input_reserve_sum = saturating_add(input_reserve_sum,
+                std::max<int64_t>(0, _production_input_reserve[signal]), sat);
+        }
+        if (signal < static_cast<int32_t>(_construction_material_reserve.size())) {
+            constr_reserve_max = std::max(constr_reserve_max,
+                std::max<int64_t>(0, _construction_material_reserve[signal]));
+        }
+    };
+    if (static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+        for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+             k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
+            accumulate_cell_signal(_market_cells[static_cast<size_t>(k)]);
+        }
+    } else {
+        const int32_t anchor = market_anchor_cell(market);
+        if (anchor >= 0) accumulate_cell_signal(anchor);
+    }
+    const int64_t reserve_total = std::max(input_reserve_sum, constr_reserve_max);
+    demand = saturating_add(demand, std::max<int64_t>(0,
+        epoch_procurement_demand_daily_for_market(market, good) -
+        epoch_research_demand_daily_for_market(market, good)), sat);
+    // Derived demand is not a stock target.  It may influence price pressure
+    // and investment ordering, but never creates a trade procurement lane.
+    const int64_t relief_q16 = trade_relief_pressure_q16(market, good, sat);
+    const int64_t shortage_q16 = std::clamp<int64_t>(
+        market_store().last_shortage_q16[index], 0, Q16_ONE);
+    if (relief_q16 > 0) {
+        const int64_t pop_floor = trade_market_population_daily_floor(market, sat);
+        const int64_t relief_base = std::max<int64_t>(demand, pop_floor);
+        demand = saturating_add(demand,
+            mul_div_sat(relief_base, relief_q16, Q16_ONE, sat), sat);
+    } else if (shortage_q16 > 0) {
+        // Non-survival goods with active shortage (e.g. salt at extreme prices)
+        // can have affordable demand_ema crushed near zero; add a shortage-scaled
+        // population floor so profitable imports can break the high-price deadlock.
+        const int64_t pop_floor = trade_market_population_daily_floor(market, sat);
+        const int64_t shortage_base = std::max<int64_t>(demand, pop_floor);
+        demand = saturating_add(demand,
+            mul_div_sat(shortage_base, shortage_q16, Q16_ONE, sat), sat);
+    }
+    // Cap the normal import-fill horizon symmetrically with trade_export_floor's
+    // healthy export buffer (~15 days). Otherwise a 60-116 day merchant target
+    // keeps well-stocked markets permanently registered as deficit destinations
+    // with multi-thousand-day signal ages, crowding out genuinely starved cells.
+    const int64_t normal_import_days_q16 = saturating_mul(
+        std::max<int32_t>(_trade_export_floor_days.get() * 3, 15), Q16_ONE, sat);
+    const bool use_full_horizon = relief_q16 > 0 || shortage_q16 >= Q16_ONE / 4;
+    const int64_t import_days_q16 = use_full_horizon
+        ? _good_target_inventory_days_q16[good]
+        : std::min<int64_t>(_good_target_inventory_days_q16[good],
+                            normal_import_days_q16);
+    int64_t target = mul_div_sat(demand, import_days_q16, Q16_ONE, sat);
+    if (!use_full_horizon) {
+        target = mul_div_sat(target, _trade_import_fill_fraction_q16.get(), Q16_ONE, sat);
+    }
+    if (reserve_total > 0) {
+        target = std::max(target, reserve_total);
+    }
+    return std::max<int64_t>(0, target);
+}
+
+int64_t NativeEconomyRuntime::trade_export_floor(
+        int32_t market, int32_t good, int64_t &sat) const {
+    if (market < 0 || market >= market_store().market_count.get() || good < 0 ||
+        good >= market_store().good_count.get()) return 0;
+    const int32_t anchor = market_anchor_cell(market);
+    int32_t signal = anchor >= 0 ? market_signal_index(anchor, good) : -1;
+    int64_t input_reserve_sum = 0;
+    int64_t constr_reserve_max = 0;
+    int32_t cost_anchor = signal >= 0 ? _market_signals.cost_anchor_price[signal] : 0;
+    if (static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+        for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+             k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
+            const int32_t member_sig = market_signal_index(
+                _market_cells[static_cast<size_t>(k)], good);
+            if (member_sig < 0) continue;
+            if (signal < 0) signal = member_sig;
+            if (cost_anchor <= 0 && _market_signals.cost_anchor_price[member_sig] > 0) {
+                cost_anchor = _market_signals.cost_anchor_price[member_sig];
+            }
+            if (member_sig < static_cast<int32_t>(_production_input_reserve.size())) {
+                input_reserve_sum = saturating_add(input_reserve_sum,
+                    std::max<int64_t>(0, _production_input_reserve[member_sig]), sat);
+            }
+            if (member_sig < static_cast<int32_t>(_construction_material_reserve.size())) {
+                constr_reserve_max = std::max(constr_reserve_max,
+                    std::max<int64_t>(0, _construction_material_reserve[member_sig]));
+            }
+        }
+    } else if (signal >= 0) {
+        if (signal < static_cast<int32_t>(_production_input_reserve.size())) {
+            input_reserve_sum = std::max<int64_t>(0, _production_input_reserve[signal]);
+        }
+        if (signal < static_cast<int32_t>(_construction_material_reserve.size())) {
+            constr_reserve_max = std::max<int64_t>(0, _construction_material_reserve[signal]);
+        }
+    }
+    const int64_t reserve_total = std::max(input_reserve_sum, constr_reserve_max);
+    const int32_t flow = anchor >= 0
+        ? const_cast<NativeEconomyRuntime *>(this)->trade_flow_index(anchor, good, false)
+        : -1;
+    const int64_t realized = signal >= 0
+        ? _market_signals.realized_withdrawal_ema[signal] : 0;
+    const int64_t exports = flow >= 0 ? _trade_flows.export_ema[flow] : 0;
+    const int64_t index = market_store().index(market, good);
+    const int64_t stock = market_store().stock[index];
+    const int64_t merchant_target = merchant_inventory_target(
+        market, good, signal, realized, exports, 0, sat);
+    const int64_t hard_floor = std::max(
+        saturating_mul(realized, _trade_export_floor_days.get(), sat),
+        reserve_total);
+    int64_t target_floor = mul_div_sat(
+        merchant_target, _trade_export_inventory_fraction_q16.get(), Q16_ONE, sat);
+    // When a market is healthy (no shortage, no relief pressure) with active
+    // local consumption, cap the normal export buffer at ~15 days of realized
+    // withdrawal (3x export_floor_days) so abundant profitable goods do not sit
+    // locked behind a 45-day hoard while deficit markets starve; and if price
+    // has fallen below cost anchor (deflationary glut), smoothly relax further
+    // down toward hard_floor.
+    const bool healthy_market =
+        market_store().last_shortage_q16[index] == 0 &&
+        trade_relief_pressure_q16(market, good, sat) == 0;
+    if (healthy_market && realized > 0) {
+        const int32_t normal_export_days = std::max<int32_t>(
+            _trade_export_floor_days.get() * 3, 15);
+        const int64_t healthy_cap = std::max(
+            hard_floor, saturating_mul(realized, normal_export_days, sat));
+        target_floor = std::min(target_floor, healthy_cap);
+    }
+    const int32_t current_price = market_store().price[index];
+    if (target_floor > hard_floor && healthy_market) {
+        int64_t weight_q16 = Q16_ONE;
+        if (cost_anchor > 0 && current_price < cost_anchor) {
+            const int64_t half_anchor = cost_anchor / 2;
+            const int64_t span = std::max<int64_t>(1, cost_anchor - half_anchor);
+            const int64_t deflation_weight_q16 = current_price <= half_anchor
+                ? 0
+                : std::clamp<int64_t>(
+                    mul_div_sat(current_price - half_anchor, Q16_ONE, span, sat),
+                    0, Q16_ONE);
+            weight_q16 = std::min(weight_q16, deflation_weight_q16);
+        }
+        // Also relax when physical stock is heavily overstocked (> 2x normal
+        // export floor) even if historical high prices have not yet fallen
+        // below cost_anchor, down toward midpoint between target_floor and
+        // hard_floor (preserving a higher buffer than deflationary liquidation).
+        const int64_t double_floor = saturating_mul(target_floor, 2, sat);
+        if (target_floor > 0 && stock > double_floor) {
+            const int64_t overstock_q16 = std::clamp<int64_t>(
+                mul_div_sat(stock - double_floor, Q16_ONE,
+                            std::max<int64_t>(1, double_floor), sat),
+                0, Q16_ONE);
+            const int64_t overstock_weight_q16 =
+                Q16_ONE - (overstock_q16 / 2);
+            weight_q16 = std::min(weight_q16, overstock_weight_q16);
+        }
+        if (weight_q16 < Q16_ONE) {
+            target_floor = saturating_add(
+                hard_floor,
+                mul_div_sat(target_floor - hard_floor, weight_q16, Q16_ONE, sat),
+                sat);
+        }
+    }
+    const int64_t floor = std::max(target_floor, hard_floor);
+    return std::clamp<int64_t>(floor, 0, std::max<int64_t>(0, stock));
+}
+
+int64_t NativeEconomyRuntime::profitable_trade_quantity(
+        int32_t source, int32_t destination, int32_t good,
+        int64_t max_quantity, bool relief_route, int32_t &source_price,
+        int32_t &destination_price, int64_t &profit, int64_t &margin_q16,
+        int64_t &sat) const {
+    source_price = destination_price = 0;
+    profit = margin_q16 = 0;
+    if (max_quantity <= 0) return 0;
+    const auto to_mkt = [&](int32_t c) { return c >= 0 && static_cast<size_t>(c) < market_store().cell_to_market.size() ? market_store().cell_to_market[static_cast<size_t>(c)] : c; };
+    const int32_t source_market = to_mkt(source), destination_market = to_mkt(destination);
+    if (source_market < 0 || source_market >= market_store().market_count.get() || destination_market < 0 || destination_market >= market_store().market_count.get()) return 0;
+    const int64_t source_stock = market_store().stock[market_store().index(source_market, good)];
+    const int64_t destination_stock = market_store().stock[market_store().index(destination_market, good)];
+    auto quote = [&](int64_t quantity, int32_t &quoted_source,
+                     int32_t &quoted_destination, int64_t &quoted_profit,
+                     int64_t &quoted_margin) {
+        quoted_source = estimate_trade_price(
+            source_market, good, source_stock - quantity, sat);
+        quoted_destination = estimate_trade_price(
+            destination_market, good, destination_stock + quantity, sat);
+        const TradeQuote trade_quote = make_trade_quote(
+            source, destination, good, quantity, quoted_source,
+            quoted_destination, relief_route, sat);
+        quoted_margin = trade_quote.margin_q16;
+        quoted_profit = trade_quote.combined_profit;
+        const bool cash_safe = trade_quote.importer_outlay >= 0 &&
+            trade_quote.importer_profit >= 0 &&
+            trade_quote.exporter_receipt > 0;
+        return cash_safe && (relief_route
+            ? trade_quote.combined_profit >= 0
+            : (trade_quote.combined_profit > 0 &&
+               trade_quote.margin_q16 >= _trade_min_margin_q16.get()));
+    };
+    int64_t low = 1;
+    int64_t high = max_quantity;
+    int64_t best = 0;
+    while (low <= high) {
+        const int64_t mid = low + (high - low) / 2;
+        int32_t quoted_source = 0;
+        int32_t quoted_destination = 0;
+        int64_t quoted_profit = 0;
+        int64_t quoted_margin = 0;
+        if (quote(mid, quoted_source, quoted_destination,
+                  quoted_profit, quoted_margin)) {
+            best = mid;
+            source_price = quoted_source;
+            destination_price = quoted_destination;
+            profit = quoted_profit;
+            margin_q16 = quoted_margin;
+            low = mid + 1;
+        } else {
+            high = mid - 1;
+        }
+    }
+    if (best > 0 && best != max_quantity) {
+        quote(best, source_price, destination_price, profit, margin_q16);
+    }
+    return best;
+}
+
+NativeEconomyRuntime::TradeQuote NativeEconomyRuntime::make_trade_quote(
+        int32_t source, int32_t destination, int32_t good, int64_t quantity,
+        int32_t source_price, int32_t destination_price,
+        bool relief_route, int64_t &saturation_count) const {
+    TradeQuote quote;
+    quote.source_price = std::max(0, source_price);
+    quote.destination_price = std::max(0, destination_price);
+    quote.base = goods_cost(std::max<int64_t>(0, quantity), quote.source_price, saturation_count);
+    quote.retail = goods_cost(std::max<int64_t>(0, quantity), quote.destination_price, saturation_count);
+    const int32_t source_country = source >= 0 &&
+            source < static_cast<int32_t>(_epoch_cell_country.size())
+        ? _epoch_cell_country[static_cast<size_t>(source)] : -1;
+    const int32_t destination_country = destination >= 0 &&
+            destination < static_cast<int32_t>(_epoch_cell_country.size())
+        ? _epoch_cell_country[static_cast<size_t>(destination)] : -1;
+    quote.foreign = source_country >= 0 && destination_country >= 0 &&
+        source_country != destination_country;
+    if (quote.foreign) {
+        const int32_t import_rate = frozen_tax_rate(
+            destination, CountryApi::TAX_IMPORT, good);
+        const int32_t export_rate = frozen_tax_rate(
+            source, CountryApi::TAX_EXPORT, good);
+        const int32_t import_mode = frozen_tax_mode(
+            destination, CountryApi::TAX_IMPORT, good);
+        const int32_t export_mode = frozen_tax_mode(
+            source, CountryApi::TAX_EXPORT, good);
+        const int64_t qty = std::max<int64_t>(0, quantity);
+        const int64_t import_amount =
+            import_mode == CountryApi::TAX_MODE_ABSOLUTE
+                ? saturating_mul(qty,
+                    std::abs(static_cast<int64_t>(import_rate)),
+                    saturation_count)
+                : mul_div_sat(quote.base,
+                    std::abs(static_cast<int64_t>(import_rate)), 10000,
+                    saturation_count);
+        const int64_t export_amount =
+            export_mode == CountryApi::TAX_MODE_ABSOLUTE
+                ? saturating_mul(qty,
+                    std::abs(static_cast<int64_t>(export_rate)),
+                    saturation_count)
+                : mul_div_sat(quote.base,
+                    std::abs(static_cast<int64_t>(export_rate)), 10000,
+                    saturation_count);
+        quote.import_transfer = import_rate < 0 ? -import_amount : import_amount;
+        quote.export_transfer = export_rate < 0 ? -export_amount : export_amount;
+    }
+    // Inter-cell dispatch is an inventory transfer. Positive transaction tax
+    // applies at the buyer endpoint; negative rates wait for final household
+    // or enterprise-input absorption to prevent closed inventory subsidy loops.
+    const int32_t transaction_rate = frozen_tax_rate(
+        destination, CountryApi::TAX_TRANSACTION, good);
+    const int32_t transaction_mode = frozen_tax_mode(
+        destination, CountryApi::TAX_TRANSACTION, good);
+    if (transaction_rate > 0) {
+        quote.transaction_transfer =
+            transaction_mode == CountryApi::TAX_MODE_ABSOLUTE
+                ? saturating_mul(std::max<int64_t>(0, quantity),
+                    static_cast<int64_t>(transaction_rate), saturation_count)
+                : mul_div_sat(quote.base, transaction_rate, 10000,
+                    saturation_count);
+    }
+    quote.importer_outlay = saturating_add(
+        saturating_add(quote.base, quote.import_transfer, saturation_count),
+        quote.transaction_transfer, saturation_count);
+    quote.exporter_receipt = saturating_sub(
+        quote.base, quote.export_transfer, saturation_count);
+    quote.importer_profit = saturating_sub(
+        quote.retail, quote.importer_outlay, saturation_count);
+    quote.combined_profit = saturating_sub(
+        saturating_sub(saturating_sub(saturating_sub(
+            quote.retail, quote.base, saturation_count),
+            quote.import_transfer, saturation_count),
+            quote.transaction_transfer, saturation_count),
+        quote.export_transfer, saturation_count);
+    quote.margin_q16 = mul_div_sat(
+        quote.combined_profit, Q16_ONE,
+        std::max<int64_t>(1, quote.base), saturation_count);
+    quote.relief = relief_route;
+    return quote;
+}

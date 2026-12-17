@@ -59,17 +59,12 @@
     std::vector<int32_t> _epoch_cost_anchor_price;
     std::vector<int64_t> _production_input_reserve;
     std::vector<int64_t> _construction_material_reserve;
-    // Country research demand is derived once from the frozen country policy,
-    // prices, and population at epoch begin. It is deliberately transient:
-    // country treasury/goods remain Country authority and this cache is not
-    // part of PKEC or the economy state hash.
-    // Frozen one-shot procurement backlog, sparse sorted (cell/market, good).
-    // Rebuilt from PREPARING custody and spendable Country cash each epoch;
-    // not an order, withdrawal, wallet, persistent EMA, or save/hash lane.
+    // A pending trade scan uses the previous epoch's frozen demand before
+    // refresh_epoch_* runs. Persist requests by cell and derive market totals
+    // on restore. These are quotes, never additional treasury or inventory.
     std::vector<std::pair<uint64_t, int64_t>> _epoch_colonization_demand_by_cell;
     std::vector<std::pair<uint64_t, int64_t>> _epoch_colonization_demand_by_market;
-    // Derived daily military demand. The standing snapshot itself reuses the
-    // persisted owner command queue (opcode 36); no second ingress/save lane.
+    // The standing forecast remains in the command queue (opcode 36).
     std::vector<std::pair<uint64_t, int64_t>> _epoch_military_demand_by_cell;
     std::vector<std::pair<uint64_t, int64_t>> _epoch_military_demand_by_market;
     int32_t _epoch_research_good_id = -1;
@@ -664,8 +659,8 @@
     std::vector<int32_t> _epoch_country_technology_progress_q16;
     std::vector<int32_t> _epoch_cell_development_q16;
     // Population-weighted survival-plan cost per person per day, refreshed by
-    // compute_cell_living_costs_from_basis. Derived diagnostics only: it is the
-    // savings dimension's denominator and never moves money.
+    // compute_cell_living_costs_from_basis. Saved with the basket CPI below:
+    // the next day's demand preview reads both before the daily cost refresh.
     std::vector<int64_t> _cell_living_cost_per_capita;
     // Population-weighted local basic-basket CPI (Q16, 1.0 at default prices),
     // refreshed by compute_cell_living_costs_from_basis without stock-shortage

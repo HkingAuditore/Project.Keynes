@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="1_icon"]
 [ext_resource type="PackedScene" path="res://scenes/ui/money_icon.tscn" id="2_money"]
@@ -96,6 +96,27 @@ corner_radius_top_right = 4
 corner_radius_bottom_left = 4
 corner_radius_bottom_right = 4
 
+[sub_resource type="StyleBoxFlat" id="FoldHandleNormal"]
+bg_color = Color(0.17, 0.43, 0.33, 0.13)
+border_width_left = 1
+border_color = Color(0.17, 0.43, 0.33, 0.28)
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+
+[sub_resource type="StyleBoxFlat" id="FoldHandleHover"]
+bg_color = Color(0.17, 0.43, 0.33, 0.26)
+border_width_left = 1
+border_color = Color(0.17, 0.43, 0.33, 0.45)
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+
+[sub_resource type="StyleBoxFlat" id="FoldHandlePressed"]
+bg_color = Color(0.14, 0.36, 0.28, 0.38)
+border_width_left = 1
+border_color = Color(0.14, 0.36, 0.28, 0.55)
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+
 [node name="BuildingOptionRow" type="PanelContainer"]
 custom_minimum_size = Vector2(0, 120)
 size_flags_horizontal = 3
@@ -103,23 +124,29 @@ theme_type_variation = &"PKPaperCard"
 theme_override_styles/panel = SubResource("Card")
 script = ExtResource("3_script")
 
-[node name="Row" type="VBoxContainer" parent="."]
+[node name="Shell" type="HBoxContainer" parent="."]
 layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Row" type="VBoxContainer" parent="Shell"]
+layout_mode = 2
+size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_constants/separation = 1
 
-[node name="Summary" type="HBoxContainer" parent="Row"]
+[node name="Summary" type="HBoxContainer" parent="Shell/Row"]
 layout_mode = 2
 mouse_filter = 2
 alignment = 1
 theme_override_constants/separation = 2
 
-[node name="Icon" parent="Row/Summary" instance=ExtResource("1_icon")]
+[node name="Icon" parent="Shell/Row/Summary" instance=ExtResource("1_icon")]
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Name" type="Label" parent="Row/Summary"]
+[node name="Name" type="Label" parent="Shell/Row/Summary"]
 size_flags_horizontal = 3
 layout_mode = 2
 mouse_filter = 2
@@ -129,24 +156,24 @@ horizontal_alignment = 1
 theme_type_variation = &"PKDossierRowText"
 theme_override_font_sizes/font_size = 15
 
-[node name="OwnedBadge" type="Label" parent="Row/Summary"]
+[node name="OwnedBadge" type="Label" parent="Shell/Row/Summary"]
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 14
 layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"PKDossierRowText"
 
-[node name="StaffLine" type="HBoxContainer" parent="Row"]
+[node name="StaffLine" type="HBoxContainer" parent="Shell/Row"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="Icon" parent="Row/StaffLine" instance=ExtResource("1_icon")]
+[node name="Icon" parent="Shell/Row/StaffLine" instance=ExtResource("1_icon")]
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 
-[node name="Gauge" type="ProgressBar" parent="Row/StaffLine"]
+[node name="Gauge" type="ProgressBar" parent="Shell/Row/StaffLine"]
 custom_minimum_size = Vector2(18, 5)
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -156,7 +183,7 @@ theme_override_styles/background = SubResource("Track")
 theme_override_styles/fill = SubResource("Fill")
 show_percentage = false
 
-[node name="Staff" type="Label" parent="Row/StaffLine"]
+[node name="Staff" type="Label" parent="Shell/Row/StaffLine"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
@@ -166,17 +193,17 @@ horizontal_alignment = 2
 theme_type_variation = &"PKDossierMuted"
 theme_override_font_sizes/font_size = 14
 
-[node name="OutputLine" type="HBoxContainer" parent="Row"]
+[node name="OutputLine" type="HBoxContainer" parent="Shell/Row"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="Icon" parent="Row/OutputLine" instance=ExtResource("1_icon")]
+[node name="Icon" parent="Shell/Row/OutputLine" instance=ExtResource("1_icon")]
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 
-[node name="Output" type="Label" parent="Row/OutputLine"]
+[node name="Output" type="Label" parent="Shell/Row/OutputLine"]
 layout_mode = 2
 mouse_filter = 2
 clip_text = true
@@ -186,17 +213,17 @@ horizontal_alignment = 0
 theme_type_variation = &"PKDossierBody"
 theme_override_font_sizes/font_size = 14
 
-[node name="MetaLine" type="HBoxContainer" parent="Row"]
+[node name="MetaLine" type="HBoxContainer" parent="Shell/Row"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="Icon" parent="Row/MetaLine" instance=ExtResource("1_icon")]
+[node name="Icon" parent="Shell/Row/MetaLine" instance=ExtResource("1_icon")]
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 
-[node name="Meta" type="Label" parent="Row/MetaLine"]
+[node name="Meta" type="Label" parent="Shell/Row/MetaLine"]
 layout_mode = 2
 mouse_filter = 2
 clip_text = true
@@ -206,17 +233,28 @@ horizontal_alignment = 0
 theme_type_variation = &"PKDossierMuted"
 theme_override_font_sizes/font_size = 14
 
-[node name="Spacer" type="Control" parent="Row"]
+[node name="Spacer" type="Control" parent="Shell/Row"]
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="Actions" type="HBoxContainer" parent="Row"]
+[node name="GroupHint" type="Label" parent="Shell/Row"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+clip_text = true
+text_overrun_behavior = 3
+horizontal_alignment = 0
+theme_type_variation = &"PKDossierMuted"
+theme_override_font_sizes/font_size = 12
+
+[node name="Actions" type="HBoxContainer" parent="Shell/Row"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 3
 
-[node name="BuildButton" type="Button" parent="Row/Actions"]
+[node name="BuildButton" type="Button" parent="Shell/Row/Actions"]
 size_flags_horizontal = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 32)
@@ -232,7 +270,7 @@ theme_override_styles/focus = SubResource("Focus")
 theme_override_colors/font_disabled_color = Color(0.38, 0.31, 0.24, 1)
 clip_text = true
 
-[node name="Action" type="HBoxContainer" parent="Row/Actions/BuildButton"]
+[node name="Action" type="HBoxContainer" parent="Shell/Row/Actions/BuildButton"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -243,26 +281,26 @@ mouse_filter = 2
 alignment = 1
 theme_override_constants/separation = 3
 
-[node name="Add" parent="Row/Actions/BuildButton/Action" instance=ExtResource("1_icon")]
+[node name="Add" parent="Shell/Row/Actions/BuildButton/Action" instance=ExtResource("1_icon")]
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 
-[node name="CashRow" type="HBoxContainer" parent="Row/Actions/BuildButton/Action"]
+[node name="CashRow" type="HBoxContainer" parent="Shell/Row/Actions/BuildButton/Action"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 3
 
-[node name="CashIcon" parent="Row/Actions/BuildButton/Action/CashRow" instance=ExtResource("2_money")]
+[node name="CashIcon" parent="Shell/Row/Actions/BuildButton/Action/CashRow" instance=ExtResource("2_money")]
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Cash" type="Label" parent="Row/Actions/BuildButton/Action/CashRow"]
+[node name="Cash" type="Label" parent="Shell/Row/Actions/BuildButton/Action/CashRow"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 17
 
-[node name="Demolish" type="Button" parent="Row/Actions"]
+[node name="Demolish" type="Button" parent="Shell/Row/Actions"]
 custom_minimum_size = Vector2(28, 0)
 theme_override_styles/normal = SubResource("Remove")
 theme_override_styles/disabled = SubResource("Remove")
@@ -273,6 +311,23 @@ clip_text = true
 mouse_default_cursor_shape = 2
 theme_type_variation = &"PKDossierChip"
 theme_override_font_sizes/font_size = 14
+
+[node name="FoldHandle" type="Button" parent="Shell"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(22, 0)
+size_flags_vertical = 3
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("FoldHandleNormal")
+theme_override_styles/hover = SubResource("FoldHandleHover")
+theme_override_styles/pressed = SubResource("FoldHandlePressed")
+theme_override_styles/focus = SubResource("Focus")
+theme_override_colors/font_color = Color(0.14, 0.36, 0.28, 1)
+theme_override_colors/font_hover_color = Color(0.10, 0.29, 0.22, 1)
+theme_override_colors/font_pressed_color = Color(0.08, 0.24, 0.18, 1)
+theme_override_font_sizes/font_size = 16
+text = "▸"
 
 [node name="Confirm" type="Timer" parent="."]
 wait_time = 3.0

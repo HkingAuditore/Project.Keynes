@@ -7,6 +7,8 @@ void NativeEconomyRuntime::prepare_restore_candidate_scratch() {
     // country views, even if its shape and generation numbers happen to match.
     _country_availability_cache.invalidate();
     _country_territory_cache.invalidate();
+    _local_factors.valid = false;
+    _local_factors.values.clear();
     _demand_basis_cache = {};
     _tag_snapshot_static_cache.valid = false;
     // Candidate rebuild surface only. Callers must already hold a validated

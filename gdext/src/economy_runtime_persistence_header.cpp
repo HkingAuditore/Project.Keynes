@@ -38,7 +38,8 @@ bool NativeEconomyRuntime::decode_restore_header(
     int64_t saved_family_milestone_hash = family_milestone_hash();
     int64_t saved_family_split_population_threshold =
         _family_split_population_threshold.get();
-    int32_t saved_family_max_per_cell = _family_max_per_cell.get();
+    int32_t saved_scope = -1, saved_difficulty = -1;
+    int32_t saved_family_max_per_district = _family_max_per_district.get();
     int32_t saved_family_decline_reviews = _family_decline_reviews.get();
     int64_t saved_person_catalog_hash = _person_catalog_hash.get();
     int32_t saved_person_mode = _person_runtime_mode.get();
@@ -242,9 +243,14 @@ bool NativeEconomyRuntime::decode_restore_header(
             !read_le(bytes, cursor, saved_family_milestone_hash) ||
             (schema >= 40 && !read_le(bytes, cursor,
                 saved_family_split_population_threshold)) ||
-            !read_le(bytes, cursor, saved_family_max_per_cell) ||
+            !read_le(bytes, cursor, saved_scope) || !read_le(bytes, cursor, saved_difficulty) ||
+            !read_le(bytes, cursor, saved_family_max_per_district) ||
             !read_le(bytes, cursor, saved_family_decline_reviews)) {
             error = "save_family_policy_header_payload_truncated";
+            return false;
+        }
+        if (saved_scope != _market_scope.get() || saved_difficulty != _world_difficulty.get()) {
+            error = "save_market_rules_profile_mismatch";
             return false;
         }
         if (saved_family_mode != _family_runtime_mode.get() ||
@@ -253,7 +259,7 @@ bool NativeEconomyRuntime::decode_restore_header(
             saved_family_milestone_hash != family_milestone_hash() ||
             saved_family_split_population_threshold !=
                 _family_split_population_threshold.get() ||
-            saved_family_max_per_cell != _family_max_per_cell.get() ||
+            saved_family_max_per_district != _family_max_per_district.get() ||
             saved_family_decline_reviews != _family_decline_reviews.get()) {
             error = "save_family_policy_profile_mismatch";
             return false;
@@ -388,17 +394,8 @@ bool NativeEconomyRuntime::decode_restore_header(
     _restore.expected_resource_rows = static_cast<int64_t>(_resource_ids.size()) *
         static_cast<int64_t>(_cell_count.get());
 #include "economy_runtime_persistence_header_section_frontier.inc"
-    const bool market_hash_ok = schema == 10
-        ? (_catalog_compat_hash_v10.get() != 0 && catalog_hash == _catalog_compat_hash_v10.get())
-        : (schema == 13 ? (_catalog_compat_hash_v13 != 0 &&
-            catalog_hash == _catalog_compat_hash_v13) :
-            (schema == 39 ? (_catalog_compat_hash_v39 != 0 &&
-                catalog_hash == _catalog_compat_hash_v39) :
-                catalog_hash == _catalog_hash.get()));
-    const bool building_hash_ok = schema == 13
-        ? (_building_catalog_compat_hash_v13 != 0 &&
-           building_catalog_hash == _building_catalog_compat_hash_v13)
-        : building_catalog_hash == _building_catalog_hash.get();
+    const bool market_hash_ok = catalog_hash == _catalog_hash.get();
+    const bool building_hash_ok = building_catalog_hash == _building_catalog_hash.get();
     // One reason per rule. A single combined reason gave a player whose
     // save would not load nothing to act on: a changed catalog, a changed
     // map size, and a capacity knob all read the same.
@@ -486,6 +483,10 @@ bool NativeEconomyRuntime::decode_restore_header(
         return false;
     }
     _restore.schema_version = schema;
+    if (_restore.staging) {
+        _restore.header_seen = true;
+        return true;
+    }
     _restore.expected_pages = pages;
     _restore.expected_commands = pending_count;
     _restore.expected_buildings = building_count;

@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[node name="Margin" type="MarginContainer"]
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 10
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Row" type="BoxContainer" parent="Column"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Summary" type="VBoxContainer" parent="Column/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Title" type="Label" parent="Column/Row/Summary"]
+layout_mode = 2
+theme_type_variation = &"PKDossierTitle"
+autowrap_mode = 3
+
+[node name="Meta" type="Label" parent="Column/Row/Summary"]
+custom_minimum_size = Vector2(340, 0)
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+autowrap_mode = 3
+
+[node name="Actions" type="HFlowContainer" parent="Column/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+
+[node name="BtnConfirmDistrictPlan" type="Button" parent="Column/Row/Actions"]
+custom_minimum_size = Vector2(104, 44)
+layout_mode = 2
+theme_type_variation = &"PKPrimaryButton"
+text = "确认设立"
+
+[node name="BtnReselectDistrictPlan" type="Button" parent="Column/Row/Actions"]
+visible = false
+custom_minimum_size = Vector2(68, 44)
+layout_mode = 2
+theme_type_variation = &"PKTabButton"
+text = "重选"
+
+[node name="BtnCancelDistrictPlan" type="Button" parent="Column/Row/Actions"]
+custom_minimum_size = Vector2(68, 44)
+layout_mode = 2
+theme_type_variation = &"PKTabButton"
+text = "退出"
+
+[node name="NameRow" type="HFlowContainer" parent="Column"]
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+
+[node name="Caption" type="Label" parent="Column/NameRow"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "区划命名"
+
+[node name="DistrictNameInput" type="LineEdit" parent="Column/NameRow"]
+custom_minimum_size = Vector2(220, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "可选，留空沿用默认区名"
+max_length = 24

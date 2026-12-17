@@ -703,17 +703,16 @@ Dictionary DCWorldExt::poll_runtime_save(int64_t request_id) {
         bundle->runtime_domain_abi_version);
     out["section_mask"] = static_cast<int64_t>(bundle->section_mask);
     out["pending_command_count"] = static_cast<int>(bundle->pending_commands.size());
-    out["domain_pod_bytes"] = static_cast<int64_t>(bundle->domain_pod_bytes.size());
-    out["climate_bytes"] = static_cast<int64_t>(bundle->climate_bytes.size());
-    out["country_bytes"] = static_cast<int64_t>(bundle->country_bytes.size());
-    out["trigger_bytes"] = static_cast<int64_t>(bundle->trigger_bytes.size());
-    out["modifier_bytes"] = static_cast<int64_t>(bundle->modifier_bytes.size());
-    out["events_bytes"] = static_cast<int64_t>(bundle->events_bytes.size());
-    out["modifier_bytes"] = static_cast<int64_t>(bundle->modifier_bytes.size());
-    out["effect_bytes"] = static_cast<int64_t>(bundle->effect_bytes.size());
+    out["domain_pod_bytes"] = static_cast<int64_t>(bundle->domain_pod_byte_count);
+    out["climate_bytes"] = static_cast<int64_t>(bundle->climate_byte_count);
+    out["country_bytes"] = static_cast<int64_t>(bundle->country_byte_count);
+    out["trigger_bytes"] = static_cast<int64_t>(bundle->trigger_byte_count);
+    out["modifier_bytes"] = static_cast<int64_t>(bundle->modifier_byte_count);
+    out["events_bytes"] = static_cast<int64_t>(bundle->events_byte_count);
+    out["effect_bytes"] = static_cast<int64_t>(bundle->effect_byte_count);
     out["gameplay_effect_bytes"] = static_cast<int64_t>(
-        bundle->gameplay_effect_bytes.size());
-    out["ideology_bytes"] = static_cast<int64_t>(bundle->ideology_bytes.size());
+        bundle->gameplay_effect_byte_count);
+    out["ideology_bytes"] = static_cast<int64_t>(bundle->ideology_byte_count);
     out["country_pkcn"] = country_pkcn;
     const auto packed = [](const std::vector<uint8_t> &source) {
         PackedByteArray bytes;

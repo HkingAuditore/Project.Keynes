@@ -56,15 +56,15 @@ func build(host: Control, page: VBoxContainer) -> void:
 	scroll.add_child(body)
 
 	_build_target_section(body)
-	body.add_child(HSeparator.new())
+	body.add_child(UIControlParts.h_separator())
 	_build_treasury_section(body)
-	body.add_child(HSeparator.new())
+	body.add_child(UIControlParts.h_separator())
 	_build_goods_section(body)
-	body.add_child(HSeparator.new())
+	body.add_child(UIControlParts.h_separator())
 	_build_era_section(body)
-	body.add_child(HSeparator.new())
+	body.add_child(UIControlParts.h_separator())
 	_build_city_section(body)
-	body.add_child(HSeparator.new())
+	body.add_child(UIControlParts.h_separator())
 	_build_building_section(body)
 
 
@@ -113,7 +113,7 @@ func _build_target_section(parent: VBoxContainer) -> void:
 	var country_lbl := UIControlParts.label()
 	country_lbl.text = "目标国家"
 	country_row.add_child(country_lbl)
-	_country_option = OptionButton.new()
+	_country_option = UIControlParts.option_button()
 	_country_option.name = "GMSandboxCountryOption"
 	_country_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_country_option.item_selected.connect(_on_country_selected)
@@ -183,16 +183,16 @@ func _build_treasury_section(parent: VBoxContainer) -> void:
 
 
 func _build_goods_section(parent: VBoxContainer) -> void:
-	parent.add_child(_host._make_section_header("物资（国库 / 本地市场）"))
+	parent.add_child(_host._make_section_header("物资（国库 / 所属市场）"))
 	var target_row := UIControlParts.h_box_container()
 	target_row.add_theme_constant_override("separation", UITokens.SPACE_XS)
-	_good_target_option = OptionButton.new()
+	_good_target_option = UIControlParts.option_button()
 	_good_target_option.name = "GMSandboxGoodTarget"
 	_good_target_option.add_item("目标：国库物资", 0)
 	_good_target_option.add_item("目标：选中格市场", 1)
 	_good_target_option.item_selected.connect(func(_idx: int) -> void: _sync_good_stock_label())
 	target_row.add_child(_good_target_option)
-	_good_search = LineEdit.new()
+	_good_search = UIControlParts.line_edit()
 	_good_search.name = "GMSandboxGoodSearch"
 	_good_search.placeholder_text = "搜索物资中文名 / ID…"
 	_good_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -202,7 +202,7 @@ func _build_goods_section(parent: VBoxContainer) -> void:
 
 	var select_row := UIControlParts.h_box_container()
 	select_row.add_theme_constant_override("separation", UITokens.SPACE_XS)
-	_good_option = OptionButton.new()
+	_good_option = UIControlParts.option_button()
 	_good_option.name = "GMSandboxGoodOption"
 	_good_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_good_option.item_selected.connect(func(_idx: int) -> void: _sync_good_stock_label())
@@ -248,7 +248,7 @@ func _build_era_section(parent: VBoxContainer) -> void:
 
 	var era_row := UIControlParts.h_box_container()
 	era_row.add_theme_constant_override("separation", UITokens.SPACE_XS)
-	_era_option = OptionButton.new()
+	_era_option = UIControlParts.option_button()
 	_era_option.name = "GMSandboxEraOption"
 	_era_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	era_row.add_child(_era_option)
@@ -266,13 +266,13 @@ func _build_era_section(parent: VBoxContainer) -> void:
 
 	var tech_row := UIControlParts.h_box_container()
 	tech_row.add_theme_constant_override("separation", UITokens.SPACE_XS)
-	_tech_search = LineEdit.new()
+	_tech_search = UIControlParts.line_edit()
 	_tech_search.name = "GMSandboxTechSearch"
 	_tech_search.placeholder_text = "搜索单项科技…"
 	_tech_search.custom_minimum_size = Vector2(120.0, 0.0)
 	_tech_search.text_changed.connect(_rebuild_tech_options)
 	tech_row.add_child(_tech_search)
-	_tech_option = OptionButton.new()
+	_tech_option = UIControlParts.option_button()
 	_tech_option.name = "GMSandboxTechOption"
 	_tech_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tech_row.add_child(_tech_option)
@@ -302,7 +302,7 @@ func _build_city_section(parent: VBoxContainer) -> void:
 
 	var tier_row := UIControlParts.h_box_container()
 	tier_row.add_theme_constant_override("separation", UITokens.SPACE_XS)
-	_tier_option = OptionButton.new()
+	_tier_option = UIControlParts.option_button()
 	_tier_option.name = "GMSandboxTierOption"
 	_tier_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tier_row.add_child(_tier_option)
@@ -344,7 +344,7 @@ func _build_building_section(parent: VBoxContainer) -> void:
 	parent.add_child(_host._make_section_header("当地建筑（当前选中地块，免费即时建造/拆除）"))
 	var search_row := UIControlParts.h_box_container()
 	search_row.add_theme_constant_override("separation", UITokens.SPACE_XS)
-	_building_search = LineEdit.new()
+	_building_search = UIControlParts.line_edit()
 	_building_search.name = "GMSandboxBuildingSearch"
 	_building_search.placeholder_text = "搜索建筑中文名 / ID…"
 	_building_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -352,7 +352,7 @@ func _build_building_section(parent: VBoxContainer) -> void:
 	search_row.add_child(_building_search)
 	parent.add_child(search_row)
 
-	_building_option = OptionButton.new()
+	_building_option = UIControlParts.option_button()
 	_building_option.name = "GMSandboxBuildingOption"
 	_building_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(_building_option)
@@ -381,13 +381,13 @@ func _build_building_section(parent: VBoxContainer) -> void:
 	existing_lbl.text = "当地现有建筑（点击可快速选中）："
 	existing_lbl.add_theme_color_override("font_color", UITokens.TEXT_MUTED)
 	parent.add_child(existing_lbl)
-	_existing_buildings_box = HFlowContainer.new()
+	_existing_buildings_box = UIControlParts.h_flow_container()
 	_existing_buildings_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(_existing_buildings_box)
 
 
 func _make_spin(node_name: String, min_v: float, max_v: float, def_v: float, step_v: float) -> SpinBox:
-	var spin := SpinBox.new()
+	var spin := UIControlParts.spin_box()
 	spin.name = node_name
 	spin.min_value = min_v
 	spin.max_value = max_v
@@ -560,10 +560,10 @@ func _sync_good_stock_label() -> void:
 	if is_market:
 		var cell: Dictionary = _snapshot.get("selected_cell", {})
 		if cell.is_empty():
-			_good_stock_label.text = "当前本地市场库存：未选中地块"
+			_good_stock_label.text = "当前所属市场库存：未选中地块"
 			return
 		var stock_map: Dictionary = cell.get("market_stock", {})
-		_good_stock_label.text = "当前本地市场库存：%s" % GMPanelViewModel._goods(int(stock_map.get(gid, 0)))
+		_good_stock_label.text = "当前所属市场库存：%s" % GMPanelViewModel._goods(int(stock_map.get(gid, 0)))
 	else:
 		var tr_map: Dictionary = _snapshot.get("target_treasury_goods", {})
 		_good_stock_label.text = "当前目标国库库存：%s" % GMPanelViewModel._goods(int(tr_map.get(gid, 0)))
@@ -661,7 +661,7 @@ func _dispatch_good(quantity: float, mode: String) -> void:
 	if is_market:
 		var cell_idx := _current_selected_cell_index()
 		if cell_idx < 0:
-			show_feedback("修改本地市场库存需要先选中地块。", true)
+			show_feedback("修改所属市场库存需要先选中地块。", true)
 			return
 		_host._run_gm_visual_command("economy.market_stock", {
 			"cell": cell_idx, "good_id": gid, "quantity": quantity, "mode": mode})

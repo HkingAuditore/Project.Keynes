@@ -526,8 +526,21 @@ private:
     uint64_t _derived_layer_install_skips = 0;
     uint64_t _derived_layer_generation = 0;
     double _derived_layer_int8_bytes = 0.0;
+    static constexpr size_t RESULT_CAPACITY = 4096;
+    void record_completed_result(int64_t request_id, Result result) {
+        _results[request_id] = std::move(result);
+        _completed_result_order.push_back(request_id);
+        while (_completed_result_order.size() > RESULT_CAPACITY) {
+            const int64_t oldest = _completed_result_order.front();
+            _completed_result_order.pop_front();
+            const auto it = _results.find(oldest);
+            if (it != _results.end() && it->second.reason != "pending")
+                _results.erase(it);
+        }
+    }
     std::vector<Command> _pending_commands;
     std::unordered_map<int64_t, Result> _results;
+    std::deque<int64_t> _completed_result_order;
     std::deque<Event> _events;
     mutable std::unordered_map<std::string, uint64_t> _error_counts;
     IdentityStore _gameplay_identities;

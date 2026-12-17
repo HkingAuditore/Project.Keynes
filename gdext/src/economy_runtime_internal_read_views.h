@@ -47,6 +47,7 @@
         CELL_SECTOR_OUTPUT_EFFICIENCY,
         PRICE_INDICES_FOR_CELLS,
         COUNTRY_FAMILY_REGISTRY,
+        DISTRICT_IMPACT,
     };
     struct ReadKey {
         ReadQuery query = ReadQuery::NONE;
@@ -83,6 +84,8 @@
         std::vector<int64_t> counts;
         // Per cell; BUILDING_VISUAL_UNKNOWN where no cohort has been sampled.
         std::vector<uint8_t> settlement_tiers;
+        // Stable across market index compaction. Includes unpopulated member cells.
+        std::vector<int32_t> market_anchor_by_cell;
         std::vector<uint8_t> living_levels;
         std::vector<uint8_t> rich_buckets;
         std::vector<uint8_t> poor_buckets;
@@ -95,6 +98,7 @@
     // Caller must hold the economy authority boundary with no epoch open.
     void serve_read_view(bool requested = false);
     void publish_building_visual_view();
+    int32_t visual_market_anchor(int32_t cell) const;
     std::shared_ptr<const BuildingVisualView> building_visual_view() const {
         return std::atomic_load_explicit(&_building_visual_view,
                                          std::memory_order_acquire);

@@ -75,7 +75,7 @@ void MilitaryCore::run_requisition(const MilitaryWorldDigest &digest,
                     for (int32_t k = _md_cell_off[(size_t)cell]; k < _md_cell_off[(size_t)cell + 1]; ++k) {
                         const int32_t row = _md_cell_rows[(size_t)k];
                         if (_md_row_good[(size_t)row] != slot_good) continue;
-                        const int64_t stock = _md_row_sellable[(size_t)row];
+                        const int64_t stock = _md_row_sellable[market_source(row)];
                         if (stock <= 0) break;
                         const int64_t cap = (stock * REQUISITION_STOCK_BP) / 10000;
                         const int64_t qty = std::min(cap, remaining);

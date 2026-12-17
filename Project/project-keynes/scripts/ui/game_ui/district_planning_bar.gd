@@ -28,92 +28,22 @@ func _init() -> void:
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	z_index = 40
 
-	var margin := MarginContainer.new()
-	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
-	for side in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 10)
-	add_child(margin)
-
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	margin.add_child(col)
-
-	_top_row = BoxContainer.new()
-	_top_row.add_theme_constant_override("separation", 10)
-	col.add_child(_top_row)
-
-	var texts := VBoxContainer.new()
-	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	texts.add_theme_constant_override("separation", 2)
-	_top_row.add_child(texts)
-
-	_title = Label.new()
-	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_title.theme_type_variation = &"PKDossierTitle"
-	texts.add_child(_title)
-
-	_meta = Label.new()
-	_meta.theme_type_variation = &"PKDossierCaption"
-	_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_meta.custom_minimum_size.x = 340.0
-	texts.add_child(_meta)
-
-	var actions := HFlowContainer.new()
-	actions.add_theme_constant_override("h_separation", 8)
-	actions.add_theme_constant_override("v_separation", 6)
-	actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_top_row.add_child(actions)
-
-	_confirm = Button.new()
-	_confirm.name = "BtnConfirmDistrictPlan"
-	_confirm.text = "确认设立"
-	_confirm.custom_minimum_size = Vector2(104.0, 44.0)
-	_confirm.theme_type_variation = &"PKPrimaryButton"
-	_confirm.pressed.connect(_emit_confirm)
-	UIAnimation.bind_tactile_button(_confirm)
-	actions.add_child(_confirm)
-
-	_reselect = Button.new()
-	_reselect.name = "BtnReselectDistrictPlan"
-	_reselect.text = "重选"
-	_reselect.custom_minimum_size = Vector2(68.0, 44.0)
-	_reselect.theme_type_variation = &"PKTabButton"
-	_reselect.visible = false
-	_reselect.pressed.connect(func() -> void: reselect_pressed.emit())
-	UIAnimation.bind_tactile_button(_reselect)
-	actions.add_child(_reselect)
-
-	_cancel = Button.new()
-	_cancel.name = "BtnCancelDistrictPlan"
-	_cancel.text = "退出"
-	_cancel.custom_minimum_size = Vector2(68.0, 44.0)
-	_cancel.theme_type_variation = &"PKTabButton"
+	var content := preload("res://scenes/ui/district_action_content.tscn").instantiate() as MarginContainer
+	add_child(content)
+	_top_row = content.get_node("Column/Row")
+	_title = _top_row.get_node("Summary/Title")
+	_meta = _top_row.get_node("Summary/Meta")
+	_confirm = _top_row.get_node("Actions/BtnConfirmDistrictPlan")
+	_cancel = _top_row.get_node("Actions/BtnCancelDistrictPlan")
 	_cancel.pressed.connect(func() -> void: cancel_pressed.emit())
-	UIAnimation.bind_tactile_button(_cancel)
-	actions.add_child(_cancel)
-
-	_name_row = HFlowContainer.new()
-	_name_row.add_theme_constant_override("h_separation", 8)
-	_name_row.add_theme_constant_override("v_separation", 4)
-	_name_row.visible = false
-	col.add_child(_name_row)
-
-	var name_lbl := Label.new()
-	name_lbl.text = "区划命名"
-	name_lbl.theme_type_variation = &"PKDossierCaption"
-	name_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_name_row.add_child(name_lbl)
-
-	_name_input = LineEdit.new()
-	_name_input.name = "DistrictNameInput"
-	_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_name_input.custom_minimum_size = Vector2(220.0, 36.0)
-	_name_input.placeholder_text = "可选，留空沿用默认区名"
-	_name_input.max_length = 24
+	_reselect = _top_row.get_node("Actions/BtnReselectDistrictPlan")
+	_name_row = content.get_node("Column/NameRow")
+	_name_input = _name_row.get_node("DistrictNameInput")
+	_confirm.pressed.connect(_emit_confirm)
+	_reselect.pressed.connect(func() -> void: reselect_pressed.emit())
 	_name_input.text_submitted.connect(func(_t: String) -> void: _emit_confirm())
-	_name_row.add_child(_name_input)
-
+	for button in [_confirm, _reselect, _cancel]:
+		UIAnimation.bind_tactile_button(button)
 	visible = false
 
 
@@ -140,7 +70,7 @@ func show_state(state: Dictionary) -> void:
 	_confirm.disabled = not can_confirm
 	_confirm.text = String(state.get("confirm_text", "确认设立"))
 	_reselect.visible = locked
-	_name_row.visible = locked and can_confirm and bool(state.get("allow_name", false))
+	_name_row.visible = locked and bool(state.get("allow_name", false))
 	visible = true
 	move_to_front()
 	_reanchor_bottom()
@@ -161,9 +91,11 @@ func _reanchor_bottom() -> void:
 	if _top_row != null:
 		_top_row.vertical = narrow
 	if _meta != null:
-		_meta.custom_minimum_size.x = 0.0 if narrow else 340.0
+		_meta.custom_minimum_size.x = 0.0 if narrow else clampf(host.x - 280.0, 340.0, 500.0)
 	if _name_input != null:
 		_name_input.custom_minimum_size.x = 140.0 if narrow else 220.0
+	# Leave the bottom navigation accessible on desktop.
+	var bottom_gap := 20 if narrow else (104 if host.y >= 600.0 else 36)
 	var max_w := maxf(240.0, host.x - 16.0)
 	custom_minimum_size.x = minf(max_w, 560.0) if narrow else 0.0
 	reset_size()
@@ -175,12 +107,12 @@ func _reanchor_bottom() -> void:
 		anchor_bottom = 1.0
 		offset_left = -target_w * 0.5
 		offset_right = target_w * 0.5
-		offset_bottom = -20.0 if narrow else -36.0
+		offset_bottom = -bottom_gap
 		offset_top = offset_bottom - maxf(68.0, get_combined_minimum_size().y)
 		grow_horizontal = Control.GROW_DIRECTION_END
 		grow_vertical = Control.GROW_DIRECTION_BEGIN
 		return
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 36)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, bottom_gap)
 	grow_horizontal = Control.GROW_DIRECTION_END
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 

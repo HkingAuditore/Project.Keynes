@@ -108,7 +108,14 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_choose_both(batch)
 			_expect("batch reports shared blocker once instead of summing unknown quotes", batch._summary.text.count("等待兵员") == 1
 				and not workspace._front_command._estimate.visible and not "日到齐" in batch._summary.text)
-			batch._confirm.pressed.emit()
+			# This workspace now displays individual checkboxes. Exercise the
+			# atomic batch command through the public controller, never a hidden button.
+			var choices = workspace._front_command._corps_list
+			_expect("both corps appear in the current deployment checklist", choices.visible
+				and choices.get_child_count() == 2 and not batch.visible)
+			var ticket := player.request_command(&"military.corps.deploy_batch",
+				{"front_id": line, "corps_ids": batch._ids()})
+			_expect("one batch admitted for D6", ticket.get("ok", false) and ticket.get("effective_day") == 6)
 			_expect("both wait for D6 without noisy queue receipt", not batch._feedback.visible
 				and not snap.corps[0].front_id and not snap.corps[1].front_id)
 		if day == 6:

@@ -136,23 +136,23 @@ func current_brush() -> Dictionary:
 
 func _build_ui() -> void:
 	var btn_h := 44.0 if TouchUI.is_touch() else 32.0
-	var margin := MarginContainer.new()
+	var margin := UIControlParts.margin_container()
 	margin.add_theme_constant_override("margin_left", 14)
 	margin.add_theme_constant_override("margin_top", 10)
 	margin.add_theme_constant_override("margin_right", 14)
 	margin.add_theme_constant_override("margin_bottom", 10)
 	add_child(margin)
 
-	var col := VBoxContainer.new()
+	var col := UIControlParts.v_box_container()
 	col.add_theme_constant_override("separation", 8)
 	margin.add_child(col)
 
-	var top_row := HFlowContainer.new()
+	var top_row := UIControlParts.h_flow_container()
 	top_row.add_theme_constant_override("h_separation", 6)
 	top_row.add_theme_constant_override("v_separation", 6)
 	col.add_child(top_row)
 
-	var title := Label.new()
+	var title := UIControlParts.label()
 	title.text = "税务刷涂"
 	title.theme_type_variation = &"PKSectionTitle"
 	top_row.add_child(title)
@@ -168,7 +168,7 @@ func _build_ui() -> void:
 	_stroke_toggle.tooltip_text = "PC 可按住 Shift+左键拖拽连刷；切换「连续画笔」后单指/左键划过即可连选。"
 	top_row.add_child(_stroke_toggle)
 
-	_overlay_picker = OptionButton.new()
+	_overlay_picker = UIControlParts.option_button()
 	_overlay_picker.fit_to_longest_item = false
 	_overlay_picker.clip_text = true
 	_overlay_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -188,12 +188,12 @@ func _build_ui() -> void:
 		reference_overlay_changed.emit(_overlay_picker.get_item_id(index)))
 	top_row.add_child(_overlay_picker)
 
-	var config_row := HFlowContainer.new()
+	var config_row := UIControlParts.h_flow_container()
 	config_row.add_theme_constant_override("h_separation", 8)
 	config_row.add_theme_constant_override("v_separation", 6)
 	col.add_child(config_row)
 
-	_profile_picker = OptionButton.new()
+	_profile_picker = UIControlParts.option_button()
 	_profile_picker.fit_to_longest_item = false
 	_profile_picker.clip_text = true
 	_profile_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -202,7 +202,7 @@ func _build_ui() -> void:
 	_profile_picker.item_selected.connect(_on_profile_selected)
 	config_row.add_child(_profile_picker)
 
-	_replace_toggle = CheckButton.new()
+	_replace_toggle = UIControlParts.check_button()
 	_replace_toggle.text = "替换原有覆写"
 	_replace_toggle.button_pressed = true
 	_replace_toggle.toggled.connect(func(pressed: bool) -> void:
@@ -210,7 +210,7 @@ func _build_ui() -> void:
 		brush_changed.emit(current_brush()))
 	config_row.add_child(_replace_toggle)
 
-	_single_kind_picker = OptionButton.new()
+	_single_kind_picker = UIControlParts.option_button()
 	_single_kind_picker.fit_to_longest_item = false
 	_single_kind_picker.clip_text = true
 	_single_kind_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -221,7 +221,7 @@ func _build_ui() -> void:
 	_single_kind_picker.item_selected.connect(_on_single_kind_selected)
 	config_row.add_child(_single_kind_picker)
 
-	_single_mode_picker = OptionButton.new()
+	_single_mode_picker = UIControlParts.option_button()
 	_single_mode_picker.fit_to_longest_item = false
 	_single_mode_picker.clip_text = true
 	_single_mode_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -231,7 +231,7 @@ func _build_ui() -> void:
 	_single_mode_picker.item_selected.connect(_on_single_mode_selected)
 	config_row.add_child(_single_mode_picker)
 
-	_single_rate_spin = SpinBox.new()
+	_single_rate_spin = UIControlParts.spin_box()
 	_single_rate_spin.custom_minimum_size = Vector2(104.0, btn_h)
 	_single_rate_spin.min_value = -1000.0
 	_single_rate_spin.max_value = 100.0
@@ -243,12 +243,12 @@ func _build_ui() -> void:
 	_single_touch_btn = _make_btn("调整税率：0%", btn_h, _on_single_touch_pressed)
 	config_row.add_child(_single_touch_btn)
 
-	var action_row := HFlowContainer.new()
+	var action_row := UIControlParts.h_flow_container()
 	action_row.add_theme_constant_override("h_separation", 8)
 	action_row.add_theme_constant_override("v_separation", 6)
 	col.add_child(action_row)
 
-	_selection_label = Label.new()
+	_selection_label = UIControlParts.label()
 	_selection_label.theme_type_variation = &"PKSectionTitle"
 	action_row.add_child(_selection_label)
 
@@ -261,7 +261,7 @@ func _build_ui() -> void:
 	action_row.add_child(_clear_btn)
 	action_row.add_child(_close_btn)
 
-	_status_label = Label.new()
+	_status_label = UIControlParts.label()
 	_status_label.theme_type_variation = &"PKMutedLabel"
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_status_label)
@@ -397,7 +397,7 @@ func _refresh_selection_ui() -> void:
 
 static func _make_btn(text: String, height: float, handler: Callable,
 		variation: StringName = &"PKIconButton") -> Button:
-	var btn := Button.new()
+	var btn := UIControlParts.button()
 	btn.text = text
 	btn.custom_minimum_size = Vector2(0.0, height)
 	btn.focus_mode = Control.FOCUS_NONE

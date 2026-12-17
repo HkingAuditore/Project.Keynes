@@ -7,12 +7,12 @@ const PAGE_INSET := 52
 
 var ui: GameUIManager
 var guide
-var card := PanelContainer.new()
-var viewport_page := ScrollContainer.new()
-var page := VBoxContainer.new()
-var bookmark := Button.new()
-var outline := Panel.new()
-var highlight_timer := Timer.new()
+@onready var card: PanelContainer = $Card
+@onready var viewport_page: ScrollContainer = $Card/Scroll
+@onready var page: VBoxContainer = $Card/Scroll/Page
+@onready var bookmark: Button = $Bookmark
+@onready var outline: Panel = $Outline
+@onready var highlight_timer: Timer = $HighlightTimer
 var lesson: Dictionary = {}
 var browsing := false
 var reading := ""
@@ -38,26 +38,14 @@ func attach(manager: GameUIManager, player: PlayerController, start_cell: int) -
 	border.set_corner_radius_all(5)
 	border.border_color = Color("e6ad3d")
 	outline.add_theme_stylebox_override("panel", border)
-	outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	outline.hide()
-	add_child(outline)
-	highlight_timer.one_shot = true
 	highlight_timer.timeout.connect(outline.hide)
-	add_child(highlight_timer)
 	var paper := StyleBoxTexture.new()
 	paper.texture = Paper
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
 		paper.set_texture_margin(side, 35)
 		paper.set_content_margin(side, PAGE_INSET)
 	card.add_theme_stylebox_override("panel", paper)
-	add_child(card)
-	viewport_page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	card.add_child(viewport_page)
-	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	page.add_theme_constant_override("separation", 10)
-	viewport_page.add_child(page)
 	page.minimum_size_changed.connect(_place)
-	add_child(bookmark)
 	_style_button(bookmark)
 	bookmark.pressed.connect(_expand)
 	guide.changed.connect(_update)
@@ -80,20 +68,17 @@ func _style_button(button: Button) -> void:
 
 
 func _button(parent: Control, text: String, callback: Callable) -> Button:
-	var button := Button.new()
+	var button := preload("res://scenes/ui/clan_guide_action.tscn").instantiate() as Button
 	button.text = text
 	_style_button(button)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
 
 
 func _line(text: String, font_size := 15, accent := false) -> void:
-	var label := Label.new()
+	var label := preload("res://scenes/ui/clan_guide_paragraph.tscn").instantiate() as Label
 	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_constant_override("line_spacing", 3)
 	label.add_theme_color_override("font_color", UITokens.CHRONICLE_RED if accent else UITokens.ARCHIVE_INK)
 	label.add_theme_font_override("font", UITokens.dossier_font("sans_strong" if accent else "sans"))
 	label.add_theme_font_size_override("font_size", font_size)
@@ -101,7 +86,7 @@ func _line(text: String, font_size := 15, accent := false) -> void:
 
 
 func _row() -> HBoxContainer:
-	var row := HBoxContainer.new()
+	var row := preload("res://scenes/ui/clan_guide_actions.tscn").instantiate() as HBoxContainer
 	page.add_child(row)
 	return row
 
@@ -198,7 +183,16 @@ func _lesson_page() -> void:
 		progress = "待抉择"
 	_line("氏族纪事   ·   %s      %s" % [lesson.chapter, progress], 13, true)
 	_line(lesson.title, 19, true)
-	_line(lesson.hint if hint else lesson.body)
+	var text := String(lesson.hint if hint else lesson.body)
+	if id == "market" and not hint:
+		var economy = ui._player_controller.get_economy_facade()
+		var market: Dictionary = economy.market_cell_snapshot(guide.home) if economy != null else {}
+		match int(market.get("market_scope", -1)):
+			WorldDifficulty.MarketScope.NATIONAL:
+				text = "各聚落共享全国市场，未划区的矿镇也能买到外地粮食。挑一种食物，对照全国库存、价格与本地生产和消耗。国库物资另计。"
+			WorldDifficulty.MarketScope.ADMIN_DISTRICT:
+				text = "每个行政区共享一个市场，未划区地块各自独立。挑一种食物，看看区内库存和价格。跨市场供货要靠贸易运输，国库物资另计。"
+	_line(text)
 	var message := String(guide.feedback.get(id, status))
 	if id == "review" and not guide.tax_change.is_empty():
 		message = guide.tax_change
@@ -230,15 +224,11 @@ func _lesson_page() -> void:
 
 func _index() -> void:
 	_line("氏族纪事  ·  目录", 19, true)
-	var scroll := ScrollContainer.new()
+	var scroll := preload("res://scenes/ui/clan_guide_index.tscn").instantiate() as ScrollContainer
 	var rows := clampi(floori(size.y * 0.4 / 36), 3, 7)
 	scroll.custom_minimum_size.y = rows * 36 - 4
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(scroll)
-	var items := VBoxContainer.new()
-	items.add_theme_constant_override("separation", 4)
-	items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(items)
+	var items := scroll.get_node("Items") as VBoxContainer
 	for entry in Lessons.EVENTS + Lessons.MAIN:
 		var id := String(entry.id)
 		var reason: String = ui._player_controller.panel_access.lock_reason(id)

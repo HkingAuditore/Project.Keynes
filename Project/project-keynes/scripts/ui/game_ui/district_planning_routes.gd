@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DossierSource = preload("res://scripts/ui/components/district_dossier_source.gd")
+
 ## 政务「行政区划」地图停靠选址与迁治规划路由：
 ## 负责侧边停靠、自动切换行政区划叠加层、三色分层悬停实时预览（新增/划拨/迁出退回）、
 ## 单击锁定候选治所与地图底部二次确认浮条（可选命名、确认设立/迁治、重选、退出）。
@@ -230,6 +232,12 @@ static func confirm_selected(host, custom_name: String = "") -> bool:
 				"无法在此%s：%s" % ["迁治" if is_move else "设立治所", why])
 		return false
 
+	if not DossierSource.same_proposal(_selected_preview(host), fresh):
+		fresh["revised"] = DossierSource.impact_ready(fresh)
+		_set_selected(host, cell_index, fresh)
+		_apply_preview_visuals(host, fresh)
+		return false
+
 	var cmd := PlayerController.COMMAND_ADMIN_DISTRICT_MOVE if is_move \
 		else PlayerController.COMMAND_ADMIN_DISTRICT_ADD
 	var payload := {"district_id": moving_id, "center_cell": cell_index} if is_move \
@@ -275,9 +283,7 @@ static func _build_preview_bundle(host, cell_index: int, moving_id: int, locked:
 		var newly := int(preview.get("newly_covered_count", covered.size()))
 		var reassigned := int(preview.get("reassigned_count", 0))
 		var abandoned := int(preview.get("abandoned_count", abandoned_cells.size()))
-		var pop := float(preview.get("covered_population", 0.0))
-		if pop <= 0.0 and not covered.is_empty():
-			pop = _estimate_covered_population(host, covered)
+		var pop := float(preview.get("impact", {}).get("covered_population", 0))
 		return {
 			"valid": true,
 			"locked": locked,
@@ -292,6 +298,9 @@ static func _build_preview_bundle(host, cell_index: int, moving_id: int, locked:
 			"reassigned_count": reassigned,
 			"abandoned_count": abandoned,
 			"covered_population": pop,
+			"impact": preview.get("impact", {}),
+			"changed_cells": preview.get("changed_cells", PackedInt32Array()),
+			"changed_district_ids": preview.get("changed_district_ids", PackedInt32Array()),
 		}
 	return {
 		"valid": false,
@@ -369,6 +378,17 @@ static func _ensure_bar(host) -> void:
 	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bar.confirm_pressed.connect(func(custom_name: String) -> void: confirm_selected(host, custom_name))
+	DossierSource.watch_bar(bar, func() -> void:
+		if not is_active(host) or BoundaryRoutes.is_active(host):
+			return
+		var selected := _selected_cell(host)
+		var target := selected if selected >= 0 else int(host._district_planning_hover_cell)
+		if target < 0:
+			return
+		var refreshed := _build_preview_bundle(host, target, int(host._district_planning_moving_id), selected >= 0)
+		if selected >= 0:
+			_set_selected(host, selected, refreshed)
+		_apply_preview_visuals(host, refreshed))
 	bar.reselect_pressed.connect(func() -> void: clear_selected_candidate(host))
 	bar.cancel_pressed.connect(func() -> void: host._on_district_planning_toggled(false))
 	host.set("_district_planning_bar", bar)
@@ -416,16 +436,21 @@ static func _render_bar_preview(host, built: Dictionary, is_move: bool) -> void:
 	if abandoned > 0:
 		parts.append("迁出退回散地 %d 格" % abandoned)
 	parts.append("覆盖人口 %s" % UITokens.format_compact_number_cn(pop))
-	if not locked:
-		parts.append("单击地图锁定此选址")
+	var lines := PackedStringArray([" · ".join(parts)])
+	var changes := DossierSource.impact_text(built.get("impact", {}),
+		DossierSource.district_names(host._player_controller))
+	if not changes.is_empty():
+		lines.append(changes)
+	if built.get("revised", false):
+		lines.append("区划影响已更新，请核对后再次确认。")
 	else:
-		parts.append("点其他己方格可切换对比，确认后次日生效")
+		lines.append("点其他己方格可切换对比，确认后次日生效" if locked else "单击地图锁定此选址")
 	var prefix := ("确认迁治至" if locked else "迁治预览") if is_move \
 		else ("确认设立治所" if locked else "选址预览")
 	bar.show_state({
 		"title": "%s · %s" % [prefix, cell_name],
-		"meta": " · ".join(parts),
-		"can_confirm": locked,
+		"meta": "\n".join(lines),
+		"can_confirm": locked and DossierSource.impact_ready(built),
 		"locked": locked,
 		"allow_name": locked and not is_move,
 		"danger": false,
@@ -441,7 +466,7 @@ static func _render_bar_error(host, cell_name: String, why: String, is_move: boo
 	bar.show_state({
 		"title": "%s — 无法在此%s" % [cell_name, "迁治" if is_move else "设立治所"],
 		"meta": why,
-		"can_confirm": locked,
+		"can_confirm": false,
 		"locked": locked,
 		"allow_name": locked and not is_move,
 		"danger": true,
@@ -498,11 +523,3 @@ static func _describe_candidate_cell(host, cell_index: int) -> String:
 	if river:
 		parts.append("临河")
 	return " · ".join(parts)
-
-
-static func _estimate_covered_population(host, covered: PackedInt32Array) -> float:
-	var total := 0.0
-	for c in covered:
-		var s := _population_summary(host, int(c))
-		total += float(s.get("population", 0.0))
-	return total

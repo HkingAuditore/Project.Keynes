@@ -65,7 +65,7 @@ static func _build_promotion_overlay(host) -> void:
 	host._state.promotion_title.add_theme_font_override("font",
 		preload("res://assets/fonts/muyao/display_handwritten.tres"))
 	column.add_child(host._state.promotion_title)
-	var rule = HSeparator.new()
+	var rule = UIControlParts.h_separator()
 	rule.modulate = host.ArtScript.GOLD_LEAF
 	column.add_child(rule)
 	host._state.promotion_copy = host.ArtScript.label("", 17, host.ArtScript.INK_MUTED,

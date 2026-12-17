@@ -112,7 +112,7 @@ static func _build_category_block(panel, host: Control, data: Dictionary) -> voi
 
 
 static func _section_title(text: String) -> Label:
-	var title := Label.new()
+	var title := UIControlParts.label()
 	title.text = text
 	title.theme_type_variation = &"PKSectionTitle"
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -123,13 +123,13 @@ static func _build_economy_segments(panel, host: Control, data: Dictionary) -> v
 	var segments: Array = data.get("economy_segments", [])
 	if segments.is_empty():
 		return
-	var row := HBoxContainer.new()
+	var row := UIControlParts.h_box_container()
 	row.add_theme_constant_override("separation", 6)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var current := String(data.get("economy_segment", ""))
 	for raw in segments:
 		var spec: Dictionary = raw
-		var button := Button.new()
+		var button := UIControlParts.button()
 		var segment_id := String(spec.get("id", ""))
 		button.text = String(spec.get("label", ""))
 		button.theme_type_variation = &"PKPrimaryButton" if segment_id == current else &"PKTabButton"

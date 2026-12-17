@@ -77,6 +77,11 @@ bool RuntimeClimateAuthority::self_test(std::string &error) {
                             weather.previous_temperature))
                 return migration_fail("climate_freeze_thaw_lost_previous_committed_temperature");
         }
+        // This fixture never scheduled stage 12. Both new empty lanes are
+        // length-prefixed. Remove them before reconstructing the older layout.
+        if (!authority.continuation().discharge_30d.empty() || !authority.continuation().canal_water.empty())
+            return migration_fail("unexpected_hydrology_seed");
+        v4.resize(v4.size() - 2u * sizeof(uint32_t));
         // 下面的布局常量描述 ABI 9（含历史 lane）：本函数会先把当前 ABI 10 的
         // payload 还原成 ABI 9 再逐级裁剪。
         // ABI 9 payload：header 80B + 前缀 56B +
@@ -187,7 +192,7 @@ bool RuntimeClimateAuthority::self_test(std::string &error) {
             restored.reset(2);
             std::string restore_error;
             if (restored.restore(legacy.data(), legacy.size(), restore_error) ||
-                restore_error != "climate_section_version_mismatch_expected_10_got_" + std::to_string(abi)) {
+                restore_error != "climate_section_version_mismatch_expected_11_got_" + std::to_string(abi)) {
                 return migration_fail(std::string(label) + "_not_explicitly_rejected:" + restore_error);
             }
             return true;
@@ -487,7 +492,7 @@ bool RuntimeClimateAuthority::self_test(std::string &error) {
     bad_section_abi[4] = 1u;
     RuntimeClimateAuthority incompatible;
     if (incompatible.restore(bad_section_abi.data(), bad_section_abi.size(), error) ||
-        error != "climate_section_version_mismatch_expected_10_got_1") {
+        error != "climate_section_version_mismatch_expected_11_got_1") {
         error = "climate_section_abi_mismatch_not_rejected";
         return false;
     }

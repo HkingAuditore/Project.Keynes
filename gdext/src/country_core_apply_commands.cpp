@@ -272,6 +272,12 @@ bool country_core_apply_command(
         }
         const int32_t target = slot;
         if (old_owner == target) return true;
+        if (target < 0 && old_owner >= 0 &&
+            state.territory_count[static_cast<size_t>(old_owner)] == 1 &&
+            command.producer_id != COUNTRY_DEPOPULATION_PRODUCER_ID) {
+            error = "country_last_territory_protected";
+            return false;
+        }
         if (old_owner >= 0) {
             if (state.territory_count[static_cast<size_t>(old_owner)] <= 0) {
                 error = "country_territory_count_underflow";

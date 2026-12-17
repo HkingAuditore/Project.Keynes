@@ -90,6 +90,11 @@
     std::vector<int32_t> _technology_discovery_dependent_offsets;
     std::vector<int32_t> _technology_discovery_dependents;
     std::vector<uint8_t> _is_water;
+    // Public checkpoint clients may bind a map only after decoding Country.
+    // Until then no command may treat a missing land mask as free territory.
+    bool cell_water_or_unknown(int32_t cell) const noexcept {
+        return static_cast<size_t>(cell) >= _is_water.size() || _is_water[static_cast<size_t>(cell)] != 0;
+    }
 
     CountryStore _countries;
     std::vector<int32_t> _cell_country_slot;

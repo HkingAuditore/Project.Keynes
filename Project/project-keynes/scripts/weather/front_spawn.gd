@@ -15,9 +15,8 @@ func _spawn_random_front(host, world: WorldData, season_idx: int, climate_anomal
 	var spawn_pos = Vector2(sx, sy)
 
 	# 该点的 latitude_norm（用于决定可生成的天气类型）。
-	# latitude_buffer 直接给的是 [0,1] 的 ny，转成 [-1, 1] 表示南北纬。
-	var lat_norm: float = world.sample_moisture(spawn_pos)  # placeholder if no helper
-	# 安全用法：直接复用 _world_to_uv 思路 → 自己算
+	# 直接复用 _world_to_uv 思路计算，避免依赖生成期已释放的像素级 buffer。
+	var lat_norm: float = 0.5
 	if size.y > 0.001:
 		lat_norm = clampf((sy - origin.y) / size.y, 0.0, 1.0)
 	var lat_signed: float = lat_norm * 2.0 - 1.0   # -1 = 南极, +1 = 北极

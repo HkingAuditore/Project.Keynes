@@ -1,3 +1,23 @@
+Dictionary DCWorldExt::district_impact(int64_t country, Dictionary preview) const {
+    if (!_economy_runtime || !bool(preview.get("ok", false))) return preview;
+    auto *runtime = runtime_from(_economy_runtime);
+    const PackedInt32Array cells = preview.get("changed_cells", PackedInt32Array());
+    const PackedInt32Array ids = preview.get("changed_district_ids", PackedInt32Array());
+    if (cells.size() != ids.size()) return preview;
+    ReadKey key = read_key(ReadQuery::DISTRICT_IMPACT, {country});
+    key.ints = cells;
+    key.ints.append_array(ids);
+    // The same moves can yield different seats. Include the entire resulting
+    // jurisdiction in the key so its population is sampled with the impact.
+    const PackedInt32Array covered = preview.get("covered_cells", PackedInt32Array());
+    key.ints.append_array(covered);
+    key.ints.append(static_cast<int32_t>(cells.size()));
+    preview["impact"] = committed_read(_runtime_host.get(), runtime, key, [&] {
+        return runtime->district_impact(country, key.ints);
+    });
+    return preview;
+}
+
 Dictionary DCWorldExt::get_country_family_registry(int64_t country_handle) const {
     if (!_economy_runtime) return unavailable();
     auto *runtime = runtime_from(_economy_runtime);

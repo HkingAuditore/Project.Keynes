@@ -317,15 +317,27 @@ func validate_domain_bindings(economy_columns: Dictionary,
 		"term_stat_ids", PackedInt32Array())
 	var term_operations: PackedInt32Array = modifier_columns.get(
 		"term_operations", PackedInt32Array())
+	var term_values: PackedFloat64Array = modifier_columns.get("term_values", PackedFloat64Array())
 	if definition_domains.size() != definition_keys.size() \
 			or definition_policies.size() != definition_keys.size() \
 			or definition_max_stacks.size() != definition_keys.size() \
 			or term_offsets.size() != definition_keys.size() + 1 \
-			or term_stat_ids.size() != term_operations.size():
+			or term_stat_ids.size() != term_operations.size() \
+			or term_stat_ids.size() != term_values.size() \
+			or term_offsets[0] != 0 or term_offsets[-1] != term_values.size():
 		return {"ok": false, "reason": "family_effect_modifier_catalog_shape_invalid"}
+	for i in definition_keys.size():
+		if term_offsets[i + 1] < term_offsets[i]:
+			return {"ok": false, "reason": "family_effect_modifier_catalog_shape_invalid"}
 	var ordered: Array[Resource] = effects.duplicate()
 	ordered.sort_custom(func(a, b) -> bool: return String(a.key) < String(b.key))
 	for authored in ordered:
+		var simple := String(authored.key).begins_with("simple_")
+		if simple and (authored.commands.size() != 1 or authored.target_selector_kind != DefinitionScript.TargetSelectorKind.SOURCE_CELL \
+				or authored.target_domain != DefinitionScript.TargetDomain.SETTLEMENT_CELL \
+				or authored.operation not in [DefinitionScript.Operation.ADD, DefinitionScript.Operation.MULTIPLY] \
+				or String(authored.commands[0].definition_key) != "family.city." + String(authored.key)):
+			return {"ok":false, "reason":"family_simple_command_invalid", "key":authored.key}
 		var selector_id := String(authored.target_selector_id)
 		if authored.target_selector_kind == DefinitionScript.TargetSelectorKind.SELECTOR_ID:
 			if not building_selectors.has(selector_id) \
@@ -341,6 +353,8 @@ func validate_domain_bindings(economy_columns: Dictionary,
 			if not definition_ids.has(definition_key):
 				return {"ok": false, "reason": "family_effect_modifier_definition_unknown"}
 			var definition_index := int(definition_ids[definition_key])
+			if simple and term_offsets[definition_index + 1] != term_offsets[definition_index] + 1:
+				return {"ok":false, "reason":"family_simple_term_count_invalid", "key":authored.key}
 			# Effect updates carry an exact source identity and stack count. The
 			# Modifier row must replace that source in place; INDEPENDENT and
 			# STACK_REFRESH would duplicate a reconciliation update.
@@ -353,6 +367,8 @@ func validate_domain_bindings(economy_columns: Dictionary,
 				var stat_id := int(term_stat_ids[term_index])
 				if stat_id < 0 or stat_id >= stat_keys.size():
 					return {"ok": false, "reason": "family_effect_modifier_stat_invalid"}
+				if simple and not _has_local_consumer(economy_columns, stat_keys[stat_id]):
+					return {"ok":false, "reason":"family_simple_target_unused", "key":authored.key, "stat":stat_keys[stat_id]}
 				if authored.target_selector_kind == DefinitionScript.TargetSelectorKind.SELECTOR_ID:
 					var stat_key := String(stat_keys[stat_id])
 					var selector_matches := \
@@ -366,6 +382,12 @@ func validate_domain_bindings(economy_columns: Dictionary,
 						return {"ok": false,
 							"reason": "family_effect_selector_modifier_stat_mismatch"}
 				var term_operation := int(term_operations[term_index])
+				if simple:
+					var bias := stat_keys[stat_id].ends_with(".satisfaction_bp")
+					var value := term_values[term_index]
+					if term_operation != (0 if bias else 2) or not is_finite(value) \
+							or value <= 0.0 or (not bias and is_equal_approx(value, 1.0)):
+						return {"ok":false, "reason":"family_simple_term_invalid", "key":authored.key}
 				if authored.operation == DefinitionScript.Operation.ADD \
 						and term_operation not in [0, 1]:
 					return {"ok": false, "reason": "family_effect_add_term_mismatch"}
@@ -373,3 +395,50 @@ func validate_domain_bindings(economy_columns: Dictionary,
 						and term_operation not in [2, 3]:
 					return {"ok": false, "reason": "family_effect_multiply_term_mismatch"}
 	return {"ok": true}
+
+
+## Stat registration covers every ID. A local perk also needs an actual recipe,
+## household plan or job that consumes that stat. Only run during compilation.
+static func _has_local_consumer(c: Dictionary, key: String) -> bool:
+	if not key.begins_with("economy.city."): return false
+	var parts := key.trim_prefix("economy.city.").split(".")
+	if parts.size() == 1:
+		return parts[0] in ["production_input_factor", "consumption_factor", "birth_factor",
+			"satisfaction_bp", "trade_output_factor"]
+	if parts.size() == 2 and parts[0] == "building":
+		var sector := ["agriculture", "extractive", "manufacturing", "energy", "knowledge"].find(
+			parts[1].trim_suffix("_output_factor"))
+		return parts[1].ends_with("_output_factor") and sector >= 0 and sector in c.building_economic_sectors
+	if parts.size() != 3: return false
+	var id := parts[1]
+	var stat := parts[2]
+	match parts[0]:
+		"building":
+			var i: int = c.building_type_ids.find(id)
+			return stat == "output_factor" and i >= 0 and c.building_output_offsets[i + 1] > c.building_output_offsets[i]
+		"good":
+			var i: int = c.good_ids.find(id)
+			if i < 0: return false
+			match stat:
+				"input_factor": return i in c.building_input_candidate_good_ids
+				"output_factor": return i in c.building_output_good_ids
+				"trade_factor": return c.good_trade_enabled[i] != 0 and i in c.building_output_good_ids
+				"household_use_factor", "consumption_factor": return i in c.component_good_ids
+		"need":
+			var i: int = c.need_ids.find(id)
+			return stat == "consumption_factor" and i >= 0 and i in c.need_stable_ids
+		"profession":
+			var i: int = c.profession_ids.find(id)
+			return stat == "satisfaction_bp" and i >= 0 and i in c.signature_profession_ids
+		"resource":
+			var i: int = c.building_resource_ids.find(id)
+			if i < 0: return false
+			if stat == "regen_factor":
+				return c.building_resource_gen_base[i] > 0 or c.building_resource_gen_temp[i] > 0 \
+					or c.building_resource_gen_moisture[i] > 0 or c.building_resource_gen_self[i] > 0 \
+					or c.building_resource_ecology_growth_q16[i] > 0
+			if stat == "use_factor":
+				for j in c.building_production_resource_ids.size():
+					if c.building_production_resource_ids[j] == i and c.building_production_resource_modes[j] == 0:
+						return true
+	return false

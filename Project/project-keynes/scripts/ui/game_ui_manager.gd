@@ -423,6 +423,12 @@ func _bind_ui() -> void:
 		if not _country_panel.visible:
 			notify_workspace_closed())
 	_country_panel.section_selected.connect(open_country_section)
+	_country_panel.district_family_requested.connect(func(cell: int, family: int) -> void:
+		if _map == null or _player_controller == null:
+			return
+		_locate_cell_from_country_panel(cell)
+		_player_controller.select_cell(_map.cell_at(cell))
+		call_deferred("_on_object_details_requested", {"kind":"family", "row_id":"family_%d" % family}))
 	_country_panel.locate_cell_requested.connect(_locate_cell_from_country_panel)
 	_country_panel.target_cells_requested.connect(_on_target_cells_from_country_panel)
 	if _country_panel.has_signal("dock_requested"):

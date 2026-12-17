@@ -398,6 +398,20 @@ void NativeSimulationHost::build_save_bundle(
         std::memcpy(&bits, &value, sizeof(bits));
         append_u64_le(bits);
     };
+    const auto release_vec = [](std::vector<uint8_t> &v) {
+        std::vector<uint8_t>().swap(v);
+    };
+    bundle->bytes.reserve(
+        4096u + bundle->economy_command_bytes.size() + bundle->trigger_transport_bytes.size() +
+        bundle->domain_pod_bytes.size() + bundle->climate_bytes.size() + bundle->country_bytes.size() +
+        bundle->economy_asset_bytes.size() + bundle->trigger_bytes.size() + bundle->modifier_bytes.size() +
+        bundle->events_bytes.size() + bundle->gameplay_effect_bytes.size() + bundle->effect_bytes.size() +
+        bundle->ideology_bytes.size() + bundle->economy_pod_bytes.size() +
+        ((bundle->section_mask & RUNTIME_SAVE_SECTION_ECONOMY_ECP2) != 0 ? bundle->economy_ecp2_bytes.size() : 0u) +
+        bundle->military_terrain_bytes.size() + bundle->season_history_bytes.size() +
+        bundle->player_confirmation_bytes.size() + bundle->vision_bytes.size() +
+        bundle->bio_bytes.size() + bundle->climate_calendar_bytes.size() +
+        bundle->effect_transport_bytes.size());
     const char magic[4] = {'P', 'K', 'S', 'R'};
     const uint32_t version = RUNTIME_SAVE_BUNDLE_VERSION;
     const uint8_t paused = bundle->paused ? 1u : 0u;
@@ -447,23 +461,28 @@ void NativeSimulationHost::build_save_bundle(
     append_u64_le(bundle->trigger_forward_sequence);
     append_u32_le(static_cast<uint32_t>(bundle->economy_command_bytes.size()));
     append_bytes(bundle->economy_command_bytes.data(), bundle->economy_command_bytes.size());
+    release_vec(bundle->economy_command_bytes);
     append_u32_le(static_cast<uint32_t>(bundle->trigger_transport_bytes.size()));
     append_bytes(bundle->trigger_transport_bytes.data(), bundle->trigger_transport_bytes.size());
+    release_vec(bundle->trigger_transport_bytes);
     constexpr uint32_t DOMAIN_SECTION_MARKER = 0x32445044u; // "DPD2"
     append_u32_le(DOMAIN_SECTION_MARKER);
-    append_u32_le(static_cast<uint32_t>(bundle->domain_pod_bytes.size()));
     const uint32_t domain_section_size = static_cast<uint32_t>(bundle->domain_pod_bytes.size());
+    bundle->domain_pod_byte_count = domain_section_size;
+    append_u32_le(domain_section_size);
     if (domain_section_size > 0) {
         append_bytes(bundle->domain_pod_bytes.data(), domain_section_size);
     }
     const uint64_t domain_checksum = economy_save_hash_bytes(
         bundle->domain_pod_bytes.data(), domain_section_size);
     append_u64_le(domain_checksum);
+    release_vec(bundle->domain_pod_bytes);
 
     if (include_climate) {
         constexpr uint32_t CLIMATE_SECTION_MARKER = 0x324d4c43u; // "CLM2"
         append_u32_le(CLIMATE_SECTION_MARKER);
         const uint32_t climate_section_size = static_cast<uint32_t>(bundle->climate_bytes.size());
+        bundle->climate_byte_count = climate_section_size;
         append_u32_le(climate_section_size);
         if (climate_section_size > 0)
             append_bytes(bundle->climate_bytes.data(), climate_section_size);
@@ -473,6 +492,7 @@ void NativeSimulationHost::build_save_bundle(
             climate_checksum *= 1099511628211ull;
         }
         append_u64_le(climate_checksum);
+        release_vec(bundle->climate_bytes);
     }
 
     if (country_checkpoint != nullptr) {
@@ -480,11 +500,13 @@ void NativeSimulationHost::build_save_bundle(
         append_u32_le(COUNTRY_SECTION_MARKER);
         const uint32_t country_section_size = static_cast<uint32_t>(
             bundle->country_bytes.size());
+        bundle->country_byte_count = country_section_size;
         append_u32_le(country_section_size);
         if (country_section_size > 0)
             append_bytes(bundle->country_bytes.data(), country_section_size);
         append_u64_le(country_checkpoint_checksum(bundle->country_bytes.data(),
                                                    country_section_size));
+        release_vec(bundle->country_bytes);
     }
 
     if (!bundle->economy_asset_bytes.empty()) {
@@ -496,12 +518,14 @@ void NativeSimulationHost::build_save_bundle(
         const uint64_t d7_checksum = economy_save_hash_bytes(
             bundle->economy_asset_bytes.data(), d7_section_size);
         append_u64_le(d7_checksum);
+        release_vec(bundle->economy_asset_bytes);
     }
 
     if (!bundle->trigger_bytes.empty()) {
         constexpr uint32_t TRIGGER_SECTION_MARKER = 0x31445054u; // TPD1
         append_u32_le(TRIGGER_SECTION_MARKER);
         const uint32_t trigger_section_size = static_cast<uint32_t>(bundle->trigger_bytes.size());
+        bundle->trigger_byte_count = trigger_section_size;
         append_u32_le(trigger_section_size);
         append_bytes(bundle->trigger_bytes.data(), trigger_section_size);
         uint64_t trigger_checksum = 1469598103934665603ull;
@@ -510,6 +534,7 @@ void NativeSimulationHost::build_save_bundle(
             trigger_checksum *= 1099511628211ull;
         }
         append_u64_le(trigger_checksum);
+        release_vec(bundle->trigger_bytes);
     }
 
     if (!bundle->modifier_bytes.empty()) {
@@ -517,6 +542,7 @@ void NativeSimulationHost::build_save_bundle(
         append_u32_le(MODIFIER_SECTION_MARKER);
         const uint32_t modifier_section_size = static_cast<uint32_t>(
             bundle->modifier_bytes.size());
+        bundle->modifier_byte_count = modifier_section_size;
         append_u32_le(modifier_section_size);
         append_bytes(bundle->modifier_bytes.data(), modifier_section_size);
         uint64_t modifier_checksum = 1469598103934665603ull;
@@ -525,6 +551,7 @@ void NativeSimulationHost::build_save_bundle(
             modifier_checksum *= 1099511628211ull;
         }
         append_u64_le(modifier_checksum);
+        release_vec(bundle->modifier_bytes);
     }
 
     if (!bundle->events_bytes.empty()) {
@@ -532,6 +559,7 @@ void NativeSimulationHost::build_save_bundle(
         append_u32_le(EVENTS_SECTION_MARKER);
         const uint32_t events_section_size = static_cast<uint32_t>(
             bundle->events_bytes.size());
+        bundle->events_byte_count = events_section_size;
         append_u32_le(events_section_size);
         append_bytes(bundle->events_bytes.data(), events_section_size);
         uint64_t events_checksum = 1469598103934665603ull;
@@ -540,6 +568,7 @@ void NativeSimulationHost::build_save_bundle(
             events_checksum *= 1099511628211ull;
         }
         append_u64_le(events_checksum);
+        release_vec(bundle->events_bytes);
     }
 
     if (!bundle->gameplay_effect_bytes.empty()) {
@@ -547,6 +576,7 @@ void NativeSimulationHost::build_save_bundle(
         append_u32_le(GAMEPLAY_EFFECT_SECTION_MARKER);
         const uint32_t gameplay_effect_section_size = static_cast<uint32_t>(
             bundle->gameplay_effect_bytes.size());
+        bundle->gameplay_effect_byte_count = gameplay_effect_section_size;
         append_u32_le(gameplay_effect_section_size);
         append_bytes(bundle->gameplay_effect_bytes.data(),
                      gameplay_effect_section_size);
@@ -557,6 +587,7 @@ void NativeSimulationHost::build_save_bundle(
             gameplay_effect_checksum *= 1099511628211ull;
         }
         append_u64_le(gameplay_effect_checksum);
+        release_vec(bundle->gameplay_effect_bytes);
     }
 
     if (!bundle->effect_bytes.empty()) {
@@ -564,6 +595,7 @@ void NativeSimulationHost::build_save_bundle(
         append_u32_le(EFFECT_SECTION_MARKER);
         const uint32_t effect_section_size = static_cast<uint32_t>(
             bundle->effect_bytes.size());
+        bundle->effect_byte_count = effect_section_size;
         append_u32_le(effect_section_size);
         append_bytes(bundle->effect_bytes.data(), effect_section_size);
         uint64_t effect_checksum = 1469598103934665603ull;
@@ -572,6 +604,7 @@ void NativeSimulationHost::build_save_bundle(
             effect_checksum *= 1099511628211ull;
         }
         append_u64_le(effect_checksum);
+        release_vec(bundle->effect_bytes);
     }
 
     if (!bundle->ideology_bytes.empty()) {
@@ -579,6 +612,7 @@ void NativeSimulationHost::build_save_bundle(
         append_u32_le(IDEOLOGY_SECTION_MARKER);
         const uint32_t ideology_section_size = static_cast<uint32_t>(
             bundle->ideology_bytes.size());
+        bundle->ideology_byte_count = ideology_section_size;
         append_u32_le(ideology_section_size);
         append_bytes(bundle->ideology_bytes.data(), ideology_section_size);
         uint64_t ideology_checksum = 1469598103934665603ull;
@@ -587,6 +621,7 @@ void NativeSimulationHost::build_save_bundle(
             ideology_checksum *= 1099511628211ull;
         }
         append_u64_le(ideology_checksum);
+        release_vec(bundle->ideology_bytes);
     }
 
     if (!bundle->economy_pod_bytes.empty()) {
@@ -599,6 +634,7 @@ void NativeSimulationHost::build_save_bundle(
         const uint64_t economy_checksum = economy_save_hash_bytes(
             bundle->economy_pod_bytes.data(), economy_section_size);
         append_u64_le(economy_checksum);
+        release_vec(bundle->economy_pod_bytes);
     }
 
     if ((bundle->section_mask & RUNTIME_SAVE_SECTION_ECONOMY_ECP2) != 0 &&
@@ -614,14 +650,16 @@ void NativeSimulationHost::build_save_bundle(
         append_u64_le(ecp2_checksum);
     }
 
-    for (const auto *section : {&bundle->military_terrain_bytes, &bundle->season_history_bytes, &bundle->player_confirmation_bytes,
+    for (auto *section : {&bundle->military_terrain_bytes, &bundle->season_history_bytes, &bundle->player_confirmation_bytes,
             &bundle->vision_bytes, &bundle->bio_bytes, &bundle->climate_calendar_bytes}) {
         if (section->empty()) continue;
         append_u32_le(static_cast<uint32_t>(section->size()));
         append_bytes(section->data(), section->size());
+        release_vec(*section);
     }
     if (!bundle->effect_transport_bytes.empty()) {
         append_bytes(bundle->effect_transport_bytes.data(), bundle->effect_transport_bytes.size());
+        release_vec(bundle->effect_transport_bytes);
     }
     const uint64_t checksum = economy_save_hash_bytes(
         bundle->bytes.data(), bundle->bytes.size());

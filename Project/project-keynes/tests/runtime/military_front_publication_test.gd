@@ -397,8 +397,23 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and recalled.mobilization_preview[0].target == recalled.effective_target)
 	_expect("no permanent preview copy", not mobilization._detail.visible and not mobilization._confirm.visible)
 	mobilization._options[2].pressed.emit()
+	var estimate: Dictionary = recalled.mobilization_preview[2]
 	_expect("preview alone never submits", mobilization._pending == -1 and mobilization._confirm.visible
-		and mobilization._detail.visible and "在职" in mobilization._detail.text and "口粮" in mobilization._detail.text)
+		and mobilization._detail.visible and estimate.posts_short and "缺营位" in mobilization._detail.text
+		and ("在职" in mobilization._detail.text) == (estimate.employed > 0)
+		and ("口粮" in mobilization._detail.text) == (estimate.ration_delta != 0 or estimate.ration_short))
+	# Keep positive coverage of both labels even when this opening has no vacant posts.
+	var sample := recalled.duplicate(true)
+	sample.mobilization_preview[2].merge({"employed": 2, "recruits": 2, "ration_delta": 4}, true)
+	var preview_vm := MilitaryViewModel.new()
+	preview_vm.configure({"military": {"snapshot": sample, "available": true, "map": host.current_map()}})
+	var probe = mobilization.get_script().new()
+	root.add_child(probe)
+	probe.refresh(preview_vm)
+	probe._options[2].pressed.emit()
+	_expect("staffed preview names the employed recruits and ration change", probe._pending == -1
+		and probe._detail.visible and "抽调在职 2" in probe._detail.text and "口粮 -4" in probe._detail.text)
+	probe.queue_free()
 	mobilization._confirm.pressed.emit()
 	_expect("mobilization waits for sealed day", mobilization._pending == 2 and mobilization._due == 7
 		and scenario._military.country_snapshot(scenario._player).mobilization == 0)

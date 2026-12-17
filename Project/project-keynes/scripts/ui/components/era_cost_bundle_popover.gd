@@ -26,7 +26,7 @@ func _init() -> void:
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	custom_minimum_size = Vector2(MIN_WIDTH, 0.0)
 	_build_styles()
-	_root = VBoxContainer.new()
+	_root = UIControlParts.v_box_container()
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_theme_constant_override("separation", 7)
 	add_child(_root)
@@ -73,7 +73,7 @@ func show_overflow(rows: Array, anchor_global: Rect2, viewport_rect: Rect2) -> v
 	_current_title = "其余晋升物资"
 	for i in range(rows.size()):
 		if i > 0:
-			var sep := ColorRect.new()
+			var sep := UIControlParts.color_rect()
 			sep.custom_minimum_size = Vector2(0.0, 1.0)
 			sep.color = Color(UITokens.DOSSIER_RULE, 0.45)
 			sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -107,12 +107,12 @@ func _clear_content() -> void:
 func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) -> void:
 	var done := bool(row.get("done", false))
 	var is_sig := bool(row.get("era_signature", false))
-	var header := HBoxContainer.new()
+	var header := UIControlParts.h_box_container()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_theme_constant_override("separation", 10)
 	_root.add_child(header)
 
-	var title := Label.new()
+	var title := UIControlParts.label()
 	title.text = ("◆ " if is_sig else "") + String(row.get("name", ""))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
@@ -121,7 +121,7 @@ func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) ->
 		UITokens.DOSSIER_BRASS.darkened(0.25) if is_sig else UITokens.DOSSIER_INK)
 	header.add_child(title)
 
-	var readout := Label.new()
+	var readout := UIControlParts.label()
 	readout.text = "国库 %s / 需求 %s" % [String(row.get("stock_text", "0")),
 		String(row.get("required_text", "0"))]
 	readout.add_theme_font_override("font", UITokens.dossier_font("numeral"))
@@ -131,7 +131,7 @@ func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) ->
 	header.add_child(readout)
 
 	if show_bar:
-		var track := Control.new()
+		var track := UIControlParts.control()
 		track.custom_minimum_size = Vector2(0.0, 3.0)
 		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		track.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -145,7 +145,7 @@ func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) ->
 		_root.add_child(track)
 
 	if candidates.size() > 1:
-		var caption := Label.new()
+		var caption := UIControlParts.label()
 		caption.text = ("本时代新产 · 仅计入以下同代代表产品（共 %d 种可互替）" if is_sig \
 			else "配套物资组合 · 以下任意物资均可计入（共 %d 种）") % candidates.size()
 		caption.add_theme_font_override("font", UITokens.dossier_font("sans"))
@@ -154,7 +154,7 @@ func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) ->
 			UITokens.DOSSIER_BRASS.darkened(0.22) if is_sig else UITokens.DOSSIER_INK_MUTED)
 		_root.add_child(caption)
 
-		var grid := GridContainer.new()
+		var grid := UIControlParts.grid_container()
 		grid.columns = 1 if candidates.size() <= 2 else (2 if candidates.size() <= 6 else 3)
 		grid.add_theme_constant_override("h_separation", 6)
 		grid.add_theme_constant_override("v_separation", 5)
@@ -167,7 +167,7 @@ func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) ->
 			grid.add_child(_build_good_pill(item))
 	else:
 		if is_sig:
-			var sig_note := Label.new()
+			var sig_note := UIControlParts.label()
 			sig_note.text = "本时代新产 · 须由本时代最新工艺生产，不接受旧物资替代"
 			sig_note.add_theme_font_override("font", UITokens.dossier_font("sans"))
 			sig_note.add_theme_font_size_override("font_size", 12)
@@ -184,12 +184,12 @@ func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) ->
 
 
 func _build_good_pill(item: Dictionary) -> PanelContainer:
-	var pill := PanelContainer.new()
+	var pill := UIControlParts.panel_container()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pill.add_theme_stylebox_override("panel", _pill_style)
 
-	var hbox := HBoxContainer.new()
+	var hbox := UIControlParts.h_box_container()
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_theme_constant_override("separation", 6)
 	pill.add_child(hbox)
@@ -200,7 +200,7 @@ func _build_good_pill(item: Dictionary) -> PanelContainer:
 	icon.set_semantic(StringName(item.get("icon", &"system.unknown")))
 	hbox.add_child(icon)
 
-	var label := Label.new()
+	var label := UIControlParts.label()
 	label.text = String(item.get("name", ""))
 	label.add_theme_font_override("font", UITokens.dossier_font("sans"))
 	label.add_theme_font_size_override("font_size", 13)

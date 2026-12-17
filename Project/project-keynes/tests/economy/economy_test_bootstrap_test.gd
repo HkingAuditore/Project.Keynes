@@ -58,6 +58,7 @@ func _initialize() -> void:
 		csv_resource_ids.append(String(compiled.building_resource_ids[i]))
 	var facade = EconomyFacadeScript.new()
 	var profile = load("res://data/economy/default_economy.tres").duplicate(true)
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 1
 	profile.market_min_cycle_days = 1
 	profile.market_max_cycle_days = 1
@@ -286,9 +287,13 @@ func _initialize() -> void:
 		_has_building(buildings, "household_weaving_shelter"))
 	_expect("stone food processing is demand-sized instead of fixed at two",
 		_building_count(buildings, "communal_hearth") <= 2)
-	_expect("unused optional tool chain is pruned from the initial settlement",
-		_building_count(buildings, "knapping_workshop") == 0 and
+	_expect("complete local tool chain retains exactly one workshop without optional demand expansion",
+		_building_count(buildings, "knapping_workshop") == 1 and
 		not _has_building(buildings, "flint_quarry"))
+	_expect("optional tools cannot bootstrap a workshop without the local stone chain",
+		_building_count(second_buildings, "knapping_workshop") == 0 and
+		not _has_building(second_buildings, "stone_collector") and
+		not _has_building(second_buildings, "flint_quarry"))
 	var initial_land: Dictionary = facade.population_cell_snapshot(0)
 	var initial_second_land: Dictionary = facade.population_cell_snapshot(1)
 	_expect("survival satisfaction alias matches the compatibility fields",

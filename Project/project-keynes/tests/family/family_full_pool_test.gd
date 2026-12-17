@@ -96,7 +96,7 @@ func _loom() -> void:
 	var arrivals := 0
 	var boosted := 0
 	for day in 190:
-		if day == 2: _pick(ext, 1, 2, "trade_sparks_industry", 2, 2)
+		if day == 2: _pick(ext, 1, 1, "trade_sparks_industry", 2, 2)
 		if not _advance(ext, day): return
 		if day < 3: continue
 		var provider := _house(ext, 1, "crossroads_emporium")
@@ -106,11 +106,12 @@ func _loom() -> void:
 		if _failures: return
 		var events: Dictionary = ext.poll_gameplay_events({"consumer_id":&"pool", "after_event_id":0, "max_events":512, "type":7})
 		var now := int(events.cell_idx.count(1))
-		# The day-71 arrival settles before that day's promotion is published.
+		# The day-83 arrival settles before that day's promotion is published.
 		# It must not receive retroactive credit from the new branch state.
-		if day > 71: boosted += now - arrivals
-		var linked := day >= 71
-		if day in [70,71,189]: _verify_assist(ext, 1, provider, house, "商路织造", linked)
+		if day == 83: _expect("arrival on promotion day is not doubled", arrivals == 25 and now == 26)
+		if day > 83: boosted += now - arrivals
+		var linked := day >= 83
+		if day in [82,83,189]: _verify_assist(ext, 1, provider, house, "商路织造", linked)
 		var credit := now + boosted
 		if house == provider or row.provider != (provider if linked else 0) or now < arrivals \
 				or row.delta != (2 if linked else 1) or row.threshold != 15 or row.progress != credit % 15 \
@@ -118,17 +119,17 @@ func _loom() -> void:
 			_expect("day %d: real shipment credit %d %s" % [day, now, row], false)
 			return
 		arrivals = now
-		if day in [55, 71, 95, 183, 189]: print("day %d arrivals=%d boosted=%d " % [day, now, boosted], row)
+		if day in [55, 83, 95, 183, 189]: print("day %d arrivals=%d boosted=%d " % [day, now, boosted], row)
 		if day == 189:
-			_expect("48 shipments, 29 boosted, five layers with shared expiry", now == 48 and boosted == 29
-				and row.cap == 5 and row.stacks == 5 and row.progress == 2 and row.expiry_day == 273)
+			_expect("54 shipments, 28 boosted, five layers with shared expiry", now == 54 and boosted == 28
+				and row.cap == 5 and row.stacks == 5 and row.progress == 7 and row.expiry_day == 267)
 
 
 func _diaspora() -> void:
 	var ext := _boot_diaspora()
-	_pick(ext, 0, 1, "colonial_tribute", 0, 1)
+	_pick(ext, 0, 2, "colonial_tribute", 0, 1)
 	for day in 190:
-		if day == 2: _pick(ext, 0, 2, "expansionism", 2, 2)
+		if day == 2: _pick(ext, 0, 1, "expansionism", 2, 2)
 		if not _advance(ext, day): return
 		if day != 103 and day != 189: continue
 		var house := _house(ext, 0, "colonial_tribute")
@@ -179,7 +180,8 @@ func _compile_pool() -> void:
 
 
 func _boot_canals() -> Object:
-	var ext := _setup_world(catalog, effects, mods, 2, 61, "PLAYER", [0, 1], [0], 14, false,
+	# Plains keep both neighboring settlements in the initial district.
+	var ext := _setup_world(catalog, effects, mods, 2, 143, "PLAYER", [0, 1], [0], LandformType.LF.PLAIN, false,
 		PackedStringArray(["tech.gathering"]), 29, profile)
 	_bootstrap_multi_cell_founder(ext, catalog, 2, 0, "gathering_ground", "gathering_ground", 220, 220, 80, true)
 	return ext
@@ -188,39 +190,13 @@ func _boot_canals() -> Object:
 func _boot_loom() -> Object:
 	var techs := PackedStringArray(["tech.early_trade", "tech.gathering", "tech.wild_flax_collection",
 		"tech.fiber_twisting", "tech.stone_tools"])
-	var ext := _setup_world(catalog, effects, mods, 3, 91, "PLAYER", [0, 1, 2], [1], 14, false, techs, 2, profile, 1)
+	var trade_rules := profile.duplicate(true)
+	trade_rules.market_scope = 1
+	var ext := _setup_world(catalog, effects, mods, 3, 6005, "PLAYER", [0, 1, 2], [1], 14, false, techs, 2, trade_rules, 1)
 	bootstrap_markets(ext, catalog, true, 2500, 300)
 	return ext
 
 
+# Shared by the full-pool scenario and the interactive trial worker.
 func _boot_diaspora() -> Object:
-	var ext := _setup_world(catalog, effects, mods, 3, 49, "PLAYER", [0], [0], 14, false,
-		PackedStringArray(["tech.gathering"]), 2, profile, 2)
-	var map: Object = _map_stubs.back()
-	map.explored_arr = PackedByteArray([1, 1, 1])
-	map.visible_arr = PackedByteArray([1, 1, 1])
-	var owner := int(catalog.signature_keys.find("forager|default"))
-	var merchant := int(catalog.signature_keys.find("merchant|default"))
-	var camp := int(catalog.building_type_ids.find("gathering_ground"))
-	var stock := PackedInt64Array()
-	stock.resize(3 * catalog.good_ids.size())
-	stock.fill(100000000)
-	var boot: Dictionary = ext.bootstrap_economy({
-		"cell_indices":PackedInt32Array([0, 0]), "signature_ids":PackedInt32Array([owner, merchant]),
-		"population":PackedInt64Array([500, 100]), "funds":PackedInt64Array([1000000000000000, 1000000000000000]),
-		"forced_named_cells":PackedInt32Array([0])}, {
-		"stock":stock, "building_cells":PackedInt32Array([0]), "building_type_ids":PackedInt32Array([camp]),
-		"building_owner_signature_ids":PackedInt32Array([owner]), "building_counts":PackedInt64Array([400]),
-		"founder_family_cells":PackedInt32Array([0]), "founder_family_building_type_ids":PackedInt32Array([camp]),
-		"founder_family_owner_signature_ids":PackedInt32Array([owner])})
-	_expect("one origin and two open cells", boot.get("ok", false))
-	return ext
-
-
-func _claim_step(ext: Object, day: int) -> void:
-	ext.dispatch_effect_native_economy()
-	ext.dispatch_effect_native_country()
-	ext.run_country_slice({"day_index":day})
-	ext.ack_effect_native_country()
-	ext.dispatch_effect_native_economy()
-	ext.ack_effect_native_economy()
+	return boot_diaspora(catalog, effects, mods, 3349, profile, "PLAYER")

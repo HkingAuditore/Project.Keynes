@@ -83,7 +83,12 @@ static func _add_building_input_demand(
 		var spec: Dictionary = group.spec
 		var quantities: PackedInt64Array = spec.get(
 			"input_quantities", PackedInt64Array())
+		var required: PackedInt32Array = spec.get("input_required_q16", PackedInt32Array())
 		for input_idx in range(quantities.size()):
+			# Optional efficiency inputs get opening inventory, but cannot
+			# force expansion of the mandatory survival supply chain.
+			if input_idx < required.size() and required[input_idx] < Q16_ONE:
+				continue
 			var selected := Finance.initial_building_input(
 				spec, input_idx, int(quantities[input_idx]))
 			var good := StringName(selected.good_id)

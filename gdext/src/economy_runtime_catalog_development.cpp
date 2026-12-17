@@ -52,7 +52,7 @@ bool NativeEconomyRuntime::compile_development_catalog(
     for (size_t metric = 0; metric < count; ++metric) {
         const int32_t type = _development_metric_types[metric];
         const int32_t kind = _development_metric_subject_kinds[metric];
-        if (type <= 0 || type > 18 || kind < 0 || kind > 5 ||
+        if (type <= 0 || type > 19 || (type == 19 && kind != 0) || kind < 0 || kind > 5 ||
             _development_metric_era_indices[metric] < 0 ||
             _development_metric_era_indices[metric] >= 11 ||
             _development_metric_qualifier_thresholds[metric] < 0 ||

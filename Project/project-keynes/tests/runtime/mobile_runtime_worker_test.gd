@@ -43,6 +43,8 @@ func _run_day(host: WorldRuntimeHost, economy, clock: WorldClock, day: int) -> D
 	if day == 1:
 		_expect("actual executor matches selected mobile mode",
 			bool(ext.get_runtime_thread_report().get("native_daily_inline", false)) == _reference_inline)
+	if day > 1:
+		await _answer_family_offers(economy, day)
 	# No player controller or UI refresh is needed to resume the worker.
 	clock.current_day = float(day + 1)
 	var started := Time.get_ticks_usec()

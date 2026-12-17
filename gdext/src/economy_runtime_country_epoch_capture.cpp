@@ -141,17 +141,7 @@ bool NativeEconomyRuntime::capture_country_epoch(
         return false;
     }
     record_phase("country_capture.snapshot");
-    _epoch_cell_district_id = snapshot.cell_district_id;
-    if (_bootstrapped && !_epoch_active && !snapshot.cell_district_id.empty() &&
-        snapshot.district_topology_hash != _last_district_topology_hash) {
-        if (!reconcile_market_topology(snapshot.cell_district_id,
-                                       snapshot.district_ids,
-                                       snapshot.district_center_cells,
-                                       snapshot.district_topology_hash,
-                                       error)) {
-            return false;
-        }
-    }
+    if (!refresh_market_geography(snapshot, _bootstrapped && !_epoch_active, false, error)) return false;
     _epoch_cell_country = std::move(snapshot.cell_country_slot);
     _epoch_country_handles = std::move(snapshot.country_handles);
     _epoch_country_political_regime_capabilities = std::move(
@@ -529,6 +519,7 @@ bool NativeEconomyRuntime::capture_country_epoch(
             *out_pending_city_factors = true;
         return true;
     }
+    refresh_local_economy_factors();
 #include "economy_runtime_country_epoch_capture_modifiers.inc"
     record_phase("country_capture.country_modifiers");
     // R-4 metric 69: treasury reserve ratio per country, in percentage points.
@@ -595,26 +586,7 @@ bool NativeEconomyRuntime::sync_district_topology_from_country(
     if (!country_reads().copy_economy_snapshot(district_snapshot)) {
         return true;
     }
-    if (!reconcile_markets || district_snapshot.cell_district_id.empty()) {
-        _last_district_topology_hash = district_snapshot.district_topology_hash;
-        return true;
-    }
-    bool has_district = false;
-    for (int32_t did : district_snapshot.cell_district_id) {
-        if (did > 0) {
-            has_district = true;
-            break;
-        }
-    }
-    if (!has_district) {
-        _last_district_topology_hash = district_snapshot.district_topology_hash;
-        return true;
-    }
-    return reconcile_market_topology(district_snapshot.cell_district_id,
-                                     district_snapshot.district_ids,
-                                     district_snapshot.district_center_cells,
-                                     district_snapshot.district_topology_hash,
-                                     error);
+    return refresh_market_geography(district_snapshot, true, !reconcile_markets, error);
 }
 
 } // namespace pk

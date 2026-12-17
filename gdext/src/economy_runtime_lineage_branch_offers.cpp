@@ -354,6 +354,8 @@ bool NativeEconomyRuntime::build_family_split_offer(
                 static_cast<uint64_t>(child_stable), cell, false, {},
                 used_effects, candidate.effect_ids);
         }
+        // Match the canonical effect order persisted by set_family_founding_effects.
+        std::sort(candidate.effect_ids.begin(), candidate.effect_ids.end());
         candidate.effect_id = candidate.effect_ids.empty()
             ? -1 : candidate.effect_ids[0];
         for (int32_t eid : candidate.effect_ids)
@@ -375,7 +377,8 @@ bool NativeEconomyRuntime::build_family_split_offer(
 bool NativeEconomyRuntime::resolve_family_split_offer(
         const FamilyFoundingOffer &offer, int32_t choice_index) {
     int32_t parent = -1;
-    if (!families_store().valid_handle(offer.source_family_handle, parent) ||
+    if (!family_place_available(offer.cell, offer.offer_id) ||
+        !families_store().valid_handle(offer.source_family_handle, parent) ||
         choice_index < 0 || choice_index >= static_cast<int32_t>(offer.candidates.size()) ||
         offer.cell == families_store().origin_cell[parent] ||
         family_population_in_cell(offer.source_family_handle, offer.cell) <= 0) return false;
@@ -409,6 +412,10 @@ bool NativeEconomyRuntime::resolve_family_split_offer(
     families_store().split_sequence.write_scalar(child, 0, market_mutation_sink());
     families_store().split_sequence.write_scalar(parent, families_store().split_sequence[parent] + 1U, market_mutation_sink());
     transfer_family_branch(parent, child, offer.cell);
+    auto &residents = _district_families[district_index(offer.cell)];
+    auto old = residents.find(offer.source_family_handle);
+    if (old != residents.end() && --old->second == 0) residents.erase(old);
+    residents[child_handle] = 1;
     const uint64_t parent_handle = offer.source_family_handle;
     for (size_t t = 0; t < candidate.trait_ids.size(); ++t) {
         uint8_t core = 0;
@@ -534,11 +541,12 @@ void NativeEconomyRuntime::split_family_branches() {
         return std::tie(a.stable, a.cell) < std::tie(b.stable, b.cell);
     });
     for (const auto &candidate : candidates) {
-        if (family_founding_offer_for_cell(candidate.cell) >= 0) continue;
+        if (!family_place_available(candidate.cell) || family_founding_offer_for_cell(candidate.cell) >= 0) continue;
         FamilyFoundingOffer offer;
         if (!build_family_split_offer(candidate.parent, candidate.cell, offer)) continue;
         offer.offer_id = _next_family_founding_offer_id++;
         if (family_founding_player_choice(candidate.cell)) {
+            ++_district_reserved[district_index(candidate.cell)];
             _family_founding_offers.push_back(std::move(offer));
             _family_founding_offer_index_dirty = true;
             ++_family_offers_opened;

@@ -172,7 +172,7 @@ func _opinion_world(catalog: Dictionary, initial_opinion: bool) -> Object:
 	var signatures: PackedStringArray = catalog.signature_keys
 	_expect("opinion Economy bootstraps", ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0]),
-		"signature_ids": PackedInt32Array([signatures.find("hunter|default")]),
+		"signature_ids": PackedInt32Array([signatures.find("forager|default")]),
 		"population": PackedInt64Array([100]), "funds": PackedInt64Array([100000]),
 	}, {}).get("ok", false))
 	if initial_opinion:

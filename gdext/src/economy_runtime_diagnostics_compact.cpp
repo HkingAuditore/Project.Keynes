@@ -5,6 +5,7 @@ namespace pk {
 using namespace godot;
 using namespace variant_helpers;
 
+// Compact and full reports share the same diagnostic counters. No settlement reads them.
 void NativeEconomyRuntime::write_workset_probe_report(Dictionary &out) const {
     out["workset_cells_planned"] = _workset_cells_planned;
     out["workset_cells_executed"] = _workset_cells_executed;

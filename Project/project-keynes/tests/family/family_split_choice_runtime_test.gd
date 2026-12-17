@@ -281,7 +281,7 @@ func _configure_country(ext: Object, catalog: Dictionary, seed: int) -> bool:
 	}, _fixture_cells, seed)
 	if not bool(configured.get("ok", false)):
 		return false
-	return bool(ext.bootstrap_country({
+	var booted := bool(ext.bootstrap_country({
 		"country_ids": PackedStringArray(["country.family_founding_test", "country.foreign"]) if _foreign_target else PackedStringArray(["country.family_founding_test"]),
 		"country_names": PackedStringArray(["立族测试国", "外国"]) if _foreign_target else PackedStringArray(["立族测试国"]),
 		"country_cash": PackedInt64Array([0, 0]) if _foreign_target else PackedInt64Array([0]),
@@ -293,5 +293,8 @@ func _configure_country(ext: Object, catalog: Dictionary, seed: int) -> bool:
 		"treasury_good_indices": PackedInt32Array(),
 		"treasury_quantities": PackedInt64Array(),
 	}, PackedByteArray([0, 0, 0]) if _foreign_target else PackedByteArray([0, 0])).get("ok", false))
-
-
+	if not booted or _foreign_target:
+		return booted
+	var adjacent := PackedInt32Array([1,-1,-1,-1,-1,-1,-1,-1,-1,0,-1,-1])
+	var empty := PackedByteArray([0, 0])
+	return bool(ext.capture_country_district_topology(adjacent, PackedByteArray([4,4]), empty, empty, empty).get("ok", false))

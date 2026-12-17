@@ -37,6 +37,8 @@ class FakeClock extends RefCounted:
 
 
 class FakeController extends RefCounted:
+	var impact := {"ok": true, "districts": [], "limit": 4, "families": [],
+		"settlements": 1, "population": 20, "market_scope": 0, "market_cells_changed": 0}
 	var legal := PackedInt32Array([10, 11, 12])
 	var locked := PackedInt32Array([20])
 	var cash := 5 * 10000 * 10000
@@ -62,7 +64,7 @@ class FakeController extends RefCounted:
 		var unit := 10000 * 10000
 		var total := unit * (accepted.size() + accepted_release.size())
 		return {
-			"ok": true, "district_id": district_id,
+			"ok": true, "district_id": district_id, "impact": impact.duplicate(true),
 			"accepted_assign_cells": accepted, "accepted_release_cells": accepted_release,
 			"rejected": rejected, "legal_frontier": legal, "locked_cells": locked,
 			"locked_district_ids": PackedInt32Array([district_id]),
@@ -100,10 +102,12 @@ class FakeEconomy extends RefCounted:
 
 
 class FakeSeatController extends RefCounted:
+	var impact := {"ok": true, "covered_population": 1280, "districts": [], "limit": 4, "families": [],
+		"settlements": 1, "population": 20, "market_scope": 0, "market_cells_changed": 0}
 	func preview_admin_district(_cell_index: int, _moving_district_id: int = 0) -> Dictionary:
 		return {
 			"ok": true,
-			"can_create": true,
+			"can_create": true, "impact": impact.duplicate(true),
 			"covered_cells": PackedInt32Array([4, 5]),
 			"newly_covered_cells": PackedInt32Array([4, 5]),
 			"reassigned_cells": PackedInt32Array(),
@@ -218,8 +222,20 @@ func _case_confirm_forwards_ordered_command() -> void:
 	BoundaryRoutes.handle_map_cell(host, 12)
 	BoundaryRoutes.handle_map_cell(host, 11)
 	BoundaryRoutes.handle_map_cell(host, 20)
-	BoundaryRoutes.confirm(host)
 	var controller: FakeController = host._player_controller
+	controller.impact.population = 21
+	BoundaryRoutes.confirm(host)
+	_expect("a changed projection requires confirmation of the new boundary", controller.commands.is_empty()
+		and "21 人" in host._district_boundary_bar.state.meta)
+	controller.impact.read_view_pending = true
+	BoundaryRoutes.refresh(host)
+	BoundaryRoutes.confirm(host)
+	_expect("pending impact cannot dispatch a boundary order", controller.commands.is_empty()
+		and not host._district_boundary_bar.state.can_confirm)
+	controller.impact.read_view_pending = false
+	BoundaryRoutes.refresh(host)
+	controller.impact.read_view_day = 6
+	BoundaryRoutes.confirm(host)
 	_expect("one command is forwarded", controller.commands.size() == 1)
 	var sent: Dictionary = controller.commands[0] if not controller.commands.is_empty() else {}
 	_expect("it is the assign command", sent.get("command", &"") == PlayerController.COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS)
@@ -301,8 +317,12 @@ func _case_seat_hover_reads_bound_economy_facade() -> void:
 	var preview: Dictionary = (host._country_panel as FakePanel).preview
 	_expect("seat hover names the settlement without a generator",
 		String(preview.get("name", "")) == "长安 · 所选地块")
-	_expect("missing covered population is summed from the economy facade",
+	_expect("covered population is published with the change",
 		is_equal_approx(float(preview.get("covered_population", -1.0)), 1280.0))
+	host._player_controller.impact.covered_population = 0
+	PlanningRoutes.handle_hover(host, 5)
+	_expect("a published zero is not replaced by stale individual population summaries",
+		(host._country_panel as FakePanel).preview.get("covered_population", -1) == 0)
 	_expect("the hover does not invent a generator property", host.get("_generator") == null)
 
 
@@ -359,6 +379,14 @@ func _case_seat_two_step_lock_and_confirm() -> void:
 	PlanningRoutes.handle_hover(host, 9)
 	_expect("hovering while locked preserves selected cell", host._district_planning_selected_cell == 4)
 
+	ctrl.impact.read_view_pending = true
+	_expect("pending family preview cannot submit a new seat", not PlanningRoutes.confirm_selected(host)
+		and ctrl.commands.is_empty() and not bar.state.can_confirm)
+	ctrl.impact.read_view_pending = false
+	ctrl.impact.families = ["林"]
+	_expect("the first click after a changed plan shows the revised impact", not PlanningRoutes.confirm_selected(host)
+		and ctrl.commands.is_empty() and bar.state.can_confirm and "林氏" in bar.state.meta)
+	ctrl.impact.read_view_serial = 17
 	# Confirming submits ADD with custom display_name and clears lock.
 	_expect("confirm_selected submits command", PlanningRoutes.confirm_selected(host, "关中行省"))
 	_expect("one add command submitted after confirm", ctrl.commands.size() == 1

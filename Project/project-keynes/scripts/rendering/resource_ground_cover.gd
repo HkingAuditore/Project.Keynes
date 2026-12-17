@@ -535,7 +535,11 @@ func _rebuild_multimesh_instances() -> void:
 	if _multi_mesh.instance_count != count:
 		_multi_mesh.instance_count = count
 	if count > 0:
-		_multi_mesh.buffer = _transforms.slice(0, count * 8)
+		_upload_instances(_transforms.slice(0, count * 8))
+
+
+func _upload_instances(transforms: PackedFloat32Array) -> void:
+	_multi_mesh.buffer = transforms
 
 
 static func build_hex_mesh(hex_size: float) -> Mesh:

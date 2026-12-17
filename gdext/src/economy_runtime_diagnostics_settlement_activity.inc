@@ -135,6 +135,12 @@
     out["canal_next_project_id"] = static_cast<int64_t>(_next_canal_project_id.get());
     out["cohort_count"] = population_store().active_count.get();
     out["market_count"] = market_store().market_count.get();
+    // Logical payload only. The aggregate memory estimate uses capacity instead.
+    const auto column_bytes = [](const auto &column) {
+        return static_cast<int64_t>(column.size() * sizeof(typename std::decay_t<decltype(column)>::value_type));
+    };
+    out["market_matrix_bytes"] = column_bytes(market_store().stock) + column_bytes(market_store().price) +
+        column_bytes(market_store().demand_ema) + column_bytes(market_store().last_shortage_q16);
     out["good_count"] = market_store().good_count.get();
     out["building_type_count"] = static_cast<int64_t>(_building_types.size());
     out["building_group_count"] = static_cast<int64_t>(building_count());
@@ -152,7 +158,7 @@
     out["filled_employee_jobs"] = _filled_employee_jobs;
     out["unemployed_population"] = _unemployed_population;
     out["construction_goods_consumed"] = _construction_goods_consumed;
-    out["explicit_stock_delta"] = _explicit_stock_delta;
+    out["explicit_stock_delta"] = audit_stock_delta;
     out["building_investment_model"] = "endogenous_owner_portfolio_v9";
     out["startup_demand_runtime_mode"] =
         _startup_demand_runtime_mode.get() == 0 ? "OFF" : "ACTIVE";

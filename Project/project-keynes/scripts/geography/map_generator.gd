@@ -465,15 +465,9 @@ func native_generation_base_report() -> Dictionary:
 func _mapgen_native_smoke(w: int = 16, h: int = 12) -> Dictionary:
 	return _get_native_generation_bridge().native_smoke(w, h)
 static func mapgen_selfcheck_requested() -> bool:
-	if OS.get_environment("PK_MAPGEN_SELFCHECK") == "1":
-		return true
-	for arg in OS.get_cmdline_user_args():
-		if String(arg) == "--mapgen-selfcheck":
-			return true
-	for arg in OS.get_cmdline_args():
-		if String(arg) == "--mapgen-selfcheck":
-			return true
-	return false
+	return OS.get_environment("PK_MAPGEN_SELFCHECK") == "1" \
+		or OS.get_cmdline_user_args().has("--mapgen-selfcheck") \
+		or OS.get_cmdline_args().has("--mapgen-selfcheck")
 func run_mapgen_selfcheck(include_native_smoke: bool = true) -> Dictionary:
 	return _get_terrain_generator().run_mapgen_selfcheck(include_native_smoke)
 func _generate_cells_native_base(cfg: MapConfig, seed: int) -> MapData:

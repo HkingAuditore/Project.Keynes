@@ -54,21 +54,22 @@ bool RuntimeCountryPodAuthority::plan_day(
                 error.clear();
                 continue;
             }
-            auto *rejected = error == "country_cell_tax_territory_invalid"
-                ? &plan.rejected_cell_taxes : nullptr;
-            // Direct transfers are independent; military peace batches are atomic.
-            if (command.producer_id == 0u && command.opcode == CountryApi::COMMAND_TRANSFER_TERRITORY &&
-                    error == "country_transfer_cell_invalid")
-                rejected = &plan.rejected_territory_transfers;
-            if (rejected) {
-                rejected->push_back(command);
-                it = plan.commands.erase(it);
-                error.clear();
-                continue;
+            // Direct transfers are independent. A rejected manual release must
+            // not reject unrelated commands or drop their terminal receipts.
+            if (error == "country_cell_tax_territory_invalid") {
+                plan.rejected_cell_taxes.push_back(command);
+            } else if (command.opcode == CountryApi::COMMAND_TRANSFER_TERRITORY &&
+                       ((command.producer_id == 0u && error == "country_transfer_cell_invalid") ||
+                        error == "country_last_territory_protected")) {
+                plan.rejected_territory_transfers.push_back({command, error});
+            } else {
+                plan.header.preflight_ok = 0;
+                copy_reason(plan.header.fallback_reason, sizeof(plan.header.fallback_reason), error);
+                return false;
             }
-            plan.header.preflight_ok = 0;
-            copy_reason(plan.header.fallback_reason, sizeof(plan.header.fallback_reason), error);
-            return false;
+            it = plan.commands.erase(it);
+            error.clear();
+            continue;
         }
         ++it;
     }

@@ -200,12 +200,12 @@ func _rebuild_breadcrumbs() -> void:
 		var gid := _history[i]
 		var is_last := i == _history.size() - 1
 		if is_last:
-			var cur_lbl := Label.new()
+			var cur_lbl := UIControlParts.label()
 			cur_lbl.theme_type_variation = &"PKDossierSectionTitle"
 			cur_lbl.text = _vm.good_display_name(gid) if _vm != null else gid
 			_breadcrumbs.add_child(cur_lbl)
 		else:
-			var btn := Button.new()
+			var btn := UIControlParts.button()
 			btn.theme_type_variation = &"PKDossierChip"
 			btn.focus_mode = Control.FOCUS_ALL
 			btn.custom_minimum_size = Vector2(0.0, 28.0)

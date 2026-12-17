@@ -1,9 +1,9 @@
 // Included inside anonymous namespace in world_ext_country_ai.cpp.
-// Wire codec for PKAW 4 / CAD3 committed CountryAiEconomyDigest snapshots.
+// Wire codec for PKAW 5 / CAD4 committed CountryAiEconomyDigest snapshots.
 
 constexpr uint32_t PKAW_MAGIC = 0x57414b50u; // "PKAW"
-constexpr uint32_t PKAW_VERSION = 4u;
-constexpr uint32_t COUNTRY_AI_ECONOMY_DIGEST = 0x33444143u; // CAD3
+constexpr uint32_t PKAW_VERSION = 5u;
+constexpr uint32_t COUNTRY_AI_ECONOMY_DIGEST = 0x34444143u; // CAD4
 
 uint64_t archive_checksum(const uint8_t *data, size_t length) {
     uint64_t hash = 14695981039346656037ull;
@@ -47,6 +47,8 @@ bool country_ai_economy_digest_fields(IO &io, Digest &digest) {
     }
     if (!io.rows(digest.food_building_types, checkpoint_scalar) ||
         !io.rows(digest.cell_population, checkpoint_scalar) ||
+        !io.rows(digest.district_facts, checkpoint_scalar) ||
+        digest.district_facts.size() != digest.cell_population.size() ||
         !io.rows(digest.treasury_build_candidates, [](auto &codec, auto &row) {
             return country_ai_treasury_candidate_fields(codec, row);
         })) return false;

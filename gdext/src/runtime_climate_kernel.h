@@ -245,6 +245,8 @@ public:
     struct Continuation {
         std::vector<float> soil, insolation_now, insolation_dev, heat_input;
         std::vector<float> day_length, temp_season_offset, conv_inhib;
+        // Stage 12 reuses both lanes across days when the worker owns hydrology.
+        std::vector<float> discharge_30d, canal_water;
         std::vector<int32_t> accumulated_snow_days, pre_snow_cover;
         std::vector<uint8_t> field_init;
         bool field_init_seeded = false;

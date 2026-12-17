@@ -62,6 +62,7 @@ static func _family_category(host, snapshot: Dictionary) -> Dictionary:
 		rows.append({
 			"id": "family_%d" % family_handle,
 			"stable_id":identity, "effects":fx, "traits":traits.get("display_names", []),
+			"trait_descriptions": traits.get("descriptions", []),
 			"prestige_level":int(prestige_levels[i]) if i < prestige_levels.size() else 0,
 			"family_handle": family_handle,
 			"source_cell": source_cell,
@@ -83,8 +84,7 @@ static func _family_category(host, snapshot: Dictionary) -> Dictionary:
 	if rows.is_empty():
 		return {"insights": [{"id": "families_empty", "text": "显赫家族：无",
 			"accent": UITokens.TEXT_MUTED, "icon": "family.house"}], "family_rows": rows}
-	return {"family_rows": rows, "list_header": {"lead": "家族 · 族人 · 产业",
-		"indent": 41.0, "columns": [{"text": "威望", "width": 64.0}]}}
+	return {"family_rows": rows, "list_header": {"lead": "本地家族"}}
 
 
 

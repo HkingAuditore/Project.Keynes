@@ -176,7 +176,7 @@ Dictionary NativeEconomyRuntime::cell_situation_snapshot(
         severity[base + 3] = worst.severity_q16;
         const int32_t market = market_store().cell_to_market[cell];
         market_ids[row] = market;
-        district_ids[row] = market_district_id(market);
+        district_ids[row] = district_id_at(cell);
         if (people > 0) {
             severity[base + 6] = static_cast<int32_t>(std::clamp<int64_t>(
                 mul_div_sat(unemployed, Q16_ONE, people, sat), 0, Q16_ONE - 1));

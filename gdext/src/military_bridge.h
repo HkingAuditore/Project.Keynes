@@ -58,6 +58,8 @@ struct MilitaryWorldDigest {
     std::vector<int64_t> cell_population;
     std::vector<int64_t> cell_unemployed;      // levy / volunteer pool
     std::vector<int64_t> cell_soldiers;        // committed soldier cohort heads
+    // Per-cell reference to the one market inventory row, -1 when no local merchant.
+    std::vector<int32_t> pickup_market_anchor;
     std::vector<uint8_t> cell_has_merchant;
     // Supply market view, sparse: rows of (cell, good, sellable, price).
     // `sellable` already excludes the 12.5% merchant floor.

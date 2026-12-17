@@ -270,7 +270,10 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error,
             if (cell >= 0 && cell < _cell_count.get() && good >= 0 && good < market_store().good_count.get() &&
                 _country_runtime && country_reads().valid_handle(cmd.target_handle) &&
                 country_reads().country_handle_for_cell(cell) == static_cast<int64_t>(cmd.target_handle) &&
-                local_merchants_can_receive(cell) && cmd.i64_0 > 0 && cmd.i64_1 > 0) {
+                // A national pool can pay distant merchants, but a stale
+                // pickup still needs a living counterparty at this site.
+                (national_market() ? living_merchant_population(cell) > 0 : local_merchants_can_receive(cell)) &&
+                cmd.i64_0 > 0 && cmd.i64_1 > 0) {
                 const int32_t market = market_store().cell_to_market[cell];
                 const size_t lane = market_store().index(market, good);
                 const int64_t price = std::max<int64_t>(1, market_store().price[lane]);

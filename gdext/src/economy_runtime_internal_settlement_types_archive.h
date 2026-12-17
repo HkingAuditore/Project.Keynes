@@ -102,6 +102,10 @@
         // END army personnel lane
         // Schema 62: PKEC section 37 sparse mobilization row cursor.
         int32_t stratum_mobilization_cursor = 0;
+        int32_t flow_cell_cursor = 0;
+        std::vector<uint8_t> trade_plan_wire;
+        size_t trade_plan_offset = 0;
+        uint64_t trade_plan_checksum = 0;
         std::vector<int32_t> family_founding_cells;
         std::vector<EventSubscription> family_events;
         std::vector<uint8_t> modifier_bytes;
@@ -116,6 +120,11 @@
         // rejects chunks while this is false so begin_restore alone cannot
         // wipe or partially overwrite a committed snapshot.
         bool scratch_prepared = false;
+        // Public replacement of a live world buffers frames until END. Cold
+        // starts and the private ECP2 transaction decode directly into scratch.
+        bool staging = false;
+        size_t staged_bytes = 0;
+        std::vector<std::vector<uint8_t>> staged_chunks;
         // BEGIN army personnel lane (contract §1.5): section 36 scratch guard.
         bool army_personnel_seen = false;
         // END army personnel lane
@@ -135,6 +144,11 @@
         int32_t restored_pages = 0;
         int32_t restored_markets = 0;
         int32_t restored_cells = 0;
+        int32_t restored_flow_cells = 0;
+        std::vector<uint8_t> trade_plan_wire;
+        uint64_t trade_plan_size = 0;
+        uint64_t trade_plan_checksum = 0;
+        bool trade_plan_seen = false;
         int32_t restored_commands = 0;
         int32_t schema_version = 0;
         int64_t environment_hash = 0;

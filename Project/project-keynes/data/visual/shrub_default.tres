@@ -4,6 +4,8 @@
 
 [resource]
 script = ExtResource("1")
+render_z_index = 3
+render_family = 3
 desktop_max_per_cell_quality0 = 5
 desktop_max_per_cell_quality1 = 13
 desktop_max_per_cell_quality2 = 18

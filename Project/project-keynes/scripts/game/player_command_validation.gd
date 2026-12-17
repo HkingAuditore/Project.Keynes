@@ -632,6 +632,8 @@ static func _confirmation_error_message(reason: String) -> String:
 			return "这个时代奖励选项无效。"
 		"family_founding_offer_missing", "family_founding_offer_stale":
 			return "这组家族候选已过期，请查看当前候选。"
+		"family_district_unavailable":
+			return "地块已移出行政区或区内立族名额已满。"
 		"family_founding_offer_already_chosen":
 			return "这组家族候选已经选择。"
 		"family_founding_offer_not_player":

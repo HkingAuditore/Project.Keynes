@@ -4,6 +4,8 @@ namespace pk {
 
 void RuntimeClimateKernel::capture_continuation(Continuation &out) const {
     out.soil = _distribute_soil_scratch;
+    out.discharge_30d = _hydrology_q30_scratch;
+    out.canal_water = _hydrology_canal_water_scratch;
     out.insolation_now = _round_out.insolation_now;
     out.insolation_dev = _round_out.insolation_dev;
     out.heat_input = _round_out.heat_input;
@@ -33,8 +35,10 @@ void RuntimeClimateKernel::restore_continuation(const Continuation &state) {
     _committed_insolation_now.clear();
     _committed_insolation_dev.clear();
     _committed_heat_input.clear();
-    _hydrology_q30_scratch.clear();
-    _hydrology_canal_water_scratch.clear();
+    _hydrology_q30_scratch = state.discharge_30d;
+    _hydrology_canal_water_scratch = state.canal_water;
+    _hydrology_canal = {};
+    _hydrology_scratch = {};
 }
 
 } // namespace pk

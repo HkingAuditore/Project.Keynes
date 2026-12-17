@@ -104,6 +104,8 @@ Dictionary NativeEconomyRuntime::evaluate_read_query(const ReadKey &key) {
         return canal_route_quote_detail(a[0], a[1]);
     case ReadQuery::CANAL_CONSTRUCTION_RECEIPTS:
         return canal_construction_receipts(a[0], a[1], i32(a[2]));
+    case ReadQuery::DISTRICT_IMPACT:
+        return district_impact(a[0], key.ints);
     case ReadQuery::COUNTRY_FAMILY_REGISTRY:
         return country_family_registry(a[0]);
     case ReadQuery::FAMILY_CELL_SNAPSHOT:
@@ -168,6 +170,7 @@ const char *NativeEconomyRuntime::family_founding_choice_error(
     const auto &offer = _family_founding_offers[offer_row];
     if (offer.generation != generation) return "family_founding_offer_stale";
     if (offer.status != FAMILY_FOUNDING_OPEN) return "family_founding_offer_already_chosen";
+    if (!family_place_available(offer.cell, offer.offer_id)) return "family_district_unavailable";
     if (choice < 0 || choice >= static_cast<int32_t>(offer.candidates.size()))
         return "family_founding_choice_invalid";
     if (_simulation_host && _simulation_host->economy_worker_owns_execution() &&
@@ -180,7 +183,8 @@ int32_t NativeEconomyRuntime::player_family_founding_offer() const {
     if (_family_founding_choice_mode != 1) return -1;
     for (size_t i = 0; i < _family_founding_offers.size(); ++i) {
         const auto &offer = _family_founding_offers[i];
-        if (offer.status != FAMILY_FOUNDING_OPEN || !family_founding_player_choice(offer.cell))
+        if (offer.status != FAMILY_FOUNDING_OPEN || !family_founding_player_choice(offer.cell) ||
+            !family_place_available(offer.cell, offer.offer_id))
             continue;
         const auto answered = std::any_of(_family_founding_choices.begin(), _family_founding_choices.end(),
             [&](const auto &choice) { return choice.offer_id == offer.offer_id &&
@@ -327,6 +331,9 @@ void NativeEconomyRuntime::publish_building_visual_view() {
         next->counts = _building_visual_counts;
         const size_t cells = static_cast<size_t>(std::max(0, next->cell_count));
         next->settlement_tiers.assign(cells, 0);
+        next->market_anchor_by_cell.resize(cells);
+        for (int32_t cell = 0; cell < next->cell_count; ++cell)
+            next->market_anchor_by_cell[cell] = visual_market_anchor(cell);
         for (size_t cell = 0; cell < cells && cell < _settlements.tier.size(); ++cell)
             next->settlement_tiers[cell] = _settlements.tier[cell];
         next->living_levels = _visual_living_level;
@@ -371,6 +378,7 @@ Dictionary NativeEconomyRuntime::building_visual_rows(
     PackedInt32Array type_indices;
     PackedInt64Array counts;
     PackedByteArray tiers;
+    PackedInt32Array anchors;
     PackedByteArray living;
     PackedByteArray rich;
     PackedByteArray poor;
@@ -389,6 +397,7 @@ Dictionary NativeEconomyRuntime::building_visual_rows(
         }
         type_offsets.push_back(type_indices.size());
         tiers.push_back(column(view.settlement_tiers, cell, 0));
+        anchors.push_back(view.market_anchor_by_cell[cell]);
         living.push_back(column(view.living_levels, cell, BUILDING_VISUAL_UNKNOWN));
         rich.push_back(column(view.rich_buckets, cell, BUILDING_VISUAL_UNKNOWN));
         poor.push_back(column(view.poor_buckets, cell, BUILDING_VISUAL_UNKNOWN));
@@ -399,6 +408,7 @@ Dictionary NativeEconomyRuntime::building_visual_rows(
     out["type_indices"] = type_indices;
     out["counts"] = counts;
     out["settlement_tiers"] = tiers;
+    out["market_anchor_cells"] = anchors;
     out["living_levels"] = living;
     out["rich_buckets"] = rich;
     out["poor_buckets"] = poor;

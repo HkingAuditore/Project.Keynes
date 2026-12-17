@@ -11,6 +11,7 @@ var _errors := 0
 var _map = self
 var token_layer = self
 var _lod_mode := 1
+var _layer_visibility := {"route": true, "area": true}
 var _wrap := 0.0
 var _feed: Dictionary
 
@@ -88,6 +89,7 @@ func _test_strategy() -> void:
 	root.size = Vector2i(1280, 720)
 	var layer = load("res://scripts/rendering/military_strategy_layer.gd").new()
 	root.add_child(layer)
+	layer.detailed = true
 	var g := {"name": PackedStringArray(), "offsets": PackedInt32Array([0])}
 	for key in ["id", "members", "front", "target", "heads"]:
 		g[key] = PackedInt64Array()

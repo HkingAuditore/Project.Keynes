@@ -235,13 +235,13 @@ func _check_expanded_symbols() -> void:
 	#   天气 3 cur + 3 prev = 6 个调用点  ⇒ 7
 	#   风   3 cur + 3 prev = 6 个调用点  ⇒ 7
 	#   迷雾 k 3 个调用点                  ⇒ 4
-	#   profile 查表 3 个调用点            ⇒ 4
+	#   profile 查表 3 cur + 3 prev         ⇒ 7
 	#   低雾山地权重 3 个调用点            ⇒ 4
 	var expected_counts := {
 		"wx_fetch_weather(": 7,
 		"wx_fetch_wind(": 7,
 		"wx_fetch_fog_k(": 4,
-		"wx_profile_row(": 4,
+		"wx_profile_row(": 7,
 		"wx_biome_mountain_weight(": 4,
 	}
 	for needle in expected_counts:
@@ -255,6 +255,10 @@ func _check_expanded_symbols() -> void:
 		"\n#endif // PK_CELL_FIELD")
 	_expect(not pk_body.is_empty(), "the field-path sample_field_weather body is locatable")
 	_expect(pk_body.length() > 1000, "field-path sample_field_weather is not a stub")
+	for slot in 3:
+		for sample in ["c", "p"]:
+			var tap := "wx_profile_row(%s%d.r)" % [sample, slot]
+			_expect(pk_body.count(tap) == 1, "current and previous weather sample each vertex once: " + tap)
 	_expect(not pk_body.contains("for ("),
 		"field-path sample_field_weather contains no loop (fixed 3 taps)")
 
@@ -465,7 +469,7 @@ func _check_fog_gate_contract(source: String) -> void:
 		"the fog shader really uses that same A_max expression (mirror assertion)")
 	# 同一串函数、同一顺序：两份 program 的 k 构造序列必须一样（函数名 + 相对顺序）。
 	var fog_block := _extract_region(_strip_shader_comments(fog_shader),
-		"vec2 fog_warp_raw = pk_soft_warp_tiled(", "fog_k_debug = k;")
+		"vec2 fog_warp_raw = (fog_warp_amp > 1e-4)", "fog_k_debug = k;")
 	_expect(not fog_block.is_empty(),
 		"the fog shader's k construction block is locatable (%d chars)" % fog_block.length())
 	var k_sequence := ["pk_soft_warp_tiled(", "pk_overlay_fog_tri(", "pk_overlay_fog_weights(",
@@ -620,12 +624,12 @@ func _check_weather_layer_switch() -> void:
 		_expect(got != null and is_equal_approx(float(got), owner_value),
 			"the weather material carries %s = FogOfWarLayer.%s (got %s vs %.6f)"
 				% [uniform_name, String(entry[2]), str(got), owner_value])
-	# 天气云形继续从 CloudMaterialProfile 接入，格界雾变体只读其自己的输入。
+	# 创作材质覆盖默认云形参数，格界雾变体只读自己的输入。
 	for parameter in [&"weather_warp_freq", &"weather_warp_amp"]:
-		var expected: float = weather.cloud_material_profile.get(parameter)
+		var expected: float = MaterialSyncHub.get_param(&"weather_overlay", parameter, weather.cloud_material_profile.get(parameter))
 		var actual: Variant = mat_on.get_shader_parameter(parameter)
 		_expect(actual != null and is_equal_approx(float(actual), expected),
-			"the cloud shape parameter %s comes from CloudMaterialProfile" % parameter)
+			"the cloud shape parameter %s matches the authored weather overlay" % parameter)
 
 	weather.set("weather_cell_field_enabled", false)
 	await process_frame

@@ -2,6 +2,7 @@
 #include "economy_cost_probe.h"
 #include "economy_effect_forward.h"
 #include "economy_runtime.h"
+#include "economy_authority_transfer.h"
 #include "economy_runtime_expedition_codec.h"
 #include "economy_hash.h"
 #include "runtime_switch_registry.h"
@@ -50,6 +51,26 @@ using namespace variant_helpers;
 
 
 namespace {
+uint64_t hash_trade_continuation(uint64_t hash, const NativeEconomyRuntime &runtime) {
+    const auto wire = EconomyAuthorityTransfer::capture_trade_continuation(runtime);
+    hash = economy_hash_u64(hash, wire.size());
+    return wire.empty() ? hash : economy_hash_bytes(hash, wire.data(), wire.size());
+}
+
+// Committed climate and basket samples consumed before the next daily refresh.
+uint64_t hash_cell_samples(uint64_t hash, const EconomyOwnedColumn<int32_t> &dry_days,
+        const EconomyOwnedColumn<int32_t> &days_since_hazard,
+        const EconomyOwnedColumn<uint8_t> &hazard_mask,
+        const std::vector<int64_t> &living_cost, const std::vector<int32_t> &cpi_q16) {
+    hash = economy_hash_u64(hash, 0x583133415354524dULL); // "X13ASTRM"
+    hash = economy_hash_lanes<true>(hash, dry_days);
+    hash = economy_hash_lanes<true>(hash, days_since_hazard);
+    hash = economy_hash_lanes<true>(hash, hazard_mask);
+    hash = economy_hash_u64(hash, 0x43454c4c434f5354ULL); // "CELLCOST"
+    hash = economy_hash_lanes<true>(hash, living_cost);
+    return economy_hash_lanes<true>(hash, cpi_q16);
+}
+
 int32_t modifier_factor_q16(double factor) {
     if (!std::isfinite(factor) || factor <= 0.0) return 0;
     const double scaled = std::round(factor *

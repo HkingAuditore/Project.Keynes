@@ -142,7 +142,11 @@
     EconomyTrackedScalar<int64_t> _family_min_founder_people{_metadata_changes, {{15, 43}, "config.family_min_founder_people", EconomyFieldEncoding::I64, 8}, 30};
     int32_t _family_founding_choice_mode = 1; // 0=AUTO, 1=PLAYER.
     EconomyTrackedScalar<int64_t> _family_split_population_threshold{_metadata_changes, {{15, 46}, "config.family_split_population_threshold", EconomyFieldEncoding::I64, 8}, 100};
-    EconomyTrackedScalar<int32_t> _family_max_per_cell{_metadata_changes, {{15, 42}, "config.family_max_per_cell", EconomyFieldEncoding::I32, 4}, 4};
+    EconomyTrackedScalar<int32_t> _family_max_per_district{_metadata_changes, {{15, 42}, "config.family_max_per_district", EconomyFieldEncoding::I32, 4}, 4};
+    enum class MarketScope : int32_t { NATIONAL, ADMIN_DISTRICT };
+    EconomyTrackedScalar<int32_t> _market_scope{_metadata_changes, {{15, 251}, "config.market_scope", EconomyFieldEncoding::I32, 4}, 0};
+    EconomyTrackedScalar<int32_t> _world_difficulty{_metadata_changes, {{15, 252}, "config.world_difficulty", EconomyFieldEncoding::I32, 4}, -1};
+    bool national_market() const { return _market_scope.get() == static_cast<int32_t>(MarketScope::NATIONAL); }
     int32_t _family_cells_per_slice = 128;
     EconomyTrackedScalar<int32_t> _family_decline_reviews{_metadata_changes, {{15, 41}, "config.family_decline_reviews", EconomyFieldEncoding::I32, 4}, 3};
     // Notable households include dependents of the owned owner posts, not just

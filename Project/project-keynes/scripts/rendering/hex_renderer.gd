@@ -461,6 +461,9 @@ func set_resource_visual_lens(enabled: bool) -> void:
 func resource_visual_lens_enabled() -> bool:
 	return RendererSceneServices.resource_visual_lens_enabled(self)
 
+func resource_visual_manual_lens_enabled() -> bool:
+	return RendererSceneServices.resource_visual_manual_lens_enabled(self)
+
 func resource_visual_diagnostics() -> Dictionary:
 	return RendererSceneServices.resource_visual_diagnostics(self)
 

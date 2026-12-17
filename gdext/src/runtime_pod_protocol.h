@@ -422,6 +422,11 @@ struct RuntimeSaveBundle {
     uint64_t trigger_forward_sequence = 0;
     std::array<uint64_t, 256> producer_sequences{};
     uint64_t fallback_producer_sequence = 0;
+    // Retained section sizes after build_save_bundle releases intermediate
+    // section vectors once they are serialized into `bytes`.
+    size_t domain_pod_byte_count = 0, climate_byte_count = 0, country_byte_count = 0;
+    size_t trigger_byte_count = 0, modifier_byte_count = 0, events_byte_count = 0;
+    size_t effect_byte_count = 0, gameplay_effect_byte_count = 0, ideology_byte_count = 0;
 };
 
 } // namespace pk

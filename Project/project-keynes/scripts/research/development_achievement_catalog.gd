@@ -23,6 +23,7 @@ enum MetricType {
 	OUTPUT_SHARE_Q16 = 16,
 	MARITIME_TRADE_VALUE = 17,
 	MARITIME_TRADE_SHARE_Q16 = 18,
+	NATIONAL_OUTPUT = 19,
 }
 
 enum SubjectKind {
@@ -230,6 +231,11 @@ static func definitions() -> Array[Dictionary]:
 	_add(out, "development.practice.maritime_trade_value_1000_180d", "规模海洋贸易实践", "empire",
 		"累计保持海运贸易基础价值达到 1000 以上共 180 日", MetricType.MARITIME_TRADE_VALUE,
 		SubjectKind.MARITIME, [], 1000, 180, true)
+	for row in [[100, 180, "kingdom"], [1000, 360, "empire"], [10000, 720, "steam"]]:
+		_add(out, "development.national_output.%d_%dd" % [row[0], row[1]],
+			"全国市场产出规模 %d" % row[0], row[2],
+			"全国市场连续 %d 日保持日均折算产出达到 %d" % [row[1], row[0]],
+			MetricType.NATIONAL_OUTPUT, SubjectKind.ANY, [], int(row[0]) * GOODS_SCALE, row[1])
 	return out
 
 

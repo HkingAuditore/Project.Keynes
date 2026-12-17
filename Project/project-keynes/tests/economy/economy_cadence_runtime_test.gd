@@ -647,6 +647,7 @@ func _boot_sparse(compiled: Dictionary, cells: int, live_cells: Array, market_ms
 func _profile() -> Dictionary:
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_runtime_mode = "ACTIVE"
 	profile.market_cycle_days = 5
 	profile.market_min_cycle_days = 1

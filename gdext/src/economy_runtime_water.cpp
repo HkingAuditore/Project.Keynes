@@ -115,7 +115,7 @@ int32_t NativeEconomyRuntime::trade_component_for(int32_t cell, uint8_t cap) con
 void NativeEconomyRuntime::collect_market_water_portals(
         int32_t market, uint8_t cap, std::vector<int32_t> &out) const {
     out.clear();
-    if (cap == 0 || market < 0 ||
+    if ((!national_market() && cap == 0) || market < 0 ||
         static_cast<size_t>(market + 1) >= _market_cell_offsets.size()) {
         return;
     }
@@ -138,11 +138,15 @@ void NativeEconomyRuntime::collect_market_water_portals(
         if (river_ok && has_river_arr && _trade_topology.has_river[static_cast<size_t>(c)] != 0) {
             is_portal = true;
         }
-        if (!is_portal && has_neighbors && has_water_class) {
+        if (!is_portal && has_neighbors && (has_water_class || national_market())) {
             for (int32_t dir = 0; dir < 6; ++dir) {
                 const int32_t nb = _trade_topology.neighbors[static_cast<size_t>(c) * 6U + dir];
                 if (nb < 0 || nb >= _cell_count.get()) continue;
-                if (water_class_navigable(_trade_topology.water_class[static_cast<size_t>(nb)], cap)) {
+                const bool border = national_market() && _epoch_cell_country[nb] >= 0 &&
+                    _epoch_cell_country[nb] != _epoch_cell_country[c] &&
+                    (!has_passable || _trade_topology.passable[nb] != 0);
+                if (border || (has_water_class && cap != 0 && water_class_navigable(
+                        _trade_topology.water_class[static_cast<size_t>(nb)], cap))) {
                     is_portal = true;
                     break;
                 }

@@ -95,6 +95,18 @@
     // Scratch for the current cell only; consumed by the employment pass in the
     // same call that fills it.
     std::vector<FamilyOwnerClampTrace> _family_clamp_traces;
+    // Review scratch. Rebuilt on epoch change, including construction outside today's review set.
+    struct SharedInvestmentFlow {
+        int64_t business = 0, substitutes = 0, supply = 0, withdrawals = 0, exports = 0;
+        int64_t capacity = 0;
+        int64_t remaining(int64_t shortage, int64_t local_capacity) const {
+            return std::max<int64_t>(0, shortage - std::max(capacity, local_capacity));
+        }
+    };
+    std::unordered_map<int64_t, SharedInvestmentFlow> _shared_investment_flows;
+    void prepare_shared_investment_flows();
+    const SharedInvestmentFlow *shared_investment_flow(int32_t market, int32_t good) const;
+    void reserve_shared_output(int32_t cell, int32_t type_id, int64_t count_q16, int32_t group);
     std::unordered_map<uint64_t, int64_t> _investment_pending_by_cell_type;
     std::unordered_map<uint64_t, InvestmentExistingType>
         _investment_existing_by_cell_type;
@@ -146,6 +158,18 @@
     std::vector<StartupRemoteAccumulator> _startup_remote_accumulator_scratch;
     // Epoch-transient worker outputs. Keeping the nested vector capacities
     // avoids rebuilding thousands of small buffers every household slice.
+    // Display-only flow ledger. A market owns all of its member cells while settling.
+    struct LocalGoodsFlow { int64_t produced = 0, consumed = 0; };
+    using LocalFlowRows = std::vector<std::map<int32_t, LocalGoodsFlow>>;
+    LocalFlowRows _staging_goods_flow, _published_goods_flow;
+    int32_t _published_flow_days = 0;
+    void record_local_flow(int32_t cell, int32_t good, int64_t qty, bool produced) {
+        if (qty <= 0 || static_cast<size_t>(cell) >= _staging_goods_flow.size()) return;
+        auto &flow = _staging_goods_flow[cell][good];
+        int64_t sat = 0;
+        auto &total = produced ? flow.produced : flow.consumed;
+        total = saturating_add(total, qty, sat);
+    }
     std::vector<MarketResult> _market_results_scratch;
     std::vector<ProductionResult> _production_results_scratch;
     // Production uses stable contiguous weighted ranges. These transient

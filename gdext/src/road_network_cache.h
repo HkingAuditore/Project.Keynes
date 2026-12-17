@@ -13,7 +13,7 @@ struct RoadNetworkCacheState;
 
 // Pure presentation-only native cross-hex road network planner & Ribbon Mesh baker.
 // Consumes static WorldData terrain buffers + player-known settlement rows +
-// visible land trade routes. Never mutates simulation state, PKEC, or state hashes.
+// observed market membership and visible land trade routes. Purely visual.
 class NativeRoadNetworkCache : public godot::RefCounted {
     GDCLASS(NativeRoadNetworkCache, godot::RefCounted);
 
@@ -24,7 +24,8 @@ public:
     godot::Dictionary configure(const godot::Dictionary &config);
     godot::Dictionary update_settlements(const godot::PackedInt32Array &cells,
             const godot::PackedByteArray &tiers,
-            const godot::PackedByteArray &eras);
+            const godot::PackedByteArray &eras,
+            const godot::PackedInt32Array &anchors);
     godot::Dictionary update_trade_flows(const godot::PackedInt32Array &route_offsets,
             const godot::PackedInt32Array &route_cells,
             const godot::PackedByteArray &edge_modes);

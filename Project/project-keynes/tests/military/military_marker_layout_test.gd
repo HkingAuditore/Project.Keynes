@@ -46,8 +46,11 @@ func _run() -> void:
 		layer._line_order = PackedInt32Array([0, 1, 2])
 		layer._finish_lines(self, 12)
 		_check(layer.labels.size() == 2, "merge shared objectives but not distinct nearby cells")
+		var objectives := {}
 		for item in layer.labels:
-			_check(item.pick.edge == (6 if item.title == "目标 #3" else 12), "chosen front owns shared objective")
+			_check(item.flag and item.title == "战略目标", "objectives use the shared map caption")
+			objectives[item.pick.edge] = item.focus
+		_check(objectives == {6: true, 12: false}, "chosen front owns shared objective")
 		_check_layout(layer, camera)
 		layer.reset()
 		_check(layer.pick_at(Vector2(320, 180)).is_empty(), "reset removes all hit targets")

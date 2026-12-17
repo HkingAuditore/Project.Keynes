@@ -22,10 +22,10 @@ static func _apply_ink_button_colors(btn: Button) -> void:
 
 
 static func make_note_card(text: String) -> PanelContainer:
-	var card := PanelContainer.new()
+	var card := UIControlParts.panel_container()
 	card.theme_type_variation = &"PKPaperNote"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var lbl := Label.new()
+	var lbl := UIControlParts.label()
 	lbl.theme_type_variation = &"PKDossierCaption"
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.text = text
@@ -35,15 +35,15 @@ static func make_note_card(text: String) -> PanelContainer:
 
 static func build_input_card(host, inp: Dictionary) -> Control:
 	var clickable := bool(inp.get("clickable", false))
-	var card := PanelContainer.new()
+	var card := UIControlParts.panel_container()
 	card.theme_type_variation = &"PKPaperCard" if bool(inp.get("required", true)) else &"PKPaperNote"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var vb := VBoxContainer.new()
+	var vb := UIControlParts.v_box_container()
 	vb.add_theme_constant_override("separation", 4)
 	card.add_child(vb)
 
-	var top := HBoxContainer.new()
+	var top := UIControlParts.h_box_container()
 	top.add_theme_constant_override("separation", 6)
 	vb.add_child(top)
 
@@ -53,7 +53,7 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 
 	var name_text := String(inp.get("name", ""))
 	if clickable:
-		var btn := Button.new()
+		var btn := UIControlParts.button()
 		btn.theme_type_variation = &"PKDossierRowButton"
 		_apply_ink_button_colors(btn)
 		btn.focus_mode = Control.FOCUS_ALL
@@ -71,7 +71,7 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 		top.add_child(btn)
 		host._register_focusable(btn)
 	else:
-		var lbl := Label.new()
+		var lbl := UIControlParts.label()
 		lbl.theme_type_variation = &"PKDossierRowText"
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.clip_text = true
@@ -81,7 +81,7 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 
 	var qty_text := String(inp.get("qty_text", ""))
 	if not qty_text.is_empty():
-		var qty_lbl := Label.new()
+		var qty_lbl := UIControlParts.label()
 		qty_lbl.theme_type_variation = &"PKDossierCaption"
 		qty_lbl.text = qty_text
 		top.add_child(qty_lbl)
@@ -99,7 +99,7 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 		tags.append("循环依赖")
 
 	if not tags.is_empty():
-		var meta := Label.new()
+		var meta := UIControlParts.label()
 		meta.theme_type_variation = &"PKDossierCaption"
 		meta.autowrap_mode = TextServer.AUTOWRAP_OFF
 		meta.text = " · ".join(tags)
@@ -110,12 +110,12 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 		vb.add_child(meta)
 
 	if not substitutes.is_empty() and not is_resource:
-		var flow := HFlowContainer.new()
+		var flow := UIControlParts.h_flow_container()
 		flow.add_theme_constant_override("h_separation", 4)
 		flow.add_theme_constant_override("v_separation", 4)
 		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		vb.add_child(flow)
-		var lead := Label.new()
+		var lead := UIControlParts.label()
 		lead.theme_type_variation = &"PKDossierCaption"
 		lead.autowrap_mode = TextServer.AUTOWRAP_OFF
 		lead.text = "可替"
@@ -130,7 +130,7 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 			var alt_name := String(sub.get("name", alt_id))
 			if alt_id.is_empty() or alt_name.is_empty():
 				continue
-			var alt_btn := Button.new()
+			var alt_btn := UIControlParts.button()
 			alt_btn.theme_type_variation = &"PKDossierChip"
 			alt_btn.focus_mode = Control.FOCUS_ALL
 			alt_btn.clip_text = true
@@ -148,17 +148,17 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 
 static func build_producer_card(host, prod: Dictionary) -> Control:
 	var unlocked := bool(prod.get("unlocked", true))
-	var card := PanelContainer.new()
+	var card := UIControlParts.panel_container()
 	card.theme_type_variation = &"PKPaperCard" if unlocked else &"PKPaperNote"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not unlocked:
 		card.modulate = Color(1.0, 1.0, 1.0, 0.84)
 
-	var vb := VBoxContainer.new()
+	var vb := UIControlParts.v_box_container()
 	vb.add_theme_constant_override("separation", 5)
 	card.add_child(vb)
 
-	var top := HBoxContainer.new()
+	var top := UIControlParts.h_box_container()
 	top.add_theme_constant_override("separation", 6)
 	vb.add_child(top)
 	top.add_child(make_icon_badge(
@@ -166,7 +166,7 @@ static func build_producer_card(host, prod: Dictionary) -> Control:
 		24.0,
 		UITokens.DOSSIER_BRASS if unlocked else UITokens.DOSSIER_INK_MUTED))
 
-	var title := Label.new()
+	var title := UIControlParts.label()
 	title.theme_type_variation = &"PKDossierSectionTitle"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
@@ -176,19 +176,19 @@ static func build_producer_card(host, prod: Dictionary) -> Control:
 
 	var out_qty := String(prod.get("output_qty_text", ""))
 	if not out_qty.is_empty():
-		var qty := Label.new()
+		var qty := UIControlParts.label()
 		qty.theme_type_variation = &"PKDossierValue"
 		qty.text = out_qty
 		if unlocked:
 			qty.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
 		top.add_child(qty)
 
-	var status_row := HBoxContainer.new()
+	var status_row := UIControlParts.h_box_container()
 	status_row.add_theme_constant_override("separation", 6)
 	vb.add_child(status_row)
 	if not unlocked:
 		status_row.add_child(make_icon_badge(&"technology.state.locked", 14.0, UITokens.DOSSIER_INK_MUTED))
-		var tech_lbl := Label.new()
+		var tech_lbl := UIControlParts.label()
 		tech_lbl.theme_type_variation = &"PKDossierCaption"
 		tech_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -201,7 +201,7 @@ static func build_producer_card(host, prod: Dictionary) -> Control:
 		var maturity := String(prod.get("maturity", ""))
 		if not maturity.is_empty():
 			parts.append(maturity)
-		var st_lbl := Label.new()
+		var st_lbl := UIControlParts.label()
 		st_lbl.theme_type_variation = &"PKDossierCaption"
 		st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		st_lbl.text = " · ".join(parts)
@@ -216,10 +216,10 @@ static func build_producer_card(host, prod: Dictionary) -> Control:
 	var btn_h := maxf(32.0, TouchUI.dense_units())
 
 	if bool(prod.get("can_jump_industry", false)):
-		var actions := HBoxContainer.new()
+		var actions := UIControlParts.h_box_container()
 		actions.add_theme_constant_override("separation", 6)
 		vb.add_child(actions)
-		var ind_btn := Button.new()
+		var ind_btn := UIControlParts.button()
 		ind_btn.theme_type_variation = &"PKDossierChip"
 		ind_btn.focus_mode = Control.FOCUS_ALL
 		ind_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -237,19 +237,19 @@ static func build_producer_card(host, prod: Dictionary) -> Control:
 
 static func build_downstream_item_card(host, item: Dictionary) -> Control:
 	var clickable := bool(item.get("clickable", false))
-	var card := PanelContainer.new()
+	var card := UIControlParts.panel_container()
 	card.theme_type_variation = &"PKPaperCard" if bool(item.get("unlocked", true)) else &"PKPaperNote"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var vb := VBoxContainer.new()
+	var vb := UIControlParts.v_box_container()
 	vb.add_theme_constant_override("separation", 3)
 	card.add_child(vb)
 
-	var top := HBoxContainer.new()
+	var top := UIControlParts.h_box_container()
 	top.add_theme_constant_override("separation", 6)
 	vb.add_child(top)
 	top.add_child(make_icon_badge(StringName(item.get("output_icon", &"metric.goods")), 18.0, UITokens.DOSSIER_SLATE))
 
-	var b_lbl := Label.new()
+	var b_lbl := UIControlParts.label()
 	b_lbl.theme_type_variation = &"PKDossierRowText"
 	b_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_lbl.clip_text = true
@@ -259,7 +259,7 @@ static func build_downstream_item_card(host, item: Dictionary) -> Control:
 
 	var out_name := String(item.get("output_good_name", ""))
 	if clickable and not out_name.is_empty():
-		var out_btn := Button.new()
+		var out_btn := UIControlParts.button()
 		out_btn.theme_type_variation = &"PKDossierRowButton"
 		_apply_ink_button_colors(out_btn)
 		out_btn.focus_mode = Control.FOCUS_ALL
@@ -280,14 +280,14 @@ static func build_downstream_item_card(host, item: Dictionary) -> Control:
 
 static func build_downstream_group_card(host, grp: Dictionary, expanded: bool) -> Control:
 	var sid := String(grp.get("sector_id", ""))
-	var card := PanelContainer.new()
+	var card := UIControlParts.panel_container()
 	card.theme_type_variation = &"PKPaperCard"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var vb := VBoxContainer.new()
+	var vb := UIControlParts.v_box_container()
 	vb.add_theme_constant_override("separation", 5)
 	card.add_child(vb)
 
-	var hdr := Button.new()
+	var hdr := UIControlParts.button()
 	hdr.theme_type_variation = &"PKDossierRowButton"
 	_apply_ink_button_colors(hdr)
 	hdr.focus_mode = Control.FOCUS_ALL
@@ -311,7 +311,7 @@ static func build_downstream_group_card(host, grp: Dictionary, expanded: bool) -
 		var shown := items.slice(0, GROUP_PREVIEW_LIMIT)
 		for raw_item in shown:
 			var item: Dictionary = raw_item
-			var row_btn := Button.new()
+			var row_btn := UIControlParts.button()
 			row_btn.theme_type_variation = &"PKDossierRowButton"
 			_apply_ink_button_colors(row_btn)
 			row_btn.focus_mode = Control.FOCUS_ALL
@@ -331,7 +331,7 @@ static func build_downstream_group_card(host, grp: Dictionary, expanded: bool) -
 			vb.add_child(row_btn)
 		var remaining := items.size() - shown.size()
 		if remaining > 0:
-			var more := Label.new()
+			var more := UIControlParts.label()
 			more.theme_type_variation = &"PKDossierCaption"
 			more.text = "另有 %d 种同行业建筑使用该物资" % remaining
 			vb.add_child(more)
@@ -339,17 +339,17 @@ static func build_downstream_group_card(host, grp: Dictionary, expanded: bool) -
 
 
 static func build_consumer_needs_card(needs: Array) -> Control:
-	var card := PanelContainer.new()
+	var card := UIControlParts.panel_container()
 	card.theme_type_variation = &"PKPaperNote"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var vb := VBoxContainer.new()
+	var vb := UIControlParts.v_box_container()
 	vb.add_theme_constant_override("separation", 4)
 	card.add_child(vb)
-	var top := HBoxContainer.new()
+	var top := UIControlParts.h_box_container()
 	top.add_theme_constant_override("separation", 6)
 	vb.add_child(top)
 	top.add_child(make_icon_badge(&"population.crowd", 18.0, UITokens.DOSSIER_VERDIGRIS))
-	var title := Label.new()
+	var title := UIControlParts.label()
 	title.theme_type_variation = &"PKDossierRowText"
 	title.text = "居民终端消费"
 	top.add_child(title)
@@ -357,7 +357,7 @@ static func build_consumer_needs_card(needs: Array) -> Control:
 	for raw_n in needs.slice(0, 4):
 		names.append(String((raw_n as Dictionary).get("name", "")))
 	var suffix := " 等 %d 类需求" % needs.size() if needs.size() > names.size() else ""
-	var body := Label.new()
+	var body := UIControlParts.label()
 	body.theme_type_variation = &"PKDossierCaption"
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.text = "满足：%s%s" % ["、".join(names), suffix]
@@ -366,17 +366,17 @@ static func build_consumer_needs_card(needs: Array) -> Control:
 
 
 static func build_infra_usage_card(con_count: int, samples: PackedStringArray, maint_count: int) -> Control:
-	var card := PanelContainer.new()
+	var card := UIControlParts.panel_container()
 	card.theme_type_variation = &"PKPaperNote"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var vb := VBoxContainer.new()
+	var vb := UIControlParts.v_box_container()
 	vb.add_theme_constant_override("separation", 3)
 	card.add_child(vb)
-	var top := HBoxContainer.new()
+	var top := UIControlParts.h_box_container()
 	top.add_theme_constant_override("separation", 6)
 	vb.add_child(top)
 	top.add_child(make_icon_badge(&"map.construction", 18.0, UITokens.DOSSIER_BRASS))
-	var title := Label.new()
+	var title := UIControlParts.label()
 	title.theme_type_variation = &"PKDossierRowText"
 	title.text = "基建与维护消耗"
 	top.add_child(title)
@@ -386,7 +386,7 @@ static func build_infra_usage_card(con_count: int, samples: PackedStringArray, m
 		lines.append("用于 %d 种建筑建造%s" % [con_count, sample_txt])
 	if maint_count > 0:
 		lines.append("用于 %d 种建筑日常维护" % maint_count)
-	var body := Label.new()
+	var body := UIControlParts.label()
 	body.theme_type_variation = &"PKDossierCaption"
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.text = "\n".join(lines)

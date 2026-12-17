@@ -13,6 +13,7 @@ func _run() -> void:
 	_check_efficiency(failures)
 	_check_price_axis(failures)
 	_check_price_compare(failures)
+	_check_market_scope(failures)
 	_check_economy_split(failures)
 	await _check_segment_memory_and_focus(failures)
 	if failures.is_empty():
@@ -283,3 +284,24 @@ func _model(cell_idx: int) -> Dictionary:
 			},
 		},
 	}
+
+
+func _check_market_scope(failures: PackedStringArray) -> void:
+	var projection = preload("res://scripts/ui/cell_inspector/market_projection.gd")
+	var facts = preload("res://scripts/ui/components/dossier_ledger_facts.gd")
+	for scope in [0, 1]:
+		var snap := {"market_scope": scope, "flow_days": 2, "local_output": PackedInt64Array([640000]),
+			"local_consumption": PackedInt64Array([360000]), "local_net_supply": PackedInt64Array([280000])}
+		var row := {"market_scope": scope, "stock_units_float": 126400.0, "stock_plain": "126400",
+			"price": "1.24", "local_flow": projection.daily_local_flow(snap, 0)}
+		var detail: Dictionary = CellInspectorViewModel.good_dossier_model(row)
+		var ledger: Array = facts._good_ledger_facts(row)
+		var inventory := "全国共享库存" if scope == 0 else "市场库存"
+		var price := "全国价格" if scope == 0 else "市场价格"
+		if detail.kpis[0].title != price or detail.kpis[2].title != inventory or ledger[0].label != inventory or ledger[1].label != price:
+			failures.append("market price and stock must identify the inventory scope")
+		if detail.kpis[2].value != 126400.0 or row.local_flow != [320.0, 180.0, 140.0] or not str(detail.insights).contains("140"):
+			failures.append("local daily contribution must be independent of pooled stock")
+		snap.flow_days = 0
+		if not projection.daily_local_flow(snap, 0).is_empty() or not projection.daily_local_flow(snap, 1).is_empty():
+			failures.append("unpublished local output must not be imputed")

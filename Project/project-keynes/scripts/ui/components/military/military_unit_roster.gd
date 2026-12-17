@@ -489,7 +489,7 @@ static func _tooltip_resource_row(label_text: String, value_text: String,
 
 
 static func _tooltip_rule() -> HSeparator:
-	var rule := HSeparator.new()
+	var rule := UIControlParts.h_separator()
 	rule.add_theme_constant_override("separation", 4)
 	rule.add_theme_color_override("separator", UITokens.DOSSIER_RULE)
 	return rule

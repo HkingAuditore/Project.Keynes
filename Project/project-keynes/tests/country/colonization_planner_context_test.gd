@@ -52,11 +52,15 @@ class DispatchControllerStub extends RefCounted:
 
 
 class PreparingControllerStub extends ControllerStub:
+	var pending := false
+	var empty := false
 	var due_day := 7062
 	var phase := 5
 	var missing := 4
 
 	func get_family_expeditions(offset: int, limit: int) -> Dictionary:
+		if pending: return {"ok": false, "busy": true, "read_view_pending": true, "reason": "economy_read_view_pending"}
+		if empty: return {"ok": true, "total": 0}
 		var page := super.get_family_expeditions(offset, limit)
 		page["due_days"] = PackedInt64Array([due_day, 7100])
 		page["kit_missing_stock_identities"] = PackedInt64Array([19, 0])
@@ -119,6 +123,19 @@ func _run_preparing_refresh() -> void:
 	panel.theme = load("res://assets/themes/player_session_theme.tres")
 	root.add_child(panel)
 	panel.set_player_controller(stub)
+	stub.pending = true
+	panel.open_expeditions()
+	_expect("pending after reload keeps dispatch progress open", panel._current_tab == "expeditions" and panel._economy_busy)
+	stub.pending = false
+	panel.refresh_visible()
+	_expect("first committed roster replaces the loading state", panel._current_tab == "expeditions" and panel._expedition_row_refs.has(101))
+	stub.pending = true
+	panel.open_expeditions()
+	stub.pending = false
+	stub.empty = true
+	panel.refresh_visible()
+	_expect("only confirmed empty roster opens dispatch guide", panel._current_tab == "quotes")
+	stub.empty = false
 	panel.open_target(2)
 	var row_wrap: HBoxContainer = panel._expedition_row_refs[101]
 	var row := row_wrap.get_child(0) as Button

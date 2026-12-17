@@ -17,40 +17,39 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 7
 theme_override_constants/margin_right = 7
-[node name="Line" type="HBoxContainer" parent="Margin"]
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 11
+[node name="Card" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+[node name="Line" type="HBoxContainer" parent="Margin/Card"]
 layout_mode = 2
 theme_override_constants/separation = 8
-[node name="Icon" type="Control" parent="Margin/Line"]
+[node name="Icon" type="Control" parent="Margin/Card/Line"]
 script = ExtResource("1_icon")
-custom_minimum_size = Vector2(32, 32)
+custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 size_flags_vertical = 4
-[node name="Identity" type="VBoxContainer" parent="Margin/Line"]
+[node name="Identity" type="VBoxContainer" parent="Margin/Card/Line"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 theme_override_constants/separation = 0
-[node name="Name" type="Label" parent="Margin/Line/Identity"]
+[node name="Name" type="Label" parent="Margin/Card/Line/Identity"]
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierRowText"
-[node name="Meta" type="Label" parent="Margin/Line/Identity"]
-layout_mode = 2
-size_flags_horizontal = 3
-clip_text = true
-text_overrun_behavior = 3
-theme_type_variation = &"PKDossierMuted"
-[node name="Prestige" type="Label" parent="Margin/Line"]
+[node name="Prestige" type="Label" parent="Margin/Card/Line/Identity"]
 custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_vertical = 4
-horizontal_alignment = 2
 text = "0"
-theme_type_variation = &"PKDossierValue"
+theme_type_variation = &"PKDossierCaption"
 
-[node name="DispatchButton" type="Button" parent="Margin/Line"]
+[node name="DispatchButton" type="Button" parent="Margin/Card/Line"]
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 0
@@ -58,7 +57,38 @@ text = "派遣"
 theme_type_variation = &"PKTabButton"
 mouse_filter = 0
 
-[node name="Pin" type="Button" parent="Margin/Line"]
+[node name="Pin" type="Button" parent="Margin/Card/Line"]
 layout_mode = 2
 text = "钉选"
 tooltip_text = "钉选或取消此分支"
+size_flags_vertical = 4
+
+[node name="Meta" type="Label" parent="Margin/Card"]
+layout_mode = 2
+theme_type_variation = &"PKDossierMuted"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="Traits" type="Label" parent="Margin/Card"]
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="EffectTitle" type="Label" parent="Margin/Card"]
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="Detail" type="MarginContainer" parent="Margin/Card"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 45
+
+[node name="Effects" type="Label" parent="Margin/Card/Detail"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text_overrun_behavior = 3
+autowrap_mode = 3
+max_lines_visible = 3

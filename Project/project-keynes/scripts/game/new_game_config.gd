@@ -191,10 +191,11 @@ func validate() -> Dictionary:
 	if layout_id.is_empty() or land_layout_by_id(layout_id).is_empty():
 		layout_id = CUSTOM_LAND_LAYOUT
 	base.land_layout = layout_id
-	# 难度缺失意味着这是旧档（v2/v3 没有这个键），必须落回"简单"——那正是它
-	# 被创建时的行为。落回 DEFAULT 会把老档悄悄提到 1.5 倍需求，属于"读档改变了结果"。
-	# 但取值越界不是旧档问题，明确拒绝而不是静默钳制。
-	var difficulty := int(base.get("difficulty", WorldDifficulty.BASELINE))
+	var level: Variant = base.get("difficulty")
+	# JSON decodes an integer as a float. Reject fractions, strings and missing rules.
+	if not (level is int or (level is float and is_finite(level) and floorf(level) == level)):
+		return _error("difficulty_invalid", "难度缺失或格式无效。")
+	var difficulty := int(level)
 	if difficulty < 0 or difficulty >= WorldDifficulty.COUNT:
 		return _error("difficulty_out_of_range",
 			"难度不在 0..%d 范围内。" % (WorldDifficulty.COUNT - 1))

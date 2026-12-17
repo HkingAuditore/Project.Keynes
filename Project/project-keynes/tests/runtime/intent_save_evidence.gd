@@ -36,7 +36,7 @@ static func capture(ext: Object, restored: Object, operations: Array, configure_
 	assert(left.size() == right.size())
 	for i in range(left.size()):
 		if left[i] != right[i]: differences.append([i, left[i], right[i]])
-	# Country ends with [Modifier byte count:u64][PKMD bytes][end:u32].
+	# Country stores [Modifier byte count:u64][PKMD bytes][districts][end:u32].
 	# Colonization restores Modifier once explicitly, then again through Country.
 	# Check that exact version increment at its structural position; content can
 	# change the preceding Country size. Every other byte must remain identical.
@@ -44,7 +44,11 @@ static func capture(ext: Object, restored: Object, operations: Array, configure_
 	assert(country_modifier_restore_steps in [0, 2])
 	if country_modifier_restore_steps > 0:
 		var modifier: PackedByteArray = ext.capture_modifier_domain(1)
-		var offset := left.size() - 4 - modifier.size()
+		var offset := -1
+		for i in range(8, left.size() - modifier.size() - 3):
+			if left[i] == 80 and left.decode_u32(i) == 0x444d4b50 and left.decode_u64(i - 8) == modifier.size():
+				assert(offset == -1)
+				offset = i
 		assert(offset >= 8 and left.decode_u64(offset - 8) == modifier.size())
 		assert(left.slice(offset, offset + modifier.size()) == modifier)
 		assert(modifier.slice(0, 4).get_string_from_ascii() == "PKMD")

@@ -236,20 +236,19 @@ func _run() -> void:
 	_expect("same-identity refresh keeps the same row instances",
 		refreshed_row != null and refreshed_row == eligible_row)
 
-	# 换身份（翻页）：重建行节点。
+	# 换身份（查询变化）：重建行节点，滚动列表不显示翻页栏，条目较多时显示搜索栏。
 	var second_page := _model([_row("loom", "提花作坊", true, 8000, "")])
 	second_page["offset"] = 16
 	second_page["total"] = 17
-	second_page["page_label"] = "17–17 / 17"
+	second_page["page_label"] = ""
 	workspace.set_model(second_page)
 	await process_frame
 	await process_frame
 	_expect("identity change rebuilds the rows",
 		workspace._rows.get_child_count() == 1
 		and (workspace._rows.get_child(0) as BuildingOptionRow).building_id == "loom")
-	_expect("pager appears when the department spans pages",
-		workspace._footer.visible and not workspace._prev_button.disabled
-		and workspace._next_button.disabled)
+	_expect("scroll list keeps pager hidden and shows search when items grow",
+		not workspace._footer.visible and workspace._filter_row.visible)
 
 	# 排序档变化 = 新身份：即使条目相同也要重建（否则行序会停在上一次）。
 	var before_sort_row := workspace._rows.get_child(0) as BuildingOptionRow
@@ -348,6 +347,71 @@ func _run() -> void:
 		and requests[2].cell_idx == 13 and not workspace._status_note.visible)
 	workspace.reset_quantity()
 	_expect("closing restores single construction", workspace.build_count == 1 and workspace._quantity.selected == 0)
+
+	# 折叠组卡：右侧竖向拉手向右展开（▸/◂），隐藏底部建造/拆除栏，汇总角标。
+	var fold_actions := []
+	workspace.fold_action_requested.connect(func(action: Dictionary) -> void:
+		fold_actions.append(action))
+	var fold_closed := _model([
+		_row("wild_tuber", "采集主粮", true, 1000, "").merged({
+			"row_key": "##rank_1",
+			"sector": "agriculture",
+			"existing_count": 3,
+			"demolition_owner": 7,
+			"fold": {
+				"kind": "rank_card", "rank": 1, "crop_count": 3, "variant_count": 4,
+				"eligible_count": 3, "expanded": false,
+				"crop_labels": PackedStringArray(["谷物", "稻米", "马铃薯"]),
+			},
+			"fold_action": {
+				"kind": "toggle_rank", "rank": 1, "expanded": false,
+				"crop_count": 3, "variant_count": 4,
+			},
+			"fold_member_ids": PackedStringArray(["wild_tuber", "subsistence_farm"]),
+		}),
+	])
+	fold_closed.merge({"cell": 14, "sector": "agriculture"}, true)
+	workspace.set_model(fold_closed)
+	await process_frame
+	var fold_row := workspace._rows_by_id["##rank_1"] as BuildingOptionRow
+	_expect("folded group card uses right-side handle and hides bottom actions",
+		fold_row != null and not fold_row._actions.visible and not fold_row._demolish.visible
+		and fold_row._fold_handle.visible and fold_row._fold_handle.text == "▸"
+		and fold_row._group_hint.visible and fold_row._group_hint.text == "谷物 · 稻米 · 马铃薯"
+		and fold_row._owned_badge.visible and fold_row._owned_badge.text == "×3")
+	fold_row._fold_handle.pressed.emit()
+	_expect("clicking right-side fold handle emits fold_action_requested",
+		fold_actions.size() == 1 and String(fold_actions[0].get("kind", "")) == "toggle_rank")
+
+	var fold_open := _model([
+		fold_closed.items[0].merged({
+			"fold": {
+				"kind": "rank_card", "rank": 1, "crop_count": 3, "variant_count": 4,
+				"eligible_count": 3, "expanded": true,
+				"crop_labels": PackedStringArray(["谷物", "稻米", "马铃薯"]),
+			},
+			"fold_action": {
+				"kind": "toggle_rank", "rank": 1, "expanded": true,
+				"crop_count": 3, "variant_count": 4,
+			},
+		}, true),
+		_row("wild_tuber", "野生块茎采集地", true, 1000, "").merged({
+			"row_key": "##crop_1_potatoes",
+			"sector": "agriculture",
+			"existing_count": 3,
+			"fold": {"kind": "crop_option", "depth": 1, "rank": 1, "crop": "potatoes"},
+			"fold_action": {"kind": "toggle_crop", "rank": 1, "crop": "potatoes", "single_variant": true},
+		}),
+	])
+	fold_open.merge({"cell": 14, "sector": "agriculture"}, true)
+	workspace.set_model(fold_open)
+	await process_frame
+	var open_row := workspace._rows_by_id["##rank_1"] as BuildingOptionRow
+	var child_row := workspace._rows_by_id["##crop_1_potatoes"] as BuildingOptionRow
+	_expect("expanded group card flips handle left and keeps child card buildable",
+		open_row != null and open_row._fold_handle.text == "◂" and open_row._group_hint.text == "已展开"
+		and child_row != null and child_row._actions.visible and not child_row._fold_handle.visible
+		and child_row._is_fold_child())
 	host.queue_free()
 	await process_frame
 	_finish()

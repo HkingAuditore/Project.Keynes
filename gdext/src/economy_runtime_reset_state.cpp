@@ -313,6 +313,9 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _army_personnel.clear();
     // END army personnel lane
     _committed_cells.clear();
+    _published_goods_flow.clear();
+    _staging_goods_flow.clear();
+    _published_flow_days = 0;
     _staging_cells.clear();
     _structural_touched_cells.clear();
     _population_changed_cells.clear();
@@ -328,6 +331,9 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _lineage_district_fanout_dirty = false;
     _lineage_flywheel_dirty = false;
     _epoch_cell_district_id.clear();
+    _district_index.clear(); _district_centers.clear(); _district_offsets.clear(); _district_cells.clear();
+    _market_owner_snapshot.clear(); _market_capital_snapshot.clear(); _market_country_handles.clear();
+    _district_reserved.clear(); _district_families.clear(); _food_buffer_by_cell.clear();
     _market_merchant_offsets.clear();
     _market_merchant_slots.clear();
     _profession_political_class_index.clear();
@@ -524,6 +530,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _epoch_country_death_factor_q16.clear();
     _epoch_country_resource_global_use_factor_q16.clear();
     _epoch_cell_birth_factor_q16.clear();
+    _local_factors = {};
     _epoch_cell_need_consumption_factor_q16.clear();
     _epoch_cell_good_consumption_factor_q16.clear();
     _epoch_cell_rain_event_threshold_q16.clear();

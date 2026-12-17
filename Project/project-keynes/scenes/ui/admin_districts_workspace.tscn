@@ -340,6 +340,17 @@ text = "迁治"
 tooltip_text = "在地图上重新指定本区治所位置，完整保留本区特化税率与自定义名称"
 theme_type_variation = &"PKTabButton"
 
+[node name="BtnBoundary" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKTabButton"
+text = "调整边界"
+tooltip_text = "在地图上点击相邻地块，把它划入该行政区。每划入或解除一格收取一次行政支出。"
+
+[node name="RemovalPreviewTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 0.35
+
 [node name="BtnHighlight" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(124, 40)
@@ -417,6 +428,14 @@ custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
+
+[node name="DistrictFamilies" type="RichTextLabel" parent="MainSplit/DetailPanel/DetailScroll/DetailBody"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+fit_content = true
+scroll_active = false
+context_menu_enabled = false
 
 [node name="TaxCard" type="PanelContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody"]
 unique_name_in_owner = true

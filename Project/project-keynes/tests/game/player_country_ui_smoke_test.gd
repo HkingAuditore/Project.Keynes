@@ -71,6 +71,20 @@ func _run() -> void:
 		_expect("country action has no nested badge",
 			action != null and action.find_children("*", "IconBadge", true, false).is_empty())
 	_expect("country action bar is compact", bar.size.x <= 422.0)
+	# Check the opening gate separately from the full navigation of an
+	# established realm. A failed or foreign claim must not open politics.
+	var player := game.get_node("PlayerController")
+	var local_country := int(player._player_country_handle)
+	_expect("unsettled realm starts without politics", local_country != 0 and buttons.politics.disabled)
+	player.panel_access.observe_receipt(local_country, {"country_handle": local_country, "code": "CLAIMED", "ok": false})
+	player.panel_access.observe_receipt(local_country, {"country_handle": local_country + 1, "code": "CLAIMED", "ok": true})
+	_expect("failed and foreign claims cannot unlock politics", buttons.politics.disabled)
+	player.panel_access.observe_receipt(local_country, {"country_handle": local_country, "code": "CLAIMED", "ok": true})
+	_expect("local successful settlement unlocks politics", not buttons.politics.disabled)
+	var history: Dictionary = player.panel_access.capture()
+	history.opened.merge({"military": true, "diplomacy": true}, true)
+	player.panel_access.restore(player, {"country_panel_access": history})
+	await process_frame
 	var paused_before := clock.paused
 	for section_id in ["technology", "politics", "economy", "military"]:
 		var button := buttons.get(section_id) as Button
@@ -112,6 +126,9 @@ func _run() -> void:
 		print("[military] available=%s reason=%s" % [military_available,
 			String(military_model.get("reason", ""))])
 		if military_available:
+			# Opening a chapter flushes a coalesced publication before we
+			# inspect its widgets, even when the display clock is paused.
+			military_workspace.call("select_chapter", "overview")
 			var military_vm = military_workspace.call("view_model")
 			_expect("military view model reads the native country snapshot",
 				military_vm != null and military_vm.available() \
@@ -531,6 +548,12 @@ func _run() -> void:
 	# ── 地块税务合并与内嵌详情 ───────────────────────────────
 	var right_panel := ui.get("_right_panel") as InspectorPanel
 	if right_panel != null:
+		# The country dossier hides the inspector. Restore it through the real
+		# close route so layout, tax controls and scrolling are actually visible.
+		panel.close_requested.emit()
+		await process_frame
+		await process_frame
+		_expect("inspector visible again after closing country workspace", right_panel.is_visible_in_tree())
 		var inspector_tabs: Array = (right_panel.get("_model") as Dictionary).get(
 			"tabs", [])
 		var has_tax_tab := false
@@ -538,18 +561,27 @@ func _run() -> void:
 			has_tax_tab = has_tax_tab or String((tab_value as Dictionary).get(
 				"id", "")) == "tax"
 		_expect("Inspector removes the standalone tax tab", not has_tax_tab)
-		right_panel.select_tab("population")
+		right_panel.select_economy_segment("population")
 		await process_frame
 		var tax_context := right_panel.get("_tax_context") as Dictionary
 		_expect("owned population page exposes an editable income default",
 			bool(tax_context.get("editable", false)) and
 			(tax_context.get("default_lanes", []) as Array).size() == 1)
 		var tax_scroll := right_panel.get("_scroll") as ScrollContainer
+		# The merged summary can fit without scrolling once the old chapter's
+		# layout drains. Exercise a genuinely overflowing panel during refresh.
+		var content := right_panel.get("_content_box") as Control
+		var original_size := content.custom_minimum_size
+		content.custom_minimum_size.y = maxf(720.0, tax_scroll.size.y + 120.0)
+		await process_frame
+		await process_frame
 		tax_scroll.scroll_vertical = 40
+		_expect("population scroll fixture reaches the offset", tax_scroll.scroll_vertical == 40)
 		ui.refresh_selected_daily_lines(false, clock.day_index())
 		await process_frame
 		_expect("daily tax refresh preserves the merged page scroll",
 			tax_scroll.scroll_vertical == 40)
+		content.custom_minimum_size = original_size
 	var detail_dialog = right_panel.get("_object_detail_dialog") \
 		if right_panel != null else null
 	var inspector_vm := ui.get("_inspector_view_model") as CellInspectorViewModel
@@ -561,7 +593,7 @@ func _run() -> void:
 	var sample_profession_id := ""
 	if detail_dialog != null and right_panel != null and inspector_vm != null \
 			and selected_cell != null and country_facade != null:
-		right_panel.select_tab("population")
+		right_panel.select_economy_segment("population")
 		await process_frame
 		var cohort_list = right_panel.get("_cohort_list")
 		var cohort_rows: Dictionary = cohort_list.get("_row_refs") \
@@ -658,7 +690,7 @@ func _run() -> void:
 			_expect("cohort row no longer owns nested tax editors",
 				(cohort_refs.get("tax_editors", {}) as Dictionary).is_empty())
 
-		right_panel.select_tab("buildings")
+		right_panel.select_economy_segment("buildings")
 		await process_frame
 		var building_list = right_panel.get("_building_list")
 		var building_rows: Dictionary = building_list.get("_row_refs") \
@@ -686,7 +718,7 @@ func _run() -> void:
 				building_page_tax == null or not building_page_tax.visible)
 			right_panel.close_detail()
 
-		right_panel.select_tab("market")
+		right_panel.select_economy_segment("market")
 		await process_frame
 		var market_list = right_panel.get("_market_list")
 		var market_rows: Dictionary = market_list.get("_row_refs") \

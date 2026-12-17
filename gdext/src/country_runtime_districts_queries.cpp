@@ -15,7 +15,7 @@ using namespace godot;
 
 Dictionary NativeCountryRuntime::preview_admin_district(
         int64_t country_handle, int32_t candidate_center_cell,
-        int32_t moving_district_id) const {
+        int32_t moving_district_id, bool removing) const {
     Dictionary out;
     if (!_configured || !_bootstrapped || _mode == MODE_OFF) {
         out["ok"] = false;
@@ -42,10 +42,10 @@ Dictionary NativeCountryRuntime::preview_admin_district(
         out["reason"] = "country_handle_invalid";
         return out;
     }
-    if (candidate_center_cell < 0 || candidate_center_cell >= _cell_count ||
+    if (!removing && (candidate_center_cell < 0 || candidate_center_cell >= _cell_count ||
         (candidate_center_cell < static_cast<int32_t>(_is_water.size()) &&
          _is_water[static_cast<size_t>(candidate_center_cell)] != 0u) ||
-        owners[static_cast<size_t>(candidate_center_cell)] != slot) {
+        owners[static_cast<size_t>(candidate_center_cell)] != slot)) {
         out["ok"] = false;
         out["can_create"] = false;
         out["reason"] = "district_center_not_owned_land";
@@ -78,7 +78,7 @@ Dictionary NativeCountryRuntime::preview_admin_district(
         if (moving_district_id > 0 && did == moving_district_id) {
             moving_found = true;
             if (capital >= 0 && d_center == capital) moving_is_capital = true;
-            specs.push_back(AdminDistrictSpec{did, candidate_center_cell});
+            if (!removing) specs.push_back(AdminDistrictSpec{did, candidate_center_cell});
         } else {
             specs.push_back(AdminDistrictSpec{did, d_center});
         }
@@ -153,6 +153,7 @@ Dictionary NativeCountryRuntime::preview_admin_district(
         simulated,
         nullptr);
 
+    PackedInt32Array changed_cells, changed_district_ids;
     PackedInt32Array covered_cells;
     PackedInt32Array newly_covered_cells;
     PackedInt32Array reassigned_cells;
@@ -161,6 +162,11 @@ Dictionary NativeCountryRuntime::preview_admin_district(
         const int32_t prev = (c < static_cast<int32_t>(current_cell_dids.size()))
             ? current_cell_dids[static_cast<size_t>(c)] : -1;
         const int32_t sim = simulated[static_cast<size_t>(c)];
+        if (owners[c] != slot) continue;
+        if (sim != prev && (sim > 0 || prev > 0)) {
+            changed_cells.append(c);
+            changed_district_ids.append(sim);
+        }
         if (sim == preview_id) {
             covered_cells.append(c);
             if (prev <= 0) {
@@ -181,6 +187,8 @@ Dictionary NativeCountryRuntime::preview_admin_district(
     out["district_limit"] = limit;
     out["district_count"] = existing_count;
     out["district_radius_cost"] = radius;
+    out["changed_cells"] = changed_cells;
+    out["changed_district_ids"] = changed_district_ids;
     out["covered_cells"] = covered_cells;
     out["newly_covered_cells"] = newly_covered_cells;
     out["reassigned_cells"] = reassigned_cells;

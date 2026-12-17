@@ -42,8 +42,8 @@ ecology_capacity = 3260.0
 ecology_growth_rate = 0.01
 ecology_immigration = 0.0272
 ecology_stress_mortality_rate = 0.0
-# Bay-cell early-building target N=5000 (goods units).
-# ecology_capacity = 4*N*q/(r*CELL_AREA*GOODS_SCALE); MSY camps ~= N.
+; Bay-cell early-building target N=5000 (goods units).
+; ecology_capacity = 4*N*q/(r*CELL_AREA*GOODS_SCALE); MSY camps ~= N.
 init_genesis_channel = "bio_npp"
 init_genesis_power = 1.3
 init_genesis_min_threshold = 0.12

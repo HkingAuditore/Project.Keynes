@@ -1,4 +1,5 @@
 #include "effect_runtime_configuration_includes.inc"
+#include "effect_api.h"
 
 namespace pk {
 using namespace godot;
@@ -342,11 +343,11 @@ bool EffectRuntime::notify_era_reward_technology_activated_pod(
     const auto found = _era_reward_pool_by_technology.find(technology_id);
     if (found == _era_reward_pool_by_technology.end()) return true;
     refresh_era_reward_offer_status();
-    if (_era_reward_offer.status == 1 || _era_reward_offer.status == 2 ||
-        _era_reward_offer.status == 4) {
-        error = "era_reward_previous_offer_unresolved";
-        return false;
-    }
+    const auto same_pool = [&](const EraRewardOffer &offer) {
+        return offer.country_handle == country_handle && offer.pool_index == found->second;
+    };
+    if (same_pool(_era_reward_offer) || std::any_of(_era_reward_waiting.begin(),
+            _era_reward_waiting.end(), same_pool)) return true;
     return plan_era_reward_offer(found->second, country_handle, day_index, error);
 }
 
@@ -487,9 +488,12 @@ bool EffectRuntime::plan_era_reward_offer(int32_t pool_index,
         for (int32_t reason = 0; reason < alternative.reason_count; ++reason)
             offer.plan_hash = fnv_string(offer.plan_hash, alternative.reasons[reason]);
     }
-    _era_reward_offer = std::move(offer);
+    const bool waiting = _era_reward_offer.status != 0 && _era_reward_offer.status != 3;
+    if (waiting) _era_reward_waiting.push_back(std::move(offer));
+    else _era_reward_offer = std::move(offer);
+    const auto &planned = waiting ? _era_reward_waiting.back() : _era_reward_offer;
     _last_era_reward_expanded_commands = 0;
-    for (const EraRewardAlternative &alternative : _era_reward_offer.alternatives) {
+    for (const EraRewardAlternative &alternative : planned.alternatives) {
         const int32_t option_index = alternative.option_index;
         if (option_index < 0 ||
             option_index >= static_cast<int32_t>(_era_reward_options.size()))
@@ -503,6 +507,7 @@ bool EffectRuntime::plan_era_reward_offer(int32_t pool_index,
     _last_era_reward_plan_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - plan_start).count();
     ++_era_reward_offers_planned;
+    if (waiting) return true;
     country_api::set_era_reward_reference_pod(*_country_runtime,
         _era_reward_offer.plan_id, _era_reward_offer.generation,
         _era_reward_offer.milestone_technology, _era_reward_offer.status);
@@ -642,9 +647,46 @@ Dictionary EffectRuntime::choose_era_reward(int64_t offer_generation,
     return out;
 }
 
+uint64_t effect_api::era_reward_hash(const EffectRuntime *runtime) noexcept {
+    return runtime ? runtime->era_reward_hash() : 0;
+}
+
+uint64_t EffectRuntime::era_reward_hash() const noexcept {
+    uint64_t hash = fnv_value(1469598103934665603ULL, _era_reward_player_country);
+    hash = fnv_value(hash, _era_reward_next_generation);
+    hash = fnv_value(hash, _era_reward_next_plan_id);
+    const auto include = [&](const EraRewardOffer &offer) {
+        hash = fnv_value(hash, offer.plan_hash);
+        hash = fnv_value(hash, offer.plan_id);
+        hash = fnv_value(hash, offer.generation);
+        hash = fnv_value(hash, offer.pool_index);
+        hash = fnv_value(hash, offer.milestone_technology);
+        hash = fnv_value(hash, offer.country_handle);
+        hash = fnv_value(hash, offer.status);
+        hash = fnv_value(hash, offer.selected_choice);
+        hash = fnv_value(hash, offer.transaction_id);
+        for (const auto &alternative : offer.alternatives) {
+            hash = fnv_value(hash, alternative.option_index);
+            hash = fnv_value(hash, alternative.weight);
+            hash = fnv_value(hash, alternative.target_handle);
+            hash = fnv_value(hash, alternative.target_generation);
+        }
+    };
+    include(_era_reward_offer);
+    for (const auto &offer : _era_reward_waiting) include(offer);
+    return hash;
+}
+
+void EffectRuntime::promote_era_reward_after_ack() {
+    if (_era_reward_offer.status != 3 || _era_reward_waiting.empty()) return;
+    _era_reward_offer = std::move(_era_reward_waiting.front());
+    _era_reward_waiting.erase(_era_reward_waiting.begin());
+}
+
 void EffectRuntime::settle_era_reward_selection_pod(bool ok, const char *error) {
     if (!era_reward_host_selection_pending()) return;
     _era_reward_offer.status = ok ? 3 : 4;
+    promote_era_reward_after_ack();
     if (!ok) _era_reward_offer.error = error != nullptr && error[0] != '\0'
         ? error : "era_reward_transaction_rejected";
     if (_country_runtime != nullptr)
@@ -665,8 +707,9 @@ void EffectRuntime::refresh_era_reward_offer_status() {
         _era_reward_offer.error = status == RESYNC_REQUIRED
             ? "era_reward_resync_required" : "era_reward_transaction_rejected";
     }
-    if (_country_runtime != nullptr &&
-        (_era_reward_offer.status == 3 || _era_reward_offer.status == 4))
+    if (_era_reward_offer.status == 2) return;
+    promote_era_reward_after_ack();
+    if (_country_runtime != nullptr)
         country_api::set_era_reward_reference_pod(*_country_runtime,
             _era_reward_offer.plan_id, _era_reward_offer.generation,
             _era_reward_offer.milestone_technology, _era_reward_offer.status);

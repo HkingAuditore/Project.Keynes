@@ -99,9 +99,9 @@ const NON_TAX_OUTFLOW_KINDS: Array[Dictionary] = [
 	{"id": "expedition_procurement", "label": "开拓采购", "icon": "family.house",
 		"note": "开拓商队向本地商人购入随行货物。"},
 	{"id": "construction", "label": "工程支出", "icon": "economy.building",
-		"note": "工程缺料由国库按市价从本地市场补足。"},
+		"note": "工程缺料由国库按市价从所属市场补足。"},
 	{"id": "canal", "label": "运河支出", "icon": "metric.territory",
-		"note": "运河缺料由国库按市价从本地市场补足。"},
+		"note": "运河缺料由国库按市价从所属市场补足。"},
 	{"id": "era_procurement", "label": "时代晋升收购", "icon": "technology.milestone",
 		"note": "时代晋升期间国库按市价向本地商人收购所需物资。"},
 ]
@@ -257,7 +257,7 @@ func scope_label() -> String:
 	return _settlement_name(scope_cell)
 
 
-## 范围下拉：全国 + 行政区划（共同市场）+ 按人口排序的已命名城市；未命名村落不进下拉，
+## 范围下拉：全国 + 行政区划+ 按人口排序的已命名城市；未命名村落不进下拉，
 ## 但仍可从行政区划展开页或地图选中格进入单格范围。
 func scope_options() -> Array:
 	var options: Array = [{"kind": "national", "cell": -1, "district_id": -1, "label": "全国"}]

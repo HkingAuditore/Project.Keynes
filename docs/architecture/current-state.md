@@ -167,7 +167,7 @@ Ideology 的 invalid/shape invalid 与任意 opinion 前缀已不再软完成。
 | climate | CLM2 v10 | environment | — |
 | country | PKCN v16 | country | environment |
 | military | PKMI v7 | country | country |
-| effect | PKEF v14 | rules | military |
+| effect | PKEF v15 | rules | military |
 | economy | ECP2 schema 66 / PKEC v67 | economy | country、effect |
 | family | 在 ECP2 内 | economy | economy |
 | technology | 在 PKCN 内 | country | country |

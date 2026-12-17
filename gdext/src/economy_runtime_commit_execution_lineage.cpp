@@ -93,13 +93,15 @@ bool NativeEconomyRuntime::run_family_commit_slice(int64_t &work_done,
             mark_family_behavior_cache_dirty(
                 FAMILY_BEHAVIOR_DIRTY_CONDITION_METRICS);
         apply_due_family_trait_commands();
-        apply_due_family_founding_choices();
         normalize_family_memberships(false, true);
         recruit_family_dependents();
         absorb_family_households();
         // Attribution walks cohort-contiguous edges; only edges created by
         // recruitment or same-day founding break that order.
         if (_family_indices_dirty) rebuild_family_indices(false);
+        rebuild_district_families();
+        reconcile_family_reservations(false);
+        apply_due_family_founding_choices();
         _family_commit_normalize_ms += elapsed_ms(normalize_started);
         const auto attribution_started = Clock::now();
         update_family_employment_attribution();
@@ -170,6 +172,8 @@ bool NativeEconomyRuntime::run_family_commit_slice(int64_t &work_done,
     if (_family_indices_dirty) rebuild_family_indices(false);
     const auto lifecycle_started = Clock::now();
     review_family_lifecycle();
+    rebuild_district_families();
+    reconcile_family_reservations(false);
     _family_commit_lifecycle_ms += elapsed_ms(lifecycle_started);
     const auto second_index_started = Clock::now();
     structure_changed = structure_changed || _family_indices_dirty;

@@ -209,7 +209,7 @@ func _test_dead_merchant_skips_procurement_without_fatal(compiled: Dictionary) -
 	var catalog: Dictionary = compiled.duplicate(true)
 	catalog.erase("ok")
 	var signatures: PackedStringArray = catalog.signature_keys
-	var worker := signatures.find("worker|default")
+	var worker := signatures.find("industrial_worker|default")
 	var merchant := signatures.find("merchant|default")
 	var death_rates: PackedInt64Array = catalog.signature_death_rate_q32.duplicate()
 	death_rates.fill(0)

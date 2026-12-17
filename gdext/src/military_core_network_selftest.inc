@@ -1,3 +1,5 @@
+#include "military_core_national_pickup_selftest.inc"
+
 // One domestic warehouse, two independent front commands and no local offers.
 bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     auto catalog = make_catalog();
@@ -131,6 +133,7 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
             !forecast && !world.ledger_stock_total() && world.inventory_by_good(0).at(0).ordered == 900,
             "bulk orders reserve space and never duplicate local demand or mint unpaid goods");
     }
+    if (!test_national_pickups(sim, source, report)) return false;
     auto remote = sim;
     auto &r = remote.core;
     auto &rd = remote.dg;

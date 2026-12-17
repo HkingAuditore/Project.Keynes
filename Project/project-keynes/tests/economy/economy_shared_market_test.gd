@@ -7,8 +7,9 @@ extends SceneTree
 ## 4. Parallel worker vs scalar determinism under shared-market topology (identical state hash)
 ## 5. Cross-market water portal routing: inland district center ships goods via a coastal member cell across sea to another district
 ## 6. In-flight trade order settlement remains conserved across a mid-transit district split
-## 7. PKEC v74 save/restore roundtrip preserves N:1 cell_to_market, market_district_ids & exact state hash
+## 7. PKEC v76 save/restore roundtrip preserves N:1 cell_to_market, market_district_ids & exact state hash
 
+const Checkpoint = preload("res://tests/economy/market_checkpoint.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 
@@ -40,9 +41,14 @@ func _run() -> void:
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 
+	_test_national_market(compiled, catalog)
+	_test_national_pickups(compiled, catalog)
+	_test_empty_land_food_buffer(compiled, catalog)
 	_test_shared_market_merge_split_and_roundtrip(compiled, catalog)
 	_test_worker_scalar_determinism_shared_markets(compiled, catalog)
 	_test_coastal_member_portal_water_trade_and_transit_split(compiled, catalog)
+	_test_coastal_member_portal_water_trade_and_transit_split(compiled, catalog, true)
+	_test_coastal_member_portal_water_trade_and_transit_split(compiled, catalog, true, true)
 	_test_non_zero_anchor_district_household_consumption(compiled, catalog)
 	_test_boundary_change_spend_is_conserved(compiled, catalog)
 
@@ -135,7 +141,17 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 	_expect("both merchants in shared district retain positive funds",
 		int(pop0_before.get("funds", 0)) > 0 and int(pop1_before.get("funds", 0)) > 0)
 
-	# Add a second admin district at cell 5 -> merges {4, 5} (and reassigns boundary cell 3) into a shared market.
+	# The uncovered cells are distinct sources even though both lack a district id.
+	var preview: Dictionary = ext.preview_country_admin_district(alpha, 5, 0)
+	var change: Dictionary = preview.get("impact", {})
+	var covered_people := 0
+	for member in preview.covered_cells:
+		covered_people += int(ext.get_population_cell_snapshot(member).population)
+	_expect("covered population is published with the district impact",
+		covered_people > 0 and change.get("covered_population", -1) == covered_people)
+	_expect("regional preview counts two standalone markets and the split capital district",
+		change.get("market_count_before") == 3 and change.get("market_count_after") == 2
+		and change.get("market_splits") == 1 and change.get("market_merges") == 1)
 	_expect("add district at cell 5 queues", bool(ext.submit_country_commands(_commands([{
 		"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT,
 		"day": 2, "sequence": 1, "handle": alpha, "cell": 5,
@@ -145,11 +161,16 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 	_expect("cell 4 and cell 5 now belong to new district",
 		d5_id > 0 and int(ext.get_country_cell_district_info(4).get("district_id", -1)) == d5_id)
 
+	ext.consume_building_visual_dirty_cells()
 	var day2 := _advance_day(ext, 2)
 	_expect("merge topology transition commits with zero conservation error",
 		bool(day2.get("done", false)) and not bool(day2.get("fatal", false)) and
 		int(day2.get("goods_error", 1)) == 0 and int(day2.get("money_error", 1)) == 0 and
 		int(day2.get("population_error", 1)) == 0)
+	var pair := PackedInt32Array([4, 5])
+	_expect("merged market publishes center even when market index differs",
+		ext.get_building_visual_snapshot(pair).get("market_anchor_cells") == PackedInt32Array([5, 5])
+		and ext.consume_building_visual_dirty_cells().dirty_cells.has(4))
 	var snap4_merged: Dictionary = ext.get_market_cell_snapshot(4)
 	var snap5_merged: Dictionary = ext.get_market_cell_snapshot(5)
 	_expect("cells 4 and 5 now share merged market stock",
@@ -157,26 +178,34 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 		int((snap5_merged.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered]) and
 		int((snap4_merged.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered]) > 0)
 
-	# PKEC v74 save/restore roundtrip while N:1 shared markets are active.
-	var country_saved := _save_country(ext)
-	var econ_saved := _save_economy(ext)
-	_expect("PKEC save schema is v75", bool(econ_saved.get("ok", false)) and int(econ_saved.get("schema", 0)) == 75)
+	# PKEC v76 save/restore roundtrip while N:1 shared markets are active.
+	var country_saved := Checkpoint.save_country(ext)
+	var econ_saved := Checkpoint.save_economy(ext)
+	_expect("PKEC save schema is v76", bool(econ_saved.get("ok", false)) and int(econ_saved.get("schema", 0)) == 76)
 	var hash_before_restore := int(ext.get_economy_state_hash())
 
 	var restored := _new_ext(compiled, n)
 	restored.configure_country(
 		catalog, {"country_runtime_mode": "ACTIVE", "starting_technology_ids": PackedStringArray()},
 		n, 6701)
-	_expect("PKCN v17 restores cleanly", _restore_country(restored, country_saved.chunks))
+	_expect("PKCN v17 restores cleanly", Checkpoint.restore_country(restored, country_saved.chunks))
 	var landforms_r := PackedByteArray(); landforms_r.resize(n); landforms_r.fill(4)
 	var vegs_r := PackedByteArray(); vegs_r.resize(n); vegs_r.fill(6)
 	var zeros_r := PackedByteArray(); zeros_r.resize(n); zeros_r.fill(0)
 	restored.capture_country_district_topology(_line_neighbors(n), landforms_r, vegs_r, zeros_r, zeros_r)
 	restored.configure_economy(catalog, _economy_profile(false), n, 6701)
 	_expect("trade topology recaptures on restored", _capture_line_trade_topology(restored, n))
-	var econ_restored := _restore_economy(restored, econ_saved.chunks)
-	_expect("PKEC v74 restores cleanly with exact state hash",
+	var econ_restored := Checkpoint.restore_economy(restored, econ_saved.chunks)
+	_expect("PKEC v76 restores cleanly with exact state hash",
 		bool(econ_restored.get("ok", false)) and int(restored.get_economy_state_hash()) == hash_before_restore)
+	_expect("market center survives cold restore",
+		restored.get_building_visual_snapshot(pair).get("market_anchor_cells") == PackedInt32Array([5, 5]))
+	for cell in n:
+		var source: Dictionary = ext.get_market_cell_snapshot(cell)
+		var loaded: Dictionary = restored.get_market_cell_snapshot(cell)
+		_expect("first restored frame has the last settled local flows at %d" % cell,
+			loaded.flow_days == source.flow_days and loaded.flow_days > 0 and loaded.local_output == source.local_output
+			and loaded.local_consumption == source.local_consumption and loaded.local_net_supply == source.local_net_supply)
 	var day3_orig := _advance_day(ext, 3)
 	var day3_rest := _advance_day(restored, 3)
 	_expect("post-restore day 3 hash matches live runtime",
@@ -194,6 +223,8 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 		bool(day4.get("done", false)) and not bool(day4.get("fatal", false)) and
 		int(day4.get("goods_error", 1)) == 0 and int(day4.get("money_error", 1)) == 0 and
 		int(day4.get("population_error", 1)) == 0)
+	_expect("split publishes separate local market centers",
+		ext.get_building_visual_snapshot(pair).get("market_anchor_cells") == pair)
 	var snap4_split: Dictionary = ext.get_market_cell_snapshot(4)
 	var snap5_split: Dictionary = ext.get_market_cell_snapshot(5)
 	var stock4_after := int((snap4_split.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered])
@@ -244,7 +275,7 @@ func _test_worker_scalar_determinism_shared_markets(compiled: Dictionary, catalo
 		int(scalar_ext.get_economy_state_hash()) == int(worker_ext.get_economy_state_hash()))
 
 
-func _test_coastal_member_portal_water_trade_and_transit_split(compiled: Dictionary, catalog: Dictionary) -> void:
+func _test_coastal_member_portal_water_trade_and_transit_split(compiled: Dictionary, catalog: Dictionary, national := false, transfer := false) -> void:
 	# 6-cell line:
 	#   0 (inland capital of Alpha, surplus) -- 1 (coastal member of Alpha capital district)
 	#   -- 2 (shallow sea) -- 3 (shallow sea)
@@ -282,6 +313,16 @@ func _test_coastal_member_portal_water_trade_and_transit_split(compiled: Diction
 		"technology_offsets": PackedInt32Array([0, all_techs.size()]),
 		"technology_indices": all_techs,
 	}
+	if national:
+		profile.market_scope = WorldDifficulty.MarketScope.NATIONAL
+		# Both capitals are inland. Only the coastal members can meet by sea.
+		country_packet.country_ids = PackedStringArray(["country.alpha", "country.beta"])
+		country_packet.country_names = PackedStringArray(["Alpha", "Beta"])
+		country_packet.country_cash = PackedInt64Array([0, 0])
+		country_packet.territory_offsets = PackedInt32Array([0, 2, 4])
+		country_packet.capital_cells = PackedInt32Array([0, 5])
+		country_packet.technology_offsets = PackedInt32Array([0, all_techs.size(), 2 * all_techs.size()])
+		country_packet.technology_indices = all_techs + all_techs
 	_expect("water-portal country bootstraps", bool(ext.bootstrap_country(country_packet, water).get("ok", false)))
 	var neighbors := _line_neighbors(n)
 	# Use a long sea gap (3 water cells won't fit? 2 water cells = cost 14, so land 0->1 (10) ->2 (17) ->3 (24) ->4 (34) > radius 30!)
@@ -293,14 +334,15 @@ func _test_coastal_member_portal_water_trade_and_transit_split(compiled: Diction
 	var d0_w := int(ext.get_country_cell_district_info(0).get("district_id", -1))
 	_expect("inland cell 0 and coastal cell 1 share Alpha capital district",
 		d0_w > 0 and int(ext.get_country_cell_district_info(1).get("district_id", -1)) == d0_w)
-	ext.submit_country_commands(_commands([{
-		"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT,
-		"day": 0, "sequence": 1, "handle": alpha_w, "cell": 4,
-	}]))
-	ext.run_country_slice({"day_index": 0})
+	if not national:
+		ext.submit_country_commands(_commands([{
+			"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT,
+			"day": 0, "sequence": 1, "handle": alpha_w, "cell": 4,
+		}]))
+		ext.run_country_slice({"day_index": 0})
 	var d4_w := int(ext.get_country_cell_district_info(4).get("district_id", -1))
 	_expect("island district at cell 4 covers {4, 5}",
-		d4_w > 0 and d4_w != d0_w and int(ext.get_country_cell_district_info(5).get("district_id", -1)) == d4_w)
+		d4_w > 0 and (national or d4_w != d0_w) and int(ext.get_country_cell_district_info(5).get("district_id", -1)) == d4_w)
 
 	_expect("water-portal economy configures", bool(ext.configure_economy(catalog, profile, n, 6703).get("ok", false)))
 
@@ -348,22 +390,104 @@ func _test_coastal_member_portal_water_trade_and_transit_split(compiled: Diction
 	# and split the island district while orders are in-flight to verify rebinding conservation.
 	var saw_trade_order := false
 	var saw_conserved := true
-	var split_triggered := false
-	for day in range(12):
-		if saw_trade_order and not split_triggered:
-			split_triggered = true
-			ext.submit_country_commands(_commands([{
-				"opcode": CountryFacadeScript.Opcode.REMOVE_ADMIN_DISTRICT,
-				"day": day, "sequence": 2, "handle": alpha_w, "aux": d4_w,
-			}]))
-			ext.run_country_slice({"day_index": day})
+	var changed := false
+	var arrived := false
+	var loaded: Object
+	var days_checked := 0
+	var first_order := -1
+	var arrival_day := -1
+	for day in range(32 if national else 12):
+		if (not national or transfer) and saw_trade_order and not changed:
+			var change := _commands([{
+				"opcode": CountryFacadeScript.Opcode.TRANSFER_TERRITORY if transfer else CountryFacadeScript.Opcode.REMOVE_ADMIN_DISTRICT,
+				"day": day, "sequence": 2, "handle": alpha_w, "cell": 4 if transfer else -1, "aux": 0 if transfer else d4_w,
+			}])
+			for world in [ext, loaded]:
+				if world == null: continue
+				_expect("mid-shipment change commits", world.submit_country_commands(change).get("ok", false)
+					and world.run_country_slice({"day_index": day}).get("ok", false))
+				if transfer:
+					_expect("receiving port joins exporting country while cargo is in transit",
+						world.get_country_cell_summary(4).country_handle == alpha_w and day <= arrival_day)
+			changed = true
 		var rep := _advance_day(ext, day)
-		if not bool(rep.get("done", false)) or bool(rep.get("fatal", false)) or \
-				int(rep.get("goods_error", 1)) != 0 or int(rep.get("money_error", 1)) != 0:
+		arrived = arrived or int(rep.get("trade_orders_arrived", 0)) > 0
+		if not rep.get("done", false) or rep.get("fatal", true) or rep.get("goods_error") != 0 \
+				or rep.get("money_error") != 0 or rep.get("population_error") != 0:
 			saw_conserved = false
-		if int(rep.get("trade_orders_dispatched", 0)) > 0 or int(rep.get("trade_orders_in_flight", 0)) > 0:
+		if loaded != null and days_checked < 8:
+			var replay := _advance_day(loaded, day)
+			_expect("same cargo, treasury and market state after restore day %d transfer=%s" % [day, transfer],
+				replay.get("done", false) and not replay.get("fatal", true) and replay.goods_error == 0
+				and replay.money_error == 0 and replay.population_error == 0
+				and replay.trade_orders_arrived == rep.trade_orders_arrived
+				and replay.trade_orders_in_flight == rep.trade_orders_in_flight
+				and loaded.get_economy_state_hash() == ext.get_economy_state_hash())
+			days_checked += 1
+		if not saw_trade_order and rep.get("trade_orders_in_flight", 0) > 0:
 			saw_trade_order = true
-	_expect("inland district dispatches cross-sea trade via coastal member portal", saw_trade_order)
+			var orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64)
+			if orders.get("total", 0) == 0: orders = ext.get_trade_orders_for_cell(4, 0, 64)
+			_expect("in-flight order visible at a trading settlement", orders.get("total", 0) > 0)
+			if orders.get("total", 0) > 0:
+				first_order = orders.order_ids[0]
+				arrival_day = orders.arrival_days[0]
+			var cn := Checkpoint.save_country(ext)
+			var ec := Checkpoint.save_economy(ext)
+			_expect("save both domains with in-flight cargo", cn.ok and ec.ok)
+			if not (cn.ok and ec.ok): return
+			if transfer:
+				var found_plan := false
+				var identity: int = ext.get_economy_state_hash()
+				for i in ec.chunks.size():
+					var chunk: PackedByteArray = ec.chunks[i]
+					if chunk.decode_u16(6) != 39: continue
+					found_plan = true
+					print("SHIPPING_CONTINUATION_BYTES ", chunk.decode_u64(16))
+					for action in ["drop", "duplicate", "flip"]:
+						var broken: Array = ec.chunks.duplicate()
+						if action == "drop": broken.remove_at(i)
+						elif action == "duplicate": broken.insert(i, chunk)
+						else:
+							var corrupt := chunk.duplicate()
+							corrupt[40] ^= 1
+							broken[i] = corrupt
+						var refused := Checkpoint.restore_economy(ext, broken)
+						_expect("invalid shipping continuation %s leaves escrow unchanged %s" % [action, refused.get("reason")],
+							refused.get("reason") in ["save_trade_plan_range_invalid", "save_trade_plan_incomplete"]
+							and ext.get_economy_state_hash() == identity)
+					break
+				_expect("trade plan section present", found_plan)
+			loaded = _new_ext(compiled, n)
+			var country_rules := {"country_runtime_mode": "ACTIVE", "starting_technology_ids": PackedStringArray()}
+			if not transfer: country_rules.country_water_mask = water
+			loaded.configure_country(catalog, country_rules, n, 6703)
+			_expect("cold restore shipping countries", Checkpoint.restore_country(loaded, cn.chunks))
+			if transfer:
+				var no_map: Dictionary = loaded.submit_country_commands(_commands([{
+					"opcode": CountryFacadeScript.Opcode.TRANSFER_TERRITORY,
+					"day": day + 1, "sequence": 2, "handle": alpha_w, "cell": 4,
+				}]))
+				_expect("territory change requires a water mask %s" % no_map.get("reason"),
+					not no_map.get("ok", true) and no_map.get("reason") == "country_water_mask_required"
+					and loaded.get_country_cell_summary(4).country_handle != alpha_w)
+			loaded.capture_country_district_topology(neighbors, landforms, vegs, rivers, canals)
+			loaded.configure_economy(catalog, profile, n, 6703)
+			var result := Checkpoint.restore_economy(loaded, ec.chunks)
+			_expect("cold restore trade in flight %s" % result.get("reason", ""), result.get("ok", false)
+				and loaded.get_economy_state_hash() == ext.get_economy_state_hash())
+			if not result.get("ok", false): return
+			_expect("rebind geography after cold restore", loaded.capture_economy_trade_topology(neighbors, terrain, passable, costs, 1, landforms, rivers, vegs, cover).get("ok", false))
+	_expect("eight daily comparisons with shipment in save", days_checked == 8)
+	var pending: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64)
+	_expect("original shipment leaves escrow", first_order >= 0 and not pending.order_ids.has(first_order))
+	if national:
+		_expect("two national markets trade via non-capital coasts", saw_trade_order and arrived)
+		_expect("international water shipments conserve goods, people and money", saw_conserved)
+		if transfer:
+			_expect("port now shares the new national market", changed and ext.get_market_cell_snapshot(4).market_id == ext.get_market_cell_snapshot(0).market_id)
+		return
+	_expect("inland district dispatches cross-sea trade via coastal member portal", saw_trade_order and changed)
 	_expect("cross-sea district water trade + mid-transit split remains strictly conserved", saw_conserved)
 
 
@@ -468,7 +592,7 @@ func _test_non_zero_anchor_district_household_consumption(compiled: Dictionary, 
 
 func _setup_line_world(compiled: Dictionary, catalog: Dictionary, n: int, worker: bool,
 		seed: int, territory: Array, capitals: Array, with_kingdom_tech: bool,
-		country_cash: int = 0) -> Object:
+		country_cash: int = 0, scope: int = 1, gathering: bool = false) -> Object:
 	var ext := _new_ext(compiled, n)
 	ext.configure_country(
 		catalog, {"country_runtime_mode": "ACTIVE", "starting_technology_ids": PackedStringArray()},
@@ -506,11 +630,16 @@ func _setup_line_world(compiled: Dictionary, catalog: Dictionary, n: int, worker
 	if with_kingdom_tech:
 		var tech_ids: PackedStringArray = catalog.get("technology_ids", PackedStringArray())
 		var kingdom_idx := tech_ids.find("tech.kingdom_administration")
-		packet["technology_offsets"] = PackedInt32Array([0, 1])
-		packet["technology_indices"] = PackedInt32Array([kingdom_idx])
+		var unlocked := PackedInt32Array([kingdom_idx])
+		if gathering or scope == 0:
+			unlocked.append(tech_ids.find("tech.gathering"))
+		packet["technology_offsets"] = PackedInt32Array([0, unlocked.size()])
+		packet["technology_indices"] = unlocked
 	ext.bootstrap_country(packet, water)
 	ext.capture_country_district_topology(_line_neighbors(n), landforms, vegs, rivers, canals)
-	ext.configure_economy(catalog, _economy_profile(worker), n, seed)
+	var rules := _economy_profile(worker)
+	rules.market_scope = scope
+	ext.configure_economy(catalog, rules, n, seed)
 	_capture_line_trade_topology(ext, n)
 	return ext
 
@@ -551,6 +680,7 @@ func _new_ext(catalog: Dictionary, cells: int) -> Object:
 
 func _economy_profile(worker: bool) -> Dictionary:
 	var profile: Dictionary = load("res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = 1
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.trade_runtime_mode = "ACTIVE"
@@ -587,10 +717,14 @@ func _capture_line_trade_topology(ext: Object, n: int) -> bool:
 
 func _advance_day(ext: Object, day: int) -> Dictionary:
 	var report: Dictionary = ext.run_economy_slice({"day_index": day})
+	# Planner timing resets at each slice, even when the epoch is still open.
+	var daily_trade_ms := float(report.trade_plan_ms)
 	for continuation in range(64):
 		if bool(report.get("done", false)):
 			break
 		report = ext.run_economy_slice({"day_index": day, "tick_index": continuation + 1})
+		daily_trade_ms += float(report.trade_plan_ms)
+	report.daily_trade_plan_ms = daily_trade_ms
 	return report
 
 
@@ -641,53 +775,6 @@ func _commands(items: Array) -> Dictionary:
 		out.display_names.append(String(d.get("name", "")))
 	return out
 
-
-func _save_country(ext: Object) -> Dictionary:
-	var begin: Dictionary = ext.begin_country_save(65536)
-	if not bool(begin.get("ok", false)):
-		return begin
-	var chunks: Array[PackedByteArray] = []
-	while true:
-		var chunk: PackedByteArray = ext.read_country_save_chunk(65536)
-		if chunk.is_empty():
-			break
-		chunks.append(chunk)
-	var ended: Dictionary = ext.end_country_save()
-	return {"ok": bool(ended.get("ok", false)), "chunks": chunks}
-
-
-func _restore_country(ext: Object, chunks: Array) -> bool:
-	if not bool(ext.begin_country_restore().get("ok", false)):
-		return false
-	for chunk in chunks:
-		if not bool(ext.feed_country_restore_chunk(chunk).get("ok", false)):
-			return false
-	return bool(ext.end_country_restore().get("ok", false))
-
-
-func _save_economy(ext: Object) -> Dictionary:
-	var begin: Dictionary = ext.begin_economy_save(65536)
-	if not bool(begin.get("ok", false)):
-		return begin
-	var chunks: Array[PackedByteArray] = []
-	while true:
-		var chunk: PackedByteArray = ext.read_economy_save_chunk(65536)
-		if chunk.is_empty():
-			break
-		chunks.append(chunk)
-	var ended: Dictionary = ext.end_economy_save()
-	return {"ok": bool(ended.get("ok", false)), "schema": int(begin.get("schema_version", 0)), "chunks": chunks}
-
-
-func _restore_economy(ext: Object, chunks: Array) -> Dictionary:
-	var begin: Dictionary = ext.begin_economy_restore()
-	if not bool(begin.get("ok", false)):
-		return begin
-	for chunk in chunks:
-		var fed: Dictionary = ext.feed_economy_restore_chunk(chunk)
-		if not bool(fed.get("ok", false)):
-			return fed
-	return ext.end_economy_restore()
 
 ## A boundary change is administrative spending: the treasury pays and nobody is
 ## credited. Economy's money audit has to add the booked spend back, otherwise the
@@ -756,3 +843,289 @@ func _test_boundary_change_spend_is_conserved(compiled: Dictionary, catalog: Dic
 	_expect("market topology change after the release is conserved",
 		int(day4.get("money_error", 1)) == 0 and int(day4.get("goods_error", 1)) == 0 and
 		int(day4.get("population_error", 1)) == 0)
+
+
+func _test_national_market(compiled: Dictionary, catalog: Dictionary) -> void:
+	var n := 6
+	var ext := _setup_line_world(compiled, catalog, n, false, 6701, [0, 1, 2, 3, 4, 5], [0], true, 0, 0)
+	var alpha := int(ext.get_country_cell_summary(0).get("country_handle", 0))
+	var goods: PackedStringArray = compiled.good_ids
+	var gathered := goods.find("gathered_plants")
+	var cloth := goods.find("cloth")
+	var merchant := (compiled.signature_keys as PackedStringArray).find("merchant|default")
+
+	var stock := PackedInt64Array()
+	stock.resize(goods.size() * n)
+	stock.fill(0)
+	var prices := PackedInt32Array()
+	prices.resize(goods.size() * n)
+	for c in range(n):
+		for g in range(goods.size()):
+			prices[c * goods.size() + g] = int((compiled.good_default_price as PackedInt32Array)[g])
+	# Put abundant stock on cell 0 (capital district) and cell 5 (uncovered), none on cell 1/2/4.
+	stock[0 * goods.size() + gathered] = 90000000
+	stock[0 * goods.size() + cloth] = 45000000
+	stock[5 * goods.size() + gathered] = 30000000
+
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 1, 4, 5]),
+		"signature_ids": PackedInt32Array([merchant, merchant, merchant, merchant]),
+		"population": PackedInt64Array([100, 50, 40, 80]),
+		"funds": PackedInt64Array([500000000, 250000000, 200000000, 400000000]),
+	}, {"stock": stock, "price": prices})
+	_expect("shared market world bootstraps", bool(boot.get("ok", false)))
+	var left: Dictionary = ext.get_market_cell_snapshot(0)
+	var right: Dictionary = ext.get_market_cell_snapshot(5)
+	_expect("uncovered territory joins national market", left.market_id == right.market_id
+		and left.stock[gathered] == 120000000 and left.stock == right.stock)
+	_expect("uncovered cannot found", right.get("family_founding_reason", "") == "no_district")
+	_expect("capital district has four free places", left.get("family_remaining", -1) == 4)
+	var impact: Dictionary = ext.preview_country_admin_district(alpha, 5, 0).get("impact", {})
+	_expect("new district previews residents but changes no national market", impact.get("ok", false)
+		and int(impact.market_cells_changed) == 0 and int(impact.population) >= 80
+		and impact.get("market_count_before") == 0 and impact.get("market_count_after") == 0
+		and impact.get("market_splits") == 0 and impact.get("market_merges") == 0
+		and not impact.districts.is_empty())
+	var day := _advance_day(ext, 1)
+	_expect("national ledger closes", day.get("done", false) and day.get("goods_error", -1) == 0)
+	_expect("add district at cell 5 queues", bool(ext.submit_country_commands(_commands([{
+		"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT,
+		"day": 2, "sequence": 1, "handle": alpha, "cell": 5,
+	}])).get("ok", false)))
+	_expect("country day 2 applies add district", bool(ext.run_country_slice({"day_index": 2}).get("ok", false)))
+	day = _advance_day(ext, 2)
+	left = ext.get_market_cell_snapshot(0)
+	right = ext.get_market_cell_snapshot(5)
+	_expect("two districts still trade in the same market", right.get("district_id", 0) > 0
+		and right.get("district_id") != left.get("district_id") and left.market_id == right.market_id
+		and left.stock == right.stock and day.get("money_error", -1) == 0)
+	_expect("roads retain district centers", ext.get_building_visual_snapshot(PackedInt32Array([0,5])).get("market_anchor_cells") == PackedInt32Array([0,5]))
+
+	_expect("local goods flows are published per settlement", left.get("flow_days", 0) > 0
+		and left.get("local_net_supply", []).size() == goods.size()
+		and left.local_consumption[gathered] > right.local_consumption[gathered]
+		and right.local_consumption[gathered] > 0 and right.local_net_supply[gathered] == -right.local_consumption[gathered])
+	var saved := Checkpoint.save_economy(ext)
+	var reloaded := Checkpoint.restore_economy(ext, saved.chunks)
+	var sample_now: Dictionary = ext.get_market_cell_snapshot(5)
+	_expect("national first frame restores actual local consumption", reloaded.get("ok", false)
+		and sample_now.flow_days == right.flow_days and sample_now.local_consumption == right.local_consumption
+		and sample_now.local_net_supply == right.local_net_supply and sample_now.local_consumption[gathered] > 0)
+	for index in saved.chunks.size():
+		var frame: PackedByteArray = saved.chunks[index]
+		if frame.decode_u16(6) != 38 or frame.decode_u32(8) == 0: continue
+		var malformed: Array = saved.chunks.duplicate()
+		var payload := frame.duplicate()
+		payload.encode_s64(36, -1)
+		malformed[index] = payload
+		var bad_flow := Checkpoint.restore_economy(ext, malformed)
+		_expect("reject negative production without losing local flow", bad_flow.get("reason") == "save_local_flow_row_invalid"
+			and ext.get_market_cell_snapshot(5).local_consumption == right.local_consumption)
+		break
+	var alt := _setup_line_world(compiled, catalog, n, false, 6701, [0, 1, 2, 3, 4, 5], [5], true, 0, 0)
+	var alt_boot: Dictionary = alt.bootstrap_economy({
+		"cell_indices": PackedInt32Array([5]), "signature_ids": PackedInt32Array([merchant]),
+		"population": PackedInt64Array([42]), "funds": PackedInt64Array([10000000])}, {"stock":stock, "price":prices})
+	_expect("alternate capital bootstrapped", alt_boot.get("ok", false))
+	var before := int(alt.get_economy_state_hash())
+	var old_market: Dictionary = alt.get_market_cell_snapshot(5)
+	var bad_geo := Checkpoint.restore_economy(alt, saved.chunks)
+	_expect("a valid stream with the wrong sovereign anchor is rejected", not bad_geo.get("ok", true)
+		and bad_geo.get("reason", "") == "economy_country_restore_order_or_hash_mismatch")
+	var post: Dictionary = alt.get_market_cell_snapshot(5)
+	_expect("anchor refusal leaves active world intact", alt.get_economy_state_hash() == before and post.get("ok", false)
+		and post.stock == old_market.stock and post.price == old_market.price)
+	var original := Checkpoint.save_economy(alt)
+	_expect("begin replacement on live world", alt.begin_economy_restore().get("ok", false))
+	_expect("valid replacement header stays private", alt.feed_economy_restore_chunk(original.chunks[0]).get("ok", false)
+		and alt.get_economy_state_hash() == before)
+	var broken: PackedByteArray = original.chunks[1].duplicate()
+	broken.resize(broken.size() - 1)
+	var refused: Dictionary = alt.feed_economy_restore_chunk(broken)
+	_expect("short record frame rejected without mutating published state", refused.get("reason", "") == "save_chunk_header_invalid"
+		and alt.get_economy_state_hash() == before)
+	var incomplete := Checkpoint.restore_economy(alt, original.chunks.slice(0, -1))
+	_expect("missing END releases session without altering market", incomplete.get("reason", "") == "restore_end_missing"
+		and alt.get_economy_state_hash() == before)
+	var missing: Array = original.chunks.duplicate()
+	missing.remove_at(1)
+	var partial := Checkpoint.restore_economy(alt, missing)
+	_expect("incomplete record stream leaves existing world intact %s" % partial, not partial.get("ok", true)
+		and partial.get("first_incomplete") == "pages" and not str(partial.get("reason")).contains("rollback_")
+		and alt.get_economy_state_hash() == before and alt.get_market_cell_snapshot(5).get("stock") == old_market.stock)
+	var replacement := Checkpoint.restore_economy(alt, original.chunks)
+	_expect("successful replacement after invalid inputs %s" % replacement, replacement.get("ok", false)
+		and alt.get_economy_state_hash() == before)
+	if alt.get_economy_state_hash() == before:
+		var continued := _advance_day(alt, 1)
+		_expect("rejected load leaves world playable", continued.get("done", false) and not continued.get("fatal", true))
+		var committed := Checkpoint.save_economy(alt)
+		var committed_hash := int(alt.get_economy_state_hash())
+		var checked_costs := false
+		for index in committed.chunks.size():
+			var frame: PackedByteArray = committed.chunks[index]
+			if frame.decode_u16(6) != 3 or frame.decode_u32(8) == 0: continue
+			var stride := int((frame.size() - 16) / frame.decode_u32(8))
+			# Last fields of a cell are the cost, CPI and nine climate bytes.
+			for field in ["cost", "cpi_low", "cpi_high"]:
+				var damaged: Array = committed.chunks.duplicate()
+				var data := frame.duplicate()
+				if field == "cost": data.encode_s64(16 + stride - 21, -1)
+				else: data.encode_s32(16 + stride - 13, 4095 if field == "cpi_low" else 4194305)
+				damaged[index] = data
+				var invalid_cost := Checkpoint.restore_economy(alt, damaged)
+				_expect("reject %s and preserve committed day %s" % [field, invalid_cost],
+					invalid_cost.get("reason") == "save_cell_cost_index_invalid"
+					and alt.get_economy_state_hash() == committed_hash)
+			checked_costs = true
+			break
+		_expect("validated cell cost record", checked_costs)
+		var found_flow := false
+		for i in committed.chunks.size():
+			var sample: PackedByteArray = committed.chunks[i]
+			if sample.decode_u16(6) != 38: continue
+			found_flow = true
+			var malformed: Array = committed.chunks.duplicate()
+			var payload := sample.duplicate()
+			payload.encode_s32(16, -1)
+			malformed[i] = payload
+			var bad_days := Checkpoint.restore_economy(alt, malformed)
+			_expect("invalid local flow period is atomic", bad_days.get("reason") == "save_local_flow_range_invalid"
+				and alt.get_economy_state_hash() == committed_hash)
+			malformed.remove_at(i)
+			var absent := Checkpoint.restore_economy(alt, malformed)
+			_expect("missing local flow record is atomic", absent.get("reason") == "save_local_flow_missing"
+				and alt.get_economy_state_hash() == committed_hash)
+			break
+		_expect("validated local flow block", found_flow)
+		missing = committed.chunks.duplicate()
+		missing.remove_at(1)
+		partial = Checkpoint.restore_economy(alt, missing)
+		_expect("rollback committed market after missing record %s" % partial, not partial.get("ok", true)
+			and partial.get("first_incomplete") == "pages" and not str(partial.get("reason")).contains("rollback_")
+			and alt.get_economy_state_hash() == committed_hash)
+		continued = _advance_day(alt, 2)
+		_expect("next committed day after failed replacement", continued.get("done", false) and not continued.get("fatal", true))
+		replacement = Checkpoint.restore_economy(alt, committed.chunks)
+		_expect("hot load earlier day %s" % replacement, replacement.get("ok", false) and alt.get_economy_state_hash() == committed_hash)
+	var other := _setup_line_world(compiled, catalog, n, false, 6701, [0, 1, 2, 3, 4, 5], [0], true, 0, 1)
+	var rejected := Checkpoint.restore_economy(other, saved.chunks)
+	_expect("regional rules cannot install a national save", not bool(rejected.get("ok", true)))
+	for invalid in [{"market_scope": 2}, {"market_scope": 0.2}, {"world_difficulty": "4"}, {"world_difficulty": 5}, {"world_difficulty": 4, "market_scope": 0},
+			{"world_difficulty": 3, "market_scope": 1},
+			{"world_difficulty": 1, "market_scope": 0, "preset_need_scale_q16": WorldDifficulty.need_scale_q16(1)}, {"family_max_per_district": 5}]:
+		var rules := _economy_profile(false)
+		rules.merge(invalid, true)
+		var bad := _new_ext(compiled, n)
+		var result: Dictionary = bad.configure_economy(catalog, rules, n, 6701)
+		_expect("reject malformed world rules %s" % invalid, not result.get("ok", true)
+			and result.get("reason", "") == "economy_world_rules_invalid")
+	_test_disconnected_countries(compiled, catalog, merchant, gathered)
+
+
+func _test_disconnected_countries(compiled: Dictionary, catalog: Dictionary, merchant: int, food: int) -> void:
+	var n := 7
+	for level in range(WorldDifficulty.COUNT):
+		var ext := _new_ext(compiled, n)
+		ext.configure_country(catalog, {"country_runtime_mode": "ACTIVE",
+			"starting_technology_ids": PackedStringArray()}, n, 1997)
+		var zeros := PackedByteArray()
+		zeros.resize(n)
+		var land := zeros.duplicate()
+		land.fill(4)
+		ext.bootstrap_country({"country_ids": PackedStringArray(["a", "b"]),
+			"country_names": PackedStringArray(["Alpha", "Beta"]),
+			"country_cash": PackedInt64Array([0, 0]), "capital_cells": PackedInt32Array([0, 4]),
+			"territory_offsets": PackedInt32Array([0, 3, 5]), "territory_cells": PackedInt32Array([0, 1, 6, 3, 4])}, zeros)
+		ext.capture_country_district_topology(_line_neighbors(n), land, zeros, zeros, zeros)
+		var profile := _economy_profile(false)
+		profile.world_difficulty = level
+		profile.market_scope = WorldDifficulty.preset(level).market_scope
+		profile.need_scale_by_tier_q16 = WorldDifficulty.need_scale_q16(level)
+		profile.preset_need_scale_q16 = WorldDifficulty.need_scale_q16(level)
+		ext.configure_economy(catalog, profile, n, 1997)
+		_capture_line_trade_topology(ext, n)
+		var stock := PackedInt64Array()
+		stock.resize(n * compiled.good_ids.size())
+		stock[food] = 9000000
+		stock[4 * compiled.good_ids.size() + food] = 7000000
+		var boot: Dictionary = ext.bootstrap_economy({"cell_indices": PackedInt32Array([0, 4, 6]),
+			"signature_ids": PackedInt32Array([merchant, merchant, merchant]),
+			"population": PackedInt64Array([90, 80, 60]), "funds": PackedInt64Array([900000, 800000, 600000])}, {"stock": stock})
+		_expect("level %d boots" % level, boot.get("ok", false))
+		if not bool(boot.get("ok", false)):
+			continue
+		var home: Dictionary = ext.get_market_cell_snapshot(0)
+		var foreign: Dictionary = ext.get_market_cell_snapshot(4)
+		var remote: Dictionary = ext.get_market_cell_snapshot(6)
+		_expect("level %d separates sovereign inventories" % level, home.market_id != foreign.market_id
+			and home.stock[food] == 9000000 and foreign.stock[food] == 7000000)
+		_expect("level %d keeps unowned cells separate" % level,
+			ext.get_market_cell_snapshot(2).market_id != ext.get_market_cell_snapshot(5).market_id)
+		_expect("level %d enclave scope and family exclusion" % level, remote.family_founding_reason == "no_district"
+			and remote.world_difficulty == level and (remote.market_id == home.market_id) == (level != WorldDifficulty.HELL)
+			and remote.stock[food] == (0 if level == WorldDifficulty.HELL else 9000000))
+
+
+func _test_empty_land_food_buffer(compiled: Dictionary, catalog: Dictionary) -> void:
+	var baseline := PackedInt64Array()
+	for cells in [2, 258]:
+		var ext := _setup_line_world(compiled, catalog, cells, false, 6718, range(cells), [0], true, 0, 0)
+		var merchant := (catalog.signature_keys as PackedStringArray).find("merchant|default")
+		var stock := PackedInt64Array()
+		stock.resize(cells * catalog.good_ids.size())
+		stock[catalog.good_ids.find("gathered_plants")] = 90000007
+		var boot: Dictionary = ext.bootstrap_economy({"cell_indices": PackedInt32Array([0, 1]),
+			"signature_ids": PackedInt32Array([merchant, merchant]), "population": PackedInt64Array([40, 120]),
+			"funds": PackedInt64Array([1000000000, 3000000000])}, {"stock": stock})
+		_expect("food weights bootstrap %d cells" % cells, boot.get("ok", false))
+		var report := _advance_day(ext, 1)
+		_expect("food weights conserve all ledgers", report.get("done", false) and report.goods_error == 0
+			and report.money_error == 0 and report.population_error == 0)
+		var first: Dictionary = ext.get_population_cell_summary(0)
+		var second: Dictionary = ext.get_population_cell_summary(1)
+		var shares := PackedInt64Array([first.food_stock_eq, second.food_stock_eq])
+		_expect("food buffer follows resident demand including exact remainder %s" % str(shares),
+			shares[0] > 0 and shares[0] == (shares[0] + shares[1]) * first.population / (first.population + second.population))
+		if baseline.is_empty():
+			baseline = shares
+		else:
+			_expect("256 empty national cells neither dilute nor receive buffers", shares == baseline
+				and ext.get_population_cell_summary(257).food_stock_eq == 0)
+
+
+func _test_national_pickups(compiled: Dictionary, catalog: Dictionary) -> void:
+	var ext := _setup_line_world(compiled, catalog, 3, false, 6720, [0, 1, 2], [0], true, 10000000, 0)
+	var country := int(ext.get_country_cell_summary(0).country_handle)
+	var merchant := int(compiled.signature_keys.find("merchant|default"))
+	var good := int(compiled.good_ids.find("raw_hide"))
+	var stock := PackedInt64Array()
+	stock.resize(compiled.good_ids.size() * 3)
+	stock[good] = 1000
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 1]), "signature_ids": PackedInt32Array([merchant, merchant]),
+		"population": PackedInt64Array([20, 20]), "funds": PackedInt64Array([1000000, 1000000]),
+	}, {"stock": stock})
+	_expect("two merchants and one empty pickup cell", boot.get("ok", false))
+	if not boot.get("ok", false): return
+	var price := int(ext.get_market_cell_snapshot(0).price[good])
+	var first := int(ext.get_country_report().economy_asset_transactions.next_transaction_id)
+	# Empty site requests first. The two live sites then compete for the same lot.
+	var ticket: Dictionary = ext.submit_economy_commands({
+		"opcodes": PackedInt32Array([37, 37, 37]), "effective_days": PackedInt64Array([1, 1, 1]),
+		"sequences": PackedInt64Array([701, 702, 703]), "target_handles": PackedInt64Array([country, country, country]),
+		"i32_0": PackedInt32Array([2, 1, 0]), "i32_1": PackedInt32Array([good, good, good]),
+		"i64_0": PackedInt64Array([97, 751, 601]), "i64_1": PackedInt64Array([100000, 100000, 100000])})
+	_expect("all three purchase intents admitted", ticket.get("accepted") == 3)
+	var result := _advance_day(ext, 1)
+	var paid := []
+	for id in range(first, ext.get_country_report().economy_asset_transactions.next_transaction_id):
+		var tx: Dictionary = ext.get_country_economy_asset_transaction(id)
+		if tx.get("operation") == 9:
+			_expect("national payment balanced", tx.conservation_ok and tx.country_cash_before - tx.country_cash_after == tx.committed_cash)
+			paid.append(tx.committed_cash)
+	_expect("only live merchants settle in sequence, no shared-stock overdraft %s" % [paid],
+		paid == [ceili(751.0 * price / 1000), ceili(249.0 * price / 1000)])
+	_expect("two pickups withdraw the single lot only once", result.get("done", false) and result.goods_error == 0
+		and result.money_error == 0 and ext.get_market_cell_snapshot(0).stock[good] == 0
+		and ext.get_market_cell_snapshot(1).stock[good] == 0)

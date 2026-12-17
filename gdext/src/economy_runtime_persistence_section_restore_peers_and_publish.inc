@@ -421,6 +421,12 @@
     // Its identity includes cargo progress even with zero missing goods. Only
     // the next scheduled review may replace the persisted identity and stock.
     rebuild_family_indices();
+    rebuild_district_families();
+    if (!reconcile_family_reservations(true)) {
+        out["ok"] = false;
+        out["reason"] = "restore_district_family_reservations_invalid";
+        return out;
+    }
     _family_effect_bindings.clear();
     _family_effect_binding_by_instance.clear();
     _family_effect_instances_by_branch.clear();
@@ -442,6 +448,7 @@
     rebuild_family_behavior_cache();
     rebuild_person_indices();
     rebuild_family_demography_weights();
+    allocate_food_buffers();
     _bootstrapped = true;
     _track_b_investment_cells_pending.swap(_restore.track_b_investment_cells_pending);
     _track_b_derived_cell_cache.swap(_restore.track_b_derived_cell_cache);
@@ -460,8 +467,11 @@
     _fatal_reason.clear();
     _epoch_active = false;
     _stage = Stage::AGGREGATE_PUBLISH;
-    _trade_topology.clear();
-    _trade_plan.clear_transient();
+    if (!EconomyAuthorityTransfer::restore_trade_continuation(*this, _restore.trade_plan_wire)) {
+        out["ok"] = false;
+        out["reason"] = "save_trade_plan_invalid";
+        return out;
+    }
     rebuild_country_trade_indices();
     rebuild_trade_arrival_buckets();
     rebuild_committed_summaries();

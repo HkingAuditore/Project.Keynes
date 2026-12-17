@@ -292,30 +292,6 @@ NativeEconomyRuntime::satisfaction_effective_weights(
     return weights;
 }
 
-int64_t NativeEconomyRuntime::satisfaction_bias_q16(
-        int32_t cell, const Signature &signature) const {
-    const int32_t country_slot = cell_country_slot(cell);
-    if (country_slot < 0) return 0;
-    const int32_t profession_id = signature.profession_id;
-    if (profession_id < 0) {
-        if (static_cast<size_t>(country_slot) >=
-                _epoch_country_general_satisfaction_bp.size())
-            return 0;
-        return static_cast<int64_t>(
-            _epoch_country_general_satisfaction_bp[
-                static_cast<size_t>(country_slot)]) * Q16_ONE / 10000;
-    }
-    const size_t professions = _profession_ids.size();
-    const size_t index = static_cast<size_t>(country_slot) *
-        professions + static_cast<size_t>(profession_id);
-    if (professions == 0 ||
-            static_cast<size_t>(profession_id) >= professions ||
-            index >= _epoch_country_profession_satisfaction_bp.size())
-        return 0;
-    return static_cast<int64_t>(
-        _epoch_country_profession_satisfaction_bp[index]) * Q16_ONE / 10000;
-}
-
 int64_t NativeEconomyRuntime::satisfaction_ceiling(
         const int64_t *dims, uint8_t applicable_mask, const Signature &signature,
         int64_t era_desire_q16, int32_t &binding_dimension, int64_t &sat) const {
@@ -663,33 +639,6 @@ int32_t NativeEconomyRuntime::building_neighbor(
             static_cast<size_t>(_cell_count.get()) * 6) return -1;
     return _building_neighbors[
         static_cast<size_t>(cell) * 6 + static_cast<size_t>(direction)];
-}
-
-int32_t NativeEconomyRuntime::city_output_factor_for_test(
-        int32_t cell, int32_t good_id) const {
-    return city_good_output_factor_q16(cell, good_id);
-}
-
-int32_t NativeEconomyRuntime::city_good_output_factor_q16(
-        int32_t cell, int32_t good_id) const {
-    if (good_id < 0 || good_id >= static_cast<int32_t>(
-            _city_output_shared_goods_q16.size()))
-        return Q16_ONE;
-    const int32_t shared = _city_output_shared_goods_q16[
-        static_cast<size_t>(good_id)];
-    if (cell < 0 || cell + 1 >= static_cast<int32_t>(
-            _city_output_cell_offsets.size()))
-        return shared;
-    const int32_t begin = _city_output_cell_offsets[
-        static_cast<size_t>(cell)];
-    const int32_t end = _city_output_cell_offsets[
-        static_cast<size_t>(cell + 1)];
-    const auto first = _city_output_good_indices.begin() + begin;
-    const auto last = _city_output_good_indices.begin() + end;
-    const auto found = std::lower_bound(first, last, good_id);
-    if (found == last || *found != good_id) return shared;
-    return _city_output_factors_q16[static_cast<size_t>(
-        std::distance(_city_output_good_indices.begin(), found))];
 }
 
 Dictionary NativeEconomyRuntime::explain_cohort_satisfaction(

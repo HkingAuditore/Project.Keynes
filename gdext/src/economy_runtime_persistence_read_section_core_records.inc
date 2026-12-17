@@ -227,6 +227,14 @@
                 _food_flow_previous_period_days = std::max(
                     _food_flow_previous_period_days.get(), saved_food_days);
             }
+            if (!read_le(bytes, cursor, _cell_living_cost_per_capita[cell]) ||
+                !read_le(bytes, cursor, _cell_wealth_price_index_q16[cell]) ||
+                _cell_living_cost_per_capita[cell] < 0 ||
+                _cell_wealth_price_index_q16[cell] < Q16_ONE / 16 ||
+                _cell_wealth_price_index_q16[cell] > Q16_ONE * 64) {
+                error = "save_cell_cost_index_invalid";
+                return false;
+            }
             if (schema >= 57) {
                 int32_t saved_dry_streak = 0;
                 int32_t saved_days_since_hazard = 0;

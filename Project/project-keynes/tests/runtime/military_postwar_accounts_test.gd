@@ -137,14 +137,16 @@ func _audit_shortage(day: int, frame: Dictionary, workspace) -> void:
 		if line.supply_flow.is_empty(): continue
 		var food: Dictionary = line.supply_flow[0]
 		_expect("open the actual supply report", workspace.open_logistics(line.front_id))
-		var detail: String = workspace._reserve._detail.text
+		var pipeline = workspace._reserve._front_pipeline
+		_expect("selected supply pipeline has a detailed row", pipeline.visible and pipeline.detailed)
+		var detail: String = pipeline.text
 		match day:
 			18: _expect("zero procurement is not a transport shortage", not food.fulfilled and food.remaining > 0
-				and food.reasons == {"funds": food.remaining} and "采购资金不足" in detail and not "运力不足" in detail)
+				and food.reasons == {"funds": food.remaining} and "军费不足" in detail and not "运力不足" in detail)
 			19: _expect("restored appropriation creates orders only", not food.fulfilled and food.local_orders > 0
-				and not food.remaining and "就地订单" in detail and not "采购资金不足" in detail)
+				and not food.remaining and "就地 %s" % MilitaryPaperStyle.format_goods(food.local_orders) in detail and not "军费不足" in detail)
 			20: _expect("settled purchase supplies the line", food.fulfilled == food.daily_need and food.daily_need > 0
-				and not food.local_orders and not "就地订单" in detail)
+				and not food.local_orders and not "就地 " in detail)
 
 
 func _audit_peace(day: int, frame: Dictionary, wars: Array) -> void:

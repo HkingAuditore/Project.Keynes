@@ -162,7 +162,7 @@ static func price_levels(summary: Dictionary) -> Dictionary:
 
 
 static func price_compare(local: Dictionary, district: Dictionary, national: Dictionary,
-		has_district: bool) -> Dictionary:
+		has_district: bool, national_only: bool = false) -> Dictionary:
 	var scopes: Array = [
 		{"id": "local", "label": "此地", "summary": local},
 		{"id": "district", "label": "本区", "summary": district},
@@ -171,6 +171,8 @@ static func price_compare(local: Dictionary, district: Dictionary, national: Dic
 	if not has_district:
 		scopes = [{"id": "local", "label": "此地", "summary": local},
 			{"id": "nation", "label": "全国", "summary": national}]
+	if national_only:
+		scopes = [{"id": "nation", "label": "全国", "summary": national}]
 	var group_specs: Array = [
 		{"id": "cpi", "label": "CPI"},
 		{"id": "ppi", "label": "PPI"},
@@ -246,7 +248,7 @@ static func build_overview(owner, cell_idx: int, district: Dictionary = {}) -> D
 		}
 	var price := {}
 	if bool(country.get("owned", false)):
-		var compared := _price_compare(owner, cell_idx, int(country.get("country_handle", 0)), district)
+		var compared := _price_compare(owner, cell_idx, int(country.get("country_handle", 0)), district, int(market.get("market_scope", -1)) == 0)
 		if bool(compared.get("pending", false)):
 			category["data_pending"] = true
 		elif not compared.is_empty():
@@ -474,9 +476,12 @@ static func _efficiency_query(owner, cell_idx: int) -> Dictionary:
 
 
 static func _price_compare(owner, cell_idx: int, country_handle: int,
-		district: Dictionary) -> Dictionary:
+		district: Dictionary, national_only: bool = false) -> Dictionary:
 	if country_handle <= 0:
 		return {}
+	if national_only:
+		var shared := _price_summary(owner, country_handle, PackedInt32Array())
+		return {"pending": true} if owner._snapshot_pending(shared) else price_compare({}, {}, shared, false, true)
 	var local := _price_summary(owner, country_handle, PackedInt32Array([cell_idx]))
 	if owner._snapshot_pending(local):
 		return {"pending": true}

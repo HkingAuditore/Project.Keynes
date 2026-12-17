@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DossierSource = preload("res://scripts/ui/components/district_dossier_source.gd")
+
 ## 行政区划「划界」:在地图上点击地块,把它划入目标行政区。
 ##
 ## 前台只做三件事:把点击顺序整理成请求、向后台要预览(只读已发布帧)、把确认转发成命令。
@@ -69,6 +71,7 @@ static func refresh(host) -> void:
 		int(session.district_id), session.pending, session.release) \
 		if host._player_controller.has_method("preview_cell_assignment") else {"ok": false}
 	if not bool(preview.get("ok", false)):
+		session["view"] = {}
 		session["message"] = "划界预览暂不可用"
 		_render(host, session, {})
 		return
@@ -151,6 +154,15 @@ static func confirm(host) -> void:
 	var release: PackedInt32Array = session.release
 	if pending.is_empty() and release.is_empty():
 		return
+	var shown: Dictionary = session.view
+	refresh(host)
+	var fresh: Dictionary = session.view
+	if not fresh.get("affordable", false) or not DossierSource.impact_ready(fresh):
+		return
+	if not DossierSource.same_proposal(shown, fresh) or pending != session.pending or release != session.release:
+		session["message"] = "划界影响已更新，请核对后再次确认。"
+		_render(host, session, fresh)
+		return
 	var result: Dictionary
 	if pending.is_empty():
 		result = host._player_controller.request_command(
@@ -170,7 +182,7 @@ static func confirm(host) -> void:
 		session["pending"] = PackedInt32Array()
 		session["release"] = PackedInt32Array()
 	else:
-		session["message"] = "无法划界：%s" % reason_cn(String(result.get("reason", "")))
+		session["message"] = "划界未能提交：%s" % reason_cn(String(result.get("reason", "")))
 	refresh(host)
 
 
@@ -203,6 +215,7 @@ static func _ensure_bar(host) -> void:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 36)
 	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	DossierSource.watch_bar(bar, func() -> void: refresh(host))
 	bar.confirm_pressed.connect(func() -> void: confirm(host))
 	bar.cancel_pressed.connect(func() -> void: host._on_district_planning_toggled(false))
 	host.set("_district_boundary_bar", bar)
@@ -241,15 +254,20 @@ static func _render(host, session: Dictionary, view: Dictionary) -> void:
 		parts.append("连带解除 %d 格锁定(免费)" % cascade.size())
 	if not stranded.is_empty():
 		parts.append("原行政区将出现 %d 格飞地" % stranded.size())
+	var lines := PackedStringArray([" · ".join(parts)])
+	var names := DossierSource.district_names(host._player_controller)
+	var impact := DossierSource.impact_text(view.get("impact", {}), names)
+	if changes > 0 and not impact.is_empty():
+		lines.append(impact)
 	var note := String(session.message)
 	if not note.is_empty():
-		parts.append(note)
+		lines.append(note)
 	if not affordable and changes > 0:
-		parts.append("国库现金不足")
+		lines.append("国库现金不足")
 	bar.show_state({
-		"title": "划界 · 行政区 #%d" % int(session.district_id),
-		"meta": " · ".join(parts),
-		"can_confirm": changes > 0 and affordable,
+		"title": "划界 · %s" % names.get(int(session.district_id), "第 %d 行政区" % int(session.district_id)),
+		"meta": "\n".join(lines),
+		"can_confirm": changes > 0 and affordable and DossierSource.impact_ready(view),
 		"danger": not affordable and changes > 0,
 		"confirm_text": "确认划界(%d 格)" % changes if changes > 0 else "确认划界",
 	})

@@ -267,6 +267,7 @@ func _setup_two_country_line_world(
 	ext.bootstrap_country(packet, water)
 	ext.capture_country_district_topology(_line_neighbors(n), landforms, vegs, rivers, canals)
 	var profile: Dictionary = load("res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.building_runtime_mode = "ACTIVE"
@@ -327,6 +328,7 @@ func _setup_line_world(
 	if with_district_topo:
 		ext.capture_country_district_topology(_line_neighbors(n), landforms, vegs, rivers, canals)
 	var profile: Dictionary = load("res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
 	profile.market_cycle_days = 2
 	profile.market_runtime_mode = "ACTIVE"
 	profile.building_runtime_mode = "ACTIVE"

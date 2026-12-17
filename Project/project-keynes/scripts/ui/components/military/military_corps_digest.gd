@@ -11,7 +11,7 @@ const CONTACT_LOST := 5
 const NO_ROUTE := 6
 const NO_HOME := 11
 
-var _lines := VBoxContainer.new()
+var _lines := UIControlParts.v_box_container()
 var _country := 0
 var _ids: Array[int] = []
 
@@ -20,12 +20,12 @@ func _init() -> void:
 	visible = false
 	edge = "cinnabar"
 	frame_scale = 0.33
-	var body := VBoxContainer.new()
+	var body := UIControlParts.v_box_container()
 	add_child(body)
-	var header := HBoxContainer.new()
+	var header := UIControlParts.h_box_container()
 	body.add_child(header)
 	header.add_child(MilitaryPaperStyle.sticker("military.banner", 34))
-	var title := Label.new()
+	var title := UIControlParts.label()
 	title.text = "军团异常"
 	MilitaryPaperStyle.title(title, 22)
 	header.add_child(title)
@@ -78,7 +78,7 @@ func refresh(snapshot: Dictionary) -> void:
 			_lines.remove_child(old)
 			old.queue_free()
 		for id in ids:
-			var link := Button.new()
+			var link := UIControlParts.button()
 			MilitaryPaperStyle.ink_link(link)
 			link.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			link.clip_text = true

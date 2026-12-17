@@ -522,6 +522,20 @@ func _ensure_screen_stack(host):
 		func() -> bool:
 			host.clear_selection_requested.emit()
 			return true)
+	stack.register(&"resource_visual_lens", L_INSPECTOR + 5,
+		func() -> bool:
+			var renderer = host._diagnostics_source.get_renderer() \
+				if host._diagnostics_source != null and host._diagnostics_source.has_method("get_renderer") else null
+			return renderer != null and renderer.has_method("resource_visual_manual_lens_enabled") \
+				and bool(renderer.resource_visual_manual_lens_enabled()),
+		func() -> bool:
+			var renderer = host._diagnostics_source.get_renderer() \
+				if host._diagnostics_source != null and host._diagnostics_source.has_method("get_renderer") else null
+			if renderer != null and renderer.has_method("set_resource_visual_lens"):
+				renderer.set_resource_visual_lens(false)
+			if host._colonization_panel != null and host._colonization_panel.has_method("sync_resource_lens_state"):
+				host._colonization_panel.sync_resource_lens_state(false)
+			return true)
 
 	_screen_stack = stack
 	return _screen_stack

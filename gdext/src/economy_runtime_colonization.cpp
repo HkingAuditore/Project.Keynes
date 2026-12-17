@@ -152,8 +152,8 @@ bool NativeEconomyRuntime::colonization_target_owner_allowed(
 bool NativeEconomyRuntime::colonization_destination_family_allowed(
         uint64_t family_handle, int32_t cell) const {
     if (family_handle == 0 || cell < 0 || cell >= _cell_count.get()) return false;
-    if (family_population_in_cell(family_handle, cell) > 0) return true;
-    return family_count_in_cell(cell) < _family_max_per_cell.get();
+    int32_t family = -1;
+    return families_store().valid_handle(family_handle, family);
 }
 
 bool NativeEconomyRuntime::plan_family_colonization_route(

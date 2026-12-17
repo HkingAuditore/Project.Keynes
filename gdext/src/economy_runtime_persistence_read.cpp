@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "economy_hash.h"
 #include "economy_runtime_expedition_codec.h"
 #include "country_api.h"
 #include "effect_api.h"
@@ -36,11 +37,8 @@ bool NativeEconomyRuntime::decode_restore_chunk(const std::vector<uint8_t> &byte
         error = "save_chunk_header_invalid";
         return false;
     }
-    // Historical layouts before 62 omit the pending population reward.
-    // 63 appends stratum mobilization; 64 adds producer channel history.
-    // Structural 62/63 imports use neutral histories and still require the
-    // exact current catalog. This is not historical PKSV migration support.
-    if (schema != SCHEMA_VERSION && schema != 62 && schema != 63) {
+    // Earlier layouts do not encode market scope or admission rules.
+    if (schema != SCHEMA_VERSION) {
         error = "economy_save_price_v6_requires_new_game";
         return false;
     }
@@ -50,6 +48,19 @@ bool NativeEconomyRuntime::decode_restore_chunk(const std::vector<uint8_t> &byte
     }
     if (section == SAVE_SECTION_HEADER) {
         return decode_restore_header(bytes, cursor, schema, records, error);
+    }
+    if (_restore.staging) {
+        if (section == SAVE_SECTION_END) {
+            if (records != 0 || payload_bytes != 0) {
+                error = "save_end_chunk_invalid";
+                return false;
+            }
+            _restore.end_seen = true;
+        } else if (section > SAVE_SECTION_LAST_EXTENSION) {
+            error = "save_section_unknown";
+            return false;
+        }
+        return true;
     }
 #include "economy_runtime_persistence_read_section_core_records.inc"
 #include "economy_runtime_persistence_read_section_audit_and_signals.inc"
@@ -190,6 +201,55 @@ bool NativeEconomyRuntime::decode_restore_chunk(const std::vector<uint8_t> &byte
         // Rebuilt per chunk: the writer emits rows in (cell, profession) order,
         // so an append preserves the CSR invariant even across chunk boundaries.
         _stratum_mobilization.rebuild_offsets(_cell_count.get());
+    } else if (section == SAVE_SECTION_LOCAL_FLOWS) {
+        int32_t days = 0, begin = 0, end = 0;
+        if (!read_le(bytes, cursor, days) || !read_le(bytes, cursor, begin) ||
+            !read_le(bytes, cursor, end) || begin != _restore.restored_flow_cells ||
+            end <= begin || end > _cell_count.get() || days < 0 ||
+            (days != 0 && days != std::max(1, _epoch_days.get())) ||
+            (days == 0 && records != 0) || (begin != 0 && days != _published_flow_days) ||
+            bytes.size() - cursor != static_cast<uint64_t>(records) * 24) {
+            error = "save_local_flow_range_invalid";
+            return false;
+        }
+        if (begin == 0) {
+            _published_flow_days = days;
+            _published_goods_flow.clear();
+            _published_goods_flow.resize(_cell_count.get());
+        }
+        int32_t last_cell = -1, last_good = -1;
+        for (uint32_t i = 0; i < records; ++i) {
+            int32_t cell = -1, good = -1;
+            LocalGoodsFlow flow;
+            if (!read_le(bytes, cursor, cell) || !read_le(bytes, cursor, good) ||
+                !read_le(bytes, cursor, flow.produced) || !read_le(bytes, cursor, flow.consumed) ||
+                cell < begin || cell >= end || good < 0 || good >= market_store().good_count.get() ||
+                cell < last_cell || (cell == last_cell && good <= last_good) ||
+                flow.produced < 0 || flow.consumed < 0 || (flow.produced == 0 && flow.consumed == 0)) {
+                error = "save_local_flow_row_invalid";
+                return false;
+            }
+            _published_goods_flow[cell].emplace(good, flow);
+            last_cell = cell;
+            last_good = good;
+        }
+        _restore.restored_flow_cells = end;
+    } else if (section == SAVE_SECTION_TRADE_PLAN) {
+        uint64_t total = 0, offset = 0, checksum = 0;
+        auto &wire = _restore.trade_plan_wire;
+        if (!read_le(bytes, cursor, total) || !read_le(bytes, cursor, offset) ||
+            !read_le(bytes, cursor, checksum) || offset != wire.size() || offset > total ||
+            records > total - offset || records != bytes.size() - cursor ||
+            (total != 0 && records == 0) || (_restore.trade_plan_seen &&
+                (offset == 0 || total != _restore.trade_plan_size || checksum != _restore.trade_plan_checksum))) {
+            error = "save_trade_plan_range_invalid";
+            return false;
+        }
+        _restore.trade_plan_seen = true;
+        _restore.trade_plan_size = total;
+        _restore.trade_plan_checksum = checksum;
+        wire.insert(wire.end(), bytes.begin() + cursor, bytes.end());
+        cursor = bytes.size();
     } else if (section == SAVE_SECTION_FAMILY_FOUNDING) {
         if (!read_family_founding_save_records(bytes, cursor, records, error))
             return false;
@@ -198,6 +258,16 @@ bool NativeEconomyRuntime::decode_restore_chunk(const std::vector<uint8_t> &byte
                (schema == 33 && section == SAVE_SECTION_END_V33)) {
         if (records != 0 || payload_bytes != 0) {
             error = "save_end_chunk_invalid";
+            return false;
+        }
+        if (_restore.restored_flow_cells != _cell_count.get()) {
+            error = "save_local_flow_missing";
+            return false;
+        }
+        if (!_restore.trade_plan_seen || _restore.trade_plan_wire.size() != _restore.trade_plan_size ||
+            economy_save_hash_bytes(_restore.trade_plan_wire.data(), _restore.trade_plan_wire.size()) !=
+                _restore.trade_plan_checksum) {
+            error = "save_trade_plan_incomplete";
             return false;
         }
         if (!_restore.ceilings_seen || _restore.restored_ceilings != _restore.expected_ceilings) {

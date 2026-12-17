@@ -1,12 +1,12 @@
 extends VBoxContainer
 
 ## Only the pinned country's recent settlements. Paging never submits commands.
-var _title := Label.new()
-var _people := Label.new()
-var _terms := Label.new()
-var _aim := Label.new()
-var _older := Button.new()
-var _newer := Button.new()
+var _title := UIControlParts.label()
+var _people := UIControlParts.label()
+var _terms := UIControlParts.label()
+var _aim := UIControlParts.label()
+var _older := UIControlParts.button()
+var _newer := UIControlParts.button()
 var _country := 0
 var _rows: Array = []
 var _index := 0
@@ -16,7 +16,7 @@ var _vm
 func _ready() -> void:
 	visible = false
 	add_theme_constant_override("separation", 4)
-	var header := HBoxContainer.new()
+	var header := UIControlParts.h_box_container()
 	header.add_theme_constant_override("separation", 8)
 	add_child(header)
 	_title.theme_type_variation = &"PKDossierKicker"

@@ -11,20 +11,20 @@ var _pending: Dictionary = {}
 var _editing := false
 var _claims := PackedInt32Array()
 var _page := 0
-var _title := Label.new()
+var _title := UIControlParts.label()
 var _progress_bar := AimProgressBar.new()
-var _change := Button.new()
-var _jump := Button.new()
+var _change := UIControlParts.button()
+var _jump := UIControlParts.button()
 var _selected_line := 0
-var _editor := HFlowContainer.new()
-var _kind := OptionButton.new()
-var _amount := SpinBox.new()
-var _place := OptionButton.new()
-var _prev := Button.new()
-var _next := Button.new()
-var _confirm := Button.new()
-var _cancel := Button.new()
-var _note := Label.new()
+var _editor := UIControlParts.h_flow_container()
+var _kind := UIControlParts.option_button()
+var _amount := UIControlParts.spin_box()
+var _place := UIControlParts.option_button()
+var _prev := UIControlParts.button()
+var _next := UIControlParts.button()
+var _confirm := UIControlParts.button()
+var _cancel := UIControlParts.button()
+var _note := UIControlParts.label()
 
 
 class AimProgressBar extends DossierChart:
@@ -67,10 +67,10 @@ class AimProgressBar extends DossierChart:
 func _ready() -> void:
 	visible = false
 	content_margin = Vector4(14, 10, 14, 10)
-	var body := VBoxContainer.new()
+	var body := UIControlParts.v_box_container()
 	body.add_theme_constant_override("separation", 6)
 	add_child(body)
-	var heading := HFlowContainer.new()
+	var heading := UIControlParts.h_flow_container()
 	heading.add_theme_constant_override("h_separation", 10)
 	body.add_child(heading)
 	heading.add_child(MilitaryPaperStyle.sticker("military.war.score", 24))

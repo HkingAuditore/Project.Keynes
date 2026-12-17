@@ -119,6 +119,7 @@ void NativeEconomyRuntime::publish_country_development_facts() {
     constexpr int32_t METRIC_OUTPUT_SHARE_Q16 = 16;
     constexpr int32_t METRIC_MARITIME_TRADE_VALUE = 17;
     constexpr int32_t METRIC_MARITIME_TRADE_SHARE_Q16 = 18;
+    constexpr int32_t METRIC_NATIONAL_OUTPUT = 19;
     constexpr int64_t MIN_SHARE_EMPLOYMENT = 20;
 
     struct MetricValue {
@@ -576,7 +577,8 @@ void NativeEconomyRuntime::publish_country_development_facts() {
                        metric_type == METRIC_EMPLOYMENT_SHARE_Q16) {
                 metric_at(country, metric).value = saturating_add(
                     metric_at(country, metric).value, group_employment, _saturation_count);
-            } else if (metric_type == METRIC_INDUSTRY_OUTPUT) {
+            } else if (metric_type == METRIC_INDUSTRY_OUTPUT ||
+                       (metric_type == METRIC_NATIONAL_OUTPUT && national_market())) {
                 metric_at(country, metric).value = saturating_add(
                     metric_at(country, metric).value, daily_output, _saturation_count);
             } else if (metric_type == METRIC_OUTPUT_SHARE_Q16) {

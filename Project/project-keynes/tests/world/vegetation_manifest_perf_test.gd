@@ -38,8 +38,8 @@ func _run() -> void:
 	_expect("default manifest excludes seagrass rendering profile", not has_seagrass)
 	_expect("17 enabled profiles map to the four land render families",
 		int(family_counts.get(1, 0)) == 4
-		and int(family_counts.get(2, 0)) == 4
-		and int(family_counts.get(3, 0)) == 6
+		and int(family_counts.get(2, 0)) == 3
+		and int(family_counts.get(3, 0)) == 7  # Includes the roof-overlapping shrub profile.
 		and int(family_counts.get(4, 0)) == 3
 		and int(family_counts.get(5, 0)) == 0)
 

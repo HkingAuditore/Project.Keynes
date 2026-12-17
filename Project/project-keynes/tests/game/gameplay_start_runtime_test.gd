@@ -16,6 +16,9 @@ func _run() -> void:
 	profile.native_daily_sim_mode = ClimateProfile.NATIVE_MODE_ACTIVE
 	profile.native_environment_runtime_enabled = false
 	var config := NewGameConfig.new()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("difficulty="):
+			config.base.difficulty = int(arg.get_slice("=", 1))
 	config.country.name = "Runtime Test Nation"
 	config.country.foreign_count = 5
 	config.base.map_width = 60
@@ -236,6 +239,10 @@ func _run() -> void:
 	var economy = generator.get_economy_facade()
 	_expect("economy facade is configured", economy != null and economy.is_configured())
 	if economy != null and cell_idx >= 0:
+		var decisions: Dictionary = economy.family_founding_offers(0, 16)
+		var offers: Array = decisions.get("offers", [])
+		_expect("one pending player starter decision", offers.size() == 1 and offers[0].cell == cell_idx
+			and offers[0].kind == "STARTER" and offers[0].candidates.size() == 3)
 		for start_value in country_starts:
 			var country_start: Dictionary = start_value
 			var settlement_cell := int(country_start.get("cell", -1))
@@ -318,7 +325,14 @@ func _run() -> void:
 				settlement_cell, 0, 64)
 			var family_handles: PackedInt64Array = families.get(
 				"family_handles", PackedInt64Array())
-			_expect("starter capital has exactly one founder family",
+			_expect("capital matches world rules and belongs to a district", market.get("world_difficulty", -1) == config.base.difficulty
+				and market.get("market_scope", -1) == WorldDifficulty.preset(config.base.difficulty).market_scope
+				and market.get("district_id", -1) > 0)
+			if settlement_cell == cell_idx:
+				_expect("player starter awaits confirmation and holds one place", families.get("ok", false)
+					and family_handles.is_empty() and market.family_reserved == 1 and market.family_remaining == 3)
+				continue
+			_expect("AI capital has exactly one founder family",
 				bool(families.get("ok", false)) and family_handles.size() == 1)
 			if family_handles.size() == 1:
 				var family_handle := int(family_handles[0])
@@ -351,9 +365,9 @@ func _run() -> void:
 						and int(person.get("building_handle", 0)) != 0)
 	_expect("all settlements contribute population",
 		int(start.get("total_population", 0)) == country_starts.size() * 40)
-	_expect("all capitals receive one founder family and notable person",
-		int(start.get("founder_family_count", 0)) == country_starts.size()
-		and int(start.get("founder_person_count", 0)) == country_starts.size())
+	_expect("every AI capital has a founder and notable person, player choice is pending",
+		int(start.get("founder_family_count", 0)) == country_starts.size() - 1
+		and int(start.get("founder_person_count", 0)) == country_starts.size() - 1)
 	_expect("production bootstrap source is used",
 		String(start.get("settlement_source", "")) == "starter_settlement_bootstrap_v10")
 	# This fixture owns an unattached Node; dropping a local does not free it.

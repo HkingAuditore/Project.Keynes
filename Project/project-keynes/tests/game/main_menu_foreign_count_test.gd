@@ -18,6 +18,17 @@ func _run() -> void:
 	current_scene.call("_show_new_game")
 	for _frame in range(3):
 		await process_frame
+	var options: OptionButton = current_scene.get("_difficulty_option")
+	_expect("new game defaults to normal and offers five levels", options != null and options.item_count == 5
+		and options.selected == WorldDifficulty.NORMAL)
+	if options != null:
+		for level in range(WorldDifficulty.COUNT):
+			options.select(level)
+			options.item_selected.emit(level)
+			var hint: Label = current_scene.get("_difficulty_hint")
+			_expect("menu option %d delivers the matching world rules" % level,
+				current_scene.call("_selected_difficulty") == level and options.get_item_text(level) == WorldDifficulty.label_of(level)
+				and hint.text == WorldDifficulty.hint_of(level) and hint.text.contains("市场"))
 	var box = current_scene.get("_foreign_count_box")
 	_expect("foreign count control exists", box is SpinBox)
 	if box is SpinBox:

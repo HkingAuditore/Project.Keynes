@@ -4,6 +4,16 @@
 本页的路径由 `tools/ci/check_module_map.py` 检查是否存在，文件改名或搬迁时同步改这里。
 规则见 [module-boundaries.md](module-boundaries.md)，改法见 [development-guide.md](development-guide.md)。
 
+难度预设见 `Project/project-keynes/scripts/game/world_difficulty.gd`。Country 经已提交视图提供主权与行政区，Economy 在 `gdext/src/economy_runtime_market_topology.cpp` 构建两套索引，在 `gdext/src/economy_runtime_districts.cpp` 管理家族预占与规划影响。回归见 `Project/project-keynes/tests/family/family_cap_and_full_migration_test.gd` 和 `Project/project-keynes/tests/economy/national_market_stress_test.gd`。存档与 UI 约束见 [专项开发约束](feature-guides.md)。
+
+市场和家族共用的存读档测试辅助见 `Project/project-keynes/tests/economy/market_checkpoint.gd`。地块成本见 `gdext/src/economy_runtime_living_cost.cpp`，地方流量由 `gdext/src/economy_runtime_publish_commit.cpp` 提交，贸易续跑见 `gdext/src/economy_runtime_trade_checkpoint.cpp`。正式菜单、开拓和设区旅程见 `Project/project-keynes/tests/game/clan_guide_journey_test.gd`。
+
+经济日结审核在 `gdext/src/economy_runtime_publish.cpp` 固定核算时点，`gdext/src/economy_runtime_diagnostics_report.cpp` 发布明细，`Project/project-keynes/tests/game/starter_settlement_soak_test.gd` 验证逐日守恒和日结后出库。
+
+跨格道路由 `gdext/src/road_network_cache.cpp` 维护地形图，`gdext/src/road_network_cache_rebuild.inc` 规划和烘焙。
+经济快照经 `Project/project-keynes/scripts/rendering/building_visual_intel_cache.gd` 交给 `Project/project-keynes/scripts/rendering/road_network_layer.gd`。
+回归见 `Project/project-keynes/tests/building/road_network_visual_test.gd` 和 `Project/project-keynes/tests/economy/economy_shared_market_test.gd`。
+
 ## 按任务找入口
 
 | 要做的事 | 先读 | 必跑 |
@@ -283,3 +293,7 @@ AI 无玩家命令对照：`tests/game/starter_settlement_soak_test.gd::_auto_ch
 年度统计由 `gdext/src/annual_development_ledger.cpp` 汇总，经 `world_ext_annual.cpp` 发布 PKAR 报告。`scripts/annual/annual_report_analysis.gd` 分析已发布的本年和上年数据，`annual_report_draft.gd` 组织底稿，`annual_report_flow.gd` 处理开卷、回看与确认，`annual_chronicle_scribe.gd` 负责受限润色和缓存。正文与附录入口为 `scripts/ui/annual_report_view_model.gd`，阅读器为 `scripts/ui/components/annual_report_workspace.gd`。回归见 `tests/ui/annual_report_test.gd`、`annual_report_ui_test.gd`、`annual_reader_lifetime_test.gd`、`annual_report_runtime_test.tscn` 和 `annual_report_touch_qa.gd`。
 
 自动横竖屏（Portrait / Landscape）前端协作者：缩放与方向设置归 `Project/project-keynes/scripts/game/game_settings_service.gd`、`Project/project-keynes/scripts/ui/mobile_ui_scaling.gd`、`Project/project-keynes/scripts/ui/viewport_profile.gd` 与 `Project/project-keynes/scripts/ui/touch_ui.gd`；相机双向铺满地板与焦点保持归 `Project/project-keynes/scripts/rendering/map_camera_orientation.gd`；竖屏 HUD、双行顶栏、折叠图层入口与三档底部抽屉归 `Project/project-keynes/scripts/ui/game_hud_portrait_layout.gd`、`Project/project-keynes/scripts/ui/components/player_top_bar_portrait.gd`、`Project/project-keynes/scripts/ui/components/map_overlay_portrait_dock.gd`、`Project/project-keynes/scripts/ui/components/colonization_portrait_layout.gd`、`Project/project-keynes/scripts/ui/components/mobile/portrait_bottom_sheet.gd`、`Project/project-keynes/scripts/ui/components/mobile/portrait_sheet_handle.gd` 与 `Project/project-keynes/scenes/ui/mobile/portrait_sheet_handle.tscn`；窄屏双行账簿卡片归 `Project/project-keynes/scripts/ui/components/dossier/dossier_ledger_portrait.gd`。验证入口见 `Project/project-keynes/tests/ui/viewport_profile_and_stack_test.gd`、`Project/project-keynes/tests/ui/map_camera_pan_bounds_test.gd`、`Project/project-keynes/tests/ui/player_top_bar_fit_test.gd`、`Project/project-keynes/tests/ui/dossier_ledger_portrait_test.gd` 与 `Project/project-keynes/tests/ui/multires_matrix_qa.gd`。
+
+### 家族基础效果
+
+`Project/project-keynes/data/economy/family_official_buffs.json` 和 `Project/project-keynes/data/modifiers/default_modifier_catalog.tres` 定义抽取内容和修正项。绑定校验在 `Project/project-keynes/scripts/family/family_effect_catalog.gd`。经济模块在 `gdext/src/economy_runtime_configuration.cpp` 解析 stat，`gdext/src/economy_runtime_building_commit_modifiers.cpp` 冻结本地数值并计算满意度偏移，生产与消费用量走 `gdext/src/economy_runtime_production_queries.cpp`，发货走 `gdext/src/economy_runtime_trade_planning.cpp`。验证入口为 `Project/project-keynes/tests/family/family_simple_settlement_test.gd` 和 `Project/project-keynes/tests/family/family_effect_output_runtime_test.gd`。

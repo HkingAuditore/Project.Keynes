@@ -511,13 +511,22 @@ func _district_badge_text(idx: int, owned: bool) -> String:
 	if not bool(info.get("ok", false)):
 		return ""
 	if not bool(info.get("is_covered", false)):
-		return "独立散地"
+		return "未划区 · 不可新立族"
 	var did := int(info.get("district_id", 0))
 	var custom := String(info.get("name_override", "")).strip_edges()
 	var is_cap := bool(info.get("is_capital_district", false))
 	var is_ctr := bool(info.get("is_center", false))
 	var base_nm := custom if not custom.is_empty() else ("首都直辖区" if is_cap else ("第 %d 行政区" % did))
-	return ("%s·治所" % base_nm) if is_ctr else base_nm
+	var text := ("%s·治所" % base_nm) if is_ctr else base_nm
+	if _generator.has_method("get_economy_facade"):
+		var economy = _generator.get_economy_facade()
+		if economy != null and economy.has_method("market_cell_snapshot"):
+			var view: Dictionary = economy.market_cell_snapshot(idx)
+			if view.has("family_count") and int(view.get("district_id", 0)) == did:
+				text += " · 家族 %d/%d" % [view.family_count, view.family_limit]
+				if view.get("family_founding_reason", "") == "district_full":
+					text += " 已满"
+	return text
 
 
 func _int_at(array, idx: int, fallback: int) -> int:

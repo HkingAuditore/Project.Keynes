@@ -225,8 +225,24 @@ func _expect(label: String, ok: bool) -> void:
 		failures += 1
 	print("[%s] %s" % ["PASS" if ok else "FAIL", label])
 
+# The dummy renderer does not retain MultiMesh transform buffers for readback.
+# Observe the actual upload payload in every run and compare it to GPU-backed
+# readback too whenever a rendering device is present.
+class UploadProbe extends ResourceGroundCover:
+	var submitted := PackedFloat32Array()
+
+	func _upload_instances(transforms: PackedFloat32Array) -> void:
+		submitted = transforms
+		super._upload_instances(transforms)
+
+	func uploaded_transform(i: int) -> Transform2D:
+		var at := i * 8
+		return Transform2D(Vector2(submitted[at], submitted[at + 4]),
+			Vector2(submitted[at + 1], submitted[at + 5]), Vector2(submitted[at + 3], submitted[at + 7]))
+
+
 func _test_shared_neighbors() -> void:
-	var cover := ResourceGroundCover.new()
+	var cover := UploadProbe.new()
 	root.add_child(cover)
 	var neighbors := PackedInt32Array([1, -1, -1, -1, -1, -1, 0, 2, -1, -1, -1, -1, 1, -1, -1, -1, -1, -1])
 	cover.configure(Catalog.entries(), 10.0, Vector2i(3, 1), Rect2(0, 0, 80, 40), 80.0,
@@ -241,7 +257,10 @@ func _test_shared_neighbors() -> void:
 	cover.flush(true)
 	var positions := []
 	for i in mesh.instance_count:
-		positions.append(roundi(mesh.get_instance_transform_2d(i).origin.x / (10.0 * sqrt(3.0))))
+		var uploaded := cover.uploaded_transform(i)
+		positions.append(roundi(uploaded.origin.x / (10.0 * sqrt(3.0))))
+		if DisplayServer.get_name() != "headless":
+			_expect("rendered transform matches submitted position", mesh.get_instance_transform_2d(i).is_equal_approx(uploaded))
 	positions.sort()
 	_expect("shared neighbor survives removal with exact remaining positions", positions == [1, 2])
 	cover.write_cell(2, Color(0, 0, 0, 0))
@@ -265,8 +284,12 @@ func _test_shared_neighbors() -> void:
 		exact = exact and mesh.instance_count == before
 		cover.flush(true)
 		var actual := []
+		if mesh.instance_count > 0:
+			exact = exact and cover.submitted.size() == mesh.instance_count * 8
 		for i in mesh.instance_count:
-			var pose := mesh.get_instance_transform_2d(i)
+			var pose := cover.uploaded_transform(i)
+			if DisplayServer.get_name() != "headless":
+				exact = exact and mesh.get_instance_transform_2d(i).is_equal_approx(pose)
 			var cell := roundi(pose.origin.x / (10.0 * sqrt(3.0)))
 			actual.append(cell)
 			exact = exact and pose.is_equal_approx(Transform2D(0.0, Vector2(10.0 * sqrt(3.0) * cell, 0)))

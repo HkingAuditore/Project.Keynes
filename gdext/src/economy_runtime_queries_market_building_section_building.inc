@@ -31,6 +31,7 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
 	PackedStringArray required_technology_tags;
 	PackedByteArray technology_available;
 	PackedByteArray construction_available;
+	PackedByteArray local_resources_present;
 	technology_tag_offsets.push_back(0);
 	required_technology_tag_offsets.push_back(0);
     type_counts.resize(static_cast<int64_t>(_building_types.size()));
@@ -48,6 +49,8 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
 			cell_idx, static_cast<int32_t>(i), false) ? 1 : 0);
 		construction_available.push_back(building_constructible(
 			cell_idx, static_cast<int32_t>(i), false) ? 1 : 0);
+		local_resources_present.push_back(building_local_resources_present(
+			cell_idx, static_cast<int32_t>(i)) ? 1 : 0);
 		int32_t highest_tier = 0;
 		const int32_t family = _building_upgrade_family_indices[i];
 		if (family >= 0) {
@@ -574,6 +577,7 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
 	out["building_required_technology_tags"] = required_technology_tags;
 	out["building_technology_available"] = technology_available;
 	out["building_construction_available"] = construction_available;
+	out["building_local_resources_present"] = local_resources_present;
     out["group_type_ids"] = group_type_ids;
     out["owner_signature_ids"] = owner_signature_ids;
     out["group_counts"] = group_counts;

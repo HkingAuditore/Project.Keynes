@@ -336,7 +336,7 @@ func _rebuild_effect_rows(container: VBoxContainer, lines: PackedStringArray,
 		child.queue_free()
 	container.visible = not lines.is_empty()
 	for line in lines:
-		var lbl := Label.new()
+		var lbl := UIControlParts.label()
 		lbl.text = prefix + line
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.add_theme_color_override("font_color", font_color)

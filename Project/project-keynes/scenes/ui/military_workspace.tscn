@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/military_workspace.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_chapter_nav.gd" id="2_nav"]
@@ -9,7 +9,6 @@
 [ext_resource type="Script" path="res://scripts/ui/components/military/military_frame_panel.gd" id="7_frame"]
 [ext_resource type="PackedScene" path="res://scenes/ui/military_war_card.tscn" id="9_war"]
 [ext_resource type="PackedScene" path="res://scenes/ui/insight_list.tscn" id="10_insights"]
-[ext_resource type="PackedScene" path="res://scenes/ui/money_icon.tscn" id="12_money"]
 [ext_resource type="Script" path="res://scripts/ui/components/military/military_unit_roster.gd" id="14_roster"]
 
 [node name="MilitaryWorkspace" type="Control"]
@@ -204,154 +203,32 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="TargetCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage"]
+[node name="PolicyCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage"]
 layout_mode = 2
 script = ExtResource("7_frame")
 
-[node name="TargetBox" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard"]
+[node name="PolicyBox" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="TargetHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
+[node name="PolicyKicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard/PolicyBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="TargetKicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetHeader"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
 theme_type_variation = &"PKDossierKicker"
-text = "招募目标"
+text = "征募与换装条例"
 
-[node name="ModeHeadcount" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetHeader"]
+[node name="PolicyRow" type="HFlowContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard/PolicyBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKChapterTab"
-toggle_mode = true
-text = "按人数"
-
-[node name="ModeBudget" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetHeader"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKChapterTab"
-toggle_mode = true
-text = "按预算"
-
-[node name="TargetRow" type="HFlowContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
 layout_mode = 2
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 6
 
-[node name="TargetMinus" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(34, 34)
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKDossierChip"
-text = "−"
-tooltip_text = "降低招募目标"
-
-[node name="TargetSlider" type="HSlider" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 26)
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-max_value = 1000.0
-step = 10.0
-
-[node name="TargetPlus" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(34, 34)
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKDossierChip"
-text = "+"
-tooltip_text = "提高招募目标"
-
-[node name="TargetFillBarracks" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(56, 34)
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKDossierChip"
-text = "满编"
-tooltip_text = "设为当前兵营总兵额"
-
-[node name="Readout" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
-custom_minimum_size = Vector2(148, 0)
-layout_mode = 2
-theme_override_constants/separation = 0
-
-[node name="ValueRow" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow/Readout"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="TargetValueIcon" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow/Readout/ValueRow" instance=ExtResource("12_money")]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(18, 18)
-layout_mode = 2
-size_flags_vertical = 4
-
-[node name="TargetValue" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow/Readout/ValueRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierValue"
-text = "0 人"
-
-[node name="CostRow" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow/Readout"]
-layout_mode = 2
-theme_override_constants/separation = 3
-
-[node name="CostCaption" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow/Readout/CostRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKDossierCaption"
-text = "预计日军费"
-
-[node name="CostIcon" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow/Readout/CostRow" instance=ExtResource("12_money")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="CostValue" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow/Readout/CostRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKDossierCaption"
-
-[node name="PolicyRule" type="HSeparator" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
-layout_mode = 2
-
-[node name="PolicyToggle" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
-layout_mode = 2
-size_flags_horizontal = 0
-toggle_mode = true
-text = "▸  征募与换装条例"
-alignment = 0
-
-[node name="PolicyRow" type="HFlowContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 6
-
-[node name="QualityCaption" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="QualityCaption" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard/PolicyBox/PolicyRow"]
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKDossierCaption"
 text = "装备采购"
 
-[node name="QualityBest" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="QualityBest" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard/PolicyBox/PolicyRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
@@ -361,7 +238,7 @@ toggle_mode = true
 text = "择优"
 tooltip_text = "优先采购高品质装备"
 
-[node name="QualityCheap" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="QualityCheap" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard/PolicyBox/PolicyRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
@@ -371,11 +248,11 @@ toggle_mode = true
 text = "廉价"
 tooltip_text = "优先采购价格最低的合格装备"
 
-[node name="PolicyGap" type="Control" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="PolicyGap" type="Control" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard/PolicyBox/PolicyRow"]
 custom_minimum_size = Vector2(12, 0)
 layout_mode = 2
 
-[node name="ToggleAutoRetrain" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="ToggleAutoRetrain" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard/PolicyBox/PolicyRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
@@ -385,7 +262,7 @@ toggle_mode = true
 text = "自动换装"
 tooltip_text = "装备过时的兵员自动改训为当前配置兵种"
 
-[node name="ToggleLevy" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="ToggleLevy" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard/PolicyBox/PolicyRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
@@ -395,7 +272,7 @@ toggle_mode = true
 text = "缺员征召"
 tooltip_text = "兵营空额无人应募时强制征召"
 
-[node name="ToggleAutoDischarge" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="ToggleAutoDischarge" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/PolicyCard/PolicyBox/PolicyRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2

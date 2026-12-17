@@ -88,13 +88,13 @@ func _run() -> void:
 		native_economy, profile, 1, 20260818).get("ok", false)))
 
 	var signatures: PackedStringArray = compiled.signature_keys
-	var hunter_sig := signatures.find("hunter|default")
-	var sharecropper_sig := signatures.find("sharecropper|default")
-	var worker_sig := signatures.find("corvee_worker|default")
+	var subsistence_sig := signatures.find("subsistence_farmer|default")
+	var tenant_sig := signatures.find("tenant_farmer|default")
+	var worker_sig := signatures.find("industrial_worker|default")
 	var scholar_sig := signatures.find("scholar|default")
 	_expect("farmer and scholar signatures exist",
-		hunter_sig >= 0 and sharecropper_sig >= 0 and worker_sig >= 0 and scholar_sig >= 0)
-	if hunter_sig < 0 or sharecropper_sig < 0 or worker_sig < 0 or scholar_sig < 0:
+		subsistence_sig >= 0 and tenant_sig >= 0 and worker_sig >= 0 and scholar_sig >= 0)
+	if subsistence_sig < 0 or tenant_sig < 0 or worker_sig < 0 or scholar_sig < 0:
 		return
 
 	# Bootstrap a heavily farmer-majority country so free_exchange has negative
@@ -102,7 +102,7 @@ func _run() -> void:
 	# hard-blocked enactment.
 	_expect("population bootstraps", bool(ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
-		"signature_ids": PackedInt32Array([hunter_sig, sharecropper_sig, worker_sig, scholar_sig]),
+		"signature_ids": PackedInt32Array([subsistence_sig, tenant_sig, worker_sig, scholar_sig]),
 		"population": PackedInt64Array([180, 180, 20, 20]),
 		"funds": PackedInt64Array([0, 0, 0, 0]),
 	}, {}).get("ok", false)))

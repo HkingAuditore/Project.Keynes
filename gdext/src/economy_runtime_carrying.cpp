@@ -548,15 +548,7 @@ void NativeEconomyRuntime::append_carrying_capacity_fields(
         ? std::max<int64_t>(0, local_net + _cell_food_import_eq_previous[cell] -
             _cell_food_export_eq_previous[cell]) : 0;
     int64_t sat = 0;
-    const int32_t market = cell < market_store().cell_to_market.size()
-        ? market_store().cell_to_market[cell] : cell_idx;
-    int64_t stock_food_eq = food_stock_equivalent_for_market(market, sat);
-    if (market >= 0 && static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
-        const int32_t members =
-            _market_cell_offsets[static_cast<size_t>(market + 1)] -
-            _market_cell_offsets[static_cast<size_t>(market)];
-        if (members > 1) stock_food_eq /= members;
-    }
+    const int64_t stock_food_eq = cell < _food_buffer_by_cell.size() ? _food_buffer_by_cell[cell] : 0;
     const int64_t stock_daily = stock_food_eq /
         std::max<int32_t>(1, _carrying_stock_buffer_days);
     const int64_t local_daily = local_net / flow_days;

@@ -114,7 +114,16 @@ static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -
 		# 资源透镜：把世界里的资源/物种实景切换为统一的识别徽章，便于一眼找到产区。
 		var renderer: Node = owner._runtime_host.get_renderer() if owner._runtime_host != null else null
 		if renderer != null and renderer.has_method("set_resource_visual_lens"):
-			renderer.set_resource_visual_lens(not renderer.resource_visual_lens_enabled())
+			var manual_on := bool(renderer.resource_visual_manual_lens_enabled()) \
+				if renderer.has_method("resource_visual_manual_lens_enabled") \
+				else bool(renderer.resource_visual_lens_enabled())
+			renderer.set_resource_visual_lens(not manual_on)
+			if owner._ui_manager != null and owner._ui_manager._colonization_panel != null \
+					and owner._ui_manager._colonization_panel.has_method("sync_resource_lens_state"):
+				var next_on := bool(renderer.resource_visual_manual_lens_enabled()) \
+					if renderer.has_method("resource_visual_manual_lens_enabled") \
+					else bool(renderer.resource_visual_lens_enabled())
+				owner._ui_manager._colonization_panel.sync_resource_lens_state(next_on)
 			owner.get_viewport().set_input_as_handled()
 	elif key.keycode == KEY_B and not (key.ctrl_pressed or key.alt_pressed or key.meta_pressed):
 		if owner._ui_manager != null and owner._ui_manager.has_method("toggle_selected_cell_construction"):

@@ -399,7 +399,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
             ds.open[(size_t)next_open++] = ei;
             const ReachRow rr = ds.reach[(size_t)e.cursor];
             ++e.cursor;
-            int64_t left = ds.row_left[(size_t)rr.row];
+            int64_t left = ds.row_left[market_source(rr.row)];
             if (left <= 0) continue;
             const int64_t need = e.local_gap();
             const int64_t price = _md_row_price[(size_t)rr.row];
@@ -427,7 +427,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
             const int64_t cost = procurement_wallet(goods, price);
             cash -= cost;
             if (quota >= 0) quota -= cost;
-            ds.row_left[(size_t)rr.row] = left - goods;
+            ds.row_left[market_source(rr.row)] = left - goods;
             e.sourced += units;
             ++e.markets;
             Take take;

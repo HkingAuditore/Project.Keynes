@@ -170,6 +170,7 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
             *economy_ready = economy_api::military_command_window_open(*economy);
         EconomyMilitaryCellView view;
         economy_api::military_read_cell_view(*economy, view, catalog.economy_good_count);
+        digest.pickup_market_anchor = std::move(view.pickup_market_anchor);
         economy_api::military_read_fiscal_view(*economy, view);
         for (size_t slot = 0; slot < view.fiscal_handles.size() && slot < digest.country_handle.size(); ++slot) {
             if (view.fiscal_handles[slot] && view.fiscal_handles[slot] == digest.country_handle[slot])

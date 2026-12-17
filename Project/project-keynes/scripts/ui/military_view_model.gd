@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://scripts/ui/military_view_formatting.gd"
 class_name MilitaryViewModel
 
 const ConflictProjection = preload("res://scripts/ui/military_conflict_projection.gd")
@@ -9,7 +9,6 @@ const ForceProjection = preload("res://scripts/ui/military_force_projection.gd")
 
 const MilitaryCellNames = preload("res://scripts/ui/military_cell_names.gd")
 const MilitaryDossiers = preload("res://scripts/ui/military_dossier_projection.gd")
-const MilitaryLogisticsProjection = preload("res://scripts/ui/military_logistics_projection.gd")
 
 
 ## Read-only presentation model for MilitaryWorkspace. Every number comes from the
@@ -17,9 +16,6 @@ const MilitaryLogisticsProjection = preload("res://scripts/ui/military_logistics
 ## written back. Fields the native snapshot does not export are left out rather than
 ## shown as fabricated zeros.
 
-const MONEY_SCALE := 10000.0
-const Q16 = MilitaryLogisticsProjection.Q16
-const BP := 10000.0
 const GOODS_SCALE := 1000.0
 const Q8 := 256.0
 
@@ -792,46 +788,3 @@ func cell_owner_name(cell: int) -> String:
 	if owners.is_empty() or cell < 0 or cell >= owners.size() or int(owners[cell]) < 0:
 		return ""
 	return country_name(int(owners[cell]))
-
-
-static func _era_label(era: int) -> String:
-	var eras := ["石器", "农耕", "王国", "帝国", "探索", "启蒙", "蒸汽", "电气", "原子", "信息", "智能"]
-	return String(eras[clampi(era, 0, eras.size() - 1)])
-
-
-# ── formatting ───────────────────────────────────────────────────────────
-
-static func _as_dict(value) -> Dictionary:
-	return MilitaryLogisticsProjection._as_dict(value)
-
-
-static func _as_array(value) -> Array:
-	return value if value is Array else []
-
-
-static func money(raw) -> float:
-	return float(raw) / MONEY_SCALE
-
-
-static func _money_text(raw) -> String:
-	return UITokens.format_compact_number_cn(float(raw) / MONEY_SCALE, 2)
-
-
-static func _count(raw) -> String:
-	return UITokens.format_compact_number_cn(float(raw), 1)
-
-
-static func _ratio(raw) -> float:
-	return MilitaryLogisticsProjection._ratio(raw)
-
-
-static func _raw_q16(raw) -> float:
-	return float(raw) / Q16
-
-
-static func _percent(value: float) -> String:
-	return "%d%%" % int(round(clampf(value, 0.0, 1.0) * 100.0))
-
-
-static func _bp(raw) -> String:
-	return "%.0f%%" % (float(raw) / BP * 100.0)

@@ -29,6 +29,7 @@ var _failures := 0
 var _annual_last_presented := 0
 var _family_sequence := 0
 var _family_answered := {}
+var _family_decisions_sealed_day := -1
 var _family_invites := 0
 
 
@@ -58,6 +59,8 @@ func _run() -> void:
 	config.country.foreign_count = _configured_int("PK_STARTER_SETTLEMENT_FOREIGN_COUNT", 3)
 	config.base.map_width = _configured_int("PK_STARTER_SETTLEMENT_MAP_WIDTH", 40)
 	config.base.map_height = _configured_int("PK_STARTER_SETTLEMENT_MAP_HEIGHT", 28)
+	config.base.difficulty = _configured_int("PK_STARTER_SETTLEMENT_DIFFICULTY", WorldDifficulty.DEFAULT)
+	print("SOAK_DIFFICULTY=%d" % config.base.difficulty)
 	config.base.initial_seed = 20260727
 	config.base.num_continents = 2
 	config.base.continent_size = 0.9
@@ -146,6 +149,19 @@ func _run() -> void:
 	var all_commits_conserved := true
 	var all_values_finite := true
 	var completed_days := 0
+	var pending_opening := -1
+	var post_audit_days := 0
+	var expand := "--expand" in OS.get_cmdline_user_args()
+	var colony := -1
+	var first_landing := -1
+	var next_order_day := 7
+	var orders := 0
+	var ai_audit: bool = "--audit-ai" in OS.get_cmdline_user_args() and config.country.foreign_count > 0
+	var prior_thought := 0
+	var peak_families := 0
+	var peak_branches := 0
+	var peak_effects := 0
+	var peak_offers := 0
 	for day in range(1, soak_days + 1):
 		var report := await _run_day(host, economy, clock, day)
 		var committed := bool(report.get("done", false)) \
@@ -154,6 +170,22 @@ func _run() -> void:
 		var conserved := int(report.get("population_error", 1)) == 0 \
 			and int(report.get("money_error", 1)) == 0 \
 			and int(report.get("goods_error", 1)) == 0
+		# A post-VERIFY withdrawal is part of the next opening. Research can
+		# change national treasury goods independently between those boundaries.
+		if committed:
+			var audit: Dictionary = economy.world_ext().get_economy_committed_audit_report()
+			if (audit.get("day", -1) != day or audit.get("goods_error", 1) != report.get("goods_error", 1)
+					or audit.get("population_error", 1) != report.get("population_error", 1)
+					or audit.get("money_error", 1) != report.get("money_error", 1)):
+				_expect("detailed and committed ledgers agree on day %d" % day, false)
+			if pending_opening >= 0:
+				_expect("post-audit stock counted once at day %d opening" % day,
+					report.opening_goods_stock - report.opening_country_goods == pending_opening)
+				pending_opening = -1
+			var late_stock := int(report.get("post_audit_stock_delta", 0))
+			if late_stock != 0:
+				post_audit_days += 1
+				pending_opening = report.closing_goods_stock - report.closing_country_goods + late_stock
 		var finite := _variant_is_finite(report)
 		all_commits_conserved = all_commits_conserved and committed and conserved
 		all_values_finite = all_values_finite and finite
@@ -183,6 +215,53 @@ func _run() -> void:
 			_expect("starter family has exactly one notable founder",
 				people.get("ok", false) and int(people.get("read_view_day", -1)) == day
 				and int(people.get("total", -1)) == 1)
+		orders += int(report.get("trade_orders_dispatched", 0))
+		if expand and day == next_order_day:
+			colony = await _send_opening_party(economy, map, start_cell, day)
+			_expect("eligible family expedition is admitted", colony >= 0)
+		if colony >= 0 and first_landing < 0 and day > next_order_day:
+			var branch := await _published_soak_read(economy.family_cell_snapshot.bind(colony, 0, 64), day)
+			if branch.get("total", 0) > 0:
+				first_landing = day
+				var capital_view := await _published_soak_read(economy.market_cell_snapshot.bind(start_cell), day)
+				var colony_view := await _published_soak_read(economy.market_cell_snapshot.bind(colony), day)
+				var home_branch := await _published_soak_read(economy.family_cell_snapshot.bind(start_cell, 0, 64), day)
+				var in_capital_district: bool = colony_view.district_id > 0 and colony_view.district_id == capital_view.district_id
+				var common: bool = config.base.difficulty != WorldDifficulty.HELL or in_capital_district
+				_expect("arrival preserves the family and applies the difficulty market",
+					branch.total == 1 and home_branch.family_handles.has(branch.family_handles[0])
+					and (capital_view.market_id == colony_view.market_id) == common)
+				if in_capital_district:
+					_expect("second branch does not take a second slot", colony_view.family_count == 1
+						and colony_view.family_remaining == 3 and capital_view.family_count == 1)
+				elif colony_view.district_id <= 0:
+					_expect("unassigned branch cannot found a new family", colony_view.family_founding_reason == "no_district"
+						and colony_view.family_remaining == 0)
+				print("SOAK_LANDING day=%d capital=%d target=%d district=%d common=%s" % [day, start_cell, colony, colony_view.district_id, common])
+		if ai_audit:
+			peak_families = maxi(peak_families, report.get("family_count", 0))
+			peak_branches = maxi(peak_branches, report.get("family_branch_count", 0))
+			peak_effects = maxi(peak_effects, report.get("family_effect_binding_count", 0))
+			peak_offers = maxi(peak_offers, report.get("family_offers_pending", 0))
+			if completed_days % 365 == 0 or day == soak_days:
+				var ai = generator.get_country_ai_facade()
+				var summary: Dictionary = ai.report() if ai != null else {}
+				var populations := []
+				var seen := {}
+				for entry in start.country_starts:
+					var cell := int(entry.cell)
+					var local := await _published_soak_read(economy.market_cell_snapshot.bind(cell), day)
+					var people := await _published_soak_read(economy.population_cell_snapshot.bind(cell), day)
+					populations.append(people.get("population", -1))
+					_expect("distinct markets and valid difficulty at capital %d" % cell,
+						local.get("world_difficulty") == config.base.difficulty and local.get("market_scope") == WorldDifficulty.preset(config.base.difficulty).market_scope
+						and not seen.has(local.get("market_id")) and int(people.get("population", 0)) > 0)
+					seen[local.get("market_id")] = true
+				print("SOAK_AI ", summary, " pop=", populations, " peaks=", [peak_families, peak_branches, peak_effects, peak_offers])
+				_expect("foreign governments remain active", summary.get("ok", false) and summary.get("mode") == "ACTIVE"
+					and summary.get("controlled") == config.country.foreign_count and summary.get("countries_thought", 0) > prior_thought
+					and summary.get("excluded") == 1 and summary.get("committed_day") == day)
+				prior_thought = int(summary.get("countries_thought", 0))
 		if completed_days % 365 == 0:
 			var year_population: Dictionary = await _await_population_snapshot(
 				economy, start_cell, "year-%d" % completed_days)
@@ -202,6 +281,9 @@ func _run() -> void:
 			_expect("%d-day checkpoint starter population stays above the survival floor" % completed_days,
 				not population_snapshot.is_empty()
 				and int(population_snapshot.get("population", 0)) >= 20)
+	if expand:
+		_expect("opening expedition reached a new settlement", first_landing > next_order_day)
+		print("SOAK_ORDERS=%d" % orders)
 	_expect("every completed starter settlement day conserves all ledgers",
 		completed_days == soak_days and all_commits_conserved)
 	_expect("every completed starter settlement day contains only finite values",
@@ -209,8 +291,38 @@ func _run() -> void:
 	_expect("starter session closes and releases its executor", bool((await host.close_world()).get("ok", false)))
 	host.free()
 	clock.free()
+	print("SOAK_POST_AUDIT_DAYS=%d" % post_audit_days)
 	print("SOAK_FAMILY_TOTAL=%d" % _family_invites)
 	_finish()
+
+
+func _send_opening_party(economy, map: MapData, home: int, day: int) -> int:
+	var founding := await _published_soak_read(economy.family_cell_snapshot.bind(home, 0, 64), day)
+	var families: PackedInt64Array = founding.get("family_handles", PackedInt64Array())
+	if families.is_empty(): return -1
+	var origin: Dictionary = economy.world_ext().get_country_cell_summary(home)
+	var country := int(origin.get("country_handle", 0))
+	if country == 0:
+		print("SOAK_NO_ORIGIN ", origin)
+		return -1
+	for direction in 6:
+		var cell := map.neighbor_index(home, direction)
+		if cell < 0 or map.is_water_arr[cell] != 0: continue
+		var page: Dictionary
+		for frame in MAX_SLICES_PER_DAY:
+			page = economy.family_colonization_quotes(country, cell, families[0], home, 0, 8)
+			if not page.get("pending", false) and not page.get("busy", false): break
+			await process_frame
+		var tokens: PackedInt64Array = page.get("quote_tokens", PackedInt64Array())
+		if tokens.is_empty() or page.get("kind") != "colonize" or page.maximum_populations[0] < 1:
+			print("SOAK_NO_QUOTE ", cell, " ", page.get("code"), " ", page.get("reason"), " ", page.get("kind"))
+			continue
+		if page.family_handles[0] != families[0]: return -1
+		var result: Dictionary = economy.start_family_colonization(country, families[0], home, cell,
+			1, tokens[0], day + 1, 4123)
+		print("SOAK_DISPATCH ", cell, " ", result)
+		return cell if result.get("ok", false) else -1
+	return -1
 
 
 func _configured_soak_days() -> int:
@@ -260,11 +372,13 @@ func _await_population_snapshot(economy, cell: int, label: String) -> Dictionary
 ## Seal decisions from the previous published day before admitting the next date.
 ## Polling in-flight slices made the same seed submit its first choice on day 1 or 2.
 func _answer_family_offers(economy, day: int) -> void:
-	if day <= 1: return
+	if day <= 1 or _family_decisions_sealed_day == day: return
 	var ext = economy.world_ext()
 	if ext == null or not ext.has_method("get_family_founding_offers"):
 		return
 	var listing := await _published_soak_read(ext.get_family_founding_offers.bind(0, 16), day - 1)
+	if listing.is_empty(): return
+	_family_decisions_sealed_day = day
 	if not _auto_choose_family_offer():
 		return
 	for row in listing.get("offers", []):

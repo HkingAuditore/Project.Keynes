@@ -10,15 +10,37 @@ func _init() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	const Contract = preload("res://scripts/game/save_archive_contract.gd")
+	for level in range(WorldDifficulty.COUNT):
+		var config := {"base": {"difficulty": level}}
+		var scope := int(level == WorldDifficulty.HELL)
+		_expect("matching rules", Contract.world_rules_match(config, {"difficulty": level, "market_scope": scope}))
+		_expect("reject mixed market", not Contract.world_rules_match(config, {"difficulty": level, "market_scope": 1 - scope}))
+		_expect("reject different difficulty", not Contract.world_rules_match(config, {"difficulty": (level + 1) % 5, "market_scope": scope}))
+	_expect("reject missing rules", not Contract.world_rules_match({}, {}))
+	_expect("reject unknown difficulty", not Contract.world_rules_match({"base": {"difficulty": 5}}, {"difficulty": 5, "market_scope": 0}))
 	_cleanup()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TEST_DIR))
 	var bytes := PackedByteArray([1, 2, 3])
 	var compressed := bytes.compress(FileAccess.COMPRESSION_ZSTD)
-	var header := {"magic": "PKSV", "format_version": 2, "sections": [{
+	var header := {"magic": "PKSV", "format_version": Reader.FORMAT_VERSION, "sections": [{
 		"id": "preview", "offset": 0, "length": compressed.size(),
 		"uncompressed_length": bytes.size(), "sha256": Reader.sha256(bytes)}]}
 	_write(header, compressed)
 	_expect("valid file can load", bool(Reader.read_container(_path(), true).ok))
+	for invalid in [{"difficulty": {}}, {"difficulty": null, "market_scope": 0},
+			{"difficulty": -1, "market_scope": 0}, {"difficulty": 5, "market_scope": 0},
+			{"difficulty": 1.5, "market_scope": 0}, {"difficulty": 1, "market_scope": 1},
+			{"difficulty": 4, "market_scope": 0}, {"market_scope": 1},
+			{"difficulty": 4, "market_scope": "1"}, {"difficulty": 1, "market_scope": false}]:
+		var mixed := header.duplicate(true)
+		mixed.merge(invalid, true)
+		_reject("invalid world rule header %s" % invalid, mixed, compressed)
+	for level in range(WorldDifficulty.COUNT):
+		var valid := header.duplicate(true)
+		valid.merge({"difficulty": level, "market_scope": WorldDifficulty.preset(level).market_scope})
+		_write(valid, compressed)
+		_expect("valid JSON rules load for difficulty %d" % level, Reader.read_container(_path(), true).ok)
 	var bad := header.duplicate(true)
 	bad.sections[0].uncompressed_length = Reader.MAX_SECTION_BYTES + 1
 	_reject("oversized decompression", bad, compressed)
@@ -67,10 +89,11 @@ func _run() -> void:
 	_reject("excessive combined decoded size", bad, compressed)
 	var file := FileAccess.open(_path(), FileAccess.WRITE)
 	file.store_buffer("PKSV".to_ascii_buffer())
-	file.store_32(2)
+	file.store_32(Reader.FORMAT_VERSION)
 	file.store_32(Reader.MAX_HEADER_BYTES + 1)
 	file.close()
 	_expect("oversized header rejected before allocation", Reader.read_container(_path()).get("code") == "save_header_invalid")
+	_test_legacy_autosave()
 	_benchmark_listing()
 	_cleanup()
 	print("save container validation: %d checks, %d failures" % [checks, failures])
@@ -81,6 +104,31 @@ func _reject(label: String, header: Dictionary, payload: PackedByteArray) -> voi
 	_expect(label + " (metadata)", not bool(Reader.read_container(_path()).ok))
 	_expect(label + " (full load)", not bool(Reader.read_container(_path(), true).ok))
 	_expect(label + " (preview)", not bool(Reader.read_container(_path(), false, false, "preview").ok))
+
+func _test_legacy_autosave() -> void:
+	var repository = Repository.new(TEST_DIR)
+	for suffix in ["", ".bak"]:
+		var path := TEST_DIR.path_join("autosave.pksv" + suffix)
+		var old := FileAccess.open(path, FileAccess.WRITE)
+		old.store_buffer("PKSV".to_ascii_buffer())
+		old.store_32(Reader.FORMAT_VERSION - 1)
+		old.store_32(2)
+		old.store_buffer("{}".to_ascii_buffer())
+		old.close()
+		var original := FileAccess.get_file_as_bytes(path)
+		var listing: Array = repository.list_slots().filter(func(row): return row.slot_id == "autosave")
+		_expect("legacy slot is visibly incompatible", listing.size() == 1 and listing[0].incompatible
+			and not listing[0].loadable and Reader.LEGACY_FORMAT_REASON in listing[0].reason
+			and listing[0].format_version == Reader.FORMAT_VERSION - 1)
+		var denied: Dictionary = repository.write_slot("autosave", {}, {"payload": PackedByteArray([1])})
+		_expect("legacy autosave and backup are protected", denied.code == "autosave_version_incompatible"
+			and FileAccess.get_file_as_bytes(path) == original)
+		_expect("legacy container refused before payload decoding",
+			Reader.read_container(path, true).code == "save_format_version_incompatible"
+			and repository.load_slot("autosave").code == "save_format_version_incompatible"
+			and repository.load_preview("autosave").code == "save_format_version_incompatible")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 
 func _benchmark_listing() -> void:
 	var repository = Repository.new(TEST_DIR)
@@ -102,7 +150,7 @@ func _write(header: Dictionary, payload: PackedByteArray) -> void:
 	var file := FileAccess.open(_path(), FileAccess.WRITE)
 	var encoded := JSON.stringify(header).to_utf8_buffer()
 	file.store_buffer("PKSV".to_ascii_buffer())
-	file.store_32(2)
+	file.store_32(Reader.FORMAT_VERSION)
 	file.store_32(encoded.size())
 	file.store_buffer(encoded)
 	file.store_buffer(payload)

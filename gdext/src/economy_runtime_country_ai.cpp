@@ -342,6 +342,32 @@ void NativeEconomyRuntime::publish_country_ai_digest() {
             }
         }
     }
+    auto &facts = digest->district_facts;
+    facts.assign(cell_people.size(), 0);
+    std::unordered_map<int32_t, std::unordered_set<uint64_t>> residents;
+    for (const auto &edge : family_memberships()) {
+        int32_t slot = -1, family = -1;
+        if (edge.people <= 0 || !population_store().valid_handle(edge.cohort_handle, slot) ||
+            !families_store().valid_handle(edge.family_handle, family)) continue;
+        const int32_t cell = population_store().page_cell[slot / COHORT_PAGE_SIZE];
+        if (district_index(cell) < 0) residents[cell].insert(edge.family_handle);
+    }
+    for (size_t c = 0; c < cell_people.size(); ++c) {
+        if (cell_people[c] <= 0 || district_index(static_cast<int32_t>(c)) >= 0) continue;
+        if (!national_market()) facts[c] |= CountryAiEconomyDigest::REGIONAL;
+        if (residents[static_cast<int32_t>(c)].size() < static_cast<size_t>(_family_max_per_district.get()))
+            facts[c] |= CountryAiEconomyDigest::FAMILY_ROOM;
+        const size_t reached = c < _family_milestones_reached.size() ? _family_milestones_reached[c] : 0;
+        if (reached < _family_milestone_populations.size() && cell_people[c] >= _family_milestone_populations[reached])
+            facts[c] |= CountryAiEconomyDigest::MILESTONE;
+        if (c + 1 >= _building_cell_offsets.size()) continue;
+        for (int32_t g = _building_cell_offsets[c]; g < _building_cell_offsets[c+1]; ++g) {
+            const auto group = building_view(static_cast<size_t>(g));
+            if (group.count <= 0 || static_cast<size_t>(group.type_id) >= _building_types.size()) continue;
+            const int32_t sector = _building_types[group.type_id].economic_sector;
+            if (sector >= 0 && sector < 5) facts[c] |= static_cast<uint8_t>(1u << sector);
+        }
+    }
     digest->cell_population = std::move(cell_people);
 #include "economy_runtime_country_ai_construction.inc"
     std::lock_guard<std::mutex> lock(_country_ai->mutex);

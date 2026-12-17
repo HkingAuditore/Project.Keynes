@@ -37,7 +37,16 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("military fixture settles day %d" % day, false)
 			break
 		await scenario.collect_day(day, MAX_SLICES_PER_DAY)
-		if day == int(no_garrison.get("effective_day", -1)):
+		if day == 1:
+			var locked: Dictionary = results.get(no_garrison.sequence, {})
+			_expect("training requires the unit unlock before garrison validation",
+				locked.get("code") == "technology_locked" and locked.get("settled_day") == day)
+		if day == 2:
+			clock.current_day = 3.0
+			no_garrison = player.request_command(&"military.train", {
+				"cell": capital, "from": "militia", "to": "militia", "count": 1})
+			_expect("unlocked training is dated for D3", no_garrison.get("effective_day") == 3)
+		if day == 3:
 			var terminal: Dictionary = results.get(no_garrison.sequence, {})
 			print("REVIEW_TRAIN_TERMINAL=", terminal)
 			_expect("available garrison zero produces a dated terminal rejection",

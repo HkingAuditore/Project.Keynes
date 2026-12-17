@@ -90,6 +90,7 @@ var prospect_inspector: CellInspectorViewModel
 var source_travel_days: Dictionary = {}
 var preview_hovering := false
 var preview_retry_scheduled := false
+var awaiting_roster := false
 var identity_pulse_tween: Tween
 var map_pick_pill: Control
 var map_pick_collapsed := false

@@ -136,6 +136,33 @@ void NativeEconomyRuntime::record_fiscal_peer_terminal(
             _fiscal_words_dirty = true;
         }
     }
+    constexpr size_t MAX_FISCAL_PEER_JOURNAL_RECORDS = 4096;
+    while (_asset_peer_journal.size() > MAX_FISCAL_PEER_JOURNAL_RECORDS) {
+        uint64_t evict_id = 0;
+        if (!_fiscal_digest_rebuild &&
+            _fiscal_record_digests.size() == _asset_peer_journal.size() &&
+            !_fiscal_record_digests.empty()) {
+            auto it = _fiscal_record_digests.begin();
+            if (it->first == request.request_id) ++it;
+            if (it != _fiscal_record_digests.end()) evict_id = it->first;
+        } else {
+            bool found = false;
+            const size_t count = _asset_peer_journal.size();
+            for (size_t i = 0; i < count; ++i) {
+                const uint64_t key = _asset_peer_journal.key_at(i);
+                if (key == request.request_id) continue;
+                if (!found || key < evict_id) {
+                    evict_id = key;
+                    found = true;
+                }
+            }
+        }
+        if (evict_id == 0) break;
+        _asset_peer_journal.erase(evict_id);
+        _fiscal_record_digests.erase(evict_id);
+        _fiscal_words_dirty = true;
+        _fiscal_hash_dirty_from_word = 0;
+    }
 }
 
 uint64_t NativeEconomyRuntime::fiscal_record_digest(const FiscalPeerJournalRecord &record) {
