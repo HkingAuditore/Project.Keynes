@@ -92,6 +92,8 @@ var _sampler_rid: RID
 var _fallback_tex_rid: RID
 var _grass_field_rid: RID
 var _grass_color_rid: RID
+var _terrain_normal_rid: RID
+var _terrain_normal_img: Image
 var _gen_ubo_rid: RID
 var _unpack_ubo_rid: RID
 var _atomic_ssbo_rid: RID
@@ -193,6 +195,7 @@ func clear_world() -> void:
 	_active_cells_unique = PackedInt32Array()
 	_refresh_active = false
 	_refresh_cursor = 0
+	_terrain_normal_img = null
 	_last_climate_stamp = -1
 	visible = false
 
@@ -225,7 +228,7 @@ func configure_world(map: MapData, world: WorldData, hex_size_value: float, wrap
 	if _shell_layer != null:
 		_shell_layer.set_field_textures(_shell_field_tex, _shell_color_tex)
 	RenderingServer.call_on_render_thread(
-		_upload_grass_field_on_render_thread.bind(built["field"], built["color"]))
+		_upload_grass_field_on_render_thread.bind(built["field"], built["color"], _terrain_normal_img))
 	_refresh_visibility()
 
 
@@ -552,6 +555,39 @@ func _build_field_lookup(map: MapData, world: WorldData) -> void:
 	_cell_hue_dry.resize(count)
 	_cell_env_ok.resize(count)
 
+	# Precompute static RG8 terrain slope normal map once per world from continuous height_buffer
+	# (aligned 1:1 with world_ext_bake.cpp: N = normalize(-dh/dx, -dh/dy, 1), height scale = 2.6 * hex_size).
+	var norm_bytes := PackedByteArray()
+	norm_bytes.resize(total * 2)
+	if has_hm:
+		var dx_world := maxf(bounds.size.x / float(hm_w), 0.1)
+		var dy_world := maxf(bounds.size.y / float(hm_h), 0.1)
+		var h_scale := 2.60 * _hex_size
+		var inv_2dx := h_scale / (2.0 * dx_world)
+		var inv_2dy := h_scale / (2.0 * dy_world)
+		for py in range(_field_h):
+			var v := (float(py) + 0.5) / float(_field_h)
+			var hy := clampi(int(floor(v * float(hm_h))), 0, maxi(hm_h - 1, 0))
+			var hy_u := maxi(hy - 1, 0)
+			var hy_d := mini(hy + 1, maxi(hm_h - 1, 0))
+			var row_off := py * _field_w
+			for px in range(_field_w):
+				var u := (float(px) + 0.5) / float(_field_w)
+				var hx := clampi(int(floor(u * float(hm_w))), 0, maxi(hm_w - 1, 0))
+				var hx_l := (hx - 1 + hm_w) % hm_w
+				var hx_r := (hx + 1) % hm_w
+				var sx := (hbuf[hy * hm_w + hx_r] - hbuf[hy * hm_w + hx_l]) * inv_2dx
+				var sy := (hbuf[hy_d * hm_w + hx] - hbuf[hy_u * hm_w + hx]) * inv_2dy
+				var inv_len := 1.0 / sqrt(sx * sx + sy * sy + 1.0)
+				var nx := clampf(-sx * inv_len, -1.0, 1.0)
+				var ny := clampf(-sy * inv_len, -1.0, 1.0)
+				var ni := (row_off + px) * 2
+				norm_bytes[ni] = int(round((nx * 0.5 + 0.5) * 255.0))
+				norm_bytes[ni + 1] = int(round((ny * 0.5 + 0.5) * 255.0))
+	else:
+		norm_bytes.fill(128)
+	_terrain_normal_img = Image.create_from_data(_field_w, _field_h, false, Image.FORMAT_RG8, norm_bytes)
+
 
 func _precompute_active_cells_lut(map: MapData) -> void:
 	var terr_arr := map.terrain_arr
@@ -810,7 +846,7 @@ func _compile_compute_shader(res_path: String) -> RID:
 	return _rd.shader_create_from_spirv(spirv)
 
 
-func _upload_grass_field_on_render_thread(field_img: Image, color_img: Image) -> void:
+func _upload_grass_field_on_render_thread(field_img: Image, color_img: Image, normal_img: Image = null) -> void:
 	if not _ensure_rd_on_render_thread() or field_img == null or color_img == null:
 		return
 	if _grass_field_rid.is_valid():
@@ -827,6 +863,17 @@ func _upload_grass_field_on_render_thread(field_img: Image, color_img: Image) ->
 	fmt.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
 	_grass_field_rid = _rd.texture_create(fmt, RDTextureView.new(), [field_img.get_data()])
 	_grass_color_rid = _rd.texture_create(fmt, RDTextureView.new(), [color_img.get_data()])
+	if normal_img != null:
+		if _terrain_normal_rid.is_valid():
+			_rd.free_rid(_terrain_normal_rid)
+			_terrain_normal_rid = RID()
+		var nfmt := RDTextureFormat.new()
+		nfmt.width = normal_img.get_width()
+		nfmt.height = normal_img.get_height()
+		nfmt.format = RenderingDevice.DATA_FORMAT_R8G8_UNORM
+		nfmt.texture_type = RenderingDevice.TEXTURE_TYPE_2D
+		nfmt.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
+		_terrain_normal_rid = _rd.texture_create(nfmt, RDTextureView.new(), [normal_img.get_data()])
 
 
 func _ensure_targets_on_render_thread(target_size: Vector2i) -> void:
@@ -921,7 +968,8 @@ func _dispatch_on_render_thread(data: Dictionary) -> void:
 	var un_u4 := _make_image_uniform(4, _output_image_rid)
 	var un_u5 := _make_ubo_uniform(5, _unpack_ubo_rid)
 	var un_u6 := _make_sampler_uniform(6, _grass_color_rid if _grass_color_rid.is_valid() else _fallback_tex_rid)
-	var unpack_set := _rd.uniform_set_create([un_u0, un_u1, un_u2, un_u3, un_u4, un_u5, un_u6], _unpack_shader_rid, 0)
+	var un_u7 := _make_sampler_uniform(7, _terrain_normal_rid if _terrain_normal_rid.is_valid() else _fallback_tex_rid)
+	var unpack_set := _rd.uniform_set_create([un_u0, un_u1, un_u2, un_u3, un_u4, un_u5, un_u6, un_u7], _unpack_shader_rid, 0)
 
 	var cl2 := _rd.compute_list_begin()
 	_rd.compute_list_bind_compute_pipeline(cl2, _unpack_pipeline_rid)
@@ -981,7 +1029,7 @@ func _free_rd_resources() -> void:
 	for rid in [
 		_gen_pipeline_rid, _unpack_pipeline_rid,
 		_gen_shader_rid, _unpack_shader_rid,
-		_sampler_rid, _fallback_tex_rid, _grass_field_rid, _grass_color_rid,
+		_sampler_rid, _fallback_tex_rid, _grass_field_rid, _grass_color_rid, _terrain_normal_rid,
 		_gen_ubo_rid, _unpack_ubo_rid,
 		_atomic_ssbo_rid, _output_image_rid,
 	]:

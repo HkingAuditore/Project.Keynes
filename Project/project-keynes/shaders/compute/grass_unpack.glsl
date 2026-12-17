@@ -27,6 +27,7 @@ layout(std140, set = 0, binding = 5) uniform UnpackParams {
 } params;
 
 layout(set = 0, binding = 6) uniform sampler2D grass_color_tex;
+layout(set = 0, binding = 7) uniform sampler2D terrain_normal_tex;
 
 vec2 wrap_world(vec2 wp) {
 	float period = params.wrap_and_light.y;
@@ -135,25 +136,40 @@ vec3 shade_grass_pixel(vec2 map_uv, vec2 uv_screen, vec2 wp, float h_weight, flo
 	float crest2 = pow(0.5 + 0.5 * sin(ph2), 1.8);
 	float wave_crest = clamp(crest1 * 0.78 + crest2 * 0.32, 0.0, 1.0);
 
-	// Virtual curved blade normal tilts with height, per-blade orientation & rolling wind wave
+	// 5) Fine directional lighting: terrain slope normal + curved blade normal + cross-section curvature
+	vec2 terrain_xy = textureLod(terrain_normal_tex, map_uv, 0.0).rg * 2.0 - 1.0;
+	vec3 terrain_n = normalize(vec3(terrain_xy, sqrt(max(1.0 - dot(terrain_xy, terrain_xy), 0.16))));
+
 	float blade_ang = variation * 6.2831853;
-	vec2 tilt_xy = vec2(cos(blade_ang), sin(blade_ang)) * (0.30 * h_weight)
-		+ wave_fwd * (0.55 * wave_crest * h_weight);
-	vec3 blade_n = normalize(vec3(tilt_xy, mix(0.65, 1.0, h_weight)));
+	vec2 blade_dir = vec2(cos(blade_ang), sin(blade_ang));
+	vec2 blade_perp = vec2(-blade_dir.y, blade_dir.x);
+	// Subtle cross-section curvature across each blade's width (midrib rounding)
+	float cross_curve = sin(dot(wp, blade_perp) * 4.5 + variation * 12.566) * 0.18;
+	vec2 blade_tilt_xy = blade_dir * (0.28 * h_weight)
+		+ blade_perp * (cross_curve * (0.35 + 0.65 * h_weight))
+		+ wave_fwd * (0.52 * wave_crest * h_weight);
+
+	// Blend macro terrain slope normal with local bent blade normal so hill slopes match ground shading
+	vec3 blade_n = normalize(vec3(
+		terrain_xy * 0.90 + blade_tilt_xy * terrain_n.z,
+		mix(0.62, 1.0, h_weight) * terrain_n.z
+	));
 
 	float ndotl = dot(blade_n, sun_dir);
-	float wrap_diff = clamp((ndotl + 0.45) / 1.45, 0.0, 1.0);
+	float wrap_diff = clamp((ndotl + 0.42) / 1.42, 0.0, 1.0);
+	float terrain_sun_vis = clamp((dot(terrain_n, sun_dir) + 0.30) / 1.30, 0.0, 1.0);
 	// Clear light/dark contrast between upright trough grass and wind-swept gleaming wave crests
 	float wave_luma = mix(0.86, 1.24, wave_crest * mix(0.35, 1.0, h_weight));
-	float dir_light = mix(0.76, 1.24, wrap_diff * sun_elev + (1.0 - sun_elev) * 0.35) * wave_luma;
+	float dir_light = mix(0.68, 1.28, wrap_diff * sun_elev + (1.0 - sun_elev) * 0.35) * wave_luma;
 
 	// Convert sRGB albedo to linear before multiplying linear WorldLightingField irradiance.
 	vec3 col_lin = pow(shifted_srgb, vec3(2.2)) * dir_light;
 
-	// Sunlit subsurface translucency (warm yellow-green backlit glow on upper blade tips) + silky rolling wave sheen
+	// Sunlit subsurface translucency (modulated by terrain sun exposure so shaded slopes stay grounded)
 	float sss_str = params.sun_cfg.w;
-	float sss_mask = pow(h_weight, 1.75) * sun_elev * sss_str;
-	float wave_sheen = pow(wave_crest, 1.75) * mix(0.25, 1.0, h_weight) * mix(0.35, 1.0, sun_elev) * (0.28 + 0.42 * sss_str);
+	float sss_gate = sun_elev * mix(0.30, 1.0, terrain_sun_vis);
+	float sss_mask = pow(h_weight, 1.75) * sss_gate * sss_str;
+	float wave_sheen = pow(wave_crest, 1.75) * mix(0.25, 1.0, h_weight) * mix(0.30, 1.0, sss_gate) * (0.28 + 0.42 * sss_str);
 	vec3 sss_col = vec3(0.42, 0.56, 0.14) * sss_mask + vec3(0.36, 0.44, 0.22) * wave_sheen;
 
 	float cloud_vis = 1.0;
