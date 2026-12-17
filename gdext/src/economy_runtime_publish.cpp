@@ -442,6 +442,14 @@ bool NativeEconomyRuntime::publish_epoch_slice(
             if (mismatch) {
                 ++_closing_audit_mismatches;
                 diagnose_incremental_audit_mismatch(_closing_totals);
+                const auto &a = _incremental_closing_totals;
+                const auto &b = _closing_totals;
+                std::fprintf(stderr, "[audit-crosscheck] day=%lld lane=%lld population=%lld cash=%lld country=%lld escrow=%lld goods=%lld treasury_goods=%lld transit=%lld expedition=%lld\n",
+                    (long long)_current_day.get(), (long long)_closing_audit_mismatch_lane,
+                    (long long)(a.population - b.population), (long long)(a.cohort_funds - b.cohort_funds),
+                    (long long)(a.country_cash - b.country_cash), (long long)(a.escrow_cash - b.escrow_cash),
+                    (long long)(a.goods_stock - b.goods_stock), (long long)(a.country_goods - b.country_goods),
+                    (long long)(a.transit_goods - b.transit_goods), (long long)(a.expedition_goods - b.expedition_goods));
                 _closing_audit_runtime_disabled = true;
                 _closing_audit_force_full = true;
                 error = "incremental_audit_mismatch";

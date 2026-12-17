@@ -63,7 +63,7 @@ def main():
     parser.add_argument("--log-dir", type=Path, required=True)
     parser.add_argument("--checkpoint", action="store_true")
     parser.add_argument("--days", type=int, default=4, help="total days")
-    parser.add_argument("--scenario", choices=["standard", "mixed", "calendar", "multicountry", "military", "national", "hell"], default="standard")
+    parser.add_argument("--scenario", choices=["standard", "mixed", "calendar", "multicountry", "military", "national", "hell", "selected", "selected_hell"], default="standard")
     parser.add_argument("--save-day", type=int, default=2)
     parser.add_argument("--trace", action="store_true",
                         help="retain existing native per-field/stage traces for each process")

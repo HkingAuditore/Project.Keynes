@@ -443,6 +443,9 @@ Dictionary NativeEconomyRuntime::report() const {
     out["closing_audit_incremental_this_epoch"] =
         _closing_audit_incremental_this_epoch;
     out["opening_goods_stock"] = _opening_totals.goods_stock;
+    out["opening_goods_to_treasury"] = _opening_transfers.to_treasury;
+    out["opening_goods_from_treasury"] = _opening_transfers.from_treasury;
+    out["opening_settlement_materials"] = _opening_transfers.settlement_materials;
     out["closing_goods_stock"] = _closing_totals.goods_stock;
     out["opening_country_goods"] = _opening_totals.country_goods;
     out["closing_country_goods"] = _closing_totals.country_goods;

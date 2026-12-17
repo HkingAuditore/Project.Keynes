@@ -150,6 +150,7 @@ func _run() -> void:
 	var all_values_finite := true
 	var completed_days := 0
 	var pending_opening := -1
+	var opening_checks := 0
 	var post_audit_days := 0
 	var expand := "--expand" in OS.get_cmdline_user_args()
 	var colony := -1
@@ -178,14 +179,28 @@ func _run() -> void:
 					or audit.get("population_error", 1) != report.get("population_error", 1)
 					or audit.get("money_error", 1) != report.get("money_error", 1)):
 				_expect("detailed and committed ledgers agree on day %d" % day, false)
-			if pending_opening >= 0:
-				_expect("post-audit stock counted once at day %d opening" % day,
-					report.opening_goods_stock - report.opening_country_goods == pending_opening)
-				pending_opening = -1
+			if int(report.closing_audit_mismatches) != 0:
+				_expect("incremental and full closing ledgers agree on day %d" % day, false)
+				break
+			if day > 1:
+				# The opening prelude may deliver a prior treasury transfer to an
+				# expedition and buy the next cargo line in the very same tick.
+				# Both legs are independent receipts, not a measured balance delta.
+				var into_country := int(report.opening_goods_to_treasury)
+				var out_of_country := int(report.opening_goods_from_treasury)
+				var materials := int(report.opening_settlement_materials)
+				var actual := int(report.opening_goods_stock) - int(report.opening_country_goods)
+				var expected := pending_opening - into_country + out_of_country - materials
+				if actual != expected or into_country < 0 or out_of_country < 0 or materials < 0:
+					print("SOAK_STOCK_ERROR day=%d actual=%d expected=%d prior=%d in=%d out=%d materials=%d" % [
+						day, actual, expected, pending_opening, into_country, out_of_country, materials])
+					_expect("post-audit stock counted once at day %d opening" % day, false)
+					break
+				opening_checks += 1
 			var late_stock := int(report.get("post_audit_stock_delta", 0))
 			if late_stock != 0:
 				post_audit_days += 1
-				pending_opening = report.closing_goods_stock - report.closing_country_goods + late_stock
+			pending_opening = report.closing_goods_stock - report.closing_country_goods + late_stock
 		var finite := _variant_is_finite(report)
 		all_commits_conserved = all_commits_conserved and committed and conserved
 		all_values_finite = all_values_finite and finite
@@ -284,6 +299,8 @@ func _run() -> void:
 	if expand:
 		_expect("opening expedition reached a new settlement", first_landing > next_order_day)
 		print("SOAK_ORDERS=%d" % orders)
+	_expect("every opening after day one includes each confirmed transfer exactly once",
+		opening_checks == soak_days - 1)
 	_expect("every completed starter settlement day conserves all ledgers",
 		completed_days == soak_days and all_commits_conserved)
 	_expect("every completed starter settlement day contains only finite values",

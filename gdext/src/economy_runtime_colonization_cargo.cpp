@@ -80,6 +80,7 @@ bool NativeEconomyRuntime::restore_family_expedition_cargo(
     }
     family_expeditions_store().cargo_count.write_scalar(expedition, 0, market_mutation_sink());
     // Idle/opening-prelude settlements belong to the next opening baseline.
+    if (!_epoch_active) _pending_opening_transfers.settlement_materials += construction_consumed;
     if (construction_consumed > 0 && _epoch_active)
         _construction_goods_consumed = saturating_add(
             _construction_goods_consumed, construction_consumed,

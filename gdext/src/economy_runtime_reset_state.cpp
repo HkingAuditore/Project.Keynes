@@ -107,6 +107,8 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _trace_detail_truncated = 0;
     _trace_uncommitted_discarded = 0;
     _opening_totals = {};
+    _pending_opening_transfers = {};
+    _opening_transfers = {};
     _closing_totals = {};
     _closing_totals_valid = false;
     _fatal_context = FatalContext{};

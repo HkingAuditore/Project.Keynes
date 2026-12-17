@@ -629,6 +629,15 @@
         return ledger;
     }
 
+    // Diagnostic only. These legs cross the non-treasury ledger between
+    // VERIFY and the next opening, including expedition preparation before
+    // start_epoch(). None of them authorizes or changes a transaction.
+    struct OpeningGoodsTransfers {
+        int64_t to_treasury = 0;
+        int64_t from_treasury = 0;
+        int64_t settlement_materials = 0;
+    } _pending_opening_transfers, _opening_transfers;
+
     struct GoodsAuditLaneDiagnostic {
         int32_t market = -1;
         int32_t cell = -1;

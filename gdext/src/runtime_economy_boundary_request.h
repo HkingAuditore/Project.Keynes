@@ -20,6 +20,7 @@ struct RuntimeEconomyBoundaryRequest {
     int64_t subject_id = 0;
     int64_t offer_generation = 0;
     int32_t choice = -1;
+    bool answer_while_suspended = false;
     int64_t effective_day = -1;
     int64_t sequence = 0;
     godot::Dictionary result;

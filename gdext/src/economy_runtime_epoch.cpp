@@ -520,7 +520,11 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
     const bool continuous_audit = audit_shadow_reuse_enabled() &&
         _closing_audit_mode == 2 && !_closing_audit_runtime_disabled &&
         _audit_mutation_generation != 0;
+    // A new market layout replaces the shadow and invalidates the touched
+    // lanes. Idle receipts (including the last merchant credit before an AI
+    // annexation) can already differ from yesterday's committed balances.
     const bool full_audit_verify = _opening_audit_force_full ||
+        _audit_mutation_generation == 0 ||
         (_last_closing_audit_was_incremental && !continuous_audit) ||
         expedition_holdings_changed || army_lane_holdings_changed ||
         day_index % _full_audit_verify_interval_days == 0;
@@ -588,6 +592,8 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
         ? country_cash_for_audit(opening_country_cash)
         : opening_country_cash;
     }
+    _opening_transfers = _pending_opening_transfers;
+    _pending_opening_transfers = {};
     _country_research_consumed_opening = opening_research_consumed;
     _opening_audit_force_full = false;
     _audit_ms += elapsed_ms(audit_started);

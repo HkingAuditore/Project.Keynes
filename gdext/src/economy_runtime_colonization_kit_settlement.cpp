@@ -137,6 +137,8 @@ bool NativeEconomyRuntime::settle_family_expedition_kit(
                 _construction_goods_consumed = saturating_add(
                     _construction_goods_consumed, extra_construction_consumed,
                     _saturation_count);
+            else
+                _pending_opening_transfers.settlement_materials += extra_construction_consumed;
             for (const FamilyExpeditionKitBuilding &row : extra.buildings) {
                 if (row.type_id < 0 ||
                     row.type_id >= static_cast<int32_t>(_building_types.size()) ||

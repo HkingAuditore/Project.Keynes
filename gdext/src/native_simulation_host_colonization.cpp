@@ -37,6 +37,11 @@ godot::Dictionary NativeSimulationHost::submit_economy_boundary_request(
                 return out;
             }
             request->effective_day = day;
+            // A running calendar needs no extra grant. Record the player's
+            // pause at admission, before a save can suspend the calendar and
+            // before worker scheduling can influence the answer.
+            if (request->kind == RuntimeEconomyBoundaryRequest::Kind::FOUNDING_CHOICE)
+                request->answer_while_suspended = _calendar_suspended.load(std::memory_order_acquire);
             _economy_boundary_requests.push_back(request);
         }
         _control_cv.notify_one();
@@ -151,7 +156,8 @@ bool NativeSimulationHost::service_economy_boundary_requests() {
                 r.result = economy_api::submit_family_founding_choice(*economy,
                     r.subject_id, r.offer_generation, r.choice, r.effective_day, r.sequence,
                     true);
-                if (bool(r.result.get("ok", false))) admit_player_response_through(r.effective_day);
+                if (r.answer_while_suspended && bool(r.result.get("ok", false)))
+                    admit_player_response_through(r.effective_day);
                 break;
             }
             case RuntimeEconomyBoundaryRequest::Kind::BUILD_CANAL:

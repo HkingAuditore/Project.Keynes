@@ -32,7 +32,8 @@ def main():
     cases = [("save1", "standard", 1), ("save2", "standard", 2), ("calendar5", "calendar", 5),
              ("multicountry5", "multicountry", 5), ("military20", "military", 20),
              # A populated outpost changes sovereignty on the checkpoint day.
-             ("national2", "national", 2), ("hell2", "hell", 2)]
+             ("national2", "national", 2), ("hell2", "hell", 2),
+             ("selected1", "selected", 1), ("selected_hell1", "selected_hell", 1)]
     # military365 is opt-in (--military-annual): whether the day-365 Effect->
     # Country command reaches Country before the annual save checks for an
     # idle Effect depends on wall-clock timing (docs/architecture/migration.md,

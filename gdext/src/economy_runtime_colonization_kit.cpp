@@ -396,6 +396,7 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
             }
             audit_touch_market_lane(lane);
             market_store().stock.write_scalar(lane, market_store().stock[lane] - (c.quantity), market_mutation_sink());
+            if (!_epoch_active) _pending_opening_transfers.to_treasury += c.quantity;
             c.market_applied = true;
         }
         if (!credit_family_expedition_procurement_merchants(c, error)) {
@@ -491,6 +492,7 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
             c.active = false; error = "colonization_treasury_transfer_ack_failed";
             return false;
         }
+        if (!_epoch_active) _pending_opening_transfers.from_treasury += c.quantity;
         c.active = false;
         return true;
     }
@@ -543,6 +545,7 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
             _simulation_host->acknowledge_country_economy_asset_consumed(
                 c.pending_request_id);
         }
+        if (!_epoch_active) _pending_opening_transfers.from_treasury += c.quantity;
         c.active = false;
         return true;
     }
@@ -659,6 +662,8 @@ bool NativeEconomyRuntime::settle_family_expedition_procurement_orphans(
                                         error)) {
             return false;
         }
+        if (c.phase != 1 && !_epoch_active)
+            _pending_opening_transfers.from_treasury += c.quantity;
     }
     orphans.resize(kept);
     return true;

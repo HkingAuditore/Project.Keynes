@@ -449,11 +449,14 @@ bool NativeEconomyRuntime::coordinate_country_market_goods(
         return false;
     }
     audit_touch_market_lane(market_index);
-    if (operation == CountryApi::ECONOMY_ASSET_GOOD_TO_MARKET)
+    if (operation == CountryApi::ECONOMY_ASSET_GOOD_TO_MARKET) {
         market_store().stock.write_scalar(market_index, saturating_add(
             market_store().stock[market_index], actual, _saturation_count), market_mutation_sink());
-    else
+        if (!_epoch_active) _pending_opening_transfers.from_treasury += actual;
+    } else {
         market_store().stock.write_scalar(market_index, market_store().stock[market_index] - (actual), market_mutation_sink());
+        if (!_epoch_active) _pending_opening_transfers.to_treasury += actual;
+    }
     const godot::Dictionary applied =
         port.applied(
                 {transaction_id, session_epoch, country_generation, peer_generation},

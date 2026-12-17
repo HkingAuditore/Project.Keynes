@@ -297,6 +297,7 @@ bool NativeEconomyRuntime::apply_peer_asset_side_effects(
             }
             audit_touch_market_lane(index);
             market_store().stock.write_scalar(index, market_store().stock[index] + (amount), market_mutation_sink());
+            if (!_epoch_active) _pending_opening_transfers.from_treasury += amount;
         } else {
             if (market_store().stock[index] < amount) {
                 error = "country_economy_market_goods_insufficient";
@@ -304,6 +305,7 @@ bool NativeEconomyRuntime::apply_peer_asset_side_effects(
             }
             audit_touch_market_lane(index);
             market_store().stock.write_scalar(index, market_store().stock[index] - (amount), market_mutation_sink());
+            if (!_epoch_active) _pending_opening_transfers.to_treasury += amount;
         }
         return true;
     }

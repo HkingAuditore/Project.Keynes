@@ -18,8 +18,9 @@ func _run() -> void:
 	var config := NewGameConfig.create_default()
 	config.country.name = "Committed View Replay"
 	var market_test := scenario in ["national", "hell"]
-	if market_test:
-		config.base.difficulty = WorldDifficulty.HELL if scenario == "hell" else WorldDifficulty.NORMAL
+	var selection_test := scenario in ["selected", "selected_hell"]
+	if market_test or selection_test:
+		config.base.difficulty = WorldDifficulty.HELL if scenario in ["hell", "selected_hell"] else WorldDifficulty.NORMAL
 	config.country.foreign_count = 2 if market_test or scenario in ["multicountry", "military"] else 0
 	config.base.map_width = 40
 	config.base.map_height = 28
@@ -366,6 +367,21 @@ func _run() -> void:
 			"military": _canonical(_boundary_view(army, publication, publications)),
 			"resources": _resource_state(ext).hash,
 			"vision": vision_hash, "species": _digest(replay_map.bio_occupancy_bits_arr.to_byte_array().hex_encode())})
+		if selection_test:
+			# Save the accepted D2 choice before the next calendar grant. A cold
+			# reader must settle it once without asking the player to answer again.
+			var capital := await _market_replay_view(economy.market_cell_snapshot.bind(cell), day)
+			if day == 1:
+				_expect("one invitation reserves a district place", capital.get("family_count") == 0
+					and capital.get("family_reserved") == 1)
+				await _answer_family_offers(economy, 2)
+				_expect("one D2 choice admitted before saving", _family_invites == 1)
+			elif day == 2:
+				_expect("one family created from the saved choice", capital.get("family_count") == 1
+					and capital.get("family_reserved") == 0)
+				_expect("restoration did not solicit a replacement choice", _family_invites == (0 if mode == "resume" else 1))
+			rows[-1]["district_places"] = [capital.get("family_count"),
+				capital.get("family_reserved"), capital.get("family_remaining")]
 		if market_test and day >= 2:
 			var home := await _market_replay_view(economy.market_cell_snapshot.bind(cell), day)
 			var away := await _market_replay_view(economy.market_cell_snapshot.bind(outpost), day)
@@ -449,6 +465,9 @@ func _run() -> void:
 			var saved: Dictionary = await save_service.request_manual_save("manual_3")
 			print("REPLAY_SAVE=" + JSON.stringify(saved))
 			_expect("checkpoint writes PKSV", bool(saved.get("ok", false)))
+			if selection_test:
+				_expect("saving a queued choice does not grant another day",
+					int(saved.get("header", {}).get("day", -1)) == day + 1 and host._runtime_commit_day == day)
 			if not bool(saved.get("ok", false)): break
 			_export_archive("manual_3")
 	print("COMMITTED_REPLAY_RESULT=" + JSON.stringify({"commands": commands, "rows": rows}))
