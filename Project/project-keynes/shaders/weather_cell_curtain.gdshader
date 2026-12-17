@@ -49,6 +49,7 @@ const int FLAG_FOG_BREATHE = 16;
 varying vec4 v_custom;
 varying vec2 v_grid_pos;
 varying flat vec2 v_wind;
+varying flat float v_wind_gust;
 varying flat vec4 v_weather;
 varying flat float v_fog_vis;
 varying flat int v_flags;
@@ -110,6 +111,7 @@ void vertex() {
 	v_custom = INSTANCE_CUSTOM;
 	v_grid_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 	v_wind = normalize(wind_dir + vec2(0.0001)) * wind_strength;
+	v_wind_gust = 0.0;
 	// 天气和视野在整个实例上恒定，每个顶点读一次即可，不逐像素重复读 LUT。
 	int cid = decode_cell_id(INSTANCE_CUSTOM);
 	v_weather = sample_weather(cid);
@@ -129,7 +131,8 @@ void vertex() {
 		// 三层共用格心取风；风变时只绕本格中心旋转下落坐标，避免整图粒子跳动。
 		vec2 anchor = MODEL_MATRIX[3].xy;
 		vec4 local = pk_surface_wind(anchor);
-		v_wind = local.xy * (0.55 + 0.36 * local.z + 0.09 * local.w);
+		v_wind = local.xy * (0.95 + 0.65 * local.z + 0.15 * local.w);
+		v_wind_gust = clamp(local.z, 0.0, 1.0);
 		v_grid_pos -= anchor;
 	}
 }
@@ -158,17 +161,17 @@ float rain_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 	float scale = max(hex_world_diameter, 1.0);
 	int quality_tier = effective_cell_curtain_quality();
 
-	// ── 风向量 ──
-	vec2 fall_dir = pk_surface_wind_active()
-			? normalize(vec2(v_wind.x * 1.05, 1.0 + v_wind.y * 0.32))
-			: normalize(vec2(v_wind.x * 2.5, 1.0));
-	vec2 side_dir = vec2(-fall_dir.y, fall_dir.x);
-
-	// ── 俯视投影收缩（核心）──
-	// cos(pitch): 0°→1.0(全长), 60°→0.50, 75°→0.259, 85°→0.087
-	// 用 pow(cos, 1.6) 做非线性压缩：中等角度保留一定斜线感，大角度急剧缩短
+	// ── 俯视投影收缩与风向量（水平风不被 cos(pitch) 压扁，而是按 sin(pitch) 投影）──
 	float pitch_cos = cos(camera_pitch);
+	float pitch_sin = sin(camera_pitch);
 	float vertical_compress = pow(max(pitch_cos, 0.04), 1.6);  // 75°→0.18, 60°→0.40
+	float wind_mag = length(v_wind);
+	vec2 fall_dir = pk_surface_wind_active()
+			? normalize(vec2(v_wind.x * (2.6 + 1.1 * pitch_sin), max(0.32, 1.0 + v_wind.y * 0.85)))
+			: normalize(vec2(v_wind.x * 3.2, 1.0));
+	vec2 side_dir = vec2(-fall_dir.y, fall_dir.x);
+	// 强风时温和拉长雨丝（最多 +38%），避免与 drop_rows 的 vertical_compress 失配导致雨线过长。
+	float wind_streak_mult = mix(1.0, 1.38, clamp(wind_mag * 0.75 + v_wind_gust * 0.30, 0.0, 1.0));
 
 	// ── 视差分层参数 ──
 	// 密度：远层稍密但不至于铺满。反差控制在 2× 以内
@@ -213,11 +216,11 @@ float rain_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 
 	// 宽度：近层粗、远层细
 	float width = mix(0.038, 0.014, depth) * mix(0.70, 1.50, rnd2) / drop_scale;
-	// 长度 = 基础长 × 俯视压缩 × 层缩放
+	// 长度 = 基础长 × 俯视压缩 × 温和风拉伸 × 层缩放（与 drop_rows 保持同一尺度）
 	// 近层额外加 streak_factor 延长（motion blur 效果）
 	float base_len = mix(0.26, 0.62, rnd1) * mix(0.80, 1.20, depth);
-	float len = base_len * vertical_compress / drop_scale;
-	len *= (1.0 + streak_factor * 0.8);  // 近层拖尾延长
+	float len = base_len * vertical_compress * wind_streak_mult / drop_scale;
+	len = min(len * (1.0 + streak_factor * 0.8), 0.46);  // 近层拖尾延长并限制在单格内
 
 	float dx = abs(f.x + (fine_noise - 0.5) * 0.10 - center.x);
 	float dy = abs(f.y - center.y);
@@ -240,8 +243,9 @@ float rain_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 	float depth_shade = mix(0.88, 1.12, depth) * mix(0.94, 1.06, uv.y);
 
 	// ── 合成 alpha ──
+	float gust_vis = mix(1.0, 1.22, clamp(wind_mag * 0.6 + v_wind_gust * 0.45, 0.0, 1.0));
 	float alpha = clamp(line * drop * gate * noise_mask
-						* mix(0.65, 1.10, strength) * depth_shade, 0.0, 1.0);
+						* mix(0.65, 1.10, strength) * depth_shade * gust_vis, 0.0, 1.0);
 	// 远层雾化衰减
 	alpha *= mix(1.0, 0.48, haze_factor);
 	return alpha;
@@ -267,7 +271,10 @@ float snow_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 	float flake_scale = mix(2.0, 0.6, layer_depth);
 	float fall_speed = mix(4.5, 1.5, layer_depth);
 	float density_mult = mix(5.0, 12.0, layer_depth);
-	float sway_amp = mix(0.20, 0.08, layer_depth);
+	float wind_mag = length(v_wind);
+	float wind_energy = clamp(wind_mag * 0.95 + v_wind_gust * 0.40, 0.0, 1.0);
+	float sway_amp = mix(0.20, 0.08, layer_depth) * mix(1.0, 1.35, wind_energy);
+	float flake_stretch = mix(1.0, 1.42, wind_energy);
 	float haze_factor = mix(0.0, 0.35, layer_depth);
 	float density_jitter = mix(0.84, 1.18, hash21(vec2(seed * 97.3, layer_depth * 31.7)));
 	float fall_visibility = pow(max(cos(camera_pitch), 0.05), 0.7);
@@ -276,9 +283,10 @@ float snow_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 	vec2 fall_dir = vec2(0.0, 1.0);
 	vec2 drift = vec2(0.0, -t * fall_speed * fall_visibility);
 	if (pk_surface_wind_active()) {
-		fall_dir = normalize(vec2(v_wind.x * 1.55, 1.0 + v_wind.y * 0.42));
+		fall_dir = normalize(vec2(v_wind.x * 3.6, max(0.28, 0.72 + v_wind.y * 1.10)));
 	} else {
-		drift += v_wind * vec2(0.30, 0.12) * t;
+		fall_dir = normalize(vec2(v_wind.x * 3.2, 1.0));
+		drift += v_wind * vec2(0.45, 0.16) * t;
 	}
 	vec2 across = vec2(fall_dir.y, -fall_dir.x);
 	vec2 p = vec2(dot(wp, across), dot(wp, fall_dir)) * density_mult * density_jitter / scale + drift;
@@ -286,7 +294,8 @@ float snow_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 	float angle = 0.35 + seed * 2.4 + layer_depth * 0.73;
 	float ca = cos(angle);
 	float sa = sin(angle);
-	mat2 scatter_to_world = mat2(across, fall_dir) * mat2(vec2(ca, -sa), vec2(sa, ca));
+	mat2 unrot = mat2(vec2(ca, -sa), vec2(sa, ca));
+	mat2 fall_to_world = mat2(across, fall_dir);
 	p = mat2(vec2(ca, sa), vec2(-sa, ca)) * p
 		+ vec2(seed * 31.7 + layer_depth * 7.1, seed * 17.9 - layer_depth * 5.3);
 	vec2 base_cell = floor(p);
@@ -301,8 +310,8 @@ float snow_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 			vec3 position_random = snow_hash23(id + seed * 17.0);
 			vec3 shape_random = snow_hash23(id + vec2(13.1, 71.7) + seed * 29.0);
 			// SNOW_CULL_BEGIN: 与未裁剪的 5x5 邻域逐像素对照。
-			// 最大晕圈按投影短轴放大，再包含完整摆动；只跳过贡献必为零的候选。
-			float search_extent = mix(0.07, 0.04, depth) * 1.28 * flake_scale * 2.4 / min(1.0, mix(1.65, 0.85, layer_depth) * (0.6 + fall_visibility * 0.8)) + sway_amp;
+			// 最大晕圈按投影短轴放大，再包含完整摆动与风拉伸；只跳过贡献必为零的候选。
+			float search_extent = mix(0.07, 0.04, depth) * 1.28 * flake_scale * 2.4 * flake_stretch / min(1.0, mix(1.65, 0.85, layer_depth) * (0.6 + fall_visibility * 0.8)) + sway_amp;
 			if (shape_random.y < mix(0.40, 0.06, strength)
 					|| any(greaterThan(abs(f - offset - position_random.xy), vec2(search_extent)))) {
 				continue;
@@ -312,7 +321,9 @@ float snow_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 			vec2 center = offset + position_random.xy + vec2(
 				sin(t * mix(0.35, 0.80, shape_random.z) + phase) * sway_amp,
 				cos(t * mix(0.25, 0.60, shape_random.x) + phase) * sway_amp * 0.65);
-			vec2 fp = scatter_to_world * (f - center);
+			vec2 fp_fall = unrot * (f - center);
+			fp_fall.y /= flake_stretch;
+			vec2 fp = fall_to_world * fp_fall;
 			fp *= vec2(1.0, mix(1.65, 0.85, layer_depth) * (0.6 + fall_visibility * 0.8));
 			float d = length(fp);
 			float radius = mix(0.07, 0.04, depth) * mix(0.72, 1.28, shape_random.x) * flake_scale;

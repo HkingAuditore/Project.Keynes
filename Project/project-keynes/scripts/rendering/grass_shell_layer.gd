@@ -21,7 +21,7 @@ const SHELL_SHADER_PATH := "res://shaders/grass_shell_layer.gdshader"
 @export_range(0.0, 0.25, 0.01) var tip_warm_shift: float = 0.08
 @export_range(0.0, 1.0, 0.05) var patch_contrast: float = 0.75
 @export_range(0.0, 1.0, 0.02) var root_alpha: float = 0.45
-@export_range(0.10, 1.0, 0.02) var tip_alpha: float = 0.88
+@export_range(0.00, 1.0, 0.02) var tip_alpha: float = 0.88
 @export_range(0.02, 0.40, 0.01) var edge_softness: float = 0.14
 @export_range(0.05, 0.80, 0.02) var min_light_floor: float = 0.22
 

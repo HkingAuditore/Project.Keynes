@@ -121,6 +121,8 @@ uniform float contact_ao_strength = 0.48;
 uniform float ground_ao_strength = 0.10;
 uniform float ground_ao_radius = 1.05;
 uniform float floor_shadow_strength = 0.72;
+uniform float floor_shadow_length = 1.0;
+uniform float floor_shadow_radius = 1.0;
 uniform float terrain_valley_ao_strength = 0.40;
 uniform float terrain_valley_ao_gain = 6.0;
 
@@ -370,40 +372,89 @@ bool veg_form_follows_ground(int form) {
 
 vec2 vegetation_tip_bend(int form, vec2 anchor, float response, float seed, float presence) {
 	if (form == VF_ROCK || form == VF_SCREE || form == VF_SNAG || form == VF_FALLEN_LOG
-			|| form == VF_SNOW_MOUND || form == VF_CORAL) {
+			|| form == VF_SNOW_MOUND || form == VF_CORAL || form == VF_CACTUS || form == VF_LICHEN) {
 		return vec2(0.0);
 	}
-	bool canopy = veg_form_is_canopy(form);
 	float live = smoothstep(0.10, 0.75, presence);
+	// 按植物形态区分物理刚度、固有摆频、摆幅与横向扰动，避免所有树种与灌木同频齐摆。
+	float inertia = 0.78;
+	float base_amp = 0.28;
+	float freq_scale = 1.08;
+	float cross_ratio = 0.34;
+	if (form == VF_CONIFER) {
+		inertia = 0.92;
+		base_amp = 0.16;
+		freq_scale = 0.78;
+		cross_ratio = 0.20;
+	} else if (form == VF_MANGROVE) {
+		inertia = 0.86;
+		base_amp = 0.20;
+		freq_scale = 0.90;
+		cross_ratio = 0.25;
+	} else if (form == VF_PALM) {
+		inertia = 0.48;
+		base_amp = 0.38;
+		freq_scale = 1.32;
+		cross_ratio = 0.40;
+	} else if (form == VF_SHRUB) {
+		inertia = 0.44;
+		base_amp = 0.26;
+		freq_scale = 1.65;
+		cross_ratio = 0.45;
+	} else if (form == VF_REED) {
+		inertia = 0.24;
+		base_amp = 0.38;
+		freq_scale = 1.95;
+		cross_ratio = 0.38;
+	} else if (form != VF_BROADLEAF) {
+		inertia = 0.14;
+		base_amp = 0.32;
+		freq_scale = 2.25;
+		cross_ratio = 0.45;
+	}
+	// 每株/每簇独立的固有相位、摆频、柔韧度与偏角，在共享宏观阵风包络下异步摇曳。
+	float r_phase = fract(seed * 11.73 + 0.19) * VF_TAU;
+	float r_freq = mix(0.76, 1.32, fract(seed * 23.41 + 0.37));
+	float r_amp = mix(0.70, 1.35, fract(seed * 41.89 + 0.53));
+	float r_ang = (fract(seed * 67.13 + 0.71) - 0.5) * 0.42;
+	float ca = cos(r_ang);
+	float sa = sin(r_ang);
+	mat2 jitter_rot = mat2(vec2(ca, sa), vec2(-sa, ca));
+
 	if (pk_surface_wind_active()) {
 		// 每簇共用一次顶点风场：严禁用大世界坐标点乘动态 wdir（避免风向微转引发相位抽搐）。
-		// 使用连片大尺度风浪 + 极小单树延迟，让整片树林同频起伏而非各自乱抖。
 		vec4 wind = pk_surface_wind(anchor);
 		float speed = length(wind.xy);
 		vec2 wdir = speed > 0.0001 ? (wind.xy / speed) : normalize(wind_dir + vec2(0.0001, 0.0));
+		wdir = jitter_rot * wdir;
 		vec2 wperp = vec2(-wdir.y, wdir.x);
-		float inertia = canopy ? 0.85 : (form == VF_SHRUB ? 0.62 : (form == VF_REED ? 0.30 : 0.12));
 		float gust = wind.z;
 		float pressure = mix(gust, wind.w, inertia);
 		float t = surface_wind_time;
-		// 连片行进风浪（波长 ~350 世界单位，相邻树木高度同频，仅加 0.35 rad 微小错落）
-		float macro_p = anchor.x * 0.016 + anchor.y * 0.010 - t * mix(2.2, 1.35, inertia) + seed * 0.35;
-		float macro_wave = sin(macro_p) * 0.68 + sin(macro_p * 0.57 - anchor.y * 0.009 + t * 0.35) * 0.32;
-		float micro_sway = cos(t * mix(2.5, 1.25, inertia) + anchor.x * 0.012 + seed * 0.85) * 0.22;
-		float gust_env = clamp(0.35 + 0.65 * gust, 0.25, 1.0);
-		float strength = mix(0.38, 1.0, clamp(speed * 1.6 + pressure * 0.65, 0.0, 1.0));
-		float amp = (canopy ? 0.18 : (form == VF_SHRUB ? 0.22 : 0.28)) * clamp(max(response, 0.65), 0.5, 1.5) * strength;
-		vec2 disp = wdir * (0.20 * strength + macro_wave * gust_env) + wperp * micro_sway;
-		return disp * (min(amp, 0.34) * live);
+		// 宏观行进阵风包络（共享风团经过感，不压死常态风幅），叠加每株独立的固有频率异步摇摆。
+		float macro_p = anchor.x * 0.016 + anchor.y * 0.010 - t * mix(1.95, 1.15, inertia);
+		float gust_wave = 0.90 + 0.35 * (sin(macro_p) * 0.65 + sin(macro_p * 0.57 - anchor.y * 0.011 + t * 0.32) * 0.35);
+		float own_f = 1.55 * freq_scale * r_freq;
+		float own_sway = sin(t * own_f + r_phase + macro_p * 0.25) * 0.72
+			+ sin(t * own_f * 1.63 + r_phase * 1.9 + anchor.x * 0.03) * 0.28;
+		float cross_sway = cos(t * own_f * 1.37 + r_phase * 1.7 + anchor.y * 0.025) * cross_ratio;
+		float gust_env = clamp(0.55 + 0.55 * gust, 0.48, 1.15) * gust_wave;
+		float strength = mix(0.45, 1.0, clamp(speed * 1.6 + pressure * 0.65, 0.0, 1.0));
+		float amp = base_amp * r_amp * clamp(max(response, 0.65), 0.5, 1.5) * strength;
+		vec2 disp = wdir * (0.28 * strength * gust_wave + own_sway * gust_env) + wperp * (cross_sway * gust_env);
+		return disp * (min(amp, 0.46) * live);
 	}
-	// 预览和加载期间尚无已发布风场，保留原有天气输入（同样使用连片大尺度风浪）。
-	vec2 dir = normalize(wind_dir + vec2(0.0001, 0.0));
+	// 预览和加载期间尚无已发布风场，保留原有天气输入（同样按形态与单株异步分化）。
+	vec2 dir = jitter_rot * normalize(wind_dir + vec2(0.0001, 0.0));
 	vec2 perp = vec2(-dir.y, dir.x);
-	float mp = anchor.x * 0.016 + anchor.y * 0.010 - world_time * 1.35 + seed * 0.35;
-	float sway = sin(mp) * 0.72 + sin(mp * 0.57 + 1.1) * 0.28;
-	float cross_s = cos(world_time * 1.2 + anchor.x * 0.012 + seed * 0.85) * 0.22;
-	float amplitude = mix(0.09, 0.16, fract(seed * 17.13)) * clamp(max(response, 0.65) + weather_wind_boost * 0.6, 0.5, 1.6);
-	return (dir * sway + perp * cross_s) * (min(amplitude, 0.32) * (canopy ? 1.0 : 1.35) * live);
+	float mp = anchor.x * 0.016 + anchor.y * 0.010 - world_time * 1.25;
+	float gust_env = 0.85 + 0.30 * sin(mp);
+	float own_f = 1.45 * freq_scale * r_freq;
+	float sway = sin(world_time * own_f + r_phase + mp * 0.25) * 0.72
+		+ sin(world_time * own_f * 1.57 + r_phase * 1.7) * 0.28;
+	float cross_s = cos(world_time * own_f * 1.31 + r_phase * 1.4) * cross_ratio;
+	float amplitude = base_amp * 0.78 * r_amp * clamp(max(response, 0.65) + weather_wind_boost * 0.6, 0.5, 1.6);
+	return (dir * (0.22 * gust_env + sway * gust_env) + perp * (cross_s * gust_env)) * (min(amplitude, 0.42) * live);
 }
 
 void vertex() {
@@ -510,9 +561,11 @@ void vertex() {
 
 	vec2 bend = vegetation_tip_bend(form, world_origin + uv * world_size, wind_s, seed, presence);
 	vec2 local_bend = vec2(dot(bend, bx), dot(bend, by));
-	// Gentle crown silhouette sway in local quad space so trees visibly breathe & sway with wind.
+	// Keep gentle crown silhouette sway visible at all zoom levels; multi-element clusters use
+	// smaller whole-quad drift while per-element asynchronous sway inside vf_bitmap breaks uniformity.
 	if (!hidden) {
-		VERTEX += local_bend * (canopy ? 0.28 : 0.16);
+		float quad_sway = count < 1.5 ? (canopy ? 0.24 : 0.14) : (canopy ? 0.14 : 0.08);
+		VERTEX += local_bend * quad_sway;
 	}
 
 	VegPalette pal = veg_palette(COLOR.rgb, cs, seed, phen_resp, phen_dom, veg_resp, sat_gain, val_gain);
@@ -610,6 +663,7 @@ void fragment() {
 	ctx.px = px;
 	int form = int(v_b.z + 0.5);
 	ctx.bend = v_c;
+	ctx.wind_time = pk_surface_wind_active() ? surface_wind_time : world_time;
 
 #ifdef PK_VEG_GROVE
 	bool far = true;
@@ -669,6 +723,13 @@ void fragment() {
 	float sun_vis = 1.0;
 	float floor_shadow = 0.0;
 	float ground_ao = 0.0;
+	// 枯死树（VF_SNAG）和落叶/低叶量树冠不再保留完整茂密树冠的阴影与接地 AO 范围。
+	float foliage_shadow_r = (form == VF_SNAG)
+		? 0.34
+		: mix(0.38, 1.0, smoothstep(0.08, 0.72, ctx.leaf));
+	float foliage_shadow_a = (form == VF_SNAG)
+		? 0.36
+		: mix(0.38, 1.0, smoothstep(0.08, 0.72, ctx.leaf));
 #if defined(PK_VEG_GROVE) && !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	if ((form == VF_BROADLEAF || form == VF_CONIFER || form == VF_PALM || form == VF_SNAG)
 			&& veg_shade_quality >= 2 && v_f.w > 0.0) {
@@ -683,18 +744,20 @@ void fragment() {
 			float row_ao = step(0.5, fract(ctx.seed * 5.731 + 0.13));
 			vec2 cell_ao = vec2(col_ao, row_ao);
 			vec2 uv_ao = (cell_ao + vec2(p.x, -p.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
-			float blur_k = clamp(0.032 * ground_ao_radius, 0.015, 0.095);
+			float blur_k = clamp(0.032 * ground_ao_radius * foliage_shadow_r, 0.010, 0.095);
 			float halo_cov = textureGrad(crown_art, vec3(uv_ao, float(layer_ao)),
 				vec2(blur_k * 0.25, 0.0), vec2(0.0, blur_k * 0.5)).a;
-			ground_ao = smoothstep(0.04, 0.72, halo_cov) * border_ao * ground_ao_strength;
+			ground_ao = smoothstep(0.04, 0.72, halo_cov) * border_ao * ground_ao_strength * foliage_shadow_a;
 			if (local_day > 0.02 && floor_shadow_strength > 0.001) {
 				vec2 sl_g = vec2(dot(L.xy, bx), dot(L.xy, by)) / max(L.z, 0.30);
-				vec2 p_sh = p + clamp(sl_g * 0.14, vec2(-0.24), vec2(0.24));
+				float sh_len = max(floor_shadow_length, 0.0) * foliage_shadow_r;
+				vec2 p_sh = p + clamp(sl_g * (0.14 * sh_len), vec2(-0.42), vec2(0.42));
 				if (max(abs(p_sh.x), abs(p_sh.y)) < 0.98) {
 					vec2 uv_sh = (cell_ao + vec2(p_sh.x, -p_sh.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
+					float sh_blur = clamp(0.020 * floor_shadow_radius * foliage_shadow_r, 0.006, 0.095);
 					float sh_cov = textureGrad(crown_art, vec3(uv_sh, float(layer_ao)),
-						vec2(0.020 * 0.25, 0.0), vec2(0.0, 0.020 * 0.5)).a;
-					floor_shadow = max(floor_shadow, smoothstep(0.12, 0.75, sh_cov) * border_ao);
+						vec2(sh_blur * 0.25, 0.0), vec2(0.0, sh_blur * 0.5)).a;
+					floor_shadow = max(floor_shadow, smoothstep(0.12, 0.75, sh_cov) * border_ao * foliage_shadow_a);
 				}
 			}
 		}
@@ -704,16 +767,18 @@ void fragment() {
 	if (crown_art_bound && !far && veg_shade_quality >= 1 && v_f.w > 0.0) {
 		bool casts_shadow = form != VF_ROCK && local_day > 0.02 && hs > 0.1;
 		bool canopy = veg_form_is_canopy(form);
-		float ao_radius = canopy && ground_ao_strength > 0.001 ? ground_ao_radius : 0.0;
+		float ao_radius = canopy && ground_ao_strength > 0.001 ? ground_ao_radius * foliage_shadow_r : 0.0;
+		float sh_length = max(floor_shadow_length, 0.0) * mix(0.55, 1.0, foliage_shadow_r);
+		float sh_radius = max(floor_shadow_radius, 0.05) * foliage_shadow_r;
 		if (casts_shadow || ao_radius > 0.0) {
 			vec2 sv = -vec2(dot(L.xy, bx), dot(L.xy, by)) * hs / max(L.z, 0.28);
 			vec3 sh = canopy
-				? vf_canopy_shadows(p, ctx, form, sv, casts_shadow, ao_radius)
-				: vec3(vf_soft_shadow(p, ctx.radius, s.shadow_crown, sv), 0.0);
-			sun_vis = 1.0 - sh.y * 0.50 * step(0.001, s.cov);
+				? vf_canopy_shadows(p, ctx, form, sv, casts_shadow, ao_radius, sh_length, sh_radius)
+				: vec3(vf_soft_shadow(p, ctx.radius, s.shadow_crown, sv, sh_length, sh_radius), 0.0);
+			sun_vis = 1.0 - sh.y * 0.50 * step(0.001, s.cov) * foliage_shadow_a;
 			float quad_edge = max(abs(p.x), abs(p.y));
-			floor_shadow = sh.x * (1.0 - smoothstep(0.72, 0.98, quad_edge));
-			ground_ao = sh.z * (1.0 - smoothstep(0.58, 0.995, quad_edge)) * ground_ao_strength;
+			floor_shadow = sh.x * (1.0 - smoothstep(0.72, 0.98, quad_edge)) * foliage_shadow_a;
+			ground_ao = sh.z * (1.0 - smoothstep(0.58, 0.995, quad_edge)) * ground_ao_strength * foliage_shadow_a;
 		}
 	}
 #endif

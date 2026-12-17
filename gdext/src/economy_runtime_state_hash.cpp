@@ -292,9 +292,10 @@ NativeEconomyRuntime::advance_household_market_chunk(
             const int32_t market = _epoch_market_ids[begin + relative];
             if (!ensure_market_has_living_merchant(
                     market, slice_merchant_repairs, merchant_error)) {
-                fail(merchant_error.empty()
+                error = merchant_error.empty()
                     ? "merchant_repair_before_household_failed"
-                    : merchant_error);
+                    : merchant_error;
+                fail(error);
                 break;
             }
         }
@@ -420,8 +421,10 @@ NativeEconomyRuntime::advance_household_market_chunk(
         }
         const auto aggregate_merge_started = Clock::now();
         if (!market_result.ok) {
-            fail(market_result.error.empty() ? "household_market_internal_failure"
-                                             : market_result.error);
+            error = market_result.error.empty()
+                ? "household_market_internal_failure"
+                : market_result.error;
+            fail(error);
             break;
         }
         for (const MarketResult::FoodAccessEntry &entry :
@@ -774,9 +777,10 @@ market_result.price_numeric_ceiling_hits, _saturation_count);
         _cell_cursor < static_cast<int32_t>(_epoch_market_ids.size());
     if (!market_range_incomplete) {
         if (_merchant_repairs > 0 && !rebuild_merchant_ranges(error)) {
-            fail(error.empty()
-                ? "merchant_range_rebuild_after_household_failed"
-                : error);
+            if (error.empty()) {
+                error = "merchant_range_rebuild_after_household_failed";
+            }
+            fail(error);
             return HouseholdMarketChunkResult::Fatal;
         }
         _household_post_cursor = 0;

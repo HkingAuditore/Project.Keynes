@@ -2,11 +2,11 @@ class_name ResourceVisualProfile
 extends Resource
 
 @export var enabled := true
-@export_range(0.0, 2.0) var density_scale := 1.0
-@export var desktop_instance_caps := PackedInt32Array([6000, 12000, 20000])
-@export var mobile_instance_caps := PackedInt32Array([1000, 2000, 4000])
-@export var per_cell_caps := PackedInt32Array([2, 4, 6])
-@export var resource_types_per_cell := PackedInt32Array([1, 2, 3])
+@export_range(0.0, 2.0) var density_scale := 0.45
+@export var desktop_instance_caps := PackedInt32Array([1800, 3500, 6000])
+@export var mobile_instance_caps := PackedInt32Array([400, 800, 1500])
+@export var per_cell_caps := PackedInt32Array([1, 2, 2])
+@export var resource_types_per_cell := PackedInt32Array([1, 1, 2])
 @export var resident_chunks_desktop := 128
 @export var resident_chunks_mobile := 48
 @export_range(0.05, 1.0) var observation_budget_ms := 0.30
@@ -23,8 +23,8 @@ extends Resource
 @export_range(0.1, 1.5) var fertility_diameter_hex := 1.20
 @export_range(1.0, 2.0) var plant_cluster_density := 1.30
 @export_range(1, 4) var mineral_min_abundance_band := 3
-@export_range(0.0, 1.0) var mineral_presence := 0.32
-@export_range(0.0, 1.0) var animal_presence := 0.40
+@export_range(0.0, 1.0) var mineral_presence := 0.22
+@export_range(0.0, 1.0) var animal_presence := 0.25
 # 地面贴花（土壤/裸露矿斑/水下资源）直径；边缘为软噪声，视觉面积约为该值的 70%。
 @export_range(0.1, 1.5) var decal_diameter_hex := 0.80
 @export_storage var decal_opacity := 0.60
@@ -36,7 +36,7 @@ extends Resource
 @export_storage var decal_ground_tint := 0.45
 # 水下：深水按 exp(-depth * falloff) 透光衰减；鱼群只在少数格子出现。
 @export_range(0.0, 8.0) var water_depth_falloff := 2.6
-@export_range(0.0, 1.0) var shoal_density := 0.30
+@export_range(0.0, 1.0) var shoal_density := 0.12
 # 小件主体的描边、接地阴影、投影强度。默认无描边无投影，避免“贴纸浮在地上”。
 @export_storage var outline_strength := 0.0
 @export_storage var contact_shadow := 0.45

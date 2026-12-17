@@ -4,7 +4,7 @@
 
 [resource]
 shader = ExtResource("1_shader")
-shader_parameter/cloud_shadow_coverage_gain = 2.22999995574304
+shader_parameter/cloud_shadow_coverage_gain = 1.5499999709424
 shader_parameter/cloud_shadow_motion_speed = 1.67999996244864
 shader_parameter/cloud_shadow_uv_scroll_gain = 102.0
 shader_parameter/cloud_shadow_morph_speed = 5.60000008344672
@@ -12,9 +12,9 @@ shader_parameter/cloud_shadow_shape_contrast = 0.98999997787152
 shader_parameter/cloud_shadow_noise_warp = 0.77999998256544
 shader_parameter/cloud_shadow_dynamic_detail_gain = 0.82999998144784
 shader_parameter/cloud_shadow_dynamic_warp_gain = 2.85000004246842
-shader_parameter/cloud_shadow_edge_softness = 1.65999996289568
+shader_parameter/cloud_shadow_edge_softness = 1.0499999765304
 shader_parameter/cloud_shadow_wind_influence = 0.66999998502416
-shader_parameter/cloud_shadow_mask_bias = 0.16999999620016
+shader_parameter/cloud_shadow_mask_bias = 0.249999994412
 shader_parameter/cloud_shadow_tile_repeat = 8.0
 shader_parameter/cloud_shadow_interior_detail = 0.77999998256544
 shader_parameter/cloud_shadow_detail_texel_world = 34.5

@@ -4,14 +4,16 @@
 
 [resource]
 script = ExtResource("1")
-desktop_instance_caps = PackedInt32Array(6000, 12000, 20000)
-mobile_instance_caps = PackedInt32Array(1000, 2000, 4000)
-per_cell_caps = PackedInt32Array(2, 4, 6)
-resource_types_per_cell = PackedInt32Array(1, 2, 3)
+density_scale = 0.45
+desktop_instance_caps = PackedInt32Array(1800, 3500, 6000)
+mobile_instance_caps = PackedInt32Array(400, 800, 1500)
+per_cell_caps = PackedInt32Array(1, 2, 2)
+resource_types_per_cell = PackedInt32Array(1, 1, 2)
 observation_budget_ms = 1.0
 build_budget_ms = 1.0
-mineral_presence = 1.0
-animal_presence = 1.0
+mineral_presence = 0.22
+animal_presence = 0.25
+shoal_density = 0.12
 outline_strength = 0.15
 contact_shadow = 0.68
 luma_compress = 0.6

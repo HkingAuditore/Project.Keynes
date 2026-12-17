@@ -29,6 +29,7 @@ struct VegCtx {
 	float seed;
 	vec2 seed_offset;
 	vec2 bend;       // displacement at the leaf tip in local element radii
+	float wind_time; // active wind clock for per-element asynchronous sway
 	float radius;
 	float count;     // elements carried by the instance (1..32)
 	float leaf;      // foliage amount: deciduous crowns thin to bare branches
@@ -250,17 +251,18 @@ VfElem vf_elements(vec2 p, VegCtx ctx, float top, float keep, int form, bool con
 // Soft blurred ellipse cast by one element: starts under the crown and
 // stretches by its height along the shadow direction. sv = shadow offset per
 // unit height (away from the sun, local units).
-float vf_ellipse_shadow(vec2 p, VfSlot sl, vec2 axis, float offset_length, float max_len) {
+float vf_ellipse_shadow(vec2 p, VfSlot sl, vec2 axis, float offset_length, float max_len, float shadow_radius) {
 	float len_raw = offset_length * sl.top;
 	vec2 u = len_raw > 1e-4 ? axis : vec2(1.0, 0.0);
 	float len = min(len_raw, max_len);
 	vec2 v = u * len;
 	vec2 d = p - (sl.c + v * 0.5);
-	float a = dot(d, u) / (sl.r * 1.05 + len * 0.5);
-	float b = dot(d, vec2(-u.y, u.x)) / (sl.r * 1.05);
+	float r_eff = max(sl.r * shadow_radius, 0.001);
+	float a = dot(d, u) / (r_eff * 1.05 + len * 0.5);
+	float b = dot(d, vec2(-u.y, u.x)) / (r_eff * 1.05);
 	// Penumbra grows with the occluder-to-ground distance, i.e. as the sun
 	// drops: crisp and short at noon, long, wide and lighter at dusk.
-	float soft = clamp(len_raw / (sl.r * 2.5), 0.0, 1.0);
+	float soft = clamp(len_raw / (r_eff * 2.5), 0.0, 1.0);
 	float t = sqrt(a * a + b * b);
 	return (1.0 - smoothstep(mix(0.90, 0.55, soft), mix(1.22, 1.70, soft), t))
 		* mix(1.0, 0.72, soft);
@@ -270,15 +272,15 @@ float vf_ellipse_shadow(vec2 p, VfSlot sl, vec2 axis, float offset_length, float
 // radius and height. Forms drawn without a crown layout use their anchor.
 // x: ground shadow, y: shadow on crowns. sv is the shadow offset per unit
 // height of a single full-size plant.
-vec2 vf_soft_shadow(vec2 p, float radius, vec4 crown, vec2 sv) {
+vec2 vf_soft_shadow(vec2 p, float radius, vec4 crown, vec2 sv, float shadow_length, float shadow_radius) {
 	VfSlot slot;
 	slot.c = crown.xy;
 	slot.r = crown.z > 0.0 ? crown.z : radius;
 	slot.top = crown.w;
-	sv *= radius / 0.80;
+	sv *= (radius / 0.80) * shadow_length;
 	float offset_length = length(sv);
 	vec2 axis = sv / max(offset_length, 1e-7);
-	float shadow = vf_ellipse_shadow(p, slot, axis, offset_length, radius * 1.1)
+	float shadow = vf_ellipse_shadow(p, slot, axis, offset_length, radius * 1.1 * shadow_length, shadow_radius)
 		* step(0.001, slot.top);
 	return vec2(shadow, shadow * smoothstep(slot.r * 0.9, slot.r * 1.25, length(p - slot.c)));
 }
@@ -286,14 +288,14 @@ vec2 vf_soft_shadow(vec2 p, float radius, vec4 crown, vec2 sv) {
 #ifdef VF_CROWN_ART
 #if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM) && !defined(PK_VEG_FAR_ONLY)
 vec3 vf_canopy_shadow_at(vec2 p, VfSlot slot, vec2 axis, float offset_length,
-		float max_len, float ao_radius) {
+		float max_len, float ao_radius, float shadow_radius) {
 	if (!slot.live) {
 		return vec3(0.0);
 	}
 	float distance_to_crown = length(p - slot.c);
 	float cast = 0.0;
 	if (max_len > 0.0) {
-		cast = vf_ellipse_shadow(p, slot, axis, offset_length, max_len);
+		cast = vf_ellipse_shadow(p, slot, axis, offset_length, max_len, shadow_radius);
 	}
 	float ao = 0.0;
 	if (ao_radius > 0.0) {
@@ -309,19 +311,19 @@ vec3 vf_canopy_shadow_at(vec2 p, VfSlot slot, vec2 axis, float offset_length,
 // The nearest crown still selects the sprite. Each nearby crown contributes
 // its own continuous shadow; max keeps overlap from accumulating darkness.
 vec3 vf_canopy_shadows(vec2 p, VegCtx ctx, int form, vec2 sv, bool casts_shadow,
-		float ao_radius) {
+		float ao_radius, float shadow_length, float shadow_radius) {
 	float r0 = ctx.radius;
 	float keep = mix(0.45, 1.0, ctx.vigor);
-	sv *= r0 / 0.80;
+	sv *= (r0 / 0.80) * shadow_length;
 	float offset_length = length(sv);
 	vec2 axis = offset_length > 1e-7 ? sv / offset_length : vec2(1.0, 0.0);
-	float max_len = casts_shadow ? r0 * 1.1 : 0.0;
+	float max_len = casts_shadow ? r0 * 1.1 * shadow_length : 0.0;
 	vec3 shadows = vec3(0.0);
 	if (ctx.count < 4.5) {
 		int count = int(max(ctx.count, 1.0) + 0.5);
 		for (int k = 0; k < count; k++) {
 			VfSlot slot = vf_ring_slot(k, count, ctx, r0, 1.0, keep, form);
-			shadows = max(shadows, vf_canopy_shadow_at(p, slot, axis, offset_length, max_len, ao_radius));
+			shadows = max(shadows, vf_canopy_shadow_at(p, slot, axis, offset_length, max_len, ao_radius, shadow_radius));
 		}
 	} else {
 		float pitch = r0 * 1.62;
@@ -331,8 +333,8 @@ vec3 vf_canopy_shadows(vec2 p, VegCtx ctx, int form, vec2 sv, bool casts_shadow,
 		float raw_length = offset_length * 1.18;
 		float half_shift = min(raw_length, max_len) * 0.5;
 		float penumbra = casts_shadow
-			? mix(1.22, 1.70, clamp(raw_length / (r0 * 0.80 * 2.5), 0.0, 1.0)) : 0.0;
-		float width = max_radius * 1.05;
+			? mix(1.22, 1.70, clamp(raw_length / max(r0 * 0.80 * shadow_radius * 2.5, 0.001), 0.0, 1.0)) : 0.0;
+		float width = max_radius * 1.05 * shadow_radius;
 		vec2 along = axis * (width + half_shift);
 		vec2 across = vec2(-axis.y, axis.x) * width;
 		vec2 extent = sqrt(along * along + across * across) * penumbra;
@@ -347,7 +349,7 @@ vec3 vf_canopy_shadows(vec2 p, VegCtx ctx, int form, vec2 sv, bool casts_shadow,
 		for (int j = first.y; j <= last.y; j++) {
 			for (int i = first.x; i <= last.x; i++) {
 				VfSlot slot = vf_grid_slot(vec2(float(i), float(j)), ctx.seed_offset, pitch, r0, 1.0, keep);
-				shadows = max(shadows, vf_canopy_shadow_at(p, slot, axis, offset_length, max_len, ao_radius));
+				shadows = max(shadows, vf_canopy_shadow_at(p, slot, axis, offset_length, max_len, ao_radius, shadow_radius));
 			}
 		}
 	}
@@ -424,9 +426,16 @@ VegSurf vf_bitmap(int form, vec2 p, VegCtx ctx, bool far) {
 	bool bare = form == VF_BROADLEAF && layer == 6;
 #endif
 	// 先选静止的株心，再按距根部的距离弯折。投影和株心不跟着整块滑动。
+	// 同簇内每株树/灌木按 element ID 独立调制摆幅、相位与横向微摆，避免整簇齐刷刷同频晃动。
 	float tip = form == VF_REED ? smoothstep(-0.64, 0.80, qr.y)
-			: smoothstep(0.025, 0.72, dot(qr, qr));
-	vec2 bend = ctx.bend * tip;
+			: smoothstep(0.02, 0.58, dot(qr, qr));
+	float el_amp = mix(0.68, 1.42, fract(element * 17.31 + 0.13));
+	float el_freq = mix(1.35, 2.75, fract(element * 29.17 + 0.41));
+	float el_phase = fract(element * 43.71 + 0.27) * VF_TAU;
+	vec2 bend_perp = vec2(-ctx.bend.y, ctx.bend.x);
+	float el_wave = 0.88 + 0.42 * sin(ctx.wind_time * el_freq + el_phase);
+	float el_cross = 0.34 * cos(ctx.wind_time * el_freq * 1.31 + el_phase * 1.7);
+	vec2 bend = (ctx.bend * el_wave + bend_perp * el_cross) * (el_amp * tip);
 	qr -= rot * bend;
 	if (max(abs(qr.x), abs(qr.y)) >= 1.0) {
 		return s;

@@ -192,30 +192,8 @@ void fragment() {
 	vec3 L = normalize(ed.sun_dir);
 	float local_day = ed.local_day;
 
-	// Travelling coherent gust wave across the canopy (no dot(large_wp, varying_wdir) phase jumps).
-	vec2 wdir = normalize(wind_dir + vec2(0.0001, 0.0));
-	float gust_phase = wp.x * 0.016 + wp.y * 0.010 - wind_time * 1.35;
-	float gust_wave = sin(gust_phase) * 0.70 + sin(gust_phase * 0.57 - wp.y * 0.009 + wind_time * 0.35) * 0.30;
-	float micro_sway = sin(wind_time * 1.6 + wp.x * 0.025 + wp.y * 0.018);
-	float wind_gain = wind_strength;
-	if (pk_surface_wind_active()) {
-		vec4 shared = pk_surface_wind(wp);
-		float speed = length(shared.xy);
-		wdir = speed > 0.0001 ? (shared.xy / speed) : wdir;
-		float activity = pk_surface_wind_activity(shared);
-		float pressure = mix(shared.z, shared.w, 0.76);
-		gust_phase = wp.x * 0.016 + wp.y * 0.010 - surface_wind_time * 1.35;
-		gust_wave = sin(gust_phase) * 0.70
-			+ sin(gust_phase * 0.57 - wp.y * 0.009 + surface_wind_time * 0.35) * 0.30;
-		micro_sway = sin(surface_wind_time * 1.6 + wp.x * 0.025 + wp.y * 0.018);
-		wind_gain = max(activity, 0.35) * (0.38 + 0.62 * pressure);
-	}
-	float sway_scale = (0.036 * gust_wave + 0.009 * micro_sway) * max(wind_gain, 0.35) * clamp(cov_sample.a + 0.25, 0.0, 1.0);
-
-	float tile_world = max(hex_size * tile_hex_span, 16.0);
-	vec2 tile_uv = wp / tile_world + wdir * sway_scale;
-
-	// Select top-2 species from (broadleaf, conifer, palm).
+	// Select top-2 species from (broadleaf, conifer, palm) before computing wind so each
+	// canopy species responds with its own stiffness & oscillation rhythm.
 	float w_con = cov_sample.g;
 	float w_palm = cov_sample.b;
 	float w_broad = max(0.0, 1.0 - w_con - w_palm);
@@ -237,6 +215,36 @@ void fragment() {
 	float wt_sum = max(wt0 + wt1, 0.001);
 	wt0 /= wt_sum;
 	wt1 /= wt_sum;
+
+	// Species-differentiated canopy wind: conifers stay stiffer & slower, palms whip more widely,
+	// and crown-scale phase turbulence breaks up sheet-like uniform swaying.
+	float species_amp = clamp(w_broad * 1.15 + w_con * 0.72 + w_palm * 1.65, 0.68, 1.68);
+	float species_freq = clamp(w_broad * 1.05 + w_con * 0.78 + w_palm * 1.32, 0.75, 1.38);
+
+	vec2 wdir = normalize(wind_dir + vec2(0.0001, 0.0));
+	float wt_clock = wind_time;
+	float wind_gain = wind_strength;
+	if (pk_surface_wind_active()) {
+		vec4 shared = pk_surface_wind(wp);
+		float speed = length(shared.xy);
+		wdir = speed > 0.0001 ? (shared.xy / speed) : wdir;
+		float activity = pk_surface_wind_activity(shared);
+		float pressure = mix(shared.z, shared.w, 0.76);
+		wt_clock = surface_wind_time;
+		wind_gain = max(activity, 0.42) * (0.48 + 0.62 * pressure);
+	}
+	vec2 wperp = vec2(-wdir.y, wdir.x);
+	float crown_n = smooth_noise2d(wp * 0.085 + vec2(3.7, 9.1));
+	float gust_phase = wp.x * 0.016 + wp.y * 0.010 - wt_clock * (1.30 * species_freq) + crown_n * 2.4;
+	float gust_wave = sin(gust_phase) * 0.65
+		+ sin(gust_phase * 0.57 - wp.y * 0.009 + wt_clock * 0.35 + crown_n * 3.8) * 0.35;
+	float micro_sway = sin(wt_clock * (1.80 * species_freq) + wp.x * 0.065 + wp.y * 0.052 + crown_n * 6.2831853);
+	float cross_sway = cos(wt_clock * (1.45 * species_freq) - wp.x * 0.048 + wp.y * 0.071 + crown_n * 4.5);
+	float sway_gain = max(wind_gain, 0.42) * species_amp * clamp(cov_sample.a + 0.25, 0.0, 1.0);
+	vec2 sway_vec = (wdir * (0.044 * gust_wave + 0.016 * micro_sway) + wperp * (0.014 * cross_sway)) * sway_gain;
+
+	float tile_world = max(hex_size * tile_hex_span, 16.0);
+	vec2 tile_uv = wp / tile_world + sway_vec;
 
 	// Evaluate live climate cell state & vitality thinning (mirrors vegetation_impostor).
 	VegCellState cs = veg_cell_state(dyn, eco, 0.0);

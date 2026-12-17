@@ -116,6 +116,29 @@ func _run() -> void:
 		"stall capture must emit an economy trace")
 	_expect(not RuntimeForensics._should_print_economy_trace("save_replay"),
 		"ordinary save replay capture must not emit a pause trace")
+	var noisy_payload := payload.duplicate(true)
+	noisy_payload["context"] = {
+		"worker_fault": {
+			"fault_code": "market_revenue_has_no_merchant_owner",
+			"last_commit": {
+				"available": true,
+				"committed_day": 7458,
+				"generation": 7458,
+				"state_hash": 99,
+				"command_receipt_count": 1,
+				"display_dirty_cells": [0, 1, 2, 3, 4],
+				"fiscal_history": {"cash_days": [1, 2, 3]},
+			},
+		},
+	}
+	var compact := RuntimeForensics._compact_log_payload(noisy_payload)
+	var compact_lc: Dictionary = compact.get("context", {}).get("worker_fault", {}).get("last_commit", {})
+	_expect(int(compact_lc.get("display_dirty_cells_count", -1)) == 5
+		and not compact_lc.has("display_dirty_cells")
+		and not compact_lc.has("fiscal_history"),
+		"console log payload must summarize bulky last_commit arrays without mutating disk payload")
+	_expect(noisy_payload.get("context", {}).get("worker_fault", {}).get("last_commit", {}).has("display_dirty_cells"),
+		"compacting console payload must not mutate original payload written to disk")
 	var probe := FaultProbe.new()
 	var host := WorldRuntimeHost.new()
 	var clock := WorldClock.new()

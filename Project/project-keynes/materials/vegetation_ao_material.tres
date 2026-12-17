@@ -4,7 +4,9 @@
 
 [resource]
 shader = ExtResource("1_shader")
-shader_parameter/ground_ao_strength = 0.41999999061216
-shader_parameter/ground_ao_radius = 1.08999997936164
-shader_parameter/floor_shadow_strength = 0.47999998927104
-shader_parameter/contact_ao_strength = 0.25999999418848
+shader_parameter/ground_ao_strength = 0.23999999463552
+shader_parameter/ground_ao_radius = 2.4599999487394
+shader_parameter/floor_shadow_strength = 0.71999998390656
+shader_parameter/floor_shadow_length = 1.71999996155542
+shader_parameter/floor_shadow_radius = 0.77999999001636
+shader_parameter/contact_ao_strength = 0.33999999240032

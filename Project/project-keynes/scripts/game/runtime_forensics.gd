@@ -173,7 +173,7 @@ static func dump(payload: Dictionary, tag: String) -> String:
 		WebTelemetry.emit("forensics_skipped", {"tag": tag, "keys": payload.size()})
 		return ""
 	var text := JSON.stringify(payload)
-	var log_payload := payload.duplicate(true)
+	var log_payload := _compact_log_payload(payload)
 	print("[runtime-forensics/%s] %s" % [tag, JSON.stringify(log_payload)])
 	DirAccess.make_dir_recursive_absolute(
 		ProjectSettings.globalize_path(DIAGNOSTICS_DIR))
@@ -266,6 +266,41 @@ static func _write_incident_bundle(reason: String, generator, clock, tag: String
 		String(result.get("reason", "")),
 	])
 	return result
+
+
+## 控制台单行日志裁剪：完整 payload 仍原样落盘，但控制台不打印上万项的
+## last_commit.display_dirty_cells / fiscal_history 等大数组，避免触发 Godot
+## `[output overflow, print less text!]` 把真正的 fault_code/economy 现场截断。
+static func _compact_log_payload(payload: Dictionary) -> Dictionary:
+	var log_payload: Dictionary = payload.duplicate(true)
+	var context_variant = log_payload.get("context", null)
+	if context_variant is Dictionary:
+		var context_dict: Dictionary = context_variant
+		var wf_variant = context_dict.get("worker_fault", null)
+		if wf_variant is Dictionary:
+			var wf_dict: Dictionary = wf_variant
+			var lc_variant = wf_dict.get("last_commit", null)
+			if lc_variant is Dictionary:
+				var lc: Dictionary = lc_variant
+				var dirty_cells = lc.get("display_dirty_cells", [])
+				wf_dict["last_commit"] = {
+					"available": bool(lc.get("available", false)),
+					"committed_day": int(lc.get("committed_day", -1)),
+					"from_day": int(lc.get("from_day", -1)),
+					"batch_from_day": int(lc.get("batch_from_day", -1)),
+					"generation": int(lc.get("generation", 0)),
+					"state_hash": int(lc.get("state_hash", 0)),
+					"command_receipt_count": int(lc.get("command_receipt_count", 0)),
+					"display_dirty_cells_count": dirty_cells.size() if dirty_cells is Array else 0,
+				}
+	var conservation_variant = log_payload.get("economy_conservation", null)
+	if conservation_variant is Dictionary:
+		var conservation_dict: Dictionary = conservation_variant
+		var stage_rows = conservation_dict.get("money_stage_diagnostics", null)
+		if stage_rows is Array:
+			conservation_dict["money_stage_diagnostics_count"] = stage_rows.size()
+			conservation_dict.erase("money_stage_diagnostics")
+	return log_payload
 
 
 static func _should_print_economy_trace(tag: String) -> bool:

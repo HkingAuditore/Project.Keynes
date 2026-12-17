@@ -589,7 +589,7 @@ bool NativeEconomyRuntime::run_building_commit_slice(int64_t &work_done,
             0.0);
         if (result == BuildingCommitChunkResult::Fatal) {
             if (error.empty()) {
-                error = "building_commit_fatal";
+                error = !_fatal_reason.empty() ? _fatal_reason : "building_commit_fatal";
             }
             return false;
         }
@@ -599,7 +599,9 @@ bool NativeEconomyRuntime::run_building_commit_slice(int64_t &work_done,
         // ContinueFusing / StopSlice (mid-cursor): keep draining.
     }
     if (_fatal) {
-        error = error.empty() ? "building_commit_fatal" : error;
+        if (error.empty()) {
+            error = !_fatal_reason.empty() ? _fatal_reason : "building_commit_fatal";
+        }
         return false;
     }
     if (_stage == Stage::BUILDING_COMMIT) {
@@ -665,7 +667,7 @@ bool NativeEconomyRuntime::run_household_market_drain(int64_t &work_done,
             0.0);
         if (result == HouseholdMarketChunkResult::Fatal) {
             if (error.empty()) {
-                error = "household_market_fatal";
+                error = !_fatal_reason.empty() ? _fatal_reason : "household_market_fatal";
             }
             return false;
         }
@@ -675,7 +677,9 @@ bool NativeEconomyRuntime::run_household_market_drain(int64_t &work_done,
         // ContinueFusing / StopSlice (mid-cursor): keep draining.
     }
     if (_fatal) {
-        error = error.empty() ? "household_market_fatal" : error;
+        if (error.empty()) {
+            error = !_fatal_reason.empty() ? _fatal_reason : "household_market_fatal";
+        }
         return false;
     }
     if (_stage == Stage::HOUSEHOLD_MARKET) {

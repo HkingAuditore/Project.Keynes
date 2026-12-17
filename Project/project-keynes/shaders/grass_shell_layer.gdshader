@@ -208,6 +208,8 @@ void fragment() {
 	}
 	vec3 final_srgb = pow(clamp(col_lin, vec3(0.0), vec3(1.0)), vec3(1.0 / 2.2));
 
-	float layer_alpha = mix(root_alpha, tip_alpha, smoothstep(0.0, 0.75, best_blade_h));
+	// Root alpha fades only the base into the ground; tip alpha fades only the upper tip.
+	float body_alpha = mix(root_alpha, 1.0, smoothstep(0.0, 0.35, best_blade_h));
+	float layer_alpha = mix(body_alpha, tip_alpha, smoothstep(0.60, 1.0, best_blade_h));
 	COLOR = vec4(final_srgb, best_cov * layer_alpha * wind_state.w);
 }

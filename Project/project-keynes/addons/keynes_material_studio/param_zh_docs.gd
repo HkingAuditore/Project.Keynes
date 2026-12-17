@@ -517,6 +517,8 @@ const DOCS: Dictionary = {
 	&"ground_ao_strength": "单株/灌木树下接地AO暗晕强度",
 	&"ground_ao_radius": "树下接地AO扩散半径",
 	&"floor_shadow_strength": "树下太阳定向软影强度",
+	&"floor_shadow_length": "树下太阳定向软影拉长距离",
+	&"floor_shadow_radius": "树下太阳定向软影扩散半径",
 	&"contact_ao_strength": "冠层/枝叶内部接触AO暗部深度",
 	&"sun_shade_strength": "树冠受太阳直射的明暗对比",
 	&"self_shadow_strength": "树冠自身遮挡造成的内部阴影",

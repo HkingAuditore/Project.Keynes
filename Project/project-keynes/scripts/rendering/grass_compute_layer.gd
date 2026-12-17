@@ -15,13 +15,13 @@ const GENERATE_GLSL_PATH := "res://shaders/compute/grass_generate.glsl"
 const UNPACK_GLSL_PATH := "res://shaders/compute/grass_unpack.glsl"
 const GRASS_SHELL_LAYER_SCRIPT := preload("res://scripts/rendering/grass_shell_layer.gd")
 
-@export var enabled: bool = true
-@export_enum("Off:0", "Compute:1", "Shell:2") var grass_mode: int = 1
+@export var enabled: bool = false
+@export_enum("Off:0", "Compute:1", "Shell:2") var grass_mode: int = 0
 @export_range(0, 2, 1) var min_visual_quality: int = 1
 @export_range(1.0, 6.0, 0.05) var zoom_fade_start: float = 1.85
 @export_range(1.5, 8.0, 0.05) var zoom_fade_full: float = 3.20
 @export_range(0.25, 1.0, 0.05) var resolution_scale: float = 1.00
-@export_range(3.0, 28.0, 0.5) var blade_height_px: float = 28.00
+@export_range(3.0, 28.0, 0.5) var blade_height_px: float = 15.00
 @export_range(1.0, 3.0, 0.5) var blade_width_px: float = 1.50
 @export_range(4, 48, 1) var max_blades_per_tile: int = 48
 @export_range(0.2, 2.5, 0.05) var density_scale: float = 0.95
@@ -33,7 +33,7 @@ const GRASS_SHELL_LAYER_SCRIPT := preload("res://scripts/rendering/grass_shell_l
 @export_range(0.0, 0.25, 0.01) var tip_warm_shift: float = 0.13
 @export_range(0.0, 2.0, 0.05) var patch_contrast: float = 1.95
 @export_range(0.0, 1.0, 0.02) var root_alpha: float = 0.14
-@export_range(0.1, 1.0, 0.02) var tip_alpha: float = 0.62
+@export_range(0.0, 1.0, 0.02) var tip_alpha: float = 0.62
 @export_range(0.05, 0.80, 0.02) var min_light_floor: float = 0.09
 @export_range(0.0, 0.85, 0.02) var aa_strength: float = 0.85
 @export_range(0.0, 1.0, 0.02) var root_ao_strength: float = 0.84
@@ -1045,7 +1045,7 @@ const _TUNER_DEFAULTS := {
 	"grass_mode": 1,
 	"min_visual_quality": 1,
 	"resolution_scale": 1.00,
-	"blade_height_px": 28.00,
+	"blade_height_px": 15.00,
 	"blade_width_px": 1.50,
 	"max_blades_per_tile": 48,
 	"density_scale": 0.95,
@@ -1267,7 +1267,7 @@ func _build_tuner_panel() -> void:
 		["slider", "root_ao_strength", "草根 AO 深度", 0.00, 1.00, 0.02, false],
 		["slider", "sun_sss_strength", "阳光透射 / 光泽", 0.00, 1.20, 0.05, false],
 		["slider", "root_alpha", "草根透明度", 0.00, 1.00, 0.02, false],
-		["slider", "tip_alpha", "草尖透明度", 0.10, 1.00, 0.02, false],
+		["slider", "tip_alpha", "草尖透明度", 0.00, 1.00, 0.02, false],
 		["slider", "min_light_floor", "暗部最低亮度", 0.05, 0.80, 0.02, false],
 		["slider", "aa_strength", "边缘抗锯齿强度", 0.00, 0.85, 0.02, false],
 		["slider", "wind_bend_px", "风吹倒伏幅度", 0.0, 24.0, 0.5, false],
@@ -1295,7 +1295,7 @@ func _build_tuner_panel() -> void:
 		["slider", "tip_warm_shift", "草尖暖黄偏移", 0.00, 0.25, 0.01, false],
 		["slider", "patch_contrast", "草甸斑块对比", 0.00, 1.00, 0.05, false],
 		["slider", "root_alpha", "草根透明度", 0.00, 1.00, 0.02, false],
-		["slider", "tip_alpha", "草尖透明度", 0.10, 1.00, 0.02, false],
+		["slider", "tip_alpha", "草尖透明度", 0.00, 1.00, 0.02, false],
 		["slider", "min_light_floor", "暗部最低亮度", 0.05, 0.80, 0.02, false],
 		["slider", "wind_bend_world", "风吹倒伏幅度", 0.0, 12.0, 0.25, false],
 		["slider", "sway_amp_world", "微颤摆幅", 0.0, 4.0, 0.10, false],

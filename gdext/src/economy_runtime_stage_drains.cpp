@@ -217,7 +217,9 @@ bool NativeEconomyRuntime::run_government_research_drain(int64_t &work_done,
         }
     }
     if (_fatal) {
-        error = error.empty() ? "government_research_fatal" : error;
+        if (error.empty()) {
+            error = !_fatal_reason.empty() ? _fatal_reason : "government_research_fatal";
+        }
         return false;
     }
     if (!_country_research_procurement_done) {
@@ -250,7 +252,9 @@ bool NativeEconomyRuntime::run_government_research_drain(int64_t &work_done,
         }
     }
     if (_fatal) {
-        error = error.empty() ? "government_era_procurement_fatal" : error;
+        if (error.empty()) {
+            error = !_fatal_reason.empty() ? _fatal_reason : "government_era_procurement_fatal";
+        }
         return false;
     }
     commit_price_ceilings();
@@ -309,7 +313,9 @@ bool NativeEconomyRuntime::run_structural_commit_drain(int64_t &work_done,
         }
     }
     if (_fatal) {
-        error = error.empty() ? "structural_commit_fatal" : error;
+        if (error.empty()) {
+            error = !_fatal_reason.empty() ? _fatal_reason : "structural_commit_fatal";
+        }
         return false;
     }
     if (_structural_cursor < n) {
@@ -410,7 +416,9 @@ bool NativeEconomyRuntime::run_building_employment_drain(int64_t &work_done,
         }
     }
     if (_fatal) {
-        error = error.empty() ? "building_employment_fatal" : error;
+        if (error.empty()) {
+            error = !_fatal_reason.empty() ? _fatal_reason : "building_employment_fatal";
+        }
         return false;
     }
     if (_building_cell_cursor < static_cast<int32_t>(cells.size())) {
@@ -633,7 +641,9 @@ bool NativeEconomyRuntime::run_building_production_drain(int64_t &work_done,
         _building_cell_cursor = total_cells;
     }
     if (_fatal) {
-        error = error.empty() ? "building_production_fatal" : error;
+        if (error.empty()) {
+            error = !_fatal_reason.empty() ? _fatal_reason : "building_production_fatal";
+        }
         return false;
     }
     if (_building_cell_cursor < static_cast<int32_t>(cells.size())) {
@@ -713,7 +723,9 @@ bool NativeEconomyRuntime::run_family_commit_drain(int64_t &work_done,
         }
     }
     if (_fatal) {
-        error = error.empty() ? "family_commit_fatal" : error;
+        if (error.empty()) {
+            error = !_fatal_reason.empty() ? _fatal_reason : "family_commit_fatal";
+        }
         return false;
     }
     if (_stage == Stage::FAMILY_COMMIT) {

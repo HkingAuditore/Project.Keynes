@@ -117,14 +117,8 @@ static func _ready(host, frames = null) -> void:
 	host._resource_visual_layer = host.ResourceVisualLayerScript.new()
 	host._resource_visual_layer.name = "ResourceVisualLayer"
 	host.add_child(host._resource_visual_layer)
-	# GrassComputeLayer (z=0) must be added after ResourceVisualLayer so ResourceGroundCover (z=0)
-	# renders underneath grass while roads/buildings/resources/shrubs/canopy (z>=1) stay above grass.
-	host._grass_compute_layer = host.GrassComputeLayerScript.new()
-	host._grass_compute_layer.name = "GrassComputeLayer"
-	host._grass_compute_layer.z_index = 0
-	host._grass_compute_layer.set_surface_wind_source(host._runtime_state.surface_wind)
-	host._grass_compute_layer.set_visual_quality(host.visual_quality)
-	host.add_child(host._grass_compute_layer)
+	# Compute/Shell grass layers are temporarily disabled (see GrassComputeLayer).
+	host._grass_compute_layer = null
 	if host._building_visual_layer.has_method("set_world_ext"):
 		host._building_visual_layer.set_world_ext(host._world_ext)
 	# Buildings share the same astronomical daylight state as terrain,

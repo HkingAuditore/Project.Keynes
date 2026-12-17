@@ -224,8 +224,9 @@ void main() {
 		float variation = float(packed & 0xFFu) / 255.0;
 		float coverage = float(n_count + 1) / 5.0;
 		vec3 col = shade_grass_pixel(map_uv, uv_screen, wp, h_weight, variation, coverage);
-		// Soft root blend into ground, crisp sunlit tips.
-		float alpha = mix(params.alpha_cfg.x, params.alpha_cfg.y, smoothstep(0.0, 0.75, h_weight)) * params.out_and_shade.z;
+		// Root alpha fades only the base into the ground; tip alpha fades only the upper tip.
+		float body_alpha = mix(params.alpha_cfg.x, 1.0, smoothstep(0.0, 0.35, h_weight));
+		float alpha = mix(body_alpha, params.alpha_cfg.y, smoothstep(0.60, 0.96, h_weight)) * params.out_and_shade.z;
 		imageStore(out_image, p, vec4(col, alpha));
 		return;
 	}
@@ -241,7 +242,9 @@ void main() {
 		float avg_h = (h_sum / float(n_count)) / 255.0;
 		float avg_v = (v_sum / float(n_count)) / 255.0;
 		vec3 col = shade_grass_pixel(map_uv, uv_screen, wp, avg_h, avg_v, 0.45);
-		float aa_alpha = (float(n_count) / 4.0) * params.alpha_cfg.w * params.out_and_shade.z;
+		float aa_body = mix(params.alpha_cfg.x, 1.0, smoothstep(0.0, 0.35, avg_h));
+		float aa_height_alpha = mix(aa_body, params.alpha_cfg.y, smoothstep(0.60, 0.96, avg_h));
+		float aa_alpha = (float(n_count) / 4.0) * params.alpha_cfg.w * aa_height_alpha * params.out_and_shade.z;
 		imageStore(out_image, p, vec4(col, aa_alpha));
 		return;
 	}
