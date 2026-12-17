@@ -723,13 +723,6 @@ void fragment() {
 	float sun_vis = 1.0;
 	float floor_shadow = 0.0;
 	float ground_ao = 0.0;
-	// 枯死树（VF_SNAG）和落叶/低叶量树冠不再保留完整茂密树冠的阴影与接地 AO 范围。
-	float foliage_shadow_r = (form == VF_SNAG)
-		? 0.34
-		: mix(0.38, 1.0, smoothstep(0.08, 0.72, ctx.leaf));
-	float foliage_shadow_a = (form == VF_SNAG)
-		? 0.36
-		: mix(0.38, 1.0, smoothstep(0.08, 0.72, ctx.leaf));
 #if defined(PK_VEG_GROVE) && !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	if ((form == VF_BROADLEAF || form == VF_CONIFER || form == VF_PALM || form == VF_SNAG)
 			&& veg_shade_quality >= 2 && v_f.w > 0.0) {
@@ -738,26 +731,28 @@ void fragment() {
 		// Grove sprites pack the whole cluster in [-1, 1]^2: sample a blurred mip of
 		// crown_art for a soft contact AO halo and a sun-shifted mip for directional cast shadow.
 		if (crown_art_bound) {
-			bool bare_ao = form == VF_BROADLEAF && ctx.leaf < mix(0.18, 0.78, ctx.seed);
-			int layer_ao = bare_ao ? 4 : form == VF_SNAG ? 3 : form;
+			bool bare_ao = form == VF_SNAG || (form == VF_BROADLEAF && ctx.leaf < mix(0.18, 0.78, ctx.seed));
+			float grove_r = bare_ao ? 0.30 : mix(0.55, 1.0, smoothstep(0.10, 0.75, ctx.leaf));
+			float grove_a = bare_ao ? 0.24 : mix(0.55, 1.0, smoothstep(0.10, 0.75, ctx.leaf));
+			int layer_ao = (form == VF_BROADLEAF && bare_ao) ? 4 : form == VF_SNAG ? 3 : form;
 			float col_ao = step(1.5, ctx.count) + step(5.5, ctx.count) + step(13.5, ctx.count);
 			float row_ao = step(0.5, fract(ctx.seed * 5.731 + 0.13));
 			vec2 cell_ao = vec2(col_ao, row_ao);
 			vec2 uv_ao = (cell_ao + vec2(p.x, -p.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
-			float blur_k = clamp(0.032 * ground_ao_radius * foliage_shadow_r, 0.010, 0.095);
+			float blur_k = clamp(0.032 * ground_ao_radius * grove_r, 0.008, 0.095);
 			float halo_cov = textureGrad(crown_art, vec3(uv_ao, float(layer_ao)),
 				vec2(blur_k * 0.25, 0.0), vec2(0.0, blur_k * 0.5)).a;
-			ground_ao = smoothstep(0.04, 0.72, halo_cov) * border_ao * ground_ao_strength * foliage_shadow_a;
+			ground_ao = smoothstep(0.04, 0.72, halo_cov) * border_ao * ground_ao_strength * grove_a;
 			if (local_day > 0.02 && floor_shadow_strength > 0.001) {
 				vec2 sl_g = vec2(dot(L.xy, bx), dot(L.xy, by)) / max(L.z, 0.30);
-				float sh_len = max(floor_shadow_length, 0.0) * foliage_shadow_r;
+				float sh_len = max(floor_shadow_length, 0.0) * grove_r;
 				vec2 p_sh = p + clamp(sl_g * (0.14 * sh_len), vec2(-0.42), vec2(0.42));
 				if (max(abs(p_sh.x), abs(p_sh.y)) < 0.98) {
 					vec2 uv_sh = (cell_ao + vec2(p_sh.x, -p_sh.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
-					float sh_blur = clamp(0.020 * floor_shadow_radius * foliage_shadow_r, 0.006, 0.095);
+					float sh_blur = clamp(0.020 * floor_shadow_radius * grove_r, 0.006, 0.095);
 					float sh_cov = textureGrad(crown_art, vec3(uv_sh, float(layer_ao)),
 						vec2(sh_blur * 0.25, 0.0), vec2(0.0, sh_blur * 0.5)).a;
-					floor_shadow = max(floor_shadow, smoothstep(0.12, 0.75, sh_cov) * border_ao * foliage_shadow_a);
+					floor_shadow = max(floor_shadow, smoothstep(0.12, 0.75, sh_cov) * border_ao * grove_a);
 				}
 			}
 		}
@@ -767,18 +762,22 @@ void fragment() {
 	if (crown_art_bound && !far && veg_shade_quality >= 1 && v_f.w > 0.0) {
 		bool casts_shadow = form != VF_ROCK && local_day > 0.02 && hs > 0.1;
 		bool canopy = veg_form_is_canopy(form);
-		float ao_radius = canopy && ground_ao_strength > 0.001 ? ground_ao_radius * foliage_shadow_r : 0.0;
-		float sh_length = max(floor_shadow_length, 0.0) * mix(0.55, 1.0, foliage_shadow_r);
-		float sh_radius = max(floor_shadow_radius, 0.05) * foliage_shadow_r;
+		float ao_radius = canopy && ground_ao_strength > 0.001 ? ground_ao_radius : 0.0;
+		float sh_length = max(floor_shadow_length, 0.0);
+		float sh_radius = max(floor_shadow_radius, 0.05);
 		if (casts_shadow || ao_radius > 0.0) {
 			vec2 sv = -vec2(dot(L.xy, bx), dot(L.xy, by)) * hs / max(L.z, 0.28);
+			// vf_canopy_shadows 内部按每株 slot.id 独立判定是否落叶/枯死（裸枝株收缩半径与不透明度），
+			// 同簇内绿树与枯树互不串扰；非冠层/孤株枯木在此按叶量缩放。
+			float non_canopy_r = (form == VF_SNAG) ? 0.30 : mix(0.42, 1.0, smoothstep(0.08, 0.72, ctx.leaf));
+			float non_canopy_a = (form == VF_SNAG) ? 0.24 : mix(0.42, 1.0, smoothstep(0.08, 0.72, ctx.leaf));
 			vec3 sh = canopy
 				? vf_canopy_shadows(p, ctx, form, sv, casts_shadow, ao_radius, sh_length, sh_radius)
-				: vec3(vf_soft_shadow(p, ctx.radius, s.shadow_crown, sv, sh_length, sh_radius), 0.0);
-			sun_vis = 1.0 - sh.y * 0.50 * step(0.001, s.cov) * foliage_shadow_a;
+				: vec3(vf_soft_shadow(p, ctx.radius, s.shadow_crown, sv, sh_length * non_canopy_r, sh_radius * non_canopy_r) * non_canopy_a, 0.0);
+			sun_vis = 1.0 - sh.y * 0.50 * step(0.001, s.cov);
 			float quad_edge = max(abs(p.x), abs(p.y));
-			floor_shadow = sh.x * (1.0 - smoothstep(0.72, 0.98, quad_edge)) * foliage_shadow_a;
-			ground_ao = sh.z * (1.0 - smoothstep(0.58, 0.995, quad_edge)) * ground_ao_strength * foliage_shadow_a;
+			floor_shadow = sh.x * (1.0 - smoothstep(0.72, 0.98, quad_edge));
+			ground_ao = sh.z * (1.0 - smoothstep(0.58, 0.995, quad_edge)) * ground_ao_strength;
 		}
 	}
 #endif

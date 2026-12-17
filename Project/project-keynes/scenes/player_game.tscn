@@ -1,6 +1,5 @@
 [gd_scene format=3 uid="uid://c6x8q3wvfm8sh"]
 
-[ext_resource type="PackedScene" path="res://scenes/ui/family_pin_board.tscn" id="family_pins"]
 [ext_resource type="Script" uid="uid://d2jlthr1nqltt" path="res://scripts/game/player_game.gd" id="1_player"]
 [ext_resource type="Script" uid="uid://cr8rfj8egdakv" path="res://scripts/rendering/hex_renderer.gd" id="2_renderer"]
 [ext_resource type="Script" uid="uid://cv6opgqbl5anq" path="res://scripts/rendering/map_camera.gd" id="3_camera"]
@@ -29,17 +28,18 @@
 [ext_resource type="Script" uid="uid://daseis1t8gm4q" path="res://scripts/rendering/trade_activity_layer.gd" id="30_trade_activity"]
 [ext_resource type="Script" uid="uid://cmbrjxwloi2go" path="res://scripts/rendering/cell_highlight_set.gd" id="31_cell_highlight_set"]
 [ext_resource type="Script" uid="uid://vxlkcifqptpf" path="res://scripts/rendering/cell_situation_layer.gd" id="32_situations"]
-[ext_resource type="Script" path="res://scripts/rendering/decision_marker_layer.gd" id="43_decision_markers"]
 [ext_resource type="PackedScene" path="res://scenes/ui/era_indicator.tscn" id="33_era_indicator"]
 [ext_resource type="PackedScene" path="res://scenes/ui/era_transition_flight.tscn" id="34_era_flight"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud_status_card.tscn" id="35_status_card"]
-[ext_resource type="PackedScene" path="res://scenes/ui/hud_alert_strip.tscn" id="40_alert_strip"]
 [ext_resource type="PackedScene" path="res://scenes/ui/military_peace_window.tscn" id="36_peace"]
 [ext_resource type="PackedScene" path="res://scenes/ui/military_map_toolbar.tscn" id="37_military_map"]
 [ext_resource type="Script" uid="uid://bxwg08thwofbj" path="res://scripts/rendering/map_draw_visibility.gd" id="38_map_visibility"]
 [ext_resource type="Script" uid="uid://ctp20cv1eoa2u" path="res://scripts/rendering/player_map_viewport.gd" id="39_map_viewport"]
-[ext_resource type="Script" path="res://scripts/rendering/district_hover_layer.gd" id="41_district_hover"]
-[ext_resource type="Script" path="res://scripts/rendering/district_overlay_present.gd" id="42_district_present"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud_alert_strip.tscn" id="40_alert_strip"]
+[ext_resource type="Script" uid="uid://bxvqfowxampeu" path="res://scripts/rendering/district_hover_layer.gd" id="41_district_hover"]
+[ext_resource type="Script" uid="uid://b23e4cnyvg6ql" path="res://scripts/rendering/district_overlay_present.gd" id="42_district_present"]
+[ext_resource type="Script" uid="uid://0lfy7jb2g5v" path="res://scripts/rendering/decision_marker_layer.gd" id="43_decision_markers"]
+[ext_resource type="PackedScene" path="res://scenes/ui/family_pin_board.tscn" id="family_pins"]
 
 [node name="PlayerGame" type="Node2D" unique_id=198229795]
 script = ExtResource("1_player")
@@ -103,7 +103,7 @@ script = ExtResource("5_highlight")
 [node name="DataOverlayLayer" type="Node2D" parent="MapViewport/WorldRoot" unique_id=2064388670]
 script = ExtResource("11_overlay")
 
-[node name="DistrictHoverLayer" type="Node2D" parent="MapViewport/WorldRoot"]
+[node name="DistrictHoverLayer" type="Node2D" parent="MapViewport/WorldRoot" unique_id=815117379]
 top_level = true
 z_index = 8
 script = ExtResource("41_district_hover")
@@ -123,9 +123,9 @@ top_level = true
 z_index = 2
 script = ExtResource("30_trade_activity")
 
-[node name="SettlementLabelViewport" type="SubViewport" parent="."]
-transparent_bg = true
+[node name="SettlementLabelViewport" type="SubViewport" parent="." unique_id=8272314]
 disable_3d = true
+transparent_bg = true
 gui_disable_input = true
 size_2d_override_stretch = true
 render_target_update_mode = 0
@@ -172,7 +172,7 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("32_situations")
 
-[node name="DecisionMarkerLayer" type="Control" parent="UI/UIRoot/HUDLayer"]
+[node name="DecisionMarkerLayer" type="Control" parent="UI/UIRoot/HUDLayer" unique_id=49929717]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -182,7 +182,7 @@ grow_vertical = 2
 mouse_filter = 1
 script = ExtResource("43_decision_markers")
 
-[node name="SettlementLabelImage" type="TextureRect" parent="UI/UIRoot/HUDLayer"]
+[node name="SettlementLabelImage" type="TextureRect" parent="UI/UIRoot/HUDLayer" unique_id=1196383330]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -199,7 +199,7 @@ anchors_preset = 0
 anchor_right = 0.0
 grow_horizontal = 1
 
-[node name="HudAlertStrip" parent="UI/UIRoot/HUDLayer" instance=ExtResource("40_alert_strip")]
+[node name="HudAlertStrip" parent="UI/UIRoot/HUDLayer" unique_id=1674708822 instance=ExtResource("40_alert_strip")]
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 104.0
@@ -210,13 +210,6 @@ offset_bottom = 126.0
 [node name="PerfMiniHUD" parent="UI/UIRoot/HUDLayer" unique_id=1339658041 instance=ExtResource("16_perf")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -260.0
-offset_top = 72.0
-offset_right = -16.0
-grow_horizontal = 0
 
 [node name="MapOverlayToolbar" parent="UI/UIRoot/HUDLayer" unique_id=1329221014 instance=ExtResource("17_overlay_toolbar")]
 unique_name_in_owner = true
@@ -225,20 +218,17 @@ anchors_preset = 0
 [node name="MilitaryMapToolbar" parent="UI/UIRoot/HUDLayer" unique_id=1329221015 instance=ExtResource("37_military_map")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
 offset_left = -68.0
 offset_top = 84.0
 offset_right = -12.0
 offset_bottom = 496.0
-grow_horizontal = 0
 grow_vertical = 1
 
 [node name="CountryActionBar" parent="UI/UIRoot/HUDLayer" unique_id=416698945 instance=ExtResource("18_country_bar")]
 unique_name_in_owner = true
 layout_mode = 0
 anchors_preset = 0
+anchor_top = 0.0
 anchor_right = 0.0
 anchor_bottom = 0.0
 offset_left = 0.0
@@ -296,6 +286,9 @@ grow_vertical = 1
 unique_name_in_owner = true
 layout_mode = 1
 
+[node name="FamilyPins" parent="UI/UIRoot/PanelLayer" unique_id=767748736 instance=ExtResource("family_pins")]
+layout_mode = 0
+
 [node name="EraOverlayLayer" type="Control" parent="UI/UIRoot" unique_id=622916384]
 layout_mode = 1
 anchors_preset = 15
@@ -306,9 +299,6 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="EraTransitionFlight" parent="UI/UIRoot/EraOverlayLayer" unique_id=207719303 instance=ExtResource("34_era_flight")]
-
-[node name="FamilyPins" parent="UI/UIRoot/PanelLayer" instance=ExtResource("family_pins")]
-layout_mode = 0
 
 [node name="ModalLayer" type="Control" parent="UI/UIRoot" unique_id=1165939887]
 layout_mode = 1

@@ -287,21 +287,28 @@ vec2 vf_soft_shadow(vec2 p, float radius, vec4 crown, vec2 sv, float shadow_leng
 
 #ifdef VF_CROWN_ART
 #if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM) && !defined(PK_VEG_FAR_ONLY)
-vec3 vf_canopy_shadow_at(vec2 p, VfSlot slot, vec2 axis, float offset_length,
+bool vf_slot_is_bare(int form, float id, float leaf) {
+	return form == VF_SNAG || (form == VF_BROADLEAF && leaf < mix(0.18, 0.78, id));
+}
+
+vec3 vf_canopy_shadow_at(vec2 p, VfSlot slot, int form, float leaf, vec2 axis, float offset_length,
 		float max_len, float ao_radius, float shadow_radius) {
 	if (!slot.live) {
 		return vec3(0.0);
 	}
+	bool bare = vf_slot_is_bare(form, slot.id, leaf);
+	float bare_r = bare ? 0.30 : 1.0;
+	float bare_a = bare ? 0.24 : 1.0;
 	float distance_to_crown = length(p - slot.c);
 	float cast = 0.0;
 	if (max_len > 0.0) {
-		cast = vf_ellipse_shadow(p, slot, axis, offset_length, max_len, shadow_radius);
+		cast = vf_ellipse_shadow(p, slot, axis, offset_length, max_len * (bare ? 0.55 : 1.0), shadow_radius * bare_r) * bare_a;
 	}
 	float ao = 0.0;
 	if (ao_radius > 0.0) {
-		float d = distance_to_crown / (slot.r * ao_radius);
+		float d = distance_to_crown / max(slot.r * ao_radius * bare_r, 0.001);
 		if (d < 1.6) {
-			ao = exp(-2.0 * d * d) * (1.0 - smoothstep(1.0, 1.6, d));
+			ao = exp(-2.0 * d * d) * (1.0 - smoothstep(1.0, 1.6, d)) * bare_a;
 		}
 	}
 	float on_crown = cast * smoothstep(slot.r * 0.9, slot.r * 1.25, distance_to_crown);
@@ -323,7 +330,7 @@ vec3 vf_canopy_shadows(vec2 p, VegCtx ctx, int form, vec2 sv, bool casts_shadow,
 		int count = int(max(ctx.count, 1.0) + 0.5);
 		for (int k = 0; k < count; k++) {
 			VfSlot slot = vf_ring_slot(k, count, ctx, r0, 1.0, keep, form);
-			shadows = max(shadows, vf_canopy_shadow_at(p, slot, axis, offset_length, max_len, ao_radius, shadow_radius));
+			shadows = max(shadows, vf_canopy_shadow_at(p, slot, form, ctx.leaf, axis, offset_length, max_len, ao_radius, shadow_radius));
 		}
 	} else {
 		float pitch = r0 * 1.62;
@@ -349,7 +356,7 @@ vec3 vf_canopy_shadows(vec2 p, VegCtx ctx, int form, vec2 sv, bool casts_shadow,
 		for (int j = first.y; j <= last.y; j++) {
 			for (int i = first.x; i <= last.x; i++) {
 				VfSlot slot = vf_grid_slot(vec2(float(i), float(j)), ctx.seed_offset, pitch, r0, 1.0, keep);
-				shadows = max(shadows, vf_canopy_shadow_at(p, slot, axis, offset_length, max_len, ao_radius, shadow_radius));
+				shadows = max(shadows, vf_canopy_shadow_at(p, slot, form, ctx.leaf, axis, offset_length, max_len, ao_radius, shadow_radius));
 			}
 		}
 	}
