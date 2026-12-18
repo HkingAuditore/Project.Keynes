@@ -85,7 +85,9 @@ func _play_to_wait(config: NewGameConfig, hold: bool) -> Dictionary:
 	var copies := 0
 	for day in range(1, WAITING_DAY + 1):
 		var map_day: int = -1 if _hold_map else day
-		_calendar_limit = day + 1 if day == WAITING_DAY else day
+		# A story offer no longer stops the worker. Keep the answer day sealed
+		# out of this comparison until the fixture submits the player's choice.
+		_calendar_limit = day
 		if not await _wait_for_runtime_day(day, map_day, _calendar_limit):
 			_clock.pause(true)
 			_clock.bind_runtime_calendar(_admit_day)
@@ -106,7 +108,7 @@ func _play_to_wait(config: NewGameConfig, hold: bool) -> Dictionary:
 				"day %d leaves the map at its last published textures" % day)
 	var control := _generator.get_runtime_control_state()
 	var offer: Dictionary = _controller.narrative_service().active_offer()
-	_check(not _clock.paused and _host._calendar_admitted_through > WAITING_DAY
+	_check(not _clock.paused and _host._calendar_admitted_through == WAITING_DAY
 		and control.get("simulation_committed_day") == WAITING_DAY
 		and String(control.get("player_block_reason", "")).is_empty()
 		and String(_host.player_confirmation_view().get("reason", "")).is_empty()
@@ -270,10 +272,13 @@ func _check_load_discards_pending_map() -> void:
 	var receipt: Dictionary = flow.on_option_chosen(int(offer.offer_id), int(offer.offer_generation), 0)
 	_check(receipt.get("ok", false) and int(receipt.effective_day) == WAITING_DAY + 1,
 		"player answer is admitted for the next day")
-	_clock.pause(false)
 	var next_day := WAITING_DAY + 1
+	_calendar_limit = next_day
+	_clock.bind_runtime_calendar(_admit_fixture_day)
+	_clock.pause(false)
 	var arrived := await _wait_for_runtime_day(next_day)
 	_clock.pause(true)
+	_clock.bind_runtime_calendar(_admit_day)
 	if arrived:
 		_check(_host.received_worker_day() == next_day, "only the answered day was delivered before save")
 		await _save_and_reload_pending_map(next_day)

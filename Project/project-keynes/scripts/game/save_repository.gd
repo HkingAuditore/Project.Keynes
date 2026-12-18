@@ -151,7 +151,7 @@ func begin_slot_change(slot_id: String, deleting: bool) -> Dictionary:
 	if storage == null:
 		push_error("[save] Missing Web save bridge. Run patch_web_pack.py --save-sync-only on the Web export.")
 		return _error("save_bridge_missing", "当前网页版本缺少存档组件，请刷新后重试。")
-	var path := ProjectSettings.globalize_path(_slot_path(slot_id))
+	var path := ProjectSettings.globalize_path(_slot_path(slot_id, true))
 	var ticket: Object = storage.begin(path, deleting)
 	if ticket == null:
 		return _error("save_persistence_failed", "浏览器未能打开存档，请检查存储权限和可用空间。")
@@ -203,13 +203,14 @@ func write_slot_background(slot_id: String, header_fields: Dictionary,
 
 
 func write_slot(slot_id: String, header_fields: Dictionary, sections: Dictionary) -> Dictionary:
-	if slot_id == "autosave":
-		for suffix in ["", ".bak"]:
-			var existing := _peek_format_version(_slot_path(slot_id) + String(suffix))
-			if existing >= 0 and existing != FORMAT_VERSION:
-				return _error("autosave_version_incompatible", "已保留旧版自动存档，请使用手动存档。")
 	if slot_id not in SLOT_IDS:
 		return _error("slot_invalid", "存档槽位无效。")
+	var path := _slot_path(slot_id, true)
+	if slot_id == "autosave":
+		for suffix in ["", ".bak"]:
+			var existing := _peek_format_version(path + String(suffix))
+			if existing >= 0 and existing != FORMAT_VERSION:
+				return _error("autosave_version_incompatible", "已保留其他版本的自动存档，请使用手动存档。")
 	_ensure_directory()
 	var section_table: Array = []
 	var has_runtime := sections.has("simulation_runtime")
@@ -267,7 +268,6 @@ func write_slot(slot_id: String, header_fields: Dictionary, sections: Dictionary
 	var checked := ContainerReader.validate_header(encoded_header, offset)
 	if not bool(checked.ok):
 		return checked
-	var path := _slot_path(slot_id)
 	var temp_path := path + ".tmp"
 	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
@@ -290,15 +290,16 @@ func write_slot(slot_id: String, header_fields: Dictionary, sections: Dictionary
 	var absolute := ProjectSettings.globalize_path(path)
 	var absolute_temp := ProjectSettings.globalize_path(temp_path)
 	var absolute_backup := ProjectSettings.globalize_path(path + ".bak")
-	if FileAccess.file_exists(path + ".bak"):
-		DirAccess.remove_absolute(absolute_backup)
-	if FileAccess.file_exists(path):
+	var had_primary := FileAccess.file_exists(path)
+	if had_primary:
+		if FileAccess.file_exists(path + ".bak"):
+			DirAccess.remove_absolute(absolute_backup)
 		var backup_error := DirAccess.rename_absolute(absolute, absolute_backup)
 		if backup_error != OK:
 			return _error("save_backup_failed", "无法备份旧存档。")
 	var replace_error := DirAccess.rename_absolute(absolute_temp, absolute)
 	if replace_error != OK:
-		if FileAccess.file_exists(path + ".bak"):
+		if had_primary:
 			DirAccess.rename_absolute(absolute_backup, absolute)
 		return _error("save_replace_failed", "无法替换存档文件。")
 	return {"ok": true, "code": "ok", "message": "", "path": path, "header": header}
@@ -392,8 +393,22 @@ func _technology_industry_revision(header: Dictionary) -> int:
 		LEGACY_TECHNOLOGY_INDUSTRY_REVISION))
 
 
-func _slot_path(slot_id: String) -> String:
-	return "%s/%s.pksv" % [_save_dir, slot_id]
+func _slot_path(slot_id: String, writing: bool = false) -> String:
+	var path := "%s/%s.pksv" % [_save_dir, slot_id]
+	if slot_id != "autosave":
+		return path
+	# 旧档与其备份原位保留。新版首次写入成功前，列表仍可说明旧档不兼容。
+	var current := "%s/autosave.v%d.pksv" % [_save_dir, FORMAT_VERSION]
+	if FileAccess.file_exists(current) or FileAccess.file_exists(current + ".bak"):
+		return current
+	if writing:
+		var primary := _peek_format_version(path)
+		var backup := _peek_format_version(path + ".bak")
+		if primary > FORMAT_VERSION or backup > FORMAT_VERSION:
+			return path
+		if (primary >= 0 and primary < FORMAT_VERSION) or (backup >= 0 and backup < FORMAT_VERSION):
+			return current
+	return path
 
 
 func _peek_format_version(path: String) -> int:

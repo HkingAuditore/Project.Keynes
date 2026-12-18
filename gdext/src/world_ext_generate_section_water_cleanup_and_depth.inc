@@ -49,7 +49,7 @@
                         comp_cl.push_back(ni);
                     }
                 }
-                const bool keep_as_lake = int(comp_cl.size()) >= hydro_lake_min_cells;
+                const bool keep_as_lake = guides || int(comp_cl.size()) >= hydro_lake_min_cells;
                 for (int v : comp_cl) {
                     if (keep_as_lake) {
                         TERR[v] = 18; // LAKE

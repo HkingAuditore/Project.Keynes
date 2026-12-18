@@ -60,9 +60,82 @@ class FakeLayer extends ShrubLayer:
 		pass
 
 
+class FillLayer extends FakeLayer:
+	var visited: Array[int] = []
+	var period := 0.0
+
+	func _wrap_period_x() -> float:
+		return period
+
+	func detail_chunk_id_for_cell(cell_idx: int) -> int:
+		return cell_idx >> 8
+
+	func detail_chunk_cells(chunk_id: int) -> PackedInt32Array:
+		return PackedInt32Array(range(chunk_id * 256, (chunk_id + 1) * 256))
+
+	func _chunk_world_bounds(chunk_id: int) -> Rect2:
+		return Rect2(chunk_id * 100, 0, 100, 100)
+
+	func detail_chunk_is_render_visible(chunk_id: int) -> bool:
+		return chunk_id != 1
+
+	func refresh_chunk_for_succession(chunk_id: int, cells: PackedInt32Array,
+			count: int = 0, dirty: PackedInt32Array = PackedInt32Array()) -> bool:
+		visited.append(chunk_id)
+		return super.refresh_chunk_for_succession(chunk_id, cells, count, dirty)
+
+
 func _init() -> void:
+	_test_first_fill()
 	_run()
 	quit(0 if _failures == 0 else 1)
+
+
+func _test_first_fill() -> void:
+	var renderer = HexRendererScript.new()
+	for i in 17:
+		var layer := FillLayer.new()
+		renderer.add_child(layer)
+		renderer._detail_layers.append(layer)
+	renderer._detail_deferred_chunks = {0: 1, 1: 1, 2: 1}
+	renderer.set_camera_view(Rect2(0, 0, 300, 100), Vector2(190, 50), 1.0)
+	var frames := 0
+	var peak_usec := 0
+	while frames < 600:
+		var start := Time.get_ticks_usec()
+		renderer._reactivate_deferred_detail_chunks()
+		renderer._drain_detail_refresh_queue()
+		peak_usec = maxi(peak_usec, Time.get_ticks_usec() - start)
+		frames += 1
+		if renderer._detail_deferred_chunks.is_empty() and renderer._detail_refresh_batches.is_empty() \
+				and renderer._detail_refresh_queue.is_empty() and renderer._detail_plan_phase == renderer.DETAIL_PLAN_IDLE:
+			break
+	var tasks := 0
+	var ordered := true
+	for layer in renderer._detail_layers:
+		tasks += layer.refresh_count
+		ordered = ordered and layer.visited == [2, 0, 1] and layer.last_dirty_indices.size() == 256
+	print("first fill: tasks=%d frames=%d peak_usec=%d" % [tasks, frames, peak_usec])
+	_expect("one full refresh per chunk and profile, nearest visible first", tasks == 51 and ordered)
+	_expect("fill releases all inflight cells", renderer._detail_scatter_state.scatter_inflight.is_empty())
+	_expect("cold budget ends with the fill", not renderer._detail_scatter_state.filling_cold_chunk)
+	for layer in renderer._detail_layers:
+		layer.period = 300.0
+	renderer._detail_deferred_chunks = {0: 1, 2: 1}
+	renderer.set_camera_view(Rect2(-100, 0, 300, 100), Vector2(-10, 50), 1.0)
+	_expect("nearest visible chunk across the wrap seam starts first",
+		renderer._detail_scatter_state.filling_chunk_id == 2)
+	renderer.queue_detail_scatter_refresh(PackedInt32Array([520]))
+	for i in 100:
+		renderer._reactivate_deferred_detail_chunks()
+		renderer._drain_detail_refresh_queue()
+		if renderer._detail_layers[0].visited.size() >= 5:
+			break
+	_expect("latest change during fill runs before the next cold chunk",
+		renderer._detail_layers[0].visited == [2, 0, 1, 2, 2]
+		and renderer._detail_layers[0].last_dirty_indices == PackedInt32Array([520]))
+	renderer._detail_layers.clear()
+	renderer.free()
 
 
 func _run() -> void:

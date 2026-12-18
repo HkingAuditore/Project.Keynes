@@ -23,9 +23,74 @@ func _expect(label: String, condition: bool) -> void:
 
 
 func _run() -> void:
-	_test_pkmap_roundtrip()
-	_test_pkmap_bypass()
+	await _test_pkmap_roundtrip()
+	await _test_pkmap_bypass()
 	_test_post_base_lake()
+	_test_surveyed_rivers()
+	_test_inland_river_bake()
+
+
+func _test_surveyed_rivers() -> void:
+	var ext: Object = ClassDB.instantiate("DCWorldExt")
+	var generator := MapGenerator.new()
+	var cfg := generator._native_generation_cfg_dict(MapConfig.make(16, 12))
+	var profile := generator._native_generation_profile_dict()
+	var input := _synthetic_payload(16, 12)
+	var n := 16 * 12
+	# 河道旁保留一格实测湖，周围的大面积干盆地不能自动灌水。
+	for row in range(4, 8):
+		for col in range(5, 10):
+			input.elevation_arr[row * 16 + col] = 0.52
+	var lake := 6 * 16 + 9
+	input.elevation_arr[lake] = 0.45
+	input.terrain_arr = PkmapIOScript.initial_terrain_from_elevation(input.elevation_arr, 16, 12, 0.5)
+	var guides := _filled_i32(n, -1)
+	for i in range(lake - 4, lake):
+		guides[i] = i + 1
+	input.river_guides = guides
+	var result: Dictionary = ext.run_native_world_generate_post_base_pass(1, cfg, profile, input)
+	_expect("survey accepted", result.rc == 0 and result.get("river_guide_edges") == 4)
+	if result.rc != 0:
+		return
+	_expect("only mapped lake survives", result.terrain_arr.count(TerrainType.TERRAIN.LAKE) == 1
+		and result.terrain_arr[lake] == TerrainType.TERRAIN.LAKE and result.hydro_parent_arr[lake] == -1)
+	for i in range(lake - 4, lake):
+		_expect("guided drainage and display agree", result.hydro_parent_arr[i] == i + 1
+			and result.river_downstream_arr[i] == i + 1 and result.has_river_arr[i] == 1)
+	for invalid in [lake - 2, lake + 1, n]:
+		input.river_guides[lake - 1] = invalid
+		var rejected: Dictionary = ext.run_native_world_generate_post_base_pass(1, cfg, profile, input)
+		_expect("reject cyclic, disconnected or invalid river", rejected.rc != 0)
+
+
+func _test_inland_river_bake() -> void:
+	var ext: Object = ClassDB.instantiate("DCWorldExt")
+	var payload := _synthetic_payload(10, 8)
+	payload.width = 10
+	payload.height = 8
+	# 终点 46 的东邻 47 是海格，只有普通河口才应向它延伸。
+	for i in range(43, 47):
+		payload.has_river_arr[i] = 1
+		payload.river_flow_arr[i] = 0.8
+		if i != 46:
+			payload.river_downstream_arr[i] = i + 1
+			payload.hydro_parent_arr[i] = i + 1
+	var knobs := {"width": 180, "height": 120, "inv_world_x": 10.0, "inv_world_y": 10.0,
+		"base_radius_px": 2.0, "river_endpoint_taper_cells": 0.0}
+	var extents: Array[int] = []
+	for parent in [-1, 47]:
+		payload.hydro_parent_arr[46] = parent
+		var cached: Dictionary = ext.restuff_generation_river_cache(payload)
+		_expect("cache river for bake", cached.ok)
+		var baked: Dictionary = ext.run_bake_river_sdf_pass(knobs)
+		_expect("native river bake", not baked.fallback)
+		var last := -1
+		var pixels: PackedFloat32Array = baked.out_buf
+		for i in range(pixels.size()):
+			if pixels[i] > 0.5:
+				last = maxi(last, i % 180)
+		extents.append(last)
+	_expect("dry end stops before neighboring sea", extents[0] > 0 and extents[0] < extents[1])
 
 
 func _filled_f32(n: int, value: float) -> PackedFloat32Array:
@@ -217,6 +282,26 @@ func _test_post_base_lake() -> void:
 			if int(tarr[i]) == TerrainType.TERRAIN.LAKE:
 				lakes += 1
 	_expect("lake basin becomes LAKE", lakes >= 8)
+	# 同一盆地指定干燥内流终点后，汇水和可视河道都应在此结束。
+	var sink := 6 * width + 8
+	elevation[sink] = 0.501
+	var mask := _filled_u8(n, 0)
+	mask[sink] = 1
+	var inland := {
+		"q_arr": qr["q_arr"], "r_arr": qr["r_arr"], "elevation_arr": elevation,
+		"moisture_arr": moisture, "terrain_arr": terrain, "inland_sink_arr": mask,
+	}
+	var config := generator._native_generation_cfg_dict(cfg)
+	var profile := generator._native_generation_profile_dict()
+	var dry: Dictionary = ext.run_native_world_generate_post_base_pass(21, config, profile, inland)
+	_expect("dry sink recognized", dry.get("inland_sink_count", 0) == 1)
+	_expect("sink stays on land", dry.is_water_arr[sink] == 0)
+	_expect("inland river reaches sink", dry.has_river_arr[sink] == 1 and dry.river_downstream_arr.has(sink))
+	_expect("both graphs terminate", dry.hydro_parent_arr[sink] == -1 and dry.river_downstream_arr[sink] == -1)
+	for invalid in [PackedByteArray([1]), _filled_u8(n, 2), "bad mask"]:
+		inland.inland_sink_arr = invalid
+		var rejected: Dictionary = ext.run_native_world_generate_post_base_pass(21, config, profile, inland)
+		_expect("reject malformed sink mask", rejected.rc != 0)
 	var restuff_in := post_res.duplicate(true)
 	restuff_in["width"] = width
 	restuff_in["height"] = height

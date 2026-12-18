@@ -245,7 +245,6 @@ var _runtime_vision_result: Dictionary = {}
 var _building_visual_intel: BuildingVisualIntelCache:
 	get: return _presentation._building_visual_intel
 	set(value): _presentation._building_visual_intel = value
-var _building_visual_next_poll_msec: int = 0
 var _building_visual_type_count: int:
 	get: return _presentation._building_visual_type_count
 	set(value): _presentation._building_visual_type_count = value

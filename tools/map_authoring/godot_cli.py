@@ -17,7 +17,7 @@ _ZIP_DIR = "Godot_v4.6.2-stable_win64.exe"
 # is often extracted next to the repo, and a directory named *.exe means the binary
 # sits one level deeper. Console builds are listed before the GUI ones.
 _CANDIDATES = tuple(
-    str(base / part)
+    str(base.joinpath(*part))
     for name in _NAMES
     for base in (_REPO_ROOT, _ABOVE_REPO, _GRAND_REPO)
     for part in ((name,), (_ZIP_DIR, name))

@@ -149,9 +149,8 @@ func _service_runtime_progress(host, frame_usec: int) -> void:
 		host._sched_proc_country_visual_ms += host._sched_elapsed_ms(segment_usec)
 	host._service_worker_map_presentation(frame_usec)
 	segment_usec = Time.get_ticks_usec()
-	var now_msec = Time.get_ticks_msec()
-	if read_due and now_msec >= host._building_visual_next_poll_msec:
-		host._building_visual_next_poll_msec = now_msec + 100
+	if read_due and host._runtime_ready_for_ticks \
+			and host._runtime_commit_day > host._presentation._last_building_tick:
 		host._refresh_building_visual_intel({})
 	host._sched_proc_building_ms += host._sched_elapsed_ms(segment_usec)
 	if not host._map_overlay_dirty or host._map_overlay_request.is_empty():
@@ -495,7 +494,7 @@ func _publish_fast_tick_perf_sample(host,
 			- (host._settlement_label_layer.get_last_rebuild_ms() \
 				if host._settlement_label_layer != null else 0.0)
 			- host._map_overlay_last_bake_ms
-			- host._sched_proc_country_visual_ms),
+			- host._sched_proc_country_visual_ms / maxi(1, host._sched_proc_frames)),
 	}
 	host._sched_proc_frames = 0
 	host._sched_proc_economy_input_ms = 0.0

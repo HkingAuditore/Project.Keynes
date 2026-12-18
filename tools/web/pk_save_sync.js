@@ -1,6 +1,6 @@
 // Only the main browser thread owns the IDBFS mount.
 if (typeof window !== 'undefined') {
-    const slot = /^(\/userfs\/godot\/app_userdata\/ProjectKeynes\/saves\/(autosave|manual_[123])\.pksv)(?:\.bak|\.tmp)?$/;
+    const slot = /^(\/userfs\/godot\/app_userdata\/ProjectKeynes\/saves\/(autosave(?:\.v3)?|manual_[123])\.pksv)(?:\.bak|\.tmp)?$/;
     const parent = path => path.slice(0, path.lastIndexOf('/'));
     const reconcile = IDBFS.reconcile;
     IDBFS.reconcile = function (src, dst, done) {
@@ -45,7 +45,7 @@ if (typeof window !== 'undefined') {
         begin(path, deleting) {
             const match = slot.exec(path);
             if (!GodotFS._idbfs || !IDBFS.dbs['/userfs'] || !match || match[1] !== path ||
-                typeof deleting !== 'boolean' || (deleting && match[2] === 'autosave')) return null;
+                typeof deleting !== 'boolean' || (deleting && match[2].startsWith('autosave'))) return null;
             // SaveRepository writes a separate .tmp and only renames/unlinks
             // these nodes. Pin their buffers until the transaction settles.
             try {

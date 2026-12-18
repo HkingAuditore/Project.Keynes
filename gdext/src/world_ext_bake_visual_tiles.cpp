@@ -128,8 +128,9 @@ godot::Dictionary DCWorldExt::run_bake_visual_tile_layer_pass(godot::Dictionary 
     const double raster_scale_x = normal_reference_step_x / step_x;
     const double raster_scale_y = normal_reference_step_y / step_y;
     const double distance_scale = std::sqrt(std::max(1e-8, raster_scale_x * raster_scale_y));
-    const double river_sdf_max_dist_px = std::max(1.0, std::min(60.0,
-            double(knobs.get("sdf_max_dist_px", 5.0)) * distance_scale));
+    // 河岸过渡带按目标纹素计算。基线分辨率封顶时，按距离倍率放大会淹没大图的窄河谷。
+    const double river_sdf_max_dist_px = std::clamp(
+            double(knobs.get("sdf_max_dist_px", 3.5)), 1.0, 60.0);
     const double coast_sdf_max_dist_px = std::max(1.0, std::min(60.0,
             double(knobs.get("coast_sdf_max_dist_px", 8.0)) * distance_scale));
     const int shore_carve_band_px = std::max(1, std::min(60, int(std::round(
@@ -181,8 +182,8 @@ godot::Dictionary DCWorldExt::run_bake_visual_tile_layer_pass(godot::Dictionary 
     work_knobs["size_y"] = step_y * double(WH);
     work_knobs["inv_world_x"] = 1.0 / step_x;
     work_knobs["inv_world_y"] = 1.0 / step_y;
-    work_knobs["base_radius_px"] = std::max(0.5,
-            hex_size * double(knobs.get("river_stroke_hex_factor", 0.035)) / step_x);
+    work_knobs["base_radius_px"] = std::max(0.14,
+            hex_size * double(knobs.get("river_stroke_hex_factor", 0.014)) / step_x);
     work_knobs["sdf_max_dist_px"] = river_sdf_max_dist_px;
     work_knobs["coast_sdf_max_dist_px"] = coast_sdf_max_dist_px;
     work_knobs["shore_carve_band"] = shore_carve_band_px;

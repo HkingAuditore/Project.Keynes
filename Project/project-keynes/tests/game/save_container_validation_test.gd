@@ -120,14 +120,54 @@ func _test_legacy_autosave() -> void:
 		_expect("legacy slot is visibly incompatible", listing.size() == 1 and listing[0].incompatible
 			and not listing[0].loadable and Reader.LEGACY_FORMAT_REASON in listing[0].reason
 			and listing[0].format_version == Reader.FORMAT_VERSION - 1)
-		var denied: Dictionary = repository.write_slot("autosave", {}, {"payload": PackedByteArray([1])})
-		_expect("legacy autosave and backup are protected", denied.code == "autosave_version_incompatible"
-			and FileAccess.get_file_as_bytes(path) == original)
 		_expect("legacy container refused before payload decoding",
 			Reader.read_container(path, true).code == "save_format_version_incompatible"
 			and repository.load_slot("autosave").code == "save_format_version_incompatible"
 			and repository.load_preview("autosave").code == "save_format_version_incompatible")
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		var invalid := repository.write_slot("autosave", {"day": -1}, {"payload": PackedByteArray([1])})
+		_expect("invalid replacement leaves the old slot visible", invalid.code == "save_header_invalid"
+			and repository.load_slot("autosave").code == "save_format_version_incompatible")
+		var saved := repository.write_slot("autosave", {"day": 22}, {"preview": PackedByteArray([1])})
+		_expect("legacy autosave and backup are protected", saved.ok
+			and FileAccess.get_file_as_bytes(path) == original)
+		var reopened := Repository.new(TEST_DIR)
+		_expect("new autosave is visible on restart", reopened.load_slot("autosave").ok
+			and reopened.load_preview("autosave").ok and reopened.list_slots(true).back().day == 22)
+		_reset_test_directory()
+
+	var primary := TEST_DIR.path_join("autosave.pksv")
+	for suffix in ["", ".bak"]:
+		var file := FileAccess.open(primary + suffix, FileAccess.WRITE)
+		file.store_buffer("PKSV".to_ascii_buffer())
+		file.store_32(Reader.FORMAT_VERSION - 1)
+		file.store_32(0)
+		file.close()
+	var legacy := FileAccess.get_file_as_bytes(primary)
+	var first := repository.write_slot("autosave", {"day": 22}, {"payload": PackedByteArray([1])})
+	var second := repository.write_slot("autosave", {"day": 23}, {"payload": PackedByteArray([2])})
+	_expect("both legacy files survive current backup rotation", first.ok and second.ok
+		and FileAccess.get_file_as_bytes(primary) == legacy
+		and FileAccess.get_file_as_bytes(primary + ".bak") == legacy
+		and Reader.read_container(second.path + ".bak").header.day == 22
+		and repository.load_slot("autosave").header.day == 23)
+	if second.ok:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(second.path))
+		var recovered := Repository.new(TEST_DIR)
+		_expect("current backup wins over legacy primary", recovered.load_slot("autosave").header.day == 22)
+		var next := recovered.write_slot("autosave", {"day": 24}, {"payload": PackedByteArray([3])})
+		_expect("only remaining current backup survives a new save", next.ok
+			and FileAccess.file_exists(second.path + ".bak")
+			and Reader.read_container(second.path + ".bak").header.day == 22)
+	_reset_test_directory()
+	var future := FileAccess.open(primary, FileAccess.WRITE)
+	future.store_buffer("PKSV".to_ascii_buffer())
+	future.store_32(Reader.FORMAT_VERSION + 1)
+	future.close()
+	var before := FileAccess.get_file_as_bytes(primary)
+	var denied := repository.write_slot("autosave", {}, {"payload": PackedByteArray([1])})
+	_expect("future autosave is protected", denied.code == "autosave_version_incompatible"
+		and FileAccess.get_file_as_bytes(primary) == before)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(primary))
 
 
 func _benchmark_listing() -> void:
@@ -158,6 +198,10 @@ func _write(header: Dictionary, payload: PackedByteArray) -> void:
 
 func _path() -> String:
 	return TEST_DIR.path_join("malformed.pksv")
+
+func _reset_test_directory() -> void:
+	_cleanup()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TEST_DIR))
 
 func _cleanup() -> void:
 	for file in DirAccess.get_files_at(TEST_DIR) if DirAccess.dir_exists_absolute(TEST_DIR) else []:

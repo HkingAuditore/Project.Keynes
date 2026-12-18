@@ -528,7 +528,8 @@ static func refresh_chunk_for_succession(host,
 		chunk_id: int,
 		chunk_cells: PackedInt32Array,
 		dirty_cell_count: int = 0,
-		dirty_indices: PackedInt32Array = PackedInt32Array()) -> bool:
+		dirty_indices: PackedInt32Array = PackedInt32Array(),
+		prepared: Dictionary = {}) -> bool:
 
 	if host._map == null or chunk_id < 0:
 		return false
@@ -537,7 +538,9 @@ static func refresh_chunk_for_succession(host,
 	var t0_us = Time.get_ticks_usec()
 	var has_resident_cache = host._chunk_cell_payloads.has(chunk_id)
 	var sample_indices = dirty_indices if has_resident_cache and not dirty_indices.is_empty() else chunk_cells
-	var payload = _encode_native_payload_for_indices(host, sample_indices, 0)
+	var payload := prepared
+	if payload.is_empty():
+		payload = _encode_native_payload_for_indices(host, sample_indices, 0)
 	if not bool(payload.get("ok", false)):
 		payload = _encode_gdscript_payload_for_indices(host, sample_indices)
 		if not bool(payload.get("ok", false)):
@@ -582,32 +585,41 @@ static func refresh_chunk_for_succession(host,
 
 
 
-static func _encode_native_payload_for_indices(host, indices: PackedInt32Array, instance_cap: int = 0) -> Dictionary:
-
+static func native_request(host, indices: PackedInt32Array, instance_cap: int = 0) -> Dictionary:
 	var t0_us = Time.get_ticks_usec()
-	var out = {"ok": false, "valid_indices": PackedInt32Array(), "res": {}}
-	if host._world_ext == null or (false \
-			and false):
-		out["reason"] = "missing_detail_scatter_cell_encoder"
-		return out
-	if host._map == null:
-		out["reason"] = "map_null"
-		return out
 	if host._native_delta_common_knobs.is_empty():
 		host._native_delta_common_knobs = _build_native_delta_common_knobs(host, )
 	if host._native_delta_common_knobs.is_empty():
-		out["reason"] = "bad_native_common_knobs"
-		return out
+		return {}
 	var knobs = host._native_delta_common_knobs.duplicate(false)
 	knobs["sample_cell_indices"] = indices
 	knobs["instance_cap"] = instance_cap
 	knobs["family"] = host.detail_render_family()
 	knobs["style_id"] = host._state.family_style_id
 	host._state.last_native_knobs_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+	return knobs
+
+
+static func _encode_native_payload_for_indices(host, indices: PackedInt32Array, instance_cap: int = 0) -> Dictionary:
+	var out = {"ok": false, "valid_indices": PackedInt32Array(), "res": {}}
+	if host._world_ext == null or host._map == null:
+		out["reason"] = "missing_detail_scatter_cell_encoder" if host._world_ext == null else "map_null"
+		return out
+	var knobs := native_request(host, indices, instance_cap)
+	if knobs.is_empty():
+		out["reason"] = "bad_native_common_knobs"
+		return out
 	var native_t0_us = Time.get_ticks_usec()
+	var result := encode_request(host._world_ext, knobs)
+	host._state.last_native_call_ms = float(Time.get_ticks_usec() - native_t0_us) / 1000.0
+	return result
+
+
+static func encode_request(ext: RefCounted, knobs: Dictionary) -> Dictionary:
+	var out = {"ok": false, "valid_indices": PackedInt32Array(), "res": {}}
 	var res
 	var native_path = "gdext_event_cells"
-	var family_res = host._world_ext.call("encode_detail_scatter_family_cells", {
+	var family_res = ext.call("encode_detail_scatter_family_cells", {
 		"requests": [knobs],
 	})
 	if family_res is Dictionary:
@@ -616,8 +628,7 @@ static func _encode_native_payload_for_indices(host, indices: PackedInt32Array, 
 			res = payloads[0]
 			native_path = "gdext_family_cells"
 	if res == null:
-		res = host._world_ext.call("encode_detail_scatter_delta", knobs)
-	host._state.last_native_call_ms = float(Time.get_ticks_usec() - native_t0_us) / 1000.0
+		res = ext.call("encode_detail_scatter_delta", knobs)
 	if not (res is Dictionary):
 		out["reason"] = "bad_native_result"
 		return out
@@ -627,7 +638,7 @@ static func _encode_native_payload_for_indices(host, indices: PackedInt32Array, 
 		return out
 	out["ok"] = true
 	out["path"] = native_path
-	out["valid_indices"] = res.get("valid_indices", indices)
+	out["valid_indices"] = res.get("valid_indices", knobs.sample_cell_indices)
 	out["res"] = res
 	return out
 

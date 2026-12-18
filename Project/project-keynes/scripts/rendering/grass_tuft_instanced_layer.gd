@@ -13,7 +13,8 @@ extends Node2D
 
 const GRASS_SHADER_PATH := "res://shaders/grass_tuft_instanced.gdshader"
 const DEFAULT_PROFILE_PATH := "res://data/visual/grass_tuft_default.tres"
-const DEFAULT_ATLAS_PATH := "res://assets/textures/vegetation/grass_tuft_atlas.png"
+const DEFAULT_ATLAS_PATH := "res://assets/textures/vegetation/grass_tuft_packed_atlas.png"
+const FALLBACK_COLOR_ATLAS_PATH := "res://assets/textures/vegetation/grass_tuft_atlas.png"
 const GrassVisualProfileScript = preload("res://scripts/data/grass_visual_profile.gd")
 
 const MESH_MODE_RADIAL_9 := 0
@@ -56,7 +57,7 @@ var _field_w: int = 0
 var _field_h: int = 0
 var _static_mask_img: Image = null
 var _static_mask_tex: ImageTexture = null
-var _base_static_r: PackedByteArray = PackedByteArray()
+var _base_static_mask := PackedByteArray()
 var _cell_id_tex: ImageTexture = null
 var _settlement_buckets: PackedByteArray = PackedByteArray()
 
@@ -189,17 +190,18 @@ func _apply_tuft_atlas() -> void:
 static func _load_default_file_atlas() -> Texture2D:
 	if _cached_default_file_atlas != null:
 		return _cached_default_file_atlas
-	if ResourceLoader.exists(DEFAULT_ATLAS_PATH):
-		var loaded := load(DEFAULT_ATLAS_PATH)
-		if loaded is Texture2D:
-			_cached_default_file_atlas = loaded
-			return _cached_default_file_atlas
-	var abs_path := ProjectSettings.globalize_path(DEFAULT_ATLAS_PATH)
-	if FileAccess.file_exists(abs_path):
-		var img := Image.load_from_file(abs_path)
-		if img != null and not img.is_empty():
-			_cached_default_file_atlas = ImageTexture.create_from_image(img)
-			return _cached_default_file_atlas
+	for path in [DEFAULT_ATLAS_PATH, FALLBACK_COLOR_ATLAS_PATH]:
+		if ResourceLoader.exists(path):
+			var loaded := load(path)
+			if loaded is Texture2D:
+				_cached_default_file_atlas = loaded
+				return _cached_default_file_atlas
+		var abs_path := ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(abs_path):
+			var img := Image.load_from_file(abs_path)
+			if img != null and not img.is_empty():
+				_cached_default_file_atlas = ImageTexture.create_from_image(img)
+				return _cached_default_file_atlas
 	return null
 
 
@@ -375,7 +377,7 @@ func clear_world() -> void:
 	_field_h = 0
 	_static_mask_img = null
 	_static_mask_tex = null
-	_base_static_r = PackedByteArray()
+	_base_static_mask = PackedByteArray()
 	_cell_id_tex = null
 	_settlement_buckets = PackedByteArray()
 	visible = false
@@ -405,6 +407,8 @@ func configure_world(map: MapData, world: WorldData, hex_size_value: float, wrap
 		_bounce_lut_tex = _world_ref.bounce_lut_tex
 
 	_world_ready = _static_mask_tex != null and _cell_id_tex != null
+	if _world_ready and not _settlement_buckets.is_empty():
+		_apply_settlement_mask()
 	if _mat != null and _world_ready:
 		_mat.set_shader_parameter("grass_static_mask_tex", _static_mask_tex)
 		_mat.set_shader_parameter("grass_cell_id_tex", _cell_id_tex)
@@ -603,8 +607,6 @@ func _bake_static_world_textures(map: MapData, world: WorldData) -> void:
 	var total := _field_w * _field_h
 	var mask_bytes := PackedByteArray()
 	mask_bytes.resize(total * 4)
-	_base_static_r = PackedByteArray()
-	_base_static_r.resize(total)
 	var cid_bytes := PackedByteArray()
 	cid_bytes.resize(total * 2)
 	cid_bytes.fill(255) # 0xFFFF = invalid cell
@@ -705,35 +707,29 @@ func _bake_static_world_textures(map: MapData, world: WorldData) -> void:
 			var g_val := clampi(int(round(clampf(suit.y / 1.35, 0.0, 1.0) * 255.0)), 0, 255)
 			mask_bytes[mo] = r_val
 			mask_bytes[mo + 1] = g_val
-			_base_static_r[p_idx] = r_val
 
 			var co := p_idx * 2
 			cid_bytes[co] = cell & 0xFF
 			cid_bytes[co + 1] = (cell >> 8) & 0xFF
 
+	_base_static_mask = mask_bytes
 	_static_mask_img = Image.create_from_data(_field_w, _field_h, false, Image.FORMAT_RGBA8, mask_bytes)
 	_static_mask_tex = ImageTexture.create_from_image(_static_mask_img)
 	var cid_img := Image.create_from_data(_field_w, _field_h, false, Image.FORMAT_RG8, cid_bytes)
 	_cell_id_tex = ImageTexture.create_from_image(cid_img)
 
-	# Re-apply known settlement footprints if buckets arrived before configure_world
-	if not _settlement_buckets.is_empty():
-		set_settlement_core_buckets(_settlement_buckets, PackedInt32Array())
-
 
 func set_settlement_core_buckets(buckets: PackedByteArray, _changed_cells: PackedInt32Array = PackedInt32Array()) -> void:
+	if buckets == _settlement_buckets:
+		return
 	_settlement_buckets = buckets.duplicate()
-	if not _world_ready or _static_mask_img == null or _static_mask_tex == null or _map_ref == null:
-		return
-	if _field_w <= 0 or _field_h <= 0 or _base_static_r.size() != _field_w * _field_h:
-		return
+	if _world_ready:
+		_apply_settlement_mask()
 
-	var mask_bytes := _static_mask_img.get_data()
-	var total := _field_w * _field_h
-	# Restore baseline R channel from _base_static_r before stamping current settlement cores
-	for i in range(total):
-		mask_bytes[i * 4] = _base_static_r[i]
 
+func _apply_settlement_mask() -> void:
+	# 每次从未盖章的 RGBA 底图开始，保留重叠聚落的混合顺序和撤销后的原值。
+	var mask_bytes := _base_static_mask.duplicate()
 	var cell_total := mini(_map_ref.cell_count(), _settlement_buckets.size())
 	var bounds := _world_bounds
 	var inv_w := 1.0 / maxf(bounds.size.x, 0.001)

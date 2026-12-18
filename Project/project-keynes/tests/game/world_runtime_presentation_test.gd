@@ -100,6 +100,7 @@ func _compare_overlay() -> void:
 		layer.free()
 
 func _init() -> void:
+	_check_building_rotation()
 	_check_catalog_reuse()
 	_compare_overlay()
 	for fog in [false, true]:
@@ -120,6 +121,54 @@ func _init() -> void:
 	host.free()
 	print("host presentation: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+func _check_building_rotation() -> void:
+	var adapter := Adapter.new()
+	var map := MapData.new(81, 1)
+	for i in 81:
+		map.set_cell(HexCell.new(i, 0))
+	map.country_slot_arr.resize(81)
+	var intel := Intel.new()
+	adapter._building_visual_intel = intel
+	adapter.bind_resources(map, Generator.new(), null, null, false, 22.0, 0.0)
+	adapter._building_visual_force_full_refresh = true
+	var seen := {}
+	var limited := true
+	var spaced := true
+	for day in range(1, 83):
+		intel.requests.clear()
+		adapter._refresh_building_visual_intel({"newly_visible_cells": PackedInt32Array([2, 2])}, day)
+		adapter._refresh_building_visual_intel({}, day)
+		limited = limited and intel.requests.size() <= 1
+		for request in intel.requests:
+			limited = limited and request[0].size() <= 3
+			for cell in request[0]:
+				spaced = spaced and day - int(seen.get(cell, -40)) >= 40
+				seen[cell] = day
+	_check("building rotation bounds every tick including forced refresh", limited)
+	_check("building rotation visits every cell and coalesces repeated changes",
+		spaced and seen.size() == 81 and seen[1] == 82 and seen[2] == 43)
+	intel.requests.clear()
+	intel.succeed = false
+	adapter._refresh_building_visual_intel({"newly_visible_cells": PackedInt32Array([42])}, 87)
+	adapter._refresh_building_visual_intel({}, 87)
+	intel.succeed = true
+	adapter._refresh_building_visual_intel({}, 88)
+	_check("a failed batch waits for a new tick and retains all its cells",
+		intel.requests.size() == 2 and intel.requests[0][0] == intel.requests[1][0]
+		and 42 in intel.requests[1][0])
+	intel.requests.clear()
+	adapter._refresh_building_visual_intel({"newly_visible_cells": PackedInt32Array([43])}, 88)
+	adapter._refresh_building_visual_intel({}, 89)
+	_check("late visibility changes survive a second call on the same tick",
+		intel.requests.size() == 1 and intel.requests[0][0] == PackedInt32Array([43]))
+	adapter.reset_worker_views()
+	intel.requests.clear()
+	adapter._refresh_building_visual_intel({"newly_visible_cells": PackedInt32Array([40])}, 1)
+	_check("reset starts a new rotation without old requests",
+		intel.requests.size() == 1 and intel.requests[0][0] == PackedInt32Array([40]))
+	adapter.release_resources()
+
 
 func _check_catalog_reuse() -> void:
 	var adapter := Adapter.new()

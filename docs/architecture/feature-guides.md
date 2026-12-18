@@ -1943,6 +1943,10 @@ Web 着色器可选预链接默认关闭。先用 `tools/serve_web.py` 在本机
 
 `Build-Web.cmd` 的发布构建通过 `tools/patch_web_pack.py --trim-base-fragments` 处理经核对的 GLES 模板。`tools/web/pk_base_fragment.js` 只匹配已经核对的基础片元源码。建筑主体、建筑地贴、资源立绘、贸易车辆、植被主体、植被阴影及天气幕使用 `MultiMeshInstance2D`。迷雾、天气叠层、建筑远景和数据叠层使用 `MeshInstance2D`。资源地表覆盖使用两种网格。实际绘制必须走 `USE_ATTRIBUTES`，新增矩形绘制前先移除对应匹配项。未知模板、未知源码、网格与实例程序保留原文。更新匹配项时，采集桌面和移动模拟的 WebGL 源码、链接和绘制次数，确认建筑主体、地贴和资源立绘的基础程序各只在预热时绘制一次，其余匹配的基础程序没有绘制，实际程序与对照逐字相同，再检查首次缩放。不要将 WebGL 的 `drawElementsInstanced` 方法名作为变体依据，画布批处理也会用它，必须核对着色器宏和调用方。
 
+### 自动存档版本与文件名
+
+自动槽通常写入 `autosave.pksv`。主档或 `.bak` 为旧版 PKSV 时，保留两个文件，改用 `autosave.v3.pksv` 和它自己的备份。新版主档或备份存在时，列表、预览、读取和写入都使用这组文件。仅有临时文件时仍显示原槽。升级格式时同步维护 Web 路径白名单及拒绝删除自动槽的测试。
+
 ### Web 存档与浏览器事务
 
 `SaveRepository` 在临时文件通过完整校验并改名后，由主线程调用 `commit_web_slot`。浏览器只在 IndexedDB 事务完成后报告成功。手动删除也要 `await GameSave.delete_manual_slot(...)`。`_busy` 覆盖事务以及中止后的同页恢复，退出时沿用 `wait_for_pending_io`。

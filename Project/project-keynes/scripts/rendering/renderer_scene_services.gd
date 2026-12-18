@@ -574,7 +574,6 @@ static func update_building_visual_intel(host, intel: BuildingVisualIntelCache,
 		host._building_visual_layer.update_intel(intel, changed_cells)
 	if host._road_network_layer != null:
 		host._road_network_layer.update_intel(intel, changed_cells)
-	host._runtime_state.surface_wind.mark_inputs_dirty()
 	var core_buckets = intel.settlement_core_buckets()
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.set_settlement_core_buckets(core_buckets, changed_cells)
@@ -584,12 +583,12 @@ static func update_building_visual_intel(host, intel: BuildingVisualIntelCache,
 		if layer.has_method("set_settlement_core_buckets"):
 			layer.set_settlement_core_buckets(core_buckets)
 	)
-	if not changed_cells.is_empty():
-		# Vegetation candidates overlap adjacent hexes by design. A tree whose
-		# source is a neighbouring cell can already occupy this settlement core,
-		# so rebuilding only the changed cell leaves stale cross-cell canopies.
-		host.queue_detail_scatter_refresh(
-			_expand_building_detail_refresh_cells(host, changed_cells))
+	var core_changes: PackedInt32Array = host._runtime_state.changed_settlement_cores(
+		host._map, core_buckets, changed_cells)
+	if not core_changes.is_empty():
+		host._runtime_state.surface_wind.mark_inputs_dirty()
+		# Neighbouring cells can scatter trees into a changed settlement core.
+		host.queue_detail_scatter_refresh(_expand_building_detail_refresh_cells(host, core_changes))
 
 
 static func _refresh_road_clearance(host) -> void:

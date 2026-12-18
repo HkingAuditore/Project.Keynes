@@ -42,6 +42,24 @@ func _run() -> void:
 	_test_worker_lut_upload_batch()
 	_test_worker_ecology_frame(ext, map)
 	_test_held_distinct_cells()
+	_test_dense_backlog()
+
+
+func _test_dense_backlog() -> void:
+	var updates := preload("res://scripts/game/world_runtime_map_updates.gd").new()
+	var cells := PackedInt32Array([0, 1, 2])
+	for day in 24:
+		updates.queue({"display_dirty_cells": cells,
+			"display_class_cells": PackedInt32Array([day % 2])}, 4)
+	var batch := updates.collect(PackedInt32Array())
+	_expect("long holds compact repeated changes without modifying published arrays",
+		batch.display_dirty_cells == PackedInt32Array([0, 1, 2]) and cells.size() == 3)
+	_expect("classification changes keep a separate union",
+		batch.display_class_cells == PackedInt32Array([0, 1]))
+	updates.applied(24, 100)
+	updates.queue({"display_dirty_cells": PackedInt32Array([3])}, 4)
+	_expect("applying a batch releases all previously held cells",
+		updates.collect(PackedInt32Array()).display_dirty_cells == PackedInt32Array([3]))
 
 
 func _make_map() -> MapData:
@@ -218,6 +236,10 @@ func _test_incremental_lut(ext: DCWorldExt, dirty_world: DCWorld, map: MapData) 
 		float(stable.get("enum_lut_upload_ms", -1.0)) == 0.0
 		and float(stable.get("dyn_lut_upload_ms", -1.0)) == 0.0
 		and float(stable.get("eco_lut_upload_ms", -1.0)) == 0.0)
+	var mixed := PackedInt32Array([-1, 3, 3, 4, 0, 2147483647, 0])
+	var merged := baker.refresh_cell_luts_daily(map, world, mixed, false)
+	_expect("only distinct in-range indices are encoded from a merged batch",
+		merged.processed_cells == 2 and merged.requested_dirty_cells == mixed.size())
 
 	# 生产调度入口在达到 dense 阈值时应清 mask + force full encode，不构造
 	# PackedInt32Array([0..N))。
@@ -325,13 +347,17 @@ func _test_worker_lut_upload_batch() -> void:
 func _test_held_distinct_cells() -> void:
 	var reference := _encode_distinct_days(false)
 	var held := _encode_distinct_days(true)
+	var dense := _encode_distinct_days(true, true)
+	var daily_dense := _encode_distinct_days(false, true)
+	_expect("dense held updates encode the exact union and preserve untouched cells",
+		dense.processed == 3 and dense.atlas == daily_dense.atlas)
 	_expect("recovery processes both earlier-only and latest changed cells",
 		held.processed == 2 and reference.processed == 1)
 	_expect("the merged update produces the same class, dynamic and ecology bytes as daily builds",
 		held.atlas == reference.atlas and held.atlas[2][6] == 237)
 
 
-func _encode_distinct_days(hold: bool) -> Dictionary:
+func _encode_distinct_days(hold: bool, dense: bool = false) -> Dictionary:
 	var map := _make_map()
 	var ext := DCWorldExt.new()
 	ext.bind_map_data(map)
@@ -350,13 +376,16 @@ func _encode_distinct_days(hold: bool) -> Dictionary:
 			ext.write_u8(ext.component_id(&"cell_vegetation"), cell, int(VegetationType.VEG.TEMPERATE_GRASSLAND))
 		var ages := PackedByteArray([0, 0, 0, 0])
 		ages[1] = 237 if day == 2 else 0
-		updates.queue({"display_dirty_cells": PackedInt32Array([cell]),
+		var dirty := PackedInt32Array([0, 1, 2]) if dense and day == 1 else PackedInt32Array([cell])
+		updates.queue({"display_dirty_cells": dirty,
 			"display_class_cells": PackedInt32Array([cell]) if day == 2 else PackedInt32Array(),
-			"cell_lut_frame": {"transition_age": ages, "previous_vitality": PackedByteArray([128, 128, 128, 128])}})
+			"cell_lut_frame": {"transition_age": ages, "previous_vitality": PackedByteArray([128, 128, 128, 128])}},
+			map.cell_count())
 		if not hold or day == 2:
 			var update: Dictionary = updates.collect(PackedInt32Array())
 			report = DCCellLutBaker.refresh_cell_luts_daily(baker, map, world,
-				update.display_dirty_cells, false, true, false, update)
+				update.get("display_dirty_cells", PackedInt32Array()),
+				not update.has("display_dirty_cells"), true, false, update)
 			updates.applied(day, 0)
 	return {"processed": report.get("processed_cells", -1),
 		"atlas": [baker._cell_enum_lut_bytes_cache, baker._cell_dyn_lut_bytes_cache, baker._cell_eco_lut_bytes_cache]}

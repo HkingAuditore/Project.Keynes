@@ -25,15 +25,23 @@ var _last_update_usec := 0
 var _update_usec := INITIAL_UPDATE_USEC
 
 
-func queue(commit: Dictionary) -> bool:
+func queue(commit: Dictionary, cell_count: int = 0) -> bool:
 	if commit.is_empty():
 		return false
-	if has_pending():
-		_add_cells(_held_dirty, _latest.get(DIRTY, PackedInt32Array()))
-		_add_cells(_held_classes, _latest[CLASSES])
-	_full_update = _full_update or not commit.has(DIRTY)
 	var dirty: PackedInt32Array = commit.get(DIRTY, PackedInt32Array())
-	_latest = {DIRTY: dirty, CLASSES: commit.get(CLASSES, dirty)}
+	var classes: PackedInt32Array = commit.get(CLASSES, dirty)
+	_full_update = _full_update or not commit.has(DIRTY)
+	if has_pending():
+		var previous: PackedInt32Array = _latest[DIRTY]
+		# 大批次交给 encode_cell_luts 的 seen 位图去重。长时间积压时仍折叠到有界集合。
+		if not _full_update and cell_count > 0 and previous.size() >= cell_count / 2.0 \
+				and previous.size() + dirty.size() <= 4 * cell_count and _held_dirty.is_empty():
+			dirty = dirty.duplicate()
+			dirty.append_array(previous)
+		elif not _full_update:
+			_add_cells(_held_dirty, previous)
+		_add_cells(_held_classes, _latest[CLASSES])
+	_latest = {DIRTY: dirty, CLASSES: classes}
 	if commit.get("map_lut_pending", false):
 		_latest["map_lut_day"] = commit.committed_day
 		_latest["map_lut_generation"] = commit.generation

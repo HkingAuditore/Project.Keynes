@@ -12,6 +12,13 @@ var _checks: int = 0
 var _failures: int = 0
 
 
+class ScatterProbe extends HexRenderer:
+	var requests: Array[PackedInt32Array] = []
+
+	func queue_detail_scatter_refresh(indices: PackedInt32Array) -> void:
+		requests.append(indices)
+
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -21,6 +28,7 @@ func _run() -> void:
 	_test_wrap_seam_clearance()
 	_test_native_cross_cell_cull()
 	_test_dirty_neighbour_ring()
+	_test_footprint_changes()
 	await _test_camera_zoom_six_and_restore()
 	print("=== settlement vegetation avoidance: %d checks, %d failures ===" % [
 		_checks, _failures])
@@ -263,6 +271,47 @@ func _test_dirty_neighbour_ring() -> void:
 		renderer.get("_detail_refresh_queue").is_empty()
 		and renderer.get("_detail_refresh_batches").is_empty())
 	layer.free()
+	renderer.free()
+
+
+func _test_footprint_changes() -> void:
+	var map := _make_map(8, 5)
+	var renderer := ScatterProbe.new()
+	renderer._map = map
+	var intel := BuildingVisualIntelCache.new()
+	intel.configure(map.cell_count())
+	var city := int(map.get_cell_by_cube(HexUtils.offset_to_cube(0, 2)).index)
+	var cells := PackedInt32Array([city])
+	var ring := renderer._expand_building_detail_refresh_cells(cells)
+	var snapshot := {"cell_indices": cells, "country_slots": PackedInt32Array([0]),
+		"era_indices": PackedInt32Array([0]), "type_offsets": PackedInt32Array([0, 1]),
+		"type_indices": PackedInt32Array([1]), "counts": PackedInt64Array([3])}
+	renderer.update_building_visual_intel(intel, intel.apply_snapshot(snapshot).changed_cells)
+	_expect("new settlement clears its wrapped neighbour ring", renderer.requests == [ring])
+	snapshot.era_indices = PackedInt32Array([1])
+	var era := intel.apply_snapshot(snapshot)
+	renderer.update_building_visual_intel(intel, era.changed_cells)
+	_expect("era changes update the building without scattering vegetation again",
+		era.changed_cells == cells and renderer.requests.size() == 1)
+	snapshot.counts = PackedInt64Array([7])
+	renderer.update_building_visual_intel(intel, intel.apply_snapshot(snapshot).changed_cells)
+	_expect("expansion clears the same ring", renderer.requests == [ring, ring])
+	snapshot.type_offsets = PackedInt32Array([0, 0])
+	snapshot.type_indices = PackedInt32Array()
+	snapshot.counts = PackedInt64Array()
+	renderer.update_building_visual_intel(intel, intel.apply_snapshot(snapshot).changed_cells)
+	_expect("removal restores vegetation in the ring", renderer.requests == [ring, ring, ring])
+	var restored := BuildingVisualIntelCache.new()
+	restored.configure(map.cell_count())
+	snapshot.type_offsets = PackedInt32Array([0, 1])
+	snapshot.type_indices = PackedInt32Array([1])
+	snapshot.counts = PackedInt64Array([3])
+	restored.apply_snapshot(snapshot)
+	renderer.update_building_visual_intel(restored, PackedInt32Array())
+	_expect("a restored footprint outside the current delta is applied once",
+		renderer.requests.size() == 4 and renderer.requests.back() == ring)
+	renderer.update_building_visual_intel(restored, cells)
+	_expect("replaying the restored snapshot does not scatter twice", renderer.requests.size() == 4)
 	renderer.free()
 
 

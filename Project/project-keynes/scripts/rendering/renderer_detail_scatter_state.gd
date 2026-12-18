@@ -58,11 +58,26 @@ var scatter_cell_family_masks: Dictionary = {}
 var scatter_cell_profile_masks: Dictionary = {}
 var scatter_cell_generations: Dictionary = {}
 var detail_deferred_profile_masks: Dictionary = {}
+var filling_chunk_id := -1
+var filling_cold_chunk := false
+var fill_group := -1
+var fill_grid_progress := {}
 var scatter_inflight: Dictionary = {}
 var last_detail_budget_report: Dictionary = {}
 var force_platform_limited_render: int = -1
 var web_mobile_layer_keep_ratio_override: float = -1.0
 var web_veg_defer_started: bool = false
+
+func join_fill() -> void:
+	if fill_group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(fill_group)
+		fill_group = -1
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and fill_group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(fill_group)
+
 
 func reset_plan() -> void:
 	plan_probe = null

@@ -119,6 +119,8 @@ static func _spawn_detail_layers(host) -> void:
 	# 层销毁意味着旧世界的 succession 队列全部失效：任务里的 layer 引用虽有
 	# is_instance_valid 兜底，但 cell 语义已跨世界失效，必须整体重置（含全链路
 	# 在途集合，否则旧世界 cell 会永久屏蔽新世界的重排队）。
+	host._detail_scatter_state.join_fill()
+	host._detail_scatter_state.fill_grid_progress.clear()
 	host._detail_refresh_queue.clear()
 	host._detail_refresh_batches.clear()
 	host._detail_refresh_indices = PackedInt32Array()
@@ -131,6 +133,8 @@ static func _spawn_detail_layers(host) -> void:
 	host._detail_scatter_state.scatter_cell_profile_masks.clear()
 	host._detail_scatter_state.scatter_cell_generations.clear()
 	host._detail_deferred_chunks.clear()
+	host._detail_scatter_state.filling_chunk_id = -1
+	host._detail_scatter_state.filling_cold_chunk = false
 	host._detail_scatter_state.detail_deferred_profile_masks.clear()
 	host._detail_scatter_state.detail_offscreen_deferred_cells = 0
 	host._detail_scatter_state.detail_coalesced_cells = 0

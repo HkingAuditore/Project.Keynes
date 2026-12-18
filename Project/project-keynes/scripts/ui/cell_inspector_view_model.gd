@@ -657,7 +657,7 @@ func _vitality_band(v: float) -> String:
 	return _Geography_delegate._vitality_band(self, v)
 
 func _elevation_band(elev: float, sea: float, is_water: bool = true) -> String:
-	return _Geography_delegate._elevation_band(self, elev, sea, is_water)
+	return _Geography.elevation_band(elev, sea, is_water)
 
 static func temperature_band(t: float) -> String:
 	return _Geography.temperature_band(t)

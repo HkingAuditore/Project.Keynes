@@ -121,7 +121,16 @@ function backgroundSync() {
     IDBFS.reconcile({type:'remote',entries:{...remote}}, {type:'local',entries:{}}, src => {
         assert.equal(src[main],'v3'); assert.equal(src[backup],'v1');
     });
-    for (const path of [auto, temp, root+'manual_4.pksv', root+'../manual_1.pksv', other]) {
+    const currentAuto = root + 'autosave.v3.pksv';
+    assert.equal(bridge.begin(root + 'autosave.v4.pksv', false), null);
+    ticket = bridge.begin(currentAuto, false);
+    local[currentAuto] = 'current';
+    backgroundSync();
+    receipt = commit(ticket); await tick(); tx.finish();
+    assert.equal(receipt.ok, true);
+    assert.equal(remote[currentAuto], 'current');
+    assert.equal(remote[auto], 'from another tab');
+    for (const path of [auto, currentAuto, temp, root+'manual_4.pksv', root+'../manual_1.pksv', other]) {
         assert.equal(bridge.begin(path, true), null);
         assert.equal(tx, undefined);
     }

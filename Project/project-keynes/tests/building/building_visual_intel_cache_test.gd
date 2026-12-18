@@ -37,6 +37,12 @@ func _test_snapshot_and_bucket_signature() -> void:
 		(same_bucket.changed_cells as PackedInt32Array).is_empty())
 	_expect("exact count still refreshes intelligence",
 		int((cache.row_for_cell(3).counts as PackedInt64Array)[0]) == 9)
+	var aggregate := cache.apply_snapshot(_snapshot(
+		PackedInt32Array([3]), PackedInt32Array([2]), PackedInt32Array([6]),
+		PackedInt32Array([0, 2]), PackedInt32Array([4, 9]),
+		PackedInt64Array([12, 3])))
+	_expect("aggregate density changes even within the same per-type buckets",
+		aggregate.changed_cells == PackedInt32Array([3]) and cache.settlement_core_buckets()[3] == 4)
 	var next_bucket := cache.apply_snapshot(_snapshot(
 		PackedInt32Array([3]), PackedInt32Array([2]), PackedInt32Array([6]),
 		PackedInt32Array([0, 2]), PackedInt32Array([4, 9]),
@@ -48,15 +54,18 @@ func _test_snapshot_and_bucket_signature() -> void:
 func _test_empty_row_clears_last_seen() -> void:
 	var cache: BuildingVisualIntelCache = IntelCacheScript.new()
 	cache.configure(8)
+	_expect("empty cache has no occupied rows", not cache.has_known_cells())
 	cache.apply_snapshot(_snapshot(PackedInt32Array([1]), PackedInt32Array([0]),
 		PackedInt32Array([0]), PackedInt32Array([0, 1]),
 		PackedInt32Array([5]), PackedInt64Array([2])))
+	_expect("first building occupies a row", cache.has_known_cells())
 	var cleared := cache.apply_snapshot(_snapshot(PackedInt32Array([1]),
 		PackedInt32Array([-1]), PackedInt32Array([-1]), PackedInt32Array([0, 0]),
 		PackedInt32Array(), PackedInt64Array()))
 	_expect("visible empty snapshot clears prior last-seen building",
 		bool(cleared.get("ok", false)) and not cache.has_cell(1))
 	_expect("clearing intelligence clears settlement core", cache.settlement_core_buckets()[1] == 0)
+	_expect("free rows do not count as known cells", not cache.has_known_cells())
 
 
 func _test_unknown_era_preserves_building_intel() -> void:

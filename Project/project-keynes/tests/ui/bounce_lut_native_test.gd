@@ -87,6 +87,13 @@ func _test_partial_and_restore() -> void:
 		PackedInt32Array([-1, 4, 4096, 4, 4095, 2147483647]), false)
 	_expect("unrequested changed input leaves cached bytes alone",
 		_native._cell_bounce_lut_bytes_cache.slice(99 * 4, 100 * 4) == old_bytes.slice(99 * 4, 100 * 4))
+	var merged := PackedInt32Array(range(0, 4096, 2))
+	merged.append_array(merged.duplicate())
+	merged.append_array(PackedInt32Array([-1, 4096, 2147483647, 4095, 4095]))
+	dynamics[4 * 4 + 2] = 0
+	_compare("dense overlapping days with invalid indices", enums, dynamics, 2048, 2, merged, false)
+	_expect("dense union preserves untouched cells",
+		_native._cell_bounce_lut_bytes_cache.slice(99 * 4, 100 * 4) == old_bytes.slice(99 * 4, 100 * 4))
 	_compare("empty dirty set", enums, dynamics, 2048, 2, PackedInt32Array(), false)
 	_compare("only invalid dirty indices", enums, dynamics, 2048, 2, PackedInt32Array([-3, 4096]), false)
 	_compare("full forced update", enums, dynamics, 2048, 2)

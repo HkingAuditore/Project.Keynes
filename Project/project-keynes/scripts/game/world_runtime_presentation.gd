@@ -3,6 +3,7 @@ extends RefCounted
 # Passive presentation adapter. The session owns scheduling and cancellation.
 const SettlementLabelLayerScript = preload("res://scripts/rendering/settlement_label_layer.gd")
 const BuildingVisualIntelCacheScript = preload("res://scripts/rendering/building_visual_intel_cache.gd")
+const BUILDING_ROTATION_TICKS := 40
 
 var _renderer: Object = null
 var _camera: MapCamera = null
@@ -17,11 +18,16 @@ var _building_visual_intel: BuildingVisualIntelCache = BuildingVisualIntelCacheS
 	set(value):
 		if value != _building_visual_intel:
 			_invalidate_building_catalog()
+			_reset_building_rotation()
 		_building_visual_intel = value
 var _building_visual_type_count: int = -1
 var _configured_building_catalog: Dictionary = {}
 var _building_visual_force_full_refresh: bool = false
 var _building_visual_diag_logged: bool = false
+var _building_batches: Dictionary = {}
+var _next_building_batch := 0
+var _last_building_tick := -1
+var _full_building_batches_left := 0
 var ui_refresh_enabled := true
 var _held_ui_refreshes: Dictionary[Callable, bool] = {}
 var _ui_from_day := -1
@@ -49,7 +55,7 @@ func queue_worker_commit(from_day: int, day: int, generation: int, visual_commit
 		_pending_from_day = _presented_day if _presented_day >= 0 else from_day
 	_pending_day = day
 	_pending_generation = generation
-	if _map_updates.queue(visual_commit):
+	if _map_updates.queue(visual_commit, _current_map.cell_count() if _current_map != null else 0):
 		_pending_map_day = day
 
 func publish_ui_view(publish: Callable) -> void:
@@ -105,6 +111,7 @@ func presented_worker_day() -> int:
 
 func reset_worker_views() -> void:
 	_invalidate_building_catalog()
+	_reset_building_rotation()
 	_held_ui_refreshes.clear()
 	ui_presented_day = -1
 	_ui_day = -1
@@ -122,6 +129,8 @@ func map_wrap_period_x() -> float:
 
 func bind_resources(map: MapData, generator: Object, renderer: Object,
 		camera: MapCamera, fog: bool, size: float, wrap: float) -> void:
+	if map != _current_map:
+		_reset_building_rotation()
 	if map != _current_map or generator != _generator or renderer != _renderer or size != hex_size:
 		_invalidate_building_catalog()
 	_current_map = map
@@ -179,9 +188,36 @@ func refresh_building_visual_catalog(reuse_current := false) -> Dictionary:
 	return result
 
 
-func _refresh_building_visual_intel(vision_report: Dictionary) -> Dictionary:
+func _reset_building_rotation() -> void:
+	_building_batches.clear()
+	_next_building_batch = 0
+	_last_building_tick = -1
+	_full_building_batches_left = 0
+
+
+func _queue_building_cells(cells: PackedInt32Array) -> void:
+	var count := _current_map.cell_count()
+	for cell in cells:
+		if cell >= 0 and cell < count:
+			var batch := cell % BUILDING_ROTATION_TICKS
+			if not _building_batches.has(batch):
+				_building_batches[batch] = {}
+			_building_batches[batch][cell] = true
+
+
+func _finish_building_batch() -> void:
+	_building_batches.erase(_next_building_batch)
+	_next_building_batch = (_next_building_batch + 1) % BUILDING_ROTATION_TICKS
+	_full_building_batches_left = maxi(0, _full_building_batches_left - 1)
+
+
+func _refresh_building_visual_intel(vision_report: Dictionary, tick: int = -1) -> Dictionary:
 	if _current_map == null or _generator == null:
 		return {"ok": false, "reason": "building_visual_world_unavailable"}
+	var rotating := tick >= 0
+	if rotating and tick <= _last_building_tick:
+		_queue_building_cells(vision_report.get("newly_visible_cells", PackedInt32Array()))
+		return {"ok": true, "changed_cells": PackedInt32Array()}
 	if _building_visual_type_count < 0:
 		var catalog_setup := refresh_building_visual_catalog()
 		if not bool(catalog_setup.get("ok", false)):
@@ -197,7 +233,7 @@ func _refresh_building_visual_intel(vision_report: Dictionary) -> Dictionary:
 	# legitimately report an empty physical array (there is no player sensor).
 	# Rendering visibility is nevertheless full-map in this mode, so seed the
 	# visual intel cache once instead of silently filtering every cell out.
-	if not _fog_of_war_enabled and _building_visual_intel.known_cells().is_empty():
+	if not rotating and not _fog_of_war_enabled and not _building_visual_intel.has_known_cells():
 		for cell in _current_map.cell_count():
 			requested.append(cell)
 	var building_dirty: Dictionary = ext.consume_building_visual_dirty_cells()
@@ -216,7 +252,24 @@ func _refresh_building_visual_intel(vision_report: Dictionary) -> Dictionary:
 					and cell < _current_map.country_slot_arr.size() \
 					and dirty_slots.has(int(_current_map.country_slot_arr[cell])):
 				requested.append(cell)
-	if _building_visual_force_full_refresh:
+	if rotating:
+		_last_building_tick = tick
+		# 全图重刷也只取本轮格子。轮到时才按当前视野读取最新已发布的建筑快照。
+		if _building_visual_force_full_refresh:
+			_building_batches.clear()
+			_full_building_batches_left = BUILDING_ROTATION_TICKS
+			_building_visual_force_full_refresh = false
+		else:
+			_queue_building_cells(requested)
+		if _full_building_batches_left > 0:
+			requested = PackedInt32Array(range(_next_building_batch,
+				_current_map.cell_count(), BUILDING_ROTATION_TICKS))
+		else:
+			var pending: Dictionary = _building_batches.get(_next_building_batch, {})
+			requested = PackedInt32Array(pending.keys())
+		if requested.is_empty():
+			_finish_building_batch()
+	elif _building_visual_force_full_refresh:
 		for cell in _current_map.cell_count():
 			requested.append(cell)
 	if requested.is_empty():
@@ -228,7 +281,13 @@ func _refresh_building_visual_intel(vision_report: Dictionary) -> Dictionary:
 		visibility.fill(1)
 	var refreshed := _building_visual_intel.refresh_visible_cells(
 		ext, requested, visibility)
-	if bool(refreshed.get("ok", false)):
+	if rotating:
+		if not refreshed.get("ok", false):
+			return refreshed
+		_finish_building_batch()
+		if refreshed.changed_cells.is_empty():
+			return refreshed
+	elif bool(refreshed.get("ok", false)):
 		_building_visual_force_full_refresh = false
 	if _renderer != null and _renderer.has_method("update_building_visual_intel"):
 		_renderer.update_building_visual_intel(

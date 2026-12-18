@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 namespace pk {
 using namespace godot;
@@ -68,9 +69,18 @@ Dictionary encode_bounce_lut(const Dictionary &opts) {
         const uint8_t *dyn = dynamics.ptr();
         uint8_t *dst = bounce.ptrw();
         const int count = full ? slots : dirty.size();
+        const int32_t *indices = full ? nullptr : dirty.ptr();
+        // Multiple display days can name the same cell. The current source
+        // bytes are immutable, so a second interpolation would be identical.
+        std::vector<uint8_t> seen;
+        if (!full && count > slots / 2) seen.resize(slots);
         for (int wi = 0; wi < count; ++wi) {
-            const int i = full ? wi : dirty[wi];
+            const int i = full ? wi : indices[wi];
             if (i < 0 || i >= slots) continue;
+            if (!seen.empty()) {
+                if (seen[i]) continue;
+                seen[i] = 1;
+            }
             const int base = i * 4;
             const int terrain = en[base];
             Color color = colors[terrain];
@@ -330,29 +340,37 @@ godot::Dictionary DCWorldExt::encode_cell_luts(godot::Dictionary opts) {
     uint8_t * const __restrict WX = st->lut_weather_data.ptrw();
 
     const bool full_encode = force_full_encode || !lut_state_ok || !lut_buffers_ok;
-    PackedByteArray seen;
-    PackedInt32Array work_indices;
-    auto append_work = [&](int ci) {
-        if (ci < 0 || ci >= n_cells || seen[ci] != 0) return;
-        seen.set(ci, uint8_t(1));
-        work_indices.append(ci);
-    };
+    // Read each packed buffer once across the extension boundary. Retain
+    // first-seen order for diagnostics and the active-transition list.
+    std::vector<int32_t> work_indices;
     if (!full_encode) {
-        seen.resize(n_cells);
-        for (int i = 0; i < requested_dirty.size(); ++i) {
-            append_work(requested_dirty[i]);
-        }
-        for (int i = 0; i < st->lut_active_transition_indices.size(); ++i) {
-            append_work(st->lut_active_transition_indices[i]);
-        }
+        const int64_t candidates = requested_dirty.size() + st->lut_active_transition_indices.size();
+        work_indices.reserve(std::min<int64_t>(n_cells, candidates));
+        std::vector<uint8_t> seen(n_cells);
+        auto append_cells = [&](const PackedInt32Array &cells) {
+            const int64_t count = cells.size();
+            if (count == 0) return;
+            const int32_t *indices = cells.ptr();
+            for (int64_t i = 0; i < count; ++i) {
+                const int cell = indices[i];
+                if (cell < 0 || cell >= n_cells || seen[cell]) continue;
+                seen[cell] = 1;
+                work_indices.push_back(cell);
+            }
+        };
+        append_cells(requested_dirty);
+        append_cells(st->lut_active_transition_indices);
     }
 
+    const uint8_t *ages = has_frame ? transition_ages.ptr() : nullptr;
+    const uint8_t *vitalities = has_frame ? previous_vitalities.ptr() : nullptr;
+    PackedInt32Array active_transitions;
     auto t0 = std::chrono::high_resolution_clock::now();
     int enum_changed_cells = 0;
     int dyn_changed_cells = 0;
     int eco_changed_cells = 0;
     int weather_changed_cells = 0;
-    const int processed_cells = full_encode ? n_cells : work_indices.size();
+    const int processed_cells = full_encode ? n_cells : static_cast<int>(work_indices.size());
     for (int wi = 0; wi < processed_cells; ++wi) {
         const int ci = full_encode ? wi : work_indices[wi];
         const uint8_t terrain = TERR[ci];
@@ -401,12 +419,12 @@ godot::Dictionary DCWorldExt::encode_cell_luts(godot::Dictionary opts) {
 
         // eco LUT：transition_age tracking（镜像 encode_ecology_visual_atlas）
         const int cur_veg = int(VEG[ci]) & 0xFF;
-        const int cur_vit_byte = pk_q01_byte(double(VIT[ci]));
+        const int cur_vit_byte = is_water ? pk_q01_byte(double(VIT[ci])) : dyn_3;
         int transition_age;
         int prev_vit_byte;
         if (has_frame) {
-            transition_age = transition_ages[ci];
-            prev_vit_byte = previous_vitalities[ci];
+            transition_age = ages[ci];
+            prev_vit_byte = vitalities[ci];
         } else if (eff_cache_valid) {
             const int prev_veg = int(PV_VEG[ci]);
             prev_vit_byte = int(PV_VIT[ci]);
@@ -464,13 +482,9 @@ godot::Dictionary DCWorldExt::encode_cell_luts(godot::Dictionary opts) {
         if (tr_store < 0) tr_store = 0;
         else if (tr_store > 255) tr_store = 255;
         TR[ci] = uint8_t(tr_store);
+        if (tr_store > 0) active_transitions.append(ci);
     }
     st->lut_initialized = true;
-    PackedInt32Array active_transitions;
-    for (int wi = 0; wi < processed_cells; ++wi) {
-        const int cell = full_encode ? wi : work_indices[wi];
-        if (TR[cell] > 0) active_transitions.append(cell);
-    }
     st->lut_active_transition_indices = active_transitions;
     auto t1 = std::chrono::high_resolution_clock::now();
     const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();

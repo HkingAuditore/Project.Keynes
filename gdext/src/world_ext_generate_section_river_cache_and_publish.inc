@@ -54,6 +54,8 @@ godot::Dictionary DCWorldExt::restuff_generation_river_cache(const godot::Dictio
     const uint8_t *RIV = has_river_arr.ptr();
     const float *RFLOW = river_flow_arr.ptr();
     const int32_t *RDOWN = river_downstream_arr.ptr();
+    const PackedInt32Array parents = input.get("hydro_parent_arr", PackedInt32Array());
+    const int32_t *parent = parents.size() == n ? parents.ptr() : nullptr;
 
     constexpr int DQ[6] = { 1, 1, 0, -1, -1, 0 };
     constexpr int DR[6] = { 0, -1, -1, 0, 1, 1 };
@@ -80,7 +82,9 @@ godot::Dictionary DCWorldExt::restuff_generation_river_cache(const godot::Dictio
         _gen_river_elev[size_t(i)] = E[i];
         _gen_river_has[size_t(i)] = RIV[i];
         _gen_river_flow[size_t(i)] = RFLOW[i];
-        _gen_river_downstream[size_t(i)] = RDOWN[i];
+        const bool dry_end = parent && RIV[i] && R[i] > 0 && R[i] < height - 1 &&
+                parent[i] == -1 && RDOWN[i] == -1 && !pk_is_water_terrain(TERR[i]);
+        _gen_river_downstream[size_t(i)] = dry_end ? PK_INLAND_RIVER_END : RDOWN[i];
         for (int d = 0; d < 6; ++d) {
             _gen_river_neighbors[size_t(i) * 6 + size_t(d)] = index_for_qr(Q[i] + DQ[d], R[i] + DR[d]);
         }

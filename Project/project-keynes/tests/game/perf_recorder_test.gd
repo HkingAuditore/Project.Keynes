@@ -486,9 +486,16 @@ func _test_recorder_default_core_sampling() -> void:
 		return
 	f.get_8(); f.get_8(); f.get_8()
 	var header: String = f.get_line()
+	var values := f.get_csv_line()
 	f.close()
 	_expect(not header.contains("j_climate_ms"),
 		"default CORE omits per-tick job detail")
+	var columns := header.split(",")
+	for field in ["window_width", "vsync_mode", "map_camera_zoom", "map_draw_count_delta",
+			"map_view_cpu_last_ms", "map_view_gpu_last_ms", "window_view_gpu_last_ms"]:
+		var index := columns.find(field)
+		_expect(index >= 0 and index < values.size() and values[index].is_empty(),
+			"unavailable viewport measurement stays blank: " + field)
 
 
 # 跳日帧 sus_report 不应展开为 j_*_ms 列（避免误把上一非跳日 tick 的值当本帧）

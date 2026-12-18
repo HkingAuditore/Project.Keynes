@@ -464,9 +464,10 @@ const EROSION_RADIUS := 2
 
 # ─── 河流栅格化 ──────────────────────────────────────────────────────────
 const RIVER_CR_STEP := 12
-# [river-hierarchy 2026-07-31] 0.035→0.048：拉大绝对笔宽，让干流有足够像素数承载宽度差。
-# 支流仍靠下方幂律压细；仅加大基数不会让细河变粗，因为 w≈0.1 时乘数仍接近下限。
+# 地形侵蚀使用原始河谷尺度，显示层单独控制水面宽度。
 const RIVER_STROKE_HEX_FACTOR := 0.048
+const VISUAL_RIVER_STROKE_HEX_FACTOR := 0.014
+const VISUAL_RIVER_EDGE_PX := 2.8
 # SDF 截断距离改小：原 64 让河流过宽（视觉上 1.5 hex 宽），
 # 5 pixels 让河保持细线但仍有 anti-alias 渐隐边
 # [river-hierarchy 2026-07-31] 5→3.5：固定 SDF 晕圈越宽，细河与粗河越容易被同一条

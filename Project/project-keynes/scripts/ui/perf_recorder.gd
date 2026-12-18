@@ -103,13 +103,19 @@ var _sample_every: int = 1
 var _sample_counter: int = 0
 var _export_dir_override: String = ""
 var _export_name_override: String = ""
+var _map_view: SubViewport
+var _window: Window
+var _last_map_draws := 0
 
 
 func bind_main(m) -> void:
+	_stop_view_timing()
 	if _main != null and _main.has_signal(DAY_RECORDS_SIGNAL) \
 			and _main.is_connected(DAY_RECORDS_SIGNAL, _on_day_records):
 		_main.disconnect(DAY_RECORDS_SIGNAL, _on_day_records)
 	_main = m
+	if _recording:
+		_start_view_timing()
 	if _main != null and _committed_days.is_enabled():
 		_main.connect(DAY_RECORDS_SIGNAL, _on_day_records)
 
@@ -153,6 +159,8 @@ func configure_export(output_dir: String, csv_name: String = "") -> void:
 # 开始录制：清空缓冲。多次调用 start 等价于"丢弃旧录制重开"。
 func start(detail_mode: String = "CORE", detail_period_days: int = 30,
 		sample_every: int = 1) -> void:
+	_stop_view_timing()
+	_start_view_timing()
 	_rows.clear()
 	_recording = true
 	_hit_limit = false
@@ -174,6 +182,7 @@ func start(detail_mode: String = "CORE", detail_period_days: int = 30,
 # 不论成功失败都会把 _recording 置 false；失败时保留 _rows 让用户决定下一步。
 func stop_and_export() -> String:
 	_recording = false
+	_stop_view_timing()
 	if _rows.is_empty():
 		print("[perf-record] stop: no rows captured, skip export")
 		return ""
@@ -243,7 +252,65 @@ func on_fast_tick(sample: Dictionary) -> void:
 	_sample_counter += 1
 	if _sample_every > 1 and (_sample_counter % _sample_every) != 0:
 		return
-	_append_row(_build_row(sample))
+	var row := _build_row(sample)
+	_sample_views(row)
+	_append_row(row)
+
+
+func _start_view_timing() -> void:
+	if _committed_days.is_enabled() or DisplayServer.get_name() == "headless":
+		return
+	if not _main is Node or not _main.is_inside_tree():
+		return
+	_map_view = _main.get_node_or_null("../MapViewport") as SubViewport
+	if _map_view == null or not "draw_count" in _map_view:
+		_map_view = null
+		return
+	_window = _map_view.get_window()
+	_last_map_draws = _map_view.get("draw_count")
+	_map_view.tree_exiting.connect(_stop_view_timing)
+	for view in [_map_view, _window]:
+		RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
+
+
+func _stop_view_timing() -> void:
+	if is_instance_valid(_map_view):
+		_map_view.tree_exiting.disconnect(_stop_view_timing)
+	for view in [_map_view, _window]:
+		if is_instance_valid(view):
+			RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), false)
+	_map_view = null
+	_window = null
+
+
+func _sample_views(row: Dictionary) -> void:
+	if not is_instance_valid(_map_view):
+		return
+	row.window_width = _window.size.x
+	row.window_height = _window.size.y
+	row.vsync_mode = DisplayServer.window_get_vsync_mode(_window.get_window_id())
+	row.max_fps = Engine.max_fps
+	row.map_view_width = _map_view.size.x
+	row.map_view_height = _map_view.size.y
+	var camera := _map_view.get_node_or_null("../MapCamera") as Camera2D
+	if camera != null:
+		row.map_camera_zoom = camera.zoom.x
+	var draws: int = _map_view.get("draw_count")
+	row.map_draw_count_delta = draws - _last_map_draws
+	_last_map_draws = draws
+	# 年报等全屏遮挡会停绘地图，RenderingServer 此时仍返回旧帧耗时。
+	if row.map_draw_count_delta > 0:
+		_sample_view_time(row, "map_view", _map_view.get_viewport_rid())
+	_sample_view_time(row, "window_view", _window.get_viewport_rid())
+
+
+static func _sample_view_time(row: Dictionary, prefix: String, rid: RID) -> void:
+	var cpu := RenderingServer.viewport_get_measured_render_time_cpu(rid)
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	if cpu > 0.0:
+		row[prefix + "_cpu_last_ms"] = cpu
+	if gpu > 0.0:
+		row[prefix + "_gpu_last_ms"] = gpu
 
 
 func _build_row(sample: Dictionary, missing_graph_value: Variant = 0) -> Dictionary:
@@ -367,6 +434,7 @@ func _append_row(row: Dictionary) -> void:
 	row["row_idx"] = _rows.size()
 	_rows.append(row)
 	if _rows.size() >= HARD_ROW_LIMIT:
+		_stop_view_timing()
 		_hit_limit = true
 		_recording = false
 		push_warning("[perf-record] hit hard row limit (%d), auto-stop. Press 停止并导出 to flush." % HARD_ROW_LIMIT)

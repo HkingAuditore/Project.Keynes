@@ -130,8 +130,6 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 	if _loading_frames != null and _loading_frames.canceled:
 		return null
 	t = Time.get_ticks_msec()
-	world.height_tex = await DCAtlasEncoders.encode_height_flow_tex_async(
-		world.height_buffer, world.flow_buffer, world.hm_size, world.height_tex, _world_ext, _loading_frames)
 	# 独立 flow_tex 退役：legacy shader 从 height_tex.B 读 flow。字段保留以兼容旧诊断/存档读。
 	world.flow_tex = null
 	# [terrain-web-baked-surface 2026-11-01] 旧的 RG8 粗法线烘焙已移到 _bake_visual_tiles 之后：
@@ -159,7 +157,7 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 	if _loading_frames != null and _loading_frames.canceled:
 		return null
 	world.scalar_atlas_tex = null
-	# flow 已在 encode_height_flow_tex 打进 height_tex.B；此处不再单独 encode_flow_tex。
+	# 地表模式确定后再将 flow 写入 height_tex.B。
 	world.sea_ice_tex = null
 	# [water-depth-tex 2026-06-26 / C 2026-11-01] 海/湖统一水深。
 	# tiled 路径：主地形走 visual_water_depth_tiles，这里保留旧 2D R8 上传（见下方 tiled 分支）。
@@ -184,6 +182,18 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 	# 共享光照还可附带地平线层。具体布局由 SurfaceBaker 维护。
 	# 单块失败时上传粗法线和中性地表层，水深由原始 R8 缓冲补齐。
 	var tiled_ok: bool = await _bake_visual_tiles(map, world, hex_size, seed_val, visual_generation_id)
+	if _loading_frames != null and _loading_frames.canceled:
+		return null
+	# 单图显示也使用窄水面。保留侵蚀阶段的 flow_buffer 供地形计算使用。
+	var display_flow := world.flow_buffer
+	if not tiled_ok and _world_ext != null:
+		var texels_per_hex := hex_size * world.hm_size.x / world.world_bounds.size.x
+		display_flow = TerrainBakerScript.bake_river_sdf(
+			map, hex_size, world.world_bounds, world.hm_size, _world_ext, seed_val,
+			maxf(0.14, texels_per_hex * VISUAL_RIVER_STROKE_HEX_FACTOR),
+			VISUAL_RIVER_EDGE_PX, RIVER_CR_STEP, world.wrap_period_x)
+	world.height_tex = await DCAtlasEncoders.encode_height_flow_tex_async(
+		world.height_buffer, display_flow, world.hm_size, world.height_tex, _world_ext, _loading_frames)
 	if tiled_ok:
 		# 数组路径已经带 normal/relief：非 tiled 字段必须为 null（避免白占显存，shader 也不会读）。
 		world.terrain_normal_tex = null

@@ -154,7 +154,7 @@ func show_save_failure(action: String, result: Dictionary) -> void:
 	_pending_destructive_action = action
 	_clear_panel()
 	_title("自动存档失败")
-	_status.text = "自动存档未完成，可重试或放弃保存。"
+	_status.text = _save_failure_message("autosave", result)
 	_status.visible = true
 	_add_button("重试", "regenerate", func() -> void: _retry_pending_action())
 	_add_button("放弃保存", "warning", func() -> void: _finish_pending_action())
@@ -350,16 +350,24 @@ static func _load_slot_tooltip(slot: Dictionary) -> String:
 func _save_slot(slot_id: String) -> void:
 	var generation := _panel_generation
 	var save_service := get_node_or_null("/root/GameSave")
+	_status.text = "正在保存…"
+	_status.visible = true
 	var result: Dictionary = await save_service.request_manual_save(slot_id) \
 		if save_service != null else {"ok": false, "message": "存档服务不可用。"}
+	var message := "存档完成。" if result.ok else _save_failure_message(slot_id, result)
 	if generation != _panel_generation or not visible:
 		return
 	if bool(result.ok):
 		_show_save()
-	_status.text = "存档完成。" if bool(result.ok) else "存档未完成，请重试。"
-	if result.get("code", "") in ["save_persistence_failed", "save_bridge_missing"]:
-		_status.text = result.message
+	_status.text = message
 	_status.visible = true
+
+
+static func _save_failure_message(slot_id: String, result: Dictionary) -> String:
+	var message := String(result.get("message", "")).strip_edges()
+	var code := String(result.get("code", "unknown"))
+	push_warning("[save] slot=%s code=%s message=%s" % [slot_id, code, message])
+	return message if not message.is_empty() else "存档未完成（%s）。" % code
 
 
 func _retry_pending_action() -> void:

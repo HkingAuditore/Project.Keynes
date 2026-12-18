@@ -111,6 +111,46 @@
         }
     }
 
+    // 内流终点是额外的排水根，不能作为海洋连通种子。
+    PackedByteArray sink_mask;
+    if (input.has("inland_sink_arr")) {
+        const godot::Variant raw = input["inland_sink_arr"];
+        if (raw.get_type() != godot::Variant::PACKED_BYTE_ARRAY) return fail("invalid_inland_sink_type", "input");
+        sink_mask = raw;
+        if (sink_mask.size() != n) return fail("invalid_inland_sink_size", "input");
+    }
+    const uint8_t *sinks = sink_mask.ptr();
+    auto is_sink = [&](int i) { return sinks && sinks[i] != 0; };
+    // 实测河谷只约束排水边。仍由同一遍洪泛建立完整父图，避免事后改边成环。
+    PackedInt32Array guide_array;
+    std::vector<uint8_t> spring;
+    if (input.has("river_guides")) {
+        const godot::Variant value = input["river_guides"];
+        if (value.get_type() != godot::Variant::PACKED_INT32_ARRAY) return fail("invalid_river_guides", "input");
+        guide_array = value;
+        if (guide_array.size() != n) return fail("invalid_river_guide_size", "input");
+        const int32_t *g = guide_array.ptr();
+        spring.resize(size_t(n), 0);
+        int edges = 0;
+        for (int i = 0; i < n; ++i) {
+            const int j = g[i];
+            if (j == -1) continue;
+            const int *first = &NB[size_t(i) * 6];
+            if (j < 0 || j >= n || j == i || std::find(first, first + 6, j) == first + 6 ||
+                    is_sink(i) || pk_is_water_terrain(TERR[i]) || R[i] == 0 || R[i] == height - 1 ||
+                    (g[j] == -1 && !is_sink(j) && !pk_is_water_terrain(TERR[j]))) {
+                return fail("invalid_river_guide_edge", "input");
+            }
+            spring[size_t(i)] = 1;
+            ++edges;
+        }
+        if (edges == 0) return fail("empty_river_guides", "input");
+        for (int i = 0; i < n; ++i) {
+            if (g[i] >= 0) spring[size_t(g[i])] = 0;
+        }
+        out["river_guide_edges"] = edges;
+    }
+    const int32_t *guides = guide_array.ptr();
     using HydroNode = std::pair<float, int>;
     std::priority_queue<HydroNode, std::vector<HydroNode>, std::greater<HydroNode>> hydro_pq;
     std::vector<uint8_t> hydro_seen(size_t(n), 0);
@@ -121,7 +161,13 @@
     for (int i = 0; i < n; ++i) {
         // [cylindrical-earth-daylight] 仅南北极(row)作水文 flood 出海口；东西经度环绕由 index_for_qr/NB 处理。
         const int row = R[i];
-        if (row != 0 && row != height - 1) continue;
+        if (is_sink(i)) {
+            if (sinks[i] != 1 || row == 0 || row == height - 1 || !(E[i] >= sea_level) ||
+                    pk_is_water_terrain(TERR[i])) return fail("invalid_inland_sink", "input");
+        } else if (row != 0 && row != height - 1 &&
+                !(guides && !connected[size_t(i)] && pk_is_water_terrain(TERR[i]))) {
+            continue;
+        }
         hydro_seen[size_t(i)] = 1;
         hydro_fill[size_t(i)] = E[i];
         hydro_pq.push(HydroNode(E[i], i));
@@ -136,6 +182,7 @@
         for (int d = 0; d < 6; ++d) {
             const int ni = NB[size_t(cur) * 6 + d];
             if (ni < 0 || hydro_seen[size_t(ni)] != 0) continue;
+            if (guides && guides[ni] >= 0 && guides[ni] != cur) continue;
             hydro_seen[size_t(ni)] = 1;
             const float spill_z = std::max(E[ni], cur_z);
             hydro_fill[size_t(ni)] = spill_z;
@@ -144,6 +191,7 @@
             hydro_order.push_back(ni);
         }
     }
+    if (guides && int(hydro_order.size()) != n) return fail("river_guide_cycle", "input");
     for (int i = 0; i < n; ++i) {
         HPARENT_OUT[i] = hydro_parent[size_t(i)];
     }
@@ -160,6 +208,11 @@
     std::vector<uint8_t> lake_candidate(size_t(n), 0);
     for (int i = 0; i < n; ++i) {
         if (connected[size_t(i)] != 0) continue;
+        if (guides) {
+            // 实测水系只保留与海洋隔离的原始水格，陆上低洼本身不代表湖泊。
+            lake_candidate[size_t(i)] = pk_is_water_terrain(TERR[i]);
+            continue;
+        }
         const double depth = double(hydro_fill[size_t(i)]) - double(E[i]);
         if (depth >= hydro_lake_min_depth) lake_candidate[size_t(i)] = 1;
         if (pk_is_ocean_connected_seed_terrain(TERR[i]) && !connected[size_t(i)] && depth > 0.001) {
@@ -194,7 +247,7 @@
                 queue.push_back(ni);
             }
         }
-        const bool keep_lake = int(comp.size()) >= hydro_lake_min_cells ||
+        const bool keep_lake = guides || int(comp.size()) >= hydro_lake_min_cells ||
                 (int(comp.size()) >= 4 && volume >= hydro_lake_min_volume && max_depth >= hydro_lake_min_depth * 1.5);
         if (keep_lake) {
             ++lake_component_count;
@@ -313,17 +366,29 @@
         if (up_count[size_t(i)] == 0) continue;
         const int p = hydro_parent[size_t(i)];
         if (p < 0) continue;
+        if (guides && spring[size_t(i)]) spring[size_t(p)] = 1;
         up_count[size_t(p)] += up_count[size_t(i)];
+    }
+    // 内流河没有长距离入海段。沿父图传播归属，使用现成的源头汇水阈值。
+    std::vector<uint8_t> inland;
+    if (sinks) {
+        inland.resize(size_t(n));
+        for (int i : hydro_order) {
+            const int p = hydro_parent[size_t(i)];
+            inland[size_t(i)] = p < 0 ? sinks[i] : inland[size_t(p)];
+        }
+        out["inland_sink_count"] = int(std::count(sinks, sinks + n, uint8_t(1)));
     }
     float river_threshold = std::numeric_limits<float>::infinity();
     for (int i : land) {
-        if (up_count[size_t(i)] >= channel_init) {
+        const int threshold = sinks && inland[size_t(i)] ? std::min(channel_init, river_headwater_init) : channel_init;
+        if (guides ? spring[size_t(i)] != 0 : up_count[size_t(i)] >= threshold) {
             RIV[i] = 1;
             river_threshold = std::min(river_threshold, flow[size_t(i)]);
         }
     }
     int headwater_touched = 0;
-    if (river_headwater_init < channel_init) {
+    if (!guides && river_headwater_init < channel_init) {
         for (int i : land) {
             if (RIV[i] != 0) continue;
             if (land_h(i) < river_headwater_min_land_h) continue;
@@ -361,18 +426,22 @@
             comp.push_back(i);
             riv_seen[size_t(i)] = 1;
             bool touches_water = false;
+            bool ends_inland = false;
             for (size_t qi = 0; qi < comp.size(); ++qi) {
                 const int cur = comp[qi];
+                if (is_sink(cur)) ends_inland = true;
                 for (int d = 0; d < 6; ++d) {
                     const int ni = NB[size_t(cur) * 6 + d];
                     if (ni < 0) continue;
                     if (pk_is_water_terrain(TERR[ni])) touches_water = true;
                     if (riv_seen[size_t(ni)] || RIV[ni] == 0) continue;
+                    if (sinks && inland[size_t(ni)] != inland[size_t(cur)]) continue;
                     riv_seen[size_t(ni)] = 1;
                     comp.push_back(ni);
                 }
             }
-            if (!touches_water || int(comp.size()) < hydro_river_min_length) {
+            const bool reaches_water = touches_water && (guides || int(comp.size()) >= hydro_river_min_length);
+            if (!reaches_water && !(ends_inland && comp.size() >= 2)) {
                 for (int v : comp) RIV[v] = 0;
             }
         }
@@ -424,6 +493,7 @@
     }
     for (int i : land) {
         if (RIV[i] == 0) continue;
+        if (guides || (sinks && inland[size_t(i)])) continue;
         const int cur_down = RDOWN[i];
         if (cur_down >= 0 && cur_down < n && pk_is_water_terrain(TERR[cur_down])) continue;
         int best_lake = -1;
@@ -466,7 +536,7 @@
             return false;
         };
         for (int i : land) {
-            if (RIV[i] == 0 || pk_is_water_terrain(TERR[i])) continue;
+            if (RIV[i] == 0 || pk_is_water_terrain(TERR[i]) || is_sink(i)) continue;
             if (RDOWN[i] >= 0) continue;  // 已有下游：保留既有河链，不重路由
             int best = -1;
             bool best_water = false;
@@ -475,6 +545,7 @@
             for (int d = 0; d < 6; ++d) {
                 const int ni = NB[size_t(i) * 6 + d];
                 if (ni < 0 || RIV[ni] == 0 || pk_is_water_terrain(TERR[ni])) continue;
+                if (sinks && inland[size_t(ni)] != inland[size_t(i)]) continue;
                 bool ni_water = false;
                 if (reaches(ni, i, ni_water)) continue;  // 接它会成环 → 跳过
                 const bool better =

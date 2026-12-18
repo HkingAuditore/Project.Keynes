@@ -7,6 +7,11 @@ const ATLAS := "res://assets/rendering/ambient/living.png"
 const PROGRAM := "res://shaders/ambient/living.gdshader"
 const STRIDE := 12 # Transform2D + INSTANCE_CUSTOM; no color stream.
 const STEP := Vector2(1.7320508075688772, 1.5)
+const MIN_PIXELS := 24.0
+const MIN_PIXELS_HYSTERESIS := 21.0
+const NEAR_PIXELS := 36.0
+const NEAR_PIXELS_HYSTERESIS := 32.0
+const FLOCK_MARGIN_RADII := 5.0
 var _capacity := 144 if OS.has_feature("web") else 320
 var _data := PackedFloat32Array()
 var _count := 0
@@ -14,6 +19,7 @@ var _area := Rect2()
 var _world: WorldData
 var _radius := 0.0
 var _revision := -1
+var _near := true
 var _close := false
 var _mat := ShaderMaterial.new()
 var _table: Texture2DArray
@@ -65,7 +71,7 @@ func sync(host, delta: float, pixels: float) -> void:
 	var radius: float = host.hex_size
 	visible = world != null and world.cell_table_bound and world.cell_table_tex != null \
 		and world.cell_table_layers >= 3 and world.cell_table_dims.x > 0 and world.cell_table_dims.y > 0 \
-		and view.has_area() and pixels >= (32.0 if visible else 36.0) and host.terrain_surface_debug_view == 0
+		and view.has_area() and pixels >= (MIN_PIXELS_HYSTERESIS if visible else MIN_PIXELS) and host.terrain_surface_debug_view == 0
 	if not visible:
 		if world != _world:
 			_world = null
@@ -115,14 +121,18 @@ func sync(host, delta: float, pixels: float) -> void:
 			_fallback = fallback
 			_mat.set_shader_parameter("fallback_light", fallback)
 	var buildings = host._building_visual_layer
+	var near := pixels >= (NEAR_PIXELS_HYSTERESIS if _near else NEAR_PIXELS)
 	var close := pixels >= (54.0 if _close else 60.0)
 	_cooldown -= delta
-	if reset or close != _close or not _area.encloses(view) or _area.size.x > view.size.x * 1.8 + radius * 4.0 \
-			or (_cooldown <= 0.0 and _revision != buildings.ambient_revision):
+	if reset or near != _near or close != _close or not _area.encloses(view) \
+			or _area.size.x > view.size.x * 1.8 + radius * (FLOCK_MARGIN_RADII * 2.0) \
+			or (near and _cooldown <= 0.0 and _revision != buildings.ambient_revision):
+		_near = near
 		_close = close
-		_revision = buildings.ambient_revision
+		if _near:
+			_revision = buildings.ambient_revision
 		_cooldown = 0.2
-		_area = view.grow(radius * 2.0)
+		_area = view.grow(radius * FLOCK_MARGIN_RADII)
 		_rebuild(buildings.ambient_anchors, buildings.ambient_bounds, world.cell_table_dims, world.wrap_period_x)
 
 
@@ -142,50 +152,52 @@ func _rebuild(chunks: Dictionary, bounds: Dictionary, dims: Vector2i, period: fl
 	_quay_waters.clear()
 	var center := _area.get_center()
 	var budget := floori(_capacity * 0.6)
-	for id in chunks:
-		if bounds.has(id):
-			var box: Rect2 = bounds[id]
-			if period > 0.0:
-				box.position.x += roundf((center.x - box.get_center().x) / period) * period
-			# Include zero-area boxes (a single chimney) and seam-straddling chunks.
-			if not _area.intersects(box, true):
-				continue
-		var points: PackedVector4Array = chunks[id]
-		for point in points:
-			var kind := int(point.w)
-			if not _close and kind >= 10:
-				continue
-			var pos := Vector2(point.x, point.y)
-			if period > 0.0:
-				pos.x += roundf((center.x - pos.x) / period) * period
-			if not _area.has_point(pos):
-				continue
-			var offset := int(point.z)
-			if offset < 0 or offset >= dims.x * dims.y:
-				continue
-			var seed := float(hash(point) & 65535) / 65536.0
-			if kind >= 10:
-				_put(pos, kind, seed, point.w - kind, offset)
-			elif kind == 9:
-				var row := roundi(point.y / (STEP.y * _radius))
-				var col := roundi(point.x / (STEP.x * _radius) - 0.5 * (row & 1))
-				if row < 0 or row >= dims.y or col < 0 or col >= dims.x:
+	if _near:
+		for id in chunks:
+			if bounds.has(id):
+				var box: Rect2 = bounds[id]
+				if period > 0.0:
+					box.position.x += roundf((center.x - box.get_center().x) / period) * period
+				# Include zero-area boxes (a single chimney) and seam-straddling chunks.
+				if not _area.intersects(box, true):
 					continue
-				var water := row * dims.x + col
-				if _quay_waters.has(water):
+			var points: PackedVector4Array = chunks[id]
+			for point in points:
+				var kind := int(point.w)
+				if not _close and kind >= 10:
 					continue
-				_quay_waters.append(water)
-				_put(pos, 4, seed, offset + 1, water)
-				_put(pos, 3, seed, offset + 1, water)
-			else:
-				for part in (4 if kind == 0 or kind == 8 else 1):
-					_put(pos, kind, seed, part, offset)
+				var pos := Vector2(point.x, point.y)
+				if period > 0.0:
+					pos.x += roundf((center.x - pos.x) / period) * period
+				if not _area.has_point(pos):
+					continue
+				var offset := int(point.z)
+				if offset < 0 or offset >= dims.x * dims.y:
+					continue
+				var seed := float(hash(point) & 65535) / 65536.0
+				if kind >= 10:
+					_put(pos, kind, seed, point.w - kind, offset)
+				elif kind == 9:
+					var row := roundi(point.y / (STEP.y * _radius))
+					var col := roundi(point.x / (STEP.x * _radius) - 0.5 * (row & 1))
+					if row < 0 or row >= dims.y or col < 0 or col >= dims.x:
+						continue
+					var water := row * dims.x + col
+					if _quay_waters.has(water):
+						continue
+					_quay_waters.append(water)
+					_put(pos, 4, seed, offset + 1, water)
+					_put(pos, 3, seed, offset + 1, water)
+				else:
+					for part in (4 if kind == 0 or kind == 8 else 1):
+						_put(pos, kind, seed, part, offset)
+				if _count >= budget:
+					break
 			if _count >= budget:
 				break
-		if _count >= budget:
-			break
 	_scatter(dims, period)
-	multimesh.custom_aabb = AABB(Vector3(_area.position.x, _area.position.y, -1), Vector3(_area.size.x, _area.size.y, 2))
+	var cull := _area.grow(_radius * FLOCK_MARGIN_RADII)
+	multimesh.custom_aabb = AABB(Vector3(cull.position.x, cull.position.y, -1), Vector3(cull.size.x, cull.size.y, 2))
 	multimesh.buffer = _data
 	multimesh.visible_instance_count = _count
 	uploads += 1
@@ -208,7 +220,7 @@ func _scatter(dims: Vector2i, period: float) -> void:
 	for y in range(first.y, last.y + 1, stride):
 		for x in range(first.x, last.x + 1, stride):
 			probes += 1
-			if probes > 192 or _count + 5 > _capacity:
+			if probes > 192 or _count + 7 > _capacity:
 				return
 			var h := hash(Vector2i(posmod(x * 2, dims.x), y * 2))
 			var col := x * 2 + (h & 1)
@@ -224,8 +236,8 @@ func _scatter(dims: Vector2i, period: float) -> void:
 			var block := Vector2i(floori(float(x) / stride), floori(float(y) / stride))
 			var flock := hash(Vector2i(block.x >> 1, block.y >> 1)) & 3
 			if (block.x & 1) + 2 * (block.y & 1) == flock:
-				for bird in 3 + ((h >> 24) & 1):
+				for bird in 3 + ((h >> 24) & 3):
 					_put(pos, 1, seed, bird, offset)
-			elif (h & 96) == 32 and not _quay_waters.has(offset):
+			elif _near and (h & 96) == 32 and not _quay_waters.has(offset):
 				_put(pos, 4, seed, 0, offset)
 				_put(pos, 3, seed, 0, offset)

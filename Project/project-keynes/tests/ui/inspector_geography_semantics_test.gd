@@ -27,6 +27,14 @@ func _initialize() -> void:
 	var vegetation := _find_metric(ecology.get("metrics", []), "ecology_vegetation")
 
 	var failures := PackedStringArray()
+	var elevation := _find_metric(physical.get("gauges", []), "geography_elevation_gauge")
+	if elevation.get("value_text") != "+0.130":
+		failures.append("elevation gauge must report height above sea level, independent of landform")
+	if view_model._elevation_band(0.63, 0.50, false) != "+0.130":
+		failures.append("changing sea level must preserve equal relative heights")
+	var info := InfoPanelController.new({})
+	if info._elevation_band(0.63, 0.50, false) != "+0.130":
+		failures.append("legacy elevation must agree with inspector")
 	var expected_title := "%s · %s" % [
 		LandformType.name_cn(int(cell.landform)), TerrainType.terrain_name_cn(int(cell.terrain))]
 	if String(model.get("header", {}).get("title", "")) != expected_title:

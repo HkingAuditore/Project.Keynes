@@ -20,6 +20,8 @@ class MockGameSave:
 
 	func request_manual_save(slot_id: String) -> Dictionary:
 		saved_slot_id = slot_id
+		if not save_result.ok:
+			return save_result
 		for i in range(slots.size()):
 			if String(slots[i].get("slot_id", "")) == slot_id:
 				slots[i] = {
@@ -104,6 +106,16 @@ func _run() -> void:
 	await menu._save_slot("manual_2")
 	_expect("save slot refreshes label after saving",
 		_find_button(menu, "手动存档 2 · 新国家 · %s" % WorldClock.date_text_for_day(100)) != null)
+
+	mock_save.save_result = {"ok": false, "code": "save_backup_failed", "message": "无法备份旧存档。"}
+	_find_button(menu, "手动存档 1 · 法兰西 · %s" % WorldClock.date_text_for_day(365)).pressed.emit()
+	_expect("occupied slot waits for confirmation", mock_save.saved_slot_id == "manual_2")
+	_find_button(menu, "确认覆盖").pressed.emit()
+	_expect("overwrite reports the reason for the selected slot",
+		mock_save.saved_slot_id == "manual_1" and menu._status.visible
+		and menu._status.text.contains("无法备份旧存档。"))
+	menu.show_save_failure("exit", mock_save.save_result)
+	_expect("autosave reports the failure reason", menu._status.text.contains("无法备份旧存档。"))
 
 	menu._show_load()
 	await process_frame

@@ -4,6 +4,8 @@ extends RefCounted
 const PKAUTH_MAGIC := "PKAU"
 const PKMAP_MAGIC := "PKMP"
 const FORMAT_VERSION := 1
+const PKAUTH_INLAND_VERSION := 2
+const PKAUTH_SURVEY_VERSION := 3
 
 const PAYLOAD_KEYS := [
 	"q_arr", "r_arr", "s_arr",
@@ -62,12 +64,14 @@ static func read_pkauth(path: String) -> Dictionary:
 	var magic := file.get_buffer(4).get_string_from_ascii()
 	var version := int(file.get_32())
 	var header_length := int(file.get_32())
-	if magic != PKAUTH_MAGIC or version != FORMAT_VERSION or header_length <= 0:
+	if magic != PKAUTH_MAGIC or version < FORMAT_VERSION or version > PKAUTH_SURVEY_VERSION or header_length <= 0:
 		return _error("pkauth_header_invalid", "PKAUTH 头无效。")
 	var parsed = JSON.parse_string(file.get_buffer(header_length).get_string_from_utf8())
 	if not parsed is Dictionary:
 		return _error("pkauth_header_invalid", "PKAUTH 头无法解析。")
 	var header := parsed as Dictionary
+	if int(header.get("format_version", FORMAT_VERSION)) != version:
+		return _error("pkauth_header_invalid", "PKAUTH 版本不一致。")
 	var width := int(header.get("width", 0))
 	var height := int(header.get("height", 0))
 	var n := width * height
@@ -78,6 +82,21 @@ static func read_pkauth(path: String) -> Dictionary:
 	var lake_seed := file.get_buffer(n)
 	if elevation.size() != n or moisture.size() != n or lake_seed.size() != n:
 		return _error("pkauth_truncated", "PKAUTH 数组截断。")
+	var sinks := PackedByteArray()
+	if version >= PKAUTH_INLAND_VERSION:
+		sinks = file.get_buffer(n)
+		if sinks.size() != n:
+			return _error("pkauth_truncated", "PKAUTH 内流终点数组截断。")
+		for i in range(n):
+			if sinks[i] == 0:
+				continue
+			if sinks[i] != 1 or lake_seed[i] != 0 or i < width or i >= n - width or elevation[i] < float(header.get("sea_level", 0.5)):
+				return _error("invalid_inland_sink", "无效的内流终点格 %d。" % i)
+	var guides := PackedInt32Array()
+	if version == PKAUTH_SURVEY_VERSION:
+		guides = file.get_buffer(4 * n).to_int32_array()
+		if guides.size() != n:
+			return _error("pkauth_truncated", "PKAUTH 河谷引导数组截断。")
 	return {
 		"ok": true,
 		"code": "ok",
@@ -91,6 +110,8 @@ static func read_pkauth(path: String) -> Dictionary:
 		"elevation_arr": elevation,
 		"moisture_arr": moisture,
 		"is_lake_seed_arr": lake_seed,
+		"inland_sink_arr": sinks,
+		"river_guides": guides,
 	}
 
 

@@ -681,8 +681,7 @@ func _vitality_band(host, v: float) -> String:
 
 
 
-func _elevation_band(host, elev: float, sea: float, is_water: bool = true) -> String:
-	var h = host
+static func elevation_band(elev: float, sea: float, is_water: bool = true) -> String:
 	if is_water:
 		if elev < sea * 0.30: return "深海"
 		if elev < sea * 0.85: return "近海"
@@ -690,13 +689,8 @@ func _elevation_band(host, elev: float, sea: float, is_water: bool = true) -> St
 		return "内陆水域"
 	if elev < sea:
 		return "内陆洼地"
-	var land = (elev - sea) / maxf(1.0 - sea, 0.001)
-	if land < 0.05: return "海岸"
-	if land < 0.30: return "低地"
-	if land < 0.55: return "丘陵"
-	if land < 0.80: return "山地"
-	if land < 0.95: return "高峰"
-	return "雪线以上"
+	# 地貌由已发布的 landform 提供，海拔只表达与海平面的高差。
+	return "%+.3f" % (elev - sea)
 
 
 ## 温度 8 档。悬停卡与侧栏同源，避免两处阈值各自漂移。

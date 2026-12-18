@@ -266,7 +266,8 @@ func _refresh_resource_visual_context(host) -> void:
 
 func _refresh_building_visual_intel(host, vision_report: Dictionary) -> Dictionary:
 	host._bind_presentation_resources()
-	return host._presentation._refresh_building_visual_intel(vision_report)
+	var tick: int = host._runtime_commit_day if host._runtime_ready_for_ticks else -1
+	return host._presentation._refresh_building_visual_intel(vision_report, tick)
 
 
 func player_country_slot(host) -> int:

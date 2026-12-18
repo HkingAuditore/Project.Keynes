@@ -161,7 +161,7 @@ static func _queue_missing_prefetch_detail_chunks(host) -> void:
 					or not bool(layer.detail_chunk_has_resident_cache(chunk_id)):
 				resident = false
 				break
-		if not resident:
+		if not resident and chunk_id != host._detail_scatter_state.filling_chunk_id:
 			host._detail_deferred_chunks[chunk_id] = host._detail_all_family_mask()
 			host._detail_scatter_state.detail_deferred_profile_masks[chunk_id] = (1 << host._detail_layers.size()) - 1
 
@@ -183,45 +183,72 @@ static func _detail_chunk_center_from_cells(host, cells: PackedInt32Array) -> Ve
 
 
 
+static func _nearest_deferred_chunk(host, probe) -> int:
+	var best_id := -1
+	var best_visible := false
+	var best_distance := INF
+	var period: float = probe._wrap_period_x()
+	for key in host._detail_deferred_chunks:
+		var id := int(key)
+		if not probe.detail_chunk_is_in_prefetch(id):
+			continue
+		var visible: bool = probe.detail_chunk_is_render_visible(id)
+		if best_visible and not visible:
+			continue
+		var offset: Vector2 = probe._chunk_world_bounds(id).get_center() - host._runtime_state.camera_world_center
+		if period > 0.0:
+			offset.x = wrapf(offset.x, -period * 0.5, period * 0.5)
+		var distance := offset.length_squared()
+		if visible == best_visible and distance >= best_distance:
+			continue
+		best_id = id
+		best_visible = visible
+		best_distance = distance
+	return best_id
+
+
 static func _reactivate_deferred_detail_chunks(host) -> void:
 
 	if host._detail_deferred_chunks.is_empty() or host._detail_layers.is_empty():
+		return
+	# 一次只选下一块，避免镜头移动后仍要等旧视野的预取队列排空。
+	if not host._camera_view_initialized or not host._detail_refresh_queue.is_empty() \
+			or host._detail_plan_phase != host.DETAIL_PLAN_IDLE:
 		return
 	var probe = host._detail_layers[0]
 	if probe == null or not is_instance_valid(probe) \
 			or not probe.has_method("detail_chunk_is_in_prefetch") \
 			or not probe.has_method("detail_chunk_cells"):
 		return
-	var resumed = PackedInt32Array()
-	var resumed_chunks := 0
-	const MAX_RESUME_CHUNKS_PER_CALL := 2
-	for raw_chunk_id in host._detail_deferred_chunks.keys():
-		if resumed_chunks >= MAX_RESUME_CHUNKS_PER_CALL:
-			break
-		var chunk_id = int(raw_chunk_id)
-		if not bool(probe.detail_chunk_is_in_prefetch(chunk_id)):
+	var chunk_id := _nearest_deferred_chunk(host, probe)
+	if chunk_id < 0:
+		return
+	var state = host._detail_scatter_state
+	var cells: PackedInt32Array = probe.detail_chunk_cells(chunk_id)
+	var family_mask := int(host._detail_deferred_chunks[chunk_id])
+	var profile_mask := int(state.detail_deferred_profile_masks.get(chunk_id, (1 << host._detail_layers.size()) - 1))
+	host._detail_deferred_chunks.erase(chunk_id)
+	state.detail_deferred_profile_masks.erase(chunk_id)
+	if cells.is_empty():
+		return
+	# 已知整块归属，跳过日常按格切批和重新分组。保留在途标记以接收更新。
+	var resumed := PackedInt32Array()
+	for ci in cells:
+		state.scatter_cell_family_masks[ci] = int(state.scatter_cell_family_masks.get(ci, 0)) | family_mask
+		state.scatter_cell_profile_masks[ci] = int(state.scatter_cell_profile_masks.get(ci, 0)) | profile_mask
+		if state.scatter_inflight.has(ci):
 			continue
-		resumed_chunks += 1
-		var family_mask = int(host._detail_deferred_chunks[raw_chunk_id])
-		var profile_mask = int(host._detail_scatter_state.detail_deferred_profile_masks.get(
-			raw_chunk_id, (1 << host._detail_layers.size()) - 1))
-		var cells: PackedInt32Array = probe.detail_chunk_cells(chunk_id)
-		for raw_idx in cells:
-			var ci = int(raw_idx)
-			host._detail_scatter_state.scatter_cell_family_masks[ci] = int(host._detail_scatter_state.scatter_cell_family_masks.get(ci, 0)) | family_mask
-			host._detail_scatter_state.scatter_cell_profile_masks[ci] = int(
-				host._detail_scatter_state.scatter_cell_profile_masks.get(ci, 0)) | profile_mask
-			if host._detail_scatter_state.scatter_inflight.has(ci):
-				continue
-			host._detail_scatter_state.scatter_inflight[ci] = true
-			resumed.append(ci)
-		host._detail_deferred_chunks.erase(raw_chunk_id)
-		host._detail_scatter_state.detail_deferred_profile_masks.erase(raw_chunk_id)
+		state.scatter_inflight[ci] = true
+		resumed.append(ci)
 	if resumed.is_empty():
 		return
-	host._enqueue_detail_refresh_batches(host._dedup_detail_refresh_indices(resumed))
-	if host._detail_refresh_queue.is_empty():
-		host._start_next_detail_refresh_batch()
+	host._detail_refresh_batches.push_front(resumed)
+	host._start_next_detail_refresh_batch()
+	if host._detail_plan_phase == host.DETAIL_PLAN_COLLECT:
+		state.filling_chunk_id = chunk_id
+		state.filling_cold_chunk = not probe.detail_chunk_has_resident_cache(chunk_id)
+		state.plan_dirty_chunks[chunk_id] = resumed
+		host._detail_plan_cursor = resumed.size()
 
 
 

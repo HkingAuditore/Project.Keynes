@@ -5,28 +5,56 @@ extends RefCounted
 static var _shared_offset_grid: Dictionary = {}
 
 
-static func native_offset_grid(layer: ShrubLayer, grid_w: int, grid_h: int) -> Dictionary:
+static func native_offset_grid(layer: ShrubLayer, grid_w: int, grid_h: int,
+		progress: Dictionary = {}, deadline_usec: int = 0) -> Dictionary:
 	# 所有图层共用同一份水域和格号表。只保留当前地图，换图或格号重排后一起失效。
 	var key := [layer._map.get_instance_id(), layer._map.cell_index_revision, grid_w, grid_h]
 	if _shared_offset_grid.get("key", []) == key:
+		progress.clear()
 		layer._state.last_native_water_cache_ms = 0.0
 		return _shared_offset_grid
 	var t0_us := Time.get_ticks_usec()
-	var water := PackedByteArray()
-	water.resize(grid_w * grid_h)
-	water.fill(1)
-	var indices := PackedInt32Array()
-	indices.resize(grid_w * grid_h)
-	indices.fill(-1)
-	for cell in layer._map.iter_cells():
+	if progress.get("key", []) != key:
+		progress.clear()
+		progress.key = key
+		progress.flags = layer._map.is_water_arr
+		progress.landforms = layer._map.landform_arr
+		progress.cursor = 0
+	var water: PackedByteArray = progress.get("water", PackedByteArray())
+	var indices: PackedInt32Array = progress.get("indices", PackedInt32Array())
+	if progress.cursor == 0:
+		water.resize(grid_w * grid_h)
+		water.fill(1)
+		indices.resize(grid_w * grid_h)
+		indices.fill(-1)
+	# 与 ShrubScatter._is_water_cell 保持一致，避免大图逐格跨脚本分派。
+	var flags: PackedByteArray = progress.flags
+	var landforms: PackedByteArray = progress.landforms
+	var water_types := PackedByteArray()
+	for lf in LandformType.LF.values():
+		water_types.resize(maxi(water_types.size(), lf + 1))
+		water_types[lf] = int(LandformType.is_water(lf))
+	var cells := layer._map.iter_cells()
+	for i in range(progress.cursor, cells.size()):
+		# 只发布完整索引。同步调用者不传截止时间，首铺按帧续建。
+		if deadline_usec > 0 and i % 256 == 0 and i > progress.cursor and Time.get_ticks_usec() >= deadline_usec:
+			progress.cursor = i
+			progress.water = water
+			progress.indices = indices
+			return {}
+		var cell: HexCell = cells[i]
 		if cell == null:
 			continue
 		var off := HexUtils.cube_to_offset(int(cell.q), int(cell.r))
 		if off.x >= 0 and off.x < grid_w and off.y >= 0 and off.y < grid_h:
 			var slot := off.y * grid_w + off.x
-			water[slot] = 1 if layer._is_water_cell(cell, cell.index) else 0
-			indices[slot] = cell.index
+			var idx := cell.index
+			var flooded := idx >= 0 and idx < flags.size() and flags[idx] > 0
+			var lf := landforms[idx] if idx >= 0 and idx < landforms.size() else cell.landform
+			water[slot] = 1 if flooded or water_types[lf] or water_types[cell.landform] else 0
+			indices[slot] = idx
 	_shared_offset_grid = {"key": key, "water": water, "indices": indices}
+	progress.clear()
 	layer._state.last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
 	return _shared_offset_grid
 

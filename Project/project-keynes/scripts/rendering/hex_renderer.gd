@@ -272,7 +272,7 @@ func _process(delta: float) -> void:
 	if _building_visual_layer != null and _world != null and LivingWorld.enabled(visual_quality):
 		# The camera signal can precede the SubViewport transform copy by a frame.
 		var px := hex_size * get_viewport_rect().size.x / maxf(_camera_world_rect.size.x, 1.0)
-		if _living_world == null and _camera_view_initialized and px >= 36.0:
+		if _living_world == null and _camera_view_initialized and px >= LivingWorld.MIN_PIXELS:
 			_living_world = LivingWorld.new()
 			add_child(_living_world)
 		if _living_world != null:

@@ -21,7 +21,7 @@ extends Resource
 
 @export_group("Shape & Asset")
 @export var custom_tuft_atlas: Texture2D = null
-@export var atlas_color_mode: bool = true
+@export var atlas_color_mode: bool = false
 @export_range(0.0, 1.0, 0.02) var ground_match_strength: float = 0.98
 @export_range(0.0, 0.8, 0.02) var blade_relief_contrast: float = 0.24
 @export_range(0.0, 1.0, 0.02) var color_tint_strength: float = 0.72

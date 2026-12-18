@@ -136,6 +136,15 @@ func _test_river_surface() -> bool:
 		push_error("visual_tile_native_bake_test: river fixture rejected")
 		return false
 	var tiled: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+	# 大地图的基线像素更稀，不能把河岸抗锯齿带也按基线倍率放大。
+	var coarse := knobs.duplicate()
+	coarse.baseline_width = 6
+	coarse.baseline_height = 4
+	coarse.sdf_max_dist_px = 3.5
+	var large_map: Dictionary = ext.run_bake_visual_tile_layer_pass(coarse)
+	if large_map.fallback or large_map.river_sdf_max_dist_px > coarse.sdf_max_dist_px:
+		push_error("visual_tile_native_bake_test: river edge grows with baseline pixel size")
+		return false
 	var refresh := knobs.duplicate()
 	refresh.canal_refresh_only = true
 	var geometry: Dictionary = ext.run_bake_visual_tile_layer_pass(refresh)

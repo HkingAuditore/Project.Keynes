@@ -449,6 +449,11 @@
     _gen_river_has.assign(RIV, RIV + n);
     _gen_river_flow.assign(RFLOW_OUT, RFLOW_OUT + n);
     _gen_river_downstream.assign(RDOWN, RDOWN + n);
+    if (sinks) {
+        for (int i = 0; i < n; ++i) {
+            if (RIV[i] && is_sink(i)) _gen_river_downstream[size_t(i)] = PK_INLAND_RIVER_END;
+        }
+    }
     _gen_river_neighbors = std::move(NB);
 
     return out;

@@ -78,6 +78,11 @@ func _run() -> void:
 		timings.append(Time.get_ticks_usec() - start)
 	timings.sort()
 	print("[living] moving CPU us/frame p50=", timings[100], " p95=", timings[190])
+	host._camera_world_rect = Rect2(0, 0, 1920, 1080)
+	layer.sync(host, 0.016, 28.0)
+	_check(layer.visible and layer._count > 0, "mid-range flocks must stay visible")
+	for i in layer._count:
+		_check(layer._data[i * 12 + 8] == 1, "mid-range zoom should only emit flocks")
 	layer.sync(host, 0.016, 20.0)
 	_check(not layer.visible, "distant view")
 	host._camera_world_rect = Rect2(-20000, -20000, 80000, 80000)
@@ -161,6 +166,38 @@ func _pixel_test(view: SubViewport, layer, host: Dictionary, aux: Image) -> void
 		centers.append(rect.get_center())
 	var travel := centers[1] - centers[0]
 	_check(absf(travel.x) <= 1 and travel.y >= 6, "walker left street: %s" % travel)
+
+	# Wide-ranging flock must roam well beyond a single hex (> 1.5 * radius)
+	# and respect fog at the bird's live hex rather than only its spawn anchor.
+	aux.fill(Color(0, 0.2, 1, 0))
+	host._world.cell_table_tex.update_layer(aux, 2)
+	var anchor := Vector2(6.5 * Living.STEP.x * 80.0, 5.0 * Living.STEP.y * 80.0)
+	layer._count = 0
+	layer._put(anchor, 1, 0.37, 0, 5 * 64 + 6)
+	layer.multimesh.buffer = layer._data
+	layer.multimesh.visible_instance_count = 1
+	var max_dist := 0.0
+	var max_t := 0.0
+	var live_pos := Vector2.ZERO
+	for t in [0.0, 4.0, 8.0, 12.0, 16.0]:
+		layer._mat.set_shader_parameter("clock", t)
+		await RenderingServer.frame_post_draw
+		var rect := view.get_texture().get_image().get_used_rect()
+		_check(rect.has_area(), "roaming bird vanished in clear view")
+		var d := rect.get_center().distance_to(anchor)
+		if d > max_dist:
+			max_dist = d
+			max_t = t
+			live_pos = rect.get_center()
+	_check(max_dist > 140.0, "flock stayed inside one hex: max_dist=%.1f" % max_dist)
+	var live_row := roundi(live_pos.y / (Living.STEP.y * 80.0))
+	var live_col := roundi(live_pos.x / (Living.STEP.x * 80.0) - 0.5 * (live_row & 1))
+	aux.set_pixel(live_col, live_row, Color(0, 0.2, 0, 0))
+	host._world.cell_table_tex.update_layer(aux, 2)
+	layer._mat.set_shader_parameter("clock", max_t)
+	await RenderingServer.frame_post_draw
+	_check(not view.get_texture().get_image().get_used_rect().has_area(), "roaming bird leaked into fogged cell")
+
 	layer.sync(host, 0.016, 50.0)
 	for i in layer._count:
 		_check(layer._data[i * 12 + 8] < 10, "street detail retained at medium zoom")

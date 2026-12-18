@@ -375,4 +375,9 @@ const FIXED_COLUMNS: Array = [
 	"runtime_graph_economy_read_view_serve_us_total",
 	"runtime_graph_economy_read_view_serve_us_max",
 	"runtime_graph_economy_read_view_evicted_count",
+	# 图形录制专用。视口计时取引擎最近一次可用值，可能滞后于当前帧。
+	"window_width", "window_height", "vsync_mode", "max_fps",
+	"map_view_width", "map_view_height", "map_camera_zoom", "map_draw_count_delta",
+	"map_view_cpu_last_ms", "map_view_gpu_last_ms",
+	"window_view_cpu_last_ms", "window_view_gpu_last_ms",
 ]

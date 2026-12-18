@@ -413,7 +413,10 @@ func _geography_category(host, cell: HexCell, idx: int, terrain_v: int, elev: fl
 	return {
 		"metrics": metrics,
 		"gauges": [
-			{"id": "geography_elevation_gauge", "label": "海拔", "value": elev, "accent": UITokens.GEO, "marker": h._sea_level, "status_label": "海平面", "value_text": h._elevation_band(elev, h._sea_level, is_water), "tooltip": ""},
+			{"id": "geography_elevation_gauge", "label": "海拔", "value": elev, "accent": UITokens.GEO,
+				"marker": h._sea_level, "status_label": "海平面",
+				"value_text": h._elevation_band(elev, h._sea_level, is_water),
+				"tooltip": "归一化海拔 %.3f，海平面 %.3f。陆地上的正值表示高出海平面的幅度。" % [elev, h._sea_level]},
 		],
 	}
 

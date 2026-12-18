@@ -359,7 +359,7 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
             int current = i;
             bool ended_in_water = false;
             bool ended_at_confluence = false;  // 在已访问的河格汇入另一条链 → 末端必须接住、不淡出
-            while (true) {
+            while (RD[current] != PK_INLAND_RIVER_END) {
                 const int nxt = find_downstream(current);
                 if (nxt < 0) break;
                 const bool nxt_water = pk_is_water_terrain(RT[nxt]);
@@ -372,7 +372,7 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
             }
             // 尾巴伸入终端水体一半（lerp 0.78），避免河口在最后陆地 cell 中心硬截断。
             bool reached_water = ended_in_water;
-            if (!ended_in_water) {
+            if (!ended_in_water && RD[current] != PK_INLAND_RIVER_END) {
                 const int wnb = find_terminal_water(current);
                 if (wnb >= 0) {
                     const float rex = cube_wx(current), rey = cube_wy(current);

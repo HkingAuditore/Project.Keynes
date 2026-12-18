@@ -1,6 +1,7 @@
 extends RefCounted
 
 const DetailBudget = preload("res://scripts/rendering/renderer_detail_budget.gd")
+const ChunkRefresh = preload("res://scripts/rendering/shrub/chunk_refresh.gd")
 
 ## Stateless collaborator for ShrubLayer.
 
@@ -233,6 +234,8 @@ static func _merge_pending_detail_refresh_batches(host, extra: PackedInt32Array)
 
 
 static func _release_detail_refresh_inflight(host, cells: PackedInt32Array) -> void:
+	host._detail_scatter_state.filling_chunk_id = -1
+	host._detail_scatter_state.filling_cold_chunk = false
 
 	if host._detail_scatter_state.scatter_inflight.is_empty():
 		return
@@ -493,6 +496,51 @@ static func _start_next_detail_refresh_batch(host,
 
 
 
+static func _encode_layer(index: int, jobs: Array) -> void:
+	# 工作线程只持有原生编码器和发布数组快照，独占自己的结果槽。
+	var job: Dictionary = jobs[index]
+	job.payload = ChunkRefresh.encode_request(job.ext, job.knobs)
+
+
+static func _dispatch_cold_layers(host, deadline_usec: int) -> bool:
+	var queue: Array = host._detail_refresh_queue
+	if queue.size() < 2 or OS.has_feature("web") or OS.get_processor_count() < 3:
+		return false
+	var jobs := []
+	var probe = host._detail_layers[0]
+	if probe is ShrubLayer and probe._world_ext != null and probe._map != null:
+		var grid: Dictionary = probe.ShrubFullRebuild.native_offset_grid(probe, probe._map.width,
+			probe._map.height, host._detail_scatter_state.fill_grid_progress, deadline_usec)
+		if grid.is_empty():
+			return true
+	for task in queue:
+		var layer = task.layer
+		if not is_instance_valid(layer) or not layer is ShrubLayer or layer._world_ext == null \
+				or layer.detail_chunk_has_resident_cache(task.chunk_id):
+			return false
+		var knobs := ChunkRefresh.native_request(layer, task.cell_indices)
+		if knobs.is_empty():
+			return false
+		# PackedArray 写时复制，配置字典则需显式隔离编辑和道路刷新。
+		for key in ["vegetation_weight_overrides", "landform_weight_overrides", "cover_weight_overrides", "road_geometry"]:
+			if knobs.has(key):
+				knobs[key] = knobs[key].duplicate(true)
+		# 相同地图和分块尺度下，所有层复用规划时计算过的格号和包围盒。
+		if layer._map == probe._map and layer._chunk_size_cells == probe._chunk_size_cells \
+				and layer._hex_size == probe._hex_size:
+			layer._state.chunk_cell_indices_cache[task.chunk_id] = task.cell_indices
+			layer._state.chunk_world_bounds_cache[task.chunk_id] = probe._chunk_world_bounds(task.chunk_id)
+		jobs.append({"ext": layer._world_ext, "knobs": knobs, "payload": {}})
+	var workers := mini(4, mini(jobs.size(), OS.get_processor_count() - 1))
+	var group := WorkerThreadPool.add_group_task(_encode_layer.bind(jobs), jobs.size(), workers, false, "Vegetation")
+	if group < 0:
+		return false
+	for i in jobs.size():
+		queue[i]["job"] = jobs[i]
+	host._detail_scatter_state.fill_group = group
+	return true
+
+
 static func _drain_detail_refresh_queue(host) -> void:
 
 	host._detail_scatter_state.last_detail_task_count = 0
@@ -504,8 +552,17 @@ static func _drain_detail_refresh_queue(host) -> void:
 	host._detail_scatter_state.last_detail_assemble_ms = 0.0
 	host._detail_scatter_state.last_detail_upload_ms = 0.0
 	var chunk_budget = maxi(1, host.detail_scatter_refresh_chunks_per_frame)
-	var ms_budget = maxf(0.01, host.detail_scatter_refresh_apply_budget_ms - host._runtime_state.resource_visual_cpu_ms) \
-		if host.detail_scatter_refresh_apply_budget_ms > 0.0 else 0.0
+	var frame_budget: float = host.detail_scatter_refresh_apply_budget_ms
+	var plan_items := maxi(1, host.detail_scatter_refresh_plan_items_per_frame)
+	if host._detail_scatter_state.filling_cold_chunk and frame_budget > 0.0:
+		# 冷启动优先把整块规划完，额外预算最多为日常预算的 20%。
+		var process_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		var spare_ms := clampf(1000.0 / 60.0 - process_ms, 0.0, minf(0.5, frame_budget * 0.2))
+		frame_budget += spare_ms
+		if spare_ms > 0.0:
+			plan_items = maxi(plan_items, 2 * host._detail_layers.size() + 2)
+	var ms_budget := maxf(0.01, frame_budget - host._runtime_state.resource_visual_cpu_ms) \
+		if frame_budget > 0.0 else 0.0
 	# Reserve one of three shared upload opportunities for resources. Vegetation
 	# source/family work never uploads another buffer in the same opportunity.
 	if host._resource_visual_layer != null and Engine.get_process_frames() % 3 == 0 \
@@ -542,7 +599,7 @@ static func _drain_detail_refresh_queue(host) -> void:
 				var plan_budget_ms = minf(ms_budget, maxf(host._drain_credit_ms, 0.0))
 				plan_deadline_usec = t0 + int(plan_budget_ms * 1000.0)
 			has_pending_work = _start_next_detail_refresh_batch(host, 
-				plan_deadline_usec, maxi(1, host.detail_scatter_refresh_plan_items_per_frame))
+				plan_deadline_usec, plan_items)
 			host._detail_scatter_state.last_detail_plan_ms = float(Time.get_ticks_usec() - plan_t0) / 1000.0
 			if ms_budget > 0.0:
 				host._drain_credit_ms -= host._detail_scatter_state.last_detail_plan_ms
@@ -559,6 +616,24 @@ static func _drain_detail_refresh_queue(host) -> void:
 					_mark_detail_budget_total_dirty(host)
 				_apply_detail_global_budget(host, false, true)
 			return
+	var state = host._detail_scatter_state
+	if state.fill_group >= 0:
+		if not WorkerThreadPool.is_group_task_completed(state.fill_group):
+			return
+		state.join_fill()
+	if state.filling_cold_chunk and host._detail_refresh_queue[0].has("job"):
+		chunk_budget = maxi(1, host.detail_scatter_fill_uploads_per_frame)
+	elif state.filling_cold_chunk:
+		var prepare_start := Time.get_ticks_usec()
+		var deadline := int(t0 + ms_budget * 1000.0) if ms_budget > 0.0 else 0
+		var pending := _dispatch_cold_layers(host, deadline)
+		var prepare_ms := (Time.get_ticks_usec() - prepare_start) / 1000.0
+		state.last_detail_plan_ms += prepare_ms
+		if ms_budget > 0.0:
+			host._drain_credit_ms -= prepare_ms
+		if pending:
+			return
+		chunk_budget = mini(chunk_budget, 2)
 	var done = 0
 	var forced_one = false
 	while done < chunk_budget and not host._detail_refresh_queue.is_empty():
@@ -590,12 +665,17 @@ static func _drain_detail_refresh_queue(host) -> void:
 				continue
 			var layer_t0 = Time.get_ticks_usec()
 			if task.has("chunk_id") and layer.has_method("refresh_chunk_for_succession"):
-				var refreshed = bool(layer.refresh_chunk_for_succession(
-					int(task.get("chunk_id", -1)),
-					task.get("cell_indices", PackedInt32Array()),
-					int(task.get("dirty_cells", 0)),
-					task.get("dirty_indices", PackedInt32Array())
-				))
+				var refreshed: bool
+				if task.has("job"):
+					refreshed = ChunkRefresh.refresh_chunk_for_succession(layer, task.chunk_id,
+						task.cell_indices, task.dirty_cells, task.dirty_indices, task.job.payload)
+				else:
+					refreshed = bool(layer.refresh_chunk_for_succession(
+						int(task.get("chunk_id", -1)),
+						task.get("cell_indices", PackedInt32Array()),
+						int(task.get("dirty_cells", 0)),
+						task.get("dirty_indices", PackedInt32Array())
+					))
 				if refreshed and host.detail_scatter_family_renderer_enabled \
 						and layer.has_method("detail_render_family"):
 					var family = int(layer.detail_render_family())
@@ -651,7 +731,9 @@ static func _drain_detail_refresh_queue(host) -> void:
 			host._detail_scatter_state.last_detail_max_task_ms = maxf(
 				host._detail_scatter_state.last_detail_max_task_ms,
 				float(Time.get_ticks_usec() - task_t0) / 1000.0)
-		if forced_one:
+		# 昂贵任务完成后把余量留给下一帧。
+		if forced_one or (host._detail_scatter_state.filling_cold_chunk and ms_budget > 0.0 \
+				and host._detail_scatter_state.last_detail_max_task_ms >= ms_budget * 0.5):
 			host._detail_scatter_state.last_detail_forced_task_count = 1
 			break
 	var elapsed = float(Time.get_ticks_usec() - t0) / 1000.0
@@ -682,8 +764,12 @@ static func _drain_detail_refresh_queue(host) -> void:
 				host._detail_refresh_batches.size(),
 				str(host._detail_scatter_state.last_detail_budget_report),
 			])
+		var was_fill: bool = host._detail_scatter_state.filling_chunk_id >= 0
 		_release_detail_refresh_inflight(host, host._detail_refresh_indices)
 		host._detail_refresh_indices = PackedInt32Array()
+		# 连续移动时也让已经排队的日常变化在两块之间获得一次执行机会。
+		if was_fill and not host._detail_refresh_batches.is_empty():
+			_start_next_detail_refresh_batch(host)
 
 
 

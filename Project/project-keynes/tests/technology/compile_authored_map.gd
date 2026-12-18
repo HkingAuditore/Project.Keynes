@@ -50,6 +50,12 @@ func _run() -> int:
 		"is_lake_seed_arr": auth.get("is_lake_seed_arr", PackedByteArray()),
 	}
 
+	var sinks: PackedByteArray = auth["inland_sink_arr"]
+	if not sinks.is_empty():
+		input["inland_sink_arr"] = sinks
+	var guides: PackedInt32Array = auth["river_guides"]
+	if not guides.is_empty():
+		input["river_guides"] = guides
 	var generator := MapGenerator.new()
 	var cfg := MapConfig.make(width, height)
 	cfg.sea_level = sea_level
@@ -77,6 +83,12 @@ func _run() -> int:
 		push_error("[authored-compile] post_base n_cells mismatch")
 		return 4
 
+	if not sinks.is_empty() and int(post_res.get("inland_sink_count", -1)) != sinks.count(1):
+		push_error("[authored-compile] inland sinks unsupported by native extension")
+		return 4
+	if not guides.is_empty() and int(post_res.get("river_guide_edges", -1)) != n - guides.count(-1):
+		push_error("[authored-compile] surveyed rivers unsupported by native extension")
+		return 4
 	var payload: Dictionary = PkmapIOScript.payload_from_native_result(post_res)
 	var header := {
 		"width": width,

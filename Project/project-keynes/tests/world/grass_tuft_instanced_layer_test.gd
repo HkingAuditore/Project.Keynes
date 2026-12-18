@@ -33,11 +33,37 @@ func _expect(cond: bool, msg: String) -> void:
 
 
 func _run() -> void:
+	_test_settlement_mask_refresh()
 	_test_resources_and_shader()
 	_test_mesh_topologies()
 	_test_wrap_aligned_clipmap()
 	_test_procedural_atlas_channels()
 	_test_settlement_and_biome_helpers()
+
+
+func _test_settlement_mask_refresh() -> void:
+	var map := MapData.new(1, 1)
+	map.set_cell(HexCell.new(0, 0))
+	map._build_indices()
+	map.terrain_arr = PackedByteArray([2])
+	map.is_water_arr = PackedByteArray([0])
+	var world := WorldData.new()
+	world.world_bounds = Rect2(-20, -20, 40, 40)
+	var layer := GrassLayerScript.new()
+	layer.configure_world(map, world, 22.0)
+	var baseline := layer._static_mask_img.get_data()
+	var buckets := PackedByteArray([10])
+	layer.set_settlement_core_buckets(buckets)
+	var stamped := layer._static_mask_img
+	_expect(stamped.get_data() != baseline, "settlement clears grass")
+	layer.set_settlement_core_buckets(buckets.duplicate(), PackedInt32Array([0]))
+	_expect(layer._static_mask_img == stamped, "unchanged footprints reuse the mask")
+	layer.configure_world(map, world, 22.0)
+	_expect(layer._static_mask_img.get_data() == stamped.get_data(), "rebake restores the footprint")
+	buckets[0] = 0
+	layer.set_settlement_core_buckets(buckets)
+	_expect(layer._static_mask_img.get_data() == baseline, "removal restores all original channels")
+	layer.free()
 
 
 func _test_resources_and_shader() -> void:

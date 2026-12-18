@@ -16,6 +16,8 @@ const DEFAULT_FAMILY_RENDERER := false
 @export var detail_scatter_chunked_multimesh_enabled: bool = true
 @export_range(2, 32, 1) var detail_scatter_chunk_size_cells: int = 16
 @export var detail_scatter_refresh_chunks_per_frame: int = 4
+# 并行编码已完成的首铺任务只需提交结果，仍受相同的毫秒预算限制。
+@export_range(1, 32, 1) var detail_scatter_fill_uploads_per_frame: int = 8
 @export_range(1, 128, 1) var detail_scatter_refresh_plan_items_per_frame: int = 16
 @export_range(0.25, 10.0, 0.25) var detail_scatter_resident_retention_seconds: float = 2.0
 # drain 信用预算：实测 4.0 时高倍速下 backlog 永不排空、帧均 drain 顶满预算

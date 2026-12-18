@@ -65,6 +65,10 @@ func row_for_cell(cell_idx: int) -> Dictionary:
 	return _rows[_cell_to_row[cell_idx]]
 
 
+func has_known_cells() -> bool:
+	return _rows.size() > _free_rows.size()
+
+
 func known_cells() -> PackedInt32Array:
 	var out := PackedInt32Array()
 	for cell in _cell_to_row.size():
@@ -196,8 +200,9 @@ func apply_snapshot(snapshot: Dictionary) -> Dictionary:
 			"settlement_core_bucket": density_bucket,
 			"dominant_archetype": -1,
 		}
+		var core_changed := density_bucket != _core_buckets[cell]
 		_store_row(cell, row)
-		if signature != old_signature or market_changed:
+		if signature != old_signature or market_changed or core_changed:
 			changed.append(cell)
 	return {"ok": true, "changed_cells": changed,
 		"building_generation": int(snapshot.get("building_generation", 0)),

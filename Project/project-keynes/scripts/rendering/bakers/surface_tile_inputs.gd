@@ -76,8 +76,8 @@ static func _visual_tile_base_knobs(baker: MapBaker, map: MapData, world: WorldD
 			"project_keynes/rendering/map_tiles/residual_filter_hex", 0.06)),
 		"procedural_detail_gain": float(ProjectSettings.get_setting(
 			"project_keynes/rendering/map_tiles/procedural_detail_gain", 1.0)),
-		"river_stroke_hex_factor": baker.RIVER_STROKE_HEX_FACTOR,
-		"sdf_max_dist_px": baker.SDF_MAX_DIST_PX,
+		"river_stroke_hex_factor": baker.VISUAL_RIVER_STROKE_HEX_FACTOR,
+		"sdf_max_dist_px": baker.VISUAL_RIVER_EDGE_PX,
 		"shore_carve_amp": baker.SHORE_CARVE_AMP,
 		"shore_carve_band": baker.SHORE_CARVE_BAND,
 		"coast_sdf_max_dist_px": baker.COAST_SDF_MAX_DIST_PX,

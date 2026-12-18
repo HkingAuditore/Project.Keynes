@@ -68,7 +68,7 @@ uniform bool alpha_scissor_mode = false;
 uniform float edge_softness : hint_range(0.01, 0.35, 0.01) = 0.08;
 
 group_uniforms Ground_Match_And_Color;
-uniform bool atlas_color_mode = true;
+uniform bool atlas_color_mode = false;
 uniform float ground_match_strength : hint_range(0.0, 1.0, 0.02) = 0.98;
 uniform float color_tint_strength : hint_range(0.0, 1.0, 0.02) = 0.72;
 uniform float blade_relief_contrast : hint_range(0.0, 0.8, 0.02) = 0.24;
@@ -86,11 +86,18 @@ uniform float patch_macro_freq : hint_range(0.005, 0.12, 0.002) = 0.028;
 uniform float patch_toon_sharpness : hint_range(0.0, 1.0, 0.02) = 0.58;
 uniform float sub_leaf_variation : hint_range(0.0, 0.35, 0.01) = 0.14;
 
+group_uniforms World_Color_Variation;
+uniform float color_var_strength : hint_range(0.0, 1.0, 0.02) = 0.32;
+uniform float color_var_freq : hint_range(0.005, 0.12, 0.002) = 0.032;
+uniform float color_var_yellow : hint_range(0.0, 0.6, 0.01) = 0.18;
+uniform float color_var_red : hint_range(0.0, 0.6, 0.01) = 0.10;
+uniform float color_var_green : hint_range(0.0, 0.6, 0.01) = 0.16;
+uniform float color_var_dark : hint_range(0.0, 0.6, 0.01) = 0.14;
+
 group_uniforms Root_AO_And_Contact_Shadow;
 uniform float ao_strength : hint_range(0.0, 2.5, 0.02) = 0.45;
 uniform float root_ao_max_darken : hint_range(0.0, 0.95, 0.01) = 0.28;
 uniform float root_ao_radius : hint_range(0.10, 2.5, 0.02) = 0.82;
-uniform float root_ao_leaf_depth_weight : hint_range(0.0, 1.0, 0.02) = 0.72;
 uniform float blade_self_shadow_strength : hint_range(0.0, 1.5, 0.02) = 0.38;
 uniform float blade_self_shadow_offset : hint_range(0.005, 0.16, 0.002) = 0.036;
 uniform float contact_shadow_strength : hint_range(0.0, 1.5, 0.02) = 0.38;
@@ -142,6 +149,7 @@ varying flat vec2 v_quad_wind_uv_shift;
 varying flat vec3 v_local_sun_3d;
 varying flat vec3 v_local_terrain_n;
 varying flat vec3 v_light_tint;
+varying flat vec3 v_world_color_var;
 varying flat float v_direct_lit;
 varying flat float v_wind_gust;
 varying flat float v_slope_lit;
@@ -245,6 +253,7 @@ void vertex() {
 	v_local_sun_3d = vec3(0.45, -0.35, 0.82);
 	v_local_terrain_n = vec3(0.0, 0.0, 1.0);
 	v_light_tint = vec3(1.0);
+	v_world_color_var = vec3(1.0);
 	v_direct_lit = 1.0;
 	v_wind_gust = 0.0;
 	v_slope_lit = 1.0;
@@ -525,6 +534,23 @@ void vertex() {
 		v_direct_lit = clamp(direct_vis, 0.0, 1.0);
 		v_light_tint = light_tint;
 
+		// World-space multi-hue color variation (yellow / red / green / dark organic patches)
+		float cv_yg = fbm2_world(wrapped_root * color_var_freq + vec2(3.7, 11.3));
+		float cv_rd = fbm2_world(wrapped_root * (color_var_freq * 1.37) + vec2(29.1, 7.4));
+		float tuft_jitter = (hue_rnd - 0.5) * 0.22;
+		float yg_axis = clamp((cv_yg - 0.5) * 2.2 + tuft_jitter, -1.0, 1.0);
+		float rd_axis = clamp((cv_rd - 0.5) * 2.2 - tuft_jitter * 0.7, -1.0, 1.0);
+		float w_yellow = max(yg_axis, 0.0) * color_var_yellow;
+		float w_green = max(-yg_axis, 0.0) * color_var_green;
+		float w_red = max(rd_axis, 0.0) * color_var_red;
+		float w_dark = max(-rd_axis, 0.0) * color_var_dark;
+		vec3 var_mult = vec3(1.0)
+			+ vec3(0.32, 0.22, -0.34) * w_yellow
+			+ vec3(-0.22, 0.24, -0.14) * w_green
+			+ vec3(0.34, -0.16, -0.22) * w_red
+			- vec3(0.45, 0.42, 0.36) * w_dark;
+		v_world_color_var = mix(vec3(1.0), clamp(var_mult, vec3(0.45), vec3(1.45)), clamp(color_var_strength, 0.0, 1.0));
+
 		v_map_uv = map_uv;
 		v_root_screen_uv = clamp((root_world - cam_view_rect.xy) * cam_view_rect.zw, vec2(0.002), vec2(0.998));
 		v_wind_gust = clamp(gust_wave * wind_power, 0.0, 1.0);
@@ -561,12 +587,9 @@ void fragment() {
 	float blade_alpha;
 	if (alpha_scissor_mode) {
 		blade_alpha = (mask < 0.42) ? 0.0 : 1.0;
-	} else if (atlas_color_mode) {
+	} else {
 		float soft = clamp(edge_softness, 0.01, 0.45);
 		blade_alpha = smoothstep(max(0.02, 0.35 - soft), min(0.98, 0.35 + soft * 2.2), mask);
-	} else {
-		float aa = max(fwidth(mask) * 1.15, edge_softness);
-		blade_alpha = smoothstep(0.46 - aa, 0.46 + aa, mask);
 	}
 
 	// Pure analytic soft-edge circle shadow beneath the tuft (zero extra texture fetch, matches tree shadows)
@@ -593,10 +616,11 @@ void fragment() {
 	if (blade_alpha <= 0.02) {
 		COLOR = vec4(pure_shadow_rgb, clamp(ground_ao_alpha, 0.0, 0.85));
 	} else {
-		// Sample ground color at tuft pivot once per blade pixel
-		vec3 ground_lit = texture(terrain_screen_tex, v_root_screen_uv).rgb;
-		float ground_luma = dot(ground_lit, vec3(0.299, 0.587, 0.114));
-		vec3 soft_shadow_col = ground_lit * mix(vec3(0.92, 0.96, 1.04), vec3(1.02, 0.98, 0.92), v_dry_factor)
+		// Sample ground color at tuft pivot once per blade pixel + apply world-space multi-hue variation
+		vec3 pivot_ground = texture(terrain_screen_tex, v_root_screen_uv).rgb;
+		vec3 ground_lit = clamp(pivot_ground * v_world_color_var, vec3(0.0), vec3(1.0));
+		float ground_luma = dot(pivot_ground, vec3(0.299, 0.587, 0.114));
+		vec3 soft_shadow_col = pivot_ground * mix(vec3(0.92, 0.96, 1.04), vec3(1.02, 0.98, 0.92), v_dry_factor)
 			* clamp(contact_shadow_darken * 0.55, 0.05, 0.95);
 		float h = clamp(radial, 0.0, 1.0);
 		vec3 blade_col;
@@ -630,20 +654,24 @@ void fragment() {
 			vec3 lit_flower = sprite_rgb * clamp(ground_luma * flower_brightness, 0.18, 1.15);
 			blade_col = mix(blended_grass, lit_flower, flower_mask);
 		} else {
-			h = tex.r;
-			float dome = tex.g;
+			// Plan B packed 4-channel RGBA8 atlas: R=blade relief, G=baked 8-bit height/depth, B=cavity/flower(>0.85), A=pure alpha
+			float relief = tex.r;
+			h = tex.g;
 			float sub = tex.b;
+			flower_mask = smoothstep(0.84, 0.92, sub);
+
 			float growth_t = smoothstep(root_blend_start, max(root_blend_end, root_blend_start + 0.02), h);
 			vec3 root_col = ground_lit * root_brightness;
 			vec3 tip_col = clamp(ground_lit * (tip_tint_col * tip_brightness), vec3(0.0), vec3(1.0));
-			blade_col = mix(root_col, tip_col, growth_t);
-			if (sub > 0.85) {
-				flower_mask = 1.0;
-				blade_col = v_flower_srgb * clamp(ground_luma * flower_brightness, 0.18, 1.15);
-			} else {
-				float leaf_shift = (sub - 0.40) * sub_leaf_variation;
-				blade_col *= (1.0 + leaf_shift * 0.45) * mix(0.92, 1.06, dome);
-			}
+			vec3 base_col = mix(root_col, tip_col, growth_t);
+
+			// Apply zero-centered blade vein relief from R channel
+			float relief_mult = 1.0 + (relief - 0.5) * 2.0 * (blade_relief_contrast * 0.75);
+			vec3 grass_col = clamp(base_col * relief_mult, vec3(0.0), vec3(1.0));
+
+			// Wildflower petals from B > 0.85 inherit terrain lighting brightness
+			vec3 lit_flower = v_flower_srgb * clamp(ground_luma * flower_brightness, 0.18, 1.15);
+			blade_col = mix(grass_col, lit_flower, flower_mask);
 		}
 
 		// 3D hemisphere dome normal tilted by macro terrain slope (no flattening on flat ground)
@@ -657,20 +685,20 @@ void fragment() {
 		float sun_ndl = dot(fused_n, sculpt_sun);
 		float dome_t = smoothstep(-0.48, 0.88, sun_ndl);
 
-		// Directional blade-level self-shadow (skipped completely when strength == 0 to save texture fetch)
+		// Directional blade-level self-shadow (uses real baked G height in Plan B; skipped when strength == 0)
 		float blade_self_shadow = 0.0;
-		float leaf_depth_mask = 1.0;
-		if (atlas_color_mode) {
-			float cur_luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-			if (blade_self_shadow_strength > 0.005 && v_direct_lit > 0.01) {
-				vec2 sun_tap_uv = clamp(local_uv + sun_dir_2d * blade_self_shadow_offset, vec2(0.004), vec2(0.996));
-				vec4 sun_tex = texture(grass_tuft_atlas, (v_atlas_cell + sun_tap_uv) * vec2(0.25, 0.5));
+		if (blade_self_shadow_strength > 0.005 && v_direct_lit > 0.01) {
+			vec2 sun_tap_uv = clamp(local_uv + sun_dir_2d * blade_self_shadow_offset, vec2(0.004), vec2(0.996));
+			vec4 sun_tex = texture(grass_tuft_atlas, (v_atlas_cell + sun_tap_uv) * vec2(0.25, 0.5));
+			if (atlas_color_mode) {
+				float cur_luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
 				float sun_luma = dot(sun_tex.rgb, vec3(0.299, 0.587, 0.114));
 				blade_self_shadow = clamp((sun_tex.a * (0.45 + sun_luma * 0.85) - cur_luma * 0.90) * 1.35, 0.0, 1.0);
+			} else {
+				// True height difference: taller occluder blade toward sun casts clean self-shadow onto lower blade
+				float occluder_h = sun_tex.g * smoothstep(0.15, 0.65, sun_tex.a);
+				blade_self_shadow = clamp((occluder_h - h) * 2.4, 0.0, 1.0);
 			}
-			// Upper bright blades escape heavy center AO; lower recessed blades receive deep organic AO
-			float depth_t = 1.0 - smoothstep(0.20, 0.74, cur_luma);
-			leaf_depth_mask = mix(1.0, depth_t, clamp(root_ao_leaf_depth_weight, 0.0, 1.0));
 		}
 
 		float lit_gate = v_direct_lit;
@@ -689,10 +717,9 @@ void fragment() {
 		float ao_u = clamp(h / max(root_ao_radius, 0.05), 0.0, 1.0);
 		float ao_quintic = ao_u * ao_u * ao_u * (ao_u * (ao_u * 6.0 - 15.0) + 10.0);
 		float root_ao_falloff = (1.0 - ao_quintic) * exp(-ao_u * ao_u * 0.65);
-		float organic_ao = root_ao_falloff * leaf_depth_mask;
-		float ao_darken = clamp(ao_strength * root_ao_max_darken, 0.0, min(root_ao_max_darken, 0.95)) * organic_ao;
+		float ao_darken = clamp(ao_strength * root_ao_max_darken, 0.0, min(root_ao_max_darken, 0.95)) * root_ao_falloff;
 		vec3 subtle_ao_tint = mix(ao_cool_hue_shift, vec3(0.96, 0.93, 0.88), v_dry_factor);
-		vec3 root_shaded = blade_col * mix(vec3(1.0), subtle_ao_tint, organic_ao) * (1.0 - ao_darken);
+		vec3 root_shaded = blade_col * mix(vec3(1.0), subtle_ao_tint, root_ao_falloff) * (1.0 - ao_darken);
 		blade_col = mix(root_shaded, blade_col, flower_mask * 0.75);
 
 		// Restrained sunlit tip translucency + wind gust wave sheen gated by exact direct visibility

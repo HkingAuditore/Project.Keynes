@@ -1,4 +1,5 @@
 import math
+import tempfile
 import unittest
 from pathlib import Path
 import sys
@@ -16,6 +17,41 @@ def _flat(width, height, value):
 
 
 class HintTests(unittest.TestCase):
+    def test_surveyed_river_paths(self):
+        land = [0.6 if 2 <= i // 10 <= 5 else 0.3 for i in range(80)]
+        main = [[4, 3], [4, 2], [4, 1]]
+        hints = {"surveyed_rivers": [main, [[3, 3], [4, 3]]]}
+        compiled = compile_hints({"elevation": land, "hints": hints}, 10, 8, 1, 0.5)
+        with tempfile.TemporaryDirectory() as folder:
+            path = write_pkauth(Path(folder) / "survey.pkauth", compiled)
+            guide = read_pkauth(path)["river_guides"]
+            self.assertEqual([guide[i] for i in (33, 34, 24, 14)], [34, 24, 14, -1])
+        for bad in ([[4, 3], [4, 1]], [[4, 3], [3, 3]], [[4, 3], [5, 3], [4, 3]],
+                    [[4, 3], [5, 3], [5, 2], [5, 1]], [[-1, 3], [4, 3]], [[4, 1], [4, 2]]):
+            with self.subTest(bad=bad), self.assertRaises(AuthoringError):
+                hints["surveyed_rivers"] = [main, bad]
+                compile_hints({"elevation": land, "hints": hints}, 10, 8, 1, 0.5)
+
+    def test_inland_sinks(self):
+        land = [0.6 if 2 <= i // 10 <= 5 else 0.3 for i in range(80)]
+        hints = {"inland_sinks": [[4, 3]], "carve_rivers": [{"cells": [[3, 3], [4, 3]]}]}
+        compiled = compile_hints({"elevation": land, "hints": hints}, 10, 8, 1, 0.5)
+        with tempfile.TemporaryDirectory() as folder:
+            path = write_pkauth(Path(folder) / "inland.pkauth", compiled)
+            mask = read_pkauth(path)["inland_sink_arr"]
+            self.assertEqual([i for i, flag in enumerate(mask) if flag], [34])
+            data = path.read_bytes()
+            for broken in (data[:-1], data[:-1] + b"\x02"):
+                path.write_bytes(broken)
+                with self.assertRaises(AuthoringError):
+                    read_pkauth(path)
+
+    def test_refuse_bad_sinks(self):
+        land = [0.6 if 2 <= i // 10 <= 5 else 0.3 for i in range(80)]
+        for bad in (None, "4", [[4]], [[True, 3]], [[-1, 3]], [[10, 3]], [[4, 1]], [[4, 3]] * 2):
+            with self.subTest(bad=bad), self.assertRaises(AuthoringError):
+                compile_hints({"elevation": land, "hints": {"inland_sinks": bad}}, 10, 8, 1, 0.5)
+
     def test_size_mismatch(self):
         with self.assertRaises(AuthoringError) as ctx:
             compile_hints({"elevation": [0.4, 0.4]}, 4, 4, 1, 0.5)

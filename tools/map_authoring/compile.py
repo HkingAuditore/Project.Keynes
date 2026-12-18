@@ -52,7 +52,7 @@ def compile_pkauth_to_pkmap(
         "--path",
         str(project),
         "--script",
-        "res://tests/compile_authored_map.gd",
+        "res://tests/technology/compile_authored_map.gd",
         "--",
         "auth=%s" % Path(auth_path).resolve(),
         "out=%s" % Path(out_path).resolve(),

@@ -29,6 +29,8 @@ void vertex() {
 	float member = INSTANCE_CUSTOM.z;
 	int cell = int(INSTANCE_CUSTOM.w);
 	vec2 center = MODEL_MATRIX[3].xy;
+	vec2 light_pos = center;
+	bool out_of_bounds = false;
 	vec2 p = VERTEX;
 	float alpha = 1.0;
 	vec3 tint = vec3(1.0);
@@ -50,21 +52,56 @@ void vertex() {
 		tint = stack ? vec3(0.45, 0.42, 0.39) : vec3(1.0, 0.96, 0.89);
 		kind = 0;
 	} else if (kind == 1) {
-		// A loose echelon: leave a wingspan between adjacent tracks at turns.
+		// Wide-ranging soaring flock: spans 3-5 hexes with harmonic turns and a
+		// loose echelon aligned to the analytical flight tangent.
 		float turn = seed < 0.5 ? -1.0 : 1.0;
-		float a = phase + turn * (clock * (0.36 + seed * 0.24) - member * 0.41);
-		// Ellipses differ by flock. A slow cross-track sway breaks the rigid formation.
+		float rx = mix(2.2, 3.8, fract(seed * 7.31));
+		float ry = rx * mix(0.48, 0.78, fract(seed * 13.17));
+		float wobble = rx * 0.18;
+		float omega = (0.42 + seed * 0.18) / rx;
+		float lag = member * (0.26 / rx);
+		float a = phase + turn * (clock * omega - lag);
+		float w2 = 2.0 * a + seed * 4.0;
+		float w3 = 3.0 * a + seed * 2.0;
+		vec2 track = vec2(
+			rx * sin(a) + wobble * sin(w2),
+			ry * cos(a) + wobble * 0.6 * cos(w3)
+		);
+		vec2 d = turn * vec2(
+			rx * cos(a) + 2.0 * wobble * cos(w2),
+			-ry * sin(a) - 1.8 * wobble * sin(w3)
+		);
+		vec2 tangent = normalize(d);
+		vec2 normal = vec2(-tangent.y, tangent.x);
+		float side = (mod(member, 2.0) < 0.5 ? 1.0 : -1.0) * ceil(member * 0.5) * 0.13;
+		float sway = 0.045 * sin(3.7 * member + 0.65 * clock);
+		track += normal * (side + sway);
 		vec2 heading = vec2(cos(phase), sin(phase));
-		float flap = sin(clock * (10.0 + member * 0.46) + member * 3.0);
-		float glide = smoothstep(-0.3, 0.45, sin(a * 3.0 + member));
+		mat2 rot = mat2(heading, vec2(-heading.y, heading.x));
+		float flap = sin(clock * (9.5 + member * 0.43) + member * 3.0);
+		float glide = smoothstep(-0.25, 0.5, sin(a * 3.0 + member));
 		kind = flap * glide < -0.18 ? 2 : 1;
-		vec2 orbit = vec2(sin(a), cos(a));
-		vec2 d = turn * vec2(0.55 * orbit.y, -0.32 * orbit.x);
 		p.y *= 0.92 + 0.12 * glide * flap;
-		p = orient(p, d) * (0.085 + seed * 0.025);
+		p = orient(p, tangent) * (0.095 + seed * 0.028);
 		tint = aux.g > 0.0 ? vec3(0.90, 0.93, 0.94) : vec3(0.43, 0.40, 0.36);
-		p += vec2(0.55, 0.32) * orbit + vec2(0.0, 0.038 * sin(4.2 * member + 0.57 * clock));
-		p = mat2(heading, vec2(-heading.y, heading.x)) * p;
+		vec2 world_offset = rot * track;
+		p = rot * p + world_offset;
+		light_pos = center + world_offset * radius;
+		ivec2 dims = textureSize(cells, 0).xy;
+		int bird_row = int(round(light_pos.y / (1.5 * radius)));
+		int bird_col = int(round(light_pos.x / (1.7320508 * radius) - 0.5 * float(bird_row & 1)));
+		if (bird_row < 0 || bird_row >= dims.y) {
+			out_of_bounds = true;
+		} else {
+			if (wrap_period_x > 0.0) {
+				bird_col = ((bird_col % dims.x) + dims.x) % dims.x;
+			} else if (bird_col < 0 || bird_col >= dims.x) {
+				out_of_bounds = true;
+			}
+			if (!out_of_bounds) {
+				aux = texelFetch(cells, ivec3(bird_col, bird_row, 2), 0);
+			}
+		}
 	} else if (kind == 3 || kind == 4) {
 		// Inshore crews slow to tend nets before moving off again.
 		float t = clock * (0.16 + seed * 0.075) + phase;
@@ -102,7 +139,7 @@ void vertex() {
 		kind -= 5;
 	}
 	bool boat = kind == 3 || kind == 4;
-	bool hidden = fog && aux.b < 0.5;
+	bool hidden = out_of_bounds || (fog && aux.b < 0.5);
 	if (boat && fog && member > 0.0) {
 		int quay = int(member) - 1;
 		hidden = hidden || texelFetch(cells, ivec3(quay % columns, quay / columns, 2), 0).b < 0.5;
@@ -114,7 +151,7 @@ void vertex() {
 	UV = (vec2(float(kind % 4), float(kind / 4)) + UV) / vec2(4.0, 3.0);
 	vec3 light = fallback_light;
 	if (world_lighting_active()) {
-		light = max(sample_world_macro_irradiance((center - world_origin) / world_size), vec3(0.15));
+		light = max(sample_world_macro_irradiance((light_pos - world_origin) / world_size), vec3(0.15));
 	}
 	COLOR = vec4(light * tint, alpha);
 }

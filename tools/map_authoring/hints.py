@@ -91,12 +91,76 @@ def _path_has_ocean_outlet(
     return False
 
 
+def _inland_sinks(points, elevation, width, height, sea_level, lake_seeds) -> list[int]:
+    if not isinstance(points, list):
+        raise AuthoringError("invalid_inland_sink", "inland_sinks must be a list")
+    mask = [0] * (width * height)
+    for point in points:
+        if not isinstance(point, list) or len(point) != 2 or not all(type(v) is int for v in point):
+            raise AuthoringError("invalid_inland_sink", "expected integer [col, row]")
+        col, row = point
+        if not (0 <= col < width and 0 < row < height - 1):
+            raise AuthoringError("invalid_inland_sink", "sink outside interior rows or columns")
+        i = index_of(col, row, width)
+        if mask[i] or lake_seeds[i] or elevation[i] < sea_level:
+            raise AuthoringError("invalid_inland_sink", "expected a unique land cell outside lake basins")
+        mask[i] = 1
+    return mask
+
+
+def _surveyed_rivers(paths, width, height, elevation, sea_level, sinks):
+    """Rasterize surveyed centerlines. A tributary may finish on another path."""
+    if not isinstance(paths, list) or not paths:
+        raise AuthoringError("invalid_river_guides", "expected a non-empty list of surveyed rivers")
+    guides = [-1] * (width * height)
+    for path in paths:
+        if not isinstance(path, list) or len(path) < 2:
+            raise AuthoringError("invalid_river_guides", "a river needs at least two points")
+        previous = None
+        for point in path:
+            if not isinstance(point, list) or len(point) != 2 or not all(type(v) is int for v in point):
+                raise AuthoringError("invalid_river_guides", "expected integer [col, row]")
+            col, row = point
+            if not (0 <= col < width and 0 <= row < height):
+                raise AuthoringError("invalid_river_guides", "river point outside map")
+            i = index_of(col, row, width)
+            if previous is not None:
+                if i not in neighbors(previous, width, height) or guides[previous] not in (-1, i):
+                    raise AuthoringError("invalid_river_guides", "non-adjacent or conflicting river edge")
+                guides[previous] = i
+            previous = i
+    validate_river_guides(guides, width, height, elevation, sea_level, sinks)
+    return guides
+
+
+def validate_river_guides(guides, width, height, elevation, sea_level, sinks):
+    if len(guides) != width * height or all(j == -1 for j in guides):
+        raise AuthoringError("invalid_river_guides", "invalid drainage grid")
+    resolved = set()
+    for start, target in enumerate(guides):
+        if target == -1 or start in resolved:
+            continue
+        path = set()
+        i = start
+        while guides[i] != -1 and i not in resolved:
+            if i in path or guides[i] not in neighbors(i, width, height):
+                raise AuthoringError("invalid_river_guides", "cycle or invalid neighbor")
+            if sinks[i] or elevation[i] < sea_level or i // width in (0, height - 1):
+                raise AuthoringError("invalid_river_guides", "river continues beyond an outlet")
+            path.add(i)
+            i = guides[i]
+        if i not in resolved and not sinks[i] and elevation[i] >= sea_level:
+            raise AuthoringError("invalid_river_guides", "missing water or inland outlet")
+        resolved.update(path)
+
+
 def _carve_rivers(
     elevation: list[float],
     hints: dict,
     width: int,
     height: int,
     sea_level: float,
+    sinks: list[int],
 ) -> None:
     rivers = hints.get("carve_rivers") or []
     if not isinstance(rivers, list):
@@ -128,8 +192,11 @@ def _carve_rivers(
                     continue
                 fall_n = max(0.0, elevation[ni] - (sea_level + 0.012))
                 elevation[ni] = max(sea_level + 0.008, elevation[ni] - min(depth * 0.45, fall_n))
-        if not _path_has_ocean_outlet(cells, elevation, width, height, sea_level):
-            raise AuthoringError("river_no_outlet", "carve_rivers path has no ocean outlet")
+        last_col, last_row = cells[-1]
+        if not sinks[index_of(last_col, last_row, width)] and not _path_has_ocean_outlet(
+            cells, elevation, width, height, sea_level
+        ):
+            raise AuthoringError("river_no_outlet", "path must reach the ocean or an inland sink")
 
 
 def _carve_lakes(
@@ -241,7 +308,8 @@ def compile_hints(author: dict, width: int, height: int, seed: int, sea_level: f
         raise AuthoringError("size_mismatch", "hints must be an object")
     _highland_paint(elevation, hints, width, height, sea_level)
     lake_seeds = _carve_lakes(elevation, hints, width, height, sea_level)
-    _carve_rivers(elevation, hints, width, height, sea_level)
+    sinks = _inland_sinks(hints.get("inland_sinks", []), elevation, width, height, sea_level, lake_seeds)
+    _carve_rivers(elevation, hints, width, height, sea_level, sinks)
     moisture = _default_moisture(elevation, width, height, sea_level)
     mpaint = hints.get("moisture_paint")
     if mpaint:
@@ -255,6 +323,11 @@ def compile_hints(author: dict, width: int, height: int, seed: int, sea_level: f
             "moisture_paint.values",
         )
     _validate_fields(elevation, width, height, sea_level)
+    guides = []
+    if "surveyed_rivers" in hints:
+        if hints.get("lake_basins") or hints.get("carve_rivers"):
+            raise AuthoringError("invalid_river_guides", "surveyed hydrology requires explicit water and valleys")
+        guides = _surveyed_rivers(hints["surveyed_rivers"], width, height, elevation, sea_level, sinks)
     return {
         "width": width,
         "height": height,
@@ -263,4 +336,6 @@ def compile_hints(author: dict, width: int, height: int, seed: int, sea_level: f
         "elevation": elevation,
         "moisture": moisture,
         "is_lake_seed": lake_seeds,
+        "inland_sink_arr": sinks,
+        "river_guides": guides,
     }

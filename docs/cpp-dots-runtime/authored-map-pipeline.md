@@ -11,7 +11,7 @@ author.py
   → Python 沙箱 generate(ctx)
   → HintRasterizer（河谷 / 湖盆 / 湿度 / 高地）
   → PKAUTH
-  → Godot --headless tests/compile_authored_map.gd
+  → Godot --headless tests/technology/compile_authored_map.gd
   → run_native_world_generate_post_base_pass
   → PKMAP
   → native_generation_bridge.gd 的 generate_cells_from_pkmap（MapGenerator 持有）
@@ -58,7 +58,7 @@ def generate(ctx) -> dict:
 
 与 post_base 湖阈值对齐（`hydro_lake_min_depth/cells/volume` 默认 0.018 / 8 / 0.22）：
 
-1. 河：沿 hex 路径 V 形下切，须有出海口且下切后仍 `>= sea_level`。无出口 → `river_no_outlet`，不静默成湖。
+1. 河：沿 hex 路径下切，末格须邻海、入海或落在 `inland_sinks` 指定格，下切后仍 `>= sea_level`。无出口 → `river_no_outlet`。
 2. 湖：封闭格集下切到能过最小面积/深度；写入 `is_lake_seed` 传给 post_base。不盖 `LAKE` 枚举。
 3. 湿度：缺省 = 距海地板 + 纬度带；有 paint 则 mix。温度不写，post_base 按纬度+海拔补。
 4. 高地 paint：对陆地海拔做有界抬升/削平，让“大致山地/平原”进入地貌判定，而不是写 `LF.MOUNTAIN`。
@@ -66,14 +66,18 @@ def generate(ctx) -> dict:
 
 失败码：`size_mismatch`、`nan_elevation`、`land_ratio_out_of_range`（0.18–0.72）、`wrap_seam_cliff`、`river_no_outlet`。
 
-## PKAUTH v1
+## PKAUTH v1 / v2 / v3
+
+有 `surveyed_rivers` 时输出 v3。它在 v2 的终点掩码之后追加 n 个小端 int32 `river_guides`。-1 表示该格没有指定出边，其他值为相邻格索引。原生层复核边界、邻接和出口，编译脚本核对原生层接收的边数。该模式的河流和湖泊由标定资料决定范围，见[作者指南](../../tools/map_authoring/README.md)。
+
+无实测河谷时，未指定内流终点输出 v1，有终点输出 v2。v2 在以下 v1 数组后追加 n 个 0/1 字节 `inland_sink_arr`，由 `hints.inland_sinks` 的整数 [col, row] 列表生成。拒绝越界、重复、极行、水格及湖种子。编译时检查原生库返回的终点数，防止旧库忽略请求。最终 PKMAP 复用现有两张下游图。
 
 `PKAU` magic + `format_version` u32 + JSON 头 + 小端 `float32` 海拔/湿度 + `uint8` `is_lake_seed`。头含 `width/height/sea_level/seed/n_cells`。
 
 ## Headless 编译
 
 ```text
-godot --headless --path Project/project-keynes --script res://tests/compile_authored_map.gd -- \
+godot --headless --path Project/project-keynes --script res://tests/technology/compile_authored_map.gd -- \
   auth=.../map.pkauth out=.../map.pkmap
 ```
 
@@ -108,4 +112,4 @@ python tools/map_authoring/compile.py tools/map_authoring/examples/two_continent
 
 ## AI 提示词模板
 
-优先加载 Cursor skill `authored-map-authoring`。若在无 skill 的会话里，把 [`tools/map_authoring/README.md`](../../tools/map_authoring/README.md) 整份贴进上下文，要求只实现 `generate(ctx)`，使用圆柱噪声，陆地不要画在第 0 行，东西必须接缝，河流必须有出海口，不要写 `vegetation=` / `has_river`。
+优先加载 Cursor skill `authored-map-authoring`。若在无 skill 的会话里，把 [`tools/map_authoring/README.md`](../../tools/map_authoring/README.md) 整份贴进上下文，要求只实现 `generate(ctx)`，使用圆柱噪声，陆地不要画在第 0 行，东西必须接缝，河流须通向海洋或指定的内流终点，不要写 `vegetation=` / `has_river`。
