@@ -18,7 +18,7 @@ python tools/map_authoring/compile.py tools/map_authoring/examples/two_continent
 
 环境变量 `GODOT_EXE` 指向 `Godot_v4.6.2-stable_win64_console.exe`。缺省回退 headless-perf 常用路径。
 
-产品里从主菜单新游戏选择「作者地图」，浏览该 `.pkmap`，或把文件放到 Godot 用户目录的 `maps/`（`user://maps`）后用下拉选取。读档仍绑定这份文件路径，不把 PKMAP 打进 PKSV。
+主菜单新游戏选择「作者地图」。Windows、Android 和 iOS 导出预设收录 `res://data/world/maps/*_Relief.pkmap`，内置地图直接从资源包读取。自定义文件可放进 `user://maps/`，桌面端也可浏览本地文件。同名同内容只列内置项，同名不同内容保留自定义项。存档记录选中的路径，读档需要该路径仍可访问。
 
 ## 脚本契约
 

@@ -99,7 +99,7 @@ python tools/map_authoring/compile.py tools/map_authoring/examples/two_continent
 
 `MapConfig.map_source=pkmap` 且 `pkmap_path` 指向文件时，`_generate_cells_native_base` 跳过 `run_native_world_generate_full_pass`，读包 → 校验 hash/尺寸 → `assemble_native_result` → `DCWorldExt.restuff_generation_river_cache`（填 `_gen_river_*`，否则 bake 河 SDF 无河）。失败 `push_error` **硬中止**，不回退程序生成。报告 `path=pkmap`。
 
-产品入口：主菜单新游戏选择「作者地图」，浏览或从 `user://maps/*.pkmap` 选取文件。`NewGameConfig.validate()` peek 头、核对 `generator_hash`，并把宽高/海平面/种子写入 `base`；`GameFlow.begin_new_game` 把完整配置交给 `WorldRuntimeHost._apply_pkmap_override`。读档再次走同一旁路，文件缺失或不兼容则失败。
+产品入口：主菜单新游戏选择「作者地图」。Windows、Android 和 iOS 预设用 `include_filter` 收录 `data/world/maps/*_Relief.pkmap`。菜单保留内置图的 `res://` 路径，并合并 `user://maps/*.pkmap`。只有文件名与内容都相同时才去重。Web 预设沿用程序生成入口。`NewGameConfig.validate()` 检查文件头和 `generator_hash`，把宽高、海平面和种子写入 `base`。`GameFlow.begin_new_game` 把完整配置交给 `WorldRuntimeHost._apply_pkmap_override`。读档再次走同一旁路，文件缺失或不兼容则失败。
 
 开发入口：命令行 `pkmap=<path>\map.pkmap`（`OS.get_cmdline_user_args()`），或 world_setup 的 PKMAP 路径字段。
 

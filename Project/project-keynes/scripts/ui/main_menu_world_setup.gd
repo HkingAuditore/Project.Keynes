@@ -7,6 +7,7 @@ const AdvancedLabelScene := preload("res://scenes/ui/advanced_field_label.tscn")
 const SetupSliderSpinScene := preload("res://scenes/ui/setup_slider_spin.tscn")
 const CountryNamesPack := preload("res://data/country/default_country_names.tres")
 const USER_MAPS_DIR := "user://maps"
+const BUNDLED_MAPS_DIR := "res://data/world/maps"
 const MAP_PRESETS := [
 	{"label": "小型 40 × 28", "size": Vector2i(40, 28)},
 	{"label": "标准 60 × 40", "size": Vector2i(60, 40)},
@@ -363,27 +364,37 @@ func _sync_map_preview(animate_reveal: bool = false) -> void:
 		}, animate_reveal)
 
 
-func _list_user_pkmaps() -> PackedStringArray:
+func _list_pkmaps() -> PackedStringArray:
 	var found := PackedStringArray()
+	if OS.has_feature("web"):
+		return found
+	# 保留 res:// 路径，导出包里的地图没有对应的本机绝对路径。
+	for entry in DirAccess.get_files_at(BUNDLED_MAPS_DIR):
+		if entry.ends_with("_Relief.pkmap"):
+			found.append(BUNDLED_MAPS_DIR.path_join(entry))
 	var dir := DirAccess.open(USER_MAPS_DIR)
 	if dir == null:
 		return found
-	dir.list_dir_begin()
-	var entry := dir.get_next()
-	while not entry.is_empty():
-		if not dir.current_is_dir() and entry.ends_with(".pkmap"):
-			found.append(ProjectSettings.globalize_path(USER_MAPS_DIR.path_join(entry)))
-		entry = dir.get_next()
-	dir.list_dir_end()
+	for entry in dir.get_files():
+		if not entry.ends_with(".pkmap"):
+			continue
+		var path := ProjectSettings.globalize_path(USER_MAPS_DIR.path_join(entry))
+		var bundled := BUNDLED_MAPS_DIR.path_join(entry)
+		if bundled in found and FileAccess.get_sha256(path) == FileAccess.get_sha256(bundled):
+			continue
+		found.append(path)
 	return found
 
 
 func _refresh_user_pkmap_list() -> void:
-	var maps := _list_user_pkmaps()
+	var maps := _list_pkmaps()
 	_pkmap_pick_syncing = true
 	_pkmap_pick.clear()
 	for path in maps:
-		_pkmap_pick.add_item(String(path).get_file())
+		var label := path.get_file()
+		if not path.begins_with("res://") and BUNDLED_MAPS_DIR.path_join(label) in maps:
+			label += "（自定义）"
+		_pkmap_pick.add_item(label)
 		_pkmap_pick.set_item_metadata(_pkmap_pick.item_count - 1, path)
 	_pkmap_pick.visible = maps.size() > 0
 	if not _pkmap_path.is_empty():

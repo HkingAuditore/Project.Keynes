@@ -21,6 +21,21 @@ func _run() -> void:
 	var source := menu.get_node("%MapSourceOption") as OptionButton
 	source.select(1)
 	source.item_selected.emit(1)
+	var picker := menu.get_node("%PkmapPickOption") as OptionButton
+	var bundled_ok := true
+	for size in ["120x62", "180x94", "240x124", "300x156"]:
+		var filename := "Earth_%s_Relief.pkmap" % size
+		var bundled := "res://data/world/maps/" + filename
+		var matches := 0
+		for index in picker.item_count:
+			if picker.get_item_metadata(index) == bundled:
+				picker.select(index)
+				picker.item_selected.emit(index)
+				bundled_ok = bundled_ok and menu.get("_pkmap_path") == bundled
+				bundled_ok = bundled_ok and MapFile.read_pkmap(bundled).ok
+			if picker.get_item_text(index) == filename:
+				matches += 1
+		bundled_ok = bundled_ok and matches == 1 and menu.get("_pkmap_path") == bundled
 	menu.call("_apply_pkmap_path", path)
 	var accepted: bool = menu.get("_pkmap_path") == path and "20 × 16" in menu.get_node("%PkmapMetaLabel").text
 
@@ -36,5 +51,5 @@ func _run() -> void:
 	menu.call("_apply_pkmap_path", path)
 	var refused: bool = menu.get("_pkmap_path") == "" and "不兼容" in menu.get_node("%PkmapMetaLabel").text
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	print("[menu-map-selection] compatible=", accepted, " refused_replacement=", refused)
-	quit(0 if accepted and refused else 1)
+	print("[menu-map-selection] bundled=", bundled_ok, " compatible=", accepted, " refused_replacement=", refused)
+	quit(0 if bundled_ok and accepted and refused else 1)
