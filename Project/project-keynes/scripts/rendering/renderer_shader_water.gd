@@ -519,6 +519,8 @@ static func set_mobile_quality_tier(host, tier_define: String) -> void:
 	host._apply_detail_global_budget()
 	if host._weather_layer != null and host._weather_layer.has_method("set_mobile_quality_tier"):
 		host._weather_layer.set_mobile_quality_tier(tier_define)
+	if host._grass_tuft_layer != null and is_instance_valid(host._grass_tuft_layer):
+		host._grass_tuft_layer.set_mobile_quality_tier(tier_define)
 	if host._fog_layer != null:
 		host._fog_layer.set_mobile_quality_tier(tier_define)
 		host._apply_fog_early_out()

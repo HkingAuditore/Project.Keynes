@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Variants := preload("res://scripts/rendering/instance_shader_variants.gd")
+
 ## Creates military token batches and updates their lighting and formation shader inputs.
 
 static func _ensure_nodes(layer: MilitaryArmyTokenLayer) -> void:
@@ -62,8 +64,7 @@ static func _try_create_formation_batch(layer: MilitaryArmyTokenLayer) -> void:
 	layer._formation_material = ShaderMaterial.new()
 	layer._formation_material.shader = shader
 	layer._formation_shadow_material = ShaderMaterial.new()
-	layer._formation_shadow_material.shader = shader
-	layer._formation_shadow_material.set_shader_parameter("shadow_pass", true)
+	layer._formation_shadow_material.shader = Variants.get_shader(Variants.Kind.ARMY, false, true)
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	var mm := MultiMesh.new()
@@ -126,20 +127,13 @@ static func _set_formation_parameter(layer: MilitaryArmyTokenLayer, name: String
 static func _apply_formation_shader_variant(layer: MilitaryArmyTokenLayer, tiled: bool) -> void:
 	if tiled == layer._formation_shader_tiled or layer._formation_material == null:
 		return
-	var base := load(MilitaryArmyTokenLayer.FORMATION_SHADER_PATH) as Shader
-	if base == null:
-		return
 	layer._formation_shader_tiled = tiled
-	var variant := Shader.new()
-	variant.code = ("#define MAP_VISUAL_TILED\n" if tiled else "") + base.code
-	layer._formation_material.shader = variant
-	layer._formation_shadow_material.shader = variant
+	layer._formation_material.shader = Variants.get_shader(Variants.Kind.ARMY, tiled, false)
+	layer._formation_shadow_material.shader = Variants.get_shader(Variants.Kind.ARMY, tiled, true)
 	for name in layer._formation_parameters:
 		layer._formation_material.set_shader_parameter(name, layer._formation_parameters[name])
 		layer._formation_shadow_material.set_shader_parameter(
 			name, layer._formation_parameters[name])
-	layer._formation_material.set_shader_parameter("shadow_pass", false)
-	layer._formation_shadow_material.set_shader_parameter("shadow_pass", true)
 
 
 static func configure_formation_catalog(layer: MilitaryArmyTokenLayer, units: Array) -> Dictionary:

@@ -125,8 +125,13 @@ PackedByteArray NativeCloudShadowField::step_surface_wind(float dt, float time) 
     if (_surface_frames.is_empty() || !std::isfinite(dt) || !std::isfinite(time)) return {};
     if (!_seed_surface && dt <= 0.0f) return _surface_frames;
     dt = _seed_surface ? 0.0f : std::clamp(dt, 0.0f, 0.25f);
-    const float blend = 1.0f - std::exp(-dt * 3.6f);
-    const float lag = 1.0f - std::exp(-dt * 2.4f);
+    // Prioritize zero-twitch visual continuity over instant tracking of abrupt daily wind flips:
+    // smooth speed magnitude and turn direction along the shortest arc with a strict angular-rate cap,
+    // so wind vectors never cross (0, 0) to flip 180 degrees in a single frame.
+    const float speed_blend = 1.0f - std::exp(-dt * 0.65f);
+    const float dir_blend = 1.0f - std::exp(-dt * 0.55f);
+    const float max_turn = dt * 0.45f;
+    const float lag = 1.0f - std::exp(-dt * 1.2f);
     const float step = dt * _hex_world_diameter * 0.98f;
     const float step_x = step * _width / _bounds.size.x;
     const float step_y = step * _height / _bounds.size.y;
@@ -138,13 +143,51 @@ PackedByteArray NativeCloudShadowField::step_surface_wind(float dt, float time) 
     uint8_t *rotor = current + stride;
     if (!_seed_surface) std::memcpy(previous, current, stride);
     auto snorm = [](float v) { return uint8_t(128 + int(std::round(std::clamp(v, -1.0f, 1.0f) * 127.0f))); };
+    constexpr float kDirEps = 1e-4f;
+    constexpr float kPi = 3.14159265358979323846f;
     for (int y = 0; y < _height; ++y) {
         for (int x = 0; x < _width; ++x) {
             const int i = y * _width + x;
             float &vx = _surface_smooth_wind_x[i];
             float &vy = _surface_smooth_wind_y[i];
-            vx += (_surface_target_wind_x[i] - vx) * blend;
-            vy += (_surface_target_wind_y[i] - vy) * blend;
+            if (dt > 0.0f) {
+                const float tx = _surface_target_wind_x[i];
+                const float ty = _surface_target_wind_y[i];
+                const float cur_spd = std::sqrt(vx * vx + vy * vy);
+                const float tgt_spd = std::sqrt(tx * tx + ty * ty);
+                const float next_spd = cur_spd + (tgt_spd - cur_spd) * speed_blend;
+                if (next_spd <= kDirEps) {
+                    vx = 0.0f;
+                    vy = 0.0f;
+                } else if (cur_spd <= kDirEps) {
+                    const float inv_t = 1.0f / std::max(tgt_spd, kDirEps);
+                    vx = tx * inv_t * next_spd;
+                    vy = ty * inv_t * next_spd;
+                } else if (tgt_spd <= kDirEps) {
+                    // Hold current heading while relaxing down to calm.
+                    const float inv_c = 1.0f / cur_spd;
+                    vx = vx * inv_c * next_spd;
+                    vy = vy * inv_c * next_spd;
+                } else {
+                    const float cx = vx / cur_spd;
+                    const float cy = vy / cur_spd;
+                    const float ux = tx / tgt_spd;
+                    const float uy = ty / tgt_spd;
+                    const float dot = std::clamp(cx * ux + cy * uy, -1.0f, 1.0f);
+                    const float cross = cx * uy - cy * ux;
+                    float delta_ang = std::atan2(cross, dot);
+                    if (dot < -0.9999f && std::abs(cross) < 1e-5f) {
+                        delta_ang = kPi;
+                    }
+                    const float step_ang = std::clamp(delta_ang * dir_blend, -max_turn, max_turn);
+                    const float ca = std::cos(step_ang);
+                    const float sa = std::sin(step_ang);
+                    const float rx = cx * ca - cy * sa;
+                    const float ry = cx * sa + cy * ca;
+                    vx = rx * next_spd;
+                    vy = ry * next_spd;
+                }
+            }
             const float speed = clamp01(std::sqrt(vx * vx + vy * vy));
             const float carried = sample_field_bilinear(
                     _surface_gust, x - vx * step_x, y - vy * step_y);

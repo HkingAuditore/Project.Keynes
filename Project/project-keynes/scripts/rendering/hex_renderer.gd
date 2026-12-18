@@ -62,6 +62,7 @@ const VisualTileHorizonBakerScript = preload(
 const DetailScatterChangeSetScript = preload("res://scripts/data/detail_scatter_change_set.gd")
 const VegetationFamilyLayerScript = preload("res://scripts/rendering/vegetation_family_layer.gd")
 const GrassComputeLayerScript = preload("res://scripts/rendering/grass_compute_layer.gd")
+const GrassTuftInstancedLayerScript = preload("res://scripts/rendering/grass_tuft_instanced_layer.gd")
 const BuildingVisualLayerScript = preload("res://scripts/rendering/building_visual_layer.gd")
 const RoadNetworkLayerScript = preload("res://scripts/rendering/road_network_layer.gd")
 const ResourceVisualLayerScript = preload("res://scripts/rendering/resource_visual_layer.gd")
@@ -140,6 +141,7 @@ var _fog_enabled: bool = false
 var _detail_layers: Array = []
 var _detail_family_layer = null
 var _forest_canopy_layer = null
+var _grass_tuft_layer: GrassTuftInstancedLayerScript = null
 var _detail_refresh_queue: Array = []
 var _detail_refresh_indices: PackedInt32Array = PackedInt32Array()
 var _detail_refresh_batches: Array = []
@@ -769,6 +771,9 @@ func get_active_shader_source_path() -> String:
 
 func get_forest_canopy_layer():
 	return _forest_canopy_layer
+
+func get_grass_tuft_layer():
+	return _grass_tuft_layer
 
 func get_world_lighting_field():
 	return _world_lighting_field

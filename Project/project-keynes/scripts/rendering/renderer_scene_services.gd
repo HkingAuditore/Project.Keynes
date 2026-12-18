@@ -101,6 +101,11 @@ static func _ready(host, frames = null) -> void:
 		_load_shader(host, )
 		host.set_process(true)
 		return
+	host._grass_tuft_layer = host.GrassTuftInstancedLayerScript.new()
+	host._grass_tuft_layer.name = "GrassTuftInstancedLayer"
+	host.add_child(host._grass_tuft_layer)
+	host._grass_tuft_layer.set_surface_wind_source(host._runtime_state.surface_wind)
+	host._grass_tuft_layer.set_visual_quality(host.visual_quality)
 	host._road_network_layer = host.RoadNetworkLayerScript.new()
 	host._road_network_layer.name = "RoadNetworkLayer"
 	host.add_child(host._road_network_layer)
@@ -573,6 +578,8 @@ static func update_building_visual_intel(host, intel: BuildingVisualIntelCache,
 	var core_buckets = intel.settlement_core_buckets()
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.set_settlement_core_buckets(core_buckets, changed_cells)
+	if host._grass_tuft_layer != null and is_instance_valid(host._grass_tuft_layer):
+		host._grass_tuft_layer.set_settlement_core_buckets(core_buckets, changed_cells)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
 		if layer.has_method("set_settlement_core_buckets"):
 			layer.set_settlement_core_buckets(core_buckets)
@@ -773,6 +780,8 @@ static func set_visual_quality(host, q: int) -> void:
 		host._building_visual_layer.set_visual_quality(host.visual_quality)
 	if host._grass_compute_layer != null:
 		host._grass_compute_layer.set_visual_quality(host.visual_quality)
+	if host._grass_tuft_layer != null and is_instance_valid(host._grass_tuft_layer):
+		host._grass_tuft_layer.set_visual_quality(host.visual_quality)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
 		layer.set_visual_quality(host.visual_quality)
 	)

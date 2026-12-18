@@ -511,7 +511,7 @@ PackedByteArray NativeCloudShadowField::step(float real_dt, float advect_dt, flo
 
     const float safe_real_dt = clampf_range(real_dt, 0.0f, 0.1f);
     const float safe_advect_dt = clampf_range(advect_dt, 0.0f, 0.25f);
-    const float wind_alpha = _initialized ? (1.0f - std::exp(-safe_real_dt / 0.45f)) : 1.0f;
+    const float wind_alpha = _initialized ? (1.0f - std::exp(-safe_real_dt / 1.5f)) : 1.0f;
     const float cov_alpha = _initialized ? (1.0f - std::exp(-safe_real_dt / 0.22f)) : 1.0f;
 
     const float world_wrap = _wrap_period_x > 1e-4f

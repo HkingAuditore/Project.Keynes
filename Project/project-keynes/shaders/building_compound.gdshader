@@ -472,10 +472,10 @@ void fragment() {
 					float activity = pk_surface_wind_activity(wind);
 					float pressure = clamp(mix(wind.z, wind.w, 0.25), 0.0, 1.0);
 					vec2 steam_wind_dir = wind.xy / max(length(wind.xy), 0.0001);
-					float phase = dot(steam_world, steam_wind_dir) * 0.14
-						- surface_wind_time * (0.62 + wind.z * 0.78);
-					steam_drift = -steam_wind_dir * surface_wind_time * activity
-						* (0.18 + 0.30 * pressure);
+					float phase = steam_world.x * 0.11 + steam_world.y * 0.08
+						- surface_wind_time * 0.95 + wind.z * 1.7;
+					steam_drift = vec2(surface_wind_time * 0.14, surface_wind_time * 0.06)
+						- steam_wind_dir * (activity * (0.22 + 0.34 * pressure));
 					steam_curl = vec2(-steam_wind_dir.y, steam_wind_dir.x)
 						* sin(phase + seed * 11.0) * activity * (0.10 + 0.16 * pressure);
 				}

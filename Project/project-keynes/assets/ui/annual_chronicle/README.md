@@ -56,7 +56,7 @@ Composition/framing: 3x3 evenly spaced grid, one isolated icon centered in each 
 Constraints: no text, no numerals, no borders, no grid lines, no background panels, no 3D render, no vector or flat icon-library look
 ```
 
-`chronicle_pencil_badge.png` 由 `annual_seal_press.gdshader` 保留原图 RGB，grit 只作用于 alpha 边缘。不要再把整枚奖章着成单色朱红，否则红面、金边和纸片阴影会同时消失。
+`chronicle_pencil_badge.png` 由 `ui_paper_overlay.gdshader / PK_UI_SEAL` 保留原图 RGB，grit 只作用于 alpha 边缘。不要再把整枚奖章着成单色朱红，否则红面、金边和纸片阴影会同时消失。
 
 最终时代图由各自原始剪纸图作为编辑目标，要求：保持时代、人物与建筑；去除整张棕色矩形背景，替换真实 alpha；外围沿树木、屋顶、人物、岩石与不规则地面形成有白色纸边的自然剪纸轮廓，保留透明安全区；不加框、不加承托纸板、不加文字。不得再用矩形容器裁切/装框。Godot 使用保留比例的透明 TextureRect 与轻微交叠构图，不把文字烘焙进资产。
 

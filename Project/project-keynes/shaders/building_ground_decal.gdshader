@@ -576,10 +576,7 @@ void fragment() {
 		vec2 world_pos = world_origin + map_uv * max(world_size, vec2(0.0001));
 		vec4 shared = pk_surface_wind(world_pos);
 		float activity = pk_surface_wind_activity(shared);
-		float speed = length(shared.xy);
-		vec2 wind_dir = shared.xy / max(speed, 0.0001);
-		float phase = dot(world_pos, wind_dir) * 0.14
-			- surface_wind_time * (0.62 + shared.z * 0.78);
+		float phase = world_pos.x * 0.11 + world_pos.y * 0.08 - surface_wind_time * 0.95;
 		float wave_lod = 1.0 - smoothstep(0.85, 1.65, 0.20 * px);
 		float crest = cos(phase + shared.z * 1.7) * 0.5 + 0.5;
 		float sweep = smoothstep(0.24, 0.86, crest) - 0.34;

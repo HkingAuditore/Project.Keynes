@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/ui/components/annual_report_workspace.gd" id="1"]
 [ext_resource type="Shader" path="res://shaders/ui/annual_paper_field.gdshader" id="2"]
-[ext_resource type="Shader" path="res://shaders/ui/annual_grain_vignette.gdshader" id="3"]
+[ext_resource type="Shader" path="res://shaders/ui/ui_paper_overlay.gdshader" id="3"]
 [ext_resource type="Shader" path="res://shaders/ui/annual_sheet_shadow.gdshader" id="4"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_paper"]

@@ -28,9 +28,8 @@ const CutTagTexture = ChapterStyle.CutTagTexture
 const SealBadgeTexture: Texture2D = preload("res://assets/ui/annual_chronicle/chronicle_pencil_badge.png")
 const ChapterEmblemsTexture = ChapterStyle.ChapterEmblemsTexture
 
-const InkBleedShader: Shader = preload("res://shaders/ui/annual_ink_bleed.gdshader")
-const CoverWashShader: Shader = preload("res://shaders/ui/annual_cover_wash.gdshader")
-const DeskVignetteShader: Shader = preload("res://shaders/ui/annual_grain_vignette.gdshader")
+const UIShaders := preload("res://scripts/ui/ui_shader_variants.gd")
+const DeskVignetteShader: Shader = preload("res://shaders/ui/ui_paper_overlay.gdshader")
 
 const EraArt = preload("res://scripts/ui/components/narrative_era_art.gd")
 
@@ -278,7 +277,7 @@ func _build_ui() -> void:
 	_art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_art_material = ShaderMaterial.new()
-	_art_material.shader = InkBleedShader
+	_art_material.shader = UIShaders.get_shader(UIShaders.Effect.INK)
 	_art_material.set_shader_parameter("bleed", 1.2)
 	_art_material.set_shader_parameter("edge", 0.07)
 	_art_material.set_shader_parameter("direction", Vector2(0.15, 1.0))
@@ -295,7 +294,7 @@ func _build_ui() -> void:
 	_wash_rect.offset_bottom = 0.0
 	_wash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var wash_mat := ShaderMaterial.new()
-	wash_mat.shader = CoverWashShader
+	wash_mat.shader = UIShaders.get_shader(UIShaders.Effect.WASH)
 	wash_mat.set_shader_parameter("paper_color", UITokensScript.DOSSIER_PAPER)
 	wash_mat.set_shader_parameter("axis", 1)
 	wash_mat.set_shader_parameter("strength", 0.96)

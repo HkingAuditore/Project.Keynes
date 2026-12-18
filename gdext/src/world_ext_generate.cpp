@@ -199,10 +199,11 @@ godot::Dictionary DCWorldExt::run_native_world_generate_post_base_pass(
     const int max_volcanoes = std::max(0, geti(profile, "max_volcanoes", 8));
     const int volcano_min_dist = std::max(0, geti(profile, "volcano_min_dist", 6));
     const double volcano_min_land_h = getd(profile, "volcano_min_land_h", 0.55);
-    // [volcano-crater 2026-06-25] 火山环形山高度场塑形幅度（归一化高程 0..1 空间，量级参考
-    // 其他 relief pass 的 0.035~0.115）：中心 cell 下凹成 caldera，第一环邻居抬升成环山脊。
-    const double volcano_crater_depth = std::max(0.0, getd(profile, "volcano_crater_depth", 0.05));
-    const double volcano_rim_height   = std::max(0.0, getd(profile, "volcano_rim_height", 0.07));
+    // [volcano-crater 2026-06-25] 火山环形山高度场塑形幅度（归一化高程 0..1 空间）：
+    // 中心 cell 浅凹成 caldera，第一环邻居温和抬升成环山脊，避免单格深井导致 8 方向
+    // horizon shadow / GI AO 全部打满成死黑。
+    const double volcano_crater_depth = std::max(0.0, getd(profile, "volcano_crater_depth", 0.022));
+    const double volcano_rim_height   = std::max(0.0, getd(profile, "volcano_rim_height", 0.042));
     const double plateau_min_land_h = getd(profile, "plateau_min_land_h", 0.35);
     const double plateau_max_relief_base = std::max(0.0, getd(profile, "plateau_max_relief", 0.14));
     const int plateau_min_cells = std::max(1, geti(profile, "plateau_min_cells", 3));

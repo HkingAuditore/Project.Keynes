@@ -17,7 +17,7 @@ class_name MilitaryOccupationLayer
 ##   B = 占领者与所有者差异（用于线宽抖动）
 ##   A = 255 = 该格被占领
 
-const SHADER_PATH: String = "res://shaders/military_occupation_hatch.gdshader"
+const Overlays := preload("res://scripts/rendering/military_overlay_variants.gd")
 const FRONTIER_GRAIN: Texture2D = preload("res://assets/vfx/frontier_grain.png")
 const Z_INDEX := 5
 
@@ -51,12 +51,8 @@ func _ensure_nodes() -> void:
 	_mesh_inst.name = "OccupationQuad"
 	_mesh_inst.texture = CountryBorderLayer.get_white_texture()
 	add_child(_mesh_inst)
-	var shader := load(SHADER_PATH) as Shader
-	if shader == null:
-		push_warning("MilitaryOccupationLayer: missing shader %s" % SHADER_PATH)
-		return
 	_material = ShaderMaterial.new()
-	_material.shader = shader
+	_material.shader = Overlays.get_shader(Overlays.Layer.OCCUPATION)
 	_material.set_shader_parameter("frontier_grain", FRONTIER_GRAIN)
 	_material.set_shader_parameter("map_index_atlas", DataOverlayBaker.get_empty_texture())
 	_material.set_shader_parameter("occupation_lut", DataOverlayBaker.get_empty_texture())

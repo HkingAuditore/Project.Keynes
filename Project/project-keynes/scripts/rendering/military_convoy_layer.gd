@@ -7,7 +7,7 @@ class_name MilitaryConvoyLayer
 ## 默认关闭全局常驻显示（避免和平期城心堆满无关补给线），玩家选中部队时自动只显
 ## 示该部队的补给车队与弧线；打开工具条的「军需路线」开关时显示全部可见补给。
 
-const SHADER_PATH: String = "res://shaders/military_convoy.gdshader"
+const Variants := preload("res://scripts/rendering/instance_shader_variants.gd")
 const VEHICLES: TextureLayered = preload("res://assets/vfx/trade/vehicles_topdown_v2.png")
 const Z_INDEX := 9
 const INSTANCE_CAP := 1024
@@ -68,15 +68,11 @@ func _ready() -> void:
 func _ensure_nodes() -> void:
 	if _batch != null:
 		return
-	var shader := load(SHADER_PATH) as Shader
-	if shader == null:
-		push_warning("MilitaryConvoyLayer: missing shader %s" % SHADER_PATH)
-		return
+	var shader := Variants.get_shader(Variants.Kind.CONVOY, false, false)
 	_material = ShaderMaterial.new()
 	_material.shader = shader
 	_shadow_material = ShaderMaterial.new()
-	_shadow_material.shader = shader
-	_shadow_material.set_shader_parameter("shadow_pass", true)
+	_shadow_material.shader = Variants.get_shader(Variants.Kind.CONVOY, false, true)
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	var mm := MultiMesh.new()
@@ -126,19 +122,12 @@ func _set_parameter(param_name: String, value: Variant) -> void:
 func _apply_shader_variant(tiled: bool) -> void:
 	if tiled == _shader_tiled or _material == null:
 		return
-	var base := load(SHADER_PATH) as Shader
-	if base == null:
-		return
 	_shader_tiled = tiled
-	var variant := Shader.new()
-	variant.code = ("#define MAP_VISUAL_TILED\n" if tiled else "") + base.code
-	_material.shader = variant
-	_shadow_material.shader = variant
+	_material.shader = Variants.get_shader(Variants.Kind.CONVOY, tiled, false)
+	_shadow_material.shader = Variants.get_shader(Variants.Kind.CONVOY, tiled, true)
 	for param_name in _parameters:
 		_material.set_shader_parameter(param_name, _parameters[param_name])
 		_shadow_material.set_shader_parameter(param_name, _parameters[param_name])
-	_material.set_shader_parameter("shadow_pass", false)
-	_shadow_material.set_shader_parameter("shadow_pass", true)
 
 
 func configure(map, camera: Camera2D, hex_size: float, wrap_period_x: float) -> void:

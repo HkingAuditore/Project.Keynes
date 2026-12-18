@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="GrassVisualProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/grass_visual_profile.gd" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+enabled = true
+min_desktop_quality = 1
+min_mobile_quality = 2
+desktop_high_mesh_mode = 0
+desktop_high_grid = Vector2i(360, 240)
+desktop_medium_grid = Vector2i(256, 172)
+mobile_high_grid = Vector2i(160, 108)
+zoom_fade_start = 1.55
+zoom_fade_full = 2.45
+clipmap_near_zoom_start = 3.1
+clipmap_near_zoom_full = 3.75
+target_near_grid_step = 1.25
+atlas_color_mode = true
+ground_match_strength = 0.98
+blade_relief_contrast = 0.24
+color_tint_strength = 0.72
+base_tuft_radius_world = 1.85
+density_scale = 1.95
+accent_tuft_chance = 0.08
+alpha_scissor_mode = false
+edge_softness = 0.08
+root_blend_start = 0.05
+root_blend_end = 0.68
+cool_meadow_tint = Color(0.28, 0.48, 0.24, 1)
+mid_meadow_tint = Color(0.44, 0.58, 0.25, 1)
+warm_meadow_tint = Color(0.64, 0.72, 0.30, 1)
+patch_macro_freq = 0.028
+patch_toon_sharpness = 0.58
+sub_leaf_variation = 0.14
+ao_strength = 0.45
+ao_cool_hue_shift = Color(0.56, 0.8, 0.92, 1)
+shadow_color_floor = 0.18
+wind_sheen_strength = 0.42
+terrain_slope_shade_strength = 0.55
+fog_gray_strength = 0.75
+wind_bend_world = 1.85
+wind_stretch_gain = 0.48
+wind_compress_gain = 0.24
+wind_wave_freq = 0.022
+wind_wave_speed = 1.35
+sway_amp_world = 0.36
+wind_stepped_fps = 0.0
+snow_hide_start = 0.18
+snow_hide_full = 0.78
+dry_golden_strength = 0.85
+vitality_dead_threshold = 0.12
+vitality_healthy_threshold = 0.72
+vitality_density_power = 1.05

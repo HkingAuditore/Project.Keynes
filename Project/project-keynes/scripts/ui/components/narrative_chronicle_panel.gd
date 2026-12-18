@@ -19,7 +19,7 @@ const TornNoteTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/torn_no
 const CutTagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
 const SealBadgeTexture: Texture2D = preload("res://assets/ui/annual_chronicle/chronicle_pencil_badge.png")
 const ChapterEmblemsTexture: Texture2D = preload("res://assets/ui/annual_chronicle/chronicle_chapter_emblems.png")
-const DeskVignetteShader: Shader = preload("res://shaders/ui/annual_grain_vignette.gdshader")
+const DeskVignetteShader: Shader = preload("res://shaders/ui/ui_paper_overlay.gdshader")
 
 var _records: Array = []
 

@@ -5,10 +5,10 @@ class_name AnnualRunningHead
 ## 不是一条横栏，而是一片从纸色到透明的竖直渐变——内容滚到它下面时被纸"吃掉"，
 ## 看不到任何分割线。左边是本年纪事，右边是当前章节，切章时交叉淡入。
 ##
-## 渐变本身在 _veil（子节点 + annual_paper_veil.gdshader）里画，因为要让它的
+## 渐变本身在 _veil（子节点 + ui_paper_overlay.gdshader / PK_UI_VEIL）里画，因为要让它的
 ## 左右两端跟着撕口轮廓收边；父节点的 _draw() 只负责文字，落在版心里。
 
-const VEIL_SHADER := preload("res://shaders/ui/annual_paper_veil.gdshader")
+const UIShaders := preload("res://scripts/ui/ui_shader_variants.gd")
 
 var _paper: Color = UITokens.CHRONICLE_SHEET_LIGHT
 var _ink: Color = UITokens.CHRONICLE_MUTED
@@ -30,7 +30,7 @@ func _init() -> void:
 	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_veil.color = Color(1.0, 1.0, 1.0, 1.0)
 	_veil_material = ShaderMaterial.new()
-	_veil_material.shader = VEIL_SHADER
+	_veil_material.shader = UIShaders.get_shader(UIShaders.Effect.VEIL)
 	_veil_material.set_shader_parameter("paper_color", _paper)
 	_veil.material = _veil_material
 	add_child(_veil)

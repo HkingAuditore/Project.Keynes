@@ -100,6 +100,8 @@ static func set_camera_view(host, world_rect: Rect2, center: Vector2, zoom_value
 		host._road_network_layer.set_camera_zoom(host._camera_zoom)
 	if host._grass_compute_layer != null:
 		host._grass_compute_layer.set_camera_view(world_rect, center, host._camera_zoom)
+	if host._grass_tuft_layer != null and is_instance_valid(host._grass_tuft_layer):
+		host._grass_tuft_layer.set_camera_view(world_rect, center, host._camera_zoom)
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.set_camera_view(world_rect, center, host._camera_zoom)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:

@@ -6,6 +6,6 @@
 script = ExtResource("1_effect_catalog")
 metric_keys = PackedStringArray()
 definitions = []
-max_instances = 4096
+max_instances = 16384
 max_transactions = 8192
 max_work_per_slice = 1024

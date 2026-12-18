@@ -119,7 +119,22 @@
     cleanup.payload0 = 50;
     if (!expect(pod->queue_command(purchase, error) && pod->commit_pending_commands() == 1 &&
             committed(50) && world_rt.military_purchase_receipt(50, qty, cash) &&
-            pod->queue_command(cleanup, error), "ack_poll_source_ready")) return false;
+            qty == 0 && cash == 0, "ack_poll_source_ready")) return false;
+    RuntimeEconomyEcp2State saved_economy;
+    saved_economy.envelope.last_committed_day = 1;
+    std::vector<uint8_t> payload;
+    binary_codec::append_le<int32_t>(payload, E::COMMAND_MILITARY_PURCHASE_RECEIPT);
+    binary_codec::append_le<int64_t>(payload, 1);
+    binary_codec::append_le<uint64_t>(payload, purchase.request_id);
+    binary_codec::append_le<uint64_t>(payload, uint64_t{1} << 32);
+    payload.resize(76, 0);
+    const auto chunk = persistence_codec::make_save_chunk(persistence_codec::SAVE_SECTION_COMMANDS, 1, payload);
+    saved_economy.domain_blobs[ECP2_DOMAIN_COMMANDS].assign(chunk.ptr(), chunk.ptr() + chunk.size());
+    RuntimeEconomyPodAuthority::PurchaseResults fills;
+    if (!expect(pod->restore_purchase_results(saved_economy, fills, error) &&
+            fills.claimable.count(50) && pod->queue_command(cleanup, error) &&
+            pod->restore_purchase_results(saved_economy, fills, error) && fills.claimable.empty(),
+            "purchase_claim_only_before_ack")) return false;
     RuntimeEconomyPodReceipt observed;
     bool saw_accepted = false;
     while (pod->poll_receipt(observed)) {
@@ -228,4 +243,18 @@
             pod->queue_command(loss, error) && !pod->commit_pending_commands() && executor.trades == trades_before + 1 &&
             world_rt.military_army_population(formation) == 6 && world_rt._external_population_delta == delta_before - 4,
             "loss_pressure_ack_and_replay_once")) return false;
+
+    // No executor in POD_ACTIVE produces a durable execution rejection.
+    auto refusal_pod = std::make_unique<RuntimeEconomyPodAuthority>();
+    refusal_pod->set_authority_mode(RuntimeEconomyAuthorityMode::POD_ACTIVE);
+    if (!refusal_pod->queue_command(buy, error) || refusal_pod->commit_pending_commands() != 0)
+        return false;
+    auto cold_rejection = std::make_unique<RuntimeEconomyPodAuthority>();
+    RuntimeEconomyPodAuthority::PurchaseResults results;
+    if (!expect(cold_rejection->restore_command_continuation(refusal_pod->encode_command_continuation(), error) &&
+            cold_rejection->pending_restore_commands().empty() &&
+            cold_rejection->restore_purchase_results({}, results, error) &&
+            results.rejected.size() == 1 && results.rejected.count(buy.request_id) &&
+            pod->restore_purchase_results({}, results, error) && results.rejected.empty(),
+            "purchase_rejection_restore_identity")) return false;
 }

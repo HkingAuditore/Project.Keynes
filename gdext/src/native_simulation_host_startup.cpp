@@ -721,6 +721,7 @@ bool NativeSimulationHost::start(RuntimeSimulationMode mode,
         return false;
     }
     _restore_economy_orders.clear();
+    _restore_purchase_results = {};
     _has_pending_restore = false;
     if (restore_pending && !_economy_pod_authority.restore_command_continuation(
             _pending_restore_bundle.economy_command_bytes, ecp2_apply_error)) {

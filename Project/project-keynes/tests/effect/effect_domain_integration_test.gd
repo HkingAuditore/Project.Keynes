@@ -22,7 +22,7 @@ func _init() -> void:
 	var effect_config := effect.configure(ext, null, EffectDomainCatalogScript.build())
 	_assert_ok(effect_config, "effect configure")
 	var country := CountryFacadeScript.new()
-	var country_config := country.configure(ext, 1, 991)
+	var country_config := country.configure(ext, 1, 991, null, {}, null, modifier.compiled_catalog())
 	_assert_ok(country_config, "country configure")
 	effect.register_domain_adapters(modifier, country, null)
 	_assert_ok(country.bootstrap(PackedByteArray([0])), "country bootstrap")

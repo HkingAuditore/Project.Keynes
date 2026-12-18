@@ -9,6 +9,7 @@ const DEFAULT_RADIUS_SCALE := 1.0
 # covers both the lit world and annotations below it.
 const WORLD_BLOOM_Z := 4
 
+var _back_buffer_copy: BackBufferCopy
 var _quad: Polygon2D
 var _material: ShaderMaterial
 var _strength := DEFAULT_STRENGTH
@@ -50,10 +51,14 @@ func prepare(source: SubViewport, quality: int) -> void:
 	var transform_to_screen := source.canvas_transform.affine_inverse() * to_view
 	if _quad.transform != transform_to_screen:
 		_quad.transform = transform_to_screen
+	if is_instance_valid(_back_buffer_copy):
+		_back_buffer_copy.show()
 	_quad.show()
 
 
 func stop() -> void:
+	if is_instance_valid(_back_buffer_copy):
+		_back_buffer_copy.hide()
 	if is_instance_valid(_quad):
 		_quad.hide()
 
@@ -66,14 +71,20 @@ func _create_quad(source: SubViewport) -> void:
 	if _strength != DEFAULT_STRENGTH or _thresholds != DEFAULT_THRESHOLDS or _radius_scale != DEFAULT_RADIUS_SCALE \
 			or _material.get_shader_parameter("strength") == null:
 		_apply_parameters()
+	# Refresh SCREEN_TEXTURE right before Bloom so earlier screen-reading layers
+	# (e.g. GrassTuftInstancedLayer at z=0) do not leave Bloom with a stale terrain-only copy.
+	_back_buffer_copy = BackBufferCopy.new()
+	_back_buffer_copy.name = "MapBloomBackBufferCopy"
+	_back_buffer_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_back_buffer_copy.z_index = WORLD_BLOOM_Z
+	_back_buffer_copy.top_level = true
+	source.add_child(_back_buffer_copy)
 	_quad = Polygon2D.new()
 	_quad.name = "MapBloom"
 	_quad.z_index = WORLD_BLOOM_Z
 	_quad.top_level = true
 	_quad.polygon = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN])
 	_quad.material = _material
-	# Keep Bloom as the first screen-reading item in this viewport so Godot
-	# copies the world and generates its mipmaps at this draw boundary.
 	source.add_child(_quad)
 
 

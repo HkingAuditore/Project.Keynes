@@ -3,7 +3,8 @@ class_name TradeActivityLayer
 
 ## Bounded read-only observer. Two fixed batches sharing one MultiMesh, no per-order nodes or CPU animation.
 const VEHICLES: TextureLayered = preload("res://assets/vfx/trade/vehicles_topdown_v2.png")
-const VEHICLE_SHADER: Shader = preload("res://shaders/trade_vehicle.gdshader")
+const Variants := preload("res://scripts/rendering/instance_shader_variants.gd")
+const VEHICLE_SHADER: Shader = Variants.VEHICLE
 const PATH_WIDTH := 1024
 const INTEREST_CAP := 4096
 const Z_BAND_BODY := 2
@@ -170,8 +171,8 @@ func _ensure_batch() -> void:
 	if _batch != null:
 		return
 	_material = MaterialSyncHub.create_runtime_material(&"trade_vehicle", VEHICLE_SHADER)
-	_shadow_material = MaterialSyncHub.create_runtime_material(&"trade_vehicle", VEHICLE_SHADER)
-	_shadow_material.set_shader_parameter("shadow_pass", true)
+	_shadow_material = MaterialSyncHub.create_runtime_material(&"trade_vehicle",
+		Variants.get_shader(Variants.Kind.TRADE, false, true))
 	_set_parameter("visual_quality", _quality)
 	_set_parameter("shadow_strength", UITokens.TRADE_SHADOW_STRENGTH)
 	_set_parameter("shadow_color", UITokens.TRADE_SHADOW_COLOR)
@@ -243,11 +244,8 @@ func refresh_terrain_lighting(source: ShaderMaterial) -> void:
 	var tiled := tiles != null and bool(tiles.ready) and String(tiles.layout.mode) == "tiled"
 	if tiled != _shader_tiled:
 		_shader_tiled = tiled
-		var variant := Shader.new()
-		variant.code = ("#define MAP_VISUAL_TILED\n" if tiled else "") + VEHICLE_SHADER.code
-		_material.shader = variant
-		_shadow_material.shader = variant
-		_shadow_material.set_shader_parameter("shadow_pass", true)
+		_material.shader = Variants.get_shader(Variants.Kind.TRADE, tiled, false)
+		_shadow_material.shader = Variants.get_shader(Variants.Kind.TRADE, tiled, true)
 	if tiled:
 		_set_parameter("visual_horizon_tiles", tiles.horizon)
 		_set_parameter("visual_terrain_normal_tiles", tiles.terrain_normal)

@@ -13,8 +13,7 @@ class_name AnnualCoverView
 ##   2. 只有一个焦点：标题块。其余靠字号与空白的落差排队。
 ##   3. 分隔只用空白与发丝线，不出现任何卡片、边框、色块底。
 
-const InkBleedShader = preload("res://shaders/ui/annual_ink_bleed.gdshader")
-const SealPressShader = preload("res://shaders/ui/annual_seal_press.gdshader")
+const UIShaders := preload("res://scripts/ui/ui_shader_variants.gd")
 const SealTexture = preload("res://assets/ui/annual_chronicle/chronicle_pencil_badge.png")
 const RewardMoteScene = preload("res://scenes/ui/annual_report/reward_mote.tscn")
 const AnnualGradeRulerScript = preload("res://scripts/ui/components/annual_report/charts/annual_grade_ruler.gd")
@@ -78,7 +77,7 @@ func _build() -> void:
 	_art.stretch_mode = TextureRect.STRETCH_SCALE
 	_art_clip.add_child(_art)
 	_art_material = ShaderMaterial.new()
-	_art_material.shader = InkBleedShader
+	_art_material.shader = UIShaders.get_shader(UIShaders.Effect.INK)
 	_art_material.set_shader_parameter("bleed", 1.2)
 	_art_material.set_shader_parameter("edge", 0.06)
 	_art_material.set_shader_parameter("direction", Vector2(0.15, 1.0))
@@ -99,7 +98,7 @@ func _build() -> void:
 	_title.add_theme_color_override("font_outline_color", Color(UITokens.CHRONICLE_SHEET_LIGHT.r, UITokens.CHRONICLE_SHEET_LIGHT.g, UITokens.CHRONICLE_SHEET_LIGHT.b, 0.45))
 	add_child(_title)
 	_title_material = ShaderMaterial.new()
-	_title_material.shader = InkBleedShader
+	_title_material.shader = UIShaders.get_shader(UIShaders.Effect.INK)
 	_title_material.set_shader_parameter("bleed", 1.2)
 	_title_material.set_shader_parameter("edge", 0.035)
 	_title_material.set_shader_parameter("direction", Vector2(1.0, 0.0))
@@ -131,7 +130,7 @@ func _build() -> void:
 	_seal_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_seal.add_child(_seal_art)
 	_seal_material = ShaderMaterial.new()
-	_seal_material.shader = SealPressShader
+	_seal_material.shader = UIShaders.get_shader(UIShaders.Effect.SEAL)
 	_seal_material.set_shader_parameter("press", 1.0)
 	_seal_material.set_shader_parameter("ring", 0.0)
 	_seal_material.set_shader_parameter("glint", -1.0)

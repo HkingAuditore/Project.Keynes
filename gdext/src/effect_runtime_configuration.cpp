@@ -23,6 +23,7 @@ Dictionary EffectRuntime::configure(const Dictionary &catalog) {
     // clean lifecycle; callers must treat a failed configure as unavailable.
     _configured = false;
     _catalog_hash = 0;
+    _legacy_capacity_catalog_hash = 0;
     reset_runtime_state();
     if (int32_t(catalog.get("protocol_version", PROTOCOL_VERSION)) !=
         PROTOCOL_VERSION) return failure("effect_protocol_version_invalid");
@@ -620,11 +621,11 @@ Dictionary EffectRuntime::configure(const Dictionary &catalog) {
     if (!compile_era_reward_catalog(catalog, era_reward_error))
         return failure(era_reward_error.c_str());
 
-    auto compute_effect_catalog_hash = [&](size_t def_limit, size_t cond_limit,
+    auto compute_effect_catalog_hash = [&](int32_t capacity, size_t def_limit, size_t cond_limit,
                                            size_t inst_limit, size_t cmd_limit) -> uint64_t {
         uint64_t h = 1469598103934665603ULL;
         h = fnv_value(h, PROTOCOL_VERSION);
-        h = fnv_value(h, _max_instances);
+        h = fnv_value(h, capacity);
         h = fnv_value(h, _max_transactions);
         h = fnv_value(h, _max_work_per_slice);
         h = fnv_value(h, _max_native_modifier_commands);
@@ -721,9 +722,12 @@ Dictionary EffectRuntime::configure(const Dictionary &catalog) {
             h = fnv_value(h, technology);
         return h;
     };
-    _catalog_hash = compute_effect_catalog_hash(
-        _definitions.size(), _conditions.size(), _instructions.size(),
-        _command_definitions.size());
+    const auto hash_for_capacity = [&](int32_t capacity) {
+        return compute_effect_catalog_hash(capacity, _definitions.size(), _conditions.size(),
+            _instructions.size(), _command_definitions.size());
+    };
+    _catalog_hash = hash_for_capacity(_max_instances);
+    _legacy_capacity_catalog_hash = _max_instances == 16384 ? hash_for_capacity(4096) : 0;
     _configured = true;
     reset_runtime_state();
     Dictionary out;

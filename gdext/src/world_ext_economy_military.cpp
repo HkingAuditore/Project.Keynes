@@ -185,7 +185,15 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
     for (auto &row : _military_pending_intents) {
         if (row.authority != 4 || row.receipt_pending != 1) continue;
         int64_t quantity = 0, cash = 0;
-        if (!economy_api::military_purchase_receipt(*economy, row.sequence, quantity, cash)) continue;
+        if (!economy_api::military_purchase_receipt(*economy, row.sequence, quantity, cash)) {
+            if (_runtime_host && row.effective_day <= economy_api::last_committed_day(*economy)) {
+                const auto *terminal = _runtime_host->economy_pod_terminal(row.sequence);
+                if (terminal && terminal->opcode == EconomyApi::COMMAND_MILITARY_PURCHASE &&
+                    terminal->code == RuntimeEconomyCommandReceiptCode::RejectedAtExecution)
+                    row.receipt_pending = 3;
+            }
+            continue;
+        }
         row.count = quantity; row.amount = cash;
         row.receipt_pending = 2; // A zero-fill terminal is still acknowledged.
     }

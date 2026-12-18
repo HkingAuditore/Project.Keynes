@@ -40,6 +40,8 @@ static func _rebuild_cooperative(host) -> void:
 		)
 		if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 			host._forest_canopy_layer.clear_world()
+		if host._grass_tuft_layer != null and is_instance_valid(host._grass_tuft_layer):
+			host._grass_tuft_layer.clear_world()
 		host._mark_detail_budget_total_dirty()
 		return
 
@@ -64,6 +66,11 @@ static func _rebuild_cooperative(host) -> void:
 		host._sync_detail_and_activity_materials()
 		if host._camera_view_initialized:
 			host._forest_canopy_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
+	if host._grass_tuft_layer != null and is_instance_valid(host._grass_tuft_layer):
+		host._grass_tuft_layer.configure_world(host._map, host._world, host.hex_size, host._wrap_period_x())
+		host._grass_tuft_layer.sync_shared_textures_from_terrain_material(host._shader_mat)
+		if host._camera_view_initialized:
+			host._grass_tuft_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 	if host.detail_scatter_family_renderer_enabled and host._camera_view_initialized:
 		host._queue_missing_prefetch_detail_chunks()
 	if deferred_layers > 0:

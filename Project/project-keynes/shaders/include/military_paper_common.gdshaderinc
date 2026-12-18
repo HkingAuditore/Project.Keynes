@@ -1,6 +1,6 @@
 // military_paper_common.gdshaderinc
 // Shared paper / pencil primitives for the military map-layer shaders
-// (occupation hatch, area dash, front ribbon, battle ring, convoy).
+// (occupation hatch, area dash, front ribbon, battle ring).
 //
 // Consumers must declare these uniforms BEFORE including this file (they are
 // part of every military layer's public surface):

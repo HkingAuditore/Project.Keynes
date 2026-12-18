@@ -106,17 +106,27 @@ vec4 landform_visual(
 		vec3 col,
 		float slope_mag,
 		float flow,
-		float edge_distance) {
-	if (landform == LF_VOLCANO) {
-		// landform id 为 nearest 字段，不能在平坦格边整格硬压暗；坡度和连续格界距离
-		// 共同决定玄武岩覆盖。边界距离约 0 的像素退回邻格底色，避免火山整格黑边。
-		float cone_mask = smoothstep(0.08, 0.48, slope_mag);
-		float boundary_fade = smoothstep(0.025, 0.18, clamp(edge_distance, 0.0, 1.0));
-		cone_mask *= boundary_fade;
-		float wall = smoothstep(0.22, 0.60, slope_mag);
-		vec3 basalt = col * vec3(0.62, 0.58, 0.59);
-		vec3 basalt_shaded = mix(basalt, basalt * vec3(0.76, 0.72, 0.70), wall);
-		return vec4(mix(col, basalt_shaded, cone_mask), 0.0);
+		float edge_distance,
+		float volcano_w) {
+	if (volcano_w > 0.001) {
+		// 火山改为跨格界连续权重 + 受控玄武岩/凝灰岩色板：
+		// 1) 用 volcano_w（PK_CELL_FIELD 下为三格 w_raw 平滑插值）自然延伸到环脊内壁，
+		//    不再依赖 nearest 格界硬切和 boundary_fade，消除雪地里的白色描边。
+		// 2) 不再对暗山地底色做 0.62×0.76 乘性压暗；改用受控 sRGB 目标色并保留原贴图
+		//    的局部明度肌理，陡壁/脊线偏暖灰稍亮、火山口中心偏炭褐，避免塌成死黑。
+		float col_luma = max(dot(col, vec3(0.299, 0.587, 0.114)), 0.001);
+		float detail_mod = clamp(col_luma / 0.38, 0.72, 1.32);
+		float cone_w = smoothstep(0.08, 0.65, volcano_w);
+		float wall_w = smoothstep(0.18, 0.58, slope_mag);
+		float core_w = smoothstep(0.62, 0.94, volcano_w) * (1.0 - wall_w * 0.55);
+		vec3 basalt_ash = vec3(0.33, 0.31, 0.30);
+		vec3 basalt_ridge = vec3(0.43, 0.39, 0.36);
+		vec3 caldera_core = vec3(0.26, 0.22, 0.21);
+		vec3 volcano_col = mix(basalt_ash, basalt_ridge, wall_w);
+		volcano_col = mix(volcano_col, caldera_core, core_w);
+		volcano_col *= mix(1.0, detail_mod, 0.55);
+		float blend_w = cone_w * mix(0.68, 0.92, wall_w);
+		return vec4(mix(col, volcano_col, blend_w), 0.0);
 	}
 	if (landform == LF_PLATEAU) {
 		// 高原：平顶冷调微提亮 + 崖壁（高坡度）压暗描边，突出"抬升台地"轮廓

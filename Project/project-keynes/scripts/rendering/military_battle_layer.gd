@@ -9,13 +9,13 @@ class_name MilitaryBattleLayer
 ##
 ## 一个 MultiMesh（同 TradeActivityLayer 的做法），每个交战段一条实例：
 ##   INSTANCE_CUSTOM = (攻方进度 0..1, 会战脉冲年龄 0..1, 种子, 守方进度)
-## 画法全在 military_battle_ring.gdshader 里，CPU 每帧只更新脉冲年龄，
+## 画法全在 military_overlay.gdshader 的交战变体 里，CPU 每帧只更新脉冲年龄，
 ## 不改实例矩阵。
 ##
 ## 会战：新增交战段时记为一次「会战触发」，脉冲年龄在 ~0.9 s 内走完；
 ## 交战段进度在一天内大幅变化也触发一次（会战结算的 Δp 跳变）。
 
-const SHADER_PATH: String = "res://shaders/military_battle_ring.gdshader"
+const Overlays := preload("res://scripts/rendering/military_overlay_variants.gd")
 const BATTLE_DECAL_PATH: String = \
 	"res://assets/military/map/military_battle_seal_v1.png"
 const Z_INDEX := 9
@@ -67,12 +67,8 @@ func _ready() -> void:
 func _ensure_batch() -> void:
 	if _batch != null:
 		return
-	var shader := load(SHADER_PATH) as Shader
-	if shader == null:
-		push_warning("MilitaryBattleLayer: missing shader %s" % SHADER_PATH)
-		return
 	_material = ShaderMaterial.new()
-	_material.shader = shader
+	_material.shader = Overlays.get_shader(Overlays.Layer.BATTLE)
 	var battle_decal := load(BATTLE_DECAL_PATH) as Texture2D
 	if battle_decal != null:
 		_material.set_shader_parameter("battle_decal", battle_decal)

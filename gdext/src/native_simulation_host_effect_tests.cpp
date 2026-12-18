@@ -390,6 +390,20 @@ bool NativeSimulationHost::effect_pod_transport_queue_self_test(
         if (instance->active == 0) return fail("effect_transport_stale_retired_newer");
     }
 
+    {
+        auto full = std::make_unique<NativeSimulationHost>();
+        catalog.max_instances = 1;
+        if (!full->configure_effect_pod(catalog, error) ||
+            !full->queue_effect_pod_instance(make_input(61, 1, 1), error) ||
+            !full->queue_effect_pod_instance(make_input(62, 1, 1), error) ||
+            full->drain_effect_transport_queues(error) ||
+            error != "effect_pod_instance_capacity_exhausted" ||
+            full->state() != RuntimeWorkerState::FAULTED ||
+            full->_effect_instance_queue.size() != 1 ||
+            full->_effect_instance_queue.front().input.instance_id != 62)
+            return fail("effect_transport_capacity_stall");
+    }
+
     // A stopped session rejects player input immediately, while a day
     // already executing can still deliver its effects before it returns.
     auto stopping = std::make_unique<NativeSimulationHost>();

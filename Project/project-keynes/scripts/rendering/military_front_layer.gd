@@ -14,7 +14,7 @@ class_name MilitaryFrontLayer
 ## 顶点属性：UV.x = 沿边世界距离，UV.y = 距中心线垂距，
 ## COLOR.rgb = 进度色（两端格的控制者色按进度混合），COLOR.a = per-edge 种子。
 
-const SHADER_PATH: String = "res://shaders/military_front_ribbon.gdshader"
+const Overlays := preload("res://scripts/rendering/military_overlay_variants.gd")
 const FRONTIER_GRAIN: Texture2D = preload("res://assets/vfx/frontier_grain.png")
 const Z_INDEX := 8
 ## 军务档案选中一条战线时的颜色（深朱砂）。线宽由 shader uniform 决定，
@@ -68,12 +68,8 @@ func _ensure_nodes() -> void:
 	_mesh_inst.name = "FrontRibbon"
 	_mesh_inst.texture = CountryBorderLayer.get_white_texture()
 	add_child(_mesh_inst)
-	var shader := load(SHADER_PATH) as Shader
-	if shader == null:
-		push_warning("MilitaryFrontLayer: missing shader %s" % SHADER_PATH)
-		return
 	_material = ShaderMaterial.new()
-	_material.shader = shader
+	_material.shader = Overlays.get_shader(Overlays.Layer.FRONT)
 	_material.set_shader_parameter("frontier_grain", FRONTIER_GRAIN)
 	_material.set_shader_parameter("front_world_width", 4.2)
 	_mesh_inst.material = _material

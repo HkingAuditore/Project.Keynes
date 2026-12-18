@@ -91,25 +91,35 @@ func advance(host, delta: float) -> void:
 	_pending_visual_dt += visual_dt
 	if visual_dt > 0.0:
 		_wall_since_step += safe_delta
-	_input_accum += safe_delta
 	_static_refresh_accum += safe_delta
 	if _static_refresh_accum >= STATIC_REFRESH_SECONDS:
 		_static_refresh_accum = fmod(_static_refresh_accum, STATIC_REFRESH_SECONDS)
 		_dirty = true
 
 	var interval := 1.0 / _update_hz
-	if _dirty or _input_accum >= interval:
-		_input_accum = fmod(_input_accum, interval)
+	if _step_count <= 0:
 		if _push_inputs(host):
 			_dirty = false
-			if _step_and_upload(_pending_visual_dt):
+			if _step_and_upload(0.0):
 				_pending_visual_dt = 0.0
 				_wall_since_step = 0.0
 				_phase = 0.0
 		else:
 			_dirty = true
 	else:
-		_phase = clampf(_wall_since_step / interval, 0.0, 1.0) if visual_dt > 0.0 else 0.0
+		# Input refreshes update the C++ target wind without interrupting the
+		# active [0..1] interpolation phase between uploaded texture bands.
+		var should_step := _wall_since_step >= interval and _pending_visual_dt > 0.0
+		if _dirty or should_step:
+			if _push_inputs(host):
+				_dirty = false
+			else:
+				_dirty = true
+		if should_step:
+			if _step_and_upload(_pending_visual_dt):
+				_pending_visual_dt = 0.0
+				_wall_since_step = clampf(_wall_since_step - interval, 0.0, interval)
+		_phase = clampf(_wall_since_step / interval, 0.0, 1.0)
 	_publish_globals()
 
 

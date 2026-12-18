@@ -41,7 +41,7 @@ Total ~1 MB on disk, lossless import, no mipmaps.
   desk, with 30Hz redraws independent of the cached labels. It draws brass route
   trails, research track heads, focus corners, discovery motes and completion
   seal impressions using the cached bitmaps plus one 64px radial gradient.
-- A temporary `technology_page_reveal.gdshader` material exposes the atlas from
+- A temporary `ui_reveal.gdshader` material exposes the atlas from
   top to bottom on chapter/era changes. It is removed after 0.52 seconds. There
   is no continuous full-page shader or full-page redraw for ambient effects.
 - Hidden views stop processing and discard transient effects. Reduce-motion

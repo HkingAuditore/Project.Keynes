@@ -21,8 +21,10 @@ Dictionary EffectRuntime::restore(const PackedByteArray &packed) {
     if (schema != SAVE_SCHEMA_VERSION)
         return failure("pkef_schema_unsupported");
     if (!read_le(bytes, size, cursor, protocol) || protocol != PROTOCOL_VERSION ||
-        !read_le(bytes, size, cursor, hash) || hash != _catalog_hash)
+        !read_le(bytes, size, cursor, hash) ||
+        (hash != _catalog_hash && (!_legacy_capacity_catalog_hash || hash != _legacy_capacity_catalog_hash)))
         return failure("catalog_hash_mismatch");
+    const uint32_t saved_limit = hash == _catalog_hash ? static_cast<uint32_t>(_max_instances) : 4096u;
     int64_t current_day = -1, last_day = -1, run_day = -1, next_tx = 1, acked_tx = 0;
     uint64_t next_activation_sequence = 1;
     int32_t run_cursor = 0;
@@ -31,7 +33,7 @@ Dictionary EffectRuntime::restore(const PackedByteArray &packed) {
         !read_le(bytes, size, cursor, run_day) || !read_le(bytes, size, cursor, run_cursor) ||
         !read_le(bytes, size, cursor, next_tx) || !read_le(bytes, size, cursor, acked_tx) ||
         !read_le(bytes, size, cursor, next_activation_sequence) ||
-        !read_le(bytes, size, cursor, instance_count) || instance_count > static_cast<uint32_t>(_max_instances))
+        !read_le(bytes, size, cursor, instance_count) || instance_count > saved_limit)
         return failure("pkef_instances_invalid");
     if (current_day < -1 || last_day < -1 || run_day < -1 || run_cursor < 0 ||
         next_tx <= 0 || acked_tx < 0 || acked_tx >= next_tx ||
@@ -572,7 +574,7 @@ Dictionary EffectRuntime::restore(const PackedByteArray &packed) {
     if (schema >= 5) {
         uint32_t binding_count = 0;
         if (!read_le(bytes, size, cursor, binding_count) ||
-            binding_count > static_cast<uint32_t>(_max_instances))
+            binding_count > saved_limit)
             return failure("pkef_external_binding_count_invalid");
         restored_bindings.reserve(binding_count);
         for (uint32_t i = 0; i < binding_count; ++i) {

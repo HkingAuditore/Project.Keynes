@@ -284,6 +284,41 @@ bool RuntimeEffectPodAuthority::slot_reclamation_self_test(std::string &error) {
         !reclaim_auth.set_metric(102, 1, 0, 12, 888, error)) {
         return fail("effect_reclaim_metric_failed");
     }
+    // A production checkpoint at the old ceiling must continue past it.
+    {
+        auto old_catalog = reclaim_catalog;
+        old_catalog.max_instances = 4096;
+        old_catalog.metric_key_hashes.clear();
+        for (uint64_t key = 1; key <= 128; ++key)
+            old_catalog.metric_key_hashes.push_back(key);
+        RuntimeEffectPodAuthority old;
+        if (!old.configure(old_catalog, error)) return false;
+        {
+            RuntimeEffectPodAuthority::MutationBatchGuard guard(old);
+            for (int id = 1; id <= 4096; ++id)
+                if (!old.upsert_instance(make_reclaim_input(id, 5), error)) return false;
+        }
+        std::vector<uint8_t> bytes;
+        old.serialize(bytes);
+        auto expanded = old_catalog;
+        expanded.max_instances = 16384;
+        RuntimeEffectPodAuthority upgraded;
+        if (!upgraded.configure(expanded, error) ||
+            !upgraded.restore(bytes.data(), bytes.size(), error))
+            return fail("effect_capacity_upgrade_restore_failed");
+        {
+            RuntimeEffectPodAuthority::MutationBatchGuard guard(upgraded);
+            for (int id = 4097; id <= 8193; ++id)
+                if (!upgraded.upsert_instance(make_reclaim_input(id, 5), error)) return false;
+        }
+        upgraded.serialize(bytes);
+        RuntimeEffectPodAuthority cold;
+        if (!cold.configure(expanded, error) ||
+            !cold.restore(bytes.data(), bytes.size(), error) ||
+            cold.snapshot().instances.size() != 8193 ||
+            cold.snapshot().deterministic_state_hash != upgraded.snapshot().deterministic_state_hash)
+            return fail("effect_expanded_metric_roundtrip_failed");
+    }
     // Capacity gate must refuse when all slots are live.
     std::string cap_error;
     if (reclaim_auth.upsert_instance(make_reclaim_input(103, 5), cap_error) ||

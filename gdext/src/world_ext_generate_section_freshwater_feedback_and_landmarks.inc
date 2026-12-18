@@ -208,7 +208,7 @@
             if (VOLC[ni]) continue;                         // 邻居自身是火山则不二次抬升
             // 方位抖动破除完美圆环 artifact（确定性 hash，无 RNG → 不影响落点 parity）。
             const double hv = simulation_math::sin(double(cand) * 12.9898 + double(d) * 78.233) * 43758.5453;
-            const double jitter = 0.80 + 0.40 * (hv - std::floor(hv));
+            const double jitter = 0.88 + 0.24 * (hv - std::floor(hv));
             E[ni] = float(pk_clamp01(double(E[ni]) + volcano_rim_height * jitter));
         }
     }

@@ -65,21 +65,15 @@ func _test_shared_geometry(layer) -> void:
 	var shadow_material := shadow.material as ShaderMaterial
 	_expect(body_material.shader != null,
 		"formation body material has a shader")
-	_expect(shadow_material.shader == body_material.shader,
-		"body and shadow use the same shader variant")
+	_expect(shadow_material.shader != null and shadow_material.shader != body_material.shader,
+		"body and shadow have distinct compiled programs")
 	_expect(layer.debug_snapshot().get(
 		"formation_shadow_shared_multimesh", false),
 		"token layer reports shared formation geometry")
 
 
 func _test_shadow_parameters(layer) -> void:
-	var body_material: ShaderMaterial = layer._formation_material
-	var shadow_material: ShaderMaterial = layer._formation_shadow_material
-	var body_pass: Variant = body_material.get_shader_parameter("shadow_pass")
-	_expect(body_pass == null or body_pass == false,
-		"body pass does not enable shadow_pass")
-	_expect(shadow_material.get_shader_parameter("shadow_pass") == true,
-		"shadow material enables shadow_pass")
+	_expect_shadow_pass_state(layer, "initialization")
 
 	for name in [
 		"shadow_strength",
@@ -277,21 +271,20 @@ func _expect_body_shadow_shader_identity(layer, tiled: bool) -> void:
 		"formation materials exist for shader variant check")
 	if body_material == null or shadow_material == null:
 		return
-	_expect(body_material.shader == shadow_material.shader,
-		"body and shadow keep one shader variant")
-	_expect(body_material.shader.code.contains("#define MAP_VISUAL_TILED")
-		== tiled,
-		"formation shader variant tiled flag is %s" % str(tiled))
+	_expect(body_material.shader != shadow_material.shader,
+		"body and shadow keep distinct programs")
+	for material in [body_material, shadow_material]:
+		_expect(material.shader.code.contains("#define MAP_VISUAL_TILED") == tiled,
+			"formation shader variant tiled flag is %s" % str(tiled))
 
 
 func _expect_shadow_pass_state(layer, context: String) -> void:
-	var body_pass: Variant = layer._formation_material.get_shader_parameter(
-		"shadow_pass")
-	_expect(body_pass == false,
-		"body shadow_pass is false after %s" % context)
-	_expect(layer._formation_shadow_material.get_shader_parameter(
-		"shadow_pass") == true,
-		"shadow shadow_pass is true after %s" % context)
+	var body: Shader = layer._formation_material.shader
+	var shadow: Shader = layer._formation_shadow_material.shader
+	_expect(not body.code.contains("#define PK_INSTANCE_SHADOW"),
+		"formation body excludes shadow after %s" % context)
+	_expect(shadow.code.contains("#define PK_INSTANCE_SHADOW"),
+		"formation shadow compiled separately after %s" % context)
 
 
 func _make_legacy_world() -> Dictionary:

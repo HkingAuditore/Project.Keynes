@@ -7,10 +7,9 @@ extends SceneTree
 ##   3. Army token layer creates screen-space nameplate overlay with CN formatting (no 'K').
 ##   4. Hover summary & CellHoverCard display concise military info and hide when empty.
 
-const CONVOY_SHADER := preload("res://shaders/military_convoy.gdshader")
+const Variants := preload("res://scripts/rendering/instance_shader_variants.gd")
 const PAPER_SHADER := preload("res://shaders/military_paper_sticker.gdshader")
-const AREA_SHADER := preload("res://shaders/military_area_dash.gdshader")
-const OCC_SHADER := preload("res://shaders/military_occupation_hatch.gdshader")
+const Overlays := preload("res://scripts/rendering/military_overlay_variants.gd")
 const CARD_SCENE := preload("res://scenes/ui/cell_hover_card.tscn")
 const TokenNameplate := preload("res://scripts/rendering/military_token_nameplate.gd")
 
@@ -75,15 +74,18 @@ func _run() -> void:
 
 
 func _test_shaders() -> void:
-	_expect(CONVOY_SHADER != null and CONVOY_SHADER.code.contains("terrain_instance_lighting.gdshaderinc"),
+	var convoy_shader := Variants.get_shader(Variants.Kind.CONVOY, false, false)
+	_expect(convoy_shader != null and convoy_shader.code.contains("terrain_instance_lighting.gdshaderinc"),
 		"convoy shader includes shared terrain instance lighting")
-	_expect(CONVOY_SHADER != null and CONVOY_SHADER.code.contains("vehicle_sprites"),
+	_expect(convoy_shader != null and convoy_shader.code.contains("vehicle_sprites"),
 		"convoy shader samples trade vehicle sprite array")
 	_expect(PAPER_SHADER != null and not PAPER_SHADER.code.contains("SEG_ON"),
 		"paper banner shader retired 7-segment LED digits")
-	_expect(AREA_SHADER != null and AREA_SHADER.code.contains("float dash_lod = smoothstep(2.2, 4.0"),
+	var area := Overlays.get_shader(Overlays.Layer.AREA)
+	var occupation := Overlays.get_shader(Overlays.Layer.OCCUPATION)
+	_expect(area != null and area.code.contains("float dash_lod = smoothstep(2.2, 4.0"),
 		"area dash shader uses non-inverted dash_lod")
-	_expect(OCC_SHADER != null and not OCC_SHADER.code.contains("float(lut.g) / 255.0"),
+	_expect(occupation != null and not occupation.code.contains("float(lut.g) / 255.0"),
 		"occupation hatch shader no longer double-divides normalized lut.g")
 
 

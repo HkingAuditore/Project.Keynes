@@ -35,6 +35,9 @@
     const std::map<uint64_t, RuntimeEconomyPodCommand> *restore_economy_orders() const noexcept {
         return _has_pending_restore ? &_restore_economy_orders : nullptr;
     }
+    const RuntimeEconomyPodAuthority::PurchaseResults &restore_purchase_results() const noexcept {
+        return _restore_purchase_results;
+    }
     void set_economy_sync_writes_forbidden(bool forbidden) noexcept;
     int64_t economy_input_requested_day() const noexcept {
         return _economy_input_requested_day.load(std::memory_order_acquire);

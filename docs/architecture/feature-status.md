@@ -1,3 +1,10 @@
+## 界面演出与地图实例着色器编译期变体（2026-12-18，待审查）
+
+- 笔刷、墨渗和科技揭页共用 `ui_reveal.gdshader`。暗角、晕染、盖印和页缘共用 `ui_paper_overlay.gdshader`。徽章进度、模糊、溶解由三个场景资源选择 `ui_emblem.gdshaderinc` 的静态分支。
+- 贸易和军需共用 `trade_vehicle.gdshader`。车辆、编队按本体或投影、普通或分块地形编译并缓存。投影程序共用 `instance_shadow.gdshaderinc`。Web 预热继续使用默认贸易本体资源，浏览器预链接命中率及启动耗时待测。
+- 军事区域、战线、交战环和占领斜线使用 `military_overlay.gdshader` 的四个编译期变体。四组 128×128 离屏样例与迁移前逐字节一致，军事地图图层和视觉回归通过。
+- Godot 4.6.2 Windows Compatibility、RTX 4080，`tests/rendering/compiled_shader_variants_test.gd` 检查 26 个程序的绘制与参数隔离，贸易光照像素 24 项、编队光照 434 项通过。年报 UI、时代徽章显现、晋升面板和贸易生产集成通过。旧 `era_indicator_ui_test.gd` 仍要求奖励弹窗有七项指标和 `%GDP`，当前 `EraRewardDialog.refresh_overview` 为空，综合测试未通过。
+
 ## 微地形、道路和河湾（2026-12-17）
 
 Windows Godot 4.6.2，RTX 4080，原生 Debug、Release 均已构建。沿用后台已发布的地理、城镇和贸易数据。地物依据局部坡度、凸凹和河岸调整密度，城镇入口、桥面、商队和地物避让复用最终的道路折线。河湾着色见[渲染数据交接](../cpp-dots-runtime/computation-pipelines.md)。

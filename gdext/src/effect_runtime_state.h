@@ -430,6 +430,7 @@
 
     bool _configured = false;
     uint64_t _catalog_hash = 0;
+    uint64_t _legacy_capacity_catalog_hash = 0;
     uint64_t _committed_generation = 1;
     int32_t _metric_count = 0;
     int32_t _max_instances = 4096;

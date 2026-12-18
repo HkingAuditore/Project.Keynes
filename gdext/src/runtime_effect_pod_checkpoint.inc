@@ -142,32 +142,45 @@ bool RuntimeEffectPodAuthority::restore(const uint8_t *data, size_t size,
         !read_le(data, payload_end, cursor, committed_day) ||
         magic != SAVE_MAGIC || abi != RUNTIME_EFFECT_POD_ABI_VERSION ||
         catalog_version != RUNTIME_EFFECT_POD_CATALOG_VERSION ||
-        catalog_hash_value != _catalog.catalog_hash ||
         next_transaction_id <= 0) {
         error = "effect_pod_save_header_invalid";
         return false;
+    }
+    uint32_t saved_limit = _instance_capacity;
+    if (catalog_hash_value != _catalog.catalog_hash) {
+        // 仅迁移容量变化，仍校验全部程序、指标和指令。
+        auto legacy = _catalog;
+        legacy.max_instances = 4096;
+        if (_catalog.max_instances != 16384 || catalog_hash_value != catalog_hash(legacy)) {
+            error = "effect_pod_save_header_invalid";
+            return false;
+        }
+        saved_limit = legacy.max_instances;
     }
     State restored;
     restored.generation = generation;
     restored.committed_day = committed_day;
     uint32_t count = 0;
-    if (!read_count(data, payload_end, cursor, count, RUNTIME_EFFECT_POD_MAX_COMMAND_ARENA)) {
+    // 每个实例有等宽的值和修订号两列，先用剩余字节限制分配。
+    const uint64_t metric_limit = uint64_t(saved_limit) * _catalog.metric_key_hashes.size();
+    if (!read_le(data, payload_end, cursor, count) || count > metric_limit ||
+        count > (payload_end - cursor) / (2 * sizeof(int64_t))) {
         error = "effect_pod_metric_count_invalid"; return false;
     }
     restored.metric_values.resize(count);
     for (int64_t &value : restored.metric_values)
         if (!read_le(data, payload_end, cursor, value)) { error = "effect_pod_metric_truncated"; return false; }
-    if (!read_count(data, payload_end, cursor, count, RUNTIME_EFFECT_POD_MAX_COMMAND_ARENA)) {
+    if (!read_le(data, payload_end, cursor, count) || count != restored.metric_values.size()) {
         error = "effect_pod_metric_revision_count_invalid"; return false;
     }
     restored.metric_revisions.resize(count);
     for (int64_t &value : restored.metric_revisions)
         if (!read_le(data, payload_end, cursor, value)) { error = "effect_pod_metric_revision_truncated"; return false; }
-    if (restored.metric_revisions.size() != restored.metric_values.size()) {
-        error = "effect_pod_metric_slab_shape_invalid"; return false;
-    }
-    if (!read_count(data, payload_end, cursor, count, _instance_capacity)) {
+    if (!read_count(data, payload_end, cursor, count, saved_limit)) {
         error = "effect_pod_instance_count_invalid"; return false;
+    }
+    if (uint64_t(count) * _catalog.metric_key_hashes.size() != restored.metric_values.size()) {
+        error = "effect_pod_metric_slab_shape_invalid"; return false;
     }
     restored.instances.resize(count);
     for (auto &instance : restored.instances) {

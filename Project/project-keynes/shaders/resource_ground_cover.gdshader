@@ -531,10 +531,9 @@ void fragment() {
 		if (pk_surface_wind_active()) {
 			vec4 shared = pk_surface_wind(wp);
 			shared_activity = pk_surface_wind_activity(shared);
-			float speed = length(shared.xy);
-			vec2 shared_dir = shared.xy / max(speed, 0.0001);
-			float phase = dot(wp, shared_dir) * 0.14
-				- surface_wind_time * (0.62 + shared.z * 0.78);
+			// Use a fixed macro wave axis and constant clock rate so wind rotation
+			// or gust changes never cause world-space phase snapping.
+			float phase = wp.x * 0.11 + wp.y * 0.08 - surface_wind_time * 0.95;
 			float phase_per_pixel = 0.14 * max(length(dx), length(dy)) * tile;
 			float wave_lod = 1.0 - smoothstep(0.85, 1.65, phase_per_pixel);
 			float crest = cos(phase + shared.z * 1.7) * 0.5 + 0.5;

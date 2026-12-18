@@ -221,7 +221,7 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     // D+1 payment therefore names the queued order, never a historical terminal.
     // Compare before core().restore swaps any state. Refusals carry no claim.
     const auto *orders = _runtime_host ? _runtime_host->restore_economy_orders() : nullptr;
-    if (orders) for (const auto &row : pending) {
+    if (orders) for (auto &row : pending) {
         if (row.receipt_pending != 1) continue;
         const bool purchase = row.authority == 4;
         const bool wage = row.authority == 2 && (row.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY ||
@@ -229,6 +229,21 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
         if (!purchase && !wage) continue;
         const auto it = orders->find(uint64_t(purchase ? row.sequence : row.request_id));
         const char *reason = purchase ? "pkmi_purchase_order_mismatch" : "pkmi_payroll_order_mismatch";
+        if (purchase && it == orders->end() && uint64_t(row.effective_day) < latest_due) {
+            const auto &results = _runtime_host->restore_purchase_results();
+            if (results.rejected.count(row.sequence)) {
+                row.receipt_pending = 3;
+                continue;
+            }
+            // 延迟领取仍走正常回执结算。禁止把已交付或已排队清理的成交再发一次。
+            const auto found = results.claimable.find(row.sequence);
+            if (found == results.claimable.end()) return military_fail(reason);
+            const auto &fill = found->second;
+            if (fill.day < row.effective_day || uint64_t(fill.day) > last_day ||
+                fill.payer != row.country_handle || fill.cell != row.cell || fill.good != row.good ||
+                fill.quantity > row.count || fill.paid > row.amount) return military_fail(reason);
+            continue;
+        }
         if (it == orders->end() || uint64_t(row.effective_day) != latest_due) return military_fail(reason);
         const auto &order = it->second;
         if (order.opcode != row.opcode || order.target_cell != row.cell || order.target_cohort != row.target_handle ||

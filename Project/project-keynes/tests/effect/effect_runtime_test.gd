@@ -24,6 +24,7 @@ func _init() -> void:
 	assert(domain_catalog != null, "domain effect catalog build failed")
 	var domain_compiled: Dictionary = domain_catalog.compile_native_catalog()
 	_assert_ok(domain_compiled, "domain effect catalog compile")
+	assert(domain_compiled.max_instances == 16384)
 	assert(int(domain_compiled.get("effect_keys", PackedStringArray()).size()) > 0,
 		"domain effect catalog contains no technology/family/person programs")
 	var ext = ClassDB.instantiate("DCWorldExt")
@@ -393,6 +394,15 @@ func _init() -> void:
 	assert(int(ext.get_effect_report().get("instances", 0)) == 3,
 		str(ext.get_effect_report()))
 	assert(generation_tx_id > tx_id)
+	var expanded = ClassDB.instantiate("DCWorldExt")
+	var upgraded_catalog := catalog.compile_native_catalog()
+	upgraded_catalog.max_instances = 16384
+	_assert_ok(expanded.configure_effects(upgraded_catalog), "expanded catalog")
+	_assert_ok(expanded.restore_effect_state(saved), "4096 to 16384 migration")
+	assert(expanded.get_effect_report().instances == 3)
+	upgraded_catalog.max_work_per_slice += 1
+	_assert_ok(expanded.configure_effects(upgraded_catalog), "different catalog")
+	assert(not expanded.restore_effect_state(saved).ok)
 
 	# Facade transport keeps missing adapters pollable, then performs the
 	# adapter preflight -> safe commit -> ACK sequence once both domains exist.

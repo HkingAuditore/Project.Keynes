@@ -74,6 +74,9 @@ uniform float art_animal_shadow = 0.35;
 // One sampler covers geology props, ground resources and their lens badges.
 uniform sampler2DArray art_material : filter_linear_mipmap, repeat_disable;
 uniform bool art_material_bound = false;
+// Packed 8x8 paper-icon atlas for resource lens badges (cell index + 1 in v_art.x).
+uniform sampler2D art_badge_icons : filter_linear_mipmap, repeat_disable;
+uniform bool art_badge_icons_bound = false;
 uniform float material_normal_strength = 0.90;
 uniform float material_shadow = 0.18;
 // Generated materials carry a soft height field in normal-layer B. Fade their
@@ -81,7 +84,7 @@ uniform float material_shadow = 0.18;
 // a painted-on cutoff. Lower/medium keep the smoothstep but skip edge noise.
 uniform float decal_edge_softness = 1.0;
 uniform float decal_edge_noise = 0.65;
-uniform float solid_edge_softness = 0.72;
+uniform float solid_edge_softness = 0.88;
 uniform int herd_size_min = 3;
 uniform int herd_size_max = 9;
 // Body length of one animal, in hexes; herds fade out below animal_min_pixels.
@@ -568,18 +571,41 @@ float rv_material_edge_noise(vec2 p, float seed, float amount) {
 #endif
 }
 
-// Keep the interior opaque, but let the outer 15-30% dissolve through a noisy
-// height+alpha band. This is what turns the authored silhouette into a contact edge
-// instead of a pasted-on cutout. Badges bypass this pass and stay legible.
+// Keep the interior opaque, but let the outer 15-35% dissolve through a noisy
+// height+alpha band all the way to zero. Softness widens the transition band
+// instead of leaving a (1 - softness) hard cutout shelf. Badges bypass this pass.
 float rv_material_contact_edge(vec4 albedo, vec4 surface, vec2 p, float seed,
 		bool ground, float softness) {
-	float n = rv_material_edge_noise(p, seed, decal_edge_noise * (ground ? 1.0 : 0.72));
-	float height_edge = smoothstep(ground ? 0.012 : 0.024, ground ? 0.34 : 0.30,
-		surface.b + n);
-	float alpha_edge = smoothstep(ground ? 0.018 : 0.025, ground ? 0.46 : 0.42,
-		albedo.a + n * 0.82);
-	float feathered = height_edge * alpha_edge;
-	return mix(1.0, feathered, softness);
+	float soft = clamp(softness, 0.0, 1.0);
+	if (soft <= 0.001) {
+		return 1.0;
+	}
+	float noise_scale = decal_edge_noise * (ground ? 1.0 : 0.85) * mix(0.35, 1.0, soft);
+	float n = rv_material_edge_noise(p, seed, noise_scale);
+	float h_lo = ground ? 0.015 : 0.035;
+	float h_hi = mix(h_lo + 0.06, ground ? 0.38 : 0.42, soft);
+	float a_lo = ground ? 0.020 : 0.040;
+	float a_hi = mix(a_lo + 0.08, ground ? 0.50 : 0.54, soft);
+	float height_edge = smoothstep(h_lo, h_hi, surface.b + n);
+	float alpha_edge = smoothstep(a_lo, a_hi, albedo.a + n * 0.85);
+	float radial = 1.0 - smoothstep(0.76, 0.98, length(p) + n * 0.35);
+	float feathered = height_edge * alpha_edge * radial;
+	return mix(1.0, feathered, smoothstep(0.0, 0.25, soft));
+}
+
+// Relative ground color-temperature shift (luma-neutral) derived from height + climate
+// so both decals and mineral outcrops harmonize with lowland grass, dry sand, or upland rock.
+vec3 rv_ground_tint_shift(vec2 map_uv, vec4 climate) {
+	if (!has_height_tex) {
+		return vec3(1.0);
+	}
+	vec4 gsample = visual_sample_height(map_uv);
+	float gh = (gsample.r * 256.0 + gsample.g) / 257.0;
+	float upland = smoothstep(sea_level + 0.02, 0.86, gh);
+	vec3 dry_ground = mix(vec3(0.68, 0.61, 0.44), vec3(0.76, 0.70, 0.58), upland);
+	float veg_green = clamp(climate.g * 0.75 + climate.a * 0.45, 0.0, 1.0) * (1.0 - upland * 0.65);
+	vec3 ground_col = mix(dry_ground, vec3(0.56, 0.64, 0.38), veg_green * 0.48);
+	return ground_col / max(dot(ground_col, vec3(0.299, 0.587, 0.114)), 0.02);
 }
 
 void fragment() {
@@ -614,8 +640,8 @@ void fragment() {
 			vec2 shared_dir = shared_wind.xy / max(shared_speed, 0.0001);
 			rv_plant_wind_dir = vec2(dot(shared_dir, v_axis), -dot(shared_dir, axis_y));
 			rv_plant_pressure = clamp(mix(shared_wind.z, shared_wind.w, 0.25), 0.0, 1.0);
-			rv_plant_phase = dot(v_world_position, shared_dir) * 0.14
-				- surface_wind_time * (0.62 + shared_wind.z * 0.78);
+			rv_plant_phase = v_world_position.x * 0.11 + v_world_position.y * 0.08
+				- surface_wind_time * 0.95 + shared_wind.z * 1.7;
 			rv_plant_wind_activity = shared_activity;
 			// 内部微颤与轮廓偏移共用同一阵风相位；静风活动度归零且无相位跳变。
 			motion = surface_wind_time * live;
@@ -706,8 +732,22 @@ void fragment() {
 		vec4 mat_surface = vec4(0.5, 0.5, 0.0, 1.0);
 		float material_edge = 1.0;
 		if (material_art) {
+			vec2 pf_fit = pf;
+			if (lens < 0.5 && decal_slope_fit > 0.001) {
+				vec2 sfit = terrain_normal.xy * (decal_slope_fit * 0.55);
+				float s2 = dot(sfit, sfit);
+				if (s2 > 1e-6) {
+					vec2 axis_y = vec2(-v_axis.y, v_axis.x);
+					vec2 along = sfit * inversesqrt(s2);
+					vec2 across = vec2(-along.y, along.x);
+					vec2 woff = v_axis * pf.x + axis_y * pf.y;
+					woff = along * (dot(woff, along) / clamp(terrain_normal.z, 0.45, 1.0))
+						+ across * dot(woff, across);
+					pf_fit = vec2(dot(woff, v_axis), dot(woff, axis_y));
+				}
+			}
 			mat2 material_xform = rv_material_instance_xform(seed);
-			vec2 material_p = material_xform * pf;
+			vec2 material_p = material_xform * pf_fit;
 			mat_albedo = rv_material_albedo(material_p);
 			mat_surface = rv_material_surface(material_p);
 			material_edge = mix(1.0,
@@ -722,7 +762,9 @@ void fragment() {
 			s.metallic = v_material.a;
 			s.rim = 0.10;
 			s.floor_col = mat_albedo.rgb * 0.36;
-			s.floor_a = mat_albedo.a * material_shadow * material_edge;
+			// Do not inflate alpha in the feathered contact skirt; grounding is handled
+			// by base contact AO and the underlying deposit scar decal.
+			s.floor_a = mat_albedo.a * material_shadow * material_edge * lens;
 		} else {
 #ifdef PK_WEB_RESOURCE_MIN
 			// web 精简变体：family == 3 也交给 rt_resource() → rt_badge_silhouette()。
@@ -769,31 +811,52 @@ void fragment() {
 			base = mix(base, vec3(0.54, 0.45, 0.26), dry * climate_response * 0.38);
 		}
 		float snow_mask = snow * (family == 1 ? 0.18 : (s.h < 0.08 ? 0.55 : 0.85)) * smoothstep(-0.1, 0.5, s.n.z);
-		base = mix(base, vec3(0.84, 0.88, 0.92), snow_mask);
+		if (material_art && lens < 0.5) {
+			// Snow banks up around the base/contact rim of rock outcrops instead of
+			// leaving an un-snowed dark ring against snowy ground.
+			snow_mask = max(snow_mask, snow * (1.0 - material_edge) * 0.88);
+		}
+		base = mix(base, vec3(0.84, 0.88, 0.92), clamp(snow_mask, 0.0, 1.0));
 
 		// Mute towards the terrain's palette: saturated catalogue colours stay on badges only.
 		float grey_albedo = dot(base, vec3(0.299, 0.587, 0.114));
 		base = mix(vec3(grey_albedo), base, palette_saturation);
 		base = mix(rv_compress_luma(base), base, lens);
+		if (material_art && decal_ground_tint > 0.001 && lens < 0.5) {
+			float rim_blend = (1.0 - material_edge) * (1.0 - lens);
+			vec3 ground_shift = rv_ground_tint_shift(surface_uv, v_climate);
+			float tint_w = clamp(decal_ground_tint * (0.40 + 0.90 * rim_blend), 0.0, 0.92);
+			base *= mix(vec3(1.0), ground_shift, tint_w);
+		}
 
 		vec2 screen_n = vec2(s.n.x, -s.n.y);
 		vec2 world_slope = v_axis * screen_n.x + vec2(-v_axis.y, v_axis.x) * screen_n.y;
 		vec3 normal = normalize(vec3(world_slope + terrain_normal.xy * s.n.z, max(s.n.z, 0.22)));
+		if (material_art && lens < 0.5) {
+			// Relax the steep silhouette rim normal back to terrain_normal across the
+			// feathered contact band so rim lighting meets the ground seamlessly.
+			normal = normalize(mix(terrain_normal, normal, mix(0.18, 1.0, material_edge)));
+		}
 		float diffuse = max(dot(normal, light_dir), 0.0);
 
 		vec3 view_dir = vec3(0.0, 0.0, 1.0);
 		vec3 half_dir = normalize(light_dir + view_dir);
 		float ndoth = max(dot(normal, half_dir), 0.0);
 		float shininess = mix(14.0, 44.0, s.metallic * 0.6 + s.spec * 0.4);
-		float spec_factor = pow(ndoth, shininess) * s.spec * (1.0 - snow_mask * 0.7) * 0.7;
+		float edge_spec_fade = material_art ? mix(smoothstep(0.15, 0.85, material_edge), 1.0, lens) : 1.0;
+		float spec_factor = pow(ndoth, shininess) * s.spec * (1.0 - snow_mask * 0.7) * 0.7 * edge_spec_fade;
 		vec3 spec_color = mix(vec3(1.0), base * 1.35, s.metallic) * s.spec_tint;
 
-		float rim_factor = pow(1.0 - max(dot(normal, view_dir), 0.0), 2.0) * s.rim;
+		float rim_factor = pow(1.0 - max(dot(normal, view_dir), 0.0), 2.0) * s.rim * edge_spec_fade;
 		vec3 unlit = base;
 		vec3 diff_light = rv_ambient_from(normal, ambient_color, direct_color,
 			light_dir, day_state, sky_state) + bounce_light + direct_light * (diffuse * 0.78 + rim_factor * 0.10);
 		base = (base * diff_light + direct_light * spec_color * spec_factor * 0.35) * s.ao;
 		base *= 0.92 + 0.22 * clamp(s.h * 2.0, 0.0, 1.0);
+		if (material_art && lens < 0.5) {
+			// Gentle contact occlusion where the rock base meets soil; eased under snow.
+			base *= 1.0 - (1.0 - material_edge) * contact_shadow * 0.30 * (1.0 - snow * 0.65);
+		}
 
 		float edge_line = 0.0;
 		float alpha = mat_albedo.a * material_edge;
@@ -902,14 +965,8 @@ void fragment() {
 		// alpha 叠 60% —— 大脑读作"上面多了一层"。这里用已绑定的 height 推
 		// hypsometric 地表色（低地沃土 → 高地灰褐），只取**相对色偏**（除以自身明度）
 		// 调制贴花色温，不动明度，所以不会把深色材料洗灰。零新增采样。
-		vec3 ground_shift = vec3(1.0);
-		if (has_height_tex && decal_ground_tint > 0.001) {
-			vec4 gsample = visual_sample_height(surface_uv);
-			float gh = (gsample.r * 256.0 + gsample.g) / 257.0;
-			float upland = smoothstep(sea_level + 0.02, 0.86, gh);
-			vec3 ground_col = mix(vec3(0.66, 0.64, 0.40), vec3(0.76, 0.70, 0.58), upland);
-			ground_shift = ground_col / max(dot(ground_col, vec3(0.299, 0.587, 0.114)), 0.02);
-		}
+		vec3 ground_shift = (has_height_tex && decal_ground_tint > 0.001)
+			? rv_ground_tint_shift(surface_uv, v_climate) : vec3(1.0);
 		col *= mix(vec3(1.0), ground_shift, decal_ground_tint);
 		float material_edge = 1.0;
 		// Procedural decals already carry their alpha mask; generated ground art
@@ -1038,15 +1095,28 @@ void fragment() {
 #ifndef PK_PROBE_NO_BADGE
 	if (lens > 0.001) {
 		// Shape-coded recognition badge: circle = animal, rounded square = plant,
-		// hexagon = mineral. The ring colour repeats the category; the picture inside is
-		// the same subject drawn on the map, so the badge teaches the map and vice versa.
+		// hexagon = mineral. Uses the formal paper resource icon on a warm parchment
+		// backing when bound, falling back to the procedural subject otherwise.
 		float bd = rt_badge_sdf(p, family);
 		float inside = 1.0 - smoothstep(-px_px, px_px, bd);
 		float ring = 1.0 - smoothstep(0.0, px_px * 1.5, abs(bd + 0.075) - 0.075);
 		float rim = 1.0 - smoothstep(0.0, px_px * 1.2, abs(bd - 0.03) - 0.03);
 		float halo = (1.0 - smoothstep(0.0, 0.12, bd)) * step(0.0, bd);
-		vec3 backing = mix(vec3(0.43, 0.47, 0.48), vec3(0.28, 0.32, 0.34), smoothstep(0.1, 0.8, length(p)));
-		vec3 badge_rgb = mix(backing, subj_rgb, clamp(subj_alpha, 0.0, 1.0));
+		vec3 badge_rgb;
+		if (art_badge_icons_bound && v_art.x > 0.5) {
+			vec3 backing = mix(vec3(0.95, 0.91, 0.82), vec3(0.84, 0.78, 0.66), smoothstep(0.08, 0.85, length(p)));
+			float cell = floor(v_art.x - 0.5);
+			vec2 cell_xy = vec2(mod(cell, 8.0), floor(cell / 8.0));
+			vec2 icon_uv = vec2(p.x / 1.56 + 0.5, p.y / 1.56 + 0.5);
+			float in_icon = step(0.0, icon_uv.x) * step(icon_uv.x, 1.0)
+				* step(0.0, icon_uv.y) * step(icon_uv.y, 1.0);
+			vec2 atlas_uv = (cell_xy + clamp(icon_uv, vec2(0.02), vec2(0.98))) / 8.0;
+			vec4 icon = texture(art_badge_icons, atlas_uv);
+			badge_rgb = mix(backing, icon.rgb, clamp(icon.a * in_icon, 0.0, 1.0));
+		} else {
+			vec3 backing = mix(vec3(0.43, 0.47, 0.48), vec3(0.28, 0.32, 0.34), smoothstep(0.1, 0.8, length(p)));
+			badge_rgb = mix(backing, subj_rgb, clamp(subj_alpha, 0.0, 1.0));
+		}
 		badge_rgb = mix(badge_rgb, rt_badge_ring(family), ring);
 		vec3 out_rgb = vec3(0.02, 0.03, 0.03);
 		float out_a = halo * 0.38;

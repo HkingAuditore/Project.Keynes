@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/components/era_ascension_ceremony.gd" id="1_script"]
 [ext_resource type="Shader" path="res://shaders/ui/era_ceremony_backdrop.gdshader" id="2_backdrop"]
 [ext_resource type="Shader" path="res://shaders/ui/era_emblem_dissolve.gdshader" id="3_dissolve"]
-[ext_resource type="Shader" path="res://shaders/ui/era_brush_reveal.gdshader" id="4_brush"]
+[ext_resource type="Shader" path="res://shaders/ui/ui_reveal.gdshader" id="4_brush"]
 
 [sub_resource type="ShaderMaterial" id="BackdropMaterial"]
 resource_local_to_scene = true

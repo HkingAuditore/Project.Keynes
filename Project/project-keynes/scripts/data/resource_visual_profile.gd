@@ -48,7 +48,7 @@ extends Resource
 @export_storage var area_edge_noise := 0.35
 # 生成材质的高度层边缘融合。solid 用于盐矿/矿石露头，decal 用于土壤、
 # 水下渗漏等贴地资源；0 保持原贴图剪影，1 完全按高度场羽化。
-@export_storage var solid_edge_softness := 0.72
+@export_storage var solid_edge_softness := 0.88
 @export_storage var decal_edge_softness := 1.0
 @export_storage var decal_edge_noise := 0.65
 @export_storage var luma_range := Vector2(0.24, 0.64)

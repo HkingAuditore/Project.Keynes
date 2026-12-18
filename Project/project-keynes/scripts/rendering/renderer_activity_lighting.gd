@@ -84,3 +84,7 @@ static func _sync_detail_and_activity_materials(host) -> void:
 	if forest_canopy != null and is_instance_valid(forest_canopy):
 		forest_canopy.set_daylight_parameters(_instance_daylight_parameters(host))
 		forest_canopy.sync_shared_textures_from_terrain_material(host._shader_mat)
+	var grass_tuft = host.get_grass_tuft_layer() if host.has_method("get_grass_tuft_layer") else null
+	if grass_tuft != null and is_instance_valid(grass_tuft):
+		grass_tuft.set_daylight_parameters(_instance_daylight_parameters(host))
+		grass_tuft.sync_shared_textures_from_terrain_material(host._shader_mat)

@@ -2,6 +2,13 @@ extends RefCounted
 
 const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
 const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+const BADGE_ATLAS_GRID := 8
+const BADGE_CELL_PX := 64
+const BADGE_ICON_PX := 54
+
+static var _badge_atlas_key := ""
+static var _badge_atlas_tex: ImageTexture
+static var _badge_atlas_cells: Dictionary = {}
 
 ## Rendering bindings and profile uniforms; state stays owned by ResourceVisualLayer.
 
@@ -196,6 +203,7 @@ static func _build_style_texture(host) -> void:
 	# Batch 2 emits only props and badges. Both use the common atlas path before
 	# rt_resource(). Keep the procedural shader if any style needs its fallback.
 	var art := ResourceArtLibrary.shared()
+	_ensure_badge_icon_atlas(host._styles)
 	host._atlas_covers_geology = host.web_min_active() and art.material != null
 	for i in host._styles.size():
 		var e = host._styles[i]
@@ -213,14 +221,103 @@ static func _build_style_texture(host) -> void:
 		image.set_pixel(1, i, color_val)
 		# X=0.75采样（像素3）：元数据(form, family, sub_style, metallic)
 		image.set_pixel(3, i, Color(float(e.form), float(e.family), float(e.get("sub_style", i % 4)), float(e.get("metallic", 0.0))))
-		# X=0.625采样（像素2）：动物/鱼位图（-, 图集层+1, 图集精灵数, -）；0 = 无位图。
+		# X=0.625采样（像素2）：(徽章图标格+1, 动物/鱼图集层+1, 动物图集精灵数, -)；0 = 无位图。
 		# 植物位图由 ResourceGroundCover 自己的 LUT 映射。
 		var fauna_layer = art.fauna_layer(e.id)
-		image.set_pixel(2, i, Color(0.0, float(fauna_layer + 1),
+		var badge_cell := int(_badge_atlas_cells.get(String(e.id), -1))
+		image.set_pixel(2, i, Color(float(badge_cell + 1), float(fauna_layer + 1),
 			float(art.fauna_count) if fauna_layer >= 0 else 0.0, 0.0))
 	host._sync_terrain_textures()
 	host._set_param("style_lut", ImageTexture.create_from_image(image))
 	host._bind_art()
+
+static func _resolve_badge_icon_texture(id: String) -> Texture2D:
+	if id.is_empty():
+		return null
+	if id.begins_with("bio."):
+		var bio_tex := IconCatalog.texture_for_key(StringName(id))
+		if bio_tex != null:
+			return bio_tex
+	var candidates: Array[StringName] = [StringName("resource.%s" % id)]
+	if id.ends_with("_ore"):
+		candidates.append(StringName("resource.%s" % id.trim_suffix("_ore")))
+	candidates.append(IconCatalog.resource_semantic(id))
+	candidates.append(StringName("good.%s" % id))
+	for key in candidates:
+		if IconCatalog.PAPER_FILES.has(key):
+			var tex := IconCatalog.texture_for_key(key)
+			if tex != null:
+				return tex
+	return IconCatalog.texture_for_key(IconCatalog.resource_semantic(id))
+
+static func _extract_icon_image(tex: Texture2D, sheet_cache: Dictionary) -> Image:
+	if tex == null:
+		return null
+	if tex is AtlasTexture:
+		var at := tex as AtlasTexture
+		if at.atlas == null:
+			return null
+		var sheet: Image = sheet_cache.get(at.atlas)
+		if sheet == null:
+			sheet = at.atlas.get_image()
+			if sheet == null or sheet.is_empty():
+				return null
+			if sheet.is_compressed():
+				sheet.decompress()
+			if sheet.get_format() != Image.FORMAT_RGBA8:
+				sheet.convert(Image.FORMAT_RGBA8)
+			sheet_cache[at.atlas] = sheet
+		var region := Rect2i(at.region).intersection(Rect2i(Vector2i.ZERO, sheet.get_size()))
+		if region.size.x <= 0 or region.size.y <= 0:
+			return null
+		return sheet.get_region(region)
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return null
+	if img.is_compressed():
+		img.decompress()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	return img
+
+static func _ensure_badge_icon_atlas(styles: Array[Dictionary]) -> void:
+	var ids := PackedStringArray()
+	for e in styles:
+		ids.append(String(e.id))
+	var key := ",".join(ids)
+	if _badge_atlas_tex != null and _badge_atlas_key == key:
+		return
+	_badge_atlas_key = key
+	_badge_atlas_cells.clear()
+	var atlas_px := BADGE_ATLAS_GRID * BADGE_CELL_PX
+	var atlas := Image.create(atlas_px, atlas_px, false, Image.FORMAT_RGBA8)
+	atlas.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var sheet_cache: Dictionary = {}
+	var max_cells := BADGE_ATLAS_GRID * BADGE_ATLAS_GRID
+	var built := 0
+	for i in mini(styles.size(), max_cells):
+		var id := String(styles[i].id)
+		var tex := _resolve_badge_icon_texture(id)
+		var icon := _extract_icon_image(tex, sheet_cache)
+		if icon == null:
+			continue
+		var src_size := icon.get_size()
+		var scale := float(BADGE_ICON_PX) / float(maxi(src_size.x, src_size.y))
+		var dst_w := maxi(1, roundi(float(src_size.x) * scale))
+		var dst_h := maxi(1, roundi(float(src_size.y) * scale))
+		if dst_w != src_size.x or dst_h != src_size.y:
+			icon.resize(dst_w, dst_h, Image.INTERPOLATE_LANCZOS)
+		var cell_x := (i % BADGE_ATLAS_GRID) * BADGE_CELL_PX
+		var cell_y := (i / BADGE_ATLAS_GRID) * BADGE_CELL_PX
+		var dst_pos := Vector2i(cell_x + (BADGE_CELL_PX - dst_w) / 2, cell_y + (BADGE_CELL_PX - dst_h) / 2)
+		atlas.blit_rect(icon, Rect2i(Vector2i.ZERO, Vector2i(dst_w, dst_h)), dst_pos)
+		_badge_atlas_cells[id] = i
+		built += 1
+	if built > 0:
+		atlas.generate_mipmaps()
+		_badge_atlas_tex = ImageTexture.create_from_image(atlas)
+	else:
+		_badge_atlas_tex = null
 
 static func _bind_art(host) -> void:
 	var art = ResourceArtLibrary.shared()
@@ -230,6 +327,9 @@ static func _bind_art(host) -> void:
 	host._set_param("art_material_bound", art.material != null)
 	if art.material != null:
 		host._set_param("art_material", art.material)
+	host._set_param("art_badge_icons_bound", _badge_atlas_tex != null)
+	if _badge_atlas_tex != null:
+		host._set_param("art_badge_icons", _badge_atlas_tex)
 
 # 外部帧参数可能包含同名键。保持原先纹理、记忆与光照的覆盖顺序。
 const RESOURCE_OVERRIDES := ["dyn_lut", "enum_lut", "has_dynamic_lut", "eco_lut", "has_ecology_lut"]

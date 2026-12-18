@@ -175,6 +175,33 @@ func run() -> void:
 		previous_rotor = rotor_new
 	check(continuity_ok, "rotor phasor remains continuous and unit-length across turns")
 
+	# 180-degree wind reversal must rotate along an arc with bounded angular rate
+	# rather than linearly passing through (0, 0) and flipping direction in one step.
+	var reverse_field := _make_field()
+	reverse_field.call(&"update_surface_wind", _inputs(east))
+	reverse_field.call(&"step_surface_wind", 0.0, 0.0)
+	var west := _wind_bytes(Vector2.LEFT, 12.0)
+	reverse_field.call(&"update_surface_wind", _inputs(west, PackedByteArray(),
+		PackedFloat32Array(), PackedByteArray(), PackedFloat32Array(), false))
+	var prev_dir := Vector2.RIGHT
+	var min_speed := 1.0
+	var max_step_angle := 0.0
+	for rev_step in 60:
+		var rev_frame: PackedByteArray = reverse_field.call(
+			&"step_surface_wind", 0.066, 0.066 * float(rev_step + 1))
+		var vx := (float(_byte(rev_frame, 1, center, 0)) - 128.0) / 127.0
+		var vy := (float(_byte(rev_frame, 1, center, 1)) - 128.0) / 127.0
+		var v := Vector2(vx, vy)
+		min_speed = minf(min_speed, v.length())
+		if v.length() > 0.01:
+			var cur_dir := v.normalized()
+			max_step_angle = maxf(max_step_angle, absf(prev_dir.angle_to(cur_dir)))
+			prev_dir = cur_dir
+	check(min_speed > 0.5,
+		"180-degree wind reversal keeps speed non-zero without crossing origin (min=%.3f)" % min_speed)
+	check(max_step_angle < 0.08,
+		"180-degree wind reversal obeys bounded turn rate per step (max=%.4f rad)" % max_step_angle)
+
 	var weather := PackedByteArray()
 	weather.resize(STRIDE)
 	weather.fill(180)

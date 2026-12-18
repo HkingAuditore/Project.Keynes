@@ -14,6 +14,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace pk {
@@ -407,7 +408,21 @@ public:
                        std::string &error);
     bool poll_receipt(RuntimeEconomyPodReceipt &out) noexcept;
     const RuntimeEconomyPodReceipt *terminal_receipt(uint64_t request) const;
-    // Restore only: expose the validated D+1 queue, never the terminal history.
+    // Restore only. Expose failed purchase identities separately from payable orders.
+    struct PurchaseFill {
+        int64_t day = 0;
+        uint64_t payer = 0;
+        int32_t cell = -1;
+        int32_t good = -1;
+        int64_t quantity = 0;
+        int64_t paid = 0;
+    };
+    struct PurchaseResults {
+        std::unordered_map<uint64_t, PurchaseFill> claimable;
+        std::unordered_set<uint64_t> rejected;
+    };
+    bool restore_purchase_results(const RuntimeEconomyEcp2State &economy,
+        PurchaseResults &results, std::string &error) const;
     const std::vector<RuntimeEconomyPodCommand> &pending_restore_commands() const noexcept {
         return _commands;
     }

@@ -1,7 +1,7 @@
 extends RefCounted
 class_name UIAnimation
 
-const TechnologyRevealShader := preload("res://shaders/ui/technology_page_reveal.gdshader")
+const UIShaders := preload("res://scripts/ui/ui_shader_variants.gd")
 ## 触摸档判定（与 mobile_ui_scaling.gd 配对；那个脚本刻意不写 class_name，统一 preload）。
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 
@@ -22,7 +22,7 @@ static func reveal_technology_page(control: Control, page_top: float = 0.0,
 		if control.material != null:
 			return
 		shader_material = ShaderMaterial.new()
-		shader_material.shader = TechnologyRevealShader
+		shader_material.shader = UIShaders.get_shader(UIShaders.Effect.PAGE)
 		control.set_meta("_technology_reveal_material", shader_material)
 	if reduced_motion():
 		control.material = null

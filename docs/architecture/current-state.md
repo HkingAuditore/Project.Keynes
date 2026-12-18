@@ -148,6 +148,10 @@ Ideology 的 invalid/shape invalid 与任意 opinion 前缀已不再软完成。
 
 ## 存档
 
+军事采购以稳定序号核对 EQC1。执行拒绝在当日按零成交结清。旧档中已到期且仍等待的采购，只有同序号的采购执行拒绝终态可转为拒绝回执。已成交但尚未领取的采购须同时具备 EQC1 未领取标记、匹配的 PKEC 成交记录且未排队 ACK，恢复后由原回执流程结算。在途订单仍逐字段核对，缺失或冲突时拒绝加载。
+
+正式 Effect 目录按需分配至 16,384 个实例。EFP1 与 PKEF 可读取仅容量为 4,096 的同内容目录，旧档数量按原上限校验。EFP1 指标列按实例数乘目录宽度校验。耗尽可回收槽和实例预算后，执行器以 `effect_pod_instance_capacity_exhausted` 进入 FAULTED，保存入口返回 `worker_faulted`，避免同日无限重试。
+
 完整存档 PKSV 由 `game_save_coordinator.gd` 统一等待安全边界后保存；脚本侧 provider 登记在 `world_state_modules.gd`，C++ 段契约在 `tools/ci/cpp_save_section_contracts.json`。开发期不兼容旧档：旧版本明确拒绝，不静默填默认值。
 
 后台与原生 inline 共用 `native_simulation_host_executor_boundary.cpp` 的保存服务：冻结已接收的命令，丢弃可重新生成的未来环境帧，构建 PKSR，并明确发布成功或失败。保存、停止和时钟控制通过 `runtime_control_wakeup.h` 在后台等待所用的锁内发布条件，防止检查条件与进入等待之间漏收通知。后台在日循环的空闲边界保存；inline 在 request/poll 时尝试取得同一把日边界锁，并安装相同的执行上下文。inline 的未完成日标记跨调用保留，整日提交后才清除，因此不能在两次续算调用之间捕获半完成状态。

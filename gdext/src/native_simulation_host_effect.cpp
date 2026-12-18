@@ -490,10 +490,11 @@ bool NativeSimulationHost::drain_effect_transport_queues(std::string &error) {
     }
 
     auto restore_remaining =
-        [this](std::deque<EffectPodInstanceQueueItem> &left,
+        [this, &acks](std::deque<EffectPodInstanceQueueItem> &left,
                std::deque<EffectPodMetricQueueItem> &metrics_left,
                std::deque<EffectPodRemoveQueueItem> &removes_left) {
             std::lock_guard<std::mutex> lock(_effect_transport_mutex);
+            _effect_acks.insert(_effect_acks.begin(), acks.begin(), acks.end());
             while (!left.empty()) {
                 _effect_instance_queue.push_front(left.back());
                 left.pop_back();
@@ -569,7 +570,7 @@ bool NativeSimulationHost::drain_effect_transport_queues(std::string &error) {
             // 不会变合法。以前这里一律回插 + 返回 false：Effect 阶段每天在同一行
             // 失败，host 日再也提交不了，十二域 grant 一个都不授，新开局就冻在
             // 第 2 天。丢弃 + 记账 + 留字段快照，让游戏继续跑到能修产生端。
-            // capacity / not_configured 仍然是暂态，保留回插。
+            // 未配置时保留回插。实例硬上限需要结束本次日推进。
             if (error == "effect_pod_instance_invalid") {
                 _effect_instance_rejected_count.fetch_add(
                     1, std::memory_order_release);
@@ -598,6 +599,9 @@ bool NativeSimulationHost::drain_effect_transport_queues(std::string &error) {
             retry.input = input;
             instances.push_front(retry);
             restore_remaining(instances, metrics, removes);
+            // 队首阻塞后无法进入计划和回收阶段，原地重试永远无法释放槽位。
+            if (error == "effect_pod_instance_capacity_exhausted")
+                set_fault(error.c_str());
             return false;
         }
     }

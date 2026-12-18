@@ -8,13 +8,13 @@ class_name MilitaryAreaLayer
 ## 内缩梯形（外侧两点落在 hex 角上、内侧两点按 d·tan30° 收短），相邻两条
 ## ribbon 在角点处顶点重合，围成的环没有缝也没有交叉。
 ##
-## 差别只在材质：country_border 是实线国色，这里是铅笔虚线（military_area_dash）。
+## 差别只在材质：country_border 是实线国色，这里是铅笔虚线。
 ## ribbon 宽度按 hex_size 烘死，实际线宽由 shader uniform 裁，缩放只推 uniform。
 ##
 ## 区域来源：get_military_render_snapshot 的 selected_army 对应的 area_cells
 ## （设计稿 §6.3 的区域任务，上限 256 格）。区域变化才重建 mesh。
 
-const SHADER_PATH: String = "res://shaders/military_area_dash.gdshader"
+const Overlays := preload("res://scripts/rendering/military_overlay_variants.gd")
 const Z_INDEX := 6
 const RIBBON_WIDTH_RATIO := 0.62
 const MITER_INSET_RATIO := 0.57735027
@@ -65,13 +65,8 @@ func _ensure_nodes() -> void:
 	_mesh_inst.name = "AreaRibbon"
 	_mesh_inst.texture = CountryBorderLayer.get_white_texture()
 	add_child(_mesh_inst)
-	var shader := load(SHADER_PATH) as Shader
-	if shader == null:
-		push_warning("MilitaryAreaLayer: missing shader %s" % SHADER_PATH)
-		return
 	_material = ShaderMaterial.new()
-	_material.shader = shader
-	_material.set_shader_parameter("ribbon_world_width", _ribbon_width)
+	_material.shader = Overlays.get_shader(Overlays.Layer.AREA)
 	_material.set_shader_parameter("area_world_width", 3.0)
 	_mesh_inst.material = _material
 	_has_shader = true
@@ -90,7 +85,6 @@ func configure(map, hex_size: float, wrap_period_x: float) -> void:
 	_area_stamp_id = 0
 	_degenerate_edges = 0
 	if _material != null:
-		_material.set_shader_parameter("ribbon_world_width", _ribbon_width)
 		_material.set_shader_parameter("wrap_period_x", _wrap)
 	_dirty = true
 

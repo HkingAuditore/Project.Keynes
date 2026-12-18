@@ -450,3 +450,5 @@ static func push_world_lighting_material_inputs(host) -> void:
 				host._runtime_state.military_visual_layer._set_formation_parameter("world_lighting_tex", tex)
 			host._runtime_state.military_visual_layer._set_formation_parameter("world_lighting_tex_bound", bound)
 			host._runtime_state.military_visual_layer._set_formation_parameter("world_lighting_radiance_scale", radiance_scale)
+	if is_instance_valid(host._grass_tuft_layer):
+		host._grass_tuft_layer.sync_shared_textures_from_terrain_material(host._shader_mat)

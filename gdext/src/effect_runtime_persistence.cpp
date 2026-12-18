@@ -132,34 +132,37 @@ bool EffectRuntime::pod_snapshot_persistence_self_test(std::string &error) const
         return fail("effect_pod_colonization_builtin_id_not_disjoint");
     }
     RuntimeEffectPodTransaction tx_next = tx;
-    tx_next.transaction_id = 6;
+    tx_next.transaction_id = 7;
     tx_next.effective_day = 13;
     tx_next.fire_sequence = 4;
     snapshot.transactions.push_back(tx_next);
-    snapshot.generation = 3;
+    snapshot.generation = 4;
     snapshot.committed_day = 13;
     if (!candidate.apply_pod_snapshot(snapshot, error) ||
         !candidate.has_pending_family_colonization_transactions()) {
         return fail("effect_pod_snapshot_dropped_colonization_builtin");
     }
-    // Also verify old-save collision recovery: a builtin with a colliding small
-    // ID (7) must be remapped instead of dropped when the worker snapshot
-    // arrives carrying transaction_id == 7.
+    // A conflicting snapshot must be rejected atomically. The next valid
+    // snapshot must preserve the original builtin and its ACK binding.
     const int32_t colo_index = candidate.transaction_index_for_id(colo_tx_id);
     if (colo_index < 0) return fail("effect_pod_colonization_lookup_failed");
-    candidate._transaction_ids.erase(colo_tx_id);
-    candidate._transactions[static_cast<size_t>(colo_index)].id = 7;
-    candidate._transaction_ids[7] = colo_index;
     candidate._native_country_request_ids.push_back(101);
-    candidate._native_country_ack_bindings.push_back({7, 0, 1, 1u << 7});
-    candidate._native_country_bound_transaction_ids.insert(7);
+    candidate._native_country_ack_bindings.push_back({colo_tx_id, 0, 1, 1u << 7});
+    candidate._native_country_bound_transaction_ids.insert(colo_tx_id);
     RuntimeEffectPodTransaction tx_collide = tx;
-    tx_collide.transaction_id = 7;
+    tx_collide.transaction_id = colo_tx_id;
     tx_collide.effective_day = 14;
     tx_collide.fire_sequence = 5;
     snapshot.transactions.push_back(tx_collide);
-    snapshot.generation = 4;
+    snapshot.generation = 5;
     snapshot.committed_day = 14;
+    const auto before_collision = candidate.capture();
+    if (candidate.apply_pod_snapshot(snapshot, error) ||
+        error != "effect_pod_snapshot_builtin_transaction_id_collision" ||
+        candidate.capture() != before_collision)
+        return fail("effect_pod_snapshot_collision_not_atomic");
+    error.clear();
+    snapshot.transactions.back().transaction_id = 8;
     if (!candidate.apply_pod_snapshot(snapshot, error) ||
         !candidate.has_pending_family_colonization_transactions()) {
         return fail("effect_pod_snapshot_dropped_colliding_colonization");
@@ -167,12 +170,12 @@ bool EffectRuntime::pod_snapshot_persistence_self_test(std::string &error) const
     int64_t resolved_id = 0;
     const int32_t resolved_status =
         candidate.family_colonization_transaction_status_pod(
-            7, 77, 2u, 999ULL, &resolved_id);
-    if (resolved_status == 0 || resolved_id < BUILTIN_TRANSACTION_ID_BASE ||
+            colo_tx_id, 77, 2u, 999ULL, &resolved_id);
+    if (resolved_status == 0 || resolved_id != colo_tx_id ||
         candidate._native_country_ack_bindings.size() != 1 ||
         candidate._native_country_ack_bindings[0].transaction_id != resolved_id ||
         candidate._native_country_bound_transaction_ids.count(resolved_id) != 1) {
-        return fail("effect_pod_snapshot_colonization_remap_invalid");
+        return fail("effect_pod_snapshot_colonization_binding_invalid");
     }
     return true;
 }

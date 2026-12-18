@@ -97,6 +97,7 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 // [water-kelp-blend-soften 2026-12-11b] PK_CELL_FIELD 水体软权重改用水格归一 w_raw + 对称宽 smoothstep + 有机羽化，并分层柔化海藻林色相/海床/浊度过渡、移除 kelp 硬边浅滩叠色；touch 触发重编。
 // [water-flow-smooth 2026-12-16] 预平滑低分六向连续洋流 Flowmap（mip 0 零点居中解码）+ 无分支向量平流 + 居中双相位 Hermite 窗 + 折射与离散浪脊解耦；touch 触发重编。
 // [river-ripple-estuary-soften 2026-12-17] 河流波纹改双尺度二维噪声打散与错相双频干涉 + 入海口陆侧/水侧/羽化/羽流四段协同柔化；touch 触发重编。
+// [cover-blend-continuous 2026-12-18] 陆地覆盖层（FLOODING/PERMAFROST/GLACIER）改按 PK_CELL_FIELD 三格陆地同域权重连续过渡；touch 触发重编。
 //   （R 格界距离 / G 沟谷 crease / BA 8 邻域水·湖占比）、layer5 = edge_neighbor RG
 //   （次生 cell id 16-bit；B = water_depth R，A 预留）。数据本来就在 native tile bundle 里
 //   ⇒ 扩层零新增烘焙；陆地与两个水面程序共用同一 sampler ⇒ 恢复次生生态过渡 / crease /

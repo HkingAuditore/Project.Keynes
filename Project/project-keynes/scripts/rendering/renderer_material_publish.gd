@@ -26,6 +26,8 @@ static func _rebuild(host) -> void:
 			host._forest_canopy_layer.clear_world()
 		if host._grass_compute_layer != null and is_instance_valid(host._grass_compute_layer):
 			host._grass_compute_layer.clear_world()
+		if host._grass_tuft_layer != null and is_instance_valid(host._grass_tuft_layer):
+			host._grass_tuft_layer.clear_world()
 		host._mark_detail_budget_total_dirty()
 		return
 
@@ -48,6 +50,11 @@ static func _rebuild(host) -> void:
 		host._sync_detail_and_activity_materials()
 		if host._camera_view_initialized:
 			host._forest_canopy_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
+	if host._grass_tuft_layer != null and is_instance_valid(host._grass_tuft_layer):
+		host._grass_tuft_layer.configure_world(host._map, host._world, host.hex_size, host._wrap_period_x())
+		host._grass_tuft_layer.sync_shared_textures_from_terrain_material(host._shader_mat)
+		if host._camera_view_initialized:
+			host._grass_tuft_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 	if host.detail_scatter_family_renderer_enabled and host._camera_view_initialized:
 		host._queue_missing_prefetch_detail_chunks()
 		host._reactivate_deferred_detail_chunks()
@@ -83,6 +90,8 @@ static func _push_cell_lut_dims(host, sm: ShaderMaterial, dims: Vector2i) -> voi
 	# 否则它按旧网格换算 texel uv，整片海会按某个错误 cell 的 biome 上色。
 	if host._water_mat != null and sm == host._shader_mat:
 		host._water_mat.set_shader_parameter("lut_dims", Vector2(dims.x, dims.y))
+	if host._grass_tuft_layer != null and is_instance_valid(host._grass_tuft_layer) and sm == host._shader_mat:
+		host._grass_tuft_layer.sync_cell_lut_dims(dims)
 
 
 # world.lut_dims 由 bake / daily LUT 刷新写入，与 enum/dyn/eco/bounce LUT 纹理的
@@ -184,6 +193,9 @@ static func _apply_cell_lut_rebind(host, lut_name: String, world_tex: Texture2D)
 	var forest_canopy = host.get_forest_canopy_layer() if host.has_method("get_forest_canopy_layer") else null
 	if forest_canopy != null and is_instance_valid(forest_canopy):
 		forest_canopy.sync_shared_textures_from_terrain_material(host._shader_mat)
+	var grass_tuft = host.get_grass_tuft_layer() if host.has_method("get_grass_tuft_layer") else null
+	if grass_tuft != null and is_instance_valid(grass_tuft):
+		grass_tuft.sync_shared_textures_from_terrain_material(host._shader_mat)
 	# [web-water-pass] 水面 pass 采的是同一张 enum/dyn LUT（同一对象漂移），
 	# bounce_lut 它不用。漏了这条，日刷之后水面会停在旧快照上。
 	if host._water_mat != null and lut_name != "bounce_lut":

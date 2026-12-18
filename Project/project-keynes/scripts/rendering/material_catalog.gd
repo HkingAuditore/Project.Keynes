@@ -138,6 +138,14 @@ const ENTRIES: Array[Dictionary] = [
 		"description": "普通植被的接地 AO、树下软影和枝叶接触 AO。",
 	},
 	{
+		"id": &"grass_tuft",
+		"label": "插片簇草（密度、AO与体积光）",
+		"category": "Foliage & Resources",
+		"material_path": "res://materials/grass_tuft_material.tres",
+		"shader_path": "res://shaders/grass_tuft_instanced.gdshader",
+		"description": "360° 插片簇草的密度、斑块、地表色彩贴合、根部 AO、落地接触影、3D 体积光与风动。",
+	},
+	{
 		"id": &"resource_impostor",
 		"label": "资源节点与动物",
 		"category": "Foliage & Resources",
@@ -418,6 +426,13 @@ const RUNTIME_ONLY_BY_MATERIAL: Dictionary = {
 	&"map_post_composite": [&"wide"],
 	&"forest_canopy_shadow": [
 		&"canopy_height_world", &"max_shadow_length_world", &"page_world_span", &"halo_uv_margin",
+	],
+	&"grass_tuft": [
+		&"world_rect", &"cam_view_rect", &"node_origin_world", &"snapped_cell_origin", &"grid_step_world",
+		&"wrap_period_cells", &"clipmap_odd_fade", &"zoom_fade", &"mesh_mode", &"wind_dual_wave",
+		&"wind_domain", &"wind_state", &"light_cfg", &"cloud_cfg",
+		&"atlas_color_mode", &"cool_meadow_tint", &"mid_meadow_tint", &"warm_meadow_tint",
+		&"patch_macro_freq", &"patch_toon_sharpness", &"sub_leaf_variation",
 	],
 	&"trade_vehicle": [
 		&"visual_seconds", &"wall_seconds", &"camera_x", &"wrap_period", &"map_width",

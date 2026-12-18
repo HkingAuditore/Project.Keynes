@@ -34,6 +34,7 @@ struct LandModInputs {
 	float dyn_vitality;
 	vec4 pixel_noise;
 	vec2 wp;
+	float volcano_w;
 };
 
 // ─── LAND 1.0：Slope-aware Texture Mapping（陡坡岩石暴露 / 层理 / 法线与粗糙度增强）─
@@ -139,6 +140,7 @@ SurfaceParams compute_land_base_surface(
 		int biome,
 		int geo_biome,
 		int landform,
+		float volcano_w,
 		float elev,
 		vec2 wp,
 		vec2 uv,
@@ -286,7 +288,8 @@ SurfaceParams compute_land_base_surface(
 		? DEFAULT_AO_LAND
 		: mix(0.92, DEFAULT_AO_LAND, clamp(macro_normal.z, 0.0, 1.0));
 	// 沟谷底部的局部遮蔽：horizon 烘焙分辨率远粗于侵蚀细节，看不到这一层凹陷。
-	ao *= 1.0 - TERRAIN_EROSION_CREASE_AO * erosion.w;
+	// 火山口中心已受环形山脊遮挡，限制侵蚀折痕二次压暗以免坑底塌成死黑。
+	ao *= 1.0 - TERRAIN_EROSION_CREASE_AO * erosion.w * (1.0 - volcano_w * 0.65);
 	float metallic = DEFAULT_METALLIC_LAND;
 
 	// LAND 1.5b：[河流独立法线 2026-08-03] 河心法线必须从水平水面构造，不能把 terrain normal
@@ -319,11 +322,14 @@ SurfaceParams compute_land_base_surface(
 	}
 
 	// LAND 1.6：[landform 轴可视化] 给 terrain 表达不了的地貌（火山/高原/峡谷/裂谷/高峰）
-	// 叠加专属着色。火山已改为生成期高度场环形山 + hillshade 表现，不再发光（lf_vis.a 恒 0）；
+	// 叠加专属着色。火山已改为生成期高度场环形山 + 连续玄武岩色板表现，不再发光（lf_vis.a 恒 0）；
 	// emission 通道保留作为未来地貌发光的通用接口。
 	float slope_mag = clamp(length(material_normal.xy), 0.0, 1.0);
-	vec4 lf_vis = landform_visual(landform, wp, col, slope_mag, flow, scals.r);
+	vec4 lf_vis = landform_visual(landform, wp, col, slope_mag, flow, scals.r, volcano_w);
 	col = lf_vis.rgb;
+	if (volcano_w > 0.001) {
+		roughness = mix(roughness, 0.94, smoothstep(0.10, 0.70, volcano_w) * 0.85);
+	}
 	SurfaceParams sp = make_surface_params(col, normal, roughness, metallic, ao);
 	sp.macro_normal = normalize(macro_normal);
 	sp.material_normal = material_normal;
@@ -414,10 +420,11 @@ SurfaceParams apply_relief_tint(SurfaceParams surface, LandModInputs i) {
 	// [需求3 2026-06-25] 海拔不只改色相，也顺着坡度把山肩 / 山脊 / 谷地分出来，避免整片
 	// 高地像一块硬贴上去。本轮把幅度整体提高（让连续高程起伏在地图上"读得出"，山脚丘陵
 	// 不再像平原；山体周围有渐变的明暗过渡而非硬边界）。
+	float volcano_keep = 1.0 - smoothstep(0.15, 0.70, i.volcano_w) * 0.75;
 	surface.base_color *= mix(vec3(1.0), vec3(1.05, 1.01, 0.93), foothill_w * 0.14);
-	surface.base_color *= mix(vec3(1.0), vec3(0.92, 0.96, 1.03), highland_w * (0.14 + ridge_w * 0.18));
+	surface.base_color *= mix(vec3(1.0), vec3(0.92, 0.96, 1.03), highland_w * (0.14 + ridge_w * 0.18) * volcano_keep);
 	surface.base_color *= mix(vec3(1.0), vec3(1.08, 1.04, 0.99), alpine_w * basin_w * 0.13);
-	surface.base_color *= mix(vec3(1.0), vec3(0.84, 0.88, 0.94), alpine_w * ridge_w * 0.26);
+	surface.base_color *= mix(vec3(1.0), vec3(0.84, 0.88, 0.94), alpine_w * ridge_w * 0.26 * volcano_keep);
 	// 广域起伏：低/中海拔也按坡度做轻微明暗，让平原—丘陵—山脚的地形呼吸感连续过渡。
 	float relief_shade = (ridge_w - basin_w) * smoothstep(0.04, 0.50, land_h) * 0.10;
 	surface.base_color *= clamp(1.0 - relief_shade, 0.85, 1.12);
@@ -540,7 +547,8 @@ SurfaceParams apply_environment_color_grade(SurfaceParams surface, LandModInputs
 	// 乘性色无法从高饱和草地中真正移除绿色，因此极冷区再做一次受控的
 	// 绝对中性色混合。目标仍由当前明度派生，山脊、坡面和地形类型不会被抹平。
 	float frost_neutral_w = smoothstep(0.62, 0.96, cold_n)
-			* mix(0.58, 0.70, snow_cold_n);
+			* mix(0.58, 0.70, snow_cold_n)
+			* (1.0 - smoothstep(0.20, 0.75, i.volcano_w) * 0.85);
 	float cold_luma = dot(graded, vec3(0.299, 0.587, 0.114));
 	vec3 cold_neutral = mix(
 			vec3(cold_luma) * vec3(0.96, 1.0, 1.04),
@@ -597,7 +605,8 @@ SurfaceParams apply_land_color_overlays(
 		SurfaceParams surface,
 		int biome,
 		int veg,
-		int cover,
+		vec3 cover_w,
+		float volcano_w,
 		float elev,
 		float moist,
 		vec2 wp,
@@ -641,26 +650,37 @@ SurfaceParams apply_land_color_overlays(
 #endif
 
 	// LAND 3.1.b：统一雪盖色（季节性雪线 / 真实积雪 / BLIZZARD 新雪）
+	// 火山核心与陡壁地热融雪：按平滑 volcano_w 退让积雪，避免玄武岩与半透雪混合变脏灰。
+	float volcano_melt = smoothstep(0.18, 0.80, volcano_w);
+	float snow_for_land = dyn_snow * (1.0 - volcano_melt * 0.88);
 	col = apply_snow_cover(
 		col, biome, veg, current_temp, elev, false, moist, wp, uv,
-		dyn_snow, dyn_valid, scals.g, pixel_noise);
+		snow_for_land, dyn_valid, scals.g, pixel_noise);
 
 	// LAND 3.1.c：覆盖物轴（FLOODING / PERMAFROST / GLACIER）
 	// SNOW / SEA_ICE 已由雪盖 / 海面主路径处理，cover_overlay 内部返回 0 跳过。
-	// N5: 加噪声扰动让冰川/永冻土/洪水都呈\"斑驳大块\"而非均匀贴片。
+	// [cover-blend-continuous 2026-12-18] 改用三格同域连续权重 cover_w（flood/permafrost/glacier），
+	// 消除洪泛等覆盖物在六边形格界上的离散硬边。
 	if (cover_axis_strength > 0.001) {
-		vec4 ov = cover_overlay(cover);
-		if (ov.a > 0.001) {
+		vec4 ov_flood = cover_overlay(CV_FLOODING);
+		vec4 ov_perm  = cover_overlay(CV_PERMAFROST);
+		vec4 ov_glac  = cover_overlay(CV_GLACIER);
+		float a_flood = ov_flood.a * cover_w.x;
+		float a_perm  = ov_perm.a  * cover_w.y;
+		float a_glac  = ov_glac.a  * cover_w.z;
+		float a_sum   = a_flood + a_perm + a_glac;
+		if (a_sum > 0.001) {
+			vec3 base_ov_rgb = (ov_flood.rgb * a_flood + ov_perm.rgb * a_perm + ov_glac.rgb * a_glac) / a_sum;
 #if defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)
 			float cov_amp = 1.0;
-			vec3  cov_rgb = ov.rgb;
+			vec3  cov_rgb = base_ov_rgb;
 #else
 			float cov_low = fbm(wp * 0.055 + vec2(-13.0, 41.0), 2);
 			float cov_hi  = fbm(wp * 0.26  + vec2(73.0, -19.0), 1);
 			float cov_amp = mix(0.55, 1.20, cov_low);
-			vec3  cov_rgb = ov.rgb * mix(0.94, 1.06, cov_hi);
+			vec3  cov_rgb = base_ov_rgb * mix(0.94, 1.06, cov_hi);
 #endif
-			float cov_a   = clamp(ov.a * cov_amp, 0.0, 1.0);
+			float cov_a   = clamp(a_sum * cov_amp, 0.0, 1.0);
 			col = mix(col, cov_rgb, cov_a * cover_axis_strength);
 		}
 	}
@@ -672,14 +692,18 @@ SurfaceParams apply_land_color_overlays(
 SurfaceParams apply_land_material_overlays(
 		SurfaceParams surface,
 		int biome,
-		int cover,
+		vec3 cover_w,
+		float volcano_w,
 		float current_temp,
 		float elev,
 		float moist,
 		float dyn_snow,
 		float dyn_valid,
 		float river_flow) {
-	float snow_w = estimate_land_snow_material_weight(biome, current_temp, elev, moist, dyn_snow, dyn_valid);
+	float volcano_melt = smoothstep(0.18, 0.80, volcano_w);
+	float snow_w = estimate_land_snow_material_weight(
+			biome, current_temp, elev, moist, dyn_snow * (1.0 - volcano_melt * 0.88), dyn_valid);
+	snow_w *= (1.0 - volcano_melt * 0.88);
 	float river_mask = smoothstep(river_threshold_low * 0.84, river_threshold_high, river_flow);
 	float river_freeze_w = river_mask * clamp(max(snow_w, (1.0 - smoothstep(0.24, 0.46, current_temp)) * dyn_valid * 0.55), 0.0, 1.0);
 	if (snow_w > 0.001) {
@@ -707,15 +731,18 @@ SurfaceParams apply_land_material_overlays(
 		surface.metallic = mix(surface.metallic, DEFAULT_METALLIC_ICE, river_freeze_w * 0.65);
 		surface.ao = mix(surface.ao, 0.99, river_freeze_w * 0.55);
 	}
-	if (cover == CV_GLACIER) {
+	if (cover_w.z > 0.001) {
 		// [海冰反射 2026-06-25] 冰川覆盖压到更低粗糙（0.26→0.14）+ 抬金属感，体现冰面镜面/菲涅尔反射。
-		surface.roughness = min(surface.roughness, 0.14);
-		surface.ao        = min(surface.ao, 0.98);
-		surface.metallic  = max(surface.metallic, DEFAULT_METALLIC_ICE * cover_axis_strength);
-	} else if (cover == CV_FLOODING) {
-		surface.roughness = mix(surface.roughness, 0.18, cover_axis_strength);
-	} else if (cover == CV_PERMAFROST) {
-		surface.roughness = mix(surface.roughness, 0.48, cover_axis_strength * 0.5);
+		float gw = cover_w.z;
+		surface.roughness = mix(surface.roughness, min(surface.roughness, 0.14), gw);
+		surface.ao        = mix(surface.ao, min(surface.ao, 0.98), gw);
+		surface.metallic  = mix(surface.metallic, max(surface.metallic, DEFAULT_METALLIC_ICE * cover_axis_strength), gw);
+	}
+	if (cover_w.x > 0.001) {
+		surface.roughness = mix(surface.roughness, 0.18, cover_axis_strength * cover_w.x);
+	}
+	if (cover_w.y > 0.001) {
+		surface.roughness = mix(surface.roughness, 0.48, cover_axis_strength * 0.5 * cover_w.y);
 	}
 	return surface;
 }
@@ -723,7 +750,7 @@ SurfaceParams apply_land_material_overlays(
 // ═══════════════════════════════════════════════════════════════════════
 // LAND 4：BRDF Shading —— 走 brdf.gdshaderinc 的统一 evaluate_brdf
 // ═══════════════════════════════════════════════════════════════════════
-vec3 shade_land_surface(SurfaceParams surface, vec2 uv, float lat_signed, float river_glint) {
+vec3 shade_land_surface(SurfaceParams surface, vec2 uv, float lat_signed, float river_glint, float volcano_w) {
 	// [cylindrical-earth-daylight] 传 uv+lat_signed 进光照上下文 → 逐像素经纬度日照。
 	LightingContext lc = make_lighting_context(AMBIENT_FLOOR_LAND, uv, lat_signed);
 	vec2 cloud_visibility = cloud_shadow_land_visibility(uv, lc.local_day);
@@ -836,6 +863,8 @@ vec3 shade_land_surface(SurfaceParams surface, vec2 uv, float lat_signed, float 
 		if (gi_lut_bound) {
 			cast_floor = mix(1.0, cast_floor, mix(1.0, lc.sky_visibility, gi_ao_strength));
 		}
+		// 火山口中心已被环形山脊与 macro irradiance 遮蔽，适度抬高附加投影下限防止坑底死黑。
+		cast_floor = mix(cast_floor, max(cast_floor, 0.84), smoothstep(0.15, 0.75, volcano_w));
 		lit *= mix(1.0, cast_floor, cast_shadow);
 	}
 #endif // PK_PROBE_NO_CAST_SHADOW
@@ -904,6 +933,20 @@ vec3 render_land_pipeline(
 	if (terrain_surface_debug_view == 15) {
 		return static_mat.color;
 	}
+	float volcano_w = 0.0;
+#ifdef PK_CELL_FIELD
+	volcano_w = dot(
+			vec3(
+				(pk_cell_landform_of(fcls0) == LF_VOLCANO) ? 1.0 : 0.0,
+				(pk_cell_landform_of(fcls1) == LF_VOLCANO) ? 1.0 : 0.0,
+				(pk_cell_landform_of(fcls2) == LF_VOLCANO) ? 1.0 : 0.0),
+			field.w_raw);
+#else
+	if (landform == LF_VOLCANO) {
+		volcano_w = smoothstep(0.0, 0.28, clamp(scals.r, 0.0, 1.0));
+	}
+#endif
+
 	float mixed_micro_strength = terrain_biome_micro_strength(biome);
 	float river_glint = 0.0;
 #ifdef PK_PROBE_NO_LAND_BASE
@@ -912,7 +955,7 @@ vec3 render_land_pipeline(
 	SurfaceParams surface = 		make_surface_params(vec3(0.34, 0.42, 0.26), vec3(0.0, 0.0, 1.0), 0.90, 0.0, 1.0);
 #else
 	SurfaceParams surface = compute_land_base_surface(
-			biome, geo_biome, landform, elev, wp, uv, scals, shore_frac, river_profile,
+			biome, geo_biome, landform, volcano_w, elev, wp, uv, scals, shore_frac, river_profile,
 			pixel_noise.g, static_mat, river_glint, mixed_micro_strength);
 #endif // PK_PROBE_NO_LAND_BASE
 
@@ -929,8 +972,9 @@ vec3 render_land_pipeline(
 	mi.dyn_vitality = dyn_vitality;
 	mi.pixel_noise = pixel_noise;
 	mi.wp = wp;
+	mi.volcano_w = volcano_w;
 	float micro_vitality = mix(1.0, dyn_vitality, dyn_valid);
-	float micro_snow = mix(0.0, dyn_snow, dyn_valid);
+	float micro_snow = mix(0.0, dyn_snow * (1.0 - smoothstep(0.18, 0.80, volcano_w) * 0.88), dyn_valid);
 #ifndef PK_PROBE_NO_MICRO
 	surface = apply_terrain_micro_surface(
 			surface, biome, mixed_micro_strength, wp, moist, micro_vitality, micro_snow);
@@ -938,14 +982,39 @@ vec3 render_land_pipeline(
 #ifndef PK_PROBE_NO_MODIF
 	surface = apply_land_material_modifiers(surface, mi);
 #endif // PK_PROBE_NO_MODIF
+	vec3 cover_w = vec3(
+		(cover == CV_FLOODING) ? 1.0 : 0.0,
+		(cover == CV_PERMAFROST) ? 1.0 : 0.0,
+		(cover == CV_GLACIER) ? 1.0 : 0.0);
+#ifdef PK_CELL_FIELD
+	{
+		vec3 cover_land_mask = vec3(
+			(!terrain_static_biome_is_water(pk_byte_of(fcls0.r))) ? 1.0 : 0.0,
+			(!terrain_static_biome_is_water(pk_byte_of(fcls1.r))) ? 1.0 : 0.0,
+			(!terrain_static_biome_is_water(pk_byte_of(fcls2.r))) ? 1.0 : 0.0);
+		vec3 cover_cell_w = field.w_raw * cover_land_mask;
+		float cover_wsum = cover_cell_w.x + cover_cell_w.y + cover_cell_w.z;
+		if (cover_wsum > 1e-5) {
+			cover_cell_w /= cover_wsum;
+			int c0 = pk_byte_of(fcls0.b);
+			int c1 = pk_byte_of(fcls1.b);
+			int c2 = pk_byte_of(fcls2.b);
+			vec3 raw_cover_w = vec3(
+				dot(vec3((c0 == CV_FLOODING) ? 1.0 : 0.0, (c1 == CV_FLOODING) ? 1.0 : 0.0, (c2 == CV_FLOODING) ? 1.0 : 0.0), cover_cell_w),
+				dot(vec3((c0 == CV_PERMAFROST) ? 1.0 : 0.0, (c1 == CV_PERMAFROST) ? 1.0 : 0.0, (c2 == CV_PERMAFROST) ? 1.0 : 0.0), cover_cell_w),
+				dot(vec3((c0 == CV_GLACIER) ? 1.0 : 0.0, (c1 == CV_GLACIER) ? 1.0 : 0.0, (c2 == CV_GLACIER) ? 1.0 : 0.0), cover_cell_w));
+			cover_w = smoothstep(vec3(0.08), vec3(0.92), raw_cover_w);
+		}
+	}
+#endif
 #ifndef PK_PROBE_NO_COLOR_OVL
 	surface = apply_land_color_overlays(
-		surface, biome, veg, cover, elev, moist, wp, uv, scals, current_temp,
+		surface, biome, veg, cover_w, volcano_w, elev, moist, wp, uv, scals, current_temp,
 		dyn_snow, dyn_valid, pixel_noise, shore_frac);
 #endif // PK_PROBE_NO_COLOR_OVL
 #ifndef PK_PROBE_NO_MAT_OVL
 	surface = apply_land_material_overlays(
-		surface, biome, cover, current_temp, elev, moist, dyn_snow, dyn_valid, scals.g);
+		surface, biome, cover_w, volcano_w, current_temp, elev, moist, dyn_snow, dyn_valid, scals.g);
 #endif // PK_PROBE_NO_MAT_OVL
 
 	float albedo_luma = dot(surface.base_color, vec3(0.299, 0.587, 0.114));
@@ -960,6 +1029,6 @@ vec3 render_land_pipeline(
 #ifdef PK_PROBE_NO_SHADE
 	return surface.base_color;   // [probe] 整段 BRDF/hillshade/投影
 #else
-	return shade_land_surface(surface, uv, lat_signed, river_glint * (1.0 - micro_snow));
+	return shade_land_surface(surface, uv, lat_signed, river_glint * (1.0 - micro_snow), volcano_w);
 #endif // PK_PROBE_NO_SHADE
 }

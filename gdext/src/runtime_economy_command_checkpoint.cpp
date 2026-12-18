@@ -136,4 +136,60 @@ bool RuntimeEconomyPodAuthority::restore_command_continuation(
     _terminal_receipt_index = std::move(terminal_index);
     return true;
 }
+
+bool RuntimeEconomyPodAuthority::restore_purchase_results(
+        const RuntimeEconomyEcp2State &economy, PurchaseResults &results, std::string &error) const {
+    // 已排队清理的成交已经交付，不能再次作为军事待领取回执。
+    std::set<uint64_t> acknowledged;
+    for (const auto &cmd : _commands)
+        if (cmd.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK)
+            acknowledged.insert(cmd.payload0);
+    PurchaseResults candidate;
+    for (const auto &receipt : _terminal_receipts) {
+        if (receipt.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE &&
+            receipt.code == RuntimeEconomyCommandReceiptCode::RejectedAtExecution)
+            candidate.rejected.insert(receipt.request_id);
+    }
+    std::vector<std::vector<uint8_t>> chunks;
+    ecp2_collect_pkec_chunks_for_section(economy.domain_blobs, persistence_codec::SAVE_SECTION_COMMANDS, chunks);
+    for (const auto &bytes : chunks) {
+        size_t cursor = 8;
+        uint32_t records = 0, length = 0;
+        if (!read_le(bytes, cursor, records) || !read_le(bytes, cursor, length) ||
+            length != bytes.size() - cursor || uint64_t(records) * 76 != length) {
+            error = "save_command_payload_truncated";
+            return false;
+        }
+        for (uint32_t i = 0; i < records; ++i) {
+            int32_t opcode = 0;
+            uint64_t id = 0, submit = 0, request = 0, key = 0;
+            PurchaseFill fill;
+            if (!read_le(bytes, cursor, opcode) || !read_le(bytes, cursor, fill.day) ||
+                !read_le(bytes, cursor, id) || !read_le(bytes, cursor, fill.payer) ||
+                !read_le(bytes, cursor, fill.cell) || !read_le(bytes, cursor, fill.good) ||
+                !read_le(bytes, cursor, fill.quantity) || !read_le(bytes, cursor, fill.paid) ||
+                !read_le(bytes, cursor, submit) || !read_le(bytes, cursor, request) || !read_le(bytes, cursor, key)) {
+                error = "save_command_payload_truncated";
+                return false;
+            }
+            if (opcode != EconomyApi::COMMAND_MILITARY_PURCHASE_RECEIPT) continue;
+            const auto *terminal = terminal_receipt(id);
+            if (candidate.rejected.count(id)) {
+                error = "restore_purchase_receipt_invalid";
+                return false;
+            }
+            if (!terminal || terminal->outstanding_receipt != EconomyApi::COMMAND_MILITARY_PURCHASE_RECEIPT ||
+                acknowledged.count(id)) continue;
+            if (fill.day < 0 || fill.day > economy.envelope.last_committed_day || !fill.payer ||
+                fill.cell < 0 || fill.good < 0 || fill.quantity < 0 || fill.paid < 0 ||
+                (fill.quantity == 0) != (fill.paid == 0) || request || key ||
+                !candidate.claimable.emplace(id, fill).second) {
+                error = "restore_purchase_receipt_invalid";
+                return false;
+            }
+        }
+    }
+    results = std::move(candidate);
+    return true;
+}
 } // namespace pk
