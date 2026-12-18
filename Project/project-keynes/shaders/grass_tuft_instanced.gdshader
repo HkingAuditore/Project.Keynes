@@ -74,8 +74,8 @@ uniform float color_tint_strength : hint_range(0.0, 1.0, 0.02) = 0.72;
 uniform float blade_relief_contrast : hint_range(0.0, 0.8, 0.02) = 0.24;
 uniform float root_brightness : hint_range(0.60, 1.15, 0.01) = 0.96;
 uniform float tip_brightness : hint_range(0.85, 1.35, 0.01) = 1.03;
-uniform float root_blend_start : hint_range(0.0, 0.8, 0.02) = 0.05;
-uniform float root_blend_end : hint_range(0.1, 1.0, 0.02) = 0.68;
+uniform float root_blend_start : hint_range(0.0, 1.0, 0.02) = 0.05;
+uniform float root_blend_end : hint_range(0.1, 1.8, 0.02) = 0.68;
 uniform vec3 tip_warm_tint : source_color = vec3(0.99, 1.00, 0.95);
 uniform vec3 dry_tip_tint : source_color = vec3(1.00, 0.98, 0.92);
 uniform float flower_brightness : hint_range(0.5, 2.0, 0.05) = 1.45;
@@ -87,17 +87,21 @@ uniform float patch_toon_sharpness : hint_range(0.0, 1.0, 0.02) = 0.58;
 uniform float sub_leaf_variation : hint_range(0.0, 0.35, 0.01) = 0.14;
 
 group_uniforms Root_AO_And_Contact_Shadow;
-uniform float ao_strength : hint_range(0.0, 1.0, 0.02) = 0.45;
-uniform float root_ao_max_darken : hint_range(0.0, 0.65, 0.01) = 0.28;
-uniform float root_ao_radius : hint_range(0.20, 1.0, 0.02) = 0.82;
-uniform float contact_shadow_strength : hint_range(0.0, 0.8, 0.02) = 0.28;
-uniform float contact_shadow_darken : hint_range(0.45, 0.98, 0.01) = 0.82;
-uniform float contact_shadow_shift : hint_range(0.0, 0.45, 0.01) = 0.16;
-uniform float contact_shadow_softness : hint_range(0.6, 3.0, 0.05) = 1.45;
+uniform float ao_strength : hint_range(0.0, 2.5, 0.02) = 0.45;
+uniform float root_ao_max_darken : hint_range(0.0, 0.95, 0.01) = 0.28;
+uniform float root_ao_radius : hint_range(0.10, 2.5, 0.02) = 0.82;
+uniform float root_ao_leaf_depth_weight : hint_range(0.0, 1.0, 0.02) = 0.72;
+uniform float blade_self_shadow_strength : hint_range(0.0, 1.5, 0.02) = 0.38;
+uniform float blade_self_shadow_offset : hint_range(0.005, 0.16, 0.002) = 0.036;
+uniform float contact_shadow_strength : hint_range(0.0, 1.5, 0.02) = 0.38;
+uniform float contact_shadow_darken : hint_range(0.05, 0.95, 0.01) = 0.55;
+uniform float contact_shadow_shift : hint_range(0.0, 0.80, 0.01) = 0.22;
+uniform float contact_shadow_softness : hint_range(0.2, 5.0, 0.05) = 1.45;
 uniform vec3 ao_cool_hue_shift : source_color = vec3(0.94, 0.97, 1.00);
 
 group_uniforms Volumetric_Lighting_And_Normals;
 uniform float dome_normal_strength : hint_range(0.0, 1.4, 0.02) = 0.85;
+uniform float dome_sun_elev_cap : hint_range(0.15, 0.95, 0.02) = 0.48;
 uniform float terrain_slope_shade_strength : hint_range(0.0, 1.0, 0.02) = 0.55;
 uniform float dome_dark_side : hint_range(0.55, 1.0, 0.01) = 0.78;
 uniform float dome_lit_side : hint_range(1.0, 1.35, 0.01) = 1.12;
@@ -513,8 +517,9 @@ void vertex() {
 			if (cloud_cfg.w > 0.0001) {
 				cs_uv.x = cloud_cfg.z + mod(cs_uv.x - cloud_cfg.z, cloud_cfg.w);
 			}
-			float cs = textureLod(cloud_shadow_tex, cs_uv, 0.0).r;
-			float cloud_vis = 1.0 - clamp((1.0 - cs) * cloud_cfg.y, 0.0, 0.90);
+			float raw_c = textureLod(cloud_shadow_tex, cs_uv, 0.0).r * max(cloud_cfg.y, 0.0);
+			float cloud_amt = 0.85 * (1.0 - exp(-raw_c / 0.85));
+			float cloud_vis = 1.0 - cloud_amt;
 			direct_vis *= cloud_vis;
 		}
 		v_direct_lit = clamp(direct_vis, 0.0, 1.0);
@@ -557,19 +562,24 @@ void fragment() {
 	if (alpha_scissor_mode) {
 		blade_alpha = (mask < 0.42) ? 0.0 : 1.0;
 	} else if (atlas_color_mode) {
-		blade_alpha = smoothstep(0.05, 0.85, mask);
+		float soft = clamp(edge_softness, 0.01, 0.45);
+		blade_alpha = smoothstep(max(0.02, 0.35 - soft), min(0.98, 0.35 + soft * 2.2), mask);
 	} else {
 		float aa = max(fwidth(mask) * 1.15, edge_softness);
 		blade_alpha = smoothstep(0.46 - aa, 0.46 + aa, mask);
 	}
 
-	// Subtle soft ground contact shadow beneath the tuft (all knobs exposed in Material Studio)
+	// Pure analytic soft-edge circle shadow beneath the tuft (zero extra texture fetch, matches tree shadows)
 	vec2 sun_xy = v_local_sun_3d.xy;
 	float sun_xy_len = length(sun_xy);
 	vec2 shadow_shift = ((sun_xy_len > 0.001) ? (sun_xy / sun_xy_len) * contact_shadow_shift : vec2(0.08, -0.08)) * v_direct_lit;
 	float shadow_r = length(d + shadow_shift);
-	float contact_halo = pow(clamp(1.0 - smoothstep(0.0, 1.0, shadow_r), 0.0, 1.0), max(contact_shadow_softness, 0.25))
-		* contact_shadow_strength * mix(0.55, 1.0, v_direct_lit);
+	float core_r = clamp(0.70 - contact_shadow_softness * 0.18, 0.0, 0.72);
+	float s_t = clamp((shadow_r - core_r) / max(1.0 - core_r, 0.05), 0.0, 1.0);
+	// Quintic smootherstep (C2 continuous, zero Mach banding at shadow rim)
+	float s_smooth = s_t * s_t * s_t * (s_t * (s_t * 6.0 - 15.0) + 10.0);
+	float shadow_depth = clamp(1.0 - contact_shadow_darken * 0.85, 0.08, 0.96);
+	float contact_halo = (1.0 - s_smooth) * contact_shadow_strength * shadow_depth * mix(0.45, 1.0, v_direct_lit);
 	float ground_ao_alpha = contact_halo * (1.0 - blade_alpha) * v_alpha_scale;
 
 	float final_alpha = max(blade_alpha * v_alpha_scale, ground_ao_alpha);
@@ -577,18 +587,17 @@ void fragment() {
 		discard;
 	}
 
-	// Sample ground color at tuft pivot (keeps whole tuft coherent as one plant without per-pixel ground projection)
-	vec3 ground_lit = texture(terrain_screen_tex, v_root_screen_uv).rgb;
-	float ground_luma = dot(ground_lit, vec3(0.299, 0.587, 0.114));
-	vec3 shadow_hue = mix(vec3(0.98, 1.00, 1.03), vec3(1.02, 1.00, 0.96), v_dry_factor);
+	vec3 pure_shadow_rgb = mix(vec3(0.04, 0.06, 0.09), vec3(0.08, 0.06, 0.04), v_dry_factor);
 
-	// Pure ground contact shadow pixel outside grass blades darkens the actual underlying pixel
+	// Pure ground shadow pixel outside grass blades: skip all terrain_screen_tex reads completely
 	if (blade_alpha <= 0.02) {
-		vec3 pixel_ground = texture(terrain_screen_tex, SCREEN_UV).rgb;
-		vec3 soft_shadow_col = pixel_ground * clamp(contact_shadow_darken * shadow_hue, vec3(0.2), vec3(1.0));
-		COLOR = vec4(soft_shadow_col, clamp(ground_ao_alpha, 0.0, 0.65));
+		COLOR = vec4(pure_shadow_rgb, clamp(ground_ao_alpha, 0.0, 0.85));
 	} else {
-		vec3 soft_shadow_col = ground_lit * clamp(contact_shadow_darken * shadow_hue, vec3(0.2), vec3(1.0));
+		// Sample ground color at tuft pivot once per blade pixel
+		vec3 ground_lit = texture(terrain_screen_tex, v_root_screen_uv).rgb;
+		float ground_luma = dot(ground_lit, vec3(0.299, 0.587, 0.114));
+		vec3 soft_shadow_col = ground_lit * mix(vec3(0.92, 0.96, 1.04), vec3(1.02, 0.98, 0.92), v_dry_factor)
+			* clamp(contact_shadow_darken * 0.55, 0.05, 0.95);
 		float h = clamp(radial, 0.0, 1.0);
 		vec3 blade_col;
 		float flower_mask = 0.0;
@@ -644,21 +653,24 @@ void fragment() {
 
 		// Clamp effective sun elevation for tuft-scale sculpting so high noon still shows clear hemisphere form
 		vec2 sun_dir_2d = (sun_xy_len > 0.001) ? (sun_xy / sun_xy_len) : vec2(0.707, -0.707);
-		vec3 sculpt_sun = normalize(vec3(sun_dir_2d * max(sun_xy_len, 0.65), min(v_local_sun_3d.z, 0.48)));
+		vec3 sculpt_sun = normalize(vec3(sun_dir_2d * max(sun_xy_len, 0.65), min(v_local_sun_3d.z, dome_sun_elev_cap)));
 		float sun_ndl = dot(fused_n, sculpt_sun);
 		float dome_t = smoothstep(-0.48, 0.88, sun_ndl);
 
-		// Directional blade-level self-shadow (1 cheap atlas tap toward sun gives real leaf-on-leaf depth)
+		// Directional blade-level self-shadow (skipped completely when strength == 0 to save texture fetch)
 		float blade_self_shadow = 0.0;
 		float leaf_depth_mask = 1.0;
 		if (atlas_color_mode) {
 			float cur_luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-			vec2 sun_tap_uv = clamp(local_uv + sun_dir_2d * 0.036, vec2(0.004), vec2(0.996));
-			vec4 sun_tex = texture(grass_tuft_atlas, (v_atlas_cell + sun_tap_uv) * vec2(0.25, 0.5));
-			float sun_luma = dot(sun_tex.rgb, vec3(0.299, 0.587, 0.114));
-			blade_self_shadow = clamp((sun_tex.a * (0.45 + sun_luma * 0.85) - cur_luma * 0.90) * 1.35, 0.0, 1.0);
+			if (blade_self_shadow_strength > 0.005 && v_direct_lit > 0.01) {
+				vec2 sun_tap_uv = clamp(local_uv + sun_dir_2d * blade_self_shadow_offset, vec2(0.004), vec2(0.996));
+				vec4 sun_tex = texture(grass_tuft_atlas, (v_atlas_cell + sun_tap_uv) * vec2(0.25, 0.5));
+				float sun_luma = dot(sun_tex.rgb, vec3(0.299, 0.587, 0.114));
+				blade_self_shadow = clamp((sun_tex.a * (0.45 + sun_luma * 0.85) - cur_luma * 0.90) * 1.35, 0.0, 1.0);
+			}
 			// Upper bright blades escape heavy center AO; lower recessed blades receive deep organic AO
-			leaf_depth_mask = mix(0.28, 1.0, 1.0 - smoothstep(0.24, 0.68, cur_luma));
+			float depth_t = 1.0 - smoothstep(0.20, 0.74, cur_luma);
+			leaf_depth_mask = mix(1.0, depth_t, clamp(root_ao_leaf_depth_weight, 0.0, 1.0));
 		}
 
 		float lit_gate = v_direct_lit;
@@ -669,14 +681,16 @@ void fragment() {
 		float ambient_dome = mix(1.0 - dome_ambient_contrast, 1.0 + dome_ambient_contrast * 0.6, clamp(fused_n.z, 0.0, 1.0));
 		blade_col *= mix(vec3(ambient_dome), dome_shade, mix(0.18, dome_direct_weight, lit_gate));
 
-		// Apply directional leaf-on-leaf self-shadow modulated by direct light
-		float self_sh_amt = blade_self_shadow * clamp(ao_strength * 0.55, 0.0, 0.45) * lit_gate * (1.0 - flower_mask * 0.8);
-		blade_col *= mix(vec3(1.0), mix(vec3(0.76, 0.82, 0.88), vec3(0.84, 0.80, 0.74), v_dry_factor), self_sh_amt);
+		// Apply directional leaf-on-leaf self-shadow independently from root AO
+		float self_sh_amt = clamp(blade_self_shadow * blade_self_shadow_strength * lit_gate, 0.0, 0.95) * (1.0 - flower_mask * 0.8);
+		blade_col *= mix(vec3(1.0), mix(vec3(0.70, 0.78, 0.86), vec3(0.80, 0.76, 0.70), v_dry_factor), self_sh_amt);
 
-		// Organic crevice root AO modulated by blade depth (breaks concentric circular dark spot)
-		float root_ao_falloff = 1.0 - smoothstep(0.0, max(root_ao_radius, 0.05), h);
+		// Ultra-smooth C2 quintic + soft bell-curve root AO (eliminates Mach bands & harsh transitions)
+		float ao_u = clamp(h / max(root_ao_radius, 0.05), 0.0, 1.0);
+		float ao_quintic = ao_u * ao_u * ao_u * (ao_u * (ao_u * 6.0 - 15.0) + 10.0);
+		float root_ao_falloff = (1.0 - ao_quintic) * exp(-ao_u * ao_u * 0.65);
 		float organic_ao = root_ao_falloff * leaf_depth_mask;
-		float ao_darken = clamp(ao_strength * root_ao_max_darken * 1.4, 0.0, root_ao_max_darken) * organic_ao;
+		float ao_darken = clamp(ao_strength * root_ao_max_darken, 0.0, min(root_ao_max_darken, 0.95)) * organic_ao;
 		vec3 subtle_ao_tint = mix(ao_cool_hue_shift, vec3(0.96, 0.93, 0.88), v_dry_factor);
 		vec3 root_shaded = blade_col * mix(vec3(1.0), subtle_ao_tint, organic_ao) * (1.0 - ao_darken);
 		blade_col = mix(root_shaded, blade_col, flower_mask * 0.75);

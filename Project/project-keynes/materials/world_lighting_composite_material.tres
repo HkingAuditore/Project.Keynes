@@ -54,5 +54,5 @@ shader_parameter/macro_bounce_gain = 0.18
 shader_parameter/ptt_bounce_saturation = 1.0
 shader_parameter/ptt_second_bounce_gain = 1.0
 shader_parameter/macro_sky_gain = 1.5
-shader_parameter/macro_sun_gain = 1.2000000000007276
+shader_parameter/macro_sun_gain = 1.1000000000003638
 shader_parameter/macro_moon_gain = 0.5
