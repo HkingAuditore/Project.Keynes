@@ -32,38 +32,61 @@ class WebFrontMenuTests(unittest.TestCase):
         for name in ('_start_new_game', '_load_slot', 'GameFlow', 'callv(', 'call_deferred('):
             self.assertNotIn(name, code)
 
-    def test_one_shot_navigation_and_failure(self):
+    def test_loading_stages_handoff_and_failure(self):
         template = Path(front.__file__).with_name('web').joinpath('pk_front_menu.html').read_text('utf8')
+        self.assertNotIn('data-page', template)
+        self.assertNotIn('<button', template)
+        self.assertIn('role="status">正在加载游戏程序</div>', template)
         script = template.split('<script>')[1].split('</script>')[0]
         subprocess.run(['node', '-e', r"""
 const assert = require('node:assert/strict');
 function run(search) {
     let freed = false, focused = false, raf, error;
-    const buttons = ['new','load','settings'].map(page => ({dataset:{page},
-        setAttribute(k,v){this[k]=v},remove(){this.removed=true}}));
-    const note = {replaceChildren(){}, after(e){this.retry=e}};
-    const root = {hidden:true, querySelectorAll(){return buttons},
-        querySelector(k){return k==='progress'?{remove(){}}:note},remove(){this.removed=true}};
+    let update;
+    const note = {after(e){this.retry=e}}, detail = {};
+    const progress = {removeAttribute(k){delete this[k]},remove(){this.removed=true}};
+    const original = {hasAttribute(k){return k in this}};
+    const root = {hidden:true, remove(){this.removed=true},
+        querySelector(k){return {'.note':note,'.detail':detail,progress}[k]}};
     const document = {createElement(){return {}},getElementById(k){
-        return k==='pk-front'?root:{focus(){focused=true}}}};
+        return {'pk-front':root,'status-progress':original,canvas:{focus(){focused=true}}}[k]}};
     const window = {addEventListener(k,f){error=f},removeEventListener(){error=null}};
     const location = {search,reload(){this.reloaded=true}};
     const requestAnimationFrame = f=>{raf=f};
-    class MutationObserver {observe(){} disconnect(){freed=true}}
+    class MutationObserver {constructor(f){update=f} observe(){} disconnect(){freed=true}}
 """ + script + r"""
     if(search){assert.ok(root.removed);assert.equal(window.pkTakeFrontPage,undefined);return;}
     assert.equal(root.hidden,false);
-    return {window,buttons,root,note,location,fail(){error({target:{getAttribute(){return 'ProjectKeynes.js'}}})},
+    return {window,note,detail,progress,original,update,location,fail(){error({target:{getAttribute(){return 'ProjectKeynes.js'}}})},
         finish(){raf();assert.ok(freed && focused && root.removed && !error);assert.equal(window.pkCloseFront,undefined)}};
 }
 run('?autotest=1');
-for(const page of ['new','settings','load','home']) {
-    const ui=run('');ui.buttons[1].onclick();ui.buttons[0].onclick();
-    assert.equal(ui.buttons[1]['aria-pressed'],'false');
-    ui.root.onkeydown({key:'Escape'});ui.buttons[2].onclick();ui.buttons[2].onclick();
-    ui.buttons.find(b=>b.dataset.page===page)?.onclick();
-    assert.equal(ui.window.pkTakeFrontPage(),page);assert.equal(ui.window.pkTakeFrontPage,undefined);ui.finish();
-}
-const bad=run('');bad.fail();assert.ok(bad.buttons.every(b=>b.removed));bad.note.retry.onclick();
+const ui=run('');
+ui.update();
+assert.equal(ui.progress.value,undefined);
+Object.assign(ui.original,{value:45000000,max:125000000});
+ui.update();
+assert.equal(ui.note.textContent,'正在下载游戏资源');
+assert.equal(ui.detail.textContent,'45.0 / 125.0 MB · 36%');
+assert.equal(ui.progress.value,45000000);
+ui.original.value=ui.original.max;
+ui.update();
+assert.equal(ui.note.textContent,'正在初始化游戏');
+assert.equal(ui.detail.textContent,'');
+assert.equal(ui.progress.value,undefined);
+ui.window.pkFrontShaders(true);
+ui.window.pkFrontStarted();
+assert.equal(ui.note.textContent,'正在编译着色器');
+ui.window.pkFrontShaders(false);
+assert.equal(ui.note.textContent,'正在打开主菜单');
+assert.equal(ui.window.pkTakeFrontPage(),'home');
+assert.equal(ui.window.pkTakeFrontPage,undefined);
+ui.finish();
+assert.equal(ui.window.pkFrontShaders,undefined);
+assert.equal(ui.window.pkFrontStarted,undefined);
+const bad=run('');
+bad.fail();
+assert.ok(bad.progress.removed);
+bad.note.retry.onclick();
 assert.equal(bad.location.reloaded,true);
 """], check=True)

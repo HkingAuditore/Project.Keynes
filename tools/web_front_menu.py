@@ -1,4 +1,4 @@
-"""Add the optional browser menu to a fresh Godot release before compression."""
+"""Add the browser loading screen to a fresh Godot release before compression."""
 import argparse
 import base64
 import hashlib
@@ -52,7 +52,7 @@ def patch(html, worker, menu):
     html = html.replace(script, menu + '\n' + script)
     html = html.replace(failure, failure + '\n\t\twindow.pkCloseFront?.();')
     # A stale cached game without the handoff must still expose its own menu.
-    html = html.replace(hidden, hidden + '\n\t\t\tif(window.pkCloseFront) setTimeout(() => window.pkCloseFront?.(), 10000);')
+    html = html.replace(hidden, hidden + '\n\t\t\twindow.pkFrontStarted?.();\n\t\t\tif(window.pkCloseFront) setTimeout(() => window.pkCloseFront?.(), 10000);')
     digest = hashlib.sha256((html + worker).encode('utf8')).hexdigest()[:16]
     worker, n = re.subn(r"const CACHE_VERSION = '[a-f0-9|]+';", f"const CACHE_VERSION = '{digest}';", worker)
     if n != 1:

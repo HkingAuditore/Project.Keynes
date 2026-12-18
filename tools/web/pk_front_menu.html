@@ -1,4 +1,4 @@
-<section id="pk-front" lang="zh-CN" aria-label="游戏主菜单" hidden>
+<section id="pk-front" lang="zh-CN" aria-label="游戏加载进度" hidden>
 <style>
 #pk-front{position:fixed;inset:0;z-index:10;overflow:auto;background:#cbb697 url('data:image/webp;base64,__STAGE__') center/cover no-repeat;color:#3e271c;font:16px/1.45 'Microsoft YaHei',sans-serif;touch-action:manipulation}
 #pk-front:not([hidden]){display:flex;align-items:center}
@@ -8,75 +8,89 @@
 #pk-front button:hover{border-color:#803e1e;filter:brightness(1.07)}
 #pk-front button:focus-visible{outline:3px solid #633619}
 #pk-front button:active{transform:translateY(2px);box-shadow:inset 0 2px 6px #532c1e61}
-#pk-front button[aria-pressed=true]{background:linear-gradient(105deg,#762c1a,#9b4025,#712514);color:#fff4dc;border-color:#572114;box-shadow:inset 0 0 0 2px #cd965d}
-#pk-front .note{font-size:14px;min-height:42px;margin:18px auto 0;width:68%;color:#57392b}
-#pk-front progress{display:block;width:60%;height:8px;margin:10px auto 0;accent-color:#8c3f28}
+#pk-front .note{font:600 clamp(17px,1.35vw,21px)/1.5 'KaiTi','STKaiti',serif;margin:auto;width:66%}
+#pk-front progress{display:block;width:60%;height:12px;margin:12px auto 6px;accent-color:#8c3f28}
+#pk-front .detail{font-size:14px;line-height:1.5;min-height:1.5em;color:#634332;font-variant-numeric:tabular-nums}
 @media(max-aspect-ratio:1/1){#pk-front{background-position:54% center}#pk-front .roll{margin:clamp(12px,6vh,70px) auto auto;width:min(92vw,360px)}}
-@media(max-height:520px){#pk-front .roll{margin-block:auto;padding:32px 0;width:min(310px,96vw)}#pk-front h1{margin-bottom:10px;font-size:25px}#pk-front button{margin:7px auto;min-height:40px;padding:5px}#pk-front .note{margin-top:9px}#pk-front progress{margin-top:3px}}
+@media(max-height:520px){#pk-front .roll{margin-block:auto;padding:32px 0;width:min(310px,96vw)}#pk-front h1{margin-bottom:10px;font-size:25px}}
 </style>
 <div class="roll">
 <h1>KEYNES</h1>
-<button type="button" data-page="new" aria-pressed="false">新游戏</button>
-<button type="button" data-page="load" aria-pressed="false">加载游戏</button>
-<button type="button" data-page="settings" aria-pressed="false">设置</button>
-<div class="note" role="status">游戏加载中<br>可提前选择入口</div>
-<progress aria-label="启动资源下载进度"></progress>
+<div class="note" role="status">正在加载游戏程序</div>
+<progress aria-label="游戏加载进度"></progress>
+<div class="detail"></div>
 </div>
 </section>
 <script>
 (() => {
     const root = document.getElementById('pk-front');
     if (new URLSearchParams(location.search).has('autotest')) { root.remove(); return; }
-    const buttons = [...root.querySelectorAll('button')];
     const note = root.querySelector('.note');
+    const detail = root.querySelector('.detail');
     const original = document.getElementById('status-progress');
     const progress = root.querySelector('progress');
     const canvas = document.getElementById('canvas');
-    const watch = new MutationObserver(() => {
-        if (original.hasAttribute('value') && original.max > 0) {
-            progress.max = original.max;
-            progress.value = original.value;
-        } else progress.removeAttribute('value');
-    });
-    watch.observe(original, {attributes:true, attributeFilter:['value','max']});
-    let selected = null;
-    function choose(button) {
-        selected = button === selected ? null : button;
-        for (const item of buttons) item.setAttribute('aria-pressed', String(item === selected));
-        note.replaceChildren(selected ? `加载后打开「${selected.textContent}」` : '游戏加载中',
-            document.createElement('br'), selected ? '再次点击可取消' : '可提前选择入口');
+    let compiling = false;
+    let started = false;
+
+    function showStage(label) {
+        note.textContent = label;
+        detail.textContent = '';
+        progress.removeAttribute('value');
     }
-    for (const button of buttons) button.onclick = () => choose(button);
-    root.onkeydown = e => { if (e.key === 'Escape') choose(null); };
+    function update() {
+        if (compiling) return showStage('正在编译着色器');
+        if (started) return showStage('正在打开主菜单');
+        if (!original.hasAttribute('value') || !original.hasAttribute('max')) {
+            return showStage('正在下载游戏资源');
+        }
+        const {value, max} = original;
+        if (value >= max) return showStage('正在初始化游戏');
+        if (note.textContent !== '正在下载游戏资源') note.textContent = '正在下载游戏资源';
+        progress.max = max;
+        progress.value = value;
+        const mb = bytes => (bytes / 1000000).toFixed(1);
+        detail.textContent = `${mb(value)} / ${mb(max)} MB · ${Math.floor(value / max * 100)}%`;
+    }
+    const watch = new MutationObserver(update);
+    watch.observe(original, {attributes:true, attributeFilter:['value','max']});
+    window.pkFrontShaders = active => {
+        compiling = active;
+        update();
+    };
+    window.pkFrontStarted = () => {
+        started = true;
+        update();
+    };
     function scriptError(event) {
         if (event.target?.getAttribute?.('src') !== 'ProjectKeynes.js') return;
-        for (const button of buttons) button.remove();
+        stopWatching();
         progress.remove();
         note.textContent = '游戏程序下载失败，请检查网络。';
         const retry = document.createElement('button');
         retry.textContent = '重新加载';
         retry.onclick = () => location.reload();
         note.after(retry);
-        root.onkeydown = null;
+    }
+    window.addEventListener('error', scriptError, true);
+    function stopWatching() {
+        delete window.pkFrontShaders;
+        delete window.pkFrontStarted;
         watch.disconnect();
         window.removeEventListener('error', scriptError, true);
     }
-    window.addEventListener('error', scriptError, true);
     function close() {
-        window.removeEventListener('error', scriptError, true);
-        watch.disconnect();
+        stopWatching();
         root.remove();
         delete window.pkCloseFront;
         delete window.pkTakeFrontPage;
     }
     window.pkCloseFront = close;
     window.pkTakeFrontPage = () => {
-        const page = selected?.dataset.page || 'home';
         delete window.pkTakeFrontPage;
-        for (const button of buttons) button.disabled = true;
-        performance.mark('pk-front-' + page);
+        performance.mark('pk-front-home');
         requestAnimationFrame(() => { close(); canvas.focus(); });
-        return page;
+        return 'home';
     };
     root.hidden = false;
     performance.mark('pk-front-ready');

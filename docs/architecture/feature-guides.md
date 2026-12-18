@@ -1939,7 +1939,7 @@ Web 整图单块烘焙结束后，`MapBaker.retire_web_surface_inputs()` 在水�
 
 ### Web 实例化材质预热
 
-Web 着色器可选预链接默认关闭。先用 `tools/serve_web.py` 在本机提供不带预链接的发布包。安装了 Node Playwright 的环境运行 `node tools/web/capture_prelink.js http://127.0.0.1:8126/ProjectKeynes.html <空目录>`，按实际预览端口修改，可通过 `PK_EDGE_PATH` 指定浏览器。默认采集地形和水面。在命令末尾添加 `--extended` 同时采集建筑主体、资源立绘和桌面建筑地贴。使用 `--menu` 代替 `--extended` 时，桌面额外采集新游戏地图预览，移动沿用扩展配置。采集时优先使用网页预选，否则通过主菜单焦点进入新游戏页。核对首次打开与重开时的绘制间隔、菜单就绪和预热总时长。桌面和移动文件必须来自同一种采集模式。用 `python tools/web_prelink.py <发布目录>/ProjectKeynes.js <采集目录> --check` 核验。设置 `PK_WEB_PRELINK_DIR` 为采集目录的绝对路径后重建 release。只使用已经核实的着色器组合。模板或程序改变时用 `?prelink=off` 对照并重新检查实际 WebGL 源码、绘制、释放及启动时间，不能只更新散列。预链接不改动 Godot 的真实程序、材质和预热清单。加载失败或错过初始化窗口时继续常规预热。`?tier`、`?micro`、`?cellfield` 和 `?prelink=off` 跳过预链接。
+Web 着色器可选预链接默认关闭。先用 `tools/serve_web.py` 在本机提供不带预链接的发布包。安装了 Node Playwright 的环境运行 `node tools/web/capture_prelink.js http://127.0.0.1:8126/ProjectKeynes.html <空目录>`，按实际预览端口修改，可通过 `PK_EDGE_PATH` 指定浏览器。默认采集地形和水面。在命令末尾添加 `--extended` 同时采集建筑主体、资源立绘和桌面建筑地贴。使用 `--menu` 代替 `--extended` 时，桌面额外采集新游戏地图预览，移动沿用扩展配置。采集时通过主菜单焦点进入新游戏页。核对首次打开与重开时的绘制间隔、菜单就绪和预热总时长。桌面和移动文件必须来自同一种采集模式。用 `python tools/web_prelink.py <发布目录>/ProjectKeynes.js <采集目录> --check` 核验。设置 `PK_WEB_PRELINK_DIR` 为采集目录的绝对路径后重建 release。只使用已经核实的着色器组合。模板或程序改变时用 `?prelink=off` 对照并重新检查实际 WebGL 源码、绘制、释放及启动时间，不能只更新散列。预链接不改动 Godot 的真实程序、材质和预热清单。加载失败或错过初始化窗口时继续常规预热。`?tier`、`?micro`、`?cellfield` 和 `?prelink=off` 跳过预链接。
 
 `Build-Web.cmd` 的发布构建通过 `tools/patch_web_pack.py --trim-base-fragments` 处理经核对的 GLES 模板。`tools/web/pk_base_fragment.js` 只匹配已经核对的基础片元源码。建筑主体、建筑地贴、资源立绘、贸易车辆、植被主体、植被阴影及天气幕使用 `MultiMeshInstance2D`。迷雾、天气叠层、建筑远景和数据叠层使用 `MeshInstance2D`。资源地表覆盖使用两种网格。实际绘制必须走 `USE_ATTRIBUTES`，新增矩形绘制前先移除对应匹配项。未知模板、未知源码、网格与实例程序保留原文。更新匹配项时，采集桌面和移动模拟的 WebGL 源码、链接和绘制次数，确认建筑主体、地贴和资源立绘的基础程序各只在预热时绘制一次，其余匹配的基础程序没有绘制，实际程序与对照逐字相同，再检查首次缩放。不要将 WebGL 的 `drawElementsInstanced` 方法名作为变体依据，画布批处理也会用它，必须核对着色器宏和调用方。
 
@@ -1988,13 +1988,13 @@ Web 着色器可选预链接默认关闭。先用 `tools/serve_web.py` 在本机
 
 ### 新游戏地图预览
 
-`LandLayoutCard` 与 `PapercutMapPreview` 在加入节点树前为自己的 `PaperAtlasStage` 启用 `defer_until_visible`。隐藏期间只记录最新布局，不加载菜单地图纹理。首次真正可见时建立图层，之后切换页面复用，仍由原来的延时器合并参数更新。其他调用方保留原始初始化时机。独立运行 `tests/ui/menu_preview_visibility_test.gd` 检查隐藏缓存、选择和重开，`tests/ui/paper_atlas_stage_test.gd` 检查原始图层调度和动态效果。Web 同时检查首页点击新游戏和网页直接预选配置页，分开记录首次上传和首次着色器等待。
+`LandLayoutCard` 与 `PapercutMapPreview` 在加入节点树前为自己的 `PaperAtlasStage` 启用 `defer_until_visible`。隐藏期间只记录最新布局，不加载菜单地图纹理。首次真正可见时建立图层，之后切换页面复用，仍由原来的延时器合并参数更新。其他调用方保留原始初始化时机。独立运行 `tests/ui/menu_preview_visibility_test.gd` 检查隐藏缓存、选择和重开，`tests/ui/paper_atlas_stage_test.gd` 检查原始图层调度和动态效果。Web 检查首页点击新游戏，分开记录首次上传和首次着色器等待。
 
-### Web 启动菜单
+### Web 启动加载页
 
-`PK_WEB_FRONT_MENU=1` 在 release 分包后、清单和压缩前生成启动菜单，构建环境需安装 Pillow。`tools/web_front_menu.py` 复用 `assets/ui/tabletop` 的原画，按 `papercut_atlas_backdrop.gd` 展开后的坐标合成 WebP，内嵌到 HTML 并更新 Service Worker 缓存版本。启动页只暂存当前页面的一次导航选择。Godot 主菜单接好控件后调用 `pkTakeFrontPage`，只允许进入新游戏配置、存档列表或设置页。不能自动开始游戏、读档、改设置或访问模拟。取消、空值和未知选项保留主页。引擎启动失败时保留原错误显示，脚本下载失败提供重载入口。自动开局跳过网页选择。
+`PK_WEB_FRONT_MENU=1` 在 release 分包后、清单和压缩前生成加载页，构建环境需安装 Pillow。`tools/web_front_menu.py` 复用桌面原画并更新 Service Worker 缓存版本。下载进度取自 Godot 的 `status-progress`，总量未知时显示不定进度。WebGL 预链接期间由 `pk_prelink.js` 通知页面显示着色器编译状态。Godot 主菜单就绪后调用 `pkTakeFrontPage` 收起加载页并显示首页，剩余预热由游戏菜单展示。引擎启动失败时保留原错误显示，脚本下载失败提供重载入口。自动开局跳过加载页。
 
-验证 `tools/perf/tests/test_web_front_menu.py`，并用全新浏览器核对网速、首次可见、点击后选中、改选或取消、Godot 接手及实际页面。`pk-front-ready` 只表示网页已接好事件，`menu_ready` 仍由游戏发出，进图仍看 `autotest_ready`。记录分包及加载器开关、HTML 和主包压缩增量，将首屏响应与完整启动时间分开。
+验证 `tools/perf/tests/test_web_front_menu.py` 和 `test_web_prelink.py`，用全新浏览器核对下载、阶段切换和主菜单接手。`pk-front-ready` 表示加载页就绪，`menu_ready` 由游戏发出，进图看 `autotest_ready`。
 
 ### Web 世界美术分包
 

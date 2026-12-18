@@ -31,6 +31,7 @@ async function pkPrelink(gl, hash, fragmentHash) {
         const ext = gl.getExtension('KHR_parallel_shader_compile');
         if (!ext || gl.isContextLost()) return;
         const started = performance.now();
+        window.pkFrontShaders?.(true);
         for (const pair of pairs) {
             const program = gl.createProgram();
             if (!program) return;
@@ -64,6 +65,7 @@ async function pkPrelink(gl, hash, fragmentHash) {
         // The engine still compiles its own programs.
     } finally {
         window.__pkTerrainPrelinkPending = false;
+        window.pkFrontShaders?.(false);
         for (const p of programs) gl.deleteProgram(p);
     }
 }

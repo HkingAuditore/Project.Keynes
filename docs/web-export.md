@@ -7,7 +7,7 @@
 | 项 | 默认值 | 关闭/覆盖开关 | 作用 |
 | --- | --- | --- | --- |
 | 资源分包 (`tools/web_world_pack.py`) | **开** | `PK_WEB_SPLIT_WORLD=0` | 将 57 个仅世界期使用的美术资源拆入 `world_visuals.pck`，首包 `ProjectKeynes.pck` 降至 29.57 MB（Brotli 20.52 MB） |
-| 浏览器前置菜单 (`tools/web_front_menu.py`) | **开** | `PK_WEB_FRONT_MENU=0` | `ProjectKeynes.html.br`（120 KB）加载后 ~0.55 s 即渲染可交互首屏菜单，不再黑屏等引擎 |
+| 浏览器加载页 (`tools/web_front_menu.py`) | **开** | `PK_WEB_FRONT_MENU=0` | 显示资源下载进度、引擎初始化和着色器编译状态，主菜单就绪后自动收起 |
 | 直读主包 (`--direct-pack`) | **开** | `PK_WEB_DIRECT_PACK=0` | 字节流直写主包私有缓冲；兼容 `PK_WEB_SHARE_PACK_READS=1` 互斥覆盖 |
 | 全量着色器预链接 (`tools/web_prelink.py`) | **开** | `PK_WEB_SKIP_PRELINK=1` / `PK_WEB_PRELINK_DIR` | 默认使用仓库内 `tools/web/prelink/pk_{desktop,mobile}.json`（桌面 28 组 / 移动端 19 组，Brotli 仅 107 / 79 KB），由 ANGLE 多核并行预编，消除 14–18 s 串行链接卡顿 |
 | WASM SIMD128 (`wasm_simd`) | **开** | `PK_WEB_WASM_SIMD=no` | 启用 `-msimd128` 加速原生 WASM 计算 |
