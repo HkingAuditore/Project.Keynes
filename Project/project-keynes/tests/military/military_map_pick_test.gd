@@ -131,6 +131,15 @@ func _test_front_edge_pick() -> void:
 	var pick: Dictionary = _manager.pick_at_world(mid)
 	_expect(String(pick.get("kind", "")) == "front", "the ribbon midpoint picks the front")
 	_expect(int(pick.get("edge", -1)) == _key_ab, "the picked edge is the clicked ribbon")
+	var near_end := mid + Vector2(0.0, HEX * 0.46)
+	var end_pick: Dictionary = _manager.pick_at_world(near_end)
+	_expect(String(end_pick.get("kind", "")) == "front" and int(end_pick.get("edge", -1)) == _key_ab,
+		"clicking near the end of the front ribbon still picks the front")
+	if _manager._wrap > 0.0001:
+		for shift in [-_manager._wrap, _manager._wrap]:
+			var wrapped_pick: Dictionary = _manager.pick_at_world(mid + Vector2(shift, 0.0))
+			_expect(String(wrapped_pick.get("kind", "")) == "front" and int(wrapped_pick.get("edge", -1)) == _key_ab,
+				"clicking a wrapped copy of the front ribbon picks the same front")
 	var far := mid + Vector2(0.0, HEX * 1.2)
 	_expect(String(_manager.pick_at_world(far).get("kind", "")) != "front",
 		"clicks far from the ribbon do not steal the front")

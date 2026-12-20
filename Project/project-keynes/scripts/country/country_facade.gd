@@ -600,6 +600,12 @@ func _technology_index(technology_id: StringName) -> int:
 func cell_summary(cell: int) -> Dictionary:
 	return _world_ext.get_country_cell_summary(cell) if _configured else {}
 
+func country_handle_for_cell(cell: int) -> int:
+	if not _configured:
+		return 0
+	var summary: Dictionary = _world_ext.get_country_cell_summary(cell)
+	return int(summary.get("country_handle", 0))
+
 func snapshot(handle: int) -> Dictionary:
 	return _world_ext.get_country_snapshot(handle) if _configured else {}
 

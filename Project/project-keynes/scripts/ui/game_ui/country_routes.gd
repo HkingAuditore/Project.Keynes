@@ -60,6 +60,7 @@ func sync_panel_access(host) -> void:
 
 
 func open_country_section(host, section_id: String, economy_chapter: String = "") -> void:
+	preload("res://scripts/ui/game_ui/war_declaration_routes.gd").bind_diplomacy_workspace(host)
 	if host._player_controller is PlayerController and not host._player_controller.panel_access.lock_reason(section_id).is_empty():
 		if section_id != "ideology" or host._player_controller.player_confirmation_reason() != "ideology_choice_required":
 			return

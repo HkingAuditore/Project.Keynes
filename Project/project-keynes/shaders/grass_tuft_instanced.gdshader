@@ -89,10 +89,10 @@ uniform float sub_leaf_variation : hint_range(0.0, 0.35, 0.01) = 0.14;
 group_uniforms World_Color_Variation;
 uniform float color_var_strength : hint_range(0.0, 1.0, 0.02) = 0.32;
 uniform float color_var_freq : hint_range(0.005, 0.12, 0.002) = 0.032;
-uniform float color_var_yellow : hint_range(0.0, 0.6, 0.01) = 0.18;
-uniform float color_var_red : hint_range(0.0, 0.6, 0.01) = 0.10;
-uniform float color_var_green : hint_range(0.0, 0.6, 0.01) = 0.16;
-uniform float color_var_dark : hint_range(0.0, 0.6, 0.01) = 0.14;
+uniform float color_var_yellow : hint_range(0.0, 1.0, 0.01) = 0.18;
+uniform float color_var_red : hint_range(0.0, 1.0, 0.01) = 0.10;
+uniform float color_var_green : hint_range(0.0, 1.0, 0.01) = 0.16;
+uniform float color_var_dark : hint_range(0.0, 1.0, 0.01) = 0.14;
 
 group_uniforms Root_AO_And_Contact_Shadow;
 uniform float ao_strength : hint_range(0.0, 2.5, 0.02) = 0.45;
@@ -537,19 +537,19 @@ void vertex() {
 		// World-space multi-hue color variation (yellow / red / green / dark organic patches)
 		float cv_yg = fbm2_world(wrapped_root * color_var_freq + vec2(3.7, 11.3));
 		float cv_rd = fbm2_world(wrapped_root * (color_var_freq * 1.37) + vec2(29.1, 7.4));
-		float tuft_jitter = (hue_rnd - 0.5) * 0.22;
-		float yg_axis = clamp((cv_yg - 0.5) * 2.2 + tuft_jitter, -1.0, 1.0);
-		float rd_axis = clamp((cv_rd - 0.5) * 2.2 - tuft_jitter * 0.7, -1.0, 1.0);
+		float tuft_jitter = (hue_rnd - 0.5) * 0.45;
+		float yg_axis = clamp((cv_yg - 0.5) * 4.2 + tuft_jitter, -1.0, 1.0);
+		float rd_axis = clamp((cv_rd - 0.5) * 4.2 - tuft_jitter * 0.7, -1.0, 1.0);
 		float w_yellow = max(yg_axis, 0.0) * color_var_yellow;
 		float w_green = max(-yg_axis, 0.0) * color_var_green;
 		float w_red = max(rd_axis, 0.0) * color_var_red;
 		float w_dark = max(-rd_axis, 0.0) * color_var_dark;
 		vec3 var_mult = vec3(1.0)
-			+ vec3(0.32, 0.22, -0.34) * w_yellow
-			+ vec3(-0.22, 0.24, -0.14) * w_green
-			+ vec3(0.34, -0.16, -0.22) * w_red
-			- vec3(0.45, 0.42, 0.36) * w_dark;
-		v_world_color_var = mix(vec3(1.0), clamp(var_mult, vec3(0.45), vec3(1.45)), clamp(color_var_strength, 0.0, 1.0));
+			+ vec3(0.95, 0.62, -0.88) * w_yellow
+			+ vec3(-0.62, 0.72, -0.38) * w_green
+			+ vec3(0.98, -0.45, -0.62) * w_red
+			- vec3(0.85, 0.80, 0.72) * w_dark;
+		v_world_color_var = mix(vec3(1.0), clamp(var_mult, vec3(0.35), vec3(1.65)), clamp(color_var_strength, 0.0, 1.0));
 
 		v_map_uv = map_uv;
 		v_root_screen_uv = clamp((root_world - cam_view_rect.xy) * cam_view_rect.zw, vec2(0.002), vec2(0.998));

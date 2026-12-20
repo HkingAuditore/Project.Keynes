@@ -356,6 +356,9 @@ std::shared_ptr<const RuntimeEnvironmentSnapshot> RuntimeWorldEnvironment::prepa
     if (next.climate_hydrology) {
         auto hydro = std::make_shared<pk_async_climate::HydrologyInput>(
             *next.climate_hydrology);
+        next.climate_paw_water_balance_weight = hydro->knobs.plant_water_balance_weight;
+        next.climate_paw_soil_buffer_weight = hydro->knobs.plant_soil_buffer_weight;
+        next.climate_paw_drought_penalty = hydro->knobs.plant_drought_penalty;
         hydro->landform = next.landform;
         hydro->base_moisture = next.cell_base_moisture;
         if (next.canal_edge_mask.size() == next.cell_count)

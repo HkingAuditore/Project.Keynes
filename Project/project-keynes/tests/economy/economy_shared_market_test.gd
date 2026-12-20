@@ -1063,8 +1063,8 @@ func _test_disconnected_countries(compiled: Dictionary, catalog: Dictionary, mer
 		_expect("level %d keeps unowned cells separate" % level,
 			ext.get_market_cell_snapshot(2).market_id != ext.get_market_cell_snapshot(5).market_id)
 		_expect("level %d enclave scope and family exclusion" % level, remote.family_founding_reason == "no_district"
-			and remote.world_difficulty == level and (remote.market_id == home.market_id) == (level != WorldDifficulty.HELL)
-			and remote.stock[food] == (0 if level == WorldDifficulty.HELL else 9000000))
+			and remote.world_difficulty == level and (remote.market_id == home.market_id) == (level != WorldDifficulty.EXTREME)
+			and remote.stock[food] == (0 if level == WorldDifficulty.EXTREME else 9000000))
 
 
 func _test_empty_land_food_buffer(compiled: Dictionary, catalog: Dictionary) -> void:

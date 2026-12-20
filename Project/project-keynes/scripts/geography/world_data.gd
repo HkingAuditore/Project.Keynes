@@ -18,6 +18,7 @@ const FogTerrainCoverage = preload("res://scripts/rendering/fog_terrain_coverage
 var height_buffer: PackedFloat32Array = PackedFloat32Array()
 var moisture_buffer: PackedFloat32Array = PackedFloat32Array()
 var flow_buffer: PackedFloat32Array = PackedFloat32Array()
+var river_clearance: Dictionary = {}
 var biome_buffer: PackedByteArray = PackedByteArray()
 # Milestone 2：植被 / 覆盖物双通道（与 biome_buffer 同分辨率，warp 完全一致，
 # 因此 fragment 端 sample 同一 uv 直接对齐）。

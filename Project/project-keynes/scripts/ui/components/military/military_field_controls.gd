@@ -42,6 +42,7 @@ var _split_right := UIControlParts.label()
 var _split := UIControlParts.button()
 var _merge := UIControlParts.button()
 var _targets := UIControlParts.option_button()
+var _links: HFlowContainer
 var _merge_choices := {}
 var _merge_confirm := 0
 var _deployment: Button
@@ -88,19 +89,22 @@ func build(panel) -> void:
 	_merge.pressed.connect(_confirm_merge.bind(panel))
 	merge_row.add_child(_merge)
 
-	var links := UIControlParts.h_flow_container()
-	links.visible = false
-	_field_controls.add_child(links)
+	_links = UIControlParts.h_flow_container()
+	_links.add_theme_constant_override("h_separation", 6)
+	_field_controls.add_child(_links)
 	for action in [&"manage", &"deploy"]:
 		var link := UIControlParts.button()
-		link.text = "编制" if action == &"manage" else "部署战线"
+		link.text = "编制" if action == &"manage" else "选择进攻目标"
+		link.tooltip_text = "打开战争与战线，选择军团驻守的战线和战略目标。" if action == &"deploy" \
+			else "打开军团编制与纪要。"
 		link.pressed.connect(panel._emit_action.bind(action, {}))
 		if action == &"deploy":
 			_deployment = link
-		links.add_child(link)
-	for button in [_split, _merge] + links.get_children():
+		_links.add_child(link)
+	for button in [_split, _merge] + _links.get_children():
 		panel._apply_command_button_style(button, false)
 		button.custom_minimum_size.y = 34
+	_deployment.theme_type_variation = &"PKSealPrimaryButton"
 
 
 func set_reorg_open(open: bool) -> void:
@@ -146,6 +150,7 @@ func refresh(panel, payload: Dictionary) -> void:
 	panel._move_button.tooltip_text = "点选目的地"
 	panel.get_node("%SameCellTag").text = "同格军团" if field else "同格部队"
 	if not field:
+		_links.visible = false
 		return
 	var cid := int(payload.get("corps_id", 0))
 	if cid != _last_corps:
@@ -153,7 +158,8 @@ func refresh(panel, payload: Dictionary) -> void:
 		_user_moved = false
 		_reorg_box.visible = false
 	_deployment.disabled = not payload.has_fronts
-	_deployment.tooltip_text = "无活跃战线" if _deployment.disabled else "派往战线"
+	_deployment.tooltip_text = "无活跃战线" if _deployment.disabled else "打开战争与战线，选择驻守战线和进攻目标"
+	_links.visible = true
 	_total_heads = int(payload.heads)
 	heads.get_parent().visible = _total_heads > 1
 	heads.max_value = maxi(1, _total_heads - 1)

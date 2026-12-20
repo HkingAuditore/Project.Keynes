@@ -110,11 +110,6 @@ func _turn(delta: int) -> void:
 			terms.append("已逾期 %s" % _money(row.installment_arrears))
 	_set_line(_terms, terms)
 
-	var goal: String = ["恢复本土控制", "取得指定领土", "吞并对方", "取得赔款"][row.aim]
-	if row.aim == 1:
-		goal += " · " + _vm.cell_name(row.aim_value)
-	elif row.aim == 3:
-		goal += " %d" % row.aim_value
 	var result := "已达成" if row.achieved else "未达成"
 	if row.pending:
 		result = "结算中 · %d 项待确认" % row.pending
@@ -122,9 +117,9 @@ func _turn(delta: int) -> void:
 			result += " · 部分条款未确认"
 	elif row.unconfirmed:
 		result = "部分条款未确认"
-	elif row.aim == 3 and not row.achieved and row.due_in > row.cash_in:
+	elif not row.achieved and row.due_in > row.cash_in:
 		result = "未达成 · 尚未足额到账"
-	_aim.text = "战争目标：%s　%s" % [goal, result]
+	_aim.text = "结算状态：%s" % result
 
 
 static func _set_line(label: Label, parts: Array[String]) -> void:

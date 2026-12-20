@@ -5,6 +5,7 @@ class_name DiplomacyWorkspace
 
 signal locate_cell_requested(cell: int)
 signal peace_negotiation_requested(war_id: int)
+signal war_declare_ceremony_requested(payload: Dictionary)
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const MobileDrill = preload("res://scripts/ui/components/diplomacy_mobile_drill.gd")
@@ -687,14 +688,22 @@ func _on_locate_pressed() -> void:
 		locate_cell_requested.emit(int(sheet.locate_cell))
 
 
+func mark_war_declaration_submitted(slot: int) -> void:
+	_declare_pending_slot = slot; _declare_pending_day = _vm.day()
+	_declare_armed_handle = 0; _declare_armed_until_ms = 0
+	_flash("", false); _refresh_countries()
+
+
 func _on_declare_pressed() -> void:
 	var sheet: Dictionary = _as_dict(_countries.get("sheet", null))
 	var handle := int(sheet.get("handle", _declare_button.get_meta(&"handle", 0)))
 	if handle == 0:
-		_flash("未建立往来，无法递交宣战。", true)
-		return
+		_flash("未建立往来，无法递交宣战。", true); return
 	if _player_controller == null or not _player_controller.has_method("request_command"):
-		_flash("暂时无法宣战。", true)
+		_flash("暂时无法宣战。", true); return
+	if not war_declare_ceremony_requested.get_connections().is_empty():
+		var routes = preload("res://scripts/ui/game_ui/war_declaration_routes.gd")
+		war_declare_ceremony_requested.emit(routes.build_attacker_payload(_vm, sheet, handle))
 		return
 	var now := Time.get_ticks_msec()
 	if _declare_armed_handle != handle or now > _declare_armed_until_ms:

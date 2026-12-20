@@ -20,6 +20,8 @@ static func _build_good_details(owner: ObjectDetailDialog, row: Dictionary, tax_
 	supply_demand_bar.visible = false
 	var demand_supply_bars := root.get_node("%DemandSupplyBars") as DossierBarList
 	var price_stock_bars := root.get_node("%PriceStockBars") as DossierBarList
+	var relations_card := root.get_node("%RelationsCard") as PanelContainer
+	var good_relations := root.get_node("%GoodRelations") as DossierGoodRelations
 	var trade_flow_bar := root.get_node("%TradeFlowBar") as DossierDivergingBar
 	var trade_bars := root.get_node("%TradeBars") as DossierBarList
 	var trade_empty_note := root.get_node("%TradeEmptyNote") as Label
@@ -48,6 +50,9 @@ static func _build_good_details(owner: ObjectDetailDialog, row: Dictionary, tax_
 	orders_next.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	orders_prev.pressed.connect(owner._request_trade_orders_page.bind(-1))
 	orders_next.pressed.connect(owner._request_trade_orders_page.bind(1))
+	if good_relations != null:
+		good_relations.good_selected.connect(func(gid: String) -> void:
+			owner.good_detail_requested.emit(gid))
 
 	owner._fact_columns = [2]
 	owner._good_refs = {
@@ -58,6 +63,8 @@ static func _build_good_details(owner: ObjectDetailDialog, row: Dictionary, tax_
 		"supply_demand_bar": supply_demand_bar,
 		"demand_supply_bars": demand_supply_bars,
 		"price_stock_bars": price_stock_bars,
+		"relations_card": relations_card,
+		"good_relations": good_relations,
 		"trade_flow_bar": trade_flow_bar,
 		"trade_bars": trade_bars,
 		"trade_empty_note": trade_empty_note,
@@ -105,6 +112,13 @@ static func _apply_good_dossier_data(owner: ObjectDetailDialog, row: Dictionary,
 	var ps_bars := owner._good_refs.get("price_stock_bars") as DossierBarList
 	if ps_bars != null:
 		ps_bars.set_rows(dossier.get("price_stock_bars", []))
+	var rel_card := owner._good_refs.get("relations_card") as PanelContainer
+	var rel_view := owner._good_refs.get("good_relations") as DossierGoodRelations
+	if rel_view != null:
+		var rel_model: Dictionary = row.get("relations_model", {})
+		rel_view.set_model(rel_model)
+		if rel_card != null:
+			rel_card.visible = rel_view.has_content()
 	var tf: Dictionary = dossier.get("trade_flow_bar", {})
 	var tf_bar := owner._good_refs.get("trade_flow_bar") as DossierDivergingBar
 	if tf_bar != null:

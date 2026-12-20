@@ -109,6 +109,9 @@ static func _bake_geometry_fields_native(baker: MapBaker, map: MapData, hex_size
 		"base_radius_px": stroke_radius_px,
 		"sdf_max_dist_px": baker.SDF_MAX_DIST_PX,
 		"cr_step": baker.RIVER_CR_STEP,
+		"emit_river_clearance": true,
+		"visual_river_stroke_hex_factor": baker.VISUAL_RIVER_STROKE_HEX_FACTOR,
+		"river_clearance_band_hex": 0.30,
 		# coast SDF carve（water-bodies systemic：海/湖统一岸坡，river carve 之后作用于 height_final）
 		"shore_carve_amp": baker.SHORE_CARVE_AMP,
 		"shore_carve_band": baker.SHORE_CARVE_BAND,
@@ -132,6 +135,8 @@ static func _bake_geometry_fields_native(baker: MapBaker, map: MapData, hex_size
 	world.flow_buffer = flow if flow.size() == pix_count else PackedFloat32Array()
 	if world.flow_buffer.is_empty():
 		world.flow_buffer.resize(pix_count)
+	var rc = rep.get("river_clearance", {})
+	world.river_clearance = rc if rc is Dictionary else {}
 	var lat: PackedFloat32Array = rep.get("latitude_buffer", PackedFloat32Array())
 	world.latitude_buffer = lat if lat.size() == pix_count else PackedFloat32Array()
 	if world.latitude_buffer.is_empty():

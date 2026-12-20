@@ -31,10 +31,12 @@ func military_map_pick(host, world: Vector2) -> bool:
 			var edge = int(pick.get("edge", -1))
 			if edge < 0:
 				return false
+			if not bool(host._ui_manager.call("open_military_dossier", "front", edge)):
+				return false
 			host._military_component._apply_military_render_selection(host, 0)
 			if layers.has_method("set_selected_front_edge"):
 				layers.call("set_selected_front_edge", edge)
-			return bool(host._ui_manager.call("open_military_dossier", "front", edge))
+			return true
 	return false
 
 

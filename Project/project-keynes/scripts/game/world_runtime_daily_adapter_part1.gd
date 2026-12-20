@@ -142,6 +142,19 @@ func _service_runtime_progress(host, frame_usec: int) -> void:
 		host._web_mark("annual_poll_end")
 		host._consume_runtime_commit_if_ready()
 		host._observe_runtime_worker_fault()
+		if host.has_meta(&"_gm_pending_prosper") and not host._runtime_worker_fault_paused:
+			var prosper_step: Dictionary = preload(
+				"res://scripts/game/world_runtime_gm_commands.gd").pump_pending_prosper(host)
+			if not prosper_step.is_empty():
+				print("[gm-prosper] %s" % String(prosper_step.get("message", "")))
+				var prosper_message := String(prosper_step.get("message", ""))
+				if host.get_meta(&"_gm_prosper_last_ui_report", "") != prosper_message:
+					host.set_meta(&"_gm_prosper_last_ui_report", prosper_message)
+					if host.has_signal("gm_action_completed"):
+						host.gm_action_completed.emit("economy.prosper_all_countries", prosper_step)
+		if host.has_meta(&"_gm_prosper_auto_rewards") and not host._runtime_worker_fault_paused:
+			preload("res://scripts/game/world_runtime_gm_commands.gd").auto_resolve_gm_era_reward(
+				host, int(host._runtime_commit_day))
 		host._poll_runtime_health()
 		segment_usec = Time.get_ticks_usec()
 		if host.military_map_layers != null and host.military_map_layers.has_method("poll_snapshot"):

@@ -23,6 +23,9 @@ const SMALL_BUTTON := Vector2(0, 28)
 @onready var _alerts := preload("res://scripts/ui/components/military/military_alerts.gd").new()
 @onready var _mobilization := preload("res://scripts/ui/components/military/military_mobilization_panel.gd").new()
 @onready var _reserve := preload("res://scripts/ui/components/military/military_reserve_panel.gd").new()
+## Deprecated compatibility surface. War aims are no longer shown or used by the player.
+## The object stays mounted for old fixture probes while all live declaration flow
+## defaults to white peace and negotiation terms are chosen in the peace window.
 @onready var _aim := preload("res://scripts/ui/components/military/military_war_aim_panel.gd").new()
 @onready var _campaigns := preload("res://scripts/ui/components/military/military_campaign_summary.gd").new()
 @onready var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
@@ -130,6 +133,7 @@ func _ready() -> void:
 	_front_command.visible = false
 	%WarPage.add_child(_aim)
 	%WarPage.move_child(_aim, %WarGrid.get_index() + 1)
+	_aim.visible = false
 	_chapter_nav.set_chapters(_chapter_definitions(), _chapter)
 	_size_chapter_nav()
 	_chapter_nav.chapter_selected.connect(select_chapter)

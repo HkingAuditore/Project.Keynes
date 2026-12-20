@@ -540,7 +540,11 @@ static func _is_water_position(host, world_pos: Vector2, _fallback_cell, fallbac
 
 static func _river_sample(host, world_pos: Vector2) -> float:
 	var world: WorldData = host._world
-	if world == null or world.flow_buffer.is_empty() \
+	if world == null:
+		return -1.0
+	if RiverClearance.is_valid(world.river_clearance):
+		return RiverClearance.sample(world.river_clearance, world_pos, world.wrap_period_x)
+	if world.flow_buffer.is_empty() \
 			or world.flow_buffer.size() != world.derived_size.x * world.derived_size.y:
 		return -1.0
 	return world.sample_flow(world_pos)

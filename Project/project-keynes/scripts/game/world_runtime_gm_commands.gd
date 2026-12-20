@@ -8,6 +8,50 @@ const GM_CASH_SCALE: int = 10000
 const GM_GOODS_SCALE: int = 1000
 const GM_MAX_ERA: int = 10
 const GM_MAX_SETTLEMENT_TIER: int = 7
+const GM_EXPANSION_CELLS_PER_COUNTRY: int = 6
+const GM_BUILDING_TARGET_COUNT: int = 5
+const GM_BUILDING_TYPES_PER_CELL: int = 24
+const GM_MAX_BUILDING_COMMANDS: int = 3000
+const GM_PROSPER_PENDING_META: StringName = &"_gm_pending_prosper"
+const GM_QUEUE_FULL_CODES: PackedStringArray = [
+	"country_worker_command_queue_capacity_exceeded",
+	"economy_pod_command_queue_full",
+	"command_queue_capacity_exceeded",
+	"country_shadow_command_mirror_failed",
+	"era_command_queue_full",
+	"economy_command_queue_full",
+]
+
+# Public entry points for split adapters. Keeping the implementation helpers
+# private avoids exposing their internal naming while allowing a preloaded
+# GDScript resource to dispatch these calls reliably at runtime.
+func command_specs(technologies: PackedStringArray = PackedStringArray(),
+		goods: PackedStringArray = PackedStringArray(),
+		buildings: PackedStringArray = PackedStringArray()) -> Array:
+	return _gm_command_specs(technologies, goods, buildings)
+
+func validate_args(spec: Dictionary, raw_args: Dictionary) -> Dictionary:
+	return _gm_validate_args(spec, raw_args)
+
+func convert_arg(value, spec: Dictionary) -> Dictionary:
+	return _gm_convert_arg(value, spec)
+
+func scaled_positive(value, scale: int) -> int:
+	return _gm_scaled_positive(value, scale)
+
+func execute_country_command(command_id: String, args: Dictionary,
+		effective_day: int, sequence: int, generator: Object,
+		selected_country: Callable, resolve_cell: Callable,
+		player_country: Callable = Callable()) -> Dictionary:
+	return _gm_execute_country_command(command_id, args, effective_day, sequence,
+		generator, selected_country, resolve_cell, player_country)
+
+func execute_economy_command(command_id: String, args: Dictionary,
+		effective_day: int, sequence: int, generator: Object,
+		resolve_country: Callable, resolve_start: Callable, resolve_cell: Callable,
+		host: Object = null) -> Dictionary:
+	return _gm_execute_economy_command(command_id, args, effective_day, sequence,
+		generator, resolve_country, resolve_start, resolve_cell, host)
 
 static func _gm_command_specs(technologies: PackedStringArray = PackedStringArray(),
 		goods: PackedStringArray = PackedStringArray(),
@@ -78,6 +122,15 @@ static func _gm_command_specs(technologies: PackedStringArray = PackedStringArra
 				{"name": "mode", "type": "enum", "required": false,
 					"default": "set", "choices": PackedStringArray(["set", "delta"])},
 				_gm_day_arg()]},
+		{"id": "economy.prosper_all_countries", "label": "一键繁荣所有国家", "category": "世界", "destructive": true,
+			"args": [{"name": "target_era", "type": "int", "required": false,
+				"default": 6, "min": 0, "max": GM_MAX_ERA},
+				{"name": "era_spread", "type": "int", "required": false,
+				"default": 2, "min": 0, "max": GM_MAX_ERA},
+				{"name": "target_population", "type": "int", "required": false,
+				"default": 3000, "min": 0, "max": 1000000},
+				{"name": "population_spread", "type": "int", "required": false,
+				"default": 1500, "min": 0, "max": 1000000}]},
 		{"id": "economy.adjust_building", "label": "修改当地建筑", "category": "城市", "destructive": true,
 			"args": [_gm_arg("cell", "int", false), _gm_choice_arg("building_id", buildings),
 				_gm_arg("count", "int", true),
@@ -298,6 +351,453 @@ static func _gm_execute_economy_command(command_id: String, args: Dictionary,
 	return {"ok": false, "reason": "unsupported_economy_command"}
 
 
+static func _gm_result_reason(result: Dictionary, fallback: String = "rejected") -> String:
+	var reason := String(result.get("reason", ""))
+	if not reason.is_empty():
+		return reason
+	var code := String(result.get("code", ""))
+	if not code.is_empty():
+		return code
+	return fallback
+
+
+static func _gm_is_queue_full(result: Dictionary) -> bool:
+	var reason := String(result.get("reason", ""))
+	var code := String(result.get("code", ""))
+	var mirror_code := String(result.get("shadow_mirror_code", ""))
+	if reason in GM_QUEUE_FULL_CODES or code in GM_QUEUE_FULL_CODES:
+		return true
+	if result.has("shadow_mirror_ok") and not bool(result.get("shadow_mirror_ok", true)):
+		return mirror_code in GM_QUEUE_FULL_CODES
+	return false
+
+
+static func _gm_country_target_era(host, handle: int, target_era: int, era_spread: int) -> int:
+	var span := era_spread * 2 + 1
+	if span <= 1:
+		return clampi(target_era, 0, GM_MAX_ERA)
+	var seed := int(host._last_seed)
+	var mixed := absi((seed + handle * 1103515245) % span)
+	return clampi(target_era - era_spread + mixed, 0, GM_MAX_ERA)
+
+
+static func _gm_cell_target_population(host, handle: int, cell: int,
+		target_population: int, population_spread: int) -> int:
+	var span := population_spread * 2 + 1
+	if span <= 1:
+		return maxi(0, target_population)
+	var seed := int(host._last_seed)
+	var mixed := absi((seed + handle * 1103515245 + cell * 2654435761) % span)
+	return maxi(0, target_population - population_spread + mixed)
+
+
+static func _gm_prosper_all_countries(host, effective_day: int,
+		target_era: int = 6, era_spread: int = 2,
+		target_population: int = 3000, population_spread: int = 1500) -> Dictionary:
+	var generator = host._generator
+	if generator == null or host._current_map == null:
+		return {"ok": false, "reason": "world_not_ready"}
+	var country = generator.get_country_facade() if generator.has_method("get_country_facade") else null
+	var economy = generator.get_economy_facade() if generator.has_method("get_economy_facade") else null
+	if country == null or economy == null:
+		return {"ok": false, "reason": "facade_unavailable"}
+
+	var handles := {}
+	var owner_by_cell := {}
+	for source_cell in range(host._current_map.cell_count()):
+		var handle: int = int(country.country_handle_for_cell(source_cell)) \
+			if country.has_method("country_handle_for_cell") else 0
+		if handle != 0:
+			handles[handle] = true
+			owner_by_cell[source_cell] = handle
+	if handles.is_empty():
+		return {"ok": false, "reason": "no_countries", "message": "地图上没有可提升的国家。"}
+
+	var handle_list: Array = handles.keys()
+	handle_list.sort()
+	# The player's country must receive its era command before the bulk queue is
+	# occupied by other countries. Keep the remaining countries in deterministic
+	# numeric order so the random era spread remains reproducible.
+	var player_handle := int(host._player_country_handle)
+	if player_handle != 0 and handle_list.has(player_handle):
+		handle_list.erase(player_handle)
+		handle_list.push_front(player_handle)
+	var neighbors: PackedInt32Array = host._current_map.neighbor_indices_packed()
+	var plan: Array[Dictionary] = []
+	for raw_handle in handle_list:
+		var handle := int(raw_handle)
+		var snapshot: Dictionary = country.snapshot(handle)
+		var territory: PackedInt32Array = snapshot.get("territory_cells", PackedInt32Array())
+		var cells: Array[int] = []
+		for cell_value in territory:
+			cells.append(int(cell_value))
+		var frontier: Array[int] = []
+		for territory_cell in cells:
+			var base: int = int(territory_cell) * 6
+			for direction in range(6):
+				var neighbor := int(neighbors[base + direction]) if base + direction < neighbors.size() else -1
+				if neighbor < 0 or neighbor >= host._current_map.cell_count() \
+					or owner_by_cell.has(neighbor) or neighbor in frontier:
+					continue
+				if neighbor < host._current_map.is_water_arr.size() \
+					and host._current_map.is_water_arr[neighbor] != 0:
+					continue
+				frontier.append(neighbor)
+				owner_by_cell[neighbor] = handle
+				if frontier.size() >= GM_EXPANSION_CELLS_PER_COUNTRY:
+					break
+			if frontier.size() >= GM_EXPANSION_CELLS_PER_COUNTRY:
+				break
+		plan.append({
+			"handle": handle,
+			"era_target": _gm_country_target_era(host, handle, target_era, era_spread),
+			"population_target": target_population,
+			"population_spread": population_spread,
+			"cells": cells,
+			"frontier": frontier,
+			"prepared_expansion": {},
+			"expansion_cursor": 0,
+			"era_done": false,
+			"regime_done": false,
+			"cell_cursor": 0,
+			"building_cursor": 0,
+		})
+
+	var state := {
+		"plan": plan,
+		"country_cursor": 0,
+		"countries_done": 0,
+		"total_countries": plan.size(),
+		"cells_done": 0,
+		"expansion_done": 0,
+		"building_commands": 0,
+		"target_era": target_era,
+		"era_spread": era_spread,
+		"target_population": target_population,
+		"population_spread": population_spread,
+		"regime_deadline_day": effective_day + 30,
+		"failures": [] as Array[String],
+		"last_pumped_day": -1,
+	}
+	host.set_meta(&"_gm_prosper_auto_rewards", effective_day + 365)
+	return _gm_pump_prosper_state(host, state, effective_day)
+
+
+static func pump_pending_prosper(host) -> Dictionary:
+	if host == null or not host.has_meta(GM_PROSPER_PENDING_META):
+		return {}
+	if host._runtime_worker_fault_paused:
+		return {}
+	var commit_day := int(host._runtime_commit_day) if host._native_environment_active \
+		else (int(host._world_clock.day_index()) if host._world_clock != null else -1)
+	if commit_day < 0:
+		return {}
+	var state: Dictionary = host.get_meta(GM_PROSPER_PENDING_META)
+	_auto_resolve_gm_era_reward(host, commit_day)
+	# Capacity rejections can happen before a day commits. Retry the saved
+	# cursor on the next publication tick instead of waiting for another day.
+	var next_day := commit_day + 1
+	return _gm_pump_prosper_state(host, state, next_day)
+
+
+static func auto_resolve_gm_era_reward(host, commit_day: int) -> void:
+	_auto_resolve_gm_era_reward(host, commit_day)
+
+
+## GM 晋升自动完成时代奖励选择，避免玩家被奖励弹窗锁住。
+static func _auto_resolve_gm_era_reward(host, commit_day: int) -> void:
+	if host == null or not host.has_meta(&"_gm_prosper_auto_rewards"):
+		return
+	var until_day := int(host.get_meta(&"_gm_prosper_auto_rewards", -1))
+	if until_day >= 0 and commit_day > until_day:
+		host.remove_meta(&"_gm_prosper_auto_rewards")
+		return
+	var generator = host._generator
+	var country = generator.get_country_facade() if generator != null \
+		and generator.has_method("get_country_facade") else null
+	if country == null or not country.has_method("era_reward_offer"):
+		return
+	var offer: Dictionary = country.era_reward_offer()
+	if String(offer.get("status", "NONE")) != "OPEN":
+		return
+	var generation := int(offer.get("offer_generation", 0))
+	if generation <= 0:
+		return
+	var result: Dictionary = country.choose_era_reward(generation, 0,
+		maxi(0, commit_day + 1), host._gm_sequence)
+	if bool(result.get("ok", false)):
+		host._gm_sequence += 1
+		print("[gm-prosper] 已自动选择时代奖励，跳过选择界面。generation=%d" % generation)
+
+
+static func _gm_exploration_era_index(country) -> int:
+	if country == null or not country.has_method("native_catalog"):
+		return -1
+	var catalog: Dictionary = country.native_catalog()
+	var era_order: PackedStringArray = catalog.get("technology_era_ids_ordered", PackedStringArray())
+	return era_order.find("exploration")
+
+
+static func _gm_try_apply_prosper_regime(host, country, entry: Dictionary,
+		effective_day: int, regime_deadline_day: int, exploration_era_idx: int,
+		failures: Array) -> String:
+	## Returns: "done", "waiting", or "capacity".
+	if bool(entry.get("regime_done", false)):
+		return "done"
+	if not bool(entry.get("era_done", false)):
+		return "done"
+	var handle := int(entry.get("handle", 0))
+	var era_target := int(entry.get("era_target", 0))
+	var snap: Dictionary = country.snapshot(handle)
+	if not bool(snap.get("ok", false)):
+		return "waiting"
+	if String(snap.get("political_regime_key", "")) == "classical_liberalism":
+		entry["regime_done"] = true
+		return "done"
+	var completed: PackedStringArray = snap.get("technology_ids", PackedStringArray())
+	if not completed.has("tech.global_exchange"):
+		if exploration_era_idx >= 0 and era_target < exploration_era_idx:
+			entry["regime_done"] = true
+			return "done"
+		if regime_deadline_day >= 0 and effective_day > regime_deadline_day:
+			entry["regime_done"] = true
+			failures.append("国家 %d 政体：political_regime_locked" % handle)
+			return "done"
+		return "waiting"
+	var regime_result: Dictionary = country.set_political_regime(handle,
+		&"classical_liberalism", effective_day, host._gm_sequence)
+	if _gm_is_queue_full(regime_result):
+		return "capacity"
+	host._gm_sequence += 1
+	if not bool(regime_result.get("ok", false)):
+		failures.append("国家 %d 政体：%s" % [handle,
+			_gm_result_reason(regime_result, "rejected")])
+	entry["regime_done"] = true
+	return "done"
+
+
+static func _gm_pump_prosper_state(host, state: Dictionary, effective_day: int) -> Dictionary:
+	var generator = host._generator
+	if generator == null or host._current_map == null:
+		return {"ok": false, "reason": "world_not_ready"}
+	var country = generator.get_country_facade() if generator.has_method("get_country_facade") else null
+	var economy = generator.get_economy_facade() if generator.has_method("get_economy_facade") else null
+	if country == null or economy == null:
+		return {"ok": false, "reason": "facade_unavailable"}
+
+	var plan: Array = state.get("plan", [])
+	var country_cursor := int(state.get("country_cursor", 0))
+	var countries_done := int(state.get("countries_done", 0))
+	var total_countries := int(state.get("total_countries", plan.size()))
+	var cells_done := int(state.get("cells_done", 0))
+	var expansion_done := int(state.get("expansion_done", 0))
+	var building_commands := int(state.get("building_commands", 0))
+	var failures: Array = state.get("failures", [])
+	var building_ids: PackedStringArray = economy.building_type_ids() \
+		if economy.has_method("building_type_ids") else PackedStringArray()
+	var building_limit := mini(GM_BUILDING_TYPES_PER_CELL, building_ids.size())
+	var exploration_era_idx := _gm_exploration_era_index(country)
+	var regime_deadline_day := int(state.get("regime_deadline_day", effective_day + 30))
+	var paused_for_capacity := false
+
+	while country_cursor < plan.size() and not paused_for_capacity:
+		var entry: Dictionary = plan[country_cursor]
+		var handle := int(entry.get("handle", 0))
+		var cells: Array = entry.get("cells", [])
+		var frontier: Array = entry.get("frontier", [])
+		var prepared_expansion: Dictionary = entry.get("prepared_expansion", {})
+		var expansion_cursor := int(entry.get("expansion_cursor", 0))
+		# Prioritize the country-state commands before territory traffic fills the
+		# country queue. This mirrors the working GM era button and guarantees the
+		# player's era command is admitted in the same batch.
+		if not bool(entry.get("era_done", false)):
+			var priority_era := GmSandbox.execute_set_era(country, handle,
+				int(entry.get("era_target", int(state.get("target_era", 6)))),
+				true, effective_day, host._gm_sequence, false)
+			if _gm_is_queue_full(priority_era):
+				paused_for_capacity = true
+			else:
+				var priority_count := maxi(1, int(priority_era.get("granted_count", 1)))
+				host._gm_sequence += priority_count
+				if bool(priority_era.get("ok", false)):
+					entry["era_done"] = true
+				else:
+					failures.append("国家 %d 时代：%s" % [handle,
+						_gm_result_reason(priority_era, "rejected")])
+					country_cursor += 1
+					continue
+		if paused_for_capacity:
+			break
+		while expansion_cursor < frontier.size():
+			var expansion_cell := int(frontier[expansion_cursor])
+			if not prepared_expansion.has(str(expansion_cell)):
+				var prepare_result: Dictionary = economy.gm_set_settlement_tier(
+					expansion_cell, GM_MAX_SETTLEMENT_TIER, effective_day, host._gm_sequence)
+				if _gm_is_queue_full(prepare_result):
+					paused_for_capacity = true
+					break
+				host._gm_sequence += 1
+				if not bool(prepare_result.get("ok", false)):
+					failures.append("地块 %d 城市规模：%s" % [expansion_cell,
+						_gm_result_reason(prepare_result, "rejected")])
+				prepared_expansion[str(expansion_cell)] = true
+			# Country runs before Economy on a simulated day.  A newly claimed
+			# empty cell is released by the country stage before the same-day
+			# settlement-tier command can create its population.  Give the cell
+			# population one full day to exist, then claim it on the following
+			# country stage so the ownership survives the empty-territory sweep.
+			var transfer_day := effective_day + 1
+			var transfer: Dictionary = country.transfer_territory(expansion_cell, handle, transfer_day,
+				host._gm_sequence, false)
+			if _gm_is_queue_full(transfer):
+				paused_for_capacity = true
+				break
+			host._gm_sequence += 1
+			if bool(transfer.get("ok", false)):
+				cells.append(expansion_cell)
+				expansion_done += 1
+			else:
+				failures.append("国家 %d 扩张地块 %d：%s" % [
+					handle, expansion_cell, _gm_result_reason(transfer, "rejected")])
+			expansion_cursor += 1
+		entry["expansion_cursor"] = expansion_cursor
+		entry["cells"] = cells
+		entry["prepared_expansion"] = prepared_expansion
+		if paused_for_capacity:
+			break
+
+		# GRANT_TECHNOLOGY completes asynchronously via Effect ACK (never on the
+		# same day it is queued). Submitting classical_liberalism early would fail
+		# with political_regime_locked and abort the entire day's Country batch,
+		# discarding both era upgrades and territory transfers. Only submit the
+		# regime change once tech.global_exchange is actually completed in snapshot.
+		var regime_status := _gm_try_apply_prosper_regime(host, country, entry,
+			effective_day, regime_deadline_day, exploration_era_idx, failures)
+		if regime_status == "capacity":
+			paused_for_capacity = true
+			break
+
+		var cell_cursor := int(entry.get("cell_cursor", 0))
+		var building_cursor := int(entry.get("building_cursor", 0))
+		while cell_cursor < cells.size() and not paused_for_capacity:
+			var target_cell := int(cells[cell_cursor])
+			var is_expansion_cell := target_cell in frontier
+			# Expansion cells are populated today and transferred tomorrow.  Their
+			# buildings must wait one more day so construction observes the new
+			# country owner instead of the neutral cell from the previous frame.
+			var building_day := effective_day + 2 if is_expansion_cell else effective_day
+			var building_snapshot: Dictionary = economy.building_cell_snapshot(target_cell) \
+				if economy.has_method("building_cell_snapshot") else {}
+			var construction_available: PackedByteArray = building_snapshot.get(
+				"building_construction_available", PackedByteArray())
+			if building_cursor == 0 and not (is_expansion_cell and prepared_expansion.has(str(target_cell))):
+				var tier_result: Dictionary = economy.gm_set_settlement_tier(target_cell, GM_MAX_SETTLEMENT_TIER,
+					effective_day, host._gm_sequence)
+				if _gm_is_queue_full(tier_result):
+					paused_for_capacity = true
+					break
+				host._gm_sequence += 1
+				if bool(tier_result.get("ok", false)):
+					cells_done += 1
+				else:
+					failures.append("地块 %d 城市规模：%s" % [target_cell,
+						_gm_result_reason(tier_result, "rejected")])
+			while building_cursor < building_limit:
+				if building_commands >= GM_MAX_BUILDING_COMMANDS:
+					building_cursor = building_limit
+					break
+				if not construction_available.is_empty() and \
+					(building_cursor >= construction_available.size() or construction_available[building_cursor] == 0):
+					building_cursor += 1
+					continue
+				var building_result: Dictionary = economy.gm_adjust_building(target_cell,
+					StringName(building_ids[building_cursor]), GM_BUILDING_TARGET_COUNT, "set",
+					building_day, host._gm_sequence)
+				if _gm_is_queue_full(building_result):
+					paused_for_capacity = true
+					break
+				host._gm_sequence += 1
+				building_commands += 1
+				if not bool(building_result.get("ok", false)):
+					failures.append("地块 %d 建筑 %s：%s" % [
+						target_cell, String(building_ids[building_cursor]),
+						_gm_result_reason(building_result, "rejected")])
+				building_cursor += 1
+			if paused_for_capacity:
+				break
+			building_cursor = 0
+			cell_cursor += 1
+		entry["cell_cursor"] = cell_cursor
+		entry["building_cursor"] = building_cursor
+		if paused_for_capacity:
+			break
+		countries_done += 1
+		country_cursor += 1
+
+	var waiting_regime := 0
+	if not paused_for_capacity:
+		for i in range(mini(country_cursor, plan.size())):
+			var done_entry: Dictionary = plan[i]
+			if bool(done_entry.get("regime_done", false)):
+				continue
+			var r_status := _gm_try_apply_prosper_regime(host, country, done_entry,
+				effective_day, regime_deadline_day, exploration_era_idx, failures)
+			if r_status == "capacity":
+				paused_for_capacity = true
+				waiting_regime += 1
+				break
+			if r_status == "waiting":
+				waiting_regime += 1
+
+	var remaining := maxi(0, plan.size() - country_cursor)
+	state["country_cursor"] = country_cursor
+	state["countries_done"] = countries_done
+	state["cells_done"] = cells_done
+	state["expansion_done"] = expansion_done
+	state["building_commands"] = building_commands
+	state["failures"] = failures
+	state["last_pumped_day"] = int(host._runtime_commit_day) if host._native_environment_active \
+		else (int(host._world_clock.day_index()) if host._world_clock != null else effective_day - 1)
+
+	if remaining > 0 or waiting_regime > 0:
+		host.set_meta(GM_PROSPER_PENDING_META, state)
+	elif host.has_meta(GM_PROSPER_PENDING_META):
+		host.remove_meta(GM_PROSPER_PENDING_META)
+
+	var result := {
+		"ok": failures.is_empty(),
+		"countries": countries_done,
+		"total_countries": total_countries,
+		"queued_remaining": remaining,
+		"waiting_regime": waiting_regime,
+		"pending": remaining > 0 or waiting_regime > 0,
+		"cells": cells_done,
+		"expanded_cells": expansion_done,
+		"building_commands": building_commands,
+		"effective_day": effective_day,
+	}
+	if remaining > 0:
+		result["message"] = "已提交 %d/%d 个国家、扩张 %d 个地块并处理 %d 个地块；受命令队列容量限制，剩余 %d 个国家已加入待提交队列，继续运行游戏后会自动分批提交。" % [
+			countries_done, total_countries, expansion_done, cells_done, remaining]
+		if not failures.is_empty():
+			result["reason"] = "prosperity_partial_failure"
+			result["message"] += "（部分命令被拒绝：%s）" % "; ".join(failures)
+	elif waiting_regime > 0:
+		result["message"] = "已提交 %d 个国家，扩张 %d 个地块，处理 %d 个地块并提交 %d 个建筑命令（%d 个国家等待前置科技完成后切换政体）。" % [
+			countries_done, expansion_done, cells_done, building_commands, waiting_regime]
+		if not failures.is_empty():
+			result["reason"] = "prosperity_partial_failure"
+			result["message"] += "（部分命令被拒绝：%s）" % "; ".join(failures)
+	elif not failures.is_empty():
+		result["reason"] = "prosperity_partial_failure"
+		result["message"] = "已提交 %d 个国家、扩张 %d 个地块并处理 %d 个地块，部分命令被拒绝：%s" % [
+			countries_done, expansion_done, cells_done, "; ".join(failures)]
+	else:
+		result["message"] = "已提交 %d 个国家，扩张 %d 个地块，处理 %d 个地块并提交 %d 个建筑命令，将在第 %d 日生效。" % [
+			countries_done, expansion_done, cells_done, building_commands, effective_day]
+	return result
+
+
 static func _gm_arg(name: String, type: String, required: bool) -> Dictionary:
 	return HostValueHelpers._gm_arg(name, type, required)
 
@@ -331,17 +831,26 @@ static func submit_simulation_command(host, command_id: String, args: Dictionary
 	var sequence = host._gm_sequence
 	host._gm_sequence += 2 if command_id == "economy.mint_to_treasury" else 1
 	var result: Dictionary
-	if command_id.begins_with("country."):
-		result = host._gm_execute_country_command(command_id, args, effective_day, sequence)
+	if command_id == "economy.prosper_all_countries":
+		result = _gm_prosper_all_countries(host, effective_day,
+			int(args.get("target_era", 6)), int(args.get("era_spread", 2)),
+			int(args.get("target_population", 3000)), int(args.get("population_spread", 1500)))
 	else:
-		result = host._gm_execute_economy_command(command_id, args, effective_day, sequence)
+		if command_id.begins_with("country."):
+			result = host._gm_execute_country_command(command_id, args, effective_day, sequence)
+		else:
+			result = host._gm_execute_economy_command(command_id, args, effective_day, sequence)
 	if not bool(result.get("ok", false)):
 		var msg := String(result.get("message", ""))
+		var reason := _gm_result_reason(result, "")
 		if msg.is_empty():
-			msg = "指令被运行时拒绝：%s" % String(result.get("reason", "unknown"))
-		return host._gm_error(String(result.get("reason", "command_rejected")), msg, result)
+			msg = "指令被运行时拒绝：%s" % (reason if not reason.is_empty() else "unknown")
+		return host._gm_error(reason if not reason.is_empty() else "command_rejected", msg, result)
 	if command_id == "economy.fill_era_procurement":
 		var extra := maxi(0, int(result.get("accepted", 1)) - 1)
+		host._gm_sequence += extra
+	elif command_id == "country.set_era":
+		var extra := maxi(0, int(result.get("granted_count", 1)) - 1)
 		host._gm_sequence += extra
 	var admitted_day := int(result.get("effective_day", effective_day))
 	var ok_msg := "指令已排入第 %d 日的权威命令队列。" % admitted_day
@@ -350,6 +859,8 @@ static func submit_simulation_command(host, command_id: String, args: Dictionary
 	elif command_id == "country.set_era":
 		ok_msg = "已排入切换至「%s」（含前置时代共 %d 项科技），第 %d 日生效。" % [
 			String(result.get("era_name", "")), int(result.get("granted_count", 0)), admitted_day]
+	elif command_id == "economy.prosper_all_countries":
+		ok_msg = String(result.get("message", ok_msg))
 	var response = host._gm_ok(ok_msg, not bool(result.get("already_satisfied", false)), admitted_day)
 	response["data"] = result
 	return response

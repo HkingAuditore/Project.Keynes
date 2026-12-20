@@ -24,10 +24,21 @@ var _popups_suppressed: bool = false
 ## 但第 4 阶武装叛乱危机（rebellion_offer / rebellion_crisis）仍须强制弹窗并由后台停表等待玩家处理。
 
 
+static func is_war_declaration_offer(offer: Dictionary) -> bool:
+	if offer.is_empty():
+		return false
+	if bool(offer.get("war_declaration_offer", false)):
+		return true
+	if String(offer.get("event_id", "")) == "military.war_declared.player_defender":
+		return true
+	var meta = offer.get("meta", {})
+	return meta is Dictionary and String(meta.get("kind", "")) == "war_declared"
+
+
 static func is_mandatory_offer(offer: Dictionary) -> bool:
 	if offer.is_empty():
 		return false
-	if bool(offer.get("rebellion_offer", false)):
+	if bool(offer.get("rebellion_offer", false)) or is_war_declaration_offer(offer):
 		return true
 	var meta = offer.get("meta", {})
 	return meta is Dictionary and String(meta.get("kind", "")) == "rebellion_crisis"
@@ -162,6 +173,14 @@ func _try_present_impl() -> void:
 	if is_mandatory_offer(offer):
 		if changed:
 			offer_changed.emit({})
+		if is_war_declaration_offer(offer) and _ui_manager != null \
+				and _ui_manager.has_method("show_war_declaration_defender"):
+			var banner_open: bool = _ui_manager.has_method("is_war_declaration_banner_open") \
+				and bool(_ui_manager.is_war_declaration_banner_open())
+			if changed or not _locked or not banner_open:
+				_locked = true
+				_ui_manager.show_war_declaration_defender(offer)
+			return
 		if changed or not _locked or _ui_manager == null or not _ui_manager.is_narrative_event_modal_open():
 			_locked = true
 			if _ui_manager != null and _ui_manager.has_method("show_narrative_event_offer"):
@@ -183,6 +202,8 @@ func _withdraw_offer() -> void:
 	if _locked:
 		if _ui_manager != null and _ui_manager.has_method("close_narrative_event_offer"):
 			_ui_manager.close_narrative_event_offer()
+		if _ui_manager != null and _ui_manager.has_method("close_war_declaration_banner"):
+			_ui_manager.close_war_declaration_banner()
 		_locked = false
 	if _active_offer_id == 0 and _active_offer_generation == 0:
 		return
@@ -281,7 +302,8 @@ func _on_service_choice_resolved(record: Dictionary) -> void:
 	if _settling_offer_id == 0 or _settling_offer_id != int(record.get("offer_id", 0)):
 		return
 	_settling_offer_id = 0
-	if _popups_suppressed:
+	if _popups_suppressed or (bool(record.get("notice_only", false)) \
+			and String(record.get("event_id", "")) == "military.war_declared.player_defender"):
 		on_outcome_acknowledged()
 		return
 	if _ui_manager != null and _ui_manager.has_method("show_narrative_event_outcome"):

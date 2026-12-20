@@ -1,5 +1,8 @@
 extends RefCounted
 
+const HostGmCommands = preload("res://scripts/game/world_runtime_gm_commands.gd")
+var _commands = HostGmCommands.new()
+
 ## Extracted world_runtime_gm_adapter.gd group 2; state stays with host.
 
 func _gm_selected_snapshot(host, cell_idx: int) -> Dictionary:
@@ -79,7 +82,7 @@ func _gm_one_recorder_state(host, recorder: RefCounted) -> Dictionary:
 
 func _gm_execute_country_command(host, command_id: String, args: Dictionary,
 		effective_day: int, sequence: int) -> Dictionary:
-	return host.HostGmCommands._gm_execute_country_command(command_id, args, effective_day, sequence,
+	return _commands.execute_country_command(command_id, args, effective_day, sequence,
 		host._generator, host._gm_selected_country_handle, host._gm_resolve_cell,
 		host._resolve_player_country_handle)
 
@@ -87,19 +90,19 @@ func _gm_execute_country_command(host, command_id: String, args: Dictionary,
 
 func _gm_execute_economy_command(host, command_id: String, args: Dictionary,
 		effective_day: int, sequence: int) -> Dictionary:
-	return host.HostGmCommands._gm_execute_economy_command(command_id, args, effective_day, sequence,
+	return _commands.execute_economy_command(command_id, args, effective_day, sequence,
 		host._generator, host._resolve_player_country_handle, host._resolve_player_start_cell,
 		host._gm_resolve_cell, host)
 
 
 
 func _gm_validate_args(host, spec: Dictionary, raw_args: Dictionary) -> Dictionary:
-	return host.HostGmCommands._gm_validate_args(spec, raw_args)
+	return _commands.validate_args(spec, raw_args)
 
 
 
 func _gm_convert_arg(host, value, spec: Dictionary) -> Dictionary:
-	return host.HostGmCommands._gm_convert_arg(value, spec)
+	return _commands.convert_arg(value, spec)
 
 
 
@@ -185,7 +188,7 @@ func _gm_emit_claim_result(host, raw_result: Dictionary, cell_idx: int) -> void:
 
 
 func _gm_scaled_positive(host, value, scale: int) -> int:
-	return host.HostGmCommands._gm_scaled_positive(value, scale)
+	return _commands.scaled_positive(value, scale)
 
 
 

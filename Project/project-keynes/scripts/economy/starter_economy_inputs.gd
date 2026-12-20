@@ -338,8 +338,11 @@ static func _production_climate_q16(profile, map: MapData, cell_idx: int) -> int
 	var cold_temp_fit := clampf(
 		1.0 - absf(cold_temperature - float(climate.temperature_opt)) / tolerance, 0.0, 1.0)
 	var temperature_fit := minf(annual_temp_fit, cold_temp_fit)
+	var water_tolerance := maxf(float(climate.water_tolerance), 0.000001)
+	if water > float(climate.water_opt):
+		water_tolerance *= 2.0
 	var water_fit := clampf(1.0 - absf(water - float(climate.water_opt)) /
-		maxf(float(climate.water_tolerance), 0.000001), 0.0, 1.0)
+		water_tolerance, 0.0, 1.0)
 	var bounded := maxf(float(climate.floor_q16) / Q16_ONE,
 		minf(temperature_fit, water_fit))
 	var capacity := 1.0 - float(climate.exposure_q16) / Q16_ONE * (1.0 - bounded)

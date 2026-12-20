@@ -102,6 +102,9 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
     PackedInt64Array capacity_q16;
     PackedInt64Array last_temperature_fit_q16;
     PackedInt64Array last_water_fit_q16;
+    PackedInt64Array last_water_signal_q16;
+    PackedInt64Array last_water_opt_q16;
+    PackedInt64Array last_water_tolerance_q16;
     PackedInt64Array last_climate_capacity_q16;
     PackedInt64Array last_climate_lost_output;
     PackedInt64Array purchase_intent_capacity_q16;
@@ -281,6 +284,24 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
         capacity_q16.push_back(group.last_capacity_q16);
         last_temperature_fit_q16.push_back(group.last_temperature_fit_q16);
         last_water_fit_q16.push_back(group.last_water_fit_q16);
+        {
+            const int32_t profile_id = type.production_climate_profile_id;
+            if (profile_id >= 0 &&
+                profile_id < static_cast<int32_t>(_production_climate_profiles.size()) &&
+                group.cell >= 0 &&
+                group.cell < static_cast<int32_t>(_environment_plant_available_water_q16.size())) {
+                const ProductionClimateProfile &climate =
+                    _production_climate_profiles[static_cast<size_t>(profile_id)];
+                last_water_signal_q16.push_back(
+                    _environment_plant_available_water_q16[static_cast<size_t>(group.cell)]);
+                last_water_opt_q16.push_back(climate.water_opt_q16);
+                last_water_tolerance_q16.push_back(climate.water_tolerance_q16);
+            } else {
+                last_water_signal_q16.push_back(-1);
+                last_water_opt_q16.push_back(-1);
+                last_water_tolerance_q16.push_back(-1);
+            }
+        }
         last_climate_capacity_q16.push_back(group.last_climate_capacity_q16);
         last_climate_lost_output.push_back(group.last_climate_lost_output);
         purchase_intent_capacity_q16.push_back(group.purchase_intent_capacity_q16);
@@ -623,6 +644,9 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
     out["capacity_q16"] = capacity_q16;
     out["last_temperature_fit_q16"] = last_temperature_fit_q16;
     out["last_water_fit_q16"] = last_water_fit_q16;
+    out["last_water_signal_q16"] = last_water_signal_q16;
+    out["last_water_opt_q16"] = last_water_opt_q16;
+    out["last_water_tolerance_q16"] = last_water_tolerance_q16;
     out["last_climate_capacity_q16"] = last_climate_capacity_q16;
     out["last_climate_lost_output"] = last_climate_lost_output;
     out["purchase_intent_capacity_q16"] = purchase_intent_capacity_q16;

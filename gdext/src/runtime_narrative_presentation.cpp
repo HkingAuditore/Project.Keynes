@@ -404,8 +404,10 @@ bool RuntimeNarrative::enqueue(const NarrativeDefinition &def, const NarrativeDa
 bool RuntimeNarrative::is_mandatory_offer(const Dictionary &offer) {
     if (offer.is_empty()) return false;
     if (bool(offer.get("rebellion_offer", false))) return true;
+    if (bool(offer.get("war_declaration_offer", false))) return true;
     const Dictionary meta = offer.get("meta", Dictionary());
-    return String(meta.get("kind", "")) == "rebellion_crisis";
+    const String kind = String(meta.get("kind", ""));
+    return kind == "rebellion_crisis" || kind == "war_declared";
 }
 
 bool RuntimeNarrative::stops_for(const Dictionary &offer, uint16_t mask) const {

@@ -13,6 +13,7 @@ const ICON_KEYS := [&"situation.food_shortage", &"situation.industry_shortage",
 const MOBILIZATION_STAGE_LABELS := ["平息", "不满", "抗议", "示威", "叛乱"]
 const DISCONTENT_KIND := 3
 const DISCONTENT_FLAG := 1 << DISCONTENT_KIND
+const VACANT_JOBS_KIND := 7
 
 var _map: MapData
 var _camera: Camera2D
@@ -454,6 +455,8 @@ func _draw() -> void:
         var flags := _visible_flags(int(cell), row)
         var kinds: Array[int] = []
         for kind in range(9):
+            if kind == VACANT_JOBS_KIND:
+                continue
             if kind == 8:
                 if int(row.get("mobilization", 0)) <= 0:
                     continue

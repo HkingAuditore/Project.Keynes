@@ -6,6 +6,7 @@ const MAIN_MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 const WebAutotestScript = preload("res://scripts/game/web_autotest.gd")
 const GraphicsQualitySettings = preload("res://scripts/game/graphics_quality_settings.gd")
 const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
+const DemoCaptureScript = preload("res://scripts/tools/demo_capture.gd")
 const DEFAULT_DAY_NIGHT_ENABLED := true
 
 # 桌面玩家场景默认高画质；mobile/web 由 GameSettings.render_quality 驱动
@@ -191,6 +192,11 @@ func _on_world_ready(
 		generator: MapGenerator,
 		view_adapter: DCViewAdapter
 ) -> void:
+	if OS.get_environment("PK_DEMO_CAPTURE").strip_edges() == "1" \
+			or OS.get_cmdline_args().has("--demo-capture"):
+		var demo_capture := DemoCaptureScript.new()
+		demo_capture.configure(self)
+		add_child(demo_capture)
 	var ready_t0 := Time.get_ticks_usec()
 	$MapViewport.bind_map(map, maxi(0, _runtime_host.received_worker_day()))
 	_player_controller.refresh_country_binding()

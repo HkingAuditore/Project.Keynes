@@ -355,6 +355,12 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		"last_temperature_fit_q16", PackedInt64Array())
 	var water_fit_q16: PackedInt64Array = snapshot.get(
 		"last_water_fit_q16", PackedInt64Array())
+	var water_signal_q16: PackedInt64Array = snapshot.get(
+		"last_water_signal_q16", PackedInt64Array())
+	var water_opt_q16: PackedInt64Array = snapshot.get(
+		"last_water_opt_q16", PackedInt64Array())
+	var water_tolerance_q16: PackedInt64Array = snapshot.get(
+		"last_water_tolerance_q16", PackedInt64Array())
 	var climate_capacity_q16: PackedInt64Array = snapshot.get(
 		"last_climate_capacity_q16", PackedInt64Array())
 	var climate_lost_output: PackedInt64Array = snapshot.get(
@@ -517,6 +523,8 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 			and int(building_climate_profiles[type_idx]) >= 0
 		var temp_fit = 100.0
 		var water_fit = 100.0
+		var water_direction := ""
+		var water_tooltip := ""
 		var climate_capacity = 100.0
 		var climate_lost_daily_text = ""
 		if has_climate_profile:
@@ -524,6 +532,21 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 				if i < temperature_fit_q16.size() else 100.0
 			water_fit = float(water_fit_q16[i]) * 100.0 / 65536.0 \
 				if i < water_fit_q16.size() else 100.0
+			if i < water_signal_q16.size() and i < water_opt_q16.size() \
+					and water_signal_q16[i] >= 0 and water_opt_q16[i] >= 0:
+				var ws := float(water_signal_q16[i]) * 100.0 / 65536.0
+				var wo := float(water_opt_q16[i]) * 100.0 / 65536.0
+				var wt := float(water_tolerance_q16[i]) * 100.0 / 65536.0 \
+					if i < water_tolerance_q16.size() and water_tolerance_q16[i] > 0 else 0.0
+				if water_fit < 99.5:
+					if water_signal_q16[i] > water_opt_q16[i]:
+						water_direction = "wet"
+						water_tooltip = "过湿：植物可用水 %.0f%%（适宜 %.0f%%，偏湿容忍 %.0f%%）" % [ws, wo, wt * 2.0]
+					elif water_signal_q16[i] < water_opt_q16[i]:
+						water_direction = "dry"
+						water_tooltip = "干旱：植物可用水 %.0f%%（适宜 %.0f%%，偏干容忍 %.0f%%）" % [ws, wo, wt]
+				else:
+					water_tooltip = "适宜：植物可用水 %.0f%%（适宜 %.0f%%）" % [ws, wo]
 			climate_capacity = float(climate_capacity_q16[i]) * 100.0 / 65536.0 \
 				if i < climate_capacity_q16.size() else 100.0
 			production_rows.append({"id": "climate_fit", "name": "气候适宜度",
@@ -687,6 +710,8 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 			"has_climate_profile": has_climate_profile,
 			"temperature_fit_float": clampf(temp_fit / 100.0, 0.0, 1.0),
 			"water_fit_float": clampf(water_fit / 100.0, 0.0, 1.0),
+			"water_fit_direction": water_direction,
+			"water_fit_tooltip": water_tooltip,
 			"climate_capacity_float": clampf(climate_capacity / 100.0, 0.0, 1.0),
 			"climate_lost_daily_text": climate_lost_daily_text,
 			"state_summary": {"label": state_label, "detail": state_detail,

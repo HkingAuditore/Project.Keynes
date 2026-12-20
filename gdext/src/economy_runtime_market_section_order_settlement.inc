@@ -361,12 +361,16 @@
             const int64_t next = mul_div_sat(unmet, score_prefix, score_sum, sat);
             const int64_t units = std::max<int64_t>(0, next - allocated);
             allocated = next;
-            if (units > 0) fallback_orders.push_back({
-                state.local_cohort, slots[state.local_cohort], state_index, variant_id,
-                need.priority, units, 0, 0,
-                household_quote(slots[state.local_cohort], variant_id,
-                    variant_price_cache[variant_id]),
-                variant_price_cache[variant_id], 0});
+            if (units > 0) {
+                const int32_t slot = slots[state.local_cohort];
+                const int64_t base_price =
+                    cohort_variant_base_price(slot, variant_id);
+                fallback_orders.push_back({
+                    state.local_cohort, slot, state_index, variant_id,
+                    need.priority, units, 0, 0,
+                    household_quote(slot, variant_id, base_price),
+                    base_price, 0});
+            }
         }
     }
     if (!primary_inventory_abundant) {

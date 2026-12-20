@@ -25,8 +25,8 @@ struct HydrologyKnobs {
     float snowpack_melt_temp_gain = 0.22f;
     float snowpack_melt_sun_gain = 0.12f;
     float plant_water_balance_weight = 0.35f;
-    float plant_soil_buffer_weight = 0.25f;
-    float plant_drought_penalty = 0.65f;
+    float plant_soil_buffer_weight = 0.30f;
+    float plant_drought_penalty = 0.25f;
     float dt_days = 1.0f;
 };
 

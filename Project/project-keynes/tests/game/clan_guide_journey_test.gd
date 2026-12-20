@@ -116,7 +116,7 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 		if not check(target != null, "locate " + id + " " + book.status):
 			return
 		if id == "market":
-			var expected := "贸易运输" if selected_level == WorldDifficulty.HELL else "全国市场"
+			var expected := "贸易运输" if selected_level == WorldDifficulty.EXTREME else "全国市场"
 			check(book.page.get_child(2).text.contains(expected), "market lesson explains this world's scope")
 		if id == "production":
 			check(not Routes.building_row(ui._right_panel, guide).is_empty(), "published row for new building")
@@ -209,7 +209,7 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 		check(home.market_id == colony.market_id and home.stock == colony.stock and home.price == colony.price,
 			"new territory shares national inventory and prices")
 	else:
-		check(home.market_id != colony.market_id, "hell settlement retains its own market")
+		check(home.market_id != colony.market_id, "extreme settlement retains its own market")
 	print("JOURNEY_MARKETS ", [guide.home, guide.new_cell, home.get("market_scope"), home.get("district_id"),
 		home.get("market_id"), colony.get("district_id"), colony.get("market_id"), colony.get("family_founding_reason"),
 		home.get("read_view_day"), colony.get("read_view_day")])

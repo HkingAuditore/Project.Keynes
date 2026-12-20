@@ -82,10 +82,10 @@ func _ready() -> void:
 	_supply.tooltip_text = "多条战线并行时，优先向高优先级战线调配剩余物资。"
 	_supply.item_selected.connect(_set_priority)
 	top.add_child(_supply)
-	_objective.custom_minimum_size.x = 200
+	_objective.custom_minimum_size.x = 240
 	_objective.fit_to_longest_item = false
 	_objective.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_objective.tooltip_text = "推进指令下部队将向此战略目标施压；固守或撤回时生效暂停。"
+	_objective.tooltip_text = "选择军团推进时优先施压的敌方战略目标；固守或撤回时暂不生效。"
 	_objective.item_selected.connect(_set_objective)
 	top.add_child(_objective)
 	# Hidden dropdown kept synced for scripted callers; visible UI uses graphical order buttons.
@@ -178,6 +178,8 @@ func _options(choice: OptionButton, entries: Dictionary) -> void:
 		choice.set_item_metadata(choice.item_count - 1, id)
 		if id == previous:
 			choice.select(choice.item_count - 1)
+	if choice.selected < 0 and choice.item_count > 0 and (choice == _front or choice == _corps):
+		choice.select(0)
 	choice.disabled = entries.is_empty()
 
 
@@ -239,13 +241,18 @@ func refresh(vm, war: int, chart_rows: Variant = null) -> void:
 		if line.war_id != war:
 			continue
 		_lines[line.front_id] = line
-		var choices := {-1: "目标：自动选择"}
+		var choices := {-1: "进攻目标：自动选择"}
 		for cell in line.get("objective_candidates", []):
-			choices[cell] = "目标：%s" % vm.cell_name(cell)
+			choices[cell] = "进攻目标：%s" % vm.cell_name(cell)
 		_landmarks[line.front_id] = choices
 		names[line.front_id] = _zone_label(line.front_id) if _places.has(line.front_id) else "接触中断 #%d" % line.front_id
 	_options(_front, names)
-	visible = not _lines.is_empty()
+	visible = war > 0
+	if not visible:
+		_heading.text = "战线指挥"
+		_heading.tooltip_text = ""
+		_summary.text = "当前战争没有可部署的接触战线。请等待边境接触建立后再派遣军团。"
+		_summary.visible = true
 	# A disconnected front can still recall its corps but has no edge bar.
 	_front.visible = _chart == null or not visible or _chart_ids.size() != _lines.size() or not _lines.keys().all(_chart_ids.has)
 	if _chart != null:
@@ -429,6 +436,9 @@ func _show_selection() -> void:
 		sections.append("已驻：" + "、".join(roster))
 	elif selected.get("front_id", 0) != line.front_id:
 		sections.append("无人驻守" if line.get("uncovered", false) else "尚未派驻军团")
+	var objective := int(line.get("objective", -1))
+	var objective_labels: Dictionary = _landmarks.get(line.front_id, {})
+	sections.append(String(objective_labels.get(objective, "进攻目标：自动选择")))
 	_summary.text = "　·　".join(sections)
 	if not delays.is_empty():
 		_summary.text += "\n" + "\n".join(delays)

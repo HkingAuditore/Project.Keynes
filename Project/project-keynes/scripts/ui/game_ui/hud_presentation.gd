@@ -1,6 +1,7 @@
 extends "res://scripts/ui/game_ui/world_panel_routes.gd"
 
 const SelectedCellRoutesScript = preload("res://scripts/ui/game_ui/selected_cell_routes.gd")
+const WarDeclarationRoutes = preload("res://scripts/ui/game_ui/war_declaration_routes.gd")
 const SceneRequest = preload("res://scripts/game/loading_resource_request.gd")
 const ANNUAL_SCENE := "res://scenes/ui/annual_report_workspace.tscn"
 var _annual_prefetch: SceneRequest
@@ -420,6 +421,22 @@ func notify_workspace_closed() -> void:
 
 func show_narrative_event_offer(offer: Dictionary) -> void:
 	_overlay_component.show_narrative_event_offer(self, offer)
+
+
+func show_war_declaration_defender(offer: Dictionary) -> void:
+	WarDeclarationRoutes.open_defender_offer(self, offer)
+
+
+func open_war_declaration_ceremony(payload: Dictionary) -> void:
+	WarDeclarationRoutes.open_attacker_ceremony(self, payload)
+
+
+func close_war_declaration_banner() -> void:
+	WarDeclarationRoutes.close_banner(self)
+
+
+func is_war_declaration_banner_open() -> bool:
+	return WarDeclarationRoutes.is_banner_open(self)
 
 
 func show_narrative_event_outcome(resolution: Dictionary) -> void:

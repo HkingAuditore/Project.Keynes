@@ -261,8 +261,8 @@ struct RuntimeEnvironmentSnapshot {
     bool  climate_worker_authoritative = false;
     std::vector<double> climate_capture_cursors; // CLM2 continuation, not a POD wire field.
     float climate_paw_water_balance_weight = 0.35f;
-    float climate_paw_soil_buffer_weight = 0.25f;
-    float climate_paw_drought_penalty = 0.65f;
+    float climate_paw_soil_buffer_weight = 0.30f;
+    float climate_paw_drought_penalty = 0.25f;
     // 生产 Climate round 是按 stride 跑的，不是每日一轮（实测 60x40 下约每 10 日
     // 一轮）。worker 若每天都跑 pass_a，就会在生产没动的日子里单方面推进温度场——
     // 分叉矩阵会把这种节拍错位报成算法分叉。

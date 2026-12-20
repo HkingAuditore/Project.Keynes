@@ -176,14 +176,51 @@ func pick_edge_at(world: Vector2, tolerance: float) -> int:
 			if key < 0 or seen.has(key) or not _edge_lookup.has(key):
 				continue
 			seen[key] = true
-			var mid := edge_world_midpoint(key)
-			if is_nan(mid.x):
+			var seg := _edge_world_segment(key, world.x)
+			if seg.size() < 2:
 				continue
-			var distance := mid.distance_to(world)
+			var closest := Geometry2D.get_closest_point_to_segment(world, seg[0], seg[1])
+			var distance := closest.distance_to(world)
 			if distance <= best_distance:
 				best_distance = distance
 				best = key
 	return best
+
+
+func _ensure_corners() -> void:
+	if _corners.size() == 6 and is_equal_approx(_corners[0].length(), _hex_size):
+		return
+	var corners := PackedVector2Array()
+	corners.resize(6)
+	for i in 6:
+		var ang := deg_to_rad(60.0 * float(i) - 30.0)
+		corners[i] = Vector2(cos(ang), sin(ang)) * _hex_size
+	_corners = corners
+
+
+func _edge_world_segment(key: int, reference_x: float) -> PackedVector2Array:
+	if _map == null or key < 0:
+		return PackedVector2Array()
+	var cell: int = key / 6
+	var dir: int = key % 6
+	var neighbor := _neighbor_of(cell, dir)
+	if neighbor < 0 or neighbor >= _cell_count:
+		return PackedVector2Array()
+	var cell_obj = _map.cell_at(cell)
+	var nb_obj = _map.cell_at(neighbor)
+	if cell_obj == null or nb_obj == null:
+		return PackedVector2Array()
+	_ensure_corners()
+	var seg := _hex_edge(cell_obj, nb_obj)
+	if seg.size() < 2:
+		return PackedVector2Array()
+	if _wrap > 0.0001:
+		var mid := (seg[0] + seg[1]) * 0.5
+		var wrapped_mid := HexUtils.nearest_display_world(mid, reference_x, _wrap)
+		var shift := wrapped_mid.x - mid.x
+		seg[0].x += shift
+		seg[1].x += shift
+	return seg
 
 
 ## 一条战线边的世界中点（跨 wrap 时用最近镜像）。NaN = 该边不可定位。
@@ -266,12 +303,7 @@ func _rebuild() -> void:
 		_update_visibility()
 		return
 	var started := Time.get_ticks_usec()
-	var corners := PackedVector2Array()
-	corners.resize(6)
-	for i in 6:
-		var ang := deg_to_rad(60.0 * float(i) - 30.0)
-		corners[i] = Vector2(cos(ang), sin(ang)) * _hex_size
-	_corners = corners
+	_ensure_corners()
 	var offsets := PackedFloat32Array([0.0])
 	if _wrap > 0.0001:
 		offsets = PackedFloat32Array([-_wrap, 0.0, _wrap])

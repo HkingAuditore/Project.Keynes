@@ -31,17 +31,18 @@ func _init() -> void:
 	for value in [true, "1", 2.5, null]:
 		missing.base.difficulty = value
 		_expect("invalid difficulty rejected", NewGameConfig.from_dictionary(missing).code == "difficulty_invalid")
-	_expect("five world presets", WorldDifficulty.option_items().size() == 5)
-	for level in range(5):
+	_expect("four world presets", WorldDifficulty.option_items().size() == 4)
+	for level in range(4):
 		var preset := WorldDifficulty.preset(level)
 		var profile = WorldDifficulty.apply_to_profile(load("res://data/economy/default_economy.tres"), level)
 		var packet: Dictionary = profile.duplicate_deep(Resource.DEEP_DUPLICATE_ALL).to_native_profile()
 		_expect("cooperative configuration keeps world rules %d" % level,
-			packet.world_difficulty == level and packet.market_scope == int(level == 4)
+			packet.world_difficulty == level and packet.market_scope == int(level == 3)
 			and packet.need_scale_by_tier_q16 == WorldDifficulty.need_scale_q16(level))
-		_expect("market mode for level %d" % level, preset.get("market_scope", -1) == int(level == 4))
-	_expect("hell shares extreme economic pressure", WorldDifficulty.ai_difficulty(4) == "extreme"
-		and WorldDifficulty.need_scale_for_tier(4, 1) == 393216)
+		_expect("market mode for level %d" % level, preset.get("market_scope", -1) == int(level == 3))
+	_expect("extreme uses district market with hard need scale", WorldDifficulty.ai_difficulty(3) == "extreme"
+		and WorldDifficulty.need_scale_for_tier(3, 1) == 196608
+		and WorldDifficulty.need_scale_q16(3) == WorldDifficulty.need_scale_q16(WorldDifficulty.HARD))
 	var bad_difficulty := NewGameConfig.new()
 	bad_difficulty.country.name = "ok"
 	bad_difficulty.base.initial_seed = 1

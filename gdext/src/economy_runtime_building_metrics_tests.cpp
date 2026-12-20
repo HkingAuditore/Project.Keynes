@@ -789,6 +789,78 @@ bool EconomyTargetSelectorTests::run_building_investment_review(std::string &err
         }
     }
 
+    // Regression: retained non-food output consumed in-kind must be credited
+    // at its full market-price value in last_in_kind_livelihood_value and
+    // projected_owner_income_per_day rather than capped at this building's
+    // owner living cost.
+    {
+        auto in_kind_rt = std::make_unique<NativeEconomyRuntime>();
+        auto &ir = *in_kind_rt;
+        ir._cell_count = 1;
+        ir._epoch_days = 1;
+        ir._epoch_active_tax_mask = 0;
+        ir.market_store().market_count = 1;
+        ir.market_store().good_count = 1;
+        ir.market_store().cell_to_market = {0};
+        ir.market_store().price = {65000};
+        ir.market_store().stock = {0};
+        ir._good_ids = {"logs"};
+        ir._good_storage_modes = {0};
+        ir._good_monetary_issue_values = {0};
+        ir._need_ids = {"fuel"};
+        ir._ethnicity_need_factor_q16 = {NativeEconomyRuntime::Q16_ONE};
+        ir._survival_food_good_mask = {0};
+        ir._building_cell_offsets = {0, 1};
+        ir._signatures = {{0, 0, 0}};
+        ir._plans = {{0, 1}};
+        NativeEconomyRuntime::Need need;
+        need.stable_id = 0;
+        need.base_qty_per_person = 1000;
+        need.living_cost_weight_q16 = NativeEconomyRuntime::Q16_ONE;
+        need.variant_begin = 0;
+        need.variant_count = 1;
+        ir._needs = {need};
+        NativeEconomyRuntime::VariantChoice choice;
+        choice.preference_q16 = NativeEconomyRuntime::Q16_ONE;
+        choice.component_begin = 0;
+        choice.component_count = 1;
+        ir._variants = {choice};
+        ir._components = {{0, 400}}; // living cost = 26000
+        NativeEconomyRuntime::BuildingType camp;
+        camp.owner_slots_per_building = 2;
+        camp.owner_profession_id = 0;
+        camp.output_count = 1;
+        camp.output_begin = 0;
+        ir._building_types = {camp};
+        ir._building_outputs = {{0, 1600}};
+        NativeEconomyRuntime::BuildingGroup group;
+        group.cell = 0;
+        group.type_id = 0;
+        group.owner_signature_id = 0;
+        group.count = 1;
+        group.filled_owner = 1;
+        group.last_output = 1600;
+        group.last_sold = 0;
+        group.last_discarded = 0;
+        group.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE / 2;
+        ir.append_building_group(group);
+        ir._building_owner_livelihood_credit = {104000}; // 1600 * 65000 / 1000
+        int64_t sat = 0;
+        int64_t restarted = 0;
+        int64_t failed = 0;
+        ir.finalize_household_building_cell(0, sat, restarted, failed);
+        if (ir.building_view(0).last_in_kind_livelihood_value != 104000) {
+            error = "in_kind_livelihood_value_capped_below_market_value";
+            return false;
+        }
+        const int64_t income = ir.projected_owner_income_per_day(
+            ir.building_view(0), sat);
+        if (income != 104000) {
+            error = "projected_owner_income_did_not_use_full_in_kind_market_value";
+            return false;
+        }
+    }
+
 #include "economy_runtime_building_metrics_tests_joint_output.inc"
     return true;
 }

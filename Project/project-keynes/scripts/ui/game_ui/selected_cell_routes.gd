@@ -347,14 +347,16 @@ static func _revision_selection_context(host, revision: Dictionary) -> String:
 	]
 
 static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -> bool:
-	if host._player_controller is PlayerController and not host._player_controller.panel_access.lock_reason("military").is_empty():
-		return false
+	var military_locked: bool = host._player_controller is PlayerController \
+		and not host._player_controller.panel_access.lock_reason("military").is_empty()
 	var logistics := kind in ["supply_front", "supply_corps"]
 	if logistics:
 		kind = kind.trim_prefix("supply_")
+	if military_locked and (logistics or kind != "front"):
+		return false
 	if host._right_panel == null or host._player_controller == null or kind.is_empty() or (id < 0 if kind == "front" else id == 0):
 		return false
-	if kind in ["front", "corps"] and host._country_panel != null and host._country_view_model != null:
+	if not military_locked and kind in ["front", "corps"] and host._country_panel != null and host._country_view_model != null:
 		var sector: Dictionary = {}
 		if kind == "front" and host._player_controller.has_method("military_front_sector"):
 			sector = host._player_controller.military_front_sector(id)

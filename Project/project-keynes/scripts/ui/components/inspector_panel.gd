@@ -205,6 +205,9 @@ func _ready() -> void:
 	_object_detail_dialog.good_chain_requested.connect(
 		func(good_id: String, context: Dictionary) -> void:
 			good_chain_requested.emit(good_id, context))
+	_object_detail_dialog.good_detail_requested.connect(
+		func(good_id: String) -> void:
+			object_details_requested.emit({"kind": "good", "row_id": "market_%s" % good_id}))
 	_family_workspace.closed.connect(_on_detail_closed)
 	_family_workspace.colonization_requested.connect(
 		func(family_handle: int, source_cell: int) -> void:

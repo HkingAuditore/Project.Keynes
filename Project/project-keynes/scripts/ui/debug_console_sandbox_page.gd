@@ -6,6 +6,10 @@ extends RefCounted
 
 var _host: Control
 var _skip_confirm_check: CheckBox
+var _prosper_era_spin: SpinBox
+var _prosper_spread_spin: SpinBox
+var _prosper_population_spin: SpinBox
+var _prosper_population_spread_spin: SpinBox
 var _status_label: Label
 var _country_option: OptionButton
 var _selected_cell_label: Label
@@ -136,6 +140,71 @@ func _build_target_section(parent: VBoxContainer) -> void:
 	_skip_confirm_check.text = "跳过二次确认（勾选后点击立即排入下一日队列）"
 	_skip_confirm_check.button_pressed = false
 	parent.add_child(_skip_confirm_check)
+
+	var prosper_button := UIControlParts.button()
+	prosper_button.name = "GMSandboxProsperAllCountries"
+	prosper_button.text = "一键繁荣所有国家"
+	prosper_button.tooltip_text = "按目标时代和随机范围提升所有国家，并扩张领土和增加建筑"
+	prosper_button.custom_minimum_size.y = 40.0
+	prosper_button.pressed.connect(func() -> void:
+		_host._run_gm_visual_command("economy.prosper_all_countries", {
+			"target_era": int(_prosper_era_spin.value) if _prosper_era_spin != null else 6,
+			"era_spread": int(_prosper_spread_spin.value) if _prosper_spread_spin != null else 2,
+			"target_population": int(_prosper_population_spin.value) if _prosper_population_spin != null else 3000,
+			"population_spread": int(_prosper_population_spread_spin.value) if _prosper_population_spread_spin != null else 1500,
+		}))
+	var prosper_options := UIControlParts.h_box_container()
+	prosper_options.add_theme_constant_override("separation", UITokens.SPACE_XS)
+	var era_label := UIControlParts.label()
+	era_label.text = "目标时代"
+	prosper_options.add_child(era_label)
+	_prosper_era_spin = SpinBox.new()
+	_prosper_era_spin.name = "GMSandboxProsperTargetEra"
+	_prosper_era_spin.min_value = 0
+	_prosper_era_spin.max_value = 10
+	_prosper_era_spin.step = 1
+	_prosper_era_spin.value = 6
+	prosper_options.add_child(_prosper_era_spin)
+	var spread_label := UIControlParts.label()
+	spread_label.text = "随机范围 ±"
+	prosper_options.add_child(spread_label)
+	_prosper_spread_spin = SpinBox.new()
+	_prosper_spread_spin.name = "GMSandboxProsperEraSpread"
+	_prosper_spread_spin.min_value = 0
+	_prosper_spread_spin.max_value = 10
+	_prosper_spread_spin.step = 1
+	_prosper_spread_spin.value = 2
+	prosper_options.add_child(_prosper_spread_spin)
+	parent.add_child(prosper_options)
+	var population_options := UIControlParts.h_box_container()
+	population_options.add_theme_constant_override("separation", UITokens.SPACE_XS)
+	var population_label := UIControlParts.label()
+	population_label.text = "基准人口"
+	population_options.add_child(population_label)
+	_prosper_population_spin = SpinBox.new()
+	_prosper_population_spin.name = "GMSandboxProsperTargetPopulation"
+	_prosper_population_spin.min_value = 0
+	_prosper_population_spin.max_value = 1000000
+	_prosper_population_spin.step = 100
+	_prosper_population_spin.value = 3000
+	population_options.add_child(_prosper_population_spin)
+	var population_spread_label := UIControlParts.label()
+	population_spread_label.text = "人口随机范围 ±"
+	population_options.add_child(population_spread_label)
+	_prosper_population_spread_spin = SpinBox.new()
+	_prosper_population_spread_spin.name = "GMSandboxProsperPopulationSpread"
+	_prosper_population_spread_spin.min_value = 0
+	_prosper_population_spread_spin.max_value = 1000000
+	_prosper_population_spread_spin.step = 100
+	_prosper_population_spread_spin.value = 1500
+	population_options.add_child(_prosper_population_spread_spin)
+	parent.add_child(population_options)
+	var population_hint := UIControlParts.label()
+	population_hint.text = "人口随机参数仅作录制预设显示，批量繁荣不会直接改写人口，以保持守恒。"
+	population_hint.add_theme_color_override("font_color", UITokens.TEXT_MUTED)
+	population_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(population_hint)
+	parent.add_child(prosper_button)
 
 	_status_label = UIControlParts.label()
 	_status_label.name = "GMSandboxStatusLabel"

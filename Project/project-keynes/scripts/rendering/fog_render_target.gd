@@ -44,6 +44,7 @@ func build(layer: CanvasItem, mesh: MeshInstance2D) -> void:
 	blit_material.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
 	blit.material = blit_material
 	blit.top_level = true
+	blit.z_as_relative = false
 	blit.z_index = 12
 	blit.visible = false
 	layer.add_child(blit)

@@ -20,7 +20,7 @@ func _run() -> void:
 	var market_test := scenario in ["national", "hell"]
 	var selection_test := scenario in ["selected", "selected_hell"]
 	if market_test or selection_test:
-		config.base.difficulty = WorldDifficulty.HELL if scenario in ["hell", "selected_hell"] else WorldDifficulty.NORMAL
+		config.base.difficulty = WorldDifficulty.EXTREME if scenario in ["hell", "selected_hell"] else WorldDifficulty.NORMAL
 	config.country.foreign_count = 2 if market_test or scenario in ["multicountry", "military"] else 0
 	config.base.map_width = 40
 	config.base.map_height = 28

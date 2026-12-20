@@ -1,4 +1,5 @@
 #include "world_ext.h"
+#include "detail_river_clearance.h"
 #include "detail_road_clearance.h"
 
 #include "component_bind_table.gen.h"  // A1 / dots-migration-roadmap §3 — autogen by tools/codegen/gen_cpp_bind_table.py
@@ -203,6 +204,7 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
     const int angle_salt = use_surface ? int(knobs.get("surface_angle_salt", 0)) : 0;
     const bool mineral = bool(knobs.get("mineral_scatter", false));
     const DetailRoadClearance roads(knobs);
+    const DetailRiverClearance river_clearance(knobs);
 
     const double TAU = 6.283185307179586;
 
@@ -520,8 +522,12 @@ godot::Dictionary DCWorldExt::encode_detail_scatter(godot::Dictionary knobs) {
             if (spawn_domain == 1 && !pos_is_water) {
                 continue;
             }
-            const bool check_river = spawn_domain != 1 && has_flow;
-            const double river = check_river ? sample(FLOW, flow_w, flow_h, px, py) : 0.0;
+            const bool check_river = spawn_domain != 1 && (river_clearance.is_valid() || has_flow);
+            const double river = check_river
+                ? (river_clearance.is_valid()
+                    ? river_clearance.sample_flow(location.grid_index, px, py, wrap_period_x)
+                    : sample(FLOW, flow_w, flow_h, px, py))
+                : 0.0;
             if (check_river && river >= river_clear) {
                 continue;
             }

@@ -478,6 +478,9 @@ godot::Dictionary DCWorldExt::run_bake_geometry_fields_pass(godot::Dictionary kn
 
     // 其余几何场（失败置空，由 GDScript 决定是否硬报错）
     out["flow_buffer"] = riv_ok ? PackedFloat32Array(riv.get("out_buf", PackedFloat32Array())) : PackedFloat32Array();
+    if (riv_ok && riv.has("river_clearance")) {
+        out["river_clearance"] = riv.get("river_clearance", Dictionary());
+    }
     out["latitude_buffer"] = lat_ok ? PackedFloat32Array(lat.get("latitude_buffer", PackedFloat32Array())) : PackedFloat32Array();
     out["water_depth_buffer"] = water_depth_buf;  // [water-depth-tex] 海/湖统一 R8 深度（空=回退旧 shader 路径）
 

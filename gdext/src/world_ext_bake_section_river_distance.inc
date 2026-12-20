@@ -71,6 +71,57 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
     }
     uint8_t * const surface = river_surface.is_empty() ? nullptr : river_surface.ptrw();
 
+    // [river-clearance] Optional exact world-space visual-river segments binned by
+    // odd-r hex grid cell, used by vegetation scatter so large prefabricated maps
+    // do not turn the fixed-pixel erosion flow_buffer into a ~1-2 hex bare strip.
+    const bool emit_river_clearance = bool(knobs.get("emit_river_clearance", false));
+    const int map_w = int(knobs.get("map_width", 0));
+    const int map_h = int(knobs.get("map_height", 0));
+    const double visual_stroke_factor = std::max(0.0, double(knobs.get("visual_river_stroke_hex_factor", 0.014)));
+    const double clearance_band_world = double(hex_size) * std::max(0.05, double(knobs.get("river_clearance_band_hex", 0.30)));
+    const bool build_clearance = emit_river_clearance && map_w > 0 && map_h > 0 && visual_stroke_factor > 0.0;
+    const double visual_base_radius_world = double(hex_size) * visual_stroke_factor;
+    const double clearance_min_step = double(hex_size) * 0.20;
+    const double clearance_min_step_sq = clearance_min_step * clearance_min_step;
+    const double hex_dx = std::sqrt(3.0) * double(hex_size);
+    const double hex_dy = 1.5 * double(hex_size);
+    std::vector<godot::Vector2> cl_seg_a, cl_seg_b;
+    std::vector<float> cl_seg_r;
+    std::vector<std::vector<int32_t>> cl_buckets;
+    if (build_clearance) {
+        cl_buckets.resize(size_t(map_w) * size_t(map_h));
+    }
+    auto record_clearance_segment = [&](float ax, float ay, float bx, float by, float r_world) {
+        if (!build_clearance) return;
+        const int32_t seg_idx = int32_t(cl_seg_r.size());
+        cl_seg_a.emplace_back(ax, ay);
+        cl_seg_b.emplace_back(bx, by);
+        cl_seg_r.push_back(r_world);
+        const double margin = double(r_world) + clearance_band_world;
+        const double min_x = double(ax < bx ? ax : bx) - margin;
+        const double max_x = double(ax > bx ? ax : bx) + margin;
+        const double min_y = double(ay < by ? ay : by) - margin;
+        const double max_y = double(ay > by ? ay : by) + margin;
+        const int r0 = std::max(0, int(std::floor(min_y / hex_dy)) - 1);
+        const int r1 = std::min(map_h - 1, int(std::ceil(max_y / hex_dy)) + 1);
+        for (int row = r0; row <= r1; ++row) {
+            const double row_shift = (row & 1) ? 0.5 : 0.0;
+            const int c0 = int(std::floor(min_x / hex_dx - row_shift)) - 1;
+            const int c1 = int(std::ceil(max_x / hex_dx - row_shift)) + 1;
+            const size_t row_off = size_t(row) * size_t(map_w);
+            if (c1 - c0 >= map_w) {
+                for (int col = 0; col < map_w; ++col) {
+                    cl_buckets[row_off + size_t(col)].push_back(seg_idx);
+                }
+            } else {
+                for (int c = c0; c <= c1; ++c) {
+                    const int col = ((c % map_w) + map_w) % map_w;
+                    cl_buckets[row_off + size_t(col)].push_back(seg_idx);
+                }
+            }
+        }
+    };
+
     // warp 噪声：复刻 map_baker.gd::_init_noise 的 _warp_noise_lo / _warp_noise_hi。
     Ref<FastNoiseLite> warp_lo;  warp_lo.instantiate();
     Ref<FastNoiseLite> warp_hi;  warp_hi.instantiate();
@@ -144,7 +195,8 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
     // rt：每个 coarse 点的"端点半径乘子"(1=满宽，<1=向尖点淡出)，随 CR 一并致密化、逐像素缩放半径。
     std::vector<float> dpx, dpy, dwd, dtp, turns;  // dense warped points + widths + taper（run-local，复用）
     auto stamp_run = [&](const std::vector<float> &rx, const std::vector<float> &ry,
-                         const std::vector<float> &rw, const std::vector<float> &rt) {
+                         const std::vector<float> &rw, const std::vector<float> &rt,
+                         bool record_clearance = false) {
         const int m = int(rx.size());
         if (m < 2) return;
         // ── Catmull-Rom 致密化 with widths（镜像 _catmull_rom_dense_with_widths）──
@@ -181,6 +233,24 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
         dtp.push_back(rt[m - 1]);
         // ── 变宽 polyline stamp（镜像 _stamp_polyline_variable）──
         const int dn = int(dpx.size());
+        if (record_clearance && build_clearance && dn >= 2) {
+            int last_k = 0;
+            float max_w = dwd[0];
+            float max_tp = dtp[0];
+            for (int k = 1; k < dn; ++k) {
+                if (dwd[k] > max_w) max_w = dwd[k];
+                if (dtp[k] > max_tp) max_tp = dtp[k];
+                const double sdx = double(dpx[k]) - double(dpx[last_k]);
+                const double sdy = double(dpy[k]) - double(dpy[last_k]);
+                if (k == dn - 1 || (sdx * sdx + sdy * sdy) >= clearance_min_step_sq) {
+                    const float rw_world = float(visual_base_radius_world * (0.18 + std::pow(double(max_w), 1.85) * 5.2) * double(max_tp));
+                    record_clearance_segment(dpx[last_k], dpy[last_k], dpx[k], dpy[k], rw_world);
+                    last_k = k;
+                    max_w = dwd[k];
+                    max_tp = dtp[k];
+                }
+            }
+        }
         float arc = 0.0f;
         const float radians_per_unit = float(2.0 * M_PI) / std::max(1e-4f, 1.6f * hex_size);
         if (surface != nullptr) {
@@ -441,7 +511,7 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
             const int clen = int(px.size());
             if (clen < 2) continue;
             if (wrap_period_x <= 0.0001) {
-                stamp_run(px, py, pw, ptp);
+                stamp_run(px, py, pw, ptp, true);
                 continue;
             }
             const auto bounds = std::minmax_element(px.begin(), px.end());
@@ -451,15 +521,21 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
                     (raster_min_x - margin_x - chain_max_x) / wrap_period_x));
             const int copy_max = int(std::floor(
                     (raster_max_x + margin_x - chain_min_x) / wrap_period_x));
+            bool recorded_clearance = false;
             for (int copy = copy_min; copy <= copy_max; ++copy) {
                 if (copy == 0) {
-                    stamp_run(px, py, pw, ptp);
+                    stamp_run(px, py, pw, ptp, !recorded_clearance);
+                    recorded_clearance = true;
                     continue;
                 }
                 shifted_x.resize(px.size());
                 const float shift = float(double(copy) * wrap_period_x);
                 for (size_t k = 0; k < px.size(); ++k) shifted_x[k] = px[k] + shift;
-                stamp_run(shifted_x, py, pw, ptp);
+                stamp_run(shifted_x, py, pw, ptp, false);
+            }
+            if (!recorded_clearance && build_clearance) {
+                // Still record the canonical chain for clearance even if copy 0 missed raster bounds.
+                stamp_run(px, py, pw, ptp, true);
             }
         }
     }
@@ -512,6 +588,51 @@ godot::Dictionary DCWorldExt::run_bake_river_sdf_pass(godot::Dictionary knobs) {
     out["elapsed_ms"] = std::chrono::duration<double, std::milli>(t1 - t0).count();
     out["out_buf"] = out_buf;
     if (surface != nullptr) out["river_surface"] = river_surface;
+    if (build_clearance && !cl_seg_r.empty()) {
+        Dictionary cl;
+        const int64_t total_cells = int64_t(map_w) * int64_t(map_h);
+        PackedInt32Array offsets;
+        offsets.resize(total_cells + 1);
+        int32_t *off_ptr = offsets.ptrw();
+        int64_t running = 0;
+        for (int64_t ci = 0; ci < total_cells; ++ci) {
+            off_ptr[ci] = int32_t(running);
+            running += int64_t(cl_buckets[size_t(ci)].size());
+        }
+        off_ptr[total_cells] = int32_t(running);
+        PackedInt32Array segs;
+        segs.resize(running);
+        int32_t *segs_ptr = segs.ptrw();
+        int64_t cursor = 0;
+        for (int64_t ci = 0; ci < total_cells; ++ci) {
+            const auto &b = cl_buckets[size_t(ci)];
+            for (int32_t s : b) segs_ptr[cursor++] = s;
+        }
+        const int64_t sc = int64_t(cl_seg_r.size());
+        godot::PackedVector2Array pa, pb;
+        PackedFloat32Array pr;
+        pa.resize(sc);
+        pb.resize(sc);
+        pr.resize(sc);
+        godot::Vector2 *pa_ptr = pa.ptrw();
+        godot::Vector2 *pb_ptr = pb.ptrw();
+        float *pr_ptr = pr.ptrw();
+        for (int64_t si = 0; si < sc; ++si) {
+            pa_ptr[si] = cl_seg_a[size_t(si)];
+            pb_ptr[si] = cl_seg_b[size_t(si)];
+            pr_ptr[si] = cl_seg_r[size_t(si)];
+        }
+        cl["grid_w"] = map_w;
+        cl["grid_h"] = map_h;
+        cl["hex_size"] = double(hex_size);
+        cl["band_world"] = clearance_band_world;
+        cl["cell_offsets"] = offsets;
+        cl["cell_segs"] = segs;
+        cl["seg_a"] = pa;
+        cl["seg_b"] = pb;
+        cl["seg_r"] = pr;
+        out["river_clearance"] = cl;
+    }
     out["width"] = w;
     out["height"] = h;
     out["format"] = String("F32");

@@ -82,7 +82,7 @@ int64_t NativeEconomyRuntime::production_climate_capacity_q16(
         static_cast<size_t>(type.production_climate_profile_id)];
     const EnvironmentSample environment = environment_sample_for_cell(cell);
     auto fit_q16 = [&](int32_t signal, int32_t optimum,
-                       int32_t tolerance) -> int64_t {
+                       int64_t tolerance) -> int64_t {
         const int64_t delta = std::llabs(
             static_cast<int64_t>(signal) - optimum);
         return std::clamp<int64_t>(Q16_ONE - mul_div_sat(
@@ -103,9 +103,13 @@ int64_t NativeEconomyRuntime::production_climate_capacity_q16(
         daily_temperature ? environment.temperature_q16 : environment.temperature_30d_q16,
         climate.temperature_opt_q16,
         climate.temperature_tolerance_q16);
+    const int64_t water_tolerance_q16 =
+        environment.plant_available_water_q16 > climate.water_opt_q16
+            ? static_cast<int64_t>(climate.water_tolerance_q16) * 2
+            : static_cast<int64_t>(climate.water_tolerance_q16);
     water_fit = fit_q16(
         environment.plant_available_water_q16, climate.water_opt_q16,
-        climate.water_tolerance_q16);
+        water_tolerance_q16);
     if (temperature_fit_q16 != nullptr) *temperature_fit_q16 = temperature_fit;
     if (water_fit_q16 != nullptr) *water_fit_q16 = water_fit;
     const int64_t raw = std::min(temperature_fit, water_fit);

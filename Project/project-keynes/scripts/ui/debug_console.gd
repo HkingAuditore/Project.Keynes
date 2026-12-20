@@ -469,11 +469,15 @@ func _on_gm_grass_tuner_pressed() -> void:
 	if tree == null or tree.root == null:
 		_append_gm_output("场景树未就绪，无法打开草地调试面板", true)
 		return
-	var gcl := tree.root.find_child("GrassComputeLayer", true, false)
-	if gcl == null or not gcl.has_method("_toggle_tuner_panel"):
-		_append_gm_output("当前未进入地图世界，未找到 GrassComputeLayer", true)
+	# 当前运行时使用 GrassTuftInstancedLayer。保留 Compute 查找作为旧场景
+	# 的兼容回退，避免 GM 入口随着草地实现切换而失效。
+	var grass_layer: Node = tree.root.find_child("GrassTuftInstancedLayer", true, false)
+	if grass_layer == null or not grass_layer.has_method("_toggle_tuner_panel"):
+		grass_layer = tree.root.find_child("GrassComputeLayer", true, false)
+	if grass_layer == null or not grass_layer.has_method("_toggle_tuner_panel"):
+		_append_gm_output("当前未进入地图世界，未找到草地调参控制器", true)
 		return
-	gcl.call("_toggle_tuner_panel")
+	grass_layer.call("_toggle_tuner_panel")
 	_append_gm_output("已切换草地实时调试面板 (Compute / Shell A/B)", false)
 
 
@@ -647,6 +651,9 @@ func _on_gm_action_completed(action_id: String, result: Dictionary) -> void:
 	var prefix := "点击接管" if action_id == "country.click_claim_territory" else action_id
 	_append_gm_output("%s：%s" % [prefix, String(result.get("message", "无返回信息"))],
 		not bool(result.get("ok", false)))
+	if action_id == "economy.prosper_all_countries" and _gm_sandbox_page != null:
+		_gm_sandbox_page.show_feedback(String(result.get("message", "无返回信息")),
+			not bool(result.get("ok", false)))
 
 
 # 性能 / 渲染实验开关：原 F3/F4/F5/F9/F10/F11/F12/L 热键的 UI 等价入口。

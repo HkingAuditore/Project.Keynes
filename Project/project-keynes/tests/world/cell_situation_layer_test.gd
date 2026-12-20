@@ -87,6 +87,14 @@ func _run() -> void:
 	_expect("后台提交不让分页反复停在第一页", economy.batches.size() == 2
 		and economy.batches[1] != first)
 	var target: int = first[0]
+	layer.queue_redraw()
+	await process_frame
+	var vacant_drawn := false
+	for hit in layer._hits:
+		if int(hit.kind) == Layer.VACANT_JOBS_KIND:
+			vacant_drawn = true
+			break
+	_expect("地块不绘制岗位空缺图标", not vacant_drawn)
 	weather.drought = target
 	layer._update_weather(target)
 	_expect("经济和干旱告警同格并存", int(layer._rows[target].flags) == (1 | 8 | 16 | 64 | 128))

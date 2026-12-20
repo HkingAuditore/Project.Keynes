@@ -211,9 +211,10 @@ func _refresh_hud_alerts_and_badges(host, economy: Dictionary, cash_valid: bool,
 		var unrest_btn := host._top_bar.get_node_or_null("%UnrestButton") as Button
 		if unrest_btn != null and unrest_btn.visible:
 			unrest_count = maxi(1, int(unrest_btn.text.to_int()))
+	var active_wars := _published_active_wars(host)
 	var alerts := HudAlertStripScript.build_alerts(
 		economy, cash_valid, cash_coins, net_daily, net_valid, unrest_count,
-		research, host._era_advancement_snapshot, host._era_offer)
+		research, host._era_advancement_snapshot, host._era_offer, active_wars)
 	if host._alert_strip != null:
 		var avail_w: float = float(host._alert_strip.offset_right) - float(host._alert_strip.offset_left)
 		var max_flags := 4 if avail_w >= 460.0 else (3 if avail_w >= 340.0 else 2)
@@ -221,6 +222,7 @@ func _refresh_hud_alerts_and_badges(host, economy: Dictionary, cash_valid: bool,
 	if host._country_action_bar != null:
 		var econ_tone := ""
 		var tech_tone := ""
+		var diplo_tone := ""
 		for item in alerts:
 			var route := String(item.get("route", ""))
 			var tone := String(item.get("tone", ""))
@@ -229,8 +231,47 @@ func _refresh_hud_alerts_and_badges(host, economy: Dictionary, cash_valid: bool,
 					econ_tone = tone
 			elif route == "technology":
 				tech_tone = "action"
+			elif route == "diplomacy":
+				if tone == "risk" or diplo_tone.is_empty():
+					diplo_tone = tone
 		host._country_action_bar.set_badge("economy", econ_tone)
 		host._country_action_bar.set_badge("technology", tech_tone)
+		host._country_action_bar.set_badge("diplomacy", diplo_tone)
+
+
+func _published_active_wars(host) -> Array:
+	if host._country_view_model == null or host._player_controller == null:
+		return []
+	var military = host._player_controller.get_military_facade() \
+		if host._player_controller.has_method("get_military_facade") else null
+	if military == null or not military.has_method("snapshot") or not military.has_method("is_configured") \
+			or not military.is_configured():
+		return []
+	var snap: Dictionary = military.snapshot()
+	if not bool(snap.get("ok", false)):
+		return []
+	var player_slot := int(snap.get("country", -1))
+	if player_slot < 0:
+		return []
+	var country_names := {}
+	if host._player_controller.has_method("get_country_facade"):
+		var cf = host._player_controller.get_country_facade()
+		if cf != null and cf.has_method("country_name_by_slot"):
+			country_names["cf"] = cf
+	var out: Array = []
+	for war in snap.get("wars", []):
+		if not (war is Dictionary) or not bool(war.get("active", false)):
+			continue
+		var atk := int(war.get("attacker", -1))
+		var def := int(war.get("defender", -1))
+		if atk != player_slot and def != player_slot:
+			continue
+		var enemy_slot := def if atk == player_slot else atk
+		var enemy_name := ""
+		if country_names.has("cf"):
+			enemy_name = String(country_names["cf"].country_name_by_slot(enemy_slot)).strip_edges()
+		out.append({"war_id": int(war.get("id", 0)), "enemy_slot": enemy_slot, "enemy_name": enemy_name})
+	return out
 
 
 func on_hud_alert_activated(host, _alert_key: String, payload: Dictionary) -> void:
@@ -240,6 +281,8 @@ func on_hud_alert_activated(host, _alert_key: String, payload: Dictionary) -> vo
 			host.open_country_section("economy", String(payload.get("chapter", "overview")))
 		"technology":
 			host.open_country_section("technology")
+		"diplomacy":
+			host.open_country_section("diplomacy", String(payload.get("chapter", "wars")))
 		"era_reward":
 			host.era_reward_open_requested.emit()
 		"era_panel":

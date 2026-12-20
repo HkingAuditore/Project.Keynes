@@ -63,7 +63,8 @@ static func configure(
 		return
 	if not tooltip.is_empty():
 		button.tooltip_text = tooltip
-	button.toggle_mode = toggle
+	var is_check := button is CheckBox or button is CheckButton
+	button.toggle_mode = toggle or is_check
 	if toggle:
 		button.set_pressed_no_signal(active)
 

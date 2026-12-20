@@ -565,6 +565,10 @@ func _check_layout_refresh_and_branch_hub(failures: PackedStringArray) -> void:
 		var sel_title := detail_card.find_child("Title", true, false) as Label
 		if sel_title == null or sel_title.text != "科林斯":
 			failures.append("selecting ledger row did not update SelectedBranchCard: %s" % (sel_title.text if sel_title != null else ""))
+		var branch_kicker := detail_card.find_child("BranchKicker", true, false) as Label
+		if branch_kicker == null or not branch_kicker.text.contains("斯巴达赵氏（2）") \
+				or not branch_kicker.text.contains("科林斯"):
+			failures.append("selected branch identity strip is unclear: %s" % (branch_kicker.text if branch_kicker != null else ""))
 		(detail_card.find_child("LocateBranchBtn", true, false) as Button).pressed.emit()
 		(detail_card.find_child("InspectBranchBtn", true, false) as Button).pressed.emit()
 		(detail_card.find_child("PinBranchBtn", true, false) as Button).pressed.emit()

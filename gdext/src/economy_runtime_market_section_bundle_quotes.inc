@@ -8,9 +8,10 @@
         return effective_household_good_quantity(
             cohort_cell(slot), component.good_id, component.qty_per_need, sat);
     };
+    const int32_t consumption_tax_kind = CountryApi::TAX_CONSUMPTION;
     const bool consumption_tax_active =
         (_epoch_active_tax_mask & static_cast<uint8_t>(
-            1U << CountryApi::TAX_CONSUMPTION)) != 0;
+            1U << consumption_tax_kind)) != 0;
     bool family_purchase_discount_active = false;
     for (int32_t local = 0; local < cohort_count; ++local) {
         if (family_purchase_pay_factor_q16(slots[local]) < Q16_ONE) {
@@ -23,6 +24,19 @@
     const bool income_tax_active =
         (_epoch_active_tax_mask & static_cast<uint8_t>(
             1U << CountryApi::TAX_INCOME)) != 0;
+    const auto cohort_variant_base_price = [&](int32_t slot, int32_t variant_id) {
+        if (cohort_cell(slot) == anchor_cell) return variant_price_cache[variant_id];
+        const VariantChoice &variant = _variants[variant_id];
+        GoodsBill bill;
+        for (int32_t c = 0; c < variant.component_count; ++c) {
+            const NeedComponent &component =
+                _components[variant.component_begin + c];
+            bill.add(component_quantity(slot, component),
+                     market_store().price[market_store().index(market, component.good_id)],
+                     sat);
+        }
+        return std::max<int64_t>(1, bill.total(sat));
+    };
     const auto household_quote = [&](int32_t slot, int32_t variant_id,
                                      int64_t base_price) {
         if (!consumption_tax_active) return base_price;
@@ -33,15 +47,24 @@
             const NeedComponent &component =
                 _components[variant.component_begin + c];
             const int32_t rate = frozen_tax_rate(
-                cell, CountryApi::TAX_CONSUMPTION,
+                cell, consumption_tax_kind,
                 component.good_id);
             if (rate <= 0) continue;
-            const int64_t component_value = goods_cost(
-                component_quantity(slot, component),
-                market_store().price[market_store().index(market, component.good_id)], sat);
-            int64_t tax_quote = mul_div_sat(component_value, rate, 10000, sat);
-            if (((component_value % 10000) * (rate % 10000)) % 10000 != 0)
-                tax_quote = saturating_add(tax_quote, 1, sat);
+            const int32_t mode = frozen_tax_mode(
+                cell, consumption_tax_kind,
+                component.good_id);
+            const int64_t qty = component_quantity(slot, component);
+            int64_t tax_quote = 0;
+            if (mode == CountryApi::TAX_MODE_ABSOLUTE) {
+                tax_quote = saturating_mul(qty, static_cast<int64_t>(rate), sat);
+            } else {
+                const int64_t component_value = goods_cost(
+                    qty,
+                    market_store().price[market_store().index(market, component.good_id)], sat);
+                tax_quote = mul_div_sat(component_value, rate, 10000, sat);
+                if (((component_value % 10000) * (rate % 10000)) % 10000 != 0)
+                    tax_quote = saturating_add(tax_quote, 1, sat);
+            }
             quoted = saturating_add(quoted, tax_quote, sat);
         }
         return std::max<int64_t>(1, quoted);
@@ -56,7 +79,7 @@
             const NeedComponent &component =
                 _components[variant.component_begin + c];
             const int32_t rate = frozen_tax_rate(
-                cell, CountryApi::TAX_CONSUMPTION,
+                cell, consumption_tax_kind,
                 component.good_id);
             if (rate >= 0) continue;
             const int64_t quantity = mul_div_sat(
@@ -67,7 +90,7 @@
                 GOODS_SCALE, sat);
             subsidy = saturating_add(subsidy,
                 -expected_resolved_fiscal_transfer(
-                    cell, CountryApi::TAX_CONSUMPTION,
+                    cell, consumption_tax_kind,
                     component.good_id, component_base, quantity, sat), sat);
         }
         return subsidy;
@@ -86,7 +109,7 @@
             auto [entry, inserted] = subsidy_quota_remaining.try_emplace(cell, 0);
             if (inserted) {
                 const size_t lane = static_cast<size_t>(cell) *
-                    ACTIVE_TAX_KIND_COUNT + CountryApi::TAX_CONSUMPTION;
+                    ACTIVE_TAX_KIND_COUNT + consumption_tax_kind;
                 if (lane < _fiscal_remaining.size())
                     entry->second = std::max<int64_t>(0, _fiscal_remaining[lane]);
             }
@@ -111,7 +134,7 @@
                 const int64_t family_request = mul_div_sat(
                     gross, Q16_ONE - pay, Q16_ONE, sat);
                 const int64_t family_alloc = -expected_fiscal_transfer(
-                    cell, CountryApi::TAX_CONSUMPTION,
+                    cell, consumption_tax_kind,
                     family_request, -10000, sat);
                 allocated = saturating_add(
                     allocated, family_alloc, sat);
@@ -373,7 +396,7 @@
                 allocated = next;
                 if (units > 0) {
                     const int64_t base_price =
-                        variant_price_cache[variant_id];
+                        cohort_variant_base_price(slot, variant_id);
                     primary_orders.push_back({local, slot, state_index, variant_id,
                                               need.priority, units, 0, 0,
                                               household_quote(slot, variant_id,

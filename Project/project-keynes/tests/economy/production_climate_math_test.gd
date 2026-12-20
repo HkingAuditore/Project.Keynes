@@ -12,20 +12,20 @@ func _init() -> void:
 	ext.create_entities(1)
 	var probe: Dictionary = ext.run_economy_production_climate_math_probe({
 		"temperature_q16": PackedInt32Array([32768, 49152, 65536, 49152,
-			40960, 1, 0]),
+			40960, 1, 0, 32768]),
 		"temperature_opt_q16": PackedInt32Array([32768, 32768, 32768, 32768,
-			32768, 0, 65536]),
+			32768, 0, 65536, 32768]),
 		"temperature_tolerance_q16": PackedInt32Array([16384, 16384, 16384,
-			16384, 16384, 3, 1]),
-		"water_q16": PackedInt32Array([32768, 32768, 32768, 32768, 32768, 0, 0]),
+			16384, 16384, 3, 1, 16384]),
+		"water_q16": PackedInt32Array([32768, 32768, 32768, 32768, 32768, 0, 0, 65536]),
 		"water_opt_q16": PackedInt32Array([32768, 32768, 32768, 32768, 32768, 0,
-			65536]),
+			65536, 40632]),
 		"water_tolerance_q16": PackedInt32Array([16384, 16384, 16384, 16384,
-			16384, 3, 1]),
+			16384, 3, 1, 24904]),
 		"exposure_q16": PackedInt32Array([65536, 65536, 65536, 32768, 65536,
-			65536, 65536]),
-		"floor_q16": PackedInt32Array([13107, 13107, 13107, 13107, 13107, 0, 0]),
-		"enabled": PackedInt32Array([1, 1, 1, 1, 1, 1, 0]),
+			65536, 65536, 49152]),
+		"floor_q16": PackedInt32Array([13107, 13107, 13107, 13107, 13107, 0, 0, 22938]),
+		"enabled": PackedInt32Array([1, 1, 1, 1, 1, 1, 0, 1]),
 	})
 	_expect("climate fixed-point probe succeeds", bool(probe.get("ok", false)))
 	if not bool(probe.get("ok", false)):
@@ -46,6 +46,8 @@ func _init() -> void:
 		temp_fit[5] == 43691 and capacity[5] == 43691)
 	_expect("missing profile is identity",
 		temp_fit[6] == 65536 and water_fit[6] == 65536 and capacity[6] == 65536)
+	_expect("wet side uses double water tolerance (foraging saturated = 50%)",
+		water_fit[7] == 32768 and capacity[7] == 40960)
 	_expect("golden vectors do not saturate", int(probe.get("saturation_count", -1)) == 0)
 	var invalid: Dictionary = ext.run_economy_production_climate_math_probe({
 		"temperature_q16": PackedInt32Array([0]),

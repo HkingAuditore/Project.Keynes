@@ -35,6 +35,7 @@ signal tax_editing_finished()
 signal trade_orders_page_requested(offset: int)
 signal trade_order_locate_requested(cell_idx: int)
 signal good_chain_requested(good_id: String, context: Dictionary)
+signal good_detail_requested(good_id: String)
 
 const PANEL_MIN_SIZE := Vector2(620.0, 520.0)
 const DENSE_KPI_MAX_HEIGHT := 500.0

@@ -231,11 +231,17 @@ void NativeEconomyRuntime::finalize_household_building_cell(
                                       saturation),
             std::max<int64_t>(0, group.filled_owner), saturation),
             std::max(1, _epoch_days.get()), saturation);
-        const int64_t credit = g < static_cast<int32_t>(
+        const int64_t raw_in_kind_value = g < static_cast<int32_t>(
                 _building_owner_livelihood_credit.size())
-            ? std::min<int64_t>(livelihood,
-                _building_owner_livelihood_credit[g]) : 0;
-        group.last_in_kind_livelihood_value = std::max<int64_t>(0, credit);
+            ? std::max<int64_t>(0, _building_owner_livelihood_credit[g]) : 0;
+        const int64_t credit = std::min<int64_t>(livelihood, raw_in_kind_value);
+        // `credit` offsets only this building's own owner livelihood cost in
+        // `realized_cost` so it never goes negative.  `last_in_kind_livelihood_value`
+        // records the full market-price value already computed by
+        // `record_in_kind_value` (quantity * market_price / GOODS_SCALE), so
+        // non-food retained output consumed by the owner cohort is not capped
+        // down to the building's own living cost.
+        group.last_in_kind_livelihood_value = raw_in_kind_value;
         const int64_t realized_cost = saturating_add(saturating_add(
             saturating_add(group.last_input_cost, group.last_base_wages_due,
                 saturation), group.last_maintenance_cost, saturation),

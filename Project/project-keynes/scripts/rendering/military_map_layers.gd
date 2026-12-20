@@ -429,8 +429,8 @@ func _push_layers(fog: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	var viewport := get_viewport()
-	var mouse := viewport.get_mouse_position() if viewport.gui_get_hovered_control() == null and get_window().has_focus() else Vector2.INF
+	var viewport: Viewport = _camera.get_viewport() if _camera != null else get_viewport()
+	var mouse := viewport.get_mouse_position() if viewport != null and viewport.gui_get_hovered_control() == null and get_window().has_focus() else Vector2.INF
 	strategy_layer.markers.hover(strategy_layer, mouse, delta)
 	_wall_time += delta
 	_frame += 1

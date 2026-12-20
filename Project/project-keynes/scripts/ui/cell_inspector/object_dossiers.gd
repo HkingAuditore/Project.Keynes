@@ -1,6 +1,7 @@
 extends RefCounted
 
 const EconomyDossiers = preload("res://scripts/ui/cell_inspector/economy_dossier_models.gd")
+const GoodRelationsModel = preload("res://scripts/ui/cell_inspector/good_relations_model.gd")
 
 const Recipes = preload("res://scripts/ui/cell_inspector/construction_recipes.gd")
 const BuildingDossier = preload("res://scripts/ui/cell_inspector/building_dossier.gd")
@@ -298,11 +299,22 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 		"row": row,
 	}
 	if kind == "good":
+		var good_id := String(row.get("good_id", "")).strip_edges()
+		if good_id.is_empty() and String(row.get("id", "")).begins_with("market_"):
+			good_id = String(row.get("id", "")).substr(7)
+		var relations: Dictionary = GoodRelationsModel.build(good_id, category_rows)
+		if not relations.is_empty():
+			row = row.duplicate()
+			row["relations_model"] = relations
+			payload["row"] = row
+			var tier_badge := String(relations.get("tier_badge", "")).strip_edges()
+			if not tier_badge.is_empty():
+				payload["subtitle"] = "%s · %s" % [String(payload.get("subtitle", "")), tier_badge]
 		# 逐单商路页：只在物资详情打开时按需构建；ViewModel 按 generation 缓存，
 		# 日 tick 与 200ms live patch 只会命中模型缓存。
 		var trade_orders: Dictionary = host.trade_orders_model(
 			idx,
-			String(row.get("good_id", "")),
+			good_id,
 			int(request.get("orders_offset", 0)),
 			host.TRADE_ORDER_PAGE_SIZE,
 			int(category.get("economy_generation", -1)),

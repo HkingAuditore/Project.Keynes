@@ -105,7 +105,7 @@ func _run() -> void:
 		current_ids.append(String((spec as Dictionary).get("id", "")))
 	for expected_id in ["country.set_era", "economy.treasury_cash", "economy.treasury_good",
 			"economy.fill_era_procurement", "economy.market_stock", "economy.set_settlement_tier",
-			"economy.set_cell_population", "economy.adjust_building"]:
+			"economy.set_cell_population", "economy.prosper_all_countries", "economy.adjust_building"]:
 		_check("new GM command registered: " + expected_id, current_ids.has(expected_id))
 	var commands: Array = [
 		["country.rename", {"name": "Name"}], ["country.grant_technology", {"technology_id": "tech"}],

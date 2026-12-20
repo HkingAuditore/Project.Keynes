@@ -191,6 +191,52 @@ static func execute_set_era(country_facade, country_handle: int, target_era: int
 	return merged
 
 
+## GM 批量繁荣只需要时代里程碑即可改变时代索引。整棵科技树会产生
+## 大量国家命令，容易把同一批扩张和政体命令挤出队列。里程碑仍按
+## 时代顺序提交，保持每个国家的时代状态可重放且不会依赖机器负载。
+static func execute_set_era_milestones_only(country_facade, country_handle: int,
+		target_era: int, effective_day: int, sequence: int,
+		scheduled: bool) -> Dictionary:
+	if country_facade == null or country_handle == 0:
+		return {"ok": false, "reason": "country_facade_unavailable"}
+	var max_era := mini(EraAdvancementCatalogScript.era_count() - 1,
+		EraAdvancementCatalogScript.MAX_ERA_INDEX)
+	if target_era < 0 or target_era > max_era:
+		return {"ok": false, "reason": "era_index_out_of_range"}
+	var snap: Dictionary = country_facade.snapshot(country_handle)
+	if not bool(snap.get("ok", false)):
+		return {"ok": false, "reason": "country_snapshot_unavailable"}
+	var completed := {}
+	for tid in snap.get("technology_ids", PackedStringArray()):
+		completed[String(tid)] = true
+	var catalog: Dictionary = country_facade.native_catalog()
+	var tech_ids: PackedStringArray = catalog.get("technology_ids", PackedStringArray())
+	var commands: Array[Dictionary] = []
+	for era in range(0, target_era + 1):
+		var milestone := String(EraAdvancementCatalogScript.milestone_id(era))
+		if milestone.is_empty() or completed.has(milestone):
+			continue
+		var tech_idx := tech_ids.find(milestone)
+		if tech_idx < 0:
+			continue
+		commands.append({"opcode": country_facade.Opcode.GRANT_TECHNOLOGY,
+			"target_handle": country_handle, "technology": tech_idx,
+			"effective_day": effective_day, "sequence": sequence})
+	if commands.is_empty():
+		return {"ok": true, "effective_day": effective_day,
+			"target_era": target_era,
+			"era_name": EraAdvancementCatalogScript.era_name(target_era),
+			"granted_count": 0, "already_satisfied": true}
+	var result: Dictionary = country_facade.submit(commands, scheduled)
+	if not bool(result.get("ok", false)):
+		return result
+	var merged := result.duplicate(true)
+	merged["target_era"] = target_era
+	merged["era_name"] = EraAdvancementCatalogScript.era_name(target_era)
+	merged["granted_count"] = commands.size()
+	return merged
+
+
 static func execute_fill_era_procurement(host, country_handle: int,
 		effective_day: int, sequence: int) -> Dictionary:
 	if host._generator == null:

@@ -760,7 +760,8 @@ void fragment() {
 #elif !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM) && !defined(PK_VEG_FAR_ONLY)
 	float hs = vf_height_scale(form);
 	if (crown_art_bound && !far && veg_shade_quality >= 1 && v_f.w > 0.0) {
-		bool casts_shadow = form != VF_ROCK && local_day > 0.02 && hs > 0.1;
+		bool casts_shadow = form != VF_ROCK && form != VF_SCREE && form != VF_FALLEN_LOG
+			&& form != VF_SNOW_MOUND && local_day > 0.02 && hs > 0.1;
 		bool canopy = veg_form_is_canopy(form);
 		float ao_radius = canopy && ground_ao_strength > 0.001 ? ground_ao_radius : 0.0;
 		float sh_length = max(floor_shadow_length, 0.0);

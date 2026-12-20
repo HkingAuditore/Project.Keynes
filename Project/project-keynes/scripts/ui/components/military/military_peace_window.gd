@@ -93,9 +93,14 @@ var _map_pick_pill: Control
 @onready var _ceding_list: MilitaryToggleList = %CedingList
 @onready var _cede_caption: Label = %CedeCaption
 @onready var _lump: CheckBox = %PeaceLump
+@onready var _lump_label: Label = %LumpLabel
+@onready var _lump_icon: Control = %LumpIcon
 @onready var _lump_amount: SpinBox = %LumpAmount
 @onready var _install: CheckBox = %PeaceInstall
+@onready var _install_label: Label = %InstallLabel
+@onready var _install_icon: Control = %InstallIcon
 @onready var _install_amount: SpinBox = %InstallAmount
+@onready var _install_count_row: HBoxContainer = %InstallCountRow
 @onready var _install_count: SpinBox = %InstallCount
 @onready var _install_total: Label = %InstallTotal
 @onready var _annex: CheckBox = %PeaceAnnex
@@ -114,13 +119,13 @@ func _ready() -> void:
 	IconButton.apply_with_text(_submit, &"military.war.peace", "递交", IconButton.SMALL,
 		"递交当前和约草案")
 	IconButton.apply_with_text(_white, &"military.war.truce", "白和平", IconButton.SMALL,
-		"双方维持现状")
+		"双方维持现状", true)
 	IconButton.apply_with_text(_lump, &"metric.treasury", "一次赔款", IconButton.SMALL,
-		"一次性支付赔款")
+		"一次性支付赔款", true)
 	IconButton.apply_with_text(_install, &"metric.treasury", "分期赔款", IconButton.SMALL,
-		"按期支付赔款")
+		"按期支付赔款", true)
 	IconButton.apply_with_text(_annex, &"military.war.score", "吞并", IconButton.SMALL,
-		"割让对方剩余领土")
+		"割让对方剩余领土", true)
 	for button in [_close, _submit, _white, _lump, _install, _annex]:
 		button.focus_mode = Control.FOCUS_ALL
 		button.custom_minimum_size = Vector2(button.custom_minimum_size.x,
@@ -141,6 +146,7 @@ func _ready() -> void:
 	_parts.label_width = 64.0
 	_parts.value_width = 44.0
 	_parts.visible = false
+	_terms_price.tooltip_text = "条款价值会与当前战争分、对方意愿、战争疲劳和国力共同评估，不存在单一固定门槛。"
 	_ceding_list.row_toggled.connect(_on_row_toggled)
 	_white.toggled.connect(_on_white_toggled)
 	_lump.toggled.connect(_on_term_toggled.bind("lump"))
@@ -458,7 +464,8 @@ func _fill_war(data: Dictionary) -> void:
 	var war: Dictionary = data.get("war", {})
 	var situation: Dictionary = data.get("situation", {})
 	_title.text = "与%s议和" % String(war.get("enemy_name", "敌国"))
-	_subtitle.text = "已战 %d 日 · %s · 伤亡 %s : %s" % [
+	_subtitle.text = "战争分 %s · 已战 %d 日 · %s · 伤亡 %s : %s" % [
+		String(war.get("score_text", "0")),
 		int(situation.get("days", 0)), String(war.get("role", "")),
 		_compact(float(war.get("our_losses", 0))),
 		_compact(float(war.get("enemy_losses", 0)))]
@@ -503,14 +510,19 @@ func _fill_terms(data: Dictionary) -> void:
 	_annex.set_pressed_no_signal(bool(_draft.get("annex", false)))
 	var lump_on := bool(_draft.get("lump", false))
 	var install_on := bool(_draft.get("install", false))
+	_lump_label.visible = lump_on
+	_lump_icon.visible = lump_on
 	_lump_amount.editable = lump_on
 	_lump_amount.visible = lump_on
+	_install_label.visible = install_on
+	_install_icon.visible = install_on
 	_install_amount.editable = install_on
 	_install_amount.visible = install_on
+	_install_count_row.visible = install_on
 	_install_count.editable = install_on
 	_install_count.visible = install_on
 	_install_total.visible = install_on
-	_install_total.text = "总额 %s" % _compact(
+	_install_total.text = _compact(
 		_install_amount.value * _install_count.value) if install_on else ""
 	_annex.disabled = not bool(annex.get("can", false))
 	_annex_hint.text = "" if bool(annex.get("can", false)) else (
@@ -553,12 +565,13 @@ func _fill_readout(data: Dictionary) -> void:
 	else:
 		var price := float(terms.price)
 		var willing_v := float(terms.willing)
+		var current_score := float((_data.get("war", {}) as Dictionary).get("score", 0.0))
 		_terms_price.text = "条款总价 %s 分" % _compact(price)
 		var margin := willing_v - price
 		var verdict := "可接受（余 +%s）" % _compact(margin) if margin >= 0.0 \
 			else "尚差 %s 分" % _compact(-margin)
-		_footer_readout.text = "对方意愿 %s vs 条款 %s · %s" % [
-			_compact(willing_v), _compact(price), verdict]
+		_footer_readout.text = "当前战争分 %+.0f · 对方意愿 %s vs 条款价值 %s · %s" % [
+			current_score, _compact(willing_v), _compact(price), verdict]
 	_footer_band.visible = band >= 0
 	if band < 0:
 		_footer_band.text = ""

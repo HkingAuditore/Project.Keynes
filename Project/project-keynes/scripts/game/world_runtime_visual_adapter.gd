@@ -71,7 +71,8 @@ func _bind_renderer_and_camera(host, safe_area: Rect2) -> void:
 			host.military_map_layers = Node2D.new()
 			host.military_map_layers.name = "MilitaryMapLayers"
 			host.military_map_layers.set_script(military_script)
-			host.add_child(host.military_map_layers)
+			var layer_parent: Node = host._renderer.get_parent() if host._renderer != null and host._renderer.get_parent() != null else host
+			layer_parent.add_child(host.military_map_layers)
 	# ---- Military layers
 	if host._world_clock != null:
 		WebTelemetry.emit("bind_step", {"s": "set_season_phase"})

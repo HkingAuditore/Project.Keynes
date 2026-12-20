@@ -225,15 +225,23 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 					"text": "%.0f%%" % (temp_fit * 100.0),
 					"color": UITokens.DOSSIER_VERDIGRIS if temp_fit >= 0.85 else UITokens.DOSSIER_BRASS,
 				})
+				var water_direction := String(row.get("water_fit_direction", ""))
+				var water_label := "水分"
+				if water_fit < 0.995:
+					if water_direction == "wet":
+						water_label = "水分 · 过湿"
+					elif water_direction == "dry":
+						water_label = "水分 · 干旱"
 				capacity_bars.append({
 					"id": "mul_water",
-					"label": "水分",
+					"label": water_label,
 					"icon": &"climate.humidity",
 					"group": "mul_sub",
 					"indent": 1,
 					"value": water_fit,
 					"text": "%.0f%%" % (water_fit * 100.0),
 					"color": UITokens.DOSSIER_SLATE if water_fit >= 0.85 else UITokens.DOSSIER_BRASS,
+					"tooltip": String(row.get("water_fit_tooltip", "")),
 				})
 
 	var utilization_chart := {

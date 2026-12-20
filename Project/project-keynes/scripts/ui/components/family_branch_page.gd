@@ -172,6 +172,13 @@ static func sync_toolbar(owner: FamilyWorkspace, page: Control) -> void:
 
 static func _build_detail_card_body(owner: FamilyWorkspace, card: PanelContainer) -> Dictionary:
 	var body := owner._card_body(card)
+	var branch_kicker := FamilyWorkspace.FamilyLabelScene.instantiate() as Label
+	branch_kicker.name = "BranchKicker"
+	branch_kicker.text = "当前分支"
+	branch_kicker.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	branch_kicker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	branch_kicker.theme_type_variation = &"PKDossierKicker"
+	body.add_child(branch_kicker)
 	var header_row := owner._add_title_value_row(body, "", "")
 	var tags_flow := FamilyWorkspace.FamilyFlowScene.instantiate() as HFlowContainer
 	tags_flow.name = "BranchTagsFlow"
@@ -218,7 +225,7 @@ static func _build_detail_card_body(owner: FamilyWorkspace, card: PanelContainer
 	effects_box.name = "BranchEffectsBox"
 	effects_box.add_theme_constant_override("separation", 3)
 	body.add_child(effects_box)
-	owner._add_section_label(effects_box, "本支生效与联动")
+	owner._add_section_label(effects_box, "当前效果")
 	var effects_list := FamilyWorkspace.FamilyVBoxScene.instantiate() as VBoxContainer
 	effects_list.name = "EffectsList"
 	effects_list.add_theme_constant_override("separation", 2)
@@ -256,6 +263,7 @@ static func _build_detail_card_body(owner: FamilyWorkspace, card: PanelContainer
 
 	var refs := {
 		"branch": {},
+		"branch_kicker": branch_kicker,
 		"title": header_row.get_node("Title"),
 		"value": header_row.get_node("Value"),
 		"tags_flow": tags_flow,
@@ -305,6 +313,11 @@ static func _apply_detail_card(owner: FamilyWorkspace, refs: Dictionary, row: Di
 	var cell_idx := int(row.get("cell", -1))
 	var unexplored := bool(row.get("unexplored", false))
 	var city_name := _branch_city_name(row)
+	var family_name := String(owner._model.get("header", {}).get("name", "家族")).strip_edges()
+	var branch_kicker := refs.get("branch_kicker") as Label
+	if branch_kicker != null:
+		branch_kicker.text = "%s · %s" % [family_name, city_name]
+		branch_kicker.tooltip_text = "家族身份 · 当前经营分支"
 	var title := refs.title as Label
 	var value := refs.value as Label
 	title.text = city_name
@@ -363,15 +376,18 @@ static func _apply_detail_card(owner: FamilyWorkspace, refs: Dictionary, row: Di
 		meters.set_meters(branch_meter_dicts(owner, row))
 
 	var eff_lines: Array[String] = []
+	var effect_seen := {}
 	if not unexplored:
 		for raw_l in row.get("active_effect_lines", []):
 			var text := String(raw_l).strip_edges()
-			if not text.is_empty():
+			if not text.is_empty() and not effect_seen.has(text):
 				eff_lines.append(text)
+				effect_seen[text] = true
 		for raw_s in row.get("synergy_lines", []):
 			var text := String(raw_s).strip_edges()
-			if not text.is_empty():
+			if not text.is_empty() and not effect_seen.has(text):
 				eff_lines.append(text)
+				effect_seen[text] = true
 	var effects_box := refs.effects_box as Control
 	effects_box.visible = not eff_lines.is_empty()
 	var eff_sig := "\n".join(eff_lines)
@@ -543,7 +559,7 @@ static func _summary_text(owner: FamilyWorkspace, rows: Array) -> String:
 		if dp >= 0:
 			has_disp_counts = true
 			dispatchable_people += dp
-	var parts := PackedStringArray(["共 %d 处分支" % rows.size()])
+	var parts := PackedStringArray(["分支 %d 处" % rows.size()])
 	if domestic != rows.size():
 		parts.append("本国 %d 处" % domestic)
 	if has_disp_counts:

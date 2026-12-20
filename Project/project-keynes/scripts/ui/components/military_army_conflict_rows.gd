@@ -118,6 +118,7 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 				else Color(1, 1, 1, 0.72)
 	workspace._refresh_declare(data)
 	workspace._aim.refresh(workspace)
+	workspace._aim.visible = false
 	workspace._refresh_fronts(data)
 	workspace._front_command.refresh(workspace._vm, workspace._selected_war, data.get("fronts", []))
 
@@ -173,8 +174,12 @@ static func _on_declare_selected(workspace: MilitaryWorkspace, row_id) -> void:
 	if not bool(row.can_declare):
 		workspace._flash("%s 目前无法宣战：%s" % [String(row.name), String(row.reason)], true)
 		return
-	workspace._aim.declare(row)
-	workspace._viewport.ensure_control_visible.call_deferred(workspace._aim)
+	var result: Dictionary = workspace._request(&"military.war.declare", {
+		"target": int(row.get("handle", 0)), "aim": 0, "aim_value": 0})
+	if bool(result.get("ok", false)):
+		workspace._flash("已提交宣战，战争条款将在议和时按战争分决定。", false)
+	else:
+		workspace._flash(String(result.get("message", "宣战未能提交。")), true)
 
 static func _on_declare_action(workspace: MilitaryWorkspace, row_id, action_id: String) -> void:
 	if action_id == "declare":

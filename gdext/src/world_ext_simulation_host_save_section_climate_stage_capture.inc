@@ -650,8 +650,8 @@
             hk.snowpack_melt_temp_gain = hf("snowpack_melt_temp_gain", 0.22f);
             hk.snowpack_melt_sun_gain = hf("snowpack_melt_sun_gain", 0.12f);
             hk.plant_water_balance_weight = hf("plant_water_balance_weight", 0.35f);
-            hk.plant_soil_buffer_weight = hf("plant_soil_buffer_weight", 0.25f);
-            hk.plant_drought_penalty = hf("plant_drought_penalty", 0.65f);
+            hk.plant_soil_buffer_weight = hf("plant_soil_buffer_weight", 0.30f);
+            hk.plant_drought_penalty = hf("plant_drought_penalty", 0.25f);
             hk.dt_days = hclamp(hf("dt_days", 1.0f), 1.0f, 30.0f);
 
             const auto slot_u8 = [&](const char *slot_name, std::vector<uint8_t> &dst) {

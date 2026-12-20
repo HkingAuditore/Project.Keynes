@@ -731,8 +731,12 @@ Dictionary NativeEconomyRuntime::production_climate_math_probe(
         const int64_t temp_fit = std::clamp<int64_t>(Q16_ONE - mul_div_sat(
             temp_delta, Q16_ONE, temperature_tolerance[i], saturation_count),
             0, Q16_ONE);
+        const int64_t water_tolerance_eff =
+            water[i] > water_opt[i]
+                ? static_cast<int64_t>(water_tolerance[i]) * 2
+                : static_cast<int64_t>(water_tolerance[i]);
         const int64_t moist_fit = std::clamp<int64_t>(Q16_ONE - mul_div_sat(
-            water_delta, Q16_ONE, water_tolerance[i], saturation_count),
+            water_delta, Q16_ONE, water_tolerance_eff, saturation_count),
             0, Q16_ONE);
         const int64_t raw = std::min(temp_fit, moist_fit);
         const int64_t bounded = std::max<int64_t>(floor[i], raw);

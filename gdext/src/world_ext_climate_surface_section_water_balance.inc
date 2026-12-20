@@ -232,8 +232,8 @@ Dictionary DCWorldExt::run_runtime_hydrology_pass(const Dictionary &knobs) {
     hk.snowpack_melt_temp_gain = knob_f("snowpack_melt_temp_gain", 0.22f);
     hk.snowpack_melt_sun_gain = knob_f("snowpack_melt_sun_gain", 0.12f);
     hk.plant_water_balance_weight = knob_f("plant_water_balance_weight", 0.35f);
-    hk.plant_soil_buffer_weight = knob_f("plant_soil_buffer_weight", 0.25f);
-    hk.plant_drought_penalty = knob_f("plant_drought_penalty", 0.65f);
+    hk.plant_soil_buffer_weight = knob_f("plant_soil_buffer_weight", 0.30f);
+    hk.plant_drought_penalty = knob_f("plant_drought_penalty", 0.25f);
     hk.dt_days = knobs.has("dt_days")
         ? dc_clampf(float(knobs["dt_days"]), 1.0f, 30.0f) : 1.0f;
     const float moisture_response_alpha =

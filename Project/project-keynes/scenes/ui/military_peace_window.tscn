@@ -252,11 +252,21 @@ theme_override_colors/font_hover_color = Color(0.48, 0.19, 0.12, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.48, 0.19, 0.12, 1)
 text = "一次性赔款"
 
+[node name="LumpLabel" type="Label" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/LumpRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "金额"
+
 [node name="LumpIcon" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/LumpRow" instance=ExtResource("4_money")]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 
 [node name="LumpAmount" type="SpinBox" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/LumpRow"]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(118, 30)
 layout_mode = 2
 max_value = 100000000.0
@@ -276,37 +286,58 @@ theme_override_colors/font_hover_color = Color(0.48, 0.19, 0.12, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.48, 0.19, 0.12, 1)
 text = "分期赔款"
 
+[node name="InstallLabel" type="Label" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/InstallRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "每期"
+
 [node name="InstallIcon" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/InstallRow" instance=ExtResource("4_money")]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 
 [node name="InstallAmount" type="SpinBox" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/InstallRow"]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(110, 30)
 layout_mode = 2
 max_value = 100000000.0
 step = 100.0
 
 [node name="InstallCountRow" type="HBoxContainer" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 6
+alignment = 2
 
-[node name="InstallCaption" type="Label" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/InstallCountRow"]
+[node name="InstallCountLabel" type="Label" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/InstallCountRow"]
 layout_mode = 2
-size_flags_horizontal = 3
 theme_type_variation = &"PKDossierCaption"
-text = "每 30 日一期（2–12 期）"
+text = "期数"
 
 [node name="InstallCount" type="SpinBox" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/InstallCountRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(74, 30)
+custom_minimum_size = Vector2(82, 30)
 layout_mode = 2
 min_value = 2.0
 max_value = 12.0
 value = 4.0
+suffix = " 期"
+
+[node name="InstallTotalLabel" type="Label" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/InstallCountRow"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "总额"
+
+[node name="InstallTotalIcon" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/InstallCountRow" instance=ExtResource("4_money")]
+layout_mode = 2
 
 [node name="InstallTotal" type="Label" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/InstallCountRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 theme_type_variation = &"PKDossierCaption"
 horizontal_alignment = 2

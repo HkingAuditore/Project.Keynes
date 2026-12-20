@@ -8,13 +8,13 @@ const NarrativeAiValidatorScript = preload("res://scripts/narrative/ai/narrative
 func _run() -> void:
 	_test_probes()
 	_test_prompt_context()
-	# A notification about an actual declaration is independent of the
-	# story that uses the same fact.
-	var mask := 255 | 1 << (8 + 1)
-	if await _start_story({"event_pause_mask": mask}):
+	# A notification about an actual declaration pauses by default under the
+	# diplomacy/war category (bit 1) and can be silenced by clearing both bits.
+	if await _start_story({"event_pause_mask": 255}):
 		await _check_war_notice()
 	await _close_story()
-	if await _start_story({"event_pause_mask": 255}):
+	var silent_war_mask := 255 & ~(1 << 1)
+	if await _start_story({"event_pause_mask": silent_war_mask}):
 		await _check_batched_war_notice()
 	await _close_story()
 	print("narrative war bridge: %d checks, %d failures" % [_checks, _failures])

@@ -171,7 +171,11 @@ func sample_at_world(raw_pos: Vector2) -> Vector4:
 			if h <= _sea_level + 0.004:
 				return Vector4.ZERO
 			water_mask *= smoothstep(_sea_level + 0.004, _sea_level + 0.025, h)
-		if not _world.flow_buffer.is_empty():
+		if RiverClearance.is_valid(_world.river_clearance):
+			var flow := RiverClearance.sample(_world.river_clearance, pos, _world.wrap_period_x)
+			var river := smoothstep(RIVER_FLOW_LOW, RIVER_FLOW_HIGH, flow)
+			water_mask *= (1.0 - river)
+		elif not _world.flow_buffer.is_empty():
 			var flow := _world.sample_flow(pos)
 			var river := smoothstep(RIVER_FLOW_LOW, RIVER_FLOW_HIGH, flow)
 			water_mask *= (1.0 - river)

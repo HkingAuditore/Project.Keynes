@@ -60,6 +60,7 @@ static func _build_native_delta_common_knobs(host) -> Dictionary:
 		"flow_buffer": host._world.flow_buffer if host._world != null else PackedFloat32Array(),
 		"flow_w": int(host._world.derived_size.x) if host._world != null else 0,
 		"flow_h": int(host._world.derived_size.y) if host._world != null else 0,
+		"river_clearance": host._world.river_clearance if host._world != null else {},
 		"detail_kind": host._detail_kind(),
 		"max_per_cell": host.ShrubScatter._max_per_cell(host),
 		"quality_density_scale": host.ShrubScatter._quality_density_scale(host),

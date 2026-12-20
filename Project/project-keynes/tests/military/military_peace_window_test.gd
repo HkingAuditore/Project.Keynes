@@ -384,6 +384,45 @@ func _check_window() -> void:
 	_expect("white peace is submittable on open",
 		not (window.get_node("%Submit") as Button).disabled)
 
+	var white_cb := window.get_node("%PeaceWhite") as CheckBox
+	var lump_cb := window.get_node("%PeaceLump") as CheckBox
+	var install_cb := window.get_node("%PeaceInstall") as CheckBox
+	var annex_cb := window.get_node("%PeaceAnnex") as CheckBox
+	_expect("all peace term checkboxes keep toggle_mode enabled",
+		white_cb.toggle_mode and lump_cb.toggle_mode
+		and install_cb.toggle_mode and annex_cb.toggle_mode)
+	_expect("white peace checkbox is checked on open", white_cb.button_pressed)
+	lump_cb.button_pressed = true
+	_expect("toggling lump-sum checkbox reveals amount input and unchecks white peace",
+		lump_cb.button_pressed and not white_cb.button_pressed
+		and (window.get_node("%LumpLabel") as Control).visible
+		and (window.get_node("%LumpIcon") as Control).visible
+		and (window.get_node("%LumpAmount") as SpinBox).visible)
+	install_cb.button_pressed = true
+	_expect("toggling installment checkbox reveals installment inputs",
+		install_cb.button_pressed
+		and (window.get_node("%InstallLabel") as Control).visible
+		and (window.get_node("%InstallIcon") as Control).visible
+		and (window.get_node("%InstallCountRow") as Control).visible
+		and (window.get_node("%InstallAmount") as SpinBox).visible
+		and (window.get_node("%InstallCount") as SpinBox).visible)
+	white_cb.button_pressed = true
+	_expect("toggling white peace back hides reparation inputs",
+		white_cb.button_pressed and not lump_cb.button_pressed and not install_cb.button_pressed
+		and not (window.get_node("%LumpLabel") as Control).visible
+		and not (window.get_node("%LumpIcon") as Control).visible
+		and not (window.get_node("%InstallLabel") as Control).visible
+		and not (window.get_node("%InstallIcon") as Control).visible
+		and not (window.get_node("%InstallCountRow") as Control).visible
+		and not (window.get_node("%LumpAmount") as SpinBox).visible
+		and not (window.get_node("%InstallAmount") as SpinBox).visible)
+
+	var guard_cb := CheckBox.new()
+	IconButton.apply_with_text(guard_cb, &"metric.treasury", "测试复选框", IconButton.SMALL, "提示")
+	_expect("IconButton.apply_with_text preserves CheckBox toggle_mode by default",
+		guard_cb.toggle_mode)
+	guard_cb.free()
+
 	var nodes_before := _count_nodes(window)
 	window.refresh_model(_fixture_model())
 	await create_timer(0.30).timeout

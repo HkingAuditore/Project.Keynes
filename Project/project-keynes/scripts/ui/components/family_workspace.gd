@@ -67,7 +67,7 @@ const PAGE_META := {
 		"question": "",
 	},
 	"branches": {
-		"title": "领地与分支",
+		"title": "分支",
 		"short": "分支",
 		"icon": "family.workspace.branches",
 		"nav_icon": &"metric.territory",

@@ -68,9 +68,26 @@ static func build_alerts(
 	unrest_count: int,
 	research: Dictionary,
 	era_snapshot: Dictionary,
-	era_offer: Dictionary
+	era_offer: Dictionary,
+	active_wars: Array = []
 ) -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
+	if not active_wars.is_empty():
+		var first_war: Dictionary = active_wars[0] if active_wars[0] is Dictionary else {}
+		var enemy_name := String(first_war.get("enemy_name", "")).strip_edges()
+		var war_label := ("交战 · %s" % enemy_name) if (active_wars.size() == 1 and not enemy_name.is_empty()) \
+			else ("交战 %d 场" % active_wars.size())
+		var war_tip := ("正与 %s 交战\n点击查看外交战事" % enemy_name) if (active_wars.size() == 1 and not enemy_name.is_empty()) \
+			else ("当前卷入 %d 场战争\n点击查看外交战事" % active_wars.size())
+		items.append({
+			"key": "active_war",
+			"tone": "risk",
+			"icon": "military.war.front",
+			"label": war_label,
+			"tooltip": war_tip,
+			"route": "diplomacy",
+			"chapter": "wars",
+		})
 	if unrest_count > 0:
 		items.append({
 			"key": "unrest",

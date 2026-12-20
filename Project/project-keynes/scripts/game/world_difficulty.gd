@@ -19,8 +19,7 @@ const EASY := 0
 const NORMAL := 1
 const HARD := 2
 const EXTREME := 3
-const HELL := 4
-const COUNT := 5
+const COUNT := 4
 enum MarketScope { NATIONAL, ADMIN_DISTRICT }
 const DEFAULT := NORMAL
 ## 需求倍率为 1 的测试基线。
@@ -58,18 +57,9 @@ const PRESETS := [
 		"id": EXTREME,
 		"key": "extreme",
 		"label": "极难",
-		"hint": "居民需求提高至 6 倍，全国共享商品市场。",
-		"market_scope": MarketScope.NATIONAL,
-		"need_scale_q16": [393216, 393216, 393216],
-		"ai_difficulty": "extreme",
-	},
-	{
-		"id": HELL,
-		"key": "hell",
-		"label": "地狱",
-		"hint": "居民需求提高至 6 倍。各行政区拥有独立市场，未划区地块各自交易，跨市场供给依赖实际运输。",
+		"hint": "居民需求提高至 3 倍。各行政区拥有独立市场，未划区地块各自交易，跨市场供给依赖实际运输。",
 		"market_scope": MarketScope.ADMIN_DISTRICT,
-		"need_scale_q16": [393216, 393216, 393216],
+		"need_scale_q16": [196608, 196608, 196608],
 		"ai_difficulty": "extreme",
 	},
 ]

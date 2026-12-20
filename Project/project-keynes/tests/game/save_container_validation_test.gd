@@ -13,12 +13,12 @@ func _run() -> void:
 	const Contract = preload("res://scripts/game/save_archive_contract.gd")
 	for level in range(WorldDifficulty.COUNT):
 		var config := {"base": {"difficulty": level}}
-		var scope := int(level == WorldDifficulty.HELL)
+		var scope := int(level == WorldDifficulty.EXTREME)
 		_expect("matching rules", Contract.world_rules_match(config, {"difficulty": level, "market_scope": scope}))
 		_expect("reject mixed market", not Contract.world_rules_match(config, {"difficulty": level, "market_scope": 1 - scope}))
-		_expect("reject different difficulty", not Contract.world_rules_match(config, {"difficulty": (level + 1) % 5, "market_scope": scope}))
+		_expect("reject different difficulty", not Contract.world_rules_match(config, {"difficulty": (level + 1) % 4, "market_scope": scope}))
 	_expect("reject missing rules", not Contract.world_rules_match({}, {}))
-	_expect("reject unknown difficulty", not Contract.world_rules_match({"base": {"difficulty": 5}}, {"difficulty": 5, "market_scope": 0}))
+	_expect("reject unknown difficulty", not Contract.world_rules_match({"base": {"difficulty": 4}}, {"difficulty": 4, "market_scope": 0}))
 	_cleanup()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TEST_DIR))
 	var bytes := PackedByteArray([1, 2, 3])
@@ -29,10 +29,10 @@ func _run() -> void:
 	_write(header, compressed)
 	_expect("valid file can load", bool(Reader.read_container(_path(), true).ok))
 	for invalid in [{"difficulty": {}}, {"difficulty": null, "market_scope": 0},
-			{"difficulty": -1, "market_scope": 0}, {"difficulty": 5, "market_scope": 0},
+			{"difficulty": -1, "market_scope": 0}, {"difficulty": 4, "market_scope": 0},
 			{"difficulty": 1.5, "market_scope": 0}, {"difficulty": 1, "market_scope": 1},
-			{"difficulty": 4, "market_scope": 0}, {"market_scope": 1},
-			{"difficulty": 4, "market_scope": "1"}, {"difficulty": 1, "market_scope": false}]:
+			{"difficulty": 3, "market_scope": 0}, {"market_scope": 1},
+			{"difficulty": 3, "market_scope": "1"}, {"difficulty": 1, "market_scope": false}]:
 		var mixed := header.duplicate(true)
 		mixed.merge(invalid, true)
 		_reject("invalid world rule header %s" % invalid, mixed, compressed)

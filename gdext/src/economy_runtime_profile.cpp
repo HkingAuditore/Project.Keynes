@@ -486,8 +486,8 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     const int64_t difficulty = dict_num<int64_t>(profile, "world_difficulty", -1);
     const auto expected = packed_i32(profile, "preset_need_scale_q16");
     const auto supplied = packed_i32(profile, "need_scale_by_tier_q16");
-    if (scope < 0 || scope > 1 || difficulty < -1 || difficulty > 4 ||
-        (difficulty >= 0 && (difficulty == 4) != (scope == 1)) ||
+    if (scope < 0 || scope > 1 || difficulty < -1 || difficulty > 3 ||
+        (difficulty >= 0 && (difficulty == 3) != (scope == 1)) ||
         (difficulty >= 0 && (expected.size() != _need_scale_by_tier_q16.size() || supplied != expected)) ||
         dict_num<int64_t>(profile, "family_max_per_district", 4) != 4) {
         error = "economy_world_rules_invalid";

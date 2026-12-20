@@ -107,6 +107,8 @@ var _tuner_panel: PanelContainer = null
 var _tuner_status_label: Label = null
 var _tuner_controls: Dictionary = {}
 var _tuner_syncing: bool = false
+var _tuner_dragging: bool = false
+var _tuner_drag_offset: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -123,7 +125,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _tuner_layer != null and is_instance_valid(_tuner_layer):
 		_tuner_layer.queue_free()
-		_tuner_layer = null
+	_tuner_layer = null
+	_tuner_panel = null
+	_tuner_status_label = null
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -450,6 +454,7 @@ func _refresh_visibility() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_tuner_status()
 	if not visible or not _world_ready or _mmi == null or _mat == null:
 		return
 	var p := _ensure_profile()
@@ -543,7 +548,6 @@ func _process(delta: float) -> void:
 		_cloud_shadow_wrap_origin_uv,
 		_cloud_shadow_wrap_period_uv))
 	_mat.set_shader_parameter("tod_sun_dir", _tod_sun_dir)
-	_update_tuner_status()
 
 
 func _push_profile_uniforms() -> void:
@@ -1079,6 +1083,44 @@ func _toggle_tuner_panel() -> void:
 		_tuner_panel.visible = not _tuner_panel.visible
 		if _tuner_panel.visible:
 			_sync_tuner_from_profile()
+			_clamp_tuner_panel_to_viewport()
+			_update_tuner_status()
+
+
+func _clamp_tuner_panel_to_viewport() -> void:
+	if _tuner_panel == null or not is_instance_valid(_tuner_panel):
+		return
+	var host_vp: Viewport = _tuner_layer.get_viewport() if _tuner_layer != null and is_instance_valid(_tuner_layer) else get_viewport()
+	if host_vp == null:
+		return
+	var vp_size: Vector2 = host_vp.get_visible_rect().size
+	var panel_size: Vector2 = _tuner_panel.size
+	if panel_size.x <= 1.0 or panel_size.y <= 1.0:
+		panel_size = _tuner_panel.custom_minimum_size
+	var max_x: float = maxf(0.0, vp_size.x - maxf(panel_size.x, 220.0))
+	var max_y: float = maxf(0.0, vp_size.y - 80.0)
+	_tuner_panel.position = Vector2(
+		clampf(_tuner_panel.position.x, 0.0, max_x),
+		clampf(_tuner_panel.position.y, 0.0, max_y)
+	)
+
+
+func _on_tuner_header_gui_input(event: InputEvent) -> void:
+	if _tuner_panel == null or not is_instance_valid(_tuner_panel):
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_tuner_dragging = true
+				_tuner_drag_offset = mb.global_position - _tuner_panel.position
+			else:
+				_tuner_dragging = false
+				_clamp_tuner_panel_to_viewport()
+	elif event is InputEventMouseMotion and _tuner_dragging:
+		var mm := event as InputEventMouseMotion
+		_tuner_panel.position = mm.global_position - _tuner_drag_offset
+		_clamp_tuner_panel_to_viewport()
 
 
 func _build_tuner_panel() -> void:
@@ -1087,29 +1129,76 @@ func _build_tuner_panel() -> void:
 	_tuner_layer = CanvasLayer.new()
 	_tuner_layer.name = &"GrassTuftTunerLayer"
 	_tuner_layer.layer = 120
-	add_child(_tuner_layer)
+	# Attach to the root viewport rather than this Node2D (which lives inside
+	# the map SubViewport) so the panel renders above the HUD and receives input directly.
+	var tree := get_tree()
+	if tree != null and tree.root != null:
+		tree.root.add_child(_tuner_layer)
+	else:
+		add_child(_tuner_layer)
 
 	_tuner_panel = PanelContainer.new()
 	_tuner_panel.visible = false
-	_tuner_panel.position = Vector2(20.0, 72.0)
-	_tuner_panel.custom_minimum_size = Vector2(330.0, 0.0)
+	_tuner_panel.position = Vector2(96.0, 96.0)
+	_tuner_panel.custom_minimum_size = Vector2(360.0, 0.0)
+	_tuner_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.11, 0.14, 0.18, 0.94)
+	panel_style.border_color = Color(0.45, 0.56, 0.68, 0.9)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(6)
+	panel_style.content_margin_left = 10.0
+	panel_style.content_margin_right = 10.0
+	panel_style.content_margin_top = 8.0
+	panel_style.content_margin_bottom = 10.0
+	_tuner_panel.add_theme_stylebox_override("panel", panel_style)
 	_tuner_layer.add_child(_tuner_panel)
 
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(320.0, 520.0)
-	_tuner_panel.add_child(scroll)
+	var root_vbox := VBoxContainer.new()
+	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.add_theme_constant_override("separation", 6)
+	_tuner_panel.add_child(root_vbox)
 
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(vbox)
+	var header := HBoxContainer.new()
+	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	header.gui_input.connect(_on_tuner_header_gui_input)
+	root_vbox.add_child(header)
 
 	var title := Label.new()
 	title.text = "360° 插片簇草 TA 实时调参 (F9)"
-	vbox.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.mouse_filter = Control.MOUSE_FILTER_PASS
+	header.add_child(title)
+
+	var close_btn := Button.new()
+	close_btn.text = "×"
+	close_btn.custom_minimum_size = Vector2(28.0, 26.0)
+	close_btn.tooltip_text = "关闭面板 (F9)"
+	close_btn.pressed.connect(func() -> void:
+		if _tuner_panel != null and is_instance_valid(_tuner_panel):
+			_tuner_panel.visible = false
+	)
+	header.add_child(close_btn)
 
 	_tuner_status_label = Label.new()
 	_tuner_status_label.text = "Status: idle"
-	vbox.add_child(_tuner_status_label)
+	_tuner_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root_vbox.add_child(_tuner_status_label)
+
+	var scroll := ScrollContainer.new()
+	var vp_height := 720.0
+	if tree != null and tree.root != null:
+		vp_height = tree.root.get_visible_rect().size.y
+	scroll.custom_minimum_size = Vector2(340.0, clampf(vp_height - 200.0, 280.0, 520.0))
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.add_child(scroll)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 4)
+	scroll.add_child(vbox)
 
 	var p := _ensure_profile()
 	var enable_cb := CheckBox.new()
@@ -1132,7 +1221,8 @@ func _build_tuner_panel() -> void:
 		if _tuner_syncing:
 			return
 		p.alpha_scissor_mode = v
-		_push_profile_uniforms()
+		if _mat != null:
+			_mat.set_shader_parameter("alpha_scissor_mode", v)
 	)
 	vbox.add_child(scissor_cb)
 	_tuner_controls["alpha_scissor_mode"] = scissor_cb
@@ -1205,7 +1295,8 @@ func _add_slider_control(parent: VBoxContainer, prop: String, label_text: String
 		if _tuner_syncing:
 			return
 		p.set(prop, v)
-		_push_profile_uniforms()
+		if _mat != null and prop != "shadow_color_floor":
+			_mat.set_shader_parameter(prop, v)
 	)
 	row.add_child(slider)
 	parent.add_child(row)
@@ -1219,21 +1310,37 @@ func _sync_tuner_from_profile() -> void:
 	_tuner_syncing = true
 	for k in _tuner_controls.keys():
 		var ctrl = _tuner_controls[k]
+		var mat_val: Variant = _mat.get_shader_parameter(k) if (_mat != null and k != "enabled" and k != "desktop_high_mesh_mode" and k != "shadow_color_floor") else null
 		if ctrl is CheckBox:
-			ctrl.button_pressed = bool(p.get(k))
+			ctrl.button_pressed = bool(mat_val) if mat_val != null else bool(p.get(k))
 		elif ctrl is OptionButton:
 			ctrl.selected = int(p.get(k))
 		elif ctrl is HSlider:
-			ctrl.value = float(p.get(k))
+			var val := float(mat_val) if mat_val != null else float(p.get(k))
+			ctrl.value = val
+			if k != "shadow_color_floor":
+				p.set(k, val)
 	_tuner_syncing = false
 
 
 func _update_tuner_status() -> void:
-	if _tuner_status_label == null or not is_instance_valid(_tuner_status_label) or not _tuner_panel.visible:
+	if _tuner_status_label == null or not is_instance_valid(_tuner_status_label) or _tuner_panel == null or not is_instance_valid(_tuner_panel) or not _tuner_panel.visible:
 		return
 	var inst_count := _built_grid.x * _built_grid.y
-	_tuner_status_label.text = "Pool: %dx%d (%d) | Step: %.2f | ZoomFade: %.2f" % [
-		_built_grid.x, _built_grid.y, inst_count, _last_step_world, _last_zoom_fade
+	var p := _ensure_profile()
+	var reason := ""
+	if not p.enabled:
+		reason = " [已禁用]"
+	elif not _world_ready:
+		reason = " [世界未就绪]"
+	elif not _active_tier_enabled:
+		reason = " [画质档位未启用 Q=%d]" % _visual_quality
+	elif not _camera_initialized:
+		reason = " [相机未初始化]"
+	elif _camera_zoom <= p.zoom_fade_start:
+		reason = " [缩放 %.2f <= %.2f，请拉近]" % [_camera_zoom, p.zoom_fade_start]
+	_tuner_status_label.text = "Pool: %dx%d (%d) | Step: %.2f | Zoom: %.2f | Fade: %.2f%s" % [
+		_built_grid.x, _built_grid.y, inst_count, _last_step_world, _camera_zoom, _last_zoom_fade, reason
 	]
 
 

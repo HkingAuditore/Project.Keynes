@@ -132,7 +132,7 @@ func _init() -> void:
 		var unit := float(distinct[distinct.size() - 2])
 		for tier_index in range(3):
 			var expected: float = TIER_RATIO[tier_index] * unit
-			var best := 1 << 30
+			var best := 1 << 60
 			for candidate in distinct:
 				best = mini(best, absi(int(candidate) - int(expected)))
 			if float(best) > expected * TIER_TOLERANCE:

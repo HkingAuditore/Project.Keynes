@@ -1,5 +1,8 @@
 extends RefCounted
 
+const HostGmCommands = preload("res://scripts/game/world_runtime_gm_commands.gd")
+var _commands = HostGmCommands.new()
+
 const GMToggles = preload("res://scripts/game/world_runtime_gm_toggles.gd")
 const GmSandbox = preload("res://scripts/game/world_runtime_gm_sandbox.gd")
 
@@ -320,7 +323,7 @@ func set_gm_toggle(host, toggle_id: String, enabled: bool) -> Dictionary:
 func _gm_command_specs(host, technologies: PackedStringArray = PackedStringArray(),
 		goods: PackedStringArray = PackedStringArray(),
 		buildings: PackedStringArray = PackedStringArray()) -> Array:
-	return host.HostGmCommands._gm_command_specs(technologies, goods, buildings)
+	return _commands.command_specs(technologies, goods, buildings)
 
 
 
