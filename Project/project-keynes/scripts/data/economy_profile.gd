@@ -90,15 +90,15 @@ extends Resource
 ## laying off / target when idling) the unemployed signatures. Must match the
 ## reserved `unemployed` profession catalog entry and MUST NOT be a building role.
 @export var unemployed_profession_id: StringName = &"unemployed"
-@export var wealth_reference_per_capita: int = 100000
-## Country technology-progress consumption scaling (Q16 multipliers on non-food
-## household demand). Early eras scale below 1.0x (and proportionally lower
-## living_target so early cohorts are not penalized in satisfaction); late eras
-## scale above 1.0x along a convex curve (p + p^2) / 2 to absorb industrial output.
-@export_range(1, 1048576, 1) var tech_consumption_basic_min_q16: int = 52429
-@export_range(1, 1048576, 1) var tech_consumption_basic_max_q16: int = 157286
-@export_range(1, 1048576, 1) var tech_consumption_comfort_min_q16: int = 45875
-@export_range(1, 1048576, 1) var tech_consumption_comfort_max_q16: int = 229376
+@export var wealth_reference_per_capita: int = 80000
+## Legacy implicit tech-progress consumption curve fields kept neutral (1.0x)
+## for profile/save compatibility; technology demand growth is authored via
+## explicit `country.household.consumption_factor` / `country.household.need.*`
+## modifiers.
+@export_range(1, 1048576, 1) var tech_consumption_basic_min_q16: int = 65536
+@export_range(1, 1048576, 1) var tech_consumption_basic_max_q16: int = 65536
+@export_range(1, 1048576, 1) var tech_consumption_comfort_min_q16: int = 65536
+@export_range(1, 1048576, 1) var tech_consumption_comfort_max_q16: int = 65536
 ## 世界难度对居民需求的缩放，按 `data/economy/needs/*.tres` 的 `satisfaction_tier` 分三档：
 ## 索引 0 = tier 1 基本/生存，1 = tier 2 舒适，2 = tier 3 奢侈。Q16，必须 > 0
 ## （原生把 `base_qty_per_person <= 0` 当作"该需求不适用"）。

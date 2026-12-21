@@ -34,11 +34,12 @@
         int32_t need_count = 0;
     };
 
-    static constexpr size_t HOUSEHOLD_WEALTH_ANCHOR_COUNT = 15;
+    static constexpr size_t HOUSEHOLD_WEALTH_ANCHOR_COUNT = 19;
     static constexpr std::array<int32_t, HOUSEHOLD_WEALTH_ANCHOR_COUNT>
         HOUSEHOLD_WEALTH_ANCHORS_Q16 = {
-            4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288,
-            1048576, 2097152, 4194304, 8388608, 16777216, 33554432, 67108864};
+            0, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072,
+            262144, 524288, 1048576, 2097152, 4194304, 8388608, 16777216,
+            33554432, 268435456};
 
     struct Need {
         int32_t stable_id = -1;

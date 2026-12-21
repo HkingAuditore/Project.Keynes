@@ -207,6 +207,39 @@ max_value = 1.0
 step = 0.01
 value = 1.0
 
+[node name="AutosaveSeparator" type="HSeparator" parent="AudioCard/AudioCol"]
+layout_mode = 2
+
+[node name="AutosaveTitle" type="Label" parent="AudioCard/AudioCol"]
+layout_mode = 2
+theme_type_variation = &"PKSectionTitle"
+text = "存档"
+autowrap_mode = 0
+
+[node name="AutosaveGrid" type="GridContainer" parent="AudioCard/AudioCol"]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="AutosaveFrequencyLabel" type="Label" parent="AudioCard/AudioCol/AutosaveGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+text = "自动存档频率"
+autowrap_mode = 0
+
+[node name="AutosaveFrequency" type="OptionButton" parent="AudioCard/AudioCol/AutosaveGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
+
+[node name="EventPauseSeparator" type="HSeparator" parent="AudioCard/AudioCol"]
+layout_mode = 2
+
 [node name="EventPauseOptions" type="VBoxContainer" parent="AudioCard/AudioCol"]
 unique_name_in_owner = true
 layout_mode = 2

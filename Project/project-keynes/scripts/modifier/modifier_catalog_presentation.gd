@@ -322,6 +322,11 @@ static func _describe_stat_key(stat_key: String) -> Dictionary:
 					target_name = display_name_of(&"good", target)
 					return {"label": "%s 出口税率" % target_name, "unit": UNIT_RATE_BP}
 			return {}
+		# country.household.need.<need_id>.consumption_factor
+		if parts[0] == "country" and parts[1] == "household" \
+				and parts[2] == "need" and parts[4] == "consumption_factor":
+			return {"label": "%s消费需求" % display_name_of(&"need", parts[3]),
+				"unit": UNIT_FACTOR}
 		# economy.city.<need|good|building|resource>.<stable_id>.<suffix>
 		if parts[0] == "economy" and parts[1] == "city":
 			var city_id := parts[3]

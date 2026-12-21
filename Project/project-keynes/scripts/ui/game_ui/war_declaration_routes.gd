@@ -46,7 +46,13 @@ static func ensure_banner(host) -> Control:
 	var modal_layer := host.get_node_or_null("UIRoot/ModalLayer") as Control
 	if modal_layer == null:
 		return null
-	var banner := WarDeclarationBannerScript.new()
+	if WarDeclarationBannerScript == null:
+		push_error("[war_declaration] WarDeclarationBannerScript failed to load")
+		return null
+	var banner := WarDeclarationBannerScript.new() as Control
+	if banner == null:
+		push_error("[war_declaration] Failed to instantiate WarDeclarationBanner")
+		return null
 	banner.name = "WarDeclarationBanner"
 	modal_layer.add_child(banner)
 	banner.defender_acknowledged.connect(

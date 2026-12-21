@@ -23,7 +23,7 @@ const PaperBurstTexture: Texture2D = preload("res://assets/ui/ideology_v2/fx_pap
 const PaperConfettiTexture: Texture2D = preload("res://assets/ui/ideology_v1/paper_confetti.png")
 const ScrollRevealShader: Shader = preload("res://shaders/ui/war_scroll_reveal.gdshader")
 const StampGlintShader: Shader = preload("res://shaders/ui/annual_stamp_glint.gdshader")
-const SealSfx: AudioStream = preload("res://assets/audio/native/ui/family_seal.ogg")
+const UIAudioFeedbackScript = preload("res://scripts/ui/ui_audio_feedback.gd")
 
 const MODE_DEFENDER := &"defender"
 const MODE_ATTACKER := &"attacker"
@@ -73,7 +73,6 @@ var _primary_btn: Button
 var _secondary_btn: Button
 
 var _anim_tween: Tween
-var _sfx_player: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -122,7 +121,7 @@ func apply_attacker_command_result(result: Dictionary) -> void:
 		_error_label.text = String(result.get("message", result.get("reason", "暂时无法递交宣战。")))
 		_error_label.visible = true
 		UIAnimation.reject_shake(_scroll_stage)
-		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(_primary_btn, &"close")
+		UIAudioFeedbackScript.play_for(_primary_btn, &"close")
 		return
 
 	_error_label.visible = false
@@ -185,12 +184,6 @@ func _gui_input(event: InputEvent) -> void:
 # ── UI 树构建 ─────────────────────────────────────────────────────────────
 
 func _build_tree() -> void:
-	_sfx_player = AudioStreamPlayer.new()
-	_sfx_player.stream = SealSfx
-	_sfx_player.bus = &"Master"
-	_sfx_player.volume_db = -3.0
-	add_child(_sfx_player)
-
 	_backdrop = ColorRect.new()
 	_backdrop.name = "WarmInkBackdrop"
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -615,8 +608,7 @@ func _show_with_ceremony(is_defender: bool) -> void:
 
 
 func _play_seal_slam(standalone: bool) -> void:
-	if _sfx_player != null:
-		_sfx_player.play()
+	UIAudioFeedbackScript.play_for(self, &"family_seal")
 	if UIAnimation.reduced_motion():
 		_seal_rect.modulate.a = 1.0
 		_seal_rect.scale = Vector2.ONE

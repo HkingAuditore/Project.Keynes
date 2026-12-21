@@ -1,6 +1,19 @@
 class_name SessionDiagnostics
 extends RefCounted
 
+const RENDER_MODES := ["0 正常", "1 纯色六边形", "2 陆地＋纯色水面", "3 陆地＋水面", "4 加建筑和植被", "5 加天气和迷雾"]
+const TERRAIN_LAYER := 1 << 19
+static var render_mode := 0
+
+
+static func valid_render_mode(value: Variant) -> int:
+	return value if value is int and value >= 0 and value < RENDER_MODES.size() else 0
+
+
+static func isolate_environment() -> bool:
+	return render_mode >= 1 and render_mode <= 4
+
+
 const DEFAULT_DIAG_PATH := "user://last_session_diag.json"
 const LOG_DIR := "user://logs"
 const SCHEMA_VERSION := 1
@@ -75,7 +88,13 @@ static func mark_creating_map(kind: String, map_params: Dictionary = {}) -> void
 	_current_session["state"] = STATE_CREATING_MAP
 	var params := map_params.duplicate(true)
 	params["kind"] = kind
-	params["render_quality"] = _current_render_quality()
+	var settings := _current_settings()
+	params["render_quality"] = str(settings.get("render_quality", "unknown"))
+	render_mode = 0
+	if OS.has_feature("render_probe"):
+		render_mode = valid_render_mode(settings.get("render_probe"))
+		params["render_probe"] = RENDER_MODES[render_mode]
+		print("[render-probe] ", RENDER_MODES[render_mode])
 	_current_session["map_params"] = params
 	_current_session["tile_layout"] = {}
 	_set_stage("begin_%s" % kind, params)
@@ -144,6 +163,8 @@ static func previous_crash_summary_text() -> String:
 	var lines := PackedStringArray([
 		"上次建图未能完成，最后到达阶段：%s" % stage,
 	])
+	if params.has("render_probe"):
+		lines.append("渲染诊断：%s" % params.render_probe)
 	if not map_desc.is_empty():
 		lines.append("地图配置：%s" % map_desc)
 	if not model.is_empty() or not gpu.is_empty():
@@ -263,14 +284,17 @@ static func _read_json_file(path: String) -> Dictionary:
 
 
 static func _current_render_quality() -> String:
+	return str(_current_settings().get("render_quality", "unknown"))
+
+
+static func _current_settings() -> Dictionary:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null or tree.root == null:
-		return "unknown"
+		return {}
 	var settings := tree.root.get_node_or_null("GameSettings")
 	if settings == null or not settings.has_method("values"):
-		return "unknown"
-	var vals: Dictionary = settings.call("values")
-	return String(vals.get("render_quality", "auto"))
+		return {}
+	return settings.call("values")
 
 
 static func _read_recent_log_tail(log_dir: String, prefer_previous: bool) -> String:

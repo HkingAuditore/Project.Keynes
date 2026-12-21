@@ -187,7 +187,8 @@ func _geography_information_category(host,
 		is_water: bool
 ) -> Dictionary:
 	var h = host
-	var geography = host._geography_category(cell, idx, terrain_v, elev, passable_land, is_water)
+	var geography = host._geography_category(
+		cell, idx, terrain_v, elev, passable_land, is_water, landform_v, vegetation_v, cover_v)
 	var climate = host._Overview_delegate._climate_category(host, cell, idx, temp, moist, base_moist, wf)
 	var hydrology = host._Overview_delegate._hydrology_category(host, cell, idx, wf, snow, is_water)
 	var ecology = host._Overview_delegate._ecology_category(host, cell, idx, vegetation_v, vitality)
@@ -388,19 +389,14 @@ func _rows_from_category(host, category: Dictionary, rows_key: String) -> Array:
 
 
 
-func _geography_category(host, cell: HexCell, idx: int, terrain_v: int, elev: float, passable_land: bool, is_water: bool = false) -> Dictionary:
+func _geography_category(host, cell: HexCell, idx: int, terrain_v: int, elev: float, passable_land: bool, is_water: bool = false, landform_v: int = -1, vegetation_v: int = 0, cover_v: int = 0) -> Dictionary:
 	var h = host
 	var feats = PackedStringArray()
 	if h._has_river(cell, idx): feats.append("河流")
 	if cell.has_volcano: feats.append("火山")
-	var metrics = [{
-		"id": "geography_passage",
-		"title": "通行",
-		"value": h._Overview_delegate._passage_text(h, passable_land, cell.passable_sea, terrain_v),
-		"subtitle": "",
-		"accent": UITokens.ACCENT if passable_land or cell.passable_sea else UITokens.RISK,
-		"icon": "target",
-	}]
+	var passage_metric: Dictionary = h._Overview_delegate._passage_metric(
+		h, passable_land, cell.passable_sea, terrain_v, is_water, landform_v, vegetation_v, cover_v)
+	var metrics = [passage_metric]
 	if not feats.is_empty():
 		metrics.append({
 			"id": "geography_features",
@@ -421,14 +417,110 @@ func _geography_category(host, cell: HexCell, idx: int, terrain_v: int, elev: fl
 	}
 
 
+## 与 gdext/src/terrain_movement_cost.h 同源的多层陆地进入成本（平原基准 = 10）。
+static func _landform_enter_cost(landform_v: int) -> int:
+	match landform_v:
+		LandformType.LF.PLAIN, LandformType.LF.LOWLAND:
+			return 10
+		LandformType.LF.PLATEAU:
+			return 20
+		LandformType.LF.HILL, LandformType.LF.SALT_FLAT:
+			return 22
+		LandformType.LF.DELTA:
+			return 24
+		LandformType.LF.RIFT_VALLEY:
+			return 26
+		LandformType.LF.BADLANDS:
+			return 32
+		LandformType.LF.CANYON:
+			return 36
+		LandformType.LF.MOUNTAIN:
+			return 45
+		_:
+			return 0
 
-func _passage_text(host, passable_land: bool, passable_sea: bool, terrain_v: int) -> String:
-	var h = host
-	if not passable_land:
-		return "可航行" if passable_sea else "无法通行"
-	var cost = TerrainType.get_move_cost(terrain_v)
-	var land = "平坦易行" if cost <= 1 else ("崎岖难行" if cost == 2 else "险峻难行")
-	return "%s · 可通航" % land if passable_sea else land
+
+static func _vegetation_enter_cost(vegetation_v: int) -> int:
+	match vegetation_v:
+		2, 3, 6, 11, 16:
+			return 6
+		5, 7, 8, 12, 15, 24, 25:
+			return 12
+		1, 17:
+			return 14
+		14, 19, 20, 21, 27:
+			return 24
+		_:
+			return 0
+
+
+static func _cover_enter_cost(cover_v: int) -> int:
+	match cover_v:
+		CoverType.CV.SNOW:
+			return 12
+		CoverType.CV.GLACIER:
+			return 35
+		CoverType.CV.FLOODING:
+			return 24
+		_:
+			return 0
+
+
+func _passage_metric(_host, passable_land: bool, passable_sea: bool, terrain_v: int,
+		is_water: bool = false, landform_v: int = -1, vegetation_v: int = 0, cover_v: int = 0) -> Dictionary:
+	var cover_blocked := cover_v == CoverType.CV.GLACIER or cover_v == CoverType.CV.FLOODING
+	var landform_blocked := landform_v >= 0 and _landform_enter_cost(landform_v) <= 0
+	var land_ok := passable_land and not is_water and not cover_blocked and not landform_blocked
+	if not land_ok:
+		if passable_sea or is_water:
+			return {
+				"id": "geography_passage",
+				"title": "通行度",
+				"value": "可航行" if passable_sea else "不可通行",
+				"subtitle": "",
+				"tooltip": "水域地块，需对应水运或海运能力方可通行。" if passable_sea else "该地块当前无法通行。",
+				"accent": UITokens.WATER if passable_sea else UITokens.RISK,
+				"icon": "target",
+			}
+		var reason := "受冰川或洪泛阻隔，当前无法陆行。" if cover_blocked else "该地块地形险峻，无法通行。"
+		return {
+			"id": "geography_passage",
+			"title": "通行度",
+			"value": "不可通行",
+			"subtitle": "",
+			"tooltip": reason,
+			"accent": UITokens.RISK,
+			"icon": "target",
+		}
+	var lf_cost := _landform_enter_cost(landform_v) if landform_v >= 0 else maxi(1, TerrainType.get_move_cost(terrain_v)) * 10
+	var veg_cost := _vegetation_enter_cost(vegetation_v) if landform_v >= 0 else 0
+	var cv_cost := _cover_enter_cost(cover_v) if landform_v >= 0 else 0
+	var enter_cost := maxi(10, lf_cost + veg_cost + cv_cost)
+	var passability_pct := int(round(1000.0 / float(enter_cost)))
+	var value_text := "%d%% · 可通航" % passability_pct if passable_sea else "%d%%" % passability_pct
+	var parts := PackedStringArray(["地貌 %d" % lf_cost])
+	if veg_cost > 0:
+		parts.append("植被 +%d" % veg_cost)
+	if cv_cost > 0:
+		parts.append("%s +%d" % [CoverType.name_cn(cover_v), cv_cost])
+	var accent := UITokens.GOOD if passability_pct >= 70 else (
+		UITokens.ACCENT if passability_pct >= 40 else UITokens.WARN)
+	return {
+		"id": "geography_passage",
+		"title": "通行度",
+		"value": value_text,
+		"subtitle": "移动消耗 %.1fx" % (float(enter_cost) / 10.0),
+		"tooltip": "以平原无障碍（100%%）为基准。当前进入成本 %d（%s）；跨河额外 +1.0x。" % [
+			enter_cost, "、".join(parts)],
+		"accent": accent,
+		"icon": "target",
+	}
+
+
+func _passage_text(host, passable_land: bool, passable_sea: bool, terrain_v: int,
+		is_water: bool = false, landform_v: int = -1, vegetation_v: int = 0, cover_v: int = 0) -> String:
+	return String(_passage_metric(
+		host, passable_land, passable_sea, terrain_v, is_water, landform_v, vegetation_v, cover_v).get("value", ""))
 
 
 

@@ -529,6 +529,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _epoch_country_climate_profile_loss_factor_q16.clear();
     _epoch_country_production_input_factor_q16.clear();
     _epoch_country_household_consumption_factor_q16.clear();
+    _epoch_country_household_need_consumption_factor_q16.clear();
     _epoch_country_death_factor_q16.clear();
     _epoch_country_resource_global_use_factor_q16.clear();
     _epoch_cell_birth_factor_q16.clear();

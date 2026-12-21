@@ -390,6 +390,26 @@ func _compile_native_catalog(context) -> Dictionary:
 		out.stat_persistable.append(1)
 		stat_domains_by_id.append(1)
 		stat_allowed_operations_by_id.append(1)
+	# Country-level per-need household consumption multipliers for explicit
+	# technology/policy demand buffs. Appended at the tail so existing dense stat
+	# ids stay stable.
+	for need_id in economy.need_ids:
+		if context != null:
+			await context.checkpoint("modifier")
+			if context.canceled:
+				return {"ok": false, "reason": "loading_canceled"}
+		var country_need_key := StringName(
+			"country.household.need.%s.consumption_factor" % String(need_id))
+		if stat_ids.has(country_need_key):
+			return {"ok": false, "reason": "modifier_stat_key_invalid_or_duplicate"}
+		stat_ids[country_need_key] = out.stat_keys.size()
+		out.stat_keys.append(String(country_need_key))
+		out.stat_domains.append(1)
+		out.stat_min_values.append(0.25)
+		out.stat_max_values.append(6.0)
+		out.stat_persistable.append(1)
+		stat_domains_by_id.append(1)
+		stat_allowed_operations_by_id.append(15)
 	# Fill the two aggregate columns in one pass, at the end, in `stat_keys` order.
 	# Doing it here instead of at the eight append sites is deliberate: a stat can
 	# be declared by the resource, by a constant table, by an economy-derived loop
@@ -535,6 +555,24 @@ func _compile_native_catalog(context) -> Dictionary:
 		out.definition_default_duration.append(-1)
 		out.term_stat_ids.append(int(stat_ids[generated_key]))
 		out.term_operations.append(1)
+		out.term_values.append(1.0)
+		out.definition_term_offsets.append(out.term_values.size())
+	# Country-level per-need household consumption definitions (ADD 1.0 x magnitude).
+	for generated_need in economy.need_ids:
+		var country_need_def := "country.household.need.%s.consumption_factor" % String(generated_need)
+		if not stat_ids.has(country_need_def):
+			continue
+		if definition_keys.has(country_need_def):
+			return {"ok": false, "reason": "modifier_definition_invalid_or_duplicate"}
+		definition_keys[country_need_def] = true
+		out.definition_keys.append(country_need_def)
+		out.definition_versions.append(1)
+		out.definition_domains.append(1)
+		out.definition_policies.append(1)
+		out.definition_max_stacks.append(1)
+		out.definition_default_duration.append(-1)
+		out.term_stat_ids.append(int(stat_ids[country_need_def]))
+		out.term_operations.append(0)
 		out.term_values.append(1.0)
 		out.definition_term_offsets.append(out.term_values.size())
 	var technologies: Dictionary = TechnologyCatalogScript.compile_native_catalog()

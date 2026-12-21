@@ -37,7 +37,9 @@ var _pending_load: Dictionary = {}
 var _pending_view: Dictionary = {}
 var _runtime_generation := 0
 var _last_autosave_year := -1
+var _last_autosave_season_key := -1
 var _autosave_enabled := true
+var _autosave_frequency := "year"
 var _busy := false
 var _slot_verification_active := false
 var _providers: Array = []
@@ -49,7 +51,10 @@ var _next_runtime_save_request_id: int = 1
 
 func _ready() -> void:
 	_register_providers()
-	_autosave_enabled = bool(GameSettings.values().get("autosave_enabled", true))
+	var initial_settings: Dictionary = GameSettings.values()
+	_autosave_enabled = bool(initial_settings.get("autosave_enabled", true))
+	_autosave_frequency = GameSettings.normalize_autosave_frequency(
+		initial_settings.get("autosave_frequency", "year"))
 	var settings_callback := Callable(self, "_on_settings_changed")
 	if not GameSettings.settings_changed.is_connected(settings_callback):
 		GameSettings.settings_changed.connect(settings_callback)
@@ -133,17 +138,27 @@ func bind_runtime(host: Node, clock: WorldClock,
 	_world_clock = clock
 	_player_controller = player_controller
 	_pending_view.clear()
-	_last_autosave_year = clock.year_index() if is_instance_valid(clock) else -1
 	if is_instance_valid(clock):
+		var start_day := maxi(0, maxi(clock._last_day, clock.day_index()))
+		_last_autosave_year = clock.year_index()
+		_last_autosave_season_key = clock.year_index_for_day(start_day) * 4 \
+			+ clock.season_index_for_day(start_day)
+		clock.season_changed.connect(_on_season_changed.bind(_runtime_generation))
 		clock.year_changed.connect(_on_year_changed.bind(_runtime_generation))
 		clock.tree_exiting.connect(_on_runtime_exiting.bind(_runtime_generation))
+	else:
+		_last_autosave_year = -1
+		_last_autosave_season_key = -1
 
 
 func _disconnect_runtime_clock() -> void:
 	if not is_instance_valid(_world_clock):
 		return
+	var season_callback := _on_season_changed.bind(_runtime_generation)
 	var year_callback := _on_year_changed.bind(_runtime_generation)
 	var exit_callback := _on_runtime_exiting.bind(_runtime_generation)
+	if _world_clock.season_changed.is_connected(season_callback):
+		_world_clock.season_changed.disconnect(season_callback)
 	if _world_clock.year_changed.is_connected(year_callback):
 		_world_clock.year_changed.disconnect(year_callback)
 	if _world_clock.tree_exiting.is_connected(exit_callback):
@@ -160,6 +175,7 @@ func _on_runtime_exiting(generation: int) -> void:
 	_player_controller = null
 	_pending_view.clear()
 	_last_autosave_year = -1
+	_last_autosave_season_key = -1
 	# An already frozen background write still owns _busy until it finishes.
 
 
@@ -193,6 +209,21 @@ func is_autosave_enabled() -> bool:
 	return _autosave_enabled
 
 
+func get_autosave_frequency() -> String:
+	return _autosave_frequency
+
+
+func set_autosave_frequency(frequency: String) -> Dictionary:
+	var normalized := GameSettings.normalize_autosave_frequency(frequency)
+	if normalized == _autosave_frequency:
+		return _result(true, "ok", "")
+	var updated: Dictionary = GameSettings.update({"autosave_frequency": normalized})
+	if not bool(updated.get("ok", false)):
+		return updated
+	_autosave_frequency = normalized
+	return _result(true, "ok", "")
+
+
 ## 开关经 GameSettings 持久化；settings_changed 信号会回同步 _autosave_enabled，
 ## 这里直接赋值只是让读写路径不依赖信号时序。
 func set_autosave_enabled(enabled: bool) -> Dictionary:
@@ -207,6 +238,8 @@ func set_autosave_enabled(enabled: bool) -> Dictionary:
 
 func _on_settings_changed(settings: Dictionary) -> void:
 	_autosave_enabled = bool(settings.get("autosave_enabled", true))
+	_autosave_frequency = GameSettings.normalize_autosave_frequency(
+		settings.get("autosave_frequency", "year"))
 
 
 func load_slot(slot_id: String) -> Dictionary:
@@ -686,6 +719,37 @@ func _restore_clock_mode(was_paused: bool, previous_speed: float, generation: in
 	_world_clock.pause(was_paused)
 
 
+func _on_season_changed(season: int, generation: int = -1) -> void:
+	if generation < 0:
+		generation = _runtime_generation
+	if not _session_active(generation):
+		return
+	var day := maxi(0, maxi(_world_clock._last_day, _world_clock.day_index()))
+	var season_year := _world_clock.year_index_for_day(day)
+	var season_key := season_year * 4 + clampi(season, 0, 3)
+	if season_key <= 0 or season_key <= _last_autosave_season_key:
+		return
+	_last_autosave_season_key = season_key
+	if not _autosave_enabled or _autosave_frequency != "season":
+		# 禁用或非每季档期间仍推进季度标记：切回每季档后从下一个完整季度开始存档，
+		# 而不是立刻补写当前季度。
+		return
+	# 跨年（season == 0）由 _on_year_changed 统一触发，避免同日双存并确保年度报告已就绪。
+	if season == 0:
+		return
+	call_deferred("_autosave_season", season_year, season, season_key, generation)
+
+
+func _autosave_season(year: int, season: int, season_key: int, generation: int) -> void:
+	if not _session_active(generation):
+		return
+	if not _autosave_enabled or _autosave_frequency != "season":
+		return
+	var result := await request_autosave("year_%d_season_%d" % [year, season])
+	if _session_active(generation) and not bool(result.get("ok", false)):
+		_last_autosave_season_key = season_key - 1
+
+
 func _on_year_changed(year: int, generation: int = -1) -> void:
 	if generation < 0:
 		generation = _runtime_generation
@@ -698,6 +762,9 @@ func _on_year_changed(year: int, generation: int = -1) -> void:
 	if not _autosave_enabled:
 		# 禁用期间仍推进年份标记：重新启用后从下一个完整年份开始存档，
 		# 而不是在开关切回的那一刻立刻补写一次。
+		return
+	var interval := GameSettings.autosave_year_interval(_autosave_frequency)
+	if year % interval != 0:
 		return
 	call_deferred("_autosave_year", year, generation)
 
@@ -727,6 +794,12 @@ static func _result(ok: bool, code: String, message: String) -> Dictionary:
 
 func _clock_restored(year: int) -> void:
 	_last_autosave_year = year
+	if is_instance_valid(_world_clock):
+		var day := maxi(0, maxi(_world_clock._last_day, _world_clock.day_index()))
+		_last_autosave_season_key = _world_clock.year_index_for_day(day) * 4 \
+			+ _world_clock.season_index_for_day(day)
+	else:
+		_last_autosave_season_key = year * 4
 
 ## Preserve the precise save-boundary condition for failure diagnostics.
 static func _blocked_result(code: String, message: String, condition: String) -> Dictionary:

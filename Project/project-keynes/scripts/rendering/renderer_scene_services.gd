@@ -88,6 +88,8 @@ static func _ready(host, frames = null) -> void:
 	host.add_child(host._runtime_state.sky_background)
 	host._world_quad = MeshInstance2D.new()
 	host._world_quad.name = "WorldQuad"
+	if SessionDiagnostics.render_mode in [2, 3]:
+		host._world_quad.visibility_layer |= SessionDiagnostics.TERRAIN_LAYER
 	host._world_quad.z_index = 0
 	host.add_child(host._world_quad)
 	host._land_base_cache = host.LandBaseCache.new()
@@ -354,6 +356,19 @@ static func _load_shader(host) -> void:
 	# PROBE(2026-10-30)：web 上把世界地图材质换成 3 行 shader，用来确认那次
 	# ~45s 首帧到底是不是 world_map.gdshader 的编译开销。
 	# 确认后把 PK_WEB_TRIVIAL_WORLD_SHADER_PROBE 置回 false，并改成裁剪版变体。
+	if SessionDiagnostics.render_mode == 1:
+		# 纯色格由地图视口绘制，跳过正式地表材质加载。
+		var flat := Shader.new()
+		# 植被初始化仍会读取共享的地表光照参数。
+		flat.code = """shader_type canvas_item;
+render_mode unshaded;
+uniform float hillshade_coarse_strength = 0.0;
+void fragment() { COLOR = vec4(0.15, 0.25, 0.4, 1.0); }
+"""
+		host._shader_mat = ShaderMaterial.new()
+		host._shader_mat.shader = flat
+		host._world_quad.material = host._shader_mat
+		return
 	if host.PK_WEB_TRIVIAL_WORLD_SHADER_PROBE and OS.has_feature("web"):
 		var probe_shader = Shader.new()
 		probe_shader.code = "shader_type canvas_item;\nvoid fragment() { COLOR = vec4(0.15, 0.25, 0.4, 1.0); }\n"
@@ -670,6 +685,7 @@ static func fog_of_war_layer(host) -> FogOfWarLayer:
 
 static func set_fog_of_war_enabled(host, enabled: bool, early_out: bool = false) -> void:
 
+	enabled = enabled and not SessionDiagnostics.isolate_environment()
 	host._fog_enabled = enabled
 	host._shader_state.fog_early_out = early_out
 	if host._fog_layer != null:

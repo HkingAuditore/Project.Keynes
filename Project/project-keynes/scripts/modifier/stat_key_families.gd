@@ -226,6 +226,12 @@ const FAMILIES := [
 		"dimensions": ["good"],
 		"consumer": "country_runtime.cpp tax policy snapshot -> effective export rate",
 	},
+	{
+		"id": &"country_household_need_consumption",
+		"pattern": "country.household.need.%s.consumption_factor",
+		"dimensions": ["need"],
+		"consumer": "economy_runtime epoch freeze -> per-need country household consumption",
+	},
 ]
 
 ## Parsed matchers, keyed by family id. Built once: `classify()` runs over every

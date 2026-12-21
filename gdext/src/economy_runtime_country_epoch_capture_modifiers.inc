@@ -238,6 +238,17 @@
                     ModifierApi::COUNTRY,
                     _country_household_consumption_stat_id,
                     country_handle, 0, 1.0));
+            const size_t need_count = _need_ids.size();
+            for (size_t need = 0; need < need_count; ++need) {
+                const int32_t stat_id =
+                    need < _country_household_need_consumption_stat_ids.size()
+                        ? _country_household_need_consumption_stat_ids[need] : -1;
+                if (stat_id < 0) continue;
+                _epoch_country_household_need_consumption_factor_q16[
+                    static_cast<size_t>(country) * need_count + need] =
+                    modifier_factor_q16(modifier_api::effective_value(*_modifier_runtime,
+                        ModifierApi::COUNTRY, stat_id, country_handle, 0, 1.0));
+            }
             if (_country_population_death_stat_id >= 0)
                 _epoch_country_death_factor_q16[country] =
                     modifier_factor_q16(modifier_api::effective_value(*_modifier_runtime,

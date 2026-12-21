@@ -19,6 +19,8 @@ func water_flowmap_enabled() -> bool:
 
 
 func cloud_shadow_enabled() -> bool:
+	if SessionDiagnostics.isolate_environment():
+		return false
 	return DCFeatureFlags.cloud_shadow_enabled() if cloud_shadow == null else bool(cloud_shadow)
 
 

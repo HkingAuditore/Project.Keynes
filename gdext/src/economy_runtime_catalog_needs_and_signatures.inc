@@ -195,11 +195,12 @@
                      need_satisfaction_tiers[need_stable[n]],
                      need_satisfaction_weights[need_stable[n]]};
         for (size_t anchor = 0; anchor < HOUSEHOLD_WEALTH_ANCHORS_Q16.size(); ++anchor) {
+            const int32_t anchor_q16 = HOUSEHOLD_WEALTH_ANCHORS_Q16[anchor];
+            const int64_t val = anchor_q16 <= 0
+                ? (need_wealth_elasticity[n] > 0 ? 0 : Q16_ONE)
+                : pow_q16(anchor_q16, need_wealth_elasticity[n], _saturation_count);
             _needs[n].wealth_lut_q16[anchor] = static_cast<int32_t>(
-                std::clamp<int64_t>(pow_q16(
-                    HOUSEHOLD_WEALTH_ANCHORS_Q16[anchor],
-                    need_wealth_elasticity[n], _saturation_count),
-                    0, std::numeric_limits<int32_t>::max()));
+                std::clamp<int64_t>(val, 0, std::numeric_limits<int32_t>::max()));
         }
     }
     std::vector<int32_t> variant_owner_stable_need(variant_count, -1);
@@ -297,11 +298,12 @@
                 variant_class_threshold_factor[v], Q16_ONE,
                 _saturation_count), 0, Q16_ONE * 480));
         for (size_t anchor = 0; anchor < HOUSEHOLD_WEALTH_ANCHORS_Q16.size(); ++anchor) {
+            const int32_t anchor_q16 = HOUSEHOLD_WEALTH_ANCHORS_Q16[anchor];
+            const int64_t val = anchor_q16 <= 0
+                ? (_variants[v].wealth_elasticity_q16 > 0 ? Q16_ONE / 16 : Q16_ONE)
+                : pow_q16(anchor_q16, _variants[v].wealth_elasticity_q16, _saturation_count);
             _variants[v].wealth_lut_q16[anchor] = static_cast<int32_t>(
-                std::clamp<int64_t>(pow_q16(
-                    HOUSEHOLD_WEALTH_ANCHORS_Q16[anchor],
-                    _variants[v].wealth_elasticity_q16, _saturation_count),
-                    Q16_ONE / 16, Q16_ONE * 64));
+                std::clamp<int64_t>(val, Q16_ONE / 16, Q16_ONE * 64));
         }
     }
     // 未解锁项可以提前跳过，但必须保留旧路径的饱和计数。保守界同时

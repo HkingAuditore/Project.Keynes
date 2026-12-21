@@ -425,8 +425,8 @@ func local_species_badges(idx: int, technology_ids: PackedStringArray) -> Array:
 func _cell_bio_badges(idx: int, visibility: Dictionary = {}) -> Array:
 	return _Overview_delegate._cell_bio_badges(self, idx, visibility)
 
-func _geography_category(cell: HexCell, idx: int, terrain_v: int, elev: float, passable_land: bool, is_water: bool = false) -> Dictionary:
-	return _Overview_delegate._geography_category(self, cell, idx, terrain_v, elev, passable_land, is_water)
+func _geography_category(cell: HexCell, idx: int, terrain_v: int, elev: float, passable_land: bool, is_water: bool = false, landform_v: int = -1, vegetation_v: int = 0, cover_v: int = 0) -> Dictionary:
+	return _Overview_delegate._geography_category(self, cell, idx, terrain_v, elev, passable_land, is_water, landform_v, vegetation_v, cover_v)
 
 func _resources_category(resource_state: Array, visibility: Dictionary = {}) -> Dictionary:
 	return _Overview_delegate._resources_category(self, resource_state, visibility)

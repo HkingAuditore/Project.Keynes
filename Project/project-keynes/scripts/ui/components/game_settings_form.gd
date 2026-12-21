@@ -21,8 +21,12 @@ const DEFAULT_SETTINGS := {
 	"master_volume": 0.8,
 	"music_volume": 1.0,
 	"sfx_volume": 1.0,
+	"autosave_enabled": true,
+	"autosave_frequency": "year",
 	"event_pause_mask": 255,
 }
+const AUTOSAVE_LABELS := ["关闭", "每季", "每年", "每 2 年", "每 5 年", "每 10 年"]
+const AUTOSAVE_VALUES := ["off", "season", "year", "year_2", "year_5", "year_10"]
 
 var _touch_profile := false
 var _initial_event_mask := 255
@@ -49,6 +53,7 @@ var _signals_bound := false
 @onready var _music_volume: HSlider = %MusicVolume
 @onready var _sfx_volume_value_label: Label = %SfxVolumeValueLabel
 @onready var _sfx_volume: HSlider = %SfxVolume
+@onready var _autosave_frequency: OptionButton = %AutosaveFrequency
 @onready var _event_pause = %EventPauseOptions
 @onready var _ai_settings_button: Button = %AiSettingsButton
 
@@ -143,6 +148,11 @@ func configure(current: Dictionary, touch_profile: bool, initial_event_mask: int
 		_sfx_volume_value_label.text = "%d%%" % int(round(sfx_vol * 100.0))
 	if _reduce_motion != null:
 		_reduce_motion.button_pressed = bool(merged.get("reduce_motion", false))
+	var autosave_selected := "off" if not bool(merged.get("autosave_enabled", true)) \
+		else String(merged.get("autosave_frequency", "year"))
+	if autosave_selected not in AUTOSAVE_VALUES:
+		autosave_selected = "year"
+	_configure_option(_autosave_frequency, AUTOSAVE_LABELS, AUTOSAVE_VALUES, autosave_selected)
 	_only_emit_changed_event_mask = initial_event_mask >= 0
 	_initial_event_mask = initial_event_mask if _only_emit_changed_event_mask \
 		else int(merged.get("event_pause_mask", 255))
@@ -180,6 +190,13 @@ func build_payload() -> Dictionary:
 		payload["sfx_volume"] = _sfx_volume.value
 	if _reduce_motion != null:
 		payload["reduce_motion"] = _reduce_motion.button_pressed
+	if _autosave_frequency != null and _autosave_frequency.selected >= 0:
+		var autosave_value := String(_autosave_frequency.get_selected_metadata())
+		if autosave_value == "off":
+			payload["autosave_enabled"] = false
+		else:
+			payload["autosave_enabled"] = true
+			payload["autosave_frequency"] = autosave_value
 	if _event_pause != null and _event_pause.has_method("value"):
 		var mask := int(_event_pause.value())
 		if not _only_emit_changed_event_mask or mask != _initial_event_mask:

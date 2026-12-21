@@ -9,12 +9,14 @@ signal ai_narrative_changed(enabled: bool)
 const MobileUIScalingScript := preload("res://scripts/ui/mobile_ui_scaling.gd")
 const GraphicsQualitySettings := preload("res://scripts/game/graphics_quality_settings.gd")
 const SETTINGS_PATH := "user://settings.cfg"
+const AUTOSAVE_FREQUENCIES := ["season", "year", "year_2", "year_5", "year_10"]
 const DEFAULTS := {
 	"window_mode": "borderless",
 	"resolution_width": 1600,
 	"resolution_height": 960,
 	"vsync": true,
 	"render_quality": "auto",
+	"render_probe": 0,
 	"graphics_custom": false,
 	"map_render_scale": null,
 	"water_detail": null,
@@ -41,6 +43,7 @@ const DEFAULTS := {
 	"music_volume": 1.0,
 	"sfx_volume": 1.0,
 	"autosave_enabled": true,
+	"autosave_frequency": "year",
 	"ai_narrative_enabled": false,
 	"event_pause_mask": 255,
 	"ai_llm_base_url": "https://api.deepseek.com/v1/chat/completions",
@@ -281,6 +284,7 @@ func apply() -> void:
 
 
 func _validate() -> void:
+	_settings.render_probe = SessionDiagnostics.valid_render_mode(_settings.render_probe)
 	if String(_settings.window_mode) not in ["windowed", "borderless", "fullscreen"]:
 		_settings.window_mode = DEFAULTS.window_mode
 	_settings.resolution_width = clampi(int(_settings.resolution_width), 800, 7680)
@@ -306,6 +310,8 @@ func _validate() -> void:
 	_settings.music_volume = clampf(float(_settings.music_volume), 0.0, 1.0)
 	_settings.sfx_volume = clampf(float(_settings.sfx_volume), 0.0, 1.0)
 	_settings.autosave_enabled = bool(_settings.autosave_enabled)
+	_settings.autosave_frequency = normalize_autosave_frequency(
+		_settings.get("autosave_frequency", DEFAULTS.autosave_frequency))
 	_settings.reduce_motion = bool(_settings.reduce_motion)
 	_settings.event_pause_mask = clampi(int(_settings.event_pause_mask), 0, 65535)
 	_settings.ai_narrative_enabled = bool(_settings.get("ai_narrative_enabled", DEFAULTS.ai_narrative_enabled))
@@ -318,6 +324,27 @@ func _validate() -> void:
 	_settings.ai_image_base_url = img_url if not img_url.is_empty() else String(DEFAULTS.ai_image_base_url)
 	var img_model := String(_settings.get("ai_image_model", DEFAULTS.ai_image_model)).strip_edges()
 	_settings.ai_image_model = img_model if not img_model.is_empty() else String(DEFAULTS.ai_image_model)
+
+
+static func normalize_autosave_frequency(raw) -> String:
+	if not (raw is String or raw is StringName):
+		return "year"
+	var normalized := String(raw).strip_edges().to_lower()
+	if normalized in AUTOSAVE_FREQUENCIES:
+		return normalized
+	return "year"
+
+
+static func autosave_year_interval(frequency: String) -> int:
+	match normalize_autosave_frequency(frequency):
+		"year_2":
+			return 2
+		"year_5":
+			return 5
+		"year_10":
+			return 10
+		_:
+			return 1
 
 
 static func normalize_screen_orientation(raw) -> String:

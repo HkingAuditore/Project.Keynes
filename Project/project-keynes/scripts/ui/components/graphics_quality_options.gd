@@ -13,6 +13,7 @@ const OPTION_LABELS := {
 	"frame_rate_limit": ["帧率上限", ["30 帧/秒", "60 帧/秒", "跟随屏幕", "操作 60 帧 / 静止 30 帧"]],
 }
 
+var _probe: OptionButton
 var _preset: OptionButton
 var _fields: Dictionary = {}
 var _draft: Dictionary = {}
@@ -25,6 +26,12 @@ func _ready() -> void:
 	_preset = _add_option("RenderQuality", "画质预设", PRESET_LABELS, preset_values)
 	_preset.item_selected.connect(_on_preset_selected)
 	var previous := _preset
+	if OS.has_feature("render_probe"):
+		var labels := SessionDiagnostics.RENDER_MODES
+		_probe = _add_option("RenderProbe", "渲染诊断（下次进图）", labels, range(labels.size()))
+		_preset.focus_neighbor_bottom = _preset.get_path_to(_probe)
+		_probe.focus_neighbor_top = _probe.get_path_to(_preset)
+		previous = _probe
 	for key in OPTION_LABELS:
 		var labels: Array = OPTION_LABELS[key]
 		var field := _add_option(key.to_pascal_case(), labels[0], labels[1], QualitySettings.OPTION_VALUES[key])
@@ -37,6 +44,8 @@ func _ready() -> void:
 
 func configure(settings: Dictionary, mobile: bool = OS.has_feature("mobile") or DCFeatureFlags.is_mobile_web()) -> void:
 	_draft = settings.duplicate()
+	if _probe != null:
+		_probe.select(SessionDiagnostics.valid_render_mode(settings.get("render_probe")))
 	_mobile = mobile
 	set_vsync_enabled(bool(settings.get("vsync", true)))
 	_refresh_options()
@@ -51,6 +60,8 @@ func set_vsync_enabled(enabled: bool) -> void:
 func settings_payload() -> Dictionary:
 	var custom := bool(_draft.get("graphics_custom", false))
 	var payload := {"render_quality": _draft.get("render_quality", "auto"), "graphics_custom": custom}
+	if _probe != null:
+		payload["render_probe"] = _probe.selected
 	if custom:
 		var options := QualitySettings.resolve(_draft, _mobile)
 		for key in _fields:

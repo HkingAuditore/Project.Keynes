@@ -249,9 +249,9 @@ func _apply_offer(marker: Marker, offer: Dictionary) -> void:
 		_refresh_tooltips()
 		return
 	marker.shown = true
-	marker.visible = true
+	marker.visible = _position_marker(marker, offer, 0.0)
 	_refresh_tooltips()
-	if _position_marker(marker, offer, 0.0):
+	if marker.visible:
 		_play_appear(marker)
 	queue_redraw()
 
@@ -617,6 +617,9 @@ func _place(marker: Marker, offer: Dictionary, x_offset: float, delta: float) ->
 		marker.visible = marker.burst_tween != null
 		return
 	marker.visible = true
+	# 首次进入视野/屏幕时（如 bind_session 先于相机定位），补播入场动画避免停留在 alpha=0。
+	if marker.appear_tween == null and marker.burst_tween == null and marker.modulate.a <= 0.01:
+		_play_appear(marker)
 	# 悬浮呼吸只在落定后播放，避免和入场/按压缩放叠在一起。
 	if marker.appear_tween == null and marker.press_tween == null \
 			and marker.burst_tween == null and not _reduces_motion:

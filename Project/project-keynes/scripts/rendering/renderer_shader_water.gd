@@ -58,7 +58,7 @@ static func web_weather_visible(detail: int, mobile_web: bool) -> bool:
 static func _apply_weather_layer_render_gate(host) -> void:
 	if host._weather_layer == null or not host._weather_layer.has_method("set_render_gate"):
 		return
-	var allowed: bool = _web_weather_layer_draw_allowed(host)
+	var allowed := not SessionDiagnostics.isolate_environment() and _web_weather_layer_draw_allowed(host)
 	host._weather_layer.set_render_gate(allowed)
 	if OS.has_feature("web") and allowed != host._shader_state.weather_gate_last_drawn:
 		host._shader_state.weather_gate_last_drawn = allowed
@@ -302,7 +302,8 @@ static func _apply_split_program_fallback(host) -> void:
 ## 单项水面设置跨越编译变体时也会走这里。
 
 static func _sync_water_quad(host) -> void:
-	if not ShaderVariants._water_pass_active(host) or host._world_quad == null or host._world == null \
+	if SessionDiagnostics.render_mode in [1, 2] or not ShaderVariants._water_pass_active(host) \
+			or host._world_quad == null or host._world == null \
 			or host._shader_state.water_pass_failed:
 		_drop_water_quad(host)
 		return
@@ -396,6 +397,8 @@ static func _create_water_quad(host, prefix: String, kind: String) -> void:
 	MaterialSyncHub.register_runtime_material(&"world_water", host._water_mat)
 	host._water_quad = MeshInstance2D.new()
 	host._water_quad.name = "WorldWaterQuad"
+	if SessionDiagnostics.render_mode == 3:
+		host._water_quad.visibility_layer |= SessionDiagnostics.TERRAIN_LAYER
 	# z_index 与 _world_quad 同为 0（CanvasItem 先按 z_index、再按树序绘制），树序由
 	# move_child 钉死在 _world_quad 紧后面 ⇒ 水面盖住陆地、又被灌草(1)/建筑(2)/树冠(3)盖住。
 	# 必须 move_child 而不是依赖 add_child 顺序：画质从 MID 换回 LOW 时本节点是**后来**

@@ -270,6 +270,15 @@ Dictionary NativeEconomyRuntime::configure(const Dictionary &catalog, const Dict
     _country_household_consumption_stat_id = _modifier_runtime != nullptr
         ? modifier_api::stat_id_for_key(*_modifier_runtime,
             "country.household.consumption_factor") : -1;
+    _country_household_need_consumption_stat_ids.clear();
+    _country_household_need_consumption_stat_ids.reserve(_need_ids.size());
+    for (const std::string &need_id : _need_ids) {
+        const std::string key =
+            "country.household.need." + need_id + ".consumption_factor";
+        _country_household_need_consumption_stat_ids.push_back(
+            _modifier_runtime != nullptr
+                ? modifier_api::stat_id_for_key(*_modifier_runtime, key) : -1);
+    }
     _family_scoped_output_stat_id = _modifier_runtime != nullptr
         ? modifier_api::stat_id_for_key(*_modifier_runtime, "economy.city.output_factor") : -1;
     _country_resource_use_stat_id = _modifier_runtime != nullptr

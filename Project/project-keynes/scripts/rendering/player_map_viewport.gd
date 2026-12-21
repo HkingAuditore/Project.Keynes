@@ -20,6 +20,7 @@ var _output: TextureRect
 var _map: MapData
 var _camera: MapCamera
 var _drawing := false
+var _probe_base: Node2D
 var _bloom := MapPostProcess.new()
 var _bloom_quality := 0
 var _render_scale_percent := 100
@@ -73,11 +74,44 @@ func bind_map(map: MapData, initial_day: int) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_map = map
+	if SessionDiagnosticsScript.render_mode in [1, 2, 3]:
+		# 只让选中的地表穿过地图视口。根窗口的 HUD 和合成仍走正式路径。
+		canvas_cull_mask = SessionDiagnosticsScript.TERRAIN_LAYER
+		_world_root.visibility_layer |= canvas_cull_mask
+		_world_root.get_node("HexRenderer").visibility_layer |= canvas_cull_mask
+		if SessionDiagnosticsScript.render_mode <= 2:
+			_probe_base = Node2D.new()
+			_probe_base.visibility_layer = canvas_cull_mask
+			_probe_base.z_index = -1
+			_probe_base.draw.connect(_draw_probe_base)
+			_world_root.add_child(_probe_base)
 	_frame.attach(map)
 	_camera.drawn_frame = _frame
 	_frame.received_day = initial_day
 	_frame.staged_day = initial_day
 	_frame.stage_vision(map.vision_revision, map.visible_arr, map.explored_arr)
+
+
+func _draw_probe_base() -> void:
+	var radius: float = _world_root.get_node("HexRenderer").hex_size
+	var period := HexUtils.wrap_period_x(_map.width, radius)
+	var sea := Color("#37638a")
+	var height := (_map.height * 1.5 + 2.0) * radius
+	_probe_base.draw_rect(Rect2(-period * 1.5, -radius, period * 4.0, height), sea)
+	if SessionDiagnosticsScript.render_mode != 1:
+		return
+	var points := PackedVector2Array()
+	points.resize(6)
+	for index in _map.cell_count():
+		var cell := _map.cell_at(index)
+		var center := HexUtils.cube_to_world(cell.q, cell.r, radius)
+		var water := index < _map.is_water_arr.size() and _map.is_water_arr[index] != 0
+		var color := Color("#46779d") if water else Color("#8ba366")
+		for offset in [-period, 0.0, period]:
+			var origin := center + Vector2(offset, 0.0)
+			for corner in 6:
+				points[corner] = origin + Vector2.UP.rotated(corner * TAU / 6.0) * radius * 0.98
+			_probe_base.draw_colored_polygon(points, color)
 
 
 func receive_day(day: int) -> void:
@@ -108,6 +142,10 @@ func _sync_view_geometry(view_size: Vector2) -> void:
 		size_2d_override = logical
 
 func reset() -> void:
+	if is_instance_valid(_probe_base):
+		_probe_base.hide()
+		_probe_base.queue_free()
+		_probe_base = null
 	if _map != null:
 		_frame.detach(_map)
 		_map = null
@@ -157,6 +195,13 @@ func _prepare_draw() -> void:
 
 func _record_first_map_draw() -> void:
 	var detail := {"size": str(size), "render_scale": _render_scale_percent}
+	if OS.has_feature("render_probe"):
+		var renderer := _world_root.get_node("HexRenderer") as HexRenderer
+		detail["render_probe"] = SessionDiagnosticsScript.render_mode
+		detail["split"] = renderer._split_active()
+		detail["water_quad"] = is_instance_valid(renderer._water_quad)
+		detail["fog"] = renderer.is_fog_of_war_enabled()
+		print("[render-probe] first_map_draw ", detail)
 	var device := RenderingServer.get_rendering_device()
 	if device != null:
 		detail["textures_per_stage"] = device.limit_get(RenderingDevice.LIMIT_MAX_TEXTURES_PER_SHADER_STAGE)
@@ -174,6 +219,8 @@ func _finish_draw() -> void:
 	var first_draw := not _frame.valid
 	if _frame.present():
 		if first_draw:
+			if OS.has_feature("render_probe"):
+				print("[render-probe] first_frame_ok mode=", SessionDiagnosticsScript.render_mode)
 			SessionDiagnosticsScript.mark_running("first_frame_ok")
 		map_view_drawn.emit(_frame.day)
 

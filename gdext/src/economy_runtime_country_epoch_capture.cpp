@@ -451,6 +451,9 @@ bool NativeEconomyRuntime::capture_country_epoch(
         static_cast<size_t>(std::max(0, _epoch_country_count)), Q16_ONE);
     _epoch_country_household_consumption_factor_q16.assign(
         static_cast<size_t>(std::max(0, _epoch_country_count)), Q16_ONE);
+    _epoch_country_household_need_consumption_factor_q16.assign(
+        static_cast<size_t>(std::max(0, _epoch_country_count)) *
+            _need_ids.size(), Q16_ONE);
     _epoch_country_death_factor_q16.assign(
         static_cast<size_t>(std::max(0, _epoch_country_count)), Q16_ONE);
     _epoch_country_resource_global_use_factor_q16.assign(

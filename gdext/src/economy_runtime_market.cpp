@@ -184,11 +184,19 @@ void NativeEconomyRuntime::build_demand_basis(
         const int64_t raw_composite = score_sum > 0
             ? mul_div_sat(score_sum, Q16_ONE, std::max<int64_t>(1, preference_sum), sat)
             : 0;
+        const bool is_survival_food = need.stable_id >= 0 &&
+            need.stable_id < static_cast<int32_t>(_survival_food_need_mask.size()) &&
+            _survival_food_need_mask[need.stable_id] != 0;
+        const int64_t composite_cap_q16 = is_survival_food
+            ? Q16_ONE * 2
+            : (need.satisfaction_tier >= SAT_DIM_LUXURY
+                ? Q16_ONE * 32
+                : (need.satisfaction_tier >= SAT_DIM_COMFORT ? Q16_ONE * 16 : Q16_ONE * 8));
         need_composites[need_index] = raw_composite > 0
             ? std::clamp<int64_t>(pow_q16(
                 std::max<int64_t>(1, raw_composite),
                 need.price_quantity_elasticity_q16, sat),
-                need.price_quantity_floor_q16, Q16_ONE * 2)
+                need.price_quantity_floor_q16, composite_cap_q16)
             : 0;
         if (reuse) need_saturations[need_index] = sat - before;
     }
@@ -237,32 +245,12 @@ int64_t NativeEconomyRuntime::desired_need_units_for_funds(
 }
 
 int64_t NativeEconomyRuntime::tech_consumption_factor_q16(
-        int32_t cell, const Need &need, int64_t &sat) const {
-    if (need.stable_id >= 0 &&
-        need.stable_id < static_cast<int32_t>(_survival_food_need_mask.size()) &&
-        _survival_food_need_mask[need.stable_id] != 0) {
-        return Q16_ONE;
-    }
-    const int32_t country = cell >= 0 &&
-            cell < static_cast<int32_t>(_epoch_cell_country.size())
-        ? _epoch_cell_country[cell] : -1;
-    if (country < 0 ||
-        country >= static_cast<int32_t>(_epoch_country_technology_progress_q16.size())) {
-        return Q16_ONE;
-    }
-    const int64_t p_q16 = std::clamp<int64_t>(
-        _epoch_country_technology_progress_q16[static_cast<size_t>(country)],
-        0, Q16_ONE);
-    const int64_t p_sq_q16 = mul_div_sat(p_q16, p_q16, Q16_ONE, sat);
-    const int64_t curve_q16 = (p_q16 + p_sq_q16) / 2;
-    const bool high_tier = need.satisfaction_tier >= SAT_DIM_COMFORT;
-    const int64_t min_q16 = high_tier
-        ? _tech_consumption_comfort_min_q16 : _tech_consumption_basic_min_q16;
-    const int64_t max_q16 = high_tier
-        ? _tech_consumption_comfort_max_q16 : _tech_consumption_basic_max_q16;
-    const int64_t factor = saturating_add(
-        min_q16, mul_div_sat(max_q16 - min_q16, curve_q16, Q16_ONE, sat), sat);
-    return std::clamp<int64_t>(factor, 1, Q16_ONE * 16);
+        int32_t /*cell*/, const Need &/*need*/, int64_t &/*sat*/) const {
+    // Household demand scaling from technology now comes strictly from explicit
+    // technology modifiers (`country.household.consumption_factor` and
+    // `country.household.need.<id>.consumption_factor`), not an implicit global
+    // technology-completion curve.
+    return Q16_ONE;
 }
 
 int64_t NativeEconomyRuntime::wealth_reference_per_capita_for_cell(
@@ -495,10 +483,18 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
         need_score_sums[need_index] = score_sum;
         const int64_t raw_composite = score_sum > 0
             ? mul_div_sat(score_sum, Q16_ONE, std::max<int64_t>(1, preference_sum), sat) : 0;
+        const bool is_survival_food = need.stable_id >= 0 &&
+            need.stable_id < static_cast<int32_t>(_survival_food_need_mask.size()) &&
+            _survival_food_need_mask[need.stable_id] != 0;
+        const int64_t composite_cap_q16 = is_survival_food
+            ? Q16_ONE * 2
+            : (need.satisfaction_tier >= SAT_DIM_LUXURY
+                ? Q16_ONE * 32
+                : (need.satisfaction_tier >= SAT_DIM_COMFORT ? Q16_ONE * 16 : Q16_ONE * 8));
         need_composites[need_index] = raw_composite > 0
             ? std::clamp<int64_t>(pow_q16(std::max<int64_t>(1, raw_composite),
                 need.price_quantity_elasticity_q16, sat),
-                need.price_quantity_floor_q16, Q16_ONE * 2) : 0;
+                need.price_quantity_floor_q16, composite_cap_q16) : 0;
         need_saturations[need_index] = sat - need_saturation_before;
     }
     EconomyCostProbe::record("demand_preview.basis_reused", _current_day.get(), 0.0, reused_needs);

@@ -745,7 +745,7 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		"building_rows": rows,
 	}
 	if not rows.is_empty():
-		category["list_header"] = {"lead": "建筑 · 业主 · 状况", "indent": 41.0, "columns": [
+		category["list_header"] = {"lead": "建筑 · 状况 · 岗位", "indent": 41.0, "columns": [
 			{"text": "数量", "width": 44.0}, {"text": "利润", "width": 78.0}]}
 	return category
 

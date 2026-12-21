@@ -336,6 +336,9 @@
     std::vector<int32_t> _country_building_output_stat_ids;
     int32_t _country_production_input_stat_id = -1;
     int32_t _country_household_consumption_stat_id = -1;
+    // Dense per-need country household consumption multipliers
+    // (`country.household.need.<need_id>.consumption_factor`), indexed by need_id.
+    std::vector<int32_t> _country_household_need_consumption_stat_ids;
     int32_t _country_population_death_stat_id = -1;
     int32_t _country_resource_use_stat_id = -1;
     std::array<int32_t, 4> _country_climate_loss_stat_ids{-1, -1, -1, -1};
@@ -529,6 +532,9 @@
     std::vector<int32_t> _epoch_country_building_output_factor_q16;
     std::vector<int32_t> _epoch_country_production_input_factor_q16;
     std::vector<int32_t> _epoch_country_household_consumption_factor_q16;
+    // Dense [country][need] Q16 multipliers frozen from
+    // `country.household.need.<need_id>.consumption_factor`.
+    std::vector<int32_t> _epoch_country_household_need_consumption_factor_q16;
     std::vector<int32_t> _epoch_country_death_factor_q16;
     std::vector<int32_t> _epoch_country_resource_global_use_factor_q16;
     std::vector<int32_t> _epoch_country_climate_loss_factor_q16;

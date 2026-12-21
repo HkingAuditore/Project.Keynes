@@ -440,24 +440,25 @@ int32_t NativeEconomyRuntime::family_free_building_type_id(
 int32_t NativeEconomyRuntime::family_consumption_factor_q16(
         int32_t cohort_slot, int32_t need_id) const {
     if (cohort_slot < 0 || cohort_slot >= static_cast<int32_t>(
-            population_store().active.size()) || population_store().active[cohort_slot] == 0 ||
-        _family_cohort_offsets.size() != population_store().active.size() + 1)
+            population_store().active.size()) || population_store().active[cohort_slot] == 0)
         return Q16_ONE;
     const int64_t population = std::max<int64_t>(1,
         population_store().population[cohort_slot]);
     const int32_t cell = population_store().page_cell[cohort_slot / COHORT_PAGE_SIZE];
     int64_t sat = 0;
     int64_t weighted = saturating_mul(population, Q16_ONE, sat);
-    for (int32_t p = _family_cohort_offsets[cohort_slot];
-         p < _family_cohort_offsets[cohort_slot + 1]; ++p) {
-        const FamilyMembershipEdge &edge = family_memberships()[
-            _family_cohort_edge_indices[p]];
-        if (edge.people <= 0 || edge.family_handle == 0) continue;
-        const int32_t factor = family_trait_behavior_factor_q16(
-            edge.family_handle, 2, 0, need_id, cell);
-        weighted = saturating_add(weighted,
-            saturating_mul(edge.people, static_cast<int64_t>(factor) - Q16_ONE,
-                sat), sat);
+    if (_family_cohort_offsets.size() == population_store().active.size() + 1) {
+        for (int32_t p = _family_cohort_offsets[cohort_slot];
+             p < _family_cohort_offsets[cohort_slot + 1]; ++p) {
+            const FamilyMembershipEdge &edge = family_memberships()[
+                _family_cohort_edge_indices[p]];
+            if (edge.people <= 0 || edge.family_handle == 0) continue;
+            const int32_t factor = family_trait_behavior_factor_q16(
+                edge.family_handle, 2, 0, need_id, cell);
+            weighted = saturating_add(weighted,
+                saturating_mul(edge.people, static_cast<int64_t>(factor) - Q16_ONE,
+                    sat), sat);
+        }
     }
     int64_t factor = mul_div_sat(weighted, 1, population, sat);
     const size_t row = _epoch_cell_need_consumption_factor_q16.size() == _need_ids.size()
@@ -475,8 +476,18 @@ int32_t NativeEconomyRuntime::family_consumption_factor_q16(
             _epoch_country_household_consumption_factor_q16.size()))
         factor = mul_div_sat(factor,
             _epoch_country_household_consumption_factor_q16[country], Q16_ONE, sat);
+    if (country >= 0 && need_id >= 0 &&
+        need_id < static_cast<int32_t>(_need_ids.size())) {
+        const size_t country_need_index =
+            static_cast<size_t>(country) * _need_ids.size() +
+            static_cast<size_t>(need_id);
+        if (country_need_index < _epoch_country_household_need_consumption_factor_q16.size())
+            factor = mul_div_sat(factor,
+                _epoch_country_household_need_consumption_factor_q16[country_need_index],
+                Q16_ONE, sat);
+    }
     return static_cast<int32_t>(std::clamp<int64_t>(
-        factor, 0, 4 * Q16_ONE));
+        factor, 0, 16 * Q16_ONE));
 }
 
 int32_t NativeEconomyRuntime::family_good_consumption_factor_q16(

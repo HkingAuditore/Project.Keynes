@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/ui/components/dossier/building_staffing_strip.gd" id="2_staffing"]
 
 [node name="BuildingRow" type="PanelContainer"]
 size_flags_horizontal = 3
@@ -87,3 +88,17 @@ theme_type_variation = &"PKDossierMuted"
 layout_mode = 2
 horizontal_alignment = 2
 theme_type_variation = &"PKDossierValue"
+
+[node name="StaffingStrip" type="Control" parent="Body/Button"]
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -29.0
+offset_bottom = -2.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("2_staffing")
