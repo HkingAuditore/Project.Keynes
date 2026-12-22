@@ -1,5 +1,7 @@
 extends "res://tests/runtime/military_payroll_terminal_test.gd"
 
+const SaveContract := preload("res://scripts/game/save_archive_contract.gd")
+
 # receipt-review step 1. A retained PKEC 38 alone is NOT an unclaimed fill.
 # Join PKMI + MILB, PKSR/EQC1 and ECP2/PKEC from one completed worker save.
 # History labels transitions and checks amounts; it never supplies a missing
@@ -174,7 +176,7 @@ func _military_rows(data: PackedByteArray) -> Dictionary:
 	var tail := 12 + data.decode_u32(8)
 	var end := data.size() - 28
 	if tail < 62 or tail + 36 > end or data.decode_u32(end) != 0x314a444d: return {}
-	if data.decode_u32(12) != 0x494d4b50 or data.decode_u32(16) != 9: return {}
+	if data.decode_u32(12) != 0x494d4b50 or data.decode_u32(16) != SaveContract.PKMI_SCHEMA: return {}
 	var pos := 12 + 44
 	var core := {}
 	var found := false

@@ -45,10 +45,11 @@ static func _on_military_dossier_action_requested(host, action: StringName, payl
 		if action == &"switch":
 			host.open_military_dossier("field", payload.other)
 			return
-		if action == &"deploy":
-			_deploy_corps_inline(host, corps, payload.get("anchor"))
-			return
 		host.close_military_dossier()
+		if action == &"deploy":
+			host.open_country_section("military")
+			host._country_panel._military_workspace.open_deployment(corps)
+			return
 		host.open_military_dossier("corps", corps)
 		return
 	if corps > 0 and action in [&"move", &"explore"]:
@@ -102,47 +103,6 @@ static func _show_result(host, result: Dictionary) -> void:
 		host._right_panel.set_military_dossier_feedback("", true)
 
 
-## 在右侧档案原地直接派遣军团到战线（单战线一步直达，多战线原地弹菜单），不再跨面板跳转。
-static func _deploy_corps_inline(host, corps_id: int, anchor: Variant) -> void:
-	var pc = host._player_controller
-	if pc == null or not pc.has_method("_military_facade"):
-		return
-	var facade = pc._military_facade()
-	if facade == null or not facade.has_method("country_snapshot"):
-		return
-	var snap: Dictionary = facade.country_snapshot(pc._player_country_handle)
-	var active_fronts: Array[Dictionary] = []
-	for line in snap.get("fronts", []):
-		if int(line.get("front_id", 0)) > 0 and bool(line.get("active", false)):
-			active_fronts.append(line)
-	if active_fronts.is_empty():
-		_show_result(host, {"ok": false, "message": "无活跃战线"})
-		return
-	if active_fronts.size() == 1:
-		var res: Dictionary = pc.request_command(&"military.corps.assign_front",
-			{"front_id": int(active_fronts[0].front_id), "corps_id": corps_id})
-		_show_result(host, res)
-		return
-	var menu := PopupMenu.new()
-	var host_ctrl: Control = anchor as Control if anchor is Control else host._right_panel as Control
-	if host_ctrl == null:
-		return
-	host_ctrl.add_child(menu)
-	menu.popup_hide.connect(menu.queue_free)
-	for line in active_fronts:
-		var fid := int(line.front_id)
-		menu.add_item("战线 #%d" % fid)
-		menu.set_item_metadata(menu.item_count - 1, fid)
-	menu.index_pressed.connect(func(index: int) -> void:
-		var fid := int(menu.get_item_metadata(index))
-		var res: Dictionary = pc.request_command(&"military.corps.assign_front",
-			{"front_id": fid, "corps_id": corps_id})
-		_show_result(host, res))
-	var placement := host_ctrl.get_global_transform_with_canvas() if menu.is_embedded() else host_ctrl.get_screen_transform()
-	var pos := placement * Vector2(0, host_ctrl.size.y)
-	menu.popup(Rect2i(Vector2i(pos), Vector2i.ZERO))
-
-
 static func apply_military_command_settled(host, id: StringName, result: Dictionary) -> void:
 	var panel = host._right_panel
 	if panel != null:
@@ -160,6 +120,8 @@ static func apply_military_command_settled(host, id: StringName, result: Diction
 		elif not ok and (String(id).begins_with("military.corps.") or id in [&"military.army.stop", &"military.army.station",
 				&"military.army.explore"]):
 			panel.set_military_dossier_feedback(message, false)
+	if host._country_panel != null:
+		host._country_panel._military_workspace.command_settled(id, result)
 	host._mark_country_panel_dirty(host.COUNTRY_DIRTY_MILITARY, "military_commit")
 	# 宣战/议和在军事运行时里落地，外交页的战事与关系必须在同一天跟上。
 	host._mark_country_panel_dirty(host.COUNTRY_DIRTY_DIPLOMACY, "military_commit")

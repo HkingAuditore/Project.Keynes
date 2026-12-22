@@ -590,6 +590,7 @@ func _apply_section() -> void:
 	_section_title.add_theme_color_override("font_color", accent.lerp(UITokens.ARCHIVE_INK, 0.55))
 	_apply_country_identity()
 	Navigation.refresh(self)
+	Navigation.place_military_tabs(self)
 	_sync_docked_chrome()
 	var technology_open := _section_id == "technology"
 	var economy_open := _section_id == "economy"
@@ -627,11 +628,9 @@ func _apply_section() -> void:
 		_mobile_shell.update_header(self)
 		return
 	if military_open:
-		if _military_workspace.has_method("set_player_controller"):
-			_military_workspace.set_player_controller(_player_controller)
+		_military_workspace.set_player_controller(_player_controller)
 		_military_workspace.set_model(_model)
-		if _military_workspace.has_method("set_compact"):
-			_military_workspace.set_compact(_compact)
+		_military_workspace.set_compact(_compact)
 		_mobile_shell.update_header(self)
 		return
 	if diplomacy_open:
@@ -779,6 +778,7 @@ func _update_responsive_layout() -> void:
 	if country_block != null:
 		country_block.custom_minimum_size.x = 150.0 if _compact else 240.0
 	_section_subtitle.visible = not _compact
+	Navigation.place_military_tabs(self)
 	if _technology_workspace != null:
 		_technology_workspace.set_compact(_compact)
 	if _economy_dossier != null:

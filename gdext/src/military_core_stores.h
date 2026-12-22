@@ -1,6 +1,7 @@
 #pragma once
 
 #include "military_core_catalog.h"
+#include "military_core_front_views.h"
 #include <algorithm>
 #include <map>
 
@@ -55,7 +56,7 @@ struct MilitaryCorps {
     struct Deployment {
         uint64_t front = 0;
         int32_t days = -1; // Last currently staffed formation, not future reinforcements.
-        int64_t daily_cost = -1, daily_rations = -1;
+        int64_t daily_cost = -1, daily_rations = -1, ration_delta = 0;
         const char *status = "unknown";
     };
     std::vector<Deployment> deployments; // Published view only; never part of PKMI.
@@ -305,40 +306,6 @@ struct MilitaryBreakthrough {
     int64_t until_day = 0;
 };
 
-// A stretch of enemy border no front covers yet. The id names the war and the
-// lowest cell of the stretch on the day it was offered.
-struct MilitaryBorderSegment {
-    int32_t war = -1;
-    std::vector<int32_t> cells; // ascending
-    bool coastal = false;
-    int64_t id() const;
-};
-
-// Publication only: what each idle corps would face marching there.
-struct MilitaryOpenFrontQuote {
-    struct Offer {
-        uint64_t corps = 0;
-        const char *status = "planning"; // planning, route, ready
-        int32_t days = -1, landing = -1, loss_bp = 0, supply_bp = -1;
-    };
-    MilitaryBorderSegment segment;
-    std::vector<Offer> corps;
-};
-
-enum MilitaryFrontVerdict : uint8_t { FRONT_UNKNOWN, FRONT_WEAK, FRONT_BEHIND, FRONT_EVEN, FRONT_AHEAD, FRONT_STRONG };
-enum MilitaryFrontSight : uint8_t { FRONT_ENEMY_HIDDEN, FRONT_ENEMY_PARTIAL, FRONT_ENEMY_SEEN };
-enum MilitaryFrontFactor : uint8_t {
-    FACTOR_FORT, FACTOR_TERRAIN, FACTOR_RIVER, FACTOR_FIRST_MONTH, FACTOR_CONDITION, FACTOR_CROWDED, FACTOR_SHELTER,
-};
-struct MilitaryFrontAssessment {
-    struct Factor { uint8_t code = 0; int32_t effect_bp = 0; uint8_t side = 0; }; // side 0 ours, 1 theirs
-    int64_t own_heads = 0, own_engaged = 0, enemy_heads_min = 0, rank = 0;
-    uint8_t enemy_known = FRONT_ENEMY_HIDDEN, verdict = FRONT_UNKNOWN;
-    bool attacking = false; // judged as an attack, otherwise as a defence
-    int32_t share_bp = 0, target_cell = -1, days_min = -1, days_max = -1;
-    std::vector<Factor> factors;
-};
-
 // Each physical contact is stored once, directed from the declaring side.
 // Both countries own independent strategic orders, never per-edge orders.
 struct MilitaryFront {
@@ -359,7 +326,7 @@ struct MilitaryFront {
     struct SupplyFlow {
         int64_t daily_need = 0, fulfilled = 0;
         int64_t requested = 0, local_orders = 0, remaining = 0;
-        enum Reason { DISCONNECTED, FUNDS, MARKET, REASONS };
+        enum Reason { DISCONNECTED, FUNDS, MARKET, TRANSPORT, REASONS };
         std::array<int64_t, REASONS> blocked{}; // disjoint need units, sum == remaining
     };
     std::array<SupplyFlow, MILITARY_MAX_SUPPLY_CLASSES> supply[2]{};
@@ -784,7 +751,6 @@ struct MilitaryReport {
     int32_t maintenance_disrepair_rows = 0;
     double maintenance_ms = 0.0;
 };
-
 
 // One market row the army cache read (derived, not saved or hashed). Shared by
 // the logistics TU (staging) and the core TU (restore replay).

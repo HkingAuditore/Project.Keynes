@@ -4,12 +4,15 @@ extends RefCounted
 
 
 const FIELD_REASONS := {
-	"front_command_required": "战时请在「战争与战线」部署军团。",
+	"front_command_required": "战时由战线统一调度。",
 	"corps_busy": "请先停止任务，等交战或人员交接结束。",
 	"corps_scattered": "请先行军到同一格集结。",
 	"corps_keep_one": "原军团至少保留 1 人。",
 	"corps_capacity_full": "军团名册已满。",
 }
+
+
+const Situation := preload("res://scripts/ui/military_situation_projection.gd")
 
 
 static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
@@ -30,7 +33,7 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 		focus = cell
 	var heads := int(row.actual_heads)
 	var scouts := int(row.scouting_heads)
-	var status: String = preload("res://scripts/ui/components/military/military_front_command.gd").ACTIVITY[row.activity]
+	var status: String = Situation.ACTIVITY[row.activity]
 	if scouts > 0:
 		status = "整团侦查中 · %d 人" % heads
 	elif row.marching_heads > 0 and not row.front_id:
@@ -51,27 +54,30 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 		neighbors.append({"id": other.id, "cells": {"name": {"text": name, "icon": "military.banner"},
 			"heads": {"text": str(other.actual_heads)}, "owner": {"text": "本国"}}})
 	var enabled: bool = row.field_error == ""
-	var at_war_field: bool = row.explore_error == "front_command_required"
-	var reason := "战时无法独立侦查。" if at_war_field else String(FIELD_REASONS.get(row.explore_error, ""))
-	if scouts > 0:
+	var at_war_field: bool = row.explore_error == "front_command_required" or not vm.snapshot().get("wars", []).is_empty()
+	var reason := "" if at_war_field else String(FIELD_REASONS.get(row.explore_error, ""))
+	if scouts > 0 and not at_war_field:
 		reason = "军团完成侦查后返回出发点。下达整团行军或驻防指令会中止侦查。"
 	var notes := PackedStringArray()
-	if not enabled and not String(FIELD_REASONS.get(row.field_error, "")).is_empty():
+	if at_war_field:
+		notes.append("战时由战线统一调度：可以派往战线，空闲时可以开辟新战线。")
+	elif not enabled and not String(FIELD_REASONS.get(row.field_error, "")).is_empty():
 		notes.append(String(FIELD_REASONS.get(row.field_error, "")))
-	elif enabled and at_war_field:
-		notes.append("战时点击「行军」选择不连续的敌方地块可开辟新战线；两线相接时将自动合并。")
 	elif not reason.is_empty():
 		notes.append(reason)
 	if row.get("incoming_heads", 0) > 0 or row.get("unassigned_heads", 0) > 0:
 		notes.append("补员在途 %d 人　·　待补 %d 人" % [row.incoming_heads, row.unassigned_heads])
-	var actions := [{"id": "locate", "enabled": focus >= 0}, {"id": "move", "enabled": enabled}, {"id": "area", "enabled": enabled},
+	var actions := [{"id": "locate", "enabled": focus >= 0}]
+	if not at_war_field: actions += [{"id": "move", "enabled": enabled}, {"id": "area", "enabled": enabled},
 		{"id": "explore", "enabled": row.explore_error == "", "reason": reason},
 		{"id": "stop", "enabled": enabled and (scouts > 0 or row.marching_heads > 0)}]
 	return {"ok": true, "kind": "army", "identity": "field:%d" % id, "corps_id": id,
 		"selected": id, "focus_cell": focus, "kicker": "军团指挥", "icon": &"military.banner",
 		"title": row.name if row.name else "军团 #%d" % id,
 		"subtitle": "%s · 实到 %d / %d 人" % [vm.cell_name(focus), heads, row.target_heads],
-		"heads": heads, "targets": targets, "has_fronts": not vm.snapshot().get("fronts", []).is_empty(),
+		"heads": heads, "targets": {} if at_war_field else targets, "at_war": at_war_field,
+		"deploy_label": "调整战线" if row.front_id else ("开辟新战线" if id in Situation.idle_corps(vm.snapshot())
+			and Situation.open_front_block(vm.snapshot()).is_empty() else "派往战线"),
 		"merge_disabled": not enabled or at_war_field,
 		"split_error": String(FIELD_REASONS.get(row.split_error, row.split_error)),
 		"kpis": [

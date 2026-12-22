@@ -95,7 +95,7 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     groups["scouting_areas"] = scouting_areas;
     groups["scouting_targets"] = scouting_targets;
     PackedInt64Array line_ids, deployed, needs, gaps, daily, fulfilled;
-    PackedInt32Array focus, staff_alert, supply_alert;
+    PackedInt32Array focus, staff_alert, supply_alert, verdicts;
     PackedInt32Array wars, edges, orders, objectives, assigned;
     for (const auto &line : core._fronts) {
         if (line.last_contact != core.last_day() || line.edges.empty()) continue;
@@ -113,6 +113,7 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
         const auto &brief = line.brief[side];
         staff_alert.push_back(brief.staff_level);
         supply_alert.push_back(brief.supply_level);
+        verdicts.push_back(slot == core._exploration_observer_slot ? line.assessment.verdict : 0);
         for (const auto &flow : line.supply[side]) {
             daily.push_back(flow.daily_need);
             fulfilled.push_back(flow.fulfilled);
@@ -136,6 +137,7 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     lines["focus_class"] = focus;
     lines["staff_alert"] = staff_alert;
     lines["supply_alert"] = supply_alert;
+    lines["verdict"] = verdicts;
     lines["classes"] = MILITARY_MAX_SUPPLY_CLASSES;
     out["observer_slot"] = slot;
     out["corps_map"] = groups;

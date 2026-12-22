@@ -319,6 +319,7 @@ func _test_view_model_status_text() -> void:
 	})
 	_expect(_mission_text(vm) == "待命", "a cancelled row is not presented as a mission")
 	facade.detail["engagement"] = 0
+	vm._dossier_army_cache.clear()
 	var engaged_dossier: Dictionary = vm.army_dossier(7)
 	var actions: Array = (engaged_dossier.get("army", {}) as Dictionary).get(
 		"actions", [])
@@ -333,6 +334,7 @@ func _test_view_model_status_text() -> void:
 
 
 func _mission_text(vm) -> String:
+	vm._dossier_army_cache.clear() # details are kept for one publication; this is the next one
 	var payload: Dictionary = vm.army_dossier(7)
 	return String((payload.get("army", {}) as Dictionary).get("mission_text", ""))
 

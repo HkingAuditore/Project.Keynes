@@ -23,7 +23,7 @@ const ObjectTaxLaneScene := preload("res://scenes/ui/object_tax_lane.tscn")
 const SettlementRenameScene := preload("res://scenes/ui/settlement_rename.tscn")
 const InspectorDistrictCardScene := preload("res://scenes/ui/inspector_district_card.tscn")
 const MilitaryDossierScene := preload("res://scenes/ui/military_dossier.tscn")
-const MilitaryMobilizationScript := preload("res://scripts/ui/components/military/military_mobilization_panel.gd")
+const MilitaryFixture := preload("res://tests/military/military_ui_fixture.gd")
 const PlayerTopBarScene := preload("res://scenes/ui/player_top_bar.tscn")
 const TouchNumberPadScene := preload("res://scenes/ui/touch_number_pad.tscn")
 const TouchTaxSheetScene := preload("res://scenes/ui/touch_tax_sheet.tscn")
@@ -161,18 +161,16 @@ func _test_country_panel_interactive() -> void:
 		_expect("AdminDistricts(%s) long name + coarse drawer stays inside viewport" % tag,
 			_inside_width(dialog, vp.x), _rect_info(dialog))
 
-		# Military -> Mobilization panel breaks 4-col self-lock
-		panel.show_section("military", {"country_name": "测试大帝国", "current_day": 120})
-		await _settle(3)
-		var mob := MilitaryMobilizationScript.new()
+		# Military: every page keeps to the portrait width with real content.
+		panel.show_section("military", MilitaryFixture.model(MilitaryFixture.Session.new()))
 		var mil := panel.get_node("%MilitaryWorkspace")
-		var mil_col := mil.get_node("Root/PageViewport/PageColumn")
-		mil_col.add_child(mob)
-		mob.visible = true
-		mob._update_choice_columns()
-		await _settle(3)
-		_expect("MilitaryMobilization(%s) collapses to <= 2 columns in portrait" % tag,
-			mob._choices.columns <= 2, "cols=%d" % mob._choices.columns)
+		for chapter in mil.chapter_ids():
+			mil.select_chapter(chapter)
+			await _settle(3)
+			_expect("Military %s(%s) fits" % [chapter, tag],
+				mil._pages[chapter].get_combined_minimum_size().x <= mil.size.x + 1.0,
+				"%s > %s" % [mil._pages[chapter].get_combined_minimum_size(), mil.size])
+		_expect("Military tiers(%s) use at most two columns" % tag, mil._readiness._tiers.columns <= 2)
 		_expect("MilitaryWorkspace(%s) stays inside viewport" % tag,
 			_inside_width(dialog, vp.x), _rect_info(dialog))
 

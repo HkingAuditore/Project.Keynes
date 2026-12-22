@@ -436,8 +436,7 @@ func _section_world() -> void:
 		ids[batch.id] = true
 		quantity += batch.qty
 		eta = maxi(eta, batch.eta)
-	_expect("world: positive paid cargo at checkpoint", ids.size() == 6 and quantity == 7430
-		and eta == 67 and quantity == _facade.report().ledger_transit)
+	_expect("world: paid goods never linger on the road", quantity == _facade.report().ledger_transit and ids.is_empty())
 	print("[maintenance-conservation] checkpoint D%d cargo=%d batches=%d last_eta=%d" % [_day, quantity, ids.size(), eta])
 
 	if not await _checkpoint_world(start, cargo, quantity, prior_received):

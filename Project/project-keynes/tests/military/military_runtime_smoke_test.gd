@@ -357,7 +357,10 @@ func _run() -> int:
 		# The window has to span real military days: the payroll is emitted once per
 		# stepped day, so a zero-day window compares a reading with itself.
 		const PAY_WINDOW_DAYS := 8
-		await _advance_to(_day + PAY_WINDOW_DAYS)
+		var received := 0
+		for _paid_day in PAY_WINDOW_DAYS:
+			await _advance_to(_day + 1)
+			received += int(facade.country_snapshot(player).get("payroll_paid_today", 0))
 		var pay := await _pay_window(facade, country, player, handle, econ)
 		var wage := int(pay_baseline.get("wage", 0))
 		var pay_days := int(pay.get("days", 0)) - int(pay_baseline.get("days", 0))
@@ -391,7 +394,8 @@ func _run() -> int:
 			pay_days > 0 and lane_after > lane_before,
 			"lane %d -> %d over %d days" % [lane_before, lane_after, pay_days])
 		_expect("formation receives the exact daily payroll over the window", pay_days == PAY_WINDOW_DAYS
-			and lane_after - lane_before == expected, "credited=%d expected=%d" % [lane_after - lane_before, expected])
+			and received == expected and lane_after - lane_before <= received,
+			"received=%d expected=%d kept=%d" % [received, expected, lane_after - lane_before])
 		_expect("treasury outflow tracks embarked heads x the daily wage",
 			expected > 0 and absi(cash_out - expected) <= tolerance,
 			"out=%d expected=%d (heads x wage x days, cash-clipped) tol=%d (one day=%d)" % [

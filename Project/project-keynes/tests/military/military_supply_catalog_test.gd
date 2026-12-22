@@ -184,7 +184,7 @@ func _check_facilities() -> void:
 	var economy := _economy_catalog()
 	var tech := _technology_catalog()
 	var compiled := CompilerScript.compile_from_data(raw, economy, tech)
-	var expected := {"army_depot": 0, "supply_warehouse": 3, "transport_hub": 4, "supply_station": 5}
+	var expected := {"army_depot": 0}
 	for row in compiled.get("state_buildings", []):
 		if not expected.has(row.id):
 			continue
@@ -197,19 +197,18 @@ func _check_facilities() -> void:
 			row.build_days == profile.construction_days and row.material_qty == profile.construction_quantities and
 			row.capacity > 0 and not row.repair_goods.is_empty())
 		expected.erase(row.id)
-	_expect("all supply roles and existing high-tier barracks present", expected.is_empty(), str(expected))
+	_expect("high-tier barracks present", expected.is_empty(), str(expected))
 	for row in raw.state_buildings:
-		if row.id != "supply_warehouse":
+		_expect("retired supply building stays out: %s" % row.id, not row.id in ["supply_warehouse", "transport_hub", "supply_station"])
+		if row.id != "army_depot":
 			continue
-		row.capacity = 0
-		var bad := CompilerScript.compile_from_data(raw, economy, tech)
-		_expect("zero capacity warehouse rejected", bad.get("reason") == "military_bad_supply_facility: supply_warehouse")
-		row.role = "barracks"
+		var bad: Dictionary
+		row.role = "fortification"
 		bad = CompilerScript.compile_from_data(raw, economy, tech)
-		_expect("role mismatch rejected", bad.get("reason") == "military_state_building_role_mismatch: supply_warehouse")
+		_expect("role mismatch rejected", bad.get("reason") == "military_state_building_role_mismatch: army_depot")
 		row.role = "unknown_network_role"
 		bad = CompilerScript.compile_from_data(raw, economy, tech)
-		_expect("unknown role rejected", bad.get("reason") == "military_state_building_role_invalid: supply_warehouse")
+		_expect("unknown role rejected", bad.get("reason") == "military_state_building_role_invalid: army_depot")
 
 
 func _check_eras(raw: Dictionary, compiled: Dictionary) -> void:

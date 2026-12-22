@@ -190,7 +190,7 @@ func begin_military_arm_order(host, army: int, mode: String, radius: int = 1) ->
 	if facade == null:
 		return host._result(false, "runtime_unavailable", "军事机构尚未接通。")
 	if mode != "explore":
-		return host._result(false, "front_command_required", "请在「战争与战线」整团部署。")
+		return host._result(false, "front_command_required", "请在「战局」派出军团。")
 	if army <= 0 or radius < 1 or radius > 6:
 		return host._result(false, "invalid_args", "请选择探路队和 1–6 格的探查半径。")
 	var detail = facade.call("army", army) if facade.has_method("army") else {}

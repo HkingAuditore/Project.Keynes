@@ -136,17 +136,17 @@ func _audit_shortage(day: int, frame: Dictionary, workspace) -> void:
 		_expect("staffed line has consumption", line.active and line.assigned_corps == 1 and line.supply_flow.size() == 1)
 		if line.supply_flow.is_empty(): continue
 		var food: Dictionary = line.supply_flow[0]
-		_expect("open the actual supply report", workspace.open_logistics(line.front_id))
-		var pipeline = workspace._reserve._front_pipeline
-		_expect("selected supply pipeline has a detailed row", pipeline.visible and pipeline.detailed)
-		var detail: String = pipeline.text
+		_expect("open the actual supply report", workspace.open_logistics(line.front_id)
+			and workspace._situation.selected()[1] == line.front_id)
+		var details = workspace._situation._card._details
+		var detail := " ".join(details._short.get_children().map(func(row): return row.key.text + row.value.text)) if details._short.visible else ""
 		match day:
 			18: _expect("zero procurement is not a transport shortage", not food.fulfilled and food.remaining > 0
-				and food.reasons == {"funds": food.remaining} and "军费不足" in detail and not "运力不足" in detail)
+				and food.reasons == {"funds": food.remaining} and "口粮" in detail and "军费不足" in detail)
 			19: _expect("restored appropriation creates orders only", not food.fulfilled and food.local_orders > 0
-				and not food.remaining and "已采购 %s" % MilitaryPaperStyle.format_goods(food.local_orders) in detail and not "军费不足" in detail)
+				and not food.remaining and not "军费不足" in detail)
 			20: _expect("settled purchase supplies the line", food.fulfilled == food.daily_need and food.daily_need > 0
-				and not food.local_orders and not "已采购 " in detail)
+				and not food.local_orders and not "口粮" in detail)
 
 
 func _audit_peace(day: int, frame: Dictionary, wars: Array) -> void:
@@ -165,11 +165,11 @@ func _audit_peace(day: int, frame: Dictionary, wars: Array) -> void:
 
 
 func _audit_history(day: int, workspace) -> void:
-	workspace.select_chapter("war")
-	var report = workspace._campaigns
-	_expect("D%d white peace has no empty cards or terms" % day, report.is_visible_in_tree()
-		and not workspace._war_empty.visible and not report._terms.visible and report._terms.text.is_empty()
-		and workspace._declare_table.visible == (not workspace._war_data.declare.is_empty()))
+	workspace.select_chapter("situation")
+	var report = workspace._situation._neighbors._campaigns
+	if day < 24: return # another war still fills the page
+	_expect("D%d white peace has no empty terms" % day, report.is_visible_in_tree()
+		and not report._terms.visible and report._terms.text.is_empty())
 	if day == 24:
 		_expect("latest campaign has two real arrivals", report._older.visible and "24 日" in report._title.text
 			and "补员到队 2 人" in report._people.text and not "损失" in report._people.text)

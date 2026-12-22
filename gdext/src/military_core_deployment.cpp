@@ -73,7 +73,7 @@ void MilitaryCore::prepare_deployment_quotes(int32_t observer) {
             }
             if (goals.destinations.empty()) { quote.status = "contact"; continue; }
             int32_t days = 0;
-            int64_t rations = 0, heads = 0;
+            int64_t rations = 0, now = 0, heads = 0;
             const char *blocked = nullptr;
             for (auto handle : group->armies) {
                 if (--members < 0) return;
@@ -117,11 +117,13 @@ void MilitaryCore::prepare_deployment_quotes(int32_t observer) {
                 if (travel < 0) { blocked = "route"; break; }
                 days = std::max(days, travel);
                 heads += a.cached_headcount[s];
+                MilitaryCampaignAccount::credit(now, staging_rations(s, cell));
                 MilitaryCampaignAccount::credit(rations, staging_rations(s, path->empty() ? cell : path->back()));
             }
             if (blocked || !heads) { quote.status = blocked ? blocked : "empty"; continue; }
             quote.days = days;
             quote.daily_rations = rations;
+            quote.ration_delta = rations - now;
             if (rate > 0 && heads <= INT64_MAX / rate) quote.daily_cost = heads * rate;
             quote.status = "ready";
         }

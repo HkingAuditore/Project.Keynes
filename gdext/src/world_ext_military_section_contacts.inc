@@ -106,7 +106,7 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
                 item["fulfilled"] = flow.fulfilled;
                 item["local_orders"] = flow.local_orders;
                 item["remaining"] = flow.remaining;
-                static constexpr const char *codes[] = {"disconnected", "funds", "market"};
+                static constexpr const char *codes[] = {"disconnected", "funds", "market", "transport"};
                 static_assert(sizeof(codes) / sizeof(*codes) == pk::MilitaryFront::SupplyFlow::REASONS);
                 Dictionary reasons;
                 for (size_t i = 0; i < flow.blocked.size(); ++i)

@@ -40,7 +40,10 @@ static func is_peace_window_open(host) -> bool:
 
 static func handle_peace_map_cell(host, cell: int) -> bool:
 	if not host.is_peace_window_open():
-		return false
+		# Beside the map, the military page takes a click on an offered border.
+		var panel = host._country_panel
+		return panel != null and panel.is_panel_open() and panel.is_docked() \
+			and panel.current_section() == "military" and panel._military_workspace.pick_map_cell(cell)
 	return bool(host._peace_window.handle_map_cell(int(cell)))
 
 

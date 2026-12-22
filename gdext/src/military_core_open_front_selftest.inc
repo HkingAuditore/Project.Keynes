@@ -211,6 +211,8 @@ bool test_open_front_routes(const MilitaryTerrainInput &t, std::string &report) 
         ST_CHECK(quotes.size() == 1 && quotes[0].corps.size() == 1 && quotes[0].segment.coastal == sea &&
             std::string(quotes[0].corps[0].status) == "ready" && quotes[0].corps[0].days > 0 &&
             (quotes[0].corps[0].loss_bp > 0) == sea && core.encode() == view.encode(), "a stretch is quoted without touching the world");
+        ST_CHECK(quotes[0].enemy_known <= FRONT_ENEMY_SEEN && (quotes[0].enemy_known || !quotes[0].enemy_heads_min),
+            "a stretch out of sight tells no numbers");
         ST_CHECK(core.validate_command(w.order, w.sim.error), "open front order " + w.sim.error);
         core.apply_command(w.order, 2);
         const int64_t began = core.last_day();

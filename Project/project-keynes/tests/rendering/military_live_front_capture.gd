@@ -212,37 +212,21 @@ func _inspect_route(tag: String, hit: Dictionary, war: int, front: int, snap: Di
 	await _panel_transition(panel)
 	await process_frame
 	await RenderingServer.frame_post_draw
-	var heading: Label = workspace._war_cards[0].get_node("Box/Header/Title")
-	_expect(tag + " session paper and heading", is_equal_approx(panel.modulate.a, 1.0)
+	_expect(tag + " session paper", is_equal_approx(panel.modulate.a, 1.0)
 		and panel.size.is_equal_approx(Vector2(_surface.size))
 		and panel._dialog.get_theme_stylebox("panel") == SESSION_THEME.get_stylebox("panel", "PKCountryShell")
-		and panel._page_surface.get_theme_stylebox("panel") == SESSION_THEME.get_stylebox("panel", "PKCountryPage")
-		and heading.get_theme_color("font_color") == SESSION_THEME.get_color("font_color", "PKDossierHeading"))
+		and panel._page_surface.get_theme_stylebox("panel") == SESSION_THEME.get_stylebox("panel", "PKCountryPage"))
 	var page: Dictionary = workspace._vm.snapshot()
 	_expect(tag + " same country publication", page.get("published_day") == snap.published_day
 		and page.get("published_revision") == snap.published_revision and page.get("country") == snap.country)
-	if hit.kind == "front":
-		var command = workspace._front_command
-		# live03: both destinations read “战线指挥”; only the quote differed.
-		_check_target(tag + " front heading", workspace._viewport, command._heading)
-		_expect(tag + " identity without quote", not command._front.visible
-			and command._heading.text.begins_with("战线 #%d · " % front)
-			and command._heading.tooltip_text == "战线 " + command._front.get_item_text(command._front.selected))
-		_check_target(tag, workspace._viewport, command._orders)
-		# The D13 cold open must expose the action as well as the header.
-		_expect(tag + " deployment available", command._assign.is_visible_in_tree() and not command._assign.disabled)
-		_check_target(tag + " deployment", workspace._viewport, command._assign)
-		_expect(tag + " command destination", workspace._chapter == "war" and workspace._selected_war == war
-			and command._id(command._front) == front and command.is_visible_in_tree())
-	else:
-		_check_target(tag, workspace._viewport, workspace._reserve._fronts)
-		var detail: String = workspace._reserve._detail.text
-		match snap.published_day:
-			18: _expect(tag + " funding gap", "采购资金不足" in detail and not "运力不足" in detail)
-			19: _expect(tag + " ordered, not delivered", "就地订单" in detail and not "采购资金不足" in detail)
-			20: _expect(tag + " delivered", not "就地订单" in detail and not "采购资金不足" in detail)
-		_expect(tag + " supply destination", workspace._chapter == "armies" and workspace._reserve._selected() == front
-			and workspace._reserve.is_visible_in_tree())
+	var card = workspace._situation._card
+	_expect(tag + " destination", workspace.current_chapter() == "situation" and workspace._situation.selected() == [war, front]
+		and card.is_visible_in_tree())
+	for control in [card._title, card._orders[0], card._confirm]:
+		_check_target(tag, workspace, control)
+	if hit.kind != "front":
+		var short: String = " ".join(card._details._short.get_children().map(func(row): return row.value.text)) if card._details._short.visible else ""
+		_expect(tag + " funding gap", ("军费不足" in short) == (snap.published_day == 18))
 	var image := _surface.get_texture().get_image()
 	_expect(tag + " dossier image", image != null and image.get_size() == _surface.size
 		and image.save_png(_output.path_join("%s_front%d.png" % [tag, front])) == OK)

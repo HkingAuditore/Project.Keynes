@@ -352,7 +352,7 @@ class RouteHost:
 
 func _test_command_route() -> void:
 	var routes = preload("res://scripts/ui/game_ui/selected_cell_routes.gd")
-	var fixture = preload("res://tests/military/military_workspace_screenshot.gd")
+	var fixture = preload("res://tests/military/military_fixture_base.gd")
 	var host := RouteHost.new()
 	host._country_panel = host
 	host._right_panel = host
@@ -362,97 +362,18 @@ func _test_command_route() -> void:
 	var workspace = preload("res://scenes/ui/military_workspace.tscn").instantiate()
 	root.add_child(workspace)
 	host._military_workspace = workspace
+	var page = workspace._situation
 	_expect(routes.open_military_dossier(host, "front", 0) and host.opened == "military"
-		and host.mask == 8 and workspace.current_chapter() == "war" and workspace._selected_war == 7
-		and workspace._front_command._id(workspace._front_command._front) == 32,
-		"edge zero opens the second persistent command line, not the first or a dossier")
+		and host.mask == 8 and workspace.current_chapter() == "situation" and page.selected() == [7, 32],
+		"edge zero opens the second persistent front, not the first or a dossier")
 	_expect(routes.open_military_dossier(host, "corps", 101) and workspace.current_chapter() == "corps"
-		and workspace._corps_page._selected == 101, "map corps opens its editable organization")
-	workspace._corps_page._deployment.pressed.emit()
-	_expect(workspace.current_chapter() == "war" and workspace._front_command._id(workspace._front_command._front) == 31
-		and workspace._front_command._id(workspace._front_command._corps) == 101, "deployment carries corps and current line without submitting an order")
-	var command = workspace._front_command
-	var chart = workspace._front_list
-	_expect(chart.selected_id == "31" and not command._front.visible and "#31" in chart._rows[0].label
-		and "#32" in chart._rows[1].label, "same-zone fronts share one selector with stable labels")
-	_expect("4200" not in command._summary.text and "北方军团" not in command._summary.text
-		and "4200" in command._status.text and "2 处接触" not in command._summary.text,
-		"selected corps and chart counts only appear once")
-	_expect("今日实际满足" not in command._summary.text and "市场缺货 0.28" in command._daily.text,
-		"consumption leaves the order ledger without removing shortage reasons")
-	_expect(command._daily.visible and command._daily._rows.size() == 1 and "0.85/0.9" in command._daily.text
-		and "94%" in command._daily.text and (command._summary.text + command._daily.text).count("0.28") == 1
-		and not workspace._aim._jump.visible, "actual use, one attributed gap and no self-navigation")
-	var down := InputEventKey.new()
-	down.keycode = KEY_DOWN
-	down.pressed = true
-	chart.gui_input.emit(down)
-	_expect(chart.selected_id == "32" and command._id(command._front) == 32 and not command._daily.visible
-		and "无人驻守" in command._summary.text and workspace._aim._jump.visible, "keyboard updates the same chart and clears stale supply")
-	_expect(command._estimate.visible and "6 日到齐" in command._estimate.text, "keyboard previews destination before submitting")
-	var partner := {"deployments": {32: {"status": "ready", "days": 9, "daily_rations": 80, "daily_cost": 10000}}}
-	var batch := preload("res://scripts/ui/components/military/military_batch_selector.gd")
-	var totals := batch.deployment_text([command._groups[101], partner], 32)
-	_expect("9 日到齐" in totals and "+4280" in totals and "14.02" in totals, "last arrival and summed expense and rations")
-	partner.deployments[32].daily_cost = 9223372036854775807
-	_expect("待估" in batch.deployment_text([command._groups[101], partner], 32), "cost overflow is not free")
-	partner.deployments.clear()
-	_expect(batch.deployment_text([command._groups[101], partner], 32) == "暂无可靠预估", "missing quote prevents partial totals")
-	workspace._aim._jump.pressed.emit()
-	_expect(chart.selected_id == "31" and not workspace._aim._jump.visible, "objective jump syncs selection")
-	command.refresh(workspace._vm, 7, workspace._war_data.fronts.slice(0, 1))
-	_expect(command._front.visible and command._front.item_count == 2, "missing edge keeps disconnected line accessible")
-	command.refresh(workspace._vm, 7, workspace._war_data.fronts)
-	var bulletin = workspace._front_command._report
-	_expect("控地 -3 格" in bulletin._totals.text and "归队 840 人" in bulletin._totals.text
-		and bulletin._totals._now.ration_q16 == 41943 and bulletin._totals._prior.ration_q16 == 53740, "actual report and previous period stay separate")
-	bulletin._roster.pressed.emit()
-	_expect(workspace.current_chapter() == "corps" and workspace._corps_page._selected == 101, "report opens its selected corps")
-	workspace._corps_page._deployment.pressed.emit()
-	bulletin._supply.pressed.emit()
-	_expect(workspace.current_chapter() == "armies" and workspace._reserve._selected() == 31, "report opens its own supply line")
-	_expect(routes.open_military_dossier(host, "supply_front", 0) and workspace.current_chapter() == "armies"
-		and workspace._reserve._selected() == 32, "logistics edge opens the correct second supply report")
-	_expect(routes.open_military_dossier(host, "supply_corps", 101) and workspace._reserve._selected() == 31,
-		"logistics corps goes to the supply report for its own line")
-	workspace.select_chapter("overview")
-	var alerts = workspace._alerts
-	_expect(alerts.visible and "告急" in alerts._badges[0].text and "94%" in alerts._labels[1].text,
-		"overview presents both graded staffing and supply notices")
-	var crowded: Dictionary = host.model.military.snapshot.duplicate(true)
-	for i in 3:
-		var entry: Dictionary = crowded.front_alerts[1].duplicate()
-		entry.front_id = 100 + i
-		crowded.front_alerts.append(entry)
-	alerts.refresh(crowded)
-	alerts._next.pressed.emit()
-	_expect(alerts._page == 1 and "#101" in alerts._labels[0].text and not alerts._labels[2].get_parent().visible,
-		"paged notices show remaining lines exactly once")
-	var next_day := crowded.duplicate(true)
-	next_day.front_alerts[0]["daily_need"] = 40
-	alerts.refresh(next_day)
-	_expect(alerts._page == 1, "metric changes on another page do not interrupt reading")
-	alerts.refresh(host.model.military.snapshot)
-	alerts._actions[1].pressed.emit()
-	_expect(workspace.current_chapter() == "armies" and workspace._reserve._selected() == 31,
-		"supply warning opens the right report and not the command page")
-	var supply = workspace._reserve
-	_expect(supply._front_pipeline.text.count("0.28") == 1 and "市场缺货 0.28" in supply._front_pipeline.text
-		and "实供 0.85/0.9" in supply._front_pipeline.text, "one attributed gap without losing actual use")
-	_expect(not supply._ledger.visible and "高风险车队 1 支" in supply._inventory_toggle.text and supply._rows.size() == 1,
-		"routine shipments share a closed ledger with inventory")
-	supply._inventory_toggle.button_pressed = true
-	_expect(supply._ledger.visible and supply._inventory_table.visible and workspace._convoy_table.visible
-		and supply._ledger.is_ancestor_of(workspace._convoy_table) and supply._rows[0].id == 502,
-		"one disclosure reveals stock and shipments together")
-	workspace.select_chapter("overview")
-	var cleared: Dictionary = host.model.duplicate(true)
-	cleared.military.snapshot.front_alerts = []
-	workspace.refresh_model(cleared)
-	alerts._actions[0].pressed.emit()
-	_expect(workspace.current_chapter() == "overview", "stale notice cannot navigate during refresh coalescing")
-	workspace.set_model(cleared)
-	_expect(not alerts.visible, "clearing the condition automatically removes the notice")
+		and workspace._corps_page._selected == 101, "map corps opens its sheet")
+	workspace._corps_page._front.pressed.emit()
+	_expect(workspace.current_chapter() == "situation" and page.selected() == [7, 31], "a posted corps leads to its own front")
+	_expect(routes.open_military_dossier(host, "supply_front", 0) and page.selected() == [7, 32]
+		and page._card._toggle.button_pressed, "logistics edge opens the report of the right front")
+	_expect(routes.open_military_dossier(host, "supply_corps", 101) and page.selected() == [7, 31],
+		"logistics corps goes to the report of its own front")
 	host.opened = ""
 	_expect(not routes.open_military_dossier(host, "corps", 404) and host.opened.is_empty(), "missing corps does not open a different one")
 	host.sector.war_id = 8
@@ -571,7 +492,7 @@ func _test_strategy(ext: FakeExt) -> void:
 				_expect(_manager.pick_at_world(world).get("id") == 4294967297, "label picks stable 64-bit corps at zoom %s" % zoom)
 		_expect(layer.labels[0].level == 2 and layer.labels[1].level == 1,
 			"severe line receives space before ordinary warnings and objective flags")
-		_expect(corps == 1 and "口粮实供 46%" in titles and "口粮缺 40" not in titles and "无人覆盖" in titles and "目标" in titles,
+		_expect(corps == 1 and "口粮只到 46%" in titles and "口粮缺 40" not in titles and "无人驻守" in titles and "目标" in titles,
 			"simultaneous nearby fronts keep their warning and landmark at zoom %s: %s" % [zoom, titles])
 		_expect(("补给 75%" in titles) == (mode > 0) and ("组织度 50%" in titles) == (mode == 2), "zoom changes presentation only")
 		_expect((_manager.token_layer._vis[0] == 0) == (mode == 0) and _manager._feed.army_visible[0] == 1,
@@ -722,7 +643,8 @@ func _test_strategy(ext: FakeExt) -> void:
 	var recovered := ""
 	for label in layer.labels:
 		recovered += label.detail
-	_expect("口粮缺 40" in recovered, "broken logistics does not hide valid command columns and net gap")
+	_expect("人" in recovered and not "只到" in recovered,
+		"broken logistics hides its numbers, not the valid command columns")
 	frame.revision = 11
 	frame.front_map.staff_alert[0] = 3
 	_manager._poll()

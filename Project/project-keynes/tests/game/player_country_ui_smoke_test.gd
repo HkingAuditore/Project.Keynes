@@ -118,9 +118,9 @@ func _run() -> void:
 		military_workspace != null and military_workspace.visible \
 			and panel.current_section() == "military")
 	if military_workspace != null:
-		_expect("military workspace announces its five chapters",
+		_expect("military workspace announces its three pages",
 			military_workspace.call("chapter_ids") == PackedStringArray(
-				["overview", "corps", "war", "armies", "forces"]))
+				["situation", "corps", "readiness"]))
 		var military_model: Dictionary = panel.get("_model").get("military", {})
 		var military_available := bool(military_model.get("available", false))
 		print("[military] available=%s reason=%s" % [military_available,
@@ -128,7 +128,7 @@ func _run() -> void:
 		if military_available:
 			# Opening a chapter flushes a coalesced publication before we
 			# inspect its widgets, even when the display clock is paused.
-			military_workspace.call("select_chapter", "overview")
+			military_workspace.call("select_chapter", "situation")
 			var military_vm = military_workspace.call("view_model")
 			_expect("military view model reads the native country snapshot",
 				military_vm != null and military_vm.available() \
@@ -146,10 +146,10 @@ func _run() -> void:
 		else:
 			_expect("military workspace explains why it is unavailable",
 				not String(military_model.get("reason", "")).is_empty())
-		military_workspace.call("select_chapter", "forces")
+		military_workspace.call("select_chapter", "readiness")
 		_expect("military chapter navigation switches pages",
-			String(military_workspace.call("current_chapter")) == "forces")
-		military_workspace.call("select_chapter", "overview")
+			String(military_workspace.call("current_chapter")) == "readiness")
+		military_workspace.call("select_chapter", "situation")
 	# 外交面板（docs/ui/diplomacy-workspace.md）：已解锁，且必须真的接上会话世界。
 	# 「名录非空」不能当断言（开局可能还没接触到任何国家），这里钉的是数据通路：
 	# 模型带上了 generator、领土镜像可读、句柄解析与战事通路都成立。

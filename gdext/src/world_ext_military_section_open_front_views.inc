@@ -1,3 +1,11 @@
+static const char *military_sight_code(uint8_t known) {
+    static constexpr const char *codes[] = {"none", "partial", "full"};
+    return codes[known];
+}
+static const char *military_verdict_code(uint8_t verdict) {
+    static constexpr const char *codes[] = {"unknown", "weak", "behind", "even", "ahead", "strong"};
+    return codes[verdict];
+}
 // Border stretches an idle corps could march to. Observer only.
 static void publish_open_front_options(const MilitaryCore &core, int32_t slot, Dictionary &out) {
     Array options;
@@ -9,6 +17,8 @@ static void publish_open_front_options(const MilitaryCore &core, int32_t slot, D
         PackedInt32Array cells;
         for (auto cell : quote.segment.cells) cells.push_back(cell);
         row["cells"] = cells;
+        row["enemy_heads_min"] = quote.enemy_heads_min;
+        row["enemy_known"] = military_sight_code(quote.enemy_known);
         Array offers;
         for (const auto &offer : quote.corps) {
             Dictionary entry;
@@ -24,4 +34,13 @@ static void publish_open_front_options(const MilitaryCore &core, int32_t slot, D
         options.push_back(row);
     }
     out["open_front_options"] = options;
+    Dictionary neighbors;
+    if (slot == core._exploration_observer_slot) for (const auto &view : core._neighbor_outlooks) {
+        Dictionary row;
+        row["enemy_heads_min"] = view.enemy_heads_min;
+        row["enemy_known"] = military_sight_code(view.enemy_known);
+        row["verdict"] = military_verdict_code(view.verdict);
+        neighbors[view.slot] = row;
+    }
+    out["neighbor_outlooks"] = neighbors;
 }

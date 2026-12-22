@@ -292,74 +292,12 @@ public:
     std::map<uint64_t, std::vector<CampaignResult>> _campaign_results; // publication only
     void prepare_campaign_results();
     void prepare_war_aims(); // only on the publication copy
-    void update_force_targets(const MilitaryWorldDigest &digest);
-    void run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
-    void run_training(const MilitaryWorldDigest &digest);
-    void run_reequipment(const MilitaryWorldDigest &digest, int32_t country, bool upgrade_quality);
-    const MilitaryWar *engagement_contact_war(uint32_t key, bool undirected = false) const;
-    bool has_active_engagement_by(int32_t from_cell, int32_t to_cell, int32_t attacker_country) const;
-    void attach_engaging_corps_to_fronts(const std::vector<uint64_t> &newly_opened);
-    void prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldDigest &digest);
-    // military_core_war_section_assessment.inc
-    std::vector<uint8_t> military_sight(int32_t observer) const;
-    CombatForce position_force(int32_t cell, int32_t country, const MilitaryWorldDigest &digest) const;
-    MilitaryFrontAssessment assess_front(const MilitaryFront &line, int side, const std::vector<uint8_t> &sight, int order = -1) const;
-    void prepare_front_assessments(int32_t observer);
-    // military_core_open_front.cpp
-    std::vector<MilitaryBorderSegment> border_segments(const MilitaryWar &war, int32_t us, const MilitaryWorldDigest &digest) const;
-    bool find_border_segment(int64_t id, int32_t us, const MilitaryWorldDigest &digest, MilitaryBorderSegment &out) const;
-    const char *idle_corps_error(const MilitaryCorps &row) const;
-    const char *open_front_error(const MilitaryCommand &cmd) const;
-    void apply_open_front(const MilitaryCommand &cmd);
-    CorpsActivity plan_opening(MilitaryCorps &row, const MilitaryWorldDigest &digest);
-    void advance_opening(MilitaryCorps &row, int32_t army, const MilitaryWorldDigest &digest);
-    void prepare_open_front_quotes(int32_t observer);
-    int32_t route_loss_bp(int32_t army, const std::vector<int32_t> &path, int32_t days) const;
-    std::vector<int32_t> supply_efficiency_bp(int32_t country, const std::vector<int32_t> &cells) const;
-    void run_corps_reinforcement(const MilitaryWorldDigest &digest);
-    bool settle_transfer(const MilitaryIntentReceipt &receipt);
-    int32_t transfer_days(const MilitaryTransfer &move, int32_t owner) const;
-    void settle_corps_return(const MilitaryIntentReceipt &receipt);
-    void settle_corps_embark(int32_t slot, int64_t committed);
-    const char *field_order_error(const MilitaryCommand &cmd) const;
-    void apply_scout_order(const MilitaryCommand &cmd, int64_t day);
-    void absorb_corps_body(int32_t body, int32_t source);
-    void apply_field_order(const MilitaryCommand &cmd, int64_t day);
+#include "military_core_personnel_decl.inc"
+#include "military_core_front_decl.inc"
     bool corps_member(uint64_t handle) const;
     void run_reinforcement(const MilitaryWorldDigest &digest);
     void update_morale_org(const MilitaryWorldDigest &digest);
-    void run_wages_and_upkeep(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
-    // The per-head DAILY WAGE (MONEY_SCALE) every pay path uses: garrison
-    // (MILITARY_INTENT_PAY_WAGES -> the soldier cohort's cell) and army
-    // (MILITARY_INTENT_ARMY_PAY -> the formation's lane). Contract §2.2 requires
-    // both sides to pay the SAME value, so the formula lives in one place and
-    // both call it. AUTO = living cost x MSTAT_WAGE, ABSOLUTE = the policy value.
-    // Returns 0 when the country slot has no policy.
-    int64_t soldier_daily_wage(int32_t country_slot) const;
-    // The living cost input the AUTO branch of soldier_daily_wage scales, from
-    // the last committed digest (0 before the first day). Published so a test
-    // can recompute the wage instead of hard-coding the formula.
-    int64_t soldier_living_cost(int32_t country_slot) const;
-    // ---- budget envelope (military_core_budget.cpp) ----------------------
-    // Splits one day's military envelope into its three channel ceilings.
-    // `budget_share_bp` is a share of the country's CURRENT TREASURY CASH
-    // (需求 5.1: 每日国库现金份额), and the three channel shares are
-    // percentages of that envelope, so "channels sum to 100%" is a real
-    // constraint rather than a percentage of a remainder.
-    // `enabled == false` means the country has no envelope: every ceiling is -1
-    // and the legacy "spend what cash allows" path must run untouched.
-    struct MilitaryBudgetSplit {
-        bool enabled = false;
-        int64_t envelope_daily = 0;   // MONEY_SCALE / day
-        int64_t wage_ceiling = 0;
-        int64_t upkeep_ceiling = 0;
-        int64_t procurement_ceiling = 0;
-    };
-    // `cash` is the country's committed treasury cash for the current day.
-    MilitaryBudgetSplit budget_split(int32_t country_slot, int64_t cash) const;
-    // Treasury cash the last committed digest reported for a slot (0 before the
-    // first day or for an unknown slot). Cold query path only.
-    int64_t last_country_cash(int32_t country_slot) const;
+#include "military_core_budget_decl.inc"
     void refresh_army_cache(int32_t army_slot);
     // Country era index from the last committed digest (militia scaling).
     int32_t militia_era(int32_t country_slot) const;
@@ -706,6 +644,7 @@ public:
     // Frozen explored snapshot pushed by the host before a military day.
     // Owned bytes: never a GDScript reference, never saved or hashed.
     std::vector<MilitaryOpenFrontQuote> _open_front_quotes; // publication only
+    std::vector<MilitaryNeighborOutlook> _neighbor_outlooks; // publication only
     std::map<int32_t, std::vector<int32_t>> _known_claims; // derived only for the observing country
     int32_t _exploration_observer_slot = -1;
     std::vector<uint8_t> _exploration_explored_view;

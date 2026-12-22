@@ -480,11 +480,11 @@ func _sync_more_menu(payload: Dictionary) -> void:
 		return
 	var is_field := payload.has("corps_id")
 	if is_field:
-		if bool(payload.get("has_fronts", false)):
-			popup.add_item("选择进攻目标", 1)
-		if int(payload.get("heads", 0)) > 1 or not (payload.get("targets", {}) as Dictionary).is_empty():
+		if bool(payload.get("at_war", false)):
+			popup.add_item(String(payload.deploy_label), 1)
+		elif int(payload.get("heads", 0)) > 1 or not (payload.get("targets", {}) as Dictionary).is_empty():
 			popup.add_item("收起整编" if _field.is_reorg_open() else "拆分 / 合并", 2)
-		popup.add_item("编制与纪要", 3)
+		popup.add_item("军团编制", 3)
 	else:
 		if not _station_button.disabled:
 			popup.add_item("驻防回营", 4)

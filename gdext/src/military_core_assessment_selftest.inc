@@ -97,10 +97,26 @@ bool test_front_assessment(const MilitaryTerrainInput &t, std::string &report) {
     core._lots.count[military_lot_head(core, MILITARY_LOT_ARMY, lurking)] = 99999;
     core.refresh_army_cache(lurking);
     ST_CHECK(look() == first, "an unseen army changes nothing that is published");
+    const auto outlook = [&] {
+        auto copy = core;
+        copy._cell_controller[f.from[0]] = 0;
+        copy.prepare_neighbor_outlooks(0);
+        std::vector<int64_t> row;
+        for (const auto &view : copy._neighbor_outlooks)
+            for (int64_t value : {int64_t(view.slot), view.enemy_heads_min, int64_t(view.enemy_known), int64_t(view.verdict)}) row.push_back(value);
+        return row;
+    };
+    const auto calm = outlook();
+    ST_CHECK(calm.size() == 4 && calm[0] == 1 && calm[1] == 300 && calm[2] == FRONT_ENEMY_PARTIAL && calm[3] == FRONT_WEAK,
+        "before a war only the troops in sight are counted");
+    core._lots.count[military_lot_head(core, MILITARY_LOT_ARMY, lurking)] = 7;
+    core.refresh_army_cache(lurking);
+    ST_CHECK(outlook() == calm, "an unseen army changes no outlook");
     visible.assign(t.cell_count, 0);
     core.set_exploration_view(0, explored.data(), explored.size(), 3, 2, &visible);
     const auto blind = look();
     ST_CHECK(blind[2] == 0 && blind[3] == FRONT_ENEMY_HIDDEN && blind[4] == FRONT_UNKNOWN && blind[6] == -1 && blind[7] == -1 && blind[8] == -1,
         "no sight, no verdict and no days");
+    ST_CHECK(outlook().empty(), "a country out of sight is not judged at all");
     return true;
 }

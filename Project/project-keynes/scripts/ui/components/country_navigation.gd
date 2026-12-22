@@ -28,6 +28,23 @@ static func setup(panel) -> void:
 	refresh(panel)
 
 
+## The military tabs replace the section heading: the rail already names it.
+static func place_military_tabs(panel) -> void:
+	var workspace = panel._military_workspace
+	var row: Control = panel._header_panel.get_node("HeaderRow")
+	var hosted: bool = panel._section_id == "military" and panel._header_panel.visible
+	for part in ["HeaderDivider", "SectionIcon", "SectionBlock"]:
+		row.get_node(part).visible = not hosted
+	var bar: Control = workspace.header_bar()
+	if bar == null:
+		return
+	if not hosted:
+		workspace.take_header_back()
+	elif bar.get_parent() != row:
+		bar.reparent(row, false)
+		row.move_child(bar, row.get_node("CountryBlock").get_index() + 1)
+
+
 static func refresh(panel) -> void:
 	for definition in panel.SECTION_DEFINITIONS:
 		var section := String(definition.id)

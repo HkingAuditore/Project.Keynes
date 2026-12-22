@@ -94,8 +94,8 @@ func build(panel) -> void:
 	_field_controls.add_child(_links)
 	for action in [&"manage", &"deploy"]:
 		var link := UIControlParts.button()
-		link.text = "编制" if action == &"manage" else "选择进攻目标"
-		link.tooltip_text = "打开战争与战线，选择军团驻守的战线和战略目标。" if action == &"deploy" \
+		link.text = "编制" if action == &"manage" else "调整战线"
+		link.tooltip_text = "打开战局，调整军团驻守的战线。" if action == &"deploy" \
 			else "打开军团编制与纪要。"
 		link.pressed.connect(panel._emit_action.bind(action, {}))
 		if action == &"deploy":
@@ -147,7 +147,7 @@ func refresh(panel, payload: Dictionary) -> void:
 	panel._area_button.toggle_mode = not field
 	panel._area_button.text = "驻防" if field else "控区"
 	panel._area_button.tooltip_text = "原地固守" if field else "点选控制中心"
-	panel._move_button.tooltip_text = "点选目的地；战时点选不连续的敌方地块可开辟新战线"
+	panel._move_button.tooltip_text = "点选目的地"
 	panel.get_node("%SameCellTag").text = "同格军团" if field else "同格部队"
 	if not field:
 		_links.visible = false
@@ -157,8 +157,8 @@ func refresh(panel, payload: Dictionary) -> void:
 		_last_corps = cid
 		_user_moved = false
 		_reorg_box.visible = false
-	_deployment.disabled = not payload.has_fronts
-	_deployment.tooltip_text = "无活跃战线" if _deployment.disabled else "打开战争与战线，选择驻守战线和进攻目标"
+	_deployment.visible = payload.at_war
+	_deployment.text = payload.deploy_label
 	_links.visible = true
 	_total_heads = int(payload.heads)
 	heads.get_parent().visible = _total_heads > 1

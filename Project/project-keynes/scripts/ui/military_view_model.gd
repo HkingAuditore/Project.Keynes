@@ -21,14 +21,6 @@ const Q8 := 256.0
 
 const TechnologyCatalogScript = preload("res://scripts/economy/technology_catalog.gd")
 
-const CHAPTERS: Array[Dictionary] = [
-	{"id": "overview", "label": "总览", "icon": &"summary.overview"},
-	{"id": "corps", "label": "军团", "icon": &"military.banner"},
-	{"id": "war", "label": "战争与战线", "icon": &"military.war.front"},
-	{"id": "armies", "label": "军需与后勤", "icon": &"military.plan.quality"},
-	{"id": "forces", "label": "军制与动员", "icon": &"military.unit.line"},
-]
-
 ## Same order as MilitaryUnitClass in military_core.h.
 const UNIT_CLASSES: Array[Dictionary] = [
 	{"id": "line", "label": "步兵", "color": Color(0.55, 0.42, 0.24)},

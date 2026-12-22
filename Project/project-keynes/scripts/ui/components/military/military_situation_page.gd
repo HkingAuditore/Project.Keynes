@@ -1,0 +1,261 @@
+extends Control
+
+## Which line needs me, and do I attack, hold or talk? At war: fronts on the
+## left, one decision card on the right. At peace: the neighbours.
+const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
+const Read := preload("res://scripts/ui/military_situation_projection.gd")
+const FrontCard := preload("res://scripts/ui/components/military/military_front_card.gd")
+const OpenFront := preload("res://scripts/ui/components/military/military_open_front_panel.gd")
+const Neighbors := preload("res://scripts/ui/components/military/military_neighbors_panel.gd")
+const NEW_FRONT := -1
+
+signal peace_requested(war: int)
+signal map_requested(cells: PackedInt32Array)
+signal corps_requested(id: int)
+var submit: Callable:
+	set(value):
+		submit = value
+		for part in [_card, _opening, _neighbors]:
+			part.submit = value
+var _vm: MilitaryViewModel
+var _war := 0
+var _front := 0
+var _narrow := false
+var _at_war := UIControlParts.box_container()
+var _side := Kit.vbox(4)
+var _war_name := Kit.new_label("", Kit.TITLE, Kit.INK, "title")
+var _war_pick := Kit.select(200)
+var _score := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
+var _days := Kit.new_label("", Kit.NOTE, Kit.MUTED)
+var _alerts := Kit.vbox(2)
+var _list := UIControlParts.box_container()
+var _list_area: ScrollContainer
+var _quiet := Kit.wrapped("", Kit.BODY, Kit.MUTED)
+var _peace := Kit.button("议和")
+var _card := FrontCard.new()
+var _opening := OpenFront.new()
+var _neighbors := Neighbors.new()
+
+
+func _init() -> void:
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_at_war.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_at_war.add_theme_constant_override("separation", 18)
+	add_child(_at_war)
+	_neighbors.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_neighbors)
+	_at_war.add_child(_side)
+	_war_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_side.add_child(_war_name)
+	_war_pick.item_selected.connect(func(index): show_war(int(_war_pick.get_item_metadata(index))))
+	_side.add_child(_war_pick)
+	var score := Kit.hbox(10)
+	score.add_child(_score)
+	score.add_child(Kit.gap())
+	score.add_child(_days)
+	_side.add_child(score)
+	_side.add_child(Kit.Rule.new())
+	_side.add_child(_alerts)
+	_list.add_theme_constant_override("separation", 4)
+	_list_area = Kit.scroll(_list)
+	_side.add_child(_list_area)
+	_peace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_peace.pressed.connect(func(): peace_requested.emit(_war))
+	_side.add_child(_peace)
+	_at_war.add_child(_card)
+	_at_war.add_child(_opening)
+	_quiet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_at_war.add_child(_quiet)
+	_opening.map_requested.connect(map_requested.emit)
+	_opening.departed.connect(func():
+		_front = 0
+		refresh(_vm))
+	_card.corps_requested.connect(corps_requested.emit)
+	_list.vertical = true
+	resized.connect(_layout)
+	_layout()
+
+
+func set_narrow(narrow: bool) -> void:
+	_narrow = narrow
+	_layout()
+
+
+func _layout() -> void:
+	var narrow := _narrow or size.x < 760.0
+	_at_war.vertical = narrow
+	_list.vertical = not narrow
+	_list_area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if narrow else ScrollContainer.SCROLL_MODE_DISABLED
+	_list_area.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if narrow else ScrollContainer.SCROLL_MODE_AUTO
+	_list_area.size_flags_vertical = Control.SIZE_FILL if narrow else Control.SIZE_EXPAND_FILL
+	_side.custom_minimum_size.x = 0.0 if narrow else (300.0 if size.x > 1400.0 else 226.0)
+	_at_war.add_theme_constant_override("separation", 10 if narrow else 18)
+	for row in _list.get_children():
+		row.custom_minimum_size.x = 210.0 if narrow else 0.0
+	_card.set_wide(not narrow and size.x > 1250.0)
+	_fit.call_deferred()
+
+
+func _fit() -> void:
+	if _card.is_visible_in_tree() and not _at_war.vertical:
+		_card.fit(size.y)
+	else:
+		_card.custom_minimum_size.y = 0.0
+		_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+
+func show_war(war: int) -> void:
+	if war != _war:
+		_war = war
+		_front = 0
+	if _vm != null: refresh(_vm)
+
+
+func select_front(war: int, front: int, details := false) -> void:
+	_war = war
+	_front = front
+	_card.show_details(details)
+	if _vm != null: refresh(_vm)
+
+
+func begin_opening(corps := 0) -> bool:
+	if _vm == null or not Read.open_front_block(_vm.snapshot()).is_empty():
+		return false
+	if corps: _opening.choose_corps(corps)
+	_front = NEW_FRONT
+	refresh(_vm)
+	return true
+
+
+func selected() -> Array:
+	return [_war, _front]
+
+
+func refresh(vm: MilitaryViewModel) -> void:
+	_vm = vm
+	var snap := vm.snapshot()
+	var wars := vm.war_cards()
+	_at_war.visible = not wars.is_empty()
+	_neighbors.visible = wars.is_empty()
+	if wars.is_empty():
+		_war = 0
+		_front = 0
+		_neighbors.refresh(vm)
+		return
+	var war: Dictionary = {}
+	for row in wars:
+		if row.id == _war: war = row
+	if war.is_empty():
+		war = wars[0]
+		_front = 0
+	_war = war.id
+	_show_war(war, wars)
+	var names := Read.front_names(vm)
+	var corps_names := Read.corps_names(snap)
+	var lines := {}
+	for line in snap.get("fronts", []):
+		if int(line.war_id) == _war: lines[int(line.front_id)] = line
+	var block := Read.open_front_block(snap)
+	if (_front == NEW_FRONT and not block.is_empty()) or (_front != NEW_FRONT and not lines.has(_front)):
+		_front = _worst(lines)
+	_show_alerts(vm, names, corps_names)
+	_show_list(lines, names, block)
+	_card.visible = lines.has(_front)
+	_opening.visible = _front == NEW_FRONT
+	_quiet.visible = not _card.visible and not _opening.visible
+	if _card.visible:
+		_card.refresh(vm, lines[_front], names, corps_names)
+	elif _opening.visible:
+		_opening.refresh(vm, _war, corps_names)
+	else:
+		_quiet.text = "还没有和%s接触。%s" % [war.enemy_name, "可以开辟新战线。" if block.is_empty() else block + "。"]
+	_layout()
+
+
+func _show_war(war: Dictionary, wars: Array) -> void:
+	_war_name.visible = wars.size() == 1
+	_war_pick.visible = wars.size() > 1
+	_war_name.text = "对" + war.enemy_name
+	var entries := {}
+	for row in wars: entries[row.id] = "对%s　%s" % [row.enemy_name, row.score_text]
+	Kit.options(_war_pick, entries, _war)
+	Kit.say(_score, "战争分 " + war.score_text, Kit.OURS if war.score > 0.5 else (Kit.FOE if war.score < -0.5 else Kit.INK))
+	_days.text = "第 %d 天" % (war.days + 1)
+
+
+## Open on the line that needs a decision most.
+static func _worst(lines: Dictionary) -> int:
+	var rank := {"weak": 2, "behind": 3, "even": 4, "unknown": 5, "ahead": 6, "strong": 7}
+	var best := 0
+	var worst := 99
+	for id in lines:
+		var line: Dictionary = lines[id]
+		var food := Read.ration_share(line)
+		var level: int = 8 if not line.get("active", false) else (0 if line.get("uncovered", false)
+			else (1 if food >= 0.0 and food < 0.5 else rank[line.get("assessment", {}).get("verdict", "unknown")]))
+		if level < worst or (level == worst and id < best):
+			worst = level
+			best = id
+	return best
+
+
+func _show_alerts(vm: MilitaryViewModel, names: Dictionary, corps_names: Dictionary) -> void:
+	var items := Read.alerts(vm, _war, names, corps_names)
+	_alerts.visible = not items.is_empty()
+	Kit.rows(_alerts, range(items.size()), func(_key):
+			var row := Kit.row()
+			row.custom_minimum_size.y = maxf(32.0, Kit.TouchUI.units(36.0))
+			row.pressed.connect(func():
+				var item: Dictionary = row.get_meta("item")
+				if item.kind == "corps": corps_requested.emit(item.id)
+				else: select_front(item.war, item.id))
+			return row,
+		func(row, index: int):
+			row.set_meta("item", items[index])
+			row.show_row(items[index].text, "！", Kit.FOE if items[index].level > 1 else Kit.WARN, false))
+
+
+func _show_list(lines: Dictionary, names: Dictionary, block: String) -> void:
+	var keys := lines.keys()
+	keys.sort()
+	keys.append(NEW_FRONT)
+	Kit.rows(_list, keys, func(key: int):
+			var row := Kit.row()
+			row.pressed.connect(func():
+				_front = key
+				_card.show_details(false)
+				refresh(_vm))
+			return row,
+		func(row, key: int):
+			if key == NEW_FRONT:
+				row.show_row("＋ 开辟新战线", block, Kit.MUTED, key == _front, not block.is_empty())
+			else:
+				var head := Read.headline(lines[key])
+				row.show_row(names[key], head[0], head[1], key == _front))
+
+
+## True when the click belonged to the stretch picker.
+func pick_map_cell(cell: int) -> bool:
+	return is_visible_in_tree() and _opening.visible and _opening.pick_cell(cell)
+
+
+func rejected(id: StringName, text: String) -> void:
+	match id:
+		&"military.war.declare": _neighbors.rejected(text)
+		&"military.corps.open_front": _opening.rejected(text)
+		_: _card.rejected(text)
+
+
+func can_go_back() -> bool:
+	return _front == NEW_FRONT or (_neighbors.visible and _neighbors.can_go_back())
+
+
+func back() -> bool:
+	if _neighbors.visible:
+		return _neighbors.back()
+	if _front == NEW_FRONT:
+		_front = 0
+		refresh(_vm)
+		return true
+	return false

@@ -23,7 +23,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	player.configure(null, null, host, clock, null)
 	player.refresh_country_binding()
 	clock.set_speed(SPEED)
-	var panel := preload("res://scripts/ui/components/military/military_mobilization_panel.gd").new()
+	var panel := preload("res://scripts/ui/components/military/military_readiness_page.gd").new()
 	root.add_child(panel)
 	var vm := MilitaryViewModel.new()
 	var paid := 0
@@ -72,9 +72,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 				"military": {"snapshot": snap, "available": true, "catalog": merged_cat, "map": host.current_map(),
 					"researched_tech_ids": country.snapshot(handle).get("technology_ids", PackedStringArray()),
 					"tech_gate_known": true, "country_handle": handle}})
-			var pre_forces := vm.build("forces")
-			_expect("D1 UI reports militia locked behind war bands", not bool(pre_forces.get("militia_unlocked", true))
-				and "战团组织" in String(pre_forces.get("roster_empty_text", "")))
+			_expect("D1 UI reports militia locked behind war bands", not vm.unit_unlocked(militia)
+				and vm.technology_name(vm.unit_unlock_tech(militia)) == "战团组织")
 			var granted: Dictionary = country.grant_technology(handle, &"tech.military.war_bands", 2, 920001, true)
 			_expect("war_bands granted for D2", bool(granted.get("ok", false)))
 			continue
@@ -98,10 +97,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day in [5, 10]:
 			vm.configure({"military": {"snapshot": snap, "available": true, "map": host.current_map()}})
 			panel.refresh(vm)
-			_expect("D%d muster limit, only relevant pending counts" % day, panel.visible
-				and panel._title.text == "国家动员" and panel._meta.text.count("本地民兵上限 4") == 1
-				and not "待退役" in panel._meta.text
-				and ("待入伍 4" in panel._meta.text) == (day == 5))
+			_expect("D%d the page counts each soldier once" % day, panel._now.text == "现有 4 人"
+				and panel._school.get_child(3).visible == (day == 5))
 		if day == 5:
 			_expect("unsettled levy cannot deploy or draw from an unfilled order", snap.enlisting_heads == 4
 				and not settled and not row.actual_heads and not snap.reserve_coverage[0].fulfilled)

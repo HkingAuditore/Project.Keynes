@@ -50,7 +50,7 @@ func _run() -> void:
 	row.merge({"gained": 1, "achieved": true, "pending": 0, "cash_in": 37000}, true)
 	frame.war_summaries.append(row.merged({"war_id": 1, "aim": 3, "achieved": false, "enemy_slot": -1}, true))
 	panel.refresh(self)
-	check("已达成" in panel._aim.text and "137" in panel._aim.text and "取得 1 格" in panel._terms.text, "confirmed")
+	check("已达成" in panel._aim.text and "取得 1 格" in panel._terms.text, "confirmed")
 	check(panel._terms.text == "领土取得 1 格　赔款实收 3.7 / 约定 10", "omit unchanged reverse directions")
 	check(not panel._newer.visible and panel._older.visible, "newest boundary")
 	row.merge({"installments_left": 3, "installment_due_day": 118, "installment_amount": 20000,
@@ -76,7 +76,7 @@ func _run() -> void:
 	frame.war_summaries = [quiet, row, frame.war_summaries[2]]
 	panel.refresh(self)
 	check(panel._index == 0, "switch observer")
-	check(panel.visible and panel._aim.text == "战争目标：恢复本土控制　部分条款未确认", "retain unconfirmed without transfers")
+	check(panel.visible and panel._aim.text == "结算状态：部分条款未确认", "retain unconfirmed without transfers")
 	check(not panel._people.visible and panel._people.text.is_empty(), "no zero costs or stale personnel")
 	check(not panel._terms.visible and panel._terms.text.is_empty(), "no stale terms or schedule after observer change")
 	panel._older.pressed.emit()
@@ -95,7 +95,7 @@ func _run() -> void:
 		"retain smallest amounts and unpaid promise")
 	quiet.merge({"cash_out": 20000, "goods_out": 0, "pending": 0, "unconfirmed": false}, true)
 	panel.refresh(self)
-	check(panel._terms.text == "赔款实付 2" and panel._aim.text == "战争目标：恢复本土控制　未达成",
+	check(panel._terms.text == "赔款实付 2" and panel._aim.text == "结算状态：未达成",
 		"settled amount appears once and cleared warnings stay gone")
 	ready_frame = false
 	panel.refresh(self)

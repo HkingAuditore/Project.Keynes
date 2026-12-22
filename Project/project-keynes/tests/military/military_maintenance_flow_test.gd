@@ -449,7 +449,8 @@ func _phase_same_cell_rows(fort_built: bool) -> void:
 	# Clearing one row (demolish) must not clear the other: the fortification is
 	# retired, the barracks keeps whatever disrepair it had.
 	var barracks_disrepair := int(barracks_row.disrepair)
-	var demolish: Dictionary = _facade.demolish_state_building(_player, _capital, _fort)
+	var demolish: Dictionary = _facade.submit([{"op": "state.demolish", "country": _player,
+		"cell": _capital, "unit_to": _fort, "caller_sequence": _next_seq()}])
 	_expect("A12 state.demolish accepted for the fortification",
 		bool(demolish.get("ok", false)), str(demolish))
 	if not bool(demolish.get("ok", false)):

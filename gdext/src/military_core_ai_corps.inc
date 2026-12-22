@@ -103,8 +103,8 @@ bool decide_establishment(MilitaryCore &core, const MilitaryWorldDigest &digest,
 // Post idle corps, set every line's order and, with a corps to spare, open
 // another front. Returns true when the lines all look lost.
 bool decide_war_corps(MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t slot, uint64_t handle, bool austerity) {
-    struct Line { const MilitaryFront *front; int side; MilitaryFrontAssessment view; bool covered = false; int32_t home = 0; };
-    std::vector<Line> lines;
+    struct WarLine { const MilitaryFront *front; int side; MilitaryFrontAssessment view; bool covered = false; int32_t home = 0; };
+    std::vector<WarLine> lines;
     std::vector<uint8_t> sight;
     const int32_t capital = (size_t)slot < digest.country_capital_cell.size() ? digest.country_capital_cell[(size_t)slot] : -1;
     for (const auto &line : core._fronts) {
@@ -112,7 +112,7 @@ bool decide_war_corps(MilitaryCore &core, const MilitaryWorldDigest &digest, int
         if (line.last_contact != core.last_day() || line.edges.empty() || !war || !war->active ||
             (war->attacker_handle != handle && war->defender_handle != handle)) continue;
         if (sight.empty()) sight = core.military_sight(slot);
-        Line row{&line, war->attacker_handle == handle ? 0 : 1};
+        WarLine row{&line, war->attacker_handle == handle ? 0 : 1};
         // Judge every line as an attack: that decides whether to attack.
         row.view = core.assess_front(line, row.side, sight, 1);
         row.home = INT32_MAX;
@@ -152,7 +152,7 @@ bool decide_war_corps(MilitaryCore &core, const MilitaryWorldDigest &digest, int
         cmd.count = (int64_t)group->id;
         ai_submit(core, handle, std::move(cmd));
     }
-    const Line *best = nullptr;
+    const WarLine *best = nullptr;
     for (const auto &line : lines)
         if (line.view.verdict != FRONT_UNKNOWN && (!best || line.view.share_bp > best->view.share_bp)) best = &line;
     bool lost = !lines.empty();

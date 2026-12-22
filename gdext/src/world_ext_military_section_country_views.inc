@@ -284,6 +284,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
                     estimate["days"] = quote.days;
                     estimate["daily_cost"] = quote.daily_cost;
                     estimate["daily_rations"] = quote.daily_rations;
+                    estimate["ration_delta"] = quote.ration_delta;
                     deployments[int64_t(quote.front)] = estimate;
                 }
                 entry["deployments"] = deployments;

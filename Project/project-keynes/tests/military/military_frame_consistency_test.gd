@@ -52,15 +52,13 @@ func _run() -> void:
 	check(vm._dossier_army(6).is_empty(), "reject same-day detail from another revision")
 	vm.configure({"current_day": 7, "military": {"available": true, "snapshot": {}}})
 	check(vm._day == 7, "unstamped offline fixture retains its calendar")
-	var fixture = preload("res://tests/military/military_workspace_screenshot.gd")
+	var fixture = preload("res://tests/military/military_fixture_base.gd")
 	var session = fixture.FixtureSession.new()
 	var workspace = preload("res://scenes/ui/military_workspace.tscn").instantiate()
 	root.add_child(workspace)
 	var first: Dictionary = fixture.session_model(session)
 	workspace.set_model(first)
 	var overview: Dictionary = workspace.view_model().build("overview")
-	for card in workspace._kpi_row.get_children():
-		check(card.dense, "overview never repeats readiness notes under the metrics")
 	check(overview.insights.any(func(item): return item.id == "morale"), "low morale stays visible in the readiness note")
 	var heads := 0
 	for segment in overview.composition:
@@ -71,7 +69,7 @@ func _run() -> void:
 	var start := int(first.military.snapshot.published_day)
 	var next := first.duplicate(true)
 	next.military.snapshot.published_day = start + 1
-	workspace._last_refresh_ms = Time.get_ticks_msec()
+	workspace._last_refresh = Time.get_ticks_msec()
 	workspace.refresh_model(next)
 	check(workspace.view_model().published_day() == start, "throttle does not advance the model behind visible widgets")
 	var latest := next.duplicate(true)
@@ -79,30 +77,17 @@ func _run() -> void:
 	latest.military.snapshot.corps[0].actual_heads = 3141
 	latest.military.snapshot.soldiers_training = 0
 	workspace.refresh_model(latest)
-	for chapter in ["corps", "war", "armies", "forces", "overview"]:
+	for chapter in ["corps", "readiness", "situation"]:
 		workspace.select_chapter(chapter)
 		var current = workspace.view_model()
 		check(current.published_day() == start + 2 and current.build("corps").corps[0].actual_heads == 3141
 			and current.front_rows(7).size() == 2 and current.war_cards()[0].days == start + 2 - int(latest.military.snapshot.wars[0].start_day),
 			"chapter switches to the latest whole frame: " + chapter)
-	check(workspace._composition_bar.total_text.is_empty() and workspace._spend_bar.total_text.is_empty(),
-		"zero trainees clear the note without repeating either KPI total")
-	check(not workspace._refresh_pending, "chapter draw consumes pending refresh exactly once")
+	check(not workspace._dirty, "chapter draw consumes pending refresh exactly once")
 	workspace.refresh_model(first)
 	workspace.set_model(latest)
-	workspace._flush_pending_refresh()
+	workspace._refresh_now()
 	check(workspace.view_model().published_day() == start + 2, "rebind cancels an older pending publication")
-	var ready := latest.duplicate(true)
-	ready.military.snapshot.published_day = start + 3
-	ready.military.snapshot.effective_target = 18640
-	ready.military.snapshot.training = []
-	for unit in ready.military.armies:
-		unit.morale_q16 = 65536
-		unit.supply_ratio_q16 = 65536
-	workspace.set_model(ready)
-	check(not workspace.get_node("%InsightNote").visible, "no empty paper or all-clear filler when readiness has no issues")
-	workspace.set_model(first)
-	check(workspace.get_node("%InsightNote").visible, "a later warning restores the readiness note")
 	workspace.queue_free()
 	await process_frame
 	print("military frame consistency: %d failures" % failures)

@@ -204,6 +204,7 @@ void MilitaryCore::prepare_open_front_quotes(int32_t observer) {
     for (const auto &war : _wars)
         for (auto &row : border_segments(war, observer, _last_digest)) segments.push_back(std::move(row));
     if (segments.empty()) return;
+    const auto sight = military_sight(observer);
     int32_t searches = kOpenFrontSearches;
     std::map<std::pair<int32_t, size_t>, std::vector<int32_t>> routes;
     // A different pair leads every day, so each one is eventually computed.
@@ -211,6 +212,13 @@ void MilitaryCore::prepare_open_front_quotes(int32_t observer) {
     for (size_t s = 0; s < segments.size() && _open_front_quotes.size() < kOpenFrontRows; ++s) {
         MilitaryOpenFrontQuote quote;
         quote.segment = segments[s];
+        const auto *war = find_war_const(quote.segment.war);
+        size_t seen = 0;
+        for (int32_t cell : quote.segment.cells) if (sight[size_t(cell)]) {
+            ++seen;
+            quote.enemy_heads_min += visible_heads(cell, war->attacker_slot == observer ? war->defender_slot : war->attacker_slot);
+        }
+        quote.enemy_known = !seen ? FRONT_ENEMY_HIDDEN : seen < quote.segment.cells.size() ? FRONT_ENEMY_PARTIAL : FRONT_ENEMY_SEEN;
         for (size_t g = 0; g < groups.size(); ++g) quote.corps.push_back({groups[g]->id});
         _open_front_quotes.push_back(std::move(quote));
     }

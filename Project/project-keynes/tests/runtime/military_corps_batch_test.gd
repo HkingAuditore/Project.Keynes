@@ -6,17 +6,6 @@ func _run() -> void:
 	_finish()
 
 
-func _choose_both(selector) -> void:
-	selector._toggle.button_pressed = true
-	_expect("two choices", selector._list.item_count == 2)
-	if selector._list.item_count != 2:
-		return
-	for i in [1, 0]:
-		selector._list.select(i, false)
-		selector._list.multi_selected.emit(i, true)
-	_expect("selection is stable, not click order", selector._ids().size() == 2 and selector._ids()[0] < selector._ids()[1])
-
-
 func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictionary:
 	var scenario := MilitaryScenario.new(host, _expect)
 	if not await scenario.ready(MAX_SLICES_PER_DAY):
@@ -82,14 +71,17 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 				var raw: Dictionary = scenario._military.submit([{"op": "corps.apply_template", "country": scenario._player,
 					"template_id": source.id, "int_pairs": source.int_pairs, "corps_ids": ids}])
 				_expect("bridge and core independently reject malformed or missing targets", not raw.ok)
-			var page = workspace._corps_page
-			page._select(source.id)
-			var batch = page._batch
-			_choose_both(batch)
-			_expect("quote precedes confirmation", batch._summary.text.count("30 → 80") == 2 and "满编日成本" in batch._summary.text
-				and not batch._confirm.disabled and snap.corps[0].target_heads == 10)
-			batch._confirm.pressed.emit()
-			_expect("one template submission waits for D4 without noisy queue receipt", not batch._feedback.visible
+			var editor = workspace._corps_page._editor
+			workspace.select_chapter("corps")
+			workspace._corps_page.edit(a)
+			editor._template.select(0)
+			editor._load_template(0)
+			_expect("a template fills the draft and changes nothing yet", editor._quota == {scenario._militia: 40}
+				and "满编 40 人 (+30)" in editor._facts.text and snap.corps[0].target_heads == 10)
+			workspace._corps_page.close_editor()
+			var applied := player.request_command(&"military.corps.apply_template", {"template_id": source.id,
+				"int_pairs": source.int_pairs, "corps_ids": PackedInt64Array([a, b])})
+			_expect("one template submission waits for D4", applied.get("effective_day") == 4
 				and scenario._military.country_snapshot(scenario._player).corps[1].target_heads == 20)
 		if day == 4:
 			for i in 2:
@@ -104,19 +96,12 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 				break
 			line = snap.fronts[0].front_id
 			_expect("front workspace opens", workspace.open_front_command(snap.fronts[0].war_id, line))
-			var batch = workspace._front_command._batch
-			_choose_both(batch)
-			_expect("batch reports shared blocker once instead of summing unknown quotes", batch._summary.text.count("等待兵员") == 1
-				and not workspace._front_command._estimate.visible and not "日到齐" in batch._summary.text)
-			# This workspace now displays individual checkboxes. Exercise the
-			# atomic batch command through the public controller, never a hidden button.
-			var choices = workspace._front_command._corps_list
-			_expect("both corps appear in the current deployment checklist", choices.visible
-				and choices.get_child_count() == 2 and not batch.visible)
-			var ticket := player.request_command(&"military.corps.deploy_batch",
-				{"front_id": line, "corps_ids": batch._ids()})
-			_expect("one batch admitted for D6", ticket.get("ok", false) and ticket.get("effective_day") == 6)
-			_expect("both wait for D6 without noisy queue receipt", not batch._feedback.visible
+			var card = workspace._situation._card
+			for row in card._rows.get_children(): row.get_meta("box").button_pressed = true
+			_expect("both corps drafted, the shared reason named once", card.draft_count() == 2
+				and card._summary.text.count("还没有兵员") == 1 and not "天到齐" in card._summary.text)
+			card._confirm.pressed.emit()
+			_expect("one order for both waits for D6", card.draft_count() == 0 and card._note.text == "已下令，次日生效"
 				and not snap.corps[0].front_id and not snap.corps[1].front_id)
 		if day == 6:
 			_expect("both assigned on the same publication", line > 0 and snap.corps[0].front_id == line and snap.corps[1].front_id == line)

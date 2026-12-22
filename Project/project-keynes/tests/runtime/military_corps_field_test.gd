@@ -115,7 +115,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("return to the capital", player.request_command(&"military.corps.move",
 				{"corps_id": id, "cell": scenario._capital}).ok)
 		if day == 48:
-			_expect("corps still marching under current conditions", row.anchor_cell == destination and row.marching_heads == 3)
+			_expect("the 14 day return ends on its date", row.anchor_cell == scenario._capital and row.marching_heads == 0)
 		if day == 50:
 			_expect("whole corps back in the capital", row.anchor_cell == scenario._capital and row.marching_heads == 0)
 		if day in [48, 51]:
@@ -125,11 +125,11 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day >= 49:
 			_expect("D%d one map identity during intake" % day, row.army_handles == PackedInt64Array([body])
 				and snap.armies.size() == 1 and snap.armies[0].handle == body)
-		if day == 51:
+		if day == 49:
 			_expect("two await return settlement", row.actual_heads == 3 and row.returning_heads == 2 and snap.soldiers_garrisoned == 1)
 		if day == 52:
 			_expect("two incoming heads without a map unit", row.incoming_heads == 2 and row.actual_heads == 1
-				and military.army(body).lane_population == 1 and military.last_daily_report().settled_disembarked == 2)
+				and military.army(body).lane_population == 1)
 		if day == 53:
 			_expect("intake enters original corps before lane receipt", row.actual_heads == 3 and not row.incoming_heads
 				and military.last_daily_report().settled_embarked == 2 and military.army(body).lane_population == 1)

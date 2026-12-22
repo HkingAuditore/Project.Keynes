@@ -4,7 +4,7 @@ extends Node2D
 ## rectangles once for drawing and picking; the camera never writes to a frame.
 const Lod := preload("res://scripts/rendering/military_token_lod.gd")
 const Layout := preload("res://scripts/rendering/military_marker_layout.gd")
-const ORDERS := ["固守", "有限推进", "全面推进", "撤回"]
+const ORDERS := ["固守", "稳步推进", "全力进攻", "撤回"]
 const ACTIVITY := ["待命", "集结", "固守", "推进", "恢复", "失联", "无路", "撤回", "规划", "交战", "补员", "无驻地"]
 const GOODS := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 const CAP := 80
@@ -319,7 +319,7 @@ func _logistics(manager) -> void:
 	var papers := {}
 	for i in _line_order:
 		var cls: int = f.focus_class[i]
-		var detail := "无人覆盖" if f.assigned[i] == 0 else "暂无日需记录"
+		var detail := "无人驻守" if f.assigned[i] == 0 else "没有消耗"
 		var level := maxi(f.staff_alert[i], f.supply_alert[i])
 		if cls >= 0:
 			var k: int = i * GOODS.size() + cls
@@ -442,26 +442,19 @@ func _line(manager, i: int, focus: bool) -> void:
 	var f := _fronts
 	var pos := _screen(manager.front_edge_anchor_world(f.edge[i]))
 	var pick := {"kind": "front", "edge": f.edge[i], "cell": f.edge[i] / 6}
+	# Three things are worth a flag on the map; the rest waits on the page.
 	var alert := ""
 	if f.assigned[i] == 0:
-		alert = "无人覆盖"
-	elif f.heads[i] == 0:
-		alert = "等待兵员"
+		alert = "无人驻守"
 	elif f.supply_alert[i] == 2:
-		alert = "口粮断供"
+		alert = "断粮"
 	elif f.supply_alert[i] == 1 and _flow_ready:
 		var cls: int = f.focus_class[i]
 		if cls >= 0:
 			var k: int = i * GOODS.size() + cls
-			alert = "%s实供 %d%%" % [GOODS[cls], f.fulfilled[k] * 100 / f.daily[k]]
-	elif f.staff_alert[i] == 1:
-		alert = "重度缺编"
-	else:
-		for cls in GOODS.size():
-			var k: int = i * GOODS.size() + cls
-			if f.gap[k] > 0:
-				alert = "%s缺 %d" % [GOODS[cls], f.gap[k]]
-				break
+			alert = "%s只到 %d%%" % [GOODS[cls], f.fulfilled[k] * 100 / f.daily[k]]
+	elif f.has("verdict") and f.verdict[i] in [1, 2]:
+		alert = ["明显劣势", "略处劣势"][f.verdict[i] - 1]
 	var title := "战线 #%d　%s" % [f.id[i], ORDERS[f.order[i]]]
 	var detail := alert if alert else "%d 个军团" % f.assigned[i]
 	if f.heads[i] > 0:

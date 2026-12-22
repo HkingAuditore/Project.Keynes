@@ -1,315 +1,100 @@
 extends Control
 class_name MilitaryWorkspace
 
-const ArmyConflictRows = preload("res://scripts/ui/components/military_army_conflict_rows.gd")
-const ForceTarget = preload("res://scripts/ui/components/military_force_target.gd")
-const MilitaryTableRows = preload("res://scripts/ui/components/military_table_rows.gd")
-const TouchUI = preload("res://scripts/ui/touch_ui.gd")
-const PlayerControllerScript = preload("res://scripts/game/player_controller.gd")
-const VIEW_MODEL_SCRIPT = preload("res://scripts/ui/military_view_model.gd")
+## The military section: three pages over one published country frame. This node
+## owns the frame, the tabs and the way out to the map; pages own their choices.
+const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
+const Read := preload("res://scripts/ui/military_situation_projection.gd")
+const SituationPage := preload("res://scripts/ui/components/military/military_situation_page.gd")
+const CorpsPage := preload("res://scripts/ui/components/military/military_corps_page.gd")
+const ReadinessPage := preload("res://scripts/ui/components/military/military_readiness_page.gd")
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const VIEW_MODEL_SCRIPT := preload("res://scripts/ui/military_view_model.gd")
+const REFRESH_MSEC := 200
+const CHAPTERS := {"situation": "战局", "corps": "军团", "readiness": "军备"}
 
 signal dossier_requested(kind: String, id: int, cell: int)
 signal peace_negotiation_requested(war_id: int)
 signal locate_cell_requested(cell: int)
 signal target_cells_requested(cells: PackedInt32Array)
 
-const LIVE_REFRESH_INTERVAL_MSEC := 200
-const NARROW_WIDTH := 820.0
-const CHAPTER_NAV_PAD := 22.0
-const CHAPTER_NAV_MIN_WIDTH := 330.0
-const SMALL_BUTTON := Vector2(0, 28)
-
-@onready var _alerts := preload("res://scripts/ui/components/military/military_alerts.gd").new()
-@onready var _mobilization := preload("res://scripts/ui/components/military/military_mobilization_panel.gd").new()
-@onready var _reserve := preload("res://scripts/ui/components/military/military_reserve_panel.gd").new()
-## Deprecated compatibility surface. War aims are no longer shown or used by the player.
-## The object stays mounted for old fixture probes while all live declaration flow
-## defaults to white peace and negotiation terms are chosen in the peace window.
-@onready var _aim := preload("res://scripts/ui/components/military/military_war_aim_panel.gd").new()
-@onready var _campaigns := preload("res://scripts/ui/components/military/military_campaign_summary.gd").new()
-@onready var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
-@onready var _digest := preload("res://scripts/ui/components/military/military_corps_digest.gd").new()
-@onready var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
-var _vm = VIEW_MODEL_SCRIPT.new()
+var _vm: MilitaryViewModel = VIEW_MODEL_SCRIPT.new()
 var _model: Dictionary = {}
-var _chapter := "overview"
+var _pending: Dictionary = {}
+var _dirty := false
+var _last_refresh := -REFRESH_MSEC
+var _chapter := "situation"
 var _compact := false
-var _narrow := false
 var _player_controller = null
-var _last_refresh_ms := -LIVE_REFRESH_INTERVAL_MSEC
-var _refresh_pending := false
-var _pending_model: Dictionary = {}
-var _refresh_timer: Timer
-var _scroll_by_chapter: Dictionary = {}
-var _signatures: Dictionary = {}
-var _selected_army := 0
-var _selected_war := 0
-var _front_scroll: Array[int] = []
-var _forces: Dictionary = {}
-var _war_data: Dictionary = {}
-var _pending_forces: Dictionary = {}
-var _flash_text := ""
-var _summoned := false
-
-@onready var _chapter_nav: DossierChapterNav = %ChapterNav
-@onready var _status_label: Label = %StatusLabel
-@onready var _viewport: ScrollContainer = %PageViewport
-@onready var _kpi_strip: PanelContainer = %KpiStrip
-@onready var _kpi_row: GridContainer = %KpiRow
-@onready var _pages := {
-	"overview": %OverviewPage, "forces": %ForcesPage, "armies": %ArmiesPage, "war": %WarPage,
-}
-
-@onready var _composition_bar: DossierStackedBar = %CompositionBar
-@onready var _deployment_bar: DossierStackedBar = %DeploymentBar
-@onready var _spend_bar: DossierStackedBar = %SpendBar
-@onready var _overview_insights: InsightList = %OverviewInsights
-@onready var _overview_war_banner: PanelContainer = %WarBannerCard
-@onready var _overview_war_kicker: Label = %WarKicker
-@onready var _overview_war_link: Button = %WarLink
-
-@onready var _quality_best: Button = %QualityBest
-@onready var _quality_cheap: Button = %QualityCheap
-@onready var _toggle_auto_retrain: Button = %ToggleAutoRetrain
-@onready var _toggle_levy: Button = %ToggleLevy
-@onready var _toggle_auto_discharge: Button = %ToggleAutoDischarge
-@onready var _barracks_caption: Label = %BarracksCaption
-@onready var _barracks_table: DossierLedgerTable = %BarracksTable
-@onready var _training_card: PanelContainer = %TrainingCard
-@onready var _training_caption: Button = %TrainingCaption
-@onready var _training_table: DossierLedgerTable = %TrainingTable
-
-@onready var _army_caption: Button = %ArmyCaption
-@onready var _army_table: DossierLedgerTable = %ArmyTable
-@onready var _convoy_caption: Label = %ConvoyCaption
-@onready var _convoy_table: DossierLedgerTable = %ConvoyTable
-@onready var _procurement_label: Label = %ProcurementLabel
-
-@onready var _war_cards: Array = [%WarCard0, %WarCard1, %WarCard2]
-@onready var _war_empty: Control = %WarEmpty
-@onready var _declare_table: DossierLedgerTable = %DeclareTable
-@onready var _declare_empty: Label = %DeclareEmpty
-@onready var _declare_caption: Label = %DeclareCaption
-@onready var _front_list: DossierBarList = %FrontList
-@onready var _front_empty: Label = %FrontEmpty
+var _timer := Timer.new()
+var _tabs := {}
+var _totals := PackedStringArray()
+var _situation := SituationPage.new()
+var _corps_page := CorpsPage.new()
+var _readiness := ReadinessPage.new()
+@onready var _bar: HBoxContainer = %Bar
+@onready var _tab_row: HBoxContainer = %Tabs
+@onready var _summary: Label = %Summary
+@onready var _status: Label = %StatusLabel
+@onready var _pages := {"situation": _situation, "corps": _corps_page, "readiness": _readiness}
 
 
 func _ready() -> void:
-	MilitaryPaperStyle.style_workspace(self, _kpi_strip)
-	%OverviewPage.add_child(_alerts)
-	%OverviewPage.move_child(_alerts, 0)
-	_alerts.inspect.connect(_inspect_alert)
-	%OverviewGrid.add_child(_digest)
-	_digest.corps_requested.connect(open_corps)
-	_overview_insights.item_activated.connect(_inspect_readiness)
-	_pages["corps"] = %CorpsChapter
-	%CorpsChapter.add_child(_corps_page)
-	%CorpsChapter.move_child(_corps_page, 0)
-	_corps_page.command_requested.connect(func(id: int): dossier_requested.emit("field", id, -1))
-	for link: Button in [_army_caption, _training_caption]:
-		MilitaryPaperStyle.ink_link(link)
-		link.toggled.connect(func(_pressed): _refresh_now())
-	_corps_page.submit = _request
-	_corps_page.deployment_requested.connect(_deploy_corps)
-	_mobilization.submit = _request
-	%ForcesPage.add_child(_mobilization)
-	%ForcesPage.move_child(_mobilization, 0)
-	_reserve.open_front.connect(open_front_command)
-	_reserve.submit = _request
-	%ArmiesPage.add_child(_reserve)
-	%ArmiesPage.move_child(_reserve, 0)
-	_front_command.submit = _request
-	_front_command.selection_changed.connect(_aim.show_line)
-	_front_command._report.bind_workspace(self)
-	%WarPage.add_child(_front_command)
-	%WarPage.add_child(_campaigns)
-	%WarPage.move_child(_campaigns, %WarLowerGrid.get_index())
-	%WarPage.move_child(_front_command, %WarGrid.get_index() + 1)
-	_front_command.visible = false
-	%WarPage.add_child(_aim)
-	%WarPage.move_child(_aim, %WarGrid.get_index() + 1)
-	_aim.visible = false
-	_chapter_nav.set_chapters(_chapter_definitions(), _chapter)
-	_size_chapter_nav()
-	_chapter_nav.chapter_selected.connect(select_chapter)
-	_refresh_timer = Timer.new()
-	_refresh_timer.one_shot = true
-	add_child(_refresh_timer)
-	_refresh_timer.timeout.connect(_flush_pending_refresh)
-	IconButton.apply_with_text(_overview_war_link, &"military.war.front", "查看战事",
-		IconButton.SMALL, "打开战争与战线")
-	IconButton.apply_with_text(_quality_best, &"military.plan.quality", "优先",
-		IconButton.MEDIUM, "优先采购更高品质装备", true)
-	IconButton.apply_with_text(_quality_cheap, &"metric.treasury", "节省",
-		IconButton.MEDIUM, "优先采购价格较低的合格装备", true)
-	IconButton.apply_with_text(_toggle_auto_retrain, &"military.plan.training", "自动换装",
-		IconButton.SMALL, "装备过时时自动改训", true)
-	IconButton.apply_with_text(_toggle_levy, &"military.plan.target", "缺员征召",
-		IconButton.SMALL, "兵营缺员时强制征召", true)
-	IconButton.apply_with_text(_toggle_auto_discharge, &"action.back", "超编退伍",
-		IconButton.SMALL, "超过目标时自动退伍", true)
-	for button in [_overview_war_link, _quality_best,
-			_quality_cheap, _toggle_auto_retrain, _toggle_levy, _toggle_auto_discharge]:
-		button.focus_mode = Control.FOCUS_ALL
-		button.custom_minimum_size = Vector2(button.custom_minimum_size.x,
-			maxf(button.custom_minimum_size.y, 34.0))
-		UIAnimation.bind_tactile_button(button)
-	_quality_best.focus_neighbor_right = _quality_best.get_path_to(_quality_cheap)
-	_quality_cheap.focus_neighbor_left = _quality_cheap.get_path_to(_quality_best)
-	_overview_war_link.pressed.connect(select_chapter.bind("war"))
-	for card in _war_cards:
-		card.set_action("议和")
-		card.action_requested.connect(func(war_id: int) -> void: peace_negotiation_requested.emit(war_id))
-		card.gui_input.connect(_on_war_card_input.bind(card))
-		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_bind_forces()
-	_bind_armies()
-	_bind_war()
-	var kpi_targets := ["forces", "forces", "morale", "armies"]
-	for card in _kpi_row.get_children():
-		var idx := card.get_index()
-		(card as DossierKpiCard).dense = true
-		(card as DossierKpiCard).show_divider = idx < _kpi_row.get_child_count() - 1
-		if idx < kpi_targets.size():
-			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			card.gui_input.connect(_on_kpi_input.bind(kpi_targets[idx]))
-	_apply_chapter_visibility()
-	if TouchUI.is_short_viewport() or ViewportProfile.is_portrait(self):
-		set_compact(true)
-	# Themes and container sizes settle one frame later; without this second pass
-	# a workspace mounted before the player theme keeps the icon-only tab row.
-	call_deferred("_refresh_layout")
-
-
-func _refresh_layout() -> void:
-	if not is_node_ready(): return
-	_signatures.erase("__layout_stamp__")
+	for id in CHAPTERS:
+		var tab := Kit.button(CHAPTERS[id])
+		tab.toggle_mode = true
+		tab.custom_minimum_size = Vector2(96, maxf(42.0, TouchUI.units(40.0)))
+		tab.theme_type_variation = &"PKChapterTab"
+		tab.add_theme_font_size_override("font_size", 18)
+		tab.pressed.connect(select_chapter.bind(id))
+		_tab_row.add_child(tab)
+		_tabs[id] = tab
+		var page: Control = _pages[id]
+		page.set_anchors_preset(Control.PRESET_FULL_RECT)
+		page.submit = _request
+		%Pages.add_child(page)
+	Kit.say(_summary, "", Kit.INK)
+	_summary.add_theme_font_size_override("font_size", Kit.BODY)
+	Kit.say(_status, "", Kit.MUTED)
+	_status.add_theme_font_size_override("font_size", Kit.BODY)
+	_situation.peace_requested.connect(peace_negotiation_requested.emit)
+	_situation.map_requested.connect(target_cells_requested.emit)
+	_situation.corps_requested.connect(open_corps)
+	_corps_page.map_requested.connect(func(id): dossier_requested.emit("field", id, -1))
+	_corps_page.front_requested.connect(_show_corps_front)
+	_corps_page.opening_requested.connect(func(id):
+		if _situation.begin_opening(id): select_chapter("situation"))
+	_readiness.cell_requested.connect(locate_cell_requested.emit)
+	_timer.one_shot = true
+	_timer.timeout.connect(_refresh_now)
+	add_child(_timer)
+	resized.connect(_apply_layout)
+	_summary.resized.connect(_show_totals)
+	_show_chapter()
 	_apply_layout()
-func _bind_forces() -> void:
-	_quality_best.pressed.connect(func() -> void: ForceTarget.on_quality_policy(self, 0))
-	_quality_cheap.pressed.connect(func() -> void: ForceTarget.on_quality_policy(self, 1))
-	_toggle_auto_retrain.toggled.connect(_on_toggle.bind(
-		PlayerControllerScript.COMMAND_MILITARY_AUTO_RETRAIN))
-	_toggle_levy.toggled.connect(_on_toggle.bind(PlayerControllerScript.COMMAND_MILITARY_LEVY))
-	_toggle_auto_discharge.toggled.connect(_on_toggle.bind(
-		PlayerControllerScript.COMMAND_MILITARY_AUTO_DISCHARGE))
-	_barracks_table.empty_text = "尚无兵营"
-	_barracks_table.row_selected.connect(func(cell) -> void: locate_cell_requested.emit(int(cell)))
-	_barracks_table.row_action.connect(_on_barracks_action)
-	_barracks_table.set_columns([
-		{"id": "name", "label": "驻地", "kind": "text", "expand": true, "min_width": 84.0},
-		{"id": "posts", "label": "兵额", "kind": "number", "width": 68.0, "optional": true},
-		{"id": "fill", "label": "在驻", "kind": "bar", "width": 124.0},
-		{"id": "quota", "label": "配额", "kind": "number", "width": 68.0, "optional": true},
-		{"id": "actions", "label": "", "kind": "actions", "width": 40.0, "sortable": false},
-	], "fill")
-	_training_table.empty_text = ""
-	_training_table.row_selected.connect(func(id) -> void: _locate_training(int(id)))
-	_training_table.set_columns([
-		{"id": "unit", "label": "改训", "kind": "text", "expand": true, "min_width": 96.0},
-		{"id": "count", "label": "人数", "kind": "number", "width": 68.0},
-		{"id": "progress", "label": "进度", "kind": "bar", "width": 128.0},
-	], "progress")
 
 
-func _bind_armies() -> void:
-	_army_table.empty_text = ""
-	_army_table.row_selected.connect(func(handle) -> void: _open_army_dossier(int(handle)))
-	_army_table.row_action.connect(_on_army_action)
-	_army_table.set_columns([
-		{"id": "name", "label": "军团", "kind": "text", "expand": true, "min_width": 104.0},
-		{"id": "heads", "label": "兵力", "kind": "number", "width": 68.0},
-		{"id": "power", "label": "攻 / 防", "kind": "text", "width": 78.0, "optional": true},
-		{"id": "morale", "label": "士气", "kind": "bar", "width": 112.0},
-		{"id": "supply", "label": "补给", "kind": "bar", "width": 112.0, "optional": true},
-		{"id": "actions", "label": "", "kind": "actions", "width": 36.0, "sortable": false},
-	], "heads")
-	_convoy_table.empty_text = ""
-	_convoy_table.row_selected.connect(_on_convoy_selected)
-	_convoy_table.set_columns([
-		{"id": "route", "label": "路线", "kind": "text", "expand": true, "min_width": 120.0},
-		{"id": "goods", "label": "货物", "kind": "text", "width": 90.0, "optional": true},
-		{"id": "risk", "label": "被截风险", "kind": "bar", "width": 118.0},
-		{"id": "eta", "label": "到达", "kind": "text", "width": 68.0},
-	], "risk")
-
-
-func _bind_war() -> void:
-	_declare_table.empty_text = ""
-	_declare_table.row_selected.connect(_on_declare_selected)
-	_declare_table.row_action.connect(_on_declare_action)
-	_declare_table.set_columns([
-		{"id": "name", "label": "邻国", "kind": "text", "expand": true, "min_width": 110.0},
-		{"id": "capital", "label": "首府", "kind": "text", "width": 96.0, "optional": true},
-		{"id": "cells", "label": "边域", "kind": "number", "width": 56.0, "optional": true},
-		{"id": "state", "label": "状态", "kind": "text", "width": 104.0},
-		{"id": "actions", "label": "", "kind": "actions", "width": 64.0, "sortable": false},
-	], "name", false)
-	_front_list.row_height = 24.0
-	_front_list.label_width = 136.0
-	_front_list.value_width = 108.0
-	_front_list.selectable = true
-	# 点战线 = 打开战线档案，镜头同时落到该扇区。
-	_front_list.row_selected.connect(_on_front_selected)
-	_front_command.bind_chart(_front_list)
-
-
-func _chapter_definitions() -> Array:
-	var definitions: Array = []
-	for chapter in VIEW_MODEL_SCRIPT.CHAPTERS:
-		definitions.append({"id": String(chapter.id), "label": String(chapter.label),
-			"icon": chapter.icon, "question": ""})
-	return definitions
-
-
-## Width the chapter nav needs for icon + label tabs. DossierChapterNav lays each
-## tab out as ICON + 6 + text width + 16 and flips to icon-only the moment the
-## row does not fit, so measure with the same font and padding it draws with.
-func _chapter_nav_width() -> float:
-	var width := 0.0
-	for chapter in _chapter_definitions():
-		var text_width := UITokens.dossier_font("sans_strong").get_string_size(
-			String(chapter.label), HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-			DossierChapterNav.FONT_SIZE).x
-		width += ceilf(text_width + DossierChapterNav.ICON + CHAPTER_NAV_PAD)
-	return minf(maxf(CHAPTER_NAV_MIN_WIDTH, width), maxf(220.0, size.x - 16.0)) if size.x > 1.0 else maxf(CHAPTER_NAV_MIN_WIDTH, width)
-
-
-func _size_chapter_nav() -> void:
-	if _chapter_nav == null:
-		return
-	# DossierChapterNav's _init fills the row; the military toolbar has nothing to
-	# the right of the tabs, so both the scene and the script keep it shrunk.
-	_chapter_nav.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var width := _chapter_nav_width()
-	if absf(_chapter_nav.custom_minimum_size.x - width) > 0.5:
-		_chapter_nav.custom_minimum_size = Vector2(width, DossierChapterNav.HEIGHT)
-		_chapter_nav.call_deferred("_relayout")
-
-
-# ── shell API (CountryPanel) ────────────────────────────────────────────
+# ── shell API (CountryPanel) ─────────────────────────────────────────────
 
 func set_model(model: Dictionary) -> void:
-	if is_node_ready():
-		_army_caption.set_pressed_no_signal(false)
-		_training_caption.set_pressed_no_signal(false)
-	_pending_model = model if model != null else {}
-	_refresh_pending = true
-	_signatures.clear()
-	_flush_pending_refresh()
+	_take(model)
+	_refresh_now()
 
 
+## Complete publications are coalesced; the visible widgets always belong to
+## one frame until the next draw.
 func refresh_model(model: Dictionary) -> void:
-	# Coalesce complete publications. Event handlers keep using the model that
-	# produced the visible widgets until the next draw or chapter change.
-	_pending_model = model if model != null else {}
-	_refresh_pending = true
-	var elapsed := Time.get_ticks_msec() - _last_refresh_ms
-	if elapsed < LIVE_REFRESH_INTERVAL_MSEC and _refresh_timer != null:
-		if _refresh_timer.is_stopped():
-			_refresh_timer.start(float(LIVE_REFRESH_INTERVAL_MSEC - elapsed) / 1000.0)
-		return
-	_flush_pending_refresh()
+	_take(model)
+	var elapsed := Time.get_ticks_msec() - _last_refresh
+	if elapsed >= REFRESH_MSEC or not is_node_ready():
+		_refresh_now()
+	elif _timer.is_stopped():
+		_timer.start(float(REFRESH_MSEC - elapsed) / 1000.0)
+
+
+func _take(model: Dictionary) -> void:
+	_pending = model if model != null else {}
+	_dirty = true
 
 
 func set_compact(compact: bool) -> void:
@@ -319,7 +104,6 @@ func set_compact(compact: bool) -> void:
 
 func set_player_controller(controller) -> void:
 	_player_controller = controller
-	# The view model names zones and targets through the same session object.
 	_vm.set_player_controller(controller)
 
 
@@ -331,366 +115,191 @@ func current_chapter() -> String:
 	return _chapter
 
 
-func view_model():
+func chapter_ids() -> PackedStringArray:
+	return PackedStringArray(CHAPTERS.keys())
+
+
+func view_model() -> MilitaryViewModel:
 	return _vm
 
 
-func chapter_ids() -> PackedStringArray:
-	var ids := PackedStringArray()
-	for chapter in VIEW_MODEL_SCRIPT.CHAPTERS:
-		ids.append(String(chapter.id))
-	return ids
+## The tabs live in the shell's header when it shows one, otherwise here.
+func header_bar() -> Control:
+	return _bar
 
 
-func select_chapter(chapter_id: String) -> void:
-	if not chapter_ids().has(chapter_id):
+func take_header_back() -> void:
+	if _bar.get_parent() != %Root:
+		_bar.reparent(%Root, false)
+		%Root.move_child(_bar, 0)
+
+
+func select_chapter(id: String) -> void:
+	if not CHAPTERS.has(id):
 		return
-	if chapter_id == _chapter:
-		_refresh_now()
-		return
-	_scroll_by_chapter[_chapter] = _viewport.scroll_vertical
-	_chapter = chapter_id
-	_chapter_nav.select(chapter_id)
-	_apply_chapter_visibility()
+	var moved := id != _chapter
+	_chapter = id
+	_show_chapter()
 	_refresh_now()
-	UIAnimation.crossfade(_viewport, UITokens.ANIM_FAST)
-	_viewport.scroll_vertical = int(_scroll_by_chapter.get(chapter_id, 0))
+	if moved: UIAnimation.crossfade(_pages[id], UITokens.ANIM_FAST)
 
 
-func open_logistics(front: int) -> bool:
-	if not _vm.available():
+# ── ways in ──────────────────────────────────────────────────────────────
+
+## A front that vanished is never silently replaced by another one.
+func open_front_command(war: int, front: int, details := false) -> bool:
+	_refresh_now()
+	if not _vm.available() or war <= 0 or front <= 0:
 		return false
-	select_chapter("armies")
-	_viewport.scroll_vertical = 0
-	if front == 0:
-		return true
-	if not _reserve.focus_front(front):
-		return false
-	_scroll_to_supply.call_deferred(front)
-	return true
-
-
-func _scroll_to_supply(front: int) -> void:
-	if _chapter == "armies" and _reserve.is_visible_in_tree() and _reserve._selected() == front:
-		_viewport.ensure_control_visible(_reserve._fronts)
-
-
-func open_corps(id: int) -> bool:
-	for row in _vm.snapshot().get("corps", []):
-		if row.id == id and not row.closing:
-			select_chapter("corps")
-			_corps_page._select(id)
-			_viewport.scroll_vertical = 0
+	for line in _vm.snapshot().get("fronts", []):
+		if int(line.war_id) == war and int(line.front_id) == front:
+			_situation.select_front(war, front, details)
+			select_chapter("situation")
 			return true
 	return false
 
 
-func _deploy_corps(id: int) -> void:
-	_flush_pending_refresh()
-	if not _front_command.begin_deployment(_vm, id, _corps_page, open_front_command):
-		_flash("当前没有可用战线", true)
-
-
-func focus_army(army_handle: int) -> void:
-	_selected_army = army_handle
-	_army_caption.set_pressed_no_signal(true)
-	select_chapter("corps")
-	_viewport.ensure_control_visible.call_deferred(_army_caption)
-
-
-func _inspect_readiness(item: Dictionary) -> void:
-	match item.id:
-		"equipment":
-			_training_caption.set_pressed_no_signal(true)
-			select_chapter("forces")
-			_viewport.ensure_control_visible.call_deferred(_training_caption)
-		"morale": focus_army(_selected_army)
-		"supply": open_logistics(0)
-		_:
-			select_chapter("forces")
-			_viewport.scroll_vertical = 0
-
-
-## A map edge is transient. Never silently redirect a vanished front to the
-## first line in a war, or to a different war with a similar name.
-func open_front_command(war: int, front: int) -> bool:
-	if not _vm.available() or war <= 0 or front <= 0:
+## The supply map leads to what this front lacks.
+func open_logistics(front: int) -> bool:
+	_refresh_now()
+	if not _vm.available():
 		return false
-	for row in _vm.snapshot().get("fronts", []):
-		if row.war_id != war or row.front_id != front:
-			continue
-		_selected_war = war
-		select_chapter("war")
-		if _selected_war != war or not _front_command._lines.has(front):
-			return false
-		_front_command.focus(front)
-		# First open can reflow WarGrid after deferred calls. Resolve only the
-		# latest selection once, after container sorting, before drawing.
-		_front_scroll = [war, front]
-		if not RenderingServer.frame_pre_draw.is_connected(_scroll_to_front):
-			RenderingServer.frame_pre_draw.connect(_scroll_to_front, CONNECT_ONE_SHOT)
+	if front == 0:
+		select_chapter("readiness")
 		return true
+	for line in _vm.snapshot().get("fronts", []):
+		if int(line.front_id) == front:
+			return open_front_command(int(line.war_id), front, true)
 	return false
 
 
-func _scroll_to_front() -> void:
-	if _chapter == "war" and _front_command.is_visible_in_tree() \
-			and _front_scroll == [_selected_war, _front_command._id(_front_command._front)]:
-		# Align the command paper, not just the last button of its wrapping row.
-		var column := _viewport.get_node("PageColumn") as Control
-		var origin := column.get_global_transform().affine_inverse() * _front_command.global_position
-		_viewport.scroll_vertical = roundi(origin.y)
-	_front_scroll.clear()
-
-
-## 外壳让面板跳到某场战争（例如从总览点「议和」）：切到战争章节即可。
-func open_peace_for(war_id: int) -> void:
-	_selected_war = war_id
-	select_chapter("war")
+func open_corps(id: int) -> bool:
 	_refresh_now()
+	for row in _vm.snapshot().get("corps", []):
+		if int(row.id) == id and not row.closing:
+			_corps_page.select(id)
+			select_chapter("corps")
+			return true
+	return false
 
 
-# ── refresh ─────────────────────────────────────────────────────────────
-
-func _flush_pending_refresh() -> void:
-	if not _refresh_pending:
-		return
+func open_new_front(corps: int) -> bool:
 	_refresh_now()
-
-
-func _refresh_now() -> void:
-	if _refresh_pending:
-		if _refresh_timer != null:
-			_refresh_timer.stop()
-		_refresh_pending = false
-		_last_refresh_ms = Time.get_ticks_msec()
-		_model = _pending_model
-		_pending_model = {}
-		_vm.configure(_model)
-	if not is_node_ready():
-		return
-	_apply_layout()
-	if not _vm.available():
-		_show_status(_vm.reason() if not _vm.reason().is_empty() else "尚无军事机构", true)
-		_kpi_strip.visible = false
-		for page in _pages.values():
-			(page as Control).visible = false
-		return
-	if _status_label.visible and _flash_text.is_empty():
-		_status_label.visible = false
-	_apply_chapter_visibility()
-	match _chapter:
-		"overview":
-			_refresh_overview()
-		"forces":
-			_refresh_forces()
-		"corps":
-			_corps_page.refresh(_vm)
-			_refresh_armies()
-		"armies":
-			_reserve.refresh(_vm)
-			_refresh_armies()
-			_reserve.place_convoys(%LogisticsGrid, %ArmiesPage)
-		"war":
-			_refresh_war()
-
-
-func _apply_chapter_visibility() -> void:
-	for chapter_id in _pages:
-		(_pages[chapter_id] as Control).visible = chapter_id == _chapter and _vm.available()
-	_kpi_strip.visible = _chapter == "overview" and _vm.available()
-
-
-func _apply_layout() -> void:
-	var narrow := _compact or ViewportProfile.is_portrait(self) or size.x < NARROW_WIDTH
-	var kpi_cols := 2 if ((narrow and size.x <= 1.0) or (size.x > 1.0 and size.x < 680.0)) else 4
-	var themed := _chapter_nav.has_theme_stylebox("pressed", "PKChapterTab")
-	_size_chapter_nav()
-	var stamp := "%s|%s|%d" % [narrow, themed, kpi_cols]
-	if stamp == String(_signatures.get("__layout_stamp__", "")):
-		return
-	_signatures["__layout_stamp__"] = stamp
-	_narrow = narrow
-	var columns := 1 if narrow else 2
-	var training: Array = _forces.get("training", [])
-	for grid in [%OverviewGrid, %WarGrid]:
-		(grid as GridContainer).columns = columns
-	(%ForcesGrid as GridContainer).columns = 1 if (narrow or training.is_empty()) else 2
-	(%ArmyGrid as GridContainer).columns = 1
-	(%WarLowerGrid as GridContainer).columns = 1
-	if _kpi_row != null:
-		_kpi_row.columns = kpi_cols
-		for card in _kpi_row.get_children():
-			(card as DossierKpiCard).show_divider = (card.get_index() % kpi_cols) < kpi_cols - 1
-	_rescale_type()
-	warn_if_unbound()
-
-
-## The screenshot fixture and unit tests mount the workspace without a live
-## session. A real session always has a generator; when it does not, every name
-## and target list here would render a placeholder, so say so once.
-func warn_if_unbound() -> void:
-	if _summoned or _model.is_empty():
-		return
-	if _vm.session_bound():
-		return
-	_summoned = true
-	push_warning("MilitaryWorkspace: model mounted without generator/player "
-		+ "controller; region, country and target names fall back to indexes.")
-
-
-func session_bound() -> bool:
-	return _vm.session_bound()
-
-
-## Player-facing copy must not grow past its siblings: the KPI value, the target
-## value and the war score were 22–30px inside their own bands. Nothing here is
-## larger than the 18px value style used by the other dossier workspaces.
-func _rescale_type() -> void:
-	for card in _war_cards:
-		(card as Control).set_type_scale(UITokens.FONT_VALUE)
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED and is_node_ready():
-		_apply_layout()
-	# The workspace also lives in galleries and tests that never call
-	# set_model; the tab row and the grid columns still have to be laid out.
-	if what == NOTIFICATION_POST_ENTER_TREE:
-		call_deferred("_refresh_layout")
-
-
-func _changed(key: String, value) -> bool:
-	var signature := var_to_str(value)
-	if String(_signatures.get(key, "")) == signature: return false
-	_signatures[key] = signature
+	if not _vm.available() or not _situation.begin_opening(corps):
+		return false
+	select_chapter("situation")
 	return true
 
 
-# ── overview ────────────────────────────────────────────────────────────
-
-func _inspect_alert(country: int, war: int, front: int, code: String) -> void:
-	_flush_pending_refresh() # Revalidate the clicked identity against the newest alert list.
-	_alerts.route(self, country, war, front, code)
-
-
-func _refresh_overview() -> void:
-	_alerts.refresh(_vm.snapshot(), _vm.front_rows())
-	_digest.refresh(_vm.snapshot())
-	var data: Dictionary = _vm.build("overview")
-	var kpis: Array = data.get("kpis", [])
-	var cards := _kpi_row.get_children()
-	for index in range(cards.size()):
-		if index < kpis.size():
-			(cards[index] as DossierKpiCard).set_metric(kpis[index])
-	if _changed("overview_bars", [data.composition, data.training_note, data.deployment, data.deployment_total, data.spend]):
-		_composition_bar.set_segments("兵员构成", data.composition, String(data.training_note))
-		_deployment_bar.set_segments("部署", data.deployment, String(data.deployment_total))
-		_spend_bar.set_segments("军费分项（30 日均）", data.spend, "", true)
-
-	# Dense KPIs show only national totals. Keep actionable exceptions visible.
-	var insights: Array = data.insights
-	var actions := {"equipment": "查看训练队列", "morale": "查看军团", "supply": "查看后勤"}
-	for item in insights:
-		item["action"] = actions.get(item.id, "查看动员")
-	%InsightNote.visible = not insights.is_empty()
-	if _changed("overview_insights", insights):
-		_overview_insights.set_items(insights)
-	var wars: Array = data.get("wars", [])
-	if _overview_war_banner != null:
-		_overview_war_banner.visible = not wars.is_empty()
-	_overview_war_kicker.visible = not wars.is_empty()
-	if not wars.is_empty():
-		var lead: Dictionary = wars[0]
-		var enemy := String(lead.get("enemy_name", "敌国"))
-		var score_text := String(lead.get("score_text", ""))
-		_overview_war_kicker.text = "交战中 · 对 %s（战争分 %s）" % [enemy, score_text] \
-			if wars.size() == 1 else "进行中的战争 · %d 场（对 %s 等）" % [wars.size(), enemy]
-	_overview_war_link.visible = not wars.is_empty()
+## From the map file of a corps: its front, or a new one when it is idle.
+func open_deployment(corps: int) -> void:
+	_refresh_now()
+	for row in _vm.snapshot().get("corps", []):
+		if int(row.id) == corps and int(row.front_id) == 0 and open_new_front(corps):
+			return
+	_show_corps_front(corps)
 
 
-func _on_kpi_input(event: InputEvent, target_chapter: String) -> void:
-	if event is InputEventMouseButton and event.pressed \
-			and event.button_index == MOUSE_BUTTON_LEFT:
-		if target_chapter == "morale": focus_army(_selected_army)
-		elif target_chapter == "armies": open_logistics(0)
-		else: select_chapter(target_chapter)
+func open_peace_for(war_id: int) -> void:
+	_situation.show_war(war_id)
+	select_chapter("situation")
 
 
-# ── forces ──────────────────────────────────────────────────────────────
-
-func _refresh_forces() -> void:
-	_mobilization.refresh(_vm)
-	_forces = ForceTarget.apply_pending_forces(self, _vm.build("forces"))
-	_mode_quality_sync(int(_forces.get("quality_policy", 0)))
-	_toggle_auto_retrain.set_pressed_no_signal(bool(_forces.get("auto_retrain", true)))
-	_toggle_levy.set_pressed_no_signal(bool(_forces.get("levy_enabled", true)))
-	_toggle_auto_discharge.set_pressed_no_signal(bool(_forces.get("auto_discharge", false)))
-	_barracks_caption.text = String(_forces.get("barracks_caption", ""))
-	if _changed("barracks", _forces.barracks):
-		_apply_barracks(_forces.barracks)
-	var training: Array = _forces.get("training", [])
-	_training_card.visible = not training.is_empty()
-	if training.is_empty(): _training_caption.set_pressed_no_signal(false)
-	_training_table.visible = _training_caption.button_pressed
-	_training_caption.visible = not training.is_empty()
-	(%ForcesGrid as GridContainer).columns = 1 if (_narrow or training.is_empty()) else 2
-	if not training.is_empty():
-		var waiting := training.filter(func(row): return not row.ready).size()
-		_training_caption.text = ("▾  " if _training_table.visible else "▸  ") + String(_forces.training_caption) + (
-			"　%d 笔待装备" % waiting if waiting else "")
-	if _changed("training", _forces.training):
-		_apply_training(_forces.training)
+func _show_corps_front(id: int) -> void:
+	for row in _vm.snapshot().get("corps", []):
+		if int(row.id) != id: continue
+		for line in _vm.snapshot().get("fronts", []):
+			if int(line.front_id) == int(row.front_id):
+				open_front_command(int(line.war_id), int(line.front_id))
+				return
+	select_chapter("situation")
 
 
-func _mode_quality_sync(policy: int) -> void:
-	_quality_best.set_pressed_no_signal(policy == 0)
-	_quality_cheap.set_pressed_no_signal(policy == 1)
+## True when the click chose a stretch of border for a new front.
+func pick_map_cell(cell: int) -> bool:
+	return _chapter == "situation" and _vm.available() and _situation.pick_map_cell(cell)
 
 
-func _apply_barracks(rows: Array) -> void: MilitaryTableRows._apply_barracks(_barracks_table, rows)
-func _apply_training(rows: Array) -> void: MilitaryTableRows._apply_training(_training_table, rows)
-func _on_toggle(enabled: bool, command: StringName) -> void: ForceTarget.on_toggle(self, enabled, command)
-func _on_barracks_action(cell, action_id: String) -> void: ForceTarget.on_barracks_action(self, int(cell), action_id)
+func has_mobile_subview() -> bool:
+	return _chapter != "situation" or _situation.can_go_back()
 
 
-func _locate_training(order_id: int) -> void:
-	for row in _forces.get("training", []):
-		if int(row.id) == order_id and int(row.cell) >= 0:
-			locate_cell_requested.emit(int(row.cell))
+func pop_mobile_subview() -> bool:
+	if _pages[_chapter].back():
+		return true
+	if _chapter == "situation":
+		return false
+	select_chapter("situation")
+	return true
 
 
-func _refresh_armies() -> void: ArmyConflictRows._refresh_armies(self)
-func _apply_army_rows(rows: Array) -> void: ArmyConflictRows._apply_army_rows(self, rows)
-func _apply_convoys(convoys: Array) -> void: ArmyConflictRows._apply_convoys(self, convoys)
-func _on_army_action(handle, action_id: String) -> void: ArmyConflictRows._on_army_action(self, handle, action_id)
-func _open_army_dossier(handle: int) -> void: ArmyConflictRows._open_army_dossier(self, handle)
-func _army_cell(handle: int) -> int: return ArmyConflictRows._army_cell(self, handle)
-func selected_army() -> int: return ArmyConflictRows.selected_army(self)
-func set_selected_army(army_handle: int) -> void: ArmyConflictRows.set_selected_army(self, army_handle)
-func _on_convoy_selected(convoy_id) -> void: ArmyConflictRows._on_convoy_selected(self, convoy_id)
-func _refresh_war() -> void: ArmyConflictRows._refresh_war(self)
-func _refresh_declare(data: Dictionary) -> void: ArmyConflictRows._refresh_declare(self, data)
-func _on_war_card_input(event: InputEvent, card: Control) -> void: ArmyConflictRows._on_war_card_input(self, event, card)
-func _on_declare_selected(row_id) -> void: ArmyConflictRows._on_declare_selected(self, row_id)
-func _on_declare_action(row_id, action_id: String) -> void: ArmyConflictRows._on_declare_action(self, row_id, action_id)
-func _declare_row(row_id: int) -> Dictionary: return ArmyConflictRows._declare_row(self, row_id)
-func _refresh_fronts(data: Dictionary) -> void: ArmyConflictRows._refresh_fronts(self, data)
-func _on_front_selected(row_id) -> void: ArmyConflictRows._on_front_selected(self, row_id)
-func _request(id: StringName, args: Dictionary) -> Dictionary: return ArmyConflictRows._request(self, id, args)
+# ── refresh ──────────────────────────────────────────────────────────────
+
+func _refresh_now() -> void:
+	if _dirty:
+		_dirty = false
+		_timer.stop()
+		_last_refresh = Time.get_ticks_msec()
+		_model = _pending
+		_pending = {}
+		_vm.configure(_model)
+	if not is_node_ready():
+		return
+	var ready := _vm.available()
+	%Pages.visible = ready
+	_status.visible = not ready
+	if not ready:
+		_status.text = _vm.reason() if not _vm.reason().is_empty() else "还没有军队"
+		_summary.text = ""
+		return
+	var snap := _vm.snapshot()
+	_totals = ["兵力 %s" % Kit.heads(snap.get("soldiers_total", 0)),
+		"日军费 %s" % MilitaryViewModel._money_text(_vm.spend_breakdown().total_raw)]
+	_show_totals()
+	_pages[_chapter].refresh(_vm)
 
 
-func _flash(text: String, danger: bool) -> void:
-	_flash_text = text
-	_show_status(text, danger)
-	get_tree().create_timer(4.0).timeout.connect(func() -> void:
-		if _flash_text == text:
-			_flash_text = ""
-			_status_label.visible = false)
+## Both totals when they fit, else the first; never half a number.
+func _show_totals() -> void:
+	var both := " · ".join(_totals)
+	var width := _summary.get_theme_font("font").get_string_size(both, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.BODY).x
+	_summary.text = both if width <= _summary.size.x or _totals.is_empty() else _totals[0]
 
 
-func _show_status(text: String, danger: bool) -> void: ArmyConflictRows._show_status(self, text, danger)
-static func _count(value) -> String: return MilitaryTableRows._count(value)
-static func _compact_count(value) -> String: return MilitaryTableRows._compact_count(value)
-static func _percent(value) -> String: return MilitaryTableRows._percent(value)
-static func _tone(value: float) -> Color: return MilitaryTableRows._tone(value)
+func _show_chapter() -> void:
+	for id in _pages:
+		_pages[id].visible = id == _chapter
+		_tabs[id].set_pressed_no_signal(id == _chapter)
+
+
+func _apply_layout() -> void:
+	if not is_node_ready():
+		return
+	var narrow := _compact and size.x < 900.0
+	# On phones the binding hinges reach over the page edge.
+	%Root.offset_left = 18.0 if TouchUI.is_touch() and not narrow else 0.0
+	_situation.set_narrow(narrow)
+	_corps_page.set_narrow(narrow)
+	_summary.visible = size.x >= 620.0
+
+
+func _request(id: StringName, args: Dictionary) -> Dictionary:
+	if _player_controller == null or not _player_controller.has_method("request_command"):
+		return {"ok": false, "message": "暂时无法下令，请稍后重试。"}
+	var result: Dictionary = _player_controller.request_command(id, args)
+	preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm" if result.get("ok", false) else &"close")
+	return result
+
+
+## The executor refused an order it had accepted for the day.
+func command_settled(id: StringName, result: Dictionary) -> void:
+	if result.get("ok", false) or not is_node_ready():
+		return
+	var text := String(result.get("message", ""))
+	if id in [&"military.corps.create", &"military.corps.edit", &"military.corps.remove", &"military.corps.template"]:
+		_corps_page.rejected(text)
+	elif id in [&"military.set_mobilization", &"military.policy.set_reserve", &"military.barracks.pause"] \
+			or String(id).begins_with("military.config.") or String(id).begins_with("military.force."):
+		_readiness.rejected(text)
+	else:
+		_situation.rejected(id, text)

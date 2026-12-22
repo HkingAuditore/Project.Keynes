@@ -319,9 +319,8 @@ func _check_component_scenes() -> void:
 	var expectations := {
 		"res://scenes/ui/inspector_panel.tscn": "Margin/Split/InspectorRoot/ContentShell/ContentMargin/Scroll/ContentBox",
 		"res://scenes/ui/country_panel.tscn": "Center/Dialog/Main/PageSurface/PageArea/SectionHost/EconomyDossier",
-		"res://scenes/ui/military_workspace.tscn": "Root/PageViewport/PageColumn/PageStack/WarPage/WarGrid/FrontCard/FrontColumn/FrontList",
+		"res://scenes/ui/military_workspace.tscn": "Root/Bar/Tabs",
 		"res://scenes/ui/diplomacy_workspace.tscn": "Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/ScoreList",
-		"res://scenes/ui/military_war_card.tscn": "Box/Parts",
 		"res://scenes/ui/military_peace_card.tscn": "Box/Footer/Action",
 		"res://scenes/ui/military_peace_window.tscn": "Frame/Box/Scroll/Body/TermsNote/TermsBox/CedeScroll/CedingList",
 		"res://scenes/ui/economy_dossier.tscn": "FinanceHost/EconomyWorkspace",

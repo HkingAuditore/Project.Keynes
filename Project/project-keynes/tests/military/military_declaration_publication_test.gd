@@ -1,6 +1,6 @@
 extends "res://tests/runtime/military_campaign_opening_test.gd"
 
-const AimPanel := preload("res://scripts/ui/components/military/military_war_aim_panel.gd")
+const Neighbors := preload("res://scripts/ui/components/military/military_neighbors_panel.gd")
 const ISSUER := 4294967296
 const TARGET := 4294967297
 var _vm := MilitaryViewModel.new()
@@ -35,12 +35,14 @@ func _check_projection() -> void:
 	var allowed := _declare_row(TARGET)
 	_expect("published approval overrides display counts and stale truce, without a map",
 		allowed.get("can_declare") == true and allowed.handle == TARGET and allowed.cells == 3)
-	var panel := AimPanel.new()
+	var panel := Neighbors.new()
 	root.add_child(panel)
-	panel.refresh(self)
+	panel.submit = func(_id, _args): return {"ok": true}
+	panel.refresh(_vm)
 	if not allowed.is_empty():
-		panel.declare(allowed)
-		_expect("real aim selector opens from published row", panel.visible and panel._editing)
+		panel._picked = TARGET
+		panel.refresh(_vm)
+		_expect("the declaration card opens from the published row", panel._card.visible)
 		allowed.can_declare = false
 		_expect("projection never aliases publication", row.can_declare)
 	snap.soldiers = 500
@@ -48,10 +50,10 @@ func _check_projection() -> void:
 	row.can_declare = false
 	row.reason = "后台拒绝：目标已变化"
 	_bind_declarations(snap)
-	panel.refresh(self)
+	panel.refresh(_vm)
 	var denied := _declare_row(TARGET)
 	_expect("refusal retained and stale selection closed", denied.get("can_declare") == false
-		and denied.reason == row.reason and not panel.visible and not panel._editing)
+		and denied.reason == row.reason and not panel._card.visible)
 	panel.free()
 	row.reason = "war_truce_active"
 	row.truce_until = 23

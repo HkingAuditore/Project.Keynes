@@ -13,6 +13,7 @@ class FacadeStub extends RefCounted:
 	var previews := 0
 	func army(handle: int) -> Dictionary:
 		return {"ok": true, "handle": handle, "owner_slot": owner, "cell": 0,
+			"exploration": {"phase": 0, "result": 0, "selected": 4, "resolved": 1},
 			"scout_actions": scout, "headcount": 1240, "mission": 1, "target_cell": 3, "stance": 1,
 			"attack_q16": 1245184, "defense_q16": 983040, "speed_q16": 65536,
 			"morale_q16": 54000, "supply_ratio_q16": 42000, "pay_ratio_q16": 65536,
@@ -144,6 +145,7 @@ func _run() -> void:
 
 func _check_wiring(controller, vm) -> void:
 	controller.facade.owner = 1
+	controller.panel_access._opened.military = true
 	var ui := UIHarness.new()
 	ui.vm = vm
 	root.add_child(ui)
@@ -217,7 +219,7 @@ func _check_wiring(controller, vm) -> void:
 		and inspector._directory_available)
 	var snapshot: Dictionary = vm.snapshot()
 	snapshot.corps = [{"id": 91, "army_handles": PackedInt64Array([9, 10]), "name": "公民兵",
-		"closing": false, "anchor_cell": 0, "scout_cell": -1, "activity": 0, "actual_heads": 9,
+		"closing": false, "front_id": 0, "anchor_cell": 0, "scout_cell": -1, "activity": 0, "actual_heads": 9,
 		"target_heads": 20, "actual_pairs": PackedInt64Array([0, 9]), "scouting_heads": 0, "marching_heads": 0,
 		"supply_q16": 65536, "morale_q16": 60000, "organization_q16": 65536, "ration_q16": 65536,
 		"pay_ratio_q16": 65536, "field_error": "", "split_error": "", "explore_error": ""}]

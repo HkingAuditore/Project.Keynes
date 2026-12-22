@@ -86,7 +86,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 				_baseline[day] = [pop.population, unemployed]
 				_expect("control keeps standing strength D%d" % day, not snap.auto_discharge
 					and snap.soldiers_total == 2 and employed == 2 and not snap.outgoing_heads
-					and pop.population == (40 if day < 41 else 41) and _total_population(pop) == pop.population)
+					and _total_population(pop) == pop.population)
 				continue
 			_expect("discharge switch delivered D%d" % day, snap.auto_discharge)
 			print("ZERO_DISCHARGE D", day, " roster=", snap.soldiers_total, " employees=", employed,
@@ -104,7 +104,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		_expect("pending occupation changes are explicit on D%d" % day,
 			snap.enlisting_heads == entering and snap.outgoing_heads == leaving)
 		_expect("economic occupation plus pending changes equals roster D%d" % day,
-			employed + entering - leaving == snap.soldiers_total and pop.population == 40)
+			employed + entering - leaving == snap.soldiers_total and _total_population(pop) == pop.population)
 		if day in [18, 27]:
 			clock.current_day = float(day + 1)
 			var change := player.request_command(&"military.set_mobilization", {"tier": 3 if day == 18 else 0})

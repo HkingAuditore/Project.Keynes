@@ -255,3 +255,46 @@ void MilitaryCore::prepare_front_assessments(int32_t observer) {
         line.assessment = assess_front(line, war->attacker_slot == observer ? 0 : 1, sight);
     }
 }
+
+int64_t MilitaryCore::visible_heads(int32_t cell, int32_t country) const {
+    return position_force(cell, country, _last_digest).heads();
+}
+
+// Before a war: everything we have under arms against whatever they show, or
+// the peacetime share of the towns in sight when that is more. Unseen troops
+// are not hinted at; a country without one visible cell gets no verdict.
+void MilitaryCore::prepare_neighbor_outlooks(int32_t observer) {
+    _neighbor_outlooks.clear();
+    if (observer < 0 || _cell_head.empty() || _catalog.militia_unit < 0) return;
+    constexpr int64_t kUnderArmsBp = 500;
+    const auto &d = _last_digest;
+    const auto sight = military_sight(observer);
+    struct Seen { int64_t cells = 0, all = 0, heads = 0, power = 0, people = 0; };
+    std::map<int32_t, Seen> countries;
+    int64_t ours = 0;
+    for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
+        const int32_t slot = effective_controller(*this, d, cell);
+        if (slot < 0 || slot == observer) continue;
+        auto &row = countries[slot];
+        ++row.all;
+        if (!sight[size_t(cell)]) continue;
+        ++row.cells;
+        const auto force = position_force(cell, slot, d);
+        row.heads += force.heads();
+        row.power = add_strength(row.power, add_strength(force.troops.attack, force.guns.attack));
+        if (size_t(cell) < d.cell_population.size()) row.people += d.cell_population[size_t(cell)];
+    }
+    for (int32_t cell = 0; cell < _terrain.cell_count; ++cell)
+    {
+        const auto force = position_force(cell, observer, d);
+        ours = add_strength(ours, add_strength(force.troops.attack, force.guns.attack));
+    }
+    const auto &militia = _catalog.units[size_t(_catalog.militia_unit)];
+    for (const auto &[slot, row] : countries) {
+        if (!row.cells) continue;
+        const int64_t raised = mul_div(mul_div(row.people, kUnderArmsBp, 10000),
+            mul_div(militia.attack_q16, era_factor_militia_q16(militia_era(slot)), MILITARY_Q16), 1);
+        _neighbor_outlooks.push_back({slot, row.heads, uint8_t(row.cells < row.all ? FRONT_ENEMY_PARTIAL : FRONT_ENEMY_SEEN),
+            uint8_t(ours > 0 ? verdict_of(ours, std::max(row.power, raised)) : FRONT_WEAK)});
+    }
+}

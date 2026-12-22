@@ -640,8 +640,8 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
     }
     _report.unmet_procurement_holders += (int32_t)unmet_holders;
     _report.unmet_procurement_units += unmet_units;
-    // Publish per-front supply flow and clean 3-way shortage attribution
-    // (DISCONNECTED / FUNDS / MARKET) for front briefings and UI panels.
+    // Publish per-front supply flow and attribute every missing unit once:
+    // DISCONNECTED / FUNDS / MARKET, after what was bought but lost on the road.
     if (!_fronts.empty()) {
         std::vector<MilitaryFront::SupplyFlow *> by_army(_armies.active.size(), nullptr);
         for (const auto &group : _corps) {
@@ -669,8 +669,13 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
             MilitaryFront::SupplyFlow &flow = flows[(size_t)e.cls];
             flow.requested += e.want;
             flow.local_orders += e.sourced;
-            const int64_t rem = std::max<int64_t>(0, e.want - e.sourced);
+            int64_t rem = std::max<int64_t>(0, e.want - e.sourced);
             flow.remaining += rem;
+            if (rem > 0 && e.efficiency_q16 > 0 && e.efficiency_q16 < MILITARY_Q16) {
+                const int64_t lost = std::min(rem, mul_div(e.sourced, MILITARY_Q16 - e.efficiency_q16, e.efficiency_q16));
+                flow.blocked[MilitaryFront::SupplyFlow::TRANSPORT] += lost;
+                rem -= lost;
+            }
             if (rem > 0) {
                 using Reason = MilitaryFront::SupplyFlow::Reason;
                 if (e.anchor_cell < 0 || e.efficiency_q16 <= 0) {
