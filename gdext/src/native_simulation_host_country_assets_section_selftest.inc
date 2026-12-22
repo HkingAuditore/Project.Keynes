@@ -316,6 +316,53 @@ bool NativeSimulationHost::country_economy_asset_protocol_self_test(
 
 #include "native_simulation_host_country_asset_journal_selftest.inc"
 
+    // Country 1 was annexed today and its seat is held by country 0. The tax it
+    // raised this morning reaches the heir; it can no longer spend, and nobody
+    // settles for a country that left no heir.
+    {
+        RuntimeCountryPodSnapshot pod;
+        pod.country_count = 2;
+        pod.generation = 3;
+        pod.country_active = {1, 0};
+        pod.country_generation = {1, 2};
+        pod.country_cash = {1000, 0};
+        pod.country_state_version = {0, 0};
+        pod.capital_cell = {0, 1};
+        pod.cell_country_slot = {0, 0};
+        const RuntimeCountryPodCatalog pod_catalog;
+        RuntimeEconomyAssetRequest owed;
+        owed.operation = RuntimeEconomyAssetOperation::FISCAL_COLLECT;
+        owed.country_handle = (uint64_t{1} << 32u) | 1u;
+        owed.requested_cash = owed.requested_quantity = 60;
+        RuntimeEconomyAssetResult paid;
+        paid.code = RuntimeEconomyAssetResultCode::COMPLETED;
+        paid.state = RuntimeEconomyAssetState::COMPLETED;
+        paid.committed_cash = paid.committed_quantity = 60;
+        RuntimeEconomyAssetRequest spend = owed;
+        spend.operation = RuntimeEconomyAssetOperation::FISCAL_RESERVE;
+        RuntimeEconomyAssetRequest heirless = owed;
+        std::string heir_error;
+        if (!country_core_apply_economy_asset_prepare(pod, pod_catalog, owed, heir_error) ||
+            owed.country_slot != 1 ||
+            !country_core_apply_economy_asset_commit(pod, pod_catalog, owed, paid, heir_error) ||
+            pod.country_cash[0] != 1060 || pod.country_cash[1] != 0) {
+            error = "country_economy_asset_self_test_annexed_tax_lost";
+            return false;
+        }
+        if (country_core_apply_economy_asset_prepare(pod, pod_catalog, spend, heir_error) ||
+            heir_error != "country_economy_asset_cash_insufficient") {
+            error = "country_economy_asset_self_test_fallen_state_spent";
+            return false;
+        }
+        pod.cell_country_slot = {0, -1};
+        if (country_core_apply_economy_asset_prepare(pod, pod_catalog, heirless, heir_error) ||
+            heir_error != "country_economy_asset_slot_invalid" ||
+            country_core_apply_economy_asset_commit(pod, pod_catalog, owed, paid, heir_error)) {
+            error = "country_economy_asset_self_test_heirless_tax_accepted";
+            return false;
+        }
+    }
+
     // A goods-only treasury spend (colonization kit cargo) must move goods
     // without touching treasury cash, and a peer result that commits more cash
     // than prepare reserved must be refused rather than debited.
