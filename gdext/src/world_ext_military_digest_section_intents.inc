@@ -135,6 +135,33 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         economy.push_back(command);
         return;
     }
+    case MILITARY_INTENT_GARRISON_CASUALTY: {
+        // Deaths leave the cell's soldier cohort. Economy clamps to the people
+        // actually there and the receipt returns any shortfall to the roster.
+        row.authority = 2;
+        if (economy_runtime == nullptr || intent.cell < 0 || intent.count <= 0) return;
+        const uint64_t handle = economy_api::military_cohort_handle_any_ethnicity(*economy_runtime,
+            intent.cell, soldier_profession);
+        if (handle == 0) {
+            row.receipt_pending = 0;
+            pending.push_back(row);
+            return;
+        }
+        MilitaryEconomyCommand command;
+        command.opcode = MECONOMY_ADD_POPULATION;
+        command.effective_day = effective_day;
+        command.sequence = next_sequence();
+        command.target_handle = static_cast<int64_t>(handle);
+        command.i32_0 = intent.cell;
+        command.i64_0 = -intent.count;
+        row.sequence = command.sequence;
+        row.receipt_pending = 1;
+        row.opcode = command.opcode;
+        row.target_handle = command.target_handle;
+        pending.push_back(row);
+        economy.push_back(command);
+        return;
+    }
     case MILITARY_INTENT_PAY_WAGES: {
         if (economy_runtime == nullptr || intent.cell < 0 || intent.amount <= 0) return;
         const uint64_t handle = economy_api::military_cohort_handle_any_ethnicity(*economy_runtime,

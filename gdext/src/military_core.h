@@ -479,6 +479,10 @@ public:
                       std::vector<MilitaryIntent> &out);
     void retreat_or_annihilate(int32_t army, int32_t from_cell, int32_t victor,
                                const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
+    struct GarrisonForce { int64_t heads = 0, attack = 0, defence = 0; };
+    GarrisonForce garrison_force(int32_t cell, int32_t country) const;
+    int64_t defending_heads(int32_t army, int32_t cell) const;
+    int64_t apply_garrison_casualties(int64_t losses, int32_t cell, int32_t country, std::vector<MilitaryIntent> &out);
     void apply_casualties(int64_t losses, int32_t army_hint, int32_t fallback_cell,
                           std::vector<MilitaryIntent> &out);
     void record_battle(int64_t day, int32_t cell, int32_t war_id, int32_t winner, int32_t loser,

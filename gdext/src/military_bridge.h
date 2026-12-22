@@ -100,6 +100,10 @@ struct MilitaryWorldDigest {
 
 // --- Outputs (core -> bridge), emitted for effective day D+1 --------------
 
+// Garrison exits pack their requested heads into 16 bits of source_id, so one
+// row never carries more. Larger moves are split across rows.
+constexpr int64_t MILITARY_DISCHARGE_CHUNK = 0xFFFF;
+
 enum MilitaryIntentKind : uint16_t {
     MILITARY_INTENT_NONE = 0,
     // Economy
@@ -145,6 +149,9 @@ enum MilitaryIntentKind : uint16_t {
     // count=goods, amount=normalization days. No custody or cash movement.
     MILITARY_INTENT_PROCUREMENT_DEMAND = 17,
     MILITARY_INTENT_CONTROL_OBSERVED = 18, // Military journal only; never a Country transfer
+    // Deaths among soldiers still quartered in `cell`: soldier cohort -> dead.
+    // CASUALTY (4) debits a formation lane instead. source_id packs the request.
+    MILITARY_INTENT_GARRISON_CASUALTY = 19,
     // Country
     MILITARY_INTENT_TRANSFER_TERRITORY = 20, // cell, to_country (treaty cession)
     MILITARY_INTENT_TRANSFER_CASH = 21,      // from, to, amount (reparations)

@@ -415,7 +415,6 @@ uint16_t military_event_payload_schema(uint16_t type);
 // ------------------------------------------------------------ receipts
 // DISCHARGE intents pre-apply to Military lots; the receipt reconciles a
 // shortfall. source_id = cell | (slot+1) << 32 | requested << 48.
-constexpr int64_t MILITARY_DISCHARGE_CHUNK = 0xFFFF;
 inline uint64_t military_discharge_source(int32_t cell, int32_t slot, int64_t requested) {
     return (uint64_t)(uint32_t)cell | ((uint64_t)(uint16_t)(slot + 1) << 32) |
            ((uint64_t)(requested & 0xFFFF) << 48);

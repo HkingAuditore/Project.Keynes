@@ -68,6 +68,7 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         }
         ++t;
     }
+    const int64_t quartered = previous >= 0 ? garrison_heads_at(target, previous) : 0;
     // Defender armies retreat or are annihilated (sec 11.6.2/3).
     std::vector<int32_t> defenders;
     for (int32_t other = _cell_head[(size_t)target]; other >= 0;
@@ -94,7 +95,7 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
     index_insert(best, target);
     _corps_contact_armies_today.push_back(army_handle(best));
     // Garrison soldiers of the previous owner fall back with the retreating
-    // armies (sec 11.6.4); their cohorts stay Economy-owned at the home cell.
+    // armies (sec 11.6.4); their people board the new formation there.
     if (previous >= 0 && previous != attacker) {
         const int64_t garrison = garrison_heads_at(target, previous);
         if (garrison > 0) {
@@ -120,10 +121,30 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
                         clamp_q16_i32((int64_t)_armies.organization_q16[(size_t)army] -
                                           kOrgLossCaptureQ16, 0, MILITARY_Q16);
                     refresh_army_cache(army);
+                    // They board from the cell they defended. Publish with
+                    // today's orders: the lane queue is not part of a save.
+                    const size_t lane = _lane_intents.size();
+                    emit_army_lane_intent(MILITARY_INTENT_ARMY_EMBARK, army, target, garrison);
+                    out.insert(out.end(), _lane_intents.begin() + lane, _lane_intents.end());
+                    _lane_intents.resize(lane);
                 }
             } else {
-                // No refuge: the garrison dispersal becomes casualties.
-                lot_remove_casualties((uint8_t)MILITARY_LOT_GARRISON, target, garrison);
+                // No refuge: two fifths of the post dies, the rest scatters
+                // into the population with any routed formation.
+                apply_garrison_casualties(mul_div(quartered, 4, 10), target, previous, out);
+                for (int64_t left = garrison_heads_at(target, previous); left > 0;) {
+                    const int64_t gone = lot_remove_casualties((uint8_t)MILITARY_LOT_GARRISON, target,
+                        std::min(left, MILITARY_DISCHARGE_CHUNK));
+                    if (gone <= 0) break;
+                    MilitaryIntent row;
+                    row.kind = MILITARY_INTENT_DISCHARGE;
+                    row.cell = target;
+                    row.country_a = country_handle_for_slot(previous);
+                    row.count = gone;
+                    row.source_id = military_discharge_source(target, previous, gone);
+                    out.push_back(row);
+                    left -= gone;
+                }
             }
             transfer_garrison_owner(target, previous, attacker);
         }

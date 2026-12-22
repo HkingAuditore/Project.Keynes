@@ -64,7 +64,7 @@ bool test_small_engagement_losses(const MilitaryTerrainInput &t, std::string &re
     std::vector<MilitaryIntent> intents;
     c.run_engagements(solo.dg, intents);
     ST_CHECK(c._engagements[0].progress_q16 > 32768, "one half-strength member advances on an empty edge");
-    // Two incoming edges must not both spend the only defending formation.
+    // Two incoming edges divide the only defending formation between them.
     Sim shared;
     ST_CHECK(shared.init(t, 1234), "shared defender fixture");
     auto &battle_core = shared.core;
@@ -82,9 +82,10 @@ bool test_small_engagement_losses(const MilitaryTerrainInput &t, std::string &re
     intents.clear();
     battle_core.run_engagements(shared.dg, intents);
     const auto &edges = battle_core._engagements;
-    ST_CHECK(edges.size() == 2 && edges[0].casualties_defender > 0 && !edges[1].casualties_defender &&
-        !edges[1].casualties_attacker && edges[0].casualties_defender == 10000 - battle_core._armies.cached_headcount[1],
-        "one defender cannot fight or report losses on two edges");
+    ST_CHECK(edges.size() == 2 && edges[0].casualties_defender > 0 && edges[1].casualties_defender > 0 &&
+        edges[0].casualties_attacker > 0 && edges[1].casualties_attacker > 0 &&
+        edges[0].casualties_defender + edges[1].casualties_defender == 10000 - battle_core._armies.cached_headcount[1],
+        "one defender answers both edges and every loss is booked once");
     Sim equal;
     ST_CHECK(equal.init(t, 1234), "parallel corps fixture");
     auto &joint = equal.core;
@@ -249,3 +250,4 @@ bool test_small_engagement_losses(const MilitaryTerrainInput &t, std::string &re
         "remaining attacker continues without charging the departed leader, including cold replay");
     return true;
 }
+#include "military_core_area_defence_selftest.inc"

@@ -221,11 +221,13 @@ bool test_performance_battle_plan(const MilitaryTerrainInput &t, std::string &re
     const auto start = core.encode();
     std::vector<MilitaryIntent> intents;
     core.run_engagements(sim.dg, intents);
-    ST_CHECK(core.report().battle_plan_value_queries == 12 &&
+    ST_CHECK(core.report().battle_plan_value_queries == 3 &&
                  core.report().battle_plan_value_builds == 3 &&
-                 core.report().battle_plan_fort_queries == 4 &&
+                 core.report().battle_plan_fort_queries == 1 &&
                  core.report().battle_plan_fort_builds == 1,
-             "repeated edges reuse each independently requested raw army value");
+             "an attack is measured once, on the edge its army belongs to " +
+             std::to_string(core.report().battle_plan_value_queries) + "/" + std::to_string(core.report().battle_plan_value_builds) + "/" +
+             std::to_string(core.report().battle_plan_fort_queries) + "/" + std::to_string(core.report().battle_plan_fort_builds));
     const auto expected = core.encode();
     ST_CHECK(core.restore(start.data(), start.size(), sim.error), "battle plan restore original input");
     // A cache retained from the previous invocation would use the old lots.

@@ -435,6 +435,7 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
             receipt.kind == MILITARY_INTENT_LEVY ||
             receipt.kind == MILITARY_INTENT_DISCHARGE ||
             receipt.kind == MILITARY_INTENT_CASUALTY ||
+            receipt.kind == MILITARY_INTENT_GARRISON_CASUALTY ||
             receipt.kind == MILITARY_INTENT_ARMY_EMBARK ||
             receipt.kind == MILITARY_INTENT_ARMY_DISEMBARK) {
             refresh_soldier_view = true;
@@ -465,7 +466,7 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
         const int64_t committed_day = economy_api::last_committed_day(economy);
         for (const MilitaryPendingIntent &row : _military_pending_intents) {
             if (row.authority != 2 || row.receipt_pending != 1 ||
-                row.kind != MILITARY_INTENT_DISCHARGE || row.cell < 0 ||
+                (row.kind != MILITARY_INTENT_DISCHARGE && row.kind != MILITARY_INTENT_GARRISON_CASUALTY) || row.cell < 0 ||
                 static_cast<size_t>(row.cell) >= digest.cell_soldiers.size() ||
                 row.effective_day <= committed_day)
                 continue;
@@ -530,6 +531,7 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
     for (const auto &receipt : receipts) {
         const bool conversion = receipt.kind == MILITARY_INTENT_ENLIST || receipt.kind == MILITARY_INTENT_LEVY ||
             receipt.kind == MILITARY_INTENT_DISCHARGE || receipt.kind == MILITARY_INTENT_CASUALTY ||
+            receipt.kind == MILITARY_INTENT_GARRISON_CASUALTY ||
             receipt.kind == MILITARY_INTENT_ARMY_EMBARK || receipt.kind == MILITARY_INTENT_ARMY_DISEMBARK ||
             receipt.kind == MILITARY_INTENT_ARMY_MERGE_LANES || receipt.kind == MILITARY_INTENT_ARMY_SPLIT_LANES;
         if ((!conversion && receipt.kind != MILITARY_INTENT_PROCURE_GOOD) || receipt.request_sequence <= 0) continue;
@@ -674,6 +676,7 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
         case MILITARY_INTENT_ARMY_DISEMBARK: returned += receipt.committed_count; break;
         case MILITARY_INTENT_ARMY_MERGE_LANES:
         case MILITARY_INTENT_ARMY_SPLIT_LANES: transferred += receipt.committed_count; break;
+        case MILITARY_INTENT_GARRISON_CASUALTY:
         case MILITARY_INTENT_CASUALTY: lost += receipt.committed_count; break;
         default: break;
         }

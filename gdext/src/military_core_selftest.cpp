@@ -309,6 +309,12 @@ struct Sim {
                 case MILITARY_INTENT_ARMY_MERGE_LANES:
                     receipts.push_back(r);
                     break;
+                case MILITARY_INTENT_GARRISON_CASUALTY:
+                    r.committed_count = std::min(enlist_by_cell[(size_t)in.cell], in.count);
+                    r.ok = r.committed_count > 0;
+                    enlist_by_cell[(size_t)in.cell] -= r.committed_count;
+                    receipts.push_back(r);
+                    break;
                 case MILITARY_INTENT_CASUALTY:
                     // The formation, not the garrison, owns the casualties.
                     receipts.push_back(r);
@@ -746,7 +752,7 @@ bool MilitaryCore::self_test(std::string &report) {
     }
     if (!test_performance_supply(t, report)) return false;
     if (!test_performance_engagements(t, report)) return false;
-    if (!test_small_engagement_losses(t, report)) return false;
+    if (!test_small_engagement_losses(t, report) || !test_area_defence(t, report) || !test_garrison_defence(t, report)) return false;
     if (!test_loss_rounding(t, report)) return false;
     if (!test_performance_battle_plan(t, report)) return false;
     if (!test_performance_flight_sums(report)) return false;

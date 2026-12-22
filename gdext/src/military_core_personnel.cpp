@@ -265,7 +265,7 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
         // (run_recruitment / attrition); the receipt never removes heads a second
         // time. Only the shortfall the old owner could not move is put back, so
         // the Military roster stays equal to the Economy soldier cohort.
-        if (r.kind == MILITARY_INTENT_DISCHARGE) {
+        if (r.kind == MILITARY_INTENT_DISCHARGE || r.kind == MILITARY_INTENT_GARRISON_CASUALTY) {
             const int64_t requested = (int64_t)((r.source_id >> 48) & 0xFFFFull);
             const int32_t slot = (int32_t)((r.source_id >> 32) & 0xFFFFull) - 1;
             const int64_t committed = r.ok

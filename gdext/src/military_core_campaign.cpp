@@ -46,7 +46,7 @@ void MilitaryCore::record_campaign_losses(int32_t id, const std::vector<Military
     if (!war) return;
     for (size_t i = begin; i < batch.size(); ++i) {
         const auto &row = batch[i];
-        if (row.kind != MILITARY_INTENT_CASUALTY) continue;
+        if (row.kind != MILITARY_INTENT_CASUALTY && row.kind != MILITARY_INTENT_GARRISON_CASUALTY) continue;
         if (row.country_a != war->attacker_handle && row.country_a != war->defender_handle) continue;
         auto &account = war->account[row.country_a == war->attacker_handle ? 0 : 1];
         MilitaryCampaignAccount::credit(account.losses, row.count);
