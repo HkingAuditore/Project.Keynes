@@ -62,8 +62,7 @@
                     x.defender_handle = r.u64();
                     x.start_day = r.i64();
                     x.score_battle_q16 = r.i32();
-                    x.score_annihilation_q16 = r.i32();
-                    x.score_attrition_q16 = r.i32();
+                    x.score_occupation_q16 = r.i32();
                     x.attacker_losses = r.i64();
                     x.defender_losses = r.i64();
                     x.last_rejected_offer_day_a = r.i64();

@@ -113,7 +113,7 @@ bool test_military_review_p0_fixes(const MilitaryTerrainInput &base_t, std::stri
             war.attacker_losses = 10;
             war.defender_losses = 30;
             war.score_battle_q16 = 22 * MILITARY_Q16;
-            war.score_annihilation_q16 = war.score_attrition_q16 = 0;
+            war.score_occupation_q16 = 0;
             ST_CHECK(sim.core.war_score(war_id, 0) == 27 * MILITARY_Q16 &&
                      sim.core.war_score(war_id, 1) == -27 * MILITARY_Q16,
                      "war score: casualties change both perspectives by opposite signed points");

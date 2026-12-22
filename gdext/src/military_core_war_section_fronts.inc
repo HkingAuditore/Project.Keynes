@@ -33,12 +33,10 @@ void update_war_score(MilitaryWar &war,
     const int64_t b_value = war.attacker_slot == war.defender_slot ? 0 : b.value;
     const int64_t b_lost = war.attacker_slot == war.defender_slot ? 0 : b.lost;
     const int64_t total = std::max<int64_t>(a_value + b_value, 1);
-    war.score_annihilation_q16 = (int32_t)clamp64(
-        mul_div((int64_t)war.score_annihilation_q16 + mul_div(b_lost - a_lost, 60 * MILITARY_Q16, total),
+    war.score_occupation_q16 = (int32_t)clamp64(
+        mul_div((int64_t)war.score_occupation_q16 + mul_div(b_lost - a_lost, 60 * MILITARY_Q16, total),
                 MILITARY_Q16, 2 * MILITARY_Q16),
         -60 * MILITARY_Q16, 60 * MILITARY_Q16);
-    war.score_attrition_q16 = (int32_t)clamp64(war.score_attrition_q16, -10 * MILITARY_Q16,
-                                               10 * MILITARY_Q16);
 }
 } // namespace
 

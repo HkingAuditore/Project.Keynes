@@ -328,8 +328,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint64_t>(h, w.defender_handle);
         h = mix_scalar<int64_t>(h, w.start_day);
         h = mix_scalar<int32_t>(h, w.score_battle_q16);
-        h = mix_scalar<int32_t>(h, w.score_annihilation_q16);
-        h = mix_scalar<int32_t>(h, w.score_attrition_q16);
+        h = mix_scalar<int32_t>(h, w.score_occupation_q16);
         h = mix_scalar<int64_t>(h, w.attacker_losses);
         h = mix_scalar<int64_t>(h, w.defender_losses);
         h = mix_scalar<int64_t>(h, w.last_rejected_offer_day_a);

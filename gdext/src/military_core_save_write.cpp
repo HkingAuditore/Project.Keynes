@@ -389,8 +389,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.u64(x.defender_handle);
         w.i64(x.start_day);
         w.i32(x.score_battle_q16);
-        w.i32(x.score_annihilation_q16);
-        w.i32(x.score_attrition_q16);
+        w.i32(x.score_occupation_q16);
         w.i64(x.attacker_losses);
         w.i64(x.defender_losses);
         w.i64(x.last_rejected_offer_day_a);

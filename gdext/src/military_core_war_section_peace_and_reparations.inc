@@ -60,7 +60,7 @@ void MilitaryCore::run_reparations(const MilitaryWorldDigest &digest,
 // ================================================================ treaties
 
 // Price previews may quote annexation before the occupation is complete.
-// Signing (including a response) always requires control of every enemy cell.
+// Signing (including a response) always requires control of the land it takes.
 const char *MilitaryCore::peace_command_error(const MilitaryCommand &cmd) const {
     if (cmd.other > INT32_MAX) return "war_not_found";
     const auto *war = find_war_const(int32_t(cmd.other));
@@ -70,6 +70,7 @@ const char *MilitaryCore::peace_command_error(const MilitaryCommand &cmd) const 
     if (cmd.op == MCMD_PEACE_RESPOND && cmd.count != 0 && cmd.count != 1) return "peace_bad_response";
     if (!evaluate_peace(war->id, cmd.country, cmd.ints, cmd.longs).valid) return "peace_bad_terms";
     for (size_t i = 0; i < cmd.ints.size(); i += 3) {
+        if (cmd.ints[i] == MPEACE_CEDE_CELL && controller_of(cmd.ints[i + 1]) != us) return "peace_cell_not_occupied";
         if (cmd.ints[i] != MPEACE_ANNEX) continue;
         const auto enemy = us == war->attacker_slot ? war->defender_slot : war->attacker_slot;
         bool found = false;
@@ -104,7 +105,7 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
     }
     const int32_t receiver = proposer_is_attacker ? war->defender_slot : war->attacker_slot;
     const int64_t gap = war_score(war_id, proposer_slot) - war_score(war_id, receiver);
-    int64_t price_q16 = 0;
+    int64_t price_q16 = 0, ceded_q16 = 0, land = -1;
     const size_t terms = ints.size() / 3;
     const int64_t revenue = annual_revenue_q16(receiver);
     evaluation.reason = "peace_bad_terms";
@@ -136,10 +137,11 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
             case MPEACE_WHITE:
                 break;
             case MPEACE_CEDE_CELL:
-                price_q16 += std::max<int64_t>(2 * MILITARY_Q16, cell_value_q16(a));
+                if (land < 0) land = land_value_q16(receiver);
+                ceded_q16 += cession_price_q16(a, receiver, land);
                 break;
             case MPEACE_ANNEX:
-                price_q16 += annex_price_q16(proposer_slot, *war);
+                ceded_q16 = kWholeCountryQ16;
                 break;
             case MPEACE_LUMP_SUM:
                 price_q16 += revenue > 0 ? mul_div(25 * MILITARY_Q16, amount, revenue) : 0;
@@ -154,13 +156,14 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
                 price_q16 += revenue > 0 ? mul_div(25 * MILITARY_Q16, amount, revenue) : 0;
                 break;
             case MPEACE_RETURN_OCCUPATION:
-                price_q16 -= cell_value_q16(a);
+                // Peace returns every occupation that is not ceded, so naming
+                // one neither costs nor pays for anything else.
                 break;
             default:
                 break;
         }
     }
-    if (price_q16 < 0) price_q16 = 0;
+    price_q16 += std::min(ceded_q16, kWholeCountryQ16);
     // Willingness of the receiver (sec 12.3).
     // `gap` is already Q16 (points * 65536); do not multiply by MILITARY_Q16 again!
     int64_t willing = std::max<int64_t>(0, gap / 2);

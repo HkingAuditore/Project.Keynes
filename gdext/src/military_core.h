@@ -501,7 +501,8 @@ public:
     int64_t cell_value_q16(int32_t cell) const;
     int64_t annual_revenue_q16(int32_t slot) const;
     int64_t country_power(int32_t slot) const;
-    int64_t annex_price_q16(int32_t receiver, const MilitaryWar &war) const;
+    int64_t land_value_q16(int32_t slot) const;
+    int64_t cession_price_q16(int32_t cell, int32_t owner, int64_t land) const;
     // military_core_ai.cpp
     void run_country_ai(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &intents);
     void set_ai_country(int32_t slot, bool ai) ;

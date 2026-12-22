@@ -553,8 +553,7 @@ static func fixture_model() -> Dictionary:
 		"wars": [{"war_id": 7, "attacker_slot": 0, "defender_slot": 3, "start_day": 351,
 			"score_q16": 27 * Q16, "attacker_losses": 2140, "defender_losses": 3980,
 			"fully_occupied": false,
-			"score_parts": {"battle": 14 * Q16, "occupation": 9 * Q16, "annihilation": 6 * Q16,
-				"attrition": -2 * Q16}}],
+			"score_parts": {"battle": 14 * Q16, "occupation": 9 * Q16, "casualties": 4 * Q16}}],
 		"wars_active": 1,
 		"convoys": [
 			{"id": 501, "good": 14, "qty": 4000, "current_cell": 1210, "dest_cell": 1460,

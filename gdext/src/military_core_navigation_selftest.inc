@@ -223,9 +223,9 @@ bool test_exploration(const MilitaryTerrainInput &t, std::string &report) {
             return !copy.restore(wire.data(), wire.size(), error) && error == why && copy.encode() == bytes;
         };
         auto legacy = bytes;
-        legacy[4] = 10;
-        ST_CHECK(refuse_archive(legacy, "pkmi_version_mismatch_expected_11"),
-                 "PKMI v10 rejected before installing any state");
+        legacy[4] = 11;
+        ST_CHECK(refuse_archive(legacy, "pkmi_version_mismatch_expected_12"),
+                 "PKMI v11 rejected before installing any state");
         auto trailing = bytes;
         trailing.push_back(0);
         ST_CHECK(refuse_archive(trailing, "pkmi_invalid_end"), "PKMI refuses trailing core bytes");

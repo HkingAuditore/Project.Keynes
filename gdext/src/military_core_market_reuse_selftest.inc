@@ -251,7 +251,7 @@ bool test_performance_direct_wars(const MilitaryTerrainInput &t, std::string &re
                  core._war_intents.empty(),
              "direct war entry appends queued treaties once and in original order");
     ST_CHECK(core.annual_revenue_q16(1) == 1000 &&
-                 core.annex_price_q16(0, core._wars[0]) == 10 * MILITARY_Q16,
+                 core.land_value_q16(1) == 10 * MILITARY_Q16,
              "direct war entry publishes current revenue and ownership to cold queries");
     const auto first = core.evaluate_peace(7, handle_for(0), {MPEACE_LUMP_SUM, 0, 0}, {100});
     ST_CHECK(first.valid && first.price_q16 == 5 * MILITARY_Q16 / 2,
@@ -264,7 +264,7 @@ bool test_performance_direct_wars(const MilitaryTerrainInput &t, std::string &re
     core.run_wars(digest, out);
     const auto second = core.evaluate_peace(7, handle_for(0), {MPEACE_LUMP_SUM, 0, 0}, {100});
     ST_CHECK(out.size() == 2 && second.valid && second.price_q16 == 5 * MILITARY_Q16 / 4 &&
-                 core.annex_price_q16(0, core._wars[0]) == 30 * MILITARY_Q16 &&
+                 core.land_value_q16(1) == 30 * MILITARY_Q16 &&
                  core.annual_revenue_q16(1) == 2000,
              "second direct war call updates real treaty prices without duplicating queued intents");
     return true;

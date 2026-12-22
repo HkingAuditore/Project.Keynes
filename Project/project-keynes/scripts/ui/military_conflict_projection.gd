@@ -50,8 +50,7 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 	if not raw_parts.is_empty():
 		for spec in [["battle", "会战", &"military.war.battle"],
 				["occupation", "占领", &"military.plan.target"],
-				["annihilation", "歼灭", &"military.army.attack"],
-				["attrition", "损耗", &"military.army.defense"]]:
+				["casualties", "伤亡", &"military.army.attack"]]:
 			var raw_v := float(raw_parts.get(String(spec[0]), 0.0))
 			var value := raw_v / MilitaryViewModel.Q16
 			parts.append({"id": String(spec[0]), "label": String(spec[1]), "icon": spec[2],

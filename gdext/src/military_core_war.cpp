@@ -50,8 +50,8 @@ constexpr int32_t kEventCapBattle = 64;
 constexpr int32_t kLocalDefenceBp = 200;            // 2% of population
 constexpr int32_t kReparationPeriodDays = 30;
 constexpr int64_t kReparationArrearsMultiple = 3;
-constexpr int64_t kWarScoreCapQ16 = 100 * MILITARY_Q16;
 constexpr int64_t kBfsExpansionCap = 512;
+constexpr int64_t kWholeCountryQ16 = 100 * int64_t(MILITARY_Q16);
 
 // Combat modifiers can exceed unity. Match the saturating MSVC wide divide
 // before narrowing the quotient on compilers with native 128-bit integers.
@@ -600,15 +600,7 @@ void MilitaryCore::record_battle(int64_t day, int32_t cell, int32_t war_id, int3
 int64_t MilitaryCore::war_score(int32_t war_id, int32_t slot) const {
     const MilitaryWar *war = find_war_const(war_id);
     if (war == nullptr || slot < 0) return 0;
-    const int32_t sign = slot == war->attacker_slot ? 1 : -1;
-    int64_t score = war->score_battle_q16 + war->score_annihilation_q16 + war->score_attrition_q16;
-    // All components are attacker-relative until the final sign conversion.
-    const int64_t losses = war->attacker_losses + war->defender_losses;
-    if (losses > 0) {
-        score += mul_div(war->defender_losses - war->attacker_losses, 10 * MILITARY_Q16, losses);
-    }
-    score = clamp64(score, -kWarScoreCapQ16, kWarScoreCapQ16);
-    return sign > 0 ? score : -score;
+    return slot == war->attacker_slot ? war->score_q16() : -war->score_q16();
 }
 
 int64_t MilitaryCore::cell_value_q16(int32_t cell) const {
@@ -642,17 +634,20 @@ int64_t MilitaryCore::country_power(int32_t slot) const {
     return power;
 }
 
-int64_t MilitaryCore::annex_price_q16(int32_t receiver, const MilitaryWar &war) const {
+int64_t MilitaryCore::land_value_q16(int32_t slot) const {
     int64_t total = 0;
-    // `receiver` is the annexing country receiving the territory; sum the opponent's cells.
-    const int32_t victim =
-        receiver == war.attacker_slot ? war.defender_slot : war.attacker_slot;
-    const int32_t cells = _terrain.cell_count;
-    for (int32_t cell = 0; cell < cells; ++cell) {
-        if (owner_of_cell(_last_digest, cell) != victim) continue;
-        total += std::max<int64_t>(2 * MILITARY_Q16, cell_value_q16(cell));
-    }
+    for (int32_t cell = 0; cell < _terrain.cell_count; ++cell)
+        if (owner_of_cell(_last_digest, cell) == slot) total += cell_value_q16(cell);
     return total;
+}
+
+// A whole country is worth 100 points, a cell its share of that. The seat of
+// government counts double, but no list of cells costs more than the country.
+int64_t MilitaryCore::cession_price_q16(int32_t cell, int32_t owner, int64_t land) const {
+    const bool capital = size_t(owner) < _last_digest.country_capital_cell.size() &&
+        _last_digest.country_capital_cell[size_t(owner)] == cell;
+    const int64_t share = mul_div(cell_value_q16(cell), (capital ? 200 : 100) * int64_t(MILITARY_Q16), std::max<int64_t>(land, 1));
+    return std::max<int64_t>(2 * MILITARY_Q16, share);
 }
 
 #include "military_core_war_section_fronts.inc"

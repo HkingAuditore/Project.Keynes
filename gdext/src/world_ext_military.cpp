@@ -108,7 +108,7 @@ void sample_narrative_military_country(const MilitaryCore &core, NarrativeCountr
         if (war.attacker_handle != out.handle && war.defender_handle != out.handle) continue;
         out.wars.push_back(war.id);
         if (!war.active) continue;
-        const int32_t score = war.score_battle_q16 + war.score_annihilation_q16 + war.score_attrition_q16;
+        const int64_t score = war.score_q16();
         ++out.war_count;
         out.war_score = std::min<int64_t>(out.war_score, war.attacker_slot == slot ? score : -score);
         out.war_losses += war.attacker_losses + war.defender_losses;

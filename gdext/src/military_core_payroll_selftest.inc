@@ -171,11 +171,9 @@ MilitaryWar reference_war_totals(const MilitaryCore &core, const MilitaryWorldDi
     war.fully_occupied_since_b = full_b ? (war.fully_occupied_since_b >= 0 ? war.fully_occupied_since_b : d.day) : -1;
     const int64_t occupation = mul_div(lost[1] - lost[0], 60 * MILITARY_Q16,
                                        std::max<int64_t>(value[0] + value[1], 1));
-    war.score_annihilation_q16 = (int32_t)clamp64(
-        mul_div(war.score_annihilation_q16 + occupation, MILITARY_Q16, 2 * MILITARY_Q16),
+    war.score_occupation_q16 = (int32_t)clamp64(
+        mul_div(war.score_occupation_q16 + occupation, MILITARY_Q16, 2 * MILITARY_Q16),
         -60 * MILITARY_Q16, 60 * MILITARY_Q16);
-    war.score_attrition_q16 = (int32_t)clamp64(war.score_attrition_q16,
-                                               -10 * MILITARY_Q16, 10 * MILITARY_Q16);
     return war;
 }
 
@@ -201,8 +199,7 @@ bool test_sparse_war_totals(std::string &report) {
         war.id = (int32_t)core._wars.size();
         war.attacker_slot = pair[0];
         war.defender_slot = pair[1];
-        war.score_annihilation_q16 = (war.id - 3) * MILITARY_Q16 + 3;
-        war.score_attrition_q16 = (war.id & 1 ? -11 : 11) * MILITARY_Q16;
+        war.score_occupation_q16 = (war.id - 3) * MILITARY_Q16 + 3;
         war.active = 1;
         core._wars.push_back(war);
     }
@@ -234,8 +231,7 @@ bool test_sparse_war_totals(std::string &report) {
             ST_CHECK(actual.active == want.active &&
                          actual.fully_occupied_since_a == want.fully_occupied_since_a &&
                          actual.fully_occupied_since_b == want.fully_occupied_since_b &&
-                         actual.score_annihilation_q16 == want.score_annihilation_q16 &&
-                         actual.score_attrition_q16 == want.score_attrition_q16,
+                         actual.score_occupation_q16 == want.score_occupation_q16,
                      "sparse wars: exact old arithmetic after ownership/population/control changes");
         }
         if (pass == 0) {

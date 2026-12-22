@@ -482,6 +482,12 @@ bool test_war_peace_save(const MilitaryTerrainInput &t, std::string &report, uin
     std::vector<int32_t> ints = {MPEACE_CEDE_CELL, kEnclave, 0, MPEACE_ANNEX, 0, 0};
     std::vector<int64_t> longs = {0, 0};
     int32_t war_id = sim.core.war_between(0, 2);
+    ST_CHECK(sim.core.evaluate_peace(war_id, handle_for(0), ints, longs).acceptance_band < 2,
+        "a country is not signed away on the day it falls");
+    const int64_t fallen = sim.day;
+    while (sim.day < fallen + 150 && sim.core.evaluate_peace(war_id, handle_for(0), ints, longs).acceptance_band < 2)
+        ST_STEP(sim, sim.day + 1);
+    ST_CHECK(sim.day >= fallen + 30, "holding it for months wears its will down: " + std::to_string(sim.day - fallen));
     const MilitaryPeaceEvaluation ev = sim.core.evaluate_peace(war_id, handle_for(0), ints, longs);
     ST_CHECK(ev.valid && ev.willing_q16 >= ev.price_q16, "fully occupied enemy willing to accept cede+annex");
     {

@@ -418,10 +418,18 @@ struct MilitaryWar {
     uint64_t defender_handle = 0;
     int64_t start_day = 0;
     int32_t score_battle_q16 = 0;      // attacker perspective, points*65536
-    int32_t score_annihilation_q16 = 0;
-    int32_t score_attrition_q16 = 0;
+    int32_t score_occupation_q16 = 0;
     int64_t attacker_losses = 0;
     int64_t defender_losses = 0;
+    // Relative losses, at most 10 points. The three parts are all there is.
+    int32_t score_casualties_q16() const {
+        const int64_t all = attacker_losses + defender_losses;
+        return all > 0 ? int32_t((defender_losses - attacker_losses) * 10 * MILITARY_Q16 / all) : 0;
+    }
+    int64_t score_q16() const {
+        const int64_t cap = 100 * int64_t(MILITARY_Q16);
+        return std::clamp<int64_t>(int64_t(score_battle_q16) + score_occupation_q16 + score_casualties_q16(), -cap, cap);
+    }
     int64_t last_rejected_offer_day_a = -100000;
     int64_t last_rejected_offer_day_b = -100000;
     int64_t fully_occupied_since_a = -1;
