@@ -708,11 +708,11 @@ static func session_model(session) -> Dictionary:
 	snap.front_edge_wars = PackedInt32Array([7, 7, 7])
 	snap.front_edge_ids = PackedInt64Array([31, 31, 32])
 	snap.fronts = [{"war_id": 7, "front_id": 31, "active": true, "edges": 2, "order": 1,
-		"supply_priority": 2, "assigned_corps": 1, "objective_candidates": [1466],
-		"supply_flow": [{"class_id": 0, "daily_need": 900, "fulfilled": 850, "requested": 900, "dispatched": 500,
-			"local_orders": 120, "remaining": 280, "reasons": {"lift": 280}}]},
+		"assigned_corps": 1, "objective_candidates": [1466],
+		"supply_flow": [{"class_id": 0, "daily_need": 900, "fulfilled": 850, "requested": 900,
+			"local_orders": 620, "remaining": 280, "reasons": {"market": 280}}]},
 		{"war_id": 7, "front_id": 32, "active": true, "edges": 1, "order": 0,
-		"supply_priority": 1, "assigned_corps": 0, "uncovered": true}]
+		"assigned_corps": 0, "uncovered": true}]
 	snap.fronts[0].period_days = 14
 	snap.fronts[0].periods = [{"samples": 14, "last": 415, "control": -3, "arrivals": 840, "losses": 1260,
 		"heads": 4200, "organization_q16": 45875, "ration_q16": 41943, "short_days": 7, "ration_days": 12},
@@ -736,11 +736,8 @@ static func session_model(session) -> Dictionary:
 			"field_limit": 22000, "daily_cost_delta": 8900000, "ration_delta": 3360, "training_days": 16,
 			"cash_short": false, "ration_short": true, "posts_short": target > 22000})
 	snap.reserve_policy = 1
-	snap.transport_policy = 2
 	snap.reserve_coverage = [{"class_id": 0, "daily_need": 900, "fulfilled": 850, "weakest_cell": 1460, "least_days": 2}]
-	snap.supply_network = {"warehouses": 3, "hubs": 1, "stations": 2, "used": 6100, "storage": 8000,
-		"committed": 650, "occupied": 200, "capacity": 200, "dispatched": 120, "short_lift": 1,
-		"inventory": [{"good": 7, "local": 0, "warehouse": 6100, "carriers": 0, "transit": 1200,
+	snap.supply_network = {"inventory": [{"good": 7, "local": 0, "warehouse": 6100, "carriers": 0, "transit": 1200,
 			"ordered": 650, "earliest": 417, "blocked": 0, "delayed": 0}],
 		"batches": [{"id": 502, "origin": 1204, "current": 1388, "destination": 1452, "good": 7,
 			"qty": 1200, "status": "in_transit", "departed": 410, "eta": 417}]}

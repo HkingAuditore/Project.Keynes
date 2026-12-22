@@ -154,7 +154,7 @@ func _snapshot() -> Dictionary:
 	goods.resize(18)
 	var target := _cell(7, -5)
 	var fronts := {"id": ids, "war": wars, "edge": edges, "order": PackedInt32Array([1, 0, 0]),
-		"objective": PackedInt32Array([target, target, -1]), "priority": PackedInt32Array([2, 1, 1]),
+		"objective": PackedInt32Array([target, target, -1]),
 		"heads": PackedInt64Array([120, 360, 0]), "assigned": PackedInt32Array([1, 1, 0]),
 		"classes": 6, "need": goods, "gap": goods, "staff_alert": PackedInt32Array([1, 0, 2]),
 		"supply_alert": PackedInt32Array([0, 2, 0])}

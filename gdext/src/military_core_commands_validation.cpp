@@ -114,7 +114,7 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         if (!task.value) task.cells.push_back(task.cell); // validate anchor only; the executor builds the ring
         return validate_command(task, error);
     }
-    if (military_corps_batch(command.op) || (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER) || command.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || command.op == MCMD_FRONT_SET_OBJECTIVE)
+    if (military_corps_batch(command.op) || (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER) || command.op == MCMD_FRONT_SET_OBJECTIVE)
         return validate_corps(command, error);
     if (individual_order_targets_corps(*this, command)) { error = "corps_managed_army"; return false; }
     switch (command.op) {
@@ -217,10 +217,6 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         case MCMD_SET_MOBILIZATION:
             if (!need_country()) return false;
             if (command.count < 0 || command.count > 3) { error = "command_bad_mobilization"; return false; }
-            break;
-        case MCMD_POLICY_SET_TRANSPORT:
-            if (!need_country()) return false;
-            if (size_t(command.count) > 3) { error = "command_bad_transport_policy"; return false; }
             break;
         case MCMD_POLICY_SET_RESERVE:
             if (!need_country()) return false;

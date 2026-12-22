@@ -1,7 +1,7 @@
 extends DossierChart
 class_name MilitarySupplyPipeline
 
-## 战线补给流可视化：将每类军需的「需求 / 仓发 / 就地 / 实供 / 缺口瓶颈」
+## 战线补给流可视化：将每类军需的「需求 / 采购 / 实供 / 缺口瓶颈」
 ## 绘制为紧凑条带与流水线卡片，统一换算为真实物资单位（消除千分之一件漏出）。
 
 const SUPPLY_CLASSES := [
@@ -14,16 +14,9 @@ const SUPPLY_CLASSES := [
 ]
 
 const SHORTAGES := {
-	"disconnected": "陆路不通",
-	"carriers": "缺载运工具",
-	"lift": "运力不足",
-	"transit": "仓库在途",
-	"ordered": "补仓采买中",
-	"competition": "他线优先",
-	"storage": "仓容不足",
+	"disconnected": "补给线中断",
 	"funds": "军费不足",
-	"market": "货源不足",
-	"overload": "超出单日运力",
+	"market": "市场缺货",
 }
 
 var detailed := false
@@ -41,10 +34,8 @@ var text: String:
 			if detailed:
 				if int(row.get("requested", 0)) > 0:
 					parts.append("申请 %s" % MilitaryPaperStyle.format_goods(int(row.get("requested", 0))))
-				if int(row.get("dispatched", 0)) > 0:
-					parts.append("仓发 %s" % MilitaryPaperStyle.format_goods(int(row.get("dispatched", 0))))
 				if int(row.get("local_orders", 0)) > 0:
-					parts.append("就地 %s" % MilitaryPaperStyle.format_goods(int(row.get("local_orders", 0))))
+					parts.append("已采购 %s" % MilitaryPaperStyle.format_goods(int(row.get("local_orders", 0))))
 			if need > 0:
 				parts.append("实供 %s/%s（%d%%）" % [
 					MilitaryPaperStyle.format_goods(met),
@@ -70,19 +61,17 @@ func set_flows(flows: Array, p_detailed := false) -> void:
 		var flow: Dictionary = flow_val
 		var need := int(flow.get("daily_need", 0))
 		var req := int(flow.get("requested", 0))
-		var disp := int(flow.get("dispatched", 0))
 		var loc := int(flow.get("local_orders", 0))
 		var rem := int(flow.get("remaining", 0))
-		if need <= 0 and req <= 0 and disp <= 0 and loc <= 0 and rem <= 0:
+		if need <= 0 and req <= 0 and loc <= 0 and rem <= 0:
 			continue
 		next.append(flow)
 		var cls := _class_meta(int(flow.get("class_id", 0)))
 		var met := int(flow.get("fulfilled", 0))
 		var line := "%s：日需 %s · 实供 %s" % [cls.label,
 			MilitaryPaperStyle.format_goods(need), MilitaryPaperStyle.format_goods(met)]
-		if disp > 0 or loc > 0:
-			line += "（仓发 %s，就地 %s）" % [
-				MilitaryPaperStyle.format_goods(disp), MilitaryPaperStyle.format_goods(loc)]
+		if loc > 0:
+			line += "（已采购 %s）" % MilitaryPaperStyle.format_goods(loc)
 		var tags := _reason_tags(flow)
 		if not tags.is_empty():
 			line += " · 瓶颈：" + "、".join(tags)
@@ -167,7 +156,6 @@ func _draw_detailed_row(y: float, row: Dictionary) -> float:
 	var need := int(row.get("daily_need", 0))
 	var met := int(row.get("fulfilled", 0))
 	var req := int(row.get("requested", 0))
-	var disp := int(row.get("dispatched", 0))
 	var loc := int(row.get("local_orders", 0))
 	var rem := int(row.get("remaining", 0))
 	var tags := _reason_tags(row)
@@ -190,16 +178,14 @@ func _draw_detailed_row(y: float, row: Dictionary) -> float:
 	if ratio > 0.001:
 		_rounded_bar(Rect2(track.position, Vector2(bar_w * ratio, 6.0)), ink, 3.0)
 
-	# Stage flow line: 需求 -> 仓发 / 就地 -> 实供
+	# Stage flow line: 需求 -> 采购 -> 实供
 	var stages: Array[Dictionary] = []
 	if need > 0:
 		stages.append({"label": "日需 " + MilitaryPaperStyle.format_goods(need), "color": UITokens.DOSSIER_INK_SOFT})
 	elif req > 0:
 		stages.append({"label": "申请 " + MilitaryPaperStyle.format_goods(req), "color": UITokens.DOSSIER_INK_SOFT})
-	if disp > 0:
-		stages.append({"label": "仓发 " + MilitaryPaperStyle.format_goods(disp), "color": UITokens.DOSSIER_BRASS})
 	if loc > 0:
-		stages.append({"label": "就地 " + MilitaryPaperStyle.format_goods(loc), "color": UITokens.DOSSIER_SLATE})
+		stages.append({"label": "已采购 " + MilitaryPaperStyle.format_goods(loc), "color": UITokens.DOSSIER_SLATE})
 	if need > 0:
 		stages.append({"label": "实供 " + MilitaryPaperStyle.format_goods(met), "color": ink})
 	var sx := 10.0

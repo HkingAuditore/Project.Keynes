@@ -143,7 +143,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
             if (it->closing) return "corps_closing";
             if (cmd.op == MCMD_CORPS_RECALL) return it->front ? nullptr : "corps_not_deployed";
         } else if (cmd.op != MCMD_FRONT_SET_OBJECTIVE && (cmd.count < 0 || cmd.count > 3)) {
-            return cmd.op == MCMD_FRONT_SET_ORDER ? "front_bad_order" : "front_bad_priority";
+            return "front_bad_order";
         }
         auto f = std::lower_bound(core._fronts.begin(), core._fronts.end(), cmd.other,
             [](const auto &front, uint64_t id) { return front.id < id; });
@@ -222,7 +222,6 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         const auto op = cmd.op == MCMD_CORPS_APPLY_TEMPLATE ? "military.corps.apply_template" :
             cmd.op == MCMD_CORPS_DEPLOY_BATCH ? "military.corps.deploy_batch" :
             cmd.op == MCMD_FRONT_SET_OBJECTIVE ? "military.front.set_objective" :
-            cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "military.front.set_supply_priority" :
             ops[cmd.op - MCMD_CORPS_CREATE];
         if (cmd.value > 0) _player_command_rejections.push_back({op, cmd.value, reason});
         return;
@@ -236,12 +235,11 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         }
         return;
     }
-    if (cmd.op == MCMD_FRONT_SET_ORDER || cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
+    if (cmd.op == MCMD_FRONT_SET_ORDER || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
         auto &f = *std::lower_bound(_fronts.begin(), _fronts.end(), cmd.other,
             [](const auto &front, uint64_t id) { return front.id < id; });
         const int side = find_war_const(f.war)->attacker_handle == cmd.country ? 0 : 1;
         if (cmd.op == MCMD_FRONT_SET_ORDER) f.orders[side] = uint8_t(cmd.count);
-        else if (cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY) f.supply_priority[side] = uint8_t(cmd.count);
         else {
             f.objective[side] = int32_t(cmd.count);
             f.objective_notice[side] = MilitaryFront::NONE;

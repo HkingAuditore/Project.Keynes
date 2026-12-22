@@ -13,7 +13,7 @@ const ITEMS := [
 	{"id": &"occupation", "icon": &"military.army.defense", "title": "占领区域", "default": true},
 	{"id": &"area", "icon": &"military.plan.target", "title": "控制区域", "default": true},
 	{"id": &"convoy", "icon": &"military.ledger.convoy", "title": "军需补给（默认仅显示所选军团）", "default": false},
-	{"id": &"logistics", "icon": &"military.ledger.secure_convoy", "title": "后勤地图 · 虚线为设施归属，实线为在途供需关系（非路径）", "default": false},
+	{"id": &"logistics", "icon": &"military.ledger.secure_convoy", "title": "后勤地图 · 各战线与军团的实际供给", "default": false},
 	{"id": &"route", "icon": &"map.expedition", "title": "行军路线", "default": true},
 ]
 

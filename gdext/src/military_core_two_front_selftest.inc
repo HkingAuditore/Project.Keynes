@@ -214,11 +214,11 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
         ids[side] = line.id;
         MilitaryCommand deploy; deploy.other = line.id;
         for (int i = side ? 2 : 0; i < (side ? 3 : 2); ++i) deploy.longs.push_back(core._corps[i].id);
-        MilitaryCommand strategy, priority;
-        strategy.other = priority.other = line.id;
-        strategy.count = side ? 0 : 2; priority.count = side ? 1 : 3;
-        ST_CHECK(sim.submit(MCMD_CORPS_DEPLOY_BATCH, 0, deploy) && sim.submit(MCMD_FRONT_SET_ORDER, 0, strategy) &&
-            sim.submit(MCMD_FRONT_SET_SUPPLY_PRIORITY, 0, priority), "deploy once with independent strategy and priority");
+        MilitaryCommand strategy;
+        strategy.other = line.id;
+        strategy.count = side ? 0 : 2;
+        ST_CHECK(sim.submit(MCMD_CORPS_DEPLOY_BATCH, 0, deploy) && sim.submit(MCMD_FRONT_SET_ORDER, 0, strategy),
+            "deploy once with independent strategy");
     }
     ST_STEP(sim, 62);
     ST_CHECK(ids[0] && ids[1] && ids[0] != ids[1] && core._corps[0].front == ids[0] &&
@@ -272,8 +272,8 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
         for (const auto &line : core._fronts) {
             const int side = line.war == core.war_between(0, 1) ? 0 : 1;
             if (line.id != ids[side]) continue;
-            if (line.orders[0] != (side ? 0 : 2) || line.supply_priority[0] != (side ? 1 : 3))
-                ST_CHECK(false, "strategy or priority leaked across conflicts");
+            if (line.orders[0] != (side ? 0 : 2))
+                ST_CHECK(false, "strategy leaked across conflicts");
             present[side] = !line.journal.empty() && line.journal.back().side[0].heads > 0;
             const auto &flow = line.supply[0][MILITARY_SUPPLY_RATION];
             if (present[side]) {

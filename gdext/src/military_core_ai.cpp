@@ -243,7 +243,7 @@ bool ration_pressure(const MilitaryFront &line, int side, int64_t day) {
 }
 
 struct WarEconomy {
-    int tier = 0, reserve = 1, transport = 2;
+    int tier = 0, reserve = 1;
     bool austerity = false, shortage = false;
 };
 
@@ -264,13 +264,9 @@ WarEconomy decide_logistics(MilitaryCore &core, const MilitaryWorldDigest &d, in
     }
     if (plan.austerity) {
         plan.reserve = 0;
-        plan.transport = 1;
-    } else if (fighting && active) {
-        plan.transport = plan.shortage || active > 1 ? 3 : 2;
-        if (!plan.shortage) {
-            plan.tier = active > 1 && cash >= revenue / 4 ? 2 : 1;
-            plan.reserve = 2;
-        }
+    } else if (fighting && active && !plan.shortage) {
+        plan.tier = active > 1 && cash >= revenue / 4 ? 2 : 1;
+        plan.reserve = 2;
     }
     auto set = [&](uint16_t op, int current, int next) {
         if (current == next) return;
@@ -280,7 +276,6 @@ WarEconomy decide_logistics(MilitaryCore &core, const MilitaryWorldDigest &d, in
     };
     set(MCMD_SET_MOBILIZATION, policy.mobilization, plan.tier);
     set(MCMD_POLICY_SET_RESERVE, policy.reserve_policy, plan.reserve);
-    set(MCMD_POLICY_SET_TRANSPORT, policy.transport_policy, plan.transport);
     return plan;
 }
 
@@ -522,12 +517,6 @@ bool decide_war_corps(MilitaryCore &core, const MilitaryWorldDigest &digest, int
         const auto side = war.attacker_handle == handle ? 0 : 1;
         const bool short_food = ration_pressure(line, side, core.last_day());
         const int order = austerity || short_food ? 0 : (side == 0 ? 2 : 1);
-        const int priority = short_food ? 3 : (index == 0 ? 2 : 1);
-        if (line.supply_priority[side] != priority) {
-            MilitaryCommand cmd;
-            cmd.op = MCMD_FRONT_SET_SUPPLY_PRIORITY; cmd.other = line.id; cmd.count = priority;
-            ai_submit(core, handle, std::move(cmd));
-        }
         if (line.orders[side] != order) {
             MilitaryCommand cmd;
             cmd.op = MCMD_FRONT_SET_ORDER; cmd.other = line.id; cmd.count = order;

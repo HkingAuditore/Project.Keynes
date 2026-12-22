@@ -3,6 +3,7 @@ extends SceneTree
 var _map = self
 var token_layer = self
 var _lod_mode := 1
+var _layer_visibility := {"route": true, "area": true}
 var _wrap := 0.0
 var _feed: Dictionary
 var _errors := 0
@@ -26,6 +27,7 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	var layer := preload("res://scripts/rendering/military_strategy_layer.gd").new()
 	root.add_child(layer)
+	layer.detailed = true
 	_check(not layer.z_as_relative and layer.z_index < 12 and not layer._paper_layer.z_as_relative
 		and layer._paper_layer.z_index > 12, "paper above FogBlit, world geometry below it")
 	var g := {"name": PackedStringArray(), "offsets": PackedInt32Array([0])}
@@ -37,17 +39,13 @@ func _run() -> void:
 	goods.resize(6)
 	var f := {"id": PackedInt64Array([31]), "heads": PackedInt64Array([0]), "need": goods,
 		"gap": goods, "classes": 6, "objective": PackedInt32Array([-1]), "staff_alert": PackedInt32Array([2])}
-	for key in ["war", "edge", "order", "priority", "assigned", "supply_alert"]:
+	for key in ["war", "edge", "order", "assigned", "supply_alert"]:
 		f[key] = PackedInt32Array([0])
 	_feed = {"ok": true, "player_slot": 0, "revision": 1, "strategy_cells": {}, "corps_map": g,
-		"front_map": f, "front_ids": f.id, "front_edge_key": f.edge, "front_wars": PackedInt32Array([0]), "logistics_map": {}}
+		"front_map": f, "front_ids": f.id, "front_edge_key": f.edge, "front_wars": PackedInt32Array([0])}
 	f.focus_class = PackedInt32Array([-1])
 	f.daily = goods
 	f.fulfilled = goods
-	for key in ["cell", "from_cell", "to_cell", "depot", "warnings"]:
-		_feed.logistics_map[key] = PackedInt32Array()
-	for key in ["storage", "handling", "receiving", "capacity", "allocated"]:
-		_feed.logistics_map[key] = PackedInt64Array()
 	layer.sync(self, true, true, false)
 	_check(layer.labels.size() == 1 and layer.labels[0].uncovered and layer.text_measures == 2, "empty front needs a gap")
 	layer.hide()
@@ -55,7 +53,7 @@ func _run() -> void:
 		"paper and its hit box must hide together")
 	layer.show()
 	for i in range(1, 9):
-		f.priority[0] = i
+		f.objective[0] = -1 - i
 		_feed.revision += 1
 		layer.sync(self, true, true, false)
 	_check(layer.layouts == 9 and layer.text_measures == 2, "changed columns must rebind without remeasuring unchanged strings")

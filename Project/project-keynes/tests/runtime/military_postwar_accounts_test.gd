@@ -144,9 +144,9 @@ func _audit_shortage(day: int, frame: Dictionary, workspace) -> void:
 			18: _expect("zero procurement is not a transport shortage", not food.fulfilled and food.remaining > 0
 				and food.reasons == {"funds": food.remaining} and "军费不足" in detail and not "运力不足" in detail)
 			19: _expect("restored appropriation creates orders only", not food.fulfilled and food.local_orders > 0
-				and not food.remaining and "就地 %s" % MilitaryPaperStyle.format_goods(food.local_orders) in detail and not "军费不足" in detail)
+				and not food.remaining and "已采购 %s" % MilitaryPaperStyle.format_goods(food.local_orders) in detail and not "军费不足" in detail)
 			20: _expect("settled purchase supplies the line", food.fulfilled == food.daily_need and food.daily_need > 0
-				and not food.local_orders and not "就地 " in detail)
+				and not food.local_orders and not "已采购 " in detail)
 
 
 func _audit_peace(day: int, frame: Dictionary, wars: Array) -> void:

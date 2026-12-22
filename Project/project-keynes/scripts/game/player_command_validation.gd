@@ -132,7 +132,6 @@ const COMMAND_MILITARY_WAGE := &"military.policy.set_wage"
 
 const COMMAND_MILITARY_RESERVE := &"military.policy.set_reserve"
 const COMMAND_MILITARY_MOBILIZATION := &"military.set_mobilization"
-const COMMAND_MILITARY_TRANSPORT := &"military.policy.set_transport"
 const COMMAND_MILITARY_PROCUREMENT := &"military.policy.set_procurement"
 
 const COMMAND_MILITARY_BUDGET := &"military.policy.set_budget"
@@ -152,7 +151,6 @@ const COMMAND_MILITARY_CORPS_REMOVE := &"military.corps.remove"
 const COMMAND_MILITARY_CORPS_ASSIGN_FRONT := &"military.corps.assign_front"
 const COMMAND_MILITARY_CORPS_RECALL := &"military.corps.recall"
 const COMMAND_MILITARY_FRONT_SET_ORDER := &"military.front.set_order"
-const COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY := &"military.front.set_supply_priority"
 const COMMAND_MILITARY_FRONT_SET_OBJECTIVE := &"military.front.set_objective"
 
 const COMMAND_MILITARY_ARMY_STATION := &"military.army.station"
@@ -496,7 +494,7 @@ static func _validate_command_args(
 				return _result(false, "invalid_args", "军饷模式无效。")
 			if int(args.get("value", 0)) < 0:
 				return _result(false, "invalid_args", "军饷不能为负。")
-		COMMAND_MILITARY_RESERVE, COMMAND_MILITARY_TRANSPORT, COMMAND_MILITARY_MOBILIZATION:
+		COMMAND_MILITARY_RESERVE, COMMAND_MILITARY_MOBILIZATION:
 			if not args.get("tier") is int or args.tier < 0 or args.tier > 3:
 				return _result(false, "invalid_args", "请选择有效的军需政策档位。")
 		COMMAND_MILITARY_PROCUREMENT:
@@ -543,15 +541,12 @@ static func _validate_command_args(
 					return _result(false, "invalid_args", "请确认模板和编制定额。")
 			elif not args.get("front_id") is int or args.front_id <= 0 or args.has("template_id") or args.has("int_pairs"):
 				return _result(false, "invalid_args", "请选择一条战线。")
-		COMMAND_MILITARY_CORPS_ASSIGN_FRONT, COMMAND_MILITARY_CORPS_RECALL, COMMAND_MILITARY_FRONT_SET_ORDER, COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY, COMMAND_MILITARY_FRONT_SET_OBJECTIVE:
+		COMMAND_MILITARY_CORPS_ASSIGN_FRONT, COMMAND_MILITARY_CORPS_RECALL, COMMAND_MILITARY_FRONT_SET_ORDER, COMMAND_MILITARY_FRONT_SET_OBJECTIVE:
 			if id != COMMAND_MILITARY_CORPS_RECALL and (not args.get("front_id") is int or args.front_id <= 0):
 				return _result(false, "invalid_args", "请选择战线。")
 			if id == COMMAND_MILITARY_FRONT_SET_OBJECTIVE:
 				if not args.get("objective") is int or args.objective < -1:
 					return _result(false, "invalid_args", "请选择战线目标。")
-			elif id == COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY:
-				if not args.get("priority") is int or args.priority < 0 or args.priority > 3:
-					return _result(false, "invalid_args", "请选择有效的战线后勤优先级。")
 			elif id == COMMAND_MILITARY_FRONT_SET_ORDER:
 				if not args.get("order") is int or args.order < 0 or args.order > 3:
 					return _result(false, "invalid_args", "请选择有效的战线指令。")

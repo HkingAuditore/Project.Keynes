@@ -68,7 +68,6 @@ const SUPPORTED_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_WAGE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_RESERVE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_MOBILIZATION: true,
-	PlayerCommandValidation.COMMAND_MILITARY_TRANSPORT: true,
 	PlayerCommandValidation.COMMAND_MILITARY_PROCUREMENT: true,
 	# 军事预算信封（`policy.set_budget`）。缺了这一项，财政页的「军事预算 / 军饷 /
 	# 建筑维护 / 装备与给养」滑条提交时会被判成 unsupported_command，板块等于装饰。
@@ -88,7 +87,6 @@ const SUPPORTED_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_ASSIGN_FRONT: true,
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_RECALL: true,
 	PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_ORDER: true,
-	PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY: true,
 	PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_OBJECTIVE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_ARMY_STATION: true,
 	PlayerCommandValidation.COMMAND_MILITARY_ARMY_EXPLORE: true,
@@ -119,7 +117,6 @@ const MILITARY_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_WAGE: "policy.set_wage",
 	PlayerCommandValidation.COMMAND_MILITARY_RESERVE: "policy.set_reserve",
 	PlayerCommandValidation.COMMAND_MILITARY_MOBILIZATION: "set_mobilization",
-	PlayerCommandValidation.COMMAND_MILITARY_TRANSPORT: "policy.set_transport",
 	PlayerCommandValidation.COMMAND_MILITARY_PROCUREMENT: "policy.set_procurement",
 	PlayerCommandValidation.COMMAND_MILITARY_BUDGET: "policy.set_budget",
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_MOVE: "corps.move",
@@ -137,7 +134,6 @@ const MILITARY_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_ASSIGN_FRONT: "corps.assign_front",
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_RECALL: "corps.recall",
 	PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_ORDER: "front.set_order",
-	PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY: "front.set_supply_priority",
 	PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_OBJECTIVE: "front.set_objective",
 	PlayerCommandValidation.COMMAND_MILITARY_ARMY_STATION: "army.station",
 	PlayerCommandValidation.COMMAND_MILITARY_ARMY_EXPLORE: "army.explore",

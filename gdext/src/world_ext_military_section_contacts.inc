@@ -58,7 +58,6 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             row["attacker_slot"] = a;
             row["defender_slot"] = b;
             row["order"] = int32_t(f.orders[country == a ? 0 : 1]);
-            row["supply_priority"] = int32_t(f.supply_priority[country == a ? 0 : 1]);
             const int side = country == a ? 0 : 1;
             row["objective"] = f.objective[side];
             row["objective_notice"] = int32_t(f.objective_notice[side]);
@@ -79,11 +78,9 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
                 item["requested"] = flow.requested;
                 item["daily_need"] = flow.daily_need;
                 item["fulfilled"] = flow.fulfilled;
-                item["dispatched"] = flow.dispatched;
                 item["local_orders"] = flow.local_orders;
                 item["remaining"] = flow.remaining;
-                static constexpr const char *codes[] = {"disconnected", "carriers", "lift", "transit", "ordered",
-                    "competition", "storage", "funds", "market", "overload"};
+                static constexpr const char *codes[] = {"disconnected", "funds", "market"};
                 static_assert(sizeof(codes) / sizeof(*codes) == pk::MilitaryFront::SupplyFlow::REASONS);
                 Dictionary reasons;
                 for (size_t i = 0; i < flow.blocked.size(); ++i)

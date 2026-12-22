@@ -151,7 +151,6 @@ const MilitaryOpName kMilitaryOps[] = {
     {"policy.set_budget", MCMD_POLICY_SET_BUDGET},
     {"policy.set_reserve", MCMD_POLICY_SET_RESERVE},
     {"set_mobilization", MCMD_SET_MOBILIZATION},
-    {"policy.set_transport", MCMD_POLICY_SET_TRANSPORT},
     {"corps.move", MCMD_CORPS_MOVE},
     {"corps.hold", MCMD_CORPS_HOLD},
     {"corps.stop", MCMD_CORPS_STOP},
@@ -168,7 +167,6 @@ const MilitaryOpName kMilitaryOps[] = {
     {"corps.recall", MCMD_CORPS_RECALL},
     {"front.set_objective", MCMD_FRONT_SET_OBJECTIVE},
     {"front.set_order", MCMD_FRONT_SET_ORDER},
-    {"front.set_supply_priority", MCMD_FRONT_SET_SUPPLY_PRIORITY},
     {"scout.create", MCMD_SCOUT_CREATE},
     {"army.create", MCMD_ARMY_CREATE},
     {"army.station", MCMD_ARMY_STATION},
@@ -613,9 +611,6 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         error = "command_bad_count";
         return false;
     }
-    if (op == MCMD_POLICY_SET_TRANSPORT && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
-        error = "command_bad_transport_policy"; return false;
-    }
     if (op == MCMD_POLICY_SET_RESERVE && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
         error = "command_bad_reserve_policy"; return false;
     }
@@ -647,9 +642,8 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         if (edit) command.ints = dict_i32_array(row, "int_pairs");
         return true;
     }
-    if ((op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) || op == MCMD_FRONT_SET_SUPPLY_PRIORITY || op == MCMD_FRONT_SET_OBJECTIVE) {
+    if ((op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) || op == MCMD_FRONT_SET_OBJECTIVE) {
         const char *field = op == MCMD_FRONT_SET_OBJECTIVE ? "objective" :
-            op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "priority" :
             op == MCMD_FRONT_SET_ORDER ? "order" : "corps_id";
         if (!row.has(field) || row[field].get_type() != Variant::INT ||
             (op != MCMD_CORPS_RECALL && (!row.has("front_id") || row["front_id"].get_type() != Variant::INT))) {

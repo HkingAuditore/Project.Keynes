@@ -91,7 +91,6 @@ void write_policies(Writer &w, const MilitaryCore &core) {
         w.u8(p.wage_mode);
         w.i64(p.wage_absolute);
         w.u8(p.reserve_policy);
-        w.u8(p.transport_policy);
         w.i32(p.procurement_share_bp);
         w.i32(p.pay_ratio_30_q16);
         w.i64(p.spend_payroll_30);
@@ -646,7 +645,6 @@ std::vector<uint8_t> MilitaryCore::encode() const {
     for (const auto &f : _fronts) {
         w.u64(f.id); w.i32(f.war); w.i64(f.last_contact);
         w.u8(f.orders[0]); w.u8(f.orders[1]);
-        for (auto priority : f.supply_priority) w.u8(priority);
         for (auto cell : f.objective) w.i32(cell);
         for (auto notice : f.objective_notice) w.u8(notice);
         for (auto id : f.merged_from) w.u64(id);

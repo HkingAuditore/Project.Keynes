@@ -43,10 +43,10 @@ func _run() -> void:
 	_expect(workspace.open_corps(101), "select the second corps")
 	_expect(command.begin_deployment(vm, 101, page, workspace.open_front_command), "existing posting goes straight to its command")
 	_expect(command._id(command._front) == 31 and command._id(command._corps) == 101 and command._recall.visible, "keep posting and identity")
-	_expect("运力不足 0.28" in command._daily.text and "净申请" not in command._summary.text
+	_expect("市场缺货 0.28" in command._daily.text and "净申请" not in command._summary.text
 		and "仓库实发" not in command._summary.text and "就地订单" not in command._summary.text, "one shortage in supply pipeline, no duplicate ledger")
 	var ledger: String = Command.supply_text(snap.fronts[0])
-	_expect("申请 0.9" in ledger and "仓发 0.5" in ledger and "就地 0.12" in ledger, "full breakdown uses scaled units")
+	_expect("申请 0.9" in ledger and "已采购 0.62" in ledger, "full breakdown uses scaled units")
 	var filled: Dictionary = snap.fronts[0].duplicate(true)
 	filled.supply_flow[0].remaining = 0
 	filled.supply_flow[0].reasons = {}

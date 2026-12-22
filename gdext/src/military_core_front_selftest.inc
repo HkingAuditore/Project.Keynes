@@ -122,14 +122,11 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
         core.apply_command(order, 2);
         ST_CHECK(core._fronts.front().orders[0] == i && !core._fronts.front().orders[1], "strategy affects owner only");
     }
-    auto priority = order; priority.op = MCMD_FRONT_SET_SUPPLY_PRIORITY;
-    priority.count = 4;
-    ST_CHECK(!core.validate_command(priority, sim.error) && sim.error == "front_bad_priority", "invalid priority refused");
-    priority.count = 3;
-    ST_CHECK(core.validate_command(priority, sim.error), "front priority accepted");
-    core.apply_command(priority, 2);
-    ST_CHECK(core._fronts.front().supply_priority[0] == 3 && core._fronts.front().supply_priority[1] == 1,
-        "supply priority is independent per side");
+    // Retired national haulage tier (15) and front supply priority (56).
+    for (uint16_t retired : {uint16_t(15), uint16_t(56)}) {
+        auto old = order; old.op = retired; old.count = 1;
+        ST_CHECK(!core.validate_command(old, sim.error), "retired logistics order refused");
+    }
     const auto home = t.neighbors[a * 6 + 3];
     owners[home] = 0;
     sim.dg.country_capital_cell[0] = home;
@@ -395,8 +392,7 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     branch.run_wars(sim.dg, replay_out);
     ST_CHECK(branch.encode() == core.encode(), "cold split reproduces orders, membership and ids");
     ST_CHECK(core._fronts.size() == 2 && core._fronts[0].id == id && core._fronts[1].orders[0] == 2 &&
-             core._fronts[1].orders[1] == 1 && core._fronts[1].supply_priority[0] == 3 &&
-             core._fronts[0].supply_priority[0] == 3 && core._corps.size() == 1 && core._corps[0].front == id,
+             core._fronts[1].orders[1] == 1 && core._corps.size() == 1 && core._corps[0].front == id,
              "non-adjacent sides split; both commands inherited without cloning corps");
     core._corps[0].front = core._fronts[1].id;
     auto conflict = order;

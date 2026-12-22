@@ -233,7 +233,6 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
             for (int side : {0, 1}) {
                 inherit_focus(front, _fronts[i], side, false);
                 front.orders[side] = _fronts[i].orders[side];
-                front.supply_priority[side] = _fronts[i].supply_priority[side];
             }
             inherited[j] = true;
         }
@@ -260,7 +259,6 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         for (int side : {0, 1}) {
             inherit_focus(f, _fronts[i], side, true);
             f.orders[side] = _fronts[i].orders[side];
-            f.supply_priority[side] = _fronts[i].supply_priority[side];
             f.merged_from[side] = _fronts[i].merged_from[side];
         }
     }
@@ -269,8 +267,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         if (claimed[i] || overlap[i].size() != 1) continue;
         for (int side : {0, 1})
             if (f.objective[side] != _fronts[i].objective[side] ||
-                f.orders[side] != _fronts[i].orders[side] ||
-                f.supply_priority[side] != _fronts[i].supply_priority[side]) f.merged_from[side] = _fronts[i].id;
+                f.orders[side] != _fronts[i].orders[side]) f.merged_from[side] = _fronts[i].id;
     }
     std::map<uint64_t, std::vector<MilitaryCorps *>> assigned;
     for (auto &row : _corps) if (row.front) assigned[row.front].push_back(&row);

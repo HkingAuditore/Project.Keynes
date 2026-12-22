@@ -40,7 +40,6 @@ var player_slot: int = -1
 var strategy_cells := {}
 var corps_map := {}
 var front_map := {}
-var logistics_map := {}
 var ok: bool = false
 
 ## Frozen army rows, SoA, one index per live army (0..army_count-1).
@@ -135,7 +134,6 @@ func poll(ext, after_revision: int, player_slot_value: int) -> void:
 		strategy_cells = {}
 		corps_map = {}
 		front_map = {}
-		logistics_map = {}
 	player_slot = player_slot_value
 	if ext == null:
 		ok = false
@@ -178,7 +176,6 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 		_unpack_convoys(snap)
 		var own := player_slot >= 0 and int(snap.get("observer_slot", -1)) == player_slot
 		corps_map = snap.get("corps_map", {}) if own else {}
-		logistics_map = snap.get("logistics_map", {}) if own else {}
 		front_map = snap.get("front_map", {}) if own else {}
 	# Waterfalls: the two expensive consumers only re-upload on their own
 	# revision, which is exactly what the design asks for.

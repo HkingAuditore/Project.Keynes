@@ -233,7 +233,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         apply_scout_order(cmd, day);
         return;
     }
-    if (military_corps_batch(cmd.op) || (cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_FRONT_SET_ORDER) || cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
+    if (military_corps_batch(cmd.op) || (cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_FRONT_SET_ORDER) || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
         apply_corps(cmd);
         return;
     }
@@ -355,9 +355,6 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
                 policy.demobilizing = cmd.count < policy.mobilization;
                 policy.mobilization = uint8_t(cmd.count);
             }
-            return;
-        case MCMD_POLICY_SET_TRANSPORT:
-            if (size_t(cmd.count) <= 3) policy.transport_policy = uint8_t(cmd.count);
             return;
         case MCMD_POLICY_SET_RESERVE:
             if (size_t(cmd.count) < _catalog.reserve_days.size()) policy.reserve_policy = uint8_t(cmd.count);

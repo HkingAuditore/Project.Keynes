@@ -75,17 +75,13 @@ bool read_fronts(Reader &r, MilitaryCore &tmp) {
     tmp._next_front_id = r.u64();
     const auto count = r.u32();
     if (!tmp._next_front_id || tmp._next_front_id > INT64_MAX || count > kMaxRows ||
-        count > r.section_remaining() / 58) return false;
+        count > r.section_remaining() / 56) return false;
     std::vector<uint8_t> used(count ? tmp.terrain().neighbors.size() : 0, 0);
     uint64_t previous = 0;
     for (uint32_t i = 0; i < count; ++i) {
         MilitaryFront f;
         f.id = r.u64(); f.war = r.i32(); f.last_contact = r.i64();
         f.orders[0] = r.u8(); f.orders[1] = r.u8();
-        for (auto &priority : f.supply_priority) {
-            priority = r.u8();
-            if (priority > 3) return false;
-        }
         for (auto &cell : f.objective) cell = r.i32();
         for (auto &notice : f.objective_notice) notice = r.u8();
         for (auto &id : f.merged_from) {

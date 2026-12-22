@@ -35,9 +35,7 @@ var _fronts := {}
 var _line_order := PackedInt32Array()
 var _anchors: Array[Vector2] = []
 var _ribbon: Array[Vector2] = []
-var _links: Array[Vector2] = []
-var _shipments: Array[Vector2] = []
-var _network := {}
+var _flow_ready := false
 var _view := Rect2()
 var _transform := Transform2D.IDENTITY
 var _reference := 0.0
@@ -84,9 +82,7 @@ func reset() -> void:
 	markers.hover(self, Vector2.INF, 0.0)
 	_invalidate_text()
 	_source = {}
-	_network = {}
-	_links.clear()
-	_shipments.clear()
+	_flow_ready = false
 	covered = {}
 	single_heads = {}
 	_placed.clear()
@@ -114,7 +110,7 @@ func _unpack(feed) -> void:
 	_tokens = {}
 	_groups = {}
 	_fronts = {}
-	_network = {}
+	_flow_ready = false
 	var g: Dictionary = feed.corps_map
 	var f: Dictionary = feed.front_map
 	if not g.get("id") is PackedInt64Array or not f.get("id") is PackedInt64Array:
@@ -122,7 +118,7 @@ func _unpack(feed) -> void:
 	var n: int = g.id.size()
 	var m: int = f.id.size()
 	if not _columns(g, ["cell", "activity", "organization_q16", "supply_q16"], n) \
-			or not _columns(f, ["war", "edge", "order", "objective", "priority", "assigned", "staff_alert", "supply_alert"], m) \
+			or not _columns(f, ["war", "edge", "order", "objective", "assigned", "staff_alert", "supply_alert"], m) \
 			or not _columns(g, ["offsets"], n + 1) or not g.get("members") is PackedInt64Array \
 			or not g.get("name") is PackedStringArray or g.name.size() != n \
 			or g.offsets[0] != 0 or g.offsets[n] != g.members.size() or f.get("classes") != GOODS.size():
@@ -176,15 +172,8 @@ func _unpack(feed) -> void:
 			_sole[line] = -1 if _sole.has(line) else i
 	_groups = g
 	_fronts = f
-	var net: Dictionary = feed.logistics_map
-	if not net.get("cell") is PackedInt32Array or not net.get("from_cell") is PackedInt32Array:
+	if not _columns(f, ["focus_class"], m):
 		return
-	if not _columns(net, ["depot", "warnings"], net.cell.size()) or not _columns(net, ["to_cell"], net.from_cell.size()) \
-			or not _columns(f, ["focus_class"], m):
-		return
-	for key in ["storage", "handling", "receiving", "capacity", "allocated"]:
-		if not net.get(key) is PackedInt64Array or net[key].size() != net.cell.size():
-			return
 	for key in ["daily", "fulfilled"]:
 		if not f.get(key) is PackedInt64Array or f[key].size() != m * GOODS.size():
 			return
@@ -192,7 +181,7 @@ func _unpack(feed) -> void:
 		var cls: int = f.focus_class[i]
 		if cls < -1 or cls >= GOODS.size() or (cls >= 0 and f.daily[i * GOODS.size() + cls] <= 0):
 			return
-	_network = net
+	_flow_ready = true
 
 
 func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
@@ -209,7 +198,7 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 		# Publication revision is a read cursor, not geometry. Compare all columns
 		# consumed by validation, layout and selection, including the edge identity.
 		var source := {"corps_map": feed.corps_map, "front_map": feed.front_map,
-			"logistics_map": feed.logistics_map, "strategy_cells": feed.strategy_cells,
+			"strategy_cells": feed.strategy_cells,
 			"front_ids": feed.front_ids, "front_edge_key": feed.front_edge_key, "front_wars": feed.front_wars}
 		if source != _source:
 			_source = source.duplicate(true)
@@ -240,13 +229,11 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 	_ribbon.clear()
 	queue_redraw()
 	_paper_layer.queue_redraw()
-	_links.clear()
-	_shipments.clear()
 	markers.clear_geometry()
 	if _groups.is_empty():
 		return
 	if logistics:
-		if not _network.is_empty():
+		if _flow_ready:
 			_logistics(manager)
 		return
 	fronts = fronts and detailed
@@ -322,11 +309,6 @@ func _link(manager, start: int, end: int, segments: Array[Vector2]) -> void:
 	if _wrap > 0:
 		var period := _transform.basis_xform(Vector2(_wrap, 0))
 		b -= period * roundf((b - a).dot(period) / period.length_squared())
-	# Put attachment and shipment on separate tracks when endpoints coincide.
-	if is_same(segments, _links):
-		var offset := a.direction_to(b).orthogonal() * 5
-		a += offset
-		b += offset
 	if _view.intersects(Rect2(a, b - a).abs().grow(2)):
 		segments.append(a)
 		segments.append(b)
@@ -334,7 +316,6 @@ func _link(manager, start: int, end: int, segments: Array[Vector2]) -> void:
 
 func _logistics(manager) -> void:
 	var f := _fronts
-	var net := _network
 	var papers := {}
 	for i in _line_order:
 		var cls: int = f.focus_class[i]
@@ -352,34 +333,6 @@ func _logistics(manager) -> void:
 			f.staff_alert[i] == 2 and f.assigned[i] == 0)
 		if labels.size() > before:
 			papers[f.id[i]] = labels[before]
-	for i in net.cell.size():
-		var pos := _cell(manager, net.cell[i])
-		_link(manager, net.cell[i], net.depot[i], _links)
-		var roles := PackedStringArray()
-		if net.storage[i]:
-			roles.append("仓库")
-		if net.handling[i]:
-			roles.append("枢纽")
-		if net.receiving[i]:
-			roles.append("供应站")
-		var warning: int = net.warnings[i]
-		var title := "·".join(roles)
-		for bit in [1, 2, 4, 8]:
-			if warning & bit:
-				title += " · " + {1: "未接仓", 2: "失修", 4: "缺载运", 8: "满载"}[bit]
-		var detail := "装卸 +%d" % net.handling[i] if net.handling[i] else ""
-		if net.receiving[i]:
-			detail += ("　" if detail else "") + "接收 +%d" % net.receiving[i]
-		var capacity: int = net.capacity[i]
-		if capacity > 0:
-			detail = "运力 %d/%d · %d%%" % [net.allocated[i], capacity, net.allocated[i] * 100 / capacity]
-		_place(pos, title, detail, {"kind": "facility"}, false, warning != 0)
-	var routes := {}
-	for i in net.from_cell.size():
-		var route := Vector2i(net.from_cell[i], net.to_cell[i])
-		if not routes.has(route):
-			routes[route] = true
-			_link(manager, route.x, route.y, _shipments)
 	for i in _groups.id.size():
 		var line: int = _groups.front[i]
 		var title: String = _groups.name[i] if _groups.name[i] else "军团 #%d" % _groups.id[i]
@@ -496,7 +449,7 @@ func _line(manager, i: int, focus: bool) -> void:
 		alert = "等待兵员"
 	elif f.supply_alert[i] == 2:
 		alert = "口粮断供"
-	elif f.supply_alert[i] == 1 and not _network.is_empty():
+	elif f.supply_alert[i] == 1 and _flow_ready:
 		var cls: int = f.focus_class[i]
 		if cls >= 0:
 			var k: int = i * GOODS.size() + cls
@@ -636,20 +589,10 @@ func _draw_supply_badge(pin: Vector2, level: int) -> void:
 
 
 func _draw() -> void:
-	if labels.is_empty() and _anchors.is_empty() and _ribbon.is_empty() and _links.is_empty() and _shipments.is_empty() and markers.paths.is_empty() and markers.area.is_empty():
+	if labels.is_empty() and _anchors.is_empty() and _ribbon.is_empty() and markers.paths.is_empty() and markers.area.is_empty():
 		return
 	draw_set_transform_matrix(_transform.affine_inverse())
 	markers.draw_orders(self)
-	for i in range(0, _links.size(), 2):
-		draw_dashed_line(_links[i], _links[i + 1], BRASS, 2, 5)
-	for i in range(0, _shipments.size(), 2):
-		var a := _shipments[i]
-		var b := _shipments[i + 1]
-		var dir := a.direction_to(b)
-		var mid := (a + b) * 0.5
-		draw_line(a, b, Color("22665f"), 2.5, true)
-		for side in [-0.55, 0.55]:
-			draw_line(mid, mid - dir.rotated(side) * 9, Color("22665f"), 2.5, true)
 	for point in _ribbon:
 		draw_circle(point, 4, BRASS)
 	if not detailed and (labels.is_empty() or labels[0].has("compact")):

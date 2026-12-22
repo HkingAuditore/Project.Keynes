@@ -17,13 +17,9 @@ const END_DAY := SOUTH_PEACE + 30
 const ORDERS := [1, 0] # Limited advance / hold.
 const CORPS_RETURNING := 7
 const OBJECTIVE_SECURED := 1
-const PRIORITIES := [3, 1]
 
 var _builds := {}
 var _settled_builds := {}
-var _north_dispatch_day := 0
-var _north_bound := {}
-var _north_arrival := 0
 var _establishments := []
 var _reached_day := 0
 var _groups := PackedInt64Array()
@@ -51,10 +47,6 @@ var _north_blockers := {}
 var _north_activity := {}
 var _withdraw_day := 0
 var _withdrawing := false
-var _lift_day := 0
-var _lift_class := -1
-var _stations_before := 0
-var _restored_supply := false
 var _wartime_pay := 0
 var _returned := false
 var _discharged := 0
@@ -258,13 +250,10 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("supply pressure leads to an orderly withdrawal before peace", _withdraw_day > 0 and _withdrawing)
 	_expect("no outstanding combat debit after recovery", _combat_claims.is_empty())
 	_expect("same corps receives replacements after combat loss", _replaced)
-	_expect("northern lift shortage leads to a settled station and matching front dispatch",
-		_lift_day > 0 and _settled_builds.has(_lift_day + 1) and _north_dispatch_day > _lift_day)
-	_expect("north reports a lift-only deficit, then actual delivery after construction", _lift_day > 0 and _restored_supply)
 	print("E2E01 north engaged_days=", _engaged_days, " longest=", _longest_contact,
 		" peak_q16=", _peak_progress, " corps_days=", _north_activity, " blockers=", _north_blockers)
 	print("E2E01 dual_days=", _dual_days, " objective=", _objective, " secured=", _secured_day, " control=", _control_day, " withdrawal=", _withdraw_day, " losses=", _loss_day,
-		" replaced=", _replaced, " lift=", _lift_day, " north_dispatch=", _north_dispatch_day, " arrival=", _north_arrival, " restored=", _restored_supply, " discharged=", _discharged)
+		" replaced=", _replaced, " discharged=", _discharged)
 	return {}
 
 
@@ -331,7 +320,6 @@ func _deploy(s: Border, frame: Dictionary) -> bool:
 		ids.sort()
 		s._order(&"military.corps.deploy_batch", {"corps_ids": ids, "front_id": _fronts[side]}, DEPLOY)
 		s._order(&"military.front.set_order", {"front_id": _fronts[side], "order": ORDERS[side]}, DEPLOY)
-		s._order(&"military.front.set_supply_priority", {"front_id": _fronts[side], "priority": PRIORITIES[side]}, DEPLOY)
 	return true
 
 
@@ -393,23 +381,21 @@ func _observe_campaign(s: Border, frame: Dictionary, day: int) -> void:
 	for line in frame.fronts:
 		var side := _fronts.find(line.front_id)
 		if side < 0 or not line.active or line.war_id != _wars[side]: continue
-		var priority: int = 0 if side == 1 and _lift_day > 0 and day > _lift_day else PRIORITIES[side]
 		if line.last_contact == day and line.edges > 0 and line.assigned_corps == 2 - side \
-				and line.order == (3 if side == 0 and withdrawing else ORDERS[side]) and line.supply_priority == priority:
+				and line.order == (3 if side == 0 and withdrawing else ORDERS[side]):
 			covered |= 1 << side
 		if side == 0:
 			if day == DEPLOY:
 				_expect("north publishes selected objective", line.objective == _objective and not line.objective_notice)
 			if not _secured_day and line.objective == -1 and line.objective_notice == OBJECTIVE_SECURED:
 				_secured_day = day
-			_observe_supply(s, frame, line, day)
 	var staffed := true
 	var deployed: bool = covered == 3 and frame.wars.size() == 2 and frame.mobilization == 3
 	for i in 3:
 		var group: Dictionary = frame.corps[i]
 		staffed = staffed and group.actual_heads > 0 and not group.recalling
 		deployed = deployed and group.front_id == _fronts[0 if i < 2 else 1]
-	_expect("D%d 2+1 deployment, distinct strategy and priority" % day, deployed)
+	_expect("D%d 2+1 deployment, distinct strategy" % day, deployed)
 	if deployed: _dual_days += 1
 	if deployed and staffed: _staffed_days += 1
 	for event in s._military.poll_events(_event_cursor):
@@ -425,41 +411,6 @@ func _observe_campaign(s: Border, frame: Dictionary, day: int) -> void:
 				if period.first <= _control_day and period.last >= _control_day and period.control != 0:
 					_updated_after_control = true
 	_wartime_pay = maxi(_wartime_pay, frame.payroll_paid_today)
-
-
-func _observe_supply(s: Border, frame: Dictionary, line: Dictionary, day: int) -> void:
-	var network: Dictionary = frame.supply_network
-	for flow in line.supply_flow:
-		if not _lift_day:
-			if flow.remaining <= 0 or flow.reasons != {"lift": flow.remaining} or network.short_lift <= 0: continue
-			_lift_day = day
-			_lift_class = flow.class_id
-			_stations_before = network.stations
-			s._order(&"military.policy.set_transport", {"tier": 3}, day + 1)
-			s._order(&"military.front.set_supply_priority", {"front_id": _fronts[1], "priority": 0}, day + 1)
-			_build_order(s, &"supply_station", day + 1, true)
-			continue
-		if day <= _lift_day or flow.class_id != _lift_class or frame.transport_policy != 3: continue
-		if not _settled_builds.has(_lift_day + 1) or network.stations <= _stations_before: continue
-		# Dispatch is allocated to this front/class, not just somewhere in the
-		# national network. Fulfillment is physical consumption; neither orders
-		# nor an in-transit batch prove that the northern force was supplied.
-		if flow.dispatched > 0 and network.dispatched > 0:
-			if not _north_dispatch_day: _north_dispatch_day = day
-			var members := PackedInt64Array()
-			for group in frame.corps:
-				if group.front_id == line.front_id: members.append_array(group.army_handles)
-			for batch in network.batches:
-				if batch.departed == day: _north_bound[batch.id] = members
-		for receipt in network.deliveries:
-			if receipt.class_id != _lift_class or receipt.qty <= 0 or receipt.departed >= day: continue
-			if not _north_bound.has(receipt.id) or receipt.army not in _north_bound[receipt.id]: continue
-			if not _north_arrival: _north_arrival = day
-			_north_bound.erase(receipt.id)
-		if _north_arrival > _north_dispatch_day and _north_dispatch_day > 0 and flow.daily_need > 0 \
-				and flow.fulfilled == flow.daily_need and not flow.remaining and not flow.local_orders \
-				and network.dispatched > 0:
-			_restored_supply = true
 
 
 func _observe_peace(frame: Dictionary, daily: Dictionary, day: int) -> void:

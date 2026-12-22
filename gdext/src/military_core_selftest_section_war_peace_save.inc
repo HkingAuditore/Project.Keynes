@@ -78,8 +78,7 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
             "AI cannot mutate policies on the decision day");
         ST_CHECK(mode == 0 ? issued(MCMD_SET_MOBILIZATION, 1) && issued(MCMD_POLICY_SET_RESERVE, 2) :
             !issued(MCMD_SET_MOBILIZATION, 1) && issued(MCMD_FRONT_SET_ORDER, 0), "AI funds or restrains the campaign");
-        ST_CHECK(mode == 0 || (issued(MCMD_POLICY_SET_TRANSPORT, mode == 1 ? 3 : 1) &&
-            issued(MCMD_FRONT_SET_SUPPLY_PRIORITY, mode == 1 ? 3 : 2)), "AI differentiates food and treasury pressure");
+        ST_CHECK(mode != 2 || issued(MCMD_POLICY_SET_RESERVE, 0), "an empty treasury cuts the reserve target");
         auto restored = sim.core;
         const bool loaded = restored.restore(before.data(), before.size(), sim.error);
         ST_CHECK(loaded, "cold-load AI review: " + sim.error);

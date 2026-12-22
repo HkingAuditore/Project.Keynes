@@ -25,9 +25,6 @@ int64_t MilitaryCore::ledger_transit_total() const {
 // and must stay 0: every term is written by the stage that moves goods, so a
 // non-zero residual means a path moved a quantity without booking it.
 void MilitaryCore::reconcile_ledger() {
-    for (auto &policy : _policies) {
-        policy.network = {};
-    }
     _ledger_stock = ledger_stock_total();
     _ledger_transit = ledger_transit_total();
     const int64_t right = _ledger_stock + _ledger_transit + _ledger_consumed +

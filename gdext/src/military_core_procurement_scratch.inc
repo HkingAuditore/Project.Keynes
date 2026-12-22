@@ -16,9 +16,11 @@
 //   2. WANT    - per entry, the market rows of its 19-cell rings (owned and
 //      controlled cells only) are collected and put in (price per need unit,
 //      row) order, so a cheap market wins over a nearer dear one.
-//   3. SELL    - round robin over the entries' ordered rows: rank 0 of every
-//      demand is bought before rank 1 of any, a demand stops after
-//      PROCURE_MARKETS distinct markets, and no market exceeds its day quota.
+//   3. SELL    - today's food first, then every remaining supply gap, then
+//      training equipment. Within the first two passes, claims on the same
+//      market or the same treasury share it in proportion to need, so no
+//      formation eats first because it was raised first. Training orders are
+//      served oldest first: one finished batch beats several half-equipped ones.
 //   4. DELIVER - per demander, its takes in ring order (market cell ascending):
 //      a same-cell purchase lands today, a farther one becomes a convoy whose
 //      route is the ring distance.
@@ -48,8 +50,10 @@ struct DemandEntry {
     int32_t min_quality = 0;
     uint8_t core = 0;
     int64_t want = 0;           // need units (equipment: GOODS_SCALE)
-    int64_t local_limit = INT64_MAX;
-    int64_t local_gap() const { return std::max<int64_t>(0, std::min(want, local_limit) - sourced); }
+    int64_t today = 0;          // food still missing for today, need units
+    int64_t gap(bool today_only = false) const {
+        return std::max<int64_t>(0, (today_only ? std::min(want, today) : want) - sourced);
+    }
     int64_t sourced = 0;
     int64_t in_flight = 0;
     int32_t reach_begin = 0;
@@ -61,6 +65,28 @@ struct DemandEntry {
     // read off `want - sourced` once the selling pass is over, so a partial buy
     // followed by a second truncation cannot be counted twice.
     uint8_t quota_hit = 0;
+    uint8_t funds_hit = 0; // cut short by the treasury itself
+};
+// One entry's claim on the market it is currently looking at.
+struct Bid {
+    int32_t entry = -1;
+    int32_t row = -1;
+    int32_t yield = MILITARY_Q16;
+    int64_t goods = 0;
+};
+// Hands `limit` to a sequence of claims in proportion to their size. Exact:
+// the parts add up to min(limit, total). Rounding depends only on claim order.
+struct ProportionalShare {
+    int64_t total = 0, seen = 0, given = 0;
+    void claim(int64_t amount) { total += std::min(amount, INT64_MAX - total); }
+    int64_t take(int64_t amount, int64_t limit) {
+        if (total <= limit) return amount;
+        seen += std::min(amount, INT64_MAX - seen);
+        const int64_t upto = mul_div(seen, limit, total);
+        const int64_t part = upto - given;
+        given = upto;
+        return std::min(part, amount);
+    }
 };
 // One delivery of an entry, in the order the markets were offered.
 struct Take {
@@ -89,6 +115,9 @@ struct DemandScratch {
     std::vector<Take> takes;
     std::vector<int64_t> row_left;    // per live row: need units for sale
     std::vector<int32_t> open;        // entries still wanted, deterministic order
+    std::vector<Bid> bids;            // one round of claims
+    std::vector<ProportionalShare> row_share, purse_share;
+    std::vector<int64_t> purse;       // spendable per country this round
     // Per country: procurement money still spendable this pass. -1 = no
     // envelope (buy the whole gap, the legacy behaviour). Only the procurement
     // channel is metered this way - 军饷 and 维护 are high priority and settle
@@ -107,6 +136,9 @@ struct DemandScratch {
         takes.clear();
         row_left.clear();
         open.clear();
+        bids.clear();
+        row_share.clear();
+        purse_share.clear();
         quota_left.clear();
         cash_left.clear();
         in_flight.clear();

@@ -561,58 +561,6 @@ bool test_maintenance(const MilitaryTerrainInput &t, std::string &report) {
     return true;
 }
 
-bool test_supply_facilities(const MilitaryTerrainInput &t, std::string &report) {
-    auto catalog = make_catalog();
-    for (int role = 3; role <= 5; ++role) {
-        MilitaryStateBuilding b;
-        b.id = "network_" + std::to_string(role);
-        b.economy_building_id = role;
-        b.role = (uint8_t)role;
-        b.capacity = 1000 * role;
-        b.build_days = 2;
-        b.repair_materials.push_back({0, 1LL << 32});
-        catalog.state_buildings.push_back(b);
-    }
-    Sim sim;
-    ST_CHECK(sim.init(t, 9087, catalog), "network facility fixture");
-    const auto cell = cell_at(5, 12);
-    for (int i = 1; i <= 3; ++i) sim.record_lot(cell, i);
-    sim.record_lot(cell, 1);
-    ST_STEP(sim, 1);
-    ST_CHECK(sim.core.maintenance_rows().empty(), "unbuilt supply facilities have no capacity or upkeep");
-    ST_STEP(sim, 2);
-    ST_STEP(sim, 3);
-    const auto *state = sim.core.cell_state(cell, false);
-    ST_CHECK(state && state->college_tier == -1 && state->fort_tier == -1 && sim.core.posts_for_cell(cell, 0) == 0,
-        "supply facilities never grant college, fort or barracks benefits");
-    const auto &rows = sim.core.maintenance_rows();
-    ST_CHECK(rows.size() == 3 && rows[0].units == 2 && rows[1].units == 1 && rows[2].units == 1,
-        "completed facilities stack by building type and own a maintenance window each");
-    const auto &network = sim.core._policies[0].network;
-    ST_CHECK(network.facilities.size() == 1 && network.facilities.count(cell) &&
-        network.facilities.at(cell).storage == 6000 && network.facilities.at(cell).handling == 4000 &&
-        network.facilities.at(cell).receiving == 5000 && network.facilities.at(cell).depot == cell &&
-        network.facilities.at(cell).capacity == network.capacity && network.capacity >= 5000,
-        "idle logistics map co-locates all three roles, preserving regional throughput without demand");
-    auto isolated = sim;
-    isolated.lots.clear();
-    isolated.record_lot(cell, 2);
-    ST_STEP(isolated, 4);
-    ST_STEP(isolated, 5);
-    ST_STEP(isolated, 6);
-    const auto &alone = isolated.core._policies[0].network;
-    ST_CHECK(alone.facilities.count(cell) && alone.facilities.at(cell).depot == -1 && !alone.capacity,
-        "orphan hub stays visible without inventing a depot connection");
-    sim.lots.clear();
-    ST_STEP(sim, 4);
-    ST_CHECK(sim.core._policies[0].network.facilities.empty(), "demolition removes the map site immediately");
-    ST_CHECK(sim.core.maintenance_rows().empty() && sim.core.report().state_cache_repairs == 0,
-        "demolition clears network capacity without a stale-cache repair");
-    catalog.state_buildings.back().role = 6;
-    ST_CHECK(!sim.core.configure(catalog, 9087, sim.error), "unknown facility role rejected, never a college");
-    return true;
-}
-
 bool test_procurement(const MilitaryTerrainInput &terrain, std::string &report) {
     return test_stock_procurement(terrain, report) &&
            test_training_with_empty_slot(terrain, report);

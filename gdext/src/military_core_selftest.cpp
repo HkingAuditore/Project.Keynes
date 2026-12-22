@@ -673,6 +673,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 }
 #include "military_core_navigation_selftest.inc"
 #include "military_core_simplified_supply_selftest.inc"
+#include "military_core_supply_share_selftest.inc"
 #include "military_core_performance_selftest.inc"
 #include "military_core_loss_rounding_selftest.inc"
 #include "military_core_small_engagement_selftest.inc"
@@ -776,7 +777,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_front_campaign(t, report) || !test_two_front_campaign(t, report)) return false;
     if (!test_war_peace_save(t, report, w1)) return false;
     if (!test_partial_discharge(t, report)) return false;
-    if (!test_procurement(t, report) || !test_simplified_supply_logistics(t, report)) return false;
+    if (!test_procurement(t, report) || !test_simplified_supply_logistics(t, report) || !test_supply_shares(t, report)) return false;
     if (!test_maintenance(t, report)) return false;
     if (!test_army_pay(t, report)) return false;
     if (!test_budget_envelope(t, report)) return false;

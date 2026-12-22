@@ -96,7 +96,7 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     groups["scouting_targets"] = scouting_targets;
     PackedInt64Array line_ids, deployed, needs, gaps, daily, fulfilled;
     PackedInt32Array focus, staff_alert, supply_alert;
-    PackedInt32Array wars, edges, orders, objectives, assigned, priorities;
+    PackedInt32Array wars, edges, orders, objectives, assigned;
     for (const auto &line : core._fronts) {
         if (line.last_contact != core.last_day() || line.edges.empty()) continue;
         const auto *war = core.find_war_const(line.war);
@@ -108,7 +108,6 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
         edges.push_back(int32_t(line.edges[line.edges.size() / 2]));
         orders.push_back(int32_t(line.orders[side]));
         objectives.push_back(line.objective[side]);
-        priorities.push_back(int32_t(line.supply_priority[side]));
         deployed.push_back(roster.heads);
         assigned.push_back(roster.groups);
         const auto &brief = line.brief[side];
@@ -128,7 +127,6 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     lines["edge"] = edges;
     lines["order"] = orders;
     lines["objective"] = objectives;
-    lines["priority"] = priorities;
     lines["heads"] = deployed;
     lines["assigned"] = assigned;
     lines["need"] = needs;
@@ -139,41 +137,6 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     lines["staff_alert"] = staff_alert;
     lines["supply_alert"] = supply_alert;
     lines["classes"] = MILITARY_MAX_SUPPLY_CLASSES;
-    Dictionary network;
-    PackedInt32Array sites, depots, warnings, origins, destinations;
-    PackedInt64Array storage, handling, receiving, capacity, allocated;
-    if (size_t(slot) < core.policies().size()) {
-        for (const auto &[cell, site] : core.policies()[slot].network.facilities) {
-            sites.push_back(cell);
-            depots.push_back(site.depot);
-            storage.push_back(site.storage);
-            handling.push_back(site.handling);
-            receiving.push_back(site.receiving);
-            capacity.push_back(site.capacity);
-            allocated.push_back(site.allocated);
-            warnings.push_back((site.depot < 0 ? 1 : 0) | (site.disrepair ? 2 : 0) |
-                (site.carrier_shortage ? 4 : 0) | (site.capacity && site.allocated >= site.capacity ? 8 : 0));
-        }
-    }
-    // Endpoints only, never imply a traversable path between two sites.
-    std::set<std::pair<int32_t, int32_t>> routes;
-    for (const auto &s : core.shipments()) {
-        if (s.country_slot != slot || s.qty <= 0 || s.origin_cell < 0) continue;
-        const int dest = shipment_dest_cell(core, s);
-        if (dest >= 0 && dest != s.origin_cell) routes.emplace(s.origin_cell, dest);
-    }
-    for (auto [from, to] : routes) { origins.push_back(from); destinations.push_back(to); }
-    network["cell"] = sites;
-    network["depot"] = depots;
-    network["storage"] = storage;
-    network["handling"] = handling;
-    network["receiving"] = receiving;
-    network["capacity"] = capacity;
-    network["allocated"] = allocated;
-    network["warnings"] = warnings;
-    network["from_cell"] = origins;
-    network["to_cell"] = destinations;
-    out["logistics_map"] = network;
     out["observer_slot"] = slot;
     out["corps_map"] = groups;
     out["front_map"] = lines;

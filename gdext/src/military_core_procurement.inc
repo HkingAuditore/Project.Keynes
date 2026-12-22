@@ -1,6 +1,13 @@
 // Private implementation of military_core_logistics.cpp; included once inside namespace pk.
 #include "military_core_procurement_scratch.inc"
 #include "military_core_supply_field.inc"
+namespace {
+// Goods to buy so that `units` of need arrive after transit loss.
+int64_t gross_goods(int64_t units, int32_t yield_q16, int32_t eta_q16) {
+    const int64_t net = (units * MILITARY_Q16 + yield_q16 - 1) / yield_q16;
+    return eta_q16 >= MILITARY_Q16 ? net : mul_div_ceil_safe(net, MILITARY_Q16, eta_q16);
+}
+} // namespace
 void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                                    std::vector<MilitaryIntent> &out) {
     MilitaryIntent reset;
@@ -29,7 +36,6 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
     // Both outcome fields are reset here, before any early return, so a day with
     // no demanders or no markets reports zero instead of last pass's numbers.
     for (size_t slot = 0; slot < _policies.size(); ++slot) {
-        _policies[slot].network = {};
         _policies[slot].procurement_budget_used = 0;
         _policies[slot].procurement_deferred_units = 0;
     }
@@ -319,6 +325,8 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                 }
                 if (missing <= e.in_flight) continue;
                 e.want = missing - e.in_flight;
+                if (cls == MILITARY_SUPPLY_RATION)
+                    e.today = h.want[(size_t)cls] / reserve_days(h.country) - h.held[(size_t)cls] - e.in_flight;
                 entries.push_back(e);
             }
         }
@@ -417,74 +425,84 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                       return a.row < b.row;
                   });
     }
-    for (size_t ei = 0; ei < entries.size(); ++ei) {
-        if (entries[ei].reach_begin < entries[ei].reach_end) ds.open.push_back((int32_t)ei);
-    }
-    while (!ds.open.empty()) {
-        int32_t next_open = 0;
-        const int32_t open_count = (int32_t)ds.open.size();
-        for (int32_t oi = 0; oi < open_count; ++oi) {
-            const int32_t ei = ds.open[(size_t)oi];
-            DemandEntry &e = entries[(size_t)ei];
-            if (!e.local_gap() || e.cursor >= e.reach_end || e.markets >= PROCURE_MARKETS) {
-                continue;
-            }
-            ds.open[(size_t)next_open++] = ei;
-            const ReachRow rr = ds.reach[(size_t)e.cursor];
-            ++e.cursor;
-            int64_t left = ds.row_left[market_source(rr.row)];
-            if (left <= 0) continue;
-            const int64_t need = e.local_gap();
-            const int64_t price = _md_row_price[(size_t)rr.row];
-            if (price <= 0) continue;
-            int32_t yield = MILITARY_Q16;
-            if (e.cls >= 0) {
-                const int32_t index = class_index_of_good(_catalog, e.cls, _md_row_good[(size_t)rr.row]);
-                const auto &yields = _catalog.supply_yield_q16[(size_t)e.cls];
-                if (index >= 0 && (size_t)index < yields.size() && yields[index] > 0) yield = yields[index];
-            }
-            const int32_t eta = e.efficiency_q16;
-            if (eta <= 0) continue;
-            // Net goods needed at destination, then gross goods to buy on the
-            // market after accounting for weighted-route transit loss.
-            const int64_t net_goods_need = (need * MILITARY_Q16 + yield - 1) / yield;
-            const int64_t gross_want = (eta >= MILITARY_Q16)
-                                           ? net_goods_need
-                                           : mul_div_ceil_safe(net_goods_need, MILITARY_Q16, eta);
-            const int64_t offered = std::min(left, gross_want);
-            int64_t &cash = ds.cash_left[(size_t)e.country];
-            int64_t &quota = ds.quota_left[(size_t)e.country];
-            int64_t goods = std::min(offered, mul_div(cash, MILITARY_GOODS_SCALE, price));
-            if (quota >= 0) {
-                const int64_t cap = mul_div(quota, MILITARY_GOODS_SCALE, price);
-                if (cap < goods) e.quota_hit = 1;
-                goods = std::min(goods, cap);
-            }
-            const int64_t delivered_goods = (eta >= MILITARY_Q16)
-                                                ? goods
-                                                : ((goods * static_cast<int64_t>(eta)) >> 16);
-            const int64_t units = std::min(need, class_units_of(delivered_goods, yield));
-            if (units <= 0) continue;
-            const int64_t exact_net = (units * MILITARY_Q16 + yield - 1) / yield;
-            goods = std::min(goods, (eta >= MILITARY_Q16)
-                                        ? exact_net
-                                        : mul_div_ceil_safe(exact_net, MILITARY_Q16, eta));
-            if (goods <= 0) continue;
-            const int64_t cost = procurement_wallet(goods, price);
-            cash -= cost;
-            if (quota >= 0) quota -= cost;
-            ds.row_left[market_source(rr.row)] = left - goods;
-            e.sourced += units;
-            ++e.markets;
-            Take take;
-            take.entry = ei;
-            take.row = rr.row;
-            take.goods = goods;
-            take.wallet = cost;
-            ds.takes.push_back(take);
+    ds.row_share.assign(live, {});
+    enum { FOOD_TODAY, SUPPLIES, TRAINING_KIT, PASSES };
+    for (int pass = FOOD_TODAY; pass < PASSES; ++pass) {
+        const bool today = pass == FOOD_TODAY, share = pass != TRAINING_KIT;
+        ds.open.clear();
+        for (size_t ei = 0; ei < entries.size(); ++ei) {
+            DemandEntry &e = entries[ei];
+            if ((e.kind == MILITARY_LOT_TRAINING) == share || !e.gap(today)) continue;
+            e.cursor = e.reach_begin;
+            e.markets = 0;
+            ds.open.push_back((int32_t)ei);
         }
-        ds.open.resize((size_t)next_open);
-        if (next_open == 0) break;
+        // Every round, each open entry claims its next market. All claims are
+        // known before any is served, so the split cannot depend on order.
+        while (!ds.open.empty()) {
+            ds.bids.clear();
+            ds.purse_share.assign((size_t)capacity, {});
+            size_t next_open = 0;
+            for (const int32_t ei : ds.open) {
+                DemandEntry &e = entries[(size_t)ei];
+                if (!e.gap(today) || e.cursor >= e.reach_end || e.markets >= PROCURE_MARKETS) continue;
+                ds.open[next_open++] = ei;
+                const int32_t row = ds.reach[(size_t)e.cursor++].row;
+                if (ds.row_left[market_source(row)] <= 0 || _md_row_price[(size_t)row] <= 0 ||
+                    e.efficiency_q16 <= 0) continue;
+                Bid bid;
+                bid.entry = ei;
+                bid.row = row;
+                if (e.cls >= 0) {
+                    const int32_t index = class_index_of_good(_catalog, e.cls, _md_row_good[(size_t)row]);
+                    const auto &yields = _catalog.supply_yield_q16[(size_t)e.cls];
+                    if (index >= 0 && (size_t)index < yields.size() && yields[index] > 0) bid.yield = yields[index];
+                }
+                bid.goods = gross_goods(e.gap(today), bid.yield, e.efficiency_q16);
+                ds.row_share[market_source(row)].claim(bid.goods);
+                ds.bids.push_back(bid);
+            }
+            ds.open.resize(next_open);
+            for (Bid &bid : ds.bids) {
+                const size_t source = market_source(bid.row);
+                const int64_t left = ds.row_left[source];
+                bid.goods = share ? ds.row_share[source].take(bid.goods, left) : bid.goods;
+                ds.purse_share[(size_t)entries[(size_t)bid.entry].country].claim(
+                    procurement_wallet(bid.goods, _md_row_price[(size_t)bid.row]));
+            }
+            // Snapshot: a purse must not shrink while it is being divided.
+            ds.purse = ds.cash_left;
+            for (size_t c = 0; c < ds.purse.size(); ++c)
+                if (ds.quota_left[c] >= 0) ds.purse[c] = std::min(ds.purse[c], ds.quota_left[c]);
+            for (const Bid &bid : ds.bids) {
+                DemandEntry &e = entries[(size_t)bid.entry];
+                const size_t country = (size_t)e.country, source = market_source(bid.row);
+                const int64_t price = _md_row_price[(size_t)bid.row];
+                int64_t &cash = ds.cash_left[country];
+                int64_t &quota = ds.quota_left[country];
+                int64_t goods = share ? bid.goods : std::min(bid.goods, ds.row_left[source]);
+                const int64_t asked = procurement_wallet(goods, price);
+                const int64_t money = share ? ds.purse_share[country].take(asked, ds.purse[country])
+                    : quota >= 0 ? std::min(cash, quota) : cash;
+                if (money < asked) {
+                    (quota >= 0 && quota <= cash ? e.quota_hit : e.funds_hit) = 1;
+                    goods = std::min(goods, mul_div(money, MILITARY_GOODS_SCALE, price));
+                }
+                const int64_t eta = std::min(e.efficiency_q16, MILITARY_Q16);
+                const int64_t units = std::min(e.gap(today),
+                    class_units_of((goods * eta) >> 16, bid.yield));
+                if (units <= 0) continue;
+                goods = std::min(goods, gross_goods(units, bid.yield, e.efficiency_q16));
+                const int64_t cost = procurement_wallet(goods, price);
+                cash -= cost;
+                if (quota >= 0) quota -= cost;
+                ds.row_left[source] -= goods;
+                e.sourced += units;
+                ++e.markets;
+                ds.takes.push_back({bid.entry, bid.row, goods, cost});
+            }
+            for (const Bid &bid : ds.bids) ds.row_share[market_source(bid.row)] = {};
+        }
     }
     // ---- 4. DELIVER -------------------------------------------------------
     // Takes are grouped by entry, and each entry's takes by market cell, so a
@@ -501,6 +519,19 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         if (ca != cb) return ca < cb;
         return ta.row < tb.row;
     });
+    // Food for today and for the reserve may come from the same market: one bill.
+    size_t kept = 0;
+    for (const int32_t ti : order) {
+        Take &take = ds.takes[(size_t)ti];
+        Take *last = kept ? &ds.takes[(size_t)order[kept - 1]] : nullptr;
+        if (last && last->entry == take.entry && last->row == take.row) {
+            last->goods += take.goods;
+            last->wallet = procurement_wallet(last->goods, _md_row_price[(size_t)take.row]);
+        } else {
+            order[kept++] = ti;
+        }
+    }
+    order.resize(kept);
     // Entry -> its slice of `order`.
     static thread_local std::vector<int32_t> entry_first;
     static thread_local std::vector<int32_t> entry_last;
@@ -591,7 +622,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
             // 任务 8 / 需求 5.4: only the part the BUDGET refused counts as 待购.
             // A gap with no quota flag means no market in range could serve it,
             // which is a supply problem the panel must not blame on the budget.
-            if (e.quota_hit != 0) deferred += e.local_gap();
+            if (e.quota_hit != 0) deferred += e.gap();
         }
         if (missing <= 0) continue;
         if (deferred > 0 && h.country >= 0 && (size_t)h.country < _policies.size()) {
@@ -644,7 +675,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                 using Reason = MilitaryFront::SupplyFlow::Reason;
                 if (e.anchor_cell < 0 || e.efficiency_q16 <= 0) {
                     flow.blocked[Reason::DISCONNECTED] += rem;
-                } else if (e.quota_hit != 0 || ds.cash_left[(size_t)e.country] <= 0) {
+                } else if (e.quota_hit || e.funds_hit || ds.cash_left[(size_t)e.country] <= 0) {
                     flow.blocked[Reason::FUNDS] += rem;
                 } else {
                     flow.blocked[Reason::MARKET] += rem;
@@ -659,7 +690,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         if (ds.quota_left[(size_t)country] >= 0)
             ds.cash_left[(size_t)country] = std::min(ds.cash_left[(size_t)country], ds.quota_left[(size_t)country]);
     for (const DemandEntry &entry : entries) {
-        if (!entry.local_gap() || entry.reach_begin >= entry.reach_end) continue;
+        if (!entry.gap() || entry.reach_begin >= entry.reach_end) continue;
         if (entry.kind == MILITARY_LOT_TRAINING && entry.sourced > 0) continue;
         int32_t candidate = entry.reach_begin;
         while (candidate < entry.reach_end &&
@@ -671,7 +702,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         const int32_t good = _md_row_good[(size_t)row];
         const int64_t price = _md_row_price[(size_t)row];
         if (price <= 0) continue;
-        int64_t quantity = entry.local_gap();
+        int64_t quantity = entry.gap();
         if (entry.cls >= 0) {
             const int32_t index = class_index_of_good(_catalog, entry.cls, good);
             const auto &yields = _catalog.supply_yield_q16[(size_t)entry.cls];

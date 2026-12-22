@@ -24,14 +24,10 @@ const ACTIVITY := ["待命", "前往战线", "固守中", "推进中", "暂停�
 var submit: Callable
 const SUPPLY_CLASSES := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 const SHORTAGES := {
-	"disconnected": "陆路不通", "carriers": "缺载运工具", "lift": "运力不足", "transit": "仓库在途",
-	"ordered": "补仓采买中", "competition": "他线优先", "storage": "仓容不足", "funds": "军费不足",
-	"market": "货源不足", "overload": "超出单日运力",
+	"disconnected": "补给线中断", "funds": "军费不足", "market": "市场缺货",
 }
-const PRIORITIES := ["低", "普通", "高", "极高"]
 var _objective := UIControlParts.option_button()
 var _landmarks := {}
-var _supply := UIControlParts.option_button()
 var _front := UIControlParts.option_button()
 var _heading := UIControlParts.label()
 const Batch := preload("res://scripts/ui/components/military/military_batch_selector.gd")
@@ -77,11 +73,6 @@ func _ready() -> void:
 	MilitaryPaperStyle.title(_heading, 22)
 	top.add_child(_heading)
 	top.add_child(_front)
-	for priority in PRIORITIES:
-		_supply.add_item("后勤：" + priority)
-	_supply.tooltip_text = "多条战线并行时，优先向高优先级战线调配剩余物资。"
-	_supply.item_selected.connect(_set_priority)
-	top.add_child(_supply)
 	_objective.custom_minimum_size.x = 240
 	_objective.fit_to_longest_item = false
 	_objective.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -407,9 +398,6 @@ func _show_selection() -> void:
 	if _chart != null and _chart.selected_id != str(line.front_id):
 		_chart.selected_id = str(line.front_id)
 		_chart.queue_redraw()
-	_supply.visible = _lines.size() > 1
-	_supply.select(line.get("supply_priority", 1))
-	_supply.disabled = not line.active
 	_options(_objective, _landmarks[line.front_id])
 	_objective.select(_landmarks[line.front_id].keys().find(line.get("objective", -1)))
 	_objective.disabled = not line.active or _objective.item_count <= 1
@@ -566,12 +554,6 @@ func _set_objective(index: int) -> void:
 	_send(&"military.front.set_objective", {"front_id": front_id, "objective": cell})
 
 
-func _set_priority(index: int) -> void:
-	var front_id := _id(_front)
-	_supply.select(_lines.get(front_id, {}).get("supply_priority", 1))
-	_send(&"military.front.set_supply_priority", {"front_id": front_id, "priority": index})
-
-
 func _order(index: int) -> void:
 	var line: Dictionary = _lines.get(_id(_front), {})
 	if line.is_empty(): return
@@ -583,7 +565,7 @@ func _order(index: int) -> void:
 static func supply_text(line: Dictionary, include_daily := true) -> String:
 	var text := ""
 	for flow in line.get("supply_flow", []):
-		var order: bool = flow.requested or flow.dispatched or flow.local_orders or flow.remaining
+		var order: bool = flow.requested or flow.local_orders or flow.remaining
 		var reasons: Dictionary = flow.get("reasons", {})
 		var details := PackedStringArray()
 		var attributed := 0
@@ -598,10 +580,8 @@ static func supply_text(line: Dictionary, include_daily := true) -> String:
 		elif order:
 			text += "\n%s　申请 %s" % [SUPPLY_CLASSES[flow.class_id], MilitaryPaperStyle.format_goods(flow.requested)]
 		if include_daily or details.size() > 1:
-			if flow.dispatched:
-				text += "　仓发 %s" % MilitaryPaperStyle.format_goods(flow.dispatched)
 			if flow.local_orders:
-				text += "　就地 %s" % MilitaryPaperStyle.format_goods(flow.local_orders)
+				text += "　已采购 %s" % MilitaryPaperStyle.format_goods(flow.local_orders)
 		if details.size() == 1 and attributed == flow.remaining:
 			text += "　瓶颈：" + details[0]
 		else:

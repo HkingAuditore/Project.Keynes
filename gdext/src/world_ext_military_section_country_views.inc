@@ -459,22 +459,6 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
             coverage.push_back(item);
         }
         Dictionary network;
-        network["capacity"] = policy.network.capacity;
-        network["occupied"] = policy.network.occupied;
-        network["dispatched"] = policy.network.dispatched;
-        network["carrier_cost"] = policy.network.carrier_cost;
-        network["storage"] = policy.network.storage;
-        network["used"] = policy.network.used;
-        network["committed"] = policy.network.committed;
-        network["warehouses"] = policy.network.warehouses;
-        network["hubs"] = policy.network.hubs;
-        network["stations"] = policy.network.stations;
-        network["disconnected"] = policy.network.disconnected;
-        network["short_storage"] = policy.network.short_storage;
-        network["short_supply"] = policy.network.short_supply;
-        network["short_funds"] = policy.network.short_funds;
-        network["short_lift"] = policy.network.short_lift;
-        network["short_carriers"] = policy.network.short_carriers;
         Array inventory;
         for (const auto &[good, metric] : core->inventory_by_good(slot)) {
             Dictionary item;
@@ -524,7 +508,6 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         }
         network["deliveries"] = deliveries;
         out["supply_network"] = network;
-        out["transport_policy"] = int32_t(policy.transport_policy);
         out["reserve_coverage"] = coverage;
         out["reserve_options"] = reserve_days;
         out["reserve_policy"] = int32_t(policy.reserve_policy);

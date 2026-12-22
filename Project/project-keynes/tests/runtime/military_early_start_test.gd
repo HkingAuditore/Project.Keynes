@@ -37,15 +37,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("early game day %d settles" % day, false)
 			break
 		var snap := military.country_snapshot(handle)
-		var net: Dictionary = snap.supply_network
 		var has_war_bands: bool = war_bands >= 0 and country.has_completed_technology(handle, war_bands)
 		if day <= 2:
 			_expect("D%d panel follows published war bands research" % day,
 				player.panel_access.lock_reason("military").is_empty() == has_war_bands)
-		_expect("D%d war_bands gate and zero barracks or network" % day, snap.published_day == day
+		_expect("D%d war_bands gate and zero barracks" % day, snap.published_day == day
 			and war_bands >= 0 and has_war_bands == (day >= 2)
-			and snap.barracks.is_empty() and not snap.post_count and snap.training.is_empty()
-			and not net.warehouses and not net.hubs and not net.stations and not net.capacity)
+			and snap.barracks.is_empty() and not snap.post_count and snap.training.is_empty())
 		var ledger := military.last_daily_report()
 		if day <= 2:
 			_expect("D%d empty opening skips military execution" % day, ledger.get("path") == "native_military_skip"

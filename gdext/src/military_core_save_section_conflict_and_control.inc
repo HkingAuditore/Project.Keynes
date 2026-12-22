@@ -256,8 +256,6 @@
                     p.wage_mode = r.u8();
                     p.wage_absolute = r.i64();
                     p.reserve_policy = r.u8();
-                    p.transport_policy = r.u8();
-                    if (p.transport_policy > 3) { error = "pkmi_bad_transport_policy"; return false; }
                     if (p.reserve_policy >= tmp._catalog.reserve_days.size()) {
                         error = "pkmi_bad_reserve_policy"; return false;
                     }

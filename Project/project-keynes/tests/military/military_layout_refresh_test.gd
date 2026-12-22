@@ -99,10 +99,10 @@ func _test_strategy() -> void:
 	goods.resize(6)
 	var f := {"id": PackedInt64Array([31]), "heads": PackedInt64Array([0]), "need": goods,
 		"gap": goods, "classes": 6, "objective": PackedInt32Array([-1]), "staff_alert": PackedInt32Array([2])}
-	for key in ["war", "edge", "order", "priority", "assigned", "supply_alert"]:
+	for key in ["war", "edge", "order", "assigned", "supply_alert"]:
 		f[key] = PackedInt32Array([0])
 	_feed = {"ok": true, "player_slot": 0, "revision": 1, "strategy_cells": {}, "corps_map": g,
-		"front_map": f, "front_ids": f.id, "front_edge_key": f.edge, "front_wars": PackedInt32Array([0]), "logistics_map": {}}
+		"front_map": f, "front_ids": f.id, "front_edge_key": f.edge, "front_wars": PackedInt32Array([0])}
 	layer.sync(self, true, true, false)
 	var saved: Array = layer.labels
 	_check(saved.size() == 1 and saved[0].level == 2, "fixture must publish a serious front")

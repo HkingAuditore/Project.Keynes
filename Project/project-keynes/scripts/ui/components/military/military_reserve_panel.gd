@@ -2,7 +2,6 @@ extends MilitaryFramePanel
 
 signal open_front(war: int, front: int)
 
-const CommandPanel := preload("res://scripts/ui/components/military/military_front_command.gd")
 const CapacityRows := preload("res://scripts/ui/components/military/military_capacity_rows.gd")
 const SupplyPipeline := preload("res://scripts/ui/components/military/military_supply_pipeline.gd")
 const PAGE_SIZE := 8
@@ -11,9 +10,7 @@ const CLASSES := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 var submit: Callable
 var _coverage_rows := CapacityRows.new()
 var _coverage := UIControlParts.label()
-var _network_rows := CapacityRows.new()
-var _facilities := UIControlParts.label()
-var _network := UIControlParts.label()
+var _stock_title := UIControlParts.h_box_container()
 var _inventory_toggle := UIControlParts.button()
 var _ledger := UIControlParts.v_box_container()
 var _inventory_table := DossierLedgerTable.new()
@@ -58,26 +55,15 @@ func _ready() -> void:
 
 	body.add_child(MilitaryPaperRule.new())
 
-	# 2. 仓储与运输
-	var title_strip := UIControlParts.h_box_container()
+	# 2. 库存与订单
+	var title_strip := _stock_title
 	title_strip.add_theme_constant_override("separation", 8)
 	body.add_child(title_strip)
 	title_strip.add_child(MilitaryPaperStyle.sticker("military.plan.barracks", 34))
 	var title := UIControlParts.label()
 	MilitaryPaperStyle.title(title, 22)
-	title.text = "仓储与运输"
+	title.text = "库存与订单"
 	title_strip.add_child(title)
-	_facilities.theme_type_variation = &"PKDossierCaption"
-	_facilities.size_flags_horizontal = SIZE_EXPAND_FILL
-	_facilities.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_facilities.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_facilities.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	title_strip.add_child(_facilities)
-	body.add_child(_network_rows)
-	_network.theme_type_variation = &"PKDossierCaption"
-	_network.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(_network)
-
 	_inventory_toggle.toggle_mode = true
 	_inventory_toggle.size_flags_horizontal = SIZE_EXPAND_FILL
 	_inventory_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -162,7 +148,6 @@ func refresh(vm) -> void:
 		_page = 0
 	_vm = vm
 	_refresh_coverage(vm, snapshot)
-	_refresh_network(snapshot)
 	_rows = snapshot.get("supply_network", {}).get("batches", [])
 	_refresh_inventory(vm, snapshot.get("supply_network", {}).get("inventory", []))
 	_show_page(_page)
@@ -188,62 +173,6 @@ func _refresh_coverage(vm, snapshot: Dictionary) -> void:
 	_coverage_rows.display(rows)
 	_coverage.visible = rows.is_empty()
 	_coverage.text = "今日暂无军需消耗" if rows.is_empty() else ""
-
-
-func _refresh_network(snapshot: Dictionary) -> void:
-	var net: Dictionary = snapshot.get("supply_network", {})
-	if net.is_empty():
-		_network_rows.display([])
-		_facilities.visible = false
-		_network.visible = true
-		_network.remove_theme_color_override("font_color")
-		_network.text = "尚无仓储与运输记录。"
-		return
-	var capacity := []
-	var storage := int(net.get("storage", 0))
-	var used := int(net.get("used", 0))
-	var committed := int(net.get("committed", 0))
-	if storage or used or committed:
-		var s_ratio := clampf(float(used) / float(maxi(1, storage)), 0.0, 1.0)
-		var s_text := "%s / %s" % [
-			UITokens.format_compact_number_cn(float(used), 1),
-			UITokens.format_compact_number_cn(float(storage), 1)]
-		capacity.append(["已用仓容", used, storage,
-			"预占 %s" % UITokens.format_compact_number_cn(float(committed), 1) if committed else "",
-			MilitaryPaperStyle.load_ink(s_ratio, UITokens.DOSSIER_SLATE), s_text])
-	var cap := int(net.get("capacity", 0))
-	var occ := int(net.get("occupied", 0))
-	var disp := int(net.get("dispatched", 0))
-	if cap or occ or disp:
-		var t_ratio := clampf(float(occ) / float(maxi(1, cap)), 0.0, 1.0)
-		var t_text := "%s / %s" % [
-			UITokens.format_compact_number_cn(float(occ), 1),
-			UITokens.format_compact_number_cn(float(cap), 1)]
-		capacity.append(["在途运力", occ, cap,
-			"今日发运 %s" % UITokens.format_compact_number_cn(float(disp), 1) if disp else "",
-			MilitaryPaperStyle.load_ink(t_ratio, UITokens.DOSSIER_VERDIGRIS), t_text])
-	_network_rows.display(capacity)
-	var sites := PackedStringArray()
-	if int(net.get("warehouses", 0)): sites.append("仓库 %d" % int(net.warehouses))
-	if int(net.get("hubs", 0)): sites.append("枢纽 %d" % int(net.hubs))
-	if int(net.get("stations", 0)): sites.append("补给站 %d" % int(net.stations))
-	_facilities.text = " · ".join(sites)
-	_facilities.visible = not sites.is_empty()
-	var notes := PackedStringArray()
-	if not int(net.get("warehouses", 0)):
-		notes.append("尚无后勤仓库 · 当前由部队就地采购")
-	var reasons := {"disconnected": "陆路不通", "short_supply": "周边货源不足",
-		"short_funds": "采购军费不足", "short_storage": "仓容不足",
-		"short_lift": "运力不足", "short_carriers": "缺载运工具"}
-	var shortage := false
-	for reason in reasons:
-		if int(net.get(reason, 0)) > 0:
-			shortage = true
-			notes.append("%s（%d 项）" % [reasons[reason], int(net[reason])])
-	_network.visible = not notes.is_empty()
-	_network.text = "　·　".join(notes)
-	_network.add_theme_color_override("font_color",
-		UITokens.DOSSIER_OXBLOOD if shortage else UITokens.DOSSIER_INK_MUTED)
 
 
 # Keep the route table selectable inside the same inventory disclosure.
@@ -282,6 +211,7 @@ func _refresh_inventory(vm, rows: Array) -> void:
 	_inventory_toggle.text = ("▾  " if _inventory_toggle.button_pressed else "▸  ") + " · ".join(parts) \
 		if not parts.is_empty() else ""
 	_inventory_toggle.visible = not parts.is_empty()
+	_stock_title.visible = not parts.is_empty()
 	_inventory_toggle.disabled = parts.is_empty()
 	if parts.is_empty():
 		_inventory_toggle.button_pressed = false
@@ -351,7 +281,7 @@ func _refresh_fronts(snapshot: Dictionary) -> void:
 		_lines[line.front_id] = line
 		var z := String(places.get(line.front_id, "接触中断"))
 		var label := "%s #%d" % [z, line.front_id] if int(zone_counts.get(z, 0)) > 1 else z
-		_fronts.add_item("%s · %s优先级" % [label, CommandPanel.PRIORITIES[line.supply_priority]])
+		_fronts.add_item(label)
 		_fronts.set_item_metadata(_fronts.item_count - 1, line.front_id)
 		if previous == line.front_id:
 			_fronts.select(_fronts.item_count - 1)
