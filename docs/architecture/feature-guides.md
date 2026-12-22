@@ -792,7 +792,7 @@ Replay 使用、不跨调用存活，诊断计数在 Plan 后一次汇入报告�
 两组计数；Godot 的既有报告映射尚未添加这些字段。验证要求逐日哈希、逐条意图顺序及完整
 存档字节对照，不能只比较终态哈希或平均耗时。
 
-- 军事兵种份额：玩家局部修改经 `MilitaryFacade.submit` 将稳定 id 解析为完整 `int_pairs` 后提交；原生 `config.set` 是整表替换。改动此链路时运行 `tests/ui/military_config_command_test.gd`，避免空命令或清除其他兵种配比。
+- 军事兵种配比：只存在于军团定额（`corps.quota`）。没有全国份额；动员超出常备的人数按全部军团定额之和的比例训练并进入补员池。
 - 军事部队编成：`army.create` 的合法性和实际调入由 `military_core_commands_validation.cpp` 与 `military_core_commands.cpp` 判定。前台只整理请求和显示结果，不直接改写驻军或部队。
 
 - 军事部队视野：全域 ACTIVE 下 `world_ext_vision.cpp` 从后台 `vision_sources()` 取得本方部队位置，合并 `take_vision_trail()` 的实际经过格。移动后求解视野，`prepare_military_day` 再绑定当日探索结果。不得从地图渲染快照反推可见性。

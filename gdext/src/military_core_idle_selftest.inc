@@ -98,11 +98,15 @@ bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &repo
     const auto wire = sim.core.encode();
     ST_CHECK(cold.core.restore(wire.data(), wire.size(), cold.error), "sealed AI muster restores");
     ST_STEP(sim, 32);
-    ST_CHECK(sim.core._corps.size() == 1 && sim.core._corps[0].country == handle_for(0) &&
-        sim.core._corps[0].quotas == std::vector<int32_t>({0, 3}) && !sim.core.country_soldiers(0),
-        "one paid guard and three militia posts, no free recruits");
+    const auto party = sim.core._corps.empty() ? std::vector<int32_t>() : sim.core._corps[0].quotas;
+    // Five heads per hundred residents, whatever the alarm budget would allow.
+    const int64_t most = std::accumulate(sim.dg.cell_population.begin(), sim.dg.cell_population.end(), int64_t(0),
+        [&, i = size_t(0)](int64_t sum, int64_t people) mutable { return sum + (sim.dg.cell_owner_slot[i++] == 0 ? people : 0); }) / 20;
+    ST_CHECK(sim.core._corps.size() == 1 && sim.core._corps[0].country == handle_for(0) && party.size() == 2 && party[0] == 0 &&
+        party[1] >= 1 && party[1] < std::max<int64_t>(most, 3) && !sim.core.country_soldiers(0),
+        "one paid militia party within budget and population, no free recruits: " + std::to_string(party.size() > 1 ? party[1] : 0) + "/" + std::to_string(most));
     ST_STEP(sim, 62); ST_STEP(cold, 62);
-    ST_CHECK(sim.core._corps.size() == 1 && sim.core.country_soldiers(0) == 4 &&
+    ST_CHECK(sim.core._corps.size() == 1 && sim.core.country_soldiers(0) == party[1] + 1 &&
         sim.core.encode() == cold.core.encode() && sim.core.state_hash() == cold.core.state_hash(),
         "next review neither duplicates the party nor changes replay");
     return true;

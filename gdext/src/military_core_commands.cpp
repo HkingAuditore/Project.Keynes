@@ -325,32 +325,6 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         case MCMD_CONFIG_SET_QUALITY_POLICY:
             policy.quality_policy = (uint8_t)cmd.value;
             return;
-        case MCMD_CONFIG_SET: {
-            if (cmd.count == 1) {
-                // Apply a partial edit to the policy at its effective day.
-                auto updated = policy.config_share_bp;
-                updated.resize(_catalog.units.size(), 0);
-                for (size_t i = 0; i + 1 < cmd.ints.size(); i += 2)
-                    updated[static_cast<size_t>(cmd.ints[i])] = cmd.ints[i + 1];
-                int64_t sum = 0;
-                for (const int32_t share : updated) sum += share;
-                if (sum > 10000) {
-                    if (cmd.value > 0) _player_command_rejections.push_back(
-                        {"military.config.set", cmd.value, "command_shares_exceed_10000"});
-                    return;
-                }
-                policy.config_share_bp = std::move(updated);
-                return;
-            }
-            if (policy.config_share_bp.size() < _catalog.units.size()) {
-                policy.config_share_bp.resize(_catalog.units.size(), 0);
-            }
-            for (int32_t &bp : policy.config_share_bp) bp = 0;
-            for (size_t i = 0; i + 1 < cmd.ints.size(); i += 2) {
-                policy.config_share_bp[(size_t)cmd.ints[i]] = cmd.ints[i + 1];
-            }
-            return;
-        }
         case MCMD_SET_MOBILIZATION:
             if (cmd.count >= 0 && cmd.count <= 3 && cmd.count != policy.mobilization) {
                 policy.demobilizing = cmd.count < policy.mobilization;

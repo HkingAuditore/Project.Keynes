@@ -9,7 +9,6 @@
 [ext_resource type="Script" path="res://scripts/ui/components/military/military_frame_panel.gd" id="7_frame"]
 [ext_resource type="PackedScene" path="res://scenes/ui/military_war_card.tscn" id="9_war"]
 [ext_resource type="PackedScene" path="res://scenes/ui/insight_list.tscn" id="10_insights"]
-[ext_resource type="Script" path="res://scripts/ui/components/military/military_unit_roster.gd" id="14_roster"]
 
 [node name="MilitaryWorkspace" type="Control"]
 layout_mode = 3
@@ -281,52 +280,6 @@ theme_type_variation = &"PKDossierChip"
 toggle_mode = true
 text = "超编退伍"
 tooltip_text = "兵力超过目标时自动退伍"
-
-[node name="ShareCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage"]
-layout_mode = 2
-script = ExtResource("7_frame")
-
-[node name="ShareBox" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ShareHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="ShareKicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox/ShareHeader"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-theme_type_variation = &"PKDossierKicker"
-text = "兵种编制"
-
-[node name="ShareSummary" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox/ShareHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKDossierCaption"
-text = "已配 0% · 民兵 100%"
-
-[node name="ClearSharesButton" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox/ShareHeader"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(56, 34)
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKDossierChip"
-text = "重置"
-tooltip_text = "清空兵种份额，全部恢复为民兵"
-
-[node name="ShareBar" type="Control" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox"]
-unique_name_in_owner = true
-layout_mode = 2
-script = ExtResource("4_stacked")
-
-[node name="UnitRoster" type="Control" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox"]
-unique_name_in_owner = true
-layout_mode = 2
-script = ExtResource("14_roster")
 
 [node name="ForcesGrid" type="GridContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage"]
 unique_name_in_owner = true

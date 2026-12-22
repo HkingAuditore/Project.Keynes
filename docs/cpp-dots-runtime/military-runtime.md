@@ -30,11 +30,7 @@
 
 ## 2. 权威边界
 
-兵种编制 UI 的 ± 每次调整 500 bp（5 个百分点），民兵自动占剩余份额。
-`PlayerController` 发出的 `config.set.shares` 是稳定兵种 id 的局部修改；
-`MilitaryFacade.submit` 从国家快照保留其余份额，转换为 dense id 的完整 `int_pairs`。
-原生 `MCMD_CONFIG_SET` **替换整张配置表**，不能直接把局部修改当整表提交；原生桥不读取 `shares` 字段。
-回归：`res://tests/ui/military_config_command_test.gd` 覆盖 ±、其他兵种份额保留与民兵余量。
+兵种配比只属于军团定额。没有全国份额：动员超出常备的人数按全部军团定额之和的比例训练，进入补员池。
 
 | 状态 | 权威 | 其他域如何影响 |
 | --- | --- | --- |

@@ -581,7 +581,6 @@ struct MilitaryCountryPolicy {
     int32_t budget_share_bp = 0;
     int32_t budget_wage_bp = 6000;
     int32_t budget_upkeep_bp = 2000;
-    std::vector<int32_t> config_share_bp;   // per unit type, sum <= 10000
     // ---- budget settlement outcome (任务 7 / 需求 5.2, 5.3, 7.1) ----------
     // Rewritten from scratch by every wage/upkeep settlement, so these describe
     // the LAST settled day rather than a running total.

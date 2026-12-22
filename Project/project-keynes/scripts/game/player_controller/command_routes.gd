@@ -56,7 +56,6 @@ const SUPPORTED_COMMANDS := {
 	PlayerCommandValidation.COMMAND_PROCUREMENT_SET_POLICY: true,
 	PlayerCommandValidation.COMMAND_NARRATIVE_CHOOSE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_FORCE_TARGET: true,
-	PlayerCommandValidation.COMMAND_MILITARY_CONFIG_SHARES: true,
 	PlayerCommandValidation.COMMAND_MILITARY_QUALITY_POLICY: true,
 	PlayerCommandValidation.COMMAND_MILITARY_AUTO_RETRAIN: true,
 	PlayerCommandValidation.COMMAND_MILITARY_LEVY: true,
@@ -106,7 +105,6 @@ const SUPPORTED_COMMANDS := {
 
 const MILITARY_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_FORCE_TARGET: "force.set_target",
-	PlayerCommandValidation.COMMAND_MILITARY_CONFIG_SHARES: "config.set",
 	PlayerCommandValidation.COMMAND_MILITARY_QUALITY_POLICY: "config.set_quality_policy",
 	PlayerCommandValidation.COMMAND_MILITARY_AUTO_RETRAIN: "config.auto_retrain",
 	PlayerCommandValidation.COMMAND_MILITARY_LEVY: "force.set_levy",

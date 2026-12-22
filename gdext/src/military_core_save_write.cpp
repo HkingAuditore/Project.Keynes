@@ -97,8 +97,6 @@ void write_policies(Writer &w, const MilitaryCore &core) {
         w.i64(p.spend_procurement_30);
         w.i64(p.spend_upkeep_30);
         w.i64(p.per_soldier_cost);
-        w.u32((uint32_t)p.config_share_bp.size());
-        for (int32_t bp : p.config_share_bp) w.i32(bp);
     }
 }
 

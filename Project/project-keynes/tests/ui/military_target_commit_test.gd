@@ -18,7 +18,7 @@ class NativeStub extends RefCounted:
 	var batches: Array = []
 
 	func get_military_country_snapshot(_country: int) -> Dictionary:
-		return {"ok": true, "config_share_bp": PackedInt32Array()}
+		return {"ok": true}
 
 	func submit_military_commands(batch: Array) -> Dictionary:
 		batches.append(batch.duplicate(true))
@@ -67,7 +67,7 @@ static func _model(quality_policy: int, auto_discharge: bool) -> Dictionary:
 				"target_mode": 0, "target_value": 0,
 				"effective_target": 0, "per_soldier_cost": 5462,
 				"daily_wage": 5462, "soldiers_total": 0, "soldiers_training": 0,
-				"post_count": 0, "config_share_bp": PackedInt32Array(),
+				"post_count": 0,
 				"barracks": [], "training": [], "quality_policy": quality_policy,
 				"auto_retrain": true, "levy_enabled": true, "auto_discharge": auto_discharge,
 			},

@@ -1,6 +1,5 @@
 extends RefCounted
 
-const SHARE_FULL_BP := 10000
 const TOGGLE_KEY_BY_COMMAND := {
 	&"military.config.auto_retrain": "auto_retrain",
 	&"military.force.set_levy": "levy_enabled",
@@ -9,7 +8,7 @@ const TOGGLE_KEY_BY_COMMAND := {
 
 
 ## 将本地尚未被原生快照追上的乐观修改合并进 `forces`，保证暂停状态下连续调整
-## 兵种比例、装备采购、三项开关与兵营暂停都能即时生效、可连续累加，不弹回旧值。
+## 装备采购、三项开关与兵营暂停都能即时生效、可连续累加，不弹回旧值。
 static func apply_pending_forces(host, raw_forces: Dictionary) -> Dictionary:
 	var pending: Dictionary = host._pending_forces
 	var handle := int(host._vm.country_handle())
@@ -24,24 +23,6 @@ static func apply_pending_forces(host, raw_forces: Dictionary) -> Dictionary:
 			pending.erase(key)
 		else:
 			forces[key] = pending[key]
-	var pending_shares: Dictionary = pending.get("shares", {})
-	if not pending_shares.is_empty() and host._vm.available():
-		var native_shares: Dictionary = host._vm.shares_by_unit()
-		var merged_shares := native_shares.duplicate(false)
-		for unit_id in pending_shares.keys():
-			var wanted := int(pending_shares[unit_id])
-			if int(native_shares.get(unit_id, 0)) == wanted:
-				pending_shares.erase(unit_id)
-			elif wanted > 0:
-				merged_shares[unit_id] = wanted
-			else:
-				merged_shares.erase(unit_id)
-		if pending_shares.is_empty():
-			pending.erase("shares")
-		else:
-			forces["shares"] = host._vm.share_segments(merged_shares)
-			forces["share_total"] = host._vm._share_total(merged_shares)
-			forces["units"] = host._vm.unit_share_rows(merged_shares)
 	var pending_barracks: Dictionary = pending.get("barracks_paused", {})
 	if not pending_barracks.is_empty():
 		var rows: Array = []
@@ -121,100 +102,3 @@ static func on_barracks_action(host, cell: int, action_id: String) -> void:
 			host._pending_forces.erase("barracks_paused")
 		if host._vm.available():
 			host._refresh_forces()
-
-
-static func _on_roster_step(host, unit_id: String, delta_bp: int) -> void:
-	var current := _current_unit_bp(host, unit_id)
-	var others := _other_units_bp(host, unit_id)
-	var ceiling := maxi(0, SHARE_FULL_BP - others)
-	var target := clampi(current + delta_bp, 0, ceiling)
-	if target == current:
-		return
-	set_unit_share(host, unit_id, target)
-
-
-static func set_unit_share(host, unit_id: String, desired_bp: int) -> void:
-	if unit_id.is_empty():
-		return
-	var current := _current_unit_bp(host, unit_id)
-	var others := _other_units_bp(host, unit_id)
-	var target := clampi(desired_bp, 0, maxi(0, SHARE_FULL_BP - others))
-	if target == current:
-		return
-	var pending_shares: Dictionary = host._pending_forces.get("shares", {})
-	var prev_exists := pending_shares.has(unit_id)
-	var prev_val = pending_shares.get(unit_id)
-	pending_shares[unit_id] = target
-	host._pending_forces["shares"] = pending_shares
-	_apply_local_share_preview(host, unit_id, target)
-	var result: Dictionary = host._request(
-		host.PlayerControllerScript.COMMAND_MILITARY_CONFIG_SHARES,
-		{"unit": unit_id, "bp": target})
-	if bool(result.get("ok", false)):
-		return
-	if prev_exists:
-		pending_shares[unit_id] = prev_val
-	else:
-		pending_shares.erase(unit_id)
-	if pending_shares.is_empty():
-		host._pending_forces.erase("shares")
-	if host._vm.available():
-		host._refresh_forces()
-
-
-static func clear_all_shares(host) -> void:
-	var units_to_clear: Array[String] = []
-	for unit in host._forces.get("units", []):
-		if bool(unit.get("is_militia_row", false)):
-			continue
-		if int(unit.get("bp", 0)) > 0:
-			units_to_clear.append(String(unit.get("id", "")))
-	for unit_id in units_to_clear:
-		set_unit_share(host, unit_id, 0)
-
-
-static func _on_share_bar_clicked(host, unit_id: String, ratio: float) -> void:
-	if unit_id.is_empty() or unit_id == "militia":
-		return
-	var current := _current_unit_bp(host, unit_id)
-	if current <= 0:
-		return
-	var snapped := int(round(float(current) * clampf(ratio, 0.0, 1.0) / 100.0)) * 100
-	set_unit_share(host, unit_id, snapped)
-
-
-static func _current_unit_bp(host, unit_id: String) -> int:
-	for unit in host._forces.get("units", []):
-		if String(unit.get("id", "")) == unit_id:
-			return int(unit.get("bp", 0))
-	return 0
-
-
-static func _other_units_bp(host, unit_id: String) -> int:
-	var others := 0
-	for unit in host._forces.get("units", []):
-		if bool(unit.get("is_militia_row", false)):
-			continue
-		if String(unit.get("id", "")) != unit_id:
-			others += maxi(0, int(unit.get("bp", 0)))
-	return others
-
-
-static func _apply_local_share_preview(host, unit_id: String, target: int) -> void:
-	if host._vm.available():
-		host._refresh_forces()
-		return
-	# 离线单测夹具（直接塞 _forces 而未配置 _vm）：原地更新 _forces，让连续点击可累加。
-	var total := 0
-	for unit in host._forces.get("units", []):
-		if bool(unit.get("is_militia_row", false)):
-			continue
-		if String(unit.get("id", "")) == unit_id:
-			unit["bp"] = target
-		total += maxi(0, int(unit.get("bp", 0)))
-	host._forces["share_total"] = total
-	for unit in host._forces.get("units", []):
-		if bool(unit.get("is_militia_row", false)):
-			unit["bp"] = maxi(0, SHARE_FULL_BP - total)
-		else:
-			unit["can_raise"] = total < SHARE_FULL_BP and not bool(unit.get("locked", false))

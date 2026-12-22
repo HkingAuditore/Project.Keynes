@@ -30,7 +30,7 @@ constexpr uint32_t PKMI_MAGIC = 0x494d4b50u;      // "PKMI"
 // physical purchase.
 // v8: mandatory corps registry. No conversion from independent v7 armies.
 // v9: rolling treasury receipts for AI budgets and treaty valuation.
-constexpr uint32_t PKMI_VERSION = 13u;
+constexpr uint32_t PKMI_VERSION = 14u;
 constexpr int64_t MILITARY_RECRUIT_PERIOD = 5;
 constexpr int32_t MILITARY_MAX_UNIT_TYPES = 64;
 constexpr int32_t MILITARY_MAX_EQUIP_SLOTS = 4;

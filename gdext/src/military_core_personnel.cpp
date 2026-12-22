@@ -429,16 +429,6 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
         MilitaryCountryPolicy &p = _policies[slot];
         const int32_t s = (int32_t)slot;
         if (!p.auto_retrain) continue;
-        if (p.config_share_bp.size() < (size_t)units) p.config_share_bp.resize((size_t)units, 0);
-        int64_t share_sum = 0;
-        for (int32_t u = 0; u < units; ++u) {
-            int32_t bp = p.config_share_bp[(size_t)u];
-            if (bp < 0) bp = 0;
-            if (bp > 10000) bp = 10000;
-            p.config_share_bp[(size_t)u] = bp;
-            if (u == _catalog.militia_unit) continue;
-            share_sum += bp;
-        }
         const int64_t target = p.effective_target;
         std::vector<int64_t> quotas;
         for (const auto &row : _corps) {
@@ -447,7 +437,7 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
             for (size_t i = 0; i < row.quotas.size(); i += 2)
                 quotas[row.quotas[i]] += row.quotas[i + 1];
         }
-        if ((share_sum <= 0 && quotas.empty()) || target <= 0) {
+        if (quotas.empty() || target <= 0) {
             if (has_partial_equipment) run_reequipment(digest, s, false);
             continue;
         }
@@ -468,11 +458,16 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
             if (o.from_unit >= 0 && o.from_unit < units) existing[o.from_unit] -= o.count;
             if (o.to_unit >= 0 && o.to_unit < units) existing[o.to_unit] += o.count;
         }
+        // Mobilisation raises heads beyond the establishment and its home guard.
+        // They become a replacement pool trained in the same proportions.
+        int64_t establishment = 0;
+        for (auto heads : quotas) establishment += heads;
+        const int64_t pool = std::max<int64_t>(0, std::min(target - p.standing_target,
+            target - establishment - std::max<int64_t>(1, establishment / 9)));
         for (int32_t u = 0; u < units; ++u) {
             if (u == _catalog.militia_unit) continue;
-            const int64_t want = mul_div(p.config_share_bp[(size_t)u], target, 10000);
-            const int64_t corps_need = quotas.empty() ? 0 : std::min(target, quotas[u]);
-            gap[(size_t)u] = std::max(want, corps_need) - existing[(size_t)u];
+            const int64_t want = std::min(target, quotas[u]) + (establishment ? mul_div(pool, quotas[u], establishment) : 0);
+            gap[(size_t)u] = want - existing[(size_t)u];
         }
         const int16_t militia = (int16_t)_catalog.militia_unit;
         std::vector<int64_t> reserved(units);

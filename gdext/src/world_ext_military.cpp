@@ -573,10 +573,6 @@ Dictionary DCWorldExt::submit_military_commands(const Array &batch) {
                 stamp_military_caller(row.command, row.caller_sequence);
                 if (row.command.op == MCMD_TRAIN && row.caller_sequence > 0)
                     _military->resolve_training_units(source, row.command);
-                if (row.command.op == MCMD_CONFIG_SET && source.has("shares")) {
-                    row.command.value = row.caller_sequence;
-                    _military->resolve_config_shares(source, row.command, row.error);
-                }
             }
         }
     }

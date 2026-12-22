@@ -127,14 +127,15 @@ CombatForce MilitaryCore::position_force(int32_t cell, int32_t country, const Mi
 }
 
 MilitaryFrontAssessment MilitaryCore::assess_front(const MilitaryFront &line, int side,
-                                                   const std::vector<uint8_t> &sight) const {
+                                                   const std::vector<uint8_t> &sight, int order) const {
     MilitaryFrontAssessment out;
+    if (order < 0) order = line.orders[side];
     const auto *war = find_war_const(line.war);
     if (!war || !war->active || line.edges.empty() || _cell_head.empty()) return out;
     const auto &d = _last_digest;
     const int32_t us = side ? war->defender_slot : war->attacker_slot, enemy = side ? war->attacker_slot : war->defender_slot;
     const uint64_t country = side ? war->defender_handle : war->attacker_handle;
-    out.attacking = line.orders[side] == 1 || line.orders[side] == 2;
+    out.attacking = order == 1 || order == 2;
     // Everyone assigned here counts, wherever the march has got to.
     CombatForce column;
     int64_t weakest = MILITARY_Q16, organization = 0;
@@ -201,7 +202,7 @@ MilitaryFrontAssessment MilitaryCore::assess_front(const MilitaryFront &line, in
             if (field) theirs.org_q16 = cohesion / field;
             if (force.heads()) theirs.drain_q16 = mul_div(mul_div(MILITARY_Q16, std::min(field, force.heads()), force.heads()),
                 std::min(force.heads(), width), force.heads());
-            expected_days(edge, local, ours, theirs, progress, line.orders[side] == 2, out.days_min, out.days_max);
+            expected_days(edge, local, ours, theirs, progress, order == 2, out.days_min, out.days_max);
         }
         out.factors.clear();
         const auto factor = [&](uint8_t code, int64_t effect_bp, bool ours) {

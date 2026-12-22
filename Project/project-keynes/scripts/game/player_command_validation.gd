@@ -110,7 +110,6 @@ const COMMAND_NARRATIVE_CHOOSE := &"narrative.choose"
 
 const COMMAND_MILITARY_FORCE_TARGET := &"military.force.set_target"
 
-const COMMAND_MILITARY_CONFIG_SHARES := &"military.config.set"
 
 const COMMAND_MILITARY_QUALITY_POLICY := &"military.config.set_quality_policy"
 
@@ -462,12 +461,6 @@ static func _validate_command_args(
 				return _result(false, "invalid_args", "目标兵力模式无效。")
 			if int(args.get("value", -1)) < 0:
 				return _result(false, "invalid_args", "目标兵力不能为负。")
-		COMMAND_MILITARY_CONFIG_SHARES:
-			if String(args.get("unit", "")).is_empty():
-				return _result(false, "invalid_args", "缺少兵种标识。")
-			var share_bp := int(args.get("bp", -1))
-			if share_bp < 0 or share_bp > 10000:
-				return _result(false, "invalid_args", "兵种份额必须在 0–100% 之间。")
 		COMMAND_MILITARY_QUALITY_POLICY:
 			var quality_policy := int(args.get("policy", -1))
 			if quality_policy < 0 or quality_policy > 1:

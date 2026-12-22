@@ -1,15 +1,14 @@
 extends "res://tests/runtime/background_daily_military_replay_test.gd"
 
-# musterRed2-military_ai_muster_test.log: D30 budget=45910 target=3, but
-# corps=troops=0 through D51. The old war planner relied on fronts/trained
-# troops; collect_posts needs an existing militia quota before it can levy
-# locally. A budget alone cannot break that circular dependency. Never inject
-# the missing AI order here: D29 must carry it and D30 must carry the levy.
+# A country without barracks, corps or trained troops is attacked on D23.
+# It may not wait for its monthly review on D29: the alarm makes it decide on
+# D24, D25 carries the levy, D27 the receipt, and D28 the first men in line.
+# Never inject the missing AI order here.
 const LAST_DAY := 51
 
 
 func _checkpoint_days() -> Array:
-	return [29, 30]
+	return [24, 25]
 
 
 func _replay_days() -> int:
@@ -78,39 +77,39 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 			var ticket := player.request_command(&"military.war.declare", {"target": defender})
 			_expect("player declares war for D23", ticket.get("ok", false) and ticket.effective_day == 23)
 		if day >= 23:
-			_expect("D%d early war without barracks" % day, frame.wars.size() == 1 and frame.barracks.is_empty())
-		if day >= 29:
+			_expect("D%d war; the barracks come later" % day, frame.wars.size() == 1 and frame.barracks.is_empty() == (day < 37))
+		if day >= 23:
 			var human_frame := military.country_snapshot(human)
 			_expect("D%d military receipts are attributed to the actual country" % day,
-				frame.get("settled_recruits", -1) == (3 if day == 32 else 0)
-				and frame.get("settled_discharges", -1) == (1 if day == 37 else 0)
+				frame.get("settled_recruits", -1) == (4 if day == 27 else 0)
+				and frame.get("settled_discharges", -1) == (1 if day == 32 else 0)
 				and human_frame.get("settled_recruits", -1) == 0 and human_frame.get("settled_discharges", -1) == 0)
 			recruited += int(report.settled_recruits)
 			discharged += int(report.settled_discharges)
 		paid += int(frame.payroll_paid_today)
-		if day == 29:
+		if day == 24:
 			_expect("review seals rather than creates", frame.corps.is_empty() and not frame.soldiers_total
 				and not frame.effective_target and not recruited and not paid)
-		if day == 30:
-			_expect("real budget can pay a guard and a field party", frame.target_mode == 1 and frame.effective_target == 3)
+		if day == 25:
+			_expect("real budget can pay a guard and a field party", frame.target_mode == 1 and frame.effective_target == 4)
 			_expect("one empty establishment before the recruitment receipt", frame.corps.size() == 1
-				and not frame.corps[0].actual_heads and frame.enlisting_heads == 3
+				and not frame.corps[0].actual_heads and frame.enlisting_heads == 4
 				and frame.soldiers_total == frame.enlisting_heads and recruited == 0 and paid == 0)
-		if day == 31:
-			_expect("paid supplies reduce the affordable roster", frame.effective_target == 2 and frame.soldiers_total == 3)
-		if day >= 30:
+		if day == 28:
+			_expect("paid supplies reduce the affordable roster", frame.effective_target == 3 and frame.soldiers_total == 4)
+		if day >= 25:
 			field = field or frame.soldiers_in_armies > 0
-			# D31 paid supply costs lower the affordable target. D35 books the
-			# surplus guard out; the economic occupation changes only on D37.
-			_expect("D%d receipts and pending release" % day, recruited == (3 if day >= 32 else 0)
-				and discharged == (1 if day >= 37 else 0) and frame.outgoing_heads == (1 if day in [35, 36] else 0))
+			# D28 paid supply costs lower the affordable target. D30 books the
+			# surplus guard out; the economic occupation changes only on D32.
+			_expect("D%d receipts and pending release" % day, recruited == (4 if day >= 27 else 0)
+				and discharged == (1 if day >= 32 else 0) and frame.outgoing_heads == (1 if day in [30, 31] else 0))
 			_expect("D%d unique formation and personnel custody" % day, frame.corps.size() == 1
 				and frame.soldiers_total == recruited - discharged + frame.enlisting_heads - frame.outgoing_heads
 				and frame.soldiers_total == frame.soldiers_garrisoned + frame.soldiers_in_armies)
 			_expect("D%d defender payroll and economy receipts" % day, frame.spend_payroll_30 == paid
 				and report.booked_payroll == report.settled_payroll_cash
 				and report.booked_upkeep + report.booked_procurement == report.settled_purchase_cash)
-		if day in [23, 29, 30, 31, 35, 40, 51]:
+		if day in [23, 24, 25, 27, 28, 30, 32, 37, 51]:
 			print("AI_MUSTER D", day, " budget=", frame.target_value, " target=", frame.effective_target,
 				" corps=", frame.corps.size(), " troops=", frame.soldiers_total, " field=", frame.soldiers_in_armies,
 				" paid=", paid, " recruited=", recruited)
@@ -131,5 +130,5 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 				return rows
 		rows.append(row)
 	if not checkpoints:
-		_expect("defender recruits and pays a field force by D51", field and paid > 0 and recruited == 3 and discharged == 1)
+		_expect("defender recruits and pays a field force by D51", field and paid > 0 and recruited == 4 and discharged == 1)
 	return rows

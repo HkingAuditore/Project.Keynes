@@ -376,15 +376,12 @@ func _check_civil_demolition() -> void:
 
 
 func _check_edit_and_identity() -> void:
-	var units: Array = _military.catalog().units
-	var before: PackedInt32Array = _military.country_snapshot(_ours).config_share_bp
-	var left := _issue(&"military.config.set", {"unit": units[0].id, "bp": 1400})
-	var right := _issue(&"military.config.set", {"unit": units[1].id, "bp": 1600})
+	var left := _issue(&"military.config.auto_retrain", {"enabled": false})
+	var right := _issue(&"military.policy.set_reserve", {"tier": 2})
 	await _advance(int(right.effective_day))
-	var after: PackedInt32Array = _military.country_snapshot(_ours).config_share_bp
+	var after: Dictionary = _military.country_snapshot(_ours)
 	_expect("same-day partial military edits retain both changes",
-		left.effective_day == right.effective_day and after[0] == 1400 and after[1] == 1600
-		and after.slice(2) == before.slice(2))
+		left.effective_day == right.effective_day and not after.auto_retrain and after.reserve_policy == 2)
 	var transfer: Dictionary = _country.transfer_territory(_capital, _theirs, _day() + 1, 540)
 	_expect("fixture transfers the founding cell", bool(transfer.get("ok", false)))
 	await _advance(int(transfer.effective_day))

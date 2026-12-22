@@ -567,11 +567,6 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         // published so a test can recompute the same number instead of guessing.
         out["daily_wage"] = core->soldier_daily_wage(slot);
         out["soldier_living_cost"] = core->soldier_living_cost(slot);
-        PackedInt32Array shares;
-        shares.resize(static_cast<int64_t>(policy.config_share_bp.size()));
-        for (int64_t i = 0; i < shares.size(); ++i)
-            shares[i] = policy.config_share_bp[static_cast<size_t>(i)];
-        out["config_share_bp"] = shares;
     } else {
         out["has_policy"] = false;
     }

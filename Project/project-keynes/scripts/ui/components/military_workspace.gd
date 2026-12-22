@@ -7,7 +7,6 @@ const MilitaryTableRows = preload("res://scripts/ui/components/military_table_ro
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const PlayerControllerScript = preload("res://scripts/game/player_controller.gd")
 const VIEW_MODEL_SCRIPT = preload("res://scripts/ui/military_view_model.gd")
-const UnitRosterScript = preload("res://scripts/ui/components/military/military_unit_roster.gd")
 
 signal dossier_requested(kind: String, id: int, cell: int)
 signal peace_negotiation_requested(war_id: int)
@@ -74,10 +73,6 @@ var _summoned := false
 @onready var _toggle_auto_retrain: Button = %ToggleAutoRetrain
 @onready var _toggle_levy: Button = %ToggleLevy
 @onready var _toggle_auto_discharge: Button = %ToggleAutoDischarge
-@onready var _share_summary: Label = %ShareSummary
-@onready var _clear_shares: Button = %ClearSharesButton
-@onready var _share_bar: DossierStackedBar = %ShareBar
-@onready var _unit_roster = %UnitRoster
 @onready var _barracks_caption: Label = %BarracksCaption
 @onready var _barracks_table: DossierLedgerTable = %BarracksTable
 @onready var _training_card: PanelContainer = %TrainingCard
@@ -154,8 +149,7 @@ func _ready() -> void:
 	IconButton.apply_with_text(_toggle_auto_discharge, &"action.back", "超编退伍",
 		IconButton.SMALL, "超过目标时自动退伍", true)
 	for button in [_overview_war_link, _quality_best,
-			_quality_cheap, _toggle_auto_retrain, _toggle_levy, _toggle_auto_discharge,
-			_clear_shares]:
+			_quality_cheap, _toggle_auto_retrain, _toggle_levy, _toggle_auto_discharge]:
 		button.focus_mode = Control.FOCUS_ALL
 		button.custom_minimum_size = Vector2(button.custom_minimum_size.x,
 			maxf(button.custom_minimum_size.y, 34.0))
@@ -192,7 +186,6 @@ func _refresh_layout() -> void:
 	_signatures.erase("__layout_stamp__")
 	_apply_layout()
 func _bind_forces() -> void:
-	_clear_shares.pressed.connect(func() -> void: ForceTarget.clear_all_shares(self))
 	_quality_best.pressed.connect(func() -> void: ForceTarget.on_quality_policy(self, 0))
 	_quality_cheap.pressed.connect(func() -> void: ForceTarget.on_quality_policy(self, 1))
 	_toggle_auto_retrain.toggled.connect(_on_toggle.bind(
@@ -200,13 +193,6 @@ func _bind_forces() -> void:
 	_toggle_levy.toggled.connect(_on_toggle.bind(PlayerControllerScript.COMMAND_MILITARY_LEVY))
 	_toggle_auto_discharge.toggled.connect(_on_toggle.bind(
 		PlayerControllerScript.COMMAND_MILITARY_AUTO_DISCHARGE))
-	_share_bar.set_segments("", [])
-	_share_bar.show_legend = false
-	_share_bar.segment_clicked = _on_share_bar_clicked
-	_unit_roster.empty_text = "暂无已解锁兵种"
-	_unit_roster.share_step.connect(_on_roster_step)
-	_unit_roster.share_set.connect(func(unit_id: String, bp: int) -> void:
-		ForceTarget.set_unit_share(self, unit_id, bp))
 	_barracks_table.empty_text = "尚无兵营"
 	_barracks_table.row_selected.connect(func(cell) -> void: locate_cell_requested.emit(int(cell)))
 	_barracks_table.row_action.connect(_on_barracks_action)
@@ -640,14 +626,6 @@ func _refresh_forces() -> void:
 	_toggle_auto_retrain.set_pressed_no_signal(bool(_forces.get("auto_retrain", true)))
 	_toggle_levy.set_pressed_no_signal(bool(_forces.get("levy_enabled", true)))
 	_toggle_auto_discharge.set_pressed_no_signal(bool(_forces.get("auto_discharge", false)))
-	var assigned := int(_forces.get("share_total", 0))
-	var remainder := maxi(0, 10000 - assigned)
-	_share_summary.text = String(_forces.get("share_summary", "已配 %.0f%% · 民兵 %.0f%%" % [assigned / 100.0, remainder / 100.0]))
-	_clear_shares.visible = assigned > 0
-	var roster_stamp := [_forces.get("shares", []), assigned, _forces.get("militia_unlocked", true), _forces.get("unlocked_count", 0), _forces.get("gate_known", false), _forces.get("daily_wage", 0.0)]
-	if _changed("shares", roster_stamp):
-		_share_bar.set_segments("", _forces.shares)
-		_apply_unit_roster(_forces)
 	_barracks_caption.text = String(_forces.get("barracks_caption", ""))
 	if _changed("barracks", _forces.barracks):
 		_apply_barracks(_forces.barracks)
@@ -670,17 +648,9 @@ func _mode_quality_sync(policy: int) -> void:
 	_quality_cheap.set_pressed_no_signal(policy == 1)
 
 
-## 名册只列国家现在真的能编成的兵种；民兵作为“剩余份额”的持有者在行尾出现。
-func _apply_unit_roster(forces: Dictionary) -> void:
-	_unit_roster.empty_text = String(forces.get("roster_empty_text", "尚未解锁兵种"))
-	_unit_roster.set_units(forces.get("units", []))
-
-
 func _apply_barracks(rows: Array) -> void: MilitaryTableRows._apply_barracks(_barracks_table, rows)
 func _apply_training(rows: Array) -> void: MilitaryTableRows._apply_training(_training_table, rows)
 func _on_toggle(enabled: bool, command: StringName) -> void: ForceTarget.on_toggle(self, enabled, command)
-func _on_roster_step(unit_id: String, delta_bp: int) -> void: ForceTarget._on_roster_step(self, unit_id, delta_bp)
-func _on_share_bar_clicked(unit_id: String, ratio: float) -> void: ForceTarget._on_share_bar_clicked(self, unit_id, ratio)
 func _on_barracks_action(cell, action_id: String) -> void: ForceTarget.on_barracks_action(self, int(cell), action_id)
 
 

@@ -145,31 +145,6 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
                 return false;
             }
             break;
-        case MCMD_CONFIG_SET: {
-            if (!need_country()) return false;
-            if (command.ints.size() % 2 != 0) {
-                error = "command_bad_shares";
-                return false;
-            }
-            int64_t sum = 0;
-            for (size_t i = 0; i + 1 < command.ints.size(); i += 2) {
-                if (!unit_ok(command.ints[i])) {
-                    error = "command_bad_unit";
-                    return false;
-                }
-                const int32_t bp = command.ints[i + 1];
-                if (bp < 0 || bp > 10000) {
-                    error = "command_bad_share_bp";
-                    return false;
-                }
-                sum += bp;
-            }
-            if (sum > 10000) {
-                error = "command_shares_exceed_10000";
-                return false;
-            }
-            break;
-        }
         case MCMD_BARRACKS_PAUSE: {
             if (!need_country()) return false;
             if (!need_cell(command.cell)) return false;

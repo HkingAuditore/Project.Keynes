@@ -13,31 +13,45 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     ST_STEP(sim, 25);
     ST_CHECK(sim.core._corps.size() == 1 && !sim.core._corps[0].armies.empty() &&
         sim.core.country_soldiers(0) == 100, "campaign auto-recruits and fills without manual embark");
-    for (int mode = 0; mode < 4; ++mode) {
+    // Whom does the AI attack? 0 baseline, 1 an army hidden inland, 2 the same
+    // army on the border, 3 no money, 4 nothing at all known about anyone.
+    int choice[5];
+    for (int mode = 0; mode < 5; ++mode) {
         auto review = sim.core;
         auto d = sim.dg;
         d.day = review._last_day = 30;
         d.country_annual_revenue[0] = 365000000;
         if (mode == 3) d.country_cash[0] = 0;
+        if (mode == 4) for (int32_t c = 0; c < t.cell_count; ++c) if (d.cell_owner_slot[c] != 0) d.cell_population[c] = 0;
         if (mode == 1 || mode == 2) {
-            const int32_t cell = mode == 1 ? cell_at(23, 10) : cell_at(14, 10);
-            const auto lot = review.lot_find_or_create(MILITARY_LOT_GARRISON, cell, 1, 0, 256);
-            ST_CHECK(lot >= 0, "neighbor sighting fixture");
+            // The baseline's victim, one cell from our border or well behind it.
+            int32_t cell = -1;
+            for (int32_t c = 0; c < t.cell_count && cell < 0; ++c) {
+                if (d.cell_owner_slot[c] != choice[0]) continue;
+                bool near = false;
+                for (int dir = 0; dir < 6; ++dir) near |= t.neighbors[c * 6 + dir] >= 0 && d.cell_owner_slot[t.neighbors[c * 6 + dir]] == 0;
+                if (near == (mode == 2)) cell = c;
+            }
+            const auto lot = review.lot_find_or_create(MILITARY_LOT_GARRISON, cell, choice[0], 0, 256);
+            ST_CHECK(cell >= 0 && lot >= 0, "neighbor sighting fixture");
             review._lots.count[lot] = 10000;
         }
         review.set_ai_country(0, true);
         review._ai_next_decision_day[0] = 30;
         std::vector<MilitaryIntent> requests;
         review.run_country_ai(d, requests);
-        int target_slot = -1;
+        choice[mode] = -1;
         for (const auto &cmd : review._pending) if (cmd.op == MCMD_WAR_DECLARE) {
-            target_slot = review.country_slot_for_handle(cmd.other);
-            ST_CHECK(cmd.count == MPEACE_CEDE_CELL && d.cell_owner_slot[cmd.value] == target_slot &&
+            choice[mode] = review.country_slot_for_handle(cmd.other);
+            ST_CHECK(cmd.count == MPEACE_CEDE_CELL && d.cell_owner_slot[cmd.value] == choice[mode] &&
                 cmd.effective_day == 31 && cmd.value != second, "AI only claims a directly observed border cell");
         }
-        ST_CHECK(target_slot == (mode == 3 ? -1 : mode == 2 ? 2 : 1),
-            "an inland garrison is unknown; a border garrison changes the choice; insolvency prevents declaration");
     }
+    const auto choices = " " + std::to_string(choice[0]) + "/" + std::to_string(choice[1]) + "/" + std::to_string(choice[2]) + "/" +
+        std::to_string(choice[3]) + "/" + std::to_string(choice[4]);
+    ST_CHECK(choice[0] > 0 && choice[1] == choice[0], "an army it cannot see does not change its mind" + choices);
+    ST_CHECK(choice[2] != choice[0], "an army on the border does" + choices);
+    ST_CHECK(choice[3] == -1 && choice[4] == -1, "no war without money, and none against the unknown" + choices);
     declaration.count = MPEACE_CEDE_CELL;
     declaration.value = base;
     ST_CHECK(!sim.submit(MCMD_WAR_DECLARE, 0, declaration) && sim.error == "war_bad_claim",

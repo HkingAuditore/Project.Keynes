@@ -2,6 +2,10 @@ extends RefCounted
 
 const DAYS := 80
 const TREATY_DAY := 56
+## On the march route. A treaty may only take land the army has occupied, and
+## empty land turns neutral every morning, so the enemy claims it again daily.
+const CESSION_CELL := 4503
+const CLAIM_FROM := 40
 const MARCH_TARGET := 4405
 const WAR_DECLARED := 40
 const CONTROL_CHANGED := 43
@@ -33,7 +37,7 @@ var _construction_market := -1
 var _army := 0
 var peaceful_scout := false
 var _march_target := -1
-var _cession_cell := -1
+var _cession_cell := CESSION_CELL
 var _explored_before_orders := PackedByteArray()
 var _prior_species: PackedInt32Array
 var _prior_ration := -1
@@ -64,7 +68,6 @@ func _init(host: WorldRuntimeHost, check: Callable, restored_day: int = 0) -> vo
 		if _map.country_slot_arr[cell] > 0:
 			_enemy = int(ext.get_country_cell_summary(cell).get("country_handle", 0))
 			if _enemy != 0:
-				_cession_cell = cell
 				break
 	_prior_species = _map.bio_occupancy_bits_arr.duplicate()
 	economy.construction_command_settled.connect(_print_construction)
@@ -105,6 +108,8 @@ func ready(max_slices: int) -> bool:
 
 
 func issue_for_day(day: int) -> void:
+	if not peaceful_scout and day >= CLAIM_FROM and day < TREATY_DAY:
+		_transfer(CESSION_CELL, _enemy, day + 1)
 	match day:
 		1:
 			for tech in [&"tech.military.war_bands", &"tech.wild_flax_collection",
@@ -132,7 +137,7 @@ func issue_for_day(day: int) -> void:
 		29, 36, 43, 50:
 			# Exercise additional discoveries away from the march as well.
 			for cell in _map.cell_count():
-				if cell != _march_target and _map.is_water_arr[cell] == 0 \
+				if cell != _march_target and cell != CESSION_CELL and _map.is_water_arr[cell] == 0 \
 						and _map.country_slot_arr[cell] < 0 and _map.physical_visible_arr[cell] == 0 \
 						and _map.cell_research_signal_offsets[cell + 1] > _map.cell_research_signal_offsets[cell]:
 					_transfer(cell, _player, day + 1)
@@ -183,8 +188,6 @@ func _issue_military_on_boundary(_from_day: int, finished_day: int, _generation:
 				_record(_military.submit([{"op": "test.army.stance", "army": _army, "count": ASSAULT_STANCE}]),
 					{"op": "military.stance", "army": _army, "stance": ASSAULT_STANCE, "effective_day": day})
 		TREATY_DAY:
-			# Uninhabited land reverts to neutral after the initial claim.
-			# Use the foreign settlement, not the temporary exploration target.
 			var wars: Array = _military.country_snapshot(_player).get("wars", [])
 			_check.call("the peace treaty cedes an enemy-owned cell", not wars.is_empty()
 				and int(ext.get_country_cell_summary(_cession_cell).get("country_handle", 0)) == _enemy)
@@ -309,13 +312,13 @@ func collect_day(day: int, max_slices: int) -> void:
 		_check.call("treaty outcome separates agreement and actual transfer on D%d" % day,
 			reports.size() == 1 and reports[0].end_day == TREATY_DAY and reports[0].days > 0
 			and reports[0].gained == (0 if day == TREATY_DAY else 1) and not reports[0].lost
-			and reports[0].pending == (2 if day == TREATY_DAY else 0) and not reports[0].unconfirmed)
+			and reports[0].pending == (1 if day == TREATY_DAY else 0) and not reports[0].unconfirmed)
 	if day == TREATY_DAY - 1 or day == TREATY_DAY:
 		var result := ext.get_military_daily_result()
 		_check.call("paid stock consumption is not a second treasury debit on D%d" % day,
 			int(_military.report().get("ledger_consumed", 0)) > 0
-			# D56: cede the last holding and retire the now landless country.
-			and result.get("country_ops") == (2 if day == TREATY_DAY else 0))
+			# D56: the cession. The enemy keeps its settlement and survives.
+			and result.get("country_ops") == (1 if day == TREATY_DAY else 0))
 	if day == TREATY_DAY + 1:
 		var ceded := int(ext.get_country_cell_summary(_cession_cell).get("country_handle", 0)) == _player
 		_check.call("cession settles with physical vision on D57", ceded and bool(commit.get("vision_solved", false))

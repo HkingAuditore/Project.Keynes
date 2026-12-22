@@ -434,7 +434,6 @@ uint64_t MilitaryCore::state_hash() const {
         }
         h = mix_scalar<int32_t>(h, p.pay_ratio_30_q16);
         h = mix_scalar<int64_t>(h, p.per_soldier_cost);
-        for (int32_t bp : p.config_share_bp) h = mix_scalar<int32_t>(h, bp);
     }
     h = mix_scalar<uint64_t>(h, (uint64_t)_cell_states.size());
     for (const MilitaryCellState &st : _cell_states) {

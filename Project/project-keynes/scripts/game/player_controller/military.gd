@@ -169,7 +169,6 @@ static func command_rejection_message(code: String) -> String:
 		"command_bad_state_building": "建筑不在军事目录里。",
 		"military_state_building_unmapped": "该建筑暂未接入建造系统。",
 		"military_executor_unavailable": "军事机构尚未接通。",
-		"command_shares_exceed_10000": "兵种份额合计不能超过 100%。",
 		"opinion_too_low": "对方不愿签约，好感不足。",
 		"embargo_active": "双方仍有贸易禁运，对方拒绝签约。",
 		"recent_breach": "撕约冷却期未过，对方拒绝重新立约。",
@@ -493,10 +492,6 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"military.force.set_target":
 			entry["count"] = int(args.get("mode", 0))
 			entry["value"] = int(args.get("value", 0))
-		"military.config.set":
-			var shares := {}
-			shares[String(args.get("unit", ""))] = int(args.get("bp", 0))
-			entry["shares"] = shares
 		"military.config.set_quality_policy":
 			entry["policy"] = int(args.get("policy", 0))
 		"military.config.auto_retrain", "military.force.set_levy", \

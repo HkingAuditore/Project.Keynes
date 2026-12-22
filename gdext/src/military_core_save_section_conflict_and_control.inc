@@ -282,13 +282,6 @@
                     p.spend_procurement_30 = r.i64();
                     p.spend_upkeep_30 = r.i64();
                     p.per_soldier_cost = r.i64();
-                    const uint32_t m = r.u32();
-                    if (m > (uint32_t)MILITARY_MAX_UNIT_TYPES) {
-                        error = "pkmi_bad_policy_shares";
-                        return false;
-                    }
-                    p.config_share_bp.assign(m, 0);
-                    for (uint32_t k = 0; k < m; ++k) p.config_share_bp[k] = r.i32();
                     if (!r.ok()) break;
                 }
                 break;

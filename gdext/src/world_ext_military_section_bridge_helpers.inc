@@ -139,7 +139,6 @@ const MilitaryOpName kMilitaryOps[] = {
     {"force.set_target", MCMD_FORCE_SET_TARGET},
     {"force.set_levy", MCMD_FORCE_SET_LEVY},
     {"force.set_auto_discharge", MCMD_FORCE_SET_AUTO_DISCHARGE},
-    {"config.set", MCMD_CONFIG_SET},
     {"config.set_quality_policy", MCMD_CONFIG_SET_QUALITY_POLICY},
     {"config.auto_retrain", MCMD_CONFIG_AUTO_RETRAIN},
     {"barracks.pause", MCMD_BARRACKS_PAUSE},

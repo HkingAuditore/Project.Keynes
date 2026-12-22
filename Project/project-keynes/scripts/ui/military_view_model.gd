@@ -62,7 +62,6 @@ const EXPLORATION_RESULT_SEEN_WITH_UNOBSERVABLE := 2
 const EXPLORATION_RESULT_FAILED_NO_RETURN := 3
 const EXPLORATION_RESULT_CANCELLED := 4
 const BAND_LABELS: Array[String] = ["低", "中", "高"]
-const SHARE_STEP_BP := 500
 const SUPPLY_HORIZON_DAYS := 30.0
 ## Render-snapshot army flags (military-runtime.md §9).
 const FLAG_LOW_SUPPLY := 1
@@ -453,36 +452,8 @@ func forces_model() -> Dictionary:
 	return ForceProjection.forces_model(self)
 
 
-func shares_by_unit() -> Dictionary:
-	return ForceProjection.shares_by_unit(self)
-
-
-func share_segments(shares: Dictionary) -> Array:
-	return ForceProjection.share_segments(self, shares)
-
-
-static func _shade(color: Color, ordinal: int) -> Color:
-	return ForceProjection._shade(color, ordinal)
-
-
-func _share_total(shares: Dictionary) -> int:
-	return ForceProjection._share_total(self, shares)
-
-
-func unit_share_rows(shares: Dictionary) -> Array:
-	return ForceProjection.unit_share_rows(self, shares)
-
-
-func _militia_row(total: int) -> Dictionary:
-	return ForceProjection._militia_row(self, total)
-
-
 func militia_index() -> int:
 	return ForceProjection.militia_index(self)
-
-
-static func _normalize_stats(rows: Array) -> void:
-	ForceProjection._normalize_stats(rows)
 
 
 func locked_unit_count() -> int:

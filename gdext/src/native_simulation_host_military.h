@@ -118,8 +118,6 @@ public:
     bool stamp_commands(MilitaryCommandBatch &batch) const;
     void admit(MilitaryCommandBatch &batch);
     void resolve_training_units(const godot::Dictionary &source, MilitaryCommand &command) const;
-    bool resolve_config_shares(const godot::Dictionary &source, MilitaryCommand &command,
-                              std::string &error) const;
     const char *preflight_construction(const RuntimeCountryPodSnapshot &state,
         uint64_t country, int32_t cell, int32_t type, bool demolishing,
         int64_t day, int32_t &building, int32_t &slot) const;

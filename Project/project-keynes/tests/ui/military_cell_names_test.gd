@@ -65,7 +65,7 @@ class MilitaryFacadeStub extends RefCounted:
 		return {}
 
 	func country_snapshot(_country: int) -> Dictionary:
-		return {"ok": true, "has_policy": true, "config_share_bp": PackedInt32Array()}
+		return {"ok": true, "has_policy": true}
 
 	func armies(_country: int) -> Array:
 		return []

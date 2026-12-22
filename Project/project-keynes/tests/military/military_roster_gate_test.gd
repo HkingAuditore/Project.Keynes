@@ -106,8 +106,8 @@ func _check_country_model_wires_names_and_gate() -> void:
 			_unit_tech("tribal_warriors"))
 
 
-## 只研究青铜矛兵目录声明的科技：该兵种可用，其他后续兵种不可用；已经占着
-## 份额的未解锁兵种要留着；民兵受战团组织门控。
+## 只研究青铜矛兵目录声明的科技：该兵种可用，其他后续兵种不可用；
+## 民兵受战团组织门控。
 func _check_gate_filters_roster_and_codex() -> void:
 	var bronze_tech := _unit_tech("bronze_spearmen")
 	var tribal_tech := _unit_tech("tribal_warriors")
@@ -120,11 +120,6 @@ func _check_gate_filters_roster_and_codex() -> void:
 	_expect("locked militia names its gate",
 		pre_war_vm.technology_name(pre_war_vm.unit_unlock_tech(militia_idx)) == "战团组织",
 		pre_war_vm.technology_name(pre_war_vm.unit_unlock_tech(militia_idx)))
-	_expect("roster hides locked militia before war bands", pre_war_vm.unit_share_rows({}).is_empty())
-	var pre_forces: Dictionary = pre_war_vm.build("forces")
-	_expect("forces model reports locked militia and gate hint",
-		not bool(pre_forces.get("militia_unlocked", true))
-		and "战团组织" in String(pre_forces.get("roster_empty_text", "")))
 	var model := _country_model(_researched([bronze_tech, militia_tech]))
 	var vm = _military_view_model_script.new()
 	vm.configure(model)
@@ -144,40 +139,11 @@ func _check_gate_filters_roster_and_codex() -> void:
 	equipped_vm.configure(_country_model(_researched([tribal_tech])))
 	_expect("tribal warriors unlock with composite tools",
 		equipped_vm.unit_unlocked(equipped_vm.unit_index("tribal_warriors")))
-	var shares := {"bronze_spearmen": 2500, "iron_infantry": 1000}
-	var rows: Array = vm.unit_share_rows(shares)
-	var ids: Array = []
-	for row_value in rows:
-		ids.append(String((row_value as Dictionary).get("id", "")))
-	_expect("roster lists the unlocked unit", ids.has("bronze_spearmen"), str(ids))
-	_expect("roster keeps a locked unit that still holds a share", ids.has("iron_infantry"),
-		str(ids))
-	_expect("roster drops locked units without a share", not ids.has("cavalry"), str(ids))
-	for row_value in rows:
-		var row: Dictionary = row_value
-		var unit_id := String(row.get("id", ""))
-		_expect("roster row %s shows a display name" % unit_id,
-			String(row.get("name", "")) != unit_id, String(row.get("name", "")))
-		_expect("roster row %s reports its attack" % unit_id, float(row.get("attack", 0.0)) > 0.0)
-		_expect("roster row %s reports a share ratio" % unit_id,
-			float(row.get("attack_ratio", -1.0)) >= 0.0)
-		if unit_id == "iron_infantry":
-			_expect("locked row cannot raise its share", not bool(row.get("can_raise", true)))
-			_expect("locked row is flagged", bool(row.get("locked", false)))
-	_expect("gate counts the locked units", vm.locked_unit_count() > 0,
-		str(vm.locked_unit_count()))
-	# 民兵是兵种，也是「没分配掉的份额」的持有者：必须排最后、有一行、不能加份额。
-	var militia_rows := 0
-	var last_row: Dictionary = rows[rows.size() - 1] if not rows.is_empty() else {}
-	for row_value in rows:
-		if bool((row_value as Dictionary).get("is_militia_row", false)):
-			militia_rows += 1
-	_expect("roster has exactly one militia row", militia_rows == 1, str(militia_rows))
-	_expect("militia closes the roster", bool(last_row.get("is_militia_row", false)),
-		String(last_row.get("id", "")))
-	_expect("militia owns the unassigned share", int(last_row.get("bp", -1)) == 6500,
-		str(last_row.get("bp", -1)))
-	_expect("militia cannot raise its share", not bool(last_row.get("can_raise", true)))
+	var facts: Dictionary = vm.unit_facts(spears)
+	_expect("unit facts show a display name", String(facts.get("name", "")) == "铜甲矛兵", String(facts.get("name", "")))
+	_expect("unit facts report the attack", float(facts.get("attack", 0.0)) > 0.0)
+	_expect("gate counts the locked units", vm.locked_unit_count() > 0, str(vm.locked_unit_count()))
+	_expect("national shares stay deleted", not vm.build("forces").has("units"))
 
 
 ## 拿不到国家科技快照时（离线/夹具）不能过滤，否则面板会一片空白。
@@ -190,11 +156,6 @@ func _check_unknown_gate_shows_everything() -> void:
 	_expect("unknown gate unlocks everything",
 		vm.unit_unlocked(vm.unit_index("iron_infantry")))
 	_expect("unknown gate filters nothing", vm.locked_unit_count() == 0)
-	var rows: Array = vm.unit_share_rows({})
-	# 全目录 + 一行民兵（unlocked_unit_count() 只数非民兵兵种）。
-	_expect("unknown gate lists the whole catalog",
-		rows.size() == vm.unlocked_unit_count() + 1,
-		"%d vs %d" % [rows.size(), vm.unlocked_unit_count()])
 
 
 # ── fixtures ─────────────────────────────────────────────────────────────
@@ -246,7 +207,6 @@ func _country_snapshot() -> Dictionary:
 		"ok": true, "country_slot": 0, "has_policy": true,
 		"daily_wage": int(0.42 * 10000), "per_soldier_cost": int(0.42 * 10000),
 		"target_mode": 0, "target_value": 0, "effective_target": 0,
-		"config_share_bp": PackedInt32Array(),
 		"barracks": [], "training": [], "wars": [],
 	}
 

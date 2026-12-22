@@ -12,13 +12,12 @@
 // (staggered by slot). A main decision runs the whole agenda:
 //   1. BUDGET force target = 8% (peace) / 20% (alert: an adjacent country is
 //      >= 2x stronger) / 40% (war) of annual revenue, per day.
-//   2. Unit configuration: best 3 unlocked non-artillery units by
-//      (attack + defense) / equipment value, weighted 50/30/20, plus 10%
-//      artillery when one is unlocked.
+//   2. Establishment: corps quotas for the army that budget, people and posts
+//      can carry, in peace and war (military_core_ai_corps.inc).
 //   3. state.build barracks in the most populous owned+controlled cells while
 //      posts (+ posts under construction / pending) < min(target, population cap).
-//   4. War: size corps from the national trained roster, dispatch unassigned
-//      corps to uncovered fronts and issue standing orders through D+1.
+//   4. War, every 7 days and the day after an alarm: post idle corps, order
+//      each front by the same outlook the player reads, open new fronts.
 //   5. Peace: annex (sole occupier of everything) / cede (occupied enemy cells)
 //      / white peace when losing or the war is long, priced with evaluate_peace
 //      and only proposed when price <= willing (the core applies the same rule
@@ -59,7 +58,6 @@ constexpr int64_t kPeaceCedeMinDays = 120;
 constexpr int64_t kPeaceWhiteLongDays = 2 * 365;
 constexpr int64_t kPeaceWhiteLosingDays = 90;
 constexpr int32_t kMaxCedeTerms = 16;
-constexpr int32_t kArtilleryShareBp = 1000;
 constexpr int64_t kEquipmentUnavailable = 0x3fffffffffffffffll;
 
 struct AiScratch {
@@ -72,9 +70,16 @@ struct AiScratch {
     std::vector<int64_t> owned_cells;
     std::vector<int64_t> strength;
     std::map<std::pair<int32_t, int32_t>, int64_t> seen;
+    std::map<std::pair<int32_t, int32_t>, int64_t> border_people; // living next to our land
+    // What `us` believes `them` can field: what it saw, or what the towns along
+    // the border could raise, with a margin when nobody was seen. Zero means
+    // no knowledge at all, never a proof of weakness.
     int64_t estimate(int32_t us, int32_t them) const {
-        const auto entry = seen.find({us, them});
-        return entry == seen.end() ? 0 : entry->second;
+        const auto sighted = seen.find({us, them});
+        const auto guessed = border_people.find({us, them});
+        const int64_t raised = guessed == border_people.end() ? 0 : guessed->second;
+        if (sighted == seen.end()) return raised * 13 / 10;
+        return std::max(sighted->second, raised);
     }
     std::vector<uint8_t> adjacent;     // owner-based, cap * cap
     std::vector<std::array<int64_t, 6>> category_price;
@@ -119,6 +124,7 @@ void build_scratch(const MilitaryCore &core, const MilitaryWorldDigest &digest, 
     s.owned_cells.assign((size_t)cap, 0);
     s.strength.assign((size_t)cap, 0);
     s.seen.clear();
+    s.border_people.clear();
     s.adjacent.assign((size_t)cap * (size_t)cap, 0);
     for (int32_t c = 0; c < cells; ++c) {
         const int32_t owner = owner_at(digest, c);
@@ -177,6 +183,27 @@ void build_scratch(const MilitaryCore &core, const MilitaryWorldDigest &digest, 
             if (us < 0 || us == slot || std::find(observers.begin(), observers.begin() + n, us) != observers.begin() + n) continue;
             observers[n++] = us;
             s.seen[{us, slot}] += power;
+        }
+    }
+    // Border towns are in plain sight. Assume the usual peacetime share of them
+    // under arms, fighting like militia of their era.
+    if (core._catalog.militia_unit >= 0) {
+        const auto &militia = core._catalog.units[(size_t)core._catalog.militia_unit];
+        for (int32_t c = 0; c < cells; ++c) {
+            const int32_t them = s.eff[(size_t)c];
+            const int64_t people = (size_t)c < digest.cell_population.size() ? digest.cell_population[(size_t)c] : 0;
+            if (them < 0 || them >= cap || people <= 0) continue;
+            const int64_t power = mul_div(mul_div(people, kPopCapPeaceBp, 10000) + 1, mul_div((int64_t)militia.attack_q16 +
+                militia.defense_q16, era_factor_militia_q16(core.militia_era(them)), MILITARY_Q16), 2 * (int64_t)MILITARY_Q16);
+            std::array<int32_t, 6> told{};
+            size_t n = 0;
+            for (size_t dir = 0; dir < 6; ++dir) {
+                const int32_t neighbor = core._terrain.neighbors[(size_t)c * 6 + dir];
+                const int32_t us = neighbor >= 0 ? s.eff[(size_t)neighbor] : -1;
+                if (us < 0 || us == them || us >= cap || std::find(told.begin(), told.begin() + n, us) != told.begin() + n) continue;
+                told[n++] = us;
+                s.border_people[{us, them}] += power;
+            }
         }
     }
     // Cheapest market price for every (category, minimum quality) threshold.
@@ -321,72 +348,6 @@ int64_t decide_budget(MilitaryCore &core, const MilitaryWorldDigest &digest, con
     return ai_submit(core, handle, std::move(cmd)) ? daily : 0;
 }
 
-void decide_config(MilitaryCore &core, const MilitaryWorldDigest &digest, AiScratch &s, int32_t slot,
-                   uint64_t handle) {
-    const MilitaryCatalog &c = core._catalog;
-    const int32_t units = (int32_t)c.units.size();
-    s.ranked.clear();
-    int32_t best_art = -1;
-    int64_t best_art_score = -1;
-    for (int32_t u = 0; u < units; ++u) {
-        if (u == c.militia_unit) continue;
-        const MilitaryUnitType &t = c.units[(size_t)u];
-        if (!unlocked(digest, slot, t.unlock_bit)) continue;
-        const int64_t power = (int64_t)t.attack_q16 + (int64_t)t.defense_q16;
-        const int64_t equipment = equipment_value(core, s, t, slot);
-        if (equipment >= kEquipmentUnavailable) continue;
-        const int64_t score = mul_div(power, (int64_t)1 << 24, std::max<int64_t>(1, equipment));
-        if (t.unit_class == (uint8_t)MILITARY_CLASS_ARTILLERY) {
-            if (score > best_art_score) {
-                best_art_score = score;
-                best_art = u;
-            }
-            continue;
-        }
-        s.ranked.push_back({score, u});
-    }
-    std::sort(s.ranked.begin(), s.ranked.end(), [](const std::pair<int64_t, int32_t> &a,
-                                                   const std::pair<int64_t, int32_t> &b) {
-        if (a.first != b.first) return a.first > b.first;
-        return a.second < b.second;
-    });
-    if (s.ranked.size() > 3) s.ranked.resize(3);
-    if (s.ranked.empty() && best_art < 0) return;
-    std::vector<int32_t> want((size_t)units, 0);
-    const int32_t art = best_art >= 0 ? kArtilleryShareBp : 0;
-    const int32_t rest = s.ranked.empty() ? 0 : 10000 - art;
-    static const int32_t kW[3][3] = {{100, 0, 0}, {60, 40, 0}, {50, 30, 20}};
-    if (!s.ranked.empty()) {
-        const size_t k = s.ranked.size() - 1;
-        int32_t assigned = 0;
-        for (size_t i = 0; i < s.ranked.size(); ++i) {
-            const int32_t bp = rest * kW[k][i] / 100;
-            want[(size_t)s.ranked[i].second] = bp;
-            assigned += bp;
-        }
-        want[(size_t)s.ranked[0].second] += rest - assigned;
-    }
-    if (best_art >= 0) want[(size_t)best_art] += s.ranked.empty() ? kArtilleryShareBp : art;
-    const MilitaryCountryPolicy &p = core._policies[(size_t)slot];
-    bool same = true;
-    for (int32_t u = 0; u < units; ++u) {
-        const int32_t cur = (size_t)u < p.config_share_bp.size() ? p.config_share_bp[(size_t)u] : 0;
-        if (cur != want[(size_t)u]) {
-            same = false;
-            break;
-        }
-    }
-    if (same) return;
-    MilitaryCommand cmd;
-    cmd.op = MCMD_CONFIG_SET;
-    for (int32_t u = 0; u < units; ++u) {
-        if (want[(size_t)u] <= 0) continue;
-        cmd.ints.push_back(u);
-        cmd.ints.push_back(want[(size_t)u]);
-    }
-    ai_submit(core, handle, std::move(cmd));
-}
-
 void decide_barracks(MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s, int32_t slot,
                      uint64_t handle, bool at_war_any, std::vector<MilitaryIntent> &intents) {
     const MilitaryCatalog &c = core._catalog;
@@ -468,81 +429,10 @@ void decide_barracks(MilitaryCore &core, const MilitaryWorldDigest &digest, cons
     }
 }
 
-// Make a single national allocation, rather than independently committing
-// the same reserve to each simultaneous war. Reuse existing organizations.
-bool decide_war_corps(MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t slot, uint64_t handle, bool austerity) {
-    std::vector<const MilitaryFront *> lines;
-    for (const auto &line : core._fronts) {
-        const auto *war = core.find_war_const(line.war);
-        if (line.last_contact != core.last_day() || !war || !war->active ||
-            (war->attacker_handle != handle && war->defender_handle != handle)) continue;
-        lines.push_back(&line);
-    }
-    if (lines.empty()) return false;
-    std::sort(lines.begin(), lines.end(), [](const auto *a, const auto *b) {
-        return a->edges.size() != b->edges.size() ? a->edges.size() > b->edges.size() : a->id < b->id;
-    });
-    const auto count = std::min(lines.size(), kMaxCorpsPerCountry);
-    std::vector<const MilitaryCorps *> available;
-    std::vector<uint64_t> covered;
-    size_t groups = 0;
-    for (const auto &group : core._corps) {
-        if (group.country != handle || group.closing || group.is_template) continue;
-        ++groups;
-        if (group.front) covered.push_back(group.front);
-        else available.push_back(&group);
-    }
-    std::vector<int64_t> trained(core._catalog.units.size(), 0);
-    const auto &lots = core._lots;
-    for (size_t i = 0; i < lots.active.size(); ++i) {
-        if (!lots.active[i] || lots.country_slot[i] != slot || lots.count[i] <= 0) continue;
-        const auto unit = lots.unit_type[i];
-        if (size_t(unit) < trained.size() && unlocked(digest, slot, core._catalog.units[unit].unlock_bit))
-            trained[unit] += lots.count[i];
-    }
-    MilitaryCommand quota;
-    quota.count = 1;
-    for (size_t unit = 0; unit < trained.size(); ++unit) {
-        const auto heads = (trained[unit] - trained[unit] / 4) / int64_t(count);
-        if (heads <= 0) continue;
-        quota.ints.push_back(int32_t(unit));
-        quota.ints.push_back(int32_t(std::min<int64_t>(heads, INT32_MAX)));
-    }
-    if (quota.ints.empty()) return false;
-    bool created = false;
-    size_t reserve = 0;
-    for (size_t index = 0; index < count; ++index) {
-        const auto &line = *lines[index];
-        const auto &war = *core.find_war_const(line.war);
-        const auto side = war.attacker_handle == handle ? 0 : 1;
-        const bool short_food = ration_pressure(line, side, core.last_day());
-        const int order = austerity || short_food ? 0 : (side == 0 ? 2 : 1);
-        if (line.orders[side] != order) {
-            MilitaryCommand cmd;
-            cmd.op = MCMD_FRONT_SET_ORDER; cmd.other = line.id; cmd.count = order;
-            ai_submit(core, handle, std::move(cmd));
-        }
-        if (std::find(covered.begin(), covered.end(), line.id) != covered.end()) continue;
-        if (reserve < available.size()) {
-            MilitaryCommand cmd;
-            cmd.op = MCMD_CORPS_ASSIGN_FRONT; cmd.other = line.id; cmd.count = available[reserve++]->id;
-            ai_submit(core, handle, std::move(cmd));
-        } else if (groups < kMaxCorpsPerCountry) {
-            quota.op = MCMD_CORPS_CREATE;
-            if (ai_submit(core, handle, quota)) { ++groups; created = true; }
-        }
-    }
-    for (const auto &group : core._corps) {
-        if (group.country != handle || group.closing || group.is_template || group.quotas == quota.ints) continue;
-        quota.op = MCMD_CORPS_EDIT; quota.other = group.id;
-        quota.longs.assign(group.name.begin(), group.name.end());
-        ai_submit(core, handle, quota);
-    }
-    return created;
-}
+#include "military_core_ai_corps.inc"
 
 void decide_peace(MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s, int32_t slot,
-                  uint64_t handle, const MilitaryWar &war, bool strained) {
+                  uint64_t handle, const MilitaryWar &war, bool strained, bool lost) {
     const int32_t enemy = war.attacker_slot == slot ? war.defender_slot : war.attacker_slot;
     const int64_t day = core._last_day;
     const int64_t age = day - war.start_day;
@@ -612,7 +502,10 @@ void decide_peace(MilitaryCore &core, const MilitaryWorldDigest &digest, const A
     const bool losing = score <= -25 * (int64_t)MILITARY_Q16 && age >= kPeaceWhiteLosingDays;
     const bool long_war = age >= kPeaceWhiteLongDays && score <= 0;
     const bool stale = age >= 3 * 365;
-    if (losing || long_war || stale || (strained && age >= kPeaceWhiteLosingDays)) {
+    // Every line is out of reach and the losses only grow: stop paying for it.
+    const int64_t bled = (war.attacker_slot == slot ? 1 : -1) * war.score_casualties_q16();
+    const bool hopeless = lost && age >= kPeaceWhiteLosingDays && score < 0 && bled < 0;
+    if (losing || long_war || stale || hopeless || (strained && age >= kPeaceWhiteLosingDays)) {
         std::vector<int32_t> ints = {MPEACE_WHITE, 0, 0};
         std::vector<int64_t> longs = {0};
         if (fits(ints, longs)) {
@@ -641,6 +534,7 @@ bool decide_declare(MilitaryCore &core, const MilitaryWorldDigest &digest, const
         if (core.at_war(slot, b) || core.truce_active(slot, b, day) ||
             core.non_aggression_active(slot, b, day) || core.are_allies(slot, b)) continue;
         const int64_t theirs = s.estimate(slot, b);
+        if (theirs <= 0) continue;              // nothing known: no war on a guess
         if (own * 10 < theirs * 11) continue;   // ratio >= 1.1
         if (target < 0 || theirs < s.estimate(slot, target)) target = b;
     }
@@ -731,28 +625,36 @@ void MilitaryCore::run_country_ai(const MilitaryWorldDigest &digest, std::vector
         const uint64_t handle = _policy_handle[(size_t)slot];
         if (handle == 0) continue;
         const bool main = ((day + slot) % kAiPeriodDays) == 0;
+        bool attention = main; // money, people and posts
         bool at_war_any = false;
         for (const MilitaryWar &w : _wars) {
             if (w.active && (w.attacker_slot == slot || w.defender_slot == slot)) at_war_any = true;
         }
+        // At war: every week, and the day after an alarm (raise_ai_alarms).
+        if (at_war_any) {
+            attention = true;
+            _ai_next_decision_day[(size_t)slot] = std::min(next_main, next_war_day(day, slot));
+        }
         const auto plan = decide_logistics(*this, digest, slot, handle, at_war_any);
-        if (main) {
+        bool created = false;
+        if (attention) {
             const auto budget = decide_budget(*this, digest, s, slot, handle, at_war_any, plan);
-            decide_config(*this, digest, s, slot, handle);
             if (!plan.austerity && !plan.shortage) {
                 decide_barracks(*this, digest, s, slot, handle, at_war_any, intents);
                 if (decide_local_muster(*this, digest, s, slot, handle, at_war_any, budget) && at_war_any) {
                     const auto receipt = day + MILITARY_RECRUIT_PERIOD - day % MILITARY_RECRUIT_PERIOD + 1;
-                    _ai_next_decision_day[slot] = std::min<int64_t>(next_main, receipt);
+                    _ai_next_decision_day[slot] = std::min<int64_t>(_ai_next_decision_day[slot], receipt);
                 }
             }
+            created = decide_establishment(*this, digest, s, slot, handle, at_war_any);
         }
-        bool follow_up = at_war_any && decide_war_corps(*this, digest, slot, handle, plan.austerity);
+        const bool lost = at_war_any && decide_war_corps(*this, digest, slot, handle, plan.austerity);
+        bool follow_up = at_war_any && created;
         // Index loop: proposals may not mutate _wars (commands apply tomorrow).
         for (size_t wi = 0; wi < _wars.size(); ++wi) {
             const MilitaryWar war = _wars[wi];
             if (!war.active || (war.attacker_slot != slot && war.defender_slot != slot)) continue;
-            if (main) decide_peace(*this, digest, s, slot, handle, war, plan.austerity || plan.shortage);
+            decide_peace(*this, digest, s, slot, handle, war, plan.austerity || plan.shortage, lost);
         }
         if (main && !at_war_any) {
             if (!plan.austerity && decide_declare(*this, digest, s, slot, handle)) follow_up = true;   // mobilise tomorrow
@@ -760,6 +662,22 @@ void MilitaryCore::run_country_ai(const MilitaryWorldDigest &digest, std::vector
         }
         if (follow_up) _ai_next_decision_day[(size_t)slot] = std::min<int64_t>(next_main, day + 1);
     }
+}
+
+// A war, a lost cell or a new front does not wait for the monthly review. The
+// alarm is the ordinary decision date, so a loaded world reacts the same way.
+void MilitaryCore::raise_ai_alarms(int64_t day, uint64_t first_new_front) {
+    const auto wake = [&](int32_t slot) {
+        if (slot < 0 || (size_t)slot >= _ai_country.size() || !_ai_country[(size_t)slot] ||
+            (size_t)slot >= _ai_next_decision_day.size()) return;
+        auto &next = _ai_next_decision_day[(size_t)slot];
+        next = std::min(next, day + 1);
+    };
+    for (const auto &war : _wars) if (war.active && war.start_day == day) { wake(war.attacker_slot); wake(war.defender_slot); }
+    for (const auto &line : _fronts) if (line.id >= first_new_front)
+        if (const auto *war = find_war_const(line.war)) { wake(war->attacker_slot); wake(war->defender_slot); }
+    for (int32_t slot : _ai_lost_ground) wake(slot);
+    _ai_lost_ground.clear();
 }
 
 } // namespace pk

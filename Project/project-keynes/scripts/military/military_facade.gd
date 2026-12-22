@@ -26,7 +26,7 @@ const CATALOG_PATH := MilitaryCatalogCompilerScript.CATALOG_PATH
 const SPEC_COMMON := {
 	force_ops = [
 		"force.set_target", "force.set_levy", "force.set_auto_discharge",
-		"config.set", "config.set_quality_policy", "config.auto_retrain",
+		"config.set_quality_policy", "config.auto_retrain",
 	],
 	building_ops = ["barracks.pause", "train", "state.build", "state.demolish"],
 	policy_ops = ["policy.set_reserve", "set_mobilization", "policy.set_wage", "policy.set_procurement", "policy.set_budget"],
@@ -333,18 +333,6 @@ func set_target(country: int, mode: int, value: int) -> Dictionary:
 func set_levy_enabled(country: int, enabled: bool) -> Dictionary:
 	return submit([{"op": "force.set_levy", "country": country,
 		"count": 1 if enabled else 0}])
-
-
-## `shares` maps dense unit id -> basis points; the native config must sum to at
-## most 10000. This dense-id entry point replaces the whole configuration.
-func set_unit_config(country: int, shares: Dictionary) -> Dictionary:
-	var pairs := PackedInt32Array()
-	var keys := shares.keys()
-	keys.sort()
-	for unit_key in keys:
-		pairs.append(int(unit_key))
-		pairs.append(int(shares[unit_key]))
-	return submit([{"op": "config.set", "country": country, "int_pairs": pairs}])
 
 
 func build_state_building(country: int, cell: int, building: int) -> Dictionary:

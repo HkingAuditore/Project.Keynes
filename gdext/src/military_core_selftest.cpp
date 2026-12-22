@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <numeric>
 #include <set>
 #include <string>
 #include <vector>
@@ -563,14 +564,19 @@ bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_
     bool modes = true, configs = true;
     for (int32_t s = 0; s < 3; ++s) {
         modes = modes && c.policies()[(size_t)s].target_mode == 1 && c.policies()[(size_t)s].effective_target > 0;
-        int32_t share = 0;
-        for (int32_t bp : c.policies()[(size_t)s].config_share_bp) share += bp;
-        configs = configs && share == 10000;
+        std::vector<int64_t> quota(c.catalog().units.size(), 0);
+        for (const auto &group : c._corps) if (group.country == handle_for(s) && !group.closing)
+            for (size_t i = 0; i < group.quotas.size(); i += 2) quota[(size_t)group.quotas[i]] += group.quotas[i + 1];
+        // Only country 1 knows cannon; each fields what it can equip.
+        configs = configs && quota[1] > 0 && (quota[2] > 0) == (s == 1);
+        if (quota[2]) configs = configs && quota[2] * 100 < 25 * (quota[0] + quota[1] + quota[2]);
     }
     ST_CHECK(modes, "AI set BUDGET force targets for every country");
-    ST_CHECK(configs, "AI configured unit shares summing to 100%");
-    ST_CHECK(c.policies()[1].config_share_bp[2] == 1000 && c.policies()[0].config_share_bp[2] == 0,
-             "artillery 10% only where unlocked");
+    ST_CHECK(configs, "every AI keeps an establishment of trained troops, guns only where unlocked");
+    int64_t trained[3] = {};
+    for (size_t i = 0; i < c._lots.active.size(); ++i)
+        if (c._lots.active[i] && c._lots.unit_type[i] != c.catalog().militia_unit) trained[c._lots.country_slot[i]] += c._lots.count[i];
+    ST_CHECK(trained[0] > 0 && trained[1] > 0, "AI trains regulars without national shares: " + std::to_string(trained[0]) + "/" + std::to_string(trained[1]));
     int32_t barracks = 0;
     for (const MilitaryCellState &st : c.cell_states()) barracks += st.barracks_count[0];
     ST_CHECK(barracks > 0 && c.country_soldiers(0) > 0, "AI built barracks and recruited");
@@ -685,6 +691,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 #include "military_core_mobilization_selftest.inc"
 #include "military_core_front_selftest.inc"
 #include "military_core_open_front_selftest.inc"
+#include "military_core_ai_reaction_selftest.inc"
 #include "military_core_assessment_selftest.inc"
 #include "military_core_deployment_selftest.inc"
 #include "military_core_two_front_selftest.inc"
@@ -784,6 +791,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_front_campaign(t, report) || !test_two_front_campaign(t, report)) return false;
     if (!test_war_peace_save(t, report, w1)) return false;
     if (!test_partial_discharge(t, report)) return false;
+    if (!test_ai_reaction(t, report)) return false;
     if (!test_procurement(t, report) || !test_simplified_supply_logistics(t, report) || !test_supply_shares(t, report)) return false;
     if (!test_maintenance(t, report)) return false;
     if (!test_army_pay(t, report)) return false;

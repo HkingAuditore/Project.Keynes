@@ -27,42 +27,6 @@ void NativeMilitaryRuntime::resolve_training_units(
     command.unit_to = unit_index("unit_to", command.unit_to);
 }
 
-bool NativeMilitaryRuntime::resolve_config_shares(
-        const godot::Dictionary &source, MilitaryCommand &command, std::string &error) const {
-    if (!source.has("shares")) return true;
-    const godot::Variant value = source["shares"];
-    if (value.get_type() != godot::Variant::DICTIONARY) {
-        error = "command_bad_shares";
-        return false;
-    }
-    const auto frame = read();
-    if (!frame && _runtime_host != nullptr && _runtime_host->military_executor_active()) {
-        error = "military_executor_unavailable";
-        return false;
-    }
-    const godot::Dictionary changes = value;
-    const auto &units = (frame ? frame->view->catalog() : core().catalog()).units;
-    command.ints.clear();
-    for (size_t i = 0; i < units.size(); ++i) {
-        const godot::String id(units[i].id.c_str());
-        if (!changes.has(id)) continue;
-        const godot::Variant share = changes[id];
-        if (share.get_type() != godot::Variant::INT ||
-            static_cast<int64_t>(share) < 0 || static_cast<int64_t>(share) > 10000) {
-            error = "command_bad_share_bp";
-            return false;
-        }
-        command.ints.push_back(static_cast<int32_t>(i));
-        command.ints.push_back(static_cast<int32_t>(share));
-    }
-    if (changes.size() != static_cast<int64_t>(command.ints.size() / 2)) {
-        error = "command_bad_unit";
-        return false;
-    }
-    command.count = 1;
-    return true;
-}
-
 void NativeMilitaryRuntime::queue_player_construction(MilitaryCommandBatch::Row &row) {
     const auto &command = row.command;
     if (_economy_runtime == nullptr || _runtime_host == nullptr || country_state == nullptr) {

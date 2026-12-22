@@ -537,7 +537,7 @@ static func fixture_model() -> Dictionary:
 		"procurement_share_bp": 2000, "pay_ratio_30_q16": int(0.82 * Q16),
 		"spend_payroll_30": 30 * 4200 * MONEY, "spend_procurement_30": 30 * 2650 * MONEY,
 		"spend_upkeep_30": 30 * 880 * MONEY, "per_soldier_cost": int(0.42 * MONEY),
-		"config_share_bp": shares, "post_count": 12000,
+		"post_count": 12000,
 		"barracks": [
 			_barracks(1204, 5000, 4310, 0, 380, 120, false, false),
 			_barracks(1388, 4000, 3120, 600, 260, 80, false, false),

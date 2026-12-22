@@ -42,7 +42,6 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_FORCE_SET_TARGET = 1,        // count=mode, value
     MCMD_FORCE_SET_LEVY = 2,          // count=enabled
     MCMD_FORCE_SET_AUTO_DISCHARGE = 3,
-    MCMD_CONFIG_SET = 4,              // ints=(unit,bp)*
     MCMD_CONFIG_SET_QUALITY_POLICY = 5,
     MCMD_CONFIG_AUTO_RETRAIN = 6,
     MCMD_BARRACKS_PAUSE = 7,          // cell, count=paused
@@ -304,7 +303,7 @@ public:
     // military_core_war_section_assessment.inc
     std::vector<uint8_t> military_sight(int32_t observer) const;
     CombatForce position_force(int32_t cell, int32_t country, const MilitaryWorldDigest &digest) const;
-    MilitaryFrontAssessment assess_front(const MilitaryFront &line, int side, const std::vector<uint8_t> &sight) const;
+    MilitaryFrontAssessment assess_front(const MilitaryFront &line, int side, const std::vector<uint8_t> &sight, int order = -1) const;
     void prepare_front_assessments(int32_t observer);
     // military_core_open_front.cpp
     std::vector<MilitaryBorderSegment> border_segments(const MilitaryWar &war, int32_t us, const MilitaryWorldDigest &digest) const;
@@ -522,6 +521,7 @@ public:
     int64_t cession_price_q16(int32_t cell, int32_t owner, int64_t land) const;
     // military_core_ai.cpp
     void run_country_ai(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &intents);
+    void raise_ai_alarms(int64_t day, uint64_t first_new_front);
     void set_ai_country(int32_t slot, bool ai) ;
 
     // military_core_diplomacy.cpp (bilateral treaties, opinion, trade policy, Route-B hooks)
@@ -639,6 +639,7 @@ public:
     std::vector<uint64_t> _policy_handle;           // handle the policy row belongs to
     std::vector<uint8_t> _ai_country;               // by slot
     std::vector<int64_t> _ai_next_decision_day;
+    std::vector<int32_t> _ai_lost_ground; // within one day
     std::vector<MilitaryCellState> _cell_states;    // sorted by cell
     // Transient restore metadata (never hashed, never saved): the PKMI version
     // of the stream that last produced this state via restore(). 0 = none.

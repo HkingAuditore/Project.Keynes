@@ -58,6 +58,7 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         _breakthroughs.insert(gain, {target, country_handle_for_slot(attacker), bonus,
             digest.day + MilitaryBreakthrough::DAYS});
     ++_report.cells_captured;
+    _ai_lost_ground.push_back(previous);
     if (_event_counter_control < kEventCapControl) {
         MilitaryEvent event;
         event.day = digest.day;

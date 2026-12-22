@@ -421,9 +421,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and scenario._military.country_snapshot(scenario._enemy).wars[0].aim == 0)
 	_expect("D7 publishes mobilization only for the issuer", dormant.mobilization == 2
 		and dormant.effective_target == dormant.mobilization_preview[2].target
-		and scenario._military.country_snapshot(scenario._enemy).mobilization == 0)
+		and scenario._military.country_snapshot(scenario._enemy).mobilization == 1) # its own answer to the attack
 	_expect("D7 applies the new reserve only to the issuing country", dormant.reserve_policy == 3
-		and dormant.reserve_target_days == 30 and scenario._military.country_snapshot(scenario._enemy).reserve_policy == 1)
+		and dormant.reserve_target_days == 30 and scenario._military.country_snapshot(scenario._enemy).reserve_policy == 2)
 	_expect("dormant contact is not a recommended campaign", dormant.wars[0].recommended_front == 0)
 	_expect("negotiating draft uses the confirmed amount", dormant.wars[0].recommended_term == {"kind": "lump_sum", "amount": 1200})
 	_expect("dormant front also clears the overview list", dormant.front_alerts.is_empty())

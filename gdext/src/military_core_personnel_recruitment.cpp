@@ -157,8 +157,7 @@ void MilitaryCore::prepare_mobilization_preview() {
             for (size_t k = 0; k < row.quotas.size(); k += 2) wanted[row.quotas[k]] = true;
         int64_t course = 0;
         for (size_t i = 0; i < wanted.size(); ++i) {
-            if (int32_t(i) == _catalog.militia_unit || (!wanted[i] &&
-                (i >= p.config_share_bp.size() || !p.config_share_bp[i]))) continue;
+            if (int32_t(i) == _catalog.militia_unit || !wanted[i]) continue;
             const auto &unit = _catalog.units[i];
             if (!unlocked(d, s, unit.unlock_bit)) continue;
             const auto kind = kind_factor_q16(MILITARY_CLASS_LINE, unit.unit_class, false);

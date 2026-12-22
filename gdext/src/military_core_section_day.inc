@@ -59,6 +59,8 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     for (int32_t &n : _exploration_daily_path_requests) n = 0;
 
     const size_t intents_before = intents.size();
+    const uint64_t first_new_front = _next_front_id;
+    _ai_lost_ground.clear();
     _attrition_intents.clear();
     _corps_contact_armies_today.clear();
     // Mirror the committed view for cold queries and the AI agenda.
@@ -226,6 +228,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     run_diplomacy_daily(day, view);
     lap(17);
     if (ai_decision_due(day)) run_country_ai(view, intents);
+    raise_ai_alarms(day, first_new_front);
     lap(18);
 
     if (cells > 0) _control_revision += 0;   // bumped by whoever mutates control
