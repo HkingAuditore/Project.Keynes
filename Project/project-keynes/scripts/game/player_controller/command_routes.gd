@@ -72,6 +72,7 @@ const SUPPORTED_COMMANDS := {
 	# 军事预算信封（`policy.set_budget`）。缺了这一项，财政页的「军事预算 / 军饷 /
 	# 建筑维护 / 装备与给养」滑条提交时会被判成 unsupported_command，板块等于装饰。
 	PlayerCommandValidation.COMMAND_MILITARY_BUDGET: true,
+	PlayerCommandValidation.COMMAND_MILITARY_CORPS_OPEN_FRONT: true,
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_MOVE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_HOLD: true,
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_STOP: true,
@@ -119,6 +120,7 @@ const MILITARY_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_MOBILIZATION: "set_mobilization",
 	PlayerCommandValidation.COMMAND_MILITARY_PROCUREMENT: "policy.set_procurement",
 	PlayerCommandValidation.COMMAND_MILITARY_BUDGET: "policy.set_budget",
+	PlayerCommandValidation.COMMAND_MILITARY_CORPS_OPEN_FRONT: "corps.open_front",
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_MOVE: "corps.move",
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_HOLD: "corps.hold",
 	PlayerCommandValidation.COMMAND_MILITARY_CORPS_STOP: "corps.stop",

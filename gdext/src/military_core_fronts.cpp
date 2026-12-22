@@ -120,7 +120,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         if (!_front_edges.empty()) ++_front_revision;
         for (auto key : _front_edges) _front_edge_set[key] = 0;
         _front_edges.clear(); _front_edge_pos.clear(); _fronts.clear();
-        for (auto &row : _corps) if (row.front) { row.front = 0; row.recalling = true; }
+        for (auto &row : _corps) if (row.front || row.opening) { row.front = row.opening = 0; row.recalling = true; }
         _front_recompute = 0;
         return;
     }
@@ -403,6 +403,7 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
         }
         if (!matched) continue;
         row.front = matched->id;
+        row.opening = 0;
         if ((is_new(matched->id) || coverage[matched->id] == 0) && matched->orders[matched_side] == 0) {
             matched->orders[matched_side] = 1;
         }

@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -683,6 +684,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 #include "military_core_flight_selftest.inc"
 #include "military_core_mobilization_selftest.inc"
 #include "military_core_front_selftest.inc"
+#include "military_core_open_front_selftest.inc"
 #include "military_core_deployment_selftest.inc"
 #include "military_core_two_front_selftest.inc"
 #include "military_core_area_selftest.inc"
@@ -763,7 +765,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_performance_flight_sums(report)) return false;
     if (!test_mobilization(t, report)) return false;
     if (!test_front_lifecycle(t, report)) return false;
-    if (!test_front_open_and_merge_by_corps_move(t, report)) return false;
+    if (!test_front_open_and_merge(t, report) || !test_open_front_routes(t, report)) return false;
     if (!test_deployment_density(t, report)) return false;
     if (!test_partial_front_refresh(t, report)) return false;
     if (!test_front_side_index(t, report)) return false;

@@ -141,7 +141,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
             if (it == core._corps.end() || it->id != uint64_t(cmd.count) || it->country != cmd.country || it->is_template)
                 return "corps_unknown";
             if (it->closing) return "corps_closing";
-            if (cmd.op == MCMD_CORPS_RECALL) return it->front ? nullptr : "corps_not_deployed";
+            if (cmd.op == MCMD_CORPS_RECALL) return it->front || it->opening ? nullptr : "corps_not_deployed";
         } else if (cmd.op != MCMD_FRONT_SET_OBJECTIVE && (cmd.count < 0 || cmd.count > 3)) {
             return "front_bad_order";
         }
@@ -231,7 +231,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         for (auto id : cmd.longs) {
             auto row = find_group(_corps, id);
             if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE) row->quotas = cmd.ints;
-            else { row->front = cmd.other; row->recalling = false; }
+            else { row->front = cmd.other; row->recalling = false; row->opening = 0; }
         }
         return;
     }
@@ -252,6 +252,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
             [](const auto &c, uint64_t id) { return c.id < id; });
         row.recalling = cmd.op == MCMD_CORPS_RECALL;
         row.front = row.recalling ? 0 : cmd.other;
+        row.opening = 0;
         return;
     }
     auto it = std::lower_bound(_corps.begin(), _corps.end(), cmd.other,
@@ -262,6 +263,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
             it->closing = true;
             it->recalling = false;
             it->front = 0;
+            it->opening = 0;
             it->quotas.clear();
         }
         return;

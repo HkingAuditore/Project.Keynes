@@ -60,6 +60,10 @@
                             error = "pkmi_bad_corps_order"; return false;
                         }
                     }
+                    if (c.op == MCMD_CORPS_OPEN_FRONT && (!c.country || !c.other || c.count <= 0 || c.army ||
+                            !c.cells.empty() || !c.ints.empty() || !c.longs.empty())) {
+                        error = "pkmi_bad_corps_order"; return false;
+                    }
                     if (military_corps_batch(c.op) && !tmp.valid_corps_batch_shape(c)) {
                         error = "pkmi_bad_corps_batch"; return false;
                     }

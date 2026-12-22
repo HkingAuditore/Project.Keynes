@@ -70,6 +70,11 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
     row.blocked_q16.fill(-1);
     const int32_t owner = country_slot_for_handle(row.country);
     if (owner < 0) return;
+    // The war it marched for is over: turn round today, on the ordinary way home.
+    if (row.opening) {
+        const auto *cause = find_war_const(int32_t(row.opening >> 32));
+        if (!cause || !cause->active) { row.opening = 0; row.recalling = true; }
+    }
     const MilitaryFront *front = nullptr;
     const MilitaryWar *war = nullptr;
     if (row.front) {
@@ -138,6 +143,7 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
                 close_engagement(index);
             else { report(CORPS_ENGAGED); continue; }
         }
+        if (row.opening && !returning) { advance_opening(row, s, d); continue; }
         if (!returning && !row.front && !row.closing) {
             if (a.mission[s] == MILITARY_MISSION_MOVE ||
                 (!country_at_war(owner) && a.mission[s] == MILITARY_MISSION_EXPLORE)) continue;

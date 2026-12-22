@@ -1,12 +1,10 @@
-bool read_corps(Reader &r, MilitaryCore &tmp, bool &legacy) {
-    const auto schema = r.u32();
-    if (schema != kCorpsSchema && schema != kLegacyCorpsSchema) return false;
-    legacy = schema == kLegacyCorpsSchema;
+bool read_corps(Reader &r, MilitaryCore &tmp) {
+    if (r.u32() != kCorpsSchema) return false;
     std::set<uint64_t> lanes;
     tmp._next_corps_id = r.u64();
     const uint32_t count = r.u32();
     if (!tmp._next_corps_id || tmp._next_corps_id > INT64_MAX || count > 65536 ||
-        count > r.section_remaining() / 47) return false;
+        count > r.section_remaining() / 63) return false;
     std::vector<uint8_t> assigned(tmp._armies.active.size(), 0);
     uint64_t last = 0;
     for (uint32_t i = 0; i < count; ++i) {
@@ -46,9 +44,13 @@ bool read_corps(Reader &r, MilitaryCore &tmp, bool &legacy) {
             }
         }
         const auto closing = r.u8();
-        const auto recalling = r.u8(), activity = r.u8();
+        const auto recalling = r.u8();
+        row.opening = r.i64();
+        const auto activity = r.u8();
         if (recalling > 1 || activity > CORPS_HOME_UNAVAILABLE || (row.is_template && activity) ||
-            (recalling && (closing || row.front || row.is_template))) return false;
+            (recalling && (closing || row.front || row.is_template)) ||
+            (row.opening && (recalling || closing || row.front || row.is_template || (row.opening >> 32) <= 0 ||
+                (row.opening & 0xffffffff) >= tmp._terrain.cell_count))) return false;
         row.recalling = recalling != 0;
         row.activity = CorpsActivity(activity);
         row.resume_q16 = r.i32();
@@ -85,18 +87,7 @@ bool read_corps(Reader &r, MilitaryCore &tmp, bool &legacy) {
             assigned[slot] = 2;
             row.returns.push_back(move);
         }
-        if (schema == kLegacyCorpsSchema && row.armies.size() > 1) {
-            // An old detachment may precede its parent in the roster.
-            const auto main = std::find_if(row.armies.begin(), row.armies.end(), [&](uint64_t handle) {
-                int32_t slot = -1;
-                return tmp.resolve_army(handle, slot) && tmp._armies.mission[slot] != MILITARY_MISSION_EXPLORE;
-            });
-            if (main != row.armies.end()) std::rotate(row.armies.begin(), main, main + 1);
-            row.regrouping = uint32_t(row.armies.size() - 1);
-            row.incoming.insert(row.incoming.end(), row.armies.begin() + 1, row.armies.end());
-            row.armies.resize(1);
-        }
-        if (schema == kCorpsSchema) {
+        {
             row.regrouping = r.u32();
             if (row.regrouping > row.incoming.size()) return false;
             const auto moves = r.u32();

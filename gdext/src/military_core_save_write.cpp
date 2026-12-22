@@ -624,7 +624,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (auto v : row.armies) w.u64(v);
         w.u32(uint32_t(row.incoming.size()));
         for (auto v : row.incoming) w.u64(v);
-        w.u8(row.closing); w.u8(row.recalling); w.u8(row.activity);
+        w.u8(row.closing); w.u8(row.recalling); w.i64(row.opening); w.u8(row.activity);
         w.i32(row.resume_q16);
         for (auto factor : row.blocked_q16) w.i32(factor);
         w.u32(uint32_t(row.history.size()));

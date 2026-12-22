@@ -229,6 +229,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         apply_field_order(cmd, day);
         return;
     }
+    if (cmd.op == MCMD_CORPS_OPEN_FRONT) return apply_open_front(cmd);
     if (cmd.op >= MCMD_SCOUT_CREATE && cmd.op <= MCMD_SCOUT_STATION) {
         apply_scout_order(cmd, day);
         return;

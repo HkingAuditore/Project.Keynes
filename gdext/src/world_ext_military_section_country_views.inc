@@ -249,6 +249,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         entry["country"] = country;
         entry["front_id"] = int64_t(row.front);
         entry["recalling"] = row.recalling;
+        entry["opening"] = row.opening;
         entry["activity"] = int32_t(row.activity);
         Array blockers;
         constexpr const char *factors[] = {"supply", "ration", "organization", "morale"};
@@ -372,6 +373,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     }
     out["corps"] = corps;
     out["corps_templates"] = templates;
+    publish_open_front_options(*core, slot, out);
 
     // ---- force overview ----
     int64_t militia = 0, trained = 0, in_armies = 0, garrisoned = 0;

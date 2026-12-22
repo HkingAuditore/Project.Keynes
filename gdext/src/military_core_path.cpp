@@ -235,23 +235,6 @@ int32_t preview_route_days(const MilitaryCore &core, int32_t start_cell,
 // a documented invariant of the stance store, is never saved or hashed, and a
 // restore in the middle of a crossing simply lands on HOLD. Guarded by the army
 // generation so a recycled slot never inherits the previous formation's row.
-struct SeaStanceCache {
-    std::vector<uint32_t> generation;
-    std::vector<int32_t> stance;
-
-    void ensure(size_t n) {
-        if (generation.size() < n) {
-            generation.resize(n, 0);
-            stance.resize(n, -1);
-        }
-    }
-};
-
-SeaStanceCache &sea_stance_cache() {
-    static thread_local SeaStanceCache cache;
-    return cache;
-}
-
 } // namespace
 
 // ============================================================== coordinates
@@ -579,7 +562,7 @@ bool MilitaryCore::find_transfer_path(int32_t owner, int32_t src, int32_t target
             if (transit_only && !leaving) {
                 if (allow_hostile_target) {
                     if (!passable_for(nb, owner, digest)) continue;
-                    if (!(!sorted_goals && nb == target) && !cell_is_water(_terrain, nb)) {
+                    if (!reached(nb) && !cell_is_water(_terrain, nb)) {
                         const int32_t nb_ctrl = controller_of(nb);
                         const int32_t nb_eff = nb_ctrl >= 0 ? nb_ctrl :
                             (size_t(nb) < digest.cell_owner_slot.size() ? digest.cell_owner_slot[(size_t)nb] : -1);

@@ -98,6 +98,7 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_CORPS_EXPLORE = 65,
     MCMD_CORPS_SPLIT = 66,
     MCMD_CORPS_MERGE = 67,
+    MCMD_CORPS_OPEN_FRONT = 68, // other = idle corps, count = border stretch
     // Bilateral diplomacy commands (handled by military_core_diplomacy.cpp).
     MCMD_DIPLOMACY_OPEN_BORDERS = 70,    // other = target handle, count = 1 propose / 0 cancel
     MCMD_DIPLOMACY_NON_AGGRESSION = 71,  // other = target handle, count = 1 propose / 0 break
@@ -300,6 +301,17 @@ public:
     bool has_active_engagement_by(int32_t from_cell, int32_t to_cell, int32_t attacker_country) const;
     void attach_engaging_corps_to_fronts(const std::vector<uint64_t> &newly_opened);
     void prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldDigest &digest);
+    // military_core_open_front.cpp
+    std::vector<MilitaryBorderSegment> border_segments(const MilitaryWar &war, int32_t us, const MilitaryWorldDigest &digest) const;
+    bool find_border_segment(int64_t id, int32_t us, const MilitaryWorldDigest &digest, MilitaryBorderSegment &out) const;
+    const char *idle_corps_error(const MilitaryCorps &row) const;
+    const char *open_front_error(const MilitaryCommand &cmd) const;
+    void apply_open_front(const MilitaryCommand &cmd);
+    CorpsActivity plan_opening(MilitaryCorps &row, const MilitaryWorldDigest &digest);
+    void advance_opening(MilitaryCorps &row, int32_t army, const MilitaryWorldDigest &digest);
+    void prepare_open_front_quotes(int32_t observer);
+    int32_t route_loss_bp(int32_t army, const std::vector<int32_t> &path, int32_t days) const;
+    std::vector<int32_t> supply_efficiency_bp(int32_t country, const std::vector<int32_t> &cells) const;
     void run_corps_reinforcement(const MilitaryWorldDigest &digest);
     bool settle_transfer(const MilitaryIntentReceipt &receipt);
     int32_t transfer_days(const MilitaryTransfer &move, int32_t owner) const;
@@ -687,6 +699,7 @@ public:
     int32_t _event_counter_control = 0;       // per-day control event budget
     // Frozen explored snapshot pushed by the host before a military day.
     // Owned bytes: never a GDScript reference, never saved or hashed.
+    std::vector<MilitaryOpenFrontQuote> _open_front_quotes; // publication only
     std::map<int32_t, std::vector<int32_t>> _known_claims; // derived only for the observing country
     int32_t _exploration_observer_slot = -1;
     std::vector<uint8_t> _exploration_explored_view;

@@ -105,6 +105,10 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         if (const auto *reason = field_order_error(command)) { error = reason; return false; }
         return true;
     }
+    if (command.op == MCMD_CORPS_OPEN_FRONT) {
+        if (const auto *reason = open_front_error(command)) { error = reason; return false; }
+        return true;
+    }
     if (command.op >= MCMD_SCOUT_CREATE && command.op <= MCMD_SCOUT_STATION) {
         if (const auto *reason = scout_error(command)) { error = reason; return false; }
         if (command.op != MCMD_SCOUT_EXPLORE) return true;

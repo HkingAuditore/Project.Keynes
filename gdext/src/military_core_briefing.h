@@ -19,6 +19,7 @@ inline void military_prepare_national_briefing(MilitaryCore &view, const Pending
     }
     view.prepare_corps_quotes();
     view.prepare_deployment_quotes(view._exploration_observer_slot);
+    view.prepare_open_front_quotes(view._exploration_observer_slot);
     view.prepare_mobilization_preview();
     view.prepare_war_aims();
 }

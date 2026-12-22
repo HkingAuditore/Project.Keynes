@@ -44,31 +44,17 @@ void MilitaryCore::rebuild_cell_index() {
 
 namespace {
 
-// Contract §2.1: an army standing on water is EMBARKED; landing restores the
-// stance it had before embarkation. RETREAT formations are driven by the war
-// stage and are left alone.
+// Contract §2.1: an army standing on water is EMBARKED. It lands holding: a
+// remembered earlier stance was process memory, and a loaded world landed
+// differently. Corps orders set the stance again before the next move.
+// RETREAT formations are driven by the war stage and are left alone.
 void sync_sea_stance(MilitaryCore &core, int32_t slot) {
     MilitaryArmyStore &a = core._armies;
     const size_t s = (size_t)slot;
     if (a.stance[s] == (uint8_t)MILITARY_STANCE_RETREAT) return;
     const bool at_sea = cell_is_water(core._terrain, a.cell[s]);
-    SeaStanceCache &cache = sea_stance_cache();
-    cache.ensure(a.active.size());
-    const uint32_t generation = a.generation[s];
-    if (at_sea) {
-        if (a.stance[s] != (uint8_t)MILITARY_STANCE_EMBARKED) {
-            cache.stance[s] = (int32_t)a.stance[s];
-            cache.generation[s] = generation;
-            a.stance[s] = (uint8_t)MILITARY_STANCE_EMBARKED;
-        }
-        return;
-    }
-    if (a.stance[s] != (uint8_t)MILITARY_STANCE_EMBARKED) return;
-    const bool restored = cache.generation[s] == generation && cache.stance[s] >= 0 &&
-                          cache.stance[s] != (int32_t)MILITARY_STANCE_EMBARKED &&
-                          cache.stance[s] <= (int32_t)MILITARY_STANCE_RETREAT;
-    a.stance[s] = (uint8_t)(restored ? cache.stance[s] : (int32_t)MILITARY_STANCE_HOLD);
-    cache.stance[s] = -1;
+    if (at_sea) a.stance[s] = (uint8_t)MILITARY_STANCE_EMBARKED;
+    else if (a.stance[s] == (uint8_t)MILITARY_STANCE_EMBARKED) a.stance[s] = (uint8_t)MILITARY_STANCE_HOLD;
 }
 
 } // namespace
@@ -164,7 +150,8 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                                                : -1;
                 const int32_t ctrl_next = controller_of(next);
                 const int32_t effective = ctrl_next >= 0 ? ctrl_next : owner_next;
-                if (effective >= 0 && effective != owner) {
+                // Open borders let a column through; only an enemy is attacked.
+                if (effective >= 0 && effective != owner && at_war(owner, effective)) {
                     const bool amphibious_assault = a.stance[s] == MILITARY_STANCE_EMBARKED &&
                         a.mission[s] == MILITARY_MISSION_MOVE;
                     if (corps_member(army_handle(slot)) && (a.target_cell[s] != next ||

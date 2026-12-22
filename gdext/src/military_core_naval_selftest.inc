@@ -190,8 +190,8 @@ bool test_naval_transport(const MilitaryTerrainInput &, std::string &report) {
         ST_CHECK(sea_days >= 2, "naval: the crossing spent at least two days at sea");
         ST_CHECK(core._armies.cell[(size_t)army] == cell_at(5, kBandRow + 3),
                  "naval: the army landed on the far shore");
-        ST_CHECK(core._armies.stance[(size_t)army] == (uint8_t)MILITARY_STANCE_ADVANCE,
-                 "naval: landing restores the pre-embarkation stance");
+        ST_CHECK(core._armies.stance[(size_t)army] == (uint8_t)MILITARY_STANCE_HOLD,
+                 "naval: a landed column holds until its corps orders the next move");
         // 0.2%/day while the formation is on water, and the PLAIN land cell it
         // started from has no environment attrition, so the whole difference is
         // the sea loss.

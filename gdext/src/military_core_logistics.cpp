@@ -758,6 +758,16 @@ bool military_supply_connected(const MilitaryCore &core, const MilitaryWorldDige
 }
 #include "military_core_procurement.inc"
 #include "military_core_maintenance.inc"
+
+std::vector<int32_t> MilitaryCore::supply_efficiency_bp(int32_t country, const std::vector<int32_t> &cells) const {
+    std::vector<SupplyRouteResult> routes;
+    supply_route_solver().solve_country(*this, _last_digest, country, cells, routes);
+    std::vector<int32_t> result;
+    for (const auto &route : routes)
+        result.push_back(route.reachable() ? int32_t(int64_t(route.efficiency_q16) * 10000 / MILITARY_Q16) : 0);
+    return result;
+}
+
 // ============================================================ threat fields
 #include "military_core_logistics_section_convoys.inc"
 // ============================================================== consumption

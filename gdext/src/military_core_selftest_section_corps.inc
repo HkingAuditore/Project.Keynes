@@ -128,44 +128,14 @@ bool test_local_muster(const MilitaryTerrainInput &t, std::string &report) {
             army.country_soldiers(0) == 4, "merge restores roster and quotas");
     }
     {
-        // Encode one historical row containing both bodies. CRP2 ends just
-        // before the CRP3 regrouping and transfer counts, all other sections are shared.
-        auto old = base;
-        auto &core = old.core;
-        auto &row = core._corps.front();
-        row.armies.push_back(core._corps.back().armies.front());
+        auto broken = base;
+        auto &row = broken.core._corps.front();
+        row.armies.push_back(broken.core._corps.back().armies.front());
         row.quotas = {0, 3};
-        core._corps.pop_back();
-        auto bytes = core.encode();
-        ST_CHECK(!core.restore(bytes.data(), bytes.size(), old.error) && old.error == "pkmi_corps_invalid",
-            "CRP3 refuses multiple action bodies");
-        size_t section = 44;
-        while (section + 6 <= bytes.size()) {
-            uint32_t length = 0;
-            for (int i = 0; i < 4; ++i) length |= uint32_t(bytes[section + 2 + i]) << (8 * i);
-            const size_t end = section + 6 + length;
-            if (end > bytes.size()) break;
-            if (bytes[section] == 27 && bytes[section + 1] == 0 && length >= 20) {
-                bytes[section + 9] = '2';
-                length -= 8;
-                for (int i = 0; i < 4; ++i) bytes[section + 2 + i] = uint8_t(length >> (8 * i));
-                bytes.erase(bytes.begin() + end - 8, bytes.begin() + end);
-                const uint32_t trailer = uint32_t(bytes.size() - 4);
-                for (int i = 0; i < 4; ++i) bytes[trailer + i] = bytes[i] ^ uint8_t(trailer >> (8 * i));
-                break;
-            }
-            section = end;
-        }
-        ST_CHECK(core.restore(bytes.data(), bytes.size(), old.error) && core._corps.front().armies.size() == 1 &&
-            core._corps.front().incoming.size() == 1, "CRP2 keeps custody while retiring the extra body: " + old.error);
-        const auto migrated = core.encode();
-        ST_CHECK(core.restore(migrated.data(), migrated.size(), old.error) && core._corps.front().regrouping == 1,
-            "regrouping survives another save before the first day");
-        ST_STEP(old, 27);
-        ST_CHECK(!core._corps.front().joined_today, "regrouping does not create a second arrival in the journal");
-        ST_STEP(old, 28);
-        ST_CHECK(core._corps.front().incoming.empty() && core._corps.front().armies.size() == 1 &&
-            core.country_soldiers(0) == 4, "legacy personnel settle exactly once");
+        broken.core._corps.pop_back();
+        const auto bytes = broken.core.encode();
+        ST_CHECK(!broken.core.restore(bytes.data(), bytes.size(), broken.error) && broken.error == "pkmi_corps_invalid",
+            "a corps has one body");
     }
     MilitaryCommand declare; declare.other = handle_for(2);
     ST_CHECK(base.submit(MCMD_WAR_DECLARE, 0, declare), "local militia campaign");

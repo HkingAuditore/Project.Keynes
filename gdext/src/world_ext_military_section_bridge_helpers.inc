@@ -157,6 +157,7 @@ const MilitaryOpName kMilitaryOps[] = {
     {"corps.explore", MCMD_CORPS_EXPLORE},
     {"corps.split", MCMD_CORPS_SPLIT},
     {"corps.merge", MCMD_CORPS_MERGE},
+    {"corps.open_front", MCMD_CORPS_OPEN_FRONT},
     {"corps.create", MCMD_CORPS_CREATE},
     {"corps.template", MCMD_CORPS_TEMPLATE},
     {"corps.edit", MCMD_CORPS_EDIT},
@@ -635,6 +636,13 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         command.other = uint64_t(dict_i64(row, "corps_id", 0));
         return true;
     }
+    if (op == MCMD_CORPS_OPEN_FRONT) {
+        for (const char *key : {"corps_id", "segment_id"})
+            if (!row.has(key) || row[key].get_type() != Variant::INT) { error = "corps_bad_order"; return false; }
+        command.other = uint64_t(dict_i64(row, "corps_id", 0));
+        command.count = dict_i64(row, "segment_id", 0);
+        return true;
+    }
     if (military_corps_batch(op)) {
         const bool edit = op == MCMD_CORPS_APPLY_TEMPLATE;
         const char *key = edit ? "template_id" : "front_id";
@@ -746,7 +754,7 @@ static void stamp_military_caller(MilitaryCommand &command, int64_t sequence) {
             command.op == MCMD_POLICY_SET_PROCUREMENT)
         command.count = sequence;
     if ((command.op >= MCMD_CORPS_MOVE && command.op <= MCMD_CORPS_MERGE) ||
-        military_corps_batch(command.op) ||
+        military_corps_batch(command.op) || command.op == MCMD_CORPS_OPEN_FRONT ||
         (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_SCOUT_STATION) ||
         command.op == MCMD_TRAIN || command.op == MCMD_ARMY_CREATE ||
         command.op == MCMD_ARMY_MOVE || command.op == MCMD_ARMY_AREA_CONTROL ||

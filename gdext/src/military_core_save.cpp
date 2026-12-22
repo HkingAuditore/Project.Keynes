@@ -182,7 +182,6 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
     bool saw_end = false;
     bool saw_index_continuation = false;
     bool saw_exploration = false;
-    bool legacy_corps = false;
     while (r.ok()) {
         const uint16_t id = (uint16_t)r.open_section();
         if (!r.ok()) break;
@@ -293,7 +292,7 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
                 saw_index_continuation = true;
                 break;
             case kSection_Corps:
-                if (!read_corps(r, tmp, legacy_corps)) { error = "pkmi_corps_invalid"; return false; }
+                if (!read_corps(r, tmp)) { error = "pkmi_corps_invalid"; return false; }
                 break;
             case kSection_End:
                 saw_end = true;
@@ -373,8 +372,7 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
         return false;
     }
     for (auto &cmd : tmp._pending) if (cmd.op == MCMD_CORPS_EXPLORE) {
-        if (legacy_corps && cmd.count > 0) cmd.count = 0;
-        else if (cmd.count != 0 || legacy_corps) { error = "pkmi_bad_corps_order"; return false; }
+        if (cmd.count != 0) { error = "pkmi_bad_corps_order"; return false; }
     }
     if (!saw_exploration) {
         error = "pkmi_exploration_section_missing";

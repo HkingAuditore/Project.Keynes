@@ -136,6 +136,7 @@ const COMMAND_MILITARY_PROCUREMENT := &"military.policy.set_procurement"
 
 const COMMAND_MILITARY_BUDGET := &"military.policy.set_budget"
 
+const COMMAND_MILITARY_CORPS_OPEN_FRONT := &"military.corps.open_front"
 const COMMAND_MILITARY_CORPS_MOVE := &"military.corps.move"
 const COMMAND_MILITARY_CORPS_HOLD := &"military.corps.hold"
 const COMMAND_MILITARY_CORPS_STOP := &"military.corps.stop"
@@ -525,6 +526,11 @@ static func _validate_command_args(
 			if id in [COMMAND_MILITARY_CORPS_SPLIT, COMMAND_MILITARY_CORPS_MERGE]:
 				if not args.get("count") is int or args.count <= 0 or (id == COMMAND_MILITARY_CORPS_MERGE and args.count == args.corps_id):
 					return _result(false, "invalid_args", "请核对人数或合并对象。")
+		COMMAND_MILITARY_CORPS_OPEN_FRONT:
+			if not args.get("corps_id") is int or args.corps_id <= 0:
+				return _result(false, "invalid_args", "请选择一个空闲军团。")
+			if not args.get("segment_id") is int or args.segment_id <= 0:
+				return _result(false, "invalid_args", "请选择一段敌方边境。")
 		COMMAND_MILITARY_CORPS_APPLY_TEMPLATE, COMMAND_MILITARY_CORPS_DEPLOY_BATCH:
 			var ids = args.get("corps_ids")
 			if not ids is PackedInt64Array or ids.is_empty() or ids.size() > 256 or args.has("corps_id"):

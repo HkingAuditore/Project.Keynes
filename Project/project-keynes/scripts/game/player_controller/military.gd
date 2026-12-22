@@ -130,12 +130,17 @@ func _submit_military_command(host, id: StringName, args: Dictionary,
 static func command_rejection_message(code: String) -> String:
 	return {
 		"command_bad_reserve_policy": "无效的军需储备档位。",
-		"front_command_required": "请在「战争与战线」整团部署。独立探路仅限和平时期。",
+		"front_command_required": "战时军团由战线统一调度，请在「战局」增减军团或开辟新战线。",
 		"front_unknown": "原战线已消失，请重新选择。",
 		"front_contact_lost": "战线接触中断，可以撤回军团或等待重新接触。",
 		"front_not_participant": "本国不是这条战线的参战方。",
 		"front_bad_objective": "目标已不在这条战线的对侧，请重新选择。",
 		"front_bad_order": "未知的战线指令。",
+		"front_segment_gone": "这段边境已有变化，请重新选择。",
+		"front_unreachable": "没有能走到这段边境的路线。",
+		"corps_deployed": "军团已有任务，请先调回预备队。",
+		"corps_empty": "军团还没有兵员到位。",
+		"peace_cell_not_occupied": "只能要求割让已经占领的地块。",
 		"corps_not_deployed": "该军团目前未派往战线。",
 		"scout_personnel_pending": "探路队仍在集结，请等待人员到位。",
 		"corps_busy": "请等军团停止任务、脱离交战并完成人员交接。",
@@ -530,6 +535,9 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 			for key in ["cell", "radius", "count"]:
 				if args.has(key):
 					entry[key] = args[key]
+		"military.corps.open_front":
+			entry["corps_id"] = args.corps_id
+			entry["segment_id"] = args.segment_id
 		"military.corps.apply_template", "military.corps.deploy_batch":
 			entry["corps_ids"] = args.corps_ids
 			if id == &"military.corps.apply_template":

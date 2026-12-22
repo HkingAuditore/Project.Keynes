@@ -62,6 +62,7 @@ struct MilitaryCorps {
     bool template_locked = false;
     int64_t joined_today = 0; // scratch: reset by reinforcement before the report samples it
     bool recalling = false;
+    int64_t opening = 0; // border stretch this idle corps marches to, 0 when none
     CorpsActivity activity = CORPS_IDLE;
     // Snapshot at decision time, before subsequent consumption or recovery.
     // -1 means this factor did not block a member of the corps.
@@ -302,6 +303,26 @@ struct MilitaryBreakthrough {
     uint64_t country = 0;
     int32_t bonus_q16 = 0;
     int64_t until_day = 0;
+};
+
+// A stretch of enemy border no front covers yet. The id names the war and the
+// lowest cell of the stretch on the day it was offered.
+struct MilitaryBorderSegment {
+    int32_t war = -1;
+    std::vector<int32_t> cells; // ascending
+    bool coastal = false;
+    int64_t id() const;
+};
+
+// Publication only: what each idle corps would face marching there.
+struct MilitaryOpenFrontQuote {
+    struct Offer {
+        uint64_t corps = 0;
+        const char *status = "planning"; // planning, route, ready
+        int32_t days = -1, landing = -1, loss_bp = 0, supply_bp = -1;
+    };
+    MilitaryBorderSegment segment;
+    std::vector<Offer> corps;
 };
 
 // Each physical contact is stored once, directed from the declaring side.
