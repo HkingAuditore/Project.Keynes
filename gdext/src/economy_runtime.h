@@ -240,7 +240,8 @@ public:
     // 74: expedition purchases, cancelled in-flight legs and frozen merchant shares.
     // 75: dormant family EVENT_ONCE subscriptions and their next-fire identity.
     // 76: world market rules and district family admission.
-    static constexpr int32_t SCHEMA_VERSION = 76;
+    // 77: permanent country trade contact.
+    static constexpr int32_t SCHEMA_VERSION = 77;
     // Dense order of the compiled `building_economic_sectors` column. It mirrors
     // `BUILDING_SECTOR_IDS` in economy_catalog.gd: agriculture, extractive,
     // manufacturing, energy, knowledge, then the appended `military` sector. The

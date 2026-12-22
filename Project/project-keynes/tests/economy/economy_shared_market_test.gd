@@ -181,7 +181,7 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 	# PKEC v76 save/restore roundtrip while N:1 shared markets are active.
 	var country_saved := Checkpoint.save_country(ext)
 	var econ_saved := Checkpoint.save_economy(ext)
-	_expect("PKEC save schema is v76", bool(econ_saved.get("ok", false)) and int(econ_saved.get("schema", 0)) == 76)
+	_expect("PKEC save schema is v77", bool(econ_saved.get("ok", false)) and int(econ_saved.get("schema", 0)) == 77)
 	var hash_before_restore := int(ext.get_economy_state_hash())
 
 	var restored := _new_ext(compiled, n)

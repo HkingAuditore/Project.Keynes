@@ -79,6 +79,59 @@ bool cached_routes(CheckpointReader &in, Plan &plan, uint32_t entries) {
 }
 
 template<class IO, class Plan>
+bool search_columns(IO &io, Plan &plan) {
+    return columns(io, plan.distance, plan.distance_stamp, plan.target_signal, plan.target_stamp,
+                   plan.distance_route_flags, plan.route_origin_cell, plan.dest_hit_stamp) &&
+        io.field(plan.search_stamp) && io.rows(plan.heap, pair_fields);
+}
+
+// The stamp counts searches since this process started, and cells it does not
+// cover hold leftovers of older searches. Neither is simulation state: archive
+// the open search as search 1 over a blank workspace, so a loaded world and
+// the world it was saved from produce the same bytes.
+template<class Plan>
+bool search_workspace(CheckpointWriter &out, const Plan &plan) {
+    struct {
+        decltype(plan.distance) distance;
+        decltype(plan.distance_stamp) distance_stamp;
+        decltype(plan.target_signal) target_signal;
+        decltype(plan.target_stamp) target_stamp;
+        decltype(plan.distance_route_flags) distance_route_flags;
+        decltype(plan.route_origin_cell) route_origin_cell;
+        decltype(plan.dest_hit_stamp) dest_hit_stamp;
+        decltype(plan.heap) heap;
+        uint32_t search_stamp = 1;
+    } open;
+    const size_t cells = plan.distance.size();
+    open.distance.assign(cells, 0);
+    open.distance_stamp.assign(cells, 0);
+    open.target_signal.assign(cells, -1);
+    open.target_stamp.assign(cells, 0);
+    open.distance_route_flags.assign(cells, 0);
+    open.route_origin_cell.assign(cells, -1);
+    open.dest_hit_stamp.assign(plan.destinations.size(), 0);
+    for (size_t cell = 0; cell < cells; ++cell) {
+        if (plan.distance_stamp[cell] == plan.search_stamp) {
+            open.distance[cell] = plan.distance[cell];
+            open.distance_stamp[cell] = 1;
+            open.distance_route_flags[cell] = plan.distance_route_flags[cell];
+            open.route_origin_cell[cell] = plan.route_origin_cell[cell];
+        }
+        if (plan.target_stamp[cell] == plan.search_stamp) {
+            open.target_signal[cell] = plan.target_signal[cell];
+            open.target_stamp[cell] = 1;
+        }
+    }
+    for (size_t i = 0; i < open.dest_hit_stamp.size(); ++i)
+        open.dest_hit_stamp[i] = plan.dest_hit_stamp[i] == plan.search_stamp;
+    open.heap = plan.heap;
+    return search_columns(out, open);
+}
+
+template<class Plan>
+bool search_workspace(CheckpointReader &in, Plan &plan) { return search_columns(in, plan); }
+
+template<class IO, class Plan>
 bool plan_fields(IO &io, Plan &plan, uint32_t entries) {
     if (!fields(io, plan.phase, plan.scan_cursor, plan.route_cursor,
                 plan.country_topology_hash, plan.topology_generation,
@@ -93,10 +146,7 @@ bool plan_fields(IO &io, Plan &plan, uint32_t entries) {
         !io.rows(plan.ready_candidates, trade_candidate) ||
         !io.rows(plan.deferred_subsidy_candidates, trade_candidate)) return false;
     // Finished searches need only an empty workspace for the next source.
-    return !plan.route_search_active ||
-        (columns(io, plan.distance, plan.distance_stamp, plan.target_signal, plan.target_stamp,
-                 plan.distance_route_flags, plan.route_origin_cell, plan.dest_hit_stamp) &&
-         io.field(plan.search_stamp) && io.rows(plan.heap, pair_fields));
+    return !plan.route_search_active || search_workspace(io, plan);
 }
 
 struct SignalHistory {
@@ -142,6 +192,10 @@ std::vector<uint8_t> EconomyAuthorityTransfer::capture_trade_continuation(
     out.rows(runtime._epoch_military_demand_by_cell, pair_fields);
     out.field(runtime._epoch_research_good_id);
     out.rows(runtime._epoch_research_demand_by_cell, checkpoint_scalar);
+    // Contact outlives the borders that created it, so today's map cannot
+    // rebuild it after two countries have drifted apart.
+    out.field(runtime._country_trade_contact_stride);
+    out.rows(runtime._country_trade_contact, checkpoint_scalar);
     return std::move(out.bytes);
 }
 
@@ -192,8 +246,17 @@ bool EconomyAuthorityTransfer::restore_trade_continuation(
         !read_demand(runtime._epoch_era_demand_by_cell, runtime._epoch_era_demand_by_market) ||
         !read_demand(runtime._epoch_military_demand_by_cell, runtime._epoch_military_demand_by_market) ||
         !in.field(good) || good < -1 || good >= market.good_count.get() ||
-        !in.rows(research, checkpoint_scalar) || (!research.empty() && research.size() != cells) ||
-        in.cursor != in.size) return false;
+        !in.rows(research, checkpoint_scalar) || (!research.empty() && research.size() != cells)) return false;
+    int32_t countries = 0;
+    std::vector<uint8_t> contact;
+    if (!in.field(countries) || !in.rows(contact, checkpoint_scalar) || in.cursor != in.size ||
+        countries < 0 || static_cast<size_t>(countries) > cells ||
+        contact.size() != static_cast<size_t>(countries) * static_cast<size_t>(countries)) return false;
+    for (size_t a = 0; a < static_cast<size_t>(countries); ++a) {
+        if (contact[a * countries + a] != 1) return false;
+        for (size_t b = 0; b < a; ++b)
+            if (contact[a * countries + b] > 1 || contact[a * countries + b] != contact[b * countries + a]) return false;
+    }
     by_market.assign(market.market_count.get(), 0);
     for (size_t cell = 0; cell < research.size(); ++cell) {
         if (research[cell] == 0) continue;
@@ -263,6 +326,8 @@ bool EconomyAuthorityTransfer::restore_trade_continuation(
         plan.target_signal.assign(cells, -1);
         plan.target_stamp.assign(cells, 0);
     }
+    runtime._country_trade_contact_stride = countries;
+    runtime._country_trade_contact = std::move(contact);
     runtime._trade_plan = std::move(plan);
     // Keep an identical graph on warm restore. Cold restore binds geography
     // afterwards, preserving the search only when the content hash matches.

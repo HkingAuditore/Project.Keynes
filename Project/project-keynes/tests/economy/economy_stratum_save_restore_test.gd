@@ -56,7 +56,7 @@ func _execute() -> void:
 	if country.is_empty() or original.is_empty():
 		return
 	var schema := original[0].decode_u16(4)
-	if not _check("fixture uses current PKEC76", schema == 76):
+	if not _check("fixture uses current PKEC77", schema == 77):
 		return
 	# PKEC65 adds fields to expedition rows. This fixture has no expeditions,
 	# so its PKEC62 variant needs the header, market and signal conversions below.

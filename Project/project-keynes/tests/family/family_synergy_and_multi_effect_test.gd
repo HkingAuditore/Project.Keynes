@@ -411,7 +411,7 @@ func _test_behavioral_flywheel_and_save_refusals(
 	var saved := _save_economy_chunks(bext)
 	var saved_eff: PackedByteArray = bext.capture_effect_state()
 	var saved_mod: PackedByteArray = bext.capture_modifier_domain(2)
-	_expect("PKEC save emits schema_version 76", bool(saved.get("ok", false)) and int(saved.get("schema", 0)) == 76)
+	_expect("PKEC save emits schema_version 77", bool(saved.get("ok", false)) and int(saved.get("schema", 0)) == 77)
 	var hash_before := int(bext.get_economy_state_hash())
 	var rext := _setup_world(bcat, bpack.effect_ir, mod_ir, 1, 740101, "AUTO", [0], [0], 14, false,
 		PackedStringArray(["tech.gathering"]))

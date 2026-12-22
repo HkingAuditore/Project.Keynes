@@ -1,6 +1,8 @@
+#include "economy_authority_transfer.h"
 #include "economy_runtime.h"
 #include "economy_runtime_persistence_codec.h"
 #include "economy_runtime_test_access.h"
+#include <limits>
 
 #include <memory>
 
@@ -85,6 +87,102 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
         !target->_epoch_previous_producer_merchant_sold.empty()) {
         error = "producer_sales_history_warm_restore_leaked";
         return false;
+    }
+
+    // Countries 0 and 2 met before their borders drifted apart. Losing that
+    // after a load silently ends their trade weeks later.
+    {
+        NativeEconomyRuntime origin, loaded;
+        for (auto *side : {&origin, &loaded}) {
+            side->_cell_count = 3;
+            side->market_store().market_count = 3;
+            side->market_store().good_count = 1;
+            side->market_store().cell_to_market = {0, 1, 2};
+            side->market_store().stock = {0, 0, 0};
+        }
+        origin._country_trade_contact_stride = 3;
+        origin._country_trade_contact = {1, 0, 1, 0, 1, 0, 1, 0, 1};
+        const auto saved = EconomyAuthorityTransfer::capture_trade_continuation(origin);
+        if (!EconomyAuthorityTransfer::restore_trade_continuation(loaded, saved) ||
+            loaded._country_trade_contact_stride != 3 ||
+            loaded._country_trade_contact != origin._country_trade_contact) {
+            error = "trade_contact_cold_restore_lost";
+            return false;
+        }
+        // stride(4) + count(4) + 9 cells close the record: refuse an asymmetric
+        // pair, a value other than 0/1, a missing self row and a wrong stride.
+        for (const auto &[from_end, value] : {std::pair<size_t, uint8_t>{7, 0}, {8, 2}, {9, 0}, {17, 2}}) {
+            auto broken = saved;
+            broken[broken.size() - from_end] = value;
+            NativeEconomyRuntime refused;
+            refused._cell_count = 3;
+            refused.market_store().market_count = 3;
+            refused.market_store().good_count = 1;
+            refused.market_store().cell_to_market = {0, 1, 2};
+            refused.market_store().stock = {0, 0, 0};
+            if (EconomyAuthorityTransfer::restore_trade_continuation(refused, broken) ||
+                refused._country_trade_contact_stride != 0) {
+                error = "invalid_trade_contact_accepted";
+                return false;
+            }
+        }
+    }
+
+    // A save taken in the middle of a route search holds the search, not how
+    // many searches this process ran before it or what they left behind.
+    {
+        NativeEconomyRuntime fresh, veteran, loaded;
+        for (auto *side : {&fresh, &veteran, &loaded}) {
+            side->_cell_count = 3;
+            side->market_store().market_count = 3;
+            side->market_store().good_count = 1;
+            side->market_store().cell_to_market = {0, 1, 2};
+            side->market_store().stock = {0, 0, 0};
+        }
+        size_t slots = 1;
+        while (slots < static_cast<size_t>(fresh._trade_route_cache_entries.get())) slots <<= 1;
+        const auto open_search = [&](NativeEconomyRuntime &side, uint32_t stamp, uint32_t old, int32_t junk) {
+            auto &plan = side._trade_plan;
+            plan.phase = NativeEconomyRuntime::TradePlanStore::ROUTE;
+            plan.route_search_active = true;
+            plan.route_search_source = 0;
+            plan.route_search_pending_targets = 1;
+            plan.sources.resize(1);
+            plan.sources[0].cell = 0;
+            plan.sources[0].good = 0;
+            plan.destinations = plan.sources;
+            plan.destinations[0].cell = 2;
+            plan.route_cache_keys.assign(slots, std::numeric_limits<uint64_t>::max());
+            plan.route_cache_costs.assign(slots, -1);
+            plan.route_cache_src_cells.assign(slots, -1);
+            plan.route_cache_dst_cells.assign(slots, -1);
+            plan.search_stamp = stamp;
+            plan.distance = {0, 7, junk};
+            plan.distance_stamp = {stamp, stamp, old};
+            plan.distance_route_flags = {0, 1, static_cast<uint8_t>(junk)};
+            plan.route_origin_cell = {0, 0, junk % 3};
+            plan.target_signal = {junk, -1, 0};
+            plan.target_stamp = {old, old, stamp};
+            plan.dest_hit_stamp = {old};
+            plan.heap = {{7, 1}};
+        };
+        open_search(fresh, 1, 0, 0);
+        open_search(veteran, 174, 165, 40);
+        const auto saved = EconomyAuthorityTransfer::capture_trade_continuation(veteran);
+        if (saved != EconomyAuthorityTransfer::capture_trade_continuation(fresh)) {
+            error = "trade_search_history_in_save";
+            return false;
+        }
+        const auto &plan = loaded._trade_plan;
+        if (!EconomyAuthorityTransfer::restore_trade_continuation(loaded, saved) ||
+            EconomyAuthorityTransfer::capture_trade_continuation(loaded) != saved ||
+            plan.distance[1] != 7 || plan.distance_stamp[1] != plan.search_stamp ||
+            plan.distance_stamp[2] == plan.search_stamp || plan.distance_route_flags[1] != 1 ||
+            plan.target_stamp[2] != plan.search_stamp || plan.target_signal[2] != 0 ||
+            plan.dest_hit_stamp[0] == plan.search_stamp || plan.heap != veteran._trade_plan.heap) {
+            error = "trade_search_cold_restore_lost";
+            return false;
+        }
     }
 
     // P0/P1/P2 pricing & producer support invariants.
