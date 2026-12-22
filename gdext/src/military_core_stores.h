@@ -325,6 +325,20 @@ struct MilitaryOpenFrontQuote {
     std::vector<Offer> corps;
 };
 
+enum MilitaryFrontVerdict : uint8_t { FRONT_UNKNOWN, FRONT_WEAK, FRONT_BEHIND, FRONT_EVEN, FRONT_AHEAD, FRONT_STRONG };
+enum MilitaryFrontSight : uint8_t { FRONT_ENEMY_HIDDEN, FRONT_ENEMY_PARTIAL, FRONT_ENEMY_SEEN };
+enum MilitaryFrontFactor : uint8_t {
+    FACTOR_FORT, FACTOR_TERRAIN, FACTOR_RIVER, FACTOR_FIRST_MONTH, FACTOR_CONDITION, FACTOR_CROWDED, FACTOR_SHELTER,
+};
+struct MilitaryFrontAssessment {
+    struct Factor { uint8_t code = 0; int32_t effect_bp = 0; uint8_t side = 0; }; // side 0 ours, 1 theirs
+    int64_t own_heads = 0, own_engaged = 0, enemy_heads_min = 0, rank = 0;
+    uint8_t enemy_known = FRONT_ENEMY_HIDDEN, verdict = FRONT_UNKNOWN;
+    bool attacking = false; // judged as an attack, otherwise as a defence
+    int32_t share_bp = 0, target_cell = -1, days_min = -1, days_max = -1;
+    std::vector<Factor> factors;
+};
+
 // Each physical contact is stored once, directed from the declaring side.
 // Both countries own independent strategic orders, never per-edge orders.
 struct MilitaryFront {
@@ -371,6 +385,7 @@ struct MilitaryFront {
         int64_t heads = 0, target = 0;
         uint8_t staff_level = 0, supply_level = 0; // clear, warning, severe
     } brief[2];
+    MilitaryFrontAssessment assessment; // publication only, for the observing country
     // Last conflicting order absorbed on this side. A fresh order acknowledges it.
     uint64_t merged_from[2] = {0, 0};
     std::vector<uint32_t> edges;

@@ -555,7 +555,59 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
 
 // ============================================================ engagements
 
+namespace {
+// Frontage W = frontage(era) * terrain width * frontage stat (sec 11.4).
+int64_t front_width(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t attacker, int32_t cell) {
+    const int32_t era = attacker >= 0 && size_t(attacker) < digest.country_era.size() ? digest.country_era[size_t(attacker)] : 0;
+    const int64_t open_ground = int64_t(core.catalog().frontage[size_t(clamp64(era, 0, 10))]) * MILITARY_Q16;
+    return std::max<int64_t>(1, mul_q(mul_q(open_ground, terrain_width_q16(core, cell)),
+        stat_q16(digest, attacker, MSTAT_FRONTAGE)) / MILITARY_Q16);
+}
+
+struct EdgeBattle {
+    int64_t attack = 0, defence = 0; // what decides the ground
+    int64_t strike = 0, counter = 0; // what kills
+    int64_t terrain_q16 = MILITARY_Q16, fort_q16 = MILITARY_Q16;
+    bool river = false, first_month = false;
+    int64_t total() const { return std::max<int64_t>(1, attack + defence); }
+};
+
+// One edge for one day. The settlement and every forecast call this.
+EdgeBattle measure_edge(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t from, int32_t cell,
+                        int64_t war_start, const CombatForce::Arm &column, const CombatForce::Arm &line,
+                        int64_t local, int32_t directions) {
+    EdgeBattle edge;
+    edge.attack = column.attack;
+    if (directions > 1) {
+        const int32_t flank = std::min(kFlankBonusQ16 * (directions - 1), kFlankBonusCapQ16);
+        edge.attack = add_strength(edge.attack, mul_q(edge.attack, flank));
+    }
+    // T_b = terrain_def * fort^(1-ignore) * river defence bonus.
+    edge.terrain_q16 = terrain_def_q16(core, cell);
+    edge.fort_q16 = fort_q16(core, cell);
+    if (const int32_t ignore = siege_ignore_q16(column))
+        edge.fort_q16 = MILITARY_Q16 + mul_q(edge.fort_q16 - MILITARY_Q16, MILITARY_Q16 - ignore);
+    int64_t shelter = mul_q(edge.terrain_q16, edge.fort_q16);
+    const auto &river = core.terrain().has_river;
+    edge.river = size_t(cell) < river.size() && size_t(from) < river.size() && river[size_t(cell)] && !river[size_t(from)];
+    if (edge.river) shelter = mul_q(shelter, 115 * MILITARY_Q16 / 100); // attacking across a river
+    edge.first_month = digest.day - war_start < kDefenderBonusDays;
+    if (edge.first_month) shelter = add_strength(shelter, kDefenderBonusQ16);
+    edge.strike = edge.attack / 2;
+    edge.counter = line.attack / 2;
+    edge.defence = add_strength(mul_q(line.defence, shelter), local);
+    // Normalize both sides together only when their sum would overflow.
+    // Clamping the denominator alone would inflate both exposure ratios.
+    if (edge.attack > INT64_MAX - edge.defence) {
+        edge.attack /= 2;
+        edge.defence /= 2;
+    }
+    return edge;
+}
+} // namespace
+
 #include "military_core_war_section_engagements.inc"
+#include "military_core_war_section_assessment.inc"
 
 // ================================================================ capture
 

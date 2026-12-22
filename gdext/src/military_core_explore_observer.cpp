@@ -74,8 +74,10 @@ void MilitaryCore::set_exploration_observer(int32_t observer_slot) {
 }
 
 void MilitaryCore::set_exploration_view(int32_t observer_slot, const uint8_t *explored,
-                                        size_t explored_size, int64_t day, uint64_t revision) {
+                                        size_t explored_size, int64_t day, uint64_t revision,
+                                        const std::vector<uint8_t> *visible) {
     set_exploration_observer(observer_slot);
+    _visible_view = visible ? *visible : std::vector<uint8_t>();
     _exploration_view_day = day;
     _exploration_view_revision = revision;
     const size_t cells = (size_t)std::max(0, _terrain.cell_count);

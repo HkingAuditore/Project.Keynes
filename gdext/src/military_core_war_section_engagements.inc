@@ -182,14 +182,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         if (assault.heads <= 0 || _armies.engagement[e.attacker_slot] != index) continue;
         plan.far_cell = far_cell;
         assault.stands = true;
-        // Frontage W = frontage(era) * terrain width * frontage stat (sec 11.4).
-        int32_t era = 0;
-        if (attacker >= 0 && (size_t)attacker < digest.country_era.size()) {
-            era = digest.country_era[(size_t)attacker];
-        }
-        const int64_t open_ground = int64_t(_catalog.frontage[(size_t)clamp64(era, 0, 10)]) * MILITARY_Q16;
-        assault.width = std::max<int64_t>(1, mul_q(mul_q(open_ground, terrain_width_q16(*this, far_cell)),
-            stat_q16(digest, attacker, MSTAT_FRONTAGE)) / MILITARY_Q16);
+        assault.width = front_width(*this, digest, attacker, far_cell);
         assault.line = deploy_force(column, assault.width);
         Position &position = positions[{far_cell, e.defender_slot}];
         position.incoming = add_strength(position.incoming, assault.line.attack);
@@ -234,45 +227,13 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         // Both sides meet on the same width; the rest wait behind the line.
         const CombatForce facing = split_force(position.force, assault.line.attack, position.incoming);
         const CombatForce::Arm line = deploy_force(facing, assault.width);
-        int64_t attacker_attack = assault.line.attack;
-        if (position.directions > 1) {
-            const int32_t flank = std::min(kFlankBonusQ16 * (position.directions - 1), kFlankBonusCapQ16);
-            attacker_attack = add_strength(attacker_attack, mul_q(attacker_attack, flank));
-        }
         const int64_t n_attacker = assault.line.heads, n_defender = line.heads;
 
-        // T_b = terrain_def * fort^(1-ignore) * river defence bonus.
-        const int32_t fort_ignore = siege_ignore_q16(assault.line);
-        const int64_t fort = fort_q16(*this, far_cell);
-        int64_t fort_term = fort;
-        if (fort_ignore > 0) {
-            fort_term = MILITARY_Q16 + mul_q(fort - MILITARY_Q16, MILITARY_Q16 - fort_ignore);
-        }
-        int64_t t_defence = mul_q(terrain_def_q16(*this, far_cell), fort_term);
-        const MilitaryTerrainInput &terrain = _terrain;
-        if ((size_t)far_cell < terrain.has_river.size() &&
-            (size_t)e.attacker_side_cell < terrain.has_river.size() &&
-            terrain.has_river[(size_t)far_cell] &&
-            !terrain.has_river[(size_t)e.attacker_side_cell]) {
-            // Attacking across a river strengthens the defender (+15% defence).
-            t_defence = mul_q(t_defence, 115 * MILITARY_Q16 / 100);
-        }
-        if (e.war_id >= 0) {
-            if (const MilitaryWar *war = find_war_const(e.war_id)) {
-                if (digest.day - war->start_day < kDefenderBonusDays) t_defence = add_strength(t_defence, kDefenderBonusQ16);
-            }
-        }
-        const int64_t local = share(position.local);
-        int64_t s_attacker = attacker_attack;
-        int64_t s_defender = add_strength(mul_q(line.defence, t_defence), local);
-        // Normalize both sides together only when their sum would overflow.
-        // Clamping the denominator alone would inflate both exposure ratios.
-        if (s_attacker > INT64_MAX - s_defender) {
-            s_attacker /= 2;
-            s_defender /= 2;
-        }
-        const int64_t p_attacker = attacker_attack / 2;
-        const int64_t c_defender = line.attack / 2;
+        const EdgeBattle edge = measure_edge(*this, digest, e.attacker_side_cell, far_cell,
+            e.war_id >= 0 && find_war_const(e.war_id) ? find_war_const(e.war_id)->start_day : INT64_MIN / 2,
+            assault.line, line, share(position.local), position.directions);
+        const int64_t s_attacker = edge.attack, s_defender = edge.defence;
+        const int64_t p_attacker = edge.strike, c_defender = edge.counter;
         if (s_attacker <= 0 && s_defender <= 0) continue;
         const int64_t denominator = std::max<int64_t>(s_attacker + s_defender, 1);
         const uint64_t key = edge_key(e.cell_a, e.cell_b);

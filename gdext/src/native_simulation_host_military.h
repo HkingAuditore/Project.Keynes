@@ -99,7 +99,7 @@ public:
     std::vector<int32_t> vision_sources(int32_t country_slot) const;
     std::vector<int32_t> take_vision_trail(int32_t country_slot);
     void prepare_exploration(int32_t player_slot, const std::vector<uint8_t> &explored,
-                             int64_t day, uint64_t revision);
+                             int64_t day, uint64_t revision, const std::vector<uint8_t> *visible = nullptr);
 
     NativeEconomyRuntime *_economy_runtime = nullptr;
     NativeCountryRuntime *_country_runtime = nullptr;

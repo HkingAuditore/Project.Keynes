@@ -722,6 +722,7 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
     _exploration_daily_path_requests.clear();
     _exploration_observer_slot = -1;
     _exploration_explored_view.clear();
+    _visible_view.clear();
     _exploration_view_day = -1;
     _exploration_view_revision = 0;
     _exploration_trail.clear();

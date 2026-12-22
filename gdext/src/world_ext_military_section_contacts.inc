@@ -7,6 +7,32 @@ int32_t engagement_attacker_country(const MilitaryCore &core, const MilitaryEnga
     return index < armies.active.size() && armies.active[index] ? armies.owner_slot[index] : -1;
 }
 
+Dictionary front_assessment_view(const MilitaryFrontAssessment &a) {
+    static constexpr const char *verdicts[] = {"unknown", "weak", "behind", "even", "ahead", "strong"};
+    static constexpr const char *sights[] = {"none", "partial", "full"};
+    static constexpr const char *codes[] = {"fort", "terrain", "river", "first_month", "condition", "crowded", "shelter"};
+    Dictionary out;
+    out["own_heads"] = a.own_heads;
+    out["own_engaged"] = a.own_engaged;
+    out["enemy_heads_min"] = a.enemy_heads_min;
+    out["enemy_known"] = sights[a.enemy_known];
+    out["verdict"] = verdicts[a.verdict];
+    out["attacking"] = a.attacking;
+    out["target_cell"] = a.target_cell;
+    out["days_min"] = a.days_min;
+    out["days_max"] = a.days_max;
+    Array factors;
+    for (const auto &f : a.factors) {
+        Dictionary row;
+        row["code"] = codes[f.code];
+        row["effect_bp"] = f.effect_bp;
+        row["ours"] = f.side == 0;
+        factors.push_back(row);
+    }
+    out["factors"] = factors;
+    return out;
+}
+
 uint64_t contact_pair(int32_t a, int32_t b) {
     return (static_cast<uint64_t>(std::min(a, b)) << 32) | static_cast<uint32_t>(std::max(a, b));
 }
@@ -108,6 +134,7 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             }
             row["periods"] = periods;
             row["period_days"] = MilitaryFront::WINDOW;
+            if (country == core._exploration_observer_slot) row["assessment"] = front_assessment_view(f.assessment);
             auto add_alert = [&](int level, const char *code) {
                 if (!level || !active) return;
                 Dictionary alert;

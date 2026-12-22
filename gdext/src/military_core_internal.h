@@ -59,23 +59,20 @@ inline uint64_t splitmix_final(uint64_t z) {
     return z ^ (z >> 31);
 }
 
-// Deterministic SplitMix64 hash keyed by (seed, key, day). Independent of the
-// thread or iteration order, which the design requires for battle parallel
-// replay parity.
+inline uint64_t mix_key(uint64_t a, uint64_t b) {
+    return splitmix_final(a ^ (b + 0x9e3779b97f4a7c15ull + (a << 6) + (a >> 2)));
+}
+
+// Deterministic draw keyed by (seed, key, day), independent of thread or
+// iteration order. Each input is mixed before the next is added: a plain XOR
+// of the three gave neighbouring cells and seeds the same draws on other days.
 inline uint64_t rng(uint64_t seed, uint64_t key, int64_t day) {
-    uint64_t z = seed + 0x9e3779b97f4a7c15ull;
-    z ^= key + 0xbf58476d1ce4e5b9ull;
-    z ^= (uint64_t)day + 0x94d049bb133111ebull;
-    return splitmix_final(z);
+    return splitmix_final(mix_key(splitmix_final(seed + 0x9e3779b97f4a7c15ull), key) + (uint64_t)day * 0x9e3779b97f4a7c15ull);
 }
 
 // Uniform value in [0, 1) as q16.
 inline int32_t rng_q16(uint64_t seed, uint64_t key, int64_t day) {
     return (int32_t)((rng(seed, key, day) >> 48) & 0xFFFF);
-}
-
-inline uint64_t mix_key(uint64_t a, uint64_t b) {
-    return splitmix_final(a ^ (b + 0x9e3779b97f4a7c15ull + (a << 6) + (a >> 2)));
 }
 
 // ------------------------------------------------------------ stats

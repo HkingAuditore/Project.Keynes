@@ -69,7 +69,7 @@ void NativeSimulationHost::attach_military(std::shared_ptr<NativeMilitaryRuntime
         }
         if (_executor_vision && _executor_vision->frame) {
             const auto &frame = *_executor_vision->frame;
-            _executor_military->prepare_exploration(_executor_vision->player_slot, frame.explored, frame.day, frame.revision);
+            _executor_military->prepare_exploration(_executor_vision->player_slot, frame.explored, frame.day, frame.revision, &frame.visible);
         }
         _executor_military->country_state = _country_pod_authority.borrow_state();
         _executor_military->sync_unlock_view();
@@ -166,7 +166,7 @@ const char *NativeSimulationHost::stage_military(DayExecution &day) {
     }
     if (_executor_vision) {
         const auto &vision = *_executor_vision->frame;
-        military.prepare_exploration(_executor_vision->player_slot, vision.explored, index, vision.revision);
+        military.prepare_exploration(_executor_vision->player_slot, vision.explored, index, vision.revision, &vision.visible);
     }
     if (military.should_run(index)) {
         military.last_result = military.run_day(index);
@@ -202,7 +202,7 @@ std::shared_ptr<const RuntimeMilitaryFrame> NativeSimulationHost::prepare_milita
     // use this exact frame for admission before the next military step.
     if (_executor_vision && _executor_vision->frame) {
         const auto &frame = *_executor_vision->frame;
-        military.prepare_exploration(_executor_vision->player_slot, frame.explored, frame.day, frame.revision);
+        military.prepare_exploration(_executor_vision->player_slot, frame.explored, frame.day, frame.revision, &frame.visible);
     }
     return military.prepare_frame(military.last_result);
 }

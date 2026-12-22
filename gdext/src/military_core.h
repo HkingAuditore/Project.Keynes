@@ -301,6 +301,11 @@ public:
     bool has_active_engagement_by(int32_t from_cell, int32_t to_cell, int32_t attacker_country) const;
     void attach_engaging_corps_to_fronts(const std::vector<uint64_t> &newly_opened);
     void prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldDigest &digest);
+    // military_core_war_section_assessment.inc
+    std::vector<uint8_t> military_sight(int32_t observer) const;
+    CombatForce position_force(int32_t cell, int32_t country, const MilitaryWorldDigest &digest) const;
+    MilitaryFrontAssessment assess_front(const MilitaryFront &line, int side, const std::vector<uint8_t> &sight) const;
+    void prepare_front_assessments(int32_t observer);
     // military_core_open_front.cpp
     std::vector<MilitaryBorderSegment> border_segments(const MilitaryWar &war, int32_t us, const MilitaryWorldDigest &digest) const;
     bool find_border_segment(int64_t id, int32_t us, const MilitaryWorldDigest &digest, MilitaryBorderSegment &out) const;
@@ -411,7 +416,7 @@ public:
     // Explore (military_core_explore.cpp)
     void set_exploration_observer(int32_t observer_slot);
     void set_exploration_view(int32_t observer_slot, const uint8_t *explored,
-                              size_t explored_size, int64_t day, uint64_t revision);
+                              size_t explored_size, int64_t day, uint64_t revision, const std::vector<uint8_t> *visible = nullptr);
     void clear_exploration_trail(int32_t observer_slot);
     void record_exploration_trail(int32_t army_slot, int32_t owner_slot, int32_t cell);
     bool can_create_exploration_task(int32_t army_slot) const;
@@ -703,6 +708,7 @@ public:
     std::map<int32_t, std::vector<int32_t>> _known_claims; // derived only for the observing country
     int32_t _exploration_observer_slot = -1;
     std::vector<uint8_t> _exploration_explored_view;
+    std::vector<uint8_t> _visible_view; // the observer's current sight, never saved
     int64_t _exploration_view_day = -1;
     uint64_t _exploration_view_revision = 0;
     // Explored-only trail of cells the observer's armies actually entered.
