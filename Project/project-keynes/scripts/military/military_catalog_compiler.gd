@@ -255,22 +255,18 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	var bands := SupportScript.mobilization_bands(data.get("mobilization_bp", [[0, 10000, 12500, 15000, 20000]]))
 	if bands.is_empty():
 		return _fail("military_bad_mobilization")
-	var raw_days = data.get("reserve_days", [5, 10, 20, 30])
-	if not raw_days is Array or raw_days.size() != 4:
+	var frontage := SupportScript.ascending(data.get("frontage"), 11, 1000000)
+	if frontage.is_empty():
+		return _fail("military_bad_frontage")
+	var reserve_days := SupportScript.ascending(data.get("reserve_days", [5, 10, 20, 30]), 4, 365, true)
+	if reserve_days.is_empty():
 		return _fail("military_bad_reserve_days")
-	var reserve_days := PackedInt32Array()
-	var previous_days := 0
-	for days in raw_days:
-		if typeof(days) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(days)) \
-				or days <= previous_days or days > 365 or int(days) != days:
-			return _fail("military_bad_reserve_days")
-		previous_days = int(days)
-		reserve_days.append(previous_days)
 	var out := {
 		"ok": true,
 		"mobilization_bp": bands,
 		"era_milestones": technology_catalog.technology_era_milestone_indices.duplicate(),
 		"reserve_days": reserve_days,
+		"frontage": frontage,
 		"schema": SCHEMA_VERSION,
 		"units": units,
 		"categories": categories,

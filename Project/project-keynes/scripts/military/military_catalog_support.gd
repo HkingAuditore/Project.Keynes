@@ -49,6 +49,22 @@ static func valid_milestones(catalog: Dictionary, tech_count: int) -> bool:
 	return true
 
 
+## A fixed-length table of positive whole numbers that never decreases (or, when
+## strict, always increases). Empty when the authored row breaks that contract.
+static func ascending(row: Variant, size: int, limit: int, strict := false) -> PackedInt32Array:
+	var result := PackedInt32Array()
+	if not row is Array or row.size() != size:
+		return result
+	var least := 1
+	for value in row:
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) or int(value) != value \
+				or value < least or value > limit:
+			return PackedInt32Array()
+		result.append(int(value))
+		least = int(value) + int(strict)
+	return result
+
+
 ## First era followed by four headcount multipliers in basis points.
 static func mobilization_bands(rows: Variant) -> PackedInt32Array:
 	var result := PackedInt32Array()
@@ -86,6 +102,8 @@ static func _catalog_hash(compiled: Dictionary, good_ids: PackedStringArray,
 		hash_mix(hasher, str(value))
 	for days in compiled.get("reserve_days", []):
 		hash_mix(hasher, str(days))
+	for heads in compiled.get("frontage", []):
+		hash_mix(hasher, str(heads))
 	for unit_value in compiled.get("units", []):
 		var unit: Dictionary = unit_value
 		hash_mix(hasher, String(unit.get("id", "")))

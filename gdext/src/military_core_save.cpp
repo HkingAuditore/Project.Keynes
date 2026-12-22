@@ -627,6 +627,12 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
         }
         if (!expected.empty()) { error = "pkmi_installment_receipt_missing"; return false; }
     }
+    for (const auto &row : tmp._breakthroughs) {
+        if (row.until_day < tmp._last_day || row.until_day - tmp._last_day > MilitaryBreakthrough::DAYS) {
+            error = "pkmi_bad_breakthrough";
+            return false;
+        }
+    }
     // Sanity: every lot / army reference must resolve on this map.
     const size_t cells = (size_t)std::max(0, _terrain.cell_count);
     for (size_t i = 0; i < tmp._lots.active.size(); ++i) {
@@ -688,6 +694,7 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
     _next_purchase_id = tmp._next_purchase_id;
     _maint_rows = std::move(tmp._maint_rows);
     _engagements = std::move(tmp._engagements);
+    _breakthroughs = std::move(tmp._breakthroughs);
     _wars = std::move(tmp._wars);
     _truces = std::move(tmp._truces);
     _reparations = std::move(tmp._reparations);

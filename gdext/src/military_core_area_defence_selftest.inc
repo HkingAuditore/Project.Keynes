@@ -55,7 +55,7 @@ bool test_area_defence(const MilitaryTerrainInput &t, std::string &report) {
         main_alone += alone.progress(0) - 32768;
         feint += split.progress(0) - 32768;
         main_feint += split.progress(1) - 32768;
-        halves += twin.progress(0) + twin.progress(1) - 65536;
+        halves += twin.progress(0) - 32768; // same edge and draws as `whole`
         whole += one.progress(0) - 32768;
         losses += twin.sim.core._engagements[0].casualties_defender + twin.sim.core._engagements[1].casualties_defender;
         single_losses += one.sim.core._engagements[0].casualties_defender;
@@ -144,7 +144,7 @@ bool test_garrison_defence(const MilitaryTerrainInput &t, std::string &report) {
     school.cell = busy.target; school.country_slot = 1; school.from_unit = 0; school.to_unit = 1; school.count = 30;
     busy.sim.core._training.push_back(school);
     const auto post = busy.sim.core.garrison_force(busy.target, 1);
-    ST_CHECK(post.heads == 70 && post.defence == int64_t(70) * MILITARY_Q16 * 3 / 4, "only trained soldiers man the walls");
+    ST_CHECK(post.heads() == 70 && post.troops.attack == int64_t(70) * MILITARY_Q16 * 3 / 4 && post.troops.defence > post.troops.attack, "only trained soldiers man the walls");
     const int sortie = busy.army(1, busy.target, 0, 11);
     ST_CHECK(busy.sim.core.defending_heads(sortie, busy.target) == 11, "an idle formation defends in full");
     busy.sim.core.open_engagement(busy.target, busy.from[0], sortie, 0);

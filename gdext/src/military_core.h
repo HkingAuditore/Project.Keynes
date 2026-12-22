@@ -477,8 +477,7 @@ public:
                       std::vector<MilitaryIntent> &out);
     void retreat_or_annihilate(int32_t army, int32_t from_cell, int32_t victor,
                                const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
-    struct GarrisonForce { int64_t heads = 0, attack = 0, defence = 0; };
-    GarrisonForce garrison_force(int32_t cell, int32_t country) const;
+    CombatForce garrison_force(int32_t cell, int32_t country) const;
     int64_t defending_heads(int32_t army, int32_t cell) const;
     int64_t apply_garrison_casualties(int64_t losses, int32_t cell, int32_t country, std::vector<MilitaryIntent> &out);
     void apply_casualties(int64_t losses, int32_t army_hint, int32_t fallback_cell,
@@ -612,6 +611,7 @@ public:
     const std::vector<uint8_t> &maintenance_buy_state() const { return _maint_buy_state; }
     std::vector<MilitaryShipment> _shipments;
     std::vector<MilitaryEngagement> _engagements;
+    std::vector<MilitaryBreakthrough> _breakthroughs; // by cell
     std::vector<MilitaryWar> _wars;
     std::vector<MilitaryTruce> _truces;
     std::vector<MilitaryReparation> _reparations;

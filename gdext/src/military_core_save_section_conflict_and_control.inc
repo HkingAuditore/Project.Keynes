@@ -24,6 +24,24 @@
                     if (!r.ok()) break;
                     tmp._engagements.push_back(e);
                 }
+                const uint32_t gains = r.u32();
+                int32_t previous = -1;
+                tmp._breakthroughs.clear();
+                for (uint32_t i = 0; i < gains && r.ok(); ++i) {
+                    MilitaryBreakthrough row;
+                    row.cell = r.i32();
+                    row.country = r.u64();
+                    row.bonus_q16 = r.i32();
+                    row.until_day = r.i64();
+                    if (!r.ok()) break;
+                    if (row.cell <= previous || row.cell >= tmp._terrain.cell_count || !row.country ||
+                        row.bonus_q16 <= 0 || row.bonus_q16 > MilitaryBreakthrough::MAX_Q16) {
+                        error = "pkmi_bad_breakthrough";
+                        return false;
+                    }
+                    previous = row.cell;
+                    tmp._breakthroughs.push_back(row);
+                }
                 break;
             }
             case kSection_Wars: {

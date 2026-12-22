@@ -11,6 +11,7 @@
 #include "military_core.h"
 #include "simulation_math.h"
 #include "military_core_internal.h"
+#include "military_core_combat.h"
 
 #include <algorithm>
 #include <set>
@@ -26,8 +27,7 @@ using namespace mil;
 constexpr int64_t kTruceDays = 365;
 constexpr int64_t kDefenderBonusDays = 30;
 constexpr int32_t kDefenderBonusQ16 = 6554;         // +10% defence
-constexpr int32_t kFrontageBaseQ16 = 100000;
-constexpr int32_t kFrontagePerEraQ16 = 13107;       // +0.2 per era
+constexpr int32_t kLineDefenceQ16 = 75366;          // line infantry hold +15%
 constexpr int32_t kBaseDailyDeltaQ16 = 3932;        // 6%
 constexpr int32_t kBattleChanceBaseQ16 = 983;       // 1.5%
 constexpr int32_t kBattleChanceIntensityQ16 = 2621; // 4% * intensity
@@ -166,47 +166,50 @@ int32_t cohesion_q16(const MilitaryArmyStore &armies, size_t slot) {
     return (int32_t)total;
 }
 
-int64_t sum_lot_value(const MilitaryCore &core, size_t army_slot, bool attack) {
-    // Lot index walk: only the formation's own rows, never the whole table.
+// Adds one lot at its fighting strength: type, wear, delivered equipment, era
+// for militia and the line infantry's defensive role.
+void add_lot(CombatForce &force, const MilitaryCore &core, size_t s, int32_t owner) {
+    const auto &lots = core._lots;
     const MilitaryCatalog &catalog = core.catalog();
-    int64_t sum = 0;
-    military_for_each_lot(core, (uint8_t)MILITARY_LOT_ARMY, (int32_t)army_slot, [&](int32_t i) {
-        const size_t s = (size_t)i;
-        if (core._lots.count[s] <= 0) return;
-        if (core._lots.unit_type[s] < 0 || (size_t)core._lots.unit_type[s] >= catalog.units.size()) return;
-        const MilitaryUnitType &type = catalog.units[(size_t)core._lots.unit_type[s]];
-        const int64_t condition = std::max(core._lots.condition_q16[s], 32768);
-        const int64_t factor = 32768 + mul_q(32768, condition);
-        // v3: fold the *actually delivered* equipment quality into live combat,
-        // exactly as refresh_army_cache does for the UI / AI numbers.
-        const int64_t eq = lot_equip_factor_q16(type, core._lots.equip_quality_q8[s],
-                                                core._lots.kit_q16[s], core._lots.partial_equipment[s]);
-        const int64_t per = attack ? type.attack_q16 : type.defense_q16;
-        // Keep force in Q16 through the odds calculation. In whole units
-        // every single-member lot at 0.5 strength used to contribute zero.
-        const int64_t unit_q16 = mul_q(mul_q(per, factor), eq);
-        if (unit_q16 > 0) sum += std::min(core._lots.count[s], (INT64_MAX - sum) / unit_q16) * unit_q16;
-    });
-    return sum;
+    const int64_t heads = lots.count[s];
+    if (heads <= 0 || lots.unit_type[s] < 0 || (size_t)lots.unit_type[s] >= catalog.units.size()) return;
+    const MilitaryUnitType &type = catalog.units[(size_t)lots.unit_type[s]];
+    int64_t wear = 32768 + mul_q(32768, std::max(lots.condition_q16[s], 32768));
+    if (lots.unit_type[s] == catalog.militia_unit) wear = mul_q(wear, era_factor_militia_q16(core.militia_era(owner)));
+    const int64_t kit = lot_equip_factor_q16(type, lots.equip_quality_q8[s], lots.kit_q16[s], lots.partial_equipment[s]);
+    // Keep force in Q16 through the odds calculation. In whole units
+    // every single-member lot at 0.5 strength used to contribute zero.
+    const auto strength = [&](int64_t per) { return combat_mul_div(heads, mul_q(mul_q(per, wear), kit), 1); };
+    auto &arm = type.unit_class == MILITARY_CLASS_ARTILLERY ? force.guns : force.troops;
+    arm.heads += heads;
+    arm.attack = add_strength(arm.attack, strength(type.attack_q16));
+    int64_t defence = strength(type.defense_q16);
+    if (type.unit_class == MILITARY_CLASS_LINE) defence = mul_q(defence, kLineDefenceQ16);
+    arm.defence = add_strength(arm.defence, defence);
+    arm.siege = add_strength(arm.siege, combat_mul_div(heads, type.fortification_ignore_q16, 1));
 }
 
-int32_t army_fort_ignore_q16(const MilitaryCore &core, size_t army_slot) {
-    const MilitaryCatalog &catalog = core.catalog();
-    int64_t weighted = 0;
-    int64_t heads = 0;
-    military_for_each_lot(core, (uint8_t)MILITARY_LOT_ARMY, (int32_t)army_slot, [&](int32_t i) {
-        const size_t s = (size_t)i;
-        const int64_t count = core._lots.count[s];
-        if (count <= 0) return;
-        heads += count;
-        if (core._lots.unit_type[s] < 0 || (size_t)core._lots.unit_type[s] >= catalog.units.size()) return;
-        const MilitaryUnitType &type = catalog.units[(size_t)core._lots.unit_type[s]];
-        if (type.fortification_ignore_q16 > 0) {
-            weighted += mul_q(count, type.fortification_ignore_q16);
-        }
-    });
-    if (heads <= 0) return 0;
-    return (int32_t)std::min<int64_t>(mul_div(weighted, MILITARY_Q16, heads), MILITARY_Q16);
+CombatForce army_force(const MilitaryCore &core, size_t army) {
+    // Lot index walk: only the formation's own rows, never the whole table.
+    CombatForce force;
+    military_for_each_lot(core, (uint8_t)MILITARY_LOT_ARMY, (int32_t)army,
+        [&](int32_t i) { add_lot(force, core, (size_t)i, core._armies.owner_slot[army]); });
+    return force;
+}
+
+// Modifiers belong to one formation and its country; apply before summing.
+void add_force(CombatForce &sum, const CombatForce &part, std::initializer_list<int64_t> attack,
+               std::initializer_list<int64_t> defence) {
+    for (auto arm : {&CombatForce::troops, &CombatForce::guns}) {
+        auto row = part.*arm;
+        for (auto factor : attack) row.attack = mul_q(row.attack, factor);
+        for (auto factor : defence) row.defence = mul_q(row.defence, factor);
+        auto &into = sum.*arm;
+        into.heads += row.heads;
+        into.attack = add_strength(into.attack, row.attack);
+        into.defence = add_strength(into.defence, row.defence);
+        into.siege = add_strength(into.siege, row.siege);
+    }
 }
 
 int64_t local_defence(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t cell) {

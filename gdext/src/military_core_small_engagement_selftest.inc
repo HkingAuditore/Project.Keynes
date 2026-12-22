@@ -169,6 +169,7 @@ bool test_small_engagement_losses(const MilitaryTerrainInput &t, std::string &re
         d.stat_count = MSTAT_COUNT;
         d.country_stat_q16.assign(d.country_capacity * MSTAT_COUNT, 0);
         world._catalog.units[0].attack_q16 = world._catalog.units[0].defense_q16 = INT32_MAX;
+        world._catalog.units[0].unit_class = MILITARY_CLASS_MOBILE; // no line bonus: even odds
         for (int side : {0, 1}) {
             for (auto stat : {MSTAT_ATTACK, MSTAT_DEFENSE, MSTAT_RULE_HOME_GROUND})
                 d.country_stat_q16[side * MSTAT_COUNT + stat] = INT32_MAX;
@@ -251,3 +252,4 @@ bool test_small_engagement_losses(const MilitaryTerrainInput &t, std::string &re
     return true;
 }
 #include "military_core_area_defence_selftest.inc"
+#include "military_core_combat_roles_selftest.inc"

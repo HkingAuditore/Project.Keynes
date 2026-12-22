@@ -24,6 +24,14 @@ void MilitaryCore::open_engagement(int32_t from_cell, int32_t to_cell, int32_t a
     e.progress_q16 = 32768;
     e.start_day = _last_day;
     e.active = 1;
+    // The start of a chase out of a cell our mobile troops just broke open.
+    const auto gain = std::find_if(_breakthroughs.begin(), _breakthroughs.end(),
+        [&](const auto &row) { return row.cell == from_cell; });
+    if (gain != _breakthroughs.end() && gain->until_day >= _last_day &&
+        gain->country == country_handle_for_slot(_armies.owner_slot[(size_t)attacker_slot])) {
+        e.progress_q16 += gain->bonus_q16;
+        _breakthroughs.erase(gain);
+    }
     _engagements.push_back(e);
     const int32_t index = (int32_t)_engagements.size() - 1;
     set_army_engagement(attacker_slot, index);
@@ -55,6 +63,8 @@ void MilitaryCore::close_engagement(int32_t index) {
 
 void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
                                    std::vector<MilitaryIntent> &out) {
+    _breakthroughs.erase(std::remove_if(_breakthroughs.begin(), _breakthroughs.end(),
+        [&](const auto &row) { return row.until_day <= digest.day; }), _breakthroughs.end());
     if (_engagements.empty()) return;
     const size_t army_count = _armies.active.size();
     if (_armies.engagement.size() != army_count) _armies.engagement.resize(army_count, -1);
@@ -121,43 +131,23 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
     }
 
     // ---- Plan: pure reads, thread-safe, no shared mutation.
-    // These three lot-derived values are frozen throughout Plan. Each first
-    // query keeps the original walk and arithmetic; Replay never reads this cache.
-    struct ArmyPlanValues {
-        int64_t attack = 0;
-        int64_t defense = 0;
-        int32_t fort_ignore = 0;
-        uint8_t valid = 0;
-    };
-    std::vector<ArmyPlanValues> army_values(army_count);
+    // Lot-derived strength is frozen throughout Plan; Replay never reads it.
+    std::vector<CombatForce> army_values(army_count);
+    std::vector<uint8_t> army_ready(army_count);
     int64_t value_queries = 0, value_builds = 0;
-    int64_t fort_queries = 0, fort_builds = 0;
-    auto lot_value = [&](size_t army, bool attack) -> int64_t {
+    const auto strength_of = [&](int32_t army) -> const CombatForce & {
         ++value_queries;
-        ArmyPlanValues &values = army_values[army];
-        const uint8_t bit = attack ? 1 : 2;
-        int64_t &value = attack ? values.attack : values.defense;
-        if ((values.valid & bit) == 0) {
-            value = sum_lot_value(*this, army, attack);
-            values.valid |= bit;
+        if (!army_ready[(size_t)army]) {
+            army_values[(size_t)army] = army_force(*this, (size_t)army);
+            army_ready[(size_t)army] = 1;
             ++value_builds;
         }
-        return value;
-    };
-    auto fort_ignore_value = [&](size_t army) -> int32_t {
-        ++fort_queries;
-        ArmyPlanValues &values = army_values[army];
-        if ((values.valid & 4) == 0) {
-            values.fort_ignore = army_fort_ignore_q16(*this, army);
-            values.valid |= 4;
-            ++fort_builds;
-        }
-        return values.fort_ignore;
+        return army_values[(size_t)army];
     };
     // A position is defended as a whole. Measure every incoming attack first,
     // then split the cell's one defence between them by strength of attack.
-    struct Assault { int64_t heads = 0, power = 0, width = 1; int32_t fort_ignore = 0; bool stands = false; };
-    struct Position { int64_t incoming = 0, heads = 0, attack = 0, defence = 0, local = 0; int32_t directions = 0; };
+    struct Assault { int64_t heads = 0, width = 1; CombatForce::Arm line; bool stands = false; };
+    struct Position { CombatForce force; int64_t incoming = 0, local = 0; int32_t directions = 0; };
     std::vector<Assault> assaults(order.size());
     std::map<std::pair<int32_t, int32_t>, Position> positions;
     std::vector<Plan> plans(order.size());
@@ -174,41 +164,35 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         plan.defender_slot = e.defender_slot;
         // Every allied formation engaged on this edge attacks together.
         Assault &assault = assaults[oi];
-        int64_t siege = 0;
+        CombatForce column;
         const bool connected = supply_connected(*this, digest, attacker, from_cell);
         for (int32_t a_slot = _cell_head[(size_t)from_cell]; a_slot >= 0;
              a_slot = _armies.next_in_cell[(size_t)a_slot]) {
             if (!_armies.active[(size_t)a_slot] || _armies.engagement[(size_t)a_slot] != index ||
                 _armies.owner_slot[(size_t)a_slot] != attacker) continue;
-            const int64_t heads = _armies.cached_headcount[(size_t)a_slot];
             const RuleFactor a_rules =
                 evaluate_rules(*this, digest, a_slot, from_cell, far_cell, attacker, false, false,
                                connected, e.start_day, digest.day);
-            assault.heads += heads;
-            int64_t contrib = mul_q(lot_value(a_slot, true), cohesion_q16(_armies, (size_t)a_slot));
-            contrib = mul_q(contrib, stat_q16(digest, attacker, MSTAT_ATTACK));
-            assault.power = add_strength(assault.power, mul_q(contrib, a_rules.attack_q16));
-            // Siege guns count by their share of the column, not by one battery.
-            siege = add_strength(siege, mul_div(heads, fort_ignore_value(a_slot), 1));
+            add_force(column, strength_of(a_slot), {cohesion_q16(_armies, (size_t)a_slot),
+                stat_q16(digest, attacker, MSTAT_ATTACK), a_rules.attack_q16}, {});
             if (a_rules.no_auto_disengage != 0) plan.attacker_no_disengage = 1;
         }
+        assault.heads = column.heads();
         // No attacker: close in replay, before any effects.
         if (assault.heads <= 0 || _armies.engagement[e.attacker_slot] != index) continue;
         plan.far_cell = far_cell;
         assault.stands = true;
-        assault.fort_ignore = (int32_t)std::min<int64_t>(siege / assault.heads, MILITARY_Q16);
         // Frontage W = frontage(era) * terrain width * frontage stat (sec 11.4).
         int32_t era = 0;
         if (attacker >= 0 && (size_t)attacker < digest.country_era.size()) {
             era = digest.country_era[(size_t)attacker];
         }
-        const int64_t frontage =
-            mul_q(kFrontageBaseQ16 + (int64_t)kFrontagePerEraQ16 * era,
-                  terrain_width_q16(*this, far_cell));
-        assault.width = std::max<int64_t>(1, mul_q(frontage, stat_q16(digest, attacker, MSTAT_FRONTAGE)));
-        if (assault.width < assault.heads) assault.power = mul_div(assault.power, assault.width, assault.heads);
+        const int64_t open_ground = int64_t(_catalog.frontage[(size_t)clamp64(era, 0, 10)]) * MILITARY_Q16;
+        assault.width = std::max<int64_t>(1, mul_q(mul_q(open_ground, terrain_width_q16(*this, far_cell)),
+            stat_q16(digest, attacker, MSTAT_FRONTAGE)) / MILITARY_Q16);
+        assault.line = deploy_force(column, assault.width);
         Position &position = positions[{far_cell, e.defender_slot}];
-        position.incoming = add_strength(position.incoming, assault.power);
+        position.incoming = add_strength(position.incoming, assault.line.attack);
     }
     for (auto &[key, position] : positions) {
         const auto [cell, country] = key;
@@ -219,28 +203,20 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             const int32_t cohesion = cohesion_q16(_armies, (size_t)other);
             const RuleFactor rules = evaluate_rules(*this, digest, other, cell, -1, country, true, true,
                                                     connected, -1, digest.day);
-            const int64_t presence = defending_heads(other, cell);
-            const int64_t heads = _armies.cached_headcount[(size_t)other];
-            const auto part = [&](int64_t value) { return heads > presence ? mul_div(value, presence, heads) : value; };
-            position.heads += presence;
             // Each formation takes its own country's modifier exactly once.
-            position.attack = add_strength(position.attack, part(mul_q(
-                mul_q(mul_q(lot_value(other, true), cohesion), rules.attack_q16),
-                stat_q16(digest, country, MSTAT_ATTACK))));
-            position.defence = add_strength(position.defence, part(mul_q(
-                mul_q(mul_q(lot_value(other, false), cohesion), rules.defense_q16),
-                stat_q16(digest, country, MSTAT_DEFENSE))));
+            add_force(position.force, split_force(strength_of(other), defending_heads(other, cell),
+                    _armies.cached_headcount[(size_t)other]),
+                {cohesion, rules.attack_q16, stat_q16(digest, country, MSTAT_ATTACK)},
+                {cohesion, rules.defense_q16, stat_q16(digest, country, MSTAT_DEFENSE)});
         }
-        const GarrisonForce post = garrison_force(cell, country);
-        position.heads += post.heads;
-        position.attack = add_strength(position.attack, mul_q(post.attack, stat_q16(digest, country, MSTAT_ATTACK)));
-        position.defence = add_strength(position.defence, mul_q(post.defence, stat_q16(digest, country, MSTAT_DEFENSE)));
+        add_force(position.force, garrison_force(cell, country), {stat_q16(digest, country, MSTAT_ATTACK)},
+            {stat_q16(digest, country, MSTAT_DEFENSE)});
         position.local = local_defence(*this, digest, cell);
     }
     for (size_t oi = 0; oi < order.size(); ++oi) {
         if (!assaults[oi].stands) continue;
         Position &position = positions[{plans[oi].far_cell, plans[oi].defender_slot}];
-        if (assaults[oi].power > 0 && assaults[oi].power >= mul_div(position.incoming, kFlankMinimumBp, 10000))
+        if (assaults[oi].line.attack > 0 && assaults[oi].line.attack >= mul_div(position.incoming, kFlankMinimumBp, 10000))
             ++position.directions;
     }
     for (size_t oi = 0; oi < order.size(); ++oi) {
@@ -253,25 +229,20 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         const int32_t defender_country = plan.defender_slot;
         const int32_t far_cell = plan.far_cell;
         const auto share = [&](int64_t whole) {
-            return position.incoming > 0 ? combat_mul_div(whole, assault.power, position.incoming) : whole;
+            return position.incoming > 0 ? combat_mul_div(whole, assault.line.attack, position.incoming) : whole;
         };
-        const int64_t defender_heads = share(position.heads);
-        int64_t defender_attack = share(position.attack);
-        int64_t defender_defence = share(position.defence);
-        int64_t attacker_attack = assault.power;
+        // Both sides meet on the same width; the rest wait behind the line.
+        const CombatForce facing = split_force(position.force, assault.line.attack, position.incoming);
+        const CombatForce::Arm line = deploy_force(facing, assault.width);
+        int64_t attacker_attack = assault.line.attack;
         if (position.directions > 1) {
             const int32_t flank = std::min(kFlankBonusQ16 * (position.directions - 1), kFlankBonusCapQ16);
             attacker_attack = add_strength(attacker_attack, mul_q(attacker_attack, flank));
         }
-        const int64_t n_attacker = std::min(assault.heads, assault.width);
-        const int64_t n_defender = std::min(defender_heads, assault.width);
-        if (n_defender < defender_heads) {
-            defender_defence = mul_div(defender_defence, n_defender, defender_heads);
-            defender_attack = mul_div(defender_attack, n_defender, defender_heads);
-        }
+        const int64_t n_attacker = assault.line.heads, n_defender = line.heads;
 
         // T_b = terrain_def * fort^(1-ignore) * river defence bonus.
-        const int32_t fort_ignore = assault.fort_ignore;
+        const int32_t fort_ignore = siege_ignore_q16(assault.line);
         const int64_t fort = fort_q16(*this, far_cell);
         int64_t fort_term = fort;
         if (fort_ignore > 0) {
@@ -293,7 +264,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         }
         const int64_t local = share(position.local);
         int64_t s_attacker = attacker_attack;
-        int64_t s_defender = add_strength(mul_q(defender_defence, t_defence), local);
+        int64_t s_defender = add_strength(mul_q(line.defence, t_defence), local);
         // Normalize both sides together only when their sum would overflow.
         // Clamping the denominator alone would inflate both exposure ratios.
         if (s_attacker > INT64_MAX - s_defender) {
@@ -301,7 +272,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             s_defender /= 2;
         }
         const int64_t p_attacker = attacker_attack / 2;
-        const int64_t c_defender = defender_attack / 2;
+        const int64_t c_defender = line.attack / 2;
         if (s_attacker <= 0 && s_defender <= 0) continue;
         const int64_t denominator = std::max<int64_t>(s_attacker + s_defender, 1);
         const uint64_t key = edge_key(e.cell_a, e.cell_b);
@@ -369,14 +340,14 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             plan.org_defender -= attacker_wins ? kOrgLossBattleLoserQ16 : kOrgLossBattleWinnerQ16;
             if (assault_due && !rolled) plan.org_attacker -= kOrgLossAssaultQ16;
         }
-        // Several fronts of one battle wear the same defenders once a day.
-        plan.org_defender = (int32_t)share(plan.org_defender);
+        // The reserve takes its turn in the line, so a deep formation tires more
+        // slowly. Several fronts of one battle wear the same defenders once a day.
+        plan.org_attacker = (int32_t)strength_part(plan.org_attacker, n_attacker, assault.heads);
+        plan.org_defender = (int32_t)share(strength_part(plan.org_defender, n_defender, facing.heads()));
     }
 
     _report.battle_plan_value_queries += value_queries;
     _report.battle_plan_value_builds += value_builds;
-    _report.battle_plan_fort_queries += fort_queries;
-    _report.battle_plan_fort_builds += fort_builds;
 
     // ---- Replay in ascending edge key. All shared mutation happens here.
     // Apportion the integer loss once across the participating formations.
@@ -395,7 +366,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             shares.push_back({slot, heads, 0, 0, army_handle(slot)});
             total += heads;
         }
-        if (const auto post = defending ? garrison_force(cell, country).heads : 0) {
+        if (const auto post = defending ? garrison_force(cell, country).heads() : 0) {
             shares.push_back({-1, post, 0, 0, 0});
             total += post;
         }
@@ -534,32 +505,26 @@ void MilitaryCore::apply_casualties(int64_t losses, int32_t army_hint, int32_t f
 
 // Soldiers quartered in a cell fight for it. Trainees do not, and a garrison
 // holds its walls less well than a formation in the field.
-MilitaryCore::GarrisonForce MilitaryCore::garrison_force(int32_t cell, int32_t country) const {
-    GarrisonForce force;
+CombatForce MilitaryCore::garrison_force(int32_t cell, int32_t country) const {
+    CombatForce force;
     if (country < 0) return force;
     int64_t training = 0;
     for (const auto &order : _training)
         if (order.cell == cell && order.country_slot == country) training += order.count;
     bool shared = false;
     military_for_each_lot(*this, (uint8_t)MILITARY_LOT_GARRISON, cell, [&](int32_t i) {
-        const size_t s = (size_t)i;
-        if (_lots.count[s] <= 0) return;
-        if (_lots.country_slot[s] != country) { shared = true; return; }
-        if (_lots.unit_type[s] < 0 || (size_t)_lots.unit_type[s] >= _catalog.units.size()) return;
-        const auto &type = _catalog.units[(size_t)_lots.unit_type[s]];
-        const int64_t factor = 32768 + mul_q(32768, std::max(_lots.condition_q16[s], 32768));
-        const int64_t kit = mul_q(factor, lot_equip_factor_q16(type, _lots.equip_quality_q8[s],
-            _lots.kit_q16[s], _lots.partial_equipment[s]));
-        force.heads += _lots.count[s];
-        force.attack = add_strength(force.attack, combat_mul_div(_lots.count[s], mul_q(type.attack_q16, kit), 1));
-        force.defence = add_strength(force.defence, combat_mul_div(_lots.count[s], mul_q(type.defense_q16, kit), 1));
+        if (_lots.count[(size_t)i] <= 0) return;
+        if (_lots.country_slot[(size_t)i] != country) { shared = true; return; }
+        add_lot(force, *this, (size_t)i, country);
     });
     // Casualties are drawn from the whole cell, so never bill a mixed roster.
-    const int64_t present = force.heads, ready = std::max<int64_t>(0, present - training);
+    const int64_t present = force.heads(), ready = std::max<int64_t>(0, present - training);
     if (shared || !ready) return {};
-    force.heads = ready;
-    force.attack = mul_div(mul_div(force.attack, ready, present), kGarrisonEfficiencyBp, 10000);
-    force.defence = mul_div(mul_div(force.defence, ready, present), kGarrisonEfficiencyBp, 10000);
+    force = split_force(force, ready, present);
+    for (auto arm : {&force.troops, &force.guns}) {
+        arm->attack = mul_div(arm->attack, kGarrisonEfficiencyBp, 10000);
+        arm->defence = mul_div(arm->defence, kGarrisonEfficiencyBp, 10000);
+    }
     return force;
 }
 

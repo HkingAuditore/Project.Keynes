@@ -544,6 +544,13 @@ bool parse_catalog(const Dictionary &catalog, MilitaryCatalog &out, std::string 
         if (size_t(days.size()) != out.reserve_days.size()) { error = "military_bad_reserve_days"; return false; }
         for (int i = 0; i < days.size(); ++i) out.reserve_days[i] = days[i];
     }
+    if (catalog.has("frontage")) {
+        const Variant raw = catalog["frontage"];
+        if (raw.get_type() != Variant::PACKED_INT32_ARRAY) { error = "military_bad_frontage"; return false; }
+        const PackedInt32Array heads = raw;
+        if (size_t(heads.size()) != out.frontage.size()) { error = "military_bad_frontage"; return false; }
+        for (int i = 0; i < heads.size(); ++i) out.frontage[i] = heads[i];
+    }
     out.ration_need_per_head_q16 = std::max<int32_t>(
         1, q16_from_float(dict_f64(catalog, "ration_need_per_head", 1.0)));
     out.water_lake_bit = dict_i32(catalog, "water_lake_bit", -1);

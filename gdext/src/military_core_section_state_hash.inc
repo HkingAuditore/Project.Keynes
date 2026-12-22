@@ -312,6 +312,13 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, e.casualties_defender);
         h = mix_scalar<uint8_t>(h, e.active);
     }
+    h = mix_scalar<uint64_t>(h, (uint64_t)_breakthroughs.size());
+    for (const auto &row : _breakthroughs) {
+        h = mix_scalar<int32_t>(h, row.cell);
+        h = mix_scalar<uint64_t>(h, row.country);
+        h = mix_scalar<int32_t>(h, row.bonus_q16);
+        h = mix_scalar<int64_t>(h, row.until_day);
+    }
     h = mix_scalar<uint64_t>(h, (uint64_t)_wars.size());
     for (const MilitaryWar &w : _wars) {
         h = mix_scalar<int32_t>(h, w.id);

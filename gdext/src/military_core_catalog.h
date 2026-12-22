@@ -30,7 +30,7 @@ constexpr uint32_t PKMI_MAGIC = 0x494d4b50u;      // "PKMI"
 // physical purchase.
 // v8: mandatory corps registry. No conversion from independent v7 armies.
 // v9: rolling treasury receipts for AI budgets and treaty valuation.
-constexpr uint32_t PKMI_VERSION = 10u;
+constexpr uint32_t PKMI_VERSION = 11u;
 constexpr int64_t MILITARY_RECRUIT_PERIOD = 5;
 constexpr int32_t MILITARY_MAX_UNIT_TYPES = 64;
 constexpr int32_t MILITARY_MAX_EQUIP_SLOTS = 4;
@@ -231,10 +231,14 @@ struct MilitaryPurchaseOrder {
     int32_t days = 0;                // convoy travel days at order time
 };
 
+constexpr int32_t MILITARY_MAX_FRONTAGE = 1000000;
+
 struct MilitaryCatalog {
     // Rows: first era, standing/local/national/emergency headcount (basis points).
     std::vector<int32_t> mobilization_bp = {0, 10000, 12500, 15000, 20000};
     std::array<int32_t, 4> reserve_days = {5, 10, 20, 30};
+    // Heads that fit on one attacked edge of open ground, by era.
+    std::array<int32_t, 11> frontage = {10, 20, 40, 80, 150, 300, 600, 900, 1200, 1500, 1800};
     uint64_t hash = 0;
     std::vector<MilitaryUnitType> units;
     int32_t militia_unit = -1;

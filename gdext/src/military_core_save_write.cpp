@@ -369,6 +369,13 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(e.casualties_defender);
         w.u8(e.active);
     }
+    w.u32((uint32_t)_breakthroughs.size());
+    for (const auto &row : _breakthroughs) {
+        w.i32(row.cell);
+        w.u64(row.country);
+        w.i32(row.bonus_q16);
+        w.i64(row.until_day);
+    }
     w.end();
 
     // ---- wars

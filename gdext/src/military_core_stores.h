@@ -282,6 +282,28 @@ struct MilitaryEngagement {
     uint8_t active = 0;
 };
 
+// One side of a battle, measured before the width of the front is applied.
+// Strengths are Q16 sums over every head; `siege` is heads * fort-ignore.
+struct CombatForce {
+    struct Arm {
+        int64_t heads = 0, attack = 0, defence = 0, siege = 0;
+    };
+    Arm troops; // everyone who holds or storms the line
+    Arm guns;   // artillery, limited to a share of the front
+    int64_t heads() const { return troops.heads + guns.heads; }
+};
+
+// Mobile troops keep the enemy off balance after taking a cell: the next attack
+// its captors launch from there starts ahead. Spent by the first use.
+struct MilitaryBreakthrough {
+    static constexpr int64_t DAYS = 5;
+    static constexpr int32_t MAX_Q16 = 9830; // 15% of the way across
+    int32_t cell = -1;
+    uint64_t country = 0;
+    int32_t bonus_q16 = 0;
+    int64_t until_day = 0;
+};
+
 // Each physical contact is stored once, directed from the declaring side.
 // Both countries own independent strategic orders, never per-edge orders.
 struct MilitaryFront {
@@ -675,8 +697,6 @@ struct MilitaryReport {
     int64_t procurement_inflight_sort_fallbacks = 0;
     int64_t battle_plan_value_queries = 0;
     int64_t battle_plan_value_builds = 0;
-    int64_t battle_plan_fort_queries = 0;
-    int64_t battle_plan_fort_builds = 0;
     int64_t market_index_builds = 0;
     int64_t market_index_reuses = 0;
     int64_t market_index_cells = 0;

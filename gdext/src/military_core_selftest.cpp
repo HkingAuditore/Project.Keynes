@@ -11,6 +11,7 @@
 #include "military_core.h"
 #include "military_core_briefing.h"
 #include "military_core_internal.h"
+#include "military_core_combat.h"
 #include "military_core_flight_sums.h"
 
 #include <algorithm>
@@ -61,6 +62,7 @@ MilitaryTerrainInput make_hex_terrain(int32_t w, int32_t h) {
 
 MilitaryCatalog make_catalog(int64_t barracks_upkeep = 0) {
     MilitaryCatalog c;
+    c.frontage.fill(MILITARY_MAX_FRONTAGE); // width has its own tests
     MilitaryUnitType militia;
     militia.id = "a_militia";
     militia.unit_class = MILITARY_CLASS_LINE;
@@ -754,6 +756,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_performance_supply(t, report)) return false;
     if (!test_performance_engagements(t, report)) return false;
     if (!test_small_engagement_losses(t, report) || !test_area_defence(t, report) || !test_garrison_defence(t, report)) return false;
+    if (!test_combat_width(t, report) || !test_combat_roles(t, report) || !test_breakthrough(t, report)) return false;
     if (!test_loss_rounding(t, report)) return false;
     if (!test_performance_battle_plan(t, report)) return false;
     if (!test_performance_flight_sums(report)) return false;

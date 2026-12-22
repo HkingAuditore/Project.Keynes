@@ -307,6 +307,7 @@ uint64_t catalog_hash(const MilitaryCatalog &c) {
     }
     for (auto bp : c.mobilization_bp) h = mix_scalar<int32_t>(h, bp);
     for (auto days : c.reserve_days) h = mix_scalar<int32_t>(h, days);
+    for (auto heads : c.frontage) h = mix_scalar<int32_t>(h, heads);
     h = mix_scalar<int32_t>(h, c.ration_need_per_head_q16);
     h = mix_scalar<int32_t>(h, c.economy_good_count);
     h = mix_scalar<int32_t>(h, c.unlock_count);
@@ -418,6 +419,11 @@ bool MilitaryCore::configure(MilitaryCatalog catalog, uint64_t world_seed, std::
     for (auto days : catalog.reserve_days) {
         if (days <= previous_days || days > 365) { error = "military_bad_reserve_days"; return false; }
         previous_days = days;
+    }
+    int32_t previous_width = 1;
+    for (auto heads : catalog.frontage) {
+        if (heads < previous_width || heads > MILITARY_MAX_FRONTAGE) { error = "military_bad_frontage"; return false; }
+        previous_width = heads;
     }
     if (catalog.units.size() > (size_t)MILITARY_MAX_UNIT_TYPES) {
         error = "catalog_too_many_units";
@@ -566,6 +572,7 @@ void MilitaryCore::reset_state() {
     _next_purchase_id = 1;
     _maint_rows.clear();
     _engagements.clear();
+    _breakthroughs.clear();
     _wars.clear();
     _truces.clear();
     _reparations.clear();

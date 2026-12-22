@@ -41,6 +41,20 @@ func _init() -> void:
 	modified.mobilization_bp[2][4] += 100
 	var revised := _compile(modified)
 	_expect("mobilization affects catalog identity", revised.get("ok") == true and revised.catalog_hash != initial.catalog_hash)
+	_expect("eleven front widths", initial.get("frontage", []).size() == 11)
+	for bad in [null, [], [10], [0, 20, 40, 80, 150, 300, 600, 900, 1200, 1500, 1800],
+			[10, 20, 40, 80, 150, 300, 299, 900, 1200, 1500, 1800], [10, 20, 40, 80, 150, 300, 600, 900, 1200, 1500],
+			[10, 20.5, 40, 80, 150, 300, 600, 900, 1200, 1500, 1800], [10, "20", 40, 80, 150, 300, 600, 900, 1200, 1500, 1800],
+			[10, 20, 40, 80, 150, 300, 600, 900, 1200, 1500, 1000001], raw.frontage + [1900]]:
+		modified = raw.duplicate(true)
+		modified.frontage = bad
+		_expect("reject invalid front width %s" % str(bad), _compile(modified).get("reason") == "military_bad_frontage")
+	modified = raw.duplicate(true)
+	modified.erase("frontage")
+	_expect("reject missing front width", _compile(modified).get("reason") == "military_bad_frontage")
+	modified = raw.duplicate(true)
+	modified.frontage[10] += 1
+	_expect("front width affects catalog identity", _compile(modified).get("catalog_hash") != initial.catalog_hash)
 	_expect("shipped reserve horizons", initial.get("reserve_days") == PackedInt32Array([5, 10, 20, 30]))
 	for invalid in [[1, 2, 3], [0, 10, 20, 30], [1, 2, 2, 4], [1, 2, 3.5, 4], [1, "2", 3, 4], [1, 2, 3, 366]]:
 		raw.reserve_days = invalid

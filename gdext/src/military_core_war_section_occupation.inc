@@ -25,6 +25,16 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
                  army_handle(slot) < army_handle(best))) best = slot;
         }
     }
+    int64_t riders = 0, column = 0;
+    for (int slot = _cell_head[from_cell]; slot >= 0; slot = _armies.next_in_cell[slot]) {
+        if (!_armies.active[slot] || _armies.owner_slot[slot] != attacker || _armies.engagement[slot] != index) continue;
+        military_for_each_lot(*this, (uint8_t)MILITARY_LOT_ARMY, slot, [&](int32_t i) {
+            const int32_t unit = _lots.unit_type[(size_t)i];
+            if (unit < 0 || (size_t)unit >= _catalog.units.size()) return;
+            column += _lots.count[(size_t)i];
+            if (_catalog.units[(size_t)unit].unit_class == MILITARY_CLASS_MOBILE) riders += _lots.count[(size_t)i];
+        });
+    }
     const int32_t previous = effective_controller(*this, digest, target);
     if (best < 0 || previous == attacker) {
         close_engagement(index);
@@ -40,6 +50,13 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
     out.push_back(control);
     ++_report.intents_emitted;
     set_controller(target, attacker);
+    // Whoever held an opening from this cell has just lost it.
+    auto gain = std::lower_bound(_breakthroughs.begin(), _breakthroughs.end(), target,
+        [](const auto &row, int32_t cell) { return row.cell < cell; });
+    if (gain != _breakthroughs.end() && gain->cell == target) gain = _breakthroughs.erase(gain);
+    if (const auto bonus = (int32_t)mul_div(MilitaryBreakthrough::MAX_Q16, riders, std::max<int64_t>(1, column)))
+        _breakthroughs.insert(gain, {target, country_handle_for_slot(attacker), bonus,
+            digest.day + MilitaryBreakthrough::DAYS});
     ++_report.cells_captured;
     if (_event_counter_control < kEventCapControl) {
         MilitaryEvent event;

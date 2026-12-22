@@ -155,7 +155,7 @@ bool MilitaryCore::bench(int32_t cells, int32_t armies, int32_t engagements, int
     std::vector<MilitaryIntentReceipt> receipts;
     int64_t astar = 0, convoy_hops = 0, front = 0, intents_total = 0, threat = 0;
     int32_t max_eng = 0, max_moving = 0, captured = 0, battles = 0;
-    constexpr size_t work_count = 29;
+    constexpr size_t work_count = 27;
     int64_t work_total[work_count] = {}, work_first[work_count] = {};
     double stage_sum[MILITARY_STAGE_COUNT] = {}, stage_max[MILITARY_STAGE_COUNT] = {};
     const auto wall0 = std::chrono::steady_clock::now();
@@ -178,7 +178,6 @@ bool MilitaryCore::bench(int32_t cells, int32_t armies, int32_t engagements, int
             rep.market_index_builds, rep.market_index_reuses, rep.market_index_cells,
             rep.procurement_garrison_links_visited, rep.procurement_garrison_heads_visited,
             rep.battle_plan_value_queries, rep.battle_plan_value_builds,
-            rep.battle_plan_fort_queries, rep.battle_plan_fort_builds,
             rep.procurement_inflight_rows, rep.procurement_inflight_keys,
             rep.procurement_inflight_sort_fallbacks,
         };
@@ -261,7 +260,7 @@ bool MilitaryCore::bench(int32_t cells, int32_t armies, int32_t engagements, int
             "event_evictions", "event_index_rows",
             "market_builds", "market_reuses", "market_cells", "garrison_link_candidates",
             "garrison_head_candidates",
-            "battle_value_queries", "battle_value_builds", "battle_fort_queries", "battle_fort_builds",
+            "battle_value_queries", "battle_value_builds",
             "inflight_rows", "inflight_keys", "inflight_sort_fallbacks",
         };
         report += " | work total/first:";
