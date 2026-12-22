@@ -137,6 +137,11 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("missing event cursor cannot be installed", Contract.military_archive_error(before) == "pkmi_bad_envelope")
 	var duplicate := checkpoint.duplicate()
 	duplicate.encode_u16(62 + checkpoint.decode_u32(58), 1)
+	_expect("a save without the diplomacy section is refused",
+		Contract.military_archive_error(_without_last_section(checkpoint)) == "pkmi_required_section_missing")
+	var unknown := checkpoint.duplicate()
+	unknown.encode_u16(56, Contract.MILITARY_LAST_SECTION + 1)
+	_expect("an unknown section is refused", Contract.military_archive_error(unknown) == "pkmi_bad_section")
 	_expect("duplicate section rejected at package boundary", Contract.military_archive_error(duplicate) == "pkmi_bad_section")
 	for rejected in [scenario.ext.run_military_daily({"day_index": 5}), scenario.ext.run_military_catch_up({"day_index": 5})]:
 		_expect("ACTIVE rejects a second writer", rejected.get("ok") == false
@@ -452,3 +457,19 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	workspace.queue_free()
 	player.queue_free()
 	return {}
+
+
+## Drops the section before END and reseals the envelope, so only the missing
+## section can be the reason for a refusal.
+static func _without_last_section(bytes: PackedByteArray) -> PackedByteArray:
+	var end := 12 + bytes.decode_u32(8)
+	var at := 56
+	var last := at
+	while bytes.decode_u16(at) != 0xffff:
+		last = at
+		at += 6 + bytes.decode_u32(at + 2)
+	var out := bytes.slice(0, last)
+	out.append_array(bytes.slice(at))
+	out.encode_u32(8, end - 12 - (at - last))
+	out.encode_u32(last + 2, 0x494d4b50 ^ (last + 6 - 16))
+	return out
