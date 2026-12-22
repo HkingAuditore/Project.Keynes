@@ -46,6 +46,10 @@ static func blocked_result(code: String, message: String, condition: String) -> 
 	return blocked
 
 
+## Last PKMI section id (kSection_Diplomacy in military_core_save_internal.h).
+const MILITARY_LAST_SECTION := 29
+
+
 ## Before any provider installation. Semantic validation remains in MilitaryCore.
 static func military_archive_error(bytes: PackedByteArray) -> String:
 	if bytes.size() < 20 or bytes.decode_u32(0) != 0x4d494c42 or bytes.decode_u32(12) != 0x494d4b50:
@@ -69,8 +73,8 @@ static func military_archive_error(bytes: PackedByteArray) -> String:
 			if at != end or length != (0x494d4b50 ^ (end - 16)):
 				return "pkmi_invalid_end"
 			# Only the budget override (26) is omitted for defaults.
-			return "" if (seen | (1 << 26)) == (1 << 29) - 2 else "pkmi_required_section_missing"
-		if section < 1 or section > 28 or (seen & (1 << section)) != 0 or at + length > end:
+			return "" if (seen | (1 << 26)) == (1 << (MILITARY_LAST_SECTION + 1)) - 2 else "pkmi_required_section_missing"
+		if section < 1 or section > MILITARY_LAST_SECTION or (seen & (1 << section)) != 0 or at + length > end:
 			return "pkmi_bad_section"
 		seen |= 1 << section
 		at += length
