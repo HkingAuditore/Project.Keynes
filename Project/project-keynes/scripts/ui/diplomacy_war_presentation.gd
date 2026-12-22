@@ -9,13 +9,22 @@ static func build_rows(entries: Array) -> Array:
 	var rows: Array = []
 	for entry in entries:
 		var card := _as_dict(entry.card)
+		var raw := _as_dict(entry.get("raw", null))
 		var fully := bool(card.get("fully_occupied", false))
+		var join_reason := int(raw.get("join_reason", 0))
+		var role_text := String(card.get("role", ""))
+		if join_reason == 1:
+			role_text = "盟友助战"
+		elif join_reason == 2:
+			role_text = "盟友协防"
 		rows.append({
 			"id": int(card.get("id", 0)),
 			"enemy_slot": int(entry.enemy_slot),
 			"enemy_handle": int(entry.enemy_handle),
 			"enemy_name": String(card.get("enemy_name", "敌国")),
-			"role": String(card.get("role", "")),
+			"role": role_text,
+			"join_reason": join_reason,
+			"coalition_id": int(raw.get("coalition_id", 0)),
 			"days": int(card.get("days", 0)),
 			"score": float(card.get("score", 0.0)),
 			"score_text": String(card.get("score_text", "0")),
@@ -63,13 +72,22 @@ static func build_sheet(entry: Dictionary, front_rows: Array, war_log: Array) ->
 		var row := _as_dict(row_value)
 		log.append({"day": int(row.get("day", 0)), "kind": String(row.get("kind", "战事")),
 			"text": String(row.get("text", ""))})
+	var raw := _as_dict(entry.get("raw", null))
+	var join_reason := int(raw.get("join_reason", 0))
+	var role_text := String(card.get("role", ""))
+	if join_reason == 1:
+		role_text = "盟友助战"
+	elif join_reason == 2:
+		role_text = "盟友协防"
 	return {
 		"ok": true,
 		"id": int(card.get("id", 0)),
 		"enemy_slot": int(entry.enemy_slot),
 		"enemy_handle": int(entry.enemy_handle),
 		"enemy_name": String(card.get("enemy_name", "敌国")),
-		"role": String(card.get("role", "")),
+		"role": role_text,
+		"join_reason": join_reason,
+		"coalition_id": int(raw.get("coalition_id", 0)),
 		"days": int(card.get("days", 0)),
 		"score": score,
 		"score_text": String(card.get("score_text", "0")),

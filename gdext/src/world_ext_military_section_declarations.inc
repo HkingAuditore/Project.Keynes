@@ -69,6 +69,10 @@ static void military_publish_declarations(RuntimeMilitaryFrame &frame,
                 if ((tr.slot_a == attacker && tr.slot_b == defender) ||
                         (tr.slot_b == attacker && tr.slot_a == defender)) until = std::max(until, tr.until_day);
             }
+        } else if (core.are_allies(attacker, defender)) {
+            reason = "war_allies";
+        } else if (core.non_aggression_active(attacker, defender, day)) {
+            reason = "war_non_aggression_active";
         } else if (!has_soldiers) {
             reason = "war_no_soldiers";
         }

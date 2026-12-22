@@ -364,6 +364,7 @@ func _roster_row_for(slot: int, entry: Dictionary, borders: Dictionary) -> Dicti
 		"territory_count": int(summary.get("territory_count", int(entry.cells))),
 		"capital_cell": first_cell,
 		"relation": _relation_for_slot(slot),
+		"diplomacy": _diplomacy_for_slot(slot),
 	}
 	# 门控在行上先算好，名录与档案读同一个结论（不重复问运行期）。
 	var gate := _declare_gate_for_row(row)
@@ -456,6 +457,7 @@ func _build_sheet(row: Dictionary) -> Dictionary:
 		"facts": facts,
 		"compare": _compare_bars(row, soldiers),
 		"relation": row.relation,
+		"diplomacy": _sheet_diplomacy(row),
 		"locate_cell": int(row.capital_cell),
 		"declare": _declare_gate_for_row(row),
 		"peace_war_id": int(_as_dict(row.relation).get("war_id", 0)),
@@ -524,6 +526,19 @@ func _declare_gate_for_row(row: Dictionary) -> Dictionary:
 	if String(relation.get("state", "")) == "war":
 		return {"enabled": false, "reason": "正在交战",
 			"peace_war_id": int(relation.get("war_id", 0))}
+	var dip := _as_dict(row.get("diplomacy", null))
+	if bool(dip.get("alliance", false)):
+		return {"enabled": false, "reason": "已结盟 · 请先解除同盟"}
+	# 命令最早次日执行，次日已到期的限制不再拦。
+	var truce_until := int(dip.get("truce_until", -1))
+	if truce_until > _day + 1:
+		return {"enabled": false, "reason": "停战至 %s" % WorldClock.date_text_for_day(truce_until)}
+	var cooldown_until := int(dip.get("nap_cooldown_until", -1))
+	if cooldown_until > _day + 1:
+		return {"enabled": false, "reason": "撕约冷却至 %s" % WorldClock.date_text_for_day(cooldown_until)}
+	if bool(dip.get("non_aggression", false)):
+		return {"enabled": false, "reason": "互不侵犯至 %s" % WorldClock.date_text_for_day(
+			int(dip.get("non_aggression_until", -1)))}
 	if not military_available():
 		return {"enabled": false, "reason": "暂无军情"}
 	if _player_soldiers() <= 0:
@@ -619,6 +634,191 @@ func _relation_for_slot(slot: int) -> Dictionary:
 			"role": String(card.get("role", "")),
 		}
 	return {"state": "peace", "war_id": 0, "days": 0, "score_text": "", "role": ""}
+
+func invalidate_diplomacy_cache() -> void:
+	_roster_signature = ""
+	_sheet_cache.clear()
+
+func _diplomacy_for_slot(slot: int) -> Dictionary:
+	var empty := {
+		"available": false,
+		"opinion": 0,
+		"our_opinion": 0,
+		"opinion_text": "0",
+		"opinion_breakdown": {},
+		"open_borders": false,
+		"non_aggression": false,
+		"non_aggression_until": -1,
+		"nap_cooldown_until": -1,
+		"truce_until": -1,
+		"alliance": false,
+		"embargo_by_us": false,
+		"embargo_by_them": false,
+		"tariff_default_bp": 10000,
+		"their_tariff_default_bp": 10000,
+		"tariff_goods": {},
+		"accept_open_borders": {"accepted": false, "score": 0, "reason": ""},
+		"accept_non_aggression": {"accepted": false, "score": 0, "reason": ""},
+		"accept_alliance": {"accepted": false, "score": 0, "reason": ""},
+	}
+	if _vm == null or not _vm.available() or slot < 0:
+		return empty
+	empty["truce_until"] = int(_as_dict(_vm.snapshot().get("truces", null)).get(slot, -1))
+	var dip_map := _as_dict(_vm.snapshot().get("diplomacy", null))
+	var raw := _as_dict(dip_map.get(slot, null))
+	if raw.is_empty():
+		return empty
+	var op := int(raw.get("opinion", 0))
+	var out := empty.duplicate(true)
+	out["available"] = true
+	out["opinion"] = op
+	out["our_opinion"] = int(raw.get("our_opinion", 0))
+	out["opinion_text"] = ("+%d" % op) if op > 0 else ("%d" % op)
+	out["opinion_breakdown"] = _as_dict(raw.get("opinion_breakdown", null))
+	out["open_borders"] = bool(raw.get("open_borders", false))
+	# 后台的 non_aggression 把撕约冷却也算在内；只有仍有到期日的才是有效条约。
+	out["non_aggression"] = bool(raw.get("non_aggression", false)) \
+		and int(raw.get("non_aggression_until", -1)) > _day
+	out["non_aggression_until"] = int(raw.get("non_aggression_until", -1))
+	out["nap_cooldown_until"] = int(raw.get("nap_cooldown_until", -1))
+	out["alliance"] = bool(raw.get("alliance", false))
+	out["embargo_by_us"] = bool(raw.get("embargo_by_us", false))
+	out["embargo_by_them"] = bool(raw.get("embargo_by_them", false))
+	out["tariff_default_bp"] = int(raw.get("tariff_default_bp", 10000))
+	out["their_tariff_default_bp"] = int(raw.get("their_tariff_default_bp", 10000))
+	out["tariff_goods"] = _as_dict(raw.get("tariff_goods", null))
+	out["accept_open_borders"] = _as_dict(raw.get("accept_open_borders", null))
+	out["accept_non_aggression"] = _as_dict(raw.get("accept_non_aggression", null))
+	out["accept_alliance"] = _as_dict(raw.get("accept_alliance", null))
+	return out
+
+func _sheet_diplomacy(row: Dictionary) -> Dictionary:
+	var dip := _as_dict(row.get("diplomacy", null))
+	if dip.is_empty():
+		dip = _diplomacy_for_slot(int(row.get("slot", -1)))
+	var breakdown := _as_dict(dip.get("opinion_breakdown", null))
+	var factors: Array = []
+	var factor_labels := [
+		["base_affinity", "基础印象"],
+		["border_friction", "接壤摩擦"],
+		["power_balance", "实力对比"],
+		["common_enemies", "共同敌人"],
+		["common_allies", "共同盟友"],
+		["treaty_bonus", "现有条约"],
+		["trade_and_tariff", "贸易关税"],
+		["war_and_truce", "战事停战"],
+		["dynamic_events", "外交往来"],
+	]
+	for pair in factor_labels:
+		var delta := int(breakdown.get(String(pair[0]), 0))
+		if delta == 0:
+			continue
+		factors.append("%s %s%d" % [String(pair[1]), "+" if delta > 0 else "", delta])
+	var tags: Array[String] = []
+	if bool(dip.get("alliance", false)):
+		tags.append("同盟")
+	if bool(dip.get("non_aggression", false)):
+		tags.append("互不侵犯至 %s" % WorldClock.date_text_for_day(int(dip.get("non_aggression_until", -1))))
+	if int(dip.get("nap_cooldown_until", -1)) > _day:
+		tags.append("撕约冷却至 %s" % WorldClock.date_text_for_day(int(dip.nap_cooldown_until)))
+	if int(dip.get("truce_until", -1)) > _day:
+		tags.append("停战至 %s" % WorldClock.date_text_for_day(int(dip.truce_until)))
+	if bool(dip.get("open_borders", false)):
+		tags.append("开放边境")
+	if bool(dip.get("embargo_by_us", false)):
+		tags.append("已禁运")
+	if bool(dip.get("embargo_by_them", false)):
+		tags.append("遭对方禁运")
+	var good_rows: Array = _good_catalog_rows()
+	var override_rows: Array = []
+	var raw_goods := _as_dict(dip.get("tariff_goods", null))
+	var good_keys: Array = raw_goods.keys()
+	good_keys.sort()
+	for gk in good_keys:
+		var gid := int(gk)
+		var bp := int(raw_goods[gk])
+		override_rows.append({
+			"good_id": gid,
+			"name": _good_name(gid),
+			"mult_bp": bp,
+			"percent_text": "%d%%" % int(round(float(bp) / 100.0)),
+		})
+	var default_bp := int(dip.get("tariff_default_bp", 10000))
+	var their_default_bp := int(dip.get("their_tariff_default_bp", 10000))
+	var op := int(dip.get("opinion", 0))
+	var out := dip.duplicate(true)
+	out["opinion_tier"] = _opinion_tier_label(op)
+	out["factors_text"] = " · ".join(factors) if not factors.is_empty() else ""
+	out["tags"] = tags
+	out["tariff_default_percent"] = int(round(float(default_bp) / 100.0))
+	out["their_tariff_default_percent"] = int(round(float(their_default_bp) / 100.0))
+	out["tariff_good_overrides"] = override_rows
+	out["good_catalog"] = good_rows
+	out["accept_open_borders_text"] = _accept_summary(_as_dict(dip.get("accept_open_borders", null)))
+	out["accept_non_aggression_text"] = _accept_summary(_as_dict(dip.get("accept_non_aggression", null)))
+	out["accept_alliance_text"] = _accept_summary(_as_dict(dip.get("accept_alliance", null)))
+	return out
+
+static func _opinion_tier_label(opinion: int) -> String:
+	if opinion >= 60:
+		return "亲密"
+	if opinion >= 20:
+		return "友善"
+	if opinion > -20:
+		return "中立"
+	if opinion > -60:
+		return "冷淡"
+	return "敌视"
+
+static func _accept_summary(ev: Dictionary) -> String:
+	if ev.is_empty():
+		return ""
+	var score := int(ev.get("score", 0))
+	var reason_code := String(ev.get("reason", ""))
+	if bool(ev.get("accepted", false)):
+		return "对方会接受（意愿 %+d）" % score
+	match reason_code:
+		"at_war":
+			return "交战中无法缔约"
+		"embargo_active":
+			return "贸易禁运中，对方拒绝"
+		"recent_breach":
+			return "撕约冷却期内，对方拒绝"
+		_:
+			return "对方会拒绝（意愿 %+d）" % score
+
+func _economy_facade():
+	if _generator != null and _generator.has_method("get_economy_facade"):
+		return _generator.get_economy_facade()
+	if _player_controller != null and _player_controller.has_method("get_economy_facade"):
+		return _player_controller.get_economy_facade()
+	return null
+
+func _good_name(good_id: int) -> String:
+	var eco = _economy_facade()
+	if eco != null and eco.has_method("good_display_name"):
+		var label := String(eco.good_display_name(good_id)).strip_edges()
+		if not label.is_empty():
+			return label
+	if _military_facade != null and _military_facade.get("_good_ids") is PackedStringArray:
+		var ids: PackedStringArray = _military_facade.get("_good_ids")
+		if good_id >= 0 and good_id < ids.size():
+			return String(ids[good_id])
+	return "物资 #%d" % good_id
+
+func _good_catalog_rows() -> Array:
+	var out: Array = []
+	var eco = _economy_facade()
+	var ids := PackedStringArray()
+	if eco != null and eco.has_method("native_catalog"):
+		var cat = eco.native_catalog()
+		if cat is Dictionary and cat.get("good_ids", null) is PackedStringArray:
+			ids = cat.get("good_ids")
+	if ids.is_empty() and _military_facade != null and _military_facade.get("_good_ids") is PackedStringArray:
+		ids = _military_facade.get("_good_ids")
+	for i in range(ids.size()):
+		out.append({"id": i, "name": _good_name(i)})
+	return out
 
 # ── 会话读取 ─────────────────────────────────────────────────────────────
 

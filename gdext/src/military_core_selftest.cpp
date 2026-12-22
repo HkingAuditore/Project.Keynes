@@ -666,7 +666,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
     return d;
 }
 #include "military_core_navigation_selftest.inc"
-#include "military_core_network_selftest.inc"
+#include "military_core_simplified_supply_selftest.inc"
 #include "military_core_performance_selftest.inc"
 #include "military_core_loss_rounding_selftest.inc"
 #include "military_core_small_engagement_selftest.inc"
@@ -679,6 +679,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 #include "military_core_market_reuse_selftest.inc"
 #include "military_core_payroll_selftest.inc"
 #include "military_core_review_fixes_selftest.inc"
+#include "military_core_diplomacy_selftest.inc"
 } // namespace
 bool MilitaryCore::self_test(std::string &report) {
     report.clear();
@@ -751,6 +752,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_performance_flight_sums(report)) return false;
     if (!test_mobilization(t, report)) return false;
     if (!test_front_lifecycle(t, report)) return false;
+    if (!test_front_open_and_merge_by_corps_move(t, report)) return false;
     if (!test_deployment_density(t, report)) return false;
     if (!test_partial_front_refresh(t, report)) return false;
     if (!test_front_side_index(t, report)) return false;
@@ -762,14 +764,13 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_performance_payroll_wars(t, report)) return false;
     if (!test_idle(t, report) || !test_ai_construction_boundary(t, report) || !test_ai_local_muster(t, report)) return false;
     if (!test_barracks_capacity_scale(t, report)) return false;
-    if (!test_convoy_escort_scale(t, report)) return false;
     uint64_t h1 = 0, h2 = 0, w1 = 0, w2 = 0, a1 = 0, a2 = 0;
     std::string stats, stats2;
     if (!test_recruit_and_move(t, report, h1)) return false;
     if (!test_front_campaign(t, report) || !test_two_front_campaign(t, report)) return false;
     if (!test_war_peace_save(t, report, w1)) return false;
     if (!test_partial_discharge(t, report)) return false;
-    if (!test_procurement(t, report) || !test_supply_network(t, report)) return false;
+    if (!test_procurement(t, report) || !test_simplified_supply_logistics(t, report)) return false;
     if (!test_maintenance(t, report)) return false;
     if (!test_army_pay(t, report)) return false;
     if (!test_budget_envelope(t, report)) return false;
@@ -778,6 +779,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_naval_transport(t, report)) return false;
     if (!test_exploration(t, report)) return false;
     if (!test_military_review_p0_fixes(t, report)) return false;
+    if (!test_diplomacy_and_opinion(t, report)) return false;
     if (!test_ai(t, report, a1, stats)) return false;
     report += stats;
     std::string ignored;

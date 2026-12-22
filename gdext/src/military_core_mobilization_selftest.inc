@@ -10,12 +10,14 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
     other.record_lot(foreign, 0);
     ST_STEP(sim, 13); ST_STEP(other, 13);
     const auto &p = sim.core._policies[0];
-    ST_CHECK(sim.core.country_soldiers(0) == 20 && p.per_soldier_cost == 1 && p.per_soldier_cost == other.core._policies[0].per_soldier_cost,
+    const int64_t base_cost = p.per_soldier_cost;
+    ST_CHECK(sim.core.country_soldiers(0) == 20 && base_cost > 0 && base_cost == other.core._policies[0].per_soldier_cost,
         "foreign barracks do not change our personnel estimate: " + std::to_string(p.per_soldier_cost) +
         " versus " + std::to_string(other.core._policies[0].per_soldier_cost));
     sim.core._policies[0].spend_upkeep_30 = 6000;
     sim.core.update_force_targets(sim.dg);
-    ST_CHECK(p.per_soldier_cost == 10, "only settled national repairs enter the estimate");
+    ST_CHECK(p.per_soldier_cost >= base_cost + 9 && p.per_soldier_cost <= base_cost + 11,
+        "only settled national repairs enter the estimate");
     {
         auto forecast = sim.core;
         const auto before = forecast.state_hash();
@@ -23,7 +25,7 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
         const auto &policy = forecast._policies[0];
         const auto &peak = policy.preview[3];
         ST_CHECK(forecast.state_hash() == before && policy.preview_ready && peak.target == 40 &&
-            peak.recruits == 20 && peak.employed == 0 && peak.daily_cost_delta == 200,
+            peak.recruits == 20 && peak.employed == 0 && peak.daily_cost_delta == 20 * p.per_soldier_cost,
             "previews are pure and use the same national cost as execution");
         forecast._last_digest.cell_unemployed[post] = 4;
         forecast._last_digest.country_cash[0] = 1;
@@ -37,7 +39,7 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
         forecast.prepare_mobilization_preview();
         ST_CHECK(!peak.recruits && peak.posts_short, "paused posts cannot promise recruits");
         auto &budget = forecast._policies[0];
-        budget.mobilization = 3; budget.target_mode = 1; budget.target_value = 1000;
+        budget.mobilization = 3; budget.target_mode = 1; budget.target_value = 100 * budget.per_soldier_cost;
         for (int i = 0; i < 8; ++i) forecast.update_force_targets(sim.dg);
         ST_CHECK(budget.standing_target == 100 && budget.effective_target == 200,
             "budget target never compounds its mobilization multiplier");

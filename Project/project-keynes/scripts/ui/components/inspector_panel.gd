@@ -80,6 +80,7 @@ signal open_country_business_tax_requested(district_id: int)
 signal open_country_regime_requested()
 signal open_country_district_politics_requested(district_id: int)
 signal open_country_district_boundary_requested(district_id: int)
+signal open_country_diplomacy_requested(country_handle: int, country_slot: int)
 signal portrait_sheet_drag_delta(dy: float)
 signal portrait_sheet_drag_finished(total_dy: float)
 signal portrait_sheet_detent_toggled()
@@ -137,6 +138,7 @@ var _settlement_rename: VBoxContainer
 var _build_button: Button
 var _military_button: Button
 var _colonization_button: Button
+var _diplomacy_button: Button
 var _tax_context: Dictionary = {}
 ## 页尾税务节所属地块：给「全部」分组轴查国家税快照用。
 var _tax_editors: Dictionary = {}
@@ -187,6 +189,13 @@ func _ready() -> void:
 	visibility_changed.connect(func() -> void: DetailWorkspaces.sync_build_dock(self))
 	_colonization_button.pressed.connect(func() -> void:
 		colonization_requested.emit(_model.get("colonization_action", {})))
+	if _diplomacy_button != null:
+		_diplomacy_button.pressed.connect(func() -> void:
+			var action: Dictionary = _model.get("diplomacy_action", {})
+			if bool(action.get("available", false)):
+				open_country_diplomacy_requested.emit(
+					int(action.get("country_handle", 0)),
+					int(action.get("country_slot", -1))))
 	_clear_tax_confirmation.confirmed.connect(_on_category_tax_reset_confirmed)
 	_object_detail_dialog.set_embedded(true)
 	_object_detail_dialog.closed.connect(_on_detail_closed)
@@ -235,7 +244,8 @@ func _ready() -> void:
 	_inspector_root.visibility_changed.connect(_emit_population_discontent)
 	_title_label.resized.connect(_fit_title_font)
 	_settlement_rename = SettlementRename.instantiate()
-	_subtitle_label.get_parent().add_child(_settlement_rename)
+	var rename_host: Node = _state.titles_box if _state.titles_box != null else _subtitle_label.get_parent()
+	rename_host.add_child(_settlement_rename)
 	var rename_button := _title_label.get_parent().get_node("SettlementRenameButton") as Button
 	IconButton.apply(rename_button, &"action.rename", IconButton.SMALL, "改名，下一个结算日生效")
 	_settlement_rename.bind_button(rename_button)
@@ -339,6 +349,10 @@ func _apply_kpis(kpis: Array, live_patch: bool) -> void:
 
 func _apply_colonization_action(action: Dictionary) -> void:
 	LivePresentation._apply_colonization_action(self, action)
+
+
+func _apply_diplomacy_action(action: Dictionary) -> void:
+	LivePresentation._apply_diplomacy_action(self, action)
 
 
 func _sync_kpi_density() -> void:

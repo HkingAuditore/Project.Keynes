@@ -299,6 +299,8 @@ static func declare_candidates(owner: MilitaryViewModel) -> Array:
 			"war_already_active": display.reason = "正在交战"
 			"war_truce_active": display.reason = "停战至%s" % WorldClock.date_text_for_day(row.truce_until)
 			"war_no_soldiers": display.reason = "尚无常备兵力"
+			"war_allies": display.reason = "已结盟，请先解除同盟"
+			"war_non_aggression_active": display.reason = "互不侵犯或撕约冷却中"
 			"war_bad_opponent": display.reason = "暂时无法对这个国家宣战"
 		rows.append(display)
 	rows.sort_custom(func(a, b):

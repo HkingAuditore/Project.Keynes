@@ -33,11 +33,16 @@ MilitaryCore::Approach MilitaryCore::front_approach(const MilitaryFront &line, c
         const int32_t slot = controller_of(cell);
         return slot >= 0 ? slot : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
     };
+    const int enemy = left ? conflict.defender_slot : conflict.attacker_slot;
     for (auto key : line.edges) {
         const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
         const auto ours = left ? x : y, theirs = left ? y : x;
-        if (control(ours) == owner && control(theirs) == (left ? conflict.defender_slot : conflict.attacker_slot))
+        const bool own_side = control(ours) == owner;
+        const bool enemy_side = control(theirs) == enemy;
+        if (enemy_side && (own_side || has_active_engagement_by(ours, theirs, owner)))
             contacts.emplace_back(ours, theirs);
+        else if (own_side && has_active_engagement_by(theirs, ours, enemy))
+            destinations.push_back(ours);
     }
     std::sort(contacts.begin(), contacts.end());
     if (focus >= 0 && order == 2) {
@@ -50,7 +55,9 @@ MilitaryCore::Approach MilitaryCore::front_approach(const MilitaryFront &line, c
         }
     }
     for (auto [ours, theirs] : contacts)
-        if (destinations.empty() || destinations.back() != ours) destinations.push_back(ours);
+        destinations.push_back(ours);
+    std::sort(destinations.begin(), destinations.end());
+    destinations.erase(std::unique(destinations.begin(), destinations.end()), destinations.end());
     result.focus = focus;
     return result;
 }
@@ -131,8 +138,9 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
                 close_engagement(index);
             else { report(CORPS_ENGAGED); continue; }
         }
-        if (!returning && !row.front && !country_at_war(owner) && !row.closing) {
-            if (a.mission[s] == MILITARY_MISSION_MOVE || a.mission[s] == MILITARY_MISSION_EXPLORE) continue;
+        if (!returning && !row.front && !row.closing) {
+            if (a.mission[s] == MILITARY_MISSION_MOVE ||
+                (!country_at_war(owner) && a.mission[s] == MILITARY_MISSION_EXPLORE)) continue;
         }
         if (exploration_is_live_for_army(s))
             cancel_exploration_task(s, MILITARY_EXPLORATION_RESULT_CANCELLED);

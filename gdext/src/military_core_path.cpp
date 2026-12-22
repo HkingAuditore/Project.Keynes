@@ -304,6 +304,7 @@ bool MilitaryCore::passable_for(int32_t cell, int32_t country_slot, const Milita
     const int32_t effective = ctrl >= 0 ? ctrl : owner;
     if (effective < 0) return true;              // unowned land is walkable
     if (effective == country_slot) return true;
+    if (has_open_borders(country_slot, effective)) return true; // bilateral open borders
     return at_war(country_slot, effective);      // enemy land only while at war
 }
 
@@ -504,16 +505,18 @@ void MilitaryCore::bounded_dijkstra(int32_t source, int32_t country_slot, int32_
 
 bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
                              std::vector<int32_t> &out, bool transit_only,
-                             const std::vector<int32_t> *sorted_goals, int32_t *quote_budget) {
+                             const std::vector<int32_t> *sorted_goals, int32_t *quote_budget,
+                             bool allow_hostile_target) {
     out.clear();
     if (!army_alive(_armies, army_slot)) return false;
     return find_transfer_path(_armies.owner_slot[army_slot], _armies.cell[army_slot], target, digest,
-                              out, army_slot, transit_only, sorted_goals, quote_budget);
+                              out, army_slot, transit_only, sorted_goals, quote_budget, allow_hostile_target);
 }
 
 bool MilitaryCore::find_transfer_path(int32_t owner, int32_t src, int32_t target, const MilitaryWorldDigest &digest,
                                      std::vector<int32_t> &out, int32_t army_slot, bool transit_only,
-                                     const std::vector<int32_t> *sorted_goals, int32_t *quote_budget) {
+                                     const std::vector<int32_t> *sorted_goals, int32_t *quote_budget,
+                                     bool allow_hostile_target) {
     out.clear();
     if (target < 0 || target >= _terrain.cell_count || owner < 0) return false;
     if (src < 0 || src >= _terrain.cell_count) return false;
@@ -573,7 +576,19 @@ bool MilitaryCore::find_transfer_path(int32_t owner, int32_t src, int32_t target
             const int32_t nb = _terrain.neighbors[(size_t)(base + d)];
             if (nb < 0) continue;
             const bool leaving = withdrawal_step(*this, cell, nb, exit, digest);
-            if (transit_only && !leaving && !exploration_passable_for(nb, owner, digest)) continue;
+            if (transit_only && !leaving) {
+                if (allow_hostile_target) {
+                    if (!passable_for(nb, owner, digest)) continue;
+                    if (!(!sorted_goals && nb == target) && !cell_is_water(_terrain, nb)) {
+                        const int32_t nb_ctrl = controller_of(nb);
+                        const int32_t nb_eff = nb_ctrl >= 0 ? nb_ctrl :
+                            (size_t(nb) < digest.cell_owner_slot.size() ? digest.cell_owner_slot[(size_t)nb] : -1);
+                        if (nb_eff >= 0 && nb_eff != owner && at_war(owner, nb_eff)) continue;
+                    }
+                } else if (!exploration_passable_for(nb, owner, digest)) {
+                    continue;
+                }
+            }
             const int32_t cost = step_cost_q16(cell, nb, leaving ? -1 : owner, digest);
             if (cost < 0) continue;
             const int32_t nb_state = nb;

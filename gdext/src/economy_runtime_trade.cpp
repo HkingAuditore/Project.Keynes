@@ -363,12 +363,21 @@ bool NativeEconomyRuntime::capture_trade_visibility(
 
 bool NativeEconomyRuntime::trade_vision_allows_pair(
         int32_t source, int32_t destination) const {
+    if (source < 0 || destination < 0 || source >= _cell_count.get() ||
+        destination >= _cell_count.get()) return false;
+    // Bilateral trade embargo blocks cross-border trade regardless of fog state.
+    if (_epoch_cell_country.size() == static_cast<size_t>(_cell_count.get())) {
+        const int32_t src_c = _epoch_cell_country[static_cast<size_t>(source)];
+        const int32_t dst_c = _epoch_cell_country[static_cast<size_t>(destination)];
+        if (src_c >= 0 && dst_c >= 0 && src_c != dst_c &&
+            _epoch_diplomacy_trade_policy.is_embargoed(src_c, dst_c)) {
+            return false;
+        }
+    }
     // 未解算 = 全知。解算后：
     // - 玩家开局国参与的订单要求对端国家已进入玩家探索视野；
     // - AI↔AI 跨国订单要求两国已在 `_country_trade_contact` 中互相发现/接触。
     if (!_epoch_trade_vision_gated) return true;
-    if (source < 0 || destination < 0 || source >= _cell_count.get() ||
-        destination >= _cell_count.get()) return false;
     if (_epoch_cell_visible.size() != static_cast<size_t>(_cell_count.get())) return true;
     const int32_t player = _epoch_player_country_slot;
     if (player < 0) return true;

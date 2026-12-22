@@ -185,6 +185,7 @@ std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::p
     frame->event_tick = event_tick;
     frame->events_forwarded = events_forwarded;
     if (_economy_runtime != nullptr) {
+        _economy_runtime->set_diplomacy_trade_policy(core().build_diplomacy_trade_policy());
         frame->lane_supported = true;
         frame->lane_pay_supported = economy_api::military_army_lane_pay_supported(*_economy_runtime);
         const auto &armies = core().armies();

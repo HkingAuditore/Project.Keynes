@@ -27,6 +27,7 @@ void MilitaryCore::open_engagement(int32_t from_cell, int32_t to_cell, int32_t a
     _engagements.push_back(e);
     const int32_t index = (int32_t)_engagements.size() - 1;
     set_army_engagement(attacker_slot, index);
+    _corps_contact_armies_today.push_back(army_handle(attacker_slot));
     for (int32_t other = _cell_head[(size_t)to_cell]; other >= 0;
          other = _armies.next_in_cell[(size_t)other]) {
         if (!_armies.active[(size_t)other]) continue;

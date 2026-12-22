@@ -87,17 +87,17 @@ bool test_market_reuse_consumers(const MilitaryTerrainInput &t, std::string &rep
         for (const MilitaryIntent &intent : actual)
             if (intent.kind == MILITARY_INTENT_REQUISITION && intent.cell == occupied)
                 requisition_qty += intent.count;
-        ST_CHECK(requisition_qty == 10,
-                 "disconnected occupying army retains its independent local requisition allowance");
+        ST_CHECK(requisition_qty == 0,
+                 "disconnected occupying army does not requisition under simplified logistics");
         ST_CHECK(market_reuse_same_intents(expected, actual) &&
                      reference.core.encode() == reused.core.encode() &&
                      reference.core.state_hash() == reused.core.state_hash() &&
                      market_reuse_scratch_empty(reused.core),
-                 "all three consumers keep full intents, state hash and PKMI bytes");
+                 "all consumers keep full intents, state hash and PKMI bytes");
         ST_CHECK(reused.core.report().market_index_builds == 1 &&
-                     reused.core.report().market_index_reuses == 2 &&
-                     reference.core.report().market_index_builds == 3,
-                 "consumer equality exercises one build and two actual reuses");
+                     reused.core.report().market_index_reuses == 1 &&
+                     reference.core.report().market_index_builds == 2,
+                 "consumer equality exercises one build and one actual reuse");
     }
     ST_CHECK(reused.core._market_day_reuse == nullptr && market_reuse_scratch_empty(reused.core),
              "consumer scope releases borrowed input and every market column");

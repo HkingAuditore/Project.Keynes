@@ -34,7 +34,11 @@ const SPEC_COMMON := {
 		"corps.create", "corps.template", "corps.edit", "corps.remove",
 		"corps.apply_template", "corps.deploy_batch", "corps.assign_front", "corps.recall", "front.set_order", "front.set_supply_priority", "front.set_objective"],
 	army_ops = ["army.station", "army.stop", "army.explore"],
-	diplomacy_ops = ["war.declare", "war.set_objective", "peace.propose", "peace.respond"],
+	diplomacy_ops = [
+		"war.declare", "war.set_objective", "peace.propose", "peace.respond",
+		"diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance",
+		"diplomacy.embargo", "diplomacy.tariff_default", "diplomacy.tariff_good",
+	],
 }
 
 const PEACE_TERM_KINDS := [

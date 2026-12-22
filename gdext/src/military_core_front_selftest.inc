@@ -748,3 +748,111 @@ bool test_performance_garrison_candidates(const MilitaryTerrainInput &t, std::st
              "lazy procurement still skips cells discovered before the first old nonempty head");
     return true;
 }
+
+bool test_front_open_and_merge_by_corps_move(const MilitaryTerrainInput &t, std::string &report) {
+    Sim sim;
+    ST_CHECK(sim.init(t, 20261222), "corps open/merge front fixture");
+    auto &core = sim.core;
+    auto &d = sim.dg;
+    // Country 0 holds row 4, cols 2..4; Country 1 holds row 5, cols 2..10 (contiguous enemy strip).
+    // Initial border is ONLY between (2..4, 4) and (2..4, 5) -> 1 front (F1).
+    // Row 4 cols 5..10 are unowned land, so a corps can march around to (8, 4) and engage (8, 5)
+    // to open a disconnected second front (F2) in the SAME war.
+    d.cell_owner_slot.assign(t.cell_count, -1);
+    for (int col = 2; col <= 4; ++col) d.cell_owner_slot[cell_at(col, 4)] = 0;
+    for (int col = 2; col <= 10; ++col) {
+        d.cell_owner_slot[cell_at(col, 5)] = 1;
+        d.cell_owner_slot[cell_at(col, 6)] = 1;
+    }
+    d.country_capital_cell[0] = cell_at(3, 4);
+    d.country_capital_cell[1] = cell_at(6, 6);
+    MilitaryWar war;
+    war.id = 1; war.active = 1; war.attacker_slot = 0; war.defender_slot = 1;
+    war.attacker_handle = handle_for(0); war.defender_handle = handle_for(1);
+    core._wars.push_back(war);
+    std::vector<MilitaryIntent> out;
+    d.day = core._last_day = 1;
+    core.run_wars(d, out);
+    ST_CHECK(core._fronts.size() == 1, "initial war has one contiguous front");
+    const uint64_t f1_id = core._fronts.front().id;
+
+    // Two corps: corps 1 guards F1; corps 2 is ordered via MCMD_CORPS_MOVE to engage disconnected (8, 5).
+    const int32_t u1 = make_exploration_army(core, 0, cell_at(3, 4), 10);
+    const int32_t u2 = make_exploration_army(core, 0, cell_at(4, 4), 15);
+    ST_CHECK(u1 >= 0 && u2 >= 0, "two corps formations created");
+    MilitaryCorps c1, c2;
+    c1.id = core._next_corps_id++; c1.country = handle_for(0); c1.front = f1_id;
+    c1.quotas = {0, 10}; c1.armies = {core.army_handle(u1)};
+    c2.id = core._next_corps_id++; c2.country = handle_for(0); c2.front = 0;
+    c2.quotas = {0, 15}; c2.armies = {core.army_handle(u2)};
+    core._corps.push_back(c1);
+    core._corps.push_back(c2);
+
+    const int32_t flank_target = cell_at(8, 5);
+    MilitaryCommand move;
+    move.op = MCMD_CORPS_MOVE;
+    move.country = handle_for(0);
+    move.other = c2.id;
+    move.cell = flank_target;
+    move.effective_day = 2;
+    ST_CHECK(core.validate_command(move, sim.error), "wartime corps.move to disconnected hostile cell admitted: " + sim.error);
+    core.apply_command(move, 2);
+    ST_CHECK(core._armies.target_cell[u2] == flank_target && core._armies.path_len[u2] > 0 &&
+             core._armies.stance[u2] == MILITARY_STANCE_ADVANCE,
+             "corps.move plans safe bypass route and sets advance stance");
+
+    // Verify route does not step onto any hostile cell before the final step.
+    for (int32_t k = 0; k + 1 < core._armies.path_len[u2]; ++k) {
+        const int32_t step_cell = core._path_cells[core._armies.path_offset[u2] + k];
+        ST_CHECK(d.cell_owner_slot[step_cell] != 1, "bypass path avoids hostile cells before target");
+    }
+
+    // Advance days until corps 2 engages flank_target.
+    bool opened_second_front = false;
+    uint64_t f2_id = 0;
+    for (int day = 2; day <= 30; ++day) {
+        d.day = day;
+        core._armies.supply_ratio_q16[u2] = core._armies.ration_ratio_q16[u2] = MILITARY_Q16;
+        core._armies.organization_q16[u2] = core._armies.morale_q16[u2] = MILITARY_Q16;
+        std::vector<MilitaryIntent> step_out;
+        ST_CHECK(core.step_day(day, d, {}, step_out, sim.error), "step day " + std::to_string(day) + ": " + sim.error);
+        if (core._fronts.size() == 2) {
+            opened_second_front = true;
+            for (const auto &f : core._fronts) {
+                if (f.id != f1_id) f2_id = f.id;
+            }
+            break;
+        }
+    }
+    ST_CHECK(opened_second_front && f2_id != 0, "engaging disconnected hostile cell opens a second front in the same war");
+    ST_CHECK(core._corps[0].front == f1_id && core._corps[1].front == f2_id,
+             "engaging corps automatically binds to newly opened front");
+    const auto f2_it = std::find_if(core._fronts.begin(), core._fronts.end(),
+                                    [f2_id](const auto &f) { return f.id == f2_id; });
+    ST_CHECK(f2_it != core._fronts.end() && f2_it->war == war.id && f2_it->orders[0] == 1,
+             "new front belongs to same war and starts with advancing order");
+
+    // PKMI save/restore round-trip while engagement-backed front is active.
+    const auto saved = core.encode();
+    MilitaryCore cold = core;
+    ST_CHECK(cold.restore(saved.data(), saved.size(), sim.error) && cold.encode() == saved,
+             "engagement-backed second front round-trips cleanly through PKMI");
+
+    // Next day must keep the engagement/front alive (not closed by prepare_corps_orders).
+    d.day = core.last_day() + 1;
+    std::vector<MilitaryIntent> next_out;
+    ST_CHECK(core.step_day(d.day, d, {}, next_out, sim.error) && core._fronts.size() == 2 &&
+             core._corps[1].front == f2_id,
+             "second front and corps binding persist across the following day");
+
+    // Capture the intervening cells between F1 and F2 so the two fronts meet and merge.
+    for (int col = 4; col <= 8; ++col) core.set_controller(cell_at(col, 5), 0);
+    d.day = core.last_day() + 1;
+    next_out.clear();
+    ST_CHECK(core.step_day(d.day, d, {}, next_out, sim.error), "merge step day");
+    ST_CHECK(core._fronts.size() == 1 && core._corps[0].front == core._fronts[0].id &&
+             core._corps[1].front == core._fronts[0].id,
+             "meeting fronts merge into one front and consolidate both corps (fronts=" +
+             std::to_string(core._fronts.size()) + ")");
+    return true;
+}

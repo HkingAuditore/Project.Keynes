@@ -60,6 +60,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
 
     const size_t intents_before = intents.size();
     _attrition_intents.clear();
+    _corps_contact_armies_today.clear();
     // Mirror the committed view for cold queries and the AI agenda.
     if (!_wars.empty() && _last_digest.cell_owner_slot != view.cell_owner_slot) _front_recompute = 1;
     for (size_t i = 0; i < _policies.size() && i < view.country_tax_received.size() && i < view.country_handle.size(); ++i) {
@@ -222,6 +223,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     // the stage index/name table keeps its shape for the perf log.
     lap(16);
     run_reparations(view, intents);
+    run_diplomacy_daily(day, view);
     lap(17);
     if (ai_decision_due(day)) run_country_ai(view, intents);
     lap(18);

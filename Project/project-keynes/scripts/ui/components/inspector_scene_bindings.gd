@@ -65,6 +65,25 @@ static func bind(panel) -> Button:
 			build_caption.add_theme_font_size_override("font_size", 12)
 			build_caption.add_theme_color_override("font_color", UITokens.HUD_INK)
 	panel._colonization_button = panel.get_node_or_null("%ColonizationButton") as Button
+	panel._diplomacy_button = panel.get_node_or_null("%DiplomacyButton") as Button
+	if panel._diplomacy_button != null:
+		var touch_ui = preload("res://scripts/ui/touch_ui.gd")
+		panel._diplomacy_button.set_meta(&"ui_sound", &"fold")
+		panel._diplomacy_button.text = ""
+		panel._diplomacy_button.custom_minimum_size = Vector2(94.0, 38.0) \
+			if touch_ui.is_touch() else Vector2(88.0, 34.0)
+		var diplo_icon := panel._diplomacy_button.get_node_or_null("Row/Icon") as TextureRect
+		if diplo_icon != null:
+			diplo_icon.texture = IconCatalog.texture_for_key(&"country.diplomacy")
+		var diplo_caption := panel._diplomacy_button.get_node_or_null("Row/Caption") as Label
+		if diplo_caption != null:
+			diplo_caption.text = "外交"
+			diplo_caption.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+			diplo_caption.add_theme_font_size_override("font_size", 13)
+			diplo_caption.add_theme_color_override("font_color", UITokens.HUD_INK)
+		UIAnimation.bind_tactile_button(panel._diplomacy_button)
+		preload("res://scripts/ui/components/touch_inspectable.gd").bind_disabled_reason(
+			panel._diplomacy_button, "外交暂未解锁")
 	var close_button := panel.get_node_or_null("%CloseButton") as Button
 	if panel._title_label == null or panel._subtitle_label == null or panel._kicker_label == null \
 			or panel._kpi_cards.size() != 4 or panel._chapter_nav == null or panel._scroll == null \

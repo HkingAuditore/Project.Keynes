@@ -105,8 +105,8 @@ bool test_performance_supply(const MilitaryTerrainInput &t, std::string &report)
     bool bought = false;
     for (const auto &intent : intents)
         bought |= intent.kind == MILITARY_INTENT_PROCURE_GOOD && intent.count > 0;
-    ST_CHECK(!bought && caps.core.report().unmet_procurement_units > 0,
-             "general procurement excludes BFS entries after its first 19");
+    ST_CHECK(bought && caps.core.report().unmet_procurement_units == 0,
+             "general procurement reaches connected homeland markets beyond the former 19-entry cap");
     caps.core.cell_state(center, true)->barracks_count[0] = 1;
     intents.clear();
     caps.core.run_maintenance(caps.dg, intents);

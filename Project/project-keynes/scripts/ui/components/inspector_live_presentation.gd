@@ -11,6 +11,7 @@ static func _apply_header(panel, header: Dictionary, _live_patch: bool) -> void:
 	panel._subtitle_label.text = String(header.get("subtitle", ""))
 	panel._subtitle_label.tooltip_text = panel._subtitle_label.text
 	panel._subtitle_label.visible = not panel._subtitle_label.text.is_empty()
+	_sync_subtitle_row_visibility(panel)
 	if panel._settlement_rename != null:
 		panel._settlement_rename.apply_header(header.get("settlement_rename", {}))
 
@@ -76,6 +77,44 @@ static func _apply_colonization_action(panel, action: Dictionary) -> void:
 			if kind == "relocate" else "派遣境内家族分支开拓这块无主地"
 	else:
 		panel._colonization_button.tooltip_text = String(action.get("reason", ""))
+
+
+static func _apply_diplomacy_action(panel, action: Dictionary) -> void:
+	if panel._diplomacy_button == null:
+		return
+	var show := bool(action.get("visible", false))
+	var available := show and bool(action.get("available", false))
+	var country_name := String(action.get("country_name", "")).strip_edges()
+	panel._diplomacy_button.visible = show
+	panel._diplomacy_button.disabled = not available
+	panel._diplomacy_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
+		if available else Control.CURSOR_ARROW
+	var diplo_icon := panel._diplomacy_button.get_node_or_null("Row/Icon") as TextureRect
+	if diplo_icon != null:
+		diplo_icon.modulate = Color.WHITE if available else Color(0.76, 0.72, 0.64, 0.48)
+	var diplo_caption := panel._diplomacy_button.get_node_or_null("Row/Caption") as Label
+	if diplo_caption != null:
+		diplo_caption.modulate = Color.WHITE if available else Color(0.76, 0.72, 0.64, 0.62)
+	if available:
+		panel._diplomacy_button.tooltip_text = ("打开「%s」的外交档案" % country_name) \
+			if not country_name.is_empty() else "打开外交档案"
+	else:
+		panel._diplomacy_button.tooltip_text = String(action.get("reason", "外交暂未解锁"))
+	_sync_subtitle_row_visibility(panel)
+
+
+static func _sync_subtitle_row_visibility(panel) -> void:
+	if panel._subtitle_label == null:
+		return
+	var row := panel._subtitle_label.get_parent() as Control
+	if row == null or row == panel._state.titles_box:
+		return
+	var diplo_visible: bool = panel._diplomacy_button != null and panel._diplomacy_button.visible
+	var show_row: bool = panel._subtitle_label.visible or diplo_visible
+	row.visible = show_row
+	var band := row.get_parent() as Control
+	if band != null and band.name == "SubtitleBand":
+		band.visible = show_row
 
 
 static func _apply_construction_action(panel, _action: Dictionary) -> void:
@@ -146,6 +185,7 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 			panel._list_scroll.scroll_vertical = 0
 	panel._model = model
 	if panel._model.is_empty():
+		panel._apply_diplomacy_action({})
 		_apply_construction_action(panel, {})
 		panel._publish_population_discontent({})
 		return
@@ -153,6 +193,7 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	if cell_changed and panel.visible and panel.is_inside_tree():
 		UIAnimation.crossfade(panel._state.titles_box, UITokens.ANIM_FAST)
 	panel._apply_colonization_action(panel._model.get("colonization_action", {}))
+	panel._apply_diplomacy_action(panel._model.get("diplomacy_action", {}))
 	_apply_construction_action(panel, panel._model.get("construction_action", {}))
 	panel._apply_kpis(panel._model.get("kpis", []), not cell_changed)
 	var tabs: Array = panel._model.get("tabs", [])
@@ -191,6 +232,10 @@ static func apply_live_patch(panel, patch: Dictionary) -> void:
 		var header: Dictionary = patch.get("header", {})
 		panel._model["header"] = header
 		panel._apply_header(header, true)
+	if patch.has("diplomacy_action"):
+		var diplo_action: Dictionary = patch.get("diplomacy_action", {})
+		panel._model["diplomacy_action"] = diplo_action
+		panel._apply_diplomacy_action(diplo_action)
 	if patch.has("kpis"):
 		var kpis: Array = patch.get("kpis", [])
 		panel._model["kpis"] = kpis.duplicate()

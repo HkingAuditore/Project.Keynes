@@ -190,6 +190,12 @@ const MilitaryOpName kMilitaryOps[] = {
     {"garrison.transfer_cell", MCMD_GARRISON_TRANSFER_CELL},
     {"peace.propose", MCMD_PEACE_PROPOSE},
     {"peace.respond", MCMD_PEACE_RESPOND},
+    {"diplomacy.open_borders", MCMD_DIPLOMACY_OPEN_BORDERS},
+    {"diplomacy.non_aggression", MCMD_DIPLOMACY_NON_AGGRESSION},
+    {"diplomacy.alliance", MCMD_DIPLOMACY_ALLIANCE},
+    {"diplomacy.embargo", MCMD_DIPLOMACY_EMBARGO},
+    {"diplomacy.tariff_default", MCMD_DIPLOMACY_TARIFF_DEFAULT},
+    {"diplomacy.tariff_good", MCMD_DIPLOMACY_TARIFF_GOOD},
 };
 
 uint16_t op_from_name(const String &name) {
@@ -674,6 +680,21 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         command.value = dict_i64(row, "aim_value", 0);
         if ((command.count == MPEACE_CEDE_CELL || command.count == MPEACE_LUMP_SUM) && !row.has("aim_value")) {
             error = "war_bad_aim"; return false;
+        }
+        return true;
+    }
+    if (op >= MCMD_DIPLOMACY_OPEN_BORDERS && op <= MCMD_DIPLOMACY_TARIFF_GOOD) {
+        if (!row.has("other") || row["other"].get_type() != Variant::INT) {
+            error = "diplomacy_bad_target"; return false;
+        }
+        if (op == MCMD_DIPLOMACY_TARIFF_GOOD) {
+            command.count = row.has("good") ? dict_i64(row, "good", -1) : dict_i64(row, "count", -1);
+            command.value = row.has("mult_bp") ? dict_i64(row, "mult_bp", -1) : dict_i64(row, "value", -1);
+        } else if (op == MCMD_DIPLOMACY_TARIFF_DEFAULT) {
+            command.value = row.has("mult_bp") ? dict_i64(row, "mult_bp", DIPLOMACY_TARIFF_SCALE)
+                                               : dict_i64(row, "value", DIPLOMACY_TARIFF_SCALE);
+        } else {
+            command.count = row.has("enabled") ? (bool(row["enabled"]) ? 1 : 0) : dict_i64(row, "count", 1);
         }
         return true;
     }

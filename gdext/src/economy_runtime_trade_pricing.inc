@@ -364,10 +364,24 @@ NativeEconomyRuntime::TradeQuote NativeEconomyRuntime::make_trade_quote(
     quote.foreign = source_country >= 0 && destination_country >= 0 &&
         source_country != destination_country;
     if (quote.foreign) {
-        const int32_t import_rate = frozen_tax_rate(
+        const int32_t raw_import_rate = frozen_tax_rate(
             destination, CountryApi::TAX_IMPORT, good);
-        const int32_t export_rate = frozen_tax_rate(
+        const int32_t raw_export_rate = frozen_tax_rate(
             source, CountryApi::TAX_EXPORT, good);
+        const int32_t import_mult = _epoch_diplomacy_trade_policy.tariff_mult_bp(
+            destination_country, source_country, good);
+        const int32_t export_mult = _epoch_diplomacy_trade_policy.tariff_mult_bp(
+            source_country, destination_country, good);
+        const int64_t import_rate = import_mult == DIPLOMACY_TARIFF_SCALE
+            ? static_cast<int64_t>(raw_import_rate)
+            : mul_div_sat(static_cast<int64_t>(raw_import_rate),
+                          static_cast<int64_t>(import_mult),
+                          DIPLOMACY_TARIFF_SCALE, saturation_count);
+        const int64_t export_rate = export_mult == DIPLOMACY_TARIFF_SCALE
+            ? static_cast<int64_t>(raw_export_rate)
+            : mul_div_sat(static_cast<int64_t>(raw_export_rate),
+                          static_cast<int64_t>(export_mult),
+                          DIPLOMACY_TARIFF_SCALE, saturation_count);
         const int32_t import_mode = frozen_tax_mode(
             destination, CountryApi::TAX_IMPORT, good);
         const int32_t export_mode = frozen_tax_mode(
@@ -376,18 +390,18 @@ NativeEconomyRuntime::TradeQuote NativeEconomyRuntime::make_trade_quote(
         const int64_t import_amount =
             import_mode == CountryApi::TAX_MODE_ABSOLUTE
                 ? saturating_mul(qty,
-                    std::abs(static_cast<int64_t>(import_rate)),
+                    std::abs(import_rate),
                     saturation_count)
                 : mul_div_sat(quote.base,
-                    std::abs(static_cast<int64_t>(import_rate)), 10000,
+                    std::abs(import_rate), 10000,
                     saturation_count);
         const int64_t export_amount =
             export_mode == CountryApi::TAX_MODE_ABSOLUTE
                 ? saturating_mul(qty,
-                    std::abs(static_cast<int64_t>(export_rate)),
+                    std::abs(export_rate),
                     saturation_count)
                 : mul_div_sat(quote.base,
-                    std::abs(static_cast<int64_t>(export_rate)), 10000,
+                    std::abs(export_rate), 10000,
                     saturation_count);
         quote.import_transfer = import_rate < 0 ? -import_amount : import_amount;
         quote.export_transfer = export_rate < 0 ? -export_amount : export_amount;

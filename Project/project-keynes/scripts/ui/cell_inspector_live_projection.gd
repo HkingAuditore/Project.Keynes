@@ -58,6 +58,8 @@ static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 			population_summary, country_summary, idx),
 		"colonization_action": owner._colonization_action(
 			idx, intel_visible, passable_land, is_water, country_summary),
+		"diplomacy_action": _diplomacy_action(
+			owner, intel_visible, country_summary),
 		"construction_action": _construction_action(
 			owner, idx, intel_visible, is_water, country_summary),
 		"military_action": _military_action(
@@ -242,12 +244,13 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 	]
 	return {
 		"tab_id": tab_id,
-		"selection_context": "%d/%d/%d/%d/%d" % [
+		"selection_context": "%d/%d/%d/%d/%d/%d" % [
 			fog,
 			1 if bool(country_summary.get("owned", false)) else 0,
 			int(country_summary.get("country_handle", -1)),
 			1 if (intel_visible and owner._country_allows_treasury_construction(country_summary)) else 0,
 			1 if bool(_military_action(owner, idx, intel_visible, LandformType.is_water(owner._landform(cell, idx))).get("available", false)) else 0,
+			1 if owner.diplomacy_lock_reason.is_empty() else 0,
 		],
 		"tabs_signature": _tabs_signature(owner, cell, idx, intel_visible, population_summary),
 		"common_hash": hash(common_state),
@@ -340,6 +343,8 @@ static func build_live_patch(owner: CellInspectorViewModel,
 			population_summary, intel_visible, owner._has_river(cell, idx)),
 		"kpis": owner._kpis(intel_visible, temp, moist, habitability, is_water,
 			population_summary, country_summary, idx),
+		"diplomacy_action": _diplomacy_action(
+			owner, intel_visible, country_summary),
 		"construction_action": _construction_action(
 			owner, idx, intel_visible, is_water, country_summary),
 		"military_action": _military_action(
@@ -522,3 +527,26 @@ static func _economy_category(owner: CellInspectorViewModel, cell: HexCell, idx:
 					owner._Overview_delegate._population_snapshot(owner, idx),
 					owner._Overview_delegate._market_snapshot(owner, idx), idx))
 	return OverviewProjection.attach_economy_chrome(category, segment)
+
+
+static func _diplomacy_action(owner: CellInspectorViewModel, intel_visible: bool,
+		country_summary: Dictionary) -> Dictionary:
+	if not intel_visible or not bool(country_summary.get("owned", false)):
+		return {"visible": false, "available": false}
+	var handle := int(country_summary.get("country_handle", 0))
+	var slot := int(country_summary.get("country_slot", -1))
+	var player_handle := int(owner._player_country_handle())
+	if handle <= 0 and slot < 0:
+		return {"visible": false, "available": false}
+	if player_handle > 0 and handle == player_handle:
+		return {"visible": false, "available": false}
+	var country_name := String(country_summary.get("country_name", "")).strip_edges()
+	var lock_reason := String(owner.diplomacy_lock_reason).strip_edges()
+	return {
+		"visible": true,
+		"available": lock_reason.is_empty(),
+		"country_handle": handle,
+		"country_slot": slot,
+		"country_name": country_name,
+		"reason": lock_reason,
+	}

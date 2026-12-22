@@ -309,6 +309,8 @@ func _bind_ui() -> void:
 		_right_panel.open_country_district_politics_requested.connect(open_country_district_politics)
 	if _right_panel.has_signal("open_country_district_boundary_requested"):
 		_right_panel.open_country_district_boundary_requested.connect(open_country_district_boundary)
+	if _right_panel.has_signal("open_country_diplomacy_requested"):
+		_right_panel.open_country_diplomacy_requested.connect(open_country_diplomacy)
 	_hud_layout().bind_portrait_sheet_signals(_right_panel)
 	_layout_right_panel()
 

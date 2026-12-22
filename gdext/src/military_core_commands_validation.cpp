@@ -419,6 +419,23 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
                 return false;
             }
             break;
+        case MCMD_DIPLOMACY_OPEN_BORDERS:
+        case MCMD_DIPLOMACY_NON_AGGRESSION:
+        case MCMD_DIPLOMACY_ALLIANCE:
+        case MCMD_DIPLOMACY_EMBARGO:
+        case MCMD_DIPLOMACY_TARIFF_DEFAULT:
+        case MCMD_DIPLOMACY_TARIFF_GOOD:
+            if (!need_country()) return false;
+            if (command.other == 0 || command.other == command.country ||
+                country_slot_for_handle(command.other) < 0) {
+                error = "command_country_unknown";
+                return false;
+            }
+            if (command.op == MCMD_DIPLOMACY_TARIFF_GOOD && command.count < 0) {
+                error = "command_bad_good";
+                return false;
+            }
+            break;
         default:
             error = "command_unknown_op";
             return false;

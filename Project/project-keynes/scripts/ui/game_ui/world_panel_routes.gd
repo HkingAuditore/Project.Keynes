@@ -558,6 +558,12 @@ func open_country_district_boundary(district_id: int) -> void:
 		open_country_district_politics(district_id, true)
 
 
+func open_country_diplomacy(country_handle: int = 0, country_slot: int = -1) -> void:
+	open_country_section("diplomacy")
+	if _country_panel != null and _country_panel.has_method("focus_diplomacy_country"):
+		_country_panel.focus_diplomacy_country(country_handle, country_slot)
+
+
 func _load_country_section_deferred(section_id: String, generation: int) -> void:
 	_country_component._load_country_section_deferred(self, section_id, generation)
 

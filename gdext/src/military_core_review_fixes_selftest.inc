@@ -234,21 +234,22 @@ bool test_military_review_p0_fixes(const MilitaryTerrainInput &base_t, std::stri
                  sim.core.stock_get(MILITARY_LOT_ARMY, army, 0, 0) == 700,
                  "expedition supply: convoy traverses neutral unowned cells and delivers to army");
 
-        // Foreign-controlled cell still blocks convoy delivery.
+        // Legacy save shipments drain cleanly into custody while preserving ledger conservation.
         sim.core.index_remove(army);
         sim.core._armies.cell[(size_t)army] = foreign_dest;
         sim.core.index_insert(army, foreign_dest);
-        MilitaryShipment blocked_s = s;
-        blocked_s.id = sim.core._next_id++;
-        blocked_s.current_cell = neutral_dest;
-        blocked_s.departure_day = sim.dg.day;
-        blocked_s.eta_day = sim.dg.day + 1;
-        sim.core._shipments.push_back(blocked_s);
+        MilitaryShipment legacy_s = s;
+        legacy_s.id = sim.core._next_id++;
+        legacy_s.current_cell = neutral_dest;
+        legacy_s.departure_day = sim.dg.day;
+        legacy_s.eta_day = sim.dg.day + 1;
+        sim.core._shipments.push_back(legacy_s);
         sim.core._ledger_received += 300;
         ++sim.dg.day;
         sim.core.run_convoys(sim.dg, out);
-        ST_CHECK(sim.core._shipments.size() == 1 && sim.core._shipments.front().blocked_days == 1,
-                 "expedition supply: foreign-controlled destination still blocks convoy");
+        ST_CHECK(sim.core._shipments.empty() &&
+                 sim.core.stock_get(MILITARY_LOT_ARMY, army, 0, 0) == 1000,
+                 "expedition supply: legacy shipment drains cleanly into army stock");
         sim.core.reconcile_ledger();
         ST_CHECK(sim.core._report.reconcile_delta == 0,
                  "expedition supply: convoy delivery preserves ledger conservation");

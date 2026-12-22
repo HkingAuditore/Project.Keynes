@@ -70,6 +70,7 @@ bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &repo
     sim.dg.country_unlock_bits[0] = 1;
     sim.dg.country_soldier_living_cost[0] = 1000;
     sim.dg.country_annual_revenue[0] = 25000 * 365;
+    for (int64_t &price : sim.dg.market_price) price = 500;
     ST_STEP(sim, 30);
     sim.core.set_ai_country(0, true);
     const auto home = sim.dg.country_capital_cell[0];

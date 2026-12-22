@@ -51,8 +51,12 @@ func sync_panel_access(host) -> void:
 			host.close_country_panel()
 	if host._inspector_view_model != null:
 		var available := not locks.has("military")
-		if host._inspector_view_model.military_available != available:
+		var diplo_lock := String(locks.get("diplomacy", ""))
+		var changed: bool = host._inspector_view_model.military_available != available \
+			or host._inspector_view_model.diplomacy_lock_reason != diplo_lock
+		if changed:
 			host._inspector_view_model.military_available = available
+			host._inspector_view_model.diplomacy_lock_reason = diplo_lock
 			if host._selected_cell != null:
 				host.refresh_selected_panel()
 	if host._military_map_toolbar != null:
@@ -488,6 +492,10 @@ func _on_player_command_settled(host, id: StringName, result: Dictionary) -> voi
 			host._right_panel._construction_workspace.settle_order(int(result.get("sequence", 0)))
 		if host._inspector_view_model != null:
 			host._inspector_view_model._building_snapshot_memo.clear()
+	if String(id).begins_with("diplomacy."):
+		if host._country_panel != null: host._country_panel._diplomacy_workspace.apply_command_settled(id, result)
+		host._mark_country_panel_dirty(host.COUNTRY_DIRTY_DIPLOMACY, "diplomacy_settled")
+		return
 	if String(id).begins_with("military."):
 		host._on_military_command_settled(id, result)
 		if id == &"military.state.build":

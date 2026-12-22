@@ -649,7 +649,8 @@ bool decide_declare(MilitaryCore &core, const MilitaryWorldDigest &digest, const
         if (b == slot || !s.adjacent[(size_t)slot * (size_t)s.cap + (size_t)b]) continue;
         const uint64_t hb = (size_t)b < digest.country_handle.size() ? digest.country_handle[(size_t)b] : 0;
         if (hb == 0 || core.country_slot_for_handle(hb) != b) continue;
-        if (core.at_war(slot, b) || core.truce_active(slot, b, day)) continue;
+        if (core.at_war(slot, b) || core.truce_active(slot, b, day) ||
+            core.non_aggression_active(slot, b, day) || core.are_allies(slot, b)) continue;
         const int64_t theirs = s.estimate(slot, b);
         if (own * 10 < theirs * 11) continue;   // ratio >= 1.1
         if (target < 0 || theirs < s.estimate(slot, target)) target = b;

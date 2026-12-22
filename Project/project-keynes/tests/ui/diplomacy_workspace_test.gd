@@ -69,6 +69,9 @@ func _run() -> void:
 	await _check_workspace()
 	await _check_commands()
 	await _check_declare_blocked_by_soldiers()
+	_check_player_entry()
+	_check_war_barriers()
+	await _check_rejection_receipt()
 
 	print("diplomacy workspace: %d failures" % _failures.size())
 	for failure in _failures:
@@ -322,6 +325,62 @@ func _check_declare_blocked_by_soldiers() -> void:
 		if String(insight.text) == "无兵可战":
 			found = true
 	_expect("overview states the empty muster plainly", found)
+
+
+## 登记了执行路线却没登记为可用的命令，玩家点击后只会得到 unsupported_command。
+func _check_player_entry() -> void:
+	var routes = load("res://scripts/game/player_controller/command_routes.gd")
+	for id in routes.MILITARY_COMMANDS:
+		_expect("player entry accepts %s" % id, routes.SUPPORTED_COMMANDS.has(id))
+
+
+func _barrier_vm(truce: int, nap: Dictionary) -> DiplomacyViewModel:
+	var model := _fixture_model()
+	var snapshot: Dictionary = model.military.snapshot
+	snapshot["truces"] = {NEIGHBOUR_SLOT: truce}
+	snapshot["diplomacy"] = {NEIGHBOUR_SLOT: nap}
+	var vm := DiplomacyViewModel.new()
+	vm.configure(model)
+	return vm
+
+
+func _check_war_barriers() -> void:
+	var gate: Dictionary = _barrier_vm(DAY + 100, {}).declare_gate(NEIGHBOUR_HANDLE)
+	_expect("truce blocks declaration with its end date", not gate.enabled
+		and String(gate.reason) == "停战至 %s" % WorldClock.date_text_for_day(DAY + 100))
+	_expect("truce ending tomorrow no longer blocks",
+		bool(_barrier_vm(DAY + 1, {}).declare_gate(NEIGHBOUR_HANDLE).enabled))
+	_expect("truce still blocks one day earlier",
+		not bool(_barrier_vm(DAY + 2, {}).declare_gate(NEIGHBOUR_HANDLE).enabled))
+
+	var cooling := _barrier_vm(-1, {"non_aggression": true, "non_aggression_until": -1,
+		"nap_cooldown_until": DAY + 200})
+	var sheet: Dictionary = cooling.country_sheet(NEIGHBOUR_HANDLE)
+	_expect("breach cooldown is not shown as an active pact", not bool(sheet.diplomacy.non_aggression))
+	_expect("breach cooldown blocks declaration", not bool(sheet.declare.enabled)
+		and String(sheet.declare.reason).begins_with("撕约冷却至"))
+
+	var pact := _barrier_vm(-1, {"non_aggression": true, "non_aggression_until": DAY + 300,
+		"nap_cooldown_until": -1})
+	sheet = pact.country_sheet(NEIGHBOUR_HANDLE)
+	_expect("active pact stays active and shows its end date", bool(sheet.diplomacy.non_aggression)
+		and String(sheet.declare.reason).begins_with("互不侵犯至"))
+
+
+func _check_rejection_receipt() -> void:
+	var host := _theme_host()
+	var workspace := (load(SCENE) as PackedScene).instantiate()
+	host.add_child(workspace)
+	await process_frame
+	workspace.set_model(_fixture_model())
+	var message: String = load("res://scripts/game/player_controller/military.gd") \
+		.command_rejection_message("opinion_too_low")
+	workspace.apply_command_settled(&"diplomacy.alliance", {"ok": false, "message": message})
+	var status := workspace.get_node("%StatusLabel") as Label
+	_expect("a refused treaty tells the player why", status.visible
+		and status.text.contains("结盟未成") and status.text.contains("好感不足"))
+	host.queue_free()
+	await process_frame
 
 
 # ── fixture ──────────────────────────────────────────────────────────────

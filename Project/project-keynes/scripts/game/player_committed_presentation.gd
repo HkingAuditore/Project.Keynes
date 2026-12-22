@@ -56,7 +56,8 @@ static func _on_player_confirmation_updated(owner: PlayerController, view: Dicti
 
 static func _on_simulation_command_results(owner: PlayerController, results: Array) -> void:
 	for result: Dictionary in results:
-		var id := StringName(result.get("command", ""))
+		# 受理阶段的外交回执带 military. 前缀，执行阶段不带；统一成玩家命令名。
+		var id := StringName(String(result.get("command", "")).replace("military.diplomacy.", "diplomacy."))
 		if id == PlayerController.COMMAND_NARRATIVE_CHOOSE:
 			if not bool(result.get("ok", false)):
 				owner._narrative_flow.on_choice_rejected(result)
@@ -100,7 +101,7 @@ static func _on_simulation_command_results(owner: PlayerController, results: Arr
 				result["message"] = "迁都目标无效。"
 			elif code.begins_with("country_district_tax_"):
 				result["message"] = "行政区划税率参数无效。"
-			elif String(id).begins_with("military."):
+			elif String(id).begins_with("military.") or String(id).begins_with("diplomacy."):
 				result["message"] = PlayerController.PlayerControllerMilitaryScript.command_rejection_message(code)
 		owner.command_settled.emit(id, result)
 

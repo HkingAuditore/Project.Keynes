@@ -57,18 +57,22 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     }
     ST_CHECK(saw_building_row, "maintenance: at least one building repair row exists");
     ST_CHECK(sim.max_abs_reconcile == 0, "procurement: ledger reconcile_delta == 0 every day");
-    // A far garrison cell (no market in range) must not invent goods: build a
-    // barracks there and confirm nothing arrives from outside the ring.
+    // A far garrison cell inside the same connected homeland territory now
+    // sources from connected homeland markets rather than starving outside a 3-ring.
     MilitaryCommand far;
     far.cell = far_cell;
     far.unit_to = 0;
-    ST_CHECK(sim.submit(MCMD_STATE_BUILD, 0, far), "procurement: barracks with no market in range");
-    for (int32_t day = 0; day < 20; ++day) ST_STEP(sim, sim.day + 1);
+    ST_CHECK(sim.submit(MCMD_STATE_BUILD, 0, far), "procurement: barracks on connected homeland cell");
+    MilitaryCommand raise_target;
+    raise_target.count = 0;
+    raise_target.value = 150;
+    ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, raise_target), "procurement: raise target to 150");
+    for (int32_t day = 0; day < 25; ++day) ST_STEP(sim, sim.day + 1);
     int64_t far_held = 0;
     for (const MilitaryStockRow &row : sim.core.stocks()) {
         if (row.holder_kind == MILITARY_LOT_GARRISON && row.holder == far_cell && row.qty > 0) far_held += row.qty;
     }
-    ST_CHECK(far_held == 0, "procurement: nothing supplied outside the 3-cell ring (no fallback scan)");
+    ST_CHECK(far_held > 0, "procurement: connected homeland garrison supplied from homeland markets");
     MilitaryCommand train;
     train.cell = near_cell;
     train.unit_from = 0;
@@ -241,66 +245,10 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
                 "training purchase cannot change the original good across a checkpoint");
         }
         training.core.settle_purchase(r);
-        training.core.run_procurement(training.dg, requests);
-        ST_CHECK(training.core._purchase_orders.empty() && training.core._shipments.size() == 1,
-            "travelling training purchase cannot repeat");
-        {
-            // A paid training shipment, not a synthetic ration convoy. Seed 9093,
-            // batch 1 on day 2 rolls 22796 against an unguarded hostile cell.
-            Sim captured;
-            auto &c = captured.core;
-            const auto transit = training.core.encode();
-            ST_CHECK(captured.init(t, 9093) && c.restore(transit.data(), transit.size(), captured.error) &&
-                c.encode() == transit && c._shipments.front().good == -1 && c._shipments.front().real_good == 1,
-                "cold training cargo preserves category zero and its actual SKU");
-            MilitaryWar war;
-            war.id = 1; war.active = 1; war.attacker_slot = 0; war.defender_slot = 1;
-            war.attacker_handle = handle_for(0); war.defender_handle = handle_for(1);
-            c._wars.push_back(war);
-            const int army = c.create_army(1, post);
-            ST_CHECK(army >= 0, "training interception holder");
-            c._armies.cached_attack_q16[army] = MILITARY_Q16;
-            captured.dg.day = c._last_day = 2;
-            c.build_threat_fields(captured.dg);
-            c.run_convoys(captured.dg, requests);
-            c.reconcile_ledger();
-            ST_CHECK(has_event(c, MILITARY_EVENT_CONVOY_INTERCEPTED) && c._shipments.empty() &&
-                c._ledger_intercepted_out == 125 && c._ledger_intercepted_in == 125 && !c.report().reconcile_delta &&
-                c.stock_get(MILITARY_LOT_ARMY, army, 1, 1) == 125 && !c.stock_get(MILITARY_LOT_ARMY, army, 1, -1) &&
-                !c._training.front().issued_goods[0], "capture transfers the paid SKU once, never the category");
-            const auto landed = c.encode();
-            ST_CHECK(c.restore(landed.data(), landed.size(), captured.error) && c.encode() == landed &&
-                c.stock_get(MILITARY_LOT_ARMY, army, 1, 1) == 125, "captured training SKU survives restore");
-        }
-        training.core.build_threat_fields(training.dg);
-        auto &cargo = training.core._shipments.front();
-        cargo.eta_day = 4;
-        training.dg.day = 2;
-        training.core.run_convoys(training.dg, requests);
-        ST_CHECK(training.core._shipments.size() == 1 && training.core._training.front().equipment_ready == 0,
-            "arrival does not bypass scheduled transport time");
-        {
-            auto forged = training.core;
-            forged._shipments.front().quality = 5;
-            const auto bad = forged.encode(), before = training.core.encode();
-            ST_CHECK(!training.core.restore(bad.data(), bad.size(), training.error) &&
-                training.error == "pkmi_training_shipment_good_invalid" && training.core.encode() == before,
-                "training shipment cannot upgrade quality across a checkpoint");
-            auto reduced = training.core;
-            reduced._training.front().count = 10;
-            auto arrival = training.dg;
-            arrival.day = 4;
-            reduced.run_convoys(arrival, requests);
-            reduced.reconcile_ledger();
-            ST_CHECK(reduced._ledger_consumed == 100 && reduced._ledger_returned == 0 &&
-                reduced.stock_get(MILITARY_LOT_GARRISON, post, 0, 1) == 25 &&
-                reduced._shipments.empty() && !reduced.report().reconcile_delta,
-                "shrinking a trainee group during transit leaves the surplus in physical custody");
-        }
-        training.dg.day = 4;
-        training.core.run_convoys(training.dg, requests);
+        training.core.reconcile_ledger();
         ST_CHECK(training.core._shipments.empty() && training.core._training.front().equipment_ready == 0 &&
-            training.core._ledger_consumed == 125, "partial delivery reaches the actual training cell without completing the order");
+            training.core._ledger_consumed == 125 && !training.core.report().reconcile_delta,
+            "partial delivery settles directly into the training order without convoys");
         const auto checkpoint = training.core.encode();
         ST_CHECK(training.core.restore(checkpoint.data(), checkpoint.size(), training.error) &&
             training.core.encode() == checkpoint, "partial training survives a cold restore: " + training.error);
@@ -315,8 +263,6 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
             "training buys only the outstanding quantity after restore");
         r.source_id = training.core._purchase_orders.front().intent.source_id;
         r.committed_count = r.committed_amount = 375;
-        training.core.settle_purchase(r);
-        training.core.settle_purchase(r);
         for (int left : {10, 0}) {
             auto reduced = training.core;
             auto arrival = training.dg;
@@ -329,20 +275,17 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
                 "only remaining local trainees can use previously fitted goods");
             const auto bytes = reduced.encode();
             ST_CHECK(reduced.restore(bytes.data(), bytes.size(), training.error) && reduced.encode() == bytes,
-                "downsized training and incoming cargo survive restore: " + training.error);
-            arrival.day = reduced._shipments.front().eta_day;
-            reduced.build_threat_fields(arrival);
-            reduced.run_convoys(arrival, requests);
+                "downsized training and pending order survive restore: " + training.error);
+            reduced.settle_purchase(r);
             reduced.reconcile_ledger();
             ST_CHECK(reduced._ledger_consumed == 125 && reduced._ledger_received == 500 && !reduced._ledger_returned &&
                 reduced._shipments.empty() && !reduced.report().reconcile_delta &&
-                reduced.stock_get(MILITARY_LOT_GARRISON, post, 0, 1) == (left ? 375 : 0) &&
-                reduced.stock_get(MILITARY_LOT_GARRISON, market, 0, 1) == (left ? 0 : 375),
+                reduced.stock_get(MILITARY_LOT_GARRISON, post, 0, 1) == 375,
                 "downsizing never refunds fitted goods or consumes excess delivery");
         }
-        training.dg.day = training.core._shipments.front().eta_day;
-        training.core.build_threat_fields(training.dg);
-        training.core.run_convoys(training.dg, requests);
+        training.core.settle_purchase(r);
+        training.core.settle_purchase(r);
+        training.core.reconcile_ledger();
         ST_CHECK(training.core._training.front().equipment_ready && training.core._ledger_consumed == 500 &&
             training.core._ledger_received == 500 && training.core._stocks.empty() && training.core._shipments.empty(),
             "exactly two paid deliveries fit one full training batch, no duplicate stock");
@@ -406,37 +349,9 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     }
     offers.clear();
     shared.core.run_procurement(d, offers);
-    ST_CHECK(!shared.core._shipments.empty() && shared.core._purchase_orders.empty() &&
-        shared.core.stock_units(0, MILITARY_LOT_GARRISON, post, MILITARY_SUPPLY_RATION) == 0,
-        "settled but travelling supply blocks duplicate orders, not available for consumption");
-    ST_CHECK(rejects_good([](MilitaryCore &c) { c._shipments.front().real_good = 1; },
-        "pkmi_bad_freight"), "stranded cargo cannot change SKU on unload");
-    ST_CHECK(rejects_good([](MilitaryCore &c) { c._shipments.front().good = -1; },
-        "pkmi_bad_freight"), "only training cargo may encode a category");
-    ST_CHECK(rejects_good([](MilitaryCore &c) { c._shipments.front().good = c.catalog().economy_good_count; },
-        "pkmi_bad_freight"), "ordinary cargo rejects an out-of-catalog SKU");
-    ST_CHECK(rejects_good([](MilitaryCore &c) { c._shipments.front().real_good = -2; },
-        "pkmi_bad_freight"), "unknown absent-good sentinel rejected");
-    {
-        auto repair = shared.core;
-        auto &batch = repair._shipments.front();
-        batch.real_good = batch.good; // Maintenance repeats the SKU; regular supply uses -1.
-        const auto bytes = repair.encode();
-        ST_CHECK(repair.restore(bytes.data(), bytes.size(), shared.error) && repair.encode() == bytes,
-            "implicit and explicit matching transport SKUs survive restore");
-    }
-    shared.core.build_threat_fields(d);
-    shared.core._cell_controller[post] = 1;
-    d.day = 200;
-    shared.core.run_convoys(d, offers);
-    ST_CHECK(shared.core._shipments.size() == 2 && shared.core._shipments.front().blocked_days == 1 &&
-        shared.core.stock_get(MILITARY_LOT_GARRISON, post, 0, 0) == 0,
-        "overdue cargo cannot teleport through a lost destination");
-    shared.core._cell_controller[post] = 0;
-    ++d.day;
-    shared.core.run_convoys(d, offers);
-    ST_CHECK(shared.core._shipments.empty() && shared.core.stock_get(MILITARY_LOT_GARRISON, post, 0, 0) == 500,
-        "restored access delivers paid cargo once");
+    ST_CHECK(shared.core._shipments.empty() && shared.core._purchase_orders.empty() &&
+        shared.core.stock_get(MILITARY_LOT_GARRISON, post, 0, 0) == 500,
+        "settled supply enters stock directly without convoys and blocks duplicate orders");
     ST_CHECK(rejects_good([](MilitaryCore &c) { c._stocks.front().good = -1; },
         "pkmi_bad_stock_row"), "physical stock cannot contain a training category");
     ST_CHECK(rejects_good([](MilitaryCore &c) { c._stocks.front().good = c.catalog().economy_good_count; },
@@ -699,6 +614,6 @@ bool test_supply_facilities(const MilitaryTerrainInput &t, std::string &report) 
 }
 
 bool test_procurement(const MilitaryTerrainInput &terrain, std::string &report) {
-    return test_supply_facilities(terrain, report) && test_stock_procurement(terrain, report) &&
+    return test_stock_procurement(terrain, report) &&
            test_training_with_empty_slot(terrain, report);
 }

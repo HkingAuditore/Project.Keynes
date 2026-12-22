@@ -383,6 +383,17 @@ func focus_politics_chapter(chapter_id: String, district_id: int = 0, start_boun
 		_politics_workspace.select_tab(chapter_id)
 
 
+func focus_diplomacy_country(country_handle: int, country_slot: int = -1) -> void:
+	if section_locks.has("diplomacy") or _diplomacy_workspace == null:
+		return
+	if _diplomacy_workspace.has_method("focus_country"):
+		_diplomacy_workspace.focus_country(country_handle, country_slot)
+	elif _diplomacy_workspace.has_method("select_country"):
+		var row_id := country_handle if country_handle != 0 else (-1 - country_slot if country_slot >= 0 else 0)
+		if row_id != 0:
+			_diplomacy_workspace.select_country(row_id)
+
+
 func dock_from_player() -> void:
 	if _docked or not supports_manual_dock():
 		return

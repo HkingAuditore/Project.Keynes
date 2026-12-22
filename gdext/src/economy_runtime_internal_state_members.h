@@ -790,3 +790,8 @@
     std::vector<uint8_t> _visual_living_level;
     std::vector<uint8_t> _visual_rich_bucket;
     std::vector<uint8_t> _visual_poor_bucket;
+    // Bilateral diplomacy trade policy (embargo + bilateral tariff multipliers),
+    // pushed from MilitaryCore and frozen per economy epoch in start_epoch().
+    mutable std::mutex _diplomacy_policy_mutex;
+    DiplomacyTradePolicySnapshot _pending_diplomacy_trade_policy;
+    DiplomacyTradePolicySnapshot _epoch_diplomacy_trade_policy;

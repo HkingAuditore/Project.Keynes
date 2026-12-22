@@ -9,7 +9,10 @@ int32_t withdrawal_partner(const MilitaryCore &core, int32_t slot, int32_t targe
     if (size_t(from) >= d.cell_owner_slot.size() || size_t(target) >= d.cell_owner_slot.size() ||
         d.cell_owner_slot[target] != us || (core.controller_of(target) >= 0 && core.controller_of(target) != us)) return -1;
     const auto partner = d.cell_owner_slot[from];
-    if (partner < 0 || partner == us || !core.truce_active(us, partner, d.day) || core.at_war(us, partner)) return -1;
+    if (partner < 0 || partner == us || core.at_war(us, partner)) return -1;
+    // Allow smooth withdrawal during post-war truce or the 90-day open-borders revocation window.
+    if (!core.truce_active(us, partner, d.day) &&
+        !core.open_borders_withdrawal_active(us, partner, d.day)) return -1;
     const auto handle = core.army_handle(slot);
     for (const auto &group : core._corps) {
         if (!group.recalling || group.front || group.country != core.country_handle_for_slot(us)) continue;

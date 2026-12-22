@@ -663,6 +663,44 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         }
     }
     w.end();
+    w.begin(kSection_Diplomacy);
+    w.u8(1); // diplomacy schema version 1
+    w.u64(_next_coalition_id);
+    // Route-B coalition metadata per war.
+    w.u32(uint32_t(_wars.size()));
+    for (const auto &war : _wars) {
+        w.i32(war.id);
+        w.u64(war.coalition_id);
+        w.i32(war.lead_war_id);
+        w.u8(war.join_reason);
+    }
+    w.u32(uint32_t(_diplo_directed.size()));
+    for (const auto &row : _diplo_directed) {
+        w.u64(row.from_handle);
+        w.u64(row.to_handle);
+        w.u8(row.embargo);
+        w.i32(row.tariff_default_bp);
+        w.i32(row.opinion_dynamic_x100);
+        w.u32(uint32_t(row.good_tariffs.size()));
+        for (const auto &g : row.good_tariffs) {
+            w.i32(g.good_id);
+            w.i32(g.mult_bp);
+        }
+    }
+    w.u32(uint32_t(_diplo_treaties.size()));
+    for (const auto &row : _diplo_treaties) {
+        w.u64(row.handle_a);
+        w.u64(row.handle_b);
+        w.u8(row.open_borders);
+        w.i64(row.open_borders_since);
+        w.i64(row.open_borders_withdrawal_until);
+        w.u8(row.non_aggression);
+        w.i64(row.non_aggression_until);
+        w.i64(row.nap_cooldown_until);
+        w.u8(row.alliance);
+        w.i64(row.alliance_since);
+    }
+    w.end();
     w.u16(kSection_End);
     w.u32(PKMI_MAGIC ^ (uint32_t)w.out.size());
     return w.out;

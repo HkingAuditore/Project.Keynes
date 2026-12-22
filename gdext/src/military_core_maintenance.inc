@@ -112,28 +112,9 @@ void MilitaryCore::rebuild_maintenance_rows(const MilitaryWorldDigest &digest) {
             next.push_back(row);
         }
     }
-    // refresh_state_building_cache already replaced the sorted ledger with today's
-    // committed rows. Facilities stack, unlike the single highest fort/college tier.
-    if (digest.state_lanes_present) for (const auto &lot : _state_ledger_prev) {
-        if (lot.role < MILITARY_STATE_WAREHOUSE || lot.units <= 0 ||
-            (size_t)lot.cell >= digest.cell_owner_slot.size()) continue;
-        const int32_t slot = digest.cell_owner_slot[lot.cell];
-        const int32_t index = state_building_index(_catalog, (uint8_t)lot.role, lot.tier);
-        if (slot < 0 || index < 0) continue;
-        if (!next.empty() && next.back().cell == lot.cell && next.back().object_id == index) {
-            next.back().units += std::min(INT32_MAX - next.back().units, lot.units);
-            continue;
-        }
-        MilitaryMaintenanceRow row;
-        row.country_slot = slot;
-        row.cell = lot.cell;
-        row.kind = 0;
-        row.object_id = index;
-        row.holder_kind = MILITARY_LOT_MAINTENANCE;
-        row.holder = maintenance_holder_for(lot.cell, index);
-        row.units = lot.units;
-        next.push_back(row);
-    }
+    // Logistics warehouse/hub/station facilities are removed in the simplified
+    // weighted-route supply model; only barracks, fortifications and war
+    // colleges produce building maintenance rows.
     // ---- equipment: aggregate the live lots by (holder, unit type) ----------
     for (size_t i = 0; i < _lots.active.size(); ++i) {
         if (_lots.active[i] == 0 || _lots.count[i] <= 0) continue;
@@ -488,11 +469,8 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
             order.real_good = mat.good;
             order.category = -1;
             order.quality = 0;
-            order.route_cost_q16 = supply_route_cost_q16(buy.cell, row.cell, row.country_slot, digest);
-            const int32_t speed_q16 = stat_or(digest, row.country_slot, MSTAT_SUPPLY_TRANSPORT);
-            int32_t days = (order.route_cost_q16 + speed_q16 - 1) / speed_q16;
-            if (days < 1) days = 1;
-            order.days = days;
+            order.route_cost_q16 = 0;
+            order.days = MILITARY_Q16;
             queue_purchase(buy, order, out);
             if ((size_t)row.country_slot < _policies.size())
                 _policies[(size_t)row.country_slot].maintenance_planned_today += cost;

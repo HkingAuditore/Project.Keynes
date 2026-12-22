@@ -26,10 +26,11 @@ namespace {
 // Distinct markets a single demand may be served by before it is cut off. The
 // design cap is 4 markets; the ring implementation allows 8, which keeps a
 // large garrison from starving on a few small markets.
-constexpr int32_t PROCURE_MARKETS = 4;
+constexpr int32_t PROCURE_MARKETS = 64;
 // A market row an entry can reach.
 struct ReachRow {
     int32_t row = -1;
+    int32_t bfs_dist = 0;       // hops from homeland anchor cell
     int64_t price_q16 = 0;      // price per need unit (q16 of MONEY_SCALE)
     uint8_t quality_priority = 0; // secondary below-minimum quality sorts last
 };
@@ -37,6 +38,9 @@ struct ReachRow {
 struct DemandEntry {
     int32_t country = -1;
     int32_t cell = -1;
+    int32_t anchor_cell = -1;   // nearest reachable homeland cell
+    int32_t route_cost_q16 = -1;
+    int32_t efficiency_q16 = MILITARY_Q16;
     int32_t slot = -1;          // demander index
     uint8_t kind = 0;           // MILITARY_LOT_GARRISON / ARMY / TRAINING
     int32_t cls = -1;           // supply class (equipment: -1)

@@ -10,6 +10,7 @@ signal war_declare_ceremony_requested(payload: Dictionary)
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const MobileDrill = preload("res://scripts/ui/components/diplomacy_mobile_drill.gd")
 const PlayerControllerScript = preload("res://scripts/game/player_controller.gd")
+const PlayerCommandValidationScript = preload("res://scripts/game/player_command_validation.gd")
 const VIEW_MODEL_SCRIPT = preload("res://scripts/ui/diplomacy_view_model.gd")
 
 const LIVE_REFRESH_INTERVAL_MSEC := 200
@@ -33,6 +34,7 @@ var _scroll_by_chapter := {}
 var _signatures: Dictionary = {}
 var _selected_country := 0
 var _selected_war := 0
+var _pending_country_drill := false
 var _overview: Dictionary = {}
 var _countries: Dictionary = {}
 var _wars: Dictionary = {}
@@ -41,6 +43,36 @@ var _declare_pending_slot := -1
 var _declare_pending_day := -1
 var _declare_armed_handle := 0
 var _declare_armed_until_ms := 0
+
+# 外交条约与贸易关税控件（挂载在 SheetColumn 底部，空态隐藏）
+var _diplomacy_section: VBoxContainer = null
+var _opinion_badge: Label = null
+var _opinion_bar: Control = null
+var _opinion_bar_value: int = 0
+var _treaty_tags_label: Label = null
+var _opinion_factors_label: Label = null
+var _open_borders_button: Button = null
+var _non_aggression_button: Button = null
+var _alliance_button: Button = null
+var _embargo_button: Button = null
+var _tariff_value_label: Label = null
+var _their_tariff_label: Label = null
+var _tariff_minus_button: Button = null
+var _tariff_reset_button: Button = null
+var _tariff_plus_button: Button = null
+var _good_tariff_toggle: Button = null
+var _good_tariff_panel: VBoxContainer = null
+var _good_tariff_expanded := false
+var _good_select: OptionButton = null
+var _good_mult_select: OptionButton = null
+var _good_apply_button: Button = null
+var _good_overrides_box: VBoxContainer = null
+var _good_catalog_cache: Array = []
+var _diplo_armed_key := ""
+var _diplo_armed_handle := 0
+var _diplo_armed_until_ms := 0
+
+const TARIFF_PRESETS_BP: Array[int] = [0, 5000, 10000, 15000, 20000, 30000, 50000]
 
 @onready var _chapter_nav: DossierChapterNav = %ChapterNav
 @onready var _status_label: Label = %StatusLabel
@@ -116,11 +148,12 @@ func _bind_countries() -> void:
 	_roster_table.row_selected.connect(_on_roster_selected)
 	_roster_table.row_action.connect(_on_roster_action)
 	_roster_table.set_columns([
-		{"id": "name", "label": "国名", "kind": "text", "expand": true, "min_width": 108.0},
-		{"id": "era", "label": "纪元", "kind": "text", "width": 56.0, "optional": true},
-		{"id": "cells", "label": "领土", "kind": "number", "width": 56.0},
-		{"id": "tech", "label": "科技", "kind": "number", "width": 52.0, "optional": true},
-		{"id": "contact", "label": "关系", "kind": "text", "width": 104.0},
+		{"id": "name", "label": "国名", "kind": "text", "expand": true, "min_width": 104.0},
+		{"id": "era", "label": "纪元", "kind": "text", "width": 52.0, "optional": true},
+		{"id": "cells", "label": "领土", "kind": "number", "width": 52.0},
+		{"id": "tech", "label": "科技", "kind": "number", "width": 48.0, "optional": true},
+		{"id": "opinion", "label": "好感", "kind": "number", "width": 50.0, "optional": true},
+		{"id": "contact", "label": "关系", "kind": "text", "width": 96.0},
 		{"id": "actions", "label": "", "kind": "actions", "width": 34.0, "sortable": false},
 	], "cells")
 	_territory_bar.show_legend = true
@@ -132,6 +165,7 @@ func _bind_countries() -> void:
 	UIAnimation.bind_tactile_button(_peace_button)
 	preload("res://scripts/ui/components/touch_inspectable.gd").bind_disabled_reason(
 		_declare_button, "暂不可宣战")
+	_build_diplomacy_controls()
 
 
 func _bind_wars() -> void:
@@ -183,14 +217,16 @@ func set_model(model: Dictionary) -> void:
 
 
 func refresh_model(model: Dictionary) -> void:
+	var was_available := _vm.available()
 	_model = model if model != null else {}
 	_vm.configure(_model)
 	var now := Time.get_ticks_msec()
-	if now - _last_refresh_ms < LIVE_REFRESH_INTERVAL_MSEC:
+	if was_available and now - _last_refresh_ms < LIVE_REFRESH_INTERVAL_MSEC:
 		if not _refresh_pending:
 			_refresh_pending = true
 			_refresh_timer.start(float(LIVE_REFRESH_INTERVAL_MSEC - (now - _last_refresh_ms)) / 1000.0)
 		return
+	_refresh_pending = false
 	_last_refresh_ms = now
 	_refresh_now()
 
@@ -244,8 +280,18 @@ func select_country(row_id: int) -> void:
 	_selected_country = row_id
 	if _chapter != "countries":
 		select_chapter("countries")
-	else:
+	elif _vm.available():
 		_refresh_countries()
+
+
+## 从外国地块检视器直达该国外交档案：兼容缓存命中、异步加载与窄屏自动钻入详情。
+func focus_country(country_handle: int, country_slot: int = -1) -> void:
+	var row_id := country_handle if country_handle != 0 else (-1 - country_slot if country_slot >= 0 else 0)
+	_pending_country_drill = row_id != 0
+	if row_id != 0:
+		select_country(row_id)
+	else:
+		select_chapter("countries")
 
 
 func select_war(war_id: int) -> void:
@@ -437,6 +483,9 @@ func _refresh_countries() -> void:
 	_roster_table.selected_id = _selected_country
 	_roster_table.queue_redraw()
 	_apply_sheet(_countries.get("sheet", {}))
+	if _pending_country_drill and not rows.is_empty():
+		_pending_country_drill = false
+		MobileDrill.open_country_detail(self, _drill)
 
 
 func _roster_caption_text(rows: Array) -> String:
@@ -456,18 +505,43 @@ func _roster_rows(rows: Array) -> Array:
 	for row_value in rows:
 		var row := _as_dict(row_value)
 		var relation := _as_dict(row.relation)
+		var dip := _as_dict(row.get("diplomacy", null))
 		var at_war := String(relation.get("state", "")) == "war"
 		var contact_text := "远方"
 		var contact_color := UITokens.DOSSIER_INK_MUTED
 		if at_war:
 			contact_text = "交战 %d日" % int(relation.get("days", 0))
 			contact_color = UITokens.DOSSIER_OXBLOOD
+		elif bool(dip.get("alliance", false)):
+			contact_text = "同盟"
+			contact_color = UITokens.DOSSIER_VERDIGRIS
+		elif int(dip.get("truce_until", -1)) > _vm.day():
+			contact_text = "停战"
+			contact_color = UITokens.DOSSIER_BRASS
+		elif int(dip.get("nap_cooldown_until", -1)) > _vm.day():
+			contact_text = "撕约冷却"
+			contact_color = UITokens.DOSSIER_OXBLOOD
+		elif bool(dip.get("non_aggression", false)):
+			contact_text = "互不侵犯"
+			contact_color = UITokens.DOSSIER_VERDIGRIS
+		elif bool(dip.get("open_borders", false)):
+			contact_text = "开放边境"
+			contact_color = UITokens.DOSSIER_BRASS
+		elif bool(dip.get("embargo_by_us", false)) or bool(dip.get("embargo_by_them", false)):
+			contact_text = "禁运"
+			contact_color = UITokens.DOSSIER_OXBLOOD
 		elif bool(row.adjacent):
 			contact_text = "接壤"
 			contact_color = UITokens.DOSSIER_BRASS
+		var opinion := int(dip.get("opinion", 0))
+		var opinion_avail := bool(dip.get("available", false))
+		var opinion_color := UITokens.DOSSIER_VERDIGRIS if opinion >= 15 \
+			else (UITokens.DOSSIER_OXBLOOD if opinion <= -15 else UITokens.DOSSIER_INK_MUTED)
 		var gate_reason := String(row.declare_reason)
 		var tooltip := "%s · %d 格 · %s 纪" % [String(row.name), int(row.cells),
 			String(row.era_label)]
+		if opinion_avail:
+			tooltip += " · 好感 %s" % String(dip.get("opinion_text", "0"))
 		if not gate_reason.is_empty() and not at_war:
 			tooltip += "\n%s" % gate_reason
 		out.append({
@@ -479,6 +553,8 @@ func _roster_rows(rows: Array) -> Array:
 				"era": {"text": String(row.era_label)},
 				"cells": {"text": "%d" % int(row.cells), "sort": float(row.cells)},
 				"tech": {"text": "%d" % int(row.technology_count)},
+				"opinion": {"text": String(dip.get("opinion_text", "0")) if opinion_avail else "",
+					"sort": float(opinion), "color": opinion_color},
 				"contact": {"text": contact_text, "color": contact_color},
 				"actions": {},
 			},
@@ -502,6 +578,8 @@ func _apply_sheet(sheet_value) -> void:
 		_declare_button.visible = false
 		_peace_button.visible = false
 		_locate_button.disabled = true
+		if _diplomacy_section != null:
+			_diplomacy_section.visible = false
 		return
 	_sheet_title.text = String(sheet.name)
 	_sheet_era.visible = true
@@ -512,6 +590,7 @@ func _apply_sheet(sheet_value) -> void:
 	_sheet_facts.set_facts(sheet.get("facts", []))
 	_apply_compare_bars(sheet.get("compare", []))
 	_apply_sheet_actions(sheet)
+	_apply_diplomacy_section(sheet)
 
 
 func _apply_compare_bars(bars_value) -> void:
@@ -544,6 +623,8 @@ func _apply_sheet_actions(sheet: Dictionary) -> void:
 		return
 	var pending := _declare_pending_for(sheet)
 	var enabled := bool(gate.get("enabled", false)) and not pending
+	var armed := _declare_armed_handle == handle and Time.get_ticks_msec() <= _declare_armed_until_ms
+	_declare_button.text = "确认宣战" if (enabled and armed) else "宣战"
 	_declare_button.disabled = not enabled
 	_declare_button.tooltip_text = "向%s宣战" % String(sheet.name) if enabled \
 		else ("宣战次日生效" if pending else String(gate.get("reason", "")))
@@ -670,6 +751,7 @@ func _on_roster_selected(row_id) -> void:
 	var changed := int(row_id) != _selected_country
 	_selected_country = int(row_id)
 	if changed:
+		_clear_armed_confirmations()
 		_refresh_countries()
 	MobileDrill.open_country_detail(self, _drill)
 
@@ -789,6 +871,487 @@ func _show_status(text: String, danger: bool) -> void:
 	_status_label.text = text
 	_status_label.visible = not text.is_empty()
 	_status_label.theme_type_variation = &"PKDangerText" if danger else &"PKDossierCaption"
+
+# ── 双边外交、好感度与贸易关税区 ────────────────────────────────────────
+
+func _diplo_button_height() -> float:
+	return 44.0 if TouchUI.is_touch() else 36.0
+
+
+func _clear_armed_confirmations() -> void:
+	_declare_armed_handle = 0
+	_declare_armed_until_ms = 0
+	_diplo_armed_key = ""
+	_diplo_armed_handle = 0
+	_diplo_armed_until_ms = 0
+
+
+func _arm_or_confirm_diplo(action_key: String, handle: int, warn_text: String) -> bool:
+	var now := Time.get_ticks_msec()
+	if _diplo_armed_key == action_key and _diplo_armed_handle == handle and now <= _diplo_armed_until_ms:
+		_diplo_armed_key = ""
+		_diplo_armed_handle = 0
+		_diplo_armed_until_ms = 0
+		return true
+	_diplo_armed_key = action_key
+	_diplo_armed_handle = handle
+	_diplo_armed_until_ms = now + 5000
+	_flash(warn_text, true)
+	_refresh_countries()
+	return false
+
+
+func _is_diplo_armed(action_key: String, handle: int) -> bool:
+	return _diplo_armed_key == action_key and _diplo_armed_handle == handle \
+		and Time.get_ticks_msec() <= _diplo_armed_until_ms
+
+
+func _draw_opinion_bar() -> void:
+	if _opinion_bar == null:
+		return
+	var rect := Rect2(Vector2.ZERO, _opinion_bar.size)
+	if rect.size.x <= 2.0 or rect.size.y <= 1.0:
+		return
+	var track_color := Color(UITokens.DOSSIER_INK_MUTED.r, UITokens.DOSSIER_INK_MUTED.g,
+		UITokens.DOSSIER_INK_MUTED.b, 0.18)
+	_opinion_bar.draw_rect(rect, track_color, true)
+	var mid_x := rect.size.x * 0.5
+	var ratio := clampf(float(_opinion_bar_value) / 100.0, -1.0, 1.0)
+	if absf(ratio) > 0.005:
+		var fill_color := UITokens.DOSSIER_VERDIGRIS if ratio > 0.0 else UITokens.DOSSIER_OXBLOOD
+		var fill_w := absf(ratio) * mid_x
+		var fill_x := mid_x if ratio > 0.0 else (mid_x - fill_w)
+		_opinion_bar.draw_rect(Rect2(fill_x, 0.0, fill_w, rect.size.y), fill_color, true)
+	# 零点基准刻线
+	var zero_color := Color(UITokens.DOSSIER_INK.r, UITokens.DOSSIER_INK.g,
+		UITokens.DOSSIER_INK.b, 0.45)
+	_opinion_bar.draw_line(Vector2(mid_x, 0.0), Vector2(mid_x, rect.size.y), zero_color, 1.5)
+
+
+func _build_diplomacy_controls() -> void:
+	var sheet_col := _sheet_facts.get_parent() as VBoxContainer
+	if sheet_col == null:
+		return
+	var RuleScript = preload("res://scripts/ui/components/military/military_paper_rule.gd")
+	var btn_h := _diplo_button_height()
+	_diplomacy_section = VBoxContainer.new()
+	_diplomacy_section.name = "DiplomacyTreatySection"
+	_diplomacy_section.visible = false
+	_diplomacy_section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_diplomacy_section.add_theme_constant_override("separation", 6)
+	sheet_col.add_child(_diplomacy_section)
+
+	var rule1: Control = RuleScript.new()
+	_diplomacy_section.add_child(rule1)
+
+	# 1. 好感度与条约标题行
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_diplomacy_section.add_child(head)
+
+	var kicker := Label.new()
+	kicker.text = "外交协议"
+	kicker.theme_type_variation = &"PKDossierKicker"
+	kicker.autowrap_mode = TextServer.AUTOWRAP_OFF
+	head.add_child(kicker)
+
+	_opinion_badge = Label.new()
+	_opinion_badge.theme_type_variation = &"PKPaperTag"
+	_opinion_badge.autowrap_mode = TextServer.AUTOWRAP_OFF
+	head.add_child(_opinion_badge)
+
+	_treaty_tags_label = Label.new()
+	_treaty_tags_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_treaty_tags_label.theme_type_variation = &"PKDossierCaption"
+	_treaty_tags_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(_treaty_tags_label)
+
+	# 好感度 -100..0..+100 双向刻度条
+	_opinion_bar = Control.new()
+	_opinion_bar.custom_minimum_size = Vector2(0, 6)
+	_opinion_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_opinion_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_opinion_bar.draw.connect(_draw_opinion_bar)
+	_diplomacy_section.add_child(_opinion_bar)
+
+	_opinion_factors_label = Label.new()
+	_opinion_factors_label.theme_type_variation = &"PKDossierCaption"
+	_opinion_factors_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_diplomacy_section.add_child(_opinion_factors_label)
+
+	# 2. 条约按钮组（自动换行，适配窄屏）
+	var treaty_flow := HFlowContainer.new()
+	treaty_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	treaty_flow.add_theme_constant_override("h_separation", 6)
+	treaty_flow.add_theme_constant_override("v_separation", 6)
+	_diplomacy_section.add_child(treaty_flow)
+
+	_open_borders_button = _make_diplomacy_button("开放边境", _on_open_borders_pressed)
+	_non_aggression_button = _make_diplomacy_button("互不侵犯", _on_non_aggression_pressed)
+	_alliance_button = _make_diplomacy_button("结盟", _on_alliance_pressed)
+	treaty_flow.add_child(_open_borders_button)
+	treaty_flow.add_child(_non_aggression_button)
+	treaty_flow.add_child(_alliance_button)
+
+	# 3. 双边贸易与关税
+	var rule2: Control = RuleScript.new()
+	_diplomacy_section.add_child(rule2)
+
+	var trade_head := HBoxContainer.new()
+	trade_head.add_theme_constant_override("separation", 8)
+	_diplomacy_section.add_child(trade_head)
+
+	var trade_kicker := Label.new()
+	trade_kicker.text = "双边贸易"
+	trade_kicker.theme_type_variation = &"PKDossierKicker"
+	trade_kicker.autowrap_mode = TextServer.AUTOWRAP_OFF
+	trade_head.add_child(trade_kicker)
+
+	var trade_spacer := Control.new()
+	trade_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	trade_head.add_child(trade_spacer)
+
+	_embargo_button = _make_diplomacy_button("贸易禁运", _on_embargo_pressed)
+	trade_head.add_child(_embargo_button)
+
+	# 默认关税倍率行
+	var tariff_row := HBoxContainer.new()
+	tariff_row.add_theme_constant_override("separation", 6)
+	_diplomacy_section.add_child(tariff_row)
+
+	var tariff_lbl := Label.new()
+	tariff_lbl.text = "关税倍率"
+	tariff_lbl.theme_type_variation = &"PKDossierCaption"
+	tariff_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tariff_row.add_child(tariff_lbl)
+
+	_tariff_value_label = Label.new()
+	_tariff_value_label.theme_type_variation = &"PKPaperTag"
+	_tariff_value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tariff_row.add_child(_tariff_value_label)
+
+	_their_tariff_label = Label.new()
+	_their_tariff_label.visible = false
+	_their_tariff_label.theme_type_variation = &"PKDossierCaption"
+	_their_tariff_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tariff_row.add_child(_their_tariff_label)
+
+	var tariff_spacer := Control.new()
+	tariff_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tariff_row.add_child(tariff_spacer)
+
+	_tariff_minus_button = _make_diplomacy_button("-25%", func() -> void: _step_tariff_default(-2500, _tariff_minus_button))
+	_tariff_reset_button = _make_diplomacy_button("100%", func() -> void: _set_tariff_default(10000, _tariff_reset_button))
+	_tariff_plus_button = _make_diplomacy_button("+25%", func() -> void: _step_tariff_default(2500, _tariff_plus_button))
+	tariff_row.add_child(_tariff_minus_button)
+	tariff_row.add_child(_tariff_reset_button)
+	tariff_row.add_child(_tariff_plus_button)
+
+	# 按物资细调折叠开关（平时收起保持首屏简洁，有覆盖时自动展开）
+	_good_tariff_toggle = _make_diplomacy_button("按物资细调", _on_good_tariff_toggle_pressed)
+	_good_tariff_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_diplomacy_section.add_child(_good_tariff_toggle)
+
+	_good_tariff_panel = VBoxContainer.new()
+	_good_tariff_panel.visible = false
+	_good_tariff_panel.add_theme_constant_override("separation", 6)
+	_diplomacy_section.add_child(_good_tariff_panel)
+
+	var good_row := HBoxContainer.new()
+	good_row.add_theme_constant_override("separation", 6)
+	_good_tariff_panel.add_child(good_row)
+
+	_good_select = OptionButton.new()
+	_good_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_good_select.custom_minimum_size = Vector2(96, btn_h)
+	good_row.add_child(_good_select)
+
+	_good_mult_select = OptionButton.new()
+	_good_mult_select.custom_minimum_size = Vector2(78, btn_h)
+	for bp in TARIFF_PRESETS_BP:
+		_good_mult_select.add_item("%d%%" % int(bp / 100), bp)
+	_good_mult_select.selected = 2 # 默认 100%
+	good_row.add_child(_good_mult_select)
+
+	_good_apply_button = _make_diplomacy_button("应用", _on_good_tariff_apply_pressed)
+	good_row.add_child(_good_apply_button)
+
+	_good_overrides_box = VBoxContainer.new()
+	_good_overrides_box.visible = false
+	_good_overrides_box.add_theme_constant_override("separation", 4)
+	_good_tariff_panel.add_child(_good_overrides_box)
+
+
+func _make_diplomacy_button(label_text: String, handler: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = label_text
+	btn.custom_minimum_size = Vector2(0, _diplo_button_height())
+	btn.theme_type_variation = &"PKDossierLink"
+	btn.pressed.connect(handler)
+	UIAnimation.bind_tactile_button(btn)
+	return btn
+
+
+func _configure_treaty_button(btn: Button, active: bool, active_label: String,
+		confirm_key: String, confirm_label: String, propose_label: String,
+		accept_ev: Dictionary, accept_tip: String, active_tip: String,
+		at_war: bool, handle: int) -> void:
+	if active:
+		btn.disabled = false
+		btn.text = confirm_label if (not confirm_key.is_empty() and _is_diplo_armed(confirm_key, handle)) else active_label
+		btn.tooltip_text = active_tip
+		return
+	var reason := String(accept_ev.get("reason", ""))
+	var hard_blocked := at_war or reason in ["at_war", "embargo_active", "recent_breach"]
+	var accepted := bool(accept_ev.get("accepted", false))
+	btn.disabled = hard_blocked
+	if hard_blocked:
+		btn.text = propose_label
+	else:
+		btn.text = "%s · %s" % [propose_label, "可签" if accepted else "拒"]
+	btn.tooltip_text = accept_tip
+
+
+func _apply_diplomacy_section(sheet: Dictionary) -> void:
+	if _diplomacy_section == null:
+		return
+	var dip := _as_dict(sheet.get("diplomacy", null))
+	var handle := int(sheet.get("handle", 0))
+	if not bool(dip.get("available", false)) or handle == 0:
+		_diplomacy_section.visible = false
+		return
+	_diplomacy_section.visible = true
+	var at_war := String(_as_dict(sheet.get("relation", null)).get("state", "")) == "war"
+	var op := int(dip.get("opinion", 0))
+	var tier := String(dip.get("opinion_tier", "中立"))
+	_opinion_badge.text = "%s %s" % [tier, String(dip.get("opinion_text", "0"))]
+	var op_color := UITokens.DOSSIER_VERDIGRIS if op >= 20 \
+		else (UITokens.DOSSIER_OXBLOOD if op <= -20 else UITokens.DOSSIER_INK)
+	_opinion_badge.add_theme_color_override("font_color", op_color)
+	if _opinion_bar != null and _opinion_bar_value != op:
+		_opinion_bar_value = op
+		_opinion_bar.queue_redraw()
+	var tags: Array = dip.get("tags", [])
+	_treaty_tags_label.visible = not tags.is_empty()
+	_treaty_tags_label.text = " · ".join(tags) if not tags.is_empty() else ""
+	var factors_text := String(dip.get("factors_text", ""))
+	_opinion_factors_label.visible = not factors_text.is_empty()
+	_opinion_factors_label.text = factors_text
+
+	var open_borders := bool(dip.get("open_borders", false))
+	var nap := bool(dip.get("non_aggression", false))
+	var alliance := bool(dip.get("alliance", false))
+	var embargo_us := bool(dip.get("embargo_by_us", false))
+
+	_configure_treaty_button(_open_borders_button, open_borders,
+		"取消开放边境", "", "", "开放边境",
+		_as_dict(dip.get("accept_open_borders", null)),
+		String(dip.get("accept_open_borders_text", "提议双方开放边境")),
+		"取消双方军队过境许可（境内驻军享有 90 日撤军期）", at_war, handle)
+
+	_configure_treaty_button(_non_aggression_button, nap,
+		"撕毁互不侵犯", "break_nap", "确认撕约", "互不侵犯",
+		_as_dict(dip.get("accept_non_aggression", null)),
+		String(dip.get("accept_non_aggression_text", "提议缔结 10 年互不侵犯条约")),
+		"撕毁后需冷却 1 年方可宣战并大幅降低好感", at_war, handle)
+
+	_configure_treaty_button(_alliance_button, alliance,
+		"解除同盟", "break_alliance", "确认解盟", "结盟",
+		_as_dict(dip.get("accept_alliance", null)),
+		"%s\n一方交战时另一方自动向敌方宣战（共同盟友除外）" % String(dip.get("accept_alliance_text", "提议结盟")),
+		"解除同盟关系并降低好感", at_war, handle)
+
+	if embargo_us:
+		_embargo_button.text = "解除禁运"
+		_embargo_button.tooltip_text = "恢复本国与该国的双边跨国贸易"
+	else:
+		_embargo_button.text = "确认禁运" if _is_diplo_armed("impose_embargo", handle) else "贸易禁运"
+		_embargo_button.tooltip_text = "切断本国与该国的所有跨国贸易并降低好感"
+
+	var default_bp := int(dip.get("tariff_default_bp", 10000))
+	_tariff_value_label.text = "%d%%" % int(round(float(default_bp) / 100.0))
+	var their_pct := int(dip.get("their_tariff_default_percent", 100))
+	_their_tariff_label.visible = their_pct != 100
+	if _their_tariff_label.visible:
+		_their_tariff_label.text = "对方对我 %d%%" % their_pct
+	_tariff_minus_button.disabled = default_bp <= 0
+	_tariff_plus_button.disabled = default_bp >= 50000
+	_tariff_reset_button.disabled = default_bp == 10000
+
+	var catalog: Array = _as_array(dip.get("good_catalog", []))
+	if catalog.size() != _good_catalog_cache.size():
+		_good_catalog_cache = catalog
+		_good_select.clear()
+		for item_v in catalog:
+			var item := _as_dict(item_v)
+			_good_select.add_item(String(item.get("name", "")), int(item.get("id", -1)))
+	var has_goods := _good_select.item_count > 0
+	var overrides: Array = _as_array(dip.get("tariff_good_overrides", []))
+	_good_tariff_toggle.visible = has_goods
+	if has_goods:
+		var count_suffix := " (%d)" % overrides.size() if not overrides.is_empty() else ""
+		_good_tariff_toggle.text = ("收起物资细调" if _good_tariff_expanded else "按物资细调") + count_suffix
+	var show_panel := has_goods and (_good_tariff_expanded or not overrides.is_empty())
+	_good_tariff_panel.visible = show_panel
+	_good_overrides_box.visible = not overrides.is_empty()
+	if _changed("good_overrides_%d" % handle, overrides):
+		for child in _good_overrides_box.get_children():
+			child.queue_free()
+		for ov_v in overrides:
+			var ov := _as_dict(ov_v)
+			var gid := int(ov.get("good_id", -1))
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 6)
+			var lbl := Label.new()
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.theme_type_variation = &"PKDossierCaption"
+			lbl.text = "%s · %s" % [String(ov.get("name", "")), String(ov.get("percent_text", "100%"))]
+			line.add_child(lbl)
+			var clr := _make_diplomacy_button("清除", func() -> void: _clear_good_tariff(gid))
+			line.add_child(clr)
+			_good_overrides_box.add_child(line)
+
+
+func _on_good_tariff_toggle_pressed() -> void:
+	_good_tariff_expanded = not _good_tariff_expanded
+	_refresh_countries()
+
+
+func _submit_diplomacy(command_id: StringName, args: Dictionary, ok_text: String, btn: Button) -> void:
+	if _player_controller == null or not _player_controller.has_method("request_command"):
+		_flash("外交指令暂不可用。", true)
+		return
+	var result: Dictionary = _player_controller.request_command(command_id, args)
+	if bool(result.get("ok", false)):
+		_flash(ok_text, false)
+		if btn != null:
+			UIAnimation.stamp_confirm(btn)
+			preload("res://scripts/ui/ui_audio_feedback.gd").play_for(btn, &"confirm")
+		_vm.invalidate_diplomacy_cache()
+		_refresh_countries()
+	else:
+		_flash(String(result.get("message", "外交操作未能生效。")), true)
+		if btn != null:
+			UIAnimation.reject_shake(btn)
+			preload("res://scripts/ui/ui_audio_feedback.gd").play_for(btn, &"close")
+
+
+## 后台执行后的结果。受理成功只表示次日会执行，被拒必须明确告诉玩家。
+func apply_command_settled(id: StringName, result: Dictionary) -> void:
+	if not bool(result.get("ok", false)):
+		var action: String = {&"diplomacy.open_borders": "开放边境", &"diplomacy.non_aggression": "互不侵犯",
+			&"diplomacy.alliance": "结盟", &"diplomacy.embargo": "禁运"}.get(id, "关税")
+		_flash("%s未成：%s" % [action, String(result.get("message", "对方没有接受。"))], true)
+	_vm.invalidate_diplomacy_cache()
+	if is_node_ready() and _vm.available() and _chapter == "countries":
+		_refresh_countries()
+
+
+func _current_sheet_handle() -> int:
+	return int(_as_dict(_countries.get("sheet", null)).get("handle", 0))
+
+
+func _current_sheet_diplomacy() -> Dictionary:
+	return _as_dict(_as_dict(_countries.get("sheet", null)).get("diplomacy", null))
+
+
+func _on_open_borders_pressed() -> void:
+	var handle := _current_sheet_handle()
+	if handle == 0:
+		return
+	var active := bool(_current_sheet_diplomacy().get("open_borders", false))
+	_submit_diplomacy(
+		PlayerCommandValidationScript.COMMAND_DIPLOMACY_OPEN_BORDERS,
+		{"target": handle, "enabled": not active},
+		"已提交取消开放边境（次日生效）" if active else "已提议开放边境（次日生效）",
+		_open_borders_button)
+
+
+func _on_non_aggression_pressed() -> void:
+	var handle := _current_sheet_handle()
+	if handle == 0:
+		return
+	var active := bool(_current_sheet_diplomacy().get("non_aggression", false))
+	if active and not _arm_or_confirm_diplo("break_nap", handle,
+			"再次点击「确认撕约」以撕毁互不侵犯条约（1 年内不可宣战并降低好感）。"):
+		return
+	_submit_diplomacy(
+		PlayerCommandValidationScript.COMMAND_DIPLOMACY_NON_AGGRESSION,
+		{"target": handle, "enabled": not active},
+		"已提交撕毁互不侵犯条约（次日生效）" if active else "已提议互不侵犯条约（次日生效）",
+		_non_aggression_button)
+
+
+func _on_alliance_pressed() -> void:
+	var handle := _current_sheet_handle()
+	if handle == 0:
+		return
+	var active := bool(_current_sheet_diplomacy().get("alliance", false))
+	if active and not _arm_or_confirm_diplo("break_alliance", handle,
+			"再次点击「确认解盟」以解除同盟关系（将降低双方好感）。"):
+		return
+	_submit_diplomacy(
+		PlayerCommandValidationScript.COMMAND_DIPLOMACY_ALLIANCE,
+		{"target": handle, "enabled": not active},
+		"已提交解除同盟（次日生效）" if active else "已提议结盟（次日生效）",
+		_alliance_button)
+
+
+func _on_embargo_pressed() -> void:
+	var handle := _current_sheet_handle()
+	if handle == 0:
+		return
+	var active := bool(_current_sheet_diplomacy().get("embargo_by_us", false))
+	if not active and not _arm_or_confirm_diplo("impose_embargo", handle,
+			"再次点击「确认禁运」以切断与该国的跨国贸易（将降低好感）。"):
+		return
+	_submit_diplomacy(
+		PlayerCommandValidationScript.COMMAND_DIPLOMACY_EMBARGO,
+		{"target": handle, "enabled": not active},
+		"已提交解除贸易禁运（次日生效）" if active else "已提交实施贸易禁运（次日生效）",
+		_embargo_button)
+
+
+func _step_tariff_default(delta_bp: int, btn: Button = null) -> void:
+	var cur := int(_current_sheet_diplomacy().get("tariff_default_bp", 10000))
+	_set_tariff_default(clampi(cur + delta_bp, 0, 50000), btn)
+
+
+func _set_tariff_default(mult_bp: int, btn: Button = null) -> void:
+	var handle := _current_sheet_handle()
+	if handle == 0:
+		return
+	_submit_diplomacy(
+		PlayerCommandValidationScript.COMMAND_DIPLOMACY_TARIFF_DEFAULT,
+		{"target": handle, "mult_bp": clampi(mult_bp, 0, 50000)},
+		"双边关税倍率已设为 %d%%（次日生效）" % int(round(float(mult_bp) / 100.0)),
+		btn if btn != null else _tariff_reset_button)
+
+
+func _on_good_tariff_apply_pressed() -> void:
+	var handle := _current_sheet_handle()
+	if handle == 0 or _good_select.item_count <= 0:
+		return
+	var good_id := _good_select.get_selected_id()
+	var mult_bp := _good_mult_select.get_selected_id()
+	if good_id < 0:
+		return
+	_submit_diplomacy(
+		PlayerCommandValidationScript.COMMAND_DIPLOMACY_TARIFF_GOOD,
+		{"target": handle, "good": good_id, "mult_bp": mult_bp},
+		"已设定单物资关税倍率 %d%%（次日生效）" % int(round(float(mult_bp) / 100.0)),
+		_good_apply_button)
+
+
+func _clear_good_tariff(good_id: int) -> void:
+	var handle := _current_sheet_handle()
+	if handle == 0 or good_id < 0:
+		return
+	_submit_diplomacy(
+		PlayerCommandValidationScript.COMMAND_DIPLOMACY_TARIFF_GOOD,
+		{"target": handle, "good": good_id, "mult_bp": -1},
+		"已清除该物资的专属关税倍率（次日生效）",
+		null)
 
 static func _as_dict(value) -> Dictionary: return value if value is Dictionary else {}
 static func _as_array(value) -> Array: return value if value is Array else []

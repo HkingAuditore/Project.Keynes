@@ -42,7 +42,8 @@ const MilitaryWar *attacker_contact(const MilitaryCore &core, const MilitaryWorl
     if (b < 0) return nullptr;
     const int32_t left = owner(int32_t(key / 6));
     const auto *war = wars(left, owner(b));
-    return war && left == war->attacker_slot ? war : nullptr;
+    if (war && left == war->attacker_slot) return war;
+    return core.engagement_contact_war(key, false);
 }
 
 // Two hex sides that share a vertex also share one of its three cells. Group
@@ -157,8 +158,11 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         const auto *war = find_war_const(f.war);
         if (!war || !war->active || digest.day - f.last_contact > 1) { stable = false; break; }
         for (auto key : f.edges) {
-            if (!_front_edge_set[key] || controller(int32_t(key / 6)) != war->attacker_slot ||
-                controller(_terrain.neighbors[key]) != war->defender_slot) { stable = false; break; }
+            const bool border_ok = controller(int32_t(key / 6)) == war->attacker_slot &&
+                controller(_terrain.neighbors[key]) == war->defender_slot;
+            if (!_front_edge_set[key] || (!border_ok && engagement_contact_war(key, false) != war)) {
+                stable = false; break;
+            }
             covered += 2;
         }
         if (!stable) break;
@@ -181,6 +185,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         }
         if (complete) {
             for (auto &f : _fronts) f.last_contact = digest.day;
+            attach_engaging_corps_to_fronts({});
             return;
         }
     }
@@ -238,7 +243,14 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         front.journal = std::move(_fronts[i].journal);
         claimed[i] = true;
     }
-    for (auto &f : next) if (!f.id) f.id = _next_front_id++;
+    std::vector<uint64_t> newly_opened;
+    for (size_t j = 0; j < next.size(); ++j) {
+        auto &f = next[j];
+        if (!f.id) {
+            f.id = _next_front_id++;
+            if (!inherited[j]) newly_opened.push_back(f.id);
+        }
+    }
     // Preserve an unacknowledged notice only on the surviving identity. In a
     // simultaneous split and merge, compare against the actual ID donor, not
     // the first candidate (its ID may have been claimed by another child).
@@ -330,5 +342,74 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
     }
     std::sort(next.begin(), next.end(), [](const auto &a, const auto &b) { return a.id < b.id; });
     _fronts = std::move(next);
+    attach_engaging_corps_to_fronts(newly_opened);
+}
+
+void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &newly_opened) {
+    if (_fronts.empty()) return;
+    auto is_new = [&](uint64_t fid) {
+        return std::find(newly_opened.begin(), newly_opened.end(), fid) != newly_opened.end();
+    };
+    std::map<uint64_t, int32_t> coverage;
+    for (const auto &row : _corps) {
+        if (!row.is_template && !row.closing && row.front) ++coverage[row.front];
+    }
+    for (auto &row : _corps) {
+        if (row.is_template || row.closing || row.recalling || row.front) continue;
+        const int32_t owner = country_slot_for_handle(row.country);
+        if (owner < 0) continue;
+        MilitaryFront *matched = nullptr;
+        int matched_side = 0;
+        for (auto handle : row.armies) {
+            int32_t s = -1;
+            if (!resolve_army(handle, s)) continue;
+            const int32_t eng_idx = _armies.engagement[s];
+            if (eng_idx >= 0 && size_t(eng_idx) < _engagements.size() && _engagements[eng_idx].active) {
+                const auto &e = _engagements[eng_idx];
+                const auto *war = find_war_const(e.war_id);
+                if (!war || !war->active) continue;
+                if (war->attacker_slot != owner && war->defender_slot != owner) continue;
+                for (auto &f : _fronts) {
+                    if (f.war != e.war_id) continue;
+                    for (uint32_t key : f.edges) {
+                        const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
+                        if ((x == e.cell_a && y == e.cell_b) || (x == e.cell_b && y == e.cell_a)) {
+                            matched = &f;
+                            matched_side = (war->attacker_slot == owner) ? 0 : 1;
+                            break;
+                        }
+                    }
+                    if (matched) break;
+                }
+                if (matched) break;
+            }
+            if (std::find(_corps_contact_armies_today.begin(), _corps_contact_armies_today.end(), handle) !=
+                _corps_contact_armies_today.end()) {
+                const int32_t cell = _armies.cell[s];
+                for (auto &f : _fronts) {
+                    const auto *war = find_war_const(f.war);
+                    if (!war || !war->active) continue;
+                    if (war->attacker_slot != owner && war->defender_slot != owner) continue;
+                    const bool left = (war->attacker_slot == owner);
+                    for (uint32_t key : f.edges) {
+                        const int32_t ours = left ? int32_t(key / 6) : _terrain.neighbors[key];
+                        if (ours == cell) {
+                            matched = &f;
+                            matched_side = left ? 0 : 1;
+                            break;
+                        }
+                    }
+                    if (matched) break;
+                }
+                if (matched) break;
+            }
+        }
+        if (!matched) continue;
+        row.front = matched->id;
+        if ((is_new(matched->id) || coverage[matched->id] == 0) && matched->orders[matched_side] == 0) {
+            matched->orders[matched_side] = 1;
+        }
+        ++coverage[matched->id];
+    }
 }
 } // namespace pk

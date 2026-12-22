@@ -147,7 +147,7 @@ func refresh(panel, payload: Dictionary) -> void:
 	panel._area_button.toggle_mode = not field
 	panel._area_button.text = "驻防" if field else "控区"
 	panel._area_button.tooltip_text = "原地固守" if field else "点选控制中心"
-	panel._move_button.tooltip_text = "点选目的地"
+	panel._move_button.tooltip_text = "点选目的地；战时点选不连续的敌方地块可开辟新战线"
 	panel.get_node("%SameCellTag").text = "同格军团" if field else "同格部队"
 	if not field:
 		_links.visible = false
@@ -178,7 +178,7 @@ func refresh(panel, payload: Dictionary) -> void:
 			_targets.add_item(_merge_choices[id])
 			_targets.set_item_metadata(_targets.item_count - 1, id)
 	_targets.get_parent().visible = not _merge_choices.is_empty()
-	_merge.disabled = panel._move_button.disabled
+	_merge.disabled = bool(payload.get("merge_disabled", panel._move_button.disabled))
 
 
 func reset() -> void:

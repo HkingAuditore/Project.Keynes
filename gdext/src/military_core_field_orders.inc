@@ -21,7 +21,8 @@ const char *MilitaryCore::field_order_error(const MilitaryCommand &cmd) const {
     if (!cmd.other || cmd.army || !cmd.ints.empty() || !cmd.longs.empty() || !cmd.cells.empty()) return "corps_bad_order";
     const auto owner = country_slot_for_handle(cmd.country);
     if (owner < 0) return "command_unknown_country";
-    if (country_at_war(owner)) return "front_command_required";
+    const bool maneuver = cmd.op >= MCMD_CORPS_MOVE && cmd.op <= MCMD_CORPS_STOP;
+    if (country_at_war(owner) && !maneuver) return "front_command_required";
     const bool explore = cmd.op == MCMD_CORPS_EXPLORE;
     const bool split = cmd.op == MCMD_CORPS_SPLIT;
     if (explore && cmd.count != 0) return "corps_bad_order";
@@ -40,7 +41,7 @@ const char *MilitaryCore::field_order_error(const MilitaryCommand &cmd) const {
         auto group = field_group(_corps, id);
         if (group == _corps.end() || group->id != id || group->country != cmd.country || group->is_template)
             return "corps_unknown";
-        if (group->closing || group->recalling || group->front || group->armies.empty() || !group->returns.empty() ||
+        if (group->closing || group->recalling || (group->front && !maneuver) || group->armies.empty() || !group->returns.empty() ||
             ((merge || split) && (!group->incoming.empty() || !group->transfers.empty()))) return "corps_busy";
         if (group->armies.size() != 1) return "corps_scattered";
         if (merge || split) {
@@ -107,17 +108,29 @@ void MilitaryCore::apply_field_order(const MilitaryCommand &cmd, int64_t day) {
     }
     if (cmd.op <= MCMD_CORPS_STOP) {
         std::vector<int32_t> path;
-        if (cmd.op == MCMD_CORPS_MOVE && _armies.cell[body] != cmd.cell &&
-            !find_path(body, cmd.cell, _last_digest, path, true)) return reject("military_path_unreachable");
+        bool hostile_target = false;
+        if (cmd.op == MCMD_CORPS_MOVE && _armies.cell[body] != cmd.cell) {
+            const int32_t ctrl = controller_of(cmd.cell);
+            const int32_t target_ctrl = ctrl >= 0 ? ctrl :
+                (size_t(cmd.cell) < _last_digest.cell_owner_slot.size() ? _last_digest.cell_owner_slot[cmd.cell] : -1);
+            hostile_target = target_ctrl >= 0 && target_ctrl != owner && at_war(owner, target_ctrl);
+            if (!find_path(body, cmd.cell, _last_digest, path, true, nullptr, nullptr, hostile_target))
+                return reject("military_path_unreachable");
+        }
+        group->front = 0;
+        group->recalling = false;
         cancel_exploration_task(body, MILITARY_EXPLORATION_RESULT_CANCELLED);
         _armies.area_id[body] = -1;
         _armies.path_len[body] = _armies.path_cursor[body] = 0;
         _armies.mission[body] = MILITARY_MISSION_NONE;
         _armies.target_cell[body] = -1;
-        if (cmd.op == MCMD_CORPS_HOLD) _armies.stance[body] = MILITARY_STANCE_HOLD;
+        if (cmd.op == MCMD_CORPS_HOLD && _armies.stance[body] != MILITARY_STANCE_EMBARKED)
+            _armies.stance[body] = MILITARY_STANCE_HOLD;
         if (!path.empty()) {
             assign_path(body, path);
             _armies.target_cell[body] = cmd.cell;
+            if (hostile_target && _armies.stance[body] != MILITARY_STANCE_EMBARKED)
+                _armies.stance[body] = MILITARY_STANCE_ADVANCE;
         }
         return;
     }

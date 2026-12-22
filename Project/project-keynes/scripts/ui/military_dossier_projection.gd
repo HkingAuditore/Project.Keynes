@@ -51,11 +51,16 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 		neighbors.append({"id": other.id, "cells": {"name": {"text": name, "icon": "military.banner"},
 			"heads": {"text": str(other.actual_heads)}, "owner": {"text": "本国"}}})
 	var enabled: bool = row.field_error == ""
-	var reason := String(FIELD_REASONS.get(row.explore_error, ""))
+	var at_war_field: bool = row.explore_error == "front_command_required"
+	var reason := "战时无法独立侦查。" if at_war_field else String(FIELD_REASONS.get(row.explore_error, ""))
 	if scouts > 0:
 		reason = "军团完成侦查后返回出发点。下达整团行军或驻防指令会中止侦查。"
 	var notes := PackedStringArray()
-	if not reason.is_empty():
+	if not enabled and not String(FIELD_REASONS.get(row.field_error, "")).is_empty():
+		notes.append(String(FIELD_REASONS.get(row.field_error, "")))
+	elif enabled and at_war_field:
+		notes.append("战时点击「行军」选择不连续的敌方地块可开辟新战线；两线相接时将自动合并。")
+	elif not reason.is_empty():
 		notes.append(reason)
 	if row.get("incoming_heads", 0) > 0 or row.get("unassigned_heads", 0) > 0:
 		notes.append("补员在途 %d 人　·　待补 %d 人" % [row.incoming_heads, row.unassigned_heads])
@@ -66,7 +71,9 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 		"selected": id, "focus_cell": focus, "kicker": "军团指挥", "icon": &"military.banner",
 		"title": row.name if row.name else "军团 #%d" % id,
 		"subtitle": "%s · 实到 %d / %d 人" % [vm.cell_name(focus), heads, row.target_heads],
-		"heads": heads, "targets": targets, "has_fronts": not vm.snapshot().get("fronts", []).is_empty(), "split_error": String(FIELD_REASONS.get(row.split_error, row.split_error)),
+		"heads": heads, "targets": targets, "has_fronts": not vm.snapshot().get("fronts", []).is_empty(),
+		"merge_disabled": not enabled or at_war_field,
+		"split_error": String(FIELD_REASONS.get(row.split_error, row.split_error)),
 		"kpis": [
 			{"title": "组织度", "kind": "percent", "value": vm._ratio(row.organization_q16), "icon": &"military.unit.line"},
 			{"title": "士气", "kind": "percent", "value": vm._ratio(row.morale_q16), "icon": &"military.army.morale"},

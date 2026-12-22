@@ -757,6 +757,14 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             }
             return;
         }
+        case MCMD_DIPLOMACY_OPEN_BORDERS:
+        case MCMD_DIPLOMACY_NON_AGGRESSION:
+        case MCMD_DIPLOMACY_ALLIANCE:
+        case MCMD_DIPLOMACY_EMBARGO:
+        case MCMD_DIPLOMACY_TARIFF_DEFAULT:
+        case MCMD_DIPLOMACY_TARIFF_GOOD:
+            apply_diplomacy_command(cmd, day);
+            return;
         default:
             apply_war_command(cmd, day);
             return;

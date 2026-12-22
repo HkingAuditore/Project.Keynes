@@ -97,6 +97,12 @@ const SUPPORTED_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_WAR_OBJECTIVE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_PEACE_PROPOSE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_PEACE_RESPOND: true,
+	PlayerCommandValidation.COMMAND_DIPLOMACY_OPEN_BORDERS: true,
+	PlayerCommandValidation.COMMAND_DIPLOMACY_NON_AGGRESSION: true,
+	PlayerCommandValidation.COMMAND_DIPLOMACY_ALLIANCE: true,
+	PlayerCommandValidation.COMMAND_DIPLOMACY_EMBARGO: true,
+	PlayerCommandValidation.COMMAND_DIPLOMACY_TARIFF_DEFAULT: true,
+	PlayerCommandValidation.COMMAND_DIPLOMACY_TARIFF_GOOD: true,
 }
 
 const MILITARY_COMMANDS := {
@@ -140,4 +146,10 @@ const MILITARY_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_WAR_OBJECTIVE: "war.set_objective",
 	PlayerCommandValidation.COMMAND_MILITARY_PEACE_PROPOSE: "peace.propose",
 	PlayerCommandValidation.COMMAND_MILITARY_PEACE_RESPOND: "peace.respond",
+	PlayerCommandValidation.COMMAND_DIPLOMACY_OPEN_BORDERS: "diplomacy.open_borders",
+	PlayerCommandValidation.COMMAND_DIPLOMACY_NON_AGGRESSION: "diplomacy.non_aggression",
+	PlayerCommandValidation.COMMAND_DIPLOMACY_ALLIANCE: "diplomacy.alliance",
+	PlayerCommandValidation.COMMAND_DIPLOMACY_EMBARGO: "diplomacy.embargo",
+	PlayerCommandValidation.COMMAND_DIPLOMACY_TARIFF_DEFAULT: "diplomacy.tariff_default",
+	PlayerCommandValidation.COMMAND_DIPLOMACY_TARIFF_GOOD: "diplomacy.tariff_good",
 }

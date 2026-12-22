@@ -406,6 +406,10 @@ struct MilitaryWar {
     int64_t fully_occupied_since_a = -1;
     int64_t fully_occupied_since_b = -1;
     uint8_t active = 0;
+    // Route-B forward-compatible coalition metadata (saved in kSection_Diplomacy).
+    uint64_t coalition_id = 0;
+    int32_t lead_war_id = -1;
+    uint8_t join_reason = 0;           // pk::WarJoinReason
 };
 
 struct MilitaryTruce {

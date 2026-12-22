@@ -167,6 +167,11 @@ static func command_rejection_message(code: String) -> String:
 		"military_state_building_unmapped": "该建筑暂未接入建造系统。",
 		"military_executor_unavailable": "军事机构尚未接通。",
 		"command_shares_exceed_10000": "兵种份额合计不能超过 100%。",
+		"opinion_too_low": "对方不愿签约，好感不足。",
+		"embargo_active": "双方仍有贸易禁运，对方拒绝签约。",
+		"recent_breach": "撕约冷却期未过，对方拒绝重新立约。",
+		"at_war": "双方正在交战，无法签约。",
+		"command_country_unknown": "该国已不存在。",
 	}.get(code, "无法执行该军事指令。")
 
 
@@ -567,4 +572,14 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 			entry["terms"] = args.get("terms", [])
 			if String(id) == "military.peace.respond":
 				entry["count"] = 1 if bool(args.get("accept", false)) else 0
+		"diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance", "diplomacy.embargo":
+			entry["other"] = int(args.get("target", 0))
+			entry["enabled"] = bool(args.get("enabled", true))
+		"diplomacy.tariff_default":
+			entry["other"] = int(args.get("target", 0))
+			entry["mult_bp"] = int(args.get("mult_bp", 10000))
+		"diplomacy.tariff_good":
+			entry["other"] = int(args.get("target", 0))
+			entry["good"] = int(args.get("good", -1))
+			entry["mult_bp"] = int(args.get("mult_bp", -1))
 	return entry

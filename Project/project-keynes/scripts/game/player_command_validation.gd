@@ -167,6 +167,12 @@ const COMMAND_MILITARY_WAR_OBJECTIVE := &"military.war.set_objective"
 const COMMAND_MILITARY_PEACE_PROPOSE := &"military.peace.propose"
 
 const COMMAND_MILITARY_PEACE_RESPOND := &"military.peace.respond"
+const COMMAND_DIPLOMACY_OPEN_BORDERS := &"diplomacy.open_borders"
+const COMMAND_DIPLOMACY_NON_AGGRESSION := &"diplomacy.non_aggression"
+const COMMAND_DIPLOMACY_ALLIANCE := &"diplomacy.alliance"
+const COMMAND_DIPLOMACY_EMBARGO := &"diplomacy.embargo"
+const COMMAND_DIPLOMACY_TARIFF_DEFAULT := &"diplomacy.tariff_default"
+const COMMAND_DIPLOMACY_TARIFF_GOOD := &"diplomacy.tariff_good"
 
 const EraAdvancementServiceScript = preload("res://scripts/era/era_advancement_service.gd")
 
@@ -592,6 +598,23 @@ static func _validate_command_args(
 		COMMAND_MILITARY_PEACE_RESPOND:
 			if int(args.get("war_id", 0)) <= 0 or not args.has("accept"):
 				return _result(false, "invalid_args", "和议答复缺少战争标识或结果。")
+		COMMAND_DIPLOMACY_OPEN_BORDERS, COMMAND_DIPLOMACY_NON_AGGRESSION, COMMAND_DIPLOMACY_ALLIANCE, COMMAND_DIPLOMACY_EMBARGO:
+			var dip_target = args.get("target", 0)
+			if not dip_target is int or dip_target == 0:
+				return _result(false, "invalid_args", "缺少目标国家。")
+		COMMAND_DIPLOMACY_TARIFF_DEFAULT:
+			var td_target = args.get("target", 0)
+			var mult_bp = args.get("mult_bp", 10000)
+			if not td_target is int or td_target == 0 or not mult_bp is int or mult_bp < 0 or mult_bp > 50000:
+				return _result(false, "invalid_args", "双边关税倍率超出有效范围（0% 至 500%）。")
+		COMMAND_DIPLOMACY_TARIFF_GOOD:
+			var tg_target = args.get("target", 0)
+			var good_id = args.get("good", -1)
+			var good_mult = args.get("mult_bp", -1)
+			if not tg_target is int or tg_target == 0 or not good_id is int or good_id < 0:
+				return _result(false, "invalid_args", "缺少目标国家或物资编号。")
+			if not good_mult is int or good_mult > 50000:
+				return _result(false, "invalid_args", "单物资关税倍率超出有效范围。")
 	return _result(true, "ok", "")
 
 

@@ -437,6 +437,8 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             if (attacker < 0 || defender < 0 || attacker == defender) return;
             if (at_war(attacker, defender)) return;
             if (truce_active(attacker, defender, day)) return;
+            if (cmd.op == MCMD_WAR_DECLARE && non_aggression_active(attacker, defender, day)) return;
+            if (cmd.op == MCMD_WAR_DECLARE && are_allies(attacker, defender)) return;
             if (cmd.op == MCMD_WAR_DECLARE && country_soldiers(attacker) <= 0)
                 return;
             MilitaryWar war;
@@ -449,6 +451,13 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             war.defender_handle = cmd.other;
             war.start_day = day;
             war.active = 1;
+            war.coalition_id = next_coalition_id();
+            war.lead_war_id = war.id;
+            war.join_reason = (cmd.op == MCMD_WAR_DECLARE_FORCED)
+                                  ? WAR_JOIN_FORCED_REBELLION
+                                  : WAR_JOIN_DIRECT;
+            const int32_t lead_id = war.id;
+            const uint64_t coalition_id = war.coalition_id;
             _wars.push_back(war);
             // Populate all border front edges between the new belligerents immediately
             // so front lines appear on the map and in the UI as soon as war begins.
@@ -465,13 +474,15 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             MilitaryEvent event;
             event.day = day;
             event.type = MILITARY_EVENT_WAR_DECLARED;
-            event.war_id = war.id;
+            event.war_id = lead_id;
             event.payload_schema = 20;
             event.cell = -1;
             event.i0 = (uint64_t)(uint32_t)attacker;
             event.i1 = (uint64_t)(uint32_t)defender;
-            event.i2 = (uint64_t)(uint32_t)war.id;
+            event.i2 = (uint64_t)(uint32_t)lead_id;
             push_event(event);
+            // Route-A alliance call-to-arms (skips mutual allies; writes shared coalition_id for Route B).
+            on_war_declared_diplomacy(attacker, defender, lead_id, coalition_id, day);
             return;
         }
         case MCMD_PEACE_PROPOSE:

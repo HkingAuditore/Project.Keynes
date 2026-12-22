@@ -155,7 +155,7 @@ Dictionary NativeCountryRuntime::tax_policy_snapshot(int64_t handle) const {
     out["export"] = make_rates(TAX_EXPORT, "export", _good_ids,
                                _country_export_tax_overrides,
                                _country_export_tax_mode_overrides);
-    out["tariffs_active"] = false;
+    out["tariffs_active"] = true;
     return out;
 }
 
@@ -384,7 +384,7 @@ Dictionary NativeCountryRuntime::cell_tax_policy_snapshot(int32_t cell) const {
     out["business"] = make_kind(TAX_BUSINESS, "business");
     out["import"] = make_kind(TAX_IMPORT, "import");
     out["export"] = make_kind(TAX_EXPORT, "export");
-    out["tariffs_active"] = false;
+    out["tariffs_active"] = true;
     return out;
 }
 

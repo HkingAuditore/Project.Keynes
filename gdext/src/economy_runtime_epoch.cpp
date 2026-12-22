@@ -148,6 +148,10 @@ bool NativeEconomyRuntime::start_epoch(int64_t day_index, std::string &error) {
     // recognises as "park, do not fail".
     bool city_factors_pending = false;
     if (!capture_country_epoch(error, &city_factors_pending)) return false;
+    {
+        std::lock_guard<std::mutex> lock(_diplomacy_policy_mutex);
+        _epoch_diplomacy_trade_policy = _pending_diplomacy_trade_policy;
+    }
     if (city_factors_pending) {
         error = "city_factor_shard_pending";
         return false;

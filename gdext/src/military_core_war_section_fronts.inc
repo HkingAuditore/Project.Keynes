@@ -83,6 +83,50 @@ void remove_front_edge(MilitaryCore &core, int32_t key) {
 }
 } // namespace
 
+const MilitaryWar *MilitaryCore::engagement_contact_war(uint32_t key, bool undirected) const {
+    if (_engagements.empty() || key >= _terrain.neighbors.size()) return nullptr;
+    const int32_t from = int32_t(key / 6);
+    const int32_t to = _terrain.neighbors[key];
+    if (to < 0 || size_t(from) >= _cell_head.size() || size_t(to) >= _cell_head.size()) return nullptr;
+    const int32_t a = std::min(from, to), b = std::max(from, to);
+    auto probe_cell = [&](int32_t cell) -> const MilitaryWar * {
+        for (int32_t slot = _cell_head[(size_t)cell]; slot >= 0; slot = _armies.next_in_cell[(size_t)slot]) {
+            const int32_t idx = _armies.engagement[(size_t)slot];
+            if (idx < 0 || (size_t)idx >= _engagements.size()) continue;
+            const auto &e = _engagements[(size_t)idx];
+            if (!e.active || e.war_id < 0 || e.cell_a != a || e.cell_b != b) continue;
+            const auto *war = find_war_const(e.war_id);
+            if (!war || !war->active || !army_live(_armies, e.attacker_slot)) continue;
+            if (undirected) return war;
+            const int32_t eng_att = _armies.owner_slot[(size_t)e.attacker_slot];
+            if (eng_att != war->attacker_slot && eng_att != war->defender_slot) continue;
+            const int32_t att_cell = eng_att == war->attacker_slot
+                ? e.attacker_side_cell
+                : (e.attacker_side_cell == e.cell_a ? e.cell_b : e.cell_a);
+            const int32_t def_cell = att_cell == e.cell_a ? e.cell_b : e.cell_a;
+            if (from == att_cell && to == def_cell) return war;
+        }
+        return nullptr;
+    };
+    if (const auto *w = probe_cell(from)) return w;
+    return probe_cell(to);
+}
+
+bool MilitaryCore::has_active_engagement_by(int32_t from_cell, int32_t to_cell, int32_t attacker_country) const {
+    if (_engagements.empty() || from_cell < 0 || to_cell < 0 || attacker_country < 0 ||
+        size_t(from_cell) >= _cell_head.size()) return false;
+    const int32_t a = std::min(from_cell, to_cell), b = std::max(from_cell, to_cell);
+    for (int32_t slot = _cell_head[(size_t)from_cell]; slot >= 0; slot = _armies.next_in_cell[(size_t)slot]) {
+        if (!_armies.active[(size_t)slot] || _armies.owner_slot[(size_t)slot] != attacker_country) continue;
+        const int32_t idx = _armies.engagement[(size_t)slot];
+        if (idx < 0 || (size_t)idx >= _engagements.size()) continue;
+        const auto &e = _engagements[(size_t)idx];
+        if (e.active && e.cell_a == a && e.cell_b == b && e.attacker_side_cell == from_cell)
+            return true;
+    }
+    return false;
+}
+
 void MilitaryCore::update_front_cells(const std::vector<int32_t> &touched_cells) {
     if (touched_cells.empty()) return;
     const int32_t cells = _terrain.cell_count;
@@ -107,6 +151,9 @@ void MilitaryCore::update_front_cells(const std::vector<int32_t> &touched_cells)
                 const int32_t other = effective_controller(*this, _last_digest, next);
                 if (controller >= 0 && other >= 0 && controller != other) {
                     front = at_war(controller, other);
+                }
+                if (!front && engagement_contact_war((uint32_t)key, true) != nullptr) {
+                    front = true;
                 }
             }
             const uint8_t current = _front_edge_set[(size_t)key];

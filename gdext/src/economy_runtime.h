@@ -38,6 +38,7 @@
 #include "runtime_economy_population_store.h"
 // BEGIN army personnel lane (contract §1) — Economy side of the army personnel lane.
 #include "runtime_economy_army_personnel.h"
+#include "diplomacy_types.h"
 // END army personnel lane
 #include "runtime_pod_protocol.h"
 #include "country_api.h"
@@ -608,6 +609,10 @@ public:
     // one. A no-op when no managed card reads economy input.
     void refresh_effect_input_digest();
     void refresh_neighbor_distinct_goods_metrics();
+    void set_diplomacy_trade_policy(const DiplomacyTradePolicySnapshot &snapshot) {
+        std::lock_guard<std::mutex> lock(_diplomacy_policy_mutex);
+        _pending_diplomacy_trade_policy = snapshot;
+    }
 
 #include "economy_runtime_internal_military_api.h"
 private:

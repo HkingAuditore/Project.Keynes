@@ -129,14 +129,18 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     {
         auto test = sim.core;
         auto &first_war = test._wars[0];
+        const int64_t base_paid = first_war.account[0].paid;
+        const int64_t base_consumed = first_war.account[0].consumed;
         MilitaryWar parallel = first_war; parallel.id += 1;
         parallel.defender_slot = 1; parallel.defender_handle = handle_for(1);
         test._wars.push_back(parallel);
         auto &policy = test._policies[0];
         policy.paid.front() = {3, 6, 4}; policy.consumed_today = 11;
         test.allocate_campaign_expenses(true); test.allocate_campaign_expenses(false);
-        ST_CHECK(test._wars[0].account[0].paid == 7 && test._wars[1].account[0].paid == 6 &&
-            test._wars[0].account[0].consumed == 6 && test._wars[1].account[0].consumed == 5,
+        ST_CHECK(test._wars[0].account[0].paid == base_paid + 7 &&
+            test._wars[1].account[0].paid == base_paid + 6 &&
+            test._wars[0].account[0].consumed == base_consumed + 6 &&
+            test._wars[1].account[0].consumed == base_consumed + 5,
             "concurrent wars split actual expenses once, including the integer remainder");
         std::vector<MilitaryIntent> terms;
         auto &war = test._wars.front();

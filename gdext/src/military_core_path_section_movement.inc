@@ -131,7 +131,9 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 if (!repathed_today && a.target_cell[s] >= 0 && a.target_cell[s] != cur) {
                     repathed_today = true;
                     std::vector<int32_t> replanned;
-                    if (find_path(slot, a.target_cell[s], digest, replanned, exit >= 0) && !replanned.empty()) {
+                    const bool corps_opening = corps_member(army_handle(slot)) && a.mission[s] == MILITARY_MISSION_MOVE;
+                    if (find_path(slot, a.target_cell[s], digest, replanned, exit >= 0 || corps_opening,
+                                  nullptr, nullptr, corps_opening) && !replanned.empty()) {
                         const int32_t off = (int32_t)_path_cells.size();
                         _path_cells.insert(_path_cells.end(), replanned.begin(), replanned.end());
                         a.path_offset[s] = off;
@@ -163,8 +165,11 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 const int32_t ctrl_next = controller_of(next);
                 const int32_t effective = ctrl_next >= 0 ? ctrl_next : owner_next;
                 if (effective >= 0 && effective != owner) {
+                    const bool amphibious_assault = a.stance[s] == MILITARY_STANCE_EMBARKED &&
+                        a.mission[s] == MILITARY_MISSION_MOVE;
                     if (corps_member(army_handle(slot)) && (a.target_cell[s] != next ||
-                        (a.stance[s] != MILITARY_STANCE_ADVANCE && a.stance[s] != MILITARY_STANCE_ASSAULT))) {
+                        (a.stance[s] != MILITARY_STANCE_ADVANCE && a.stance[s] != MILITARY_STANCE_ASSAULT &&
+                         !amphibious_assault))) {
                         a.path_cursor[s] = a.path_len[s];
                         a.target_cell[s] = -1;
                         break;
@@ -201,7 +206,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
             ++a.path_cursor[s];
         }
         if (a.mission[s] == MILITARY_MISSION_MOVE && a.path_cursor[s] == a.path_len[s] &&
-            a.cell[s] == a.target_cell[s] && corps_member(army_handle(slot)) && !country_at_war(owner)) {
+            a.cell[s] == a.target_cell[s] && corps_member(army_handle(slot))) {
             a.target_cell[s] = -1;
             a.mission[s] = MILITARY_MISSION_NONE;
         }

@@ -92,6 +92,7 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         _armies.mission[best] = _armies.area_id[best] >= 0 ? MILITARY_MISSION_AREA_CONTROL : MILITARY_MISSION_NONE;
     }
     index_insert(best, target);
+    _corps_contact_armies_today.push_back(army_handle(best));
     // Garrison soldiers of the previous owner fall back with the retreating
     // armies (sec 11.6.4); their cohorts stay Economy-owned at the home cell.
     if (previous >= 0 && previous != attacker) {

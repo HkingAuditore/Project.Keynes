@@ -472,5 +472,37 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint8_t>(h, _ai_country[i]);
         if (i < _ai_next_decision_day.size()) h = mix_scalar<int64_t>(h, _ai_next_decision_day[i]);
     }
+    h = mix_scalar<uint64_t>(h, _next_coalition_id);
+    for (const auto &w : _wars) {
+        h = mix_scalar<uint64_t>(h, w.coalition_id);
+        h = mix_scalar<int32_t>(h, w.lead_war_id);
+        h = mix_scalar<uint8_t>(h, w.join_reason);
+    }
+    h = mix_scalar<uint64_t>(h, (uint64_t)_diplo_directed.size());
+    for (const auto &row : _diplo_directed) {
+        h = mix_scalar<uint64_t>(h, row.from_handle);
+        h = mix_scalar<uint64_t>(h, row.to_handle);
+        h = mix_scalar<uint8_t>(h, row.embargo);
+        h = mix_scalar<int32_t>(h, row.tariff_default_bp);
+        h = mix_scalar<int32_t>(h, row.opinion_dynamic_x100);
+        h = mix_scalar<uint64_t>(h, (uint64_t)row.good_tariffs.size());
+        for (const auto &g : row.good_tariffs) {
+            h = mix_scalar<int32_t>(h, g.good_id);
+            h = mix_scalar<int32_t>(h, g.mult_bp);
+        }
+    }
+    h = mix_scalar<uint64_t>(h, (uint64_t)_diplo_treaties.size());
+    for (const auto &row : _diplo_treaties) {
+        h = mix_scalar<uint64_t>(h, row.handle_a);
+        h = mix_scalar<uint64_t>(h, row.handle_b);
+        h = mix_scalar<uint8_t>(h, row.open_borders);
+        h = mix_scalar<int64_t>(h, row.open_borders_since);
+        h = mix_scalar<int64_t>(h, row.open_borders_withdrawal_until);
+        h = mix_scalar<uint8_t>(h, row.non_aggression);
+        h = mix_scalar<int64_t>(h, row.non_aggression_until);
+        h = mix_scalar<int64_t>(h, row.nap_cooldown_until);
+        h = mix_scalar<uint8_t>(h, row.alliance);
+        h = mix_scalar<int64_t>(h, row.alliance_since);
+    }
     return h;
 }

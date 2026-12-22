@@ -71,10 +71,23 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
         }
     }
     // Handover: the goods are now in military custody, so `_ledger_received` must
-    // move at exactly this point. A same-cell purchase is inventory today; a
-    // farther one is a real convoy, and the reconciliation identity
-    // (received = stock + transit + consumed + ...) stays exact either way.
+    // move at exactly this point. Weighted-route transit loss is applied here:
+    // `order.days` carries the locked delivery efficiency `eta_q16` (1..Q16) for
+    // general procurement; the lost portion `filled - delivered` is booked to
+    // `_ledger_consumed` so the reconciliation identity stays exact with zero
+    // in-flight convoys.
     const int32_t market_cell = order.intent.cell;
+    const int32_t eta_q16 = (order.channel == 0 && order.days > 0 && order.days < MILITARY_Q16)
+                                ? order.days
+                                : MILITARY_Q16;
+    const int64_t delivered = (eta_q16 >= MILITARY_Q16)
+                                  ? filled
+                                  : ((filled * static_cast<int64_t>(eta_q16)) >> 16);
+    const int64_t transit_loss = filled - delivered;
+    _ledger_received += filled;
+    if (transit_loss > 0) _ledger_consumed += transit_loss;
+    if (delivered <= 0) return;
+
     if (order.dest_kind == MILITARY_LOT_ARMY) {
         int32_t army = -1;
         const uint64_t handle = order.dest_handle != 0
@@ -83,37 +96,17 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
         if (!resolve_army(handle, army)) {
             // The purchase settled, but its original holder is gone. Keep the
             // real goods at the market cell; a recycled slot must not inherit them.
-            _ledger_received += filled;
-            stock_add(MILITARY_LOT_GARRISON, market_cell, slot, order.intent.good, filled);
+            stock_add(MILITARY_LOT_GARRISON, market_cell, slot, order.intent.good, delivered);
             return;
         }
-    }
-    if (market_cell >= 0 && market_cell == order.destination_cell) {
-        _ledger_received += filled;
-        if (order.dest_kind == MILITARY_LOT_TRAINING)
-            issue_training_goods(*this, order.dest_handle, order.category, order.quality, filled,
-                                 market_cell, slot, order.intent.good);
-        else stock_add(order.dest_kind, order.dest, slot, order.stock_good, filled);
+        stock_add(MILITARY_LOT_ARMY, army, slot, order.stock_good, delivered);
         return;
     }
-    MilitaryShipment shipment;
-    shipment.id = _next_id++;
-    shipment.country_slot = slot;
-    shipment.dest_kind = order.dest_kind;
-    shipment.dest = order.dest;
-    shipment.dest_handle = order.dest_handle;
-    shipment.origin_cell = market_cell;
-    shipment.current_cell = market_cell;
-    shipment.good = order.stock_good;
-    shipment.real_good = order.real_good;
-    shipment.quality = order.quality;
-    shipment.qty = filled;
-    shipment.value = paid;
-    shipment.departure_day = _last_day;
-    shipment.eta_day = _last_day + std::max(1, order.days);
-    shipment.route_cost_q16 = order.route_cost_q16;
-    shipment.progress_q16 = 0;
-    shipment.blocked_days = 0;
-    _shipments.push_back(shipment);
-    _ledger_received += filled;
+    if (order.dest_kind == MILITARY_LOT_TRAINING) {
+        const int32_t dest_cell = order.destination_cell >= 0 ? order.destination_cell : market_cell;
+        issue_training_goods(*this, order.dest_handle, order.category, order.quality, delivered,
+                             dest_cell, slot, order.intent.good);
+        return;
+    }
+    stock_add(order.dest_kind, order.dest, slot, order.stock_good, delivered);
 }
