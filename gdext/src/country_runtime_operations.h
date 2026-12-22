@@ -1,6 +1,7 @@
 // Private command, catalog, state hash, and research operations.
 
     bool validate_handle(uint64_t handle, int32_t &slot) const;
+    int32_t settling_slot(uint64_t handle) const;
     bool validate_admission_command(const Command &command,
                                     std::string &error) const;
     void push_typed_receipt(const Command &command,

@@ -90,6 +90,15 @@
                 state.cell_tax_policy_ids[cell] = 0;
             ++moved_cells;
         }
+        // The seat of a fallen state marks its heir: country_core_settling_slot.
+        if (v < state.capital_cell.size()) {
+            int32_t &seat = state.capital_cell[v];
+            const auto &owners = state.cell_country_slot;
+            if (seat < 0 || static_cast<size_t>(seat) >= owners.size() || owners[static_cast<size_t>(seat)] != annexer) {
+                const auto land = std::find(owners.begin(), owners.end(), annexer);
+                seat = land == owners.end() ? -1 : static_cast<int32_t>(land - owners.begin());
+            }
+        }
         state.territory_count[a] += moved_cells;
         plan.transferred[command.request_id] = moved_cells; // excludes cells already ceded
         state.territory_count[v] = 0;

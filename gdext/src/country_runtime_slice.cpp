@@ -177,6 +177,20 @@ bool NativeCountryRuntime::validate_handle(uint64_t handle, int32_t &slot) const
            _countries.generation[static_cast<size_t>(slot)] == generation;
 }
 
+// Same rule as country_core_settling_slot, on this store.
+int32_t NativeCountryRuntime::settling_slot(uint64_t handle) const {
+    int32_t slot = -1;
+    if (validate_handle(handle, slot)) return slot;
+    const size_t fallen = static_cast<uint32_t>(handle & 0xffffffffULL);
+    if (handle == 0 || fallen >= _countries.active.size() || _countries.active[fallen] != 0 ||
+        fallen >= _countries.capital_cell.size()) return -1;
+    const int32_t seat = _countries.capital_cell[fallen];
+    if (seat < 0 || static_cast<size_t>(seat) >= _cell_country_slot.size()) return -1;
+    const int32_t heir = _cell_country_slot[static_cast<size_t>(seat)];
+    return heir >= 0 && static_cast<size_t>(heir) < _countries.active.size() &&
+        _countries.active[static_cast<size_t>(heir)] != 0 ? heir : -1;
+}
+
 uint64_t NativeCountryRuntime::make_handle(int32_t slot) const {
     if (slot < 0 || slot >= static_cast<int32_t>(_countries.active.size())) return 0;
     return (static_cast<uint64_t>(_countries.generation[static_cast<size_t>(slot)]) << 32U) |

@@ -98,7 +98,8 @@ bool RuntimeCountryPodAuthority::apply_economy_asset_result(
         error = "country_economy_asset_apply_invalid";
         return false;
     }
-    const int32_t slot = request.country_slot;
+    const int32_t slot = request.country_handle != 0
+        ? country_core_settling_slot(_state, request.country_handle) : request.country_slot;
     const size_t c = (slot >= 0 && slot < static_cast<int32_t>(_state.country_count))
         ? static_cast<size_t>(slot) : 0;
     const uint32_t ver_before = c < _state.country_state_version.size()

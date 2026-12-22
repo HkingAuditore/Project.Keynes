@@ -484,18 +484,20 @@ bool NativeSimulationHost::flush_country_economy_asset_commits(
             // authority_state rejects the same commit.
             const RuntimeCountryPodSnapshot *authority_state =
                 _country_pod_authority.borrow_state();
+            // An annexed payer's commitments passed to its heir with the treasury.
+            const int32_t payer = authority_state == nullptr ? -1
+                : item.request.country_handle != 0
+                    ? country_core_settling_slot(*authority_state, item.request.country_handle)
+                    : item.request.country_slot;
             if (economy_asset_operation_debits_country(item.request.operation) &&
                 (item.result.code == RuntimeEconomyAssetResultCode::COMPLETED ||
                  item.result.code == RuntimeEconomyAssetResultCode::PEER_APPLIED) &&
                 authority_state != nullptr &&
-                item.request.country_slot >= 0 &&
-                item.request.country_slot <
-                    static_cast<int32_t>(authority_state->country_count)) {
+                payer >= 0) {
                 const int64_t commit_cash = item.result.committed_cash != 0
                     ? item.result.committed_cash : item.request.reserved_cash;
                 if (commit_cash > 0 &&
-                    authority_state->country_cash[static_cast<size_t>(
-                        item.request.country_slot)] < commit_cash) {
+                    authority_state->country_cash[static_cast<size_t>(payer)] < commit_cash) {
                     error = "country_economy_asset_cash_insufficient";
                     if (!research_cash_drift) return false;
                     RuntimeEconomyAssetResult rejected = item.result;
@@ -516,7 +518,7 @@ bool NativeSimulationHost::flush_country_economy_asset_commits(
                 }
                 if (economy_asset_operation_debits_country_goods(item.request.operation) &&
                     item.request.good_count > 0) {
-                    const size_t country = static_cast<size_t>(item.request.country_slot);
+                    const size_t country = static_cast<size_t>(payer);
                     bool authority_goods_short = false;
                     for (uint32_t i = 0; i < item.request.good_count &&
                          i < RUNTIME_ECONOMY_ASSET_GOOD_CAPACITY; ++i) {

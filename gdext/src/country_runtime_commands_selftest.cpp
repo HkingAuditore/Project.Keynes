@@ -442,6 +442,7 @@ bool NativeCountryRuntime::military_opcode_self_test(std::string &error) {
         auto released = worker;
         auto release = worker_cede;
         release.target_handle = 0;
+        release.producer_id = COUNTRY_DEPOPULATION_PRODUCER_ID; // the only one who may give up a last cell
         RuntimeCountryPodPlan release_plan;
         released.cell_district_id.resize(released.cell_count, -1);
         released.cell_district_id[spawn_cell] = 1;
@@ -507,6 +508,42 @@ bool NativeCountryRuntime::military_opcode_self_test(std::string &error) {
             country_core_hash_business_state(sync_after)) {
         error = "country_military_test_worker_parity_mismatch";
         return false;
+    }
+    // Tax raised by the fallen state on its last day reaches its heir, also
+    // when the request was prepared before the annexation. It cannot spend,
+    // and a handle that never existed settles nowhere.
+    {
+        auto after = worker;
+        RuntimeEconomyAssetRequest owed;
+        owed.operation = RuntimeEconomyAssetOperation::FISCAL_COLLECT;
+        owed.country_handle = handle_b;
+        owed.requested_cash = owed.requested_quantity = 60;
+        RuntimeEconomyAssetResult paid;
+        paid.code = RuntimeEconomyAssetResultCode::COMPLETED;
+        paid.state = RuntimeEconomyAssetState::COMPLETED;
+        paid.committed_cash = paid.committed_quantity = 60;
+        const int64_t heir_cash = after.country_cash[static_cast<size_t>(a)];
+        auto spend = owed;
+        spend.operation = RuntimeEconomyAssetOperation::FISCAL_RESERVE;
+        auto stranger = owed;
+        stranger.country_handle = handle_b + (uint64_t{7} << 32u) + 1000u;
+        if (!country_core_apply_economy_asset_prepare(after, worker_catalog, owed, error) || owed.country_slot != b ||
+            !country_core_apply_economy_asset_commit(after, worker_catalog, owed, paid, error) ||
+            after.country_cash[static_cast<size_t>(a)] != heir_cash + 60 ||
+            after.country_cash[static_cast<size_t>(b)] != 0 || settling_slot(handle_b) != a) {
+            error = "country_military_test_annexed_tax_lost:" + error;
+            return false;
+        }
+        std::string refused;
+        if (country_core_apply_economy_asset_prepare(after, worker_catalog, spend, refused) ||
+            refused != "country_economy_asset_cash_insufficient" ||
+            country_core_apply_economy_asset_prepare(after, worker_catalog, stranger, refused) ||
+            refused != "country_economy_asset_slot_invalid" ||
+            country_core_apply_economy_asset_commit(after, worker_catalog, stranger, paid, refused) ||
+            settling_slot(stranger.country_handle) != -1) {
+            error = "country_military_test_fallen_state_spent";
+            return false;
+        }
     }
     // Worker kernel also rejects the stale handle.
     RuntimeCountryCommand worker_stale = worker_annex;

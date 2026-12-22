@@ -57,6 +57,12 @@ bool country_core_apply_economy_asset_prepare(
     RuntimeEconomyAssetRequest &request,
     std::string &error);
 
+// Who settles a treasury movement owed to or by `handle`: the country itself,
+// or, once it has been annexed, whoever holds the land its seat was left on.
+// -1 when neither exists.
+int32_t country_core_settling_slot(
+    const RuntimeCountryPodSnapshot &state, uint64_t handle);
+
 bool country_core_apply_economy_asset_commit(
     RuntimeCountryPodSnapshot &state,
     const RuntimeCountryPodCatalog &catalog,

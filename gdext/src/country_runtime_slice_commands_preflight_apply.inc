@@ -377,6 +377,15 @@
                     batch.cell_delta_order.push_back(cell);
                 staged_cell_policy(cell) = CellTaxPolicy{};
             }
+            // The seat of a fallen state marks its heir: country_core_settling_slot.
+            if (static_cast<size_t>(victim) < batch.countries.capital_cell.size()) {
+                int32_t &seat = batch.countries.capital_cell[static_cast<size_t>(victim)];
+                if (seat < 0 || seat >= _cell_count || owner_of(seat) != annexer) {
+                    seat = 0;
+                    while (seat < _cell_count && owner_of(seat) != annexer) ++seat;
+                    if (seat == _cell_count) seat = -1;
+                }
+            }
             const int32_t moved_cells = static_cast<int32_t>(victim_cells.size());
             batch.countries.territory_count[static_cast<size_t>(annexer)] += moved_cells;
             batch.countries.territory_count[static_cast<size_t>(victim)] = 0;

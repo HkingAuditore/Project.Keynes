@@ -234,7 +234,9 @@ Dictionary DCWorldExt::restore_country_runtime_checkpoint(
 bool DCWorldExt::runtime_country_core_protocol_self_test() {
     if (_country_runtime == nullptr) return false;
     std::string error;
-    return country_runtime_from(_country_runtime)->protocol_contract_self_test(error);
+    if (country_runtime_from(_country_runtime)->protocol_contract_self_test(error)) return true;
+    UtilityFunctions::printerr("[country] protocol self-test: ", String(error.c_str()));
+    return false;
 }
 
 bool DCWorldExt::runtime_country_peer_protocol_self_test() {

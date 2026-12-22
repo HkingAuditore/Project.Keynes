@@ -240,7 +240,7 @@ Dictionary NativeCountryRuntime::begin_economy_fiscal_cash_credit(
         out["code"] = reason;
         return out;
     };
-    if (offered <= 0 || !validate_handle(static_cast<uint64_t>(country_handle), slot))
+    if (offered <= 0 || (slot = settling_slot(static_cast<uint64_t>(country_handle))) < 0)
         return reject(invalid_reason);
     transaction.country_slot = slot;
     transaction.country_generation_before = _generation;

@@ -351,6 +351,20 @@ bool country_core_country_pays(AssetOp operation) {
 
 } // namespace
 
+int32_t country_core_settling_slot(
+        const RuntimeCountryPodSnapshot &state, uint64_t handle) {
+    const int32_t alive = country_core_slot_from_handle(state, handle);
+    if (alive >= 0 || handle == 0) return alive;
+    const size_t fallen = static_cast<uint32_t>(handle & 0xffffffffULL);
+    if (fallen >= state.country_count || state.country_active[fallen] != 0 ||
+        fallen >= state.capital_cell.size()) return -1;
+    const int32_t seat = state.capital_cell[fallen];
+    if (seat < 0 || static_cast<size_t>(seat) >= state.cell_country_slot.size()) return -1;
+    const int32_t heir = state.cell_country_slot[static_cast<size_t>(seat)];
+    return heir >= 0 && heir < static_cast<int32_t>(state.country_count) &&
+        state.country_active[static_cast<size_t>(heir)] != 0 ? heir : -1;
+}
+
 bool country_core_apply_economy_asset_prepare(
         const RuntimeCountryPodSnapshot &state,
         const RuntimeCountryPodCatalog &catalog,
@@ -360,6 +374,15 @@ bool country_core_apply_economy_asset_prepare(
     (void)catalog;
     int32_t slot = request.country_slot;
     if (slot < 0) slot = country_core_slot_from_handle(state, request.country_handle);
+    if (slot < 0 && country_core_settling_slot(state, request.country_handle) >= 0) {
+        // Annexed earlier today. What it is still owed goes to its heir when
+        // the request commits; it can no longer spend anything itself.
+        if (country_core_country_pays(request.operation)) {
+            error = "country_economy_asset_cash_insufficient";
+            return false;
+        }
+        slot = static_cast<int32_t>(request.country_handle & 0xffffffffULL);
+    }
     if (slot < 0 || slot >= static_cast<int32_t>(state.country_count)) {
         error = "country_economy_asset_slot_invalid";
         return false;
@@ -447,7 +470,8 @@ bool country_core_apply_economy_asset_commit(
         error = "country_economy_asset_commit_state_invalid";
         return false;
     }
-    const int32_t slot = request.country_slot;
+    const int32_t slot = request.country_handle != 0
+        ? country_core_settling_slot(state, request.country_handle) : request.country_slot;
     if (slot < 0 || slot >= static_cast<int32_t>(state.country_count)) {
         error = "country_economy_asset_slot_invalid";
         return false;
