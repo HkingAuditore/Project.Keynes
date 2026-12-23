@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import shutil
 import sys
 import uuid
 
@@ -74,24 +75,24 @@ def make_uid(res_path: str) -> str:
     return "".join(reversed(out)) or "0"
 
 
-def sync(bank: str, *, check_only: bool) -> str:
-    src = os.path.join(BANK_SRC, bank)
+def sync(bank: str, *, check_only: bool, platform: str = "Desktop") -> str:
+    src = os.path.join(PROJECT, "assets", "audio", "banks", platform, bank)
     if not os.path.exists(src):
         return "missing"
-    res_path = "res://assets/audio/banks/Desktop/" + bank
+    res_path = f"res://assets/audio/banks/{platform}/{bank}"
     h = md5_hex(res_path)
     dest_name = f"{bank}-{h}.bank"
     dest = os.path.join(IMPORTED, dest_name)
     imp = src + ".import"
     sidecar = os.path.join(IMPORTED, f"{bank}-{h}.md5")
 
-    if os.path.exists(imp) and os.path.exists(dest):
+    source_md5 = file_md5(src)
+    if os.path.exists(imp) and os.path.exists(dest) and file_md5(dest) == source_md5 and os.path.exists(sidecar):
         return "ok"
 
     if check_only:
         return "needs-sync"
 
-    source_md5 = file_md5(src)
     if not os.path.exists(imp):
         with open(imp, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(IMPORT_TMPL.format(
@@ -101,10 +102,8 @@ def sync(bank: str, *, check_only: bool) -> str:
                      % (res_path, dest_name),
             ))
     os.makedirs(IMPORTED, exist_ok=True)
-    if not os.path.exists(dest):
-        with open(src, "rb") as fin, open(dest, "wb") as fout:
-            for chunk in iter(lambda: fin.read(1 << 20), b""):
-                fout.write(chunk)
+    if not os.path.exists(dest) or file_md5(dest) != source_md5:
+        shutil.copyfile(src, dest)
     with open(sidecar, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(f'source_md5="{source_md5}"\ndest_md5="{source_md5}"\n')
     return "written"
@@ -113,7 +112,45 @@ def sync(bank: str, *, check_only: bool) -> str:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="补齐 bank 的 Godot 导入缓存")
     ap.add_argument("--check", action="store_true", help="只报告，不写盘")
+    ap.add_argument("--from-build", action="store_true", help="从已版本化的 FMOD Build 同步 Desktop 和 Mobile")
     args = ap.parse_args(argv)
+
+    if args.from_build:
+        from_build = os.path.join(REPO, "Audio", "ProjectKeynes", "Build")
+        expected = {"Master.bank", "Master.strings.bank", "Music.bank", "UI.bank"} | {
+            f"Music_{era}.bank" for era in ("stone", "agrarian", "kingdom", "empire",
+                "exploration", "enlightenment", "steam", "electric", "atomic", "information", "intelligence")}
+        for platform in ("Desktop", "Mobile"):
+            source = os.path.join(from_build, platform)
+            if not os.path.isdir(source) or set(f for f in os.listdir(source) if f.endswith(".bank")) != expected:
+                print(f"[bankimport] missing/incomplete {platform} banks: {source}", file=sys.stderr)
+                return 1
+            for bank in sorted(expected):
+                with open(os.path.join(source, bank), "rb") as fh:
+                    if fh.read(4) != b"RIFF":
+                        print(f"[bankimport] invalid/LFS pointer: {platform}/{bank}", file=sys.stderr)
+                        return 1
+        for platform in ("Desktop", "Mobile"):
+            target = os.path.join(PROJECT, "assets", "audio", "banks", platform)
+            if not args.check:
+                os.makedirs(target, exist_ok=True)
+            for bank in sorted(expected):
+                source = os.path.join(from_build, platform, bank)
+                dest = os.path.join(target, bank)
+                if not os.path.exists(dest) or file_md5(dest) != file_md5(source):
+                    if args.check:
+                        print(f"[bankimport] stale {platform}/{bank}")
+                        return 1
+                    shutil.copyfile(source, dest)
+                # Desktop banks are imported by FmodGodot; Mobile bank paths
+                # are shipped directly by its exporter and only need byte sync.
+                if platform == "Desktop":
+                    state = sync(bank, check_only=args.check, platform=platform)
+                    if args.check and state != "ok":
+                        print(f"[bankimport] stale import {platform}/{bank}")
+                        return 1
+        print("[bankimport] Desktop/Mobile 30 bank files synchronized")
+        return 0
 
     if not os.path.isdir(BANK_SRC):
         print(f"找不到 bank 目录: {BANK_SRC}", file=sys.stderr)

@@ -55,6 +55,9 @@ try {
         Write-Host '[build] gradle build: org.fmod java sources synced into template'
     }
 
+    python (Join-Path $root 'tools\audio\sync_bank_imports.py') --from-build
+    if ($LASTEXITCODE -ne 0) { throw 'Latest FMOD bank synchronization failed' }
+
     $mobileBankSwapped = $false
     $mobileSwapTool = Join-Path $root 'tools\mobile_bank_swap.py'
     if (Test-Path $mobileSwapTool) {

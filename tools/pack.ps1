@@ -294,6 +294,8 @@ function Enable-FmodForExport {
         Write-Host '  [fmod] .gdignore already absent (someone else enabled it?) - leaving state alone' -ForegroundColor Yellow
         return $false
     }
+    & python (Join-Path $repoRoot 'tools\audio\sync_bank_imports.py') --from-build
+    if ($LASTEXITCODE -ne 0) { throw 'Latest FMOD bank synchronization failed' }
     if (Test-Path -LiteralPath $extList) { Copy-Item -LiteralPath $extList -Destination $extListBackup -Force }
     Remove-Item -LiteralPath $fmodFlag -Force
     @{ flags = @($fmodFlag) } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $statePath -Encoding UTF8

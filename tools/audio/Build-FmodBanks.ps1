@@ -39,15 +39,16 @@ $names = @('Master.strings.bank', 'Master.bank', 'Music.bank', 'UI.bank') + @(
 # HTML5 那套**不进** res://：web 的 boot pck 里只要四个核心 bank，era bank 由
 # 导出流程拷到站点根目录、运行期按时代 fetch。两套都放进工程会让 Godot 同时导入
 # 两份同名 bank。
-if ($Platforms -contains 'Desktop') {
-    $output = Join-Path $repoRoot 'Project\project-keynes\assets\audio\banks\Desktop'
+foreach ($platform in @('Desktop', 'Mobile')) {
+    if ($Platforms -notcontains $platform) { continue }
+    $output = Join-Path $repoRoot "Project\project-keynes\assets\audio\banks\$platform"
     New-Item -ItemType Directory -Force -Path $output | Out-Null
     foreach ($name in $names) {
-        $source = Join-Path $repoRoot "Audio\ProjectKeynes\Build\Desktop\$name"
+        $source = Join-Path $repoRoot "Audio\ProjectKeynes\Build\$platform\$name"
         if (-not (Test-Path -LiteralPath $source)) { throw "Missing build output: $name" }
         Copy-Item -LiteralPath $source -Destination (Join-Path $output $name)
     }
-    Write-Host "Banks synchronized (Desktop): $output"
+    Write-Host "Banks synchronized ($platform): $output"
 }
 
 foreach ($platform in $Platforms) {
