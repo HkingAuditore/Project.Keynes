@@ -139,8 +139,9 @@ gdext/src/pk_build_id_generated.h
 /.dsh/skills
 /.agents/skills
 
-# FMOD 原生库（闭源第三方授权）与烘出的 .bank（约 96 MB 二进制产物），公共仓库不入库。
-# 本地补齐方式见 docs/bootstrap.md。
+# FMOD 原生库（闭源第三方授权）与烘出的 .bank（Desktop/Mobile/HTML5 合计约 390 MB 二进制产物），
+# 公共仓库不入库、严禁启用 Git LFS；统一走 GitHub Releases 分发（见 docs/build-from-source.md §6）。
+/Audio/ProjectKeynes/Build/
 /Project/project-keynes/addons/FmodGodot/bin/
 /Project/project-keynes/assets/audio/banks/
 

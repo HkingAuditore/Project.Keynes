@@ -112,7 +112,7 @@ def sync(bank: str, *, check_only: bool, platform: str = "Desktop") -> str:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="补齐 bank 的 Godot 导入缓存")
     ap.add_argument("--check", action="store_true", help="只报告，不写盘")
-    ap.add_argument("--from-build", action="store_true", help="从已版本化的 FMOD Build 同步 Desktop 和 Mobile")
+    ap.add_argument("--from-build", action="store_true", help="从本地 Audio/ProjectKeynes/Build 同步 Desktop 和 Mobile（先通过 Release 或 FMOD 补齐）")
     args = ap.parse_args(argv)
 
     if args.from_build:
@@ -123,7 +123,13 @@ def main(argv: list[str]) -> int:
         for platform in ("Desktop", "Mobile"):
             source = os.path.join(from_build, platform)
             if not os.path.isdir(source) or set(f for f in os.listdir(source) if f.endswith(".bank")) != expected:
-                print(f"[bankimport] missing/incomplete {platform} banks: {source}", file=sys.stderr)
+                print(
+                    f"[bankimport] missing/incomplete {platform} banks: {source}\n"
+                    f"[bankimport] restore from GitHub Release via: "
+                    f"python tools/audio/soundbank_release.py fetch --tag <release-tag> --sync\n"
+                    f"[bankimport] or rebuild locally via: scripts/Build-FMOD-Banks.cmd",
+                    file=sys.stderr,
+                )
                 return 1
             for bank in sorted(expected):
                 with open(os.path.join(source, bank), "rb") as fh:

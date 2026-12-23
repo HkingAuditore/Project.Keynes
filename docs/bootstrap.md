@@ -178,10 +178,10 @@ source ./emsdk_env.sh          # Windows: emsdk_env.bat
 1. **Windows/Android 的 FmodGodot 原生库**：上游 `FMOD-GODOT` 只发 Windows/Android 预编译件，
    公共仓库不能带（FMOD 授权），目录 `Project/project-keynes/addons/FmodGodot/bin/` 已加入 `.gitignore`。
    需要声音时从上游 `FMOD-GODOT` v1.1.3（或团队私有 Release 资产包）放到对应平台的 `bin/` 目录即可。
-2. **Desktop `.bank` 音频包**：总计约 96 MB（8 个 `.bank`），且 `ProjectKeynes.fspro` 存在上述 §5 的 metadata 校验问题，
-   目录 `Project/project-keynes/assets/audio/banks/` 已加入 `.gitignore`。需要声音时可：
-   - 用 FMOD Studio GUI 打开 `Audio/ProjectKeynes/ProjectKeynes.fspro` 重新保存修复后运行 `scripts/Build-FMOD-Banks.cmd`；
-   - 或直接从私有 Release / 本地备份把 8 个 Desktop `.bank` 放回 `Project/project-keynes/assets/audio/banks/Desktop/`。
+2. **FMOD `.bank` 音频包（Desktop / Mobile / HTML5，共 45 个文件，约 390 MB）**：严禁入库、严禁启用 Git LFS，
+   `Audio/ProjectKeynes/Build/` 与 `Project/project-keynes/assets/audio/banks/` 均已加入 `.gitignore`。需要声音时优先从 GitHub Release 拉取：
+   - 推荐：`python tools/audio/soundbank_release.py fetch --tag <release-tag> --sync`（或本地压缩包 `--archive <zip> --sync`），会自动校验 SHA256 与 `RIFF` 头并同步到 `Project/project-keynes/assets/audio/banks/{Desktop,Mobile}`；
+   - 或用 FMOD Studio GUI 打开 `Audio/ProjectKeynes/ProjectKeynes.fspro` 重新保存修复后运行 `scripts/Build-FMOD-Banks.cmd`；
    - 使用 `scripts/Build-Windows.cmd` 导出 PC 包时会自动检测这两项并在缺失时给出明确提示（不会静默出无声包）。
 3. **`gdext/fmod_bootstrap/SConstruct` 的输出目录**是
    `Project/project-keynes/addons/fmod_android_bootstrap/bin/android`，而 addon 目录叫

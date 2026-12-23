@@ -281,14 +281,36 @@ Android 预设里的 `godot-lib.*.aar` 已经在仓库中（`android/build/libs/
 
 ---
 
-## 6. FMOD 音频（可选）
+## 6. FMOD 音频（可选，严禁进 Git / Git LFS）
 
-因 FMOD 第三方授权限制与大体积二进制不入库策略，公共仓库**不再提交** `addons/FmodGodot/bin/` 下的预编译库以及 `Project/project-keynes/assets/audio/banks/Desktop/` 下的 `.bank` 文件（已在 `.gitignore` 忽略）。缺这两项时游戏画面与逻辑完全正常，只是没有声音；补齐与已知限制见 `docs/bootstrap.md` §4–§5。
+因 FMOD 第三方授权限制与大体积二进制不入库策略，公共仓库**严禁提交**以下目录，且**严禁启用 Git LFS**：
 
-只有改了 `Audio/ProjectKeynes/ProjectKeynes.fspro` 或音源时才需要：
+- `addons/FmodGodot/bin/`（FMOD 闭源原生库）
+- `Audio/ProjectKeynes/Build/`（FMOD Studio 烘出的 Desktop / Mobile / HTML5 三端 45 个 `.bank`，合计约 390 MB，其中 Desktop 12 个单文件超过 5 MiB 闸门）
+- `Project/project-keynes/assets/audio/banks/`（同步进 Godot 工程的 `.bank` 副本）
+
+三者均已在 `.gitignore` 忽略，并由 `tools/ci/check_no_git_lfs.py` 强制拦截（CI 与 `verify.ps1 -Quick` 均会检查）。缺声音资产时游戏画面与逻辑完全正常，只是没有声音；补齐与已知限制见 `docs/bootstrap.md` §4–§5。
+
+### 6.1 SoundBank 分发规范（GitHub Releases）
+
+更新音频或换新机器需要补齐 SoundBank 时，统一走 **GitHub Releases**（单资产上限 2 GB，不占 Git LFS 额度，不膨胀 Git 历史），使用仓库自带工具 `tools/audio/soundbank_release.py`：
 
 ```bat
-scripts/Build-FMOD-Banks.cmd      :: 用 tools/fmod-studio/2.03.15/fmodstudiocl.exe 重烘并同步到 banks/Desktop
+:: 1) 发布方：在本地烘完/确认 Audio/ProjectKeynes/Build/{Desktop,Mobile,HTML5} 全部 45 个 .bank 后打包
+python tools/audio/soundbank_release.py pack --tag audio-banks-YYYYMMDD
+:: 产物输出到 tmp/soundbanks-release/（zip + .sha256 + .manifest.json），随后按提示用 gh release create 或网页上传到 GitHub Releases
+
+:: 2) 使用方 / 新机器：从 GitHub Release 一键拉取校验并同步到 Godot 工程
+python tools/audio/soundbank_release.py fetch --tag audio-banks-YYYYMMDD --sync
+
+:: 3) 离线 / 本地压缩包恢复：
+python tools/audio/soundbank_release.py fetch --archive tmp/soundbanks-release/ProjectKeynes-soundbanks.zip --sync
+```
+
+只有改了 `Audio/ProjectKeynes/ProjectKeynes.fspro` 或音源时才需要本地重烘：
+
+```bat
+scripts/Build-FMOD-Banks.cmd      :: 用 tools/fmod-studio/2.03.15/fmodstudiocl.exe 重烘并同步到 banks/Desktop 与 banks/Mobile
 scripts/Open-FMOD-Studio.cmd      :: 打开 FMOD Studio GUI
 ```
 
@@ -572,15 +594,16 @@ GBK 那一批的统一修法就是显式 `encoding="utf-8"`（**不要**用
 另外 `check_macos_runtime_extension.py` 不属于以上三类：它开头就
 `sys.platform != "darwin"` 直接报错，**只能在 macOS arm64 上跑**，Windows 上跳过。
 
-### 10.4 大文件闸门 `check_large_blobs.py`
+### 10.4 大文件闸门 `check_large_blobs.py` 与禁 LFS 闸门 `check_no_git_lfs.py`
 
-仓库**不使用 Git LFS**（`.gitattributes` 里没有任何 `filter=lfs`，也不打算加）。
-大文件一律放 GitHub Release asset 或网络盘；已经入库的历史产物在白名单里。
+仓库**严禁使用 Git LFS**（`.gitattributes` 禁止出现 `filter=lfs` / `diff=lfs` / `merge=lfs`，本地也不得安装或推送 LFS 对象）。
+大文件（包括 FMOD `.bank`）一律放 GitHub Release asset 或网络盘；已经入库的历史产物在白名单里。
 
 ```bat
 python tools/ci\check_large_blobs.py                     :: 查暂存区（默认 --staged）
 python tools/ci\check_large_blobs.py --max-mb 3          :: 收紧到 3 MB
 python tools/ci\check_large_blobs.py --path tmp\x.bin    :: 单测一个文件
+python tools/ci\check_no_git_lfs.py                      :: 检查禁止 LFS 属性、禁止已跟踪 .bank 与暂存 LFS 指针
 ```
 
 - 只看**索引**（`git diff --cached`），也就是"这次 commit 会真的塞进仓库的东西"；

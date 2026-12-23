@@ -316,6 +316,7 @@ if ($DryRun) {
     Write-Host '  <inline> .gdextension windows.debug.x86_64 must map to .template_debug.'
     Write-Host '  git diff --check'
     Write-Host '  python tools/ci/check_large_blobs.py'
+    Write-Host '  python tools/ci/check_no_git_lfs.py'
     if ($runBuild) {
         Write-Host ''
         Write-Host '[build]'
@@ -454,6 +455,14 @@ else {
     Format-CheckLine -Item $result
     $staticItems += ($result)
 }
+
+# forbid Git LFS and committed FMOD .bank binaries
+$noLfsScript = 'tools/ci/check_no_git_lfs.py'
+$itemStarted = Get-Date
+$outcome = Invoke-NativeCommand -Exe $pythonExe.Source -Arguments @($noLfsScript) -WorkingDirectory $root
+$result = New-CheckResult -Name 'no-git-lfs' -Command "python $noLfsScript" -Outcome $outcome -Elapsed ([math]::Round(((Get-Date) - $itemStarted).TotalSeconds, 2))
+Format-CheckLine -Item $result
+$staticItems += ($result)
 
 $stages += [ordered]@{
         name            = 'static'
