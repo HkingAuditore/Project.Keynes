@@ -52,11 +52,14 @@ constexpr int32_t kBudgetAlertBp = 2500;
 constexpr int32_t kBudgetWarBp = 4000;
 constexpr int32_t kPopCapPeaceBp = 500;      // soldiers <= 5% of population in peace
 constexpr int32_t kPopCapWarBp = 1000;       // <= 10% at war
+constexpr int32_t kInvasionOddsBp = 4200;     // the best border cell must look at least even
+constexpr int64_t kHomeGuardYears = 5;       // savings that must cover a home guard
 constexpr int32_t kMaxBuildsPerDecision = 2;
 constexpr size_t kMaxCorpsPerCountry = 8;
 constexpr int64_t kPeaceCedeMinDays = 120;
 constexpr int64_t kPeaceWhiteLongDays = 2 * 365;
 constexpr int64_t kPeaceWhiteLosingDays = 90;
+constexpr int64_t kPeaceWhiteFutileDays = 180;
 constexpr int32_t kMaxCedeTerms = 16;
 constexpr int64_t kEquipmentUnavailable = 0x3fffffffffffffffll;
 
@@ -330,9 +333,15 @@ int64_t decide_budget(MilitaryCore &core, const MilitaryWorldDigest &digest, con
                                 ? digest.country_annual_revenue[(size_t)slot]
                                 : 0;
     if (revenue <= 0) return 0;
-    const int64_t daily = mul_div(revenue, bp, 10000 * 365);
-    if (daily <= 0) return 0;
     const MilitaryCountryPolicy &p = core._policies[(size_t)slot];
+    int64_t daily = mul_div(revenue, bp, 10000 * 365);
+    // A share of a small income may not feed one soldier. A country with years
+    // of pay in the bank keeps a guard at home all the same.
+    const int64_t guard = std::min<int64_t>(2, s.owned_pop[(size_t)slot] / 20);
+    const int64_t cash = (size_t)slot < digest.country_cash.size() ? digest.country_cash[(size_t)slot] : 0;
+    if (guard > 0 && cash / (365 * kHomeGuardYears * guard) >= p.per_soldier_cost)
+        daily = std::max(daily, p.per_soldier_cost * guard);
+    if (daily <= 0) return 0;
     if (!p.auto_discharge) {   // AI sheds surplus soldiers when the budget falls after a war
         MilitaryCommand ad;
         ad.op = MCMD_FORCE_SET_AUTO_DISCHARGE;
@@ -351,15 +360,6 @@ int64_t decide_budget(MilitaryCore &core, const MilitaryWorldDigest &digest, con
 void decide_barracks(MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s, int32_t slot,
                      uint64_t handle, bool at_war_any, std::vector<MilitaryIntent> &intents) {
     const MilitaryCatalog &c = core._catalog;
-    int32_t building = -1;
-    for (size_t b = 0; b < c.state_buildings.size(); ++b) {
-        const MilitaryStateBuilding &sb = c.state_buildings[b];
-        if (sb.role != (uint8_t)MILITARY_STATE_BARRACKS || sb.capacity <= 0) continue;
-        if (!unlocked(digest, slot, sb.unlock_bit)) continue;
-        if (building < 0 || sb.capacity > c.state_buildings[(size_t)building].capacity) building = (int32_t)b;
-    }
-    if (building < 0) return;
-    const int64_t capacity = c.state_buildings[(size_t)building].capacity;
     const int64_t day = core._last_day;
     int64_t posts = 0;
     for (const MilitaryCellState &st : core._cell_states) {
@@ -385,6 +385,19 @@ void decide_barracks(MilitaryCore &core, const MilitaryWorldDigest &digest, cons
     const int64_t pop_cap = s.owned_pop[(size_t)slot] >= 40 ? std::max<int64_t>(raw_pop_cap, 3) : raw_pop_cap;
     const int64_t want = std::min(target, pop_cap);
     if (posts >= want) return;
+    // The smallest type that houses everyone missing in one order; the largest
+    // when none does. A village has neither use nor timber for a great fort.
+    int32_t building = -1;
+    for (size_t b = 0; b < c.state_buildings.size(); ++b) {
+        const MilitaryStateBuilding &sb = c.state_buildings[b];
+        if (sb.role != (uint8_t)MILITARY_STATE_BARRACKS || sb.capacity <= 0 || !unlocked(digest, slot, sb.unlock_bit)) continue;
+        const int64_t best = building < 0 ? 0 : c.state_buildings[(size_t)building].capacity;
+        const bool enough = sb.capacity * (int64_t)kMaxBuildsPerDecision >= want - posts;
+        const bool had = best * kMaxBuildsPerDecision >= want - posts;
+        if (building < 0 || (enough ? !had || sb.capacity < best : !had && sb.capacity > best)) building = (int32_t)b;
+    }
+    if (building < 0) return;
+    const int64_t capacity = c.state_buildings[(size_t)building].capacity;
     int64_t builds = ceil_div_pos(want - posts, capacity);
     if (builds > kMaxBuildsPerDecision) builds = kMaxBuildsPerDecision;
     // Top-`builds` most populous owned + controlled cells without a running or
@@ -505,7 +518,9 @@ void decide_peace(MilitaryCore &core, const MilitaryWorldDigest &digest, const A
     // Every line is out of reach and the losses only grow: stop paying for it.
     const int64_t bled = (war.attacker_slot == slot ? 1 : -1) * war.score_casualties_q16();
     const bool hopeless = lost && age >= kPeaceWhiteLosingDays && score < 0 && bled < 0;
-    if (losing || long_war || stale || hopeless || (strained && age >= kPeaceWhiteLosingDays)) {
+    // Half a year without one line worth attacking and nothing to show for it.
+    const bool futile = lost && age >= kPeaceWhiteFutileDays && score <= 0;
+    if (losing || long_war || stale || hopeless || futile || (strained && age >= kPeaceWhiteLosingDays)) {
         std::vector<int32_t> ints = {MPEACE_WHITE, 0, 0};
         std::vector<int64_t> longs = {0};
         if (fits(ints, longs)) {
@@ -535,7 +550,11 @@ bool decide_declare(MilitaryCore &core, const MilitaryWorldDigest &digest, const
             core.non_aggression_active(slot, b, day) || core.are_allies(slot, b)) continue;
         const int64_t theirs = s.estimate(slot, b);
         if (theirs <= 0) continue;              // nothing known: no war on a guess
-        if (own * 10 < theirs * 11) continue;   // ratio >= 1.1
+        // Estimated strength must not be behind: border towns and seen troops
+        // are the only knowledge, never a hidden inland army.
+        if (own < theirs) continue;
+        // The best border cell must look at least even with the troops at home.
+        if (core.invasion_odds_bp(slot, b) < kInvasionOddsBp) continue;
         if (target < 0 || theirs < s.estimate(slot, target)) target = b;
     }
     if (target < 0) return false;

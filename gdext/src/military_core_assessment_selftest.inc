@@ -44,11 +44,14 @@ bool test_front_assessment(const MilitaryTerrainInput &t, std::string &report) {
                 view.own_heads == c.ours && view.enemy_known == FRONT_ENEMY_SEEN && view.attacking && view.days_min > 0,
                 std::string("outlook names the target and the seen garrison, touching nothing: ") + c.name);
             low = view.days_min; high = view.days_max < 0 ? 365 : view.days_max;
+            const int32_t crossing = core.route_days(a, {f.target});
+            ST_CHECK(crossing == (c.landform == 6 ? 7 : 3), "rough ground takes longer to reach");
             // Fight on until the ground is taken; a broken attack starts over.
             int64_t day = 0;
             while (core.controller_of(f.target) != 0 && day < 400) {
                 ++day;
                 core._last_day = f.sim.dg.day = 3 + day;
+                if (day < crossing) continue; // still on the way
                 if (core._armies.engagement[a] < 0) core.open_engagement(f.from[0], f.target, a, 1);
                 core.run_engagements(f.sim.dg, f.out);
             }
@@ -62,6 +65,24 @@ bool test_front_assessment(const MilitaryTerrainInput &t, std::string &report) {
     }
     report += "Front outlook:" + table + "\n";
     ST_CHECK(inside * 100 >= fights * 80, "four outcomes in five fall inside the published range:" + table);
+
+    // Before a war: the same troops can break into open ground, not into a city.
+    for (int tier : {0, 4}) {
+        AreaDefence f;
+        ST_CHECK(f.init(t, 9), "invasion fixture");
+        auto &core = f.sim.core;
+        for (auto &owner : f.sim.dg.cell_owner_slot) owner = -1;
+        f.sim.dg.cell_owner_slot[f.from[0]] = 0;
+        f.sim.dg.cell_owner_slot[f.target] = 1;
+        core._terrain.settlement_tier[f.target] = uint8_t(tier);
+        f.army(0, f.from[0], 0, 160);
+        f.army(1, f.target, 0, 80);
+        core._last_digest = f.sim.dg;
+        const auto before = core.encode();
+        const int32_t odds = core.invasion_odds_bp(0, 1);
+        ST_CHECK((tier ? odds > 0 && odds < 5000 : odds > 5500) && core.invasion_odds_bp(0, 2) == 0 && core.encode() == before,
+            "odds of a break-in at tier " + std::to_string(tier) + ": " + std::to_string(odds));
+    }
 
     // Sight. Two enemy cells, only one of them visible to the player.
     AreaDefence f;

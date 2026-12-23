@@ -58,6 +58,45 @@ bool test_ai_construction_boundary(const MilitaryTerrainInput &terrain, std::str
     return true;
 }
 
+// The AI orders the smallest barracks that house everyone missing.
+bool test_ai_barracks_choice(const MilitaryTerrainInput &terrain, std::string &report) {
+    const auto choice = [&](int64_t target, bool great_fort_known, std::string &why) {
+        auto catalog = make_catalog();
+        catalog.state_buildings[0].capacity = 4;
+        for (int capacity : {25, 400}) {
+            auto larger = catalog.state_buildings[0];
+            larger.id += std::to_string(capacity);
+            larger.capacity = capacity;
+            larger.economy_building_id = int32_t(catalog.state_buildings.size());
+            larger.tier = int8_t(catalog.state_buildings.size());
+            if (capacity == 400) larger.unlock_bit = 0;
+            catalog.state_buildings.push_back(larger);
+        }
+        Sim sim;
+        if (!sim.init(terrain, 4244, catalog)) { why = sim.error; return -1; }
+        sim.dg.country_unlock_bits[0] = great_fort_known;
+        sim.dg.country_soldier_living_cost[0] = 1000;
+        // Alone on the map, so the budget is the peacetime share and the target
+        // below is exactly what the AI sets for itself.
+        for (auto &owner : sim.dg.cell_owner_slot) if (owner > 0) owner = -1;
+        sim.dg.country_annual_revenue[0] = target * 1000 * 365 * 10000 / 800;
+        sim.core._policies[0].effective_target = target;
+        sim.core.set_ai_country(0, true);
+        int type = -1;
+        while (sim.day < 65 && type < 0) {
+            if (!sim.step()) { why = sim.error; return -1; }
+            for (const auto &in : sim.last) if (in.kind == MILITARY_INTENT_STATE_BUILD) type = int(in.count);
+        }
+        return type;
+    };
+    std::string why;
+    ST_CHECK(choice(6, true, why) == 0, "a village guard gets a small lodge " + why);
+    ST_CHECK(choice(40, true, why) == 1, "a company gets barracks of its own size " + why);
+    ST_CHECK(choice(600, true, why) == 2, "an army gets the great fort " + why);
+    ST_CHECK(choice(600, false, why) == 1, "without the great fort the largest known type serves " + why);
+    return true;
+}
+
 // Militia requires its unlock technology; without built/scheduled barracks the
 // first local posts must come from a real corps order.
 bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &report) {
@@ -79,7 +118,10 @@ bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &repo
         if (mode == 0) bad.dg.country_cash[0] = 0;
         if (mode == 1) bad.dg.country_annual_revenue[0] = 0;
         if (mode == 2) bad.dg.cell_population[home] = 5;
-        if (mode == 3) bad.dg.country_annual_revenue[0] = 6000 * 365;
+        if (mode == 3) { // too little income and only a year of pay saved
+            bad.dg.country_annual_revenue[0] = 6000 * 365;
+            bad.dg.country_cash[0] = 2 * 365 * 1000;
+        }
         if (mode == 4) bad.core.cell_state(home, true)->paused = 1;
         if (mode == 5) bad.core._policies[0].levy_enabled = 0;
         if (mode == 6) bad.dg.country_capital_cell[0] = -1;
@@ -92,6 +134,13 @@ bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &repo
         ST_STEP(bad, 32);
         ST_CHECK(bad.core._corps.empty(), "no unauthorized militia establishment: " + std::to_string(mode));
     }
+    // The same income with years of pay in the bank keeps a guard of two.
+    auto thrifty = sim;
+    thrifty.dg.country_annual_revenue[0] = 6000 * 365;
+    ST_STEP(thrifty, 32);
+    ST_CHECK(thrifty.core._corps.size() == 1 && thrifty.core._corps[0].quotas == std::vector<int32_t>({0, 1}) &&
+        thrifty.core._policies[0].target_value == 2 * thrifty.core._policies[0].per_soldier_cost,
+        "savings pay for a home guard, not for an army");
     ST_STEP(sim, 31);
     ST_CHECK(sim.core._corps.empty() && !sim.core.country_soldiers(0), "review cannot grant troops");
     auto cold = sim;

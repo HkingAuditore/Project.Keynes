@@ -2,6 +2,17 @@
 
 只在改到对应功能时读本页；通用规则在 [development-guide.md](development-guide.md)。
 
+## 军事 3.0：军团、战线与评估（2026-12-23）
+
+- 军事权威只在 `pk::MilitaryCore` 后台执行；界面与投影只读已发布帧，显示用的敌情按观察国过滤：`enemy_known` 为完整/部分/未知，未知不显示数字也不当作 0。隐藏敌军变化时发布内容逐字节不变，评估不写状态哈希。
+- 只保留军团编制，兵种配比随军团定额走；全国份额、旧模板、预留名额与旧后勤面板已删除。`corps.create/template/edit/remove` 与 `corps.assign_front` 不改条令；战时只允许战线级命令（`front.set_order` 0 固守 / 1 推进 / 2 强攻、增派/减少军团、`corps.open_front`），地块级移动/拆并在战时被拒绝并回传 `front_command_required`。
+- 边境按可达性分段；`open_front_options` 只给空闲且能走到该段的军团，途中地块丢失或道路失效时命令被拒绝并说明原因。补给按需分配，不存在战线后勤优先级。
+- 战斗宽度来自目录（时代 0～10：10～1800 人）。上阵顺序固定：步兵守线，机动兵少量并产生夺格后的突破口加成，炮兵不超过 30% 并加权破城；两面夹击只计一次。地方守备为地块人口的 0.8% × 最强线列兵种防御 × 筑城/民兵科技；守军参与防守并同步扣减经济侧士兵人口；无退路陷落时守军 40% 阵亡、60% 解散入人口。
+- `assess_front` 是战前和战时唯一的评估函数：给出 `share_bp`、`verdict`（`strong` ≥ 0.67、`ahead` ≥ 0.55、`even` > 0.45、`behind` > 0.33，其余 `weak`）、因素与 `days_min/days_max`（含最前一支军团的抵达天数）。`invasion_odds_bp` 用同一函数在宣战前比较己方全军与**可见**敌军全军在最易突破边境格上的优势。
+- AI 日程：各国错峰 30 日主决策、战时每 7 日、开战/失地/新战线次日紧急响应；和平与战时都只靠军团定额训练正规军；兵营选能一次容纳缺口的最小可用类型，放不下时选最大；收入不足以养 1 名士兵但国库够付 5 年两名守军军饷时保留守军；宣战门槛 42%，战局无望且半年无进展（180 日）时主动白和。所有阈值集中在 `military_core_ai.cpp` 顶部常量，改一组后用 `tools/ci/military_seed_sweep.py` 对比。
+- 界面三页：战局 `military_situation_page.gd`（战线卡 `military_front_card.gd` + 详情 `military_front_details.gd`、开辟战线 `military_open_front_panel.gd`、邻国 `military_neighbors_panel.gd`）、军团 `military_corps_page.gd` + `military_corps_editor.gd`、军备 `military_readiness_page.gd`；公共零件在 `military_kit.gd` 系列，禁止用术语、空态套话和裸数字。页签由 `country_navigation.gd::place_military_tabs` 并入国家页眉。
+- 验证入口：原生自测 `gdext/tests/military_core_selftest_main.cpp`（3738 项）；`tests/military/military_ui_test.gd`（真实鼠标/键盘/触摸、1280/1600/1920/手机横屏、60 天不重建节点）；多种子统计 `tools/ci/military_seed_sweep.py`。
+
 ## 世界难度、共同市场与行政区
 
 新游戏以 `WorldDifficulty` 为唯一预设，普通为默认。五档需求依次为 1、1.5、3、6、6 倍，AI 依次为 easy、normal、hard、extreme、extreme。游戏中不切换档位。正式配置必须携带难度、需求与范围，独立经济夹具可指定模式。

@@ -2,6 +2,7 @@
 // military_core.h inside the class.
     // military_core_war_section_assessment.inc
     std::vector<uint8_t> military_sight(int32_t observer) const;
+    int32_t invasion_odds_bp(int32_t us, int32_t enemy) const;
     CombatForce position_force(int32_t cell, int32_t country, const MilitaryWorldDigest &digest) const;
     MilitaryFrontAssessment assess_front(const MilitaryFront &line, int side, const std::vector<uint8_t> &sight, int order = -1) const;
     void prepare_front_assessments(int32_t observer);

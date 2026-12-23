@@ -9,7 +9,9 @@ bool test_ai_reaction(const MilitaryTerrainInput &t, std::string &report) {
     core.set_ai_country(1, true);
     core._truces.push_back({0, 1, 60});
     core._truces.push_back({1, 2, 100000}); // it has nobody of its own to attack
-    ST_STEP(sim, 59);
+    // Through the day-59 review, while the truce still binds: the victim has
+    // nobody to attack and will not meet again for a month.
+    ST_STEP(sim, 60);
     core._truces.erase(core._truces.begin(), core._truces.end() - 1);
     const auto organised = [&](const MilitaryCore &world) {
         int64_t heads = 0;
@@ -19,7 +21,6 @@ bool test_ai_reaction(const MilitaryTerrainInput &t, std::string &report) {
     };
     ST_CHECK(organised(core) > 0 && core.country_soldiers(1) > 0, "a peaceful AI keeps an establishment");
     // Attack it in the first half of its monthly cycle, long before the next review.
-    for (int i = 0; i < 30 && core._ai_next_decision_day[1] - core.last_day() < 28; ++i) ST_STEP(sim, sim.day + 1);
     ST_CHECK(core._ai_next_decision_day[1] - core.last_day() >= 28, "the review is weeks away");
     ST_CHECK(!core.at_war(1, 0) && !core.at_war(1, 2), "the victim is at peace");
     MilitaryCommand declare;

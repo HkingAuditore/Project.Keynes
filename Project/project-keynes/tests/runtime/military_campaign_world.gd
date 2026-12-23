@@ -9,6 +9,9 @@ extends WorldRuntimeHost
 ## Submit supply_warehouse through the existing _build_order(..., true) at
 ## the capital; a paid receipt is not a completed depot. Sample evidence daily.
 
+# Hands-off statistics: the player country is run by the military AI too.
+var everyone_is_ai := false
+
 static func campaign_config(base_config: NewGameConfig) -> NewGameConfig:
 	base_config.country.foreign_count = 2
 	return base_config
@@ -25,6 +28,7 @@ func _apply_runtime_climate_profile(generator_ref: MapGenerator) -> void:
 		return
 	var initializer := CampaignInitializer.new()
 	initializer._generator = generator_ref
+	initializer.everyone_is_ai = everyone_is_ai
 	initializer.requested = int(context.config.country.foreign_count)
 	context.config.country.foreign_count = 0
 	generator_ref._map_country_initializer = initializer
@@ -33,11 +37,16 @@ func _apply_runtime_climate_profile(generator_ref: MapGenerator) -> void:
 class CampaignInitializer extends "res://scripts/country/map_country_initializer.gd":
 	const Policy = preload("res://scripts/game/start_location_policy.gd")
 	var requested := 0
+	var everyone_is_ai := false
 	var route: Array[int] = [] # capital, four player settlements, north capital
 	var north_depth: Array[int] = []
 	var south := -1
 	var plans: Dictionary = {}
 	var settlements: Array[Dictionary] = []
+
+	func _arm_military_ai(player_handles: PackedInt64Array) -> Dictionary:
+		if everyone_is_ai: return _generator._military_facade.arm_ai(PackedInt64Array())
+		return super._arm_military_ai(player_handles)
 
 	# Last point before the generator republishes the official opening deposits.
 	func _gameplay_start_has_resource_topups(report: Dictionary) -> bool:

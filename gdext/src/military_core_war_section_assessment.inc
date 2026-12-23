@@ -203,6 +203,17 @@ MilitaryFrontAssessment MilitaryCore::assess_front(const MilitaryFront &line, in
             if (force.heads()) theirs.drain_q16 = mul_div(mul_div(MILITARY_Q16, std::min(field, force.heads()), force.heads()),
                 std::min(force.heads(), width), force.heads());
             expected_days(edge, local, ours, theirs, progress, order == 2, out.days_min, out.days_max);
+            // The fight starts when the first formation on this bank gets across.
+            int32_t lead = 0;
+            if (!engaged) for (int32_t army = _cell_head[size_t(from)]; army >= 0; army = _armies.next_in_cell[size_t(army)]) {
+                if (!_armies.active[size_t(army)] || _armies.owner_slot[size_t(army)] != us) continue;
+                const int32_t days = route_days(army, {cell});
+                if (days > 0 && (!lead || days < lead)) lead = days;
+            }
+            if (lead > 1 && out.days_min > 0) {
+                out.days_min += lead - 1;
+                if (out.days_max > 0) out.days_max += lead - 1;
+            }
         }
         out.factors.clear();
         const auto factor = [&](uint8_t code, int64_t effect_bp, bool ours) {
@@ -240,6 +251,44 @@ MilitaryFrontAssessment MilitaryCore::assess_front(const MilitaryFront &line, in
     });
     if (out.factors.size() > 3) out.factors.resize(3);
     return out;
+}
+
+// Before declaring: our share against the easiest visible border cell, ground,
+// walls and townspeople included. Both sides put their whole seen army on the
+// one shared front once at war, so both are counted whole; looking at the
+// single garrison of a quiet border cell once declared wars the defender then
+// walked through. Zero without a common border.
+int32_t MilitaryCore::invasion_odds_bp(int32_t us, int32_t enemy) const {
+    if (us < 0 || enemy < 0 || _cell_head.empty()) return 0;
+    const auto &d = _last_digest;
+    CombatForce column;
+    std::vector<int32_t> banks;
+    for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
+        if (effective_controller(*this, d, cell) != us) continue;
+        add_force(column, position_force(cell, us, d), {}, {});
+        banks.push_back(cell);
+    }
+    if (!column.heads()) return 0;
+    CombatForce line;
+    std::vector<uint8_t> sight;
+    if (_terrain.cell_count > 0 && !_cell_head.empty()) sight = military_sight(us);
+    for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
+        if (effective_controller(*this, d, cell) != enemy) continue;
+        // Only what our scouts can see counts; an army inland is not known
+        // before the war and must not change the decision.
+        if (size_t(cell) >= sight.size() || !sight[size_t(cell)]) continue;
+        add_force(line, position_force(cell, enemy, d), {}, {});
+    }
+    int64_t best = 0;
+    for (int32_t from : banks) for (int dir = 0; dir < 6; ++dir) {
+        const int32_t cell = _terrain.neighbors[size_t(from) * 6 + size_t(dir)];
+        if (cell < 0 || effective_controller(*this, d, cell) != enemy || step_cost_q16(from, cell, -1, d) < 0) continue;
+        const int64_t width = front_width(*this, d, us, cell);
+        const auto edge = measure_edge(*this, d, from, cell, d.day, deploy_force(column, width),
+            deploy_force(line, width), local_defence(*this, d, cell), 1);
+        best = std::max(best, mul_div(edge.attack, 10000, edge.total()));
+    }
+    return int32_t(best);
 }
 
 // Publication copy only, for the observing country.
