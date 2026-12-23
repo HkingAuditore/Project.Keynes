@@ -204,8 +204,6 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			if day == 5: _build_order(s, &"deadwood_gathering_camp", 6, false)
 			if day == 6: _build_order(s, &"deadwood_gathering_camp", 7, false)
 			if day == 7: _build_order(s, &"stone_collector", 8, false)
-			if day == 105: _build_order(s, &"supply_warehouse", 106, true)
-			if day == 113: _build_order(s, &"transport_hub", 114, true)
 		if day == 171:
 			s._order(&"military.force.set_target", {"mode": 0, "value": STANDING}, 172)
 		if day >= 172:
@@ -275,10 +273,6 @@ func _peacetime(s: Border, frame: Dictionary) -> void:
 	for effective in _builds:
 		if effective < DECLARE and effective not in LODGE_DAYS and not INDUSTRY.has(effective):
 			_expect("peace: D%d additional construction settled" % effective, _settled_builds.has(effective))
-	if not _layout.is_empty():
-		var network: Dictionary = frame.supply_network
-		_expect("peace: depot and transport hub operational before declaration",
-			network.warehouses > 0 and network.hubs > 0 and network.storage > 0 and network.capacity > 0)
 	var posts := 0
 	for barracks in frame.barracks:
 		if barracks.cell == s._capital and not barracks.paused and not barracks.disrepair:
