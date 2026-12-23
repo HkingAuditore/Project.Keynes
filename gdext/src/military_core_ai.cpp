@@ -52,7 +52,7 @@ constexpr int32_t kBudgetAlertBp = 2500;
 constexpr int32_t kBudgetWarBp = 4000;
 constexpr int32_t kPopCapPeaceBp = 500;      // soldiers <= 5% of population in peace
 constexpr int32_t kPopCapWarBp = 1000;       // <= 10% at war
-constexpr int32_t kInvasionOddsBp = 4200;     // the best border cell must look at least even
+constexpr int32_t kInvasionOddsBp = 4200;     // the best border cell must look worth a try
 constexpr int64_t kHomeGuardYears = 5;       // savings that must cover a home guard
 constexpr int32_t kMaxBuildsPerDecision = 2;
 constexpr size_t kMaxCorpsPerCountry = 8;

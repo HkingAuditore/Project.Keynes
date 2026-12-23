@@ -15,6 +15,7 @@
   - **发现的既有经济运行时崩溃**：启蒙局中 `seed 12`（第 133 天）与 `seed 20`（第 687 天）在夺格穿插“军团全灭/守军解散”时触发 `population_conservation_failed`，均为纪元间隙下船/解散与 POD 拥有状态同步差 1 人，属经济运行时边界问题，尚未修复；这两局不计入有效样本。复现命令：`PK_SWEEP_BORDER=1 PK_SWEEP_ERA=5 PK_SWEEP_TECHS=<启蒙科技列表> PK_SWEEP_SEED=12 PK_SWEEP_DAYS=140`。
 - 原生军事自测 3738 项通过（`tmp/st.sh` 等价于编译 `gdext/tests/military_core_selftest_main.cpp`）；静态架构守卫中 `check_size_ratchet.py` 仅报既有超限文件（不含本轮文件），`test_architecture_guards.py` 因本机无 MSVC 环境无法编译本地探针，`test_regression_evidence.py` 因 Windows 符号链接权限失败。
 - 长场景回归（800 余秒，串行）：`military_multination_survival_test` 88 项通过、`military_schedule_matrix_test` 1520 项通过、`military_era_progression_test` 46 项通过、`military_era_replay_test` 2787 项通过。`military_two_front_campaign_test` 7 项失败（基线 9 项）、`military_populated_campaign_test` 3 项失败（基线 23 项，并修复了用例仍下已删除的 `supply_warehouse`/`transport_hub` 建造单并在 `_peacetime` 读取旧仓网字段导致的脚本错误，见提交 `782077e7a`）、`military_early_replay_test` 8 项失败（与基线完全一致，冷载日 4/5/7/30 与局部容量保管 D77～D80）、`military_balance_test` 2 项失败（与基线一致）。剩余失败均为改动前已存在，未用放宽断言掩盖。
+- 另补跑并通过的专项：`military_postwar_replay_test` 3200 项、`military_postwar_accounts_test` 607 项、`military_mobilization_replay_test` 4224 项、`military_front_publication_test` 138 项，均 0 失败。宣战门槛提到 4500 的试验使王国局白和 32/46→38/45，已撤销；进攻方略处下风仍强推最好战线的试验（白和 34/48）也未改善，同样已撤销。临时基线工作树 `pk-military-base` 已移除。
 - 文档：重写 `docs/cpp-dots-runtime/military-runtime.md`（PKMI v14、后台执行、当前规则与已知问题），更新 `docs/architecture/module-map.md`、`feature-guides.md` 与 `docs/plans/military-v3-plan.md` 的勾选与说明。
 
 ## 军事 3.0 战斗取舍（2026-12-22，分支 `feat/military-v3`，未合入）
