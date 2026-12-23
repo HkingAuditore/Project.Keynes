@@ -51,7 +51,7 @@
 
 ## 6. 已知问题与边界
 
-- **经济侧潜在崩溃（合并后未再复现）**：纪元间隙的军团人员通道（下船/解散）与 POD 拥有状态同步存在差 1 的人口守恒问题，曾在“启蒙时代授予科技、三国相邻、种子 12”第 133 天触发 `population_conservation_failed`；合入外交/经济改动后种子 12/20 满 3 年不再复现，但王国 `seed 39` 第 401 天仍触发同一错误（根因未变），原复现命令保留：`PK_SWEEP_BORDER=1 PK_SWEEP_ERA=5 PK_SWEEP_TECHS=< T5 > PK_SWEEP_SEED=12 PK_SWEEP_DAYS=140`，见 `tools/ci/military_seed_sweep.py`）。基线 AI 在该局不夺格，故此前未暴露；属经济运行时问题，尚未修复。
+- **经济侧人口守恒崩溃（已修复，2026-12-23）**：此前在纪元间隙中，`COMMAND_ADD_POPULATION` 将活跃人口槽扣至 0 时排入 `STRUCTURAL_REMOVE_EMPTY`（槽位仍保持 `active=1`），同纪元间隙的 `COMMAND_ARMY_DISEMBARK` 通过 `allocate_slot` 复用该槽写入幸存者后，次日 `STRUCTURAL_COMMIT` 未判断 `population[source] > 0` 便调用 `release_slot` 抹除活人，导致王国 `seed 39` 第 401 天触发 `population_conservation_failed`（`population_error=-1`）。已在 `gdext/src/economy_runtime.cpp` 根治（`STRUCTURAL_REMOVE_EMPTY` 跳过已回填的存活槽位，并在纪元外 `COMMAND_ADD_POPULATION` 非零变更时置 `_opening_audit_force_full = true`），并补入原生回归测试 `remove_empty_skips_refilled_living_slot`；复跑王国 16 种子 × 3 年扫盘 16/16 有效、0 崩溃。
 - **既有失败（非军事）**：`military_unit_unlock_consistency_test`（`gunsmithy.tres` 多要求 `tech.timber_sawing`，经济侧资源）、`ui_scene_structure_test` 16 项（外交页、宣战横幅、调试页的控件构造方式）、`military_native_binding_test` 的大场景 p95 ≤ 2 ms（基线约 8 ms）。
 - 后期时代统计用“小经济 + 直接授科技”采样，军团规模只有 2～15 人，不能代表完整长局的后期兵力；真实跨时代结论以长期场景为准。
 - P5B 的“5 名试玩者”验收需要真人，尚未进行；与外交分支的合并与 AI 求和事件联调待对方提交后完成。

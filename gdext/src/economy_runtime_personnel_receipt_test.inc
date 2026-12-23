@@ -139,3 +139,45 @@ for (int id = 1; id <= 11; ++id) {
     if (!world_rt.apply_pod_command(order, error)) return false;
 }
 if (!expect(world_rt._pending_commands.empty(), "personnel_receipts_acknowledged")) return false;
+// Idle drain queues STRUCTURAL_REMOVE_EMPTY on an active slot; a subsequent
+// idle survivor disembark reuses that slot before the next epoch's
+// STRUCTURAL_COMMIT runs. Releasing a refilled slot would delete living people.
+world_rt._epoch_active = false;
+world_rt._opening_audit_force_full = false;
+world_rt._structural_commands.clear();
+{
+    RuntimeEconomyPodCommand drain;
+    drain.request_id = 12;
+    drain.opcode = E::COMMAND_ADD_POPULATION;
+    drain.target_cohort = pop.handle_for_slot(returned_slot);
+    drain.payload0 = -pop.population[returned_slot];
+    if (!world_rt.apply_pod_command(drain, error) ||
+        !expect(pop.population[returned_slot] == 0 && world_rt._opening_audit_force_full &&
+                world_rt._structural_commands.size() == 1 &&
+                world_rt._structural_commands.front().opcode == E::STRUCTURAL_REMOVE_EMPTY &&
+                world_rt._structural_commands.front().source_slot == returned_slot,
+                "idle_drain_queues_remove_empty_and_forces_opening_audit")) return false;
+    const int32_t survivor_row = world_rt._army_personnel.ensure(104);
+    world_rt._army_personnel.cell[survivor_row] = 0;
+    world_rt._army_personnel.signature_id[survivor_row] = 0;
+    world_rt._army_personnel.population[survivor_row] = 1;
+    world_rt._army_personnel.funds[survivor_row] = 13;
+    RuntimeEconomyPodCommand disembark;
+    disembark.request_id = 13;
+    disembark.opcode = E::COMMAND_ARMY_DISEMBARK;
+    disembark.target_cohort = 104;
+    disembark.target_cell = 0;
+    disembark.target_country = 0;
+    disembark.payload0 = 1;
+    disembark.payload1 = 0;
+    if (!world_rt.apply_pod_command(disembark, error) ||
+        !expect(pop.active[returned_slot] != 0 && pop.population[returned_slot] == 1 &&
+                pop.funds[returned_slot] == 74,
+                "idle_disembark_refills_drained_slot")) return false;
+    const auto stale_remove = world_rt._structural_commands.front();
+    world_rt._structural_commands.clear();
+    if (!world_rt.commit_structural(stale_remove, error) ||
+        !expect(pop.active[returned_slot] != 0 && pop.population[returned_slot] == 1 &&
+                pop.funds[returned_slot] == 74,
+                "remove_empty_skips_refilled_living_slot")) return false;
+}

@@ -365,6 +365,7 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error,
                     static_cast<int64_t>(cmd.target_handle), -1, before, after);
             _external_population_delta = saturating_add(_external_population_delta, actual_delta,
                                                         _saturation_count);
+            if (!_epoch_active && actual_delta != 0) _opening_audit_force_full = true;
             if (actual_delta != 0)
                 _structural_touched_cells.push_back(event_cell);
             if (after == 0) {
@@ -692,6 +693,10 @@ bool NativeEconomyRuntime::commit_structural(const StructuralCommand &cmd,
     const int32_t source_cell = population_store().page_cell[source / COHORT_PAGE_SIZE];
     const int64_t source_handle = static_cast<int64_t>(population_store().handle_for_slot(source));
     if (cmd.opcode == STRUCTURAL_REMOVE_EMPTY) {
+        // A later command (such as an idle army disembark, birth, or cohort
+        // move) can refill an active empty slot before STRUCTURAL_COMMIT runs.
+        // Releasing a living cohort would silently destroy its population.
+        if (population_store().population[source] > 0) return true;
         const int64_t estate_funds = population_store().funds[source];
         const int64_t country_handle = _country_runtime == nullptr ? 0
             : country_reads().country_handle_for_cell(source_cell);
