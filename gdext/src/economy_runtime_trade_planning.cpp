@@ -98,6 +98,8 @@ bool NativeEconomyRuntime::route_trade_source(
         const int64_t relief_q16 = trade_relief_pressure_q16(
             dest_market, source.good, sat);
         const bool relief_route = relief_q16 >= Q16_ONE / 8;
+        const int32_t delivery_efficiency_q16 = trade_delivery_efficiency_q16(
+            source.country, destination.country, source.good, route_cost);
         int32_t source_price = 0;
         int32_t destination_price = 0;
         int64_t profit = 0;
@@ -105,15 +107,18 @@ bool NativeEconomyRuntime::route_trade_source(
         const int64_t quantity = profitable_trade_quantity(
             eff_src, eff_dst, source.good, requested_quantity,
             relief_route, source_price, destination_price, profit,
-            margin_q16, sat);
+            margin_q16, sat, delivery_efficiency_q16);
         if (quantity <= 0) {
             int32_t unit_source = 0;
             int32_t unit_destination = 0;
             int64_t unit_profit = 0;
             int64_t unit_margin = 0;
+            const int64_t probe_qty = std::max<int64_t>(
+                1, (Q16_ONE + delivery_efficiency_q16 - 1) /
+                       std::max(1, delivery_efficiency_q16));
             profitable_trade_quantity(eff_src, eff_dst, source.good,
-                1, true, unit_source, unit_destination, unit_profit,
-                unit_margin, sat);
+                probe_qty, true, unit_source, unit_destination, unit_profit,
+                unit_margin, sat, delivery_efficiency_q16);
             if (unit_destination <= unit_source) {
                 ++_trade_rejected_no_spread;
                 record_trade_signal_attempt(destination.cell, source.good,
@@ -138,7 +143,12 @@ bool NativeEconomyRuntime::route_trade_source(
         if (relief_route) ++_trade_relief_candidates;
         const TradeQuote line_quote = make_trade_quote(
             eff_src, eff_dst, source.good, quantity,
-            source_price, destination_price, relief_route, sat);
+            source_price, destination_price, relief_route, sat,
+            delivery_efficiency_q16);
+        if (line_quote.delivered_quantity <= 0) {
+            ++_trade_rejected_profit;
+            return false;
+        }
         int64_t density_profit = line_quote.combined_profit;
         if (relief_route && density_profit <= 0) {
             density_profit = std::max<int64_t>(1, mul_div_sat(
@@ -164,6 +174,8 @@ bool NativeEconomyRuntime::route_trade_source(
         candidate.source_price = source_price;
         candidate.destination_price = destination_price;
         candidate.quantity = quantity;
+        candidate.delivered_quantity = line_quote.delivered_quantity;
+        candidate.delivery_efficiency_q16 = delivery_efficiency_q16;
         candidate.expected_profit = line_quote.combined_profit;
         candidate.base_value = line_quote.base;
         candidate.retail_value = line_quote.retail;

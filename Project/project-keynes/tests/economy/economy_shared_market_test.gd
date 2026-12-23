@@ -1012,8 +1012,22 @@ func _test_national_market(compiled: Dictionary, catalog: Dictionary) -> void:
 	var rejected := Checkpoint.restore_economy(other, saved.chunks)
 	_expect("regional rules cannot install a national save", not bool(rejected.get("ok", true)))
 	for invalid in [{"market_scope": 2}, {"market_scope": 0.2}, {"world_difficulty": "4"}, {"world_difficulty": 5}, {"world_difficulty": 4, "market_scope": 0},
-			{"world_difficulty": 3, "market_scope": 1},
-			{"world_difficulty": 1, "market_scope": 0, "preset_need_scale_q16": WorldDifficulty.need_scale_q16(1)}, {"family_max_per_district": 5}]:
+			{"world_difficulty": 2, "market_scope": 0},
+			{"world_difficulty": 3, "market_scope": 0},
+			{"world_difficulty": 1, "market_scope": 0, "preset_need_scale_q16": WorldDifficulty.need_scale_q16(1)},
+			{"world_difficulty": 1, "market_scope": 0, "need_scale_by_tier_q16": WorldDifficulty.need_scale_q16(1),
+				"preset_need_scale_q16": WorldDifficulty.need_scale_q16(1),
+				"survival_scale_q16": WorldDifficulty.survival_scale_q16(1),
+				"preset_survival_scale_q16": WorldDifficulty.survival_scale_q16(1),
+				"elasticity_curve_q16": WorldDifficulty.elasticity_curve_q16(0),
+				"preset_elasticity_curve_q16": WorldDifficulty.elasticity_curve_q16(1)},
+			{"world_difficulty": 2, "market_scope": 1, "need_scale_by_tier_q16": WorldDifficulty.need_scale_q16(2),
+				"preset_need_scale_q16": WorldDifficulty.need_scale_q16(2),
+				"survival_scale_q16": WorldDifficulty.survival_scale_q16(0),
+				"preset_survival_scale_q16": WorldDifficulty.survival_scale_q16(2),
+				"elasticity_curve_q16": WorldDifficulty.elasticity_curve_q16(2),
+				"preset_elasticity_curve_q16": WorldDifficulty.elasticity_curve_q16(2)},
+			{"family_max_per_district": 5}]:
 		var rules := _economy_profile(false)
 		rules.merge(invalid, true)
 		var bad := _new_ext(compiled, n)
@@ -1043,6 +1057,10 @@ func _test_disconnected_countries(compiled: Dictionary, catalog: Dictionary, mer
 		profile.market_scope = WorldDifficulty.preset(level).market_scope
 		profile.need_scale_by_tier_q16 = WorldDifficulty.need_scale_q16(level)
 		profile.preset_need_scale_q16 = WorldDifficulty.need_scale_q16(level)
+		profile.survival_scale_q16 = WorldDifficulty.survival_scale_q16(level)
+		profile.preset_survival_scale_q16 = WorldDifficulty.survival_scale_q16(level)
+		profile.elasticity_curve_q16 = WorldDifficulty.elasticity_curve_q16(level)
+		profile.preset_elasticity_curve_q16 = WorldDifficulty.elasticity_curve_q16(level)
 		ext.configure_economy(catalog, profile, n, 1997)
 		_capture_line_trade_topology(ext, n)
 		var stock := PackedInt64Array()
@@ -1063,8 +1081,8 @@ func _test_disconnected_countries(compiled: Dictionary, catalog: Dictionary, mer
 		_expect("level %d keeps unowned cells separate" % level,
 			ext.get_market_cell_snapshot(2).market_id != ext.get_market_cell_snapshot(5).market_id)
 		_expect("level %d enclave scope and family exclusion" % level, remote.family_founding_reason == "no_district"
-			and remote.world_difficulty == level and (remote.market_id == home.market_id) == (level != WorldDifficulty.EXTREME)
-			and remote.stock[food] == (0 if level == WorldDifficulty.EXTREME else 9000000))
+			and remote.world_difficulty == level and (remote.market_id == home.market_id) == (level < WorldDifficulty.HARD)
+			and remote.stock[food] == (0 if level >= WorldDifficulty.HARD else 9000000))
 
 
 func _test_empty_land_food_buffer(compiled: Dictionary, catalog: Dictionary) -> void:

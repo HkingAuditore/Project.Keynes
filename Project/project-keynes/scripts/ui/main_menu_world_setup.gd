@@ -44,6 +44,7 @@ var _layout_syncing := false
 var _foreign_syncing := false
 var _pkmap_path := ""
 var _pkmap_pick_syncing := false
+var _easter_egg_check: CheckBox = null
 
 
 func _configure_new_game_form() -> void:
@@ -99,7 +100,10 @@ func _configure_new_game_form() -> void:
 func _pick_random_country_name() -> void:
 	if CountryNamesPack == null:
 		return
-	var names: PackedStringArray = CountryNamesPack.display_names
+	var pack: CountryNamePackProfile = CountryNamesPack
+	if _crowdfunding_easter_egg_enabled():
+		pack = CrowdfundingEasterEggPack.merge_country_name_pack(pack)
+	var names: PackedStringArray = pack.display_names
 	if names.is_empty():
 		return
 	var rng := RandomNumberGenerator.new()
@@ -141,6 +145,26 @@ func _configure_difficulty_options() -> void:
 		_sync_map_preview(false)
 	)
 	_update_difficulty_hint()
+	_configure_easter_egg_toggle()
+
+
+func _configure_easter_egg_toggle() -> void:
+	if _easter_egg_check != null or _difficulty_hint == null:
+		return
+	var parent := _difficulty_hint.get_parent()
+	if parent == null:
+		return
+	_easter_egg_check = CheckBox.new()
+	_easter_egg_check.name = "CrowdfundingEasterEggCheck"
+	_easter_egg_check.text = "启用众筹彩蛋词库"
+	_easter_egg_check.tooltip_text = "开启后将把众筹支持者定制的国家、城市与人物名称加入本局随机池。"
+	_easter_egg_check.button_pressed = false
+	parent.add_child(_easter_egg_check)
+	parent.move_child(_easter_egg_check, _difficulty_hint.get_index() + 1)
+
+
+func _crowdfunding_easter_egg_enabled() -> bool:
+	return _easter_egg_check != null and _easter_egg_check.button_pressed
 
 
 func _update_difficulty_hint() -> void:

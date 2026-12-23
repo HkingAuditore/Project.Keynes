@@ -168,9 +168,24 @@ static func command_rejection_message(code: String) -> String:
 		"military_executor_unavailable": "军事机构尚未接通。",
 		"command_shares_exceed_10000": "兵种份额合计不能超过 100%。",
 		"opinion_too_low": "对方不愿签约，好感不足。",
+		"deal_pending": "一份附款条约正在等候付款。",
+		"deal_not_available": "不能向该国提出附款条约。",
+		"deal_reparations_due": "两国间还有战争赔款未清。",
+		"gift_no_income": "本国没有足够的年收入。",
+		"gift_treasury_short": "国库现金不足。",
+		"gift_on_the_way": "上一份礼物还在路上。",
+		"diplomacy_payment_failed": "付款没有成功，约定作废。",
 		"embargo_active": "双方仍有贸易禁运，对方拒绝签约。",
 		"recent_breach": "撕约冷却期未过，对方拒绝重新立约。",
 		"at_war": "双方正在交战，无法签约。",
+		"peace_offer_missing": "对方没有提出和议。",
+		"war_truce_active": "停战尚未到期，未能宣战。",
+		"war_allies": "双方仍是盟友，未能宣战。",
+		"war_non_aggression_active": "互不侵犯条约仍有效，未能宣战。",
+		"war_breach_cooldown": "撕约冷却未满，未能宣战。",
+		"war_alliance_cooldown": "解盟不满 180 日，未能宣战。",
+		"war_already_active": "双方已在交战。",
+		"war_no_soldiers": "没有可用兵力，未能宣战。",
 		"command_country_unknown": "该国已不存在。",
 	}.get(code, "无法执行该军事指令。")
 
@@ -572,9 +587,20 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 			entry["terms"] = args.get("terms", [])
 			if String(id) == "military.peace.respond":
 				entry["count"] = 1 if bool(args.get("accept", false)) else 0
+				entry["proposal"] = int(args.get("proposal", 0))
 		"diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance", "diplomacy.embargo":
 			entry["other"] = int(args.get("target", 0))
 			entry["enabled"] = bool(args.get("enabled", true))
+		"diplomacy.set_trade_stance":
+			entry["other"] = int(args.get("target", 0))
+			entry["count"] = preload("res://scripts/game/player_command_validation.gd").DIPLOMACY_STANCES.find(args.get("stance", ""))
+		"diplomacy.send_gift":
+			entry["other"] = int(args.get("target", 0))
+			entry["count"] = int(args.get("tier", -1))
+		"diplomacy.propose_deal":
+			entry["other"] = int(args.get("target", 0))
+			entry["count"] = int(args.get("treaty", 0))
+			entry["value"] = int(args.get("amount", 0))
 		"diplomacy.tariff_default":
 			entry["other"] = int(args.get("target", 0))
 			entry["mult_bp"] = int(args.get("mult_bp", 10000))

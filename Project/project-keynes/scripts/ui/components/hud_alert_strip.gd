@@ -77,8 +77,8 @@ static func build_alerts(
 		var enemy_name := String(first_war.get("enemy_name", "")).strip_edges()
 		var war_label := ("交战 · %s" % enemy_name) if (active_wars.size() == 1 and not enemy_name.is_empty()) \
 			else ("交战 %d 场" % active_wars.size())
-		var war_tip := ("正与 %s 交战\n点击查看外交战事" % enemy_name) if (active_wars.size() == 1 and not enemy_name.is_empty()) \
-			else ("当前卷入 %d 场战争\n点击查看外交战事" % active_wars.size())
+		var war_tip := ("正与 %s 交战\n点击查看战争" % enemy_name) if (active_wars.size() == 1 and not enemy_name.is_empty()) \
+			else ("当前卷入 %d 场战争\n点击查看战争" % active_wars.size())
 		items.append({
 			"key": "active_war",
 			"tone": "risk",

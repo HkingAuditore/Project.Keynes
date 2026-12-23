@@ -272,9 +272,12 @@ float pk_cell_field_dom_weight(HexCellField f) {
 // row 越界（南北边界）= padding，类别按 B_SEA_ICE（与今天 cid < 0 的表现一致），
 // 不查表。用 mix 而不是 if：本函数在 fragment 里被无条件调用 3 次。
 vec4 pk_cell_table_fetch(ivec2 c, int layer) {
-	int row = clamp(c.y, 0, pk_cell_map_h - 1);
-	vec4 v = texelFetch(cell_table, ivec3(pk_posmod(c.x, pk_cell_map_w), row, layer), 0);
-	float inside = step(0.0, float(c.y)) * step(float(c.y), float(pk_cell_map_h - 1));
+	highp int map_h = pk_cell_map_h;
+	highp int map_w = pk_cell_map_w;
+	highp int row = clamp(c.y, 0, map_h - 1);
+	highp int col = pk_posmod(c.x, map_w);
+	vec4 v = texelFetch(cell_table, ivec3(col, row, layer), 0);
+	float inside = step(0.0, float(c.y)) * step(float(c.y), float(map_h - 1));
 	// padding 的 class 只有 R 通道有意义（= B_SEA_ICE），其余通道置 0。
 	vec4 pad = vec4(float(B_SEA_ICE) / 255.0, 0.0, 0.0, 0.0);
 	return mix(pad, v, inside);

@@ -24,6 +24,21 @@
     // 满意度分母、生活成本、承载力、殖民与军队口粮都自动同比例。
     // 默认全 1.0，等于旧行为；由 `configure_profile` 从 profile 覆盖。
     std::array<int32_t, 3> _need_scale_by_tier_q16{{65536, 65536, 65536}};
+    int32_t _survival_scale_q16 = 65536;
+    // 世界难度弹性曲线倍率（Q16，65536 = 1.0），与 GDScript `WorldDifficulty.ELASTICITY_*` 对齐。
+    enum ElasticityScaleSlot : size_t {
+        ELASTICITY_WEALTH = 0,
+        ELASTICITY_WEALTH_MIN = 1,
+        ELASTICITY_WEALTH_MAX = 2,
+        ELASTICITY_PRICE = 3,
+        ELASTICITY_PRICE_FLOOR = 4,
+        ELASTICITY_PRICE_CAP = 5,
+        ELASTICITY_GOOD_PRICE = 6,
+        ELASTICITY_CARRYING = 7,
+        ELASTICITY_SCALE_COUNT = 8,
+    };
+    std::array<int32_t, ELASTICITY_SCALE_COUNT> _elasticity_scales_q16{
+        {65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536}};
     std::vector<Rule> _rules;
     std::vector<int64_t> _rule_params;
     EconomyKeyedVariableRecords<std::string> _profession_ids{{{26, 9}, "catalog_ids.profession_ids", EconomyFieldEncoding::CanonicalRecord, 1}};

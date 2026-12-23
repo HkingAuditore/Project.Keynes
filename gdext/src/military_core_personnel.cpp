@@ -222,6 +222,9 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
         days.front() = {};
     }
     for (const MilitaryIntentReceipt &r : receipts) {
+        if (r.kind == MILITARY_INTENT_TRANSFER_CASH && (r.source_id & DIPLOMACY_PAYMENT_SOURCE)) {
+            settle_diplomacy_payment(r); continue;
+        }
         if (r.kind == MILITARY_INTENT_TRANSFER_CASH || r.kind == MILITARY_INTENT_TRANSFER_GOODS ||
             r.kind == MILITARY_INTENT_TRANSFER_TERRITORY || r.kind == MILITARY_INTENT_ANNEX_COUNTRY) {
             settle_treaty_transfer(r); continue;

@@ -3,28 +3,18 @@ extends SceneTree
 ## 外交章的渲染验收。需要渲染（不要加 --headless）：
 ##   godot --path Project/project-keynes -s res://tests/qa/diplomacy_workspace_screenshot_qa.gd
 ##
-## 两种 UI 宽（1280×720 / 1600×900）各跑两遍：工作区单独成一页，以及挂进真实的
-## CountryPanel 外壳。模型来自 `tests/ui/diplomacy_workspace_test.gd` 的 fixture，
-## 所以断言与截图看的是同一组数字。
-##
-## 除了出图，这里还做三件事后检查（都是「肉眼才看得出」的退化的自动化版本）：
-##   1. 章节页签不许退化成纯图标；
-##   2. 名录必须真的列出国家、两张档案的标题必须是国名/敌名；
-##   3. 主按钮在 1280 宽下不能被裁掉（页脚宽度够用）。
+## 挂进真实的 CountryPanel 外壳，逐状态出图，并检查：
+##   1. 桌面档的宣战 / 议和按钮不滚动就能看到；
+##   2. 任何可见文字都没有被裁成省略号；
+##   3. 页面没有横向溢出。
+## 输出目录默认 <repo>/tmp/diplomacy_ui，可用环境变量 PK_DIPLOMACY_SHOTS 改写。
 
-## 输出目录落在 <repo>/tmp 下，运行时从 res:// 反推，避免把本机绝对路径写进仓库。
-var OUTPUT_DIR := _repo_tmp().path_join("diplomacy_ui")
-
-
-static func _repo_tmp() -> String:
-	return ProjectSettings.globalize_path("res://").path_join("../..").simplify_path().path_join("tmp")
-const SCENE := "res://scenes/ui/diplomacy_workspace.tscn"
 const PANEL_SCENE := "res://scenes/ui/country_panel.tscn"
 const THEME := "res://assets/themes/player_session_theme.tres"
 const HARNESS := preload("res://tests/ui/diplomacy_workspace_test.gd")
-const PARCHMENT := Color("e4d9bf")
-const CHAPTER_IDS := ["overview", "countries", "wars"]
+const BACKDROP := Color("6b6455")
 
+var _out := ""
 var _failures := PackedStringArray()
 
 
@@ -33,8 +23,13 @@ func _init() -> void:
 
 
 func _run() -> void:
-	DirAccess.make_dir_recursive_absolute(OUTPUT_DIR)
-	for size in [Vector2i(1280, 720), Vector2i(1600, 900)]:
+	_out = OS.get_environment("PK_DIPLOMACY_SHOTS")
+	if _out.is_empty():
+		_out = ProjectSettings.globalize_path("res://").path_join("../..").simplify_path().path_join("tmp/diplomacy_ui")
+	DirAccess.make_dir_recursive_absolute(_out)
+	await _run_envoys(Vector2i(1280, 720))
+	await _run_envoys(Vector2i(540, 960))
+	for size in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(2100, 900), Vector2i(1024, 600), Vector2i(540, 960)]:
 		await _run_size(size)
 	print("diplomacy screenshot qa: %d failures" % _failures.size())
 	for failure in _failures:
@@ -42,99 +37,130 @@ func _run() -> void:
 	quit(0 if _failures.is_empty() else 1)
 
 
-func _run_size(size: Vector2i) -> void:
+func _states() -> Dictionary:
+	var day: int = HARNESS.DAY
+	var peace := HARNESS.fixture_model()
+	var treaties: Dictionary = HARNESS.set_relation(HARNESS.fixture_model(), HARNESS.NEIGHBOUR_SLOT, 46, {
+		"alliance": true, "open_borders": true, "non_aggression": true, "non_aggression_until": day + 2900,
+		"war_reason": "war_allies", "tariff_default_bp": 5000, "ally_slots": [HARNESS.FAR_SLOT],
+		"tariff_goods": {1: 20000, 2: 30000}})
+	var cooling: Dictionary = HARNESS.set_relation(HARNESS.fixture_model(), HARNESS.NEIGHBOUR_SLOT, -48, {
+		"nap_cooldown_until": day + 200, "embargo_by_us": true, "war_reason": "war_breach_cooldown",
+		"war_blocked_until": day + 200, "accept_non_aggression": {"reason": "recent_breach"},
+		"accept_open_borders": {"reason": "embargo_active"}, "accept_alliance": {"reason": "embargo_active"}})
+	var dealing: Dictionary = HARNESS.set_relation(HARNESS.fixture_model(), HARNESS.NEIGHBOUR_SLOT, 12, {
+		"treasury": 90000000, "envoys": 2, "gift_costs": [1200000, 3600000, 9600000], "gift_opinion": [4, 8, 18],
+		"gift_reason": "", "history": [{"day": 400, "kind": 1, "detail": 1, "ours": false},
+			{"day": 330, "kind": 7, "detail": 8, "ours": true, "value": 3600000}, {"day": 201, "kind": 2, "detail": 3, "ours": false}],
+		"accept_alliance": {"accepted": false, "score": -13, "threshold": 0, "reason": "opinion_too_low",
+			"deal_price": 41600000, "factors": {"base_reluctance": -35, "opinion": 12, "open_borders": 10}}})
+	return {"dealing": [dealing, HARNESS.NEIGHBOUR_HANDLE], "peace": [peace, HARNESS.NEIGHBOUR_HANDLE], "war": [peace, HARNESS.ENEMY_HANDLE],
+		"treaties": [treaties, HARNESS.NEIGHBOUR_HANDLE], "cooldown": [cooling, HARNESS.NEIGHBOUR_HANDLE]}
+
+
+## 来使事件用事件系统自己的面板；文案取正式文案表，占位符按后台的方式填。
+func _run_envoys(size: Vector2i) -> void:
 	DisplayServer.window_set_size(size)
 	root.size = size
-	await _settle()
+	for _index in range(4):
+		await process_frame
 	var backdrop := ColorRect.new()
-	backdrop.color = PARCHMENT
+	backdrop.color = BACKDROP
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.theme = load(THEME) as Theme
 	root.add_child(backdrop)
-	await process_frame
-
-	# 1) 工作区单独成一页
-	var frame := MarginContainer.new()
-	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "top", "right", "bottom"]:
-		frame.add_theme_constant_override("margin_" + side, 24)
-	backdrop.add_child(frame)
-	var workspace := (load(SCENE) as PackedScene).instantiate()
-	frame.add_child(workspace)
-	await process_frame
-	workspace.call("set_model", HARNESS.fixture_model())
-	for chapter_id in CHAPTER_IDS:
-		workspace.call("select_chapter", String(chapter_id))
-		await _capture("diplomacy_%s_%dx%d" % [chapter_id, size.x, size.y])
-		await _check_page(workspace, "%s page" % chapter_id)
-	_check_chapters(workspace)
-	frame.queue_free()
-	await process_frame
-
-	# 2) 挂进真实的 CountryPanel 外壳（书脊 / 页头都在）
-	var panel := (load(PANEL_SCENE) as PackedScene).instantiate()
-	backdrop.add_child(panel)
-	await process_frame
-	var model: Dictionary = HARNESS.fixture_model()
-	model["country_name"] = "青川"
-	panel.call("show_section", "diplomacy", model)
-	await process_frame
-	var shell_workspace := panel.get("_diplomacy_workspace") as Control
-	if shell_workspace == null:
-		_failures.append("country panel does not mount the diplomacy workspace")
-	else:
-		for chapter_id in CHAPTER_IDS:
-			shell_workspace.call("select_chapter", String(chapter_id))
-			await _capture("diplomacy_%s_shell_%dx%d" % [chapter_id, size.x, size.y])
-		await _check_page(shell_workspace, "shell")
-		_check_chapters(shell_workspace)
+	var dialog = load("res://scripts/ui/components/narrative_event_dialog.gd").new()
+	backdrop.add_child(dialog)
+	var wording: Dictionary = load("res://scripts/narrative/narrative_diplomacy_text.gd").EVENTS
+	for id in ["alliance", "peace", "call_to_arms"]:
+		var blanks := {"{from}": "河洛", "{enemy}": "赤原", "{goodwill}": "-25" if id == "call_to_arms" else "+15", "{penalty}": "40", "{days}": "180",
+			"{years}": "10", "{amount}": "360", "{date}": "第3年 · 4月2日"}
+		var fill := func(text: String) -> String:
+			for key in blanks:
+				text = text.replace(key, blanks[key])
+			return text
+		var options := []
+		for key in ["accept", "refuse"]:
+			options.append({"text": fill.call(wording[id][key].text), "eligible": true, "outcomes": [
+				{"probability_percent": 100, "costly": wording[id][key].get("costly", false), "effect_summaries": wording[id][key].effects.map(fill)}]})
+		dialog.present_offer({"offer_id": 1, "event_id": "evt.diplomacy." + id, "cell_idx": 3, "era_index": 2,
+			"date_text": "第2年 · 1月9日", "title": fill.call(wording[id].title), "body_text": fill.call(wording[id].bodies[1]),
+			"tags": ["diplomacy"], "options": options, "meta": {"kind": "diplomacy", "from_handle": HARNESS.NEIGHBOUR_HANDLE,
+				"from_slot": HARNESS.NEIGHBOUR_SLOT, "from_name": "河洛", "opinion": 24}})
+		await _capture("%d_envoy_%s" % [size.x, id])
+		if not dialog._envoy_header.visible or not dialog._envoy_header.get_node("Open").is_visible_in_tree():
+			_failures.append("%d envoy %s: header missing" % [size.x, id])
 	backdrop.queue_free()
 	await process_frame
 
 
-## 页签不许退化成纯图标（中文标签在窄页头上最容易先被吞掉）。
-func _check_chapters(workspace: Control) -> void:
-	var nav := workspace.get_node_or_null("%ChapterNav") as Control
-	if nav == null:
-		_failures.append("chapter nav missing")
-		return
-	if bool(nav.get("icon_only")):
-		_failures.append("chapter tabs fell back to icon-only at %s" % nav.size)
-	if int((nav.get("chapters") as Array).size()) != CHAPTER_IDS.size():
-		_failures.append("chapter nav exposes the wrong number of tabs")
+func _run_size(size: Vector2i) -> void:
+	DisplayServer.window_set_size(size)
+	root.size = size
+	for _index in range(4):
+		await process_frame
+	var backdrop := ColorRect.new()
+	backdrop.color = BACKDROP
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.theme = load(THEME) as Theme
+	root.add_child(backdrop)
+	var panel := (load(PANEL_SCENE) as PackedScene).instantiate()
+	backdrop.add_child(panel)
+	await process_frame
+	var states := _states()
+	for id in states:
+		panel.call("show_section", "diplomacy", states[id][0])
+		await process_frame
+		var ws := panel.get("_diplomacy_workspace") as DiplomacyWorkspace
+		ws.set_player_controller(HARNESS.FakeController.new())
+		if id == "peace" and ws._drill:
+			await _capture("%d_roster" % size.x)
+		ws.focus_country(states[id][1])
+		await _capture("%d_%s" % [size.x, id])
+		_check(ws, "%dx%d %s" % [size.x, size.y, id], size)
+		if id == "peace":
+			ws._attitude.toggle()
+			ws._power_button.button_pressed = true
+			await process_frame
+			ws.get_node("%SheetScroll").scroll_vertical = 100000
+			await _capture("%d_expanded" % size.x)
+			ws._attitude.toggle()
+			ws._power_choice = -1
+		if id == "dealing":
+			ws.get_node("%HistoryButton").button_pressed = true
+			await _capture("%d_history" % size.x)
+			ws.get_node("%HistoryButton").button_pressed = false
+			ws._gift_button.pressed.emit()
+			await _capture("%d_gift" % size.x)
+			ws.pop_mobile_subview()
+		if id == "treaties":
+			ws._treaty_rows.get_child(2).action_button().pressed.emit()
+			await _capture("%d_confirm" % size.x)
+			ws.pop_mobile_subview()
+		ws.pop_mobile_subview()
+	backdrop.queue_free()
+	await process_frame
 
 
-func _check_page(workspace: Control, tag: String) -> void:
-	if not bool(workspace.call("view_model").call("available")):
-		_failures.append("%s: view model unavailable" % tag)
-		return
-	var snapshot: Dictionary = workspace.call("debug_snapshot")
-	var chapter := String(snapshot.get("chapter", ""))
-	# 名录只在「国家」章填充；其余章读的是同一个视图模型的名单长度。
-	if chapter == "countries" and int(snapshot.get("roster_rows", 0)) <= 0:
-		_failures.append("%s: roster ledger is empty" % tag)
-	var title := workspace.get_node_or_null("%SheetTitle") as Label
-	if chapter == "countries":
-		if title == null or String(title.text) == "未选择国家":
-			_failures.append("%s: country sheet has no selection" % tag)
-	# 印章按钮在窄屏上被裁掉是旧账，这里按实际矩形判一次。
-	if chapter == "wars":
-		var peace := workspace.get_node_or_null("%WarPeaceButton") as Button
-		if peace == null or peace.size.x < 60.0:
-			_failures.append("%s: 议和 button is clipped (%.1f px)" % [tag, peace.size.x if peace != null else 0.0])
+func _check(ws: DiplomacyWorkspace, tag: String, size: Vector2i) -> void:
+	var frame := (ws.get_node("%SheetScroll") as Control).get_global_rect()
+	for button in [ws._declare_button, ws._peace_button]:
+		if button.is_visible_in_tree() and size.x >= 1280 and button.get_global_rect().end.y > frame.end.y + 0.5:
+			_failures.append("%s: %s is below the fold by %.0f" % [tag, button.text, button.get_global_rect().end.y - frame.end.y])
+	for node in ws.find_children("*", "Label", true, false):
+		var label := node as Label
+		if not label.is_visible_in_tree() or label.text.is_empty() or label.autowrap_mode != TextServer.AUTOWRAP_OFF:
+			continue
+		var width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+		if width > label.size.x + 1.0:
+			_failures.append("%s: '%s' is clipped (%.0f > %.0f)" % [tag, label.text, width, label.size.x])
+	for node in ws.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button.is_visible_in_tree() and button.get_global_rect().end.x > ws.get_global_rect().end.x + 1.0:
+			_failures.append("%s: button '%s' overflows" % [tag, button.text])
 
 
 func _capture(name: String) -> void:
-	await create_timer(UITokens.ANIM_MED + 0.05).timeout
+	await create_timer(UITokens.ANIM_MED + 0.1).timeout
 	await RenderingServer.frame_post_draw
-	var image := root.get_texture().get_image()
-	if image == null:
+	if root.get_texture().get_image().save_png(_out.path_join("%s.png" % name)) != OK:
 		_failures.append("%s: capture failed" % name)
-		return
-	var path := OUTPUT_DIR.path_join("%s.png" % name)
-	print("[capture] %s error=%d" % [path, image.save_png(path)])
-
-
-func _settle() -> void:
-	for _index in range(3):
-		await process_frame

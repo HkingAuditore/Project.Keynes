@@ -23,7 +23,7 @@ class PapercutCrest extends Control:
 		draw_circle(c, r - 1.0, _color)
 		draw_arc(c, r - 3.5, 0.0, TAU, 36, Color(0.97, 0.94, 0.87, 0.72), 1.4, true)
 		var font := UITokens.dossier_font("hand")
-		var fsize := 24
+		var fsize := mini(24, int(r * 1.35))
 		var text_sz := font.get_string_size(_glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
 		draw_string(font, c + Vector2(-text_sz.x * 0.5, fsize * 0.34), _glyph,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.98, 0.95, 0.89))

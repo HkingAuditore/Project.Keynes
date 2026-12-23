@@ -83,6 +83,7 @@ void NativeEconomyRuntime::rebuild_family_influences(bool rebuild_derived) {
     struct Aggregate {
         int64_t population = 0, cash = 0, asset = 0;
         int64_t satisfaction_weighted = 0;
+        int32_t historical_figure_count = 0;
     };
     // Iteration allocates branch handles and schedules their effects.
     std::map<Key, Aggregate> aggregates;
@@ -116,6 +117,20 @@ void NativeEconomyRuntime::rebuild_family_influences(bool rebuild_derived) {
         aggregate.asset = saturating_add(aggregate.asset, saturating_mul(
             unit_value, std::max<int64_t>(0, edge.owned_count),
             _saturation_count), _saturation_count);
+    }
+    for (size_t person = 0; person < persons_store().active.size(); ++person) {
+        if (persons_store().active[person] == 0) continue;
+        int32_t family = -1, slot = -1;
+        if (!families_store().valid_handle(persons_store().family_handle[person], family) ||
+            !population_store().valid_handle(persons_store().cohort_handle[person], slot))
+            continue;
+        if (!is_historical_figure(families_store().surname_id[family],
+                persons_store().given_name_id[person]))
+            continue;
+        const int32_t cell = population_store().page_cell[slot / COHORT_PAGE_SIZE];
+        const auto found = aggregates.find({persons_store().family_handle[person], cell});
+        if (found != aggregates.end())
+            ++found->second.historical_figure_count;
     }
 
     std::vector<uint8_t> relevant_cells(static_cast<size_t>(_cell_count.get()), 0);
@@ -202,10 +217,17 @@ void NativeEconomyRuntime::rebuild_family_influences(bool rebuild_derived) {
             item.second.asset, total_asset[key.cell]), market_mutation_sink());
         // The 25/35/40 prestige formula is deliberately untouched: satisfaction
         // is recorded alongside it and only gates the survival review below.
-        family_influences().score_q16.write_scalar(branch, static_cast<int32_t>(
+        // Active historical figures in the branch each grant a +10% prestige
+        // aura while active (final score still clamps to Q16_ONE).
+        const int64_t base_score =
             (static_cast<int64_t>(family_influences().population_share_q16[branch]) * 25 +
              static_cast<int64_t>(family_influences().cash_share_q16[branch]) * 35 +
-             static_cast<int64_t>(family_influences().building_share_q16[branch]) * 40) / 100), market_mutation_sink());
+             static_cast<int64_t>(family_influences().building_share_q16[branch]) * 40) / 100;
+        const int64_t hf_bonus_pct =
+            static_cast<int64_t>(std::max<int32_t>(0, item.second.historical_figure_count)) * 10;
+        const int32_t boosted_score = static_cast<int32_t>(std::min<int64_t>(
+            Q16_ONE, mul_div_sat(base_score, 100 + hf_bonus_pct, 100, _saturation_count)));
+        family_influences().score_q16.write_scalar(branch, boosted_score, market_mutation_sink());
         family_influences().satisfaction_q16.write_scalar(branch, item.second.population > 0
             ? static_cast<int32_t>(std::clamp<int64_t>(
                   item.second.satisfaction_weighted / item.second.population,

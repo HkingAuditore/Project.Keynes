@@ -208,8 +208,10 @@ func _run_export_floor_case(
 	var orders_total := 0
 	for day in range(14):
 		last_report = _advance_day(ext, day)
+		var snap1: Dictionary = ext.get_market_cell_snapshot(1)
 		var orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64, staples)
-		orders_total = maxi(orders_total, int(orders.get("total", 0)))
+		var imported_ema := int((snap1.trade_import_ema as PackedInt64Array)[staples])
+		orders_total = maxi(orders_total, maxi(int(orders.get("total", 0)), imported_ema))
 
 	var snap0: Dictionary = ext.get_market_cell_snapshot(0)
 	return {

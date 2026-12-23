@@ -390,10 +390,11 @@ vec3 water_hash_ripple(vec2 wp, float cell, vec2 drift, float seed, float shear,
 	int row = page * WATER_LATTICE_SIDE + ((int(ci.y) + WATER_LATTICE_Y_BIAS) & (WATER_LATTICE_SIDE - 1));
 	vec4 left = texelFetch(water_ripple_lattice, ivec2(int(x0) & (WATER_LATTICE_SIDE - 1), row), 0);
 	vec4 right = texelFetch(water_ripple_lattice, ivec2(int(x1) & (WATER_LATTICE_SIDE - 1), row), 0);
-	float a = left[channel];
-	float b = right[channel];
-	float c = left[channel + 2];
-	float d = right[channel + 2];
+	// 静态分量选择：避免动态向量下标 left[channel] 在部分移动 GPU 驱动上退化或误编译。
+	float a = (channel == 0) ? left.x : left.y;
+	float b = (channel == 0) ? right.x : right.y;
+	float c = (channel == 0) ? left.z : left.w;
+	float d = (channel == 0) ? right.z : right.w;
 #else
 	float a = water_hash32(vec2(x0, ci.y) + seed).x;
 	float b = water_hash32(vec2(x1, ci.y) + seed).x;

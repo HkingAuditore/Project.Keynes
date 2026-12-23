@@ -146,6 +146,8 @@ bool read_fronts(Reader &r, MilitaryCore &tmp) {
     return r.ok();
 }
 
+#include "military_core_diplomacy_save.inc"
+
 // Decodes into `tmp`; returns false on any structural problem. `tmp` is
 // discarded by the caller on failure (transactional restore).
 bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
@@ -305,67 +307,9 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
             case kSection_Fronts:
                 if (!read_fronts(r, tmp)) { error = "pkmi_fronts_invalid"; return false; }
                 break;
-            case kSection_Diplomacy: {
-                const uint8_t schema = r.u8();
-                if (schema != 1) { error = "pkmi_diplomacy_invalid"; return false; }
-                tmp._next_coalition_id = std::max<uint64_t>(1, r.u64());
-                const uint32_t war_meta_n = r.u32();
-                if (war_meta_n > kMaxRows) { error = "pkmi_diplomacy_invalid"; return false; }
-                for (uint32_t i = 0; i < war_meta_n; ++i) {
-                    const int32_t wid = r.i32();
-                    const uint64_t cid = r.u64();
-                    const int32_t lead = r.i32();
-                    const uint8_t reason = r.u8();
-                    if (!r.ok()) break;
-                    if (MilitaryWar *w = tmp.find_war(wid)) {
-                        w->coalition_id = cid;
-                        w->lead_war_id = lead;
-                        w->join_reason = reason;
-                    }
-                }
-                const uint32_t dir_n = r.u32();
-                if (!r.ok() || dir_n > kMaxRows) { error = "pkmi_diplomacy_invalid"; return false; }
-                tmp._diplo_directed.clear();
-                tmp._diplo_directed.reserve(dir_n);
-                for (uint32_t i = 0; i < dir_n; ++i) {
-                    DiplomacyDirectedRow row;
-                    row.from_handle = r.u64();
-                    row.to_handle = r.u64();
-                    row.embargo = r.u8() ? 1 : 0;
-                    row.tariff_default_bp = r.i32();
-                    row.opinion_dynamic_x100 = r.i32();
-                    const uint32_t gn = r.u32();
-                    if (!r.ok() || gn > kMaxRows) { error = "pkmi_diplomacy_invalid"; return false; }
-                    row.good_tariffs.reserve(gn);
-                    for (uint32_t g = 0; g < gn; ++g) {
-                        DiplomacyGoodTariff gt;
-                        gt.good_id = r.i32();
-                        gt.mult_bp = r.i32();
-                        row.good_tariffs.push_back(gt);
-                    }
-                    tmp._diplo_directed.push_back(std::move(row));
-                }
-                const uint32_t tr_n = r.u32();
-                if (!r.ok() || tr_n > kMaxRows) { error = "pkmi_diplomacy_invalid"; return false; }
-                tmp._diplo_treaties.clear();
-                tmp._diplo_treaties.reserve(tr_n);
-                for (uint32_t i = 0; i < tr_n; ++i) {
-                    DiplomacyTreatyRow row;
-                    row.handle_a = r.u64();
-                    row.handle_b = r.u64();
-                    row.open_borders = r.u8() ? 1 : 0;
-                    row.open_borders_since = r.i64();
-                    row.open_borders_withdrawal_until = r.i64();
-                    row.non_aggression = r.u8() ? 1 : 0;
-                    row.non_aggression_until = r.i64();
-                    row.nap_cooldown_until = r.i64();
-                    row.alliance = r.u8() ? 1 : 0;
-                    row.alliance_since = r.i64();
-                    tmp._diplo_treaties.push_back(row);
-                }
-                ++tmp._diplomacy_revision;
+            case kSection_Diplomacy:
+                if (!read_diplomacy(r, tmp)) { error = "pkmi_diplomacy_invalid"; return false; }
                 break;
-            }
             default: error = "pkmi_bad_section"; return false;
         }
         if (!r.ok()) break;
@@ -392,7 +336,7 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
         return false;
     }
 
-    for (uint16_t id = 1; id <= kSection_Fronts; ++id) {
+    for (uint16_t id = 1; id <= kSection_Diplomacy; ++id) {
         if (id != kSection_BudgetEnvelope && !seen[id]) {
             error = "pkmi_required_section_missing"; return false;
         }
@@ -622,6 +566,9 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
         std::map<uint64_t, std::pair<uint64_t, int64_t>> expected;
         for (const auto &row : tmp._reparations) if (row.pending_amount)
             expected.emplace(row.source(), std::make_pair(row.payer, row.pending_amount));
+        // Gifts and paid treaties wait on the same kind of receipt.
+        for (const auto &row : tmp._diplo_payments)
+            expected.emplace(row.source(), std::make_pair(row.from_handle, row.amount));
         for (const auto &row : *pending_installments) {
             const auto it = expected.find(row.source_id);
             if (it == expected.end() || it->second.first != row.country_a || it->second.second != row.amount) {
@@ -699,6 +646,12 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
     _diplomacy_revision = tmp._diplomacy_revision;
     _diplo_directed = std::move(tmp._diplo_directed);
     _diplo_treaties = std::move(tmp._diplo_treaties);
+    _next_proposal_id = tmp._next_proposal_id;
+    _next_payment_id = tmp._next_payment_id;
+    _next_note_id = tmp._next_note_id;
+    _diplo_proposals = std::move(tmp._diplo_proposals);
+    _diplo_payments = std::move(tmp._diplo_payments);
+    _diplo_notes = std::move(tmp._diplo_notes);
     _battle_log = std::move(tmp._battle_log);
     _areas = std::move(tmp._areas);
     _explorations = std::move(tmp._explorations);

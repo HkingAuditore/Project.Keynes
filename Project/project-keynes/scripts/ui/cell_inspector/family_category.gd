@@ -719,6 +719,7 @@ static func _family_notable_person_rows_state(host, facade, family_handle: int) 
 			"person_handle": int(person_handle),
 			"portrait_key": "family.workspace.person",
 			"name": String(person.get("full_name", "未命名人物")),
+			"is_historical_figure": bool(person.get("is_historical_figure", false)),
 			"role": job_text,
 			"profession": profession,
 			"profession_id": profession_id,

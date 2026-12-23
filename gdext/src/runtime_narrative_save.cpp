@@ -93,6 +93,7 @@ Dictionary RuntimeNarrative::capture() const {
     out["event_pause_mask"] = static_cast<int32_t>(_pause_mask);
     out["last_notification_fact"] = _last_notification_fact;
     out["notification_sequence"] = _notification_sequence;
+    out["last_diplomacy_note"] = _last_diplomacy_note;
     out["last_notice_era"] = _last_notice_era;
     out["pending_choice"] = _pending_choice;
     Array pause_updates;
@@ -223,6 +224,7 @@ void RuntimeNarrative::decode_checkpoint(const Dictionary &state) {
     _pause_mask = static_cast<uint16_t>(int32_t(state.get("event_pause_mask", _pause_mask)));
     _last_notification_fact = state.get("last_notification_fact", std::max<int64_t>(0, _last_fact));
     _notification_sequence = state.get("notification_sequence", 0);
+    _last_diplomacy_note = std::max<int64_t>(0, state.get("last_diplomacy_note", 0));
     _last_notice_era = state.get("last_notice_era", -1);
     _pending_choice = record_or_empty(state.get("pending_choice", Variant())).duplicate(true);
     const auto pending_masks = rows_or_empty(state.get("pending_event_pause_masks", Variant()));

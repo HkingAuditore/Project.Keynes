@@ -47,9 +47,14 @@ bool NativeEconomyRuntime::decode_restore_family_tables(
                     surname >= static_cast<int32_t>(_family_surname_ids.size()) ||
                     home_cell < 0 || home_cell >= _cell_count.get() ||
                     (schema >= 40 && (origin_cell < 0 || origin_cell >= _cell_count.get() ||
-                        culture_group < 0 || ethnicity < 0 ||
+                        culture_group < 0 ||
+                        culture_group >= static_cast<int32_t>(_family_culture_group_ids.size()) ||
+                        ethnicity < 0 ||
                         ethnicity >= static_cast<int32_t>(_ethnicity_culture_group_ids.size()) ||
-                        culture_group != _ethnicity_culture_group_ids[ethnicity])) ||
+                        (!is_wildcard_culture_group(_ethnicity_culture_group_ids[ethnicity]) &&
+                            culture_group != _ethnicity_culture_group_ids[ethnicity]) ||
+                        (surname < static_cast<int32_t>(_family_surname_culture_group_ids.size()) &&
+                            culture_group != _family_surname_culture_group_ids[surname]))) ||
                     ethnicity < 0 || ethnicity >= static_cast<int32_t>(_ethnicity_ids.size())))) {
                 error = "save_family_record_invalid";
                 return false;

@@ -2,6 +2,14 @@
 // Route-A alliance call-to-arms (with mutual-ally neutrality & Route-B metadata),
 // trade embargo, bilateral/good-specific tariff multipliers, and PKMI round-trip.
 
+// Marks opponents as AI without letting their own agenda disturb the case.
+void answer_as_ai(MilitaryCore &core, int32_t first, int32_t last) {
+    for (int32_t slot = first; slot <= last; ++slot) {
+        core.set_ai_country(slot, true);
+        core._ai_next_decision_day[(size_t)slot] = 1000000;
+    }
+}
+
 bool test_diplomacy_and_opinion(const MilitaryTerrainInput &t, std::string &report) {
     Sim sim;
     if (!sim.init(t, 4242)) {
@@ -17,6 +25,7 @@ bool test_diplomacy_and_opinion(const MilitaryTerrainInput &t, std::string &repo
     sim.dg.country_era.push_back(0);
     sim.dg.country_capital_cell.push_back(cell_at(24, 18));
     sim.core.ensure_country_slot(handle_for(3));
+    answer_as_ai(sim.core, 1, 3);
     for (int32_t r = 16; r <= 20; ++r) {
         for (int32_t c = 22; c <= 26; ++c) {
             sim.dg.cell_owner_slot[(size_t)cell_at(c, r)] = 3;
@@ -80,7 +89,7 @@ bool test_diplomacy_and_opinion(const MilitaryTerrainInput &t, std::string &repo
         ST_CHECK(sim.submit(MCMD_DIPLOMACY_NON_AGGRESSION, 0, cmd), "diplomacy: submit NAP 0<->1");
     }
     if (!sim.step()) { report += "FAIL diplomacy: step NAP\n"; return false; }
-    ST_CHECK(sim.core.non_aggression_active(0, 1, sim.day), "diplomacy: NAP active 0<->1");
+    ST_CHECK(sim.core.nap_treaty_active(0, 1, sim.day), "diplomacy: NAP active 0<->1");
     {
         MilitaryCommand war;
         war.other = h1;
@@ -97,7 +106,9 @@ bool test_diplomacy_and_opinion(const MilitaryTerrainInput &t, std::string &repo
         ST_CHECK(sim.submit(MCMD_DIPLOMACY_NON_AGGRESSION, 0, cmd), "diplomacy: break NAP 0<->1");
     }
     if (!sim.step()) { report += "FAIL diplomacy: step break NAP\n"; return false; }
-    ST_CHECK(sim.core.non_aggression_active(0, 1, sim.day), "diplomacy: NAP breach cooldown still active");
+    ST_CHECK(!sim.core.nap_treaty_active(0, 1, sim.day) &&
+                 sim.core.war_eligibility(0, 1, sim.day).barrier == DIPLO_WAR_NAP_COOLDOWN,
+             "diplomacy: a broken NAP is no treaty but still blocks war");
 
     // 4. Trade embargo & bilateral + good-specific tariff multipliers.
     {
@@ -200,5 +211,176 @@ bool test_diplomacy_and_opinion(const MilitaryTerrainInput &t, std::string &repo
     ST_CHECK(restored.state_hash() == hash_before, "diplomacy: PKMI restore reproduces identical state_hash");
     ST_CHECK(restored.are_allies(0, 3) && restored.bilateral_tariff_default_bp(0, 1) == 15000,
              "diplomacy: PKMI restore preserves treaties & tariffs");
+    return true;
+}
+
+// Rules that a player can probe repeatedly: cooldown edges, tariff cycling,
+// skipped days, fallen countries, receipts and damaged saves.
+bool test_diplomacy_rules(const MilitaryTerrainInput &t, std::string &report) {
+    Sim sim;
+    ST_CHECK(sim.init(t, 777), "diplomacy rules: harness");
+    answer_as_ai(sim.core, 1, 2);
+    sim.enlist_by_cell[(size_t)cell_at(4, 10)] = 200;
+    ST_CHECK(sim.step(), "diplomacy rules: opening day");
+    const uint64_t h0 = handle_for(0), h1 = handle_for(1), h2 = handle_for(2);
+    int64_t sequence = 0;
+    const auto order = [&](uint16_t op, int64_t count, int64_t value) {
+        MilitaryCommand cmd;
+        cmd.other = h1; cmd.count = count; cmd.value = value; cmd.longs = {++sequence};
+        return sim.submit(op, 0, cmd) && sim.step();
+    };
+    const auto receipt = [&](const char *name, bool ok, const char *reason) {
+        const auto rows = sim.core.take_player_command_rejections();
+        return rows.size() == 1 && std::string(rows[0].command) == name && rows[0].caller_sequence == sequence &&
+            rows[0].ok == ok && std::string(rows[0].reason) == reason;
+    };
+    const auto memory = [&](uint64_t from, uint64_t to) {
+        const auto *row = sim.core.find_diplo_directed(from, to);
+        return row ? row->opinion_dynamic_x100 : 0;
+    };
+
+    // Tariffs: the relation follows the rate in force, not the path to it.
+    const int32_t start = sim.core.compute_opinion(1, 0, sim.dg).trade_and_tariff;
+    for (int32_t round = 0; round < 6; ++round)
+        for (int64_t bp : {12500, 15000, 10000}) {
+            ST_CHECK(order(MCMD_DIPLOMACY_TARIFF_DEFAULT, 0, bp), "diplomacy rules: tariff order");
+            ST_CHECK(receipt("diplomacy.tariff_default", true, "ok"), "diplomacy rules: tariff receipt keeps the player's sequence");
+        }
+    ST_CHECK(memory(h1, h0) == 0 && sim.core.compute_opinion(1, 0, sim.dg).trade_and_tariff == start,
+        "diplomacy rules: cycling a tariff earns nothing");
+    ST_CHECK(order(MCMD_DIPLOMACY_TARIFF_DEFAULT, 0, 0) &&
+        sim.core.compute_opinion(1, 0, sim.dg).trade_and_tariff == 10, "diplomacy rules: duty-free trade is welcome");
+    ST_CHECK(order(MCMD_DIPLOMACY_TARIFF_GOOD, 2, 50000) &&
+        sim.core.compute_opinion(1, 0, sim.dg).trade_and_tariff == -2, "diplomacy rules: one punitive good voids the bonus");
+    for (int64_t good = 3; good < 20; ++good)
+        ST_CHECK(order(MCMD_DIPLOMACY_TARIFF_GOOD, good, 50000), "diplomacy rules: punitive good");
+    ST_CHECK(sim.core.compute_opinion(1, 0, sim.dg).trade_and_tariff == -20, "diplomacy rules: tariff penalty is capped");
+    sim.core._diplo_directed.clear();
+    sim.core.take_player_command_rejections();
+
+    // Alliance: leaving it bars war for 180 days, to the day.
+    sim.core.adjust_dynamic_opinion(h1, h0, 100);
+    ST_CHECK(order(MCMD_DIPLOMACY_ALLIANCE, 1, 0) && sim.core.are_allies(0, 1) &&
+        receipt("diplomacy.alliance", true, "ok"), "diplomacy rules: alliance signed and answered");
+    const int32_t before = memory(h1, h0);
+    ST_CHECK(order(MCMD_DIPLOMACY_ALLIANCE, 0, 0) && !sim.core.are_allies(0, 1), "diplomacy rules: alliance left");
+    ST_CHECK(memory(h1, h0) == before - DIPLOMACY_DYNAMIC_DECAY - 30 * DIPLOMACY_DYNAMIC_SCALE,
+        "diplomacy rules: leaving costs 30 opinion");
+    const int64_t until = sim.core.alliance_cooldown_until(0, 1);
+    ST_CHECK(until == sim.core.last_day() + 180 &&
+        sim.core.war_eligibility(0, 1, until - 1).barrier == DIPLO_WAR_ALLIANCE_COOLDOWN &&
+        sim.core.war_eligibility(1, 0, until - 1).until_day == until &&
+        sim.core.war_eligibility(0, 1, until).barrier == DIPLO_WAR_ALLOWED,
+        "diplomacy rules: alliance cooldown binds both sides until its last day");
+    sim.core.take_player_command_rejections();
+    ST_CHECK(order(MCMD_WAR_DECLARE, 0, 0) && !sim.core.at_war(0, 1) &&
+        receipt("military.war.declare", false, "war_alliance_cooldown"), "diplomacy rules: refused war is explained");
+    {
+        // Embargoing an ally must not be a cheaper way out.
+        auto world = sim.core;
+        auto &tr = world.ensure_diplo_treaty(h0, h1);
+        tr.alliance = 1; tr.alliance_cooldown_until = -1;
+        world._diplo_directed.clear();
+        MilitaryCommand embargo;
+        embargo.op = MCMD_DIPLOMACY_EMBARGO; embargo.country = h0; embargo.other = h1; embargo.count = 1;
+        world.apply_diplomacy_command(embargo, sim.day);
+        ST_CHECK(!world.are_allies(0, 1) && world.alliance_cooldown_until(0, 1) == sim.day + 180 &&
+            world.find_diplo_directed(h1, h0)->opinion_dynamic_x100 == -5000 &&
+            world.take_player_command_rejections().empty(),
+            "diplomacy rules: embargo leaves the alliance at full price, silently for internal orders");
+    }
+
+    // A broken pact must not count as goodwill.
+    {
+        auto world = sim.core;
+        auto &tr = world.ensure_diplo_treaty(h0, h1);
+        const auto goodwill = [&] {
+            for (const auto &factor : world.evaluate_treaty_acceptance(0, 1, DIPLO_TREATY_ALLIANCE, sim.dg).factors)
+                if (std::string(factor.code) == "non_aggression") return factor.delta;
+            return 0;
+        };
+        tr.non_aggression = 1; tr.non_aggression_until = sim.day + 100;
+        ST_CHECK(goodwill() == 15, "diplomacy rules: a pact in force helps an alliance");
+        tr.non_aggression = 0; tr.non_aggression_until = -1; tr.nap_cooldown_until = sim.day + 100;
+        ST_CHECK(goodwill() == 0, "diplomacy rules: a broken pact does not");
+        const auto near = world.neighbour_slots(0, sim.dg);
+        ST_CHECK(world.compute_opinion(1, 0, sim.dg, &near).total == world.compute_opinion(1, 0, sim.dg).total &&
+            world.compute_opinion(0, 1, sim.dg, &near).total == world.compute_opinion(0, 1, sim.dg).total &&
+            world.compute_opinion(0, 2, sim.dg, &near).total == world.compute_opinion(0, 2, sim.dg).total,
+            "diplomacy rules: shared border scan changes no opinion");
+    }
+
+    // Skipping idle days and running them must agree.
+    {
+        auto daily = sim.core, skipped = sim.core;
+        const int64_t from = sim.core.last_day();
+        for (int64_t day = from + 1; day <= from + 40; ++day) daily.run_diplomacy_daily(day, day - 1, sim.dg);
+        skipped.run_diplomacy_daily(from + 40, from, sim.dg);
+        ST_CHECK(daily.state_hash() == skipped.state_hash() &&
+            daily.find_diplo_directed(h1, h0)->opinion_dynamic_x100 != memory(h1, h0),
+            "diplomacy rules: memory fades by calendar, not by executed steps");
+        auto dg = sim.dg;
+        dg.country_handle[1] = 0;
+        skipped.ensure_diplo_treaty(h0, h2);
+        skipped.run_diplomacy_daily(from + 41, from + 40, dg);
+        ST_CHECK(!skipped.find_diplo_treaty(h0, h1) && !skipped.find_diplo_directed(h1, h0) &&
+            skipped.find_diplo_treaty(h0, h2), "diplomacy rules: a fallen country leaves no relations");
+    }
+
+    // Saves: new state survives; damaged or outdated sections install nothing.
+    {
+        MilitaryCommand pending;
+        pending.other = h1; pending.value = 9000; pending.longs = {99};
+        ST_CHECK(sim.submit(MCMD_DIPLOMACY_TARIFF_DEFAULT, 0, pending), "diplomacy rules: order waiting in the save");
+        const auto good = sim.core.encode();
+        const auto original = sim.core.state_hash();
+        MilitaryCore cold;
+        ST_CHECK(cold.configure(sim.core.catalog(), 777, sim.error) && cold.set_terrain(t, sim.error) &&
+            cold.restore(good.data(), good.size(), sim.error) && cold.state_hash() == original &&
+            cold.encode() == good && cold.alliance_cooldown_until(0, 1) == until,
+            "diplomacy rules: cooldown and waiting order round-trip");
+        const auto refused = [&](const auto &damage, const char *reason) {
+            auto world = sim.core;
+            damage(world);
+            const auto bytes = world.encode();
+            return !cold.restore(bytes.data(), bytes.size(), sim.error) && sim.error == reason &&
+                cold.state_hash() == original;
+        };
+        const char *invalid = "pkmi_diplomacy_invalid";
+        ST_CHECK(refused([](auto &w) { w._diplo_treaties.push_back(w._diplo_treaties.front()); }, invalid),
+            "diplomacy rules: duplicate treaty refused");
+        ST_CHECK(refused([](auto &w) { w._diplo_treaties.front().handle_b += uint64_t(1) << 40; }, invalid),
+            "diplomacy rules: unknown country refused");
+        ST_CHECK(refused([](auto &w) { w._diplo_treaties.front().alliance = 1; }, invalid),
+            "diplomacy rules: ally in cooldown refused");
+        ST_CHECK(refused([](auto &w) { w._diplo_directed.front().tariff_default_bp = 50001; }, invalid),
+            "diplomacy rules: impossible tariff refused");
+        ST_CHECK(refused([](auto &w) { w._pending.back().longs = {1, 2}; }, "pkmi_bad_pending_receipt"),
+            "diplomacy rules: malformed receipt refused");
+        // The section starts with its schema byte; section_length is a u32
+        // behind the u16 id, so scan for the one header that spans to the end.
+        auto old = good;
+        size_t at = 0;
+        for (size_t i = 0; i + 6 < old.size(); ++i) {
+            const uint32_t id = old[i] | uint32_t(old[i + 1]) << 8;
+            uint32_t size = 0;
+            for (int k = 0; k < 4; ++k) size |= uint32_t(old[i + 2 + (size_t)k]) << (8 * k);
+            if (id == 29 && i + 6 + size + 6 == old.size()) at = i + 6;
+        }
+        ST_CHECK(at && old[at] == DIPLOMACY_SCHEMA, "diplomacy rules: schema byte located");
+        old[at] = DIPLOMACY_SCHEMA - 1;
+        ST_CHECK(!cold.restore(old.data(), old.size(), sim.error) && sim.error == invalid &&
+            cold.state_hash() == original, "diplomacy rules: older schemas are refused");
+        MilitaryCore live = sim.core;
+        std::vector<MilitaryIntent> a, b;
+        for (int64_t day = sim.day; day < sim.day + 8; ++day) {
+            sim.dg.day = day; a.clear(); b.clear();
+            ST_CHECK(live.step_day(day, sim.dg, {}, a, sim.error) && cold.step_day(day, sim.dg, {}, b, sim.error) &&
+                live.state_hash() == cold.state_hash(), "diplomacy rules: cold load stays on the live timeline");
+        }
+        const auto rows = cold.take_player_command_rejections();
+        ST_CHECK(rows.size() == 1 && rows[0].caller_sequence == 99 && rows[0].ok,
+            "diplomacy rules: a restored order still answers its player");
+    }
     return true;
 }

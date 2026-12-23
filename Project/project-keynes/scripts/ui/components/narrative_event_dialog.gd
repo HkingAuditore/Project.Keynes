@@ -4,6 +4,7 @@ extends Control
 const OptionCard = preload("res://scripts/ui/components/narrative_option_card.gd")
 const ChapterStyle = preload("res://scripts/ui/components/narrative_chapter_style.gd")
 const DialogLayout = preload("res://scripts/ui/components/narrative_dialog_layout.gd")
+const EnvoyHeader = preload("res://scripts/ui/components/diplomacy/envoy_header.gd")
 
 ## Hand-drawn / papercut / torn-paper archival narrative event folio.
 ## Uses the project's authentic torn_note_v1 / cut_tag_v1 / chronicle_pencil_*
@@ -15,6 +16,7 @@ signal option_selected(offer_id: int, offer_generation: int, option_index: int)
 signal outcome_acknowledged()
 signal locate_cell_requested(cell_idx: int)
 signal chronicle_requested()
+signal country_requested(handle: int)
 
 const UITokensScript = preload("res://scripts/ui/ui_tokens.gd")
 const UIAnimationScript = preload("res://scripts/ui/ui_animation.gd")
@@ -84,6 +86,7 @@ var _title_label: Label
 var _tags_row: HBoxContainer
 var _locate_button: Button
 var _chronicle_button: Button
+var _envoy_header: HBoxContainer
 var _content_scroll: ScrollContainer
 var _content_col: VBoxContainer
 var _body_label: Label
@@ -257,6 +260,9 @@ func _build_ui() -> void:
 	_title_label.add_theme_font_size_override("font_size", 34)
 	_title_label.add_theme_color_override("font_color", UITokensScript.DOSSIER_INK)
 	title_col.add_child(_title_label)
+
+	_envoy_header = EnvoyHeader.build(func(handle: int) -> void: country_requested.emit(handle), _make_cut_tag_button)
+	title_col.add_child(_envoy_header)
 
 	var title_rule := UIControlParts.color_rect()
 	title_rule.custom_minimum_size = Vector2(0.0, 1.5)
@@ -538,6 +544,7 @@ func present_offer(offer: Dictionary) -> void:
 		_tags_row.add_child(_make_tag_pill("AI 生成"))
 
 	_emblem_badge.texture = _chapter_emblem_for_tags(tags)
+	EnvoyHeader.apply(_envoy_header, _emblem_badge, offer.get("meta", {}))
 	_body_label.text = String(offer.get("body_text", "")).strip_edges()
 	_body_label.visible = not _body_label.text.is_empty()
 

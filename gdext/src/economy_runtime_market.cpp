@@ -187,11 +187,15 @@ void NativeEconomyRuntime::build_demand_basis(
         const bool is_survival_food = need.stable_id >= 0 &&
             need.stable_id < static_cast<int32_t>(_survival_food_need_mask.size()) &&
             _survival_food_need_mask[need.stable_id] != 0;
-        const int64_t composite_cap_q16 = is_survival_food
+        const int64_t base_cap_q16 = is_survival_food
             ? Q16_ONE * 2
             : (need.satisfaction_tier >= SAT_DIM_LUXURY
                 ? Q16_ONE * 32
                 : (need.satisfaction_tier >= SAT_DIM_COMFORT ? Q16_ONE * 16 : Q16_ONE * 8));
+        const int64_t composite_cap_q16 = _elasticity_scales_q16[ELASTICITY_PRICE_CAP] == Q16_ONE
+            ? base_cap_q16
+            : std::max<int64_t>(need.price_quantity_floor_q16,
+                mul_div_sat(base_cap_q16, _elasticity_scales_q16[ELASTICITY_PRICE_CAP], Q16_ONE, sat));
         need_composites[need_index] = raw_composite > 0
             ? std::clamp<int64_t>(pow_q16(
                 std::max<int64_t>(1, raw_composite),
@@ -486,11 +490,15 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
         const bool is_survival_food = need.stable_id >= 0 &&
             need.stable_id < static_cast<int32_t>(_survival_food_need_mask.size()) &&
             _survival_food_need_mask[need.stable_id] != 0;
-        const int64_t composite_cap_q16 = is_survival_food
+        const int64_t base_cap_q16 = is_survival_food
             ? Q16_ONE * 2
             : (need.satisfaction_tier >= SAT_DIM_LUXURY
                 ? Q16_ONE * 32
                 : (need.satisfaction_tier >= SAT_DIM_COMFORT ? Q16_ONE * 16 : Q16_ONE * 8));
+        const int64_t composite_cap_q16 = _elasticity_scales_q16[ELASTICITY_PRICE_CAP] == Q16_ONE
+            ? base_cap_q16
+            : std::max<int64_t>(need.price_quantity_floor_q16,
+                mul_div_sat(base_cap_q16, _elasticity_scales_q16[ELASTICITY_PRICE_CAP], Q16_ONE, sat));
         need_composites[need_index] = raw_composite > 0
             ? std::clamp<int64_t>(pow_q16(std::max<int64_t>(1, raw_composite),
                 need.price_quantity_elasticity_q16, sat),
@@ -642,7 +650,7 @@ int64_t NativeEconomyRuntime::survival_required_units(
     const Need &need = _needs[need_index];
     const int64_t population = std::max<int64_t>(0, population_store().population[slot]);
     if (population <= 0) return 0;
-    int64_t required = saturating_mul(population, need.base_qty_per_person, sat);
+    int64_t required = saturating_mul(population, need.survival_base_qty_per_person, sat);
     required = saturating_mul(required, std::max(1, dt_days), sat);
     required = mul_div_sat(required,
         sample_environment_curve(need.quantity_env_curve, sample), Q16_ONE, sat);

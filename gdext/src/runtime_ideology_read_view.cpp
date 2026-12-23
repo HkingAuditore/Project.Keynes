@@ -409,6 +409,11 @@ Dictionary RuntimeIdeologyReadView::explain_batch(
     synergy_offsets.append(0);
     uint64_t revision = 0;
 
+    const int32_t ideology_capacity =
+        country.ideology_capacity >= 0 ? country.ideology_capacity : catalog.ideology_capacity;
+    const int32_t spirit_capacity =
+        country.spirit_capacity >= 0 ? country.spirit_capacity : catalog.spirit_capacity;
+
     for (const int32_t id : ids) {
         const auto &def = catalog.definitions[static_cast<size_t>(id)];
         const auto *state = find_idea(country, id);
@@ -437,7 +442,7 @@ Dictionary RuntimeIdeologyReadView::explain_batch(
             idea_known(country, id) && state != nullptr &&
             location == kLocInactive && !state_pending && !country_pending &&
             exclusion_ok && supports[kSupportAdopt].allowed &&
-            country.ideology_slots_used + def.ideology_cost <= catalog.ideology_capacity ? 1 : 0);
+            country.ideology_slots_used + def.ideology_cost <= ideology_capacity ? 1 : 0);
         unequip_allowed.append(
             state != nullptr && location == kLocIdeology &&
             !state_pending && !country_pending &&
@@ -446,7 +451,7 @@ Dictionary RuntimeIdeologyReadView::explain_batch(
             state != nullptr && location == kLocIdeology &&
             !state_pending && !country_pending &&
             reconciled_level >= def.min_spirit_level &&
-            country.spirit_slots_used + def.spirit_cost <= catalog.spirit_capacity &&
+            country.spirit_slots_used + def.spirit_cost <= spirit_capacity &&
             supports[kSupportPromote].allowed ? 1 : 0);
 
         for (int32_t row = def.stance_begin; row < def.stance_begin + def.stance_count; ++row) {

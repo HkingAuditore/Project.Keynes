@@ -24,7 +24,7 @@ class Recovery extends MilitaryScenario:
 				var wars: Array = _military.country_snapshot(_player).wars
 				_check.call("war survives until the scheduled peace", wars.size() == 1)
 				if wars.size() == 1:
-					_record(_military.respond_peace(_player, wars[0].war_id, true),
+					_record(_military.submit([{"op": "test.peace.respond", "country": _player, "other": wars[0].war_id, "count": 1}]),
 						{"op": "military.peace.respond", "effective_day": day})
 
 	func collect_day(day: int, max_slices: int) -> void:

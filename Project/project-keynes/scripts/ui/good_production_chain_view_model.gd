@@ -170,12 +170,22 @@ func build_chain_model(
 	var visible_inputs := _collect_visible_inputs(visible_producers)
 	var downstream := _build_downstream(good_idx, include_locked)
 
+	var locked_hints: Array[String] = []
+	for entry in locked_producers:
+		if locked_hints.size() >= 4:
+			break
+		var bname := String(entry.get("name", ""))
+		var tlabel := String(entry.get("tech_label", ""))
+		if not bname.is_empty():
+			locked_hints.append("%s（%s）" % [bname, tlabel] if not tlabel.is_empty() else bname)
+
 	return {
 		"ok": true,
 		"good": good_info,
 		"include_locked": include_locked,
 		"unlocked_producer_count": unlocked_producers.size(),
 		"locked_producer_count": locked_producers.size(),
+		"locked_producer_hints": locked_hints,
 		"total_producer_count": unlocked_producers.size() + locked_producers.size(),
 		"producers": visible_producers,
 		"inputs": visible_inputs,

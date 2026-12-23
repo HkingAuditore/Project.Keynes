@@ -151,6 +151,8 @@ func _ensure_narrative_ui(chronicle := false) -> void:
 		_narrative_event_dialog.locate_cell_requested.connect(
 			_locate_cell_from_family_founding
 		)
+		_narrative_event_dialog.country_requested.connect(func(handle: int) -> void:
+			open_country_diplomacy(handle, handle & 0xffffffff))
 		_narrative_event_dialog.chronicle_requested.connect(
 			func() -> void:
 				narrative_chronicle_requested.emit()

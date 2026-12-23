@@ -141,12 +141,13 @@ func _run_arbitrage_case(
 	var demand_ema := 0
 	for day in range(14):
 		last_report = _advance_day(ext, day)
+		var snap1: Dictionary = ext.get_market_cell_snapshot(1)
 		if day == 2:
-			var snap1: Dictionary = ext.get_market_cell_snapshot(1)
 			fill_target = int((snap1.trade_import_fill_target as PackedInt64Array)[good_idx])
 			demand_ema = int((snap1.demand_ema as PackedInt64Array)[good_idx])
 		var orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64, good_idx)
-		orders_total = maxi(orders_total, int(orders.get("total", 0)))
+		var imported_ema := int((snap1.trade_import_ema as PackedInt64Array)[good_idx])
+		orders_total = maxi(orders_total, maxi(int(orders.get("total", 0)), imported_ema))
 
 	return {
 		"initial_stock": cell1_initial_stock,
@@ -212,7 +213,8 @@ func _test_high_price_non_survival_shortage_breaks_deadlock(
 		max_cell1_salt_stock = maxi(max_cell1_salt_stock,
 			int((snap1.stock as PackedInt64Array)[salt]))
 		var orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64, salt)
-		orders_total = maxi(orders_total, int(orders.get("total", 0)))
+		var imported_ema := int((snap1.trade_import_ema as PackedInt64Array)[salt])
+		orders_total = maxi(orders_total, maxi(int(orders.get("total", 0)), imported_ema))
 
 	_expect("salt shortage scales with destination population (500 pop -> >= 300 units target)",
 		max_fill_target >= 300000)

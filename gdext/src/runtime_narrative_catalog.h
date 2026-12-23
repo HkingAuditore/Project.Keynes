@@ -96,6 +96,7 @@ public:
     std::vector<std::string> technology_ids, good_ids, signal_ids;
     godot::Dictionary profession_names, unrest_profession_names, ai_fact_hints;
     godot::Dictionary good_names, technology_names;
+    godot::Dictionary diplomacy; // wording only, see narrative_diplomacy_text.gd
     std::vector<NarrativeDefinition> events;
     std::vector<NarrativeProbe> probes;
     std::array<std::array<NarrativeDefinition, 4>, 3> unrest;

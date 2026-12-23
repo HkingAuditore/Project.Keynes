@@ -183,17 +183,16 @@ func _run() -> void:
 				owners.size() > 0
 					and owners.size() == int(diplomacy_map.call("cell_count")))
 		if diplomacy_workspace != null:
-			_expect("diplomacy workspace announces its three chapters",
-				diplomacy_workspace.call("chapter_ids") == PackedStringArray(
-					["overview", "countries", "wars"]))
 			var diplomacy_vm = diplomacy_workspace.call("view_model")
 			_expect("diplomacy view model wraps the session military model",
 				diplomacy_vm != null and diplomacy_vm.call("view_military") != null
 					and bool(diplomacy_vm.call("view_military").call("session_bound")))
-			diplomacy_workspace.call("select_chapter", "wars")
-			_expect("diplomacy chapter navigation switches pages",
-				String(diplomacy_workspace.call("current_chapter")) == "wars")
-			diplomacy_workspace.call("select_chapter", "overview")
+			_expect("diplomacy page is ready for the session",
+				bool(diplomacy_workspace.call("session_bound")))
+			ui.open_country_section("diplomacy", "wars")
+			_expect("old diplomacy war entry opens the military war chapter",
+				panel.current_section() == "military")
+			ui.open_country_section("diplomacy")
 			await _capture_workspace("diplomacy")
 	var navigation: Dictionary = panel.navigation_report()
 	_expect("country dossier has one complete chapter navigation system",

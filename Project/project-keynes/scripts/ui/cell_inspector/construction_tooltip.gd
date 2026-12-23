@@ -60,9 +60,13 @@ static func _construction_tooltip(host, entry: Dictionary, item: Dictionary, mat
 		var stock := int(material.get("market_available", -1))
 		if stock < 0:
 			stock = int(local_stock.get(good_id, 0))
-		lines.append("现货：%s 现有 %s / 缺口 %s" % [
+		var stock_line := "现货：%s 现有 %s / 缺口 %s" % [
 			String(material.get("name", "建材")), host._goods_scaled(stock),
-			host._goods_scaled(maxi(0, shortfall - stock))])
+			host._goods_scaled(maxi(0, shortfall - stock))]
+		if not unlocked_goods.is_empty() and not good_id.is_empty() \
+				and not unlocked_goods.has(good_id) and stock < shortfall:
+			stock_line += "（该物资尚未解锁生产，可在科技树搜索其名称查看前置）"
+		lines.append(stock_line)
 	var facts = PackedStringArray()
 	if not maturity.is_empty():
 		facts.append(maturity)
@@ -112,5 +116,49 @@ static func _construction_material_status_rows(host, materials: Array,
 			"market_stock_text": h._goods_scaled(market_stock),
 			"market_need_text": h._goods_scaled(market_need),
 			"reason": ("市场无货" if market_stock == 0 else "市场库存不足") if missing > 0 else "",
+		})
+	return rows
+
+
+static func _construction_requirements(host, snapshot: Dictionary, type_idx: int) -> Array:
+	var offsets: PackedInt32Array = snapshot.get("building_construction_offsets", PackedInt32Array())
+	var indices: PackedInt32Array = snapshot.get("building_construction_good_ids", PackedInt32Array())
+	var quantities: PackedInt64Array = snapshot.get("building_construction_quantities", PackedInt64Array())
+	var cand_offsets: PackedInt32Array = snapshot.get("building_construction_candidate_offsets", PackedInt32Array())
+	var cand_goods: PackedInt32Array = snapshot.get("building_construction_candidate_good_ids", PackedInt32Array())
+	var good_ids: PackedStringArray = snapshot.get("good_ids", PackedStringArray())
+	var rows: Array = []
+	if type_idx < 0 or type_idx + 1 >= offsets.size():
+		return rows
+	var totals := {}
+	var alternates := {}
+	for edge in range(offsets[type_idx], mini(offsets[type_idx + 1],
+			mini(indices.size(), quantities.size()))):
+		var good_idx := indices[edge]
+		if good_idx >= 0 and good_idx < good_ids.size() and quantities[edge] > 0:
+			totals[good_idx] = int(totals.get(good_idx, 0)) + quantities[edge]
+			if edge + 1 < cand_offsets.size():
+				var alt_list: Array = alternates.get(good_idx, [])
+				for c_idx in range(cand_offsets[edge], mini(cand_offsets[edge + 1], cand_goods.size())):
+					var c_good := cand_goods[c_idx]
+					if c_good != good_idx and c_good >= 0 and c_good < good_ids.size():
+						var cname := String(host._good_display_name(good_ids[c_good]))
+						if not alt_list.has(cname):
+							alt_list.append(cname)
+				if not alt_list.is_empty():
+					alternates[good_idx] = alt_list
+	for good_idx in totals:
+		var good_id := good_ids[good_idx]
+		var alt_list: Array = alternates.get(good_idx, [])
+		var qty_text := "%s 单位" % host._goods_scaled(totals[good_idx])
+		if not alt_list.is_empty():
+			var shown := PackedStringArray()
+			for i in mini(3, alt_list.size()):
+				shown.append(String(alt_list[i]))
+			qty_text += "（可替代：%s）" % "/".join(shown)
+		rows.append({
+			"name": host._good_display_name(good_id),
+			"icon": IconCatalog.good_semantic(good_id),
+			"text": qty_text,
 		})
 	return rows

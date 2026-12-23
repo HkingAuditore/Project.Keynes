@@ -73,7 +73,9 @@ static func prepare(opt_dict: Dictionary, make_button: Callable) -> Dictionary:
 		eff_lbl.text = eff_text
 		eff_lbl.add_theme_font_override("font", UITokensScript.dossier_font("sans"))
 		eff_lbl.add_theme_font_size_override("font_size", 14)
-		eff_lbl.add_theme_color_override("font_color", UITokensScript.DOSSIER_VERDIGRIS)
+		# 有代价的一行不能用表示收益的青绿。
+		eff_lbl.add_theme_color_override("font_color",
+			UITokensScript.DOSSIER_OXBLOOD if bool(od.get("costly", false)) else UITokensScript.DOSSIER_VERDIGRIS)
 		content_col.add_child(eff_lbl)
 	elif outcomes.size() > 1:
 		for out_item in outcomes:

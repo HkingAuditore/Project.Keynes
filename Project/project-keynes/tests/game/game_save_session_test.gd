@@ -93,6 +93,7 @@ func _run() -> void:
 		"schema": "WorldClock", "version": 1, "current_day": 365.0 * 8,
 		"last_day": 365 * 8, "last_year": 8}}, service._provider_context(host, null, true, 1.0))
 	_expect("loading aligns autosave marker with saved year", bool(restored.ok) and service._last_autosave_year == 8)
+	_expect("loading aligns autosave season marker with saved day", bool(restored.ok) and service._last_autosave_season_key == 32)
 	first.free()
 	_expect("scene exit releases runtime references", service._world_clock == null and service._runtime_host == null)
 	var missing: Dictionary = await service.request_manual_save("manual_1")
@@ -108,6 +109,7 @@ func _run() -> void:
 		await process_frame
 	_expect("concurrent menu requests share one verification job", repository.runs == 1)
 	_expect("all waiters receive completed verification", bool(verifications[0][0].integrity_checked) and bool(verifications[1][0].integrity_checked))
+	await _check_autosave_frequencies(service, host)
 	service.free()
 	second.free()
 	host.free()
@@ -132,6 +134,90 @@ func _provider(service, id: String):
 		if String(provider.provider_id()) == id:
 			return provider
 	return null
+
+
+func _check_autosave_frequencies(service, host) -> void:
+	var clock := WorldClock.new()
+	clock.auto_start = false
+	root.add_child(clock)
+	clock.set_process(false)
+	var old_clock := WorldClock.new()
+	old_clock.auto_start = false
+	root.add_child(old_clock)
+	old_clock.set_process(false)
+
+	# Rebinding disconnects season_changed on the old clock.
+	service.bind_runtime(host, old_clock, null)
+	service.bind_runtime(host, clock, null)
+	service.autosaves.clear()
+	service._autosave_enabled = true
+	service._autosave_frequency = "season"
+	old_clock._last_day = 92
+	old_clock.season_changed.emit(1)
+	await process_frame
+	_expect("old clock season_changed is disconnected", service.autosaves.is_empty())
+
+	# year_2 saves only on even years.
+	service.autosaves.clear()
+	service._autosave_frequency = "year_2"
+	service._last_autosave_year = 0
+	for y in [1, 2, 3, 4]:
+		clock.year_changed.emit(y)
+	await process_frame
+	_expect("year_2 saves on years 2 and 4 only", service.autosaves == ["year_2", "year_4"])
+
+	# year_5 saves only on multiples of 5.
+	service.autosaves.clear()
+	service._autosave_frequency = "year_5"
+	service._last_autosave_year = 0
+	for y in [1, 2, 3, 4, 5, 6, 10]:
+		clock.year_changed.emit(y)
+	await process_frame
+	_expect("year_5 saves on years 5 and 10 only", service.autosaves == ["year_5", "year_10"])
+
+	# season saves on seasons 1..3 and delegates season 0 rollover to year_changed.
+	service.autosaves.clear()
+	service._autosave_frequency = "season"
+	service._last_autosave_year = 0
+	service._last_autosave_season_key = 0
+	clock._last_day = 92
+	clock.season_changed.emit(1)
+	clock._last_day = 183
+	clock.season_changed.emit(2)
+	clock._last_day = 274
+	clock.season_changed.emit(3)
+	clock._last_day = 365
+	clock.season_changed.emit(0)
+	clock.year_changed.emit(1)
+	await process_frame
+	_expect("season saves each season without double-saving year rollover",
+		service.autosaves == ["year_0_season_1", "year_0_season_2", "year_0_season_3", "year_1"])
+
+	# Disabled mode advances both markers without writing.
+	service.autosaves.clear()
+	service._autosave_enabled = false
+	clock._last_day = 457
+	clock.season_changed.emit(1)
+	clock.year_changed.emit(2)
+	await process_frame
+	_expect("disabled autosave advances markers without saving",
+		service.autosaves.is_empty() and service._last_autosave_season_key == 5 and service._last_autosave_year == 2)
+
+	# Switching from year to season mid-game does not retroactively save current season.
+	service.autosaves.clear()
+	service._autosave_enabled = true
+	service._autosave_frequency = "year"
+	clock._last_day = 830 # year 2, season 1
+	clock.season_changed.emit(1)
+	service._autosave_frequency = "season"
+	clock.season_changed.emit(1)
+	await process_frame
+	_expect("switching to season mid-game waits for next season",
+		service.autosaves.is_empty() and service._last_autosave_season_key == 9)
+
+	service._autosave_frequency = "year"
+	old_clock.free()
+	clock.free()
 
 
 func _check_military_preflight(service) -> void:

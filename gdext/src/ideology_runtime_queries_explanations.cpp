@@ -206,6 +206,11 @@ Dictionary NativeIdeologyRuntime::explain_batch(int64_t handle,
         return true;
     };
 
+    const int32_t country_slot =
+        static_cast<int32_t>(static_cast<uint64_t>(handle) & 0xffffffffULL);
+    const int32_t ideology_capacity = ideology_capacity_for(country_slot);
+    const int32_t spirit_capacity = spirit_capacity_for(country_slot);
+
     for (const int32_t id : ids) {
         const Definition &definition =
             _definitions[static_cast<size_t>(id)];
@@ -243,7 +248,7 @@ Dictionary NativeIdeologyRuntime::explain_batch(int64_t handle,
             location == INACTIVE && !state_pending && !country_pending &&
             exclusion_ok && supports[SUPPORT_ADOPT].allowed &&
             country->ideology_slots_used + definition.ideology_cost <=
-                _ideology_capacity ? 1 : 0);
+                ideology_capacity ? 1 : 0);
         unequip_allowed.append(
             state != nullptr && location == IDEOLOGY &&
             !state_pending && !country_pending &&
@@ -253,7 +258,7 @@ Dictionary NativeIdeologyRuntime::explain_batch(int64_t handle,
             !state_pending && !country_pending &&
             reconciled_level >= definition.min_spirit_level &&
             country->spirit_slots_used + definition.spirit_cost <=
-                _spirit_capacity &&
+                spirit_capacity &&
             supports[SUPPORT_PROMOTE].allowed ? 1 : 0);
 
         for (int32_t row = definition.stance_begin;
@@ -446,11 +451,14 @@ NativeIdeologyRuntime::capture_explain_snapshot(
         }
 
         IdeologyExplainCountry row;
+        const int32_t country_slot = static_cast<int32_t>(handle & 0xffffffffULL);
         row.handle = handle;
         row.support_revision = support_rev;
         row.support_snapshot_valid = support_valid;
         row.ideology_slots_used = country->ideology_slots_used;
         row.spirit_slots_used = country->spirit_slots_used;
+        row.ideology_capacity = ideology_capacity_for(country_slot);
+        row.spirit_capacity = spirit_capacity_for(country_slot);
         row.pending_transition_count = country->pending_transition_count;
         row.known_bits = country->known_bits;
         row.active_synergy_bits = country->active_synergy_bits;

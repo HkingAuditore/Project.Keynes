@@ -4,6 +4,7 @@ const Rebellion = preload("res://scripts/politics/stratum_rebellion_content.gd")
 const Probes = preload("res://scripts/narrative/narrative_state_probe_catalog.gd")
 const EffectSpec = preload("res://scripts/narrative/narrative_effect_spec.gd")
 const PauseCategories = preload("res://scripts/narrative/narrative_pause_categories.gd")
+const EnvoyText = preload("res://scripts/narrative/narrative_diplomacy_text.gd")
 const ERA_NAMES := [
 	"石器时代", "农耕时代", "青铜与城邦时代", "古典王国时代", "帝国与封建时代",
 	"文艺复兴与航海时代", "工场手工业时代", "蒸汽工业时代", "电气与钢铁时代", "原子与信息时代", "智能与生态时代",
@@ -90,7 +91,7 @@ static func build(catalog: NarrativeEventCatalog, generator, clock: WorldClock,
 		"signal_ids": country.get("research_signal_ids", PackedStringArray()),
 		"profession_names": professions, "unrest_profession_names": UNREST_PROFESSIONS,
 		"good_names": good_names, "technology_names": technology_names,
-		"ai_fact_hints": AI_FACT_HINTS,
+		"ai_fact_hints": AI_FACT_HINTS, "diplomacy": EnvoyText.packet(),
 	}
 
 

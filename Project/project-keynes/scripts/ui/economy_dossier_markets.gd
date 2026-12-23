@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
+
 ## Builds industry, trade, city, and goods-market reports.
 
 
@@ -354,6 +356,9 @@ static func districts_model(owner: EconomyDossierViewModel) -> Dictionary:
 	var good_names: PackedStringArray = page.get("good_ids", PackedStringArray())
 	var tiers: PackedStringArray = page.get("prosperity_names", PackedStringArray())
 
+	var settlement_names := DistrictNaming.settlement_names_from_page(page)
+	var name_map := DistrictNaming.resolve_country_map(
+		dist_snap.get("districts", []), settlement_names)
 	var cell_to_district := {}
 	var groups := {}
 	var ordered_ids: Array[int] = []
@@ -365,9 +370,7 @@ static func districts_model(owner: EconomyDossierViewModel) -> Dictionary:
 		if did <= 0:
 			continue
 		var is_cap := bool(d.get("is_capital", false))
-		var nm := String(d.get("name_override", d.get("name", ""))).strip_edges()
-		if nm.is_empty():
-			nm = "首都行政区" if is_cap else "行政区 #%d" % did
+		var nm := String(name_map.get(did, DistrictNaming.resolve_name(is_cap)))
 		var center := int(d.get("center_cell", -1))
 		var cell_list: PackedInt32Array = d.get("cells", PackedInt32Array())
 		for c in cell_list:

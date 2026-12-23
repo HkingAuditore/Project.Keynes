@@ -70,3 +70,33 @@ void NativeMilitaryRuntime::record_idle_tax(int64_t day) {
     }
     sync_unlock_view();
 }
+
+// A quiet military day and a fresh load both leave the core's copy of the world
+// behind. The published copy reads the committed Country state instead, so
+// treasuries, quotes and borders never depend on when Military last had work.
+void NativeMilitaryRuntime::refresh_publication(MilitaryCore &view) const {
+    auto &digest = view._last_digest;
+    CountryEconomySnapshot initial; // before the first executor stage
+    if (country_state && country_state->country_count) {
+        const size_t count = size_t(country_state->country_count);
+        digest.cell_owner_slot = country_state->cell_country_slot;
+        digest.country_cash = country_state->country_cash;
+        digest.country_capital_cell = country_state->capital_cell;
+        digest.country_untaxed_trade = untaxed_trade(country_state);
+        digest.country_handle.assign(count, 0);
+        for (size_t slot = 0; slot < count; ++slot)
+            if (country_state->country_active[slot])
+                digest.country_handle[slot] = (uint64_t(country_state->country_generation[slot]) << 32) | uint32_t(slot);
+    } else if (_country_runtime && country_api::copy_economy_snapshot(*_country_runtime, initial)) {
+        digest.cell_owner_slot = std::move(initial.cell_country_slot);
+        digest.country_capital_cell = std::move(initial.country_capital_cells);
+        digest.country_handle = std::move(initial.country_handles);
+        digest.country_cash.assign(digest.country_handle.size(), 0);
+        for (size_t slot = 0; slot < digest.country_cash.size(); ++slot)
+            digest.country_cash[slot] = country_api::cash_for_slot(*_country_runtime, int32_t(slot));
+    } else return;
+    digest.country_capacity = int32_t(digest.country_handle.size());
+    view._country_annual_revenue.assign(view._policies.size(), 0);
+    for (size_t slot = 0; slot < view._policies.size(); ++slot)
+        view._country_annual_revenue[slot] = view._policies[slot].annual_tax();
+}

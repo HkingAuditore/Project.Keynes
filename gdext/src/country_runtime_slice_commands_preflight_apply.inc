@@ -23,7 +23,7 @@
             batch.countries.display_name.push_back(command.display_name);
             batch.countries.territory_count.push_back(1);
             batch.countries.capital_cell.push_back(command.cell);
-            batch.countries.cash.push_back(0);
+            batch.countries.cash.push_back(std::max<int64_t>(0, command.value));
             batch.countries.state_version.push_back(1);
             const auto early_regime = _political_regime_index.find("early_clan");
             const int32_t default_regime = early_regime == _political_regime_index.end()
@@ -273,7 +273,8 @@
                         0, _economy_asset_reserved_cash[static_cast<size_t>(payer)]);
                 int64_t &from = batch.countries.cash[static_cast<size_t>(payer)];
                 int64_t &to = batch.countries.cash[static_cast<size_t>(receiver)];
-                moved = std::min(command.value, std::max<int64_t>(0, from - reserved));
+                moved = command.domain == 1 && from - reserved < command.value ? 0
+                    : std::min(command.value, std::max<int64_t>(0, from - reserved));
                 if (moved > std::numeric_limits<int64_t>::max() - to) {
                     error = "country_treasury_overflow"; break;
                 }

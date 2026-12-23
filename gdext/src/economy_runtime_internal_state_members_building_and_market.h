@@ -203,6 +203,16 @@
     TradePlanStore _trade_plan;
     // A+Y N3/N4: unbound fallback only; see trade_orders_store().
     TradeOrderStore _trade_orders_local;
+    struct RecentTradeVisualRoute {
+        int64_t id = 0;
+        int32_t source = -1;
+        int32_t destination = -1;
+        int32_t country = -1;
+        int64_t day = -1;
+    };
+    // Non-authoritative recent settled routes for TradeVisualCache rendering
+    // under same-day instant settlement (never persisted or hashed).
+    std::vector<RecentTradeVisualRoute> _recent_trade_visual_routes;
     TradeFlowSignalStore _trade_flows;
     CountryGoodTradeAggregateStore _country_good_trade;
     CountryPartnerTradeAggregateStore _country_partner_trade;

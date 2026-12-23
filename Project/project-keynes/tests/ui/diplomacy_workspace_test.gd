@@ -42,6 +42,7 @@ const HANDLES := {0: PLAYER_HANDLE, 3: ENEMY_HANDLE, 4: NEIGHBOUR_HANDLE,
 	5: FAR_HANDLE, 6: HIDDEN_HANDLE}
 
 var _failures := PackedStringArray()
+var _finished: Array = []
 
 
 func _init() -> void:
@@ -61,18 +62,44 @@ static func fixture_model(player_soldiers: int = 1200) -> Dictionary:
 	return _fixture_model(player_soldiers)
 
 
+## 后台发布的一国外交数据；默认是有好感、无条约的和平邻国。
+static func relation(handle: int, opinion: int, extra: Dictionary = {}) -> Dictionary:
+	var accept := func(score: int) -> Dictionary:
+		return {"accepted": score >= 0, "score": score, "threshold": 0,
+			"reason": "accepted" if score >= 0 else "opinion_too_low",
+			"factors": {"base_reluctance": -10, "opinion": opinion, "deterrence": 10}}
+	var out := {"handle": handle, "opinion": opinion, "our_opinion": opinion,
+		"opinion_breakdown": {"base_affinity": 7, "border_friction": -10, "power_balance": -5,
+			"common_enemies": 0, "treaty_bonus": 10, "trade_and_tariff": -5, "dynamic_events": opinion + 3},
+		"open_borders": false, "non_aggression": false, "non_aggression_until": -1,
+		"nap_cooldown_until": -1, "alliance": false, "alliance_cooldown_until": -1,
+		"war_reason": "", "war_blocked_until": -1, "ally_slots": [],
+		"embargo_by_us": false, "embargo_by_them": false,
+		"tariff_default_bp": 10000, "their_tariff_default_bp": 20000, "tariff_goods": {},
+		"accept_open_borders": accept.call(opinion - 10), "accept_non_aggression": accept.call(opinion + 5),
+		"accept_alliance": accept.call(opinion - 25)}
+	out.merge(extra, true)
+	return out
+
+
+static func set_relation(model: Dictionary, slot: int, opinion: int, extra: Dictionary = {}) -> Dictionary:
+	model.military.snapshot.diplomacy[slot] = relation(int(HANDLES[slot]), opinion, extra)
+	return model
+
+
 func _run() -> void:
 	root.content_scale_factor = 1.0
 	root.size = Vector2i(1280, 720)
-
+	_check_player_entry()
 	_check_view_model()
+	_check_war_barriers()
+	_check_treaty_states()
+	_check_trade()
+	_check_text_covers_native_codes()
 	await _check_workspace()
 	await _check_commands()
-	await _check_declare_blocked_by_soldiers()
-	_check_player_entry()
-	_check_war_barriers()
-	await _check_rejection_receipt()
-
+	await _check_narrow()
+	_expect("every group ran to its end: %s" % [_finished], _finished == ["commands", "narrow"])
 	print("diplomacy workspace: %d failures" % _failures.size())
 	for failure in _failures:
 		print("  [FAIL] %s" % failure)
@@ -81,250 +108,10 @@ func _run() -> void:
 
 # ── 视图模型 ─────────────────────────────────────────────────────────────
 
-func _check_view_model() -> void:
-	var vm = DiplomacyViewModel.new()
-	vm.configure(_fixture_model())
-	_expect("view model reports itself available", bool(vm.available()))
-
-	var roster: Array = vm.roster()
-	_expect("roster lists every discovered foreign country", roster.size() == 3)
-	var ids: Array = []
-	var names: Array = []
-	for row in roster:
-		ids.append(int(row.id))
-		names.append(String(row.name))
-	_expect("roster is ordered war → adjacent → territory", ids == [
-		ENEMY_HANDLE, NEIGHBOUR_HANDLE, FAR_HANDLE])
-	_expect("roster names come from Country", names == ["赤原", "河洛", "沙州"])
-	_expect("never-explored country stays out of the roster",
-		not ids.has(HIDDEN_HANDLE))
-	_expect("own country is not a foreign entry", not ids.has(PLAYER_HANDLE))
-
-	var enemy := _row(roster, ENEMY_HANDLE)
-	_expect("belligerent is tagged as a war with its id",
-		String(enemy.relation.state) == "war" and int(enemy.relation.war_id) == WAR_ID)
-	_expect("belligerent is at war and cannot be declared on again",
-		not bool(enemy.can_declare)
-		and String(enemy.declare_reason) == "正在交战")
-	_expect("country under observation is tagged visible",
-		String(enemy.contact) == "visible")
-	var neighbour := _row(roster, NEIGHBOUR_HANDLE)
-	_expect("adjacent peaceful country is declared as 接壤",
-		bool(neighbour.adjacent) and int(neighbour.border_edges) > 0
-		and String(neighbour.contact) == "explored")
-	_expect("adjacent peaceful country can be declared on",
-		bool(neighbour.can_declare) and String(neighbour.declare_reason).is_empty())
-	var far := _row(roster, FAR_HANDLE)
-	_expect("discovered but non-adjacent country is not marked 接壤",
-		not bool(far.adjacent) and bool(far.can_declare))
-
-	var overview: Dictionary = vm.overview_model()
-	_expect("overview exposes four KPIs", (overview.kpis as Array).size() == 4)
-	_expect("overview counts known countries",
-		int(overview.kpis[0].value) == 3)
-	_expect("overview counts the running war", int(overview.kpis[1].value) == 1)
-	_expect("overview reads the player's own soldiers",
-		int(overview.kpis[2].value) == 1200)
-	_expect("overview counts occupied enemy cells",
-		int(overview.kpis[3].value) == 2)
-	_expect("power board ranks by territory",
-		(overview.powers as Array).size() == 3
-		and String(overview.powers[0].label) == "赤原")
-	_expect("power board drops the baseline when the home country is the peak",
-		float(overview.powers[0].marker) < 0.0)
-	var small := _fixture_model()
-	small["territory_count"] = 2
-	var small_vm = DiplomacyViewModel.new()
-	small_vm.configure(small)
-	var small_powers: Array = small_vm.overview_model().powers
-	_expect("power board draws the home baseline when someone is larger",
-		absf(float(small_powers[0].marker) - 0.25) < 0.01)
-
-	var wars: Array = vm.war_rows()
-	_expect("war list has one running war", wars.size() == 1)
-	_expect("war row names the enemy and its role",
-		String(wars[0].enemy_name) == "赤原" and String(wars[0].role) == "进攻方")
-	_expect("war row ages the war from its start day", int(wars[0].days) == DAY - 351)
-	_expect("war row displays signed native Q16 points from our perspective",
-		String(wars[0].score_text) == "+27")
-
-	var sheet: Dictionary = vm.war_sheet(WAR_ID)
-	_expect("war sheet resolves", bool(sheet.ok))
-	_expect("war sheet carries a score row even without native parts",
-		not (sheet.score_rows as Array).is_empty() and bool(sheet.score_estimated))
-	_expect("war sheet lists the front", (sheet.fronts as Array).size() >= 1)
-	_expect("war sheet focuses a cell to look at", int(sheet.focus_cell) >= 0)
-
-	var country: Dictionary = vm.country_sheet(ENEMY_HANDLE)
-	_expect("country sheet resolves", bool(country.ok))
-	_expect("country sheet exposes six facts", (country.facts as Array).size() == 6)
-	_expect("country sheet marks the cash fact as money",
-		bool(_fact(country, "cash").get("money", false)))
-	_expect("country sheet money text carries no currency unit",
-		not _has_currency_unit(String(_fact(country, "cash").get("value", ""))))
-	_expect("country sheet compares territory and soldiers",
-		(country.compare as Array).size() == 2)
-	_expect("country sheet offers peace instead of a declaration",
-		String(country.relation.state) == "war" and int(country.peace_war_id) == WAR_ID
-		and not bool((country.declare as Dictionary).get("enabled", true)))
-	_expect("belligerent sheet says the war out loud",
-		String(country.note).contains("正在交战"))
-
-	var empty: Dictionary = vm.country_sheet(HIDDEN_HANDLE)
-	_expect("a country outside the roster has no sheet", not bool(empty.ok))
-
-
-# ── 工作区 ───────────────────────────────────────────────────────────────
-
-func _check_workspace() -> void:
-	var host := _theme_host()
-	var workspace := (load(SCENE) as PackedScene).instantiate()
-	host.add_child(workspace)
-	await process_frame
-	await process_frame
-	workspace.set_player_controller(FakeController.new())
-	workspace.set_model(_fixture_model())
-	await process_frame
-
-	_expect("workspace announces its three chapters",
-		workspace.chapter_ids() == PackedStringArray(["overview", "countries", "wars"]))
-	_expect("workspace opens on the overview",
-		String(workspace.current_chapter()) == "overview")
-
-	var roster_table := workspace.get_node("%RosterTable") as DossierLedgerTable
-	workspace.select_chapter("countries")
-	await process_frame
-	_expect("country chapter fills the roster ledger",
-		roster_table.row_count() == 3)
-	_expect("roster ledger sorts by territory",
-		int(roster_table.sorted_ids()[0]) == ENEMY_HANDLE)
-	_expect("country chapter selects the first country",
-		int(workspace.selected_country()) == ENEMY_HANDLE)
-	var sheet_title := workspace.get_node("%SheetTitle") as Label
-	_expect("country sheet shows the enemy name", sheet_title.text == "赤原")
-	var facts := workspace.get_node("%SheetFacts") as InspectorFactGrid
-	_expect("country sheet draws the fact grid", facts.fact_count() == 6)
-	var peace_button := workspace.get_node("%PeaceButton") as Button
-	var declare_button := workspace.get_node("%DeclareButton") as Button
-	_expect("belligerent shows 议和 and hides 宣战",
-		peace_button.visible and not declare_button.visible)
-
-	# 选一个和平邻国：宣战按钮出现并可用。
-	workspace.select_country(NEIGHBOUR_HANDLE)
-	await process_frame
-	_expect("peaceful country swaps in the 宣战 button",
-		declare_button.visible and not peace_button.visible)
-	_expect("peaceful country can be declared on",
-		not declare_button.disabled and declare_button.tooltip_text.contains("宣战"))
-	_expect("sheet title follows the selection", sheet_title.text == "河洛")
-
-	# 同身份刷新不得重建节点树。
-	var nodes_before := _count_nodes(workspace)
-	workspace.refresh_model(_fixture_model())
-	await process_frame
-	await create_timer(0.30).timeout
-	_expect("same-identity refresh keeps the node tree",
-		_count_nodes(workspace) == nodes_before)
-	_expect("same-identity refresh keeps the selection",
-		int(workspace.selected_country()) == NEIGHBOUR_HANDLE)
-
-	# 战事章：战争表、战争档案、议和按钮。
-	workspace.select_chapter("wars")
-	await process_frame
-	var war_table := workspace.get_node("%WarTable") as DossierLedgerTable
-	_expect("war chapter fills the war ledger", war_table.row_count() == 1)
-	var war_title := workspace.get_node("%WarTitle") as Label
-	_expect("war sheet title names the enemy", war_title.text == "对赤原")
-	var war_peace := workspace.get_node("%WarPeaceButton") as Button
-	_expect("war sheet offers 议和", war_peace.visible and not war_peace.disabled)
-	_expect("war sheet renders a score row and a front",
-		(workspace.get_node("%ScoreList") as DossierBarList).row_count() == 1
-		and (workspace.get_node("%FrontList") as DossierBarList).row_count() >= 1)
-	_expect("war sheet keeps the battle-log lines hidden with no event ring",
-		not _any_log_row_visible(workspace))
-
-	var pressed: Array = []
-	workspace.peace_negotiation_requested.connect(
-		func(war_id: int) -> void: pressed.append(war_id))
-	war_peace.pressed.emit()
-	_expect("议和 asks the shell for the peace window",
-		pressed == [WAR_ID])
-	# 窄屏下战争档案在折叠线以下，行上的议和必须是第二条通路。
-	war_table.row_action.emit(WAR_ID, "peace")
-	_expect("a war row opens the peace window without scrolling to the sheet",
-		pressed == [WAR_ID, WAR_ID])
-
-	# 定位：国家档案与战线两处都要把格交出去。
-	var located: Array = []
-	workspace.locate_cell_requested.connect(
-		func(cell: int) -> void: located.append(cell))
-	workspace.select_chapter("countries")
-	await process_frame
-	(workspace.get_node("%LocateButton") as Button).pressed.emit()
-	_expect("定位 hands the selected country's cell to the map",
-		located.size() == 1 and int(located[0]) == _first_cell(NEIGHBOUR_SLOT))
-
-	# 主题材质：卡片必须是军务一脉的纸框，而不是灰盒子。
-	_expect("chapter tabs resolve the dossier bitmap theme",
-		(workspace.get_node("%ChapterNav") as Control).has_theme_stylebox(
-			"pressed", "PKChapterTab"))
-	_expect("country sheet is a cinnabar paper frame",
-		_frame_edge(workspace, "SheetCard") == "cinnabar")
-	_expect("war sheet is a cinnabar paper frame",
-		_frame_edge(workspace, "WarSheetCard") == "cinnabar")
-
-	host.queue_free()
-	await process_frame
-
-
-func _check_commands() -> void:
-	var host := _theme_host()
-	var workspace := (load(SCENE) as PackedScene).instantiate()
-	host.add_child(workspace)
-	await process_frame
-	var controller := FakeController.new()
-	workspace.set_player_controller(controller)
-	workspace.set_model(_fixture_model())
-	workspace.select_chapter("countries")
-	await process_frame
-	workspace.select_country(NEIGHBOUR_HANDLE)
-	await process_frame
-	var declare_button := workspace.get_node("%DeclareButton") as Button
-	declare_button.pressed.emit()
-	_expect("first tap arms war declaration without immediately firing command",
-		controller.commands.is_empty() and declare_button.text == "确认宣战")
-	declare_button.pressed.emit()
-	_expect("confirmed 宣战 goes through the player command gateway",
-		controller.commands.size() == 1
-		and String(controller.commands[0].id) == "military.war.declare"
-		and int(controller.commands[0].args.get("target", 0)) == NEIGHBOUR_HANDLE)
-	await process_frame
-	_expect("a submitted declaration disables the button until the next day",
-		declare_button.disabled and declare_button.tooltip_text.contains("次日生效"))
-	var status := workspace.get_node("%StatusLabel") as Label
-	_expect("a submitted declaration clears the confirmation without a receipt",
-		not status.visible and status.text.is_empty())
-	host.queue_free()
-	await process_frame
-
-
-func _check_declare_blocked_by_soldiers() -> void:
-	var vm = DiplomacyViewModel.new()
-	vm.configure(_fixture_model(0))
-	var roster: Array = vm.roster()
-	var neighbour := _row(roster, NEIGHBOUR_HANDLE)
-	_expect("a country with no soldiers cannot declare war",
-		not bool(neighbour.can_declare)
-		and String(neighbour.declare_reason).contains("无兵可战"))
-	var overview: Dictionary = vm.overview_model()
-	_expect("overview warns about the empty muster",
-		String(overview.kpis[2].caption) == "无兵可战")
-	var insights: Array = overview.insights
-	var found := false
-	for insight in insights:
-		if String(insight.text) == "无兵可战":
-			found = true
-	_expect("overview states the empty muster plainly", found)
+func _view_model(model: Dictionary) -> DiplomacyViewModel:
+	var vm := DiplomacyViewModel.new()
+	vm.configure(model)
+	return vm
 
 
 ## 登记了执行路线却没登记为可用的命令，玩家点击后只会得到 unsupported_command。
@@ -334,52 +121,260 @@ func _check_player_entry() -> void:
 		_expect("player entry accepts %s" % id, routes.SUPPORTED_COMMANDS.has(id))
 
 
-func _barrier_vm(truce: int, nap: Dictionary) -> DiplomacyViewModel:
-	var model := _fixture_model()
-	var snapshot: Dictionary = model.military.snapshot
-	snapshot["truces"] = {NEIGHBOUR_SLOT: truce}
-	snapshot["diplomacy"] = {NEIGHBOUR_SLOT: nap}
-	var vm := DiplomacyViewModel.new()
-	vm.configure(model)
-	return vm
+func _check_view_model() -> void:
+	var vm := _view_model(_fixture_model())
+	_expect("view model reports itself available", vm.available())
+	var roster: Array = vm.roster()
+	_expect("roster is ordered war, border, then others", roster.map(func(row): return int(row.id)) == [
+		ENEMY_HANDLE, NEIGHBOUR_HANDLE, FAR_HANDLE])
+	_expect("names come from Country", roster.map(func(row): return row.name) == ["赤原", "河洛", "沙州"])
+	_expect("undiscovered and own countries stay out", vm.directory(HIDDEN_HANDLE).selected == ENEMY_HANDLE
+		and not bool(vm.country_sheet(HIDDEN_HANDLE).ok) and not bool(vm.country_sheet(PLAYER_HANDLE).ok))
+	_expect("roster colour matches the map", roster[1].color
+		== preload("res://scripts/rendering/country_border_layer.gd").country_color(NEIGHBOUR_SLOT, PLAYER_SLOT, Color.WHITE))
+	_expect("war is the first badge", String(roster[0].badges[0].icon) == "military.war.front")
+	_expect("adjacency is not a relation badge", (roster[1].badges as Array).is_empty() and bool(roster[1].adjacent))
+	var enemy: Dictionary = vm.country_sheet(ENEMY_HANDLE)
+	_expect("belligerent offers peace, not war", int(enemy.peace_war_id) == WAR_ID and not bool(enemy.declare.enabled))
+	for bar in vm.country_sheet(NEIGHBOUR_HANDLE).compare:
+		_expect("comparison states a ratio, not a sum: %s" % bar.id, String(bar.total).begins_with("本国为其"))
+	_expect("import rate is read from tax policy", int(enemy.import_bp) == 1000)
+	_expect("no soldiers explains itself", String(_view_model(_fixture_model(0)).country_sheet(NEIGHBOUR_HANDLE)
+		.declare.reason).contains("无兵可战"))
 
 
+## 宣战资格由后台给出；界面必须原样显示原因和日期。
 func _check_war_barriers() -> void:
-	var gate: Dictionary = _barrier_vm(DAY + 100, {}).declare_gate(NEIGHBOUR_HANDLE)
-	_expect("truce blocks declaration with its end date", not gate.enabled
-		and String(gate.reason) == "停战至 %s" % WorldClock.date_text_for_day(DAY + 100))
-	_expect("truce ending tomorrow no longer blocks",
-		bool(_barrier_vm(DAY + 1, {}).declare_gate(NEIGHBOUR_HANDLE).enabled))
-	_expect("truce still blocks one day earlier",
-		not bool(_barrier_vm(DAY + 2, {}).declare_gate(NEIGHBOUR_HANDLE).enabled))
-
-	var cooling := _barrier_vm(-1, {"non_aggression": true, "non_aggression_until": -1,
-		"nap_cooldown_until": DAY + 200})
-	var sheet: Dictionary = cooling.country_sheet(NEIGHBOUR_HANDLE)
-	_expect("breach cooldown is not shown as an active pact", not bool(sheet.diplomacy.non_aggression))
-	_expect("breach cooldown blocks declaration", not bool(sheet.declare.enabled)
-		and String(sheet.declare.reason).begins_with("撕约冷却至"))
-
-	var pact := _barrier_vm(-1, {"non_aggression": true, "non_aggression_until": DAY + 300,
-		"nap_cooldown_until": -1})
-	sheet = pact.country_sheet(NEIGHBOUR_HANDLE)
-	_expect("active pact stays active and shows its end date", bool(sheet.diplomacy.non_aggression)
-		and String(sheet.declare.reason).begins_with("互不侵犯至"))
+	var projection := func(code: String, until: int) -> Dictionary:
+		return _view_model(set_relation(_fixture_model(), NEIGHBOUR_SLOT, 5,
+			{"war_reason": code, "war_blocked_until": until})).country_sheet(NEIGHBOUR_HANDLE).declare
+	for code in ["war_truce_active", "war_non_aggression_active", "war_breach_cooldown", "war_alliance_cooldown"]:
+		var gate: Dictionary = projection.call(code, DAY + 100)
+		_expect("%s blocks with its date" % code, not bool(gate.enabled)
+			and String(gate.reason) == "%s，至 %s" % [DiplomacyText.reason(code), DiplomacyText.date(DAY + 100)])
+	_expect("open-ended barrier has no date", String(projection.call("war_allies", -1).reason) == DiplomacyText.reason("war_allies"))
+	_expect("no barrier allows war", bool(projection.call("", -1).enabled))
 
 
-func _check_rejection_receipt() -> void:
+func _check_treaty_states() -> void:
+	var state := func(id: String, extra: Dictionary, pending := {}, refused := {}) -> Dictionary:
+		for row in DiplomacyProjection.treaties(relation(1, 5, extra), DAY, pending, refused):
+			if row.id == id:
+				return row
+		return {}
+	_expect("willing", state.call("non_aggression", {}).state == "willing" and state.call("non_aggression", {}).enabled)
+	var short: Dictionary = state.call("alliance", {})
+	_expect("unwilling says how far", short.state == "unwilling" and short.note == "还差 20 点" and not short.enabled)
+	_expect("pending cannot be sent twice", state.call("alliance", {}, {"alliance": true}).state == "pending")
+	_expect("refusal is remembered", String(state.call("alliance", {}, {}, {"alliance": true}).note).begins_with("对方已拒绝"))
+	var active: Dictionary = state.call("non_aggression", {"non_aggression": true, "non_aggression_until": DAY + 9})
+	_expect("active pact shows its end", active.state == "active" and active.danger
+		and String(active.note).contains(DiplomacyText.date(DAY + 9)))
+	_expect("cooldown shows when to ask again", String(state.call("non_aggression", {"nap_cooldown_until": DAY + 7,
+		"accept_non_aggression": {"reason": "recent_breach"}}).note).contains(DiplomacyText.date(DAY + 7)))
+	_expect("hard blocks name the condition", state.call("alliance",
+		{"accept_alliance": {"reason": "embargo_active"}}).note == "须先解除禁运")
+	var renew: Dictionary = state.call("non_aggression", {"non_aggression": true, "non_aggression_until": DAY + 80, "renewal_days": 90})
+	_expect("a pact near its end offers renewal instead of a breach", renew.action == "续签" and not renew.danger and renew.renew)
+	var priced := {"treasury": 500000, "accept_alliance": {"accepted": false, "score": -20, "threshold": 0,
+		"reason": "opinion_too_low", "deal_price": 420000, "factors": {}}}
+	var deal: Dictionary = state.call("alliance", priced)
+	_expect("money that closes the gap is quoted", deal.action == "附款" and deal.enabled and int(deal.deal) == 420000
+		and String(deal.note).contains("还差 20 点") and String(deal.note).contains("42"))
+	priced.treasury = 100000
+	_expect("a deal beyond the treasury cannot be sent", not state.call("alliance", priced).enabled)
+	for kind in [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13]:
+		for ours in [true, false]:
+			var line := DiplomacyText.history({"kind": kind, "detail": 1, "ours": ours, "day": 3, "value": 70000})
+			_expect("history kind %d reads as a sentence" % kind, line.length() > 8 and not line.contains("%s"))
+	var ordered := DiplomacyProjection.attitude(relation(1, 5)).factors as Array
+	_expect("largest cause first, zero causes hidden", ordered[0].code == "border_friction"
+		and not ordered.any(func(row): return row.delta == 0))
+
+
+func _check_trade() -> void:
+	var trade := func(extra: Dictionary, rate := 1000) -> Dictionary: return DiplomacyProjection.trade(relation(1, 0, extra), rate)
+	_expect("normal trade shows the real rate", trade.call({}).stance == "normal" and trade.call({}).effect == "进口税 10%")
+	_expect("favour shows before and after", trade.call({"tariff_default_bp": 5000}).effect == "进口税 10% 调为 5%")
+	_expect("zero tax says the lever does nothing", String(trade.call({"tariff_default_bp": 5000}, 0).effect).contains("无效"))
+	_expect("old rates stay custom", trade.call({"tariff_default_bp": 12500}).stance == "custom")
+	_expect("embargo wins", trade.call({"embargo_by_us": true}).stance == "embargo")
+	_expect("their policy is shown", trade.call({}).theirs == "restrict")
+
+
+## 原生新增一个原因代码而忘了写中文，这里会失败。
+func _check_text_covers_native_codes() -> void:
+	var repo := ProjectSettings.globalize_path("res://").path_join("../../gdext/src")
+	if not DirAccess.dir_exists_absolute(repo):
+		repo = "D:/Godot/ProjectKeynes/Project.Keynes/gdext/src"
+	var types := FileAccess.get_file_as_string(repo.path_join("diplomacy_types.h"))
+	var rules := FileAccess.get_file_as_string(repo.path_join("military_core_diplomacy.cpp"))
+	var views := FileAccess.get_file_as_string(repo.path_join("world_ext_military_section_diplomacy_views.inc"))
+	_expect("native sources are readable", not types.is_empty() and not rules.is_empty() and not views.is_empty())
+	var check := func(source: String, pattern: String, labels: Dictionary, minimum: int) -> void:
+		var found := RegEx.create_from_string(pattern).search_all(source)
+		_expect("%d native codes found for %s" % [found.size(), pattern], found.size() >= minimum)
+		for hit in found:
+			_expect("text for %s" % hit.get_string(1), labels.has(hit.get_string(1)))
+	var proposals := FileAccess.get_file_as_string(repo.path_join("military_core_diplomacy_proposals.cpp"))
+	var orders := FileAccess.get_file_as_string(repo.path_join("military_core_diplomacy_commands.cpp"))
+	check.call(proposals, 'return "([a-z_]+)"', DiplomacyText.REASON, 7)
+	for source in [proposals, orders]:
+		for hit in RegEx.create_from_string('"((?:gift|deal|diplomacy)_[a-z_]+)"').search_all(source):
+			var code: String = hit.get_string(1)
+			_expect("player message for %s" % code, load("res://scripts/game/player_controller/military.gd")
+				.command_rejection_message(code) != "无法执行该军事指令。")
+	check.call(types, 'return "(war_[a-z_]+)"', DiplomacyText.REASON.merged({"war_declaration_rejected": ""}), 7)
+	check.call(rules, 'add\\("([a-z_]+)"', DiplomacyText.ACCEPTANCE, 6)
+	check.call(views, 'breakdown\\["([a-z_]+)"\\]', DiplomacyText.OPINION, 9)
+
+
+# ── 工作区 ───────────────────────────────────────────────────────────────
+
+func _mount(size := Vector2(1040, 500), model: Dictionary = {}) -> Dictionary:
 	var host := _theme_host()
-	var workspace := (load(SCENE) as PackedScene).instantiate()
+	host.size = size
+	var workspace := (load(SCENE) as PackedScene).instantiate() as DiplomacyWorkspace
 	host.add_child(workspace)
+	var controller := FakeController.new()
+	workspace.set_player_controller(controller)
 	await process_frame
-	workspace.set_model(_fixture_model())
-	var message: String = load("res://scripts/game/player_controller/military.gd") \
-		.command_rejection_message("opinion_too_low")
-	workspace.apply_command_settled(&"diplomacy.alliance", {"ok": false, "message": message})
-	var status := workspace.get_node("%StatusLabel") as Label
-	_expect("a refused treaty tells the player why", status.visible
-		and status.text.contains("结盟未成") and status.text.contains("好感不足"))
-	host.queue_free()
+	workspace.set_model(model if not model.is_empty() else _fixture_model())
+	await process_frame
+	await process_frame
+	return {"host": host, "ws": workspace, "controller": controller}
+
+
+func _check_workspace() -> void:
+	var mounted: Dictionary = await _mount()
+	var ws: DiplomacyWorkspace = mounted.ws
+	_expect("first country is selected and focused", ws.selected_country() == ENEMY_HANDLE
+		and root.gui_get_focus_owner() == ws._rows_by_id[ENEMY_HANDLE])
+	_expect("belligerent swaps treaties for peace", ws._peace_button.visible and not ws._declare_button.visible
+		and not ws._treaty_rows.visible and ws._war_button.visible)
+	ws.select_country(NEIGHBOUR_HANDLE)
+	await process_frame
+	await process_frame
+	_expect("peaceful neighbour shows treaties and war", ws._treaty_rows.visible and ws._declare_button.visible
+		and not ws._peace_button.visible and (ws.get_node("%SheetTitle") as Label).text == "河洛")
+	var sheet_scroll := ws.get_node("%SheetScroll") as ScrollContainer
+	var bottom: float = ws._declare_button.get_global_rect().end.y
+	_expect("every main action is above the fold (%.0f <= %.0f)" % [bottom, sheet_scroll.get_global_rect().end.y],
+		bottom <= sheet_scroll.get_global_rect().end.y + 0.5)
+
+	var nodes := _count_nodes(ws)
+	var focus: Control = ws._treaty_rows.get_child(1).action_button()
+	focus.grab_focus()
+	ws.refresh_model(_fixture_model())
+	await create_timer(0.30).timeout
+	_expect("daily refresh keeps nodes, selection and focus", _count_nodes(ws) == nodes
+		and ws.selected_country() == NEIGHBOUR_HANDLE and root.gui_get_focus_owner() == focus)
+
+	ws.set_filter("hostile")
+	_expect("hostile filter", ws.visible_country_ids() == [ENEMY_HANDLE])
+	ws.set_filter("border")
+	_expect("border filter", ws.visible_country_ids() == [ENEMY_HANDLE, NEIGHBOUR_HANDLE])
+	ws.set_filter("treaty")
+	_expect("empty filter explains itself", ws.visible_country_ids().is_empty() and (ws.get_node("%RosterEmpty") as Label).visible)
+	ws.set_filter("all")
+
+	var got: Array = []
+	ws.peace_negotiation_requested.connect(func(id: int) -> void: got.append(["peace", id]))
+	ws.war_details_requested.connect(func(id: int) -> void: got.append(["war", id]))
+	ws.locate_cell_requested.connect(func(cell: int) -> void: got.append(["cell", cell]))
+	ws._locate_button.pressed.emit()
+	ws.select_country(ENEMY_HANDLE)
+	ws._peace_button.pressed.emit()
+	ws._war_button.pressed.emit()
+	_expect("locate, peace and war details leave the page", got == [["cell", _first_cell(NEIGHBOUR_SLOT)], ["peace", WAR_ID], ["war", WAR_ID]])
+	mounted.host.queue_free()
+	await process_frame
+
+
+func _check_commands() -> void:
+	var model := set_relation(_fixture_model(), FAR_SLOT, 40, {"alliance": true, "open_borders": true,
+		"war_reason": "war_allies", "ally_slots": [NEIGHBOUR_SLOT]})
+	var mounted: Dictionary = await _mount(Vector2(1040, 500), model)
+	var ws: DiplomacyWorkspace = mounted.ws
+	var sent: Array = mounted.controller.commands
+	var last := func() -> Dictionary: return sent.back() if not sent.is_empty() else {}
+	ws.select_country(NEIGHBOUR_HANDLE)
+	var nap = ws._treaty_rows.get_child(1)
+	nap.action_button().pressed.emit()
+	_expect("harmless proposal goes straight out", last.call().get("id") == "diplomacy.non_aggression"
+		and last.call().args == {"target": NEIGHBOUR_HANDLE, "enabled": true})
+	_expect("a sent proposal waits for its answer", nap.action_button().disabled)
+	ws.apply_command_settled(&"diplomacy.non_aggression", {"ok": false, "sequence": 999, "message": "旁人的回执"})
+	_expect("another order's receipt does not release it", nap.action_button().disabled)
+	ws.apply_command_settled(&"diplomacy.non_aggression", {"ok": false, "sequence": sent.size(), "message": "对方不愿签约，好感不足。"})
+	_expect("refusal is explained and releases the button", (ws.get_node("%StatusLabel") as Label).text.contains("好感不足")
+		and not nap.action_button().disabled)
+
+	ws._declare_button.pressed.emit()
+	_expect("war asks first", ws.get_node("%Confirm").visible and last.call().id != "military.war.declare")
+	_expect("escape path closes the question", ws.pop_mobile_subview() and not ws.get_node("%Confirm").visible)
+	ws._declare_button.pressed.emit()
+	(ws.get_node("%ConfirmAccept") as Button).pressed.emit()
+	_expect("confirmed war is sent once and waits", last.call().id == "military.war.declare" and ws._declare_button.disabled
+		and ws._war_note.text.contains("次日生效"))
+	ws.apply_command_settled(&"military.war.declare", {"ok": false, "message": "停战尚未到期"})
+	_expect("refused war releases the button", not ws._declare_button.disabled)
+
+	ws._trade.button("favour").pressed.emit()
+	_expect("a mild stance is one click", last.call().id == "diplomacy.set_trade_stance" and last.call().args.stance == "favour")
+	ws.select_country(FAR_HANDLE)
+	var count := sent.size()
+	ws._trade.button("embargo").pressed.emit()
+	_expect("embargoing an ally warns about the alliance", sent.size() == count
+		and (ws.get_node("%ConfirmBody") as Label).text.contains("同盟随之解除"))
+	(ws.get_node("%ConfirmCancel") as Button).pressed.emit()
+	ws._treaty_rows.get_child(2).action_button().pressed.emit()
+	_expect("leaving an alliance states the price", (ws.get_node("%ConfirmBody") as Label).text.contains("180 日"))
+	(ws.get_node("%ConfirmAccept") as Button).pressed.emit()
+	_expect("leaving is sent as disable", last.call().id == "diplomacy.alliance" and last.call().args.enabled == false)
+	var paid := set_relation(_fixture_model(), NEIGHBOUR_SLOT, 5, {"treasury": 900000, "envoys": 1,
+		"gift_costs": [10000, 30000, 80000], "gift_opinion": [3, 8, 18], "gift_reason": "",
+		"history": [{"day": 400, "kind": 7, "detail": 8, "ours": true, "value": 30000}],
+		"accept_alliance": {"accepted": false, "score": -20, "threshold": 0, "reason": "opinion_too_low",
+			"deal_price": 420000, "factors": {}}})
+	ws.set_model(paid)
+	ws.select_country(NEIGHBOUR_HANDLE)
+	ws._treaty_rows.get_child(2).action_button().pressed.emit()
+	_expect("a paid treaty explains that both or neither happen", (ws.get_node("%ConfirmBody") as Label).text.contains("两样都不发生"))
+	(ws.get_node("%ConfirmAccept") as Button).pressed.emit()
+	_expect("the quoted price is what is sent", last.call().id == "diplomacy.propose_deal"
+		and last.call().args == {"target": NEIGHBOUR_HANDLE, "treaty": 3, "amount": 420000})
+	ws._gift_button.pressed.emit()
+	(ws.get_node("%ConfirmChoices").get_child(1) as Button).pressed.emit()
+	_expect("a gift is chosen by size", last.call().id == "diplomacy.send_gift" and last.call().args.tier == 1)
+	(ws.get_node("%HistoryButton") as Button).button_pressed = true
+	_expect("dealings can be read back", (ws.get_node("%HistoryLabel") as Label).visible
+		and (ws.get_node("%HistoryLabel") as Label).text.contains("送出 3 金币"))
+	var asked := [0]
+	ws.envoy_requested.connect(func() -> void: asked[0] += 1)
+	ws._envoy_button.pressed.emit()
+	_expect("a waiting envoy is announced and opens", ws._envoy_button.visible and asked[0] == 1)
+	ws.set_model(model)
+	ws.select_country(FAR_HANDLE)
+	_expect("war note names the barrier", ws._war_note.text == DiplomacyText.reason("war_allies"))
+	_expect("likely defenders are named", DiplomacyWorkspace.Commands.war_lines(ws.sheet())[1].contains("河洛"))
+	_finished.append("commands")
+	mounted.host.queue_free()
+	await process_frame
+
+
+func _check_narrow() -> void:
+	var mounted: Dictionary = await _mount(Vector2(560, 900))
+	var ws: DiplomacyWorkspace = mounted.ws
+	_expect("narrow starts on the roster", ws.get_node("%RosterCard").visible and not ws.get_node("%SheetCard").visible)
+	(ws._rows_by_id[NEIGHBOUR_HANDLE] as Button).pressed.emit()
+	await process_frame
+	_expect("tapping a country opens its file", ws.has_mobile_subview() and ws.get_node("%SheetCard").visible
+		and not ws.get_node("%RosterCard").visible and ws.selected_country() == NEIGHBOUR_HANDLE)
+	_expect("trade stances fold to two columns", (ws.get_node("%Stances") as GridContainer).columns == 2)
+	_expect("back returns to the roster", ws.pop_mobile_subview() and ws.get_node("%RosterCard").visible)
+	_finished.append("narrow")
+	mounted.host.queue_free()
 	await process_frame
 
 
@@ -400,6 +395,8 @@ static func _fixture_model(player_soldiers: int = 1200) -> Dictionary:
 		"soldiers_in_armies": 900,
 		"post_count": 2,
 		"barracks": [],
+		"diplomacy": {ENEMY_SLOT: relation(ENEMY_HANDLE, -85, {"war_reason": "war_already_active"}),
+			NEIGHBOUR_SLOT: relation(NEIGHBOUR_HANDLE, 5), FAR_SLOT: relation(FAR_HANDLE, -12)},
 		"wars_active": 1,
 		"wars": [{
 			"war_id": WAR_ID,
@@ -528,6 +525,10 @@ class FakeCountryFacade:
 	func current_era_index(_handle: int) -> int:
 		return 2
 
+	func tax_policy_snapshot(_handle: int) -> Dictionary:
+		return {"default_rates_basis_points": PackedInt32Array([500, 500, 500, 1000, 0]),
+			"default_assessment_modes": PackedInt32Array([0, 0, 0, 0, 0])}
+
 	func snapshot(handle: int) -> Dictionary:
 		return {"ok": true, "country_handle": handle, "country_name": _name_for(handle)}
 
@@ -570,7 +571,7 @@ class FakeController:
 
 	func request_command(id: StringName, args: Dictionary) -> Dictionary:
 		commands.append({"id": String(id), "args": args})
-		return {"ok": true, "code": "queued", "message": "军事命令已排队"}
+		return {"ok": true, "code": "queued", "sequence": commands.size()}
 
 	func get_country_facade():
 		return null
@@ -578,40 +579,11 @@ class FakeController:
 
 # ── helpers ──────────────────────────────────────────────────────────────
 
-func _row(rows: Array, handle: int) -> Dictionary:
-	for row in rows:
-		if int(row.handle) == handle:
-			return row
-	return {}
-
-
-func _fact(sheet: Dictionary, fact_id: String) -> Dictionary:
-	for fact in sheet.get("facts", []):
-		if String(fact.get("id", "")) == fact_id:
-			return fact
-	return {}
-
-
 func _first_cell(slot: int) -> int:
 	for index in range(CELLS):
 		if int(OWNERS[index]) == slot:
 			return index
 	return -1
-
-
-func _has_currency_unit(text: String) -> bool:
-	for token in ["¥", "￥", "$", "元", "货币"]:
-		if text.contains(token):
-			return true
-	return false
-
-
-func _any_log_row_visible(workspace: Control) -> bool:
-	for index in range(5):
-		var label := workspace.get_node("%Log" + str(index)) as Label
-		if label != null and label.visible:
-			return true
-	return false
 
 
 ## 工作区必须挂在一个带正式主题的宿主下：章节页签与纸框都靠主题变体解析，
@@ -622,13 +594,6 @@ func _theme_host() -> Control:
 	host.size = Vector2(1280, 720)
 	root.add_child(host)
 	return host
-
-
-func _frame_edge(workspace: Control, card_name: String) -> String:
-	var card := workspace.find_child(card_name, true, false)
-	if card == null:
-		return ""
-	return String(card.get("edge"))
 
 
 func _count_nodes(node: Node) -> int:

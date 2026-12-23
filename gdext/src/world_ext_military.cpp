@@ -66,6 +66,7 @@
 
 #include "country_api.h"
 #include "economy_api.h"
+#include "pk_log.h"
 #include "military_core.h"
 #include "military_core_briefing.h"
 #include "military_core_shipment_view.h"
@@ -95,26 +96,7 @@
 
 namespace pk {
 
-void sample_narrative_military_country(const MilitaryCore &core, NarrativeCountryView &out) {
-    const int32_t slot = core.country_slot_for_handle(out.handle);
-    if (slot < 0) return;
-    out.military_available = true;
-    out.soldiers = core.country_soldiers(slot);
-    const auto &armies = core.armies();
-    for (size_t army = 0; army < armies.active.size(); ++army)
-        if (armies.active[army] && armies.owner_slot[army] == slot)
-            out.soldiers_in_armies += armies.cached_headcount[army];
-    for (const auto &war : core.wars()) {
-        if (war.attacker_handle != out.handle && war.defender_handle != out.handle) continue;
-        out.wars.push_back(war.id);
-        if (!war.active) continue;
-        const int32_t score = war.score_battle_q16 + war.score_annihilation_q16 + war.score_attrition_q16;
-        ++out.war_count;
-        out.war_score = std::min<int64_t>(out.war_score, war.attacker_slot == slot ? score : -score);
-        out.war_losses += war.attacker_losses + war.defender_losses;
-    }
-    out.at_war = out.war_count > 0;
-}
+#include "world_ext_military_narrative.inc"
 
 using namespace godot;
 
@@ -155,6 +137,7 @@ std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::p
     auto view = std::make_shared<MilitaryCore>(core());
     military_prepare_briefing(*view);
     military_prepare_national_briefing(*view, _military_pending_intents);
+    refresh_publication(*view);
     frame->view = std::move(view);
     frame->archive = encode();
     frame->state_hash = static_cast<int64_t>(core().state_hash() & 0x7fffffffffffffffll);
@@ -513,10 +496,10 @@ bool NativeMilitaryRuntime::submit(MilitaryCommand command, std::string &error) 
 }
 
 bool NativeMilitaryRuntime::submit_independence(
-        uint64_t old_owner, uint64_t new_owner, int32_t cell, int64_t day) {
-    const bool created = core().country_slot_for_handle(new_owner) < 0;
+        uint64_t old_owner, uint64_t new_owner, int32_t cell, int64_t day, uint64_t player) {
     ensure_military_country_slots();
-    if (created) core().set_ai_country(core().country_slot_for_handle(new_owner), true);
+    // The digest may already have opened the slot, so its age says nothing.
+    if (new_owner != player) core().set_ai_country(core().country_slot_for_handle(new_owner), true);
     MilitaryCommand command;
     command.op = MCMD_WAR_DECLARE_FORCED;
     command.country = old_owner;

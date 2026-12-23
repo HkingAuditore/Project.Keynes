@@ -31,7 +31,7 @@ static func run(tree: SceneTree, check: Callable, can_read_pixels: bool) -> void
 	if can_read_pixels:
 		# The unchanged table renders all three pages for the same cycle vector.
 		reference = Table.new()
-		reference.configure(tree.root, FULL.size, Lattice.PROGRAM)
+		reference.configure(tree.root, FULL.size, Lattice.PROGRAM, Lattice.USE_HDR)
 		# Changing this value on every step reveals every pixel actually drawn,
 		# including pixels whose real seed would yield the same color.
 		var marker := Shader.new()

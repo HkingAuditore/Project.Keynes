@@ -763,6 +763,10 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         case MCMD_DIPLOMACY_EMBARGO:
         case MCMD_DIPLOMACY_TARIFF_DEFAULT:
         case MCMD_DIPLOMACY_TARIFF_GOOD:
+        case MCMD_DIPLOMACY_TRADE_STANCE:
+        case MCMD_DIPLOMACY_RESPOND:
+        case MCMD_DIPLOMACY_GIFT:
+        case MCMD_DIPLOMACY_DEAL:
             apply_diplomacy_command(cmd, day);
             return;
         default:

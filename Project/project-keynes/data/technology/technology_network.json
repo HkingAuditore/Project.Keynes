@@ -3013,7 +3013,8 @@
 			"era_id": "stone",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.seasonal_foraging"
+				"tech.seasonal_foraging",
+				"tech.fire_control"
 			],
 			"id": "tech.food_storage",
 			"is_era_key": false,
@@ -3028,7 +3029,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.seasonal_foraging"
+					"tech.seasonal_foraging",
+					"tech.fire_control"
 				]
 			},
 			"layout_order": 18.0,
@@ -3074,7 +3076,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「季节性采集」。"
+				"该科技需要先掌握 「季节性采集」。",
+				"该科技需要先掌握 「火种控制」。"
 			],
 			"research_routes": [
 				{
@@ -4498,15 +4501,15 @@
 			"modifier_terms": [
 				{
 					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整corn_grain_factor。",
+					"effect_rationale": "原商品尚未在当前分支前置解锁，调整为通用生产投入节减。",
 					"implementation_status": "runtime_consumed",
 					"operation": 0.0,
 					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"stat": "country.output.good.grain_factor",
-					"subject_display_name": "grain",
-					"subject_id": "country.output.good.grain_factor",
+					"stat": "country.production.input_factor",
+					"subject_display_name": "input",
+					"subject_id": "country.production.input_factor",
 					"subject_kind": "v0_verified",
-					"value": 0.032
+					"value": -0.016
 				}
 			],
 			"network_role": "branch",
@@ -4580,7 +4583,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.maize_identification",
-				"tech.gathering"
+				"tech.gathering",
+				"tech.wild_wheat_collection"
 			],
 			"id": "tech.wild_maize_collection",
 			"is_era_key": true,
@@ -4592,7 +4596,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.maize_identification",
-					"tech.gathering"
+					"tech.gathering",
+					"tech.wild_wheat_collection"
 				]
 			},
 			"layout_order": 31.0,
@@ -4615,7 +4620,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「玉米辨识」。",
-				"该科技需要先掌握 「采集」。"
+				"该科技需要先掌握 「采集」。",
+				"该科技需要先掌握 「野生谷穗采集」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -4685,15 +4691,15 @@
 			"modifier_terms": [
 				{
 					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整wheat_grain_factor。",
+					"effect_rationale": "原商品尚未在当前分支前置解锁，调整为通用生产投入节减。",
 					"implementation_status": "runtime_consumed",
 					"operation": 0.0,
 					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"stat": "country.output.good.grain_factor",
-					"subject_display_name": "grain",
-					"subject_id": "country.output.good.grain_factor",
+					"stat": "country.production.input_factor",
+					"subject_display_name": "input",
+					"subject_id": "country.production.input_factor",
 					"subject_kind": "v0_verified",
-					"value": 0.032
+					"value": -0.016
 				}
 			],
 			"network_role": "branch",
@@ -4899,15 +4905,15 @@
 			"modifier_terms": [
 				{
 					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整rice_grain_factor。",
+					"effect_rationale": "原商品尚未在当前分支前置解锁，调整为通用生产投入节减。",
 					"implementation_status": "runtime_consumed",
 					"operation": 0.0,
 					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"stat": "country.output.good.rice_grain_factor",
-					"subject_display_name": "rice_grain",
-					"subject_id": "country.output.good.rice_grain_factor",
+					"stat": "country.production.input_factor",
+					"subject_display_name": "input",
+					"subject_id": "country.production.input_factor",
 					"subject_kind": "v0_verified",
-					"value": 0.049
+					"value": -0.0245
 				}
 			],
 			"network_role": "branch",
@@ -4996,15 +5002,15 @@
 			"modifier_terms": [
 				{
 					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整potatoes_factor。",
+					"effect_rationale": "原商品尚未在当前分支前置解锁，调整为通用生产投入节减。",
 					"implementation_status": "runtime_consumed",
 					"operation": 0.0,
 					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"stat": "country.output.good.potatoes_factor",
-					"subject_display_name": "potatoes",
-					"subject_id": "country.output.good.potatoes_factor",
+					"stat": "country.production.input_factor",
+					"subject_display_name": "input",
+					"subject_id": "country.production.input_factor",
 					"subject_kind": "v0_verified",
-					"value": 0.12
+					"value": -0.04
 				}
 			],
 			"network_role": "branch",
@@ -5194,7 +5200,8 @@
 			"era_id": "stone",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.wild_tuber_collection"
+				"tech.wild_tuber_collection",
+				"tech.fire_control"
 			],
 			"id": "tech.tuber_storage",
 			"is_era_key": true,
@@ -5205,7 +5212,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.wild_tuber_collection"
+					"tech.wild_tuber_collection",
+					"tech.fire_control"
 				]
 			},
 			"layout_order": 43.0,
@@ -5251,7 +5259,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「野生块茎挖掘」。"
+				"该科技需要先掌握 「野生块茎挖掘」。",
+				"该科技需要先掌握 「火种控制」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -6337,7 +6346,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.early_knowledge_institution"
+				"tech.early_knowledge_institution",
+				"tech.earth_building"
 			],
 			"id": "tech.reed_harvesting",
 			"is_era_key": false,
@@ -6348,7 +6358,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.early_knowledge_institution"
+					"tech.early_knowledge_institution",
+					"tech.earth_building"
 				]
 			},
 			"layout_order": 59.0,
@@ -6394,7 +6405,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「思考」。"
+				"该科技需要先掌握 「思考」。",
+				"该科技需要先掌握 「土建筑」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -6896,7 +6908,8 @@
 			"era_id": "stone",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.early_knowledge_institution"
+				"tech.early_knowledge_institution",
+				"tech.coastal_fishing"
 			],
 			"id": "tech.tide_observation",
 			"is_era_key": false,
@@ -6907,7 +6920,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.early_knowledge_institution"
+					"tech.early_knowledge_institution",
+					"tech.coastal_fishing"
 				]
 			},
 			"layout_order": 68.0,
@@ -6941,7 +6955,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「思考」。"
+				"该科技需要先掌握 「思考」。",
+				"该科技需要先掌握 「潮间带采集」。"
 			],
 			"research_routes": [],
 			"reveal_category": "environment_observation",
@@ -7248,15 +7263,15 @@
 			"modifier_terms": [
 				{
 					"effect_class": "商品产出",
-					"effect_rationale": "该科技提升原石采集与挑选效率。",
+					"effect_rationale": "原商品尚未在当前分支前置解锁，调整为通用生产投入节减。",
 					"implementation_status": "runtime_consumed",
 					"operation": 0.0,
 					"runtime_consumer": "NativeEconomyRuntime::refresh_building_modifier_factors",
-					"stat": "country.output.good.raw_stone_factor",
-					"subject_display_name": "raw_stone",
-					"subject_id": "country.output.good.raw_stone_factor",
+					"stat": "country.production.input_factor",
+					"subject_display_name": "input",
+					"subject_id": "country.production.input_factor",
 					"subject_kind": "商品产出",
-					"value": 0.08
+					"value": -0.04
 				}
 			],
 			"network_role": "branch",
@@ -7851,7 +7866,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.stone_knapping"
+				"tech.stone_knapping",
+				"tech.earth_building"
 			],
 			"id": "tech.turf_cutting",
 			"is_era_key": false,
@@ -7866,7 +7882,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.stone_knapping"
+					"tech.stone_knapping",
+					"tech.earth_building"
 				]
 			},
 			"layout_order": 60.0,
@@ -7888,7 +7905,8 @@
 			"node_role": "production_system",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「打制石器」。"
+				"该科技需要先掌握 「打制石器」。",
+				"该科技需要先掌握 「土建筑」。"
 			],
 			"research_routes": [
 				{
@@ -7989,7 +8007,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.clay_identification",
-				"tech.fire_control"
+				"tech.fire_control",
+				"tech.earth_building"
 			],
 			"id": "tech.hand_pottery",
 			"is_era_key": true,
@@ -8005,7 +8024,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.clay_identification",
-					"tech.fire_control"
+					"tech.fire_control",
+					"tech.earth_building"
 				]
 			},
 			"layout_order": 74.0,
@@ -8040,7 +8060,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「黏土辨识」。",
-				"该科技需要先掌握 「火种控制」。"
+				"该科技需要先掌握 「火种控制」。",
+				"该科技需要先掌握 「土建筑」。"
 			],
 			"research_routes": [
 				{
@@ -8459,7 +8480,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.animal_tracking",
-				"tech.crop_domestication"
+				"tech.crop_domestication",
+				"tech.rainfed_wheat_cultivation"
 			],
 			"id": "tech.animal_husbandry",
 			"is_era_key": false,
@@ -8471,7 +8493,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.animal_tracking",
-					"tech.crop_domestication"
+					"tech.crop_domestication",
+					"tech.rainfed_wheat_cultivation"
 				]
 			},
 			"layout_order": 16.0,
@@ -8506,7 +8529,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「动物追踪」。",
-				"该科技需要先掌握 「种子与繁育观察」。"
+				"该科技需要先掌握 「种子与繁育观察」。",
+				"该科技需要先掌握 「雨养小麦田」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -8615,7 +8639,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.early_knowledge_institution",
-				"tech.gathering"
+				"tech.gathering",
+				"tech.wild_flax_collection"
 			],
 			"id": "tech.fiber_twisting",
 			"is_era_key": true,
@@ -8635,7 +8660,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.early_knowledge_institution",
-					"tech.gathering"
+					"tech.gathering",
+					"tech.wild_flax_collection"
 				]
 			},
 			"layout_order": 17.0,
@@ -8670,7 +8696,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握「思考」。",
-				"该科技需要先掌握「采集」。"
+				"该科技需要先掌握「采集」。",
+				"该科技需要先掌握 「野生韧皮采集」。"
 			],
 			"research_routes": [
 				{
@@ -10379,7 +10406,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.communal_specialization"
+				"tech.communal_specialization",
+				"tech.hand_spinning"
 			],
 			"id": "tech.household_production",
 			"is_era_key": false,
@@ -10394,7 +10422,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.communal_specialization"
+					"tech.communal_specialization",
+					"tech.hand_spinning"
 				]
 			},
 			"layout_order": 28.0,
@@ -10416,7 +10445,8 @@
 			"node_role": "institution",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「共同体分工」。"
+				"该科技需要先掌握 「共同体分工」。",
+				"该科技需要先掌握 「手工纺纱」。"
 			],
 			"research_routes": [
 				{
@@ -10678,7 +10708,8 @@
 			"era_id": "agrarian",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.clay_identification"
+				"tech.clay_identification",
+				"tech.hand_pottery"
 			],
 			"id": "tech.clay_preparation",
 			"is_era_key": false,
@@ -10693,7 +10724,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.clay_identification"
+					"tech.clay_identification",
+					"tech.hand_pottery"
 				]
 			},
 			"layout_order": 73.0,
@@ -10727,7 +10759,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「黏土辨识」。"
+				"该科技需要先掌握 「黏土辨识」。",
+				"该科技需要先掌握 「手制陶器」。"
 			],
 			"research_routes": [
 				{
@@ -10808,7 +10841,8 @@
 			"era_id": "agrarian",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.stone_knapping"
+				"tech.stone_knapping",
+				"tech.coastal_fishing"
 			],
 			"id": "tech.fishing_boats",
 			"is_era_key": true,
@@ -10826,7 +10860,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.stone_knapping"
+					"tech.stone_knapping",
+					"tech.coastal_fishing"
 				]
 			},
 			"layout_order": 9.0,
@@ -10872,7 +10907,8 @@
 				}
 			],
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「打制石器」。"
+				"该科技需要先掌握 「打制石器」。",
+				"该科技需要先掌握 「潮间带采集」。"
 			],
 			"research_routes": [
 				{
@@ -11417,7 +11453,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.natural_copper_working",
-				"tech.fire_control"
+				"tech.fire_control",
+				"tech.charcoal_burning"
 			],
 			"id": "tech.copper_annealing",
 			"is_era_key": false,
@@ -11437,7 +11474,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.natural_copper_working",
-					"tech.fire_control"
+					"tech.fire_control",
+					"tech.charcoal_burning"
 				]
 			},
 			"layout_order": 14.0,
@@ -11460,7 +11498,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「自然铜冷锤」。",
-				"该科技需要先掌握 「火种控制」。"
+				"该科技需要先掌握 「火种控制」。",
+				"该科技需要先掌握 「木炭烧制」。"
 			],
 			"research_routes": [
 				{
@@ -11788,7 +11827,9 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.crop_domestication"
+				"tech.crop_domestication",
+				"tech.wild_medicinal_herb_collection",
+				"tech.cotton_gardening"
 			],
 			"id": "tech.seed_selection",
 			"is_era_key": false,
@@ -11799,7 +11840,9 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.crop_domestication"
+					"tech.crop_domestication",
+					"tech.wild_medicinal_herb_collection",
+					"tech.cotton_gardening"
 				]
 			},
 			"layout_order": 77.0,
@@ -11821,7 +11864,9 @@
 			"node_role": "production_system",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「种子与繁育观察」。"
+				"该科技需要先掌握 「种子与繁育观察」。",
+				"该科技需要先掌握 「野生药草采集」。",
+				"该科技需要先掌握 「棉花园圃」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -11879,7 +11924,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.early_knowledge_institution",
-				"tech.food_storage"
+				"tech.food_storage",
+				"tech.stone_knapping"
 			],
 			"id": "tech.permanent_settlements",
 			"is_era_key": false,
@@ -11900,7 +11946,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.early_knowledge_institution",
-					"tech.food_storage"
+					"tech.food_storage",
+					"tech.stone_knapping"
 				]
 			},
 			"layout_order": 78.0,
@@ -11959,7 +12006,8 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握「思考」。",
-				"该科技需要先掌握 「食物储藏」。"
+				"该科技需要先掌握 「食物储藏」。",
+				"该科技需要先掌握 「打制石器」。"
 			],
 			"research_routes": [
 				{
@@ -12074,7 +12122,9 @@
 			"hard_prerequisite_ids": [
 				"tech.permanent_settlements",
 				"tech.flood_calendar_practice",
-				"tech.ground_stone_tools"
+				"tech.ground_stone_tools",
+				"tech.wild_rice_collection",
+				"tech.rainfed_wheat_cultivation"
 			],
 			"id": "tech.irrigation",
 			"is_era_key": true,
@@ -12087,7 +12137,9 @@
 				"required_ids": [
 					"tech.permanent_settlements",
 					"tech.flood_calendar_practice",
-					"tech.ground_stone_tools"
+					"tech.ground_stone_tools",
+					"tech.wild_rice_collection",
+					"tech.rainfed_wheat_cultivation"
 				]
 			},
 			"layout_order": 79.0,
@@ -12135,7 +12187,9 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「永久聚落」。",
 				"该科技需要先掌握 「洪水历法实践」。",
-				"该科技需要先掌握 「磨制石器」。"
+				"该科技需要先掌握 「磨制石器」。",
+				"该科技需要先掌握 「野生稻采集」。",
+				"该科技需要先掌握 「雨养小麦田」。"
 			],
 			"research_routes": [
 				{
@@ -12223,7 +12277,9 @@
 			"era_id": "agrarian",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.composite_tools"
+				"tech.composite_tools",
+				"tech.rainfed_field_system",
+				"tech.wild_wheat_collection"
 			],
 			"id": "tech.plough_agriculture",
 			"is_era_key": false,
@@ -12234,7 +12290,9 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.composite_tools"
+					"tech.composite_tools",
+					"tech.rainfed_field_system",
+					"tech.wild_wheat_collection"
 				]
 			},
 			"layout_order": 82.0,
@@ -12268,7 +12326,9 @@
 			"node_role": "handling",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「复合工具」。"
+				"该科技需要先掌握 「复合工具」。",
+				"该科技需要先掌握 「雨养田体系」。",
+				"该科技需要先掌握 「野生谷穗采集」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -12352,7 +12412,9 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.permanent_settlements"
+				"tech.permanent_settlements",
+				"tech.hand_pottery",
+				"tech.timber_sawing"
 			],
 			"id": "tech.record_keeping",
 			"is_era_key": false,
@@ -12363,7 +12425,9 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.permanent_settlements"
+					"tech.permanent_settlements",
+					"tech.hand_pottery",
+					"tech.timber_sawing"
 				]
 			},
 			"layout_order": 92.0,
@@ -12397,7 +12461,9 @@
 			"node_role": "institution",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「永久聚落」。"
+				"该科技需要先掌握 「永久聚落」。",
+				"该科技需要先掌握 「手制陶器」。",
+				"该科技需要先掌握 「手工锯木」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -12718,6 +12784,44 @@
 					"status": "existing_binding",
 					"subject": "resource.fertile_soil",
 					"value": 1.0
+				},
+				{
+					"attribute": "construction_and_production_access",
+					"binding_kind": 2.0,
+					"display_name": "自给农庄",
+					"id": "subsistence_farm",
+					"implementation": "BuildingProfile.technology_tags",
+					"kind": "building",
+					"operation": "unlock",
+					"status": "existing_binding",
+					"subject": "building.subsistence_farm",
+					"value": 1.0
+				},
+				{
+					"attribute": "production_access",
+					"binding_kind": 1.0,
+					"display_name": "谷物",
+					"id": "grain",
+					"implementation": "GoodProfile.technology_tags",
+					"kind": "good",
+					"operation": "unlock",
+					"status": "existing_binding",
+					"subject": "good.grain",
+					"summary_visible": true,
+					"value": 1.0
+				},
+				{
+					"attribute": "production_access",
+					"binding_kind": 1.0,
+					"display_name": "蔬菜",
+					"id": "vegetables",
+					"implementation": "GoodProfile.technology_tags",
+					"kind": "good",
+					"operation": "unlock",
+					"status": "existing_binding",
+					"subject": "good.vegetables",
+					"summary_visible": true,
+					"value": 1.0
 				}
 			],
 			"cost_points": 8100.0,
@@ -12729,7 +12833,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "crop",
-			"effect_summary": "解锁建筑：植物纤维农圃；可利用资源：旱地承载力、肥沃土壤；农业部门产出 +6%",
+			"effect_summary": "解锁建筑：自给农庄、植物纤维农圃；可利用资源：旱地承载力、肥沃土壤；农业部门产出 +6%",
 			"era_entry_milestone_id": "tech.settled_knowledge",
 			"era_id": "agrarian",
 			"expected_bindings": [
@@ -12748,10 +12852,23 @@
 				{
 					"id": "fertile_soil",
 					"kind": 3.0
+				},
+				{
+					"id": "subsistence_farm",
+					"kind": 2.0
+				},
+				{
+					"id": "grain",
+					"kind": 1.0
+				},
+				{
+					"id": "vegetables",
+					"kind": 1.0
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.seed_selection"
+				"tech.seed_selection",
+				"tech.wild_flax_collection"
 			],
 			"id": "tech.rainfed_field_system",
 			"is_era_key": false,
@@ -12762,7 +12879,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.seed_selection"
+					"tech.seed_selection",
+					"tech.wild_flax_collection"
 				]
 			},
 			"layout_order": 93.0,
@@ -12784,7 +12902,8 @@
 			"node_role": "production_system",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「留种选育」。"
+				"该科技需要先掌握 「留种选育」。",
+				"该科技需要先掌握 「野生韧皮采集」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -12819,6 +12938,10 @@
 				{
 					"id": "household_flax_plot",
 					"name": "家庭亚麻试种圃"
+				},
+				{
+					"id": "subsistence_farm",
+					"name": "自给农庄"
 				}
 			],
 			"terminal_reason": "",
@@ -13021,7 +13144,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.fire_control",
-				"tech.clay_preparation"
+				"tech.clay_preparation",
+				"tech.charcoal_burning",
+				"tech.earth_building"
 			],
 			"id": "tech.kiln_firing",
 			"is_era_key": true,
@@ -13033,7 +13158,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.fire_control",
-					"tech.clay_preparation"
+					"tech.clay_preparation",
+					"tech.charcoal_burning",
+					"tech.earth_building"
 				]
 			},
 			"layout_order": 97.0,
@@ -13068,7 +13195,9 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 2 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「火种控制」。",
-				"该科技需要先掌握 「黏土调制」。"
+				"该科技需要先掌握 「黏土调制」。",
+				"该科技需要先掌握 「木炭烧制」。",
+				"该科技需要先掌握 「土建筑」。"
 			],
 			"research_routes": [
 				{
@@ -13448,18 +13577,6 @@
 					"status": "existing_binding",
 					"subject": "building.fertile_soil_collector",
 					"value": 1.0
-				},
-				{
-					"attribute": "construction_and_production_access",
-					"binding_kind": 2.0,
-					"display_name": "自给农庄",
-					"id": "subsistence_farm",
-					"implementation": "BuildingProfile.technology_tags",
-					"kind": "building",
-					"operation": "unlock",
-					"status": "existing_binding",
-					"subject": "building.subsistence_farm",
-					"value": 1.0
 				}
 			],
 			"cost_points": 8100.0,
@@ -13471,7 +13588,7 @@
 				"status": "reviewed"
 			},
 			"effect_profile": "organization",
-			"effect_summary": "解锁物资：蔬菜；解锁建筑：菜蔬农场、自给农庄",
+			"effect_summary": "解锁物资：蔬菜；解锁建筑：菜蔬农场",
 			"era_entry_milestone_id": "tech.settled_knowledge",
 			"era_id": "agrarian",
 			"expected_bindings": [
@@ -13486,14 +13603,11 @@
 				{
 					"id": "fertile_soil_collector",
 					"kind": 2.0
-				},
-				{
-					"id": "subsistence_farm",
-					"kind": 2.0
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.record_keeping"
+				"tech.record_keeping",
+				"tech.rainfed_field_system"
 			],
 			"id": "tech.household_landholding",
 			"is_era_key": false,
@@ -13504,7 +13618,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.record_keeping"
+					"tech.record_keeping",
+					"tech.rainfed_field_system"
 				]
 			},
 			"layout_order": 100.0,
@@ -13513,7 +13628,8 @@
 			"node_role": "institution",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「记事制度」。"
+				"该科技需要先掌握 「记事制度」。",
+				"该科技需要先掌握 「雨养田体系」。"
 			],
 			"research_routes": [],
 			"reveal_category": "environment_observation",
@@ -13543,10 +13659,6 @@
 				{
 					"id": "fertile_soil_collector",
 					"name": "菜蔬农场"
-				},
-				{
-					"id": "subsistence_farm",
-					"name": "自给农庄"
 				}
 			],
 			"terminal_reason": "",
@@ -13832,7 +13944,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.maize_garden_horticulture",
-				"tech.controlled_burning"
+				"tech.controlled_burning",
+				"tech.rainfed_wheat_cultivation"
 			],
 			"id": "tech.swidden_maize_cultivation",
 			"is_era_key": false,
@@ -13844,7 +13957,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.maize_garden_horticulture",
-					"tech.controlled_burning"
+					"tech.controlled_burning",
+					"tech.rainfed_wheat_cultivation"
 				]
 			},
 			"layout_order": 105.0,
@@ -13891,7 +14005,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 2 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「玉米园圃」。",
-				"该科技需要先掌握 「控制性用火」。"
+				"该科技需要先掌握 「控制性用火」。",
+				"该科技需要先掌握 「雨养小麦田」。"
 			],
 			"research_routes": [
 				{
@@ -14173,7 +14288,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.rainfed_field_system",
-				"tech.composite_tools"
+				"tech.composite_tools",
+				"tech.fire_control",
+				"tech.household_landholding",
+				"tech.brine_collection"
 			],
 			"id": "tech.grain_threshing",
 			"is_era_key": false,
@@ -14185,7 +14303,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.rainfed_field_system",
-					"tech.composite_tools"
+					"tech.composite_tools",
+					"tech.fire_control",
+					"tech.household_landholding",
+					"tech.brine_collection"
 				]
 			},
 			"layout_order": 108.0,
@@ -14220,7 +14341,10 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 2 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「雨养田体系」。",
-				"该科技需要先掌握 「复合工具」。"
+				"该科技需要先掌握 「复合工具」。",
+				"该科技需要先掌握 「火种控制」。",
+				"该科技需要先掌握 「家庭土地占有」。",
+				"该科技需要先掌握 「卤水采集」。"
 			],
 			"research_routes": [
 				{
@@ -14702,7 +14826,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.potato_propagation"
+				"tech.potato_propagation",
+				"tech.rainfed_field_system"
 			],
 			"id": "tech.ridge_tuber_cultivation",
 			"is_era_key": false,
@@ -14713,7 +14838,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.potato_propagation"
+					"tech.potato_propagation",
+					"tech.rainfed_field_system"
 				]
 			},
 			"layout_order": 116.0,
@@ -14722,7 +14848,8 @@
 			"node_role": "applied_method",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 2 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「块茎繁育」。"
+				"该科技需要先掌握 「块茎繁育」。",
+				"该科技需要先掌握 「雨养田体系」。"
 			],
 			"research_routes": [
 				{
@@ -14805,7 +14932,8 @@
 			"era_id": "agrarian",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.flax_identification"
+				"tech.flax_identification",
+				"tech.wild_flax_collection"
 			],
 			"id": "tech.flax_retting",
 			"is_era_key": false,
@@ -14816,7 +14944,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.flax_identification"
+					"tech.flax_identification",
+					"tech.wild_flax_collection"
 				]
 			},
 			"layout_order": 119.0,
@@ -14850,7 +14979,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 2 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「亚麻辨识」。"
+				"该科技需要先掌握 「亚麻辨识」。",
+				"该科技需要先掌握 「野生韧皮采集」。"
 			],
 			"research_routes": [
 				{
@@ -15822,7 +15952,10 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.fiber_twisting"
+				"tech.fiber_twisting",
+				"tech.stone_knapping",
+				"tech.rainfed_field_system",
+				"tech.timber_sawing"
 			],
 			"id": "tech.hand_spinning",
 			"is_era_key": false,
@@ -15841,7 +15974,10 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.fiber_twisting"
+					"tech.fiber_twisting",
+					"tech.stone_knapping",
+					"tech.rainfed_field_system",
+					"tech.timber_sawing"
 				]
 			},
 			"layout_order": 120.0,
@@ -15875,7 +16011,10 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 2 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「纤维捻制」。"
+				"该科技需要先掌握 「纤维捻制」。",
+				"该科技需要先掌握 「打制石器」。",
+				"该科技需要先掌握 「雨养田体系」。",
+				"该科技需要先掌握 「手工锯木」。"
 			],
 			"research_routes": [
 				{
@@ -16207,7 +16346,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.hearth_preservation",
-				"tech.hand_pottery"
+				"tech.hand_pottery",
+				"tech.household_landholding",
+				"tech.timber_sawing"
 			],
 			"id": "tech.fermentation",
 			"is_era_key": false,
@@ -16219,7 +16360,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.hearth_preservation",
-					"tech.hand_pottery"
+					"tech.hand_pottery",
+					"tech.household_landholding",
+					"tech.timber_sawing"
 				]
 			},
 			"layout_order": 130.0,
@@ -16242,7 +16385,9 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「炉火保存」。",
-				"该科技需要先掌握 「手制陶器」。"
+				"该科技需要先掌握 「手制陶器」。",
+				"该科技需要先掌握 「家庭土地占有」。",
+				"该科技需要先掌握 「手工锯木」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -16427,7 +16572,8 @@
 			"era_id": "agrarian",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.early_knowledge_institution"
+				"tech.early_knowledge_institution",
+				"tech.rainfed_wheat_cultivation"
 			],
 			"id": "tech.agrarian_society",
 			"is_era_key": false,
@@ -16438,7 +16584,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.early_knowledge_institution"
+					"tech.early_knowledge_institution",
+					"tech.rainfed_wheat_cultivation"
 				]
 			},
 			"layout_order": 134.0,
@@ -16484,7 +16631,8 @@
 			"node_role": "milestone",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「思考」。"
+				"该科技需要先掌握 「思考」。",
+				"该科技需要先掌握 「雨养小麦田」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -17487,7 +17635,9 @@
 			"hard_prerequisite_ids": [
 				"tech.tuber_storage",
 				"tech.ground_stone_tools",
-				"tech.rainfed_field_system"
+				"tech.rainfed_field_system",
+				"tech.plough_agriculture",
+				"tech.ridge_tuber_cultivation"
 			],
 			"id": "tech.terrace_farming",
 			"is_era_key": false,
@@ -17507,7 +17657,9 @@
 				"required_ids": [
 					"tech.tuber_storage",
 					"tech.ground_stone_tools",
-					"tech.rainfed_field_system"
+					"tech.rainfed_field_system",
+					"tech.plough_agriculture",
+					"tech.ridge_tuber_cultivation"
 				]
 			},
 			"layout_order": 85.0,
@@ -17543,7 +17695,9 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「块茎保存」。",
 				"该科技需要先掌握 「磨制石器」。",
-				"该科技需要先掌握 「雨养田体系」。"
+				"该科技需要先掌握 「雨养田体系」。",
+				"该科技需要先掌握 「犁耕农业」。",
+				"该科技需要先掌握 「垄作块茎」。"
 			],
 			"research_routes": [
 				{
@@ -18333,7 +18487,8 @@
 			"era_id": "kingdom",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.rainfed_field_system"
+				"tech.rainfed_field_system",
+				"tech.fire_control"
 			],
 			"id": "tech.public_storehouses",
 			"is_era_key": false,
@@ -18344,7 +18499,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.rainfed_field_system"
+					"tech.rainfed_field_system",
+					"tech.fire_control"
 				]
 			},
 			"layout_order": 102.0,
@@ -18390,7 +18546,8 @@
 			"node_role": "institution",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「雨养田体系」。"
+				"该科技需要先掌握 「雨养田体系」。",
+				"该科技需要先掌握 「火种控制」。"
 			],
 			"research_routes": [
 				{
@@ -20070,18 +20227,6 @@
 					"subject_id": "country.population.death_factor",
 					"subject_kind": "v0_verified",
 					"value": -0.03
-				},
-				{
-					"stat": "country.output.good.processed_food_factor",
-					"operation": "add",
-					"value": 0.08,
-					"subject_id": "country.output.good.processed_food_factor",
-					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整processed_food（精简冗余建筑后保留科技加成）。",
-					"implementation_status": "runtime_consumed",
-					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"subject_display_name": "processed_food",
-					"subject_kind": "v0_verified"
 				}
 			],
 			"network_role": "branch",
@@ -20210,7 +20355,8 @@
 			"hard_prerequisite_ids": [
 				"tech.hide_scraping",
 				"tech.charcoal_burning",
-				"tech.hand_pottery"
+				"tech.hand_pottery",
+				"tech.brine_collection"
 			],
 			"id": "tech.hide_tanning",
 			"is_era_key": false,
@@ -20230,7 +20376,8 @@
 				"required_ids": [
 					"tech.hide_scraping",
 					"tech.charcoal_burning",
-					"tech.hand_pottery"
+					"tech.hand_pottery",
+					"tech.brine_collection"
 				]
 			},
 			"layout_order": 127.0,
@@ -20246,18 +20393,6 @@
 					"subject_id": "country.output.manufacturing_factor",
 					"subject_kind": "v0_verified",
 					"value": 0.192
-				},
-				{
-					"stat": "country.output.good.iron_armor_factor",
-					"operation": "add",
-					"value": 0.08,
-					"subject_id": "country.output.good.iron_armor_factor",
-					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整iron_armor（精简冗余建筑后保留科技加成）。",
-					"implementation_status": "runtime_consumed",
-					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"subject_display_name": "iron_armor",
-					"subject_kind": "v0_verified"
 				}
 			],
 			"network_role": "branch",
@@ -20266,7 +20401,8 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「生皮刮制」。",
 				"该科技需要先掌握 「木炭烧制」。",
-				"该科技需要先掌握 「手制陶器」。"
+				"该科技需要先掌握 「手制陶器」。",
+				"该科技需要先掌握 「卤水采集」。"
 			],
 			"research_routes": [
 				{
@@ -20451,7 +20587,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.herd_management"
+				"tech.herd_management",
+				"tech.brine_collection"
 			],
 			"id": "tech.meat_processing",
 			"is_era_key": false,
@@ -20469,7 +20606,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.herd_management"
+					"tech.herd_management",
+					"tech.brine_collection"
 				]
 			},
 			"layout_order": 129.0,
@@ -20478,7 +20616,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 2 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「畜群管理」。"
+				"该科技需要先掌握 「畜群管理」。",
+				"该科技需要先掌握 「卤水采集」。"
 			],
 			"research_routes": [
 				{
@@ -21662,18 +21801,6 @@
 					"subject_id": "country.output.family.research_institution_factor",
 					"subject_kind": "v0_verified",
 					"value": 0.12
-				},
-				{
-					"stat": "country.output.good.printed_materials_factor",
-					"operation": "add",
-					"value": 0.08,
-					"subject_id": "country.output.good.printed_materials_factor",
-					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整printed_materials（精简冗余建筑后保留科技加成）。",
-					"implementation_status": "runtime_consumed",
-					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"subject_display_name": "printed_materials",
-					"subject_kind": "v0_verified"
 				}
 			],
 			"network_role": "backbone",
@@ -21834,7 +21961,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.ground_stone_tools",
-				"tech.permanent_settlements"
+				"tech.permanent_settlements",
+				"tech.hand_pottery"
 			],
 			"id": "tech.masonry",
 			"is_era_key": true,
@@ -21852,7 +21980,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.ground_stone_tools",
-					"tech.permanent_settlements"
+					"tech.permanent_settlements",
+					"tech.hand_pottery"
 				]
 			},
 			"layout_order": 136.0,
@@ -21899,7 +22028,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 3 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「磨制石器」。",
-				"该科技需要先掌握「永久聚落」。"
+				"该科技需要先掌握「永久聚落」。",
+				"该科技需要先掌握 「手制陶器」。"
 			],
 			"research_routes": [
 				{
@@ -22038,7 +22168,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.writing",
-				"tech.early_trade"
+				"tech.early_trade",
+				"tech.copper_annealing"
 			],
 			"id": "tech.weights_and_measures",
 			"is_era_key": false,
@@ -22056,7 +22187,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.writing",
-					"tech.early_trade"
+					"tech.early_trade",
+					"tech.copper_annealing"
 				]
 			},
 			"layout_order": 138.0,
@@ -22091,7 +22223,8 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「文字」。",
-				"该科技需要先掌握「早期贸易」。"
+				"该科技需要先掌握「早期贸易」。",
+				"该科技需要先掌握 「铜退火」。"
 			],
 			"research_routes": [
 				{
@@ -23031,7 +23164,11 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.seed_selection"
+				"tech.seed_selection",
+				"tech.herd_management",
+				"tech.timber_sawing",
+				"tech.wild_maize_collection",
+				"tech.household_landholding"
 			],
 			"id": "tech.crop_rotation",
 			"is_era_key": true,
@@ -23049,7 +23186,11 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.seed_selection"
+					"tech.seed_selection",
+					"tech.herd_management",
+					"tech.timber_sawing",
+					"tech.wild_maize_collection",
+					"tech.household_landholding"
 				]
 			},
 			"layout_order": 144.0,
@@ -23095,7 +23236,11 @@
 				}
 			],
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「留种选育」。"
+				"该科技需要先掌握 「留种选育」。",
+				"该科技需要先掌握 「畜群管理」。",
+				"该科技需要先掌握 「手工锯木」。",
+				"该科技需要先掌握 「野生玉米采集」。",
+				"该科技需要先掌握 「家庭土地占有」。"
 			],
 			"research_routes": [
 				{
@@ -23384,7 +23529,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.weaving",
-				"tech.writing"
+				"tech.writing",
+				"tech.bark_paper_making"
 			],
 			"id": "tech.plant_fiber_papermaking",
 			"is_era_key": true,
@@ -23403,7 +23549,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.weaving",
-					"tech.writing"
+					"tech.writing",
+					"tech.bark_paper_making"
 				]
 			},
 			"layout_order": 149.0,
@@ -23438,7 +23585,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 3 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「织造」。",
-				"该科技需要先掌握 「文字」。"
+				"该科技需要先掌握 「文字」。",
+				"该科技需要先掌握 「树皮纸」。"
 			],
 			"research_routes": [
 				{
@@ -24097,7 +24245,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.customary_tenancy",
-				"tech.rainfed_field_system"
+				"tech.rainfed_field_system",
+				"tech.wild_tuber_collection"
 			],
 			"id": "tech.tenant_cereal_farming",
 			"is_era_key": false,
@@ -24113,7 +24262,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.customary_tenancy",
-					"tech.rainfed_field_system"
+					"tech.rainfed_field_system",
+					"tech.wild_tuber_collection"
 				]
 			},
 			"layout_order": 157.0,
@@ -24160,7 +24310,8 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「习惯佃作」。",
-				"该科技需要先掌握 「雨养田体系」。"
+				"该科技需要先掌握 「雨养田体系」。",
+				"该科技需要先掌握 「野生块茎挖掘」。"
 			],
 			"research_routes": [
 				{
@@ -24296,7 +24447,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.rice_paddy_cultivation",
-				"tech.customary_tenancy"
+				"tech.customary_tenancy",
+				"tech.rice_water_control"
 			],
 			"id": "tech.tenant_paddy_management",
 			"is_era_key": true,
@@ -24312,7 +24464,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.rice_paddy_cultivation",
-					"tech.customary_tenancy"
+					"tech.customary_tenancy",
+					"tech.rice_water_control"
 				]
 			},
 			"layout_order": 158.0,
@@ -24347,7 +24500,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 3 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「水田稻作」。",
-				"该科技需要先掌握 「习惯佃作」。"
+				"该科技需要先掌握 「习惯佃作」。",
+				"该科技需要先掌握 「稻田水位控制」。"
 			],
 			"research_routes": [
 				{
@@ -24907,7 +25061,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.surface_iron_collection",
-				"tech.charcoal_burning"
+				"tech.charcoal_burning",
+				"tech.timber_sawing",
+				"tech.copper_annealing",
+				"tech.hand_pottery"
 			],
 			"id": "tech.iron_smelting",
 			"is_era_key": true,
@@ -24926,7 +25083,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.surface_iron_collection",
-					"tech.charcoal_burning"
+					"tech.charcoal_burning",
+					"tech.timber_sawing",
+					"tech.copper_annealing",
+					"tech.hand_pottery"
 				]
 			},
 			"layout_order": 137.0,
@@ -24973,7 +25133,10 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 3 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「地表铁矿采集」。",
-				"该科技需要先掌握 「木炭烧制」。"
+				"该科技需要先掌握 「木炭烧制」。",
+				"该科技需要先掌握 「手工锯木」。",
+				"该科技需要先掌握 「铜退火」。",
+				"该科技需要先掌握 「手制陶器」。"
 			],
 			"research_routes": [
 				{
@@ -25559,7 +25722,8 @@
 			"era_id": "kingdom",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.early_knowledge_institution"
+				"tech.early_knowledge_institution",
+				"tech.record_keeping"
 			],
 			"id": "tech.kingdom_administration",
 			"is_era_key": false,
@@ -25570,7 +25734,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.early_knowledge_institution"
+					"tech.early_knowledge_institution",
+					"tech.record_keeping"
 				]
 			},
 			"layout_order": 164.0,
@@ -25640,7 +25805,8 @@
 			"node_role": "milestone",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「思考」。"
+				"该科技需要先掌握 「思考」。",
+				"该科技需要先掌握 「记事制度」。"
 			],
 			"research_routes": [],
 			"reveal_category": "general_knowledge",
@@ -26010,7 +26176,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.state_bureaucracy",
-				"tech.iron_smelting"
+				"tech.iron_smelting",
+				"tech.kiln_firing",
+				"tech.hide_tanning"
 			],
 			"id": "tech.military.standing_army",
 			"is_era_key": false,
@@ -26029,7 +26197,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.state_bureaucracy",
-					"tech.iron_smelting"
+					"tech.iron_smelting",
+					"tech.kiln_firing",
+					"tech.hide_tanning"
 				]
 			},
 			"layout_order": 0.0,
@@ -26076,7 +26246,9 @@
 			"opportunity_cost": "转入军事分支需补齐历史锚点；装备与官营建筑依赖专用资本、岗位或矿产条件。",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「官僚行政」。",
-				"该科技需要先掌握 「块炼铁」。"
+				"该科技需要先掌握 「块炼铁」。",
+				"该科技需要先掌握 「窑烧控制」。",
+				"该科技需要先掌握 「皮革鞣制」。"
 			],
 			"research_routes": [
 				{
@@ -26277,7 +26449,8 @@
 			"era_id": "kingdom",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.seasonal_foraging"
+				"tech.seasonal_foraging",
+				"tech.highland_tuber_farming"
 			],
 			"id": "tech.highland_plot_yield",
 			"is_era_key": false,
@@ -26288,7 +26461,8 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.seasonal_foraging"
+					"tech.seasonal_foraging",
+					"tech.highland_tuber_farming"
 				]
 			},
 			"layout_order": 0.0,
@@ -26310,7 +26484,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握「季节性采集」。"
+				"该科技需要先掌握「季节性采集」。",
+				"该科技需要先掌握 「高地块茎农业」。"
 			],
 			"research_routes": [
 				{
@@ -26793,18 +26968,6 @@
 					"value": -0.041
 				},
 				{
-					"effect_class": "建筑族",
-					"effect_rationale": "该科技调整horse_breeder_factor。",
-					"implementation_status": "runtime_consumed",
-					"operation": 0.0,
-					"runtime_consumer": "economy_runtime_building_commit.cpp:862-864",
-					"stat": "country.output.building.horse_breeder_factor",
-					"subject_display_name": "horse_breeder",
-					"subject_id": "country.output.building.horse_breeder_factor",
-					"subject_kind": "建筑族",
-					"value": 0.1
-				},
-				{
 					"effect_class": "military",
 					"effect_rationale": "该科技调整speed_factor。",
 					"implementation_status": "runtime_consumed",
@@ -27232,7 +27395,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.writing",
-				"tech.hide_tanning"
+				"tech.hide_tanning",
+				"tech.bark_paper_making"
 			],
 			"id": "tech.parchment_making",
 			"is_era_key": true,
@@ -27251,7 +27415,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.writing",
-					"tech.hide_tanning"
+					"tech.hide_tanning",
+					"tech.bark_paper_making"
 				]
 			},
 			"layout_order": 151.0,
@@ -27286,7 +27451,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 3 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「文字」。",
-				"该科技需要先掌握 「皮革鞣制」。"
+				"该科技需要先掌握 「皮革鞣制」。",
+				"该科技需要先掌握 「树皮纸」。"
 			],
 			"research_routes": [
 				{
@@ -27406,7 +27572,8 @@
 			"era_id": "empire",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.scholarly_academies"
+				"tech.scholarly_academies",
+				"tech.woodblock_printing"
 			],
 			"id": "tech.manuscript_culture",
 			"is_era_key": false,
@@ -27424,7 +27591,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.scholarly_academies"
+					"tech.scholarly_academies",
+					"tech.woodblock_printing"
 				]
 			},
 			"layout_order": 152.0,
@@ -27458,7 +27626,8 @@
 			"node_role": "institution",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「学术机构」。"
+				"该科技需要先掌握 「学术机构」。",
+				"该科技需要先掌握 「木版印刷」。"
 			],
 			"research_routes": [
 				{
@@ -28392,7 +28561,8 @@
 			"hard_prerequisite_ids": [
 				"tech.irrigation",
 				"tech.timber_sawing",
-				"tech.road_engineering"
+				"tech.road_engineering",
+				"tech.forest_management"
 			],
 			"id": "tech.water_power",
 			"is_era_key": true,
@@ -28405,7 +28575,8 @@
 				"required_ids": [
 					"tech.irrigation",
 					"tech.timber_sawing",
-					"tech.road_engineering"
+					"tech.road_engineering",
+					"tech.forest_management"
 				]
 			},
 			"layout_order": 168.0,
@@ -28453,7 +28624,8 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「灌溉」。",
 				"该科技需要先掌握 「手工锯木」。",
-				"该科技需要先掌握 「道路工程」。"
+				"该科技需要先掌握 「道路工程」。",
+				"该科技需要先掌握 「森林管理」。"
 			],
 			"research_routes": [
 				{
@@ -28549,7 +28721,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.timber_sawing",
-				"tech.road_engineering"
+				"tech.road_engineering",
+				"tech.rainfed_wheat_cultivation"
 			],
 			"id": "tech.wind_power",
 			"is_era_key": true,
@@ -28567,7 +28740,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.timber_sawing",
-					"tech.road_engineering"
+					"tech.road_engineering",
+					"tech.rainfed_wheat_cultivation"
 				]
 			},
 			"layout_order": 169.0,
@@ -28614,7 +28788,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 4 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握「手工锯木」。",
-				"该科技需要先掌握「道路工程」。"
+				"该科技需要先掌握「道路工程」。",
+				"该科技需要先掌握 「雨养小麦田」。"
 			],
 			"research_routes": [
 				{
@@ -29209,7 +29384,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.iron_smelting",
-				"tech.hand_pottery"
+				"tech.hand_pottery",
+				"tech.military.standing_army"
 			],
 			"id": "tech.crucible_steel",
 			"is_era_key": true,
@@ -29225,7 +29401,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.iron_smelting",
-					"tech.hand_pottery"
+					"tech.hand_pottery",
+					"tech.military.standing_army"
 				]
 			},
 			"layout_order": 172.0,
@@ -29272,7 +29449,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 4 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「块炼铁」。",
-				"该科技需要先掌握 「手制陶器」。"
+				"该科技需要先掌握 「手制陶器」。",
+				"该科技需要先掌握 「常备军」。"
 			],
 			"research_routes": [
 				{
@@ -29657,7 +29835,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.scholarly_academies",
-				"tech.state_bureaucracy"
+				"tech.state_bureaucracy",
+				"tech.kiln_firing",
+				"tech.woodblock_printing",
+				"tech.record_keeping"
 			],
 			"id": "tech.chartered_universities",
 			"is_era_key": false,
@@ -29676,7 +29857,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.scholarly_academies",
-					"tech.state_bureaucracy"
+					"tech.state_bureaucracy",
+					"tech.kiln_firing",
+					"tech.woodblock_printing",
+					"tech.record_keeping"
 				]
 			},
 			"layout_order": 181.0,
@@ -29723,7 +29907,10 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「学术机构」。",
-				"该科技需要先掌握 「官僚行政」。"
+				"该科技需要先掌握 「官僚行政」。",
+				"该科技需要先掌握 「窑烧控制」。",
+				"该科技需要先掌握 「木版印刷」。",
+				"该科技需要先掌握 「记事制度」。"
 			],
 			"research_routes": [
 				{
@@ -30438,7 +30625,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.writing",
-				"tech.plant_fiber_papermaking"
+				"tech.plant_fiber_papermaking",
+				"tech.bark_paper_making"
 			],
 			"id": "tech.woodblock_printing",
 			"is_era_key": false,
@@ -30457,7 +30645,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.writing",
-					"tech.plant_fiber_papermaking"
+					"tech.plant_fiber_papermaking",
+					"tech.bark_paper_making"
 				]
 			},
 			"layout_order": 175.0,
@@ -30492,7 +30681,8 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「文字」。",
-				"该科技需要先掌握 「植物纤维抄纸」。"
+				"该科技需要先掌握 「植物纤维抄纸」。",
+				"该科技需要先掌握 「树皮纸」。"
 			],
 			"research_routes": [
 				{
@@ -31161,7 +31351,8 @@
 			"era_id": "empire",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.masonry"
+				"tech.masonry",
+				"tech.road_engineering"
 			],
 			"id": "tech.urban_waterworks",
 			"is_era_key": true,
@@ -31176,7 +31367,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.masonry"
+					"tech.masonry",
+					"tech.road_engineering"
 				]
 			},
 			"layout_order": 179.0,
@@ -31222,7 +31414,8 @@
 			"node_role": "production_system",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 4 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「砌体建筑」。"
+				"该科技需要先掌握 「砌体建筑」。",
+				"该科技需要先掌握 「道路工程」。"
 			],
 			"research_routes": [
 				{
@@ -31363,7 +31556,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.urban_waterworks",
-				"tech.state_bureaucracy"
+				"tech.state_bureaucracy",
+				"tech.herd_management",
+				"tech.salt_preservation"
 			],
 			"id": "tech.urban_sanitation",
 			"is_era_key": true,
@@ -31379,7 +31574,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.urban_waterworks",
-					"tech.state_bureaucracy"
+					"tech.state_bureaucracy",
+					"tech.herd_management",
+					"tech.salt_preservation"
 				]
 			},
 			"layout_order": 145.0,
@@ -31414,7 +31611,9 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 3 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「城市水务」。",
-				"该科技需要先掌握 「官僚行政」。"
+				"该科技需要先掌握 「官僚行政」。",
+				"该科技需要先掌握 「畜群管理」。",
+				"该科技需要先掌握 「盐渍保存」。"
 			],
 			"research_routes": [
 				{
@@ -32498,7 +32697,9 @@
 			"era_id": "empire",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.timber_sawing"
+				"tech.timber_sawing",
+				"tech.natural_copper_working",
+				"tech.surface_iron_collection"
 			],
 			"id": "tech.mine_timbering",
 			"is_era_key": false,
@@ -32516,7 +32717,9 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.timber_sawing"
+					"tech.timber_sawing",
+					"tech.natural_copper_working",
+					"tech.surface_iron_collection"
 				]
 			},
 			"layout_order": 188.0,
@@ -32562,7 +32765,9 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 4 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握「木材锯切」以制作井下巷道支护木架。"
+				"该科技需要先掌握「木材锯切」以制作井下巷道支护木架。",
+				"该科技需要先掌握 「自然铜冷锤」。",
+				"该科技需要先掌握 「地表铁矿采集」。"
 			],
 			"research_routes": [
 				{
@@ -32830,7 +33035,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.estate_accounting",
-				"tech.sharecropping"
+				"tech.sharecropping",
+				"tech.wild_maize_collection",
+				"tech.timber_sawing",
+				"tech.swidden_maize_cultivation"
 			],
 			"id": "tech.estate_cereal_management",
 			"is_era_key": true,
@@ -32846,7 +33054,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.estate_accounting",
-					"tech.sharecropping"
+					"tech.sharecropping",
+					"tech.wild_maize_collection",
+					"tech.timber_sawing",
+					"tech.swidden_maize_cultivation"
 				]
 			},
 			"layout_order": 190.0,
@@ -32856,7 +33067,10 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 4 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「庄园核算」。",
-				"该科技需要先掌握 「分成租佃」。"
+				"该科技需要先掌握 「分成租佃」。",
+				"该科技需要先掌握 「野生玉米采集」。",
+				"该科技需要先掌握 「手工锯木」。",
+				"该科技需要先掌握 「刀耕火种玉米」。"
 			],
 			"research_routes": [
 				{
@@ -34362,7 +34576,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.masonry",
-				"tech.blast_furnace"
+				"tech.blast_furnace",
+				"tech.natural_copper_working"
 			],
 			"id": "tech.military.siegecraft",
 			"is_era_key": false,
@@ -34378,7 +34593,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.masonry",
-					"tech.blast_furnace"
+					"tech.blast_furnace",
+					"tech.natural_copper_working"
 				]
 			},
 			"layout_order": 0.0,
@@ -34413,7 +34629,8 @@
 			"opportunity_cost": "转入军事分支需补齐历史锚点；装备与官营建筑依赖专用资本、岗位或矿产条件。",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「砌体建筑」。",
-				"该科技需要先掌握 「高炉冶炼」。"
+				"该科技需要先掌握 「高炉冶炼」。",
+				"该科技需要先掌握 「自然铜冷锤」。"
 			],
 			"research_routes": [
 				{
@@ -35535,7 +35752,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.steppe_pasture_use",
-				"tech.market_institutions"
+				"tech.market_institutions",
+				"tech.pastoral_networks"
 			],
 			"id": "tech.steppe_caravan_corridor",
 			"is_era_key": false,
@@ -35547,7 +35765,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.steppe_pasture_use",
-					"tech.market_institutions"
+					"tech.market_institutions",
+					"tech.pastoral_networks"
 				]
 			},
 			"layout_order": 0.0,
@@ -35606,7 +35825,8 @@
 			],
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「tech.steppe_pasture_use」。",
-				"该科技需要先掌握 「市场制度」。"
+				"该科技需要先掌握 「市场制度」。",
+				"该科技需要先掌握 「牧业网络」。"
 			],
 			"research_routes": [
 				{
@@ -37512,7 +37732,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.cartography",
-				"tech.celestial_navigation"
+				"tech.celestial_navigation",
+				"tech.natural_copper_working",
+				"tech.hand_spinning",
+				"tech.early_glassmaking"
 			],
 			"id": "tech.oceanic_navigation",
 			"is_era_key": true,
@@ -37531,7 +37754,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.cartography",
-					"tech.celestial_navigation"
+					"tech.celestial_navigation",
+					"tech.natural_copper_working",
+					"tech.hand_spinning",
+					"tech.early_glassmaking"
 				]
 			},
 			"layout_order": 195.0,
@@ -37583,7 +37809,10 @@
 			],
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「地图学」。",
-				"该科技需要先掌握 「天文导航」。"
+				"该科技需要先掌握 「天文导航」。",
+				"该科技需要先掌握 「自然铜冷锤」。",
+				"该科技需要先掌握 「手工纺纱」。",
+				"该科技需要先掌握 「早期玻璃烧制」。"
 			],
 			"research_routes": [
 				{
@@ -39255,7 +39484,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.cotton_gardening",
-				"tech.mercantile_networks"
+				"tech.mercantile_networks",
+				"tech.rubber_working"
 			],
 			"id": "tech.commodity_crop_management",
 			"is_era_key": true,
@@ -39275,7 +39505,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.cotton_gardening",
-					"tech.mercantile_networks"
+					"tech.mercantile_networks",
+					"tech.rubber_working"
 				]
 			},
 			"layout_order": 212.0,
@@ -39298,7 +39529,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 5 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「棉花园圃」。",
-				"该科技需要先掌握 「商业网络」。"
+				"该科技需要先掌握 「商业网络」。",
+				"该科技需要先掌握 「天然橡胶加工」。"
 			],
 			"research_routes": [
 				{
@@ -39500,7 +39732,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.oceanic_navigation",
-				"tech.food_storage"
+				"tech.food_storage",
+				"tech.coastal_fishing"
 			],
 			"id": "tech.oceanic_provisioning",
 			"is_era_key": false,
@@ -39519,7 +39752,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.oceanic_navigation",
-					"tech.food_storage"
+					"tech.food_storage",
+					"tech.coastal_fishing"
 				]
 			},
 			"layout_order": 213.0,
@@ -39542,7 +39776,8 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「远洋航海」。",
-				"该科技需要先掌握「食物储藏」。"
+				"该科技需要先掌握「食物储藏」。",
+				"该科技需要先掌握 「潮间带采集」。"
 			],
 			"research_routes": [
 				{
@@ -40441,7 +40676,11 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.commodity_crop_management"
+				"tech.commodity_crop_management",
+				"tech.rainfed_field_system",
+				"tech.timber_sawing",
+				"tech.wild_spice_collection",
+				"tech.spice_shade_gardening"
 			],
 			"id": "tech.estate_plantation_management",
 			"is_era_key": true,
@@ -40463,7 +40702,11 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.commodity_crop_management"
+					"tech.commodity_crop_management",
+					"tech.rainfed_field_system",
+					"tech.timber_sawing",
+					"tech.wild_spice_collection",
+					"tech.spice_shade_gardening"
 				]
 			},
 			"layout_order": 211.0,
@@ -40472,7 +40715,11 @@
 			"node_role": "institution",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 5 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「商品作物管理」。"
+				"该科技需要先掌握 「商品作物管理」。",
+				"该科技需要先掌握 「雨养田体系」。",
+				"该科技需要先掌握 「手工锯木」。",
+				"该科技需要先掌握 「野生香料采集」。",
+				"该科技需要先掌握 「遮阴香料园」。"
 			],
 			"research_routes": [
 				{
@@ -40609,7 +40856,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.guild_apprenticeship",
-				"tech.mercantile_networks"
+				"tech.mercantile_networks",
+				"tech.hand_pottery"
 			],
 			"id": "tech.manufactory_system",
 			"is_era_key": false,
@@ -40621,7 +40869,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.guild_apprenticeship",
-					"tech.mercantile_networks"
+					"tech.mercantile_networks",
+					"tech.hand_pottery"
 				]
 			},
 			"layout_order": 205.5,
@@ -40673,7 +40922,8 @@
 			],
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「行会学徒制」。",
-				"该科技需要先掌握 「商业网络」。"
+				"该科技需要先掌握 「商业网络」。",
+				"该科技需要先掌握 「手制陶器」。"
 			],
 			"research_routes": [
 				{
@@ -41064,7 +41314,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.gunpowder_weapons",
-				"tech.masonry"
+				"tech.masonry",
+				"tech.military.siegecraft"
 			],
 			"id": "tech.military.star_forts",
 			"is_era_key": false,
@@ -41080,7 +41331,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.gunpowder_weapons",
-					"tech.masonry"
+					"tech.masonry",
+					"tech.military.siegecraft"
 				]
 			},
 			"layout_order": 0.0,
@@ -41115,7 +41367,8 @@
 			"opportunity_cost": "转入军事分支需补齐历史锚点；装备与官营建筑依赖专用资本、岗位或矿产条件。",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「火药武器」。",
-				"该科技需要先掌握 「砌体建筑」。"
+				"该科技需要先掌握 「砌体建筑」。",
+				"该科技需要先掌握 「攻城术」。"
 			],
 			"research_routes": [
 				{
@@ -42872,7 +43125,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.mechanical_timekeeping",
-				"tech.precision_measurement"
+				"tech.precision_measurement",
+				"tech.iron_smelting"
 			],
 			"id": "tech.precision_engineering",
 			"is_era_key": false,
@@ -42891,7 +43145,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.mechanical_timekeeping",
-					"tech.precision_measurement"
+					"tech.precision_measurement",
+					"tech.iron_smelting"
 				]
 			},
 			"layout_order": 221.0,
@@ -42938,7 +43193,8 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「机械计时」。",
-				"该科技需要先掌握 「精密测量」。"
+				"该科技需要先掌握 「精密测量」。",
+				"该科技需要先掌握 「块炼铁」。"
 			],
 			"research_routes": [
 				{
@@ -43724,7 +43980,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.canal_engineering"
+				"tech.canal_engineering",
+				"tech.surface_coal_collection"
 			],
 			"id": "tech.hydraulic_engineering",
 			"is_era_key": true,
@@ -43746,7 +44003,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.canal_engineering"
+					"tech.canal_engineering",
+					"tech.surface_coal_collection"
 				]
 			},
 			"layout_order": 227.0,
@@ -43780,7 +44038,8 @@
 			"node_role": "production_system",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 6 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「运河工程」。"
+				"该科技需要先掌握 「运河工程」。",
+				"该科技需要先掌握 「地表煤采集」。"
 			],
 			"research_routes": [
 				{
@@ -43921,7 +44180,8 @@
 			"era_id": "enlightenment",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.standardization"
+				"tech.standardization",
+				"tech.wool_husbandry"
 			],
 			"id": "tech.mechanical_workshops",
 			"is_era_key": false,
@@ -43936,7 +44196,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.standardization"
+					"tech.standardization",
+					"tech.wool_husbandry"
 				]
 			},
 			"layout_order": 228.0,
@@ -43982,7 +44243,8 @@
 			"node_role": "power_scale",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「标准化」。"
+				"该科技需要先掌握 「标准化」。",
+				"该科技需要先掌握 「毛用畜牧」。"
 			],
 			"research_routes": [
 				{
@@ -44300,7 +44562,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.mine_drainage"
+				"tech.mine_drainage",
+				"tech.surface_coal_collection"
 			],
 			"id": "tech.atmospheric_engine",
 			"is_era_key": true,
@@ -44319,7 +44582,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.mine_drainage"
+					"tech.mine_drainage",
+					"tech.surface_coal_collection"
 				]
 			},
 			"layout_order": 230.0,
@@ -44341,7 +44605,8 @@
 			"node_role": "power_scale",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 6 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「矿井排水」。"
+				"该科技需要先掌握 「矿井排水」。",
+				"该科技需要先掌握 「地表煤采集」。"
 			],
 			"research_routes": [
 				{
@@ -44494,7 +44759,9 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.experimental_science"
+				"tech.experimental_science",
+				"tech.early_glassmaking",
+				"tech.chartered_universities"
 			],
 			"id": "tech.learned_societies",
 			"is_era_key": true,
@@ -44509,7 +44776,9 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.experimental_science"
+					"tech.experimental_science",
+					"tech.early_glassmaking",
+					"tech.chartered_universities"
 				]
 			},
 			"layout_order": 231.0,
@@ -44543,7 +44812,9 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 6 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「实验科学」。"
+				"该科技需要先掌握 「实验科学」。",
+				"该科技需要先掌握 「早期玻璃烧制」。",
+				"该科技需要先掌握 「特许大学」。"
 			],
 			"research_routes": [
 				{
@@ -45163,7 +45434,9 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.agricultural_improvement",
-				"tech.scientific_classification"
+				"tech.scientific_classification",
+				"tech.wild_rice_collection",
+				"tech.wild_tuber_collection"
 			],
 			"id": "tech.crop_breeding",
 			"is_era_key": true,
@@ -45185,7 +45458,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.agricultural_improvement",
-					"tech.scientific_classification"
+					"tech.scientific_classification",
+					"tech.wild_rice_collection",
+					"tech.wild_tuber_collection"
 				]
 			},
 			"layout_order": 219.0,
@@ -45256,7 +45531,9 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 6 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「农业改良」。",
-				"该科技需要先掌握 「科学分类」。"
+				"该科技需要先掌握 「科学分类」。",
+				"该科技需要先掌握 「野生稻采集」。",
+				"该科技需要先掌握 「野生块茎挖掘」。"
 			],
 			"research_routes": [
 				{
@@ -45540,7 +45817,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.cooperative_association",
-				"tech.agricultural_improvement"
+				"tech.agricultural_improvement",
+				"tech.wild_rice_collection"
 			],
 			"id": "tech.agricultural_cooperatives",
 			"is_era_key": true,
@@ -45559,7 +45837,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.cooperative_association",
-					"tech.agricultural_improvement"
+					"tech.agricultural_improvement",
+					"tech.wild_rice_collection"
 				]
 			},
 			"layout_order": 237.0,
@@ -45594,7 +45873,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 6 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「合作社组织」。",
-				"该科技需要先掌握 「农业改良」。"
+				"该科技需要先掌握 「农业改良」。",
+				"该科技需要先掌握 「野生稻采集」。"
 			],
 			"research_routes": [
 				{
@@ -45734,18 +46014,6 @@
 					"subject_id": "country.research.engineering_efficiency",
 					"subject_kind": "研究族",
 					"value": 0.08
-				},
-				{
-					"stat": "country.output.good.electrical_equipment_factor",
-					"operation": "add",
-					"value": 0.08,
-					"subject_id": "country.output.good.electrical_equipment_factor",
-					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整electrical_equipment（精简冗余建筑后保留科技加成）。",
-					"implementation_status": "runtime_consumed",
-					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"subject_display_name": "electrical_equipment",
-					"subject_kind": "v0_verified"
 				}
 			],
 			"network_role": "branch",
@@ -46362,7 +46630,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.food_storage",
-				"tech.experimental_science"
+				"tech.experimental_science",
+				"tech.salt_preservation",
+				"tech.herd_management",
+				"tech.household_landholding"
 			],
 			"id": "tech.canning",
 			"is_era_key": false,
@@ -46380,7 +46651,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.food_storage",
-					"tech.experimental_science"
+					"tech.experimental_science",
+					"tech.salt_preservation",
+					"tech.herd_management",
+					"tech.household_landholding"
 				]
 			},
 			"layout_order": 242.0,
@@ -46415,7 +46689,10 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握「食物储藏」。",
-				"该科技需要先掌握 「实验科学」。"
+				"该科技需要先掌握 「实验科学」。",
+				"该科技需要先掌握 「盐渍保存」。",
+				"该科技需要先掌握 「畜群管理」。",
+				"该科技需要先掌握 「家庭土地占有」。"
 			],
 			"research_routes": [
 				{
@@ -46975,7 +47252,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.standardization",
-				"tech.military.corned_powder"
+				"tech.military.corned_powder",
+				"tech.gunpowder_weapons"
 			],
 			"id": "tech.military.drill_regulations",
 			"is_era_key": false,
@@ -46994,7 +47272,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.standardization",
-					"tech.military.corned_powder"
+					"tech.military.corned_powder",
+					"tech.gunpowder_weapons"
 				]
 			},
 			"layout_order": 0.0,
@@ -47041,7 +47320,8 @@
 			"opportunity_cost": "转入军事分支需补齐历史锚点；装备与官营建筑依赖专用资本、岗位或矿产条件。",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「标准化」。",
-				"该科技需要先掌握 「粒状火药」。"
+				"该科技需要先掌握 「粒状火药」。",
+				"该科技需要先掌握 「火药武器」。"
 			],
 			"research_routes": [
 				{
@@ -48396,7 +48676,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.atmospheric_engine",
-				"tech.steam_sealing"
+				"tech.steam_sealing",
+				"tech.oceanic_navigation",
+				"tech.coke_smelting",
+				"tech.coastal_shipyards"
 			],
 			"id": "tech.steam_power",
 			"is_era_key": true,
@@ -48408,7 +48691,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.atmospheric_engine",
-					"tech.steam_sealing"
+					"tech.steam_sealing",
+					"tech.oceanic_navigation",
+					"tech.coke_smelting",
+					"tech.coastal_shipyards"
 				]
 			},
 			"layout_order": 247.0,
@@ -48455,7 +48741,10 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 7 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「大气式蒸汽机」。",
-				"该科技需要先掌握 「蒸汽密封」。"
+				"该科技需要先掌握 「蒸汽密封」。",
+				"该科技需要先掌握 「远洋航海」。",
+				"该科技需要先掌握 「焦炭冶炼」。",
+				"该科技需要先掌握 「海岸船厂」。"
 			],
 			"research_routes": [
 				{
@@ -49266,7 +49555,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.hydraulic_engineering",
-				"tech.coke_smelting"
+				"tech.coke_smelting",
+				"tech.early_glassmaking",
+				"tech.road_engineering"
 			],
 			"id": "tech.reinforced_concrete",
 			"is_era_key": false,
@@ -49278,7 +49569,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.hydraulic_engineering",
-					"tech.coke_smelting"
+					"tech.coke_smelting",
+					"tech.early_glassmaking",
+					"tech.road_engineering"
 				]
 			},
 			"layout_order": 245.5,
@@ -49337,7 +49630,9 @@
 			"opportunity_cost": "占用工程研究预算，混凝土厂需要持续的水泥与钢筋投入。",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「水利工程」。",
-				"该科技需要先掌握 「焦炭冶炼」。"
+				"该科技需要先掌握 「焦炭冶炼」。",
+				"该科技需要先掌握 「早期玻璃烧制」。",
+				"该科技需要先掌握 「道路工程」。"
 			],
 			"research_routes": [
 				{
@@ -49791,7 +50086,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.weaving",
-				"tech.mechanical_workshops"
+				"tech.mechanical_workshops",
+				"tech.flax_retting",
+				"tech.industrial_chemistry",
+				"tech.guild_organization"
 			],
 			"id": "tech.textile_machinery",
 			"is_era_key": true,
@@ -49803,7 +50101,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.weaving",
-					"tech.mechanical_workshops"
+					"tech.mechanical_workshops",
+					"tech.flax_retting",
+					"tech.industrial_chemistry",
+					"tech.guild_organization"
 				]
 			},
 			"layout_order": 251.0,
@@ -49862,7 +50163,10 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 7 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「织造」。",
-				"该科技需要先掌握 「机械工坊」。"
+				"该科技需要先掌握 「机械工坊」。",
+				"该科技需要先掌握 「沤麻」。",
+				"该科技需要先掌握 「工业化学」。",
+				"该科技需要先掌握 「行业组织」。"
 			],
 			"research_routes": [
 				{
@@ -50108,7 +50412,12 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.industrial_organization",
-				"tech.textile_machinery"
+				"tech.textile_machinery",
+				"tech.early_glassmaking",
+				"tech.surface_coal_collection",
+				"tech.hide_tanning",
+				"tech.industrial_chemistry",
+				"tech.meat_processing"
 			],
 			"id": "tech.factory_system",
 			"is_era_key": false,
@@ -50124,7 +50433,12 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.industrial_organization",
-					"tech.textile_machinery"
+					"tech.textile_machinery",
+					"tech.early_glassmaking",
+					"tech.surface_coal_collection",
+					"tech.hide_tanning",
+					"tech.industrial_chemistry",
+					"tech.meat_processing"
 				]
 			},
 			"layout_order": 260.0,
@@ -50171,7 +50485,12 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「工业组织」。",
-				"该科技需要先掌握 「纺织机械」。"
+				"该科技需要先掌握 「纺织机械」。",
+				"该科技需要先掌握 「早期玻璃烧制」。",
+				"该科技需要先掌握 「地表煤采集」。",
+				"该科技需要先掌握 「皮革鞣制」。",
+				"该科技需要先掌握 「工业化学」。",
+				"该科技需要先掌握 「屠宰分割」。"
 			],
 			"research_routes": [
 				{
@@ -50320,7 +50639,10 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.mechanical_workshops"
+				"tech.mechanical_workshops",
+				"tech.timber_sawing",
+				"tech.iron_smelting",
+				"tech.coke_smelting"
 			],
 			"id": "tech.machine_tools",
 			"is_era_key": false,
@@ -50335,7 +50657,10 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.mechanical_workshops"
+					"tech.mechanical_workshops",
+					"tech.timber_sawing",
+					"tech.iron_smelting",
+					"tech.coke_smelting"
 				]
 			},
 			"layout_order": 252.0,
@@ -50351,25 +50676,16 @@
 					"subject_id": "country.output.family.metal_toolmaking_factor",
 					"subject_kind": "v0_verified",
 					"value": 0.118
-				},
-				{
-					"stat": "country.output.good.industrial_machinery_factor",
-					"operation": "add",
-					"value": 0.08,
-					"subject_id": "country.output.good.industrial_machinery_factor",
-					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整industrial_machinery（精简冗余建筑后保留科技加成）。",
-					"implementation_status": "runtime_consumed",
-					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"subject_display_name": "industrial_machinery",
-					"subject_kind": "v0_verified"
 				}
 			],
 			"network_role": "backbone",
 			"node_role": "handling",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「机械工坊」。"
+				"该科技需要先掌握 「机械工坊」。",
+				"该科技需要先掌握 「手工锯木」。",
+				"该科技需要先掌握 「块炼铁」。",
+				"该科技需要先掌握 「焦炭冶炼」。"
 			],
 			"research_routes": [
 				{
@@ -50566,7 +50882,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.agricultural_improvement",
-				"tech.machine_tools"
+				"tech.machine_tools",
+				"tech.terrace_farming",
+				"tech.interchangeable_parts"
 			],
 			"id": "tech.mechanized_agriculture",
 			"is_era_key": true,
@@ -50582,7 +50900,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.agricultural_improvement",
-					"tech.machine_tools"
+					"tech.machine_tools",
+					"tech.terrace_farming",
+					"tech.interchangeable_parts"
 				]
 			},
 			"layout_order": 248.0,
@@ -50629,7 +50949,9 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 7 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「农业改良」。",
-				"该科技需要先掌握 「机床」。"
+				"该科技需要先掌握 「机床」。",
+				"该科技需要先掌握 「梯田农业」。",
+				"该科技需要先掌握 「互换零件」。"
 			],
 			"research_routes": [
 				{
@@ -51090,7 +51412,13 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.experimental_science",
-				"tech.coal_mining"
+				"tech.coal_mining",
+				"tech.early_glassmaking",
+				"tech.gunpowder_formulation",
+				"tech.brine_collection",
+				"tech.salt_preservation",
+				"tech.gunpowder_weapons",
+				"tech.urban_sanitation"
 			],
 			"id": "tech.industrial_chemistry",
 			"is_era_key": true,
@@ -51113,7 +51441,13 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.experimental_science",
-					"tech.coal_mining"
+					"tech.coal_mining",
+					"tech.early_glassmaking",
+					"tech.gunpowder_formulation",
+					"tech.brine_collection",
+					"tech.salt_preservation",
+					"tech.gunpowder_weapons",
+					"tech.urban_sanitation"
 				]
 			},
 			"layout_order": 254.0,
@@ -51160,7 +51494,13 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 7 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「实验科学」。",
-				"该科技需要先掌握 「煤矿开采」。"
+				"该科技需要先掌握 「煤矿开采」。",
+				"该科技需要先掌握 「早期玻璃烧制」。",
+				"该科技需要先掌握 「火药配制」。",
+				"该科技需要先掌握 「卤水采集」。",
+				"该科技需要先掌握 「盐渍保存」。",
+				"该科技需要先掌握 「火药武器」。",
+				"该科技需要先掌握 「城市卫生」。"
 			],
 			"research_routes": [
 				{
@@ -51294,7 +51634,8 @@
 			"era_id": "steam",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.soil_experimentation"
+				"tech.soil_experimentation",
+				"tech.surface_coal_collection"
 			],
 			"id": "tech.fertilizer_processing",
 			"is_era_key": true,
@@ -51313,7 +51654,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.soil_experimentation"
+					"tech.soil_experimentation",
+					"tech.surface_coal_collection"
 				]
 			},
 			"layout_order": 255.0,
@@ -51347,7 +51689,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 7 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「土壤实验」。"
+				"该科技需要先掌握 「土壤实验」。",
+				"该科技需要先掌握 「地表煤采集」。"
 			],
 			"research_routes": [
 				{
@@ -51651,7 +51994,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.screw_press_printing",
-				"tech.steam_power"
+				"tech.steam_power",
+				"tech.industrial_chemistry",
+				"tech.rag_paper_making"
 			],
 			"id": "tech.mechanized_printing",
 			"is_era_key": false,
@@ -51667,7 +52012,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.screw_press_printing",
-					"tech.steam_power"
+					"tech.steam_power",
+					"tech.industrial_chemistry",
+					"tech.rag_paper_making"
 				]
 			},
 			"layout_order": 256.0,
@@ -51690,7 +52037,9 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「螺旋压印」。",
-				"该科技需要先掌握 「蒸汽动力」。"
+				"该科技需要先掌握 「蒸汽动力」。",
+				"该科技需要先掌握 「工业化学」。",
+				"该科技需要先掌握 「破布纸」。"
 			],
 			"research_routes": [
 				{
@@ -51826,7 +52175,10 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.mechanized_agriculture"
+				"tech.mechanized_agriculture",
+				"tech.reed_harvesting",
+				"tech.wild_rice_collection",
+				"tech.tenant_paddy_management"
 			],
 			"id": "tech.mechanical_threshing",
 			"is_era_key": true,
@@ -51841,7 +52193,10 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.mechanized_agriculture"
+					"tech.mechanized_agriculture",
+					"tech.reed_harvesting",
+					"tech.wild_rice_collection",
+					"tech.tenant_paddy_management"
 				]
 			},
 			"layout_order": 259.0,
@@ -51887,7 +52242,10 @@
 			"node_role": "power_scale",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 7 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「机械化农业」。"
+				"该科技需要先掌握 「机械化农业」。",
+				"该科技需要先掌握 「芦苇收割」。",
+				"该科技需要先掌握 「野生稻采集」。",
+				"该科技需要先掌握 「佃作水田」。"
 			],
 			"research_routes": [
 				{
@@ -52328,7 +52686,9 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.machine_tools"
+				"tech.machine_tools",
+				"tech.steam_power",
+				"tech.coke_smelting"
 			],
 			"id": "tech.interchangeable_parts",
 			"is_era_key": true,
@@ -52339,7 +52699,9 @@
 				"alternative_groups": [],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.machine_tools"
+					"tech.machine_tools",
+					"tech.steam_power",
+					"tech.coke_smelting"
 				]
 			},
 			"layout_order": 263.0,
@@ -52361,7 +52723,9 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 7 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「机床」。"
+				"该科技需要先掌握 「机床」。",
+				"该科技需要先掌握 「蒸汽动力」。",
+				"该科技需要先掌握 「焦炭冶炼」。"
 			],
 			"research_routes": [
 				{
@@ -52641,7 +53005,9 @@
 			"hard_prerequisite_ids": [
 				"tech.interchangeable_parts",
 				"tech.factory_system",
-				"tech.manufactory_system"
+				"tech.manufactory_system",
+				"tech.grain_threshing",
+				"tech.household_landholding"
 			],
 			"id": "tech.assembly_line",
 			"is_era_key": true,
@@ -52658,7 +53024,9 @@
 				"required_ids": [
 					"tech.interchangeable_parts",
 					"tech.factory_system",
-					"tech.manufactory_system"
+					"tech.manufactory_system",
+					"tech.grain_threshing",
+					"tech.household_landholding"
 				]
 			},
 			"layout_order": 264.0,
@@ -52682,7 +53050,9 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「互换零件」。",
 				"该科技需要先掌握 「工厂制」。",
-				"该科技需要先掌握 「手工工场」。"
+				"该科技需要先掌握 「手工工场」。",
+				"该科技需要先掌握 「谷物脱粒」。",
+				"该科技需要先掌握 「家庭土地占有」。"
 			],
 			"research_routes": [
 				{
@@ -52813,7 +53183,9 @@
 			"hard_prerequisite_ids": [
 				"tech.timber_sawing",
 				"tech.steam_power",
-				"tech.machine_tools"
+				"tech.machine_tools",
+				"tech.surface_coal_collection",
+				"tech.water_power"
 			],
 			"id": "tech.steam_sawmilling",
 			"is_era_key": true,
@@ -52830,7 +53202,9 @@
 				"required_ids": [
 					"tech.timber_sawing",
 					"tech.steam_power",
-					"tech.machine_tools"
+					"tech.machine_tools",
+					"tech.surface_coal_collection",
+					"tech.water_power"
 				]
 			},
 			"layout_order": 265.0,
@@ -52866,7 +53240,9 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「手工锯木」。",
 				"该科技需要先掌握 「蒸汽动力」。",
-				"该科技需要先掌握 「机床」。"
+				"该科技需要先掌握 「机床」。",
+				"该科技需要先掌握 「地表煤采集」。",
+				"该科技需要先掌握 「水力机械」。"
 			],
 			"research_routes": [
 				{
@@ -53745,7 +54121,9 @@
 				"tech.interchangeable_parts",
 				"tech.machine_tools",
 				"tech.military.powder_milling",
-				"tech.iron_smelting"
+				"tech.iron_smelting",
+				"tech.gunpowder_weapons",
+				"tech.military.siegecraft"
 			],
 			"id": "tech.military.rifled_weapons",
 			"is_era_key": false,
@@ -53766,7 +54144,9 @@
 					"tech.interchangeable_parts",
 					"tech.machine_tools",
 					"tech.military.powder_milling",
-					"tech.iron_smelting"
+					"tech.iron_smelting",
+					"tech.gunpowder_weapons",
+					"tech.military.siegecraft"
 				]
 			},
 			"layout_order": 0.0,
@@ -53791,7 +54171,9 @@
 				"该科技需要先掌握 「互换零件」。",
 				"该科技需要先掌握 「机床」。",
 				"该科技需要先掌握 「机械制药」。",
-				"该科技需要先掌握 「块炼铁」。"
+				"该科技需要先掌握 「块炼铁」。",
+				"该科技需要先掌握 「火药武器」。",
+				"该科技需要先掌握 「攻城术」。"
 			],
 			"research_routes": [
 				{
@@ -54086,7 +54468,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.managerial_hierarchy"
+				"tech.managerial_hierarchy",
+				"tech.coke_smelting"
 			],
 			"id": "tech.military.general_staff",
 			"is_era_key": false,
@@ -54107,7 +54490,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.managerial_hierarchy"
+					"tech.managerial_hierarchy",
+					"tech.coke_smelting"
 				]
 			},
 			"layout_order": 0.0,
@@ -54141,7 +54525,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入军事分支需补齐历史锚点；装备与官营建筑依赖专用资本、岗位或矿产条件。",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「管理层级」。"
+				"该科技需要先掌握 「管理层级」。",
+				"该科技需要先掌握 「焦炭冶炼」。"
 			],
 			"research_routes": [
 				{
@@ -55221,7 +55606,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.coastal_fishing",
-				"tech.oceanic_ship_design"
+				"tech.oceanic_ship_design",
+				"tech.oceanic_provisioning"
 			],
 			"id": "tech.merged_distant_water_fishery",
 			"is_era_key": false,
@@ -55233,7 +55619,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.coastal_fishing",
-					"tech.oceanic_ship_design"
+					"tech.oceanic_ship_design",
+					"tech.oceanic_provisioning"
 				]
 			},
 			"layout_order": 0.0,
@@ -55280,7 +55667,8 @@
 			],
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「潮间带采集」。",
-				"该科技需要先掌握 「远洋船舶设计」。"
+				"该科技需要先掌握 「远洋船舶设计」。",
+				"该科技需要先掌握 「远洋补给」。"
 			],
 			"research_routes": [
 				{
@@ -57107,7 +57495,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.mechanized_printing",
-				"tech.state_bureaucracy"
+				"tech.state_bureaucracy",
+				"tech.natural_copper_working",
+				"tech.learned_societies"
 			],
 			"id": "tech.public_education",
 			"is_era_key": false,
@@ -57123,7 +57513,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.mechanized_printing",
-					"tech.state_bureaucracy"
+					"tech.state_bureaucracy",
+					"tech.natural_copper_working",
+					"tech.learned_societies"
 				]
 			},
 			"layout_order": 272.0,
@@ -57158,7 +57550,9 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「机械印刷」。",
-				"该科技需要先掌握 「官僚行政」。"
+				"该科技需要先掌握 「官僚行政」。",
+				"该科技需要先掌握 「自然铜冷锤」。",
+				"该科技需要先掌握 「学术社团」。"
 			],
 			"research_routes": [
 				{
@@ -57486,7 +57880,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.petroleum_extraction"
+				"tech.petroleum_extraction",
+				"tech.industrial_chemistry"
 			],
 			"id": "tech.petroleum_refining",
 			"is_era_key": false,
@@ -57501,7 +57896,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.petroleum_extraction"
+					"tech.petroleum_extraction",
+					"tech.industrial_chemistry"
 				]
 			},
 			"layout_order": 276.0,
@@ -57547,7 +57943,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 8 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「石油开采」。"
+				"该科技需要先掌握 「石油开采」。",
+				"该科技需要先掌握 「工业化学」。"
 			],
 			"research_routes": [
 				{
@@ -57711,7 +58108,11 @@
 			"hard_prerequisite_ids": [
 				"tech.petroleum_refining",
 				"tech.machine_tools",
-				"tech.coke_smelting"
+				"tech.coke_smelting",
+				"tech.electrochemistry",
+				"tech.latex_smoke_coagulation",
+				"tech.commodity_crop_management",
+				"tech.interchangeable_parts"
 			],
 			"id": "tech.internal_combustion",
 			"is_era_key": true,
@@ -57731,7 +58132,11 @@
 				"required_ids": [
 					"tech.petroleum_refining",
 					"tech.machine_tools",
-					"tech.coke_smelting"
+					"tech.coke_smelting",
+					"tech.electrochemistry",
+					"tech.latex_smoke_coagulation",
+					"tech.commodity_crop_management",
+					"tech.interchangeable_parts"
 				]
 			},
 			"layout_order": 277.0,
@@ -57779,7 +58184,11 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「石油炼制」。",
 				"该科技需要先掌握 「机床」。",
-				"该科技需要先掌握 「焦炭冶炼」。"
+				"该科技需要先掌握 「焦炭冶炼」。",
+				"该科技需要先掌握 「电化学」。",
+				"该科技需要先掌握 「乳胶烟熏凝固」。",
+				"该科技需要先掌握 「商品作物管理」。",
+				"该科技需要先掌握 「互换零件」。"
 			],
 			"research_routes": [
 				{
@@ -57935,7 +58344,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.public_health",
-				"tech.microbiology"
+				"tech.microbiology",
+				"tech.industrial_chemistry"
 			],
 			"id": "tech.modern_medicine",
 			"is_era_key": true,
@@ -57951,7 +58361,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.public_health",
-					"tech.microbiology"
+					"tech.microbiology",
+					"tech.industrial_chemistry"
 				]
 			},
 			"layout_order": 280.0,
@@ -57998,7 +58409,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 8 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「公共卫生」。",
-				"该科技需要先掌握 「微生物学」。"
+				"该科技需要先掌握 「微生物学」。",
+				"该科技需要先掌握 「工业化学」。"
 			],
 			"research_routes": [
 				{
@@ -58148,18 +58560,6 @@
 					"subject_id": "country.research.engineering_efficiency",
 					"subject_kind": "研究族",
 					"value": 0.12
-				},
-				{
-					"stat": "country.output.good.electrical_equipment_factor",
-					"operation": "add",
-					"value": 0.08,
-					"subject_id": "country.output.good.electrical_equipment_factor",
-					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整electrical_equipment（精简冗余建筑后保留科技加成）。",
-					"implementation_status": "runtime_consumed",
-					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"subject_display_name": "electrical_equipment",
-					"subject_kind": "v0_verified"
 				}
 			],
 			"network_role": "branch",
@@ -58311,7 +58711,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.electromagnetic_induction",
-				"tech.thermodynamics"
+				"tech.thermodynamics",
+				"tech.natural_copper_working",
+				"tech.surface_coal_collection",
+				"tech.hydraulic_engineering"
 			],
 			"id": "tech.electric_generation",
 			"is_era_key": true,
@@ -58327,7 +58730,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.electromagnetic_induction",
-					"tech.thermodynamics"
+					"tech.thermodynamics",
+					"tech.natural_copper_working",
+					"tech.surface_coal_collection",
+					"tech.hydraulic_engineering"
 				]
 			},
 			"layout_order": 283.0,
@@ -58362,7 +58768,10 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 8 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「电磁感应」。",
-				"该科技需要先掌握 「热力学」。"
+				"该科技需要先掌握 「热力学」。",
+				"该科技需要先掌握 「自然铜冷锤」。",
+				"该科技需要先掌握 「地表煤采集」。",
+				"该科技需要先掌握 「水利工程」。"
 			],
 			"research_routes": [
 				{
@@ -59757,7 +60166,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.mechanical_reaping",
-				"tech.internal_combustion"
+				"tech.internal_combustion",
+				"tech.wild_spice_collection"
 			],
 			"id": "tech.motorized_agriculture",
 			"is_era_key": true,
@@ -59776,7 +60186,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.mechanical_reaping",
-					"tech.internal_combustion"
+					"tech.internal_combustion",
+					"tech.wild_spice_collection"
 				]
 			},
 			"layout_order": 285.0,
@@ -59823,7 +60234,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 8 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「机械收割」。",
-				"该科技需要先掌握 「内燃机」。"
+				"该科技需要先掌握 「内燃机」。",
+				"该科技需要先掌握 「野生香料采集」。"
 			],
 			"research_routes": [
 				{
@@ -60253,7 +60665,12 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.managerial_hierarchy",
-				"tech.industrial_statistics"
+				"tech.industrial_statistics",
+				"tech.household_landholding",
+				"tech.bark_paper_making",
+				"tech.guild_apprenticeship",
+				"tech.industrial_chemistry",
+				"tech.fermentation"
 			],
 			"id": "tech.corporate_management",
 			"is_era_key": true,
@@ -60269,7 +60686,12 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.managerial_hierarchy",
-					"tech.industrial_statistics"
+					"tech.industrial_statistics",
+					"tech.household_landholding",
+					"tech.bark_paper_making",
+					"tech.guild_apprenticeship",
+					"tech.industrial_chemistry",
+					"tech.fermentation"
 				]
 			},
 			"layout_order": 287.0,
@@ -60316,7 +60738,12 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 8 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「管理层级」。",
-				"该科技需要先掌握 「工业统计」。"
+				"该科技需要先掌握 「工业统计」。",
+				"该科技需要先掌握 「家庭土地占有」。",
+				"该科技需要先掌握 「树皮纸」。",
+				"该科技需要先掌握 「行会学徒制」。",
+				"该科技需要先掌握 「工业化学」。",
+				"该科技需要先掌握 「发酵保存」。"
 			],
 			"research_routes": [
 				{
@@ -60633,7 +61060,9 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.petroleum_extraction"
+				"tech.petroleum_extraction",
+				"tech.petroleum_refining",
+				"tech.electric_generation"
 			],
 			"id": "tech.petroleum_drilling",
 			"is_era_key": true,
@@ -60648,7 +61077,9 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.petroleum_extraction"
+					"tech.petroleum_extraction",
+					"tech.petroleum_refining",
+					"tech.electric_generation"
 				]
 			},
 			"layout_order": 289.0,
@@ -60694,7 +61125,9 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 8 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「石油开采」。"
+				"该科技需要先掌握 「石油开采」。",
+				"该科技需要先掌握 「石油炼制」。",
+				"该科技需要先掌握 「发电机」。"
 			],
 			"research_routes": [
 				{
@@ -60834,7 +61267,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.industrial_statistics",
-				"tech.industrial_research"
+				"tech.industrial_research",
+				"tech.currency"
 			],
 			"id": "tech.industrial_quality_control",
 			"is_era_key": false,
@@ -60850,7 +61284,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.industrial_statistics",
-					"tech.industrial_research"
+					"tech.industrial_research",
+					"tech.currency"
 				]
 			},
 			"layout_order": 290.0,
@@ -60897,7 +61332,8 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「工业统计」。",
-				"该科技需要先掌握 「工业研究」。"
+				"该科技需要先掌握 「工业研究」。",
+				"该科技需要先掌握 「货币」。"
 			],
 			"research_routes": [
 				{
@@ -60991,7 +61427,8 @@
 			"hard_prerequisite_ids": [
 				"tech.thermodynamics",
 				"tech.electric_generation",
-				"tech.electrification"
+				"tech.electrification",
+				"tech.canning"
 			],
 			"id": "tech.refrigeration",
 			"is_era_key": true,
@@ -61011,7 +61448,8 @@
 				"required_ids": [
 					"tech.thermodynamics",
 					"tech.electric_generation",
-					"tech.electrification"
+					"tech.electrification",
+					"tech.canning"
 				]
 			},
 			"layout_order": 291.0,
@@ -61071,7 +61509,8 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「热力学」。",
 				"该科技需要先掌握 「发电机」。",
-				"该科技需要先掌握 「电气化」。"
+				"该科技需要先掌握 「电气化」。",
+				"该科技需要先掌握 「罐藏」。"
 			],
 			"research_routes": [
 				{
@@ -61818,7 +62257,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.mass_production",
-				"tech.military.smokeless_powder"
+				"tech.military.smokeless_powder",
+				"tech.military.rifled_weapons"
 			],
 			"id": "tech.military.machine_guns",
 			"is_era_key": false,
@@ -61834,7 +62274,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.mass_production",
-					"tech.military.smokeless_powder"
+					"tech.military.smokeless_powder",
+					"tech.military.rifled_weapons"
 				]
 			},
 			"layout_order": 0.0,
@@ -61881,7 +62322,8 @@
 			"opportunity_cost": "转入军事分支需补齐历史锚点；装备与官营建筑依赖专用资本、岗位或矿产条件。",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「大规模生产」。",
-				"该科技需要先掌握 「无烟火药」。"
+				"该科技需要先掌握 「无烟火药」。",
+				"该科技需要先掌握 「线膛枪炮」。"
 			],
 			"research_routes": [
 				{
@@ -63142,7 +63584,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.refrigeration",
-				"tech.oceanic_ship_design"
+				"tech.oceanic_ship_design",
+				"tech.oceanic_provisioning"
 			],
 			"id": "tech.aquaculture",
 			"is_era_key": false,
@@ -63158,7 +63601,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.refrigeration",
-					"tech.oceanic_ship_design"
+					"tech.oceanic_ship_design",
+					"tech.oceanic_provisioning"
 				]
 			},
 			"layout_order": 294.5,
@@ -63205,7 +63649,8 @@
 			"opportunity_cost": "占用电气时代的通用研究预算，延后同代的电网与化工锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「机械制冷」。",
-				"该科技需要先掌握 「远洋船舶设计」。"
+				"该科技需要先掌握 「远洋船舶设计」。",
+				"该科技需要先掌握 「远洋补给」。"
 			],
 			"research_routes": [
 				{
@@ -63491,7 +63936,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.petroleum_refining",
-				"tech.electrochemistry"
+				"tech.electrochemistry",
+				"tech.petrochemical_industry",
+				"tech.plastics_engineering",
+				"tech.commodity_crop_management"
 			],
 			"id": "tech.synthetic_materials",
 			"is_era_key": true,
@@ -63503,7 +63951,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.petroleum_refining",
-					"tech.electrochemistry"
+					"tech.electrochemistry",
+					"tech.petrochemical_industry",
+					"tech.plastics_engineering",
+					"tech.commodity_crop_management"
 				]
 			},
 			"layout_order": 300.0,
@@ -63513,7 +63964,10 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「石油炼制」。",
-				"该科技需要先掌握 「电化学」。"
+				"该科技需要先掌握 「电化学」。",
+				"该科技需要先掌握 「石油化工」。",
+				"该科技需要先掌握 「塑料工程」。",
+				"该科技需要先掌握 「商品作物管理」。"
 			],
 			"research_routes": [
 				{
@@ -63880,7 +64334,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.coke_smelting",
-				"tech.electrochemistry"
+				"tech.electrochemistry",
+				"tech.copper_metallurgy"
 			],
 			"id": "tech.advanced_metallurgy",
 			"is_era_key": false,
@@ -63899,7 +64354,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.coke_smelting",
-					"tech.electrochemistry"
+					"tech.electrochemistry",
+					"tech.copper_metallurgy"
 				]
 			},
 			"layout_order": 294.0,
@@ -63934,7 +64390,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「焦炭冶炼」。",
-				"该科技需要先掌握 「电化学」。"
+				"该科技需要先掌握 「电化学」。",
+				"该科技需要先掌握 「木炭坩埚炼铜」。"
 			],
 			"research_routes": [
 				{
@@ -64354,7 +64811,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.geological_prospecting",
-				"tech.electromagnetic_induction"
+				"tech.electromagnetic_induction",
+				"tech.gunpowder_weapons"
 			],
 			"id": "tech.deep_geophysics",
 			"is_era_key": true,
@@ -64374,7 +64832,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.geological_prospecting",
-					"tech.electromagnetic_induction"
+					"tech.electromagnetic_induction",
+					"tech.gunpowder_weapons"
 				]
 			},
 			"layout_order": 297.0,
@@ -64397,7 +64856,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「地质勘探」。",
-				"该科技需要先掌握 「电磁感应」。"
+				"该科技需要先掌握 「电磁感应」。",
+				"该科技需要先掌握 「火药武器」。"
 			],
 			"research_routes": [
 				{
@@ -64776,7 +65236,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.petroleum_refining",
-				"tech.industrial_chemistry"
+				"tech.industrial_chemistry",
+				"tech.urban_sanitation"
 			],
 			"id": "tech.petrochemical_industry",
 			"is_era_key": true,
@@ -64796,7 +65257,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.petroleum_refining",
-					"tech.industrial_chemistry"
+					"tech.industrial_chemistry",
+					"tech.urban_sanitation"
 				]
 			},
 			"layout_order": 299.0,
@@ -64836,18 +65298,6 @@
 					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
 					"subject_display_name": "explosives",
 					"subject_kind": "v0_verified"
-				},
-				{
-					"stat": "country.output.good.plastics_factor",
-					"operation": "add",
-					"value": 0.06,
-					"subject_id": "country.output.good.plastics_factor",
-					"effect_class": "v0_verified",
-					"effect_rationale": "该科技调整plastics（精简冗余建筑后保留科技加成）。",
-					"implementation_status": "runtime_consumed",
-					"runtime_consumer": "NativeEconomyRuntime::effective_building_output_quantity",
-					"subject_display_name": "plastics",
-					"subject_kind": "v0_verified"
 				}
 			],
 			"network_role": "branch",
@@ -64855,7 +65305,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「石油炼制」。",
-				"该科技需要先掌握 「工业化学」。"
+				"该科技需要先掌握 「工业化学」。",
+				"该科技需要先掌握 「城市卫生」。"
 			],
 			"research_routes": [
 				{
@@ -65656,7 +66107,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.nuclear_fission",
-				"tech.electric_generation"
+				"tech.electric_generation",
+				"tech.nuclear_fuel_cycle",
+				"tech.petroleum_drilling"
 			],
 			"id": "tech.nuclear_energy",
 			"is_era_key": true,
@@ -65676,7 +66129,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.nuclear_fission",
-					"tech.electric_generation"
+					"tech.electric_generation",
+					"tech.nuclear_fuel_cycle",
+					"tech.petroleum_drilling"
 				]
 			},
 			"layout_order": 303.0,
@@ -65723,7 +66178,9 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「核裂变」。",
-				"该科技需要先掌握 「发电机」。"
+				"该科技需要先掌握 「发电机」。",
+				"该科技需要先掌握 「核燃料循环」。",
+				"该科技需要先掌握 「石油钻探」。"
 			],
 			"research_routes": [
 				{
@@ -65929,7 +66386,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.radio",
-				"tech.servomechanism"
+				"tech.servomechanism",
+				"tech.electrochemistry",
+				"tech.plastics_engineering"
 			],
 			"id": "tech.electronic_control",
 			"is_era_key": false,
@@ -65948,7 +66407,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.radio",
-					"tech.servomechanism"
+					"tech.servomechanism",
+					"tech.electrochemistry",
+					"tech.plastics_engineering"
 				]
 			},
 			"layout_order": 304.0,
@@ -66007,7 +66468,9 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「无线电」。",
-				"该科技需要先掌握 「伺服机构」。"
+				"该科技需要先掌握 「伺服机构」。",
+				"该科技需要先掌握 「电化学」。",
+				"该科技需要先掌握 「塑料工程」。"
 			],
 			"research_routes": [
 				{
@@ -66441,7 +66904,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.advanced_metallurgy"
+				"tech.advanced_metallurgy",
+				"tech.deep_geophysics"
 			],
 			"id": "tech.specialty_alloys",
 			"is_era_key": true,
@@ -66459,7 +66923,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.advanced_metallurgy"
+					"tech.advanced_metallurgy",
+					"tech.deep_geophysics"
 				]
 			},
 			"layout_order": 306.0,
@@ -66505,7 +66970,8 @@
 			"node_role": "production_system",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「先进冶金」。"
+				"该科技需要先掌握 「先进冶金」。",
+				"该科技需要先掌握 「深层地球物理」。"
 			],
 			"research_routes": [
 				{
@@ -66665,7 +67131,8 @@
 			"era_id": "atomic",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.petrochemical_industry"
+				"tech.petrochemical_industry",
+				"tech.petroleum_drilling"
 			],
 			"id": "tech.petrochemical_cracking",
 			"is_era_key": true,
@@ -66684,7 +67151,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.petrochemical_industry"
+					"tech.petrochemical_industry",
+					"tech.petroleum_drilling"
 				]
 			},
 			"layout_order": 307.0,
@@ -66742,7 +67210,8 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「石油化工」。"
+				"该科技需要先掌握 「石油化工」。",
+				"该科技需要先掌握 「石油钻探」。"
 			],
 			"research_routes": [
 				{
@@ -66955,7 +67424,9 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.petrochemical_industry"
+				"tech.petrochemical_industry",
+				"tech.coke_smelting",
+				"tech.electrification"
 			],
 			"id": "tech.plastics_engineering",
 			"is_era_key": true,
@@ -66973,7 +67444,9 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.petrochemical_industry"
+					"tech.petrochemical_industry",
+					"tech.coke_smelting",
+					"tech.electrification"
 				]
 			},
 			"layout_order": 308.0,
@@ -66995,7 +67468,9 @@
 			"node_role": "handling",
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「石油化工」。"
+				"该科技需要先掌握 「石油化工」。",
+				"该科技需要先掌握 「焦炭冶炼」。",
+				"该科技需要先掌握 「电气化」。"
 			],
 			"research_routes": [
 				{
@@ -67520,7 +67995,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.national_laboratories",
-				"tech.specialty_alloys"
+				"tech.specialty_alloys",
+				"tech.modern_medicine"
 			],
 			"id": "tech.nuclear_fuel_cycle",
 			"is_era_key": false,
@@ -67532,7 +68008,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.national_laboratories",
-					"tech.specialty_alloys"
+					"tech.specialty_alloys",
+					"tech.modern_medicine"
 				]
 			},
 			"layout_order": 312.0,
@@ -67579,7 +68056,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「国家实验室」。",
-				"该科技需要先掌握 「特种合金」。"
+				"该科技需要先掌握 「特种合金」。",
+				"该科技需要先掌握 「现代医学」。"
 			],
 			"research_routes": [
 				{
@@ -67798,7 +68276,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.synthetic_materials",
-				"tech.textile_machinery"
+				"tech.textile_machinery",
+				"tech.plastics_engineering",
+				"tech.military.standing_army"
 			],
 			"id": "tech.synthetic_fiber_engineering",
 			"is_era_key": true,
@@ -67817,7 +68297,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.synthetic_materials",
-					"tech.textile_machinery"
+					"tech.textile_machinery",
+					"tech.plastics_engineering",
+					"tech.military.standing_army"
 				]
 			},
 			"layout_order": 313.0,
@@ -67852,7 +68334,9 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 9 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「合成材料」。",
-				"该科技需要先掌握 「纺织机械」。"
+				"该科技需要先掌握 「纺织机械」。",
+				"该科技需要先掌握 「塑料工程」。",
+				"该科技需要先掌握 「常备军」。"
 			],
 			"research_routes": [
 				{
@@ -68537,7 +69021,8 @@
 				"tech.industrial_research",
 				"tech.industrial_chemistry",
 				"tech.electrification",
-				"tech.early_glassmaking"
+				"tech.early_glassmaking",
+				"tech.modern_medicine"
 			],
 			"id": "tech.molecular_biology",
 			"is_era_key": false,
@@ -68552,7 +69037,8 @@
 					"tech.industrial_research",
 					"tech.industrial_chemistry",
 					"tech.electrification",
-					"tech.early_glassmaking"
+					"tech.early_glassmaking",
+					"tech.modern_medicine"
 				]
 			},
 			"layout_order": 288.5,
@@ -68590,7 +69076,8 @@
 				"该科技需要先掌握 「工业研究」。",
 				"该科技需要先掌握 「工业化学」。",
 				"该科技需要先掌握 「电气化」。",
-				"该科技需要先掌握 「早期玻璃烧制」。"
+				"该科技需要先掌握 「早期玻璃烧制」。",
+				"该科技需要先掌握 「现代医学」。"
 			],
 			"research_routes": [
 				{
@@ -69449,7 +69936,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.petrochemical_industry",
-				"tech.synthetic_materials"
+				"tech.synthetic_materials",
+				"tech.synthetic_fertilizer",
+				"tech.plastics_engineering",
+				"tech.military.powder_milling"
 			],
 			"id": "tech.military.modern_propellants",
 			"is_era_key": false,
@@ -69468,7 +69958,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.petrochemical_industry",
-					"tech.synthetic_materials"
+					"tech.synthetic_materials",
+					"tech.synthetic_fertilizer",
+					"tech.plastics_engineering",
+					"tech.military.powder_milling"
 				]
 			},
 			"layout_order": 0.0,
@@ -69478,7 +69971,10 @@
 			"opportunity_cost": "转入军事分支需补齐历史锚点；装备与官营建筑依赖专用资本、岗位或矿产条件。",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「石油化工」。",
-				"该科技需要先掌握 「合成材料」。"
+				"该科技需要先掌握 「合成材料」。",
+				"该科技需要先掌握 「合成肥料」。",
+				"该科技需要先掌握 「塑料工程」。",
+				"该科技需要先掌握 「机械制药」。"
 			],
 			"research_routes": [
 				{
@@ -69883,7 +70379,8 @@
 				}
 			],
 			"hard_prerequisite_ids": [
-				"tech.electronic_control"
+				"tech.electronic_control",
+				"tech.plastics_engineering"
 			],
 			"id": "tech.digital_computing",
 			"is_era_key": false,
@@ -69902,7 +70399,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.electronic_control"
+					"tech.electronic_control",
+					"tech.plastics_engineering"
 				]
 			},
 			"layout_order": 318.0,
@@ -69911,7 +70409,8 @@
 			"node_role": "power_scale",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「电子控制」。"
+				"该科技需要先掌握 「电子控制」。",
+				"该科技需要先掌握 「塑料工程」。"
 			],
 			"research_routes": [
 				{
@@ -71849,7 +72348,8 @@
 			"era_id": "information",
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
-				"tech.networked_computing"
+				"tech.networked_computing",
+				"tech.interchangeable_parts"
 			],
 			"id": "tech.platform_coordination",
 			"is_era_key": false,
@@ -71864,7 +72364,8 @@
 				],
 				"exemption_reason": "",
 				"required_ids": [
-					"tech.networked_computing"
+					"tech.networked_computing",
+					"tech.interchangeable_parts"
 				]
 			},
 			"layout_order": 333.0,
@@ -71922,7 +72423,8 @@
 			"node_role": "institution",
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
-				"该科技需要先掌握 「网络计算」。"
+				"该科技需要先掌握 「网络计算」。",
+				"该科技需要先掌握 「互换零件」。"
 			],
 			"research_routes": [
 				{
@@ -72483,7 +72985,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.precision_agriculture",
-				"tech.geographic_information_systems"
+				"tech.geographic_information_systems",
+				"tech.highland_tuber_farming"
 			],
 			"id": "tech.highland_precision_agriculture",
 			"is_era_key": false,
@@ -72499,7 +73002,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.precision_agriculture",
-					"tech.geographic_information_systems"
+					"tech.geographic_information_systems",
+					"tech.highland_tuber_farming"
 				]
 			},
 			"layout_order": 317.01,
@@ -72522,7 +73026,8 @@
 			"opportunity_cost": "多条知识路线汇合为一个可见应用节点，避免建筑条件隐式叠加。",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「精准农业」。",
-				"该科技需要先掌握 「地理信息系统」。"
+				"该科技需要先掌握 「地理信息系统」。",
+				"该科技需要先掌握 「高地块茎农业」。"
 			],
 			"research_routes": [
 				{
@@ -74644,7 +75149,10 @@
 			"hard_prerequisite_ids": [
 				"tech.digital_control",
 				"tech.satellite_observation",
-				"tech.military.modern_propellants"
+				"tech.military.modern_propellants",
+				"tech.gunpowder_weapons",
+				"tech.military.main_battle_tanks",
+				"tech.military.rifled_weapons"
 			],
 			"id": "tech.military.precision_guidance",
 			"is_era_key": false,
@@ -74668,7 +75176,10 @@
 				"required_ids": [
 					"tech.digital_control",
 					"tech.satellite_observation",
-					"tech.military.modern_propellants"
+					"tech.military.modern_propellants",
+					"tech.gunpowder_weapons",
+					"tech.military.main_battle_tanks",
+					"tech.military.rifled_weapons"
 				]
 			},
 			"layout_order": 0.0,
@@ -74704,7 +75215,10 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「数字控制」。",
 				"该科技需要先掌握 「卫星观测」。",
-				"该科技需要先掌握 「现代发射药」。"
+				"该科技需要先掌握 「现代发射药」。",
+				"该科技需要先掌握 「火药武器」。",
+				"该科技需要先掌握 「主战坦克」。",
+				"该科技需要先掌握 「线膛枪炮」。"
 			],
 			"research_routes": [
 				{
@@ -75690,7 +76204,8 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.networked_computing",
-				"tech.information_theory"
+				"tech.information_theory",
+				"tech.specialty_alloys"
 			],
 			"id": "tech.machine_learning",
 			"is_era_key": false,
@@ -75706,7 +76221,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.networked_computing",
-					"tech.information_theory"
+					"tech.information_theory",
+					"tech.specialty_alloys"
 				]
 			},
 			"layout_order": 340.0,
@@ -75753,7 +76269,8 @@
 			"opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「网络计算」。",
-				"该科技需要先掌握 「信息论」。"
+				"该科技需要先掌握 「信息论」。",
+				"该科技需要先掌握 「特种合金」。"
 			],
 			"research_routes": [
 				{
@@ -75933,7 +76450,8 @@
 			"hard_prerequisite_ids": [
 				"tech.digital_control",
 				"tech.machine_learning",
-				"tech.electrochemistry"
+				"tech.electrochemistry",
+				"tech.neural_networks"
 			],
 			"id": "tech.autonomous_systems",
 			"is_era_key": false,
@@ -75953,7 +76471,8 @@
 				"required_ids": [
 					"tech.digital_control",
 					"tech.machine_learning",
-					"tech.electrochemistry"
+					"tech.electrochemistry",
+					"tech.neural_networks"
 				]
 			},
 			"layout_order": 344.0,
@@ -75964,7 +76483,8 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「数字控制」。",
 				"该科技需要先掌握 「机器学习」。",
-				"该科技需要先掌握 「电化学」。"
+				"该科技需要先掌握 「电化学」。",
+				"该科技需要先掌握 「神经网络」。"
 			],
 			"research_routes": [
 				{
@@ -76159,7 +76679,8 @@
 			"hard_prerequisite_ids": [
 				"tech.precision_agriculture",
 				"tech.autonomous_systems",
-				"tech.robotic_control"
+				"tech.robotic_control",
+				"tech.rainfed_field_system"
 			],
 			"id": "tech.automated_agriculture",
 			"is_era_key": false,
@@ -76180,7 +76701,8 @@
 				"required_ids": [
 					"tech.precision_agriculture",
 					"tech.autonomous_systems",
-					"tech.robotic_control"
+					"tech.robotic_control",
+					"tech.rainfed_field_system"
 				]
 			},
 			"layout_order": 341.0,
@@ -76264,7 +76786,8 @@
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「精准农业」。",
 				"该科技需要先掌握 「自主系统」。",
-				"该科技需要先掌握 「机器人控制」。"
+				"该科技需要先掌握 「机器人控制」。",
+				"该科技需要先掌握 「雨养田体系」。"
 			],
 			"research_routes": [
 				{
@@ -77584,7 +78107,8 @@
 			"expected_bindings": [],
 			"hard_prerequisite_ids": [
 				"tech.electric_grid",
-				"tech.networked_computing"
+				"tech.networked_computing",
+				"tech.internal_combustion"
 			],
 			"id": "tech.smart_grid",
 			"is_era_key": true,
@@ -77600,7 +78124,8 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.electric_grid",
-					"tech.networked_computing"
+					"tech.networked_computing",
+					"tech.internal_combustion"
 				]
 			},
 			"layout_order": 349.0,
@@ -77635,7 +78160,8 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 11 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「电网」。",
-				"该科技需要先掌握 「网络计算」。"
+				"该科技需要先掌握 「网络计算」。",
+				"该科技需要先掌握 「内燃机」。"
 			],
 			"research_routes": [
 				{
@@ -79136,7 +79662,10 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.precision_irrigation",
-				"tech.autonomous_systems"
+				"tech.autonomous_systems",
+				"tech.automated_agriculture",
+				"tech.rice_paddy_cultivation",
+				"tech.mechanical_threshing"
 			],
 			"id": "tech.adaptive_irrigation",
 			"is_era_key": true,
@@ -79155,7 +79684,10 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.precision_irrigation",
-					"tech.autonomous_systems"
+					"tech.autonomous_systems",
+					"tech.automated_agriculture",
+					"tech.rice_paddy_cultivation",
+					"tech.mechanical_threshing"
 				]
 			},
 			"layout_order": 357.0,
@@ -79190,7 +79722,10 @@
 			"opportunity_cost": "转入该路线需补齐历史锚点；时代 11 后的生产方式依赖专用资本、岗位或地理条件",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「精准灌溉」。",
-				"该科技需要先掌握 「自主系统」。"
+				"该科技需要先掌握 「自主系统」。",
+				"该科技需要先掌握 「自动化农业」。",
+				"该科技需要先掌握 「水田稻作」。",
+				"该科技需要先掌握 「机械脱粒」。"
 			],
 			"research_routes": [
 				{
@@ -79894,7 +80429,9 @@
 			],
 			"hard_prerequisite_ids": [
 				"tech.autonomous_systems",
-				"tech.synthetic_fiber_engineering"
+				"tech.synthetic_fiber_engineering",
+				"tech.military.armored_warfare",
+				"tech.military.rifled_weapons"
 			],
 			"id": "tech.military.autonomous_warfare",
 			"is_era_key": false,
@@ -79914,7 +80451,9 @@
 				"exemption_reason": "",
 				"required_ids": [
 					"tech.autonomous_systems",
-					"tech.synthetic_fiber_engineering"
+					"tech.synthetic_fiber_engineering",
+					"tech.military.armored_warfare",
+					"tech.military.rifled_weapons"
 				]
 			},
 			"layout_order": 0.0,
@@ -79949,7 +80488,9 @@
 			"opportunity_cost": "转入军事分支需补齐历史锚点；装备与官营建筑依赖专用资本、岗位或矿产条件。",
 			"prerequisite_rationales": [
 				"该科技需要先掌握 「自主系统」。",
-				"该科技需要先掌握 「合成纤维工程」。"
+				"该科技需要先掌握 「合成纤维工程」。",
+				"该科技需要先掌握 「装甲战」。",
+				"该科技需要先掌握 「线膛枪炮」。"
 			],
 			"research_routes": [
 				{

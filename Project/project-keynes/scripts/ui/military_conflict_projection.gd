@@ -7,6 +7,8 @@ static func war_cards(owner: MilitaryViewModel) -> Array:
 	var cards: Array = []
 	for raw in MilitaryViewModel._as_array(owner._snapshot.get("wars", null)):
 		cards.append(owner.war_card(MilitaryViewModel._as_dict(raw)))
+	# 同一场联盟战争排在一起，先开战的在前。
+	cards.sort_custom(func(a, b): return [a.lead, a.id] < [b.lead, b.id])
 	return cards
 
 
@@ -64,7 +66,9 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 	return {
 		"id": int(war.get("war_id", 0)),
 		"enemy_name": owner.country_name(enemy_slot),
-		"role": "进攻方" if attacker else "防守方",
+		"role": camp_role(war, attacker),
+		"lead": int(war.get("lead_war_id", war.get("war_id", 0))),
+		"separate_note": separate_peace_note(war),
 		"days": days,
 		"score": score,
 		"score_text": "%+.0f" % score,
@@ -76,6 +80,23 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 		"engagement": engagement,
 		"battle": not engagement.is_empty() and bool(engagement.get("battle", false)),
 	}
+
+
+## 各盟友的战争是各自的一对一战争，名目写清是谁的仗。
+static func camp_role(war: Dictionary, attacker: bool) -> String:
+	match int(war.get("join_reason", 0)):
+		1: return "盟友助战" if attacker else "敌方盟友"
+		2: return "盟友协防" if attacker else "敌方盟友"
+	return "进攻方" if attacker else "防守方"
+
+
+## 单独停战只结束这一份战争；盟友们各自决定。
+static func separate_peace_note(war: Dictionary) -> String:
+	if int(war.get("coalition_size", 1)) <= 1:
+		return ""
+	if int(war.get("lead_war_id", -1)) == int(war.get("war_id", 0)):
+		return "这是主战双方的和议。签订后，各盟友会分别收到停战提议。"
+	return "只结束与该国的战争；同盟其他国家的战争继续。"
 
 
 ## ── fronts & battles (military_core engagements / front_edges) ───────────
@@ -300,7 +321,9 @@ static func declare_candidates(owner: MilitaryViewModel) -> Array:
 			"war_truce_active": display.reason = "停战至%s" % WorldClock.date_text_for_day(row.truce_until)
 			"war_no_soldiers": display.reason = "尚无常备兵力"
 			"war_allies": display.reason = "已结盟，请先解除同盟"
-			"war_non_aggression_active": display.reason = "互不侵犯或撕约冷却中"
+			"war_non_aggression_active": display.reason = "互不侵犯条约生效中"
+			"war_breach_cooldown": display.reason = "撕约冷却至%s" % WorldClock.date_text_for_day(row.get("blocked_until", -1))
+			"war_alliance_cooldown": display.reason = "解盟冷却至%s" % WorldClock.date_text_for_day(row.get("blocked_until", -1))
 			"war_bad_opponent": display.reason = "暂时无法对这个国家宣战"
 		rows.append(display)
 	rows.sort_custom(func(a, b):

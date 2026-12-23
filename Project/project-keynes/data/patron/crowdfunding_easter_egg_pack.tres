@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="CrowdfundingEasterEggPack" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/crowdfunding_easter_egg_pack.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stable_id = &"crowdfunding_easter_egg_v1"
+country_name_ids = PackedStringArray(
+"patron_southern_plantation_union", "patron_occtania_federation", "patron_no_brain_country", "patron_naigao_empire",
+"patron_pengjin_empire", "patron_dananliang_empire", "patron_aigc_gamedev", "patron_daming",
+"patron_peoples_federation", "patron_babylon_empire", "patron_tomato_empire", "patron_turtle_crust",
+"patron_elbaf", "patron_tomato_pasta_state", "patron_northern_industry", "patron_southern_kote")
+country_display_names = PackedStringArray(
+"南方种植园联盟国", "奥克塔尼亚联邦", "不聪明爱没脑壳", "奶糕帝国",
+"彭金帝国", "大南良帝国", "AIGC游戏开发", "大明",
+"人民联邦", "巴比伦帝国", "番茄帝国", "乌龟地壳",
+"艾尔巴夫", "番茄意面国", "北方工业", "南方科特国")
+settlement_name_ids = PackedStringArray(
+"patron_senatasia", "patron_no_brain_city", "patron_naigao_city", "patron_pengjin_city",
+"patron_mande", "patron_athena_city", "patron_xihong_city", "patron_nanjing",
+"patron_mingong_city", "patron_germania", "patron_nuanyang")
+settlement_display_names = PackedStringArray(
+"塞纳塔西娅", "不聪明爱没脑壳", "奶糕城", "彭金城",
+"曼德", "雅典娜", "西红市", "南京",
+"民共城", "日耳曼尼亚", "暖阳")
+surname_ids = PackedStringArray(
+"patron_chidori", "patron_gustav", "patron_hajimi", "patron_harald",
+"patron_mccormick", "patron_naigao", "patron_orange_cat", "patron_pan",
+"patron_peng", "patron_planter", "patron_tina", "patron_tomato",
+"patron_wallenstein", "patron_wen", "patron_white_cat", "patron_xia",
+"patron_yuan", "patron_yuhewang", "patron_zhu")
+surname_text = PackedStringArray(
+"千鸟", "古斯塔夫", "哈基米", "哈拉尔德",
+"麦考密克", "奶糕", "橘猫", "潘",
+"彭", "南方种植园农场主", "蒂娜", "西红柿",
+"华伦斯坦", "温", "白猫", "夏",
+"袁", "欲何往", "朱")
+surname_weights = PackedInt32Array(20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20)
+given_name_ids = PackedStringArray(
+"patron_albert", "patron_an", "patron_anastasia", "patron_bai_xiaobai",
+"patron_chidori_g", "patron_hajimi_g", "patron_harald_g", "patron_jin",
+"patron_kenny", "patron_naigao_g", "patron_pingzhong", "patron_planter_g",
+"patron_qingyan", "patron_stes", "patron_tomato_g", "patron_xinwu",
+"patron_yuanzhang", "patron_yuhewang_g", "patron_zhang_youzhi")
+given_name_text = PackedStringArray(
+"阿尔伯特", "安", "阿纳斯塔西娅", "白小白",
+"千鸟", "哈基米", "哈拉尔德", "金",
+"肯尼", "奶糕", "平中", "农场主",
+"清晏", "斯特斯", "西红柿", "心武",
+"元璋", "欲何往", "张有志")
+given_name_weights = PackedInt32Array(20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20)

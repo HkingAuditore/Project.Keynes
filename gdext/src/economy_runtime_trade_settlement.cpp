@@ -243,8 +243,20 @@ void NativeEconomyRuntime::compact_trade_orders(const std::vector<uint8_t> &remo
     rebuild_trade_arrival_buckets();
 }
 
-bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
+bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error,
+                                                   bool update_publish_accum) {
     const auto started = Clock::now();
+    // Prune stale visual-only settled route trails older than 7 days.
+    if (!_recent_trade_visual_routes.empty()) {
+        const int64_t cutoff = _sample_day - 7;
+        _recent_trade_visual_routes.erase(
+            std::remove_if(_recent_trade_visual_routes.begin(),
+                           _recent_trade_visual_routes.end(),
+                           [cutoff](const RecentTradeVisualRoute &r) {
+                               return r.day < cutoff;
+                           }),
+            _recent_trade_visual_routes.end());
+    }
     if (trade_orders_store().ids.empty()) {
         _trade_settle_ms += elapsed_ms(started);
         return true;
@@ -295,6 +307,10 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
                 audit_touch_market_lane(static_cast<size_t>(index));
                 market_store().stock.write_scalar(index, saturating_add(
                     market_store().stock[index], quantity, _saturation_count), market_mutation_sink());
+                if (update_publish_accum) {
+                    _publish_accum.goods_stock = saturating_add(
+                        _publish_accum.goods_stock, quantity, _saturation_count);
+                }
                 delivered = saturating_add(delivered, quantity, _saturation_count);
                 const int32_t flow = trade_flow_index(destination, good, true);
                 if (flow >= 0) _trade_flows.period_import.write_scalar(flow, saturating_add(
@@ -418,6 +434,18 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
                 trade_orders_store().arrival_days[order],
                 trace_trade_detail ? &trade_legs : nullptr,
                 trade_event_flags);
+            if (_recent_trade_visual_routes.size() >= 2048U) {
+                _recent_trade_visual_routes.erase(
+                    _recent_trade_visual_routes.begin(),
+                    _recent_trade_visual_routes.begin() + 512);
+            }
+            _recent_trade_visual_routes.push_back({
+                trade_orders_store().ids[order],
+                trade_orders_store().sources[order],
+                destination,
+                trade_orders_store().source_country_slots[order],
+                _sample_day
+            });
             ++_trade_orders_arrived;
         }
         const int64_t escrow = trade_orders_store().cash_escrow[order];
@@ -449,6 +477,23 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
             credited = saturating_add(credited,
                 credit_trade_sellers(order, export_subsidy,
                     CASHFLOW_EXPORT_SUBSIDY), _saturation_count);
+        if (update_publish_accum && credited != 0) {
+            if (credited > 0) {
+                _publish_accum.cohort_funds = saturating_add(
+                    _publish_accum.cohort_funds, credited, _saturation_count);
+            } else {
+                _publish_accum.cohort_funds = saturating_sub(
+                    _publish_accum.cohort_funds, -credited, _saturation_count);
+            }
+        }
+        if (update_publish_accum) {
+            const int32_t src_cell = trade_orders_store().sources[order];
+            const int32_t dst_cell = trade_orders_store().destinations[order];
+            if (src_cell >= 0 && src_cell < _cell_count.get())
+                stage_cell_summary(src_cell, build_cell_summary(src_cell));
+            if (dst_cell >= 0 && dst_cell < _cell_count.get() && dst_cell != src_cell)
+                stage_cell_summary(dst_cell, build_cell_summary(dst_cell));
+        }
         if (credited == escrow) {
             trade_orders_store().cash_escrow.write_scalar(order, 0, market_mutation_sink());
             remove[order] = 1;
@@ -686,6 +731,9 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
     }
 #include "economy_runtime_trade_settlement_section_accepted_order_book.inc"
     if (trade_orders_store().arrival_buckets_dirty) rebuild_trade_arrival_buckets();
+    // Same-day instant settlement: deliver cargo (net of transit loss),
+    // credit sellers, release escrow, and keep _publish_accum in sync.
+    if (!settle_due_trade_orders(error, true)) return false;
     _trade_dispatch_ms += elapsed_ms(started);
     return true;
 }

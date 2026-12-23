@@ -1282,7 +1282,7 @@ SurfaceParams compute_water_base_surface(
 #elif defined(PK_QUALITY_MID)
 	ctx.quality = min(visual_quality, 1);
 #elif defined(PK_QUALITY_HIGH)
-	ctx.quality = 0;
+	ctx.quality = visual_quality;
 #else
 	ctx.quality = visual_quality;
 #endif

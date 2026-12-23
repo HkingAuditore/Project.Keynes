@@ -31,7 +31,7 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 	var center_name := String(info.get("center_name", "")).strip_edges()
 	var district_name := String(info.get("district_name", "")).strip_edges()
 	if district_name.is_empty() and is_covered:
-		district_name = "首都直辖区" if is_capital else "第 %d 行政区" % district_id
+		district_name = "首都直辖区" if is_capital else "地方辖区"
 
 	var swatch_col: Color = info.get("color",
 		Palette.fallback_color(district_id, 0) if (is_covered and district_id > 0) else UITokens.ARCHIVE_INK_MUTED)

@@ -16,7 +16,8 @@ Dictionary NativeEconomyRuntime::family_notable_people(
     PackedInt64Array handles, stable_ids, cash_claims, job_incomes,
         consumption_expenses, building_handles;
     PackedInt32Array given_names, disambiguators, cells, professions, role_indices;
-    PackedByteArray job_kinds;
+    PackedByteArray job_kinds, historical_flags;
+    const int32_t family_surname = families_store().surname_id[family];
     for (int32_t pos = offset; pos < end; ++pos) {
         const int32_t person = rows[pos];
         int32_t slot = -1;
@@ -39,6 +40,8 @@ Dictionary NativeEconomyRuntime::family_notable_people(
         building_handles.push_back(static_cast<int64_t>(
             persons_store().building_handle[person]));
         job_kinds.push_back(persons_store().job_kind[person]);
+        historical_flags.push_back(is_historical_figure(
+            family_surname, persons_store().given_name_id[person]) ? 1 : 0);
         role_indices.push_back(persons_store().employee_role_index[person]);
     }
     out["ok"] = true; out["family_handle"] = family_handle_value;
@@ -51,6 +54,7 @@ Dictionary NativeEconomyRuntime::family_notable_people(
     out["epoch_job_income"] = job_incomes;
     out["epoch_consumption_expense"] = consumption_expenses;
     out["building_handles"] = building_handles; out["job_kinds"] = job_kinds;
+    out["historical_figure_flags"] = historical_flags;
     out["employee_role_indices"] = role_indices;
     return out;
 }
@@ -82,6 +86,7 @@ Dictionary NativeEconomyRuntime::notable_person_snapshot(
     const int32_t profession = signature >= 0 && signature < static_cast<int32_t>(
         _signatures.size()) ? _signatures[signature].profession_id : -1;
     const int32_t surname = families_store().surname_id[family];
+    const int32_t culture = families_store().culture_group_id[family];
     const int32_t given = persons_store().given_name_id[person];
     const int32_t building = building_index_for_handle(
         persons_store().building_handle[person]);
@@ -106,8 +111,18 @@ Dictionary NativeEconomyRuntime::notable_person_snapshot(
     out["cohort_handle"] = static_cast<int64_t>(persons_store().cohort_handle[person]);
     out["surname_id"] = surname >= 0 ? from_utf8(_family_surname_ids[surname]) : String();
     out["surname"] = surname >= 0 ? from_utf8(_family_surname_text[surname]) : String();
+    out["culture_group_id"] = culture;
+    out["culture_group_naming_format"] = culture >= 0 &&
+        culture < static_cast<int32_t>(_family_culture_group_naming_formats.size())
+        ? from_utf8(_family_culture_group_naming_formats[static_cast<size_t>(culture)])
+        : String();
+    out["culture_group_separator"] = culture >= 0 &&
+        culture < static_cast<int32_t>(_family_culture_group_separators.size())
+        ? from_utf8(_family_culture_group_separators[static_cast<size_t>(culture)])
+        : String();
     out["given_name_id"] = given >= 0 ? from_utf8(_person_given_name_ids[given]) : String();
     out["given_name"] = given >= 0 ? from_utf8(_person_given_name_text[given]) : String();
+    out["is_historical_figure"] = is_historical_figure(surname, given);
     out["name_disambiguator"] = static_cast<int32_t>(
         persons_store().name_disambiguator[person]);
     out["notable_since_day"] = persons_store().notable_since_day[person];

@@ -28,6 +28,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
         return false;
     }
     const auto start = std::chrono::steady_clock::now();
+    const int64_t previous_day = _last_day;
     _last_day = day;
     _report = MilitaryReport();
     _report.day = day;
@@ -125,6 +126,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     reconcile_soldier_roster(view);
     // Same-day declaration and mobilization use yesterday's posture as baseline.
     for (auto &p : _policies) if (!p.wartime) p.prewar_mobilization = p.mobilization;
+    run_diplomacy_daily(day, previous_day, view);
     apply_due_commands(day);
     for (size_t i = 0; i < _policies.size(); ++i) {
         auto &p = _policies[i];
@@ -223,8 +225,8 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     // the stage index/name table keeps its shape for the perf log.
     lap(16);
     run_reparations(view, intents);
-    run_diplomacy_daily(day, view);
     lap(17);
+    withdraw_void_proposals(day);
     if (ai_decision_due(day)) run_country_ai(view, intents);
     lap(18);
 

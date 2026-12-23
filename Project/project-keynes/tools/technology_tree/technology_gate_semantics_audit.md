@@ -4,18 +4,18 @@ Generated from `data/technology/technology_network.json` (schema 4).
 
 ## Summary
 
-- Nodes: 380
-- Nodes with reveal conditions: 281
-- Nodes with research routes: 270
-- Research routes fully implied by hard-prerequisite history: 0
-- Reveal conditions fully implied by hard-prerequisite history: 12
-- Nodes reusing a signal atom in reveal and a research route: 2
-- Nodes whose reveal shares signal atoms with hard-prerequisite ancestors: 30
-- Repeated reveal-formula groups: 69
+- Nodes: 465
+- Nodes with reveal conditions: 368
+- Nodes with research routes: 402
+- Research routes fully implied by hard-prerequisite history: 66
+- Reveal conditions fully implied by hard-prerequisite history: 104
+- Nodes reusing a signal atom in reveal and a research route: 14
+- Nodes whose reveal shares signal atoms with hard-prerequisite ancestors: 524
+- Repeated reveal-formula groups: 42
 - Unexplained repeated reveal-formula groups: 0
 - Invalid/self/future route references: 0
 - Nodes with non-distinct route types: 0
-- Kingdom+ route coverage: 88.8%
+- Kingdom+ route coverage: 96.1%
 
 A route is considered historically implied only when every atom required by its condition is already guaranteed by completed hard ancestors or their persistent discovery evidence. Disjunctions are treated conservatively: every branch must be guaranteed.
 
@@ -23,27 +23,196 @@ A route is considered historically implied only when every atom required by its 
 
 ### Fully Implied Reveal Conditions
 
-- `tech.herd_management` - 畜群管理（stone）
 - `tech.fire_control` - 火种控制（stone）
+- `tech.composite_tools` - 复合工具（stone）
 - `tech.fur_sewing` - 毛皮缝制（stone）
-- `tech.felt_making` - 羊毛毡制（stone）
-- `tech.charcoal_burning` - 木炭烧制（stone）
-- `tech.bronze_casting` - 铜锡配比与铸造（agrarian）
+- `tech.herd_management` - 畜群管理（agrarian）
+- `tech.tin_identification` - 铜矿选矿（agrarian）
+- `tech.kiln_firing` - 窑烧控制（agrarian）
+- `tech.bronze_casting` - 铜器铸造（agrarian）
 - `tech.animal_traction` - 畜力牵引（agrarian）
 - `tech.adobe_making` - 日晒土坯（agrarian）
-- `tech.rainfed_maize_cultivation` - 雨养玉米田（agrarian）
+- `tech.maize_garden_horticulture` - 玉米园圃（agrarian）
 - `tech.rainfed_wheat_cultivation` - 雨养小麦田（agrarian）
-- `tech.dryland_wheat_cultivation` - 旱作小麦田（agrarian）
-- `tech.timber_sawing` - 手工锯木（agrarian）
+- `tech.grain_threshing` - 谷物脱粒（agrarian）
+- `tech.cotton_ginning` - 棉花去籽（agrarian）
+- `tech.cotton_gardening` - 棉花园圃（agrarian）
+- `tech.wool_husbandry` - 毛用畜牧（agrarian）
+- `tech.felt_making` - 羊毛毡制（agrarian）
+- `tech.salt_preservation` - 盐渍保存（agrarian）
+- `tech.spice_cultivation` - 香料栽培（kingdom）
+- `tech.rainfed_maize_cultivation` - 雨养玉米田（kingdom）
+- `tech.flood_recession_maize` - 退水玉米地（kingdom）
+- `tech.flood_recession_wheat` - 退水小麦地（kingdom）
+- `tech.dryland_wheat_cultivation` - 旱作小麦田（kingdom）
+- `tech.rice_water_control` - 稻田水位控制（kingdom）
+- `tech.rice_paddy_cultivation` - 水田稻作（kingdom）
+- `tech.highland_tuber_farming` - 高地块茎农业（kingdom）
+- `tech.currency` - 货币（kingdom）
+- `tech.tenant_cereal_farming` - 佃作谷物（kingdom）
+- `tech.tenant_paddy_management` - 佃作水田（kingdom）
+- `tech.iron_smelting` - 块炼铁（kingdom）
+- `tech.surface_coal_collection` - 地表煤采集（kingdom）
+- `tech.surface_coal_use` - 地表煤利用（kingdom）
+- `tech.highland_crop_archive` - 高原作物档案（kingdom）
+- `tech.urban_food_supply` - 城市食物供应（empire）
+- `tech.intensive_crop_rotation` - 集约轮作（empire）
+- `tech.water_power` - 水力机械（empire）
+- `tech.manorial_jurisdiction` - 庄园司法（empire）
+- `tech.manorial_cereal_farming` - 庄园谷物经营（empire）
+- `tech.regional_granaries` - 区域粮仓（empire）
+- `tech.coal_mining` - 煤矿开采（empire）
+- `tech.estate_cereal_management` - 庄园谷物核算（empire）
+- `tech.estate_paddy_management` - 庄园水田核算（empire）
+- `tech.military.mounted_warfare` - 骑兵战术（empire）
+- `tech.pastoral_networks` - 牧业网络（empire）
+- `tech.military.siegecraft` - 攻城术（empire）
+- `tech.mountain_irrigation` - 山地灌溉（empire）
+- `tech.mill_network` - 磨坊网络（empire）
+- `tech.hill_stone_quarrying` - 丘陵采石（empire）
+- `tech.rubber_working` - 天然橡胶加工（exploration）
+- `tech.latex_smoke_coagulation` - 乳胶烟熏凝固（exploration）
+- `tech.oceanic_navigation` - 远洋航海（exploration）
+- `tech.shaft_sinking` - 井筒开掘（exploration）
+- `tech.mine_drainage` - 矿井排水（exploration）
+- `tech.military.field_artillery` - 野战火炮（exploration）
+- `tech.military.naval_transport` - 远洋运兵（exploration）
+- `tech.precision_measurement` - 精密测量（exploration）
+- `tech.hydraulic_engineering` - 水利工程（enlightenment）
+- `tech.learned_societies` - 学术社团（enlightenment）
+- `tech.soil_experimentation` - 土壤实验（enlightenment）
+- `tech.wage_contracts` - 工资契约（enlightenment）
+- `tech.oasis_caravan_junction` - 绿洲驿站（enlightenment）
+- `tech.steam_power` - 蒸汽动力（steam）
+- `tech.steam_pumping` - 蒸汽抽水（steam）
+- `tech.textile_machinery` - 纺织机械（steam）
+- `tech.factory_system` - 工厂制（steam）
+- `tech.mechanical_threshing` - 机械脱粒（steam）
+- `tech.assembly_line` - 流水线组织（steam）
+- `tech.dryland_cropland` - 旱作耕地（steam）
+- `tech.reef_fishery` - 礁盘渔业（steam）
+- `tech.xeric_crop_archive` - 旱生作物档案（steam）
+- `tech.cold_desert_agronomy` - 寒漠农艺（steam）
+- `tech.electrochemistry` - 电化学（electrical）
+- `tech.mass_production` - 大规模生产（electrical）
+- `tech.petroleum_drilling` - 石油钻探（electrical）
+- `tech.industrial_agronomy` - 工业农学（atomic）
+- `tech.operations_research` - 运筹学（atomic）
+- `tech.public_health_systems` - 公共卫生体系（atomic）
+- `tech.plastics_engineering` - 塑料工程（atomic）
+- `tech.synthetic_fiber_engineering` - 合成纤维工程（atomic）
+- `tech.systems_engineering` - 系统工程（atomic）
+- `tech.military.mechanization` - 机械化（atomic）
+- `tech.military.main_battle_tanks` - 主战坦克（atomic）
+- `tech.military.modern_propellants` - 现代发射药（atomic）
+- `tech.precision_agriculture` - 精准农业（information）
+- `tech.information_theory` - 信息论（information）
+- `tech.semiconductor_manufacturing` - 半导体制造（information）
+- `tech.digital_control` - 数字控制（information）
+- `tech.biotechnology` - 生物技术（information）
+- `tech.open_science_networks` - 开放科学网络（information）
+- `tech.digital_marketplaces` - 数字市场（information）
+- `tech.crop_remote_sensing` - 作物遥感（information）
+- `tech.military.network_centric` - 网络中心战（information）
+- `tech.military.precision_guidance` - 精确制导（information）
+- `tech.technical_textiles` - 技术纺织品（information）
+- `tech.rare_earth_processing` - 稀土分离（information）
+- `tech.machine_learning` - 机器学习（intelligent）
+- `tech.human_machine_collaboration` - 人机协作（intelligent）
+- `tech.computational_biology` - 计算生物学（intelligent）
+- `tech.climate_modeling` - 气候建模（intelligent）
+- `tech.smart_grid` - 智能电网（intelligent）
+- `tech.distributed_intelligence` - 分布式智能（intelligent）
+- `tech.autonomous_logistics` - 自主物流（intelligent）
+- `tech.algorithmic_management` - 算法管理（intelligent）
+- `tech.adaptive_irrigation` - 自适应灌溉（intelligent）
+- `tech.autonomous_labor_coordination` - 自主劳动协调（intelligent）
 
 ### Fully Implied Research Routes
 
-- 无
+- `tech.seasonal_foraging` / `research_route.seasonal_foraging.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.food_storage` / `research_route.food_storage.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.animal_tracking` / `research_route.animal_tracking.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.earth_building` / `research_route.earth_building.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.wild_spice_collection` / `research_route.wild_spice_collection.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.fire_control` / `research_route.fire_control.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.hearth_preservation` / `research_route.hearth_preservation.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.controlled_burning` / `research_route.controlled_burning.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.hide_scraping` / `research_route.hide_scraping.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.brine_collection` / `research_route.brine_collection.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.stone_knapping` / `research_route.stone_knapping.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.composite_tools` / `research_route.composite_tools.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.ground_stone_tools` / `research_route.ground_stone_tools.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.turf_cutting` / `research_route.turf_cutting.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.hand_pottery` / `research_route.hand_pottery.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.fiber_twisting` / `research_route.fiber_twisting.animal_sinew`：ANY_OF(TECH(tech.hide_scraping), TECH(tech.hunting))
+- `tech.communal_specialization` / `research_route.communal_specialization.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.household_production` / `research_route.household_production.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.clay_preparation` / `research_route.clay_preparation.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.water_power` / `research_route.water_power.grounded_knowledge`：SIGNAL(development.output.manufacturing.100_180d)
+- `tech.crucible_steel` / `research_route.crucible_steel.grounded_capacity`：SIGNAL(development.output.manufacturing.100_180d)
+- `tech.mill_network` / `research_route.mill_network.operating_practice`：ALL_OF(TECH(tech.timber_sawing), SIGNAL(development.output.manufacturing.100_180d))
+- `tech.wild_latex_tapping` / `research_route.wild_latex_tapping.knowledge_institution`：TECH(tech.early_knowledge_institution)
+- `tech.double_entry_bookkeeping` / `research_route.double_entry_bookkeeping.operating_practice`：SIGNAL(development.trade.value_1000)
+- `tech.agricultural_improvement` / `research_route.agricultural_improvement.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.agricultural_improvement` / `research_route.agricultural_improvement.operating_practice`：SIGNAL(development.employment.agriculture.250_360d)
+- `tech.standardization` / `research_route.standardization.knowledge_integration`：ALL_OF(TECH(tech.weights_and_measures), SIGNAL(development.output.knowledge.1000_360d))
+- `tech.mechanical_workshops` / `research_route.mechanical_workshops.knowledge_integration`：SIGNAL(development.employment.knowledge.250_360d)
+- `tech.livestock_breeding` / `research_route.livestock_breeding.operating_practice`：SIGNAL(development.employment.agriculture.250_360d)
+- `tech.agricultural_cooperatives` / `research_route.agricultural_cooperatives.operating_practice`：SIGNAL(development.employment.agriculture.250_360d)
+- `tech.actuarial_insurance` / `research_route.actuarial_insurance.trade_risk_practice`：ALL_OF(SIGNAL(development.trade.partners_1), SIGNAL(development.trade.value_1000))
+- `tech.military.powder_milling` / `research_route.powder_milling.institution`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.thermodynamics` / `research_route.thermodynamics.operating_practice`：SIGNAL(development.employment.manufacturing.250_360d)
+- `tech.factory_system` / `research_route.factory_system.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.machine_tools` / `research_route.machine_tools.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.mechanized_agriculture` / `research_route.mechanized_agriculture.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.mechanized_agriculture` / `research_route.mechanized_agriculture.operating_practice`：SIGNAL(development.employment.agriculture.250_360d)
+- `tech.fertilizer_processing` / `research_route.fertilizer_processing.operating_practice`：SIGNAL(development.employment.agriculture.250_360d)
+- `tech.mechanical_reaping` / `research_route.mechanical_reaping.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.mechanical_reaping` / `research_route.mechanical_reaping.operating_practice`：SIGNAL(development.employment.agriculture.250_360d)
+- `tech.mechanized_printing` / `research_route.mechanized_printing.operating_practice`：SIGNAL(development.employment.manufacturing.250_360d)
+- `tech.mechanical_threshing` / `research_route.mechanical_threshing.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.mechanical_threshing` / `research_route.mechanical_threshing.operating_practice`：SIGNAL(development.employment.agriculture.250_360d)
+- `tech.managerial_hierarchy` / `research_route.managerial_hierarchy.institutional_scale`：SIGNAL(development.buildings.active_16_360d)
+- `tech.industrial_statistics` / `research_route.industrial_statistics.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.industrial_statistics` / `research_route.industrial_statistics.operating_practice`：SIGNAL(development.employment.manufacturing.250_360d)
+- `tech.interchangeable_parts` / `research_route.interchangeable_parts.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.assembly_line` / `research_route.assembly_line.operating_practice`：SIGNAL(development.employment.manufacturing.250_360d)
+- `tech.steam_sawmilling` / `research_route.steam_sawmilling.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.worker_cooperatives` / `research_route.worker_cooperatives.knowledge_integration`：SIGNAL(development.employment.knowledge.250_360d)
+- `tech.military.rifled_weapons` / `research_route.rifled_weapons.institution`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.military.smokeless_powder` / `research_route.smokeless_powder.institution`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.military.smokeless_powder` / `research_route.smokeless_powder.construction`：SIGNAL(development.employment.manufacturing.250_360d)
+- `tech.military.smokeless_powder` / `research_route.smokeless_powder.labor`：ALL_OF(TECH(tech.standardization), SIGNAL(development.buildings.active_16_360d))
+- `tech.synthetic_fertilizer` / `research_route.synthetic_fertilizer.knowledge_integration`：SIGNAL(development.output.knowledge.1000_360d)
+- `tech.electric_generation` / `research_route.electric_generation.operating_practice`：SIGNAL(development.output.manufacturing.10000_720d)
+- `tech.radio` / `research_route.radio.institutional_scale`：SIGNAL(development.output.manufacturing.10000_720d)
+- `tech.mass_production` / `research_route.mass_production.operating_practice`：SIGNAL(development.employment.manufacturing.1250_720d)
+- `tech.military.machine_guns` / `research_route.machine_guns.labor`：SIGNAL(development.buildings.active_32_720d)
+- `tech.military.armored_warfare` / `research_route.armored_warfare.institution`：SIGNAL(development.employment.knowledge.1250_720d)
+- `tech.military.armored_warfare` / `research_route.armored_warfare.construction`：ALL_OF(TECH(tech.coke_smelting), SIGNAL(development.employment.manufacturing.1250_720d))
+- `tech.servomechanism` / `research_route.servomechanism.operating_practice`：ALL_OF(TECH(tech.electrification), SIGNAL(development.output.manufacturing.10000_720d))
+- `tech.prefabricated_construction` / `research_route.prefabricated_construction.operating_practice`：ALL_OF(TECH(tech.standardization), SIGNAL(development.output.manufacturing.10000_720d))
+- `tech.electronic_control` / `research_route.electronic_control.production_evidence`：ALL_OF(SIGNAL(breakthrough.motor_winding), SIGNAL(development.employment.manufacturing.1250_720d))
+- `tech.precision_agriculture` / `research_route.precision_agriculture.subject_knowledge`：ALL_OF(TECH(tech.industrial_statistics), SIGNAL(development.employment.knowledge.1250_720d))
+- `tech.technical_textiles` / `research_route.technical_textiles.operating_practice`：ALL_OF(TECH(tech.industrial_chemistry), SIGNAL(development.output.manufacturing.10000_720d))
 
 ### Reveal And Route Signal Reuse
 
-- `tech.freshwater_fishing` / `research_route.freshwater_fishing.freshwater`：`1|resource.freshwater_fish|1`
-- `tech.coastal_fishing` / `research_route.coastal_fishing.coast`：`1|resource.marine_fish|1`
+- `tech.hide_tanning` / `research_route.hide_tanning.grounded_capacity`：`1|development.output.manufacturing.100_180d|1`
+- `tech.meat_processing` / `research_route.meat_processing.grounded_capacity`：`1|development.output.manufacturing.100_180d|1`
+- `tech.masonry` / `research_route.masonry.urban_scale`：`1|development.settlement.tier_2_180d|1`
+- `tech.surface_coal_collection` / `research_route.surface_coal_collection.coal_trade`：`1|contact.coal|1`
+- `tech.surface_coal_use` / `research_route.surface_coal_use.coal_trade`：`1|contact.coal|1`
+- `tech.wind_power` / `research_route.wind_power.draft_mill`：`1|development.output.manufacturing.100_180d|1`
+- `tech.commodity_crop_management` / `research_route.commodity_crop_management.trade_capital`：`1|development.trade.partners_1|1`
+- `tech.plantation_processing` / `research_route.plantation_processing.operating_practice`：`1|development.output.agriculture.1000_360d|1`
+- `tech.coal_geology` / `research_route.coal_geology.coal_trade`：`1|contact.coal|1`
+- `tech.reinforced_concrete` / `research_route.reinforced_concrete.institutional_capacity`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.land_reform` / `research_route.land_reform.institutional_capacity`：`1|development.settlement.tier_3_360d|1`
+- `tech.national_laboratories` / `research_route.national_laboratories.big_science`：`0|tech.nuclear_fission|1`, `0|tech.advanced_metallurgy|1`, `1|development.output.knowledge.10000_720d|1`
+- `tech.technical_textiles` / `research_route.technical_textiles.operating_practice`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.polymer_composites` / `research_route.polymer_composites.operating_practice`：`1|development.output.manufacturing.10000_720d|1`
 
 ### Invalid Route References
 
@@ -54,35 +223,529 @@ A route is considered historically implied only when every atom required by its 
 ### Reveal Signal Reused From Hard-Prerequisite Ancestors
 
 - `tech.food_storage` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
-- `tech.herd_management` 与祖先 `tech.animal_husbandry`：`1|bio.sheep|1`, `1|bio.horse|1`, `1|bio.cattle|1`
 - `tech.fire_control` 与祖先 `tech.deadwood_collection`：`1|resource.timber|1`
 - `tech.controlled_burning` 与祖先 `tech.fire_control`：`1|resource.timber|1`
 - `tech.controlled_burning` 与祖先 `tech.deadwood_collection`：`1|resource.timber|1`
-- `tech.fiber_twisting` 与祖先 `tech.flax_identification`：`1|bio.flax|1`
 - `tech.hide_scraping` 与祖先 `tech.hunting`：`1|resource.wild_game|1`
-- `tech.fur_sewing` 与祖先 `tech.animal_husbandry`：`1|bio.sheep|1`
+- `tech.composite_tools` 与祖先 `tech.flint_identification`：`1|resource.stone|1`
+- `tech.fur_sewing` 与祖先 `tech.hide_scraping`：`1|resource.wild_game|1`
 - `tech.fur_sewing` 与祖先 `tech.hunting`：`1|resource.wild_game|1`
-- `tech.felt_making` 与祖先 `tech.animal_husbandry`：`1|bio.sheep|1`
-- `tech.composite_tools` 与祖先 `tech.flint_identification`：`1|resource.flint|1`
+- `tech.fur_sewing` 与祖先 `tech.fiber_twisting`：`1|bio.sheep|1`
+- `tech.herd_management` 与祖先 `tech.animal_husbandry`：`1|bio.sheep|1`, `1|bio.horse|1`, `1|bio.cattle|1`
 - `tech.charcoal_burning` 与祖先 `tech.fire_control`：`1|resource.timber|1`
 - `tech.charcoal_burning` 与祖先 `tech.deadwood_collection`：`1|resource.timber|1`
-- `tech.bronze_casting` 与祖先 `tech.tin_identification`：`1|resource.tin_ore|1`, `1|contact.tin|1`
+- `tech.clay_preparation` 与祖先 `tech.clay_identification`：`1|resource.clay|1`
+- `tech.tin_identification` 与祖先 `tech.natural_copper_identification`：`1|resource.copper_ore|1`, `1|contact.copper|1`
+- `tech.irrigation` 与祖先 `tech.flood_calendar_practice`：`1|landform.freshwater_access|1`
+- `tech.kiln_firing` 与祖先 `tech.clay_preparation`：`1|resource.clay|1`, `1|breakthrough.kiln_temperature|1`
+- `tech.kiln_firing` 与祖先 `tech.clay_identification`：`1|resource.clay|1`
+- `tech.bronze_casting` 与祖先 `tech.tin_identification`：`1|resource.copper_ore|1`, `1|contact.copper|1`
+- `tech.bronze_casting` 与祖先 `tech.natural_copper_identification`：`1|resource.copper_ore|1`, `1|contact.copper|1`
 - `tech.animal_traction` 与祖先 `tech.animal_husbandry`：`1|bio.horse|1`, `1|bio.cattle|1`
+- `tech.household_landholding` 与祖先 `tech.food_storage`：`1|resource.fertile_soil|1`
 - `tech.household_landholding` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
-- `tech.public_storehouses` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
 - `tech.adobe_making` 与祖先 `tech.clay_identification`：`1|resource.clay|1`
-- `tech.rainfed_maize_cultivation` 与祖先 `tech.rainfed_field_system`：`1|breakthrough.rainfed_adaptation|1`
-- `tech.rainfed_wheat_cultivation` 与祖先 `tech.rainfed_field_system`：`1|resource.arable_land|1`, `1|weather.drought|1`
-- `tech.dryland_wheat_cultivation` 与祖先 `tech.dryland_water_retention`：`1|landform.loess_plain|1`
+- `tech.maize_garden_horticulture` 与祖先 `tech.maize_identification`：`1|bio.maize|1`, `1|contact.wheat|1`
+- `tech.rainfed_wheat_cultivation` 与祖先 `tech.wheat_identification`：`1|bio.wheat|1`, `1|contact.wheat|1`
+- `tech.rainfed_wheat_cultivation` 与祖先 `tech.crop_domestication`：`1|bio.wheat|1`
+- `tech.grain_threshing` 与祖先 `tech.crop_domestication`：`1|bio.wheat|1`, `1|bio.maize|1`, `1|bio.rice|1`
 - `tech.upland_rice_propagation` 与祖先 `tech.rainfed_field_system`：`1|weather.drought|1`
-- `tech.hand_spinning` 与祖先 `tech.fiber_twisting`：`1|bio.cotton|1`
-- `tech.weaving` 与祖先 `tech.hand_spinning`：`1|resource.arable_land|1`
+- `tech.wetland_rice_gardening` 与祖先 `tech.flood_calendar_practice`：`1|landform.delta|1`
+- `tech.cotton_ginning` 与祖先 `tech.cotton_identification`：`1|bio.cotton|1`, `1|contact.cotton|1`
+- `tech.cotton_gardening` 与祖先 `tech.cotton_identification`：`1|bio.cotton|1`, `1|contact.cotton|1`
 - `tech.timber_sawing` 与祖先 `tech.deadwood_collection`：`1|resource.timber|1`
-- `tech.hide_tanning` 与祖先 `tech.hunting`：`1|resource.wild_game|1`
-- `tech.meat_processing` 与祖先 `tech.hunting`：`1|resource.wild_game|1`
+- `tech.wool_husbandry` 与祖先 `tech.herd_management`：`1|bio.sheep|1`
+- `tech.wool_husbandry` 与祖先 `tech.animal_husbandry`：`1|bio.sheep|1`
+- `tech.hand_spinning` 与祖先 `tech.fiber_twisting`：`1|bio.flax|1`, `1|bio.cotton|1`, `1|bio.bast_fiber|1`, `1|bio.sheep|1`, `1|contact.cotton|1`, `1|contact.flax|1`
+- `tech.felt_making` 与祖先 `tech.wool_husbandry`：`1|bio.sheep|1`
+- `tech.felt_making` 与祖先 `tech.herd_management`：`1|bio.sheep|1`
+- `tech.felt_making` 与祖先 `tech.animal_husbandry`：`1|bio.sheep|1`
 - `tech.fermentation` 与祖先 `tech.food_storage`：`1|resource.fertile_soil|1`
 - `tech.fermentation` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
-- `tech.salt_preservation` 与祖先 `tech.brine_collection`：`1|resource.salt|1`
+- `tech.salt_preservation` 与祖先 `tech.brine_collection`：`1|resource.salt|1`, `1|contact.salt|1`
+- `tech.stone_quarrying` 与祖先 `tech.flint_identification`：`1|resource.stone|1`
+- `tech.horse_domestication` 与祖先 `tech.herd_management`：`1|bio.horse|1`
+- `tech.horse_domestication` 与祖先 `tech.animal_husbandry`：`1|bio.horse|1`
+- `tech.dryland_farming` 与祖先 `tech.rainfed_field_system`：`1|resource.arable_land|1`, `1|weather.drought|1`
+- `tech.spice_cultivation` 与祖先 `tech.spice_identification`：`1|bio.spice|1`, `1|contact.spice|1`
+- `tech.dryland_water_retention` 与祖先 `tech.rainfed_field_system`：`1|breakthrough.rainfed_adaptation|1`
+- `tech.communal_field_coordination` 与祖先 `tech.record_keeping`：`1|development.population.100_90d|1`
+- `tech.rainfed_maize_cultivation` 与祖先 `tech.rainfed_field_system`：`1|breakthrough.rainfed_adaptation|1`
+- `tech.flood_recession_maize` 与祖先 `tech.flood_calendar_practice`：`1|landform.floodplain|1`, `1|weather.major_flood|1`
+- `tech.flood_recession_wheat` 与祖先 `tech.flood_calendar_practice`：`1|landform.floodplain|1`, `1|weather.major_flood|1`
+- `tech.dryland_wheat_cultivation` 与祖先 `tech.dryland_water_retention`：`1|landform.loess_plain|1`
+- `tech.rice_water_control` 与祖先 `tech.wetland_rice_gardening`：`1|landform.monsoon_basin|1`
+- `tech.rice_water_control` 与祖先 `tech.flood_calendar_practice`：`1|landform.river_valley|1`, `1|weather.major_flood|1`
+- `tech.rice_paddy_cultivation` 与祖先 `tech.wetland_rice_gardening`：`1|landform.delta|1`, `1|landform.monsoon_basin|1`
+- `tech.rice_paddy_cultivation` 与祖先 `tech.paddy_bunding`：`1|resource.paddy_land|1`
+- `tech.rice_paddy_cultivation` 与祖先 `tech.flood_calendar_practice`：`1|landform.delta|1`
+- `tech.frost_protected_storage` 与祖先 `tech.ridge_tuber_cultivation`：`1|weather.frost|1`
+- `tech.highland_tuber_farming` 与祖先 `tech.ridge_tuber_cultivation`：`1|landform.high_plateau|1`
+- `tech.highland_tuber_farming` 与祖先 `tech.terrace_farming`：`1|landform.high_plateau|1`, `1|breakthrough.terrace_maintenance|1`
+- `tech.weaving` 与祖先 `tech.hand_spinning`：`1|bio.flax|1`, `1|bio.cotton|1`, `1|bio.bast_fiber|1`, `1|bio.sheep|1`, `1|bio.silkworm|1`, `1|contact.cotton|1`, `1|contact.flax|1`
+- `tech.weaving` 与祖先 `tech.fiber_twisting`：`1|bio.flax|1`, `1|bio.cotton|1`, `1|bio.bast_fiber|1`, `1|bio.sheep|1`, `1|contact.cotton|1`, `1|contact.flax|1`
+- `tech.dairy_processing` 与祖先 `tech.herd_management`：`1|bio.cattle|1`, `1|bio.sheep|1`
+- `tech.dairy_processing` 与祖先 `tech.animal_husbandry`：`1|bio.cattle|1`, `1|bio.sheep|1`
+- `tech.hide_tanning` 与祖先 `tech.hide_scraping`：`1|resource.wild_game|1`
+- `tech.hide_tanning` 与祖先 `tech.hunting`：`1|resource.wild_game|1`
+- `tech.hide_tanning` 与祖先 `tech.charcoal_burning`：`1|development.output.manufacturing.100_180d|1`
+- `tech.meat_processing` 与祖先 `tech.hunting`：`1|resource.wild_game|1`
+- `tech.early_glassmaking` 与祖先 `tech.kiln_firing`：`1|breakthrough.kiln_temperature|1`
+- `tech.early_glassmaking` 与祖先 `tech.clay_preparation`：`1|breakthrough.kiln_temperature|1`
+- `tech.copper_mine_engineering` 与祖先 `tech.tin_identification`：`1|resource.copper_ore|1`
+- `tech.copper_mine_engineering` 与祖先 `tech.natural_copper_identification`：`1|resource.copper_ore|1`
+- `tech.solar_evaporation` 与祖先 `tech.salt_preservation`：`1|resource.salt|1`
+- `tech.solar_evaporation` 与祖先 `tech.brine_collection`：`1|resource.salt|1`
+- `tech.masonry` 与祖先 `tech.flint_identification`：`1|resource.stone|1`
+- `tech.currency` 与祖先 `tech.commodity_money`：`1|development.buildings.active_4_180d|1`
+- `tech.currency` 与祖先 `tech.early_trade`：`1|resource.gold_ore|1`
+- `tech.currency` 与祖先 `tech.weights_and_measures`：`1|development.buildings.active_4_180d|1`
+- `tech.road_engineering` 与祖先 `tech.masonry`：`1|development.settlement.tier_2_180d|1`
+- `tech.plant_fiber_papermaking` 与祖先 `tech.weaving`：`1|bio.bast_fiber|1`, `1|bio.flax|1`, `1|bio.cotton|1`, `1|contact.flax|1`, `1|contact.cotton|1`
+- `tech.plant_fiber_papermaking` 与祖先 `tech.hand_spinning`：`1|bio.bast_fiber|1`, `1|bio.flax|1`, `1|bio.cotton|1`, `1|contact.flax|1`, `1|contact.cotton|1`
+- `tech.plant_fiber_papermaking` 与祖先 `tech.fiber_twisting`：`1|bio.bast_fiber|1`, `1|bio.flax|1`, `1|bio.cotton|1`, `1|bio.reed|1`, `1|contact.flax|1`, `1|contact.cotton|1`
+- `tech.bark_paper_making` 与祖先 `tech.timber_sawing`：`1|resource.timber|1`
+- `tech.bark_paper_making` 与祖先 `tech.deadwood_collection`：`1|resource.timber|1`
+- `tech.state_bureaucracy` 与祖先 `tech.celestial_calendars`：`1|development.population.2500_180d|1`
+- `tech.tenant_cereal_farming` 与祖先 `tech.customary_tenancy`：`1|resource.arable_land|1`
+- `tech.tenant_cereal_farming` 与祖先 `tech.household_landholding`：`1|resource.fertile_soil|1`
+- `tech.tenant_cereal_farming` 与祖先 `tech.food_storage`：`1|resource.fertile_soil|1`
+- `tech.tenant_cereal_farming` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
+- `tech.tenant_cereal_farming` 与祖先 `tech.rainfed_field_system`：`1|resource.arable_land|1`
+- `tech.tenant_paddy_management` 与祖先 `tech.rice_paddy_cultivation`：`1|resource.paddy_land|1`, `1|landform.delta|1`
+- `tech.tenant_paddy_management` 与祖先 `tech.wetland_rice_gardening`：`1|landform.delta|1`
+- `tech.tenant_paddy_management` 与祖先 `tech.paddy_bunding`：`1|resource.paddy_land|1`
+- `tech.tenant_paddy_management` 与祖先 `tech.flood_calendar_practice`：`1|landform.delta|1`
+- `tech.surface_iron_collection` 与祖先 `tech.iron_ore_identification`：`1|resource.iron_ore|1`
+- `tech.iron_smelting` 与祖先 `tech.surface_iron_collection`：`1|resource.iron_ore|1`, `1|breakthrough.kiln_temperature|1`
+- `tech.iron_smelting` 与祖先 `tech.iron_ore_identification`：`1|resource.iron_ore|1`
+- `tech.surface_coal_collection` 与祖先 `tech.coal_outcrop_identification`：`1|resource.coal|1`, `1|contact.coal|1`
+- `tech.surface_coal_use` 与祖先 `tech.surface_coal_collection`：`1|resource.coal|1`, `1|contact.coal|1`
+- `tech.surface_coal_use` 与祖先 `tech.coal_outcrop_identification`：`1|resource.coal|1`, `1|contact.coal|1`
+- `tech.military.chariot_warfare` 与祖先 `tech.horse_domestication`：`1|bio.horse|1`
+- `tech.military.chariot_warfare` 与祖先 `tech.herd_management`：`1|bio.horse|1`
+- `tech.military.chariot_warfare` 与祖先 `tech.animal_husbandry`：`1|bio.horse|1`
+- `tech.military.chariot_warfare` 与祖先 `tech.animal_traction`：`1|bio.horse|1`
+- `tech.military.earthen_ramparts` 与祖先 `tech.clay_identification`：`1|resource.clay|1`
+- `tech.canal_engineering` 与祖先 `tech.irrigation`：`1|landform.freshwater_access|1`
+- `tech.canal_engineering` 与祖先 `tech.flood_calendar_practice`：`1|landform.freshwater_access|1`, `1|landform.floodplain|1`, `1|weather.major_flood|1`
+- `tech.natural_philosophy` 与祖先 `tech.celestial_calendars`：`1|weather.frost|1`
+- `tech.parchment_making` 与祖先 `tech.hide_tanning`：`1|resource.wild_game|1`
+- `tech.parchment_making` 与祖先 `tech.hide_scraping`：`1|resource.wild_game|1`
+- `tech.parchment_making` 与祖先 `tech.hunting`：`1|resource.wild_game|1`
+- `tech.manuscript_culture` 与祖先 `tech.scholarly_academies`：`1|development.output.knowledge.100_180d|1`
+- `tech.sharecropping` 与祖先 `tech.customary_tenancy`：`1|resource.arable_land|1`
+- `tech.urban_food_supply` 与祖先 `tech.estate_accounting`：`1|development.settlement.tier_3_360d|1`
+- `tech.urban_food_supply` 与祖先 `tech.state_bureaucracy`：`1|development.population.2500_180d|1`
+- `tech.urban_food_supply` 与祖先 `tech.celestial_calendars`：`1|development.population.2500_180d|1`
+- `tech.forest_management` 与祖先 `tech.timber_sawing`：`1|resource.timber|1`
+- `tech.forest_management` 与祖先 `tech.deadwood_collection`：`1|resource.timber|1`
+- `tech.intensive_crop_rotation` 与祖先 `tech.crop_rotation`：`1|resource.fertile_soil|1`, `1|weather.repeated_crop_failure|1`, `1|development.output.agriculture.1000_360d|1`
+- `tech.water_power` 与祖先 `tech.irrigation`：`1|landform.freshwater_access|1`
+- `tech.water_power` 与祖先 `tech.flood_calendar_practice`：`1|landform.freshwater_access|1`, `1|landform.river_valley|1`
+- `tech.wind_power` 与祖先 `tech.timber_sawing`：`1|development.output.manufacturing.100_180d|1`
+- `tech.blast_furnace` 与祖先 `tech.iron_smelting`：`1|resource.iron_ore|1`, `1|breakthrough.kiln_temperature|1`
+- `tech.blast_furnace` 与祖先 `tech.surface_iron_collection`：`1|resource.iron_ore|1`, `1|breakthrough.kiln_temperature|1`
+- `tech.blast_furnace` 与祖先 `tech.iron_ore_identification`：`1|resource.iron_ore|1`, `1|contact.iron|1`
+- `tech.crucible_steel` 与祖先 `tech.iron_smelting`：`1|resource.iron_ore|1`, `1|breakthrough.kiln_temperature|1`
+- `tech.crucible_steel` 与祖先 `tech.surface_iron_collection`：`1|resource.iron_ore|1`, `1|breakthrough.kiln_temperature|1`
+- `tech.crucible_steel` 与祖先 `tech.iron_ore_identification`：`1|resource.iron_ore|1`
+- `tech.manorial_jurisdiction` 与祖先 `tech.estate_accounting`：`1|development.settlement.tier_3_360d|1`, `1|development.output.agriculture.1000_360d|1`
+- `tech.guild_apprenticeship` 与祖先 `tech.guild_organization`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.rag_paper_making` 与祖先 `tech.plant_fiber_papermaking`：`1|bio.cotton|1`, `1|bio.flax|1`, `1|bio.bast_fiber|1`, `1|development.output.knowledge.100_180d|1`
+- `tech.rag_paper_making` 与祖先 `tech.weaving`：`1|bio.cotton|1`, `1|bio.flax|1`, `1|bio.bast_fiber|1`
+- `tech.rag_paper_making` 与祖先 `tech.hand_spinning`：`1|bio.cotton|1`, `1|bio.flax|1`, `1|bio.bast_fiber|1`
+- `tech.rag_paper_making` 与祖先 `tech.fiber_twisting`：`1|bio.cotton|1`, `1|bio.flax|1`, `1|bio.bast_fiber|1`
+- `tech.woodblock_printing` 与祖先 `tech.plant_fiber_papermaking`：`1|development.output.knowledge.100_180d|1`, `1|resource.timber|1`
+- `tech.movable_type_printing` 与祖先 `tech.clay_identification`：`1|resource.clay|1`
+- `tech.magnetic_navigation` 与祖先 `tech.iron_smelting`：`1|resource.iron_ore|1`
+- `tech.magnetic_navigation` 与祖先 `tech.surface_iron_collection`：`1|resource.iron_ore|1`
+- `tech.magnetic_navigation` 与祖先 `tech.iron_ore_identification`：`1|resource.iron_ore|1`
+- `tech.celestial_navigation` 与祖先 `tech.celestial_calendars`：`1|landform.coast|1`
+- `tech.celestial_navigation` 与祖先 `tech.magnetic_navigation`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|contact.maritime_vessel|1`
+- `tech.urban_sanitation` 与祖先 `tech.state_bureaucracy`：`1|development.population.2500_180d|1`
+- `tech.urban_sanitation` 与祖先 `tech.celestial_calendars`：`1|development.population.2500_180d|1`
+- `tech.manorial_cereal_farming` 与祖先 `tech.manorial_jurisdiction`：`1|development.output.agriculture.1000_360d|1`
+- `tech.manorial_cereal_farming` 与祖先 `tech.estate_accounting`：`1|development.output.agriculture.1000_360d|1`
+- `tech.manorial_cereal_farming` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
+- `tech.manorial_cereal_farming` 与祖先 `tech.intensive_crop_rotation`：`1|development.output.agriculture.1000_360d|1`, `1|resource.fertile_soil|1`
+- `tech.manorial_cereal_farming` 与祖先 `tech.crop_rotation`：`1|development.output.agriculture.1000_360d|1`, `1|resource.fertile_soil|1`
+- `tech.manorial_cereal_farming` 与祖先 `tech.crop_domestication`：`1|bio.wheat|1`
+- `tech.regional_granaries` 与祖先 `tech.state_bureaucracy`：`1|development.settlements.tier_2_count_2_180d|1`
+- `tech.coal_adit_mining` 与祖先 `tech.surface_coal_collection`：`1|resource.coal|1`
+- `tech.coal_adit_mining` 与祖先 `tech.coal_outcrop_identification`：`1|resource.coal|1`
+- `tech.coal_mining` 与祖先 `tech.coal_adit_mining`：`1|resource.coal|1`, `1|development.employment.extractive.50_180d|1`
+- `tech.coal_mining` 与祖先 `tech.surface_coal_collection`：`1|resource.coal|1`
+- `tech.coal_mining` 与祖先 `tech.coal_outcrop_identification`：`1|resource.coal|1`
+- `tech.mine_timbering` 与祖先 `tech.timber_sawing`：`1|resource.timber|1`
+- `tech.mine_timbering` 与祖先 `tech.deadwood_collection`：`1|resource.timber|1`
+- `tech.mine_ventilation` 与祖先 `tech.mine_timbering`：`1|resource.coal|1`
+- `tech.estate_cereal_management` 与祖先 `tech.estate_accounting`：`1|development.output.agriculture.1000_360d|1`
+- `tech.estate_cereal_management` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
+- `tech.estate_cereal_management` 与祖先 `tech.sharecropping`：`1|development.output.agriculture.1000_360d|1`
+- `tech.estate_cereal_management` 与祖先 `tech.household_landholding`：`1|resource.fertile_soil|1`
+- `tech.estate_cereal_management` 与祖先 `tech.food_storage`：`1|resource.fertile_soil|1`
+- `tech.estate_paddy_management` 与祖先 `tech.tenant_paddy_management`：`1|resource.paddy_land|1`, `1|landform.delta|1`
+- `tech.estate_paddy_management` 与祖先 `tech.rice_paddy_cultivation`：`1|resource.paddy_land|1`, `1|landform.delta|1`
+- `tech.estate_paddy_management` 与祖先 `tech.wetland_rice_gardening`：`1|landform.delta|1`
+- `tech.estate_paddy_management` 与祖先 `tech.paddy_bunding`：`1|resource.paddy_land|1`
+- `tech.estate_paddy_management` 与祖先 `tech.flood_calendar_practice`：`1|landform.delta|1`
+- `tech.bills_of_exchange` 与祖先 `tech.celestial_calendars`：`1|development.population.2500_180d|1`
+- `tech.military.mounted_warfare` 与祖先 `tech.horse_domestication`：`1|bio.horse|1`
+- `tech.military.mounted_warfare` 与祖先 `tech.herd_management`：`1|bio.horse|1`
+- `tech.military.mounted_warfare` 与祖先 `tech.animal_husbandry`：`1|bio.horse|1`
+- `tech.military.mounted_warfare` 与祖先 `tech.pastoralism`：`1|resource.pasture|1`, `1|landform.steppe_plain|1`
+- `tech.military.mounted_warfare` 与祖先 `tech.hide_tanning`：`1|resource.pasture|1`
+- `tech.pastoral_networks` 与祖先 `tech.military.mounted_warfare`：`1|resource.pasture|1`
+- `tech.pastoral_networks` 与祖先 `tech.pastoralism`：`1|resource.pasture|1`, `1|weather.drought|1`
+- `tech.pastoral_networks` 与祖先 `tech.hide_tanning`：`1|resource.pasture|1`
+- `tech.military.military_roads` 与祖先 `tech.masonry`：`1|resource.stone|1`
+- `tech.military.military_roads` 与祖先 `tech.flint_identification`：`1|resource.stone|1`
+- `tech.military.heavy_cavalry` 与祖先 `tech.horse_domestication`：`1|bio.horse|1`
+- `tech.military.heavy_cavalry` 与祖先 `tech.herd_management`：`1|bio.horse|1`
+- `tech.military.heavy_cavalry` 与祖先 `tech.animal_husbandry`：`1|bio.horse|1`
+- `tech.military.siegecraft` 与祖先 `tech.masonry`：`1|resource.stone|1`
+- `tech.military.siegecraft` 与祖先 `tech.flint_identification`：`1|resource.stone|1`
+- `tech.military.siegecraft` 与祖先 `tech.deadwood_collection`：`1|resource.timber|1`
+- `tech.military.siegecraft` 与祖先 `tech.blast_furnace`：`1|development.output.manufacturing.1000_360d|1`
+- `tech.military.siegecraft` 与祖先 `tech.charcoal_burning`：`1|resource.timber|1`
+- `tech.military.siegecraft` 与祖先 `tech.fire_control`：`1|resource.timber|1`
+- `tech.mountain_irrigation` 与祖先 `tech.highland_tuber_farming`：`1|breakthrough.terrace_maintenance|1`, `1|landform.high_plateau|1`
+- `tech.mountain_irrigation` 与祖先 `tech.ridge_tuber_cultivation`：`1|landform.high_plateau|1`
+- `tech.mountain_irrigation` 与祖先 `tech.terrace_farming`：`1|breakthrough.terrace_maintenance|1`, `1|landform.high_plateau|1`
+- `tech.mill_network` 与祖先 `tech.water_power`：`1|landform.freshwater_access|1`
+- `tech.mill_network` 与祖先 `tech.irrigation`：`1|landform.freshwater_access|1`
+- `tech.mill_network` 与祖先 `tech.flood_calendar_practice`：`1|landform.freshwater_access|1`
+- `tech.mill_network` 与祖先 `tech.wind_power`：`1|landform.stable_wind_corridor|1`
+- `tech.steppe_caravan_corridor` 与祖先 `tech.steppe_pasture_use`：`1|landform.steppe_plain|1`
+- `tech.rubber_working` 与祖先 `tech.rubber_identification`：`1|bio.rubber|1`, `1|contact.rubber|1`
+- `tech.latex_smoke_coagulation` 与祖先 `tech.rubber_working`：`1|bio.rubber|1`, `1|contact.rubber|1`
+- `tech.latex_smoke_coagulation` 与祖先 `tech.rubber_identification`：`1|bio.rubber|1`, `1|contact.rubber|1`
+- `tech.cartography` 与祖先 `tech.celestial_calendars`：`1|landform.coast|1`
+- `tech.cartography` 与祖先 `tech.early_trade`：`1|landform.coast|1`
+- `tech.gunpowder_weapons` 与祖先 `tech.gunpowder_formulation`：`1|resource.sulfur|1`
+- `tech.deep_mining` 与祖先 `tech.mine_ventilation`：`1|development.employment.extractive.50_180d|1`, `1|resource.iron_ore|1`, `1|resource.copper_ore|1`
+- `tech.oceanic_navigation` 与祖先 `tech.cartography`：`1|landform.coast|1`, `1|contact.maritime_vessel|1`, `1|development.trade.value_1000|1`
+- `tech.oceanic_navigation` 与祖先 `tech.celestial_calendars`：`1|landform.coast|1`
+- `tech.oceanic_navigation` 与祖先 `tech.early_trade`：`1|landform.coast|1`
+- `tech.oceanic_navigation` 与祖先 `tech.celestial_navigation`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|contact.maritime_vessel|1`
+- `tech.oceanic_navigation` 与祖先 `tech.magnetic_navigation`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|contact.maritime_vessel|1`, `1|development.trade.value_1000|1`
+- `tech.coastal_shipyards` 与祖先 `tech.oceanic_navigation`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|contact.maritime_vessel|1`, `1|development.trade.value_1000|1`
+- `tech.coastal_shipyards` 与祖先 `tech.cartography`：`1|landform.coast|1`, `1|contact.maritime_vessel|1`, `1|development.trade.value_1000|1`
+- `tech.coastal_shipyards` 与祖先 `tech.celestial_calendars`：`1|landform.coast|1`
+- `tech.coastal_shipyards` 与祖先 `tech.early_trade`：`1|landform.coast|1`
+- `tech.coastal_shipyards` 与祖先 `tech.celestial_navigation`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|contact.maritime_vessel|1`
+- `tech.coastal_shipyards` 与祖先 `tech.magnetic_navigation`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|contact.maritime_vessel|1`, `1|development.trade.value_1000|1`
+- `tech.commercial_estates` 与祖先 `tech.double_entry_bookkeeping`：`1|development.national_output.100_180d|1`
+- `tech.shaft_sinking` 与祖先 `tech.deep_mining`：`1|resource.gold_ore|1`, `1|development.employment.extractive.50_180d|1`
+- `tech.shaft_sinking` 与祖先 `tech.mine_ventilation`：`1|development.employment.extractive.50_180d|1`
+- `tech.mine_drainage` 与祖先 `tech.deep_mining`：`1|development.employment.extractive.50_180d|1`
+- `tech.mine_drainage` 与祖先 `tech.mine_ventilation`：`1|development.employment.extractive.50_180d|1`
+- `tech.chartered_companies` 与祖先 `tech.mercantile_networks`：`1|development.national_output.100_180d|1`
+- `tech.chartered_companies` 与祖先 `tech.double_entry_bookkeeping`：`1|development.national_output.100_180d|1`
+- `tech.commodity_crop_management` 与祖先 `tech.mercantile_networks`：`1|development.national_output.100_180d|1`
+- `tech.agronomic_exchange` 与祖先 `tech.intensive_crop_rotation`：`1|development.output.agriculture.1000_360d|1`
+- `tech.agronomic_exchange` 与祖先 `tech.crop_rotation`：`1|development.output.agriculture.1000_360d|1`
+- `tech.indentured_contracts` 与祖先 `tech.double_entry_bookkeeping`：`1|development.national_output.100_180d|1`
+- `tech.military.field_artillery` 与祖先 `tech.gunpowder_weapons`：`1|development.output.manufacturing.1000_360d|1`
+- `tech.military.field_artillery` 与祖先 `tech.bronze_casting`：`1|resource.copper_ore|1`
+- `tech.military.field_artillery` 与祖先 `tech.tin_identification`：`1|resource.copper_ore|1`
+- `tech.military.field_artillery` 与祖先 `tech.natural_copper_identification`：`1|resource.copper_ore|1`
+- `tech.military.field_artillery` 与祖先 `tech.iron_smelting`：`1|resource.iron_ore|1`
+- `tech.military.field_artillery` 与祖先 `tech.surface_iron_collection`：`1|resource.iron_ore|1`
+- `tech.military.field_artillery` 与祖先 `tech.iron_ore_identification`：`1|resource.iron_ore|1`
+- `tech.military.star_forts` 与祖先 `tech.flint_identification`：`1|resource.stone|1`
+- `tech.military.star_forts` 与祖先 `tech.composite_tools`：`1|resource.stone|1`
+- `tech.military.star_forts` 与祖先 `tech.masonry`：`1|resource.stone|1`
+- `tech.military.naval_transport` 与祖先 `tech.oceanic_navigation`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|contact.maritime_vessel|1`
+- `tech.military.naval_transport` 与祖先 `tech.cartography`：`1|landform.coast|1`, `1|contact.maritime_vessel|1`
+- `tech.military.naval_transport` 与祖先 `tech.celestial_calendars`：`1|landform.coast|1`
+- `tech.military.naval_transport` 与祖先 `tech.early_trade`：`1|landform.coast|1`
+- `tech.military.naval_transport` 与祖先 `tech.celestial_navigation`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|contact.maritime_vessel|1`
+- `tech.military.naval_transport` 与祖先 `tech.magnetic_navigation`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|contact.maritime_vessel|1`
+- `tech.military.naval_transport` 与祖先 `tech.river_transport`：`1|landform.freshwater_access|1`
+- `tech.military.naval_transport` 与祖先 `tech.military.coastal_transport`：`1|landform.coast|1`, `1|landform.coastal_estuary|1`, `1|landform.freshwater_access|1`
+- `tech.military.nitre_beds` 与祖先 `tech.gunpowder_formulation`：`1|resource.sulfur|1`
+- `tech.precision_measurement` 与祖先 `tech.mechanical_timekeeping`：`1|development.employment.manufacturing.50_180d|1`, `1|development.output.knowledge.1000_360d|1`
+- `tech.scientific_classification` 与祖先 `tech.natural_philosophy`：`1|development.output.knowledge.1000_360d|1`
+- `tech.long_term_leases` 与祖先 `tech.double_entry_bookkeeping`：`1|development.national_output.100_180d|1`
+- `tech.agricultural_improvement` 与祖先 `tech.agronomic_exchange`：`1|development.output.agriculture.1000_360d|1`
+- `tech.agricultural_improvement` 与祖先 `tech.intensive_crop_rotation`：`1|development.output.agriculture.1000_360d|1`
+- `tech.agricultural_improvement` 与祖先 `tech.crop_rotation`：`1|development.output.agriculture.1000_360d|1`
+- `tech.probability_statistics` 与祖先 `tech.scholastic_method`：`1|development.output.knowledge.1000_360d|1`
+- `tech.public_health` 与祖先 `tech.scholastic_method`：`1|development.output.knowledge.1000_360d|1`
+- `tech.public_health` 与祖先 `tech.screw_press_printing`：`1|development.population.12500_360d|1`
+- `tech.hydraulic_engineering` 与祖先 `tech.canal_engineering`：`1|landform.freshwater_access|1`, `1|weather.major_flood|1`
+- `tech.hydraulic_engineering` 与祖先 `tech.irrigation`：`1|landform.freshwater_access|1`
+- `tech.hydraulic_engineering` 与祖先 `tech.flood_calendar_practice`：`1|landform.freshwater_access|1`, `1|weather.major_flood|1`, `1|weather.drought|1`
+- `tech.geological_prospecting` 与祖先 `tech.deep_mining`：`1|development.employment.extractive.50_180d|1`
+- `tech.geological_prospecting` 与祖先 `tech.mine_ventilation`：`1|development.employment.extractive.50_180d|1`
+- `tech.learned_societies` 与祖先 `tech.scholastic_method`：`1|development.employment.knowledge.50_180d|1`
+- `tech.soil_experimentation` 与祖先 `tech.agronomic_exchange`：`1|development.output.agriculture.1000_360d|1`
+- `tech.soil_experimentation` 与祖先 `tech.intensive_crop_rotation`：`1|weather.repeated_crop_failure|1`, `1|development.output.agriculture.1000_360d|1`
+- `tech.soil_experimentation` 与祖先 `tech.crop_rotation`：`1|weather.repeated_crop_failure|1`, `1|development.output.agriculture.1000_360d|1`
+- `tech.wage_contracts` 与祖先 `tech.guild_apprenticeship`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.wage_contracts` 与祖先 `tech.guild_organization`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.wage_contracts` 与祖先 `tech.bills_of_exchange`：`1|development.trade.value_1000|1`
+- `tech.polder_engineering` 与祖先 `tech.flood_calendar_practice`：`1|weather.major_flood|1`
+- `tech.polder_engineering` 与祖先 `tech.wind_power`：`1|landform.coast|1`
+- `tech.polder_engineering` 与祖先 `tech.canal_engineering`：`1|weather.major_flood|1`
+- `tech.oasis_caravan_junction` 与祖先 `tech.caravan_water_rights`：`1|landform.oasis|1`, `1|bio.camel|1`
+- `tech.steam_power` 与祖先 `tech.mine_drainage`：`1|development.employment.extractive.50_180d|1`
+- `tech.steam_power` 与祖先 `tech.deep_mining`：`1|development.employment.extractive.50_180d|1`
+- `tech.steam_power` 与祖先 `tech.mine_ventilation`：`1|development.employment.extractive.50_180d|1`
+- `tech.steam_power` 与祖先 `tech.mechanical_timekeeping`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.steam_power` 与祖先 `tech.precision_measurement`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.reinforced_concrete` 与祖先 `tech.flint_identification`：`1|resource.stone|1`
+- `tech.reinforced_concrete` 与祖先 `tech.masonry`：`1|resource.stone|1`
+- `tech.steam_pumping` 与祖先 `tech.mine_drainage`：`1|development.employment.extractive.50_180d|1`
+- `tech.steam_pumping` 与祖先 `tech.deep_mining`：`1|development.employment.extractive.50_180d|1`
+- `tech.steam_pumping` 与祖先 `tech.mine_ventilation`：`1|development.employment.extractive.50_180d|1`
+- `tech.steam_pumping` 与祖先 `tech.steam_power`：`1|development.employment.extractive.50_180d|1`
+- `tech.textile_machinery` 与祖先 `tech.weaving`：`1|bio.cotton|1`, `1|bio.flax|1`, `1|contact.cotton|1`, `1|contact.flax|1`
+- `tech.textile_machinery` 与祖先 `tech.hand_spinning`：`1|bio.cotton|1`, `1|bio.flax|1`, `1|contact.cotton|1`, `1|contact.flax|1`
+- `tech.textile_machinery` 与祖先 `tech.fiber_twisting`：`1|bio.cotton|1`, `1|bio.flax|1`, `1|contact.cotton|1`, `1|contact.flax|1`
+- `tech.textile_machinery` 与祖先 `tech.mechanical_timekeeping`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.textile_machinery` 与祖先 `tech.precision_measurement`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.factory_system` 与祖先 `tech.guild_organization`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.factory_system` 与祖先 `tech.mechanical_timekeeping`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.factory_system` 与祖先 `tech.precision_measurement`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.factory_system` 与祖先 `tech.textile_machinery`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.machine_tools` 与祖先 `tech.mechanical_timekeeping`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.machine_tools` 与祖先 `tech.precision_measurement`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.mechanized_agriculture` 与祖先 `tech.intensive_crop_rotation`：`1|weather.repeated_crop_failure|1`
+- `tech.mechanized_agriculture` 与祖先 `tech.crop_rotation`：`1|weather.repeated_crop_failure|1`
+- `tech.fertilizer_processing` 与祖先 `tech.intensive_crop_rotation`：`1|resource.fertile_soil|1`
+- `tech.fertilizer_processing` 与祖先 `tech.crop_rotation`：`1|resource.fertile_soil|1`
+- `tech.fertilizer_processing` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
+- `tech.mechanized_printing` 与祖先 `tech.mechanical_timekeeping`：`1|development.output.knowledge.1000_360d|1`
+- `tech.mechanized_printing` 与祖先 `tech.precision_measurement`：`1|development.output.knowledge.1000_360d|1`
+- `tech.mechanical_threshing` 与祖先 `tech.mechanized_agriculture`：`1|development.agricultural_employment_100_360d|1`
+- `tech.labor_organization` 与祖先 `tech.factory_system`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.labor_organization` 与祖先 `tech.guild_organization`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.labor_organization` 与祖先 `tech.mechanical_timekeeping`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.labor_organization` 与祖先 `tech.precision_measurement`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.labor_organization` 与祖先 `tech.textile_machinery`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.labor_organization` 与祖先 `tech.wage_contracts`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.labor_organization` 与祖先 `tech.guild_apprenticeship`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.assembly_line` 与祖先 `tech.machine_tools`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.assembly_line` 与祖先 `tech.mechanical_timekeeping`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.assembly_line` 与祖先 `tech.precision_measurement`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.assembly_line` 与祖先 `tech.factory_system`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.assembly_line` 与祖先 `tech.guild_organization`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.assembly_line` 与祖先 `tech.textile_machinery`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.assembly_line` 与祖先 `tech.guild_apprenticeship`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.steam_sawmilling` 与祖先 `tech.steam_power`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.steam_sawmilling` 与祖先 `tech.mechanical_timekeeping`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.steam_sawmilling` 与祖先 `tech.precision_measurement`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.steam_sawmilling` 与祖先 `tech.machine_tools`：`1|development.employment.manufacturing.50_180d|1`
+- `tech.land_reform` 与祖先 `tech.manorial_jurisdiction`：`1|development.settlement.tier_3_360d|1`
+- `tech.land_reform` 与祖先 `tech.estate_accounting`：`1|development.settlement.tier_3_360d|1`
+- `tech.alpine_cold_husbandry` 与祖先 `tech.highland_tuber_farming`：`1|landform.high_plateau|1`
+- `tech.alpine_cold_husbandry` 与祖先 `tech.ridge_tuber_cultivation`：`1|landform.high_plateau|1`
+- `tech.alpine_cold_husbandry` 与祖先 `tech.terrace_farming`：`1|landform.high_plateau|1`, `1|landform.mountain|1`
+- `tech.alpine_cold_husbandry` 与祖先 `tech.tundra_harvest_economy`：`1|landform.tundra|1`
+- `tech.polar_pastoralism` 与祖先 `tech.tundra_harvest_economy`：`1|landform.tundra|1`
+- `tech.cold_desert_agronomy` 与祖先 `tech.dryland_farming`：`1|landform.arid_basin|1`
+- `tech.synthetic_fertilizer` 与祖先 `tech.fertilizer_processing`：`1|resource.fertile_soil|1`
+- `tech.synthetic_fertilizer` 与祖先 `tech.soil_experimentation`：`1|weather.repeated_crop_failure|1`
+- `tech.synthetic_fertilizer` 与祖先 `tech.intensive_crop_rotation`：`1|weather.repeated_crop_failure|1`, `1|resource.fertile_soil|1`
+- `tech.synthetic_fertilizer` 与祖先 `tech.crop_rotation`：`1|weather.repeated_crop_failure|1`, `1|resource.fertile_soil|1`
+- `tech.synthetic_fertilizer` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
+- `tech.synthetic_fertilizer` 与祖先 `tech.food_storage`：`1|resource.fertile_soil|1`
+- `tech.petroleum_extraction` 与祖先 `tech.geological_prospecting`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_extraction` 与祖先 `tech.deep_mining`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_extraction` 与祖先 `tech.mine_ventilation`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_extraction` 与祖先 `tech.steam_pumping`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_extraction` 与祖先 `tech.mine_drainage`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_extraction` 与祖先 `tech.steam_power`：`1|development.employment.extractive.50_180d|1`
+- `tech.electrochemistry` 与祖先 `tech.experimental_science`：`1|development.employment.manufacturing.250_360d|1`
+- `tech.electrochemistry` 与祖先 `tech.atmospheric_engine`：`1|development.employment.manufacturing.250_360d|1`
+- `tech.telecommunications` 与祖先 `tech.electrification`：`1|development.settlements.tier_4_count_8_720d|1`
+- `tech.mass_production` 与祖先 `tech.electric_generation`：`1|development.buildings.active_32_720d|1`
+- `tech.petroleum_drilling` 与祖先 `tech.petroleum_extraction`：`1|resource.oil|1`, `1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_drilling` 与祖先 `tech.geological_prospecting`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_drilling` 与祖先 `tech.deep_mining`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_drilling` 与祖先 `tech.mine_ventilation`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_drilling` 与祖先 `tech.steam_pumping`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_drilling` 与祖先 `tech.mine_drainage`：`1|development.employment.extractive.50_180d|1`
+- `tech.petroleum_drilling` 与祖先 `tech.steam_power`：`1|development.employment.extractive.50_180d|1`
+- `tech.cold_chain` 与祖先 `tech.refrigeration`：`1|development.trade.quantity_1000|1`
+- `tech.cold_chain_industry` 与祖先 `tech.refrigeration`：`1|development.trade.quantity_1000|1`
+- `tech.aquaculture` 与祖先 `tech.fishing_boats`：`1|resource.marine_fish|1`
+- `tech.industrial_agronomy` 与祖先 `tech.gathering`：`1|resource.fertile_soil|1`
+- `tech.industrial_agronomy` 与祖先 `tech.mechanized_agriculture`：`1|weather.repeated_crop_failure|1`
+- `tech.industrial_agronomy` 与祖先 `tech.intensive_crop_rotation`：`1|resource.fertile_soil|1`, `1|weather.repeated_crop_failure|1`
+- `tech.industrial_agronomy` 与祖先 `tech.crop_rotation`：`1|resource.fertile_soil|1`, `1|weather.repeated_crop_failure|1`
+- `tech.industrial_agronomy` 与祖先 `tech.interregional_botany`：`1|development.employment.agriculture.250_360d|1`
+- `tech.industrial_agronomy` 与祖先 `tech.food_storage`：`1|resource.fertile_soil|1`
+- `tech.industrial_agronomy` 与祖先 `tech.synthetic_fertilizer`：`1|resource.fertile_soil|1`, `1|weather.repeated_crop_failure|1`
+- `tech.industrial_agronomy` 与祖先 `tech.fertilizer_processing`：`1|resource.fertile_soil|1`
+- `tech.industrial_agronomy` 与祖先 `tech.soil_experimentation`：`1|weather.repeated_crop_failure|1`
+- `tech.advanced_metallurgy` 与祖先 `tech.blast_furnace`：`1|resource.iron_ore|1`
+- `tech.advanced_metallurgy` 与祖先 `tech.iron_smelting`：`1|resource.iron_ore|1`
+- `tech.advanced_metallurgy` 与祖先 `tech.surface_iron_collection`：`1|resource.iron_ore|1`
+- `tech.advanced_metallurgy` 与祖先 `tech.iron_ore_identification`：`1|resource.iron_ore|1`
+- `tech.advanced_metallurgy` 与祖先 `tech.electromagnetic_induction`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.advanced_metallurgy` 与祖先 `tech.movable_type_printing`：`1|resource.copper_ore|1`
+- `tech.advanced_metallurgy` 与祖先 `tech.deep_mining`：`1|resource.iron_ore|1`, `1|resource.copper_ore|1`
+- `tech.advanced_metallurgy` 与祖先 `tech.mine_ventilation`：`1|resource.iron_ore|1`, `1|resource.copper_ore|1`
+- `tech.deep_geophysics` 与祖先 `tech.natural_philosophy`：`1|landform.mountain|1`
+- `tech.operations_research` 与祖先 `tech.public_education`：`1|development.buildings.active_32_720d|1`
+- `tech.petrochemical_industry` 与祖先 `tech.petroleum_extraction`：`1|resource.oil|1`
+- `tech.public_health_systems` 与祖先 `tech.modern_medicine`：`1|development.population.62500_720d|1`
+- `tech.public_health_systems` 与祖先 `tech.public_health`：`1|development.settlement.tier_4_720d|1`
+- `tech.specialty_alloys` 与祖先 `tech.advanced_metallurgy`：`1|resource.iron_ore|1`, `1|resource.bauxite|1`, `1|development.output.manufacturing.10000_720d|1`, `1|resource.copper_ore|1`
+- `tech.specialty_alloys` 与祖先 `tech.blast_furnace`：`1|resource.iron_ore|1`
+- `tech.specialty_alloys` 与祖先 `tech.iron_smelting`：`1|resource.iron_ore|1`
+- `tech.specialty_alloys` 与祖先 `tech.surface_iron_collection`：`1|resource.iron_ore|1`
+- `tech.specialty_alloys` 与祖先 `tech.iron_ore_identification`：`1|resource.iron_ore|1`
+- `tech.specialty_alloys` 与祖先 `tech.electromagnetic_induction`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.specialty_alloys` 与祖先 `tech.movable_type_printing`：`1|resource.copper_ore|1`
+- `tech.specialty_alloys` 与祖先 `tech.deep_mining`：`1|resource.iron_ore|1`, `1|resource.copper_ore|1`
+- `tech.specialty_alloys` 与祖先 `tech.mine_ventilation`：`1|resource.iron_ore|1`, `1|resource.copper_ore|1`
+- `tech.petrochemical_cracking` 与祖先 `tech.petrochemical_industry`：`1|resource.oil|1`
+- `tech.petrochemical_cracking` 与祖先 `tech.petroleum_extraction`：`1|resource.oil|1`
+- `tech.plastics_engineering` 与祖先 `tech.petrochemical_industry`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.state_enterprises` 与祖先 `tech.industrial_organization`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.synthetic_fiber_engineering` 与祖先 `tech.atmospheric_engine`：`1|development.employment.manufacturing.250_360d|1`
+- `tech.synthetic_fiber_engineering` 与祖先 `tech.electrochemistry`：`1|development.employment.manufacturing.250_360d|1`
+- `tech.synthetic_fiber_engineering` 与祖先 `tech.experimental_science`：`1|development.employment.manufacturing.250_360d|1`
+- `tech.systems_engineering` 与祖先 `tech.precision_engineering`：`1|development.buildings.active_16_360d|1`
+- `tech.consumer_credit` 与祖先 `tech.corporate_management`：`1|development.national_output.1000_360d|1`
+- `tech.molecular_biology` 与祖先 `tech.scientific_classification`：`1|bio.medicinal_herb|1`
+- `tech.molecular_biology` 与祖先 `tech.crop_domestication`：`1|bio.wheat|1`, `1|bio.rice|1`
+- `tech.military.mechanization` 与祖先 `tech.electromagnetic_induction`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.mechanization` 与祖先 `tech.industrial_organization`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.main_battle_tanks` 与祖先 `tech.advanced_metallurgy`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.main_battle_tanks` 与祖先 `tech.electromagnetic_induction`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.main_battle_tanks` 与祖先 `tech.industrial_organization`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.main_battle_tanks` 与祖先 `tech.industrial_research`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.modern_propellants` 与祖先 `tech.petrochemical_industry`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.modern_propellants` 与祖先 `tech.electromagnetic_induction`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.precision_agriculture` 与祖先 `tech.industrial_agronomy`：`1|weather.repeated_crop_failure|1`
+- `tech.precision_agriculture` 与祖先 `tech.celestial_calendars`：`1|weather.drought|1`
+- `tech.precision_agriculture` 与祖先 `tech.mechanized_agriculture`：`1|weather.repeated_crop_failure|1`
+- `tech.precision_agriculture` 与祖先 `tech.intensive_crop_rotation`：`1|weather.repeated_crop_failure|1`
+- `tech.precision_agriculture` 与祖先 `tech.crop_rotation`：`1|weather.repeated_crop_failure|1`
+- `tech.precision_agriculture` 与祖先 `tech.natural_philosophy`：`1|weather.heatwave|1`
+- `tech.precision_agriculture` 与祖先 `tech.synthetic_fertilizer`：`1|weather.repeated_crop_failure|1`
+- `tech.precision_agriculture` 与祖先 `tech.fertilizer_processing`：`1|development.output.agriculture.10000_720d|1`
+- `tech.precision_agriculture` 与祖先 `tech.soil_experimentation`：`1|weather.repeated_crop_failure|1`
+- `tech.information_theory` 与祖先 `tech.digital_computing`：`1|development.output.knowledge.10000_720d|1`
+- `tech.semiconductor_manufacturing` 与祖先 `tech.electromagnetic_induction`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.semiconductor_manufacturing` 与祖先 `tech.movable_type_printing`：`1|resource.copper_ore|1`
+- `tech.semiconductor_manufacturing` 与祖先 `tech.deep_mining`：`1|resource.copper_ore|1`
+- `tech.semiconductor_manufacturing` 与祖先 `tech.mine_ventilation`：`1|resource.copper_ore|1`
+- `tech.semiconductor_manufacturing` 与祖先 `tech.composite_tools`：`1|resource.stone|1`
+- `tech.semiconductor_manufacturing` 与祖先 `tech.flint_identification`：`1|resource.stone|1`
+- `tech.semiconductor_manufacturing` 与祖先 `tech.industrial_organization`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.semiconductor_manufacturing` 与祖先 `tech.industrial_research`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.digital_control` 与祖先 `tech.electronic_control`：`1|breakthrough.electrification|1`
+- `tech.digital_control` 与祖先 `tech.servomechanism`：`1|breakthrough.motor_winding|1`
+- `tech.biotechnology` 与祖先 `tech.molecular_biology`：`1|bio.medicinal_herb|1`, `1|bio.cattle|1`, `1|bio.wheat|1`, `1|bio.rice|1`
+- `tech.biotechnology` 与祖先 `tech.scientific_classification`：`1|bio.medicinal_herb|1`
+- `tech.biotechnology` 与祖先 `tech.crop_domestication`：`1|bio.wheat|1`, `1|bio.rice|1`
+- `tech.open_science_networks` 与祖先 `tech.networked_computing`：`1|development.trade.partners_8|1`
+- `tech.open_science_networks` 与祖先 `tech.digital_computing`：`1|development.output.knowledge.10000_720d|1`
+- `tech.platform_coordination` 与祖先 `tech.networked_computing`：`1|development.national_output.10000_720d|1`
+- `tech.digital_marketplaces` 与祖先 `tech.networked_computing`：`1|development.national_output.10000_720d|1`
+- `tech.digital_marketplaces` 与祖先 `tech.consumer_credit`：`1|development.trade.value_100000|1`
+- `tech.geographic_information_systems` 与祖先 `tech.cartography`：`1|landform.mountain|1`, `1|landform.coast|1`
+- `tech.geographic_information_systems` 与祖先 `tech.celestial_calendars`：`1|landform.river_valley|1`, `1|landform.coast|1`
+- `tech.geographic_information_systems` 与祖先 `tech.early_trade`：`1|landform.river_valley|1`, `1|landform.coast|1`
+- `tech.highland_precision_agriculture` 与祖先 `tech.natural_philosophy`：`1|landform.mountain|1`
+- `tech.highland_precision_agriculture` 与祖先 `tech.geographic_information_systems`：`1|landform.mountain|1`
+- `tech.highland_precision_agriculture` 与祖先 `tech.cartography`：`1|landform.mountain|1`
+- `tech.satellite_observation` 与祖先 `tech.digital_computing`：`1|development.output.knowledge.10000_720d|1`
+- `tech.numerical_weather_prediction` 与祖先 `tech.celestial_calendars`：`1|weather.drought|1`
+- `tech.mineral_spectral_survey` 与祖先 `tech.deep_geophysics`：`1|resource.bauxite|1`, `1|resource.rare_earth|1`
+- `tech.crop_remote_sensing` 与祖先 `tech.celestial_calendars`：`1|weather.drought|1`
+- `tech.crop_remote_sensing` 与祖先 `tech.precision_agriculture`：`1|weather.repeated_crop_failure|1`, `1|weather.drought|1`, `1|weather.heatwave|1`
+- `tech.crop_remote_sensing` 与祖先 `tech.industrial_agronomy`：`1|weather.repeated_crop_failure|1`
+- `tech.crop_remote_sensing` 与祖先 `tech.mechanized_agriculture`：`1|weather.repeated_crop_failure|1`
+- `tech.crop_remote_sensing` 与祖先 `tech.intensive_crop_rotation`：`1|weather.repeated_crop_failure|1`
+- `tech.crop_remote_sensing` 与祖先 `tech.crop_rotation`：`1|weather.repeated_crop_failure|1`
+- `tech.crop_remote_sensing` 与祖先 `tech.natural_philosophy`：`1|weather.heatwave|1`
+- `tech.crop_remote_sensing` 与祖先 `tech.synthetic_fertilizer`：`1|weather.repeated_crop_failure|1`
+- `tech.crop_remote_sensing` 与祖先 `tech.soil_experimentation`：`1|weather.repeated_crop_failure|1`
+- `tech.hydrological_remote_sensing` 与祖先 `tech.satellite_observation`：`1|weather.major_flood|1`
+- `tech.hydrological_remote_sensing` 与祖先 `tech.celestial_calendars`：`1|weather.drought|1`
+- `tech.sensor_networks` 与祖先 `tech.servomechanism`：`1|breakthrough.motor_winding|1`
+- `tech.precision_irrigation` 与祖先 `tech.hydraulic_engineering`：`1|weather.drought|1`, `1|landform.freshwater_access|1`
+- `tech.precision_irrigation` 与祖先 `tech.canal_engineering`：`1|landform.freshwater_access|1`
+- `tech.precision_irrigation` 与祖先 `tech.irrigation`：`1|landform.freshwater_access|1`
+- `tech.precision_irrigation` 与祖先 `tech.flood_calendar_practice`：`1|weather.drought|1`, `1|landform.freshwater_access|1`
+- `tech.precision_irrigation` 与祖先 `tech.celestial_calendars`：`1|weather.drought|1`
+- `tech.military.network_centric` 与祖先 `tech.electromagnetic_induction`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.network_centric` 与祖先 `tech.industrial_organization`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.network_centric` 与祖先 `tech.industrial_research`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.network_centric` 与祖先 `tech.semiconductor_manufacturing`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.network_centric` 与祖先 `tech.military.main_battle_tanks`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.network_centric` 与祖先 `tech.advanced_metallurgy`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.military.precision_guidance` 与祖先 `tech.digital_computing`：`1|development.output.knowledge.10000_720d|1`
+- `tech.military.precision_guidance` 与祖先 `tech.satellite_observation`：`1|development.output.knowledge.10000_720d|1`
+- `tech.technical_textiles` 与祖先 `tech.celestial_calendars`：`1|landform.coast|1`
+- `tech.technical_textiles` 与祖先 `tech.early_trade`：`1|landform.coast|1`
+- `tech.technical_textiles` 与祖先 `tech.electromagnetic_induction`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.polymer_composites` 与祖先 `tech.plastics_engineering`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.polymer_composites` 与祖先 `tech.petrochemical_industry`：`1|development.output.manufacturing.10000_720d|1`
+- `tech.rare_earth_processing` 与祖先 `tech.deep_geophysics`：`1|resource.rare_earth|1`
+- `tech.machine_learning` 与祖先 `tech.digital_computing`：`1|development.output.knowledge.10000_720d|1`
+- `tech.machine_learning` 与祖先 `tech.electric_generation`：`1|development.buildings.active_32_720d|1`
+- `tech.machine_learning` 与祖先 `tech.public_education`：`1|development.buildings.active_32_720d|1`
+- `tech.machine_learning` 与祖先 `tech.operations_research`：`1|development.buildings.active_32_720d|1`
+- `tech.machine_learning` 与祖先 `tech.information_theory`：`1|development.output.knowledge.10000_720d|1`
+- `tech.autonomous_systems` 与祖先 `tech.digital_control`：`1|breakthrough.motor_winding|1`
+- `tech.autonomous_systems` 与祖先 `tech.servomechanism`：`1|breakthrough.motor_winding|1`
+- `tech.automated_agriculture` 与祖先 `tech.precision_agriculture`：`1|weather.repeated_crop_failure|1`
+- `tech.automated_agriculture` 与祖先 `tech.industrial_agronomy`：`1|weather.repeated_crop_failure|1`
+- `tech.automated_agriculture` 与祖先 `tech.mechanized_agriculture`：`1|weather.repeated_crop_failure|1`
+- `tech.automated_agriculture` 与祖先 `tech.intensive_crop_rotation`：`1|weather.repeated_crop_failure|1`
+- `tech.automated_agriculture` 与祖先 `tech.crop_rotation`：`1|weather.repeated_crop_failure|1`
+- `tech.automated_agriculture` 与祖先 `tech.synthetic_fertilizer`：`1|weather.repeated_crop_failure|1`
+- `tech.automated_agriculture` 与祖先 `tech.soil_experimentation`：`1|weather.repeated_crop_failure|1`
+- `tech.human_machine_collaboration` 与祖先 `tech.software_engineering`：`1|breakthrough.industrial_organization|1`
+- `tech.human_machine_collaboration` 与祖先 `tech.electric_motors`：`1|development.employment.manufacturing.1250_720d|1`
+- `tech.robotic_manufacturing` 与祖先 `tech.digital_control`：`1|breakthrough.motor_winding|1`
+- `tech.robotic_manufacturing` 与祖先 `tech.servomechanism`：`1|breakthrough.motor_winding|1`
+- `tech.computational_biology` 与祖先 `tech.biotechnology`：`1|bio.medicinal_herb|1`, `1|bio.cattle|1`, `1|bio.wheat|1`, `1|bio.rice|1`
+- `tech.computational_biology` 与祖先 `tech.molecular_biology`：`1|bio.medicinal_herb|1`, `1|bio.cattle|1`, `1|bio.wheat|1`, `1|bio.rice|1`
+- `tech.computational_biology` 与祖先 `tech.scientific_classification`：`1|bio.medicinal_herb|1`
+- `tech.computational_biology` 与祖先 `tech.crop_domestication`：`1|bio.wheat|1`, `1|bio.rice|1`
+- `tech.climate_modeling` 与祖先 `tech.numerical_weather_prediction`：`1|weather.major_flood|1`, `1|weather.drought|1`, `1|weather.heatwave|1`
+- `tech.climate_modeling` 与祖先 `tech.celestial_calendars`：`1|weather.drought|1`, `1|weather.monsoon|1`
+- `tech.smart_grid` 与祖先 `tech.electric_grid`：`1|development.output.energy.10000_720d|1`
+- `tech.smart_grid` 与祖先 `tech.electronic_control`：`1|breakthrough.electrification|1`
+- `tech.distributed_intelligence` 与祖先 `tech.digital_computing`：`1|development.output.knowledge.10000_720d|1`
+- `tech.distributed_intelligence` 与祖先 `tech.electric_generation`：`1|development.buildings.active_32_720d|1`
+- `tech.distributed_intelligence` 与祖先 `tech.public_education`：`1|development.buildings.active_32_720d|1`
+- `tech.distributed_intelligence` 与祖先 `tech.operations_research`：`1|development.buildings.active_32_720d|1`
+- `tech.distributed_intelligence` 与祖先 `tech.machine_learning`：`1|development.output.knowledge.10000_720d|1`, `1|development.buildings.active_32_720d|1`
+- `tech.distributed_intelligence` 与祖先 `tech.information_theory`：`1|development.output.knowledge.10000_720d|1`
+- `tech.autonomous_logistics` 与祖先 `tech.automated_logistics`：`1|development.trade.quantity_10000|1`
+- `tech.autonomous_logistics` 与祖先 `tech.networked_computing`：`1|development.trade.quantity_10000|1`, `1|development.national_output.10000_720d|1`
+- `tech.scientific_agents` 与祖先 `tech.machine_learning`：`1|development.output.knowledge.10000_720d|1`
+- `tech.scientific_agents` 与祖先 `tech.digital_computing`：`1|development.output.knowledge.10000_720d|1`
+- `tech.scientific_agents` 与祖先 `tech.information_theory`：`1|development.output.knowledge.10000_720d|1`
+- `tech.scientific_agents` 与祖先 `tech.open_science_networks`：`1|development.output.knowledge.10000_720d|1`
+- `tech.autonomous_forestry_operations` 与祖先 `tech.fire_control`：`1|resource.timber|1`
+- `tech.autonomous_forestry_operations` 与祖先 `tech.deadwood_collection`：`1|resource.timber|1`
+- `tech.autonomous_forestry_operations` 与祖先 `tech.woodblock_printing`：`1|landform.forest|1`, `1|resource.timber|1`
+- `tech.autonomous_forestry_operations` 与祖先 `tech.plant_fiber_papermaking`：`1|resource.timber|1`
+- `tech.autonomous_forestry_operations` 与祖先 `tech.mine_timbering`：`1|resource.timber|1`
+- `tech.autonomous_forestry_operations` 与祖先 `tech.timber_sawing`：`1|resource.timber|1`
+- `tech.algorithmic_management` 与祖先 `tech.electric_generation`：`1|development.buildings.active_32_720d|1`
+- `tech.algorithmic_management` 与祖先 `tech.public_education`：`1|development.buildings.active_32_720d|1`
+- `tech.algorithmic_management` 与祖先 `tech.operations_research`：`1|development.buildings.active_32_720d|1`
+- `tech.algorithmic_management` 与祖先 `tech.machine_learning`：`1|development.buildings.active_32_720d|1`
+- `tech.adaptive_irrigation` 与祖先 `tech.precision_irrigation`：`1|weather.drought|1`, `1|resource.paddy_land|1`
+- `tech.adaptive_irrigation` 与祖先 `tech.hydraulic_engineering`：`1|weather.drought|1`, `1|weather.major_flood|1`
+- `tech.adaptive_irrigation` 与祖先 `tech.canal_engineering`：`1|weather.major_flood|1`
+- `tech.adaptive_irrigation` 与祖先 `tech.flood_calendar_practice`：`1|weather.drought|1`, `1|weather.major_flood|1`
+- `tech.adaptive_irrigation` 与祖先 `tech.celestial_calendars`：`1|weather.drought|1`
+- `tech.autonomous_labor_coordination` 与祖先 `tech.software_engineering`：`1|breakthrough.industrial_organization|1`
+- `tech.autonomous_labor_coordination` 与祖先 `tech.electric_motors`：`1|development.employment.manufacturing.1250_720d|1`
 
 ### Repeated Reveal Templates
 

@@ -6,6 +6,7 @@ class_name AdminDistrictViewModel
 
 const ResourceProfileRegistry = preload("res://scripts/data/resource_profile_registry.gd")
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 const MONEY_SCALE := 10000.0
@@ -89,6 +90,7 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 	var district_rows: Array[Dictionary] = []
 	var covered_cells := 0
 	var custom_tax_districts := 0
+	var ordinals := DistrictNaming.country_ordinals(raw_districts)
 	for raw in raw_districts:
 		if not (raw is Dictionary):
 			continue
@@ -109,13 +111,9 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 
 		var center_metric: Dictionary = cell_metrics.get(center, {})
 		var center_name := String(center_metric.get("name", ""))
-		var custom_name := String(d.get("name_override", d.get("name", ""))).strip_edges()
-		var display_name := custom_name
-		if display_name.is_empty():
-			if is_cap:
-				display_name = "首都直辖区" if center_name.is_empty() else "%s直辖区" % center_name
-			else:
-				display_name = ("第 %d 行政区" % did) if center_name.is_empty() else "%s行政区" % center_name
+		var custom_name := DistrictNaming.custom_name_from_record(d)
+		var display_name := DistrictNaming.resolve_name(
+			is_cap, custom_name, center_name, int(ordinals.get(did, 0)))
 		if center_name.is_empty():
 			center_name = "首都治所" if is_cap else ("治所 #%d" % center if center >= 0 else "区划治所")
 

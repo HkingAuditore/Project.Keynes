@@ -435,14 +435,19 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             const int32_t attacker = country_slot_for_handle(cmd.country);
             const int32_t defender = country_slot_for_handle(cmd.other);
             if (attacker < 0 || defender < 0 || attacker == defender) return;
-            if (at_war(attacker, defender)) return;
-            if (truce_active(attacker, defender, day)) return;
-            if (cmd.op == MCMD_WAR_DECLARE && non_aggression_active(attacker, defender, day)) return;
-            if (cmd.op == MCMD_WAR_DECLARE && are_allies(attacker, defender)) return;
+            const auto refuse = [&](const char *reason) {
+                if (!cmd.longs.empty()) _player_command_rejections.push_back(
+                    {"military.war.declare", cmd.longs.front(), reason});
+            };
+            const auto eligible = war_eligibility(attacker, defender, day);
+            // A forced declaration (rebellion) ignores treaties, not a running war or truce.
+            if (eligible.barrier != DIPLO_WAR_ALLOWED &&
+                (cmd.op == MCMD_WAR_DECLARE || eligible.barrier <= DIPLO_WAR_TRUCE))
+                return refuse(eligible.reason());
             if (cmd.op == MCMD_WAR_DECLARE && country_soldiers(attacker) <= 0)
-                return;
+                return refuse("war_no_soldiers");
+            if (const char *aim_error = war_aim_error(cmd)) return refuse(aim_error);
             MilitaryWar war;
-            if (war_aim_error(cmd)) return;
             war.aims[0] = {uint8_t(cmd.count), cmd.value};
             war.id = next_war_id();
             war.attacker_slot = attacker;
@@ -480,6 +485,7 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             event.i0 = (uint64_t)(uint32_t)attacker;
             event.i1 = (uint64_t)(uint32_t)defender;
             event.i2 = (uint64_t)(uint32_t)lead_id;
+            event.i3 = military_war_reason(war.join_reason, lead_id);
             push_event(event);
             // Route-A alliance call-to-arms (skips mutual allies; writes shared coalition_id for Route B).
             on_war_declared_diplomacy(attacker, defender, lead_id, coalition_id, day);
@@ -504,14 +510,22 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
                 const int32_t receiver =
                     proposer == war->attacker_slot ? war->defender_slot : war->attacker_slot;
                 // Never let an AI unilaterally force-sign/annex a human player
-                // country without explicit consent. AI proposals aimed at a
-                // non-AI country are skipped (must wait for player negotiation).
+                // country without explicit consent: the terms travel with an
+                // envoy and are signed only by the player's answer.
                 const bool proposer_is_ai =
                     (size_t)proposer < _ai_country.size() && _ai_country[(size_t)proposer] != 0;
                 const bool receiver_is_human =
                     receiver >= 0 &&
                     ((size_t)receiver >= _ai_country.size() || _ai_country[(size_t)receiver] == 0);
                 if (proposer_is_ai && receiver_is_human) {
+                    DiplomacyProposal offer;
+                    offer.kind = DIPLO_PROPOSE_PEACE;
+                    offer.from_handle = cmd.country;
+                    offer.to_handle = country_handle_for_slot(receiver);
+                    offer.war_id = war->id;
+                    offer.ints = ints;
+                    offer.longs = longs;
+                    send_proposal(std::move(offer), day);
                     return;
                 }
                 evaluation = evaluate_peace(war->id, cmd.country, ints, longs);
@@ -522,6 +536,7 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
                     } else {
                         war->last_rejected_offer_day_b = day;
                     }
+                    note_diplomacy(DIPLO_NOTE_PEACE_REFUSED, country_handle_for_slot(receiver), cmd.country, 0, war->id, day);
                     return;
                 }
                 execute_treaty(*war, ints, longs, proposer, day, _war_intents);

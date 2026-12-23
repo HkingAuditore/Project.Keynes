@@ -342,7 +342,10 @@ func _apply_model(host, model: Dictionary) -> void:
 	host._render_top()
 	var known: PackedInt32Array = host._snapshot.get("known_ids", PackedInt32Array())
 	var explain_signature: Array = [
-		host._country_handle, int(host._snapshot.get("support_revision", 0)), known,
+		host._country_handle, int(host._snapshot.get("support_revision", 0)),
+		int(host._snapshot.get("ideology_slots_capacity", 0)),
+		int(host._snapshot.get("national_spirit_slots_capacity", 0)),
+		known,
 		host._snapshot.get("levels", PackedInt32Array()),
 		host._snapshot.get("locations", PackedInt32Array())]
 	var support_changed = explain_signature != host._explain_signature

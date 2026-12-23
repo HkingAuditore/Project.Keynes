@@ -23,8 +23,10 @@
 //      / white peace when losing or the war is long, priced with evaluate_peace
 //      and only proposed when price <= willing (the core applies the same rule
 //      to incoming offers, so "accept when willing >= price" is automatic).
-//   6. Declare war (3-year cooldown since our last declaration) on the weakest
-//      adjacent country not in truce when our strength >= 1.5x theirs.
+//   6. Declare war (180 days since our last declaration) on the neighbour with
+//      the highest war_desire: strength, enmity and prize against its allies
+//      and our own strain. Otherwise take one diplomatic step
+//      (military_core_ai_diplomacy.cpp).
 //   7. Peace-time cleanup: idle armies on own cells are stationed back.
 // A follow-up after a declaration or corps creation waits for committed ids.
 //
@@ -95,12 +97,7 @@ int64_t next_main_day(int64_t after_day, int32_t slot) {
 }
 
 bool ai_submit(MilitaryCore &core, uint64_t handle, MilitaryCommand cmd) {
-    cmd.country = handle;
-    cmd.effective_day = core._last_day + 1;
-    const uint32_t local = (uint32_t)(core._next_sequence++ & 0xFFFFFFFFull);
-    cmd.sequence = ((uint64_t)MILITARY_PRODUCER_ID << 32) | (uint64_t)local;
-    std::string error;
-    return core.submit(std::move(cmd), error);
+    return core.submit_ai(handle, std::move(cmd));
 }
 
 int32_t owner_at(const MilitaryWorldDigest &d, int32_t cell) {
@@ -559,7 +556,8 @@ void decide_peace(MilitaryCore &core, const MilitaryWorldDigest &digest, const A
     const int64_t age = day - war.start_day;
     const int64_t last_rejected = war.attacker_slot == slot ? war.last_rejected_offer_day_a
                                                             : war.last_rejected_offer_day_b;
-    if (day - last_rejected < kAiPeriodDays) return;
+    // A player who refused is not asked again every month.
+    if (day - last_rejected < (core.human_country(enemy) ? DIPLOMACY_REFUSAL_DAYS : kAiPeriodDays)) return;
     // Enemy-owned cells we control (ascending cell order from the CSR).
     std::vector<int32_t> occupied;
     const int32_t lo = s.ctrl_off[(size_t)slot], hi = s.ctrl_off[(size_t)slot + 1];
@@ -634,26 +632,46 @@ void decide_peace(MilitaryCore &core, const MilitaryWorldDigest &digest, const A
     }
 }
 
+DiplomacyAiView diplomacy_view(const MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s,
+                               int32_t slot, bool strained, bool at_war) {
+    DiplomacyAiView view;
+    const auto row = s.adjacent.begin() + (ptrdiff_t)((size_t)slot * (size_t)s.cap);
+    view.adjacent.assign(row, row + s.cap);
+    view.sighted.assign((size_t)s.cap, 0);
+    view.prize.assign((size_t)s.cap, 0);
+    for (int32_t b = 0; b < s.cap; ++b)
+        if (view.adjacent[(size_t)b]) view.sighted[(size_t)b] = s.estimate(slot, b);
+    for (int32_t i = s.ctrl_off[(size_t)slot]; i < s.ctrl_off[(size_t)slot + 1]; ++i)
+        for (int dir = 0; dir < 6; ++dir) {
+            const int32_t cell = core._terrain.neighbors[(size_t)s.ctrl_cells[(size_t)i] * 6 + (size_t)dir];
+            const int32_t owner = owner_at(digest, cell);
+            if (owner < 0 || owner >= s.cap || owner == slot) continue;
+            int32_t &prize = view.prize[(size_t)owner];
+            prize = std::max(prize, (int32_t)std::min<int64_t>(20, core.cell_value_q16(cell) / (20 * (int64_t)MILITARY_Q16)));
+        }
+    view.strength = s.strength[(size_t)slot];
+    view.strained = strained;
+    view.at_war = at_war;
+    return view;
+}
+
 bool decide_declare(MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s, int32_t slot,
-                    uint64_t handle) {
+                    uint64_t handle, const DiplomacyAiView &view) {
     const int64_t day = core._last_day;
     int64_t last_declared = -kWarCooldownDays - 1;
     for (const MilitaryWar &w : core._wars) {
         if (w.attacker_slot == slot && w.start_day > last_declared) last_declared = w.start_day;
     }
     if (day - last_declared < kWarCooldownDays) return false;
-    const int64_t own = s.strength[(size_t)slot];
-    if (own <= 0 || core.country_soldiers(slot) <= 0) return false;
-    int32_t target = -1;
+    if (core.country_soldiers(slot) <= 0) return false;
+    int32_t target = -1, desire = 0;
     for (int32_t b = 0; b < s.cap; ++b) {
         if (b == slot || !s.adjacent[(size_t)slot * (size_t)s.cap + (size_t)b]) continue;
         const uint64_t hb = (size_t)b < digest.country_handle.size() ? digest.country_handle[(size_t)b] : 0;
         if (hb == 0 || core.country_slot_for_handle(hb) != b) continue;
-        if (core.at_war(slot, b) || core.truce_active(slot, b, day) ||
-            core.non_aggression_active(slot, b, day) || core.are_allies(slot, b)) continue;
-        const int64_t theirs = s.estimate(slot, b);
-        if (own * 10 < theirs * 11) continue;   // ratio >= 1.1
-        if (target < 0 || theirs < s.estimate(slot, target)) target = b;
+        if (core.war_eligibility(slot, b, day).barrier != DIPLO_WAR_ALLOWED) continue;
+        const int32_t score = core.war_desire(slot, b, view, digest);
+        if (score > desire) { desire = score; target = b; }
     }
     if (target < 0) return false;
     MilitaryCommand cmd;
@@ -765,8 +783,13 @@ void MilitaryCore::run_country_ai(const MilitaryWorldDigest &digest, std::vector
             if (!war.active || (war.attacker_slot != slot && war.defender_slot != slot)) continue;
             if (main) decide_peace(*this, digest, s, slot, handle, war, plan.austerity || plan.shortage);
         }
+        const auto relations = [&] {
+            return diplomacy_view(*this, digest, s, slot, plan.austerity || plan.shortage, at_war_any);
+        };
+        if (main && at_war_any) run_diplomacy_ai(slot, handle, relations(), digest);
         if (main && !at_war_any) {
-            if (!plan.austerity && decide_declare(*this, digest, s, slot, handle)) follow_up = true;   // mobilise tomorrow
+            if (!plan.austerity && decide_declare(*this, digest, s, slot, handle, relations())) follow_up = true;   // mobilise tomorrow
+            else run_diplomacy_ai(slot, handle, relations(), digest);
             decide_peacetime_armies(*this, s, slot, handle, digest);
         }
         if (follow_up) _ai_next_decision_day[(size_t)slot] = std::min<int64_t>(next_main, day + 1);

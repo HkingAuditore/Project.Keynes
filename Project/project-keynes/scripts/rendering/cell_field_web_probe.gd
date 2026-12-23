@@ -438,8 +438,9 @@ static func ensure_decided(host = null) -> Dictionary:
 	if not forced.is_empty():
 		water.set_cell_field_boot_verdict(forced)
 		return _decided(forced, "forced_" + forced, adapter, driver, false, [])
-	# ④ 桌面 Vulkan / 移动不需要自检（方案 §3.5「判定与回退」：视为 pass）。
-	if not DCFeatureFlags.is_compatibility_renderer():
+	# ④ 桌面 Vulkan/Metal 不需要自检（方案 §3.5「判定与回退」：视为 pass）；
+	#    Compatibility 与原生移动端（OS.has_feature("mobile")）走探针 + user:// 缓存护栏。
+	if not water.cell_field_needs_boot_probe():
 		water.set_cell_field_boot_verdict(_pass_verdict())
 		return _decided(_pass_verdict(), "desktop", adapter, driver, false, [])
 	# ⑤ [probe-web-readback 2026-11-23] web：WebGL 读不回 render target。

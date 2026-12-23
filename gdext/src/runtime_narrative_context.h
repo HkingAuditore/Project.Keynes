@@ -4,9 +4,48 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace pk {
+
+// Envoys and dated relations of the player's country, copied from Military's
+// committed state. Narrative tells them; it never decides or signs.
+struct NarrativeEnvoy {
+    uint64_t proposal = 0, from = 0;
+    int32_t kind = 0, war = -1;       // DiplomacyProposalKind
+    bool defensive = false;           // call to arms
+    int32_t opinion = 0;              // ours toward the sender
+    int32_t goodwill = 0, penalty = 0;
+    int64_t days = 0, amount = 0;
+    uint64_t enemy = 0;               // call to arms
+    std::vector<uint64_t> enemies;    // countries the sender is fighting
+    std::vector<int32_t> terms;       // peace, (kind, a, b) triples
+    std::vector<int64_t> term_amounts;
+};
+struct NarrativeDiplomacyNote {
+    uint64_t id = 0, from = 0, to = 0;
+    int32_t kind = 0, detail = 0;     // DiplomacyNoteKind
+    int64_t value = 0;
+};
+struct NarrativeWarParties { int32_t id = -1, attacker = -1, defender = -1; };
+struct NarrativeDiplomacyView {
+    std::vector<NarrativeEnvoy> envoys;
+    std::vector<NarrativeDiplomacyNote> notes;
+    std::vector<std::pair<uint64_t, int64_t>> renewable; // partner, last day of the pact
+    std::vector<NarrativeWarParties> wars;
+    std::vector<std::string> names;                      // by country slot
+    std::string name(int32_t slot) const {
+        return slot >= 0 && size_t(slot) < names.size() && !names[slot].empty() ? names[slot] : std::string("他国");
+    }
+    std::string name_of(uint64_t handle) const { return name(int32_t(uint32_t(handle))); }
+};
+// A player's answer to a proposal, or a wish to renew a pact (proposal 0).
+struct NarrativeDiplomacyReply {
+    uint64_t proposal = 0, from = 0;
+    int32_t kind = 0;
+    int32_t answer = 0;               // 0 refuse, 1 accept, 2 lapsed
+};
 
 struct NarrativeCountryView {
     uint64_t handle = 0;
@@ -25,6 +64,7 @@ struct NarrativeCountryView {
     std::vector<int32_t> wars;
     std::unordered_set<std::string> technologies;
     std::unordered_map<std::string, int64_t> treasury_goods;
+    NarrativeDiplomacyView diplomacy;
 };
 
 struct NarrativeCellView {

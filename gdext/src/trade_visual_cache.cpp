@@ -84,23 +84,37 @@ void TradeVisualCache::step(NativeEconomyRuntime &runtime) {
              std::binary_search(interest.cells.begin(), interest.cells.end(), r.destination));
     };
     const auto &orders = runtime.trade_orders_store();
+    const auto &recent = runtime._recent_trade_visual_routes;
+    const int32_t order_count = orders.size();
+    const int32_t recent_count = static_cast<int32_t>(recent.size());
+    const int32_t total_sources = order_count + recent_count;
     uint32_t scanned = 0, expansions = 0, hits = 0;
-    if (orders.size() == 0) {
+    if (total_sources == 0) {
         _routes.clear();
         _search.route = -1;
         _search.heap.clear();
         _scan_cursor = 0;
     }
-    const int32_t scans = std::min<int32_t>(SCAN_CAP, orders.size());
+    const int32_t scans = std::min<int32_t>(SCAN_CAP, total_sources);
     for (int32_t n = 0; n < scans; ++n) {
-        if (_scan_cursor >= orders.size()) { _scan_cursor = 0; ++_cycle; }
-        const int32_t i = _scan_cursor++;
+        if (_scan_cursor >= total_sources) { _scan_cursor = 0; ++_cycle; }
+        const int32_t idx = _scan_cursor++;
         ++scanned;
-        if (orders.cargo_delivered[i] != 0) continue;
         Route candidate;
-        candidate.source = orders.sources[i];
-        candidate.destination = orders.destinations[i];
-        candidate.country = orders.source_country_slots[i];
+        int64_t rep_id = 0;
+        if (idx < order_count) {
+            if (orders.cargo_delivered[idx] != 0) continue;
+            candidate.source = orders.sources[idx];
+            candidate.destination = orders.destinations[idx];
+            candidate.country = orders.source_country_slots[idx];
+            rep_id = orders.ids[idx];
+        } else {
+            const auto &r = recent[static_cast<size_t>(idx - order_count)];
+            candidate.source = r.source;
+            candidate.destination = r.destination;
+            candidate.country = r.country;
+            rep_id = r.id;
+        }
         if (candidate.source == candidate.destination || !relevant(candidate)) continue;
         const int32_t country = candidate.country;
         candidate.capability = country >= 0 && static_cast<size_t>(country) <
@@ -127,11 +141,10 @@ void TradeVisualCache::step(NativeEconomyRuntime &runtime) {
         if (found->seen_cycle != _cycle) found->intensity = 0;
         found->seen_cycle = _cycle;
         found->intensity = std::min(3, found->intensity + 1);
-        found->representative_order_id = std::max(found->representative_order_id, orders.ids[i]);
+        found->representative_order_id = std::max(found->representative_order_id, rep_id);
     }
-    // IDs stay ascending across dispatch/compaction/restore. Validate at most
-    // 128 representatives in O(log orders), so arrival immediately stops a
-    // sampled route even when a full 512-order sweep would take many seconds.
+    // Validate sampled routes against either active legacy in-flight orders or
+    // recent same-day settled trade flows.
     auto active = [&](const Route &r) {
         if (!relevant(r)) return false;
         const uint8_t cap = r.country >= 0 && static_cast<size_t>(r.country) <
@@ -139,8 +152,13 @@ void TradeVisualCache::step(NativeEconomyRuntime &runtime) {
             ? runtime._epoch_country_water_capability[r.country] : 0;
         if (r.capability != cap) return false;
         const auto it = std::lower_bound(orders.ids.begin(), orders.ids.end(), r.representative_order_id);
-        return it != orders.ids.end() && *it == r.representative_order_id &&
-            orders.cargo_delivered[static_cast<size_t>(it - orders.ids.begin())] == 0;
+        if (it != orders.ids.end() && *it == r.representative_order_id &&
+            orders.cargo_delivered[static_cast<size_t>(it - orders.ids.begin())] == 0) {
+            return true;
+        }
+        return std::any_of(recent.begin(), recent.end(), [&](const auto &entry) {
+            return entry.id == r.representative_order_id;
+        });
     };
     // Native path scratch is completely separate from the economic planner.
     // Expand the six-neighbour graph directly: this is the continuous version

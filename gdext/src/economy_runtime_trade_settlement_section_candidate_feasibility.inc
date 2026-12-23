@@ -170,8 +170,11 @@
         const int64_t relief_q16 = trade_relief_pressure_q16(
             destination_market, candidate.good, sat);
         const bool relief_route = relief_q16 >= Q16_ONE / 8;
+        const int32_t delivery_efficiency_q16 = trade_delivery_efficiency_q16(
+            source_country, destination_country, candidate.good, candidate.route_cost);
         const auto quote_is_viable = [&](const TradeQuote &quote) {
-            const bool merchant_cash_safe = quote.importer_outlay >= 0 &&
+            const bool merchant_cash_safe = quote.delivered_quantity > 0 &&
+                quote.importer_outlay >= 0 &&
                 quote.importer_profit >= 0 && quote.exporter_receipt > 0;
             const bool route_profit_safe = relief_route
                 ? quote.combined_profit >= 0
@@ -185,7 +188,7 @@
             candidate.source, candidate.destination, candidate.good,
             clipped.quantity, relief_route, clipped.source_price,
             clipped.destination_price, clipped.expected_profit,
-            margin_q16, sat);
+            margin_q16, sat, delivery_efficiency_q16);
         if (clipped.quantity <= 0) {
             ++_trade_rejected_profit;
             ++_trade_rejected_margin;
@@ -198,15 +201,17 @@
                                       int64_t &total_work,
                                       int64_t &source_work,
                                       int64_t &destination_work) {
+            const int64_t delivered = trade_delivered_quantity(
+                quantity, delivery_efficiency_q16);
             const int32_t quoted_source = estimate_trade_price(
                 source_market, candidate.good,
                 market_store().stock[market_index] - quantity, sat);
             const int32_t quoted_destination = estimate_trade_price(
                 destination_market, candidate.good,
-                market_store().stock[destination_index] + quantity, sat);
+                market_store().stock[destination_index] + delivered, sat);
             quote = make_trade_quote(candidate.source, candidate.destination,
                 candidate.good, quantity, quoted_source, quoted_destination,
-                relief_route, sat);
+                relief_route, sat, delivery_efficiency_q16);
             total_work = mul_div_sat(quantity, unit_work, GOODS_SCALE, sat);
             if (quote.foreign) {
                 source_work = total_work / 2;
@@ -216,7 +221,11 @@
                 destination_work = 0;
             }
         };
-        int64_t low = 1;
+        const int64_t min_viable = delivery_efficiency_q16 >= Q16_ONE
+            ? 1
+            : std::max<int64_t>(1, (Q16_ONE + delivery_efficiency_q16 - 1) /
+                                       delivery_efficiency_q16);
+        int64_t low = min_viable;
         int64_t high = clipped.quantity;
         int64_t best_quantity = 0;
         TradeQuote best_quote;
@@ -439,6 +448,8 @@
             continue;
         }
         clipped.quantity = best_quantity;
+        clipped.delivered_quantity = best_quote.delivered_quantity;
+        clipped.delivery_efficiency_q16 = delivery_efficiency_q16;
         clipped.source_price = best_quote.source_price;
         clipped.destination_price = best_quote.destination_price;
         clipped.expected_profit = best_quote.combined_profit;
@@ -516,7 +527,7 @@
         source_it->second = std::max<int64_t>(0,
             source_it->second - clipped.quantity);
         destination_it->second = std::max<int64_t>(0,
-            destination_it->second - clipped.quantity);
+            destination_it->second - clipped.delivered_quantity);
         if (auto intent_it = intent_source_remaining.find(source_key);
             intent_it != intent_source_remaining.end()) {
             intent_it->second = std::max<int64_t>(0,
@@ -525,7 +536,7 @@
         if (auto intent_it = intent_destination_remaining.find(destination_key);
             intent_it != intent_destination_remaining.end()) {
             intent_it->second = std::max<int64_t>(0,
-                intent_it->second - clipped.quantity);
+                intent_it->second - clipped.delivered_quantity);
         }
         _trade_capacity_used = saturating_add(_trade_capacity_used,
             clipped.capacity_work, _saturation_count);
@@ -612,6 +623,12 @@
         }
         audit_touch_market_lane(static_cast<size_t>(market_index));
         market_store().stock.write_scalar(market_index, market_store().stock[market_index] - (clipped.quantity), market_mutation_sink());
+        const int64_t transit_loss = std::max<int64_t>(
+            0, clipped.quantity - clipped.delivered_quantity);
+        if (transit_loss > 0) {
+            _consumed_goods = saturating_add(
+                _consumed_goods, transit_loss, _saturation_count);
+        }
         // Household settlement already contributed its closing totals. Move the
         // dispatched value from those local totals into trade escrow/transit so
         // the later conservation audit counts it exactly once.
@@ -665,11 +682,11 @@
             begin_country_good_batch(import_good);
             begin_country_good_batch(export_good);
             _country_good_trade.import_quantity.write_scalar(import_good, saturating_add(
-                _country_good_trade.import_quantity[import_good], clipped.quantity,
+                _country_good_trade.import_quantity[import_good], clipped.delivered_quantity,
                 _saturation_count), market_mutation_sink());
             _country_good_trade.batch_import_quantity.write_scalar(import_good, saturating_add(
                 _country_good_trade.batch_import_quantity[import_good],
-                clipped.quantity, _saturation_count), market_mutation_sink());
+                clipped.delivered_quantity, _saturation_count), market_mutation_sink());
             _country_good_trade.import_base.write_scalar(import_good, saturating_add(
                 _country_good_trade.import_base[import_good], clipped.base_value,
                 _saturation_count), market_mutation_sink());

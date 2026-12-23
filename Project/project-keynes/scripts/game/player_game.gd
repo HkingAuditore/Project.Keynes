@@ -476,6 +476,10 @@ func _apply_render_debug_overrides() -> void:
 				_renderer.set_visual_quality(forced)
 			if _trade_activity != null:
 				_trade_activity.set_quality(forced)
+	if cfg.has_section_key("render", "terrain_cell_field"):
+		_renderer.terrain_cell_field_enabled = bool(cfg.get_value("render", "terrain_cell_field"))
+	if cfg.has_section_key("render", "split_land_water"):
+		_renderer.split_land_water_passes = bool(cfg.get_value("render", "split_land_water"))
 	var needles := DCFeatureFlags.render_debug_hidden_layers(cfg)
 	if not needles.is_empty():
 		_set_layers_hidden(_renderer, needles)

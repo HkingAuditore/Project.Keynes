@@ -257,6 +257,8 @@ static func _person_subtitle_text(row: Dictionary) -> String:
 		sub_parts.append("执掌 %s" % building)
 	if not city.is_empty():
 		sub_parts.append(city)
+	if bool(row.get("is_historical_figure", false)):
+		sub_parts.append("家族分支威望 +10%")
 	return " · ".join(sub_parts) if not sub_parts.is_empty() else "家族本宅"
 
 
@@ -285,6 +287,14 @@ static func _build_people_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 		grid.add_child(card)
 		cards_by_id[person_id] = card
 		var card_body := owner._card_body(card)
+		var is_historical := bool(row.get("is_historical_figure", false))
+		var top_rule := ColorRect.new()
+		top_rule.name = "HistoricalTopRule"
+		top_rule.custom_minimum_size = Vector2(0.0, 3.0)
+		top_rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top_rule.color = UITokens.ERA_BADGE_GOLD
+		top_rule.visible = is_historical
+		card_body.add_child(top_rule)
 		var horizontal := FamilyWorkspace.FamilyHBoxScene.instantiate() as HBoxContainer
 		horizontal.add_theme_constant_override("separation", 10)
 		card_body.add_child(horizontal)
@@ -301,6 +311,8 @@ static func _build_people_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 		horizontal.add_child(text_box)
 		var header_row := owner._add_title_value_row(text_box,
 			String(row.get("name", "未命名人物")), String(row.get("role", "家族成员")))
+		var title_node := header_row.get_node("Title") as Label
+		_apply_historical_person_card_style(card, top_rule, portrait, title_node, is_historical)
 		var sub_label := owner._add_wrapped_label(text_box, _person_subtitle_text(row), true)
 		sub_label.name = "Subtitle"
 		var fact_cells := _person_fact_cells(owner, row)
@@ -316,7 +328,10 @@ static func _build_people_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 		card_body.add_child(cashflow_bar)
 		card.set_meta("refs", {
 			"person_id": person_id,
-			"title": header_row.get_node("Title"),
+			"card": card,
+			"top_rule": top_rule,
+			"portrait": portrait,
+			"title": title_node,
 			"role": header_row.get_node("Value"),
 			"sub": sub_label,
 			"facts": facts,
@@ -365,3 +380,28 @@ static func _update_person_cashflow_bar(_owner: FamilyWorkspace, bar: DossierDiv
 	var exp_text := String(row.get("expense_text", "0"))
 	var inc_text := String(row.get("income_text", "0"))
 	bar.set_values("周期消费与税负", exp_val, exp_text, "周期薪资与分红", inc_val, inc_text)
+
+
+static func _apply_historical_person_card_style(card: PanelContainer, top_rule: Control,
+		portrait: TextureRect, title_label: Label, is_historical: bool) -> void:
+	if top_rule != null:
+		top_rule.visible = is_historical
+	if title_label != null:
+		if is_historical:
+			title_label.add_theme_color_override("font_color", UITokens.ERA_BADGE_GOLD.darkened(0.24))
+		else:
+			title_label.remove_theme_color_override("font_color")
+	if portrait != null:
+		portrait.self_modulate = Color(1.0, 0.94, 0.78, 1.0) if is_historical else Color.WHITE
+	if card != null:
+		if is_historical:
+			var box := StyleBoxFlat.new()
+			box.bg_color = Color(0.985, 0.96, 0.89, 1.0)
+			box.border_color = UITokens.ERA_BADGE_GOLD
+			box.set_border_width_all(1)
+			box.border_width_top = 2
+			box.set_corner_radius_all(4)
+			box.set_content_margin_all(10)
+			card.add_theme_stylebox_override("panel", box)
+		else:
+			card.remove_theme_stylebox_override("panel")

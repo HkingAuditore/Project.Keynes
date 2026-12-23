@@ -34,7 +34,6 @@ constexpr NoticeDefinition NOTICES[] = {
     {14, 6, "country.technology_practice", "科技实践"},
     {15, 4, "economy.tariff_subsidy_intent", "关税与补贴记账"},
     {18, 0, "unrest.stage.0", "动荡平息"},
-    {MILITARY_EVENT_WAR_DECLARED, 1, "military.war_declared.player_attacker", "本国宣战"},
     {MILITARY_EVENT_WAR_ENDED, 1, "military.war_ended", "战争结果"},
     {MILITARY_EVENT_BATTLE_RESOLVED, 1, "military.battle_resolved", "战斗结算"},
     {MILITARY_EVENT_CELL_CONTROL_CHANGED, 1, "military.cell_control_changed", "领土控制权变化"},
@@ -120,46 +119,8 @@ void RuntimeNarrative::fact_notices(const NarrativeDay &input,
         _last_notification_fact = row.event_id;
         if (!concerns_player(input, row)) continue;
         if (row.type == 18 && row.payload_i0 != 0) continue; // Escalations have their own choices.
-        if (row.type == MILITARY_EVENT_WAR_DECLARED && row.payload_i1 == input.country.slot) {
-            const bool pause_war = (_pause_mask & (1u << 1)) != 0 || (_pause_mask & (1u << (8 + 1))) != 0;
-            const auto sampled = input.sample(row.cell_idx, false);
-            if (!pause_war) {
-                _notices.push_back({"military.war_declared.player_defender", "对玩家宣战",
-                    sampled.settlement, row.cell_idx, 1});
-                continue;
-            }
-            const String name = String::utf8(sampled.settlement.c_str());
-            const String headline = String::utf8("对玩家宣战");
-            Dictionary option;
-            option["text"] = String::utf8("知晓");
-            option["eligible"] = true;
-            Array options;
-            options.push_back(option);
-            const int64_t offer_id = (int64_t{1} << 51) | ++_notification_sequence;
-            Dictionary meta;
-            meta["kind"] = "war_declared";
-            meta["war_id"] = static_cast<int64_t>(row.payload_i2);
-            meta["attacker_slot"] = static_cast<int64_t>(row.payload_i0);
-            meta["defender_slot"] = static_cast<int64_t>(row.payload_i1);
-            Dictionary offer;
-            offer["offer_id"] = offer_id;
-            offer["offer_generation"] = offer_id;
-            offer["event_id"] = "military.war_declared.player_defender";
-            offer["status"] = "OPEN";
-            offer["cell_idx"] = row.cell_idx;
-            offer["settlement_name"] = name;
-            offer["day"] = input.day;
-            offer["date_text"] = date_text(input.day);
-            offer["title"] = headline;
-            offer["body_text"] = name.is_empty() ? headline : name + String::utf8(" · ") + headline;
-            offer["bypass_pacing"] = true;
-            offer["event_category"] = 1;
-            offer["event_notification"] = true;
-            offer["notice_only"] = true;
-            offer["war_declaration_offer"] = true;
-            offer["meta"] = meta;
-            offer["options"] = options;
-            _queue.push_back(offer);
+        if (row.type == MILITARY_EVENT_WAR_DECLARED) {
+            war_notice(input, row);
             continue;
         }
         for (const auto &rule : NOTICES) {

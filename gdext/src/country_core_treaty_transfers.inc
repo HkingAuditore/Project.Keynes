@@ -15,7 +15,10 @@
         if (command.opcode == 23) {
             int64_t &from = state.country_cash[static_cast<size_t>(slot)];
             int64_t &to = state.country_cash[static_cast<size_t>(receiver)];
-            const int64_t moved = std::min(command.value, std::max<int64_t>(0, from));
+            // domain 1: the whole sum or nothing (gifts and paid treaties). A
+            // short purse is a zero transfer, never a failed day.
+            const int64_t moved = command.domain == 1 && from < command.value ? 0
+                : std::min(command.value, std::max<int64_t>(0, from));
             if (moved > std::numeric_limits<int64_t>::max() - to) {
                 error = "country_treasury_overflow";
                 return false;

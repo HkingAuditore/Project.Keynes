@@ -173,6 +173,10 @@ const COMMAND_DIPLOMACY_ALLIANCE := &"diplomacy.alliance"
 const COMMAND_DIPLOMACY_EMBARGO := &"diplomacy.embargo"
 const COMMAND_DIPLOMACY_TARIFF_DEFAULT := &"diplomacy.tariff_default"
 const COMMAND_DIPLOMACY_TARIFF_GOOD := &"diplomacy.tariff_good"
+const COMMAND_DIPLOMACY_TRADE_STANCE := &"diplomacy.set_trade_stance"
+const COMMAND_DIPLOMACY_GIFT := &"diplomacy.send_gift"
+const COMMAND_DIPLOMACY_DEAL := &"diplomacy.propose_deal"
+const DIPLOMACY_STANCES := ["favour", "normal", "restrict", "embargo"]
 
 const EraAdvancementServiceScript = preload("res://scripts/era/era_advancement_service.gd")
 
@@ -596,12 +600,23 @@ static func _validate_command_args(
 			if not args.get("terms", null) is Array:
 				return _result(false, "invalid_args", "和议条款格式无效。")
 		COMMAND_MILITARY_PEACE_RESPOND:
-			if int(args.get("war_id", 0)) <= 0 or not args.has("accept"):
-				return _result(false, "invalid_args", "和议答复缺少战争标识或结果。")
+			if int(args.get("proposal", 0)) <= 0 or not args.has("accept"):
+				return _result(false, "invalid_args", "和议答复缺少对方的提议或结果。")
 		COMMAND_DIPLOMACY_OPEN_BORDERS, COMMAND_DIPLOMACY_NON_AGGRESSION, COMMAND_DIPLOMACY_ALLIANCE, COMMAND_DIPLOMACY_EMBARGO:
 			var dip_target = args.get("target", 0)
 			if not dip_target is int or dip_target == 0:
 				return _result(false, "invalid_args", "缺少目标国家。")
+		COMMAND_DIPLOMACY_TRADE_STANCE, COMMAND_DIPLOMACY_GIFT, COMMAND_DIPLOMACY_DEAL:
+			var target = args.get("target", 0)
+			if not target is int or target == 0:
+				return _result(false, "invalid_args", "缺少目标国家。")
+			if id == COMMAND_DIPLOMACY_TRADE_STANCE and not DIPLOMACY_STANCES.has(args.get("stance", "")):
+				return _result(false, "invalid_args", "未知的贸易政策。")
+			if id == COMMAND_DIPLOMACY_GIFT and not args.get("tier", -1) in [0, 1, 2]:
+				return _result(false, "invalid_args", "未知的礼单。")
+			if id == COMMAND_DIPLOMACY_DEAL and (not args.get("treaty", 0) in [1, 2, 3] \
+					or not args.get("amount", 0) is int or args.get("amount", 0) <= 0):
+				return _result(false, "invalid_args", "附款条约的内容不完整。")
 		COMMAND_DIPLOMACY_TARIFF_DEFAULT:
 			var td_target = args.get("target", 0)
 			var mult_bp = args.get("mult_bp", 10000)

@@ -1,58 +1,8 @@
-    auto arrival_for = [&](const TradeCandidate &candidate) {
-        const int32_t source_country = candidate.source_country >= 0
-            ? candidate.source_country : candidate.country;
-        const int32_t destination_country = candidate.destination_country >= 0
-            ? candidate.destination_country : candidate.country;
-        int64_t speed_factor = Q16_ONE;
-        if (source_country >= 0 && destination_country >= 0 &&
-            source_country < static_cast<int32_t>(
-                _epoch_country_trade_speed_factor_q16.size()) &&
-            destination_country < static_cast<int32_t>(
-                _epoch_country_trade_speed_factor_q16.size())) {
-            speed_factor = (static_cast<int64_t>(
-                _epoch_country_trade_speed_factor_q16[source_country]) +
-                _epoch_country_trade_speed_factor_q16[destination_country]) / 2;
-        }
-        // A4: the per-good speed factor multiplies the two-end country average,
-        // so a card that names one good changes only that good's transit time.
-        // The array defaults to Q16_ONE, which keeps the previous behaviour
-        // bit-for-bit when no per-good modifier is active.
-        const int32_t candidate_good = candidate.good;
-        if (candidate_good >= 0 && source_country >= 0 && destination_country >= 0) {
-            const size_t good_count = _good_ids.size();
-            const size_t source_good_index =
-                static_cast<size_t>(source_country) * good_count +
-                static_cast<size_t>(candidate_good);
-            const size_t destination_good_index =
-                static_cast<size_t>(destination_country) * good_count +
-                static_cast<size_t>(candidate_good);
-            if (good_count > 0 &&
-                static_cast<size_t>(candidate_good) < good_count &&
-                source_good_index <
-                    _epoch_country_good_trade_speed_factor_q16.size() &&
-                destination_good_index <
-                    _epoch_country_good_trade_speed_factor_q16.size()) {
-                const int64_t good_speed_factor = (static_cast<int64_t>(
-                    _epoch_country_good_trade_speed_factor_q16[source_good_index]) +
-                    _epoch_country_good_trade_speed_factor_q16[destination_good_index]) / 2;
-                if (good_speed_factor != Q16_ONE) {
-                    speed_factor = mul_div_sat(speed_factor, good_speed_factor,
-                        Q16_ONE, _saturation_count);
-                }
-            }
-        }
-        const int64_t scaled_speed = saturating_mul(
-            static_cast<int64_t>(_trade_speed_cost_per_day.get()),
-            static_cast<int64_t>(trade_cost_scale()), _saturation_count);
-        const int64_t effective_speed = std::max<int64_t>(
-            1, mul_div_sat(scaled_speed, speed_factor,
-                           Q16_ONE, _saturation_count));
-        const int64_t raw_days = std::max<int64_t>(1,
-            (candidate.route_cost + effective_speed - 1) / effective_speed);
-        // Transport is a daily authority transaction. Local markets consume
-        // the delivered stock on their next rolling settlement, but cargo must
-        // not wait for or align to that five-day cadence.
-        return _sample_day + raw_days;
+    // Same-day instant settlement: distance and route speed now govern physical
+    // transit loss (`delivered_quantity = floor(quantity * eta_q16 / Q16)`),
+    // not multi-day travel delay.
+    auto arrival_for = [&](const TradeCandidate &) -> int64_t {
+        return _sample_day;
     };
     std::stable_sort(accepted.begin(), accepted.end(), [&](const TradeCandidate &a,
                                                            const TradeCandidate &b) {
@@ -100,7 +50,11 @@
             cash = saturating_add(cash, line_cash, _saturation_count);
             capacity = saturating_add(capacity, candidate.capacity_work, _saturation_count);
             trade_orders_store().line_goods.push_back(candidate.good);
-            trade_orders_store().line_quantities.push_back(candidate.quantity);
+            const int64_t delivered_qty = candidate.delivered_quantity > 0
+                ? candidate.delivered_quantity
+                : trade_delivered_quantity(candidate.quantity,
+                                           candidate.delivery_efficiency_q16);
+            trade_orders_store().line_quantities.push_back(delivered_qty);
             trade_orders_store().line_unit_prices.push_back(candidate.source_price);
             trade_orders_store().line_destination_prices.push_back(
                 candidate.destination_price);

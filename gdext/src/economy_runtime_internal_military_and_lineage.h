@@ -77,6 +77,10 @@
     int64_t family_population(uint64_t family_handle) const;
     int64_t family_cash_claim(uint64_t family_handle) const;
     int64_t family_owned_buildings(uint64_t family_handle) const;
+    bool is_wildcard_culture_group(int32_t culture_group) const;
+    int32_t resolve_family_culture_group(int32_t ethnicity,
+                                         uint64_t seed_hash) const;
+    bool is_historical_figure(int32_t surname_id, int32_t given_name_id) const;
     bool compile_person_catalog(const godot::Dictionary &catalog,
                                 std::string &error);
     bool run_person_commit_slice(int64_t &work_done, std::string &error);

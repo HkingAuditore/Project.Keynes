@@ -73,6 +73,16 @@ static func _on_overview_cell_activated(owner: TechnologyWorkspace, domain_id: S
 
 
 
+static func _definition_matches_content(definition: Dictionary, normalized: String) -> bool:
+	for raw in definition.get("content_effects", []):
+		if raw is Dictionary:
+			var cname := String((raw as Dictionary).get("display_name", "")).to_lower()
+			if not cname.is_empty() and cname.contains(normalized):
+				return true
+	var summary := String(definition.get("effect_summary", "")).to_lower()
+	return not summary.is_empty() and summary.contains(normalized)
+
+
 static func _on_search_submitted(owner: TechnologyWorkspace, query: String) -> void:
 	var normalized := query.strip_edges().to_lower()
 	if normalized.is_empty():
@@ -80,23 +90,36 @@ static func _on_search_submitted(owner: TechnologyWorkspace, query: String) -> v
 	var states := owner._presentation_states(owner._research.get(
 		"technology_states", PackedInt32Array()))
 	var best := -1
+	var content_best := -1
+	var hidden_match_name := ""
 	for index in range(owner._definitions.size()):
-		if index >= states.size() or not TechnologyTreeView.presents_state(states[index]):
-			continue
 		if owner._is_retired(index):
 			continue
-		var name := String((owner._definitions[index] as Dictionary).get("display_name", ""))
+		var definition: Dictionary = owner._definitions[index]
+		var name := String(definition.get("display_name", ""))
+		var visible := index < states.size() and TechnologyTreeView.presents_state(states[index])
+		if not visible:
+			if hidden_match_name.is_empty() and (name.to_lower().contains(normalized)
+					or _definition_matches_content(definition, normalized)):
+				hidden_match_name = name
+			continue
 		if name.to_lower() == normalized:
 			best = index
 			break
 		if best < 0 and name.to_lower().contains(normalized):
 			best = index
-	if best >= 0:
-		owner._focus_technology(best)
-		owner._search.text = String((owner._definitions[best] as Dictionary).get("display_name", ""))
+		if content_best < 0 and _definition_matches_content(definition, normalized):
+			content_best = index
+	var target := best if best >= 0 else content_best
+	if target >= 0:
+		owner._focus_technology(target)
+		owner._search.text = String((owner._definitions[target] as Dictionary).get("display_name", ""))
 	else:
 		owner._search.text = ""
-		owner._search.placeholder_text = "未找到可见科技"
+		if not hidden_match_name.is_empty():
+			owner._search.placeholder_text = "对应科技「%s」尚未揭示" % hidden_match_name
+		else:
+			owner._search.placeholder_text = "未找到可见科技"
 
 
 

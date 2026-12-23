@@ -110,6 +110,17 @@ func set_badge(section_id: String, tone: String) -> void:
 			badge.color = UITokens.ERA_BADGE_GOLD
 
 
+## 等候处理的件数写在图标名旁，不只靠颜色提示。
+func set_count(section_id: String, count: int) -> void:
+	var button := _buttons.get(section_id) as Button
+	if button == null:
+		return
+	for definition in SECTIONS:
+		if String(definition.id) == section_id:
+			(button.get_node("Column/Caption") as Label).text = String(definition.label) if count <= 0 \
+				else "%s %d" % [definition.label, count]
+
+
 func _sync_button_visual(section_id: String, hovered: bool) -> void:
 	var button := _buttons.get(section_id) as Button
 	if button == null or button.disabled:

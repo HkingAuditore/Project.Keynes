@@ -112,6 +112,7 @@ public:
     uint64_t _military_pod_request = 1;
 
     void record_idle_tax(int64_t day);
+    void refresh_publication(MilitaryCore &view) const;
     void sync_unlock_view();
     bool should_run(int64_t day) const;
     bool submit(MilitaryCommand command, std::string &error);
@@ -128,7 +129,8 @@ public:
 private:
     void queue_player_construction(MilitaryCommandBatch::Row &row);
 public:
-    bool submit_independence(uint64_t old_owner, uint64_t new_owner, int32_t cell, int64_t day);
+    bool submit_diplomacy_reply(uint64_t player, const struct NarrativeDiplomacyReply &reply, int64_t day);
+    bool submit_independence(uint64_t old_owner, uint64_t new_owner, int32_t cell, int64_t day, uint64_t player);
     godot::Dictionary run_day(int64_t day);
     std::vector<uint8_t> encode() const;
     std::vector<uint8_t> encode_checkpoint() const;

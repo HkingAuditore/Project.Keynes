@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
+
 ## Coordinates economy chapters and their budget controls.
 
 
@@ -131,6 +133,14 @@ static func sync_district_scope_bar(owner: EconomyWorkspace) -> void:
 			and owner._player_controller.has_method("get_country_districts_snapshot"):
 		dist_snap = owner._player_controller.get_country_districts_snapshot()
 	var districts: Array = dist_snap.get("districts", []) if bool(dist_snap.get("ok", false)) else []
+	var settlement_names: Dictionary = {}
+	var handle := int(dist_snap.get("country_handle", owner._model.get("country_handle", 0)))
+	var eco = owner._model.get("economy_facade", null)
+	if eco == null and owner._player_controller != null and "_economy_facade" in owner._player_controller:
+		eco = owner._player_controller.get("_economy_facade")
+	if eco != null and handle > 0:
+		settlement_names = DistrictNaming.collect_settlement_names(eco, handle)
+	var name_map := DistrictNaming.resolve_country_map(districts, settlement_names)
 	var option := owner._state.tax_scope_option
 	var selected_did := owner._state.selected_district_id
 	var found_selected := selected_did == 0
@@ -144,9 +154,7 @@ static func sync_district_scope_bar(owner: EconomyWorkspace) -> void:
 		if did <= 0:
 			continue
 		var is_cap := bool(d.get("is_capital", false))
-		var nm := String(d.get("name_override", d.get("name", ""))).strip_edges()
-		if nm.is_empty():
-			nm = "首都行政区" if is_cap else "行政区 #%d" % did
+		var nm := String(name_map.get(did, DistrictNaming.resolve_name(is_cap)))
 		var has_custom := bool(d.get("has_custom_tax", false))
 		var count := int(d.get("cell_count", 0))
 		var tp: Dictionary = d.get("tax_policy", {})
@@ -191,10 +199,10 @@ static func sync_district_scope_bar(owner: EconomyWorkspace) -> void:
 			var ov_count := int(active_entry.get("ov_count", 0))
 			owner._state.tax_scope_badge.text = (
 				"正在特化「%s」（含 %d 项细目覆写 · 未特化项继承全国默认）" % [
-					String(active_entry.get("name", "行政区 #%d" % selected_did)), ov_count]
+					String(active_entry.get("name", "地方辖区")), ov_count]
 				if has_custom else
 				"正在编辑「%s」· 当前全部沿用全国默认，修改任意税率即启用本区特化" % String(
-					active_entry.get("name", "行政区 #%d" % selected_did)))
+					active_entry.get("name", "地方辖区")))
 	if owner._state.tax_scope_reset != null:
 		owner._state.tax_scope_reset.visible = selected_did > 0
 		owner._state.tax_scope_reset.disabled = not bool(active_entry.get("has_custom", false))

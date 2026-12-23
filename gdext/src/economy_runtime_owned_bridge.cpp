@@ -181,6 +181,7 @@ bool NativeEconomyRuntime::bind_formula_owned_state(
     owned.live_trade_orders = std::move(_trade_orders_local);
     owned.live_families = std::move(_families_local);
     _trade_orders_local.clear();
+    _recent_trade_visual_routes.clear();
     _families_local.clear();
     // A+Y N5: the family side tables follow live_families in the same bind, so
     // the sync helpers below and every later stage read the OwnedState home

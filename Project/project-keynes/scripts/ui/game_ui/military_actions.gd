@@ -160,6 +160,8 @@ static func apply_military_command_settled(host, id: StringName, result: Diction
 		elif not ok and (String(id).begins_with("military.corps.") or id in [&"military.army.stop", &"military.army.station",
 				&"military.army.explore"]):
 			panel.set_military_dossier_feedback(message, false)
+	if id == &"military.war.declare" and not bool(result.get("ok", false)) and host._country_panel != null:
+		host._country_panel._diplomacy_workspace.apply_command_settled(id, result)
 	host._mark_country_panel_dirty(host.COUNTRY_DIRTY_MILITARY, "military_commit")
 	# 宣战/议和在军事运行时里落地，外交页的战事与关系必须在同一天跟上。
 	host._mark_country_panel_dirty(host.COUNTRY_DIRTY_DIPLOMACY, "military_commit")

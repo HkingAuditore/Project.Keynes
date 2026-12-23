@@ -242,7 +242,7 @@ func _run() -> void:
 				var colony_view := await _published_soak_read(economy.market_cell_snapshot.bind(colony), day)
 				var home_branch := await _published_soak_read(economy.family_cell_snapshot.bind(start_cell, 0, 64), day)
 				var in_capital_district: bool = colony_view.district_id > 0 and colony_view.district_id == capital_view.district_id
-				var common: bool = config.base.difficulty != WorldDifficulty.EXTREME or in_capital_district
+				var common: bool = config.base.difficulty < WorldDifficulty.HARD or in_capital_district
 				_expect("arrival preserves the family and applies the difficulty market",
 					branch.total == 1 and home_branch.family_handles.has(branch.family_handles[0])
 					and (capital_view.market_id == colony_view.market_id) == common)

@@ -164,7 +164,7 @@ bool country_core_apply_command(
                 catalog.political_regime_capability_bits.size()
                 ? catalog.political_regime_capability_bits[
                     static_cast<size_t>(default_regime)] : 0u);
-        state.country_cash.push_back(0);
+        state.country_cash.push_back(std::max<int64_t>(0, command.value));
         state.country_technologies.insert(state.country_technologies.end(), state.technology_words, 0);
         state.country_discovered.insert(state.country_discovered.end(), state.technology_words, 0);
         state.country_pending_technologies.insert(state.country_pending_technologies.end(), state.technology_words, 0);

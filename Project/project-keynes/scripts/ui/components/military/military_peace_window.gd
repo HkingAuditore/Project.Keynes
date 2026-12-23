@@ -480,6 +480,8 @@ func _fill_war(data: Dictionary) -> void:
 	var front_count := int(situation.get("front_count", 0))
 	var tail := "全境沦陷" if bool(situation.get("fully_occupied", false)) \
 		else "%d 处战线" % front_count
+	if not String(war.get("separate_note", "")).is_empty():
+		tail += "\n" + String(war.separate_note)
 	_losses.text = "敌土 %d 格 · %s" % [enemy_owned, tail] if enemy_owned >= 0 else tail
 	var parts: Array = situation.get("parts", [])
 	_parts.visible = not parts.is_empty()

@@ -227,6 +227,22 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
     // Step 1 & 2 combined: for every old market, split its goods across its
     // member cells with exact prefix-difference conservation (zero rounding loss),
     // and accumulate directly into each cell's destination new market.
+    //
+    // Scientific per-(market, good) allocation:
+    // - Uses the cell's actual old market membership (works identically for
+    //   both NATIONAL and ADMIN_DISTRICT markets; single-cell markets keep 100%).
+    // - Stock weight: when the old market has published local flow
+    //   (produced + consumed) for good g, blend 75% local throughput share +
+    //   25% living-population share (100% flow if market has no living pop).
+    //   Otherwise fall back to living population, then uniform cell count.
+    // - Demand EMA weight: when the old market has published local consumption
+    //   for good g, blend 75% local consumption share + 25% living-population
+    //   share; otherwise fall back to living population, then uniform.
+    constexpr int64_t kSplitShareScale = 1000000LL;
+    std::vector<int64_t> member_flow;
+    std::vector<int64_t> member_consumed;
+    std::vector<int64_t> stock_weights;
+    std::vector<int64_t> demand_weights;
     for (int32_t old_m = 0; old_m < old_market_count; ++old_m) {
         const int32_t c_begin = _market_cell_offsets[static_cast<size_t>(old_m)];
         const int32_t c_end = _market_cell_offsets[static_cast<size_t>(old_m) + 1U];
@@ -240,7 +256,12 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
                 _saturation_count);
         }
         const bool use_pop = total_pop > 0;
-        const int64_t total_weight = use_pop ? total_pop : static_cast<int64_t>(member_count);
+        const int64_t pop_total_weight = use_pop ? total_pop : static_cast<int64_t>(member_count);
+
+        member_flow.resize(static_cast<size_t>(member_count));
+        member_consumed.resize(static_cast<size_t>(member_count));
+        stock_weights.resize(static_cast<size_t>(member_count));
+        demand_weights.resize(static_cast<size_t>(member_count));
 
         for (int32_t g = 0; g < goods; ++g) {
             const int64_t old_idx = market_store().index(old_m, g);
@@ -249,25 +270,103 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
             const int32_t old_prc = market_store().price[old_idx];
             const uint16_t old_sh = market_store().last_shortage_q16[old_idx];
 
-            int64_t prefix_w = 0;
+            int64_t total_flow = 0;
+            int64_t total_consumed = 0;
+            if (member_count > 1 && !_published_goods_flow.empty()) {
+                for (int32_t i = 0; i < member_count; ++i) {
+                    const int32_t cell = _market_cells[static_cast<size_t>(c_begin + i)];
+                    int64_t produced = 0;
+                    int64_t consumed = 0;
+                    if (static_cast<size_t>(cell) < _published_goods_flow.size()) {
+                        const auto &rows = _published_goods_flow[static_cast<size_t>(cell)];
+                        const auto it = rows.find(g);
+                        if (it != rows.end()) {
+                            produced = std::max<int64_t>(0, it->second.produced);
+                            consumed = std::max<int64_t>(0, it->second.consumed);
+                        }
+                    }
+                    const int64_t flow = saturating_add(produced, consumed, _saturation_count);
+                    member_flow[static_cast<size_t>(i)] = flow;
+                    member_consumed[static_cast<size_t>(i)] = consumed;
+                    total_flow = saturating_add(total_flow, flow, _saturation_count);
+                    total_consumed = saturating_add(total_consumed, consumed, _saturation_count);
+                }
+            }
+
+            int64_t stock_weight_total = 0;
+            int64_t demand_weight_total = 0;
+            if (member_count == 1) {
+                stock_weights[0] = 1;
+                demand_weights[0] = 1;
+                stock_weight_total = 1;
+                demand_weight_total = 1;
+            } else {
+                for (int32_t i = 0; i < member_count; ++i) {
+                    const int32_t cell = _market_cells[static_cast<size_t>(c_begin + i)];
+                    const int64_t pop_w = use_pop ? cell_pop[static_cast<size_t>(cell)] : 1;
+                    const int64_t pop_share = use_pop
+                        ? mul_div_sat(pop_w, kSplitShareScale, total_pop, _saturation_count)
+                        : 0;
+
+                    int64_t sw = pop_w;
+                    if (total_flow > 0) {
+                        const int64_t flow_share = mul_div_sat(
+                            member_flow[static_cast<size_t>(i)], kSplitShareScale,
+                            total_flow, _saturation_count);
+                        sw = use_pop
+                            ? saturating_add(
+                                  saturating_mul(flow_share, 3, _saturation_count),
+                                  pop_share, _saturation_count)
+                            : flow_share;
+                    }
+                    stock_weights[static_cast<size_t>(i)] = sw;
+                    stock_weight_total = saturating_add(stock_weight_total, sw, _saturation_count);
+
+                    int64_t dw = pop_w;
+                    if (total_consumed > 0) {
+                        const int64_t cons_share = mul_div_sat(
+                            member_consumed[static_cast<size_t>(i)], kSplitShareScale,
+                            total_consumed, _saturation_count);
+                        dw = use_pop
+                            ? saturating_add(
+                                  saturating_mul(cons_share, 3, _saturation_count),
+                                  pop_share, _saturation_count)
+                            : cons_share;
+                    }
+                    demand_weights[static_cast<size_t>(i)] = dw;
+                    demand_weight_total = saturating_add(demand_weight_total, dw, _saturation_count);
+                }
+            }
+
+            const bool use_stock_weights = stock_weight_total > 0;
+            const bool use_demand_weights = demand_weight_total > 0;
+            const int64_t eff_stock_total = use_stock_weights ? stock_weight_total : pop_total_weight;
+            const int64_t eff_demand_total = use_demand_weights ? demand_weight_total : pop_total_weight;
+
+            int64_t prefix_stk_w = 0;
+            int64_t prefix_dem_w = 0;
             int64_t dist_stk = 0;
             int64_t dist_dem = 0;
             for (int32_t k = c_begin; k < c_end; ++k) {
+                const int32_t i = k - c_begin;
                 const int32_t cell = _market_cells[static_cast<size_t>(k)];
-                const int64_t w = use_pop ? cell_pop[static_cast<size_t>(cell)] : 1;
-                prefix_w += w;
+                const int64_t pop_w = use_pop ? cell_pop[static_cast<size_t>(cell)] : 1;
+                const int64_t sw = use_stock_weights ? stock_weights[static_cast<size_t>(i)] : pop_w;
+                const int64_t dw = use_demand_weights ? demand_weights[static_cast<size_t>(i)] : pop_w;
+                prefix_stk_w = saturating_add(prefix_stk_w, sw, _saturation_count);
+                prefix_dem_w = saturating_add(prefix_dem_w, dw, _saturation_count);
 
                 const int64_t next_stk =
                     (k + 1 == c_end)
                         ? old_stk
-                        : mul_div_sat(old_stk, prefix_w, total_weight, _saturation_count);
+                        : mul_div_sat(old_stk, prefix_stk_w, eff_stock_total, _saturation_count);
                 const int64_t share_stk = std::max<int64_t>(0, next_stk - dist_stk);
                 dist_stk = next_stk;
 
                 const int64_t next_dem =
                     (k + 1 == c_end)
                         ? old_dem
-                        : mul_div_sat(old_dem, prefix_w, total_weight, _saturation_count);
+                        : mul_div_sat(old_dem, prefix_dem_w, eff_demand_total, _saturation_count);
                 const int64_t share_dem = std::max<int64_t>(0, next_dem - dist_dem);
                 dist_dem = next_dem;
 
@@ -294,13 +393,13 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
                     _saturation_count);
                 fallback_price_count[new_idx] += 1;
 
-                const int64_t sw = std::max<int64_t>(1, w);
+                const int64_t sh_w = std::max<int64_t>(1, pop_w);
                 shortage_weighted_sum[new_idx] = saturating_add(
                     shortage_weighted_sum[new_idx],
-                    saturating_mul(static_cast<int64_t>(old_sh), sw, _saturation_count),
+                    saturating_mul(static_cast<int64_t>(old_sh), sh_w, _saturation_count),
                     _saturation_count);
                 shortage_weight_total[new_idx] = saturating_add(
-                    shortage_weight_total[new_idx], sw, _saturation_count);
+                    shortage_weight_total[new_idx], sh_w, _saturation_count);
             }
         }
     }

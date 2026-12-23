@@ -286,14 +286,79 @@ int64_t NativeEconomyRuntime::trade_export_floor(
     return std::clamp<int64_t>(floor, 0, std::max<int64_t>(0, stock));
 }
 
+int32_t NativeEconomyRuntime::trade_delivery_efficiency_q16(
+        int32_t source_country, int32_t destination_country,
+        int32_t good, int32_t route_cost) const {
+    if (route_cost <= 0) return Q16_ONE;
+    int64_t sat = 0;
+    int64_t speed_factor = Q16_ONE;
+    if (source_country >= 0 && destination_country >= 0 &&
+        source_country < static_cast<int32_t>(
+            _epoch_country_trade_speed_factor_q16.size()) &&
+        destination_country < static_cast<int32_t>(
+            _epoch_country_trade_speed_factor_q16.size())) {
+        speed_factor = (static_cast<int64_t>(
+            _epoch_country_trade_speed_factor_q16[source_country]) +
+            _epoch_country_trade_speed_factor_q16[destination_country]) / 2;
+    }
+    if (good >= 0 && source_country >= 0 && destination_country >= 0) {
+        const size_t good_count = _good_ids.size();
+        const size_t source_good_index =
+            static_cast<size_t>(source_country) * good_count +
+            static_cast<size_t>(good);
+        const size_t destination_good_index =
+            static_cast<size_t>(destination_country) * good_count +
+            static_cast<size_t>(good);
+        if (good_count > 0 &&
+            static_cast<size_t>(good) < good_count &&
+            source_good_index <
+                _epoch_country_good_trade_speed_factor_q16.size() &&
+            destination_good_index <
+                _epoch_country_good_trade_speed_factor_q16.size()) {
+            const int64_t good_speed_factor = (static_cast<int64_t>(
+                _epoch_country_good_trade_speed_factor_q16[source_good_index]) +
+                _epoch_country_good_trade_speed_factor_q16[destination_good_index]) / 2;
+            if (good_speed_factor != Q16_ONE) {
+                speed_factor = mul_div_sat(speed_factor, good_speed_factor,
+                    Q16_ONE, sat);
+            }
+        }
+    }
+    const int64_t scaled_speed = saturating_mul(
+        static_cast<int64_t>(_trade_speed_cost_per_day.get()),
+        static_cast<int64_t>(trade_cost_scale()), sat);
+    const int64_t effective_speed = std::max<int64_t>(
+        1, mul_div_sat(scaled_speed, speed_factor, Q16_ONE, sat));
+    // Half-life equals 25 days of baseline route cost (~3.8% loss at 1 day,
+    // ~28.6% at 10 days, 50% at 25 days). Higher trade speed raises half-life
+    // and directly reduces transit loss on longer corridors.
+    constexpr int64_t kTradeLossHalfLifeDays = 25;
+    const int64_t half_life = std::max<int64_t>(
+        1, saturating_mul(effective_speed, kTradeLossHalfLifeDays, sat));
+    const int64_t denom = saturating_add(
+        half_life, static_cast<int64_t>(route_cost), sat);
+    const int64_t eta = mul_div_sat(half_life, Q16_ONE, std::max<int64_t>(1, denom), sat);
+    return static_cast<int32_t>(std::clamp<int64_t>(eta, 1, Q16_ONE));
+}
+
+int64_t NativeEconomyRuntime::trade_delivered_quantity(
+        int64_t quantity, int32_t efficiency_q16) {
+    if (quantity <= 0 || efficiency_q16 <= 0) return 0;
+    if (efficiency_q16 >= Q16_ONE) return quantity;
+    int64_t sat = 0;
+    return std::clamp<int64_t>(
+        mul_div_sat(quantity, static_cast<int64_t>(efficiency_q16), Q16_ONE, sat),
+        0, quantity);
+}
+
 int64_t NativeEconomyRuntime::profitable_trade_quantity(
         int32_t source, int32_t destination, int32_t good,
         int64_t max_quantity, bool relief_route, int32_t &source_price,
         int32_t &destination_price, int64_t &profit, int64_t &margin_q16,
-        int64_t &sat) const {
+        int64_t &sat, int32_t delivery_efficiency_q16) const {
     source_price = destination_price = 0;
     profit = margin_q16 = 0;
-    if (max_quantity <= 0) return 0;
+    if (max_quantity <= 0 || delivery_efficiency_q16 <= 0) return 0;
     const auto to_mkt = [&](int32_t c) { return c >= 0 && static_cast<size_t>(c) < market_store().cell_to_market.size() ? market_store().cell_to_market[static_cast<size_t>(c)] : c; };
     const int32_t source_market = to_mkt(source), destination_market = to_mkt(destination);
     if (source_market < 0 || source_market >= market_store().market_count.get() || destination_market < 0 || destination_market >= market_store().market_count.get()) return 0;
@@ -302,16 +367,28 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
     auto quote = [&](int64_t quantity, int32_t &quoted_source,
                      int32_t &quoted_destination, int64_t &quoted_profit,
                      int64_t &quoted_margin) {
+        const int64_t delivered = trade_delivered_quantity(
+            quantity, delivery_efficiency_q16);
+        if (delivered <= 0) {
+            quoted_source = estimate_trade_price(
+                source_market, good, source_stock - quantity, sat);
+            quoted_destination = estimate_trade_price(
+                destination_market, good, destination_stock, sat);
+            quoted_profit = -1;
+            quoted_margin = -Q16_ONE;
+            return false;
+        }
         quoted_source = estimate_trade_price(
             source_market, good, source_stock - quantity, sat);
         quoted_destination = estimate_trade_price(
-            destination_market, good, destination_stock + quantity, sat);
+            destination_market, good, destination_stock + delivered, sat);
         const TradeQuote trade_quote = make_trade_quote(
             source, destination, good, quantity, quoted_source,
-            quoted_destination, relief_route, sat);
+            quoted_destination, relief_route, sat, delivery_efficiency_q16);
         quoted_margin = trade_quote.margin_q16;
         quoted_profit = trade_quote.combined_profit;
-        const bool cash_safe = trade_quote.importer_outlay >= 0 &&
+        const bool cash_safe = trade_quote.delivered_quantity > 0 &&
+            trade_quote.importer_outlay >= 0 &&
             trade_quote.importer_profit >= 0 &&
             trade_quote.exporter_receipt > 0;
         return cash_safe && (relief_route
@@ -319,7 +396,11 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
             : (trade_quote.combined_profit > 0 &&
                trade_quote.margin_q16 >= _trade_min_margin_q16.get()));
     };
-    int64_t low = 1;
+    const int64_t min_viable = delivery_efficiency_q16 >= Q16_ONE
+        ? 1
+        : std::max<int64_t>(1, (Q16_ONE + delivery_efficiency_q16 - 1) /
+                                   delivery_efficiency_q16);
+    int64_t low = min_viable;
     int64_t high = max_quantity;
     int64_t best = 0;
     while (low <= high) {
@@ -349,12 +430,19 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
 NativeEconomyRuntime::TradeQuote NativeEconomyRuntime::make_trade_quote(
         int32_t source, int32_t destination, int32_t good, int64_t quantity,
         int32_t source_price, int32_t destination_price,
-        bool relief_route, int64_t &saturation_count) const {
+        bool relief_route, int64_t &saturation_count,
+        int32_t delivery_efficiency_q16) const {
     TradeQuote quote;
     quote.source_price = std::max(0, source_price);
     quote.destination_price = std::max(0, destination_price);
-    quote.base = goods_cost(std::max<int64_t>(0, quantity), quote.source_price, saturation_count);
-    quote.retail = goods_cost(std::max<int64_t>(0, quantity), quote.destination_price, saturation_count);
+    const int64_t qty = std::max<int64_t>(0, quantity);
+    const int32_t eta_q16 = std::clamp<int32_t>(delivery_efficiency_q16, 0, Q16_ONE);
+    const int64_t delivered = trade_delivered_quantity(qty, eta_q16);
+    quote.delivery_efficiency_q16 = eta_q16;
+    quote.delivered_quantity = delivered;
+    quote.transit_loss = std::max<int64_t>(0, qty - delivered);
+    quote.base = goods_cost(qty, quote.source_price, saturation_count);
+    quote.retail = goods_cost(delivered, quote.destination_price, saturation_count);
     const int32_t source_country = source >= 0 &&
             source < static_cast<int32_t>(_epoch_cell_country.size())
         ? _epoch_cell_country[static_cast<size_t>(source)] : -1;

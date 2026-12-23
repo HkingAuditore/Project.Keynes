@@ -19,6 +19,7 @@ const RESOURCE_EPSILON := 0.000001
 const EMPTY_SETTLED_TIER := "无人区"
 const OverviewProjection = preload("res://scripts/ui/cell_inspector/cell_overview_projection.gd")
 const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 
 var _map: MapData
 var _generator = null
@@ -516,7 +517,24 @@ func _district_badge_text(idx: int, owned: bool) -> String:
 	var custom := String(info.get("name_override", "")).strip_edges()
 	var is_cap := bool(info.get("is_capital_district", false))
 	var is_ctr := bool(info.get("is_center", false))
-	var base_nm := custom if not custom.is_empty() else ("首都直辖区" if is_cap else ("第 %d 行政区" % did))
+	var center_cell := int(info.get("center_cell", -1))
+	var center_name := ""
+	if custom.is_empty() and center_cell >= 0 and _generator.has_method("get_economy_facade"):
+		var eco_for_name = _generator.get_economy_facade()
+		if eco_for_name != null and eco_for_name.has_method("settlement_name"):
+			var c_snap: Dictionary = eco_for_name.market_cell_snapshot(center_cell) \
+				if eco_for_name.has_method("market_cell_snapshot") else {}
+			if bool(c_snap.get("settlement_name_active", false)):
+				center_name = String(c_snap.get("settlement_name", "")).strip_edges()
+	var base_nm := custom
+	if base_nm.is_empty():
+		var ord_idx := 0
+		if not is_cap and center_name.is_empty() and cf.has_method("world_district_overlay_snapshot"):
+			var w_names := DistrictNaming.resolve_world_map(cf.world_district_overlay_snapshot())
+			if w_names.has(did):
+				base_nm = String(w_names[did])
+		if base_nm.is_empty():
+			base_nm = DistrictNaming.resolve_name(is_cap, custom, center_name, ord_idx)
 	var text := ("%s·治所" % base_nm) if is_ctr else base_nm
 	if _generator.has_method("get_economy_facade"):
 		var economy = _generator.get_economy_facade()

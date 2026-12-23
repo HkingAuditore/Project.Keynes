@@ -309,8 +309,11 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
     out.total_q16 = saturating_add(out.total_q16, mul_div_sat(
         shadow_derived_pressure_q16, _good_excess_demand_weight_q16[good],
         Q16_ONE, sat), sat);
+    const int64_t raw_elast = mul_div_sat(
+        _good_demand_price_elasticity_q16[good],
+        _elasticity_scales_q16[ELASTICITY_GOOD_PRICE], Q16_ONE, sat);
     const int64_t elasticity = std::clamp<int64_t>(
-        _good_demand_price_elasticity_q16[good], Q16_ONE / 4, Q16_ONE * 4);
+        raw_elast, Q16_ONE / 4, Q16_ONE * 4);
     const int64_t adjusted = mul_div_sat(out.total_q16, Q16_ONE, elasticity, sat);
     out.change_q16 = mul_div_sat(adjusted, _good_price_adjust_q16[good], Q16_ONE, sat);
     out.inactive_reversion_alpha_q16 = mul_div_sat(mul_div_sat(

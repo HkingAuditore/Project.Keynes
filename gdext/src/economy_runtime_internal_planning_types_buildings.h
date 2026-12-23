@@ -47,6 +47,7 @@
         int32_t variant_begin = 0;
         int32_t variant_count = 0;
         int64_t base_qty_per_person = 0;
+        int64_t survival_base_qty_per_person = 0;
         int32_t wealth_elasticity_q16 = 0;
         int32_t wealth_min_q16 = 0;
         int32_t wealth_max_q16 = Q16_ONE;

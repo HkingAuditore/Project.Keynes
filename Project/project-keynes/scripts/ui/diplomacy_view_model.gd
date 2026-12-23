@@ -1,16 +1,11 @@
 extends RefCounted
 class_name DiplomacyViewModel
 
-## 外交章的只读视图模型。
+## 外交章的只读视图模型：已发现国家的名录与单国档案。
 ##
-## 三个章节各自回答一个问题：
-##   总览 —— 世界上还有谁、在跟谁打、我还能出多少兵；
-##   国家 —— 已发现国家的名录与单国档案（宣战在这里）；
-##   战事 —— 我方参战的每一场战争，点开看战争分、战线与近日战事（议和在这里）。
-##
-## 它不查新的模拟状态：国家壳、军事快照、领土镜像都是 CountryViewModel 已经装好的
-## 那几份；战争卡、战线、战事记录与割地候选直接复用 `MilitaryViewModel`，命名
-## （国名 / 地名）也走同一处，避免第二个真相。
+## 国家壳、军事快照、领土镜像都是 CountryViewModel 已经装好的那几份；国名、地名和战争
+## 卡走 `MilitaryViewModel`。能否签约、宣战由后台判定，这里只读结论。
+## 各区的排版见 `DiplomacyProjection`，中文对照见 `DiplomacyText`。
 ##
 ## 迷雾规则（与 `VisionSolver.fog_state` 同一条降级规则）：任一格已探索即视为
 ## 「已发现」；`fog_solved == false`（视野未解算 / 测试挂载）时按全通处理。
@@ -19,18 +14,11 @@ class_name DiplomacyViewModel
 const MilitaryViewModelScript = preload("res://scripts/ui/military_view_model.gd")
 const CountryMapQueryScript = preload("res://scripts/ui/country_map_query.gd")
 const WarPresentation = preload("res://scripts/ui/diplomacy_war_presentation.gd")
+const BorderLayer = preload("res://scripts/rendering/country_border_layer.gd")
 
 const MONEY_SCALE := 10000.0
 const ERA_LABELS: Array[String] = ["石器", "农耕", "王国", "帝国", "探索", "启蒙",
 	"蒸汽", "电气", "原子", "信息", "智能"]
-const CHAPTERS: Array[Dictionary] = [
-	{"id": "overview", "label": "总览", "icon": &"summary.overview"},
-	{"id": "countries", "label": "国家", "icon": &"country.world"},
-	{"id": "wars", "label": "战事", "icon": &"military.war.front"},
-]
-const MAX_POWER_ROWS := 6
-const MAX_INSIGHTS := 3
-
 var _model: Dictionary = {}
 var _vm = null
 var _generator = null
@@ -111,130 +99,17 @@ func country_handle() -> int:
 func day() -> int:
 	return _day
 
-func build(chapter_id: String, state: Dictionary = {}) -> Dictionary:
-	if not _available:
-		return {"ok": false, "reason": reason()}
-	match chapter_id:
-		"overview":
-			return overview_model()
-		"countries":
-			return countries_model(int(state.get("country", 0)))
-		"wars":
-			return wars_model(int(state.get("war", 0)))
-	return {"ok": false, "reason": "未知章节"}
-
-# ── 总览 ─────────────────────────────────────────────────────────────────
-
-func overview_model() -> Dictionary:
-	var rows := war_rows()
-	var soldiers := _player_soldiers()
-	var occupied := _occupied_cells()
-	return {
-		"ok": true,
-		"kpis": [
-			{"id": "countries", "title": "已知国家", "kind": "count",
-				"value": float(roster().size()), "caption": "已接触",
-				"icon": "country.world"},
-			{"id": "wars", "title": "交战中", "kind": "count",
-				"value": float(rows.size()),
-				"caption": ("%d 国" % _war_enemy_count()) if not rows.is_empty() else "无战事",
-				"icon": "military.war.front",
-				"tone": "risk" if not rows.is_empty() else ""},
-			{"id": "soldiers", "title": "我方兵力", "kind": "count",
-				"value": float(maxi(soldiers, 0)),
-				"caption": "可战" if soldiers > 0 else "无兵可战",
-				"icon": "military.army.attack",
-				"tone": "risk" if soldiers <= 0 else ""},
-			{"id": "occupied", "title": "占领格", "kind": "count",
-				"value": float(maxi(occupied, 0)),
-				"caption": "我方控制" if occupied > 0 else "未占敌土",
-				"icon": "military.plan.target"},
-		],
-		"wars": rows,
-		"powers": _power_rows(),
-		"insights": _overview_insights(rows, soldiers),
-	}
-
-## 列强榜：按领土排序，`marker` 是本国的同一标尺位置——一眼看出谁大谁小。
-func _power_rows() -> Array:
-	var countries := roster()
-	if countries.is_empty():
-		return []
-	var sorted := countries.duplicate()
-	sorted.sort_custom(func(a, b): return int(a.cells) > int(b.cells))
-	var top: Array = sorted.slice(0, MAX_POWER_ROWS)
-	var mine := int(_model.get("territory_count", 0))
-	var peak := mine
-	for row in top:
-		peak = maxi(peak, int(row.cells))
-	if peak <= 0:
-		return []
-	var out: Array = []
-	for row in top:
-		var at_war := String(_as_dict(row.relation).get("state", "")) == "war"
-		out.append({
-			"id": "power_%d" % int(row.id),
-			"label": String(row.name),
-			"text": "%d 格" % int(row.cells),
-			"value": float(row.cells) / float(peak),
-			# 基线只在本国不是最大时才有信息量；本国最大时它就是标尺末端，
-			# 画上去会被读成"轨道终点"。
-			"marker": (float(mine) / float(peak)) if (mine > 0 and mine < peak) else -1.0,
-			"color": UITokens.DOSSIER_OXBLOOD if at_war else UITokens.DOSSIER_BRASS,
-			"tooltip": "%s · %d 格%s" % [String(row.name), int(row.cells),
-				" · 正在交战" if at_war else ""],
-		})
-	return out
-
-func _overview_insights(wars: Array, soldiers: int) -> Array:
-	var out: Array = []
-	if soldiers <= 0 and military_available():
-		out.append({"icon": "status.warning", "accent": UITokens.RISK,
-			"text": "无兵可战"})
-	if wars.size() >= 2:
-		out.append({"icon": "military.war.front", "accent": UITokens.RISK,
-			"text": "同时在打 %d 国" % wars.size()})
-	var strongest := _strongest_neighbour()
-	if not strongest.is_empty():
-		out.append({"icon": "country.world", "accent": UITokens.ACCENT,
-			"text": "最强邻邦 %s，边域 %d 面" % [String(strongest.name),
-				int(strongest.border_edges)]})
-	return out.slice(0, MAX_INSIGHTS)
-
-func _strongest_neighbour() -> Dictionary:
-	var best: Dictionary = {}
-	for row in roster():
-		if not bool(row.adjacent):
-			continue
-		if best.is_empty() or int(row.cells) > int(best.cells):
-			best = row
-	return best
-
-func _war_enemy_count() -> int:
-	var seen := {}
-	for entry in _entries():
-		seen[int(entry.enemy_slot)] = true
-	return seen.size()
-
 # ── 国家 ─────────────────────────────────────────────────────────────────
 
-func countries_model(selected: int) -> Dictionary:
+## 名录与选中国家。选中的国家还没进名录时退到第一行。
+func directory(selected: int) -> Dictionary:
 	var rows := roster()
 	if rows.is_empty():
-		return {"ok": true, "rows": [], "selected": 0, "sheet": {},
-			"empty": roster_empty_text()}
-	var current := selected
-	if _row(current).is_empty():
-		current = int(rows[0].id)
-	return {
-		"ok": true,
-		"rows": rows,
-		"selected": current,
-		"sheet": country_sheet(current),
-		"empty": "",
-	}
+		return {"rows": [], "selected": 0, "sheet": {}, "empty": roster_empty_text()}
+	var current := selected if not _row(selected).is_empty() else int(rows[0].id)
+	return {"rows": rows, "selected": current, "sheet": country_sheet(current), "empty": ""}
 
-## 名录行（供 DossierLedgerTable）。已发现国家、排除本国。
+## 名录行。已发现国家、排除本国。
 func roster() -> Array:
 	if not _available:
 		return []
@@ -260,7 +135,10 @@ func _signature_now() -> String:
 	var map = _map()
 	if map != null:
 		vision = int(map.get("vision_revision"))
-	return "%d|%d|%d|%d" % [_day, generation, vision, _player_slot]
+	# 同一天内也会有新的发布（命令生效、来使到达），日期相同不代表内容相同。
+	var published := hash([_vm.snapshot().get("publication_id"), _vm.snapshot().get("diplomacy"),
+		_vm.snapshot().get("truces")]) if _vm != null and _vm.available() else 0
+	return "%d|%d|%d|%d|%d" % [_day, generation, vision, _player_slot, published]
 
 func _rebuild_roster(signature: String) -> void:
 	_roster_signature = signature
@@ -322,17 +200,15 @@ func _rebuild_roster(signature: String) -> void:
 		if int(row.handle) != 0:
 			_row_by_handle[int(row.handle)] = row
 
-## 交战中 → 接壤 → 领土大。同分按槽位稳定排序，刷新时行的顺序不会跳。
+## 交战 → 来使等候 → 接壤 → 好感偏离大。同分按槽位稳定排序，刷新时行的顺序不会跳。
 static func _compare_rows(a: Dictionary, b: Dictionary) -> bool:
-	var a_war := String(_as_dict(a.relation).get("state", "")) == "war"
-	var b_war := String(_as_dict(b.relation).get("state", "")) == "war"
-	if a_war != b_war:
-		return a_war
-	if bool(a.adjacent) != bool(b.adjacent):
-		return bool(a.adjacent)
-	if int(a.cells) != int(b.cells):
-		return int(a.cells) > int(b.cells)
-	return int(a.slot) < int(b.slot)
+	for key in [func(r): return String(_as_dict(r.relation).get("state", "")) == "war",
+			func(r): return int(_as_dict(r.diplomacy).get("envoys", 0)) > 0, func(r): return bool(r.adjacent)]:
+		if key.call(a) != key.call(b):
+			return key.call(a)
+	var left := absi(int(_as_dict(a.diplomacy).get("opinion", 0)))
+	var right := absi(int(_as_dict(b.diplomacy).get("opinion", 0)))
+	return left > right if left != right else int(a.slot) < int(b.slot)
 
 func _roster_row_for(slot: int, entry: Dictionary, borders: Dictionary) -> Dictionary:
 	var first_cell := int(entry.first)
@@ -370,6 +246,8 @@ func _roster_row_for(slot: int, entry: Dictionary, borders: Dictionary) -> Dicti
 	var gate := _declare_gate_for_row(row)
 	row["can_declare"] = bool(gate.get("enabled", false))
 	row["declare_reason"] = String(gate.get("reason", ""))
+	row["color"] = BorderLayer.country_color(slot, _player_slot, UITokens.DOSSIER_BRASS)
+	row["badges"] = DiplomacyProjection.badges(row.diplomacy, row.relation, _day)
 	return row
 
 func _row(row_id: int) -> Dictionary:
@@ -457,7 +335,11 @@ func _build_sheet(row: Dictionary) -> Dictionary:
 		"facts": facts,
 		"compare": _compare_bars(row, soldiers),
 		"relation": row.relation,
-		"diplomacy": _sheet_diplomacy(row),
+		"color": row.color,
+		"badges": row.badges,
+		"diplomacy": row.diplomacy,
+		"available": bool(_as_dict(row.diplomacy).get("available", false)),
+		"import_bp": _import_rate_bp(),
 		"locate_cell": int(row.capital_cell),
 		"declare": _declare_gate_for_row(row),
 		"peace_war_id": int(_as_dict(row.relation).get("war_id", 0)),
@@ -473,7 +355,7 @@ func _compare_bars(row: Dictionary, soldiers: int) -> Array:
 		bars.append({
 			"id": "territory",
 			"title": "领土对比",
-			"total": "%d 格" % (mine_territory + theirs_territory),
+			"total": _ratio_text(mine_territory, theirs_territory),
 			"segments": [
 				{"id": "mine", "label": "本国", "text": "%d 格" % mine_territory,
 					"value": float(mine_territory), "color": UITokens.DOSSIER_BRASS},
@@ -488,7 +370,7 @@ func _compare_bars(row: Dictionary, soldiers: int) -> Array:
 		bars.append({
 			"id": "soldiers",
 			"title": "兵力对比",
-			"total": "%s 人" % _count(mine_soldiers + maxi(soldiers, 0)),
+			"total": _ratio_text(mine_soldiers, maxi(soldiers, 0)),
 			"segments": [
 				{"id": "mine", "label": "本国", "text": _count(mine_soldiers),
 					"value": float(mine_soldiers), "color": UITokens.DOSSIER_VERDIGRIS},
@@ -500,14 +382,32 @@ func _compare_bars(row: Dictionary, soldiers: int) -> Array:
 		})
 	return bars
 
+static func _ratio_text(mine: int, theirs: int) -> String:
+	if mine <= 0 or theirs <= 0:
+		return ""
+	return "本国为其 %.1f 倍" % (float(mine) / float(theirs))
+
+
+## 本国默认进口税率；按件计税时没有百分比可写，返回 -1。
+func _import_rate_bp() -> int:
+	if _country_facade == null or not _country_facade.has_method("tax_policy_snapshot"):
+		return -1
+	var policy := _as_dict(_country_facade.call("tax_policy_snapshot", _country_handle))
+	var rates: PackedInt32Array = policy.get("default_rates_basis_points", PackedInt32Array())
+	var modes: PackedInt32Array = policy.get("default_assessment_modes", PackedInt32Array())
+	if rates.size() <= 3 or (modes.size() > 3 and modes[3] != 0):
+		return -1
+	return rates[3]
+
+
 func _sheet_note(row: Dictionary) -> String:
 	var relation := _as_dict(row.relation)
 	if String(relation.get("state", "")) == "war":
 		return "正在交战 · 已战 %d 日 · 战争分 %s" % [int(relation.get("days", 0)),
 			String(relation.get("score_text", "0"))]
 	if bool(row.adjacent):
-		return "接壤 · 边域 %d 面" % int(row.border_edges)
-	return "不接壤 · 跋涉不易"
+		return "接壤"
+	return "不接壤"
 
 ## 宣战门控。原生只校验「有兵、未交战、无停战」（`MilitaryCore::apply_war_command`），
 ## 接壤不是前置——海军科技下远洋同样可及，所以这里也只按原生规则给结论。
@@ -526,51 +426,19 @@ func _declare_gate_for_row(row: Dictionary) -> Dictionary:
 	if String(relation.get("state", "")) == "war":
 		return {"enabled": false, "reason": "正在交战",
 			"peace_war_id": int(relation.get("war_id", 0))}
-	var dip := _as_dict(row.get("diplomacy", null))
-	if bool(dip.get("alliance", false)):
-		return {"enabled": false, "reason": "已结盟 · 请先解除同盟"}
-	# 命令最早次日执行，次日已到期的限制不再拦。
-	var truce_until := int(dip.get("truce_until", -1))
-	if truce_until > _day + 1:
-		return {"enabled": false, "reason": "停战至 %s" % WorldClock.date_text_for_day(truce_until)}
-	var cooldown_until := int(dip.get("nap_cooldown_until", -1))
-	if cooldown_until > _day + 1:
-		return {"enabled": false, "reason": "撕约冷却至 %s" % WorldClock.date_text_for_day(cooldown_until)}
-	if bool(dip.get("non_aggression", false)):
-		return {"enabled": false, "reason": "互不侵犯至 %s" % WorldClock.date_text_for_day(
-			int(dip.get("non_aggression_until", -1)))}
 	if not military_available():
 		return {"enabled": false, "reason": "暂无军情"}
+	var dip := _as_dict(row.get("diplomacy", null))
+	var code := String(dip.get("war_reason", ""))
+	if not code.is_empty():
+		var until := int(dip.get("war_blocked_until", -1))
+		var text := DiplomacyText.reason(code)
+		return {"enabled": false, "reason": "%s，至 %s" % [text, DiplomacyText.date(until)] if until >= 0 else text}
 	if _player_soldiers() <= 0:
-		return {"enabled": false, "reason": "无兵可战 · 先在军事中募兵"}
+		return {"enabled": false, "reason": "无兵可战，先在军事中募兵"}
 	return {"enabled": true, "reason": ""}
 
 # ── 战事 ─────────────────────────────────────────────────────────────────
-
-func wars_model(selected: int) -> Dictionary:
-	var rows := war_rows()
-	if rows.is_empty():
-		return {"ok": true, "rows": [], "selected": 0, "sheet": {},
-			"empty": wars_empty_text()}
-	var current := selected
-	var found := false
-	for row in rows:
-		if int(row.id) == current:
-			found = true
-	if not found:
-		current = int(rows[0].id)
-	return {
-		"ok": true,
-		"rows": rows,
-		"selected": current,
-		"sheet": war_sheet(current),
-		"empty": "",
-	}
-
-func wars_empty_text() -> String:
-	if not military_available():
-		return military_reason()
-	return ""
 
 func war_rows() -> Array:
 	return WarPresentation.build_rows(_entries())
@@ -640,184 +508,14 @@ func invalidate_diplomacy_cache() -> void:
 	_sheet_cache.clear()
 
 func _diplomacy_for_slot(slot: int) -> Dictionary:
-	var empty := {
-		"available": false,
-		"opinion": 0,
-		"our_opinion": 0,
-		"opinion_text": "0",
-		"opinion_breakdown": {},
-		"open_borders": false,
-		"non_aggression": false,
-		"non_aggression_until": -1,
-		"nap_cooldown_until": -1,
-		"truce_until": -1,
-		"alliance": false,
-		"embargo_by_us": false,
-		"embargo_by_them": false,
-		"tariff_default_bp": 10000,
-		"their_tariff_default_bp": 10000,
-		"tariff_goods": {},
-		"accept_open_borders": {"accepted": false, "score": 0, "reason": ""},
-		"accept_non_aggression": {"accepted": false, "score": 0, "reason": ""},
-		"accept_alliance": {"accepted": false, "score": 0, "reason": ""},
-	}
 	if _vm == null or not _vm.available() or slot < 0:
-		return empty
-	empty["truce_until"] = int(_as_dict(_vm.snapshot().get("truces", null)).get(slot, -1))
-	var dip_map := _as_dict(_vm.snapshot().get("diplomacy", null))
-	var raw := _as_dict(dip_map.get(slot, null))
-	if raw.is_empty():
-		return empty
-	var op := int(raw.get("opinion", 0))
-	var out := empty.duplicate(true)
-	out["available"] = true
-	out["opinion"] = op
-	out["our_opinion"] = int(raw.get("our_opinion", 0))
-	out["opinion_text"] = ("+%d" % op) if op > 0 else ("%d" % op)
-	out["opinion_breakdown"] = _as_dict(raw.get("opinion_breakdown", null))
-	out["open_borders"] = bool(raw.get("open_borders", false))
-	# 后台的 non_aggression 把撕约冷却也算在内；只有仍有到期日的才是有效条约。
-	out["non_aggression"] = bool(raw.get("non_aggression", false)) \
-		and int(raw.get("non_aggression_until", -1)) > _day
-	out["non_aggression_until"] = int(raw.get("non_aggression_until", -1))
-	out["nap_cooldown_until"] = int(raw.get("nap_cooldown_until", -1))
-	out["alliance"] = bool(raw.get("alliance", false))
-	out["embargo_by_us"] = bool(raw.get("embargo_by_us", false))
-	out["embargo_by_them"] = bool(raw.get("embargo_by_them", false))
-	out["tariff_default_bp"] = int(raw.get("tariff_default_bp", 10000))
-	out["their_tariff_default_bp"] = int(raw.get("their_tariff_default_bp", 10000))
-	out["tariff_goods"] = _as_dict(raw.get("tariff_goods", null))
-	out["accept_open_borders"] = _as_dict(raw.get("accept_open_borders", null))
-	out["accept_non_aggression"] = _as_dict(raw.get("accept_non_aggression", null))
-	out["accept_alliance"] = _as_dict(raw.get("accept_alliance", null))
-	return out
-
-func _sheet_diplomacy(row: Dictionary) -> Dictionary:
-	var dip := _as_dict(row.get("diplomacy", null))
-	if dip.is_empty():
-		dip = _diplomacy_for_slot(int(row.get("slot", -1)))
-	var breakdown := _as_dict(dip.get("opinion_breakdown", null))
-	var factors: Array = []
-	var factor_labels := [
-		["base_affinity", "基础印象"],
-		["border_friction", "接壤摩擦"],
-		["power_balance", "实力对比"],
-		["common_enemies", "共同敌人"],
-		["common_allies", "共同盟友"],
-		["treaty_bonus", "现有条约"],
-		["trade_and_tariff", "贸易关税"],
-		["war_and_truce", "战事停战"],
-		["dynamic_events", "外交往来"],
-	]
-	for pair in factor_labels:
-		var delta := int(breakdown.get(String(pair[0]), 0))
-		if delta == 0:
-			continue
-		factors.append("%s %s%d" % [String(pair[1]), "+" if delta > 0 else "", delta])
-	var tags: Array[String] = []
-	if bool(dip.get("alliance", false)):
-		tags.append("同盟")
-	if bool(dip.get("non_aggression", false)):
-		tags.append("互不侵犯至 %s" % WorldClock.date_text_for_day(int(dip.get("non_aggression_until", -1))))
-	if int(dip.get("nap_cooldown_until", -1)) > _day:
-		tags.append("撕约冷却至 %s" % WorldClock.date_text_for_day(int(dip.nap_cooldown_until)))
-	if int(dip.get("truce_until", -1)) > _day:
-		tags.append("停战至 %s" % WorldClock.date_text_for_day(int(dip.truce_until)))
-	if bool(dip.get("open_borders", false)):
-		tags.append("开放边境")
-	if bool(dip.get("embargo_by_us", false)):
-		tags.append("已禁运")
-	if bool(dip.get("embargo_by_them", false)):
-		tags.append("遭对方禁运")
-	var good_rows: Array = _good_catalog_rows()
-	var override_rows: Array = []
-	var raw_goods := _as_dict(dip.get("tariff_goods", null))
-	var good_keys: Array = raw_goods.keys()
-	good_keys.sort()
-	for gk in good_keys:
-		var gid := int(gk)
-		var bp := int(raw_goods[gk])
-		override_rows.append({
-			"good_id": gid,
-			"name": _good_name(gid),
-			"mult_bp": bp,
-			"percent_text": "%d%%" % int(round(float(bp) / 100.0)),
-		})
-	var default_bp := int(dip.get("tariff_default_bp", 10000))
-	var their_default_bp := int(dip.get("their_tariff_default_bp", 10000))
-	var op := int(dip.get("opinion", 0))
-	var out := dip.duplicate(true)
-	out["opinion_tier"] = _opinion_tier_label(op)
-	out["factors_text"] = " · ".join(factors) if not factors.is_empty() else ""
-	out["tags"] = tags
-	out["tariff_default_percent"] = int(round(float(default_bp) / 100.0))
-	out["their_tariff_default_percent"] = int(round(float(their_default_bp) / 100.0))
-	out["tariff_good_overrides"] = override_rows
-	out["good_catalog"] = good_rows
-	out["accept_open_borders_text"] = _accept_summary(_as_dict(dip.get("accept_open_borders", null)))
-	out["accept_non_aggression_text"] = _accept_summary(_as_dict(dip.get("accept_non_aggression", null)))
-	out["accept_alliance_text"] = _accept_summary(_as_dict(dip.get("accept_alliance", null)))
-	return out
-
-static func _opinion_tier_label(opinion: int) -> String:
-	if opinion >= 60:
-		return "亲密"
-	if opinion >= 20:
-		return "友善"
-	if opinion > -20:
-		return "中立"
-	if opinion > -60:
-		return "冷淡"
-	return "敌视"
-
-static func _accept_summary(ev: Dictionary) -> String:
-	if ev.is_empty():
-		return ""
-	var score := int(ev.get("score", 0))
-	var reason_code := String(ev.get("reason", ""))
-	if bool(ev.get("accepted", false)):
-		return "对方会接受（意愿 %+d）" % score
-	match reason_code:
-		"at_war":
-			return "交战中无法缔约"
-		"embargo_active":
-			return "贸易禁运中，对方拒绝"
-		"recent_breach":
-			return "撕约冷却期内，对方拒绝"
-		_:
-			return "对方会拒绝（意愿 %+d）" % score
-
-func _economy_facade():
-	if _generator != null and _generator.has_method("get_economy_facade"):
-		return _generator.get_economy_facade()
-	if _player_controller != null and _player_controller.has_method("get_economy_facade"):
-		return _player_controller.get_economy_facade()
-	return null
-
-func _good_name(good_id: int) -> String:
-	var eco = _economy_facade()
-	if eco != null and eco.has_method("good_display_name"):
-		var label := String(eco.good_display_name(good_id)).strip_edges()
-		if not label.is_empty():
-			return label
-	if _military_facade != null and _military_facade.get("_good_ids") is PackedStringArray:
-		var ids: PackedStringArray = _military_facade.get("_good_ids")
-		if good_id >= 0 and good_id < ids.size():
-			return String(ids[good_id])
-	return "物资 #%d" % good_id
-
-func _good_catalog_rows() -> Array:
-	var out: Array = []
-	var eco = _economy_facade()
-	var ids := PackedStringArray()
-	if eco != null and eco.has_method("native_catalog"):
-		var cat = eco.native_catalog()
-		if cat is Dictionary and cat.get("good_ids", null) is PackedStringArray:
-			ids = cat.get("good_ids")
-	if ids.is_empty() and _military_facade != null and _military_facade.get("_good_ids") is PackedStringArray:
-		ids = _military_facade.get("_good_ids")
-	for i in range(ids.size()):
-		out.append({"id": i, "name": _good_name(i)})
+		return {"available": false}
+	var snapshot: Dictionary = _vm.snapshot()
+	var raw := _as_dict(_as_dict(snapshot.get("diplomacy", null)).get(slot, null))
+	var out := raw.duplicate(true)
+	out["available"] = not raw.is_empty()
+	out["truce_until"] = int(_as_dict(snapshot.get("truces", null)).get(slot, -1))
+	out["ally_names"] = PackedStringArray(Array(raw.get("ally_slots", [])).map(func(ally): return country_name(int(ally))))
 	return out
 
 # ── 会话读取 ─────────────────────────────────────────────────────────────
@@ -863,34 +561,6 @@ func _player_soldiers() -> int:
 	if not military_available():
 		return 0
 	return int(_as_dict(_vm.snapshot()).get("soldiers_total", 0))
-
-## 我方控制、但归属不是本国的格数（= 占着别人的地）。
-func _occupied_cells() -> int:
-	if not military_available() or _military_facade == null \
-			or not _military_facade.has_method("control_snapshot"):
-		return 0
-	var control = _military_facade.call("control_snapshot")
-	if not (control is Dictionary) or not bool((control as Dictionary).get("ok", false)):
-		return 0
-	var cells = (control as Dictionary).get("cells", PackedInt32Array())
-	var controllers = (control as Dictionary).get("controller_slots", PackedInt32Array())
-	if not (cells is PackedInt32Array) or not (controllers is PackedInt32Array):
-		return 0
-	var owners := _owners
-	if owners.is_empty():
-		owners = CountryMapQueryScript.owner_map(_generator, _model, _map())
-	var occupied := 0
-	var total := mini((cells as PackedInt32Array).size(),
-		(controllers as PackedInt32Array).size())
-	for index in range(total):
-		if int((controllers as PackedInt32Array)[index]) != _player_slot:
-			continue
-		var cell := int((cells as PackedInt32Array)[index])
-		if cell < 0 or cell >= owners.size():
-			continue
-		if int(owners[cell]) != _player_slot:
-			occupied += 1
-	return occupied
 
 # ── 命名与格式化 ─────────────────────────────────────────────────────────
 

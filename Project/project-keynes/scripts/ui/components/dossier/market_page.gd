@@ -53,6 +53,10 @@ func _ready() -> void:
 	_sync_mobile_subtabs()
 
 
+func set_player_controller(controller) -> void:
+	_trade.set_player_controller(controller)
+
+
 func _set_mobile_subtab(subtab: String) -> void:
 	if _mobile_subtab == subtab:
 		return

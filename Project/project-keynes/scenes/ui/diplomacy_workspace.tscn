@@ -1,16 +1,16 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=12 format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/components/diplomacy_workspace.gd" id="1_script"]
-[ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_chapter_nav.gd" id="2_nav"]
-[ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_kpi_card.gd" id="3_kpi"]
-[ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_ledger_table.gd" id="4_ledger"]
-[ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_bar_list.gd" id="5_bars"]
-[ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_stacked_bar.gd" id="6_stacked"]
-[ext_resource type="Script" path="res://scripts/ui/components/dossier/inspector_fact_grid.gd" id="7_facts"]
-[ext_resource type="Script" path="res://scripts/ui/components/military/military_frame_panel.gd" id="8_frame"]
-[ext_resource type="Script" path="res://scripts/ui/components/military/military_paper_rule.gd" id="9_rule"]
-[ext_resource type="PackedScene" path="res://scenes/ui/insight_list.tscn" id="10_insights"]
-[ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="11_badge"]
+[ext_resource type="Script" path="res://scripts/ui/components/diplomacy_workspace.gd" id="ws"]
+[ext_resource type="Script" path="res://scripts/ui/components/military/military_frame_panel.gd" id="frame"]
+[ext_resource type="Script" path="res://scripts/ui/components/military/military_paper_rule.gd" id="rule"]
+[ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="badge"]
+[ext_resource type="Script" path="res://scripts/ui/components/diplomacy/attitude_panel.gd" id="attitude"]
+[ext_resource type="Script" path="res://scripts/ui/components/diplomacy/treaty_row.gd" id="treaty"]
+[ext_resource type="Script" path="res://scripts/ui/components/diplomacy/trade_stance.gd" id="trade"]
+[ext_resource type="Script" path="res://scripts/ui/components/diplomacy/action_confirm.gd" id="confirm"]
+[ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_stacked_bar.gd" id="stacked"]
+[ext_resource type="Script" path="res://scripts/ui/components/dossier/inspector_fact_grid.gd" id="facts"]
+[ext_resource type="Script" path="res://scripts/ui/components/diplomacy/crest.gd" id="crest"]
 
 [node name="DiplomacyWorkspace" type="Control"]
 layout_mode = 3
@@ -19,572 +19,613 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("1_script")
+script = ExtResource("ws")
 
 [node name="Root" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 1
+grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 6
-
-[node name="HeaderPlate" type="PanelContainer" parent="Root"]
-layout_mode = 2
-theme_type_variation = &"PKArchivePage"
-
-[node name="ChapterNav" type="Control" parent="Root/HeaderPlate"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(330, 48)
-layout_mode = 2
-size_flags_horizontal = 0
-mouse_filter = 0
-script = ExtResource("2_nav")
+theme_override_constants/separation = 4
 
 [node name="StatusLabel" type="Label" parent="Root"]
 unique_name_in_owner = true
-visible = false
 layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
+visible = false
+theme_type_variation = &"PKDangerText"
 autowrap_mode = 3
+text = ""
 
-[node name="PageViewport" type="ScrollContainer" parent="Root"]
+[node name="MainRow" type="HBoxContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="RosterCard" type="VBoxContainer" parent="Root/MainRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(300, 0)
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="RosterHeader" type="HBoxContainer" parent="Root/MainRow/RosterCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RosterTitle" type="Label" parent="Root/MainRow/RosterCard/RosterHeader"]
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"PKDossierKicker"
+text = "国家名录"
+
+[node name="RosterCaption" type="Label" parent="Root/MainRow/RosterCard/RosterHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierCaption"
+text_overrun_behavior = 3
+text = ""
+
+[node name="SortButton" type="Button" parent="Root/MainRow/RosterCard/RosterHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierLink"
+custom_minimum_size = Vector2(0, 32)
+text = "按关系"
+tooltip_text = "切换排序"
+
+[node name="EnvoyButton" type="Button" parent="Root/MainRow/RosterCard"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_type_variation = &"PKSlipButton"
+custom_minimum_size = Vector2(0, 44)
+text = "来使等候"
+
+[node name="FilterRow" type="HBoxContainer" parent="Root/MainRow/RosterCard"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="FilterAll" type="Button" parent="Root/MainRow/RosterCard/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+theme_type_variation = &"PKDossierChip"
+toggle_mode = true
+text = "全部"
+
+[node name="FilterBorder" type="Button" parent="Root/MainRow/RosterCard/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+theme_type_variation = &"PKDossierChip"
+toggle_mode = true
+text = "接壤"
+
+[node name="FilterTreaty" type="Button" parent="Root/MainRow/RosterCard/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+theme_type_variation = &"PKDossierChip"
+toggle_mode = true
+text = "条约"
+
+[node name="FilterHostile" type="Button" parent="Root/MainRow/RosterCard/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+theme_type_variation = &"PKDossierChip"
+toggle_mode = true
+text = "敌对"
+
+[node name="RosterScroll" type="ScrollContainer" parent="Root/MainRow/RosterCard"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
+follow_focus = true
 
-[node name="PageColumn" type="VBoxContainer" parent="Root/PageViewport"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="KpiStrip" type="PanelContainer" parent="Root/PageViewport/PageColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierBand"
-
-[node name="KpiRow" type="GridContainer" parent="Root/PageViewport/PageColumn/KpiStrip"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/h_separation = 0
-theme_override_constants/v_separation = 4
-columns = 4
-
-[node name="Kpi0" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(120, 86)
-layout_mode = 2
-size_flags_horizontal = 3
-script = ExtResource("3_kpi")
-
-[node name="Kpi1" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(120, 86)
-layout_mode = 2
-size_flags_horizontal = 3
-script = ExtResource("3_kpi")
-
-[node name="Kpi2" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(120, 86)
-layout_mode = 2
-size_flags_horizontal = 3
-script = ExtResource("3_kpi")
-
-[node name="Kpi3" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(120, 86)
-layout_mode = 2
-size_flags_horizontal = 3
-script = ExtResource("3_kpi")
-
-[node name="PageStack" type="MarginContainer" parent="Root/PageViewport/PageColumn"]
+[node name="RosterRows" type="VBoxContainer" parent="Root/MainRow/RosterCard/RosterScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/margin_left = 4
-theme_override_constants/margin_top = 0
-theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 16
+theme_override_constants/separation = 0
 
-[node name="OverviewPage" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack"]
+[node name="RosterEmpty" type="Label" parent="Root/MainRow/RosterCard"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 10
-
-[node name="OverviewGrid" type="GridContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 10
-columns = 2
-
-[node name="WarsCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 0
-script = ExtResource("8_frame")
-
-[node name="WarsColumn" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/WarsCard"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="WarsHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/WarsCard/WarsColumn"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Kicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/WarsCard/WarsColumn/WarsHeader"]
-layout_mode = 2
-theme_type_variation = &"PKDossierKicker"
-text = "战事"
-
-[node name="WarsCaption" type="Label" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/WarsCard/WarsColumn/WarsHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text_overrun_behavior = 3
-theme_type_variation = &"PKDossierCaption"
-text = ""
-
-[node name="OverviewWarTable" type="Control" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/WarsCard/WarsColumn"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 64)
-layout_mode = 2
-script = ExtResource("4_ledger")
-
-[node name="WarsEmpty" type="Label" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/WarsCard/WarsColumn"]
-unique_name_in_owner = true
 visible = false
-layout_mode = 2
 theme_type_variation = &"PKDossierCaption"
 autowrap_mode = 3
 text = ""
 
-[node name="PowersCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 0
-script = ExtResource("8_frame")
-
-[node name="PowersColumn" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/PowersCard"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="PowersHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/PowersCard/PowersColumn"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Kicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/PowersCard/PowersColumn/PowersHeader"]
-layout_mode = 2
-theme_type_variation = &"PKDossierKicker"
-text = "列强"
-
-[node name="PowersCaption" type="Label" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/PowersCard/PowersColumn/PowersHeader"]
+[node name="SheetCard" type="PanelContainer" parent="Root/MainRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text_overrun_behavior = 3
-theme_type_variation = &"PKDossierCaption"
-text = ""
+size_flags_vertical = 3
+script = ExtResource("frame")
+content_margin = Vector4(20, 14, 20, 12)
 
-[node name="PowerList" type="Control" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/PowersCard/PowersColumn"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 168)
-layout_mode = 2
-script = ExtResource("5_bars")
-
-[node name="InsightsCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage"]
-layout_mode = 2
-theme_type_variation = &"PKPaperNote"
-
-[node name="InsightsColumn" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/InsightsCard"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="InsightsTag" type="Label" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/InsightsCard/InsightsColumn"]
-layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"PKPaperTag"
-text = "时局"
-
-[node name="Insights" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/InsightsCard/InsightsColumn" instance=ExtResource("10_insights")]
+[node name="SheetScroll" type="ScrollContainer" parent="Root/MainRow/SheetCard"]
 unique_name_in_owner = true
 layout_mode = 2
-
-[node name="CountriesPage" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 10
-
-[node name="CountriesGrid" type="GridContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 10
-columns = 2
-
-[node name="RosterCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 0
-script = ExtResource("8_frame")
-
-[node name="RosterColumn" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/RosterCard"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="RosterHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/RosterCard/RosterColumn"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Kicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/RosterCard/RosterColumn/RosterHeader"]
-layout_mode = 2
-theme_type_variation = &"PKDossierKicker"
-text = "国家名录"
-
-[node name="RosterCaption" type="Label" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/RosterCard/RosterColumn/RosterHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text_overrun_behavior = 3
-theme_type_variation = &"PKDossierCaption"
-text = ""
-
-[node name="RosterScroll" type="ScrollContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/RosterCard/RosterColumn"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 246)
-layout_mode = 2
-size_flags_horizontal = 3
+size_flags_vertical = 3
 horizontal_scroll_mode = 0
+follow_focus = true
 
-[node name="RosterTable" type="Control" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/RosterCard/RosterColumn/RosterScroll"]
+[node name="SheetColumn" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-script = ExtResource("4_ledger")
+theme_override_constants/separation = 3
 
-[node name="RosterEmpty" type="Label" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/RosterCard/RosterColumn"]
+[node name="BackButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 unique_name_in_owner = true
+layout_mode = 2
 visible = false
-layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-autowrap_mode = 3
-text = ""
-
-[node name="SheetCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 0
-script = ExtResource("8_frame")
-edge = "cinnabar"
-
-[node name="SheetColumn" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="SheetHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="SheetIcon" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/SheetHeader" instance=ExtResource("11_badge")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 28)
-layout_mode = 2
-
-[node name="SheetTitle" type="Label" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/SheetHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"PKDossierHeading"
-text = "未选择国家"
-text_overrun_behavior = 3
-
-[node name="SheetEra" type="Label" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/SheetHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKPaperTag"
-text = "—"
-
-[node name="SheetContact" type="Label" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/SheetHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PKPaperTag"
-text = "—"
-
-[node name="SheetNote" type="Label" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-autowrap_mode = 3
-text = ""
-
-[node name="SheetRule" type="Control" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn"]
-layout_mode = 2
-script = ExtResource("9_rule")
-
-[node name="SheetFooter" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="LocateButton" type="Button" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/SheetFooter"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-layout_mode = 2
 size_flags_horizontal = 0
+custom_minimum_size = Vector2(0, 44)
 theme_type_variation = &"PKDossierLink"
-text = "定位"
-tooltip_text = "在地图上定位该国领土"
+text = "返回名录"
 
-[node name="Spacer" type="Control" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/SheetFooter"]
+[node name="SheetHeader" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
-[node name="DeclareButton" type="Button" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/SheetFooter"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(92, 36)
-layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"PKSealPrimaryButton"
-disabled = true
-text = "宣战"
-
-[node name="PeaceButton" type="Button" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/SheetFooter"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(92, 36)
-layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"PKSealPrimaryButton"
-disabled = true
-text = "议和"
-
-[node name="SheetFacts" type="Control" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-script = ExtResource("7_facts")
-
-[node name="CompareBars" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="TerritoryBar" type="Control" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/CompareBars"]
-unique_name_in_owner = true
-layout_mode = 2
-script = ExtResource("6_stacked")
-
-[node name="SoldierBar" type="Control" parent="Root/PageViewport/PageColumn/PageStack/CountriesPage/CountriesGrid/SheetCard/SheetColumn/CompareBars"]
-unique_name_in_owner = true
-layout_mode = 2
-script = ExtResource("6_stacked")
-
-[node name="WarsPage" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="WarsGrid" type="GridContainer" parent="Root/PageViewport/PageColumn/PageStack/WarsPage"]
+[node name="SheetCrest" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetHeader"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 10
-columns = 2
+custom_minimum_size = Vector2(46, 46)
+size_flags_vertical = 4
+script = ExtResource("crest")
 
-[node name="WarListCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid"]
+[node name="SheetNames" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 0
-script = ExtResource("8_frame")
+theme_override_constants/separation = -2
 
-[node name="WarListColumn" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarListCard"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="WarListHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarListCard/WarListColumn"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Kicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarListCard/WarListColumn/WarListHeader"]
-layout_mode = 2
-theme_type_variation = &"PKDossierKicker"
-text = "战争"
-
-[node name="WarListCaption" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarListCard/WarListColumn/WarListHeader"]
+[node name="SheetTitle" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetHeader/SheetNames"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-text_overrun_behavior = 3
-theme_type_variation = &"PKDossierCaption"
-text = ""
-
-[node name="WarTable" type="Control" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarListCard/WarListColumn"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 64)
-layout_mode = 2
-script = ExtResource("4_ledger")
-
-[node name="WarEmpty" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarListCard/WarListColumn"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-autowrap_mode = 3
-text = ""
-
-[node name="WarSheetCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 0
-script = ExtResource("8_frame")
-edge = "cinnabar"
-
-[node name="WarSheetColumn" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="WarSheetHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="WarIcon" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/WarSheetHeader" instance=ExtResource("11_badge")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 28)
-layout_mode = 2
-
-[node name="WarTitle" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/WarSheetHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
 theme_type_variation = &"PKDossierHeading"
-text = "未选择战争"
 text_overrun_behavior = 3
+text = ""
 
-[node name="WarRole" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/WarSheetHeader"]
+[node name="SheetNote" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetHeader/SheetNames"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text_overrun_behavior = 3
+text = ""
+
+[node name="OpinionTag" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetHeader"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKPaperTag"
-text = "—"
-
-[node name="WarSheetNote" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-autowrap_mode = 3
+theme_override_font_sizes/font_size = 19
 text = ""
 
-[node name="WarSheetRule" type="Control" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
-layout_mode = 2
-script = ExtResource("9_rule")
-
-[node name="WarFooter" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="WarLocateButton" type="Button" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/WarFooter"]
+[node name="Attitude" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"PKDossierLink"
-disabled = true
-text = "定位战线"
-tooltip_text = "在地图上定位这条战线"
-
-[node name="Spacer" type="Control" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/WarFooter"]
 layout_mode = 2
 size_flags_horizontal = 3
-mouse_filter = 2
+script = ExtResource("attitude")
 
-[node name="WarPeaceButton" type="Button" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/WarFooter"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(92, 36)
-layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"PKSealPrimaryButton"
-disabled = true
-text = "议和"
-
-[node name="ScoreTag" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
-layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"PKPaperTag"
-text = "战争分"
-
-[node name="ScoreList" type="Control" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-script = ExtResource("5_bars")
-
-[node name="FrontTag" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
-layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"PKPaperTag"
-text = "战线"
-
-[node name="FrontList" type="Control" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-layout_mode = 2
-script = ExtResource("5_bars")
-
-[node name="FrontEmpty" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-autowrap_mode = 3
-text = ""
-
-[node name="LogTag" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
+[node name="TreatyRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"PKPaperTag"
-text = "近日战事"
+script = ExtResource("rule")
 
-[node name="LogRows" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn"]
+[node name="TreatyRows" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Log0" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/LogRows"]
-unique_name_in_owner = true
+[node name="Treaty0" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows"]
 layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-text_overrun_behavior = 3
+custom_minimum_size = Vector2(0, 36)
+script = ExtResource("treaty")
+theme_override_constants/separation = 10
 
-[node name="Log1" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/LogRows"]
-unique_name_in_owner = true
+[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty0" instance=ExtResource("badge")]
 layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-text_overrun_behavior = 3
+custom_minimum_size = Vector2(34, 34)
+size_flags_vertical = 4
 
-[node name="Log2" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/LogRows"]
-unique_name_in_owner = true
+[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty0"]
 layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-text_overrun_behavior = 3
+custom_minimum_size = Vector2(76, 0)
+theme_type_variation = &"PKDossierBody"
+text = ""
 
-[node name="Log3" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/LogRows"]
-unique_name_in_owner = true
+[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty0"]
 layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
+size_flags_horizontal = 3
+alignment = 0
+theme_type_variation = &"PKDossierLink"
 text_overrun_behavior = 3
+text = ""
 
-[node name="Log4" type="Label" parent="Root/PageViewport/PageColumn/PageStack/WarsPage/WarsGrid/WarSheetCard/WarSheetColumn/LogRows"]
+[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty0"]
+layout_mode = 2
+custom_minimum_size = Vector2(92, 32)
+size_flags_vertical = 4
+theme_type_variation = &"PKSlipButton"
+text = ""
+
+[node name="Treaty1" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 36)
+script = ExtResource("treaty")
+theme_override_constants/separation = 10
+
+[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty1" instance=ExtResource("badge")]
+layout_mode = 2
+custom_minimum_size = Vector2(34, 34)
+size_flags_vertical = 4
+
+[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty1"]
+layout_mode = 2
+custom_minimum_size = Vector2(76, 0)
+theme_type_variation = &"PKDossierBody"
+text = ""
+
+[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty1"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 0
+theme_type_variation = &"PKDossierLink"
+text_overrun_behavior = 3
+text = ""
+
+[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty1"]
+layout_mode = 2
+custom_minimum_size = Vector2(92, 32)
+size_flags_vertical = 4
+theme_type_variation = &"PKSlipButton"
+text = ""
+
+[node name="Treaty2" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 36)
+script = ExtResource("treaty")
+theme_override_constants/separation = 10
+
+[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty2" instance=ExtResource("badge")]
+layout_mode = 2
+custom_minimum_size = Vector2(34, 34)
+size_flags_vertical = 4
+
+[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty2"]
+layout_mode = 2
+custom_minimum_size = Vector2(76, 0)
+theme_type_variation = &"PKDossierBody"
+text = ""
+
+[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty2"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 0
+theme_type_variation = &"PKDossierLink"
+text_overrun_behavior = 3
+text = ""
+
+[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty2"]
+layout_mode = 2
+custom_minimum_size = Vector2(92, 32)
+size_flags_vertical = 4
+theme_type_variation = &"PKSlipButton"
+text = ""
+
+[node name="ReasonLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_type_variation = &"PKDossierCaption"
+autowrap_mode = 3
+text = ""
+
+[node name="TradeRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("rule")
+seed_value = 19
+
+[node name="Trade" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("trade")
+theme_override_constants/separation = 3
+
+[node name="Head" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TradeIcon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head" instance=ExtResource("badge")]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(34, 34)
+size_flags_vertical = 4
+
+[node name="Stances" type="GridContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 4
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="StanceFavour" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head/Stances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 36)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="StanceNormal" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head/Stances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 36)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="StanceRestrict" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head/Stances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 36)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="StanceEmbargo" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head/Stances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 36)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="Foot" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TradeEffect" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Foot"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierCaption"
+text_overrun_behavior = 3
+text = ""
+
+[node name="TradeCustom" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Foot"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_type_variation = &"PKDossierCaption"
+text = ""
+
+[node name="TradeTheirs" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Foot"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierCaption"
+text = ""
+
+[node name="ActionRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+layout_mode = 2
+script = ExtResource("rule")
+seed_value = 31
+
+[node name="ActionRow" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LocateButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(64, 36)
+theme_type_variation = &"PKSlipButton"
+text = "定位"
+tooltip_text = "在地图上查看该国领土"
+
+[node name="PowerButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(92, 36)
+theme_type_variation = &"PKSlipButton"
+toggle_mode = true
+text = "国力对照"
+
+[node name="HistoryButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+custom_minimum_size = Vector2(64, 36)
+theme_type_variation = &"PKSlipButton"
+toggle_mode = true
+text = "往来"
+tooltip_text = "近来的签约、送礼与战和"
+
+[node name="GiftButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+custom_minimum_size = Vector2(64, 36)
+theme_type_variation = &"PKSlipButton"
+text = "送礼"
+
+[node name="WarNote" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
+theme_type_variation = &"PKDossierCaption"
 text_overrun_behavior = 3
+text = ""
+
+[node name="WarButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+custom_minimum_size = Vector2(84, 36)
+theme_type_variation = &"PKSlipButton"
+text = "前往战争"
+
+[node name="DeclareButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+custom_minimum_size = Vector2(84, 36)
+theme_type_variation = &"PKSlipButton"
+text = "宣战"
+
+[node name="PeaceButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+custom_minimum_size = Vector2(84, 36)
+theme_type_variation = &"PKSealPrimaryButton"
+text = "议和"
+
+[node name="HistoryLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_type_variation = &"PKDossierCaption"
+autowrap_mode = 3
+
+[node name="PowerPanel" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_override_constants/separation = 8
+
+[node name="TerritoryBar" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/PowerPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("stacked")
+
+[node name="SoldierBar" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/PowerPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("stacked")
+
+[node name="SheetFacts" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/PowerPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("facts")
+
+[node name="Shade" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.2, 0.14, 0.08, 0.34)
+
+[node name="Confirm" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+z_index = 2
+layout_mode = 1
+visible = false
+theme_type_variation = &"PKPaperPopup"
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -190.0
+offset_top = -90.0
+offset_right = 190.0
+offset_bottom = 90.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("confirm")
+
+[node name="ConfirmMargin" type="MarginContainer" parent="Confirm"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 14
+
+[node name="ConfirmColumn" type="VBoxContainer" parent="Confirm/ConfirmMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ConfirmTitle" type="Label" parent="Confirm/ConfirmMargin/ConfirmColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierHeading"
+text = ""
+
+[node name="ConfirmBody" type="Label" parent="Confirm/ConfirmMargin/ConfirmColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(340, 0)
+theme_type_variation = &"PKDossierBody"
+autowrap_mode = 3
+text = ""
+
+[node name="ConfirmChoices" type="VBoxContainer" parent="Confirm/ConfirmMargin/ConfirmColumn"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Choice0" type="Button" parent="Confirm/ConfirmMargin/ConfirmColumn/ConfirmChoices"]
+custom_minimum_size = Vector2(340, 44)
+layout_mode = 2
+theme_type_variation = &"PKSlipButton"
+alignment = 0
+
+[node name="Choice1" type="Button" parent="Confirm/ConfirmMargin/ConfirmColumn/ConfirmChoices"]
+custom_minimum_size = Vector2(340, 44)
+layout_mode = 2
+theme_type_variation = &"PKSlipButton"
+alignment = 0
+
+[node name="Choice2" type="Button" parent="Confirm/ConfirmMargin/ConfirmColumn/ConfirmChoices"]
+custom_minimum_size = Vector2(340, 44)
+layout_mode = 2
+theme_type_variation = &"PKSlipButton"
+alignment = 0
+
+[node name="ConfirmButtons" type="HBoxContainer" parent="Confirm/ConfirmMargin/ConfirmColumn"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 10
+
+[node name="ConfirmCancel" type="Button" parent="Confirm/ConfirmMargin/ConfirmColumn/ConfirmButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(88, 44)
+theme_type_variation = &"PKSlipButton"
+text = "再想想"
+
+[node name="ConfirmAccept" type="Button" parent="Confirm/ConfirmMargin/ConfirmColumn/ConfirmButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(104, 44)
+theme_type_variation = &"PKSealPrimaryButton"
+text = "确认"

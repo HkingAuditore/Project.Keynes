@@ -85,6 +85,25 @@ int32_t military_stat_default_q16(int32_t stat) {
     }
 }
 
+// 1 for every country that taxes neither imports nor exports.
+std::vector<uint8_t> untaxed_trade(const RuntimeCountryPodSnapshot *state) {
+    std::vector<uint8_t> out;
+    if (!state) return out;
+    const auto charged = [](const std::vector<int32_t> &rates, size_t slot, size_t goods) {
+        const size_t end = std::min(rates.size(), (slot + 1) * goods);
+        for (size_t i = slot * goods; i < end; ++i) if (rates[i] > 0) return true;
+        return false;
+    };
+    const auto &defaults = state->country_tax_defaults;
+    for (size_t slot = 0; slot < size_t(state->country_count); ++slot) {
+        const size_t base = slot * RuntimeCountryPodSnapshot::TAX_KIND_COUNT;
+        out.push_back(base + 4 < defaults.size() && defaults[base + 3] <= 0 && defaults[base + 4] <= 0 &&
+            !charged(state->country_import_tax_overrides, slot, state->good_count) &&
+            !charged(state->country_export_tax_overrides, slot, state->good_count));
+    }
+    return out;
+}
+
 } // namespace
 
 // Digest capture (day D committed Country + Economy).
@@ -151,6 +170,7 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
     digest.country_era.assign(static_cast<size_t>(country_count), 0);
     digest.country_annual_revenue.assign(static_cast<size_t>(country_count), 0);
     digest.country_tax_received.assign(country_count, -1);
+    digest.country_untaxed_trade = untaxed_trade(country_state);
     capitals.resize(static_cast<size_t>(country_count), -1);
     digest.country_capital_cell = std::move(capitals);
     digest.country_soldier_living_cost.assign(static_cast<size_t>(country_count), 0);

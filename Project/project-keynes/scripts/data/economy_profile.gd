@@ -105,6 +105,13 @@ extends Resource
 ## 三档全 65536 等于旧行为；档位数值由 `scripts/game/world_difficulty.gd` 定义，不要在这里手改。
 @export var need_scale_by_tier_q16: PackedInt32Array = PackedInt32Array([
 	65536, 65536, 65536])
+## 世界难度对应的生理生存线缩放（Q16，与普通需求缩放 `need_scale_by_tier_q16` 解耦）。
+## 65536 = 1.0×；由 `WorldDifficulty.apply_to_profile()` 统一写入。
+@export_range(4096, 1048576, 1) var survival_scale_q16: int = 65536
+## 世界难度对应的弹性曲线倍率（Q16，8 项，顺序见 `WorldDifficulty.ELASTICITY_*`）。
+## 全 65536 等于基准配置；由 `WorldDifficulty.apply_to_profile()` 统一写入。
+@export var elasticity_curve_q16: PackedInt32Array = PackedInt32Array([
+	65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536])
 @export var living_cost_base_plan_id: StringName = &"survival_household"
 ## Survival satisfaction reaches full workforce capacity at this caloric/cold-exposure ratio.
 @export_range(1, 65536, 1) var starvation_satisfaction_threshold_q16: int = 49152
@@ -458,6 +465,12 @@ func to_native_profile() -> Dictionary:
 		"tech_consumption_comfort_max_q16": tech_consumption_comfort_max_q16,
 		"need_scale_by_tier_q16": need_scale_by_tier_q16,
 		"preset_need_scale_q16": WorldDifficulty.need_scale_q16(world_difficulty) \
+			if world_difficulty >= 0 and world_difficulty < WorldDifficulty.COUNT else PackedInt32Array(),
+		"survival_scale_q16": survival_scale_q16,
+		"preset_survival_scale_q16": WorldDifficulty.survival_scale_q16(world_difficulty) \
+			if world_difficulty >= 0 and world_difficulty < WorldDifficulty.COUNT else 0,
+		"elasticity_curve_q16": elasticity_curve_q16,
+		"preset_elasticity_curve_q16": WorldDifficulty.elasticity_curve_q16(world_difficulty) \
 			if world_difficulty >= 0 and world_difficulty < WorldDifficulty.COUNT else PackedInt32Array(),
 		"living_cost_base_plan_id": String(living_cost_base_plan_id),
 		"starvation_satisfaction_threshold_q16": starvation_satisfaction_threshold_q16,

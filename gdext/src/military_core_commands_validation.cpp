@@ -402,6 +402,7 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         case MCMD_WAR_SET_OBJECTIVE:
             if (!need_country()) return false;
             if (const char *reason = war_aim_error(command)) { error = reason; return false; }
+            if (command.longs.size() > 1) { error = "command_bad_receipt"; return false; }
             break;
         case MCMD_PEACE_PROPOSE:
         case MCMD_PEACE_RESPOND:
@@ -425,16 +426,36 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         case MCMD_DIPLOMACY_EMBARGO:
         case MCMD_DIPLOMACY_TARIFF_DEFAULT:
         case MCMD_DIPLOMACY_TARIFF_GOOD:
+        case MCMD_DIPLOMACY_TRADE_STANCE:
+        case MCMD_DIPLOMACY_GIFT:
+        case MCMD_DIPLOMACY_DEAL:
             if (!need_country()) return false;
             if (command.other == 0 || command.other == command.country ||
                 country_slot_for_handle(command.other) < 0) {
                 error = "command_country_unknown";
                 return false;
             }
+            if (command.longs.size() > 1) { error = "command_bad_receipt"; return false; }
             if (command.op == MCMD_DIPLOMACY_TARIFF_GOOD && command.count < 0) {
                 error = "command_bad_good";
                 return false;
             }
+            if (command.op == MCMD_DIPLOMACY_TRADE_STANCE && (command.count < 0 || command.count > DIPLO_TRADE_EMBARGO)) {
+                error = "command_bad_stance"; return false;
+            }
+            if (command.op == MCMD_DIPLOMACY_GIFT && (command.count < 0 || command.count > 2)) {
+                error = "command_bad_gift"; return false;
+            }
+            if (command.op == MCMD_DIPLOMACY_DEAL && (command.count < DIPLO_TREATY_OPEN_BORDERS ||
+                    command.count > DIPLO_TREATY_ALLIANCE || command.value <= 0)) {
+                error = "command_bad_deal"; return false;
+            }
+            break;
+        case MCMD_DIPLOMACY_RESPOND:
+            if (!need_country()) return false;
+            if (!command.other || command.count < 0 || command.count > 2 ||
+                command.value < DIPLO_PROPOSE_OPEN_BORDERS || command.value > DIPLO_PROPOSE_CALL_TO_ARMS ||
+                !command.longs.empty()) { error = "command_bad_response"; return false; }
             break;
         default:
             error = "command_unknown_op";

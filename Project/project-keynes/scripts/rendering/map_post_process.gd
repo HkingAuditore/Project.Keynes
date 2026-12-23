@@ -19,7 +19,11 @@ var _wide := false
 
 
 static func quality_for(quality: int, mobile: bool, web: bool) -> int:
-	if mobile or web:
+	# 移动端 TBDR GPU 上 BackBufferCopy 会打断 RenderPass 并触发整屏显存回写，
+	# 高清晰度下带宽开销极大，因此移动端统一关闭 Bloom。
+	if mobile:
+		return 0
+	if web:
 		return 1 if quality == 2 else 0
 	return clampi(quality, 0, 2)
 

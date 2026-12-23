@@ -180,8 +180,8 @@ func _test_country_panel_interactive() -> void:
 		panel.show_section("diplomacy", {"country_name": "测试大帝国", "current_day": 120})
 		await _settle(3)
 		var dip := panel.get_node("%DiplomacyWorkspace")
-		_expect("DiplomacyWorkspace(%s) OverviewGrid is 1 column in portrait" % tag,
-			(dip.get_node("%OverviewGrid") as GridContainer).columns == 1)
+		_expect("DiplomacyWorkspace(%s) trade stances fold to 2 columns in portrait" % tag,
+			(dip.get_node("%Stances") as GridContainer).columns == 2)
 		_expect("DiplomacyWorkspace(%s) stays inside viewport" % tag,
 			_inside_width(dialog, vp.x), _rect_info(dialog))
 

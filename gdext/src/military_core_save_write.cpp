@@ -664,7 +664,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
     }
     w.end();
     w.begin(kSection_Diplomacy);
-    w.u8(1); // diplomacy schema version 1
+    w.u8(DIPLOMACY_SCHEMA);
     w.u64(_next_coalition_id);
     // Route-B coalition metadata per war.
     w.u32(uint32_t(_wars.size()));
@@ -681,6 +681,11 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.u8(row.embargo);
         w.i32(row.tariff_default_bp);
         w.i32(row.opinion_dynamic_x100);
+        w.i64(row.last_gift_day);
+        w.u8(row.gift_streak);
+        w.i64(row.last_envoy_day);
+        w.i64(row.trade_policy_day);
+        for (const int64_t day : row.refused_until) w.i64(day);
         w.u32(uint32_t(row.good_tariffs.size()));
         for (const auto &g : row.good_tariffs) {
             w.i32(g.good_id);
@@ -699,7 +704,9 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(row.nap_cooldown_until);
         w.u8(row.alliance);
         w.i64(row.alliance_since);
+        w.i64(row.alliance_cooldown_until);
     }
+#include "military_core_diplomacy_save_write.inc"
     w.end();
     w.u16(kSection_End);
     w.u32(PKMI_MAGIC ^ (uint32_t)w.out.size());

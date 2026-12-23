@@ -26,6 +26,10 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
             review._lots.count[lot] = 10000;
         }
         review.set_ai_country(0, true);
+        // Equal dislike of both neighbours: only what is seen may decide.
+        review._last_digest = d;
+        for (int32_t other : {1, 2}) review.adjust_dynamic_opinion(handle_for(0), handle_for(other),
+            -40 - review.compute_opinion(0, other, d).total);
         review._ai_next_decision_day[0] = 30;
         std::vector<MilitaryIntent> requests;
         review.run_country_ai(d, requests);
@@ -168,7 +172,7 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         auto test = sim.core;
         auto &war = test._wars.front();
         std::vector<MilitaryIntent> terms;
-        test.execute_treaty(war, {MPEACE_INSTALLMENTS, 4, 0}, {100}, 0, sim.day, terms);
+        test.execute_treaty(war, {MPEACE_INSTALLMENTS, 4, 0}, {100}, 0, test.last_day(), terms);
         test.sync_fronts(sim.dg, false); // normal post-treaty day boundary
         auto due = sim.dg;
         due.day = sim.day + 30;

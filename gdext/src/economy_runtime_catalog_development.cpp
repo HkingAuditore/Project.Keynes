@@ -177,6 +177,61 @@ bool NativeEconomyRuntime::compile_family_catalog(
     }
     return compile_family_trait_catalog(catalog, error);
 }
+bool NativeEconomyRuntime::is_wildcard_culture_group(
+        int32_t culture_group) const {
+    if (culture_group < 0 ||
+        culture_group >= static_cast<int32_t>(_family_culture_group_ids.size()) ||
+        _family_culture_group_ids.size() <= 1 ||
+        _family_culture_group_ids[static_cast<size_t>(culture_group)] != "default") {
+        return false;
+    }
+    for (int32_t group_id : _family_surname_culture_group_ids) {
+        if (group_id == culture_group) return false;
+    }
+    return true;
+}
+int32_t NativeEconomyRuntime::resolve_family_culture_group(
+        int32_t ethnicity, uint64_t seed_hash) const {
+    const int32_t mapped = ethnicity >= 0 &&
+        ethnicity < static_cast<int32_t>(_ethnicity_culture_group_ids.size())
+        ? _ethnicity_culture_group_ids[static_cast<size_t>(ethnicity)] : 0;
+    if (!is_wildcard_culture_group(mapped)) return mapped;
+    std::vector<int64_t> group_weights(_family_culture_group_ids.size(), 0);
+    int64_t total_weight = 0;
+    for (size_t i = 0; i < _family_surname_weights.size() &&
+         i < _family_surname_culture_group_ids.size(); ++i) {
+        const int32_t group_id = _family_surname_culture_group_ids[i];
+        if (group_id < 0 ||
+            group_id >= static_cast<int32_t>(group_weights.size())) continue;
+        const int64_t w = std::max(0, _family_surname_weights[i]);
+        group_weights[static_cast<size_t>(group_id)] += w;
+        total_weight += w;
+    }
+    if (total_weight <= 0) return mapped;
+    int64_t roll = static_cast<int64_t>(
+        trace_hash_mix(seed_hash, 0x43554c54ULL) %
+        static_cast<uint64_t>(total_weight));
+    for (int32_t g = 0; g < static_cast<int32_t>(group_weights.size()); ++g) {
+        const int64_t w = group_weights[static_cast<size_t>(g)];
+        if (w <= 0) continue;
+        if (roll < w) return g;
+        roll -= w;
+    }
+    return mapped;
+}
+bool NativeEconomyRuntime::is_historical_figure(
+        int32_t surname_id, int32_t given_name_id) const {
+    if (surname_id < 0 || given_name_id < 0 ||
+        static_cast<size_t>(surname_id) + 1 >= _historical_figure_offsets.size()) {
+        return false;
+    }
+    const int32_t begin = _historical_figure_offsets[static_cast<size_t>(surname_id)];
+    const int32_t end = _historical_figure_offsets[static_cast<size_t>(surname_id) + 1];
+    if (begin >= end) return false;
+    const auto first = _historical_figure_given_name_indices.begin() + begin;
+    const auto last = _historical_figure_given_name_indices.begin() + end;
+    return std::binary_search(first, last, given_name_id);
+}
 bool NativeEconomyRuntime::compile_person_catalog(
         const Dictionary &catalog, std::string &error) {
     _person_given_name_pack_id = dict_string(
@@ -184,10 +239,15 @@ bool NativeEconomyRuntime::compile_person_catalog(
     _person_given_name_ids = packed_strings(catalog, "person_given_name_ids");
     _person_given_name_text = packed_strings(catalog, "person_given_name_text");
     _person_given_name_weights = packed_i32(catalog, "person_given_name_weights");
+    const std::vector<std::string> given_culture_keys =
+        packed_strings(catalog, "person_given_name_culture_group_ids");
+    _person_given_name_culture_group_ids.assign(_person_given_name_ids.size(), -1);
     _person_catalog_hash = dict_num<int64_t>(catalog, "person_catalog_hash", 0);
     if (_person_given_name_ids.empty() ||
         _person_given_name_ids.size() != _person_given_name_text.size() ||
         _person_given_name_ids.size() != _person_given_name_weights.size() ||
+        (!given_culture_keys.empty() &&
+         given_culture_keys.size() != _person_given_name_ids.size()) ||
         _person_catalog_hash.get() == 0) {
         error = "person_given_name_catalog_invalid";
         return false;
@@ -202,11 +262,59 @@ bool NativeEconomyRuntime::compile_person_catalog(
             error = "person_given_name_catalog_not_sorted_unique";
             return false;
         }
+        if (!given_culture_keys.empty() && !given_culture_keys[i].empty()) {
+            const auto it = std::lower_bound(_family_culture_group_ids.begin(),
+                _family_culture_group_ids.end(), given_culture_keys[i]);
+            if (it == _family_culture_group_ids.end() ||
+                *it != given_culture_keys[i]) {
+                error = "person_given_name_culture_group_unknown";
+                return false;
+            }
+            _person_given_name_culture_group_ids[i] = static_cast<int32_t>(
+                it - _family_culture_group_ids.begin());
+        }
         weight_sum += _person_given_name_weights[i];
     }
     if (weight_sum <= 0) {
         error = "person_given_name_weight_sum_invalid";
         return false;
+    }
+    _historical_figure_share_q16 = dict_num<int32_t>(
+        catalog, "historical_figure_share_q16", 0);
+    const std::vector<int32_t> hf_surnames =
+        packed_i32(catalog, "historical_figure_surname_indices");
+    const std::vector<int32_t> hf_givens =
+        packed_i32(catalog, "historical_figure_given_name_indices");
+    const std::vector<int32_t> hf_weights =
+        packed_i32(catalog, "historical_figure_weights");
+    _historical_figure_offsets.assign(_family_surname_ids.size() + 1, 0);
+    _historical_figure_given_name_indices.clear();
+    _historical_figure_weights.clear();
+    if (_historical_figure_share_q16 < 0 || _historical_figure_share_q16 > 65536 ||
+        hf_surnames.size() != hf_givens.size() ||
+        hf_surnames.size() != hf_weights.size()) {
+        error = "historical_figure_catalog_invalid";
+        return false;
+    }
+    if (!hf_surnames.empty()) {
+        for (size_t i = 0; i < hf_surnames.size(); ++i) {
+            if (hf_surnames[i] < 0 ||
+                hf_surnames[i] >= static_cast<int32_t>(_family_surname_ids.size()) ||
+                hf_givens[i] < 0 ||
+                hf_givens[i] >= static_cast<int32_t>(_person_given_name_ids.size()) ||
+                hf_weights[i] <= 0 ||
+                (i > 0 && std::tie(hf_surnames[i - 1], hf_givens[i - 1]) >=
+                    std::tie(hf_surnames[i], hf_givens[i]))) {
+                error = "historical_figure_catalog_invalid";
+                return false;
+            }
+            ++_historical_figure_offsets[static_cast<size_t>(hf_surnames[i]) + 1];
+        }
+        for (size_t s = 1; s < _historical_figure_offsets.size(); ++s) {
+            _historical_figure_offsets[s] += _historical_figure_offsets[s - 1];
+        }
+        _historical_figure_given_name_indices = hf_givens;
+        _historical_figure_weights = hf_weights;
     }
     return true;
 }

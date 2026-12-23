@@ -236,7 +236,20 @@ func _refresh_hud_alerts_and_badges(host, economy: Dictionary, cash_valid: bool,
 					diplo_tone = tone
 		host._country_action_bar.set_badge("economy", econ_tone)
 		host._country_action_bar.set_badge("technology", tech_tone)
-		host._country_action_bar.set_badge("diplomacy", diplo_tone)
+		var envoys := _waiting_envoys(host)
+		host._country_action_bar.set_badge("diplomacy", "action" if envoys > 0 and diplo_tone.is_empty() else diplo_tone)
+		host._country_action_bar.set_count("diplomacy", envoys)
+
+
+## 等候答复的来使数，取自已发布的事件队列。
+func _waiting_envoys(host) -> int:
+	if host._player_controller == null or not host._player_controller.has_method("narrative_service"):
+		return 0
+	var service = host._player_controller.narrative_service()
+	if service == null:
+		return 0
+	return ([service.active_offer()] + service.ready_queue()).filter(func(offer):
+		return String((offer.get("meta", {}) as Dictionary).get("kind", "")) == "diplomacy").size()
 
 
 func _published_active_wars(host) -> Array:

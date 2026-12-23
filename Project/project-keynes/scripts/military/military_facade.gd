@@ -38,6 +38,7 @@ const SPEC_COMMON := {
 		"war.declare", "war.set_objective", "peace.propose", "peace.respond",
 		"diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance",
 		"diplomacy.embargo", "diplomacy.tariff_default", "diplomacy.tariff_good",
+		"diplomacy.set_trade_stance", "diplomacy.send_gift", "diplomacy.propose_deal",
 	],
 }
 
@@ -382,8 +383,9 @@ func propose_peace(country: int, war: int, terms: Array) -> Dictionary:
 		"other": war, "terms": terms}])
 
 
-func respond_peace(country: int, war: int, accept: bool) -> Dictionary:
-	return submit([{"op": "peace.respond", "country": country, "other": war,
+## 答复敌国的和约；`proposal` 是后台发布的提议编号，条款以后台保存的为准。
+func respond_peace(country: int, proposal: int, accept: bool) -> Dictionary:
+	return submit([{"op": "peace.respond", "country": country, "proposal": proposal,
 		"count": 1 if accept else 0}])
 
 

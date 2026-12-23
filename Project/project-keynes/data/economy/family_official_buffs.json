@@ -127,8 +127,13 @@
       "description_template": "蔬果需求的消费量增加 X%，蛋白质需求的消费量减少 Y%",
       "range_text": "X∈[20%,60%]；Y∈[10%,30%]",
       "appearance_condition": "—",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": []
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.automated_agriculture",
+        "tech.canning",
+        "tech.household_landholding",
+        "tech.mechanized_agriculture"
+      ]
     },
     {
       "key": "c004_clothing",
@@ -359,8 +364,11 @@
       "description_template": "家庭用品需求的消费量增加 X%",
       "range_text": "X∈[20%,60%]",
       "appearance_condition": "—",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": []
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.guild_organization",
+        "tech.managerial_hierarchy"
+      ]
     },
     {
       "key": "c011_housing",
@@ -390,8 +398,14 @@
       "description_template": "居住维护需求的消费量增加 X%",
       "range_text": "X∈[15%,50%]",
       "appearance_condition": "—",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": []
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.earth_building",
+        "tech.kiln_firing",
+        "tech.reinforced_concrete",
+        "tech.road_engineering",
+        "tech.timber_sawing"
+      ]
     },
     {
       "key": "c012_hygiene",
@@ -463,8 +477,14 @@
       "description_template": "奢侈消费量增加 X%，身份消费量增加 Y%",
       "range_text": "X∈[25%,75%]；Y∈[15%,50%]",
       "appearance_condition": "—",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": []
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.corporate_management",
+        "tech.fermentation",
+        "tech.guild_apprenticeship",
+        "tech.guild_organization",
+        "tech.managerial_hierarchy"
+      ]
     },
     {
       "key": "c014_recreation",
@@ -622,8 +642,13 @@
       "description_template": "职业装备需求的消费量增加 X%",
       "range_text": "X∈[20%,60%]",
       "appearance_condition": "—",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": []
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.copper_annealing",
+        "tech.iron_smelting",
+        "tech.machine_tools",
+        "tech.stone_knapping"
+      ]
     },
     {
       "key": "c019_austere",
@@ -4547,8 +4572,16 @@
       "description_template": "家族成员成为地主或工业资本家的可能性增加 X%",
       "range_text": "X∈[30%,100%]",
       "appearance_condition": "当地存在可由家族投资的建筑",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": []
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society",
+        "tech.blast_furnace",
+        "tech.estate_cereal_management",
+        "tech.natural_copper_working",
+        "tech.pastoral_networks",
+        "tech.surface_coal_collection",
+        "tech.tenant_paddy_management"
+      ]
     },
     {
       "key": "j009_letters",
@@ -5428,8 +5461,14 @@
       ],
       "appearance_condition": "无条件",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.corporate_management",
+        "tech.fermentation",
+        "tech.guild_apprenticeship",
+        "tech.guild_organization",
+        "tech.managerial_hierarchy"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -7854,7 +7893,9 @@
       "appearance_condition": "无条件",
       "target_copy": "该家族所属国家的全部地块",
       "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_keys": [
+        "tech.early_knowledge_institution"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -9577,7 +9618,7 @@
       "target_copy": "治所本地块",
       "prerequisite_technology_any": false,
       "prerequisite_technology_keys": [
-        "tech.early_trade"
+        "tech.agrarian_society"
       ],
       "random_pool_eligible": true
     },
@@ -9637,7 +9678,9 @@
       "appearance_condition": "本家族在同一行政区划内至少2个地块拥有分支",
       "target_copy": "家族区内建筑与自身",
       "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -10133,7 +10176,9 @@
       "appearance_condition": "分支位于行政区划的非治所下属地块",
       "target_copy": "该家族分支所在的本地块",
       "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -16013,10 +16058,15 @@
         "威望Ⅳ：本地蔬果需求量提高20%。",
         "威望Ⅴ：本地蔬果需求量提高24%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.automated_agriculture",
+        "tech.canning",
+        "tech.household_landholding",
+        "tech.mechanized_agriculture"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -16082,10 +16132,13 @@
         "威望Ⅳ：本地清洁卫生需求量提高20%。",
         "威望Ⅴ：本地清洁卫生需求量提高24%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.petrochemical_industry",
+        "tech.urban_sanitation"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -16151,10 +16204,16 @@
         "威望Ⅳ：本地调味品需求量提高20%。",
         "威望Ⅴ：本地调味品需求量提高24%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.brine_collection",
+        "tech.estate_plantation_management",
+        "tech.industrial_chemistry",
+        "tech.spice_shade_gardening",
+        "tech.wild_spice_collection"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -16220,10 +16279,14 @@
         "威望Ⅳ：本地休闲娱乐需求量提高25%。",
         "威望Ⅴ：本地休闲娱乐需求量提高30%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.corporate_management",
+        "tech.digital_computing",
+        "tech.fermentation"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -16289,10 +16352,13 @@
         "威望Ⅳ：本地家用器皿需求量降低20%。",
         "威望Ⅴ：本地家用器皿需求量降低24%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.factory_system",
+        "tech.hand_pottery"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -16358,10 +16424,16 @@
         "威望Ⅳ：本地居住维护需求量降低15%。",
         "威望Ⅴ：本地居住维护需求量降低18%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.earth_building",
+        "tech.kiln_firing",
+        "tech.reinforced_concrete",
+        "tech.road_engineering",
+        "tech.timber_sawing"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -16427,10 +16499,15 @@
         "威望Ⅳ：本地职业装备需求量降低20%。",
         "威望Ⅴ：本地职业装备需求量降低24%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.copper_annealing",
+        "tech.iron_smelting",
+        "tech.machine_tools",
+        "tech.stone_knapping"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -16496,10 +16573,15 @@
         "威望Ⅳ：本地医疗保健需求量提高20%。",
         "威望Ⅴ：本地医疗保健需求量提高24%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.commercial_estates",
+        "tech.modern_medicine",
+        "tech.seed_selection",
+        "tech.wild_medicinal_herb_collection"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -17064,9 +17146,15 @@
       ],
       "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
+      "prerequisite_technology_any": true,
       "prerequisite_technology_keys": [
-        "tech.early_trade"
+        "tech.automated_agriculture",
+        "tech.estate_cereal_management",
+        "tech.household_landholding",
+        "tech.mechanized_agriculture",
+        "tech.rainfed_wheat_cultivation",
+        "tech.swidden_maize_cultivation",
+        "tech.wild_wheat_collection"
       ],
       "random_pool_eligible": true
     },
@@ -17279,9 +17367,12 @@
       ],
       "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
+      "prerequisite_technology_any": true,
       "prerequisite_technology_keys": [
-        "tech.early_trade"
+        "tech.hand_spinning",
+        "tech.household_production",
+        "tech.synthetic_fiber_engineering",
+        "tech.textile_machinery"
       ],
       "random_pool_eligible": true
     },
@@ -17421,9 +17512,10 @@
       ],
       "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
+      "prerequisite_technology_any": true,
       "prerequisite_technology_keys": [
-        "tech.early_trade"
+        "tech.corporate_management",
+        "tech.fermentation"
       ],
       "random_pool_eligible": true
     },
@@ -17492,9 +17584,10 @@
       ],
       "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
+      "prerequisite_technology_any": true,
       "prerequisite_technology_keys": [
-        "tech.early_trade"
+        "tech.corporate_management",
+        "tech.guild_apprenticeship"
       ],
       "random_pool_eligible": true
     },
@@ -17563,9 +17656,10 @@
       ],
       "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
+      "prerequisite_technology_any": true,
       "prerequisite_technology_keys": [
-        "tech.early_trade"
+        "tech.factory_system",
+        "tech.hand_pottery"
       ],
       "random_pool_eligible": true
     },
@@ -17634,9 +17728,10 @@
       ],
       "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
+      "prerequisite_technology_any": true,
       "prerequisite_technology_keys": [
-        "tech.early_trade"
+        "tech.brine_collection",
+        "tech.industrial_chemistry"
       ],
       "random_pool_eligible": true
     },
@@ -20943,10 +21038,20 @@
         "威望Ⅳ：本地农业工人满意度（受生活条件上限约束）提高10%。",
         "威望Ⅴ：本地农业工人满意度（受生活条件上限约束）提高12%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.adaptive_irrigation",
+        "tech.aquaculture",
+        "tech.automated_agriculture",
+        "tech.highland_precision_agriculture",
+        "tech.mechanical_threshing",
+        "tech.mechanized_agriculture",
+        "tech.modern_husbandry",
+        "tech.pastoral_networks",
+        "tech.terrace_farming"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -21012,10 +21117,20 @@
         "威望Ⅳ：本地产业工人满意度（受生活条件上限约束）提高10%。",
         "威望Ⅴ：本地产业工人满意度（受生活条件上限约束）提高12%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.atmospheric_engine",
+        "tech.blast_furnace",
+        "tech.canning",
+        "tech.gunpowder_weapons",
+        "tech.hydraulic_engineering",
+        "tech.industrialization",
+        "tech.oceanic_provisioning",
+        "tech.reinforced_concrete",
+        "tech.textile_machinery"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -21150,10 +21265,12 @@
         "威望Ⅳ：本地学者满意度（受生活条件上限约束）提高10%。",
         "威望Ⅴ：本地学者满意度（受生活条件上限约束）提高12%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
       "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_keys": [
+        "tech.early_knowledge_institution"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -21495,10 +21612,12 @@
         "威望Ⅳ：本地佃农满意度（受生活条件上限约束）提高10%。",
         "威望Ⅴ：本地佃农满意度（受生活条件上限约束）提高12%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
       "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_keys": [
+        "tech.tenant_paddy_management"
+      ],
       "random_pool_eligible": true
     },
     {
@@ -21564,10 +21683,24 @@
         "威望Ⅳ：本地自耕农满意度（受生活条件上限约束）提高10%。",
         "威望Ⅴ：本地自耕农满意度（受生活条件上限约束）提高12%。"
       ],
-      "appearance_condition": "无条件",
+      "appearance_condition": "达到科技要求",
       "target_copy": "该家族分支所在的本地块",
-      "prerequisite_technology_any": false,
-      "prerequisite_technology_keys": [],
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.cotton_gardening",
+        "tech.herd_management",
+        "tech.highland_tuber_farming",
+        "tech.horse_domestication",
+        "tech.household_landholding",
+        "tech.rainfed_field_system",
+        "tech.rainfed_wheat_cultivation",
+        "tech.ridge_tuber_cultivation",
+        "tech.seed_selection",
+        "tech.spice_shade_gardening",
+        "tech.swidden_maize_cultivation",
+        "tech.upland_rice_propagation",
+        "tech.wetland_rice_gardening"
+      ],
       "random_pool_eligible": true
     }
   ]

@@ -247,6 +247,8 @@ const char *NativeSimulationHost::stage_narrative(DayExecution &day) {
             *_economy_production_runtime, day_index, input.country.handle));
     if (!dispatch_narrative_independence(day_index + 1))
         return "narrative_independence_dispatch_failed";
+    for (const auto &lapsed : _executor_narrative->take_diplomacy_replies())
+        if (!submit_narrative_diplomacy(lapsed, day_index + 1)) return "narrative_diplomacy_dispatch_failed";
     if (next >= 0 && !enqueue_event_consumer_ack(NARRATIVE_CONSUMER, next, day_index + 1,
             _generation.load(std::memory_order_relaxed) + 1, false))
         return "narrative_events_ack_dispatch_failed";

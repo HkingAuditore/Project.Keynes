@@ -28,6 +28,7 @@ const LandformTypeScript = preload("res://scripts/geography/landform_type.gd")
 const DEFAULT_SETTLEMENT_PROFILE_PATH := "res://data/economy/default_settlement.tres"
 const DEFAULT_FAMILY_SURNAME_PACK_PATH := "res://data/economy/default_family_surnames.tres"
 const DEFAULT_PERSON_GIVEN_NAME_PACK_PATH := "res://data/economy/default_person_given_names.tres"
+const DEFAULT_HISTORICAL_FIGURE_PACK_PATH := "res://data/economy/default_historical_figures.tres"
 const DEFAULT_FAMILY_TRAIT_CATALOG_PATH := "res://data/economy/default_family_traits.tres"
 const DEFAULT_FAMILY_EFFECT_CATALOG_PATH := "res://data/economy/default_family_effects.tres"
 const Q16_ONE := 65536
@@ -540,6 +541,18 @@ static func _compile_native_catalog(context,
 				return {"ok": false, "reason": "loading_canceled"}
 		if key != "ok":
 			catalog[key] = person_columns[key]
+	var historical_pack = load(DEFAULT_HISTORICAL_FIGURE_PACK_PATH)
+	if historical_pack != null and historical_pack.has_method("compile_native_columns"):
+		var historical_columns: Dictionary = historical_pack.compile_native_columns(catalog)
+		if not bool(historical_columns.get("ok", false)):
+			return historical_columns
+		for key in historical_columns:
+			if context != null:
+				await context.checkpoint("economy")
+				if context.canceled:
+					return {"ok": false, "reason": "loading_canceled"}
+			if key != "ok":
+				catalog[key] = historical_columns[key]
 	var trait_catalog = family_trait_catalog_override
 	if trait_catalog == null:
 		trait_catalog = FamilyTraitCatalogScript.load_default()
@@ -589,7 +602,10 @@ static func _compile_native_catalog(context,
 	for key in ["ethnicity_culture_group_ids", "family_culture_group_ids",
 			"family_culture_group_display_names", "family_culture_group_naming_formats",
 			"family_culture_group_separators", "family_culture_group_suffixes",
-			"family_surname_culture_group_ids"]:
+			"family_surname_culture_group_ids", "person_given_name_culture_group_ids",
+			"historical_figure_pack_id", "historical_figure_share_q16",
+			"historical_figure_surname_indices", "historical_figure_given_name_indices",
+			"historical_figure_weights"]:
 		catalog_v39.erase(key)
 	catalog_v39["family_catalog_hash"] = family_v39_hash
 	catalog["family_catalog_compat_hash_v39"] = family_v39_hash

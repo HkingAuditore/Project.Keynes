@@ -485,6 +485,11 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint8_t>(h, row.embargo);
         h = mix_scalar<int32_t>(h, row.tariff_default_bp);
         h = mix_scalar<int32_t>(h, row.opinion_dynamic_x100);
+        h = mix_scalar<int64_t>(h, row.last_gift_day);
+        h = mix_scalar<uint8_t>(h, row.gift_streak);
+        h = mix_scalar<int64_t>(h, row.last_envoy_day);
+        h = mix_scalar<int64_t>(h, row.trade_policy_day);
+        for (const int64_t day : row.refused_until) h = mix_scalar<int64_t>(h, day);
         h = mix_scalar<uint64_t>(h, (uint64_t)row.good_tariffs.size());
         for (const auto &g : row.good_tariffs) {
             h = mix_scalar<int32_t>(h, g.good_id);
@@ -503,6 +508,41 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, row.nap_cooldown_until);
         h = mix_scalar<uint8_t>(h, row.alliance);
         h = mix_scalar<int64_t>(h, row.alliance_since);
+        h = mix_scalar<int64_t>(h, row.alliance_cooldown_until);
+    }
+    h = mix_scalar<uint64_t>(h, _next_proposal_id);
+    h = mix_scalar<uint64_t>(h, _next_payment_id);
+    h = mix_scalar<uint64_t>(h, _next_note_id);
+    for (const auto &row : _diplo_proposals) {
+        h = mix_scalar<uint64_t>(h, row.id);
+        h = mix_scalar<uint8_t>(h, row.kind);
+        h = mix_scalar<uint8_t>(h, row.join_reason);
+        h = mix_scalar<uint64_t>(h, row.from_handle);
+        h = mix_scalar<uint64_t>(h, row.to_handle);
+        h = mix_scalar<int64_t>(h, row.created_day);
+        h = mix_scalar<int32_t>(h, row.war_id);
+        h = mix_scalar<int64_t>(h, row.amount);
+        h = mix_scalar<uint64_t>(h, (uint64_t)row.ints.size());
+        for (const int32_t value : row.ints) h = mix_scalar<int32_t>(h, value);
+        for (const int64_t value : row.longs) h = mix_scalar<int64_t>(h, value);
+    }
+    for (const auto &row : _diplo_payments) {
+        h = mix_scalar<uint64_t>(h, row.id);
+        h = mix_scalar<uint8_t>(h, row.treaty);
+        h = mix_scalar<uint64_t>(h, row.from_handle);
+        h = mix_scalar<uint64_t>(h, row.to_handle);
+        h = mix_scalar<int64_t>(h, row.amount);
+        h = mix_scalar<int32_t>(h, row.gain);
+        h = mix_scalar<int64_t>(h, row.caller);
+    }
+    for (const auto &row : _diplo_notes) {
+        h = mix_scalar<uint64_t>(h, row.id);
+        h = mix_scalar<int64_t>(h, row.day);
+        h = mix_scalar<uint8_t>(h, row.kind);
+        h = mix_scalar<uint8_t>(h, row.detail);
+        h = mix_scalar<uint64_t>(h, row.from_handle);
+        h = mix_scalar<uint64_t>(h, row.to_handle);
+        h = mix_scalar<int64_t>(h, row.value);
     }
     return h;
 }

@@ -455,10 +455,10 @@ void fragment() {
 	// 下游不再重算（重算等于把 §3.8 的预算翻倍）。
 #ifdef PK_CELL_FIELD
 	HexCellField cell_field = pk_hex_cell_field_default(v_world);
-	vec4 cell_e0 = vec4(0.0);
-	vec4 cell_e1 = vec4(0.0);
-	vec4 cell_e2 = vec4(0.0);
-	pk_cell_field_classes(cell_field, cell_e0, cell_e1, cell_e2);
+	// 直接内联三次查表，避免在大型 fragment 中走结构体 + 多 out 参数函数（规避部分移动 GPU 驱动误编译）。
+	vec4 cell_e0 = pk_cell_class_at(cell_field.c0);
+	vec4 cell_e1 = pk_cell_class_at(cell_field.c1);
+	vec4 cell_e2 = pk_cell_class_at(cell_field.c2);
 #endif
 	// v10.noise-cache：本像素只采样一次全局噪声包，供后续"随机抖动/强度扰动"
 	// 类视觉细节复用。真正需要独立频率/方向/时间推进的结构噪声（水纹、河口等）

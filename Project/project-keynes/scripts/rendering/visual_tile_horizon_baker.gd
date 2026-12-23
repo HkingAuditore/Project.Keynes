@@ -9,6 +9,8 @@ const TRACE_SHADER := "res://shaders/compute/visual_tile_horizon_trace.glsl"
 const BLUR_SHADER := "res://shaders/compute/visual_tile_horizon_blur.glsl"
 const WORKGROUP_SIZE := 8
 const MAX_MIP_LEVELS := 16
+# Submit trace in small layer batches so weak GPUs (e.g. GT 1030 on D3D12) do not hit OS TDR.
+const TRACE_BATCH_LAYERS := 1
 
 var _cancelled: bool = false
 var _generation_id: int = -1
@@ -213,6 +215,13 @@ func _run_compute(tiles, params: Dictionary) -> Dictionary:
 		_owned_rids.append(rid)
 
 	var command_t0 := Time.get_ticks_usec()
+	var command_record_ms := 0.0
+	var submit_ms := 0.0
+	var sync_ms := 0.0
+	var tree := Engine.get_main_loop() as SceneTree
+
+	# 1. Decode + Hi-Z pyramid (fast single batch).
+	var batch_t0 := Time.get_ticks_usec()
 	var compute_list := _rd.compute_list_begin()
 	_rd.compute_list_bind_compute_pipeline(compute_list, shader_bundle.decode_pipeline)
 	_rd.compute_list_bind_uniform_set(compute_list, decode_set, 0)
@@ -244,7 +253,18 @@ func _run_compute(tiles, params: Dictionary) -> Dictionary:
 		_rd.compute_list_dispatch(compute_list,
 			_groups(mip_sizes[level].x), _groups(mip_sizes[level].y), 1)
 		_rd.compute_list_add_barrier(compute_list)
+	_rd.compute_list_end()
+	command_record_ms += float(Time.get_ticks_usec() - batch_t0) / 1000.0
+	var submit_t0 := Time.get_ticks_usec()
+	_rd.submit()
+	_submitted = true
+	submit_ms += float(Time.get_ticks_usec() - submit_t0) / 1000.0
+	var sync_t0 := Time.get_ticks_usec()
+	_rd.sync()
+	_submitted = false
+	sync_ms += float(Time.get_ticks_usec() - sync_t0) / 1000.0
 
+	# 2. Trace in per-layer batches so each GPU submission stays well under OS TDR limits.
 	var trace_push := PackedByteArray()
 	trace_push.resize(80)
 	_encode_vec2i(trace_push, 0, layout.logical_size)
@@ -262,13 +282,38 @@ func _run_compute(tiles, params: Dictionary) -> Dictionary:
 	trace_push.encode_float(60, float(params.get("bias", 0.004)))
 	trace_push.encode_float(64, float(params.get("max_horizon_angle", 1.309)))
 	trace_push.encode_float(68, float(params.get("max_distance_world", 0.0)))
-	_rd.compute_list_bind_compute_pipeline(compute_list, shader_bundle.trace_pipeline)
-	_rd.compute_list_bind_uniform_set(compute_list, trace_set, 0)
-	_rd.compute_list_set_push_constant(compute_list, trace_push, trace_push.size())
-	_rd.compute_list_dispatch(compute_list,
-		_groups(layout.layer_size.x), _groups(layout.layer_size.y), layout.layer_count)
-	_rd.compute_list_add_barrier(compute_list)
+	var layer_offset := 0
+	while layer_offset < layout.layer_count:
+		if _cancelled or int(layout.generation_id) != _generation_id:
+			_cleanup()
+			return _failure("stale_generation", t0)
+		var batch_layers := mini(TRACE_BATCH_LAYERS, layout.layer_count - layer_offset)
+		trace_push.encode_s32(72, layer_offset)
+		batch_t0 = Time.get_ticks_usec()
+		compute_list = _rd.compute_list_begin()
+		_rd.compute_list_bind_compute_pipeline(compute_list, shader_bundle.trace_pipeline)
+		_rd.compute_list_bind_uniform_set(compute_list, trace_set, 0)
+		_rd.compute_list_set_push_constant(compute_list, trace_push, trace_push.size())
+		_rd.compute_list_dispatch(compute_list,
+			_groups(layout.layer_size.x), _groups(layout.layer_size.y), batch_layers)
+		_rd.compute_list_end()
+		command_record_ms += float(Time.get_ticks_usec() - batch_t0) / 1000.0
+		submit_t0 = Time.get_ticks_usec()
+		_rd.submit()
+		_submitted = true
+		submit_ms += float(Time.get_ticks_usec() - submit_t0) / 1000.0
+		if tree != null:
+			await tree.process_frame
+		if _cancelled or int(layout.generation_id) != _generation_id:
+			_cleanup()
+			return _failure("stale_generation", t0)
+		sync_t0 = Time.get_ticks_usec()
+		_rd.sync()
+		_submitted = false
+		sync_ms += float(Time.get_ticks_usec() - sync_t0) / 1000.0
+		layer_offset += batch_layers
 
+	# 3. Blur pass across all layers once raw trace outputs are complete.
 	var blur_push := PackedByteArray()
 	blur_push.resize(48)
 	_encode_vec2i(blur_push, 0, layout.logical_size)
@@ -277,29 +322,29 @@ func _run_compute(tiles, params: Dictionary) -> Dictionary:
 	_encode_vec2i(blur_push, 24, layout.layer_size)
 	blur_push.encode_s32(32, layout.gutter_px)
 	blur_push.encode_s32(36, 1 if layout.wrap_x else 0)
+	batch_t0 = Time.get_ticks_usec()
+	compute_list = _rd.compute_list_begin()
 	_rd.compute_list_bind_compute_pipeline(compute_list, shader_bundle.blur_pipeline)
 	_rd.compute_list_bind_uniform_set(compute_list, blur_set, 0)
 	_rd.compute_list_set_push_constant(compute_list, blur_push, blur_push.size())
 	_rd.compute_list_dispatch(compute_list,
 		_groups(layout.layer_size.x), _groups(layout.layer_size.y), layout.layer_count)
 	_rd.compute_list_end()
-	var command_record_ms := float(Time.get_ticks_usec() - command_t0) / 1000.0
-	var submit_t0 := Time.get_ticks_usec()
+	command_record_ms += float(Time.get_ticks_usec() - batch_t0) / 1000.0
+	submit_t0 = Time.get_ticks_usec()
 	_rd.submit()
 	_submitted = true
-	var submit_ms := float(Time.get_ticks_usec() - submit_t0) / 1000.0
+	submit_ms += float(Time.get_ticks_usec() - submit_t0) / 1000.0
 
-	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null:
-		await tree.process_frame
 		await tree.process_frame
 	if _cancelled or int(layout.generation_id) != _generation_id:
 		_cleanup()
 		return _failure("stale_generation", t0)
-	var sync_t0 := Time.get_ticks_usec()
+	sync_t0 = Time.get_ticks_usec()
 	_rd.sync()
 	_submitted = false
-	var sync_ms := float(Time.get_ticks_usec() - sync_t0) / 1000.0
+	sync_ms += float(Time.get_ticks_usec() - sync_t0) / 1000.0
 	# Release large compute inputs before allocating the CPU readback buffer.
 	_free_owned_rid(blur_set)
 	_free_owned_rid(trace_set)

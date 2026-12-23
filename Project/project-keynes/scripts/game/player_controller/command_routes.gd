@@ -103,6 +103,9 @@ const SUPPORTED_COMMANDS := {
 	PlayerCommandValidation.COMMAND_DIPLOMACY_EMBARGO: true,
 	PlayerCommandValidation.COMMAND_DIPLOMACY_TARIFF_DEFAULT: true,
 	PlayerCommandValidation.COMMAND_DIPLOMACY_TARIFF_GOOD: true,
+	PlayerCommandValidation.COMMAND_DIPLOMACY_TRADE_STANCE: true,
+	PlayerCommandValidation.COMMAND_DIPLOMACY_GIFT: true,
+	PlayerCommandValidation.COMMAND_DIPLOMACY_DEAL: true,
 }
 
 const MILITARY_COMMANDS := {
@@ -152,4 +155,7 @@ const MILITARY_COMMANDS := {
 	PlayerCommandValidation.COMMAND_DIPLOMACY_EMBARGO: "diplomacy.embargo",
 	PlayerCommandValidation.COMMAND_DIPLOMACY_TARIFF_DEFAULT: "diplomacy.tariff_default",
 	PlayerCommandValidation.COMMAND_DIPLOMACY_TARIFF_GOOD: "diplomacy.tariff_good",
+	PlayerCommandValidation.COMMAND_DIPLOMACY_TRADE_STANCE: "diplomacy.set_trade_stance",
+	PlayerCommandValidation.COMMAND_DIPLOMACY_GIFT: "diplomacy.send_gift",
+	PlayerCommandValidation.COMMAND_DIPLOMACY_DEAL: "diplomacy.propose_deal",
 }
