@@ -26,15 +26,16 @@ func _run() -> void:
 	var settings := get_tree().root.get_node_or_null("GameSettings")
 	var before: Dictionary = settings.values() if settings != null else {}
 	if settings != null:
-		settings.update({"master_volume": 0.25, "music_volume": 0.6, "sfx_volume": 0.4}, false)
+		settings.update({"master_volume": 0.25, "music_volume": 0.6, "sfx_volume": 0.4, "ambience_volume": 0.35}, false)
 	else:
-		audio.apply_settings({"master_volume": 0.25, "music_volume": 0.6, "sfx_volume": 0.4})
+		audio.apply_settings({"master_volume": 0.25, "music_volume": 0.6, "sfx_volume": 0.4, "ambience_volume": 0.35})
 	var snapshot: Dictionary = audio.diagnostics()
 	_check(snapshot.banks == 4, "four banks loaded")
 	_check(absf(snapshot.tension - 0.8) < 0.001, "parameter readback")
 	_check(absf(snapshot.master_volume - 0.25) < 0.001 and not snapshot.master_muted, "settings reach FMOD Master")
-	_check(absf(snapshot.music_volume - 0.6) < 0.001 and absf(snapshot.sfx_volume - 0.4) < 0.001,
-		"music and sfx volumes reach FMOD")
+	_check(absf(snapshot.music_volume - 0.6) < 0.001 and absf(snapshot.sfx_volume - 0.4) < 0.001
+		and absf(snapshot.ambience_volume - 0.35) < 0.001,
+		"music, sfx, and ambience volumes reach FMOD")
 	if settings != null:
 		settings.update({"master_volume": 0.0}, false)
 	else:

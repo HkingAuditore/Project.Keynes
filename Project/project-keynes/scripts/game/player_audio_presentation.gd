@@ -56,7 +56,8 @@ static func _update_world_soundscape(owner: PlayerController, world_rect: Rect2,
 		return
 	var sampler = _get_soundscape_sampler(owner)
 	var weights: Dictionary = sampler.sample_view(map_data, world_rect, hex_size, road_cells, city_cells, force, fog_enabled)
-	audio.update_world_soundscape(weights, zoom_ratio, false)
+	var pans: Dictionary = sampler.last_pans() if sampler.has_method("last_pans") else {}
+	audio.update_world_soundscape(weights, zoom_ratio, false, pans)
 
 
 static func _apply_camera_view_scale_compensation(owner: PlayerController) -> void:

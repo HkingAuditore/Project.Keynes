@@ -112,10 +112,10 @@ func _run() -> void:
 	# Master-bus + independent music/sfx settings: linear -> dB, same formula as GameSettings.
 	var master := AudioServer.get_bus_index("Master")
 	var settings := get_node_or_null("/root/GameSettings")
-	var original := {"master_volume": 0.8, "music_volume": 1.0, "sfx_volume": 1.0}
+	var original := {"master_volume": 0.8, "music_volume": 1.0, "sfx_volume": 1.0, "ambience_volume": 0.7}
 	if settings != null:
 		original = settings.values()
-	audio.apply_settings({"master_volume": 0.5, "music_volume": 0.4, "sfx_volume": 0.3})
+	audio.apply_settings({"master_volume": 0.5, "music_volume": 0.4, "sfx_volume": 0.3, "ambience_volume": 0.2})
 	var applied := db_to_linear(AudioServer.get_bus_volume_db(master))
 	_check(absf(applied - 0.5) <= 0.02 and not AudioServer.is_bus_mute(master),
 		"master volume 0.5 -> %.3f linear" % applied)
@@ -123,7 +123,9 @@ func _run() -> void:
 	_check(absf(applied_music - 0.4) <= 0.02, "music volume 0.4 -> %.3f linear" % applied_music)
 	_check(absf(float(native.diagnostics().get("sfx_volume", -1.0)) - 0.3) <= 0.01,
 		"sfx volume reported in diagnostics")
-	audio.apply_settings({"master_volume": 0.0, "music_volume": 0.4, "sfx_volume": 0.3})
+	_check(absf(float(native.diagnostics().get("ambience_volume", -1.0)) - 0.2) <= 0.01,
+		"ambience volume reported in diagnostics")
+	audio.apply_settings({"master_volume": 0.0, "music_volume": 0.4, "sfx_volume": 0.3, "ambience_volume": 0.2})
 	_check(AudioServer.is_bus_mute(master), "zero master volume mutes Master bus")
 	audio.apply_settings(original)
 
@@ -165,8 +167,15 @@ func _run() -> void:
 		_check(native.music_key == audio._era_suite_key(era), "modern era %d music key matches" % era)
 		_check(audio.set_active_suite_music_state(3), "modern era %d war track resolves" % era)
 		_check(audio.set_active_suite_music_state(0), "modern era %d exploration track resolves" % era)
-	_check(audio.update_world_soundscape({"ocean": 0.7, "grassland": 0.3}, 0.2), "native soundscape updates")
+	_check(audio.update_world_soundscape({"ocean": 0.7, "grassland": 0.3}, 0.2, false, {"ocean": -0.8, "grassland": 0.6}), "native soundscape updates with stereo pans")
 	_check(native.get_node_or_null("Ambience_ocean") != null, "native ocean loop created")
+	var pans: Dictionary = native.diagnostics().get("ambience_pans", {})
+	_check(float(pans.get("ocean", 0.0)) < -0.5 and float(pans.get("grassland", 0.0)) > 0.4,
+		"native soundscape applies left/right stereo pans (%s)" % [str(pans)])
+	audio.apply_settings({"master_volume": 0.8, "music_volume": 1.0, "sfx_volume": 1.0, "ambience_volume": 0.5})
+	var ocean_player := native.get_node_or_null("Ambience_ocean") as AudioStreamPlayer
+	_check(ocean_player != null and db_to_linear(ocean_player.volume_db) < 0.35,
+		"native ocean bed trimmed and scaled by ambience_volume")
 	audio.stop_world_soundscape()
 	_check(audio.diagnostics().get("backend") == "native", "diagnostics.backend == native")
 

@@ -256,7 +256,7 @@ func _show_settings() -> void:
 	var settings_service := get_node_or_null("/root/GameSettings")
 	var current: Dictionary = settings_service.values() if settings_service != null else {
 		"render_quality": "auto", "ui_scale_percent": 100,
-		"master_volume": 0.8, "music_volume": 1.0, "sfx_volume": 1.0}
+		"master_volume": 0.8, "music_volume": 1.0, "sfx_volume": 1.0, "ambience_volume": 0.7}
 	var layout_active := false
 	if settings_service != null and settings_service.has_method("ui_scaling"):
 		var scaling = settings_service.call("ui_scaling")

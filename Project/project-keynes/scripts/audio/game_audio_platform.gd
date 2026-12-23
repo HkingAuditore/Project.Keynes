@@ -120,8 +120,14 @@ var _core := 0
 var _master := 0
 var _lifecycle_paused := false
 var _mixer_suspended := false
+## 代码内置环境音衰减系数（约 -9.1 dB），用来抵消 FMOD bgsCurve (+6.5 dB) 与
+## 近景 masterZoomCurve (+6.0 dB) 的过度抬升，避免海浪/风声盖过音乐与音效。
+const AMBIENCE_GAIN_TRIM := 0.35
+const MAX_STEREO_PAN := 0.85
+
 var _music_volume := 1.0
 var _sfx_volume := 1.0
+var _ambience_volume := 0.7
 var _banks: Array[int] = []
 
 ## era -> StudioBank 句柄。
@@ -359,6 +365,7 @@ func _connect_settings_and_feedback() -> void:
 func apply_settings(values: Dictionary) -> void:
 	_music_volume = clampf(float(values.get("music_volume", 1.0)), 0.0, 1.0)
 	_sfx_volume = clampf(float(values.get("sfx_volume", 1.0)), 0.0, 1.0)
+	_ambience_volume = clampf(float(values.get("ambience_volume", 0.7)), 0.0, 1.0)
 	if _native != null:
 		_native.apply_settings(values)
 		return
@@ -381,6 +388,33 @@ func _apply_sfx_volume(instance: int) -> void:
 	if instance == 0:
 		return
 	ClassDB.class_call_static("StudioEventInstance", "set_volume", instance, _sfx_volume)
+
+
+func _apply_ambience_volume(instance: int) -> void:
+	if instance == 0:
+		return
+	ClassDB.class_call_static("StudioEventInstance", "set_volume", instance, _ambience_volume * AMBIENCE_GAIN_TRIM)
+
+
+## 把世界坐标映射为当前镜头屏幕空间的左右声像 (-MAX_STEREO_PAN .. +MAX_STEREO_PAN)。
+func world_pos_to_pan(world_pos: Vector2) -> float:
+	if world_pos == Vector2.INF or not is_inside_tree():
+		return 0.0
+	var viewport := get_viewport()
+	if viewport == null:
+		return 0.0
+	var camera := viewport.get_camera_2d()
+	if camera == null:
+		return 0.0
+	var center_x := camera.global_position.x
+	var half_width := maxf((viewport.get_visible_rect().size.x * 0.5) / maxf(absf(camera.zoom.x), 0.001), 1.0)
+	if camera.has_method("current_world_view_rect"):
+		var view_rect: Rect2 = camera.current_world_view_rect()
+		if view_rect.size.x > 1.0:
+			center_x = view_rect.get_center().x
+			half_width = maxf(view_rect.size.x * 0.5, 1.0)
+	var normalized := clampf((world_pos.x - center_x) / half_width, -1.0, 1.0)
+	return normalized * MAX_STEREO_PAN
 
 
 func _on_audio_volumes_updated() -> void:
@@ -494,7 +528,8 @@ func play_event_cue(cue: StringName, world_pos: Vector2 = Vector2.INF) -> bool:
 	if now < int(_event_next_ms.get(cue, 0)):
 		return false
 	if _native != null:
-		if not _native.play_cue("events", cue, int(call("era_index")) if has_method("era_index") else 0):
+		var pan := world_pos_to_pan(world_pos)
+		if not _native.play_cue("events", cue, int(call("era_index")) if has_method("era_index") else 0, 1.0, 1.0, pan):
 			return false
 		_event_next_ms[cue] = now + int(EVENT_COOLDOWN_MS.get(cue, 0))
 		event_sound_played.emit(cue)

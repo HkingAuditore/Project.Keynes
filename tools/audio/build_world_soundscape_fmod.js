@@ -83,13 +83,14 @@ function main() {
     mt.addRegion(0.0, loopLen, "Ambience_Loop", P.regionLoopMode.Looping);
 
     var biomeKeys = Object.keys(manifest.biomes);
-    // Ambience_v4 stems average -31..-40 dB (BGM is -19..-23 dB), so lift BGS beds
-    // cleanly into the audible layer and scale strongly with camera proximity.
-    var bgsCurve = [[0.00, -80.0], [0.03, -22.0], [0.18, -5.0], [0.55, 2.5], [1.00, 6.5]];
-    var detailCurve = [[0.00, -80.0], [0.15, -28.0], [0.35, -7.0], [0.70, 0.5], [1.00, 4.5]];
-    // Closer camera (CameraZoom -> 0.0) makes the visible biome/city soundscape much stronger;
-    // zooming out to globe overview (CameraZoom -> 1.0) smoothly recedes it into the distance.
-    var masterZoomCurve = [[0.00, 6.0], [0.25, 3.0], [0.50, -1.5], [0.75, -8.5], [1.00, -20.0]];
+    // Ambience_v4 stems average -31..-40 dB (BGM is -19..-23 dB), kept restrained so ocean/wind
+    // beds sit softly beneath music & UI. Runtime also applies AMBIENCE_GAIN_TRIM and an independent
+    // ambience_volume slider until banks are rebuilt with these updated curves.
+    var bgsCurve = [[0.00, -80.0], [0.03, -26.0], [0.18, -11.0], [0.55, -4.0], [1.00, 0.0]];
+    var detailCurve = [[0.00, -80.0], [0.15, -30.0], [0.35, -11.0], [0.70, -3.5], [1.00, 0.0]];
+    // Closer camera (CameraZoom -> 0.0) keeps the visible biome/city soundscape present without
+    // overpowering the mix; zooming out to globe overview (CameraZoom -> 1.0) recedes smoothly.
+    var masterZoomCurve = [[0.00, 0.0], [0.25, -2.5], [0.50, -6.5], [0.75, -13.0], [1.00, -24.0]];
 
     for (var i = 0; i < biomeKeys.length; i++) {
         var bKey = biomeKeys[i];

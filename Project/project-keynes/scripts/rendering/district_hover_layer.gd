@@ -15,9 +15,14 @@ const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 const HoverGeometry = preload("res://scripts/rendering/district_hover_geometry.gd")
 const PlanningPreviewDraw = preload("res://scripts/rendering/district_planning_preview_draw.gd")
 const HoverCellDraw = preload("res://scripts/rendering/district_hover_cell_draw.gd")
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
 const TagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
 
 const MIN_HOVER_ZOOM := 0.35
+const HOVER_MIN_INTERVAL_MS := 55
+const HOVER_SWEEP_WINDOW_MS := 160
+const HOVER_SWEEP_MAX_STREAK := 6
 const LIFT_PIXELS := 5.2
 const LIFT_SCALE := 1.028
 const LIFT_MAX_EXPAND_HEX_RATIO := 0.28
@@ -50,6 +55,8 @@ var _last_mouse_screen := Vector2(-99999.0, -99999.0)
 var _last_canvas_xform := Transform2D.IDENTITY
 var _pointer_hover_cell: int = -1
 var _panel_focus_did: int = -1
+var _last_hover_sfx_ms: int = -1000
+var _hover_sweep_streak: int = 0
 
 var _active_cell: int = -1
 var _cell_anim_t: float = 0.0
@@ -270,6 +277,7 @@ func _process(_delta: float) -> void:
 		_last_mouse_screen = mouse_pos
 		return
 
+	var pointer_moved := _last_mouse_screen.x > -90000.0 and mouse_pos.distance_squared_to(_last_mouse_screen) >= 0.25
 	if mouse_pos.distance_squared_to(_last_mouse_screen) < 0.25 and xform == _last_canvas_xform:
 		return
 	_last_mouse_screen = mouse_pos
@@ -284,6 +292,33 @@ func _process(_delta: float) -> void:
 		_pointer_hover_cell = idx
 		_set_active_cell(idx)
 		_sync_effective_district()
+		if idx >= 0 and pointer_moved:
+			_play_tile_hover_sound(idx)
+
+
+func _play_tile_hover_sound(cell_idx: int) -> void:
+	if cell_idx < 0 or TouchUI.is_touch() or Input.get_mouse_button_mask() != 0:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_hover_sfx_ms < HOVER_MIN_INTERVAL_MS:
+		return
+	var is_water := _map != null and cell_idx < _map.is_water_arr.size() and _map.is_water_arr[cell_idx] != 0
+	var base_volume := 0.26 if is_water else 0.30
+	var base_pitch := 0.92 if is_water else 1.04
+	var is_sweep := now - _last_hover_sfx_ms <= HOVER_SWEEP_WINDOW_MS
+	var cue := &"hover"
+	var volume := base_volume
+	var pitch := base_pitch
+	if is_sweep:
+		_hover_sweep_streak = mini(_hover_sweep_streak + 1, HOVER_SWEEP_MAX_STREAK)
+		cue = &"sweep"
+		var t := float(_hover_sweep_streak) / float(HOVER_SWEEP_MAX_STREAK)
+		volume = base_volume * lerpf(0.88, 0.68, t)
+		pitch = base_pitch + float(_hover_sweep_streak) * 0.02
+	else:
+		_hover_sweep_streak = 0
+	_last_hover_sfx_ms = now
+	UIAudioFeedback.play_tile(self, cue, volume, pitch)
 
 
 func _in_viewport_rect(pos: Vector2) -> bool:

@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS := {
 	"master_volume": 0.8,
 	"music_volume": 1.0,
 	"sfx_volume": 1.0,
+	"ambience_volume": 0.7,
 	"autosave_enabled": true,
 	"autosave_frequency": "year",
 	"event_pause_mask": 255,
@@ -53,6 +54,8 @@ var _signals_bound := false
 @onready var _music_volume: HSlider = %MusicVolume
 @onready var _sfx_volume_value_label: Label = %SfxVolumeValueLabel
 @onready var _sfx_volume: HSlider = %SfxVolume
+@onready var _ambience_volume_value_label: Label = %AmbienceVolumeValueLabel
+@onready var _ambience_volume: HSlider = %AmbienceVolume
 @onready var _autosave_frequency: OptionButton = %AutosaveFrequency
 @onready var _event_pause = %EventPauseOptions
 @onready var _ai_settings_button: Button = %AiSettingsButton
@@ -80,6 +83,10 @@ func _bind_signals() -> void:
 		_sfx_volume.value_changed.connect(func(val: float) -> void:
 			if _sfx_volume_value_label != null:
 				_sfx_volume_value_label.text = "%d%%" % int(round(val * 100.0)))
+	if _ambience_volume != null:
+		_ambience_volume.value_changed.connect(func(val: float) -> void:
+			if _ambience_volume_value_label != null:
+				_ambience_volume_value_label.text = "%d%%" % int(round(val * 100.0)))
 	if _ai_settings_button != null:
 		_ai_settings_button.pressed.connect(func() -> void: ai_settings_requested.emit())
 
@@ -146,6 +153,11 @@ func configure(current: Dictionary, touch_profile: bool, initial_event_mask: int
 		_sfx_volume.value = sfx_vol
 	if _sfx_volume_value_label != null:
 		_sfx_volume_value_label.text = "%d%%" % int(round(sfx_vol * 100.0))
+	var ambience_vol := float(merged.get("ambience_volume", 0.7))
+	if _ambience_volume != null:
+		_ambience_volume.value = ambience_vol
+	if _ambience_volume_value_label != null:
+		_ambience_volume_value_label.text = "%d%%" % int(round(ambience_vol * 100.0))
 	if _reduce_motion != null:
 		_reduce_motion.button_pressed = bool(merged.get("reduce_motion", false))
 	var autosave_selected := "off" if not bool(merged.get("autosave_enabled", true)) \
@@ -188,6 +200,8 @@ func build_payload() -> Dictionary:
 		payload["music_volume"] = _music_volume.value
 	if _sfx_volume != null:
 		payload["sfx_volume"] = _sfx_volume.value
+	if _ambience_volume != null:
+		payload["ambience_volume"] = _ambience_volume.value
 	if _reduce_motion != null:
 		payload["reduce_motion"] = _reduce_motion.button_pressed
 	if _autosave_frequency != null and _autosave_frequency.selected >= 0:

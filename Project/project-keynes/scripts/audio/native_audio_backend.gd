@@ -16,6 +16,9 @@ const ERA_CUES := [&"building_complete", &"trade", &"territory_expand", &"popula
 	&"battle_clash", &"battle_victory", &"battle_defeat", &"peace_treaty", &"diplomacy_envoy",
 	&"family_turn", &"family_seal", &"family_link"]
 const MAX_VOICES := 12
+## 代码内置环境音衰减系数（约 -5.2 dB），避免海浪等环境底床盖过音乐与音效。
+const AMBIENCE_GAIN_TRIM := 0.55
+const MAX_STEREO_PAN := 0.85
 
 var music: AudioStreamPlayer
 var _music_xfade: AudioStreamPlayer
@@ -23,8 +26,11 @@ var _music_xfade_tween: Tween = null
 var music_key := &""
 var _voices: Array[AudioStreamPlayer] = []
 var _voice_is_music: Array[bool] = []
+var _voice_is_ambience: Array[bool] = []
+var _voice_panners: Array[AudioEffectPanner] = []
 var _music_volume := 1.0
 var _sfx_volume := 1.0
+var _ambience_volume := 0.7
 var _streams: Dictionary = {}
 ## 已经报过「缺失」的路径。只用来把重复的警告压成一条，**不缓存失败结果**：
 ## 音乐包异步挂载后仍会重新 load，语义不变。
@@ -39,7 +45,9 @@ var _pending_suite := -1
 var _active_era := -1
 var _music_state := 0
 var _ambience_players: Dictionary = {}
+var _ambience_panners: Dictionary = {}
 var _ambience_weights: Dictionary = {}
+var _ambience_pans: Dictionary = {}
 var _ambience_detail_timer := 0.0
 var _pending_from_intro := true
 var _pending_section := 0
@@ -56,10 +64,13 @@ func _ready() -> void:
 	_music_xfade = _player("MusicXfade")
 	_music_xfade.volume_db = _linear_to_volume_db(0.0)
 	for index in MAX_VOICES:
-		var voice := _player("Effect%d" % index)
+		var voice_bus := StringName("PK_SfxVoice_%d" % index)
+		_voice_panners.append(_ensure_panner_bus(voice_bus))
+		var voice := _player("Effect%d" % index, voice_bus)
 		voice.volume_db = _linear_to_volume_db(_sfx_volume)
 		_voices.append(voice)
 		_voice_is_music.append(false)
+		_voice_is_ambience.append(false)
 	if OS.has_feature("web"):
 		var script: Variant = load("res://scripts/audio/web_music_stream.gd")
 		if script != null:
@@ -101,12 +112,29 @@ func _request_transitions_pack(path: String) -> void:
 	_music_loader.ensure_pack("trans", Callable(self, "_on_transitions_pack_ready"))
 
 
-func _player(player_name: String) -> AudioStreamPlayer:
+func _ensure_panner_bus(bus_name: StringName) -> AudioEffectPanner:
+	var bus_idx := AudioServer.get_bus_index(bus_name)
+	if bus_idx < 0:
+		bus_idx = AudioServer.get_bus_count()
+		AudioServer.add_bus(bus_idx)
+		AudioServer.set_bus_name(bus_idx, bus_name)
+		AudioServer.set_bus_send(bus_idx, &"Master")
+	for fx_idx in AudioServer.get_bus_effect_count(bus_idx):
+		var existing := AudioServer.get_bus_effect(bus_idx, fx_idx)
+		if existing is AudioEffectPanner:
+			return existing as AudioEffectPanner
+	var panner := AudioEffectPanner.new()
+	panner.pan = 0.0
+	AudioServer.add_bus_effect(bus_idx, panner)
+	return panner
+
+
+func _player(player_name: String, bus_name: StringName = &"Master") -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	player.name = player_name
 	# Decode music as a stream instead of expanding minutes of audio into Web samples.
 	player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
-	player.bus = &"Master"
+	player.bus = bus_name
 	add_child(player)
 	return player
 
@@ -214,8 +242,9 @@ func set_music_state(state: int) -> bool:
 	return true
 
 
-func play_cue(category: String, cue: StringName, era: int = 0, gain: float = 1.0, pitch: float = 1.0) -> bool:
+func play_cue(category: String, cue: StringName, era: int = 0, gain: float = 1.0, pitch: float = 1.0, pan: float = 0.0) -> bool:
 	var resolved_cue := cue
+	var effective_pan := clampf(pan, -MAX_STEREO_PAN, MAX_STEREO_PAN) if category != "ui" else 0.0
 	if category == "ui":
 		match cue:
 			&"hover", &"sweep", &"tile_paint":
@@ -228,16 +257,16 @@ func play_cue(category: String, cue: StringName, era: int = 0, gain: float = 1.0
 		if not ResourceLoader.exists(variant):
 			variant = ROOT + "events/" + String(resolved_cue) + "_0_%d.ogg" % randi_range(0, 2)
 		if ResourceLoader.exists(variant):
-			return _one_shot(variant, false, gain, pitch)
+			return _one_shot(variant, false, gain, pitch, effective_pan)
 	if category == "ui" and String(resolved_cue).begins_with("family_turn_"):
 		var variant := ROOT + "events/family_turn_0_%s.ogg" % String(resolved_cue).get_slice("_", 2)
 		if ResourceLoader.exists(variant):
-			return _one_shot(variant, false, gain, pitch)
+			return _one_shot(variant, false, gain, pitch, 0.0)
 	if category == "ui":
 		var variant := base + "_%d.ogg" % randi_range(1, 2)
 		if ResourceLoader.exists(variant) and randf() < 0.67:
-			return _one_shot(variant, false, gain, pitch)
-	return _one_shot(base + ".ogg", false, gain, pitch)
+			return _one_shot(variant, false, gain, pitch, 0.0)
+	return _one_shot(base + ".ogg", false, gain, pitch, effective_pan)
 
 
 func play_transition(event_path: String) -> bool:
@@ -257,7 +286,7 @@ func play_transition(event_path: String) -> bool:
 	return played
 
 
-func _one_shot(path: String, is_music: bool = false, gain: float = 1.0, pitch: float = 1.0) -> bool:
+func _one_shot(path: String, is_music: bool = false, gain: float = 1.0, pitch: float = 1.0, pan: float = 0.0, use_ambience_volume: bool = false) -> bool:
 	if _lifecycle_paused:
 		return false
 	var stream := _stream(path)
@@ -272,32 +301,45 @@ func _one_shot(path: String, is_music: bool = false, gain: float = 1.0, pitch: f
 	var voice := _voices[voice_index]
 	_next_voice = (voice_index + 1) % MAX_VOICES
 	_voice_is_music[voice_index] = is_music
+	_voice_is_ambience[voice_index] = use_ambience_volume
+	if voice_index < _voice_panners.size() and _voice_panners[voice_index] != null:
+		_voice_panners[voice_index].pan = clampf(pan, -MAX_STEREO_PAN, MAX_STEREO_PAN)
+	var base_volume := (_ambience_volume * AMBIENCE_GAIN_TRIM) if use_ambience_volume \
+		else (_music_volume if is_music else _sfx_volume)
 	voice.stop()
 	voice.stream_paused = false
-	voice.volume_db = _linear_to_volume_db((_music_volume if is_music else _sfx_volume) * gain)
+	voice.volume_db = _linear_to_volume_db(base_volume * gain)
 	voice.pitch_scale = clampf(pitch, 0.5, 2.0)
 	voice.stream = stream
 	voice.play()
 	return true
 
 
-func update_soundscape(weights: Dictionary, zoom: float) -> bool:
+func update_soundscape(weights: Dictionary, zoom: float, pans: Dictionary = {}) -> bool:
 	var proximity := lerpf(1.0, 0.15, clampf(zoom, 0.0, 1.0))
 	for key in weights:
 		var weight := clampf(float(weights[key]), 0.0, 1.0) * proximity
 		_ambience_weights[key] = weight
+		var pan := float(_ambience_pans.get(key, 0.0))
+		if pans.has(key):
+			pan = clampf(float(pans[key]), -1.0, 1.0) * MAX_STEREO_PAN
+		_ambience_pans[key] = pan
 		if not _ambience_players.has(key) and weight > 0.001:
 			var stream := _stream(ROOT + "ambience/" + String(key) + ".ogg")
 			if stream == null:
 				continue
-			var player := _player("Ambience_" + String(key))
+			var bus_name := StringName("PK_Amb_" + String(key))
+			_ambience_panners[key] = _ensure_panner_bus(bus_name)
+			var player := _player("Ambience_" + String(key), bus_name)
 			stream.loop = true
 			player.stream = stream
-			player.volume_db = _linear_to_volume_db(weight * _sfx_volume)
+			player.volume_db = _linear_to_volume_db(weight * _ambience_volume * AMBIENCE_GAIN_TRIM)
 			player.play()
 			_ambience_players[key] = player
 		if _ambience_players.has(key):
-			_ambience_players[key].volume_db = _linear_to_volume_db(weight * _sfx_volume)
+			_ambience_players[key].volume_db = _linear_to_volume_db(weight * _ambience_volume * AMBIENCE_GAIN_TRIM)
+		if _ambience_panners.has(key) and _ambience_panners[key] != null:
+			_ambience_panners[key].pan = pan
 	return true
 
 
@@ -307,6 +349,7 @@ func stop_soundscape() -> void:
 		player.queue_free()
 	_ambience_players.clear()
 	_ambience_weights.clear()
+	_ambience_pans.clear()
 
 
 func _process(delta: float) -> void:
@@ -323,7 +366,9 @@ func _process(delta: float) -> void:
 			biome = String(key)
 			best = float(_ambience_weights[key])
 	if best > 0.05:
-		_one_shot(ROOT + "ambience/" + biome + "_%d.ogg" % randi_range(0, 1), false, best)
+		var base_pan := float(_ambience_pans.get(biome, 0.0))
+		var detail_pan := clampf(base_pan + randf_range(-0.15, 0.15), -MAX_STEREO_PAN, MAX_STEREO_PAN)
+		_one_shot(ROOT + "ambience/" + biome + "_%d.ogg" % randi_range(0, 1), false, best, 1.0, detail_pan, true)
 
 
 static func _linear_to_volume_db(linear: float) -> float:
@@ -336,13 +381,17 @@ static func _linear_to_volume_db(linear: float) -> float:
 func apply_settings(values: Dictionary) -> void:
 	_music_volume = clampf(float(values.get("music_volume", 1.0)), 0.0, 1.0)
 	_sfx_volume = clampf(float(values.get("sfx_volume", 1.0)), 0.0, 1.0)
+	_ambience_volume = clampf(float(values.get("ambience_volume", 0.7)), 0.0, 1.0)
 	if music != null:
 		music.volume_db = _linear_to_volume_db(_music_volume)
 	for index in _voices.size():
 		var is_music := index < _voice_is_music.size() and _voice_is_music[index]
-		_voices[index].volume_db = _linear_to_volume_db(_music_volume if is_music else _sfx_volume)
+		var is_ambience := index < _voice_is_ambience.size() and _voice_is_ambience[index]
+		var base_volume := (_ambience_volume * AMBIENCE_GAIN_TRIM) if is_ambience \
+			else (_music_volume if is_music else _sfx_volume)
+		_voices[index].volume_db = _linear_to_volume_db(base_volume)
 	for key in _ambience_players:
-		_ambience_players[key].volume_db = _linear_to_volume_db(float(_ambience_weights.get(key, 0.0)) * _sfx_volume)
+		_ambience_players[key].volume_db = _linear_to_volume_db(float(_ambience_weights.get(key, 0.0)) * _ambience_volume * AMBIENCE_GAIN_TRIM)
 	var master := AudioServer.get_bus_index("Master")
 	if master < 0:
 		return
@@ -434,4 +483,6 @@ func diagnostics() -> Dictionary:
 		"master_muted": AudioServer.is_bus_mute(master),
 		"music_volume": _music_volume,
 		"sfx_volume": _sfx_volume,
+		"ambience_volume": _ambience_volume,
+		"ambience_pans": _ambience_pans.duplicate(),
 		"timeline_ms": roundi(music.get_playback_position() * 1000.0)}

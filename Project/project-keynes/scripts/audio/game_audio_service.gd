@@ -838,6 +838,7 @@ func diagnostics() -> Dictionary:
 		"mixer_suspended": _mixer_suspended,
 		"music_volume": ClassDB.class_call_static("StudioEventInstance", "get_volume", _music) if _music != 0 else _music_volume,
 		"sfx_volume": _sfx_volume,
+		"ambience_volume": _ambience_volume,
 		"tension": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Tension") if _music != 0 else 0.0,
 		"war": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "War") if _music != 0 else 0.0,
 		"ceremony": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Ceremony") if _music != 0 else 0.0,
@@ -854,7 +855,7 @@ func diagnostics() -> Dictionary:
 
 func _on_audio_volumes_updated() -> void:
 	super._on_audio_volumes_updated()
-	_apply_sfx_volume(_soundscape_inst)
+	_apply_ambience_volume(_soundscape_inst)
 
 
 ## 启动镜头空间声景（6 路生态/人文无缝循环 BGS + 左右声场散射点状 SE）。
@@ -872,7 +873,7 @@ func start_world_soundscape() -> bool:
 	_soundscape_inst = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", _soundscape_desc))
 	if _soundscape_inst == 0:
 		return false
-	_apply_sfx_volume(_soundscape_inst)
+	_apply_ambience_volume(_soundscape_inst)
 	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _soundscape_inst, "CameraZoom", _last_camera_zoom_ratio, true)
 	for key in _SOUNDSCAPE_PARAMS.keys():
 		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _soundscape_inst, _SOUNDSCAPE_PARAMS[key], float(_soundscape_weights.get(key, 0.0)), true)
@@ -890,12 +891,13 @@ func stop_world_soundscape() -> void:
 		_soundscape_inst = 0
 
 
-## 更新空间声景各生态/人文权重（ocean/grassland/mountain/jungle/city/road，均在 0..1）与镜头缩放比。
-func update_world_soundscape(weights: Dictionary, camera_zoom_ratio: float = -1.0, ignore_seek_speed: bool = false) -> bool:
+## 更新空间声景各生态/人文权重（ocean/grassland/mountain/jungle/city/road，均在 0..1）、
+## 镜头缩放比与可选的各生态水平声像（-1.0 左 .. +1.0 右）。
+func update_world_soundscape(weights: Dictionary, camera_zoom_ratio: float = -1.0, ignore_seek_speed: bool = false, pans: Dictionary = {}) -> bool:
 	if _native != null:
 		if camera_zoom_ratio >= 0.0:
 			_last_camera_zoom_ratio = clampf(camera_zoom_ratio, 0.0, 1.0)
-		return _native.update_soundscape(weights, _last_camera_zoom_ratio)
+		return _native.update_soundscape(weights, _last_camera_zoom_ratio, pans)
 	if status != "ready":
 		return false
 	if _soundscape_inst == 0 and not start_world_soundscape():

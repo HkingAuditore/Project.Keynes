@@ -42,6 +42,20 @@ var _last_weights := {
 	"city": 0.0,
 	"road": 0.0,
 }
+var _last_pans := {
+	"ocean": 0.0,
+	"grassland": 0.0,
+	"mountain": 0.0,
+	"jungle": 0.0,
+	"city": 0.0,
+	"road": 0.0,
+}
+
+
+## Returns horizontal screen-space stereo pan (-1.0 left .. +1.0 right) per biome
+## from the most recent `sample_view()` call.
+func last_pans() -> Dictionary:
+	return _last_pans.duplicate()
 
 
 func sample_view(
@@ -75,6 +89,12 @@ func sample_view(
 	var w_jungle := 0.0
 	var w_city := 0.0
 	var w_road := 0.0
+	var px_ocean := 0.0
+	var px_grass := 0.0
+	var px_mtn := 0.0
+	var px_jungle := 0.0
+	var px_city := 0.0
+	var px_road := 0.0
 	var w_total := 0.0
 
 	var sz := maxf(hex_size, 1.0)
@@ -86,6 +106,7 @@ func sample_view(
 		var wy := world_rect.position.y + world_rect.size.y * fy
 		for gx in range(SAMPLE_GRID_X):
 			var fx := (float(gx) + 0.5) / float(SAMPLE_GRID_X)
+			var pan_x := clampf((fx - 0.5) * 2.0, -1.0, 1.0)
 			var wx := world_rect.position.x + world_rect.size.x * fx
 			var cube := HexUtils.world_to_cube(Vector2(wx, wy), sz)
 			var off := HexUtils.v3_to_offset(cube)
@@ -112,22 +133,35 @@ func sample_view(
 
 			if is_w or t == TERRAIN_OCEAN or t == TERRAIN_COAST or t == TERRAIN_LAKE or t == TERRAIN_REEF or t == TERRAIN_KELP:
 				w_ocean += weight
+				px_ocean += weight * pan_x
 			elif t == TERRAIN_MOUNTAIN or elev >= 0.72:
 				w_mtn += weight
+				px_mtn += weight * pan_x
 			elif t == TERRAIN_HILL or t == TERRAIN_MESA:
-				w_mtn += weight * 0.45
-				w_grass += weight * 0.45
+				var hm_w := weight * 0.45
+				w_mtn += hm_w
+				px_mtn += hm_w * pan_x
+				w_grass += hm_w
+				px_grass += hm_w * pan_x
 			elif t == TERRAIN_JUNGLE or t == TERRAIN_FOREST or t == TERRAIN_TAIGA or t == TERRAIN_MANGROVE or t == TERRAIN_SWAMP:
 				w_jungle += weight
+				px_jungle += weight * pan_x
 			elif t == TERRAIN_GRASSLAND or t == TERRAIN_PLAIN or t == TERRAIN_SAVANNA or t == TERRAIN_STEPPE or t == TERRAIN_FLOODPLAIN:
 				w_grass += weight
+				px_grass += weight * pan_x
 			else:
-				w_grass += weight * 0.35
+				var fallback_w := weight * 0.35
+				w_grass += fallback_w
+				px_grass += fallback_w * pan_x
 
 			if city_cells.has(idx):
-				w_city += weight * 2.2
+				var city_w := weight * 2.2
+				w_city += city_w
+				px_city += city_w * pan_x
 			if road_cells.has(idx):
-				w_road += weight * 1.8
+				var road_w := weight * 1.8
+				w_road += road_w
+				px_road += road_w * pan_x
 
 	if w_total <= 0.001:
 		return _last_weights
@@ -139,5 +173,13 @@ func sample_view(
 		"jungle": clampf((w_jungle / w_total) * 1.45, 0.0, 1.0),
 		"city": clampf((w_city / w_total) * 1.80, 0.0, 1.0),
 		"road": clampf((w_road / w_total) * 1.60, 0.0, 1.0),
+	}
+	_last_pans = {
+		"ocean": clampf(px_ocean / w_ocean, -1.0, 1.0) if w_ocean > 0.001 else 0.0,
+		"grassland": clampf(px_grass / w_grass, -1.0, 1.0) if w_grass > 0.001 else 0.0,
+		"mountain": clampf(px_mtn / w_mtn, -1.0, 1.0) if w_mtn > 0.001 else 0.0,
+		"jungle": clampf(px_jungle / w_jungle, -1.0, 1.0) if w_jungle > 0.001 else 0.0,
+		"city": clampf(px_city / w_city, -1.0, 1.0) if w_city > 0.001 else 0.0,
+		"road": clampf(px_road / w_road, -1.0, 1.0) if w_road > 0.001 else 0.0,
 	}
 	return _last_weights

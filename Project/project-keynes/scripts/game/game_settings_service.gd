@@ -42,6 +42,7 @@ const DEFAULTS := {
 	"master_volume": 0.8,
 	"music_volume": 1.0,
 	"sfx_volume": 1.0,
+	"ambience_volume": 0.7,
 	"autosave_enabled": true,
 	"autosave_frequency": "year",
 	"ai_narrative_enabled": false,
@@ -309,6 +310,7 @@ func _validate() -> void:
 	_settings.master_volume = clampf(float(_settings.master_volume), 0.0, 1.0)
 	_settings.music_volume = clampf(float(_settings.music_volume), 0.0, 1.0)
 	_settings.sfx_volume = clampf(float(_settings.sfx_volume), 0.0, 1.0)
+	_settings.ambience_volume = clampf(float(_settings.ambience_volume), 0.0, 1.0)
 	_settings.autosave_enabled = bool(_settings.autosave_enabled)
 	_settings.autosave_frequency = normalize_autosave_frequency(
 		_settings.get("autosave_frequency", DEFAULTS.autosave_frequency))

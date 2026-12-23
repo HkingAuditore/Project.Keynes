@@ -33,6 +33,7 @@ func _run() -> void:
 		"master_volume": 0.35,
 		"music_volume": 0.6,
 		"sfx_volume": 0.45,
+		"ambience_volume": 0.55,
 	}, true)
 	_expect("settings persist", bool(updated.get("ok", false)) \
 		and FileAccess.file_exists("user://settings.cfg"))
@@ -48,6 +49,7 @@ func _run() -> void:
 		and is_equal_approx(float(cfg.get_value("settings", "master_volume", 0.0)), 0.35) \
 		and is_equal_approx(float(cfg.get_value("settings", "music_volume", 0.0)), 0.6) \
 		and is_equal_approx(float(cfg.get_value("settings", "sfx_volume", 0.0)), 0.45) \
+		and is_equal_approx(float(cfg.get_value("settings", "ambience_volume", 0.0)), 0.55) \
 		and not cfg.has_section_key("settings", "master_muted"))
 
 	var original := FileAccess.get_file_as_bytes("user://settings.cfg")
@@ -65,7 +67,8 @@ func _run() -> void:
 		and service.values().render_probe == 3 \
 		and int(service.values().ui_scale_percent) == 125 \
 		and is_equal_approx(float(service.values().music_volume), 0.6) \
-		and is_equal_approx(float(service.values().sfx_volume), 0.45))
+		and is_equal_approx(float(service.values().sfx_volume), 0.45) \
+		and is_equal_approx(float(service.values().ambience_volume), 0.55))
 	service.update({
 		"window_mode": "invalid",
 		"resolution_width": 100,
@@ -75,6 +78,7 @@ func _run() -> void:
 		"master_volume": 4.0,
 		"music_volume": -0.5,
 		"sfx_volume": 2.5,
+		"ambience_volume": -0.2,
 	}, false)
 	var validated: Dictionary = service.values()
 	for invalid in [-1, 6, "2", true, 1.5, null]:
@@ -86,7 +90,8 @@ func _run() -> void:
 		and int(validated.resolution_height) == 4320 \
 		and is_equal_approx(float(validated.master_volume), 1.0) \
 		and is_equal_approx(float(validated.music_volume), 0.0) \
-		and is_equal_approx(float(validated.sfx_volume), 1.0))
+		and is_equal_approx(float(validated.sfx_volume), 1.0) \
+		and is_equal_approx(float(validated.ambience_volume), 0.0))
 	_check_audio_migration_and_form(service)
 	_check_autosave_frequency(service)
 	_check_graphics_options(service)
@@ -150,17 +155,19 @@ func _check_audio_migration_and_form(service: Node) -> void:
 		bool(service.load_settings().get("ok", false))
 		and is_equal_approx(float(service.values().master_volume), 0.0)
 		and is_equal_approx(float(service.values().music_volume), 1.0)
-		and is_equal_approx(float(service.values().sfx_volume), 1.0))
+		and is_equal_approx(float(service.values().sfx_volume), 1.0) \
+		and is_equal_approx(float(service.values().ambience_volume), 0.7))
 	service.apply()
 	var master := AudioServer.get_bus_index("Master")
 	_expect("zero master volume mutes Master bus", master < 0 or AudioServer.is_bus_mute(master))
-	service.update({"master_volume": 0.5, "music_volume": 0.4, "sfx_volume": 0.7}, false)
+	service.update({"master_volume": 0.5, "music_volume": 0.4, "sfx_volume": 0.7, "ambience_volume": 0.6}, false)
 	_expect("non-zero master volume unmutes Master bus", master < 0 or not AudioServer.is_bus_mute(master))
 	var form := preload("res://scenes/ui/game_settings_form.tscn").instantiate() as BoxContainer
-	_expect("shared settings form exposes master/music/sfx sliders without mute checkbox",
+	_expect("shared settings form exposes master/music/sfx/ambience sliders without mute checkbox",
 		form.find_child("Volume", true, false) is HSlider
 		and form.find_child("MusicVolume", true, false) is HSlider
 		and form.find_child("SfxVolume", true, false) is HSlider
+		and form.find_child("AmbienceVolume", true, false) is HSlider
 		and form.find_child("Mute", true, false) == null)
 	form.free()
 

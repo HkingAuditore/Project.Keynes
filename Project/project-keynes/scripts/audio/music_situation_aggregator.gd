@@ -460,31 +460,32 @@ func _consume_military_event(event_type: int, cell_idx: int,
 		return
 	var tree := Engine.get_main_loop() as SceneTree
 	var audio: Node = tree.root.get_node_or_null("GameAudio") if tree != null and tree.root != null else null
+	var event_pos := _cell_world_pos(cell_idx)
 	match event_type:
 		GameplayEventBus.EVENT_MILITARY_WAR_DECLARED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_WAR_DECLARED_TENSION)
 			_military_pressure = minf(MILITARY_WAR_TENSION_CAP, _military_pressure + 0.28)
 			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
-				audio.play_event_cue(&"war_declared")
+				audio.play_event_cue(&"war_declared", event_pos)
 		GameplayEventBus.EVENT_MILITARY_WAR_ENDED:
 			_military_pressure = maxf(0.0, _military_pressure - MILITARY_WAR_ENDED_RELEASE)
 			_crisis_impulse = maxf(_crisis_impulse, 0.08)
 			_ceremony_value = maxf(_ceremony_value, 0.65)
 			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
-				audio.play_event_cue(&"peace_treaty")
+				audio.play_event_cue(&"peace_treaty", event_pos)
 		GameplayEventBus.EVENT_MILITARY_BATTLE_RESOLVED:
 			_crisis_impulse = maxf(_crisis_impulse,
 				MILITARY_BATTLE_WIN_TENSION if matches_player else MILITARY_BATTLE_TENSION)
 			_military_pressure = minf(MILITARY_WAR_TENSION_CAP, _military_pressure + 0.18)
 			if audio != null and audio.has_method("play_event_cue"):
 				if matches_player:
-					audio.play_event_cue(&"battle_victory")
+					audio.play_event_cue(&"battle_victory", event_pos)
 				elif matches_player_i1:
-					audio.play_event_cue(&"battle_defeat")
+					audio.play_event_cue(&"battle_defeat", event_pos)
 		GameplayEventBus.EVENT_MILITARY_ARMY_DESTROYED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_ARMY_DESTROYED_TENSION)
 			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
-				audio.play_event_cue(&"battle_clash")
+				audio.play_event_cue(&"battle_clash", event_pos)
 		GameplayEventBus.EVENT_MILITARY_CELL_CONTROL_CHANGED:
 			# Only settlement-scale flips are worth a spike; empty wilderness
 			# control changes happen constantly on a long front.
@@ -496,9 +497,25 @@ func _consume_military_event(event_type: int, cell_idx: int,
 		GameplayEventBus.EVENT_MILITARY_CONVOY_INTERCEPTED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_CONVOY_TENSION)
 			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
-				audio.play_event_cue(&"battle_clash")
+				audio.play_event_cue(&"battle_clash", event_pos)
 		GameplayEventBus.EVENT_MILITARY_LEVY_APPLIED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_LEVY_TENSION)
+
+
+func _cell_world_pos(cell_idx: int) -> Vector2:
+	if _map == null or cell_idx < 0 or not _map.has_method("cell_at"):
+		return Vector2.INF
+	var cell = _map.cell_at(cell_idx)
+	if cell == null:
+		return Vector2.INF
+	var hex_size := float(_runtime_host.hex_size) if _runtime_host != null else 22.0
+	var pos := HexUtils.cube_to_world(cell.q, cell.r, hex_size)
+	var tree := Engine.get_main_loop() as SceneTree
+	var cam := tree.root.get_viewport().get_camera_2d() if tree != null and tree.root != null and tree.root.get_viewport() != null else null
+	if cam != null:
+		var wrap_width := float(_map.width) * sqrt(3.0) * hex_size
+		pos = HexUtils.nearest_display_world(pos, cam.global_position.x, wrap_width)
+	return pos
 
 
 ## Military payloads name countries by dense slot in i0, while the player is
