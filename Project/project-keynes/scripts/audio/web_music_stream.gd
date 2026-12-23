@@ -15,7 +15,8 @@ extends Node
 
 const PACK_URL_FMT := "music_%s.pck"
 const MOUNT_PATH_FMT := "/tmp/pk_music_%s.pck"
-const ERAS := [&"stone", &"agrarian", &"kingdom", &"empire"]
+const ERAS := [&"stone", &"agrarian", &"kingdom", &"empire", &"exploration", &"enlightenment",
+	&"steam", &"electric", &"atomic", &"information", &"intelligence"]
 
 ## 挂载成功的包名（"stone" / "trans" ...）。
 var _mounted: Dictionary = {}

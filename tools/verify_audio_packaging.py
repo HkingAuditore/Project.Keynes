@@ -52,9 +52,9 @@ BANKS_TOKEN = "assets/audio/banks/*"
 MUSIC_TOKEN = "assets/audio/native/music/*"
 NATIVE_PREFIX = "assets/audio/native/"
 
-ERAS = ("stone", "agrarian", "kingdom", "empire")
-TRANSITIONS = ("trans_stone_to_agrarian", "trans_agrarian_to_kingdom",
-               "trans_kingdom_to_empire")
+ERAS = ("stone", "agrarian", "kingdom", "empire", "exploration", "enlightenment",
+        "steam", "electric", "atomic", "information", "intelligence")
+TRANSITIONS = tuple(f"trans_{prev}_to_{era}" for prev, era in zip(ERAS, ERAS[1:]))
 
 # Android 每个 ABI 必须同时进包的三件套（debug 用 L 版）。文件名必须与
 # libFmodGodot.so 的 NEEDED 逐字一致，Android 链接器不做版本号匹配。
@@ -187,11 +187,11 @@ def names_from_pck(path: pathlib.Path) -> list[str]:
 PROFILES = {
     # 产物档位：FMOD 平台（Windows/Android）看 bank + lib，Web 看 native vorbis。
     # bank 数 = 基础 4（Master.strings/Master/Music/UI）+ 时代 4（Music_<era>）。
-    "fmod": {"era": 0, "trans": 0, "banks": 8, "imports": 0},
-    "native": {"era": 4, "trans": 3, "banks": 0, "imports": -1},
+    "fmod": {"era": 0, "trans": 0, "banks": 15, "imports": 0},
+    "native": {"era": 11, "trans": 10, "banks": 0, "imports": -1},
     # Android 现役契约（2026-11 起）：FMOD-only。Mobile 平台 bank，不打包 OGG，
     # 且游戏不再退到 portable 混音——所以 dex 里必须有 org.fmod 的 Java stub。
-    "fmod_only": {"era": 0, "trans": 0, "banks": 8, "imports": 0},
+    "fmod_only": {"era": 0, "trans": 0, "banks": 15, "imports": 0},
     # 旧契约：FMOD 主 + 初始化失败退 portable，因此 bank 与 OGG 两套都得在。
     # 已废弃，仅留作对照旧产物。
     "fmod_fallback": {"era": 4, "trans": 3, "banks": 4, "imports": -1},

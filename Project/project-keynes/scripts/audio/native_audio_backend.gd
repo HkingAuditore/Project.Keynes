@@ -9,9 +9,12 @@ extends Node
 ## resumes the exact same playback position.
 
 const ROOT := "res://assets/audio/native/"
-const ERAS := [&"stone", &"agrarian", &"kingdom", &"empire"]
-const INTRO_SECONDS := [18.0, 16.0, 16.0, 15.0]
-const SECTION_SECONDS := [54.0, 52.0, 50.0, 50.0]
+const ERAS := [&"stone", &"agrarian", &"kingdom", &"empire", &"exploration", &"enlightenment",
+	&"steam", &"electric", &"atomic", &"information", &"intelligence"]
+const STATE_SUFFIXES := ["", "_state_prosperity", "_state_tension", "_state_war"]
+const ERA_CUES := [&"building_complete", &"trade", &"territory_expand", &"population_grow", &"war_declared",
+	&"battle_clash", &"battle_victory", &"battle_defeat", &"peace_treaty", &"diplomacy_envoy",
+	&"family_turn", &"family_seal", &"family_link"]
 const MAX_VOICES := 12
 
 var music: AudioStreamPlayer
@@ -31,6 +34,13 @@ var _next_voice := 0
 ## 缺的只是"谁来重试"，由下面的 pending 字段提供。
 var _music_loader: Node = null
 var _pending_suite := -1
+var _active_era := -1
+var _music_state := 0
+var _ambience_players: Dictionary = {}
+var _ambience_weights: Dictionary = {}
+var _ambience_detail_timer := 0.0
+var _pending_from_intro := true
+var _pending_section := 0
 var _pending_cue_path := ""
 ## True between APPLICATION_PAUSED/FOCUS_OUT and APPLICATION_RESUMED/FOCUS_IN.
 ## Also exposed to tests through pause_for_lifecycle()/resume_from_lifecycle().
@@ -60,7 +70,7 @@ func _on_suite_pack_ready() -> void:
 		return
 	var era := _pending_suite
 	_pending_suite = -1
-	play_suite(era)
+	play_suite(era, _pending_from_intro, _pending_section)
 
 
 ## 挂载完成后重放过场音效。
@@ -76,7 +86,7 @@ func _request_suite_pack(era: int) -> void:
 	if not OS.has_feature("web") or _music_loader == null:
 		return
 	_pending_suite = era
-	_music_loader.ensure_pack(String(ERAS[clampi(era, 0, 3)]),
+	_music_loader.ensure_pack(String(ERAS[clampi(era, 0, ERAS.size() - 1)]),
 		Callable(self, "_on_suite_pack_ready"))
 
 
@@ -115,22 +125,24 @@ func _stream(path: String) -> AudioStreamOggVorbis:
 
 
 func play_suite(era: int, from_intro: bool = true, section: int = 0) -> bool:
-	var index := clampi(era, 0, 3)
+	var index := clampi(era, 0, ERAS.size() - 1)
 	var key := StringName(String(ERAS[index]) + "_age_suite")
 	if music_key == key and (music.playing or music.stream_paused):
 		return true
 	var stream := _stream(ROOT + "music/" + String(ERAS[index]) + ".ogg")
 	if stream == null:
 		# Web：这首时代曲在独立 pck 里，异步拉取，挂载后重放（_on_suite_pack_ready）。
+		_pending_from_intro = from_intro
+		_pending_section = section
 		_request_suite_pack(index)
 		return false
 	stream.loop = true
-	stream.loop_offset = INTRO_SECONDS[index]
+	stream.loop_offset = 0.0
 	music.stream = stream
 	music_key = key
-	var start: float = 0.0 if from_intro else INTRO_SECONDS[index]
-	if section > 0:
-		start = INTRO_SECONDS[index] + (clampi(section, 1, 3) - 1) * SECTION_SECONDS[index]
+	var start: float = (clampi(section, 1, 3) - 1) * stream.get_length() / 3.0
+	_active_era = index
+	_music_state = 0
 	music.volume_db = _linear_to_volume_db(_music_volume)
 	music.play(start)
 	# If a suite is requested while the app is in the background, remember it but
@@ -151,8 +163,42 @@ func play_music(key: StringName) -> bool:
 	return false
 
 
-func play_cue(category: String, cue: StringName) -> bool:
-	return _one_shot(ROOT + category + "/" + String(cue) + ".ogg", false)
+func set_music_state(state: int) -> bool:
+	if _active_era < 0:
+		return false
+	var target := clampi(state, 0, STATE_SUFFIXES.size() - 1) if state != 4 else 0
+	if target == _music_state:
+		return true
+	var path: String = ROOT + "music/" + String(ERAS[_active_era]) + String(STATE_SUFFIXES[target]) + ".ogg"
+	var stream := _stream(path)
+	if stream == null:
+		return false
+	stream.loop = true
+	stream.loop_offset = 0.0
+	music.stream = stream
+	music.play()
+	music.stream_paused = _lifecycle_paused
+	_music_state = target
+	return true
+
+
+func play_cue(category: String, cue: StringName, era: int = 0) -> bool:
+	var base := ROOT + category + "/" + String(cue)
+	if cue in ERA_CUES:
+		var variant := ROOT + "events/" + String(cue) + "_%d_%d.ogg" % [clampi(era, 0, 3), randi_range(0, 2)]
+		if not ResourceLoader.exists(variant):
+			variant = ROOT + "events/" + String(cue) + "_0_%d.ogg" % randi_range(0, 2)
+		if ResourceLoader.exists(variant):
+			return _one_shot(variant)
+	if category == "ui" and String(cue).begins_with("family_turn_"):
+		var variant := ROOT + "events/family_turn_0_%s.ogg" % String(cue).get_slice("_", 2)
+		if ResourceLoader.exists(variant):
+			return _one_shot(variant)
+	if category == "ui":
+		var variant := base + "_%d.ogg" % randi_range(1, 2)
+		if ResourceLoader.exists(variant) and randf() < 0.67:
+			return _one_shot(variant)
+	return _one_shot(base + ".ogg")
 
 
 func play_transition(event_path: String) -> bool:
@@ -161,9 +207,10 @@ func play_transition(event_path: String) -> bool:
 		"trans_explore_castle": "agrarian_to_kingdom", "trans_explore_imperial": "kingdom_to_empire",
 		"era_stone_to_agrarian": "stone_to_agrarian",
 		"era_agrarian_to_kingdom": "agrarian_to_kingdom", "era_kingdom_to_empire": "kingdom_to_empire"}
-	if not aliases.has(cue):
+	var transition: String = String(aliases.get(cue, cue.trim_prefix("era_")))
+	if not aliases.has(cue) and not cue.begins_with("era_"):
 		return false
-	var path := ROOT + "music/trans_" + String(aliases[cue]) + ".ogg"
+	var path := ROOT + "music/trans_" + transition + ".ogg"
 	var played := _one_shot(path, true)
 	if not played:
 		# Web：过场音效在 music_trans.pck 里，异步拉取后重放。
@@ -171,7 +218,7 @@ func play_transition(event_path: String) -> bool:
 	return played
 
 
-func _one_shot(path: String, is_music: bool = false) -> bool:
+func _one_shot(path: String, is_music: bool = false, gain: float = 1.0) -> bool:
 	if _lifecycle_paused:
 		return false
 	var stream := _stream(path)
@@ -188,10 +235,55 @@ func _one_shot(path: String, is_music: bool = false) -> bool:
 	_voice_is_music[voice_index] = is_music
 	voice.stop()
 	voice.stream_paused = false
-	voice.volume_db = _linear_to_volume_db(_music_volume if is_music else _sfx_volume)
+	voice.volume_db = _linear_to_volume_db((_music_volume if is_music else _sfx_volume) * gain)
 	voice.stream = stream
 	voice.play()
 	return true
+
+
+func update_soundscape(weights: Dictionary, zoom: float) -> bool:
+	var proximity := lerpf(1.0, 0.35, clampf(zoom, 0.0, 1.0))
+	for key in weights:
+		var weight := clampf(float(weights[key]), 0.0, 1.0) * proximity
+		_ambience_weights[key] = weight
+		if not _ambience_players.has(key) and weight > 0.001:
+			var stream := _stream(ROOT + "ambience/" + String(key) + ".ogg")
+			if stream == null:
+				continue
+			var player := _player("Ambience_" + String(key))
+			stream.loop = true
+			player.stream = stream
+			player.volume_db = _linear_to_volume_db(weight * _sfx_volume)
+			player.play()
+			_ambience_players[key] = player
+		if _ambience_players.has(key):
+			_ambience_players[key].volume_db = _linear_to_volume_db(weight * _sfx_volume)
+	return true
+
+
+func stop_soundscape() -> void:
+	for player in _ambience_players.values():
+		player.stop()
+		player.queue_free()
+	_ambience_players.clear()
+	_ambience_weights.clear()
+
+
+func _process(delta: float) -> void:
+	if _ambience_weights.is_empty() or _lifecycle_paused:
+		return
+	_ambience_detail_timer -= delta
+	if _ambience_detail_timer > 0.0:
+		return
+	_ambience_detail_timer = randf_range(6.0, 12.0)
+	var biome: String = ""
+	var best := 0.0
+	for key in _ambience_weights:
+		if float(_ambience_weights[key]) > best:
+			biome = String(key)
+			best = float(_ambience_weights[key])
+	if best > 0.05:
+		_one_shot(ROOT + "ambience/" + biome + "_%d.ogg" % randi_range(0, 1), false, best)
 
 
 static func _linear_to_volume_db(linear: float) -> float:
@@ -209,6 +301,8 @@ func apply_settings(values: Dictionary) -> void:
 	for index in _voices.size():
 		var is_music := index < _voice_is_music.size() and _voice_is_music[index]
 		_voices[index].volume_db = _linear_to_volume_db(_music_volume if is_music else _sfx_volume)
+	for key in _ambience_players:
+		_ambience_players[key].volume_db = _linear_to_volume_db(float(_ambience_weights.get(key, 0.0)) * _sfx_volume)
 	var master := AudioServer.get_bus_index("Master")
 	if master < 0:
 		return
@@ -220,6 +314,8 @@ func apply_settings(values: Dictionary) -> void:
 func stop_music() -> void:
 	music.stop()
 	music_key = &""
+	_active_era = -1
+	_pending_suite = -1
 
 
 ## Android is the platform that wants lifecycle muting. The forced-native Windows

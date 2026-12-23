@@ -29,14 +29,11 @@ import re
 import struct
 import sys
 
-ERA_PACKS = {
-    "stone": ["stone.ogg"],
-    "agrarian": ["agrarian.ogg"],
-    "kingdom": ["kingdom.ogg"],
-    "empire": ["empire.ogg"],
-    "trans": ["trans_stone_to_agrarian.ogg", "trans_agrarian_to_kingdom.ogg",
-              "trans_kingdom_to_empire.ogg"],
-}
+ERAS = ("stone", "agrarian", "kingdom", "empire", "exploration", "enlightenment",
+        "steam", "electric", "atomic", "information", "intelligence")
+ERA_PACKS = {era: [f"{era}.ogg", *(f"{era}_state_{state}.ogg"
+             for state in ("prosperity", "tension", "war"))] for era in ERAS}
+ERA_PACKS["trans"] = [f"trans_{prev}_to_{era}.ogg" for prev, era in zip(ERAS, ERAS[1:])]
 MUSIC_REL = "assets/audio/native/music"
 GODOT_VERSION = (4, 6, 2)
 HEADER_SIZE = 112

@@ -160,6 +160,14 @@ func _run() -> void:
 	_check(native.music_key == &"agrarian_age_suite", "Agrarian suite active")
 	_check(audio.set_era(3) == true, "set_era(3) switches to the Empire suite")
 	_check(native.music_key == &"empire_age_suite", "Empire suite active")
+	for era in range(4, 11):
+		_check(audio.set_era(era), "modern era %d selects its own suite" % era)
+		_check(native.music_key == audio._era_suite_key(era), "modern era %d music key matches" % era)
+		_check(audio.set_active_suite_music_state(3), "modern era %d war track resolves" % era)
+		_check(audio.set_active_suite_music_state(0), "modern era %d exploration track resolves" % era)
+	_check(audio.update_world_soundscape({"ocean": 0.7, "grassland": 0.3}, 0.2), "native soundscape updates")
+	_check(native.get_node_or_null("Ambience_ocean") != null, "native ocean loop created")
+	audio.stop_world_soundscape()
 	_check(audio.diagnostics().get("backend") == "native", "diagnostics.backend == native")
 
 	audio.stop_music()

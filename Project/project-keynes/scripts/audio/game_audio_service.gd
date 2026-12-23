@@ -151,7 +151,7 @@ func play_modern_era_suite(era_index: int, from_intro: bool = true, population_r
 		camera_zoom_ratio: float = 0.5, loop_section: int = 0) -> bool:
 	var clamped := clampi(era_index, 4, 10)
 	if _native != null:
-		return _play_native_suite(mini(clamped, 3), from_intro, loop_section)
+		return _play_native_suite(clamped, from_intro, loop_section)
 	if status != "ready":
 		return false
 	if not _ensure_era_bank(clamped):
@@ -288,7 +288,9 @@ func set_active_suite_emotion(tension: float, war: float, ceremony: float,
 ## 驱动 AoE4 式离散音乐状态与活跃度（触发 FMOD 量化间奏 Transition Region）。
 func set_active_suite_music_state(state: int, activity: float = -1.0,
 		ignore_seek_speed: bool = false) -> bool:
-	if _native != null or _music == 0:
+	if _native != null:
+		return _native.set_music_state(state)
+	if _music == 0:
 		return false
 	var clamped_state := clampi(state, 0, 4)
 	var ok := int(ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
@@ -852,7 +854,9 @@ func diagnostics() -> Dictionary:
 
 ## 启动镜头空间声景（6 路生态/人文无缝循环 BGS + 左右声场散射点状 SE）。
 func start_world_soundscape() -> bool:
-	if _native != null or status != "ready":
+	if _native != null:
+		return status == "ready"
+	if status != "ready":
 		return false
 	if _soundscape_inst != 0:
 		return true
@@ -872,6 +876,8 @@ func start_world_soundscape() -> bool:
 
 ## 停止镜头空间声景（平滑淡出）。
 func stop_world_soundscape() -> void:
+	if _native != null:
+		_native.stop_soundscape()
 	if _soundscape_inst != 0:
 		ClassDB.class_call_static("StudioEventInstance", "stop", _soundscape_inst, 0)
 		ClassDB.class_call_static("StudioEventInstance", "release", _soundscape_inst)
@@ -880,7 +886,11 @@ func stop_world_soundscape() -> void:
 
 ## 更新空间声景各生态/人文权重（ocean/grassland/mountain/jungle/city/road，均在 0..1）与镜头缩放比。
 func update_world_soundscape(weights: Dictionary, camera_zoom_ratio: float = -1.0, ignore_seek_speed: bool = false) -> bool:
-	if _native != null or status != "ready":
+	if _native != null:
+		if camera_zoom_ratio >= 0.0:
+			_last_camera_zoom_ratio = clampf(camera_zoom_ratio, 0.0, 1.0)
+		return _native.update_soundscape(weights, _last_camera_zoom_ratio)
+	if status != "ready":
 		return false
 	if _soundscape_inst == 0 and not start_world_soundscape():
 		return false

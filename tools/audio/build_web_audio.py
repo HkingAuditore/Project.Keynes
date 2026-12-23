@@ -1,9 +1,10 @@
 """Build portable Vorbis assets from the lossless FMOD sources (no API calls).
 
 Requires ffmpeg on PATH or `python -m pip install imageio-ffmpeg`.
-Music stems are summed at unity gain, without normalization.
+The latest authored Music_v5 playlists and UI/SFX manifests are the source of truth.
 """
 import argparse
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,7 +15,7 @@ OUTPUT = ROOT / "Project/project-keynes/assets/audio/native"
 
 
 MUSIC_BITRATE = "64k"
-SFX_Q = 7              # 音效保持原档（ui+events 合计仅 423,039 B，降档省不到 0.16 MB）
+SFX_Q = 7
 
 
 def encode(ffmpeg, inputs, target, *, music=False):
@@ -25,43 +26,70 @@ def encode(ffmpeg, inputs, target, *, music=False):
             raise FileNotFoundError(source)
         args += ["-i", str(source)]
     if len(inputs) > 1:
-        args += ["-filter_complex", f"amix=inputs={len(inputs)}:normalize=0"]
+        args += ["-filter_complex", f"concat=n={len(inputs)}:v=0:a=1"]
     args += ["-c:a", "libvorbis"]
     args += ["-ar", "32000", "-b:a", MUSIC_BITRATE] if music else ["-q:a", str(SFX_Q)]
     args.append(str(target))
     subprocess.run(args, check=True)
-    print(f"{target.relative_to(ROOT)}: {target.stat().st_size:,} bytes", flush=True)
+    print(f"{target}: {target.stat().st_size:,} bytes", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--music-only", action="store_true", help="rebuild era music and transitions only")
+    parser.add_argument("--out", type=Path, default=OUTPUT)
     args = parser.parse_args()
+    output = args.out.resolve()
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         import imageio_ffmpeg
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-    for era, prefix, roles in [
-        ("stone", "stem_", ["base_core", "pop_rhythm", "pop_chorus"]),
-        ("agrarian", "stem_agr_", ["base_core", "pop_rhythm", "pop_chorus"]),
-        ("kingdom", "stem_kng_", ["base_core", "pulse", "theme", "color", "impact"]),
-        ("empire", "stem_emp_", ["base_core", "pulse", "theme", "color", "impact"]),
-    ]:
-        encode(ffmpeg, [SOURCE / f"{prefix}{role}.wav" for role in roles],
-               OUTPUT / "music" / f"{era}.ogg", music=True)
-    for transition in ["stone_to_agrarian", "agrarian_to_kingdom", "kingdom_to_empire"]:
-        encode(ffmpeg, [SOURCE / f"trans_{transition}.wav"],
-               OUTPUT / "music" / f"trans_{transition}.ogg", music=True)
+    for path in sorted((SOURCE / "Music_v5").glob("*/manifest.json")):
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        era = manifest["era"]
+        tracks = [path.parent / track["file"] for track in manifest["explore_tracks"]]
+        encode(ffmpeg, tracks, output / "music" / f"{era}.ogg", music=True)
+        for track in manifest["situation_tracks"]:
+            encode(ffmpeg, [path.parent / track["file"]],
+                   output / "music" / f"{era}_{track['id']}.ogg", music=True)
+        transition = manifest["transition"]
+        if transition:
+            cue = transition["event_name"].removeprefix("era_")
+            encode(ffmpeg, [path.parent / transition["file"]],
+                   output / "music" / f"trans_{cue}.ogg", music=True)
     if args.music_only:
         return
-    for cue in ["click", "page", "open", "close", "confirm", "toggle_on", "toggle_off", "tick"]:
-        encode(ffmpeg, [SOURCE / "UI" / f"{cue}.wav"], OUTPUT / "ui" / f"{cue}.ogg")
+    ui_manifest = json.loads((SOURCE / "UI_v4/manifest.json").read_text(encoding="utf-8"))
+    for name, cue in ui_manifest["cues"].items():
+        key = {"ToggleOn": "toggle_on", "ToggleOff": "toggle_off"}.get(name, name.lower())
+        for index, file in enumerate(cue["files"]):
+            suffix = "" if index == 0 else f"_{index}"
+            encode(ffmpeg, [SOURCE.parent / file], output / "ui" / f"{key}{suffix}.ogg")
+    sfx_manifest = json.loads((SOURCE / "SFX_v4/manifest.json").read_text(encoding="utf-8"))
+    for key, cue in sfx_manifest["cues"].items():
+        for era, files in cue["files_by_era"].items():
+            for index, file in enumerate(files):
+                encode(ffmpeg, [SOURCE.parent / file], output / "events" / f"{key}_{era}_{index}.ogg")
+        first_era = min(cue["files_by_era"], key=int)
+        first_file = cue["files_by_era"][first_era][0]
+        encode(ffmpeg, [SOURCE.parent / first_file], output / "events" / f"{key}.ogg")
+    # Legacy UI paths are kept for saved references and use the current SFX variants.
+    for name in ("family_link", "family_seal"):
+        shutil.copyfile(output / "events" / f"{name}_0_0.ogg", output / "ui" / f"{name}.ogg")
+    for index in range(3):
+        shutil.copyfile(output / "events" / f"family_turn_0_{index}.ogg",
+                        output / "ui" / f"family_turn_{index}.ogg")
+    ambience = json.loads((SOURCE / "Ambience_v4/manifest.json").read_text(encoding="utf-8"))
+    for key, biome in ambience["biomes"].items():
+        encode(ffmpeg, [SOURCE.parent / biome["bgs"]["file"]], output / "ambience" / f"{key}.ogg")
+        for index, detail in enumerate(biome["details"]):
+            encode(ffmpeg, [SOURCE.parent / detail["file"]], output / "ambience" / f"{key}_{index}.ogg")
     progression = {"tech_start", "tech_research", "tech_cancel", "ideology_draw", "ideology_use",
                    "ideology_reroll", "ideology_reveal", "ideology_choose", "ideology_unequip",
                    "ideology_promote"}
-    for cue in sorted(progression | {"territory_expand", "building_complete", "population_grow", "trade"}):
+    for cue in sorted(progression):
         folder = "progression" if cue in progression else "events"
-        encode(ffmpeg, [SOURCE / "UI" / folder / f"{cue}.wav"], OUTPUT / "events" / f"{cue}.ogg")
+        encode(ffmpeg, [SOURCE / "UI" / folder / f"{cue}.wav"], output / "events" / f"{cue}.ogg")
 
 
 if __name__ == "__main__":

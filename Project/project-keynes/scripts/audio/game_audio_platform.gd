@@ -492,7 +492,7 @@ func play_event_cue(cue: StringName, world_pos: Vector2 = Vector2.INF) -> bool:
 	if now < int(_event_next_ms.get(cue, 0)):
 		return false
 	if _native != null:
-		if not _native.play_cue("events", cue):
+		if not _native.play_cue("events", cue, int(call("era_index")) if has_method("era_index") else 0):
 			return false
 		_event_next_ms[cue] = now + int(EVENT_COOLDOWN_MS.get(cue, 0))
 		event_sound_played.emit(cue)
@@ -534,7 +534,7 @@ func play_ui(cue: StringName = &"click") -> bool:
 	if now < int(_ui_next_ms.get(cue, 0)):
 		return false
 	if _native != null:
-		if not _native.play_cue("ui", cue):
+		if not _native.play_cue("ui", cue, int(call("era_index")) if has_method("era_index") else 0):
 			return false
 		_ui_next_ms[cue] = now + int(UI_COOLDOWN_MS[cue])
 		ui_sound_played.emit(cue)
