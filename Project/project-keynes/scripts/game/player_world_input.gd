@@ -166,7 +166,7 @@ static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void
 			UIAudioFeedback.play_tile(owner, &"confirm", 0.92, 1.0)
 		else:
 			var idx := int(cell.index)
-			var is_water := idx >= 0 and idx < map.is_water_arr.size() and map.is_water_arr[idx] != 0
+			var is_water: bool = idx >= 0 and idx < map.is_water_arr.size() and map.is_water_arr[idx] != 0
 			UIAudioFeedback.play_tile(owner, &"tile_select", 0.72 if is_water else 0.88, 0.90 if is_water else 1.0)
 
 
