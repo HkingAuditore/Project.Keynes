@@ -140,6 +140,7 @@ func _ensure_suite_timeline_start(instance: int, start_ms: int) -> void:
 	if instance == 0 or _music != instance:
 		return
 	ClassDB.class_call_static("StudioEventInstance", "set_timeline_position", _music, maxi(0, start_ms))
+	ClassDB.class_call_static("StudioSystem", "flush_commands", _system)
 	if start_ms <= 0 or not is_inside_tree():
 		return
 	for _attempt in range(12):

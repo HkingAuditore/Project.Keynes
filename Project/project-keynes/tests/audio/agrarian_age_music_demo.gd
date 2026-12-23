@@ -11,16 +11,16 @@ extends Control
 const ERA_CONFIG := {
 	&"stone": {
 		"window_title": "ProjectKeynes - 石器时代交互式配乐实机试听台 (FMOD Studio)",
-		"title": "🪨 时代 I：石器时代 (Stone Age) · 交互式配乐实机试听台",
-		"subtitle": "75 BPM · D Dorian  │  v3 十段式组曲：主题陈述→对位→聚落舞→狩猎(A Phrygian)→哀歌→篝火摇篮曲(F)→祖灵合唱  │  人口叠加：律动/合唱分层(三层相加=完整母带)  │  镜头：篝火近景 ↔ 荒原长风",
-		"duration": 180.0,
-		"intro_end": 18.0,
-		"loop_b": 72.0,
-		"loop_c": 126.0,
-		"markers": "0.0s [引子:荒原破晓] ──► 18.0s [A:主题陈述→大提琴对位→聚落舞] ──► 72.0s [B:狩猎→狩猎高潮→余烬哀歌] ──► 126.0s [C:篝火摇篮曲→祖灵合唱→尾声回到主题] ──► 180.0s 回环",
-		"btn_a": "🎵 循环 A · 主题陈述 / 对位 / 聚落舞 (木笛·竖琴·陶埙)",
-		"btn_b": "🎵 循环 B · 狩猎 / 高潮 / 哀歌 (原木鼓·兽角·独奏大提琴)",
-		"btn_c": "🎵 循环 C · 摇篮曲 / 祖灵合唱 / 尾声 (F 大调→D Dorian)",
+		"title": "🪨 时代 I：石器时代 (Stone Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "72 BPM · D Dorian / D 小调  │  3 首原始地域和平轮播（荒原晨曦骨笛女声 / 原野迁徙拇指琴 / 岩洞先民男声吟唱）+ 繁荣 / 紧张 / 战争独立曲目 2.8s 平滑过渡",
+		"duration": 842.7,
+		"intro_end": 0.0,
+		"loop_b": 150.55,
+		"loop_c": 301.1,
+		"markers": "0s [曲1:荒原晨曦女声] ─► 150s [曲2:原野迁徙器乐] ─► 301s [曲3:岩洞先民男声] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 荒原晨曦 (骨笛·陶埙·空灵女声哼唱)",
+		"btn_b": "🎵 曲 2 · 原野迁徙 (拇指琴·羊皮鼓·木管)",
+		"btn_c": "🎵 曲 3 · 岩洞先民 (石磬·骨角·男声吟唱)",
 		"btn_p0": "🌿 零散采集 (80 人 | 仅核心旋律层)",
 		"btn_p1": "⛺ 聚落初成 · 第一阈值 (480 人 | +打击/拨奏律动层)",
 		"btn_p2": "🔥 氏族繁盛 · 第二阈值 (1000 人 | +合唱与全合奏声场 = 完整母带)",
@@ -50,19 +50,19 @@ const ERA_CONFIG := {
 	},
 	&"agrarian": {
 		"window_title": "ProjectKeynes - 农耕时代交互式配乐实机试听台 (FMOD Studio)",
-		"title": "🌾 时代 II：农耕时代 (Agrarian Age) · 交互式配乐实机试听台",
-		"subtitle": "80 BPM · G 五声  │  v3 十段式组曲：笛子主题→二胡对答→丰收舞(转D)→村社节庆 6/8→洪旱危机(Em)→月夜(C)→祈年合唱  │  人口叠加：律动/合唱分层  │  镜头：水车石磨 ↔ 麦浪长风",
-		"duration": 172.0,
-		"intro_end": 16.0,
-		"loop_b": 68.0,
-		"loop_c": 120.0,
-		"markers": "0.0s [引子:晨钟] ──► 16.0s [A:春播主题→二胡对答→丰收舞] ──► 68.0s [B:村社节庆→节庆高潮→洪旱危机] ──► 120.0s [C:月夜田野→祈年合唱→归家尾声] ──► 172.0s 回环",
-		"btn_a": "🎵 循环 A · 春播 / 二胡对答 / 丰收舞 (笛子·古筝·二胡)",
-		"btn_b": "🎵 循环 B · 节庆 / 高潮 / 洪旱危机 (琵琶轮指·太鼓·E 小调)",
-		"btn_c": "🎵 循环 C · 月夜 / 祈年合唱 / 归家 (箫·古琴泛音·合唱)",
-		"btn_p0": "🌱 初始农庄 (180 人 | 仅核心旋律层)",
-		"btn_p1": "🏡 灌溉村落 · 第一阈值 (950 人 | +打击/拨奏律动层)",
-		"btn_p2": "🏛️ 宗族城邑 · 第二阈值 (2000 人 | +合唱与全合奏声场 = 完整母带)",
+		"title": "🌾 时代 II：农耕时代 (Agrarian Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "80 BPM · G 大调 / E 小调  │  3 首地域和平轮播（东亚丝竹吟唱 / 地中海室内乐 / 大河文明吟唱）+ 繁荣 / 紧张 / 战争独立曲目 2.8s 平滑过渡  │  D→G 升级礼乐尾韵交棒",
+		"duration": 842.8,
+		"intro_end": 0.0,
+		"loop_b": 150.55,
+		"loop_c": 301.1,
+		"markers": "0s [曲1:东亚丝竹吟唱] ─► 150s [曲2:地中海室内乐] ─► 301s [曲3:大河文明吟唱] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 东亚田园 (竹笛·古筝·空灵女声吟唱)",
+		"btn_b": "🎵 曲 2 · 地中海田园 (竖琴·双簧管·室内弦乐)",
+		"btn_c": "🎵 曲 3 · 大河文明 (科拉琴·乌德琴·男声吟唱)",
+		"btn_p0": "🌱 初始农庄 (180 人 | 参数就绪)",
+		"btn_p1": "🏡 灌溉村落 · 第一阈值 (950 人 | 参数就绪)",
+		"btn_p2": "🏛️ 宗族城邑 · 第二阈值 (2000 人 | 参数就绪)",
 		"pop_presets": [180, 950, 2000],
 		"pop_max": 2400,
 		"tier_labels": [
@@ -70,14 +70,14 @@ const ERA_CONFIG := {
 			"Tier 1 · 灌溉村落 (≥600人，退出阈值 <480人)",
 			"Tier 2 · 宗族城邑 (≥1600人，回退阈值 <1360人)",
 		],
-		"btn_z_in": "🔍 拉近地图 · 微观水田近景 (0.00 | +水渠潺潺/石磨碾谷/田间晨鸟/高频提亮)",
-		"btn_z_mid": "⚖️ 标准中景视角 (0.50 | 丝竹田园均衡混音)",
-		"btn_z_out": "🌍 拉远地图 · 宏观九州远景 (1.00 | +沃野季风麦浪/历法星穹泛音/远景柔化)",
+		"btn_z_in": "🔍 拉近地图 · 微观水田近景 (0.00 | +水渠潺潺/石磨碾谷/高频提亮)",
+		"btn_z_mid": "⚖️ 标准中景视角 (0.50 | 原始透明管弦母带)",
+		"btn_z_out": "🌍 拉远地图 · 宏观九州远景 (1.00 | +季风麦浪/远景柔化)",
 		"region_names": [
-			"【引子 · 晨钟】 青铜钟一声，古筝刮奏，自由节拍笛子引子",
-			"【A · 春播】 笛子五声主题 → 二胡对位与室内弦乐 → 全奏丰收舞并转 D 大调",
-			"【B · 节庆与危机】 6/8 村社节庆 → 鼓与镲的节庆高潮 → E 小调洪旱危机",
-			"【C · 月夜祈年】 箫与古琴泛音的 C 大调夜曲 → 祈年合唱 → 笛子回到 G 大调尾声",
+			"【探索 1 · 东亚田园】 竹笛、古筝、室内弦乐与空灵女声无词吟唱",
+			"【探索 1 · 东亚田园】 竹笛、古筝、室内弦乐与空灵女声无词吟唱",
+			"【探索 2 · 地中海田园】 音乐厅竖琴、双簧管、鲁特琴与大提琴复调",
+			"【探索 3 · 大河文明 / 局势曲】 科拉琴与乌德琴男声吟唱，或繁荣/紧张/战争独立曲",
 		],
 		"track_1": "常驻核心轨 (旋律主体：笛子/古筝/二胡/室内弦乐 + 基础低音与打击)",
 		"track_2_on": "已激活 (拨奏/鼓/断奏律动层 + 低音推进)",
@@ -89,16 +89,16 @@ const ERA_CONFIG := {
 	},
 	&"kingdom": {
 		"window_title": "ProjectKeynes - 王国时代交互式配乐实机试听台 (FMOD Studio)",
-		"title": "👑 时代 III：王国时代 (Kingdom Age) · 交互式配乐实机试听台",
-		"subtitle": "86 BPM · C 大调  │  v3 十段式组曲：宫廷帕凡舞→模仿复调→仪仗进行曲→宫闱暗涌(Am)→军议(Dm)→战争代价→圣咏(F)→加冕  │  人口叠加：律动/合唱分层  │  镜头：市集 ↔ 关隘旌旗",
-		"duration": 166.0,
-		"intro_end": 16.0,
-		"loop_b": 66.0,
-		"loop_c": 116.0,
-		"markers": "0.0s [引子:仪仗将至] ──► 16.0s [A:帕凡舞→复调→仪仗进行曲] ──► 66.0s [B:宫闱暗涌→军议→战争代价] ──► 116.0s [C:圣咏→加冕→太平尾声] ──► 166.0s 回环",
-		"btn_a": "🎵 循环 A · 帕凡舞 / 复调 / 进行曲 (双簧管·鲁特琴·圆号)",
-		"btn_b": "🎵 循环 B · 宫闱 / 军议 / 战争代价 (羽管键琴·战鼓·中提琴)",
-		"btn_c": "🎵 循环 C · 圣咏 / 加冕 / 尾声 (管风琴·合唱·钟声)",
+		"title": "👑 时代 III：王国时代 (Kingdom Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "90 BPM · C 大调 / A 小调  │  3 首宫廷地域和平轮播（欧洲宫廷女声 / 东方雅乐编钟 / 丝路行省男声）+ 繁荣 / 紧张 / 战争独立曲目 2.8s 平滑过渡  │  G→C 升级礼乐尾韵交棒",
+		"duration": 842.7,
+		"intro_end": 0.0,
+		"loop_b": 150.55,
+		"loop_c": 301.1,
+		"markers": "0s [曲1:欧洲宫廷女声] ─► 150s [曲2:东方雅乐编钟] ─► 301s [曲3:丝路行省男声] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 欧洲宫廷 (巴洛克弦乐·圆号·女声吟唱)",
+		"btn_b": "🎵 曲 2 · 东方雅乐 (编钟·琵琶·盛世宫廷交响)",
+		"btn_c": "🎵 曲 3 · 丝路行省 (乌德琴·大提琴·男声吟唱)",
 		"btn_p0": "🏯 初封城邦 (600 人 | 仅核心旋律层)",
 		"btn_p1": "🛡️ 筑城首府 · 第一阈值 (2200 人 | +打击/拨奏律动层)",
 		"btn_p2": "👑 王畿盛世 · 第二阈值 (4800 人 | +合唱与全合奏声场 = 完整母带)",
@@ -128,16 +128,16 @@ const ERA_CONFIG := {
 	},
 	&"empire": {
 		"window_title": "ProjectKeynes - 帝国时代交互式配乐实机试听台 (FMOD Studio)",
-		"title": "🏛️ 时代 IV：帝国时代 (Empire Age) · 交互式配乐实机试听台",
-		"subtitle": "92 BPM · F 大调  │  v3 十段式组曲：大提琴钢琴主题→华尔兹→舞厅→工业 2/4 固定音型(Dm)→帝国进行曲(Bb)→小提琴哀歌(Gm)→沙龙夜曲(Db)→凯旋  │  人口叠加：律动/合唱分层  │  镜头：港城街巷 ↔ 大洋长风",
-		"duration": 165.0,
-		"intro_end": 15.0,
-		"loop_b": 65.0,
-		"loop_c": 115.0,
-		"markers": "0.0s [引子:时代黎明] ──► 15.0s [A:主题→华尔兹→舞厅] ──► 65.0s [B:工业→扩张进行曲→帝国代价] ──► 115.0s [C:沙龙夜曲→凯旋→暮色尾声] ──► 165.0s 回环",
-		"btn_a": "🎵 循环 A · 主题 / 华尔兹 / 舞厅 (大提琴·钢琴·弦乐)",
-		"btn_b": "🎵 循环 B · 工业 / 进行曲 / 代价 (固定音型·铜管·独奏小提琴)",
-		"btn_c": "🎵 循环 C · 夜曲 / 凯旋 / 暮色 (钢琴·单簧管·合唱)",
+		"title": "🏛️ 时代 IV：帝国时代 (Empire Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "96 BPM · F 大调 / D 小调  │  3 首盛世交响和平轮播（帝国苍穹女声 / 四海交汇交响 / 帝国黄昏合唱）+ 繁荣 / 紧张 / 战争独立曲目 2.8s 平滑过渡  │  C→F 升级礼乐尾韵交棒",
+		"duration": 842.7,
+		"intro_end": 0.0,
+		"loop_b": 150.55,
+		"loop_c": 301.1,
+		"markers": "0s [曲1:帝国苍穹女声] ─► 150s [曲2:四海交汇交响] ─► 301s [曲3:帝国黄昏合唱] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 帝国苍穹 (浪漫派大交响·圣洁女声)",
+		"btn_b": "🎵 曲 2 · 四海交汇 (全编制交响·世界笛韵)",
+		"btn_c": "🎵 曲 3 · 帝国黄昏 (浪漫派弦乐慢板·合唱)",
 		"btn_p0": "🏙️ 帝国州郡 (1800 人 | 仅核心旋律层)",
 		"btn_p1": "🥁 繁华都护 · 第一阈值 (6000 人 | +打击/拨奏律动层)",
 		"btn_p2": "🌟 盛世帝京 · 第二阈值 (12000 人 | +合唱与全合奏声场 = 完整母带)",
@@ -164,6 +164,121 @@ const ERA_CONFIG := {
 		"track_3_off": "静默待命 (需人口 ≥10000 或 Population ≥0.56)",
 		"track_4_on": "已激活 (水力机械水车运转/高炉风箱炼钢/活字雕版刷印工坊)",
 		"track_5_on": "已激活 (万里山河与远洋贸易季风/盛世星穹泛音天幕/F1帝国大地低音)",
+	},
+	&"exploration": {
+		"window_title": "ProjectKeynes - 探索时代交互式配乐实机试听台 (FMOD Studio)",
+		"title": "⛵ 时代 V：探索时代 (Exploration Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "96 BPM · Bb 大调 / G 小调  │  大航海远洋扬帆（凯尔特木管女声 / 古典吉他羽管键琴 / 香料群岛男声吟唱）+ 黄金港口 / 迷雾风暴 / 舰队决战  │  F→Bb 升级礼乐",
+		"duration": 842.7,
+		"intro_end": 0.0,
+		"loop_b": 150.55,
+		"loop_c": 301.1,
+		"markers": "0s [曲1:远洋扬帆女声] ─► 150s [曲2:新大陆吉他交响] ─► 301s [曲3:香料群岛男声] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 远洋扬帆 (航海弦乐·凯尔特木管·女声)",
+		"btn_b": "🎵 曲 2 · 新大陆航路 (古典吉他·羽管键琴·交响)",
+		"btn_c": "🎵 曲 3 · 香料群岛 (跨洋交响·水手男声吟唱)",
+		"btn_p0": "⚓ 远航港口 (2500 人)", "btn_p1": "🚢 商贸枢纽 (8000 人)", "btn_p2": "🧭 海洋帝国 (16000 人)",
+		"pop_presets": [2500, 8000, 16000], "pop_max": 20000,
+		"tier_labels": ["Tier 0 · 远航港口", "Tier 1 · 商贸枢纽", "Tier 2 · 海洋帝国"],
+		"btn_z_in": "🔍 拉近地图 (0.00 | 高频提亮)", "btn_z_mid": "⚖️ 标准中景 (0.50 | 原始透明母带)", "btn_z_out": "🌍 拉远地图 (1.00 | 远景柔化)",
+		"region_names": ["【探索 1 · 远洋扬帆】", "【探索 1 · 远洋扬帆】", "【探索 2 · 新大陆航路】", "【探索 3 · 香料群岛 / 局势曲】"],
+		"track_1": "v5 多地域播放列表 + 独立局势平滑交叉过渡", "track_2_on": "已就绪", "track_2_off": "待命", "track_3_on": "已就绪", "track_3_off": "待命", "track_4_on": "近景 EQ 提亮", "track_5_on": "远景 EQ 柔化",
+	},
+	&"enlightenment": {
+		"window_title": "ProjectKeynes - 启蒙时代交互式配乐实机试听台 (FMOD Studio)",
+		"title": "🔭 时代 VI：启蒙时代 (Enlightenment Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "98 BPM · Eb 大调 / C 小调  │  古典主义理性之光（钢琴弦乐女声 / 羽管键琴皇家科学院 / 大提琴启蒙沙龙）+ 启蒙盛世 / 革命前夜 / 线列会战  │  Bb→Eb 升级礼乐",
+		"duration": 842.7, "intro_end": 0.0, "loop_b": 150.55, "loop_c": 301.1,
+		"markers": "0s [曲1:理性之光女声] ─► 150s [曲2:皇家科学院室内乐] ─► 301s [曲3:启蒙沙龙合唱] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 理性之光 (古典钢琴·弦乐·圣洁女声)",
+		"btn_b": "🎵 曲 2 · 皇家科学院 (羽管键琴·木管复调)",
+		"btn_c": "🎵 曲 3 · 启蒙沙龙 (大提琴·钢琴·温暖合唱)",
+		"btn_p0": "📜 学院城邦 (4000 人)", "btn_p1": "🏛️ 启蒙首府 (12000 人)", "btn_p2": "✨ 理性之都 (24000 人)",
+		"pop_presets": [4000, 12000, 24000], "pop_max": 30000,
+		"tier_labels": ["Tier 0 · 学院城邦", "Tier 1 · 启蒙首府", "Tier 2 · 理性之都"],
+		"btn_z_in": "🔍 拉近地图 (0.00 | 高频提亮)", "btn_z_mid": "⚖️ 标准中景 (0.50 | 原始透明母带)", "btn_z_out": "🌍 拉远地图 (1.00 | 远景柔化)",
+		"region_names": ["【探索 1 · 理性之光】", "【探索 1 · 理性之光】", "【探索 2 · 皇家科学院】", "【探索 3 · 启蒙沙龙 / 局势曲】"],
+		"track_1": "v5 多地域播放列表 + 独立局势平滑交叉过渡", "track_2_on": "已就绪", "track_2_off": "待命", "track_3_on": "已就绪", "track_3_off": "待命", "track_4_on": "近景 EQ 提亮", "track_5_on": "远景 EQ 柔化",
+	},
+	&"steam": {
+		"window_title": "ProjectKeynes - 蒸汽时代交互式配乐实机试听台 (FMOD Studio)",
+		"title": "🚂 时代 VII：蒸汽时代 (Steam Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "104 BPM · Ab 大调 / F 小调  │  维多利亚工业浪漫交响（钢铁铁路律动 / 雾都宏图女声 / 万国博览华尔兹合唱）+ 工业鼎盛 / 黑烟危机 / 铁甲炮火  │  Eb→Ab 升级礼乐",
+		"duration": 842.7, "intro_end": 0.0, "loop_b": 150.55, "loop_c": 301.1,
+		"markers": "0s [曲1:钢铁铁路交响] ─► 150s [曲2:雾都宏图女声] ─► 301s [曲3:万国博览合唱] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 钢铁铁路 (维多利亚浪漫交响·铁路律动)",
+		"btn_b": "🎵 曲 2 · 雾都宏图 (大提琴·铜管·空灵女声)",
+		"btn_c": "🎵 曲 3 · 万国博览 (蒸汽华尔兹·厚重合唱)",
+		"btn_p0": "⚙️ 工业重镇 (8000 人)", "btn_p1": "🚂 铁路枢纽 (20000 人)", "btn_p2": "🏭 钢铁帝都 (40000 人)",
+		"pop_presets": [8000, 20000, 40000], "pop_max": 50000,
+		"tier_labels": ["Tier 0 · 工业重镇", "Tier 1 · 铁路枢纽", "Tier 2 · 钢铁帝都"],
+		"btn_z_in": "🔍 拉近地图 (0.00 | 高频提亮)", "btn_z_mid": "⚖️ 标准中景 (0.50 | 原始透明母带)", "btn_z_out": "🌍 拉远地图 (1.00 | 远景柔化)",
+		"region_names": ["【探索 1 · 钢铁铁路】", "【探索 1 · 钢铁铁路】", "【探索 2 · 雾都宏图】", "【探索 3 · 万国博览 / 局势曲】"],
+		"track_1": "v5 多地域播放列表 + 独立局势平滑交叉过渡", "track_2_on": "已就绪", "track_2_off": "待命", "track_3_on": "已就绪", "track_3_off": "待命", "track_4_on": "近景 EQ 提亮", "track_5_on": "远景 EQ 柔化",
+	},
+	&"electric": {
+		"window_title": "ProjectKeynes - 电气时代交互式配乐实机试听台 (FMOD Studio)",
+		"title": "⚡ 时代 VIII：电气时代 (Electric Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "102 BPM · Db 大调 / Bb 小调  │  Art Deco 都会爵士交响（霓虹天际女声 / 电流脉动钢琴 / 午夜电台萨克斯）+ 镀金都会 / 暗潮危机 / 钢铁风暴  │  Ab→Db 升级礼乐",
+		"duration": 842.7, "intro_end": 0.0, "loop_b": 150.55, "loop_c": 301.1,
+		"markers": "0s [曲1:霓虹天际爵士女声] ─► 150s [曲2:电流脉动交响] ─► 301s [曲3:午夜电台萨克斯] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 霓虹天际 (Art Deco 爵士交响·女声)",
+		"btn_b": "🎵 曲 2 · 电流脉动 (三角钢琴·木管·现代交响)",
+		"btn_c": "🎵 曲 3 · 午夜电台 (温暖萨克斯·大提琴·合唱)",
+		"btn_p0": "💡 电气新城 (12000 人)", "btn_p1": "🏙️ 摩登都会 (30000 人)", "btn_p2": "🌃 镀金大都 (60000 人)",
+		"pop_presets": [12000, 30000, 60000], "pop_max": 80000,
+		"tier_labels": ["Tier 0 · 电气新城", "Tier 1 · 摩登都会", "Tier 2 · 镀金大都"],
+		"btn_z_in": "🔍 拉近地图 (0.00 | 高频提亮)", "btn_z_mid": "⚖️ 标准中景 (0.50 | 原始透明母带)", "btn_z_out": "🌍 拉远地图 (1.00 | 远景柔化)",
+		"region_names": ["【探索 1 · 霓虹天际】", "【探索 1 · 霓虹天际】", "【探索 2 · 电流脉动】", "【探索 3 · 午夜电台 / 局势曲】"],
+		"track_1": "v5 多地域播放列表 + 独立局势平滑交叉过渡", "track_2_on": "已就绪", "track_2_off": "待命", "track_3_on": "已就绪", "track_3_off": "待命", "track_4_on": "近景 EQ 提亮", "track_5_on": "远景 EQ 柔化",
+	},
+	&"atomic": {
+		"window_title": "ProjectKeynes - 原子时代交互式配乐实机试听台 (FMOD Studio)",
+		"title": "⚛️ 时代 IX：原子时代 (Atomic Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "98 BPM · Gb 大调 / Eb 小调  │  太空竞赛混合交响（轨道黎明模拟合成女声 / 原子地平线 / 月球守望合唱）+ 航天盛世 / 冷战阴影 / 核战危机  │  Db→Gb 升级礼乐",
+		"duration": 842.7, "intro_end": 0.0, "loop_b": 150.55, "loop_c": 301.1,
+		"markers": "0s [曲1:轨道黎明合成女声] ─► 150s [曲2:原子地平线脉冲] ─► 301s [曲3:月球守望合唱] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 轨道黎明 (太空交响·模拟合成·女声)",
+		"btn_b": "🎵 曲 2 · 原子地平线 (现代主义管弦·合成脉冲)",
+		"btn_c": "🎵 曲 3 · 月球守望 (太空慢板·深邃合唱)",
+		"btn_p0": "🛰️ 科研特区 (20000 人)", "btn_p1": "🚀 航天中心 (50000 人)", "btn_p2": "⚛️ 超级大国 (100000 人)",
+		"pop_presets": [20000, 50000, 100000], "pop_max": 120000,
+		"tier_labels": ["Tier 0 · 科研特区", "Tier 1 · 航天中心", "Tier 2 · 超级大国"],
+		"btn_z_in": "🔍 拉近地图 (0.00 | 高频提亮)", "btn_z_mid": "⚖️ 标准中景 (0.50 | 原始透明母带)", "btn_z_out": "🌍 拉远地图 (1.00 | 远景柔化)",
+		"region_names": ["【探索 1 · 轨道黎明】", "【探索 1 · 轨道黎明】", "【探索 2 · 原子地平线】", "【探索 3 · 月球守望 / 局势曲】"],
+		"track_1": "v5 多地域播放列表 + 独立局势平滑交叉过渡", "track_2_on": "已就绪", "track_2_off": "待命", "track_3_on": "已就绪", "track_3_off": "待命", "track_4_on": "近景 EQ 提亮", "track_5_on": "远景 EQ 柔化",
+	},
+	&"information": {
+		"window_title": "ProjectKeynes - 信息时代交互式配乐实机试听台 (FMOD Studio)",
+		"title": "🌐 时代 X：信息时代 (Information Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "110 BPM · B 大调 / G# 小调  │  极简主义与数字交响（光纤互联琶音 / 地球村女声 / 硅谷夜色合唱）+ 数字盛世 / 信息暗战 / 现代战争  │  Gb→B 升级礼乐",
+		"duration": 842.7, "intro_end": 0.0, "loop_b": 150.55, "loop_c": 301.1,
+		"markers": "0s [曲1:光纤互联极简琶音] ─► 150s [曲2:地球村混合女声] ─► 301s [曲3:硅谷夜色合唱] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 光纤互联 (极简钢琴弦乐·电子脉冲)",
+		"btn_b": "🎵 曲 2 · 地球村 (现代混合交响·空灵女声)",
+		"btn_c": "🎵 曲 3 · 硅谷夜色 (温暖合成音景·大提琴合唱)",
+		"btn_p0": "💻 数字节点 (30000 人)", "btn_p1": "🌐 互联都会 (80000 人)", "btn_p2": "📡 全球枢纽 (150000 人)",
+		"pop_presets": [30000, 80000, 150000], "pop_max": 180000,
+		"tier_labels": ["Tier 0 · 数字节点", "Tier 1 · 互联都会", "Tier 2 · 全球枢纽"],
+		"btn_z_in": "🔍 拉近地图 (0.00 | 高频提亮)", "btn_z_mid": "⚖️ 标准中景 (0.50 | 原始透明母带)", "btn_z_out": "🌍 拉远地图 (1.00 | 远景柔化)",
+		"region_names": ["【探索 1 · 光纤互联】", "【探索 1 · 光纤互联】", "【探索 2 · 地球村】", "【探索 3 · 硅谷夜色 / 局势曲】"],
+		"track_1": "v5 多地域播放列表 + 独立局势平滑交叉过渡", "track_2_on": "已就绪", "track_2_off": "待命", "track_3_on": "已就绪", "track_3_off": "待命", "track_4_on": "近景 EQ 提亮", "track_5_on": "远景 EQ 柔化",
+	},
+	&"intelligence": {
+		"window_title": "ProjectKeynes - 智能时代交互式配乐实机试听台 (FMOD Studio)",
+		"title": "🌌 时代 XI：智能时代 (Intelligence Age) · v5 多地域轮播 + 局势切换试听台",
+		"subtitle": "94 BPM · E 大调 / C# 小调  │  星际奇点未来交响（奇点破晓天籁圣咏 / 量子星穹水晶管弦 / 星际方舟合唱）+ 文明飞升 / 奇点临界 / 星际决战  │  B→E 升级礼乐",
+		"duration": 842.7, "intro_end": 0.0, "loop_b": 150.55, "loop_c": 301.1,
+		"markers": "0s [曲1:奇点破晓天籁女声] ─► 150s [曲2:量子星穹未来管弦] ─► 301s [曲3:星际方舟合唱] │ 451s [繁荣] │ 587s [紧张] │ 707s [战争]",
+		"btn_a": "🎵 曲 1 · 奇点破晓 (未来星际交响·天籁圣咏)",
+		"btn_b": "🎵 曲 2 · 量子星穹 (水晶合成器·未来管弦)",
+		"btn_c": "🎵 曲 3 · 星际方舟 (星海慢板·超然合唱)",
+		"btn_p0": "🤖 智能生态城 (50000 人)", "btn_p1": "🛸 轨道环城 (120000 人)", "btn_p2": "🌌 星际文明 (250000 人)",
+		"pop_presets": [50000, 120000, 250000], "pop_max": 300000,
+		"tier_labels": ["Tier 0 · 智能生态城", "Tier 1 · 轨道环城", "Tier 2 · 星际文明"],
+		"btn_z_in": "🔍 拉近地图 (0.00 | 高频提亮)", "btn_z_mid": "⚖️ 标准中景 (0.50 | 原始透明母带)", "btn_z_out": "🌍 拉远地图 (1.00 | 远景柔化)",
+		"region_names": ["【探索 1 · 奇点破晓】", "【探索 1 · 奇点破晓】", "【探索 2 · 量子星穹】", "【探索 3 · 星际方舟 / 局势曲】"],
+		"track_1": "v5 多地域播放列表 + 独立局势平滑交叉过渡", "track_2_on": "已就绪", "track_2_off": "待命", "track_3_on": "已就绪", "track_3_off": "待命", "track_4_on": "近景 EQ 提亮", "track_5_on": "远景 EQ 柔化",
 	},
 }
 
@@ -247,9 +362,32 @@ func _ready() -> void:
 	b_kng.pressed.connect(_on_switch_era.bind(&"kingdom"))
 	era_row.add_child(b_kng)
 
-	var b_emp := _make_button("🏛️ IV. 帝国时代 (92.3 BPM F 盛世交响)")
+	var b_emp := _make_button("🏛️ IV. 帝国时代 (96 BPM F 浪漫交响)")
 	b_emp.pressed.connect(_on_switch_era.bind(&"empire"))
 	era_row.add_child(b_emp)
+
+	# --- 顶部行 1.5：近现代与未来七大时代切换栏 ---
+	var era_row2 := HBoxContainer.new()
+	era_row2.add_theme_constant_override("separation", 6)
+	box.add_child(era_row2)
+
+	var era_tag2 := Label.new()
+	era_tag2.text = "【近现代与未来时代】:"
+	era_tag2.add_theme_font_size_override("font_size", 14)
+	era_row2.add_child(era_tag2)
+
+	for pair in [
+		[&"exploration", "⛵ V. 探索"],
+		[&"enlightenment", "🔭 VI. 启蒙"],
+		[&"steam", "🚂 VII. 蒸汽"],
+		[&"electric", "⚡ VIII. 电气"],
+		[&"atomic", "⚛️ IX. 原子"],
+		[&"information", "🌐 X. 信息"],
+		[&"intelligence", "🌌 XI. 智能"],
+	]:
+		var btn_m := _make_button(String(pair[1]))
+		btn_m.pressed.connect(_on_switch_era.bind(pair[0]))
+		era_row2.add_child(btn_m)
 
 	# --- 顶部行 2：时代升级演出 & 过渡礼乐试听栏 ---
 	var trans_row := HBoxContainer.new()
@@ -407,6 +545,113 @@ func _ready() -> void:
 	_zoom_slider.value_changed.connect(_on_zoom_slider_changed)
 	box.add_child(_zoom_slider)
 
+	# --- 4.5 AoE4 状态间奏切换 & v4 现代分层 SE 试听 ---
+	box.add_child(_section_header("四点五、AoE4 局势状态间奏切换 (MusicState) & v4 现代分层 SE 试听"))
+	var row_state := HBoxContainer.new()
+	row_state.add_theme_constant_override("separation", 6)
+	box.add_child(row_state)
+	var state_defs := [
+		[0, "🌿 探索 Explore"],
+		[1, "🏙️ 繁荣 Prosperity"],
+		[2, "⛈️ 紧张 Tension"],
+		[3, "⚔️ 战争 War"],
+		[4, "🎺 庆典 Ceremony"],
+	]
+	for st in state_defs:
+		var sb := _make_button(String(st[1]))
+		var st_idx := int(st[0])
+		var st_name := String(st[1])
+		sb.pressed.connect(func() -> void:
+			_on_select_loop_section(0, false)
+			_audio.set_active_suite_music_state(st_idx, 0.7 if st_idx == 1 else 0.3, false)
+			_last_action = "🎼 已请求切换至 %s（将在当前小节拍点触发专用间奏过渡）" % st_name
+			_refresh())
+		row_state.add_child(sb)
+
+	var row_sfx := HBoxContainer.new()
+	row_sfx.add_theme_constant_override("separation", 6)
+	box.add_child(row_sfx)
+	var sfx_defs := [
+		[&"building_complete", "🔨 建造(时代)"],
+		[&"trade", "🪙 贸易(时代)"],
+		[&"territory_expand", "🚩 拓土(时代)"],
+		[&"population_grow", "👥 人口(时代)"],
+		[&"war_declared", "📯 宣战"],
+		[&"battle_clash", "⚔️ 交战"],
+		[&"battle_victory", "🏆 凯旋"],
+		[&"peace_treaty", "📜 和约"],
+		[&"family_seal", "🔖 家族盖印"],
+	]
+	for sf in sfx_defs:
+		var fb := _make_button(String(sf[1]))
+		var cue: StringName = sf[0]
+		var label := String(sf[1])
+		fb.pressed.connect(func() -> void:
+			_audio.play_event_cue(cue)
+			_last_action = "🔊 已试听 v4 音效: %s (当前时代=%s)" % [label, String(_current_era)]
+			_refresh())
+		row_sfx.add_child(fb)
+
+	# --- 四点六、空间声景 BGS + 散射 SE 混音台 ---
+	box.add_child(_section_header("四点六、镜头空间声景 BGS + 点状散射 SE 混音台 (配合上方 CameraZoom 滑块听纵深)"))
+	var amb_weights := {
+		"ocean": 0.0,
+		"grassland": 0.0,
+		"mountain": 0.0,
+		"jungle": 0.0,
+		"city": 0.0,
+		"road": 0.0,
+	}
+	var amb_sliders := {}
+	var amb_defs := [
+		["ocean", "🌊 海洋"],
+		["grassland", "🌾 草原"],
+		["mountain", "⛰️ 高山"],
+		["jungle", "🌴 丛林"],
+		["city", "🏛️ 城市"],
+		["road", "🛤️ 道路"],
+	]
+	var amb_row := HBoxContainer.new()
+	amb_row.add_theme_constant_override("separation", 10)
+	box.add_child(amb_row)
+	for ad in amb_defs:
+		var a_key := String(ad[0])
+		var a_title := String(ad[1])
+		var cell_box := VBoxContainer.new()
+		cell_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var lbl := Label.new()
+		lbl.text = "%s: 0.00" % a_title
+		lbl.add_theme_font_size_override("font_size", 12)
+		cell_box.add_child(lbl)
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.value = 0.0
+		sl.value_changed.connect(func(v: float) -> void:
+			amb_weights[a_key] = v
+			lbl.text = "%s: %.2f" % [a_title, v]
+			if _audio.has_method("update_world_soundscape"):
+				_audio.update_world_soundscape(amb_weights, _zoom_slider.value, false)
+			_last_action = "🎧 空间声景 %s → %.2f (BGS循环 + 左右声场散射SE)" % [a_title, v]
+			_refresh())
+		cell_box.add_child(sl)
+		amb_sliders[a_key] = [sl, lbl, a_title]
+		amb_row.add_child(cell_box)
+	var amb_clear := _make_button("🔇 声景归零")
+	amb_clear.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	amb_clear.pressed.connect(func() -> void:
+		for k in amb_sliders.keys():
+			var entry: Array = amb_sliders[k]
+			(entry[0] as HSlider).set_value_no_signal(0.0)
+			(entry[1] as Label).text = "%s: 0.00" % String(entry[2])
+			amb_weights[k] = 0.0
+		if _audio.has_method("stop_world_soundscape"):
+			_audio.stop_world_soundscape()
+		_last_action = "🔇 已停止空间声景 BGS/SE"
+		_refresh())
+	amb_row.add_child(amb_clear)
+
 	# --- 分轨实时状态与主音量控制 ---
 	box.add_child(_section_header("五、实时分轨激活监测 & 总线控制"))
 	_layers_label = Label.new()
@@ -414,12 +659,15 @@ func _ready() -> void:
 	box.add_child(_layers_label)
 
 	var ctrl_row := HBoxContainer.new()
-	ctrl_row.add_theme_constant_override("separation", 12)
+	ctrl_row.add_theme_constant_override("separation", 10)
 	box.add_child(ctrl_row)
 
 	var stop_btn := _make_button("⏹ 停止音乐")
 	stop_btn.pressed.connect(_on_stop)
 	ctrl_row.add_child(stop_btn)
+
+	if float(GameSettings.values().get("music_volume", 1.0)) < 0.05:
+		GameSettings.update({"music_volume": 0.85}, false)
 
 	var vol_lbl := Label.new()
 	vol_lbl.text = "主音量:"
@@ -435,6 +683,36 @@ func _ready() -> void:
 		GameSettings.update({"master_volume": v}, false)
 		_refresh())
 	ctrl_row.add_child(vol_slider)
+
+	var bgm_lbl := Label.new()
+	bgm_lbl.text = "BGM:"
+	ctrl_row.add_child(bgm_lbl)
+
+	var bgm_slider := HSlider.new()
+	bgm_slider.min_value = 0.0
+	bgm_slider.max_value = 1.0
+	bgm_slider.step = 0.01
+	bgm_slider.value = float(GameSettings.values().get("music_volume", 0.85))
+	bgm_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bgm_slider.value_changed.connect(func(v: float) -> void:
+		GameSettings.update({"music_volume": v}, false)
+		_refresh())
+	ctrl_row.add_child(bgm_slider)
+
+	var sfx_lbl := Label.new()
+	sfx_lbl.text = "SFX:"
+	ctrl_row.add_child(sfx_lbl)
+
+	var sfx_slider := HSlider.new()
+	sfx_slider.min_value = 0.0
+	sfx_slider.max_value = 1.0
+	sfx_slider.step = 0.01
+	sfx_slider.value = float(GameSettings.values().get("sfx_volume", 1.0))
+	sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sfx_slider.value_changed.connect(func(v: float) -> void:
+		GameSettings.update({"sfx_volume": v}, false)
+		_refresh())
+	ctrl_row.add_child(sfx_slider)
 
 	var mute_btn := CheckButton.new()
 	mute_btn.text = "静音主总线"
@@ -499,16 +777,31 @@ func _apply_era_static_ui(era_id: StringName, start_playback: bool) -> void:
 	_refresh()
 
 
+const ERA_ID_TO_INDEX := {
+	&"stone": 0, &"agrarian": 1, &"kingdom": 2, &"empire": 3,
+	&"exploration": 4, &"enlightenment": 5, &"steam": 6, &"electric": 7,
+	&"atomic": 8, &"information": 9, &"intelligence": 10,
+}
+
+
 func _start_era_suite(era_id: StringName, from_intro: bool, pop_ratio: float, zoom_ratio: float, section: int) -> void:
 	match era_id:
 		&"stone":
 			_audio.play_stone_age_suite(from_intro, pop_ratio, zoom_ratio, section)
+			_audio._era_index = 0
 		&"agrarian":
 			_audio.play_agrarian_age_suite(from_intro, pop_ratio, zoom_ratio, section)
+			_audio._era_index = 1
 		&"kingdom":
 			_audio.play_kingdom_age_suite(from_intro, pop_ratio, zoom_ratio, section)
+			_audio._era_index = 2
 		&"empire":
 			_audio.play_empire_age_suite(from_intro, pop_ratio, zoom_ratio, section)
+			_audio._era_index = 3
+		_:
+			var idx := int(ERA_ID_TO_INDEX.get(era_id, 4))
+			_audio.play_modern_era_suite(idx, from_intro, pop_ratio, zoom_ratio, section)
+			_audio._era_index = idx
 
 
 func _on_era_advance(kind: StringName) -> void:
@@ -556,7 +849,13 @@ func _on_play_current_transition_only() -> void:
 			_last_action = "🎺 正在单独播放 9.6s 时代升级礼乐 II《铸鼎立邦 · 礼乐初成》(农耕 G 调 → 王国 C 雅乐宫调)"
 		&"empire":
 			_audio.play_kingdom_to_empire_transition()
-			_last_action = "🎺 正在单独播放 9.6s 时代升级礼乐 III《四海一统 · 万邦来朝》(王国 C 调 → 帝国 F 盛世交响调)"
+			_last_action = "🎺 正在单独播放 10s 时代升级礼乐 III (王国 C 调 → 帝国 F 调)"
+		_:
+			var idx := int(ERA_ID_TO_INDEX.get(_current_era, 4))
+			var tr_key: StringName = _audio._era_transition_key(idx)
+			if not tr_key.is_empty():
+				_audio.play_transition(tr_key)
+				_last_action = "🎺 正在单独播放时代升级礼乐 (%s)" % String(tr_key)
 	_refresh()
 
 
@@ -598,6 +897,13 @@ func _on_select_loop_section(section: int, jump_now: bool) -> void:
 				_audio.set_empire_age_loop_section(section, jump_now)
 				if section == 0 and int(_audio.diagnostics().get("timeline_ms", 0)) < intro_ms:
 					_audio.jump_empire_age_timeline_ms(intro_ms)
+		_:
+			var idx := int(ERA_ID_TO_INDEX.get(_current_era, 4))
+			var expected_key: StringName = _audio._era_suite_key(idx)
+			if _audio.diagnostics().get("music_key", &"") != expected_key:
+				_audio.play_modern_era_suite(idx, false, _pop_param_slider.value, _zoom_slider.value, section)
+			else:
+				_audio.set_modern_era_loop_section(section, jump_now)
 	_last_action = "常态循环切换 → LoopSection=%d" % section
 	_refresh()
 
@@ -663,6 +969,8 @@ func _apply_zoom(zoom_val: float) -> void:
 			_audio.set_kingdom_age_camera_zoom(zoom_val, false)
 		&"empire":
 			_audio.set_empire_age_camera_zoom(zoom_val, false)
+	if _audio.has_method("update_world_soundscape") and _audio._soundscape_inst != 0:
+		_audio.update_world_soundscape({}, zoom_val, false)
 	_last_action = "镜头缩放 CameraZoom → %.2f" % zoom_val
 	_refresh()
 
@@ -727,12 +1035,14 @@ func _refresh() -> void:
 		"• [Track 5 · Zoom_Far]   %s" % far_active,
 	])
 
-	_status_label.text = "后端: %s  │  banks=%d  │  在播=%s (%s)  │  主音量=%.2f  │  静音=%s\n最近操作: %s" % [
+	_status_label.text = "后端: %s  │  banks=%d  │  在播=%s (%s)  │  主=%.2f  BGM=%.2f  SFX=%.2f  │  静音=%s\n最近操作: %s" % [
 		String(_audio.status),
 		int(info.get("banks", 0)),
 		"是" if bool(info.get("music_playing", false)) else "否",
 		String(info.get("music_key", &"")),
 		float(info.get("master_volume", -1.0)),
+		float(info.get("music_volume", -1.0)),
+		float(info.get("sfx_volume", -1.0)),
 		"是" if bool(info.get("master_muted", false)) else "否",
 		_last_action,
 	]
@@ -752,5 +1062,7 @@ func _capture_preview() -> void:
 
 func _exit_tree() -> void:
 	if _audio != null:
+		if _audio.has_method("stop_world_soundscape"):
+			_audio.stop_world_soundscape()
 		_audio.stop_music()
 	GameSettings.update(_settings_before, false)

@@ -21,14 +21,26 @@ const MOBILE_BANK_ROOT := "res://assets/audio/banks/Mobile/"
 
 ## 四个时代各一个 bank（拆包见 tools/audio/split_music_banks.py）。
 ## 它们不进 web 的 boot pck：每个 8~10 MB，而一局只会用到其中一个。
-const ERA_BANK_NAMES: Array[String] = ["Music_stone", "Music_agrarian", "Music_kingdom", "Music_empire"]
+const ERA_BANK_NAMES: Array[String] = [
+	"Music_stone",
+	"Music_agrarian",
+	"Music_kingdom",
+	"Music_empire",
+	"Music_exploration",
+	"Music_enlightenment",
+	"Music_steam",
+	"Music_electric",
+	"Music_atomic",
+	"Music_information",
+	"Music_intelligence",
+]
 const CLICK_EVENT := "event:/UI/Click"
 const UIFeedback := preload("res://scripts/ui/ui_audio_feedback.gd")
 # Native ships bespoke samples. Banks without the new samples reuse existing
 # paper/confirmation events without adding a second player or bypassing SFX gain.
 const UI_EVENTS := {
-	&"family_turn_0": "Page", &"family_turn_1": "Page", &"family_turn_2": "Page",
-	&"family_link": "Confirm", &"family_seal": "Confirm",
+	&"family_turn_0": "Event/family_turn", &"family_turn_1": "Event/family_turn", &"family_turn_2": "Event/family_turn",
+	&"family_link": "Event/family_link", &"family_seal": "Event/family_seal",
 	&"click": "Click", &"page": "Page", &"open": "Open", &"close": "Close",
 	&"confirm": "Confirm", &"toggle_on": "ToggleOn", &"toggle_off": "ToggleOff", &"tick": "Tick",
 }
@@ -55,6 +67,15 @@ const EVENT_CUES := {
 	&"building_complete": "event:/UI/Event/building_complete",
 	&"population_grow": "event:/UI/Event/population_grow",
 	&"trade": "event:/UI/Event/trade",
+	&"war_declared": "event:/UI/Event/war_declared",
+	&"battle_clash": "event:/UI/Event/battle_clash",
+	&"battle_victory": "event:/UI/Event/battle_victory",
+	&"battle_defeat": "event:/UI/Event/battle_defeat",
+	&"peace_treaty": "event:/UI/Event/peace_treaty",
+	&"diplomacy_envoy": "event:/UI/Event/diplomacy_envoy",
+	&"family_turn": "event:/UI/Event/family_turn",
+	&"family_seal": "event:/UI/Event/family_seal",
+	&"family_link": "event:/UI/Event/family_link",
 }
 
 ## 每个 cue 的最小间隔（毫秒）。高频事件必须稀疏，否则会糊成噪音墙：
@@ -74,6 +95,15 @@ const EVENT_COOLDOWN_MS := {
 	&"building_complete": 150,
 	&"population_grow": 2500,
 	&"trade": 2500,
+	&"war_declared": 1200,
+	&"battle_clash": 450,
+	&"battle_victory": 1000,
+	&"battle_defeat": 1000,
+	&"peace_treaty": 1000,
+	&"diplomacy_envoy": 600,
+	&"family_turn": 90,
+	&"family_seal": 100,
+	&"family_link": 500,
 }
 
 signal ui_sound_played(cue: StringName)
@@ -476,6 +506,10 @@ func play_event_cue(cue: StringName, world_pos: Vector2 = Vector2.INF) -> bool:
 	var instance := int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 	if instance == 0:
 		return false
+	# Era-layered SFX automatically select Stone(0) / Agrarian(1) / Kingdom(2) / Empire(3) material.
+	if has_method("era_index"):
+		var cur_era := clampi(int(call("era_index")), 0, 3)
+		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", instance, "Era", float(cur_era), true)
 	if _spatial_enabled and world_pos != Vector2.INF:
 		ClassDB.class_call_static("StudioEventInstance", "set_3d_attributes", instance,
 			Transform3D(Basis(), Vector3(world_pos.x, world_pos.y, 0.0)), Vector3.ZERO)
@@ -580,6 +614,10 @@ func _ensure_era_bank(era: int) -> bool:
 		return false
 	_era_banks[era] = bank
 	_era_bank_last_used_ms[era] = Time.get_ticks_msec()
+	if ClassDB.class_has_method("StudioBank", "load_sample_data"):
+		ClassDB.class_call_static("StudioBank", "load_sample_data", bank)
+	if ClassDB.class_has_method("StudioSystem", "flush_sample_loading"):
+		ClassDB.class_call_static("StudioSystem", "flush_sample_loading", _system)
 	print("[audio] era bank loaded: %s" % name)
 	_evict_stale_era_banks(era)
 	return true
@@ -609,8 +647,9 @@ func _evict_stale_era_banks(keep_era: int) -> void:
 		ClassDB.class_call_static("StudioBank", "unload", bank)
 		_era_banks.erase(victim)
 		_era_bank_last_used_ms.erase(victim)
-		# 卸过的时代下次要重新加载，不能留着 failed 标记——那会让它永远不再试。
+		# 卸过的时代下次要重新加载，不能留着 failed 标记和失效的事件描述句柄。
 		_era_bank_failed.erase(victim)
+		_music_descriptions.clear()
 		print("[audio] era bank evicted: %s" % ERA_BANK_NAMES[victim])
 
 

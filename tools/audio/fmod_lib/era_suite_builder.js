@@ -40,6 +40,17 @@ function musicBank() {
     return bank;
 }
 
+function musicBus() {
+    return project().lookup("bus:/Music");
+}
+
+function routeToMusicBus(ev) {
+    var bus = musicBus();
+    if (bus && ev && ev.masterTrack && ev.masterTrack.mixerGroup) {
+        ev.masterTrack.mixerGroup.output = bus;
+    }
+}
+
 function getOrCreateFolder(name) {
     var folder = project().lookup("event:/Music/" + name);
     if (!folder) {
@@ -92,12 +103,12 @@ function addRoleStem(ev, audioDir, trackName, fileName, popParam, tensionParam, 
         try {
             var reverb = trk.mixerGroup.effectChain.addEffect("SFXReverbEffect");
             if (reverb) {
-                reverb.decayTime = 2600;
-                reverb.earlyDelay = 18;
-                reverb.lateDelay = 58;
-                reverb.HFDecayRatio = 58;
-                reverb.wetLevel = -18;
-                reverb.dryLevel = -80;
+                reverb.decayTime = 2200;
+                reverb.earlyDelay = 16;
+                reverb.lateDelay = 48;
+                reverb.HFDecayRatio = 62;
+                reverb.wetLevel = -19;
+                reverb.dryLevel = 0;
             }
         } catch (eColorReverb) {
             console.log("  Color reverb note: " + eColorReverb);
@@ -109,12 +120,12 @@ function addRoleStem(ev, audioDir, trackName, fileName, popParam, tensionParam, 
         try {
             var impactReverb = trk.mixerGroup.effectChain.addEffect("SFXReverbEffect");
             if (impactReverb) {
-                impactReverb.decayTime = 1800;
+                impactReverb.decayTime = 1600;
                 impactReverb.earlyDelay = 10;
-                impactReverb.lateDelay = 42;
-                impactReverb.HFDecayRatio = 48;
-                impactReverb.wetLevel = -21;
-                impactReverb.dryLevel = -80;
+                impactReverb.lateDelay = 36;
+                impactReverb.HFDecayRatio = 54;
+                impactReverb.wetLevel = -22;
+                impactReverb.dryLevel = 0;
             }
         } catch (eImpactReverb) {
             console.log("  Impact reverb note: " + eImpactReverb);
@@ -143,6 +154,8 @@ function buildSuite(cfg) {
     var tensionParam = addOrGetParam(ev, { name: "Tension", type: P.parameterType.User, min: 0.0, max: 1.0 });
     var warParam = addOrGetParam(ev, { name: "War", type: P.parameterType.User, min: 0.0, max: 1.0 });
     var ceremonyParam = addOrGetParam(ev, { name: "Ceremony", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var stateParam = addOrGetParam(ev, { name: "MusicState", type: P.parameterType.UserDiscrete, min: 0, max: 4 });
+    var activityParam = addOrGetParam(ev, { name: "Activity", type: P.parameterType.User, min: 0.0, max: 1.0 });
     try {
         popParam.initialValue = 0.0;
         popParam.seekSpeed = 0.35;
@@ -156,6 +169,9 @@ function buildSuite(cfg) {
         tensionParam.initialValue = 0.0;
         warParam.initialValue = 0.0;
         ceremonyParam.initialValue = 0.0;
+        stateParam.initialValue = 0;
+        activityParam.initialValue = 0.0;
+        activityParam.seekSpeed = 0.5;
     } catch (eParam) {
         console.log("  parameter property note: " + eParam);
     }
@@ -205,6 +221,13 @@ function buildSuite(cfg) {
     var loopC = cfg.introSec + 2.0 * cfg.loopSec;
 
     var mt = ev.addMarkerTrack();
+    if (cfg.bpm && cfg.bpm > 0) {
+        try {
+            mt.addTempoMarker(0.0, cfg.bpm, cfg.timeSigNum || 4, cfg.timeSigDen || 4);
+        } catch (eTempo) {
+            console.log("  TempoMarker note: " + eTempo);
+        }
+    }
     mt.addNamedMarker("Intro_Start", 0.0);
     mt.addNamedMarker("Loop_A_Start", loopA);
     mt.addNamedMarker("Loop_B_Start", loopB);
@@ -219,7 +242,358 @@ function buildSuite(cfg) {
         mtSub.addRegion(start, cfg.loopSec, label, P.regionLoopMode.Looping).addParameterCondition(sectionParam, i + 1, i + 1);
     }
 
+    routeToMusicBus(ev);
     ev.relationships.banks.add(musicBank());
+    return ev;
+}
+
+// Build an AoE4-style horizontal re-sequencing suite with quantized Transition Regions
+// and dedicated interlude/bridge Transition Timelines (no raw fade-out hard cuts).
+// cfg: {
+//   folder, audioDir, bpm, timeSigNum, timeSigDen,
+//   introFile, sections: [{ state, name, file, loopSec }],
+//   interludes: [{ fromState, toState, file, lengthSec, quantizeInterval }],
+//   zoomCloseFile, zoomFarFile, bankName
+// }
+function buildAdaptiveInterludeSuite(cfg) {
+    var P = project();
+    var eventPath = "event:/Music/" + cfg.folder + "/Suite";
+    var existing = P.lookup(eventPath);
+    if (existing) {
+        console.log("Removing existing " + eventPath + " for v4 interlude rebuild...");
+        P.deleteObject(existing);
+    }
+    var ev = P.workspace.addEvent("Suite", false);
+    ev.folder = getOrCreateFolder(cfg.folder);
+    console.log("Created v4 adaptive interlude suite: " + ev.getPath());
+
+    var popParam = addOrGetParam(ev, { name: "Population", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var zoomParam = addOrGetParam(ev, { name: "CameraZoom", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var sectionParam = addOrGetParam(ev, { name: "LoopSection", type: P.parameterType.UserDiscrete, min: 0, max: 3 });
+    var tensionParam = addOrGetParam(ev, { name: "Tension", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var warParam = addOrGetParam(ev, { name: "War", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var ceremonyParam = addOrGetParam(ev, { name: "Ceremony", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var stateParam = addOrGetParam(ev, { name: "MusicState", type: P.parameterType.UserDiscrete, min: 0, max: 4 });
+    var activityParam = addOrGetParam(ev, { name: "Activity", type: P.parameterType.User, min: 0.0, max: 1.0 });
+
+    try {
+        popParam.initialValue = 0.0;
+        popParam.seekSpeed = 0.35;
+        zoomParam.initialValue = 0.5;
+        zoomParam.seekSpeed = 0.65;
+        sectionParam.initialValue = 0;
+        tensionParam.initialValue = 0.0;
+        warParam.initialValue = 0.0;
+        ceremonyParam.initialValue = 0.0;
+        stateParam.initialValue = 0;
+        activityParam.initialValue = 0.0;
+        activityParam.seekSpeed = 0.5;
+    } catch (eParam) {
+        console.log("  v4 parameter note: " + eParam);
+    }
+
+    var trkScore = ev.addGroupTrack("Score_Main");
+    var trkInterlude = ev.addGroupTrack("Interlude_Bridge");
+    trkScore.mixerGroup.volume = 0.0;
+    trkInterlude.mixerGroup.volume = 0.0;
+
+    var mt = ev.addMarkerTrack();
+    var tm = P.create("TempoMarker");
+    tm.position = 0.0;
+    tm.tempo = cfg.bpm || 92;
+    tm.timeSignatureNumerator = cfg.timeSigNum || 4;
+    tm.timeSignatureDenominator = cfg.timeSigDen || 4;
+    tm.timeline = ev.timeline;
+    tm.markerTrack = mt;
+    mt.addNamedMarker("Intro_Start", 0.0);
+
+    var cursor = 0.0;
+    if (cfg.introFile) {
+        var introAf = P.importAudioFile(cfg.audioDir + cfg.introFile);
+        if (!introAf) throw new Error("Failed to import intro " + cfg.introFile);
+        var introLen = cfg.introLengthSec || introAf.length;
+        var introSnd = trkScore.addSound(ev.timeline, "SingleSound", 0.0, introLen);
+        introSnd.audioFile = introAf;
+        introSnd.looping = false;
+        cursor = introLen;
+    }
+
+    var sectionBounds = {};
+    var sectionMarkers = {};
+    var mtSub = ev.addMarkerTrack();
+    for (var i = 0; i < cfg.sections.length; i++) {
+        var sec = cfg.sections[i];
+        var af = P.importAudioFile(cfg.audioDir + sec.file);
+        if (!af) throw new Error("Failed to import section " + sec.file);
+        var secLen = sec.loopSec || af.length;
+        var snd = trkScore.addSound(ev.timeline, "SingleSound", cursor, secLen);
+        snd.audioFile = af;
+        snd.looping = false;
+
+        var destMarker = mt.addNamedMarker("State_" + sec.name, cursor);
+        if (i === 0) mt.addNamedMarker("Loop_A_Start", cursor);
+        if (i === 1) mt.addNamedMarker("Loop_B_Start", cursor);
+        if (i === 2) mt.addNamedMarker("Loop_C_Start", cursor);
+
+        var loopReg = mt.addRegion(cursor, secLen, "Loop_" + sec.name, P.regionLoopMode.Looping);
+        loopReg.addParameterCondition(stateParam, sec.state, sec.state);
+        loopReg.addParameterCondition(sectionParam, 0, 0);
+
+        if (i < 3) {
+            var subLabel = ["Loop_A_Only", "Loop_B_Only", "Loop_C_Only"][i];
+            mtSub.addRegion(cursor, secLen, subLabel, P.regionLoopMode.Looping)
+                .addParameterCondition(sectionParam, i + 1, i + 1);
+        }
+
+        sectionBounds[sec.state] = { start: cursor, length: secLen, name: sec.name };
+        sectionMarkers[sec.state] = destMarker;
+        cursor += secLen;
+    }
+
+    // Wire quantized Transition Regions with dedicated Transition Timelines (interludes).
+    var mtTrans = ev.addMarkerTrack();
+    var interludes = cfg.interludes || [];
+    for (var k = 0; k < interludes.length; k++) {
+        var it = interludes[k];
+        var src = sectionBounds[it.fromState];
+        var dstMarker = sectionMarkers[it.toState];
+        if (!src || !dstMarker) continue;
+        var transReg = P.create("TransitionRegion");
+        transReg.position = src.start;
+        transReg.length = src.length;
+        transReg.timeline = ev.timeline;
+        transReg.markerTrack = mtTrans;
+        transReg.destination = dstMarker;
+        transReg.quantizationInterval = it.quantizeInterval || 5;
+        transReg.addParameterCondition(stateParam, it.toState, it.toState);
+        transReg.addParameterCondition(sectionParam, 0, 0);
+        if (it.file) {
+            var itAf = P.importAudioFile(cfg.audioDir + it.file);
+            if (itAf) {
+                var tl = P.create("TransitionTimeline");
+                var tlLen = it.lengthSec || itAf.length;
+                tl.length = tlLen;
+                transReg.transitionTimeline = tl;
+                var bridgeSnd = trkInterlude.addSound(tl, "SingleSound", 0.0, tlLen);
+                bridgeSnd.audioFile = itAf;
+                bridgeSnd.looping = false;
+            }
+        }
+    }
+
+    // Optional camera-zoom ambience beds.
+    if (cfg.zoomCloseFile) {
+        var trkClose = addStem(ev, cfg.audioDir, "Zoom_Close", cfg.zoomCloseFile);
+        automatePoints(trkClose.mixerGroup, "volume", zoomParam, ZOOM_CLOSE_CURVE);
+    }
+    if (cfg.zoomFarFile) {
+        var trkFar = addStem(ev, cfg.audioDir, "Zoom_Far", cfg.zoomFarFile);
+        automatePoints(trkFar.mixerGroup, "volume", zoomParam, ZOOM_FAR_CURVE);
+    }
+
+    try {
+        var eq = ev.masterTrack.mixerGroup.effectChain.addEffect("ThreeEQEffect");
+        if (eq) {
+            automatePoints(eq, "highGain", zoomParam, EQ_HIGH_CURVE);
+            automatePoints(eq, "lowGain", zoomParam, EQ_LOW_CURVE);
+        }
+    } catch (eEq) {
+        console.log("  v4 EQ note: " + eEq);
+    }
+
+    routeToMusicBus(ev);
+    var targetBank = null;
+    if (cfg.bankName) {
+        targetBank = P.lookup("bank:/" + cfg.bankName);
+        if (!targetBank) {
+            targetBank = P.create("Bank");
+            targetBank.name = cfg.bankName;
+            targetBank.folder = P.workspace.masterBankFolder;
+            console.log("Created new FMOD bank: bank:/" + cfg.bankName);
+        }
+    }
+    ev.relationships.banks.add(targetBank || musicBank());
+    return ev;
+}
+
+// Build a Civilization-style multi-track era playlist + independent situation score suite
+// with smooth crossfade Transition Timelines between states (Explore Playlist <-> Prosperity/Tension/War).
+function buildPlaylistAdaptiveSuite(cfg) {
+    var P = project();
+    var eventPath = "event:/Music/" + cfg.folder + "/Suite";
+    var existing = P.lookup(eventPath);
+    if (existing) {
+        console.log("Removing existing " + eventPath + " for v5 playlist rebuild...");
+        P.deleteObject(existing);
+    }
+    var ev = P.workspace.addEvent("Suite", false);
+    ev.folder = getOrCreateFolder(cfg.folder);
+    console.log("Created v5 playlist adaptive suite: " + ev.getPath());
+
+    var popParam = addOrGetParam(ev, { name: "Population", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var zoomParam = addOrGetParam(ev, { name: "CameraZoom", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var sectionParam = addOrGetParam(ev, { name: "LoopSection", type: P.parameterType.UserDiscrete, min: 0, max: 3 });
+    var tensionParam = addOrGetParam(ev, { name: "Tension", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var warParam = addOrGetParam(ev, { name: "War", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var ceremonyParam = addOrGetParam(ev, { name: "Ceremony", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var stateParam = addOrGetParam(ev, { name: "MusicState", type: P.parameterType.UserDiscrete, min: 0, max: 4 });
+    var activityParam = addOrGetParam(ev, { name: "Activity", type: P.parameterType.User, min: 0.0, max: 1.0 });
+
+    try {
+        popParam.initialValue = 0.0;
+        popParam.seekSpeed = 0.35;
+        zoomParam.initialValue = 0.5;
+        zoomParam.seekSpeed = 0.65;
+        sectionParam.initialValue = 0;
+        tensionParam.initialValue = 0.0;
+        warParam.initialValue = 0.0;
+        ceremonyParam.initialValue = 0.0;
+        stateParam.initialValue = 0;
+        activityParam.initialValue = 0.0;
+        activityParam.seekSpeed = 0.5;
+    } catch (eParam) {
+        console.log("  v5 parameter note: " + eParam);
+    }
+
+    var trkScore = ev.addGroupTrack("Score_Main");
+    trkScore.mixerGroup.volume = 0.0;
+
+    var mt = ev.addMarkerTrack();
+    var mtSub = ev.addMarkerTrack();
+    var mtTrans = ev.addMarkerTrack();
+    var tm = P.create("TempoMarker");
+    tm.position = 0.0;
+    tm.tempo = cfg.bpm || 80;
+    tm.timeSignatureNumerator = 4;
+    tm.timeSignatureDenominator = 4;
+    tm.timeline = ev.timeline;
+    tm.markerTrack = mt;
+    mt.addNamedMarker("Intro_Start", 0.0);
+
+    var gap = 0.5;
+    var cursor = 0.0;
+    var exploreTracks = cfg.exploreTracks || [];
+    var exploreStart = 0.0;
+    var exploreMarker = mt.addNamedMarker("State_Explore", 0.0);
+
+    for (var i = 0; i < exploreTracks.length; i++) {
+        var tr = exploreTracks[i];
+        var af = P.importAudioFile(cfg.audioDir + tr.file);
+        if (!af) throw new Error("Failed to import explore track " + tr.file);
+        var trLen = tr.durationSec || af.length;
+        var snd = trkScore.addSound(ev.timeline, "SingleSound", cursor, trLen);
+        snd.audioFile = af;
+        snd.looping = false;
+
+        if (i === 0) mt.addNamedMarker("Loop_A_Start", cursor);
+        if (i === 1) mt.addNamedMarker("Loop_B_Start", cursor);
+        if (i === 2) mt.addNamedMarker("Loop_C_Start", cursor);
+
+        if (i < 3) {
+            var subLabel = ["Loop_A_Only", "Loop_B_Only", "Loop_C_Only"][i];
+            mtSub.addRegion(cursor, trLen, subLabel, P.regionLoopMode.Looping)
+                .addParameterCondition(sectionParam, i + 1, i + 1);
+        }
+        cursor += trLen + gap;
+    }
+
+    var exploreTotalLen = Math.max(1.0, cursor - gap - exploreStart);
+    var exploreLoop = mt.addRegion(exploreStart, exploreTotalLen, "Loop_Explore_Playlist", P.regionLoopMode.Looping);
+    exploreLoop.addParameterCondition(stateParam, 0, 0);
+    exploreLoop.addParameterCondition(sectionParam, 0, 0);
+
+    var stateBounds = {};
+    var stateMarkers = {};
+    stateBounds[0] = { start: exploreStart, length: exploreTotalLen, name: "Explore" };
+    stateMarkers[0] = exploreMarker;
+
+    var sitTracks = cfg.situationTracks || [];
+    for (var s = 0; s < sitTracks.length; s++) {
+        var st = sitTracks[s];
+        var saf = P.importAudioFile(cfg.audioDir + st.file);
+        if (!saf) throw new Error("Failed to import situation track " + st.file);
+        var sLen = st.durationSec || saf.length;
+        var sSnd = trkScore.addSound(ev.timeline, "SingleSound", cursor, sLen);
+        sSnd.audioFile = saf;
+        sSnd.looping = false;
+
+        var sMarker = mt.addNamedMarker("State_" + st.name, cursor);
+        var sLoop = mt.addRegion(cursor, sLen, "Loop_" + st.name, P.regionLoopMode.Looping);
+        sLoop.addParameterCondition(stateParam, st.state, st.state);
+        sLoop.addParameterCondition(sectionParam, 0, 0);
+
+        stateBounds[st.state] = { start: cursor, length: sLen, name: st.name };
+        stateMarkers[st.state] = sMarker;
+
+        // Share Prosperity as Ceremony (state 4) when no separate ceremony track is provided.
+        if (st.state === 1 && !stateMarkers[4]) {
+            var cLoop = mtSub.addRegion(cursor, sLen, "Loop_Ceremony", P.regionLoopMode.Looping);
+            cLoop.addParameterCondition(stateParam, 4, 4);
+            cLoop.addParameterCondition(sectionParam, 0, 0);
+            stateBounds[4] = { start: cursor, length: sLen, name: "Ceremony" };
+            stateMarkers[4] = sMarker;
+        }
+        cursor += sLen + gap;
+    }
+
+    // Wire smooth 2.8s crossfade Transition Regions between all MusicStates.
+    var allStates = [0, 1, 2, 3, 4];
+    for (var a = 0; a < allStates.length; a++) {
+        var fromSt = allStates[a];
+        var src = stateBounds[fromSt];
+        if (!src) continue;
+        for (var b = 0; b < allStates.length; b++) {
+            var toSt = allStates[b];
+            if (fromSt === toSt) continue;
+            var dstMarker = stateMarkers[toSt];
+            if (!dstMarker) continue;
+            if (fromSt === 1 && toSt === 4) continue;
+            if (fromSt === 4 && toSt === 1) continue;
+            var transReg = P.create("TransitionRegion");
+            transReg.position = src.start;
+            transReg.length = src.length;
+            transReg.timeline = ev.timeline;
+            transReg.markerTrack = mtTrans;
+            transReg.destination = dstMarker;
+            transReg.quantizationInterval = 0; // Immediate smooth crossfade on state change
+            transReg.addParameterCondition(stateParam, toSt, toSt);
+            transReg.addParameterCondition(sectionParam, 0, 0);
+            var tl = P.create("TransitionTimeline");
+            tl.length = 2.8;
+            transReg.transitionTimeline = tl;
+        }
+    }
+
+    if (cfg.zoomCloseFile) {
+        var trkClose = addStem(ev, cfg.audioDir, "Zoom_Close", cfg.zoomCloseFile);
+        automatePoints(trkClose.mixerGroup, "volume", zoomParam, ZOOM_CLOSE_CURVE);
+    }
+    if (cfg.zoomFarFile) {
+        var trkFar = addStem(ev, cfg.audioDir, "Zoom_Far", cfg.zoomFarFile);
+        automatePoints(trkFar.mixerGroup, "volume", zoomParam, ZOOM_FAR_CURVE);
+    }
+    try {
+        var eq = ev.masterTrack.mixerGroup.effectChain.addEffect("ThreeEQEffect");
+        if (eq) {
+            automatePoints(eq, "highGain", zoomParam, EQ_HIGH_CURVE);
+            automatePoints(eq, "lowGain", zoomParam, EQ_LOW_CURVE);
+        }
+    } catch (eEq) {
+        console.log("  v5 EQ note: " + eEq);
+    }
+
+    routeToMusicBus(ev);
+    var targetBank = null;
+    if (cfg.bankName) {
+        targetBank = P.lookup("bank:/" + cfg.bankName);
+        if (!targetBank) {
+            targetBank = P.create("Bank");
+            targetBank.name = cfg.bankName;
+            targetBank.folder = P.workspace.masterBankFolder;
+            console.log("Created new FMOD bank: bank:/" + cfg.bankName);
+        }
+    }
+    ev.relationships.banks.add(targetBank || musicBank());
     return ev;
 }
 
@@ -240,6 +614,7 @@ function buildTransition(eventName, audioPath) {
     snd.audioFile = af;
     snd.looping = false;
     trk.mixerGroup.volume = 0.0;
+    routeToMusicBus(ev);
     ev.relationships.banks.add(musicBank());
     console.log("Created transition event: " + ev.getPath() + " (" + af.length.toFixed(2) + "s)");
     return ev;
@@ -247,5 +622,7 @@ function buildTransition(eventName, audioPath) {
 
 module.exports = {
     buildSuite: buildSuite,
+    buildAdaptiveInterludeSuite: buildAdaptiveInterludeSuite,
+    buildPlaylistAdaptiveSuite: buildPlaylistAdaptiveSuite,
     buildTransition: buildTransition,
 };

@@ -2,62 +2,118 @@ extends "res://scripts/audio/game_audio_music_player.gd"
 
 ## Era suites and transitions for the GameAudio autoload.
 
-## 石器时代交互式配乐组曲（含 Intro + 三段常态循环 + Population 人口变体 + CameraZoom 镜头变体）。
+## 石器时代交互式配乐组曲（v5 多地域轮播 + 独立局势平滑交叉过渡：荒原晨曦0s / 原野迁徙150.55s / 岩洞先民301.1s + 繁荣/紧张/战争）。
 const STONE_AGE_SUITE_EVENT := "event:/Music/StoneAge/Suite"
 const STONE_AGE_INTRO_MS := 0
 const STONE_AGE_SECTION_MS := {
-	0: 18000,
-	1: 18000,
-	2: 72000,
-	3: 126000,
+	0: 0,
+	1: 0,
+	2: 150550,
+	3: 301100,
 }
 
-## 农耕时代交互式配乐组曲（含 Intro + 三段常态循环 + Population 人口变体 + CameraZoom 镜头变体）。
+## 农耕时代交互式配乐组曲（v5 多地域轮播 + 独立局势平滑交叉过渡：探索曲1东亚0s / 曲2地中海150.55s / 曲3大河301.1s + 繁荣/紧张/战争）。
 const AGRARIAN_AGE_SUITE_EVENT := "event:/Music/AgrarianAge/Suite"
 const AGRARIAN_AGE_INTRO_MS := 0
 const AGRARIAN_AGE_SECTION_MS := {
-	0: 16000,
-	1: 16000,
-	2: 68000,
-	3: 120000,
+	0: 0,
+	1: 0,
+	2: 150550,
+	3: 301100,
 }
 
-## 王国时代交互式配乐组曲（含 Intro + 三段常态循环变体 + Population 人口变体 + CameraZoom 镜头变体）。
+## 王国时代交互式配乐组曲（v5 多地域轮播 + 独立局势平滑交叉过渡：欧洲宫廷0s / 东方雅乐150.55s / 丝路行省301.1s + 繁荣/紧张/战争）。
 const KINGDOM_AGE_SUITE_EVENT := "event:/Music/KingdomAge/Suite"
 const KINGDOM_AGE_INTRO_MS := 0
 const KINGDOM_AGE_SECTION_MS := {
-	0: 16000,
-	1: 16000,
-	2: 66000,
-	3: 116000,
+	0: 0,
+	1: 0,
+	2: 150550,
+	3: 301100,
 }
 
-## 帝国时代交互式配乐组曲（含 Intro + 三段常态循环变体 + Population 人口变体 + CameraZoom 镜头变体）。
+## 帝国时代交互式配乐组曲（v5 多地域轮播 + 独立局势平滑交叉过渡：帝国苍穹0s / 四海交汇150.55s / 帝国黄昏301.1s + 繁荣/紧张/战争）。
 const EMPIRE_AGE_SUITE_EVENT := "event:/Music/EmpireAge/Suite"
 const EMPIRE_AGE_INTRO_MS := 0
 const EMPIRE_AGE_SECTION_MS := {
-	0: 15000,
-	1: 15000,
-	2: 65000,
-	3: 115000,
+	0: 0,
+	1: 0,
+	2: 150550,
+	3: 301100,
 }
 
 var _stone_age_pop_tier := 0
 var _agrarian_age_pop_tier := 0
 var _kingdom_age_pop_tier := 0
 var _empire_age_pop_tier := 0
+const WORLD_SOUNDSCAPE_EVENT := "event:/Ambience/WorldSoundscape"
+const _SOUNDSCAPE_PARAMS := {
+	"ocean": "AmbOcean",
+	"grassland": "AmbGrassland",
+	"mountain": "AmbMountain",
+	"jungle": "AmbJungle",
+	"city": "AmbCity",
+	"road": "AmbRoad",
+}
+
 var _last_camera_zoom_ratio := 0.5
 var _last_population_count := 0
+var _handoff_tween: Tween = null
+var _soundscape_inst: int = 0
+var _soundscape_desc: int = 0
+var _soundscape_weights := {
+	"ocean": 0.0,
+	"grassland": 0.0,
+	"mountain": 0.0,
+	"jungle": 0.0,
+	"city": 0.0,
+	"road": 0.0,
+}
 
 
-## 时代推进驱动音乐。接入前四个时代的交互式配乐组曲（石器/农耕/王国/帝国），
-## 更靠后的时代沿用「帝国时代」组曲。
-## 首次进入会话时，若菜单已播放目标组曲则延续时间轴，否则从引子起播；
-## 会话内时代升级（_era_index >= 0 且晋升）时叠加 9.6s 时代升级礼乐过渡曲并切入新时代主循环。
+## 时代升级礼乐与新时代主音乐尾韵无缝交棒：
+## 礼乐独奏转调期间将新时代主音乐实例静音待命，待礼乐进入最后 ~2.6s 持续目标主和弦尾韵时
+## 将新时代主音乐平滑淡入，避免两首曲子从第 0 秒硬叠打架。
+func _schedule_transition_handoff_fade(delay_sec: float = 7.2, fade_sec: float = 2.4) -> void:
+	if _native != null or _music == 0:
+		return
+	if _handoff_tween != null and is_instance_valid(_handoff_tween):
+		_handoff_tween.kill()
+		_handoff_tween = null
+	var target_inst: int = _music
+	ClassDB.class_call_static("StudioEventInstance", "set_volume", target_inst, 0.0)
+	_handoff_tween = create_tween()
+	_handoff_tween.tween_interval(maxf(0.0, delay_sec))
+	_handoff_tween.tween_method(func(v: float) -> void:
+		if _music == target_inst and target_inst != 0:
+			ClassDB.class_call_static("StudioEventInstance", "set_volume", target_inst, v)
+	, 0.0, 1.0, maxf(0.2, fade_sec)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+const MODERN_ERA_SUITE_EVENTS := {
+	4: "event:/Music/ExplorationAge/Suite",
+	5: "event:/Music/EnlightenmentAge/Suite",
+	6: "event:/Music/SteamAge/Suite",
+	7: "event:/Music/ElectricAge/Suite",
+	8: "event:/Music/AtomicAge/Suite",
+	9: "event:/Music/InformationAge/Suite",
+	10: "event:/Music/IntelligenceAge/Suite",
+}
+const MODERN_ERA_SECTION_MS := {
+	0: 0,
+	1: 0,
+	2: 150550,
+	3: 301100,
+}
+
+
+## 时代推进驱动音乐。覆盖全 11 个时代（0 石器 .. 10 智能）的 v5 多地域轮播 + 局势平滑切换组曲。
+## 首次进入会话时，若菜单已播放目标组曲则延续时间轴，否则从起点起播；
+## 会话内时代升级（_era_index >= 0 且晋升）时先独奏 10s 同调转调升级礼乐，再在尾韵处平滑淡入新时代主音乐。
 func set_era(era_index: int) -> bool:
 	if era_index < 0:
 		return false
-	var clamped := mini(era_index, ERA_MUSIC.size() - 1)
+	var clamped := clampi(era_index, 0, ERA_BANK_NAMES.size() - 1)
 	var target_key := _era_suite_key(clamped)
 	if (_music != 0 or (_native != null and _native.music.playing)) and _music_key == target_key:
 		# 菜单组曲尚未绑定国家时代；接管时只认领时代，避免再次 seek 到引子。
@@ -77,23 +133,82 @@ func set_era(era_index: int) -> bool:
 			ok = play_agrarian_age_suite(from_intro, 0.0, _last_camera_zoom_ratio, 0)
 		2:
 			ok = play_kingdom_age_suite(from_intro, 0.0, _last_camera_zoom_ratio, 0)
-		_:
+		3:
 			ok = play_empire_age_suite(from_intro, 0.0, _last_camera_zoom_ratio, 0)
+		_:
+			ok = play_modern_era_suite(clamped, from_intro, 0.0, _last_camera_zoom_ratio, 0)
 	if ok:
 		_era_index = clamped
+		if advancing:
+			_schedule_transition_handoff_fade()
 		if _last_population_count > 0:
 			update_active_suite_population_count(_last_population_count)
-		if _music_key in [&"kingdom_age_suite", &"empire_age_suite"]:
-			set_active_suite_emotion(_last_tension, _last_war, _last_ceremony, true)
+		set_active_suite_emotion(_last_tension, _last_war, _last_ceremony, true)
+	return ok
+
+
+func play_modern_era_suite(era_index: int, from_intro: bool = true, population_ratio: float = 0.0,
+		camera_zoom_ratio: float = 0.5, loop_section: int = 0) -> bool:
+	var clamped := clampi(era_index, 4, 10)
+	if _native != null:
+		return _play_native_suite(mini(clamped, 3), from_intro, loop_section)
+	if status != "ready":
+		return false
+	if not _ensure_era_bank(clamped):
+		return false
+	var event_path: String = String(MODERN_ERA_SUITE_EVENTS.get(clamped, ""))
+	var description := _music_description(event_path)
+	if description == 0:
+		return false
+	var target_key := _era_suite_key(clamped)
+	if _music == 0 or _music_key != target_key:
+		stop_music()
+		_music = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
+		if _music == 0:
+			return false
+		_music_key = target_key
+	var pop := clampf(population_ratio, 0.0, 1.0)
+	var zoom := clampf(camera_zoom_ratio, 0.0, 1.0)
+	var section := clampi(loop_section, 0, 3)
+	_last_camera_zoom_ratio = zoom
+	var start_ms: int = 0 if from_intro else int(MODERN_ERA_SECTION_MS.get(section, 0))
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Population", pop, true)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "CameraZoom", zoom, true)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "LoopSection", float(section), true)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Tension", _last_tension, true)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "War", _last_war, true)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Ceremony", _last_ceremony, true)
+	if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
+		stop_music()
+		return false
+	_ensure_suite_timeline_start(_music, start_ms)
+	return true
+
+
+func set_modern_era_loop_section(loop_section: int, jump_to_section: bool = false) -> bool:
+	if _music == 0 or status != "ready":
+		return false
+	var clamped := clampi(loop_section, 0, 3)
+	var ok := int(ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name",
+		_music, "LoopSection", float(clamped), true)) == 0
+	if ok and jump_to_section and clamped > 0:
+		jump_stone_age_timeline_ms(int(MODERN_ERA_SECTION_MS.get(clamped, 0)))
 	return ok
 
 
 func _era_suite_key(era_index: int) -> StringName:
-	match clampi(era_index, 0, 3):
+	match clampi(era_index, 0, 10):
 		0: return &"stone_age_suite"
 		1: return &"agrarian_age_suite"
 		2: return &"kingdom_age_suite"
-		_: return &"empire_age_suite"
+		3: return &"empire_age_suite"
+		4: return &"exploration_age_suite"
+		5: return &"enlightenment_age_suite"
+		6: return &"steam_age_suite"
+		7: return &"electric_age_suite"
+		8: return &"atomic_age_suite"
+		9: return &"information_age_suite"
+		_: return &"intelligence_age_suite"
 
 
 func _era_transition_key(era_index: int) -> StringName:
@@ -101,6 +216,13 @@ func _era_transition_key(era_index: int) -> StringName:
 		1: return &"trans_stone_to_agrarian"
 		2: return &"trans_agrarian_to_kingdom"
 		3: return &"trans_kingdom_to_empire"
+		4: return &"trans_empire_to_exploration"
+		5: return &"trans_exploration_to_enlightenment"
+		6: return &"trans_enlightenment_to_steam"
+		7: return &"trans_steam_to_electric"
+		8: return &"trans_electric_to_atomic"
+		9: return &"trans_atomic_to_information"
+		10: return &"trans_information_to_intelligence"
 	return &""
 
 
@@ -140,8 +262,7 @@ func set_active_suite_camera_zoom(zoom_out_ratio: float, ignore_seek_speed: bool
 	return false
 
 
-## 当前时代组曲的情绪层控制。
-## Stone/Agrarian 目前只使用 Tension；War/Ceremony 保持为 0，等待对应玩法。
+## 当前时代组曲的情绪层控制（Tension / War / Ceremony 全时代透传）。
 func set_active_suite_emotion(tension: float, war: float, ceremony: float,
 		ignore_seek_speed: bool = false) -> bool:
 	if _native != null:
@@ -149,11 +270,10 @@ func set_active_suite_emotion(tension: float, war: float, ceremony: float,
 	if _music == 0 or _music_key not in [&"stone_age_suite", &"agrarian_age_suite",
 			&"kingdom_age_suite", &"empire_age_suite"]:
 		return false
-	var is_legacy_era := _music_key in [&"stone_age_suite", &"agrarian_age_suite"]
 	var values := {
 		"Tension": clampf(tension, 0.0, 1.0),
-		"War": 0.0 if is_legacy_era else clampf(war, 0.0, 1.0),
-		"Ceremony": 0.0 if is_legacy_era else clampf(ceremony, 0.0, 1.0),
+		"War": clampf(war, 0.0, 1.0),
+		"Ceremony": clampf(ceremony, 0.0, 1.0),
 	}
 	var ok := true
 	for parameter_name in values:
@@ -162,6 +282,20 @@ func set_active_suite_emotion(tension: float, war: float, ceremony: float,
 	_last_tension = values["Tension"]
 	_last_war = values["War"]
 	_last_ceremony = values["Ceremony"]
+	return ok
+
+
+## 驱动 AoE4 式离散音乐状态与活跃度（触发 FMOD 量化间奏 Transition Region）。
+func set_active_suite_music_state(state: int, activity: float = -1.0,
+		ignore_seek_speed: bool = false) -> bool:
+	if _native != null or _music == 0:
+		return false
+	var clamped_state := clampi(state, 0, 4)
+	var ok := int(ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
+		"MusicState", float(clamped_state), ignore_seek_speed)) == 0
+	if activity >= 0.0:
+		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
+			"Activity", clampf(activity, 0.0, 1.0), ignore_seek_speed)
 	return ok
 
 
@@ -418,6 +552,8 @@ func advance_stone_to_agrarian_suite(population_ratio: float = 0.04,
 		return false
 	var trans_ok := play_stone_to_agrarian_transition()
 	var suite_ok := play_agrarian_age_suite(from_intro, population_ratio, camera_zoom_ratio, 0)
+	if trans_ok and suite_ok:
+		_schedule_transition_handoff_fade()
 	return trans_ok and suite_ok
 
 
@@ -541,6 +677,8 @@ func advance_agrarian_to_kingdom_suite(population_ratio: float = 0.04,
 		return false
 	var trans_ok := play_agrarian_to_kingdom_transition()
 	var suite_ok := play_kingdom_age_suite(from_intro, population_ratio, camera_zoom_ratio, 0)
+	if trans_ok and suite_ok:
+		_schedule_transition_handoff_fade()
 	return trans_ok and suite_ok
 
 
@@ -664,6 +802,8 @@ func advance_kingdom_to_empire_suite(population_ratio: float = 0.04,
 		return false
 	var trans_ok := play_kingdom_to_empire_transition()
 	var suite_ok := play_empire_age_suite(from_intro, population_ratio, camera_zoom_ratio, 0)
+	if trans_ok and suite_ok:
+		_schedule_transition_handoff_fade()
 	return trans_ok and suite_ok
 
 
@@ -710,8 +850,54 @@ func diagnostics() -> Dictionary:
 		"timeline_ms": ClassDB.class_call_static("StudioEventInstance", "get_timeline_position", _music) if _music != 0 else 0}
 
 
+## 启动镜头空间声景（6 路生态/人文无缝循环 BGS + 左右声场散射点状 SE）。
+func start_world_soundscape() -> bool:
+	if _native != null or status != "ready":
+		return false
+	if _soundscape_inst != 0:
+		return true
+	if _soundscape_desc == 0:
+		_soundscape_desc = int(ClassDB.class_call_static("StudioSystem", "get_event", _system, WORLD_SOUNDSCAPE_EVENT))
+	if _soundscape_desc == 0:
+		return false
+	_soundscape_inst = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", _soundscape_desc))
+	if _soundscape_inst == 0:
+		return false
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _soundscape_inst, "CameraZoom", _last_camera_zoom_ratio, true)
+	for key in _SOUNDSCAPE_PARAMS.keys():
+		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _soundscape_inst, _SOUNDSCAPE_PARAMS[key], float(_soundscape_weights.get(key, 0.0)), true)
+	ClassDB.class_call_static("StudioEventInstance", "start", _soundscape_inst)
+	return true
+
+
+## 停止镜头空间声景（平滑淡出）。
+func stop_world_soundscape() -> void:
+	if _soundscape_inst != 0:
+		ClassDB.class_call_static("StudioEventInstance", "stop", _soundscape_inst, 0)
+		ClassDB.class_call_static("StudioEventInstance", "release", _soundscape_inst)
+		_soundscape_inst = 0
+
+
+## 更新空间声景各生态/人文权重（ocean/grassland/mountain/jungle/city/road，均在 0..1）与镜头缩放比。
+func update_world_soundscape(weights: Dictionary, camera_zoom_ratio: float = -1.0, ignore_seek_speed: bool = false) -> bool:
+	if _native != null or status != "ready":
+		return false
+	if _soundscape_inst == 0 and not start_world_soundscape():
+		return false
+	if camera_zoom_ratio >= 0.0:
+		_last_camera_zoom_ratio = clampf(camera_zoom_ratio, 0.0, 1.0)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _soundscape_inst, "CameraZoom", _last_camera_zoom_ratio, ignore_seek_speed)
+	for key in _SOUNDSCAPE_PARAMS.keys():
+		if weights.has(key):
+			var v := clampf(float(weights[key]), 0.0, 1.0)
+			_soundscape_weights[key] = v
+			ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _soundscape_inst, _SOUNDSCAPE_PARAMS[key], v, ignore_seek_speed)
+	return true
+
+
 func _exit_tree() -> void:
 	if _lifecycle_paused or _mixer_suspended:
 		resume_from_lifecycle("exit_tree")
+	stop_world_soundscape()
 	stop_music()
 	_release_banks()

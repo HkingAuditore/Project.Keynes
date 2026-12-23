@@ -14,6 +14,16 @@ const FMOD_WRITE_INTERVAL_SECONDS := 0.25
 const CRISIS_IMPULSE_SECONDS := 8.0
 const TENSION_ATTACK_SECONDS := 1.5
 const TENSION_RELEASE_SECONDS := 4.0
+const WAR_ATTACK_SECONDS := 1.2
+const WAR_RELEASE_SECONDS := 10.0
+const CEREMONY_DECAY_SECONDS := 12.0
+const STATE_MIN_HOLD_SECONDS := 16.0
+
+const MUSIC_STATE_EXPLORE := 0
+const MUSIC_STATE_PROSPERITY := 1
+const MUSIC_STATE_TENSION := 2
+const MUSIC_STATE_WAR := 3
+const MUSIC_STATE_CEREMONY := 4
 
 const ECONOMY_EVENT_CONSTRUCTION_COMPLETED := 5
 const ECONOMY_EVENT_TRADE_ARRIVED := 13
@@ -71,7 +81,15 @@ var _activity := 0.0
 var _crisis_impulse := 0.0
 var _tension_target := 0.275
 var _tension_value := 0.275
+var _war_target := 0.0
+var _war_value := 0.0
+var _ceremony_value := 0.0
+var _music_state := MUSIC_STATE_EXPLORE
+var _state_hold_remaining := 0.0
 var _last_tension_sent := -1.0
+var _last_war_sent := -1.0
+var _last_ceremony_sent := -1.0
+var _last_state_sent := -1
 var _time_since_fmod_write := 999.0
 var _local_query_due := 0.0
 var _local_dirty := true
@@ -128,7 +146,15 @@ func configure(runtime_host, generator, player_controller) -> void:
 	_crisis_impulse = 0.0
 	_tension_target = 0.275
 	_tension_value = 0.275
+	_war_target = 0.0
+	_war_value = 0.0
+	_ceremony_value = 0.0
+	_music_state = MUSIC_STATE_EXPLORE
+	_state_hold_remaining = 0.0
 	_last_tension_sent = -1.0
+	_last_war_sent = -1.0
+	_last_ceremony_sent = -1.0
+	_last_state_sent = -1
 	_time_since_fmod_write = 999.0
 	_local_query_due = 0.0
 	_last_commit_day = -1
@@ -252,7 +278,9 @@ func process_audio_update(delta: float) -> Dictionary:
 	_activity = maxf(0.0, _activity - step / CRISIS_IMPULSE_SECONDS)
 	# Military pressure is a slow burn: it releases on the tension release curve
 	# so a war does not vanish from the score between battles.
-	_military_pressure = maxf(0.0, _military_pressure - step / TENSION_RELEASE_SECONDS)
+	_military_pressure = maxf(0.0, _military_pressure - step / WAR_RELEASE_SECONDS)
+	_ceremony_value = maxf(0.0, _ceremony_value - step / CEREMONY_DECAY_SECONDS)
+	_war_target = clampf(_military_pressure / maxf(MILITARY_WAR_TENSION_CAP, 0.01), 0.0, 1.0)
 	_recompute_tension_target()
 	if _camera != null and _camera.has_method("current_world_view_rect"):
 		var camera_zoom_ratio := 0.5
@@ -262,16 +290,49 @@ func process_audio_update(delta: float) -> Dictionary:
 	_time_since_fmod_write += step
 	var target := _tension_target
 	var time_constant := TENSION_ATTACK_SECONDS if target > _tension_value else TENSION_RELEASE_SECONDS
-	var alpha := 1.0 - exp(-maxf(delta, 0.0) / maxf(time_constant, 0.001))
+	var alpha := 1.0 - exp(-step / maxf(time_constant, 0.001))
 	_tension_value = lerpf(_tension_value, target, clampf(alpha, 0.0, 1.0))
+	var war_tc := WAR_ATTACK_SECONDS if _war_target > _war_value else WAR_RELEASE_SECONDS
+	var war_alpha := 1.0 - exp(-step / maxf(war_tc, 0.001))
+	_war_value = lerpf(_war_value, _war_target, clampf(war_alpha, 0.0, 1.0))
+	_update_music_state(step)
 	_diagnostics["tension"] = _tension_value
+	_diagnostics["war"] = _war_value
+	_diagnostics["ceremony"] = _ceremony_value
+	_diagnostics["music_state"] = _music_state
 	_diagnostics["activity"] = _activity
-	if absf(_tension_value - _last_tension_sent) >= FMOD_WRITE_THRESHOLD \
-			or _time_since_fmod_write >= FMOD_WRITE_INTERVAL_SECONDS:
+	var changed := absf(_tension_value - _last_tension_sent) >= FMOD_WRITE_THRESHOLD \
+			or absf(_war_value - _last_war_sent) >= FMOD_WRITE_THRESHOLD \
+			or absf(_ceremony_value - _last_ceremony_sent) >= FMOD_WRITE_THRESHOLD \
+			or _music_state != _last_state_sent
+	if changed or _time_since_fmod_write >= FMOD_WRITE_INTERVAL_SECONDS:
 		_diagnostics["tension_write_due"] = true
 	else:
 		_diagnostics["tension_write_due"] = false
 	return diagnostics()
+
+
+func _update_music_state(step: float) -> void:
+	_state_hold_remaining = maxf(0.0, _state_hold_remaining - step)
+	var desired := desired_music_state(_tension_value, _war_value, _ceremony_value, _activity)
+	if desired == _music_state:
+		return
+	var urgent := desired == MUSIC_STATE_WAR or desired == MUSIC_STATE_CEREMONY
+	if urgent or _state_hold_remaining <= 0.0:
+		_music_state = desired
+		_state_hold_remaining = STATE_MIN_HOLD_SECONDS
+
+
+static func desired_music_state(tension: float, war: float, ceremony: float, activity: float) -> int:
+	if war >= 0.45:
+		return MUSIC_STATE_WAR
+	if ceremony >= 0.50:
+		return MUSIC_STATE_CEREMONY
+	if tension >= 0.58:
+		return MUSIC_STATE_TENSION
+	if activity >= 0.45 and tension < 0.45:
+		return MUSIC_STATE_PROSPERITY
+	return MUSIC_STATE_EXPLORE
 
 
 func tension_target() -> float:
@@ -282,8 +343,15 @@ func activity_target() -> float:
 	return _activity
 
 
+func music_state() -> int:
+	return _music_state
+
+
 func consume_tension_write() -> float:
 	_last_tension_sent = _tension_value
+	_last_war_sent = _war_value
+	_last_ceremony_sent = _ceremony_value
+	_last_state_sent = _music_state
 	_time_since_fmod_write = 0.0
 	_diagnostics["tension_write_due"] = false
 	return _tension_value
@@ -293,6 +361,9 @@ func diagnostics() -> Dictionary:
 	var out := _diagnostics.duplicate(false)
 	out["tension_target"] = _tension_target
 	out["tension"] = _tension_value
+	out["war"] = _war_value
+	out["ceremony"] = _ceremony_value
+	out["music_state"] = _music_state
 	out["activity"] = _activity
 	out["crisis_impulse"] = _crisis_impulse
 	out["configured"] = _configured
@@ -345,9 +416,11 @@ func _consume_gameplay_events() -> void:
 			_consume_military_event(event_type, payload_i0, payload_i3, index)
 		elif event_type in [GameplayEventBus.EVENT_ECONOMY_CONSTRUCTION_COMPLETED,
 				GameplayEventBus.EVENT_ECONOMY_TRADE_ARRIVED,
-				GameplayEventBus.EVENT_TECHNOLOGY_ADOPTED,
 				GameplayEventBus.EVENT_TERRAIN_FLIP]:
 			_activity = maxf(_activity, 0.75)
+		elif event_type == GameplayEventBus.EVENT_TECHNOLOGY_ADOPTED:
+			_activity = maxf(_activity, 0.75)
+			_ceremony_value = maxf(_ceremony_value, 0.80)
 
 
 ## Military facts raise the score's tension (war declared / battle / annihilation)
@@ -362,13 +435,16 @@ func _consume_military_event(event_type: int,
 			_crisis_impulse = maxf(_crisis_impulse,
 				MILITARY_WAR_DECLARED_TENSION if matches_player else 0.15)
 			_military_pressure = minf(MILITARY_WAR_TENSION_CAP,
-				_military_pressure + 0.15)
+				_military_pressure + (0.28 if matches_player else 0.12))
 		GameplayEventBus.EVENT_MILITARY_WAR_ENDED:
 			_military_pressure = maxf(0.0, _military_pressure - MILITARY_WAR_ENDED_RELEASE)
 			_crisis_impulse = maxf(_crisis_impulse, 0.08)
+			if matches_player:
+				_ceremony_value = maxf(_ceremony_value, 0.65)
 		GameplayEventBus.EVENT_MILITARY_BATTLE_RESOLVED:
 			_crisis_impulse = maxf(_crisis_impulse,
 				MILITARY_BATTLE_WIN_TENSION if matches_player else MILITARY_BATTLE_TENSION)
+			_military_pressure = minf(MILITARY_WAR_TENSION_CAP, _military_pressure + 0.18)
 			_activity = maxf(_activity, 0.75)
 		GameplayEventBus.EVENT_MILITARY_ARMY_DESTROYED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_ARMY_DESTROYED_TENSION)

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="ParameterPreset" id="{989a30db-332b-4a91-ba1f-9b54b76a1488}">
+		<property name="name">
+			<value>AmbRoad</value>
+		</property>
+		<relationship name="folder">
+			<destination>{a418e0de-c7d0-05c9-280a-b529dc02e12e}</destination>
+		</relationship>
+		<relationship name="parameter">
+			<destination>{3bbb9eb3-79c4-4a0a-b08a-a7cdc728860b}</destination>
+		</relationship>
+	</object>
+	<object class="GameParameter" id="{3bbb9eb3-79c4-4a0a-b08a-a7cdc728860b}">
+		<property name="initialValue">
+			<value>0</value>
+		</property>
+	</object>
+</objects>

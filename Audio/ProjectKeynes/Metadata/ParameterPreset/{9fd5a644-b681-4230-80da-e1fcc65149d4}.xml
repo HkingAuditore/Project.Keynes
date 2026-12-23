@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="ParameterPreset" id="{9fd5a644-b681-4230-80da-e1fcc65149d4}">
+		<property name="name">
+			<value>AmbOcean</value>
+		</property>
+		<relationship name="folder">
+			<destination>{a418e0de-c7d0-05c9-280a-b529dc02e12e}</destination>
+		</relationship>
+		<relationship name="parameter">
+			<destination>{6bd3134e-61c1-4ebb-8616-9f64579a1499}</destination>
+		</relationship>
+	</object>
+	<object class="GameParameter" id="{6bd3134e-61c1-4ebb-8616-9f64579a1499}">
+		<property name="initialValue">
+			<value>0</value>
+		</property>
+	</object>
+</objects>

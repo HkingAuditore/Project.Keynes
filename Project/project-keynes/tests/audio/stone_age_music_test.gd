@@ -44,9 +44,9 @@ func _run() -> void:
 	var tension_readback: Dictionary = audio.diagnostics()
 	_check(absf(float(tension_readback.get("tension", 0.0)) - 0.65) < 0.01,
 		"Stone Age Tension parameter readback")
-	_check(absf(float(tension_readback.get("war", 1.0))) < 0.01
-			and absf(float(tension_readback.get("ceremony", 1.0))) < 0.01,
-		"Stone Age keeps War/Ceremony neutral")
+	_check(absf(float(tension_readback.get("war", 0.0)) - 0.8) < 0.01
+			and absf(float(tension_readback.get("ceremony", 0.0)) - 0.9) < 0.01,
+		"Stone Age forwards War/Ceremony parameters")
 
 	# 2. Population thresholds and hysteresis are discovered from the live service.
 	var tier_one_entry := PopulationProbe.find_entry(audio, &"update_stone_age_population_count", 1)
@@ -73,19 +73,19 @@ func _run() -> void:
 	_check(audio.set_stone_age_camera_zoom(1.0, true), "set CameraZoom=1.0 (macro world)")
 	_check(absf(float(audio.diagnostics().get("camera_zoom", 0.5)) - 1.0) < 0.01, "CameraZoom=1.0 readback")
 
-	# 4. Conditional Loop Region A (18.0s .. 72.0s) wrap verification
-	_check(audio.set_stone_age_loop_section(1, true), "select Loop A (18.0s)")
-	_check(audio.jump_stone_age_timeline_ms(71600), "jump near end of Loop A (71600 ms)")
+	# 4. Conditional Loop Region A (Track 1 Steppe Flute: 0.0s .. 150.05s) wrap verification
+	_check(audio.set_stone_age_loop_section(1, true), "select Loop A / Track 1 (0.0s)")
+	_check(audio.jump_stone_age_timeline_ms(149650), "jump near end of Track 1 (149650 ms)")
 	await get_tree().create_timer(0.85).timeout
 	var pos_a := int(audio.diagnostics().get("timeline_ms", 0))
-	_check(pos_a >= 18000 and pos_a < 19700, "Loop A conditional region wrapped back to 18.0s (pos=%d ms)" % pos_a)
+	_check(pos_a >= 0 and pos_a < 1800, "Track 1 conditional region wrapped back to 0.0s (pos=%d ms)" % pos_a)
 
-	# 5. Full Loop Region ABC (18.0s .. 180.0s) wrap verification
-	_check(audio.set_stone_age_loop_section(0, false), "select Full Loop ABC (0)")
-	_check(audio.jump_stone_age_timeline_ms(179600), "jump near end of Full Suite (179600 ms)")
+	# 5. Full Explore Playlist (0.0s .. 451.15s) wrap verification
+	_check(audio.set_stone_age_loop_section(0, false), "select Full Explore Playlist (0)")
+	_check(audio.jump_stone_age_timeline_ms(450750), "jump near end of Full Explore Playlist (450750 ms)")
 	await get_tree().create_timer(0.85).timeout
 	var pos_full := int(audio.diagnostics().get("timeline_ms", 0))
-	_check(pos_full >= 18000 and pos_full < 19700, "Full Loop ABC wrapped from 180.0s to 18.0s (pos=%d ms)" % pos_full)
+	_check(pos_full >= 0 and pos_full < 1800, "Full Explore Playlist wrapped from 451.15s to 0.0s (pos=%d ms)" % pos_full)
 
 	audio.stop_music()
 	if settings != null:

@@ -48,9 +48,9 @@ func _run() -> void:
 	var tension_readback: Dictionary = audio.diagnostics()
 	_check(absf(float(tension_readback.get("tension", 0.0)) - 0.65) < 0.01,
 		"Agrarian Age Tension parameter readback")
-	_check(absf(float(tension_readback.get("war", 1.0))) < 0.01
-			and absf(float(tension_readback.get("ceremony", 1.0))) < 0.01,
-		"Agrarian Age keeps War/Ceremony neutral")
+	_check(absf(float(tension_readback.get("war", 0.0)) - 0.8) < 0.01
+			and absf(float(tension_readback.get("ceremony", 0.0)) - 0.9) < 0.01,
+		"Agrarian Age forwards War/Ceremony parameters")
 
 	# 2. Population thresholds and hysteresis are discovered from the live service.
 	var tier_one_entry := PopulationProbe.find_entry(audio, &"update_agrarian_age_population_count", 1)
@@ -77,19 +77,18 @@ func _run() -> void:
 	_check(audio.set_agrarian_age_camera_zoom(1.0, true), "set CameraZoom=1.0 (macro plain & celestial calendar)")
 	_check(absf(float(audio.diagnostics().get("camera_zoom", 0.5)) - 1.0) < 0.01, "CameraZoom=1.0 readback")
 
-	# 4. Conditional Loop Region A (16.0s .. 68.0s) wrap verification
-	_check(audio.set_agrarian_age_loop_section(1, true), "select Loop A (16.0s)")
-	_check(audio.jump_agrarian_age_timeline_ms(67600), "jump near end of Loop A (67600 ms)")
+	# 4. Conditional Loop Region A (Track 1 East Asia: 0.0s .. 150.05s) wrap verification
+	_check(audio.set_agrarian_age_loop_section(1, true), "select Loop A / Track 1 East Asia (0.0s)")
+	_check(audio.jump_agrarian_age_timeline_ms(149650), "jump near end of Track 1 (149650 ms)")
 	await get_tree().create_timer(0.85).timeout
 	var pos_a := int(audio.diagnostics().get("timeline_ms", 0))
-	_check(pos_a >= 16000 and pos_a < 17700, "Loop A conditional region wrapped back to 16.0s (pos=%d ms)" % pos_a)
+	_check(pos_a >= 0 and pos_a < 1800, "Track 1 conditional region wrapped back to 0.0s (pos=%d ms)" % pos_a)
 
-	# 5. Full Loop Region ABC (16.0s .. 172.0s) wrap verification
-	_check(audio.set_agrarian_age_loop_section(0, false), "select Full Loop ABC (0)")
-	_check(audio.jump_agrarian_age_timeline_ms(171600), "jump near end of Full Suite (171600 ms)")
-	await get_tree().create_timer(0.85).timeout
-	var pos_full := int(audio.diagnostics().get("timeline_ms", 0))
-	_check(pos_full >= 16000 and pos_full < 17700, "Full Loop ABC wrapped from 172.0s to 16.0s (pos=%d ms)" % pos_full)
+	# 5. AoE4-style MusicState quantized interlude transition (Explore -> War) + v4 Era SFX
+	_check(audio.set_agrarian_age_loop_section(0, false), "release LoopSection lock for MusicState")
+	_check(audio.set_active_suite_music_state(3, 0.8, true), "trigger MusicState=War (3)")
+	_check(audio.play_event_cue(&"building_complete"), "play v4 era-layered building_complete SFX")
+	_check(audio.play_event_cue(&"war_declared"), "play v4 war_declared SFX")
 
 	audio.stop_music()
 	if settings != null:

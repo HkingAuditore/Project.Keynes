@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="ParameterPreset" id="{d0c5e8cc-ab5e-4eaa-9b97-bfb722899674}">
+		<property name="name">
+			<value>Era</value>
+		</property>
+		<relationship name="folder">
+			<destination>{a418e0de-c7d0-05c9-280a-b529dc02e12e}</destination>
+		</relationship>
+		<relationship name="parameter">
+			<destination>{95cf4d61-c5c6-4fbd-9779-ab48f457465c}</destination>
+		</relationship>
+	</object>
+	<object class="GameParameter" id="{95cf4d61-c5c6-4fbd-9779-ab48f457465c}">
+		<property name="parameterType">
+			<value>1</value>
+		</property>
+		<property name="maximum">
+			<value>4</value>
+		</property>
+	</object>
+</objects>

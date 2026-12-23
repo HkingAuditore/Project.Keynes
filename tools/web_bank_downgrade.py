@@ -89,7 +89,10 @@ CORE_BANKS = ["Master.strings.bank", "Master.bank", "Music.bank", "UI.bank"]
 # export_presets.cfg 的 exclude，所以只能把它们从工程里挪走，导出后再作为独立文件
 # 发布到 WebBuild 根目录，由运行期按时代 fetch。
 ERA_BANKS = ["Music_stone.bank", "Music_agrarian.bank", "Music_kingdom.bank",
-             "Music_empire.bank"]
+             "Music_empire.bank", "Music_exploration.bank",
+             "Music_enlightenment.bank", "Music_steam.bank",
+             "Music_electric.bank", "Music_atomic.bank",
+             "Music_information.bank", "Music_intelligence.bank"]
 
 ALL_BANKS = CORE_BANKS + ERA_BANKS
 
@@ -393,8 +396,13 @@ def cmd_plan(_args: Any) -> int:
 # --------------------------------------------------------------------------
 def cmd_begin(_args: Any) -> int:
     if skipped():
-        print(f"[bank] 跳过（{SKIP_ENV}=1）：pck 会带 Desktop q70 的 bank")
+        print(f"[bank] 跳过（{SKIP_ENV}=1）：pck 会带 Desktop 的 bank")
         return 0
+
+    mobile_state = os.path.join(REPO, "tmp", "mobile_bank_swap", "state.json")
+    if os.path.exists(mobile_state):
+        print("[bank] 错误: 检测到 mobile_bank_swap 处于未收尾中间态，请先运行 python tools/mobile_bank_swap.py end", file=sys.stderr)
+        return 1
 
     existing = load_state()
     if existing:

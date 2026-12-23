@@ -55,6 +55,14 @@ try {
         Write-Host '[build] gradle build: org.fmod java sources synced into template'
     }
 
+    $mobileBankSwapped = $false
+    $mobileSwapTool = Join-Path $root 'tools\mobile_bank_swap.py'
+    if (Test-Path $mobileSwapTool) {
+        python $mobileSwapTool begin | ForEach-Object { Write-Host "  $_" }
+        if ($LASTEXITCODE -ne 0) { throw 'mobile_bank_swap begin failed; export aborted (Desktop banks would bloat APK)' }
+        $mobileBankSwapped = $true
+    }
+
     for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
         Write-Host "[build] attempt $attempt/$Attempts : abi=$Abi"
         python tools/set_android_abi.py $Abi | ForEach-Object { Write-Host "  $_" }
@@ -94,5 +102,8 @@ try {
     Write-Host '[build] install with:  adb install -r "' + $apkPath + '"'
 }
 finally {
+    if ($mobileBankSwapped -and (Test-Path $mobileSwapTool)) {
+        python $mobileSwapTool end | ForEach-Object { Write-Host "  $_" }
+    }
     Pop-Location
 }

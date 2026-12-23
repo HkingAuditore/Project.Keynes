@@ -65,20 +65,17 @@ func _run() -> void:
 	_check(kingdom_exit_two >= 0 and kingdom_exit_two < kingdom_entry_two,
 		"Kingdom tier 2 has a lower exit boundary")
 
-	# Kingdom Conditional Loop A (16.0s .. 66.0s) & Full Loop (16.0s .. 166.0s)
-	_check(audio.set_kingdom_age_loop_section(1, true), "select Kingdom Loop A (16.0s)")
-	_check(audio.jump_kingdom_age_timeline_ms(65600), "jump near end of Kingdom Loop A (65600 ms)")
+	# Kingdom Conditional Loop A (Track 1 Royal Court: 0.0s .. 150.05s) & MusicState trigger
+	_check(audio.set_kingdom_age_loop_section(1, true), "select Kingdom Loop A / Track 1 (0.0s)")
+	_check(audio.jump_kingdom_age_timeline_ms(149650), "jump near end of Kingdom Track 1 (149650 ms)")
 	await get_tree().create_timer(0.85).timeout
 	var pos_ka := int(audio.diagnostics().get("timeline_ms", 0))
-	_check(pos_ka >= 16000 and pos_ka < 17700, "Kingdom Loop A wrapped back to 16.0s (pos=%d ms)" % pos_ka)
+	_check(pos_ka >= 0 and pos_ka < 1800, "Kingdom Track 1 wrapped back to 0.0s (pos=%d ms)" % pos_ka)
 
-	_check(audio.set_kingdom_age_loop_section(0, false), "select Kingdom Full Loop ABC (0)")
-	_check(audio.jump_kingdom_age_timeline_ms(165600), "jump near end of Kingdom Full Suite (165600 ms)")
-	await get_tree().create_timer(0.85).timeout
-	var pos_kf := int(audio.diagnostics().get("timeline_ms", 0))
-	_check(pos_kf >= 16000 and pos_kf < 17700, "Kingdom Full Loop wrapped from 166.0s to 16.0s (pos=%d ms)" % pos_kf)
-	_check(audio.set_kingdom_age_loop_section(3, true), "select Kingdom Loop C (16.0s + 100s)")
-	_check(audio.jump_kingdom_age_timeline_ms(115600), "jump near end of Kingdom Loop C")
+	_check(audio.set_kingdom_age_loop_section(0, false), "select Kingdom adaptive state mode (0)")
+	_check(audio.set_active_suite_music_state(3, 0.85, true), "trigger Kingdom MusicState=War (3)")
+	_check(audio.play_event_cue(&"trade"), "play v4 era-layered trade SFX")
+	_check(audio.play_event_cue(&"battle_victory"), "play v4 battle_victory SFX")
 
 	# ==========================================================================
 	# PART 2: EMPIRE AGE (帝国时代) + Kingdom->Empire Transition
@@ -113,20 +110,20 @@ func _run() -> void:
 	_check(empire_exit_two >= 0 and empire_exit_two < empire_entry_two,
 		"Empire tier 2 has a lower exit boundary")
 
-	# Empire Conditional Loop A (15.0s .. 65.0s) & Full Loop (15.0s .. 165.0s)
-	_check(audio.set_empire_age_loop_section(1, true), "select Empire Loop A (15.0s)")
-	_check(audio.jump_empire_age_timeline_ms(64600), "jump near end of Empire Loop A (64600 ms)")
+	# Empire Conditional Loop A (Track 1: 0.0s .. 150.05s) & Full Explore Playlist (0.0s .. 451.15s)
+	_check(audio.set_empire_age_loop_section(1, true), "select Empire Loop A / Track 1 (0.0s)")
+	_check(audio.jump_empire_age_timeline_ms(149650), "jump near end of Empire Track 1 (149650 ms)")
 	await get_tree().create_timer(0.85).timeout
 	var pos_ea := int(audio.diagnostics().get("timeline_ms", 0))
-	_check(pos_ea >= 15000 and pos_ea < 16700, "Empire Loop A wrapped back to 15.0s (pos=%d ms)" % pos_ea)
+	_check(pos_ea >= 0 and pos_ea < 1800, "Empire Track 1 wrapped back to 0.0s (pos=%d ms)" % pos_ea)
 
-	_check(audio.set_empire_age_loop_section(0, false), "select Empire Full Loop ABC (0)")
-	_check(audio.jump_empire_age_timeline_ms(164600), "jump near end of Empire Full Suite (164600 ms)")
+	_check(audio.set_empire_age_loop_section(0, false), "select Empire Full Explore Playlist (0)")
+	_check(audio.jump_empire_age_timeline_ms(450750), "jump near end of Empire Full Playlist (450750 ms)")
 	await get_tree().create_timer(0.85).timeout
 	var pos_ef := int(audio.diagnostics().get("timeline_ms", 0))
-	_check(pos_ef >= 15000 and pos_ef < 16700, "Empire Full Loop wrapped from 165.0s to 15.0s (pos=%d ms)" % pos_ef)
-	_check(audio.set_empire_age_loop_section(3, true), "select Empire Loop C (15.0s + 100s)")
-	_check(audio.jump_empire_age_timeline_ms(115600), "jump near end of Empire Loop C")
+	_check(pos_ef >= 0 and pos_ef < 1800, "Empire Full Playlist wrapped from 451.15s to 0.0s (pos=%d ms)" % pos_ef)
+	_check(audio.set_empire_age_loop_section(3, true), "select Empire Track 3 (301.1s)")
+	_check(audio.jump_empire_age_timeline_ms(450750), "jump near end of Empire Track 3")
 
 	# ==========================================================================
 	# PART 3: FORMAL GAMEPLAY set_era(0..3) + Active Suite Population & Zoom
@@ -143,23 +140,23 @@ func _run() -> void:
 	_check(audio.set_active_suite_camera_zoom(0.18, true), "set_active_suite_camera_zoom(0.18)")
 	_check(absf(float(audio.diagnostics().get("camera_zoom", 0.5)) - 0.18) < 0.05, "active suite camera_zoom readback ~0.18")
 
-	_check(audio.set_era(1), "set_era(1) advances Stone -> Agrarian with transition and enters main loop")
+	_check(audio.set_era(1), "set_era(1) advances Stone -> Agrarian with transition and enters main playlist")
 	await get_tree().create_timer(0.25).timeout
 	var da1: Dictionary = audio.diagnostics()
-	_check(da1.get("music_key") == &"agrarian_age_suite" and int(da1.get("timeline_ms", 0)) >= 16000,
-		"set_era(1) plays agrarian_age_suite main loop (%d ms)" % int(da1.get("timeline_ms", -1)))
+	_check(da1.get("music_key") == &"agrarian_age_suite" and int(da1.get("timeline_ms", -1)) >= 0,
+		"set_era(1) plays agrarian_age_suite main playlist (%d ms)" % int(da1.get("timeline_ms", -1)))
 
-	_check(audio.set_era(2), "set_era(2) advances Agrarian -> Kingdom with transition and enters main loop")
+	_check(audio.set_era(2), "set_era(2) advances Agrarian -> Kingdom with transition and enters main playlist")
 	await get_tree().create_timer(0.25).timeout
 	var dk2: Dictionary = audio.diagnostics()
-	_check(dk2.get("music_key") == &"kingdom_age_suite" and int(dk2.get("timeline_ms", 0)) >= 16000,
-		"set_era(2) plays kingdom_age_suite main loop (%d ms)" % int(dk2.get("timeline_ms", -1)))
+	_check(dk2.get("music_key") == &"kingdom_age_suite" and int(dk2.get("timeline_ms", -1)) >= 0,
+		"set_era(2) plays kingdom_age_suite main playlist (%d ms)" % int(dk2.get("timeline_ms", -1)))
 
-	_check(audio.set_era(3), "set_era(3) advances Kingdom -> Empire with transition and enters main loop")
+	_check(audio.set_era(3), "set_era(3) advances Kingdom -> Empire with transition and enters main playlist")
 	await get_tree().create_timer(0.25).timeout
 	var de3: Dictionary = audio.diagnostics()
-	_check(de3.get("music_key") == &"empire_age_suite" and int(de3.get("timeline_ms", 0)) >= 15000,
-		"set_era(3) plays empire_age_suite main loop (%d ms)" % int(de3.get("timeline_ms", -1)))
+	_check(de3.get("music_key") == &"empire_age_suite" and int(de3.get("timeline_ms", -1)) >= 0,
+		"set_era(3) plays empire_age_suite main playlist (%d ms)" % int(de3.get("timeline_ms", -1)))
 	_check(audio.set_active_suite_emotion(0.4, 0.6, 0.7, true), "set active suite emotions after era switch")
 	var de4: Dictionary = audio.diagnostics()
 	_check(absf(float(de4.get("tension", -1.0)) - 0.4) < 0.05 and absf(float(de4.get("war", -1.0)) - 0.6) < 0.05
@@ -169,6 +166,22 @@ func _run() -> void:
 	var z_close := PlayerController.camera_zoom_to_audio_ratio(3.6, 0.55, 3.6)
 	_check(absf(z_far - 1.0) < 0.01 and absf(z_close - 0.0) < 0.01,
 		"PlayerController.camera_zoom_to_audio_ratio maps zoom_min->1.0 and zoom_max->0.0")
+
+	var modern_expected := {
+		4: &"exploration_age_suite",
+		5: &"enlightenment_age_suite",
+		6: &"steam_age_suite",
+		7: &"electric_age_suite",
+		8: &"atomic_age_suite",
+		9: &"information_age_suite",
+		10: &"intelligence_age_suite",
+	}
+	for era_idx in [4, 5, 6, 7, 8, 9, 10]:
+		_check(audio.set_era(era_idx), "set_era(%d) advances with transition and loads era bank" % era_idx)
+		await get_tree().create_timer(0.25).timeout
+		var dm: Dictionary = audio.diagnostics()
+		_check(dm.get("music_key") == modern_expected[era_idx] and int(dm.get("timeline_ms", -1)) >= 0,
+			"set_era(%d) plays %s (%d ms)" % [era_idx, String(modern_expected[era_idx]), int(dm.get("timeline_ms", -1))])
 
 	audio.stop_music()
 	if settings != null:

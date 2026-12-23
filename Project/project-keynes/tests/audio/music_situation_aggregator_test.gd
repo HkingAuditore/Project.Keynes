@@ -20,6 +20,16 @@ func _init() -> void:
 		"local risk combines P90 and mean")
 	_check(AggregatorScript.aggregate_risk_values(PackedFloat32Array()) == 0.0,
 		"empty local sample is neutral")
+	_check(AggregatorScript.desired_music_state(0.1, 0.0, 0.0, 0.1) == AggregatorScript.MUSIC_STATE_EXPLORE,
+		"calm situation maps to Explore state")
+	_check(AggregatorScript.desired_music_state(0.2, 0.0, 0.0, 0.6) == AggregatorScript.MUSIC_STATE_PROSPERITY,
+		"high activity with calm tension maps to Prosperity state")
+	_check(AggregatorScript.desired_music_state(0.7, 0.0, 0.0, 0.2) == AggregatorScript.MUSIC_STATE_TENSION,
+		"high tension maps to Tension state")
+	_check(AggregatorScript.desired_music_state(0.6, 0.6, 0.0, 0.5) == AggregatorScript.MUSIC_STATE_WAR,
+		"war pressure takes priority and maps to War state")
+	_check(AggregatorScript.desired_music_state(0.2, 0.0, 0.7, 0.3) == AggregatorScript.MUSIC_STATE_CEREMONY,
+		"high ceremony maps to Ceremony state")
 	print("MUSIC_SITUATION_AGGREGATOR_TEST_OK=", not _failed)
 	quit(1 if _failed else 0)
 

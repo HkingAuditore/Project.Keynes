@@ -38,8 +38,15 @@ const MUSIC := {
 	## 王国时代交互式配乐组曲（含开局 Intro + 6段常态循环变体 + Population 人口变体 + CameraZoom 镜头缩放变体）。
 	&"kingdom_age_suite": "event:/Music/KingdomAge/Suite",
 
-	## 帝国时代交互式配乐组曲（含开局 Intro + 6段常态循环变体 + Population 人口变体 + CameraZoom 镜头缩放变体）。
+	## 帝国时代交互式配乐组曲（v5 多地域轮播 + 独立局势平滑交叉过渡）。
 	&"empire_age_suite": "event:/Music/EmpireAge/Suite",
+	&"exploration_age_suite": "event:/Music/ExplorationAge/Suite",
+	&"enlightenment_age_suite": "event:/Music/EnlightenmentAge/Suite",
+	&"steam_age_suite": "event:/Music/SteamAge/Suite",
+	&"electric_age_suite": "event:/Music/ElectricAge/Suite",
+	&"atomic_age_suite": "event:/Music/AtomicAge/Suite",
+	&"information_age_suite": "event:/Music/InformationAge/Suite",
+	&"intelligence_age_suite": "event:/Music/IntelligenceAge/Suite",
 }
 
 ## 时代 ID 到交互式配乐组曲 key 的映射
@@ -48,6 +55,13 @@ const ERA_SUITES := {
 	&"agrarian": &"agrarian_age_suite",
 	&"kingdom": &"kingdom_age_suite",
 	&"empire": &"empire_age_suite",
+	&"exploration": &"exploration_age_suite",
+	&"enlightenment": &"enlightenment_age_suite",
+	&"steam": &"steam_age_suite",
+	&"electric": &"electric_age_suite",
+	&"atomic": &"atomic_age_suite",
+	&"information": &"information_age_suite",
+	&"intelligence": &"intelligence_age_suite",
 }
 
 ## 一次性过渡：时代升级
@@ -58,6 +72,13 @@ const TRANSITION := {
 	&"trans_stone_to_agrarian": "event:/Music/Transition/era_stone_to_agrarian",
 	&"trans_agrarian_to_kingdom": "event:/Music/Transition/era_agrarian_to_kingdom",
 	&"trans_kingdom_to_empire": "event:/Music/Transition/era_kingdom_to_empire",
+	&"trans_empire_to_exploration": "event:/Music/Transition/era_empire_to_exploration",
+	&"trans_exploration_to_enlightenment": "event:/Music/Transition/era_exploration_to_enlightenment",
+	&"trans_enlightenment_to_steam": "event:/Music/Transition/era_enlightenment_to_steam",
+	&"trans_steam_to_electric": "event:/Music/Transition/era_steam_to_electric",
+	&"trans_electric_to_atomic": "event:/Music/Transition/era_electric_to_atomic",
+	&"trans_atomic_to_information": "event:/Music/Transition/era_atomic_to_information",
+	&"trans_information_to_intelligence": "event:/Music/Transition/era_information_to_intelligence",
 }
 
 ## 一次性 stinger：胜利

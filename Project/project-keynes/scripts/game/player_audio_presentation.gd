@@ -1,6 +1,53 @@
 extends RefCounted
 
-## Updates the soundtrack inputs and camera zoom audio.
+## Updates the soundtrack inputs, camera zoom audio, and spatial world soundscape.
+
+const WorldSoundscapeSamplerScript = preload("res://scripts/audio/world_soundscape_sampler.gd")
+
+
+static func _get_soundscape_sampler(owner: PlayerController):
+	if owner.has_meta(&"_pk_soundscape_sampler"):
+		return owner.get_meta(&"_pk_soundscape_sampler")
+	var sampler = WorldSoundscapeSamplerScript.new()
+	owner.set_meta(&"_pk_soundscape_sampler", sampler)
+	return sampler
+
+
+static func _update_world_soundscape(owner: PlayerController, world_rect: Rect2, zoom_ratio: float) -> void:
+	var audio := owner.get_node_or_null("/root/GameAudio")
+	if audio == null or not audio.has_method("update_world_soundscape"):
+		return
+	var map_data: MapData = owner._map if "_map" in owner else null
+	if map_data == null and "_map_data" in owner:
+		map_data = owner._map_data
+	if map_data == null:
+		return
+	var hex_size := 22.0
+	var city_cells := {}
+	var road_cells := {}
+	if "_runtime_host" in owner and owner._runtime_host != null:
+		var host = owner._runtime_host
+		if "hex_size" in host:
+			hex_size = float(host.hex_size)
+		if "_presentation" in host and host._presentation != null:
+			var pres = host._presentation
+			if "_building_visual_intel" in pres and pres._building_visual_intel != null \
+					and pres._building_visual_intel.has_method("known_cells"):
+				for c_idx in pres._building_visual_intel.known_cells():
+					city_cells[int(c_idx)] = true
+			if "_renderer" in pres and pres._renderer != null and "_road_network_layer" in pres._renderer \
+					and pres._renderer._road_network_layer != null:
+				var rl = pres._renderer._road_network_layer
+				if "changed_road_cells" in rl:
+					for r_idx in rl.changed_road_cells:
+						road_cells[int(r_idx)] = true
+				if "_geometry" in rl and rl._geometry is Dictionary:
+					var rc: PackedInt32Array = rl._geometry.get("road_cells", PackedInt32Array())
+					for r_idx in rc:
+						road_cells[int(r_idx)] = true
+	var sampler = _get_soundscape_sampler(owner)
+	var weights: Dictionary = sampler.sample_view(map_data, world_rect, hex_size, road_cells, city_cells)
+	audio.update_world_soundscape(weights, zoom_ratio, false)
 
 
 static func _apply_camera_view_scale_compensation(owner: PlayerController) -> void:
@@ -88,18 +135,17 @@ static func _on_camera_zoom_changed(owner: PlayerController, zoom_val: float) ->
 			min_z = maxf(0.35, float(owner._camera.zoom_min))
 		if "zoom_max" in owner._camera:
 			max_z = maxf(min_z + 0.6, minf(float(owner._camera.zoom_max), 4.0))
-	audio.set_active_suite_camera_zoom(
-		PlayerController.camera_zoom_to_audio_ratio(zoom_val, min_z, max_z), false)
-	if owner._music_situation != null and owner._camera != null and owner._camera.has_method("current_world_view_rect"):
-		owner._music_situation.refresh_local_from_view(
-			owner._camera.current_world_view_rect(),
-			PlayerController.camera_zoom_to_audio_ratio(zoom_val, min_z, max_z))
+	var zoom_ratio := PlayerController.camera_zoom_to_audio_ratio(zoom_val, min_z, max_z)
+	audio.set_active_suite_camera_zoom(zoom_ratio, false)
+	if owner._camera != null and owner._camera.has_method("current_world_view_rect"):
+		var rect: Rect2 = owner._camera.current_world_view_rect()
+		if owner._music_situation != null:
+			owner._music_situation.refresh_local_from_view(rect, zoom_ratio)
+		_update_world_soundscape(owner, rect, zoom_ratio)
 
 
 
 static func _on_camera_view_changed(owner: PlayerController, world_rect: Rect2, _center: Vector2, zoom_value: float) -> void:
-	if owner._music_situation == null:
-		return
 	var min_z := 0.55
 	var max_z := 3.6
 	if owner._camera != null:
@@ -107,8 +153,10 @@ static func _on_camera_view_changed(owner: PlayerController, world_rect: Rect2, 
 			min_z = clampf(float(owner._camera._minimum_zoom()), 0.25, 1.2)
 		if "zoom_max" in owner._camera:
 			max_z = maxf(min_z + 0.6, minf(float(owner._camera.zoom_max), 4.0))
-	owner._music_situation.refresh_local_from_view(
-		world_rect, PlayerController.camera_zoom_to_audio_ratio(zoom_value, min_z, max_z))
+	var zoom_ratio := PlayerController.camera_zoom_to_audio_ratio(zoom_value, min_z, max_z)
+	if owner._music_situation != null:
+		owner._music_situation.refresh_local_from_view(world_rect, zoom_ratio)
+	_update_world_soundscape(owner, world_rect, zoom_ratio)
 
 
 
