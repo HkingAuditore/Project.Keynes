@@ -421,7 +421,7 @@ P0 基线 ─ P1 规则修复 ─ P2 战斗深度 ─ P3 AI与议和 ─ P4 战�
 - [x] 实现多方向分摊、夹击、统一伤亡结算和炮兵加权。
 - [x] 接通驻军防守与经济侧人口扣减。
 - [x] 删除战线后勤优先级、运输政策和失效仓网指标，改为按需分配（PKMI v10）。
-- [ ] 关闭没有提案依据的 `peace.respond`，直到 P3 完成。
+- [x] 关闭没有提案依据的 `peace.respond`，直到 P3 完成。（合并后 `world_ext_military_section_bridge_helpers.inc` 正式入口要求 `proposal > 0`，测试夹具改用 `test.peace.respond`；`diplomacy_player_command_test`、`diplomacy_modes_test` 通过。）
 
 必测场景：
 
@@ -448,8 +448,8 @@ P0 基线 ─ P1 规则修复 ─ P2 战斗深度 ─ P3 AI与议和 ─ P4 战�
 
 ### P3　AI、议和与命令边界
 
-- [ ] 实现提案保存、答复、重复提交和条件变化处理。（由外交侧提议表在共享分支实现，尚未合入本分支；军事侧已提供估价、条件检查与和约执行。）
-- [ ] 接入强制求和事件，验证后台停止、答复后续跑、等待中存读档和多份提案排队。
+- [x] 实现提案保存、答复、重复提交和条件变化处理。（已合并外交侧提议表、送礼/附款与答复规则；`diplomacy_envoy_event_test`、`diplomacy_envoy_resume_test`、`diplomacy_player_command_test`、`diplomacy_modes_test` 通过。）
+- [x] 接入强制求和事件，验证后台停止、答复后续跑、等待中存读档和多份提案排队。（合并外交侧 `evt.diplomacy.*` 来使/求和事件与外交单页；`diplomacy_envoy_event_test` 33 项、`diplomacy_envoy_resume_test` 17 项、`diplomacy_live_ui_test` 0 失败。）
   - 注：提案、强制事件、暂停与答复由外交对话统一实现并联调；军事侧已完成估价、条件检查与和约执行，本项待合并后勾选。
 - [x] 改割地价格与占领要求，统一战争分。
 - [x] 实现 AI 情报估计、紧急决策和 7 天战时决策。
@@ -485,7 +485,7 @@ P0 基线 ─ P1 规则修复 ─ P2 战斗深度 ─ P3 AI与议和 ─ P4 战�
 2. [x] 战局页、批量增减军团和唯一派兵入口。
 3. [x] 军团名册、详情和独立编辑器。
 4. [x] 军备页，删除旧后勤和份额控件。
-5. [ ] 议和窗口、AI 求和事件和宣战确认。（议和窗口与宣战确认已完成；AI 求和事件由外交侧实现，合并后勾选。）
+5. [x] 议和窗口、AI 求和事件和宣战确认。（`military/military_peace_window_test` 0 失败；外交来使事件与宣战确认随合并接入，`diplomacy_envoy_event_test` / `diplomacy_live_ui_test` 通过。）
 6. [x] 开辟新战线面板、边境段高亮、地图战线跳转、军团档案和地块军事页。
 7. [x] 清除失去引用的旧组件、文案和测试数据字段。
 
