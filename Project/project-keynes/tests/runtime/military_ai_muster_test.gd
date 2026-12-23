@@ -50,39 +50,13 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 		var frame := military.country_snapshot(defender)
 		var report := military.last_daily_report()
 		_expect("D%d defender publication" % day, frame.published_day == day)
-		if day == 1:
-			# Fix the fixture's tax rate rather than injecting an AI order or cash.
-			# At the default rate the D30 budget already covers only two posts,
-			# so the D31 purchase cannot exercise the third post's release.
-			var income := country.set_tax_default(defender, CountryFacade.TaxKind.INCOME, 16, 2, 940003)
-			_expect("defender tax policy accepted for D2", income.get("ok", false))
-			var militia := military.unit_ids().find("militia")
-			for actor in [human, defender]:
-				var locked := military.submit([{"op": "corps.create", "country": actor, "name": "未解锁",
-					"int_pairs": PackedInt32Array([militia, 1])}])
-				_expect("D1 locked militia refuses corps.create",
-					not locked.get("ok", true) and locked.get("code") == "technology_locked")
-			_expect("human war_bands granted for D2",
-				bool(country.grant_technology(human, &"tech.military.war_bands", 2, 940001, true).get("ok", false)))
-			_expect("defender war_bands granted for D2",
-				bool(country.grant_technology(defender, &"tech.military.war_bands", 2, 940002, true).get("ok", false)))
-		if day == 2:
-			clock.current_day = 3.0
-			for order in [[&"military.corps.create", {"name": "河谷", "int_pairs": PackedInt32Array([military.unit_ids().find("militia"), 1])}],
-				[&"military.force.set_target", {"mode": 0, "value": 2}]]:
-				var answer := player.request_command(order[0], order[1])
-				_expect("human army sealed", answer.get("ok", false) and answer.effective_day == 3)
-		if day == 22:
-			clock.current_day = 23.0
-			var ticket := player.request_command(&"military.war.declare", {"target": defender})
-			_expect("player declares war for D23", ticket.get("ok", false) and ticket.effective_day == 23)
 		if day >= 23:
-			_expect("D%d war; the barracks come later" % day, frame.wars.size() == 1 and frame.barracks.is_empty() == (day < 37))
+			_expect("D%d war; muster proceeds without barracks" % day, frame.wars.size() == 1 and frame.barracks.is_empty())
 		if day >= 23:
 			var human_frame := military.country_snapshot(human)
 			_expect("D%d military receipts are attributed to the actual country" % day,
 				frame.get("settled_recruits", -1) == (4 if day == 27 else 0)
-				and frame.get("settled_discharges", -1) == (1 if day == 32 else 0)
+				and frame.get("settled_discharges", -1) == (1 if day == 47 else 0)
 				and human_frame.get("settled_recruits", -1) == 0 and human_frame.get("settled_discharges", -1) == 0)
 			recruited += int(report.settled_recruits)
 			discharged += int(report.settled_discharges)
@@ -95,14 +69,14 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 			_expect("one empty establishment before the recruitment receipt", frame.corps.size() == 1
 				and not frame.corps[0].actual_heads and frame.enlisting_heads == 4
 				and frame.soldiers_total == frame.enlisting_heads and recruited == 0 and paid == 0)
-		if day == 28:
+		if day == 41:
 			_expect("paid supplies reduce the affordable roster", frame.effective_target == 3 and frame.soldiers_total == 4)
 		if day >= 25:
 			field = field or frame.soldiers_in_armies > 0
-			# D28 paid supply costs lower the affordable target. D30 books the
-			# surplus guard out; the economic occupation changes only on D32.
+			# D41 paid supply costs lower the affordable target. D45 books the
+			# surplus guard out; the economic occupation changes only on D47.
 			_expect("D%d receipts and pending release" % day, recruited == (4 if day >= 27 else 0)
-				and discharged == (1 if day >= 32 else 0) and frame.outgoing_heads == (1 if day in [30, 31] else 0))
+				and discharged == (1 if day >= 47 else 0) and frame.outgoing_heads == (1 if day in [45, 46] else 0))
 			_expect("D%d unique formation and personnel custody" % day, frame.corps.size() == 1
 				and frame.soldiers_total == recruited - discharged + frame.enlisting_heads - frame.outgoing_heads
 				and frame.soldiers_total == frame.soldiers_garrisoned + frame.soldiers_in_armies)
@@ -129,6 +103,34 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 			if not saved.get("ok", false):
 				return rows
 		rows.append(row)
+		# Submit next-day sealed commands after sampling and PKMI checkpointing
+		# so the background worker never races between command ingress and save.
+		if day == 1:
+			# Fix the fixture's tax rate rather than injecting an AI order or cash.
+			# At the default rate the D30 budget already covers only two posts,
+			# so the supply-cost increase cannot exercise the fourth post's release.
+			var income := country.set_tax_default(defender, CountryFacade.TaxKind.INCOME, 16, 2, 940003)
+			_expect("defender tax policy accepted for D2", income.get("ok", false))
+			var militia := military.unit_ids().find("militia")
+			for actor in [human, defender]:
+				var locked := military.submit([{"op": "corps.create", "country": actor, "name": "未解锁",
+					"int_pairs": PackedInt32Array([militia, 1])}])
+				_expect("D1 locked militia refuses corps.create",
+					not locked.get("ok", true) and locked.get("code") == "technology_locked")
+			_expect("human war_bands granted for D2",
+				bool(country.grant_technology(human, &"tech.military.war_bands", 2, 940001, true).get("ok", false)))
+			_expect("defender war_bands granted for D2",
+				bool(country.grant_technology(defender, &"tech.military.war_bands", 2, 940002, true).get("ok", false)))
+		if day == 2:
+			clock.current_day = 3.0
+			for order in [[&"military.corps.create", {"name": "河谷", "int_pairs": PackedInt32Array([military.unit_ids().find("militia"), 1])}],
+				[&"military.force.set_target", {"mode": 0, "value": 2}]]:
+				var answer := player.request_command(order[0], order[1])
+				_expect("human army sealed", answer.get("ok", false) and answer.effective_day == 3)
+		if day == 22:
+			clock.current_day = 23.0
+			var ticket := player.request_command(&"military.war.declare", {"target": defender})
+			_expect("player declares war for D23", ticket.get("ok", false) and ticket.effective_day == 23)
 	if not checkpoints:
 		_expect("defender recruits and pays a field force by D51", field and paid > 0 and recruited == 4 and discharged == 1)
 	return rows

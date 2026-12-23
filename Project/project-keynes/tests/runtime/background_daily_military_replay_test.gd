@@ -31,8 +31,14 @@ func _run() -> void:
 	if direct.size() == _replay_days():
 		checkpoint = await _replay(0, 0, true)
 	var complete: bool = direct.size() == _replay_days() and checkpoint.size() == _checkpoint_days()[-1]
-	_expect("checkpoint and direct runs match through the last save",
-		complete and checkpoint == direct.slice(0, _checkpoint_days()[-1]))
+	var checkpoint_matches: bool = complete and checkpoint == direct.slice(0, _checkpoint_days()[-1])
+	_expect("checkpoint and direct runs match through the last save", checkpoint_matches)
+	if complete and not checkpoint_matches:
+		for offset in checkpoint.size():
+			if checkpoint[offset] != direct[offset]:
+				print("BACKGROUND_MILITARY_CHECKPOINT_FIRST_DIFFERENCE day=%d direct=%s checkpoint=%s" % [
+					offset + 1, JSON.stringify(direct[offset]), JSON.stringify(checkpoint[offset])])
+				break
 	if not complete:
 		_finish()
 		return
