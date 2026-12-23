@@ -503,7 +503,12 @@ struct MilitaryCountryPolicy {
             tax_history[tax_start] = cumulative;
             tax_start = (tax_start + 1) % 366;
         } else tax_history.push_back(cumulative);
-        const auto received = cumulative - tax_sample(0);
+        return annual_tax();
+    }
+    // Yearly income at the pace of the recorded window; 0 before two samples.
+    int64_t annual_tax() const {
+        if (tax_history.size() < 2) return 0;
+        const auto received = tax_sample(tax_history.size() - 1) - tax_sample(0);
         const auto days = int64_t(tax_history.size() - 1);
         const int64_t whole = received / days, fraction = (received % days) * 365 / days;
         return whole > (INT64_MAX - fraction) / 365 ? INT64_MAX : whole * 365 + fraction;

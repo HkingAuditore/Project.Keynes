@@ -24,15 +24,17 @@ static func resolve(settings: Dictionary, mobile: bool) -> Dictionary:
 	var detail: int = DETAIL_LEVEL[quality]
 	var map_scale := 100
 	if mobile:
-		map_scale = 65 if quality == "low" else 75
+		var mobile_map_scales := [65, 75, 90]
+		map_scale = mobile_map_scales[detail]
 	elif preset == "low":
 		map_scale = 85
 	var fog_scales := [50, 75, 100]
+	var mobile_fog_scales := [50, 50, 75]
 	var result := {
 		"render_quality": quality,
 		"map_render_scale": map_scale,
 		"water_detail": detail,
-		"fog_render_scale": 50 if mobile else fog_scales[detail],
+		"fog_render_scale": mobile_fog_scales[detail] if mobile else fog_scales[detail],
 		"vegetation_detail": detail,
 		"weather_detail": detail,
 		"cloud_shadow": false if mobile else (detail >= 1),

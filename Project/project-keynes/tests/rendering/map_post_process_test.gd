@@ -18,8 +18,10 @@ func _run() -> void:
 		_check(MapPostProcess.quality_for(quality, false, false) == quality,
 			"desktop tier %d" % quality)
 		for platform in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
-			_check(MapPostProcess.quality_for(quality, bool(platform.x), bool(platform.y))
-				== (1 if quality == 2 else 0), "tier %d on platform %s" % [quality, platform])
+			var is_mobile := bool(platform.x)
+			var expected := 0 if is_mobile else (1 if quality == 2 else 0)
+			_check(MapPostProcess.quality_for(quality, is_mobile, bool(platform.y))
+				== expected, "tier %d on platform %s" % [quality, platform])
 	_check_scene_controls()
 	if DisplayServer.get_name() != "headless":
 		await _check_pixels()

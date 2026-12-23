@@ -1,6 +1,7 @@
 #include "runtime_checkpoint_wire.h"
 #include "native_simulation_day_context.h"
 #include "native_simulation_host_military.h"
+#include "runtime_narrative.h"
 #include "pk_log.h"
 #include "economy_api.h"
 #include "runtime_vision.h"
@@ -53,7 +54,16 @@ godot::Dictionary NativeMilitaryRuntime::restore_checkpoint(const godot::PackedB
 
 
 void NativeSimulationHost::sample_narrative_military(NarrativeCountryView &out) const {
-    if (_executor_military) sample_narrative_military_country(_executor_military->core(), out);
+    if (!_executor_military) return;
+    sample_narrative_military_country(_executor_military->core(), out);
+    if (const auto *country = _country_pod_authority.borrow_state())
+        out.diplomacy.names = country->country_display_names;
+    sample_narrative_diplomacy(_executor_military->core(), out);
+}
+
+bool NativeSimulationHost::submit_narrative_diplomacy(const NarrativeDiplomacyReply &reply, int64_t day) {
+    if (!_executor_military) return false;
+    return _executor_military->submit_diplomacy_reply(_executor_narrative->player(), reply, day);
 }
 
 void NativeSimulationHost::attach_military(std::shared_ptr<NativeMilitaryRuntime> military) {
@@ -172,7 +182,7 @@ const char *NativeSimulationHost::stage_military(DayExecution &day) {
         military.last_result = military.run_day(index);
         for (const auto &rejection : military.take_player_rejections()) {
             godot::Dictionary result;
-            result["ok"] = false;
+            result["ok"] = rejection.ok;
             result["code"] = rejection.reason;
             result["settled_day"] = index;
             publish_boundary_command_result(rejection.command, rejection.caller_sequence, std::move(result));

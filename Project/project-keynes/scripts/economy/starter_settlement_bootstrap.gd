@@ -331,11 +331,9 @@ static func _food_bridge_quantities(food_goods: PackedStringArray,
 		if choices.is_empty():
 			continue
 		var base_quantity := int(plan.base_qty_per_person[need_index])
-		# 食品子篮子都是 satisfaction_tier 1（基本/生存），必须按当前难度的同一
-		# 系数同比放大：开局仓库存的是 `人口 × 天数 × 每人需求`，不放大就会在
-		# 储备耗尽时立刻断粮（需求早已按高难度计算）。
-		base_quantity = WorldDifficulty.scale_need_quantity(
-			difficulty, 1, base_quantity)
+		# 开局食物储备按生理生存线缩放，与运行时 `survival_required_units` 同口径。
+		base_quantity = WorldDifficulty.scale_survival_quantity(
+			difficulty, base_quantity)
 		for choice_index in range(choices.size()):
 			# Split a need's bridge evenly between multiple discovered substitutes
 			# so fish/game_meat do not duplicate the protein allowance.

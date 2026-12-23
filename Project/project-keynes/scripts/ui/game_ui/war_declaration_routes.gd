@@ -14,9 +14,35 @@ static func bind_diplomacy_workspace(host) -> void:
 	var diplo = host._country_panel.get("_diplomacy_workspace")
 	if diplo == null or not diplo.has_signal("war_declare_ceremony_requested"):
 		return
+	if not diplo.war_details_requested.has_connections():
+		diplo.war_details_requested.connect(func(war_id: int) -> void: open_war(host, war_id))
+		diplo.envoy_requested.connect(func() -> void: open_envoy(host))
 	var cb := Callable(host, "open_war_declaration_ceremony")
 	if not diplo.is_connected("war_declare_ceremony_requested", cb):
 		diplo.connect("war_declare_ceremony_requested", cb)
+
+
+## 来使等候：展开事件系统里的同一个事件，不另做弹窗。
+static func open_envoy(host) -> void:
+	var controller = host._player_controller
+	if controller == null or not controller.has_method("narrative_flow"):
+		return
+	var offer: Dictionary = controller.narrative_service().active_offer()
+	if String((offer.get("meta", {}) as Dictionary).get("kind", "")) == "diplomacy":
+		controller.narrative_flow().open_from_marker(offer)
+	elif host._country_panel != null:
+		host._country_panel._diplomacy_workspace.flash("使者还在候见，先处理完眼前的事件。", false)
+
+
+## 战争详情只在军事章维护一份。军事尚未开放时退回外交档案。
+static func open_war(host, war_id: int = 0) -> void:
+	var player = host._player_controller
+	if player is PlayerController and not player.panel_access.lock_reason("military").is_empty():
+		host.open_country_section("diplomacy")
+		return
+	host.open_country_section("military")
+	if host._country_panel != null and host._country_panel._military_workspace != null:
+		host._country_panel._military_workspace.open_peace_for(war_id)
 
 
 static func build_attacker_payload(vm, sheet: Dictionary, handle: int) -> Dictionary:
@@ -30,6 +56,7 @@ static func build_attacker_payload(vm, sheet: Dictionary, handle: int) -> Dictio
 		"defender_name": String(sheet.get("name", "敌国")),
 		"defender_color": UITokens.DOSSIER_OXBLOOD,
 		"border_note": String(sheet.get("note", "")),
+		"allies": PackedStringArray((sheet.get("diplomacy", {}) as Dictionary).get("ally_names", PackedStringArray())),
 		"compare": sheet.get("compare", []),
 		"locate_cell": int(sheet.get("locate_cell", -1)),
 	}
@@ -70,7 +97,7 @@ static func ensure_banner(host) -> Control:
 	banner.open_wars_requested.connect(
 		func(_war_id: int) -> void:
 			if host.has_method("open_country_section"):
-				host.open_country_section("diplomacy", "wars")
+				open_war(host, _war_id)
 	)
 	if host._pause_menu != null and host._pause_menu.get_parent() == modal_layer:
 		modal_layer.move_child(host._pause_menu, modal_layer.get_child_count() - 1)

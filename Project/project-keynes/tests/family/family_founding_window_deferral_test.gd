@@ -234,6 +234,41 @@ func _run() -> void:
 	ColonizationRoutesScript._on_dispatch_closed(dispatch_host)
 	var dispatch_notified: bool = dispatch_host.notify_count == 1
 
+	# 9. 决策提示在细胞尚未进入视野/屏幕时收到 offer，进入后必须补播入场动画，
+	#    不能永久停留在 modulate.a == 0（否则点击新手引导以外的玩家看不到立族图标）。
+	var marker_layer := DecisionMarkerLayer.new()
+	var marker_map := MapData.new(1, 1)
+	var marker_cell := HexCell.new(0, 0)
+	marker_map.set_cell(marker_cell)
+	marker_map._cell_array.append(marker_cell)
+	var marker_frame := MapDrawnFrame.new()
+	marker_frame.attach(marker_map)
+	marker_frame.valid = true
+	marker_frame.day = 0
+	marker_frame.logical_size = root.get_visible_rect().size
+	marker_frame.explored = PackedByteArray([0])
+	marker_frame.visible = PackedByteArray([0])
+	var marker_cam := Camera2D.new()
+	root.add_child(marker_cam)
+	root.add_child(marker_layer)
+	marker_layer._reduces_motion = true
+	marker_layer._map = marker_map
+	marker_layer._camera = marker_cam
+	marker_layer.set_family_offer({"offer_id": 99, "generation": 1, "cell": 0, "candidates": [{}, {}, {}]})
+	var hidden_before_visible: bool = marker_layer._family_marker.shown \
+		and not marker_layer._family_marker.visible \
+		and is_zero_approx(marker_layer._family_marker.modulate.a)
+	marker_frame.explored = PackedByteArray([1])
+	marker_frame.visible = PackedByteArray([1])
+	await process_frame
+	await process_frame
+	var revealed_after_visible: bool = marker_layer._family_marker.visible \
+		and is_equal_approx(marker_layer._family_marker.modulate.a, 1.0)
+	var deferred_marker_reveals: bool = hidden_before_visible and revealed_after_visible
+	marker_frame.detach(marker_map)
+	marker_layer.queue_free()
+	marker_cam.queue_free()
+
 	controller.queue_free()
 	cue.free()
 	if prev_audio != null:
@@ -245,7 +280,9 @@ func _run() -> void:
 		" cleared_while_deferred=", cleared_while_deferred,
 		" country_closing_unblocks=", country_closing_unblocks,
 		" hidden_right_unblocks=", hidden_right_unblocks,
-		" dispatch_notified=", dispatch_notified)
+		" dispatch_notified=", dispatch_notified,
+		" deferred_marker_reveals=", deferred_marker_reveals)
 	quit(0 if (held_workspace and held_ceremony and presented and settled
 		and cleared_while_deferred and country_closing_unblocks
-		and hidden_right_unblocks and dispatch_notified) else 1)
+		and hidden_right_unblocks and dispatch_notified
+		and deferred_marker_reveals) else 1)

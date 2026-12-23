@@ -61,20 +61,11 @@ static void military_publish_declarations(RuntimeMilitaryFrame &frame,
         if (!core.validate_command(cmd, reason)) {
             // Fail closed even if a new validator omits its reason.
             if (reason.empty()) reason = "war_declaration_rejected";
-        } else if (fighting) {
-            reason = "war_already_active";
-        } else if (core.truce_active(attacker, defender, day)) {
-            reason = "war_truce_active";
-            for (const auto &tr : core.truces()) {
-                if ((tr.slot_a == attacker && tr.slot_b == defender) ||
-                        (tr.slot_b == attacker && tr.slot_a == defender)) until = std::max(until, tr.until_day);
-            }
-        } else if (core.are_allies(attacker, defender)) {
-            reason = "war_allies";
-        } else if (core.non_aggression_active(attacker, defender, day)) {
-            reason = "war_non_aggression_active";
-        } else if (!has_soldiers) {
-            reason = "war_no_soldiers";
+        } else {
+            const auto eligible = core.war_eligibility(attacker, defender, day);
+            reason = eligible.reason();
+            until = eligible.until_day;
+            if (reason.empty() && !has_soldiers) reason = "war_no_soldiers";
         }
         Dictionary row;
         row["slot"] = slot;
@@ -83,7 +74,8 @@ static void military_publish_declarations(RuntimeMilitaryFrame &frame,
         row["cells"] = region.cells;
         row["adjoining"] = region.adjoining;
         row["war"] = fighting;
-        row["truce_until"] = until;
+        row["truce_until"] = reason == "war_truce_active" ? until : int64_t(-1);
+        row["blocked_until"] = until;
         row["can_declare"] = reason.empty();
         row["reason"] = String(reason.c_str());
         rows.append(row);

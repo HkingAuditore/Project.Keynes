@@ -42,14 +42,6 @@ static func _meta_text(_owner: FamilyFoundingCard, candidate: Dictionary) -> Str
 
 static func _meta_badges(owner: FamilyFoundingCard, candidate: Dictionary) -> Array:
 	var badges: Array = []
-	var effect_items: Array = candidate.get("effect_items", [])
-	if effect_items.size() >= 2:
-		var count_cn := "三" if effect_items.size() >= 3 else "双"
-		badges.append({
-			"text": "传世奇门 · %s效果" % count_cn,
-			"accent": UITokens.DOSSIER_VERDIGRIS,
-			"tooltip": "该家族同时携带%s项互不冲突的独特效果" % count_cn,
-		})
 	for connection in candidate.get("build_connections", []):
 		badges.append({"text": "◆ " + String(connection), "accent": UITokens.DOSSIER_BRASS,
 			"tooltip": "可形成联动；仍须满足事件和威望条件"})

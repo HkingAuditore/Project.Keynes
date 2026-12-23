@@ -27,8 +27,8 @@ static func make(cells: int = 4, sea: bool = false, water_capability: bool = tru
 	profile.trade_max_route_expansions = 65536
 	profile.trade_capacity_per_merchant_q16 = 67108864
 	profile.trade_min_margin_q16 = 0
-	# 每日走一段，确保短途订单在交接给后台后的首个提交日仍然在途。
-	profile.trade_speed_cost_per_day = 1
+	# 当日即时结算下不再需要用 speed=1 拖慢车队；超长一维测试走廊提高基准速度以避免运损归零。
+	profile.trade_speed_cost_per_day = maxi(4, cells / 4)
 	if fixed_cadence:
 		# A/B controls the machine-timing cadence input as well as the seed.
 		profile.economy_cadence_force_market_days = 1
@@ -113,9 +113,10 @@ static func find_trade(context: Dictionary) -> int:
 	var ext: Object = context.ext
 	for day in 40:
 		advance(ext, day)
+		var report: Dictionary = ext.get_economy_report()
 		var orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64)
-		if not bool(ext.get_economy_report().get("epoch_active", true)) \
-				and int(orders.get("total", 0)) > 0:
+		if not bool(report.get("epoch_active", true)) \
+				and (int(orders.get("total", 0)) > 0 or int(report.get("trade_orders_arrived", 0)) > 0):
 			return day
 	return -1
 

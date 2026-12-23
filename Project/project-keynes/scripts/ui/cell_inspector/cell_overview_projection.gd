@@ -14,6 +14,7 @@ const BURDEN_LABELS := {
 	"work_equipment": "工具开销",
 }
 const TechPresentation = preload("res://scripts/technology/technology_network_presentation.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 const ECONOMY_SEGMENTS: Array[Dictionary] = [
 	{"id": "population", "label": "人口"},
 	{"id": "market", "label": "物资"},
@@ -555,18 +556,16 @@ static func _resolve_district(owner, cell_idx: int, country: Dictionary,
 	var center := int(found.get("center_cell", -1))
 	var is_capital := bool(found.get("is_capital", false)) \
 		or (capital >= 0 and center == capital)
-	var name := String(found.get("name_override", found.get("name", ""))).strip_edges()
+	var custom_name := DistrictNaming.custom_name_from_record(found)
 	var center_name := ""
 	if center >= 0 and owner._Overview_delegate != null:
 		var population: Dictionary = owner._Overview_delegate._population_summary(owner, center)
 		if bool(population.get("settlement_name_active", false)):
 			center_name = String(population.get("settlement_name", "")).strip_edges()
-	if name.is_empty():
-		if is_capital:
-			name = "首都直辖区" if center_name.is_empty() else "%s直辖区" % center_name
-		else:
-			var did := int(found.get("district_id", 0))
-			name = "第 %d 行政区" % did if center_name.is_empty() else "%s行政区" % center_name
+	var did := int(found.get("district_id", 0))
+	var ordinals := DistrictNaming.country_ordinals(snap.get("districts", []))
+	var name := DistrictNaming.resolve_name(
+		is_capital, custom_name, center_name, int(ordinals.get(did, 0)))
 	var cells: PackedInt32Array = found.get("cells", PackedInt32Array())
 	return {
 		"is_covered": true,

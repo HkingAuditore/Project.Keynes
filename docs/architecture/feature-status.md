@@ -36,6 +36,12 @@
 - 贸易接触表写入续存，进行中的寻路按规范形式存档，PKEC 升至 schema 77。`military_postwar_replay_test` 的第 23、24、25、27 天冷载和 `military_cadence_replay_test` 的第 20、31、57 天冷载与直跑逐日一致。
 - 原生军事自测全部通过。`military_corps_field_test` 3 项、`military_two_front_campaign_test` 7 项失败在本次改动前已存在。`military_maintenance_conservation_test` 1 项失败，它要求旧仓网发出 6 批在途货物，而旧仓网在改动前就没有接入编译。`military_front_publication_test` 1 项、`military_supply_catalog_test` 1 项同为既有失败。
 
+## 2026-12-23 外交改造
+
+阶段 1–4 已实现，见 `docs/plans/diplomacy-overhaul-plan.md`。验证：原生自测通过（含十年 AI 推演中途存档续跑一致）；真实会话的命令、来使、冷载续跑测试 0 失败；固定链两次一致；军事冷载矩阵通过。
+
+仍失败且与本次无关（旧扩展或提交版脚本结果相同）：`multicountry` 冷载矩阵的 `whole_economy_hash`、`stratum_unrest_service_test`、`ui_scene_structure_test` 等。未做：真人试玩。
+
 ## 地图纹理编码耗时（2026-12-18，待审查）
 
 - `world_ext_cell_luts.cpp` 在一次调用内读取变化索引和生态过渡列，用临时数组按首次出现顺序去重。编码时同步收集后续过渡格。密集反射光更新跳过本批重复格，沿用 Godot 的颜色插值与量化规则。

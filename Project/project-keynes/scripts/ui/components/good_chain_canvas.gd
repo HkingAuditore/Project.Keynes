@@ -181,7 +181,14 @@ func _populate_producers() -> void:
 	if producers.is_empty():
 		var locked_count := int(_model.get("locked_producer_count", 0))
 		if locked_count > 0:
-			_col_producers.add_child(Cards.make_note_card("当前科技尚未解锁可产出该物资的建筑。"))
+			var hints: Array = _model.get("locked_producer_hints", [])
+			var msg := "当前科技尚未解锁可产出该物资的建筑。"
+			if not hints.is_empty():
+				var lines := PackedStringArray([msg, "可解锁途径："])
+				for h in hints:
+					lines.append("· %s" % String(h))
+				msg = "\n".join(lines)
+			_col_producers.add_child(Cards.make_note_card(msg))
 		else:
 			_col_producers.add_child(Cards.make_note_card("当前目录无产出该物资的建筑"))
 		return

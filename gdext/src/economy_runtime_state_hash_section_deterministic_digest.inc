@@ -4,7 +4,7 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
     auto mix_u64 = [&](uint64_t value) {
         hash = economy_hash_u64(hash, value);
     };
-    mix_u64(_world_difficulty.get());
+    mix_u64(_world_difficulty.get()); mix_u64(_survival_scale_q16); for (int32_t s : _elasticity_scales_q16) mix_u64(s);
     mix_u64(_market_scope.get());
     mix_u64(_family_max_per_district.get());
     auto mix_string = [&](const std::string &value) {

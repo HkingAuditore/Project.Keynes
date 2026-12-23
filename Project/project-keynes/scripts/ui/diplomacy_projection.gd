@@ -1,0 +1,152 @@
+extends RefCounted
+class_name DiplomacyProjection
+
+## 把一国的已发布外交数据整理成档案各区。只排版和换算，不判断资格：
+## 能否签约、宣战和原因全部来自后台。
+
+const TREATIES := [
+	{"id": "open_borders", "label": "开放边境", "icon": "diplomacy.open_borders",
+		"accept": "accept_open_borders", "kind": 1, "term": "长期有效", "end": "撤销",
+		"cost": "对方好感 -10，双方军队 90 日内撤离"},
+	{"id": "non_aggression", "label": "互不侵犯", "icon": "diplomacy.non_aggression",
+		"accept": "accept_non_aggression", "kind": 2, "term": "10 年", "end": "撕毁",
+		"cost": "对方好感 -35，365 日内双方不能宣战"},
+	{"id": "alliance", "label": "同盟", "icon": "diplomacy.alliance",
+		"accept": "accept_alliance", "kind": 3, "term": "长期有效", "end": "解盟",
+		"cost": "对方好感 -30，180 日内双方不能宣战"},
+]
+const STANCE_BP := {"favour": 5000, "normal": 10000, "restrict": 20000}
+const STANCE_ORDER := ["favour", "normal", "restrict", "embargo"]
+
+
+static func attitude(dip: Dictionary) -> Dictionary:
+	var opinion := int(dip.get("opinion", 0))
+	return {"opinion": opinion, "text": DiplomacyText.signed(opinion),
+		"tier": DiplomacyText.tier(opinion),
+		"factors": factors(_dict(dip.get("opinion_breakdown")), DiplomacyText.OPINION)}
+
+
+## 影响最大的在前；同分按代码排序，刷新时不跳动。
+static func factors(raw: Dictionary, labels: Dictionary) -> Array:
+	var out: Array = []
+	for code in raw:
+		var delta := int(raw[code])
+		if delta != 0 and labels.has(String(code)):
+			out.append({"code": String(code), "label": String(labels[String(code)]), "delta": delta})
+	out.sort_custom(func(a, b):
+		if absi(a.delta) != absi(b.delta):
+			return absi(a.delta) > absi(b.delta)
+		return a.code < b.code)
+	return out
+
+
+## `pending` 为本页已递交、尚未收到结果的命令 id；`refused` 为最近一次被拒的原因代码。
+static func treaties(dip: Dictionary, day: int, pending: Dictionary = {}, refused: Dictionary = {}) -> Array:
+	var out: Array = []
+	for spec in TREATIES:
+		var id := String(spec.id)
+		var accept := _dict(dip.get(spec.accept))
+		var active := bool(dip.get(id, false))
+		var row := {"id": id, "label": spec.label, "icon": spec.icon, "state": "willing",
+			"note": "对方愿意 · %s" % spec.term, "action": "提议", "enabled": true, "danger": false,
+			"cost": spec.cost, "factors": factors(_dict(accept.get("factors")), DiplomacyText.ACCEPTANCE)}
+		var code := String(accept.get("reason", ""))
+		var gap := int(accept.get("threshold", 0)) - int(accept.get("score", 0))
+		var price := int(accept.get("deal_price", -1))
+		if pending.has(id):
+			row.merge({"state": "pending", "note": "已递交，明日答复", "action": "等候", "enabled": false}, true)
+		elif active:
+			var until := int(dip.get("non_aggression_until", -1)) if id == "non_aggression" else -1
+			row.merge({"state": "active", "danger": true, "action": spec.end,
+				"note": "有效至 %s" % DiplomacyText.date(until) if until >= 0 else "生效中"}, true)
+			# 期满前 90 日可以续签，到期不扣好感；与后台 DIPLOMACY_RENEWAL_DAYS 一致由它裁决。
+			if until >= 0 and until - day <= int(dip.get("renewal_days", 0)):
+				row.merge({"danger": false, "action": "续签", "renew": true,
+					"note": "%s 期满" % DiplomacyText.date(until)}, true)
+		elif code == "recent_breach":
+			row.merge({"state": "cooldown", "enabled": false,
+				"note": "%s 后可再提" % DiplomacyText.date(int(dip.get("nap_cooldown_until", day)))}, true)
+		elif code in ["at_war", "embargo_active", "deal_pending"]:
+			row.merge({"state": "blocked", "enabled": false, "note": DiplomacyText.reason(code)}, true)
+		elif not bool(accept.get("accepted", false)):
+			row.merge({"state": "unwilling", "enabled": false, "note": "还差 %d 点" % maxi(1, gap)}, true)
+			if refused.has(id):
+				row.state = "refused"
+				row.note = "对方已拒绝 · 还差 %d 点" % maxi(1, gap)
+			if price > 0:
+				row.merge({"action": "附款", "deal": price, "enabled": price <= int(dip.get("treasury", 0)),
+					"note": "还差 %d 点 · 需 %s 金币" % [maxi(1, gap), DiplomacyViewModel._money_text(price)]}, true)
+		out.append(row)
+	return out
+
+
+static func trade(dip: Dictionary, import_bp: int = -1, pending: Dictionary = {}) -> Dictionary:
+	var ours := stance(bool(dip.get("embargo_by_us", false)), int(dip.get("tariff_default_bp", 10000)))
+	var theirs := stance(bool(dip.get("embargo_by_them", false)), int(dip.get("their_tariff_default_bp", 10000)))
+	var goods := _dict(dip.get("tariff_goods")).size()
+	var effect := ""
+	if ours == "embargo" or theirs == "embargo":
+		effect = "双边贸易已停"
+	elif import_bp == 0:
+		effect = "本国未征进口税，调整无效"
+	elif import_bp > 0:
+		var actual := roundi(import_bp * float(dip.get("tariff_default_bp", 10000)) / 10000.0)
+		effect = "%s进口税 %s" % ["自定义 · " if ours == "custom" else "", percent(actual)]
+		if actual != import_bp:
+			effect = "进口税 %s 调为 %s" % [percent(import_bp), percent(actual)]
+	return {"stance": ours, "theirs": theirs, "theirs_text": "对方对我：%s" % DiplomacyText.STANCE[theirs],
+		"effect": effect, "goods": goods, "goods_text": "%d 种单独定税" % goods if goods > 0 else "",
+		"pending": pending.has("trade")}
+
+
+static func stance(embargo: bool, mult_bp: int) -> String:
+	if embargo:
+		return "embargo"
+	for id in STANCE_BP:
+		if STANCE_BP[id] == mult_bp:
+			return id
+	return "custom"
+
+
+static func war(dip: Dictionary, gate: Dictionary, relation: Dictionary) -> Dictionary:
+	if String(relation.get("state", "")) == "war":
+		return {"mode": "peace", "label": "议和", "enabled": int(relation.get("war_id", 0)) > 0,
+			"war_id": int(relation.get("war_id", 0)),
+			"note": "已战 %d 日 · 战争分 %s" % [int(relation.get("days", 0)), String(relation.get("score_text", "0"))]}
+	var allies: PackedStringArray = PackedStringArray(dip.get("ally_names", []))
+	return {"mode": "declare", "label": "宣战", "enabled": bool(gate.get("enabled", false)),
+		"note": String(gate.get("reason", "")), "allies": allies}
+
+
+## 名录每行最多两个标记，按紧要程度取前两个。
+static func badges(dip: Dictionary, relation: Dictionary, day: int) -> Array:
+	var out: Array = []
+	var add := func(icon: String, label: String, tone: String) -> void:
+		out.append({"icon": icon, "label": label, "tone": tone})
+	if String(relation.get("state", "")) == "war":
+		add.call("military.war.front", "交战 %d 日" % int(relation.get("days", 0)), "bad")
+	if bool(dip.get("alliance", false)):
+		add.call("diplomacy.alliance", "同盟", "good")
+	if int(dip.get("envoys", 0)) > 0:
+		add.call("diplomacy.envoy", "来使等候", "warn")
+	if int(dip.get("truce_until", -1)) > day:
+		add.call("system.calendar", "停战至 %s" % DiplomacyText.date(int(dip.truce_until)), "warn")
+	for key in ["nap_cooldown_until", "alliance_cooldown_until"]:
+		if int(dip.get(key, -1)) > day:
+			add.call("system.calendar", "%s至 %s" % ["撕约冷却" if key.begins_with("nap") else "解盟冷却",
+				DiplomacyText.date(int(dip[key]))], "warn")
+	if bool(dip.get("non_aggression", false)):
+		add.call("diplomacy.non_aggression", "互不侵犯", "good")
+	if bool(dip.get("embargo_by_us", false)) or bool(dip.get("embargo_by_them", false)):
+		add.call("diplomacy.embargo", "禁运", "bad")
+	if bool(dip.get("open_borders", false)) and not bool(dip.get("alliance", false)):
+		add.call("diplomacy.open_borders", "开放边境", "good")
+	return out
+
+
+static func percent(bp: int) -> String:
+	return "%d%%" % (bp / 100) if bp % 100 == 0 else "%.1f%%" % (bp / 100.0)
+
+
+static func _dict(value) -> Dictionary:
+	return value if value is Dictionary else {}

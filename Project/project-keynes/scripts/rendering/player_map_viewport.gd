@@ -12,6 +12,11 @@ signal map_view_drawn(day: int)
 @export var bloom_full_threshold := MapPostProcess.DEFAULT_THRESHOLDS.y
 @export var bloom_radius_scale := MapPostProcess.DEFAULT_RADIUS_SCALE
 
+## 移动端物理分辨率封顶：避免 1080p+/2K/3K 手机在 75%~100% 清晰度下硬跑 260万~460万像素，
+## 把移动端 100% 清晰度控制在等效 1600×900（长边 ≤ 1600px，面积 ≤ 1.44M px）以内。
+const MOBILE_MAX_LONG_EDGE_PX := 1600.0
+const MOBILE_MAX_PIXELS := 1600.0 * 900.0
+
 var draw_enabled := true
 var draw_count := 0
 var _frame := DrawnFrame.new()
@@ -24,6 +29,7 @@ var _probe_base: Node2D
 var _bloom := MapPostProcess.new()
 var _bloom_quality := 0
 var _render_scale_percent := 100
+var _mobile_scaling := false
 @onready var _world_root = $WorldRoot
 
 
@@ -56,8 +62,28 @@ func set_bloom_quality(quality: int, mobile: bool, web: bool) -> void:
 func apply_render_scale(renderer: HexRenderer, percent: int, mobile: bool, msaa: Viewport.MSAA) -> void:
 	# 移动端整张地图共用同一分辨率，避免多嵌套一层 TerrainViewport 和全屏拷贝。
 	# 桌面只缩放地形，两个路径都让主窗口 UI 保持原生分辨率。
+	var mobile_changed := _mobile_scaling != mobile
+	_mobile_scaling = mobile
 	set_render_scale(percent if mobile else 100)
+	if mobile_changed and _source != null:
+		_sync_view_geometry(_source.get_visible_rect().size)
 	renderer.set_terrain_render_scale(100 if mobile else percent, msaa)
+
+
+static func compute_target_pixels(view_size: Vector2, stretch_scale: Vector2,
+		render_scale_percent: int, mobile: bool) -> Vector2i:
+	var physical := view_size * stretch_scale.abs()
+	if mobile:
+		var cap_scale := 1.0
+		var max_edge := maxf(physical.x, physical.y)
+		if max_edge > MOBILE_MAX_LONG_EDGE_PX:
+			cap_scale = minf(cap_scale, MOBILE_MAX_LONG_EDGE_PX / max_edge)
+		var area := physical.x * physical.y
+		if area > MOBILE_MAX_PIXELS:
+			cap_scale = minf(cap_scale, sqrt(MOBILE_MAX_PIXELS / area))
+		physical *= cap_scale
+	var scale_ratio := float(clampi(render_scale_percent, 50, 100)) / 100.0
+	return Vector2i((physical * scale_ratio).round()).max(Vector2i(2, 2))
 
 
 func set_render_scale(percent: int) -> void:
@@ -133,8 +159,8 @@ func _sync_view_geometry(view_size: Vector2) -> void:
 	if view_size.x <= 0 or view_size.y <= 0:
 		return
 	canvas_transform = _source.canvas_transform
-	var scale_ratio := float(_render_scale_percent) / 100.0
-	var pixels := Vector2i((view_size * _source.get_stretch_transform().get_scale().abs() * scale_ratio).round()).max(Vector2i(2, 2))
+	var pixels := compute_target_pixels(
+		view_size, _source.get_stretch_transform().get_scale(), _render_scale_percent, _mobile_scaling)
 	if size != pixels:
 		size = pixels
 	var logical := Vector2i(view_size.round())

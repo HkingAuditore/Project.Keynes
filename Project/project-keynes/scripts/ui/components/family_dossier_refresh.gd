@@ -110,6 +110,9 @@ static func _apply_card_live(owner: FamilyWorkspace, page_id: String, card: Pane
 					"accent": UITokens.WARN,
 				}])
 		"people":
+			var person_card := refs.get("card") as PanelContainer
+			var top_rule := refs.get("top_rule") as Control
+			var portrait := refs.get("portrait") as TextureRect
 			var title := refs.get("title") as Label
 			var role := refs.get("role") as Label
 			var sub := refs.get("sub") as Label
@@ -118,6 +121,8 @@ static func _apply_card_live(owner: FamilyWorkspace, page_id: String, card: Pane
 			if title != null:
 				title.text = String(row.get("name", "未命名人物"))
 				title.tooltip_text = title.text
+			FamilyWorkspace.DossierPages._apply_historical_person_card_style(
+				person_card, top_rule, portrait, title, bool(row.get("is_historical_figure", false)))
 			if role != null:
 				role.text = String(row.get("role", "家族成员"))
 			if sub != null:

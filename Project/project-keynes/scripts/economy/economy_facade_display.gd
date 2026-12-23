@@ -115,7 +115,8 @@ static func attach_family_names_from_lookup(host, snapshot: Dictionary, settleme
 	snapshot["family_names"] = family_names
 
 static func attach_notable_person_page_names(host, page: Dictionary, surname: String,
-		surnames_by_family: Dictionary = {}) -> void:
+		surnames_by_family: Dictionary = {}, naming_format: String = "",
+		separator: String = "·") -> void:
 	var given_indices: PackedInt32Array = page.get(
 		"given_name_indices", PackedInt32Array())
 	var disambiguators: PackedInt32Array = page.get(
@@ -135,13 +136,25 @@ static func attach_notable_person_page_names(host, page: Dictionary, surname: St
 		var disambiguator := int(disambiguators[i]) \
 			if i < disambiguators.size() else 0
 		given_names.append(given)
-		full_names.append(format_person_name(row_surname, given, disambiguator))
+		full_names.append(format_person_name(
+			row_surname, given, disambiguator, naming_format, separator))
 	page["given_names"] = given_names
 	page["full_names"] = full_names
 
 static func format_person_name(surname: String, given_name: String,
-		disambiguator: int) -> String:
-	var base := surname + given_name
+		disambiguator: int, naming_format: String = "",
+		separator: String = "·") -> String:
+	var base := ""
+	if naming_format == "CITY_SEPARATOR_SURNAME":
+		var sep := separator if not separator.is_empty() else "·"
+		if given_name.is_empty():
+			base = surname
+		elif surname.is_empty():
+			base = given_name
+		else:
+			base = "%s%s%s" % [given_name, sep, surname]
+	else:
+		base = surname + given_name
 	return base if disambiguator <= 0 else "%s·%d" % [base, disambiguator + 1]
 
 static func attach_building_display_metadata(host, snapshot: Dictionary) -> void:

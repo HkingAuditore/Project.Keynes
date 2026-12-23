@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ConstructionTooltip = preload("res://scripts/ui/cell_inspector/construction_tooltip.gd")
+
 static func _construction_recipe_side(host, rows: Array) -> String:
 	var h = host
 	if rows.is_empty():
@@ -127,27 +129,7 @@ static func _construction_profession_name(host, profession_id: String) -> String
 
 
 static func construction_requirements(host, snapshot: Dictionary, type_idx: int) -> Array:
-	var offsets: PackedInt32Array = snapshot.get("building_construction_offsets", PackedInt32Array())
-	var indices: PackedInt32Array = snapshot.get("building_construction_good_ids", PackedInt32Array())
-	var quantities: PackedInt64Array = snapshot.get("building_construction_quantities", PackedInt64Array())
-	var good_ids: PackedStringArray = snapshot.get("good_ids", PackedStringArray())
-	var rows: Array = []
-	if type_idx < 0 or type_idx + 1 >= offsets.size():
-		return rows
-	var totals := {}
-	for edge in range(offsets[type_idx], mini(offsets[type_idx + 1],
-			mini(indices.size(), quantities.size()))):
-		var good_idx := indices[edge]
-		if good_idx >= 0 and good_idx < good_ids.size() and quantities[edge] > 0:
-			totals[good_idx] = int(totals.get(good_idx, 0)) + quantities[edge]
-	for good_idx in totals:
-		var good_id := good_ids[good_idx]
-		rows.append({
-			"name": host._good_display_name(good_id),
-			"icon": IconCatalog.good_semantic(good_id),
-			"text": "%s 单位" % host._goods_scaled(totals[good_idx]),
-		})
-	return rows
+	return ConstructionTooltip._construction_requirements(host, snapshot, type_idx)
 
 
 static func _append_recipe_rows(host, rows: Array, snapshot: Dictionary, type_idx: int, kind: String,

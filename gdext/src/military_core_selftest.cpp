@@ -608,6 +608,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 #include "military_core_payroll_selftest.inc"
 #include "military_core_review_fixes_selftest.inc"
 #include "military_core_diplomacy_selftest.inc"
+#include "military_core_diplomacy_envoy_selftest.inc"
 } // namespace
 bool MilitaryCore::self_test(std::string &report) {
     report.clear();
@@ -710,7 +711,8 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_naval_transport(t, report)) return false;
     if (!test_exploration(t, report)) return false;
     if (!test_military_review_p0_fixes(t, report)) return false;
-    if (!test_diplomacy_and_opinion(t, report)) return false;
+    if (!test_diplomacy_and_opinion(t, report) || !test_diplomacy_rules(t, report) ||
+        !test_diplomacy_envoys(t, report) || !test_diplomacy_alliance_war(t, report) || !test_diplomacy_contact(t, report) || !test_diplomacy_ai(t, report)) return false;
     if (!test_ai(t, report, a1, stats)) return false;
     report += stats;
     std::string ignored;

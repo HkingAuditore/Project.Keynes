@@ -167,3 +167,17 @@ static func _model_owners(model: Dictionary) -> PackedInt32Array:
 
 static func _as_dict(value) -> Dictionary:
 	return value if value is Dictionary else {}
+
+
+## 任一格已探索即视为已发现；视野尚未解算时按全通处理（与外交名录一致）。
+static func discovered_slots(map) -> Dictionary:
+	var out := {}
+	if map == null:
+		return out
+	var owners: PackedInt32Array = map.get("country_slot_arr")
+	var explored: PackedByteArray = map.get("explored_arr")
+	var gated := bool(map.get("fog_solved"))
+	for cell in owners.size():
+		if owners[cell] >= 0 and (not gated or (cell < explored.size() and explored[cell] != 0)):
+			out[owners[cell]] = true
+	return out

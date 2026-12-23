@@ -11,6 +11,7 @@ const DefinitionScript = preload("res://scripts/modifier/modifier_definition.gd"
 const TechnologyCatalogScript = preload("res://scripts/economy/technology_catalog.gd")
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const EraRewardCatalogScript = preload("res://scripts/effect/era_reward_catalog.gd")
+const CountryAiDevelopmentBonusScript = preload("res://scripts/country/country_ai_development_bonus.gd")
 const TerrainTypeScript = preload("res://scripts/geography/terrain_type.gd")
 const LandformTypeScript = preload("res://scripts/geography/landform_type.gd")
 const GoodProfileRegistryScript = preload("res://scripts/data/good_profile_registry.gd")
@@ -640,6 +641,32 @@ func _compile_native_catalog(context) -> Dictionary:
 				return {"ok": false, "reason": "modifier_term_invalid: era_reward key=%s option=%s" % [
 					String(reward_stat_key), String(option_id)]}
 			out.term_stat_ids.append(int(stat_ids[reward_stat_key]))
+			out.term_operations.append(int(term.operation))
+			out.term_values.append(float(term.value))
+		out.definition_term_offsets.append(out.term_values.size())
+	# Difficulty-scaled development bonuses for foreign AI countries. Appended
+	# at the tail so existing dense definition ids never shift.
+	for ai_spec in CountryAiDevelopmentBonusScript.all_modifier_specs():
+		if context != null:
+			await context.checkpoint("modifier")
+			if context.canceled:
+				return {"ok": false, "reason": "loading_canceled"}
+		var ai_def_key := String(ai_spec.definition_key)
+		if definition_keys.has(ai_def_key):
+			return {"ok": false, "reason": "modifier_definition_invalid_or_duplicate"}
+		definition_keys[ai_def_key] = true
+		out.definition_keys.append(ai_def_key)
+		out.definition_versions.append(1)
+		out.definition_domains.append(1)
+		out.definition_policies.append(1)
+		out.definition_max_stacks.append(1)
+		out.definition_default_duration.append(-1)
+		for term in ai_spec.terms:
+			var ai_stat_key := StringName(term.stat)
+			if not stat_ids.has(ai_stat_key):
+				return {"ok": false, "reason": "modifier_term_invalid: ai_dev key=%s tier=%s" % [
+					String(ai_stat_key), String(ai_spec.tier)]}
+			out.term_stat_ids.append(int(stat_ids[ai_stat_key]))
 			out.term_operations.append(int(term.operation))
 			out.term_values.append(float(term.value))
 		out.definition_term_offsets.append(out.term_values.size())

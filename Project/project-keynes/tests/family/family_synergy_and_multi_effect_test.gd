@@ -13,7 +13,7 @@ extends SceneTree
 ##    net positive boost -> 75d drought expiry; population growth & ledger conservation).
 ## 6. PKEC v76 save/restore round-trip + Rule 6 corrupt-save refusal (4 effects > cap,
 ##    mutually exclusive effects, -1 sentinel mixed with effect, and invalid flywheel stacks/expiry).
-## 7. Multi-effect Founding Card & Dossier UI rendering (传世奇门 · 双效果 badge + dual ladders).
+## 7. Multi-effect Founding Card & Dossier UI rendering (dual ladders, no 传世奇门 badge).
 
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
@@ -599,9 +599,12 @@ func _test_multi_effect_founding_ui() -> void:
 		drawer, candidate, Color(0.6, 0.2, 0.15), true, Callable())
 	await process_frame
 	var meta_badges: Array = FamilyFoundingCardSummaryScript._meta_badges(card, candidate)
-	_expect("multi-effect card meta badges emit 传世奇门 · 双效果",
-		not meta_badges.is_empty()
-		and String((meta_badges[0] as Dictionary).get("text", "")) == "传世奇门 · 双效果")
+	var has_legacy_badge := false
+	for badge in meta_badges:
+		if badge is Dictionary and String((badge as Dictionary).get("text", "")).begins_with("传世奇门"):
+			has_legacy_badge = true
+			break
+	_expect("multi-effect card meta badges omit 传世奇门 badge", not has_legacy_badge)
 	var body_rtl := card.find_child("EffectPreview", true, false) as RichTextLabel
 	var ladder1 := drawer.find_child("EffectTiersBox", true, false) as VBoxContainer
 	var ladder2 := drawer.find_child("EffectTiersBox2", true, false) as VBoxContainer

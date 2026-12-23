@@ -80,6 +80,9 @@ public:
     godot::Dictionary complete_choice(godot::Dictionary result, bool apply_local = true);
     void settle_economy_effects(const std::function<bool(int64_t, std::string &)> &receipt);
     std::vector<NarrativeIndependenceAction> take_independence_actions();
+    // Envoys that left unanswered today; the host tells Military.
+    std::vector<NarrativeDiplomacyReply> take_diplomacy_replies();
+    static bool diplomacy_reply(const godot::Dictionary &record, NarrativeDiplomacyReply &reply);
     void finish_unrest_batch_choice(const godot::Array &results, int64_t day);
     // Transient requests: cancel a pending independence on the cell because the
     // owner has only one territory left. The host applies them at the next day's
@@ -180,6 +183,18 @@ private:
     void enqueue_notice(const NarrativeDay &, int32_t cell, int32_t category,
                         const char *id, const char *title);
     void fact_notices(const NarrativeDay &, const std::vector<RuntimeEventsRecord> &);
+    // runtime_narrative_diplomacy.cpp
+    int64_t _last_diplomacy_note = 0;
+    std::vector<NarrativeDiplomacyReply> _diplomacy_replies;
+    void diplomacy(const NarrativeDay &);
+    void enqueue_envoy(const NarrativeDay &, const NarrativeEnvoy &);
+    void enqueue_renewal(const NarrativeDay &, const NarrativeDiplomacyNote &);
+    void enqueue_diplomacy_offer(const NarrativeDay &, const godot::String &id, const godot::Dictionary &meta,
+                                 const godot::Dictionary &ctx, int32_t opinion, const godot::Array &terms);
+    void diplomacy_notice(const NarrativeDay &, const char *id, const godot::String &title, const godot::String &body,
+                          const godot::Dictionary &meta);
+    void war_notice(const NarrativeDay &, const RuntimeEventsRecord &);
+    bool envoy_waiting() const;
     void promote(int64_t day);
     void expire_active_offer(int64_t day);
     godot::Dictionary validate_choice(const godot::Dictionary &args) const;

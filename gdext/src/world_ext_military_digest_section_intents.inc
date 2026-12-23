@@ -463,6 +463,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         command.cell = static_cast<int32_t>(intent.country_b & 0xFFFFFFFFull);
         command.aux = static_cast<int32_t>(intent.country_b >> 32u);
         command.value = intent.amount;
+        if (intent.count == 1) command.domain = 1; // the whole sum or nothing
         row.authority = 1;
         row.sequence = command.sequence;
         row.receipt_pending = 1;

@@ -166,6 +166,8 @@
         int32_t source_price = 0;
         int32_t destination_price = 0;
         int64_t quantity = 0;
+        int64_t delivered_quantity = 0;
+        int32_t delivery_efficiency_q16 = Q16_ONE;
         int64_t expected_profit = 0;
         int64_t base_value = 0;
         int64_t retail_value = 0;
@@ -224,6 +226,9 @@
     struct TradeQuote {
         int64_t base = 0;
         int64_t retail = 0;
+        int64_t delivered_quantity = 0;
+        int64_t transit_loss = 0;
+        int32_t delivery_efficiency_q16 = Q16_ONE;
         int64_t import_transfer = 0;
         int64_t export_transfer = 0;
         int64_t transaction_transfer = 0;

@@ -1,0 +1,14 @@
+{
+  "name": "diplomacy_01",
+  "columns": 3,
+  "rows": 2,
+  "semantics": [
+    "diplomacy.open_borders",
+    "diplomacy.non_aggression",
+    "diplomacy.alliance",
+    "diplomacy.trade_restrict",
+    "diplomacy.embargo",
+    "diplomacy.envoy"
+  ],
+  "prompt": "Same crayon paper-sticker style as hud_01. Row 1: open border gate; two swords tied with a ribbon; interlocked rings with a wax seal. Row 2: balance scale with crate and coins; chained crate with padlock; sealed letter with feather. Generated on flat magenta, keyed and packed locally."
+}

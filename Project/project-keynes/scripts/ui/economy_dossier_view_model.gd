@@ -7,6 +7,7 @@ const DossierStrata = preload("res://scripts/ui/economy_dossier_strata.gd")
 
 const DossierCashflow = preload("res://scripts/ui/economy_dossier_cashflow.gd")
 const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 
 ## 国民经济卷宗的展示模型。只读消费 EconomyFacade.country_economy_overview
 ## 与国家壳模型（国库、财政、贸易摘要），把原生列式结果整理成各章所需的
@@ -242,16 +243,17 @@ func districts_snapshot() -> Dictionary:
 	return {}
 
 
+func district_names_map(dist_snap: Dictionary = {}) -> Dictionary:
+	var snap := dist_snap if not dist_snap.is_empty() else districts_snapshot()
+	if not bool(snap.get("ok", false)):
+		return {}
+	return DistrictNaming.resolve_country_map(
+		snap.get("districts", []), DistrictNaming.settlement_names_from_page(query("settlements", -1, 0, 0, -1)))
+
+
 func scope_label() -> String:
 	if scope_district > 0:
-		var snap := districts_snapshot()
-		for raw in snap.get("districts", []):
-			if raw is Dictionary and int((raw as Dictionary).get("district_id", 0)) == scope_district:
-				var d: Dictionary = raw
-				var nm := String(d.get("name", "")).strip_edges()
-				if not nm.is_empty():
-					return nm
-				return "首都行政区" if bool(d.get("is_capital", false)) else "行政区 #%d" % scope_district
+		return String(district_names_map().get(scope_district, DistrictNaming.resolve_name(false)))
 	if scope_cell < 0:
 		return "全国"
 	return _settlement_name(scope_cell)
@@ -262,7 +264,10 @@ func scope_label() -> String:
 func scope_options() -> Array:
 	var options: Array = [{"kind": "national", "cell": -1, "district_id": -1, "label": "全国"}]
 	var dist_snap := districts_snapshot()
+	var page := query("settlements", -1, 0, 0, -1)
 	if bool(dist_snap.get("ok", false)):
+		var name_map := DistrictNaming.resolve_country_map(
+			dist_snap.get("districts", []), DistrictNaming.settlement_names_from_page(page))
 		for raw in dist_snap.get("districts", []):
 			if not (raw is Dictionary):
 				continue
@@ -271,16 +276,11 @@ func scope_options() -> Array:
 			var center := int(d.get("center_cell", -1))
 			if did <= 0 or center < 0:
 				continue
-			var nm := String(d.get("name", "")).strip_edges()
-			if nm.is_empty():
-				nm = "首都行政区" if bool(d.get("is_capital", false)) else "行政区 #%d" % did
+			var nm := String(name_map.get(did, DistrictNaming.resolve_name(bool(d.get("is_capital", false)))))
 			options.append({
-				"kind": "district",
-				"cell": center,
-				"district_id": did,
+				"kind": "district", "cell": center, "district_id": did,
 				"label": "区划：%s（%d 格）" % [nm, int(d.get("cell_count", 0))],
 			})
-	var page := query("settlements", -1, 0, 0, -1)
 	if not bool(page.get("ok", false)):
 		return options
 	var cells = page.get("cell_indices", PackedInt32Array())

@@ -4,7 +4,10 @@ const SelectedCellRoutes = preload("res://scripts/ui/game_ui/selected_cell_route
 
 const MilitaryPeaceRoutes = preload("res://scripts/ui/game_ui/military_peace_routes.gd")
 const CountryDockRoutesScript = preload("res://scripts/ui/game_ui/country_dock_routes.gd")
+const WarRoutes = preload("res://scripts/ui/game_ui/war_declaration_routes.gd")
+const HistoricalFigureToastPollerScript = preload("res://scripts/ui/game_ui/historical_figure_toast_poller.gd")
 var _dock_routes := CountryDockRoutesScript.new()
+var _historical_toast_poller := HistoricalFigureToastPollerScript.new()
 
 # G5 collaborator. The host owns all mutable state; it is passed per call.
 
@@ -29,7 +32,7 @@ func _ensure_research_toast(host) -> void:
 				target.open_country_section(String(entry.section))
 			elif kind == "era" and target.has_method("_on_era_indicator_pressed"):
 				target._on_era_indicator_pressed()
-			elif kind == "family_prestige":
+			elif kind == "family_prestige" or kind == "historical_figure":
 				target.open_country_section("politics"))
 	hud.add_child(host._research_toast)
 	host._layout_research_toast()
@@ -64,12 +67,13 @@ func sync_panel_access(host) -> void:
 
 
 func open_country_section(host, section_id: String, economy_chapter: String = "") -> void:
-	preload("res://scripts/ui/game_ui/war_declaration_routes.gd").bind_diplomacy_workspace(host)
+	WarRoutes.bind_diplomacy_workspace(host)
 	if host._player_controller is PlayerController and not host._player_controller.panel_access.lock_reason(section_id).is_empty():
 		if section_id != "ideology" or host._player_controller.player_confirmation_reason() != "ideology_choice_required":
 			return
 	if section_id == "ideology":
 		section_id = "politics"
+	if section_id == "diplomacy" and economy_chapter == "wars": return WarRoutes.open_war(host)
 	if host._player_controller != null:
 		host._player_controller.cancel_military_arm_order()
 	if section_id == "annual":
@@ -137,7 +141,6 @@ func open_country_section(host, section_id: String, economy_chapter: String = ""
 		_dock_routes.sync_docked_environment(host)
 
 
-
 func _load_country_section_deferred(host, section_id: String, generation: int) -> void:
 	if generation != host._country_open_generation or host._country_panel == null \
 			or not host._country_panel.is_panel_open() \
@@ -159,7 +162,6 @@ func _load_country_section_deferred(host, section_id: String, generation: int) -
 		host.get_tree().create_timer(0.15).timeout.connect(
 			host._load_country_section_deferred.bind(section_id, generation),
 			CONNECT_ONE_SHOT)
-
 
 
 func _locate_cell_from_country_panel(host, cell_index: int) -> void:
@@ -657,6 +659,7 @@ func notify_committed_day(host) -> void:
 	host._refresh_building_workspace()
 	# 议和窗口开着时，战争分/占领格/对方意愿每天都会变，跟着已提交日重建一次。
 	host._refresh_peace_window()
+	_historical_toast_poller.poll(host)
 
 
 func _country_section_mask(host, section_id: String) -> int:

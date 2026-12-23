@@ -125,6 +125,7 @@ rendering/map_tiles/weather_cell_field_enabled=true
 
 rendering_device/driver.windows="d3d12"
 textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.08, 0.13, 0.19, 1)
 gl_compatibility/item_buffer_size.web=4096
 rendering_device/driver.ios.coast_pan="metal"
 

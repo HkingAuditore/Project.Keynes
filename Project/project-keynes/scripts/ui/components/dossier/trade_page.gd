@@ -33,7 +33,12 @@ func _ready() -> void:
 	_goods.empty_text = "暂无外贸成交"
 
 
+func set_player_controller(controller) -> void:
+	%ForeignTariff.set_player_controller(controller)
+
+
 func refresh(vm: EconomyDossierViewModel, _filter = null) -> void:
+	%ForeignTariff.refresh()
 	var model := vm.trade_model()
 	if not bool(model.get("ok", false)):
 		_show_empty(_empty, _content, "对外贸易尚未开展")

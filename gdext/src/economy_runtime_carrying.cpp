@@ -244,7 +244,7 @@ bool NativeEconomyRuntime::compile_carrying_catalog(const Dictionary &catalog,
                 _survival_food_need_mask[static_cast<size_t>(need.stable_id)] != 0) {
                 ++food_need_count;
                 ration_per_person = saturating_add(ration_per_person,
-                    std::max<int64_t>(0, need.base_qty_per_person), sat);
+                    std::max<int64_t>(0, need.survival_base_qty_per_person), sat);
             }
         }
         if (ration_per_person > 0) {

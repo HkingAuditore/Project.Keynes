@@ -28,6 +28,7 @@ func _run() -> void:
 		"resolution_height": 768,
 		"vsync": false,
 		"render_quality": "medium",
+		"render_probe": 3,
 		"ui_scale_percent": 125,
 		"master_volume": 0.35,
 		"music_volume": 0.6,
@@ -61,6 +62,7 @@ func _run() -> void:
 	_expect("saved settings reload", bool(service.load_settings().get("ok", false)) \
 		and service.values().window_mode == "windowed" \
 		and service.values().render_quality == "medium" \
+		and service.values().render_probe == 3 \
 		and int(service.values().ui_scale_percent) == 125 \
 		and is_equal_approx(float(service.values().music_volume), 0.6) \
 		and is_equal_approx(float(service.values().sfx_volume), 0.45))
@@ -75,6 +77,9 @@ func _run() -> void:
 		"sfx_volume": 2.5,
 	}, false)
 	var validated: Dictionary = service.values()
+	for invalid in [-1, 6, "2", true, 1.5, null]:
+		service.update({"render_probe": invalid}, false)
+		_expect("invalid render probe falls back to normal", service.values().render_probe == 0)
 	_expect("invalid enums fall back", validated.window_mode == "borderless" \
 		and validated.render_quality == "auto" and int(validated.ui_scale_percent) == 100)
 	_expect("numeric settings clamp", int(validated.resolution_width) == 800 \
@@ -83,10 +88,56 @@ func _run() -> void:
 		and is_equal_approx(float(validated.music_volume), 0.0) \
 		and is_equal_approx(float(validated.sfx_volume), 1.0))
 	_check_audio_migration_and_form(service)
+	_check_autosave_frequency(service)
 	_check_graphics_options(service)
 	_check_map_frame_limit(service)
 	_check_global_ai_preference(service)
 	_finish()
+
+
+func _check_autosave_frequency(service: Node) -> void:
+	_expect("default autosave frequency is year",
+		String(service.DEFAULTS.get("autosave_frequency", "")) == "year")
+	var saved: Dictionary = service.update({"autosave_enabled": true, "autosave_frequency": "year_5"}, true)
+	_expect("autosave frequency persists", bool(saved.get("ok", false)))
+	var cfg := ConfigFile.new()
+	_expect("autosave frequency written to settings.cfg",
+		cfg.load("user://settings.cfg") == OK
+		and String(cfg.get_value("settings", "autosave_frequency", "")) == "year_5")
+	service._settings = service.DEFAULTS.duplicate(true)
+	_expect("autosave frequency reloads",
+		bool(service.load_settings().get("ok", false))
+		and String(service.values().get("autosave_frequency", "")) == "year_5")
+	for invalid in ["", "daily", "year_3", 123, null]:
+		service.update({"autosave_frequency": invalid}, false)
+		_expect("invalid autosave frequency falls back to year",
+			String(service.values().get("autosave_frequency", "")) == "year")
+	_expect("autosave year intervals match options",
+		service.autosave_year_interval("season") == 1
+		and service.autosave_year_interval("year") == 1
+		and service.autosave_year_interval("year_2") == 2
+		and service.autosave_year_interval("year_5") == 5
+		and service.autosave_year_interval("year_10") == 10)
+	var form := preload("res://scenes/ui/game_settings_form.tscn").instantiate() as BoxContainer
+	root.add_child(form)
+	form.configure({"autosave_enabled": false, "autosave_frequency": "year_5"}, false)
+	var option := form.find_child("AutosaveFrequency", true, false) as OptionButton
+	_expect("form displays off when autosave disabled",
+		option != null and String(option.get_selected_metadata()) == "off")
+	var off_payload: Dictionary = form.build_payload()
+	_expect("selecting off disables autosave without overwriting frequency",
+		off_payload.has("autosave_enabled") and not bool(off_payload.autosave_enabled)
+		and not off_payload.has("autosave_frequency"))
+	form.configure({"autosave_enabled": true, "autosave_frequency": "season"}, false)
+	_expect("form reflects configured autosave frequency",
+		String(option.get_selected_metadata()) == "season")
+	option.select(4) # year_5
+	var freq_payload: Dictionary = form.build_payload()
+	_expect("selecting frequency enables autosave and writes frequency",
+		bool(freq_payload.get("autosave_enabled", false))
+		and String(freq_payload.get("autosave_frequency", "")) == "year_5")
+	form.free()
+	service.update({"autosave_enabled": true, "autosave_frequency": "year"}, false)
 
 
 func _check_audio_migration_and_form(service: Node) -> void:
@@ -154,8 +205,8 @@ func _check_graphics_options(service: Node) -> void:
 		legacy.render_quality == "medium" and legacy.water_detail == 1
 		and legacy.map_render_scale == 75 and legacy.fog_render_scale == 50)
 	var mobile_high := GraphicsQualitySettings.resolve({"render_quality": "high"}, true)
-	_expect("mobile high detail uses the same default render sizes",
-		mobile_high.water_detail == 2 and mobile_high.map_render_scale == 75 and mobile_high.fog_render_scale == 50)
+	_expect("mobile high detail raises map and fog render scales for visible tier separation",
+		mobile_high.water_detail == 2 and mobile_high.map_render_scale == 90 and mobile_high.fog_render_scale == 75)
 
 	var options := GraphicsOptionsScene.instantiate()
 	root.add_child(options)
@@ -172,8 +223,16 @@ func _check_graphics_options(service: Node) -> void:
 		and draft.vegetation_detail == legacy.vegetation_detail)
 	preset.select(1)
 	preset.item_selected.emit(1)
+	var expected := {"render_quality": "low", "graphics_custom": false}
+	if OS.has_feature("render_probe"):
+		var probe := options.get_node("RenderProbe") as OptionButton
+		_expect("all probe modes available", probe.item_count == 6)
+		probe.select(2)
+		expected["render_probe"] = 2
+	else:
+		_expect("normal builds hide render diagnostics", not options.has_node("RenderProbe"))
 	_expect("selecting a preset again resets the individual values in the form",
-		options.settings_payload() == {"render_quality": "low", "graphics_custom": false} \
+		options.settings_payload() == expected \
 		and water.get_selected_metadata() == 0)
 	options.free()
 

@@ -1,3 +1,5 @@
+#include "world_ext_military_section_diplomacy_views.inc"
+
 Dictionary DCWorldExt::get_military_report() {
     if (!_military) {
         Dictionary out = military_unavailable();
@@ -684,6 +686,8 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         row["coalition_id"] = static_cast<int64_t>(war.coalition_id);
         row["lead_war_id"] = static_cast<int64_t>(war.lead_war_id);
         row["join_reason"] = static_cast<int32_t>(war.join_reason);
+        row["coalition_size"] = int64_t(std::count_if(core->wars().begin(), core->wars().end(),
+            [&](const MilitaryWar &w) { return w.active && w.coalition_id == war.coalition_id; }));
         war_rows.emplace(war.id, 0);
         wars.push_back(row);
     }
@@ -729,61 +733,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     }
     out["truces"] = truces;
 
-    // ---- bilateral diplomacy & opinion view (other_slot -> Dictionary) ----
-    Dictionary diplomacy;
-    const MilitaryWorldDigest &view_digest = core->_last_digest;
-    const int64_t view_day = std::max<int64_t>(0, core->last_day());
-    const int32_t n_slots = static_cast<int32_t>(core->_policy_handle.size());
-    auto pack_accept = [&](int32_t other_slot, uint8_t kind) {
-        const DiplomacyAcceptanceResult ev =
-            core->evaluate_treaty_acceptance(slot, other_slot, kind, view_digest);
-        Dictionary d;
-        d["accepted"] = ev.accepted;
-        d["score"] = static_cast<int64_t>(ev.score);
-        d["threshold"] = static_cast<int64_t>(ev.threshold);
-        d["reason"] = String(ev.primary_reason);
-        return d;
-    };
-    for (int32_t other = 0; other < n_slots; ++other) {
-        if (other == slot) continue;
-        const uint64_t other_h = core->country_handle_for_slot(other);
-        if (!other_h) continue;
-        const DiplomacyOpinionBreakdown their_op = core->compute_opinion(other, slot, view_digest);
-        const DiplomacyOpinionBreakdown our_op = core->compute_opinion(slot, other, view_digest);
-        Dictionary breakdown;
-        breakdown["base_affinity"] = static_cast<int64_t>(their_op.base_affinity);
-        breakdown["border_friction"] = static_cast<int64_t>(their_op.border_friction);
-        breakdown["power_balance"] = static_cast<int64_t>(their_op.power_balance);
-        breakdown["common_enemies"] = static_cast<int64_t>(their_op.common_enemies);
-        breakdown["common_allies"] = static_cast<int64_t>(their_op.common_allies);
-        breakdown["treaty_bonus"] = static_cast<int64_t>(their_op.treaty_bonus);
-        breakdown["trade_and_tariff"] = static_cast<int64_t>(their_op.trade_and_tariff);
-        breakdown["war_and_truce"] = static_cast<int64_t>(their_op.war_and_truce);
-        breakdown["dynamic_events"] = static_cast<int64_t>(their_op.dynamic_events);
-        Dictionary goods_map;
-        for (const DiplomacyGoodTariff &g : core->bilateral_good_tariffs(slot, other)) {
-            goods_map[static_cast<int64_t>(g.good_id)] = static_cast<int64_t>(g.mult_bp);
-        }
-        Dictionary entry;
-        entry["handle"] = static_cast<int64_t>(other_h);
-        entry["opinion"] = static_cast<int64_t>(their_op.total);
-        entry["our_opinion"] = static_cast<int64_t>(our_op.total);
-        entry["opinion_breakdown"] = breakdown;
-        entry["open_borders"] = core->has_open_borders(slot, other);
-        entry["non_aggression"] = core->non_aggression_active(slot, other, view_day);
-        entry["non_aggression_until"] = core->non_aggression_until(slot, other);
-        entry["nap_cooldown_until"] = core->nap_cooldown_until(slot, other);
-        entry["alliance"] = core->are_allies(slot, other);
-        entry["embargo_by_us"] = core->has_embargo(slot, other);
-        entry["embargo_by_them"] = core->has_embargo(other, slot);
-        entry["tariff_default_bp"] = static_cast<int64_t>(core->bilateral_tariff_default_bp(slot, other));
-        entry["their_tariff_default_bp"] = static_cast<int64_t>(core->bilateral_tariff_default_bp(other, slot));
-        entry["tariff_goods"] = goods_map;
-        entry["accept_open_borders"] = pack_accept(other, DIPLO_TREATY_OPEN_BORDERS);
-        entry["accept_non_aggression"] = pack_accept(other, DIPLO_TREATY_NON_AGGRESSION);
-        entry["accept_alliance"] = pack_accept(other, DIPLO_TREATY_ALLIANCE);
-        diplomacy[static_cast<int64_t>(other)] = entry;
-    }
-    out["diplomacy"] = diplomacy;
+    publish_diplomacy_views(*core, out, slot,
+        inspection.published ? inspection.published->published_day : core->last_day());
     return out;
 }

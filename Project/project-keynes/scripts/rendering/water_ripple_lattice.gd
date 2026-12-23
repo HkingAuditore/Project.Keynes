@@ -3,13 +3,15 @@ extends "res://scripts/rendering/render_data_table.gd"
 const PAGE_SIDE := 256
 const DIMENSIONS := Vector2i(PAGE_SIDE, PAGE_SIDE * 3)
 const PROGRAM := preload("res://shaders/water_ripple_lattice.gdshader")
+# 晶格只存 [0, 1) 哈希值，用 RGBA8 即可（省一半带宽并规避部分移动 GPU 的 RGBA16F RT 异常）。
+const USE_HDR := false
 
 var _cycles := Vector4.ZERO
 var _pending_region := Rect2i()
 
 
 func setup(parent: Node) -> void:
-	configure(parent, DIMENSIONS, PROGRAM)
+	configure(parent, DIMENSIONS, PROGRAM, USE_HDR)
 
 
 func update_cycles(cycles: Vector4) -> void:

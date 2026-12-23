@@ -26,7 +26,7 @@ const MIN_PLAYER_LANDMASS_LAND_CELLS := 4
 
 
 static func select_and_prepare(map: MapData, world: WorldData, seed: int, foreign_count: int = 0,
-		player_country_name: String = "新国家") -> Dictionary:
+		player_country_name: String = "新国家", include_easter_egg: bool = false) -> Dictionary:
 	if map == null or world == null or map.cell_count() <= 0:
 		return _error("start_world_missing", "生成的世界不包含可用地块。")
 	if foreign_count < NewGameConfig.MIN_FOREIGN_COUNT \
@@ -154,6 +154,8 @@ static func select_and_prepare(map: MapData, world: WorldData, seed: int, foreig
 	var name_pack = ResourceLoader.load(COUNTRY_NAME_PACK_PATH, "Resource")
 	if name_pack == null or not name_pack.has_method("select"):
 		return _error("country_name_pack_unavailable", "外国名字库不可用。")
+	if include_easter_egg and name_pack is CountryNamePackProfile:
+		name_pack = CrowdfundingEasterEggPack.merge_country_name_pack(name_pack)
 	var selected_names: Dictionary = name_pack.select(
 		seed, actual_foreign_count, player_country_name.strip_edges())
 	if not bool(selected_names.get("ok", false)):
@@ -551,7 +553,8 @@ static func _error(code: String, message: String) -> Dictionary:
 
 
 static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed: int, foreign_count: int = 0,
-		player_country_name: String = "新国家", frame_gate = null) -> Dictionary:
+		player_country_name: String = "新国家", frame_gate = null,
+		include_easter_egg: bool = false) -> Dictionary:
 	var tree := Engine.get_main_loop() as SceneTree
 	var slice_start := Time.get_ticks_usec()
 	if map == null or world == null or map.cell_count() <= 0:
@@ -714,6 +717,8 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 	var name_pack = ResourceLoader.load(COUNTRY_NAME_PACK_PATH, "Resource")
 	if name_pack == null or not name_pack.has_method("select"):
 		return _error("country_name_pack_unavailable", "外国名字库不可用。")
+	if include_easter_egg and name_pack is CountryNamePackProfile:
+		name_pack = CrowdfundingEasterEggPack.merge_country_name_pack(name_pack)
 	var selected_names: Dictionary = name_pack.select(
 		seed, actual_foreign_count, player_country_name.strip_edges())
 	if not bool(selected_names.get("ok", false)):

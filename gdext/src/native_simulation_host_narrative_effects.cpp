@@ -43,7 +43,8 @@ bool NativeSimulationHost::dispatch_narrative_independence(int64_t day) {
             if (!_executor_military) return false;
             _executor_military->country_state = _country_pod_authority.borrow_state();
             if (!_executor_military->submit_independence(
-                    action.old_owner, action.new_owner, action.cell, day)) return false;
+                    action.old_owner, action.new_owner, action.cell, day,
+                    _executor_narrative->player())) return false;
             continue;
         }
         RuntimeCountryCommand command;
@@ -52,6 +53,23 @@ bool NativeSimulationHost::dispatch_narrative_independence(int64_t day) {
         command.requested_day = command.effective_day = day;
         command.opcode = CountryApi::COMMAND_CREATE_COUNTRY;
         command.cell = action.cell;
+        // Generate startup treasury cash from the rebel city's scale (population
+        // + buildings) without splitting the former sovereign's treasury.
+        int64_t startup_cash = 2000LL * CountryApi::MONEY_SCALE;
+        if (_economy_production_runtime) {
+            NarrativeCellView view;
+            view.cell = action.cell;
+            economy_api::sample_narrative_cell(*_economy_production_runtime, view, false);
+            const int64_t pop = std::max<int64_t>(0, view.population);
+            const int64_t bld = std::max<int64_t>(0, view.buildings);
+            const int64_t pop_term = std::min<int64_t>(pop, 4000LL) * 20LL * CountryApi::MONEY_SCALE;
+            const int64_t bld_term = std::min<int64_t>(bld, 500LL) * 150LL * CountryApi::MONEY_SCALE;
+            startup_cash = std::clamp<int64_t>(
+                startup_cash + pop_term + bld_term,
+                1000LL * CountryApi::MONEY_SCALE,
+                100000LL * CountryApi::MONEY_SCALE);
+        }
+        command.value = startup_cash;
         copy_identity(command.stable_id, action.stable_id);
         copy_identity(command.display_name, action.display_name);
         if (!enqueue_batch_at({encode_country_packet(command)}, nullptr, false)) return false;
@@ -97,6 +115,16 @@ Dictionary NativeSimulationHost::resolve_narrative_choice(int64_t day, const Dic
             "整批国家政策已经逐城执行，各城市的成功、失败和独立结果已写入危机史册。");
         narrative.finish_unrest_batch_choice(result["crisis_results"], effect_day);
         return narrative.complete_choice(std::move(result));
+    }
+    NarrativeDiplomacyReply reply;
+    if (RuntimeNarrative::diplomacy_reply(record, reply)) {
+        reply.answer = int32_t(record.get("chosen_option_index", 1)) == 0 ? 1 : 0;
+        if (!submit_narrative_diplomacy(reply, std::max(effect_day, day + 1))) {
+            PackedStringArray failures;
+            failures.push_back("diplomacy_reply_rejected");
+            result["effect_failures"] = failures;
+        }
+        return narrative.complete_choice(std::move(result), false);
     }
     const int32_t cell = record.get("cell_idx", -1);
     const int64_t record_id = record.get("record_id", 0);

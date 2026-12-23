@@ -1,0 +1,185 @@
+extends RefCounted
+
+## 外交页的命令：先确认后果，再递交，按玩家序号等后台答复。
+
+const Validation = preload("res://scripts/game/player_command_validation.gd")
+const Feedback = preload("res://scripts/ui/ui_audio_feedback.gd")
+const TREATY_COMMAND := {
+	"open_borders": Validation.COMMAND_DIPLOMACY_OPEN_BORDERS,
+	"non_aggression": Validation.COMMAND_DIPLOMACY_NON_AGGRESSION,
+	"alliance": Validation.COMMAND_DIPLOMACY_ALLIANCE,
+}
+const KEY := {&"diplomacy.open_borders": "open_borders", &"diplomacy.non_aggression": "non_aggression",
+	&"diplomacy.alliance": "alliance", &"diplomacy.propose_deal": "deal", &"diplomacy.set_trade_stance": "trade", &"diplomacy.send_gift": "gift"}
+const LABEL := {"open_borders": "开放边境", "non_aggression": "互不侵犯", "alliance": "结盟", "deal": "附款条约", "trade": "贸易政策", "gift": "送礼"}
+const GIFT_LABEL := ["薄礼", "厚礼", "重礼"]
+
+var _view # DiplomacyWorkspace；由宿主持有本对象，生命周期一致
+## [{key, handle, sequence, day}]
+var _waiting: Array = []
+var _refused: Array = []
+var _war := {"slot": -1, "day": -1}
+
+
+func _init(view) -> void:
+	_view = view
+
+
+func pending_for(handle: int) -> Dictionary:
+	return _keys(_waiting, handle)
+
+
+func refused_for(handle: int) -> Dictionary:
+	return _keys(_refused, handle)
+
+
+func war_pending(slot: int) -> bool:
+	return slot >= 0 and int(_war.slot) == slot
+
+
+func mark_war(slot: int) -> void:
+	_war = {"slot": slot, "day": _view.view_model().day()}
+	_view.select_country(_view.selected_country())
+
+
+## 正常由回执解除等待；两日仍无回执（例如读档）也要放开，避免按钮锁死。
+func advance(day: int) -> void:
+	_waiting = _waiting.filter(func(row): return day <= int(row.day) + 2)
+	_refused = _refused.filter(func(row): return day <= int(row.day) + 30)
+	if int(_war.slot) >= 0 and day > int(_war.day) + 1:
+		_war = {"slot": -1, "day": -1}
+
+
+func ask_treaty(id: String) -> void:
+	var sheet: Dictionary = _view.sheet()
+	var active := bool(sheet.diplomacy.get(id, false))
+	var spec: Dictionary = DiplomacyProjection.TREATIES.filter(func(row): return row.id == id)[0]
+	var source: Button = _view._treaty_rows.get_child(TREATY_COMMAND.keys().find(id)).action_button()
+	var row: Dictionary = DiplomacyProjection.treaties(sheet.diplomacy, _view.view_model().day())[
+		TREATY_COMMAND.keys().find(id)]
+	var renew := bool(row.get("renew", false))
+	var submit := func() -> void:
+		_submit(id, TREATY_COMMAND[id], {"target": int(sheet.handle), "enabled": not active or renew}, source)
+	if int(row.get("deal", 0)) > 0:
+		_view._confirm.ask("出资与%s订立%s？" % [sheet.name, spec.label], PackedStringArray([
+			"付给对方 %s 金币，补足其意愿。" % DiplomacyViewModel._money_text(row.deal),
+			"金币全数到账才签约；付不出则两样都不发生。", "付款途中，双方不能宣战或禁运。"]),
+			"付款提议", false, source, func() -> void:
+				_submit("deal", Validation.COMMAND_DIPLOMACY_DEAL, {"target": int(sheet.handle),
+					"treaty": int(spec.kind), "amount": int(row.deal)}, source))
+		return
+	if active and not renew:
+		_view._confirm.ask("%s%s？" % [spec.end, spec.label] if id != "alliance" else "与%s解盟？" % sheet.name,
+			PackedStringArray([String(spec.cost)]), String(spec.end), true, source, submit)
+	elif id == "alliance":
+		_view._confirm.ask("与%s结盟？" % sheet.name, PackedStringArray([
+			"一方开战，另一方会被请求参战。", "拒绝盟友的防守求援会失去同盟。", "双方军队可以过境。"]), "提议", false, source, submit)
+	else:
+		submit.call()
+
+
+func ask_stance(stance: String) -> void:
+	var sheet: Dictionary = _view.sheet()
+	var source: Button = _view._trade.button(stance)
+	var submit := func() -> void:
+		_submit("trade", Validation.COMMAND_DIPLOMACY_TRADE_STANCE, {"target": int(sheet.handle), "stance": stance}, source)
+	if stance != "embargo":
+		submit.call()
+		return
+	var lines := PackedStringArray(["双边贸易全部停止。", "对方好感下降。"])
+	if bool(sheet.diplomacy.get("alliance", false)):
+		lines.append("同盟随之解除：好感再降 30，180 日内双方不能宣战。")
+	_view._confirm.ask("对%s禁运？" % sheet.name, lines, "禁运", true, source, submit)
+
+
+func ask_gift() -> void:
+	var sheet: Dictionary = _view.sheet()
+	var costs: Array = sheet.diplomacy.get("gift_costs", [])
+	var gains: Array = sheet.diplomacy.get("gift_opinion", [])
+	if costs.size() != 3 or gains.size() != 3:
+		return
+	_view._confirm.choose("赠礼给%s" % sheet.name, range(3).map(func(i): return {
+		"label": GIFT_LABEL[i], "note": "%s 金币，对方好感 +%d" % [
+			DiplomacyViewModel._money_text(costs[i]), int(gains[i])],
+		"enabled": int(costs[i]) <= int(sheet.diplomacy.get("treasury", 0))}),
+		_view._gift_button, func(tier: int) -> void:
+			_submit("gift", Validation.COMMAND_DIPLOMACY_GIFT, {"target": int(sheet.handle), "tier": tier}, _view._gift_button))
+
+
+func declare_war() -> void:
+	var sheet: Dictionary = _view.sheet()
+	var handle := int(sheet.get("handle", 0))
+	if handle == 0:
+		return
+	if not _view.war_declare_ceremony_requested.get_connections().is_empty():
+		var payload: Dictionary = preload("res://scripts/ui/game_ui/war_declaration_routes.gd") \
+			.build_attacker_payload(_view.view_model(), sheet, handle)
+		_view.war_declare_ceremony_requested.emit(payload)
+		return
+	_view._confirm.ask("向%s宣战？" % sheet.name, war_lines(sheet), "宣战", true, _view._declare_button, func() -> void:
+		var result := _request(Validation.COMMAND_MILITARY_WAR_DECLARE, {"target": handle}, _view._declare_button)
+		if bool(result.get("ok", false)):
+			mark_war(int(sheet.slot)))
+
+
+static func war_lines(sheet: Dictionary) -> PackedStringArray:
+	var allies := PackedStringArray(sheet.diplomacy.get("ally_names", PackedStringArray()))
+	var lines := PackedStringArray(["双方现有条约全部作废。"])
+	if not allies.is_empty():
+		lines.append("对方盟友可能参战：%s。" % "、".join(allies))
+	return lines
+
+
+func settled(id: StringName, result: Dictionary) -> void:
+	var ok := bool(result.get("ok", false))
+	if id == &"military.war.declare":
+		if not ok:
+			_war = {"slot": -1, "day": -1}
+			_view.flash("宣战未成：%s" % String(result.get("message", "")), true)
+			_view.select_country(_view.selected_country())
+		return
+	var key := String(KEY.get(id, ""))
+	var sequence := int(result.get("sequence", -1))
+	for row in _waiting:
+		if row.key == key and int(row.sequence) == sequence:
+			_waiting.erase(row)
+			_refused = _refused.filter(func(old): return old.key != key or old.handle != row.handle)
+			if not ok:
+				_refused.append(row)
+			break
+	if not ok:
+		_view.flash("%s未成：%s" % [LABEL.get(key, "外交"), String(result.get("message", "对方没有接受。"))], true)
+	_view.view_model().invalidate_diplomacy_cache()
+	if _view.is_node_ready() and _view.view_model().available():
+		_view.select_country(_view.selected_country())
+
+
+func _submit(key: String, id: StringName, args: Dictionary, source: Button) -> void:
+	var result := _request(id, args, source)
+	if bool(result.get("ok", false)):
+		_waiting.append({"key": key, "handle": int(args.target), "sequence": int(result.get("sequence", -1)),
+			"day": _view.view_model().day()})
+		_view.select_country(_view.selected_country())
+
+
+func _request(id: StringName, args: Dictionary, source: Button) -> Dictionary:
+	var controller = _view.player_controller()
+	var result := {"ok": false, "message": "暂时无法递交。"}
+	if controller != null and controller.has_method("request_command"):
+		result = controller.request_command(id, args)
+	if bool(result.get("ok", false)):
+		UIAnimation.stamp_confirm(source)
+		Feedback.play_for(source, &"confirm")
+	else:
+		_view.flash(String(result.get("message", "暂时无法递交。")), true)
+		UIAnimation.reject_shake(source)
+		Feedback.play_for(source, &"close")
+	return result
+
+
+static func _keys(rows: Array, handle: int) -> Dictionary:
+	var out := {}
+	for row in rows:
+		if int(row.handle) == handle:
+			out[row.key] = true
+	return out

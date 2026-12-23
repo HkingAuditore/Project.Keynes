@@ -763,6 +763,68 @@ func _run() -> void:
 	_check(((su_rows[0] as Control).get_node("Val") as Label).text.contains("出口"),
 		"Surplus row formats surplus and export flow")
 
+	# 8. Unified AdminDistrictNaming & EconomyDossierViewModel name_override consistency
+	var NamingScript := preload("res://scripts/ui/admin_district_naming.gd")
+	var sample_rows: Array = [
+		{"district_id": 1, "center_cell": 10, "is_capital": true, "name_override": ""},
+		{"district_id": 14, "center_cell": 20, "is_capital": false, "name_override": ""},
+		{"district_id": 27, "center_cell": 30, "is_capital": false, "name_override": "江南行省"},
+		{"district_id": 41, "center_cell": 40, "is_capital": false, "name_override": ""},
+	]
+	var map_no_cities := NamingScript.resolve_country_map(sample_rows)
+	_check(String(map_no_cities.get(1, "")) == "首都直辖区",
+		"Capital without settlement name resolves to 首都直辖区")
+	_check(String(map_no_cities.get(14, "")) == "第一辖区",
+		"Non-capital district with global id 14 uses country-local ordinal 第一辖区")
+	_check(String(map_no_cities.get(27, "")) == "江南行省",
+		"Custom name_override takes precedence over ordinal")
+	_check(String(map_no_cities.get(41, "")) == "第三辖区",
+		"Country-local ordinal advances deterministically without exposing global id 41")
+	var map_with_cities := NamingScript.resolve_country_map(sample_rows, {10: "洛阳", 20: "青州", 30: "建康"})
+	_check(String(map_with_cities.get(1, "")) == "洛阳直辖区",
+		"Capital with named seat resolves to {seat}直辖区")
+	_check(String(map_with_cities.get(14, "")) == "青州行政区",
+		"Non-capital with named seat resolves to {seat}行政区")
+	_check(String(map_with_cities.get(27, "")) == "江南行省",
+		"Custom name_override overrides seat settlement name")
+	var world_map := NamingScript.resolve_world_map({
+		"district_ids": PackedInt32Array([1, 14, 2, 19]),
+		"district_country_slots": PackedInt32Array([0, 0, 1, 1]),
+		"district_center_cells": PackedInt32Array([10, 20, 50, 60]),
+		"district_name_overrides": PackedStringArray(["", "", "", ""]),
+		"country_capital_cells": PackedInt32Array([10, 50]),
+	})
+	_check(String(world_map.get(14, "")) == "第一辖区" and String(world_map.get(19, "")) == "第一辖区",
+		"World overlay naming numbers each country's non-capital districts independently")
+
+	var DossierVM := preload("res://scripts/ui/economy_dossier_view_model.gd")
+	var dossier_vm := DossierVM.new()
+	dossier_vm.configure({
+		"country_handle": 1,
+		"districts": {
+			"ok": true,
+			"districts": [
+				{"district_id": 1, "center_cell": 10, "is_capital": true, "name_override": "", "cell_count": 3},
+				{"district_id": 14, "center_cell": 20, "is_capital": false, "name_override": "", "cell_count": 2},
+				{"district_id": 27, "center_cell": 30, "is_capital": false, "name_override": "江南行省", "cell_count": 2},
+			],
+		},
+	})
+	dossier_vm.scope_district = 27
+	dossier_vm.scope_cell = 30
+	_check(dossier_vm.scope_label() == "江南行省",
+		"EconomyDossierViewModel.scope_label reads name_override")
+	dossier_vm.scope_district = 14
+	dossier_vm.scope_cell = 20
+	_check(dossier_vm.scope_label() == "第一辖区",
+		"EconomyDossierViewModel.scope_label uses country-local ordinal instead of #14")
+	var scope_opts: Array = dossier_vm.scope_options()
+	var opt_labels := PackedStringArray()
+	for opt in scope_opts:
+		opt_labels.append(String((opt as Dictionary).get("label", "")))
+	_check(opt_labels.has("区划：江南行省（2 格）") and opt_labels.has("区划：第一辖区（2 格）"),
+		"EconomyDossierViewModel.scope_options reads name_override and hides global district_id")
+
 	fake_panel.free()
 	typed_fake_panel.queue_free()
 	panel.queue_free()

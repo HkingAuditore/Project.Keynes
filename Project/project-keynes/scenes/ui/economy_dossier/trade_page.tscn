@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://ctit4vqjpihge" path="res://scripts/ui/components/dossier/dossier_diverging_bar.gd" id="2_diverging"]
 [ext_resource type="Script" uid="uid://04tee67qohrt" path="res://scripts/ui/components/dossier/dossier_bar_list.gd" id="3_bars"]
 [ext_resource type="Script" uid="uid://bxx5ywbnw2x5g" path="res://scripts/ui/components/dossier/dossier_ledger_table.gd" id="4_ledger"]
+[ext_resource type="Script" path="res://scripts/ui/components/dossier/foreign_tariff_section.gd" id="5_tariff"]
 
 [node name="TradePage" type="VBoxContainer" unique_id=1066858280]
 size_flags_horizontal = 3
@@ -80,5 +81,62 @@ text = "物资"
 
 [node name="GoodsTable" type="Control" parent="Content" unique_id=1967026955]
 unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("4_ledger")
+
+[node name="ForeignTariff" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+script = ExtResource("5_tariff")
+
+[node name="Kicker" type="Label" parent="ForeignTariff"]
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+text = "对外税率"
+
+[node name="Form" type="HFlowContainer" parent="ForeignTariff"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+
+[node name="TariffCountry" type="OptionButton" parent="ForeignTariff/Form"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(150, 36)
+fit_to_longest_item = false
+tooltip_text = "对哪国"
+
+[node name="TariffGood" type="OptionButton" parent="ForeignTariff/Form"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(150, 36)
+fit_to_longest_item = false
+tooltip_text = "哪种物资"
+
+[node name="TariffRate" type="OptionButton" parent="ForeignTariff/Form"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(120, 36)
+fit_to_longest_item = false
+tooltip_text = "乘在本国原有税率上"
+
+[node name="TariffApply" type="Button" parent="ForeignTariff/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 36)
+layout_mode = 2
+theme_type_variation = &"PKSlipButton"
+text = "定税"
+
+[node name="TariffStatus" type="Label" parent="ForeignTariff"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+
+[node name="TariffTable" type="Control" parent="ForeignTariff"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 script = ExtResource("4_ledger")

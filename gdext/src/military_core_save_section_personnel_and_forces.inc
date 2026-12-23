@@ -49,6 +49,10 @@
                     c.longs.resize(m);
                     for (uint32_t k = 0; k < m; ++k) c.longs[k] = r.i64();
                     if (!r.ok()) break;
+                    if ((c.op == MCMD_WAR_DECLARE || military_diplomacy_op(c.op)) &&
+                        (c.longs.size() > 1 || (!c.longs.empty() && c.longs.front() <= 0))) {
+                        error = "pkmi_bad_pending_receipt"; return false;
+                    }
                     if (c.op >= MCMD_CORPS_MOVE && c.op <= MCMD_CORPS_MERGE) {
                         const bool target = c.op == MCMD_CORPS_MOVE || c.op == MCMD_CORPS_EXPLORE;
                         if (!c.country || !c.other || c.army || !c.cells.empty() || !c.ints.empty() || !c.longs.empty() ||

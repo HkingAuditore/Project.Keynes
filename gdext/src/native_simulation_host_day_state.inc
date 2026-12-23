@@ -102,6 +102,7 @@
     void publish_narrative_boundary(int64_t);
     const char *narrative_input_block(bool suppress_popups) const;
     struct NarrativeDay sample_narrative_day(int64_t) const;
+    bool submit_narrative_diplomacy(const struct NarrativeDiplomacyReply &reply, int64_t day);
     void sample_narrative_military(struct NarrativeCountryView &) const;
     bool prepare_narrative_day(int64_t);
     godot::Dictionary resolve_narrative_choice(int64_t, const godot::Dictionary &);

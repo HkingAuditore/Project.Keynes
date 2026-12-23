@@ -1,0 +1,107 @@
+// Relations of one country with every other, read from the published copy.
+static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, int32_t slot,
+        int64_t published_day) {
+    // ---- bilateral diplomacy & opinion view (other_slot -> Dictionary) ----
+    Dictionary diplomacy;
+    const MilitaryWorldDigest &view_digest = core._last_digest;
+    const int64_t view_day = std::max<int64_t>({0, core.last_day(), published_day});
+    const auto neighbours = core.neighbour_slots(slot, view_digest);
+    const int32_t n_slots = static_cast<int32_t>(core._policy_handle.size());
+    auto pack_accept = [&](int32_t other_slot, uint8_t kind) {
+        const DiplomacyAcceptanceResult ev =
+            core.evaluate_treaty_acceptance(slot, other_slot, kind, view_digest, &neighbours);
+        Dictionary d;
+        d["accepted"] = ev.accepted;
+        d["score"] = static_cast<int64_t>(ev.score);
+        d["threshold"] = static_cast<int64_t>(ev.threshold);
+        d["reason"] = String(ev.primary_reason);
+        Dictionary factors;
+        for (const DiplomacyFactor &factor : ev.factors) factors[String(factor.code)] = factor.delta;
+        d["factors"] = factors;
+        // Money that would close the gap, -1 when none would.
+        d["deal_price"] = core.human_country(other_slot) || core.treaty_in_force(slot, other_slot, kind, view_day)
+            ? int64_t(-1) : core.deal_price(other_slot, ev);
+        return d;
+    };
+    std::map<uint64_t, Array> history;
+    const uint64_t us = core.country_handle_for_slot(slot);
+    for (auto note = core._diplo_notes.rbegin(); note != core._diplo_notes.rend(); ++note) {
+        if (note->from_handle != us && note->to_handle != us) continue;
+        Array &rows = history[note->from_handle == us ? note->to_handle : note->from_handle];
+        if (rows.size() >= 12 || note->kind == DIPLO_NOTE_EXPIRING) continue;
+        Dictionary row;
+        row["day"] = note->day;
+        row["kind"] = int32_t(note->kind);
+        row["detail"] = int32_t(note->detail);
+        row["ours"] = note->from_handle == us;
+        row["value"] = note->value;
+        rows.push_back(row);
+    }
+    std::map<uint64_t, Array> envoys;
+    for (const DiplomacyProposal &proposal : core._diplo_proposals)
+        if (proposal.to_handle == us) envoys[proposal.from_handle].push_back(int64_t(proposal.id));
+    for (int32_t other = 0; other < n_slots; ++other) {
+        if (other == slot) continue;
+        const uint64_t other_h = core.country_handle_for_slot(other);
+        if (!other_h) continue;
+        const DiplomacyOpinionBreakdown their_op = core.compute_opinion(other, slot, view_digest, &neighbours);
+        const DiplomacyOpinionBreakdown our_op = core.compute_opinion(slot, other, view_digest, &neighbours);
+        Dictionary breakdown;
+        breakdown["base_affinity"] = static_cast<int64_t>(their_op.base_affinity);
+        breakdown["border_friction"] = static_cast<int64_t>(their_op.border_friction);
+        breakdown["power_balance"] = static_cast<int64_t>(their_op.power_balance);
+        breakdown["common_enemies"] = static_cast<int64_t>(their_op.common_enemies);
+        breakdown["common_allies"] = static_cast<int64_t>(their_op.common_allies);
+        breakdown["treaty_bonus"] = static_cast<int64_t>(their_op.treaty_bonus);
+        breakdown["trade_and_tariff"] = static_cast<int64_t>(their_op.trade_and_tariff);
+        breakdown["war_and_truce"] = static_cast<int64_t>(their_op.war_and_truce);
+        breakdown["dynamic_events"] = static_cast<int64_t>(their_op.dynamic_events);
+        Dictionary goods_map;
+        for (const DiplomacyGoodTariff &g : core.bilateral_good_tariffs(slot, other)) {
+            goods_map[static_cast<int64_t>(g.good_id)] = static_cast<int64_t>(g.mult_bp);
+        }
+        Dictionary entry;
+        entry["handle"] = static_cast<int64_t>(other_h);
+        entry["opinion"] = static_cast<int64_t>(their_op.total);
+        entry["our_opinion"] = static_cast<int64_t>(our_op.total);
+        entry["opinion_breakdown"] = breakdown;
+        entry["open_borders"] = core.has_open_borders(slot, other);
+        entry["non_aggression"] = core.nap_treaty_active(slot, other, view_day);
+        entry["non_aggression_until"] = core.non_aggression_until(slot, other);
+        entry["nap_cooldown_until"] = core.nap_cooldown_until(slot, other);
+        entry["alliance_cooldown_until"] = core.alliance_cooldown_until(slot, other);
+        // An order given now executes tomorrow at the earliest.
+        const auto war = core.war_eligibility(slot, other, view_day + 1);
+        entry["war_reason"] = String(war.reason());
+        entry["war_blocked_until"] = war.until_day;
+        entry["alliance"] = core.are_allies(slot, other);
+        entry["embargo_by_us"] = core.has_embargo(slot, other);
+        entry["embargo_by_them"] = core.has_embargo(other, slot);
+        entry["tariff_default_bp"] = static_cast<int64_t>(core.bilateral_tariff_default_bp(slot, other));
+        entry["their_tariff_default_bp"] = static_cast<int64_t>(core.bilateral_tariff_default_bp(other, slot));
+        entry["tariff_goods"] = goods_map;
+        Array allies, gift_costs, gift_gains;
+        for (int32_t ally = 0; ally < n_slots; ++ally)
+            if (ally != slot && core.are_allies(other, ally) && !core.are_allies(slot, ally)) allies.push_back(ally);
+        for (int32_t tier = 0; tier < 3; ++tier) {
+            const int64_t cost = core.gift_cost(slot, tier);
+            gift_costs.push_back(cost);
+            gift_gains.push_back(core.gift_gain(slot, other, cost, view_day));
+        }
+        const char *gift_reason = core.gift_block_reason(slot, other, core.gift_cost(slot, 0));
+        entry["ally_slots"] = allies;
+        entry["gift_costs"] = gift_costs;
+        entry["gift_opinion"] = gift_gains;
+        entry["gift_reason"] = String(gift_reason ? gift_reason : "");
+        entry["renewal_days"] = DIPLOMACY_RENEWAL_DAYS;
+        entry["treasury"] = core.last_country_cash(slot);
+        entry["envoys"] = envoys[other_h].size();
+        entry["envoy_ids"] = envoys[other_h];
+        entry["history"] = history[other_h];
+        entry["accept_open_borders"] = pack_accept(other, DIPLO_TREATY_OPEN_BORDERS);
+        entry["accept_non_aggression"] = pack_accept(other, DIPLO_TREATY_NON_AGGRESSION);
+        entry["accept_alliance"] = pack_accept(other, DIPLO_TREATY_ALLIANCE);
+        diplomacy[static_cast<int64_t>(other)] = entry;
+    }
+    out["diplomacy"] = diplomacy;
+}

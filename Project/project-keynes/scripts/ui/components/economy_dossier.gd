@@ -3,6 +3,7 @@ class_name EconomyDossier
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 
 ## 国民经济卷宗：国家事务外壳里的一页。章节索引 + 范围选择 + KPI 条 + 章节视口。
 ## 每日刷新只把新数据推给当前可见章节；章节节点、滚动位置和选中项在刷新间保留。
@@ -429,6 +430,7 @@ func _refresh_scope_options() -> void:
 		options.append({"kind": "national", "cell": -1, "district_id": 0, "label": "全国默认税制"})
 		var dist_snap := _vm.districts_snapshot()
 		if bool(dist_snap.get("ok", false)):
+			var name_map := _vm.district_names_map(dist_snap)
 			for raw in dist_snap.get("districts", []):
 				if not (raw is Dictionary):
 					continue
@@ -437,9 +439,7 @@ func _refresh_scope_options() -> void:
 				if did <= 0:
 					continue
 				var is_cap := bool(d.get("is_capital", false))
-				var nm := String(d.get("name_override", d.get("name", ""))).strip_edges()
-				if nm.is_empty():
-					nm = "首都直辖区" if is_cap else "第 %d 行政区" % did
+				var nm := String(name_map.get(did, DistrictNaming.resolve_name(is_cap)))
 				var has_custom := bool(d.get("has_custom_tax", false))
 				var tp: Dictionary = d.get("tax_policy", {})
 				var ov_count := (tp.get("overrides", []) as Array).size()

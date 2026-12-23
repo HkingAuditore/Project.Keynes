@@ -51,7 +51,7 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         std::to_string(choice[3]) + "/" + std::to_string(choice[4]);
     ST_CHECK(choice[0] > 0 && choice[1] == choice[0], "an army it cannot see does not change its mind" + choices);
     ST_CHECK(choice[2] != choice[0], "an army on the border does" + choices);
-    ST_CHECK(choice[3] == -1 && choice[4] == -1, "no war without money, and none against the unknown" + choices);
+    ST_CHECK(choice[3] == -1 && choice[4] > 0, "no war without money; an unseen neighbour is judged by its known border" + choices);
     declaration.count = MPEACE_CEDE_CELL;
     declaration.value = base;
     ST_CHECK(!sim.submit(MCMD_WAR_DECLARE, 0, declaration) && sim.error == "war_bad_claim",
@@ -181,7 +181,7 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         auto test = sim.core;
         auto &war = test._wars.front();
         std::vector<MilitaryIntent> terms;
-        test.execute_treaty(war, {MPEACE_INSTALLMENTS, 4, 0}, {100}, 0, sim.day, terms);
+        test.execute_treaty(war, {MPEACE_INSTALLMENTS, 4, 0}, {100}, 0, test.last_day(), terms);
         test.sync_fronts(sim.dg, false); // normal post-treaty day boundary
         auto due = sim.dg;
         due.day = sim.day + 30;

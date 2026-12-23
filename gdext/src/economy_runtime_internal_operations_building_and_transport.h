@@ -131,6 +131,11 @@
     std::vector<std::string> _person_given_name_ids;
     std::vector<std::string> _person_given_name_text;
     std::vector<int32_t> _person_given_name_weights;
+    std::vector<int32_t> _person_given_name_culture_group_ids;
+    int32_t _historical_figure_share_q16 = 0;
+    std::vector<int32_t> _historical_figure_offsets;
+    std::vector<int32_t> _historical_figure_given_name_indices;
+    std::vector<int32_t> _historical_figure_weights;
 
     // Notable-family policy. The anonymous majority remains implicit.
     EconomyTrackedScalar<int32_t> _family_runtime_mode{_metadata_changes, {{15, 45}, "config.family_runtime_mode", EconomyFieldEncoding::I32, 4}, 2}; // 0=OFF, 1=PROBE, 2=ACTIVE.

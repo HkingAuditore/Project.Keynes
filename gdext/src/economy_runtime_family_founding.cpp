@@ -236,9 +236,8 @@ int32_t NativeEconomyRuntime::build_family_founding_candidates(
             group.owner_signature_id < static_cast<int32_t>(_signatures.size())
             ? _signatures[static_cast<size_t>(group.owner_signature_id)].ethnicity_id
             : -1;
-        const int32_t culture_group = ethnicity >= 0 &&
-            ethnicity < static_cast<int32_t>(_ethnicity_culture_group_ids.size())
-            ? _ethnicity_culture_group_ids[static_cast<size_t>(ethnicity)] : 0;
+        const int32_t culture_group = resolve_family_culture_group(
+            ethnicity, static_cast<uint64_t>(stable_id));
         candidate.culture_group_id = culture_group;
         auto surname_weight = [&](int32_t id, bool avoid_used) -> int64_t {
             if (_family_surname_culture_group_ids[static_cast<size_t>(id)] !=

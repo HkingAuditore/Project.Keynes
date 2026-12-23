@@ -76,6 +76,8 @@ struct IdeologyExplainCountry {
     bool support_snapshot_valid = false;
     int32_t ideology_slots_used = 0;
     int32_t spirit_slots_used = 0;
+    int32_t ideology_capacity = -1;
+    int32_t spirit_capacity = -1;
     int32_t pending_transition_count = 0;
     std::vector<uint64_t> known_bits;
     std::vector<uint64_t> active_synergy_bits;

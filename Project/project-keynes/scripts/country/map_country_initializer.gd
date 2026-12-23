@@ -13,6 +13,7 @@ const TechnologyCatalogScript = preload("res://scripts/economy/technology_catalo
 const MilitaryFacadeScript = preload("res://scripts/military/military_facade.gd")
 const MilitaryDailySystemScript = preload("res://scripts/simulation/systems/military_daily_system.gd")
 const CountryAiFacadeScript = preload("res://scripts/country/country_ai_facade.gd")
+const CountryAiDevelopmentBonusScript = preload("res://scripts/country/country_ai_development_bonus.gd")
 
 const IDEOLOGY_CATALOG_PATH := "res://data/ideologies/default_ideology_catalog.tres"
 
@@ -369,13 +370,33 @@ func _difficulty_economy_profile():
 	return WorldDifficulty.apply_to_profile(profile, difficulty)
 
 
+func _crowdfunding_easter_egg_enabled() -> bool:
+	var context: Dictionary = _generator._gameplay_start_context
+	if context.is_empty():
+		return false
+	var config = context.get("config", {})
+	if not (config is Dictionary):
+		return false
+	var base = (config as Dictionary).get("base", {})
+	if not (base is Dictionary):
+		return false
+	return bool((base as Dictionary).get("crowdfunding_easter_egg", false))
+
+
 func _configure_economy_runtime(map: MapData, seed_value: int) -> Dictionary:
 	if map == null or _generator._data_core_world_ext == null:
 		return {"ok": false, "reason": "economy_world_unavailable"}
 	_generator._economy_facade = EconomyFacadeScript.new()
+	var compiled: Dictionary = {}
+	if _crowdfunding_easter_egg_enabled():
+		compiled = EconomyFacadeScript.EconomyCatalogScript.compile_native_catalog()
+		if not bool(compiled.get("ok", false)):
+			_generator._economy_facade = null
+			return compiled
+		compiled = CrowdfundingEasterEggPack.apply_to_compiled_economy_catalog(compiled)
 	var configured: Dictionary = _generator._economy_facade.configure(
 		_generator._data_core_world_ext, map.cell_count(), seed_value,
-		_difficulty_economy_profile())
+		_difficulty_economy_profile(), compiled)
 	if not bool(configured.get("ok", false)):
 		_generator._economy_facade = null
 		return configured
@@ -560,14 +581,44 @@ func _configure_country_ai(map, seed_value: int, player_handles: PackedInt64Arra
 	_generator._country_ai_facade = null
 	if _generator._data_core_world_ext == null:
 		return
+	var ai_difficulty := WorldDifficulty.ai_difficulty(_world_difficulty())
 	var facade := CountryAiFacadeScript.new()
 	var configured: Dictionary = facade.configure(_generator._data_core_world_ext, seed_value,
-		map, player_handles, null, WorldDifficulty.ai_difficulty(_world_difficulty()))
+		map, player_handles, null, ai_difficulty)
 	if not bool(configured.get("ok", false)):
 		push_error("[country_ai] configure failed: %s" % String(configured.get("reason", "unknown")))
 		_generator._data_core_world_ext.set_country_ai_mode("OFF")
 		return
 	_generator._country_ai_facade = facade
+	_apply_country_ai_development_bonuses(player_handles, ai_difficulty)
+
+
+func _apply_country_ai_development_bonuses(player_handles: PackedInt64Array,
+		ai_difficulty: String) -> void:
+	if _generator._modifier_facade == null or not _generator._modifier_facade.is_configured():
+		return
+	var foreign_handles := _gameplay_foreign_country_handles()
+	if foreign_handles.is_empty():
+		return
+	var applied: Dictionary = CountryAiDevelopmentBonusScript.apply_for_foreign_countries(
+		_generator._modifier_facade, foreign_handles, player_handles, ai_difficulty, 0)
+	if not bool(applied.get("ok", false)):
+		push_warning("[country_ai] development bonus apply failed: %s" % str(applied))
+
+
+func _gameplay_foreign_country_handles() -> PackedInt64Array:
+	var handles := PackedInt64Array()
+	if _generator._country_facade == null:
+		return handles
+	for start_value in _generator._gameplay_start_context.get("country_starts", []):
+		var start: Dictionary = start_value
+		if bool(start.get("is_player", false)):
+			continue
+		var handle := int(_generator._country_facade.cell_summary(int(start.get("cell", -1))).get(
+			"country_handle", 0))
+		if handle != 0:
+			handles.append(handle)
+	return handles
 
 
 func _gameplay_player_country_handles() -> PackedInt64Array:
@@ -732,6 +783,8 @@ func _configure_economy_runtime_cooperative(map: MapData, seed_value: int) -> Di
 	var compiled: Dictionary = await EconomyFacadeScript.EconomyCatalogScript.compile_native_catalog_cooperative(catalog_context)
 	if catalog_context.canceled:
 		return {"ok": false, "reason": "loading_canceled"}
+	if _crowdfunding_easter_egg_enabled() and bool(compiled.get("ok", false)):
+		compiled = CrowdfundingEasterEggPack.apply_to_compiled_economy_catalog(compiled)
 	await _generator._yield_generation_frame()
 	if catalog_context.canceled:
 		return {"ok": false, "reason": "loading_canceled"}

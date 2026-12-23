@@ -383,4 +383,5 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                            _reparations.end());
     }
     _report.intents_emitted += (int32_t)out.size();
+    on_peace_signed_diplomacy(war, annex, day);
 }

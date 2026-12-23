@@ -31,18 +31,26 @@
                                       int64_t &sat) const;
     int64_t trade_export_floor(int32_t market, int32_t good,
                                int64_t &sat) const;
+    int32_t trade_delivery_efficiency_q16(int32_t source_country,
+                                          int32_t destination_country,
+                                          int32_t good,
+                                          int32_t route_cost) const;
+    static int64_t trade_delivered_quantity(int64_t quantity,
+                                            int32_t efficiency_q16);
     int64_t profitable_trade_quantity(int32_t source, int32_t destination,
                                       int32_t good, int64_t max_quantity,
                                       bool relief_route, int32_t &source_price,
                                       int32_t &destination_price,
                                       int64_t &profit, int64_t &margin_q16,
-                                      int64_t &sat) const;
+                                      int64_t &sat,
+                                      int32_t delivery_efficiency_q16 = Q16_ONE) const;
     TradeQuote make_trade_quote(int32_t source, int32_t destination,
                                 int32_t good, int64_t quantity,
                                 int32_t source_price,
                                 int32_t destination_price,
                                 bool relief_route,
-                                int64_t &saturation_count) const;
+                                int64_t &saturation_count,
+                                int32_t delivery_efficiency_q16 = Q16_ONE) const;
     int64_t merchant_inventory_target(int32_t market, int32_t good,
                                       int32_t signal_index,
                                       int64_t realized_withdrawal,
@@ -60,7 +68,7 @@
     int32_t effective_merchant_buy_factor_q16(
         int32_t market, int32_t good, int64_t target, int64_t stock,
         int64_t &sat) const;
-    bool settle_due_trade_orders(std::string &error);
+    bool settle_due_trade_orders(std::string &error, bool update_publish_accum = false);
     bool dispatch_trade_candidates(std::string &error);
     void update_trade_flow_ema();
     int32_t trade_flow_index(int32_t cell, int32_t good, bool create);

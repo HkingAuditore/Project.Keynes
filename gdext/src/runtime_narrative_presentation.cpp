@@ -407,6 +407,7 @@ bool RuntimeNarrative::is_mandatory_offer(const Dictionary &offer) {
     if (bool(offer.get("war_declaration_offer", false))) return true;
     const Dictionary meta = offer.get("meta", Dictionary());
     const String kind = String(meta.get("kind", ""));
+    if (kind == "diplomacy") return bool(meta.get("mandatory", false));
     return kind == "rebellion_crisis" || kind == "war_declared";
 }
 

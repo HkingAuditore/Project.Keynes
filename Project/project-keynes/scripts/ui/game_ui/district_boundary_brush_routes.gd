@@ -265,7 +265,7 @@ static func _render(host, session: Dictionary, view: Dictionary) -> void:
 	if not affordable and changes > 0:
 		lines.append("国库现金不足")
 	bar.show_state({
-		"title": "划界 · %s" % names.get(int(session.district_id), "第 %d 行政区" % int(session.district_id)),
+		"title": "划界 · %s" % names.get(int(session.district_id), "地方辖区"),
 		"meta": "\n".join(lines),
 		"can_confirm": changes > 0 and affordable and DossierSource.impact_ready(view),
 		"danger": not affordable and changes > 0,

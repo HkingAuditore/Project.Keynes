@@ -105,7 +105,15 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_DIPLOMACY_EMBARGO = 73,         // other = target handle, count = 1 impose / 0 lift
     MCMD_DIPLOMACY_TARIFF_DEFAULT = 74,  // other = target handle, value = mult_bp (0..50000)
     MCMD_DIPLOMACY_TARIFF_GOOD = 75,     // other = target handle, count = good_id, value = mult_bp (<0 clears)
+    MCMD_DIPLOMACY_TRADE_STANCE = 76,    // other = target handle, count = DiplomacyTradeStance
+    MCMD_DIPLOMACY_RESPOND = 77,         // internal: army = sender, other = proposal, count = 1 accept / 0 refuse / 2 lapsed, value = kind
+    MCMD_DIPLOMACY_GIFT = 78,            // other = target handle, count = 0..2 tier
+    MCMD_DIPLOMACY_DEAL = 79,            // other = target handle, count = treaty kind, value = money paid for it
 };
+
+inline bool military_diplomacy_op(uint16_t op) {
+    return op >= MCMD_DIPLOMACY_OPEN_BORDERS && op <= MCMD_DIPLOMACY_DEAL;
+}
 
 inline bool military_corps_batch(uint16_t op) {
     return op == MCMD_CORPS_APPLY_TEMPLATE || op == MCMD_CORPS_DEPLOY_BATCH;
@@ -462,41 +470,7 @@ public:
     void raise_ai_alarms(int64_t day, uint64_t first_new_front);
     void set_ai_country(int32_t slot, bool ai) ;
 
-    // military_core_diplomacy.cpp (bilateral treaties, opinion, trade policy, Route-B hooks)
-    uint64_t diplomacy_revision() const { return _diplomacy_revision; }
-    const std::vector<DiplomacyDirectedRow> &diplomacy_directed() const { return _diplo_directed; }
-    const std::vector<DiplomacyTreatyRow> &diplomacy_treaties() const { return _diplo_treaties; }
-    bool has_open_borders(int32_t slot_a, int32_t slot_b) const;
-    bool open_borders_withdrawal_active(int32_t slot_a, int32_t slot_b, int64_t day) const;
-    bool non_aggression_active(int32_t slot_a, int32_t slot_b, int64_t day) const;
-    int64_t non_aggression_until(int32_t slot_a, int32_t slot_b) const;
-    int64_t nap_cooldown_until(int32_t slot_a, int32_t slot_b) const;
-    bool are_allies(int32_t slot_a, int32_t slot_b) const;
-    bool has_embargo(int32_t from_slot, int32_t to_slot) const;
-    bool any_embargo_between(int32_t slot_a, int32_t slot_b) const;
-    int32_t bilateral_tariff_default_bp(int32_t from_slot, int32_t to_slot) const;
-    int32_t bilateral_tariff_good_bp(int32_t from_slot, int32_t to_slot, int32_t good_id) const;
-    std::vector<DiplomacyGoodTariff> bilateral_good_tariffs(int32_t from_slot, int32_t to_slot) const;
-    DiplomacyOpinionBreakdown compute_opinion(int32_t slot_a, int32_t slot_b,
-                                              const MilitaryWorldDigest &digest) const;
-    DiplomacyAcceptanceResult evaluate_treaty_acceptance(int32_t proposer_slot, int32_t target_slot,
-                                                         uint8_t treaty_kind,
-                                                         const MilitaryWorldDigest &digest) const;
-    DiplomacyTradePolicySnapshot build_diplomacy_trade_policy() const;
-    void run_diplomacy_daily(int64_t day, const MilitaryWorldDigest &digest);
-    void apply_diplomacy_command(const MilitaryCommand &cmd, int64_t day);
-    void on_war_declared_diplomacy(int32_t attacker, int32_t defender, int32_t lead_war_id,
-                                   uint64_t coalition_id, int64_t day);
-    void on_peace_signed_diplomacy(int32_t slot_a, int32_t slot_b, int64_t day);
-    void adjust_dynamic_opinion(uint64_t from_handle, uint64_t to_handle, int32_t delta_points);
-    uint64_t next_coalition_id() { return _next_coalition_id++; }
-    const DiplomacyDirectedRow *find_diplo_directed(uint64_t from_handle, uint64_t to_handle) const;
-    DiplomacyDirectedRow &ensure_diplo_directed(uint64_t from_handle, uint64_t to_handle);
-    const DiplomacyTreatyRow *find_diplo_treaty(uint64_t handle_a, uint64_t handle_b) const;
-    DiplomacyTreatyRow &ensure_diplo_treaty(uint64_t handle_a, uint64_t handle_b);
-    bool countries_adjacent(int32_t slot_a, int32_t slot_b, const MilitaryWorldDigest &digest) const;
-    int32_t ally_count(int32_t slot) const;
-    void reset_diplomacy_state();
+#include "military_core_diplomacy_decl.inc"
 
     // ---- state (all saved unless marked derived)
     bool _configured = false;
@@ -506,10 +480,7 @@ public:
     int64_t _last_day = -1;
     uint64_t _next_sequence = 0;
     uint64_t _next_id = 1;           // shipment / training / event ids
-    uint64_t _next_coalition_id = 1; // Route-B coalition war id allocator
-    uint64_t _diplomacy_revision = 1;
-    std::vector<DiplomacyDirectedRow> _diplo_directed;
-    std::vector<DiplomacyTreatyRow> _diplo_treaties;
+#include "military_core_diplomacy_state.inc"
     std::vector<MilitaryCommand> _pending;
     MilitaryLotStore _lots;
     std::vector<MilitaryTrainingOrder> _training;

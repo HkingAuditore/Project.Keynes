@@ -33,7 +33,10 @@ inline uint64_t splitmix64_diplo(uint64_t x) {
 void MilitaryCore::reset_diplomacy_state() {
     _diplo_directed.clear();
     _diplo_treaties.clear();
-    _next_coalition_id = 1;
+    _diplo_proposals.clear();
+    _diplo_payments.clear();
+    _diplo_notes.clear();
+    _next_coalition_id = _next_proposal_id = _next_payment_id = _next_note_id = 1;
     ++_diplomacy_revision;
 }
 
@@ -115,19 +118,37 @@ bool MilitaryCore::open_borders_withdrawal_active(int32_t slot_a, int32_t slot_b
            day < row->open_borders_withdrawal_until;
 }
 
-bool MilitaryCore::non_aggression_active(int32_t slot_a, int32_t slot_b, int64_t day) const {
+bool MilitaryCore::nap_treaty_active(int32_t slot_a, int32_t slot_b, int64_t day) const {
     if (slot_a < 0 || slot_b < 0 || slot_a == slot_b) return false;
-    const uint64_t ha = country_handle_for_slot(slot_a);
-    const uint64_t hb = country_handle_for_slot(slot_b);
+    const DiplomacyTreatyRow *row = find_diplo_treaty(country_handle_for_slot(slot_a),
+                                                     country_handle_for_slot(slot_b));
+    return row != nullptr && row->non_aggression != 0 &&
+           (row->non_aggression_until < 0 || day < row->non_aggression_until);
+}
+
+DiplomacyWarEligibility MilitaryCore::war_eligibility(int32_t attacker, int32_t defender,
+                                                      int64_t day) const {
+    const uint64_t ha = country_handle_for_slot(attacker);
+    const uint64_t hb = country_handle_for_slot(defender);
+    if (!ha || !hb || attacker == defender) return {DIPLO_WAR_BAD_TARGET, -1};
+    if (at_war(attacker, defender)) return {DIPLO_WAR_ACTIVE, -1};
+    int64_t truce = -1;
+    for (const MilitaryTruce &t : _truces) {
+        if ((t.slot_a == attacker && t.slot_b == defender) ||
+            (t.slot_a == defender && t.slot_b == attacker)) truce = std::max(truce, t.until_day);
+    }
+    if (day < truce) return {DIPLO_WAR_TRUCE, truce};
+    if (deal_pending(ha, hb)) return {DIPLO_WAR_DEAL_PENDING, -1};
     const DiplomacyTreatyRow *row = find_diplo_treaty(ha, hb);
-    if (!row) return false;
-    if (row->non_aggression != 0 && (row->non_aggression_until < 0 || day < row->non_aggression_until)) {
-        return true;
-    }
-    if (row->nap_cooldown_until > 0 && day < row->nap_cooldown_until) {
-        return true;
-    }
-    return false;
+    if (!row) return {};
+    if (row->alliance) return {DIPLO_WAR_ALLIED, -1};
+    if (nap_treaty_active(attacker, defender, day)) return {DIPLO_WAR_NAP, row->non_aggression_until};
+    // Both cooldowns can run at once; report the one that ends last.
+    if (day < row->nap_cooldown_until && row->nap_cooldown_until >= row->alliance_cooldown_until)
+        return {DIPLO_WAR_NAP_COOLDOWN, row->nap_cooldown_until};
+    if (day < row->alliance_cooldown_until)
+        return {DIPLO_WAR_ALLIANCE_COOLDOWN, row->alliance_cooldown_until};
+    return {};
 }
 
 int64_t MilitaryCore::non_aggression_until(int32_t slot_a, int32_t slot_b) const {
@@ -144,6 +165,13 @@ int64_t MilitaryCore::nap_cooldown_until(int32_t slot_a, int32_t slot_b) const {
                                                      country_handle_for_slot(slot_b));
     if (!row) return -1;
     return row->nap_cooldown_until;
+}
+
+int64_t MilitaryCore::alliance_cooldown_until(int32_t slot_a, int32_t slot_b) const {
+    if (slot_a < 0 || slot_b < 0 || slot_a == slot_b) return -1;
+    const DiplomacyTreatyRow *row = find_diplo_treaty(country_handle_for_slot(slot_a),
+                                                     country_handle_for_slot(slot_b));
+    return row ? row->alliance_cooldown_until : -1;
 }
 
 bool MilitaryCore::are_allies(int32_t slot_a, int32_t slot_b) const {
@@ -201,6 +229,24 @@ int32_t MilitaryCore::ally_count(int32_t slot) const {
     return count;
 }
 
+std::vector<uint8_t> MilitaryCore::neighbour_slots(int32_t slot,
+                                                   const MilitaryWorldDigest &digest) const {
+    std::vector<uint8_t> out(_policy_handle.size(), 0);
+    const auto &owners = digest.cell_owner_slot.empty() ? _last_digest.cell_owner_slot : digest.cell_owner_slot;
+    const int32_t cells = std::min<int32_t>(_terrain.cell_count, (int32_t)owners.size());
+    if (slot < 0 || cells <= 0 || _terrain.neighbors.size() < (size_t)cells * 6) return out;
+    for (int32_t c = 0; c < cells; ++c) {
+        if (owners[(size_t)c] != slot) continue;
+        for (int k = 0; k < 6; ++k) {
+            const int32_t nb = _terrain.neighbors[(size_t)c * 6 + (size_t)k];
+            if (nb < 0 || nb >= cells) continue;
+            const int32_t owner = owners[(size_t)nb];
+            if (owner >= 0 && owner != slot && (size_t)owner < out.size()) out[(size_t)owner] = 1;
+        }
+    }
+    return out;
+}
+
 bool MilitaryCore::countries_adjacent(int32_t slot_a, int32_t slot_b,
                                       const MilitaryWorldDigest &digest) const {
     if (slot_a < 0 || slot_b < 0 || slot_a == slot_b) return false;
@@ -231,7 +277,8 @@ void MilitaryCore::adjust_dynamic_opinion(uint64_t from_handle, uint64_t to_hand
 }
 
 DiplomacyOpinionBreakdown MilitaryCore::compute_opinion(int32_t slot_a, int32_t slot_b,
-                                                        const MilitaryWorldDigest &digest) const {
+                                                        const MilitaryWorldDigest &digest,
+        const std::vector<uint8_t> *neighbours) const {
     DiplomacyOpinionBreakdown out;
     if (slot_a < 0 || slot_b < 0 || slot_a == slot_b) return out;
     const uint64_t ha = country_handle_for_slot(slot_a);
@@ -245,7 +292,13 @@ DiplomacyOpinionBreakdown MilitaryCore::compute_opinion(int32_t slot_a, int32_t 
     out.base_affinity = static_cast<int32_t>(h % 21ull) - 10;
 
     // 2. Border friction.
-    if (countries_adjacent(slot_a, slot_b, digest)) {
+    // `neighbours` belongs to one of the two; the other slot indexes it, and a
+    // country never borders itself, so either index answers the question.
+    const bool adjacent = neighbours
+        ? ((size_t)slot_a < neighbours->size() && (*neighbours)[(size_t)slot_a] != 0) ||
+          ((size_t)slot_b < neighbours->size() && (*neighbours)[(size_t)slot_b] != 0)
+        : countries_adjacent(slot_a, slot_b, digest);
+    if (adjacent) {
         out.border_friction = -10;
     }
 
@@ -283,13 +336,22 @@ DiplomacyOpinionBreakdown MilitaryCore::compute_opinion(int32_t slot_a, int32_t 
     const DiplomacyDirectedRow *b_to_a = find_diplo_directed(hb, ha);
     if (b_to_a && b_to_a->embargo) out.trade_and_tariff -= 30;
     if (a_to_b && a_to_b->embargo) out.trade_and_tariff -= 15;
+    // Read the policy in force, never the act of changing it: stepping a rate up
+    // and back must leave the relation where it started.
     if (b_to_a) {
-        if (b_to_a->tariff_default_bp > 12000) {
-            const int32_t penalty = std::min(20, (b_to_a->tariff_default_bp - 10000) / 2000);
-            out.trade_and_tariff -= std::max(5, penalty);
-        } else if (b_to_a->tariff_default_bp < 8000) {
-            out.trade_and_tariff += (b_to_a->tariff_default_bp <= 5000) ? 10 : 5;
+        int32_t penalty = 0;
+        bool raised = b_to_a->tariff_default_bp > DIPLOMACY_TARIFF_SCALE;
+        if (b_to_a->tariff_default_bp > 12000)
+            penalty = std::max(5, (b_to_a->tariff_default_bp - 10000) / 2000);
+        for (const DiplomacyGoodTariff &g : b_to_a->good_tariffs) {
+            if (g.mult_bp > DIPLOMACY_TARIFF_SCALE) raised = true;
+            if (g.mult_bp > 12000 && penalty < 20) penalty += 2;
         }
+        if (penalty > 0) out.trade_and_tariff -= std::min(20, penalty);
+        // Halving a tariff nobody pays is not a favour.
+        else if (!raised && b_to_a->tariff_default_bp < 8000 &&
+                 ((size_t)slot_b >= digest.country_untaxed_trade.size() || !digest.country_untaxed_trade[(size_t)slot_b]))
+            out.trade_and_tariff += b_to_a->tariff_default_bp <= 5000 ? 10 : 5;
     }
 
     // 7. War / truce.
@@ -313,38 +375,23 @@ DiplomacyOpinionBreakdown MilitaryCore::compute_opinion(int32_t slot_a, int32_t 
 
 DiplomacyAcceptanceResult MilitaryCore::evaluate_treaty_acceptance(
         int32_t proposer_slot, int32_t target_slot, uint8_t treaty_kind,
-        const MilitaryWorldDigest &digest) const {
+        const MilitaryWorldDigest &digest,
+        const std::vector<uint8_t> *neighbours) const {
     DiplomacyAcceptanceResult res;
     res.threshold = 0;
     if (proposer_slot < 0 || target_slot < 0 || proposer_slot == target_slot) {
         res.primary_reason = "invalid_target";
         return res;
     }
-    if (at_war(proposer_slot, target_slot)) {
+    if (const char *blocked = treaty_block_reason(proposer_slot, target_slot, treaty_kind, std::max<int64_t>(0, _last_day))) {
         res.score = -100;
-        res.primary_reason = "at_war";
-        res.factors.push_back({"at_war", -100});
+        res.primary_reason = blocked;
+        res.factors.push_back({blocked, -100});
         return res;
-    }
-    if ((treaty_kind == DIPLO_TREATY_OPEN_BORDERS || treaty_kind == DIPLO_TREATY_ALLIANCE) &&
-        any_embargo_between(proposer_slot, target_slot)) {
-        res.score = -100;
-        res.primary_reason = "embargo_active";
-        res.factors.push_back({"embargo_active", -100});
-        return res;
-    }
-    if (treaty_kind == DIPLO_TREATY_NON_AGGRESSION) {
-        const int64_t cd = nap_cooldown_until(proposer_slot, target_slot);
-        if (cd > 0 && _last_day < cd) {
-            res.score = -100;
-            res.primary_reason = "recent_breach";
-            res.factors.push_back({"recent_breach", -100});
-            return res;
-        }
     }
 
     // Target's opinion of proposer is the primary driver.
-    const DiplomacyOpinionBreakdown op = compute_opinion(target_slot, proposer_slot, digest);
+    const DiplomacyOpinionBreakdown op = compute_opinion(target_slot, proposer_slot, digest, neighbours);
     int32_t score = 0;
     auto add = [&](const char *code, int32_t delta) {
         if (delta == 0) return;
@@ -356,7 +403,7 @@ DiplomacyAcceptanceResult MilitaryCore::evaluate_treaty_acceptance(
         add("base_reluctance", -10);
         add("opinion", op.total);
         if (are_allies(proposer_slot, target_slot)) add("allies", 30);
-        if (non_aggression_active(proposer_slot, target_slot, std::max<int64_t>(0, _last_day)))
+        if (nap_treaty_active(proposer_slot, target_slot, std::max<int64_t>(0, _last_day)))
             add("non_aggression", 10);
     } else if (treaty_kind == DIPLO_TREATY_NON_AGGRESSION) {
         add("base_reluctance", -5);
@@ -369,7 +416,7 @@ DiplomacyAcceptanceResult MilitaryCore::evaluate_treaty_acceptance(
         add("base_reluctance", -35);
         add("opinion", op.total);
         if (op.common_enemies > 0) add("common_enemies", 25);
-        if (non_aggression_active(proposer_slot, target_slot, std::max<int64_t>(0, _last_day)))
+        if (nap_treaty_active(proposer_slot, target_slot, std::max<int64_t>(0, _last_day)))
             add("non_aggression", 15);
         if (has_open_borders(proposer_slot, target_slot)) add("open_borders", 10);
         const int32_t target_allies = ally_count(target_slot);
@@ -385,204 +432,55 @@ DiplomacyAcceptanceResult MilitaryCore::evaluate_treaty_acceptance(
     return res;
 }
 
-void MilitaryCore::run_diplomacy_daily(int64_t day, const MilitaryWorldDigest & /*digest*/) {
+// Runs before the day's commands. Idle military days are skipped, so memory
+// fades by elapsed calendar days rather than by executed steps.
+void MilitaryCore::run_diplomacy_daily(int64_t day, int64_t previous_day,
+                                       const MilitaryWorldDigest &digest) {
     bool changed = false;
-    // Decay dynamic opinion toward 0 (~14 points/year => 4 x100 units/day).
+    // A fallen country leaves no treaties behind: a ghost alliance would keep
+    // lowering its former partner's interest in new ones.
+    const auto gone = [&](uint64_t handle) {
+        const int32_t slot = country_slot_for_handle(handle);
+        return slot < 0 || (size_t)slot >= digest.country_handle.size() ||
+               digest.country_handle[(size_t)slot] != handle;
+    };
+    const size_t rows = _diplo_directed.size() + _diplo_treaties.size();
+    _diplo_directed.erase(std::remove_if(_diplo_directed.begin(), _diplo_directed.end(),
+        [&](const DiplomacyDirectedRow &row) { return gone(row.from_handle) || gone(row.to_handle); }),
+        _diplo_directed.end());
+    _diplo_treaties.erase(std::remove_if(_diplo_treaties.begin(), _diplo_treaties.end(),
+        [&](const DiplomacyTreatyRow &row) { return gone(row.handle_a) || gone(row.handle_b); }),
+        _diplo_treaties.end());
+    if (rows != _diplo_directed.size() + _diplo_treaties.size()) changed = true;
+
+    const int64_t elapsed = previous_day < 0 ? 0 : std::max<int64_t>(0, day - previous_day);
+    constexpr int64_t whole = (int64_t)DIPLOMACY_OPINION_MAX * DIPLOMACY_DYNAMIC_SCALE;
+    const int32_t fade = (int32_t)std::min<int64_t>(std::min(elapsed, whole) * DIPLOMACY_DYNAMIC_DECAY, whole);
     for (DiplomacyDirectedRow &row : _diplo_directed) {
         if (row.opinion_dynamic_x100 > 0) {
-            row.opinion_dynamic_x100 = std::max(0, row.opinion_dynamic_x100 - 4);
+            row.opinion_dynamic_x100 = std::max(0, row.opinion_dynamic_x100 - fade);
         } else if (row.opinion_dynamic_x100 < 0) {
-            row.opinion_dynamic_x100 = std::min(0, row.opinion_dynamic_x100 + 4);
+            row.opinion_dynamic_x100 = std::min(0, row.opinion_dynamic_x100 + fade);
         }
     }
-    // Expire time-bounded non-aggression pacts & breach cooldowns.
+    // Expire time-bounded pacts and cooldowns.
     for (DiplomacyTreatyRow &row : _diplo_treaties) {
+        // Crossing the threshold, not a flag, so skipped days remind once too.
+        const int64_t remind = row.non_aggression_until - DIPLOMACY_RENEWAL_DAYS;
+        if (row.non_aggression && row.non_aggression_until > day && previous_day < remind && remind <= day)
+            note_diplomacy(DIPLO_NOTE_EXPIRING, row.handle_a, row.handle_b, DIPLO_TREATY_NON_AGGRESSION,
+                           row.non_aggression_until, day);
         if (row.non_aggression && row.non_aggression_until >= 0 && day >= row.non_aggression_until) {
+            note_diplomacy(DIPLO_NOTE_EXPIRED, row.handle_a, row.handle_b, DIPLO_TREATY_NON_AGGRESSION, 0, day);
             row.non_aggression = 0;
             row.non_aggression_until = -1;
             changed = true;
         }
-        if (row.nap_cooldown_until >= 0 && day >= row.nap_cooldown_until) {
-            row.nap_cooldown_until = -1;
+        for (int64_t *until : {&row.nap_cooldown_until, &row.alliance_cooldown_until}) {
+            if (*until >= 0 && day >= *until) { *until = -1; changed = true; }
         }
     }
     if (changed) ++_diplomacy_revision;
-}
-
-void MilitaryCore::apply_diplomacy_command(const MilitaryCommand &cmd, int64_t day) {
-    const int32_t actor = country_slot_for_handle(cmd.country);
-    const int32_t target = country_slot_for_handle(cmd.other);
-    if (actor < 0 || target < 0 || actor == target) return;
-    const uint64_t ha = cmd.country;
-    const uint64_t hb = cmd.other;
-
-    switch (cmd.op) {
-        case MCMD_DIPLOMACY_OPEN_BORDERS: {
-            const bool enable = cmd.count != 0;
-            DiplomacyTreatyRow &tr = ensure_diplo_treaty(ha, hb);
-            if (enable) {
-                if (tr.open_borders) return;
-                const DiplomacyAcceptanceResult ev =
-                    evaluate_treaty_acceptance(actor, target, DIPLO_TREATY_OPEN_BORDERS, _last_digest);
-                if (!ev.accepted) {
-                    if (!((size_t)actor < _ai_country.size() && _ai_country[(size_t)actor] != 0)) {
-                        _player_command_rejections.push_back(
-                            {"diplomacy.open_borders", static_cast<int64_t>(cmd.sequence), ev.primary_reason});
-                    }
-                    return;
-                }
-                tr.open_borders = 1;
-                tr.open_borders_since = day;
-                tr.open_borders_withdrawal_until = -1;
-                adjust_dynamic_opinion(ha, hb, 5);
-                adjust_dynamic_opinion(hb, ha, 5);
-                ++_diplomacy_revision;
-            } else {
-                if (!tr.open_borders) return;
-                tr.open_borders = 0;
-                tr.open_borders_since = -1;
-                tr.open_borders_withdrawal_until = day + 90;
-                adjust_dynamic_opinion(hb, ha, -10);
-                ++_diplomacy_revision;
-            }
-            return;
-        }
-        case MCMD_DIPLOMACY_NON_AGGRESSION: {
-            const bool enable = cmd.count != 0;
-            DiplomacyTreatyRow &tr = ensure_diplo_treaty(ha, hb);
-            if (enable) {
-                if (tr.non_aggression && (tr.non_aggression_until < 0 || day < tr.non_aggression_until)) return;
-                const DiplomacyAcceptanceResult ev =
-                    evaluate_treaty_acceptance(actor, target, DIPLO_TREATY_NON_AGGRESSION, _last_digest);
-                if (!ev.accepted) {
-                    if (!((size_t)actor < _ai_country.size() && _ai_country[(size_t)actor] != 0)) {
-                        _player_command_rejections.push_back(
-                            {"diplomacy.non_aggression", static_cast<int64_t>(cmd.sequence), ev.primary_reason});
-                    }
-                    return;
-                }
-                tr.non_aggression = 1;
-                tr.non_aggression_until = day + DIPLOMACY_NON_AGGRESSION_DAYS;
-                tr.nap_cooldown_until = -1;
-                adjust_dynamic_opinion(ha, hb, 10);
-                adjust_dynamic_opinion(hb, ha, 10);
-                ++_diplomacy_revision;
-            } else {
-                if (!tr.non_aggression) return;
-                tr.non_aggression = 0;
-                tr.non_aggression_until = -1;
-                // Breaking NAP triggers a 1-year war cooldown and strong opinion hit.
-                tr.nap_cooldown_until = day + DIPLOMACY_BREACH_COOLDOWN_DAYS;
-                adjust_dynamic_opinion(hb, ha, -35);
-                ++_diplomacy_revision;
-            }
-            return;
-        }
-        case MCMD_DIPLOMACY_ALLIANCE: {
-            const bool enable = cmd.count != 0;
-            DiplomacyTreatyRow &tr = ensure_diplo_treaty(ha, hb);
-            if (enable) {
-                if (tr.alliance) return;
-                const DiplomacyAcceptanceResult ev =
-                    evaluate_treaty_acceptance(actor, target, DIPLO_TREATY_ALLIANCE, _last_digest);
-                if (!ev.accepted) {
-                    if (!((size_t)actor < _ai_country.size() && _ai_country[(size_t)actor] != 0)) {
-                        _player_command_rejections.push_back(
-                            {"diplomacy.alliance", static_cast<int64_t>(cmd.sequence), ev.primary_reason});
-                    }
-                    return;
-                }
-                tr.alliance = 1;
-                tr.alliance_since = day;
-                // Alliance implies open borders so allies can reinforce each other.
-                if (!tr.open_borders) {
-                    tr.open_borders = 1;
-                    tr.open_borders_since = day;
-                }
-                adjust_dynamic_opinion(ha, hb, 15);
-                adjust_dynamic_opinion(hb, ha, 15);
-                ++_diplomacy_revision;
-            } else {
-                if (!tr.alliance) return;
-                tr.alliance = 0;
-                tr.alliance_since = -1;
-                adjust_dynamic_opinion(hb, ha, -30);
-                ++_diplomacy_revision;
-            }
-            return;
-        }
-        case MCMD_DIPLOMACY_EMBARGO: {
-            const bool enable = cmd.count != 0;
-            DiplomacyDirectedRow &dir = ensure_diplo_directed(ha, hb);
-            const uint8_t next = enable ? 1 : 0;
-            if (dir.embargo == next) return;
-            dir.embargo = next;
-            if (enable) {
-                adjust_dynamic_opinion(hb, ha, -20);
-                // Embargoing an ally dissolves the alliance.
-                if (const DiplomacyTreatyRow *existing = find_diplo_treaty(ha, hb)) {
-                    if (existing->alliance) {
-                        DiplomacyTreatyRow &tr = ensure_diplo_treaty(ha, hb);
-                        tr.alliance = 0;
-                        tr.alliance_since = -1;
-                    }
-                }
-            } else {
-                adjust_dynamic_opinion(hb, ha, 10);
-            }
-            ++_diplomacy_revision;
-            return;
-        }
-        case MCMD_DIPLOMACY_TARIFF_DEFAULT: {
-            const int32_t bp = clamp_i32(static_cast<int32_t>(cmd.value),
-                                         DIPLOMACY_TARIFF_MIN_BP, DIPLOMACY_TARIFF_MAX_BP);
-            DiplomacyDirectedRow &dir = ensure_diplo_directed(ha, hb);
-            if (dir.tariff_default_bp == bp) return;
-            const int32_t prev = dir.tariff_default_bp;
-            dir.tariff_default_bp = bp;
-            if (bp > prev + 2500) adjust_dynamic_opinion(hb, ha, -5);
-            else if (bp + 2500 < prev) adjust_dynamic_opinion(hb, ha, 5);
-            ++_diplomacy_revision;
-            return;
-        }
-        case MCMD_DIPLOMACY_TARIFF_GOOD: {
-            const int32_t good_id = cmd.count;
-            if (good_id < 0) return;
-            DiplomacyDirectedRow &dir = ensure_diplo_directed(ha, hb);
-            auto &list = dir.good_tariffs;
-            if (cmd.value < 0) {
-                // Clear override.
-                const size_t before = list.size();
-                list.erase(std::remove_if(list.begin(), list.end(),
-                                          [good_id](const DiplomacyGoodTariff &g) {
-                                              return g.good_id == good_id;
-                                          }),
-                           list.end());
-                if (list.size() != before) ++_diplomacy_revision;
-                return;
-            }
-            const int32_t bp = clamp_i32(static_cast<int32_t>(cmd.value),
-                                         DIPLOMACY_TARIFF_MIN_BP, DIPLOMACY_TARIFF_MAX_BP);
-            for (DiplomacyGoodTariff &g : list) {
-                if (g.good_id == good_id) {
-                    if (g.mult_bp != bp) {
-                        g.mult_bp = bp;
-                        ++_diplomacy_revision;
-                    }
-                    return;
-                }
-            }
-            list.push_back({good_id, bp});
-            std::sort(list.begin(), list.end(),
-                      [](const DiplomacyGoodTariff &a, const DiplomacyGoodTariff &b) {
-                          return a.good_id < b.good_id;
-                      });
-            ++_diplomacy_revision;
-            return;
-        }
-        default:
-            return;
-    }
 }
 
 void MilitaryCore::on_war_declared_diplomacy(int32_t attacker, int32_t defender,
@@ -606,89 +504,47 @@ void MilitaryCore::on_war_declared_diplomacy(int32_t attacker, int32_t defender,
     adjust_dynamic_opinion(ha, hb, -20);
     ++_diplomacy_revision;
 
-    // 2. Snapshot allies of both sides BEFORE spawning secondary wars (no infinite chain).
-    std::vector<int32_t> attacker_allies;
-    std::vector<int32_t> defender_allies;
+    // 2. Ask each ally once. Allies of allies are not asked, and a friend of
+    //    both sides stays out without blame.
     const int32_t n_slots = static_cast<int32_t>(_policy_handle.size());
-    for (int32_t c = 0; c < n_slots; ++c) {
-        if (c == attacker || c == defender || !_policy_handle[(size_t)c]) continue;
-        const bool ally_a = are_allies(c, attacker);
-        const bool ally_b = are_allies(c, defender);
-        // Rule: if enemy is also our ally (ally to BOTH A and B), stay neutral!
-        if (ally_a && ally_b) continue;
-        if (ally_a) attacker_allies.push_back(c);
-        else if (ally_b) defender_allies.push_back(c);
-    }
-
-    auto spawn_ally_war = [&](int32_t ally_slot, int32_t enemy_slot, uint8_t join_reason) {
-        if (ally_slot < 0 || enemy_slot < 0 || ally_slot == enemy_slot) return;
-        if (at_war(ally_slot, enemy_slot)) return;
-        // Double-check mutual ally exclusion and peace barriers.
-        if (are_allies(ally_slot, enemy_slot)) return;
-        if (truce_active(ally_slot, enemy_slot, day)) return;
-        if (non_aggression_active(ally_slot, enemy_slot, day)) return;
-        const uint64_t h_ally = country_handle_for_slot(ally_slot);
-        const uint64_t h_enemy = country_handle_for_slot(enemy_slot);
-        if (!h_ally || !h_enemy) return;
-
-        // Dissolve open borders between ally and enemy.
-        if (find_diplo_treaty(h_ally, h_enemy) != nullptr) {
-            DiplomacyTreatyRow &tr = ensure_diplo_treaty(h_ally, h_enemy);
-            tr.open_borders = 0;
-            tr.open_borders_since = -1;
+    std::vector<std::pair<int32_t, bool>> asked; // ally, defensive
+    for (const bool defensive : {false, true}) {
+        const int32_t caller = defensive ? defender : attacker, other = defensive ? attacker : defender;
+        for (int32_t c = 0; c < n_slots; ++c) {
+            if (c == attacker || c == defender || !_policy_handle[(size_t)c]) continue;
+            if (are_allies(c, caller) && !are_allies(c, other)) asked.emplace_back(c, defensive);
         }
-        adjust_dynamic_opinion(h_enemy, h_ally, -25);
-
-        MilitaryWar sub;
-        sub.id = next_war_id();
-        sub.attacker_slot = ally_slot;
-        sub.defender_slot = enemy_slot;
-        sub.attacker_handle = h_ally;
-        sub.defender_handle = h_enemy;
-        sub.start_day = day;
-        sub.active = 1;
-        sub.coalition_id = coalition_id;
-        sub.lead_war_id = lead_war_id;
-        sub.join_reason = join_reason;
-        _wars.push_back(sub);
-
-        if (_terrain.cell_count > 0 && !_last_digest.cell_owner_slot.empty()) {
-            std::vector<int32_t> border_cells;
-            for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
-                const int32_t ctrl = controller_of(cell);
-                const int32_t eff = ctrl >= 0 ? ctrl :
-                    ((size_t)cell < _last_digest.cell_owner_slot.size() ? _last_digest.cell_owner_slot[(size_t)cell] : -1);
-                if (eff == ally_slot || eff == enemy_slot) border_cells.push_back(cell);
-            }
-            if (!border_cells.empty()) update_front_cells(border_cells);
-        }
-
-        MilitaryEvent event;
-        event.day = day;
-        event.type = MILITARY_EVENT_WAR_DECLARED;
-        event.war_id = sub.id;
-        event.payload_schema = 20;
-        event.cell = -1;
-        event.i0 = static_cast<uint64_t>(static_cast<uint32_t>(ally_slot));
-        event.i1 = static_cast<uint64_t>(static_cast<uint32_t>(enemy_slot));
-        event.i2 = static_cast<uint64_t>(static_cast<uint32_t>(sub.id));
-        push_event(event);
-    };
-
-    for (int32_t ally : attacker_allies) {
-        spawn_ally_war(ally, defender, WAR_JOIN_ALLY_OFFENSIVE);
     }
-    for (int32_t ally : defender_allies) {
-        spawn_ally_war(ally, attacker, WAR_JOIN_ALLY_DEFENSIVE);
+    for (const auto &[ally, defensive] : asked) {
+        const int32_t caller = defensive ? defender : attacker, enemy = defensive ? attacker : defender;
+        const uint8_t reason = defensive ? WAR_JOIN_ALLY_DEFENSIVE : WAR_JOIN_ALLY_OFFENSIVE;
+        // An ally bound by its own treaty, truce or cooldown cannot come.
+        if (war_eligibility(ally, enemy, day).barrier != DIPLO_WAR_ALLOWED) continue;
+        if (human_country(ally)) {
+            DiplomacyProposal call;
+            call.kind = DIPLO_PROPOSE_CALL_TO_ARMS;
+            call.join_reason = reason;
+            call.from_handle = country_handle_for_slot(caller);
+            call.to_handle = country_handle_for_slot(ally);
+            call.war_id = lead_war_id;
+            send_proposal(std::move(call), day);
+        } else if (ally_will_join(ally, caller, enemy, defensive)) {
+            join_war(ally, enemy, lead_war_id, coalition_id, reason, day);
+            note_diplomacy(DIPLO_NOTE_JOINED, country_handle_for_slot(ally), country_handle_for_slot(caller),
+                           reason, lead_war_id, day);
+        } else {
+            refuse_call(ally, caller, reason, day);
+        }
     }
 }
 
-void MilitaryCore::on_peace_signed_diplomacy(int32_t slot_a, int32_t slot_b, int64_t /*day*/) {
-    const uint64_t ha = country_handle_for_slot(slot_a);
-    const uint64_t hb = country_handle_for_slot(slot_b);
-    if (!ha || !hb) return;
+void MilitaryCore::on_peace_signed_diplomacy(const MilitaryWar &war, bool annexed, int64_t day) {
+    const uint64_t ha = war.attacker_handle, hb = war.defender_handle;
+    note_diplomacy(DIPLO_NOTE_PEACE, ha, hb, 0, war.id, day);
+    if (annexed) return;
     adjust_dynamic_opinion(ha, hb, 10);
     adjust_dynamic_opinion(hb, ha, 10);
+    if (war.lead_war_id == war.id) offer_coalition_peace(war.id, day);
 }
 
 DiplomacyTradePolicySnapshot MilitaryCore::build_diplomacy_trade_policy() const {

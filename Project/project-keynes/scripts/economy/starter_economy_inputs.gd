@@ -124,8 +124,8 @@ static func _clothing_demand(map: MapData, cell_idx: int) -> int:
 		var fraction := scaled - lower
 		factor_q16 = roundi(lerpf(float(curve.values_q16[lower]),
 			float(curve.values_q16[upper]), fraction))
-	return maxi(1, STARTER_POPULATION * WorldDifficulty.scale_need_quantity(
-		WorldDifficulty.active_generation(), 1, _clothing_need_base_qty_per_person())
+	return maxi(1, STARTER_POPULATION * WorldDifficulty.scale_survival_quantity(
+		WorldDifficulty.active_generation(), _clothing_need_base_qty_per_person())
 		* factor_q16 / Q16_ONE)
 
 ## good_id -> the food need it feeds and the plan's own component quantity.
@@ -177,8 +177,8 @@ static func food_good_daily_demand(good_id: String) -> int:
 	var need_index := int(entry.need_index)
 	if need_index < 0 or need_index >= plan.base_qty_per_person.size():
 		return 0
-	var base := WorldDifficulty.scale_need_quantity(
-		WorldDifficulty.active_generation(), 1,
+	var base := WorldDifficulty.scale_survival_quantity(
+		WorldDifficulty.active_generation(),
 		int(plan.base_qty_per_person[need_index]))
 	return STARTER_POPULATION * base * int(entry.component_qty) / GOODS_SCALE
 

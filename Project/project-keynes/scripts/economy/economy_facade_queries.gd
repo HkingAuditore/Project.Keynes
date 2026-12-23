@@ -737,7 +737,10 @@ static func family_notable_people(host, family_handle: int, offset: int = 0,
 	if not bool(page.get("ok", false)):
 		return page
 	var family: Dictionary = host.family_snapshot(family_handle)
-	EconomyFacadeDisplayScript.attach_notable_person_page_names(host, page, String(family.get("surname", "")))
+	EconomyFacadeDisplayScript.attach_notable_person_page_names(
+		host, page, String(family.get("surname", "")), {},
+		String(family.get("culture_group_naming_format", "")),
+		String(family.get("culture_group_separator", "·")))
 	return page
 
 
@@ -750,7 +753,9 @@ static func notable_person_snapshot(host, person_handle: int) -> Dictionary:
 	snapshot["full_name"] = EconomyFacadeDisplayScript.format_person_name(
 		String(snapshot.get("surname", "")),
 		String(snapshot.get("given_name", "")),
-		int(snapshot.get("name_disambiguator", 0)))
+		int(snapshot.get("name_disambiguator", 0)),
+		String(snapshot.get("culture_group_naming_format", "")),
+		String(snapshot.get("culture_group_separator", "·")))
 	var profession_idx := int(snapshot.get("profession_id", -1))
 	var professions: PackedStringArray = host._catalog.get(
 		"profession_ids", PackedStringArray())

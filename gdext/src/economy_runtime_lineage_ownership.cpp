@@ -549,13 +549,14 @@ int32_t NativeEconomyRuntime::create_family_for_building(
     families_store().stable_id.write_scalar(family_index, stable_id, market_mutation_sink());
     _family_stable_ids.insert(stable_id);
     const int32_t founder_ethnicity = _signatures[group.owner_signature_id].ethnicity_id;
-    const int32_t culture_group = founder_ethnicity >= 0 &&
-        founder_ethnicity < static_cast<int32_t>(_ethnicity_culture_group_ids.size())
-        ? _ethnicity_culture_group_ids[founder_ethnicity] : 0;
+    int32_t culture_group = resolve_family_culture_group(founder_ethnicity, hash);
     int32_t surname = 0;
     if (identity != nullptr && identity->surname_id >= 0 &&
         identity->surname_id < static_cast<int32_t>(_family_surname_weights.size())) {
         surname = identity->surname_id;
+        if (surname < static_cast<int32_t>(_family_surname_culture_group_ids.size())) {
+            culture_group = _family_surname_culture_group_ids[static_cast<size_t>(surname)];
+        }
     } else {
         int64_t total_weight = 0;
         for (size_t i = 0; i < _family_surname_weights.size(); ++i)

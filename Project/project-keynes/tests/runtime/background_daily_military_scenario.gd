@@ -192,7 +192,7 @@ func _issue_military_on_boundary(_from_day: int, finished_day: int, _generation:
 			_check.call("the peace treaty cedes an enemy-owned cell", not wars.is_empty()
 				and int(ext.get_country_cell_summary(_cession_cell).get("country_handle", 0)) == _enemy)
 			if not wars.is_empty():
-				var treaty := {"op": "peace.respond", "country": _player, "other": int(wars[0].war_id),
+				var treaty := {"op": "test.peace.respond", "country": _player, "other": int(wars[0].war_id),
 					"count": 1, "terms": [{"kind": "cede", "cell": _cession_cell}]}
 				_record(_military.submit([treaty]), treaty.merged({"effective_day": day}))
 

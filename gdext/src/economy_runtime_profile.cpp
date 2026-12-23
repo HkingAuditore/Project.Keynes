@@ -224,6 +224,19 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
             _need_scale_by_tier_q16[tier] = std::clamp(value, floor_q16,
                                                        ceiling_q16);
         }
+        _survival_scale_q16 = std::clamp(
+            dict_num<int32_t>(profile, "survival_scale_q16",
+                              static_cast<int32_t>(Q16_ONE)),
+            floor_q16, ceiling_q16);
+        const std::vector<int32_t> elasticity =
+            packed_i32(profile, "elasticity_curve_q16");
+        for (size_t i = 0; i < _elasticity_scales_q16.size(); ++i) {
+            const int32_t value = i < elasticity.size()
+                ? elasticity[i] : static_cast<int32_t>(Q16_ONE);
+            _elasticity_scales_q16[i] = std::clamp(
+                value, static_cast<int32_t>(Q16_ONE / 4),
+                static_cast<int32_t>(Q16_ONE * 4));
+        }
     }
     _living_cost_base_plan_stable_id =
         dict_string(profile, "living_cost_base_plan_id", "survival_household");
@@ -486,9 +499,15 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     const int64_t difficulty = dict_num<int64_t>(profile, "world_difficulty", -1);
     const auto expected = packed_i32(profile, "preset_need_scale_q16");
     const auto supplied = packed_i32(profile, "need_scale_by_tier_q16");
+    const int64_t expected_surv = dict_num<int64_t>(profile, "preset_survival_scale_q16", 0);
+    const int64_t supplied_surv = dict_num<int64_t>(profile, "survival_scale_q16", Q16_ONE);
+    const auto expected_elast = packed_i32(profile, "preset_elasticity_curve_q16");
+    const auto supplied_elast = packed_i32(profile, "elasticity_curve_q16");
     if (scope < 0 || scope > 1 || difficulty < -1 || difficulty > 3 ||
-        (difficulty >= 0 && (difficulty == 3) != (scope == 1)) ||
+        (difficulty >= 0 && (difficulty >= 2) != (scope == 1)) ||
         (difficulty >= 0 && (expected.size() != _need_scale_by_tier_q16.size() || supplied != expected)) ||
+        (difficulty >= 0 && (expected_surv <= 0 || supplied_surv != expected_surv)) ||
+        (difficulty >= 0 && (expected_elast.size() != _elasticity_scales_q16.size() || supplied_elast != expected_elast)) ||
         dict_num<int64_t>(profile, "family_max_per_district", 4) != 4) {
         error = "economy_world_rules_invalid";
         return false;
@@ -637,6 +656,25 @@ void NativeEconomyRuntime::configure_satisfaction_profile(const Dictionary &prof
         0, q16);
     _carrying_sat_cap_q16 = std::max(_carrying_sat_floor_q16,
         dict_num<int32_t>(profile, "carrying_sat_cap_q16", 75366));
+    const int64_t carrying_scale = _elasticity_scales_q16[ELASTICITY_CARRYING];
+    if (carrying_scale != q16) {
+        _carrying_surplus_elasticity_q16 = static_cast<int32_t>(std::clamp<int64_t>(
+            static_cast<int64_t>(_carrying_surplus_elasticity_q16) * carrying_scale / q16, 0, q16));
+        _carrying_sat_elasticity_q16 = static_cast<int32_t>(std::clamp<int64_t>(
+            static_cast<int64_t>(_carrying_sat_elasticity_q16) * carrying_scale / q16, 0, q16));
+        _carrying_soft_start_q16 = static_cast<int32_t>(std::clamp<int64_t>(
+            q16 - static_cast<int64_t>(q16 - _carrying_soft_start_q16) * carrying_scale / q16, 1, q16));
+        _carrying_surplus_floor_q16 = static_cast<int32_t>(std::clamp<int64_t>(
+            static_cast<int64_t>(_carrying_surplus_floor_q16) * q16 / carrying_scale, 4096, q16));
+        _carrying_surplus_cap_q16 = static_cast<int32_t>(std::clamp<int64_t>(
+            q16 + static_cast<int64_t>(_carrying_surplus_cap_q16 - q16) * carrying_scale / q16,
+            _carrying_surplus_floor_q16, q16 * 4));
+        _carrying_sat_floor_q16 = static_cast<int32_t>(std::clamp<int64_t>(
+            static_cast<int64_t>(_carrying_sat_floor_q16) * q16 / carrying_scale, 4096, q16));
+        _carrying_sat_cap_q16 = static_cast<int32_t>(std::clamp<int64_t>(
+            q16 + static_cast<int64_t>(_carrying_sat_cap_q16 - q16) * carrying_scale / q16,
+            _carrying_sat_floor_q16, q16 * 2));
+    }
     _carrying_residual_floor_q16 = std::clamp(
         dict_num<int32_t>(profile, "carrying_residual_floor_q16", q16 / 2),
         1, q16 * 4);

@@ -115,15 +115,90 @@ void NativeEconomyRuntime::promote_person_for_family(int32_t family_index) {
         stable_id = static_cast<int64_t>((trace_hash_mix(hash, probe) &
             0x7fffffffffffffffULL) | 1ULL);
     }
-    int64_t weight_sum = 0;
-    for (int32_t weight : _person_given_name_weights) weight_sum += weight;
-    int64_t roll = static_cast<int64_t>(trace_hash_mix(hash, 0x474956454eULL) %
-        static_cast<uint64_t>(std::max<int64_t>(1, weight_sum)));
-    int32_t given = 0;
-    for (; given + 1 < static_cast<int32_t>(_person_given_name_weights.size());
-         ++given) {
-        if (roll < _person_given_name_weights[given]) break;
-        roll -= _person_given_name_weights[given];
+    const int32_t family_culture = families_store().culture_group_id[family_index];
+    const int32_t family_surname = families_store().surname_id[family_index];
+    int32_t given = -1;
+    if (_historical_figure_share_q16 > 0 && family_surname >= 0 &&
+        static_cast<size_t>(family_surname) + 1 < _historical_figure_offsets.size()) {
+        const int32_t hf_begin = _historical_figure_offsets[static_cast<size_t>(family_surname)];
+        const int32_t hf_end = _historical_figure_offsets[static_cast<size_t>(family_surname) + 1];
+        if (hf_begin < hf_end &&
+            static_cast<int32_t>(trace_hash_mix(hash, 0x48495354ULL) & 0xffffULL) <
+                _historical_figure_share_q16) {
+            auto sibling_has_given = [&](int32_t candidate_given) -> bool {
+                const int32_t indexed_fams =
+                    static_cast<int32_t>(_person_family_offsets.size()) - 1;
+                if (family_index < indexed_fams) {
+                    const int32_t b = _person_family_offsets[family_index];
+                    const int32_t e = _person_family_offsets[family_index + 1];
+                    for (int32_t p = b; p < e; ++p) {
+                        const int32_t sib = _person_family_indices[p];
+                        if (sib >= 0 && sib < static_cast<int32_t>(persons_store().active.size()) &&
+                            persons_store().active[sib] != 0 &&
+                            persons_store().family_handle[sib] == family_handle &&
+                            persons_store().given_name_id[sib] == candidate_given)
+                            return true;
+                    }
+                }
+                const auto promoted_it = _person_family_migrations.find(family_handle);
+                if (promoted_it != _person_family_migrations.end()) {
+                    for (int32_t sib : promoted_it->second) {
+                        if (sib >= 0 && sib < static_cast<int32_t>(persons_store().active.size()) &&
+                            persons_store().active[sib] != 0 &&
+                            persons_store().family_handle[sib] == family_handle &&
+                            persons_store().given_name_id[sib] == candidate_given)
+                            return true;
+                    }
+                }
+                return false;
+            };
+            int64_t hf_weight_sum = 0;
+            for (int32_t pos = hf_begin; pos < hf_end; ++pos) {
+                if (!sibling_has_given(_historical_figure_given_name_indices[static_cast<size_t>(pos)]))
+                    hf_weight_sum += _historical_figure_weights[static_cast<size_t>(pos)];
+            }
+            if (hf_weight_sum > 0) {
+                int64_t hf_roll = static_cast<int64_t>(
+                    trace_hash_mix(hash, 0x46494755ULL) %
+                    static_cast<uint64_t>(hf_weight_sum));
+                for (int32_t pos = hf_begin; pos < hf_end; ++pos) {
+                    const int32_t cand =
+                        _historical_figure_given_name_indices[static_cast<size_t>(pos)];
+                    if (sibling_has_given(cand)) continue;
+                    given = cand;
+                    const int32_t w = _historical_figure_weights[static_cast<size_t>(pos)];
+                    if (hf_roll < w) break;
+                    hf_roll -= w;
+                }
+            }
+        }
+    }
+    if (given < 0) {
+        int64_t weight_sum = 0;
+        bool filter_by_culture = false;
+        if (_person_given_name_culture_group_ids.size() == _person_given_name_weights.size() &&
+            family_culture >= 0) {
+            for (size_t i = 0; i < _person_given_name_weights.size(); ++i) {
+                if (_person_given_name_culture_group_ids[i] == family_culture)
+                    weight_sum += _person_given_name_weights[i];
+            }
+            filter_by_culture = weight_sum > 0;
+        }
+        if (!filter_by_culture) {
+            weight_sum = 0;
+            for (int32_t weight : _person_given_name_weights) weight_sum += weight;
+        }
+        int64_t roll = static_cast<int64_t>(trace_hash_mix(hash, 0x474956454eULL) %
+            static_cast<uint64_t>(std::max<int64_t>(1, weight_sum)));
+        given = 0;
+        for (int32_t i = 0; i < static_cast<int32_t>(_person_given_name_weights.size()); ++i) {
+            if (filter_by_culture &&
+                _person_given_name_culture_group_ids[static_cast<size_t>(i)] != family_culture)
+                continue;
+            given = i;
+            if (roll < _person_given_name_weights[static_cast<size_t>(i)]) break;
+            roll -= _person_given_name_weights[static_cast<size_t>(i)];
+        }
     }
     uint32_t disambiguator = 0;
     const FamilyMembershipEdge &edge = family_memberships()[best_edge];

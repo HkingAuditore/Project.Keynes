@@ -47,6 +47,7 @@ layout(push_constant, std430) uniform Params {
 	float bias;
 	float max_angle;
 	float max_distance_world;
+	int layer_offset;
 } params;
 
 const float INV_SQRT2 = 0.70710678118654752440;
@@ -179,11 +180,12 @@ uint cell_id_at_logical(int packed_index) {
 
 void main() {
 	ivec3 gid = ivec3(gl_GlobalInvocationID.xyz);
+	int layer_id = gid.z + params.layer_offset;
 	if (gid.x >= params.layer_size.x || gid.y >= params.layer_size.y ||
-			gid.z >= params.grid_size.x * params.grid_size.y) {
+			layer_id >= params.grid_size.x * params.grid_size.y) {
 		return;
 	}
-	ivec2 tile = ivec2(gid.z % params.grid_size.x, gid.z / params.grid_size.x);
+	ivec2 tile = ivec2(layer_id % params.grid_size.x, layer_id / params.grid_size.x);
 	ivec2 global_p = tile * params.interior_size + gid.xy - ivec2(params.gutter_px);
 	global_p.x = wrap_column(global_p.x, params.logical_size.x);
 	global_p.y = clamp(global_p.y, 0, params.logical_size.y - 1);
@@ -296,7 +298,7 @@ void main() {
 	packed |= ((q[2] << 4) | q[3]) << 8;
 	packed |= ((q[4] << 4) | q[5]) << 16;
 	packed |= ((q[6] << 4) | q[7]) << 24;
-	uint physical_index = uint(gid.z * params.layer_size.x * params.layer_size.y +
+	uint physical_index = uint(layer_id * params.layer_size.x * params.layer_size.y +
 		gid.y * params.layer_size.x + gid.x);
 	horizon.values[physical_index] = packed;
 	horizon_dir0.values[physical_index] = q8[0] | (q8[1] << 8) | (q8[2] << 16) | (q8[3] << 24);

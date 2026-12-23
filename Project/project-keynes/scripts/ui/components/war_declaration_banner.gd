@@ -474,6 +474,9 @@ func _populate_content() -> void:
 	var border_note := String(_payload.get("border_note", "")).strip_edges()
 	if not border_note.is_empty():
 		intel_parts.append(border_note)
+	var allies := PackedStringArray(_payload.get("allies", PackedStringArray()))
+	if not allies.is_empty():
+		intel_parts.append("对方盟友可能参战：%s" % "、".join(allies))
 	_intel_label.text = "   ".join(intel_parts)
 	_intel_row.visible = not intel_parts.is_empty()
 

@@ -86,8 +86,10 @@ struct PkHexTri {
 // GLSL ES 3.00 对负操作数的 % 结果未定义、/ 的取整方向在旧驱动上也不可靠，而 offset
 // 列号在地图西缘一定是负数。统一用 floor 实现（方案 §3.1「负数整除 / 取模」）。
 int pk_posmod(int a, int m) {
-	float fm = float(m);
-	return a - m * int(floor(float(a) / fm));
+	highp int ha = a;
+	highp int hm = m;
+	highp float fm = float(hm);
+	return ha - hm * int(floor(float(ha) / fm));
 }
 
 // axial (q, r) → odd-r offset (col, row)。
@@ -97,14 +99,14 @@ int pk_posmod(int a, int m) {
 // **不做** map_w 取模：横向回绕只对 col 做 posmod（见 pk_axial_to_offset_wrapped），
 // 不能在 axial 空间取模 —— 同一行里 q 平移 map_w 才对应 col 平移 map_w。
 ivec2 pk_axial_to_offset(ivec2 qr) {
-	int r = qr.y;
+	highp int r = qr.y;
 	return ivec2(qr.x + (r - (r & 1)) / 2, r);
 }
 
 // 只对 col 取模的回绕版（row 原样保留：南北越界在查表时按 padding 处理）。
 // map_w 由调用方从 `PkHexGrid` 传入 —— 核心没有 uniform，参数必须显式。
 ivec2 pk_axial_to_offset_wrapped(ivec2 qr, int map_w) {
-	ivec2 o = pk_axial_to_offset(qr);
+	highp ivec2 o = pk_axial_to_offset(qr);
 	o.x = pk_posmod(o.x, map_w);
 	return o;
 }
@@ -115,23 +117,25 @@ ivec2 pk_axial_to_offset_wrapped(ivec2 qr, int map_w) {
 // 输入 p_wrapped 必须**已回绕**（用调用方的 wrap_world_pos；核心不能回绕）。
 // 分数 axial 与 CPU HexUtils.world_to_cube 同式：
 //   q = √3/3·x - y/3 ,  r = 2/3·y ，再除以 hex_size。
-// 分数坐标最大约 60–100，fract 需要 highp；Godot 4 GLES3/Vulkan 默认 32 位 float。
+// 分数坐标最大约 60–100，fract 需要 highp；显式标 highp 防止移动 GPU 默认 mediump 截断。
 // 全程 step/mix + 三元选择，无分支无循环（方案 §3.9 第 1 条）；地形的 AA 带宽
 // 依赖「这里不做任何非线性压缩」，改公式会同时改像素值。
 PkHexTri pk_hex_tri(vec2 p_wrapped, PkHexGrid g) {
 	PkHexTri tri;
-	vec2 a = vec2((0.5773502691896258 * p_wrapped.x - p_wrapped.y / 3.0) / g.hex_size,
-			(2.0 / 3.0 * p_wrapped.y) / g.hex_size);
-	vec2 b = floor(a);
-	vec2 t = a - b;
-	ivec2 o = ivec2(b);
+	highp vec2 pw = p_wrapped;
+	highp float hs = g.hex_size;
+	highp vec2 a = vec2((0.5773502691896258 * pw.x - pw.y / 3.0) / hs,
+			(2.0 / 3.0 * pw.y) / hs);
+	highp vec2 b = floor(a);
+	highp vec2 t = a - b;
+	highp ivec2 o = ivec2(b);
 
 	// 上 / 下三角用 step 选择，不写 if（§3.9 第 1 条：场函数无分支）。
-	float up = step(1.0, t.x + t.y);
-	int u = int(up);
-	ivec2 q0 = o + ivec2(u, u);          // (0,0) 或 (1,1)
-	ivec2 q1 = o + ivec2(1 - u, u);      // (1,0) 或 (0,1)
-	ivec2 q2 = o + ivec2(u, 1 - u);      // (0,1) 或 (1,0)
+	highp float up = step(1.0, t.x + t.y);
+	highp int u = int(up);
+	highp ivec2 q0 = o + ivec2(u, u);          // (0,0) 或 (1,1)
+	highp ivec2 q1 = o + ivec2(1 - u, u);      // (1,0) 或 (0,1)
+	highp ivec2 q2 = o + ivec2(u, 1 - u);      // (0,1) 或 (1,0)
 
 	// fract 直接就是重心坐标；上下三角的重心坐标互为镜像表达式。
 	tri.w_raw = mix(vec3(1.0 - t.x - t.y, t.x, t.y),

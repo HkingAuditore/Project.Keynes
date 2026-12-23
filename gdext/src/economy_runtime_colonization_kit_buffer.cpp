@@ -162,7 +162,7 @@ void NativeEconomyRuntime::fill_colonization_kit_buffer(
         if (need_index < 0 || need_index >= static_cast<int32_t>(_needs.size()))
             continue;
         const Need &need = _needs[need_index];
-        int64_t units = saturating_mul(population, need.base_qty_per_person, sat);
+        int64_t units = saturating_mul(population, need.survival_base_qty_per_person, sat);
         units = saturating_mul(units, days, sat);
         units = mul_div_sat(units,
             sample_environment_curve(need.quantity_env_curve, sample),
@@ -190,7 +190,7 @@ void NativeEconomyRuntime::fill_colonization_kit_buffer(
         clothing_need_index < static_cast<int32_t>(_needs.size())) {
         const Need &clothing_need = _needs[clothing_need_index];
         int64_t units = saturating_mul(population,
-            clothing_need.base_qty_per_person, sat);
+            clothing_need.survival_base_qty_per_person, sat);
         units = saturating_mul(units, days, sat);
         units = mul_div_sat(units,
             sample_environment_curve(clothing_need.quantity_env_curve, sample),

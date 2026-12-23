@@ -1,6 +1,7 @@
 extends RefCounted
 
 const AdminDistrictViewModelScript = preload("res://scripts/ui/admin_district_view_model.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 
 static func resolve_dossier(_model: Dictionary, _player_controller) -> Dictionary:
 	var dossier = _model.get("districts_dossier", {})
@@ -27,16 +28,17 @@ static func resolve_dossier(_model: Dictionary, _player_controller) -> Dictionar
 
 
 static func district_names(controller) -> Dictionary:
-	var names := {}
 	if controller == null or not controller.has_method("get_country_districts_snapshot"):
-		return names
+		return {}
 	var snapshot: Dictionary = controller.get_country_districts_snapshot()
-	for row in snapshot.get("districts", []):
-		var id := int(row.get("district_id", 0))
-		var custom := String(row.get("name_override", row.get("name", ""))).strip_edges()
-		names[id] = custom if not custom.is_empty() else (
-			"首都直辖区" if row.get("is_capital", false) else "第 %d 行政区" % id)
-	return names
+	if not bool(snapshot.get("ok", false)):
+		return {}
+	var settlement_names: Dictionary = {}
+	var handle := int(snapshot.get("country_handle", 0))
+	var eco = controller.get("_economy_facade") if "_economy_facade" in controller else null
+	if eco != null and handle > 0:
+		settlement_names = DistrictNaming.collect_settlement_names(eco, handle)
+	return DistrictNaming.resolve_country_map(snapshot.get("districts", []), settlement_names)
 
 
 static func impact_ready(view: Dictionary) -> bool:
@@ -68,7 +70,7 @@ static func impact_text(impact: Dictionary, names: Dictionary = {}) -> String:
 	var parts := PackedStringArray()
 	var over := false
 	for row in impact.districts:
-		parts.append("%s 家族 %d/%d → %d/%d" % [names.get(int(row.id), "第 %d 行政区" % row.id),
+		parts.append("%s 家族 %d/%d → %d/%d" % [names.get(int(row.id), "地方辖区"),
 			row.before, impact.limit, row.after, impact.limit])
 		over = over or bool(row.over_limit)
 	if over:

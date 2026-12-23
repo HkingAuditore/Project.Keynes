@@ -89,6 +89,9 @@ var base: Dictionary = {
 	# 世界难度：同时决定居民需求缩放与 AI 档位，取值见 WorldDifficulty。
 	# 放在 base 里而不是顶层，旧档缺失时不会丢，也不需要新游戏配置版本号。
 	"difficulty": WorldDifficulty.DEFAULT,
+	# 众筹彩蛋词库开关：开启后将众筹支持者定制的国家、城市与人物名称加入本局随机池。
+	# 放在 base 里以便旧档缺失时默认为 false，不改变新游戏配置版本号。
+	"crowdfunding_easter_egg": false,
 }
 var world_controls: Dictionary = {}
 var climate: Dictionary = {}
@@ -200,6 +203,9 @@ func validate() -> Dictionary:
 		return _error("difficulty_out_of_range",
 			"难度不在 0..%d 范围内。" % (WorldDifficulty.COUNT - 1))
 	base.difficulty = difficulty
+	if base.has("crowdfunding_easter_egg") and not (base.get("crowdfunding_easter_egg") is bool):
+		return _error("crowdfunding_easter_egg_invalid", "众筹彩蛋开关格式无效。")
+	base.crowdfunding_easter_egg = bool(base.get("crowdfunding_easter_egg", false))
 	var starting_cash := int(research.get("starting_country_cash", -1))
 	var weights: PackedInt32Array = research.get("domain_weights_bp", PackedInt32Array())
 	if starting_cash < 0 or weights.size() != 4:

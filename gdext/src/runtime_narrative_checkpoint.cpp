@@ -53,6 +53,17 @@ String setting_updates(const Dictionary &archive, const char *key, Variant::Type
     return {};
 }
 
+// An answer is sent to Military by these fields; a damaged one must not load.
+String envoy_error(const Dictionary &offer, const String &path) {
+    if (offer.is_empty() || !offer.has("meta")) return {};
+    if (offer["meta"].get_type() != Variant::DICTIONARY) return path;
+    const Dictionary meta = offer["meta"];
+    if (String(meta.get("kind", "")) != "diplomacy") return {};
+    for (const char *key : {"proposal_id", "proposal_kind", "from_handle"})
+        if (meta.get(key, Variant()).get_type() != Variant::INT || int64_t(meta[key]) < 0) return path + String(key);
+    return {};
+}
+
 String definition_error(const Variant &value, const String &path) {
     if (value.get_type() != Variant::DICTIONARY) return path;
     const Dictionary definition(value);
@@ -84,7 +95,7 @@ String RuntimeNarrative::checkpoint_error(const Dictionary &archive) {
         "version", "world_seed", "player_country_handle", "next_offer_id", "next_offer_generation",
         "next_record_id", "next_bias_id", "next_mod_source_id", "last_pulse_day", "last_popup_day",
         "last_fact_event_id", "last_ai_request_day", "next_ai_request_seq", "last_state_probe_day",
-        "event_pause_mask", "last_notification_fact", "notification_sequence", "last_notice_era", "next_pool_id"});
+        "event_pause_mask", "last_notification_fact", "notification_sequence", "last_notice_era", "next_pool_id", "last_diplomacy_note"});
     if (!error.is_empty()) return error;
     error = fields(archive, "", Variant::BOOL, {"ai_enabled"});
     if (!error.is_empty()) return error;
@@ -135,6 +146,8 @@ String RuntimeNarrative::checkpoint_error(const Dictionary &archive) {
         error = fields(active, "active_offer.", Variant::INT, {"response_deadline_day"});
         if (!error.is_empty()) return error;
     }
+    error = envoy_error(active, "active_offer.meta.");
+    if (!error.is_empty()) return error;
     const Dictionary choice = archive.get("pending_choice", Dictionary());
     if (!choice.is_empty()) {
         for (const char *key : {"effective_day", "offer_id", "offer_generation", "option_index"}) {
@@ -145,7 +158,8 @@ String RuntimeNarrative::checkpoint_error(const Dictionary &archive) {
         if (!error.is_empty()) return error;
     }
     error = records(archive, "ready_queue", [](const Dictionary &row, const String &path) {
-        return id_record(row, path, "offer_id");
+        const auto invalid = id_record(row, path, "offer_id");
+        return invalid.is_empty() ? envoy_error(row, path + String("meta.")) : invalid;
     });
     if (!error.is_empty()) return error;
     error = records(archive, "chronicle", [](const Dictionary &row, const String &path) {

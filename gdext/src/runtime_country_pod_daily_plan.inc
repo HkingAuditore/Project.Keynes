@@ -62,6 +62,9 @@ bool RuntimeCountryPodAuthority::plan_day(
                        ((command.producer_id == 0u && error == "country_transfer_cell_invalid") ||
                         error == "country_last_territory_protected")) {
                 plan.rejected_territory_transfers.push_back({command, error});
+            } else if (command.opcode == CountryApi::COMMAND_TRANSFER_CASH_BETWEEN_COUNTRIES && command.domain == 1) {
+                // A gift whose giver or receiver fell today is refused alone.
+                plan.rejected_territory_transfers.push_back({command, error});
             } else {
                 plan.header.preflight_ok = 0;
                 copy_reason(plan.header.fallback_reason, sizeof(plan.header.fallback_reason), error);

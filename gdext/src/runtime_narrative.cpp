@@ -33,6 +33,12 @@ std::string annual_cell_key(int64_t year, int32_t cell) {
     return std::to_string(year) + ":" + std::to_string(cell);
 }
 
+// Envoys arrive when countries act. They must not push back authored stories.
+bool paces(const Dictionary &offer) {
+    return !bool(offer.get("notice_only", false)) &&
+        String(Dictionary(offer.get("meta", Dictionary())).get("kind", "")) != "diplomacy";
+}
+
 bool contains(const std::vector<int32_t> &cells, int32_t cell) {
     return std::find(cells.begin(), cells.end(), cell) != cells.end();
 }
@@ -113,6 +119,8 @@ bool RuntimeNarrative::flag_present(const std::string &key, int32_t cell) const 
 int32_t RuntimeNarrative::weight(const NarrativeDefinition &def, const NarrativeDay &input,
         const NarrativeCellView &cell) const {
     if (def.id.empty() || (def.one_shot && _completed.count(def.id))) return 0;
+    // Fictional envoys stay home while a real one waits.
+    if (def.id.rfind("evt.envoy.", 0) == 0 && envoy_waiting()) return 0;
     const auto cd = _cooldowns.find(scoped_key(def.id, def.scope == 0 ? cell.cell : -1));
     if (cd != _cooldowns.end() && input.day < cd->second) return 0;
     if (def.scope == 0) {
@@ -190,7 +198,7 @@ void RuntimeNarrative::promote(int64_t day) {
         _queue.push_back(std::move(displaced));
         if (!_active.has("response_deadline_day"))
             _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
-        _last_popup = day;
+        if (paces(_active)) _last_popup = day;
         return;
     }
     const auto mandatory = std::find_if(_queue.begin(), _queue.end(), is_mandatory_offer);
@@ -199,7 +207,7 @@ void RuntimeNarrative::promote(int64_t day) {
         _queue.erase(mandatory);
         if (!_active.has("response_deadline_day"))
             _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
-        _last_popup = day;
+        if (paces(_active)) _last_popup = day;
         return;
     }
     for (auto it = _queue.begin(); it != _queue.end();) {
@@ -225,7 +233,7 @@ void RuntimeNarrative::promote(int64_t day) {
         _active = *it;
         _queue.erase(it);
         if (!resumed) _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
-        if (!bool(_active.get("notice_only", false))) _last_popup = day;
+        if (paces(_active)) _last_popup = day;
         if (soft_unrest) _last_soft_unrest_popup = day;
         if (cell >= 0 && !bypass && !resumed) {
             const int64_t year = day / _days_per_year;
@@ -256,7 +264,13 @@ void RuntimeNarrative::expire_active_offer(int64_t day) {
         if (created < 0) return;
         deadline = created + RESPONSE_WINDOW_DAYS;
     }
-    if (day >= deadline) _active.clear();
+    if (day < deadline) return;
+    NarrativeDiplomacyReply lapsed;
+    if (diplomacy_reply(_active, lapsed) && lapsed.proposal) {
+        lapsed.answer = 2;
+        _diplomacy_replies.push_back(lapsed);
+    }
+    _active.clear();
 }
 
 void RuntimeNarrative::prune(int64_t day) {
@@ -363,6 +377,9 @@ int64_t RuntimeNarrative::step(const NarrativeDay &input,
     unrest(input, facts);
     fact_notices(input, facts);
     prune(input.day);
+    // Before expiry: an envoy that lapses today is reported to Military and is
+    // gone from its list tomorrow, so it is never announced twice.
+    diplomacy(input);
     expire_active_offer(input.day);
     apply_ai_replies(input);
     followups(input);

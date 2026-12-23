@@ -181,7 +181,7 @@ func present_offer(offer: Dictionary) -> void:
 				settlement, UITokens.format_compact_number_cn(float(population), 0)]
 		if int(offer.get("district_id", 0)) > 0:
 			var district := String(offer.get("district_name", "")).strip_edges()
-			if district.is_empty(): district = "行政区 #%d" % offer.district_id
+			if district.is_empty(): district = "地方辖区"
 			_prompt.text += " %s · 已有 %d/%d 家，本次预占一席。" % [district, offer.family_count, offer.family_limit]
 	_collapsed_entry.text = "%s · %s    展开" % [settlement,
 		"待定家风" if split else ("待择开局家族" if starter else "待择族")]

@@ -402,10 +402,17 @@ static func reset_cell_field_boot_state() -> void:
 		Engine.remove_meta(PK_WEB_CELL_FIELD_FORCE_META)
 
 
+## 当前平台是否需要在首次构建地形材质前执行 PK_CELL_FIELD 32×32 自检探针。
+## 桌面 Vulkan/Metal 视为可信（零启动开销）；Compatibility 与原生移动端执行自检
+## （结果按 adapter+driver+build 缓存在 user://，异常驱动自动回退 legacy 索引图）。
+static func cell_field_needs_boot_probe() -> bool:
+	return DCFeatureFlags.is_compatibility_renderer() or OS.has_feature("mobile")
+
+
 ## 自检结论是否允许启用（方案 §3.5 的「优先级」在这里唯一实现）。
 ## **meta 缺失按"未判定"处理**，绝不抛错：
-##   桌面 Vulkan / 移动  → 不需要自检，视为 pass（v1 的旧行为不变）；
-##   Web / Compatibility → 先跑自检再定，未判定期间保持旧路径（不能假绿）。
+##   桌面 Vulkan         → 不需要自检，视为 pass（v1 的旧行为不变）；
+##   Compatibility / 移动 → 先跑自检再定，未判定期间保持旧路径（不能假绿）。
 static func cell_field_boot_allows() -> bool:
 
 	var forced := cell_field_url_forced_verdict()
@@ -418,7 +425,7 @@ static func cell_field_boot_allows() -> bool:
 		return false
 	if verdict == CELL_FIELD_VERDICT_PASS:
 		return true
-	return not DCFeatureFlags.is_compatibility_renderer()
+	return not cell_field_needs_boot_probe()
 
 
 ## 某一套变体的 PK_CELL_FIELD 前缀片段（host-free 版本）。

@@ -706,6 +706,16 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
     for (int32_t n = 0; n < survival_plan.need_count; ++n) {
         const int32_t need_index = survival_plan.need_begin + n;
         const int32_t stable_need = _needs[need_index].stable_id;
+        // 仅真正的生存刚需（食物三项 + 严寒衣物）享受绕过价格/财富弹性的
+        // survival_floor；其余基本需求（如 home_energy / housing 等）回到
+        // ordinary_desired，按正常价格弹性出清，不制造无视天价的僵尸刚需。
+        const bool is_survival_food =
+            stable_need >= 0 &&
+            stable_need < static_cast<int32_t>(_survival_food_need_mask.size()) &&
+            _survival_food_need_mask[stable_need] != 0;
+        const bool is_survival_clothing =
+            stable_need == _survival_clothing_need_stable_id;
+        if (!is_survival_food && !is_survival_clothing) continue;
         if (_survival_required_need_indices[stable_need] >= 0) {
             error = "survival_required_need_duplicate:" + _need_ids[stable_need];
             return false;

@@ -4,6 +4,7 @@ extends RefCounted
 
 const OverviewProjection = preload("res://scripts/ui/cell_inspector/cell_overview_projection.gd")
 const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 
 
 static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
@@ -150,12 +151,10 @@ static func _build_admin_district_card(owner: CellInspectorViewModel, cell_index
 		var cpop: Dictionary = owner._Overview_delegate._population_summary(owner, center_cell)
 		if bool(cpop.get("settlement_name_active", false)):
 			center_name = String(cpop.get("settlement_name", "")).strip_edges()
-	var disp_name := custom_name
-	if disp_name.is_empty() and did > 0:
-		if is_cap:
-			disp_name = "首都直辖区" if center_name.is_empty() else ("%s直辖区" % center_name)
-		else:
-			disp_name = ("第 %d 行政区" % did) if center_name.is_empty() else ("%s行政区" % center_name)
+	var ordinals := DistrictNaming.country_ordinals(snap.get("districts", [])) \
+		if bool(snap.get("ok", false)) else {}
+	var disp_name := DistrictNaming.resolve_name(
+		is_cap, custom_name, center_name, int(ordinals.get(did, 0))) if did > 0 else custom_name
 
 	var rules: Dictionary = owner._Overview_delegate._market_snapshot(owner, cell_index) if is_player_owned else {}
 	return {

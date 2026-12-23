@@ -207,13 +207,18 @@ static func _setup_sus(context, map: MapData, world: WorldData, cfg: MapConfig, 
 				requested_difficulty if requested_difficulty >= 0 \
 					and requested_difficulty < WorldDifficulty.COUNT \
 				else WorldDifficulty.BASELINE)
+		var include_easter_egg := false
+		if difficulty_base is Dictionary:
+			include_easter_egg = bool((difficulty_base as Dictionary).get(
+				"crowdfunding_easter_egg", false))
 		var country_config: Dictionary = gameplay_config.get("country", {})
 		context._generator._gameplay_start_report = await context._generator.StartLocationPolicyScript.select_and_prepare_cooperative(
 			map,
 			world,
 			int(cfg.seed),
 			int(country_config.get("foreign_count", NewGameConfig.DEFAULT_FOREIGN_COUNT)),
-			String(country_config.get("name", "新国家")), context._generator._loading_frames)
+			String(country_config.get("name", "新国家")), context._generator._loading_frames,
+			include_easter_egg)
 		if not bool(context._generator._gameplay_start_report.get("ok", false)):
 			return
 		context._generator._gameplay_start_context.merge(context._generator._gameplay_start_report, true)

@@ -37,9 +37,33 @@ func _init() -> void:
 		var profile = WorldDifficulty.apply_to_profile(load("res://data/economy/default_economy.tres"), level)
 		var packet: Dictionary = profile.duplicate_deep(Resource.DEEP_DUPLICATE_ALL).to_native_profile()
 		_expect("cooperative configuration keeps world rules %d" % level,
-			packet.world_difficulty == level and packet.market_scope == int(level == 3)
-			and packet.need_scale_by_tier_q16 == WorldDifficulty.need_scale_q16(level))
-		_expect("market mode for level %d" % level, preset.get("market_scope", -1) == int(level == 3))
+			packet.world_difficulty == level and packet.market_scope == int(level >= WorldDifficulty.HARD)
+			and packet.need_scale_by_tier_q16 == WorldDifficulty.need_scale_q16(level)
+			and packet.survival_scale_q16 == WorldDifficulty.survival_scale_q16(level)
+			and packet.preset_survival_scale_q16 == WorldDifficulty.survival_scale_q16(level)
+			and packet.elasticity_curve_q16 == WorldDifficulty.elasticity_curve_q16(level)
+			and packet.preset_elasticity_curve_q16 == WorldDifficulty.elasticity_curve_q16(level))
+		_expect("market mode for level %d" % level, preset.get("market_scope", -1) == int(level >= WorldDifficulty.HARD))
+	_expect("survival scale is decoupled from ordinary need scale",
+		WorldDifficulty.survival_scale_q16(WorldDifficulty.EASY) == WorldDifficulty.Q16_ONE
+		and WorldDifficulty.survival_scale_q16(WorldDifficulty.NORMAL) == WorldDifficulty.Q16_ONE
+		and WorldDifficulty.survival_scale_q16(WorldDifficulty.HARD) < WorldDifficulty.need_scale_for_tier(WorldDifficulty.HARD, 1)
+		and WorldDifficulty.survival_scale_q16(WorldDifficulty.HARD) < WorldDifficulty.survival_scale_q16(WorldDifficulty.EXTREME)
+		and WorldDifficulty.survival_scale_q16(WorldDifficulty.EXTREME) < WorldDifficulty.need_scale_for_tier(WorldDifficulty.EXTREME, 1))
+	_expect("normal elasticity curve is neutral baseline",
+		WorldDifficulty.elasticity_curve_q16(WorldDifficulty.NORMAL) == PackedInt32Array([
+			WorldDifficulty.Q16_ONE, WorldDifficulty.Q16_ONE, WorldDifficulty.Q16_ONE, WorldDifficulty.Q16_ONE,
+			WorldDifficulty.Q16_ONE, WorldDifficulty.Q16_ONE, WorldDifficulty.Q16_ONE, WorldDifficulty.Q16_ONE]))
+	_expect("elasticity curves steepen monotonically from easy to extreme",
+		WorldDifficulty.elasticity_scale(WorldDifficulty.EASY, WorldDifficulty.ELASTICITY_WEALTH) < WorldDifficulty.elasticity_scale(WorldDifficulty.NORMAL, WorldDifficulty.ELASTICITY_WEALTH)
+		and WorldDifficulty.elasticity_scale(WorldDifficulty.NORMAL, WorldDifficulty.ELASTICITY_WEALTH) < WorldDifficulty.elasticity_scale(WorldDifficulty.HARD, WorldDifficulty.ELASTICITY_WEALTH)
+		and WorldDifficulty.elasticity_scale(WorldDifficulty.HARD, WorldDifficulty.ELASTICITY_WEALTH) < WorldDifficulty.elasticity_scale(WorldDifficulty.EXTREME, WorldDifficulty.ELASTICITY_WEALTH)
+		and WorldDifficulty.elasticity_scale(WorldDifficulty.EASY, WorldDifficulty.ELASTICITY_GOOD_PRICE) > WorldDifficulty.elasticity_scale(WorldDifficulty.NORMAL, WorldDifficulty.ELASTICITY_GOOD_PRICE)
+		and WorldDifficulty.elasticity_scale(WorldDifficulty.NORMAL, WorldDifficulty.ELASTICITY_GOOD_PRICE) > WorldDifficulty.elasticity_scale(WorldDifficulty.HARD, WorldDifficulty.ELASTICITY_GOOD_PRICE)
+		and WorldDifficulty.elasticity_scale(WorldDifficulty.HARD, WorldDifficulty.ELASTICITY_GOOD_PRICE) > WorldDifficulty.elasticity_scale(WorldDifficulty.EXTREME, WorldDifficulty.ELASTICITY_GOOD_PRICE)
+		and WorldDifficulty.elasticity_scale(WorldDifficulty.EASY, WorldDifficulty.ELASTICITY_WEALTH_MIN) > WorldDifficulty.elasticity_scale(WorldDifficulty.EXTREME, WorldDifficulty.ELASTICITY_WEALTH_MIN)
+		and WorldDifficulty.elasticity_scale(WorldDifficulty.EASY, WorldDifficulty.ELASTICITY_PRICE_FLOOR) > WorldDifficulty.elasticity_scale(WorldDifficulty.EXTREME, WorldDifficulty.ELASTICITY_PRICE_FLOOR)
+		and WorldDifficulty.elasticity_scale(WorldDifficulty.EASY, WorldDifficulty.ELASTICITY_CARRYING) < WorldDifficulty.elasticity_scale(WorldDifficulty.EXTREME, WorldDifficulty.ELASTICITY_CARRYING))
 	_expect("extreme uses district market with hard need scale", WorldDifficulty.ai_difficulty(3) == "extreme"
 		and WorldDifficulty.need_scale_for_tier(3, 1) == 196608
 		and WorldDifficulty.need_scale_q16(3) == WorldDifficulty.need_scale_q16(WorldDifficulty.HARD))

@@ -41,7 +41,12 @@ jobs:
             /gdext/tests/
             /Project/project-keynes/**/*.gd
             /Project/project-keynes/data/native_binding_manifest.json
+            /Project/project-keynes/data/technology/technology_network.json
+            /Project/project-keynes/data/economy/buildings/*.tres
+            /Project/project-keynes/data/goods/*.tres
+            /Project/project-keynes/data/resources/*.tres
             /Project/project-keynes/tools/technology_tree/building_distinction_review.json
+            /Project/project-keynes/tools/technology_tree/audit_tech_dag_integrity.py
             /skills/
             /docs/architecture/
             /docs/plans/
@@ -64,6 +69,9 @@ jobs:
             python "$guard" || { status=1; echo "::error::$guard failed"; }
             echo "::endgroup::"
           done
+          echo "::group::audit_tech_dag_integrity.py"
+          python ../../Project/project-keynes/tools/technology_tree/audit_tech_dag_integrity.py --check || { status=1; echo "::error::audit_tech_dag_integrity.py failed"; }
+          echo "::endgroup::"
           exit $status
       - name: Factory tests
         if: success() || failure()

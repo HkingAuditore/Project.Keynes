@@ -7,6 +7,7 @@ extends VBoxContainer
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 
 signal locate_cell_requested(cell_idx: int)
 signal edit_district_tax_requested(district_id: int)
@@ -79,6 +80,7 @@ func _build_skeleton() -> void:
 
 func _rebuild() -> void:
 	var buckets := Palette.assign_buckets_for_country(_districts, _country_slot)
+	var name_map := DistrictNaming.resolve_country_map(_districts)
 	var custom_count := 0
 	var filtered: Array = []
 	for raw in _districts:
@@ -90,9 +92,8 @@ func _rebuild() -> void:
 			custom_count += 1
 		var did := int(d.get("district_id", 0))
 		var is_cap := bool(d.get("is_capital", false))
-		var nm := String(d.get("name_override", d.get("name", ""))).strip_edges()
-		if nm.is_empty():
-			nm = "首都直辖区" if is_cap else ("第 %d 行政区" % did if did > 0 else String(d.get("coord", "行政区")))
+		var nm := String(name_map.get(did, DistrictNaming.resolve_name(is_cap))) if did > 0 \
+			else String(d.get("coord", "行政区"))
 		var center := int(d.get("center_cell", d.get("cell", -1)))
 		var tp: Dictionary = d.get("tax_policy", {})
 		var ov_count := (tp.get("overrides", []) as Array).size()

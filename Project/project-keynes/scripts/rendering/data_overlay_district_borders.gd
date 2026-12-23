@@ -9,6 +9,7 @@ class_name DataOverlayDistrictBorders
 extends Node2D
 
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 const TagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
 const SHADER_PATH: String = "res://shaders/district_border.gdshader"
 
@@ -281,7 +282,6 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 	var cell_owners: PackedInt32Array = district_data.get("cell_owner_slot", PackedInt32Array())
 	var centers: PackedInt32Array = district_data.get("district_center_cells", PackedInt32Array())
 	var district_ids: PackedInt32Array = district_data.get("district_ids", PackedInt32Array())
-	var district_names: PackedStringArray = district_data.get("district_name_overrides", PackedStringArray())
 	var capital_cells: PackedInt32Array = district_data.get("country_capital_cells", PackedInt32Array())
 	var settlement_names: Dictionary = district_data.get("settlement_names_by_cell", {})
 	var player_slot := int(district_data.get("player_slot", -1))
@@ -422,17 +422,15 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 		_border_mesh_inst.mesh = null
 
 	# 3. 治所徽章（本国彩铅剪纸行政中心印章 / 外国治所暗灰淡化印章）
+	var resolved_names := DistrictNaming.resolve_world_map(district_data, settlement_names)
 	var seal_list: Array[Dictionary] = []
 	var star_count := 0
 	var seen_centers: Dictionary = {}
 	var center_by_did: Dictionary = {}
-	var name_by_did: Dictionary = {}
 	for i in range(mini(district_ids.size(), centers.size())):
 		var did_i := int(district_ids[i])
 		var c_i := int(centers[i])
 		center_by_did[did_i] = c_i
-		if i < district_names.size():
-			name_by_did[did_i] = String(district_names[i]).strip_edges()
 
 	for c_val in centers:
 		var c := int(c_val)
@@ -479,13 +477,7 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 				var dy_seat := centroid.y - seat_pos.y
 				if sqrt(dx_seat * dx_seat + dy_seat * dy_seat) < hs * 0.95:
 					centroid = seat_pos + Vector2(0.0, hs * BANNER_SEAT_CLEARANCE_RATIO)
-			var label_txt := String(name_by_did.get(did, ""))
-			if label_txt.is_empty():
-				var sname := String(settlement_names.get(c_cell, ""))
-				if is_cap:
-					label_txt = "首都直辖区" if sname.is_empty() else ("%s直辖区" % sname)
-				else:
-					label_txt = ("第 %d 行政区" % did) if sname.is_empty() else ("%s行政区" % sname)
+			var label_txt := String(resolved_names.get(did, DistrictNaming.resolve_name(is_cap)))
 			banner_list.append({
 				"pos": centroid,
 				"text": label_txt,

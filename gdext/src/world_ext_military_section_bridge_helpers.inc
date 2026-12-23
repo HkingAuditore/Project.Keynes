@@ -194,6 +194,9 @@ const MilitaryOpName kMilitaryOps[] = {
     {"diplomacy.embargo", MCMD_DIPLOMACY_EMBARGO},
     {"diplomacy.tariff_default", MCMD_DIPLOMACY_TARIFF_DEFAULT},
     {"diplomacy.tariff_good", MCMD_DIPLOMACY_TARIFF_GOOD},
+    {"diplomacy.set_trade_stance", MCMD_DIPLOMACY_TRADE_STANCE},
+    {"diplomacy.send_gift", MCMD_DIPLOMACY_GIFT},
+    {"diplomacy.propose_deal", MCMD_DIPLOMACY_DEAL},
 };
 
 uint16_t op_from_name(const String &name) {
@@ -569,7 +572,8 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         return false;
     }
     const String name = row["op"];
-    const bool fixture = name.begins_with("test.army.") || name == "test.scout.create";
+    const bool fixture = name.begins_with("test.army.") || name == "test.scout.create" ||
+        name == "test.peace.respond";
     uint16_t op = op_from_name(fixture ? name.substr(5) : name);
     if (fixture) {
         // Explicit low-level lane fixtures, never a flag supplied by gameplay.
@@ -691,11 +695,16 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         }
         return true;
     }
-    if (op >= MCMD_DIPLOMACY_OPEN_BORDERS && op <= MCMD_DIPLOMACY_TARIFF_GOOD) {
+    if (military_diplomacy_op(op)) {
         if (!row.has("other") || row["other"].get_type() != Variant::INT) {
             error = "diplomacy_bad_target"; return false;
         }
-        if (op == MCMD_DIPLOMACY_TARIFF_GOOD) {
+        if (op == MCMD_DIPLOMACY_TRADE_STANCE || op == MCMD_DIPLOMACY_GIFT || op == MCMD_DIPLOMACY_DEAL) {
+            if (!row.has("count") || row["count"].get_type() != Variant::INT ||
+                (op == MCMD_DIPLOMACY_DEAL && (!row.has("value") || row["value"].get_type() != Variant::INT))) {
+                error = "diplomacy_bad_arguments"; return false;
+            }
+        } else if (op == MCMD_DIPLOMACY_TARIFF_GOOD) {
             command.count = row.has("good") ? dict_i64(row, "good", -1) : dict_i64(row, "count", -1);
             command.value = row.has("mult_bp") ? dict_i64(row, "mult_bp", -1) : dict_i64(row, "value", -1);
         } else if (op == MCMD_DIPLOMACY_TARIFF_DEFAULT) {
@@ -729,6 +738,16 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         }
     }
     const bool peace_op = op == MCMD_PEACE_PROPOSE || op == MCMD_PEACE_RESPOND;
+    // An answer names the offer it answers. Terms of one's own would let a
+    // country dictate what the enemy never proposed; only fixtures may do that.
+    if (op == MCMD_PEACE_RESPOND && !fixture) {
+        if (dict_i64(row, "proposal", 0) <= 0) { error = "peace_offer_missing"; return false; }
+        command.op = MCMD_DIPLOMACY_RESPOND;
+        command.other = uint64_t(dict_i64(row, "proposal", 0));
+        command.count = dict_i64(row, "count", 0) > 0 ? 1 : 0;
+        command.value = DIPLO_PROPOSE_PEACE;
+        return true;
+    }
     if (peace_op && row.has("terms") && row["terms"].get_type() == Variant::ARRAY) {
         if (!encode_peace_terms(row["terms"], command.ints, command.longs, error))
             return false;
@@ -760,4 +779,8 @@ static void stamp_military_caller(MilitaryCommand &command, int64_t sequence) {
         command.op == MCMD_ARMY_EXPLORE) {
         command.value = sequence;
     }
+    // These orders already use count and value for their own arguments.
+    if (sequence > 0 && (command.op == MCMD_WAR_DECLARE ||
+            (military_diplomacy_op(command.op) && command.op != MCMD_DIPLOMACY_RESPOND)))
+        command.longs = {sequence};
 }

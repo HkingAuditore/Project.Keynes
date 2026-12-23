@@ -211,10 +211,10 @@ static func _ready(host, frames = null) -> void:
 	#   ③ 万一 `set_map()` 在 await 期间插进来，它自己会 `_load_shader()` + `_rebuild()`
 	#      一遍；本函数恢复后又 `_load_shader()`（此时结论已定）+ 末尾 `_rebuild()`
 	#      重推全部 uniform，最终一致。`ensure_decided()` 本身幂等（boot 后固定）。
-	# 桌面 Vulkan / 移动不跑：`is_compatibility_renderer()` 为假时整段跳过，
-	# `ensure_decided()` 内部也会直接判 `desktop` ⇒ 非受限平台零成本、无额外帧等待。
-	# `--headless` 同理（dummy 渲染器在 project.godot 里仍走 mobile 方法 ⇒ 条件为假）。
-	if DCFeatureFlags.is_compatibility_renderer():
+	# 桌面 Vulkan/Metal 不跑：`cell_field_needs_boot_probe()` 为假时整段跳过，
+	# `ensure_decided()` 内部也会直接判 `desktop` ⇒ 桌面端零成本、无额外帧等待。
+	# Compatibility 与原生移动端首次启动跑一次 32×32 回读探针并按驱动版本缓存。
+	if CellFieldWebProbeScript.ShaderVariants.cell_field_needs_boot_probe():
 		await CellFieldWebProbeScript.ensure_decided(host)
 		# 协程恢复之前场景可能已经被销毁（菜单→对局切换 / 退出）。此时继续往下调
 		# `_load_shader(host)` 就是 "previously freed instance" 报错，所以先验一次。

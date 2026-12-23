@@ -20,6 +20,7 @@ namespace pk {
 class MilitaryCore;
 struct NarrativeCountryView;
 void sample_narrative_military_country(const MilitaryCore &, NarrativeCountryView &);
+void sample_narrative_diplomacy(const MilitaryCore &, NarrativeCountryView &);
 
 constexpr int64_t MILITARY_MONEY_SCALE = 10000;
 constexpr int64_t MILITARY_GOODS_SCALE = 1000;
@@ -54,6 +55,8 @@ struct MilitaryWorldDigest {
     std::vector<int64_t> country_tax_received; // cumulative; -1 for missing generation
     std::vector<int64_t> country_annual_revenue; // MONEY_SCALE, rolling
     std::vector<int32_t> country_capital_cell;
+    // 1 when the country taxes neither imports nor exports; empty = unknown.
+    std::vector<uint8_t> country_untaxed_trade;
     // Per cell (dense, cell_count). 0 when unknown.
     std::vector<int64_t> cell_population;
     std::vector<int64_t> cell_unemployed;      // levy / volunteer pool
@@ -213,6 +216,7 @@ struct MilitaryPlayerCommandRejection {
     const char *command;
     int64_t caller_sequence;
     const char *reason;
+    bool ok = false; // diplomacy also answers orders that took effect
 };
 
 // Dated order admitted through the host and applied by the military owner.

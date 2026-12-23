@@ -11,6 +11,7 @@ extends Node2D
 ## 3. 设立/迁治选址三色分层预览（新增覆盖 / 邻区划拨 / 迁出退回散地）、点击落印涟漪与待生效虚线官印。
 
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 const HoverGeometry = preload("res://scripts/rendering/district_hover_geometry.gd")
 const PlanningPreviewDraw = preload("res://scripts/rendering/district_planning_preview_draw.gd")
 const HoverCellDraw = preload("res://scripts/rendering/district_hover_cell_draw.gd")
@@ -341,8 +342,8 @@ func _refresh_district_cache(force: bool = false) -> void:
 	var dids: PackedInt32Array = snap.get("district_ids", PackedInt32Array())
 	var slots: PackedInt32Array = snap.get("district_country_slots", PackedInt32Array())
 	var centers: PackedInt32Array = snap.get("district_center_cells", PackedInt32Array())
-	var names: PackedStringArray = snap.get("district_name_overrides", PackedStringArray())
 	var caps: PackedInt32Array = snap.get("country_capital_cells", PackedInt32Array())
+	_name_by_did = DistrictNaming.resolve_world_map(snap)
 	for i in range(dids.size()):
 		var did := int(dids[i])
 		if did <= 0:
@@ -351,8 +352,6 @@ func _refresh_district_cache(force: bool = false) -> void:
 			_slot_by_did[did] = int(slots[i])
 		if i < centers.size():
 			_center_by_did[did] = int(centers[i])
-		if i < names.size():
-			_name_by_did[did] = String(names[i]).strip_edges()
 	for cap_c in caps:
 		if int(cap_c) >= 0:
 			_capital_cells[int(cap_c)] = true
@@ -500,9 +499,7 @@ func _build_district_geometry(did: int) -> Dictionary:
 	var banner_title := ""
 	if is_foreign:
 		var cname := _resolve_country_name(owner_slot, sample_cell)
-		var dname := String(_name_by_did.get(did, ""))
-		if dname.is_empty():
-			dname = "首都直辖区" if is_cap else ("第 %d 行政区" % did)
+		var dname := String(_name_by_did.get(did, DistrictNaming.resolve_name(is_cap)))
 		banner_title = ("%s · %s" % [cname, dname]) if not cname.is_empty() else dname
 
 	var lift_scale := LIFT_SCALE

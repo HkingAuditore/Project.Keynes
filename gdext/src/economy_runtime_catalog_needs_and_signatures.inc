@@ -175,9 +175,9 @@
             error = "market_v2_need_entry_invalid";
             return false;
         }
-        // 世界难度：按需求档位把强度折进"每人基础数量"。所有消费点
-        // （下单、生存线、满意度分母、生活成本、承载力、殖民/军队口粮）
-        // 都读 `_needs[]`，所以只在装表时乘一次，热路径不增加乘法。
+        // 世界难度：按需求档位把强度折进普通需求与满意度分母 `base_qty_per_person`；
+        // 生理生存线 `survival_base_qty_per_person` 使用独立的 `_survival_scale_q16`，
+        // 与普通需求解耦，避免高难度下超额生活诉求把居民直接压进饿死/全员自留死锁。
         const int32_t need_tier = need_satisfaction_tiers[need_stable[n]];
         const size_t scale_index = static_cast<size_t>(std::clamp(
             need_tier - SAT_DIM_BASIC, 0,
@@ -187,18 +187,40 @@
             ? need_base[n]
             : std::max<int64_t>(1, mul_div_sat(need_base[n], tier_scale_q16,
                                                Q16_ONE, _saturation_count));
+        const int64_t scaled_survival_base_qty = _survival_scale_q16 == Q16_ONE
+            ? need_base[n]
+            : std::max<int64_t>(1, mul_div_sat(need_base[n], _survival_scale_q16,
+                                               Q16_ONE, _saturation_count));
+        auto scale_elast_i32 = [&](int32_t base_v, size_t slot, int64_t lo, int64_t hi) -> int32_t {
+            const int64_t s = _elasticity_scales_q16[slot];
+            if (s == Q16_ONE) return base_v;
+            return static_cast<int32_t>(std::clamp<int64_t>(
+                static_cast<int64_t>(base_v) * s / Q16_ONE, lo, hi));
+        };
+        const int32_t scaled_wealth_elast = scale_elast_i32(
+            need_wealth_elasticity[n], ELASTICITY_WEALTH, -Q16_ONE, Q16_ONE * 4);
+        const int32_t scaled_wealth_min = scale_elast_i32(
+            need_wealth_min[n], ELASTICITY_WEALTH_MIN, 0, Q16_ONE * 4);
+        const int32_t scaled_wealth_max = scale_elast_i32(
+            need_wealth_max[n], ELASTICITY_WEALTH_MAX,
+            scaled_wealth_min, std::numeric_limits<int32_t>::max());
+        const int32_t scaled_pq_elast = scale_elast_i32(
+            need_price_quantity_elasticity[n], ELASTICITY_PRICE, 0, Q16_ONE * 4);
+        const int32_t scaled_pq_floor = scale_elast_i32(
+            need_price_quantity_floor[n], ELASTICITY_PRICE_FLOOR, 0, Q16_ONE);
         _needs[n] = {need_stable[n], need_priority[n], variants_begin, variants_count,
-                     scaled_base_qty, need_wealth_elasticity[n], need_wealth_min[n],
-                     need_wealth_max[n], need_price_quantity_elasticity[n],
-                     need_price_quantity_floor[n], need_env[n],
+                     scaled_base_qty, scaled_survival_base_qty,
+                     scaled_wealth_elast, scaled_wealth_min,
+                     scaled_wealth_max, scaled_pq_elast,
+                     scaled_pq_floor, need_env[n],
                      need_living_weights[need_stable[n]],
                      need_satisfaction_tiers[need_stable[n]],
                      need_satisfaction_weights[need_stable[n]]};
         for (size_t anchor = 0; anchor < HOUSEHOLD_WEALTH_ANCHORS_Q16.size(); ++anchor) {
             const int32_t anchor_q16 = HOUSEHOLD_WEALTH_ANCHORS_Q16[anchor];
             const int64_t val = anchor_q16 <= 0
-                ? (need_wealth_elasticity[n] > 0 ? 0 : Q16_ONE)
-                : pow_q16(anchor_q16, need_wealth_elasticity[n], _saturation_count);
+                ? (scaled_wealth_elast > 0 ? 0 : Q16_ONE)
+                : pow_q16(anchor_q16, scaled_wealth_elast, _saturation_count);
             _needs[n].wealth_lut_q16[anchor] = static_cast<int32_t>(
                 std::clamp<int64_t>(val, 0, std::numeric_limits<int32_t>::max()));
         }
@@ -278,7 +300,12 @@
                 _good_household_savings_threshold_months_q16[
                     component_goods[component]]);
         }
-        _variants[v] = {comp_begin, comp_count, variant_preference[v], variant_elasticity[v],
+        const int32_t scaled_var_price_elast = _elasticity_scales_q16[ELASTICITY_PRICE] == Q16_ONE
+            ? variant_elasticity[v]
+            : static_cast<int32_t>(std::clamp<int64_t>(
+                static_cast<int64_t>(variant_elasticity[v]) *
+                    _elasticity_scales_q16[ELASTICITY_PRICE] / Q16_ONE, 0, Q16_ONE * 4));
+        _variants[v] = {comp_begin, comp_count, variant_preference[v], scaled_var_price_elast,
                         variant_env[v], std::max<int64_t>(1, reference_cost)};
         _variants[v].service_q16 = variant_service[v];
         _variants[v].satisfaction_grade_q16 = variant_grade[v];
@@ -287,10 +314,13 @@
         _variants[v].bonus_grade_q16 = variant_bonus_grade[v];
         const int32_t base_wealth_elasticity = reference_cost > 0
             ? static_cast<int32_t>(weighted_wealth_elasticity / reference_cost) : 0;
+        const int64_t raw_var_wealth_elast =
+            static_cast<int64_t>(base_wealth_elasticity) + variant_class_wealth_delta[v];
         _variants[v].wealth_elasticity_q16 = static_cast<int32_t>(
             std::clamp<int64_t>(
-                static_cast<int64_t>(base_wealth_elasticity) +
-                    variant_class_wealth_delta[v],
+                _elasticity_scales_q16[ELASTICITY_WEALTH] == Q16_ONE
+                    ? raw_var_wealth_elast
+                    : raw_var_wealth_elast * _elasticity_scales_q16[ELASTICITY_WEALTH] / Q16_ONE,
                 -Q16_ONE, Q16_ONE * 2));
         _variants[v].savings_threshold_months_q16 = static_cast<int32_t>(
             std::clamp<int64_t>(mul_div_sat(
