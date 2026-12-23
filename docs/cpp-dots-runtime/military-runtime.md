@@ -51,7 +51,7 @@
 
 ## 6. 已知问题与边界
 
-- **经济侧潜在崩溃（合并后未再复现）**：纪元间隙的军团人员通道（下船/解散）与 POD 拥有状态同步存在差 1 的人口守恒问题，曾在“启蒙时代授予科技、三国相邻、种子 12”第 133 天触发 `population_conservation_failed`；合入外交/经济改动后种子 12/20 满 3 年均 0 崩溃，原复现命令保留：`PK_SWEEP_BORDER=1 PK_SWEEP_ERA=5 PK_SWEEP_TECHS=< T5 > PK_SWEEP_SEED=12 PK_SWEEP_DAYS=140`，见 `tools/ci/military_seed_sweep.py`）。基线 AI 在该局不夺格，故此前未暴露；属经济运行时问题，尚未修复。
+- **经济侧潜在崩溃（合并后未再复现）**：纪元间隙的军团人员通道（下船/解散）与 POD 拥有状态同步存在差 1 的人口守恒问题，曾在“启蒙时代授予科技、三国相邻、种子 12”第 133 天触发 `population_conservation_failed`；合入外交/经济改动后种子 12/20 满 3 年不再复现，但王国 `seed 39` 第 401 天仍触发同一错误（根因未变），原复现命令保留：`PK_SWEEP_BORDER=1 PK_SWEEP_ERA=5 PK_SWEEP_TECHS=< T5 > PK_SWEEP_SEED=12 PK_SWEEP_DAYS=140`，见 `tools/ci/military_seed_sweep.py`）。基线 AI 在该局不夺格，故此前未暴露；属经济运行时问题，尚未修复。
 - **既有失败（非军事）**：`military_unit_unlock_consistency_test`（`gunsmithy.tres` 多要求 `tech.timber_sawing`，经济侧资源）、`ui_scene_structure_test` 16 项（外交页、宣战横幅、调试页的控件构造方式）、`military_native_binding_test` 的大场景 p95 ≤ 2 ms（基线约 8 ms）。
 - 后期时代统计用“小经济 + 直接授科技”采样，军团规模只有 2～15 人，不能代表完整长局的后期兵力；真实跨时代结论以长期场景为准。
 - P5B 的“5 名试玩者”验收需要真人，尚未进行；与外交分支的合并与 AI 求和事件联调待对方提交后完成。
