@@ -83,10 +83,13 @@ function main() {
     mt.addRegion(0.0, loopLen, "Ambience_Loop", P.regionLoopMode.Looping);
 
     var biomeKeys = Object.keys(manifest.biomes);
-    var bgsCurve = [[0.00, -80.0], [0.04, -30.0], [0.25, -10.0], [0.65, -2.5], [1.00, 0.0]];
-    var detailCurve = [[0.00, -80.0], [0.22, -80.0], [0.40, -14.0], [0.75, -4.0], [1.00, 0.0]];
-    // Zooming out to global overview gently softens ground-level ambience.
-    var masterZoomCurve = [[0.00, 2.0], [0.35, 0.0], [0.70, -6.5], [1.00, -14.0]];
+    // Ambience_v4 stems average -31..-40 dB (BGM is -19..-23 dB), so lift BGS beds
+    // cleanly into the audible layer and scale strongly with camera proximity.
+    var bgsCurve = [[0.00, -80.0], [0.03, -22.0], [0.18, -5.0], [0.55, 2.5], [1.00, 6.5]];
+    var detailCurve = [[0.00, -80.0], [0.15, -28.0], [0.35, -7.0], [0.70, 0.5], [1.00, 4.5]];
+    // Closer camera (CameraZoom -> 0.0) makes the visible biome/city soundscape much stronger;
+    // zooming out to globe overview (CameraZoom -> 1.0) smoothly recedes it into the distance.
+    var masterZoomCurve = [[0.00, 6.0], [0.25, 3.0], [0.50, -1.5], [0.75, -8.5], [1.00, -20.0]];
 
     for (var i = 0; i < biomeKeys.length; i++) {
         var bKey = biomeKeys[i];
@@ -138,13 +141,24 @@ function main() {
         console.log("Added spatial soundscape layer: " + bKey + " (param=" + spec.param + ")");
     }
 
-    // Master zoom attenuation + gentle distant airiness EQ
+    // Master zoom attenuation + gentle distant airiness EQ + smooth start/stop ADSR
     automatePoints(ev.masterTrack.mixerGroup, "volume", zoomParam, masterZoomCurve);
+    try {
+        var adsr = ev.masterTrack.mixerGroup.addModulator("ADSRModulator", "volume");
+        if (adsr) {
+            adsr.initialValue = -80.0;
+            adsr.peakValue = 0.0;
+            adsr.sustainValue = 0.0;
+            adsr.finalValue = -80.0;
+            adsr.attackTime = 800;
+            adsr.releaseTime = 1200;
+        }
+    } catch (eAdsr) {}
     try {
         var eq = ev.masterTrack.mixerGroup.effectChain.addEffect("ThreeEQEffect");
         if (eq) {
-            automatePoints(eq, "highGain", zoomParam, [[0.0, 1.0], [0.5, 0.0], [1.0, -5.0]]);
-            automatePoints(eq, "lowGain", zoomParam, [[0.0, 0.0], [0.6, -1.0], [1.0, -3.0]]);
+            automatePoints(eq, "highGain", zoomParam, [[0.0, 1.5], [0.5, 0.0], [1.0, -5.0]]);
+            automatePoints(eq, "lowGain", zoomParam, [[0.0, 0.5], [0.6, -1.0], [1.0, -3.5]]);
         }
     } catch (eEq) {}
 

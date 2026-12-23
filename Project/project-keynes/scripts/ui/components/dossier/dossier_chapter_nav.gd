@@ -157,6 +157,7 @@ func _gui_input(event: InputEvent) -> void:
 				var question := String(chapter.get("question", "")).strip_edges()
 				tooltip_text = String(chapter.label) if question.is_empty() \
 					else "%s\n%s" % [String(chapter.label), question]
+				preload("res://scripts/ui/ui_audio_feedback.gd").play_hover(self, &"page", StringName("ch_%d" % hit))
 			else:
 				tooltip_text = ""
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hit >= 0 \

@@ -393,7 +393,7 @@ func _on_card_pressed(index: int) -> void:
 		return
 	reveal_all()
 	_set_pending("等待册封…")
-	var stamp_text := "待定"
+	var stamp_text := ""
 	for card_index in _cards.size():
 		if _cards[card_index].candidate_empty():
 			continue

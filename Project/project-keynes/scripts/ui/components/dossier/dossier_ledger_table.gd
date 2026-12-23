@@ -362,6 +362,9 @@ func _update_hover(point: Vector2) -> void:
 			tooltip_text = ""
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 			if header >= 0 or row_index >= 0 else Control.CURSOR_ARROW
+		if header >= 0 or row_index >= 0:
+			preload("res://scripts/ui/ui_audio_feedback.gd").play_hover(
+				self, &"click", StringName("h%d_r%d_%s" % [header, row_index, action]))
 		queue_redraw()
 
 

@@ -159,6 +159,11 @@ func selected_card_control() -> Control:
 
 
 func _play_sfx(path: String) -> void:
+	var cue: StringName = &"ideology_draw" if path == SFX_DRAW else (&"ideology_choose" if path == SFX_CHOOSE else &"")
+	var audio := get_node_or_null("/root/GameAudio")
+	if not cue.is_empty() and audio != null and audio.has_method("play_event_cue"):
+		if audio.play_event_cue(cue):
+			return
 	if _sfx == null or not ResourceLoader.exists(path):
 		return
 	var stream := ResourceLoader.load(path) as AudioStream

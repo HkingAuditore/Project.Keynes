@@ -29,6 +29,15 @@ func _click(control: Control) -> void:
 	await get_tree().process_frame
 
 
+func _hover(control: Control) -> void:
+	var point := control.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	get_viewport().push_input(motion, true)
+	await get_tree().process_frame
+
+
 func _button(cue: StringName = &"") -> Button:
 	var button := Button.new()
 	button.position = Vector2(20, 20)
@@ -154,6 +163,60 @@ func _run() -> void:
 	_check(_heard == [&"open", &"close"], "production return closes with different cue: " + str(_heard))
 	menu.queue_free()
 	await get_tree().process_frame
+	# Hover, rapid sweep, custom interactive controls, and non-interactive rejection.
+	var feedback_cls := preload("res://scripts/ui/ui_audio_feedback.gd")
+	var row_a := _button()
+	row_a.position = Vector2(20, 120)
+	var row_b := _button(&"confirm")
+	row_b.position = Vector2(220, 120)
+	var disabled_hover := _button()
+	disabled_hover.position = Vector2(420, 120)
+	disabled_hover.disabled = true
+	var custom_card := PanelContainer.new()
+	custom_card.position = Vector2(20, 200)
+	custom_card.size = Vector2(180, 50)
+	custom_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	add_child(custom_card)
+	var plain_panel := PanelContainer.new()
+	plain_panel.position = Vector2(220, 200)
+	plain_panel.size = Vector2(180, 50)
+	add_child(plain_panel)
+	await get_tree().process_frame
+	await get_tree().create_timer(.22).timeout
+	_heard.clear()
+	await _hover(row_a)
+	_check(_heard == [&"hover"], "pointer hover plays subtle hover cue: " + str(_heard))
+	await get_tree().create_timer(.06).timeout
+	await _hover(row_b)
+	_check(_heard == [&"hover", &"sweep"], "rapid pointer sweep across buttons plays sweep cue: " + str(_heard))
+	await get_tree().create_timer(.06).timeout
+	await _hover(disabled_hover)
+	_check(_heard.size() == 2, "disabled button stays silent on hover")
+	await get_tree().create_timer(.22).timeout
+	_heard.clear()
+	await _hover(plain_panel)
+	await _click(plain_panel)
+	_check(_heard.is_empty(), "non-interactive panel stays silent on hover and click")
+	await get_tree().create_timer(.22).timeout
+	_heard.clear()
+	await _hover(custom_card)
+	_check(_heard == [&"hover"], "custom clickable control plays hover cue: " + str(_heard))
+	await get_tree().create_timer(.22).timeout
+	await _click(custom_card)
+	_check(_heard == [&"hover", &"click"], "custom clickable control plays click cue: " + str(_heard))
+	await get_tree().create_timer(.22).timeout
+	_heard.clear()
+	feedback_cls.play_tile(self, &"tile_select", 0.88, 1.0)
+	await get_tree().create_timer(.06).timeout
+	feedback_cls.play_tile(self, &"tile_paint", 0.62, 1.06)
+	_check(_heard == [&"tile_select", &"tile_paint"], "map tile click and paint cues play: " + str(_heard))
+	row_a.queue_free()
+	row_b.queue_free()
+	disabled_hover.queue_free()
+	custom_card.queue_free()
+	plain_panel.queue_free()
+	await get_tree().create_timer(.6).timeout
+	_check(int(_audio.diagnostics().ui_voices) == 0, "hover/sweep/tile one-shots release cleanly")
 	settings.update(_before, false)
 	print("UI_AUDIO_FEEDBACK_TEST_OK=", not _failed)
 	get_tree().quit(1 if _failed else 0)

@@ -2,7 +2,7 @@ extends PanelContainer
 class_name BuildingOptionRow
 
 ## 产业卡展示本地经营数据，完整建材报价和配方由悬浮详情承载。
-## 折叠组卡（档位卡 / 多变体作物选项）使用右侧竖向展开拉手（▸ / ◂）向右展开，
+## 折叠组卡（档位卡 / 多变体作物选项）使用右侧竖向展开拉手（▶ / ◀）向右展开，
 ## 底部不再复用建造按钮；单变体的作物选项仍然直接建造。
 ##
 ## 触摸档（TouchUI.is_touch()）走单独一条路：引擎在抬手时不发 mouse_exited，
@@ -347,7 +347,7 @@ func _apply_button_state() -> void:
 	_fold_handle.visible = is_group
 	if is_group:
 		var opened := bool(_fold_action.get("expanded", false))
-		_fold_handle.text = "◂" if opened else "▸"
+		_fold_handle.text = "◀" if opened else "▶"
 		_fold_handle.tooltip_text = _fold_tooltip_text()
 		_fold_handle.accessibility_name = _fold_handle.tooltip_text
 		return

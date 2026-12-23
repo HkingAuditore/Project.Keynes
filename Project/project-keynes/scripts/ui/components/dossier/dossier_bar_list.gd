@@ -72,6 +72,8 @@ func _gui_input(event: InputEvent) -> void:
 			tooltip_text = String(_rows[index].get("tooltip", "")) if index >= 0 else ""
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 				if selectable and index >= 0 else Control.CURSOR_ARROW
+			if selectable and index >= 0:
+				preload("res://scripts/ui/ui_audio_feedback.gd").play_hover(self, &"click", StringName("b_%d" % index))
 			queue_redraw()
 	elif event is InputEventMouseButton and selectable:
 		var button := event as InputEventMouseButton

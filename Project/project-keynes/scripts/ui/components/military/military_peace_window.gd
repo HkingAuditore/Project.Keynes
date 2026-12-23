@@ -744,7 +744,11 @@ func _on_submit() -> void:
 		return
 	_set_status("", false)
 	UIAnimation.stamp_confirm(self)
-	preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm")
+	var audio := get_node_or_null("/root/GameAudio")
+	if audio != null and audio.has_method("play_event_cue"):
+		audio.play_event_cue(&"peace_treaty")
+	else:
+		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm")
 	submit_requested.emit({"war_id": _war_id, "terms": terms})
 
 

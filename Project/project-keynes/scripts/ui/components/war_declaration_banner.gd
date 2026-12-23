@@ -611,7 +611,11 @@ func _show_with_ceremony(is_defender: bool) -> void:
 
 
 func _play_seal_slam(standalone: bool) -> void:
-	UIAudioFeedbackScript.play_for(self, &"family_seal")
+	var audio := get_node_or_null("/root/GameAudio")
+	if audio != null and audio.has_method("play_event_cue"):
+		audio.play_event_cue(&"war_declared")
+	else:
+		UIAudioFeedbackScript.play_for(self, &"family_seal")
 	if UIAnimation.reduced_motion():
 		_seal_rect.modulate.a = 1.0
 		_seal_rect.scale = Vector2.ONE

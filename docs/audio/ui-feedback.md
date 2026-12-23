@@ -13,17 +13,23 @@ Windows 沿用 `GameSettings -> GameAudio -> FMOD UI.bank`。进入主菜单即�
 | 开始游戏、应用设置、确认 | confirm / UI/Confirm | 低沉的落印式轻敲 |
 | 开关启用 / 关闭 | toggle_on、toggle_off / UI/ToggleOn、UI/ToggleOff | 音高和滤波不同的两种干响 |
 | 滑块拖动后松手 | tick / UI/Tick | 很轻的短擦声 |
+| 鼠标悬停 / 快速扫过 | hover、sweep / UI/Tick（分级音量与递增音高） | 轻柔克制的纸缘轻触，连扫时音高轻盈递增 |
+| 地图地块点选 / 连续涂刷 | tile_select / UI/Click、tile_paint / UI/Tick | 陆地清脆、水域柔和；涂刷轻快短促 |
 
-默认不给悬停、连续滚轮、每日数据刷新、程序赋值加音效。各 cue 有 45–120 ms
-冷却，音频文件最长约 0.44 秒，控制连续点击时的叠音。
+悬停与扫过仅在桌面指针近期真实移动（`InputEventMouseMotion`）且未按住鼠标拖拽、非触摸模式下触发，
+避免面板弹出瞬间静止鼠标下方的按钮误响。各 cue 有 38–120 ms 冷却，音频文件最长约 0.44 秒，
+控制连续点击与扫过时的叠音。
 
 ## 接线与扩展
 
 `GameAudio` 初始化成功后拥有一个 `ui_audio_feedback.gd` 子节点。它仅在进入
 场景时扫描一次已有节点，再监听 `SceneTree.node_added` 为动态控件连接信号；
-不逐帧扫描。默认处理 `BaseButton`（包括 LinkButton / TextureButton）、
-`OptionButton`、`TabBar.tab_clicked` 和 `Slider.drag_ended`。
+不逐帧扫描。默认处理 `BaseButton`（包括 LinkButton / TextureButton / MenuButton）、
+`OptionButton`、`PopupMenu`、`TabBar`（`tab_hovered` / `tab_clicked`）、`Slider`、
+`ItemList`、`Tree`，以及设为 `CURSOR_POINTING_HAND` 或带有 `metadata/ui_sound` 的自定义 `Control`。
 鼠标与 `ui_accept` 按钮激活走同一条路径；不监听程序同步常用的 `toggled` / `value_changed`。
+多子项自绘控件在内部悬停项切换时调用 `UIAudioFeedback.play_hover`；地图地块点击与涂刷通过
+`UIAudioFeedback.play_tile` 接入。
 
 语义通过控件 `metadata/ui_sound` 指定，不依赖中文按钮文字：
 

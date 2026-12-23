@@ -30,6 +30,24 @@ func _init() -> void:
 		"war pressure takes priority and maps to War state")
 	_check(AggregatorScript.desired_music_state(0.2, 0.0, 0.7, 0.3) == AggregatorScript.MUSIC_STATE_CEREMONY,
 		"high ceremony maps to Ceremony state")
+	var opening_score := AggregatorScript.prosperity_score_from_summary({
+		"ok": true, "population": 200, "resident_population": 200,
+		"owner_employed": 40, "employee_employed": 60,
+		"satisfaction_q16": int(0.55 * 65536.0),
+		"income_per_day": 100, "expense_per_day": 100,
+		"utilization_q16": int(0.45 * 65536.0),
+		"building_suspended_units": 0,
+	}, 200)
+	_check(opening_score < 0.55, "idle opening summary stays below Prosperity threshold")
+	var booming_score := AggregatorScript.prosperity_score_from_summary({
+		"ok": true, "population": 360, "resident_population": 360,
+		"owner_employed": 90, "employee_employed": 210,
+		"satisfaction_q16": int(0.84 * 65536.0),
+		"income_per_day": 280, "expense_per_day": 200,
+		"utilization_q16": int(0.80 * 65536.0),
+		"building_suspended_units": 0,
+	}, 200)
+	_check(booming_score >= 0.55, "booming player economy crosses Prosperity threshold")
 	print("MUSIC_SITUATION_AGGREGATOR_TEST_OK=", not _failed)
 	quit(1 if _failed else 0)
 

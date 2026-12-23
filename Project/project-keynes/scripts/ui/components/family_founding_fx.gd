@@ -161,10 +161,11 @@ class ConfirmationSeal:
 		modulate.a = 1.0
 		_ring_tex.modulate.a = 0.0
 
-	func stamp(stamp_text: String = "立族") -> void:
+	func stamp(stamp_text: String = "") -> void:
 		if _tween != null and _tween.is_valid():
 			_tween.kill()
 		_label.text = stamp_text
+		_label.visible = not stamp_text.is_empty()
 		visible = true
 		pivot_offset = size * 0.5
 		_ring_tex.pivot_offset = _ring_tex.size * 0.5

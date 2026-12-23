@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Processes world pointer and keyboard input and resolves tile selection.
 
+const UIAudioFeedback := preload("res://scripts/ui/ui_audio_feedback.gd")
+
 
 static func _handle_touch_gm_gesture(owner: PlayerController, event: InputEvent) -> bool:
 	var touch := event as InputEventScreenTouch
@@ -64,6 +66,7 @@ static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -
 			and event.button_index == MOUSE_BUTTON_RIGHT
 		if cancel_key or cancel_mouse:
 			owner.cancel_military_arm_order()
+			UIAudioFeedback.play_tile(owner, &"close", 0.78, 1.0)
 			owner.get_viewport().set_input_as_handled()
 			return
 	if owner._annual_report_flow.is_open():
@@ -135,23 +138,36 @@ static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -
 static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void:
 	if owner._runtime_host == null or owner._runtime_host.current_map() == null:
 		return
-	var cell: Variant = HexUtils.world_to_wrapped_cell(owner._runtime_host.current_map(), world_pos,
+	var map = owner._runtime_host.current_map()
+	var cell: Variant = HexUtils.world_to_wrapped_cell(map, world_pos,
 		owner._runtime_host.hex_size)
 	# 议和窗口开着时地图就是「交割选格」：部队/战线拾取必须让路，否则停在候选格上的
 	# 部队棋子会先抢走这次点击。
 	if owner.WorldInput._peace_window_open(owner) or _tax_paint_open(owner):
 		if cell != null:
 			owner.select_cell(cell)
+			if _tax_paint_open(owner):
+				UIAudioFeedback.play_tile(owner, &"tile_paint", 0.72, 1.02)
+			else:
+				UIAudioFeedback.play_tile(owner, &"tile_select", 0.90, 1.04)
 		return
 	# 部队指令模式下地图点击是目标格，保持旧语义；否则先给军务档案一次拾取机会。
 	if owner._state.military_order_mode.is_empty() and owner.military_map_pick(world_pos):
+		UIAudioFeedback.play_tile(owner, &"tile_select", 0.95, 0.94)
 		return
 	if owner._state.military_order_mode.is_empty() and owner._cell_situation_picker.is_valid() and owner._camera != null:
 		var alert_cell := int(owner._cell_situation_picker.call(owner._camera.safe_world_to_screen(world_pos)))
 		if alert_cell >= 0:
-			cell = owner._runtime_host.current_map().cell_at(alert_cell)
+			cell = map.cell_at(alert_cell)
 	if cell != null:
+		var was_order_mode := not owner._state.military_order_mode.is_empty()
 		owner.select_cell(cell)
+		if was_order_mode:
+			UIAudioFeedback.play_tile(owner, &"confirm", 0.92, 1.0)
+		else:
+			var idx := int(cell.index)
+			var is_water := idx >= 0 and idx < map.is_water_arr.size() and map.is_water_arr[idx] != 0
+			UIAudioFeedback.play_tile(owner, &"tile_select", 0.72 if is_water else 0.88, 0.90 if is_water else 1.0)
 
 
 static func _tax_paint_open(owner: PlayerController) -> bool:
@@ -169,6 +185,7 @@ static func _handle_tax_paint_input(owner: PlayerController, event: InputEvent) 
 		and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT
 	if cancel_key or cancel_mouse:
 		owner._ui_manager.call("close_tax_paint")
+		UIAudioFeedback.play_tile(owner, &"close", 0.78, 1.0)
 		return true
 	var continuous: bool = owner._ui_manager.has_method("is_tax_paint_continuous") \
 		and bool(owner._ui_manager.call("is_tax_paint_continuous"))
@@ -198,7 +215,8 @@ static func _paint_screen_pos(owner: PlayerController, screen_pos: Vector2, add_
 	var cell: Variant = HexUtils.world_to_wrapped_cell(
 		owner._runtime_host.current_map(), world_pos, owner._runtime_host.hex_size)
 	if cell != null and owner._ui_manager != null:
-		owner._ui_manager.call("handle_tax_paint_map_cell", int(cell.index), add_only)
+		if bool(owner._ui_manager.call("handle_tax_paint_map_cell", int(cell.index), add_only)):
+			UIAudioFeedback.play_tile(owner, &"tile_paint", 0.62, 1.06)
 
 
 ## True while the peace window owns map clicks (see select_cell / _on_tile_tapped).

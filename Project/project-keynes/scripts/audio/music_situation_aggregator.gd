@@ -17,7 +17,7 @@ const TENSION_RELEASE_SECONDS := 4.0
 const WAR_ATTACK_SECONDS := 1.2
 const WAR_RELEASE_SECONDS := 10.0
 const CEREMONY_DECAY_SECONDS := 12.0
-const STATE_MIN_HOLD_SECONDS := 16.0
+const STATE_MIN_HOLD_SECONDS := 48.0
 
 const MUSIC_STATE_EXPLORE := 0
 const MUSIC_STATE_PROSPERITY := 1
@@ -77,6 +77,8 @@ var _social_pressure := 0.5
 var _weather_pressure := 0.0
 var _local_pressure := 0.0
 var _military_pressure := 0.0
+var _prosperity_score := 0.0
+var _prosperity_impulse := 0.0
 var _activity := 0.0
 var _crisis_impulse := 0.0
 var _tension_target := 0.275
@@ -86,6 +88,7 @@ var _war_value := 0.0
 var _ceremony_value := 0.0
 var _music_state := MUSIC_STATE_EXPLORE
 var _state_hold_remaining := 0.0
+var _baseline_population := -1
 var _last_tension_sent := -1.0
 var _last_war_sent := -1.0
 var _last_ceremony_sent := -1.0
@@ -142,6 +145,8 @@ func configure(runtime_host, generator, player_controller) -> void:
 	_weather_pressure = 0.0
 	_local_pressure = 0.0
 	_military_pressure = 0.0
+	_prosperity_score = 0.0
+	_prosperity_impulse = 0.0
 	_activity = 0.0
 	_crisis_impulse = 0.0
 	_tension_target = 0.275
@@ -150,7 +155,8 @@ func configure(runtime_host, generator, player_controller) -> void:
 	_war_value = 0.0
 	_ceremony_value = 0.0
 	_music_state = MUSIC_STATE_EXPLORE
-	_state_hold_remaining = 0.0
+	_state_hold_remaining = STATE_MIN_HOLD_SECONDS
+	_baseline_population = -1
 	_last_tension_sent = -1.0
 	_last_war_sent = -1.0
 	_last_ceremony_sent = -1.0
@@ -192,6 +198,7 @@ func refresh_global_from_commit() -> void:
 		if _runtime_host != null and _runtime_host.has_method("is_fog_of_war_enabled") else _fog_enabled
 	_consume_gameplay_events()
 	_consume_economy_events()
+	_refresh_player_prosperity()
 	_refresh_weather_pressure()
 	if _world_clock_day() >= 0:
 		_last_commit_day = _world_clock_day()
@@ -275,7 +282,10 @@ func process_audio_update(delta: float) -> Dictionary:
 		return diagnostics()
 	var step := maxf(delta, 0.0)
 	_crisis_impulse = maxf(0.0, _crisis_impulse - step / CRISIS_IMPULSE_SECONDS)
-	_activity = maxf(0.0, _activity - step / CRISIS_IMPULSE_SECONDS)
+	_prosperity_impulse = maxf(0.0, _prosperity_impulse - step / (CRISIS_IMPULSE_SECONDS * 2.0))
+	var activity_target_val := clampf(_prosperity_score + _prosperity_impulse, 0.0, 1.0)
+	var activity_alpha := 1.0 - exp(-step / 4.0)
+	_activity = lerpf(_activity, activity_target_val, clampf(activity_alpha, 0.0, 1.0))
 	# Military pressure is a slow burn: it releases on the tension release curve
 	# so a war does not vanish from the score between battles.
 	_military_pressure = maxf(0.0, _military_pressure - step / WAR_RELEASE_SECONDS)
@@ -330,7 +340,7 @@ static func desired_music_state(tension: float, war: float, ceremony: float, act
 		return MUSIC_STATE_CEREMONY
 	if tension >= 0.58:
 		return MUSIC_STATE_TENSION
-	if activity >= 0.45 and tension < 0.45:
+	if activity >= 0.55 and tension < 0.45:
 		return MUSIC_STATE_PROSPERITY
 	return MUSIC_STATE_EXPLORE
 
@@ -399,55 +409,82 @@ func _consume_gameplay_events() -> void:
 		return
 	_gameplay_event_cursor = int(batch.get("last_event_id", _gameplay_event_cursor))
 	var types: PackedInt32Array = batch.get("type", PackedInt32Array())
+	var entity_handles: PackedInt64Array = batch.get("entity_handle", PackedInt64Array())
+	var cell_indices: PackedInt32Array = batch.get("cell_idx", PackedInt32Array())
 	var payload_i0: PackedInt32Array = batch.get("payload_i0", PackedInt32Array())
+	var payload_i1: PackedInt32Array = batch.get("payload_i1", PackedInt32Array())
 	var payload_i3: PackedInt32Array = batch.get("payload_i3", PackedInt32Array())
 	for index in range(count):
 		var event_type := int(types[index]) if index < types.size() else 0
+		var cell_idx := int(cell_indices[index]) if index < cell_indices.size() else -1
+		var handle := int(entity_handles[index]) if index < entity_handles.size() else 0
 		if event_type == GameplayEventBus.EVENT_ECONOMY_SOCIAL_PRESSURE:
+			if not _is_player_cell(cell_idx):
+				continue
 			var level := int(payload_i0[index]) if index < payload_i0.size() else 2
 			var previous := int(payload_i3[index]) if index < payload_i3.size() else level
 			_social_pressure = social_pressure_score(level)
 			if level < previous:
 				_crisis_impulse = maxf(_crisis_impulse, 0.75)
 		elif event_type == GameplayEventBus.EVENT_WEATHER_OBSERVED:
+			if not _is_player_cell(cell_idx):
+				continue
 			_crisis_impulse = maxf(_crisis_impulse, 0.35)
 		elif event_type >= GameplayEventBus.MILITARY_EVENT_TYPE_MIN \
 				and event_type <= GameplayEventBus.MILITARY_EVENT_TYPE_MAX:
-			_consume_military_event(event_type, payload_i0, payload_i3, index)
+			_consume_military_event(event_type, cell_idx, payload_i0, payload_i1, payload_i3, index)
 		elif event_type in [GameplayEventBus.EVENT_ECONOMY_CONSTRUCTION_COMPLETED,
-				GameplayEventBus.EVENT_ECONOMY_TRADE_ARRIVED,
-				GameplayEventBus.EVENT_TERRAIN_FLIP]:
-			_activity = maxf(_activity, 0.75)
+				GameplayEventBus.EVENT_ECONOMY_TRADE_ARRIVED]:
+			if not _is_player_cell(cell_idx):
+				continue
+			# Modest positive momentum from player-owned construction/trade; cannot
+			# trigger Prosperity on its own without strong underlying economic health.
+			_prosperity_impulse = minf(0.18, _prosperity_impulse + 0.06)
 		elif event_type == GameplayEventBus.EVENT_TECHNOLOGY_ADOPTED:
-			_activity = maxf(_activity, 0.75)
+			if _player_country_handle <= 0 or handle != _player_country_handle:
+				continue
+			_prosperity_impulse = minf(0.22, _prosperity_impulse + 0.10)
 			_ceremony_value = maxf(_ceremony_value, 0.80)
 
 
 ## Military facts raise the score's tension (war declared / battle / annihilation)
-## or let it settle (war ended). Everything is table-driven off the event type so
-## there is no per-event dictionary work in the audio update path.
-func _consume_military_event(event_type: int,
-		payload_i0: PackedInt32Array, payload_i3: PackedInt32Array,
+## or let it settle (war ended). Only events involving the player's country affect
+## the player's soundtrack; AI-vs-AI conflicts are ignored.
+func _consume_military_event(event_type: int, cell_idx: int,
+		payload_i0: PackedInt32Array, payload_i1: PackedInt32Array, payload_i3: PackedInt32Array,
 		index: int) -> void:
 	var matches_player := _military_event_matches_player(payload_i0, index)
+	var matches_player_i1 := _military_event_matches_player(payload_i1, index)
+	var involves_player := matches_player or matches_player_i1 or _is_player_cell(cell_idx)
+	if not involves_player:
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	var audio: Node = tree.root.get_node_or_null("GameAudio") if tree != null and tree.root != null else null
 	match event_type:
 		GameplayEventBus.EVENT_MILITARY_WAR_DECLARED:
-			_crisis_impulse = maxf(_crisis_impulse,
-				MILITARY_WAR_DECLARED_TENSION if matches_player else 0.15)
-			_military_pressure = minf(MILITARY_WAR_TENSION_CAP,
-				_military_pressure + (0.28 if matches_player else 0.12))
+			_crisis_impulse = maxf(_crisis_impulse, MILITARY_WAR_DECLARED_TENSION)
+			_military_pressure = minf(MILITARY_WAR_TENSION_CAP, _military_pressure + 0.28)
+			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
+				audio.play_event_cue(&"war_declared")
 		GameplayEventBus.EVENT_MILITARY_WAR_ENDED:
 			_military_pressure = maxf(0.0, _military_pressure - MILITARY_WAR_ENDED_RELEASE)
 			_crisis_impulse = maxf(_crisis_impulse, 0.08)
-			if matches_player:
-				_ceremony_value = maxf(_ceremony_value, 0.65)
+			_ceremony_value = maxf(_ceremony_value, 0.65)
+			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
+				audio.play_event_cue(&"peace_treaty")
 		GameplayEventBus.EVENT_MILITARY_BATTLE_RESOLVED:
 			_crisis_impulse = maxf(_crisis_impulse,
 				MILITARY_BATTLE_WIN_TENSION if matches_player else MILITARY_BATTLE_TENSION)
 			_military_pressure = minf(MILITARY_WAR_TENSION_CAP, _military_pressure + 0.18)
-			_activity = maxf(_activity, 0.75)
+			if audio != null and audio.has_method("play_event_cue"):
+				if matches_player:
+					audio.play_event_cue(&"battle_victory")
+				elif matches_player_i1:
+					audio.play_event_cue(&"battle_defeat")
 		GameplayEventBus.EVENT_MILITARY_ARMY_DESTROYED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_ARMY_DESTROYED_TENSION)
+			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
+				audio.play_event_cue(&"battle_clash")
 		GameplayEventBus.EVENT_MILITARY_CELL_CONTROL_CHANGED:
 			# Only settlement-scale flips are worth a spike; empty wilderness
 			# control changes happen constantly on a long front.
@@ -458,6 +495,8 @@ func _consume_military_event(event_type: int,
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_ANNEXED_TENSION)
 		GameplayEventBus.EVENT_MILITARY_CONVOY_INTERCEPTED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_CONVOY_TENSION)
+			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
+				audio.play_event_cue(&"battle_clash")
 		GameplayEventBus.EVENT_MILITARY_LEVY_APPLIED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_LEVY_TENSION)
 
@@ -471,6 +510,14 @@ func _military_event_matches_player(payload_i0: PackedInt32Array, index: int) ->
 	return int(payload_i0[index]) == _player_country_slot
 
 
+func _is_player_cell(cell_idx: int) -> bool:
+	if _map == null or _player_country_slot < 0 or cell_idx < 0:
+		return false
+	if cell_idx >= _map.country_slot_arr.size():
+		return false
+	return int(_map.country_slot_arr[cell_idx]) == _player_country_slot
+
+
 func _consume_economy_events() -> void:
 	if _economy == null or not _economy.has_method("poll_events"):
 		return
@@ -479,12 +526,67 @@ func _consume_economy_events() -> void:
 	if count <= 0:
 		return
 	var kinds: PackedInt32Array = batch.get("kind", PackedInt32Array())
+	var cells: PackedInt32Array = batch.get("cell", PackedInt32Array())
 	for index in range(count):
+		var cell_idx := int(cells[index]) if index < cells.size() else -1
+		if not _is_player_cell(cell_idx):
+			continue
 		var kind := int(kinds[index]) if index < kinds.size() else 0
 		if kind in [ECONOMY_EVENT_CONSTRUCTION_COMPLETED,
-				ECONOMY_EVENT_TRADE_ARRIVED,
-				ECONOMY_EVENT_POPULATION_CHANGED]:
-			_activity = maxf(_activity, 0.5)
+				ECONOMY_EVENT_TRADE_ARRIVED]:
+			_prosperity_impulse = minf(0.18, _prosperity_impulse + 0.05)
+
+
+## Compute true national prosperity (0..1) from the player's committed economy summary:
+## requires genuinely high satisfaction, strong employment, income surplus, and active
+## production (plus growth beyond the opening baseline). Idle opening turns stay in Explore.
+static func prosperity_score_from_summary(summary: Dictionary, baseline_population: int = 0) -> float:
+	if not bool(summary.get("ok", true)):
+		return 0.0
+	var pop := int(summary.get("population", 0))
+	if pop <= 0:
+		return 0.0
+	var satisfaction := clampf(float(summary.get("satisfaction_q16", 0)) / 65536.0, 0.0, 1.0)
+	if satisfaction < 0.60:
+		return 0.0
+	var resident := float(summary.get("resident_population", pop))
+	var employed := float(summary.get("owner_employed", 0)) + float(summary.get("employee_employed", 0))
+	var employment_rate := clampf(employed / maxf(resident, 1.0), 0.0, 1.0)
+	var income := float(summary.get("income_per_day", 0))
+	var expense := float(summary.get("expense_per_day", 0))
+	var surplus_ratio := income / maxf(expense, 1.0) if income > 0.0 else 0.0
+	var utilization := clampf(float(summary.get("utilization_q16", 0)) / 65536.0, 0.0, 1.0)
+	var suspended := int(summary.get("building_suspended_units", 0))
+
+	var sat_score := clampf(inverse_lerp(0.60, 0.88, satisfaction), 0.0, 1.0)
+	var emp_score := clampf(inverse_lerp(0.55, 0.90, employment_rate), 0.0, 1.0)
+	var surplus_score := clampf(inverse_lerp(1.02, 1.35, surplus_ratio), 0.0, 1.0)
+	var util_score := clampf(inverse_lerp(0.45, 0.85, utilization), 0.0, 1.0)
+	var growth_bonus := 0.0
+	if baseline_population > 0 and pop > baseline_population:
+		growth_bonus = clampf(float(pop - baseline_population) / float(maxi(baseline_population, 100)) * 0.5, 0.0, 0.15)
+	var penalty := minf(0.25, float(maxi(0, suspended)) * 0.05)
+	return clampf(
+		0.40 * sat_score + 0.25 * emp_score + 0.20 * surplus_score + 0.15 * util_score
+		+ growth_bonus - penalty,
+		0.0, 1.0)
+
+
+func _refresh_player_prosperity() -> void:
+	if _economy == null or _player_country_handle <= 0 \
+			or not _economy.has_method("country_economy_overview"):
+		return
+	var summary: Dictionary = _economy.country_economy_overview(_player_country_handle, "summary")
+	if not bool(summary.get("ok", false)):
+		return
+	var pop := int(summary.get("population", 0))
+	if _baseline_population < 0 and pop > 0:
+		_baseline_population = pop
+	_prosperity_score = prosperity_score_from_summary(summary, _baseline_population)
+	var sat := clampf(float(summary.get("satisfaction_q16", 0)) / 65536.0, 0.0, 1.0)
+	if sat > 0.0:
+		_social_pressure = 1.0 - sat
+	_diagnostics["prosperity_score"] = _prosperity_score
 
 
 func _refresh_weather_pressure() -> void:

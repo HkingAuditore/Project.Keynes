@@ -64,6 +64,8 @@ func _gui_input(event: InputEvent) -> void:
 			_hover = index
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if index >= 0 \
 				else Control.CURSOR_ARROW
+			if index >= 0:
+				preload("res://scripts/ui/ui_audio_feedback.gd").play_hover(self, &"click", StringName("r_%d" % index))
 			queue_redraw()
 		return
 	var button := event as InputEventMouseButton

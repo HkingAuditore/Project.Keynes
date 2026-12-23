@@ -470,7 +470,20 @@ function buildPlaylistAdaptiveSuite(cfg) {
     tm.markerTrack = mt;
     mt.addNamedMarker("Intro_Start", 0.0);
 
-    var gap = 0.5;
+    function makeFadeCurve(entityName, startPos, startVal, endPos, endVal) {
+        var curve = P.create(entityName);
+        var p0 = P.create("AutomationPoint");
+        p0.position = startPos;
+        p0.value = startVal;
+        var p1 = P.create("AutomationPoint");
+        p1.position = endPos;
+        p1.value = endVal;
+        curve.startPoint = p0;
+        curve.endPoint = p1;
+        return curve;
+    }
+
+    var overlap = 2.0;
     var cursor = 0.0;
     var exploreTracks = cfg.exploreTracks || [];
     var exploreStart = 0.0;
@@ -485,6 +498,13 @@ function buildPlaylistAdaptiveSuite(cfg) {
         snd.audioFile = af;
         snd.looping = false;
 
+        if (i > 0) {
+            snd.fadeInCurve = makeFadeCurve("FadeCurve", cursor, 0.0, cursor + Math.min(overlap, trLen * 0.25), 1.0);
+        }
+        if (i < exploreTracks.length - 1) {
+            snd.fadeOutCurve = makeFadeCurve("FadeCurve", cursor + Math.max(0.0, trLen - overlap), 1.0, cursor + trLen, 0.0);
+        }
+
         if (i === 0) mt.addNamedMarker("Loop_A_Start", cursor);
         if (i === 1) mt.addNamedMarker("Loop_B_Start", cursor);
         if (i === 2) mt.addNamedMarker("Loop_C_Start", cursor);
@@ -494,10 +514,14 @@ function buildPlaylistAdaptiveSuite(cfg) {
             mtSub.addRegion(cursor, trLen, subLabel, P.regionLoopMode.Looping)
                 .addParameterCondition(sectionParam, i + 1, i + 1);
         }
-        cursor += trLen + gap;
+        if (i < exploreTracks.length - 1) {
+            cursor += Math.max(1.0, trLen - overlap);
+        } else {
+            cursor += trLen;
+        }
     }
 
-    var exploreTotalLen = Math.max(1.0, cursor - gap - exploreStart);
+    var exploreTotalLen = Math.max(1.0, cursor - exploreStart);
     var exploreLoop = mt.addRegion(exploreStart, exploreTotalLen, "Loop_Explore_Playlist", P.regionLoopMode.Looping);
     exploreLoop.addParameterCondition(stateParam, 0, 0);
     exploreLoop.addParameterCondition(sectionParam, 0, 0);
@@ -507,6 +531,8 @@ function buildPlaylistAdaptiveSuite(cfg) {
     stateBounds[0] = { start: exploreStart, length: exploreTotalLen, name: "Explore" };
     stateMarkers[0] = exploreMarker;
 
+    var sitGap = 1.0;
+    cursor += sitGap;
     var sitTracks = cfg.situationTracks || [];
     for (var s = 0; s < sitTracks.length; s++) {
         var st = sitTracks[s];
@@ -533,10 +559,12 @@ function buildPlaylistAdaptiveSuite(cfg) {
             stateBounds[4] = { start: cursor, length: sLen, name: "Ceremony" };
             stateMarkers[4] = sMarker;
         }
-        cursor += sLen + gap;
+        cursor += sLen + sitGap;
     }
 
-    // Wire smooth 2.8s crossfade Transition Regions between all MusicStates.
+    // Wire true 2.8s crossfade Transition Regions between all MusicStates
+    // (source fades out smoothly while destination fades in — never a silent gap or hard cut).
+    var xfadeLen = 2.8;
     var allStates = [0, 1, 2, 3, 4];
     for (var a = 0; a < allStates.length; a++) {
         var fromSt = allStates[a];
@@ -559,9 +587,35 @@ function buildPlaylistAdaptiveSuite(cfg) {
             transReg.addParameterCondition(stateParam, toSt, toSt);
             transReg.addParameterCondition(sectionParam, 0, 0);
             var tl = P.create("TransitionTimeline");
-            tl.length = 2.8;
+            tl.length = xfadeLen;
             transReg.transitionTimeline = tl;
+
+            var srcSnd = trkScore.addSound(tl, "TransitionSourceSound", 0.0, xfadeLen);
+            var dstSnd = trkScore.addSound(tl, "TransitionDestinationSound", 0.0, xfadeLen);
+
+            var foCurve = makeFadeCurve("TransitionSourceFadeOutCurve", 0.0, 1.0, xfadeLen, 0.0);
+            foCurve.relatedModule = dstSnd;
+            srcSnd.fadeOutCurve = foCurve;
+
+            var fiCurve = makeFadeCurve("TransitionDestinationFadeInCurve", 0.0, 0.0, xfadeLen, 1.0);
+            fiCurve.relatedModule = srcSnd;
+            dstSnd.fadeInCurve = fiCurve;
         }
+    }
+
+    // Master ADSR envelope so starting/stopping the suite (ALLOWFADEOUT) never hard-cuts.
+    try {
+        var adsr = ev.masterTrack.mixerGroup.addModulator("ADSRModulator", "volume");
+        if (adsr) {
+            adsr.initialValue = -80.0;
+            adsr.peakValue = 0.0;
+            adsr.sustainValue = 0.0;
+            adsr.finalValue = -80.0;
+            adsr.attackTime = 350;
+            adsr.releaseTime = 1800;
+        }
+    } catch (eAdsr) {
+        console.log("  v5 ADSR note: " + eAdsr);
     }
 
     if (cfg.zoomCloseFile) {

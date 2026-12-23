@@ -80,8 +80,10 @@ func _configure_music_situation(host) -> void:
 	host._music_situation.configure(host._runtime_host, generator, host)
 	host._music_situation.refresh_global_from_commit()
 	if host._camera != null and host._camera.has_method("current_world_view_rect"):
-		host._music_situation.refresh_local_from_view(
-			host._camera.current_world_view_rect(), host.music_camera_zoom_ratio())
+		var rect: Rect2 = host._camera.current_world_view_rect()
+		var zoom_ratio: float = host.music_camera_zoom_ratio()
+		host._music_situation.refresh_local_from_view(rect, zoom_ratio)
+		host.AudioPresentation._update_world_soundscape(host, rect, zoom_ratio, true)
 
 
 func _sync_era_music(host, force_population_sync: bool = false) -> void:
@@ -120,8 +122,11 @@ func _sync_camera_zoom_audio(host, reset_baseline: bool = false) -> void:
 		host._state.camera_zoom_baseline = zoom_val
 		host._state.camera_zoom_user_engaged = false
 		var audio: Node = host.get_node_or_null("/root/GameAudio")
+		var zoom_ratio: float = host.music_camera_zoom_ratio()
 		if audio != null and audio.has_method("set_active_suite_camera_zoom"):
-			audio.set_active_suite_camera_zoom(0.5, true)
+			audio.set_active_suite_camera_zoom(zoom_ratio, true)
+		if host._camera != null and host._camera.has_method("current_world_view_rect"):
+			host.AudioPresentation._update_world_soundscape(host, host._camera.current_world_view_rect(), zoom_ratio, true)
 		return
 	host._on_camera_zoom_changed(zoom_val)
 

@@ -13,20 +13,21 @@ static func _get_soundscape_sampler(owner: PlayerController):
 	return sampler
 
 
-static func _update_world_soundscape(owner: PlayerController, world_rect: Rect2, zoom_ratio: float) -> void:
+static func _update_world_soundscape(owner: PlayerController, world_rect: Rect2, zoom_ratio: float, force: bool = false) -> void:
 	var audio := owner.get_node_or_null("/root/GameAudio")
 	if audio == null or not audio.has_method("update_world_soundscape"):
 		return
-	var map_data: MapData = owner._map if "_map" in owner else null
-	if map_data == null and "_map_data" in owner:
-		map_data = owner._map_data
-	if map_data == null:
-		return
+	var map_data: MapData = null
+	var fog_enabled := false
 	var hex_size := 22.0
 	var city_cells := {}
 	var road_cells := {}
 	if "_runtime_host" in owner and owner._runtime_host != null:
 		var host = owner._runtime_host
+		if host.has_method("current_map"):
+			map_data = host.current_map()
+		if host.has_method("is_fog_of_war_enabled"):
+			fog_enabled = bool(host.is_fog_of_war_enabled())
 		if "hex_size" in host:
 			hex_size = float(host.hex_size)
 		if "_presentation" in host and host._presentation != null:
@@ -41,12 +42,20 @@ static func _update_world_soundscape(owner: PlayerController, world_rect: Rect2,
 				if "changed_road_cells" in rl:
 					for r_idx in rl.changed_road_cells:
 						road_cells[int(r_idx)] = true
-				if "_geometry" in rl and rl._geometry is Dictionary:
-					var rc: PackedInt32Array = rl._geometry.get("road_cells", PackedInt32Array())
-					for r_idx in rc:
-						road_cells[int(r_idx)] = true
+				var geom: Dictionary = rl.road_geometry() if rl.has_method("road_geometry") else (rl._geometry if "_geometry" in rl and rl._geometry is Dictionary else {})
+				if not geom.is_empty():
+					for key in ["edge_cells", "road_cells"]:
+						var rc: PackedInt32Array = geom.get(key, PackedInt32Array())
+						for r_idx in rc:
+							road_cells[int(r_idx)] = true
+	if map_data == null and "_map" in owner:
+		map_data = owner._map
+	if map_data == null and "_map_data" in owner:
+		map_data = owner._map_data
+	if map_data == null:
+		return
 	var sampler = _get_soundscape_sampler(owner)
-	var weights: Dictionary = sampler.sample_view(map_data, world_rect, hex_size, road_cells, city_cells)
+	var weights: Dictionary = sampler.sample_view(map_data, world_rect, hex_size, road_cells, city_cells, force, fog_enabled)
 	audio.update_world_soundscape(weights, zoom_ratio, false)
 
 

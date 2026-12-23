@@ -178,6 +178,7 @@ func play_modern_era_suite(era_index: int, from_intro: bool = true, population_r
 	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Tension", _last_tension, true)
 	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "War", _last_war, true)
 	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Ceremony", _last_ceremony, true)
+	_apply_music_volume(_music)
 	if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
 		stop_music()
 		return false
@@ -267,8 +268,7 @@ func set_active_suite_emotion(tension: float, war: float, ceremony: float,
 		ignore_seek_speed: bool = false) -> bool:
 	if _native != null:
 		return false
-	if _music == 0 or _music_key not in [&"stone_age_suite", &"agrarian_age_suite",
-			&"kingdom_age_suite", &"empire_age_suite"]:
+	if _music == 0 or not String(_music_key).ends_with("_age_suite"):
 		return false
 	var values := {
 		"Tension": clampf(tension, 0.0, 1.0),
@@ -852,6 +852,11 @@ func diagnostics() -> Dictionary:
 		"timeline_ms": ClassDB.class_call_static("StudioEventInstance", "get_timeline_position", _music) if _music != 0 else 0}
 
 
+func _on_audio_volumes_updated() -> void:
+	super._on_audio_volumes_updated()
+	_apply_sfx_volume(_soundscape_inst)
+
+
 ## 启动镜头空间声景（6 路生态/人文无缝循环 BGS + 左右声场散射点状 SE）。
 func start_world_soundscape() -> bool:
 	if _native != null:
@@ -867,6 +872,7 @@ func start_world_soundscape() -> bool:
 	_soundscape_inst = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", _soundscape_desc))
 	if _soundscape_inst == 0:
 		return false
+	_apply_sfx_volume(_soundscape_inst)
 	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _soundscape_inst, "CameraZoom", _last_camera_zoom_ratio, true)
 	for key in _SOUNDSCAPE_PARAMS.keys():
 		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _soundscape_inst, _SOUNDSCAPE_PARAMS[key], float(_soundscape_weights.get(key, 0.0)), true)

@@ -43,12 +43,14 @@ const UI_EVENTS := {
 	&"family_link": "Event/family_link", &"family_seal": "Event/family_seal",
 	&"click": "Click", &"page": "Page", &"open": "Open", &"close": "Close",
 	&"confirm": "Confirm", &"toggle_on": "ToggleOn", &"toggle_off": "ToggleOff", &"tick": "Tick",
+	&"hover": "Tick", &"sweep": "Tick", &"tile_select": "Click", &"tile_paint": "Tick",
 }
 const UI_COOLDOWN_MS := {
 	&"family_turn_0": 90, &"family_turn_1": 90, &"family_turn_2": 90,
 	&"family_link": 500, &"family_seal": 100,
 	&"click": 45, &"page": 90, &"open": 120, &"close": 120,
-	&"confirm": 100, &"toggle_on": 45, &"toggle_off": 45, &"tick": 65}
+	&"confirm": 100, &"toggle_on": 45, &"toggle_off": 45, &"tick": 65,
+	&"hover": 38, &"sweep": 40, &"tile_select": 45, &"tile_paint": 45}
 const MusicCatalog := preload("res://scripts/audio/music_event_catalog.gd")
 
 ## 游戏事件音效（UI bank）；科技/理念由 ElevenLabs 生成，清单见 Assets/UI/progression。
@@ -527,14 +529,16 @@ func play_ui_click() -> bool:
 
 
 ## Semantic one-shots share the FMOD Master bus with music and settings.
-func play_ui(cue: StringName = &"click") -> bool:
+func play_ui(cue: StringName = &"click", volume_scale: float = 1.0, pitch_scale: float = 1.0) -> bool:
 	if status != "ready" or _lifecycle_paused or not UI_EVENTS.has(cue):
 		return false
 	var now := Time.get_ticks_msec()
 	if now < int(_ui_next_ms.get(cue, 0)):
 		return false
+	var gain := clampf(volume_scale, 0.0, 1.5)
+	var pitch := clampf(pitch_scale, 0.5, 2.0)
 	if _native != null:
-		if not _native.play_cue("ui", cue, int(call("era_index")) if has_method("era_index") else 0):
+		if not _native.play_cue("ui", cue, int(call("era_index")) if has_method("era_index") else 0, gain, pitch):
 			return false
 		_ui_next_ms[cue] = now + int(UI_COOLDOWN_MS[cue])
 		ui_sound_played.emit(cue)
@@ -549,7 +553,9 @@ func play_ui(cue: StringName = &"click") -> bool:
 	var instance := int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 	if instance == 0:
 		return false
-	_apply_sfx_volume(instance)
+	ClassDB.class_call_static("StudioEventInstance", "set_volume", instance, _sfx_volume * gain)
+	if not is_equal_approx(pitch, 1.0):
+		ClassDB.class_call_static("StudioEventInstance", "set_pitch", instance, pitch)
 	var result := int(ClassDB.class_call_static("StudioEventInstance", "start", instance))
 	ClassDB.class_call_static("StudioEventInstance", "release", instance)
 	if result == 0:

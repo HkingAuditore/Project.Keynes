@@ -170,7 +170,8 @@ func stop_music() -> void:
 		_native.stop_music()
 	_timeline_jump_seq += 1
 	if _music != 0:
-		ClassDB.class_call_static("StudioEventInstance", "stop", _music, 1)
+		# 0 = FMOD_STUDIO_STOP_ALLOWFADEOUT: smooth ADSR fade-out instead of hard cut.
+		ClassDB.class_call_static("StudioEventInstance", "stop", _music, 0)
 		ClassDB.class_call_static("StudioEventInstance", "release", _music)
 		_music = 0
 	_music_parameterized = false

@@ -18,6 +18,8 @@ const ERA_CUES := [&"building_complete", &"trade", &"territory_expand", &"popula
 const MAX_VOICES := 12
 
 var music: AudioStreamPlayer
+var _music_xfade: AudioStreamPlayer
+var _music_xfade_tween: Tween = null
 var music_key := &""
 var _voices: Array[AudioStreamPlayer] = []
 var _voice_is_music: Array[bool] = []
@@ -51,6 +53,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	music = _player("Music")
 	music.volume_db = _linear_to_volume_db(_music_volume)
+	_music_xfade = _player("MusicXfade")
+	_music_xfade.volume_db = _linear_to_volume_db(0.0)
 	for index in MAX_VOICES:
 		var voice := _player("Effect%d" % index)
 		voice.volume_db = _linear_to_volume_db(_sfx_volume)
@@ -175,30 +179,65 @@ func set_music_state(state: int) -> bool:
 		return false
 	stream.loop = true
 	stream.loop_offset = 0.0
-	music.stream = stream
-	music.play()
-	music.stream_paused = _lifecycle_paused
+	if _music_xfade_tween != null and is_instance_valid(_music_xfade_tween):
+		_music_xfade_tween.kill()
+		_music_xfade_tween = null
+	if _music_xfade != null and music.playing and is_inside_tree():
+		# Swap players so the old track fades out smoothly while the new track fades in.
+		var old_player := music
+		var new_player := _music_xfade
+		music = new_player
+		_music_xfade = old_player
+		new_player.stream = stream
+		new_player.volume_db = _linear_to_volume_db(0.0)
+		new_player.play()
+		new_player.stream_paused = _lifecycle_paused
+		_music_xfade_tween = create_tween().set_parallel(true)
+		_music_xfade_tween.tween_method(func(v: float) -> void:
+			if is_instance_valid(new_player):
+				new_player.volume_db = _linear_to_volume_db(v * _music_volume)
+		, 0.0, 1.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_music_xfade_tween.tween_method(func(v: float) -> void:
+			if is_instance_valid(old_player):
+				old_player.volume_db = _linear_to_volume_db(v * _music_volume)
+		, 1.0, 0.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_music_xfade_tween.chain().tween_callback(func() -> void:
+			if is_instance_valid(old_player) and old_player != music:
+				old_player.stop()
+		)
+	else:
+		music.stream = stream
+		music.volume_db = _linear_to_volume_db(_music_volume)
+		music.play()
+		music.stream_paused = _lifecycle_paused
 	_music_state = target
 	return true
 
 
-func play_cue(category: String, cue: StringName, era: int = 0) -> bool:
-	var base := ROOT + category + "/" + String(cue)
-	if cue in ERA_CUES:
-		var variant := ROOT + "events/" + String(cue) + "_%d_%d.ogg" % [clampi(era, 0, 3), randi_range(0, 2)]
+func play_cue(category: String, cue: StringName, era: int = 0, gain: float = 1.0, pitch: float = 1.0) -> bool:
+	var resolved_cue := cue
+	if category == "ui":
+		match cue:
+			&"hover", &"sweep", &"tile_paint":
+				resolved_cue = &"tick"
+			&"tile_select":
+				resolved_cue = &"click"
+	var base := ROOT + category + "/" + String(resolved_cue)
+	if resolved_cue in ERA_CUES:
+		var variant := ROOT + "events/" + String(resolved_cue) + "_%d_%d.ogg" % [clampi(era, 0, 3), randi_range(0, 2)]
 		if not ResourceLoader.exists(variant):
-			variant = ROOT + "events/" + String(cue) + "_0_%d.ogg" % randi_range(0, 2)
+			variant = ROOT + "events/" + String(resolved_cue) + "_0_%d.ogg" % randi_range(0, 2)
 		if ResourceLoader.exists(variant):
-			return _one_shot(variant)
-	if category == "ui" and String(cue).begins_with("family_turn_"):
-		var variant := ROOT + "events/family_turn_0_%s.ogg" % String(cue).get_slice("_", 2)
+			return _one_shot(variant, false, gain, pitch)
+	if category == "ui" and String(resolved_cue).begins_with("family_turn_"):
+		var variant := ROOT + "events/family_turn_0_%s.ogg" % String(resolved_cue).get_slice("_", 2)
 		if ResourceLoader.exists(variant):
-			return _one_shot(variant)
+			return _one_shot(variant, false, gain, pitch)
 	if category == "ui":
 		var variant := base + "_%d.ogg" % randi_range(1, 2)
 		if ResourceLoader.exists(variant) and randf() < 0.67:
-			return _one_shot(variant)
-	return _one_shot(base + ".ogg")
+			return _one_shot(variant, false, gain, pitch)
+	return _one_shot(base + ".ogg", false, gain, pitch)
 
 
 func play_transition(event_path: String) -> bool:
@@ -218,7 +257,7 @@ func play_transition(event_path: String) -> bool:
 	return played
 
 
-func _one_shot(path: String, is_music: bool = false, gain: float = 1.0) -> bool:
+func _one_shot(path: String, is_music: bool = false, gain: float = 1.0, pitch: float = 1.0) -> bool:
 	if _lifecycle_paused:
 		return false
 	var stream := _stream(path)
@@ -236,13 +275,14 @@ func _one_shot(path: String, is_music: bool = false, gain: float = 1.0) -> bool:
 	voice.stop()
 	voice.stream_paused = false
 	voice.volume_db = _linear_to_volume_db((_music_volume if is_music else _sfx_volume) * gain)
+	voice.pitch_scale = clampf(pitch, 0.5, 2.0)
 	voice.stream = stream
 	voice.play()
 	return true
 
 
 func update_soundscape(weights: Dictionary, zoom: float) -> bool:
-	var proximity := lerpf(1.0, 0.35, clampf(zoom, 0.0, 1.0))
+	var proximity := lerpf(1.0, 0.15, clampf(zoom, 0.0, 1.0))
 	for key in weights:
 		var weight := clampf(float(weights[key]), 0.0, 1.0) * proximity
 		_ambience_weights[key] = weight
@@ -312,7 +352,12 @@ func apply_settings(values: Dictionary) -> void:
 
 
 func stop_music() -> void:
+	if _music_xfade_tween != null and is_instance_valid(_music_xfade_tween):
+		_music_xfade_tween.kill()
+		_music_xfade_tween = null
 	music.stop()
+	if _music_xfade != null:
+		_music_xfade.stop()
 	music_key = &""
 	_active_era = -1
 	_pending_suite = -1

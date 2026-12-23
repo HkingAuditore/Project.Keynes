@@ -169,7 +169,11 @@ func _request(id: StringName, args: Dictionary, source: Button) -> Dictionary:
 		result = controller.request_command(id, args)
 	if bool(result.get("ok", false)):
 		UIAnimation.stamp_confirm(source)
-		Feedback.play_for(source, &"confirm")
+		var audio: Node = source.get_node_or_null("/root/GameAudio") if source != null and source.is_inside_tree() else null
+		if audio != null and audio.has_method("play_event_cue"):
+			audio.play_event_cue(&"diplomacy_envoy")
+		else:
+			Feedback.play_for(source, &"confirm")
 	else:
 		_view.flash(String(result.get("message", "暂时无法递交。")), true)
 		UIAnimation.reject_shake(source)

@@ -304,6 +304,9 @@ func _gui_input(event: InputEvent) -> void:
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 				if _hover_item >= 0 else Control.CURSOR_ARROW
 			tooltip_text = _tooltip_for(_hover_item, _hover_part)
+			if _hover_item >= 0:
+				preload("res://scripts/ui/ui_audio_feedback.gd").play_hover(
+					self, &"click", StringName("%d_%s" % [_hover_item, _hover_part]))
 			queue_redraw()
 		return
 	if not event is InputEventMouseButton:

@@ -90,15 +90,17 @@ ERA_PLAYLISTS: dict[str, dict] = {
                 "id": "state_prosperity",
                 "state": 1,
                 "name": "Prosperity",
-                "label": "氏族丰年 · 篝火木笛与轻快手鼓舞曲",
+                "label": "氏族丰年 · 悠扬木笛温暖竖琴与氏族篝火吟唱",
                 "duration_ms": 135000,
-                "instrumental": True,
+                "instrumental": False,
                 "prompt": (
-                    "Intimate organic prehistoric folk soundtrack for a strategy game, warm clan harvest gathering around "
-                    "a campfire, 82 BPM, 4/4, sunny D Dorian. Small dry acoustic ensemble: cheerful interlocking wooden "
-                    "flutes and clay ocarina melodies, lively light hand drums, soft shaker gourd, and warm wooden marimba "
-                    "ostinato. Light, rhythmic, grounded, restrained volume, breathable dynamics. Strictly no orchestra, "
-                    "no brass, no symphony strings, no choir, no synths, purely instrumental."
+                    "Warm soulful prehistoric folk soundtrack for a historical strategy game, thriving clan hearth "
+                    "and peaceful harvest evening by the fire, 78 BPM, 4/4, luminous warm D Dorian. Intimate grounded "
+                    "acoustic ensemble led by a clear, lyrical, singing solo wooden flute melody and warm heartfelt "
+                    "wordless tribal vocalize and soft group humming, supported by warm plucked acoustic kora harp "
+                    "chords, gentle expressive solo cello warmth, and a soft steady stretched-hide hand drum pulse. "
+                    "Earthy, heartfelt, dignified, restrained comfortable dynamics. Wordless vocalize and soft humming "
+                    "only, strictly no lyrics, no marimba, no xylophone, no tropical shaker, no symphony orchestra, no brass."
                 ),
             },
             {

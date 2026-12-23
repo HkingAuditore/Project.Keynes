@@ -143,11 +143,16 @@ static func _play_reveal(owner: IdeologyWorkspace, count: int) -> void:
 			owner._choice(index).call("set_face_up", true)
 		return
 	owner._offer_anim_busy = true
+	var audio: Node = owner.get_node_or_null("/root/GameAudio")
 	for index in count:
 		var card := owner._choice(index)
 		card.call("reset_motion")
 		card.call("set_face_up", true)
 		card.call("play_drop", index * 0.07, 16.0)
+		if audio != null and audio.has_method("play_event_cue"):
+			var reveal_sfx := owner.create_tween()
+			reveal_sfx.tween_interval(index * 0.095)
+			reveal_sfx.tween_callback(audio.call.bind("play_event_cue", &"ideology_reveal"))
 		if int(card.get("_rarity")) > 1:
 			var sheen := owner.create_tween()
 			sheen.tween_interval(0.30 + index * 0.07)

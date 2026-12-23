@@ -485,11 +485,16 @@ func _update_hover(position: Vector2) -> void:
 		return
 	_hovered = hit
 	_hovered_portal = portal
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
+		if hit >= 0 or portal >= 0 else Control.CURSOR_ARROW
 	if portal >= 0:
 		var target := int((_focus_layout.get("portals", []) as Array)[portal].target)
 		tooltip_text = _portal_tooltip(target)
+		preload("res://scripts/ui/ui_audio_feedback.gd").play_hover(self, &"page", StringName("p_%d" % portal))
 	else:
 		tooltip_text = _tooltip_for(hit)
+		if hit >= 0:
+			preload("res://scripts/ui/ui_audio_feedback.gd").play_hover(self, &"click", StringName("n_%d" % hit))
 	queue_redraw()
 
 

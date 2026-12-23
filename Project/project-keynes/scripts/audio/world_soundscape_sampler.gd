@@ -50,7 +50,8 @@ func sample_view(
 		hex_size: float,
 		road_cells: Dictionary = {},
 		city_cells: Dictionary = {},
-		force: bool = false) -> Dictionary:
+		force: bool = false,
+		fog_enabled: bool = false) -> Dictionary:
 	var now := float(Time.get_ticks_msec()) * 0.001
 	if not force and (now - _last_sample_sec) < MIN_REFRESH_SEC:
 		return _last_weights
@@ -63,6 +64,7 @@ func sample_view(
 	var water_arr := map_data.is_water_arr
 	var elev_arr := map_data.elevation_arr
 	var vis_arr := map_data.visible_arr
+	var use_fog_mask := fog_enabled and map_data.fog_solved and not vis_arr.is_empty()
 	var cell_count := map_data.cell_count()
 	if cell_count <= 0 or terrain_arr.size() < cell_count:
 		return _last_weights
@@ -86,7 +88,7 @@ func sample_view(
 			var fx := (float(gx) + 0.5) / float(SAMPLE_GRID_X)
 			var wx := world_rect.position.x + world_rect.size.x * fx
 			var cube := HexUtils.world_to_cube(Vector2(wx, wy), sz)
-			var off := HexUtils.cube_to_offset(cube)
+			var off := HexUtils.v3_to_offset(cube)
 			var row := clampi(off.y, 0, map_data.height - 1)
 			var col := posmod(off.x, map_data.width)
 			var wrapped := HexUtils.offset_to_cube(col, row)
@@ -96,12 +98,12 @@ func sample_view(
 			var idx := int(cell.index)
 			if idx < 0 or idx >= cell_count:
 				continue
-			if not vis_arr.is_empty() and idx < vis_arr.size() and vis_arr[idx] == 0:
+			if use_fog_mask and idx < vis_arr.size() and vis_arr[idx] == 0:
 				continue
 
 			# Center-focused falloff so what is directly under the camera dominates.
 			var dist_norm := Vector2(wx, wy).distance_to(center) / half_diag
-			var weight := clampf(1.15 - dist_norm * 0.75, 0.25, 1.15)
+			var weight := clampf(1.35 - dist_norm * 0.95, 0.20, 1.35)
 			w_total += weight
 
 			var t := int(terrain_arr[idx])
