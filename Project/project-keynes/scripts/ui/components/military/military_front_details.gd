@@ -52,16 +52,19 @@ func refresh(vm: MilitaryViewModel, line: Dictionary) -> void:
 		short.append([row[0], "只到 %s" % row[1] + (" · " + row[2] if not row[2].is_empty() else ""), Kit.WARN])
 	_fill(_short, _short_title, short)
 	var score := []
-	for war in vm.war_cards():
-		if war.id != int(line.war_id):
-			continue
-		_score_title.text = "战争分 " + war.score_text
-		for part in war.score_parts:
-			var value := float(part.text)
-			score.append([part.label, part.text, Kit.OURS if value > 0 else (Kit.FOE if value < 0 else Kit.INK)])
-		score.append(["双方伤亡", "我 %s · 敌 %s" % [Kit.heads(war.our_losses), Kit.heads(war.enemy_losses)], Kit.INK])
+	var f_total := float(line.get("front_score_total_q16", 0)) / 65536.0
+	var f_bat := float(line.get("front_score_battle_q16", 0)) / 65536.0
+	var f_occ := float(line.get("front_score_occupation_q16", 0)) / 65536.0
+	var f_cas := float(line.get("front_score_casualties_q16", 0)) / 65536.0
+	_score_title.text = "本线战果贡献 " + Read.signed_score(f_total)
+	score.append(["本线会战分", Read.signed_score(f_bat), Kit.OURS if f_bat > 0.05 else (Kit.FOE if f_bat < -0.05 else Kit.INK)])
+	score.append(["本线占领分", Read.signed_score(f_occ), Kit.OURS if f_occ > 0.05 else (Kit.FOE if f_occ < -0.05 else Kit.INK)])
+	score.append(["本线伤亡分", Read.signed_score(f_cas), Kit.OURS if f_cas > 0.05 else (Kit.FOE if f_cas < -0.05 else Kit.INK)])
+	score.append(["本线占领格", "我 %d · 敌 %d" % [int(line.get("front_our_captures", 0)), int(line.get("front_enemy_captures", 0))], Kit.INK])
+	score.append(["本线累计伤亡", "我 %s · 敌 %s" % [Kit.heads(line.get("front_our_losses", 0)), Kit.heads(line.get("front_enemy_losses", 0))], Kit.INK])
 	_fill(_score, _score_title, score)
 	var events := vm.war_log(int(line.war_id))
+	_log_title.text = "本场战争战报"
 	_log_title.visible = not events.is_empty()
 	_log.visible = _log_title.visible
 	_log.get_meta("rule").visible = _log_title.visible

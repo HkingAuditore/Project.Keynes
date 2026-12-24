@@ -32,18 +32,9 @@ public:
 };
 
 template<class Lookup>
-const MilitaryWar *attacker_contact(const MilitaryCore &core, const MilitaryWorldDigest &d, uint32_t key,
-                                    Lookup &wars) {
-    auto owner = [&](int32_t cell) {
-        const int32_t controller = core.controller_of(cell);
-        return controller >= 0 ? controller : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
-    };
-    const int32_t b = core.terrain().neighbors[key];
-    if (b < 0) return nullptr;
-    const int32_t left = owner(int32_t(key / 6));
-    const auto *war = wars(left, owner(b));
-    if (war && left == war->attacker_slot) return war;
-    return core.engagement_contact_war(key, false);
+const MilitaryWar *attacker_contact(const MilitaryCore &core, const MilitaryWorldDigest &, uint32_t key,
+                                    Lookup &) {
+    return core.front_contact_war(key, false);
 }
 
 // Two hex sides that share a vertex also share one of its three cells. Group
@@ -120,7 +111,21 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         if (!_front_edges.empty()) ++_front_revision;
         for (auto key : _front_edges) _front_edge_set[key] = 0;
         _front_edges.clear(); _front_edge_pos.clear(); _fronts.clear();
-        for (auto &row : _corps) if (row.front || row.opening) { row.front = row.opening = 0; row.recalling = true; }
+        for (auto &row : _corps) {
+            bool foreign_ground = false;
+            const int32_t owner = country_slot_for_handle(row.country);
+            if (!row.is_template && !row.closing && owner >= 0) {
+                for (auto h : row.armies) {
+                    int32_t s = -1;
+                    if (!resolve_army(h, s)) continue;
+                    const int32_t c = _armies.cell[s];
+                    const int32_t ctrl = controller_of(c);
+                    const int32_t eff = ctrl >= 0 ? ctrl : (size_t(c) < digest.cell_owner_slot.size() ? digest.cell_owner_slot[c] : -1);
+                    if (eff >= 0 && eff != owner) { foreign_ground = true; break; }
+                }
+            }
+            if (row.front || row.opening || foreign_ground) { row.front = row.opening = 0; row.recalling = true; }
+        }
         _front_recompute = 0;
         return;
     }
@@ -158,9 +163,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         const auto *war = find_war_const(f.war);
         if (!war || !war->active || digest.day - f.last_contact > 1) { stable = false; break; }
         for (auto key : f.edges) {
-            const bool border_ok = controller(int32_t(key / 6)) == war->attacker_slot &&
-                controller(_terrain.neighbors[key]) == war->defender_slot;
-            if (!_front_edge_set[key] || (!border_ok && engagement_contact_war(key, false) != war)) {
+            if (!_front_edge_set[key] || front_contact_war(key, false) != war) {
                 stable = false; break;
             }
             covered += 2;
@@ -238,7 +241,27 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         }
         if (claimed[i] || front.id) continue;
         front.id = _fronts[i].id;
-        // Split siblings inherit orders, never copies of casualties or gains.
+        // Split main survivor inherits push axis, battle state, score ledger & journal;
+        // split siblings inherit orders only and start fresh at 50/50.
+        front.push_q16 = _fronts[i].push_q16;
+        front.daily_push_delta_q16 = _fronts[i].daily_push_delta_q16;
+        front.battle_meter_q16 = _fronts[i].battle_meter_q16;
+        front.days_since_battle = _fronts[i].days_since_battle;
+        front.last_battle_cell = _fronts[i].last_battle_cell;
+        front.last_battle_winner = _fronts[i].last_battle_winner;
+        front.last_battle_delta_q16 = _fronts[i].last_battle_delta_q16;
+        front.last_battle_losses[0] = _fronts[i].last_battle_losses[0];
+        front.last_battle_losses[1] = _fronts[i].last_battle_losses[1];
+        front.focus_target_cell[0] = _fronts[i].focus_target_cell[0];
+        front.focus_target_cell[1] = _fronts[i].focus_target_cell[1];
+        front.posture = _fronts[i].posture;
+        front.score_battle_q16 = _fronts[i].score_battle_q16;
+        front.score_occupation_q16 = _fronts[i].score_occupation_q16;
+        front.losses[0] = _fronts[i].losses[0];
+        front.losses[1] = _fronts[i].losses[1];
+        front.cells_captured[0] = _fronts[i].cells_captured[0];
+        front.cells_captured[1] = _fronts[i].cells_captured[1];
+        front.control_today = _fronts[i].control_today;
         front.journal = std::move(_fronts[i].journal);
         claimed[i] = true;
     }
@@ -265,6 +288,18 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
     for (auto [score, i, j] : matches) {
         auto &f = next[j];
         if (claimed[i] || overlap[i].size() != 1) continue;
+        // Merge: absorb absorbed front's score ledger & blend push axis by edge weight.
+        const int64_t w_keep = std::max<int64_t>(1, int64_t(f.edges.size()));
+        const int64_t w_add = std::max<int64_t>(1, int64_t(_fronts[i].edges.size()));
+        f.push_q16 = int32_t((int64_t(f.push_q16) * w_keep + int64_t(_fronts[i].push_q16) * w_add) / (w_keep + w_add));
+        f.battle_meter_q16 = std::max(f.battle_meter_q16, _fronts[i].battle_meter_q16);
+        f.score_battle_q16 = int32_t(std::clamp<int64_t>(int64_t(f.score_battle_q16) + _fronts[i].score_battle_q16, -40 * MILITARY_Q16, 40 * MILITARY_Q16));
+        f.score_occupation_q16 = int32_t(std::clamp<int64_t>(int64_t(f.score_occupation_q16) + _fronts[i].score_occupation_q16, -60 * MILITARY_Q16, 60 * MILITARY_Q16));
+        f.losses[0] += _fronts[i].losses[0];
+        f.losses[1] += _fronts[i].losses[1];
+        f.cells_captured[0] += _fronts[i].cells_captured[0];
+        f.cells_captured[1] += _fronts[i].cells_captured[1];
+        claimed[i] = true;
         for (int side : {0, 1})
             if (f.objective[side] != _fronts[i].objective[side] ||
                 f.orders[side] != _fronts[i].orders[side]) f.merged_from[side] = _fronts[i].id;
@@ -273,9 +308,23 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
     for (auto &row : _corps) if (row.front) assigned[row.front].push_back(&row);
     for (size_t i = 0; i < _fronts.size(); ++i) {
         auto &old = _fronts[i];
-        const auto *war = find_war_const(old.war);
-        if (overlap[i].empty() && war && war->active && digest.day - old.last_contact <= 3) {
-            next.push_back(std::move(old));
+        auto *war = find_war(old.war);
+        if (overlap[i].empty()) {
+            // Immediate conclusion: archive front ledger into its war, no ghost shell.
+            if (war) {
+                war->archived_battle_q16 = int32_t(std::clamp<int64_t>(
+                    int64_t(war->archived_battle_q16) + old.score_battle_q16, -40 * MILITARY_Q16, 40 * MILITARY_Q16));
+                war->archived_occupation_q16 = int32_t(std::clamp<int64_t>(
+                    int64_t(war->archived_occupation_q16) + old.score_occupation_q16, -60 * MILITARY_Q16, 60 * MILITARY_Q16));
+            }
+            const auto group = assigned.find(old.id);
+            if (group != assigned.end()) {
+                for (auto *member : group->second) {
+                    member->front = 0;
+                    if (!war || !war->active) member->recalling = true;
+                    else member->activity = CORPS_IDLE;
+                }
+            }
             continue;
         }
         const auto group = assigned.find(old.id);
@@ -380,10 +429,13 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
                 }
                 if (matched) break;
             }
-            if (std::find(_corps_contact_armies_today.begin(), _corps_contact_armies_today.end(), handle) !=
-                _corps_contact_armies_today.end()) {
+            const bool contacted_today =
+                std::find(_corps_contact_armies_today.begin(), _corps_contact_armies_today.end(), handle) !=
+                _corps_contact_armies_today.end();
+            if (contacted_today || row.opening != 0) {
                 const int32_t cell = _armies.cell[s];
                 for (auto &f : _fronts) {
+                    if (!contacted_today && !is_new(f.id)) continue;
                     const auto *war = find_war_const(f.war);
                     if (!war || !war->active) continue;
                     if (war->attacker_slot != owner && war->defender_slot != owner) continue;

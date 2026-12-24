@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Flow = preload("res://scripts/narrative/narrative_event_flow.gd")
+const Dialog = preload("res://scripts/ui/components/narrative_event_dialog.gd")
 
 
 class PublishedStory extends RefCounted:
@@ -119,6 +120,60 @@ func _run() -> void:
 		and dialog.displayed == [crisis_offer] and published.size() == 2 \
 		and published[1].is_empty()
 
+	# 普通外交使节（mandatory=false）只浮出地图提示，不强制弹窗。
+	dialog.displayed.clear()
+	published.clear()
+	var treaty_offer := {
+		"offer_id": 34,
+		"offer_generation": 1,
+		"event_id": "evt.diplomacy.open_borders",
+		"meta": {"kind": "diplomacy", "mandatory": false},
+		"options": [{"text": "同意"}, {"text": "拒绝"}],
+	}
+	story.offer = treaty_offer
+	flow.try_present()
+	var treaty_marker_only: bool = not flow.is_locked() and not dialog.opened \
+		and dialog.displayed.is_empty() and published == [treaty_offer]
+
+	# 强制外交事件（如敌方求和 / 参战请求，mandatory=true）必须与后台停表一致：强制弹窗并清掉地图提示。
+	var peace_offer := {
+		"offer_id": 35,
+		"offer_generation": 1,
+		"event_id": "evt.diplomacy.peace",
+		"meta": {"kind": "diplomacy", "mandatory": true, "from_name": "肃慎"},
+		"options": [{"text": "接受和议"}, {"text": "拒绝求和"}],
+	}
+	story.offer = peace_offer
+	flow.try_present()
+	var peace_forced: bool = flow.is_locked() and dialog.opened \
+		and dialog.displayed == [peace_offer] and published.size() == 2 \
+		and published[1].is_empty()
+
+	# 结算 record 含 null 可选字段（如旧存档或外交事件 record）时，show_outcome 不得崩溃。
+	var real_dialog := Dialog.new()
+	root.add_child(real_dialog)
+	real_dialog.show_outcome({
+		"record": {
+			"offer_id": 35,
+			"day": 8613,
+			"date_text": "第 24 年 · 8 月 6 日",
+			"cell_idx": 1,
+			"event_id": "evt.diplomacy.peace",
+			"title": "肃慎求和",
+			"body_text": "使节呈上和书。",
+			"speaker": null,
+			"quote_text": null,
+			"image_path": null,
+			"tags": null,
+			"meta": null,
+			"is_ai_generated": null,
+			"outcome_title": "拒绝求和",
+			"outcome_narrative": "战事继续。",
+		}
+	})
+	var outcome_ok: bool = real_dialog.is_offer_open() and real_dialog.visible
+	real_dialog.free()
+
 	controller.flow = null
 	controller.free()
 	clock.free()
@@ -126,5 +181,8 @@ func _run() -> void:
 	if audio != null:
 		audio.name = "GameAudio"
 	print("Narrative marker: held=", held, " presented=", presented, " suppressed=", suppressed,
-		" soft_marker_only=", soft_marker_only, " crisis_forced=", crisis_forced)
-	quit(0 if held and presented and suppressed and soft_marker_only and crisis_forced else 1)
+		" soft_marker_only=", soft_marker_only, " crisis_forced=", crisis_forced,
+		" treaty_marker_only=", treaty_marker_only, " peace_forced=", peace_forced,
+		" outcome_ok=", outcome_ok)
+	quit(0 if held and presented and suppressed and soft_marker_only and crisis_forced \
+		and treaty_marker_only and peace_forced and outcome_ok else 1)

@@ -26,17 +26,17 @@ void track_full_occupation(MilitaryWar &war, int64_t day,
 
 void update_war_score(MilitaryWar &war,
                       const WarOccupationTotals &a, const WarOccupationTotals &b) {
-    // Occupation component (sec 12.2): +-60 scaled by value lost / total value.
+    // Whole-war territorial occupation share (max +-30 pts) combined with
+    // per-front occupation scores in rollup_war_scores (total capped +-60).
     const int64_t a_value = a.value;
     const int64_t a_lost = a.lost;
-    // The original if/else credited a shared attacker/defender slot only to A.
     const int64_t b_value = war.attacker_slot == war.defender_slot ? 0 : b.value;
     const int64_t b_lost = war.attacker_slot == war.defender_slot ? 0 : b.lost;
     const int64_t total = std::max<int64_t>(a_value + b_value, 1);
-    war.score_occupation_q16 = (int32_t)clamp64(
-        mul_div((int64_t)war.score_occupation_q16 + mul_div(b_lost - a_lost, 60 * MILITARY_Q16, total),
+    war.global_occupation_q16 = (int32_t)clamp64(
+        mul_div((int64_t)war.global_occupation_q16 + mul_div(b_lost - a_lost, 30 * MILITARY_Q16, total),
                 MILITARY_Q16, 2 * MILITARY_Q16),
-        -60 * MILITARY_Q16, 60 * MILITARY_Q16);
+        -30 * MILITARY_Q16, 30 * MILITARY_Q16);
 }
 } // namespace
 
@@ -125,6 +125,74 @@ bool MilitaryCore::has_active_engagement_by(int32_t from_cell, int32_t to_cell, 
     return false;
 }
 
+const MilitaryWar *MilitaryCore::front_contact_war(uint32_t key, bool undirected) const {
+    if (key >= _terrain.neighbors.size()) return nullptr;
+    const int32_t from = int32_t(key / 6);
+    const int32_t to = _terrain.neighbors[key];
+    if (from < 0 || to < 0 || from >= _terrain.cell_count || to >= _terrain.cell_count) return nullptr;
+    const bool from_water = (size_t)from < _terrain.is_water.size() && _terrain.is_water[(size_t)from] != 0;
+    const bool to_water = (size_t)to < _terrain.is_water.size() && _terrain.is_water[(size_t)to] != 0;
+    // Sea-to-sea never forms a front line; impassable land splits fronts.
+    if (from_water && to_water) return nullptr;
+    if (!from_water && !passable_for(from, -1, _last_digest)) return nullptr;
+    if (!to_water && !passable_for(to, -1, _last_digest)) return nullptr;
+
+    const int32_t left_ctrl = from_water ? -1 : effective_controller(*this, _last_digest, from);
+    const int32_t right_ctrl = to_water ? -1 : effective_controller(*this, _last_digest, to);
+
+    // Tier 1: Territory-to-territory contact (both passable land).
+    if (left_ctrl >= 0 && right_ctrl >= 0 && left_ctrl != right_ctrl) {
+        if (const auto *war = find_war_const(war_between(left_ctrl, right_ctrl))) {
+            if (war->active) {
+                if (undirected) return war;
+                return left_ctrl == war->attacker_slot ? war : nullptr;
+            }
+        }
+    }
+
+    auto collect_armies = [&](int32_t cell, int32_t (&out)[8]) -> int {
+        int n = 0;
+        if (size_t(cell) >= _cell_head.size()) return 0;
+        for (int32_t slot = _cell_head[(size_t)cell]; slot >= 0; slot = _armies.next_in_cell[(size_t)slot]) {
+            if (!_armies.active[(size_t)slot] || _armies.cached_headcount[(size_t)slot] <= 0) continue;
+            const int32_t owner = _armies.owner_slot[(size_t)slot];
+            if (owner < 0) continue;
+            bool dup = false;
+            for (int i = 0; i < n; ++i) if (out[i] == owner) { dup = true; break; }
+            if (!dup && n < 8) out[n++] = owner;
+        }
+        return n;
+    };
+    int32_t left_armies[8], right_armies[8];
+    const int n_left = collect_armies(from, left_armies);
+    const int n_right = collect_armies(to, right_armies);
+
+    const MilitaryWar *best = nullptr;
+    int32_t best_left = -1;
+    auto consider = [&](int32_t a, int32_t b) {
+        if (a < 0 || b < 0 || a == b) return;
+        const auto *war = find_war_const(war_between(a, b));
+        if (!war || !war->active) return;
+        if (!best || war->id < best->id) {
+            best = war;
+            best_left = a;
+        }
+    };
+
+    // Tier 2: Army-to-territory contact (includes embarked army touching enemy coast).
+    if (right_ctrl >= 0) for (int i = 0; i < n_left; ++i) consider(left_armies[i], right_ctrl);
+    if (left_ctrl >= 0) for (int j = 0; j < n_right; ++j) consider(left_ctrl, right_armies[j]);
+    if (best) return (undirected || best_left == best->attacker_slot) ? best : nullptr;
+
+    // Tier 3: Army-to-army contact (e.g. in unowned/third-party land or coastal landing).
+    for (int i = 0; i < n_left; ++i)
+        for (int j = 0; j < n_right; ++j)
+            consider(left_armies[i], right_armies[j]);
+    if (best) return (undirected || best_left == best->attacker_slot) ? best : nullptr;
+
+    return engagement_contact_war(key, undirected);
+}
+
 void MilitaryCore::update_front_cells(const std::vector<int32_t> &touched_cells) {
     if (touched_cells.empty()) return;
     const int32_t cells = _terrain.cell_count;
@@ -139,21 +207,10 @@ void MilitaryCore::update_front_cells(const std::vector<int32_t> &touched_cells)
     bool changed = false;
     for (int32_t cell : touched_cells) {
         if (cell < 0 || cell >= cells) continue;
-        const int32_t controller = effective_controller(*this, _last_digest, cell);
         if ((size_t)cell * 6 + 5 >= (size_t)neighbor_total) continue;
         for (int32_t dir = 0; dir < 6; ++dir) {
             const int32_t key = cell * 6 + dir;
-            const int32_t next = _terrain.neighbors[(size_t)key];
-            bool front = false;
-            if (next >= 0) {
-                const int32_t other = effective_controller(*this, _last_digest, next);
-                if (controller >= 0 && other >= 0 && controller != other) {
-                    front = at_war(controller, other);
-                }
-                if (!front && engagement_contact_war((uint32_t)key, true) != nullptr) {
-                    front = true;
-                }
-            }
+            const bool front = front_contact_war((uint32_t)key, true) != nullptr;
             const uint8_t current = _front_edge_set[(size_t)key];
             if (front == (current != 0)) continue;
             _front_edge_set[(size_t)key] = front ? 1 : 0;
@@ -286,6 +343,8 @@ void MilitaryCore::run_wars_prepared(const MilitaryWorldDigest &digest, std::vec
         update_war_score(war, a, b);
     }
     sync_fronts(digest, has_war);
+    run_front_skirmishes(digest, out);
+    rollup_war_scores(digest);
     // Expire old truce rows so the save stays small.
     _truces.erase(std::remove_if(_truces.begin(), _truces.end(),
                                  [&digest](const MilitaryTruce &t) { return t.until_day <= digest.day; }),

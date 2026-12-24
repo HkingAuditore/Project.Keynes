@@ -112,10 +112,12 @@ bool test_military_review_p0_fixes(const MilitaryTerrainInput &base_t, std::stri
             const MilitaryWar before = war;
             war.attacker_losses = 10;
             war.defender_losses = 30;
+            war.archived_battle_q16 = 22 * MILITARY_Q16;
             war.score_battle_q16 = 22 * MILITARY_Q16;
             war.score_occupation_q16 = 0;
-            ST_CHECK(sim.core.war_score(war_id, 0) == 27 * MILITARY_Q16 &&
-                     sim.core.war_score(war_id, 1) == -27 * MILITARY_Q16,
+            const int64_t expected_cas = (30 - 10) * 10 * int64_t(MILITARY_Q16) / (40 + std::max<int64_t>(200, war.casualty_baseline));
+            ST_CHECK(sim.core.war_score(war_id, 0) == 22 * MILITARY_Q16 + expected_cas &&
+                     sim.core.war_score(war_id, 1) == -(22 * MILITARY_Q16 + expected_cas),
                      "war score: casualties change both perspectives by opposite signed points");
             war = before;
         }

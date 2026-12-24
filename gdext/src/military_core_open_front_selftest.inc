@@ -28,7 +28,7 @@ bool test_front_open_and_merge(const MilitaryTerrainInput &t, std::string &repor
 
     // Two corps: corps 1 guards F1; corps 2 is ordered via MCMD_CORPS_MOVE to engage disconnected (8, 5).
     const int32_t u1 = make_exploration_army(core, 0, cell_at(3, 4), 10);
-    const int32_t u2 = make_exploration_army(core, 0, cell_at(4, 4), 15);
+    const int32_t u2 = make_exploration_army(core, 0, cell_at(8, 3), 15);
     ST_CHECK(u1 >= 0 && u2 >= 0, "two corps formations created");
     MilitaryCorps c1, c2;
     c1.id = core._next_corps_id++; c1.country = handle_for(0); c1.front = f1_id;

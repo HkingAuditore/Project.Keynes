@@ -94,8 +94,8 @@ static func separate_peace_note(war: Dictionary) -> String:
 	if int(war.get("coalition_size", 1)) <= 1:
 		return ""
 	if int(war.get("lead_war_id", -1)) == int(war.get("war_id", 0)):
-		return "这是主战双方的和议。签订后，各盟友会分别收到停战提议。"
-	return "只结束与该国的战争；同盟其他国家的战争继续。"
+		return "主战方和议，盟友将分别决定是否停战"
+	return "单独议和，其余盟友战事继续"
 
 
 ## ── fronts & battles (military_core engagements / front_edges) ───────────

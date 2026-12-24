@@ -513,7 +513,6 @@ func _on_disband_pressed() -> void:
 	if now > _disband_armed_until_ms:
 		_disband_armed_until_ms = now + 5000
 		_disband_button.text = "确认解散？"
-		show_feedback("再点一次「确认解散」复员该部队。", false)
 		return
 	_disband_armed_until_ms = 0
 	_disband_button.text = "解散部队"
@@ -549,7 +548,7 @@ func set_order_state(state: Dictionary) -> void:
 		"点选控制中心" if mode == "area" else "点选行军目的地")
 	if active and bool(state.get("ready", false)):
 		if mode == "explore":
-			%OrderSummary.text = "半径 %d 格 · 范围 %d 格，返回出发点，不会主动进入他国控制格" % [
+			%OrderSummary.text = "半径 %d 格 · %d 格" % [
 				radius_value, int(state.get("cell_count", 0))]
 		elif mode == "area":
 			%OrderSummary.text = "半径 %d 格 · 控制 %d 格 · 约 %d 日抵达" % [
@@ -557,7 +556,7 @@ func set_order_state(state: Dictionary) -> void:
 		else:
 			%OrderSummary.text = "整团前往选定地块"
 	if active and mode == "explore" and _model.has("corps_id"):
-		%OrderSummary.text = "整团侦查 · 半径 %d 格 · 完成后返回出发点" % radius_value
+		%OrderSummary.text = "半径 %d 格" % radius_value
 	%CommandHint.theme_type_variation = &"PKDossierCaption"
 	var hint_text := String(state.get("message", "")) if active else ""
 	%CommandHint.text = hint_text

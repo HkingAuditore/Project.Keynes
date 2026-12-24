@@ -9,7 +9,7 @@ var known := "none"
 
 
 func _init() -> void:
-	custom_minimum_size.y = 16
+	custom_minimum_size.y = 12
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 

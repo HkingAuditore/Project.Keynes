@@ -53,8 +53,6 @@ func _init() -> void:
 	_card.add_child(body)
 	body.add_child(_card_title)
 	body.add_child(_facts)
-	body.add_child(Kit.Rule.new())
-	body.add_child(Kit.wrapped("议和时按战争分提条件：割让已占领的地块、赔款，或在占领全境后吞并。", Kit.BODY, Kit.MUTED))
 	var space := Kit.gap()
 	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(space)
@@ -154,7 +152,7 @@ func _declare() -> void:
 		var result: Dictionary = submit.call(&"military.war.declare", {"target": row.handle, "aim": 0, "aim_value": 0})
 		if result.get("ok", false):
 			_due = int(result.get("effective_day", _vm.published_day() + 1))
-			Kit.say(_note, "已下令，次日开战", Kit.MUTED)
+			Kit.say(_note, "", Kit.MUTED)
 			_confirm.disabled = true
 		else:
 			rejected(String(result.get("message", "")))

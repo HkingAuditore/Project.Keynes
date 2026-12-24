@@ -216,30 +216,38 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision, int6
     army_rows["hit_seq"] = hit_seq;
     out["armies"] = army_rows;
     out["army_count"] = static_cast<int64_t>(army_count);
-    // ---- engagements ----
+    // ---- engagements / pitched battles ----
+    // Emit active pitched-battle replays (2-3 day window on fronts) plus legacy engagements
+    // that triggered a pitched battle, so BattleLayer highlights real pitched battles cleanly.
     const std::vector<MilitaryEngagement> &engagements = core->engagements();
-    int32_t engagement_count = 0;
-    for (const MilitaryEngagement &e : engagements)
-        if (e.active) ++engagement_count;
     PackedInt32Array e_a, e_b, e_progress, e_attacker, e_attacker_cell;
     PackedByteArray e_battle;
-    e_a.resize(engagement_count);
-    e_b.resize(engagement_count);
-    e_progress.resize(engagement_count);
-    e_attacker.resize(engagement_count);
-    e_attacker_cell.resize(engagement_count);
-    e_battle.resize(engagement_count);
-    int32_t e_lane = 0;
-    for (const MilitaryEngagement &e : engagements) {
-        if (!e.active) continue;
-        e_a[e_lane] = e.cell_a;
-        e_b[e_lane] = e.cell_b;
-        e_progress[e_lane] = e.progress_q16;
-        e_attacker[e_lane] = engagement_attacker_country(*core, e);
-        e_attacker_cell[e_lane] = e.attacker_side_cell >= 0 ? e.attacker_side_cell : e.cell_a;
-        e_battle[e_lane] = e.days_since_battle == 0 ? 1 : 0;
-        ++e_lane;
+    for (const MilitaryFront &f : core->_fronts) {
+        if (f.days_since_battle > 2 || f.last_battle_cell < 0 || f.edges.empty()) continue;
+        int32_t peer = -1;
+        for (uint32_t key : f.edges) {
+            const int32_t x = int32_t(key / 6), y = terrain.neighbors[key];
+            if (x == f.last_battle_cell) { peer = y; break; }
+            if (y == f.last_battle_cell) { peer = x; break; }
+        }
+        if (peer < 0) peer = int32_t(f.edges.front() / 6);
+        e_a.push_back(std::min(f.last_battle_cell, peer));
+        e_b.push_back(std::max(f.last_battle_cell, peer));
+        e_progress.push_back(f.push_q16);
+        e_attacker.push_back(f.last_battle_winner >= 0 ? f.last_battle_winner : 0);
+        e_attacker_cell.push_back(f.last_battle_cell);
+        e_battle.push_back(f.days_since_battle == 0 ? 1 : 0);
     }
+    for (const MilitaryEngagement &e : engagements) {
+        if (!e.active || e.days_since_battle > 2) continue;
+        e_a.push_back(e.cell_a);
+        e_b.push_back(e.cell_b);
+        e_progress.push_back(e.progress_q16);
+        e_attacker.push_back(engagement_attacker_country(*core, e));
+        e_attacker_cell.push_back(e.attacker_side_cell >= 0 ? e.attacker_side_cell : e.cell_a);
+        e_battle.push_back(e.days_since_battle == 0 ? 1 : 0);
+    }
+    const int32_t engagement_count = static_cast<int32_t>(e_a.size());
     Dictionary engagement_rows;
     engagement_rows["cell_a"] = e_a;
     engagement_rows["cell_b"] = e_b;

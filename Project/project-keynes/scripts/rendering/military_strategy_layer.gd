@@ -5,6 +5,7 @@ extends Node2D
 const Lod := preload("res://scripts/rendering/military_token_lod.gd")
 const Layout := preload("res://scripts/rendering/military_marker_layout.gd")
 const ORDERS := ["固守", "稳步推进", "全力进攻", "撤回"]
+const POSTURE_LABELS := ["僵持", "推进中", "被压制", "会战中", "无人驻守"]
 const ACTIVITY := ["待命", "集结", "固守", "推进", "恢复", "失联", "无路", "撤回", "规划", "交战", "补员", "无驻地"]
 const GOODS := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 const CAP := 80
@@ -456,7 +457,11 @@ func _line(manager, i: int, focus: bool) -> void:
 	elif f.has("verdict") and f.verdict[i] in [1, 2]:
 		alert = ["明显劣势", "略处劣势"][f.verdict[i] - 1]
 	var title := "战线 #%d　%s" % [f.id[i], ORDERS[f.order[i]]]
-	var detail := alert if alert else "%d 个军团" % f.assigned[i]
+	if f.has("posture") and i < f.posture.size():
+		var p_idx: int = clampi(int(f.posture[i]), 0, POSTURE_LABELS.size() - 1)
+		var push_pct := clampi(roundi(float(f.push_q16[i]) * 100.0 / 65536.0), 0, 100) if f.has("push_q16") and i < f.push_q16.size() else 50
+		title = "战线 #%d　%s %d/%d" % [f.id[i], POSTURE_LABELS[p_idx], push_pct, 100 - push_pct]
+	var detail := alert if alert else ("等待兵员" if f.heads[i] <= 0 else "%s · %d 个军团" % [ORDERS[f.order[i]], f.assigned[i]])
 	if f.heads[i] > 0:
 		detail = "%d 人　%s" % [f.heads[i], detail]
 	var before := labels.size()

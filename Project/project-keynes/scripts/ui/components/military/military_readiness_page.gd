@@ -8,9 +8,9 @@ const TIERS := ["常备", "局部动员", "全国动员", "极限动员"]
 const ICONS := ["military.supply.ration", "military.supply.fodder", "military.good.ammunition",
 	"military.supply.fuel", "military.supply.maintenance"]
 const RULES := [
-	["auto_retrain", "自动换装", "有更好的装备时自动改训", &"military.config.auto_retrain"],
-	["levy_enabled", "缺员征召", "缺员时从居民里强制征召", &"military.force.set_levy"],
-	["auto_discharge", "超编退伍", "超过目标人数时让多余的人回家", &"military.force.set_auto_discharge"],
+	["auto_retrain", "自动换装", "", &"military.config.auto_retrain"],
+	["levy_enabled", "缺员征召", "", &"military.force.set_levy"],
+	["auto_discharge", "超编退伍", "", &"military.force.set_auto_discharge"],
 ]
 
 signal cell_requested(cell: int)
@@ -161,7 +161,8 @@ func _build_rules() -> void:
 			_send(rule[0], on, rule[3], {"enabled": on})
 			_show())
 		line.add_child(box)
-		line.add_child(Kit.wrapped(rule[2], Kit.BODY, Kit.MUTED))
+		if not String(rule[2]).is_empty():
+			line.add_child(Kit.wrapped(rule[2], Kit.BODY, Kit.MUTED))
 		_rules_box.add_child(line)
 		_rules[rule[0]] = box
 
@@ -197,7 +198,7 @@ func _send(key: String, value, op: StringName, args: Dictionary) -> bool:
 	var result: Dictionary = submit.call(op, args)
 	if result.get("ok", false):
 		_sent[key] = [value, int(result.get("effective_day", _vm.published_day() + 1))]
-		Kit.say(_note, "已下令，次日生效", Kit.MUTED)
+		Kit.say(_note, "", Kit.MUTED)
 		return true
 	rejected(String(result.get("message", "")))
 	return false
@@ -294,8 +295,8 @@ func _show_goods(snap: Dictionary) -> void:
 			for code in why.get(cls, {}):
 				if worst.is_empty() or why[cls][code] > why[cls][worst]: worst = code
 			Kit.say(line.get_child(3), Read.SHORTAGES.get(worst, "最少的是%s" % _vm.cell_name(int(row.weakest_cell)) if int(row.get("weakest_cell", -1)) >= 0 else ""), Kit.MUTED))
-	_goods_note.text = "、".join(fine) + ("都充足" if fine.size() > 1 else "充足") if not fine.is_empty() else ("现在没有军需消耗" if rows.is_empty() else "")
-	_goods_note.visible = not _goods_note.text.is_empty()
+	_goods_note.text = ""
+	_goods_note.visible = false
 
 
 func _show_school(snap: Dictionary) -> void:

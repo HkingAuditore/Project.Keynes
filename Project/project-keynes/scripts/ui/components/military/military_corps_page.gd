@@ -179,9 +179,9 @@ func refresh(vm: MilitaryViewModel) -> void:
 	_empty.visible = _selected == 0 and not _editor.visible
 	if _empty.visible:
 		var militia := vm.militia_index()
-		_empty.text = "已下令，次日建立" if _await_new >= 0 else ("先研究「%s」才能组建军团。" % vm.technology_name(vm.unit_unlock_tech(militia))
+		_empty.text = "" if _await_new >= 0 else ("先研究「%s」才能组建军团。" % vm.technology_name(vm.unit_unlock_tech(militia))
 			if militia >= 0 and not vm.unit_unlocked(militia) and vm.unlocked_unit_count() == 0
-			else "还没有军团。新建一支，士兵会按编制征募和训练。")
+			else "尚无军团")
 	if _sheet.visible:
 		_show_sheet(rows[_selected], names[_selected], fronts, snap)
 
@@ -207,8 +207,8 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 		func(block, index: int):
 			block.get_child(0).text = stats[index][0]
 			Kit.say(block.get_child(1), stats[index][1], stats[index][2]))
-	Kit.say(_fill, "已下令，次日生效" if _due >= 0 else ("解散中，%s 人正在返回驻地" % Kit.heads(int(row.actual_heads) + int(row.incoming_heads))
-		if closing else Read.fill_text(row)), Kit.MUTED if _due >= 0 else Kit.INK)
+	Kit.say(_fill, "" if _due >= 0 else ("解散中，%s 人正在返回驻地" % Kit.heads(int(row.actual_heads) + int(row.incoming_heads))
+		if closing else Read.fill_text(row)), Kit.INK)
 	_fill.visible = not _fill.text.is_empty()
 	var quota := {}
 	var held := {}
@@ -225,8 +225,8 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 		var want := int(quota.get(unit, 0))
 		Kit.say(line.get_meta("count"), "%s / %s 人" % [Kit.heads(have), Kit.heads(want)],
 			Kit.FOE if have == 0 and want > 0 else Kit.INK))
-	_fit.text = Read.speciality(_vm, pairs)
-	_fit.visible = not _fit.text.is_empty()
+	_fit.text = ""
+	_fit.visible = false
 	var recent := [["补员到达", "%s 人" % Kit.heads(row.get("arrived_30", 0)), Kit.INK],
 		["战损", "%s 人" % Kit.heads(row.get("losses_30", 0)), Kit.FOE if int(row.get("losses_30", 0)) else Kit.INK],
 		["实付军饷", MilitaryViewModel._money_text(row.get("paid_payroll_30", 0)), Kit.INK]]

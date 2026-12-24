@@ -66,6 +66,24 @@ uint64_t MilitaryCore::state_hash() const {
         for (auto id : f.merged_from) h = mix_scalar<uint64_t>(h, id);
         h = mix_scalar<uint64_t>(h, f.edges.size());
         for (auto key : f.edges) h = mix_scalar<uint32_t>(h, key);
+        h = mix_scalar<int32_t>(h, f.push_q16);
+        h = mix_scalar<int32_t>(h, f.daily_push_delta_q16);
+        h = mix_scalar<int32_t>(h, f.battle_meter_q16);
+        h = mix_scalar<int32_t>(h, f.days_since_battle);
+        h = mix_scalar<int32_t>(h, f.last_battle_cell);
+        h = mix_scalar<int32_t>(h, f.last_battle_winner);
+        h = mix_scalar<int32_t>(h, f.last_battle_delta_q16);
+        h = mix_scalar<int64_t>(h, f.last_battle_losses[0]);
+        h = mix_scalar<int64_t>(h, f.last_battle_losses[1]);
+        h = mix_scalar<int32_t>(h, f.focus_target_cell[0]);
+        h = mix_scalar<int32_t>(h, f.focus_target_cell[1]);
+        h = mix_scalar<uint8_t>(h, f.posture);
+        h = mix_scalar<int32_t>(h, f.score_battle_q16);
+        h = mix_scalar<int32_t>(h, f.score_occupation_q16);
+        h = mix_scalar<int64_t>(h, f.losses[0]);
+        h = mix_scalar<int64_t>(h, f.losses[1]);
+        h = mix_scalar<int32_t>(h, f.cells_captured[0]);
+        h = mix_scalar<int32_t>(h, f.cells_captured[1]);
         h = mix_scalar<uint64_t>(h, f.journal.size());
         for (const auto &sample : f.journal) {
             h = mix_scalar<int64_t>(h, sample.day);
@@ -330,6 +348,10 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, w.start_day);
         h = mix_scalar<int32_t>(h, w.score_battle_q16);
         h = mix_scalar<int32_t>(h, w.score_occupation_q16);
+        h = mix_scalar<int32_t>(h, w.archived_battle_q16);
+        h = mix_scalar<int32_t>(h, w.archived_occupation_q16);
+        h = mix_scalar<int32_t>(h, w.global_occupation_q16);
+        h = mix_scalar<int64_t>(h, w.casualty_baseline);
         h = mix_scalar<int64_t>(h, w.attacker_losses);
         h = mix_scalar<int64_t>(h, w.defender_losses);
         h = mix_scalar<int64_t>(h, w.last_rejected_offer_day_a);

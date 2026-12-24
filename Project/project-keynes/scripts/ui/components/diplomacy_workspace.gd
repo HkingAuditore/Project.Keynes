@@ -390,7 +390,7 @@ func _apply_sheet() -> void:
 	_gift_button.visible = known and not at_war and dip.has("gift_costs")
 	_gift_button.disabled = not String(dip.get("gift_reason", "")).is_empty() or _commands.pending_for(int(data.handle)).has("gift")
 	_gift_button.tooltip_text = DiplomacyText.reason(String(dip.get("gift_reason", "")))
-	_war_note.text = "战书已递，次日生效" if waiting else ("" if at_war else String(war.note))
+	_war_note.text = "" if waiting or at_war else String(war.note)
 	_locate_button.disabled = int(data.locate_cell) < 0
 	var history := PackedStringArray((dip.get("history", []) as Array).map(DiplomacyText.history))
 	%HistoryButton.visible = known and not history.is_empty()

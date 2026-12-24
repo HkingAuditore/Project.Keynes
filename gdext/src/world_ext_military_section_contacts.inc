@@ -63,7 +63,7 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
         row["battle"] = e.days_since_battle == 0;
         rows.push_back(row);
     }
-    struct Side { uint64_t id; int32_t war, left, right; };
+    struct Side { uint64_t id; int32_t war, left, right; uint8_t push_byte; int32_t push_delta; };
     std::unordered_map<uint32_t, Side> sides;
     Array fronts, severe, warnings;
     std::unordered_map<uint64_t, int32_t> coverage;
@@ -161,16 +161,57 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             row["last_contact"] = f.last_contact;
             row["active"] = active;
             row["edges"] = active ? int64_t(f.edges.size()) : 0;
+            // Push axis, battle meter, 3-day battle replay & per-front score ledger.
+            const int32_t sign = side == 0 ? 1 : -1;
+            const int32_t own_push = side == 0 ? f.push_q16 : (MILITARY_Q16 - f.push_q16);
+            const int32_t own_delta = f.daily_push_delta_q16 * sign;
+            const char *posture_str = "stalemate";
+            if (f.posture == MilitaryFront::POSTURE_BATTLE) posture_str = "battle";
+            else if (f.posture == MilitaryFront::POSTURE_UNCOVERED || (active && coverage[f.id] == 0)) posture_str = "uncovered";
+            else if (f.posture == MilitaryFront::POSTURE_PUSHING_ATTACKER) posture_str = side == 0 ? "pushing" : "pushed";
+            else if (f.posture == MilitaryFront::POSTURE_PUSHING_DEFENDER) posture_str = side == 1 ? "pushing" : "pushed";
+            row["posture"] = posture_str;
+            row["push_q16"] = own_push;
+            row["daily_push_delta_q16"] = own_delta;
+            row["battle_meter_q16"] = f.battle_meter_q16;
+            row["days_since_battle"] = f.days_since_battle;
+            row["target_cell"] = f.focus_target_cell[side];
+            if (f.days_since_battle <= 2 && f.last_battle_cell >= 0) {
+                Dictionary lb;
+                lb["cell"] = f.last_battle_cell;
+                lb["won"] = f.last_battle_winner == country;
+                lb["delta_q16"] = f.last_battle_delta_q16 * sign;
+                lb["our_losses"] = f.last_battle_losses[side];
+                lb["enemy_losses"] = f.last_battle_losses[1 - side];
+                lb["days_ago"] = f.days_since_battle;
+                row["last_battle"] = lb;
+            }
+            const int64_t war_loss_denom = war->attacker_losses + war->defender_losses + std::max<int64_t>(200, war->casualty_baseline);
+            const int64_t f_cas_q16 = war_loss_denom > 0 ? (f.losses[1] - f.losses[0]) * 10 * MILITARY_Q16 / war_loss_denom : 0;
+            const int64_t f_bat = int64_t(f.score_battle_q16) * sign;
+            const int64_t f_occ = int64_t(f.score_occupation_q16) * sign;
+            const int64_t f_cas = f_cas_q16 * sign;
+            row["front_score_battle_q16"] = f_bat;
+            row["front_score_occupation_q16"] = f_occ;
+            row["front_score_casualties_q16"] = f_cas;
+            row["front_score_total_q16"] = f_bat + f_occ + f_cas;
+            row["front_our_losses"] = f.losses[side];
+            row["front_enemy_losses"] = f.losses[1 - side];
+            row["front_our_captures"] = f.cells_captured[side];
+            row["front_enemy_captures"] = f.cells_captured[1 - side];
             fronts.push_back(row);
         }
         if (!active) continue;
+        const int64_t fq = std::clamp<int64_t>(f.push_q16, 0, MILITARY_Q);
+        const uint8_t push_byte = static_cast<uint8_t>(fq * 254 / MILITARY_Q);
+        const uint8_t rev_byte = static_cast<uint8_t>(254 - push_byte);
         for (uint32_t key : f.edges) {
             const auto back = uint32_t(neighbors[key]) * 6 + (key % 6 + 3) % 6;
-            sides.emplace(key, Side{f.id, f.war, a, b});
-            sides.emplace(back, Side{f.id, f.war, b, a});
+            sides.emplace(key, Side{f.id, f.war, a, b, push_byte, f.daily_push_delta_q16});
+            sides.emplace(back, Side{f.id, f.war, b, a, rev_byte, -f.daily_push_delta_q16});
         }
     }
-    PackedInt32Array keys, wars, attackers, defenders;
+    PackedInt32Array keys, wars, attackers, defenders, push_dirs;
     PackedInt64Array ids;
     PackedByteArray progress;
     for (uint32_t key : core.front_edges()) {
@@ -186,16 +227,17 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
         wars.push_back(info.war);
         attackers.push_back(attacker < 0 ? info.left : attacker);
         defenders.push_back(attacker == info.right ? info.left : info.right);
-        progress.push_back(it == by_pair.end() ? 255 : it->second.progress);
+        progress.push_back(it == by_pair.end() ? info.push_byte : it->second.progress);
+        push_dirs.push_back(info.push_delta);
     }
     out["front_edge_ids"] = ids;
     out["front_edge_wars"] = wars;
-    // Inactive edges carry the two controllers in directed order (progress 255).
     out["front_side_a"] = attackers;
     out["front_side_b"] = defenders;
     if (country < 0) {
         out["front_edges"] = keys;
         out["front_progress"] = progress;
+        out["front_push_dir"] = push_dirs;
     } else {
         severe.append_array(warnings);
         out["front_alerts"] = severe;

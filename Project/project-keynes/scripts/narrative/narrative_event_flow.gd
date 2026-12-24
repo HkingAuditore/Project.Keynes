@@ -21,13 +21,19 @@ var _settling_offer_id: int = 0
 var _popups_suppressed: bool = false
 
 ## 常规事件不再自动弹窗、不停表，只在地图浮出提示气泡由玩家点击展开；
-## 但第 4 阶武装叛乱危机（rebellion_offer / rebellion_crisis）仍须强制弹窗并由后台停表等待玩家处理。
+## 但后台要求强制停表等待玩家处理的事件（武装叛乱危机、宣战通报、强制外交和议/参战请求等）
+## 仍须强制弹窗并清掉地图提示，与 C++ RuntimeNarrative::is_mandatory_offer 保持一致。
+
+
+static func _dict_bool(dict: Dictionary, key: String) -> bool:
+	var value: Variant = dict.get(key, false)
+	return value != null and bool(value)
 
 
 static func is_war_declaration_offer(offer: Dictionary) -> bool:
 	if offer.is_empty():
 		return false
-	if bool(offer.get("war_declaration_offer", false)):
+	if _dict_bool(offer, "war_declaration_offer"):
 		return true
 	if String(offer.get("event_id", "")) == "military.war_declared.player_defender":
 		return true
@@ -38,10 +44,15 @@ static func is_war_declaration_offer(offer: Dictionary) -> bool:
 static func is_mandatory_offer(offer: Dictionary) -> bool:
 	if offer.is_empty():
 		return false
-	if bool(offer.get("rebellion_offer", false)) or is_war_declaration_offer(offer):
+	if _dict_bool(offer, "rebellion_offer") or is_war_declaration_offer(offer):
 		return true
 	var meta = offer.get("meta", {})
-	return meta is Dictionary and String(meta.get("kind", "")) == "rebellion_crisis"
+	if not (meta is Dictionary):
+		return false
+	var kind := String(meta.get("kind", ""))
+	if kind == "diplomacy":
+		return _dict_bool(meta, "mandatory")
+	return kind == "rebellion_crisis" or kind == "war_declared"
 
 
 func configure(controller, _runtime_host, _clock, ui_manager, service, ai_client = null) -> void:

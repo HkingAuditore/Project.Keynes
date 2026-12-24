@@ -26,7 +26,7 @@ func _ready() -> void:
 func set_trade(data: Dictionary) -> void:
 	_data = data
 	_sync()
-	_effect.text = "已递交，次日生效" if bool(data.pending) else String(data.effect)
+	_effect.text = String(data.effect)
 	_theirs.text = String(data.theirs_text)
 	_custom.text = String(data.goods_text)
 	_custom.visible = not _custom.text.is_empty()

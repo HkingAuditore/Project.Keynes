@@ -34,8 +34,6 @@ func _ready() -> void:
 	for label in [_aim, _terms, _people]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_child(label)
-	_people.tooltip_text = "人员按实损与到队统计；费用含本场战争分摊的军饷、采购与维护。"
-	_terms.tooltip_text = "领土、现金与物资赔偿仅计国家已确认到账的转移。"
 
 
 func refresh(vm) -> void:
@@ -102,24 +100,19 @@ func _turn(delta: int) -> void:
 	if row.get("installments_left", 0) > 0:
 		terms.append("分期赔款：%s %d 期，每期 %s" % ["待付" if row.installment_paying else "待收",
 			row.installments_left, _money(row.installment_amount)])
-		if row.installment_pending:
-			terms.append("本期待确认 %s" % _money(row.installment_pending))
-		else:
+		if not row.installment_pending:
 			terms.append("下期第 %d 日" % row.installment_due_day)
 		if row.installment_arrears:
 			terms.append("已逾期 %s" % _money(row.installment_arrears))
 	_set_line(_terms, terms)
 
-	var result := "已达成" if row.achieved else "未达成"
-	if row.pending:
-		result = "结算中 · %d 项待确认" % row.pending
-		if row.unconfirmed:
-			result += " · 部分条款未确认"
-	elif row.unconfirmed:
-		result = "部分条款未确认"
-	elif not row.achieved and row.due_in > row.cash_in:
-		result = "未达成 · 尚未足额到账"
-	_aim.text = "结算状态：%s" % result
+	if row.pending or row.unconfirmed:
+		_aim.text = ""
+		_aim.visible = false
+	else:
+		var result := "已达成" if row.achieved else ("尚未足额到账" if row.due_in > row.cash_in else "未达成")
+		_aim.text = "结算状态：%s" % result
+		_aim.visible = true
 
 
 static func _set_line(label: Label, parts: Array[String]) -> void:

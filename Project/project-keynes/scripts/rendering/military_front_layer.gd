@@ -40,6 +40,8 @@ var _player_slot := -1
 var _edges := PackedInt32Array()
 var _side_a := PackedInt32Array()
 var _side_b := PackedInt32Array()
+var _front_ids := PackedInt64Array()
+var _push_dir := PackedInt32Array()
 var _progress := PackedByteArray()
 ## key -> 在 _edges 里的下标。只在前线变化时重建；点击拾取与选中态共用。
 var _edge_lookup: Dictionary = {}
@@ -116,10 +118,13 @@ func clear() -> void:
 
 ## 来自 feed：只在 front_revision 变化时由 manager 调用。
 func set_front_edges(keys: PackedInt32Array, progress: PackedByteArray,
-		side_a := PackedInt32Array(), side_b := PackedInt32Array()) -> void:
+		side_a := PackedInt32Array(), side_b := PackedInt32Array(),
+		front_ids := PackedInt64Array(), push_dir := PackedInt32Array()) -> void:
 	_edges = keys
 	_side_a = side_a
 	_side_b = side_b
+	_front_ids = front_ids
+	_push_dir = push_dir
 	_progress = progress
 	_edge_lookup.clear()
 	var count := mini(keys.size(), EDGE_CAP)
@@ -131,11 +136,13 @@ func set_front_edges(keys: PackedInt32Array, progress: PackedByteArray,
 
 
 func set_front_progress(progress: PackedByteArray,
-		side_a := PackedInt32Array(), side_b := PackedInt32Array()) -> void:
-	if progress.size() != _edges.size() or (_progress == progress and side_a == _side_a and side_b == _side_b):
+		side_a := PackedInt32Array(), side_b := PackedInt32Array(),
+		push_dir := PackedInt32Array()) -> void:
+	if progress.size() != _edges.size() or (_progress == progress and side_a == _side_a and side_b == _side_b and push_dir == _push_dir):
 		return
 	_side_a = side_a
 	_side_b = side_b
+	_push_dir = push_dir
 	_progress = progress
 	_dirty = true
 
@@ -318,6 +325,9 @@ func _rebuild() -> void:
 	# 每帧重建也不该在热路径上重复算色相。
 	var color_cache := {}
 	var count := mini(_edges.size(), EDGE_CAP)
+	# 按 front_id 分组收集物理边，再按共享六边形顶点串成连续折线链，
+	# 沿整条战线连续累加 UV.x 并在 120° 转角做斜接平滑（维多利亚 3 连续丝带）。
+	var groups := {}
 	for i in count:
 		var key: int = _edges[i]
 		var cell: int = key / 6
@@ -325,14 +335,9 @@ func _rebuild() -> void:
 		if cell < 0 or cell >= _cell_count:
 			continue
 		var neighbor: int = nb[cell * 6 + dir] if cell * 6 + dir < nb.size() else -1
-		if neighbor < 0 or neighbor >= _cell_count:
+		if neighbor < 0 or neighbor >= _cell_count or neighbor < cell:
 			continue
-		# 同一条物理边只画一次（cell 较小的一侧持有）。
-		if neighbor < cell:
-			continue
-		var progress_q := 128
-		if i < _progress.size():
-			progress_q = _progress[i]
+		var progress_q := _progress[i] if i < _progress.size() else 128
 		var p := 0.5 if progress_q == 255 else float(progress_q) / 254.0
 		var attacker_slot := _owner_slot[cell] if cell < _owner_slot.size() else -1
 		var defender_slot := _owner_slot[neighbor] if neighbor < _owner_slot.size() else -1
@@ -351,7 +356,6 @@ func _rebuild() -> void:
 			mixed = mixed.lerp(a_col, clampf((p - 0.5) * 2.0, 0.0, 1.0))
 			col = Color(mixed.r, mixed.g, mixed.b, p)
 			color_cache[bucket] = col
-		# 选中边：深朱砂覆盖进度色，alpha 位仍是 per-edge 种子（shader 用它抖动）。
 		if key == _selected_edge:
 			col = Color(SELECTED_COLOR.r, SELECTED_COLOR.g, SELECTED_COLOR.b, p)
 		var cell_obj = _map.cell_at(cell)
@@ -360,39 +364,122 @@ func _rebuild() -> void:
 			continue
 		var c_center: Vector2 = HexUtils.cube_to_world(cell_obj.q, cell_obj.r, _hex_size)
 		var n_center: Vector2 = HexUtils.cube_to_world(nb_obj.q, nb_obj.r, _hex_size)
+		if _wrap > 0.0001:
+			n_center = HexUtils.nearest_display_world(n_center, c_center.x, _wrap)
 		var edge := _hex_edge(cell_obj, nb_obj)
 		var p0: Vector2 = edge[0]
 		var p1: Vector2 = edge[1]
-		var edge_vec := p1 - p0
-		var edge_len := edge_vec.length()
+		var edge_len := (p1 - p0).length()
 		if edge_len < 0.0001:
 			continue
-		var along := edge_vec / edge_len
-		# 跨边方向 = 从本格指向邻格（已经包含 wrap 时的最短镜像）。
 		var across := (n_center - c_center).normalized()
-		var half_w := _ribbon_width * 0.5
-		for ox in offsets:
-			var shift := Vector2(float(ox), 0.0)
-			var a0: Vector2 = p0 - across * (half_w + bleed) - along * bleed * 0.5773 + shift
-			var a1: Vector2 = p1 - across * (half_w + bleed) + along * bleed * 0.5773 + shift
-			var b1: Vector2 = p1 + across * half_w + shift
-			var b0: Vector2 = p0 + across * half_w + shift
-			var base_v := verts.size()
-			verts.append(a0)
-			verts.append(a1)
-			verts.append(b1)
-			verts.append(b0)
-			uvs.append(Vector2(0.0, -(half_w + bleed)))
-			uvs.append(Vector2(edge_len, -(half_w + bleed)))
-			uvs.append(Vector2(edge_len, half_w))
-			uvs.append(Vector2(0.0, half_w))
-			for _k in 4:
-				colors.append(col)
-			indices.append_array(PackedInt32Array([
-				base_v, base_v + 1, base_v + 2,
-				base_v, base_v + 2, base_v + 3,
-			]))
-		drawn += 1
+		var fid: int = int(_front_ids[i]) if i < _front_ids.size() else 0
+		var push_d: int = int(_push_dir[i]) if i < _push_dir.size() else 0
+		if not groups.has(fid):
+			groups[fid] = []
+		groups[fid].append({"p0": p0, "p1": p1, "across": across, "len": edge_len, "col": col, "push_d": push_d})
+
+	var half_w := _ribbon_width * 0.5
+	var vkey := func(pt: Vector2) -> Vector2i:
+		return Vector2i(roundi(pt.x * 16.0), roundi(pt.y * 16.0))
+	for fid in groups:
+		var segs: Array = groups[fid]
+		var adj := {}
+		for idx in segs.size():
+			var s: Dictionary = segs[idx]
+			var k0: Vector2i = vkey.call(s.p0)
+			var k1: Vector2i = vkey.call(s.p1)
+			adj.get_or_add(k0, []).append(idx)
+			adj.get_or_add(k1, []).append(idx)
+		var used := PackedByteArray()
+		used.resize(segs.size())
+		# 先从度为 1 的端点出发串链，再处理闭合环。
+		var starts: Array[int] = []
+		for idx in segs.size():
+			var s: Dictionary = segs[idx]
+			if adj[vkey.call(s.p0)].size() == 1 or adj[vkey.call(s.p1)].size() == 1:
+				starts.append(idx)
+		for idx in segs.size():
+			starts.append(idx)
+		for seed_idx in starts:
+			if used[seed_idx]:
+				continue
+			var chain: Array[Dictionary] = []
+			var cur := seed_idx
+			var cur_s: Dictionary = segs[cur]
+			var flip: bool = (adj[vkey.call(cur_s.p1)] as Array).size() == 1 and (adj[vkey.call(cur_s.p0)] as Array).size() > 1
+			while true:
+				used[cur] = 1
+				var s: Dictionary = segs[cur]
+				var a: Vector2 = s.p1 if flip else s.p0
+				var b: Vector2 = s.p0 if flip else s.p1
+				chain.append({"a": a, "b": b, "across": s.across, "len": s.len, "col": s.col, "push_d": s.push_d})
+				var next_key: Vector2i = vkey.call(b)
+				var next_idx := -1
+				var next_flip := false
+				for cand in adj.get(next_key, []):
+					if used[cand]:
+						continue
+					var cs: Dictionary = segs[cand]
+					if vkey.call(cs.p0) == next_key:
+						next_idx = cand
+						next_flip = false
+						break
+					elif vkey.call(cs.p1) == next_key:
+						next_idx = cand
+						next_flip = true
+						break
+				if next_idx < 0:
+					break
+				cur = next_idx
+				flip = next_flip
+			var u_acc := 0.0
+			var c_len := chain.size()
+			for k in c_len:
+				var seg: Dictionary = chain[k]
+				var p0: Vector2 = seg.a
+				var p1: Vector2 = seg.b
+				var across: Vector2 = seg.across
+				var n0 := across
+				var n1 := across
+				if k > 0:
+					var prev_n: Vector2 = chain[k - 1].across
+					var m0 := prev_n + across
+					if m0.length_squared() > 0.001:
+						m0 = m0.normalized()
+						n0 = m0 / maxf(0.58, m0.dot(across))
+				if k + 1 < c_len:
+					var next_n: Vector2 = chain[k + 1].across
+					var m1 := across + next_n
+					if m1.length_squared() > 0.001:
+						m1 = m1.normalized()
+						n1 = m1 / maxf(0.58, m1.dot(across))
+				var u0 := u_acc if int(seg.push_d) >= 0 else -u_acc
+				var u1 := (u_acc + float(seg.len)) if int(seg.push_d) >= 0 else -(u_acc + float(seg.len))
+				u_acc += float(seg.len)
+				var col: Color = seg.col
+				for ox in offsets:
+					var shift := Vector2(float(ox), 0.0)
+					var a0: Vector2 = p0 - n0 * (half_w + bleed) + shift
+					var a1: Vector2 = p1 - n1 * (half_w + bleed) + shift
+					var b1: Vector2 = p1 + n1 * half_w + shift
+					var b0: Vector2 = p0 + n0 * half_w + shift
+					var base_v := verts.size()
+					verts.append(a0)
+					verts.append(a1)
+					verts.append(b1)
+					verts.append(b0)
+					uvs.append(Vector2(u0, -(half_w + bleed)))
+					uvs.append(Vector2(u1, -(half_w + bleed)))
+					uvs.append(Vector2(u1, half_w))
+					uvs.append(Vector2(u0, half_w))
+					for _j in 4:
+						colors.append(col)
+					indices.append_array(PackedInt32Array([
+						base_v, base_v + 1, base_v + 2,
+						base_v, base_v + 2, base_v + 3,
+					]))
+				drawn += 1
 	if verts.is_empty():
 		_mesh_inst.mesh = null
 		_update_visibility()

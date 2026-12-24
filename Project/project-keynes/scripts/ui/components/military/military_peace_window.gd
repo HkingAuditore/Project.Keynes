@@ -146,7 +146,6 @@ func _ready() -> void:
 	_parts.label_width = 64.0
 	_parts.value_width = 44.0
 	_parts.visible = false
-	_terms_price.tooltip_text = "条款价值会与当前战争分、对方意愿、战争疲劳和国力共同评估，不存在单一固定门槛。"
 	_ceding_list.row_toggled.connect(_on_row_toggled)
 	_white.toggled.connect(_on_white_toggled)
 	_lump.toggled.connect(_on_term_toggled.bind("lump"))
@@ -227,7 +226,7 @@ func refresh_model(model: Dictionary) -> void:
 		# The old stamp must stop authorizing submission before the deferred repaint.
 		var quote: Dictionary = _data.get("terms", {})
 		if (quote.get("ok", false) or quote.get("pending", false)) and not _pvm.quote_matches(quote, _war_id, _draft):
-			_data.terms = {"ok": false, "reason": "战况更新中。"}
+			_data.terms = {"ok": false, "pending": true, "reason": ""}
 			_fill_readout(_data)
 		if not _refresh_pending:
 			_refresh_pending = true
@@ -329,7 +328,7 @@ func set_command_result(result: Dictionary) -> void:
 	var ok := bool(result.get("ok", false))
 	if ok:
 		_submitted_day = maxi(_submitted_day, _current_day())
-		_set_status("等待对方明日答复。", false)
+		_set_status("", false)
 	else:
 		_set_status(String(result.get("message", "议和未递交，请稍后重试。")), true)
 	_refresh_now()
@@ -346,7 +345,7 @@ func handle_map_cell(cell: int) -> bool:
 		if int(row.get("id", -1)) == cell:
 			_toggle_cell(cell)
 			return true
-	_set_status("此格不可交割：只有我方占领的敌国领土能写进和约。", true)
+	_set_status("此格不可割让。", true)
 	return true
 
 
@@ -560,10 +559,10 @@ func _fill_readout(data: Dictionary) -> void:
 	var band := int(terms.get("band", -1))
 	_footer_readout.text = ""
 	if terms.get("pending", false):
-		_terms_price.text = "条款评估中…"
+		_terms_price.text = ""
 		_refresh_timer.start(float(REFRESH_INTERVAL_MSEC) / 1000.0)
 	elif not terms.get("ok", false):
-		_terms_price.text = "条款暂未估价"
+		_terms_price.text = ""
 	else:
 		var price := float(terms.price)
 		var willing_v := float(terms.willing)
@@ -582,8 +581,8 @@ func _fill_readout(data: Dictionary) -> void:
 		_footer_band.add_theme_color_override("font_color",
 			[UITokens.DOSSIER_OXBLOOD, UITokens.DOSSIER_BRASS, UITokens.DOSSIER_VERDIGRIS][band])
 	var blocked := _blocked_reason()
-	_submit.disabled = blocked != ""
-	_submit.tooltip_text = blocked if not blocked.is_empty() else "提交给对方，次日答复"
+	_submit.disabled = blocked != "" or _is_waiting_submission()
+	_submit.tooltip_text = blocked
 	# 禁用原因常显；只接管自己写过的状态文字，避免盖住「递交中 / 冷却」等回执，
 	# 也避免 _set_status() 回写 _status_text 后旧的禁用原因清不掉。
 	if not blocked.is_empty() and not terms.get("pending", false):
@@ -608,6 +607,14 @@ func _track_cooldown(data: Dictionary) -> void:
 		_set_status("对方未接受这次和议：%s之后可再次提出。" % WorldClock.date_text_for_day(_cooldown_until), true)
 
 
+func _is_waiting_submission() -> bool:
+	var terms: Dictionary = _data.get("terms", {})
+	if terms.get("pending", false):
+		return true
+	var day := _current_day()
+	return _submitted_day >= 0 and day <= _submitted_day
+
+
 func _blocked_reason() -> String:
 	if _war_id <= 0:
 		return "没有选中的战争。"
@@ -615,14 +622,14 @@ func _blocked_reason() -> String:
 		return String(_data.get("reason", "该战争已经结束。"))
 	var terms: Dictionary = _data.get("terms", {})
 	if terms.get("pending", false):
-		return "请等待对方评估条款。"
+		return ""
 	if not terms.get("ok", false):
-		return String(terms.get("reason", "条款暂未估价。"))
+		return String(terms.get("reason", ""))
 	if not _pvm.quote_matches(terms, _war_id, _draft):
-		return "战况或条款已变化，请重新评估。"
+		return "条款已变化，请重新评估。"
 	var day := _current_day()
 	if _submitted_day >= 0 and day <= _submitted_day:
-		return "等待对方明日答复。"
+		return ""
 	if _submitted_day >= 0 and _cooldown_until > day:
 		return "对方已拒绝：%s之后可再次提出。" % WorldClock.date_text_for_day(_cooldown_until)
 	if _controller == null:

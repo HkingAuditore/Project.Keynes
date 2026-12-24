@@ -193,11 +193,14 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     _attrition_intents.clear();
     run_area_missions(view);
     lap(8);
+    for (auto &f : _fronts) f.control_today = 0;
     const auto engagement_begin = intents.size();
     run_engagements(view, intents);
     journal.settle(*this, intents, engagement_begin);
     lap(9);
+    const auto wars_begin = intents.size();
     run_wars_prepared(view, intents);
+    journal.settle_post_war_casualties(*this, intents, wars_begin);
     // Battles can open or close; resume only tasks whose army is no longer
     // engaged. The next day's prepare revalidates every route.
     settle_exploration_day();

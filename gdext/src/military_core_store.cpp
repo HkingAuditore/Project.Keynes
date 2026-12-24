@@ -191,7 +191,9 @@ void MilitaryCore::destroy_army(int32_t army_slot) {
         _lots.free_list.push_back((int32_t)i);
     }
     if (s < _army_lane_pending.size()) _army_lane_pending[s] = 0;
+    const int32_t old_cell = _armies.cell[s];
     index_remove(army_slot);
+    if (!_wars.empty() && old_cell >= 0 && old_cell < _terrain.cell_count) refresh_contact_neighborhood(old_cell);
     // Completed or cancelled exploration can outlive its reverse index. A
     // subsequent merge must not leave a saved task bound to the retired slot.
     for (auto &task : _explorations) if (task.army_handle == handle) task.active = false;

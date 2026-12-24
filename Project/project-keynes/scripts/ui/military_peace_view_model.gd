@@ -323,5 +323,5 @@ func quote_matches(quote: Dictionary, war_id: int, draft: Dictionary) -> bool:
 
 func _evaluate(war_id: int, war_score: float, terms: Array) -> Dictionary:
 	if terms.is_empty():
-		return {"ok": false, "band": -1, "reason": "先勾选条款（白和平也是一份和约）。"}
+		return {"ok": false, "band": -1, "reason": "请先选择条款。"}
 	return _vm.evaluate_peace(war_id, war_score, terms)

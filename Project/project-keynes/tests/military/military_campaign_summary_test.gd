@@ -43,7 +43,7 @@ func _run() -> void:
 		"pending": 2, "unconfirmed": false, "achieved": false}
 	frame.war_summaries = [row]
 	panel.refresh(self)
-	check(panel.visible and not panel._older.visible and "结算中" in panel._aim.text and "2 项待确认" in panel._aim.text, "pending")
+	check(panel.visible and not panel._older.visible and not panel._aim.visible and panel._aim.text.is_empty(), "pending hides internal settlement state")
 	check(panel._terms.visible and panel._terms.text == "赔款实收 0 / 约定 10", "only outstanding promise")
 	check(not panel._newer.visible, "single report needs no navigation")
 	check("损失 7 人" in panel._people.text and "补员到队 19 人" in panel._people.text and "2.5" in panel._people.text, "costs")
@@ -60,9 +60,9 @@ func _run() -> void:
 		"show next payment separately from arrears")
 	row.merge({"installment_paying": true, "installment_pending": 15000}, true)
 	panel.refresh(self)
-	check("待付 3 期" in panel._terms.text and "本期待确认" in panel._terms.text and "第 118 日" not in panel._terms.text,
+	check("待付 3 期" in panel._terms.text and "待确认" not in panel._terms.text and "第 118 日" not in panel._terms.text,
 		"pending amount is neither posted nor overdue")
-	check("本期待确认 1.5" in panel._terms.text and "已逾期 1" in panel._terms.text, "pending and arrears coexist")
+	check("已逾期 1" in panel._terms.text, "pending and arrears coexist")
 	panel._older.pressed.emit()
 	check(panel._newer.visible and not panel._older.visible, "oldest boundary")
 	check("本期待确认" not in panel._terms.text, "no previous schedule on other war")
@@ -76,7 +76,7 @@ func _run() -> void:
 	frame.war_summaries = [quiet, row, frame.war_summaries[2]]
 	panel.refresh(self)
 	check(panel._index == 0, "switch observer")
-	check(panel.visible and panel._aim.text == "结算状态：部分条款未确认", "retain unconfirmed without transfers")
+	check(panel.visible and not panel._aim.visible and panel._aim.text.is_empty(), "hide internal unconfirmed state")
 	check(not panel._people.visible and panel._people.text.is_empty(), "no zero costs or stale personnel")
 	check(not panel._terms.visible and panel._terms.text.is_empty(), "no stale terms or schedule after observer change")
 	panel._older.pressed.emit()
@@ -88,7 +88,7 @@ func _run() -> void:
 	panel.refresh(self)
 	check(panel._people.text == "补员到队 1 人" and panel._terms.text == "领土失去 2 格　赔款实付 1　实物赔偿收 0.5",
 		"one-sided entries only")
-	check("1 项待确认" in panel._aim.text and "部分条款未确认" in panel._aim.text, "pending cannot mask failed terms")
+	check(not panel._aim.visible and panel._aim.text.is_empty(), "pending hides internal settlement state")
 	quiet.merge({"lost": 0, "cash_out": 0, "goods_in": 0, "goods_out": 1, "joined": 0, "spending": 1, "due_out": 20000}, true)
 	panel.refresh(self)
 	check(panel._people.text == "分摊实付 0.0001" and panel._terms.text == "赔款实付 0 / 约定 2　实物赔偿付 0.001",

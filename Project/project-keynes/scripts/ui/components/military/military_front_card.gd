@@ -5,6 +5,7 @@ extends MilitaryFramePanel
 const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 const Read := preload("res://scripts/ui/military_situation_projection.gd")
 const Versus := preload("res://scripts/ui/components/military/military_force_versus.gd")
+const PushAxis := preload("res://scripts/ui/components/military/military_front_push_axis.gd")
 const Report := preload("res://scripts/ui/components/military/military_front_details.gd")
 
 signal corps_requested(id: int)
@@ -22,6 +23,7 @@ var _title := Kit.new_label("", Kit.TITLE, Kit.INK, "title")
 var _verdict := Kit.new_label("", Kit.VALUE, Kit.MUTED, "strong")
 var _own := Kit.new_label("", Kit.BODY, Kit.OURS, "strong")
 var _enemy := Kit.new_label("", Kit.BODY, Kit.FOE, "strong")
+var _push_axis := PushAxis.new()
 var _bar := Versus.new()
 var _why := Kit.flow(20)
 var _outlook := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
@@ -41,11 +43,11 @@ var _details := Report.new()
 
 func _init() -> void:
 	super()
-	content_margin = Vector4(22, 16, 22, 14)
+	content_margin = Vector4(18, 6, 18, 6)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_split)
-	var main := Kit.vbox(8)
+	var main := Kit.vbox(3)
 	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_split.add_child(main)
 	var head := Kit.hbox(10)
@@ -54,6 +56,7 @@ func _init() -> void:
 	head.add_child(_title)
 	head.add_child(_verdict)
 	main.add_child(head)
+	main.add_child(_push_axis)
 	var sides := Kit.hbox(8)
 	sides.add_child(_own)
 	sides.add_child(Kit.gap())
@@ -77,7 +80,7 @@ func _init() -> void:
 	main.add_child(orders)
 	main.add_child(Kit.Rule.new())
 	_middle = Kit.scroll(_rows)
-	_middle.custom_minimum_size.y = 72
+	_middle.custom_minimum_size.y = 24
 	main.add_child(_middle)
 	main.add_child(_note)
 	var foot := Kit.hbox(12)
@@ -122,7 +125,7 @@ func _layout() -> void:
 		if _side.get_parent() != home:
 			_side.reparent(home, false)
 			home.move_child(_side, _middle.get_index() + 1)
-		_side.custom_minimum_size = Vector2(0, 72)
+		_side.custom_minimum_size = Vector2(0, 24)
 		_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_side.visible = true
 	_middle.visible = _wide or not open
@@ -180,6 +183,7 @@ func _show_outlook(names: Dictionary) -> void:
 	_title.tooltip_text = _title.text
 	var head := Read.headline(_line)
 	Kit.say(_verdict, head[0], head[1])
+	_push_axis.refresh(_vm, _line)
 	var own := int(view.get("own_heads", 0))
 	Kit.say(_own, "我方 %s 人" % Kit.heads(own), Kit.OURS)
 	Kit.say(_enemy, "敌方 " + Read.enemy_text(view), Kit.FOE)
@@ -239,8 +243,8 @@ func _show_corps(names: Dictionary, corps_names: Dictionary) -> void:
 			var from: String = "在" + names.get(int(row.front_id), "别处") if int(row.front_id) else (
 				"去开辟新战线" if row.get("opening", false) else "空闲")
 			var arrival: String = "%d 天可到" % int(quote.days) if quote.get("status", "") == "ready" and int(quote.days) > 0 \
-				else ("已在当地" if quote.get("status", "") == "ready" else Read.UNAVAILABLE.get(quote.get("status", ""), "路线待估"))
-			Kit.say(status, "%s，%s" % [from, arrival], Kit.MUTED)
+				else ("已在当地" if quote.get("status", "") == "ready" else Read.UNAVAILABLE.get(quote.get("status", ""), ""))
+			Kit.say(status, "%s，%s" % [from, arrival] if not arrival.is_empty() else from, Kit.MUTED)
 		var change: Label = line.get_meta("change")
 		var moving: bool = _draft.has(id) or _sent.has(id)
 		Kit.say(change, "" if not moving else ("增派" if _wanted(id) else "调回"), Kit.OURS if _wanted(id) else Kit.WARN))
@@ -289,7 +293,7 @@ func _show_summary() -> void:
 		else: leaving += 1
 	_confirm.disabled = _draft.is_empty()
 	if _draft.is_empty():
-		Kit.say(_summary, "还没有军团，先到「军团」页新建" if _corps.is_empty() else "勾选增派，取消勾选调回", Kit.MUTED)
+		Kit.say(_summary, "尚无军团" if _corps.is_empty() else "", Kit.MUTED)
 		return
 	var parts := PackedStringArray()
 	if not coming.is_empty():
@@ -299,8 +303,8 @@ func _show_summary() -> void:
 			parts.append(cost.missing)
 		else:
 			parts.append("%d 天到齐" % cost.days if cost.days > 0 else "已在当地")
-			parts.append("每日口粮 %s" % Kit.signed(cost.food) if cost.food else "口粮不变")
-			parts.append("军费不变")
+			if cost.food:
+				parts.append("每日口粮 %s" % Kit.signed(cost.food))
 	if leaving:
 		parts.append("调回 %d 支" % leaving)
 	Kit.say(_summary, " · ".join(parts), Kit.INK)
@@ -350,7 +354,7 @@ func _aim(index: int) -> void:
 
 
 func _wait() -> void:
-	say("已下令，次日生效", true)
+	say("", true)
 	_note.set_meta("waiting", true)
 	if _vm != null and _vm.available():
 		var row := _line

@@ -394,7 +394,11 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(x.last_rejected_offer_day_b);
         w.i64(x.fully_occupied_since_a);
         w.i64(x.fully_occupied_since_b);
-        w.u8(3); // PKMI 9, wars: durable goods clause identities
+        w.u8(4); // PKMI wars: front-rollup archived ledger + dynamic casualty baseline
+        w.i32(x.archived_battle_q16);
+        w.i32(x.archived_occupation_q16);
+        w.i32(x.global_occupation_q16);
+        w.i64(x.casualty_baseline);
         w.i64(x.ended); w.i64(x.campaign_days);
         for (const auto &a : x.account)
             MilitaryCampaignAccount::fields(a, [&](int64_t value) { w.i64(value); });
@@ -654,7 +658,16 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (auto id : f.merged_from) w.u64(id);
         w.u32(uint32_t(f.edges.size()));
         for (auto key : f.edges) w.u32(key);
-        w.u8(1); // front journal format
+        w.u8(2); // front push axis, battle meter & per-front score ledger
+        w.i32(f.push_q16); w.i32(f.daily_push_delta_q16);
+        w.i32(f.battle_meter_q16); w.i32(f.days_since_battle);
+        w.i32(f.last_battle_cell); w.i32(f.last_battle_winner); w.i32(f.last_battle_delta_q16);
+        w.i64(f.last_battle_losses[0]); w.i64(f.last_battle_losses[1]);
+        w.i32(f.focus_target_cell[0]); w.i32(f.focus_target_cell[1]);
+        w.u8(f.posture);
+        w.i32(f.score_battle_q16); w.i32(f.score_occupation_q16);
+        w.i64(f.losses[0]); w.i64(f.losses[1]);
+        w.i32(f.cells_captured[0]); w.i32(f.cells_captured[1]);
         w.u32(uint32_t(f.journal.size()));
         for (const auto &sample : f.journal) {
             w.i64(sample.day); w.i32(sample.control);

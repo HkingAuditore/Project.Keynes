@@ -665,6 +665,10 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         row["start_day"] = war.start_day;
         row["score_q16"] = static_cast<int64_t>(score);
         row["score_parts"] = score_parts;
+        row["archived_battle_q16"] = static_cast<int64_t>(war.archived_battle_q16 * sign);
+        row["archived_occupation_q16"] = static_cast<int64_t>(war.archived_occupation_q16 * sign);
+        row["global_occupation_q16"] = static_cast<int64_t>(war.global_occupation_q16 * sign);
+        row["casualty_baseline"] = war.casualty_baseline;
         const auto &aim = war.aims[attacker ? 0 : 1];
         row["aim"] = int32_t(aim.kind);
         row["aim_value"] = aim.value;

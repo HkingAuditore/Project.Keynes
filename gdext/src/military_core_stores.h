@@ -316,7 +316,26 @@ struct MilitaryFront {
     // One geographical focus per participant, never a formation waypoint.
     int32_t objective[2] = {-1, -1};
     enum Notice : uint8_t { NONE, SECURED, INVALIDATED };
+    enum Posture : uint8_t {
+        POSTURE_STALEMATE = 0,
+        POSTURE_PUSHING_ATTACKER = 1,
+        POSTURE_PUSHING_DEFENDER = 2,
+        POSTURE_BATTLE = 3,
+        POSTURE_UNCOVERED = 4,
+    };
     uint8_t objective_notice[2] = {NONE, NONE};
+    int32_t push_q16 = 32768;             // 0..65536 (32768 = 50/50, attacker perspective)
+    int32_t daily_push_delta_q16 = 0;
+    int32_t battle_meter_q16 = 0;         // 0..65536 visible pitched-battle buildup
+    int32_t days_since_battle = 9999;     // <= 2 => 3-day battle replay window
+    int32_t last_battle_cell = -1, last_battle_winner = -1, last_battle_delta_q16 = 0;
+    int64_t last_battle_losses[2] = {0, 0};
+    int32_t focus_target_cell[2] = {-1, -1};
+    uint8_t posture = POSTURE_STALEMATE;
+    int32_t score_battle_q16 = 0, score_occupation_q16 = 0;
+    int64_t losses[2] = {0, 0};
+    int32_t cells_captured[2] = {0, 0};
+    int32_t control_today = 0;            // day-local transient, folded into journal.finish
     bool faces(int side, int64_t cell, const std::vector<int32_t> &neighbors) const {
         for (auto key : edges)
             if ((side ? int32_t(key / 6) : neighbors[key]) == cell) return true;
@@ -422,12 +441,16 @@ struct MilitaryWar {
     int64_t start_day = 0;
     int32_t score_battle_q16 = 0;      // attacker perspective, points*65536
     int32_t score_occupation_q16 = 0;
+    int32_t archived_battle_q16 = 0;   // concluded/merged fronts rolled up here
+    int32_t archived_occupation_q16 = 0;
+    int32_t global_occupation_q16 = 0; // whole-war territorial control / capital share
+    int64_t casualty_baseline = 200;   // dynamic denominator floor: max(200, 20% total force)
     int64_t attacker_losses = 0;
     int64_t defender_losses = 0;
-    // Relative losses, at most 10 points. The three parts are all there is.
     int32_t score_casualties_q16() const {
         const int64_t all = attacker_losses + defender_losses;
-        return all > 0 ? int32_t((defender_losses - attacker_losses) * 10 * MILITARY_Q16 / all) : 0;
+        const int64_t denom = all + std::max<int64_t>(200, casualty_baseline);
+        return all > 0 ? int32_t((defender_losses - attacker_losses) * 10 * MILITARY_Q16 / denom) : 0;
     }
     int64_t score_q16() const {
         const int64_t cap = 100 * int64_t(MILITARY_Q16);

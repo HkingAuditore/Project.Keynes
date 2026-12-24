@@ -101,8 +101,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("both corps drafted, the shared reason named once", card.draft_count() == 2
 				and card._summary.text.count("还没有兵员") == 1 and not "天到齐" in card._summary.text)
 			card._confirm.pressed.emit()
-			_expect("one order for both waits for D6", card.draft_count() == 0 and card._note.text == "已下令，次日生效"
-				and not snap.corps[0].front_id and not snap.corps[1].front_id)
+			_expect("one order for both waits for D6", card.draft_count() == 0 and card._note.get_meta("waiting", false)
+				and card._note.text.is_empty() and not snap.corps[0].front_id and not snap.corps[1].front_id)
 		if day == 6:
 			_expect("both assigned on the same publication", line > 0 and snap.corps[0].front_id == line and snap.corps[1].front_id == line)
 	workspace.queue_free()

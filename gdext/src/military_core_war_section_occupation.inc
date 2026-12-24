@@ -168,10 +168,25 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         }
     }
     int32_t capture_score = 6 * MILITARY_Q16;
-    if (const MilitaryWar *w = find_war_const(e.war_id)) {
-        capture_score = (attacker == w->attacker_slot) ? (6 * MILITARY_Q16) : (-6 * MILITARY_Q16);
+    if (MilitaryWar *w = find_war(e.war_id)) {
+        const int side = (attacker == w->attacker_slot) ? 0 : 1;
+        capture_score = side == 0 ? (6 * MILITARY_Q16) : (-6 * MILITARY_Q16);
+        // Credit occupation score to the matching front (or archived war ledger), never battle score.
+        bool credited = false;
+        for (auto &f : _fronts) {
+            if (f.war != e.war_id) continue;
+            if (!f.faces(side, target, _terrain.neighbors)) continue;
+            f.score_occupation_q16 = clamp_q16_i32((int64_t)f.score_occupation_q16 + capture_score,
+                -60 * MILITARY_Q16, 60 * MILITARY_Q16);
+            f.cells_captured[side] += 1;
+            credited = true;
+            break;
+        }
+        if (!credited) {
+            w->archived_occupation_q16 = clamp_q16_i32((int64_t)w->archived_occupation_q16 + capture_score,
+                -60 * MILITARY_Q16, 60 * MILITARY_Q16);
+        }
     }
-    with_war_score(e.war_id, capture_score);
     close_engagement(index);
     update_front_cells({target, from_cell});
     (void)out;

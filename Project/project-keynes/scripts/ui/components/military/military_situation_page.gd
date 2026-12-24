@@ -7,6 +7,9 @@ const Read := preload("res://scripts/ui/military_situation_projection.gd")
 const FrontCard := preload("res://scripts/ui/components/military/military_front_card.gd")
 const OpenFront := preload("res://scripts/ui/components/military/military_open_front_panel.gd")
 const Neighbors := preload("res://scripts/ui/components/military/military_neighbors_panel.gd")
+const OverviewBar := preload("res://scripts/ui/components/military/military_war_overview_bar.gd")
+const OverviewCard := preload("res://scripts/ui/components/military/military_war_overview_card.gd")
+const OVERVIEW := -2
 const NEW_FRONT := -1
 
 signal peace_requested(war: int)
@@ -21,17 +24,14 @@ var _vm: MilitaryViewModel
 var _war := 0
 var _front := 0
 var _narrow := false
+var _war_root := Kit.vbox(6)
+var _overview_bar := OverviewBar.new()
 var _at_war := UIControlParts.box_container()
 var _side := Kit.vbox(4)
-var _war_name := Kit.new_label("", Kit.TITLE, Kit.INK, "title")
-var _war_pick := Kit.select(200)
-var _score := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
-var _days := Kit.new_label("", Kit.NOTE, Kit.MUTED)
 var _alerts := Kit.vbox(2)
 var _list := UIControlParts.box_container()
 var _list_area: ScrollContainer
-var _quiet := Kit.wrapped("", Kit.BODY, Kit.MUTED)
-var _peace := Kit.button("议和")
+var _overview_card := OverviewCard.new()
 var _card := FrontCard.new()
 var _opening := OpenFront.new()
 var _neighbors := Neighbors.new()
@@ -40,36 +40,32 @@ var _neighbors := Neighbors.new()
 func _init() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_at_war.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_war_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_war_root)
+	_overview_bar.war_selected.connect(show_war)
+	_overview_bar.peace_requested.connect(peace_requested.emit)
+	_war_root.add_child(_overview_bar)
+	_at_war.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_at_war.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_at_war.add_theme_constant_override("separation", 18)
-	add_child(_at_war)
+	_war_root.add_child(_at_war)
 	_neighbors.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_neighbors)
 	_at_war.add_child(_side)
-	_war_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_side.add_child(_war_name)
-	_war_pick.item_selected.connect(func(index): show_war(int(_war_pick.get_item_metadata(index))))
-	_side.add_child(_war_pick)
-	var score := Kit.hbox(10)
-	score.add_child(_score)
-	score.add_child(Kit.gap())
-	score.add_child(_days)
-	_side.add_child(score)
-	_side.add_child(Kit.Rule.new())
 	_side.add_child(_alerts)
 	_list.add_theme_constant_override("separation", 4)
 	_list_area = Kit.scroll(_list)
 	_side.add_child(_list_area)
-	_peace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_peace.pressed.connect(func(): peace_requested.emit(_war))
-	_side.add_child(_peace)
+	_at_war.add_child(_overview_card)
 	_at_war.add_child(_card)
 	_at_war.add_child(_opening)
-	_quiet.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_at_war.add_child(_quiet)
+	_overview_card.front_selected.connect(func(fid: int):
+		_front = fid
+		_card.show_details(false)
+		refresh(_vm))
 	_opening.map_requested.connect(map_requested.emit)
 	_opening.departed.connect(func():
-		_front = 0
+		_front = OVERVIEW
 		refresh(_vm))
 	_card.corps_requested.connect(corps_requested.emit)
 	_list.vertical = true
@@ -99,7 +95,8 @@ func _layout() -> void:
 
 func _fit() -> void:
 	if _card.is_visible_in_tree() and not _at_war.vertical:
-		_card.fit(size.y)
+		var avail := _at_war.size.y if _at_war.size.y > 0.0 else maxf(0.0, size.y - _overview_bar.get_combined_minimum_size().y - 6.0)
+		_card.fit(avail)
 	else:
 		_card.custom_minimum_size.y = 0.0
 		_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -136,7 +133,7 @@ func refresh(vm: MilitaryViewModel) -> void:
 	_vm = vm
 	var snap := vm.snapshot()
 	var wars := vm.war_cards()
-	_at_war.visible = not wars.is_empty()
+	_war_root.visible = not wars.is_empty()
 	_neighbors.visible = wars.is_empty()
 	if wars.is_empty():
 		_war = 0
@@ -150,38 +147,27 @@ func refresh(vm: MilitaryViewModel) -> void:
 		war = wars[0]
 		_front = 0
 	_war = war.id
-	_show_war(war, wars)
+	_overview_bar.refresh(war, wars)
 	var names := Read.front_names(vm)
 	var corps_names := Read.corps_names(snap)
 	var lines := {}
 	for line in snap.get("fronts", []):
 		if int(line.war_id) == _war: lines[int(line.front_id)] = line
 	var block := Read.open_front_block(snap)
-	if (_front == NEW_FRONT and not block.is_empty()) or (_front != NEW_FRONT and not lines.has(_front)):
-		_front = _worst(lines)
+	if (_front == NEW_FRONT and not block.is_empty()) or (_front != NEW_FRONT and _front != OVERVIEW and not lines.has(_front)):
+		_front = _worst(lines) if not lines.is_empty() else OVERVIEW
 	_show_alerts(vm, names, corps_names)
 	_show_list(lines, names, block)
 	_card.visible = lines.has(_front)
 	_opening.visible = _front == NEW_FRONT
-	_quiet.visible = not _card.visible and not _opening.visible
+	_overview_card.visible = not _card.visible and not _opening.visible
 	if _card.visible:
 		_card.refresh(vm, lines[_front], names, corps_names)
 	elif _opening.visible:
 		_opening.refresh(vm, _war, corps_names)
 	else:
-		_quiet.text = "还没有和%s接触。%s" % [war.enemy_name, "可以开辟新战线。" if block.is_empty() else block + "。"]
+		_overview_card.refresh(vm, war, lines, names)
 	_layout()
-
-
-func _show_war(war: Dictionary, wars: Array) -> void:
-	_war_name.visible = wars.size() == 1
-	_war_pick.visible = wars.size() > 1
-	_war_name.text = "对" + war.enemy_name
-	var entries := {}
-	for row in wars: entries[row.id] = "对%s　%s" % [row.enemy_name, row.score_text]
-	Kit.options(_war_pick, entries, _war)
-	Kit.say(_score, "战争分 " + war.score_text, Kit.OURS if war.score > 0.5 else (Kit.FOE if war.score < -0.5 else Kit.INK))
-	_days.text = "第 %d 天" % (war.days + 1)
 
 
 ## Open on the line that needs a decision most.
@@ -217,8 +203,10 @@ func _show_alerts(vm: MilitaryViewModel, names: Dictionary, corps_names: Diction
 
 
 func _show_list(lines: Dictionary, names: Dictionary, block: String) -> void:
-	var keys := lines.keys()
-	keys.sort()
+	var line_keys := lines.keys()
+	line_keys.sort()
+	var keys := [OVERVIEW]
+	keys.append_array(line_keys)
 	keys.append(NEW_FRONT)
 	Kit.rows(_list, keys, func(key: int):
 			var row := Kit.row()
@@ -228,11 +216,17 @@ func _show_list(lines: Dictionary, names: Dictionary, block: String) -> void:
 				refresh(_vm))
 			return row,
 		func(row, key: int):
-			if key == NEW_FRONT:
+			if key == OVERVIEW:
+				row.show_row("战争总览", "%d 条战线" % line_keys.size(), Kit.INK, key == _front)
+			elif key == NEW_FRONT:
 				row.show_row("＋ 开辟新战线", block, Kit.MUTED, key == _front, not block.is_empty())
 			else:
-				var head := Read.headline(lines[key])
-				row.show_row(names[key], head[0], head[1], key == _front))
+				var line: Dictionary = lines[key]
+				var head := Read.headline(line)
+				var push_pct := clampi(roundi(float(line.get("push_q16", 32768)) * 100.0 / 65536.0), 0, 100)
+				var sc := float(line.get("front_score_total_q16", 0)) / 65536.0
+				var subtitle := "%s · %d/%d · %s" % [head[0], push_pct, 100 - push_pct, Read.signed_score(sc)]
+				row.show_row(names[key], subtitle, head[1], key == _front))
 
 
 ## True when the click belonged to the stretch picker.

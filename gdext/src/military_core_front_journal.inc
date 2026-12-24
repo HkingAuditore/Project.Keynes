@@ -72,6 +72,32 @@ struct FrontJournal {
             }
         }
     }
+    // Attribute combat casualties emitted after run_engagements (e.g. front skirmishes & pitched battles).
+    void settle_post_war_casualties(MilitaryCore &core, const std::vector<MilitaryIntent> &intents, size_t from) {
+        if (members.empty() || from >= intents.size()) return;
+        std::map<uint64_t, int64_t> losses;
+        for (size_t i = from; i < intents.size(); ++i) {
+            const auto &intent = intents[i];
+            if (intent.kind != MILITARY_INTENT_CASUALTY || intent.count <= 0) continue;
+            const auto it = members.find(intent.source_id);
+            if (it == members.end() || it->second.country != intent.country_a) continue;
+            losses[intent.source_id] += intent.count;
+            if (it->second.front) core._report.combat_debits.emplace_back(i, core._corps[it->second.group].id);
+        }
+        for (const auto &[handle, count] : losses) {
+            const auto &member = members.at(handle);
+            auto &group = core._corps[member.group];
+            MilitaryCampaignAccount::credit(group.sample(core.last_day()).lost, count);
+            if (!member.front) continue;
+            const auto line = std::lower_bound(core._fronts.begin(), core._fronts.end(), member.front,
+                [](const auto &f, uint64_t id) { return f.id < id; });
+            if (line == core._fronts.end() || line->id != member.front) continue;
+            const auto *war = core.find_war_const(line->war);
+            if (!war) continue;
+            const int side = war->attacker_handle == member.country ? 0 : 1;
+            rows[line->id].side[side].losses += count;
+        }
+    }
     void finish(MilitaryCore &core) {
         for (auto &group : core._corps) if (group.joined_today > 0 && !group.is_template)
             group.sample(core.last_day()).joined = group.joined_today;
@@ -101,6 +127,8 @@ struct FrontJournal {
             if (line.last_contact != day && !rows.count(line.id)) continue;
             auto &sample = rows[line.id];
             sample.day = day;
+            sample.control += line.control_today;
+            line.control_today = 0;
             for (int i : {0, 1}) {
                 auto &side = sample.side[i];
                 auto it = end.find({line.id, i ? war->defender_handle : war->attacker_handle});

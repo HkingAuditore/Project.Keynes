@@ -199,6 +199,7 @@ public:
     uint64_t control_revision() const { return _control_revision; }
     uint64_t front_revision() const { return _front_revision; }
     const std::vector<uint32_t> &front_edges() const { return _front_edges; } // key = cell*6+dir
+    const MilitaryWar *front_contact_war(uint32_t key, bool undirected) const;
     const MilitaryArmyStore &armies() const { return _armies; }
     const MilitaryLotStore &lots() const { return _lots; }
     const std::vector<MilitaryEngagement> &engagements() const { return _engagements; }
@@ -410,6 +411,7 @@ public:
     void run_wars(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     // step_day has already captured the identical frozen digest and revenue.
     void run_wars_prepared(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
+    void run_front_skirmishes(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_engagements(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_area_missions(const MilitaryWorldDigest &digest);
     void update_front_cells(const std::vector<int32_t> &touched_cells);
@@ -437,6 +439,9 @@ public:
     void set_army_engagement(int32_t army, int32_t engagement);
     void capture_cell(int32_t index, const MilitaryWorldDigest &digest,
                       std::vector<MilitaryIntent> &out);
+    bool capture_front_target(MilitaryFront &front, int32_t victor_slot, int32_t from_cell, int32_t target,
+                              const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out,
+                              int32_t &momentum_out_q16);
     void retreat_or_annihilate(int32_t army, int32_t from_cell, int32_t victor,
                                const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     CombatForce garrison_force(int32_t cell, int32_t country) const;
@@ -450,6 +455,7 @@ public:
     void set_controller(int32_t cell, int32_t controller);           // bumps _control_revision
     void clear_controller(int32_t cell);                             // controller := owner
     void sync_fronts(const MilitaryWorldDigest &digest, bool has_war);
+    void rollup_war_scores(const MilitaryWorldDigest &digest);
     void restore_front_geometry();
     void refresh_contact_neighborhood(int32_t cell);
     void front_rebuild(const MilitaryWorldDigest &digest);

@@ -516,46 +516,71 @@ func _chapter_emblem_for_tags(tags: Array) -> Texture2D:
 	return ChapterStyle._chapter_emblem_for_tags(tags)
 
 
+static func _safe_string(dict: Dictionary, key: String, fallback: String = "") -> String:
+	var value: Variant = dict.get(key, fallback)
+	return fallback if value == null else String(value)
+
+
+static func _safe_bool(dict: Dictionary, key: String, fallback: bool = false) -> bool:
+	var value: Variant = dict.get(key, fallback)
+	return fallback if value == null else bool(value)
+
+
+static func _safe_int(dict: Dictionary, key: String, fallback: int = 0) -> int:
+	var value: Variant = dict.get(key, fallback)
+	return fallback if value == null else int(value)
+
+
+static func _safe_array(dict: Dictionary, key: String) -> Array:
+	var value: Variant = dict.get(key, [])
+	return value as Array if value is Array else []
+
+
+static func _safe_dict(dict: Dictionary, key: String) -> Dictionary:
+	var value: Variant = dict.get(key, {})
+	return value as Dictionary if value is Dictionary else {}
+
+
 func present_offer(offer: Dictionary) -> void:
 	if _main_sheet == null:
 		_build_ui()
 	_offer = offer.duplicate(true)
 	_offer_open = true
 	_showing_outcome = false
-	_offer_id = int(offer.get("offer_id", 0))
-	_offer_generation = int(offer.get("offer_generation", 1))
-	_cell_idx = int(offer.get("cell_idx", -1))
+	_offer_id = _safe_int(offer, "offer_id", 0)
+	_offer_generation = _safe_int(offer, "offer_generation", 1)
+	_cell_idx = _safe_int(offer, "cell_idx", -1)
 
-	_title_label.text = String(offer.get("title", "事件"))
+	_title_label.text = _safe_string(offer, "title", "事件")
 	_locate_button.visible = _cell_idx >= 0
 
 	# 题头只留日历：第 N 年 · M 月 D 日。地名在标题里，地貌/气温不再上题头。
-	var date_text := String(offer.get("date_text", "")).strip_edges()
+	var date_text := _safe_string(offer, "date_text", "").strip_edges()
 	if date_text.is_empty():
-		date_text = "第 %d 日" % int(offer.get("day", 1))
+		date_text = "第 %d 日" % _safe_int(offer, "day", 1)
 	_kicker_label.text = date_text
 
 	for child in _tags_row.get_children():
 		child.queue_free()
-	var tags: Array = offer.get("tags", [])
+	var tags: Array = _safe_array(offer, "tags")
 	# 分类标签不再上题头：气候/干旱/农业这类信息由标题与正文承担。
 	# 只保留 AI 来源纸签，避免与手写事件混淆。
-	if bool(offer.get("is_ai_generated", false)):
+	if _safe_bool(offer, "is_ai_generated", false):
 		_tags_row.add_child(_make_tag_pill("AI 生成"))
 
 	_emblem_badge.texture = _chapter_emblem_for_tags(tags)
-	EnvoyHeader.apply(_envoy_header, _emblem_badge, offer.get("meta", {}))
-	_body_label.text = String(offer.get("body_text", "")).strip_edges()
+	EnvoyHeader.apply(_envoy_header, _emblem_badge, _safe_dict(offer, "meta"))
+	_body_label.text = _safe_string(offer, "body_text", "").strip_edges()
 	_body_label.visible = not _body_label.text.is_empty()
 
-	var speaker_text := String(offer.get("speaker", "")).strip_edges()
-	var quote_text := String(offer.get("quote_text", "")).strip_edges()
+	var speaker_text := _safe_string(offer, "speaker", "").strip_edges()
+	var quote_text := _safe_string(offer, "quote_text", "").strip_edges()
 	_quote_block.visible = not quote_text.is_empty()
 	_quote_speaker_label.text = speaker_text
 	_quote_speaker_label.visible = not speaker_text.is_empty()
 	_quote_text_label.text = quote_text
 
-	var trig_notes: Array = offer.get("on_trigger_summaries", [])
+	var trig_notes: Array = _safe_array(offer, "on_trigger_summaries")
 	if not trig_notes.is_empty():
 		_trigger_notes_label.text = "已生效：" + "；".join(PackedStringArray(trig_notes))
 		_trigger_slip.visible = true
@@ -572,7 +597,7 @@ func present_offer(offer: Dictionary) -> void:
 	for child in _options_vbox.get_children():
 		child.queue_free()
 
-	var options: Array = offer.get("options", [])
+	var options: Array = _safe_array(offer, "options")
 	for i in range(options.size()):
 		if not (options[i] is Dictionary):
 			continue
@@ -610,7 +635,7 @@ func _build_option_card(opt_dict: Dictionary, index: int) -> PanelContainer:
 
 
 func _update_illustration(offer: Dictionary) -> void:
-	var img_path := String(offer.get("image_path", "")).strip_edges()
+	var img_path := _safe_string(offer, "image_path", "").strip_edges()
 	if not img_path.is_empty():
 		var cached_tex := NarrativeAiClientScript.load_cached_texture(img_path)
 		if cached_tex != null:
@@ -623,8 +648,8 @@ func _update_illustration(offer: Dictionary) -> void:
 				return
 
 	# Use the project's authentic colored-pencil papercut era illustrations!
-	var era_idx := clampi(int(offer.get("era_index", 1)), 0, EraArt.ERA_IDS.size() - 1)
-	var tags: Array = offer.get("tags", [])
+	var era_idx := clampi(_safe_int(offer, "era_index", 1), 0, EraArt.ERA_IDS.size() - 1)
+	var tags: Array = _safe_array(offer, "tags")
 	if tags.has("ocean") or tags.has("maritime"):
 		era_idx = 4 # exploration maritime cutout
 	elif tags.has("industry") or tags.has("prospecting") or tags.has("extractive"):

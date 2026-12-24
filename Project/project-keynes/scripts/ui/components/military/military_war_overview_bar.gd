@@ -1,0 +1,63 @@
+extends MilitaryFramePanel
+
+## 顶部常驻「战争总览横条」：只要处于战争状态就始终显示，不随战线有无而消失。
+## 展示战争切换、总战争分与三项分项拆解（会战 / 占领 / 伤亡）、双方总伤亡、开战天数与议和入口。
+const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
+
+signal war_selected(war_id: int)
+signal peace_requested(war_id: int)
+
+var _war_id := 0
+var _row := Kit.hbox(10)
+var _war_name := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
+var _war_pick := Kit.select(190)
+var _score := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
+var _parts := Kit.new_label("", Kit.NOTE, Kit.MUTED)
+var _losses := Kit.new_label("", Kit.NOTE, Kit.MUTED)
+var _days := Kit.new_label("", Kit.NOTE, Kit.MUTED)
+var _peace := Kit.button("议和")
+
+
+func _init() -> void:
+	super()
+	content_margin = Vector4(14, 4, 14, 4)
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_war_pick.custom_minimum_size.y = 30.0
+	_peace.custom_minimum_size = Vector2(76, 30.0)
+	add_child(_row)
+	_war_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_row.add_child(_war_name)
+	_war_pick.item_selected.connect(func(index: int):
+		war_selected.emit(int(_war_pick.get_item_metadata(index))))
+	_row.add_child(_war_pick)
+	_row.add_child(_score)
+	_row.add_child(_parts)
+	_row.add_child(Kit.gap())
+	_row.add_child(_losses)
+	_row.add_child(_days)
+	_peace.pressed.connect(func(): peace_requested.emit(_war_id))
+	_row.add_child(_peace)
+
+
+func refresh(war: Dictionary, wars: Array) -> void:
+	_war_id = int(war.get("id", 0))
+	_war_name.visible = wars.size() <= 1
+	_war_pick.visible = wars.size() > 1
+	_war_name.text = "对" + String(war.get("enemy_name", ""))
+	var entries := {}
+	for row in wars:
+		entries[row.id] = "对%s　%s" % [row.enemy_name, row.score_text]
+	Kit.options(_war_pick, entries, _war_id)
+	var sc := float(war.get("score", 0.0))
+	Kit.say(_score, "战争分 " + String(war.get("score_text", "0")),
+		Kit.OURS if sc > 0.5 else (Kit.FOE if sc < -0.5 else Kit.INK))
+	var part_texts := PackedStringArray()
+	for part in war.get("score_parts", []):
+		part_texts.append("%s %s" % [part.label, part.text])
+	_parts.text = "（%s）" % " · ".join(part_texts) if not part_texts.is_empty() else ""
+	_losses.text = "双方伤亡 我 %s · 敌 %s" % [
+		Kit.heads(war.get("our_losses", 0)),
+		Kit.heads(war.get("enemy_losses", 0)),
+	]
+	_days.text = "第 %d 天" % (int(war.get("days", 0)) + 1)

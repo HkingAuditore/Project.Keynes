@@ -139,7 +139,7 @@ func _show() -> void:
 			var status := String(offer.get("status", "planning"))
 			item.disabled = status == "route"
 			item.mark(id == _segment)
-			var days := "%d 天" % int(offer.get("days", 0)) if status == "ready" else ("无法到达" if status == "route" else "正在估算")
+			var days := "%d 天" % int(offer.get("days", 0)) if status == "ready" else ("无法到达" if status == "route" else "—")
 			var supply := "%d%%" % roundi(float(offer.supply_bp) / 100.0) if status == "ready" and int(offer.supply_bp) >= 0 else ""
 			var texts := [_names.get(id, "边境"), days, supply, Read.enemy_text(_options[id])]
 			for index in 4:
@@ -150,17 +150,17 @@ func _show() -> void:
 	if _due >= 0 or _note.get_meta("refused", false):
 		return
 	if _corps == 0:
-		Kit.say(_note, "没有空闲军团。先从战线上调回一支，或到「军团」页新建。", Kit.MUTED)
+		Kit.say(_note, "无空闲军团", Kit.MUTED)
 	elif picked.is_empty():
-		Kit.say(_note, "选择要去的边境段", Kit.MUTED)
+		Kit.say(_note, "", Kit.MUTED)
 	elif picked.status == "ready":
 		var men := 0
 		for row in _vm.snapshot().get("corps", []):
 			if int(row.id) == _corps: men = int(row.actual_heads)
 		var lost := roundi(men * float(picked.loss_bp) / 10000.0)
-		Kit.say(_note, ("途中预计损失 %s 人，" % Kit.heads(lost) if lost > 0 else "") + "到达后自动转为稳步推进", Kit.INK)
+		Kit.say(_note, "途中预计损失 %s 人" % Kit.heads(lost) if lost > 0 else "", Kit.INK)
 	else:
-		Kit.say(_note, "正在估算这条路线，过一天再看", Kit.MUTED)
+		Kit.say(_note, "", Kit.MUTED)
 
 
 func _all_cells() -> PackedInt32Array:
@@ -193,7 +193,7 @@ func _send() -> void:
 	if result.get("ok", false):
 		_due = int(result.get("effective_day", _vm.published_day() + 1))
 		_note.set_meta("waiting", true)
-		Kit.say(_note, "已下令，次日出发", Kit.MUTED)
+		Kit.say(_note, "", Kit.MUTED)
 		_confirm.disabled = true
 	else:
 		refused(String(result.get("message", "")))

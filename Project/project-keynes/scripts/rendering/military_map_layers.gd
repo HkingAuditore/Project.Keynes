@@ -406,11 +406,11 @@ func _push_layers(fog: bool) -> void:
 		_last_front = _feed.front_revision
 		# 战线只画两端至少一端可见的接触边；战线的位置本身是公开信息（交战线）。
 		front_layer.set_front_edges(_feed.front_edge_key, _feed.front_edge_progress,
-			_feed.front_side_a, _feed.front_side_b)
+			_feed.front_side_a, _feed.front_side_b, _feed.front_ids, _feed.front_push_dir)
 		_last_front_status = _feed.front_status_revision
 	elif front_layer != null and _last_front_status != _feed.front_status_revision:
 		_last_front_status = _feed.front_status_revision
-		front_layer.set_front_progress(_feed.front_edge_progress, _feed.front_side_a, _feed.front_side_b)
+		front_layer.set_front_progress(_feed.front_edge_progress, _feed.front_side_a, _feed.front_side_b, _feed.front_push_dir)
 	if area_layer != null:
 		area_layer.set_area(_feed.selected_area_cells)
 	if battle_layer != null:

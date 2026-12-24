@@ -56,12 +56,8 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 	var enabled: bool = row.field_error == ""
 	var at_war_field: bool = row.explore_error == "front_command_required" or not vm.snapshot().get("wars", []).is_empty()
 	var reason := "" if at_war_field else String(FIELD_REASONS.get(row.explore_error, ""))
-	if scouts > 0 and not at_war_field:
-		reason = "军团完成侦查后返回出发点。下达整团行军或驻防指令会中止侦查。"
 	var notes := PackedStringArray()
-	if at_war_field:
-		notes.append("战时由战线统一调度：可以派往战线，空闲时可以开辟新战线。")
-	elif not enabled and not String(FIELD_REASONS.get(row.field_error, "")).is_empty():
+	if not at_war_field and not enabled and not String(FIELD_REASONS.get(row.field_error, "")).is_empty():
 		notes.append(String(FIELD_REASONS.get(row.field_error, "")))
 	elif not reason.is_empty():
 		notes.append(reason)
@@ -229,7 +225,7 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 				"icon": &"military.army.supply", "caption": supply_caption,
 				"tone": "risk" if supply < 0.5 else ("warn" if supply < 0.8 else "")},
 			{"id": "pay", "title": "军饷", "value": pay, "kind": "percent",
-				"icon": &"military.army.pay", "caption": "组织度 %s" % host._percent(organization) if pay >= 0.85 else "欠饷影响凝聚力",
+				"icon": &"military.army.pay", "caption": "组织度 %s" % host._percent(organization) if pay >= 0.85 else "欠饷",
 				"tone": "risk" if pay < 0.6 else ("warn" if pay < 0.85 else "")},
 		],
 		"focus_cell": int(detail.get("cell", -1)),

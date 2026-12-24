@@ -316,7 +316,7 @@ func _check_commands() -> void:
 	ws._declare_button.pressed.emit()
 	(ws.get_node("%ConfirmAccept") as Button).pressed.emit()
 	_expect("confirmed war is sent once and waits", last.call().id == "military.war.declare" and ws._declare_button.disabled
-		and ws._war_note.text.contains("次日生效"))
+		and ws._war_note.text.is_empty())
 	ws.apply_command_settled(&"military.war.declare", {"ok": false, "message": "停战尚未到期"})
 	_expect("refused war releases the button", not ws._declare_button.disabled)
 

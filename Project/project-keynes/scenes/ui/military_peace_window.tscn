@@ -204,7 +204,7 @@ theme_override_colors/font_color = Color(0.27, 0.19, 0.12, 1)
 theme_override_colors/font_pressed_color = Color(0.12, 0.075, 0.04, 1)
 theme_override_colors/font_hover_color = Color(0.48, 0.19, 0.12, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.48, 0.19, 0.12, 1)
-text = "白和平：双方维持现状"
+text = "白和平"
 
 [node name="CedeRow" type="HBoxContainer" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox"]
 layout_mode = 2
@@ -354,7 +354,7 @@ theme_override_colors/font_color = Color(0.27, 0.19, 0.12, 1)
 theme_override_colors/font_pressed_color = Color(0.12, 0.075, 0.04, 1)
 theme_override_colors/font_hover_color = Color(0.48, 0.19, 0.12, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.48, 0.19, 0.12, 1)
-text = "吞并：割让其全部剩余领土"
+text = "吞并"
 
 [node name="AnnexHint" type="Label" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/AnnexRow"]
 unique_name_in_owner = true

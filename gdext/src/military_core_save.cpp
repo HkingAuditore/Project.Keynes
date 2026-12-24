@@ -112,7 +112,25 @@ bool read_fronts(Reader &r, MilitaryCore &tmp) {
             if (cell < -1 || f.objective_notice[side] > MilitaryFront::INVALIDATED ||
                 (cell >= 0 && (f.objective_notice[side] || !f.faces(side, cell, tmp.terrain().neighbors)))) return false;
         }
-        if (r.u8() != 1) return false;
+        if (r.u8() != 2) return false;
+        f.push_q16 = r.i32(); f.daily_push_delta_q16 = r.i32();
+        f.battle_meter_q16 = r.i32(); f.days_since_battle = r.i32();
+        f.last_battle_cell = r.i32(); f.last_battle_winner = r.i32(); f.last_battle_delta_q16 = r.i32();
+        f.last_battle_losses[0] = r.i64(); f.last_battle_losses[1] = r.i64();
+        f.focus_target_cell[0] = r.i32(); f.focus_target_cell[1] = r.i32();
+        f.posture = r.u8();
+        f.score_battle_q16 = r.i32(); f.score_occupation_q16 = r.i32();
+        f.losses[0] = r.i64(); f.losses[1] = r.i64();
+        f.cells_captured[0] = r.i32(); f.cells_captured[1] = r.i32();
+        if (f.push_q16 < 0 || f.push_q16 > MILITARY_Q16 ||
+            f.battle_meter_q16 < 0 || f.battle_meter_q16 > MILITARY_Q16 ||
+            f.days_since_battle < 0 || f.posture > MilitaryFront::POSTURE_UNCOVERED ||
+            f.last_battle_cell < -1 || f.last_battle_cell >= tmp.terrain().cell_count ||
+            f.focus_target_cell[0] < -1 || f.focus_target_cell[0] >= tmp.terrain().cell_count ||
+            f.focus_target_cell[1] < -1 || f.focus_target_cell[1] >= tmp.terrain().cell_count ||
+            f.last_battle_losses[0] < 0 || f.last_battle_losses[1] < 0 ||
+            f.losses[0] < 0 || f.losses[1] < 0 ||
+            f.cells_captured[0] < 0 || f.cells_captured[1] < 0) return false;
         const auto samples = r.u32();
         if (samples > 2 * MilitaryFront::WINDOW || samples > r.section_remaining() / 76) return false;
         for (uint32_t j = 0; j < samples; ++j) {

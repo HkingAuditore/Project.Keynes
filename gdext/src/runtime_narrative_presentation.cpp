@@ -549,8 +549,11 @@ Dictionary RuntimeNarrative::begin_choice(const NarrativeDay &input, const Dicti
     Dictionary record;
     for (const char *key : {"offer_id", "day", "date_text", "cell_idx", "settlement_name",
             "event_id", "title", "body_text", "speaker", "quote_text", "image_key",
-            "image_path", "tags", "chain_id", "meta", "is_ai_generated"})
-        record[key] = _active[key];
+            "image_path", "tags", "chain_id", "meta", "is_ai_generated"}) {
+        if (!_active.has(key)) continue;
+        const Variant value = _active[key];
+        if (value.get_type() != Variant::NIL) record[key] = value;
+    }
     if (bool(_active.get("notice_only", false))) record["notice_only"] = true;
     record["record_id"] = _next_record;
     record["resolved_day"] = _choice_day;

@@ -471,14 +471,21 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             const int32_t lead_id = war.id;
             const uint64_t coalition_id = war.coalition_id;
             _wars.push_back(war);
-            // Populate all border front edges between the new belligerents immediately
-            // so front lines appear on the map and in the UI as soon as war begins.
+            // Populate all border & army contact front edges immediately so front lines appear on day 0.
             if (_terrain.cell_count > 0 && !_last_digest.cell_owner_slot.empty()) {
                 std::vector<int32_t> border_cells;
                 for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
                     const int32_t eff = effective_controller(*this, _last_digest, cell);
-                    if (eff == attacker || eff == defender) {
-                        border_cells.push_back(cell);
+                    if (eff == attacker || eff == defender) border_cells.push_back(cell);
+                }
+                for (size_t s = 0; s < _armies.active.size(); ++s) {
+                    if (!_armies.active[s] || _armies.cached_headcount[s] <= 0) continue;
+                    const int32_t o = _armies.owner_slot[s];
+                    if ((o == attacker || o == defender) && _armies.cell[s] >= 0) {
+                        const int32_t c = _armies.cell[s];
+                        border_cells.push_back(c);
+                        for (size_t e = size_t(c) * 6; e < size_t(c + 1) * 6 && e < _terrain.neighbors.size(); ++e)
+                            if (_terrain.neighbors[e] >= 0) border_cells.push_back(_terrain.neighbors[e]);
                     }
                 }
                 if (!border_cells.empty()) update_front_cells(border_cells);
@@ -633,6 +640,7 @@ EdgeBattle measure_edge(const MilitaryCore &core, const MilitaryWorldDigest &dig
 void MilitaryCore::with_war_score(int32_t war_id, int32_t delta_q16) {
     MilitaryWar *war = find_war(war_id);
     if (war == nullptr) return;
+    war->archived_battle_q16 = (int32_t)clamp64((int64_t)war->archived_battle_q16 + delta_q16, -40 * MILITARY_Q16, 40 * MILITARY_Q16);
     int64_t total = (int64_t)war->score_battle_q16 + delta_q16;
     war->score_battle_q16 = (int32_t)clamp64(total, -40 * MILITARY_Q16, 40 * MILITARY_Q16);
 }
@@ -718,6 +726,7 @@ int64_t MilitaryCore::cession_price_q16(int32_t cell, int32_t owner, int64_t lan
 }
 
 #include "military_core_war_section_fronts.inc"
+#include "military_core_war_section_front_skirmish.inc"
 
 // ============================================================ area tasks
 

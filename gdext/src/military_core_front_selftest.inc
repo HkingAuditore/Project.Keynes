@@ -384,7 +384,8 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
         isolated._last_day = 2;
         std::vector<MilitaryIntent> ignored;
         isolated.run_wars(sim.dg, ignored);
-        ST_CHECK(isolated._corps.back().front == core._fronts[1].id && isolated._corps.back().armies == defender.armies,
+        ST_CHECK(isolated._fronts.size() == 1 && isolated._corps.back().front == isolated._fronts[0].id &&
+            !isolated._fronts[0].faces(0, blocked, t.neighbors) && isolated._corps.back().armies == defender.armies,
             "split sends the whole corps to the reachable flank instead of the blocked primary flank");
     }
     std::vector<MilitaryIntent> replay_out;
@@ -433,18 +434,13 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     core.apply_command(order, 3);
     ST_CHECK(!core._fronts[0].merged_from[1], "an explicit strategy acknowledges the merge notice");
     owners[middle] = owners[far] = owners[b] = -1;
-    step(4); step(5); step(6);
-    ST_CHECK(core._fronts.size() == 1 && core.front_edges().empty() && core._corps[0].front == id, "three idle grace days");
-    order.effective_day = 7;
-    ST_CHECK(!core.validate_command(order, sim.error) && sim.error == "front_contact_lost", "dormant front rejects commands");
-    owners[b] = 1; step(7);
-    ST_CHECK(core._fronts.size() == 1 && core._fronts.front().id == id, "reconnection retains id");
-    owners[b] = -1; step(8); step(9); step(10); step(11);
-    ST_CHECK(core._fronts.empty() && !core._corps[0].front, "expired contact releases corps");
-    owners[b] = 1; step(12);
+    step(4);
+    ST_CHECK(core._fronts.empty() && core.front_edges().empty() && !core._corps[0].front,
+             "disconnected front concludes immediately without ghost shell");
+    owners[b] = 1; step(5);
     ST_CHECK(core._fronts.size() == 1 && core._fronts.front().id > id, "expired id never reused");
-    order.effective_day = 13; order.value = 42;
-    core.apply_command(order, 13);
+    order.effective_day = 6; order.value = 42;
+    core.apply_command(order, 6);
     ST_CHECK(!core._player_command_rejections.empty() && core._fronts.front().orders[1] == 0,
              "expired id refused on application; replacement receives no stale order");
     core._corps[0].front = core._fronts.front().id;

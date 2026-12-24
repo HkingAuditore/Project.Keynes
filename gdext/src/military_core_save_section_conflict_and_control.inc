@@ -69,7 +69,12 @@
                     x.last_rejected_offer_day_b = r.i64();
                     x.fully_occupied_since_a = r.i64();
                     x.fully_occupied_since_b = r.i64();
-                    if (r.u8() != 3) { error = "pkmi_bad_war_aim_version"; return false; }
+                    if (r.u8() != 4) { error = "pkmi_bad_war_aim_version"; return false; }
+                    x.archived_battle_q16 = r.i32();
+                    x.archived_occupation_q16 = r.i32();
+                    x.global_occupation_q16 = r.i32();
+                    x.casualty_baseline = r.i64();
+                    if (x.casualty_baseline < 200) { error = "pkmi_bad_war_score_ledger"; return false; }
                     x.ended = r.i64(); x.campaign_days = r.i64();
                     bool valid = x.ended >= -1 && x.campaign_days >= 0 && x.start_day >= 0;
                     for (auto &a : x.account) {

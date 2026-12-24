@@ -33,12 +33,18 @@ MilitaryCore::Approach MilitaryCore::front_approach(const MilitaryFront &line, c
         const int32_t slot = controller_of(cell);
         return slot >= 0 ? slot : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
     };
+    auto has_army = [&](int32_t cell, int32_t country) {
+        if (cell < 0 || size_t(cell) >= _cell_head.size()) return false;
+        for (int32_t s = _cell_head[cell]; s >= 0; s = _armies.next_in_cell[s])
+            if (_armies.active[s] && _armies.owner_slot[s] == country && _armies.cached_headcount[s] > 0) return true;
+        return false;
+    };
     const int enemy = left ? conflict.defender_slot : conflict.attacker_slot;
     for (auto key : line.edges) {
         const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
         const auto ours = left ? x : y, theirs = left ? y : x;
-        const bool own_side = control(ours) == owner;
-        const bool enemy_side = control(theirs) == enemy;
+        const bool own_side = control(ours) == owner || has_army(ours, owner);
+        const bool enemy_side = control(theirs) == enemy || has_army(theirs, enemy);
         if (enemy_side && (own_side || has_active_engagement_by(ours, theirs, owner)))
             contacts.emplace_back(ours, theirs);
         else if (own_side && has_active_engagement_by(theirs, ours, enemy))

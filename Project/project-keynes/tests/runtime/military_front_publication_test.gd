@@ -221,7 +221,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	clock.current_day = 5.0
 	card._rows.get_child(0).get_meta("box").button_pressed = true
 	card._confirm.pressed.emit()
-	_expect("whole corps deployment admitted", card._note.text == "已下令，次日生效")
+	_expect("whole corps deployment admitted", card._note.get_meta("waiting", false) and card._note.text.is_empty())
 	_expect("only the opposing contact is offered", country.fronts[0].objective_candidates == PackedInt32Array([adjacent]))
 	var opposing: Dictionary = scenario._military.submit([{"op": "front.set_objective", "country": scenario._enemy,
 		"front_id": ids[0], "objective": scenario._capital}])
@@ -348,12 +348,12 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("dormant contact is not a recommended campaign", dormant.wars[0].recommended_front == 0)
 	_expect("negotiating draft uses the confirmed amount", dormant.wars[0].recommended_term == {"kind": "lump_sum", "amount": 1200})
 	_expect("dormant front also clears the overview list", dormant.front_alerts.is_empty())
-	_expect("dormant front suppresses the alert without losing its identity", dormant.fronts.size() == 1
-		and dormant.fronts[0].front_id == ids[0] and not dormant.fronts[0].active and not dormant.fronts[0].uncovered)
+	_expect("disconnected front concludes immediately without ghost shell", dormant.fronts.is_empty())
 	workspace.set_model({"military": {"snapshot": dormant, "available": true, "catalog": scenario._military.catalog(),
 		"map": map, "country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
-	_expect("a dormant front stays readable but takes no orders", workspace.open_front_command(1, ids[0])
-		and card._verdict.text == "接触中断" and card._orders.all(func(item): return item.disabled))
+	workspace.select_chapter("situation")
+	_expect("war overview stays visible when no front is active", workspace._situation._overview_card.visible
+		and workspace._situation._overview_bar.visible)
 	workspace.queue_free()
 	player.queue_free()
 	return {}

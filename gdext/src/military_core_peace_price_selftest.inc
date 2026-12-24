@@ -50,10 +50,12 @@ bool test_peace_prices(const MilitaryTerrainInput &t, std::string &report) {
         "handing back what peace returns anyway buys nothing");
     // A clear but ordinary victory: the city can actually be won at the table.
     auto &row = core._wars.back();
-    row.score_battle_q16 = 24 * MILITARY_Q16; row.attacker_losses = 100; row.defender_losses = 300;
+    row.archived_battle_q16 = 24 * MILITARY_Q16; row.score_battle_q16 = 24 * MILITARY_Q16;
+    row.attacker_losses = 100; row.defender_losses = 300;
     for (int i = 0; i < 8; ++i) { std::vector<MilitaryIntent> out; core.run_wars(sim.dg, out); }
     const auto modest = core.evaluate_peace(7, handle_for(0), {MPEACE_CEDE_CELL, city, 0}, {});
     ST_CHECK(modest.valid && modest.willing_q16 < modest.price_q16, "a third of the country is not given away for a modest lead");
+    core._wars.back().archived_battle_q16 = 32 * MILITARY_Q16;
     core._wars.back().score_battle_q16 = 32 * MILITARY_Q16;
     const auto deal = core.evaluate_peace(7, handle_for(0), {MPEACE_CEDE_CELL, city, 0}, {});
     const auto text = " score=" + std::to_string(core._wars.back().score_q16() / MILITARY_Q16) + " willing=" +
@@ -61,7 +63,8 @@ bool test_peace_prices(const MilitaryTerrainInput &t, std::string &report) {
     report += "Peace price:" + text + "\n";
     ST_CHECK(deal.valid && deal.willing_q16 >= deal.price_q16 && whole > deal.willing_q16,
         "taking a city and winning its battles is enough to keep it, not the whole country" + text);
+    const int32_t expected_cas = int32_t((300 - 100) * 10 * int64_t(MILITARY_Q16) / (400 + std::max<int64_t>(200, core._wars.back().casualty_baseline)));
     ST_CHECK(core.war_score(7, 0) == -core.war_score(7, 1) && core.war_score(7, 0) == core._wars.back().score_q16() &&
-        core._wars.back().score_casualties_q16() == 5 * MILITARY_Q16, "one total, seen from either side");
+        core._wars.back().score_casualties_q16() == expected_cas, "one total, seen from either side");
     return true;
 }

@@ -239,10 +239,13 @@ void MilitaryCore::prepare_open_front_quotes(int32_t observer) {
             find_path(slot, cells.front(), _last_digest, route->second, true, &cells, &searches, true);
         }
         if (route->second.empty()) { offer.status = "route"; continue; }
-        offer.days = route_days(slot, route->second);
+        // The persistent front opens as soon as the corps reaches the staging cell adjacent to the enemy border.
+        std::vector<int32_t> approach(route->second.begin(),
+            route->second.end() - (route->second.size() > 1 ? 1 : 0));
+        offer.days = route_days(slot, approach);
         offer.status = offer.days >= 0 ? "ready" : "route";
         offer.landing = route->second.back();
-        offer.loss_bp = route_loss_bp(slot, route->second, offer.days);
+        offer.loss_bp = route_loss_bp(slot, approach, offer.days);
         origins.push_back(route->second.size() > 1 ? route->second[route->second.size() - 2] : _armies.cell[slot]);
         priced.push_back(&offer);
     }

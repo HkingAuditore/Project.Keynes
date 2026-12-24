@@ -193,9 +193,8 @@ func _show() -> void:
 	var need := PackedStringArray()
 	for label in gear:
 		if gear[label] >= 0.5: need.append("%s %s 件" % [label, UITokens.format_compact_number_cn(gear[label], 0)])
-	_gear.visible = not need.is_empty() or total > 0
-	Kit.say(_gear, "新增编制要配" + "、".join(need) + "，从市场采购" if not need.is_empty() else Read.speciality(_vm, _pairs()),
-		Kit.WARN if not need.is_empty() else Kit.MUTED)
+	_gear.visible = not need.is_empty()
+	Kit.say(_gear, "需配：" + "、".join(need) if not need.is_empty() else "", Kit.WARN)
 	_save.disabled = total <= 0 or (corps != 0 and not _changed())
 	_keep.disabled = total <= 0 or not _ceiling.is_empty()
 	var stored := {}
@@ -208,7 +207,7 @@ func _show() -> void:
 	_disband.text = "确认解散" if _confirm == &"disband" else "解散军团"
 	_drop_template.text = "确认删除" if _confirm == &"template" else "删除模板"
 	if _confirm == &"disband":
-		Kit.say(_note, "解散后，%s 人返回驻地，转为补员。" % Kit.heads(actual), Kit.WARN)
+		Kit.say(_note, "解散后 %s 人返驻" % Kit.heads(actual), Kit.WARN)
 	_note.visible = not _note.text.is_empty()
 
 
@@ -343,8 +342,8 @@ func _write(op: StringName, id: int) -> void:
 		return
 	var due := int(result.get("effective_day", _vm.published_day() + 1))
 	if op == &"military.corps.template" or (op == &"military.corps.remove" and id != corps):
-		Kit.say(_note, "已保存模板，次日可用" if op == &"military.corps.template" else "模板次日删除", Kit.MUTED)
-		_note.visible = true
+		Kit.say(_note, "", Kit.MUTED)
+		_note.visible = false
 	else:
 		saved.emit(corps, due)
 

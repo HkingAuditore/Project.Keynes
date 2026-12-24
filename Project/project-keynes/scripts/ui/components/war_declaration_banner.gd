@@ -127,7 +127,7 @@ func apply_attacker_command_result(result: Dictionary) -> void:
 	_error_label.visible = false
 	_attacker_stamped = true
 	var target_name := String(_payload.get("defender_name", "敌国"))
-	_kicker_tag.text = "战书已发 · 次日生效"
+	_kicker_tag.text = "战书已发"
 	_headline.text = "战书已发 · 向 %s 宣战" % target_name
 	_play_seal_slam(true)
 	_update_action_buttons()

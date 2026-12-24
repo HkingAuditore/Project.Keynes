@@ -187,6 +187,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
             // final cell remains the ordinary vision source; this is the extra
             // history for multi-cell days.
             record_exploration_trail(slot, owner, next);
+            if ((size_t)cur < touched.size()) touched[(size_t)cur] = 1;
             if ((size_t)next < touched.size()) touched[(size_t)next] = 1;
             moved_any = true;
             mp -= cost;
@@ -255,7 +256,19 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
         if (a.owner_slot[(size_t)slot] < 0) continue;
         sync_sea_stance(*this, slot);
     }
-    if (moved_any && !touched.empty()) rebuild_cell_index();
+    if (moved_any && !touched.empty()) {
+        rebuild_cell_index();
+        if (!_wars.empty()) {
+            std::vector<int32_t> front_cells;
+            for (int32_t c = 0; c < (int32_t)touched.size(); ++c) {
+                if (!touched[(size_t)c]) continue;
+                front_cells.push_back(c);
+                for (size_t e = size_t(c) * 6; e < size_t(c + 1) * 6 && e < _terrain.neighbors.size(); ++e)
+                    if (_terrain.neighbors[e] >= 0) front_cells.push_back(_terrain.neighbors[e]);
+            }
+            if (!front_cells.empty()) update_front_cells(front_cells);
+        }
+    }
     _report.armies_moving = moving;
 }
 

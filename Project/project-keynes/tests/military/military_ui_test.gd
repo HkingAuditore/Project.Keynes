@@ -187,11 +187,11 @@ func _war_page() -> void:
 	await _shot("war")
 	await _click(card._orders[2], "order")
 	_expect("order is sent once", _last() == [&"military.front.set_order", {"front_id": 31, "order": 2}])
-	_expect("order waits for its day", _says("已下令，次日生效", card))
+	_expect("order does not show verbose next-day text", not _says("次日生效", card) and card._note.get_meta("waiting", false))
 	var before := _session.orders.size()
 	await _click(_box(card, 102), "tick corps")
 	_expect("ticking only writes a draft", _session.orders.size() == before and card.draft_count() == 1)
-	_expect("cost before sending", _says("增派 1 支 · 6 天到齐 · 每日口粮 +18 · 军费不变", card))
+	_expect("cost before sending", _says("增派 1 支 · 6 天到齐 · 每日口粮 +18", card))
 	await _click(_box(card, 101), "untick corps")
 	_expect("both ways in one summary", _says("调回 1 支", card))
 	await _shot("war_draft")
@@ -218,7 +218,7 @@ func _war_page() -> void:
 		await _shot("war_details")
 		await _click(card._toggle, "back to corps")
 	else:
-		_expect("wide windows show the report beside it", _says("近 14 天", card) and _says("战争分 +27", card))
+		_expect("wide windows show the report beside it", _says("近 14 天", card) and _says("本线战果贡献", card) and _says("战争分 +27", _ws._situation))
 	await _click(_find("议和"), "peace")
 	_expect("peace opens the peace window", _peace == 7)
 
@@ -242,7 +242,7 @@ func _open_front() -> void:
 	_expect("the map gets every stretch", _cells == PackedInt32Array([1502, 1503, 1600]) or _cells == PackedInt32Array([1502, 1503]) or _cells.size() == 3)
 	_expect("a map click picks a whole stretch", _ws.pick_map_cell(1503) and panel._segment == ((7 << 32) | 1502) and _cells == PackedInt32Array([1502, 1503]))
 	_expect("a click elsewhere is not taken", not _ws.pick_map_cell(5))
-	_expect("loss is told before leaving", _says("途中预计损失 11 人，到达后自动转为稳步推进", panel))
+	_expect("loss is told before leaving", _says("途中预计损失 11 人", panel) and not _says("自动转为稳步推进", panel))
 	await _shot("open_front")
 	await _click(panel._confirm, "depart")
 	_expect("order names corps and stretch", _last() == [&"military.corps.open_front", {"corps_id": 102, "segment_id": (7 << 32) | 1502}])
@@ -256,7 +256,7 @@ func _open_front() -> void:
 func _corps_page() -> void:
 	await _click(_ws._tabs.corps, "corps tab")
 	var page = _ws._corps_page
-	_expect("the sheet reads one corps", _says("4200 / 5000", page) and _says("适合守线", page) and _says("800 人补员在途，6 天后满编", page))
+	_expect("the sheet reads one corps", _says("4200 / 5000", page) and not _says("适合守线", page) and _says("800 人补员在途，6 天后满编", page))
 	await _shot("corps")
 	await _click(_find("青川河谷联合远征军预备第三军团", page._list), "long name")
 	_expect("selecting shows that corps", page._selected == 103 and page._name.text.begins_with("青川河谷"))
@@ -271,7 +271,7 @@ func _corps_page() -> void:
 	editor._rows.get_parent().ensure_control_visible(line)
 	await _settle(2)
 	await _click(line.get_meta("plus"), "plus")
-	_expect("steps are local and priced", _session.orders.size() == count and _says("满编 1600 人 (+100)", editor) and _says("新增编制要配", editor))
+	_expect("steps are local and priced", _session.orders.size() == count and _says("满编 1600 人 (+100)", editor) and _says("需配：", editor))
 	await _shot("corps_edit")
 	_ws.refresh_model(Fixture.advance(_session))
 	await create_timer(0.25).timeout
@@ -291,7 +291,7 @@ func _corps_page() -> void:
 	await _click(editor._more, "more")
 	count = _session.orders.size()
 	await _click(editor._disband, "disband")
-	_expect("disbanding asks first and says where people go", _session.orders.size() == count and _says("返回驻地", editor))
+	_expect("disbanding asks first and says where people go", _session.orders.size() == count and _says("返驻", editor))
 	await _click(editor._disband, "disband again")
 	_expect("then sends", _last()[0] == &"military.corps.remove" and _last()[1].other == 102)
 
@@ -326,7 +326,7 @@ func _retired_units() -> void:
 func _readiness_page() -> void:
 	await _click(_ws._tabs.readiness, "readiness tab")
 	var page = _ws._readiness
-	_expect("shortages first, with a reason", _says("够用 2 天", page) and _says("市场缺货", page) and _says("饲料充足", page))
+	_expect("shortages first, with a reason", _says("够用 2 天", page) and _says("市场缺货", page) and not _says("饲料充足", page))
 	await _shot("readiness")
 	var count := _session.orders.size()
 	await _click(page._tier_buttons[2], "tier")
@@ -375,12 +375,12 @@ func _peace_page() -> void:
 	await _settle()
 	var page = _ws._situation._neighbors
 	_expect("neighbours with sightings and judgement", page.visible and _says("至少 1200 人", page) and _says("可以一战", page)
-		and _says("兵力未知", page) and _says("先侦察边境", page) and _says("停战至", page))
+		and _says("兵力未知", page) and _says("情报不明", page) and _says("停战至", page))
 	await _shot("peace")
 	var count := _session.orders.size()
 	await _click(_find("查看宣战", page), "look")
 	_expect("terms before the declaration", _session.orders.size() == count and _says("对赤原宣战", page) and _says("可派军团", page)
-		and _says("议和时按战争分提条件", page))
+		and not _says("议和时按战争分提条件", page))
 	await _shot("peace_declare")
 	await _click(page._confirm, "declare")
 	_expect("declaration", _last()[0] == &"military.war.declare" and _last()[1].target == Fixture.ENEMY)

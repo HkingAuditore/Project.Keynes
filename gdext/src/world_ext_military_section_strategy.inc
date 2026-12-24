@@ -96,12 +96,13 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     groups["scouting_targets"] = scouting_targets;
     PackedInt64Array line_ids, deployed, needs, gaps, daily, fulfilled;
     PackedInt32Array focus, staff_alert, supply_alert, verdicts;
-    PackedInt32Array wars, edges, orders, objectives, assigned;
+    PackedInt32Array wars, edges, orders, objectives, assigned, push_q16, push_delta, postures, battle_meters;
     for (const auto &line : core._fronts) {
         if (line.last_contact != core.last_day() || line.edges.empty()) continue;
         const auto *war = core.find_war_const(line.war);
         if (!war || !war->active || (war->attacker_slot != slot && war->defender_slot != slot)) continue;
         const int side = war->attacker_slot == slot ? 0 : 1;
+        const int32_t sign = side == 0 ? 1 : -1;
         const auto &roster = coverage[line.id];
         line_ids.push_back(int64_t(line.id));
         wars.push_back(line.war);
@@ -110,6 +111,13 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
         objectives.push_back(line.objective[side]);
         deployed.push_back(roster.heads);
         assigned.push_back(roster.groups);
+        push_q16.push_back(side == 0 ? line.push_q16 : (MILITARY_Q16 - line.push_q16));
+        push_delta.push_back(line.daily_push_delta_q16 * sign);
+        int32_t p_code = int32_t(line.posture);
+        if (side == 1 && p_code == MilitaryFront::POSTURE_PUSHING_ATTACKER) p_code = MilitaryFront::POSTURE_PUSHING_DEFENDER;
+        else if (side == 1 && p_code == MilitaryFront::POSTURE_PUSHING_DEFENDER) p_code = MilitaryFront::POSTURE_PUSHING_ATTACKER;
+        postures.push_back(p_code);
+        battle_meters.push_back(line.battle_meter_q16);
         const auto &brief = line.brief[side];
         staff_alert.push_back(brief.staff_level);
         supply_alert.push_back(brief.supply_level);
@@ -138,6 +146,10 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     lines["staff_alert"] = staff_alert;
     lines["supply_alert"] = supply_alert;
     lines["verdict"] = verdicts;
+    lines["push_q16"] = push_q16;
+    lines["push_delta_q16"] = push_delta;
+    lines["posture"] = postures;
+    lines["battle_meter_q16"] = battle_meters;
     lines["classes"] = MILITARY_MAX_SUPPLY_CLASSES;
     out["observer_slot"] = slot;
     out["corps_map"] = groups;

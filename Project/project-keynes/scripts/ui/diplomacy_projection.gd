@@ -54,7 +54,7 @@ static func treaties(dip: Dictionary, day: int, pending: Dictionary = {}, refuse
 		var gap := int(accept.get("threshold", 0)) - int(accept.get("score", 0))
 		var price := int(accept.get("deal_price", -1))
 		if pending.has(id):
-			row.merge({"state": "pending", "note": "已递交，明日答复", "action": "等候", "enabled": false}, true)
+			row.merge({"state": "pending", "note": "", "action": "等候", "enabled": false}, true)
 		elif active:
 			var until := int(dip.get("non_aggression_until", -1)) if id == "non_aggression" else -1
 			row.merge({"state": "active", "danger": true, "action": spec.end,

@@ -6,20 +6,20 @@ const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 
 const ORDERS := ["固守", "稳步推进", "全力进攻", "全线撤回"]
 const ORDER_TIPS := [
-	"不进攻，恢复最快。",
-	"四项状态都达到 75% 才进攻。",
-	"状态达到 25% 就进攻，更快，消耗也更大。",
-	"整条战线的军团都返回后方。",
+	"不进攻",
+	"状态 ≥75% 进攻",
+	"状态 ≥25% 进攻",
+	"撤回后方",
 ]
 const VERDICTS := {"unknown": "敌情不明", "weak": "明显劣势", "behind": "略处劣势", "even": "僵持",
 	"ahead": "略占优势", "strong": "明显优势"}
 const SUPPLY := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 const SHORTAGES := {"disconnected": "路线中断", "funds": "军费不足", "market": "市场缺货", "transport": "运输损耗"}
 const ACTIVITY := ["待命", "前往战线", "驻守中", "推进中", "休整中", "接触中断",
-	"无路可走", "返回途中", "正在规划路线", "交战中", "等待补员", "没有可返回的驻地"]
+	"无路可走", "返回途中", "待命", "交战中", "等待补员", "没有可返回的驻地"]
 const PAUSED := {"supply": "军需", "ration": "口粮", "organization": "组织度", "morale": "士气"}
 const UNAVAILABLE := {"empty": "还没有兵员", "withdraw": "这条线正在撤回", "busy": "忙碌，暂时调不动",
-	"route": "没有可走的路线", "contact": "接触已中断", "planning": "正在规划路线"}
+	"route": "没有可走的路线", "contact": "接触已中断", "planning": ""}
 const ROLES := ["守线", "突破", "破城"]
 const DIRECTIONS := [["西", "东"], ["北", "南"]]
 
@@ -126,15 +126,39 @@ static func ration_share(line: Dictionary) -> float:
 	return -1.0
 
 
+const POSTURES := {
+	"battle": "会战中",
+	"pushing": "我方推进",
+	"pushed": "敌方推进",
+	"stalemate": "僵持对峙",
+	"uncovered": "无人驻守",
+}
+
+static func signed_score(points: float) -> String:
+	var r := roundi(points)
+	if r > 0:
+		return "+%d" % r
+	return "%d" % r
+
+static func posture_color(posture: String) -> Color:
+	match posture:
+		"battle": return Kit.WARN
+		"pushing": return Kit.OURS
+		"pushed", "uncovered": return Kit.FOE
+	return Kit.MUTED
+
 ## The one thing to know about a line, for the list: [text, colour].
 static func headline(line: Dictionary) -> Array:
 	if not line.get("active", false):
-		return ["接触中断", Kit.MUTED]
+		return ["已结束", Kit.MUTED]
 	if line.get("uncovered", false):
 		return ["无人驻守", Kit.FOE]
 	var food := ration_share(line)
 	if food >= 0.0 and food < 0.5:
 		return ["缺粮", Kit.FOE]
+	var posture := String(line.get("posture", ""))
+	if POSTURES.has(posture):
+		return [POSTURES[posture], posture_color(posture)]
 	var verdict := String(line.get("assessment", {}).get("verdict", "unknown"))
 	return [VERDICTS[verdict], verdict_color(verdict)]
 
@@ -174,15 +198,15 @@ static func forecast(vm: MilitaryViewModel, line: Dictionary) -> String:
 	if not line.get("active", false):
 		return "重新接触前按兵不动"
 	if line.get("uncovered", false):
-		return "先派军团驻守"
+		return "无人驻守"
 	if int(view.get("own_heads", 0)) <= 0:
 		return "军团还在补员"
 	var food := ration_share(line)
 	if food >= 0.0 and food < 0.5:
-		return "补足口粮前难以推进"
+		return "缺粮"
 	var verdict := String(view.get("verdict", "unknown"))
 	if verdict == "unknown":
-		return "军团靠近后才能估算"
+		return ""
 	if not view.get("attacking", false):
 		return {"strong": "守得住", "ahead": "守得住", "even": "勉强守得住", "behind": "有被突破的危险",
 			"weak": "很可能守不住"}[verdict]
@@ -190,9 +214,9 @@ static func forecast(vm: MilitaryViewModel, line: Dictionary) -> String:
 	var high := int(view.get("days_max", -1))
 	var goal := vm.cell_name(int(view.get("target_cell", -1)))
 	if low < 0:
-		return "照这样打不下%s" % goal
+		return "难以攻克%s" % goal
 	if high < 0:
-		return "至少 %d 天，可能久攻不下" % low
+		return "预计 %d 天以上" % low
 	return "预计 %d 天拿下%s" % [low, goal] if low == high else "预计 %d–%d 天拿下%s" % [low, high, goal]
 
 
@@ -242,7 +266,7 @@ static func fill_text(row: Dictionary) -> String:
 	match String(row.get("fill_status", "")):
 		"full": return "已满编"
 		"empty": return "还没有设置编制"
-		"settling": return "人员正在交接"
+		"settling": return ""
 		"returning": return "%s 人正在返回驻地" % Kit.heads(row.get("returning_heads", 0))
 		"marching": return "%s 人补员在途，%d 天后满编" % [Kit.heads(coming), int(row.get("fill_days", 0))]
 	if coming > 0:
@@ -260,20 +284,8 @@ static func role_shares(vm: MilitaryViewModel, pairs) -> Array:
 	return sums if total <= 0.0 else sums.map(func(value): return value / total)
 
 
-static func speciality(vm: MilitaryViewModel, pairs) -> String:
-	var share := role_shares(vm, pairs)
-	if share[0] + share[1] + share[2] <= 0.0:
-		return ""
-	var strong := PackedStringArray()
-	if share[0] >= 0.6: strong.append("守线")
-	if share[1] >= 0.2: strong.append("突破扩大战果")
-	if share[2] >= 0.1: strong.append("攻坚破城")
-	var text := "适合" + "、".join(strong) + "。" if not strong.is_empty() else "各方面都不突出。"
-	if share[2] < 0.05:
-		text += "炮兵太少，打坚城会很慢。" if share[2] > 0.0 else "没有炮兵，打坚城会很慢。"
-	elif share[0] < 0.4:
-		text += "步兵偏少，守不住阵地。"
-	return text
+static func speciality(_vm: MilitaryViewModel, _pairs) -> String:
+	return ""
 
 
 ## What sending these corps to `front` means. Missing quotes are named, never
@@ -285,8 +297,8 @@ static func deployment(rows: Array, front: int) -> Dictionary:
 	for row in rows:
 		var quote: Dictionary = row.get("deployments", {}).get(front, {})
 		if quote.get("status", "") != "ready":
-			var why: String = UNAVAILABLE.get(quote.get("status", ""), "暂时无法估算")
-			if not why in missing:
+			var why: String = UNAVAILABLE.get(quote.get("status", ""), "")
+			if not why.is_empty() and not why in missing:
 				missing.append(why)
 			continue
 		days = maxi(days, int(quote.days))
@@ -352,7 +364,7 @@ static func neighbors(vm: MilitaryViewModel) -> Array:
 		rows.append({"id": row.id, "slot": row.slot, "handle": row.handle, "name": row.name,
 			"seen": enemy_text(view), "verdict": verdict,
 			"judgement": {"strong": "明显占优", "ahead": "可以一战", "even": "势均力敌", "behind": "略处劣势",
-				"weak": "明显劣势"}.get(verdict, "先侦察边境"),
+				"weak": "明显劣势"}.get(verdict, "情报不明"),
 			"relation": String(row.reason) if not row.can_declare else ("" if opinion == null else attitude(int(opinion))),
 			"can_declare": row.can_declare})
 	return rows
