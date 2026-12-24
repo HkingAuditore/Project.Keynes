@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="ParameterPreset" id="{0c8b07c3-576f-4526-89c4-1cdda27066e1}">
+		<property name="name">
+			<value>ExploreEntry</value>
+		</property>
+		<relationship name="folder">
+			<destination>{a418e0de-c7d0-05c9-280a-b529dc02e12e}</destination>
+		</relationship>
+		<relationship name="parameter">
+			<destination>{4e4c8040-beda-410c-8560-63825d04cb98}</destination>
+		</relationship>
+	</object>
+	<object class="GameParameter" id="{4e4c8040-beda-410c-8560-63825d04cb98}">
+		<property name="parameterType">
+			<value>1</value>
+		</property>
+		<property name="maximum">
+			<value>3</value>
+		</property>
+		<property name="initialValue">
+			<value>0</value>
+		</property>
+	</object>
+</objects>

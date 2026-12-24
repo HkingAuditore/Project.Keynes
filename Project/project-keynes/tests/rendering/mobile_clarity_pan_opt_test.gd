@@ -22,10 +22,15 @@ func _run() -> void:
 
 
 func _check_mobile_resolution_cap() -> void:
-	# Desktop remains uncapped.
+	# Desktop 2K remains uncapped; 4K is capped to equivalent 2K pixel budget.
 	var desktop_2k := PlayerMapViewport.compute_target_pixels(
 		Vector2(2560, 1440), Vector2.ONE, 100, false)
 	_expect("desktop 2K 100% stays uncapped", desktop_2k == Vector2i(2560, 1440))
+	var desktop_4k := PlayerMapViewport.compute_target_pixels(
+		Vector2(3840, 2054), Vector2.ONE, 100, false)
+	_expect("desktop 4K 100% caps to equivalent 2K budget",
+		maxi(desktop_4k.x, desktop_4k.y) <= int(PlayerMapViewport.DESKTOP_MAX_LONG_EDGE_PX)
+		and desktop_4k.x * desktop_4k.y <= int(PlayerMapViewport.DESKTOP_MAX_PIXELS) + 4096)
 
 	# 1080p phone (2400x1080) capped to 1600x720 at 100%, 800x360 at 50%.
 	var phone_100 := PlayerMapViewport.compute_target_pixels(

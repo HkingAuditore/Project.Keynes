@@ -17,6 +17,9 @@ var _music_parameterized := false
 var _last_tension := 0.0
 var _last_war := 0.0
 var _last_ceremony := 0.0
+var _last_music_state := 0
+var _last_activity := 0.0
+var _explore_entry_index := 0
 var _timeline_jump_seq := 0
 
 
@@ -180,3 +183,6 @@ func stop_music() -> void:
 	_last_tension = 0.0
 	_last_war = 0.0
 	_last_ceremony = 0.0
+	_last_music_state = 0
+	_last_activity = 0.0
+	_explore_entry_index = 0

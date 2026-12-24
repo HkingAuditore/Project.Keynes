@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "information",
+  "folder": "InformationAge",
+  "bank": "Music_information",
+  "bpm": 110,
+  "key": "B Major / G# Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_fiber_networks",
+      "label": "光纤互联 · 极简主义钢琴弦乐与电子脉冲",
+      "file": "explore_fiber_networks.wav",
+      "duration_seconds": 142.64,
+      "lufs": -14.99,
+      "peak_db": -1.0
+    },
+    {
+      "id": "explore_global_village",
+      "label": "地球村 · 现代混合交响与空灵女声吟唱",
+      "file": "explore_global_village.wav",
+      "duration_seconds": 139.34,
+      "lufs": -14.5,
+      "peak_db": -1.34
+    },
+    {
+      "id": "explore_silicon_twilight",
+      "label": "硅谷夜色 · 极简弦乐大提琴与温暖合成音景",
+      "file": "explore_silicon_twilight.wav",
+      "duration_seconds": 143.19,
+      "lufs": -14.5,
+      "peak_db": -2.01
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "数字盛世 · 极简毛毡钢琴与明净电子脉冲",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 126.64,
+      "lufs": -14.5,
+      "peak_db": -1.38
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "信息暗战 · 冷冽极简钢琴与精密数字脉冲",
+      "file": "state_tension.wav",
+      "duration_seconds": 115.7,
+      "lufs": -14.5,
+      "peak_db": -4.28
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "现代战情室 · 冷峻深沉暗色电子脉动与低音弦乐",
+      "file": "state_war.wav",
+      "duration_seconds": 123.39,
+      "lufs": -14.5,
+      "peak_db": -4.55
+    }
+  ],
+  "transition": {
+    "event_name": "era_atomic_to_information",
+    "file": "transition_atomic_to_information.wav",
+    "duration_seconds": 11.05,
+    "lufs": -14.0,
+    "peak_db": -2.11
+  }
+}

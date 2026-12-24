@@ -70,7 +70,7 @@
                     best_unit_cost != std::numeric_limits<int64_t>::max()) {
                     // Soft and stocked: include cost & capped bonus only if profitable.
                     const int64_t marginal_bonus_q16 =
-                        soft_input_marginal_bonus_q16(type, required_q16);
+                        soft_input_marginal_bonus_q16(type, item);
                     const int64_t marginal_revenue = mul_div_sat(
                         revenue, marginal_bonus_q16,
                         Q16_ONE, _saturation_count);
@@ -85,7 +85,7 @@
                 }
             }
             const int64_t soft_coverage_scale_q16 =
-                clamp_soft_productivity_bonus_q16(soft_bonus_sum_q16);
+                clamp_soft_productivity_bonus_q16(type, soft_bonus_sum_q16);
             // Production clamps a resource-limited group to its capacity or
             // safe-harvest budget, so restart needs one building's worth, not
             // the whole group: 35 hunting camps built in a good decade need

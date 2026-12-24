@@ -7,6 +7,7 @@ namespace {
 void stop(MilitaryArmyStore &a, int32_t slot) {
     a.path_cursor[slot] = a.path_len[slot] = 0;
     a.target_cell[slot] = -1;
+    a.move_points_q16[slot] = 0;
     a.mission[slot] = MILITARY_MISSION_NONE;
     if (a.stance[slot] != MILITARY_STANCE_EMBARKED) a.stance[slot] = MILITARY_STANCE_HOLD;
 }
@@ -152,7 +153,7 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
         if (row.opening && !returning) { advance_opening(row, s, d); continue; }
         if (!returning && !row.front && !row.closing) {
             if (a.mission[s] == MILITARY_MISSION_MOVE ||
-                (!country_at_war(owner) && a.mission[s] == MILITARY_MISSION_EXPLORE)) continue;
+                a.mission[s] == MILITARY_MISSION_EXPLORE) continue;
         }
         if (exploration_is_live_for_army(s))
             cancel_exploration_task(s, MILITARY_EXPLORATION_RESULT_CANCELLED);

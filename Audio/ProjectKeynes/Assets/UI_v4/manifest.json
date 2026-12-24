@@ -1,0 +1,69 @@
+{
+  "schema": "ui_foley_v4",
+  "cues": {
+    "Click": {
+      "pitch_spread": 0.5,
+      "files": [
+        "Assets/UI_v4/Click/click_v0.wav",
+        "Assets/UI_v4/Click/click_v1.wav",
+        "Assets/UI_v4/Click/click_v2.wav"
+      ]
+    },
+    "Page": {
+      "pitch_spread": 0.7,
+      "files": [
+        "Assets/UI_v4/Page/page_v0.wav",
+        "Assets/UI_v4/Page/page_v1.wav",
+        "Assets/UI_v4/Page/page_v2.wav"
+      ]
+    },
+    "Open": {
+      "pitch_spread": 0.4,
+      "files": [
+        "Assets/UI_v4/Open/open_v0.wav",
+        "Assets/UI_v4/Open/open_v1.wav",
+        "Assets/UI_v4/Open/open_v2.wav"
+      ]
+    },
+    "Close": {
+      "pitch_spread": 0.4,
+      "files": [
+        "Assets/UI_v4/Close/close_v0.wav",
+        "Assets/UI_v4/Close/close_v1.wav",
+        "Assets/UI_v4/Close/close_v2.wav"
+      ]
+    },
+    "Confirm": {
+      "pitch_spread": 0.4,
+      "files": [
+        "Assets/UI_v4/Confirm/confirm_v0.wav",
+        "Assets/UI_v4/Confirm/confirm_v1.wav",
+        "Assets/UI_v4/Confirm/confirm_v2.wav"
+      ]
+    },
+    "ToggleOn": {
+      "pitch_spread": 0.4,
+      "files": [
+        "Assets/UI_v4/ToggleOn/toggleon_v0.wav",
+        "Assets/UI_v4/ToggleOn/toggleon_v1.wav",
+        "Assets/UI_v4/ToggleOn/toggleon_v2.wav"
+      ]
+    },
+    "ToggleOff": {
+      "pitch_spread": 0.4,
+      "files": [
+        "Assets/UI_v4/ToggleOff/toggleoff_v0.wav",
+        "Assets/UI_v4/ToggleOff/toggleoff_v1.wav",
+        "Assets/UI_v4/ToggleOff/toggleoff_v2.wav"
+      ]
+    },
+    "Tick": {
+      "pitch_spread": 0.5,
+      "files": [
+        "Assets/UI_v4/Tick/tick_v0.wav",
+        "Assets/UI_v4/Tick/tick_v1.wav",
+        "Assets/UI_v4/Tick/tick_v2.wav"
+      ]
+    }
+  }
+}

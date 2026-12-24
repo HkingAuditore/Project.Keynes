@@ -1499,7 +1499,7 @@ value = 0.97
 script = ExtResource("3_definition")
 key = &"ideology.three_field_rotation"
 display_name = "三圃轮作"
-description = "农业产出占比较高的地块加快肥沃土壤恢复，代价是草地农业产出下降。"
+description = "农业产出占比较高的地块加快旱地承载力恢复，代价是草地农业产出下降。"
 domain = 1
 stack_policy = 1
 default_duration_days = -1
@@ -2059,13 +2059,13 @@ terms = Array[Resource]([SubResource("TermIdeologyCartography0"), SubResource("T
 
 [sub_resource type="Resource" id="TermIdeologyColonialPlantation0"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.fertile_soil.use_factor"
+stat_key = &"country.resource.arable_land.use_factor"
 operation = 2
 value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyColonialPlantation1"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.fertile_soil.managed_generation_factor"
+stat_key = &"country.resource.arable_land.managed_generation_factor"
 operation = 2
 value = 0.92
 
@@ -2073,7 +2073,7 @@ value = 0.92
 script = ExtResource("3_definition")
 key = &"ideology.colonial_plantation"
 display_name = "殖民种植园"
-description = "在农业占比高且单一货物高度集中的地块提高农业产出，代价是肥沃土壤耗用增加、恢复减慢。"
+description = "在农业占比高且单一货物高度集中的地块提高农业产出，代价是旱地承载力耗用增加、恢复减慢。"
 domain = 1
 stack_policy = 1
 default_duration_days = -1
@@ -4863,7 +4863,7 @@ value = 1.05
 
 [sub_resource type="Resource" id="TermIdeologyRouteCropland21"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.fertile_soil.use_factor"
+stat_key = &"country.resource.arable_land.use_factor"
 operation = 2
 value = 0.96
 
@@ -5091,7 +5091,7 @@ value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologySynergyMixedHusbandry1"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.fertile_soil.use_factor"
+stat_key = &"country.resource.arable_land.use_factor"
 operation = 2
 value = 0.94
 
@@ -5449,7 +5449,7 @@ value = 1.04
 
 [sub_resource type="Resource" id="TermIdeologyResonanceAgrarian41"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.fertile_soil.use_factor"
+stat_key = &"country.resource.arable_land.use_factor"
 operation = 2
 value = 0.95
 
@@ -5493,7 +5493,7 @@ value = 1.05
 
 [sub_resource type="Resource" id="TermIdeologyResonanceAgrarian61"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.fertile_soil.use_factor"
+stat_key = &"country.resource.arable_land.use_factor"
 operation = 2
 value = 0.94
 
@@ -6505,14 +6505,14 @@ terms = Array[Resource]([SubResource("TermIdeologyCityResourcePastureRegenFactor
 
 [sub_resource type="Resource" id="TermIdeologyCityResourceFertileSoilRegenFactor"]
 script = ExtResource("4_term")
-stat_key = &"economy.city.resource.fertile_soil.regen_factor"
+stat_key = &"economy.city.resource.arable_land.regen_factor"
 operation = 0
 value = 1.0
 
 [sub_resource type="Resource" id="DefIdeologyCityResourceFertileSoilRegenFactor"]
 script = ExtResource("3_definition")
-key = &"economy.city.resource.fertile_soil.regen_factor"
-display_name = "地块肥沃土壤再生增益模板"
+key = &"economy.city.resource.arable_land.regen_factor"
+display_name = "地块旱地承载力再生增益模板"
 description = "地块级理念模板：真实幅度由效果指令给出，不在此处写死。"
 domain = 2
 stack_policy = 1
@@ -6521,14 +6521,14 @@ terms = Array[Resource]([SubResource("TermIdeologyCityResourceFertileSoilRegenFa
 
 [sub_resource type="Resource" id="TermIdeologyCityResourceFertileSoilRegenFactorCut"]
 script = ExtResource("4_term")
-stat_key = &"economy.city.resource.fertile_soil.regen_factor"
+stat_key = &"economy.city.resource.arable_land.regen_factor"
 operation = 1
 value = 1.0
 
 [sub_resource type="Resource" id="DefIdeologyCityResourceFertileSoilRegenFactorCut"]
 script = ExtResource("3_definition")
-key = &"economy.city.resource.fertile_soil.regen_factor.cut"
-display_name = "地块肥沃土壤再生减益模板"
+key = &"economy.city.resource.arable_land.regen_factor.cut"
+display_name = "地块旱地承载力再生减益模板"
 description = "地块级理念模板：真实幅度由效果指令给出，不在此处写死。"
 domain = 2
 stack_policy = 1

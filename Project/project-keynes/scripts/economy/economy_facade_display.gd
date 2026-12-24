@@ -173,7 +173,7 @@ static func attach_building_display_metadata(host, snapshot: Dictionary) -> void
 		"signature_profession_ids", "building_owner_profession_ids", "building_owner_slots",
 		"building_employee_offsets", "building_employee_profession_ids", "building_employee_slots",
 		"building_input_offsets", "building_input_good_ids", "building_input_quantities",
-		"building_input_required_q16",
+		"building_input_required_q16", "building_input_bonus_q16",
 		"building_input_category_ids", "building_input_min_quality_levels",
 		"building_input_candidate_offsets", "building_input_candidate_good_ids",
 		"building_input_candidate_efficiency_q16", "building_upgrade_family_ids",

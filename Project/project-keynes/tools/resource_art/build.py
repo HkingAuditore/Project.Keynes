@@ -108,7 +108,7 @@ MATERIAL_COLS = 8
 MATERIAL_ROWS = 4
 # Dark ground materials must stay dark under the terrain's high ambient exposure.
 MATERIAL_TONE = {
-	"fertile_soil": (0.16, 0.34),
+
 	"oil": (0.06, 0.20),
 	# The replacement stone source is deliberately warmer, but still needs to sit
 	# at the darker end of the mineral band so it does not read as a pale cutout.
@@ -138,7 +138,7 @@ FAUNA = [
 # style LUT can carry the cell id without another ordering table. Fish stay on art_fauna and
 # therefore leave two transparent cells unused.
 MATERIAL_IDS = [
-	"timber", "stone", "fertile_soil", "arable_land", "paddy_land", "plantation_land",
+	"timber", "stone", "arable_land", "paddy_land", "plantation_land",
 	"pasture", "coal", "oil", "natural_gas", "copper_ore", "iron_ore", "gold_ore",
 	"silver_ore", "salt", "saltpeter", "rare_earth", "clay", "wild_game", "",
 	"bauxite", "limestone", "silica_sand", "phosphate_rock", "tin_ore", "lead_ore",
@@ -170,7 +170,7 @@ MATERIAL_SOURCES = [
 	},
 	{
 		"path": "ground/materials.png", "cols": 4, "rows": 3, "kind": "ground", "tall": 0.22, "edge_px": 20.0,
-		"ids": ["fertile_soil", "arable_land", "paddy_land", "plantation_land", "pasture", "clay",
+		"ids": ["arable_land", "paddy_land", "plantation_land", "pasture", "clay",
 			"silica_sand", "oil", "natural_gas", "wild_game", "timber"],
 		"prompt": "Eleven top-down ground resources: fertile soil, arable soil, paddy, plantation "
 			"undergrowth, pasture, clay, silica sand, oil seep, gas vent, game trail and cut timber; "

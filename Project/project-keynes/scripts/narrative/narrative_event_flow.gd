@@ -17,6 +17,8 @@ var _active_offer_generation: int = 0
 var _outcome_record: Dictionary = {}
 var _pending_image_request_offer_id: int = 0
 var _settling_offer_id: int = 0
+## 在议和窗口内直接答复或还价时静默消费对应来使事件，避免重复弹出事件结果框。
+var _silent_offer_id: int = 0
 ## 后台发布的弹窗设置：GM 隐藏事件界面时，地图提示也一并收起。
 var _popups_suppressed: bool = false
 
@@ -276,9 +278,48 @@ func on_option_chosen(offer_id: int, offer_generation: int, option_index: int) -
 	return result
 
 
+## 跳转到议和窗口等工作区时临时收起事件面板，但保留后台待答复提议；
+## 若玩家未在工作区答复就关闭窗口，notify_workspace_closed 会重新展示。
+func defer_for_workspace() -> void:
+	if _locked:
+		if _ui_manager != null and _ui_manager.has_method("close_narrative_event_offer"):
+			_ui_manager.close_narrative_event_offer()
+		_locked = false
+
+
+## 若当前活跃来使事件正是指定战争/提案的敌方求和，则静默通过 narrative.choose 消费它，
+## 既解除 mandatory 强制暂停锁，又不重复弹出叙事结果框。
+func resolve_active_peace_offer(war_id: int, proposal_id: int, accept: bool) -> Dictionary:
+	var offer := _resolve_active_offer()
+	if offer.is_empty():
+		return {"handled": false}
+	var meta = offer.get("meta", {})
+	if not (meta is Dictionary):
+		return {"handled": false}
+	if String((meta as Dictionary).get("kind", "")) != "diplomacy":
+		return {"handled": false}
+	if int((meta as Dictionary).get("proposal_kind", 0)) != 5:
+		return {"handled": false}
+	var offer_proposal := int((meta as Dictionary).get("proposal_id", 0))
+	var offer_war := int((meta as Dictionary).get("war_id", -1))
+	if proposal_id > 0 and offer_proposal != proposal_id:
+		return {"handled": false}
+	if proposal_id <= 0 and offer_war != war_id:
+		return {"handled": false}
+	var offer_id := int(offer.get("offer_id", 0))
+	var offer_generation := int(offer.get("offer_generation", offer.get("generation", 1)))
+	_silent_offer_id = offer_id
+	var result := on_option_chosen(offer_id, offer_generation, 0 if accept else 1)
+	if not bool(result.get("ok", false)):
+		_silent_offer_id = 0
+	return {"handled": true, "result": result}
+
+
 func on_choice_rejected(result: Dictionary) -> void:
 	if _settling_offer_id == 0 or _settling_offer_id != int(result.get("offer_id", 0)):
 		return
+	if _silent_offer_id == _settling_offer_id:
+		_silent_offer_id = 0
 	_settling_offer_id = 0
 	if _service != null and _service.has_method("refresh_offer"):
 		_service.refresh_offer()
@@ -312,8 +353,11 @@ func _on_service_choice_resolved(record: Dictionary) -> void:
 	event_resolved.emit(record)
 	if _settling_offer_id == 0 or _settling_offer_id != int(record.get("offer_id", 0)):
 		return
+	var silent := _silent_offer_id == _settling_offer_id
+	if silent:
+		_silent_offer_id = 0
 	_settling_offer_id = 0
-	if _popups_suppressed or (bool(record.get("notice_only", false)) \
+	if silent or _popups_suppressed or (bool(record.get("notice_only", false)) \
 			and String(record.get("event_id", "")) == "military.war_declared.player_defender"):
 		on_outcome_acknowledged()
 		return

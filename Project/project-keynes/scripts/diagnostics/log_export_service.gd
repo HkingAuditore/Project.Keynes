@@ -81,9 +81,10 @@ static func export_full_diagnostics_bundle(options: Dictionary = {}) -> Dictiona
 
 	var prev_session := SessionDiagnosticsScript.previous_session()
 	var prev_abnormal := SessionDiagnosticsScript.is_abnormal_session(prev_session)
+	var prev_unclean := SessionDiagnosticsScript.is_unclean_exit(prev_session)
 	if not prev_session.is_empty():
 		sections.append("")
-		sections.append("[previous_session] abnormal=%s" % str(prev_abnormal))
+		sections.append("[previous_session] abnormal=%s unclean_exit=%s" % [str(prev_abnormal), str(prev_unclean)])
 		sections.append(JSON.stringify(prev_session, "  ", true))
 
 	var cur_session := SessionDiagnosticsScript.current_session()
@@ -97,7 +98,7 @@ static func export_full_diagnostics_bundle(options: Dictionary = {}) -> Dictiona
 	if not log_entries.is_empty():
 		var latest := log_entries[0]
 		_append_full_log_section(sections, "full_log", latest)
-		if prev_abnormal and log_entries.size() >= 2:
+		if (prev_abnormal or prev_unclean) and log_entries.size() >= 2:
 			_append_full_log_section(sections, "previous_full_log", log_entries[1])
 
 	var stamp := Time.get_datetime_string_from_system(false, true)

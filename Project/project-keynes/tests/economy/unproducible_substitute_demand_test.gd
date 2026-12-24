@@ -55,7 +55,7 @@ func _test_housing_elasticity_c(compiled: Dictionary) -> void:
 
 func _test_unproducible_bast_fiber_pruned_a(compiled: Dictionary) -> void:
 	var goods: PackedStringArray = compiled.good_ids
-	# Zero fertile_soil (and all natural resources) => bast_fiber is locally
+	# Zero arable_land (and all natural resources) => bast_fiber is locally
 	# unproducible. Abundant turf_block + lumber provides an in-stock housing
 	# substitute, while reed_bundle is also stocked and bast_fiber is 0.
 	var ext: Object = _configured_world(compiled, 3101, true, 0.0)
@@ -96,7 +96,7 @@ func _test_unproducible_bast_fiber_pruned_a(compiled: Dictionary) -> void:
 
 func _test_cold_start_without_in_stock_substitute_keeps_demand(compiled: Dictionary) -> void:
 	var goods: PackedStringArray = compiled.good_ids
-	# Zero fertile_soil AND zero stock for all housing substitutes => no
+	# Zero arable_land AND zero stock for all housing substitutes => no
 	# in-stock substitute exists, so cold-start demand signal must stay active.
 	var ext: Object = _configured_world(compiled, 3102, true, 0.0)
 	var stock := {
@@ -119,7 +119,7 @@ func _test_cold_start_without_in_stock_substitute_keeps_demand(compiled: Diction
 
 func _test_fallback_substituted_demand_deducted_b(compiled: Dictionary) -> void:
 	var goods: PackedStringArray = compiled.good_ids
-	# Abundant fertile_soil => bast_fiber IS locally producible, so A does not
+	# Abundant arable_land => bast_fiber IS locally producible, so A does not
 	# prune it at 1x price; primary orders request housing_22, fail on empty
 	# bast_fiber shelf, and fallback satisfies the unmet housing with stocked
 	# turf_block + lumber. B must deduct the fallback-satisfied demand/shortage.
@@ -160,7 +160,7 @@ func _test_locked_producer_blocks_good_even_with_generic_techs(compiled: Diction
 	# Exclude flax-specific techs while keeping ALL generic techs (including
 	# tech.rainfed_field_system, tech.indentured_contracts, tech.textile_machinery,
 	# tech.autonomous_labor_coordination). Even with zero housing stock and
-	# abundant fertile_soil, bast_fiber must stay locked with 0 demand/shortage.
+	# abundant arable_land, bast_fiber must stay locked with 0 demand/shortage.
 	var excluded := PackedStringArray([
 		"tech.flax_identification",
 		"tech.wild_flax_collection",
@@ -372,7 +372,7 @@ func _test_unlocked_bast_fiber_respects_stocked_substitute(
 
 
 func _configured_building_world(compiled: Dictionary, seed: int,
-		fertile_soil_amount: float, excluded_techs: PackedStringArray,
+		arable_land_amount: float, excluded_techs: PackedStringArray,
 		building_type_id: int, owner_sig_key: String) -> Object:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
@@ -397,7 +397,7 @@ func _configured_building_world(compiled: Dictionary, seed: int,
 	var c_slots: PackedStringArray = natural_knobs.get("extra_change_slots", PackedStringArray())
 	for i in range(mini(r_ids.size(), mini(r_slots.size(), c_slots.size()))):
 		var rid := String(r_ids[i])
-		var amount := fertile_soil_amount if rid == "fertile_soil" else 0.0
+		var amount := arable_land_amount if rid == "arable_land" else 0.0
 		var rsid: int = ext.register_component(StringName(r_slots[i]), 0, 1, false)
 		ext.write_f32_range(rsid, 0, PackedFloat32Array([amount]))
 		var csid: int = ext.register_component(StringName(c_slots[i]), 0, 1, false)
@@ -451,7 +451,7 @@ func _without_demography(compiled: Dictionary) -> Dictionary:
 
 
 func _configured_world(compiled: Dictionary, seed: int,
-		init_resources: bool, fertile_soil_amount: float,
+		init_resources: bool, arable_land_amount: float,
 		excluded_techs: PackedStringArray = PackedStringArray()) -> Object:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
@@ -481,8 +481,8 @@ func _configured_world(compiled: Dictionary, seed: int,
 			var amount := 0.0
 			if rid == "coal":
 				amount = 100000.0
-			elif rid == "fertile_soil":
-				amount = fertile_soil_amount
+			elif rid == "arable_land":
+				amount = arable_land_amount
 			var rsid: int = ext.register_component(StringName(r_slots[i]), 0, 1, false)
 			ext.write_f32_range(rsid, 0, PackedFloat32Array([amount]))
 			var csid: int = ext.register_component(StringName(c_slots[i]), 0, 1, false)

@@ -27,7 +27,7 @@ const PUBLISHED_SIGNAL_FAMILIES := ["weather.", "contact.", "breakthrough.", "de
 ## 这三个资源档案都是 temp_lo=0 / temp_hi=1 / init_min_coverage=0.6，任何陆地
 ## 国家任意气候都有六成格子命中。它们只能表达「脚下有地」，不能当作证据。
 const ZERO_THRESHOLD_LAND_SIGNALS := [
-	"resource.arable_land", "resource.fertile_soil", "resource.pasture",
+	"resource.arable_land", "resource.pasture",
 ]
 
 const SEVERITY_ERROR := "error"

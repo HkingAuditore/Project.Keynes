@@ -88,7 +88,7 @@ class Stub extends RefCounted:
 			"has_river": true, "habitability": 0.84, "habitability_caption": "优良",
 			"carrying_k_eff": 480, "population": 0,
 			"resources": [
-				{"id": "fertile_soil", "name": "肥沃土壤", "density_level": 5, "density_name": "丰饶", "reserve": 420000.0},
+				{"id": "arable_land", "name": "旱地承载力", "density_level": 5, "density_name": "丰饶", "reserve": 420000.0},
 				{"id": "timber", "name": "木材", "density_level": 4, "density_name": "富集", "reserve": 180000.0},
 				{"id": "copper_ore", "name": "铜矿", "density_level": 3, "density_name": "可采", "reserve": 65000.0},
 			],

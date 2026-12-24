@@ -28,7 +28,7 @@ func bootstrap_markets(ext: Object, c: Dictionary, supply_weavers := false,
 		center_workers := 500, center_camps := 80, founder_cell := 1, center_workshop := false) -> void:
 	var m := int(c.signature_keys.find("merchant|default"))
 	var a := int(c.building_type_ids.find("gathering_ground"))
-	var b := int(c.building_type_ids.find("bast_wrap_shelter"))
+	var b := int(c.building_type_ids.find("hide_scraping_shelter"))
 	var owner := _owner_sig_for_building(c,a)
 	var other := _owner_sig_for_building(c,b)
 	var stock := PackedInt64Array()

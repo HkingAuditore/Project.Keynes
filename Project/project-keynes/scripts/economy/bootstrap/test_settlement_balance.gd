@@ -311,7 +311,7 @@ static func _construction_source_diagnostics(passable_cells: PackedInt32Array,
 		groups_by_cell: Dictionary, resource_arrays: Dictionary,
 		resource_peaks: Dictionary, fallback_counts: Dictionary) -> Dictionary:
 	var positive_cells := {}
-	for resource_id in [&"fertile_soil", &"timber", &"stone"]:
+	for resource_id in [&"arable_land", &"timber", &"stone"]:
 		var count := 0
 		var reserves: PackedFloat32Array = resource_arrays.get(
 			resource_id, PackedFloat32Array())
@@ -324,7 +324,7 @@ static func _construction_source_diagnostics(passable_cells: PackedInt32Array,
 		"passable_cells": passable_cells.size(),
 		"resource_positive_cells": positive_cells,
 		"resource_peaks": {
-			"fertile_soil": float(resource_peaks.get(&"fertile_soil", 0.0)),
+			"arable_land": float(resource_peaks.get(&"arable_land", 0.0)),
 			"timber": float(resource_peaks.get(&"timber", 0.0)),
 			"stone": float(resource_peaks.get(&"stone", 0.0)),
 		},

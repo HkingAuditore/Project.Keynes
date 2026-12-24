@@ -188,6 +188,7 @@ static func compile(context,
 	var input_goods := PackedInt32Array()
 	var input_quantities := PackedInt64Array()
 	var input_required_q16 := PackedInt32Array()
+	var input_bonus_q16 := PackedInt32Array()
 	var input_category_ids := PackedStringArray()
 	var input_min_quality_levels := PackedInt32Array()
 	var input_candidate_offsets := PackedInt32Array([0])
@@ -478,6 +479,9 @@ static func compile(context,
 			profile.input_quantities_per_day, good_index, input_goods, input_quantities)
 		if error != "": return {"ok": false, "reason": "%s: %s" % [error, stable_id]}
 		var configured_required: PackedInt32Array = profile.input_required_q16
+		var configured_bonus: PackedInt32Array = profile.input_bonus_q16
+		if not configured_bonus.is_empty() and configured_bonus.size() != profile.input_good_ids.size():
+			return {"ok": false, "reason": "building input bonus columns mismatch: %s" % stable_id}
 		if not configured_required.is_empty() and configured_required.size() != profile.input_good_ids.size():
 			return {"ok": false, "reason": "building input required columns mismatch: %s" % stable_id}
 		var configured_categories: PackedStringArray = profile.input_category_ids
@@ -502,7 +506,11 @@ static func compile(context,
 				return {"ok": false, "reason": "invalid building input required q16: %s" % stable_id}
 			if min_level < 0:
 				return {"ok": false, "reason": "negative building input quality: %s" % stable_id}
+			var bonus_q16 := int(configured_bonus[input_idx]) if not configured_bonus.is_empty() else 0
+			if bonus_q16 < 0 or (bonus_q16 > 0 and (required_q16 <= 0 or required_q16 >= Q16_ONE)):
+				return {"ok": false, "reason": "invalid building input bonus q16: %s" % stable_id}
 			input_required_q16.append(required_q16)
+			input_bonus_q16.append(bonus_q16)
 			input_category_ids.append(category_id)
 			input_min_quality_levels.append(min_level)
 			var explicit_begin := int(explicit_offsets[input_idx]) if has_explicit_candidates else 0
@@ -742,6 +750,7 @@ static func compile(context,
 		"building_input_good_ids": input_goods,
 		"building_input_quantities": input_quantities,
 		"building_input_required_q16": input_required_q16,
+		"building_input_bonus_q16": input_bonus_q16,
 		"building_input_category_ids": input_category_ids,
 		"building_input_min_quality_levels": input_min_quality_levels,
 		"building_input_candidate_offsets": input_candidate_offsets,

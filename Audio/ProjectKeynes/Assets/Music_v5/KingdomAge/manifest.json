@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "kingdom",
+  "folder": "KingdomAge",
+  "bank": "Music_kingdom",
+  "bpm": 90,
+  "key": "C Major / A Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_royal_court",
+      "label": "王庭弦歌 · 中世纪竖琴鲁特琴与欧洲古民歌女声",
+      "file": "explore_royal_court.wav",
+      "duration_seconds": 150.047,
+      "lufs": -14.5,
+      "peak_db": -2.48
+    },
+    {
+      "id": "explore_eastern_palace",
+      "label": "东方宫阙 · 纯东方雅乐编钟琵琶古筝与五声民歌",
+      "file": "explore_eastern_palace.wav",
+      "duration_seconds": 150.047,
+      "lufs": -15.54,
+      "peak_db": -1.0
+    },
+    {
+      "id": "explore_silk_road",
+      "label": "丝路商旅 · 乌德琴桑图尔奈伊笛与大漠民歌男声",
+      "file": "explore_silk_road.wav",
+      "duration_seconds": 149.995,
+      "lufs": -14.5,
+      "peak_db": -1.56
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "王城集市 · 中世纪鲁特琴竖琴与宫廷舞曲",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 135.079,
+      "lufs": -15.31,
+      "peak_db": -1.0
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "宫廷阴谋 · 维奥尔琴低音鲁特与远方钟声",
+      "file": "state_tension.wav",
+      "duration_seconds": 120.033,
+      "lufs": -14.5,
+      "peak_db": -1.17
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "铁甲王师 · 中世纪军鼓长号与肃穆行军",
+      "file": "state_war.wav",
+      "duration_seconds": 135.027,
+      "lufs": -14.5,
+      "peak_db": -3.48
+    }
+  ],
+  "transition": {
+    "event_name": "era_agrarian_to_kingdom",
+    "file": "transition_agrarian_to_kingdom.wav",
+    "duration_seconds": 10.031,
+    "lufs": -14.0,
+    "peak_db": -2.45
+  }
+}

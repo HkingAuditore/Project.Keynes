@@ -243,7 +243,7 @@
         const int64_t input_cost = std::max<int64_t>(
             0, input_quote.buyer_outlay);
         const int64_t marginal_bonus_q16 =
-            soft_input_marginal_bonus_q16(type, required);
+            soft_input_marginal_bonus_q16(type, input);
         int64_t marginal_output_value = 0;
         for (int32_t output_index = 0; output_index < type.output_count;
              ++output_index) {

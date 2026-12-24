@@ -413,6 +413,7 @@ static func _compile_native_catalog(context,
 	for key in [
 		"building_upgrade_family_ids", "building_upgrade_family_indices",
 		"building_upgrade_tiers", "building_input_required_q16",
+		"building_input_bonus_q16",
 		"building_industry_chain_ids", "building_progression_steps",
 		"building_maturity_ranks", "building_maturity_display_names",
 		"building_progression_roles", "building_progression_predecessor_offsets",

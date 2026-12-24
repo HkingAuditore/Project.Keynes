@@ -605,10 +605,7 @@ func _assert_progressive_unlocks(catalog: Dictionary) -> void:
 	_assert_building_supports(catalog, "early_iron_mine",
 		["tech.surface_iron_collection", "tech.iron_smelting"])
 	_assert_technology_has_binding(catalog, "tech.petroleum_extraction",
-		2, "early_oil_well")
-	_assert_technology_has_binding(catalog, "tech.petroleum_drilling", 2, "oil_collector")
-	_assert_building_supports(catalog, "oil_collector", ["tech.petroleum_extraction"])
-	_assert_upgrade_order(catalog, "early_oil_well", "oil_collector", "oil_extraction")
+		2, "oil_collector")
 	_assert_upgrade_order(catalog, "iron_ore_collector", "early_iron_mine", "iron_extraction")
 	var autonomous_buildings := 0
 	for binding in _technology_bindings(catalog, "tech.autonomous_systems"):
@@ -812,7 +809,7 @@ func _assert_specialized_production_methods(catalog: Dictionary) -> void:
 	_assert_output_gain(catalog, "hydropower_station", "electricity",
 		"electricity_plant", "electricity")
 	_assert_output_gain(catalog, "method_forest_remote_sensing", "logs",
-		"method_timber_collector_r4", "logs")
+		"timber_collector", "logs")
 	_assert_output_gain(catalog, "method_autonomous_forestry", "logs",
 		"method_forest_remote_sensing", "logs")
 	_assert_output_gain(catalog, "method_highland_precision_agriculture", "potatoes",

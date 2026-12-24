@@ -61,7 +61,7 @@ func _init() -> void:
 	_check(Economy.allows_zero_cost_construction(profiles.primitive_clay_pit)
 		and profiles.primitive_clay_pit.construction_good_ids.is_empty(), "clay keeps the zero-material construction entry")
 	_check(profiles.has("household_flax_plot"), "flax cultivation route remains")
-	for id in ["cottage_weaving", "improved_domestic_loom"]:
+	for id in ["cottage_weaving"]:
 		var profile = profiles[id]
 		_check(profile.building_kind == "industrial" and profile.economic_sector_id == "manufacturing",
 			"weaving belongs to manufacturing: %s" % id)
@@ -70,8 +70,7 @@ func _init() -> void:
 		_check(not profile.input_good_ids.is_empty() and profile.input_required_q16[0] == 65536,
 			"weaving requires physical fiber: %s" % id)
 	_check(profiles.cottage_weaving.input_good_ids.has("flax_fiber"), "household fiber recipe")
-	_check(profiles.improved_domestic_loom.input_good_ids.has("flax_fiber"), "improved loom uses fiber")
-	_check(not profiles.improved_domestic_loom.input_good_ids.has("coal"), "owner-operated loom needs no coal")
+	_check(not profiles.cottage_weaving.input_good_ids.has("coal"), "owner-operated loom needs no coal")
 	_check(profiles.textile_mill.input_good_ids.has("coal") and profiles.textile_mill.input_good_ids.has("industrial_chemicals")
 		and not profiles.textile_mill.employee_profession_ids.is_empty(), "steam mill has fuel/chemical/employment tradeoff")
 	_check(profiles.water_powder_mill.condition_signals == PackedInt32Array([9])

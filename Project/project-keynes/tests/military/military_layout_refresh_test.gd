@@ -168,6 +168,11 @@ func _test_plates() -> void:
 	_check(moved.size() == 1 and first.size() == 1 and moved[0].rect.position.x == first[0].rect.position.x + 30, "moving anchor invalidates")
 	layer.single_heads[4294967297] = 120
 	_check(Plates._layout_plates(layer, camera, VIEW).is_empty(), "single-member suppression invalidates")
+	layer.single_heads.clear()
+	layer.covered_plates[4294967297] = true
+	_check(Plates._layout_plates(layer, camera, VIEW).is_empty(), "covered_plates suppresses duplicate nameplate while keeping token visible")
+	layer.covered_plates.clear()
+	layer.single_heads[4294967297] = 120
 	layer._flags[0] = 2
 	var alert := Plates._layout_plates(layer, camera, VIEW)
 	_check(alert.size() == 1 and alert[0].label == "" and alert[0].chips.size() == 1, "alert chip survives suppression")

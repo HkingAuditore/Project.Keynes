@@ -6,6 +6,7 @@ const SettingsFormScene := preload("res://scenes/ui/game_settings_form.tscn")
 const AiSettingsFormScene := preload("res://scenes/ui/pause_ai_settings_form.tscn")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
+const SaveShare = preload("res://scripts/game/save_share_service.gd")
 
 signal continue_requested()
 signal return_menu_requested()
@@ -112,8 +113,14 @@ func go_back() -> bool:
 		"ai":
 			_show_settings()
 			return true
-		"confirm_overwrite":
+		"confirm_overwrite", "export":
 			_show_save()
+			return true
+		"import":
+			_show_load()
+			return true
+		"confirm_import":
+			_show_import()
 			return true
 		"save", "load", "settings":
 			_show_main()
@@ -197,6 +204,7 @@ func _show_save() -> void:
 					_save_slot(slot_id))
 		button.tooltip_text = _save_slot_tooltip(slot)
 	_add_footer_button("返回", "back", _show_main)
+	_add_footer_button("导出存档", "save", _show_export)
 	_status.visible = false
 
 
@@ -232,6 +240,7 @@ func _show_load() -> void:
 		button.disabled = true
 		button.tooltip_text = "正在检查存档…" if bool(slot.loadable) else String(slot.reason)
 	_add_footer_button("返回", "back", _show_main)
+	_add_footer_button("导入存档", "add", _show_import)
 	if save_service == null:
 		return
 	var verified: Array = await save_service.list_slots_verified()
@@ -359,6 +368,99 @@ func _save_slot(slot_id: String) -> void:
 		return
 	if bool(result.ok):
 		_show_save()
+	_status.text = message
+	_status.visible = true
+
+
+func _show_export() -> void:
+	_ensure_rows_scroll()
+	_current_page = "export"
+	_clear_panel()
+	_title("导出存档分享")
+	_set_desired_width(540.0)
+	var save_service := get_node_or_null("/root/GameSave")
+	var slots: Array = save_service.list_slots() if save_service != null else []
+	for slot in slots:
+		var slot_id := String(slot.get("slot_id", ""))
+		var exportable := bool(slot.get("exists", false)) and bool(slot.get("loadable", false))
+		var button := _add_button(format_slot_label(slot), "save",
+			func() -> void: _export_slot(slot_id))
+		button.disabled = not exportable
+		button.tooltip_text = "点击导出为 .pksv 文件分享给他人" if exportable \
+			else String(slot.get("reason", "空槽位或存档不可用"))
+	_add_footer_button("返回", "back", _show_save)
+	_status.visible = false
+
+
+func _show_import() -> void:
+	_ensure_rows_scroll()
+	_current_page = "import"
+	_clear_panel()
+	_title("导入存档到手动槽位")
+	_set_desired_width(540.0)
+	var save_service := get_node_or_null("/root/GameSave")
+	var slots_by_id := {}
+	if save_service != null and save_service.has_method("list_slots"):
+		for slot in save_service.list_slots():
+			slots_by_id[String(slot.get("slot_id", ""))] = slot
+	for slot_id in SaveShare.MANUAL_SLOT_IDS:
+		var slot: Dictionary = slots_by_id.get(slot_id, {"slot_id": slot_id, "exists": false})
+		var occupied := bool(slot.get("exists", false))
+		var button := _add_button(format_slot_label(slot), "add",
+			func() -> void:
+				if occupied:
+					_show_import_overwrite_confirm(slot_id, slot)
+				else:
+					_import_slot(slot_id))
+		button.tooltip_text = "点击选择 .pksv 文件并覆盖此槽位。" if occupied \
+			else "空槽位，点击选择 .pksv 文件导入。"
+	_add_footer_button("返回", "back", _show_load)
+	_status.visible = false
+
+
+func _show_import_overwrite_confirm(slot_id: String, slot: Dictionary) -> void:
+	_ensure_rows_scroll()
+	_current_page = "confirm_import"
+	_clear_panel()
+	_title("确认导入覆盖")
+	_set_desired_width(480.0)
+	_status.text = "导入的新存档将覆盖：%s\n%s" % [format_slot_label(slot), _save_slot_tooltip(slot)]
+	_status.visible = true
+	_add_footer_button("取消", "back", _show_import)
+	_add_footer_button("选择文件并覆盖", "add", func() -> void: _import_slot(slot_id))
+
+
+func _export_slot(slot_id: String) -> void:
+	var generation := _panel_generation
+	var save_service := get_node_or_null("/root/GameSave")
+	_status.text = "正在导出存档…"
+	_status.visible = true
+	var result: Dictionary = await SaveShare.export_slot_interactive(self, save_service, slot_id)
+	if generation != _panel_generation or not visible:
+		return
+	if bool(result.get("cancelled", false)):
+		_status.visible = false
+		return
+	_status.text = String(result.get("message",
+		"存档已导出。" if bool(result.get("ok", false)) else "存档导出失败。"))
+	_status.visible = true
+
+
+func _import_slot(slot_id: String) -> void:
+	var generation := _panel_generation
+	var save_service := get_node_or_null("/root/GameSave")
+	_status.text = "正在选择要导入的存档文件…"
+	_status.visible = true
+	var result: Dictionary = await SaveShare.import_slot_interactive(self, save_service, slot_id)
+	if generation != _panel_generation or not visible:
+		return
+	if bool(result.get("cancelled", false)):
+		_status.visible = false
+		return
+	var message := String(result.get("message",
+		"存档导入成功。" if bool(result.get("ok", false)) else "存档导入失败。"))
+	if bool(result.get("ok", false)):
+		_show_load()
 	_status.text = message
 	_status.visible = true
 

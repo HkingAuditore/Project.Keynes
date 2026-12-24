@@ -206,7 +206,7 @@ func _audit_unlock_semantics(catalog: Dictionary, failures: Array) -> void:
 		"tenant_rainfed_wheat_field": "kingdom", "tenant_paddy": "kingdom",
 		"guild_weaving_house": "agrarian", "cottage_weaving": "agrarian",
 		"atmospheric_engine_workshop": "enlightenment",
-		"improved_domestic_loom": "steam", "electricity_plant": "electrical",
+		"electricity_plant": "electrical",
 		"wire_plant": "electrical", "basic_electrical_equipment_works": "electrical",
 		"scientific_instrument_works": "electrical",
 		"industrial_research_laboratory": "electrical",

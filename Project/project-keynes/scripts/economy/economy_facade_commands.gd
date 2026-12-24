@@ -462,7 +462,22 @@ static func family_colonization_quotes(host, country_handle: int, target_cell: i
 	var page: Dictionary = host._world_ext.get_family_colonization_quotes(country_handle, target_cell,
 		family_filter, source_filter, offset, limit)
 	if bool(page.get("ok", false)):
-		var names := EconomyFacadeDisplayScript.settlement_name_lookup(host)
+		var settlements: Dictionary = host.named_settlement_snapshot()
+		if not bool(settlements.get("ok", false)):
+			var pending := bool(settlements.get("read_view_pending", false)) \
+				or bool(settlements.get("busy", false))
+			if pending:
+				return {
+					"ok": false,
+					"code": String(settlements.get("code", "economy_busy_retry")),
+					"reason": String(settlements.get("reason", "economy_read_view_pending")),
+					"busy": bool(settlements.get("busy", true)),
+					"read_view_pending": bool(settlements.get("read_view_pending", false)),
+					"committed": false,
+					"nonbinding": true,
+					"fatal": false,
+				}
+		var names := EconomyFacadeDisplayScript.settlement_page_lookup(settlements)
 		var sources: PackedInt32Array = page.get("source_cells", PackedInt32Array())
 		var source_names := PackedStringArray()
 		for cell in sources:

@@ -7,7 +7,7 @@ extends RefCounted
 
 
 const RESOURCE_MIDDLE_NAMES: PackedStringArray = [
-	"timber", "stone", "fertile_soil", "coal", "oil",
+	"timber", "stone", "arable_land", "coal", "oil",
 	"copper_ore", "iron_ore", "gold_ore", "salt",
 	"rare_earth", "clay", "wild_game", "marine_fish", "freshwater_fish",
 	"arable_land", "paddy_land",

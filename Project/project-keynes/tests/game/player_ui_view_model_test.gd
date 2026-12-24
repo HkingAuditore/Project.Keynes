@@ -569,7 +569,7 @@ func _initialize() -> void:
 		"enforce_discovery": true,
 		"technology_ids": PackedStringArray(["tech.gathering", "tech.hunting"]),
 	})
-	if _find_by_id(opening_resources, "fertile_soil").is_empty() \
+	if _find_by_id(opening_resources, "arable_land").is_empty() \
 			or _find_by_id(opening_resources, "wild_game").is_empty() \
 			or not _find_by_id(opening_resources, "iron_ore").is_empty() \
 			or not _find_by_id(opening_resources, "copper_ore").is_empty() \

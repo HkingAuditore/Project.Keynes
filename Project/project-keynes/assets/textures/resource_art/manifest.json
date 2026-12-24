@@ -268,7 +268,6 @@
   "ids": [
    "timber",
    "stone",
-   "fertile_soil",
    "arable_land",
    "paddy_land",
    "plantation_land",
@@ -358,7 +357,6 @@
     "sprite_offset": 0,
     "prompt": "Eleven top-down ground resources: fertile soil, arable soil, paddy, plantation undergrowth, pasture, clay, silica sand, oil seep, gas vent, game trail and cut timber; transparent background, orthographic, realistic natural texture",
     "ids": [
-     "fertile_soil",
      "arable_land",
      "paddy_land",
      "plantation_land",

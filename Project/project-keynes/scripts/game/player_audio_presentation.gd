@@ -54,8 +54,34 @@ static func _update_world_soundscape(owner: PlayerController, world_rect: Rect2,
 		map_data = owner._map_data
 	if map_data == null:
 		return
+	var frontline_cells := {}
+	var mil_layers = owner._military_layers() if owner.has_method("_military_layers") else null
+	if mil_layers != null and "_feed" in mil_layers and mil_layers._feed != null:
+		var feed = mil_layers._feed
+		var front_keys: PackedInt32Array = feed.front_edge_key
+		if not front_keys.is_empty() and map_data.has_method("neighbor_indices_packed"):
+			var neighbors: PackedInt32Array = map_data.neighbor_indices_packed()
+			var n_size := neighbors.size()
+			for k in front_keys:
+				if k < 0 or k >= n_size:
+					continue
+				var ca := k / 6
+				var cb := int(neighbors[k])
+				if ca >= 0:
+					frontline_cells[ca] = maxf(float(frontline_cells.get(ca, 0.0)), 1.0)
+				if cb >= 0:
+					frontline_cells[cb] = maxf(float(frontline_cells.get(cb, 0.0)), 1.0)
+		var eng_a: PackedInt32Array = feed.engagement_cell_a
+		var eng_b: PackedInt32Array = feed.engagement_cell_b
+		for i in mini(eng_a.size(), eng_b.size()):
+			var ea := int(eng_a[i])
+			var eb := int(eng_b[i])
+			if ea >= 0:
+				frontline_cells[ea] = maxf(float(frontline_cells.get(ea, 0.0)), 1.8)
+			if eb >= 0:
+				frontline_cells[eb] = maxf(float(frontline_cells.get(eb, 0.0)), 1.8)
 	var sampler = _get_soundscape_sampler(owner)
-	var weights: Dictionary = sampler.sample_view(map_data, world_rect, hex_size, road_cells, city_cells, force, fog_enabled)
+	var weights: Dictionary = sampler.sample_view(map_data, world_rect, hex_size, road_cells, city_cells, force, fog_enabled, frontline_cells)
 	var pans: Dictionary = sampler.last_pans() if sampler.has_method("last_pans") else {}
 	audio.update_world_soundscape(weights, zoom_ratio, false, pans)
 

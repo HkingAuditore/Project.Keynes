@@ -133,13 +133,28 @@ func sync_resource_lens_state(enabled: bool) -> void:
 
 
 func _await_quote_read(key: StringName, response: Dictionary, retry: Callable) -> bool:
+	var read_pending := bool(response.get("read_view_pending", false))
 	var pending := not bool(response.get("ok", false)) and (
-		bool(response.get("pending", false)) or bool(response.get("read_view_pending", false)))
+		bool(response.get("pending", false)) or read_pending)
 	if not pending:
 		_pending_quote_reads.erase(key)
 		return false
 	_pending_quote_reads[key] = retry
+	if read_pending:
+		_schedule_read_view_retry()
 	return true
+
+
+func _schedule_read_view_retry() -> void:
+	if _state.read_view_retry_scheduled or not is_inside_tree():
+		return
+	_state.read_view_retry_scheduled = true
+	get_tree().create_timer(0.12).timeout.connect(_on_read_view_retry_timeout, CONNECT_ONE_SHOT)
+
+
+func _on_read_view_retry_timeout() -> void:
+	_state.read_view_retry_scheduled = false
+	_on_colonization_quotes_ready()
 
 
 func _clear_pending_quote_reads(key: StringName = &"") -> void:

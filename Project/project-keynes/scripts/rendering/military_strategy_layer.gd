@@ -43,6 +43,7 @@ var _reference := 0.0
 var _wrap := 0.0
 var _frame := -1
 var covered := {}
+var covered_plates := {}
 var single_heads := {}
 var _titles := {}
 var _details := {}
@@ -85,6 +86,7 @@ func reset() -> void:
 	_source = {}
 	_flow_ready = false
 	covered = {}
+	covered_plates = {}
 	single_heads = {}
 	_placed.clear()
 	_exhausted.clear()
@@ -223,6 +225,7 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 	lod = mode
 	labels = []
 	covered = {}
+	covered_plates = {}
 	single_heads = {}
 	_placed.clear()
 	_exhausted.clear()
@@ -415,7 +418,10 @@ func _group(manager, i: int) -> void:
 	if not detailed:
 		markers.place(self, pos, pick, i, g.heads[i], task)
 		for k in range(g.offsets[i], g.offsets[i + 1]):
-			covered[g.members[k]] = true
+			if lod == Lod.LOD_FORMATION:
+				covered_plates[g.members[k]] = true
+			else:
+				covered[g.members[k]] = true
 		return
 	var title: String = g.name[i] if g.name[i] else "军团 #%d" % g.id[i]
 	if title.length() > 8:
@@ -436,7 +442,10 @@ func _group(manager, i: int) -> void:
 		single_heads[g.members[g.offsets[i]]] = g.heads[i]
 	if lod == Lod.LOD_AGGREGATE or g.has("member_tasks"):
 		for k in range(g.offsets[i], g.offsets[i + 1]):
-			covered[g.members[k]] = true
+			if lod == Lod.LOD_FORMATION:
+				covered_plates[g.members[k]] = true
+			else:
+				covered[g.members[k]] = true
 
 
 func _line(manager, i: int, focus: bool) -> void:

@@ -141,7 +141,7 @@
         } else if (required > 0) {
             has_soft_partial_input = true;
             const int64_t marginal_bonus =
-                soft_input_marginal_bonus_q16(type, required);
+                soft_input_marginal_bonus_q16(type, input);
             soft_tooled_bonus_sum_q16 = saturating_add(
                 soft_tooled_bonus_sum_q16,
                 mul_div_sat(marginal_bonus, best_raw_capacity, Q16_ONE, sat),
@@ -150,7 +150,7 @@
         quoted_input_candidates.push_back(best_candidate);
     }
     const int64_t soft_efficiency_tooled_q16 =
-        clamp_soft_productivity_bonus_q16(soft_tooled_bonus_sum_q16);
+        clamp_soft_productivity_bonus_q16(type, soft_tooled_bonus_sum_q16);
     if (quote_trace)
         add_quote_section(quote_sections.input_scan_ms, quote_input_scan_started);
     auto purchase_input_cost_at_scale = [&](int64_t eval_scale,

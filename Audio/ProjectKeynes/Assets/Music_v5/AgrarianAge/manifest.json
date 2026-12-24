@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "agrarian",
+  "folder": "AgrarianAge",
+  "bank": "Music_agrarian",
+  "bpm": 80,
+  "key": "G Major / E Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_east_asia",
+      "label": "东亚田园 · 竹笛古筝与空灵女声吟唱",
+      "file": "explore_east_asia.wav",
+      "duration_seconds": 150.047,
+      "lufs": -14.5,
+      "peak_db": -3.24
+    },
+    {
+      "id": "explore_mediterranean",
+      "label": "地中海田园 · 竖琴双簧管与室内弦乐",
+      "file": "explore_mediterranean.wav",
+      "duration_seconds": 150.047,
+      "lufs": -14.78,
+      "peak_db": -1.0
+    },
+    {
+      "id": "explore_river_cradle",
+      "label": "大河文明 · 科拉琴乌德琴与苍茫男声吟唱",
+      "file": "explore_river_cradle.wav",
+      "duration_seconds": 150.047,
+      "lufs": -14.5,
+      "peak_db": -3.04
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "丰收市集 · 东亚竹笛古筝与轻快田园室内乐",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 135.027,
+      "lufs": -15.18,
+      "peak_db": -1.0
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "旱灾边患 · 孤寂洞箫古琴与稀疏木鼓",
+      "file": "state_tension.wav",
+      "duration_seconds": 120.033,
+      "lufs": -15.78,
+      "peak_db": -1.0
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "青铜古战 · 浑厚大堂鼓琵琶扫弦与苍凉二胡古战阵",
+      "file": "state_war.wav",
+      "duration_seconds": 135.027,
+      "lufs": -14.5,
+      "peak_db": -1.86
+    }
+  ],
+  "transition": {
+    "event_name": "era_stone_to_agrarian",
+    "file": "transition_stone_to_agrarian.wav",
+    "duration_seconds": 10.057,
+    "lufs": -14.0,
+    "peak_db": -2.27
+  }
+}

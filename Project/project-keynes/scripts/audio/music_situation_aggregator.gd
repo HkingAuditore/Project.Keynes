@@ -11,9 +11,10 @@ const LOCAL_SAMPLE_CAP := 64
 const LOCAL_REFRESH_SECONDS := 0.5
 const FMOD_WRITE_THRESHOLD := 0.02
 const FMOD_WRITE_INTERVAL_SECONDS := 0.25
-const CRISIS_IMPULSE_SECONDS := 8.0
+const CRISIS_IMPULSE_SECONDS := 16.0
 const TENSION_ATTACK_SECONDS := 1.5
 const TENSION_RELEASE_SECONDS := 4.0
+const TENSION_URGENT_THRESHOLD := 0.68
 const WAR_ATTACK_SECONDS := 1.2
 const WAR_RELEASE_SECONDS := 10.0
 const CEREMONY_DECAY_SECONDS := 12.0
@@ -45,6 +46,10 @@ const MILITARY_LEVY_TENSION := 0.20
 const MILITARY_WAR_ENDED_RELEASE := 0.35
 ## Cap so a long campaign cannot pin tension at 1.0 forever.
 const MILITARY_WAR_TENSION_CAP := 0.35
+## Standing floor while the player has at least one active war in the committed
+## military snapshot (0.25 / 0.35 ~= 0.71 > 0.45 war-state threshold).
+const MILITARY_WAR_ACTIVE_PRESSURE := 0.25
+const WAR_EXIT_THRESHOLD := 0.25
 
 const SITUATION_STRIDE := 8
 const SITUATION_FOOD := 0
@@ -60,6 +65,7 @@ var _runtime_host = null
 var _generator = null
 var _player_controller = null
 var _economy = null
+var _military = null
 var _event_bus = null
 var _situation_cache = null
 var _map = null
@@ -77,6 +83,8 @@ var _social_pressure := 0.5
 var _weather_pressure := 0.0
 var _local_pressure := 0.0
 var _military_pressure := 0.0
+var _player_at_war := false
+var _active_war_count := 0
 var _prosperity_score := 0.0
 var _prosperity_impulse := 0.0
 var _activity := 0.0
@@ -107,21 +115,16 @@ var _sampled_cells := 0
 var _local_busy := false
 var _fallback_pressure_seeded := false
 
-var _diagnostics := {
-	"tension": 0.275,
-	"activity": 0.0,
-	"social_pressure": 0.5,
-	"weather_pressure": 0.0,
-	"local_pressure": 0.0,
-	"military_pressure": 0.0,
-	"near_weight": 0.0,
-	"sampled_cells": 0,
-	"candidate_cells": 0,
-	"last_query_ms": 0.0,
-	"query_count": 0,
-	"local_busy": false,
-	"source_day": -1,
-}
+var _diagnostics := _default_diagnostics(0.36)
+
+static func _default_diagnostics(tension_val: float) -> Dictionary:
+	return {
+		"tension": tension_val, "activity": 0.0, "social_pressure": 0.5,
+		"weather_pressure": 0.0, "local_pressure": 0.0, "military_pressure": 0.0,
+		"at_war": false, "active_war_count": 0, "near_weight": 0.0,
+		"sampled_cells": 0, "candidate_cells": 0, "last_query_ms": 0.0,
+		"query_count": 0, "local_busy": false, "source_day": -1,
+	}
 
 
 func configure(runtime_host, generator, player_controller) -> void:
@@ -134,6 +137,9 @@ func configure(runtime_host, generator, player_controller) -> void:
 	_situation_cache = ui_manager.get_node_or_null("UIRoot/HUDLayer/CellSituationLayer") \
 		if ui_manager != null and ui_manager.has_method("get_node_or_null") else null
 	_economy = generator.get_economy_facade() if generator != null and generator.has_method("get_economy_facade") else null
+	_military = player_controller.get_military_facade() \
+		if player_controller != null and player_controller.has_method("get_military_facade") \
+		else (generator.get_military_facade() if generator != null and generator.has_method("get_military_facade") else null)
 	_event_bus = generator.get_gameplay_event_bus() if generator != null and generator.has_method("get_gameplay_event_bus") else null
 	_player_country_handle = int(player_controller.get_player_country_handle()) \
 		if player_controller != null and player_controller.has_method("get_player_country_handle") else 0
@@ -145,12 +151,14 @@ func configure(runtime_host, generator, player_controller) -> void:
 	_weather_pressure = 0.0
 	_local_pressure = 0.0
 	_military_pressure = 0.0
+	_player_at_war = false
+	_active_war_count = 0
 	_prosperity_score = 0.0
 	_prosperity_impulse = 0.0
 	_activity = 0.0
 	_crisis_impulse = 0.0
-	_tension_target = 0.275
-	_tension_value = 0.275
+	_tension_target = 0.36
+	_tension_value = 0.36
 	_war_target = 0.0
 	_war_value = 0.0
 	_ceremony_value = 0.0
@@ -170,22 +178,11 @@ func configure(runtime_host, generator, player_controller) -> void:
 	_candidate_count = 0
 	_sampled_cells = 0
 	_fallback_pressure_seeded = false
-	_diagnostics["tension"] = _tension_value
-	_diagnostics["activity"] = 0.0
-	_diagnostics["social_pressure"] = _social_pressure
-	_diagnostics["weather_pressure"] = 0.0
-	_diagnostics["local_pressure"] = 0.0
-	_diagnostics["military_pressure"] = 0.0
-	_diagnostics["near_weight"] = 0.0
-	_diagnostics["sampled_cells"] = 0
-	_diagnostics["candidate_cells"] = 0
-	_diagnostics["last_query_ms"] = 0.0
-	_diagnostics["query_count"] = 0
-	_diagnostics["local_busy"] = false
-	_diagnostics["source_day"] = -1
+	_diagnostics = _default_diagnostics(_tension_value)
 	_configured = _map != null and _generator != null
 	_local_dirty = true
 	_seed_initial_social_pressure()
+	_refresh_military_war_state()
 
 
 func refresh_global_from_commit() -> void:
@@ -196,6 +193,7 @@ func refresh_global_from_commit() -> void:
 		if _runtime_host != null and _runtime_host.has_method("player_country_slot") else _player_country_slot
 	_fog_enabled = bool(_runtime_host.is_fog_of_war_enabled()) \
 		if _runtime_host != null and _runtime_host.has_method("is_fog_of_war_enabled") else _fog_enabled
+	_refresh_military_war_state()
 	_consume_gameplay_events()
 	_consume_economy_events()
 	_refresh_player_prosperity()
@@ -286,9 +284,12 @@ func process_audio_update(delta: float) -> Dictionary:
 	var activity_target_val := clampf(_prosperity_score + _prosperity_impulse, 0.0, 1.0)
 	var activity_alpha := 1.0 - exp(-step / 4.0)
 	_activity = lerpf(_activity, activity_target_val, clampf(activity_alpha, 0.0, 1.0))
-	# Military pressure is a slow burn: it releases on the tension release curve
-	# so a war does not vanish from the score between battles.
-	_military_pressure = maxf(0.0, _military_pressure - step / WAR_RELEASE_SECONDS)
+	# Military pressure is a slow burn: while at war it holds a standing floor
+	# so war music stays active between battles; battle spikes decay smoothly
+	# across WAR_RELEASE_SECONDS instead of vanishing in ~2.8s.
+	var war_floor := MILITARY_WAR_ACTIVE_PRESSURE if _player_at_war else 0.0
+	var pressure_decay := step * (MILITARY_WAR_TENSION_CAP / maxf(WAR_RELEASE_SECONDS, 0.01))
+	_military_pressure = maxf(war_floor, _military_pressure - pressure_decay)
 	_ceremony_value = maxf(0.0, _ceremony_value - step / CEREMONY_DECAY_SECONDS)
 	_war_target = clampf(_military_pressure / maxf(MILITARY_WAR_TENSION_CAP, 0.01), 0.0, 1.0)
 	_recompute_tension_target()
@@ -327,8 +328,10 @@ func _update_music_state(step: float) -> void:
 	var desired := desired_music_state(_tension_value, _war_value, _ceremony_value, _activity)
 	if desired == _music_state:
 		return
-	var urgent := desired == MUSIC_STATE_WAR or desired == MUSIC_STATE_CEREMONY
-	if urgent or _state_hold_remaining <= 0.0:
+	var urgent := desired == MUSIC_STATE_WAR or desired == MUSIC_STATE_CEREMONY \
+		or (desired == MUSIC_STATE_TENSION and _tension_value >= TENSION_URGENT_THRESHOLD)
+	var war_ended := _music_state == MUSIC_STATE_WAR and not _player_at_war and _war_value < WAR_EXIT_THRESHOLD
+	if urgent or war_ended or _state_hold_remaining <= 0.0:
 		_music_state = desired
 		_state_hold_remaining = STATE_MIN_HOLD_SECONDS
 
@@ -375,6 +378,8 @@ func diagnostics() -> Dictionary:
 	out["ceremony"] = _ceremony_value
 	out["music_state"] = _music_state
 	out["activity"] = _activity
+	out["at_war"] = _player_at_war
+	out["active_war_count"] = _active_war_count
 	out["crisis_impulse"] = _crisis_impulse
 	out["configured"] = _configured
 	return out
@@ -443,8 +448,8 @@ func _consume_gameplay_events() -> void:
 		elif event_type == GameplayEventBus.EVENT_TECHNOLOGY_ADOPTED:
 			if _player_country_handle <= 0 or handle != _player_country_handle:
 				continue
+			# 普通科技研发已有独立 tech_research 音效，不再触发 Ceremony 强行打断探索播放列表 48s。
 			_prosperity_impulse = minf(0.22, _prosperity_impulse + 0.10)
-			_ceremony_value = maxf(_ceremony_value, 0.80)
 
 
 ## Military facts raise the score's tension (war declared / battle / annihilation)
@@ -464,11 +469,12 @@ func _consume_military_event(event_type: int, cell_idx: int,
 	match event_type:
 		GameplayEventBus.EVENT_MILITARY_WAR_DECLARED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_WAR_DECLARED_TENSION)
-			_military_pressure = minf(MILITARY_WAR_TENSION_CAP, _military_pressure + 0.28)
+			_military_pressure = maxf(_military_pressure, MILITARY_WAR_TENSION_CAP)
 			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
 				audio.play_event_cue(&"war_declared", event_pos)
 		GameplayEventBus.EVENT_MILITARY_WAR_ENDED:
-			_military_pressure = maxf(0.0, _military_pressure - MILITARY_WAR_ENDED_RELEASE)
+			if not _player_at_war:
+				_military_pressure = maxf(0.0, _military_pressure - MILITARY_WAR_ENDED_RELEASE)
 			_crisis_impulse = maxf(_crisis_impulse, 0.08)
 			_ceremony_value = maxf(_ceremony_value, 0.65)
 			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
@@ -606,23 +612,76 @@ func _refresh_player_prosperity() -> void:
 	_diagnostics["prosperity_score"] = _prosperity_score
 
 
-func _refresh_weather_pressure() -> void:
-	if _generator == null or not _generator.has_method("active_weather_fronts"):
+static func active_player_war_count(snapshot: Dictionary, player_slot: int) -> int:
+	if not bool(snapshot.get("ok", false)):
+		return 0
+	var slot := player_slot if player_slot >= 0 else int(snapshot.get("country", -1))
+	if slot < 0:
+		return 0
+	var count := 0
+	for war in snapshot.get("wars", []):
+		if not (war is Dictionary) or not bool(war.get("active", false)):
+			continue
+		if int(war.get("attacker", -1)) == slot or int(war.get("defender", -1)) == slot:
+			count += 1
+	return count
+
+
+func _refresh_military_war_state() -> void:
+	if _military == null:
+		if _player_controller != null and _player_controller.has_method("get_military_facade"):
+			_military = _player_controller.get_military_facade()
+		elif _generator != null and _generator.has_method("get_military_facade"):
+			_military = _generator.get_military_facade()
+	if _military == null or not _military.has_method("snapshot"):
 		return
-	var max_pressure := 0.0
-	for front in _generator.active_weather_fronts():
-		if front == null or not front.is_alive():
+	if _military.has_method("is_configured") and not _military.is_configured():
+		return
+	var snap: Dictionary = _military.snapshot()
+	if not bool(snap.get("ok", false)):
+		return
+	_active_war_count = active_player_war_count(snap, _player_country_slot)
+	_player_at_war = _active_war_count > 0
+	if _player_at_war:
+		_military_pressure = maxf(_military_pressure, MILITARY_WAR_ACTIVE_PRESSURE)
+	_diagnostics["at_war"] = _player_at_war
+	_diagnostics["active_war_count"] = _active_war_count
+
+
+static func player_territory_weather_pressure(country_slots: PackedInt32Array,
+		weather_types: PackedByteArray, weather_intensities: PackedFloat32Array,
+		player_slot: int) -> float:
+	if player_slot < 0:
+		return 0.0
+	var n := mini(country_slots.size(), mini(weather_types.size(), weather_intensities.size()))
+	if n <= 0:
+		return 0.0
+	var risks := PackedFloat32Array()
+	for idx in range(n):
+		if int(country_slots[idx]) != player_slot:
 			continue
-		if int(front.type) == WeatherType.WT.CLEAR:
-			continue
-		max_pressure = maxf(max_pressure, clampf(float(front.intensity), 0.0, 1.0))
-	_weather_pressure = max_pressure
+		var wt := int(weather_types[idx])
+		var severe := wt == WeatherType.WT.STORM or wt == WeatherType.WT.BLIZZARD \
+			or wt == WeatherType.WT.DROUGHT or wt == WeatherType.WT.HEATWAVE \
+			or wt == WeatherType.WT.MONSOON
+		risks.append(clampf(float(weather_intensities[idx]), 0.0, 1.0) if severe else 0.0)
+	return aggregate_risk_values(risks)
+
+
+func _refresh_weather_pressure() -> void:
+	if _map != null and "country_slot_arr" in _map and "weather_type_arr" in _map \
+			and "weather_intensity_arr" in _map and not _map.weather_type_arr.is_empty():
+		_weather_pressure = player_territory_weather_pressure(
+			_map.country_slot_arr, _map.weather_type_arr, _map.weather_intensity_arr,
+			_player_country_slot)
+	else:
+		_weather_pressure = 0.0
 	_diagnostics["weather_pressure"] = _weather_pressure
 
 
 func _recompute_tension_target() -> void:
 	var global_tension := clampf(
-		0.55 * _social_pressure + 0.25 * _weather_pressure + 0.20 * _crisis_impulse,
+		0.72 * _social_pressure + 0.28 * _weather_pressure + 0.25 * _crisis_impulse,
 		0.0, 1.0)
 	# War is a standing condition, not an impulse: blend it after the impulse
 	# term so an ongoing campaign keeps the score elevated between battles.

@@ -33,6 +33,8 @@
     if (input_required_q16.empty() && !input_goods.empty()) {
         input_required_q16.assign(input_goods.size(), static_cast<int32_t>(Q16_ONE));
     }
+    std::vector<int32_t> input_bonus_q16 = packed_i32(catalog, "building_input_bonus_q16");
+    if (input_bonus_q16.empty()) input_bonus_q16.assign(input_goods.size(), 0);
     const std::vector<int32_t> input_candidate_offsets =
         packed_i32(catalog, "building_input_candidate_offsets");
     const std::vector<int32_t> input_candidate_goods =
@@ -70,6 +72,7 @@
         input_offsets.back() != static_cast<int32_t>(input_goods.size()) ||
         input_qty.size() != input_goods.size() ||
         input_required_q16.size() != input_goods.size() ||
+        input_bonus_q16.size() != input_goods.size() ||
         input_candidate_offsets.size() != input_goods.size() + 1 ||
         input_candidate_offsets.empty() || input_candidate_offsets.front() != 0 ||
         !std::is_sorted(input_candidate_offsets.begin(), input_candidate_offsets.end()) ||
@@ -182,13 +185,16 @@
     for (size_t i = 0; i < input_goods.size(); ++i) {
         if (input_goods[i] < 0 || input_goods[i] >= static_cast<int32_t>(_good_ids.size()) ||
             input_qty[i] <= 0 || input_candidate_offsets[i] >= input_candidate_offsets[i + 1] ||
-            input_required_q16[i] < 0 || input_required_q16[i] > Q16_ONE) {
+            input_required_q16[i] < 0 || input_required_q16[i] > Q16_ONE ||
+            input_bonus_q16[i] < 0 || input_bonus_q16[i] > 16 * Q16_ONE ||
+            (input_bonus_q16[i] > 0 && (input_required_q16[i] <= 0 ||
+                                        input_required_q16[i] >= Q16_ONE))) {
             error = "building_input_good_invalid";
             return false;
         }
         _building_inputs[i] = {input_goods[i], input_qty[i], input_candidate_offsets[i],
                                input_candidate_offsets[i + 1] - input_candidate_offsets[i],
-                               input_required_q16[i]};
+                               input_required_q16[i], input_bonus_q16[i]};
     }
     for (size_t i = 0; i < input_candidate_goods.size(); ++i) {
         if (input_candidate_goods[i] < 0 ||

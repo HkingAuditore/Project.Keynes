@@ -220,6 +220,7 @@ static func build_overview(owner, cell_idx: int, district: Dictionary = {}) -> D
 	var efficiency := efficiency_rows(efficiency_query)
 	if bool(country.get("owned", false)):
 		efficiency.append_array(technology_output_rows(owner, buildings, country))
+	efficiency = sort_modifier_rows(efficiency)
 	if not efficiency.is_empty():
 		category["factor_version"] = int(efficiency_query.get("factor_version", 0))
 	var board := {}
@@ -258,7 +259,7 @@ static func build_overview(owner, cell_idx: int, district: Dictionary = {}) -> D
 		board["prices"] = price
 	if not efficiency.is_empty():
 		board["efficiency"] = efficiency
-	var burdens := burden_rows(owner, cell_idx)
+	var burdens := sort_modifier_rows(burden_rows(owner, cell_idx))
 	if not burdens.is_empty():
 		board["burdens"] = burdens
 	if not board.is_empty():
@@ -266,6 +267,26 @@ static func build_overview(owner, cell_idx: int, district: Dictionary = {}) -> D
 	if market.has("economy_generation"):
 		category["economy_generation"] = int(market.get("economy_generation", -1))
 	return category
+
+
+static func sort_modifier_rows(rows: Array) -> Array:
+	if rows.size() <= 1:
+		return rows
+	var sorted := rows.duplicate()
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var da := float(a.get("delta", 0.0))
+		var db := float(b.get("delta", 0.0))
+		var abs_a := absf(da)
+		var abs_b := absf(db)
+		if absf(abs_a - abs_b) > 0.0001:
+			return abs_a > abs_b
+		var fav_a := da <= 0.0 if bool(a.get("cost", false)) else da >= 0.0
+		var fav_b := db <= 0.0 if bool(b.get("cost", false)) else db >= 0.0
+		if fav_a != fav_b:
+			return fav_a
+		return String(a.get("label", "")) < String(b.get("label", ""))
+	)
+	return sorted
 
 
 static func technology_chip(label: String, factor: float) -> Dictionary:

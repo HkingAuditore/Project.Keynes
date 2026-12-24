@@ -110,13 +110,15 @@ class AudioExport extends EditorExportPlugin:
 
 	func _export_file(path: String, _type: String, features: PackedStringArray) -> void:
 		if path.begins_with("res://assets/audio/banks/"):
-			# Banks are injected by _export_begin. Never let Desktop banks leak into Android.
-			if features.has("android"):
+			# Banks are injected by _export_begin as raw files, which is what FMOD's
+			# load_bank_file() reads. Skip the imported copy: on Windows it doubled
+			# every Desktop bank (and pulled Mobile banks in), and on Android it
+			# would leak Desktop banks into the APK.
+			if features.has("android") or features.has("windows"):
 				skip()
 				return
-			for feature in ["windows", "android", "web"]:
-				if features.has(feature):
-					return
+			if features.has("web"):
+				return
 			skip()
 			return
 		if path.begins_with("res://assets/audio/native/"):

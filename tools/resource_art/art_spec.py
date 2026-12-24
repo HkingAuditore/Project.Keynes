@@ -69,7 +69,6 @@ DECAL = {
 }
 
 TILE = {
-    "fertile_soil": "dark rich brown humus soil with fine crumbs",
     "arable_land": "light brown tilled loam soil with faint small clods",
     "paddy_land": "wet muddy soil with shallow water film, grey-green sheen",
     "plantation_land": "reddish-brown soil with sparse leaf litter",

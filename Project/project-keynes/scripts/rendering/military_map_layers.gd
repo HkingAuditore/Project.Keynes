@@ -203,7 +203,8 @@ func _apply_visibility(polling := false) -> void:
 	if on:
 		strategy_layer.sync(self, _layer_visibility.armies, _layer_visibility.front, _layer_visibility.logistics)
 		var old_covered: Dictionary = token_layer.covered
-		token_layer.set_strategy(strategy_layer.labels, strategy_layer.covered, strategy_layer.single_heads)
+		token_layer.set_strategy(strategy_layer.labels, strategy_layer.covered,
+			strategy_layer.single_heads, strategy_layer.covered_plates)
 		if not polling and old_covered != strategy_layer.covered:
 			token_layer.set_armies(_feed)
 	if not on and convoy_layer != null:

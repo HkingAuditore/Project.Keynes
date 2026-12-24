@@ -164,6 +164,7 @@ func _run() -> void:
 	_expect("level sort reorders cards after a level change",
 		first_sorted_id == 112)
 	await _check_spirit_promotion(workspace, facade, catalog)
+	await _check_offer_confirmation(workspace, facade, catalog)
 
 	workspace.queue_free()
 	await process_frame
@@ -171,6 +172,66 @@ func _run() -> void:
 		push_error(failure)
 	print("[ideology-workspace-stability] %d checks, %d failures" % [_checks, _failures.size()])
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _check_offer_confirmation(workspace: Control, facade: FakeIdeologyFacade, catalog: Dictionary) -> void:
+	var controller := PromotionController.new()
+	workspace.call("set_player_controller", controller)
+	var snapshot := _snapshot()
+	snapshot["offer_active"] = true
+	snapshot["offer_generation"] = 0
+	snapshot["offer_ids"] = PackedInt32Array([0, 1, 2])
+	workspace.call("refresh_model", _model(facade, catalog, snapshot, 5))
+	await process_frame
+	var state = workspace.get("_state")
+	var confirm: Button = state.confirm_offer_button
+	_expect("confirmation is visible and disabled before selection", confirm.is_visible_in_tree() and confirm.disabled)
+	var first_card: Control = workspace.get("_choice_0")
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = Vector2(20, 20)
+	first_card.call("_gui_input", down)
+	var drag := InputEventMouseMotion.new()
+	drag.position = Vector2(60, 20)
+	first_card.call("_gui_input", drag)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = down.position
+	first_card.call("_gui_input", up)
+	_expect("dragging a card does not select it", confirm.disabled)
+	var layer: Control = workspace.get("_offer_layer")
+	_expect("confirmation fits offer bounds with a 48-unit target",
+		confirm.size.y >= 48.0 and layer.get_global_rect().encloses(confirm.get_global_rect()))
+	root.content_scale_size = Vector2i(908, 274)
+	root.size = Vector2i(908, 274)
+	workspace.call("set_compact", true)
+	await process_frame
+	await process_frame
+	print("[offer-compact] layer=", layer.get_global_rect(), " confirm=", confirm.get_global_rect(),
+		" dismiss=", (workspace.get("_dismiss_button") as Button).get_global_rect(),
+		" tray=", (workspace.get("_offer") as Control).get_global_rect(),
+		" card=", first_card.size, " footer=", state.offer_footer.size)
+	_expect("compact offer keeps confirmation and dismissal inside its bounds",
+		layer.get_global_rect().encloses(confirm.get_global_rect()) and
+		layer.get_global_rect().encloses((workspace.get("_dismiss_button") as Button).get_global_rect()))
+	confirm.pressed.emit()
+	_expect("unselected confirmation sends no command", controller.commands.is_empty())
+	workspace.call("_on_choice_activated", 0, 0)
+	workspace.call("_on_choice_activated", 0, 0)
+	_expect("repeated card taps only preview", controller.commands.is_empty() and not confirm.disabled)
+	workspace.call("_on_choice_activated", 1, 1)
+	workspace.call("refresh_model", _model(facade, catalog, snapshot, 5))
+	_expect("selection survives same-offer refresh", state.armed_offer_index == 1 and not confirm.disabled)
+	var replacement := snapshot.duplicate(true)
+	replacement["offer_ids"] = PackedInt32Array([2, 1, 0])
+	workspace.call("refresh_model", _model(facade, catalog, replacement, 5))
+	_expect("replacement offer clears preview", state.armed_offer_index == -1 and confirm.disabled)
+	workspace.call("_on_choice_activated", 2, 0)
+	confirm.pressed.emit()
+	confirm.pressed.emit()
+	_expect("confirmation sends exactly one choice", controller.commands.size() == 1
+		and controller.commands[0].args.get("choice_index") == 0)
 
 
 func _check_spirit_promotion(workspace: Control, facade: FakeIdeologyFacade, catalog: Dictionary) -> void:

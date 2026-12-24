@@ -13,7 +13,7 @@
 // registration. Background and rationale: docs/architecture/design.md
 // §3 (A1 ComponentSchema 单一源) and docs/architecture/development-guide.md.
 //
-// Schema entries: 146
+// Schema entries: 144
 // (Demo entries are emitted with the same row shape; the GDScript side
 // gates them on demo_thermal_gradient_enabled before binding, and the
 // C++ bind_map_data already gracefully no-ops on size==0 properties.)
@@ -115,7 +115,6 @@ inline constexpr BindEntry BIND_TABLE_AUTOGEN[] = {
     { "cell_canal_water",                      "canal_water_arr",                      SlotDType::F32 },
     { "cell_res_timber_reserve",               "res_timber_reserve_arr",               SlotDType::F32 },
     { "cell_res_stone_reserve",                "res_stone_reserve_arr",                SlotDType::F32 },
-    { "cell_res_fertile_soil_reserve",         "res_fertile_soil_reserve_arr",         SlotDType::F32 },
     { "cell_res_coal_reserve",                 "res_coal_reserve_arr",                 SlotDType::F32 },
     { "cell_res_oil_reserve",                  "res_oil_reserve_arr",                  SlotDType::F32 },
     { "cell_res_natural_gas_reserve",          "res_natural_gas_reserve_arr",          SlotDType::F32 },
@@ -145,7 +144,6 @@ inline constexpr BindEntry BIND_TABLE_AUTOGEN[] = {
     { "cell_res_flint_reserve",                "res_flint_reserve_arr",                SlotDType::F32 },
     { "cell_res_timber_extra_change",          "res_timber_extra_change_arr",          SlotDType::F32 },
     { "cell_res_stone_extra_change",           "res_stone_extra_change_arr",           SlotDType::F32 },
-    { "cell_res_fertile_soil_extra_change",    "res_fertile_soil_extra_change_arr",    SlotDType::F32 },
     { "cell_res_coal_extra_change",            "res_coal_extra_change_arr",            SlotDType::F32 },
     { "cell_res_oil_extra_change",             "res_oil_extra_change_arr",             SlotDType::F32 },
     { "cell_res_natural_gas_extra_change",     "res_natural_gas_extra_change_arr",     SlotDType::F32 },

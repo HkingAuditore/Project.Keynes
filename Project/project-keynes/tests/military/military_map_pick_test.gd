@@ -510,8 +510,9 @@ func _test_strategy(ext: FakeExt) -> void:
 	ext.snapshot = grouped
 	_manager._poll()
 	var flags: Array = layer.labels.filter(func(item): return item.pick.kind == "corps")
-	_expect(flags.size() == 1 and "200 / 150" in flags[0].detail and layer.covered.has(101),
-		"near zoom draws one selectable corps after reinforcement")
+	_expect(flags.size() == 1 and "200 / 150" in flags[0].detail
+		and not layer.covered.has(101) and layer.covered_plates.has(101) and _manager.token_layer._vis[0] == 1,
+		"near zoom keeps formation sprites visible while suppressing duplicate nameplate")
 	grouped.corps_map.member_tasks[0] = 3
 	grouped.armies.cell[0] = _cell_d
 	grouped.corps_map.cell[0] = _cell_d
@@ -532,6 +533,18 @@ func _test_strategy(ext: FakeExt) -> void:
 			"the whole corps pin is clickable away from the paper label")
 	_manager.set_layer_visibility(&"detailed", false)
 	_expect(layer.labels.size() == 1 and layer.labels[0].has("compact"), "ordinary map draws one compact button")
+	_expect(not layer.covered.has(101) and layer.covered_plates.has(101) and _manager.token_layer._vis[0] == 1,
+		"compact near zoom keeps friendly formation sprites visible and suppresses duplicate nameplate")
+	var plates_script := preload("res://scripts/rendering/military_token_nameplate.gd")
+	var near_plates := plates_script._layout_plates(_manager.token_layer, root.canvas_transform, root.get_visible_rect())
+	_expect(near_plates.all(func(plate): return int(plate.slot) != 0),
+		"compact near zoom hides friendly nameplate while leaving foreign nameplates")
+	_manager.token_layer._lod_mode = MilitaryArmyTokenLayer.LOD_REPRESENTATIVE
+	_manager._poll()
+	_expect(layer.covered.has(101) and not layer.covered_plates.has(101) and _manager.token_layer._vis[0] == 0,
+		"compact mid zoom still hides paper token under the command badge")
+	_manager.token_layer._lod_mode = MilitaryArmyTokenLayer.LOD_FORMATION
+	_manager._poll()
 	for item in layer.labels:
 		var point: Vector2 = item.command_pin
 		_expect(_manager.pick_at_world(root.canvas_transform.affine_inverse() * point) == item.pick, "compact pin keeps corps and cell")

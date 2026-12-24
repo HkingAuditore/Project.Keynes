@@ -1,0 +1,235 @@
+{
+  "schema": "world_soundscape_v4",
+  "biomes": {
+    "ocean": {
+      "param": "AmbOcean",
+      "bgs": {
+        "file": "Assets/Ambience_v4/ocean/bgs_ocean.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -14.05
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/ocean/se_ocean_0.wav",
+          "duration_seconds": 1.85,
+          "lufs": -24.0,
+          "peak_db": -9.19
+        },
+        {
+          "file": "Assets/Ambience_v4/ocean/se_ocean_1.wav",
+          "duration_seconds": 1.621,
+          "lufs": -24.0,
+          "peak_db": -10.71
+        }
+      ]
+    },
+    "grassland": {
+      "param": "AmbGrassland",
+      "bgs": {
+        "file": "Assets/Ambience_v4/grassland/bgs_grassland.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -13.48
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/grassland/se_grassland_0.wav",
+          "duration_seconds": 1.777,
+          "lufs": -24.0,
+          "peak_db": -6.72
+        },
+        {
+          "file": "Assets/Ambience_v4/grassland/se_grassland_1.wav",
+          "duration_seconds": 1.49,
+          "lufs": -24.0,
+          "peak_db": -10.56
+        }
+      ]
+    },
+    "mountain": {
+      "param": "AmbMountain",
+      "bgs": {
+        "file": "Assets/Ambience_v4/mountain/bgs_mountain.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -14.69
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/mountain/se_mountain_0.wav",
+          "duration_seconds": 1.699,
+          "lufs": -24.0,
+          "peak_db": -7.47
+        },
+        {
+          "file": "Assets/Ambience_v4/mountain/se_mountain_1.wav",
+          "duration_seconds": 1.596,
+          "lufs": -24.12,
+          "peak_db": -1.5
+        }
+      ]
+    },
+    "jungle": {
+      "param": "AmbJungle",
+      "bgs": {
+        "file": "Assets/Ambience_v4/jungle/bgs_jungle.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -17.6
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/jungle/se_jungle_0.wav",
+          "duration_seconds": 1.621,
+          "lufs": -24.0,
+          "peak_db": -12.86
+        },
+        {
+          "file": "Assets/Ambience_v4/jungle/se_jungle_1.wav",
+          "duration_seconds": 1.777,
+          "lufs": -24.9,
+          "peak_db": -1.5
+        }
+      ]
+    },
+    "city": {
+      "param": "AmbCity",
+      "bgs": {
+        "file": "Assets/Ambience_v4/city/bgs_city.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -6.75
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/city/se_city_0.wav",
+          "duration_seconds": 1.047,
+          "lufs": -24.0,
+          "peak_db": -8.98
+        },
+        {
+          "file": "Assets/Ambience_v4/city/se_city_1.wav",
+          "duration_seconds": 1.777,
+          "lufs": -24.0,
+          "peak_db": -4.62
+        }
+      ]
+    },
+    "road": {
+      "param": "AmbRoad",
+      "bgs": {
+        "file": "Assets/Ambience_v4/road/bgs_road.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -5.08
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/road/se_road_0.wav",
+          "duration_seconds": 1.777,
+          "lufs": -24.0,
+          "peak_db": -7.28
+        },
+        {
+          "file": "Assets/Ambience_v4/road/se_road_1.wav",
+          "duration_seconds": 1.49,
+          "lufs": -24.0,
+          "peak_db": -8.3
+        }
+      ]
+    },
+    "frontline": {
+      "param": "AmbFrontline",
+      "bgs": {
+        "file": "Assets/Ambience_v4/frontline/bgs_frontline.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -11.97
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/frontline/se_frontline_0.wav",
+          "duration_seconds": 1.777,
+          "lufs": -24.0,
+          "peak_db": -8.23
+        },
+        {
+          "file": "Assets/Ambience_v4/frontline/se_frontline_1.wav",
+          "duration_seconds": 0.876,
+          "lufs": -25.46,
+          "peak_db": -1.5
+        }
+      ]
+    },
+    "rain": {
+      "param": "AmbRain",
+      "bgs": {
+        "file": "Assets/Ambience_v4/rain/bgs_rain.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -5.71
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/rain/se_rain_0.wav",
+          "duration_seconds": 1.712,
+          "lufs": -27.47,
+          "peak_db": -1.5
+        },
+        {
+          "file": "Assets/Ambience_v4/rain/se_rain_1.wav",
+          "duration_seconds": 1.621,
+          "lufs": -24.0,
+          "peak_db": -6.79
+        }
+      ]
+    },
+    "storm": {
+      "param": "AmbStorm",
+      "bgs": {
+        "file": "Assets/Ambience_v4/storm/bgs_storm.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -16.28
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/storm/se_storm_0.wav",
+          "duration_seconds": 2.16,
+          "lufs": -24.0,
+          "peak_db": -11.51
+        },
+        {
+          "file": "Assets/Ambience_v4/storm/se_storm_1.wav",
+          "duration_seconds": 1.777,
+          "lufs": -24.0,
+          "peak_db": -9.37
+        }
+      ]
+    },
+    "snow": {
+      "param": "AmbSnow",
+      "bgs": {
+        "file": "Assets/Ambience_v4/snow/bgs_snow.wav",
+        "duration_seconds": 12.803,
+        "lufs": -29.0,
+        "peak_db": -14.53
+      },
+      "details": [
+        {
+          "file": "Assets/Ambience_v4/snow/se_snow_0.wav",
+          "duration_seconds": 1.882,
+          "lufs": -24.0,
+          "peak_db": -14.19
+        },
+        {
+          "file": "Assets/Ambience_v4/snow/se_snow_1.wav",
+          "duration_seconds": 1.537,
+          "lufs": -24.0,
+          "peak_db": -9.1
+        }
+      ]
+    }
+  }
+}

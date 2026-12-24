@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ConstructionTooltip = preload("res://scripts/ui/cell_inspector/construction_tooltip.gd")
+const PlacementCatalog = preload("res://scripts/economy/building_placement_catalog.gd")
 
 static func _construction_recipe_side(host, rows: Array) -> String:
 	var h = host
@@ -139,14 +140,21 @@ static func _append_recipe_rows(host, rows: Array, snapshot: Dictionary, type_id
 	var good_indices: PackedInt32Array = snapshot.get("building_%s_good_ids" % kind, PackedInt32Array())
 	var quantities: PackedInt64Array = snapshot.get("building_%s_quantities" % kind, PackedInt64Array())
 	var required: PackedInt32Array = snapshot.get("building_input_required_q16", PackedInt32Array())
+	var bonuses: PackedInt32Array = snapshot.get("building_input_bonus_q16", PackedInt32Array())
 	var good_ids: PackedStringArray = snapshot.get("good_ids", PackedStringArray())
 	if type_idx < 0 or type_idx + 1 >= offsets.size():
 		return
 	var begin = int(offsets[type_idx])
 	var end = int(offsets[type_idx + 1])
 	var recipe_total = 0
+	var soft_weight_sum = 0
 	for cursor in range(begin, end):
 		recipe_total += int(quantities[cursor]) if cursor < quantities.size() else 0
+		if kind == "input":
+			var req_v = clampi(int(required[cursor]) if cursor < required.size() else 65536, 0, 65536)
+			var b_v = int(bonuses[cursor]) if cursor < bonuses.size() else 0
+			if req_v > 0 and req_v < 65536 and b_v <= 0:
+				soft_weight_sum += req_v
 	var divisor = maxi(1, building_count) * maxi(1, period_days)
 	for cursor in range(begin, end):
 		var good_idx = int(good_indices[cursor]) if cursor < good_indices.size() else -1
@@ -159,16 +167,18 @@ static func _append_recipe_rows(host, rows: Array, snapshot: Dictionary, type_id
 		var short_good = host._Construction_delegate._selected_input_short_label(host,
 			snapshot, cursor, cursor - begin, group_idx, stable_id) \
 			if kind == "input" else h._good_display_name(stable_id)
+		var is_optional = kind == "input" and cursor < required.size() and required[cursor] > 0 and required[cursor] < 65536
+		var bonus_q16 = PlacementCatalog.soft_input_marginal_bonus_q16(int(required[cursor]) if cursor < required.size() else 65536, int(bonuses[cursor]) if cursor < bonuses.size() else 0, soft_weight_sum) if is_optional else 0
+		var row_detail = "基础产量 %s 单位/栋/日" % h._goods_scaled(quantity) if kind == "output" and quantity > 0 else ("可选增产 +%d%%（满覆盖）" % int(round(float(bonus_q16) * 100.0 / 65536.0)) if is_optional and bonus_q16 > 0 else "")
 		rows.append({
 			"id": "%s_%d" % [kind, cursor],
 			"name": "%s · %s" % ["原材料" if kind == "input" else "产出", good_label],
 			"short_name": "%s · %s" % ["投入" if kind == "input" else "产出", short_good],
 			"candidates_detail": good_label if kind == "input" else "",
-			"optional_input": kind == "input" and cursor < required.size()
-				and required[cursor] > 0 and required[cursor] < 65536,
+			"optional_input": is_optional, "bonus_q16": bonus_q16,
 			"daily_per_building_float": float(actual) / 1000.0 / float(divisor),
 			"value": h._Construction_delegate._actual_daily_rate(h, actual, building_count, period_days),
-			"detail": "基础产量 %s 单位/栋/日" % h._goods_scaled(quantity) if kind == "output" and quantity > 0 else "",
+			"detail": row_detail,
 			"icon": IconCatalog.good_semantic(stable_id),
 			"accent": UITokens.RESOURCE,
 		})

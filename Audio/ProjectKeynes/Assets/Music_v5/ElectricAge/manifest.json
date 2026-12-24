@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "electric",
+  "folder": "ElectricAge",
+  "bank": "Music_electric",
+  "bpm": 102,
+  "key": "Db Major / Bb Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_gilded_skyline",
+      "label": "霓虹天际 · Art Deco 都会爵士交响与女声",
+      "file": "explore_gilded_skyline.wav",
+      "duration_seconds": 144.99,
+      "lufs": -14.5,
+      "peak_db": -2.28
+    },
+    {
+      "id": "explore_power_grid",
+      "label": "电流脉动 · 钢琴木管与现代管弦乐团",
+      "file": "explore_power_grid.wav",
+      "duration_seconds": 142.64,
+      "lufs": -14.5,
+      "peak_db": -2.33
+    },
+    {
+      "id": "explore_midnight_radio",
+      "label": "午夜电台 · 温暖萨克斯大提琴与都市冥想",
+      "file": "explore_midnight_radio.wav",
+      "duration_seconds": 137.24,
+      "lufs": -14.5,
+      "peak_db": -1.6
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "镀金都会 · 1930s Art Deco 摇摆爵士室内乐",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 130.79,
+      "lufs": -14.5,
+      "peak_db": -1.75
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "黑色电影暗流 · 弱音小号萨克斯与立式贝斯",
+      "file": "state_tension.wav",
+      "duration_seconds": 116.75,
+      "lufs": -14.5,
+      "peak_db": -3.45
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "钢铁前线 · 1940s 冷峻战时军鼓与现代主义铜管进行曲",
+      "file": "state_war.wav",
+      "duration_seconds": 126.2,
+      "lufs": -14.5,
+      "peak_db": -1.84
+    }
+  ],
+  "transition": {
+    "event_name": "era_steam_to_electric",
+    "file": "transition_steam_to_electric.wav",
+    "duration_seconds": 10.057,
+    "lufs": -14.0,
+    "peak_db": -1.39
+  }
+}

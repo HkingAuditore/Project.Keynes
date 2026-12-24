@@ -149,7 +149,7 @@ func _fixture(seed: int, multiple := false) -> Dictionary:
 		return {"ok": false, "step": "configure_effects", "detail": eff_cfg}
 	var handle := int(country.cell_summary(0).country_handle)
 	var evidence_sequence := 1
-	for signal_id in [&"resource.fertile_soil", &"landform.river_valley",
+	for signal_id in [&"resource.arable_land", &"landform.river_valley",
 			&"resource.stone", &"landform.forest"]:
 		if not bool(country.discover_research_signal(handle, signal_id, 0, 1,
 				0, evidence_sequence).get("ok", false)):

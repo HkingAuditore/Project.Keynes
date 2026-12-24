@@ -37,7 +37,7 @@ func _run_all() -> void:
 	_stage.get_node("%Day").pressed.connect(func(): _request({"action":"advance", "target":_view.day + 1}))
 	_next = _stage.get_node("%Forward")
 	_next.pressed.connect(_forward)
-	_facade._building_display_names = {"gathering_ground":"采集营地", "bast_wrap_shelter":"树皮布工坊"}
+	_facade._building_display_names = {"gathering_ground":"采集营地", "hide_scraping_shelter":"原始制衣棚"}
 	_facade._profession_display_names = {"forager":"采集者"}
 	_facade._load_family_effect_displays()
 	_new_dialog()

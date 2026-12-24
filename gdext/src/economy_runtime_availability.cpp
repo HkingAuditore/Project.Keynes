@@ -469,6 +469,11 @@ void NativeEconomyRuntime::prune_substituted_variant_scores(
             need.variant_count, MAX_VARIANTS_PER_NEED);
         int64_t cheapest_in_stock_index_q16 = 0;
         int32_t cheapest_in_stock_grade_q16 = 0;
+        int32_t best_in_stock_clothing_grade_q16 = 0;
+        int64_t best_in_stock_clothing_index_q16 = 0;
+        const bool is_clothing_need =
+            need.stable_id >= 0 &&
+            need.stable_id == _survival_clothing_need_stable_id;
         for (int32_t v = 0; v < v_count; ++v) {
             const int32_t variant_id = need.variant_begin + v;
             variant_in_stock[static_cast<size_t>(v)] = 0;
@@ -493,8 +498,25 @@ void NativeEconomyRuntime::prune_substituted_variant_scores(
                 cheapest_in_stock_index_q16 = price_index_q16;
                 cheapest_in_stock_grade_q16 = variant.satisfaction_grade_q16;
             }
+            if (is_clothing_need && in_stock &&
+                (variant.satisfaction_grade_q16 > best_in_stock_clothing_grade_q16 ||
+                 (variant.satisfaction_grade_q16 == best_in_stock_clothing_grade_q16 &&
+                  (best_in_stock_clothing_index_q16 == 0 ||
+                   price_index_q16 < best_in_stock_clothing_index_q16)))) {
+                best_in_stock_clothing_grade_q16 = variant.satisfaction_grade_q16;
+                best_in_stock_clothing_index_q16 = price_index_q16;
+            }
         }
         if (cheapest_in_stock_index_q16 <= 0) continue;
+
+        constexpr int64_t FINISHED_CLOTHING_GRADE_THRESHOLD_Q16 = 52429; // 0.80
+        constexpr int64_t RAW_CLOTHING_GRADE_GAP_Q16 = Q16_ONE / 2;      // 0.50
+        constexpr int64_t FINISHED_CLOTHING_AFFORDABLE_INDEX_Q16 = 2 * Q16_ONE;
+        const bool suppress_raw_clothing =
+            is_clothing_need &&
+            best_in_stock_clothing_grade_q16 >= FINISHED_CLOTHING_GRADE_THRESHOLD_Q16 &&
+            best_in_stock_clothing_index_q16 > 0 &&
+            best_in_stock_clothing_index_q16 <= FINISHED_CLOTHING_AFFORDABLE_INDEX_Q16;
 
         const int64_t in_stock_cap_q16 = mul_div_sat(
             cheapest_in_stock_index_q16, IN_STOCK_SUBSTITUTE_RATIO_Q16,
@@ -512,10 +534,19 @@ void NativeEconomyRuntime::prune_substituted_variant_scores(
             const int64_t score = variant_scores[static_cast<size_t>(variant_id)];
             if (score <= 0) continue;
             bool prune = false;
+            const VariantChoice &variant = _variants[static_cast<size_t>(variant_id)];
+            const bool is_raw_clothing_variant =
+                suppress_raw_clothing &&
+                variant.satisfaction_grade_q16 + RAW_CLOTHING_GRADE_GAP_Q16 <=
+                    best_in_stock_clothing_grade_q16;
             if (variant_in_stock[static_cast<size_t>(v)] != 0) {
-                prune = variant_index_q16[static_cast<size_t>(v)] > in_stock_cap_q16;
+                prune = variant_index_q16[static_cast<size_t>(v)] > in_stock_cap_q16 ||
+                    (is_raw_clothing_variant &&
+                     variant_index_q16[static_cast<size_t>(v)] >
+                         best_in_stock_clothing_index_q16);
+            } else if (is_raw_clothing_variant) {
+                prune = true;
             } else {
-                const VariantChoice &variant = _variants[static_cast<size_t>(variant_id)];
                 const bool higher_grade_upgrade =
                     variant.satisfaction_grade_q16 >
                     cheapest_in_stock_grade_q16 + (Q16_ONE / 8);

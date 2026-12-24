@@ -866,11 +866,11 @@ func _test_owner_positions_are_independent_of_utilization(
 	_expect("owner-position runtime configures",
 		bool(ext.configure_economy(catalog, profile, 1, 284).get("ok", false)))
 	var resource_ids: PackedStringArray = catalog.building_resource_ids
-	var fertile_soil_resource := resource_ids.find("fertile_soil")
+	var arable_land_resource := resource_ids.find("arable_land")
 	var reserve_slots: PackedStringArray = catalog.building_resource_reserve_slots
-	var fertile_soil_slot := int(ext.component_id(StringName(
-		reserve_slots[fertile_soil_resource])))
-	ext.write_f32_range(fertile_soil_slot, 0, PackedFloat32Array([1000000000.0]))
+	var arable_land_slot := int(ext.component_id(StringName(
+		reserve_slots[arable_land_resource])))
+	ext.write_f32_range(arable_land_slot, 0, PackedFloat32Array([1000000000.0]))
 	var stock := PackedInt64Array()
 	stock.resize((catalog.good_ids as PackedStringArray).size())
 	stock.fill(0)
@@ -894,7 +894,7 @@ func _test_owner_positions_are_independent_of_utilization(
 	var opening_filled := int((
 		opening_buildings.filled_owner as PackedInt64Array)[opening_group]) \
 		if opening_group >= 0 else 0
-	ext.write_f32_range(fertile_soil_slot, 0, PackedFloat32Array([1.0]))
+	ext.write_f32_range(arable_land_slot, 0, PackedFloat32Array([0.347]))
 	var report := _run_day(ext, 1)
 	var buildings: Dictionary = ext.get_building_cell_snapshot(0)
 	var group := (buildings.group_type_ids as PackedInt32Array).find(gathering_id)
@@ -1055,7 +1055,7 @@ func _test_owner_fill_reconciles_after_population_loss(catalog: Dictionary,
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
 	var owner_types := PackedInt32Array([
-		building_ids.find("household_weaving_shelter"),
+		building_ids.find("cottage_weaving"),
 		building_ids.find("knapping_workshop"),
 		building_ids.find("lumber_plant"),
 	])
@@ -1239,7 +1239,7 @@ func _test_high_margin_employee_vacancy_attracts_owner(
 	_expect("owner-to-employee mobility runtime configures",
 		bool(ext.configure_economy(catalog, profile, 1, 9441).get("ok", false)))
 	_seed_resource_reserve(ext, catalog, "gold_ore", 1000000000.0)
-	_seed_resource_reserve(ext, catalog, "fertile_soil", 1000000000.0)
+	_seed_resource_reserve(ext, catalog, "arable_land", 1000000000.0)
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0]),
 		"signature_ids": PackedInt32Array([merchant_sig, forager_sig]),
@@ -3548,7 +3548,7 @@ func _test_incumbent_gathering_expansion_uses_revealed_livelihood(
 	_expect("incumbent-gathering runtime configures",
 		bool(ext.configure_economy(catalog, profile, 1, 291).get("ok", false)))
 	var resource_ids: PackedStringArray = catalog.building_resource_ids
-	var soil_resource := resource_ids.find("fertile_soil")
+	var soil_resource := resource_ids.find("arable_land")
 	var reserve_slots: PackedStringArray = catalog.building_resource_reserve_slots
 	if soil_resource >= 0:
 		var soil_slot := int(ext.component_id(StringName(reserve_slots[soil_resource])))
@@ -3716,7 +3716,7 @@ func _test_owner_only_loss_enters_lifecycle(source_catalog: Dictionary,
 	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var loom_id := building_ids.find("household_weaving_shelter")
+	var loom_id := building_ids.find("cottage_weaving")
 	_zero_building_input_quantities(catalog, loom_id)
 	_strip_building_resources(catalog, loom_id)
 	_clear_building_climate(catalog, loom_id)
@@ -3829,7 +3829,7 @@ func _test_recovery_failure_commits_next_cycle(source_catalog: Dictionary,
 	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var unemployed_sig := signatures.find("unemployed|default")
-	var loom_id := (catalog.building_type_ids as PackedStringArray).find("household_weaving_shelter")
+	var loom_id := (catalog.building_type_ids as PackedStringArray).find("cottage_weaving")
 	_zero_building_input_quantities(catalog, loom_id)
 	_strip_building_resources(catalog, loom_id)
 	_clear_building_climate(catalog, loom_id)
@@ -3960,7 +3960,7 @@ func _test_soft_input_missing_does_not_block_suspended_restart(
 	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var unemployed_sig := signatures.find("unemployed|default")
-	var loom_id := (catalog.building_type_ids as PackedStringArray).find("household_weaving_shelter")
+	var loom_id := (catalog.building_type_ids as PackedStringArray).find("cottage_weaving")
 	_strip_building_resources(catalog, loom_id)
 	_clear_building_climate(catalog, loom_id)
 	_set_building_first_output_quantity(catalog, loom_id, 1000)
@@ -4124,7 +4124,7 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 	var artisan_sig := signatures.find("artisan|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var loom_id := building_ids.find("improved_domestic_loom")
+	var loom_id := building_ids.find("cottage_weaving")
 	var merchant_post_id := building_ids.find("early_merchant_post")
 	var state_building_id := -1
 	var building_kinds: PackedInt32Array = catalog.building_kinds
@@ -4638,15 +4638,8 @@ func _test_all_survival_food_outputs_are_retained(catalog: Dictionary,
 	_expect("multi-food retention runtime configures",
 		bool(ext.configure_economy(fixture_catalog, profile, 1, 1791).get("ok", false)))
 	# The default test resource bridge has only 1000 reserve units per cell;
-	# raise the farm's two capacity resources so this test isolates retention.
-	var resource_ids: PackedStringArray = fixture_catalog.building_resource_ids
-	var reserve_slots: PackedStringArray = fixture_catalog.building_resource_reserve_slots
-	for resource_id in ["arable_land", "fertile_soil"]:
-		var resource_index := resource_ids.find(resource_id)
-		if resource_index < 0:
-			continue
-		var reserve_slot: int = ext.component_id(StringName(reserve_slots[resource_index]))
-		ext.write_f32_range(reserve_slot, 0, PackedFloat32Array([1000000.0]))
+	# Raise the farm's arable capacity so this test isolates retention.
+	_seed_resource_reserve(ext, fixture_catalog, "arable_land", 1000000.0)
 	var signatures: PackedStringArray = fixture_catalog.signature_keys
 	var farmer_sig := signatures.find("subsistence_farmer|default")
 	var merchant_sig := signatures.find("merchant|default")

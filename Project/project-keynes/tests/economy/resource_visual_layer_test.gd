@@ -249,7 +249,7 @@ func _test_world_density(styles: Array[Dictionary]) -> void:
 	var gold := _index(styles, "gold_ore")
 	var cattle := _index(styles, "bio.cattle")
 	var wheat := _index(styles, "bio.wheat")
-	var soil := _index(styles, "fertile_soil")
+	var soil := _index(styles, "arable_land")
 	var minerals := 0
 	var animals := 0
 	var plants := 0

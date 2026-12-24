@@ -479,6 +479,13 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
             target_margins[i], supply_elasticities[i], output_cost_share_offsets[i],
             output_cost_share_offsets[i + 1] - output_cost_share_offsets[i]};
     }
+    for (BuildingType &type : _building_types) {
+        int64_t cap = SOFT_PRODUCTIVITY_BONUS_CAP_Q16;
+        for (int32_t i = 0; i < type.input_count; ++i) {
+            cap += _building_inputs[type.input_begin + i].bonus_q16;
+        }
+        type.soft_bonus_cap_q16 = cap;
+    }
     {
         std::vector<uint8_t> used_owner(_profession_ids.size(), 0);
         std::vector<uint8_t> used_employee(_profession_ids.size(), 0);

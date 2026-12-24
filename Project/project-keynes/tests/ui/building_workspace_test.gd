@@ -7,7 +7,9 @@ extends SceneTree
 ##
 ## 覆盖：行数 / 按钮可用性即「能不能建」 / 行内因由 / 金币图标 /
 ## 同身份刷新只写值不重建 / 换身份重建 / 空态纸笺 / 424px 页宽不横向溢出。
+## PK_UI_QA_PROFILE="profile=mobile,dpi=440" 时验证真实触摸档输入。
 
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const WORKSPACE_SCENE := "res://scenes/ui/building_workspace.tscn"
 const SESSION_THEME := "res://assets/themes/player_session_theme.tres"
 const PAGE_WIDTH := 424.0
@@ -42,6 +44,13 @@ func _run() -> void:
 	workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await process_frame
 	await process_frame
+
+	if TouchUI.is_touch():
+		await _test_touch_build(workspace)
+		host.queue_free()
+		await process_frame
+		_finish()
+		return
 
 	# 模型可以先于入树送达：set_model 在 _ready 之前只存不画。
 	var deferred := (load(WORKSPACE_SCENE) as PackedScene).instantiate() as BuildingWorkspace
@@ -376,7 +385,7 @@ func _run() -> void:
 	var fold_row := workspace._rows_by_id["##rank_1"] as BuildingOptionRow
 	_expect("folded group card uses right-side handle and hides bottom actions",
 		fold_row != null and not fold_row._actions.visible and not fold_row._demolish.visible
-		and fold_row._fold_handle.visible and fold_row._fold_handle.text == "▸"
+		and fold_row._fold_handle.visible and fold_row._fold_handle.text == "▶"
 		and fold_row._group_hint.visible and fold_row._group_hint.text == "谷物 · 稻米 · 马铃薯"
 		and fold_row._owned_badge.visible and fold_row._owned_badge.text == "×3")
 	fold_row._fold_handle.pressed.emit()
@@ -409,12 +418,49 @@ func _run() -> void:
 	var open_row := workspace._rows_by_id["##rank_1"] as BuildingOptionRow
 	var child_row := workspace._rows_by_id["##crop_1_potatoes"] as BuildingOptionRow
 	_expect("expanded group card flips handle left and keeps child card buildable",
-		open_row != null and open_row._fold_handle.text == "◂" and open_row._group_hint.text == "已展开"
+		open_row != null and open_row._fold_handle.text == "◀" and open_row._group_hint.text == "已展开"
 		and child_row != null and child_row._actions.visible and not child_row._fold_handle.visible
 		and child_row._is_fold_child())
 	host.queue_free()
 	await process_frame
 	_finish()
+
+
+func _test_touch_build(workspace: BuildingWorkspace) -> void:
+	TouchUI.watch(workspace)
+	workspace.set_model(_model([_row("weaving", "织造工坊", true, 32000, "")]))
+	await process_frame
+	await process_frame
+	var row := workspace._rows_by_id["weaving"] as BuildingOptionRow
+	var requests: Array[Dictionary] = []
+	workspace.build_requested.connect(func(request: Dictionary) -> void:
+		requests.append(request))
+	await _tap(row._name.get_global_rect().get_center())
+	_expect("touching card summary opens detail", workspace._hover_card.visible)
+	await _tap(row._build.get_global_rect().get_center())
+	_expect("touching build emits one construction request", requests.size() == 1
+		and requests[0].building_id == &"weaving" and requests[0].cell_idx == 12
+		and requests[0].count == 1)
+	_expect("touching build dismisses detail", not workspace._hover_card.visible)
+	_expect("build button has no native tooltip in touch mode", row._build.tooltip_text.is_empty())
+	await _tap(row._build.get_global_rect().get_center())
+	_expect("pending build tap cannot duplicate the order or open detail", requests.size() == 1
+		and not workspace._hover_card.visible)
+	workspace.set_feedback("", true, "weaving")
+	await _tap(row._build.get_global_rect().get_center())
+	_expect("another build tap emits without a detail popup", requests.size() == 2
+		and not workspace._hover_card.visible)
+
+
+func _tap(position: Vector2) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = position
+		event.global_position = position
+		get_root().push_input(event, true)
+		await process_frame
 
 
 func _finish() -> void:

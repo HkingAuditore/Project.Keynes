@@ -139,5 +139,62 @@ bool test_front_assessment(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(blind[2] == 0 && blind[3] == FRONT_ENEMY_HIDDEN && blind[4] == FRONT_UNKNOWN && blind[6] == -1 && blind[7] == -1 && blind[8] == -1,
         "no sight, no verdict and no days");
     ST_CHECK(outlook().empty(), "a country out of sight is not judged at all");
+
+    // In-transit corps: must not count in front assessment until it arrives on
+    // the front bank, and must not teleport using stale banked move points.
+    {
+        AreaDefence transit;
+        ST_CHECK(transit.init(t, 11), "transit fixture");
+        auto &tc = transit.sim.core;
+        for (auto &owner : transit.sim.dg.cell_owner_slot) owner = -1;
+        // Build a 5-hex friendly road leading to the front bank cell (5, 5).
+        const int32_t far_home = cell_at(1, 5);
+        for (int x = 1; x <= 5; ++x) transit.sim.dg.cell_owner_slot[cell_at(x, 5)] = 0;
+        const int32_t bank = cell_at(5, 5);
+        const int32_t enemy_cell = cell_at(6, 5);
+        transit.sim.dg.cell_owner_slot[enemy_cell] = 1;
+        transit.army(1, enemy_cell, 0, 200);
+        MilitaryWar tw;
+        tw.id = 1; tw.active = 1; tw.start_day = 1; tw.attacker_slot = 0; tw.defender_slot = 1;
+        tw.attacker_handle = handle_for(0); tw.defender_handle = handle_for(1);
+        tc._wars.push_back(tw);
+        const int distant = transit.army(0, far_home, 0, 400);
+        // Simulate stale banked move points from an earlier blocked march.
+        tc._armies.move_points_q16[distant] = MILITARY_Q16 * 32;
+        MilitaryCorps group;
+        group.id = tc._next_corps_id++; group.country = handle_for(0); group.quotas = {0, 400};
+        group.armies = {tc.army_handle(distant)};
+        tc._corps.push_back(group);
+        tc._last_digest = transit.sim.dg;
+        std::vector<MilitaryIntent> tout;
+        tc._front_recompute = 1;
+        tc.run_wars(transit.sim.dg, tout);
+        ST_CHECK(tc._fronts.size() == 1, "transit front created");
+        MilitaryCommand assign;
+        assign.op = MCMD_CORPS_ASSIGN_FRONT;
+        assign.country = handle_for(0);
+        assign.count = int64_t(group.id);
+        assign.other = tc._fronts[0].id;
+        assign.effective_day = transit.sim.dg.day;
+        ST_CHECK(tc.validate_command(assign, transit.sim.error), "assign distant corps: " + transit.sim.error);
+        tc.apply_command(assign, transit.sim.dg.day);
+        ST_CHECK(tc._armies.move_points_q16[distant] == 0, "assigning to front clears stale banked move points");
+        tc.prepare_corps_orders(tc._corps[0], transit.sim.dg);
+        tc.run_movement(transit.sim.dg);
+        ST_CHECK(tc._armies.cell[distant] != bank, "distant corps does not teleport to front bank on day 1");
+        const auto in_transit_view = tc.assess_front(tc._fronts[0], 0, tc.military_sight(0));
+        ST_CHECK(in_transit_view.own_heads == 0, "in-transit corps does not count in front assessment before arrival");
+        // March until it reaches the front bank.
+        for (int step = 0; step < 30 && tc._armies.cell[distant] != bank; ++step) {
+            transit.sim.dg.day += 1;
+            tc._last_day = transit.sim.dg.day;
+            tc._last_digest = transit.sim.dg;
+            tc.prepare_corps_orders(tc._corps[0], transit.sim.dg);
+            tc.run_movement(transit.sim.dg);
+        }
+        ST_CHECK(tc._armies.cell[distant] == bank, "distant corps arrives at front bank after normal march");
+        const auto arrived_view = tc.assess_front(tc._fronts[0], 0, tc.military_sight(0));
+        ST_CHECK(arrived_view.own_heads == 400, "arrived corps counts in front assessment");
+    }
     return true;
 }

@@ -284,7 +284,7 @@ func _gathering_payload() -> Dictionary:
 	row.temperature_fit_float = 0.37
 	row.water_fit_float = 0.58
 	row.production_rows = [{
-		"id": "natural_input_0", "name": "承载 肥沃土壤", "icon": "resource.fertile_soil",
+		"id": "natural_input_0", "name": "承载 旱地承载力", "icon": "resource.arable_land",
 		"value": "需 1.215 单位/栋",
 	}, {
 		"id": "output_0", "name": "产出 采集植物食物", "icon": "good.gathered_plants",

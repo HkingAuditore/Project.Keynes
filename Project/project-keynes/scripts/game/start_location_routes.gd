@@ -9,6 +9,7 @@ const TechnologyCatalogScript = preload("res://scripts/economy/technology_catalo
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const StarterEconomyPlannerScript = preload(
 	"res://scripts/economy/starter_economy_planner.gd")
+const GatheringCamp = preload("res://data/economy/buildings/gathering_ground.tres")
 const VisionSolverScript = preload("res://scripts/geography/vision_solver.gd")
 const STARTER_POPULATION := 40
 
@@ -73,11 +74,13 @@ static func _evaluate_candidate(map: MapData, cell_idx: int, neighbors: PackedIn
 	var buildings := PackedStringArray()
 	var discovered_food_goods := PackedStringArray()
 	var discovered_food_resources := PackedStringArray()
-	if _reserve(map, "fertile_soil", cell_idx) > 0.0:
+	var gathering_capacity := (float(GatheringCamp.resource_quantities_per_day[0])
+		/ StarterEconomyPlannerScript.GOODS_SCALE)
+	if _reserve(map, "arable_land", cell_idx) >= gathering_capacity:
 		_append_unique(technologies, "tech.gathering")
 		_append_unique(buildings, "gathering_ground")
 		_append_unique(discovered_food_goods, "gathered_plants")
-		_append_unique(discovered_food_resources, "fertile_soil")
+		_append_unique(discovered_food_resources, "arable_land")
 	if _reserve(map, "wild_game", cell_idx) > 0.0:
 		_append_unique(technologies, "tech.hunting")
 		_append_unique(buildings, "stone_age_hunting_camp")

@@ -96,6 +96,22 @@ size_flags_horizontal = 3
 theme_type_variation = &"PKDossierBody"
 autowrap_mode = 2
 
+[node name="ExportButton" parent="Margin/Row" instance=ExtResource("1_button")]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(88, 40)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PKSecondaryButton"
+
+[node name="ImportButton" parent="Margin/Row" instance=ExtResource("1_button")]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(88, 40)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PKSecondaryButton"
+
 [node name="LoadButton" parent="Margin/Row" instance=ExtResource("1_button")]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(104, 40)

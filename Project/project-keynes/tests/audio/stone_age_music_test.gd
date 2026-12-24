@@ -80,12 +80,36 @@ func _run() -> void:
 	var pos_a := int(audio.diagnostics().get("timeline_ms", 0))
 	_check(pos_a >= 0 and pos_a < 1800, "Track 1 conditional region wrapped back to 0.0s (pos=%d ms)" % pos_a)
 
-	# 5. Full Explore Playlist (0.0s .. 451.15s) wrap verification
+	# 5. Full Explore Playlist (0.0s .. 446.14s) wrap verification
 	_check(audio.set_stone_age_loop_section(0, false), "select Full Explore Playlist (0)")
-	_check(audio.jump_stone_age_timeline_ms(450750), "jump near end of Full Explore Playlist (450750 ms)")
+	_check(audio.jump_stone_age_timeline_ms(445750), "jump near end of Full Explore Playlist (445750 ms)")
 	await get_tree().create_timer(0.85).timeout
 	var pos_full := int(audio.diagnostics().get("timeline_ms", 0))
-	_check(pos_full >= 0 and pos_full < 1800, "Full Explore Playlist wrapped from 451.15s to 0.0s (pos=%d ms)" % pos_full)
+	_check(pos_full >= 0 and pos_full < 1800, "Full Explore Playlist wrapped from 446.14s to 0.0s (pos=%d ms)" % pos_full)
+
+	# 6. Returning to Explore from situation states rotates ExploreEntry across tracks 2 & 3
+	_check(audio.set_active_suite_music_state(3, 0.2, true), "enter War state (3)")
+	await get_tree().create_timer(3.2).timeout
+	_check(audio.set_active_suite_music_state(0, 0.2, true), "return to Explore state (0) -> Track 2")
+	await get_tree().create_timer(3.2).timeout
+	var d_ret1: Dictionary = audio.diagnostics()
+	var pos_ret1 := int(d_ret1.get("timeline_ms", 0))
+	_check(int(d_ret1.get("explore_entry", -1)) == 1 and pos_ret1 >= 147500 and pos_ret1 < 160000,
+		"first return to Explore lands on Track 2 (entry=%d pos=%d ms)" % [int(d_ret1.get("explore_entry", -1)), pos_ret1])
+
+	_check(audio.set_active_suite_music_state(2, 0.2, true), "enter Tension state (2)")
+	await get_tree().create_timer(3.2).timeout
+	_check(audio.set_active_suite_music_state(0, 0.2, true), "return to Explore state (0) -> Track 3")
+	await get_tree().create_timer(3.2).timeout
+	var d_ret2: Dictionary = audio.diagnostics()
+	var pos_ret2 := int(d_ret2.get("timeline_ms", 0))
+	_check(int(d_ret2.get("explore_entry", -1)) == 2 and pos_ret2 >= 295500 and pos_ret2 < 310000,
+		"second return to Explore lands on Track 3 (entry=%d pos=%d ms)" % [int(d_ret2.get("explore_entry", -1)), pos_ret2])
+
+	# 7. WorldSoundscape accepts frontline & weather (rain/storm/snow) BGS layer parameters without errors
+	_check(audio.update_world_soundscape({"frontline": 0.85, "rain": 0.7, "storm": 0.5, "snow": 0.6, "grassland": 0.4}, 0.25, true),
+		"WorldSoundscape starts and updates AmbFrontline/AmbRain/AmbStorm/AmbSnow parameters")
+	audio.stop_world_soundscape()
 
 	audio.stop_music()
 	if settings != null:

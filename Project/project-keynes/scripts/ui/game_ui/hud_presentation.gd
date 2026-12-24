@@ -153,6 +153,15 @@ func _ensure_narrative_ui(chronicle := false) -> void:
 		)
 		_narrative_event_dialog.country_requested.connect(func(handle: int) -> void:
 			open_country_diplomacy(handle, handle & 0xffffffff))
+		_narrative_event_dialog.peace_negotiation_requested.connect(func(war_id: int) -> void:
+			if war_id <= 0:
+				return
+			if _player_controller != null and _player_controller.has_method("narrative_flow"):
+				var flow = _player_controller.narrative_flow()
+				if flow != null and flow.has_method("defer_for_workspace"):
+					flow.defer_for_workspace()
+			close_narrative_event_offer()
+			open_military_peace(war_id))
 		_narrative_event_dialog.chronicle_requested.connect(
 			func() -> void:
 				narrative_chronicle_requested.emit()

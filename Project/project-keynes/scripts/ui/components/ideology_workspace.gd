@@ -212,8 +212,8 @@ func _input(event: InputEvent) -> void:
 	if not backwards and not event.is_action_pressed(&"ui_focus_next"):
 		return
 	var targets: Array[Control] = []
-	for control in [_choice_0, _choice_1, _choice_2, _reroll_button, _dismiss_button]:
-		if control.is_visible_in_tree() and not (control is Button and control.disabled):
+	for control in [_choice_0, _choice_1, _choice_2, _state.confirm_offer_button, _reroll_button, _dismiss_button]:
+		if control != null and control.is_visible_in_tree() and not (control is Button and control.disabled):
 			targets.append(control)
 	if not targets.is_empty():
 		var index := targets.find(get_viewport().gui_get_focus_owner())
@@ -469,6 +469,7 @@ func _show_shell(reason: String, loading: bool) -> void:
 	_hint.text = "载入中…" if loading and reason.is_empty() else (
 		reason if not reason.is_empty() else "暂不可用")
 	_hint.visible = true
+	OfferCards._clear_armed_offer(self)
 	_set_stage_visible(false)
 	_set_draw_stack(false)
 	_point_scroll.call("set_points", 0, 65536, 0, false, true)

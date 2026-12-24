@@ -286,7 +286,7 @@ func _init() -> void:
 	var signals: PackedStringArray = catalog.research_signal_ids
 	assert(signals.has("development.population.100_90d"))
 	assert(signals.has("development.commodity_crop_facilities_4_180d"))
-	for resource_id in ["timber", "stone", "fertile_soil", "arable_land", "paddy_land",
+	for resource_id in ["timber", "stone", "arable_land", "paddy_land",
 			"plantation_land", "pasture", "coal", "oil", "natural_gas", "copper_ore",
 			"iron_ore", "gold_ore", "salt", "saltpeter", "rare_earth",
 			"clay", "wild_game", "marine_fish", "bauxite", "limestone", "silica_sand",

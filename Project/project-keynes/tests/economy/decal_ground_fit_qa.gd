@@ -17,7 +17,7 @@ const Catalog = preload("res://scripts/rendering/resource_visual_catalog.gd")
 const Intel = preload("res://scripts/rendering/building_visual_intel_cache.gd")
 const Fixtures = preload("res://tests/economy/resource_visual_layer_test.gd")
 
-const IDS = ["arable_land", "fertile_soil", "pasture", "bio.wheat"]
+const IDS = ["arable_land", "pasture", "bio.wheat"]
 const W := 720
 const H := 128
 

@@ -16,9 +16,9 @@ func _init() -> void:
 		var spec: Dictionary = BuildingPlacement.query(catalog, StringName(id))
 		_expect("diagnostic building projects: " + id, spec.get("ok", false))
 		_expect("diagnostic building is actually unlocked: " + id, Policy.building_available(spec))
-	var weaving: Dictionary = BuildingPlacement.query(catalog, &"household_weaving_shelter")
+	var rubber: Dictionary = BuildingPlacement.query(catalog, &"rubber_tree_collector")
 	_expect("projection preserves all support requirements",
-		weaving.get("required_technology_tags", PackedStringArray()).has("tech.hand_spinning"))
+		rubber.get("required_technology_tags", PackedStringArray()).has("tech.commodity_crop_management"))
 	_expect("early merchant fits the diagnostic opening",
 		Policy.building_available(BuildingPlacement.query(catalog, &"early_merchant_post")))
 	_expect("later building is not silently granted",
@@ -37,9 +37,9 @@ func _init() -> void:
 	invalid.building_required_technology_tag_offsets = PackedInt32Array()
 	_expect("missing support offsets reject", not BuildingPlacement.query(invalid, &"early_merchant_post").get("ok", true))
 	invalid = catalog.duplicate(true)
-	var index: int = catalog.building_type_ids.find("household_weaving_shelter")
+	var index: int = catalog.building_type_ids.find("cottage_weaving")
 	invalid.building_required_technology_tag_offsets[index + 1] = invalid.building_required_technology_tags.size() + 1
-	_expect("out-of-range support requirements reject", not BuildingPlacement.query(invalid, &"household_weaving_shelter").get("ok", true))
+	_expect("out-of-range support requirements reject", not BuildingPlacement.query(invalid, &"cottage_weaving").get("ok", true))
 	var profession_ids: PackedStringArray = catalog.profession_ids
 	var startup_days: PackedInt32Array = catalog.profession_startup_capital_days
 	var forager_index := profession_ids.find("forager")

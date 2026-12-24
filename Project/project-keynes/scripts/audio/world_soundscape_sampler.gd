@@ -6,6 +6,7 @@ extends RefCounted
 ## (never touches simulation state or mutates world data).
 
 const TerrainTypeRef = preload("res://scripts/geography/terrain_type.gd")
+const WeatherTypeRef = preload("res://scripts/geography/weather_type.gd")
 
 const SAMPLE_GRID_X := 6
 const SAMPLE_GRID_Y := 6
@@ -41,6 +42,10 @@ var _last_weights := {
 	"jungle": 0.0,
 	"city": 0.0,
 	"road": 0.0,
+	"frontline": 0.0,
+	"rain": 0.0,
+	"storm": 0.0,
+	"snow": 0.0,
 }
 var _last_pans := {
 	"ocean": 0.0,
@@ -49,6 +54,10 @@ var _last_pans := {
 	"jungle": 0.0,
 	"city": 0.0,
 	"road": 0.0,
+	"frontline": 0.0,
+	"rain": 0.0,
+	"storm": 0.0,
+	"snow": 0.0,
 }
 
 
@@ -65,7 +74,8 @@ func sample_view(
 		road_cells: Dictionary = {},
 		city_cells: Dictionary = {},
 		force: bool = false,
-		fog_enabled: bool = false) -> Dictionary:
+		fog_enabled: bool = false,
+		frontline_cells: Dictionary = {}) -> Dictionary:
 	var now := float(Time.get_ticks_msec()) * 0.001
 	if not force and (now - _last_sample_sec) < MIN_REFRESH_SEC:
 		return _last_weights
@@ -78,6 +88,8 @@ func sample_view(
 	var water_arr := map_data.is_water_arr
 	var elev_arr := map_data.elevation_arr
 	var vis_arr := map_data.visible_arr
+	var weather_type_arr: PackedByteArray = map_data.weather_type_arr if "weather_type_arr" in map_data else PackedByteArray()
+	var weather_int_arr: PackedFloat32Array = map_data.weather_intensity_arr if "weather_intensity_arr" in map_data else PackedFloat32Array()
 	var use_fog_mask := fog_enabled and map_data.fog_solved and not vis_arr.is_empty()
 	var cell_count := map_data.cell_count()
 	if cell_count <= 0 or terrain_arr.size() < cell_count:
@@ -89,12 +101,20 @@ func sample_view(
 	var w_jungle := 0.0
 	var w_city := 0.0
 	var w_road := 0.0
+	var w_frontline := 0.0
+	var w_rain := 0.0
+	var w_storm := 0.0
+	var w_snow := 0.0
 	var px_ocean := 0.0
 	var px_grass := 0.0
 	var px_mtn := 0.0
 	var px_jungle := 0.0
 	var px_city := 0.0
 	var px_road := 0.0
+	var px_frontline := 0.0
+	var px_rain := 0.0
+	var px_storm := 0.0
+	var px_snow := 0.0
 	var w_total := 0.0
 
 	var sz := maxf(hex_size, 1.0)
@@ -162,6 +182,37 @@ func sample_view(
 				var road_w := weight * 1.8
 				w_road += road_w
 				px_road += road_w * pan_x
+			if frontline_cells.has(idx):
+				var intensity := maxf(0.5, float(frontline_cells[idx]))
+				var front_w := weight * 2.6 * intensity
+				w_frontline += front_w
+				px_frontline += front_w * pan_x
+
+			if idx < weather_type_arr.size():
+				var wt := int(weather_type_arr[idx])
+				var wi := clampf(float(weather_int_arr[idx]), 0.0, 1.0) if idx < weather_int_arr.size() else 0.7
+				if wt == int(WeatherTypeRef.WT.RAIN):
+					var rw := weight * clampf(wi, 0.35, 1.0)
+					w_rain += rw
+					px_rain += rw * pan_x
+				elif wt == int(WeatherTypeRef.WT.STORM):
+					var srw := weight * clampf(wi, 0.55, 1.0)
+					var ssw := weight * clampf(wi, 0.45, 1.0)
+					w_rain += srw
+					px_rain += srw * pan_x
+					w_storm += ssw
+					px_storm += ssw * pan_x
+				elif wt == int(WeatherTypeRef.WT.MONSOON):
+					var mrw := weight * clampf(wi * 1.1, 0.65, 1.0)
+					var msw := weight * clampf(wi * 0.9, 0.40, 1.0)
+					w_rain += mrw
+					px_rain += mrw * pan_x
+					w_storm += msw
+					px_storm += msw * pan_x
+				elif wt == int(WeatherTypeRef.WT.BLIZZARD):
+					var bsw := weight * clampf(wi, 0.45, 1.0)
+					w_snow += bsw
+					px_snow += bsw * pan_x
 
 	if w_total <= 0.001:
 		return _last_weights
@@ -173,6 +224,10 @@ func sample_view(
 		"jungle": clampf((w_jungle / w_total) * 1.45, 0.0, 1.0),
 		"city": clampf((w_city / w_total) * 1.80, 0.0, 1.0),
 		"road": clampf((w_road / w_total) * 1.60, 0.0, 1.0),
+		"frontline": clampf((w_frontline / w_total) * 2.00, 0.0, 1.0),
+		"rain": clampf((w_rain / w_total) * 1.60, 0.0, 1.0),
+		"storm": clampf((w_storm / w_total) * 1.65, 0.0, 1.0),
+		"snow": clampf((w_snow / w_total) * 1.60, 0.0, 1.0),
 	}
 	_last_pans = {
 		"ocean": clampf(px_ocean / w_ocean, -1.0, 1.0) if w_ocean > 0.001 else 0.0,
@@ -181,5 +236,9 @@ func sample_view(
 		"jungle": clampf(px_jungle / w_jungle, -1.0, 1.0) if w_jungle > 0.001 else 0.0,
 		"city": clampf(px_city / w_city, -1.0, 1.0) if w_city > 0.001 else 0.0,
 		"road": clampf(px_road / w_road, -1.0, 1.0) if w_road > 0.001 else 0.0,
+		"frontline": clampf(px_frontline / w_frontline, -1.0, 1.0) if w_frontline > 0.001 else 0.0,
+		"rain": clampf(px_rain / w_rain, -1.0, 1.0) if w_rain > 0.001 else 0.0,
+		"storm": clampf(px_storm / w_storm, -1.0, 1.0) if w_storm > 0.001 else 0.0,
+		"snow": clampf(px_snow / w_snow, -1.0, 1.0) if w_snow > 0.001 else 0.0,
 	}
 	return _last_weights

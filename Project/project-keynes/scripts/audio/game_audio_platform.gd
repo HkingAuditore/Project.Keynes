@@ -125,9 +125,23 @@ var _mixer_suspended := false
 const AMBIENCE_GAIN_TRIM := 0.35
 const MAX_STEREO_PAN := 0.85
 
+## 地图相关事件音效随镜头缩放（CameraZoom: 0=拉近地面 .. 1=拉远俯瞰）的衰减底限。
+## 地面微观事件（建筑落成/人口/贸易）拉远后明显退后；区域级事件（领土开拓/战斗）保留更高可闻度；
+## 未列入此表的 UI/国政通知音效（科技/理念/外交/宣战/和约/家族）保持原音量不受缩放影响。
+const MAP_EVENT_FAR_MIN_GAIN := {
+	&"building_complete": 0.22,
+	&"population_grow": 0.22,
+	&"trade": 0.22,
+	&"territory_expand": 0.35,
+	&"battle_clash": 0.35,
+	&"battle_victory": 0.40,
+	&"battle_defeat": 0.40,
+}
+
 var _music_volume := 1.0
 var _sfx_volume := 1.0
 var _ambience_volume := 0.7
+var _last_camera_zoom_ratio := 0.5
 var _banks: Array[int] = []
 
 ## era -> StudioBank 句柄。
@@ -396,6 +410,43 @@ func _apply_ambience_volume(instance: int) -> void:
 	ClassDB.class_call_static("StudioEventInstance", "set_volume", instance, _ambience_volume * AMBIENCE_GAIN_TRIM)
 
 
+## 计算地图事件音效的镜头远近与视口距离增益（0..1）。
+## 非地图类事件（科技/理念/外交/家族等）始终返回 1.0。
+## zoom_out_ratio: 0.0=最贴近地面 .. 1.0=最远全局俯瞰。
+## view_distance_norm: 事件位置相对当前视口半对角线的归一化距离（<0 表示无世界坐标）。
+static func map_event_zoom_gain(cue: StringName, zoom_out_ratio: float, view_distance_norm: float = -1.0) -> float:
+	if not MAP_EVENT_FAR_MIN_GAIN.has(cue):
+		return 1.0
+	var far_min := float(MAP_EVENT_FAR_MIN_GAIN[cue])
+	var z := clampf(zoom_out_ratio, 0.0, 1.0)
+	# 平滑曲线：近景饱满，拉远到中景/全景时柔和衰减。
+	var zoom_gain := lerpf(1.0, far_min, pow(z, 0.85))
+	if view_distance_norm < 0.0:
+		return zoom_gain
+	# 屏幕中心 1.0 -> 屏幕边缘 ~0.78 -> 屏幕外继续衰减至 0.35 兜底。
+	var dist_gain := clampf(1.0 - maxf(0.0, view_distance_norm) * 0.22, 0.35, 1.0)
+	return clampf(zoom_gain * dist_gain, far_min * 0.5, 1.0)
+
+
+func _world_pos_view_distance_norm(world_pos: Vector2) -> float:
+	if world_pos == Vector2.INF or not is_inside_tree():
+		return -1.0
+	var viewport := get_viewport()
+	if viewport == null:
+		return -1.0
+	var camera := viewport.get_camera_2d()
+	if camera == null:
+		return -1.0
+	var center := camera.global_position
+	var half_diag := maxf((viewport.get_visible_rect().size.length() * 0.5) / maxf(absf(camera.zoom.x), 0.001), 1.0)
+	if camera.has_method("current_world_view_rect"):
+		var view_rect: Rect2 = camera.current_world_view_rect()
+		if view_rect.size.x > 1.0 and view_rect.size.y > 1.0:
+			center = view_rect.get_center()
+			half_diag = maxf(view_rect.size.length() * 0.5, 1.0)
+	return world_pos.distance_to(center) / half_diag
+
+
 ## 把世界坐标映射为当前镜头屏幕空间的左右声像 (-MAX_STEREO_PAN .. +MAX_STEREO_PAN)。
 func world_pos_to_pan(world_pos: Vector2) -> float:
 	if world_pos == Vector2.INF or not is_inside_tree():
@@ -527,9 +578,11 @@ func play_event_cue(cue: StringName, world_pos: Vector2 = Vector2.INF) -> bool:
 	var now := Time.get_ticks_msec()
 	if now < int(_event_next_ms.get(cue, 0)):
 		return false
+	var view_dist := _world_pos_view_distance_norm(world_pos)
+	var spatial_gain := map_event_zoom_gain(cue, _last_camera_zoom_ratio, view_dist)
 	if _native != null:
 		var pan := world_pos_to_pan(world_pos)
-		if not _native.play_cue("events", cue, int(call("era_index")) if has_method("era_index") else 0, 1.0, 1.0, pan):
+		if not _native.play_cue("events", cue, int(call("era_index")) if has_method("era_index") else 0, spatial_gain, 1.0, pan):
 			return false
 		_event_next_ms[cue] = now + int(EVENT_COOLDOWN_MS.get(cue, 0))
 		event_sound_played.emit(cue)
@@ -550,7 +603,7 @@ func play_event_cue(cue: StringName, world_pos: Vector2 = Vector2.INF) -> bool:
 	if _spatial_enabled and world_pos != Vector2.INF:
 		ClassDB.class_call_static("StudioEventInstance", "set_3d_attributes", instance,
 			Transform3D(Basis(), Vector3(world_pos.x, world_pos.y, 0.0)), Vector3.ZERO)
-	_apply_sfx_volume(instance)
+	ClassDB.class_call_static("StudioEventInstance", "set_volume", instance, _sfx_volume * spatial_gain)
 	var result := int(ClassDB.class_call_static("StudioEventInstance", "start", instance))
 	ClassDB.class_call_static("StudioEventInstance", "release", instance)
 	if result == 0:

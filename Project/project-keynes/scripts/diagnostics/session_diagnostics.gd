@@ -67,6 +67,13 @@ static func is_abnormal_session(record: Dictionary) -> bool:
 	return String(record.get("state", "")) == STATE_CREATING_MAP
 
 
+static func is_unclean_exit(record: Dictionary) -> bool:
+	if record.is_empty():
+		return false
+	var state := String(record.get("state", ""))
+	return state == STATE_CREATING_MAP or state == STATE_RUNNING
+
+
 static func has_previous_abnormal_exit() -> bool:
 	return _previous_abnormal_exit and not _abnormal_prompt_acknowledged
 
@@ -208,7 +215,8 @@ static func build_clipboard_report(log_dir_override: String = "") -> String:
 	sections.append("generated_at_utc: %s" % Time.get_datetime_string_from_system(true))
 	if not _previous_session.is_empty():
 		sections.append("")
-		sections.append("[previous_session] abnormal=%s" % str(_previous_abnormal_exit))
+		sections.append("[previous_session] abnormal=%s unclean_exit=%s" % [
+			str(_previous_abnormal_exit), str(is_unclean_exit(_previous_session))])
 		sections.append(JSON.stringify(_previous_session, "  ", true))
 	sections.append("")
 	sections.append("[current_session]")
@@ -218,7 +226,8 @@ static func build_clipboard_report(log_dir_override: String = "") -> String:
 	var effective_log_dir := log_dir_override
 	if effective_log_dir.is_empty():
 		effective_log_dir = String(_current_session.get("log_dir_override", LOG_DIR))
-	var log_tail := _read_recent_log_tail(effective_log_dir, _previous_abnormal_exit)
+	var log_tail := _read_recent_log_tail(effective_log_dir,
+		_previous_abnormal_exit or is_unclean_exit(_previous_session))
 	if not log_tail.is_empty():
 		sections.append("")
 		sections.append("[recent_log_tail]")

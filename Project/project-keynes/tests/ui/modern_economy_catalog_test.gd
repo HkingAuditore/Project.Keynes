@@ -120,10 +120,9 @@ func _audit_two_owner_early_buildings() -> void:
 	# remains a one-owner soft-tool camp; the two-owner set is the shared early
 	# craft/collector conversion family.
 	var expected := {
-		"marine_fish_collector": 2, "bast_wrap_shelter": 2,
-		"hide_scraping_shelter": 2, "fur_sewing_shelter": 2,
-		"felt_making_tent": 2, "stone_collector": 2,
-		"timber_collector": 2, "adobe_yard": 2,
+		"marine_fish_collector": 2,
+		"hide_scraping_shelter": 2, "stone_collector": 2,
+		"adobe_yard": 2,
 		"freshwater_fishing_camp": 1,
 	}
 	for building_id in expected:
@@ -146,7 +145,7 @@ func _audit_two_owner_early_buildings() -> void:
 func _audit_zero_cost_starter_construction() -> void:
 	var zero_cost_ids := PackedStringArray([
 		"deadwood_gathering_camp", "primitive_clay_pit", "reed_cutting_camp",
-		"turf_cutting_ground", "rubble_stone_working",
+		"turf_cutting_ground",
 	])
 	for building_id in zero_cost_ids:
 		var profile: BuildingProfile = load(
@@ -168,7 +167,6 @@ func _audit_zero_cost_starter_construction() -> void:
 func _audit_soft_complement_policy(catalog: Dictionary) -> void:
 	const MINT_IDS := {
 		"placer_gold_working": true,
-		"primitive_gold_sluice": true,
 	}
 	const PRODUCTIVITY_GOODS := {
 		"tools": true,
@@ -365,7 +363,7 @@ func _audit(catalog: Dictionary) -> void:
 	var early_gold = load("res://data/economy/buildings/placer_gold_working.tres")
 	var hearth = load("res://data/economy/buildings/communal_hearth.tres")
 	var knapping = load("res://data/economy/buildings/knapping_workshop.tres")
-	var early_weaving = load("res://data/economy/buildings/household_weaving_shelter.tres")
+	var early_weaving = load("res://data/economy/buildings/cottage_weaving.tres")
 	_expect("stone production chains have physical, demand-scaled inputs",
 		hearth.input_good_ids.find("gathered_plants") >= 0 and
 		hearth.input_good_ids.find("game_meat") >= 0 and
@@ -380,12 +378,11 @@ func _audit(catalog: Dictionary) -> void:
 		knapping.input_quantities_per_day[0] > 0 and
 		knapping.output_quantities_per_day.size() == 1 and
 		knapping.output_quantities_per_day[0] > 0 and
-		early_weaving.construction_good_ids == PackedStringArray(
-			["logs", "gathered_plants"]) and
-		early_weaving.construction_quantities.size() == 2 and
+		early_weaving.construction_good_ids.size() >= 2 and
+		early_weaving.construction_quantities.size() == early_weaving.construction_good_ids.size() and
 		_range_positive(early_weaving.construction_quantities) and
-		early_weaving.input_good_ids.has("gathered_plants") and
-		early_weaving.input_quantities_per_day.size() == 1 and
+		early_weaving.input_good_ids.has("flax_fiber") and
+		early_weaving.input_quantities_per_day.size() >= 1 and
 		early_weaving.input_quantities_per_day[0] > 0 and
 		early_weaving.output_quantities_per_day.size() == 1 and
 		early_weaving.output_quantities_per_day[0] > 0 and
@@ -404,11 +401,11 @@ func _audit(catalog: Dictionary) -> void:
 	var steam_works = load("res://data/economy/buildings/steam_engine_works.tres")
 	var stone_owner_policy := {
 		"communal_hearth": "artisan", "flint_quarry": "forager",
-		"gathering_ground": "forager", "household_weaving_shelter": "artisan",
+		"gathering_ground": "forager", "cottage_weaving": "artisan",
 		"knapping_workshop": "artisan", "lumber_plant": "artisan",
 		"marine_fish_collector": "fisher",
 		"stone_age_hunting_camp": "hunter", "stone_collector": "forager",
-		"timber_collector": "forager",
+		"deadwood_gathering_camp": "forager",
 	}
 	for building_id in stone_owner_policy:
 		var stone_building = load("res://data/economy/buildings/%s.tres" % building_id)
@@ -1071,7 +1068,7 @@ func _audit_production_climate(catalog: Dictionary,
 		var profile_idx := profile_ids.find(expected[building_id])
 		_expect("%s explicitly selects %s" % [building_id, expected[building_id]],
 			building_idx >= 0 and building_profiles[building_idx] == profile_idx)
-	for building_id in ["household_weaving_shelter", "timber_collector",
+	for building_id in ["cottage_weaving", "timber_collector",
 			"stone_age_hunting_camp", "freshwater_fishing_camp",
 			"marine_fish_collector", "early_knowledge_institution"]:
 		var building_idx := buildings.find(building_id)
@@ -1282,9 +1279,7 @@ func _audit_subsistence_upgrade_families(catalog: Dictionary) -> void:
 			["improved_smallholding", 1],
 		],
 		"household_cloth": [
-			["household_weaving_shelter", 1],
 			["cottage_weaving", 0],
-			["improved_domestic_loom", 0],
 		],
 	}
 	var input_offsets: PackedInt32Array = catalog.building_input_offsets

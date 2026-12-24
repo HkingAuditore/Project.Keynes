@@ -349,13 +349,13 @@
                     }
                 }
                 const int64_t bonus_q16 = mul_div_sat(
-                    soft_input_marginal_bonus_q16(type, required), coverage_q16,
+                    soft_input_marginal_bonus_q16(type, item), coverage_q16,
                     Q16_ONE, _saturation_count);
                 soft_bonus_sum_q16 = saturating_add(
                     soft_bonus_sum_q16, bonus_q16, _saturation_count);
             }
             const int64_t soft_productivity_bonus_q16 =
-                clamp_soft_productivity_bonus_q16(soft_bonus_sum_q16);
+                clamp_soft_productivity_bonus_q16(type, soft_bonus_sum_q16);
             const int64_t activity_scale_q16 = scale_q16;
             if (resource_limited) ++_building_resource_limited_groups;
             if (resource_capacity_limited) ++_building_resource_capacity_limited_groups;

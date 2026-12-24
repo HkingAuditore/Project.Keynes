@@ -187,6 +187,8 @@
         int32_t labor_signal_begin = 0;
         int32_t labor_signal_count = 0;
         uint32_t kit_role_mask = 0;
+        // Shared soft-input cap plus every equipment bonus on this recipe.
+        int64_t soft_bonus_cap_q16 = 0;
     };
 
     struct JobRole {
@@ -222,6 +224,9 @@
         int32_t candidate_begin = 0;
         int32_t candidate_count = 0;
         int32_t required_q16 = Q16_ONE;
+        // >0: optional equipment with its own output bonus, outside the
+        // shared soft-input cap. Only valid on soft inputs.
+        int32_t bonus_q16 = 0;
     };
 
     struct InputCandidate {
@@ -239,11 +244,9 @@
     struct CarryingSupportYield {
         int32_t building_type_id = -1;
         int32_t resource_id = -1;
-        int32_t secondary_resource_id = -1;
         int32_t mode = 1;
         int64_t food_output_per_day = 0;
         int64_t resource_qty = 1;
-        int64_t secondary_qty = 0;
     };
 
     struct ConditionToken {

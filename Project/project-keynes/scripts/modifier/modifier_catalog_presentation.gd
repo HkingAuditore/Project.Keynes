@@ -108,7 +108,7 @@ const IDEOLOGY_PLAIN_STAT_NAMES := {
 	"country.resource.use_factor": "全社会自然资源耗用",
 	"country.trade.capacity_factor": "国内贸易容量",
 	"country.trade.speed_factor": "贸易速度",
-	"country.resource.fertile_soil.managed_generation_factor": "肥沃土壤自然恢复速度",
+	"country.resource.arable_land.managed_generation_factor": "旱地承载力人工恢复速度",
 	"country.resource.freshwater_fish.managed_generation_factor": "淡水鱼群自然恢复速度",
 	"country.resource.timber.managed_generation_factor": "木材自然恢复速度",
 	"country.resource.wild_game.managed_generation_factor": "野生动物自然恢复速度",

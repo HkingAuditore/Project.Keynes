@@ -1586,7 +1586,7 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.resource.fertile_soil.regen_factor",
+     "stat": "economy.city.resource.arable_land.regen_factor",
      "tags": [
       "cell.sector.agriculture"
      ],
@@ -1606,7 +1606,7 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.resource.fertile_soil.regen_factor",
+     "stat": "economy.city.resource.arable_land.regen_factor",
      "tags": [
       "cell.sector.agriculture"
      ],
@@ -1626,7 +1626,7 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.resource.fertile_soil.regen_factor",
+     "stat": "economy.city.resource.arable_land.regen_factor",
      "tags": [
       "cell.sector.agriculture"
      ],

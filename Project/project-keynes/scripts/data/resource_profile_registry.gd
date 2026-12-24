@@ -31,7 +31,6 @@ const BAY_CELL_EARLY_BUILDING_TARGET: int = 5000
 const _PROFILE_PATHS: Array = [
 	"res://data/resources/timber.tres",
 	"res://data/resources/stone.tres",
-	"res://data/resources/fertile_soil.tres",
 	"res://data/resources/arable_land.tres",
 	"res://data/resources/paddy_land.tres",
 	"res://data/resources/plantation_land.tres",
@@ -215,7 +214,6 @@ static func icon_key(p: ResourceProfile) -> StringName:
 	return {
 		"timber": &"resource.wood",
 		"stone": &"resource.rock",
-		"fertile_soil": &"resource.fertile_soil",
 		"arable_land": &"resource.arable_land",
 		"paddy_land": &"resource.paddy_land",
 		"plantation_land": &"resource.plantation_land",

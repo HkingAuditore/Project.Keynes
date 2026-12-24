@@ -9,10 +9,23 @@ static func _effective_detail_enqueue_coalesce_ms(host) -> float:
 
 	var base_ms := maxf(0.0, host.detail_scatter_enqueue_coalesce_ms)
 	if host._simulation_speed_multiplier >= 20.0:
-		return maxf(base_ms, 400.0)
+		return maxf(base_ms, 800.0)
+	if host._simulation_speed_multiplier >= 10.0:
+		return maxf(base_ms, 500.0)
 	if host._simulation_speed_multiplier >= 5.0:
-		return maxf(base_ms, 250.0)
+		return maxf(base_ms, 300.0)
 	return base_ms
+
+
+static func _effective_detail_force_wait_ms(host) -> int:
+
+	if host._simulation_speed_multiplier >= 20.0:
+		return 600
+	if host._simulation_speed_multiplier >= 10.0:
+		return 400
+	if host._simulation_speed_multiplier >= 5.0:
+		return 250
+	return 100
 
 static func queue_detail_scatter_refresh(host, indices: PackedInt32Array) -> void:
 
@@ -78,6 +91,31 @@ static func _detail_profile_mask_for_change(host, changes, row: int) -> int:
 
 
 
+static func _detail_masks_for_change(host, changes, row: int) -> Vector2i:
+
+	var axis_mask = int(changes.axis_masks[row])
+	if (axis_mask & host.DetailScatterChangeSetScript.AXIS_UNKNOWN) != 0:
+		return Vector2i(_detail_all_family_mask(host), (1 << host._detail_layers.size()) - 1)
+	var old_veg = int(changes.old_vegetation[row])
+	var new_veg = int(changes.new_vegetation[row])
+	var old_lf = int(changes.old_landform[row])
+	var new_lf = int(changes.new_landform[row])
+	var old_cov = int(changes.old_cover[row])
+	var new_cov = int(changes.new_cover[row])
+	var family_mask = 0
+	var profile_mask = 0
+	for layer_idx in range(host._detail_layers.size()):
+		var layer = host._detail_layers[layer_idx]
+		if layer == null or not is_instance_valid(layer) \
+				or not layer.has_method("detail_change_affects_profile"):
+			continue
+		if bool(layer.detail_change_affects_profile(
+				axis_mask, old_veg, new_veg, old_lf, new_lf, old_cov, new_cov)):
+			family_mask |= int(layer.detail_render_family_mask())
+			profile_mask |= 1 << layer_idx
+	return Vector2i(family_mask, profile_mask)
+
+
 static func queue_detail_scatter_changes(host, changes) -> void:
 
 	if changes == null or host._detail_layers.is_empty() \
@@ -95,8 +133,9 @@ static func queue_detail_scatter_changes(host, changes) -> void:
 			host._detail_scatter_state.detail_stale_generation_drops += 1
 			continue
 		host._detail_scatter_state.scatter_cell_generations[ci] = maxi(previous_generation, generation)
-		var family_mask = _detail_family_mask_for_change(host, changes, row)
-		var profile_mask = _detail_profile_mask_for_change(host, changes, row)
+		var masks := _detail_masks_for_change(host, changes, row)
+		var family_mask = masks.x
+		var profile_mask = masks.y
 		if family_mask == 0 or profile_mask == 0:
 			continue
 		affected_families |= family_mask
@@ -133,9 +172,14 @@ static func queue_detail_scatter_changes(host, changes) -> void:
 		host._detail_scatter_state.scatter_pending_cells.append(ci)
 	host._detail_scatter_state.detail_affected_family_count = _count_set_bits(host, affected_families)
 	var now_msec = Time.get_ticks_msec()
+	var queue_busy: bool = not host._detail_refresh_queue.is_empty() \
+		or not host._detail_refresh_batches.is_empty() \
+		or host._detail_plan_phase != host.DETAIL_PLAN_IDLE
+	var max_pending: int = maxi(1, int(host.detail_scatter_enqueue_max_pending_cells))
+	var flush_limit: int = max_pending * 2 if queue_busy else max_pending
 	var window_due = host._scatter_last_enqueue_msec <= 0 or \
 		float(now_msec - host._scatter_last_enqueue_msec) >= host._effective_detail_enqueue_coalesce_ms()
-	if not window_due and host._detail_scatter_state.scatter_pending_cells.size() < host.detail_scatter_enqueue_max_pending_cells:
+	if not window_due and host._detail_scatter_state.scatter_pending_cells.size() < flush_limit:
 		return
 	host._scatter_last_enqueue_msec = now_msec
 	var flushed = host._detail_scatter_state.scatter_pending_cells
@@ -636,6 +680,7 @@ static func _drain_detail_refresh_queue(host) -> void:
 		chunk_budget = mini(chunk_budget, 2)
 	var done = 0
 	var forced_one = false
+	var force_wait_ms := _effective_detail_force_wait_ms(host)
 	while done < chunk_budget and not host._detail_refresh_queue.is_empty():
 		if ms_budget > 0.0:
 			var head: Dictionary = host._detail_refresh_queue[0]
@@ -643,8 +688,10 @@ static func _drain_detail_refresh_queue(host) -> void:
 				head.get("enqueued_msec", Time.get_ticks_msec()))
 			# 超时只授权这一帧推进一个任务，不能让后续所有超时任务一起绕过预算。
 			# 旧逻辑会在 chunks_per_frame=4 时把约 15ms 的任务叠成稳定 60ms 尾耗时。
+			# 高速演替期放宽防饿死阈值并在严重透支时让出一拍，避免每帧穿透信用制。
 			var force_progress = done == 0 and bool(head.get("visible_priority", true)) \
-				and head_wait_msec >= 100
+				and head_wait_msec >= force_wait_ms \
+				and host._drain_credit_ms >= -ms_budget * 2.0
 			if not force_progress:
 				if host._drain_credit_ms < ms_budget:
 					break
@@ -696,31 +743,30 @@ static func _drain_detail_refresh_queue(host) -> void:
 				host._detail_scatter_state.last_detail_cache_update_ms += float(timing.get("cache_update_ms", 0.0))
 				host._detail_scatter_state.last_detail_assemble_ms += float(timing.get("assemble_ms", 0.0))
 				host._detail_scatter_state.last_detail_upload_ms += float(timing.get("native_apply_ms", 0.0))
-			if host.detail_scatter_refresh_log_enabled and PKLog.enabled and layer.has_method("get_scatter_diagnostics"):
-				var d: Dictionary = layer.get_scatter_diagnostics()
-				if layer_elapsed >= host.detail_scatter_slow_layer_ms or float(d.get("rebuild_ms", 0.0)) >= host.detail_scatter_slow_layer_ms:
-					print("[detail_scatter/SLOW_CHUNK] name=%s wall=%.2fms update=%.2fms path=%s inst=%d cand=%d wrap=%d cells=%d chunks=%d sampled=%d active=%d water=%.2fms ctx=%.2fms knobs=%.2fms native=%.2fms apply=%.2fms remaining=%d missing=%d dropped=%d reason=%s" % [
-						str(d.get("name", layer.name)),
-						layer_elapsed,
-						float(d.get("rebuild_ms", 0.0)),
-						str(d.get("path", "")),
-						int(d.get("instances", 0)),
-						int(d.get("candidates", 0)),
-						int(d.get("wrap_edge_copies", 0)),
-						int(d.get("incremental_cells", 0)),
-						int(d.get("dirty_chunks", 0)),
-						int(d.get("native_sampled_cells", 0)),
-						int(d.get("native_active_cells", 0)),
-						float(d.get("native_water_cache_ms", 0.0)),
-						float(d.get("native_context_ms", 0.0)),
-						float(d.get("native_knobs_ms", 0.0)),
-						float(d.get("native_call_ms", 0.0)),
-						float(d.get("native_apply_ms", 0.0)),
-						host._detail_refresh_queue.size(),
-					int(d.get("missing_slots", 0)),
-					int(d.get("dropped_instances", 0)),
-					str(d.get("reason", "")),
-				])
+				if host.detail_scatter_refresh_log_enabled and PKLog.enabled:
+					if layer_elapsed >= host.detail_scatter_slow_layer_ms or float(timing.get("rebuild_ms", 0.0)) >= host.detail_scatter_slow_layer_ms:
+						print("[detail_scatter/SLOW_CHUNK] name=%s wall=%.2fms update=%.2fms path=%s inst=%d cand=%d wrap=%d cells=%d chunks=%d sampled=%d active=%d water=%.2fms ctx=%.2fms knobs=%.2fms native=%.2fms apply=%.2fms remaining=%d missing=%d dropped=%d reason=%s" % [
+							str(timing.get("name", layer.name)),
+							layer_elapsed,
+							float(timing.get("rebuild_ms", 0.0)),
+							str(timing.get("path", "")),
+							int(timing.get("instances", 0)),
+							int(timing.get("candidates", 0)),
+							int(timing.get("wrap_edge_copies", 0)),
+							int(timing.get("incremental_cells", 0)),
+							int(timing.get("dirty_chunks", 0)),
+							int(timing.get("native_sampled_cells", 0)),
+							int(timing.get("native_active_cells", 0)),
+							float(timing.get("native_water_cache_ms", 0.0)),
+							float(timing.get("native_context_ms", 0.0)),
+							float(timing.get("native_knobs_ms", 0.0)),
+							float(timing.get("native_call_ms", 0.0)),
+							float(timing.get("native_apply_ms", 0.0)),
+							host._detail_refresh_queue.size(),
+							int(timing.get("missing_slots", 0)),
+							int(timing.get("dropped_instances", 0)),
+							str(timing.get("reason", "")),
+						])
 		done += 1
 		host._detail_scatter_state.drain_last_progress_frame = Engine.get_process_frames()
 		if ms_budget > 0.0:

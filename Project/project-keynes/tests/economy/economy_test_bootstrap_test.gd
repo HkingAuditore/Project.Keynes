@@ -98,7 +98,7 @@ func _initialize() -> void:
 			"bootstrap_construction_source_missing")
 	var traded_source_map := _make_map()
 	_set_resource_cell(traded_source_map, &"timber", 0, 0.0)
-	_set_resource_cell(traded_source_map, &"fertile_soil", 1, 1000000.0)
+	_set_resource_cell(traded_source_map, &"arable_land", 1, 1000000.0)
 	_set_resource_cell(traded_source_map, &"stone", 1, 1000000.0)
 	var traded_source: Dictionary = EconomyTestBootstrapScript.build(
 		traded_source_map, facade, 42)
@@ -284,7 +284,7 @@ func _initialize() -> void:
 	_expect("resource-backed stone-age bullion extraction is present",
 		_has_building(buildings, "placer_gold_working"))
 	_expect("authored household weaving remains in the complete industry set",
-		_has_building(buildings, "household_weaving_shelter"))
+		_has_building(buildings, "cottage_weaving"))
 	_expect("stone food processing is demand-sized instead of fixed at two",
 		_building_count(buildings, "communal_hearth") <= 2)
 	_expect("complete local tool chain retains exactly one workshop without optional demand expansion",
@@ -362,7 +362,7 @@ func _initialize() -> void:
 		int(second_cycle.get("production_inputs_consumed", 0)) > 0)
 	_expect("complete diagnostic chain retains household weaving",
 		_has_building(facade.building_cell_snapshot(0),
-			"household_weaving_shelter"))
+			"cottage_weaving"))
 	var third_cycle: Dictionary = _run_day(ext, 2)
 	_expect("third recorder cycle commits", bool(third_cycle.get("done", false)) and
 		not bool(third_cycle.get("fatal", false)))
@@ -502,7 +502,7 @@ func _make_map() -> MapData:
 		if field == "":
 			continue
 		var values := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
-		if String(profile.id) in ["fertile_soil", "gold_ore", "stone"]:
+		if String(profile.id) in ["arable_land", "gold_ore", "stone"]:
 			values[0] = 1000000.0
 		elif String(profile.id) == "wild_game":
 			values[0] = 1000000.0
@@ -542,7 +542,7 @@ func _make_partitioned_source_map() -> MapData:
 		var values := PackedFloat32Array()
 		values.resize(6)
 		values.fill(0.0)
-		if String(profile.id) in ["fertile_soil", "stone"]:
+		if String(profile.id) in ["arable_land", "stone"]:
 			values[0] = 1000000.0
 		elif String(profile.id) == "timber":
 			values[0] = 1000000.0
@@ -580,7 +580,7 @@ func _make_distributed_source_map() -> MapData:
 			continue
 		var values := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 		match String(profile.id):
-			"fertile_soil":
+			"arable_land":
 				values[0] = 1000000.0
 			"stone":
 				values[1] = 1000000.0
@@ -1044,7 +1044,7 @@ func _fixture_respects_test_collector_caps(fixture: Dictionary, facade) -> bool:
 	var counts: PackedInt64Array = packet.get("building_counts", PackedInt64Array())
 	var stable_ids: PackedStringArray = facade.building_type_ids()
 	var caps := {
-		"household_weaving_shelter": 2,
+		"cottage_weaving": 2,
 		"placer_gold_working": 1,
 		"stone_age_hunting_camp": 12,
 		"stone_collector": 1,

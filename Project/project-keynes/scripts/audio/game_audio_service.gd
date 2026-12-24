@@ -54,9 +54,12 @@ const _SOUNDSCAPE_PARAMS := {
 	"jungle": "AmbJungle",
 	"city": "AmbCity",
 	"road": "AmbRoad",
+	"frontline": "AmbFrontline",
+	"rain": "AmbRain",
+	"storm": "AmbStorm",
+	"snow": "AmbSnow",
 }
 
-var _last_camera_zoom_ratio := 0.5
 var _last_population_count := 0
 var _handoff_tween: Tween = null
 var _soundscape_inst: int = 0
@@ -68,6 +71,10 @@ var _soundscape_weights := {
 	"jungle": 0.0,
 	"city": 0.0,
 	"road": 0.0,
+	"frontline": 0.0,
+	"rain": 0.0,
+	"storm": 0.0,
+	"snow": 0.0,
 }
 
 
@@ -119,6 +126,11 @@ func set_era(era_index: int) -> bool:
 		# 菜单组曲尚未绑定国家时代；接管时只认领时代，避免再次 seek 到引子。
 		_era_index = clamped
 		return true
+	var prev_tension := _last_tension
+	var prev_war := _last_war
+	var prev_ceremony := _last_ceremony
+	var prev_music_state := _last_music_state
+	var prev_activity := _last_activity
 	var advancing := _era_index >= 0 and clamped > _era_index
 	var from_intro := not advancing
 	if advancing:
@@ -143,7 +155,8 @@ func set_era(era_index: int) -> bool:
 			_schedule_transition_handoff_fade()
 		if _last_population_count > 0:
 			update_active_suite_population_count(_last_population_count)
-		set_active_suite_emotion(_last_tension, _last_war, _last_ceremony, true)
+		set_active_suite_emotion(prev_tension, prev_war, prev_ceremony, true)
+		set_active_suite_music_state(prev_music_state, prev_activity, true)
 	return ok
 
 
@@ -286,18 +299,27 @@ func set_active_suite_emotion(tension: float, war: float, ceremony: float,
 
 
 ## 驱动 AoE4 式离散音乐状态与活跃度（触发 FMOD 量化间奏 Transition Region）。
+## 从非探索状态切回 Explore (0) 时轮换 ExploreEntry (0/1/2)，避免每次都重置回第 1 首探索曲开头。
 func set_active_suite_music_state(state: int, activity: float = -1.0,
 		ignore_seek_speed: bool = false) -> bool:
+	var clamped_state := clampi(state, 0, 4)
+	var prev_state := _last_music_state
+	_last_music_state = clamped_state
+	if activity >= 0.0:
+		_last_activity = clampf(activity, 0.0, 1.0)
 	if _native != null:
-		return _native.set_music_state(state)
+		return _native.set_music_state(clamped_state)
 	if _music == 0:
 		return false
-	var clamped_state := clampi(state, 0, 4)
+	if clamped_state == 0 and prev_state != 0:
+		_explore_entry_index = (_explore_entry_index + 1) % 3
+		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
+			"ExploreEntry", float(_explore_entry_index), true)
 	var ok := int(ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
 		"MusicState", float(clamped_state), ignore_seek_speed)) == 0
 	if activity >= 0.0:
 		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
-			"Activity", clampf(activity, 0.0, 1.0), ignore_seek_speed)
+			"Activity", _last_activity, ignore_seek_speed)
 	return ok
 
 
@@ -842,6 +864,8 @@ func diagnostics() -> Dictionary:
 		"tension": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Tension") if _music != 0 else 0.0,
 		"war": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "War") if _music != 0 else 0.0,
 		"ceremony": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Ceremony") if _music != 0 else 0.0,
+		"music_state": int(round(float(ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "MusicState")))) if _music != 0 else 0,
+		"explore_entry": int(round(float(ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "ExploreEntry")))) if _music != 0 else 0,
 		"population": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Population") if _music != 0 else 0.0,
 		"camera_zoom": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "CameraZoom") if _music != 0 else 0.5,
 		"loop_section": int(round(float(ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "LoopSection")))) if _music != 0 else 0,

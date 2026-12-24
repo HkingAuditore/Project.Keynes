@@ -42,7 +42,7 @@ static func _agrarian() -> Dictionary:
 			_opt("clan_granary", "宗族义仓", "农本精耕", "民生护盾",
 				"丰年储粮，荒岁济民。", "适合人口扩张流与低死亡率人口理念。",
 				"people", false, [1, 1],
-				[1, 0, "财政吃紧时义仓稳民心", "resource.fertile_soil", "route.crop."],
+				[1, 0, "财政吃紧时义仓稳民心", "resource.arable_land", "route.crop."],
 				[["country.output.agriculture_factor", 2, 1.15],
 				 ["country.population.death_factor", 2, 0.85],
 				 ["country.household.consumption_factor", 2, 0.92],

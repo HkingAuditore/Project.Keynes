@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="ParameterPreset" id="{84675e73-86cc-4966-baa1-ee3aa38f01e4}">
+		<property name="name">
+			<value>AmbFrontline</value>
+		</property>
+		<relationship name="folder">
+			<destination>{a418e0de-c7d0-05c9-280a-b529dc02e12e}</destination>
+		</relationship>
+		<relationship name="parameter">
+			<destination>{e7b2f21c-3fde-4abe-83bc-b1e074a93e66}</destination>
+		</relationship>
+	</object>
+	<object class="GameParameter" id="{e7b2f21c-3fde-4abe-83bc-b1e074a93e66}">
+		<property name="initialValue">
+			<value>0</value>
+		</property>
+	</object>
+</objects>

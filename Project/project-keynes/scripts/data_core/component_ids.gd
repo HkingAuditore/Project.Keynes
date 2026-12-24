@@ -164,7 +164,6 @@ const CELL_CANAL_WATER: StringName = &"cell.canal_water"                        
 # 重 build GDExtension（见 ResourceProfileRegistry SOP）。
 const CELL_RES_TIMBER_RESERVE: StringName = &"cell.res_timber_reserve"             # f32 木材
 const CELL_RES_STONE_RESERVE: StringName = &"cell.res_stone_reserve"               # f32 石料
-const CELL_RES_FERTILE_SOIL_RESERVE: StringName = &"cell.res_fertile_soil_reserve" # f32 肥沃土壤
 const CELL_RES_COAL_RESERVE: StringName = &"cell.res_coal_reserve"                 # f32 煤炭
 const CELL_RES_OIL_RESERVE: StringName = &"cell.res_oil_reserve"                   # f32 石油
 const CELL_RES_NATURAL_GAS_RESERVE: StringName = &"cell.res_natural_gas_reserve"   # f32 天然气
@@ -194,7 +193,6 @@ const CELL_RES_SULFUR_RESERVE: StringName = &"cell.res_sulfur_reserve"
 const CELL_RES_FLINT_RESERVE: StringName = &"cell.res_flint_reserve"
 const CELL_RES_TIMBER_EXTRA_CHANGE: StringName = &"cell.res_timber_extra_change"             # f32 外部一次性增减
 const CELL_RES_STONE_EXTRA_CHANGE: StringName = &"cell.res_stone_extra_change"               # f32 外部一次性增减
-const CELL_RES_FERTILE_SOIL_EXTRA_CHANGE: StringName = &"cell.res_fertile_soil_extra_change" # f32 外部一次性增减
 const CELL_RES_COAL_EXTRA_CHANGE: StringName = &"cell.res_coal_extra_change"                 # f32 外部一次性增减
 const CELL_RES_OIL_EXTRA_CHANGE: StringName = &"cell.res_oil_extra_change"                   # f32 外部一次性增减
 const CELL_RES_NATURAL_GAS_EXTRA_CHANGE: StringName = &"cell.res_natural_gas_extra_change"   # f32 外部一次性增减

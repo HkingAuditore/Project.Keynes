@@ -99,6 +99,8 @@ var economic_sector_id: String = ""
 ## intermediate values (1..65535) are optional soft enhancers adding a capped
 ## productivity bonus on top of 100% bare output.
 @export var input_required_q16: PackedInt32Array = PackedInt32Array()
+## Per-slot output bonus of optional equipment; 0 shares the common soft cap.
+@export var input_bonus_q16: PackedInt32Array = PackedInt32Array()
 ## Optional parallel input constraints. Empty category IDs preserve exact-good
 ## recipes. A category input accepts every technology-available good in that
 ## category whose production quality meets the minimum; its good-level Q16

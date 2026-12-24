@@ -42,8 +42,6 @@ const SIGNAL_ROWS := [
 		ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.biological"], [], [], true],
 	["resource.stone", "石料", ResearchSignalDefinitionScript.Kind.RESOURCE,
 		ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.mineral"], [], [], true],
-	["resource.fertile_soil", "肥沃土壤", ResearchSignalDefinitionScript.Kind.RESOURCE,
-		ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.land"], [], [], true],
 	["resource.arable_land", "旱地承载力", ResearchSignalDefinitionScript.Kind.RESOURCE,
 		ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.land"], [], [], true],
 	["resource.paddy_land", "水田承载力", ResearchSignalDefinitionScript.Kind.RESOURCE,
@@ -302,7 +300,7 @@ const BIO_OCCUPANCY_BY_ID := {
 		"introduce_goods": ["rice_grain"],
 	},
 	"bio.potato": {
-		"carrier": "arable_land", "carrier_alt": "fertile_soil",
+		"carrier": "arable_land",
 		"temp_lo": 0.14, "temp_hi": 0.50, "moist_lo": 0.22, "moist_hi": 0.88,
 		"elev_lo": 0.18, "elev_hi": 1.0, "veg": _VEG_POTATO,
 		"flags": OCCUPANCY_FLAG_FORBID_WARM,

@@ -286,8 +286,8 @@ func _test_neighbor_spatial_synergies(
 	# 1. guild_putting_out (NEIGHBORS_R1_ONLY = 18): binds R1 neighbor cell 1, excludes source cell 0.
 	var pack := _single_effect_catalogs("guild_putting_out")
 	var ext := _setup_world(pack.catalog, pack.effect_ir, mod_ir, 2, 720101, "AUTO", [0, 1], [0], 14, false,
-		PackedStringArray(["tech.gathering", "tech.wild_flax_collection", "tech.fiber_twisting", "tech.stone_tools"]))
-	_bootstrap_multi_cell_founder(ext, pack.catalog, 2, 0, "bast_wrap_shelter", "gathering_ground", 220, 120, 40)
+		PackedStringArray(["tech.gathering", "tech.wild_flax_collection", "tech.hide_scraping", "tech.stone_tools"]))
+	_bootstrap_multi_cell_founder(ext, pack.catalog, 2, 0, "hide_scraping_shelter", "gathering_ground", 220, 120, 40)
 	_promote_branch_prestige(ext, 0)
 	var page: Dictionary = ext.get_family_cell_snapshot(0, 0, 8)
 	var fh := int((page.family_handles as PackedInt64Array)[0])

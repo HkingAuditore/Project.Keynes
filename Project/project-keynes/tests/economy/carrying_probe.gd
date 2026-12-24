@@ -10,7 +10,6 @@ const CountryTestHelper = preload("res://tests/country/country_test_helper.gd")
 const RESERVES := {
 	"timber": 5297452.5,
 	"stone": 127103000.0,
-	"fertile_soil": 277584.47,
 	"coal": 276426340.0,
 	"oil": 6509428.0,
 	"natural_gas": 10527929.0,

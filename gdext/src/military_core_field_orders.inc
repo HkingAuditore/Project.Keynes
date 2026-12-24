@@ -21,7 +21,6 @@ const char *MilitaryCore::field_order_error(const MilitaryCommand &cmd) const {
     if (!cmd.other || cmd.army || !cmd.ints.empty() || !cmd.longs.empty() || !cmd.cells.empty()) return "corps_bad_order";
     const auto owner = country_slot_for_handle(cmd.country);
     if (owner < 0) return "command_unknown_country";
-    if (country_at_war(owner)) return "front_command_required";
     const bool explore = cmd.op == MCMD_CORPS_EXPLORE;
     const bool split = cmd.op == MCMD_CORPS_SPLIT;
     if (explore && cmd.count != 0) return "corps_bad_order";
@@ -40,7 +39,8 @@ const char *MilitaryCore::field_order_error(const MilitaryCommand &cmd) const {
         auto group = field_group(_corps, id);
         if (group == _corps.end() || group->id != id || group->country != cmd.country || group->is_template)
             return "corps_unknown";
-        if (group->closing || group->recalling || group->front || group->armies.empty() || !group->returns.empty() ||
+        if (group->front || group->opening) return "front_command_required";
+        if (group->closing || group->recalling || group->armies.empty() || !group->returns.empty() ||
             ((merge || split) && (!group->incoming.empty() || !group->transfers.empty()))) return "corps_busy";
         if (group->armies.size() != 1) return "corps_scattered";
         if (merge || split) {

@@ -54,27 +54,28 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 		neighbors.append({"id": other.id, "cells": {"name": {"text": name, "icon": "military.banner"},
 			"heads": {"text": str(other.actual_heads)}, "owner": {"text": "本国"}}})
 	var enabled: bool = row.field_error == ""
-	var at_war_field: bool = row.explore_error == "front_command_required" or not vm.snapshot().get("wars", []).is_empty()
-	var reason := "" if at_war_field else String(FIELD_REASONS.get(row.explore_error, ""))
+	var at_war: bool = not vm.snapshot().get("wars", []).is_empty()
+	var front_controlled: bool = int(row.get("front_id", 0)) != 0 or int(row.get("opening", 0)) != 0 or row.field_error == "front_command_required"
+	var reason := "" if front_controlled else String(FIELD_REASONS.get(row.explore_error, ""))
 	var notes := PackedStringArray()
-	if not at_war_field and not enabled and not String(FIELD_REASONS.get(row.field_error, "")).is_empty():
+	if not front_controlled and not enabled and not String(FIELD_REASONS.get(row.field_error, "")).is_empty():
 		notes.append(String(FIELD_REASONS.get(row.field_error, "")))
 	elif not reason.is_empty():
 		notes.append(reason)
 	if row.get("incoming_heads", 0) > 0 or row.get("unassigned_heads", 0) > 0:
 		notes.append("补员在途 %d 人　·　待补 %d 人" % [row.incoming_heads, row.unassigned_heads])
 	var actions := [{"id": "locate", "enabled": focus >= 0}]
-	if not at_war_field: actions += [{"id": "move", "enabled": enabled}, {"id": "area", "enabled": enabled},
+	if not front_controlled: actions += [{"id": "move", "enabled": enabled}, {"id": "area", "enabled": enabled},
 		{"id": "explore", "enabled": row.explore_error == "", "reason": reason},
 		{"id": "stop", "enabled": enabled and (scouts > 0 or row.marching_heads > 0)}]
 	return {"ok": true, "kind": "army", "identity": "field:%d" % id, "corps_id": id,
 		"selected": id, "focus_cell": focus, "kicker": "军团指挥", "icon": &"military.banner",
 		"title": row.name if row.name else "军团 #%d" % id,
 		"subtitle": "%s · 实到 %d / %d 人" % [vm.cell_name(focus), heads, row.target_heads],
-		"heads": heads, "targets": {} if at_war_field else targets, "at_war": at_war_field,
+		"heads": heads, "targets": {} if front_controlled else targets, "at_war": at_war,
 		"deploy_label": "调整战线" if row.front_id else ("开辟新战线" if id in Situation.idle_corps(vm.snapshot())
 			and Situation.open_front_block(vm.snapshot()).is_empty() else "派往战线"),
-		"merge_disabled": not enabled or at_war_field,
+		"merge_disabled": not enabled or front_controlled,
 		"split_error": String(FIELD_REASONS.get(row.split_error, row.split_error)),
 		"kpis": [
 			{"title": "组织度", "kind": "percent", "value": vm._ratio(row.organization_q16), "icon": &"military.unit.line"},

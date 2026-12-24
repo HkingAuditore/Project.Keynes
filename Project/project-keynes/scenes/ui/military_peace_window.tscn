@@ -173,6 +173,56 @@ layout_mode = 2
 theme_type_variation = &"PKDossierCaption"
 autowrap_mode = 3
 
+[node name="IncomingOfferNote" type="PanelContainer" parent="Frame/Box/Scroll/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKPaperNote"
+
+[node name="IncomingBox" type="VBoxContainer" parent="Frame/Box/Scroll/Body/IncomingOfferNote"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="IncomingHeader" type="HBoxContainer" parent="Frame/Box/Scroll/Body/IncomingOfferNote/IncomingBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="IncomingKicker" type="Label" parent="Frame/Box/Scroll/Body/IncomingOfferNote/IncomingBox/IncomingHeader"]
+layout_mode = 2
+theme_type_variation = &"PKPaperTag"
+text = "对方来使提案"
+
+[node name="IncomingMeta" type="Label" parent="Frame/Box/Scroll/Body/IncomingOfferNote/IncomingBox/IncomingHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierCaption"
+horizontal_alignment = 2
+
+[node name="IncomingSummary" type="Label" parent="Frame/Box/Scroll/Body/IncomingOfferNote/IncomingBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+autowrap_mode = 3
+
+[node name="IncomingActions" type="HBoxContainer" parent="Frame/Box/Scroll/Body/IncomingOfferNote/IncomingBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AcceptOfferButton" type="Button" parent="Frame/Box/Scroll/Body/IncomingOfferNote/IncomingBox/IncomingActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKSealPrimaryButton"
+text = "接受对方和约"
+
+[node name="RejectOfferButton" type="Button" parent="Frame/Box/Scroll/Body/IncomingOfferNote/IncomingBox/IncomingActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKHUDButton"
+text = "拒绝对方提案"
+
 [node name="TermsNote" type="PanelContainer" parent="Frame/Box/Scroll/Body"]
 layout_mode = 2
 theme_type_variation = &"PKPaperNote"
@@ -186,6 +236,7 @@ layout_mode = 2
 theme_override_constants/separation = 8
 
 [node name="TermsKicker" type="Label" parent="Frame/Box/Scroll/Body/TermsNote/TermsBox/TermsHeader"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKPaperTag"
 text = "议和条款"

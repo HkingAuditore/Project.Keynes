@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "empire",
+  "folder": "EmpireAge",
+  "bank": "Music_empire",
+  "bpm": 96,
+  "key": "F Major / D Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_imperial_horizon",
+      "label": "帝国疆域 · 古地中海里拉竖琴室内弦乐与民歌女声",
+      "file": "explore_imperial_horizon.wav",
+      "duration_seconds": 150.047,
+      "lufs": -15.5,
+      "peak_db": -1.0
+    },
+    {
+      "id": "explore_grand_voyage",
+      "label": "盛世远航 · 跨洲古商路乌德古筝竹笛与大提琴民歌",
+      "file": "explore_grand_voyage.wav",
+      "duration_seconds": 150.047,
+      "lufs": -17.32,
+      "peak_db": -1.0
+    },
+    {
+      "id": "explore_continental_twilight",
+      "label": "大陆黄昏 · 独奏大提琴古鲁特木管与古老圣咏轻哼",
+      "file": "explore_continental_twilight.wav",
+      "duration_seconds": 150.047,
+      "lufs": -14.69,
+      "peak_db": -1.0
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "帝国盛景 · 端庄古典室内管弦与双簧管圆号",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 135.027,
+      "lufs": -14.5,
+      "peak_db": -2.38
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "大国棋局 · 低音巴松与克制弦乐外交暗战",
+      "file": "state_tension.wav",
+      "duration_seconds": 120.033,
+      "lufs": -14.5,
+      "peak_db": -2.15
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "大陆会战 · 悲壮帝国弦乐主旋律与圆号长号对答",
+      "file": "state_war.wav",
+      "duration_seconds": 135.027,
+      "lufs": -14.5,
+      "peak_db": -1.87
+    }
+  ],
+  "transition": {
+    "event_name": "era_kingdom_to_empire",
+    "file": "transition_kingdom_to_empire.wav",
+    "duration_seconds": 10.057,
+    "lufs": -14.0,
+    "peak_db": -3.16
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "exploration",
+  "folder": "ExplorationAge",
+  "bank": "Music_exploration",
+  "bpm": 96,
+  "key": "Bb Major / G Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_atlantic_sails",
+      "label": "远洋扬帆 · 凯尔特哨笛小提琴手风琴与海洋民歌女声",
+      "file": "explore_atlantic_sails.wav",
+      "duration_seconds": 150.047,
+      "lufs": -14.5,
+      "peak_db": -1.71
+    },
+    {
+      "id": "explore_iberian_caravel",
+      "label": "新大陆航路 · 西班牙吉他羽管键琴与安第斯民歌",
+      "file": "explore_iberian_caravel.wav",
+      "duration_seconds": 150.073,
+      "lufs": -14.5,
+      "peak_db": -2.85
+    },
+    {
+      "id": "explore_spice_archipelago",
+      "label": "香料群岛 · 海洋竖琴竹笛南洋木琴与水手号子男声",
+      "file": "explore_spice_archipelago.wav",
+      "duration_seconds": 150.047,
+      "lufs": -14.5,
+      "peak_db": -2.43
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "黄金港口 · 古典吉他手风琴与远洋商港小调",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 135.079,
+      "lufs": -15.48,
+      "peak_db": -1.0
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "迷雾海域 · 孤寂大提琴手风琴与远方船钟",
+      "file": "state_tension.wav",
+      "duration_seconds": 120.033,
+      "lufs": -14.5,
+      "peak_db": -2.59
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "风帆战列 · 肃杀海军小鼓西班牙吉他与冷峻号角",
+      "file": "state_war.wav",
+      "duration_seconds": 135.027,
+      "lufs": -14.5,
+      "peak_db": -3.24
+    }
+  ],
+  "transition": {
+    "event_name": "era_empire_to_exploration",
+    "file": "transition_empire_to_exploration.wav",
+    "duration_seconds": 10.031,
+    "lufs": -14.0,
+    "peak_db": -4.14
+  }
+}

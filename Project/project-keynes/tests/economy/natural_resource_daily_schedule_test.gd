@@ -115,9 +115,11 @@ func _run() -> void:
 	_expect("habitat-valid reserve evolved over 24 sparse wilderness days",
 		absf(habitat_sum_after - habitat_sum_before) > 0.01 or absf(after - before) > 0.002)
 
-	# ── 公式鲁棒性：全部 30 种资源在多日演化后必须有限且非负。
+	# 目录中的资源在多日演化后必须有限且非负。
 	var profiles: Array = ResourceProfileRegistry.ordered()
-	_expect("registry loaded 31 resources", profiles.size() == 31)
+	_expect("registry loaded 19 resources with the retired land lane removed",
+		profiles.size() == 19 and not profiles.any(
+			func(profile): return String(profile.id) == "fertile_soil"))
 	var all_finite_nonnegative: bool = true
 	var bad_detail: String = ""
 	for p in profiles:
@@ -141,7 +143,7 @@ func _run() -> void:
 			break
 	if not all_finite_nonnegative:
 		printerr("  [detail] %s" % bad_detail)
-	_expect("all 31 resources finite & nonnegative", all_finite_nonnegative)
+	_expect("all %d resources finite & nonnegative" % profiles.size(), all_finite_nonnegative)
 
 	# 空野 60 日桶会在命中日一次性入账整段 dt，尾段允许一次有界跳跃，但不能非有限。
 	var saltpeter_tail: float = _tail_max_step(saltpeter_seq, 5)

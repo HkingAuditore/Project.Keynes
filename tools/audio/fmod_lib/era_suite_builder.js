@@ -438,6 +438,7 @@ function buildPlaylistAdaptiveSuite(cfg) {
     var ceremonyParam = addOrGetParam(ev, { name: "Ceremony", type: P.parameterType.User, min: 0.0, max: 1.0 });
     var stateParam = addOrGetParam(ev, { name: "MusicState", type: P.parameterType.UserDiscrete, min: 0, max: 4 });
     var activityParam = addOrGetParam(ev, { name: "Activity", type: P.parameterType.User, min: 0.0, max: 1.0 });
+    var exploreEntryParam = addOrGetParam(ev, { name: "ExploreEntry", type: P.parameterType.UserDiscrete, min: 0, max: 2 });
 
     try {
         popParam.initialValue = 0.0;
@@ -451,6 +452,7 @@ function buildPlaylistAdaptiveSuite(cfg) {
         stateParam.initialValue = 0;
         activityParam.initialValue = 0.0;
         activityParam.seekSpeed = 0.5;
+        exploreEntryParam.initialValue = 0;
     } catch (eParam) {
         console.log("  v5 parameter note: " + eParam);
     }
@@ -488,6 +490,7 @@ function buildPlaylistAdaptiveSuite(cfg) {
     var exploreTracks = cfg.exploreTracks || [];
     var exploreStart = 0.0;
     var exploreMarker = mt.addNamedMarker("State_Explore", 0.0);
+    var exploreEntryMarkers = [];
 
     for (var i = 0; i < exploreTracks.length; i++) {
         var tr = exploreTracks[i];
@@ -505,9 +508,9 @@ function buildPlaylistAdaptiveSuite(cfg) {
             snd.fadeOutCurve = makeFadeCurve("FadeCurve", cursor + Math.max(0.0, trLen - overlap), 1.0, cursor + trLen, 0.0);
         }
 
-        if (i === 0) mt.addNamedMarker("Loop_A_Start", cursor);
-        if (i === 1) mt.addNamedMarker("Loop_B_Start", cursor);
-        if (i === 2) mt.addNamedMarker("Loop_C_Start", cursor);
+        if (i === 0) exploreEntryMarkers.push(mt.addNamedMarker("Loop_A_Start", cursor));
+        if (i === 1) exploreEntryMarkers.push(mt.addNamedMarker("Loop_B_Start", cursor));
+        if (i === 2) exploreEntryMarkers.push(mt.addNamedMarker("Loop_C_Start", cursor));
 
         if (i < 3) {
             var subLabel = ["Loop_A_Only", "Loop_B_Only", "Loop_C_Only"][i];
@@ -564,7 +567,38 @@ function buildPlaylistAdaptiveSuite(cfg) {
 
     // Wire true 2.8s crossfade Transition Regions between all MusicStates
     // (source fades out smoothly while destination fades in — never a silent gap or hard cut).
+    // Returning to Explore (state 0) routes through ExploreEntry (0/1/2) so the playlist
+    // rotates across Loop_A/B/C instead of always restarting track 1 at 0.0s.
     var xfadeLen = 2.8;
+    function addCrossfadeTransition(srcBound, dstMarker, toStateVal, entryIdx) {
+        var transReg = P.create("TransitionRegion");
+        transReg.position = srcBound.start;
+        transReg.length = srcBound.length;
+        transReg.timeline = ev.timeline;
+        transReg.markerTrack = mtTrans;
+        transReg.destination = dstMarker;
+        transReg.quantizationInterval = 0; // Immediate smooth crossfade on state change
+        transReg.addParameterCondition(stateParam, toStateVal, toStateVal);
+        transReg.addParameterCondition(sectionParam, 0, 0);
+        if (entryIdx !== null && entryIdx !== undefined) {
+            transReg.addParameterCondition(exploreEntryParam, entryIdx, entryIdx);
+        }
+        var tl = P.create("TransitionTimeline");
+        tl.length = xfadeLen;
+        transReg.transitionTimeline = tl;
+
+        var srcSnd = trkScore.addSound(tl, "TransitionSourceSound", 0.0, xfadeLen);
+        var dstSnd = trkScore.addSound(tl, "TransitionDestinationSound", 0.0, xfadeLen);
+
+        var foCurve = makeFadeCurve("TransitionSourceFadeOutCurve", 0.0, 1.0, xfadeLen, 0.0);
+        foCurve.relatedModule = dstSnd;
+        srcSnd.fadeOutCurve = foCurve;
+
+        var fiCurve = makeFadeCurve("TransitionDestinationFadeInCurve", 0.0, 0.0, xfadeLen, 1.0);
+        fiCurve.relatedModule = srcSnd;
+        dstSnd.fadeInCurve = fiCurve;
+    }
+
     var allStates = [0, 1, 2, 3, 4];
     for (var a = 0; a < allStates.length; a++) {
         var fromSt = allStates[a];
@@ -577,29 +611,13 @@ function buildPlaylistAdaptiveSuite(cfg) {
             if (!dstMarker) continue;
             if (fromSt === 1 && toSt === 4) continue;
             if (fromSt === 4 && toSt === 1) continue;
-            var transReg = P.create("TransitionRegion");
-            transReg.position = src.start;
-            transReg.length = src.length;
-            transReg.timeline = ev.timeline;
-            transReg.markerTrack = mtTrans;
-            transReg.destination = dstMarker;
-            transReg.quantizationInterval = 0; // Immediate smooth crossfade on state change
-            transReg.addParameterCondition(stateParam, toSt, toSt);
-            transReg.addParameterCondition(sectionParam, 0, 0);
-            var tl = P.create("TransitionTimeline");
-            tl.length = xfadeLen;
-            transReg.transitionTimeline = tl;
-
-            var srcSnd = trkScore.addSound(tl, "TransitionSourceSound", 0.0, xfadeLen);
-            var dstSnd = trkScore.addSound(tl, "TransitionDestinationSound", 0.0, xfadeLen);
-
-            var foCurve = makeFadeCurve("TransitionSourceFadeOutCurve", 0.0, 1.0, xfadeLen, 0.0);
-            foCurve.relatedModule = dstSnd;
-            srcSnd.fadeOutCurve = foCurve;
-
-            var fiCurve = makeFadeCurve("TransitionDestinationFadeInCurve", 0.0, 0.0, xfadeLen, 1.0);
-            fiCurve.relatedModule = srcSnd;
-            dstSnd.fadeInCurve = fiCurve;
+            if (toSt === 0 && exploreEntryMarkers.length >= 2) {
+                for (var eIdx = 0; eIdx < exploreEntryMarkers.length; eIdx++) {
+                    addCrossfadeTransition(src, exploreEntryMarkers[eIdx], 0, eIdx);
+                }
+            } else {
+                addCrossfadeTransition(src, dstMarker, toSt, null);
+            }
         }
     }
 

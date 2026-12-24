@@ -1,3 +1,55 @@
+// Format a standing enemy peace proposal for MilitaryPeaceWindow review.
+static Dictionary pack_incoming_peace_offer(const MilitaryCore &core, const DiplomacyProposal &offer) {
+    Dictionary out;
+    out["proposal_id"] = static_cast<int64_t>(offer.id);
+    out["from_handle"] = static_cast<int64_t>(offer.from_handle);
+    out["from_slot"] = static_cast<int64_t>(core.country_slot_for_handle(offer.from_handle));
+    out["created_day"] = offer.created_day;
+    Array terms;
+    const size_t count = offer.ints.size() / 3;
+    for (size_t i = 0; i < count; ++i) {
+        const int32_t kind = offer.ints[i * 3 + 0];
+        const int32_t subject = offer.ints[i * 3 + 1];
+        const int64_t amount = i < offer.longs.size() ? offer.longs[i] : 0;
+        Dictionary term;
+        switch (kind) {
+            case MPEACE_WHITE:
+                term["kind"] = "white";
+                break;
+            case MPEACE_CEDE_CELL:
+                term["kind"] = "cede";
+                term["cell"] = static_cast<int64_t>(subject);
+                break;
+            case MPEACE_ANNEX:
+                term["kind"] = "annex";
+                break;
+            case MPEACE_LUMP_SUM:
+                term["kind"] = "lump_sum";
+                term["amount"] = static_cast<double>(amount) / static_cast<double>(MILITARY_MONEY_SCALE);
+                break;
+            case MPEACE_INSTALLMENTS:
+                term["kind"] = "installments";
+                term["n"] = static_cast<int64_t>(subject);
+                term["amount"] = static_cast<double>(amount) / static_cast<double>(MILITARY_MONEY_SCALE);
+                break;
+            case MPEACE_GOODS:
+                term["kind"] = "goods";
+                term["good"] = static_cast<int64_t>(subject);
+                term["amount"] = static_cast<double>(amount) / static_cast<double>(MILITARY_GOODS_SCALE);
+                break;
+            case MPEACE_RETURN_OCCUPATION:
+                term["kind"] = "return";
+                term["cell"] = static_cast<int64_t>(subject);
+                break;
+            default:
+                continue;
+        }
+        terms.push_back(term);
+    }
+    out["terms"] = terms;
+    return out;
+}
+
 // Relations of one country with every other, read from the published copy.
 static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, int32_t slot,
         int64_t published_day) {

@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "steam",
+  "folder": "SteamAge",
+  "bank": "Music_steam",
+  "bpm": 104,
+  "key": "Ab Major / F Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_iron_railways",
+      "label": "钢铁铁路 · 维多利亚浪漫交响与律动弦乐",
+      "file": "explore_iron_railways.wav",
+      "duration_seconds": 144.89,
+      "lufs": -14.5,
+      "peak_db": -3.27
+    },
+    {
+      "id": "explore_victorian_metropolis",
+      "label": "雾都宏图 · 浪漫派大提琴铜管与空灵女声",
+      "file": "explore_victorian_metropolis.wav",
+      "duration_seconds": 142.64,
+      "lufs": -14.5,
+      "peak_db": -1.32
+    },
+    {
+      "id": "explore_world_exposition",
+      "label": "万国博览 · 蒸汽浪漫华尔兹与厚重无词合唱",
+      "file": "explore_world_exposition.wav",
+      "duration_seconds": 145.09,
+      "lufs": -14.5,
+      "peak_db": -1.76
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "维多利亚博览 · 蒸汽律动弦乐与优雅沙龙钢琴",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 131.9,
+      "lufs": -14.5,
+      "peak_db": -1.75
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "雾都暗潮 · 侦探大提琴机械滴答与冷寂钢琴",
+      "file": "state_tension.wav",
+      "duration_seconds": 114.39,
+      "lufs": -14.5,
+      "peak_db": -3.1
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "铁甲重炮 · 维多利亚悲壮弦乐主旋律与工业律动",
+      "file": "state_war.wav",
+      "duration_seconds": 126.34,
+      "lufs": -14.5,
+      "peak_db": -3.24
+    }
+  ],
+  "transition": {
+    "event_name": "era_enlightenment_to_steam",
+    "file": "transition_enlightenment_to_steam.wav",
+    "duration_seconds": 10.057,
+    "lufs": -14.0,
+    "peak_db": -4.14
+  }
+}

@@ -6,6 +6,7 @@ extends RefCounted
 ##   上游原料 / 自然资源 -> 产出建筑（按科技解锁与升级阶梯排列）-> 聚焦物资 -> 下游去向。
 
 const ChainIndex = preload("res://scripts/ui/good_production_chain_index.gd")
+const PlacementCatalog = preload("res://scripts/economy/building_placement_catalog.gd")
 
 const GOODS_SCALE := 1000.0
 const Q16_ONE := 65536
@@ -361,16 +362,29 @@ func _build_building_inputs(type_id: int, target_good_idx: int) -> Array[Diction
 	var in_goods: PackedInt32Array = _catalog.get("building_input_good_ids", PackedInt32Array())
 	var in_qtys: PackedInt64Array = _catalog.get("building_input_quantities", PackedInt64Array())
 	var in_req: PackedInt32Array = _catalog.get("building_input_required_q16", PackedInt32Array())
+	var in_bonus: PackedInt32Array = _catalog.get("building_input_bonus_q16", PackedInt32Array())
 	var cand_off: PackedInt32Array = _catalog.get("building_input_candidate_offsets", PackedInt32Array())
 	var cand_goods: PackedInt32Array = _catalog.get("building_input_candidate_good_ids", PackedInt32Array())
 	if type_id + 1 < in_off.size():
-		for edge in range(int(in_off[type_id]), mini(int(in_off[type_id + 1]), in_goods.size())):
+		var begin_edge := int(in_off[type_id])
+		var end_edge := mini(int(in_off[type_id + 1]), in_goods.size())
+		var soft_weight_sum := 0
+		for edge in range(begin_edge, end_edge):
+			var r_v := clampi(int(in_req[edge]) if edge < in_req.size() else Q16_ONE, 0, Q16_ONE)
+			var b_v := int(in_bonus[edge]) if edge < in_bonus.size() else 0
+			if r_v > 0 and r_v < Q16_ONE and b_v <= 0:
+				soft_weight_sum += r_v
+		for edge in range(begin_edge, end_edge):
 			var g_idx := int(in_goods[edge])
 			if g_idx < 0 or g_idx >= _good_ids.size():
 				continue
 			var gid := String(_good_ids[g_idx])
 			var qty := int(in_qtys[edge]) if edge < in_qtys.size() else 0
 			var req_q16 := int(in_req[edge]) if edge < in_req.size() else Q16_ONE
+			var explicit_bonus := int(in_bonus[edge]) if edge < in_bonus.size() else 0
+			var eff_bonus := PlacementCatalog.soft_input_marginal_bonus_q16(req_q16, explicit_bonus, soft_weight_sum)
+			var bonus_text := "+%d%%" % int(round(float(eff_bonus) * 100.0 / float(Q16_ONE))) \
+				if eff_bonus > 0 else ""
 			var substitutes := _substitution_entries(edge, g_idx, cand_off, cand_goods)
 			rows.append({
 				"key": "good:" + gid,
@@ -381,6 +395,8 @@ func _build_building_inputs(type_id: int, target_good_idx: int) -> Array[Diction
 				"icon": IconCatalog.good_semantic(gid),
 				"qty_text": "%s/日" % _format_goods_qty(qty) if qty > 0 else "",
 				"required": req_q16 <= 0 or req_q16 >= Q16_ONE,
+				"bonus_q16": eff_bonus,
+				"bonus_text": bonus_text,
 				"substitutes": substitutes,
 				"substitution_text": _format_substitution(substitutes),
 				"cycle": _is_mutual_dependency(g_idx, target_good_idx),
@@ -473,6 +489,10 @@ func _collect_visible_inputs(producers: Array[Dictionary]) -> Array[Dictionary]:
 					existing["required"] = true
 				if bool(inp.get("cycle", false)):
 					existing["cycle"] = true
+				var cand_bonus := int(inp.get("bonus_q16", 0))
+				if cand_bonus > int(existing.get("bonus_q16", 0)):
+					existing["bonus_q16"] = cand_bonus
+					existing["bonus_text"] = String(inp.get("bonus_text", ""))
 				var merged := _merge_substitutes(existing.get("substitutes", []), inp.get("substitutes", []))
 				existing["substitutes"] = merged
 				if not merged.is_empty():

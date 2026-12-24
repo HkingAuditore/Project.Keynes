@@ -21,7 +21,6 @@ WORK = ROOT / "work"
 
 # Flora (wheat/maize) moved to pilot_flora.py: they are RGBA scatter covers now.
 TILES = {
-    "fertile_soil": "soil.fertile/soil_try1.png",
 }
 SPRITES = {
     "cattle": "bio.cattle/cattle_top_v2.png",

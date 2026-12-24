@@ -106,6 +106,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 a.path_cursor[s] = 0;
                 a.target_cell[s] = -1;
                 a.move_points_q16[s] = 0;
+                mp = 0;
                 break;
             }
             const bool leaving = withdrawal_step(*this, cur, next, exit, digest);
@@ -134,12 +135,16 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 if (a.mission[s] == (uint8_t)MILITARY_MISSION_MOVE) {
                     a.mission[s] = (uint8_t)MILITARY_MISSION_NONE;
                 }
+                mp = 0;
                 break;
             }
             if (mp < cost) break;                       // out of move points
             // ZOC: an army already in a fight cannot slip past into another
             // cell that is adjacent to a hostile formation (design 7.3).
-            if (engaged && has_hostile_adjacent_army(next, owner)) break;
+            if (engaged && has_hostile_adjacent_army(next, owner)) {
+                mp = 0;
+                break;
+            }
             // Entering an enemy-controlled cell opens an engagement instead of
             // stepping in; the army halts on the border. Water carries no land
             // engagement (design §7.4: a seaborne army never fights on the way),
@@ -159,6 +164,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                          !amphibious_assault))) {
                         a.path_cursor[s] = a.path_len[s];
                         a.target_cell[s] = -1;
+                        mp = 0;
                         break;
                     }
                     const int32_t defender = effective;
@@ -197,6 +203,9 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
             a.cell[s] == a.target_cell[s] && corps_member(army_handle(slot))) {
             a.target_cell[s] = -1;
             a.mission[s] = MILITARY_MISSION_NONE;
+        }
+        if (a.path_cursor[s] >= a.path_len[s]) {
+            mp = std::min(mp, daily_move_budget(a, s, digest));
         }
         a.move_points_q16[s] = (int32_t)std::min<int64_t>(mp, 0x07FFFFFF);
 

@@ -8,7 +8,7 @@ const BANNED_TERMS := [
 	"ramp", "factor", "cut", "bp", "Q16", "+0%", "-0%", "≥", "≤",
 ]
 const SIGNED_PERCENT_PATTERN := "[+\\-][0-9]+(?:\\.[0-9]+)?%"
-const RAW_RESOURCE_ID_PATTERN := "(?<![a-z0-9_])(?:phosphate_rock|fertile_soil|copper_ore|tin_ore|coal|oil|timber|salt|wild_game|jewelry|fine_clothing|beverages|flint)(?![a-z0-9_])"
+const RAW_RESOURCE_ID_PATTERN := "(?<![a-z0-9_])(?:phosphate_rock|arable_land|copper_ore|tin_ore|coal|oil|timber|salt|wild_game|jewelry|fine_clothing|beverages|flint)(?![a-z0-9_])"
 const CARD_FACE_FORBIDDEN_IDS := [
 	"rice_grain", "wheat_grain", "dryland_crop", "paddy_crop", "fertilizer",
 ]

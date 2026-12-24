@@ -320,16 +320,20 @@ func set_formation_allow_all_for_tests(enabled: bool) -> void:
 ## 换格的部队会单独打上「动画中」标记，由 _process 推进 from→to。
 var strategy_labels: Array[Dictionary] = []
 var covered := {}
+var covered_plates := {}
 var single_heads := {}
 
 
-func set_strategy(labels: Array[Dictionary], hidden: Dictionary, singles: Dictionary) -> void:
+func set_strategy(labels: Array[Dictionary], hidden: Dictionary, singles: Dictionary,
+		hidden_plates: Dictionary = {}) -> void:
+	var redraw := not is_same(labels, strategy_labels) \
+		or covered != hidden or single_heads != singles or covered_plates != hidden_plates
 	single_heads = singles
 	covered = hidden
-	if is_same(labels, strategy_labels):
-		return
+	covered_plates = hidden_plates
 	strategy_labels = labels
-	_queue_overlay_redraw()
+	if redraw:
+		_queue_overlay_redraw()
 
 
 func token_visibility(feed, row: int) -> int:

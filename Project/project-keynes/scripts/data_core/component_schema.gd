@@ -155,7 +155,6 @@ const CELL_SCHEMA: Array = [
 	# ─── Natural resources：per-cell 资源储量（economy.resources）──────────
 	{ name = &"cell.res_timber_reserve", cpp_name = "cell_res_timber_reserve", dtype = F32, track_prev = false, map_field = "res_timber_reserve_arr", prev_field = "", owner = "economy.resources" },
 	{ name = &"cell.res_stone_reserve", cpp_name = "cell_res_stone_reserve", dtype = F32, track_prev = false, map_field = "res_stone_reserve_arr", prev_field = "", owner = "economy.resources" },
-	{ name = &"cell.res_fertile_soil_reserve", cpp_name = "cell_res_fertile_soil_reserve", dtype = F32, track_prev = false, map_field = "res_fertile_soil_reserve_arr", prev_field = "", owner = "economy.resources" },
 	{ name = &"cell.res_coal_reserve", cpp_name = "cell_res_coal_reserve", dtype = F32, track_prev = false, map_field = "res_coal_reserve_arr", prev_field = "", owner = "economy.resources" },
 	{ name = &"cell.res_oil_reserve", cpp_name = "cell_res_oil_reserve", dtype = F32, track_prev = false, map_field = "res_oil_reserve_arr", prev_field = "", owner = "economy.resources" },
 	{ name = &"cell.res_natural_gas_reserve", cpp_name = "cell_res_natural_gas_reserve", dtype = F32, track_prev = false, map_field = "res_natural_gas_reserve_arr", prev_field = "", owner = "economy.resources" },
@@ -185,7 +184,6 @@ const CELL_SCHEMA: Array = [
 	{ name = &"cell.res_flint_reserve", cpp_name = "cell_res_flint_reserve", dtype = F32, track_prev = false, map_field = "res_flint_reserve_arr", prev_field = "", owner = "economy.resources" },
 	{ name = &"cell.res_timber_extra_change", cpp_name = "cell_res_timber_extra_change", dtype = F32, track_prev = false, map_field = "res_timber_extra_change_arr", prev_field = "", owner = "economy.resources" },
 	{ name = &"cell.res_stone_extra_change", cpp_name = "cell_res_stone_extra_change", dtype = F32, track_prev = false, map_field = "res_stone_extra_change_arr", prev_field = "", owner = "economy.resources" },
-	{ name = &"cell.res_fertile_soil_extra_change", cpp_name = "cell_res_fertile_soil_extra_change", dtype = F32, track_prev = false, map_field = "res_fertile_soil_extra_change_arr", prev_field = "", owner = "economy.resources" },
 	{ name = &"cell.res_coal_extra_change", cpp_name = "cell_res_coal_extra_change", dtype = F32, track_prev = false, map_field = "res_coal_extra_change_arr", prev_field = "", owner = "economy.resources" },
 	{ name = &"cell.res_oil_extra_change", cpp_name = "cell_res_oil_extra_change", dtype = F32, track_prev = false, map_field = "res_oil_extra_change_arr", prev_field = "", owner = "economy.resources" },
 	{ name = &"cell.res_natural_gas_extra_change", cpp_name = "cell_res_natural_gas_extra_change", dtype = F32, track_prev = false, map_field = "res_natural_gas_extra_change_arr", prev_field = "", owner = "economy.resources" },

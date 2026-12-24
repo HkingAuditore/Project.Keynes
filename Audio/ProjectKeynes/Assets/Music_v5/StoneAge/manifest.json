@@ -1,0 +1,67 @@
+{
+  "schema": "playlist_v5",
+  "era": "stone",
+  "folder": "StoneAge",
+  "bank": "Music_stone",
+  "bpm": 72,
+  "key": "D Dorian / D Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_steppe_flute",
+      "label": "荒原晨曦 · 骨笛陶埙与空灵女声哼唱",
+      "file": "explore_steppe_flute.wav",
+      "duration_seconds": 150.047,
+      "lufs": -14.5,
+      "peak_db": -2.68
+    },
+    {
+      "id": "explore_savanna_kora",
+      "label": "原野迁徙 · 拇指琴羊皮鼓与原始木管",
+      "file": "explore_savanna_kora.wav",
+      "duration_seconds": 150.047,
+      "lufs": -15.06,
+      "peak_db": -1.0
+    },
+    {
+      "id": "explore_northern_hearth",
+      "label": "岩洞先民 · 石磬骨角与苍茫男声吟唱",
+      "file": "explore_northern_hearth.wav",
+      "duration_seconds": 150.047,
+      "lufs": -14.5,
+      "peak_db": -1.04
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "氏族丰年 · 悠扬木笛温暖竖琴与氏族篝火吟唱",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 135.027,
+      "lufs": -14.5,
+      "peak_db": -1.79
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "寒冬警觉 · 低沉木号与稀疏皮鼓留白",
+      "file": "state_tension.wav",
+      "duration_seconds": 120.033,
+      "lufs": -14.5,
+      "peak_db": -4.27
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "部族冲突 · 纯原始兽皮战鼓与骨角律动",
+      "file": "state_war.wav",
+      "duration_seconds": 135.027,
+      "lufs": -14.54,
+      "peak_db": -1.0
+    }
+  ],
+  "transition": null
+}

@@ -822,7 +822,7 @@ def build_traits() -> list[dict]:
     ], techs=["电气时代"]))
     rows.append(trait("i033_oil", "石油财团", "提高石油与石化投资。", [
         behavior(AXIS_INVEST, "oil_collector", -1),
-        behavior(AXIS_INVEST, "early_oil_well", -1),
+        behavior(AXIS_INVEST, "oil_collector", -1),
         behavior(AXIS_INVEST, "refined_fuel_plant", -1),
         behavior(AXIS_CAREER, "petroleum_worker", -1),
     ], techs=["电气时代"], resources=["oil"]))

@@ -128,6 +128,64 @@ SOUNDSCAPE_SPECS: dict[str, dict] = {
             (1.5, "Clean outdoor foley recording of gentle leather horse harness creaking with two soft distant brass caravan bells jingling lightly."),
         ],
     },
+    "frontline": {
+        "param": "AmbFrontline",
+        "bgs": {
+            "duration": 14.0,
+            "prompt": (
+                "Distant atmospheric outdoor field recording of a historical military frontline camp and battlefield perimeter from afar, "
+                "tense steady wind snapping heavy cloth war banners, faint distant muffled war drums and marching boots on earth, "
+                "subtle low crackling campfires and distant metallic clatter of armor, restrained cohesive grand-strategy ambience, "
+                "no shouting, no speech, no modern gunfire, seamless continuous loop."
+            ),
+        },
+        "details": [
+            (1.8, "Distant outdoor battlefield foley recording of brief steel blades and wooden shields clashing far away across an open plain with natural wind air, no voices."),
+            (1.6, "Distant outdoor military camp foley recording of heavy war banners snapping briskly in the wind with faint metallic armor clink and a distant low bronze horn call."),
+        ],
+    },
+    "rain": {
+        "param": "AmbRain",
+        "bgs": {
+            "duration": 14.0,
+            "prompt": (
+                "Natural stereo outdoor field recording of steady gentle rainfall falling across open countryside grass, leaves, and earth, "
+                "soft pattering rain curtain with peaceful damp air, cohesive calming weather ambience, no thunder, no voices, seamless continuous loop."
+            ),
+        },
+        "details": [
+            (1.8, "Natural outdoor field recording of fresh raindrops pattering softly onto broad forest leaves and wet grass in a light rain shower."),
+            (1.6, "Natural outdoor field recording of a brief gentle gust of rainy breeze sweeping rain droplets across wet foliage and puddles."),
+        ],
+    },
+    "storm": {
+        "param": "AmbStorm",
+        "bgs": {
+            "duration": 14.0,
+            "prompt": (
+                "Natural stereo outdoor field recording of a heavy rainstorm and sweeping tempest wind across open land, "
+                "driving torrential rain sheets and deep atmospheric storm wind rumble, dramatic cohesive weather ambience, no speech, seamless continuous loop."
+            ),
+        },
+        "details": [
+            (2.2, "Natural outdoor field recording of a deep distant rolling thunder rumble echoing across storm clouds over open plains, atmospheric and natural."),
+            (1.8, "Natural outdoor field recording of a strong gust of stormy wind and heavy rain surging briskly across open countryside."),
+        ],
+    },
+    "snow": {
+        "param": "AmbSnow",
+        "bgs": {
+            "duration": 14.0,
+            "prompt": (
+                "Natural stereo outdoor field recording of a cold winter snowstorm and icy blizzard wind sweeping across a vast frozen tundra, "
+                "soft howling arctic wind with crisp blowing snow crystals, desolate atmospheric winter ambience, no voices, seamless continuous loop."
+            ),
+        },
+        "details": [
+            (1.9, "Natural outdoor winter field recording of a sharp cold gust of blizzard wind whistling softly across snowy ridges with fine blowing snow."),
+            (1.6, "Natural outdoor winter field recording of crisp dry sleet and fine snow pellets brushing softly over frozen crusted snow in cold air."),
+        ],
+    },
 }
 
 
@@ -205,7 +263,15 @@ def main() -> None:
     rng = np.random.default_rng(20261227)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
+    manifest_path = OUT_DIR / "manifest.json"
     manifest: dict = {"schema": "world_soundscape_v4", "biomes": {}}
+    if manifest_path.exists():
+        try:
+            existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(existing, dict) and isinstance(existing.get("biomes"), dict):
+                manifest = existing
+        except Exception:
+            pass
     for b in biomes:
         spec = SOUNDSCAPE_SPECS[b]
         b_dir = OUT_DIR / b

@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "atomic",
+  "folder": "AtomicAge",
+  "bank": "Music_atomic",
+  "bpm": 98,
+  "key": "Gb Major / Eb Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_orbital_dawn",
+      "label": "轨道黎明 · 太空竞赛交响与模拟合成器女声",
+      "file": "explore_orbital_dawn.wav",
+      "duration_seconds": 136.89,
+      "lufs": -14.5,
+      "peak_db": -1.76
+    },
+    {
+      "id": "explore_nuclear_horizon",
+      "label": "原子地平线 · 现代主义管弦与极简脉冲",
+      "file": "explore_nuclear_horizon.wav",
+      "duration_seconds": 141.19,
+      "lufs": -14.5,
+      "peak_db": -2.09
+    },
+    {
+      "id": "explore_lunar_vigil",
+      "label": "月球守望 · 空灵管弦与深邃太空合唱",
+      "file": "explore_lunar_vigil.wav",
+      "duration_seconds": 140.49,
+      "lufs": -14.5,
+      "peak_db": -2.94
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "阿波罗曙光 · 复古模拟合成器电钢琴与太空乐观",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 130.09,
+      "lufs": -14.83,
+      "peak_db": -1.0
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "冷战雷达 · 极简模拟低频脉冲与核威慑暗战",
+      "file": "state_tension.wav",
+      "duration_seconds": 110.54,
+      "lufs": -14.5,
+      "peak_db": -4.7
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "冷战危机 · 冰冷模拟合成贝斯与压抑重低音推进",
+      "file": "state_war.wav",
+      "duration_seconds": 127.54,
+      "lufs": -15.46,
+      "peak_db": -1.0
+    }
+  ],
+  "transition": {
+    "event_name": "era_electric_to_atomic",
+    "file": "transition_electric_to_atomic.wav",
+    "duration_seconds": 10.527,
+    "lufs": -14.0,
+    "peak_db": -2.59
+  }
+}

@@ -692,6 +692,9 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         row["join_reason"] = static_cast<int32_t>(war.join_reason);
         row["coalition_size"] = int64_t(std::count_if(core->wars().begin(), core->wars().end(),
             [&](const MilitaryWar &w) { return w.active && w.coalition_id == war.coalition_id; }));
+        if (const DiplomacyProposal *incoming = core->peace_offer(war.id, static_cast<uint64_t>(country))) {
+            row["incoming_offer"] = pack_incoming_peace_offer(*core, *incoming);
+        }
         war_rows.emplace(war.id, 0);
         wars.push_back(row);
     }

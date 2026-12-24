@@ -767,7 +767,7 @@ RSurf rs3_geology(vec2 p, int form, int sub_style, float seed, float px) {
 	return s;
 }
 
-// 3D Terraced Micro-Landscapes for Land Capacity (form 22: fertile_soil, arable_land, paddy_land, plantation_land, pasture)
+// 3D Terraced Micro-Landscapes for Land Capacity (form 22: arable_land, paddy_land, plantation_land, pasture)
 RSurf rs3_land_capacity(vec2 p, int sub_style, float seed, float px) {
 	RSurf s = rs_empty();
 	RsRay ray = rs3_ray(p, seed);

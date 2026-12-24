@@ -759,6 +759,35 @@ func _building_columns() -> Dictionary:
 
 
 static func _reparent_card(control: Control, target_parent: Node) -> void:
-	if control == null or target_parent == null or control.get_parent() == target_parent: return
-	if control.get_parent() != null: control.get_parent().remove_child(control)
-	target_parent.add_child(control)
+	if control == null or target_parent == null:
+		return
+	var current_parent := control.get_parent()
+	if current_parent == target_parent:
+		if control.has_meta(&"_pending_reparent_target"):
+			control.remove_meta(&"_pending_reparent_target")
+		return
+	if current_parent == null:
+		if control.has_meta(&"_pending_reparent_target"):
+			control.remove_meta(&"_pending_reparent_target")
+		target_parent.add_child(control)
+		return
+	var already_queued := control.has_meta(&"_pending_reparent_target")
+	control.set_meta(&"_pending_reparent_target", target_parent)
+	if not already_queued:
+		_flush_reparent_card.call_deferred(control)
+
+
+static func _flush_reparent_card(control: Control) -> void:
+	if not is_instance_valid(control) or not control.has_meta(&"_pending_reparent_target"):
+		return
+	var target_parent = control.get_meta(&"_pending_reparent_target")
+	control.remove_meta(&"_pending_reparent_target")
+	if not (target_parent is Node) or not is_instance_valid(target_parent):
+		return
+	var target := target_parent as Node
+	var current_parent := control.get_parent()
+	if current_parent == target:
+		return
+	if current_parent != null:
+		current_parent.remove_child(control)
+	target.add_child(control)

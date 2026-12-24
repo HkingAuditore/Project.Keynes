@@ -42,6 +42,8 @@ var draggable := true
 ## Offer cards take a plain left click; slots and collection rows keep the
 ## deliberate double click so browsing never equips by accident.
 var activate_on_single_click := false
+var _offer_press_position := Vector2.ZERO
+var _offer_press_valid := false
 var _data: Dictionary = {}
 var _face_up := true
 var _compact := false
@@ -657,14 +659,23 @@ func _gui_input(event: InputEvent) -> void:
 		if mouse.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if activate_on_single_click:
-			# Offer cards: one press-release selects the road.
-			if not mouse.pressed and not mouse.double_click:
+			# 拖动或从其他控件抬起手指时，不预选候选卡。
+			if mouse.pressed:
+				_offer_press_position = mouse.position
+				_offer_press_valid = true
+			elif _offer_press_valid and mouse.position.distance_to(_offer_press_position) <= 8.0 \
+					and Rect2(Vector2.ZERO, size).has_point(mouse.position):
 				grab_focus()
 				activated.emit(ideology_id)
 				accept_event()
+			if not mouse.pressed:
+				_offer_press_valid = false
 		elif mouse.pressed and mouse.double_click:
 			activated.emit(ideology_id)
 			accept_event()
+	elif event is InputEventMouseMotion and activate_on_single_click:
+		if event.position.distance_to(_offer_press_position) > 8.0:
+			_offer_press_valid = false
 	elif event.is_action_pressed(&"ui_accept"):
 		activated.emit(ideology_id)
 		accept_event()

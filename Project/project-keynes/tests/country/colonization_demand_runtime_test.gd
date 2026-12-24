@@ -91,7 +91,7 @@ func _completion_case(catalog: Dictionary) -> void:
 		1000000000000, {"market_cycle_days": 1})
 	var ext: Object = fixture.ext
 	var country := int(fixture.country_handle)
-	var soil := (catalog.building_resource_ids as PackedStringArray).find("fertile_soil")
+	var soil := (catalog.building_resource_ids as PackedStringArray).find("arable_land")
 	var soil_slot := int(ext.component_id(StringName(
 		(catalog.building_resource_reserve_slots as PackedStringArray)[soil])))
 	ext.write_f32_range(soil_slot, 0, PackedFloat32Array([1000000000.0, 1000000000.0, 1000000000.0]))

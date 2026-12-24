@@ -109,7 +109,7 @@ const CARD_STATS: Array = [
 	"economy.city.need.staple_food.consumption_factor",
 	"economy.city.output_factor",
 	"economy.city.building.agriculture_output_factor",
-	"economy.city.resource.fertile_soil.regen_factor",
+	"economy.city.resource.arable_land.regen_factor",
 	"economy.city.building.knowledge_output_factor",
 	"economy.city.building.manufacturing_output_factor",
 	"economy.city.good.cloth.output_factor",

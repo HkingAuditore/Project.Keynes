@@ -61,4 +61,5 @@ var mobile_slots_button: Button
 var mobile_collection_button: Button
 var mobile_pane := "slots"
 var armed_offer_index := -1
+var armed_offer_identity: Array = []
 var confirm_offer_button: Button

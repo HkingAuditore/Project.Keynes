@@ -8,6 +8,14 @@ class_name CellOverviewBoard
 signal boundary_edit_requested(district_id: int)
 signal capital_move_requested(cell: int)
 
+const GRID_SINGLE_COL_THRESHOLD := 280.0
+const GRID_PAD_X := 8.0
+const GRID_COL_GAP := 10.0
+const GRID_ROW_H := 24.0
+const GRID_ROW_GAP := 4.0
+const GRID_HEADER_H := 26.0
+const GRID_SECTION_GAP := 8.0
+
 var _model: Dictionary = {}
 var _boundary_btn_rect: Rect2 = Rect2()
 var _boundary_btn_hovered := false
@@ -15,6 +23,7 @@ var _capital_btn_rect: Rect2 = Rect2()
 var _capital_btn_hovered := false
 var _capital_armed := false
 var _capital_sent := false
+var _grid_hit_cells: Array[Dictionary] = []
 
 
 func _init() -> void:
@@ -41,14 +50,15 @@ func _measure() -> float:
 		height += 40.0 + float((table.get("rows", []) as Array).size()) * 24.0
 	var efficiency: Array = _model.get("efficiency", [])
 	if not efficiency.is_empty():
-		height += 22.0 + float(_chip_line_count(efficiency)) * 22.0
+		height += _ledger_grid_height(efficiency)
 	var burdens: Array = _model.get("burdens", [])
 	if not burdens.is_empty():
-		height += 22.0 + float(_chip_line_count(burdens)) * 22.0
+		height += _ledger_grid_height(burdens)
 	return height
 
 
 func _draw() -> void:
+	_grid_hit_cells.clear()
 	var y := 4.0
 	if _model.has("district"):
 		y = _draw_district(y)
@@ -57,10 +67,10 @@ func _draw() -> void:
 		y = _draw_prices(y, prices)
 	var efficiency: Array = _model.get("efficiency", [])
 	if not efficiency.is_empty():
-		y = _draw_chips(y, "生产效率", efficiency)
+		y = _draw_ledger_grid(y, "生产效率", efficiency)
 	var burdens: Array = _model.get("burdens", [])
 	if not burdens.is_empty():
-		_draw_chips(y, "开销", burdens)
+		_draw_ledger_grid(y, "开销", burdens)
 
 
 func _draw_district(y: float) -> float:
@@ -170,6 +180,19 @@ func _notification(what: int) -> void:
 		_capital_btn_hovered = false
 		mouse_default_cursor_shape = Control.CURSOR_ARROW
 		queue_redraw()
+	elif what == NOTIFICATION_RESIZED and not _model.is_empty():
+		var measured := _measure()
+		if absf(custom_minimum_size.y - measured) > 0.5:
+			custom_minimum_size = Vector2(0.0, measured)
+		queue_redraw()
+
+
+func _get_tooltip(at_position: Vector2) -> String:
+	for entry in _grid_hit_cells:
+		var rect: Rect2 = entry.get("rect", Rect2())
+		if rect.has_point(at_position):
+			return String(entry.get("tooltip", ""))
+	return ""
 
 
 func _draw_prices(y: float, prices: Dictionary) -> float:
@@ -268,36 +291,68 @@ func _price_wash(index_value: float, spread: float) -> Color:
 	return Color(ink.r, ink.g, ink.b, 0.10 + 0.22 * strength)
 
 
-func _chip_line_count(rows: Array) -> int:
-	var width := maxf(size.x, 280.0)
-	var x := 8.0
-	var lines := 1
-	for raw in rows:
-		var row: Dictionary = raw
-		var chip := "%s%s" % [String(row.get("label", "")), String(row.get("percent", ""))]
-		var chip_w := _text_width(chip, 14, "sans_strong")
-		if x > 8.0 and x + chip_w > width - 8.0:
-			lines += 1
-			x = 8.0
-		x += chip_w + 14.0
-	return lines
+func _grid_columns() -> int:
+	if size.x > 0.0 and size.x < GRID_SINGLE_COL_THRESHOLD:
+		return 1
+	return 2
 
 
-func _draw_chips(y: float, title: String, rows: Array) -> float:
-	_text(Vector2(8.0, y + 14.0), title, 16, UITokens.DOSSIER_INK, "sans_strong")
-	y += 22.0
-	var width := maxf(size.x, 280.0)
-	var x := 8.0
+func _ledger_grid_height(rows: Array) -> float:
+	if rows.is_empty():
+		return 0.0
+	var cols := _grid_columns()
+	var line_count := int((rows.size() + cols - 1) / cols)
+	var rows_h := float(line_count) * GRID_ROW_H + float(maxi(0, line_count - 1)) * GRID_ROW_GAP
+	return GRID_HEADER_H + rows_h + GRID_SECTION_GAP
+
+
+func _draw_ledger_grid(y: float, title: String, rows: Array) -> float:
+	if rows.is_empty():
+		return y
+	var width := size.x if size.x > 0.0 else 360.0
+	_text(Vector2(GRID_PAD_X, y + 14.0), title, 16, UITokens.DOSSIER_INK, "sans_strong")
+	_text(Vector2(0.0, y + 14.0), "%d 项" % rows.size(), 12, UITokens.DOSSIER_INK_MUTED, "sans",
+		HORIZONTAL_ALIGNMENT_RIGHT, width - GRID_PAD_X)
+	var muted := UITokens.DOSSIER_INK_MUTED
+	var rule := Color(muted.r, muted.g, muted.b, 0.35)
+	draw_line(Vector2(GRID_PAD_X, y + 20.0), Vector2(width - GRID_PAD_X, y + 20.0), rule, 1.0)
+	y += GRID_HEADER_H
+	var cols := _grid_columns()
+	var inner_w := maxf(120.0, width - GRID_PAD_X * 2.0)
+	var col_w := (inner_w - GRID_COL_GAP * float(cols - 1)) / float(cols)
+	var peak_delta := 0.15
 	for raw in rows:
-		var row: Dictionary = raw
+		peak_delta = maxf(peak_delta, absf(float((raw as Dictionary).get("delta", 0.0))))
+	var line_count := int((rows.size() + cols - 1) / cols)
+	for index in rows.size():
+		var row: Dictionary = rows[index]
+		var col := index % cols
+		var line := int(index / cols)
+		var cell_x := GRID_PAD_X + float(col) * (col_w + GRID_COL_GAP)
+		var cell_y := y + float(line) * (GRID_ROW_H + GRID_ROW_GAP)
+		var cell_rect := Rect2(cell_x, cell_y, col_w, GRID_ROW_H)
+		_rounded_bar(cell_rect, UITokens.DOSSIER_PAPER_SHADE, 2.0)
 		var delta := float(row.get("delta", 0.0))
-		var chip := "%s%s" % [String(row.get("label", "")), String(row.get("percent", ""))]
-		var chip_w := _text_width(chip, 14, "sans_strong")
-		if x > 8.0 and x + chip_w > width - 8.0:
-			y += 22.0
-			x = 8.0
 		var favorable := delta <= 0.0 if bool(row.get("cost", false)) else delta >= 0.0
-		var color := UITokens.DOSSIER_VERDIGRIS if favorable else UITokens.DOSSIER_OXBLOOD
-		_text(Vector2(x, y + 14.0), chip, 14, color, "sans_strong")
-		x += chip_w + 14.0
-	return y + 22.0
+		var ink := UITokens.DOSSIER_VERDIGRIS if favorable else UITokens.DOSSIER_OXBLOOD
+		draw_rect(Rect2(cell_x + 2.0, cell_y + 5.0, 2.5, GRID_ROW_H - 10.0), ink)
+		var label := String(row.get("label", ""))
+		var percent := String(row.get("percent", ""))
+		var percent_w := _text_width(percent, 13, "sans_strong")
+		var val_w := maxf(46.0, percent_w + 10.0)
+		var val_rect := Rect2(cell_x + col_w - val_w - 3.0, cell_y + 3.0, val_w, GRID_ROW_H - 6.0)
+		var strength := clampf(absf(delta) / peak_delta, 0.0, 1.0)
+		var wash := Color(ink.r, ink.g, ink.b, 0.09 + 0.14 * strength)
+		_rounded_bar(val_rect, wash, 2.0)
+		_text(Vector2(val_rect.position.x, cell_y + 16.0), percent, 13, ink, "sans_strong",
+			HORIZONTAL_ALIGNMENT_RIGHT, val_rect.size.x - 4.0)
+		var label_x := cell_x + 9.0
+		var label_max_w := maxf(24.0, val_rect.position.x - label_x - 6.0)
+		var shown_label := _fit_text(label, 13, label_max_w, "sans")
+		_text(Vector2(label_x, cell_y + 16.0), shown_label, 13, UITokens.DOSSIER_INK, "sans")
+		_grid_hit_cells.append({
+			"rect": cell_rect,
+			"tooltip": "%s %s" % [label, percent],
+		})
+	var rows_h := float(line_count) * GRID_ROW_H + float(maxi(0, line_count - 1)) * GRID_ROW_GAP
+	return y + rows_h + GRID_SECTION_GAP

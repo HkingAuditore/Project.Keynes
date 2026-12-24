@@ -17,12 +17,52 @@ EXTENDED_PINS = {
 }
 # Optional desktop map preview, paired with the existing extended mobile profile.
 MENU_DESKTOP_SHA256 = '137f3ee24ab0f0b24d9e7f142c1e93a776ab37637c99b78952928404fd16b833'
-# Full warmup + gameplay slow-shader captures (desktop 28 pairs, mobile 19 pairs).
+# Full warmup + gameplay slow-shader captures (desktop 27 pairs, mobile 10 pairs).
 FULL_WARMUP_PINS = {
-    'desktop': '9a693016209921918cc5535ec879d2681ee0cdc7707f44732a64cc0b918559aa',
-    'mobile': '5a9f7528490070c49a183040cd2a76a88a9bb1875a86765ebff4a16a34aa7f8e',
+    'desktop': 'c470a9b9e608082c9d2e743e769f8cea40689d7412de3fc45a7d073c26fa7aca',
+    'mobile': 'dd92dcc768f5d4ae173fa208559b8357fe0ab912ecb4b534b5ca2abc6f95cbdf',
 }
 HOOK = 'GLctx.shaderSource(GL.shaders[shader],pkBaseFragment(source))'
+# Publishes the starter once the engine has a GL context; web_shader_warmup.gd calls it.
+START = 'if(typeof window!=="undefined")window.__pkPrelink=()=>{pkPrelink(GLctx)}'
+
+
+STAMP = 'sources.sha256'
+PROJECT = Path(__file__).resolve().parents[1] / 'Project' / 'project-keynes'
+# Everything that changes the GLSL the browser receives from project code.
+SOURCES = (
+    'shaders/**/*.gdshader',
+    'shaders/**/*.gdshaderinc',
+    'scripts/rendering/*shader_variants.gd',
+    'scripts/rendering/web_shader_warmup.gd',
+    'scripts/rendering/web_warmed_shaders.gd',
+    'scripts/rendering/building_visual_assets.gd',
+)
+
+
+def source_digest(project: Path = PROJECT) -> str:
+    """Hash shader inputs, ignoring line endings and whole-line comments."""
+    paths = sorted({p for pattern in SOURCES for p in project.glob(pattern)},
+                   key=lambda p: p.relative_to(project).as_posix())
+    if not paths:
+        raise ValueError(f'no shader sources under {project}')
+    digest = hashlib.sha256()
+    for path in paths:
+        lines = path.read_text('utf8').splitlines()
+        comment = '#' if path.suffix == '.gd' else '//'
+        text = '\n'.join('' if line.lstrip().startswith(comment) else line for line in lines)
+        digest.update(path.relative_to(project).as_posix().encode() + b'\0' + text.encode() + b'\0')
+    return digest.hexdigest()
+
+
+def stale_reason(directory: Path, project: Path = PROJECT) -> str:
+    """Empty only when the captures were stamped against these exact sources."""
+    stamp = directory / STAMP
+    if not stamp.is_file():
+        return 'captures carry no source stamp'
+    if stamp.read_text('utf8').strip() != source_digest(project):
+        return 'shader sources changed after the captures were taken'
+    return ''
 
 
 def install(loader: Path, directory: Path, check: bool = False) -> None:
@@ -50,7 +90,7 @@ def install(loader: Path, directory: Path, check: bool = False) -> None:
     if source.count(marker) != 1:
         raise ValueError('unexpected WebGL template')
     updated = helper + '\n' + source.replace(
-        HOOK, HOOK + ';if(source.length===72291)pkPrelink(GLctx,pkFragmentHash(source),pkFragmentHash)')
+        HOOK, HOOK + ';' + START)
     if not check:
         for name, data in files.items():
             (loader.parent / name).write_bytes(data)
@@ -59,8 +99,22 @@ def install(loader: Path, directory: Path, check: bool = False) -> None:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('loader', type=Path)
+    parser.add_argument('loader', type=Path, nargs='?')
     parser.add_argument('captures', type=Path)
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--stamp', action='store_true', help='record the current shader sources')
+    parser.add_argument('--strict', action='store_true', help='fail on stale captures')
     args = parser.parse_args()
-    install(args.loader, args.captures, args.check)
+    if args.stamp:
+        (args.captures / STAMP).write_text(source_digest() + '\n', 'utf8')
+    else:
+        if args.loader is None:
+            parser.error('loader is required')
+        reason = stale_reason(args.captures)
+        if reason:
+            print(f'=== WARNING: shader prelink is stale: {reason} ===\n'
+                  '=== Web first-load shader compilation may be several times slower. ===\n'
+                  '=== Recapture with tools/web/capture_prelink.js (docs/web-export.md). ===')
+            if args.strict:
+                raise SystemExit(1)
+        install(args.loader, args.captures, args.check)

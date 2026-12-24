@@ -13,9 +13,9 @@ func _init() -> void:
 		{
 			"route": "cold_highland", "temperature": 0.30, "moisture": 0.42,
 			"elevation": 0.72, "river": true, "coastal": false,
-			"resources": {"pasture": 200000.0, "fertile_soil": 400000.0,
+			"resources": {"pasture": 200000.0, "arable_land": 400000.0,
 				"wild_game": 200000.0, "timber": 400000.0, "gold_ore": 100000.0},
-			"signals": ["resource.fertile_soil", "resource.wild_game",
+			"signals": ["resource.arable_land", "resource.wild_game",
 				"resource.pasture", "resource.timber", "resource.gold_ore"],
 			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
@@ -29,9 +29,9 @@ func _init() -> void:
 		{
 			"route": "tropical_forest", "temperature": 0.75, "moisture": 0.75,
 			"elevation": 0.25, "river": true, "coastal": false,
-			"resources": {"fertile_soil": 400000.0, "timber": 400000.0,
+			"resources": {"arable_land": 400000.0, "timber": 400000.0,
 				"wild_game": 200000.0, "gold_ore": 100000.0},
-			"signals": ["resource.fertile_soil", "resource.timber",
+			"signals": ["resource.arable_land", "resource.timber",
 				"resource.wild_game", "resource.gold_ore"],
 			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
@@ -45,10 +45,10 @@ func _init() -> void:
 		{
 			"route": "floodplain", "temperature": 0.58, "moisture": 0.70,
 			"elevation": 0.22, "river": true, "coastal": false,
-			"resources": {"freshwater_fish": 150000.0, "fertile_soil": 400000.0,
+			"resources": {"freshwater_fish": 150000.0, "arable_land": 400000.0,
 				"paddy_land": 180000.0, "wild_game": 200000.0, "timber": 400000.0,
 				"gold_ore": 100000.0},
-			"signals": ["resource.freshwater_fish", "resource.fertile_soil",
+			"signals": ["resource.freshwater_fish", "resource.arable_land",
 				"resource.wild_game", "resource.timber", "landform.river_valley",
 				"resource.gold_ore"],
 			"foods": ["gathered_plants", "meat"],
@@ -65,9 +65,9 @@ func _init() -> void:
 			"elevation": 0.50, "river": true, "coastal": false,
 			"resources": {"wild_game": 200000.0, "timber": 400000.0,
 				"clay": 180000.0, "gold_ore": 100000.0,
-				"fertile_soil": 400000.0},
+				"arable_land": 400000.0},
 			"signals": ["resource.wild_game", "resource.timber", "resource.clay",
-				"resource.fertile_soil", "landform.grassland", "resource.gold_ore"],
+				"resource.arable_land", "landform.grassland", "resource.gold_ore"],
 			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
 			"construction": "logs",
@@ -80,9 +80,9 @@ func _init() -> void:
 		{
 			"route": "temperate", "temperature": 0.55, "moisture": 0.46,
 			"elevation": 0.30, "river": true, "coastal": false,
-			"resources": {"fertile_soil": 400000.0, "timber": 400000.0,
+			"resources": {"arable_land": 400000.0, "timber": 400000.0,
 				"wild_game": 200000.0, "gold_ore": 100000.0},
-			"signals": ["resource.fertile_soil", "resource.timber",
+			"signals": ["resource.arable_land", "resource.timber",
 				"resource.wild_game", "resource.gold_ore"],
 			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
@@ -96,11 +96,11 @@ func _init() -> void:
 		{
 			"route": "coastal", "temperature": 0.62, "moisture": 0.62,
 			"elevation": 0.20, "river": false, "coastal": true,
-			"resources": {"marine_fish": 150000.0, "fertile_soil": 400000.0,
+			"resources": {"marine_fish": 150000.0, "arable_land": 400000.0,
 				"paddy_land": 180000.0, "wild_game": 200000.0, "timber": 400000.0,
 				"gold_ore": 100000.0},
 			"signals": ["resource.marine_fish", "landform.coast",
-				"resource.fertile_soil", "resource.wild_game", "resource.timber",
+				"resource.arable_land", "resource.wild_game", "resource.timber",
 				"resource.gold_ore"],
 			"foods": ["gathered_plants", "meat"],
 			"food_technologies": ["tech.gathering", "tech.hunting"],
@@ -213,10 +213,10 @@ func _assert_food_discovery_union() -> void:
 		"temperature": 0.30, "moisture": 0.42, "elevation": 0.72,
 		"river": true, "coastal": false,
 		"resources": {"freshwater_fish": 150000.0, "wild_game": 200000.0,
-			"fertile_soil": 400000.0, "pasture": 200000.0,
+			"arable_land": 400000.0, "pasture": 200000.0,
 			"timber": 400000.0, "gold_ore": 100000.0},
 		"signals": ["resource.freshwater_fish", "resource.wild_game",
-			"resource.fertile_soil", "bio.potato", "bio.flax",
+			"resource.arable_land", "bio.potato", "bio.flax",
 			"resource.pasture", "resource.timber", "resource.gold_ore"],
 	}
 	var built := _make_fixture(fixture)
@@ -231,7 +231,7 @@ func _assert_food_discovery_union() -> void:
 		"food-rich fixture does not grant leftover food substitutes")
 	var food_resources: PackedStringArray = route.get(
 		"starter_food_resource_ids", PackedStringArray())
-	for resource_id in ["wild_game", "fertile_soil"]:
+	for resource_id in ["wild_game", "arable_land"]:
 		assert(food_resources.has(resource_id),
 			"food-rich fixture retains %s" % resource_id)
 	var technologies: PackedStringArray = route.get(
@@ -367,9 +367,9 @@ func _assert_warm_hide_not_prebuilt() -> void:
 		"river": true, "coastal": false,
 		"resources": {"wild_game": 200000.0, "timber": 400000.0,
 			"clay": 180000.0, "gold_ore": 100000.0,
-			"fertile_soil": 400000.0},
+			"arable_land": 400000.0},
 		"signals": ["resource.wild_game", "resource.timber", "resource.clay",
-			"resource.fertile_soil", "landform.grassland",
+			"resource.arable_land", "landform.grassland",
 			"resource.gold_ore"],
 	}
 	var built := _make_fixture(fixture)
@@ -395,17 +395,17 @@ func _assert_resource_count_monotonicity() -> void:
 				"temperature": 0.56, "moisture": 0.30, "elevation": 0.50,
 				"river": true, "coastal": false,
 				"resources": {"wild_game": 200000.0, "timber": 400000.0,
-					"fertile_soil": 400000.0, "gold_ore": 100000.0},
+					"arable_land": 400000.0, "gold_ore": 100000.0},
 				"signals": ["resource.wild_game", "resource.timber",
-					"resource.fertile_soil", "landform.grassland",
+					"resource.arable_land", "landform.grassland",
 					"resource.gold_ore"]}},
-		{"resource": "fertile_soil", "building": "gathering_ground",
+		{"resource": "arable_land", "building": "gathering_ground",
 			"low": 4.0, "high": 400000.0, "base": {
 				"temperature": 0.55, "moisture": 0.46, "elevation": 0.30,
 				"river": true, "coastal": false,
-				"resources": {"fertile_soil": 400000.0, "timber": 400000.0,
+				"resources": {"arable_land": 400000.0, "timber": 400000.0,
 					"wild_game": 200000.0, "gold_ore": 100000.0},
-				"signals": ["resource.fertile_soil", "resource.timber",
+				"signals": ["resource.arable_land", "resource.timber",
 					"resource.wild_game", "resource.gold_ore"]}},
 	]
 	for case in cases:
@@ -432,6 +432,13 @@ func _assert_resource_count_monotonicity() -> void:
 			low_count)
 		_assert_resource_cap(high_route, String(case.building), String(case.resource),
 			high_count)
+	var low_arable: Dictionary = (cases[1].base as Dictionary).duplicate(true)
+	low_arable.resources.arable_land = 0.1
+	low_arable.resources.erase("wild_game")
+	var inadequate := _make_fixture(low_arable)
+	var rejected := StartPolicy.evaluate_starter_route(inadequate.map, int(inadequate.cell))
+	assert(rejected.get("code", "") == "starter_food_unavailable",
+		"Less than one gathering camp's arable capacity must not unlock a viable food route.")
 
 
 func _planned_count(route: Dictionary, building_id: String) -> int:

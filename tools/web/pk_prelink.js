@@ -1,7 +1,7 @@
-// Submit hints after the last known startup canvas program. Godot owns all
-// real shaders, bindings and draws. No program handles cross this boundary.
-let pkPrelinkPairs;
-(async function() {
+// The menu warmup starts the hints. Godot owns all real shaders, bindings and
+// draws. No program handles cross this boundary.
+let pkPrelinkStarted = false;
+const pkPrelinkPairs = (async function() {
     if (typeof window === 'undefined' || typeof window.__pkIsMobileWeb !== 'boolean') return;
     try {
         const query = new URLSearchParams(window.location.search);
@@ -12,22 +12,20 @@ let pkPrelinkPairs;
         const digest = mobile ? '__mobile__' : '__desktop__';
         const response = await fetch(url + '?v=' + encodeURIComponent(digest), {integrity:'sha256-' + digest});
         if (!response.ok) return;
-        const pairs = await response.json();
-        if (pkPrelinkPairs === undefined) pkPrelinkPairs = pairs;
+        return await response.json();
     } catch (_) { /* Missing or rejected hint. */ }
 })();
 
-async function pkPrelink(gl, hash, fragmentHash) {
-    if (pkPrelinkPairs === null || hash !== 0xb367f261) return;
-    const pairs = pkPrelinkPairs;
-    pkPrelinkPairs = null;
-    if (!pairs) return;
+async function pkPrelink(gl) {
+    if (pkPrelinkStarted) return;
+    pkPrelinkStarted = true;
     const programs = [];
-    // Reviewed mobile and desktop land/water fragment fingerprints. Older or
-    // unrelated hints can still warm the driver without delaying a real draw.
-    const terrainHashes = new Set([0xfb36ad67, 0xd852b675, 0xb92d3637, 0x19c5bb2e]);
     const terrain = [];
     try {
+        // Raised before the first await so the warmup sees it at once.
+        window.__pkTerrainPrelinkPending = true;
+        const pairs = await pkPrelinkPairs;
+        if (!pairs) return;
         const ext = gl.getExtension('KHR_parallel_shader_compile');
         if (!ext || gl.isContextLost()) return;
         const started = performance.now();
@@ -46,7 +44,8 @@ async function pkPrelink(gl, hash, fragmentHash) {
                 } finally { gl.deleteShader(shader); }
             }
             gl.linkProgram(program);
-            if (pair[1].length >= 75000 && terrainHashes.has(fragmentHash(pair[1]))) {
+            // Only the land and water programs are this large.
+            if (pair[1].length >= 75000) {
                 terrain.push(program);
             }
         }

@@ -354,6 +354,167 @@ func delete_manual_slot(slot_id: String) -> Dictionary:
 	return {"ok": true, "code": "ok", "message": ""}
 
 
+static func build_export_filename(slot_id: String, header: Dictionary) -> String:
+	var country := String(header.get("country_name", "")).strip_edges()
+	var safe_country := _sanitize_filename_segment(country, 32)
+	if safe_country.is_empty():
+		safe_country = "save"
+	var day_num := maxi(0, int(header.get("day", 0)))
+	var safe_slot := _sanitize_filename_segment(slot_id, 16)
+	if safe_slot.is_empty():
+		safe_slot = "slot"
+	return "ProjectKeynes_%s_day%d_%s.pksv" % [safe_country, day_num, safe_slot]
+
+
+func read_slot_raw_bytes(slot_id: String) -> Dictionary:
+	if slot_id not in SLOT_IDS:
+		return _error("slot_invalid", "存档槽位无效。")
+	var primary_path := _slot_path(slot_id)
+	var backup_path := primary_path + ".bak"
+	var chosen_path := primary_path
+	var read := _read_container(primary_path, false, true)
+	if not bool(read.get("ok", false)):
+		var backup := _read_container(backup_path, false, true)
+		if _use_backup(read, backup):
+			read = backup
+			chosen_path = backup_path
+	if not bool(read.get("ok", false)):
+		return read
+	if not _compatible(read.header):
+		if _technology_industry_revision(read.header) != TECHNOLOGY_INDUSTRY_REVISION:
+			return _error("technology_industry_revision_incompatible", LEGACY_INDUSTRY_REASON)
+		return _error("save_incompatible", "存档由不兼容的生成器或版本创建，无法导出。")
+	var file := FileAccess.open(chosen_path, FileAccess.READ)
+	if file == null:
+		return _error("save_open_failed", "无法读取存档文件。")
+	var raw_bytes := file.get_buffer(file.get_length())
+	file.close()
+	if raw_bytes.is_empty():
+		return _error("save_truncated", "存档文件为空。")
+	return {
+		"ok": true,
+		"code": "ok",
+		"message": "",
+		"slot_id": slot_id,
+		"bytes": raw_bytes,
+		"header": read.header,
+		"format_version": int(read.get("format_version", FORMAT_VERSION)),
+		"suggested_filename": build_export_filename(slot_id, read.header),
+	}
+
+
+func validate_import_bytes(raw_bytes: PackedByteArray) -> Dictionary:
+	if raw_bytes.is_empty():
+		return _error("save_truncated", "导入的文件为空。")
+	if raw_bytes.size() < 12:
+		return _error("save_truncated", "导入的存档已截断。")
+	if raw_bytes.size() > ContainerReader.MAX_TOTAL_BYTES:
+		return _error("save_too_large", "导入的存档超过容量限制。")
+	_ensure_directory()
+	var probe_path := "%s/.import_probe_%d_%d.pksv.tmp" % [_save_dir, Time.get_ticks_usec(), randi()]
+	var file := FileAccess.open(probe_path, FileAccess.WRITE)
+	if file == null:
+		return _error("save_open_failed", "无法创建临时校验文件。")
+	file.store_buffer(raw_bytes)
+	file.flush()
+	file.close()
+	var verified := _read_container(probe_path, false, true)
+	var pkmi_bytes := PackedByteArray()
+	if bool(verified.get("ok", false)):
+		var pkmi_read := _read_section(probe_path, "pkmi", false)
+		if bool(pkmi_read.get("ok", false)):
+			pkmi_bytes = pkmi_read.get("bytes", PackedByteArray())
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(probe_path))
+	if not bool(verified.get("ok", false)):
+		return verified
+	if not _compatible(verified.header):
+		if _technology_industry_revision(verified.header) != TECHNOLOGY_INDUSTRY_REVISION:
+			return _error("technology_industry_revision_incompatible", LEGACY_INDUSTRY_REASON)
+		return _error("save_incompatible", "导入的存档与当前游戏版本不兼容。")
+	return {
+		"ok": true,
+		"code": "ok",
+		"message": "",
+		"header": verified.header,
+		"format_version": int(verified.get("format_version", FORMAT_VERSION)),
+		"pkmi_bytes": pkmi_bytes,
+	}
+
+
+func import_slot_bytes(slot_id: String, raw_bytes: PackedByteArray) -> Dictionary:
+	if slot_id not in ["manual_1", "manual_2", "manual_3"]:
+		return _error("slot_invalid", "只能导入到手动存档槽位。")
+	if raw_bytes.is_empty():
+		return _error("save_truncated", "导入的文件为空。")
+	if raw_bytes.size() < 12:
+		return _error("save_truncated", "导入的存档已截断。")
+	if raw_bytes.size() > ContainerReader.MAX_TOTAL_BYTES:
+		return _error("save_too_large", "导入的存档超过容量限制。")
+	_ensure_directory()
+	var path := _slot_path(slot_id, true)
+	var temp_path := path + ".tmp"
+	var file := FileAccess.open(temp_path, FileAccess.WRITE)
+	if file == null:
+		return _error("save_open_failed", "无法创建临时导入文件。")
+	file.store_buffer(raw_bytes)
+	file.flush()
+	file.close()
+	var verified := _read_container(temp_path, false, true)
+	if not bool(verified.get("ok", false)):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path))
+		return verified
+	if not _compatible(verified.header):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path))
+		if _technology_industry_revision(verified.header) != TECHNOLOGY_INDUSTRY_REVISION:
+			return _error("technology_industry_revision_incompatible", LEGACY_INDUSTRY_REASON)
+		return _error("save_incompatible", "导入的存档与当前游戏版本不兼容。")
+	var absolute := ProjectSettings.globalize_path(path)
+	var absolute_temp := ProjectSettings.globalize_path(temp_path)
+	var absolute_backup := ProjectSettings.globalize_path(path + ".bak")
+	var had_primary := FileAccess.file_exists(path)
+	if had_primary:
+		if FileAccess.file_exists(path + ".bak"):
+			DirAccess.remove_absolute(absolute_backup)
+		var backup_error := DirAccess.rename_absolute(absolute, absolute_backup)
+		if backup_error != OK:
+			DirAccess.remove_absolute(absolute_temp)
+			return _error("save_backup_failed", "无法备份原存档。")
+	var replace_error := DirAccess.rename_absolute(absolute_temp, absolute)
+	if replace_error != OK:
+		if had_primary:
+			DirAccess.rename_absolute(absolute_backup, absolute)
+		return _error("save_replace_failed", "无法替换目标存档槽位。")
+	return {
+		"ok": true,
+		"code": "ok",
+		"message": "",
+		"slot_id": slot_id,
+		"path": path,
+		"header": verified.header,
+	}
+
+
+static func _sanitize_filename_segment(raw: String, max_len: int) -> String:
+	var out := ""
+	for i in range(raw.length()):
+		var ch := raw[i]
+		var code := raw.unicode_at(i)
+		if code < 32 or code == 127 or ch in "\\/:*?\"<>|":
+			out += "_"
+		elif ch == " " or ch == "\t":
+			out += "_"
+		else:
+			out += ch
+	out = out.strip_edges()
+	while out.begins_with(".") or out.begins_with("_"):
+		out = out.substr(1)
+	while out.ends_with(".") or out.ends_with("_"):
+		out = out.substr(0, out.length() - 1)
+	if out.length() > max_len:
+		out = out.substr(0, max_len)
+	return out
+
+
 static func compatibility_hash() -> String:
 	# Provider manifests and native schema readers own PKCN/PKEC/PKCM/PKGP
 	# compatibility; keep the container hash stable so legacy saves can migrate.

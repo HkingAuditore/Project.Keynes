@@ -16,6 +16,11 @@ signal map_view_drawn(day: int)
 ## 把移动端 100% 清晰度控制在等效 1600×900（长边 ≤ 1600px，面积 ≤ 1.44M px）以内。
 const MOBILE_MAX_LONG_EDGE_PX := 1600.0
 const MOBILE_MAX_PIXELS := 1600.0 * 900.0
+## 桌面端超 2K/4K 物理分辨率封顶：2K（2560×1440）及以下保持 100% 原生无损；
+## 4K 等超高分屏把地图视口封顶至等效 2K（长边 ≤ 2560px，面积 ≤ 3.69M px），
+## 避免 28 个地图叠加层在 789 万像素下吃满 GPU，而主窗口 UI 与标签仍保持 100% 原生 4K。
+const DESKTOP_MAX_LONG_EDGE_PX := 2560.0
+const DESKTOP_MAX_PIXELS := 2560.0 * 1440.0
 
 var draw_enabled := true
 var draw_count := 0
@@ -73,15 +78,16 @@ func apply_render_scale(renderer: HexRenderer, percent: int, mobile: bool, msaa:
 static func compute_target_pixels(view_size: Vector2, stretch_scale: Vector2,
 		render_scale_percent: int, mobile: bool) -> Vector2i:
 	var physical := view_size * stretch_scale.abs()
-	if mobile:
-		var cap_scale := 1.0
-		var max_edge := maxf(physical.x, physical.y)
-		if max_edge > MOBILE_MAX_LONG_EDGE_PX:
-			cap_scale = minf(cap_scale, MOBILE_MAX_LONG_EDGE_PX / max_edge)
-		var area := physical.x * physical.y
-		if area > MOBILE_MAX_PIXELS:
-			cap_scale = minf(cap_scale, sqrt(MOBILE_MAX_PIXELS / area))
-		physical *= cap_scale
+	var max_long_edge := MOBILE_MAX_LONG_EDGE_PX if mobile else DESKTOP_MAX_LONG_EDGE_PX
+	var max_pixels := MOBILE_MAX_PIXELS if mobile else DESKTOP_MAX_PIXELS
+	var cap_scale := 1.0
+	var max_edge := maxf(physical.x, physical.y)
+	if max_edge > max_long_edge:
+		cap_scale = minf(cap_scale, max_long_edge / max_edge)
+	var area := physical.x * physical.y
+	if area > max_pixels:
+		cap_scale = minf(cap_scale, sqrt(max_pixels / area))
+	physical *= cap_scale
 	var scale_ratio := float(clampi(render_scale_percent, 50, 100)) / 100.0
 	return Vector2i((physical * scale_ratio).round()).max(Vector2i(2, 2))
 

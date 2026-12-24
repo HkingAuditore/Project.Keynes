@@ -1383,7 +1383,6 @@
         "resource.coal",
         "resource.copper",
         "resource.earth",
-        "resource.fertile_soil",
         "resource.fire",
         "resource.fish",
         "resource.flint",
@@ -1468,12 +1467,6 @@
           225,
           188,
           137
-        ],
-        "resource.fertile_soil": [
-          230,
-          211,
-          187,
-          155
         ],
         "resource.fire": [
           457,

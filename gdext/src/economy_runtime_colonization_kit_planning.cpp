@@ -178,7 +178,7 @@ bool NativeEconomyRuntime::plan_colonization_kit(
         if (role == BUILDING_KIT_ROLE_CONSTRUCTION)
             return "deadwood_gathering_camp";
         if (role == BUILDING_KIT_ROLE_CLOTHING_INPUT) return "bast_fiber_camp";
-        if (role == BUILDING_KIT_ROLE_CLOTHING) return "bast_wrap_shelter";
+        if (role == BUILDING_KIT_ROLE_CLOTHING) return "hide_scraping_shelter";
         return "";
     };
     auto pick_role = [&](uint32_t role) -> int32_t {

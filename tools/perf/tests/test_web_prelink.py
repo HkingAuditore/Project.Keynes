@@ -16,7 +16,7 @@ class PrelinkTests(unittest.TestCase):
         self.out = self.root / 'out'
         self.out.mkdir()
         self.loader = self.out / 'ProjectKeynes.js'
-        self.original = ('function pkFragmentHash(){return 0xb367f261}\n'
+        self.original = ('function pkFragmentHash(){return 0}\n'
                          'var _emscripten_glShaderSource=()=>{' + hints.HOOK + '}')
         self.loader.write_text(self.original, 'utf8')
         pins = {}
@@ -27,6 +27,31 @@ class PrelinkTests(unittest.TestCase):
         mock = patch.object(hints, 'PINS', pins)
         mock.start()
         self.addCleanup(mock.stop)
+
+    def test_stale_or_unstamped_captures_are_refused(self):
+        project = self.root / 'project'
+        (project / 'shaders').mkdir(parents=True)
+        with self.assertRaises(ValueError):
+            hints.source_digest(project)
+        shader = project / 'shaders' / 'a.gdshader'
+        shader.write_text('// note\nvoid fragment() {}\n', 'utf8')
+        self.assertIn('no source stamp', hints.stale_reason(self.root, project))
+        stamp = self.root / hints.STAMP
+        stamp.write_text('not-a-digest', 'utf8')
+        self.assertIn('changed', hints.stale_reason(self.root, project))
+        stamp.write_text(hints.source_digest(project) + '\n', 'utf8')
+        shader.write_bytes(b'// other note\r\nvoid fragment() {}\r\n')
+        self.assertEqual(hints.stale_reason(self.root, project), '')
+        shader.write_text('// note\nvoid fragment() { COLOR.r = 0.0; }\n', 'utf8')
+        self.assertIn('changed', hints.stale_reason(self.root, project))
+        stamp.write_text(hints.source_digest(project), 'utf8')
+        shader.write_text('#define A\n', 'utf8')
+        stamp.write_text(hints.source_digest(project), 'utf8')
+        shader.write_text('# define B\n', 'utf8')
+        self.assertIn('changed', hints.stale_reason(self.root, project))
+        stamp.write_text(hints.source_digest(project), 'utf8')
+        (project / 'shaders' / 'new.gdshaderinc').write_text('float x;', 'utf8')
+        self.assertIn('changed', hints.stale_reason(self.root, project))
 
     def test_rejects_unknown_and_duplicate_templates(self):
         for text in ('', self.original * 2, self.original.replace('var _emscripten', 'let _emscripten')):
@@ -88,7 +113,7 @@ class PrelinkTests(unittest.TestCase):
         self.assertEqual(list(self.out.iterdir()), [self.loader])
         hints.install(self.loader, self.root)
         text = self.loader.read_text('utf8')
-        self.assertIn('pkPrelink(GLctx,pkFragmentHash(source),pkFragmentHash)', text)
+        self.assertIn(hints.START, text)
         self.assertNotIn('__desktop__', text)
         self.assertNotIn('__mobile__', text)
         for mode in ('desktop', 'mobile'):
@@ -103,7 +128,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const helper = process.argv[1];
 (async()=>{
- for (const test of ['ok','mobile','disabled','integrity','missing','late','unsupported','partial','wrong']) {
+ for (const test of ['ok','mobile','disabled','integrity','missing','late','unsupported','partial']) {
   let requests=0, linked=0, released=0, shaders=0, deleted=0;
   const gl={getExtension:()=>test==='unsupported'?null:{COMPLETION_STATUS_KHR:7},isContextLost:()=>false,
    createProgram:()=>({}),createShader:()=>{shaders++;return {}},shaderSource(){},compileShader(){},
@@ -113,14 +138,15 @@ const helper = process.argv[1];
   const ctx=vm.createContext({window:{__pkIsMobileWeb:test==='mobile',location:{search:test==='disabled'?'?prelink=off':''}},
    Request:{prototype:{integrity:''}},URLSearchParams,performance,setTimeout,fetch:async(url,opts)=>{
     requests++;requested=url;if(test==='integrity')throw Error();
+    if(test==='late')await new Promise(resolve=>setImmediate(resolve));
     return {ok:test!=='missing',json:async()=>[['a','b'],['c','d']]};}});
   vm.runInContext(helper,ctx);
   if(test!=='late')await new Promise(resolve=>setImmediate(resolve));
-  const hash=test==='wrong'?0:0xb367f261;
-  await ctx.pkPrelink(gl,hash,()=>0);await new Promise(resolve=>setImmediate(resolve));await ctx.pkPrelink(gl,hash,()=>0);
+  await ctx.pkPrelink(gl);await new Promise(resolve=>setImmediate(resolve));await ctx.pkPrelink(gl);
+  assert.equal(!!ctx.window.__pkTerrainPrelinkPending,false,test);
   assert.equal(requests,test==='disabled'?0:1,test);
   if(requests)assert.ok(requested.startsWith(test==='mobile'?'pk_mobile.json?':'pk_desktop.json?'));
-  assert.equal(linked,['ok','mobile'].includes(test)?2:0,test);
+  assert.equal(linked,['ok','mobile','late'].includes(test)?2:0,test);
   assert.equal(released,test==='partial'?1:linked,test);assert.equal(deleted,shaders);
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
@@ -129,10 +155,10 @@ const helper = process.argv[1];
     def test_terrain_pending_only_until_its_own_hint_completes(self):
         # The real Emscripten loader keeps pkFragmentHash inside the Godot factory.
         self.loader.write_text('''(function () {
-            function pkFragmentHash(s) { return s[0]==='m' ? 0xfb36ad67 : 0xb367f261; }
+            function pkFragmentHash() { return 0; }
             const GL = {shaders:[]}, shader = 0, pkBaseFragment = s => s;
             var _emscripten_glShaderSource=(GLctx,source)=>{''' + hints.HOOK + '''};
-            window.start = gl => _emscripten_glShaderSource(gl,'s'.repeat(72291));
+            window.compile = gl => _emscripten_glShaderSource(gl,'s');
         })();''', 'utf8')
         hints.install(self.loader, self.root)
         helper = self.loader.read_text('utf8')
@@ -143,7 +169,7 @@ const vm = require('node:vm');
  for (const test of ['ready', 'unrelated', 'lost', 'timeout', 'poll-failure']) {
   let now = 0, next = 0, deleted = 0, lost = false;
   const window = {__pkIsMobileWeb:true,location:{search:''}};
-  const fragment = (test === 'unrelated' ? 'x' : 'm').repeat(153334);
+  const fragment = 'm'.repeat(test === 'unrelated' ? 74999 : 75000);
   const ctx = vm.createContext({window, Request:{prototype:{integrity:''}}, URLSearchParams,
    fetch: async () => ({ok:true,json:async()=>[['v',fragment],['v','ui']]}),
    performance:{now:()=>now},setTimeout: resolve => {next = resolve;}});
@@ -156,8 +182,14 @@ const vm = require('node:vm');
     return test !== 'timeout' && (p===land || now>=200);}};
   vm.runInContext(process.argv[1],ctx);
   await new Promise(resolve => setImmediate(resolve));
-  window.start(gl);
-  assert.equal(!!window.__pkTerrainPrelinkPending, test !== 'unrelated',test);
+  assert.equal(window.__pkPrelink, undefined, test);
+  gl.shaderSource = () => {};
+  window.compile(gl);
+  assert.equal(i, 0, test);
+  window.__pkPrelink();
+  assert.equal(window.__pkTerrainPrelinkPending, true, test);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(!!window.__pkTerrainPrelinkPending, test !== 'unrelated', test);
   lost = test === 'lost';
   now = test === 'timeout' ? 15001 : 100;
   next(); await new Promise(resolve=>setImmediate(resolve));

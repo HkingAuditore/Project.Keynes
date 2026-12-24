@@ -136,7 +136,21 @@ MilitaryFrontAssessment MilitaryCore::assess_front(const MilitaryFront &line, in
     const int32_t us = side ? war->defender_slot : war->attacker_slot, enemy = side ? war->attacker_slot : war->defender_slot;
     const uint64_t country = side ? war->defender_handle : war->attacker_handle;
     out.attacking = order == 1 || order == 2;
-    // Everyone assigned here counts, wherever the march has got to.
+    // One entry per enemy cell, with every bank of ours it can be struck from.
+    std::map<int32_t, std::vector<int32_t>> targets;
+    std::vector<int32_t> own_banks;
+    own_banks.reserve(line.edges.size());
+    for (auto key : line.edges) {
+        const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
+        const int32_t bank = side ? y : x;
+        targets[side ? x : y].push_back(bank);
+        own_banks.push_back(bank);
+    }
+    std::sort(own_banks.begin(), own_banks.end());
+    own_banks.erase(std::unique(own_banks.begin(), own_banks.end()), own_banks.end());
+    // Only formations that have actually reached our bank of this front count
+    // toward its active combat strength and assessment; armies still in transit
+    // do not fight or project power on the line until arrival.
     CombatForce column;
     int64_t weakest = MILITARY_Q16, organization = 0;
     for (const auto &group : _corps) {
@@ -144,6 +158,7 @@ MilitaryFrontAssessment MilitaryCore::assess_front(const MilitaryFront &line, in
         for (auto handle : group.armies) {
             int32_t army = -1;
             if (!resolve_army(handle, army) || _armies.cached_headcount[army] <= 0) continue;
+            if (!std::binary_search(own_banks.begin(), own_banks.end(), _armies.cell[army])) continue;
             const int64_t cohesion = cohesion_q16(_armies, size_t(army));
             weakest = std::min(weakest, cohesion);
             add_force(column, army_force(*this, size_t(army)), {cohesion, stat_q16(d, us, MSTAT_ATTACK)},
@@ -152,12 +167,6 @@ MilitaryFrontAssessment MilitaryCore::assess_front(const MilitaryFront &line, in
             organization += _armies.cached_headcount[army] * _armies.organization_q16[army];
             if (_armies.engagement[army] >= 0) out.own_engaged += _armies.cached_headcount[army];
         }
-    }
-    // One entry per enemy cell, with every bank of ours it can be struck from.
-    std::map<int32_t, std::vector<int32_t>> targets;
-    for (auto key : line.edges) {
-        const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
-        targets[side ? x : y].push_back(side ? y : x);
     }
     size_t seen = 0;
     int64_t threat = 0;

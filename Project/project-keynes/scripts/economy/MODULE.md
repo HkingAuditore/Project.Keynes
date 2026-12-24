@@ -18,7 +18,7 @@ GDScript 不模拟价格，界面将 0.01 以下金额显示为四位小数。
 
 > 2026-07-18 平衡口径：贸易使用稳定 `base_terrain`；石器食物保持 30 日商人库存目标；
 > 满意度公开字段是“食品与气候衣着的较低值”的生存满足度。黏土、盐、石油是静态地质存量，
-> 肥沃土壤缓慢恢复，伐木只发布开采 delta、不再由建筑生成森林。
+> 陆地农业使用旱地、水田、牧场、种植园四类承载力。采集营地与旱作共用旱地额度，土地恢复计入对应承载力。伐木只发布开采 delta。
 
 > 2026-08-04 综合满意度：cohort 与家族分支新增八维度 composite（生存/基本/舒适/奢侈/
 > 收入增长/储蓄/税负/社会发展），按 profession 数据驱动权重合成并经生存闸门封顶，
@@ -264,8 +264,9 @@ gathering、pottery、guild、steam 四档，蒸汽档封顶。
 三种模式在单个输入槽互斥；目录把候选按 stable good ID 规范化为 good/效率 CSR。native 只考虑本国科技可用的候选，按库存满足度、有效单位成本和 stable
 good ID 稳定选择。`GoodProfile.production_quality_level` 控制最低等级，
 `production_efficiency_q16` 把物理库存换算为有效投入。当前工具等级为打制石器 1/50%、青铜工具
-2/80%、标准工具 3/100%、精密工具 4/150%；这些百分比表示同一物理库存可覆盖的有效投入量，满覆盖时
-再按建筑软投入的 `required_q16 × coverage` 作为独立产量加成，基础活动率仍从 100% 起算，多个软投入逐项相加。
+2/80%、标准金属工具 3/100%；这些百分比表示同一物理库存可覆盖的有效投入量，满覆盖时：
+- 未显式配置 `input_bonus_q16`（即 `0`）的软投入按 `required_q16` 权重摊分公共 `+40%` 增产上限（`SOFT_PRODUCTIVITY_BONUS_CAP_Q16 = 26214`）；
+- 显式配置了 `input_bonus_q16 > 0` 的跨时代高科技软投入（`fertilizer`/`explosives`/`steam_engines` +20%、`industrial_machinery` +25%、`electricity`/`electrical_equipment`/`engines` +30%、`computers` +35%、`autonomous_systems` +45%）独立提供对应满覆盖增产并直接累加至建筑的 `soft_bonus_cap_q16`，互不稀释；基础活动率仍从 100% 起算。
 不再通过交换站把时代商品转换成通用工具。
 `GoodProfile.substitution_category_ids` 允许一个 good 同时加入多个配方角色组；每个建筑槽只选择
 一个角色，因此多重归类不会自动产生全局互换。`category_id` 仅保留为主角色兼容字段。

@@ -21,7 +21,7 @@ func _make_base_knobs() -> Dictionary:
 	var scalars := PackedFloat32Array()
 	scalars.resize(64)
 	scalars.fill(0.0)
-	# 资源 0: soil_fertility（fertile_soil 类）
+	# 资源 0: soil_fertility（arable_land 类）
 	scalars[0 * 32 + 3] = 100.0   # init_reserve_scale
 	scalars[0 * 32 + 23] = 0.55   # climate_temp_opt
 	scalars[0 * 32 + 24] = 0.45   # climate_temp_tol

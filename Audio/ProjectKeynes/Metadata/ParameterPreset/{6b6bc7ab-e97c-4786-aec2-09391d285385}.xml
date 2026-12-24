@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="ParameterPreset" id="{6b6bc7ab-e97c-4786-aec2-09391d285385}">
+		<property name="name">
+			<value>AmbRain</value>
+		</property>
+		<relationship name="folder">
+			<destination>{a418e0de-c7d0-05c9-280a-b529dc02e12e}</destination>
+		</relationship>
+		<relationship name="parameter">
+			<destination>{57bc8d4d-6b85-414f-869d-8b191833ae60}</destination>
+		</relationship>
+	</object>
+	<object class="GameParameter" id="{57bc8d4d-6b85-414f-869d-8b191833ae60}">
+		<property name="initialValue">
+			<value>0</value>
+		</property>
+	</object>
+</objects>

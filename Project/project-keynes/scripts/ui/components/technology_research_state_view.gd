@@ -67,7 +67,8 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 		owner._state.compass.sync_states(states)
 		if owner._available != null and owner._available.has_method("set_compass"):
 			owner._available.set_compass(owner._state.compass, owner._state.endowment_only)
-	owner._tree.patch_states(states, progress)
+	if force or relations_changed or owner._tree.visible:
+		owner._tree.patch_states(states, progress)
 	# Unknown-node condition summaries depend only on the states, the signal
 	# evidence and development progress. Most research days change none of them
 	# (only progress points move), so reuse the last result instead of
@@ -86,7 +87,8 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 		owner._state.unknown_summaries = \
 			TechnologyWorkspace.TechnologyDetails._unknown_condition_summaries(owner, states)
 		owner._tree.set_unknown_condition_summaries(owner._state.unknown_summaries)
-	owner._available.patch_states(states, progress)
+	if force or owner._available.visible:
+		owner._available.patch_states(states, progress)
 	if owner._overview_host != null and owner._overview_host.visible:
 		owner._overview.patch_states(states)
 		_refresh_global_bonuses(owner)

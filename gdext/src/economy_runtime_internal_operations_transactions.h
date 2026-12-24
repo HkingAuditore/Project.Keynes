@@ -235,9 +235,10 @@
     static constexpr int32_t THROUGHPUT_INPUT_COUPLING_Q16 = 39322; // 0.60
     static constexpr int32_t PRODUCTION_INPUT_FACTOR_MIN_Q16 = 52429; // 0.80x
 
-    static int64_t clamp_soft_productivity_bonus_q16(int64_t bonus_sum_q16);
+    static int64_t clamp_soft_productivity_bonus_q16(const BuildingType &type,
+                                                    int64_t bonus_sum_q16);
     int64_t soft_input_marginal_bonus_q16(const BuildingType &type,
-                                          int64_t required_q16) const;
+                                          const ProductionInput &item) const;
     static int64_t throughput_input_scale_q16(int32_t output_factor_q16,
                                               int64_t &sat);
     static int64_t interpolate_household_wealth_lut(

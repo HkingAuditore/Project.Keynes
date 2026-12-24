@@ -492,6 +492,34 @@ func _check_window() -> void:
 		(window.get_node("%Submit") as Button).disabled
 		and not String(window.call("debug_snapshot").get("submit_blocked", "")).is_empty())
 	window.close_panel()
+
+	var incoming_model := _fixture_model()
+	var incoming_war: Dictionary = incoming_model.military.snapshot.wars[0]
+	incoming_war["incoming_offer"] = {
+		"proposal_id": 42,
+		"from_handle": 0x300000001,
+		"from_slot": ENEMY_SLOT,
+		"created_day": DAY,
+		"terms": [{"kind": "cede", "cell": 3}, {"kind": "lump_sum", "amount": 250.0}],
+	}
+	var responses: Array = []
+	window.offer_response_requested.connect(func(p: Dictionary) -> void: responses.append(p))
+	window.open(WAR_ID, incoming_model)
+	await process_frame
+	_expect("incoming offer panel becomes visible when enemy peace offer stands",
+		(window.get_node("%IncomingOfferNote") as Control).visible
+		and "北岸" in (window.get_node("%IncomingSummary") as Label).text
+		and (window.get_node("%TermsKicker") as Label).text == "我方还价条款"
+		and (window.get_node("%Submit") as Button).text == "递交还价")
+	(window.get_node("%AcceptOfferButton") as Button).pressed.emit()
+	_expect("accept button emits offer_response_requested with proposal_id and accept=true",
+		responses.size() == 1 and int(responses[0].get("proposal_id", 0)) == 42
+		and bool(responses[0].get("accept", false)))
+	window.set_command_result({"ok": false, "message": "retry"})
+	(window.get_node("%RejectOfferButton") as Button).pressed.emit()
+	_expect("reject button emits offer_response_requested with accept=false after failure reset",
+		responses.size() == 2 and not bool(responses[1].get("accept", true)))
+	window.close_panel()
 	_check_pending_window(window)
 	window.set_player_controller(null)
 	controller.free()

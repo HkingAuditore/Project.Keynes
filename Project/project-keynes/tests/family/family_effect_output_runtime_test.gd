@@ -174,7 +174,7 @@ func _test_simple_targets(economy: Dictionary, modifiers: Dictionary) -> void:
 	_expect("out of bounds term rejected", registry.validate_domain_bindings(economy, broken).get(
 		"reason", "") == "family_effect_modifier_catalog_shape_invalid")
 	broken.definition_term_offsets[index] = term
-	for stat in ["economy.city.resource.coal.regen_factor", "economy.city.resource.fertile_soil.use_factor",
+	for stat in ["economy.city.resource.coal.regen_factor", "economy.city.resource.arable_land.use_factor",
 			"economy.city.good.coal.household_use_factor_unused", "economy.city.good.iron_ore.consumption_factor",
 			"economy.city.need.drinking_water.consumption_factor"]:
 		_expect("reject unused target " + stat, not FamilyEffectCatalogScript._has_local_consumer(economy, stat))

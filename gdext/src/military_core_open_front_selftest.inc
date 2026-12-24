@@ -71,11 +71,23 @@ bool test_front_open_and_merge(const MilitaryTerrainInput &t, std::string &repor
     ST_CHECK(refused([&](auto &c) { c.count = int64_t(1) << 32 | cell_at(3, 5); }) == "front_segment_gone", "a border that is already a front refused");
     ST_CHECK(refused([&](auto &c) { c.count = int64_t(1) << 32 | cell_at(20, 5); }) == "front_segment_gone", "a place that is no border refused");
     ST_CHECK(refused([&](auto &c) { c.cells = {1}; }) == "corps_bad_order", "hex lists refused");
+    // Deployed corps (c1) cannot take field orders; unassigned corps (c2) remain
+    // free to manoeuvre in wartime until assigned to a front or opening one.
     for (auto op : {MCMD_CORPS_MOVE, MCMD_CORPS_HOLD, MCMD_CORPS_STOP, MCMD_CORPS_EXPLORE, MCMD_CORPS_SPLIT, MCMD_CORPS_MERGE})
-        ST_CHECK(refused([&](auto &c) { c.op = op; c.cell = cell_at(8, 5); c.radius = 1; c.count = op == MCMD_CORPS_SPLIT ? 1 : op == MCMD_CORPS_MERGE ? int64_t(c1.id) : 0; }) ==
-            "front_command_required", "no hex-level order in wartime");
+        ST_CHECK(refused([&](auto &c) { c.op = op; c.other = c1.id; c.cell = cell_at(8, 5); c.radius = 1; c.count = op == MCMD_CORPS_SPLIT ? 1 : op == MCMD_CORPS_MERGE ? int64_t(c2.id) : 0; }) ==
+            "front_command_required", "deployed corps refuses hex-level order in wartime");
+    {
+        MilitaryCommand free_move = move;
+        free_move.op = MCMD_CORPS_MOVE;
+        free_move.cell = cell_at(5, 5);
+        free_move.count = 0;
+        ST_CHECK(core.validate_command(free_move, sim.error), "unassigned corps may take field orders in wartime: " + sim.error);
+    }
     ST_CHECK(core.validate_command(move, sim.error), "an idle corps may open a new front: " + sim.error);
     core.apply_command(move, 2);
+    for (auto op : {MCMD_CORPS_MOVE, MCMD_CORPS_HOLD, MCMD_CORPS_STOP, MCMD_CORPS_EXPLORE, MCMD_CORPS_SPLIT, MCMD_CORPS_MERGE})
+        ST_CHECK(refused([&](auto &c) { c.op = op; c.cell = cell_at(8, 5); c.radius = 1; c.count = op == MCMD_CORPS_SPLIT ? 1 : op == MCMD_CORPS_MERGE ? int64_t(c1.id) : 0; }) ==
+            "front_command_required", "corps opening a front refuses hex-level order");
     const int32_t flank_target = core._armies.target_cell[u2];
     ST_CHECK(core._corps[1].opening == move.count && core._armies.path_len[u2] > 0 &&
              std::binary_search(stretches[0].cells.begin(), stretches[0].cells.end(), flank_target),

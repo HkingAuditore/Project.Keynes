@@ -64,11 +64,41 @@ static func _on_peace_window_closed(host) -> void:
 static func _on_peace_submit_requested(host, payload: Dictionary) -> void:
 	if host._player_controller == null or host._peace_window == null:
 		return
+	var war_id := int(payload.get("war_id", 0))
 	var result: Dictionary = host._player_controller.request_command(
 		host.PlayerControllerScript.COMMAND_MILITARY_PEACE_PROPOSE, {
-			"war_id": int(payload.get("war_id", 0)),
+			"war_id": war_id,
 			"terms": payload.get("terms", []),
 		})
+	# If the enemy's standing peace envoy is blocking the clock as a mandatory
+	# narrative offer, silently decline it so the counterproposal advances on D+1.
+	if bool(result.get("ok", false)) and host._player_controller.has_method("narrative_flow"):
+		var flow = host._player_controller.narrative_flow()
+		if flow != null and flow.has_method("resolve_active_peace_offer"):
+			flow.resolve_active_peace_offer(war_id, 0, false)
+	host._peace_window.set_command_result(result)
+
+
+static func _on_peace_offer_response_requested(host, payload: Dictionary) -> void:
+	if host._player_controller == null or host._peace_window == null:
+		return
+	var war_id := int(payload.get("war_id", 0))
+	var proposal_id := int(payload.get("proposal_id", 0))
+	var accept := bool(payload.get("accept", false))
+	var result: Dictionary = {}
+	if host._player_controller.has_method("narrative_flow"):
+		var flow = host._player_controller.narrative_flow()
+		if flow != null and flow.has_method("resolve_active_peace_offer"):
+			var resolved: Dictionary = flow.resolve_active_peace_offer(war_id, proposal_id, accept)
+			if bool(resolved.get("handled", false)):
+				result = resolved.get("result", {}) as Dictionary
+	if result.is_empty():
+		result = host._player_controller.request_command(
+			host.PlayerControllerScript.COMMAND_MILITARY_PEACE_RESPOND, {
+				"war_id": war_id,
+				"proposal": proposal_id,
+				"accept": accept,
+			})
 	host._peace_window.set_command_result(result)
 
 

@@ -20,7 +20,7 @@ const RELAXED_ELEVATION_MAX := 0.90
 const RELAXED_VITALITY_MIN := 0.04
 
 const MINIMUM_RESERVES := {
-	"fertile_soil": 350000.0,
+	"arable_land": 121350.0,
 	"timber": 300000.0,
 	"wild_game": 120000.0,
 	"stone": 60000.0,
@@ -39,7 +39,7 @@ const CAPITAL_MAX_RESERVES := {
 ## Pasture is included so knowledge can close without generation-time weather.
 ## Timber is always topped up: the opening construction backbone is deadwood.
 const OPENING_TOPUP_RESOURCE_IDS := [
-	"fertile_soil",
+	"arable_land",
 	"timber",
 	"wild_game",
 	"stone",

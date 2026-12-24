@@ -3,12 +3,37 @@ extends RefCounted
 ## Draws the research layout's lanes, links, and node cards.
 
 
+static func _view_rect(owner: TechnologyTreeView) -> Rect2:
+	var z := maxf(owner._pinch.zoom, 0.01)
+	if owner.size.x <= 0.0 or owner.size.y <= 0.0:
+		return Rect2()
+	return Rect2(-owner._offset / z, owner.size / z).grow(64.0)
+
+
+static func _points_bounds(points: PackedVector2Array) -> Rect2:
+	if points.is_empty():
+		return Rect2()
+	var min_p := points[0]
+	var max_p := points[0]
+	for i in range(1, points.size()):
+		var p := points[i]
+		min_p.x = minf(min_p.x, p.x)
+		min_p.y = minf(min_p.y, p.y)
+		max_p.x = maxf(max_p.x, p.x)
+		max_p.y = maxf(max_p.y, p.y)
+	return Rect2(min_p, max_p - min_p).grow(8.0)
+
+
 static func _draw_bands(owner: TechnologyTreeView) -> void:
 	var font := owner.get_theme_default_font()
 	var paper_domain_id := owner._paper_domain_id()
+	var view := _view_rect(owner)
+	var cull := view.size.x > 0.0 and view.size.y > 0.0
 	for band_value in owner._focus_layout.get("bands", []) as Array:
 		var band: Dictionary = band_value
 		var rect: Rect2 = band.rect
+		if cull and not view.intersects(rect):
+			continue
 		var focus := bool(band.get("is_focus", false))
 		owner.draw_rect(rect, TechnologyTreeView.BAND_PAPER_FOCUS if focus else TechnologyTreeView.BAND_PAPER_ADJACENT, true)
 		if focus:
@@ -36,6 +61,9 @@ static func _draw_bands(owner: TechnologyTreeView) -> void:
 		for lane_value in lanes:
 			var lane: Dictionary = lane_value
 			var lane_rect: Rect2 = lane.rect
+			if cull and not view.intersects(Rect2(lane_rect.position.x - 16.0, rect.position.y,
+					lane_rect.size.x + 32.0, rect.size.y)):
+				continue
 			var domain := int(lane.get("domain", 0))
 			var accent := owner._accent_for(domain)
 			var lane_is_paper := focus and String(lane.get("id", "")) == paper_domain_id
@@ -74,12 +102,17 @@ static func _draw_bands(owner: TechnologyTreeView) -> void:
 
 
 static func _draw_edges(owner: TechnologyTreeView) -> void:
+	var view := _view_rect(owner)
+	var cull := view.size.x > 0.0 and view.size.y > 0.0
 	for edge_value in owner._focus_layout.get("edges", []) as Array:
 		var edge: Dictionary = edge_value
 		var from := int(edge.from)
 		var to := int(edge.to)
 		var kind := String(edge.get("kind", "hard"))
 		if kind in ["application", "branch"] and owner._selected not in [from, to]:
+			continue
+		var points: PackedVector2Array = edge.points
+		if cull and not view.intersects(_points_bounds(points)):
 			continue
 		var emphasis := owner._selected < 0 or from == owner._selected or to == owner._selected \
 			or owner._chain_up.has(from) or owner._chain_down.has(to)
@@ -88,21 +121,22 @@ static func _draw_edges(owner: TechnologyTreeView) -> void:
 				UITokens.ARCHIVE_INK, 0.24)
 		colour.a = 0.76 if emphasis else 0.24
 		if kind == "application":
-			owner._draw_dashed_polyline(edge.points, colour, 1.0, 4.0, 5.0)
+			owner._draw_dashed_polyline(points, colour, 1.0, 4.0, 5.0)
 		elif kind == "branch":
-			owner._draw_dashed_polyline(edge.points, colour, 1.5, 2.0, 3.0)
+			owner._draw_dashed_polyline(points, colour, 1.5, 2.0, 3.0)
 		else:
 			# Emphasised prerequisites read as an inked thread laid on a paper
 			# underlay, so crossings stay separable over the rice-paper grid.
 			if emphasis and owner._selected >= 0:
-				owner.draw_polyline(edge.points, TechnologyTreeView.THREAD_UNDERLAY, 5.0, true)
-			owner.draw_polyline(edge.points, colour, 2.4 if emphasis and owner._selected >= 0 \
+				owner.draw_polyline(points, TechnologyTreeView.THREAD_UNDERLAY, 5.0, true)
+			owner.draw_polyline(points, colour, 2.4 if emphasis and owner._selected >= 0 \
 				else (2.0 if emphasis else 1.0), true)
 
 
 
 static func _draw_dashed_polyline(owner: TechnologyTreeView, points: PackedVector2Array, colour: Color, width: float,
 		dash_length: float, gap_length: float) -> void:
+	var segments := PackedVector2Array()
 	for segment in range(points.size() - 1):
 		var cursor := points[segment]
 		var target := points[segment + 1]
@@ -116,10 +150,12 @@ static func _draw_dashed_polyline(owner: TechnologyTreeView, points: PackedVecto
 		while consumed < length:
 			var step := minf(dash_length if drawing else gap_length, length - consumed)
 			if drawing:
-				owner.draw_line(cursor + direction * consumed,
-					cursor + direction * (consumed + step), colour, width, true)
+				segments.append(cursor + direction * consumed)
+				segments.append(cursor + direction * (consumed + step))
 			consumed += step
 			drawing = not drawing
+	if not segments.is_empty():
+		owner.draw_multiline(segments, colour, width, true)
 
 
 

@@ -9,7 +9,7 @@ const Fixtures = preload("res://tests/economy/resource_visual_layer_test.gd")
 const Renderer = preload("res://scripts/rendering/hex_renderer.gd")
 const VisualTiles = preload("res://scripts/rendering/visual_tile_set.gd")
 const TileLayout = preload("res://scripts/rendering/visual_tile_layout.gd")
-const IDS = ["bio.wheat", "bio.cotton", "bio.cattle", "salt", "copper_ore", "fertile_soil"]
+const IDS = ["bio.wheat", "bio.cotton", "bio.cattle", "salt", "copper_ore", "arable_land"]
 var failures := 0
 var checks := 0
 var viewport: SubViewport
@@ -76,7 +76,7 @@ func run() -> void:
 				style = i
 		var node := MultiMeshInstance2D.new()
 		node.z_index = Layer.RESOURCE_Z
-		var batch := Layer.DECAL_BATCH if IDS[col] == "fertile_soil" else int(styles[style].family)
+		var batch := Layer.DECAL_BATCH if IDS[col] == "arable_land" else int(styles[style].family)
 		node.material = layer._material_for(batch)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_2D
@@ -85,7 +85,7 @@ func run() -> void:
 		mm.mesh = layer._mesh
 		mm.instance_count = 1
 		mm.set_instance_transform_2d(0, Transform2D(0.0, Vector2(48, 48), 0.0, Vector2(60 + col * 120, 64)))
-		mm.set_instance_color(0, Color(0, 1, 0, Layer.KIND_DECAL if IDS[col] == "fertile_soil" else Layer.KIND_PROP))
+		mm.set_instance_color(0, Color(0, 1, 0, Layer.KIND_DECAL if IDS[col] == "arable_land" else Layer.KIND_PROP))
 		mm.set_instance_custom_data(0, Color(float(style), float(style), 0.45, 4.0))
 		node.multimesh = mm
 		layer.add_child(node)

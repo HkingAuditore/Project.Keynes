@@ -638,10 +638,10 @@ func _test_upgrade_gating(compiled: Dictionary, native_catalog: Dictionary) -> v
 	var early_farm := types.find("subsistence_farm")
 	var guild_farm := types.find("three_field_smallholding")
 	var steam_farm := types.find("improved_smallholding")
-	var early_weaving := types.find("household_weaving_shelter")
+	var early_weaving := types.find("cottage_weaving")
 	var pottery_weaving := types.find("household_loom")
 	var guild_weaving := types.find("cottage_weaving")
-	var steam_weaving := types.find("improved_domestic_loom")
+	var steam_weaving := types.find("cottage_weaving")
 	var forager_handle := _handle_for_signature(ext.get_population_cell_snapshot(0), forager)
 	_expect("stone tier build command queues", bool(ext.submit_economy_commands(
 		_build_command(0, 1, forager_handle, gathering)).get("ok", false)))

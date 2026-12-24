@@ -9,13 +9,24 @@
 | 资源分包 (`tools/web_world_pack.py`) | **开** | `PK_WEB_SPLIT_WORLD=0` | 将 57 个仅世界期使用的美术资源拆入 `world_visuals.pck`，首包 `ProjectKeynes.pck` 降至 29.57 MB（Brotli 20.52 MB） |
 | 浏览器加载页 (`tools/web_front_menu.py`) | **开** | `PK_WEB_FRONT_MENU=0` | 显示资源下载进度、引擎初始化和着色器编译状态，主菜单就绪后自动收起 |
 | 直读主包 (`--direct-pack`) | **开** | `PK_WEB_DIRECT_PACK=0` | 字节流直写主包私有缓冲；兼容 `PK_WEB_SHARE_PACK_READS=1` 互斥覆盖 |
-| 全量着色器预链接 (`tools/web_prelink.py`) | **开** | `PK_WEB_SKIP_PRELINK=1` / `PK_WEB_PRELINK_DIR` | 默认使用仓库内 `tools/web/prelink/pk_{desktop,mobile}.json`（桌面 28 组 / 移动端 19 组，Brotli 仅 107 / 79 KB），由 ANGLE 多核并行预编，消除 14–18 s 串行链接卡顿 |
+| 全量着色器预链接 (`tools/web_prelink.py`) | **开** | `PK_WEB_SKIP_PRELINK=1` / `PK_WEB_PRELINK_DIR` | 默认使用仓库内 `tools/web/prelink/pk_{desktop,mobile}.json`（桌面 27 组 / 移动端 10 组），菜单预热开始时由 ANGLE 多核并行预编。**改过着色器后要重抓**，见下节 |
 | WASM SIMD128 (`wasm_simd`) | **开** | `PK_WEB_WASM_SIMD=no` | 启用 `-msimd128` 加速原生 WASM 计算 |
 | 首屏关键资源并行预加载 (`tools/patch_web_shell.py`) | **开** | 自动幂等 | 注入 `<link rel="preload" as="fetch" crossorigin>`，消除 `wasm → side.wasm → libdots_ext → pck` 串行下载瀑布 |
 | Web 确定性多线程地图烘焙 (`gdext/src/bake_parallel.h`) | **开** | — | 在 `LoadingQueue` 后台线程内对行独立的地形/地平线/表面/细节烘焙扇出最多 5 核（不阻塞浏览器主线程，输出逐位等价），同时 Web 下 `terrain_detail` 与 `horizon` 直接按表面目标分辨率 `1024×606` 烘焙 |
 | 场景主线程分片加载与单次着色器初始化 | **开** | — | `loading_resource_request.gd` 在 Web 主线程分片读取（避免 pthread MEMFS 代理风暴），`game_flow_service.gd` 将预烘目录读取与 `world_visuals.pck` 下载重叠，`renderer_scene_services.gd` / `fog_of_war_layer.gd` 预填档位避免首次进图二次重编 |
 
 同机 Edge CDP 实测结果与回归证据见 [`docs/architecture/feature-status.md`](./architecture/feature-status.md#web-加载全链路彻底优化2026-12-15)。
+
+## 重抓着色器预链接清单
+
+清单按着色器源码逐字匹配，改了着色器就会部分或全部失效。`sources.sha256` 记录抓取时的源码指纹，不一致时构建打印 `shader prelink is stale` 警告（构建照常完成）。
+
+1. 完整构建一次（`set PK_WEB_SKIP_PRELINK=1`），原生扩展须与脚本同步，否则进图自测失败、抓取中止。
+2. `python tools/serve_web.py --port 18765`
+3. `node tools/web/capture_prelink.js http://127.0.0.1:18765/ProjectKeynes.html tools/web/prelink`（需要 playwright 与真实 GPU；`PK_PLAYWRIGHT`、`PK_EDGE_PATH` 可指定位置）。
+4. 把两个新哈希填进 `tools/web_prelink.py` 的 `FULL_WARMUP_PINS`，再完整构建。
+
+`--check` 参数不写文件，只量当前清单覆盖了多少链接等待时间，低于 80% 退出码为 1。
 
 ## 2026-11-26：PC-Web 默认对齐桌面高画质与原生 HiDPI（更新自 2026-10-31）
 

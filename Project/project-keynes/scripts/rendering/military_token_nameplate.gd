@@ -64,7 +64,8 @@ static func _ordered_rows(layer: MilitaryArmyTokenLayer, aggregate: bool) -> Pac
 	var buckets := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 	var count := layer._agg_count if aggregate else layer._army_count
 	for row in count:
-		if not aggregate and (not layer._vis[row] or layer.covered.has(layer._handle[row])):
+		if not aggregate and (not layer._vis[row] or layer.covered.has(layer._handle[row])
+				or layer.covered_plates.has(layer._handle[row])):
 			continue
 		var flags := layer._state.agg_flags[row] if aggregate else layer._flags[row]
 		var cell := layer._agg_cell[row] if aggregate else layer._cell[row]
@@ -102,7 +103,8 @@ static func _layout_plates(layer: MilitaryArmyTokenLayer, transform: Transform2D
 			layer._state.agg_slot, layer._state.agg_klass])
 	else:
 		stamp.append_array([layer._army_count, layer._vis, layer._handle, layer._heads, layer._flags,
-			layer._cell, layer._slot, layer._state.klass, layer._ax, layer._ay, layer.covered, layer.single_heads])
+			layer._cell, layer._slot, layer._state.klass, layer._ax, layer._ay,
+			layer.covered, layer.covered_plates, layer.single_heads])
 		if layer._lod_mode == MilitaryArmyTokenLayer.LOD_FORMATION:
 			stamp.append_array([layer._formed_count, layer._formed_dx, layer._formed_dy, layer._formed_scale,
 				layer._state.heading, layer._state.formed_proto])

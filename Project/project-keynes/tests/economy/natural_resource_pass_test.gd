@@ -81,7 +81,7 @@ func _test_registry_knobs() -> void:
 		"moisture_signals", PackedInt32Array())
 	_expect("resource climate signal columns align",
 		temperature_signals.size() == count and moisture_signals.size() == count)
-	for profile_id in ["fertile_soil", "timber", "wild_game"]:
+	for profile_id in ["arable_land", "timber", "wild_game"]:
 		var profile_idx := _profile_index(ordered_profiles, profile_id)
 		_expect("%s uses 30d temperature and plant water" % profile_id,
 			profile_idx >= 0 and temperature_signals[profile_idx] == 1 and
@@ -111,14 +111,6 @@ func _test_registry_knobs() -> void:
 	var slots: PackedStringArray = knobs.get("reserve_slots", PackedStringArray())
 	var extra_slots: PackedStringArray = knobs.get("extra_change_slots", PackedStringArray())
 	var gen_self: PackedFloat32Array = knobs.get("gen_self", PackedFloat32Array())
-	var gen_moisture: PackedFloat32Array = knobs.get(
-		"gen_moisture", PackedFloat32Array())
-	var decay_self: PackedFloat32Array = knobs.get(
-		"decay_self", PackedFloat32Array())
-	var runtime_fit_weight: PackedFloat32Array = knobs.get(
-		"runtime_climate_fit_weight", PackedFloat32Array())
-	var decay_stress: PackedFloat32Array = knobs.get(
-		"decay_stress", PackedFloat32Array())
 	var ecology_capacity: PackedFloat32Array = knobs.get(
 		"ecology_capacity", PackedFloat32Array())
 	var ecology_growth_rate: PackedFloat32Array = knobs.get(
@@ -130,12 +122,10 @@ func _test_registry_knobs() -> void:
 	var ai: int = _slot_index(slots, "cell_res_arable_land_reserve")
 	var ii: int = _slot_index(slots, "cell_res_iron_ore_reserve")
 	var gi: int = _slot_index(slots, "cell_res_wild_game_reserve")
-	var fi: int = _slot_index(slots, "cell_res_fertile_soil_reserve")
 	var pi: int = _slot_index(slots, "cell_res_pasture_reserve")
 	_expect("reserve_slots has arable_land", ai >= 0)
 	_expect("reserve_slots has iron_ore", ii >= 0)
 	_expect("reserve_slots has wild_game", gi >= 0)
-	_expect("reserve_slots has fertile_soil", fi >= 0)
 	_expect("reserve_slots has pasture", pi >= 0)
 	_expect("reserve_slots includes freshwater_fish", _slot_index(slots, "cell_res_freshwater_fish_reserve") >= 0)
 	for retired_slot in ["cell_res_uranium_ore_reserve", "cell_res_nickel_ore_reserve",
@@ -161,14 +151,6 @@ func _test_registry_knobs() -> void:
 			gi < ecology_immigration.size() and ecology_immigration[gi] > 0.0 and
 			gi < ecology_stress_mortality_rate.size() and
 			is_zero_approx(ecology_stress_mortality_rate[gi]))
-	if fi >= 0:
-		var minimum_runtime_fit := 1.0 - float(runtime_fit_weight[fi])
-		var minimum_daily_production := float(gen_self[fi]) * minimum_runtime_fit - \
-			float(decay_stress[fi]) * (1.0 - minimum_runtime_fit)
-		var minimum_equilibrium := minimum_daily_production / float(decay_self[fi])
-		_expect("fertile_soil keeps a positive worst-climate equilibrium",
-			fi < gen_moisture.size() and minimum_daily_production > 0.0 and
-			minimum_equilibrium >= 1.0)
 	if pi >= 0:
 		_expect("pasture extra slot", pi < extra_slots.size() and extra_slots[pi] == "cell_res_pasture_extra_change")
 	var ecology_profiles := 0
@@ -599,17 +581,17 @@ func _test_native_pass() -> void:
 		_expect("wild_game ordinary habitat visibly depletes but remains viable under 24 camps",
 			wild[5] > 0.0 and wild[5] < ordinary_capacity)
 
-	var fertile_i: int = _profile_index(profiles, "fertile_soil")
-	if fertile_i >= 0:
-		var fertile_profile = profiles[fertile_i]
-		var fertile: PackedFloat32Array = map.get(fields[fertile_i])
-		var fertile_extra: PackedFloat32Array = map.get(extra_fields[fertile_i])
-		fertile[0] = 1.0
-		fertile_extra.fill(0.0)
-		temp[0] = fertile_profile.temp_lo
-		moist[0] = 0.0
-		map.set(fields[fertile_i], fertile)
-		map.set(extra_fields[fertile_i], fertile_extra)
+	var arable_i: int = _profile_index(profiles, "arable_land")
+	if arable_i >= 0:
+		var arable_profile = profiles[arable_i]
+		var arable: PackedFloat32Array = map.get(fields[arable_i])
+		var arable_extra: PackedFloat32Array = map.get(extra_fields[arable_i])
+		arable[0] = 1.0
+		arable_extra.fill(0.0)
+		temp[0] = arable_profile.climate_temp_opt
+		moist[0] = arable_profile.climate_moisture_opt
+		map.set(fields[arable_i], arable)
+		map.set(extra_fields[arable_i], arable_extra)
 		map.temp_arr = temp
 		map.moisture_arr = moist
 		map.temp_30d_arr = temp.duplicate()
@@ -618,14 +600,13 @@ func _test_native_pass() -> void:
 		knobs["dt_days"] = 30
 		for _month in range(47):
 			ext.run_natural_resource_pass(knobs)
-		fertile = map.get(fields[fertile_i])
-		var minimum_fit := 1.0 - float(fertile_profile.runtime_climate_fit_weight)
-		var minimum_p := ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE * (
-			float(fertile_profile.gen_self) * minimum_fit -
-			float(fertile_profile.decay_stress) * (1.0 - minimum_fit))
-		var minimum_equilibrium := minimum_p / float(fertile_profile.decay_self)
-		_expect("fertile_soil recovers gradually below its long-run floor",
-			fertile[0] > 1.0 and fertile[0] < minimum_equilibrium)
+		arable = map.get(fields[arable_i])
+		var regeneration := ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE * (
+			float(arable_profile.gen_self) +
+			float(arable_profile.gen_moisture) * float(arable_profile.climate_moisture_opt))
+		var equilibrium := regeneration / float(arable_profile.decay_self)
+		_expect("arable_land recovers gradually in suitable climate",
+			arable[0] > 1.0 and arable[0] < equilibrium)
 
 	if wild_i >= 0:
 		var modifier_profile = profiles[wild_i]
@@ -671,48 +652,48 @@ func _test_native_pass() -> void:
 			int(modifier_result.get("active_regen_factor_count", 0)) == 1)
 
 	knobs.erase("regen_factors")
-	if fertile_i >= 0:
-		var fertile_profile = profiles[fertile_i]
-		var fertile: PackedFloat32Array = map.get(fields[fertile_i])
-		var fertile_extra: PackedFloat32Array = map.get(extra_fields[fertile_i])
-		fertile[0] = 8.0
-		fertile[1] = 8.0
-		fertile_extra.fill(0.0)
-		fertile_extra[0] = -1.0
-		temp[0] = float(fertile_profile.temp_lo) + float(fertile_profile.climate_temp_opt) * (
-			float(fertile_profile.temp_hi) - float(fertile_profile.temp_lo))
+	if arable_i >= 0:
+		var arable_profile = profiles[arable_i]
+		var arable: PackedFloat32Array = map.get(fields[arable_i])
+		var arable_extra: PackedFloat32Array = map.get(extra_fields[arable_i])
+		arable[0] = 8.0
+		arable[1] = 8.0
+		arable_extra.fill(0.0)
+		arable_extra[0] = -1.0
+		temp[0] = float(arable_profile.temp_lo) + float(arable_profile.climate_temp_opt) * (
+			float(arable_profile.temp_hi) - float(arable_profile.temp_lo))
 		temp[1] = temp[0]
-		moist[0] = float(fertile_profile.climate_moisture_opt)
+		moist[0] = float(arable_profile.climate_moisture_opt)
 		moist[1] = moist[0]
-		map.set(fields[fertile_i], fertile)
-		map.set(extra_fields[fertile_i], fertile_extra)
+		map.set(fields[arable_i], arable)
+		map.set(extra_fields[arable_i], arable_extra)
 		map.temp_arr = temp
 		map.moisture_arr = moist
 		map.temp_30d_arr = temp.duplicate()
 		map.plant_available_water_arr = moist.duplicate()
 		var selected_temp: PackedFloat32Array = map.temp_30d_arr if \
-			String(fertile_profile.runtime_temperature_signal) == "mean_30d" else map.temp_arr
+			String(arable_profile.runtime_temperature_signal) == "mean_30d" else map.temp_arr
 		var selected_moist: PackedFloat32Array = map.plant_available_water_arr if \
-			String(fertile_profile.runtime_moisture_signal) == "plant_available_water" else map.moisture_arr
+			String(arable_profile.runtime_moisture_signal) == "plant_available_water" else map.moisture_arr
 		var closed: PackedFloat32Array = _reference_step(
-			fertile_i, fertile, fertile_extra, selected_temp, selected_moist, water, habitat, n, 60)
-		var iterated := fertile.duplicate()
-		var iterated_extra := fertile_extra.duplicate()
+			arable_i, arable, arable_extra, selected_temp, selected_moist, water, habitat, n, 60)
+		var iterated := arable.duplicate()
+		var iterated_extra := arable_extra.duplicate()
 		for _day in range(60):
 			iterated = _reference_step(
-				fertile_i, iterated, iterated_extra, selected_temp, selected_moist, water, habitat, n, 1)
+				arable_i, iterated, iterated_extra, selected_temp, selected_moist, water, habitat, n, 1)
 			iterated_extra.fill(0.0)
 		_expect("dt=60 IMEX closed form matches 60 daily steps",
 			absf(closed[0] - iterated[0]) < maxf(0.02, absf(iterated[0]) * 0.001))
 		ext.refresh_slots_from_map()
 		knobs["dt_days"] = 60
 		ext.run_natural_resource_pass(knobs)
-		fertile = map.get(fields[fertile_i])
+		arable = map.get(fields[arable_i])
 		_expect("native dt=60 matches IMEX closed form",
-			absf(fertile[0] - closed[0]) < maxf(0.02, absf(closed[0]) * 0.001))
-		fertile_extra = map.get(extra_fields[fertile_i])
+			absf(arable[0] - closed[0]) < maxf(0.02, absf(closed[0]) * 0.001))
+		arable_extra = map.get(extra_fields[arable_i])
 		_expect("dt=60 extra_change applied once then cleared",
-			is_equal_approx(fertile_extra[0], 0.0))
+			is_equal_approx(arable_extra[0], 0.0))
 
 	if wild_i >= 0:
 		var wild_profile = profiles[wild_i]

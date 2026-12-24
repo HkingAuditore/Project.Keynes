@@ -79,7 +79,7 @@ func run() -> void:
 	for c in map.cell_count():
 		if map.is_water_arr[c] != 0:
 			continue
-		var reserve := float(map.res_fertile_soil_reserve_arr[c])
+		var reserve := float(map.res_arable_land_reserve_arr[c])
 		if reserve <= 0.0:
 			continue
 		# form 22 的落笔 alpha 还乘一条活力曲线：低活力格上贴花本就会被设计成"退隐"。
@@ -92,7 +92,7 @@ func run() -> void:
 		cell = 0
 	var decal_point := Vector2(map.cell_pos_x_arr[cell], map.cell_pos_y_arr[cell]) * renderer.hex_size
 	print("[qa] target cell=", cell, " score=", best,
-		" reserve=", map.res_fertile_soil_reserve_arr[cell],
+		" reserve=", map.res_arable_land_reserve_arr[cell],
 		" vitality=", map.vegetation_vitality_arr[cell], " point=", decal_point)
 	camera.call("_stop_motion")
 	camera.position = decal_point

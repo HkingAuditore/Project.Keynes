@@ -5,9 +5,7 @@ class_name BuildingOptionRow
 ## 折叠组卡（档位卡 / 多变体作物选项）使用右侧竖向展开拉手（▶ / ◀）向右展开，
 ## 底部不再复用建造按钮；单变体的作物选项仍然直接建造。
 ##
-## 触摸档（TouchUI.is_touch()）走单独一条路：引擎在抬手时不发 mouse_exited，
-## 且同一行连点第二次也不重发 mouse_entered，所以悬停卡必须由「按下/抬手」自己成对驱动
-## （见 _start_touch_card / _input）。桌面档下面新增的每个分支都被 is_touch() 挡掉。
+## 触摸档只在轻点卡片内容时打开报价详情，底部操作区和展开拉手各自处理点击。
 
 signal build_requested(building_id: StringName)
 signal demolition_requested(building_id: StringName, owner: int)
@@ -131,6 +129,8 @@ func set_row(row: Dictionary, pending: bool = false) -> void:
 	_demolish.visible = not _is_group() and int(row.get("existing_count", 0)) > 0 and row.has("demolition_owner")
 	_demolish.tooltip_text = _demolish_tooltip_text()
 	_build.tooltip_text = String(row.get("reason_text", "")) if _blocked else _build_tooltip_text()
+	if TouchUI.is_touch():
+		_build.tooltip_text = ""
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _is_group() else Control.CURSOR_ARROW
 	_apply_button_state()
 
@@ -394,6 +394,9 @@ func _on_build_pressed() -> void:
 	if _build.disabled or building_id.is_empty():
 		return
 	_confirm.stop()
+	if TouchUI.is_touch():
+		_touch_press = false
+		hover_ended.emit()
 	set_pending(true)
 	build_requested.emit(StringName(building_id))
 
@@ -408,7 +411,7 @@ func _on_mouse_entered() -> void:
 
 func _on_mouse_exited() -> void:
 	if TouchUI.is_touch():
-		# 触摸档抬手根本不发 exit，收卡在 _end_touch_card 那一路。
+		# 触摸档抬手不发 exit，详情由轻点切换。
 		return
 	hover_ended.emit()
 
@@ -418,7 +421,12 @@ func _on_card_gui_input(event: InputEvent) -> void:
 	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if TouchUI.is_touch():
-		# 触摸档：轻点本行常驻展开/收起旁侧报价详情卡（拖动列表不误触闪烁）。
+		# 滚动区允许按钮事件向上冒泡，只有卡片内容的轻点才能打开报价。
+		var point := get_global_transform() * mb.position
+		if (_actions.visible and _actions.get_global_rect().has_point(point)) or \
+				(_fold_handle.visible and _fold_handle.get_global_rect().has_point(point)):
+			_touch_press = false
+			return
 		if mb.pressed:
 			_touch_press = true
 			_touch_press_pos = mb.position

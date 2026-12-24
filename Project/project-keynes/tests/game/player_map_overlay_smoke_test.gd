@@ -149,7 +149,7 @@ func _assert_opening_discovery_filters(toolbar: MapOverlayToolbar) -> void:
 		if ResourceProfileRegistry.discovery_visible(profile, technology_ids):
 			named_ids[String(profile.id)] = true
 	_expect("opening overlay names fertile soil and wild game",
-		named_ids.has("fertile_soil") and named_ids.has("wild_game"))
+		named_ids.has("arable_land") and named_ids.has("wild_game"))
 	_expect("opening overlay does not name unidentified minerals",
 		not named_ids.has("iron_ore")
 		and not named_ids.has("copper_ore")

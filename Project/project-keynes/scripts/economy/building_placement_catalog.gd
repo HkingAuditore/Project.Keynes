@@ -1,6 +1,24 @@
 extends RefCounted
 
 const Q16_ONE := 65536
+const SOFT_PRODUCTIVITY_BONUS_CAP_Q16 := 26214
+
+
+static func soft_input_marginal_bonus_q16(
+		required_q16: int,
+		explicit_bonus_q16: int,
+		soft_weight_sum: int
+) -> int:
+	var req := clampi(required_q16, 0, Q16_ONE)
+	if req <= 0 or req >= Q16_ONE:
+		return 0
+	if explicit_bonus_q16 > 0:
+		return explicit_bonus_q16
+	if soft_weight_sum <= 0:
+		return 0
+	if soft_weight_sum <= SOFT_PRODUCTIVITY_BONUS_CAP_Q16:
+		return req
+	return int((req * SOFT_PRODUCTIVITY_BONUS_CAP_Q16) / soft_weight_sum)
 
 # Pure catalog projection shared by opening planners; no runtime state.
 static func query(catalog: Dictionary, building_id: StringName) -> Dictionary:
@@ -19,6 +37,8 @@ static func query(catalog: Dictionary, building_id: StringName) -> Dictionary:
 		"building_input_quantities", PackedInt64Array())
 	var input_required_all: PackedInt32Array = catalog.get(
 		"building_input_required_q16", PackedInt32Array())
+	var input_bonus_all: PackedInt32Array = catalog.get(
+		"building_input_bonus_q16", PackedInt32Array())
 	var output_quantities_all: PackedInt64Array = catalog.get(
 		"building_output_quantities", PackedInt64Array())
 	var production_resources := _stable_ids_from_catalog_range(catalog, type_id, resource_ids,
@@ -137,6 +157,8 @@ static func query(catalog: Dictionary, building_id: StringName) -> Dictionary:
 		"input_good_ids": input_goods.ids,
 		"input_quantities": input_quantities_all.slice(input_begin, input_end),
 		"input_required_q16": input_required_all.slice(input_begin, input_end),
+		"input_bonus_q16": input_bonus_all.slice(input_begin, input_end)
+			if input_end <= input_bonus_all.size() else PackedInt32Array(),
 		"input_category_ids": input_categories_all.slice(input_begin, input_end),
 		"input_min_quality_levels": input_min_levels_all.slice(input_begin, input_end),
 		"input_candidate_offsets": local_candidate_offsets,

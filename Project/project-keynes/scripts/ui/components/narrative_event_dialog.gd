@@ -17,6 +17,7 @@ signal outcome_acknowledged()
 signal locate_cell_requested(cell_idx: int)
 signal chronicle_requested()
 signal country_requested(handle: int)
+signal peace_negotiation_requested(war_id: int)
 
 const UITokensScript = preload("res://scripts/ui/ui_tokens.gd")
 const UIAnimationScript = preload("res://scripts/ui/ui_animation.gd")
@@ -261,7 +262,7 @@ func _build_ui() -> void:
 	_title_label.add_theme_color_override("font_color", UITokensScript.DOSSIER_INK)
 	title_col.add_child(_title_label)
 
-	_envoy_header = EnvoyHeader.build(func(handle: int) -> void: country_requested.emit(handle), _make_cut_tag_button)
+	_envoy_header = EnvoyHeader.build(func(h: int) -> void: country_requested.emit(h), _make_cut_tag_button, func(w: int) -> void: peace_negotiation_requested.emit(w))
 	title_col.add_child(_envoy_header)
 
 	var title_rule := UIControlParts.color_rect()

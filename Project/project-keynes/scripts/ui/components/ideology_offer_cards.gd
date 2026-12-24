@@ -32,7 +32,8 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 		owner._render_draw_waiting()
 		return
 	owner._set_draw_stack(false)
-	_clear_armed_offer(owner)
+	if owner._state.armed_offer_identity != _offer_identity(owner):
+		_clear_armed_offer(owner)
 	owner._state.offer_title.text = "选择国策"
 	for index in 3:
 		var card := owner._choice(index)
@@ -56,6 +57,8 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 				"detail_model": owner._detail_data(ideology_id, true),
 			})
 			owner._apply_offer_card_tilt(card, index, int(meta.get("rarity", 1)))
+	if owner._state.armed_offer_index >= 0:
+		_arm_offer(owner, owner._state.armed_offer_index)
 	var reroll_cost := String(owner._presentation.get("reroll_cost_text", ""))
 	owner._reroll_button.text = "重抽 · %s" % reroll_cost
 	owner._reroll_button.disabled = not bool(owner._presentation.get("can_reroll", false))
@@ -71,6 +74,7 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 
 
 static func _render_draw_waiting(owner: IdeologyWorkspace) -> void:
+	_clear_armed_offer(owner)
 	owner._state.offer_title.text = "正在抽取"
 	owner._state.offer_hint.text = "正在整理候选国策…"
 	for index in 3:
@@ -96,8 +100,7 @@ static func _set_draw_stack(owner: IdeologyWorkspace, show: bool) -> void:
 	owner._state.offer_cards.visible = not show
 	owner._state.offer_actions.visible = not show
 	if not show and owner._state.offer_hint != null:
-		owner._state.offer_hint.text = "轻点预览 · 再点或按确认选定" if IdeologyWorkspace.TouchUI.is_touch() \
-			else "悬停查看详情 · 单击选定 · Esc 收起"
+		owner._state.offer_hint.text = "选择卡牌后，点击确认选择"
 	if show:
 		owner._draw_stack.set_card_size(owner._stage_card_size())
 		if not owner._draw_stack.visible:
@@ -182,16 +185,24 @@ static func _on_choice_input(owner: IdeologyWorkspace, event: InputEvent, index:
 
 
 
-static func _on_choice_activated(owner: IdeologyWorkspace, _ideology_id: int, index: int) -> void:
-	if IdeologyWorkspace.TouchUI.is_touch() and owner._state.armed_offer_index != index:
-		_arm_offer(owner, index)
+static func _on_choice_activated(owner: IdeologyWorkspace, ideology_id: int, index: int) -> void:
+	var ids: PackedInt32Array = owner._snapshot.get("offer_ids", PackedInt32Array())
+	if owner._offer_anim_busy or owner._draw_waiting() or not owner._offer_layer.is_visible_in_tree():
 		return
-	_clear_armed_offer(owner)
-	owner._choose_offer(index)
+	if not bool(owner._snapshot.get("offer_active", false)) or index < 0 or index >= ids.size():
+		return
+	if ids[index] == ideology_id:
+		_arm_offer(owner, index)
+
+
+static func _offer_identity(owner: IdeologyWorkspace) -> Array:
+	return [owner._country_handle, int(owner._snapshot.get("offer_generation", 0)),
+		owner._snapshot.get("offer_ids", PackedInt32Array())]
 
 
 static func _arm_offer(owner: IdeologyWorkspace, index: int) -> void:
 	owner._state.armed_offer_index = index
+	owner._state.armed_offer_identity = _offer_identity(owner)
 	for i in 3:
 		var card := owner._choice(i)
 		if card == null:
@@ -202,22 +213,22 @@ static func _arm_offer(owner: IdeologyWorkspace, index: int) -> void:
 	if chosen_card != null and chosen_card.has_method("card_data"):
 		card_name = String((chosen_card.call("card_data") as Dictionary).get("display_name", ""))
 	if owner._state.confirm_offer_button != null:
-		owner._state.confirm_offer_button.text = "确认选择「%s」" % card_name \
-			if not card_name.is_empty() else "确认选择"
-		owner._state.confirm_offer_button.visible = true
+		owner._state.confirm_offer_button.disabled = false
 	if owner._state.offer_hint != null:
-		owner._state.offer_hint.text = "已选中「%s」· 再次轻点或点击确认即可生效" % card_name \
-			if not card_name.is_empty() else "再次轻点或点击确认即可生效"
+		owner._state.offer_hint.text = "已选中「%s」" % card_name
 
 
 static func _clear_armed_offer(owner: IdeologyWorkspace) -> void:
 	owner._state.armed_offer_index = -1
+	owner._state.armed_offer_identity.clear()
 	for i in 3:
 		var card := owner._choice(i)
 		if card != null:
 			card.modulate = Color.WHITE
 	if owner._state.confirm_offer_button != null:
-		owner._state.confirm_offer_button.visible = false
+		owner._state.confirm_offer_button.disabled = true
+	if owner._state.offer_hint != null:
+		owner._state.offer_hint.text = "选择卡牌后，点击确认选择"
 
 
 
@@ -227,7 +238,12 @@ static func _on_choice_detail_requested(owner: IdeologyWorkspace, ideology_id: i
 
 
 static func _choose_offer(owner: IdeologyWorkspace, choice_index: int) -> void:
-	if owner._player_controller == null or owner._offer_anim_busy:
+	if owner._player_controller == null or owner._offer_anim_busy or owner._draw_waiting():
+		return
+	if not owner._offer_layer.is_visible_in_tree() or not bool(owner._snapshot.get("offer_active", false)):
+		return
+	if choice_index < 0 or choice_index != owner._state.armed_offer_index \
+			or owner._state.armed_offer_identity != _offer_identity(owner):
 		return
 	var generation := int(owner._snapshot.get("offer_generation", 0))
 	var result: Dictionary = owner._player_controller.request_command(
@@ -240,6 +256,7 @@ static func _choose_offer(owner: IdeologyWorkspace, choice_index: int) -> void:
 		return
 	owner._flash_hint("")
 	owner._state.chosen_generation = generation
+	_clear_armed_offer(owner)
 	owner._play_choose(choice_index)
 
 

@@ -209,7 +209,7 @@ function PI32([int[]]$Values) {
 # capacity/geography concepts, not per-species economic resources.
 $resourceRows = @(
     @('timber','林木','logs'), @('stone','石材','raw_stone'),
-    @('fertile_soil','肥沃土壤','vegetables'), @('wheat','小麦','wheat_grain'),
+    @('arable_land','旱地承载力','vegetables'), @('wheat','小麦','wheat_grain'),
     @('rice','水稻','rice_grain'), @('corn','玉米','corn_grain'),
     @('potato','马铃薯','potatoes'), @('coal','煤炭','coal'),
     @('oil','石油','crude_oil'), @('natural_gas','天然气','natural_gas'),
@@ -303,7 +303,8 @@ function Add-Substitution-Group([string]$CategoryId, [string[]]$GoodIds) {
         }
     }
 }
-Add-Substitution-Group 'tools' @('chipped_stone_tools','bronze_tools','tools','precision_tools')
+Add-Substitution-Group 'tools' @('chipped_stone_tools','bronze_tools','tools')
+Add-Substitution-Group 'primitive_clothing_material' @('flax_fiber','raw_hide','fur','wool')
 Add-Substitution-Group 'starchy_staple' @('grain','wheat_grain','rice_grain','corn_grain','potatoes')
 Add-Substitution-Group 'cereal_grain' @('grain','wheat_grain','rice_grain','corn_grain')
 Add-Substitution-Group 'baking_grain' @('grain','wheat_grain','corn_grain')
@@ -948,12 +949,12 @@ $deps = @{
 function Collector-Id([string]$Resource) {
     switch ($Resource) {
         'wheat' {'wheat_farm'} 'corn' {'landed_estate'} 'coal' {'coal_mine'}
-        'gold_ore' {'gold_mine'} 'silver_ore' {'silver_mine'} default {"${Resource}_collector"}
+        'gold_ore' {'gold_mine'} 'silver_ore' {'silver_mine'} 'arable_land' {'fertile_soil_collector'} default {"${Resource}_collector"}
     }
 }
 function Collector-Display-Name([string]$Resource,[string]$ResourceName) {
     switch ($Resource) {
-        'fertile_soil' {'菜蔬农场'} 'wheat' {'小麦农场'} 'rice' {'稻作农场'}
+        'arable_land' {'菜蔬农场'} 'wheat' {'小麦农场'} 'rice' {'稻作农场'}
         'corn' {'玉米庄园'} 'potato' {'马铃薯农场'} 'flax' {'亚麻农场'}
         'cotton' {'棉花农场'} 'spice_plants' {'香料种植园'}
         'rubber_tree' {'橡胶种植园'} 'medicinal_herbs' {'药材种植园'}
@@ -970,7 +971,7 @@ function Collector-Display-Name([string]$Resource,[string]$ResourceName) {
     }
 }
 function Worker-For-Resource([string]$Resource) {
-    if ($Resource -in @('wheat','rice','corn','potato','fertile_soil','spice_plants','flax','cotton','medicinal_herbs')) { return 'agricultural_worker' }
+    if ($Resource -in @('wheat','rice','corn','potato','arable_land','spice_plants','flax','cotton','medicinal_herbs')) { return 'agricultural_worker' }
     if ($Resource -eq 'wild_game') { return 'hunter' }
     if ($Resource -eq 'marine_fish') { return 'fisher' }
     if ($Resource -eq 'stone') { return 'forager' }
@@ -1848,7 +1849,7 @@ function Write-Building([string]$Id,[string]$Name,[string]$Kind,[string]$Owner,[
     if ($inputRequiredQ16.Count -gt 0 -and $inputRequiredQ16.Count -ne $Inputs.Count) {
         throw "input required q16 mismatch: $Id"
     }
-    $agriculturalResources = @('arable_land','paddy_land','plantation_land','pasture','fertile_soil')
+    $agriculturalResources = @('arable_land','paddy_land','plantation_land','pasture')
     $economicSector = if ($Kind -eq 'collector' -and
         @($Resources | Where-Object { $_ -in $agriculturalResources }).Count -gt 0) {
         'agriculture'
@@ -2091,15 +2092,15 @@ foreach ($row in $resourceRows) {
     $rid = $sourceRid
     $outputs = @($row[2])
     $buildingResources = @($rid); $resourceModes = @('extract')
-    if ($sourceRid -in @('wheat','corn','potato','flax','cotton','fertile_soil')) {
-        $buildingResources = @('arable_land','fertile_soil'); $resourceModes = @('capacity','capacity')
+    if ($sourceRid -in @('wheat','corn','potato','flax','cotton','arable_land')) {
+        $buildingResources = @('arable_land'); $resourceModes = @('capacity')
     } elseif ($sourceRid -eq 'rice') {
         $buildingResources = @('paddy_land'); $resourceModes = @('capacity')
     } elseif ($sourceRid -in @('spice_plants','rubber_tree','medicinal_herbs')) {
-        $buildingResources = @('plantation_land','fertile_soil'); $resourceModes = @('capacity','capacity')
+        $buildingResources = @('plantation_land'); $resourceModes = @('capacity')
     }
-    $owner = if ($sourceRid -eq 'corn') { 'landlord' } elseif ($sourceRid -in @('rice','potato','fertile_soil')) { 'subsistence_farmer' } elseif ($sourceRid -in @('spice_plants','flax','cotton','medicinal_herbs')) { 'landlord' } else { 'industrialist' }
-    $behavior = if ($sourceRid -in $cultivatedResourceIds -or $sourceRid -eq 'fertile_soil') { 'consume_local_resources' } elseif ($sourceRid -eq 'timber') { 'cultivate_local_resources' } else { 'consume_local_resources' }
+    $owner = if ($sourceRid -eq 'corn') { 'landlord' } elseif ($sourceRid -in @('rice','potato','arable_land')) { 'subsistence_farmer' } elseif ($sourceRid -in @('spice_plants','flax','cotton','medicinal_herbs')) { 'landlord' } else { 'industrialist' }
+    $behavior = if ($sourceRid -in $cultivatedResourceIds -or $sourceRid -eq 'arable_land') { 'consume_local_resources' } elseif ($sourceRid -eq 'timber') { 'cultivate_local_resources' } else { 'consume_local_resources' }
     $collectorInputs = @()
     if ($rid -eq 'timber') { $collectorInputs = @('tools') }
     elseif ($rid -in @('oil','natural_gas')) { $collectorInputs = @('industrial_machinery','electricity') }
@@ -2128,8 +2129,8 @@ Add-Building 'manorial_pasture' '庄园牧场' 'collector' 'landlord' 'pastorali
 Add-Building 'ranching_station' '机械化牧场' 'collector' 'landlord' 'agricultural_worker' @('agricultural_machinery') @('livestock_products') @('pasture') @('capacity') 'consume_local_resources' 'food' 'livestock_husbandry' 3
 Add-Building 'horse_breeding_camp' '马匹繁育营地' 'collector' 'pastoralist' 'pastoralist' @() @('horses') @('pasture') @('capacity') 'consume_local_resources' 'primary' 'horse_breeding' 1 'tech.bronze_casting'
 Add-Building 'horse_breeder' '养马场' 'collector' 'landlord' 'pastoralist' @() @('horses') @('pasture') @('capacity') 'consume_local_resources' 'primary' 'horse_breeding' 2
-Add-Building 'mechanized_farm' '机械化农场' 'collector' 'landlord' 'agricultural_worker' @('agricultural_machinery') @('grain','vegetables') @('arable_land','fertile_soil') @('capacity','capacity') 'consume_local_resources' 'food' 'field_crop_farming' 1
-Add-Building 'intensive_farm' '电气化集约农场' 'collector' 'landlord' 'agricultural_worker' @('fertilizer','agricultural_machinery','electricity') @('grain','vegetables') @('arable_land','fertile_soil') @('capacity','capacity') 'consume_local_resources' 'food' 'field_crop_farming' 2
+Add-Building 'mechanized_farm' '机械化农场' 'collector' 'landlord' 'agricultural_worker' @('agricultural_machinery') @('grain','vegetables') @('arable_land') @('capacity') 'consume_local_resources' 'food' 'field_crop_farming' 1
+Add-Building 'intensive_farm' '电气化集约农场' 'collector' 'landlord' 'agricultural_worker' @('fertilizer','agricultural_machinery','electricity') @('grain','vegetables') @('arable_land') @('capacity') 'consume_local_resources' 'food' 'field_crop_farming' 2
 
 Add-Building 'bakery' '面包坊' 'industrial' 'artisan' 'artisan' @('wheat_grain') @('bread') @() @() 'none' 'food' 'bread_baking' 1
 Add-Building 'bread_plant' '面包厂' 'industrial' 'industrialist' 'industrial_worker' @('wheat_grain','packaging') @('bread') @() @() 'none' 'food' 'bread_baking' 2
@@ -2227,13 +2228,13 @@ foreach ($power in @(
 }
 
 Write-SelfSufficientBuilding 'gathering_ground' '采集营地' 'tech.gathering' `
-    'subsistence_food' 1 'forager' @('gathered_plants') @(7000) @('fertile_soil') @(1000) 2
+    'subsistence_food' 1 'forager' @('gathered_plants') @(7000) @('arable_land') @(421) 2
 Write-SelfSufficientBuilding 'subsistence_farm' '自给农庄' 'tech.pottery' `
-    'subsistence_food' 2 'subsistence_farmer' @('grain','vegetables') @(4000,4000) @('arable_land','fertile_soil') @(10000,10000)
+    'subsistence_food' 2 'subsistence_farmer' @('grain','vegetables') @(4000,4000) @('arable_land') @(10000)
 Write-SelfSufficientBuilding 'three_field_smallholding' '三圃制小农场' 'tech.guild_organization' `
-    'subsistence_food' 3 'subsistence_farmer' @('grain','vegetables') @(6000,6000) @('arable_land','fertile_soil') @(8000,8000)
+    'subsistence_food' 3 'subsistence_farmer' @('grain','vegetables') @(6000,6000) @('arable_land') @(8000)
 Write-SelfSufficientBuilding 'improved_smallholding' '改良小农场' 'tech.steam_power' `
-    'subsistence_food' 4 'subsistence_farmer' @('grain','vegetables') @(8000,8000) @('arable_land','fertile_soil') @(6000,6000)
+    'subsistence_food' 4 'subsistence_farmer' @('grain','vegetables') @(8000,8000) @('arable_land') @(6000)
 Write-Utf8 (Join-Path $buildingsDir 'household_weaving_shelter.tres') @"
 [gd_resource type="Resource" script_class="BuildingProfile" load_steps=2 format=3]
 [ext_resource type="Script" path="res://scripts/data/building_profile.gd" id="1"]
@@ -2271,11 +2272,11 @@ behavior_id = "none"
 wage_policy_id = "none"
 "@
 Write-SelfSufficientBuilding 'household_loom' '家用织机' 'tech.pottery' `
-    'household_cloth' 2 'artisan' @('cloth') @(1320) @('arable_land','fertile_soil') @(10000,10000)
+    'household_cloth' 2 'artisan' @('cloth') @(1320) @('arable_land') @(10000)
 Write-SelfSufficientBuilding 'cottage_weaving' '家庭纺织坊' 'tech.guild_organization' `
-    'household_cloth' 3 'artisan' @('cloth') @(2400) @('arable_land','fertile_soil') @(8000,8000)
+    'household_cloth' 3 'artisan' @('cloth') @(2400) @('arable_land') @(8000)
 Write-SelfSufficientBuilding 'improved_domestic_loom' '改良家用织机' 'tech.steam_power' `
-    'household_cloth' 4 'artisan' @('cloth') @(3600) @('arable_land','fertile_soil') @(6000,6000)
+    'household_cloth' 4 'artisan' @('cloth') @(3600) @('arable_land') @(6000)
 foreach ($id in @('gathering_ground','subsistence_farm','three_field_smallholding','improved_smallholding',
     'household_weaving_shelter','household_loom','cottage_weaving','improved_domestic_loom')) {
     if (-not $buildingIds.Add($id)) { throw "duplicate subsistence building id: $id" }
@@ -2402,7 +2403,7 @@ function Good-Rank-From-File([string]$GoodId) {
 function Worker-For-Method([string]$Kind, [string]$Category, [string[]]$Resources) {
     if ($Kind -eq 'collector') {
         if ($Resources -contains 'wild_game') { return 'hunter' }
-        if (@($Resources | Where-Object { $_ -in @('arable_land','paddy_land','plantation_land','pasture','fertile_soil') }).Count -gt 0) { return 'agricultural_worker' }
+        if (@($Resources | Where-Object { $_ -in @('arable_land','paddy_land','plantation_land','pasture') }).Count -gt 0) { return 'agricultural_worker' }
         if ($Resources -contains 'marine_fish') { return 'fisher' }
         if ($Resources -contains 'timber') { return 'forestry_worker' }
         if (@($Resources | Where-Object { $_ -in @('oil','natural_gas') }).Count -gt 0) { return 'petroleum_worker' }
@@ -2578,7 +2579,7 @@ foreach ($profile in Get-ChildItem -LiteralPath $buildingsDir -Filter '*.tres' -
     $kind = Content-Scalar-String $content 'building_kind'
     $resources = @(Content-Strings $content 'resource_ids')
     $outputs = @(Content-Strings $content 'output_good_ids')
-    $agriculturalResources = @('arable_land','paddy_land','plantation_land','pasture','fertile_soil')
+    $agriculturalResources = @('arable_land','paddy_land','plantation_land','pasture')
     $sector = if ($kind -eq 'collector' -and
         @($resources | Where-Object { $_ -in $agriculturalResources }).Count -gt 0) {
         'agriculture'

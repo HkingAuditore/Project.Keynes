@@ -365,7 +365,7 @@ func _test_ownerless_employer_building_does_not_hire_or_accrue_wages(
 	var ids: PackedStringArray = catalog.building_type_ids
 	var mine := ids.find("coal_mine")
 	var sigs: PackedStringArray = catalog.signature_keys
-	var industrialist := sigs.find("industrialist|default")
+	var industrialist := sigs.find("landlord|default")
 	var miner := sigs.find("miner|default")
 	var unemployed := sigs.find("unemployed|default")
 	var merchant := sigs.find("merchant|default")

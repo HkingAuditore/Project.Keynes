@@ -323,7 +323,7 @@ RSurf rs_geology(vec2 p, int form, int sub_style, float seed, float px, float mo
 	}
 
 	// Form 22: Land Capacity Micro-Landscapes (Organic multi-lobed terrain patches with 3D micro-features)
-	// sub_style: 0=fertile_soil, 1=arable_land, 2=paddy_land, 3=plantation_land, 4=pasture
+	// sub_style: 1=arable_land, 2=paddy_land, 3=plantation_land, 4=pasture
 	if (form == 22) {
 		float d = rs_organic_patch_sdf(q, seed) + (n1 - 0.5) * 0.10;
 		s.d = d;

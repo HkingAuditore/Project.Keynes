@@ -161,13 +161,15 @@ int64_t NativeEconomyRuntime::debit_local_merchants(int32_t cell, int64_t amount
 }
 
 int64_t NativeEconomyRuntime::soft_input_marginal_bonus_q16(
-        const BuildingType &type, int64_t required_q16) const {
-    const int64_t req = std::clamp<int64_t>(required_q16, 0, Q16_ONE);
+        const BuildingType &type, const ProductionInput &item) const {
+    const int64_t req = std::clamp<int64_t>(item.required_q16, 0, Q16_ONE);
     if (req <= 0 || req >= Q16_ONE) return 0;
+    if (item.bonus_q16 > 0) return item.bonus_q16;
     int64_t soft_weight_sum = 0;
     for (int32_t i = 0; i < type.input_count; ++i) {
-        const int64_t r = std::clamp<int64_t>(
-            _building_inputs[type.input_begin + i].required_q16, 0, Q16_ONE);
+        const ProductionInput &other = _building_inputs[type.input_begin + i];
+        if (other.bonus_q16 > 0) continue;
+        const int64_t r = std::clamp<int64_t>(other.required_q16, 0, Q16_ONE);
         if (r > 0 && r < Q16_ONE) soft_weight_sum += r;
     }
     if (soft_weight_sum <= 0) return 0;
@@ -177,9 +179,10 @@ int64_t NativeEconomyRuntime::soft_input_marginal_bonus_q16(
                        dummy_sat);
 }
 
-int64_t NativeEconomyRuntime::clamp_soft_productivity_bonus_q16(int64_t bonus_sum_q16) {
+int64_t NativeEconomyRuntime::clamp_soft_productivity_bonus_q16(
+        const BuildingType &type, int64_t bonus_sum_q16) {
     return Q16_ONE + std::clamp<int64_t>(
-        bonus_sum_q16, 0, SOFT_PRODUCTIVITY_BONUS_CAP_Q16);
+        bonus_sum_q16, 0, type.soft_bonus_cap_q16);
 }
 
 int64_t NativeEconomyRuntime::throughput_input_scale_q16(

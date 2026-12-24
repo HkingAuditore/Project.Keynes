@@ -5,6 +5,7 @@ const DiagnosticsPanel = preload("res://scripts/ui/main_menu_diagnostics_panel.g
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const TouchInspectable := preload("res://scripts/ui/components/touch_inspectable.gd")
 const SavePreviewCodecScript = preload("res://scripts/game/save_preview_codec.gd")
+const MainMenuSaveShare = preload("res://scripts/ui/main_menu_save_share.gd")
 const ButtonContentScene := preload("res://scenes/ui/main_menu_button_content.tscn")
 const MenuButtonScene := preload("res://scenes/ui/main_menu_button.tscn")
 const SaveSlotRowScene := preload("res://scenes/ui/save_slot_row.tscn")
@@ -378,6 +379,7 @@ func _add_save_slot(slot: Dictionary, save_service) -> void:
 		load_button.tooltip_text = reason
 		TouchInspectable.bind_disabled_reason(load_button, label, func() -> String: return reason)
 		description.text += " · 不可用"
+	MainMenuSaveShare.bind_slot_row(self, row, slot, save_service)
 	_load_slots.add_child(row)
 
 

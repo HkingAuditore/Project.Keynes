@@ -82,6 +82,8 @@ var _effect_routes_dirty := true
 var _effect_items_dirty := true
 var _unknown_summaries: Dictionary = {}
 var _era_index_by_id: Dictionary = {}
+var _pending_focus_rebuild := false
+var _pending_redraw := false
 
 
 func _ready() -> void:
@@ -160,22 +162,32 @@ func patch_states(states: PackedInt32Array, progress: PackedInt64Array) -> void:
 		_states = states.duplicate()
 	if progress != _progress:
 		_progress = progress.duplicate()
-	var rebuild := false
+	var vis_dirty := false
 	if state_changed:
 		var signature := _recompute_visibility()
 		if signature != _visibility_signature:
 			_visibility_signature = signature
-			rebuild = _focus_active
-			if rebuild:
-				_rebuild_focus(false)
+			vis_dirty = _focus_active
 	if _selected >= 0 and not _is_visible(_selected) and not _focus_contains(_selected):
 		_selected = -1
 		_chain_up.clear()
 		_chain_down.clear()
 	if not _focus_active:
 		return
-	if rebuild or state_changed or _progress_dirty_for_draw(old_progress, progress):
+	var needs_draw := vis_dirty or state_changed or _progress_dirty_for_draw(old_progress, progress)
+	if not is_visible_in_tree():
+		if vis_dirty:
+			_pending_focus_rebuild = true
+		if needs_draw:
+			_effect_items_dirty = true
+			_pending_redraw = true
+		return
+	if vis_dirty:
+		_pending_focus_rebuild = false
+		_rebuild_focus(false)
+	if needs_draw:
 		_effect_items_dirty = true
+		_pending_redraw = false
 		queue_redraw()
 
 
@@ -586,6 +598,16 @@ func _notification(what: int) -> void:
 		else:
 			_clamp_offset()
 			queue_redraw()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED:
+		if _focus_active and is_visible_in_tree():
+			if _pending_focus_rebuild:
+				_pending_focus_rebuild = false
+				_pending_redraw = false
+				_rebuild_focus(false)
+				queue_redraw()
+			elif _pending_redraw:
+				_pending_redraw = false
+				queue_redraw()
 	elif what == NOTIFICATION_MOUSE_EXIT:
 		_hovered = -1
 		_hovered_portal = -1
@@ -598,16 +620,25 @@ func _draw() -> void:
 		return
 	_sync_effects()
 	var z := maxf(_pinch.zoom, 0.01)
+	var view_rect := Rect2(-_offset / z, size / z)
+	var cull_rect := view_rect.grow(64.0)
+	var cull := size.x > 0.0 and size.y > 0.0
 	draw_set_transform(_offset, 0.0, Vector2.ONE * z)
-	Art.draw_backdrop(self, Rect2(-_offset / z, size / z), Vector2.ZERO)
+	Art.draw_backdrop(self, view_rect, Vector2.ZERO)
 	_draw_bands()
 	_draw_edges()
-	for cursor in range((_focus_layout.get("portals", []) as Array).size()):
-		var portal: Dictionary = (_focus_layout.get("portals", []) as Array)[cursor]
+	var portals: Array = _focus_layout.get("portals", [])
+	for cursor in range(portals.size()):
+		var portal: Dictionary = portals[cursor]
 		if _portal_relevant(portal):
+			if cull and not cull_rect.intersects(_portal_rect(portal, cursor)):
+				continue
 			_draw_portal(cursor)
 	for node_value in _focus_layout.get("nodes", []) as Array:
-		_draw_node(node_value as Dictionary)
+		var node: Dictionary = node_value
+		if cull and not cull_rect.intersects(node.rect as Rect2):
+			continue
+		_draw_node(node)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

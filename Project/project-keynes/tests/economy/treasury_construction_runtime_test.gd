@@ -278,7 +278,7 @@ func _all_even(values: PackedInt32Array) -> bool:
 
 func _test_missing_local_resource_rejected(catalog: Dictionary, profile: Dictionary) -> void:
 	var ext := _fixture(catalog, profile, 1000000000000, {}, PackedStringArray(),
-		"", 0, "early_clan", PackedStringArray(["coal", "fertile_soil"]))
+		"", 0, "early_clan", PackedStringArray(["coal", "arable_land"]))
 	_expect("missing-resource fixture bootstraps", ext != null)
 	if ext == null:
 		return

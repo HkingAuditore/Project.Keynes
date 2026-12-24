@@ -35,7 +35,7 @@ class DispatchStub extends RefCounted:
 				{"id": "timber", "name": "木材", "density_level": 3, "density_name": "可采", "reserve": 120000.0},
 				{"id": "pasture", "name": "牧场", "density_level": 3, "density_name": "可采", "reserve": 90000.0},
 				{"id": "game", "name": "野生动物", "density_level": 3, "density_name": "可采", "reserve": 60000.0},
-				{"id": "soil", "name": "肥沃土壤", "density_level": 3, "density_name": "可采", "reserve": 50000.0},
+				{"id": "arable_land", "name": "旱地承载力", "density_level": 3, "density_name": "可用", "reserve": 50000.0},
 			],
 			"resource_gated": false,
 			"species": [{"text": "马铃薯"}, {"text": "韧皮纤维植物"}],

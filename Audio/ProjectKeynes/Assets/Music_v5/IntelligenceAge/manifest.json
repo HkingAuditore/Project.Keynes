@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "intelligence",
+  "folder": "IntelligenceAge",
+  "bank": "Music_intelligence",
+  "bpm": 94,
+  "key": "E Major / C# Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_singularity_dawn",
+      "label": "奇点破晓 · 未来星际交响与天籁女声圣咏",
+      "file": "explore_singularity_dawn.wav",
+      "duration_seconds": 143.64,
+      "lufs": -14.5,
+      "peak_db": -2.74
+    },
+    {
+      "id": "explore_quantum_garden",
+      "label": "量子星穹 · 晶莹合成器与空灵未来管弦",
+      "file": "explore_quantum_garden.wav",
+      "duration_seconds": 143.35,
+      "lufs": -14.5,
+      "peak_db": -3.09
+    },
+    {
+      "id": "explore_interstellar_ark",
+      "label": "星际方舟 · 宏阔星海慢板与超然合唱",
+      "file": "explore_interstellar_ark.wav",
+      "duration_seconds": 140.14,
+      "lufs": -14.5,
+      "peak_db": -3.2
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "生态未来城 · 水晶合成竖琴与明净星穹环境乐",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 123.24,
+      "lufs": -15.12,
+      "peak_db": -1.0
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "奇点临界 · 极简量子合成脉冲与深空留白",
+      "file": "state_tension.wav",
+      "duration_seconds": 106.59,
+      "lufs": -14.5,
+      "peak_db": -2.2
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "轨道算力战 · 冰冷超然深空低频与精密未来打击",
+      "file": "state_war.wav",
+      "duration_seconds": 129.44,
+      "lufs": -14.5,
+      "peak_db": -2.99
+    }
+  ],
+  "transition": {
+    "event_name": "era_information_to_intelligence",
+    "file": "transition_information_to_intelligence.wav",
+    "duration_seconds": 10.057,
+    "lufs": -14.0,
+    "peak_db": -2.9
+  }
+}

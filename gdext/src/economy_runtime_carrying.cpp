@@ -53,14 +53,10 @@ bool NativeEconomyRuntime::compile_carrying_catalog(const Dictionary &catalog,
         packed_i32(catalog, "carrying_food_yield_building_type_ids");
     const std::vector<int32_t> yield_resources =
         packed_i32(catalog, "carrying_food_yield_resource_ids");
-    const std::vector<int32_t> yield_secondary =
-        packed_i32(catalog, "carrying_food_yield_secondary_resource_ids");
     const std::vector<int64_t> yield_food =
         packed_i64(catalog, "carrying_food_yield_food_output");
     const std::vector<int64_t> yield_qty =
         packed_i64(catalog, "carrying_food_yield_resource_qty");
-    const std::vector<int64_t> yield_secondary_qty =
-        packed_i64(catalog, "carrying_food_yield_secondary_qty");
     const std::vector<int32_t> yield_modes =
         packed_i32(catalog, "carrying_food_yield_modes");
     if (_carrying_family_ids.size() != CARRYING_FAMILY_COUNT ||
@@ -81,10 +77,8 @@ bool NativeEconomyRuntime::compile_carrying_catalog(const Dictionary &catalog,
         _carrying_food_yield_offsets.back() !=
             static_cast<int32_t>(yield_buildings.size()) ||
         yield_resources.size() != yield_buildings.size() ||
-        yield_secondary.size() != yield_buildings.size() ||
         yield_food.size() != yield_buildings.size() ||
         yield_qty.size() != yield_buildings.size() ||
-        yield_secondary_qty.size() != yield_buildings.size() ||
         yield_modes.size() != yield_buildings.size()) {
         error = "carrying_catalog_shape_invalid";
         return false;
@@ -131,16 +125,13 @@ bool NativeEconomyRuntime::compile_carrying_catalog(const Dictionary &catalog,
             yield_resources[i] < 0 ||
             yield_resources[i] >= static_cast<int32_t>(_resource_ids.size()) ||
             yield_food[i] <= 0 || yield_qty[i] <= 0 ||
-            (yield_secondary[i] < -1) ||
-            (yield_secondary[i] >= static_cast<int32_t>(_resource_ids.size())) ||
             (yield_modes[i] != 0 && yield_modes[i] != 1)) {
             error = "carrying_food_yield_row_invalid";
             return false;
         }
         _carrying_food_yields[i] = {
-            yield_buildings[i], yield_resources[i], yield_secondary[i],
-            yield_modes[i], yield_food[i], yield_qty[i],
-            std::max<int64_t>(0, yield_secondary_qty[i])};
+            yield_buildings[i], yield_resources[i], yield_modes[i],
+            yield_food[i], yield_qty[i]};
     }
     for (int32_t support = 0; support < CARRYING_SUPPORT_RESOURCE_COUNT; ++support) {
         const int32_t resource = _carrying_support_resource_ids[static_cast<size_t>(support)];
@@ -413,17 +404,6 @@ int64_t NativeEconomyRuntime::cell_k_geo_persons(int32_t cell, int64_t &sat) con
                 harvestable = mul_div_sat(mul_div_sat(biomass, std::max(0, growth),
                     Q16_ONE, dummy), std::max(0, _resource_safe_harvest_q16.get()),
                     Q16_ONE, dummy);
-            }
-            if (yield.secondary_resource_id >= 0 && yield.secondary_qty > 0) {
-                const int64_t secondary = carrying_resource_stock(
-                    yield.secondary_resource_id, cell);
-                const int64_t primary_equiv = mul_div_sat(
-                    harvestable, Q16_ONE, yield.resource_qty, sat);
-                const int64_t secondary_equiv = mul_div_sat(
-                    secondary, Q16_ONE, yield.secondary_qty, sat);
-                harvestable = mul_div_sat(
-                    std::min(primary_equiv, secondary_equiv), yield.resource_qty,
-                    Q16_ONE, sat);
             }
             int64_t food = mul_div_sat(harvestable, yield.food_output_per_day,
                 yield.resource_qty, sat);

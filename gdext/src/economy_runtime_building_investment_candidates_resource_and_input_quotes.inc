@@ -145,7 +145,7 @@
             if (effective_quantity <= 0) continue;
             if (item.mode == 1) {
                 // Capacity edges claim standing habitat against reserve.
-                // Skipping them let wild_wheat_stand expand past fertile_soil.
+                // Include construction already committed to the same resource.
                 const int64_t available =
                     available_resource_amount(item, cell);
                 if (committed > available ||
@@ -365,7 +365,7 @@
                     std::max<int64_t>(1, best_physical_daily), best_price,
                     _saturation_count);
                 const int64_t marginal_bonus_q16 =
-                    soft_input_marginal_bonus_q16(type, required_q16);
+                    soft_input_marginal_bonus_q16(type, input);
                 const int64_t marginal_output_value = mul_div_sat(
                     daily_output_value, marginal_bonus_q16, Q16_ONE,
                     _saturation_count);
@@ -399,7 +399,7 @@
                 daily_input_base_cost, goods_cost(bill_quantity, best_base_price, _saturation_count), _saturation_count);
         }
         const int64_t soft_efficiency_q16 =
-            clamp_soft_productivity_bonus_q16(soft_bonus_sum_q16);
+            clamp_soft_productivity_bonus_q16(type, soft_bonus_sum_q16);
         if (daily_input_cost == std::numeric_limits<int64_t>::max()) {
             // A hard production input shortage must still expose the
             // construction BOM.  Otherwise a producer such as the

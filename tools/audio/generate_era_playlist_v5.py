@@ -219,17 +219,19 @@ ERA_PLAYLISTS: dict[str, dict] = {
                 "id": "state_war",
                 "state": 3,
                 "name": "War",
-                "label": "青铜古战 · 战鼓琵琶二胡与编钟古战旋律",
+                "label": "青铜古战 · 浑厚大堂鼓琵琶扫弦与苍凉二胡古战阵",
                 "duration_ms": 135000,
                 "instrumental": True,
                 "prompt": (
-                    "Grim solemn ancient Bronze Age battlefield march for a strategy game, early infantry and chariot "
-                    "campaign, 92 BPM, strict straight 4/4 march, stark E minor. Authentic ancient East-Asian and "
-                    "Near-Eastern chamber war ensemble: dry resonant wooden war drums, taut rhythmic plucked pipa lute "
-                    "and low guzheng riffs, expressive melodic erhu and bowed cello playing a clear evolving somber war "
-                    "melody with natural phrasing, punctuated occasionally by crisp bronze chime bells (bianzhong) and "
-                    "muted bronze gong. Serious, disciplined, grounded moderate dynamics. Strictly no continuous drone, "
-                    "no sustained horn tone, no bagpipe drone, no Hollywood symphony, no epic choir, purely instrumental."
+                    "Rich full-bodied ancient Bronze Age battlefield soundtrack for a historical strategy game, "
+                    "intense chariot and infantry campaign, 94 BPM, 4/4, gripping E minor. Recorded in a warm spacious "
+                    "hall with full resonant low-end body. Authentic lush East-Asian and ancient acoustic war ensemble: "
+                    "deep resonant Chinese dagu war drums with rich booming warmth, driving intense pipa lute strumming "
+                    "and low guzheng rhythmic counterpoint, passionate singing erhu and bold expressive bamboo flute "
+                    "carrying a dramatic evolving battle melody, supported by a rich full-bodied bowed cello and low "
+                    "string harmonic foundation, punctuated by resonant bronze chime bells (bianzhong) and deep bronze "
+                    "gong accents. Full, gripping, weighty, deeply musical, never thin or dry. Strictly no static "
+                    "continuous horn drone, no Hollywood brass fanfare, no epic choir, purely instrumental."
                 ),
             },
         ],
@@ -256,42 +258,46 @@ ERA_PLAYLISTS: dict[str, dict] = {
         "explore_tracks": [
             {
                 "id": "explore_royal_court",
-                "label": "欧洲宫廷 · 巴洛克弦乐圆号与空灵女声",
+                "label": "王庭弦歌 · 中世纪竖琴鲁特琴与欧洲古民歌女声",
                 "duration_ms": 150000,
                 "instrumental": False,
                 "prompt": (
-                    "Grand historical strategy game orchestral soundtrack, medieval and renaissance royal court era, "
-                    "90 BPM, 4/4, key of C major and C Lydian. Majestic European symphony orchestra recorded in a grand "
-                    "concert hall with lush natural acoustics. Baroque-inflected string counterpoint, expressive solo oboe, "
-                    "concert harp, noble French horn harmonies, and ethereal wordless solo soprano vocalize floating gracefully. "
-                    "Regal, dignified, deeply composed AAA historical cinema score. Wordless vocalize only, strictly no lyrics, "
-                    "no pop drums, no synthesizers."
+                    "Intimate authentic European medieval folk and early court chamber music for a historical strategy game, "
+                    "90 BPM, 4/4, luminous C major and A Dorian. Small dry acoustic early-music ensemble: delicate medieval "
+                    "harp, plucked acoustic lute, warm bowed viola da gamba, lyrical wooden recorder, gentle soft frame drum, "
+                    "and a clear heartfelt European folk-ballad style wordless solo female vocalize carrying a memorable "
+                    "chorus melody. Poetic, grounded, restrained, breathable dynamics. Wordless folk vocalize only, "
+                    "strictly no lyrics, no modern symphony orchestra, no brass, no French horns, no epic choir, no synths."
                 ),
             },
             {
                 "id": "explore_eastern_palace",
-                "label": "东方雅乐 · 编钟琵琶与盛世宫廷交响",
+                "label": "东方宫阙 · 纯东方雅乐编钟琵琶古筝与五声民歌",
                 "duration_ms": 150000,
                 "instrumental": True,
                 "prompt": (
-                    "Grand historical strategy game orchestral soundtrack, classical East Asian imperial court blended into "
-                    "a refined symphony orchestra, 88 BPM, 4/4, key of C major. Recorded in a spacious concert hall. "
-                    "Resonant bronze chime bells (bianzhong), expressive pipa lute, lush lyrical chamber strings and singing "
-                    "cello bassline, warm woodwinds and restrained French horns. Noble, poetic, aristocratic AAA game score. "
-                    "Purely instrumental, no vocals, no pop drums, no synthesizers."
+                    "Intimate authentic classical East Asian court and folk chamber music for a historical strategy game, "
+                    "Tang and Song dynasty poetic atmosphere, 86 BPM, 4/4, serene C major pentatonic. Pure traditional "
+                    "East Asian small acoustic ensemble: clear expressive bamboo flute (dizi) and vertical xiao, crisp "
+                    "plucked pipa lute and resonant guzheng zither carrying a memorable traditional East Asian folk-song "
+                    "melody, soulful solo erhu, delicate bronze chime bells (bianzhong), and soft wooden percussion. "
+                    "Refined, restrained, serene, natural wooden acoustics. Strictly no Western symphony orchestra, "
+                    "no orchestral strings, no French horns, no brass, purely instrumental."
                 ),
             },
             {
                 "id": "explore_silk_road",
-                "label": "丝路行省 · 乌德琴大提琴与高贵男声吟唱",
+                "label": "丝路商旅 · 乌德琴桑图尔奈伊笛与大漠民歌男声",
                 "duration_ms": 150000,
                 "instrumental": False,
                 "prompt": (
-                    "Grand historical strategy game orchestral soundtrack, medieval Silk Road and Near Eastern kingdom era, "
-                    "88 BPM, 4/4, key of C major and A Dorian. Recorded in a grand concert hall. Expressive oud lute and "
-                    "solo singing cello weaving around lush symphonic strings, subtle frame drum pulse, and noble resonant "
-                    "wordless male vocalize chant evoking vast caravan empires. Sophisticated, atmospheric, cinematic AAA score. "
-                    "Wordless chant only, strictly no lyrics, no modern beats, no synths."
+                    "Intimate authentic medieval Silk Road and Central Asian folk chamber music for a historical strategy "
+                    "game, desert oasis caravan at dusk, 88 BPM, 4/4, evocative A Dorian and C major. Small dry acoustic "
+                    "traditional ensemble: expressive oud lute, shimmering hammered Persian santur dulcimer, breathy wooden "
+                    "ney flute, light earthy hand-played darbuka and frame drum pulse, and a warm soulful Central Asian "
+                    "folk-song style wordless male vocalize carrying a haunting memorable refrain. Sun-baked, intimate, "
+                    "authentic, restrained dynamics. Wordless folk vocalize only, strictly no lyrics, no symphony orchestra, "
+                    "no cinematic string section, no brass, no synths."
                 ),
             },
         ],
@@ -366,41 +372,45 @@ ERA_PLAYLISTS: dict[str, dict] = {
         "explore_tracks": [
             {
                 "id": "explore_imperial_horizon",
-                "label": "帝国苍穹 · 浪漫派大交响与圣洁女声",
+                "label": "帝国疆域 · 古地中海里拉竖琴室内弦乐与民歌女声",
                 "duration_ms": 150000,
                 "instrumental": False,
                 "prompt": (
-                    "Grand historical strategy game late-romantic symphonic soundtrack, continental empire horizon, "
-                    "96 BPM, 4/4, sweeping key of F major. Full world-class film symphony orchestra recorded on a widescreen "
-                    "scoring stage. Lush cantabile violins and cellos, warm majestic French horn choir, concert harp arpeggios, "
-                    "and radiant ethereal wordless soprano and choir pads soaring with visionary emotion. "
-                    "Monumental, deeply moving AAA cinema score. Wordless vocalize only, strictly no lyrics, no modern beats."
+                    "Poised authentic ancient-empire chamber music for a historical strategy game, sunlit Mediterranean "
+                    "classical capital and marble avenues, 92 BPM, 4/4, noble warm F major. Intimate small classical-folk "
+                    "ensemble: plucked ancient lyre and concert harp, lyrical solo oboe, warm restrained small chamber "
+                    "string quartet (not a large orchestra), soft frame-drum pulse, and a dignified Mediterranean folk-song "
+                    "style wordless solo female vocalize carrying a memorable refrain. Refined, timeless, grounded, "
+                    "restrained volume. Wordless folk vocalize only, strictly no lyrics, no late-romantic symphony orchestra, "
+                    "no French horn choir, no epic trailer sound."
                 ),
             },
             {
                 "id": "explore_grand_voyage",
-                "label": "四海交汇 · 全编制交响与世界笛韵点缀",
+                "label": "盛世远航 · 跨洲古商路乌德古筝竹笛与大提琴民歌",
                 "duration_ms": 150000,
                 "instrumental": True,
                 "prompt": (
-                    "Grand historical strategy game late-romantic symphonic soundtrack, age of global trade and grand voyages, "
-                    "96 BPM, 4/4, luminous key of F major. Full symphony orchestra recorded in a grand European concert hall. "
-                    "Sweeping romantic strings, buoyant woodwind counterpoint, noble brass harmonies, shimmering harp, and "
-                    "occasional delicate bamboo flute and ethnic soloist echoes woven seamlessly into full symphonic grandeur. "
-                    "Purely instrumental, no vocals, no pop drums, no synthesizers."
+                    "Intimate cross-continental ancient trade-route chamber music for a historical strategy game, "
+                    "connecting Persian, Indian, and East Asian imperial provinces, 92 BPM, 4/4, luminous F major. "
+                    "Pure acoustic world-chamber ensemble: expressive oud lute and delicate sitar phrases trading a "
+                    "memorable traditional folk-song melody with lyrical bamboo flute (dizi) and plucked guzheng, "
+                    "grounded by warm solo singing cello and light hand percussion. Poetic, worldly, restrained natural "
+                    "acoustics. Strictly no Western symphony orchestra, no big brass, no epic drums, purely instrumental."
                 ),
             },
             {
                 "id": "explore_continental_twilight",
-                "label": "帝国黄昏 · 浪漫派弦乐慢板与温暖合唱",
+                "label": "大陆黄昏 · 独奏大提琴古鲁特木管与古老圣咏轻哼",
                 "duration_ms": 150000,
                 "instrumental": False,
                 "prompt": (
-                    "Grand historical strategy game symphonic soundtrack, contemplative imperial twilight panorama, "
-                    "86 BPM, 4/4, rich emotional F major with bittersweet D minor inflections. Full symphony orchestra in a "
-                    "spacious hall. Singing solo cello and lush divisi strings, warm noble low brass, expressive woodwinds, "
-                    "and hushed warm wordless mixed choir harmonies conveying the weight of history. "
-                    "Wordless choir only, strictly no lyrics, no electronic beats."
+                    "Contemplative restrained ancient-empire twilight chamber music for a historical strategy game, "
+                    "dusk over vast stone aqueducts and frontier roads, 82 BPM, 4/4, poignant F major with D minor shading. "
+                    "Intimate acoustic ensemble: deeply expressive solo cello, delicate plucked classical lute and harp, "
+                    "warm low woodwinds (clarinet and bassoon), and hushed warm ancient folk-hymn style wordless soft "
+                    "humming evoking the quiet weight of history. Intimate, reflective, breathable dynamics. Wordless "
+                    "soft humming only, strictly no lyrics, no full symphony orchestra, no loud brass, no epic choir."
                 ),
             },
         ],
@@ -475,39 +485,45 @@ ERA_PLAYLISTS: dict[str, dict] = {
         "explore_tracks": [
             {
                 "id": "explore_atlantic_sails",
-                "label": "远洋扬帆 · 航海弦乐凯尔特木管与海洋女声",
+                "label": "远洋扬帆 · 凯尔特哨笛小提琴手风琴与海洋民歌女声",
                 "duration_ms": 150000,
                 "instrumental": False,
                 "prompt": (
-                    "Grand historical strategy game Age of Exploration orchestral soundtrack, ocean voyage and compass stars, "
-                    "96 BPM, 6/8 billowing maritime sway, key of Bb major. Recorded in a grand concert hall. "
-                    "Sweeping adventurous strings, expressive Celtic whistle and solo oboe, warm acoustic concertina and classical "
-                    "nylon guitar arpeggios, noble French horns, and soaring ethereal wordless solo female vocalize evoking open seas. "
-                    "Inspiring, adventurous, timeless AAA cinema score. Wordless vocalize only, strictly no lyrics, no pop drums."
+                    "Authentic Age of Sail maritime folk chamber music for a historical strategy game, wooden sailing ship "
+                    "under ocean winds, 96 BPM, 6/8 gentle sea-sway rhythm, bright Bb major. Intimate acoustic folk ensemble: "
+                    "expressive Celtic tin whistle and lyrical Irish fiddle, warm concertina accordion, plucked acoustic "
+                    "guitar, light wooden bodhran frame drum, and a pure heartfelt Celtic sea-ballad style wordless solo "
+                    "female vocalize carrying a memorable chorus melody. Breezy, organic, restrained dynamics. Wordless "
+                    "folk vocalize only, strictly no lyrics, no symphony orchestra, no big brass, no epic choir."
                 ),
             },
             {
                 "id": "explore_iberian_caravel",
-                "label": "新大陆航路 · 古典吉他羽管键琴与交响乐团",
+                "label": "新大陆航路 · 西班牙吉他羽管键琴与安第斯民歌",
                 "duration_ms": 150000,
                 "instrumental": True,
                 "prompt": (
-                    "Grand historical strategy game Renaissance maritime exploration soundtrack, Iberian and Mediterranean caravel voyages, "
-                    "94 BPM, 4/4, key of Bb major and G Dorian. Recorded in a spacious concert hall. Virtuosic classical acoustic guitar, "
-                    "refined harpsichord accents, lyrical solo violin and lush orchestral strings, warm woodwinds and stately brass. "
-                    "Adventurous, sun-drenched, noble AAA historical score. Purely instrumental, no vocals, no modern drum kit."
+                    "Authentic Renaissance Iberian and New World folk chamber music for a historical strategy game, "
+                    "sun-drenched caravel routes to the Americas, 94 BPM, 4/4, warm Bb major and G Dorian. Intimate "
+                    "acoustic ensemble: expressive Spanish nylon-string classical guitar, crisp delicate harpsichord "
+                    "accents, breathy Andean pan flute (zampona) and bright charango plucked strings weaving a memorable "
+                    "Latin-Iberian folk melody, grounded by warm solo cello and soft hand percussion. Sunlit, refined, "
+                    "restrained volume. Strictly no symphony orchestra, no big string section, no brass, purely instrumental."
                 ),
             },
             {
                 "id": "explore_spice_archipelago",
-                "label": "香料群岛 · 跨洋商路交响与水手苍茫吟唱",
+                "label": "香料群岛 · 海洋竖琴竹笛南洋木琴与水手号子男声",
                 "duration_ms": 150000,
                 "instrumental": False,
                 "prompt": (
-                    "Grand historical strategy game Age of Discovery soundtrack, Indian Ocean spice routes and uncharted islands, "
-                    "92 BPM, 4/4, key of Bb major and G minor. Recorded in a resonant scoring hall. Lush cinematic strings blended "
-                    "with delicate maritime harp, warm bamboo flute, gentle oceanic frame drum pulse, and resonant distant wordless "
-                    "male seafarer chant humming adding mystery and wonder. Wordless chant only, strictly no lyrics, no electronic beats."
+                    "Authentic Age of Discovery Indian Ocean spice-route folk chamber music for a historical strategy game, "
+                    "uncharted tropical archipelagos at twilight, 90 BPM, 4/4, evocative Bb major and G minor. Intimate "
+                    "acoustic world-maritime ensemble: shimmering folk harp, warm wooden bamboo flute, delicate Southeast "
+                    "Asian soft wooden marimba and gentle bronze-bell resonance, light oceanic frame drum pulse, and a "
+                    "warm grounded sea-shanty style wordless male vocalize carrying a memorable refrain. Atmospheric, "
+                    "authentic, restrained dynamics. Wordless folk vocalize only, strictly no lyrics, no symphony orchestra, "
+                    "no cinematic strings, no brass."
                 ),
             },
         ],

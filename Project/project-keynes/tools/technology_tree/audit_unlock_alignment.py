@@ -177,10 +177,13 @@ def main():
                 errors.append('%s(%s) 解锁[%s] 但 tools 槽门槛 q%d 超过时代规则 q%d'
                               % (bid, name, unlock_era, lvl, allow))
 
-        # 依赖组
+        # 依赖组（与 economy_catalog_construction_dependencies.gd 保持一致：仅硬投入参与解锁门，软投入不阻塞建造）
         ico = d['input_candidate_offsets']
         has_exp = len(ico) > 1 or bool(d['input_candidate_good_ids'])
+        req_q16s = d['input_required_q16']
         for i, gid in enumerate(d['input_good_ids']):
+            if i < len(req_q16s) and req_q16s[i] < 65536:
+                continue
             b = ico[i] if has_exp and i < len(ico) else 0
             e = ico[i + 1] if has_exp and i + 1 < len(ico) else 0
             if e > b:

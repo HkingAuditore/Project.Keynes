@@ -225,8 +225,7 @@ static func _build_dynamic_parts(host) -> void:
 	for index in 3:
 		var card = host._choice(index)
 		card.set("draggable", false)
-		# One click on an offer card selects the road; the collection keeps the
-		# deliberate double click because browsing must never equip by accident.
+		# 单击候选卡仅预选，正式选择由底部确认按钮提交。
 		card.set("activate_on_single_click", true)
 		card.call("set_stage", true)
 		card.connect("activated", host._on_choice_activated.bind(index))
@@ -703,18 +702,18 @@ static func _build_stage_footer(host) -> void:
 			confirm_btn.name = "ConfirmOffer"
 			confirm_btn.text = "确认选择"
 			confirm_btn.theme_type_variation = &"PKSealPrimaryButton"
-			confirm_btn.custom_minimum_size = Vector2(148.0, maxf(36.0, host.TouchUI.min_units()))
+			confirm_btn.custom_minimum_size = Vector2(148.0, maxf(48.0, host.TouchUI.min_units()))
 			confirm_btn.clip_text = true
 			confirm_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			confirm_btn.visible = false
+			confirm_btn.disabled = true
 			confirm_btn.pressed.connect(func() -> void:
 				var idx: int = int(host._state.armed_offer_index)
-				if idx >= 0 and idx < 3:
+				if not confirm_btn.disabled and idx >= 0 and idx < 3:
 					host._choose_offer(idx))
 			host._state.offer_actions.add_child(confirm_btn)
 			host._state.offer_actions.move_child(confirm_btn, 0)
 			host._state.confirm_offer_button = confirm_btn
-			host._state.offer_hint = host.ArtScript.label("悬停查看详情 · 单击选定 · Esc 收起",
+			host._state.offer_hint = host.ArtScript.label("选择卡牌后，点击确认选择",
 				14, host.ArtScript.INK_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 			host._state.offer_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			footer.add_child(host._state.offer_hint)

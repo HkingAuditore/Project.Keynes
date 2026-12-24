@@ -24,11 +24,9 @@ const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
 const MapWorkModePillScene := preload("res://scenes/ui/mobile/map_work_mode_pill.tscn")
 
 signal closed()
-## The player stamped the deal. GameUIManager turns this into the command.
 signal submit_requested(payload: Dictionary)
-## Draft cell set changed: the map must repaint the picked cells.
+signal offer_response_requested(payload: Dictionary)
 signal draft_changed(cells: PackedInt32Array)
-## A war-situation row asked to be framed on the map (camera only, no selection).
 signal locate_cell_requested(cell: int)
 
 const REFRESH_INTERVAL_MSEC := 200
@@ -61,6 +59,7 @@ var _refresh_pending := false
 var _refresh_timer: Timer
 var _submitted_day := -1
 var _cooldown_until := -1
+var _offer_responded_id := 0
 var _status_text := ""
 var _status_danger := false
 var _narrow := false
@@ -86,6 +85,12 @@ var _map_pick_pill: Control
 @onready var _log0: Label = %Log0
 @onready var _log1: Label = %Log1
 @onready var _log2: Label = %Log2
+@onready var _incoming_note: PanelContainer = %IncomingOfferNote
+@onready var _incoming_meta: Label = %IncomingMeta
+@onready var _incoming_summary: Label = %IncomingSummary
+@onready var _accept_offer: Button = %AcceptOfferButton
+@onready var _reject_offer: Button = %RejectOfferButton
+@onready var _terms_kicker: Label = %TermsKicker
 @onready var _terms_price: Label = %TermsPrice
 @onready var _white: CheckBox = %PeaceWhite
 @onready var _cede_count: Label = %CedeCount
@@ -126,7 +131,7 @@ func _ready() -> void:
 		"按期支付赔款", true)
 	IconButton.apply_with_text(_annex, &"military.war.score", "吞并", IconButton.SMALL,
 		"割让对方剩余领土", true)
-	for button in [_close, _submit, _white, _lump, _install, _annex]:
+	for button in [_close, _submit, _accept_offer, _reject_offer, _white, _lump, _install, _annex]:
 		button.focus_mode = Control.FOCUS_ALL
 		button.custom_minimum_size = Vector2(button.custom_minimum_size.x,
 			maxf(button.custom_minimum_size.y, 44.0))
@@ -169,6 +174,8 @@ func _ready() -> void:
 			func() -> String: return _blocked_reason())
 	_close.pressed.connect(close_panel)
 	_submit.pressed.connect(_on_submit)
+	_accept_offer.pressed.connect(_on_offer_response.bind(true))
+	_reject_offer.pressed.connect(_on_offer_response.bind(false))
 	_ensure_map_pick_button()
 	_refresh_timer = Timer.new()
 	_refresh_timer.one_shot = true
@@ -203,6 +210,7 @@ func open(war_id: int, model: Dictionary) -> void:
 	_data = {}
 	_submitted_day = -1
 	_cooldown_until = -1
+	_offer_responded_id = 0
 	_status_text = ""
 	_status_danger = false
 	_auto_block_text = ""
@@ -248,25 +256,17 @@ func close_panel() -> void:
 	closed.emit()
 
 
-func is_map_pick_mode() -> bool:
-	return visible and _map_pick_mode
+func is_map_pick_mode() -> bool: return visible and _map_pick_mode
 
-
-func exit_map_pick_mode() -> void:
-	_set_map_pick_mode(false)
-
+func exit_map_pick_mode() -> void: _set_map_pick_mode(false)
 
 func _exit_tree() -> void:
 	if _map_pick_pill != null and is_instance_valid(_map_pick_pill):
 		_map_pick_pill.queue_free()
 		_map_pick_pill = null
 
-
 func _ensure_map_pick_button() -> void:
-	if _map_pick_button != null or _cede_count == null:
-		return
-	var row := _cede_count.get_parent()
-	if row == null:
+	if _map_pick_button != null or _cede_count == null or _cede_count.get_parent() == null:
 		return
 	_map_pick_button = UIControlParts.button()
 	_map_pick_button.name = "MapPickCedeButton"
@@ -274,9 +274,8 @@ func _ensure_map_pick_button() -> void:
 	_map_pick_button.theme_type_variation = &"PKHUDButton"
 	_map_pick_button.custom_minimum_size = Vector2(96.0, maxf(32.0, TouchUI.dense_units()))
 	_map_pick_button.visible = false
-	_map_pick_button.pressed.connect(func() -> void:
-		_set_map_pick_mode(true))
-	row.add_child(_map_pick_button)
+	_map_pick_button.pressed.connect(func() -> void: _set_map_pick_mode(true))
+	_cede_count.get_parent().add_child(_map_pick_button)
 
 
 func _set_map_pick_mode(active: bool) -> void:
@@ -330,6 +329,7 @@ func set_command_result(result: Dictionary) -> void:
 		_submitted_day = maxi(_submitted_day, _current_day())
 		_set_status("", false)
 	else:
+		_offer_responded_id = 0
 		_set_status(String(result.get("message", "议和未递交，请稍后重试。")), true)
 	_refresh_now()
 
@@ -349,20 +349,14 @@ func handle_map_cell(cell: int) -> bool:
 	return true
 
 
-func draft_terms() -> Array:
-	return PeaceViewModelScript.peace_terms(_draft)
+func draft_terms() -> Array: return PeaceViewModelScript.peace_terms(_draft)
 
-
-func draft_cells() -> PackedInt32Array:
-	return PeaceViewModelScript.selected_cells(_draft)
-
+func draft_cells() -> PackedInt32Array: return PeaceViewModelScript.selected_cells(_draft)
 
 func candidate_cells() -> PackedInt32Array:
 	var cells := PackedInt32Array()
-	var rows: Array = _data.get("cession", {}).get("rows", [])
-	for row_value in rows:
-		var row: Dictionary = row_value
-		cells.append(int(row.get("id", -1)))
+	for row_value in _data.get("cession", {}).get("rows", []):
+		cells.append(int((row_value as Dictionary).get("id", -1)))
 	return cells
 
 
@@ -374,6 +368,7 @@ func debug_snapshot() -> Dictionary:
 		"terms": draft_terms(),
 		"candidates": candidate_cells(),
 		"selected": draft_cells(),
+		"incoming_offer": _data.get("incoming_offer", {}),
 		"submitted_day": _submitted_day,
 		"cooldown_until": _cooldown_until,
 		"submit_blocked": _blocked_reason(),
@@ -454,6 +449,7 @@ func _refresh_now() -> void:
 		_show_ended(String(data.get("reason", "该战争已经结束。")))
 		return
 	_fill_war(data)
+	_fill_incoming_offer(data)
 	_fill_terms(data)
 	_fill_readout(data)
 	_track_cooldown(data)
@@ -559,7 +555,7 @@ func _fill_readout(data: Dictionary) -> void:
 	var band := int(terms.get("band", -1))
 	_footer_readout.text = ""
 	if terms.get("pending", false):
-		_terms_price.text = ""
+		_terms_price.text = "评估中…"
 		_refresh_timer.start(float(REFRESH_INTERVAL_MSEC) / 1000.0)
 	elif not terms.get("ok", false):
 		_terms_price.text = ""
@@ -637,7 +633,35 @@ func _blocked_reason() -> String:
 	return ""
 
 
+func _fill_incoming_offer(data: Dictionary) -> void:
+	var incoming: Dictionary = data.get("incoming_offer", {})
+	var present := bool(incoming.get("present", false))
+	_incoming_note.visible = present
+	_terms_kicker.text = "我方还价条款" if present else "议和条款"
+	_submit.text = "递交还价" if present else "递交"
+	if not present:
+		return
+	var pid := int(incoming.get("proposal_id", 0))
+	var pending := _offer_responded_id == pid or _is_waiting_submission()
+	_incoming_meta.text = String(incoming.get("meta_text", "待我方答复"))
+	_incoming_summary.text = String(incoming.get("summary_text", ""))
+	_accept_offer.disabled = pending or _controller == null
+	_reject_offer.disabled = pending or _controller == null
+
+
+func _on_offer_response(accept: bool) -> void:
+	var incoming: Dictionary = _data.get("incoming_offer", {})
+	var pid := int(incoming.get("proposal_id", 0))
+	if not visible or not bool(incoming.get("present", false)) or pid <= 0 or _controller == null:
+		return
+	_offer_responded_id = pid
+	_set_status("正在递交%s…" % ("接受和约" if accept else "拒绝提案"), false)
+	_fill_incoming_offer(_data)
+	offer_response_requested.emit({"war_id": _war_id, "proposal_id": pid, "accept": accept})
+
+
 func _show_ended(reason: String) -> void:
+	_incoming_note.visible = false
 	_title.text = "议和"
 	_subtitle.text = reason
 	for card in _kpis:
@@ -721,18 +745,13 @@ func _draft_touched() -> void:
 # ── map highlights ───────────────────────────────────────────────────────
 
 func _paint_candidates() -> void:
-	if _controller != null and _controller.has_method("highlight_peace_candidates"):
-		_controller.call("highlight_peace_candidates", candidate_cells())
-
+	if _controller != null and _controller.has_method("highlight_peace_candidates"): _controller.call("highlight_peace_candidates", candidate_cells())
 
 func _paint_draft_highlights() -> void:
-	if _controller != null and _controller.has_method("highlight_peace_draft"):
-		_controller.call("highlight_peace_draft", draft_cells())
-
+	if _controller != null and _controller.has_method("highlight_peace_draft"): _controller.call("highlight_peace_draft", draft_cells())
 
 func _clear_highlights() -> void:
-	if _controller != null and _controller.has_method("clear_peace_highlights"):
-		_controller.call("clear_peace_highlights")
+	if _controller != null and _controller.has_method("clear_peace_highlights"): _controller.call("clear_peace_highlights")
 
 
 # ── submit ───────────────────────────────────────────────────────────────

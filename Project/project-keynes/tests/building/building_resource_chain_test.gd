@@ -34,8 +34,8 @@ func _run() -> void:
 	var mine_type := types.find("coal_mine")
 	var textile_type := types.find("textile_mill")
 	_expect("all modern resources enter sorted building catalog",
-		resources.size() == 31 and resources.has("coal") and resources.has("arable_land") and
-		resources.has("paddy_land") and resources.has("pasture") and
+		resources.size() == 19 and resources.has("coal") and resources.has("arable_land") and
+		resources.has("paddy_land") and resources.has("pasture") and resources.has("plantation_land") and
 		resources.has("marine_fish") and resources.has("freshwater_fish") and
 		resources.has("wild_game"))
 	var conversion_ratios := {}
@@ -85,11 +85,19 @@ func _run() -> void:
 		behavior_ids[mine_type] == 1 and behavior_ids[textile_type] == 0)
 	var farm_begin := int(resource_offsets[farm_type])
 	var farm_end := int(resource_offsets[farm_type + 1])
-	_expect("farm capacity recipe is arable land plus fertile soil",
-		farm_end - farm_begin == 2 and
+	_expect("farm capacity recipe uses a single arable land claim",
+		farm_end - farm_begin == 1 and
 		resources[production_resources[farm_begin]] == "arable_land" and
-		resources[production_resources[farm_begin + 1]] == "fertile_soil" and
-		production_modes[farm_begin] == 1 and production_modes[farm_begin + 1] == 1)
+		production_modes[farm_begin] == 1)
+	var gathering_type := types.find("gathering_ground")
+	if gathering_type >= 0:
+		var gathering_edge := int(resource_offsets[gathering_type])
+		_expect("gathering camps share the farm's arable capacity",
+			resource_offsets[gathering_type + 1] == gathering_edge + 1 and
+			production_resources[gathering_edge] == production_resources[farm_begin] and
+			production_modes[gathering_edge] == 1)
+	else:
+		_expect("gathering camps are present in the compiled catalog", false)
 	# Hard inputs are the ones the mill cannot run without; anything else must be
 	# optional (required share 0), and no natural resource is touched.
 	var input_required: PackedInt32Array = compiled.building_input_required_q16
@@ -434,7 +442,6 @@ func _run_hash_scenario(catalog: Dictionary, worker_enabled: bool) -> int:
 	var merchant := (catalog.signature_keys as PackedStringArray).find("merchant|default")
 	var farm := (catalog.building_type_ids as PackedStringArray).find("subsistence_farm")
 	_set_resource(ext, catalog, "arable_land", 100.0, 0.0)
-	_set_resource(ext, catalog, "fertile_soil", 100.0, 0.0)
 	if not bool(ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0]), "signature_ids": PackedInt32Array([farmer, merchant]),
 		"population": PackedInt64Array([1, 10]), "funds": PackedInt64Array([10000000, 10000000]),
@@ -462,7 +469,7 @@ func _new_ext(catalog: Dictionary) -> Object:
 		var reserve_sid: int = ext.register_component(StringName(catalog.building_resource_reserve_slots[i]), 0, 1, false)
 		var extra_sid: int = ext.register_component(StringName(catalog.building_resource_extra_slots[i]), 0, 1, false)
 		var resource_id := String(catalog.building_resource_ids[i])
-		var cell_zero := 100.0 if resource_id in ["arable_land", "fertile_soil"] else 0.0
+		var cell_zero := 100.0 if resource_id == "arable_land" else 0.0
 		var cell_one := 15.0 if resource_id == "coal" else 0.0
 		var reserve := PackedFloat32Array([cell_zero, cell_one])
 		ext.write_f32_range(reserve_sid, 0, reserve)

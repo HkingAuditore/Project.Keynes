@@ -478,7 +478,7 @@ IDEOLOGY_CITY_DEAD_STATS = [
     ("resource.regen_factor", "economy.city.resource.regen_factor"),
     ("resource.timber.regen_factor", "economy.city.resource.timber.regen_factor"),
     ("resource.pasture.regen_factor", "economy.city.resource.pasture.regen_factor"),
-    ("resource.fertile_soil.regen_factor", "economy.city.resource.fertile_soil.regen_factor"),
+    ("resource.arable_land.regen_factor", "economy.city.resource.arable_land.regen_factor"),
     ("resource.wild_game.regen_factor", "economy.city.resource.wild_game.regen_factor"),
     ("resource.freshwater_fish.regen_factor",
      "economy.city.resource.freshwater_fish.regen_factor"),
@@ -507,7 +507,7 @@ IDEOLOGY_CITY_STATS = [
     ("resource.regen_factor", "economy.city.resource.regen_factor"),
     ("resource.timber.regen_factor", "economy.city.resource.timber.regen_factor"),
     ("resource.pasture.regen_factor", "economy.city.resource.pasture.regen_factor"),
-    ("resource.fertile_soil.regen_factor", "economy.city.resource.fertile_soil.regen_factor"),
+    ("resource.arable_land.regen_factor", "economy.city.resource.arable_land.regen_factor"),
     ("resource.wild_game.regen_factor", "economy.city.resource.wild_game.regen_factor"),
     ("resource.freshwater_fish.regen_factor", "economy.city.resource.freshwater_fish.regen_factor"),
     ("good.lumber.output_factor", "economy.city.good.lumber.output_factor"),
@@ -699,7 +699,7 @@ SILICA = "resource.silica_sand"
 RARE_EARTH = "resource.rare_earth"
 WILD_GAME = "resource.wild_game"
 FRESHWATER_FISH = "resource.freshwater_fish"
-FERTILE = "resource.fertile_soil"
+ARABLE_LAND = "resource.arable_land"
 PASTURE_LAND = "resource.pasture"
 
 WHEAT = "bio.wheat"
@@ -836,7 +836,7 @@ CARDS = [
      [(G("rice_grain"), 1.10), (T("swamp", "agriculture"), 1.08),
       (LF("delta", "agriculture"), 1.08), (G("wheat_grain"), 0.95)]),
     ("three_field_rotation", "三圃轮作", "agrarian", 2, 1, "land_order", "", [WHEAT],
-     "农业产出占比较高的地块加快肥沃土壤恢复，代价是草地农业产出下降。",
+     "农业产出占比较高的地块加快旱地承载力恢复，代价是草地农业产出下降。",
      [(T("grassland", "agriculture"), 0.97)]),
     ("free_exchange", "自由交换", "commerce", 1, 1, "economic_order", "", [],
      "在有多个经济部门产出的地块提高产出，代价是家庭消费需求增加。",
@@ -965,9 +965,9 @@ CARDS = [
      "提高科学研究与贸易运输速度，代价是全国建设成本增加。",
      [(R_SCI, 1.04), (T_SPEED, 1.05), (B_COST, 1.02)]),
     ("colonial_plantation", "殖民种植园", "agrarian", 2, 4, "land_order", "", [MONSOON_BASIN],
-     "在农业占比高且单一货物高度集中的地块提高农业产出，代价是肥沃土壤耗用增加、恢复减慢。",
+     "在农业占比高且单一货物高度集中的地块提高农业产出，代价是旱地承载力耗用增加、恢复减慢。",
      [(T("jungle", "agriculture"), 1.10), (G("cotton_fiber"), 1.06),
-      (RUSE(FERTILE), 1.08), (RREG(FERTILE), 0.92)]),
+      (RUSE(ARABLE_LAND), 1.08), (RREG(ARABLE_LAND), 0.92)]),
     ("silver_flow", "黄金流入", "commerce", 3, 4, "economic_order", "", [GOLD],
      "全国主产黄金的地块越多，这些地块的产出加成越高；代价是金矿资源耗用增加。",
      [(RUSE(GOLD), 1.10)]),
@@ -1229,7 +1229,7 @@ NAMED_SYNERGIES = [
     ("polder_farming", "圩田", ["paddy_cultivation", "water_works"],
      [(PROFILE("paddy_crop", "flood"), 0.92), (LF("delta", "agriculture"), 1.04)]),
     ("mixed_husbandry", "农牧轮转", ["three_field_rotation", "enclosure"],
-     [(RREG(PASTURE_LAND), 1.08), (RUSE(FERTILE), 0.94)]),
+     [(RREG(PASTURE_LAND), 1.08), (RUSE(ARABLE_LAND), 0.94)]),
     ("coal_iron_complex", "煤铁复合体", ["iron_smelting", "coal_basin"],
      [(ENER, 1.04), (GI("coal"), 0.94)]),
     ("postal_canal_grid", "驿漕并网", ["postal_horse", "river_transport"],
@@ -1280,7 +1280,7 @@ RESONANCE_COUNTS = (2, 4, 5, 6)
 # for the short routes instead of silently generating a bond that can never fire.
 ROUTE_BONDS = {
     "granary": ("仓廪", [(DEATH, 0.98)], [(DEATH, 0.96), (AGRI, 1.02)]),
-    "cropland": ("田垄", [(AGRI, 1.03)], [(AGRI, 1.05), (RUSE(FERTILE), 0.96)]),
+    "cropland": ("田垄", [(AGRI, 1.03)], [(AGRI, 1.05), (RUSE(ARABLE_LAND), 0.96)]),
     "mining": ("矿冶", [(ENER, 1.03)], [(ENER, 1.05), (RES_USE, 0.97)]),
     "workshop": ("工坊", [(MANU, 1.03)], [(MANU, 1.05), (B_COST, 0.97)]),
     "livelihood": ("生灵", [(RES_USE, 0.97)], [(RES_USE, 0.95), (DEATH, 0.98)]),
@@ -1291,9 +1291,9 @@ ROUTE_BONDS = {
 
 RESONANCES = {
     "agrarian": ([(AGRI, 1.03)],
-                 [(AGRI, 1.04), (RUSE(FERTILE), 0.95)],
+                 [(AGRI, 1.04), (RUSE(ARABLE_LAND), 0.95)],
                  [(AGRI, 1.03), (DEATH, 0.98)],
-                 [(AGRI, 1.05), (RUSE(FERTILE), 0.94)]),
+                 [(AGRI, 1.05), (RUSE(ARABLE_LAND), 0.94)]),
     "commerce": ([(T_CAP, 1.03)],
                  [(T_SPEED, 1.05), (T_CAP, 1.03)],
                  [(T_SPEED, 1.03), (T_CAP, 1.04)],
@@ -1778,7 +1778,7 @@ def _command_text_label(command: Cmd) -> str:
         "economy.city.resource.regen_factor": "自然资源恢复速度",
         "economy.city.resource.timber.regen_factor": "林木资源恢复速度",
         "economy.city.resource.pasture.regen_factor": "牧草资源恢复速度",
-        "economy.city.resource.fertile_soil.regen_factor": "肥沃土壤恢复速度",
+        "economy.city.resource.arable_land.regen_factor": "旱地承载力恢复速度",
         "ideology.country.construction.cost_factor": "全国建设成本",
         "ideology.country.population.death_factor": "人口自然死亡率",
         "ideology.country.research.cost_factor": "研究成本",
@@ -2179,15 +2179,15 @@ LEVEL_ROWS["settle_and_farm"] = [
 
 CARD_META["three_field_rotation"] = Meta(route="cropland")
 LEVEL_ROWS["three_field_rotation"] = [
-    [prog("three_field_rotation_l1", "农业支柱地块（最多 32 格）：肥沃土壤再生 +20%",
+    [prog("three_field_rotation_l1", "农业支柱地块（最多 32 格）：旱地承载力再生 +20%",
           tags=("cell.sector.agriculture",),
-          cmds=(mod(city_stat_key("resource.fertile_soil.regen_factor"), cell(20)),))],
-    [prog("three_field_rotation_l2", "农业支柱地块（最多 32 格）：肥沃土壤再生 +30%",
+          cmds=(mod(city_stat_key("resource.arable_land.regen_factor"), cell(20)),))],
+    [prog("three_field_rotation_l2", "农业支柱地块（最多 32 格）：旱地承载力再生 +30%",
           tags=("cell.sector.agriculture",),
-          cmds=(mod(city_stat_key("resource.fertile_soil.regen_factor"), cell(30)),))],
-    [prog("three_field_rotation_l3", "农业支柱地块（最多 32 格）：肥沃土壤再生 +35%",
+          cmds=(mod(city_stat_key("resource.arable_land.regen_factor"), cell(30)),))],
+    [prog("three_field_rotation_l3", "农业支柱地块（最多 32 格）：旱地承载力再生 +35%",
           tags=("cell.sector.agriculture",),
-          cmds=(mod(city_stat_key("resource.fertile_soil.regen_factor"), cell(35)),))],
+          cmds=(mod(city_stat_key("resource.arable_land.regen_factor"), cell(35)),))],
 ]
 
 CARD_META["coal_basin"] = Meta(route="mining")
@@ -6139,7 +6139,7 @@ def _city_stat_label(suffix: str) -> str:
     needs = {"staple_food": "主食", "housing": "居住维护", "clothing": "衣着",
              "household_goods": "家用品", "protein": "蛋白质",
              "home_energy": "家用能源"}
-    resources = {"timber": "木材", "pasture": "牧草", "fertile_soil": "肥沃土壤",
+    resources = {"timber": "木材", "pasture": "牧草", "arable_land": "旱地承载力",
                  "wild_game": "野味", "freshwater_fish": "淡水鱼"}
     goods = {"lumber": "木材", "crude_oil": "原油", "natural_gas": "天然气",
              "rice_grain": "稻米", "grain": "谷物", "cloth": "布",
@@ -6752,7 +6752,7 @@ STAT_WORD = {
     "resource.regen_factor": "资源再生",
     "resource.timber.regen_factor": "木材再生",
     "resource.pasture.regen_factor": "牧场再生",
-    "resource.fertile_soil.regen_factor": "土壤再生",
+    "resource.arable_land.regen_factor": "旱地恢复",
     "resource.wild_game.regen_factor": "野生动物再生",
     "resource.freshwater_fish.regen_factor": "渔业再生",
     "good.fertilizer.output_factor": "化肥产出",

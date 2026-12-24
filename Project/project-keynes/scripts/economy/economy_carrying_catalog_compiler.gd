@@ -94,16 +94,13 @@ static func compile(catalog: Dictionary, building_columns: Dictionary,
 	for need_stable in food_need_stables:
 		for good_id in _carrying_need_goods(int(need_stable), catalog):
 			survival_food_goods[int(good_id)] = true
-	var fertile_soil_id := int(resource_index.get("fertile_soil", -1))
 	var yield_offsets := PackedInt32Array()
 	yield_offsets.resize(SUPPORT_RESOURCE_IDS.size() + 1)
 	yield_offsets.fill(0)
 	var yield_building := PackedInt32Array()
 	var yield_resource := PackedInt32Array()
-	var yield_secondary := PackedInt32Array()
 	var yield_food := PackedInt64Array()
 	var yield_qty := PackedInt64Array()
-	var yield_secondary_qty := PackedInt64Array()
 	var yield_modes := PackedInt32Array()
 	var building_type_ids: PackedStringArray = building_columns.get(
 		"building_type_ids", PackedStringArray())
@@ -142,17 +139,11 @@ static func compile(catalog: Dictionary, building_columns: Dictionary,
 		var primary_resource := -1
 		var primary_qty := 0
 		var primary_mode := 1
-		var secondary_resource := -1
-		var secondary_qty := 0
 		for edge in range(int(resource_offsets[type_id]), int(resource_offsets[type_id + 1])):
 			if edge < 0 or edge >= production_resources.size() \
 					or edge >= production_qty.size() or edge >= production_modes.size():
 				return {"ok": false, "reason": "carrying_food_yield_resource_invalid"}
 			var resource_id := int(production_resources[edge])
-			if resource_id == fertile_soil_id:
-				secondary_resource = resource_id
-				secondary_qty = int(production_qty[edge])
-				continue
 			for support_idx in range(support_resource_ids.size()):
 				if int(support_resource_ids[support_idx]) == resource_id and primary_support < 0:
 					primary_support = support_idx
@@ -164,10 +155,8 @@ static func compile(catalog: Dictionary, building_columns: Dictionary,
 		rows_by_support[primary_support].append({
 			"building": type_id,
 			"resource": primary_resource,
-			"secondary": secondary_resource,
 			"food": food_output,
 			"qty": primary_qty,
-			"secondary_qty": secondary_qty,
 			"mode": primary_mode,
 		})
 	for support_idx in range(rows_by_support.size()):
@@ -175,10 +164,8 @@ static func compile(catalog: Dictionary, building_columns: Dictionary,
 		for row in rows_by_support[support_idx]:
 			yield_building.append(int(row.building))
 			yield_resource.append(int(row.resource))
-			yield_secondary.append(int(row.secondary))
 			yield_food.append(int(row.food))
 			yield_qty.append(int(row.qty))
-			yield_secondary_qty.append(int(row.secondary_qty))
 			yield_modes.append(int(row.mode))
 	yield_offsets[SUPPORT_RESOURCE_IDS.size()] = yield_building.size()
 	return {
@@ -191,10 +178,8 @@ static func compile(catalog: Dictionary, building_columns: Dictionary,
 		"carrying_food_yield_offsets": yield_offsets,
 		"carrying_food_yield_building_type_ids": yield_building,
 		"carrying_food_yield_resource_ids": yield_resource,
-		"carrying_food_yield_secondary_resource_ids": yield_secondary,
 		"carrying_food_yield_food_output": yield_food,
 		"carrying_food_yield_resource_qty": yield_qty,
-		"carrying_food_yield_secondary_qty": yield_secondary_qty,
 		"carrying_food_yield_modes": yield_modes,
 	}
 

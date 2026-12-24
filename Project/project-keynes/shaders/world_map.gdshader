@@ -30,6 +30,12 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 #if defined(PK_WEB_WATER_ONLY) && !defined(PK_WATER_ONLY)
 #define PK_WATER_ONLY
 #endif
+// [perf-split-strip] 陆水拆分变体仅在 terrain_surface_debug_view == 0 时启用
+// （renderer_shader_variants.gd::_split_active 在非 0 时自动回退单 program），
+// 编译期裁掉 20+ 档 debug view 分支以降低 VGPR 寄存器压力与指令缓存占用。
+#if (defined(PK_LAND_ONLY) || defined(PK_WATER_ONLY)) && !defined(PK_KEEP_DEBUG_VIEWS)
+#define PK_NO_DEBUG_VIEWS
+#endif
 // ═══════════════════════════════════════════════════════════════════════════
 // [cell-field-web 2026-11-18] `PK_WEB_WORLD_MIN` 与 `PK_CELL_FIELD` **正交，不互斥**。
 // world-min 的唯一作用是「把水面着色源从这个 fragment 里摘掉」（水面由
@@ -459,6 +465,23 @@ void fragment() {
 	vec4 cell_e0 = pk_cell_class_at(cell_field.c0);
 	vec4 cell_e1 = pk_cell_class_at(cell_field.c1);
 	vec4 cell_e2 = pk_cell_class_at(cell_field.c2);
+	float field_edge_gap = pk_cell_field_edge_gap(cell_field);
+	bool field_is_water_dom = pk_cell_field_is_water_dom(cell_field, cell_e0, cell_e1, cell_e2);
+#if defined(PK_WATER_ONLY)
+	// [early-discard] 陆地像素在进入 noise / height / state / aux 采样前立刻丢弃。
+	if (!field_is_water_dom) {
+		discard;
+	}
+#elif defined(PK_LAND_ONLY) && !defined(PK_WEB_WORLD_MIN) && !defined(PK_WEB_SPLIT_WATER) && !defined(PK_BAKE_LAND_COLOR) && !defined(PK_BAKE_LAND_NORMAL)
+	// [early-discard] 纯水且超出浅水底衬范围的像素由 WorldWaterQuad 完整绘制（含未探索迷雾），
+	// 在这里提前丢弃，跳过后续 9 次纹理采样与 SETUP 阶段。
+	if (field_is_water_dom && (field_edge_gap >= PK_FIELD_SHORE_EPS)) {
+		float early_shore_gap = shore_gap_from_field(cell_field, cell_e0, cell_e1, cell_e2);
+		if (early_shore_gap >= PK_FIELD_SHORE_UNDERLAY_GAP) {
+			discard;
+		}
+	}
+#endif
 #endif
 	// v10.noise-cache：本像素只采样一次全局噪声包，供后续"随机抖动/强度扰动"
 	// 类视觉细节复用。真正需要独立频率/方向/时间推进的结构噪声（水纹、河口等）
@@ -520,7 +543,6 @@ void fragment() {
 	//   shore_frac ← 解析：三格里水格 / 湖格按 w_raw 累加，不再读 layer4.BA 的 8 邻域统计。
 	//   scals.a    —— **保留**读 layer4.G：沟谷 crease 是烘焙连续量，与格界归属无关，
 	//                方案 §3.8 明确要求留着。内陆河弯继续复用 .ba。
-	float field_edge_gap = pk_cell_field_edge_gap(cell_field);
 	scals.r = field_edge_gap;
 #if defined(VT_USE_EDGE_DISTANCE) && !defined(PK_WATER_ONLY)
 	scals.a = edge_px.g;
@@ -703,7 +725,7 @@ void fragment() {
 #ifdef PK_CELL_FIELD
 	// [cell-field 2026-11-18] 水陆判定（方案 §3.7）：陆地与水面两个 program 调用
 	// **同一个**函数、读同一份数据 ⇒ 海岸线就是 dom 在水 / 陆之间切换的那条弯曲等值线。
-	bool is_water = pk_cell_field_is_water_dom(cell_field, cell_e0, cell_e1, cell_e2);
+	bool is_water = field_is_water_dom;
 #ifdef PK_LAND_ONLY
 	is_water = is_water && (field_edge_gap >= PK_FIELD_SHORE_EPS);
 #ifndef PK_WEB_WORLD_MIN
@@ -989,6 +1011,7 @@ void fragment() {
 		// 河线；整屏发白/发红即 flow 采样器落到 GLES3 兜底白纹理（Legacy 应读 height_tex）。
 		// 刻意读未经 has_flow_tex 门控的 flow_raw：门控已经把管线侧的故障挡住了，这一档
 		// 要能继续报出"纹理其实没绑"这件事，否则修复会把诊断一起掩盖掉。
+#ifndef PK_NO_DEBUG_VIEWS
 		if (terrain_surface_debug_view == 14) {
 			float f = clamp(flow_raw, 0.0, 1.0);
 			vec3 fv = vec3(f);
@@ -1127,6 +1150,7 @@ void fragment() {
 		} else if (terrain_surface_debug_view > 0) {
 			COLOR = vec4(terrain_surface_debug_color(uv, wp, _cell_id), 1.0);
 		} else {
+#endif
 #ifdef PK_PROBE_NO_GLOBAL_ADJ
 			COLOR = vec4(col, 1.0);   // [probe] global_adjustments
 #else
@@ -1157,7 +1181,9 @@ void fragment() {
 				COLOR.a = shore_alpha;
 			}
 #endif
+#ifndef PK_NO_DEBUG_VIEWS
 		}
+#endif
 	}
 #endif // static land bake
 }

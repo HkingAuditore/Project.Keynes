@@ -21,9 +21,9 @@ func _process(delta: float) -> void:
 			float(update.get("ceremony", 0.0)),
 			false))
 	if audio.has_method("set_active_suite_music_state"):
-		audio.set_active_suite_music_state(
+		wrote = bool(audio.set_active_suite_music_state(
 			int(update.get("music_state", 0)),
 			float(update.get("activity", 0.0)),
-			false)
+			false)) or wrote
 	if wrote:
 		situation.consume_tension_write()

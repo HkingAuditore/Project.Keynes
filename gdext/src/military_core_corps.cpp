@@ -231,7 +231,16 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         for (auto id : cmd.longs) {
             auto row = find_group(_corps, id);
             if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE) row->quotas = cmd.ints;
-            else { row->front = cmd.other; row->recalling = false; row->opening = 0; }
+            else {
+                const bool changed = row->front != cmd.other || row->recalling || row->opening != 0;
+                row->front = cmd.other; row->recalling = false; row->opening = 0;
+                if (changed) {
+                    for (auto handle : row->armies) {
+                        int32_t s = -1;
+                        if (resolve_army(handle, s)) _armies.move_points_q16[s] = 0;
+                    }
+                }
+            }
         }
         return;
     }
@@ -250,9 +259,18 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
     if (cmd.op == MCMD_CORPS_ASSIGN_FRONT || cmd.op == MCMD_CORPS_RECALL) {
         auto &row = *std::lower_bound(_corps.begin(), _corps.end(), uint64_t(cmd.count),
             [](const auto &c, uint64_t id) { return c.id < id; });
-        row.recalling = cmd.op == MCMD_CORPS_RECALL;
-        row.front = row.recalling ? 0 : cmd.other;
+        const bool next_recalling = cmd.op == MCMD_CORPS_RECALL;
+        const uint64_t next_front = next_recalling ? 0 : cmd.other;
+        const bool changed = row.front != next_front || row.recalling != next_recalling || row.opening != 0;
+        row.recalling = next_recalling;
+        row.front = next_front;
         row.opening = 0;
+        if (changed) {
+            for (auto handle : row.armies) {
+                int32_t s = -1;
+                if (resolve_army(handle, s)) _armies.move_points_q16[s] = 0;
+            }
+        }
         return;
     }
     auto it = std::lower_bound(_corps.begin(), _corps.end(), cmd.other,

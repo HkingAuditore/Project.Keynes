@@ -2681,12 +2681,12 @@ value_q16 = 13107
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.resource.fertile_soil.regen_factor"
+definition_key = &"economy.city.resource.arable_land.regen_factor"
 
 [sub_resource type="Resource" id="ProgThreeFieldRotationL1"]
 script = ExtResource("2_effect")
 definition_key = &"three_field_rotation_l1"
-summary = "本国农业产出占当地总产出至少 50%的地块：肥沃土壤恢复速度提高 20%；作用于全部领土格"
+summary = "本国农业产出占当地总产出至少 50%的地块：旱地承载力恢复速度提高 20%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -2725,12 +2725,12 @@ value_q16 = 19661
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.resource.fertile_soil.regen_factor"
+definition_key = &"economy.city.resource.arable_land.regen_factor"
 
 [sub_resource type="Resource" id="ProgThreeFieldRotationL2"]
 script = ExtResource("2_effect")
 definition_key = &"three_field_rotation_l2"
-summary = "本国农业产出占当地总产出至少 50%的地块：肥沃土壤恢复速度提高 30%；作用于全部领土格"
+summary = "本国农业产出占当地总产出至少 50%的地块：旱地承载力恢复速度提高 30%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -2769,12 +2769,12 @@ value_q16 = 22938
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.resource.fertile_soil.regen_factor"
+definition_key = &"economy.city.resource.arable_land.regen_factor"
 
 [sub_resource type="Resource" id="ProgThreeFieldRotationL3"]
 script = ExtResource("2_effect")
 definition_key = &"three_field_rotation_l3"
-summary = "本国农业产出占当地总产出至少 50%的地块：肥沃土壤恢复速度提高 35%；作用于全部领土格"
+summary = "本国农业产出占当地总产出至少 50%的地块：旱地承载力恢复速度提高 35%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0

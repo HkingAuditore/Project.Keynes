@@ -28,6 +28,9 @@ static func _set_mode(owner: TechnologyWorkspace, mode: int) -> void:
 	owner._state.prev_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
 	owner._state.next_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
 	if owner._mode == TechnologyWorkspace.MODE_FOCUS:
+		owner._tree.patch_states(
+			owner._presentation_states(owner._research.get("technology_states", PackedInt32Array())),
+			owner._presentation_progress(owner._research.get("technology_progress", PackedInt64Array())))
 		owner._apply_focus(-1 if not owner._manual_focus else (
 			owner._tree.selected_technology() if owner._tree.selected_technology() >= 0 else -1))
 	elif owner._mode == TechnologyWorkspace.MODE_OVERVIEW:

@@ -112,6 +112,30 @@ func _check_efficiency(failures: PackedStringArray) -> void:
 	if not OverviewScript.technology_stat_label(
 			"country.output.family.gold_extraction_factor", families, goods, local_buildings).is_empty():
 		failures.append("a technology for an absent industry was shown")
+	var unsorted_mods := [
+		OverviewScript.technology_chip("采金", 1.12),
+		OverviewScript.technology_chip("采集植物食物", 1.33),
+		OverviewScript.technology_chip("肉类", 1.10),
+		OverviewScript.technology_chip("原石", 1.22),
+	]
+	var sorted_mods: Array = OverviewScript.sort_modifier_rows(unsorted_mods)
+	if sorted_mods.size() != 4 \
+			or String((sorted_mods[0] as Dictionary).get("label", "")) != "采集植物食物" \
+			or String((sorted_mods[1] as Dictionary).get("label", "")) != "原石" \
+			or String((sorted_mods[2] as Dictionary).get("label", "")) != "采金" \
+			or String((sorted_mods[3] as Dictionary).get("label", "")) != "肉类":
+		failures.append("efficiency rows were not sorted by magnitude descending: %s" % str(sorted_mods))
+	var board := CellOverviewBoard.new()
+	board.set_model({"efficiency": sorted_mods})
+	if board._grid_columns() != 2:
+		failures.append("CellOverviewBoard should default to 2 columns at inspector width")
+	var two_col_h := board.custom_minimum_size.y
+	board.size = Vector2(240.0, two_col_h)
+	if board._grid_columns() != 1:
+		failures.append("CellOverviewBoard should collapse to 1 column below threshold")
+	if board._ledger_grid_height(sorted_mods) <= two_col_h - 6.0:
+		failures.append("1-column ledger height should exceed 2-column height")
+	board.free()
 
 
 func _check_price_compare(failures: PackedStringArray) -> void:

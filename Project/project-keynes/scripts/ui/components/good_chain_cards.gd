@@ -90,7 +90,8 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 	if is_resource:
 		tags.append("自然采集源")
 	elif not bool(inp.get("required", true)):
-		tags.append("增产辅料")
+		var bonus_text := String(inp.get("bonus_text", ""))
+		tags.append("增产辅料 %s" % bonus_text if not bonus_text.is_empty() else "增产辅料")
 	var substitutes: Array = inp.get("substitutes", [])
 	var sub_text := String(inp.get("substitution_text", ""))
 	if substitutes.is_empty() and not sub_text.is_empty() and not is_resource:

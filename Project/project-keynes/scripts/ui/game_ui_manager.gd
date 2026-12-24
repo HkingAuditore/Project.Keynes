@@ -347,6 +347,7 @@ func _bind_ui() -> void:
 	if _peace_window != null:
 		_peace_window.closed.connect(_on_peace_window_closed)
 		_peace_window.submit_requested.connect(_on_peace_submit_requested)
+		_peace_window.offer_response_requested.connect(func(p: Dictionary) -> void: preload("res://scripts/ui/game_ui/military_peace_routes.gd")._on_peace_offer_response_requested(self, p))
 		_peace_window.locate_cell_requested.connect(_on_peace_locate_requested)
 	_debug_layer = get_node("UIRoot/DebugLayer") as Control
 

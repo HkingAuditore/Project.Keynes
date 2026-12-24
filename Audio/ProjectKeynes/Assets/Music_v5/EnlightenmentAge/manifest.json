@@ -1,0 +1,73 @@
+{
+  "schema": "playlist_v5",
+  "era": "enlightenment",
+  "folder": "EnlightenmentAge",
+  "bank": "Music_enlightenment",
+  "bpm": 98,
+  "key": "Eb Major / C Minor",
+  "explore_tracks": [
+    {
+      "id": "explore_age_of_reason",
+      "label": "理性之光 · 古典主义钢琴弦乐与圣洁女声",
+      "file": "explore_age_of_reason.wav",
+      "duration_seconds": 144.79,
+      "lufs": -14.5,
+      "peak_db": -2.81
+    },
+    {
+      "id": "explore_royal_academy",
+      "label": "皇家科学院 · 羽管键琴木管复调与室内弦乐",
+      "file": "explore_royal_academy.wav",
+      "duration_seconds": 142.94,
+      "lufs": -14.5,
+      "peak_db": -2.68
+    },
+    {
+      "id": "explore_grand_salon",
+      "label": "启蒙沙龙 · 大提琴钢琴对话与温暖无词和声",
+      "file": "explore_grand_salon.wav",
+      "duration_seconds": 140.84,
+      "lufs": -14.5,
+      "peak_db": -2.69
+    }
+  ],
+  "situation_tracks": [
+    {
+      "id": "state_prosperity",
+      "state": 1,
+      "name": "Prosperity",
+      "label": "启蒙沙龙 · 羽管键琴古典钢琴与弦乐四重奏",
+      "file": "state_prosperity.wav",
+      "duration_seconds": 132.49,
+      "lufs": -14.74,
+      "peak_db": -1.0
+    },
+    {
+      "id": "state_tension",
+      "state": 2,
+      "name": "Tension",
+      "label": "密室暗潮 · 小调古典钢琴琶音与紧绷四重奏",
+      "file": "state_tension.wav",
+      "duration_seconds": 116.39,
+      "lufs": -14.5,
+      "peak_db": -2.19
+    },
+    {
+      "id": "state_war",
+      "state": 3,
+      "name": "War",
+      "label": "线列步兵 · 严整军鼓横笛与冷峻古典快板",
+      "file": "state_war.wav",
+      "duration_seconds": 134.05,
+      "lufs": -15.04,
+      "peak_db": -1.0
+    }
+  ],
+  "transition": {
+    "event_name": "era_exploration_to_enlightenment",
+    "file": "transition_exploration_to_enlightenment.wav",
+    "duration_seconds": 10.031,
+    "lufs": -14.0,
+    "peak_db": -3.2
+  }
+}

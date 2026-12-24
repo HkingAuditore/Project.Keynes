@@ -126,7 +126,6 @@ const SPECS := {
 	&"resource.coal": true,
 	&"resource.copper": true,
 	&"resource.earth": true,
-	&"resource.fertile_soil": true,
 	&"resource.fire": true,
 	&"resource.fish": true,
 	&"resource.flint": true,

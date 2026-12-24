@@ -65,6 +65,14 @@ func _test_clean_exit_not_abnormal() -> bool:
 	if SessionDiagnosticsScript.has_previous_abnormal_exit():
 		push_error("running session should not trigger abnormal creating_map alert")
 		return false
+	if not SessionDiagnosticsScript.is_unclean_exit(SessionDiagnosticsScript.previous_session()):
+		push_error("running session without clean exit should be marked unclean_exit")
+		return false
+	SessionDiagnosticsScript.mark_exited_cleanly("quit_game")
+	SessionDiagnosticsScript.begin_session(diag_path)
+	if SessionDiagnosticsScript.is_unclean_exit(SessionDiagnosticsScript.previous_session()):
+		push_error("cleanly exited session should not be marked unclean_exit")
+		return false
 	return true
 
 

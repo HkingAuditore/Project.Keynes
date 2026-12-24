@@ -204,7 +204,6 @@ const FILES := {
 	&"resource.coal": "resource_coal.tres",
 	&"resource.copper": "resource_copper.tres",
 	&"resource.earth": "resource_earth.tres",
-	&"resource.fertile_soil": "resource_fertile_soil.tres",
 	&"resource.fire": "resource_fire.tres",
 	&"resource.fish": "resource_fish.tres",
 	&"resource.flint": "resource_flint.tres",

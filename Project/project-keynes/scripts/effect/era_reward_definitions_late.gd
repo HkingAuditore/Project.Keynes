@@ -137,7 +137,7 @@ static func _electrical() -> Dictionary:
 			_opt("chemical_agriculture", "化肥机械农业", "农本精耕", "工业反哺",
 				"现代化工与拖拉机彻底改写亩产极限。", "农业暴涨并抗旱，但能源与资源消耗上升。",
 				"wheat", false, [1, 3],
-				[2, 4, "化工与机械可反哺大农业", "resource.fertile_soil", "route.crop."],
+				[2, 4, "化工与机械可反哺大农业", "resource.arable_land", "route.crop."],
 				[["country.output.agriculture_factor", 2, 1.34],
 				 ["country.climate.drought_loss_factor", 2, 0.78],
 				 ["country.output.energy_factor", 2, 0.90],

@@ -152,8 +152,71 @@ func peace_model(war_id: int, draft: Dictionary) -> Dictionary:
 			"fully_occupied": fully_occupied,
 			"enemy_owned": enemy_owned,
 		},
+		"incoming_offer": _incoming_offer(war, String(card.get("enemy_name", "敌国"))),
 		"terms": _evaluate(war_id, float(card.get("score", 0.0)), terms),
 	}
+
+
+func _incoming_offer(war: Dictionary, enemy_name: String) -> Dictionary:
+	var raw = war.get("incoming_offer", {})
+	if not (raw is Dictionary) or (raw as Dictionary).is_empty():
+		return {"present": false}
+	var src := raw as Dictionary
+	var proposal_id := int(src.get("proposal_id", 0))
+	if proposal_id <= 0:
+		return {"present": false}
+	var terms: Array = src.get("terms", []) if src.get("terms", null) is Array else []
+	var lines: PackedStringArray = PackedStringArray()
+	var demanded_cells := PackedInt32Array()
+	for term_value in terms:
+		if not (term_value is Dictionary):
+			continue
+		var term := term_value as Dictionary
+		var kind := String(term.get("kind", ""))
+		match kind:
+			"white":
+				lines.append("双方停战，各守旧界")
+			"cede":
+				var cell := int(term.get("cell", -1))
+				if cell >= 0:
+					demanded_cells.append(cell)
+				var place: String = String(_vm.cell_name(cell)) if cell >= 0 else "边地"
+				lines.append("我方割让%s" % place)
+			"annex":
+				lines.append("我国并入%s" % enemy_name)
+			"lump_sum":
+				lines.append("我方赔款 %s 金币" % _compact_money(float(term.get("amount", 0.0))))
+			"installments":
+				var count := int(term.get("n", 1))
+				var per := float(term.get("amount", 0.0))
+				lines.append("我方分 %d 期赔款，每期 %s 金币" % [count, _compact_money(per)])
+			"goods":
+				lines.append("我方交付物资 %s 单位" % _compact_money(float(term.get("amount", 0.0))))
+			"return":
+				var rcell := int(term.get("cell", -1))
+				var rplace: String = String(_vm.cell_name(rcell)) if rcell >= 0 else "占领地"
+				lines.append("归还占领地%s" % rplace)
+	if lines.is_empty():
+		lines.append("双方停战，各守旧界")
+	var created_day := int(src.get("created_day", -1))
+	return {
+		"present": true,
+		"proposal_id": proposal_id,
+		"from_handle": int(src.get("from_handle", 0)),
+		"from_slot": int(src.get("from_slot", -1)),
+		"from_name": enemy_name,
+		"created_day": created_day,
+		"meta_text": "%s递交 · 待答复" % WorldClock.date_text_for_day(created_day) if created_day >= 0 else "待我方答复",
+		"terms": terms,
+		"summary_lines": lines,
+		"summary_text": "%s提出：%s。可直接接受或拒绝，也可在下方拟定还价条款并递交。" % [
+			enemy_name, "、".join(lines)],
+		"demanded_cells": demanded_cells,
+	}
+
+
+static func _compact_money(value: float) -> String:
+	return UITokens.format_compact_number_cn(value, 0 if absf(value) >= 100.0 else 1)
 
 
 # ── war row / cession ────────────────────────────────────────────────────

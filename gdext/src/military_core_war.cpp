@@ -542,6 +542,19 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
                     send_proposal(std::move(offer), day);
                     return;
                 }
+                // A counterproposal supersedes any standing enemy peace offer for this war.
+                const auto standing = std::find_if(_diplo_proposals.begin(), _diplo_proposals.end(),
+                    [&](const DiplomacyProposal &row) {
+                        return row.kind == DIPLO_PROPOSE_PEACE && row.war_id == war->id &&
+                               row.to_handle == cmd.country;
+                    });
+                if (standing != _diplo_proposals.end()) {
+                    const int32_t enemy_slot = country_slot_for_handle(standing->from_handle);
+                    if (enemy_slot == war->attacker_slot) war->last_rejected_offer_day_a = day;
+                    else if (enemy_slot == war->defender_slot) war->last_rejected_offer_day_b = day;
+                    _diplo_proposals.erase(standing);
+                    ++_diplomacy_revision;
+                }
                 evaluation = evaluate_peace(war->id, cmd.country, ints, longs);
                 if (!evaluation.valid) return;
                 if (evaluation.price_q16 > evaluation.willing_q16) {

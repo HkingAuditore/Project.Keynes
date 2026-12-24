@@ -24,6 +24,7 @@ var _vm: MilitaryViewModel
 var _war := 0
 var _front := 0
 var _narrow := false
+var _collapsed_wars := {}
 var _war_root := Kit.vbox(6)
 var _overview_bar := OverviewBar.new()
 var _at_war := UIControlParts.box_container()
@@ -89,6 +90,8 @@ func _layout() -> void:
 	_at_war.add_theme_constant_override("separation", 10 if narrow else 18)
 	for row in _list.get_children():
 		row.custom_minimum_size.x = 210.0 if narrow else 0.0
+		if row is MarginContainer:
+			row.add_theme_constant_override("margin_left", 0 if narrow else 14)
 	_card.set_wide(not narrow and size.x > 1250.0)
 	_fit.call_deferred()
 
@@ -150,14 +153,17 @@ func refresh(vm: MilitaryViewModel) -> void:
 	_overview_bar.refresh(war, wars)
 	var names := Read.front_names(vm)
 	var corps_names := Read.corps_names(snap)
-	var lines := {}
+	var all_lines := {}
 	for line in snap.get("fronts", []):
-		if int(line.war_id) == _war: lines[int(line.front_id)] = line
+		var wid := int(line.war_id)
+		if not all_lines.has(wid): all_lines[wid] = {}
+		all_lines[wid][int(line.front_id)] = line
+	var lines: Dictionary = all_lines.get(_war, {})
 	var block := Read.open_front_block(snap)
 	if (_front == NEW_FRONT and not block.is_empty()) or (_front != NEW_FRONT and _front != OVERVIEW and not lines.has(_front)):
 		_front = _worst(lines) if not lines.is_empty() else OVERVIEW
 	_show_alerts(vm, names, corps_names)
-	_show_list(lines, names, block)
+	_show_list(wars, all_lines, names, block)
 	_card.visible = lines.has(_front)
 	_opening.visible = _front == NEW_FRONT
 	_overview_card.visible = not _card.visible and not _opening.visible
@@ -202,31 +208,75 @@ func _show_alerts(vm: MilitaryViewModel, names: Dictionary, corps_names: Diction
 			row.show_row(items[index].text, "！", Kit.FOE if items[index].level > 1 else Kit.WARN, false))
 
 
-func _show_list(lines: Dictionary, names: Dictionary, block: String) -> void:
-	var line_keys := lines.keys()
-	line_keys.sort()
-	var keys := [OVERVIEW]
-	keys.append_array(line_keys)
-	keys.append(NEW_FRONT)
-	Kit.rows(_list, keys, func(key: int):
+func _show_list(wars: Array, all_lines: Dictionary, names: Dictionary, block: String) -> void:
+	var narrow := _narrow or size.x < 760.0
+	var war_by_id := {}
+	var keys: Array = []
+	for w in wars:
+		var wid := int(w.id)
+		war_by_id[wid] = w
+		keys.append("war:%d" % wid)
+		if _collapsed_wars.get(wid, false):
+			continue
+		var wlines: Dictionary = all_lines.get(wid, {})
+		var line_keys := wlines.keys()
+		line_keys.sort()
+		for fid in line_keys:
+			keys.append("front:%d:%d" % [wid, fid])
+		keys.append("new:%d" % wid)
+	Kit.rows(_list, keys, func(key: String):
 			var row := Kit.row()
+			var parts := key.split(":")
+			var kind := parts[0]
+			var wid := int(parts[1])
+			if kind == "war":
+				row.pressed.connect(func():
+					if _war == wid and _front == OVERVIEW:
+						_collapsed_wars[wid] = not bool(_collapsed_wars.get(wid, false))
+					else:
+						_war = wid
+						_front = OVERVIEW
+						_collapsed_wars[wid] = false
+					_card.show_details(false)
+					refresh(_vm))
+				return row
+			var fid := NEW_FRONT if kind == "new" else int(parts[2])
 			row.pressed.connect(func():
-				_front = key
+				_war = wid
+				_front = fid
 				_card.show_details(false)
 				refresh(_vm))
-			return row,
-		func(row, key: int):
-			if key == OVERVIEW:
-				row.show_row("战争总览", "%d 条战线" % line_keys.size(), Kit.INK, key == _front)
-			elif key == NEW_FRONT:
-				row.show_row("＋ 开辟新战线", block, Kit.MUTED, key == _front, not block.is_empty())
+			var wrap := MarginContainer.new()
+			wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			wrap.add_theme_constant_override("margin_left", 0 if narrow else 14)
+			wrap.add_child(row)
+			wrap.set_meta("row", row)
+			return wrap,
+		func(node, key: String):
+			var parts := key.split(":")
+			var kind := parts[0]
+			var wid := int(parts[1])
+			var wlines: Dictionary = all_lines.get(wid, {})
+			if kind == "war":
+				var w: Dictionary = war_by_id[wid]
+				var collapsed := bool(_collapsed_wars.get(wid, false))
+				var glyph := "▸ " if collapsed else "▾ "
+				var sc := float(w.get("war_score_q16", 0)) / 65536.0
+				node.show_row(glyph + "对 %s 之战" % String(w.get("enemy", "")),
+					"总览 · %d 条战线 · %s" % [wlines.size(), Read.signed_score(sc)],
+					Kit.INK, wid == _war and _front == OVERVIEW)
+				return
+			var row = node.get_meta("row")
+			if kind == "new":
+				row.show_row("＋ 开辟新战线", block, Kit.MUTED, wid == _war and _front == NEW_FRONT, not block.is_empty())
 			else:
-				var line: Dictionary = lines[key]
+				var fid := int(parts[2])
+				var line: Dictionary = wlines[fid]
 				var head := Read.headline(line)
 				var push_pct := clampi(roundi(float(line.get("push_q16", 32768)) * 100.0 / 65536.0), 0, 100)
 				var sc := float(line.get("front_score_total_q16", 0)) / 65536.0
 				var subtitle := "%s · %d/%d · %s" % [head[0], push_pct, 100 - push_pct, Read.signed_score(sc)]
-				row.show_row(names[key], subtitle, head[1], key == _front))
+				row.show_row(names[fid], subtitle, head[1], wid == _war and fid == _front))
 
 
 ## True when the click belonged to the stretch picker.

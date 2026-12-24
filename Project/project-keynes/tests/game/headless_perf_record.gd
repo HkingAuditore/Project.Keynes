@@ -1198,7 +1198,7 @@ func _print_owned_cell_carrying(map: MapData, economy, country) -> void:
 	if map == null or economy == null or country == null \
 			or not economy.has_method("population_cell_summary"):
 		return
-	var reserve_fields := ["res_fertile_soil_reserve_arr", "res_arable_land_reserve_arr",
+	var reserve_fields := ["res_arable_land_reserve_arr",
 		"res_wild_game_reserve_arr"]
 	var reserve_arrays: Array = []
 	for field in reserve_fields:
@@ -1221,7 +1221,7 @@ func _print_owned_cell_carrying(map: MapData, economy, country) -> void:
 		for r in reserve_fields.size():
 			var arr: PackedFloat32Array = reserve_arrays[r]
 			reserves.append("%.0f" % (arr[cell] if cell < arr.size() else -1.0))
-		print("[headless-perf/carrying] cell=%d handle=%d population=%d local_food_per_day=%d effective_food_per_day=%d stock_persons=%d k_geo=%d k_eff=%d access=%.2f load=%.2f reserve_soil_arable_game=%s buildings=%s" % [
+		print("[headless-perf/carrying] cell=%d handle=%d population=%d local_food_per_day=%d effective_food_per_day=%d stock_persons=%d k_geo=%d k_eff=%d access=%.2f load=%.2f reserve_arable_game=%s buildings=%s" % [
 			cell, handle, int(s.get("population", s.get("total_population", 0))),
 			int(s.get("local_food_output_eq_per_day", 0)),
 			int(s.get("effective_food_supply_eq_per_day", 0)),

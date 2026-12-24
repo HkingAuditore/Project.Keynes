@@ -165,7 +165,7 @@ func _apply_offer_layer_insets(host) -> void:
 	var safe_size := ViewportProfile.safe_size_for(host)
 	var very_short := safe_size.y > 0.0 and safe_size.y < 520.0
 	var h_margin = 10.0 if very_short or host._compact else 24.0
-	var v_margin = 8.0 if very_short else (18.0 if host._compact else 44.0)
+	var v_margin = 8.0 if very_short or host._compact else 44.0
 	if host._offer_layer != null:
 		host._offer_layer.offset_left = h_margin + safe_left
 		host._offer_layer.offset_top = v_margin + safe_top
@@ -202,7 +202,8 @@ func _stage_card_size(host) -> Vector2:
 	var chrome_height = base_chrome + extra_actions_height
 	host._state.stage_available_height = maxf(0.0,
 		view_height - host.STAGE_OUTER_INSET * 2.0 - chrome_height)
-	var height = clampf(host._state.stage_available_height, host.STAGE_CARD_MIN_HEIGHT,
+	var min_height = 118.0 if host._compact else host.STAGE_CARD_MIN_HEIGHT
+	var height = clampf(host._state.stage_available_height, min_height,
 		host.STAGE_CARD_MAX_HEIGHT)
 	if view_width > 0.0:
 		var gutter = 62.0 if host._compact else 136.0
@@ -221,8 +222,20 @@ func _apply_stage_metrics(host) -> void:
 	var card_size = host._stage_card_size()
 	host._state.stage_card_applied = card_size
 	if host._offer != null:
-		var chrome_width = 54.0 if host._compact else 92.0
+		var panel := host._offer_layer.theme.get_stylebox(&"panel", &"PKIdeologyStage").duplicate() as StyleBox
+		if host._compact:
+			panel.content_margin_top = 6.0
+			panel.content_margin_bottom = 6.0
+		host._offer.add_theme_stylebox_override(&"panel", panel)
+		var chrome_width = panel.get_minimum_size().x + (20.0 if host._compact else 32.0)
 		var desired_width = card_size.x * 3.0 + separation * 2.0 + chrome_width
+		# 矮屏上卡牌缩小后，底部三个操作仍尽量保持同一行。
+		if host._state.offer_actions != null:
+			var action_width := 0.0
+			for button in host._state.offer_actions.get_children():
+				if button is Button:
+					action_width += button.get_combined_minimum_size().x
+			desired_width = maxf(desired_width, action_width + 24.0 + chrome_width)
 		var layer_w: float = float(host._offer_layer.size.x) if host._offer_layer != null \
 			and float(host._offer_layer.size.x) > 0.0 else ViewportProfile.safe_size_for(host).x
 		host._offer.custom_minimum_size = Vector2(
@@ -252,7 +265,7 @@ func _apply_stage_metrics(host) -> void:
 		host._state.offer_hint.visible = true
 	var button_min_y = maxf(30.0 if host._compact else 32.0, host.TouchUI.min_units())
 	if host._state.offer_actions != null:
-		host._state.offer_actions.add_theme_constant_override("separation", 8 if host._compact else 12)
+		host._state.offer_actions.add_theme_constant_override("h_separation", 8 if host._compact else 12)
 		for button in host._state.offer_actions.get_children():
 			if button is Button:
 				(button as Button).custom_minimum_size.y = maxf(

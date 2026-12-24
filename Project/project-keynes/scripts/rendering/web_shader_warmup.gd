@@ -413,6 +413,13 @@ static func _pending_programs(plan: Array) -> Array:
 const TERRAIN_PROGRAMS := ["world_map", "world_water_web", "world_map_high", "world_water_high"]
 
 
+## The loader exposes the starter only when the release carries prelink captures.
+static func _start_prelink() -> void:
+	if not Engine.has_singleton("JavaScriptBridge"):
+		return
+	Engine.get_singleton("JavaScriptBridge").call("eval", "window.__pkPrelink && window.__pkPrelink()", true)
+
+
 static func _terrain_prelink_window(preset: String) -> Object:
 	if preset != "auto" or not Engine.has_singleton("JavaScriptBridge"):
 		return null
@@ -474,6 +481,7 @@ static func run(host: Node) -> void:
 		_running = false
 		return
 	_planned_settings = _menu_settings(host)
+	_start_prelink()
 	var codes := _pending_programs(_startup_plan(_collect_codes(), _planned_settings.preset,
 		DCFeatureFlags.is_limited_render_platform(), _planned_settings.weather))
 	# A first draw immediately queries LINK_STATUS. Let ANGLE finish the same

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="ParameterPreset" id="{be109581-72db-4913-bc8b-e2fcdf284bef}">
+		<property name="name">
+			<value>AmbStorm</value>
+		</property>
+		<relationship name="folder">
+			<destination>{a418e0de-c7d0-05c9-280a-b529dc02e12e}</destination>
+		</relationship>
+		<relationship name="parameter">
+			<destination>{d879906d-4149-4160-99fa-ac458ff3784a}</destination>
+		</relationship>
+	</object>
+	<object class="GameParameter" id="{d879906d-4149-4160-99fa-ac458ff3784a}">
+		<property name="initialValue">
+			<value>0</value>
+		</property>
+	</object>
+</objects>

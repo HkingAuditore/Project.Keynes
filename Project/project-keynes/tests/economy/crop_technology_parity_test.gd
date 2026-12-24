@@ -5,7 +5,7 @@ const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const TARGETS := {
 	"wheat_grain": {
 		"buildings": ["rainfed_wheat_plot", "tenant_rainfed_wheat_field", "method_wheat_farm_r3", "method_wheat_farm_r5", "method_wheat_farm_r6", "method_wheat_farm_r8", "method_wheat_farm_r10"],
-		"climate": "dryland_crop", "resources": ["arable_land", "fertile_soil"]
+		"climate": "dryland_crop", "resources": ["arable_land"]
 	},
 	"rice_grain": {
 		"buildings": ["bunded_rice_field", "tenant_paddy", "estate_paddy", "tenant_paddy", "method_rice_collector_r5", "method_rice_collector_r6", "method_rice_collector_r8", "method_rice_collector_r10"],
@@ -13,7 +13,7 @@ const TARGETS := {
 	},
 	"corn_grain": {
 		"buildings": ["maize_garden", "tenant_rainfed_maize_field", "landed_estate", "method_landed_estate_r6", "method_maize_farm_r8", "method_maize_farm_r10"],
-		"climate": "dryland_crop", "resources": ["arable_land", "fertile_soil"]
+		"climate": "dryland_crop", "resources": ["arable_land"]
 	},
 	"potatoes": {
 		"buildings": ["highland_tuber_plot", "potato_collector", "tenant_potato_field", "potato_estate", "method_potato_farm_r5", "method_potato_collector_r6", "method_potato_farm_r8", "method_potato_farm_r10"],
@@ -23,27 +23,27 @@ const TARGETS := {
 	},
 	"seed_cotton": {
 		"buildings": ["cotton_garden", "cotton_collector", "method_cotton_collector_r6", "cotton_smallholding", "method_cotton_collector_r8", "method_cotton_collector_r10"],
-		"climates": ["dryland_crop", "plantation_crop"], "resources": ["arable_land", "fertile_soil"]
+		"climates": ["dryland_crop", "plantation_crop"], "resources": ["arable_land"]
 	},
 	"bast_fiber": {
 		"buildings": ["household_flax_plot", "method_flax_collector_r3", "method_flax_collector_r5", "method_flax_collector_r6", "method_flax_collector_r8", "method_flax_collector_r10"],
-		"climate": "dryland_crop", "resources": ["arable_land", "fertile_soil"]
+		"climate": "dryland_crop", "resources": ["arable_land"]
 	},
 	"spices": {
 		"buildings": ["spice_shade_garden", "spice_plants_collector", "spice_managed_garden", "spice_plants_collector", "method_spice_plants_collector_r6", "method_spice_plants_collector_r8", "method_spice_plants_collector_r10"],
-		"climate": "plantation_crop", "resources": ["plantation_land", "fertile_soil"]
+		"climate": "plantation_crop", "resources": ["plantation_land"]
 	},
 	"medicinal_herbs": {
 		"buildings": ["medicinal_herbs_collector", "method_medicinal_herbs_collector_r7", "medicinal_herb_garden", "medicinal_herb_estate", "method_medicinal_herbs_collector_r8", "method_medicinal_herbs_collector_r10"],
-		"climate": "plantation_crop", "resources": ["plantation_land", "fertile_soil"]
+		"climate": "plantation_crop", "resources": ["plantation_land"]
 	},
 	"latex": {
 		"buildings": ["rubber_tapping_camp", "rubber_tree_collector", "method_rubber_tree_collector_r6", "method_rubber_tree_collector_r8", "method_rubber_tree_collector_r10"],
-		"climate": "plantation_crop", "resources": ["plantation_land", "fertile_soil"]
+		"climate": "plantation_crop", "resources": ["plantation_land"]
 	},
 }
 
-const LAND_RESOURCES := ["arable_land", "fertile_soil", "paddy_land", "plantation_land"]
+const LAND_RESOURCES := ["arable_land", "paddy_land", "plantation_land", "pasture"]
 
 const STAGE_BUILDINGS := {
 	"wheat_grain": {"foundation": ["rainfed_wheat_plot"], "managed": ["method_wheat_farm_r3", "method_wheat_farm_r5"], "industrial": ["method_wheat_farm_r6"], "digital": ["method_wheat_farm_r8", "method_wheat_farm_r10"]},

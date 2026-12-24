@@ -1,0 +1,194 @@
+{
+  "cues": {
+    "building_complete": {
+      "pitch_spread": 0.9,
+      "files_by_era": {
+        "1": [
+          "Assets/SFX_v4/building_complete/building_complete_agrarian_v0.wav",
+          "Assets/SFX_v4/building_complete/building_complete_agrarian_v1.wav",
+          "Assets/SFX_v4/building_complete/building_complete_agrarian_v2.wav"
+        ],
+        "2": [
+          "Assets/SFX_v4/building_complete/building_complete_kingdom_v0.wav",
+          "Assets/SFX_v4/building_complete/building_complete_kingdom_v1.wav",
+          "Assets/SFX_v4/building_complete/building_complete_kingdom_v2.wav"
+        ],
+        "0": [
+          "Assets/SFX_v4/building_complete/building_complete_stone_v0.wav",
+          "Assets/SFX_v4/building_complete/building_complete_stone_v1.wav",
+          "Assets/SFX_v4/building_complete/building_complete_stone_v2.wav"
+        ],
+        "3": [
+          "Assets/SFX_v4/building_complete/building_complete_empire_v0.wav",
+          "Assets/SFX_v4/building_complete/building_complete_empire_v1.wav",
+          "Assets/SFX_v4/building_complete/building_complete_empire_v2.wav"
+        ]
+      }
+    },
+    "trade": {
+      "pitch_spread": 1.1,
+      "files_by_era": {
+        "1": [
+          "Assets/SFX_v4/trade/trade_agrarian_v0.wav",
+          "Assets/SFX_v4/trade/trade_agrarian_v1.wav",
+          "Assets/SFX_v4/trade/trade_agrarian_v2.wav"
+        ],
+        "2": [
+          "Assets/SFX_v4/trade/trade_kingdom_v0.wav",
+          "Assets/SFX_v4/trade/trade_kingdom_v1.wav",
+          "Assets/SFX_v4/trade/trade_kingdom_v2.wav"
+        ],
+        "0": [
+          "Assets/SFX_v4/trade/trade_stone_v0.wav",
+          "Assets/SFX_v4/trade/trade_stone_v1.wav",
+          "Assets/SFX_v4/trade/trade_stone_v2.wav"
+        ],
+        "3": [
+          "Assets/SFX_v4/trade/trade_empire_v0.wav",
+          "Assets/SFX_v4/trade/trade_empire_v1.wav",
+          "Assets/SFX_v4/trade/trade_empire_v2.wav"
+        ]
+      }
+    },
+    "territory_expand": {
+      "pitch_spread": 0.7,
+      "files_by_era": {
+        "1": [
+          "Assets/SFX_v4/territory_expand/territory_expand_agrarian_v0.wav",
+          "Assets/SFX_v4/territory_expand/territory_expand_agrarian_v1.wav",
+          "Assets/SFX_v4/territory_expand/territory_expand_agrarian_v2.wav"
+        ],
+        "2": [
+          "Assets/SFX_v4/territory_expand/territory_expand_kingdom_v0.wav",
+          "Assets/SFX_v4/territory_expand/territory_expand_kingdom_v1.wav",
+          "Assets/SFX_v4/territory_expand/territory_expand_kingdom_v2.wav"
+        ],
+        "0": [
+          "Assets/SFX_v4/territory_expand/territory_expand_stone_v0.wav",
+          "Assets/SFX_v4/territory_expand/territory_expand_stone_v1.wav",
+          "Assets/SFX_v4/territory_expand/territory_expand_stone_v2.wav"
+        ],
+        "3": [
+          "Assets/SFX_v4/territory_expand/territory_expand_empire_v0.wav",
+          "Assets/SFX_v4/territory_expand/territory_expand_empire_v1.wav",
+          "Assets/SFX_v4/territory_expand/territory_expand_empire_v2.wav"
+        ]
+      }
+    },
+    "population_grow": {
+      "pitch_spread": 0.8,
+      "files_by_era": {
+        "1": [
+          "Assets/SFX_v4/population_grow/population_grow_agrarian_v0.wav",
+          "Assets/SFX_v4/population_grow/population_grow_agrarian_v1.wav",
+          "Assets/SFX_v4/population_grow/population_grow_agrarian_v2.wav"
+        ],
+        "2": [
+          "Assets/SFX_v4/population_grow/population_grow_kingdom_v0.wav",
+          "Assets/SFX_v4/population_grow/population_grow_kingdom_v1.wav",
+          "Assets/SFX_v4/population_grow/population_grow_kingdom_v2.wav"
+        ],
+        "0": [
+          "Assets/SFX_v4/population_grow/population_grow_stone_v0.wav",
+          "Assets/SFX_v4/population_grow/population_grow_stone_v1.wav",
+          "Assets/SFX_v4/population_grow/population_grow_stone_v2.wav"
+        ],
+        "3": [
+          "Assets/SFX_v4/population_grow/population_grow_empire_v0.wav",
+          "Assets/SFX_v4/population_grow/population_grow_empire_v1.wav",
+          "Assets/SFX_v4/population_grow/population_grow_empire_v2.wav"
+        ]
+      }
+    },
+    "war_declared": {
+      "pitch_spread": 0.4,
+      "files_by_era": {
+        "0": [
+          "Assets/SFX_v4/war_declared/war_declared_v0.wav",
+          "Assets/SFX_v4/war_declared/war_declared_v1.wav",
+          "Assets/SFX_v4/war_declared/war_declared_v2.wav"
+        ]
+      }
+    },
+    "battle_clash": {
+      "pitch_spread": 1.2,
+      "files_by_era": {
+        "0": [
+          "Assets/SFX_v4/battle_clash/battle_clash_v0.wav",
+          "Assets/SFX_v4/battle_clash/battle_clash_v1.wav",
+          "Assets/SFX_v4/battle_clash/battle_clash_v2.wav"
+        ]
+      }
+    },
+    "battle_victory": {
+      "pitch_spread": 0.4,
+      "files_by_era": {
+        "0": [
+          "Assets/SFX_v4/battle_victory/battle_victory_v0.wav",
+          "Assets/SFX_v4/battle_victory/battle_victory_v1.wav",
+          "Assets/SFX_v4/battle_victory/battle_victory_v2.wav"
+        ]
+      }
+    },
+    "battle_defeat": {
+      "pitch_spread": 0.4,
+      "files_by_era": {
+        "0": [
+          "Assets/SFX_v4/battle_defeat/battle_defeat_v0.wav",
+          "Assets/SFX_v4/battle_defeat/battle_defeat_v1.wav",
+          "Assets/SFX_v4/battle_defeat/battle_defeat_v2.wav"
+        ]
+      }
+    },
+    "peace_treaty": {
+      "pitch_spread": 0.5,
+      "files_by_era": {
+        "0": [
+          "Assets/SFX_v4/peace_treaty/peace_treaty_v0.wav",
+          "Assets/SFX_v4/peace_treaty/peace_treaty_v1.wav",
+          "Assets/SFX_v4/peace_treaty/peace_treaty_v2.wav"
+        ]
+      }
+    },
+    "diplomacy_envoy": {
+      "pitch_spread": 0.8,
+      "files_by_era": {
+        "0": [
+          "Assets/SFX_v4/diplomacy_envoy/diplomacy_envoy_v0.wav",
+          "Assets/SFX_v4/diplomacy_envoy/diplomacy_envoy_v1.wav",
+          "Assets/SFX_v4/diplomacy_envoy/diplomacy_envoy_v2.wav"
+        ]
+      }
+    },
+    "family_turn": {
+      "pitch_spread": 1.0,
+      "files_by_era": {
+        "0": [
+          "Assets/SFX_v4/family_turn/family_turn_v0.wav",
+          "Assets/SFX_v4/family_turn/family_turn_v1.wav",
+          "Assets/SFX_v4/family_turn/family_turn_v2.wav"
+        ]
+      }
+    },
+    "family_seal": {
+      "pitch_spread": 0.6,
+      "files_by_era": {
+        "0": [
+          "Assets/SFX_v4/family_seal/family_seal_v0.wav",
+          "Assets/SFX_v4/family_seal/family_seal_v1.wav",
+          "Assets/SFX_v4/family_seal/family_seal_v2.wav"
+        ]
+      }
+    },
+    "family_link": {
+      "pitch_spread": 0.7,
+      "files_by_era": {
+        "0": [
+          "Assets/SFX_v4/family_link/family_link_v0.wav",
+          "Assets/SFX_v4/family_link/family_link_v1.wav",
+          "Assets/SFX_v4/family_link/family_link_v2.wav"
+        ]
+      }
+    }
+  }
+}

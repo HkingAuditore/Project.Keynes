@@ -164,13 +164,13 @@ func _init() -> void:
 			float(marine_stats.get("p10", 0.0)))
 	_expect("marine fish distribution responds to temperature, currents, upwelling, and estuaries",
 		_marine_driver_sensitivity(generator, map))
-	for resource_id in ["wild_game", "fertile_soil", "stone", "timber", "marine_fish"]:
+	for resource_id in ["wild_game", "arable_land", "stone", "timber", "marine_fish"]:
 		var row: Dictionary = stats.get(resource_id, {})
 		print("[resource-scale-audit] %s coverage=%.3f p10=%.1f median=%.1f p90=%.1f max=%.1f" % [
 			resource_id, float(row.get("coverage", 0.0)),
 			float(row.get("p10", 0.0)), float(row.get("median", 0.0)),
 			float(row.get("p90", 0.0)), float(row.get("max", 0.0))])
-	# 地理成因区分度断言：无河极旱沙漠不产出肥沃土壤；温带森林/草原显著富集。
+	# 地理成因区分度断言：无河极旱沙漠不产出旱地承载力；温带森林/草原显著富集。
 	var dry_desert_cells := 0
 	var dry_desert_fertile_nonzero := 0
 	var temperate_forest_soils: Array[float] = []
@@ -179,7 +179,7 @@ func _init() -> void:
 			continue
 		var veg := int(map.vegetation_arr[cell])
 		var has_river := int(map.has_river_arr[cell]) != 0 or int(map.is_lake_seed_arr[cell]) != 0
-		var soil := float(map.res_fertile_soil_reserve_arr[cell])
+		var soil := float(map.res_arable_land_reserve_arr[cell])
 		if veg == VegetationType.VEG.XERIC_DESERT and not has_river:
 			dry_desert_cells += 1
 			if soil > 0.0001:
@@ -187,18 +187,18 @@ func _init() -> void:
 		elif veg in [VegetationType.VEG.TEMPERATE_DECIDUOUS, VegetationType.VEG.TEMPERATE_GRASSLAND]:
 			temperate_forest_soils.append(soil)
 	if dry_desert_cells > 0:
-		_expect("riverless xeric desert has zero fertile_soil (%d/%d nonzero)" % [
+		_expect("riverless xeric desert has zero arable_land (%d/%d nonzero)" % [
 				dry_desert_fertile_nonzero, dry_desert_cells],
 			dry_desert_fertile_nonzero == 0)
-	var fertile_stats: Dictionary = stats.get("fertile_soil", {})
+	var fertile_stats: Dictionary = stats.get("arable_land", {})
 	var fertile_p10 := float(fertile_stats.get("p10", 0.0))
 	var fertile_p90 := float(fertile_stats.get("p90", 0.0))
-	_expect("fertile_soil shows strong richness differentiation (p90=%.1f vs p10=%.1f)" % [
+	_expect("arable_land shows strong richness differentiation (p90=%.1f vs p10=%.1f)" % [
 			fertile_p90, fertile_p10],
 		fertile_p10 > 0.0 and fertile_p90 >= fertile_p10 * 3.0)
 	if not temperate_forest_soils.is_empty():
 		temperate_forest_soils.sort()
-		_expect("temperate forest/grassland median fertile_soil is positive",
+		_expect("temperate forest/grassland median arable_land is positive",
 			_quantile(temperate_forest_soils, 0.5) > 0.0)
 	_finish()
 
