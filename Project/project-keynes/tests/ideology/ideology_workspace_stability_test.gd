@@ -4,6 +4,7 @@ const WorkspaceScene = preload("res://scenes/ui/ideology_workspace.tscn")
 const CountryViewModelScript = preload("res://scripts/ui/country_view_model.gd")
 const IdeologyCatalogScript = preload("res://scripts/ideology/ideology_catalog.gd")
 const TouchUIScript = preload("res://scripts/ui/touch_ui.gd")
+const PlayerCommandValidationScript = preload("res://scripts/game/player_command_validation.gd")
 
 
 class PromotionController extends RefCounted:
@@ -232,6 +233,60 @@ func _check_offer_confirmation(workspace: Control, facade: FakeIdeologyFacade, c
 	confirm.pressed.emit()
 	_expect("confirmation sends exactly one choice", controller.commands.size() == 1
 		and controller.commands[0].args.get("choice_index") == 0)
+	workspace.call("_finish_choose_animation")
+	# Regression: offer_choice_bonus can expand offers up to 5 cards.
+	root.content_scale_size = Vector2i(1280, 720)
+	root.size = Vector2i(1280, 720)
+	workspace.call("set_compact", false)
+	await process_frame
+	var four_card := _snapshot()
+	four_card["offer_active"] = true
+	four_card["offer_generation"] = 2
+	four_card["offer_ids"] = PackedInt32Array([0, 1, 2, 3])
+	workspace.call("refresh_model", _model(facade, catalog, four_card, 6))
+	await process_frame
+	workspace.call("_finish_offer_animation")
+	_expect("four-card offer renders all four choices",
+		workspace.call("offer_choice_summaries").size() == 4
+		and workspace.call("_choice", 3) != null
+		and workspace.call("_choice", 3).visible)
+	workspace.call("_on_choice_activated", 3, 3)
+	confirm.pressed.emit()
+	_expect("four-card offer submits fourth choice index",
+		controller.commands.size() == 2
+		and controller.commands[1].args.get("choice_index") == 3)
+	workspace.call("_finish_choose_animation")
+	var five_card := _snapshot()
+	five_card["offer_active"] = true
+	five_card["offer_generation"] = 3
+	five_card["offer_ids"] = PackedInt32Array([0, 1, 2, 3, 4])
+	workspace.call("refresh_model", _model(facade, catalog, five_card, 7))
+	await process_frame
+	workspace.call("_finish_offer_animation")
+	_expect("five-card offer renders all five choices",
+		workspace.call("offer_choice_summaries").size() == 5
+		and workspace.call("_choice", 4) != null
+		and workspace.call("_choice", 4).visible)
+	workspace.call("_on_choice_activated", 4, 4)
+	confirm.pressed.emit()
+	_expect("five-card offer submits fifth choice index",
+		controller.commands.size() == 3
+		and controller.commands[2].args.get("choice_index") == 4)
+	var valid_3: Dictionary = PlayerCommandValidationScript._validate_command_args(
+		null, facade, Callable(), PlayerCommandValidationScript.COMMAND_IDEOLOGY_CHOOSE,
+		{"offer_generation": 2, "choice_index": 3})
+	var valid_4: Dictionary = PlayerCommandValidationScript._validate_command_args(
+		null, facade, Callable(), PlayerCommandValidationScript.COMMAND_IDEOLOGY_CHOOSE,
+		{"offer_generation": 3, "choice_index": 4})
+	var invalid_5: Dictionary = PlayerCommandValidationScript._validate_command_args(
+		null, facade, Callable(), PlayerCommandValidationScript.COMMAND_IDEOLOGY_CHOOSE,
+		{"offer_generation": 3, "choice_index": 5})
+	var invalid_neg: Dictionary = PlayerCommandValidationScript._validate_command_args(
+		null, facade, Callable(), PlayerCommandValidationScript.COMMAND_IDEOLOGY_CHOOSE,
+		{"offer_generation": 3, "choice_index": -1})
+	_expect("command validation accepts choice indices 3 and 4 and refuses -1 and 5",
+		bool(valid_3.get("ok", false)) and bool(valid_4.get("ok", false))
+		and not bool(invalid_5.get("ok", false)) and not bool(invalid_neg.get("ok", false)))
 
 
 func _check_spirit_promotion(workspace: Control, facade: FakeIdeologyFacade, catalog: Dictionary) -> void:

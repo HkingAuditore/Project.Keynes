@@ -443,7 +443,7 @@ static func _validate_command_args(
 				return _result(false, "runtime_unavailable", "理念系统尚未就绪，请稍后再试。")
 			if int(args.get("offer_generation", 0)) <= 0 or \
 					int(args.get("choice_index", -1)) < 0 or \
-					int(args.get("choice_index", -1)) > 2:
+					int(args.get("choice_index", -1)) >= 5:
 				return _result(false, "invalid_args", "理念候选代际或选项无效。")
 		COMMAND_IDEOLOGY_EQUIP, COMMAND_IDEOLOGY_UNEQUIP, \
 				COMMAND_IDEOLOGY_PROMOTE:

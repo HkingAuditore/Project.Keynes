@@ -44,6 +44,7 @@ static func _bind_nodes(owner: IdeologyWorkspace) -> void:
 	owner._choice_0 = owner.get_node("%Choice0")
 	owner._choice_1 = owner.get_node("%Choice1")
 	owner._choice_2 = owner.get_node("%Choice2")
+	owner._choices = [owner._choice_0, owner._choice_1, owner._choice_2]
 	owner._reroll_button = owner.get_node("%Reroll")
 	owner._dismiss_button = owner.get_node("%Dismiss")
 	owner._slot_counts = owner.get_node("%SlotCounts")

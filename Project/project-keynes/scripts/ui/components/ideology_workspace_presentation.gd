@@ -48,6 +48,10 @@ func _focus_initial_action(host) -> void:
 	ArchiveLayout._focus_initial_action(host)
 
 
+func _configure_choice_card(host, card: Control, index: int) -> void:
+	ArchiveLayout._configure_choice_card(host, card, index)
+
+
 func _build_dynamic_parts(host) -> void:
 	ArchiveLayout._build_dynamic_parts(host)
 
@@ -187,112 +191,11 @@ func _apply_offer_layer_insets(host) -> void:
 
 
 func _stage_card_size(host) -> Vector2:
-	# The tray is modal over the workspace, not the whole game viewport. Measuring
-	# the workspace height here was what pushed the action row below 720p.
-	var view_height = host._offer_layer.size.y if host._offer_layer != null \
-		and host._offer_layer.size.y > 0.0 else host.size.y if host.size.y > 0.0 else 576.0
-	var view_width = host._offer_layer.size.x if host._offer_layer != null \
-		and host._offer_layer.size.x > 0.0 else (host.size.x if host.size.x > 0.0 \
-			else ViewportProfile.safe_size_for(host).x)
-	var base_chrome = host.STAGE_CHROME_HEIGHT_COMPACT if host._compact else host.STAGE_CHROME_HEIGHT
-	var action_min_y = maxf(32.0, host.TouchUI.min_units())
-	if host._state.offer_actions != null:
-		action_min_y = maxf(action_min_y, host._state.offer_actions.get_combined_minimum_size().y)
-	var extra_actions_height = maxf(0.0, action_min_y - 32.0)
-	var chrome_height = base_chrome + extra_actions_height
-	host._state.stage_available_height = maxf(0.0,
-		view_height - host.STAGE_OUTER_INSET * 2.0 - chrome_height)
-	var min_height = 118.0 if host._compact else host.STAGE_CARD_MIN_HEIGHT
-	var height = clampf(host._state.stage_available_height, min_height,
-		host.STAGE_CARD_MAX_HEIGHT)
-	if view_width > 0.0:
-		var gutter = 62.0 if host._compact else 136.0
-		height = minf(height, ((view_width - gutter) / 3.0) / host.CardScript.CARD_ASPECT)
-	height = maxf(height, 118.0)
-	return Vector2(roundf(height * host.CardScript.CARD_ASPECT), roundf(height))
-
+	return host.OfferCards._stage_card_size(host)
 
 
 func _apply_stage_metrics(host) -> void:
-	host._apply_offer_layer_insets()
-	var cards: HBoxContainer = null
-	if host._choice_0 != null:
-		cards = host._choice_0.get_parent() as HBoxContainer
-	var separation = 18 if host._compact else 28
-	var card_size = host._stage_card_size()
-	host._state.stage_card_applied = card_size
-	if host._offer != null:
-		var panel := host._offer_layer.theme.get_stylebox(&"panel", &"PKIdeologyStage").duplicate() as StyleBox
-		if host._compact:
-			panel.content_margin_top = 6.0
-			panel.content_margin_bottom = 6.0
-		host._offer.add_theme_stylebox_override(&"panel", panel)
-		var chrome_width = panel.get_minimum_size().x + (20.0 if host._compact else 32.0)
-		var desired_width = card_size.x * 3.0 + separation * 2.0 + chrome_width
-		# 矮屏上卡牌缩小后，底部三个操作仍尽量保持同一行。
-		if host._state.offer_actions != null:
-			var action_width := 0.0
-			for button in host._state.offer_actions.get_children():
-				if button is Button:
-					action_width += button.get_combined_minimum_size().x
-			desired_width = maxf(desired_width, action_width + 24.0 + chrome_width)
-		var layer_w: float = float(host._offer_layer.size.x) if host._offer_layer != null \
-			and float(host._offer_layer.size.x) > 0.0 else ViewportProfile.safe_size_for(host).x
-		host._offer.custom_minimum_size = Vector2(
-			maxf(240.0, minf(layer_w - host.STAGE_OUTER_INSET * 2.0, desired_width)), 0)
-	if cards != null:
-		# 720p keeps the three offer cards and their actions inside one viewport.
-		cards.add_theme_constant_override("separation", separation)
-		var column = cards.get_parent() as VBoxContainer
-		if column != null:
-			column.add_theme_constant_override("separation", 4 if host._compact else 7)
-		# Reserve the three-card row even while the deck shuffles, so the tray does
-		# not jump in size when the offer lands.
-		cards.custom_minimum_size.x = card_size.x * 3.0 + separation * 2.0
-		cards.custom_minimum_size.y = card_size.y
-	if host._state.offer_title != null:
-		host._state.offer_title.add_theme_font_size_override("font_size", 22 if host._compact else 28)
-		if host._compact:
-			host._state.offer_title.theme_type_variation = host.COMPACT_TITLE_STYLE
-			host._state.offer_title.custom_minimum_size = Vector2.ZERO
-		else:
-			host._state.offer_title.theme_type_variation = &"Label"
-			host._state.offer_title.custom_minimum_size = Vector2(0, 34)
-	if host._state.offer_header != null:
-		host._state.offer_header.add_theme_constant_override("separation", 0)
-	if host._state.offer_hint != null:
-		host._state.offer_hint.add_theme_font_size_override("font_size", 14)
-		host._state.offer_hint.visible = true
-	var button_min_y = maxf(30.0 if host._compact else 32.0, host.TouchUI.min_units())
-	if host._state.offer_actions != null:
-		host._state.offer_actions.add_theme_constant_override("h_separation", 8 if host._compact else 12)
-		for button in host._state.offer_actions.get_children():
-			if button is Button:
-				(button as Button).custom_minimum_size.y = maxf(
-					(button as Button).custom_minimum_size.y, button_min_y)
-		button_min_y = maxf(button_min_y, host._state.offer_actions.get_combined_minimum_size().y)
-	if host._state.offer_footer != null:
-		host._state.offer_footer.add_theme_constant_override("separation", 0 if host._compact else 2)
-		host._state.offer_footer.custom_minimum_size.y = maxf(48.0 if host._compact else 52.0, button_min_y + 20.0)
-	if host._state.offer_body != null:
-		var inset = 10 if host._compact else 16
-		host._state.offer_body.add_theme_constant_override("margin_left", inset)
-		host._state.offer_body.add_theme_constant_override("margin_right", inset)
-		host._state.offer_body.add_theme_constant_override("margin_top", 6 if host._compact else 10)
-		host._state.offer_body.add_theme_constant_override("margin_bottom", 6 if host._compact else 10)
-	for index in 3:
-		var card = host._choice(index)
-		if card == null:
-			continue
-		# Stage text follows the actual offer size, not the collection compact
-		# style. Otherwise a 145px 720p card still uses 16px frame padding.
-		card.call("set_compact", false)
-		card.set("stage_rest_offset", Vector2.ZERO)
-		card.set("stage_rest_rotation", 0.0)
-		card.call("reset_motion")
-		card.call("set_stage_size", card_size)
-	if host._draw_stack != null:
-		host._draw_stack.set_card_size(card_size)
+	host.OfferCards._apply_stage_metrics(host)
 
 
 

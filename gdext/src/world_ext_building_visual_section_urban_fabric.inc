@@ -239,6 +239,28 @@ void build_street_skeleton(const Settlement &st, double cx, double cy,
         a.bend = plan.range(-0.32, 0.32);
         arms.push_back(a);
     }
+
+    // Single-hex islands (coast_mask == 0x3F, where every angle is within 30 deg
+    // of a hex direction, cos(30 deg) = 0.866 > 0.82) or narrow coastal spits
+    // can reject all 12 candidates above. Keep a short fallback pair along
+    // base_ang so frontage placement never sees an empty skeleton and buildings
+    // can still occupy the dry interior (each building is still wet-checked).
+    if (arms.empty()) {
+        for (int k = 0; k < 2; ++k) {
+            const double cand_ang = base_ang + double(k) * kPi;
+            const double ux = std::cos(cand_ang);
+            const double uy = std::sin(cand_ang);
+            StreetArm a;
+            a.ux = ux;
+            a.uy = uy;
+            a.target_len = std::min(
+                    ray_hex_exit(cx - home_x, cy - home_y, ux, uy, inradius) * 0.55,
+                    inradius * 0.55);
+            a.is_exit = false;
+            a.bend = 0.0;
+            arms.push_back(a);
+        }
+    }
 }
 
 bool overlaps_plots(const Obb &box, const std::vector<Obb> &blockers, size_t first_plot) {

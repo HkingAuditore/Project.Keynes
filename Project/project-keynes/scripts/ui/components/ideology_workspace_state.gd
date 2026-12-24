@@ -13,6 +13,7 @@ var dismissed_generation := -1
 var active_resonances := {}
 var entry_intro_played := false
 var stage_card_applied := Vector2.ZERO
+var stage_slot_count_applied := 3
 var stage_available_height := 0.0
 var offer_title: Label
 var offer_hint: Label

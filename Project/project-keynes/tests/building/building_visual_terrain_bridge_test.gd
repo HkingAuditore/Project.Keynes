@@ -207,6 +207,41 @@ func _run() -> void:
 	_expect("layout cache with terrain pack matches chunk baker byte-for-byte",
 		PackedFloat32Array(assembled.buffer) == riv_buf
 		and PackedFloat32Array(assembled.decal_buffer) == PackedFloat32Array(riv.decal_buffer))
+
+	# 5. Single-hex island (coast_mask = 0x3F, all 6 neighbors water) and
+	# all-wet-probe coast cell must never dereference an empty StreetArm list.
+	var island_knobs := base.duplicate(true)
+	island_knobs["coast_mask"] = PackedByteArray([0x3F])
+	island_knobs["neighbor_settlement_mask"] = PackedByteArray([0])
+	var island: Dictionary = ext.bake_building_visual_chunk(island_knobs)
+	_expect("single-hex island (coast_mask=0x3F) bakes safely with buildings",
+		bool(island.get("ok", false)) and int(island.get("instance_count", 0)) > 0)
+
+	var wet_ring_wd := PackedByteArray()
+	wet_ring_wd.resize(w * h)
+	var wet_ring_bio := PackedByteArray()
+	wet_ring_bio.resize(w * h)
+	for y in h:
+		for x in w:
+			var wx := -24.0 + 48.0 * float(x) / float(w - 1)
+			var wy := -24.0 + 48.0 * float(y) / float(h - 1)
+			var r := sqrt(wx * wx + wy * wy)
+			if r >= 6.0:
+				wet_ring_wd[y * w + x] = 200
+				wet_ring_bio[y * w + x] = 1
+			else:
+				wet_ring_wd[y * w + x] = 0
+				wet_ring_bio[y * w + x] = 3
+	var islet_knobs := base.duplicate(true)
+	islet_knobs.merge(domain, true)
+	islet_knobs["coast_mask"] = PackedByteArray([0x3F])
+	islet_knobs["neighbor_settlement_mask"] = PackedByteArray([0])
+	islet_knobs["water_depth_buffer"] = wet_ring_wd
+	islet_knobs["biome_buffer"] = wet_ring_bio
+	var islet: Dictionary = ext.bake_building_visual_chunk(islet_knobs)
+	_expect("small dry islet surrounded by pixel-exact water bakes safely",
+		bool(islet.get("ok", false)))
+
 	cache.shutdown()
 	layer.free()
 

@@ -108,6 +108,7 @@ var _offer: PanelContainer
 var _choice_0: Control
 var _choice_1: Control
 var _choice_2: Control
+var _choices: Array[Control] = []
 var _reroll_button: Button
 var _dismiss_button: Button
 var _slot_counts: Label
@@ -212,7 +213,10 @@ func _input(event: InputEvent) -> void:
 	if not backwards and not event.is_action_pressed(&"ui_focus_next"):
 		return
 	var targets: Array[Control] = []
-	for control in [_choice_0, _choice_1, _choice_2, _state.confirm_offer_button, _reroll_button, _dismiss_button]:
+	for control in _choices:
+		if control != null and control.is_visible_in_tree():
+			targets.append(control)
+	for control in [_state.confirm_offer_button, _reroll_button, _dismiss_button]:
 		if control != null and control.is_visible_in_tree() and not (control is Button and control.disabled):
 			targets.append(control)
 	if not targets.is_empty():
@@ -307,7 +311,13 @@ func _flash_hint(text: String) -> void:
 # --- offer stage ----------------------------------------------------------
 
 func _choice(index: int) -> Control:
-	return [_choice_0, _choice_1, _choice_2][index]
+	if index < 0 or index >= _choices.size():
+		return null
+	return _choices[index]
+
+
+func _configure_choice_card(card: Control, index: int) -> void:
+	_presentation_component._configure_choice_card(self, card, index)
 
 
 func _rebuild_offer() -> void:
@@ -520,8 +530,8 @@ func points_text() -> String:
 
 func offer_choice_summaries() -> PackedStringArray:
 	var summaries := PackedStringArray()
-	for index in 3:
-		var card: Control = _choice(index) if _choice_0 != null else null
+	for index in _choices.size():
+		var card: Control = _choice(index)
 		if card == null or not card.visible or int(card.get("ideology_id")) < 0:
 			continue
 		var data: Dictionary = card.call("card_data")

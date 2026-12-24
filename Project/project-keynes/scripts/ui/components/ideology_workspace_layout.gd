@@ -218,20 +218,25 @@ static func _focus_initial_action(host) -> void:
 
 
 
+static func _configure_choice_card(host, card: Control, index: int) -> void:
+	if card == null:
+		return
+	card.set("draggable", false)
+	# 单击候选卡仅预选，正式选择由底部确认按钮提交。
+	card.set("activate_on_single_click", true)
+	card.call("set_stage", true)
+	card.connect("activated", host._on_choice_activated.bind(index))
+	if card.has_signal("detail_requested"):
+		card.connect("detail_requested", host._on_choice_detail_requested)
+	card.gui_input.connect(host._on_choice_input.bind(index))
+
+
 static func _build_dynamic_parts(host) -> void:
 	host._build_stage_scenery()
 	host._build_archive_chrome()
 	host._style_school_tabs()
-	for index in 3:
-		var card = host._choice(index)
-		card.set("draggable", false)
-		# 单击候选卡仅预选，正式选择由底部确认按钮提交。
-		card.set("activate_on_single_click", true)
-		card.call("set_stage", true)
-		card.connect("activated", host._on_choice_activated.bind(index))
-		if card.has_signal("detail_requested"):
-			card.connect("detail_requested", host._on_choice_detail_requested)
-		card.gui_input.connect(host._on_choice_input.bind(index))
+	for index in host._choices.size():
+		_configure_choice_card(host, host._choice(index), index)
 	host._build_stage_header()
 	# The waiting stage shows a shuffled deck instead of three blank card backs,
 	# so no placeholder frame is ever visible before the reveal plays.
@@ -708,7 +713,7 @@ static func _build_stage_footer(host) -> void:
 			confirm_btn.disabled = true
 			confirm_btn.pressed.connect(func() -> void:
 				var idx: int = int(host._state.armed_offer_index)
-				if not confirm_btn.disabled and idx >= 0 and idx < 3:
+				if not confirm_btn.disabled and idx >= 0 and idx < host._choices.size():
 					host._choose_offer(idx))
 			host._state.offer_actions.add_child(confirm_btn)
 			host._state.offer_actions.move_child(confirm_btn, 0)

@@ -130,7 +130,8 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
         double cx = home_x;
         double cy = home_y;
         const CellRoads &approaches = in.roads != nullptr ? in.roads[i] : no_roads;
-        const FrontagePoint *core = approaches.empty() ? nullptr : &approaches.front().points.front();
+        const FrontagePoint *core = (!approaches.empty() && !approaches.front().points.empty())
+                ? &approaches.front().points.front() : nullptr;
         const bool use_road_core = core != nullptr &&
                 !terrain.is_water_or_river(core->x, core->y, river_threshold) &&
                 !terrain.is_steep_cliff(core->x, core->y, 0.68);
@@ -642,7 +643,9 @@ void plan_cells(const PlanInputs &in, PlanOutputs &po) {
                     int attempts = 0;
                     for (int c : cursor_order) {
                         if (placed || attempts >= 40) break;
+                        if (c < 0 || static_cast<size_t>(c) >= cursors.size()) continue;
                         FrontageCursor &cursor = cursors[static_cast<size_t>(c)];
+                        if (cursor.arm < 0 || static_cast<size_t>(cursor.arm) >= arms.size()) continue;
                         StreetArm &arm = arms[static_cast<size_t>(cursor.arm)];
                         const double hw = arm.frontage != nullptr
                                 ? std::max(trunk_hw, arm.frontage->half_width) : road_hw;
