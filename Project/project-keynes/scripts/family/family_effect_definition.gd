@@ -56,6 +56,7 @@ enum TargetSelectorKind {
 	NEIGHBORS_R1_ONLY = 18,
 	SAME_ADMIN_DISTRICT = 19,
 	SAME_DISTRICT_HINTERLAND = 20,
+	SAME_DISTRICT_OTHER = 21,
 }
 
 @export var key: StringName = &""

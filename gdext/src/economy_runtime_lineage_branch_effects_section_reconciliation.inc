@@ -225,13 +225,15 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
     };
     auto is_exclude_source_selector = [](int32_t kind) {
         return kind == CAP_SELECTOR_NEIGHBORS_R1_ONLY ||
-            kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND;
+            kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND ||
+            kind == CAP_SELECTOR_SAME_DISTRICT_OTHER;
     };
     auto is_dynamic_fanout_effect = [](const std::string &def_key, int32_t kind) {
-        return def_key == "family.effect.knowledge_spread" ||
-            kind == CAP_SELECTOR_NEIGHBORS_R1_ONLY ||
+        (void)def_key;
+        return kind == CAP_SELECTOR_NEIGHBORS_R1_ONLY ||
             kind == CAP_SELECTOR_SAME_ADMIN_DISTRICT ||
-            kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND;
+            kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND ||
+            kind == CAP_SELECTOR_SAME_DISTRICT_OTHER;
     };
     if (_effect_runtime != nullptr) {
         const auto branch_bindings = _family_effect_instances_by_branch.find(
@@ -423,6 +425,7 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
                         MetricMask::all_declared(FAMILY_METRIC_COUNT));
             }
         }
+        grant_random_pool_family_effect(family, submit_changes);
         if (submit_changes) {
             std::vector<int32_t> preset_effects;
             if (family_founding_effects_for(families_store().stable_id[family],
@@ -602,7 +605,6 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
                         MetricMask::all_declared(FAMILY_METRIC_COUNT));
             }
         }
-        grant_random_pool_family_effect(family, submit_changes);
         if (!submit_changes) {
             const int32_t source_cell = family_influences().cell[branch];
             for (const std::string &key : _family_effect_keys) {

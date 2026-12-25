@@ -30,6 +30,7 @@ inline constexpr int32_t CAP_SELECTOR_FAMILY_OWNED = 17;
 inline constexpr int32_t CAP_SELECTOR_NEIGHBORS_R1_ONLY = 18;
 inline constexpr int32_t CAP_SELECTOR_SAME_ADMIN_DISTRICT = 19;
 inline constexpr int32_t CAP_SELECTOR_SAME_DISTRICT_HINTERLAND = 20;
+inline constexpr int32_t CAP_SELECTOR_SAME_DISTRICT_OTHER = 21;
 
 // "No POLICY cap". Callers must still respect the map size: unbounded by policy,
 // NOT infinite memory -- the reader side still meters and shards (plan 1.1).
@@ -47,6 +48,7 @@ enum SelectorKindForCap : int32_t {
     CAP_KIND_NEIGHBORS_R1_ONLY = CAP_SELECTOR_NEIGHBORS_R1_ONLY,
     CAP_KIND_SAME_ADMIN_DISTRICT = CAP_SELECTOR_SAME_ADMIN_DISTRICT,
     CAP_KIND_SAME_DISTRICT_HINTERLAND = CAP_SELECTOR_SAME_DISTRICT_HINTERLAND,
+    CAP_KIND_SAME_DISTRICT_OTHER = CAP_SELECTOR_SAME_DISTRICT_OTHER,
 };
 
 // Geometric reach of one selector kind.
@@ -73,6 +75,7 @@ inline constexpr int32_t selector_cell_ceiling(int32_t selector_kind) {
         case CAP_SELECTOR_FAMILY_OWNED:
         case CAP_SELECTOR_SAME_ADMIN_DISTRICT:
         case CAP_SELECTOR_SAME_DISTRICT_HINTERLAND:
+        case CAP_SELECTOR_SAME_DISTRICT_OTHER:
             return kSelectorNoCellCap;
         default:
             // An unknown kind must not silently become "unbounded": that would

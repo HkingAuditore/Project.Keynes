@@ -54,8 +54,8 @@ func _run_all() -> void:
 	quit(int(_failures > 0))
 
 func check_canal(pack: Dictionary, mods: Dictionary, skilled: bool) -> void:
-	var ext := _setup_world(pack.catalog, pack.effect_ir, mods, 2, 740006, "AUTO", [0, 1], [0],
-		14, false, PackedStringArray(["tech.gathering", "tech.kingdom_administration"]), 29)
+	var ext := _setup_world(pack.catalog, pack.effect_ir, mods, 2, 740007, "AUTO", [0, 1], [0],
+		4, false, PackedStringArray(["tech.gathering", "tech.kingdom_administration"]), 29)
 	_bootstrap_multi_cell_founder(ext, pack.catalog, 2, 0, "gathering_ground", "gathering_ground", 220, 220, 80, true)
 	var owners := PackedInt64Array()
 	for cell in 2:

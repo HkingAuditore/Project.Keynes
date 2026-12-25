@@ -363,7 +363,7 @@ static func conditions(info: Dictionary) -> PackedStringArray:
 			var reason := "缺少协作条件"
 			match row.rule_id:
 				"loom": reason = "等待跨地区到货" if row.provider else "缺少生效的六衢商驿"
-				"canals": reason = "邻格水利可覆盖" if row.provider else ("缺少邻格降雨水利" if row.get("floodplain", false) else "需要洪泛平原")
+				"canals": reason = "同区水利可覆盖" if row.provider else ("缺少同区降雨水利" if row.get("floodplain", false) else "需要洪泛平原")
 			if int(row.get("workshop_days", 0)) > 0:
 				reason += " · 实业经营 +%d日" % row.workshop_days
 			lines.append(String(row.combo) + " · " + origin + reason)

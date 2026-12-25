@@ -147,22 +147,26 @@
         metrics[FAMILY_METRIC_CELL_NEIGHBOR_POPULATION_Q16] = saturating_mul(
             neighbor_population, Q16_ONE, neighbor_saturate);
     }
-    // X2 extension: count neighbours that are agriculture pillars, using the
-    // same "agriculture output share >= 50%" definition as
-    // `cell.sector.agriculture`. Reading the current building rows avoids
-    // depending on the previous epoch's tag snapshot while that snapshot is
-    // being rebuilt.
+    // X2 extension: count other cells in the same administrative district that
+    // are agriculture pillars, using the same "agriculture output share >= 50%"
+    // definition as `cell.sector.agriculture`. Reading the current building rows
+    // avoids depending on the previous epoch's tag snapshot while that snapshot
+    // is being rebuilt.
     if (requested(FAMILY_METRIC_CELL_NEIGHBOR_AGRICULTURE_COUNT)) {
         int32_t agriculture_neighbors = 0;
-        const bool neighbor_graph_ready = _building_neighbors.size() ==
-            static_cast<size_t>(_cell_count.get()) * 6;
+        const int32_t district = district_index(cell);
+        const int32_t district_id = district_id_at(cell);
+        const bool in_district = district >= 0 && district_id > 0 &&
+            static_cast<size_t>(district + 1) < _district_offsets.size();
         const bool building_csr_ready = _building_cell_offsets.size() ==
             static_cast<size_t>(_cell_count.get()) + 1;
-        if (neighbor_graph_ready && building_csr_ready) {
-            for (int32_t direction = 0; direction < 6; ++direction) {
-                const int32_t neighbor = _building_neighbors[
-                    static_cast<size_t>(cell) * 6 +
-                    static_cast<size_t>(direction)];
+        if (in_district && building_csr_ready) {
+            const int32_t begin = _district_offsets[static_cast<size_t>(district)];
+            const int32_t end = _district_offsets[static_cast<size_t>(district) + 1U];
+            for (int32_t k = begin; k < end; ++k) {
+                if (k < 0 || static_cast<size_t>(k) >= _district_cells.size())
+                    continue;
+                const int32_t neighbor = _district_cells[static_cast<size_t>(k)];
                 if (neighbor < 0 || neighbor == cell ||
                     neighbor >= static_cast<int32_t>(_cell_count.get()))
                     continue;

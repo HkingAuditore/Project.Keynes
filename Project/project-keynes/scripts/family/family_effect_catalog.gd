@@ -68,7 +68,8 @@ func compile_native_catalog(technology_ids: PackedStringArray = PackedStringArra
 			or selector_kind in [
 				DefinitionScript.TargetSelectorKind.NEIGHBORS_R1_ONLY,
 				DefinitionScript.TargetSelectorKind.SAME_ADMIN_DISTRICT,
-				DefinitionScript.TargetSelectorKind.SAME_DISTRICT_HINTERLAND]
+				DefinitionScript.TargetSelectorKind.SAME_DISTRICT_HINTERLAND,
+				DefinitionScript.TargetSelectorKind.SAME_DISTRICT_OTHER]
 		if authored.source_kind < 0 or authored.source_kind > DefinitionScript.SourceKind.COUNTRY_STATE \
 				or authored.target_domain < 0 or authored.target_domain > DefinitionScript.TargetDomain.BUILDING_RESOURCE \
 				or authored.operation < 0 or authored.operation > DefinitionScript.Operation.EVENT_COMMAND \
@@ -111,7 +112,8 @@ func compile_native_catalog(technology_ids: PackedStringArray = PackedStringArra
 				DefinitionScript.TargetSelectorKind.NEIGHBORS_R2,
 				DefinitionScript.TargetSelectorKind.NEIGHBORS_R1_ONLY,
 				DefinitionScript.TargetSelectorKind.SAME_ADMIN_DISTRICT,
-				DefinitionScript.TargetSelectorKind.SAME_DISTRICT_HINTERLAND] \
+				DefinitionScript.TargetSelectorKind.SAME_DISTRICT_HINTERLAND,
+				DefinitionScript.TargetSelectorKind.SAME_DISTRICT_OTHER] \
 				and authored.target_domain != DefinitionScript.TargetDomain.SETTLEMENT_CELL:
 			return {"ok": false, "reason": "family_effect_neighbor_domain_invalid"}
 		if authored.target_selector_kind in [

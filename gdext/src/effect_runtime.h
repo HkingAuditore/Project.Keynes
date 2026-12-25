@@ -244,7 +244,10 @@ public:
         // 20: all non-anchor hinterland cells in the same administrative
         // district (`district_id > 0` and `cell != anchor_cell`).
         SELECTOR_SAME_DISTRICT_HINTERLAND = 20,
-        SELECTOR_MAX_KIND = SELECTOR_SAME_DISTRICT_HINTERLAND,
+        // 21: all other cells in the same administrative district, strictly
+        // excluding source_cell (`district_id > 0` and `cell != source_cell`).
+        SELECTOR_SAME_DISTRICT_OTHER = 21,
+        SELECTOR_MAX_KIND = SELECTOR_SAME_DISTRICT_OTHER,
     };
     static constexpr int32_t SOURCE_COUNT_TARGET_CAP_MASK = 0x1F;
     static constexpr int32_t SOURCE_COUNT_RADIUS_SHIFT = 5;
@@ -401,6 +404,7 @@ public:
     static_assert(CAP_SELECTOR_NEIGHBORS_R1_ONLY == SELECTOR_NEIGHBORS_R1_ONLY);
     static_assert(CAP_SELECTOR_SAME_ADMIN_DISTRICT == SELECTOR_SAME_ADMIN_DISTRICT);
     static_assert(CAP_SELECTOR_SAME_DISTRICT_HINTERLAND == SELECTOR_SAME_DISTRICT_HINTERLAND);
+    static_assert(CAP_SELECTOR_SAME_DISTRICT_OTHER == SELECTOR_SAME_DISTRICT_OTHER);
 
 #include "effect_runtime_behavior.h"
 #include "effect_runtime_authority_bridge.h"

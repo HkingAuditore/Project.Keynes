@@ -76,29 +76,39 @@
         }
         goods.rebuild_building_cell_offsets();
         std::vector<int32_t> topology(18, -1);
-        topology[12] = 0;
-        topology[13] = 1;
-        auto sample = [&](int day, int expected, int rebuilds) {
+        auto set_district = [&](const std::vector<int32_t> &members) {
+            goods._district_centers = {0};
+            goods._district_offsets = {0, static_cast<int32_t>(members.size())};
+            goods._district_cells = members;
+            goods._district_index.assign(3, -1);
+            goods._epoch_cell_district_id.assign(3, 0);
+            for (int32_t mc : members) {
+                goods._district_index[mc] = 0;
+                goods._epoch_cell_district_id[mc] = 1;
+            }
+        };
+        set_district({0, 1, 2});
+        auto sample = [&](int day, const std::vector<int32_t> &expected, int rebuilds) {
             if (!goods.capture_building_context(day, nullptr, nullptr, nullptr, nullptr,
                     nullptr, nullptr, topology.data(), {}, {}, 3, error)) return false;
             goods.refresh_neighbor_distinct_goods_metrics();
-            return goods._epoch_cell_neighbor_distinct_goods == std::vector<int32_t>{0, 0, expected} &&
+            return goods._epoch_cell_neighbor_distinct_goods == expected &&
                 goods._neighbor_distinct_goods_rebuilds.load() == rebuilds;
         };
-        if (!sample(0, 2, 1)) { error = "neighbor_goods_initial"; return false; }
+        if (!sample(0, {1, 1, 2}, 1)) { error = "neighbor_goods_initial"; return false; }
         goods.building_at(0).last_output = 15;
-        if (!sample(1, 2, 1)) { error = "neighbor_goods_idle"; return false; }
+        if (!sample(1, {1, 1, 2}, 1)) { error = "neighbor_goods_idle"; return false; }
         goods.building_at(0).last_output = 0;
-        if (!sample(2, 1, 2)) { error = "neighbor_goods_output_removed"; return false; }
-        topology[13] = -1;
-        if (!sample(3, 0, 3)) { error = "neighbor_goods_topology_changed"; return false; }
+        if (!sample(2, {1, 0, 1}, 2)) { error = "neighbor_goods_output_removed"; return false; }
+        set_district({0, 2});
+        if (!sample(3, {0, 0, 0}, 3)) { error = "neighbor_goods_topology_changed"; return false; }
         goods.building_at(0).last_output = 5;
-        if (!sample(4, 1, 4)) { error = "neighbor_goods_output_restored"; return false; }
-        topology[13] = 1;
-        if (!sample(5, 2, 5)) { error = "neighbor_goods_topology_restored"; return false; }
+        if (!sample(4, {0, 0, 1}, 4)) { error = "neighbor_goods_output_restored"; return false; }
+        set_district({0, 1, 2});
+        if (!sample(5, {1, 1, 2}, 5)) { error = "neighbor_goods_topology_restored"; return false; }
         goods.building_at(1).cell = 2;
         goods.rebuild_building_cell_offsets();
-        if (!sample(6, 1, 6)) { error = "neighbor_goods_structure_changed"; return false; }
+        if (!sample(6, {1, 2, 1}, 6)) { error = "neighbor_goods_structure_changed"; return false; }
     }
     MetricMask mask;
     mask.set(NativeEconomyRuntime::FAMILY_METRIC_CELL_COMPLETE_CHAIN_COUNT);

@@ -4,11 +4,11 @@ const THEMES := ["田园", "商路", "百工", "学术", "开拓", "民生", "�
 const COLORS := [Color("486541"), Color("205765"), Color("924525"), Color("394c70"), Color("9d5827"), Color("94382f"), Color("664658")]
 const GROUPS := [
 	"afforestation corn_expert rain_prayer cold_resist rain_farming valley_farm tide_living drought_stores shared_water overfish rural_urban_symbiosis simple_building_agriculture_output simple_good_grain_output simple_good_fish_output simple_good_logs_output simple_good_cotton_fiber_output simple_building_pastoral_camp_output simple_building_freshwater_fishing_camp_output simple_building_deadwood_gathering_camp_output simple_good_livestock_products_output simple_good_rice_grain_output simple_good_vegetables_output simple_good_flax_fiber_output simple_good_medicinal_herbs_output simple_good_gathered_plants_output simple_regen_timber simple_regen_freshwater_fish simple_regen_marine_fish simple_regen_pasture simple_regen_wild_game simple_extract_timber simple_extract_freshwater_fish simple_extract_marine_fish simple_extract_wild_game",
-	"trade_zealot market_boom branch_network trade_nation market_bully crossroads_emporium trade_sparks_industry guild_putting_out famine_broker prefecture_chamber guild_consortium gold_rush_frenzy simple_trade simple_trade_grain simple_trade_iron_ore simple_trade_coal simple_trade_cloth simple_trade_logs simple_trade_beverages simple_trade_fine_clothing simple_trade_pottery simple_trade_salt",
-	"production_boost mountain_vein many_resources industry_cluster thrift_output one_industry_city city_chain lucky_pair specialized_industry versatile_crafts complete_chain local_monopoly century_shop furnace_devours_woods district_full_chain speculative_bubble simple_building_manufacturing_output simple_building_extractive_output simple_building_brewery_output simple_building_pottery_kiln_output simple_good_raw_stone_output simple_good_wrought_iron_output simple_good_copper_output simple_good_coal_output simple_good_gold_output simple_good_cloth_output simple_good_clothing_output simple_good_beverages_output simple_good_tools_output simple_good_processed_food_output simple_building_bloomery_output simple_building_cottage_weaving_output simple_building_lumber_plant_output simple_building_processed_food_plant_output simple_good_salt_output simple_good_clay_output simple_good_bricks_output simple_good_lumber_output simple_good_leather_output simple_good_paper_output simple_good_steel_output simple_good_glass_output simple_good_pottery_output simple_good_furniture_output simple_good_iron_ore_output simple_good_copper_ore_output simple_good_charcoal_output simple_good_edible_oil_output simple_good_electricity_output simple_good_fine_clothing_output simple_good_soap_output simple_good_prepared_staples_output simple_inputs simple_input_logs simple_input_coal simple_input_iron_ore simple_input_copper_ore simple_input_grain simple_input_cloth simple_input_tools simple_input_charcoal simple_input_lumber simple_input_clay simple_input_steel simple_input_electricity simple_input_paper simple_input_leather simple_input_crude_oil simple_input_raw_stone simple_input_salt simple_extract_coal simple_extract_iron_ore simple_extract_copper_ore simple_extract_gold_ore simple_extract_oil simple_extract_salt simple_extract_stone simple_extract_sulfur simple_extract_bauxite simple_extract_rare_earth simple_extract_clay",
+	"trade_zealot market_boom branch_network trade_nation market_bully crossroads_emporium trade_sparks_industry guild_putting_out famine_broker prefecture_chamber guild_consortium gold_rush_frenzy canal_transshipment simple_trade simple_trade_grain simple_trade_iron_ore simple_trade_coal simple_trade_cloth simple_trade_logs simple_trade_beverages simple_trade_fine_clothing simple_trade_pottery simple_trade_salt",
+	"production_boost mountain_vein many_resources industry_cluster thrift_output one_industry_city city_chain lucky_pair specialized_industry versatile_crafts complete_chain local_monopoly century_shop furnace_devours_woods district_full_chain speculative_bubble mine_smelter_union district_monoculture hinterland_tribute simple_building_manufacturing_output simple_building_extractive_output simple_building_brewery_output simple_building_pottery_kiln_output simple_good_raw_stone_output simple_good_wrought_iron_output simple_good_copper_output simple_good_coal_output simple_good_gold_output simple_good_cloth_output simple_good_clothing_output simple_good_beverages_output simple_good_tools_output simple_good_processed_food_output simple_building_bloomery_output simple_building_cottage_weaving_output simple_building_lumber_plant_output simple_building_processed_food_plant_output simple_good_salt_output simple_good_clay_output simple_good_bricks_output simple_good_lumber_output simple_good_leather_output simple_good_paper_output simple_good_steel_output simple_good_glass_output simple_good_pottery_output simple_good_furniture_output simple_good_iron_ore_output simple_good_copper_ore_output simple_good_charcoal_output simple_good_edible_oil_output simple_good_electricity_output simple_good_fine_clothing_output simple_good_soap_output simple_good_prepared_staples_output simple_inputs simple_input_logs simple_input_coal simple_input_iron_ore simple_input_copper_ore simple_input_grain simple_input_cloth simple_input_tools simple_input_charcoal simple_input_lumber simple_input_clay simple_input_steel simple_input_electricity simple_input_paper simple_input_leather simple_input_crude_oil simple_input_raw_stone simple_input_salt simple_extract_coal simple_extract_iron_ore simple_extract_copper_ore simple_extract_gold_ore simple_extract_oil simple_extract_salt simple_extract_stone simple_extract_sulfur simple_extract_bauxite simple_extract_rare_earth simple_extract_clay",
 	"knowledge_spread family_learning overseas_scholars ancestral_precept simple_building_knowledge_output",
 	"expansionism city_founder remote_kin colonial_tribute hinterland_stronghold",
-	"birth_plenty birth_decline hedonism hardship heat_stress branching_households wealthy_few_heirs baby_boom_expansion work_relief many_trades simple_need_staple_food_consumption_cut simple_need_clothing_consumption simple_need_clothing_consumption_cut simple_good_processed_food_consumption simple_need_education_culture_consumption simple_need_home_energy_consumption_cut simple_good_beverages_consumption simple_need_staple_food_consumption simple_need_household_goods_consumption simple_need_household_goods_consumption_cut simple_need_luxury_consumption simple_need_durable_goods_consumption simple_good_pottery_consumption simple_good_adobe_brick_consumption simple_consumption_cut simple_need_protein simple_need_produce simple_need_hygiene simple_need_seasoning simple_need_recreation simple_need_domestic_wares simple_need_housing simple_need_work_equipment simple_need_healthcare simple_birth simple_household_clothing simple_household_grain simple_household_furniture simple_household_pottery simple_household_logs simple_household_paper simple_household_household_appliances simple_household_processed_food simple_household_cloth simple_household_soap simple_household_fish simple_satisfaction simple_satisfaction_agricultural_worker simple_satisfaction_industrial_worker simple_satisfaction_merchant simple_satisfaction_scholar simple_satisfaction_artisan simple_satisfaction_miner simple_satisfaction_forager simple_satisfaction_unemployed simple_satisfaction_tenant_farmer simple_satisfaction_subsistence_farmer",
+	"birth_plenty birth_decline hedonism hardship heat_stress branching_households wealthy_few_heirs baby_boom_expansion work_relief many_trades district_heating simple_need_staple_food_consumption_cut simple_need_clothing_consumption simple_need_clothing_consumption_cut simple_good_processed_food_consumption simple_need_education_culture_consumption simple_need_home_energy_consumption_cut simple_good_beverages_consumption simple_need_staple_food_consumption simple_need_household_goods_consumption simple_need_household_goods_consumption_cut simple_need_luxury_consumption simple_need_durable_goods_consumption simple_good_pottery_consumption simple_good_adobe_brick_consumption simple_consumption_cut simple_need_protein simple_need_produce simple_need_hygiene simple_need_seasoning simple_need_recreation simple_need_domestic_wares simple_need_housing simple_need_work_equipment simple_need_healthcare simple_birth simple_household_clothing simple_household_grain simple_household_furniture simple_household_pottery simple_household_logs simple_household_paper simple_household_household_appliances simple_household_processed_food simple_household_cloth simple_household_soap simple_household_fish simple_satisfaction simple_satisfaction_agricultural_worker simple_satisfaction_industrial_worker simple_satisfaction_merchant simple_satisfaction_scholar simple_satisfaction_artisan simple_satisfaction_miner simple_satisfaction_forager simple_satisfaction_unemployed simple_satisfaction_tenant_farmer simple_satisfaction_subsistence_farmer",
 	"patronage_house retain_lineage absorb_all new_nobility split_dowry break_with_past siphon_metropolis district_kin_network tribute_metropolis oligarch_rivalry tax_farmer_magnate",
 ]
 const ROMAN := ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"]
@@ -201,8 +201,8 @@ const PLAY := {
 	"market_boom":"转化 本城 到货 贸易 门槛",
 	"city_founder":"兑现 本城 晋升 聚落",
 	"ancestral_precept":"兑现 国家 时代",
-	"knowledge_spread":"放大 本城 建筑 知识",
-	"shared_water":"传播 邻接 降雨 河流 洪泛平原 农业",
+	"knowledge_spread":"放大 同区 建筑 知识",
+	"shared_water":"传播 同区 降雨 河流 洪泛平原 农业",
 	"branch_network":"放大 分支 扩张 贸易",
 	"overfish":"转化 本城 资源 代价",
 	"many_trades":"放大 本城 建筑 多元",
@@ -226,12 +226,12 @@ const PLAY := {
 	"century_shop":"放大 本族 经营 建筑",
 	"new_nobility":"兑现 分支 晋升 威望",
 	"wealthy_few_heirs":"转化 本族 财富 人口",
-	"rural_urban_symbiosis":"转化 邻接 农业 工业",
-	"crossroads_emporium":"起点 邻接 商品 贸易",
-	"guild_putting_out":"传播 邻接 工业 农业",
-	"siphon_metropolis":"转化 邻接 人口 代价",
-	"furnace_devours_woods":"转化 本城 建筑 工业 代价",
-	"famine_broker":"转化 邻接 短缺 贸易",
+	"rural_urban_symbiosis":"转化 同区 农业 工业",
+	"crossroads_emporium":"起点 同区 商品 贸易",
+	"guild_putting_out":"传播 同区 工业 农业",
+	"siphon_metropolis":"转化 同区 人口 代价",
+	"furnace_devours_woods":"转化 同区 建筑 工业 代价",
+	"famine_broker":"转化 同区 短缺 贸易",
 	"district_full_chain":"放大 同区 产业链",
 	"prefecture_chamber":"放大 同区 治所 贸易",
 	"district_kin_network":"传播 同区 分支",
@@ -240,12 +240,17 @@ const PLAY := {
 	"hinterland_stronghold":"放大 同区 分支",
 	"oligarch_rivalry":"放大 同区 家族 竞争",
 	"trade_sparks_industry":"转化 本城 到货 贸易 工业 叠层",
-	"overseas_scholars":"传播 邻接 到货 贸易 知识 叠层",
+	"overseas_scholars":"传播 同区 到货 贸易 知识 叠层",
 	"baby_boom_expansion":"转化 本城 人口 投资 叠层",
 	"colonial_tribute":"兑现 母城 开拓 晋升 分支 叠层",
 	"speculative_bubble":"转化 本城 建造 代价 叠层",
 	"gold_rush_frenzy":"转化 本城 到货 贸易 人口 叠层",
 	"tax_farmer_magnate":"转化 本族 税负 建造 贸易 叠层 代价",
+	"district_heating":"传播 同区 寒冷 消费",
+	"mine_smelter_union":"放大 同区 矿产 工业 生产",
+	"canal_transshipment":"放大 同区 河流 沿海 贸易",
+	"district_monoculture":"放大 同区 专精 代价",
+	"hinterland_tribute":"放大 同区 治所 资源 工业",
 }
 
 static func search_terms(key: String) -> String:
@@ -357,7 +362,7 @@ static func effect_text(item: Dictionary, level: int = 1) -> String:
 	# Remove only a known tier heading and fixed boilerplate. All parameters, conditions,
 	# targets, tradeoffs and durations remain in the same authoritative tier statement.
 	body = body.trim_prefix("威望%s：" % ROMAN[tier]).strip_edges().trim_suffix("。")
-	for pair in [["该家族分支所在的本地块", "本城"], ["当本地为河流或洪泛平原且发生降雨时，本地块及距离1内邻居地块会获得以下效果：", "沿河或洪泛平原降雨 → 本城及邻格"], ["该家族所在的本地块", "本城"],
+	for pair in [["该家族分支所在的本地块", "本城"], ["当本地为河流或洪泛平原且发生降雨时，同行政区划全部地块会获得以下效果：", "沿河或洪泛平原降雨 → 同区全格"], ["该家族所在的本地块", "本城"],
 			["该家族自身", "本族"], ["该家族拥有的建筑", "家族建筑"], ["该家族", "本族"],
 			["会持续获得以下效果：", " · "], ["会获得以下效果：", " · "], ["获得以下效果：", " · "],
 			["当本族成功开拓一个新地块时，新开拓的地块 · 初始人口直接增加", "开拓成功 → 新城人口 +"],
@@ -439,7 +444,7 @@ static func build_lines(build: Dictionary, include_applied := true) -> PackedStr
 			if row.water_bp > 0: line += " · 联动 +%s%%" % (_percent(row.water_bp))
 			if row.skill_bp > 0: line += " · 精耕 +%s%%" % (_percent(row.skill_bp))
 			if not row.floodplain: line += " · 需要洪泛平原"
-			elif not linked: line += " · 等待邻格水利与降雨"
+			elif not linked: line += " · 等待同区水利与降雨"
 		elif int(row.get("bonus_bp", 0)) > 0:
 			line += " · 农业 +%s%%" % (_percent(row.bonus_bp))
 		lines.append(line)

@@ -518,8 +518,7 @@ void NativeEconomyRuntime::refresh_technology_metrics() {
 void NativeEconomyRuntime::refresh_neighbor_distinct_goods_metrics() {
     const int32_t cells = _cell_count.get();
     if (cells <= 0 ||
-        _building_cell_offsets.size() != static_cast<size_t>(cells) + 1 ||
-        _building_neighbors.size() != static_cast<size_t>(cells) * 6) {
+        _building_cell_offsets.size() != static_cast<size_t>(cells) + 1) {
         _neighbor_dominant_goods_scratch.clear();
         if (!_epoch_cell_neighbor_distinct_goods.empty()) {
             _epoch_cell_neighbor_distinct_goods.clear();
@@ -530,20 +529,18 @@ void NativeEconomyRuntime::refresh_neighbor_distinct_goods_metrics() {
         return;
     }
 
-    // Capture invalidates the scratch on a topology change, and rebuilding the
-    // CSR invalidates it on structural changes. Only occupied cells can change
-    // their dominant output in between. Keep the original full hash on misses.
+    // Rebuilding the CSR invalidates `_neighbor_dominant_goods_scratch` on
+    // structural changes. Only occupied cells can change their dominant output
+    // in between, while district membership is hashed below so district splits
+    // or merges always invalidate the cached counts.
     const bool have_previous = _neighbor_dominant_goods_scratch.size() == static_cast<size_t>(cells) &&
         _epoch_cell_neighbor_distinct_goods.size() == static_cast<size_t>(cells);
     if (have_previous) {
-        bool changed = false;
         for (const int32_t cell : _building_active_cells) {
             int32_t share_q16 = 0;
             const int32_t good = dominant_output_good_at(cell, share_q16);
-            changed |= _neighbor_dominant_goods_scratch[cell] != good;
             _neighbor_dominant_goods_scratch[cell] = good;
         }
-        if (!changed) return;
     }
     uint64_t source_hash = 1469598103934665603ULL;
     const auto mix = [](uint64_t hash, uint64_t value) {
@@ -558,23 +555,22 @@ void NativeEconomyRuntime::refresh_neighbor_distinct_goods_metrics() {
         source_hash = mix(source_hash,
             static_cast<uint64_t>(offsets_data[index]));
     }
-    const int32_t *neighbors_data = _building_neighbors.data();
-    const size_t neighbors_size = _building_neighbors.size();
-    for (size_t index = 0; index + 2 <= neighbors_size; index += 2) {
-        const uint64_t packed =
-            static_cast<uint64_t>(static_cast<uint32_t>(neighbors_data[index])) |
-            (static_cast<uint64_t>(static_cast<uint32_t>(neighbors_data[index + 1])) << 32);
-        source_hash = mix(source_hash, packed);
+    source_hash = mix(source_hash, static_cast<uint64_t>(_district_offsets.size()));
+    for (const int32_t off : _district_offsets) {
+        source_hash = mix(source_hash, static_cast<uint64_t>(static_cast<uint32_t>(off)));
     }
-    if ((neighbors_size & 1u) != 0) {
-        source_hash = mix(source_hash,
-            static_cast<uint64_t>(static_cast<uint32_t>(neighbors_data[neighbors_size - 1])));
+    source_hash = mix(source_hash, static_cast<uint64_t>(_district_cells.size()));
+    for (const int32_t dc : _district_cells) {
+        source_hash = mix(source_hash, static_cast<uint64_t>(static_cast<uint32_t>(dc)));
+    }
+    for (const int32_t did : _epoch_cell_district_id) {
+        source_hash = mix(source_hash, static_cast<uint64_t>(static_cast<uint32_t>(did)));
     }
     // Hash the metric's actual inputs, not raw production magnitudes. A stable
     // mine can report a different last_output every day while still dominating
     // the same good; rebuilding 87 in that case would make the idle contract
     // depend on price noise. dominant_output_good_at() resolves ties and output
-    // shares, so two equal dominant ids guarantee the distinct-neighbour answer
+    // shares, so two equal dominant ids guarantee the distinct-district answer
     // is unchanged.
     _neighbor_dominant_goods_scratch.resize(static_cast<size_t>(cells));
     int32_t *dominant_goods = _neighbor_dominant_goods_scratch.data();
@@ -594,25 +590,29 @@ void NativeEconomyRuntime::refresh_neighbor_distinct_goods_metrics() {
 
     _epoch_cell_neighbor_distinct_goods.resize(static_cast<size_t>(cells));
     int32_t *counts = _epoch_cell_neighbor_distinct_goods.data();
+    std::vector<int32_t> distinct;
+    distinct.reserve(16);
     for (int32_t cell = 0; cell < cells; ++cell) {
-        int32_t distinct[6] = {-1, -1, -1, -1, -1, -1};
-        int32_t distinct_count = 0;
-        const int32_t *cell_neighbors = neighbors_data + static_cast<size_t>(cell) * 6;
-        for (int32_t direction = 0; direction < 6; ++direction) {
-            const int32_t neighbor = cell_neighbors[direction];
-            if (neighbor < 0 || neighbor >= cells) continue;
+        const int32_t district = district_index(cell);
+        const int32_t district_id = district_id_at(cell);
+        if (district < 0 || district_id <= 0 ||
+            static_cast<size_t>(district + 1) >= _district_offsets.size()) {
+            counts[static_cast<size_t>(cell)] = 0;
+            continue;
+        }
+        distinct.clear();
+        const int32_t begin = _district_offsets[static_cast<size_t>(district)];
+        const int32_t end = _district_offsets[static_cast<size_t>(district) + 1U];
+        for (int32_t k = begin; k < end; ++k) {
+            if (k < 0 || static_cast<size_t>(k) >= _district_cells.size()) continue;
+            const int32_t neighbor = _district_cells[static_cast<size_t>(k)];
+            if (neighbor < 0 || neighbor >= cells || neighbor == cell) continue;
             const int32_t good = dominant_goods[neighbor];
             if (good < 0) continue;
-            bool duplicate = false;
-            for (int32_t slot = 0; slot < distinct_count; ++slot) {
-                if (distinct[slot] == good) {
-                    duplicate = true;
-                    break;
-                }
-            }
-            if (!duplicate) distinct[distinct_count++] = good;
+            if (std::find(distinct.begin(), distinct.end(), good) == distinct.end())
+                distinct.push_back(good);
         }
-        counts[static_cast<size_t>(cell)] = distinct_count;
+        counts[static_cast<size_t>(cell)] = static_cast<int32_t>(distinct.size());
     }
     _neighbor_distinct_goods_rebuilds.fetch_add(
         1, std::memory_order_relaxed);

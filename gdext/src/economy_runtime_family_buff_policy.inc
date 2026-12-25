@@ -51,6 +51,8 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
     std::set<std::pair<uint64_t, std::string>> seen_branch_effects;
     std::set<std::pair<int32_t, int32_t>> seen_family_district_kin;
     std::set<std::pair<int32_t, int32_t>> seen_family_district_rivalry;
+    std::set<std::pair<int32_t, int32_t>> seen_family_district_heating;
+    std::set<std::pair<int32_t, int32_t>> seen_family_district_monoculture;
     for (const FamilyEffectBinding &binding : _family_effect_bindings) {
         if (!seen_branch_effects.insert(
                 {binding.branch_handle, binding.definition_key}).second)
@@ -91,6 +93,11 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
             mask.set(FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT);
         } else if (binding.definition_key == "family.effect.tax_farmer_magnate") {
             mask.set(FAMILY_METRIC_CELL_NET_TAX_BURDEN_Q16);
+        } else if (binding.definition_key == "family.effect.district_heating") {
+            mask.set(FAMILY_METRIC_CELL_TEMPERATURE_Q16);
+        } else if (binding.definition_key == "family.effect.district_monoculture") {
+            mask.set(FAMILY_METRIC_DISTRICT_DOMINANT_SECTOR_ID);
+            mask.set(FAMILY_METRIC_DISTRICT_DOMINANT_SECTOR_SHARE_Q16);
         }
         fill_family_behavior_metrics(family, branch, cell, metrics.data(),
             FAMILY_METRIC_COUNT, mask);
@@ -230,24 +237,30 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
                 FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION, 0);
         } else if (binding.definition_key == "family.effect.siphon_metropolis" &&
                    cell >= 0 && static_cast<size_t>(cell) < cells &&
-                   _epoch_cell_sector_output_factor_q16.size() == sector_span &&
-                   _building_neighbors.size() == cells * 6U) {
+                   _epoch_cell_sector_output_factor_q16.size() == sector_span) {
             if (metrics[FAMILY_METRIC_CELL_POP_VS_NEIGHBOR_AVG_Q16] > Q16_ONE) {
-                static constexpr int32_t kSiphonPenaltyQ16[6] = {
-                    6554, 6554, 9175, 11796, 14418, 18350
-                };
-                const int32_t pen_factor = clamp_factor_q16(
-                    static_cast<int64_t>(Q16_ONE) - kSiphonPenaltyQ16[prestige]);
-                for (int32_t dir = 0; dir < 6; ++dir) {
-                    const int32_t nb = _building_neighbors[
-                        static_cast<size_t>(cell) * 6U + static_cast<size_t>(dir)];
-                    if (nb < 0 || static_cast<size_t>(nb) >= cells || nb == cell)
-                        continue;
-                    mix_family_factor(_epoch_cell_sector_output_factor_q16[
-                        static_cast<size_t>(nb) * 5U + 2U], pen_factor);
-                    mix_family_factor(_epoch_cell_sector_output_factor_q16[
-                        static_cast<size_t>(nb) * 5U + 4U], pen_factor);
-                    stamp_cell(nb);
+                const int32_t district = district_index(cell);
+                if (district >= 0 && district_id_at(cell) > 0 &&
+                    static_cast<size_t>(district + 1) < _district_offsets.size()) {
+                    static constexpr int32_t kSiphonPenaltyQ16[6] = {
+                        6554, 6554, 9175, 11796, 14418, 18350
+                    };
+                    const int32_t pen_factor = clamp_factor_q16(
+                        static_cast<int64_t>(Q16_ONE) - kSiphonPenaltyQ16[prestige]);
+                    for (int32_t k = _district_offsets[static_cast<size_t>(district)];
+                         k < _district_offsets[static_cast<size_t>(district) + 1U];
+                         ++k) {
+                        if (k < 0 || static_cast<size_t>(k) >= _district_cells.size())
+                            continue;
+                        const int32_t nb = _district_cells[static_cast<size_t>(k)];
+                        if (nb < 0 || static_cast<size_t>(nb) >= cells || nb == cell)
+                            continue;
+                        mix_family_factor(_epoch_cell_sector_output_factor_q16[
+                            static_cast<size_t>(nb) * 5U + 2U], pen_factor);
+                        mix_family_factor(_epoch_cell_sector_output_factor_q16[
+                            static_cast<size_t>(nb) * 5U + 4U], pen_factor);
+                        stamp_cell(nb);
+                    }
                 }
             }
         } else if (binding.definition_key == "family.effect.furnace_devours_woods" &&
@@ -377,6 +390,76 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
                 };
                 mix_family_factor(_family_purchase_factor_q16[
                     static_cast<size_t>(family)], kTaxFarmerPayFactorQ16[prestige]);
+            }
+        } else if (binding.definition_key == "family.effect.district_heating" &&
+                   cell >= 0 && static_cast<size_t>(cell) < cells &&
+                   _epoch_cell_cold_capacity_factor_q16.size() == cells) {
+            if (metrics[FAMILY_METRIC_CELL_TEMPERATURE_Q16] <= 22938) {
+                const int32_t district = district_index(cell);
+                const int32_t d_key = district >= 0 && district_id_at(cell) > 0
+                    ? district : -1 - cell;
+                if (seen_family_district_heating.insert({family, d_key}).second) {
+                    static constexpr int32_t kDistrictHeatBonusQ16[6] = {
+                        9830, 9830, 15729, 22282, 29491, 38011
+                    };
+                    const int32_t factor = clamp_factor_q16(
+                        static_cast<int64_t>(Q16_ONE) + kDistrictHeatBonusQ16[prestige]);
+                    if (district >= 0 && district_id_at(cell) > 0 &&
+                        static_cast<size_t>(district + 1) < _district_offsets.size()) {
+                        for (int32_t k = _district_offsets[static_cast<size_t>(district)];
+                             k < _district_offsets[static_cast<size_t>(district) + 1U]; ++k) {
+                            if (k < 0 || static_cast<size_t>(k) >= _district_cells.size())
+                                continue;
+                            const int32_t mc = _district_cells[static_cast<size_t>(k)];
+                            if (mc < 0 || static_cast<size_t>(mc) >= cells) continue;
+                            mix_family_factor(_epoch_cell_cold_capacity_factor_q16[
+                                static_cast<size_t>(mc)], factor);
+                            stamp_cell(mc);
+                        }
+                    } else {
+                        mix_family_factor(_epoch_cell_cold_capacity_factor_q16[
+                            static_cast<size_t>(cell)], factor);
+                        stamp_cell(cell);
+                    }
+                }
+            }
+        } else if (binding.definition_key == "family.effect.district_monoculture" &&
+                   cell >= 0 && static_cast<size_t>(cell) < cells &&
+                   _epoch_cell_sector_output_factor_q16.size() == sector_span) {
+            const int32_t share = static_cast<int32_t>(
+                metrics[FAMILY_METRIC_DISTRICT_DOMINANT_SECTOR_SHARE_Q16]);
+            const int64_t sector_metric = metrics[FAMILY_METRIC_DISTRICT_DOMINANT_SECTOR_ID];
+            const int32_t sector = sector_metric < 0 ? -1 :
+                static_cast<int32_t>(sector_metric / Q16_ONE);
+            const int32_t district = district_index(cell);
+            if (share >= Q16_ONE * 60 / 100 && sector >= 0 && sector < 5 &&
+                district >= 0 && district_id_at(cell) > 0 &&
+                static_cast<size_t>(district + 1) < _district_offsets.size() &&
+                seen_family_district_monoculture.insert({family, district}).second) {
+                static constexpr int32_t kMonoBonusQ16[6] = {
+                    6554, 6554, 9830, 13763, 18350, 23593
+                };
+                static constexpr int32_t kMonoPenaltyQ16[6] = {
+                    3932, 3932, 5898, 7864, 9830, 11796
+                };
+                const int32_t dom_factor = clamp_factor_q16(
+                    static_cast<int64_t>(Q16_ONE) + kMonoBonusQ16[prestige]);
+                const int32_t other_factor = clamp_factor_q16(
+                    static_cast<int64_t>(Q16_ONE) - kMonoPenaltyQ16[prestige]);
+                for (int32_t k = _district_offsets[static_cast<size_t>(district)];
+                     k < _district_offsets[static_cast<size_t>(district) + 1U]; ++k) {
+                    if (k < 0 || static_cast<size_t>(k) >= _district_cells.size())
+                        continue;
+                    const int32_t mc = _district_cells[static_cast<size_t>(k)];
+                    if (mc < 0 || static_cast<size_t>(mc) >= cells) continue;
+                    for (int32_t s = 0; s < 5; ++s) {
+                        const size_t idx = static_cast<size_t>(mc) * 5U +
+                            static_cast<size_t>(s);
+                        mix_family_factor(_epoch_cell_sector_output_factor_q16[idx],
+                            s == sector ? dom_factor : other_factor);
+                    }
+                    stamp_cell(mc);
+                }
             }
         }
     }

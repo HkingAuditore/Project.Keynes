@@ -37,7 +37,7 @@ def modifier_keys():
 
 def validate_program(r, modifiers):
     k = r['key']
-    if r['target_selector_kind'] not in (0, 2, 3, 5, 6, 18, 19):
+    if r['target_selector_kind'] not in (0, 2, 3, 5, 6, 18, 19, 20, 21):
         raise ValueError(f'{k}: unknown target selector')
     tiers = r['prestige_descriptions']
     if r['description'].splitlines() != tiers or not all(
@@ -82,7 +82,7 @@ def validate_valley(r):
     elif r['key'] == 'shared_water':
         conditions = r.get('conditions', [])
         flags = [c['value_q16'] for c in conditions if c['op'] == 4 and c['arg0'] == 75]
-        if (r['lifecycle'] != 0 or r['duration_days'] != -1 or r['target_selector_kind'] != 6
+        if (r['lifecycle'] != 0 or r['duration_days'] != -1 or r['target_selector_kind'] != 19
                 or any(c['duration_days'] != -1 for c in r['commands']) or gate not in conditions
                 or {'op': 4, 'arg0': 13, 'value_q16': 65536} not in conditions
                 or sorted(flags) != list(range(1, 16, 2))):

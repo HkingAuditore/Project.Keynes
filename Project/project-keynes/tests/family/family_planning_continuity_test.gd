@@ -237,7 +237,7 @@ func _test_comparison_frame(panel: ColonizationPlannerPanel) -> void:
 	extra.placement.potential.rows[0].provider_cells = PackedInt32Array([42, 43])
 	menu.preview(extra)
 	_expect("visible secondary canal preserves coverage without naming the hidden primary",
-		"邻格水利可覆盖" in menu.placement.text and not "赵氏" in menu.placement.text and not "赵氏" in captions.back())
+		"同区水利可覆盖" in menu.placement.text and not "赵氏" in menu.placement.text and not "赵氏" in captions.back())
 	menu.preview(quote)
 	frame.visible[41] = 0
 	frame.vision_revision += 1

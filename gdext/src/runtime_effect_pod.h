@@ -536,7 +536,7 @@ public:
     // the whole catalog fail validation, which left the EFFECT bit of the
     // completed-mask unset and stopped the entire twelve-domain authority graph
     // from ever being granted. scripts/effect/effect_catalog.gd mirrors both.
-    static constexpr int32_t MAX_SELECTOR_KIND = 20;  // SAME_DISTRICT_HINTERLAND
+    static constexpr int32_t MAX_SELECTOR_KIND = 21;  // SAME_DISTRICT_OTHER
     static constexpr int32_t MAX_STATE_ID = 5;        // STATE_LATCHED
 
     // ── Cross-thread value contract ─────────────────────────────────────────

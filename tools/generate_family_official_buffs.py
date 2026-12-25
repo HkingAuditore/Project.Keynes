@@ -87,6 +87,7 @@ SEL_R2 = 7
 SEL_R1_ONLY = 18
 SEL_SAME_DISTRICT = 19
 SEL_DISTRICT_HINTERLAND = 20
+SEL_SAME_DISTRICT_OTHER = 21
 
 
 PRESTIGE_LABELS = ("威望Ⅰ", "威望Ⅱ", "威望Ⅲ", "威望Ⅳ", "威望Ⅴ")
@@ -156,8 +157,8 @@ def load_design_copy(path: Path) -> tuple[dict[str, dict], dict[str, dict]]:
             }
     if len(traits) != 98:
         raise SystemExit(f"design markdown expected 98 traits, got {len(traits)}")
-    if len(effects) != 69:
-        raise SystemExit(f"design markdown expected 69 effects, got {len(effects)}")
+    if len(effects) != 74:
+        raise SystemExit(f"design markdown expected 74 effects, got {len(effects)}")
     return traits, effects
 
 
@@ -1147,8 +1148,8 @@ def build_effects() -> list[dict]:
         source=SRC_COUNTRY, lifecycle=LIFE_DUR, duration=365, stack=STACK_REFRESH,
         commands=[mod_cmd("family.city.production_boost_high", duration=365)],
         mags=mag_abs("family.city.production_boost_high", [0.08, 0.11, 0.14, 0.18, 0.24])))
-    rows.append(effect("knowledge_spread", "知识扩散", "向邻格扩散知识产出。",
-        selector=SEL_R1, commands=[mod_cmd("family.charter.city.knowledge_output_boost")],
+    rows.append(effect("knowledge_spread", "知识扩散", "向同行政区划全部地块扩散知识产出。",
+        selector=SEL_SAME_DISTRICT, commands=[mod_cmd("family.charter.city.knowledge_output_boost")],
         mags=mag_abs("family.charter.city.knowledge_output_boost", [0.10, 0.14, 0.18, 0.24, 0.32]),
         conditions=[know], techs=KNOWLEDGE_POOL_TECHS))
     # Source metric 75 is a raw bit field (river/coast/canal/border).
@@ -1163,8 +1164,8 @@ def build_effects() -> list[dict]:
         wet_window.extend([cond(OP_STATE_GTE, 0, tier * Q16),
                            cond(OP_LTE, 71, (days - 1) * Q16), cond(OP_AND, 0, 0)])
     wet_window.extend([cond(OP_OR, 0, 0), cond(OP_AND, 0, 0), cond(OP_OR, 0, 0)])
-    rows.append(effect("shared_water", "共用水利", "降雨时向邻格提供农业加成。",
-        selector=SEL_R1,
+    rows.append(effect("shared_water", "共用水利", "降雨时向同行政区划全部地块提供农业加成。",
+        selector=SEL_SAME_DISTRICT,
         commands=[mod_cmd("family.charter.city.agriculture_output_boost")],
         mags=mag_abs("family.charter.city.agriculture_output_boost", [0.07, 0.11, 0.15, 0.20, 0.26]),
         conditions=[*wet_window, *water_site, cond(OP_AND, 0, 0)]))
@@ -1279,42 +1280,42 @@ def build_effects() -> list[dict]:
             {"op": 9, "arg0": 0, "value_q16": 0},
         ]
 
-    # A. Neighbor Spatial Synergies (E050..E055)
-    rows.append(effect("rural_urban_symbiosis", "城乡互哺", "按农业主导邻格数提高制造业产量。",
+    # A. Same-District Spatial Synergies (E050..E055)
+    rows.append(effect("rural_urban_symbiosis", "城乡互哺", "按同行政区划农业主导其他地块数提高制造业产量。",
         commands=[mod_cmd("family.synergy.manufacturing_boost")],
         mags=mag_abs("family.synergy.manufacturing_boost", [0.04, 0.065, 0.09, 0.12, 0.16]),
         conditions=[cond(OP_GTE, 94, 1 * Q16)],
         instructions=scale_by_metric_capped(94, 6) + [{"op": 12, "arg0": 0, "value_q16": 0}],
         techs=INDUSTRY_POOL_TECHS))
 
-    rows.append(effect("crossroads_emporium", "六衢商驿", "按邻格不同主导商品种类数提高贸易吞吐量。",
+    rows.append(effect("crossroads_emporium", "六衢商驿", "按同行政区划其他地块不同主导商品种类数提高贸易吞吐量。",
         commands=[mod_cmd("family.synergy.trade_boost")],
         mags=mag_abs("family.synergy.trade_boost", [0.035, 0.055, 0.08, 0.11, 0.15]),
         conditions=[cond(OP_GTE, 87, 2 * Q16)],
         instructions=scale_by_metric_capped(87, 6) + [{"op": 12, "arg0": 0, "value_q16": 0}],
         techs=TRADE_POOL_TECHS))
 
-    rows.append(effect("guild_putting_out", "行会包买", "本城制造业占比较高时提高邻格农业与采掘产量。",
-        selector=SEL_R1_ONLY,
+    rows.append(effect("guild_putting_out", "行会包买", "本城制造业占比较高时提高同行政区划其他地块农业与采掘产量。",
+        selector=SEL_SAME_DISTRICT_OTHER,
         commands=[mod_cmd("family.synergy.agri_extractive_boost")],
         mags=mag_abs("family.synergy.agri_extractive_boost", [0.08, 0.13, 0.19, 0.26, 0.35]),
         conditions=[cond(OP_GTE, 39, q16(0.45))],
         techs=INDUSTRY_POOL_TECHS))
 
-    rows.append(effect("siphon_metropolis", "虹吸都会", "人口高于邻格均值时提高本城全产并压低邻格制造与知识。",
+    rows.append(effect("siphon_metropolis", "虹吸都会", "人口高于同行政区划其他有效陆地地块均值时提高本城全产并压低同区其他地块制造与知识。",
         commands=[mod_cmd("family.synergy.all_output_boost")],
         mags=mag_abs("family.synergy.all_output_boost", [0.14, 0.22, 0.32, 0.44, 0.58]),
         conditions=[cond(OP_GTE, 108, Q16 + 1)],
         techs=INDUSTRY_POOL_TECHS))
 
-    rows.append(effect("furnace_devours_woods", "炉火吞林", "提高本城采掘与制造产量并降低本城与邻格资源再生。",
-        selector=SEL_R1,
+    rows.append(effect("furnace_devours_woods", "炉火吞林", "提高本城采掘与制造产量并降低同行政区划全部地块资源再生。",
+        selector=SEL_SAME_DISTRICT,
         commands=[mod_cmd("family.synergy.resource_regen_cut")],
         mags=mag_abs("family.synergy.resource_regen_cut", [0.08, 0.13, 0.18, 0.24, 0.30]),
         conditions=[cond(OP_GTE, 118, Q16)],
         techs=MINERAL_IDENTIFICATION_TECHS, tech_any=True))
 
-    rows.append(effect("famine_broker", "荒年粮商", "邻格短缺而本城充裕时按短缺邻格数提高贸易与投资，但抬高非必需消费。",
+    rows.append(effect("famine_broker", "荒年粮商", "同行政区划其他地块短缺而本城充裕时按短缺格数提高贸易与投资，但抬高非必需消费。",
         commands=[
             mod_cmd("family.synergy.trade_boost"),
             mod_cmd("family.synergy.nonessential_consumption_boost"),
@@ -1482,8 +1483,8 @@ def build_effects() -> list[dict]:
         instructions=scale_by_metric_capped(119, 5) + [{"op": 12, "arg0": 0, "value_q16": 0}],
         techs=TRADE_POOL_TECHS))
 
-    rows.append(effect("overseas_scholars", "舶来格致", "累计跨区贸易转化为本城及邻格知识叠层增产。",
-        selector=SEL_R1,
+    rows.append(effect("overseas_scholars", "舶来格致", "累计跨区贸易转化为同行政区划全部地块知识叠层增产。",
+        selector=SEL_SAME_DISTRICT,
         commands=[mod_cmd("family.synergy.knowledge_boost")],
         mags=mag_abs("family.synergy.knowledge_boost", [0.035, 0.055, 0.08, 0.11, 0.15]),
         conditions=[cond(OP_GTE, 120, 1 * Q16)],
@@ -1573,6 +1574,43 @@ def build_effects() -> list[dict]:
         mags=mag_abs("family.synergy.birth_cut", [0.08, 0.12, 0.16, 0.20, 0.25]),
         techs=KINGDOM_POOL_TECHS))
 
+    # D. Extended Administrative-District Synergies (E070..E074)
+    rows.append(effect("district_heating", "避寒暖房", "严寒时提高同行政区划全部地块寒冷承载力并降低居家供暖消费。",
+        selector=SEL_SAME_DISTRICT,
+        commands=[mod_cmd("family.city.simple_need_home_energy_consumption_cut")],
+        mags=[52429, 52429, 78643, 111411, 144179, 183501],
+        conditions=[cond(OP_LTE, 5, COLD_LINE)]))
+
+    rows.append(effect("mine_smelter_union", "矿冶联营", "同区存在不同格的采掘与制造主导城时降低全区生产原料投入消耗。",
+        selector=SEL_SAME_DISTRICT,
+        commands=[mod_cmd("family.city.simple_inputs")],
+        mags=[52429, 52429, 85197, 117965, 157286, 209715],
+        conditions=[cond(OP_GTE, 126, Q16)],
+        techs=MINERAL_IDENTIFICATION_TECHS, tech_any=True))
+
+    rows.append(effect("canal_transshipment", "通渠转运", "同行政区划水运地块达到3格时按水运格数提高全区贸易吞吐量。",
+        selector=SEL_SAME_DISTRICT,
+        commands=[mod_cmd("family.synergy.trade_boost")],
+        mags=mag_abs("family.synergy.trade_boost", [0.04, 0.06, 0.085, 0.115, 0.15]),
+        conditions=[cond(OP_GTE, 127, 3 * Q16)],
+        instructions=scale_by_metric_capped(127, 5) + [{"op": 12, "arg0": 0, "value_q16": 0}],
+        techs=TRADE_POOL_TECHS))
+
+    rows.append(effect("district_monoculture", "产区垄断", "同区超过60%有人口格集中于同一主导部门时提高全区该部门产量并降低其他部门产量。",
+        domain=DOM_FAMILY, selector=SEL_OWNER,
+        mags=[6554, 6554, 9830, 13763, 18350, 23593],
+        conditions=[cond(OP_GTE, 129, q16(0.60))],
+        instructions=[{"op": 1, "arg0": 0, "value_q16": Q16}, {"op": 12, "arg0": 0, "value_q16": 0}],
+        exclusions=["guild_consortium"],
+        techs=INDUSTRY_POOL_TECHS))
+
+    rows.append(effect("hinterland_tribute", "腹地贡材", "位于治所且下属地块提供至少2类本城没有的自然资源时提高治所制造业产量。",
+        commands=[mod_cmd("family.synergy.manufacturing_boost")],
+        mags=mag_abs("family.synergy.manufacturing_boost", [0.03, 0.045, 0.065, 0.085, 0.11]),
+        conditions=[cond(OP_EQ, 110, Q16), cond(OP_GTE, 130, 2 * Q16), cond(OP_AND, 0, 0)],
+        instructions=scale_by_metric_capped(130, 6) + [{"op": 12, "arg0": 0, "value_q16": 0}],
+        techs=INDUSTRY_POOL_TECHS))
+
     return rows
 
 
@@ -1582,8 +1620,8 @@ def main() -> int:
     effects = build_effects()
     if len(traits) != 98:
         raise SystemExit(f"expected 98 traits, got {len(traits)}")
-    if len(effects) != 69:
-        raise SystemExit(f"expected 69 effects, got {len(effects)}")
+    if len(effects) != 74:
+        raise SystemExit(f"expected 74 effects, got {len(effects)}")
     keys = [t["key"] for t in traits]
     if len(keys) != len(set(keys)):
         raise SystemExit("duplicate trait keys")

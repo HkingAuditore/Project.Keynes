@@ -9,6 +9,11 @@
     r._building_neighbors.assign(18, -1);
     r._building_neighbors[0] = 1;
     r._building_neighbors[1] = 2;
+    r._district_centers = {0};
+    r._district_offsets = {0, 3};
+    r._district_cells = {0, 1, 2};
+    r._district_index = {0, 0, 0};
+    r._epoch_cell_district_id = {1, 1, 1};
     r._building_terrain = {29, 2, 2};
     r._building_has_river = {0, 1, 1};
     r._epoch_cell_country = {0, 0, 0};

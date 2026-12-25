@@ -3,22 +3,15 @@ void NativeEconomyRuntime::collect_family_effect_target_cells(
         std::vector<int32_t> &out_cells,
         const std::string &definition_key,
         int32_t prestige_level) const {
-    int32_t effective_kind = selector_kind;
-    if (definition_key == "family.effect.knowledge_spread") {
-        const int32_t level = std::clamp(prestige_level, 0, 5);
-        if (level <= 1) {
-            effective_kind = EffectRuntime::SELECTOR_SOURCE_CELL;
-        } else if (level <= 3) {
-            effective_kind = kSelectorNeighborsR1;
-        } else {
-            effective_kind = kSelectorNeighborsR2;
-        }
-    }
+    (void)definition_key;
+    (void)prestige_level;
+    const int32_t effective_kind = selector_kind;
     // Family rows never carried selector params, so 0 means "runtime default".
     collect_effect_target_cells(source_cell, effective_kind, 0, 0, out_cells);
     const bool exclude_source =
         effective_kind == CAP_SELECTOR_NEIGHBORS_R1_ONLY ||
-        effective_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND;
+        effective_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND ||
+        effective_kind == CAP_SELECTOR_SAME_DISTRICT_OTHER;
     if (!exclude_source && effective_kind >= kSelectorNeighborsR1 &&
         source_cell >= 0 && source_cell < _cell_count.get() &&
         std::find(out_cells.begin(), out_cells.end(), source_cell) == out_cells.end()) {
@@ -295,7 +288,8 @@ void NativeEconomyRuntime::collect_effect_target_cells(
         return;
     }
     if (selector_kind == CAP_SELECTOR_SAME_ADMIN_DISTRICT ||
-        selector_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND) {
+        selector_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND ||
+        selector_kind == CAP_SELECTOR_SAME_DISTRICT_OTHER) {
         const int32_t district = district_index(source_cell);
         const int32_t district_id = district_id_at(source_cell);
         if (district >= 0 && district_id > 0 &&
@@ -309,6 +303,9 @@ void NativeEconomyRuntime::collect_effect_target_cells(
                 if (cell < 0 || cell >= cells) continue;
                 if (selector_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND &&
                     cell == anchor)
+                    continue;
+                if (selector_kind == CAP_SELECTOR_SAME_DISTRICT_OTHER &&
+                    cell == source_cell)
                     continue;
                 out_cells.push_back(cell);
             }

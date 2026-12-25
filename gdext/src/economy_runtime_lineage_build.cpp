@@ -143,11 +143,17 @@ uint64_t NativeEconomyRuntime::build_water_partner(int32_t cell, uint64_t exclud
     uint64_t first = 0;
     if (source) *source = -1;
     if (size_t(cell) >= _building_terrain.size() || _building_terrain[cell] != floodplain ||
-            size_t(cell) >= _epoch_cell_country.size() || _epoch_cell_country[cell] < 0 ||
-            (size_t(cell) + 1) * 6 > _building_neighbors.size()) return 0;
-    for (int dir = 0; dir < 6; ++dir) {
-        const int32_t n = _building_neighbors[size_t(cell) * 6 + dir];
-        if (n == cell || size_t(n) >= _epoch_cell_country.size() ||
+            size_t(cell) >= _epoch_cell_country.size() || _epoch_cell_country[cell] < 0) return 0;
+    const int32_t district = district_index(cell);
+    const int32_t district_id = district_id_at(cell);
+    if (district < 0 || district_id <= 0 ||
+            static_cast<size_t>(district + 1) >= _district_offsets.size()) return 0;
+    const int32_t begin = _district_offsets[static_cast<size_t>(district)];
+    const int32_t end = _district_offsets[static_cast<size_t>(district) + 1U];
+    for (int32_t k = begin; k < end; ++k) {
+        if (k < 0 || static_cast<size_t>(k) >= _district_cells.size()) continue;
+        const int32_t n = _district_cells[static_cast<size_t>(k)];
+        if (n < 0 || n == cell || size_t(n) >= _epoch_cell_country.size() ||
                 _epoch_cell_country[n] != _epoch_cell_country[cell] ||
                 size_t(n) >= _cell_rain_event_q16.size() || _cell_rain_event_q16[n] <= 0) continue;
         if ((size_t(n) < _building_terrain.size() && _building_terrain[n] == floodplain) ||

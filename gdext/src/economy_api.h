@@ -52,7 +52,7 @@ struct NarrativeEconomyNotice;
 //
 // `PK_EFFECT_INPUT_METRIC_REVISION_CAPACITY` is the namespace-scope mirror of
 // `FAMILY_METRIC_COUNT`; the `static_assert` below the enum keeps the two in lockstep.
-constexpr int32_t PK_EFFECT_INPUT_METRIC_REVISION_CAPACITY = 126;
+constexpr int32_t PK_EFFECT_INPUT_METRIC_REVISION_CAPACITY = 131;
 
 struct EffectInputSnapshot {
     uint64_t generation = 0;
@@ -431,12 +431,17 @@ struct EconomyApi {
         FAMILY_METRIC_BRANCH_FLYWHEEL_SPECULATIVE_BUBBLE = 123,
         FAMILY_METRIC_BRANCH_FLYWHEEL_GOLD_RUSH_FRENZY = 124,
         FAMILY_METRIC_BRANCH_FLYWHEEL_TAX_FARMER_MAGNATE = 125,
+        FAMILY_METRIC_DISTRICT_HAS_MINE_SMELTER_SPLIT = 126,
+        FAMILY_METRIC_DISTRICT_WATERWAY_CELL_COUNT = 127,
+        FAMILY_METRIC_DISTRICT_DOMINANT_SECTOR_ID = 128,
+        FAMILY_METRIC_DISTRICT_DOMINANT_SECTOR_SHARE_Q16 = 129,
+        FAMILY_METRIC_DISTRICT_HINTERLAND_COMPLEMENTARY_RESOURCES = 130,
         // The selection set is a MetricMask (256 ids), so this count may grow
         // past 64 -- it just must not exceed MetricMask::CAPACITY, which the
         // static_assert below pins at compile time. Ids are the array index, so
         // new rows MUST be appended; reordering silently changes what every
         // existing card measures.
-        FAMILY_METRIC_COUNT = 126,
+        FAMILY_METRIC_COUNT = 131,
     };
 
     static bool is_registered_economy_effect_opcode(int32_t opcode) {

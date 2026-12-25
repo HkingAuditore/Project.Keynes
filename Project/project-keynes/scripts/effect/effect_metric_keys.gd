@@ -200,4 +200,9 @@ const KEYS := [
 	"branch.flywheel.speculative_bubble",
 	"branch.flywheel.gold_rush_frenzy",
 	"branch.flywheel.tax_farmer_magnate",
+	"district.has_mine_smelter_split",
+	"district.waterway_cell_count",
+	"district.dominant_sector_id",
+	"district.dominant_sector_share_q16",
+	"district.hinterland_complementary_resources",
 ]

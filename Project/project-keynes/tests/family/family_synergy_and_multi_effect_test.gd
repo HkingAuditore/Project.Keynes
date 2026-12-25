@@ -96,13 +96,18 @@ func _run_all() -> void:
 func _test_catalog_and_pods(compiled: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary) -> void:
 	var effect_keys: PackedStringArray = compiled.get("family_effect_keys", PackedStringArray())
 	_expect("official catalog packs all family effects",
-		effect_keys.size() == 215
+		effect_keys.size() == 220
 		and effect_keys.has("family.effect.rural_urban_symbiosis")
 		and effect_keys.has("family.effect.guild_putting_out")
 		and effect_keys.has("family.effect.district_full_chain")
 		and effect_keys.has("family.effect.tribute_metropolis")
 		and effect_keys.has("family.effect.speculative_bubble")
-		and effect_keys.has("family.effect.tax_farmer_magnate"))
+		and effect_keys.has("family.effect.tax_farmer_magnate")
+		and effect_keys.has("family.effect.district_heating")
+		and effect_keys.has("family.effect.mine_smelter_union")
+		and effect_keys.has("family.effect.canal_transshipment")
+		and effect_keys.has("family.effect.district_monoculture")
+		and effect_keys.has("family.effect.hinterland_tribute"))
 	var metric_keys: PackedStringArray = effect_ir.get("metric_keys", PackedStringArray())
 	_expect("effect metric namespace includes synergy & flywheel metrics 108..125",
 		metric_keys.size() >= 126
@@ -283,9 +288,9 @@ func _effect_targets_for_key(be: Dictionary, effect_key: String) -> PackedInt64A
 
 func _test_neighbor_spatial_synergies(
 		_compiled: Dictionary, _catalog: Dictionary, _effect_ir: Dictionary, mod_ir: Dictionary) -> void:
-	# 1. guild_putting_out (NEIGHBORS_R1_ONLY = 18): binds R1 neighbor cell 1, excludes source cell 0.
+	# 1. guild_putting_out (SAME_DISTRICT_OTHER = 21): binds same-district cell 1, excludes source cell 0.
 	var pack := _single_effect_catalogs("guild_putting_out")
-	var ext := _setup_world(pack.catalog, pack.effect_ir, mod_ir, 2, 720101, "AUTO", [0, 1], [0], 14, false,
+	var ext := _setup_world(pack.catalog, pack.effect_ir, mod_ir, 2, 720101, "AUTO", [0, 1], [0], 4, false,
 		PackedStringArray(["tech.gathering", "tech.wild_flax_collection", "tech.hide_scraping", "tech.stone_tools"]))
 	_bootstrap_multi_cell_founder(ext, pack.catalog, 2, 0, "hide_scraping_shelter", "gathering_ground", 220, 120, 40)
 	_promote_branch_prestige(ext, 0)
@@ -293,20 +298,20 @@ func _test_neighbor_spatial_synergies(
 	var fh := int((page.family_handles as PackedInt64Array)[0])
 	var be: Dictionary = ext.get_family_branch_effects(fh, 0)
 	var targets := _effect_targets_for_key(be, "family.effect.guild_putting_out")
-	_expect("guild_putting_out (NEIGHBORS_R1_ONLY) binds neighbor cell 1 and excludes source cell 0",
+	_expect("guild_putting_out (SAME_DISTRICT_OTHER) binds same-district cell 1 and excludes source cell 0",
 		targets.has(1) and not targets.has(0))
 	var ag0 := float(ext.explain_modifier_stat(2, 0, 0, "economy.city.building.agriculture_output_factor", 1.0).get("effective_value", 1.0))
 	var ag1 := float(ext.explain_modifier_stat(2, 0, 1, "economy.city.building.agriculture_output_factor", 1.0).get("effective_value", 1.0))
-	_expect("guild_putting_out boosts neighbor cell 1 agriculture output without buffing source cell 0",
+	_expect("guild_putting_out boosts same-district cell 1 agriculture output without buffing source cell 0",
 		ag1 > 1.02 and is_equal_approx(ag0, 1.0))
 
-	# 2. siphon_metropolis: source cell 0 has higher pop than neighbor cell 1 -> cell 0 output > 1.
+	# 2. siphon_metropolis: source cell 0 has higher pop than same-district cell 1 -> cell 0 output > 1.
 	var spack := _single_effect_catalogs("siphon_metropolis")
-	var sext := _setup_world(spack.catalog, spack.effect_ir, mod_ir, 2, 720102, "AUTO", [0, 1], [0])
+	var sext := _setup_world(spack.catalog, spack.effect_ir, mod_ir, 2, 720102, "AUTO", [0, 1], [0], 4)
 	_bootstrap_multi_cell_founder(sext, spack.catalog, 2, 0, "gathering_ground", "gathering_ground", 500, 80)
 	_promote_branch_prestige(sext, 0)
 	var s_out0 := float(sext.explain_modifier_stat(2, 0, 0, "economy.city.output_factor", 1.0).get("effective_value", 1.0))
-	_expect("siphon_metropolis boosts populous metropolis cell 0 output when pop > R1 neighbor avg",
+	_expect("siphon_metropolis boosts populous metropolis cell 0 output when pop > same-district avg",
 		s_out0 > 1.04)
 
 

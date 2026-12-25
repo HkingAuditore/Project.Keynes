@@ -496,19 +496,24 @@ void NativeEconomyRuntime::fill_family_synergy_metrics(
     };
     const int32_t cells = _cell_count.get();
 
-    // 108 & 109: R1 neighbor population ratio and neighbor shortage count.
+    // 108 & 109: Same-district population ratio and shortage count (other valid land cells).
     if (requested(FAMILY_METRIC_CELL_POP_VS_NEIGHBOR_AVG_Q16) ||
         requested(FAMILY_METRIC_CELL_NEIGHBOR_SHORTAGE_CELL_COUNT)) {
         int64_t neighbor_pop_sum = 0;
         int32_t valid_land_neighbors = 0;
         int32_t shortage_neighbors = 0;
-        if (_building_neighbors.size() == static_cast<size_t>(cells) * 6U) {
+        const int32_t district = district_index(cell);
+        const int32_t district_id = district_id_at(cell);
+        if (district >= 0 && district_id > 0 &&
+            static_cast<size_t>(district + 1) < _district_offsets.size()) {
             const bool has_water =
                 _building_is_water.size() == static_cast<size_t>(cells);
-            for (int32_t dir = 0; dir < 6; ++dir) {
-                const int32_t nb = _building_neighbors[
-                    static_cast<size_t>(cell) * 6U + static_cast<size_t>(dir)];
-                if (nb < 0 || nb >= cells) continue;
+            const int32_t begin = _district_offsets[static_cast<size_t>(district)];
+            const int32_t end = _district_offsets[static_cast<size_t>(district) + 1U];
+            for (int32_t k = begin; k < end; ++k) {
+                if (k < 0 || static_cast<size_t>(k) >= _district_cells.size()) continue;
+                const int32_t nb = _district_cells[static_cast<size_t>(k)];
+                if (nb < 0 || nb >= cells || nb == cell) continue;
                 if (has_water && _building_is_water[static_cast<size_t>(nb)] != 0)
                     continue;
                 ++valid_land_neighbors;
@@ -548,14 +553,19 @@ void NativeEconomyRuntime::fill_family_synergy_metrics(
         }
     }
 
-    // 110..116: Administrative district / shared market topology metrics.
+    // 110..116, 126..130: Administrative district / shared market topology metrics.
     if (requested(FAMILY_METRIC_BRANCH_IS_DISTRICT_ANCHOR) ||
         requested(FAMILY_METRIC_DISTRICT_CELL_COUNT) ||
         requested(FAMILY_METRIC_DISTRICT_SUBORDINATE_POPULATED_CELL_COUNT) ||
         requested(FAMILY_METRIC_DISTRICT_COMPLETE_CHAIN_COUNT) ||
         requested(FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT) ||
         requested(FAMILY_METRIC_DISTRICT_DISTINCT_FAMILY_SECTORS) ||
-        requested(FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT)) {
+        requested(FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT) ||
+        requested(FAMILY_METRIC_DISTRICT_HAS_MINE_SMELTER_SPLIT) ||
+        requested(FAMILY_METRIC_DISTRICT_WATERWAY_CELL_COUNT) ||
+        requested(FAMILY_METRIC_DISTRICT_DOMINANT_SECTOR_ID) ||
+        requested(FAMILY_METRIC_DISTRICT_DOMINANT_SECTOR_SHARE_Q16) ||
+        requested(FAMILY_METRIC_DISTRICT_HINTERLAND_COMPLEMENTARY_RESOURCES)) {
         const int32_t district = district_index(cell);
         const int32_t district_id = district_id_at(cell);
         const bool in_district = district >= 0 && district_id > 0 &&
@@ -713,6 +723,7 @@ void NativeEconomyRuntime::fill_family_synergy_metrics(
                     synergy_count_q16(self_branches);
             }
         }
+#include "economy_runtime_lineage_synergy_section_district_extensions.inc"
     }
 
     // 117: Mother-city flag for colonial_tribute.
