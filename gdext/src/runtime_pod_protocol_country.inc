@@ -70,6 +70,7 @@ struct RuntimeCountryPodSnapshot {
     std::vector<uint8_t> country_active;
     std::vector<uint32_t> country_generation;
     std::vector<int32_t> country_political_regime_ids;
+    std::vector<int32_t> country_political_regime_slot_laws;
     std::vector<uint32_t> country_political_regime_capabilities;
     // Identity strings are copied once at the command/snapshot boundary. They
     // never participate in the numeric hot loop, but CREATE/RENAME must still
@@ -164,6 +165,8 @@ struct RuntimeCountryPodSnapshot {
         int32_t center_cell = -1;
         uint32_t tax_policy_id = 0;
         std::string name_override;
+        int8_t population_decree = 0;
+        int8_t industry_decree_sector = -1;
     };
     int32_t next_admin_district_id = 1;
     std::vector<AdminDistrict> admin_districts;
@@ -251,6 +254,11 @@ struct RuntimeCountryPodCatalog {
     std::vector<std::string> political_regime_ids;
     std::vector<uint32_t> political_regime_capability_bits;
     std::vector<int32_t> political_regime_required_technology_ids;
+    std::vector<std::string> political_regime_slot_ids;
+    std::vector<int32_t> political_regime_slot_default_indices;
+    std::vector<int32_t> political_regime_law_slot_indices;
+    std::vector<int32_t> political_regime_incompatible_offsets;
+    std::vector<int32_t> political_regime_incompatible_ids;
     uint64_t political_regime_catalog_hash = 0;
     // Administrative district solver metadata (water tech indices + era milestones
     // + static terrain topology mirrored for deterministic worker/sync parity).

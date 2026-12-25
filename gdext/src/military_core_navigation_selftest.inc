@@ -224,7 +224,7 @@ bool test_exploration(const MilitaryTerrainInput &t, std::string &report) {
         };
         auto legacy = bytes;
         legacy[4] = 13;
-        ST_CHECK(refuse_archive(legacy, "pkmi_version_mismatch_expected_14"),
+        ST_CHECK(refuse_archive(legacy, "pkmi_version_mismatch_expected_15"),
                  "PKMI v13 rejected before installing any state");
         auto trailing = bytes;
         trailing.push_back(0);

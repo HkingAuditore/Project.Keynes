@@ -1,17 +1,12 @@
 extends SceneTree
 
-## 兵种解锁 / 装备链一致性的跨目录回归测试（两轮修复的合订防线）。
+## 兵种 / 装备解锁链的跨目录回归测试。
 ##
-## 两套解锁语义从未绑定：`units[].tech` 决定兵种解锁（空串 = 恒解锁），
-## `GoodProfile.technology_tags` 决定物资解锁（运行时 ANY，任一科技命中即可）。
-##
-## 第一轮（day 0）：`tech: ""` 的 militia / tribal_warriors 引用了 12 个
-## `supply.upkeep` 装备物资 + 石矛 / 弓，而开局科技集合与它们的标签交集为 0。
-## 现在 tribal_warriors 挂在 `tech.composite_tools`（硬前置含 stone_knapping），
-## 民兵没有任何兵种专属物资需求。
-##
-## 槽在解锁时可以留空。保留正式目录的逐槽检查，并对空槽、库存不足和后续
-## 补装分别跑原生训练与组军测试。
+## 两套解锁语义从未绑定：军事目录的 `units[].tech`、`gear[].tech` 决定能否编入
+## （空串 = 恒解锁），`GoodProfile.technology_tags` 决定物资解锁（运行时 ANY）。
+## 兵种只决定组织方式，不带装备；战力来自军团的装备配比。因此这里钉住：
+## 每个兵种和装备都有科技门；每件装备的物资在科技齐备后可生产；装备解锁时
+## 暂时无法生产的只报告，不当作失败（编制可以先留空）。
 ##
 ##   godot --headless --path Project/project-keynes \
 ##       -s res://tests/military/military_unit_unlock_consistency_test.gd
@@ -22,7 +17,7 @@ const MILITARY_PATH := "res://data/military/military_catalog.json"
 const NETWORK_PATH := "res://data/technology/technology_network.json"
 const BUILDING_DIR := "res://data/economy/buildings"
 const MILITIA_TECH := "tech.military.war_bands"
-const TRIBAL_TECH := "tech.composite_tools"
+const CONSCRIPT_TECH := "tech.military.conscription"
 const MUSKETEER_TECH := "tech.gunpowder_weapons"
 const SUPPLY_CLASS_COUNT := 6
 const SUPPLY_CLASS_IDS := ["ration", "fodder", "ammunition", "fuel", "upkeep", "equipment"]
@@ -31,7 +26,6 @@ var _failures := PackedStringArray()
 var _economy: Dictionary = {}
 var _nodes: Dictionary = {}
 var _producers: Dictionary = {}
-var _slots_checked := 0
 
 
 func _init() -> void:
@@ -40,12 +34,11 @@ func _init() -> void:
 	_producers = _load_producers()
 	_check_day_zero_unlock_contract()
 	_check_militia_gate()
-	_check_unit_equipment_at_unlock()
-	_check_tribal_warriors_gate()
-	_check_musketeers_example()
+	_check_gear_supply_chain()
+	_check_conscript_gate()
+	_check_matchlock_example()
 	_check_guard_detects_regression()
 	_check_native_training()
-	_report_supply_gaps()
 	if _failures.is_empty():
 		print("=== military unit unlock consistency: ok ===")
 		quit(0)
@@ -78,17 +71,6 @@ func _technology_nodes() -> Dictionary:
 			var node: Dictionary = node_value
 			by_id[String(node.get("id", ""))] = node
 	return by_id
-
-
-## 开局科技的上界：is_starter_eligible 节点及其硬前置闭包。真实开局由
-## start_location_policy.gd 按出生点挑选子集，取并集只会让校验更宽松。
-func _day_zero_technologies() -> Dictionary:
-	var out := {}
-	for tech_id in _nodes.keys():
-		var node: Dictionary = _nodes[tech_id]
-		if bool(node.get("is_starter_eligible", false)):
-			_collect_prerequisites(String(tech_id), out, _nodes)
-	return out
 
 
 func _closure_of(tech_id: String, graph: Dictionary) -> Dictionary:
@@ -219,128 +201,24 @@ func _producer_ready(good_id: String, closure: Dictionary) -> bool:
 	return false
 
 
-## 一个恒解锁兵种引用到的物资：槽接受的装备 + 所有有非零需求的补给类候选。
-func _referenced_goods(raw: Dictionary, compiled: Dictionary, unit: Dictionary) -> Array:
-	var seen := {}
+## 没有科技门的兵种或装备会让开局直接拿到它。
+func _ungated_entries(raw: Dictionary) -> Array:
 	var out: Array = []
-	var categories_by_id := _categories_by_id(compiled)
-	var good_ids := _economy_good_ids()
-	for slot_value in unit.get("equipment", []):
-		if not slot_value is Dictionary:
-			continue
-		var slot: Dictionary = slot_value
-		var category: Dictionary = categories_by_id.get(String(slot.get("category", "")), {})
-		for good_value in CompilerScript.slot_accepted_goods(slot, category):
-			var good_index := int(good_value)
-			if good_index < 0 or good_index >= good_ids.size():
-				continue
-			var good_id := String(good_ids[good_index])
-			if not seen.has(good_id):
-				seen[good_id] = true
-				out.append(good_id)
-	var rows: Array = compiled.get("supply_goods", [])
-	var idle: Dictionary = unit.get("supply_idle", {})
-	var combat: Dictionary = unit.get("supply_combat", {})
-	for supply_class in range(mini(SUPPLY_CLASS_COUNT, rows.size())):
-		var key := str(SUPPLY_CLASS_IDS[supply_class])
-		if float(idle.get(key, 0.0)) <= 0.0 and float(combat.get(key, 0.0)) <= 0.0:
-			continue
-		var row: PackedInt32Array = rows[supply_class]
-		for index_value in row:
-			var index := int(index_value)
-			if index < 0 or index >= good_ids.size():
-				continue
-			var good_id := String(good_ids[index])
-			if not seen.has(good_id):
-				seen[good_id] = true
-				out.append(good_id)
+	for key in ["units", "gear"]:
+		for row_value in raw.get(key, []):
+			if str((row_value as Dictionary).get("tech", "")).strip_edges().is_empty():
+				out.append("%s/%s" % [key, str((row_value as Dictionary).get("id", ""))])
 	return out
 
 
-## 恒解锁兵种的全部物资依赖必须在开局可用（用原始 JSON 的 units：编译后的
-## equipment.category 是密集索引、supply_* 是 PackedFloat32Array）。
-func _day_zero_violations(raw: Dictionary, compiled: Dictionary,
-		day_zero: Dictionary, good_tags: Dictionary) -> Array:
-	var violations: Array = []
-	if not bool(compiled.get("ok", false)):
-		violations.append("catalog does not compile: %s" % String(compiled.get("reason", "")))
-		return violations
-	var always := 0
-	for unit_value in raw.get("units", []):
-		if not unit_value is Dictionary:
-			continue
-		var unit: Dictionary = unit_value
-		if not str(unit.get("tech", "")).strip_edges().is_empty():
-			continue
-		always += 1
-		var unit_id := str(unit.get("id", ""))
-		for good_id in _referenced_goods(raw, compiled, unit):
-			var tags: PackedStringArray = good_tags.get(String(good_id), PackedStringArray())
-			var unlocked := false
-			for tag in tags:
-				if day_zero.has(String(tag)):
-					unlocked = true
-			if not unlocked:
-				violations.append("always-unlocked unit %s needs locked good %s (tags=%s)"
-					% [unit_id, String(good_id), str(tags)])
-	if always != 0:
-		violations.append("expected zero always-unlocked units, found %d" % always)
-	return violations
-
-
-## 核心槽接受达标装备，次要槽接受同类替代。
-func _equipment_slot_gaps(raw: Dictionary, graph: Dictionary,
-		good_tags: Dictionary, report_slots: bool = false) -> Array:
-	var gaps: Array = []
-	_slots_checked = 0
-	var compiled := _compile(raw)
-	_expect("catalog compiles for the equipment audit", bool(compiled.get("ok", false)),
-		String(compiled.get("reason", "")))
-	if not bool(compiled.get("ok", false)):
-		return gaps
-	var categories_by_id := _categories_by_id(compiled)
+## 装备类别里唯一的那件物资。
+func _gear_good(compiled: Dictionary, gear: Dictionary) -> String:
+	var category: Dictionary = _categories_by_id(compiled).get(String(gear.get("category", "")), {})
+	var goods: PackedInt32Array = category.get("goods", PackedInt32Array())
 	var good_ids := _economy_good_ids()
-	for unit_value in raw.get("units", []):
-		if not unit_value is Dictionary:
-			continue
-		var unit: Dictionary = unit_value
-		var tech_id := str(unit.get("tech", "")).strip_edges()
-		if tech_id.is_empty():
-			continue  # 恒解锁兵种由 day-zero 契约覆盖
-		if not graph.has(tech_id):
-			_expect("known unit unlock technology", false, tech_id)
-			continue
-		var closure := _closure_of(tech_id, graph)
-		var unit_id := str(unit.get("id", ""))
-		for slot_value in unit.get("equipment", []):
-			if not slot_value is Dictionary:
-				continue
-			var slot: Dictionary = slot_value
-			var category := str(slot.get("category", ""))
-			var quality := int(slot.get("min_quality", 1))
-			_slots_checked += 1
-			var accepted_ids := PackedStringArray()
-			for good_value in CompilerScript.slot_accepted_goods(slot,
-					categories_by_id.get(category, {})):
-				if int(good_value) >= 0 and int(good_value) < good_ids.size():
-					accepted_ids.append(String(good_ids[int(good_value)]))
-			var ready := ""
-			for good_id in accepted_ids:
-				var tags: PackedStringArray = good_tags.get(good_id, PackedStringArray())
-				if (tags.is_empty() or Array(tags).any(func(tag) -> bool: return closure.has(String(tag)))) \
-						and _producer_ready(good_id, closure):
-					ready = good_id
-					break
-			var slot_id := "%s/%sQ%d" % [unit_id, category, quality]
-			_expect("slot defines an accepted good", not accepted_ids.is_empty(), slot_id)
-			if ready.is_empty():
-				gaps.append(slot_id)
-			if report_slots:
-				var eventual := Array(accepted_ids).any(func(good_id) -> bool:
-					return _producer_ready(String(good_id), graph))
-				_expect("slot can be filled after the relevant technologies unlock", eventual, slot_id)
-				print("  [equipment] %s %s" % [slot_id, "may stay empty" if ready.is_empty() else "can equip " + ready])
-	return gaps
+	if goods.size() != 1 or goods[0] < 0 or goods[0] >= good_ids.size():
+		return ""
+	return String(good_ids[goods[0]])
 
 
 func _categories_by_id(compiled: Dictionary) -> Dictionary:
@@ -372,9 +250,12 @@ func _check_day_zero_unlock_contract() -> void:
 	var compiled := _compile(raw)
 	_expect("shipped catalog compiles", bool(compiled.get("ok", false)),
 		String(compiled.get("reason", "")))
-	for violation in _day_zero_violations(raw, compiled,
-			_day_zero_technologies(), _good_technology_tags()):
-		_failures.append(String(violation))
+	_expect("every unit and gear piece is gated", _ungated_entries(raw).is_empty(),
+		str(_ungated_entries(raw)))
+	for key in ["units", "gear"]:
+		for row_value in raw.get(key, []):
+			var tech_id := str((row_value as Dictionary).get("tech", ""))
+			_expect("known unlock technology", _nodes.has(tech_id), tech_id)
 	var militia := _unit_by_id(raw, "militia")
 	_expect("militia is declared", not militia.is_empty())
 	if not militia.is_empty():
@@ -388,15 +269,29 @@ func _check_day_zero_unlock_contract() -> void:
 			(militia.get("equipment", []) as Array).is_empty() and not has_demand)
 
 
-func _check_unit_equipment_at_unlock() -> void:
+func _check_gear_supply_chain() -> void:
 	var raw := _read_json(MILITARY_PATH)
 	if raw.is_empty():
 		return
-	var gaps := _equipment_slot_gaps(raw, _nodes, _good_technology_tags(), true)
-	_expect("checked every authored gated equipment slot", _slots_checked >= 46,
-		str(_slots_checked))
-	_expect("the catalog includes slots that can equip at unlock and slots that must wait for later technology",
-		gaps.size() > 0 and gaps.size() < _slots_checked)
+	var compiled := _compile(raw)
+	if not bool(compiled.get("ok", false)):
+		return
+	var good_tags := _good_technology_tags()
+	var checked := 0
+	for gear_value in raw.get("gear", []):
+		var gear: Dictionary = gear_value
+		var id := String(gear.get("id", ""))
+		var good_id := _gear_good(compiled, gear)
+		checked += 1
+		_expect("gear names one good", not good_id.is_empty(), id)
+		_expect("gear good can be produced once technologies allow",
+			_producer_ready(good_id, _nodes), "%s/%s" % [id, good_id])
+		var closure := _closure_of(String(gear.get("tech", "")), _nodes)
+		var tags: PackedStringArray = good_tags.get(good_id, PackedStringArray())
+		var ready := (tags.is_empty() or Array(tags).any(func(tag) -> bool: return closure.has(String(tag)))) \
+			and _producer_ready(good_id, closure)
+		print("  [gear] %s %s" % [id, "can equip at unlock" if ready else "waits for later technology"])
+	_expect("checked every gear piece", checked >= 15, str(checked))
 
 
 func _check_militia_gate() -> void:
@@ -421,70 +316,25 @@ func _check_militia_gate() -> void:
 		str(war_bands.get("reveal_condition", {})))
 
 
-func _check_tribal_warriors_gate() -> void:
+func _check_conscript_gate() -> void:
 	var raw := _read_json(MILITARY_PATH)
 	if raw.is_empty() or _nodes.is_empty():
 		return
-	var tribal := _unit_by_id(raw, "tribal_warriors")
-	_expect("tribal warriors are declared", not tribal.is_empty())
-	if tribal.is_empty():
-		return
-	_expect("tribal warriors are gated behind composite tools",
-		String(tribal.get("tech", "")) == TRIBAL_TECH, String(tribal.get("tech", "")))
-	var closure := _closure_of(TRIBAL_TECH, _nodes)
-	var good_tags := _good_technology_tags()
-	for good_id in ["stone_spears", "bows"]:
-		var tags: PackedStringArray = good_tags.get(String(good_id), PackedStringArray())
-		var hit := PackedStringArray()
-		for tag in tags:
-			if closure.has(String(tag)):
-				hit.append(String(tag))
-		_expect("composite tools unlocks %s" % good_id, not hit.is_empty(), str(tags))
+	var conscript := _unit_by_id(raw, "conscript")
+	_expect("conscripts are declared", not conscript.is_empty())
+	_expect("conscripts are gated behind conscription",
+		String(conscript.get("tech", "")) == CONSCRIPT_TECH, String(conscript.get("tech", "")))
+	_expect("conscription needs war bands",
+		_closure_of(CONSCRIPT_TECH, _nodes).has(MILITIA_TECH))
 
 
-## 用户举的例子：火枪兵的核心 firearms 槽必须有可生产的达标商品；melee_arms
-## 是次要槽，删掉冶铁前置后不应再把 iron_weapons 当成硬门槛。
-func _check_musketeers_example() -> void:
-	var raw := _read_json(MILITARY_PATH)
-	if raw.is_empty() or _nodes.is_empty():
-		return
-	var musketeers := _unit_by_id(raw, "musketeers")
-	_expect("musketeers are declared", not musketeers.is_empty())
-	if musketeers.is_empty():
-		return
-	_expect("musketeers are gated behind gunpowder weapons",
-		String(musketeers.get("tech", "")) == MUSKETEER_TECH,
-		String(musketeers.get("tech", "")))
-	var slots: Array = musketeers.get("equipment", [])
-	_expect("musketeers carry two equipment slots", slots.size() == 2, str(slots.size()))
+## 火绳枪：军事科技解锁的同时，物资与生产建筑也要到位。
+func _check_matchlock_example() -> void:
 	var closure := _closure_of(MUSKETEER_TECH, _nodes)
-	var good_tags := _good_technology_tags()
-	for good_id in ["matchlocks"]:
-		var tags: PackedStringArray = good_tags.get(String(good_id), PackedStringArray())
-		var hit := false
-		for tag in tags:
-			if closure.has(String(tag)):
-				hit = true
-		_expect("gunpowder weapons unlocks core good %s" % good_id, hit, str(tags))
-		_expect("%s has an unlocked producer" % good_id,
-			_producer_ready(String(good_id), closure))
-	var regressed: Dictionary = _nodes.duplicate(true)
-	var gate: Dictionary = (regressed[MUSKETEER_TECH] as Dictionary).duplicate()
-	var prereq: Array = (gate.get("hard_prerequisite_ids", []) as Array).duplicate()
-	prereq.erase("tech.iron_smelting")
-	gate["hard_prerequisite_ids"] = prereq
-	regressed[MUSKETEER_TECH] = gate
-	var gaps := _equipment_slot_gaps(raw, regressed, good_tags)
-	_expect("secondary musketeer melee slot accepts lower quality after iron prerequisite removal",
-		not gaps.has("musketeers/melee_armsQ3"), str(gaps))
-	# 把火枪兵提前到部落战士的科技门。核心槽仍不能接受未解锁的火器。
-	var early := raw.duplicate(true)
-	for unit_value in early.get("units", []):
-		if unit_value is Dictionary and String((unit_value as Dictionary).get("id", "")) == "musketeers":
-			(unit_value as Dictionary)["tech"] = TRIBAL_TECH
-	var early_gaps := _equipment_slot_gaps(early, _nodes, good_tags)
-	_expect("early musketeers leave the firearms slot empty", early_gaps.has("musketeers/firearmsQ1"),
-		str(early_gaps))
+	var tags: PackedStringArray = _good_technology_tags().get("matchlocks", PackedStringArray())
+	_expect("gunpowder weapons unlocks matchlocks",
+		Array(tags).any(func(tag) -> bool: return closure.has(String(tag))), str(tags))
+	_expect("matchlocks have an unlocked producer", _producer_ready("matchlocks", closure))
 
 
 func _check_native_training() -> void:
@@ -500,85 +350,15 @@ func _check_native_training() -> void:
 	_expect("native recruitment, training, battle strength and re-equipment", bool(result.get("ok", false)), report)
 
 
-## 把 tribal_warriors 的门槛改回空串，防线必须报出石矛 / 弓 / upkeep 的违规。
+## 把任一门槛改回空串，防线必须报出来。
 func _check_guard_detects_regression() -> void:
-	var raw := _read_json(MILITARY_PATH)
-	if raw.is_empty() or _nodes.is_empty():
-		return
-	var regressed := raw.duplicate(true)
-	var units: Array = regressed.get("units", [])
-	var patched := false
-	for i in range(units.size()):
-		if units[i] is Dictionary \
-				and String((units[i] as Dictionary).get("id", "")) == "tribal_warriors":
-			var unit: Dictionary = (units[i] as Dictionary).duplicate()
-			unit["tech"] = ""
-			units[i] = unit
-			patched = true
-	_expect("regression fixture patched the tribal gate", patched)
-	if not patched:
-		return
-	var violations := _day_zero_violations(regressed, _compile(regressed),
-		_day_zero_technologies(), _good_technology_tags())
-	var found := false
-	for violation in violations:
-		if String(violation).contains("tribal_warriors"):
-			found = true
-	_expect("guard rejects an always-unlocked tribal_warriors", found, str(violations))
-	var unguarded_militia := raw.duplicate(true)
-	var m_units: Array = unguarded_militia.get("units", [])
-	for i in range(m_units.size()):
-		if m_units[i] is Dictionary and String((m_units[i] as Dictionary).get("id", "")) == "militia":
-			var m_unit: Dictionary = (m_units[i] as Dictionary).duplicate()
-			m_unit["tech"] = ""
-			m_units[i] = m_unit
-	var m_violations := _day_zero_violations(unguarded_militia, _compile(unguarded_militia),
-		_day_zero_technologies(), _good_technology_tags())
-	_expect("guard rejects an always-unlocked militia", not m_violations.is_empty(), str(m_violations))
-
-
-## 补给类（fodder / ammunition / fuel / upkeep）是持续消耗、按候选 OR 结算，
-## 不是训练能否完成的门槛。这里只报告缺口，不当作硬失败：某些缺口（如
-## 火药时代之前的攻城营弹药）属于独立的数值设计债，见成本表 §8。
-func _report_supply_gaps() -> void:
 	var raw := _read_json(MILITARY_PATH)
 	if raw.is_empty():
 		return
-	var compiled := _compile(raw)
-	if not bool(compiled.get("ok", false)):
-		return
-	var good_ids := _economy_good_ids()
-	var rows: Array = compiled.get("supply_goods", [])
-	var good_tags := _good_technology_tags()
-	var gaps: Array = []
-	for unit_value in raw.get("units", []):
-		if not unit_value is Dictionary:
-			continue
-		var unit: Dictionary = unit_value
-		var tech_id := str(unit.get("tech", "")).strip_edges()
-		var closure := _closure_of(tech_id, _nodes) if not tech_id.is_empty() \
-			else _day_zero_technologies()
-		var idle: Dictionary = unit.get("supply_idle", {})
-		var combat: Dictionary = unit.get("supply_combat", {})
-		for supply_class in range(mini(SUPPLY_CLASS_COUNT, rows.size())):
-			var key := str(SUPPLY_CLASS_IDS[supply_class])
-			if float(idle.get(key, 0.0)) <= 0.0 and float(combat.get(key, 0.0)) <= 0.0:
-				continue
-			var any := false
-			var row: PackedInt32Array = rows[supply_class]
-			for index_value in row:
-				var index := int(index_value)
-				if index < 0 or index >= good_ids.size():
-					continue
-				var good_id := String(good_ids[index])
-				var tags: PackedStringArray = good_tags.get(good_id, PackedStringArray())
-				var unlocked := false
-				for tag in tags:
-					if closure.has(String(tag)):
-						unlocked = true
-				if unlocked and _producer_ready(good_id, closure):
-					any = true
-			if not any:
-				gaps.append("%s/%s" % [str(unit.get("id", "")), key])
-	print("  [info] supply-class reachability gaps (not a hard gate): %d %s"
-		% [gaps.size(), str(gaps.slice(0, 8))])
+	for sample in [["units", "militia"], ["units", "conscript"], ["gear", "rifles"]]:
+		var regressed := raw.duplicate(true)
+		for row_value in regressed.get(sample[0], []):
+			if String((row_value as Dictionary).get("id", "")) == sample[1]:
+				(row_value as Dictionary)["tech"] = ""
+		_expect("guard rejects an ungated %s" % sample[1],
+			_ungated_entries(regressed).has("%s/%s" % sample), str(_ungated_entries(regressed)))

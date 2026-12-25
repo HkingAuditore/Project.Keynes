@@ -11,10 +11,10 @@ func _init() -> void:
 	var catalog: Dictionary = Catalog.compile_native_catalog()
 	_expect("catalog compiles", bool(catalog.get("ok", false)))
 	catalog.erase("ok")
-	# The default starting regime blocks private investment. Run the
-	# comparison under the council, with the same catalog of recipes.
-	catalog.political_regime_ids = PackedStringArray(["local_council"])
-	catalog.political_regime_capability_bits = PackedInt32Array([0])
+	# The default starting law blocks private investment. Run the
+	# comparison under free_market (CAP_PRIVATE_INVESTMENT = 4).
+	catalog.political_regime_ids = PackedStringArray(["free_market"])
+	catalog.political_regime_capability_bits = PackedInt32Array([4])
 	catalog.political_regime_required_technology_ids = PackedStringArray([""])
 	var profile: Dictionary = load("res://data/economy/default_economy.tres").to_native_profile()
 	_test_unit_cost_symmetry_and_in_kind_incumbent(catalog, profile)

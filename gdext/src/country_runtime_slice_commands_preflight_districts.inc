@@ -32,7 +32,27 @@
             created.center_cell = command.cell;
             created.tax_policy_id = 0u;
             created.name_override = command.display_name;
+            const int32_t created_id = created.district_id;
             batch.admin_districts.push_back(std::move(created));
+            {
+                std::vector<int32_t> owners = _cell_country_slot;
+                for (const int32_t delta_cell : batch.cell_delta_order)
+                    owners[static_cast<size_t>(delta_cell)] = owner_of(delta_cell);
+                std::vector<AdminDistrictSpec> specs;
+                for (const AdminDistrict &d : batch.admin_districts) {
+                    if (d.country_slot == slot) {
+                        specs.push_back(AdminDistrictSpec{d.district_id, d.center_cell});
+                    }
+                }
+                std::sort(specs.begin(), specs.end(),
+                          [](const AdminDistrictSpec &a, const AdminDistrictSpec &b) {
+                              return a.district_id < b.district_id;
+                          });
+                claim_uncovered_cells_for_district(
+                    _district_topology, owners, slot, country_water_capability(slot),
+                    country_district_radius_cost(slot), specs, created_id,
+                    batch.cell_district_override);
+            }
             ++batch.countries.state_version[static_cast<size_t>(slot)];
             mark_country(slot);
             event_country_handle = command.target_handle;
@@ -63,8 +83,16 @@
                 error = "country_admin_district_capital_protected";
                 break;
             }
-            batch.district_tax_updates.erase(it->district_id);
+            const int32_t removed_id = it->district_id;
+            batch.district_tax_updates.erase(removed_id);
             batch.admin_districts.erase(it);
+            for (auto lock = batch.cell_district_override.begin();
+                 lock != batch.cell_district_override.end();) {
+                if (lock->second == removed_id)
+                    lock = batch.cell_district_override.erase(lock);
+                else
+                    ++lock;
+            }
             ++batch.countries.state_version[static_cast<size_t>(slot)];
             mark_country(slot);
             event_country_handle = command.target_handle;
@@ -102,14 +130,24 @@
                 error = "country_admin_district_center_exists";
                 break;
             }
+            const int32_t old_center = target_dist->center_cell;
             target_dist->center_cell = command.cell;
-            // The seat moved: every manual lock of this district is void.
-            for (auto lock = batch.cell_district_override.begin();
-                 lock != batch.cell_district_override.end();) {
-                if (lock->second == target_dist->district_id)
-                    lock = batch.cell_district_override.erase(lock);
-                else
-                    ++lock;
+            // Preserve existing district members on seat relocation; prune only
+            // cells outside the new seat's reach or disconnected.
+            batch.cell_district_override.erase(command.cell);
+            if (old_center >= 0 && old_center != command.cell) {
+                batch.cell_district_override[old_center] = target_dist->district_id;
+            }
+            {
+                std::vector<int32_t> owners = _cell_country_slot;
+                for (const int32_t delta_cell : batch.cell_delta_order)
+                    owners[static_cast<size_t>(delta_cell)] = owner_of(delta_cell);
+                std::vector<AdminDistrictSpec> specs;
+                std::vector<int32_t> effective = _cell_district_id;
+                AdminDistrictSolveResult solved;
+                solve_staged_country_districts(slot, owners, batch.admin_districts,
+                                               batch.cell_district_override, specs,
+                                               effective, solved);
             }
             ++batch.countries.state_version[static_cast<size_t>(slot)];
             mark_country(slot);
@@ -147,19 +185,27 @@
                 break;
             }
             // The capital district is the protected seat. It follows the
-            // capital so its name, tax policy and id stay put.
+            // capital so its name, tax policy, id and reachable members stay put.
             if (capital_district != nullptr) {
                 const int32_t moved_id = capital_district->district_id;
                 capital_district->center_cell = command.cell;
-                for (auto lock = batch.cell_district_override.begin();
-                     lock != batch.cell_district_override.end();) {
-                    if (lock->second == moved_id)
-                        lock = batch.cell_district_override.erase(lock);
-                    else
-                        ++lock;
+                batch.cell_district_override.erase(command.cell);
+                if (old_capital >= 0 && old_capital != command.cell) {
+                    batch.cell_district_override[old_capital] = moved_id;
                 }
             }
             batch.countries.capital_cell[static_cast<size_t>(slot)] = command.cell;
+            {
+                std::vector<int32_t> owners = _cell_country_slot;
+                for (const int32_t delta_cell : batch.cell_delta_order)
+                    owners[static_cast<size_t>(delta_cell)] = owner_of(delta_cell);
+                std::vector<AdminDistrictSpec> specs;
+                std::vector<int32_t> effective = _cell_district_id;
+                AdminDistrictSolveResult solved;
+                solve_staged_country_districts(slot, owners, batch.admin_districts,
+                                               batch.cell_district_override, specs,
+                                               effective, solved);
+            }
             ++batch.countries.state_version[static_cast<size_t>(slot)];
             mark_country(slot);
             event_country_handle = command.target_handle;
@@ -171,9 +217,9 @@
                 error = "country_handle_invalid";
                 break;
             }
-            // Judge against the staged view: owners, districts and locks as the
-            // earlier commands of this batch left them. The worker path rebuilds
-            // the same view after every command, so both agree.
+            // Judge against the staged view: owners, districts and members as
+            // the earlier commands of this batch left them. The worker path
+            // rebuilds the same view after every command, so both agree.
             std::vector<int32_t> owners = _cell_country_slot;
             for (const int32_t delta_cell : batch.cell_delta_order)
                 owners[static_cast<size_t>(delta_cell)] = owner_of(delta_cell);
@@ -183,29 +229,47 @@
             solve_staged_country_districts(slot, owners, batch.admin_districts,
                                            batch.cell_district_override, specs,
                                            effective, solved);
-            const AdminAssignmentVerdict verdict =
-                command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT
-                    ? admin_district_check_assignment(
-                          _district_topology, owners, slot, specs, solved.in_range,
-                          effective, command.cell, command.aux)
-                    : admin_district_check_release(
-                          batch.cell_district_override, owners, slot, specs,
-                          command.cell);
+            AdminAssignmentVerdict verdict = AdminAssignmentVerdict::OK;
+            if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT) {
+                int32_t target_center = -1;
+                for (const AdminDistrictSpec &sp : specs) {
+                    if (sp.district_id == command.aux) {
+                        target_center = sp.center_cell;
+                        break;
+                    }
+                }
+                std::vector<uint8_t> target_in_range;
+                if (target_center >= 0) {
+                    compute_district_reach_mask(
+                        _district_topology, owners, slot,
+                        country_water_capability(slot),
+                        country_district_radius_cost(slot), target_center,
+                        target_in_range, nullptr);
+                }
+                verdict = admin_district_check_assignment(
+                    _district_topology, owners, slot, specs, target_in_range,
+                    effective, command.cell, command.aux);
+            } else {
+                verdict = admin_district_check_release(
+                    batch.cell_district_override, owners, slot, specs,
+                    command.cell);
+            }
             if (verdict != AdminAssignmentVerdict::OK) {
                 error = admin_assignment_error_code(verdict);
                 break;
             }
-            // Administrative spending: the treasury pays, nobody receives.
             const int64_t cost = ADMIN_DISTRICT_BOUNDARY_CHANGE_COST;
-            int64_t &treasury = batch.countries.cash[static_cast<size_t>(slot)];
-            if (treasury < cost ||
-                batch.admin_cash_spent_total >
-                    std::numeric_limits<int64_t>::max() - cost) {
-                error = "country_admin_district_assignment_cash_insufficient";
-                break;
+            if (cost > 0) {
+                int64_t &treasury = batch.countries.cash[static_cast<size_t>(slot)];
+                if (treasury < cost ||
+                    batch.admin_cash_spent_total >
+                        std::numeric_limits<int64_t>::max() - cost) {
+                    error = "country_admin_district_assignment_cash_insufficient";
+                    break;
+                }
+                treasury -= cost;
+                batch.admin_cash_spent_total += cost;
             }
-            treasury -= cost;
-            batch.admin_cash_spent_total += cost;
             if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT)
                 batch.cell_district_override[command.cell] = command.aux;
             else
@@ -232,6 +296,39 @@
                 break;
             }
             target_dist->name_override = command.display_name;
+            ++batch.countries.state_version[static_cast<size_t>(slot)];
+            mark_country(slot);
+            event_country_handle = command.target_handle;
+            event_new_country_slot = slot;
+        } else if (command.opcode == COMMAND_SET_DISTRICT_POPULATION_DECREE ||
+                   command.opcode == COMMAND_SET_DISTRICT_INDUSTRY_DECREE) {
+            int32_t slot = -1;
+            if (!staged_handle(command.target_handle, slot)) {
+                error = "country_handle_invalid";
+                break;
+            }
+            const uint32_t caps = static_cast<size_t>(slot) < batch.countries.political_regime_capability_bits.size()
+                ? batch.countries.political_regime_capability_bits[static_cast<size_t>(slot)] : 0u;
+            if ((caps & CAP_DISTRICT_DECREES) == 0u) {
+                error = "political_regime_lacks_district_decrees";
+                break;
+            }
+            AdminDistrict *target_dist = nullptr;
+            for (AdminDistrict &d : batch.admin_districts) {
+                if (d.country_slot == slot && d.district_id == command.aux) {
+                    target_dist = &d;
+                    break;
+                }
+            }
+            if (target_dist == nullptr) {
+                error = "country_admin_district_not_found";
+                break;
+            }
+            if (command.opcode == COMMAND_SET_DISTRICT_POPULATION_DECREE) {
+                target_dist->population_decree = static_cast<int8_t>(command.tax_rate_basis_points);
+            } else {
+                target_dist->industry_decree_sector = static_cast<int8_t>(command.tax_rate_basis_points);
+            }
             ++batch.countries.state_version[static_cast<size_t>(slot)];
             mark_country(slot);
             event_country_handle = command.target_handle;

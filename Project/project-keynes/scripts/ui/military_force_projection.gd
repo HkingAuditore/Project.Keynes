@@ -257,7 +257,6 @@ static func training_rows(owner: MilitaryViewModel) -> Array:
 		var total := maxi(1, int(order.get("days_total", 1)))
 		var from_unit := int(order.get("from_unit", -1))
 		var to_unit := int(order.get("to_unit", -1))
-		var quality := clampi(int(round(float(order.get("quality_q8", 256)) / MilitaryViewModel.Q8)), 1, 5)
 		rows.append({
 			"id": int(order.get("id", 0)),
 			"cell": int(order.get("cell", -1)),
@@ -266,7 +265,6 @@ static func training_rows(owner: MilitaryViewModel) -> Array:
 			"to_label": owner.unit_name(to_unit),
 			"icon": String(owner.unit_icon(to_unit)),
 			"count": int(order.get("count", 0)),
-			"quality_text": MilitaryViewModel.QUALITY_NAMES[quality],
 			"ready": bool(order.get("equipment_ready", false)),
 			"progress": clampf(float(done) / float(total), 0.0, 1.0),
 			"progress_text": "%d/%d 日" % [done, total],

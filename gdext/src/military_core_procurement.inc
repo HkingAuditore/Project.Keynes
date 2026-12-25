@@ -181,6 +181,13 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                 h.want[(size_t)cls] += mul_q16(units, scale);
             }
         }
+        if (army_kind && !_catalog.gear.empty()) {
+            std::array<int64_t, MILITARY_MAX_SUPPLY_CLASSES> extra{};
+            int64_t total = 0;
+            for (int32_t unit = 0; unit < unit_count; ++unit) total += heads[unit];
+            add_gear_supply(holder, total, extra, true);
+            for (size_t cls = 0; cls < extra.size(); ++cls) h.want[cls] += mul_q16(extra[cls], scale);
+        }
         // Held stock (need units per class, equipment categories covered) through
         // the stock row index, so a holder never scans the whole row table.
         for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
@@ -208,7 +215,9 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
             if (want <= 0) continue;
             if (h.held[(size_t)cls] < (want + 1) / 2) below = true;
         }
-        if (!below) return;
+        std::vector<std::pair<int32_t, int64_t>> short_gear;
+        if (army_kind) gear_shortfalls(holder, short_gear);
+        if (!below && short_gear.empty()) return;
         h.entry_begin = (int32_t)ds.entries.size();
         h.entry_count = 0;
         ds.holders.push_back(h);
@@ -328,6 +337,23 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                 if (cls == MILITARY_SUPPLY_RATION)
                     e.today = h.want[(size_t)cls] / reserve_days(h.country) - h.held[(size_t)cls] - e.in_flight;
                 entries.push_back(e);
+            }
+            if (h.kind == MILITARY_LOT_ARMY) {
+                std::vector<std::pair<int32_t, int64_t>> short_gear;
+                gear_shortfalls(h.holder, short_gear);
+                for (const auto &[category, want] : short_gear) {
+                    DemandEntry e;
+                    e.country = h.country;
+                    e.cell = h.cell;
+                    e.slot = (int32_t)hi;
+                    e.kind = h.kind;
+                    e.cls = -1;
+                    e.category = category;
+                    e.min_quality = 1;
+                    e.core = 1;
+                    e.want = want;
+                    entries.push_back(e);
+                }
             }
         }
         h.entry_count = (int32_t)entries.size() - h.entry_begin;

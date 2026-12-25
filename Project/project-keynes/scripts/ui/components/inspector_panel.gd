@@ -55,6 +55,7 @@ signal family_registry_requested
 signal family_colonization_requested(family_handle: int, source_cell: int)
 signal construction_page_requested(sector: String, search: String, sort: String, offset: int)
 signal construction_requested(request: Dictionary)
+signal macro_construction_requested(building_id: String, count: int, building_name: String)
 ## 折叠卡展开/收起：交给宿主切换视图模型的展开状态并重算本页。
 signal construction_fold_action_requested(action: Dictionary)
 signal colonization_requested(request: Dictionary)
@@ -234,6 +235,9 @@ func _ready() -> void:
 			DetailWorkspaces.on_construction_page_requested(self, sector, search, sort, offset))
 	_construction_workspace.build_requested.connect(
 		func(request: Dictionary) -> void: construction_requested.emit(request))
+	_construction_workspace.macro_build_requested.connect(
+		func(bid: String, cnt: int, bname: String) -> void:
+			macro_construction_requested.emit(bid, cnt, bname))
 	_construction_workspace.fold_action_requested.connect(
 		func(action: Dictionary) -> void: construction_fold_action_requested.emit(action))
 	(_kpi_cards[_kpi_cards.size() - 1] as DossierKpiCard).show_divider = false

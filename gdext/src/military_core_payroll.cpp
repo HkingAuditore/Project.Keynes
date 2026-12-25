@@ -65,7 +65,10 @@ void MilitaryCore::run_wages_and_upkeep(const MilitaryWorldDigest &digest,
         if (!_lots.active[i] || _lots.count[i] <= 0) continue;
         const int32_t country = _lots.country_slot[i];
         if (country < 0 || (size_t)country >= wages.size()) continue;
-        const int64_t amount = wages[(size_t)country] * _lots.count[i];
+        const int32_t troop = _lots.unit_type[i];
+        const int64_t amount = troop >= 0 && size_t(troop) < _catalog.units.size()
+            ? (wages[(size_t)country] * _lots.count[i] * _catalog.units[(size_t)troop].wage_q16) >> 16
+            : wages[(size_t)country] * _lots.count[i];
         if (amount <= 0) continue;
         const int32_t holder = _lots.location[i];
         const bool army = _lots.location_kind[i] == (uint8_t)MILITARY_LOT_ARMY;
@@ -85,7 +88,9 @@ void MilitaryCore::run_wages_and_upkeep(const MilitaryWorldDigest &digest,
         const auto country = country_slot_for_handle(group.country);
         if (country < 0) continue;
         for (const auto &move : group.transfers) {
-            const auto amount = wages[country] * move.heads;
+            const auto amount = size_t(move.unit) < _catalog.units.size()
+                ? (wages[country] * move.heads * _catalog.units[(size_t)move.unit].wage_q16) >> 16
+                : wages[country] * move.heads;
             if (amount <= 0) continue;
             demands[country] += amount;
             rows.push_back({country, int32_t(move.lane >> 32), 2, amount, &move});

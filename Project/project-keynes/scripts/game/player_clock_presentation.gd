@@ -117,19 +117,34 @@ static func _on_speed_selected(owner: PlayerController, speed: float) -> void:
 
 
 
-static func _on_pause_menu_visibility_changed(owner: PlayerController, open: bool) -> void:
-	if owner._world_clock == null:
+static func set_modal_pause(owner: PlayerController, source: StringName, active: bool) -> void:
+	if owner._world_clock == null or source.is_empty():
 		return
-	if open:
-		owner._state.pause_before_menu = owner._world_clock.paused
-		owner._world_clock.pause(true)
-	else:
-		if owner._runtime_host != null and owner._runtime_host.has_method("is_runtime_fault_paused") \
-				and owner._runtime_host.is_runtime_fault_paused():
+	var sources: Dictionary = owner._state.modal_pause_sources
+	if active:
+		if sources.has(source):
+			return
+		var was_empty := sources.is_empty()
+		sources[source] = true
+		if was_empty:
+			owner._state.pause_before_menu = owner._world_clock.paused
 			owner._world_clock.pause(true)
-		else:
-			owner._world_clock.pause(owner._state.pause_before_menu)
+	else:
+		if not sources.has(source):
+			return
+		sources.erase(source)
+		if sources.is_empty():
+			if owner._runtime_host != null and owner._runtime_host.has_method("is_runtime_fault_paused") \
+					and owner._runtime_host.is_runtime_fault_paused():
+				owner._world_clock.pause(true)
+			else:
+				owner._world_clock.pause(owner._state.pause_before_menu)
 	owner.sync_ui()
+
+
+
+static func _on_pause_menu_visibility_changed(owner: PlayerController, open: bool) -> void:
+	set_modal_pause(owner, &"pause_menu", open)
 
 
 

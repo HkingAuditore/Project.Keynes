@@ -198,10 +198,13 @@ func _case_pick_toggle_and_release() -> void:
 	_expect("clicking a locked cell queues a release",
 		(host._district_boundary_session.release as PackedInt32Array) == PackedInt32Array([20]))
 	_expect("the bar offers the confirmation", bool(host._district_boundary_bar.state.get("can_confirm", false)))
-	_expect("the bar states the cost of both changes",
-		String(host._district_boundary_bar.state.get("meta", "")).find("划入 1 · 解除 1") >= 0)
+	_expect("the bar states both change counts",
+		String(host._district_boundary_bar.state.get("meta", "")).find("划入 1 · 移出 1") >= 0)
 	BoundaryRoutes.handle_map_cell(host, 20)
 	_expect("clicking the queued release cancels it", (host._district_boundary_session.release as PackedInt32Array).is_empty())
+	BoundaryRoutes.handle_hover(host, 20)
+	_expect("hovering a member of the target district offers removal to independent",
+		String(host._district_boundary_bar.state.get("meta", "")).find("移出") >= 0)
 
 
 func _case_rejected_pick_is_dropped_with_reason() -> void:

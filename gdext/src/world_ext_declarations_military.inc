@@ -32,6 +32,9 @@
     godot::Dictionary preview_military_path(int64_t army, int64_t cell);
     godot::Dictionary evaluate_military_peace(int64_t war_id, int64_t proposer,
                                               const godot::Array &terms) const;
+    godot::Dictionary evaluate_diplomacy_trade(int64_t proposer, int64_t target,
+                                               const godot::Array &items) const;
+    godot::Dictionary get_diplomacy_tradeable_cells(int64_t owner, int64_t other) const;
     godot::Dictionary get_military_catalog_view() const;
     godot::PackedByteArray encode_military_state() const;
     godot::Dictionary restore_military_state(const godot::PackedByteArray &bytes);

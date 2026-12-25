@@ -551,27 +551,38 @@ static func _gm_try_apply_prosper_regime(host, country, entry: Dictionary,
 	var snap: Dictionary = country.snapshot(handle)
 	if not bool(snap.get("ok", false)):
 		return "waiting"
-	if String(snap.get("political_regime_key", "")) == "classical_liberalism":
-		entry["regime_done"] = true
-		return "done"
+	var politics: Dictionary = snap.get("politics", {})
+	var active_keys: PackedStringArray = politics.get("active_regime_keys", PackedStringArray())
 	var completed: PackedStringArray = snap.get("technology_ids", PackedStringArray())
-	if not completed.has("tech.global_exchange"):
-		if exploration_era_idx >= 0 and era_target < exploration_era_idx:
-			entry["regime_done"] = true
-			return "done"
+	var targets := [
+		{"law": &"non_intervention", "tech": "tech.fiscal_non_intervention"},
+		{"law": &"free_market", "tech": "tech.private_investment_charter"},
+		{"law": &"free_movement", "tech": "tech.free_migration_charter"},
+	]
+	var pending_any := false
+	for item in targets:
+		var law_key := String(item["law"])
+		if active_keys.has(law_key):
+			continue
+		if not completed.has(String(item["tech"])):
+			if exploration_era_idx >= 0 and era_target < exploration_era_idx:
+				continue
+			pending_any = true
+			continue
+		var regime_result: Dictionary = country.set_political_regime(handle,
+			item["law"], effective_day, host._gm_sequence)
+		if _gm_is_queue_full(regime_result):
+			return "capacity"
+		host._gm_sequence += 1
+		if not bool(regime_result.get("ok", false)):
+			failures.append("国家 %d 法律(%s)：%s" % [handle, law_key,
+				_gm_result_reason(regime_result, "rejected")])
+	if pending_any:
 		if regime_deadline_day >= 0 and effective_day > regime_deadline_day:
 			entry["regime_done"] = true
-			failures.append("国家 %d 政体：political_regime_locked" % handle)
+			failures.append("国家 %d 法律：political_regime_locked" % handle)
 			return "done"
 		return "waiting"
-	var regime_result: Dictionary = country.set_political_regime(handle,
-		&"classical_liberalism", effective_day, host._gm_sequence)
-	if _gm_is_queue_full(regime_result):
-		return "capacity"
-	host._gm_sequence += 1
-	if not bool(regime_result.get("ok", false)):
-		failures.append("国家 %d 政体：%s" % [handle,
-			_gm_result_reason(regime_result, "rejected")])
 	entry["regime_done"] = true
 	return "done"
 

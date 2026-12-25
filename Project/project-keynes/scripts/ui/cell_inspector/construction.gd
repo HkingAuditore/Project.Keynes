@@ -61,7 +61,7 @@ func build_construction_entry(host, cell_idx: int) -> Dictionary:
 		entry["mode"] = "regime_private"
 		entry["regime_name"] = regime_name
 		entry["title"] = "民间自主建造"
-		entry["message"] = "当前体制不开放国库建造。"
+		entry["message"] = "当前国家投资法律不开放国库建造。"
 		entry["hint"] = "「%s」不开放国库民用建造，可用营业税引导投资" % regime_name
 		entry["district_id"] = ConstructionContext.cell_district_id(host, cell_idx)
 		return entry

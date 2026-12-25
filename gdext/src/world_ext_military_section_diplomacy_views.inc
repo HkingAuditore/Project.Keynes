@@ -122,6 +122,21 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
         entry["non_aggression_until"] = core.non_aggression_until(slot, other);
         entry["nap_cooldown_until"] = core.nap_cooldown_until(slot, other);
         entry["alliance_cooldown_until"] = core.alliance_cooldown_until(slot, other);
+        entry["defensive_pact"] = core.has_defensive_pact(slot, other);
+        entry["defensive_pact_cooldown_until"] = core.defensive_pact_cooldown_until(slot, other);
+        entry["trade_agreement"] = core.has_trade_agreement(slot, other, view_day);
+        entry["trade_agreement_until"] = core.trade_agreement_until(slot, other);
+        entry["trade_agreement_cooldown_until"] = core.trade_agreement_cooldown_until(slot, other);
+        entry["reputation"] = static_cast<int64_t>(core.country_reputation(us));
+        entry["their_reputation"] = static_cast<int64_t>(core.country_reputation(other_h));
+        const DiplomacyDirectedRow *us_dir = core.find_diplo_directed(us, other_h);
+        const DiplomacyDirectedRow *them_dir = core.find_diplo_directed(other_h, us);
+        entry["embargo_lift_lock_until"] = us_dir ? us_dir->embargo_lift_lock_until : int64_t(-1);
+        entry["tariff_lock_until"] = us_dir ? us_dir->tariff_lock_until : int64_t(-1);
+        entry["tariff_lock_max_bp"] = static_cast<int64_t>(us_dir ? us_dir->tariff_lock_max_bp : DIPLOMACY_TARIFF_MAX_BP);
+        entry["their_embargo_lift_lock_until"] = them_dir ? them_dir->embargo_lift_lock_until : int64_t(-1);
+        entry["their_tariff_lock_until"] = them_dir ? them_dir->tariff_lock_until : int64_t(-1);
+        entry["their_tariff_lock_max_bp"] = static_cast<int64_t>(them_dir ? them_dir->tariff_lock_max_bp : DIPLOMACY_TARIFF_MAX_BP);
         // An order given now executes tomorrow at the earliest.
         const auto war = core.war_eligibility(slot, other, view_day + 1);
         entry["war_reason"] = String(war.reason());
@@ -153,7 +168,10 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
         entry["accept_open_borders"] = pack_accept(other, DIPLO_TREATY_OPEN_BORDERS);
         entry["accept_non_aggression"] = pack_accept(other, DIPLO_TREATY_NON_AGGRESSION);
         entry["accept_alliance"] = pack_accept(other, DIPLO_TREATY_ALLIANCE);
+        entry["accept_defensive_pact"] = pack_accept(other, DIPLO_TREATY_DEFENSIVE_PACT);
+        entry["accept_trade_agreement"] = pack_accept(other, DIPLO_TREATY_TRADE_AGREEMENT);
         diplomacy[static_cast<int64_t>(other)] = entry;
     }
     out["diplomacy"] = diplomacy;
+    out["diplomacy_reputation"] = static_cast<int64_t>(core.country_reputation(us));
 }

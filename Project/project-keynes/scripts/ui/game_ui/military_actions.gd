@@ -1,5 +1,7 @@
 extends RefCounted
 
+const MilitaryFrontRoutes = preload("res://scripts/ui/game_ui/military_front_routes.gd")
+
 static func _on_military_state_building_requested(host, request: Dictionary) -> void:
 	if host._player_controller == null:
 		return
@@ -104,6 +106,7 @@ static func _show_result(host, result: Dictionary) -> void:
 
 
 static func apply_military_command_settled(host, id: StringName, result: Dictionary) -> void:
+	MilitaryFrontRoutes.command_settled(host, id, result)
 	var panel = host._right_panel
 	if panel != null:
 		var ok := bool(result.get("ok", false))
@@ -114,6 +117,13 @@ static func apply_military_command_settled(host, id: StringName, result: Diction
 		elif id == &"military.state.demolish":
 			panel.release_military_ledger_busy()
 			panel.set_military_ledger_feedback(message, ok)
+			if host._selected_cell != null and int(host._selected_cell.index) == int(result.get("cell_idx", -1)):
+				panel.set_construction_feedback(message, ok)
+				if host.is_inside_tree():
+					var frame: Signal = host.get_tree().process_frame
+					var refresh: Callable = host._refresh_building_workspace.bind(true)
+					if not frame.is_connected(refresh):
+						frame.connect(refresh, CONNECT_ONE_SHOT)
 		elif not ok and id == &"military.train":
 			panel.set_military_army_feedback(message, false)
 			panel.set_military_ledger_feedback(message, false)

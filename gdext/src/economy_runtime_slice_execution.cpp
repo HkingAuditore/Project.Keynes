@@ -298,7 +298,8 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
         const BuildingType &view_type =
             _building_types[static_cast<size_t>(view.type_id)];
         // Military v1: state-owned lots are never reviewed for liquidation.
-        if (view_type.kind == 3 || country_controls_civil_buildings(view.cell)) return;
+        // Private investment ban exempts civil buildings from bankruptcy liquidation.
+        if (view_type.kind == 3 || private_investment_blocked(view.cell)) return;
         state = view.operating_state;
         if (state == 0) {
             if (view_type.owner_slots_per_building <= 0 ||

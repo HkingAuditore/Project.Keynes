@@ -24,7 +24,10 @@
     countries.territory_count.resize(country_count);
     countries.cash.resize(country_count);
     countries.state_version.resize(country_count);
+    const size_t regime_slot_count = _political_regime_slot_ids.size();
     countries.political_regime_id.resize(country_count, 0);
+    countries.political_regime_slot_laws.resize(
+        static_cast<size_t>(country_count) * regime_slot_count, 0);
     countries.political_regime_capability_bits.resize(country_count, 0);
     countries.capital_cell.resize(country_count, -1);
     std::unordered_set<std::string> stable_ids;
@@ -33,7 +36,61 @@
             !read_string(bytes, cursor, countries.stable_id[slot]) || !read_string(bytes, cursor, countries.display_name[slot]) ||
             !read_le(bytes, cursor, countries.territory_count[slot]) || !read_le(bytes, cursor, countries.cash[slot]) ||
             !read_le(bytes, cursor, countries.state_version[slot])) { error = "country_save_country_record_truncated"; return false; }
-        if (version >= 15) {
+        if (version >= 19) {
+            if (!read_le(bytes, cursor, countries.political_regime_id[slot]) ||
+                !read_le(bytes, cursor, countries.political_regime_capability_bits[slot]) ||
+                !read_le(bytes, cursor, countries.capital_cell[slot])) {
+                error = "country_save_country_record_truncated";
+                return false;
+            }
+            int32_t saved_slot_count = 0;
+            if (!read_le(bytes, cursor, saved_slot_count) ||
+                saved_slot_count != static_cast<int32_t>(regime_slot_count)) {
+                error = "country_save_political_regime_invalid";
+                return false;
+            }
+            uint32_t expected_caps = 0u;
+            const size_t base = static_cast<size_t>(slot) * regime_slot_count;
+            for (size_t rs = 0; rs < regime_slot_count; ++rs) {
+                int32_t law = -1;
+                if (!read_le(bytes, cursor, law)) {
+                    error = "country_save_country_record_truncated";
+                    return false;
+                }
+                if (law < 0 || static_cast<size_t>(law) >= _political_regime_ids.size() ||
+                    static_cast<size_t>(law) >= _political_regime_law_slot_indices.size() ||
+                    _political_regime_law_slot_indices[static_cast<size_t>(law)] != static_cast<int32_t>(rs)) {
+                    error = "country_save_political_regime_invalid";
+                    return false;
+                }
+                countries.political_regime_slot_laws[base + rs] = law;
+                expected_caps |= _political_regime_capability_bits[static_cast<size_t>(law)];
+            }
+            for (size_t s = 0; s < regime_slot_count; ++s) {
+                const int32_t left = countries.political_regime_slot_laws[base + s];
+                if (static_cast<size_t>(left + 1) >= _political_regime_incompatible_offsets.size()) continue;
+                const int32_t begin = _political_regime_incompatible_offsets[static_cast<size_t>(left)];
+                const int32_t end = _political_regime_incompatible_offsets[static_cast<size_t>(left + 1)];
+                for (size_t t = s + 1; t < regime_slot_count; ++t) {
+                    const int32_t right = countries.political_regime_slot_laws[base + t];
+                    for (int32_t e = begin; e < end; ++e) {
+                        if (_political_regime_incompatible_ids[static_cast<size_t>(e)] == right) {
+                            error = "country_save_political_regime_incompatible";
+                            return false;
+                        }
+                    }
+                }
+            }
+            if ((regime_slot_count > 0 && countries.political_regime_id[slot] != countries.political_regime_slot_laws[base]) ||
+                countries.political_regime_capability_bits[slot] != expected_caps) {
+                error = "country_save_political_regime_invalid";
+                return false;
+            }
+        } else if (version >= 15) {
+            if (regime_slot_count > 1u) {
+                error = "country_save_political_regime_version_unsupported";
+                return false;
+            }
             if (!read_le(bytes, cursor, countries.political_regime_id[slot]) ||
                 !read_le(bytes, cursor, countries.political_regime_capability_bits[slot])) {
                 error = "country_save_country_record_truncated";
@@ -46,18 +103,26 @@
                 error = "country_save_political_regime_invalid";
                 return false;
             }
+            if (regime_slot_count == 1u)
+                countries.political_regime_slot_laws[static_cast<size_t>(slot)] = countries.political_regime_id[slot];
             if (version >= 16 &&
                 !read_le(bytes, cursor, countries.capital_cell[slot])) {
                 error = "country_save_country_record_truncated";
                 return false;
             }
         } else {
+            if (regime_slot_count > 1u) {
+                error = "country_save_political_regime_version_unsupported";
+                return false;
+            }
             const auto legacy = _political_regime_index.find("local_council");
             countries.political_regime_id[slot] = legacy == _political_regime_index.end() ? 0 : legacy->second;
             countries.political_regime_capability_bits[slot] =
                 countries.political_regime_id[slot] >= 0 &&
                 static_cast<size_t>(countries.political_regime_id[slot]) < _political_regime_capability_bits.size()
                 ? _political_regime_capability_bits[static_cast<size_t>(countries.political_regime_id[slot])] : 0u;
+            if (regime_slot_count == 1u)
+                countries.political_regime_slot_laws[static_cast<size_t>(slot)] = countries.political_regime_id[slot];
         }
         // v14 admits annexed (inactive) records: they keep their identity and
         // bumped generation, own no territory and hold no treasury.

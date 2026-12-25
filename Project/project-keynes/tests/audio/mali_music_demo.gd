@@ -76,9 +76,10 @@ func _ready() -> void:
 	var vol := HSlider.new()
 	vol.max_value = 1.0
 	vol.step = 0.01
-	vol.value = float(GameSettings.values().master_volume)
+	var gs := get_node("/root/GameSettings")
+	vol.value = float(gs.values().master_volume)
 	vol.value_changed.connect(func(value: float) -> void:
-		GameSettings.update({"master_volume": value}, false)
+		gs.update({"master_volume": value}, false)
 		_refresh())
 	box.add_child(vol)
 

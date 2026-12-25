@@ -1,10 +1,15 @@
 extends RefCounted
 
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
+
 # Passive restore preparation. No retained host, process, signal or new await.
 static func prepare(bundle: Dictionary, generator: Object, map_data,
         restore: Callable, clock: Object, options: Dictionary,
         emit_failure: Callable, failure: Callable) -> Dictionary:
 	if not bundle.is_empty():
+		SessionDiagnosticsScript.record_breadcrumb("save_restore_start", {
+			"slot_id": String(bundle.get("slot_id", "")),
+		})
 		generator._runtime_climate_catalog_hash_for_map(map_data) # Before dynamic terrain restore.
 		var restore_result: Dictionary = restore.call()
 		if not bool(restore_result.get("ok", false)):
@@ -27,6 +32,9 @@ static func prepare(bundle: Dictionary, generator: Object, map_data,
 		if clock != null:
 			options.clock_was_paused = clock.paused
 			clock.pause(true)
+		SessionDiagnosticsScript.record_breadcrumb("save_restore_done", {
+			"slot_id": String(bundle.get("slot_id", "")),
+		})
 		bundle.clear()
 	return {"ok": true}
 

@@ -102,7 +102,7 @@ func _begin_formal_session() -> void:
 	config.base.map_height = int(_args.get("height", DEFAULT_MAP_HEIGHT))
 	config.base.initial_seed = int(_args.get("seed", DEFAULT_SEED))
 	config.apply_land_layout("two")
-	var result: Dictionary = GameFlow.begin_new_game(config)
+	var result: Dictionary = root.get_node("GameFlow").begin_new_game(config)
 	if not bool(result.get("ok", false)):
 		_fail("GameFlow.begin_new_game failed: %s" % JSON.stringify(result))
 		return

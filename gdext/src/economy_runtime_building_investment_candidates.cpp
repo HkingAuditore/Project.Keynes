@@ -363,6 +363,14 @@ bool NativeEconomyRuntime::investment_evaluate_cell_types(
                 ++_investment_sparse_mismatches;
                 _investment_sparse_runtime_disabled = true;
             }
+            if (cell >= 0 && static_cast<size_t>(cell) < _epoch_cell_industry_decree_sector.size()) {
+                const int8_t preferred_sector = _epoch_cell_industry_decree_sector[static_cast<size_t>(cell)];
+                if (preferred_sector >= 0 && preferred_sector == type.economic_sector && type_best.score_q16 > 0) {
+                    int64_t decree_sat = 0;
+                    type_best.score_q16 = saturating_add(
+                        type_best.score_q16, std::max<int64_t>(1, type_best.score_q16 / 4), decree_sat);
+                }
+            }
             ctx.insert_candidate(type_best, _investment_portfolio_max_types.get());
         }
     }

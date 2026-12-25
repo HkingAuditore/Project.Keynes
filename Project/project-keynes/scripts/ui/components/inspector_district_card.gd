@@ -148,7 +148,7 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 			UIAnimation.bind_tactile_button(add_btn)
 		elif not is_capital:
 			remove_btn.visible = true
-			remove_btn.tooltip_text = "再次点击确认撤销此治所，原辖区地块将就近并入其他区划或退回独立散地"
+			remove_btn.tooltip_text = "再次点击确认撤销此治所，原辖区地块将退回独立散地"
 			var armed := [false]
 			remove_btn.pressed.connect(func() -> void:
 				if not armed[0]:

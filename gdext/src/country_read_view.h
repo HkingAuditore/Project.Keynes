@@ -60,13 +60,17 @@ public:
         int32_t center_cell = -1;
         uint32_t tax_policy_id = 0;   // index into cell_tax_policies (0 = inherit country default)
         std::string name_override;
+        int8_t population_decree = 0;      // 0=balanced, 1=pull (encourage immigration), 2=push (evacuate)
+        int8_t industry_decree_sector = -1; // -1=none, 0..N=preferred sector index
 
         bool operator==(const AdminDistrict &other) const {
             return district_id == other.district_id &&
                    country_slot == other.country_slot &&
                    center_cell == other.center_cell &&
                    tax_policy_id == other.tax_policy_id &&
-                   name_override == other.name_override;
+                   name_override == other.name_override &&
+                   population_decree == other.population_decree &&
+                   industry_decree_sector == other.industry_decree_sector;
         }
     };
 
@@ -85,6 +89,8 @@ public:
         std::vector<int32_t> country_political_regime_ids;
         std::vector<uint32_t> country_political_regime_capabilities;
         std::vector<uint8_t> country_blocks_private_investment;
+        std::vector<int8_t> cell_population_decree;
+        std::vector<int8_t> cell_industry_decree_sector;
         std::vector<uint64_t> country_technologies;
         std::vector<uint64_t> country_research_signals;
         std::vector<int32_t> income_tax_rates;

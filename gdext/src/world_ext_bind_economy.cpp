@@ -183,6 +183,15 @@ void DCWorldExt::_bind_economy_methods() {
     ClassDB::bind_method(D_METHOD("get_treasury_construction_quotes",
                                   "country_handle", "cell_idx", "type_ids", "count"),
                          &DCWorldExt::get_treasury_construction_quotes, DEFVAL(1));
+    ClassDB::bind_method(D_METHOD("get_treasury_construction_map_quotes",
+                                  "country_handle", "type_id", "count"),
+                         &DCWorldExt::get_treasury_construction_map_quotes, DEFVAL(1));
+    ClassDB::bind_method(D_METHOD("get_colonization_frontier_prospects",
+                                  "country_handle", "visible", "resource_filter_id"),
+                         &DCWorldExt::get_colonization_frontier_prospects, DEFVAL(-1));
+    ClassDB::bind_method(D_METHOD("get_domestic_migration_candidates",
+                                  "country_handle", "anchor_cell", "is_pull_mode"),
+                         &DCWorldExt::get_domestic_migration_candidates, DEFVAL(true));
     ClassDB::bind_method(D_METHOD("get_construction_command_receipts",
                                   "after_receipt_id", "limit"),
                          &DCWorldExt::get_construction_command_receipts,

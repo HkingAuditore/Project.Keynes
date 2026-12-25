@@ -118,6 +118,7 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     PackedInt64Array line_ids, deployed, needs, gaps, daily, fulfilled;
     PackedInt32Array focus, staff_alert, supply_alert, verdicts;
     PackedInt32Array wars, edges, orders, objectives, assigned, push_q16, push_delta, postures, battle_meters;
+    PackedInt32Array targets, days_min, days_max, battle_cells, battle_ages, battle_won, battle_ours, battle_enemy;
     for (const auto &line : core._fronts) {
         if (line.last_contact != core.last_day() || line.edges.empty()) continue;
         const auto *war = core.find_war_const(line.war);
@@ -143,6 +144,16 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
         staff_alert.push_back(brief.staff_level);
         supply_alert.push_back(brief.supply_level);
         verdicts.push_back(slot == core._exploration_observer_slot ? line.assessment.verdict : 0);
+        const bool forecast = slot == core._exploration_observer_slot && line.assessment.attacking;
+        targets.push_back(line.focus_target_cell[side]);
+        days_min.push_back(forecast ? line.assessment.days_min : -1);
+        days_max.push_back(forecast ? line.assessment.days_max : -1);
+        const bool fought = line.days_since_battle <= 2 && line.last_battle_cell >= 0;
+        battle_cells.push_back(fought ? line.last_battle_cell : -1);
+        battle_ages.push_back(fought ? line.days_since_battle : -1);
+        battle_won.push_back(fought && line.last_battle_winner == slot ? 1 : 0);
+        battle_ours.push_back(fought ? line.last_battle_losses[side] : 0);
+        battle_enemy.push_back(fought ? line.last_battle_losses[1 - side] : 0);
         for (const auto &flow : line.supply[side]) {
             daily.push_back(flow.daily_need);
             fulfilled.push_back(flow.fulfilled);
@@ -171,6 +182,14 @@ static void publish_military_strategy(const MilitaryCore &core, int32_t slot, Di
     lines["push_delta_q16"] = push_delta;
     lines["posture"] = postures;
     lines["battle_meter_q16"] = battle_meters;
+    lines["target_cell"] = targets;
+    lines["days_min"] = days_min;
+    lines["days_max"] = days_max;
+    lines["battle_cell"] = battle_cells;
+    lines["battle_age"] = battle_ages;
+    lines["battle_won"] = battle_won;
+    lines["battle_our_losses"] = battle_ours;
+    lines["battle_enemy_losses"] = battle_enemy;
     lines["classes"] = MILITARY_MAX_SUPPLY_CLASSES;
     out["observer_slot"] = slot;
     out["corps_map"] = groups;

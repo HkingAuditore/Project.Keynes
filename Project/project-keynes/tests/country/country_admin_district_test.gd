@@ -101,10 +101,19 @@ func _run() -> void:
 		String(remove_res.get("fatal_reason", "")).find("capital") >= 0)
 
 	# Canal between cell 2 and 3 halves cost (10 -> 5): 0->2 (20) ->3 (25) fits within radius 25!
+	# Sticky ownership does not auto-absorb cell 3 on canal refresh, but cell 3 is now
+	# within capital reach and can be freely assigned.
 	canals[2] = 1 << 0  # dir 0 = right (2 -> 3)
 	canals[3] = 1 << 3  # dir 3 = left  (3 -> 2)
-	_expect("refresh canals extends coverage", bool(ext_stone.refresh_country_district_canals(canals).get("ok", false)))
-	_expect("cell 3 covered after reciprocal canal",
+	_expect("refresh canals updates topology", bool(ext_stone.refresh_country_district_canals(canals).get("ok", false)))
+	_expect("cell 3 stays independent until assigned",
+		int(ext_stone.get_country_cell_district_info(3).get("district_id", -1)) == -1)
+	_expect("assign cell 3 across reciprocal canal queues", bool(ext_stone.submit_country_commands(_commands([{
+		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
+		"day": 1, "sequence": 1, "handle": alpha_stone, "cell": 3, "aux": stone_cap_did,
+	}])).get("ok", false)))
+	_expect("assign cell 3 across reciprocal canal commits", bool(ext_stone.run_country_slice({"day_index": 1}).get("ok", false)))
+	_expect("cell 3 covered after reciprocal canal assignment",
 		int(ext_stone.get_country_cell_district_info(3).get("district_id", -1)) == stone_cap_did)
 	canals[2] = 0
 	canals[3] = 0
@@ -137,13 +146,12 @@ func _run() -> void:
 	_expect("cell 4 uncovered at radius 50", int(ext.get_country_cell_district_info(4).get("district_id", -1)) == -1)
 
 	# Preview adding a second center at cell 4:
-	# - cell 2 is dist 20 from both -> tie breaks to earlier district_id (cap_did)
-	# - cell 3 is dist 30 from 0, dist 10 from 4 -> reassigned to new district
-	# - cells 4..7 are newly covered
+	# - cell 0..3 already belong to cap_did -> MUST NOT be stolen!
+	# - cells 4..7 are uncovered within reach -> newly covered by new district
 	# - cell 9 is behind foreign cell 8 (Beta) -> MUST NOT be covered (foreign transit prohibited)
 	var preview: Dictionary = ext.preview_country_admin_district(alpha, 4)
 	_expect("preview ok and can_create", bool(preview.get("ok", false)) and bool(preview.get("can_create", false)))
-	_expect("preview reassigns cell 3", (preview.get("reassigned_cells", PackedInt32Array()) as PackedInt32Array).has(3))
+	_expect("preview does not steal cell 3 from capital", not (preview.get("reassigned_cells", PackedInt32Array()) as PackedInt32Array).has(3))
 	_expect("preview newly covers cell 7", (preview.get("newly_covered_cells", PackedInt32Array()) as PackedInt32Array).has(7))
 	_expect("preview refuses foreign transit to cell 9", not (preview.get("covered_cells", PackedInt32Array()) as PackedInt32Array).has(9))
 
@@ -155,8 +163,8 @@ func _run() -> void:
 	_expect("add district at cell 4 commits", bool(ext.run_country_slice({"day_index": 1}).get("ok", false)))
 	var east_did := int(ext.get_country_cell_district_info(4).get("district_id", -1))
 	_expect("east district created with higher id", east_did > cap_did)
-	_expect("tie-break on cell 2 keeps earlier district", int(ext.get_country_cell_district_info(2).get("district_id", -1)) == cap_did)
-	_expect("cell 3 nearest to east district", int(ext.get_country_cell_district_info(3).get("district_id", -1)) == east_did)
+	_expect("capital district retains cell 2", int(ext.get_country_cell_district_info(2).get("district_id", -1)) == cap_did)
+	_expect("new seat does not steal cell 3 from capital", int(ext.get_country_cell_district_info(3).get("district_id", -1)) == cap_did)
 	_expect("cell 7 covered by east district", int(ext.get_country_cell_district_info(7).get("district_id", -1)) == east_did)
 	_expect("cell 9 behind Beta remains uncovered", int(ext.get_country_cell_district_info(9).get("district_id", -1)) == -1)
 
@@ -264,7 +272,8 @@ func _run() -> void:
 	_expect("restored state hash matches",
 		int(restored.get_country_state_hash()) == int(ext.get_country_state_hash()))
 
-	# Losing district center cell 4 to Beta dissolves East Province and reassigns cell 3 back to Capital
+	# Losing district center cell 4 to Beta dissolves East Province; its members become independent
+	# while Capital keeps its existing territory untouched.
 	_expect("transfer center cell 4 to Beta queues", bool(ext.submit_country_commands(_commands([{
 		"opcode": CountryFacadeScript.Opcode.TRANSFER_TERRITORY,
 		"day": 7, "sequence": 1, "handle": beta, "cell": 4,
@@ -272,7 +281,7 @@ func _run() -> void:
 	_expect("transfer center cell 4 commits", bool(ext.run_country_slice({"day_index": 7}).get("ok", false)))
 	_expect("east district dissolved on center loss",
 		int((ext.get_country_districts_snapshot(alpha) as Dictionary).get("district_count", -1)) == 1)
-	_expect("cell 3 reassigned back to capital district",
+	_expect("cell 3 stays in capital district",
 		int(ext.get_country_cell_district_info(3).get("district_id", -1)) == cap_did)
 	_expect("cell 5 falls back to uncovered single-cell market",
 		int(ext.get_country_cell_district_info(5).get("district_id", -1)) == -1)

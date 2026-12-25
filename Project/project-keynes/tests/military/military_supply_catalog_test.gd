@@ -231,12 +231,11 @@ func _check_eras(raw: Dictionary, compiled: Dictionary) -> void:
 	tech.technology_era_milestone_indices = swapped
 	var changed := CompilerScript.compile_from_data(raw, economy, tech)
 	_expect("era identity affects catalog hash", changed.get("ok", false) and changed.catalog_hash != compiled.catalog_hash)
-	var units := {}
-	for unit in compiled.units: units[unit.id] = unit
-	for sample in [["militia", 0, SUPPLY_FUEL, 0.0, 0.0], ["cavalry", 2, SUPPLY_FODDER, 2.0, 3.0],
-			["field_artillery", 4, SUPPLY_AMMUNITION, 0.1, 3.5], ["tank_corps", 8, SUPPLY_FUEL, 1.0, 3.0],
-			["drone_swarm", 10, SUPPLY_FUEL, 1.0, 2.5]]:
-		var unit: Dictionary = units.get(sample[0], {})
-		_expect("%s idle rate and combat increment" % sample[0], unit.get("era") == sample[1]
-			and is_equal_approx(unit.supply_idle[sample[2]], sample[3])
-			and is_equal_approx(unit.supply_combat[sample[2]], sample[4]))
+	var gear := {}
+	for row in compiled.gear: gear[row.id] = row
+	for sample in [["stone_spears", 0, "upkeep", 0.05], ["horses", 1, "fodder", 2.0],
+			["bronze_cannon", 3, "ammunition", 1.5], ["modern_tanks", 7, "fuel", 2.0],
+			["combat_drones", 10, "fuel", 1.5]]:
+		var row: Dictionary = gear.get(sample[0], {})
+		_expect("%s era and %s rate" % [sample[0], sample[2]], row.get("era") == sample[1]
+			and is_equal_approx(float(row.get("supply", {}).get(sample[2], 0.0)), sample[3]))

@@ -66,6 +66,9 @@ func _ready() -> void:
 	_session_request = flow.consume_request() if flow != null else {}
 	if _session_request.is_empty():
 		_session_request = {"kind": "new_game", "config": NewGameConfig.create_default().to_dictionary()}
+	SessionDiagnosticsScript.record_breadcrumb("player_scene_ready", {
+		"kind": String(_session_request.get("kind", "")),
+	})
 	# 先接手加载页和请求，入树与图层创建分帧时也不能把加载耗时计入首日天气。
 	var clock_was_processing := _world_clock.is_processing()
 	_world_clock.set_process(false)
@@ -97,6 +100,11 @@ func _ready() -> void:
 
 
 func _prepare_session(loading: WorldLoadingOverlay) -> bool:
+	var req_kind := String(_session_request.get("kind", ""))
+	var configure_detail := {"kind": req_kind}
+	if req_kind == "load_game":
+		configure_detail["slot_id"] = String(_session_request.get("slot_id", ""))
+	SessionDiagnosticsScript.record_breadcrumb("session_configure_start", configure_detail)
 	var result := _runtime_host.configure_session(_session_request)
 	if not bool(result.get("ok", false)):
 		var flow: Node = _game_flow()
@@ -106,10 +114,17 @@ func _prepare_session(loading: WorldLoadingOverlay) -> bool:
 		loading.show_failure_detailed(String(result.get("message", "会话初始化失败。")),
 			String(result.get("code", "")))
 		return false
+	var session_base: Dictionary = _runtime_host.session_config().get("base", {})
+	SessionDiagnosticsScript.record_breadcrumb("session_configure_done", {
+		"kind": req_kind,
+		"width": int(session_base.get("map_width", 0)),
+		"height": int(session_base.get("map_height", 0)),
+		"seed": int(session_base.get("initial_seed", 0)),
+	})
 	_push_visual_toggles()
-	loading.set_restoring(_session_request.get("kind") == "load_game")
+	loading.set_restoring(req_kind == "load_game")
 	_ui_manager.show_loading("正在生成世界...")
-	loading.set_layout_state(_runtime_host.session_config().get("base", {}))
+	loading.set_layout_state(session_base)
 	return true
 
 
@@ -660,10 +675,14 @@ func _process(delta: float) -> void:
 	var confirm_reason := ""
 	if _runtime_host != null and _runtime_host.has_method("player_confirmation_view"):
 		confirm_reason = String(_runtime_host.player_confirmation_view().get("reason", ""))
-	print("[heartbeat] day=%s speed=%.2f paused=%s confirm=%s fps=%.1f stalls=%d scale=%.3f eco_day=%s graph=%s window=%dx%d" % [
+	var mem_suffix := SessionDiagnosticsScript.format_heartbeat_memory_suffix(
+		SessionDiagnosticsScript.collect_runtime_memory_summary()
+	)
+	var mem_part := "" if mem_suffix.is_empty() else (" " + mem_suffix)
+	print("[heartbeat] day=%s speed=%.2f paused=%s confirm=%s fps=%.1f stalls=%d scale=%.3f eco_day=%s graph=%s window=%dx%d%s" % [
 		str(_current_day()), _current_speed(), str(clock_paused), confirm_reason, fps, _sentinel_stall_count,
 		_ui_scale(), str(eco["eco_day"]), str(eco["graph"]),
-		DisplayServer.window_get_size().x, DisplayServer.window_get_size().y])
+		DisplayServer.window_get_size().x, DisplayServer.window_get_size().y, mem_part])
 	if not clock_paused and _current_speed() > 0.0:
 		_print_runtime_day_probe(int(_current_day()), confirm_reason)
 	# 主线程在跑、日期在涨、经济日结却停住 → 这是"经济不动"的唯一可判定信号。

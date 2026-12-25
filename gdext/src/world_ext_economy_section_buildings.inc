@@ -151,6 +151,46 @@ Dictionary DCWorldExt::get_treasury_construction_quotes(
     });
 }
 
+Dictionary DCWorldExt::get_treasury_construction_map_quotes(
+        int64_t country_handle, int type_id, int64_t count) const {
+    if (_economy_runtime == nullptr) return unavailable();
+    NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
+    ReadKey key = read_key(ReadQuery::TREASURY_CONSTRUCTION_MAP_QUOTES,
+                           {country_handle, type_id, count,
+                            static_cast<int64_t>(runtime->construction_quote_revision())});
+    return committed_read(_runtime_host.get(), runtime, key, [&] {
+        return runtime->treasury_construction_map_quotes(country_handle, type_id, count);
+    });
+}
+
+Dictionary DCWorldExt::get_colonization_frontier_prospects(
+        int64_t country_handle, const PackedByteArray &visible,
+        int resource_filter_id) const {
+    if (_economy_runtime == nullptr) return unavailable();
+    NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
+    ReadKey key = read_key(ReadQuery::COLONIZATION_FRONTIER_PROSPECTS,
+                           {country_handle, resource_filter_id,
+                            static_cast<int64_t>(visible.size())});
+    key.bytes = visible;
+    return committed_read(_runtime_host.get(), runtime, key, [&] {
+        return runtime->colonization_frontier_prospects(
+            country_handle, visible.is_empty() ? nullptr : visible.ptr(),
+            static_cast<int32_t>(visible.size()), resource_filter_id);
+    });
+}
+
+Dictionary DCWorldExt::get_domestic_migration_candidates(
+        int64_t country_handle, int anchor_cell, bool is_pull_mode) const {
+    if (_economy_runtime == nullptr) return unavailable();
+    NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
+    ReadKey key = read_key(ReadQuery::DOMESTIC_MIGRATION_CANDIDATES,
+                           {country_handle, anchor_cell, is_pull_mode ? 1 : 0});
+    return committed_read(_runtime_host.get(), runtime, key, [&] {
+        return runtime->domestic_migration_candidates(
+            country_handle, anchor_cell, is_pull_mode);
+    });
+}
+
 Dictionary DCWorldExt::get_construction_command_receipts(
         int64_t after_receipt_id, int limit) const {
     if (_economy_runtime == nullptr) return unavailable();

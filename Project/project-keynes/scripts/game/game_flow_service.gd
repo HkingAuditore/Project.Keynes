@@ -247,6 +247,7 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 		if request != null:
 			request.cancel_web()
 		return
+	SessionDiagnosticsScript.record_breadcrumb("transition_native_world_create")
 	var ext: DCWorldExt = NativeWorld.create()
 	if ClassDB.class_exists("DCWorldExt") and ext == null:
 		if request != null:
@@ -262,6 +263,7 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 			"游戏组件版本不匹配，无法启动。请更新或重新安装游戏。",
 			"缺少 %d 个方法（%s%s）" % [missing.size(), ", ".join(preview), suffix])
 		return
+	SessionDiagnosticsScript.record_breadcrumb("transition_native_world_ready", {"has_ext": ext != null})
 	var t_step := Time.get_ticks_msec()
 	if request == null:
 		overlay.show_message("正在加载地图美术资源")
@@ -295,12 +297,16 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 	if scene == null:
 		_fail_player_scene_transition(overlay, "player_scene_load_failed", "游戏场景载入失败。")
 		return
-	WebTelemetry.emit("transition_step", {"step": "player_scene_load", "dur": Time.get_ticks_msec() - t_step})
+	var scene_load_dur := Time.get_ticks_msec() - t_step
+	WebTelemetry.emit("transition_step", {"step": "player_scene_load", "dur": scene_load_dur})
+	SessionDiagnosticsScript.record_breadcrumb("transition_scene_loaded", {"dur_ms": scene_load_dur})
 	t_step = Time.get_ticks_msec()
 	overlay.set_progress("preparing", 0.15)
 	await LoadingCatalogCache.prepare(ext, frames)
 	if id!=_transition_id:return
-	WebTelemetry.emit("transition_step", {"step": "catalogs_ready", "dur": Time.get_ticks_msec() - t_step})
+	var catalogs_dur := Time.get_ticks_msec() - t_step
+	WebTelemetry.emit("transition_step", {"step": "catalogs_ready", "dur": catalogs_dur})
+	SessionDiagnosticsScript.record_breadcrumb("transition_catalogs_ready", {"dur_ms": catalogs_dur})
 	t_step = Time.get_ticks_msec()
 	if WebShaderWarmup.is_running():
 		overlay.set_progress("正在准备地图着色器", 0.15)
@@ -315,6 +321,7 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 	if not bool(closed.get("ok", false)):
 		_fail_player_scene_transition(overlay, "previous_world_close_failed", "上一局游戏尚未关闭，请重试。", str(closed))
 		return
+	SessionDiagnosticsScript.record_breadcrumb("transition_scene_change_start")
 	var error: Error
 	if OS.has_feature("web"):
 		error = await _install_web_player(scene, frames)

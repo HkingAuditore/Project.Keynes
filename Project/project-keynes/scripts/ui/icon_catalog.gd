@@ -162,6 +162,8 @@ const MILITARY_PAPER_FILES := {
 ## battle/runtime data, only the presentation lookup.
 const MILITARY_UNIT_ICONS := {
 	&"militia": &"military.unit.militia",
+	&"conscript": &"military.unit.line_infantry",
+	&"standing": &"military.unit.legionary",
 	&"tribal_warriors": &"military.unit.tribal",
 	&"bronze_spearmen": &"military.unit.spearmen",
 	&"iron_infantry": &"military.unit.legionary",

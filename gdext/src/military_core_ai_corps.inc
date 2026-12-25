@@ -16,28 +16,68 @@ int64_t barracks_posts(const MilitaryCore &core, const MilitaryWorldDigest &dige
     return posts;
 }
 
-// Best value for money in each role, then foot 65 / horse 20 / guns 15.
-// Militia fills in where nothing else can be equipped.
+// What 100 heads carrying a piece cost at the cheapest home market, or -1.
+int64_t gear_price(const MilitaryCore &core, const AiScratch &s, const MilitaryGear &gear, int32_t slot) {
+    const int64_t unit_price = s.category_price[size_t(slot) * core._catalog.categories.size() + gear.category][1];
+    return unit_price > 0 ? MILITARY_MONEY_SCALE + mul_div(gear.per_100, unit_price, MILITARY_GOODS_SCALE) : -1;
+}
+
+// Troops come from the best organisation unlocked; equipment is the best value
+// for money on each rack. Shares are percent of heads for troops and basis
+// points of the body for gear, indexed like the establishment wire.
 std::vector<int32_t> decide_composition(const MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s,
-                                        int32_t slot) {
+                                        int32_t slot, uint64_t handle) {
     const auto &units = core._catalog.units;
-    int32_t best[3] = {-1, -1, -1};
-    int64_t value[3] = {0, 0, 0};
+    const auto &gear = core._catalog.gear;
+    std::vector<int32_t> share(units.size() + gear.size(), 0);
+    const int32_t militia = core._catalog.militia_unit;
+    int32_t regular = -1, conscript = -1;
     for (int32_t u = 0; u < (int32_t)units.size(); ++u) {
         const MilitaryUnitType &t = units[(size_t)u];
-        if (u == core._catalog.militia_unit || !unlocked(digest, slot, t.unlock_bit)) continue;
-        const int64_t equipment = equipment_value(core, s, t, slot);
-        if (equipment >= kEquipmentUnavailable) continue;
-        const int64_t score = mul_div((int64_t)t.attack_q16 + t.defense_q16, (int64_t)1 << 24, std::max<int64_t>(1, equipment));
-        const int role = t.unit_class <= MILITARY_CLASS_ARTILLERY ? t.unit_class : 0;
-        if (score > value[role]) { value[role] = score; best[role] = u; }
+        if (u == militia || !unlocked(digest, slot, t.unlock_bit)) continue;
+        int32_t &pick = t.mobilized ? conscript : regular;
+        if (pick < 0 || t.proficiency_q16[2] > units[(size_t)pick].proficiency_q16[2]) pick = u;
     }
-    std::vector<int32_t> share(units.size(), 0);
-    const int32_t foot = best[0] >= 0 ? best[0] : core._catalog.militia_unit;
-    int32_t rest = 100;
-    if (best[1] >= 0) { share[(size_t)best[1]] += 20; rest -= 20; }
-    if (best[2] >= 0) { share[(size_t)best[2]] += 15; rest -= 15; }
-    if (foot >= 0) share[(size_t)foot] += rest;
+    if (regular >= 0) share[(size_t)regular] = 100;
+    else if (conscript >= 0 && militia >= 0) { share[(size_t)conscript] = 60; share[(size_t)militia] = 40; }
+    else if (militia >= 0) share[(size_t)militia] = 100;
+
+    enum { PERSONAL, SIEGE, ARMOUR, HORSE, VEHICLE, RACKS };
+    int32_t best[RACKS] = {-1, -1, -1, -1, -1};
+    int64_t value[RACKS] = {};
+    for (int32_t g = 0; g < (int32_t)gear.size(); ++g) {
+        const MilitaryGear &piece = gear[(size_t)g];
+        if (!unlocked(digest, slot, piece.unlock_bit)) continue;
+        const int64_t price = gear_price(core, s, piece, slot);
+        if (price <= 0) continue;
+        int64_t attack = piece.attack_q16, defense = piece.defense_q16;
+        for (const auto &upgrade : piece.upgrades)
+            if (unlocked(digest, slot, upgrade.unlock_bit)) { attack = upgrade.attack_q16; defense = upgrade.defense_q16; }
+        int rack = piece.fort_ignore_q16 > 0 ? SIEGE : PERSONAL;
+        int64_t gain = attack + defense - 2 * MILITARY_Q16;
+        if (piece.slot == MILITARY_GEAR_ARMOUR) { rack = ARMOUR; gain = attack + defense; }
+        else if (piece.slot == MILITARY_GEAR_MOBILITY) {
+            rack = piece.vehicle ? VEHICLE : HORSE;
+            gain = attack + piece.speed_q16 - MILITARY_Q16;
+        }
+        if (gain <= 0) continue;
+        int64_t score = mul_div(gain, (int64_t)1 << 24, price);
+        // Stay with what is already issued unless something is clearly better.
+        for (const auto &group : core._corps) {
+            if (group.country != handle || group.closing) continue;
+            bool issued = false;
+            for (size_t i = 0; i + 1 < group.mix.size(); i += 2) issued |= group.mix[i] == g;
+            if (issued) { score += score / 4; break; }
+        }
+        if (score > value[rack]) { value[rack] = score; best[rack] = g; }
+    }
+    const auto issue = [&](int rack, int32_t bp) {
+        if (best[rack] >= 0) share[units.size() + (size_t)best[rack]] = bp;
+    };
+    issue(SIEGE, 1500);
+    issue(PERSONAL, best[SIEGE] >= 0 ? 8500 : 10000);
+    issue(ARMOUR, 5000);
+    issue(best[VEHICLE] >= 0 ? VEHICLE : HORSE, 2000);
     return share;
 }
 
@@ -65,24 +105,31 @@ bool decide_establishment(MilitaryCore &core, const MilitaryWorldDigest &digest,
     const size_t wanted = (size_t)clamp64(std::max<int64_t>((army + body - 1) / body, std::min<int64_t>((int64_t)lines, army / 2)),
         1, (int64_t)kMaxCorpsPerCountry);
     const size_t total = std::max(groups, wanted);
-    const auto share = decide_composition(core, digest, s, slot);
+    const auto share = decide_composition(core, digest, s, slot, handle);
+    const size_t unit_count = core._catalog.units.size();
     MilitaryCommand quota;
     quota.count = 1;
     const int64_t each = std::max<int64_t>(1, army / (int64_t)total);
-    for (size_t unit = 0; unit < share.size(); ++unit) {
+    for (size_t unit = 0; unit < unit_count; ++unit) {
         const int64_t heads = (each * share[unit] + 50) / 100;
         if (heads <= 0) continue;
         quota.ints.push_back((int32_t)unit);
         quota.ints.push_back((int32_t)std::min<int64_t>(heads, INT32_MAX));
     }
     if (quota.ints.empty()) return false;
+    for (size_t key = unit_count; key < share.size(); ++key) {
+        if (share[key] <= 0) continue;
+        quota.ints.push_back((int32_t)key);
+        quota.ints.push_back(share[key]);
+    }
     for (const auto &group : core._corps) {
         if (group.country != handle || group.closing || group.is_template) continue;
         // Small swings of the budget are not worth marching people home for.
-        bool same = group.quotas.size() == quota.ints.size();
+        const auto current = military_establishment_wire(group, (int32_t)unit_count);
+        bool same = current.size() == quota.ints.size();
         for (size_t i = 0; same && i < quota.ints.size(); i += 2)
-            same = group.quotas[i] == quota.ints[i] &&
-                std::llabs((int64_t)group.quotas[i + 1] - quota.ints[i + 1]) * 10 <= std::max<int64_t>(10, group.quotas[i + 1]);
+            same = current[i] == quota.ints[i] && ((size_t)current[i] >= unit_count ? current[i + 1] == quota.ints[i + 1] :
+                std::llabs((int64_t)current[i + 1] - quota.ints[i + 1]) * 10 <= std::max<int64_t>(10, current[i + 1]));
         if (same) continue;
         MilitaryCommand edit = quota;
         edit.op = MCMD_CORPS_EDIT;

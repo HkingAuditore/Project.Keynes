@@ -26,54 +26,82 @@ const FamilyEffectCatalogScript = preload(
 const Q16_ONE := 65536
 const RELIEF := "narrative.relief.agrarian_satisfaction"
 const LEVY := "narrative.levy.labor_satisfaction"
-const REGIME_EARLY := "regime.early_clan.cohesion"
+const REGIME_EARLY := "regime.subsidized_construction.cohesion"
+const REGIME_ALT := "regime.free_market.cohesion"
 const FAMILY_PATRONAGE := "family.country.patronage_satisfaction"
 const ALL_KEYS := [RELIEF, LEVY, REGIME_EARLY,
-	"regime.local_council.cohesion", FAMILY_PATRONAGE]
+	REGIME_ALT, FAMILY_PATRONAGE]
 
-## Shipped regime balance, in bp (100 bp = 1.0 satisfaction point out of 100).
-## A regime is the only free, nationwide, permanent satisfaction source, so its
-## core estate must sit in the ±450~750 bp band — the old ±100~200 bp sat below a
-## single timelimited narrative event and read as rounding noise in the charter
-## card. Changing a number here is a deliberate content decision: edit the
-## catalog and this table together. Ladder:
-## docs/cpp-dots-runtime/satisfaction-runtime.md.
 const REGIME_BALANCE_BP := {
-	"regime.early_clan.cohesion": {
-		"tenant_farmer": 600,
-		"serf": 600,
-		"household_farmer": 450,
-		"subsistence_farmer": 450,
-		"landlord": 300,
-		"merchant": -600,
-		"unemployed": 450,
+	"regime.subsidized_construction.cohesion": {
+		"tenant_farmer": 200,
+		"serf": 200,
+		"landlord": 200,
+		"merchant": -300,
+		"unemployed": 250,
 	},
-	"regime.local_council.cohesion": {
-		"merchant": 750,
-		"industrialist": 600,
-		"artisan": 450,
-		"journeyman": 450,
-		"worker": 300,
-		"landlord": -600,
+	"regime.non_intervention.cohesion": {
+		"merchant": 300,
+		"industrialist": 300,
+		"landlord": -200,
+		"unemployed": -200,
+	},
+	"regime.mandatory_registration.cohesion": {
+		"landlord": 300,
+		"subsistence_farmer": 250,
+		"tenant_farmer": 200,
+		"serf": 200,
+		"merchant": -200,
+	},
+	"regime.free_movement.cohesion": {
+		"industrialist": 350,
+		"scholar": 350,
+		"industrial_worker": 300,
+		"artisan": 200,
+		"landlord": -450,
+		"serf": -250,
+	},
+	"regime.investment_ban.cohesion": {
+		"tenant_farmer": 200,
+		"serf": 200,
+		"unemployed": 200,
+		"merchant": -350,
+		"industrialist": -300,
+	},
+	"regime.free_market.cohesion": {
+		"merchant": 450,
+		"industrialist": 450,
+		"artisan": 350,
+		"apprentice": 300,
+		"landlord": -350,
 	},
 }
 const SATISFACTION_STAT_PATTERN := \
 	"^economy\\.profession\\.([a-z0-9_]+)\\.satisfaction_bp$"
 
-## Shipped structural terms, one MULTIPLY factor per stat. A regime's other half
-## is not mood: it moves national output / trade / construction cost, and those
-## multiply through the whole epoch, so the exact factors are pinned here for the
-## same reason as the bp table.
 const REGIME_CHARTER := {
-	"regime.early_clan.charter": {
+	"regime.subsidized_construction.charter": {
 		"country.construction.cost_factor": 0.94,
+	},
+	"regime.non_intervention.charter": {
+		"country.construction.cost_factor": 1.04,
+		"country.trade.capacity_factor": 1.04,
+	},
+	"regime.mandatory_registration.charter": {
 		"country.output.agriculture_factor": 1.04,
 		"country.research.society_efficiency": 0.95,
 	},
-	"regime.local_council.charter": {
-		"country.trade.capacity_factor": 1.08,
-		"country.output.manufacturing_factor": 1.04,
-		"country.construction.cost_factor": 1.06,
+	"regime.free_movement.charter": {
+		"country.trade.capacity_factor": 1.06,
+		"country.research.society_efficiency": 1.05,
+	},
+	"regime.investment_ban.charter": {
+		"country.output.agriculture_factor": 1.02,
+		"country.output.manufacturing_factor": 0.96,
+	},
+	"regime.free_market.charter": {
+		"country.trade.capacity_factor": 1.06,
+		"country.output.manufacturing_factor": 1.06,
 	},
 }
 
@@ -165,7 +193,7 @@ func _test_regime_declarations(modifiers: Dictionary) -> void:
 	var definition_keys: PackedStringArray = modifiers.get(
 		"definition_keys", PackedStringArray())
 	var declared := 0
-	for key in [REGIME_EARLY, "regime.local_council.cohesion"]:
+	for key in [REGIME_EARLY, REGIME_ALT]:
 		_expect("regime definition %s exists in the modifier catalog" % key,
 			definition_keys.has(key))
 	for raw in regime_catalog.get("definitions"):
@@ -174,22 +202,22 @@ func _test_regime_declarations(modifiers: Dictionary) -> void:
 		_expect("regime %s declares at least one modifier definition" % String(
 			definition.get("id")), not keys.is_empty())
 		declared += keys.size()
-	_expect("the shipped regimes declare cohesion + charter definitions (%d)" % declared,
-		declared == 4)
+	_expect("the shipped laws declare cohesion + charter definitions (%d)" % declared,
+		declared == 12)
 	# The binding reads the *view*, so pin the view shape it depends on.
 	var view: Dictionary = regime_catalog.catalog_view()
 	_expect("catalog view exposes the declared definition keys",
-		RegimeEffectBindingScript.definition_keys_for(view, "early_clan") ==
-			PackedStringArray(["regime.early_clan.cohesion",
-				"regime.early_clan.charter"]))
+		RegimeEffectBindingScript.definition_keys_for(view, "subsidized_construction") ==
+			PackedStringArray(["regime.subsidized_construction.cohesion",
+				"regime.subsidized_construction.charter"]))
 	_expect("an unknown regime exposes no definition keys",
 		RegimeEffectBindingScript.definition_keys_for(view, "no_such_regime").is_empty())
 	_expect("a dense regime id resolves to its stable key",
 		RegimeEffectBindingScript.regime_key_from_snapshot(
-			{"regime_id": 0}, view) == "early_clan")
+			{"regime_id": 0}, view) == "subsidized_construction")
 	_expect("an explicit regime key wins over the dense id",
 		RegimeEffectBindingScript.regime_key_from_snapshot(
-			{"regime_key": "local_council", "regime_id": 0}, view) == "local_council")
+			{"regime_key": "free_market", "regime_id": 0}, view) == "free_market")
 	_expect("an empty snapshot yields no regime key",
 		RegimeEffectBindingScript.regime_key_from_snapshot({}, view).is_empty())
 	# A mutated duplicate must fail the compile, not pass silently.
@@ -395,7 +423,7 @@ func _test_frozen_channel(economy: Dictionary, modifiers: Dictionary) -> void:
 	if not _expect("country bootstraps with territory", bool(ext.bootstrap_country({
 		"country_ids": PackedStringArray(["country.satisfaction_sources"]),
 		"country_names": PackedStringArray([" Satisfaction Fixture"]),
-		"regime_ids": PackedStringArray(["early_clan"]),
+		"regime_ids": PackedStringArray(["subsidized_construction,mandatory_registration,investment_ban"]),
 		"territory_offsets": PackedInt32Array([0, 2]),
 		"territory_cells": PackedInt32Array([0, 1]),
 	}, water).get("ok", false))):
@@ -545,7 +573,7 @@ func _test_regime_binding(ext: Object, handle: int,
 	_expect("borrowed modifier facade is usable",
 		bool(facade.is_configured()))
 	var applied: Dictionary = RegimeEffectBindingScript.reconcile(facade, handle,
-		PackedStringArray(["regime.early_clan.cohesion"]), 6)
+		PackedStringArray([REGIME_EARLY]), 6)
 	_expect("early clan regime applies one definition (%s)" % str(applied),
 		bool(applied.get("ok", false)) and int(applied.get("applied", -1)) == 1)
 	_expect("a first regime has no previous rows to remove",
@@ -571,7 +599,7 @@ func _test_regime_binding(ext: Object, handle: int,
 		int(frozen[merchant_slot]) - merchant_before == early_merchant)
 	# Switch: the previous regime's rows must disappear, not accumulate.
 	var switched: Dictionary = RegimeEffectBindingScript.reconcile(facade, handle,
-		PackedStringArray(["regime.local_council.cohesion"]), 8)
+		PackedStringArray([REGIME_ALT]), 8)
 	_expect("regime switch removes exactly one previous row (%s)" % str(switched),
 		bool(switched.get("ok", false)) and int(switched.get("removed", -1)) == 1)
 	_expect("regime switch applies the new definition",
@@ -581,17 +609,17 @@ func _test_regime_binding(ext: Object, handle: int,
 	rows = ext.list_modifiers(1, handle, "")
 	_expect("only the new regime row survives",
 		_count_regime_rows(rows) == 1)
-	_expect("the early clan definition is gone",
+	_expect("the previous law definition is gone",
 		not (rows.get("definition_keys", PackedStringArray()) as PackedStringArray).has(
-			"regime.early_clan.cohesion"))
+			REGIME_EARLY))
 	_run_economy_day(ext, 8)
 	_run_economy_day(ext, 9)
 	report = ext.get_epoch_profession_report(_country_slot(ext))
 	frozen = report.get("satisfaction_bp", PackedInt64Array())
 	var council_merchant := int(
-		REGIME_BALANCE_BP["regime.local_council.cohesion"]["merchant"])
+		REGIME_BALANCE_BP[REGIME_ALT]["merchant"])
 	var council_landlord := int(
-		REGIME_BALANCE_BP["regime.local_council.cohesion"]["landlord"])
+		REGIME_BALANCE_BP[REGIME_ALT]["landlord"])
 	_expect("local council moves the merchant bias by %d bp (%d -> %d)" % [
 			council_merchant, merchant_before, int(frozen[merchant_slot])],
 		int(frozen[merchant_slot]) - merchant_before == council_merchant)

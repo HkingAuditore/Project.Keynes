@@ -1,7 +1,20 @@
 // Long AI run: building up, declaring and fighting on its own.
 bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_out, std::string &stats) {
     Sim sim;
-    ST_CHECK(sim.init(t, 4242), "ai sim init");
+    // Cannon are equipment of a corps, not a troop type.
+    MilitaryCatalog catalog = make_catalog();
+    catalog.units.pop_back();
+    MilitaryGear cannon;
+    cannon.id = "cannon";
+    cannon.gun = 1;
+    cannon.category = 0;
+    cannon.unlock_bit = 0;
+    cannon.per_100 = 5 * MILITARY_GOODS_SCALE;
+    cannon.attack_q16 = MILITARY_Q16 * 3;
+    cannon.defense_q16 = MILITARY_Q16;
+    cannon.fort_ignore_q16 = MILITARY_Q16 / 2;
+    catalog.gear = {cannon};
+    ST_CHECK(sim.init(t, 4242, std::move(catalog)), "ai sim init");
     sim.dg.country_soldier_living_cost = {50000, 50000, 50000};
     // Revenue so the peace budget buys ~400 / ~250 / ~40 soldiers.
     const int64_t per_soldier = 65000;   // 1.3 x living cost
@@ -30,12 +43,14 @@ bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_
     bool modes = true, configs = true;
     for (int32_t s = 0; s < 3; ++s) {
         modes = modes && c.policies()[(size_t)s].target_mode == 1 && c.policies()[(size_t)s].effective_target > 0;
-        std::vector<int64_t> quota(c.catalog().units.size(), 0);
-        for (const auto &group : c._corps) if (group.country == handle_for(s) && !group.closing)
-            for (size_t i = 0; i < group.quotas.size(); i += 2) quota[(size_t)group.quotas[i]] += group.quotas[i + 1];
+        int64_t trained_quota = 0;
+        int32_t gun_bp = 0;
+        for (const auto &group : c._corps) if (group.country == handle_for(s) && !group.closing) {
+            for (size_t i = 0; i < group.quotas.size(); i += 2) if (group.quotas[i] == 1) trained_quota += group.quotas[i + 1];
+            for (size_t i = 0; i < group.mix.size(); i += 2) gun_bp = std::max(gun_bp, group.mix[i + 1]);
+        }
         // Only country 1 knows cannon; each fields what it can equip.
-        configs = configs && quota[1] > 0 && (quota[2] > 0) == (s == 1);
-        if (quota[2]) configs = configs && quota[2] * 100 < 25 * (quota[0] + quota[1] + quota[2]);
+        configs = configs && trained_quota > 0 && (gun_bp > 0) == (s == 1) && gun_bp < 2500;
     }
     ST_CHECK(modes, "AI set BUDGET force targets for every country");
     ST_CHECK(configs, "every AI keeps an establishment of trained troops, guns only where unlocked");

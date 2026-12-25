@@ -316,8 +316,9 @@ var _last_action := "初始化完成"
 
 func _ready() -> void:
 	_current_era = initial_era
-	_settings_before = GameSettings.values()
-	GameSettings.update({
+	var gs := get_node("/root/GameSettings")
+	_settings_before = gs.values()
+	gs.update({
 		"window_mode": "windowed",
 		"resolution_width": 1180,
 		"resolution_height": 840,
@@ -666,8 +667,9 @@ func _ready() -> void:
 	stop_btn.pressed.connect(_on_stop)
 	ctrl_row.add_child(stop_btn)
 
-	if float(GameSettings.values().get("music_volume", 1.0)) < 0.05:
-		GameSettings.update({"music_volume": 0.85}, false)
+	var gs_ctrl := get_node("/root/GameSettings")
+	if float(gs_ctrl.values().get("music_volume", 1.0)) < 0.05:
+		gs_ctrl.update({"music_volume": 0.85}, false)
 
 	var vol_lbl := Label.new()
 	vol_lbl.text = "主音量:"
@@ -677,10 +679,10 @@ func _ready() -> void:
 	vol_slider.min_value = 0.0
 	vol_slider.max_value = 1.0
 	vol_slider.step = 0.01
-	vol_slider.value = float(GameSettings.values().get("master_volume", 0.8))
+	vol_slider.value = float(gs_ctrl.values().get("master_volume", 0.8))
 	vol_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vol_slider.value_changed.connect(func(v: float) -> void:
-		GameSettings.update({"master_volume": v}, false)
+		gs_ctrl.update({"master_volume": v}, false)
 		_refresh())
 	ctrl_row.add_child(vol_slider)
 
@@ -692,10 +694,10 @@ func _ready() -> void:
 	bgm_slider.min_value = 0.0
 	bgm_slider.max_value = 1.0
 	bgm_slider.step = 0.01
-	bgm_slider.value = float(GameSettings.values().get("music_volume", 0.85))
+	bgm_slider.value = float(gs_ctrl.values().get("music_volume", 0.85))
 	bgm_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bgm_slider.value_changed.connect(func(v: float) -> void:
-		GameSettings.update({"music_volume": v}, false)
+		gs_ctrl.update({"music_volume": v}, false)
 		_refresh())
 	ctrl_row.add_child(bgm_slider)
 
@@ -707,18 +709,18 @@ func _ready() -> void:
 	sfx_slider.min_value = 0.0
 	sfx_slider.max_value = 1.0
 	sfx_slider.step = 0.01
-	sfx_slider.value = float(GameSettings.values().get("sfx_volume", 1.0))
+	sfx_slider.value = float(gs_ctrl.values().get("sfx_volume", 1.0))
 	sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sfx_slider.value_changed.connect(func(v: float) -> void:
-		GameSettings.update({"sfx_volume": v}, false)
+		gs_ctrl.update({"sfx_volume": v}, false)
 		_refresh())
 	ctrl_row.add_child(sfx_slider)
 
 	var mute_btn := CheckButton.new()
 	mute_btn.text = "静音主总线"
-	mute_btn.button_pressed = bool(GameSettings.values().get("master_muted", false))
+	mute_btn.button_pressed = bool(gs_ctrl.values().get("master_muted", false))
 	mute_btn.toggled.connect(func(v: bool) -> void:
-		GameSettings.update({"master_muted": v}, false)
+		gs_ctrl.update({"master_muted": v}, false)
 		_refresh())
 	ctrl_row.add_child(mute_btn)
 
@@ -1065,4 +1067,6 @@ func _exit_tree() -> void:
 		if _audio.has_method("stop_world_soundscape"):
 			_audio.stop_world_soundscape()
 		_audio.stop_music()
-	GameSettings.update(_settings_before, false)
+	var gs_exit := get_node_or_null("/root/GameSettings")
+	if gs_exit != null:
+		gs_exit.update(_settings_before, false)

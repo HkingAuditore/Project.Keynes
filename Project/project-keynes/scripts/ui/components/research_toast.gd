@@ -72,6 +72,39 @@ func show_section_unlocked(section: String) -> void:
 	_show_note("section_unlocked", "%s面板已解锁" % names[section], section)
 
 
+## 同一批战事合成一条：纸贴还在时累加，不再叠新的。
+func show_war_report(won: int, lost: int, taken: Array, fallen: Array) -> void:
+	var now := Time.get_ticks_msec()
+	var total := {"won": won, "lost": lost, "taken": taken.duplicate(), "fallen": fallen.duplicate()}
+	for entry in _entries:
+		if String(entry.kind) == "war" and now < int(entry.until):
+			total.won += entry.war.won
+			total.lost += entry.war.lost
+			total.taken = entry.war.taken + total.taken
+			total.fallen = entry.war.fallen + total.fallen
+			entry.war = total
+			entry.text = _war_text(total)
+			entry.until = now + PROMOTE_DISPLAY_MSEC
+			queue_redraw()
+			return
+	_show_note("war", _war_text(total), "military")
+	_entries.back().war = total
+	_entries.back().until = now + PROMOTE_DISPLAY_MSEC
+
+
+static func _war_text(total: Dictionary) -> String:
+	var parts := PackedStringArray()
+	if total.won + total.lost > 0:
+		parts.append("会战 %d 胜 %d 负" % [total.won, total.lost])
+	for item in [["占领", total.taken], ["失守", total.fallen]]:
+		var places: Array = item[1]
+		if places.size() == 1:
+			parts.append("%s %s" % [item[0], places[0]])
+		elif places.size() > 1:
+			parts.append("%s %s 等 %d 地" % [item[0], places[-1], places.size()])
+	return "战报　" + " · ".join(parts)
+
+
 func show_historical_figure_emerged(person_name: String, family_name: String) -> void:
 	var title := person_name.strip_edges()
 	if title.is_empty():

@@ -168,22 +168,38 @@ int32_t cohesion_q16(const MilitaryArmyStore &armies, size_t slot) {
 
 // Adds one lot at its fighting strength: type, wear, delivered equipment, era
 // for militia and the line infantry's defensive role.
-void add_lot(CombatForce &force, const MilitaryCore &core, size_t s, int32_t owner) {
+void add_lot(CombatForce &force, const MilitaryCore &core, size_t s, int32_t owner,
+             const MilitaryGearEffect *gear = nullptr) {
     const auto &lots = core._lots;
     const MilitaryCatalog &catalog = core.catalog();
     const int64_t heads = lots.count[s];
     if (heads <= 0 || lots.unit_type[s] < 0 || (size_t)lots.unit_type[s] >= catalog.units.size()) return;
     const MilitaryUnitType &type = catalog.units[(size_t)lots.unit_type[s]];
     int64_t wear = 32768 + mul_q(32768, std::max(lots.condition_q16[s], 32768));
-    if (lots.unit_type[s] == catalog.militia_unit) wear = mul_q(wear, era_factor_militia_q16(core.militia_era(owner)));
+    if (lots.unit_type[s] == catalog.militia_unit) wear = mul_q(wear, core.militia_scale_q16(owner));
     const int64_t kit = lot_equip_factor_q16(type, lots.equip_quality_q8[s], lots.kit_q16[s], lots.partial_equipment[s]);
     // Keep force in Q16 through the odds calculation. In whole units
     // every single-member lot at 0.5 strength used to contribute zero.
     const auto strength = [&](int64_t per) { return combat_mul_div(heads, mul_q(mul_q(per, wear), kit), 1); };
+    int64_t defence = strength(type.defense_q16);
+    if (gear) {
+        // The mounted part of a body does not hold a line the way foot does.
+        if (type.unit_class == MILITARY_CLASS_LINE) defence = mul_q(defence,
+            MILITARY_Q16 + mul_q(kLineDefenceQ16 - MILITARY_Q16, MILITARY_Q16 - gear->mobile_share_q16));
+        const int64_t battery = combat_mul_div(heads, gear->gun_share_q16, MILITARY_Q16);
+        const int64_t attack = strength(type.attack_q16);
+        force.guns.heads += battery;
+        force.guns.attack = add_strength(force.guns.attack, mul_q(attack, gear->gun_attack_q16));
+        force.guns.defence = add_strength(force.guns.defence, mul_q(defence, gear->gun_defense_q16));
+        force.troops.heads += heads - battery;
+        force.troops.attack = add_strength(force.troops.attack, mul_q(attack, gear->foot_attack_q16));
+        force.troops.defence = add_strength(force.troops.defence, mul_q(defence, gear->foot_defense_q16));
+        force.guns.siege = add_strength(force.guns.siege, combat_mul_div(heads, gear->siege_q16, 1));
+        return;
+    }
     auto &arm = type.unit_class == MILITARY_CLASS_ARTILLERY ? force.guns : force.troops;
     arm.heads += heads;
     arm.attack = add_strength(arm.attack, strength(type.attack_q16));
-    int64_t defence = strength(type.defense_q16);
     if (type.unit_class == MILITARY_CLASS_LINE) defence = mul_q(defence, kLineDefenceQ16);
     arm.defence = add_strength(arm.defence, defence);
     arm.siege = add_strength(arm.siege, combat_mul_div(heads, type.fortification_ignore_q16, 1));
@@ -192,8 +208,13 @@ void add_lot(CombatForce &force, const MilitaryCore &core, size_t s, int32_t own
 CombatForce army_force(const MilitaryCore &core, size_t army) {
     // Lot index walk: only the formation's own rows, never the whole table.
     CombatForce force;
-    military_for_each_lot(core, (uint8_t)MILITARY_LOT_ARMY, (int32_t)army,
-        [&](int32_t i) { add_lot(force, core, (size_t)i, core._armies.owner_slot[army]); });
+    const MilitaryCorps *group = core.corps_of_army((int32_t)army);
+    MilitaryGearEffect gear;
+    const bool equipped = group && !group->mix.empty();
+    if (equipped) gear = core.gear_effect((int32_t)army);
+    military_for_each_lot(core, (uint8_t)MILITARY_LOT_ARMY, (int32_t)army, [&](int32_t i) {
+        add_lot(force, core, (size_t)i, core._armies.owner_slot[army], equipped ? &gear : nullptr);
+    });
     return force;
 }
 
@@ -226,6 +247,10 @@ int64_t local_defence(const MilitaryCore &core, const MilitaryWorldDigest &diges
         if (type.unit_class != (uint8_t)MILITARY_CLASS_LINE) continue;
         if (type.era_index > era) continue;
         if (type.defense_q16 > best_defence_q16) best_defence_q16 = type.defense_q16;
+    }
+    for (const MilitaryGear &gear : core.catalog().gear) {
+        if (gear.slot != MILITARY_GEAR_WEAPON || gear.gun || gear.era > era) continue;
+        if (gear.defense_q16 > best_defence_q16) best_defence_q16 = gear.defense_q16;
     }
     // Local resistance and deployed strength must use the same Q16 scale.
     const int64_t base = combat_mul_div(population, int64_t(kLocalDefenceBp) * MILITARY_Q16, 10000);
@@ -642,6 +667,7 @@ EdgeBattle measure_edge(const MilitaryCore &core, const MilitaryWorldDigest &dig
 } // namespace
 
 #include "military_core_war_section_engagements.inc"
+#include "military_core_war_section_front_clash.inc"
 #include "military_core_war_section_assessment.inc"
 
 // ================================================================ capture

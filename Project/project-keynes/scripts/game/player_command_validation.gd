@@ -168,6 +168,9 @@ const COMMAND_MILITARY_PEACE_RESPOND := &"military.peace.respond"
 const COMMAND_DIPLOMACY_OPEN_BORDERS := &"diplomacy.open_borders"
 const COMMAND_DIPLOMACY_NON_AGGRESSION := &"diplomacy.non_aggression"
 const COMMAND_DIPLOMACY_ALLIANCE := &"diplomacy.alliance"
+const COMMAND_DIPLOMACY_DEFENSIVE_PACT := &"diplomacy.defensive_pact"
+const COMMAND_DIPLOMACY_TRADE_AGREEMENT := &"diplomacy.trade_agreement"
+const COMMAND_DIPLOMACY_TRADE_PROPOSE := &"diplomacy.propose_trade"
 const COMMAND_DIPLOMACY_EMBARGO := &"diplomacy.embargo"
 const COMMAND_DIPLOMACY_TARIFF_DEFAULT := &"diplomacy.tariff_default"
 const COMMAND_DIPLOMACY_TARIFF_GOOD := &"diplomacy.tariff_good"
@@ -596,10 +599,15 @@ static func _validate_command_args(
 		COMMAND_MILITARY_PEACE_RESPOND:
 			if int(args.get("proposal", 0)) <= 0 or not args.has("accept"):
 				return _result(false, "invalid_args", "和议答复缺少对方的提议或结果。")
-		COMMAND_DIPLOMACY_OPEN_BORDERS, COMMAND_DIPLOMACY_NON_AGGRESSION, COMMAND_DIPLOMACY_ALLIANCE, COMMAND_DIPLOMACY_EMBARGO:
+		COMMAND_DIPLOMACY_OPEN_BORDERS, COMMAND_DIPLOMACY_NON_AGGRESSION, COMMAND_DIPLOMACY_ALLIANCE, COMMAND_DIPLOMACY_DEFENSIVE_PACT, COMMAND_DIPLOMACY_TRADE_AGREEMENT, COMMAND_DIPLOMACY_EMBARGO:
 			var dip_target = args.get("target", 0)
 			if not dip_target is int or dip_target == 0:
 				return _result(false, "invalid_args", "缺少目标国家。")
+		COMMAND_DIPLOMACY_TRADE_PROPOSE:
+			var tr_target = args.get("target", 0)
+			var tr_items = args.get("items", null)
+			if not tr_target is int or tr_target == 0 or not tr_items is Array or (tr_items as Array).is_empty() or (tr_items as Array).size() > 16:
+				return _result(false, "invalid_args", "交易清单无效或为空。")
 		COMMAND_DIPLOMACY_TRADE_STANCE, COMMAND_DIPLOMACY_GIFT, COMMAND_DIPLOMACY_DEAL:
 			var target = args.get("target", 0)
 			if not target is int or target == 0:
@@ -608,7 +616,7 @@ static func _validate_command_args(
 				return _result(false, "invalid_args", "未知的贸易政策。")
 			if id == COMMAND_DIPLOMACY_GIFT and not args.get("tier", -1) in [0, 1, 2]:
 				return _result(false, "invalid_args", "未知的礼单。")
-			if id == COMMAND_DIPLOMACY_DEAL and (not args.get("treaty", 0) in [1, 2, 3] \
+			if id == COMMAND_DIPLOMACY_DEAL and (not args.get("treaty", 0) in [1, 2, 3, 4, 5] \
 					or not args.get("amount", 0) is int or args.get("amount", 0) <= 0):
 				return _result(false, "invalid_args", "附款条约的内容不完整。")
 		COMMAND_DIPLOMACY_TARIFF_DEFAULT:

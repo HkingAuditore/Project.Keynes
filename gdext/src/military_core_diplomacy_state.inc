@@ -4,6 +4,7 @@
     uint64_t _diplomacy_revision = 1;
     std::vector<DiplomacyDirectedRow> _diplo_directed;
     std::vector<DiplomacyTreatyRow> _diplo_treaties;
+    std::vector<DiplomacyCountryReputation> _diplo_reputations; // sorted by handle ascending
     uint64_t _next_proposal_id = 1;
     uint64_t _next_payment_id = 1;
     uint64_t _next_note_id = 1;

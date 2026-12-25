@@ -49,8 +49,9 @@ func _run() -> void:
 
 	_test_domestic_free_migration_enabled(compiled, catalog)
 	_test_non_liberal_regime_does_not_migrate(compiled, catalog)
-	_test_regime_gate(compiled, catalog, "local_council", "tech.kingdom_administration")
-	_test_regime_gate(compiled, catalog, "classical_liberalism", "tech.global_exchange")
+	_test_regime_gate(compiled, catalog, "non_intervention", "tech.fiscal_non_intervention")
+	_test_regime_gate(compiled, catalog, "free_market", "tech.private_investment_charter")
+	_test_regime_gate(compiled, catalog, "free_movement", "tech.free_migration_charter")
 	_test_military_construction_allowed_under_classical_liberalism(compiled, catalog)
 
 
@@ -74,34 +75,35 @@ func _test_catalog_and_presenter() -> void:
 		bool(compiled_regimes.get("ok", false)))
 	var ids: PackedStringArray = compiled_regimes.get("political_regime_ids", PackedStringArray())
 	var caps: PackedInt32Array = compiled_regimes.get("political_regime_capability_bits", PackedInt32Array())
-	var idx := ids.find("classical_liberalism")
-	_expect("catalog includes classical_liberalism", idx >= 0)
+	var idx := ids.find("free_movement")
+	_expect("catalog includes free_movement", idx >= 0)
 	if idx >= 0:
-		_expect("classical_liberalism has domestic_free_migration bit and not treasury_construction",
+		_expect("free_movement has domestic_free_migration bit and not treasury_construction",
 			(caps[idx] & PoliticalRegimeCatalogScript.CAP_DOMESTIC_FREE_MIGRATION) != 0
 			and (caps[idx] & PoliticalRegimeCatalogScript.CAP_TREASURY_CONSTRUCTION) == 0)
 
 	var found_def := {}
 	var view: Dictionary = regime_catalog.catalog_view()
+	_expect("catalog view has >= 3 law slots", (view.get("slots", []) as Array).size() >= 3)
 	for raw in view.get("definitions", []):
-		if String(raw.get("id", "")) == "classical_liberalism":
+		if String(raw.get("id", "")) == "free_movement":
 			found_def = raw
 			break
-	_expect("classical_liberalism display_name is 古典自由主义",
-		String(found_def.get("display_name", "")) == "古典自由主义")
+	_expect("free_movement display_name is 自由流动",
+		String(found_def.get("display_name", "")) == "自由流动")
 	var enriched: Array = RegimePresenterScript.enrich([found_def])
-	_expect("RegimePresenter enriches classical_liberalism", enriched.size() == 1)
+	_expect("RegimePresenter enriches free_movement", enriched.size() == 1)
 	if enriched.size() == 1:
 		var item: Dictionary = enriched[0]
 		var powers: Array = item.get("powers", [])
-		_expect("presenter lists 国内自由流动 capability",
-			powers.size() == 1 and String(powers[0].get("label", "")) == "国内自由流动"
+		_expect("presenter lists 自由迁徙 capability",
+			powers.size() == 1 and String(powers[0].get("label", "")) == "自由迁徙"
 			and bool(powers[0].get("granted", false)))
 		_expect("presenter resolves supporters and opponents from modifiers",
 			(item.get("supporters", []) as Array).size() > 0
 			and (item.get("opponents", []) as Array).size() > 0)
-		_expect("presenter resolves 3 charter effects",
-			(item.get("charter", []) as Array).size() == 3)
+		_expect("presenter resolves charter effects",
+			(item.get("charter", []) as Array).size() == 2)
 
 
 func _new_ext(catalog: Dictionary, cells: int) -> Object:
@@ -164,10 +166,18 @@ func _setup_world(compiled: Dictionary, catalog: Dictionary, seed: int,
 
 	var regime_native := _compile_default_regimes()
 	var country_catalog := catalog.duplicate(true)
-	country_catalog["political_regime_ids"] = regime_native["political_regime_ids"]
-	country_catalog["political_regime_capability_bits"] = regime_native["political_regime_capability_bits"]
-	country_catalog["political_regime_required_technology_ids"] = regime_native["political_regime_required_technology_ids"]
-	country_catalog["political_regime_catalog_hash"] = regime_native["political_regime_catalog_hash"]
+	for rkey in [
+		"political_regime_ids",
+		"political_regime_capability_bits",
+		"political_regime_required_technology_ids",
+		"political_regime_slot_ids",
+		"political_regime_slot_default_indices",
+		"political_regime_law_slot_indices",
+		"political_regime_incompatible_offsets",
+		"political_regime_incompatible_ids",
+		"political_regime_catalog_hash",
+	]:
+		country_catalog[rkey] = regime_native[rkey]
 
 	var ccfg: Dictionary = ext.configure_country(
 		country_catalog, {
@@ -178,7 +188,7 @@ func _setup_world(compiled: Dictionary, catalog: Dictionary, seed: int,
 	var cboot: Dictionary = ext.bootstrap_country({
 		"country_ids": PackedStringArray(["country.a", "country.b"]),
 		"country_names": PackedStringArray(["自由国", "邻国"]),
-		"regime_ids": PackedStringArray([regime_a, "early_clan"]),
+		"regime_ids": PackedStringArray([regime_a, "subsidized_construction,mandatory_registration,investment_ban"]),
 		"territory_offsets": PackedInt32Array([0, 2, 3]),
 		"territory_cells": PackedInt32Array([0, 1, 2]),
 	}, PackedByteArray([0, 0, 0]))
@@ -265,11 +275,12 @@ func _cell_total_pop(ext: Object, cell: int) -> int:
 
 func _test_domestic_free_migration_enabled(
 		compiled: Dictionary, catalog: Dictionary) -> void:
-	var ext := _setup_world(compiled, catalog, 8801, "classical_liberalism")
+	var ext := _setup_world(compiled, catalog, 8801, "non_intervention,free_movement,free_market")
 	var handle_a := int(ext.get_country_cell_summary(0).get("country_handle", 0))
 	var reg_snap: Dictionary = ext.get_country_political_regime_snapshot(handle_a)
-	_expect("country A snapshot reports classical_liberalism and can_domestic_free_migration",
-		String(reg_snap.get("regime_key", "")) == "classical_liberalism"
+	var active_keys: PackedStringArray = reg_snap.get("active_regime_keys", PackedStringArray())
+	_expect("country A snapshot reports free_movement and can_domestic_free_migration",
+		active_keys.has("free_movement")
 		and bool(reg_snap.get("can_domestic_free_migration", false))
 		and not bool(reg_snap.get("can_treasury_construction", true)))
 
@@ -298,7 +309,7 @@ func _test_domestic_free_migration_enabled(
 
 func _test_non_liberal_regime_does_not_migrate(
 		compiled: Dictionary, catalog: Dictionary) -> void:
-	var ext := _setup_world(compiled, catalog, 8802, "early_clan")
+	var ext := _setup_world(compiled, catalog, 8802, "subsidized_construction,mandatory_registration,investment_ban")
 	var pop0_before := _cell_total_pop(ext, 0)
 	var pop1_before := _cell_total_pop(ext, 1)
 	var last_report := _step_days(ext, 8)
@@ -316,7 +327,7 @@ func _test_non_liberal_regime_does_not_migrate(
 
 func _test_regime_gate(
 		compiled: Dictionary, catalog: Dictionary, regime: String, milestone: String) -> void:
-	var ext := _setup_world(compiled, catalog, 8803, "early_clan")
+	var ext := _setup_world(compiled, catalog, 8803, "subsidized_construction,mandatory_registration,investment_ban")
 	var handle_a := int(ext.get_country_cell_summary(0).get("country_handle", 0))
 	var tech_ids: PackedStringArray = compiled.technology_ids
 	var milestone_index := tech_ids.find(milestone)
@@ -341,9 +352,9 @@ func _test_regime_gate(
 	_step_days(ext, 2, 0)
 	var snap_refused: Dictionary = ext.get_country_political_regime_snapshot(handle_a)
 	_expect("%s refused before %s" % [regime, milestone],
-		String(snap_refused.get("regime_key", "")) == "early_clan")
+		not (snap_refused.get("active_regime_keys", PackedStringArray()) as PackedStringArray).has(regime))
 
-	var ext_unlocked := _setup_world(compiled, catalog, 8805, "early_clan",
+	var ext_unlocked := _setup_world(compiled, catalog, 8805, "subsidized_construction,mandatory_registration,investment_ban",
 		PackedStringArray([milestone]))
 	var handle_u := int(ext_unlocked.get_country_cell_summary(0).get("country_handle", 0))
 	var snap_unlocked: Dictionary = ext_unlocked.get_country_political_regime_snapshot(handle_u)
@@ -362,13 +373,13 @@ func _test_regime_gate(
 	_step_days(ext_unlocked, 2, 0)
 	var snap_switched: Dictionary = ext_unlocked.get_country_political_regime_snapshot(handle_u)
 	_expect("%s switch succeeds at %s" % [regime, milestone],
-		String(snap_switched.get("regime_key", "")) == regime
-		and bool(snap_switched.get("can_domestic_free_migration", false)) == (regime == "classical_liberalism"))
+		(snap_switched.get("active_regime_keys", PackedStringArray()) as PackedStringArray).has(regime)
+		and bool(snap_switched.get("can_domestic_free_migration", false)) == (regime == "free_movement"))
 
 
 func _test_military_construction_allowed_under_classical_liberalism(
 		compiled: Dictionary, catalog: Dictionary) -> void:
-	var ext := _setup_world(compiled, catalog, 8804, "classical_liberalism")
+	var ext := _setup_world(compiled, catalog, 8804, "non_intervention,free_movement,free_market")
 	var handle_a := int(ext.get_country_cell_summary(0).get("country_handle", 0))
 	_step_days(ext, 2)
 

@@ -418,7 +418,23 @@ static func _merge_military_catalog(owner: CountryViewModel, native_catalog: Dic
 			var category_id := String((raw as Dictionary).get("id", ""))
 			if not category_id.is_empty() and not category_names.has(category_id):
 				category_names[category_id] = category_id
+	# Equipment numbers are native; its name and gating technologies are authored.
+	var authored_gear := {}
+	for raw in native_catalog.get("gear", []):
+		authored_gear[String(raw.get("id", ""))] = raw
+	var gear_rows: Array = []
+	for raw in view.get("gear", []):
+		var row: Dictionary = (raw as Dictionary).duplicate(true)
+		var written: Dictionary = authored_gear.get(String(row.get("id", "")), {})
+		row["name"] = String(written.get("name", row.get("id", "")))
+		row["tech"] = String(written.get("tech", ""))
+		var steps: Array = written.get("upgrades", [])
+		var upgrades: Array = row.get("upgrades", [])
+		for i in range(mini(upgrades.size(), steps.size())):
+			upgrades[i]["tech"] = String(steps[i].get("tech", ""))
+		gear_rows.append(row)
 	var merged := view.duplicate(true)
+	merged["gear"] = gear_rows
 	merged["display_names"] = display_names
 	merged["descriptions"] = descriptions
 	merged["category_names"] = category_names

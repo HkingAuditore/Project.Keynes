@@ -51,6 +51,10 @@ void DCWorldExt::_bind_military_methods() {
                          &DCWorldExt::preview_military_path);
     ClassDB::bind_method(D_METHOD("evaluate_military_peace", "war_id", "proposer", "terms"),
                          &DCWorldExt::evaluate_military_peace);
+    ClassDB::bind_method(D_METHOD("evaluate_diplomacy_trade", "proposer", "target", "items"),
+                         &DCWorldExt::evaluate_diplomacy_trade);
+    ClassDB::bind_method(D_METHOD("get_diplomacy_tradeable_cells", "owner", "other"),
+                         &DCWorldExt::get_diplomacy_tradeable_cells);
     ClassDB::bind_method(D_METHOD("get_military_catalog_view"),
                          &DCWorldExt::get_military_catalog_view);
     ClassDB::bind_method(D_METHOD("encode_military_state"),

@@ -8,10 +8,16 @@ const TREATY_COMMAND := {
 	"open_borders": Validation.COMMAND_DIPLOMACY_OPEN_BORDERS,
 	"non_aggression": Validation.COMMAND_DIPLOMACY_NON_AGGRESSION,
 	"alliance": Validation.COMMAND_DIPLOMACY_ALLIANCE,
+	"defensive_pact": Validation.COMMAND_DIPLOMACY_DEFENSIVE_PACT,
+	"trade_agreement": Validation.COMMAND_DIPLOMACY_TRADE_AGREEMENT,
 }
-const KEY := {&"diplomacy.open_borders": "open_borders", &"diplomacy.non_aggression": "non_aggression",
-	&"diplomacy.alliance": "alliance", &"diplomacy.propose_deal": "deal", &"diplomacy.set_trade_stance": "trade", &"diplomacy.send_gift": "gift"}
-const LABEL := {"open_borders": "开放边境", "non_aggression": "互不侵犯", "alliance": "结盟", "deal": "附款条约", "trade": "贸易政策", "gift": "送礼"}
+const KEY := {&"diplomacy.open_borders": "open_borders", &"diplomacy.trade_agreement": "trade_agreement",
+	&"diplomacy.non_aggression": "non_aggression", &"diplomacy.defensive_pact": "defensive_pact",
+	&"diplomacy.alliance": "alliance", &"diplomacy.propose_deal": "deal",
+	&"diplomacy.propose_trade": "trade_deal", &"diplomacy.set_trade_stance": "trade", &"diplomacy.send_gift": "gift"}
+const LABEL := {"open_borders": "开放边境", "trade_agreement": "互惠通商", "non_aggression": "互不侵犯",
+	"defensive_pact": "防御协定", "alliance": "结盟", "deal": "附款条约", "trade_deal": "双边交易",
+	"trade": "贸易政策", "gift": "送礼"}
 const GIFT_LABEL := ["薄礼", "厚礼", "重礼"]
 
 var _view # DiplomacyWorkspace；由宿主持有本对象，生命周期一致
@@ -71,11 +77,24 @@ func ask_treaty(id: String) -> void:
 	if active and not renew:
 		_view._confirm.ask("%s%s？" % [spec.end, spec.label] if id != "alliance" else "与%s解盟？" % sheet.name,
 			PackedStringArray([String(spec.cost)]), String(spec.end), true, source, submit)
+	elif id == "defensive_pact":
+		_view._confirm.ask("与%s缔结防御协定？" % sheet.name, PackedStringArray([
+			"任一方遭到宣战时，另一方会被请求防守参战。", "主动出征不触发求援。", "拒绝防守求援或毁约将损及外交信誉。"]),
+			"提议", false, source, submit)
 	elif id == "alliance":
 		_view._confirm.ask("与%s结盟？" % sheet.name, PackedStringArray([
-			"一方开战，另一方会被请求参战。", "拒绝盟友的防守求援会失去同盟。", "双方军队可以过境。"]), "提议", false, source, submit)
+			"一方开战，另一方会被请求参战。", "拒绝盟友的防守求援会失去同盟并损及外交信誉。", "双方军队可以过境。"]), "提议", false, source, submit)
 	else:
 		submit.call()
+
+
+func submit_trade(target_handle: int, items: Array, source: Button) -> Dictionary:
+	var result := _request(Validation.COMMAND_DIPLOMACY_TRADE_PROPOSE, {"target": target_handle, "items": items}, source)
+	if bool(result.get("ok", false)):
+		_waiting.append({"key": "trade_deal", "handle": target_handle, "sequence": int(result.get("sequence", -1)),
+			"day": _view.view_model().day()})
+		_view.select_country(_view.selected_country())
+	return result
 
 
 func ask_stance(stance: String) -> void:

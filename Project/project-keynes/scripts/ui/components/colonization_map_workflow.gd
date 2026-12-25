@@ -677,8 +677,9 @@ static func _paint_city_row(owner: ColonizationPlannerPanel, header: Button, sou
 	elif not bool(rollup["any_population"]) and int(rollup["max_dispatchable"]) > 0:
 		bar = float(dispatchable) / float(int(rollup["max_dispatchable"]))
 	var expanded := owner._state.expanded_source_cell == source
+	var prefix := "▾ " if expanded else "▸ "
 	header.call("set_compact_summary", {
-		"name": city,
+		"name": prefix + city,
 		"population_text": population_text,
 		"effect": " · ".join(parts),
 		"icon": "metric.territory",
@@ -686,7 +687,7 @@ static func _paint_city_row(owner: ColonizationPlannerPanel, header: Button, sou
 		"bar_ratio": bar,
 		"bar_color": UITokens.DOSSIER_VERDIGRIS,
 	})
-	header.custom_minimum_size.y = 44.0
+	header.custom_minimum_size.y = 42.0
 	header.call("set_selected_state", expanded)
 
 
@@ -726,8 +727,9 @@ static func _add_city_sort_chip(owner: ColonizationPlannerPanel, bar: BoxContain
 	var chip := UIControlParts.button()
 	chip.toggle_mode = true
 	chip.focus_mode = Control.FOCUS_ALL
-	chip.custom_minimum_size = Vector2(0.0, 32.0)
+	chip.custom_minimum_size = Vector2(0.0, 24.0)
 	chip.theme_type_variation = &"PKDossierChip"
+	chip.add_theme_font_size_override("font_size", 12)
 	chip.text = label
 	chip.autowrap_mode = TextServer.AUTOWRAP_OFF
 	chip.set_meta("city_sort", mode)

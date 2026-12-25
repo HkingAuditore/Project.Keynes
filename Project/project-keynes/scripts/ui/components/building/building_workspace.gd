@@ -12,6 +12,7 @@ class_name BuildingWorkspace
 signal closed()
 signal page_requested(sector: String, search: String, sort: String, offset: int)
 signal build_requested(request: Dictionary)
+signal macro_build_requested(building_id: String, count: int, building_name: String)
 ## 折叠卡被展开/收起：由宿主切换视图模型的展开状态并重算本页。
 signal fold_action_requested(action: Dictionary)
 
@@ -65,6 +66,8 @@ var build_count := 1
 var _feedback := ""
 var _hover_card: BuildingHoverCard
 var _hovered_row_id := ""
+var _macro_mode := false
+var _macro_toggle: Button
 
 
 func _ready() -> void:
@@ -88,6 +91,7 @@ func _ready() -> void:
 	_quantity.item_selected.connect(_on_quantity_selected)
 	if TouchUI.is_touch():
 		_quantity.custom_minimum_size.y = 44.0
+	_install_macro_toggle()
 	resized.connect(_sync_narrow_header_layout)
 	_sync_narrow_header_layout()
 	for label in ["全部", "已建造", "可建造", "在建中"]:
@@ -118,6 +122,7 @@ func _on_quantity_selected(index: int) -> void:
 
 
 func reset_quantity() -> void:
+	set_macro_pick_mode(false)
 	query_serial += 1
 	build_count = 1
 	_quantity.select(0)
@@ -359,6 +364,9 @@ func _build_rows(items: Array) -> void:
 		grids[sector].add_child(row)
 		row.demolition_requested.connect(_on_demolition_requested)
 		row.build_requested.connect(_on_row_build_requested)
+		row.macro_pick_requested.connect(func(bid: StringName, bname: String) -> void:
+			macro_build_requested.emit(String(bid), build_count, bname))
+		row.set_macro_pick_mode(_macro_mode)
 		row.hover_started.connect(_on_row_hover_started)
 		row.hover_ended.connect(_on_row_hover_ended)
 		row.fold_toggled.connect(_on_row_fold_toggled)
@@ -544,11 +552,35 @@ func _on_next_pressed() -> void:
 
 
 func _on_demolition_requested(building_id: StringName, owner: int) -> void:
-	if owner < 0 or building_id.is_empty():
+	if building_id.is_empty():
 		return
 	var key := String(building_id)
 	if int(_model.get("build_count", 1)) != build_count:
 		_release_pending(key)
+		return
+	var military_index := -1
+	var can_demolish := false
+	var found_military := false
+	for raw in _model.get("items", []):
+		var item: Dictionary = raw
+		if String(item.get("building_id", "")) != key:
+			continue
+		if item.has("military_index"):
+			found_military = true
+			military_index = int(item.get("military_index", -1))
+			can_demolish = bool(item.get("can_demolish", false))
+		break
+	if found_military:
+		if not can_demolish or military_index < 0:
+			_release_pending(key)
+			return
+		_request_serial += 1
+		_pending_ids[key] = _request_serial
+		build_requested.emit({"op": "state.demolish", "cell_idx": _model.cell,
+			"building_id": building_id, "military_index": military_index, "count": 1})
+		_schedule_release(key)
+		return
+	if owner < 0:
 		return
 	_request_serial += 1
 	_pending_ids[key] = _request_serial
@@ -615,3 +647,39 @@ func _clear_pending() -> void:
 		var row := _rows_by_id[key] as BuildingOptionRow
 		if row != null:
 			row.set_pending(false)
+
+
+func _install_macro_toggle() -> void:
+	if _quantity == null or _macro_toggle != null:
+		return
+	var host := _quantity.get_parent()
+	if host == null:
+		return
+	_macro_toggle = Button.new()
+	_macro_toggle.name = "MacroBuildToggle"
+	_macro_toggle.focus_mode = Control.FOCUS_NONE
+	_macro_toggle.custom_minimum_size = Vector2(32.0, 30.0)
+	IconButton.apply(_macro_toggle, &"map.construction", IconButton.SMALL,
+		"全领土连续建造：开启后点击下方任意建筑，即可在地图高亮可建格并连续点建", true, false)
+	if TouchUI.is_touch():
+		_macro_toggle.custom_minimum_size = Vector2(44.0, 44.0)
+	_macro_toggle.toggled.connect(func(on: bool) -> void:
+		set_macro_pick_mode(on))
+	host.add_child(_macro_toggle)
+	host.move_child(_macro_toggle, _quantity.get_index() + 1)
+
+
+func set_macro_pick_mode(enabled: bool) -> void:
+	_macro_mode = enabled
+	if _macro_toggle != null and _macro_toggle.button_pressed != enabled:
+		_macro_toggle.set_pressed_no_signal(enabled)
+	for key in _rows_by_id.keys():
+		var row := _rows_by_id[key] as BuildingOptionRow
+		if row != null:
+			row.set_macro_pick_mode(enabled)
+	if _status_note != null and _status_label != null:
+		if enabled:
+			_status_label.text = "点选下方任意建筑，在地图上高亮可建地块连续建造。"
+			_status_note.visible = true
+		elif _feedback.is_empty():
+			_status_note.visible = false

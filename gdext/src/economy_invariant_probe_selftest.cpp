@@ -730,6 +730,9 @@ bool EconomyInvariantProbe::run(std::string &error) {
             return false;
         }
         int64_t repairs = 0;
+        // Release the stale lane so the repair relabels the owner and the
+        // cached CSR has to move to a different slot.
+        population.release_slot(merchant);
         if (!economy->ensure_merchant_invariant(0, repairs, error) ||
             repairs != 1 || !economy->_merchant_ranges_dirty ||
             !economy->refresh_merchant_ranges_if_dirty(error) ||
@@ -749,9 +752,46 @@ bool EconomyInvariantProbe::run(std::string &error) {
         if (paid != 11166 ||
             population.funds[debtor] != 88834 ||
             population.funds[owner] != 11166 ||
-            population.funds[merchant] != 0 ||
             economy->buildings_store().merchant_debt_principal[group] != 0) {
             error = "merchant_debt_receiver_retry_did_not_conserve_cash";
+            return false;
+        }
+    }
+    // Day 6356: the last residents left a market that still held stock, and
+    // Player save rejected with restore_duplicate_cell_signature: the repair
+    // relabelled a one-person cohort while a drained merchant lane with the
+    // same signature was still allocated in the cell.
+    {
+        auto economy = std::make_unique<NativeEconomyRuntime>();
+        economy->_cell_count = 1;
+        economy->_merchant_profession_id = 0;
+        NativeEconomyRuntime::Signature merchant_signature;
+        merchant_signature.profession_id = 0;
+        NativeEconomyRuntime::Signature owner_signature;
+        owner_signature.profession_id = 1;
+        economy->_signatures.push_back(merchant_signature);
+        economy->_signatures.push_back(owner_signature);
+        auto &population = economy->population_store();
+        population.clear(1);
+        NativeEconomyRuntime::Signature foreign_merchant_signature;
+        foreign_merchant_signature.profession_id = 0;
+        foreign_merchant_signature.ethnicity_id =
+            owner_signature.ethnicity_id + 1;
+        economy->_signatures.push_back(foreign_merchant_signature);
+        const int32_t foreign = population.allocate_slot(0, 2);
+        const int32_t drained = population.allocate_slot(0, 0);
+        const int32_t owner = population.allocate_slot(0, 1);
+        population.population.write_scalar(owner, 1);
+        population.funds.write_scalar(owner, 100000);
+        int64_t repairs = 0;
+        if (!economy->ensure_merchant_invariant(0, repairs, error)) return false;
+        if (repairs != 1 || population.signature_id[owner] != 1 ||
+            population.population[foreign] != 0 ||
+            population.population[owner] != 0 ||
+            population.population[drained] != 1 ||
+            population.funds[owner] != 0 ||
+            population.funds[drained] != 100000) {
+            error = "merchant_repair_duplicated_cell_signature";
             return false;
         }
     }

@@ -4,6 +4,7 @@ extends MilitaryFramePanel
 ## holds it. Ticking corps only writes a draft; one button sends every change.
 const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 const Read := preload("res://scripts/ui/military_situation_projection.gd")
+const RecallAll := preload("res://scripts/ui/components/military/military_recall_all.gd")
 const Versus := preload("res://scripts/ui/components/military/military_force_versus.gd")
 const PushAxis := preload("res://scripts/ui/components/military/military_front_push_axis.gd")
 const Report := preload("res://scripts/ui/components/military/military_front_details.gd")
@@ -28,6 +29,7 @@ var _bar := Versus.new()
 var _why := Kit.flow(20)
 var _outlook := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
 var _orders: Array[Button] = []
+var _recall := RecallAll.new()
 var _goal := Kit.select(150)
 var _goal_box := Kit.hbox(8)
 var _rows := Kit.vbox(0)
@@ -67,7 +69,7 @@ func _init() -> void:
 	main.add_child(_outlook)
 	main.add_child(Kit.Rule.new())
 	var orders := Kit.flow(8)
-	for index in Read.ORDERS.size():
+	for index in Read.STANCES:
 		var item := Kit.button(Read.ORDERS[index])
 		item.tooltip_text = Read.ORDER_TIPS[index]
 		item.pressed.connect(_order.bind(index))
@@ -85,6 +87,8 @@ func _init() -> void:
 	main.add_child(_note)
 	var foot := Kit.hbox(12)
 	foot.add_child(_summary)
+	_recall.confirmed.connect(_recall_all)
+	foot.add_child(_recall.button)
 	_toggle.toggle_mode = true
 	_toggle.toggled.connect(func(_on): _layout())
 	foot.add_child(_toggle)
@@ -143,6 +147,7 @@ func refresh(vm: MilitaryViewModel, line: Dictionary, names: Dictionary, corps_n
 		_sent.clear()
 		_order_sent.clear()
 		_goal_sent.clear()
+		_recall.disarm()
 		_middle.scroll_vertical = 0
 		_side.scroll_vertical = 0
 		say("", true)
@@ -248,6 +253,7 @@ func _show_corps(names: Dictionary, corps_names: Dictionary) -> void:
 		var change: Label = line.get_meta("change")
 		var moving: bool = _draft.has(id) or _sent.has(id)
 		Kit.say(change, "" if not moving else ("增派" if _wanted(id) else "调回"), Kit.OURS if _wanted(id) else Kit.WARN))
+	_recall.offer(_corps.keys().filter(func(id): return int(_corps[id].front_id) == front and not _sent.has(id)))
 	_show_summary()
 
 
@@ -327,6 +333,17 @@ func _send() -> void:
 		for id in order[2]:
 			_sent[id] = [_draft[id], int(result.get("effective_day", _vm.published_day() + 1))]
 			_draft.erase(id)
+	_wait()
+
+
+func _recall_all(ids: Array) -> void:
+	for id in ids:
+		var result: Dictionary = submit.call(&"military.corps.recall", {"corps_id": id})
+		if not result.get("ok", false):
+			say(String(result.get("message", "")), false)
+			return
+		_sent[id] = [false, int(result.get("effective_day", _vm.published_day() + 1))]
+		_draft.erase(id)
 	_wait()
 
 

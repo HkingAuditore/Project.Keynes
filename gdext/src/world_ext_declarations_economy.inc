@@ -166,6 +166,13 @@
     godot::Dictionary get_treasury_construction_quotes(
         int64_t country_handle, int cell_idx,
         const godot::PackedInt32Array &type_ids, int64_t count = 1) const;
+    godot::Dictionary get_treasury_construction_map_quotes(
+        int64_t country_handle, int type_id, int64_t count = 1) const;
+    godot::Dictionary get_colonization_frontier_prospects(
+        int64_t country_handle, const godot::PackedByteArray &visible,
+        int resource_filter_id = -1) const;
+    godot::Dictionary get_domestic_migration_candidates(
+        int64_t country_handle, int anchor_cell, bool is_pull_mode = true) const;
     godot::Dictionary get_construction_command_receipts(
         int64_t after_receipt_id, int limit = 64) const;
     // Formal player construction ingress. `submit_economy_commands` is

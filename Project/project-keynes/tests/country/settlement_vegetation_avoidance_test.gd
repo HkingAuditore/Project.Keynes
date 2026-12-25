@@ -319,31 +319,31 @@ func _test_camera_zoom_six_and_restore() -> void:
 	var camera := MapCamera.new()
 	root.add_child(camera)
 	await process_frame
-	_expect("MapCamera default max zoom is 6", is_equal_approx(camera.zoom_max, 6.0))
+	_expect("MapCamera default max zoom is 12", is_equal_approx(camera.zoom_max, 12.0))
 
 	var center := root.get_viewport().get_visible_rect().size * 0.5
-	camera.call("_set_target_zoom", 10.0, center)
-	_expect("smooth zoom target clamps to 6", is_equal_approx(camera.get("_target_zoom").x, 6.0))
+	camera.call("_set_target_zoom", 16.0, center)
+	_expect("smooth zoom target clamps to 12", is_equal_approx(camera.get("_target_zoom").x, 12.0))
 
 	var wheel := InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
 	wheel.pressed = true
 	wheel.position = center
-	camera.zoom = Vector2(6.0, 6.0)
-	camera.set("_target_zoom", Vector2(6.0, 6.0))
+	camera.zoom = Vector2(12.0, 12.0)
+	camera.set("_target_zoom", Vector2(12.0, 12.0))
 	camera.handle_player_input(wheel)
-	_expect("wheel cannot push zoom past 6", is_equal_approx(camera.get("_target_zoom").x, 6.0))
+	_expect("wheel cannot push zoom past 12", is_equal_approx(camera.get("_target_zoom").x, 12.0))
 
 	var pinch := InputEventMagnifyGesture.new()
 	pinch.factor = 4.0
 	pinch.position = center
 	camera.handle_player_input(pinch)
-	_expect("pinch cannot push zoom past 6", is_equal_approx(camera.get("_target_zoom").x, 6.0))
+	_expect("pinch cannot push zoom past 12", is_equal_approx(camera.get("_target_zoom").x, 12.0))
 
-	camera.restore_view_state(Vector2(40.0, 25.0), Vector2(12.0, 12.0))
-	_expect("restore clamps an oversized save to 6",
-		is_equal_approx(camera.zoom.x, 6.0)
-		and is_equal_approx(camera.get("_target_zoom").x, 6.0))
+	camera.restore_view_state(Vector2(40.0, 25.0), Vector2(16.0, 16.0))
+	_expect("restore clamps an oversized save to 12",
+		is_equal_approx(camera.zoom.x, 12.0)
+		and is_equal_approx(camera.get("_target_zoom").x, 12.0))
 	_expect("restore writes the camera position",
 		camera.global_position.is_equal_approx(Vector2(40.0, 25.0)))
 
@@ -379,8 +379,8 @@ func _test_camera_zoom_six_and_restore() -> void:
 		"next_command_sequence": 7,
 	})
 	_expect("PlayerController restore goes through MapCamera clamp",
-		is_equal_approx(camera.zoom.x, 6.0)
-		and is_equal_approx(camera.get("_target_zoom").x, 6.0)
+		is_equal_approx(camera.zoom.x, 12.0)
+		and is_equal_approx(camera.get("_target_zoom").x, 12.0)
 		and camera.global_position.is_equal_approx(Vector2(11.0, 13.0)))
 	controller.free()
 	root.remove_child(camera)

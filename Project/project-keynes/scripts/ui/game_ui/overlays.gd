@@ -4,6 +4,7 @@ extends RefCounted
 
 const CellBoardScene = preload("res://scenes/ui/cell_board.tscn")
 const UIScreenStackScript = preload("res://scripts/ui/ui_screen_stack.gd")
+const DiplomacyTradePickRoutes = preload("res://scripts/ui/game_ui/diplomacy_trade_pick_routes.gd")
 
 var _screen_stack = null
 var _screen_stack_host = null
@@ -424,6 +425,25 @@ func _ensure_screen_stack(host):
 		func() -> bool:
 			host._close_era_panel()
 			return true)
+	stack.register(&"diplomacy_trade_pick", L_MODAL + 24,
+		func() -> bool: return DiplomacyTradePickRoutes.is_active(host),
+		func() -> bool:
+			DiplomacyTradePickRoutes.finish(host, false)
+			return true)
+	stack.register(&"diplomacy_trade_table", L_MODAL + 22,
+		func() -> bool:
+			if host._country_panel == null:
+				return false
+			var diplo = host._country_panel.get("_diplomacy_workspace")
+			return diplo != null and diplo.has_method("is_trade_table_open") and bool(diplo.is_trade_table_open()),
+		func() -> bool:
+			if host._country_panel == null:
+				return false
+			var diplo = host._country_panel.get("_diplomacy_workspace")
+			if diplo != null and diplo.has_method("close_trade_table"):
+				diplo.close_trade_table()
+				return true
+			return false)
 	stack.register(&"peace_window", L_MODAL + 20,
 		func() -> bool: return host.is_peace_window_open(),
 		func() -> bool:
@@ -704,6 +724,15 @@ func _configure_cell_board(host) -> void:
 
 ## 悬停格变化的唯一分发点：地图地名纸签 + 左侧展板。
 func _on_hover_cell_changed(host, cell_index: int) -> void:
+	if host.has_method("is_macro_construction_open") and host.is_macro_construction_open():
+		if host.has_method("handle_macro_construction_hover"):
+			host.handle_macro_construction_hover(cell_index)
+		if host._cell_hover_card != null:
+			host._cell_hover_card.visible = false
+		var macro_layout = host._hud_layout_component
+		if macro_layout != null and macro_layout._cell_board != null:
+			macro_layout._cell_board.on_hover_cell_changed(-1)
+		return
 	if host.has_method("is_district_planning_active") and host.is_district_planning_active():
 		if host.has_method("handle_district_planning_hover"):
 			host.handle_district_planning_hover(cell_index)

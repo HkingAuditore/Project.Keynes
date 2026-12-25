@@ -228,6 +228,8 @@ static func render_selected_detail(ws, districts: Array, uncovered: Dictionary) 
 
 	var did := int(entry.get("district_id", 0))
 	var is_cap := bool(entry.get("is_capital", false))
+	preload("res://scripts/ui/components/admin_districts_decrees_card.gd").sync(
+		ws, entry, bool(ws._dossier.get("can_district_decrees", false)))
 	var pend_taxes: Dictionary = ws._pending_tax_by_did.get(did, {})
 	var has_custom := bool(entry.get("has_custom_tax", false)) or not pend_taxes.is_empty()
 	var swatch: Color = entry.get("color", UITokens.ACCENT)

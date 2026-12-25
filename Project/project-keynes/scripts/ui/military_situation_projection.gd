@@ -4,12 +4,13 @@ extends RefCounted
 ## Pure: it judges nothing itself, every verdict and number is the executor's.
 const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 
-const ORDERS := ["固守", "稳步推进", "全力进攻", "全线撤回"]
+const ORDERS := ["固守", "稳步推进", "全力进攻", "撤回中"]
+# The player picks one of the first three; calling corps off is a recall.
+const STANCES := 3
 const ORDER_TIPS := [
 	"不进攻",
 	"状态 ≥75% 进攻",
 	"状态 ≥25% 进攻",
-	"撤回后方",
 ]
 const VERDICTS := {"unknown": "敌情不明", "weak": "明显劣势", "behind": "略处劣势", "even": "僵持",
 	"ahead": "略占优势", "strong": "明显优势"}
@@ -217,7 +218,8 @@ static func forecast(vm: MilitaryViewModel, line: Dictionary) -> String:
 		return "难以攻克%s" % goal
 	if high < 0:
 		return "预计 %d 天以上" % low
-	return "预计 %d 天拿下%s" % [low, goal] if low == high else "预计 %d–%d 天拿下%s" % [low, high, goal]
+	var progress := clampi(roundi(float(line.get("push_q16", 32768)) * 100.0 / 65536.0), 0, 100)
+	return "我军正逼近%s，进度 %d%%，约 %s 天" % [goal, progress, str(low) if low == high else "%d–%d" % [low, high]]
 
 
 static func shortages(line: Dictionary) -> Array:

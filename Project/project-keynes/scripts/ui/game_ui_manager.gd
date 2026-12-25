@@ -254,6 +254,10 @@ func _bind_ui() -> void:
 	_right_panel.military_dossier_army_selected.connect(
 		_on_military_dossier_army_selected)
 	_right_panel.tax_paint_mode_requested.connect(open_tax_paint)
+	if _right_panel.has_signal("macro_construction_requested"):
+		_right_panel.macro_construction_requested.connect(
+			func(bid: String, cnt: int, bname: String) -> void:
+				open_macro_construction(bid, cnt, -1, bname))
 	if _right_panel.has_signal("admin_district_add_requested"):
 		_right_panel.admin_district_add_requested.connect(func(center_cell: int) -> void:
 			if _player_controller == null:

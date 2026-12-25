@@ -55,12 +55,15 @@ static func _ready(owner: ColonizationPlannerPanel) -> void:
 	IconButton.apply(close_button, &"action.close", IconButton.SMALL, "关闭")
 	close_button.pressed.connect(owner.close_panel)
 	owner._tabs.set_tabs([
-		{"id": "quotes", "label": "可派遣", "icon": "family.house",
-			"tooltip": "可派往此地的家族", "accent": UITokens.ACCENT},
+		{"id": "quotes", "label": "开拓", "icon": "family.house",
+			"tooltip": "选择出发城市与家族，派遣前往目标地块", "accent": UITokens.ACCENT},
+		{"id": "transfer", "label": "境内调拨", "icon": "metric.territory",
+			"tooltip": "在本国城市之间批量调入或疏散人口", "accent": UITokens.GOOD},
 		{"id": "expeditions", "label": "进行中", "icon": "action.history",
-			"tooltip": "筹备中和已出发的开拓队", "accent": UITokens.CLIMATE},
+			"tooltip": "筹备中和已出发的开拓与迁徙队伍", "accent": UITokens.CLIMATE},
 	], "quotes", true)
 	owner._tabs.tab_selected.connect(owner._on_tab_selected)
+	preload("res://scripts/ui/components/colonization_macro_tools.gd").ensure_controls(owner)
 	owner._population.value_changed.connect(func(_value: float) -> void:
 		owner._refresh_selected_kit()
 		if owner._hover_family.is_empty() and not owner._selected_quote.is_empty() and owner._preview_family > 0:

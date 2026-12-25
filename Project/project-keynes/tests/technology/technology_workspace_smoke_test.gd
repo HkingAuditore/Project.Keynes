@@ -765,6 +765,11 @@ func _audit_fit(workspace: Control, tree: Control) -> void:
 		tree.offset_left == TechnologyWorkspace.COMPACT_RAIL_WIDTH \
 		and tree.offset_right == -TechnologyWorkspace.COMPACT_RAIL_WIDTH
 		and not policy.visible and not detail.visible)
+	workspace._set_policy_open(true)
+	await process_frame
+	var drawer_style := policy.get_theme_stylebox("panel") as StyleBoxFlat
+	_expect("compact policy drawer hides the list beneath it",
+		policy.visible and drawer_style != null and drawer_style.bg_color.a >= 0.95)
 	workspace.set_compact(false)
 	await process_frame
 

@@ -30,29 +30,8 @@ static func resolve_log_dir(log_dir_override: String = "") -> String:
 	return ProjectSettings.globalize_path(raw).simplify_path()
 
 
-static func collect_log_files(log_dir: String) -> Array[Dictionary]:
-	var entries: Array[Dictionary] = []
-	var dir := DirAccess.open(log_dir)
-	if dir == null:
-		return entries
-	dir.list_dir_begin()
-	var name := dir.get_next()
-	while not name.is_empty():
-		if not dir.current_is_dir() and name.ends_with(".log"):
-			var full_path := log_dir.path_join(name)
-			entries.append({
-				"path": full_path,
-				"name": name,
-				"mtime": FileAccess.get_modified_time(full_path),
-			})
-		name = dir.get_next()
-	dir.list_dir_end()
-	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if int(a["mtime"]) != int(b["mtime"]):
-			return int(a["mtime"]) > int(b["mtime"])
-		return String(a["name"]) > String(b["name"])
-	)
-	return entries
+static func collect_log_files(log_dir: String, active_log_name: String = "") -> Array[Dictionary]:
+	return SessionDiagnosticsScript.collect_sorted_log_files(log_dir, active_log_name)
 
 
 static func export_full_diagnostics_bundle(options: Dictionary = {}) -> Dictionary:
@@ -90,15 +69,33 @@ static func export_full_diagnostics_bundle(options: Dictionary = {}) -> Dictiona
 	var cur_session := SessionDiagnosticsScript.current_session()
 	if not cur_session.is_empty():
 		cur_session.erase("log_dir_override")
+		if cur_session.has("device") and cur_session["device"] is Dictionary:
+			var dev := (cur_session["device"] as Dictionary).duplicate(true)
+			dev["memory_mb"] = SessionDiagnosticsScript.collect_memory_info()
+			cur_session["device"] = dev
 		sections.append("")
 		sections.append("[current_session]")
 		sections.append(JSON.stringify(cur_session, "  ", true))
 
-	var log_entries := collect_log_files(log_dir)
+	var exit_reasons: Array = []
+	if options.has("android_exit_reasons") and options["android_exit_reasons"] is Array:
+		exit_reasons = options["android_exit_reasons"]
+	else:
+		exit_reasons = SessionDiagnosticsScript.collect_android_exit_reasons(5)
+	if not exit_reasons.is_empty():
+		sections.append("")
+		sections.append("[android_exit_reasons]")
+		sections.append(JSON.stringify(exit_reasons, "  ", true))
+
+	var active_log_name := String(options.get("active_log_name", ""))
+	var log_entries := collect_log_files(log_dir, active_log_name)
 	if not log_entries.is_empty():
 		var latest := log_entries[0]
+		var latest_content := FileAccess.get_file_as_string(String(latest.get("path", "")))
 		_append_full_log_section(sections, "full_log", latest)
-		if (prev_abnormal or prev_unclean) and log_entries.size() >= 2:
+		var latest_is_sparse := latest_content.strip_edges().is_empty() \
+			or latest_content.split("\n", false).size() < 5
+		if (prev_abnormal or prev_unclean or latest_is_sparse) and log_entries.size() >= 2:
 			_append_full_log_section(sections, "previous_full_log", log_entries[1])
 
 	var stamp := Time.get_datetime_string_from_system(false, true)

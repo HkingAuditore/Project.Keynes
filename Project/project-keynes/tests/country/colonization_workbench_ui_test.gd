@@ -567,8 +567,10 @@ func _run_prospect_and_kit_and_shortcuts() -> void:
 		"kit_missing_goods": PackedInt32Array([1, 2]),
 		"kit_supported_population": 45, "kit_food_coverage_q16": 65536,
 	})
-	_expect("route card surfaces missing goods, kit capacity, and separated building/profession badges",
-		panel._state.route_notes.visible and panel._state.route_notes._notes.size() == 2
+	var kpi_grid := panel._state.route_block.get_node_or_null("RouteKpiGrid") as Control
+	_expect("route card surfaces missing goods, kit capacity KPIs, and separated building/profession badges",
+		panel._state.route_notes.visible and panel._state.route_notes._notes.size() == 1
+		and kpi_grid != null and kpi_grid.visible and kpi_grid.get_child_count() >= 3
 		and panel._state.kit_badges.visible and panel._state.kit_prof_badges.visible)
 
 	# 多出发城时应显示出发城筛选芯片并支持按城筛选。
@@ -728,7 +730,8 @@ func _run_small_screen_many_sources_layout() -> void:
 	})
 	_expect("commoner caravan hides empty trait/effect quick-read card",
 		not (panel.get_node("%PreviewQuickRead") as Control).visible
-		and panel._state.preview_origin.text.contains("可移 10 人"))
+		and panel._state.preview_origin.text.contains("平民移民")
+		and panel._state.preview_origin.tooltip_text.contains("可移 10 人"))
 	panel.queue_free()
 	await process_frame
 	root.content_scale_factor = 1.0

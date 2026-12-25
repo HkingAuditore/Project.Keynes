@@ -60,6 +60,14 @@ static func normalize_effect_summaries(payload: Dictionary) -> bool:
 	return changed
 
 
+static func _runtime_unlock_prefix(effect_id: String) -> String:
+	for pair in [["water.", "开启航道"], ["military.unit.", "开放兵种"],
+			["military.gear.", "开放装备"], ["military.upgrade.", "强化装备"]]:
+		if effect_id.begins_with(pair[0]):
+			return pair[1]
+	return "开放能力"
+
+
 static func effect_summary(node: Dictionary) -> String:
 	var parts := PackedStringArray()
 	var seen := {}
@@ -82,8 +90,7 @@ static func effect_summary(node: Dictionary) -> String:
 			"resource": prefix = "可利用资源"
 			# 运行时能力（例如水运航道）没有建筑/物资载体，但玩家需要知道它开了什么。
 			"runtime":
-				prefix = "开启航道" if String(effect.get("id", "")).begins_with("water.") \
-					else "开放能力"
+				prefix = _runtime_unlock_prefix(String(effect.get("id", "")))
 			_: continue
 		if not grouped.has(prefix):
 			grouped[prefix] = []

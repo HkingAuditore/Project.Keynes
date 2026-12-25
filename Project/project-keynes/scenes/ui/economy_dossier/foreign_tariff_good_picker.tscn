@@ -1,0 +1,162 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Theme" path="res://assets/themes/player_session_theme.tres" id="1_theme"]
+
+[node name="ForeignTariffGoodOverlay" type="CanvasLayer"]
+layer = 120
+visible = false
+
+[node name="Root" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+
+[node name="Backdrop" type="ColorRect" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.03, 0.02, 0.28)
+
+[node name="Paper" type="PanelContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 0
+theme_type_variation = &"PKPaperPopup"
+
+[node name="Margin" type="MarginContainer" parent="Root/Paper"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="RootColumn" type="VBoxContainer" parent="Root/Paper/Margin"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Root/Paper/Margin/RootColumn"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Root/Paper/Margin/RootColumn/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKSectionTitle"
+text = "选择物资"
+
+[node name="CountLabel" type="Label" parent="Root/Paper/Margin/RootColumn/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = ""
+
+[node name="CloseButton" type="Button" parent="Root/Paper/Margin/RootColumn/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+theme_type_variation = &"PKIconButton"
+text = "×"
+tooltip_text = "关闭"
+
+[node name="SearchRow" type="HBoxContainer" parent="Root/Paper/Margin/RootColumn"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SearchInput" type="LineEdit" parent="Root/Paper/Margin/RootColumn/SearchRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "搜索物资名称…"
+clear_button_enabled = true
+
+[node name="ShowLockedToggle" type="CheckBox" parent="Root/Paper/Margin/RootColumn/SearchRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "含未解锁"
+tooltip_text = "显示尚未解锁的可贸易物资"
+
+[node name="CategoryBar" type="HFlowContainer" parent="Root/Paper/Margin/RootColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="Divider" type="HSeparator" parent="Root/Paper/Margin/RootColumn"]
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Root/Paper/Margin/RootColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="GroupList" type="VBoxContainer" parent="Root/Paper/Margin/RootColumn/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="EmptyLabel" type="Label" parent="Root/Paper/Margin/RootColumn"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+horizontal_alignment = 1
+text = "没有匹配的物资"
+
+[node name="Templates" type="Control" parent="Root/Paper/Margin/RootColumn"]
+visible = false
+layout_mode = 2
+
+[node name="ChipTemplate" type="Button" parent="Root/Paper/Margin/RootColumn/Templates"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 0
+theme_type_variation = &"PKDossierChip"
+toggle_mode = true
+text = "全部"
+
+[node name="GroupTemplate" type="VBoxContainer" parent="Root/Paper/Margin/RootColumn/Templates"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+size_flags_horizontal = 3
+theme_override_constants/separation = 5
+
+[node name="GroupHeader" type="Label" parent="Root/Paper/Margin/RootColumn/Templates/GroupTemplate"]
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+text = "类别"
+
+[node name="GroupGrid" type="GridContainer" parent="Root/Paper/Margin/RootColumn/Templates/GroupTemplate"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 3
+
+[node name="ItemTemplate" type="Button" parent="Root/Paper/Margin/RootColumn/Templates"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 0
+size_flags_horizontal = 3
+theme_type_variation = &"PKSlipButton"
+alignment = 0
+clip_text = true
+text_overrun_behavior = 3
+text = "物资"

@@ -542,7 +542,7 @@ void NativeSimulationHost::execute_era_advancement_request(RuntimeEraRewardReque
                 definitions.push_back(std::move(row));
             }
             state.regime_definitions = std::move(definitions);
-            state.observed_regime = -1;
+            state.observed_regime_slots.clear();
         }
         request.result = result(true, "ok");
     }
@@ -635,14 +635,21 @@ void NativeSimulationHost::execute_era_advancement_request(RuntimeEraRewardReque
 }
 
 bool NativeSimulationHost::settle_player_regime(
-        RuntimeEraAdvancement &state, int32_t regime, int64_t day) {
-    if (regime < 0 || static_cast<size_t>(regime) >= state.regime_definitions.size() ||
-        regime == state.observed_regime) return true;
+        RuntimeEraAdvancement &state, const std::vector<int32_t> &active_laws, int64_t day) {
+    if (active_laws.empty() || state.regime_definitions.empty() ||
+        active_laws == state.observed_regime_slots) return true;
     constexpr uint64_t source = 0x5245474d; // REGM
     constexpr uint32_t producer = 191;
     constexpr uint16_t domain = 1;
     constexpr int32_t scope = 2;
-    const auto &desired = state.regime_definitions[regime];
+    std::vector<int32_t> desired;
+    for (int32_t law : active_laws) {
+        if (law < 0 || static_cast<size_t>(law) >= state.regime_definitions.size()) continue;
+        for (int32_t def_id : state.regime_definitions[static_cast<size_t>(law)]) {
+            if (std::find(desired.begin(), desired.end(), def_id) == desired.end())
+                desired.push_back(def_id);
+        }
+    }
     std::vector<int32_t> installed;
     std::vector<uint64_t> handles;
     for (const auto &row : _modifier_pod_authority.snapshot().entries) {
@@ -653,7 +660,7 @@ bool NativeSimulationHost::settle_player_regime(
         }
     }
     if (std::is_permutation(installed.begin(), installed.end(), desired.begin(), desired.end())) {
-        state.observed_regime = regime;
+        state.observed_regime_slots = active_laws;
         return true;
     }
     std::vector<RuntimeCommandPacket> commands;
@@ -700,7 +707,19 @@ const char *NativeSimulationHost::stage_era_advancement(DayExecution &day) {
         economy_api::country_procurement_snapshot(economy, state.country),
         reward_pending(*_effect_adapter_runtime)};
     const int64_t now = day.plan.context.day;
-    if (!settle_player_regime(state, country->country_political_regime_ids[slot], now + 1))
+    std::vector<int32_t> active_laws;
+    const size_t regime_slot_count = _country_pod_catalog.political_regime_slot_ids.size();
+    if (regime_slot_count > 0 &&
+        country->country_political_regime_slot_laws.size() >=
+            (static_cast<size_t>(slot) + 1u) * regime_slot_count) {
+        const size_t base = static_cast<size_t>(slot) * regime_slot_count;
+        active_laws.assign(
+            country->country_political_regime_slot_laws.begin() + static_cast<ptrdiff_t>(base),
+            country->country_political_regime_slot_laws.begin() + static_cast<ptrdiff_t>(base + regime_slot_count));
+    } else if (static_cast<size_t>(slot) < country->country_political_regime_ids.size()) {
+        active_laws.push_back(country->country_political_regime_ids[static_cast<size_t>(slot)]);
+    }
+    if (!settle_player_regime(state, active_laws, now + 1))
         return "political_regime_modifier_enqueue_failed";
     const int64_t total = input.budget.get("trade_orders_total", -1);
     if (total >= 0) {

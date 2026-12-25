@@ -49,9 +49,10 @@ func _ready() -> void:
 	var sfx_vol := HSlider.new()
 	sfx_vol.max_value = 1.0
 	sfx_vol.step = 0.01
-	sfx_vol.value = float(GameSettings.values().get("sfx_volume", 1.0))
+	var gs := get_node("/root/GameSettings")
+	sfx_vol.value = float(gs.values().get("sfx_volume", 1.0))
 	sfx_vol.value_changed.connect(func(value: float) -> void:
-		GameSettings.update({"sfx_volume": value}, false)
+		gs.update({"sfx_volume": value}, false)
 		_refresh())
 	box.add_child(sfx_vol)
 

@@ -15,6 +15,7 @@ const MilitaryViewModelScript = preload("res://scripts/ui/military_view_model.gd
 const CountryMapQueryScript = preload("res://scripts/ui/country_map_query.gd")
 const WarPresentation = preload("res://scripts/ui/diplomacy_war_presentation.gd")
 const BorderLayer = preload("res://scripts/rendering/country_border_layer.gd")
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
 
 const MONEY_SCALE := 10000.0
 const ERA_LABELS: Array[String] = ["石器", "农耕", "王国", "帝国", "探索", "启蒙",
@@ -43,6 +44,8 @@ var _roster: Array = []
 var _row_by_id: Dictionary = {}
 var _row_by_handle: Dictionary = {}
 var _owners := PackedInt32Array()
+var _settlement_names_cache: Dictionary = {}
+var _settlement_names_day := -2
 var _handle_by_slot: Dictionary = {}
 var _war_entries: Array = []
 var _war_entries_signature := ""
@@ -518,6 +521,160 @@ func _diplomacy_for_slot(slot: int) -> Dictionary:
 	out["ally_names"] = PackedStringArray(Array(raw.get("ally_slots", [])).map(func(ally): return country_name(int(ally))))
 	return out
 
+
+func evaluate_trade(target_handle: int, items: Array) -> Dictionary:
+	if _military_facade == null or _country_handle == 0 or target_handle == 0:
+		return {"ok": false, "valid": false, "accepted": false, "reason": "diplomacy_trade_api_unavailable"}
+	if not _military_facade.has_method("evaluate_diplomacy_trade"):
+		return {"ok": false, "valid": false, "accepted": false, "reason": "diplomacy_trade_api_unavailable"}
+	return _military_facade.call("evaluate_diplomacy_trade", _country_handle, target_handle, items)
+
+
+func tradeable_cells(owner_handle: int, other_handle: int) -> Array:
+	if _military_facade == null or owner_handle == 0 or other_handle == 0:
+		return []
+	if not _military_facade.has_method("diplomacy_tradeable_cells"):
+		return []
+	var res = _military_facade.call("diplomacy_tradeable_cells", owner_handle, other_handle)
+	if not (res is Dictionary) or not bool((res as Dictionary).get("ok", false)):
+		return []
+	var settlement_names := _settlement_name_lookup(true)
+	var district_names := _district_name_lookup(owner_handle, settlement_names)
+	var out: Array = []
+	for raw in _as_array((res as Dictionary).get("cells", [])):
+		if not (raw is Dictionary):
+			continue
+		var cell := int((raw as Dictionary).get("cell", -1))
+		if cell < 0:
+			continue
+		var resolved_name := _resolve_cell_display_name(cell, settlement_names)
+		var district := String(district_names.get(cell, "")).strip_edges()
+		if district.is_empty():
+			district = "未划区" if not district_names.is_empty() else zone_name(cell)
+		out.append({
+			"cell": cell,
+			"name": resolved_name,
+			"district": district if not district.is_empty() else "未划区",
+			"owner_value": int((raw as Dictionary).get("owner_value", 0)),
+			"buyer_value": int((raw as Dictionary).get("buyer_value", 0)),
+		})
+	out.sort_custom(func(a, b):
+		if a.district != b.district:
+			return a.district < b.district
+		if int(a.owner_value) != int(b.owner_value):
+			return int(a.owner_value) > int(b.owner_value)
+		return int(a.cell) < int(b.cell))
+	return out
+
+
+func _settlement_name_lookup(refresh: bool = false) -> Dictionary:
+	if not refresh and _settlement_names_day == _day and not _settlement_names_cache.is_empty():
+		return _settlement_names_cache
+	var names: Dictionary = {}
+	if _vm != null:
+		var cached_names = _vm.get("_cell_names")
+		if cached_names is Dictionary:
+			for k in (cached_names as Dictionary).keys():
+				var s := String((cached_names as Dictionary)[k]).strip_edges()
+				if not s.is_empty():
+					names[int(k)] = s
+	if _generator != null and _generator.has_method("get_economy_facade"):
+		var economy = _generator.get_economy_facade()
+		if economy != null and economy.has_method("named_settlement_snapshot"):
+			var snap = economy.call("named_settlement_snapshot")
+			if snap is Dictionary and bool((snap as Dictionary).get("ok", false)):
+				var cells: PackedInt32Array = (snap as Dictionary).get("cell_indices", PackedInt32Array())
+				var labels: PackedStringArray = (snap as Dictionary).get("settlement_names", PackedStringArray())
+				var active: PackedByteArray = (snap as Dictionary).get("name_active", PackedByteArray())
+				for i in range(mini(cells.size(), labels.size())):
+					var is_active := active.is_empty() or (i < active.size() and int(active[i]) != 0)
+					if not is_active:
+						continue
+					var label := String(labels[i]).strip_edges()
+					if not label.is_empty():
+						names[int(cells[i])] = label
+	_settlement_names_cache = names
+	_settlement_names_day = _day
+	return names
+
+
+func _district_name_lookup(owner_handle: int, settlement_names: Dictionary) -> Dictionary:
+	var by_cell: Dictionary = {}
+	if _country_facade == null or owner_handle == 0 \
+			or not _country_facade.has_method("admin_districts_snapshot"):
+		return by_cell
+	var snap = _country_facade.call("admin_districts_snapshot", owner_handle)
+	if not (snap is Dictionary) or not bool((snap as Dictionary).get("ok", false)):
+		return by_cell
+	var districts: Array = _as_array((snap as Dictionary).get("districts", []))
+	var name_map := DistrictNaming.resolve_country_map(districts, settlement_names)
+	for raw in districts:
+		if not (raw is Dictionary):
+			continue
+		var d: Dictionary = raw
+		var did := int(d.get("district_id", 0))
+		var dname := String(name_map.get(did, "")).strip_edges()
+		if dname.is_empty():
+			continue
+		for c in _as_array(d.get("cells", [])):
+			by_cell[int(c)] = dname
+	return by_cell
+
+
+func _resolve_cell_display_name(cell: int, settlement_names: Dictionary) -> String:
+	if cell < 0:
+		return "—"
+	var sname := String(settlement_names.get(cell, "")).strip_edges()
+	if not sname.is_empty():
+		return sname
+	if _generator != null and _generator.has_method("get_economy_facade"):
+		var economy = _generator.get_economy_facade()
+		if economy != null and economy.has_method("population_cell_summary"):
+			var pop = economy.call("population_cell_summary", cell)
+			if pop is Dictionary and bool((pop as Dictionary).get("settlement_name_active", false)):
+				var popped := String((pop as Dictionary).get("settlement_name", "")).strip_edges()
+				if not popped.is_empty():
+					settlement_names[cell] = popped
+					return popped
+	var geo := _geographical_cell_name(cell)
+	if not geo.is_empty():
+		return geo
+	if _vm != null:
+		return _vm.cell_name(cell)
+	return "地块 #%d" % cell
+
+
+func _geographical_cell_name(cell: int) -> String:
+	var map = _map()
+	if map == null or cell < 0:
+		return ""
+	var landform_arr = map.get("landform_arr")
+	var terrain_arr = map.get("terrain_arr")
+	var hex_cell = map.cell_at(cell) if map.has_method("cell_at") else null
+	var geo := PackedStringArray()
+	if landform_arr is PackedByteArray and cell < (landform_arr as PackedByteArray).size():
+		var lf := LandformType.name_cn(int((landform_arr as PackedByteArray)[cell]))
+		if not lf.is_empty():
+			geo.append(lf)
+	elif hex_cell != null:
+		var lf := LandformType.name_cn(int(hex_cell.landform))
+		if not lf.is_empty():
+			geo.append(lf)
+	if terrain_arr is PackedByteArray and cell < (terrain_arr as PackedByteArray).size():
+		var tn := TerrainType.terrain_name_cn(int((terrain_arr as PackedByteArray)[cell]))
+		if not tn.is_empty() and not geo.has(tn):
+			geo.append(tn)
+	elif hex_cell != null:
+		var tn := TerrainType.terrain_name_cn(int(hex_cell.terrain))
+		if not tn.is_empty() and not geo.has(tn):
+			geo.append(tn)
+	if geo.is_empty():
+		return ""
+	var map_w := maxi(1, int(map.get("width")))
+	var off := HexUtils.cube_to_offset(int(hex_cell.q), int(hex_cell.r)) if hex_cell != null \
+		else Vector2i(cell % map_w, cell / map_w)
+	return "%s (%d, %d)" % ["·".join(geo), off.x + 1, off.y + 1]
+
 # ── 会话读取 ─────────────────────────────────────────────────────────────
 
 ## 会话地图：模型显式给的优先，其次 fixture 的 `current_map()`。
@@ -570,9 +727,7 @@ func country_name(slot: int) -> String:
 	return "第 %d 国" % (slot + 1)
 
 func cell_name(cell: int) -> String:
-	if _vm != null:
-		return _vm.cell_name(cell)
-	return ("地块 #%d" % cell) if cell >= 0 else "—"
+	return _resolve_cell_display_name(cell, _settlement_name_lookup(false))
 
 func zone_name(cell: int) -> String:
 	if _vm != null:

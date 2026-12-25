@@ -38,7 +38,7 @@ func set_player_controller(controller) -> void:
 
 
 func refresh(vm: EconomyDossierViewModel, _filter = null) -> void:
-	%ForeignTariff.refresh()
+	%ForeignTariff.refresh(vm)
 	var model := vm.trade_model()
 	if not bool(model.get("ok", false)):
 		_show_empty(_empty, _content, "对外贸易尚未开展")

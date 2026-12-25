@@ -27,7 +27,19 @@
         created.center_cell = command.cell;
         created.tax_policy_id = 0u;
         created.name_override = copy_display(command.display_name);
+        const int32_t created_id = created.district_id;
         state.admin_districts.push_back(std::move(created));
+        {
+            const PodAssignmentContext ctx = pod_assignment_context(state, catalog, slot, created_id);
+            pk::AdminDistrictOverrideMap overrides(state.cell_district_override.begin(),
+                                                   state.cell_district_override.end());
+            pk::claim_uncovered_cells_for_district(
+                ctx.topo, state.cell_country_slot, slot,
+                pod_country_water_capability(state, catalog, slot),
+                pod_country_district_radius(state, catalog, slot),
+                ctx.specs, created_id, overrides);
+            state.cell_district_override.assign(overrides.begin(), overrides.end());
+        }
         pod_recompute_country_districts(state, catalog, slot);
         ++state.country_state_version[static_cast<size_t>(slot)];
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
@@ -89,16 +101,20 @@
             error = "country_admin_district_center_exists";
             return false;
         }
+        const int32_t old_center = target_dist->center_cell;
         target_dist->center_cell = command.cell;
-        // The seat moved, so every manual lock of this district is void: its
-        // adjacency anchor changed and the player has to redraw the boundary.
-        state.cell_district_override.erase(
-            std::remove_if(state.cell_district_override.begin(),
-                           state.cell_district_override.end(),
-                           [&](const std::pair<int32_t, int32_t> &entry) {
-                               return entry.second == target_dist->district_id;
-                           }),
-            state.cell_district_override.end());
+        // Preserve existing district members on seat relocation; the old seat
+        // becomes a regular member if still within the new seat's reach, while
+        // out-of-range or disconnected cells are pruned by recompute below.
+        {
+            pk::AdminDistrictOverrideMap locks(state.cell_district_override.begin(),
+                                               state.cell_district_override.end());
+            locks.erase(command.cell);
+            if (old_center >= 0 && old_center != command.cell) {
+                locks[old_center] = target_dist->district_id;
+            }
+            state.cell_district_override.assign(locks.begin(), locks.end());
+        }
         pod_recompute_country_districts(state, catalog, slot);
         ++state.country_state_version[static_cast<size_t>(slot)];
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
@@ -223,7 +239,7 @@
 
     case 38: { // assign one cell to a district (manual boundary change)
         if (!country_core_validate_target(state, command, slot, error)) return false;
-        const PodAssignmentContext ctx = pod_assignment_context(state, catalog, slot);
+        const PodAssignmentContext ctx = pod_assignment_context(state, catalog, slot, command.aux);
         const pk::AdminAssignmentVerdict verdict = pk::admin_district_check_assignment(
             ctx.topo, state.cell_country_slot, slot, ctx.specs, ctx.in_range,
             state.cell_district_id, command.cell, command.aux);
@@ -241,9 +257,9 @@
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
         return true;
     }
-    case 39: { // release the lock on one cell (manual boundary change)
+    case 39: { // remove one cell from its district to become independent
         if (!country_core_validate_target(state, command, slot, error)) return false;
-        const PodAssignmentContext ctx = pod_assignment_context(state, catalog, slot);
+        const PodAssignmentContext ctx = pod_assignment_context(state, catalog, slot, 0);
         pk::AdminDistrictOverrideMap locks(state.cell_district_override.begin(),
                                            state.cell_district_override.end());
         const pk::AdminAssignmentVerdict verdict = pk::admin_district_check_release(
@@ -256,6 +272,38 @@
         locks.erase(command.cell);
         state.cell_district_override.assign(locks.begin(), locks.end());
         pod_recompute_country_districts(state, catalog, slot);
+        ++state.country_state_version[static_cast<size_t>(slot)];
+        plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
+        return true;
+    }
+    case 41:
+    case 42: { // set administrative district population / industry macro decree
+        if (!country_core_validate_target(state, command, slot, error)) return false;
+        const uint32_t caps = static_cast<size_t>(slot) < state.country_political_regime_capabilities.size()
+            ? state.country_political_regime_capabilities[static_cast<size_t>(slot)] : 0u;
+        if ((caps & CountryApi::CAP_DISTRICT_DECREES) == 0u) {
+            error = "political_regime_lacks_district_decrees";
+            return false;
+        }
+        auto it = std::find_if(state.admin_districts.begin(), state.admin_districts.end(),
+            [&](const auto &d) { return d.country_slot == slot && d.district_id == command.aux; });
+        if (it == state.admin_districts.end()) {
+            error = "country_admin_district_not_found";
+            return false;
+        }
+        if (command.opcode == 41) {
+            if (command.tax_rate_basis_points < 0 || command.tax_rate_basis_points > 2) {
+                error = "country_admin_district_decree_invalid";
+                return false;
+            }
+            it->population_decree = static_cast<int8_t>(command.tax_rate_basis_points);
+        } else {
+            if (command.tax_rate_basis_points < -1 || command.tax_rate_basis_points > 15) {
+                error = "country_admin_district_decree_invalid";
+                return false;
+            }
+            it->industry_decree_sector = static_cast<int8_t>(command.tax_rate_basis_points);
+        }
         ++state.country_state_version[static_cast<size_t>(slot)];
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
         return true;

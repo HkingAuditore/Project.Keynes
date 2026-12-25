@@ -1,39 +1,90 @@
-[gd_resource type="Resource" script_class="PoliticalRegimeCatalog" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="PoliticalRegimeCatalog" load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/country/political_regime_catalog.gd" id="1_catalog"]
 [ext_resource type="Script" path="res://scripts/country/political_regime_definition.gd" id="2_definition"]
 
-[sub_resource type="Resource" id="RegimeEarlyClan"]
+[sub_resource type="Resource" id="LawSubsidizedConstruction"]
 script = ExtResource("2_definition")
-id = &"early_clan"
-display_name = "早期氏族"
-detail = "氏族议事决定建造与拆除。可动用国库建造，民间不会自行投资新建或扩建。空置、亏损停产的民用建筑也会保留。血缘与庇护让农耕各层与无业者有了实在凭依，商贾则在亲族分产中吃大亏。"
+id = &"subsidized_construction"
+slot_id = &"state_investment"
+display_name = "资助建造"
+detail = "国库出资兴建民用建筑，建成归居民经营；可拆除民用建筑。"
 icon_key = &"country.politics"
 capability_keys = PackedStringArray("treasury_construction")
-modifier_definition_keys = PackedStringArray("regime.early_clan.cohesion", "regime.early_clan.charter")
+modifier_definition_keys = PackedStringArray("regime.subsidized_construction.cohesion", "regime.subsidized_construction.charter")
 
-[sub_resource type="Resource" id="RegimeLocalCouncil"]
+[sub_resource type="Resource" id="LawNonIntervention"]
 script = ExtResource("2_definition")
-id = &"local_council"
-display_name = "地方议会"
-detail = "地方议会尚未建立统一的国库建造权。市镇与工场在议事中声势大涨，工商各层因此得势，地主则要让出相当一部分利益。"
+id = &"non_intervention"
+slot_id = &"state_investment"
+display_name = "不干预"
+detail = "国库不再直接兴建或拆除民用建筑（国防军事建筑除外）。"
 icon_key = &"country.politics"
-modifier_definition_keys = PackedStringArray("regime.local_council.cohesion", "regime.local_council.charter")
-required_era_id = &"kingdom"
-required_technology_id = &"tech.kingdom_administration"
+modifier_definition_keys = PackedStringArray("regime.non_intervention.cohesion", "regime.non_intervention.charter")
+required_technology_id = &"tech.fiscal_non_intervention"
 
-[sub_resource type="Resource" id="RegimeClassicalLiberalism"]
+[sub_resource type="Resource" id="LawMandatoryRegistration"]
 script = ExtResource("2_definition")
-id = &"classical_liberalism"
-display_name = "古典自由主义"
-detail = "废除人身依附与境内迁徙限制，允许本国失业人口在境内自由流动谋生。市场、工场与学界大兴，商贾与工场主如鱼得水，私营建造更趋活跃；国库不再直接主导民用建造（国防军事建设除外），旧式地主阶层利益大幅受损。"
+id = &"mandatory_registration"
+slot_id = &"household_registration"
+display_name = "强制户籍"
+detail = "限制本国失业人口跨地块自由迁徙。"
+icon_key = &"country.politics"
+modifier_definition_keys = PackedStringArray("regime.mandatory_registration.cohesion", "regime.mandatory_registration.charter")
+
+[sub_resource type="Resource" id="LawFreeMovement"]
+script = ExtResource("2_definition")
+id = &"free_movement"
+slot_id = &"household_registration"
+display_name = "自由流动"
+detail = "允许本国失业人口在境内可达地块间自由迁徙。"
 icon_key = &"country.politics"
 capability_keys = PackedStringArray("domestic_free_migration")
-modifier_definition_keys = PackedStringArray("regime.classical_liberalism.cohesion", "regime.classical_liberalism.charter")
-required_era_id = &"exploration"
-required_technology_id = &"tech.global_exchange"
+modifier_definition_keys = PackedStringArray("regime.free_movement.cohesion", "regime.free_movement.charter")
+required_technology_id = &"tech.free_migration_charter"
+
+[sub_resource type="Resource" id="LawInvestmentBan"]
+script = ExtResource("2_definition")
+id = &"investment_ban"
+slot_id = &"private_investment"
+display_name = "禁止投资"
+detail = "禁止民间新建扩建；空置或亏损停产民用建筑不破产清算。"
+icon_key = &"country.politics"
+modifier_definition_keys = PackedStringArray("regime.investment_ban.cohesion", "regime.investment_ban.charter")
+
+[sub_resource type="Resource" id="LawFreeMarket"]
+script = ExtResource("2_definition")
+id = &"free_market"
+slot_id = &"private_investment"
+display_name = "自由市场"
+detail = "允许民间自主投资新建扩建；空置或持续亏损民用建筑破产清算。"
+icon_key = &"country.politics"
+capability_keys = PackedStringArray("private_investment")
+modifier_definition_keys = PackedStringArray("regime.free_market.cohesion", "regime.free_market.charter")
+required_technology_id = &"tech.private_investment_charter"
+
+[sub_resource type="Resource" id="LawCentralDirect"]
+script = ExtResource("2_definition")
+id = &"central_direct"
+slot_id = &"local_governance"
+display_name = "中央直辖"
+detail = "地方行政区划只承担税制与辖区统筹，不颁布独立的区划人口引导或产业导向政令。"
+icon_key = &"country.politics"
+
+[sub_resource type="Resource" id="LawDistrictDecrees"]
+script = ExtResource("2_definition")
+id = &"district_decrees"
+slot_id = &"local_governance"
+display_name = "区划政令"
+detail = "开放行政区划级宏观政令，可对各区划下达人口引导（鼓励迁入/疏散）与产业导向，以低频政策替代大后期逐格微操。"
+icon_key = &"country.politics"
+capability_keys = PackedStringArray("district_decrees")
+required_technology_id = &"tech.free_migration_charter"
 
 [resource]
 script = ExtResource("1_catalog")
-catalog_version = 1
-definitions = Array[Resource]([SubResource("RegimeEarlyClan"), SubResource("RegimeLocalCouncil"), SubResource("RegimeClassicalLiberalism")])
+catalog_version = 2
+slot_ids = PackedStringArray("state_investment", "household_registration", "private_investment", "local_governance")
+slot_display_names = PackedStringArray("国家投资", "户籍制度", "民间投资", "地方治理")
+slot_default_law_ids = PackedStringArray("subsidized_construction", "mandatory_registration", "investment_ban", "central_direct")
+definitions = Array[Resource]([SubResource("LawSubsidizedConstruction"), SubResource("LawNonIntervention"), SubResource("LawMandatoryRegistration"), SubResource("LawFreeMovement"), SubResource("LawInvestmentBan"), SubResource("LawFreeMarket"), SubResource("LawCentralDirect"), SubResource("LawDistrictDecrees")])

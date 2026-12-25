@@ -239,7 +239,18 @@ bool RuntimeCountryPodAuthority::validate_catalog(
             catalog.political_regime_capability_bits.size() ||
         (!catalog.political_regime_required_technology_ids.empty() &&
          catalog.political_regime_required_technology_ids.size() !=
-             catalog.political_regime_ids.size())) {
+             catalog.political_regime_ids.size()) ||
+        (!catalog.political_regime_slot_ids.empty() &&
+         (catalog.political_regime_slot_default_indices.size() !=
+              catalog.political_regime_slot_ids.size() ||
+          catalog.political_regime_law_slot_indices.size() !=
+              catalog.political_regime_ids.size())) ||
+        (!catalog.political_regime_incompatible_offsets.empty() &&
+         (catalog.political_regime_incompatible_offsets.size() !=
+              catalog.political_regime_ids.size() + 1u ||
+          catalog.political_regime_incompatible_offsets.front() != 0 ||
+          catalog.political_regime_incompatible_offsets.back() !=
+              static_cast<int32_t>(catalog.political_regime_incompatible_ids.size())))) {
         error = "country_catalog_political_regime_shape_invalid";
         return false;
     }
@@ -359,13 +370,44 @@ bool RuntimeCountryPodAuthority::validate_state(
     }
     if (!_catalog.political_regime_ids.empty() &&
         !snapshot.country_political_regime_ids.empty()) {
-        for (size_t slot = 0; slot < snapshot.country_count; ++slot) {
-            const int32_t regime = snapshot.country_political_regime_ids[slot];
-            if (regime < 0 || static_cast<size_t>(regime) >= _catalog.political_regime_ids.size() ||
-                snapshot.country_political_regime_capabilities[slot] !=
-                    _catalog.political_regime_capability_bits[static_cast<size_t>(regime)]) {
+        const size_t regime_slot_count = _catalog.political_regime_slot_ids.size();
+        if (regime_slot_count > 0 &&
+            !snapshot.country_political_regime_slot_laws.empty()) {
+            if (snapshot.country_political_regime_slot_laws.size() !=
+                static_cast<size_t>(snapshot.country_count) * regime_slot_count) {
                 error = "country_pod_political_regime_invalid";
                 return false;
+            }
+            for (size_t slot = 0; slot < snapshot.country_count; ++slot) {
+                const size_t base = slot * regime_slot_count;
+                uint32_t expected_caps = 0u;
+                for (size_t rs = 0; rs < regime_slot_count; ++rs) {
+                    const int32_t law = snapshot.country_political_regime_slot_laws[base + rs];
+                    if (law < 0 || static_cast<size_t>(law) >= _catalog.political_regime_ids.size() ||
+                        (!_catalog.political_regime_law_slot_indices.empty() &&
+                         _catalog.political_regime_law_slot_indices[static_cast<size_t>(law)] !=
+                             static_cast<int32_t>(rs))) {
+                        error = "country_pod_political_regime_invalid";
+                        return false;
+                    }
+                    expected_caps |= _catalog.political_regime_capability_bits[static_cast<size_t>(law)];
+                }
+                if (snapshot.country_political_regime_ids[slot] !=
+                        snapshot.country_political_regime_slot_laws[base] ||
+                    snapshot.country_political_regime_capabilities[slot] != expected_caps) {
+                    error = "country_pod_political_regime_invalid";
+                    return false;
+                }
+            }
+        } else {
+            for (size_t slot = 0; slot < snapshot.country_count; ++slot) {
+                const int32_t regime = snapshot.country_political_regime_ids[slot];
+                if (regime < 0 || static_cast<size_t>(regime) >= _catalog.political_regime_ids.size() ||
+                    snapshot.country_political_regime_capabilities[slot] !=
+                        _catalog.political_regime_capability_bits[static_cast<size_t>(regime)]) {
+                    error = "country_pod_political_regime_invalid";
+                    return false;
+                }
             }
         }
     }

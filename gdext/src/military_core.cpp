@@ -265,6 +265,24 @@ uint64_t catalog_hash(const MilitaryCatalog &c) {
             h = mix_scalar<int64_t>(h, mat.rate_q32);
         }
     }
+    for (const MilitaryUnitType &u : c.units) {
+        h = mix_scalar<int32_t>(h, u.wage_q16);
+        h = mix_scalar<uint8_t>(h, u.mobilized);
+        for (auto skill : u.proficiency_q16) h = mix_scalar<int32_t>(h, skill);
+    }
+    for (const MilitaryGear &g : c.gear) {
+        h = mix_string(h, g.id);
+        for (int32_t value : {int32_t(g.slot), int32_t(g.gun), int32_t(g.vehicle), int32_t(g.complexity),
+                int32_t(g.era), g.category, g.unlock_bit, g.attack_q16, g.defense_q16, g.fort_ignore_q16, g.speed_q16})
+            h = mix_scalar<int32_t>(h, value);
+        h = mix_scalar<int64_t>(h, g.per_100);
+        for (auto value : g.supply_per_100) h = mix_scalar<int64_t>(h, value);
+        for (const auto &up : g.upgrades) {
+            h = mix_scalar<int32_t>(h, up.unlock_bit);
+            h = mix_scalar<int32_t>(h, up.attack_q16);
+            h = mix_scalar<int32_t>(h, up.defense_q16);
+        }
+    }
     // Water-crossing gates participate in the catalog identity: a catalog that
     // grants (or stops granting) a water tier is a different catalog.
     h = mix_scalar<int32_t>(h, c.water_lake_bit);

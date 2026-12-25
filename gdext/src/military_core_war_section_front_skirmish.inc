@@ -3,20 +3,6 @@
 // pitched-battle buildup -> 100/0 hex push with mobile breakthrough momentum
 // while keeping the continuous front alive.
 
-namespace {
-constexpr int32_t kFrontBaseSkirmishDeltaQ16 = 3276;  // ~5%/day max steady push
-constexpr int32_t kFrontMinUnopposedDeltaQ16 = 2621;  // ~4%/day against empty ground
-constexpr int32_t kFrontHoldDriftQ16 = 655;           // ~1%/day return toward 50/50 when both hold
-constexpr int32_t kFrontBattleBaseBuildQ16 = 4369;    // ~15 days base buildup
-constexpr int32_t kFrontBattleIntensityQ16 = 4369;    // up to +15d speed when matched
-constexpr int32_t kFrontBattleAssaultBonusQ16 = 3276; // faster pitched battle on assault
-constexpr int32_t kFrontMomentumMaxQ16 = 9830;        // up to +15% (65/35) mobile momentum
-constexpr int32_t kFrontCaptureScoreQ16 = 6 * MILITARY_Q16;
-inline bool skirmish_cell_is_water(const MilitaryTerrainInput &t, int32_t c) {
-    return c >= 0 && (size_t)c < t.is_water.size() && t.is_water[(size_t)c] != 0;
-}
-} // namespace
-
 bool MilitaryCore::capture_front_target(MilitaryFront &front, int32_t victor_slot, int32_t from_cell, int32_t target,
                                         const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out,
                                         int32_t &momentum_out_q16) {
@@ -36,11 +22,13 @@ bool MilitaryCore::capture_front_target(MilitaryFront &front, int32_t victor_slo
             if (best < 0 || _armies.organization_q16[(size_t)slot] > _armies.organization_q16[(size_t)best] ||
                 (_armies.organization_q16[(size_t)slot] == _armies.organization_q16[(size_t)best] &&
                  army_handle(slot) < army_handle(best))) best = slot;
+            const int64_t mounted_q16 = gear_effect(slot).mobile_share_q16;
             military_for_each_lot(*this, (uint8_t)MILITARY_LOT_ARMY, slot, [&](int32_t i) {
                 const int32_t unit = _lots.unit_type[(size_t)i];
                 if (unit < 0 || (size_t)unit >= _catalog.units.size()) return;
                 column += _lots.count[(size_t)i];
                 if (_catalog.units[(size_t)unit].unit_class == MILITARY_CLASS_MOBILE) riders += _lots.count[(size_t)i];
+                else riders += mil::mul_div(_lots.count[(size_t)i], mounted_q16, MILITARY_Q16);
             });
         }
     }
@@ -178,78 +166,16 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
         if (front.days_since_battle < 9999) ++front.days_since_battle;
 
         const int32_t slots[2] = {war->attacker_slot, war->defender_slot};
-        const uint64_t handles[2] = {war->attacker_handle, war->defender_handle};
-        std::vector<int32_t> banks[2];
-        for (uint32_t key : front.edges) {
-            const int32_t a = int32_t(key / 6), b = _terrain.neighbors[key];
-            banks[0].push_back(a);
-            banks[1].push_back(b);
-        }
-        for (int s : {0, 1}) {
-            std::sort(banks[s].begin(), banks[s].end());
-            banks[s].erase(std::unique(banks[s].begin(), banks[s].end()), banks[s].end());
-        }
-
-        // Collect each side's armies actually present on the front's bank cells.
-        std::vector<int32_t> side_armies[2];
-        CombatForce force[2];
-        int64_t field_heads[2] = {0, 0};
-        bool army_pushing[2] = {false, false};
-        for (int s : {0, 1}) {
-            std::vector<int32_t> seen;
-            auto add_army = [&](int32_t army) {
-                if (!army_live(_armies, army) || _armies.owner_slot[(size_t)army] != slots[s] ||
-                    _armies.cached_headcount[(size_t)army] <= 0) return;
-                if (std::find(seen.begin(), seen.end(), army) != seen.end()) return;
-                seen.push_back(army);
-                const int64_t cohesion = cohesion_q16(_armies, (size_t)army);
-                add_force(force[s], army_force(*this, (size_t)army),
-                    {cohesion, stat_q16(digest, slots[s], MSTAT_ATTACK)},
-                    {cohesion, stat_q16(digest, slots[s], MSTAT_DEFENSE)});
-                field_heads[s] += _armies.cached_headcount[(size_t)army];
-                if (_armies.stance[(size_t)army] == MILITARY_STANCE_ADVANCE ||
-                    _armies.stance[(size_t)army] == MILITARY_STANCE_ASSAULT) army_pushing[s] = true;
-            };
-            for (int32_t c : banks[s]) {
-                if ((size_t)c >= _cell_head.size()) continue;
-                for (int32_t a = _cell_head[(size_t)c]; a >= 0; a = _armies.next_in_cell[(size_t)a]) add_army(a);
-            }
-            side_armies[s] = std::move(seen);
-        }
-
-        // Select contested target cell & staging bank for each side.
-        int32_t best_from[2] = {-1, -1}, best_target[2] = {-1, -1};
-        for (int s : {0, 1}) {
-            const int32_t want = front.objective[s];
-            int64_t best_def = INT64_MAX;
-            for (uint32_t key : front.edges) {
-                const int32_t ours = s == 0 ? int32_t(key / 6) : _terrain.neighbors[key];
-                const int32_t theirs = s == 0 ? _terrain.neighbors[key] : int32_t(key / 6);
-                if (skirmish_cell_is_water(_terrain, theirs) || !passable_for(theirs, -1, digest)) continue;
-                const bool is_goal = (want >= 0 && theirs == want);
-                const int64_t def = is_goal ? -1 : local_defence(*this, digest, theirs) + garrison_force(theirs, slots[1 - s]).heads();
-                if (best_target[s] < 0 || def < best_def || (def == best_def && theirs < best_target[s])) {
-                    best_def = def;
-                    best_from[s] = ours;
-                    best_target[s] = theirs;
-                }
-            }
-            front.focus_target_cell[s] = best_target[s];
-        }
-
-        // Add garrison force on the contested target cells.
-        CombatForce total_force[2] = {force[0], force[1]};
-        for (int s : {0, 1}) {
-            if (best_target[1 - s] >= 0) {
-                add_force(total_force[s], garrison_force(best_target[1 - s], slots[s]),
-                    {stat_q16(digest, slots[s], MSTAT_ATTACK)}, {stat_q16(digest, slots[s], MSTAT_DEFENSE)});
-            }
-        }
-
-        const bool pushing[2] = {
-            field_heads[0] > 0 && (front.orders[0] == 1 || front.orders[0] == 2 || army_pushing[0]),
-            field_heads[1] > 0 && (front.orders[1] == 1 || front.orders[1] == 2 || army_pushing[1]),
-        };
+        const MilitaryFrontClash clash = measure_front(front, *war, digest, front.orders, nullptr, 0);
+        const auto &side_armies = clash.armies;
+        const auto &total_force = clash.total;
+        const auto &line0 = clash.line[0];
+        const auto &line1 = clash.line[1];
+        const auto &pushing = clash.pushing;
+        const auto &best_from = clash.best_from;
+        const auto &best_target = clash.best_target;
+        const auto &field_heads = clash.field_heads;
+        for (int s : {0, 1}) front.focus_target_cell[s] = best_target[s];
 
         // Neither side actively pushing (both holding or empty) -> stalemate.
         if (!pushing[0] && !pushing[1]) {
@@ -263,27 +189,17 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
             continue;
         }
 
-        // Compute effective opposing strengths on the front.
-        const int32_t clash_cell = pushing[0] && best_target[0] >= 0 ? best_target[0] : best_target[1];
-        const int32_t width_cell = clash_cell >= 0 ? clash_cell : banks[1].front();
-        const int64_t width = front_width(*this, digest, slots[0], width_cell);
-        const CombatForce::Arm line0 = deploy_force(total_force[0], width);
-        const CombatForce::Arm line1 = deploy_force(total_force[1], width);
-        const auto order_mult = [](uint8_t ord, bool is_pushing) -> int64_t {
-            if (!is_pushing) return 45875; // 0.70x when holding
-            return ord == 2 ? 81920 : MILITARY_Q16; // 1.25x assault, 1.0x advance
-        };
-        const int64_t s0 = add_strength(mul_q(pushing[0] ? line0.attack : line0.defence, order_mult(front.orders[0], pushing[0])),
-            pushing[0] ? 0 : local_defence(*this, digest, best_target[1] >= 0 ? best_target[1] : width_cell));
-        const int64_t s1 = add_strength(mul_q(pushing[1] ? line1.attack : line1.defence, order_mult(front.orders[1], pushing[1])),
-            pushing[1] ? 0 : local_defence(*this, digest, best_target[0] >= 0 ? best_target[0] : width_cell));
+        const int32_t width_cell = clash.width_cell;
+        const int64_t s0 = clash.strength[0], s1 = clash.strength[1];
         const int64_t denom = std::max<int64_t>(s0 + s1, 1);
 
         const int64_t noise = 58982 + (int64_t)rng_q16(_seed, mix_key(front.id, 0x534b4952ull), digest.day) * 13107 / 65536;
         int64_t delta = mul_q(mul_div(kFrontBaseSkirmishDeltaQ16, s0 - s1, denom), noise);
-        if (pushing[0] && !pushing[1] && s0 > s1 && total_force[1].heads() == 0 && delta < kFrontMinUnopposedDeltaQ16)
+        if (pushing[0] && !pushing[1] && s0 > s1 && total_force[1].heads() == 0 &&
+            clash.local_def[1] == 0 && delta < kFrontMinUnopposedDeltaQ16)
             delta = kFrontMinUnopposedDeltaQ16;
-        if (pushing[1] && !pushing[0] && s1 > s0 && total_force[0].heads() == 0 && delta > -kFrontMinUnopposedDeltaQ16)
+        if (pushing[1] && !pushing[0] && s1 > s0 && total_force[0].heads() == 0 &&
+            clash.local_def[0] == 0 && delta > -kFrontMinUnopposedDeltaQ16)
             delta = -kFrontMinUnopposedDeltaQ16;
 
         // A holding side cannot push past 50/50 into enemy territory.

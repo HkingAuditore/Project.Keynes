@@ -13,6 +13,7 @@
 #include "knobs_struct.h"
 #include "sus_scheduler_ext.h"
 #include "environment_runtime.h"
+#include "ota_crypto.h"
 
 using namespace godot;
 
@@ -38,6 +39,7 @@ void initialize_dots_ext_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<pk::NativeRoadNetworkCache>();
     ClassDB::register_class<pk::NativeCloudShadowField>();
     ClassDB::register_class<pk::NativeResourceVisualBuilder>();
+    ClassDB::register_class<pk::NativeOtaCrypto>();
 }
 
 void uninitialize_dots_ext_module(ModuleInitializationLevel p_level) {

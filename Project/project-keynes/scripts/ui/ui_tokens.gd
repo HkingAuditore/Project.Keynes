@@ -452,13 +452,13 @@ static func shaped_line_height(font: Font, size_px: int) -> float:
 	return font.get_multiline_string_size("国", HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).y
 
 
-## 缓存字面：sans/sans_strong/numeral = Swei，serif 为兼容旧调用的 Muyao 标题别名。
+## 缓存字面：sans/sans_strong/numeral = Swei，serif/hand 为 Muyao 手写标题。
 static func dossier_font(kind: String) -> Font:
 	if _dossier_fonts.has(kind):
 		return _dossier_fonts[kind]
 	var font: FontVariation
 	match kind:
-		"serif":
+		"serif", "hand":
 			font = FontVariation.new()
 			font.base_font = UI_DISPLAY_FONT
 		"numeral":

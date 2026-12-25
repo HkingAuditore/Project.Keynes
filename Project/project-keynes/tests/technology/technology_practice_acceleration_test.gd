@@ -105,6 +105,29 @@ func _test_cumulative_trigger() -> void:
 	_expect("country 102 below qualifier never completes",
 		_completed_for(ext, 102, 1, metric_index) == 0)
 
+	# Excess-scale acceleration on CUMULATIVE_DURATION:
+	# - Country 103 at 2x qualifier completes 180d target in 90 days (not at day 89).
+	# - Country 104 at 10x qualifier is capped at 4x -> completes 180d target in 45 days (not at day 44).
+	for day in range(1, 91):
+		ext.submit_trigger_events(_batch(
+			PackedInt64Array([day, day]),
+			PackedInt64Array([103, 104]),
+			PackedInt64Array([qualifier * 2, qualifier * 10]),
+			metric_index, next_id, 1))
+		next_id += 2
+		ext.run_trigger_daily(day)
+		if day == 44:
+			_expect("country 104 (10x, capped 4x) not complete at day 44",
+				_completed_for(ext, 104, 1, metric_index) == 0)
+		elif day == 45:
+			_expect("country 104 (10x, capped 4x) completes at day 45",
+				_completed_for(ext, 104, 1, metric_index) == 1)
+		elif day == 89:
+			_expect("country 103 (2x) not complete at day 89",
+				_completed_for(ext, 103, 1, metric_index) == 0)
+	_expect("country 103 (2x) completes at day 90",
+		_completed_for(ext, 103, 1, metric_index) == 1)
+
 
 func _minimal_country_catalog(bonus_offsets: PackedInt32Array,
 		bonus_signals: PackedInt32Array, bonus_bp: PackedInt32Array) -> Dictionary:

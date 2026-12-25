@@ -10,10 +10,16 @@ const TREATIES := [
 		"cost": "对方好感 -10，双方军队 90 日内撤离"},
 	{"id": "non_aggression", "label": "互不侵犯", "icon": "diplomacy.non_aggression",
 		"accept": "accept_non_aggression", "kind": 2, "term": "10 年", "end": "撕毁",
-		"cost": "对方好感 -35，365 日内双方不能宣战"},
+		"cost": "对方好感 -35，外交信誉下降，365 日内双方不能宣战"},
 	{"id": "alliance", "label": "同盟", "icon": "diplomacy.alliance",
 		"accept": "accept_alliance", "kind": 3, "term": "长期有效", "end": "解盟",
-		"cost": "对方好感 -30，180 日内双方不能宣战"},
+		"cost": "对方好感 -30，外交信誉下降，180 日内双方不能宣战"},
+	{"id": "defensive_pact", "label": "防御协定", "icon": "diplomacy.alliance",
+		"accept": "accept_defensive_pact", "kind": 4, "term": "长期有效", "end": "解除",
+		"cost": "对方好感 -25，外交信誉下降，180 日内双方不能宣战"},
+	{"id": "trade_agreement", "label": "互惠通商", "icon": "diplomacy.trade_favour",
+		"accept": "accept_trade_agreement", "kind": 5, "term": "10 年", "end": "废约",
+		"cost": "对方好感 -20，外交信誉下降，365 日内不可重签"},
 ]
 const STANCE_BP := {"favour": 5000, "normal": 10000, "restrict": 20000}
 const STANCE_ORDER := ["favour", "normal", "restrict", "embargo"]
@@ -56,7 +62,8 @@ static func treaties(dip: Dictionary, day: int, pending: Dictionary = {}, refuse
 		if pending.has(id):
 			row.merge({"state": "pending", "note": "", "action": "等候", "enabled": false}, true)
 		elif active:
-			var until := int(dip.get("non_aggression_until", -1)) if id == "non_aggression" else -1
+			var until := int(dip.get("non_aggression_until", -1)) if id == "non_aggression" \
+				else (int(dip.get("trade_agreement_until", -1)) if id == "trade_agreement" else -1)
 			row.merge({"state": "active", "danger": true, "action": spec.end,
 				"note": "有效至 %s" % DiplomacyText.date(until) if until >= 0 else "生效中"}, true)
 			# 期满前 90 日可以续签，到期不扣好感；与后台 DIPLOMACY_RENEWAL_DAYS 一致由它裁决。
@@ -64,8 +71,10 @@ static func treaties(dip: Dictionary, day: int, pending: Dictionary = {}, refuse
 				row.merge({"danger": false, "action": "续签", "renew": true,
 					"note": "%s 期满" % DiplomacyText.date(until)}, true)
 		elif code == "recent_breach":
+			var cd_key := "defensive_pact_cooldown_until" if id == "defensive_pact" \
+				else ("trade_agreement_cooldown_until" if id == "trade_agreement" else "nap_cooldown_until")
 			row.merge({"state": "cooldown", "enabled": false,
-				"note": "%s 后可再提" % DiplomacyText.date(int(dip.get("nap_cooldown_until", day)))}, true)
+				"note": "%s 后可再提" % DiplomacyText.date(int(dip.get(cd_key, day)))}, true)
 		elif code in ["at_war", "embargo_active", "deal_pending"]:
 			row.merge({"state": "blocked", "enabled": false, "note": DiplomacyText.reason(code)}, true)
 		elif not bool(accept.get("accepted", false)):
@@ -127,14 +136,18 @@ static func badges(dip: Dictionary, relation: Dictionary, day: int) -> Array:
 		add.call("military.war.front", "交战 %d 日" % int(relation.get("days", 0)), "bad")
 	if bool(dip.get("alliance", false)):
 		add.call("diplomacy.alliance", "同盟", "good")
+	if bool(dip.get("defensive_pact", false)) and not bool(dip.get("alliance", false)):
+		add.call("diplomacy.alliance", "防御协定", "good")
 	if int(dip.get("envoys", 0)) > 0:
 		add.call("diplomacy.envoy", "来使等候", "warn")
 	if int(dip.get("truce_until", -1)) > day:
 		add.call("system.calendar", "停战至 %s" % DiplomacyText.date(int(dip.truce_until)), "warn")
-	for key in ["nap_cooldown_until", "alliance_cooldown_until"]:
+	for key in ["nap_cooldown_until", "alliance_cooldown_until", "defensive_pact_cooldown_until"]:
 		if int(dip.get(key, -1)) > day:
-			add.call("system.calendar", "%s至 %s" % ["撕约冷却" if key.begins_with("nap") else "解盟冷却",
-				DiplomacyText.date(int(dip[key]))], "warn")
+			var cd_name := "撕约冷却" if key.begins_with("nap") else ("解盟冷却" if key.begins_with("alliance") else "防约冷却")
+			add.call("system.calendar", "%s至 %s" % [cd_name, DiplomacyText.date(int(dip[key]))], "warn")
+	if bool(dip.get("trade_agreement", false)):
+		add.call("diplomacy.trade_favour", "互惠通商", "good")
 	if bool(dip.get("non_aggression", false)):
 		add.call("diplomacy.non_aggression", "互不侵犯", "good")
 	if bool(dip.get("embargo_by_us", false)) or bool(dip.get("embargo_by_them", false)):
@@ -146,6 +159,11 @@ static func badges(dip: Dictionary, relation: Dictionary, day: int) -> Array:
 
 static func percent(bp: int) -> String:
 	return "%d%%" % (bp / 100) if bp % 100 == 0 else "%.1f%%" % (bp / 100.0)
+
+
+static func reputation_text(rep: int) -> String:
+	var tier := "守信" if rep >= 15 else ("失信" if rep <= -15 else "平常")
+	return "%s (%s)" % [tier, DiplomacyText.signed(rep)]
 
 
 static func _dict(value) -> Dictionary:

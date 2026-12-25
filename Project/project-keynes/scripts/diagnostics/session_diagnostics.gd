@@ -17,7 +17,7 @@ static func isolate_environment() -> bool:
 const DEFAULT_DIAG_PATH := "user://last_session_diag.json"
 const LOG_DIR := "user://logs"
 const SCHEMA_VERSION := 1
-const MAX_BREADCRUMBS := 16
+const MAX_BREADCRUMBS := 32
 const MAX_LOG_TAIL_LINES := 80
 const MAX_REPORT_CHARS := 14000
 
@@ -181,14 +181,274 @@ static func previous_crash_summary_text() -> String:
 	return "\n".join(lines)
 
 
-static func collect_device_profile() -> Dictionary:
+static func parse_android_api_level(os_version: String) -> int:
+	var trimmed := os_version.strip_edges()
+	if trimmed.is_empty():
+		return 0
+	var digits := ""
+	for i in range(trimmed.length()):
+		var ch := trimmed.unicode_at(i)
+		if ch >= 48 and ch <= 57:
+			digits += trimmed[i]
+		else:
+			break
+	if digits.is_empty():
+		return 0
+	var level := int(digits)
+	return level if level > 0 else 0
+
+
+static func android_exit_reason_name(reason_code: int) -> String:
+	match reason_code:
+		0: return "UNKNOWN"
+		1: return "EXIT_SELF"
+		2: return "SIGNALED"
+		3: return "LOW_MEMORY"
+		4: return "CRASH"
+		5: return "CRASH_NATIVE"
+		6: return "ANR"
+		7: return "INITIALIZATION_FAILURE"
+		8: return "PERMISSION_CHANGE"
+		9: return "EXCESSIVE_RESOURCE_USAGE"
+		10: return "USER_REQUESTED"
+		11: return "USER_STOPPED"
+		12: return "DEPENDENCY_DIED"
+		13: return "OTHER"
+		14: return "FREEZER"
+		15: return "PACKAGE_STATE_CHANGE"
+		16: return "PACKAGE_UPDATED"
+		_: return "UNKNOWN_%d" % reason_code
+
+
+static func _parse_proc_kb_field(text: String, field_name: String) -> float:
+	if text.is_empty() or field_name.is_empty():
+		return -1.0
+	var prefix := field_name + ":"
+	for raw_line in text.split("\n"):
+		var line := raw_line.strip_edges()
+		if not line.begins_with(prefix):
+			continue
+		var rest := line.substr(prefix.length()).strip_edges()
+		var parts := rest.split(" ", false)
+		if parts.is_empty():
+			return -1.0
+		var num_str := parts[0]
+		if not num_str.is_valid_int():
+			return -1.0
+		var kb := int(num_str)
+		if kb < 0:
+			return -1.0
+		if parts.size() >= 2 and parts[1].to_lower() != "kb":
+			return -1.0
+		return float(kb)
+	return -1.0
+
+
+static func parse_proc_meminfo(text: String) -> Dictionary:
+	var out: Dictionary = {}
+	var mapping := {
+		"MemTotal": "physical_mb",
+		"MemFree": "free_mb",
+		"MemAvailable": "available_mb",
+	}
+	for proc_key in mapping:
+		var kb := _parse_proc_kb_field(text, proc_key)
+		if kb >= 0.0:
+			out[mapping[proc_key]] = snappedf(kb / 1024.0, 0.1)
+	return out
+
+
+static func parse_proc_status(text: String) -> Dictionary:
+	var out: Dictionary = {}
+	var mapping := {
+		"VmRSS": "process_rss_mb",
+		"VmHWM": "process_peak_rss_mb",
+		"VmSize": "process_vsize_mb",
+	}
+	for proc_key in mapping:
+		var kb := _parse_proc_kb_field(text, proc_key)
+		if kb >= 0.0:
+			out[mapping[proc_key]] = snappedf(kb / 1024.0, 0.1)
+	return out
+
+
+static func _read_proc_file_if_supported(path: String) -> String:
+	var os_name := OS.get_name()
+	if os_name != "Android" and os_name != "Linux":
+		return ""
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	var content := f.get_as_text()
+	f.close()
+	return content
+
+
+static func collect_memory_info(options: Dictionary = {}) -> Dictionary:
 	var mem_info: Dictionary = {}
-	if OS.has_method("get_memory_info"):
-		var raw: Dictionary = OS.get_memory_info()
-		for key in raw:
-			var val = raw[key]
-			if val is int or val is float:
-				mem_info[String(key) + "_mb"] = snappedf(float(val) / 1048576.0, 1.0)
+	var raw: Dictionary = {}
+	if options.has("os_memory_info") and options["os_memory_info"] is Dictionary:
+		raw = options["os_memory_info"]
+	elif OS.has_method("get_memory_info"):
+		raw = OS.get_memory_info()
+	for key in raw:
+		var val = raw[key]
+		if val is int or val is float:
+			mem_info[String(key) + "_mb"] = snappedf(float(val) / 1048576.0, 0.1)
+
+	var need_proc_mem := float(mem_info.get("physical_mb", 0.0)) <= 0.0 \
+		or float(mem_info.get("available_mb", 0.0)) <= 0.0 \
+		or float(mem_info.get("free_mb", 0.0)) <= 0.0
+	if need_proc_mem:
+		var meminfo_text := String(options.get("proc_meminfo_text", ""))
+		if meminfo_text.is_empty() and not options.has("proc_meminfo_text"):
+			meminfo_text = _read_proc_file_if_supported("/proc/meminfo")
+		var parsed_mem := parse_proc_meminfo(meminfo_text)
+		for k in parsed_mem:
+			if float(mem_info.get(k, 0.0)) <= 0.0:
+				mem_info[k] = parsed_mem[k]
+
+	var status_text := String(options.get("proc_status_text", ""))
+	if status_text.is_empty() and not options.has("proc_status_text"):
+		status_text = _read_proc_file_if_supported("/proc/self/status")
+	var parsed_status := parse_proc_status(status_text)
+	for k in parsed_status:
+		mem_info[k] = parsed_status[k]
+
+	if bool(options.get("include_performance", true)):
+		mem_info["godot_static_mb"] = snappedf(
+			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1)
+		mem_info["godot_static_peak_mb"] = snappedf(
+			Performance.get_monitor(Performance.MEMORY_STATIC_MAX) / 1048576.0, 0.1)
+		var vram := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)
+		if vram > 0.0:
+			mem_info["video_mem_mb"] = snappedf(vram / 1048576.0, 0.1)
+		var tex_mem := Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)
+		if tex_mem > 0.0:
+			mem_info["texture_mem_mb"] = snappedf(tex_mem / 1048576.0, 0.1)
+	return mem_info
+
+
+static func collect_runtime_memory_summary(options: Dictionary = {}) -> Dictionary:
+	var mem := collect_memory_info(options)
+	return {
+		"static_mb": float(mem.get("godot_static_mb", -1.0)),
+		"rss_mb": float(mem.get("process_rss_mb", -1.0)),
+		"avail_mb": float(mem.get("available_mb", -1.0)),
+		"vram_mb": float(mem.get("video_mem_mb", -1.0)),
+	}
+
+
+static func format_heartbeat_memory_suffix(summary: Dictionary) -> String:
+	var parts := PackedStringArray()
+	var static_mb := float(summary.get("static_mb", -1.0))
+	if static_mb >= 0.0:
+		parts.append("static_mb=%.1f" % static_mb)
+	var rss_mb := float(summary.get("rss_mb", -1.0))
+	if rss_mb > 0.0:
+		parts.append("rss_mb=%.1f" % rss_mb)
+	var avail_mb := float(summary.get("avail_mb", -1.0))
+	if avail_mb > 0.0:
+		parts.append("avail_mb=%.1f" % avail_mb)
+	var vram_mb := float(summary.get("vram_mb", -1.0))
+	if vram_mb > 0.0:
+		parts.append("vram_mb=%.1f" % vram_mb)
+	return " ".join(parts)
+
+
+static func collect_android_exit_reasons(max_count: int = 5) -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	if OS.get_name() != "Android" and not OS.has_feature("android"):
+		return results
+	if parse_android_api_level(OS.get_version()) < 30:
+		return results
+	if not Engine.has_singleton("AndroidRuntime"):
+		return results
+	var android_runtime = Engine.get_singleton("AndroidRuntime")
+	if android_runtime == null:
+		return results
+	var activity = android_runtime.getActivity()
+	if activity == null:
+		return results
+	var am = activity.getSystemService("activity")
+	if am == null:
+		return results
+	var pkg := String(activity.getPackageName())
+	var limit := clampi(max_count, 1, 10)
+	var history = am.getHistoricalProcessExitReasons(pkg, 0, limit)
+	if history == null:
+		return results
+	var count := int(history.size())
+	for i in range(mini(count, limit)):
+		var info = history.get(i)
+		if info == null:
+			continue
+		var reason_code := int(info.getReason())
+		var ts_ms := int(info.getTimestamp())
+		var desc_raw = info.getDescription()
+		var desc := "" if desc_raw == null else String(desc_raw).strip_edges()
+		if desc.length() > 240:
+			desc = desc.substr(0, 240) + "..."
+		results.append({
+			"reason_code": reason_code,
+			"reason": android_exit_reason_name(reason_code),
+			"status": int(info.getStatus()),
+			"importance": int(info.getImportance()),
+			"pid": int(info.getPid()),
+			"timestamp_ms": ts_ms,
+			"timestamp_utc": Time.get_datetime_string_from_unix_time(int(ts_ms / 1000)) if ts_ms > 0 else "",
+			"pss_mb": snappedf(float(info.getPss()) / 1024.0, 0.1),
+			"rss_mb": snappedf(float(info.getRss()) / 1024.0, 0.1),
+			"description": desc,
+		})
+	return results
+
+
+static func resolve_active_log_name() -> String:
+	var log_path := String(
+		ProjectSettings.get_setting("debug/file_logging/log_path", "user://logs/godot.log")
+	).strip_edges()
+	if log_path.is_empty():
+		return "godot.log"
+	var file_name := log_path.get_file()
+	return file_name if not file_name.is_empty() else "godot.log"
+
+
+static func collect_sorted_log_files(log_dir: String, active_log_name: String = "") -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	var dir := DirAccess.open(log_dir)
+	if dir == null:
+		return entries
+	var active_name := active_log_name.strip_edges()
+	if active_name.is_empty():
+		active_name = resolve_active_log_name()
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while not name.is_empty():
+		if not dir.current_is_dir() and name.ends_with(".log"):
+			var full_path := log_dir.path_join(name)
+			entries.append({
+				"path": full_path,
+				"name": name,
+				"mtime": FileAccess.get_modified_time(full_path),
+				"is_active": name == active_name,
+			})
+		name = dir.get_next()
+	dir.list_dir_end()
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_active := bool(a.get("is_active", false))
+		var b_active := bool(b.get("is_active", false))
+		if a_active != b_active:
+			return a_active
+		if int(a["mtime"]) != int(b["mtime"]):
+			return int(a["mtime"]) > int(b["mtime"])
+		return String(a["name"]) > String(b["name"])
+	)
+	return entries
+
+
+static func collect_device_profile() -> Dictionary:
+	var mem_info := collect_memory_info()
 	var profile := {
 		"os_name": OS.get_name(),
 		"os_version": OS.get_version(),
@@ -205,6 +465,8 @@ static func collect_device_profile() -> Dictionary:
 		"memory_mb": mem_info,
 		"render_quality": _current_render_quality(),
 	}
+	if OS.get_name() == "Android" or OS.has_feature("android"):
+		profile["android_api_level"] = parse_android_api_level(OS.get_version())
 	return profile
 
 
@@ -307,32 +569,16 @@ static func _current_settings() -> Dictionary:
 
 
 static func _read_recent_log_tail(log_dir: String, prefer_previous: bool) -> String:
-	var dir := DirAccess.open(log_dir)
-	if dir == null:
-		return ""
-	var entries: Array[Dictionary] = []
-	dir.list_dir_begin()
-	var name := dir.get_next()
-	while not name.is_empty():
-		if not dir.current_is_dir() and name.ends_with(".log"):
-			var full_path := log_dir.path_join(name)
-			entries.append({
-				"path": full_path,
-				"name": name,
-				"mtime": FileAccess.get_modified_time(full_path),
-			})
-		name = dir.get_next()
-	dir.list_dir_end()
+	var entries := collect_sorted_log_files(log_dir)
 	if entries.is_empty():
 		return ""
-	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if int(a["mtime"]) != int(b["mtime"]):
-			return int(a["mtime"]) > int(b["mtime"])
-		return String(a["name"]) > String(b["name"])
-	)
 	var target: Dictionary = entries[1] if (prefer_previous and entries.size() >= 2) else entries[0]
 	var target_path := String(target["path"])
 	var content := FileAccess.get_file_as_string(target_path)
+	if content.is_empty() and entries.size() >= 2 and not prefer_previous:
+		target = entries[1]
+		target_path = String(target["path"])
+		content = FileAccess.get_file_as_string(target_path)
 	if content.is_empty():
 		return ""
 	var lines := content.split("\n")

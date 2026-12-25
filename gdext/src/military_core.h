@@ -109,10 +109,13 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_DIPLOMACY_RESPOND = 77,         // internal: army = sender, other = proposal, count = 1 accept / 0 refuse / 2 lapsed, value = kind
     MCMD_DIPLOMACY_GIFT = 78,            // other = target handle, count = 0..2 tier
     MCMD_DIPLOMACY_DEAL = 79,            // other = target handle, count = treaty kind, value = money paid for it
+    MCMD_DIPLOMACY_DEFENSIVE_PACT = 80,  // other = target handle, count = 1 propose / 0 break
+    MCMD_DIPLOMACY_TRADE_AGREEMENT = 81, // other = target handle, count = 1 propose / 0 break
+    MCMD_DIPLOMACY_TRADE_PROPOSE = 82,   // other = target handle, ints/longs = trade items, value = player seq
 };
 
 inline bool military_diplomacy_op(uint16_t op) {
-    return op >= MCMD_DIPLOMACY_OPEN_BORDERS && op <= MCMD_DIPLOMACY_DEAL;
+    return op >= MCMD_DIPLOMACY_OPEN_BORDERS && op <= MCMD_DIPLOMACY_TRADE_PROPOSE;
 }
 
 inline bool military_corps_batch(uint16_t op) {
@@ -139,6 +142,8 @@ struct MilitaryPeaceEvaluation {
     int32_t gap_q16 = 0;
     uint8_t acceptance_band = 0;   // 0 low, 1 mid, 2 high
 };
+
+struct MilitaryFrontClash;
 
 class MilitaryCore {
 public:
@@ -305,11 +310,28 @@ public:
 #include "military_core_front_decl.inc"
     bool corps_member(uint64_t handle) const;
     void run_reinforcement(const MilitaryWorldDigest &digest);
+    // Corps equipment (military_core_gear.cpp).
+    const MilitaryCorps *corps_of_army(int32_t army_slot) const;
+    int64_t quota_heads(const MilitaryCorps &row, size_t pair) const;
+    int64_t gear_need(int64_t heads, int32_t share_bp, const MilitaryGear &gear) const;
+    MilitaryGearEffect gear_effect(int32_t army_slot) const;
+    // (gear, q16 fraction of the wanted amount in hand) pairs for publication.
+    std::vector<int32_t> corps_gear_held(const MilitaryCorps &row, int32_t owner) const;
+    // (gear, q16 share of the body carrying it), old pieces standing in included.
+    std::vector<std::pair<int32_t, int64_t>> gear_in_use(int32_t army_slot) const;
+    void add_gear_supply(int32_t army_slot, int64_t heads,
+                         std::array<int64_t, MILITARY_MAX_SUPPLY_CLASSES> &need, bool planned) const;
+    void gear_shortfalls(int32_t army_slot, std::vector<std::pair<int32_t, int64_t>> &out) const;
+    void run_corps_gear(const MilitaryWorldDigest &digest);
+    void lose_gear(int32_t army_slot, int64_t dead, int64_t heads_before);
     void update_morale_org(const MilitaryWorldDigest &digest);
 #include "military_core_budget_decl.inc"
     void refresh_army_cache(int32_t army_slot);
     // Country era index from the last committed digest (militia scaling).
     int32_t militia_era(int32_t country_slot) const;
+    // Equipment carries technology. Only a catalog without gear still scales
+    // militia strength by era.
+    int64_t militia_scale_q16(int32_t country_slot) const;
     void push_event(const MilitaryEvent &event);
     int32_t create_army(int32_t country_slot, int32_t cell);
     void destroy_army(int32_t army_slot);
@@ -412,6 +434,9 @@ public:
     // step_day has already captured the identical frozen digest and revenue.
     void run_wars_prepared(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_front_skirmishes(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
+    MilitaryFrontClash measure_front(const MilitaryFront &front, const MilitaryWar &war,
+                                     const MilitaryWorldDigest &digest, const uint8_t *orders,
+                                     const std::vector<uint8_t> *sight, int observer_side) const;
     void run_engagements(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_area_missions(const MilitaryWorldDigest &digest);
     void update_front_cells(const std::vector<int32_t> &touched_cells);

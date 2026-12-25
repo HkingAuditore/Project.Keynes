@@ -1,5 +1,6 @@
 #include "country_ai_core.h"
 
+#include "country_admin_district_solver.h"
 #include "country_core_apply.h"
 #include "runtime_text_hash.h"
 

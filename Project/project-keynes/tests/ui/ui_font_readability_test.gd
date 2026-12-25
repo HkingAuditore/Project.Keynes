@@ -27,6 +27,12 @@ func _init() -> void:
 		push_error("[ui-font-readability] display font is not Muyao")
 		quit(1)
 		return
+	for kind in ["serif", "hand"]:
+		var hand_font := UITokens.dossier_font(kind)
+		if not hand_font.get_font_name().contains("Muyao"):
+			push_error("[ui-font-readability] dossier_font(%s) is not Muyao: %s" % [kind, hand_font.get_font_name()])
+			quit(1)
+			return
 	# First opening an annual report must not invalidate the live HUD's theme.
 	var session := preload("res://assets/themes/player_session_theme.tres")
 	var changes: Array[String] = []

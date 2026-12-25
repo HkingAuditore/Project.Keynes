@@ -28,7 +28,7 @@ func _ensure_research_toast(host) -> void:
 				return
 			if kind == "research":
 				target.open_country_section("technology")
-			elif kind == "section_unlocked":
+			elif kind == "section_unlocked" or kind == "war":
 				target.open_country_section(String(entry.section))
 			elif kind == "era" and target.has_method("_on_era_indicator_pressed"):
 				target._on_era_indicator_pressed()
@@ -657,6 +657,8 @@ func notify_committed_day(host) -> void:
 	host._refresh_military_dossier()
 	# 营造窗口开着时，国库现金、市场库存与仓库每天都会变；节流由这里负责。
 	host._refresh_building_workspace()
+	if host.has_method("refresh_macro_construction"):
+		host.refresh_macro_construction(false)
 	# 议和窗口开着时，战争分/占领格/对方意愿每天都会变，跟着已提交日重建一次。
 	host._refresh_peace_window()
 	_historical_toast_poller.poll(host)

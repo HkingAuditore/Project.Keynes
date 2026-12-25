@@ -161,24 +161,37 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 				UITokens.format_compact_number_cn(local[1], 2), UITokens.format_compact_number_cn(local[2], 2)]})
 
 	var flow_peak = maxf(maxf(total_demand, supply_units), 0.001)
+	var hh_demand_text = "%s/日" % UITokens.format_compact_number_cn(hh_demand, 2)
+	var biz_demand_text = "%s/日" % UITokens.format_compact_number_cn(biz_demand, 2)
+	var total_demand_text = "%s/日" % UITokens.format_compact_number_cn(total_demand, 2)
+	var hh_share_pct = (hh_demand / total_demand * 100.0) if total_demand > 0.0001 else 0.0
+	var biz_share_pct = (biz_demand / total_demand * 100.0) if total_demand > 0.0001 else 0.0
 	var demand_supply_bars = [
 		{
-			"id": "hh_demand",
-			"label": "居民需求",
-			"icon": &"population.heart",
-			"value": clampf(hh_demand / flow_peak, 0.0, 1.0) if (total_demand > 0.0 or supply_units > 0.0) else 0.0,
-			"text": "%s/日" % UITokens.format_compact_number_cn(hh_demand, 2),
+			"id": "total_demand",
+			"label": "总需求",
+			"icon": &"metric.goods",
+			"value": clampf(total_demand / flow_peak, 0.0, 1.0) if (total_demand > 0.0 or supply_units > 0.0) else 0.0,
+			"text": total_demand_text,
 			"color": UITokens.DOSSIER_OXBLOOD,
-			"tooltip": "所属市场各阶层居民日常消费需求",
-		},
-		{
-			"id": "biz_demand",
-			"label": "产业需求",
-			"icon": &"economy.building.factory",
-			"value": clampf(biz_demand / flow_peak, 0.0, 1.0) if (total_demand > 0.0 or supply_units > 0.0) else 0.0,
-			"text": "%s/日" % UITokens.format_compact_number_cn(biz_demand, 2),
-			"color": UITokens.DOSSIER_BRASS,
-			"tooltip": "所属市场生产建筑与在建工程的原料需求",
+			"segments": [
+				{
+					"id": "hh_demand",
+					"label": "居民需求",
+					"value": maxf(0.0, hh_demand),
+					"text": hh_demand_text,
+					"color": UITokens.DOSSIER_OXBLOOD,
+				},
+				{
+					"id": "biz_demand",
+					"label": "产业需求",
+					"value": maxf(0.0, biz_demand),
+					"text": biz_demand_text,
+					"color": UITokens.DOSSIER_BRASS,
+				},
+			],
+			"tooltip": "所属市场每日总需求：%s\n居民需求：%s（%.0f%%）\n产业需求：%s（%.0f%%）" % [
+				total_demand_text, hh_demand_text, hh_share_pct, biz_demand_text, biz_share_pct],
 		},
 		{
 			"id": "local_supply",

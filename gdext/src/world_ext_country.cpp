@@ -13,6 +13,10 @@
 #include <cstring>
 #include <vector>
 
+static_assert(pk::COUNTRY_CHECKPOINT_SCHEMA_VERSION ==
+    static_cast<uint32_t>(pk::CountryApi::SCHEMA_VERSION),
+    "country checkpoint schema must match the PKCN schema it wraps");
+
 namespace pk {
 
 using namespace godot;

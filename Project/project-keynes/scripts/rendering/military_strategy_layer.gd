@@ -470,6 +470,11 @@ func _line(manager, i: int, focus: bool) -> void:
 		var p_idx: int = clampi(int(f.posture[i]), 0, POSTURE_LABELS.size() - 1)
 		var push_pct := clampi(roundi(float(f.push_q16[i]) * 100.0 / 65536.0), 0, 100) if f.has("push_q16") and i < f.push_q16.size() else 50
 		title = "战线 #%d　%s %d/%d" % [f.id[i], POSTURE_LABELS[p_idx], push_pct, 100 - push_pct]
+		var low: int = f.days_min[i] if f.has("days_min") else -1
+		if low >= 0:
+			var high: int = f.days_max[i]
+			var days := "%d 天以上" % low if high < 0 else ("约 %d 天" % low if low == high else "约 %d–%d 天" % [low, high])
+			title = "战线 #%d　进度 %d%% · %s" % [f.id[i], push_pct, days]
 	var detail := alert if alert else ("等待兵员" if f.heads[i] <= 0 else "%s · %d 个军团" % [ORDERS[f.order[i]], f.assigned[i]])
 	if f.heads[i] > 0:
 		detail = "%d 人　%s" % [f.heads[i], detail]

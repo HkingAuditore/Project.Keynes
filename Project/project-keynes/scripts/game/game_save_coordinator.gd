@@ -51,13 +51,14 @@ var _next_runtime_save_request_id: int = 1
 
 func _ready() -> void:
 	_register_providers()
-	var initial_settings: Dictionary = GameSettings.values()
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null: return
+	var initial_settings: Dictionary = gs.values()
 	_autosave_enabled = bool(initial_settings.get("autosave_enabled", true))
-	_autosave_frequency = GameSettings.normalize_autosave_frequency(
-		initial_settings.get("autosave_frequency", "year"))
+	_autosave_frequency = gs.normalize_autosave_frequency(initial_settings.get("autosave_frequency", "year"))
 	var settings_callback := Callable(self, "_on_settings_changed")
-	if not GameSettings.settings_changed.is_connected(settings_callback):
-		GameSettings.settings_changed.connect(settings_callback)
+	if not gs.settings_changed.is_connected(settings_callback):
+		gs.settings_changed.connect(settings_callback)
 
 
 func list_slots() -> Array:
@@ -214,12 +215,11 @@ func get_autosave_frequency() -> String:
 
 
 func set_autosave_frequency(frequency: String) -> Dictionary:
-	var normalized := GameSettings.normalize_autosave_frequency(frequency)
-	if normalized == _autosave_frequency:
-		return _result(true, "ok", "")
-	var updated: Dictionary = GameSettings.update({"autosave_frequency": normalized})
-	if not bool(updated.get("ok", false)):
-		return updated
+	var gs := get_node_or_null("/root/GameSettings")
+	var normalized: String = gs.normalize_autosave_frequency(frequency) if gs != null else frequency
+	if normalized == _autosave_frequency: return _result(true, "ok", "")
+	var updated: Dictionary = gs.update({"autosave_frequency": normalized}) if gs != null else {"ok": true}
+	if not bool(updated.get("ok", false)): return updated
 	_autosave_frequency = normalized
 	return _result(true, "ok", "")
 
@@ -227,19 +227,19 @@ func set_autosave_frequency(frequency: String) -> Dictionary:
 ## 开关经 GameSettings 持久化；settings_changed 信号会回同步 _autosave_enabled，
 ## 这里直接赋值只是让读写路径不依赖信号时序。
 func set_autosave_enabled(enabled: bool) -> Dictionary:
-	if enabled == _autosave_enabled:
-		return _result(true, "ok", "")
-	var updated: Dictionary = GameSettings.update({"autosave_enabled": enabled})
-	if not bool(updated.get("ok", false)):
-		return updated
+	if enabled == _autosave_enabled: return _result(true, "ok", "")
+	var gs := get_node_or_null("/root/GameSettings")
+	var updated: Dictionary = gs.update({"autosave_enabled": enabled}) if gs != null else {"ok": true}
+	if not bool(updated.get("ok", false)): return updated
 	_autosave_enabled = enabled
 	return _result(true, "ok", "")
 
 
 func _on_settings_changed(settings: Dictionary) -> void:
 	_autosave_enabled = bool(settings.get("autosave_enabled", true))
-	_autosave_frequency = GameSettings.normalize_autosave_frequency(
-		settings.get("autosave_frequency", "year"))
+	var gs := get_node_or_null("/root/GameSettings")
+	var raw_freq = settings.get("autosave_frequency", "year")
+	_autosave_frequency = gs.normalize_autosave_frequency(raw_freq) if gs != null else String(raw_freq)
 
 
 func load_slot(slot_id: String) -> Dictionary:
@@ -763,7 +763,8 @@ func _on_year_changed(year: int, generation: int = -1) -> void:
 		# 禁用期间仍推进年份标记：重新启用后从下一个完整年份开始存档，
 		# 而不是在开关切回的那一刻立刻补写一次。
 		return
-	var interval := GameSettings.autosave_year_interval(_autosave_frequency)
+	var gs := get_node_or_null("/root/GameSettings")
+	var interval: int = gs.autosave_year_interval(_autosave_frequency) if gs != null else 1
 	if year % interval != 0:
 		return
 	call_deferred("_autosave_year", year, generation)

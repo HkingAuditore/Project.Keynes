@@ -13,6 +13,7 @@
         std::vector<int64_t> cash;
         std::vector<uint64_t> state_version;
         std::vector<int32_t> political_regime_id;
+        std::vector<int32_t> political_regime_slot_laws;
         std::vector<uint32_t> political_regime_capability_bits;
     };
 

@@ -31,7 +31,11 @@ func _init() -> void:
 
 
 func _test_private_investment_by_regime(catalog: Dictionary, profile: Dictionary) -> void:
-	for regime in ["early_clan", "local_council", "classical_liberalism"]:
+	for regime in [
+		"subsidized_construction,mandatory_registration,investment_ban",
+		"non_intervention,mandatory_registration,free_market",
+		"non_intervention,free_movement,free_market",
+	]:
 		var ext := _fixture(catalog, profile, 0, {}, PackedStringArray(), "", 0, regime)
 		_expect("%s investment fixture bootstraps" % regime, ext != null)
 		if ext == null:
@@ -45,8 +49,8 @@ func _test_private_investment_by_regime(catalog: Dictionary, profile: Dictionary
 				return
 			reviews += int(report.investment_review_cells)
 			starts += int(report.building_investment_buildings_started)
-		if regime == "early_clan":
-			_expect("early clan skips all private investment reviews and starts", reviews == 0 and starts == 0)
+		if regime.contains("investment_ban"):
+			_expect("investment_ban skips all private investment reviews and starts", reviews == 0 and starts == 0)
 			_test_investment_switch(ext)
 		else:
 			_expect("%s permits private investment" % regime, reviews > 0 and starts > 0)
@@ -117,7 +121,7 @@ func _test_clan_suspended_building_demand_gating(source_catalog: Dictionary,
 	var country_boot: Dictionary = ext.bootstrap_country({
 		"country_ids": PackedStringArray(["country.player"]),
 		"country_names": PackedStringArray(["Player"]),
-		"regime_ids": PackedStringArray(["early_clan"]),
+		"regime_ids": PackedStringArray(["subsidized_construction,mandatory_registration,investment_ban"]),
 		"country_cash": PackedInt64Array([100000000]),
 		"territory_offsets": PackedInt32Array([0, 1]),
 		"territory_cells": PackedInt32Array([0]),
@@ -200,22 +204,24 @@ func _test_clan_suspended_building_demand_gating(source_catalog: Dictionary,
 func _test_investment_switch(ext: Object) -> void:
 	var handle := int(ext.get_country_cell_summary(0).country_handle)
 	var period := 12
-	for regime in ["local_council", "early_clan"]:
+	for regime in ["free_market", "investment_ban"]:
 		var day := period * 5
 		var batch := preload("res://scripts/country/country_command_batch.gd").pack([{
 			"opcode": CountryFacade.Opcode.SET_POLITICAL_REGIME, "target_handle": handle,
 			"stable_id": regime, "effective_day": day, "sequence": day,
 		}], false, CountryFacade.TAX_MODE_PERCENT_BP)
-		_expect("switch to %s commits" % regime, ext.submit_country_commands(batch).get("ok", false)
+		var commit_ok: bool = ext.submit_country_commands(batch).get("ok", false) \
 			and ext.run_country_slice({"day_index": day}).get("ok", false)
-			and ext.get_country_political_regime_snapshot(handle).regime_key == regime)
+		var active_keys: PackedStringArray = ext.get_country_political_regime_snapshot(handle).get(
+			"active_regime_keys", PackedStringArray())
+		_expect("switch to %s commits" % regime, commit_ok and active_keys.has(regime))
 		var reviews := 0
 		for step in range(12):
 			var report := _run_day(ext, period)
 			reviews += int(report.investment_review_cells)
 			period += 1
 		_expect("investment follows committed regime %s" % regime,
-			reviews == 0 if regime == "early_clan" else reviews > 0)
+			reviews == 0 if regime == "investment_ban" else reviews > 0)
 
 
 func _test_gm_treasury_mint(catalog: Dictionary, profile: Dictionary) -> void:
@@ -278,7 +284,7 @@ func _all_even(values: PackedInt32Array) -> bool:
 
 func _test_missing_local_resource_rejected(catalog: Dictionary, profile: Dictionary) -> void:
 	var ext := _fixture(catalog, profile, 1000000000000, {}, PackedStringArray(),
-		"", 0, "early_clan", PackedStringArray(["coal", "arable_land"]))
+		"", 0, "subsidized_construction,mandatory_registration,investment_ban", PackedStringArray(["coal", "arable_land"]))
 	_expect("missing-resource fixture bootstraps", ext != null)
 	if ext == null:
 		return
@@ -380,7 +386,7 @@ func _test_batch_construction(catalog: Dictionary, profile: Dictionary) -> void:
 	var lodge := PackedInt32Array([catalog.building_type_ids.find("warrior_lodge")])
 	for count in [10, 100, 1000]:
 		var materials := _fixture(catalog, profile, 1000000000000, {"logs": 0}, tech,
-			"logs", count * 30000, "classical_liberalism")
+			"logs", count * 30000, "non_intervention,free_movement,free_market")
 		_run_day(materials, 0)
 		var military: Dictionary = materials.get_treasury_construction_quotes(handle, 0, lodge, count)
 		_expect("military batch %d uses full treasury recipe under private construction" % count,
@@ -610,7 +616,7 @@ func _test_two_sites_one_lot(catalog: Dictionary, base: Dictionary, kiln: int, s
 	var configured: Dictionary = ext.configure_country(catalog, {"country_runtime_mode": "ACTIVE"}, 2, 714)
 	var country: Dictionary = ext.bootstrap_country({
 		"country_ids": PackedStringArray(["country.player"]), "country_names": PackedStringArray(["Player"]),
-		"country_cash": PackedInt64Array([1000000000000]), "regime_ids": PackedStringArray(["early_clan"]),
+		"country_cash": PackedInt64Array([1000000000000]), "regime_ids": PackedStringArray(["subsidized_construction,mandatory_registration,investment_ban"]),
 		"capital_cells": PackedInt32Array([0]), "territory_offsets": PackedInt32Array([0, 2]),
 		"territory_cells": PackedInt32Array([0, 1]), "technology_offsets": PackedInt32Array([0, tech.size()]),
 		"technology_indices": tech}, PackedByteArray([0, 0]))
@@ -696,7 +702,7 @@ func _test_early_military_material_substitutes(catalog: Dictionary,
 func _fixture(catalog: Dictionary, profile: Dictionary, country_cash: int,
 		market_stock_by_good: Dictionary = {},
 		technologies: PackedStringArray = PackedStringArray(),
-		treasury_good: String = "", treasury_quantity: int = 0, regime: String = "early_clan",
+		treasury_good: String = "", treasury_quantity: int = 0, regime: String = "subsidized_construction,mandatory_registration,investment_ban",
 		zero_resources: PackedStringArray = PackedStringArray()) -> Object:
 	var ext := _new_ext(catalog, zero_resources)
 	var good_ids: PackedStringArray = catalog.good_ids

@@ -203,6 +203,20 @@ bool NativeCountryRuntime::validate_admission_command(
             return false;
         }
     }
+    if (command.opcode == COMMAND_SET_DISTRICT_POPULATION_DECREE) {
+        if (command.target_handle == 0 || command.aux <= 0 ||
+            command.tax_rate_basis_points < 0 || command.tax_rate_basis_points > 2) {
+            error = "country_admin_district_decree_invalid";
+            return false;
+        }
+    }
+    if (command.opcode == COMMAND_SET_DISTRICT_INDUSTRY_DECREE) {
+        if (command.target_handle == 0 || command.aux <= 0 ||
+            command.tax_rate_basis_points < -1 || command.tax_rate_basis_points > 15) {
+            error = "country_admin_district_decree_invalid";
+            return false;
+        }
+    }
     if ((command.opcode >= COMMAND_SET_DISTRICT_TAX_DEFAULT &&
          command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_POLICY) ||
         command.opcode == COMMAND_CLEAR_DISTRICT_TAX_DEFAULT) {

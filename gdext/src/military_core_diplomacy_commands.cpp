@@ -5,6 +5,7 @@
 #include "military_core_internal.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace pk {
 
@@ -26,10 +27,14 @@ void MilitaryCore::apply_diplomacy_command(const MilitaryCommand &cmd, int64_t d
     static constexpr const char *names[] = {
         "diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance",
         "diplomacy.embargo", "diplomacy.tariff_default", "diplomacy.tariff_good",
-        "diplomacy.set_trade_stance", "", "diplomacy.send_gift", "diplomacy.propose_deal"};
+        "diplomacy.set_trade_stance", "", "diplomacy.send_gift", "diplomacy.propose_deal",
+        "diplomacy.defensive_pact", "diplomacy.trade_agreement", "diplomacy.propose_trade"};
     const char *refused = execute_diplomacy_command(cmd, day);
-    if (cmd.longs.empty() || refused == kAnswerLater) return;
-    _player_command_rejections.push_back({names[cmd.op - MCMD_DIPLOMACY_OPEN_BORDERS], cmd.longs.front(),
+    const int64_t caller = cmd.op == MCMD_DIPLOMACY_TRADE_PROPOSE
+        ? (cmd.value > 0 ? cmd.value : -1)
+        : (cmd.longs.empty() ? -1 : cmd.longs.front());
+    if (caller < 0 || (refused && std::strcmp(refused, kAnswerLater) == 0)) return;
+    _player_command_rejections.push_back({names[cmd.op - MCMD_DIPLOMACY_OPEN_BORDERS], caller,
         refused ? refused : "ok", refused == nullptr});
 }
 
@@ -39,6 +44,16 @@ void MilitaryCore::dissolve_alliance(DiplomacyTreatyRow &treaty, uint64_t leaver
     treaty.alliance_since = -1;
     treaty.alliance_cooldown_until = day + DIPLOMACY_ALLIANCE_COOLDOWN_DAYS;
     adjust_dynamic_opinion(other, leaver, -penalty);
+    adjust_reputation(leaver, penalty >= 40 ? -20 : -12);
+}
+
+void MilitaryCore::dissolve_defensive_pact(DiplomacyTreatyRow &treaty, uint64_t leaver, uint64_t other,
+                                           int64_t day, int32_t penalty) {
+    treaty.defensive_pact = 0;
+    treaty.defensive_pact_since = -1;
+    treaty.defensive_pact_cooldown_until = day + DIPLOMACY_DEFENSIVE_COOLDOWN_DAYS;
+    adjust_dynamic_opinion(other, leaver, -penalty);
+    adjust_reputation(leaver, penalty >= 35 ? -15 : -8);
 }
 
 void MilitaryCore::set_embargo(uint64_t from, uint64_t to, bool enable, int64_t day) {
@@ -47,9 +62,27 @@ void MilitaryCore::set_embargo(uint64_t from, uint64_t to, bool enable, int64_t 
     dir.embargo = enable ? 1 : 0;
     dir.trade_policy_day = day;
     adjust_dynamic_opinion(to, from, enable ? -20 : 10);
-    // Embargoing an ally also leaves the alliance, at the full price.
-    if (enable && are_allies(country_slot_for_handle(from), country_slot_for_handle(to)))
-        dissolve_alliance(ensure_diplo_treaty(from, to), from, to, day);
+    if (enable) {
+        if (dir.embargo_lift_lock_until > day) {
+            dir.embargo_lift_lock_until = -1;
+            adjust_dynamic_opinion(to, from, -15);
+            adjust_reputation(from, -10);
+        }
+        const int32_t s_from = country_slot_for_handle(from), s_to = country_slot_for_handle(to);
+        if (are_allies(s_from, s_to))
+            dissolve_alliance(ensure_diplo_treaty(from, to), from, to, day);
+        if (has_defensive_pact(s_from, s_to))
+            dissolve_defensive_pact(ensure_diplo_treaty(from, to), from, to, day);
+        if (has_trade_agreement(s_from, s_to, day)) {
+            DiplomacyTreatyRow &tr = ensure_diplo_treaty(from, to);
+            tr.trade_agreement = 0;
+            tr.trade_agreement_until = -1;
+            tr.trade_agreement_cooldown_until = day + DIPLOMACY_TRADE_AGREEMENT_COOLDOWN_DAYS;
+            adjust_dynamic_opinion(to, from, -20);
+            adjust_reputation(from, -10);
+            note_diplomacy(DIPLO_NOTE_BROKEN, from, to, DIPLO_TREATY_TRADE_AGREEMENT, 0, day);
+        }
+    }
     ++_diplomacy_revision;
 }
 
@@ -58,6 +91,22 @@ void MilitaryCore::set_tariff(uint64_t from, uint64_t to, int32_t bp, int64_t da
     if (dir.tariff_default_bp == bp) return;
     dir.tariff_default_bp = bp;
     dir.trade_policy_day = day;
+    if (dir.tariff_lock_until > day && bp > dir.tariff_lock_max_bp) {
+        dir.tariff_lock_until = -1;
+        dir.tariff_lock_max_bp = DIPLOMACY_TARIFF_MAX_BP;
+        adjust_dynamic_opinion(to, from, -15);
+        adjust_reputation(from, -10);
+    }
+    if (bp > DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP &&
+        has_trade_agreement(country_slot_for_handle(from), country_slot_for_handle(to), day)) {
+        DiplomacyTreatyRow &tr = ensure_diplo_treaty(from, to);
+        tr.trade_agreement = 0;
+        tr.trade_agreement_until = -1;
+        tr.trade_agreement_cooldown_until = day + DIPLOMACY_TRADE_AGREEMENT_COOLDOWN_DAYS;
+        adjust_dynamic_opinion(to, from, -20);
+        adjust_reputation(from, -10);
+        note_diplomacy(DIPLO_NOTE_BROKEN, from, to, DIPLO_TREATY_TRADE_AGREEMENT, 0, day);
+    }
     ++_diplomacy_revision;
 }
 
@@ -65,8 +114,11 @@ void MilitaryCore::set_tariff(uint64_t from, uint64_t to, int32_t bp, int64_t da
 // human target is asked through an envoy; an AI answers at once.
 const char *MilitaryCore::execute_treaty_command(const MilitaryCommand &cmd, int32_t actor, int32_t target,
                                                  int64_t day) {
-    const uint8_t kind = uint8_t(cmd.op == MCMD_DIPLOMACY_DEAL ? cmd.count
-                                                              : cmd.op - MCMD_DIPLOMACY_OPEN_BORDERS + 1);
+    uint8_t kind = 0;
+    if (cmd.op == MCMD_DIPLOMACY_DEAL) kind = uint8_t(cmd.count);
+    else if (cmd.op == MCMD_DIPLOMACY_DEFENSIVE_PACT) kind = DIPLO_TREATY_DEFENSIVE_PACT;
+    else if (cmd.op == MCMD_DIPLOMACY_TRADE_AGREEMENT) kind = DIPLO_TREATY_TRADE_AGREEMENT;
+    else kind = uint8_t(cmd.op - MCMD_DIPLOMACY_OPEN_BORDERS + 1);
     const bool deal = cmd.op == MCMD_DIPLOMACY_DEAL;
     const uint64_t ha = cmd.country, hb = cmd.other;
     const bool standing = treaty_in_force(actor, target, kind, day);
@@ -84,6 +136,15 @@ const char *MilitaryCore::execute_treaty_command(const MilitaryCommand &cmd, int
             tr.non_aggression_until = -1;
             tr.nap_cooldown_until = day + DIPLOMACY_BREACH_COOLDOWN_DAYS;
             adjust_dynamic_opinion(hb, ha, -35);
+            adjust_reputation(ha, -15);
+        } else if (kind == DIPLO_TREATY_DEFENSIVE_PACT) {
+            dissolve_defensive_pact(tr, ha, hb, day);
+        } else if (kind == DIPLO_TREATY_TRADE_AGREEMENT) {
+            tr.trade_agreement = 0;
+            tr.trade_agreement_until = -1;
+            tr.trade_agreement_cooldown_until = day + DIPLOMACY_TRADE_AGREEMENT_COOLDOWN_DAYS;
+            adjust_dynamic_opinion(hb, ha, -20);
+            adjust_reputation(ha, -10);
         } else {
             dissolve_alliance(tr, ha, hb, day);
         }
@@ -91,14 +152,18 @@ const char *MilitaryCore::execute_treaty_command(const MilitaryCommand &cmd, int
         note_diplomacy(DIPLO_NOTE_BROKEN, ha, hb, kind, 0, day);
         return nullptr;
     }
-    const bool renewing = kind == DIPLO_TREATY_NON_AGGRESSION && standing &&
-        non_aggression_until(actor, target) - day <= DIPLOMACY_RENEWAL_DAYS;
+    const bool renewing =
+        (kind == DIPLO_TREATY_NON_AGGRESSION && standing &&
+         non_aggression_until(actor, target) - day <= DIPLOMACY_RENEWAL_DAYS) ||
+        (kind == DIPLO_TREATY_TRADE_AGREEMENT && standing &&
+         trade_agreement_until(actor, target) - day <= DIPLOMACY_RENEWAL_DAYS);
     if (standing && !renewing) return nullptr;
     if (const char *blocked = treaty_block_reason(actor, target, kind, day)) return blocked;
     if (human_country(target)) {
         if (deal) return "deal_not_available";
         DiplomacyProposal envoy;
-        envoy.kind = kind;
+        envoy.kind = kind == DIPLO_TREATY_DEFENSIVE_PACT ? DIPLO_PROPOSE_DEFENSIVE_PACT
+                   : kind == DIPLO_TREATY_TRADE_AGREEMENT ? DIPLO_PROPOSE_TRADE_AGREEMENT : kind;
         envoy.from_handle = ha;
         envoy.to_handle = hb;
         send_proposal(std::move(envoy), day);
@@ -138,8 +203,12 @@ const char *MilitaryCore::execute_diplomacy_command(const MilitaryCommand &cmd, 
         case MCMD_DIPLOMACY_OPEN_BORDERS:
         case MCMD_DIPLOMACY_NON_AGGRESSION:
         case MCMD_DIPLOMACY_ALLIANCE:
+        case MCMD_DIPLOMACY_DEFENSIVE_PACT:
+        case MCMD_DIPLOMACY_TRADE_AGREEMENT:
         case MCMD_DIPLOMACY_DEAL:
             return execute_treaty_command(cmd, actor, target, day);
+        case MCMD_DIPLOMACY_TRADE_PROPOSE:
+            return execute_trade_command(cmd, actor, target, day);
         case MCMD_DIPLOMACY_EMBARGO:
         case MCMD_DIPLOMACY_TRADE_STANCE: {
             // One order for the whole stance: never an embargo lifted with the

@@ -50,11 +50,13 @@ bool rows(IO &io, std::vector<T> &values, Fn fn) {
     for (auto &v : values) if (!fn(io, v)) return false;
     return true;
 }
+constexpr uint32_t EQC1_MAGIC = 0x31435145u;
+constexpr uint32_t EQC1_VERSION = 4u;
 template<class IO> bool payload(IO &io, std::vector<RuntimeEconomyPodCommand> &commands,
         std::vector<RuntimeEconomyPodReceipt> &receipts,
         std::vector<RuntimeEconomyPodReceipt> &terminals) {
-    uint32_t magic = 0x31435145u, version = 4;
-    return io.scalar(magic) && magic == 0x31435145u && io.scalar(version) && version == 4 &&
+    uint32_t magic = EQC1_MAGIC, version = EQC1_VERSION;
+    return io.scalar(magic) && magic == EQC1_MAGIC && io.scalar(version) && version == EQC1_VERSION &&
         rows(io, commands, command<IO>) && rows(io, receipts, receipt<IO>) &&
         rows(io, terminals, receipt<IO>);
 }
@@ -69,12 +71,23 @@ std::vector<uint8_t> RuntimeEconomyPodAuthority::encode_command_continuation() c
 }
 bool RuntimeEconomyPodAuthority::restore_command_continuation(
         const std::vector<uint8_t> &bytes, std::string &error) {
+    if (bytes.empty()) {
+        error = "economy_command_continuation_empty"; return false;
+    }
     Reader in{bytes};
+    uint32_t magic = 0, version = 0;
+    if (!in.scalar(magic) || magic != EQC1_MAGIC || !in.scalar(version)) {
+        error = "economy_command_continuation_invalid"; return false;
+    }
+    if (version != EQC1_VERSION) {
+        error = "economy_command_continuation_version_unsupported"; return false;
+    }
     std::vector<RuntimeEconomyPodCommand> commands;
     std::vector<RuntimeEconomyPodReceipt> receipts, terminals;
     // A loss is queued before its terminal exists. Count business rows below,
     // not all rows minus the number of historical terminals.
-    if (!payload(in, commands, receipts, terminals) || in.at != bytes.size()) {
+    if (!rows(in, commands, command<Reader>) || !rows(in, receipts, receipt<Reader>) ||
+        !rows(in, terminals, receipt<Reader>) || in.at != bytes.size()) {
         error = "economy_command_continuation_invalid"; return false;
     }
     std::unordered_map<uint64_t, const RuntimeEconomyPodCommand *> pending;

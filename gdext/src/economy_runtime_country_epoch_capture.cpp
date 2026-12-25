@@ -146,6 +146,8 @@ bool NativeEconomyRuntime::capture_country_epoch(
     _epoch_country_handles = std::move(snapshot.country_handles);
     _epoch_country_political_regime_capabilities = std::move(
         snapshot.country_political_regime_capabilities);
+    _epoch_cell_population_decree = std::move(snapshot.cell_population_decree);
+    _epoch_cell_industry_decree_sector = std::move(snapshot.cell_industry_decree_sector);
     _epoch_country_blocks_private_investment = std::move(snapshot.country_blocks_private_investment);
     _epoch_country_capital_cells = std::move(snapshot.country_capital_cells);
     _epoch_player_country_slot = country_reads().starting_country_slot();

@@ -23,6 +23,8 @@ const SELECTED_COLOR := Color(0.36, 0.11, 0.08)
 const RIBBON_WIDTH_RATIO := 0.58
 const OUTER_BLEED_RATIO := 0.22
 const EDGE_CAP := 12288
+## 争夺格周围的战线向守方压进去的最大深度（格半径倍数）。
+const BULGE_DEPTH_RATIO := 0.6
 
 var _mesh_inst: MeshInstance2D
 var _material: ShaderMaterial
@@ -42,6 +44,8 @@ var _side_a := PackedInt32Array()
 var _side_b := PackedInt32Array()
 var _front_ids := PackedInt64Array()
 var _push_dir := PackedInt32Array()
+## 每条边向争夺格压进的量（Q16，相对 key 本格一侧；0 = 不鼓）。
+var _bulge := PackedInt32Array()
 var _progress := PackedByteArray()
 ## key -> 在 _edges 里的下标。只在前线变化时重建；点击拾取与选中态共用。
 var _edge_lookup: Dictionary = {}
@@ -119,12 +123,14 @@ func clear() -> void:
 ## 来自 feed：只在 front_revision 变化时由 manager 调用。
 func set_front_edges(keys: PackedInt32Array, progress: PackedByteArray,
 		side_a := PackedInt32Array(), side_b := PackedInt32Array(),
-		front_ids := PackedInt64Array(), push_dir := PackedInt32Array()) -> void:
+		front_ids := PackedInt64Array(), push_dir := PackedInt32Array(),
+		bulge := PackedInt32Array()) -> void:
 	_edges = keys
 	_side_a = side_a
 	_side_b = side_b
 	_front_ids = front_ids
 	_push_dir = push_dir
+	_bulge = bulge
 	_progress = progress
 	_edge_lookup.clear()
 	var count := mini(keys.size(), EDGE_CAP)
@@ -137,12 +143,13 @@ func set_front_edges(keys: PackedInt32Array, progress: PackedByteArray,
 
 func set_front_progress(progress: PackedByteArray,
 		side_a := PackedInt32Array(), side_b := PackedInt32Array(),
-		push_dir := PackedInt32Array()) -> void:
-	if progress.size() != _edges.size() or (_progress == progress and side_a == _side_a and side_b == _side_b and push_dir == _push_dir):
+		push_dir := PackedInt32Array(), bulge := PackedInt32Array()) -> void:
+	if progress.size() != _edges.size() or (_progress == progress and side_a == _side_a and side_b == _side_b and push_dir == _push_dir and bulge == _bulge):
 		return
 	_side_a = side_a
 	_side_b = side_b
 	_push_dir = push_dir
+	_bulge = bulge
 	_progress = progress
 	_dirty = true
 
@@ -377,13 +384,16 @@ func _rebuild() -> void:
 		var push_d: int = int(_push_dir[i]) if i < _push_dir.size() else 0
 		if not groups.has(fid):
 			groups[fid] = []
-		groups[fid].append({"p0": p0, "p1": p1, "across": across, "len": edge_len, "col": col, "push_d": push_d})
+		var bulge := int(_bulge[i]) if i < _bulge.size() else 0
+		# 压进方向：从进攻方格心指向守方格心。
+		var depth := across * (float(bulge) / 32768.0) * _hex_size * BULGE_DEPTH_RATIO
+		groups[fid].append({"p0": p0, "p1": p1, "across": across, "col": col, "push_d": push_d, "depth": depth})
 
 	var half_w := _ribbon_width * 0.5
 	var vkey := func(pt: Vector2) -> Vector2i:
 		return Vector2i(roundi(pt.x * 16.0), roundi(pt.y * 16.0))
 	for fid in groups:
-		var segs: Array = groups[fid]
+		var segs := _bend(groups[fid], vkey)
 		var adj := {}
 		for idx in segs.size():
 			var s: Dictionary = segs[idx]
@@ -505,6 +515,35 @@ func _edge_seed(cell: int, dir: int) -> float:
 	var h: int = (cell * 6 + dir) * 2654435761
 	h = (h ^ (h >> 15)) & 0xFFFFFF
 	return float(h) / 16777215.0
+
+
+## 把鼓包写进几何：端点取相连各边深度的平均（弧两端收回原线），
+## 鼓起的边再从中点折成两段顶到全深。没有鼓包的线原样返回。
+func _bend(edges: Array, vkey: Callable) -> Array:
+	var shared := {}
+	for edge in edges:
+		for point in [edge.p0, edge.p1]:
+			var entry: Array = shared.get_or_add(vkey.call(point), [Vector2.ZERO, 0])
+			entry[0] += edge.depth
+			entry[1] += 1
+	var out := []
+	for edge in edges:
+		var at0: Array = shared[vkey.call(edge.p0)]
+		var at1: Array = shared[vkey.call(edge.p1)]
+		var p0: Vector2 = edge.p0 + at0[0] / float(at0[1])
+		var p1: Vector2 = edge.p1 + at1[0] / float(at1[1])
+		var points := [p0, p1]
+		if edge.depth != Vector2.ZERO:
+			points = [p0, (edge.p0 + edge.p1) * 0.5 + edge.depth, p1]
+		for i in points.size() - 1:
+			var a: Vector2 = points[i]
+			var b: Vector2 = points[i + 1]
+			var normal := (b - a).orthogonal().normalized()
+			if normal.dot(edge.across) < 0.0:
+				normal = -normal
+			out.append({"p0": a, "p1": b, "across": normal, "len": a.distance_to(b),
+				"col": edge.col, "push_d": edge.push_d})
+	return out
 
 
 ## 边端点由两个 hex 中心的等距角点反查（见 military_area_layer._hex_edge 的注释：

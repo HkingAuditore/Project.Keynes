@@ -52,6 +52,12 @@ void sample_narrative_diplomacy(const MilitaryCore &core, NarrativeCountryView &
                 envoy.days = DIPLOMACY_NON_AGGRESSION_DAYS;
                 break;
             case DIPLO_PROPOSE_ALLIANCE: envoy.goodwill = 15; break;
+            case DIPLO_PROPOSE_DEFENSIVE_PACT: envoy.goodwill = 12; break;
+            case DIPLO_PROPOSE_TRADE_AGREEMENT:
+                envoy.goodwill = 10;
+                envoy.days = DIPLOMACY_TRADE_AGREEMENT_DAYS;
+                break;
+            case DIPLO_PROPOSE_TRADE: envoy.goodwill = 5; break;
             case DIPLO_PROPOSE_GIFT: envoy.goodwill = core.gift_gain(from, slot, row.amount, day); break;
             case DIPLO_PROPOSE_PEACE: envoy.goodwill = 10; envoy.days = 365; break;
             case DIPLO_PROPOSE_CALL_TO_ARMS:

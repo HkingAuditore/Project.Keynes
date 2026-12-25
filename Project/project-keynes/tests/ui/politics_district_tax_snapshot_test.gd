@@ -129,7 +129,7 @@ func _run() -> void:
 	facade.country_snapshot = {"ok": true, "technology_ids": PackedStringArray(["tech.fire"])}
 	var politics_only := {
 		"ok": true,
-		"politics": {"regime_key": "early_clan"},
+		"politics": {"regime_key": "subsidized_construction"},
 		"districts": _districts(),
 	}
 	var missing: Dictionary = Snapshots.build_politics_snapshot(_owner(facade), 7, politics_only)

@@ -101,6 +101,8 @@ func _run() -> void:
 	var catalog_units := PackedStringArray()
 	for row in military_catalog.get("units", []) as Array:
 		catalog_units.append(String((row as Dictionary).get("id", "")))
+	for row in military_catalog.get("gear", []) as Array:
+		catalog_units.append(String((row as Dictionary).get("id", "")))
 	_expect(not catalog_units.is_empty(), "military catalog has units")
 	_expect(mapped_units.size() <= catalog_units.size(),
 		"formation mapping does not exceed the unit catalog")

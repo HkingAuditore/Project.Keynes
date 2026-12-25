@@ -125,6 +125,16 @@ static func handle_map_cell(host, cell_index: int) -> bool:
 	return true
 
 
+static func _target_locked_cells(view: Dictionary, district_id: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var locked: PackedInt32Array = view.get("locked_cells", PackedInt32Array())
+	var locked_ids: PackedInt32Array = view.get("locked_district_ids", PackedInt32Array())
+	for i in locked.size():
+		if i < locked_ids.size() and locked_ids[i] == district_id:
+			out.append(locked[i])
+	return out
+
+
 static func handle_hover(host, cell_index: int) -> void:
 	if not is_active(host):
 		return
@@ -134,12 +144,15 @@ static func handle_hover(host, cell_index: int) -> void:
 		return
 	var hint := ""
 	var frontier: PackedInt32Array = view.get("legal_frontier", PackedInt32Array())
+	var target_locked := _target_locked_cells(view, int(session.district_id))
 	if frontier.has(cell_index):
 		hint = "单击划入"
 	elif (session.pending as PackedInt32Array).has(cell_index):
 		hint = "单击取消划入"
-	elif (view.get("locked_cells", PackedInt32Array()) as PackedInt32Array).has(cell_index):
-		hint = "单击解除锁定(同样收费)"
+	elif (session.release as PackedInt32Array).has(cell_index):
+		hint = "单击取消移出"
+	elif target_locked.has(cell_index):
+		hint = "单击移出（变为独立地区）"
 	if hint.is_empty() or String(session.message) == hint:
 		return
 	session["message"] = hint
@@ -226,6 +239,7 @@ static func _render(host, session: Dictionary, view: Dictionary) -> void:
 	var release: PackedInt32Array = session.release
 	var cascade: PackedInt32Array = view.get("cascade_released_cells", PackedInt32Array())
 	var stranded: PackedInt32Array = view.get("stranded_cells", PackedInt32Array())
+	var target_locked := _target_locked_cells(view, int(session.district_id))
 	if host._district_hover_layer != null:
 		var warn := PackedInt32Array()
 		warn.append_array(release)
@@ -237,21 +251,25 @@ static func _render(host, session: Dictionary, view: Dictionary) -> void:
 			"newly_covered_cells": view.get("legal_frontier", PackedInt32Array()),
 			"reassigned_cells": pending,
 			"abandoned_cells": warn,
-			"locked_cells": view.get("locked_cells", PackedInt32Array()),
+			"locked_cells": target_locked,
 		})
 	var bar = host.get("_district_boundary_bar")
 	if bar == null or not is_instance_valid(bar):
 		return
 	var changes := pending.size() + release.size()
 	var scale := maxi(1, int(view.get("money_scale", 10000)))
-	var cost_units := float(int(view.get("total_cost", 0))) / float(scale)
+	var total_cost := int(view.get("total_cost", 0))
+	var cost_units := float(total_cost) / float(scale)
 	var cash_units := float(int(view.get("cash", 0))) / float(scale)
 	var affordable := bool(view.get("affordable", true))
 	var parts := PackedStringArray()
-	parts.append("划入 %d · 解除 %d" % [pending.size(), release.size()])
-	parts.append("费用 %s · 国库 %s" % [UITokens.format_compact_number_cn(cost_units), UITokens.format_compact_number_cn(cash_units)])
+	parts.append("划入 %d · 移出 %d" % [pending.size(), release.size()])
+	if total_cost <= 0 and int(view.get("boundary_change_cost", 0)) <= 0:
+		parts.append("免费调整")
+	else:
+		parts.append("费用 %s · 国库 %s" % [UITokens.format_compact_number_cn(cost_units), UITokens.format_compact_number_cn(cash_units)])
 	if not cascade.is_empty():
-		parts.append("连带解除 %d 格锁定(免费)" % cascade.size())
+		parts.append("连带移出 %d 格" % cascade.size())
 	if not stranded.is_empty():
 		parts.append("原行政区将出现 %d 格飞地" % stranded.size())
 	var lines := PackedStringArray([" · ".join(parts)])

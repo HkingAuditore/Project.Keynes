@@ -111,5 +111,47 @@ bool test_persistent_front_push_and_war_rollup(const MilitaryTerrainInput &base_
     ST_CHECK(restored_sim.core.restore(good_save.data(), good_save.size(), sim.error) &&
              restored_sim.core.state_hash() == core.state_hash(),
              "valid front push & score ledger survives cold load byte-for-byte");
+
+    // 8. Populated cell without soldiers uses local defence (never forced to
+    //    empty-ground fast push) and gets the first-month defender bonus.
+    {
+        auto step_once = [&](int64_t pop, int64_t war_start, int64_t test_day) -> int32_t {
+            Sim s;
+            if (!s.init(t, 4321)) return -1;
+            auto &c = s.core;
+            MilitaryWar w;
+            w.id = 1; w.active = 1; w.start_day = war_start;
+            w.attacker_slot = 0; w.defender_slot = 1;
+            w.attacker_handle = handle_for(0); w.defender_handle = handle_for(1);
+            c._wars.push_back(w);
+            s.dg.cell_owner_slot.assign(t.cell_count, -1);
+            s.dg.cell_owner_slot[c_a] = 0;
+            s.dg.cell_owner_slot[c_b] = 1;
+            s.dg.cell_population.assign(t.cell_count, 0);
+            s.dg.cell_population[c_b] = pop;
+            c._last_digest = s.dg;
+            const int32_t a = c.create_army(0, c_a);
+            const int32_t lot = c.lot_find_or_create((uint8_t)MILITARY_LOT_ARMY, a, 0, 0, 128, MILITARY_Q16, 0);
+            c._lots.count[(size_t)lot] += 200;
+            c.refresh_army_cache(a);
+            c.refresh_contact_neighborhood(c_a);
+            std::vector<MilitaryIntent> out_i;
+            s.dg.day = c._last_day = test_day;
+            c.run_wars(s.dg, out_i);
+            if (c._fronts.size() != 1) return -1;
+            c._fronts[0].orders[0] = 1;
+            s.dg.day = c._last_day = test_day + 1;
+            c.run_wars(s.dg, out_i);
+            return c._fronts[0].daily_push_delta_q16;
+        };
+        const int32_t empty_delta = step_once(0, 10, 50);
+        const int32_t pop_late_delta = step_once(10000, 10, 50);
+        const int32_t pop_early_delta = step_once(10000, 50, 50);
+        ST_CHECK(empty_delta >= 3932, "empty uninhabited ground keeps unopposed push speed");
+        ST_CHECK(pop_late_delta > 0 && pop_late_delta < empty_delta,
+                 "populated cell without soldiers is not forced to empty-ground push speed");
+        ST_CHECK(pop_early_delta < pop_late_delta,
+                 "first-month defender bonus slows push against defending territory");
+    }
     return true;
 }

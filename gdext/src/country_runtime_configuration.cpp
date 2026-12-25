@@ -100,27 +100,97 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
         catalog, "political_regime_capability_bits");
     std::vector<std::string> authored_regime_req_techs = packed_strings(
         catalog, "political_regime_required_technology_ids");
+    std::vector<std::string> authored_slot_ids = packed_strings(
+        catalog, "political_regime_slot_ids");
+    std::vector<int32_t> authored_slot_defaults = packed_i32(
+        catalog, "political_regime_slot_default_indices");
+    std::vector<int32_t> authored_law_slots = packed_i32(
+        catalog, "political_regime_law_slot_indices");
+    std::vector<int32_t> authored_incompat_offsets = packed_i32(
+        catalog, "political_regime_incompatible_offsets");
+    std::vector<int32_t> authored_incompat_ids = packed_i32(
+        catalog, "political_regime_incompatible_ids");
     if (_political_regime_ids.empty()) {
-        _political_regime_ids = {"local_council", "early_clan",
-                                 "classical_liberalism"};
+        _political_regime_ids = {
+            "free_market",
+            "free_movement",
+            "investment_ban",
+            "mandatory_registration",
+            "non_intervention",
+            "subsidized_construction",
+        };
         authored_regime_caps = {
-            0, static_cast<int32_t>(CAP_TREASURY_CONSTRUCTION),
-            static_cast<int32_t>(CAP_DOMESTIC_FREE_MIGRATION)};
-        authored_regime_req_techs = {"tech.kingdom_administration", "", "tech.global_exchange"};
+            static_cast<int32_t>(CAP_PRIVATE_INVESTMENT),
+            static_cast<int32_t>(CAP_DOMESTIC_FREE_MIGRATION),
+            0,
+            0,
+            0,
+            static_cast<int32_t>(CAP_TREASURY_CONSTRUCTION),
+        };
+        authored_regime_req_techs = {
+            "tech.private_investment_charter",
+            "tech.free_migration_charter",
+            "",
+            "",
+            "tech.fiscal_non_intervention",
+            "",
+        };
+        authored_slot_ids = {
+            "state_investment",
+            "household_registration",
+            "private_investment",
+        };
+        authored_slot_defaults = {5, 3, 2};
+        authored_law_slots = {2, 1, 2, 1, 0, 0};
+        authored_incompat_offsets.assign(_political_regime_ids.size() + 1u, 0);
+        authored_incompat_ids.clear();
     }
     if (authored_regime_caps.size() != _political_regime_ids.size())
         return fail("political_regime_catalog_shape_invalid");
     if (!authored_regime_req_techs.empty() &&
         authored_regime_req_techs.size() != _political_regime_ids.size())
         return fail("political_regime_catalog_shape_invalid");
+    if (authored_slot_ids.empty()) {
+        authored_slot_ids = {"default"};
+        authored_slot_defaults = {0};
+        authored_law_slots.assign(_political_regime_ids.size(), 0);
+    }
+    if (authored_slot_defaults.size() != authored_slot_ids.size() ||
+        authored_law_slots.size() != _political_regime_ids.size())
+        return fail("political_regime_slot_shape_invalid");
+    if (authored_incompat_offsets.empty()) {
+        if (!authored_incompat_ids.empty())
+            return fail("political_regime_incompatible_shape_invalid");
+        authored_incompat_offsets.assign(_political_regime_ids.size() + 1u, 0);
+    }
+    if (authored_incompat_offsets.size() != _political_regime_ids.size() + 1u ||
+        authored_incompat_offsets.front() != 0 ||
+        authored_incompat_offsets.back() != static_cast<int32_t>(authored_incompat_ids.size()))
+        return fail("political_regime_incompatible_shape_invalid");
     _political_regime_index.clear();
     _political_regime_capability_bits.clear();
     _political_regime_required_technology_ids.clear();
+    _political_regime_slot_ids = authored_slot_ids;
+    _political_regime_slot_default_indices = authored_slot_defaults;
+    _political_regime_law_slot_indices = authored_law_slots;
+    _political_regime_incompatible_offsets = authored_incompat_offsets;
+    _political_regime_incompatible_ids = authored_incompat_ids;
+    {
+        std::unordered_set<std::string> seen_slots;
+        for (const std::string &sid : _political_regime_slot_ids) {
+            if (sid.empty() || !seen_slots.insert(sid).second)
+                return fail("political_regime_slot_invalid");
+        }
+    }
+    const int32_t slot_count = static_cast<int32_t>(_political_regime_slot_ids.size());
+    const int32_t law_count = static_cast<int32_t>(_political_regime_ids.size());
     for (size_t i = 0; i < _political_regime_ids.size(); ++i) {
         if (_political_regime_ids[i].empty() ||
             !_political_regime_index.emplace(_political_regime_ids[i],
                                               static_cast<int32_t>(i)).second ||
-            authored_regime_caps[i] < 0)
+            authored_regime_caps[i] < 0 ||
+            _political_regime_law_slot_indices[i] < 0 ||
+            _political_regime_law_slot_indices[i] >= slot_count)
             return fail("political_regime_catalog_invalid");
         _political_regime_capability_bits.push_back(
             static_cast<uint32_t>(authored_regime_caps[i]));
@@ -140,15 +210,55 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
         }
         _political_regime_required_technology_ids.push_back(req_tech_idx);
     }
+    for (int32_t s = 0; s < slot_count; ++s) {
+        const int32_t def_law = _political_regime_slot_default_indices[static_cast<size_t>(s)];
+        if (def_law < 0 || def_law >= law_count ||
+            _political_regime_law_slot_indices[static_cast<size_t>(def_law)] != s)
+            return fail("political_regime_slot_default_invalid");
+    }
+    for (int32_t i = 0; i < law_count; ++i) {
+        const int32_t begin = _political_regime_incompatible_offsets[static_cast<size_t>(i)];
+        const int32_t end = _political_regime_incompatible_offsets[static_cast<size_t>(i + 1)];
+        if (end < begin) return fail("political_regime_incompatible_shape_invalid");
+        for (int32_t e = begin; e < end; ++e) {
+            const int32_t other = _political_regime_incompatible_ids[static_cast<size_t>(e)];
+            if (other < 0 || other >= law_count || other == i ||
+                _political_regime_law_slot_indices[static_cast<size_t>(other)] ==
+                    _political_regime_law_slot_indices[static_cast<size_t>(i)])
+                return fail("political_regime_incompatible_invalid");
+        }
+    }
+    for (int32_t s = 0; s < slot_count; ++s) {
+        const int32_t left = _political_regime_slot_default_indices[static_cast<size_t>(s)];
+        const int32_t begin = _political_regime_incompatible_offsets[static_cast<size_t>(left)];
+        const int32_t end = _political_regime_incompatible_offsets[static_cast<size_t>(left + 1)];
+        for (int32_t t = s + 1; t < slot_count; ++t) {
+            const int32_t right = _political_regime_slot_default_indices[static_cast<size_t>(t)];
+            for (int32_t e = begin; e < end; ++e) {
+                if (_political_regime_incompatible_ids[static_cast<size_t>(e)] == right)
+                    return fail("political_regime_defaults_incompatible");
+            }
+        }
+    }
     _political_regime_catalog_hash = static_cast<uint64_t>(dict_num<int64_t>(
         catalog, "political_regime_catalog_hash", 0));
     if (_political_regime_catalog_hash == 0) {
         uint64_t hash = FNV_OFFSET;
+        for (size_t s = 0; s < _political_regime_slot_ids.size(); ++s) {
+            hash_string(hash, _political_regime_slot_ids[s]);
+            hash_bytes(hash, &_political_regime_slot_default_indices[s], sizeof(int32_t));
+        }
         for (size_t i = 0; i < _political_regime_ids.size(); ++i) {
             hash_string(hash, _political_regime_ids[i]);
             hash_bytes(hash, &_political_regime_capability_bits[i],
                        sizeof(uint32_t));
+            hash_bytes(hash, &_political_regime_law_slot_indices[i],
+                       sizeof(int32_t));
         }
+        for (int32_t v : _political_regime_incompatible_offsets)
+            hash_bytes(hash, &v, sizeof(int32_t));
+        for (int32_t v : _political_regime_incompatible_ids)
+            hash_bytes(hash, &v, sizeof(int32_t));
         _political_regime_catalog_hash = hash;
     }
     _good_index.clear();
@@ -405,6 +515,7 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
     _cell_tax_policy_free_ids.clear();
     _cell_tax_policy_intern.clear();
     _district_topology.clear();
+    _district_initial_claim_done = false;
     _next_admin_district_id = 1;
     _admin_districts.clear();
     _cell_district_override.clear();

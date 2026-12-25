@@ -1,50 +1,42 @@
 extends PanelContainer
 class_name RegimeCharterCard
 
-## 一张体制章程卡：名称、宗旨、国家权能、国策、拥护与反对的阶层、改行按钮。
-## 改行是有后果的操作：第一次按下只「备选」并在卡脚写出代价，再按两次才提交。
+## 单张法律纸卡：名称、机制简述、权能与数值加成芯片、阶层态度芯片。
+## 切换为两步确认：首次点击展开底部撕纸便签（PKPaperPopup）列出净变化，点「确认」提交。
 
 signal change_requested(regime_id: StringName)
 signal armed(regime_id: StringName)
 
 const IconBadgeScene := preload("res://scenes/ui/icon_badge.tscn")
-const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const TouchInspectable = preload("res://scripts/ui/components/touch_inspectable.gd")
-const PERSON_ICON := Vector2(24, 24)
+const PERSON_ICON := Vector2(22, 22)
 
 var regime_id := ""
 var _state := "available"
 var _armed := false
 var _switch_summary := ""
 var _lock_reason := ""
-var _unlock_requirement := ""
-var _unlock_tooltip := ""
 var _signature := ""
 
 @onready var _icon: IconBadge = $Margin/Column/Head/Icon
-@onready var _status: Label = $Margin/Column/Head/Titles/Status
 @onready var _name: Label = $Margin/Column/Head/Titles/Name
+@onready var _status: Label = $Margin/Column/Head/Titles/Status
+@onready var _conflict: Label = $Margin/Column/Head/Conflict
+@onready var _action: Button = $Margin/Column/Head/Action
 @onready var _detail: Label = $Margin/Column/Detail
-@onready var _unlock_row: Control = $Margin/Column/UnlockRow
-@onready var _unlock_conditions: HFlowContainer = $Margin/Column/UnlockRow/Conditions
-@onready var _powers_row: Control = $Margin/Column/PowersRow
-@onready var _powers: HFlowContainer = $Margin/Column/PowersRow/Powers
-@onready var _charter_row: Control = $Margin/Column/CharterRow
-@onready var _charter: HFlowContainer = $Margin/Column/CharterRow/Charter
-@onready var _support_row: Control = $Margin/Column/SupportRow
-@onready var _supporters: HFlowContainer = $Margin/Column/SupportRow/People
-@onready var _oppose_row: Control = $Margin/Column/OpposeRow
-@onready var _opponents: HFlowContainer = $Margin/Column/OpposeRow/People
-@onready var _hint: Label = $Margin/Column/Footer/Hint
-@onready var _action: Button = $Margin/Column/Footer/Action
+@onready var _effects: HFlowContainer = $Margin/Column/Effects
+@onready var _attitudes: HFlowContainer = $Margin/Column/Attitudes
+@onready var _confirm_note: PanelContainer = $Margin/Column/ConfirmNote
+@onready var _hint: Label = $Margin/Column/ConfirmNote/ConfirmRow/Hint
+@onready var _cancel: Button = $Margin/Column/ConfirmNote/ConfirmRow/Cancel
+@onready var _confirm: Button = $Margin/Column/ConfirmNote/ConfirmRow/Confirm
 
 
 func _ready() -> void:
 	_action.pressed.connect(_on_action_pressed)
-	_action.focus_exited.connect(func() -> void:
-		if not TouchUI.is_touch():
-			disarm())
-	for label in [_status, _name]:
+	_cancel.pressed.connect(disarm)
+	_confirm.pressed.connect(_on_confirm_pressed)
+	for label in [_name, _status, _conflict]:
 		(label as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
 
 
@@ -52,14 +44,16 @@ func action_button() -> Button:
 	return _action
 
 
-## state: current（现行）/ pending（已排队待生效）/ available（可改行）/ era_locked（未满足时代门槛）/ locked（另一项改行待生效）
+func confirm_button() -> Button:
+	return _confirm
+
+
+## state: current（现行）/ pending（已选定待生效）/ available（可切换）/ incompatible（与他槽互斥）/ locked（同槽已有待生效切换）
 func set_data(row: Dictionary, state: String, switch_summary: String) -> void:
 	regime_id = String(row.get("id", ""))
 	_state = state
 	_switch_summary = switch_summary
 	_lock_reason = String(row.get("lock_reason", ""))
-	_unlock_requirement = String(row.get("unlock_requirement", ""))
-	_unlock_tooltip = String(row.get("unlock_tooltip", ""))
 	if state != "available":
 		_armed = false
 	_icon.set_semantic(StringName(row.get("icon_key", &"country.politics")),
@@ -67,21 +61,14 @@ func set_data(row: Dictionary, state: String, switch_summary: String) -> void:
 	_name.text = String(row.get("display_name", regime_id))
 	_detail.text = String(row.get("detail", ""))
 	_detail.visible = not _detail.text.is_empty()
-	var signature := str([_unlock_requirement, state == "era_locked",
-		row.get("powers", []), row.get("charter", []),
+	var signature := str([row.get("powers", []), row.get("charter", []),
 		row.get("supporters", []), row.get("opponents", [])])
 	if signature != _signature:
 		_signature = signature
-		_fill_unlock(_unlock_requirement, _unlock_tooltip, state == "era_locked")
-		_fill_powers(row.get("powers", []))
-		_fill_charter(row.get("charter", []))
-		_fill_people(_supporters, row.get("supporters", []), UITokens.DOSSIER_VERDIGRIS)
-		_fill_people(_opponents, row.get("opponents", []), UITokens.DOSSIER_OXBLOOD)
-	_unlock_row.visible = _unlock_conditions.get_child_count() > 0
-	_powers_row.visible = _powers.get_child_count() > 0
-	_charter_row.visible = _charter.get_child_count() > 0
-	_support_row.visible = _supporters.get_child_count() > 0
-	_oppose_row.visible = _opponents.get_child_count() > 0
+		_fill_effects(row.get("powers", []), row.get("charter", []))
+		_fill_attitudes(row.get("supporters", []), row.get("opponents", []))
+	_effects.visible = _effects.get_child_count() > 0
+	_attitudes.visible = _attitudes.get_child_count() > 0
 	_apply_state()
 
 
@@ -95,72 +82,59 @@ func disarm() -> void:
 func _apply_state() -> void:
 	match _state:
 		"current":
-			_status.text = "现行体制"
+			_status.visible = true
+			_status.text = "现行"
 			_status.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
 		"pending":
-			_status.text = "已选定"
+			_status.visible = true
+			_status.text = "待生效"
 			_status.add_theme_color_override("font_color", UITokens.DOSSIER_BRASS)
-		"era_locked":
-			_status.text = _lock_reason if not _lock_reason.is_empty() else "未解锁"
-			_status.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 		_:
-			_status.text = "可改行"
-			_status.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
-	_action.visible = _state != "current"
+			_status.visible = false
+
+	_conflict.visible = _state == "incompatible" and not _lock_reason.is_empty()
+	_conflict.text = _lock_reason
+	_conflict.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+
+	_action.visible = _state != "current" and not _armed
 	_action.disabled = _state != "available"
-	_action.text = "确认改行" if _armed else (
-		"已选定" if _state == "pending" else (
-		"未解锁" if _state == "era_locked" else "改行此制"))
-	_action.tooltip_text = _lock_reason if _state == "era_locked" else (
-		"已选定其他体制" if _state == "locked" else "")
-	($Margin/Column/Footer as Control).visible = _state != "current"
-	if _armed:
-		_hint.text = _switch_summary
-	elif _state == "era_locked":
-		_hint.text = _lock_reason
-	else:
-		_hint.text = ""
-	_hint.add_theme_color_override("font_color",
-		UITokens.DOSSIER_OXBLOOD if _armed else UITokens.DOSSIER_INK_MUTED)
-	self_modulate = Color(1, 1, 1, 1) if _state != "locked" and _state != "era_locked" else Color(1, 1, 1, 0.82)
+	_action.text = "待生效" if _state == "pending" else (
+		"互斥" if _state == "incompatible" else "切换")
+	_action.tooltip_text = _lock_reason if _state == "incompatible" else ""
+
+	_confirm_note.visible = _armed and _state == "available"
+	_hint.text = _switch_summary
+	_hint.visible = not _switch_summary.is_empty()
+	_hint.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+
+	self_modulate = Color(1, 1, 1, 0.72) if (_state == "incompatible" or _state == "locked") \
+		else Color(1, 1, 1, 1)
 
 
 func _on_action_pressed() -> void:
 	if _state != "available":
 		return
-	if not _armed:
-		_armed = true
-		_apply_state()
-		armed.emit(StringName(regime_id))
+	_armed = true
+	_apply_state()
+	armed.emit(StringName(regime_id))
+	if _confirm.visible:
+		_confirm.grab_focus()
+
+
+func _on_confirm_pressed() -> void:
+	if _state != "available" or not _armed:
 		return
 	_armed = false
+	_apply_state()
 	UIAnimation.stamp_confirm(self)
 	preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm")
 	change_requested.emit(StringName(regime_id))
 
 
-func _fill_unlock(requirement: String, tooltip: String, locked: bool) -> void:
-	_clear(_unlock_conditions)
-	if requirement.is_empty():
-		return
-	var chip := UIControlParts.label()
-	chip.theme_type_variation = &"PKDossierChip"
-	chip.text = "需%s" % requirement if locked else "%s（已达成）" % requirement
-	chip.autowrap_mode = TextServer.AUTOWRAP_OFF
-	chip.mouse_filter = Control.MOUSE_FILTER_PASS
-	chip.tooltip_text = tooltip
-	if not tooltip.is_empty():
-		TouchInspectable.bind_tooltip(chip, chip.text, tooltip)
-	chip.add_theme_color_override("font_color",
-		UITokens.DOSSIER_OXBLOOD if locked else UITokens.DOSSIER_VERDIGRIS)
-	_unlock_conditions.add_child(chip)
-
-
-func _fill_powers(powers: Array) -> void:
-	_clear(_powers)
+func _fill_effects(powers: Array, charter: Array) -> void:
+	_clear(_effects)
 	for raw in powers:
 		var power: Dictionary = raw
-		# 只列本体制拥有的权能；「没有某项」由改行代价提示说明，不占卡面。
 		if not bool(power.get("granted", false)):
 			continue
 		var chip := UIControlParts.label()
@@ -173,11 +147,7 @@ func _fill_powers(powers: Array) -> void:
 		if not tip.is_empty():
 			TouchInspectable.bind_tooltip(chip, chip.text, tip)
 		chip.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
-		_powers.add_child(chip)
-
-
-func _fill_charter(charter: Array) -> void:
-	_clear(_charter)
+		_effects.add_child(chip)
 	for raw in charter:
 		var entry: Dictionary = raw
 		var chip := UIControlParts.label()
@@ -193,11 +163,16 @@ func _fill_charter(charter: Array) -> void:
 		chip.add_theme_color_override("font_color",
 			UITokens.DOSSIER_VERDIGRIS if bool(entry.get("beneficial", true))
 			else UITokens.DOSSIER_OXBLOOD)
-		_charter.add_child(chip)
+		_effects.add_child(chip)
 
 
-func _fill_people(host: HFlowContainer, people: Array, ink: Color) -> void:
-	_clear(host)
+func _fill_attitudes(supporters: Array, opponents: Array) -> void:
+	_clear(_attitudes)
+	_append_people(supporters, UITokens.DOSSIER_VERDIGRIS)
+	_append_people(opponents, UITokens.DOSSIER_OXBLOOD)
+
+
+func _append_people(people: Array, ink: Color) -> void:
 	for raw in people:
 		var person: Dictionary = raw
 		var item := UIControlParts.h_box_container()
@@ -215,18 +190,18 @@ func _fill_people(host: HFlowContainer, people: Array, ink: Color) -> void:
 		item.add_child(icon)
 		icon.set_semantic(StringName(person.get("icon", &"population.crowd")),
 			UITokens.DOSSIER_INK_SOFT)
-		var name := UIControlParts.label()
-		name.theme_type_variation = &"PKDossierRowText"
-		name.text = String(person.get("name", ""))
-		name.autowrap_mode = TextServer.AUTOWRAP_OFF
-		item.add_child(name)
+		var name_label := UIControlParts.label()
+		name_label.theme_type_variation = &"PKDossierRowText"
+		name_label.text = String(person.get("name", ""))
+		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		item.add_child(name_label)
 		var value := UIControlParts.label()
 		value.theme_type_variation = &"PKDossierValue"
 		value.text = String(person.get("value_text", ""))
 		value.autowrap_mode = TextServer.AUTOWRAP_OFF
 		value.add_theme_color_override("font_color", ink)
 		item.add_child(value)
-		host.add_child(item)
+		_attitudes.add_child(item)
 
 
 func _clear(host: Node) -> void:

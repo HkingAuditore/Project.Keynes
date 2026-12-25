@@ -36,11 +36,24 @@ bool TriggerRuntime::update_aggregate(int32_t state_index,
             if (!cumulative) {
                 _state.accumulator[state_index] = 0;
             }
-        } else if (gap || _state.initialized[state_index] == 0) {
-            _state.accumulator[state_index] = coverage;
         } else {
-            _state.accumulator[state_index] = saturating_add(
-                _state.accumulator[state_index], coverage);
+            constexpr int64_t kMaxCumulativeScaleMultiplier = 4;
+            int64_t multiplier = 1;
+            if (cumulative && definition.qualifier_threshold > 0) {
+                multiplier = std::clamp<int64_t>(
+                    metric_value / definition.qualifier_threshold,
+                    1, kMaxCumulativeScaleMultiplier);
+            }
+            const int64_t effective_coverage =
+                coverage > std::numeric_limits<int64_t>::max() / multiplier
+                    ? std::numeric_limits<int64_t>::max()
+                    : coverage * multiplier;
+            if (gap || _state.initialized[state_index] == 0) {
+                _state.accumulator[state_index] = effective_coverage;
+            } else {
+                _state.accumulator[state_index] = saturating_add(
+                    _state.accumulator[state_index], effective_coverage);
+            }
         }
         _state.initialized[state_index] = 1;
         new_value = _state.accumulator[state_index];

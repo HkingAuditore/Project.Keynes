@@ -57,8 +57,8 @@ static func definitions() -> Array[Dictionary]:
 		"累计完成 10 万基础价值的商品作物贸易", MetricType.TRADE_BASE_VALUE,
 		SubjectKind.GOOD, ["cotton_fiber", "flax_fiber", "spices", "natural_rubber"], 100000, 1)
 	_add(out, "development.agricultural_employment_100_360d", "农业就业体系", "exploration",
-		"保持 100 人农业就业 360 日", MetricType.INDUSTRY_EMPLOYMENT,
-		SubjectKind.SECTOR, ["agriculture"], 100, 360)
+		"累计保持 100 人农业就业 360 日", MetricType.INDUSTRY_EMPLOYMENT,
+		SubjectKind.SECTOR, ["agriculture"], 100, 360, true)
 
 	var population_thresholds := [100, 500, 2500, 12500, 62500, 312500]
 	var population_eras := ["stone", "agrarian", "kingdom", "empire", "steam", "atomic"]
@@ -104,18 +104,18 @@ static func definitions() -> Array[Dictionary]:
 			var days := int(employment_days[i])
 			_add(out, "development.employment.%s.%d_%dd" % [SECTOR_IDS[sector], threshold, days],
 				"%s就业 %d" % [SECTOR_NAMES[sector], threshold], employment_eras[i],
-				"保持%s就业达到 %d 人共 %d 日" % [SECTOR_NAMES[sector], threshold, days],
+				"累计保持%s就业达到 %d 人共 %d 日" % [SECTOR_NAMES[sector], threshold, days],
 				MetricType.INDUSTRY_EMPLOYMENT, SubjectKind.SECTOR,
-				[SECTOR_IDS[sector]], threshold, days)
+				[SECTOR_IDS[sector]], threshold, days, true)
 
 	for sector in range(SECTOR_IDS.size()):
 		for row in [[100, 180, "kingdom"], [1000, 360, "empire"],
 				[10000, 720, "steam"], [100000, 1095, "atomic"]]:
 			_add(out, "development.output.%s.%d_%dd" % [SECTOR_IDS[sector], row[0], row[1]],
 				"%s产出规模 %d" % [SECTOR_NAMES[sector], row[0]], row[2],
-				"保持%s周期折算产出达到 %d 共 %d 日" % [SECTOR_NAMES[sector], row[0], row[1]],
+				"累计保持%s周期折算产出达到 %d 共 %d 日" % [SECTOR_NAMES[sector], row[0], row[1]],
 				MetricType.INDUSTRY_OUTPUT, SubjectKind.SECTOR,
-				[SECTOR_IDS[sector]], int(row[0]) * GOODS_SCALE, row[1])
+				[SECTOR_IDS[sector]], int(row[0]) * GOODS_SCALE, row[1], true)
 
 	var satisfaction_values := [50, 55, 60, 65, 70]
 	var satisfaction_eras := ["kingdom", "enlightenment", "electrical", "information", "intelligent"]

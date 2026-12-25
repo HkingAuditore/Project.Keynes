@@ -72,6 +72,8 @@ enum Opcode {
 	CLEAR_CELL_DISTRICT_ASSIGNMENT = 39,
 	## cell = 新首都。首都直辖区保留编号、名称和税率，治所跟着迁过去。
 	MOVE_CAPITAL = 40,
+	SET_DISTRICT_POPULATION_DECREE = 41,
+	SET_DISTRICT_INDUSTRY_DECREE = 42,
 }
 
 enum TaxKind {
@@ -122,7 +124,11 @@ func configure(world_ext: DCWorldExt, cell_count: int, seed: int,
 		return _political_regime_native_catalog
 	for key in ["political_regime_ids", "political_regime_capability_bits",
 			"political_regime_required_technology_ids",
-			"political_regime_catalog_hash", "political_regime_default_id"]:
+			"political_regime_slot_ids", "political_regime_slot_default_indices",
+			"political_regime_law_slot_indices",
+			"political_regime_incompatible_offsets", "political_regime_incompatible_ids",
+			"political_regime_catalog_hash", "political_regime_default_id",
+			"political_regime_default_ids"]:
 		_catalog[key] = _political_regime_native_catalog.get(key)
 	var native_catalog := _catalog.duplicate(false)
 	native_catalog.erase("ok")
@@ -530,6 +536,26 @@ func submit_move_capital(handle: int, cell: int, effective_day: int, sequence: i
 
 func submit_rename_admin_district(handle: int, district_id: int, display_name: String, effective_day: int, sequence: int = 0) -> Dictionary:
 	return submit([DistrictFacade.rename_command(Opcode.RENAME_ADMIN_DISTRICT, handle, district_id, display_name, effective_day, sequence)])
+
+func submit_set_district_population_decree(handle: int, district_id: int, decree: int, effective_day: int, sequence: int = 0) -> Dictionary:
+	return submit([{
+		"opcode": Opcode.SET_DISTRICT_POPULATION_DECREE,
+		"effective_day": effective_day,
+		"sequence": sequence,
+		"target_handle": handle,
+		"aux": district_id,
+		"tax_rate_basis_points": decree,
+	}])
+
+func submit_set_district_industry_decree(handle: int, district_id: int, sector_index: int, effective_day: int, sequence: int = 0) -> Dictionary:
+	return submit([{
+		"opcode": Opcode.SET_DISTRICT_INDUSTRY_DECREE,
+		"effective_day": effective_day,
+		"sequence": sequence,
+		"target_handle": handle,
+		"aux": district_id,
+		"tax_rate_basis_points": sector_index,
+	}])
 
 func submit_set_district_tax_default(handle: int, district_id: int, kind: int, rate_bp: int, effective_day: int, assessment_mode: int = TAX_MODE_PERCENT_BP, sequence: int = 0) -> Dictionary:
 	return submit([DistrictFacade.tax_default_command(Opcode.SET_DISTRICT_TAX_DEFAULT, handle, district_id, kind, rate_bp, effective_day, assessment_mode, sequence)])

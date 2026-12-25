@@ -99,7 +99,8 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
             stock_add(MILITARY_LOT_GARRISON, market_cell, slot, order.intent.good, delivered);
             return;
         }
-        stock_add(MILITARY_LOT_ARMY, army, slot, order.stock_good, delivered);
+        stock_add(MILITARY_LOT_ARMY, army, slot,
+                  order.category >= 0 ? order.intent.good : order.stock_good, delivered);
         return;
     }
     if (order.dest_kind == MILITARY_LOT_TRAINING) {

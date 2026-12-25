@@ -374,7 +374,7 @@ func _run() -> int:
 		_expect("both fiscal publications match the payroll window", pay.fiscal_day == _day
 			and pay_baseline.fiscal_day == _day - PAY_WINDOW_DAYS and tax_in > 0)
 		var payroll := int(pay.get("payroll_army", 0))
-		var expected_payroll := heads * wage
+		var expected_payroll := _militia_pay(facade, heads, wage)
 		# Treasury outflow tracks embarked heads x the daily wage. Two things widen
 		# the band beyond 10%:
 		#   * the LAST day's debit can still be in flight at the read (the peer
@@ -384,7 +384,7 @@ func _run() -> int:
 		# One day of payroll is therefore the real floor of the tolerance, not the
 		# 10% noise term.
 		var one_day := heads * wage
-		var expected := mini(one_day * pay_days, maxi(0, int(pay_baseline.get("cash", 0))))
+		var expected := mini(expected_payroll * pay_days, maxi(0, int(pay_baseline.get("cash", 0))))
 		var tolerance := maxi(maxi(1, int(expected / 10.0)), one_day)
 		print("[military-smoke] army pay day=%d heads=%d wage=%d days=%d lane %d->%d cash_out=%d expected=%d payroll_army=%d payroll_garrison=%d expected_army_pay=%d pay_ratio=%s" % [
 			_day, heads, wage, pay_days, lane_before, lane_after, cash_out, expected,
@@ -406,7 +406,7 @@ func _run() -> int:
 		var payroll_tolerance := maxi(1, int(expected_payroll / 10.0))
 		_expect("garrison pay no longer covers the embarked heads",
 			expected_payroll > 0 and absi(payroll - expected_payroll) <= payroll_tolerance,
-			"payroll_army=%d expected=%d (heads x wage) tol=%d garrison_share=%d" % [
+			"payroll_army=%d expected=%d (heads x militia wage) tol=%d garrison_share=%d" % [
 				payroll, expected_payroll, payroll_tolerance,
 				int(pay.get("payroll_garrison", 0))])
 	else:
@@ -699,7 +699,7 @@ func _run() -> int:
 			var resumed_wage := int(resumed_snapshot.get("daily_wage", 0))
 			var resumed_daily := int(resumed.get("payroll_garrison", 0))
 			var garrisoned := int(resumed_snapshot.get("soldiers_garrisoned", 0))
-			var resumed_expected := garrisoned * resumed_wage
+			var resumed_expected := _militia_pay(facade, garrisoned, resumed_wage)
 			var resumed_tolerance := maxi(1, int(resumed_expected / 10.0))
 			print("[military-smoke] garrison resume day=%d cell=%d garrisoned=%d wage=%d payroll_garrison=%d payroll_army=%d expected=%d (army had paid %d for %d heads)" % [
 				_day, station_cell, garrisoned, resumed_wage, resumed_daily,
@@ -972,6 +972,14 @@ static func _army_personnel(facade, army: int) -> int:
 	if not bool(row.get("ok", false)):
 		return 0
 	return int(row.get("personnel", 0))
+
+
+## The troops of this run are militia, who draw their own share of the wage.
+func _militia_pay(facade, heads: int, wage: int) -> int:
+	for unit in facade.catalog_view().get("units", []):
+		if bool(unit.get("militia", false)):
+			return (heads * wage * int(unit.get("wage_q16", 65536))) >> 16
+	return heads * wage
 
 
 ## One reading of the army-pay bookkeeping, for a before/after comparison.

@@ -327,9 +327,9 @@ static func _family_buff_definitions() -> Array[Resource]:
 		-1, 0, VALUE_I64, 0, 1))
 	out.append_array(_tiered_family_buff_triggers(
 		"family.buff.drought_store", "旱年储备",
-		"连续干旱达到天数门槛后，降低本城主食消费。威望越高，连续天数门槛越高。",
+		"连续干旱达到天数门槛后，降低本城主食消费。威望越高，连续天数门槛越低。",
 		SOURCE_GDSCRIPT, EVENT_WEATHER_OBSERVED, PAYLOAD_WEATHER_OBSERVED_V1,
-		AGG_CONSECUTIVE_DURATION, 0, PackedInt32Array([30, 45, 60, 90, 120, 180]),
+		AGG_CONSECUTIVE_DURATION, 0, PackedInt32Array([30, 30, 25, 20, 15, 10]),
 		ACTION_MODIFIER_APPLY, 2, &"family.charter.city.staple_consumption_cut",
 		&"family.charter.city.staple_consumption_cut", 30, 1, PAYLOAD_I0, 2, VALUE_I64, 0, 0,
 		PackedInt32Array([14563, 14563, 26214, 37847, 49525, 65536])))

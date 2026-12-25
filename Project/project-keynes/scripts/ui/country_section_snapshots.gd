@@ -216,9 +216,21 @@ static func _present_profession_ids(owner: CountryViewModel, country_handle: int
 static func _present_political_regime(snapshot: Dictionary,
 		catalog: Dictionary, present_professions = null) -> Dictionary:
 	if not bool(catalog.get("ok", false)):
-		return {"available": false, "reason": "体制目录尚未就绪。"}
+		return {"available": false, "reason": "法律目录尚未就绪。"}
 	var definitions: Array = RegimePresenter.enrich(catalog.get("definitions", []),
 		present_professions)
+	var def_by_id := {}
+	for raw_definition in definitions:
+		var defn: Dictionary = raw_definition
+		def_by_id[String(defn.get("id", ""))] = defn
+
+	var raw_slots: Array = catalog.get("slots", [])
+	var active_by_slot := {}
+	var snap_slot_ids: PackedStringArray = snapshot.get("slot_ids", PackedStringArray())
+	var snap_slot_keys: PackedStringArray = snapshot.get("slot_regime_keys", PackedStringArray())
+	for i in range(mini(snap_slot_ids.size(), snap_slot_keys.size())):
+		active_by_slot[String(snap_slot_ids[i])] = String(snap_slot_keys[i])
+
 	var raw_regime_key = snapshot.get("regime_key",
 		snapshot.get("regime_stable_id", ""))
 	var regime_id := String(raw_regime_key)
@@ -226,69 +238,137 @@ static func _present_political_regime(snapshot: Dictionary,
 		var dense := int(snapshot.get("regime_index", snapshot.get("regime_id_index", -1)))
 		if dense >= 0 and dense < definitions.size():
 			regime_id = String((definitions[dense] as Dictionary).get("id", ""))
-	if regime_id.is_empty():
-		regime_id = "local_council"
-	var current: Dictionary = {}
-	for raw_definition in definitions:
-		var definition: Dictionary = raw_definition
-		if String(definition.get("id", "")) == regime_id:
-			current = definition.duplicate(true)
-			break
+	if regime_id.is_empty() and not snap_slot_keys.is_empty():
+		regime_id = String(snap_slot_keys[0])
+	if regime_id.is_empty() and not raw_slots.is_empty():
+		regime_id = String((raw_slots[0] as Dictionary).get("default_law_id", ""))
+	if regime_id.is_empty() and not definitions.is_empty():
+		regime_id = String((definitions[0] as Dictionary).get("id", ""))
+
+	var current: Dictionary = (def_by_id.get(regime_id, {}) as Dictionary).duplicate(true)
 	if current.is_empty():
-		return {"available": false, "reason": "当前体制不在本局目录中。"}
-	var capability_keys := PackedStringArray(current.get("capability_keys", PackedStringArray()))
+		return {"available": false, "reason": "当前法律不在本局目录中。"}
+
 	var capability_bits := int(snapshot.get("capability_bits", 0))
-	var can_build := capability_keys.has("treasury_construction") \
-		or (capability_bits & 1) != 0
-	var can_migrate := capability_keys.has("domestic_free_migration") \
-		or (capability_bits & 2) != 0
+	var has_explicit_bits := snapshot.has("capability_bits")
+	var can_build := bool(snapshot.get("can_treasury_construction",
+		(capability_bits & 1) != 0 if has_explicit_bits
+		else PackedStringArray(current.get("capability_keys", PackedStringArray())).has("treasury_construction")))
+	var can_migrate := bool(snapshot.get("can_domestic_free_migration",
+		(capability_bits & 2) != 0 if has_explicit_bits
+		else PackedStringArray(current.get("capability_keys", PackedStringArray())).has("domestic_free_migration")))
+	var can_private := bool(snapshot.get("can_private_investment",
+		(capability_bits & 4) != 0 if has_explicit_bits
+		else PackedStringArray(current.get("capability_keys", PackedStringArray())).has("private_investment")))
 	var current_capabilities: Array = []
 	if can_build:
 		current_capabilities.append({"label": "国库建造"})
 	if can_migrate:
 		current_capabilities.append({"label": "国内自由流动"})
+	if can_private:
+		current_capabilities.append({"label": "民间自主投资与破产"})
+
 	var locked_keys := PackedStringArray(snapshot.get("locked_regime_keys", PackedStringArray()))
+	var incompatible_keys := PackedStringArray(snapshot.get("incompatible_regime_keys", PackedStringArray()))
+	var incompatible_conflicts: Dictionary = snapshot.get("incompatible_conflicts", {})
 	var gates := {}
+	var visible_definitions: Array = []
 	for raw_definition in definitions:
 		var definition: Dictionary = raw_definition
 		var id := String(definition.get("id", ""))
 		var is_locked := locked_keys.has(id)
-		definition["selectable"] = not is_locked
-		if is_locked:
-			var req_text := String(definition.get("unlock_requirement", ""))
-			if req_text.is_empty():
-				var req_era := String(definition.get("required_era_id", ""))
-				if not req_era.is_empty():
-					req_text = "进入%s" % RegimePresenter.era_label(req_era)
-			definition["lock_reason"] = "需%s" % req_text if not req_text.is_empty() else "尚未解锁"
+		var is_incompatible := incompatible_keys.has(id)
+		definition["locked"] = is_locked
+		definition["incompatible"] = is_incompatible
+		definition["selectable"] = not is_locked and not is_incompatible
+		if is_incompatible:
+			var blocker_names := PackedStringArray()
+			for blocker_id in incompatible_conflicts.get(id, PackedStringArray()):
+				var bdef: Dictionary = def_by_id.get(String(blocker_id), {})
+				blocker_names.append("《%s》" % String(bdef.get("display_name", blocker_id)))
+			definition["lock_reason"] = "与%s互斥" % "、".join(blocker_names) \
+				if not blocker_names.is_empty() else "与现行法律互斥"
 		else:
 			definition["lock_reason"] = ""
 		var keys := PackedStringArray(definition.get("capability_keys", PackedStringArray()))
-		var has_build := keys.has("treasury_construction")
-		var has_migrate := keys.has("domestic_free_migration")
-		if id == regime_id and capability_bits != 0:
-			has_build = (capability_bits & 1) != 0
-			has_migrate = (capability_bits & 2) != 0
 		gates[id] = {
-			"treasury_construction": has_build,
-			"domestic_free_migration": has_migrate,
+			"treasury_construction": keys.has("treasury_construction"),
+			"domestic_free_migration": keys.has("domestic_free_migration"),
+			"private_investment": keys.has("private_investment"),
 		}
+		if not is_locked or id == regime_id or active_by_slot.values().has(id):
+			visible_definitions.append(definition)
+
+	var presented_slots: Array = []
+	if not raw_slots.is_empty():
+		for raw_slot in raw_slots:
+			var slot_meta: Dictionary = raw_slot
+			var sid := String(slot_meta.get("id", ""))
+			var active_id := String(active_by_slot.get(sid, slot_meta.get("default_law_id", "")))
+			var slot_options: Array = []
+			var switchable_count := 0
+			for raw_definition in definitions:
+				var defn: Dictionary = raw_definition
+				if String(defn.get("slot_id", "")) != sid:
+					continue
+				var did := String(defn.get("id", ""))
+				if did != active_id and bool(defn.get("locked", false)):
+					continue
+				slot_options.append(defn)
+				if did != active_id and bool(defn.get("selectable", true)):
+					switchable_count += 1
+			var active_def: Dictionary = def_by_id.get(active_id, {})
+			presented_slots.append({
+				"id": sid,
+				"display_name": String(slot_meta.get("display_name", sid)),
+				"icon_key": RegimePresenter.slot_icon(sid),
+				"current_id": active_id,
+				"current_name": String(active_def.get("display_name", active_id)),
+				"switchable_count": switchable_count,
+				"options": slot_options,
+			})
+	else:
+		var fallback_switchable := 0
+		for raw_definition in visible_definitions:
+			var defn: Dictionary = raw_definition
+			if String(defn.get("id", "")) != regime_id and bool(defn.get("selectable", true)):
+				fallback_switchable += 1
+		presented_slots.append({
+			"id": "default",
+			"display_name": "法律",
+			"icon_key": &"country.politics",
+			"current_id": regime_id,
+			"current_name": String(current.get("display_name", regime_id)),
+			"switchable_count": fallback_switchable,
+			"options": visible_definitions,
+		})
+
+	var active_names := PackedStringArray()
+	for raw_slot in presented_slots:
+		var sname := String((raw_slot as Dictionary).get("current_name", ""))
+		if not sname.is_empty():
+			active_names.append(sname)
+	var summary_name := " / ".join(active_names) if not active_names.is_empty() \
+		else String(current.get("display_name", regime_id))
 	return {
 		"available": true,
 		"regime_id": regime_id,
-		"display_name": String(current.get("display_name", regime_id)),
+		"display_name": summary_name,
 		"detail": String(current.get("detail", "")),
 		"icon_key": current.get("icon_key", &"country.politics"),
-		"capability_keys": capability_keys,
+		"capability_keys": PackedStringArray(current.get("capability_keys", PackedStringArray())),
 		"capability_bits": capability_bits,
 		"can_treasury_construction": can_build,
 		"can_domestic_free_migration": can_migrate,
+		"can_private_investment": can_private,
 		"current_id": regime_id,
-		"current_name": String(current.get("display_name", regime_id)),
+		"current_name": summary_name,
 		"current_detail": String(current.get("detail", "")),
 		"current_capabilities": current_capabilities,
-		"options": definitions,
-		"definitions": definitions,
+		"slots": presented_slots,
+		"active_by_slot": active_by_slot,
+		"options": visible_definitions,
+		"definitions": visible_definitions,
 		"feature_gates": gates,
 		"revision": int(snapshot.get("revision", snapshot.get("state_version", 0))),
 	}

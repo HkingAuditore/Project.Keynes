@@ -150,27 +150,29 @@ int32_t NativeCountryRuntime::find_admin_district_index_by_center(
     return -1;
 }
 
-void NativeCountryRuntime::ensure_capital_district_for_slot(int32_t slot) {
+int32_t NativeCountryRuntime::ensure_capital_district_for_slot(int32_t slot) {
     if (slot < 0 || slot >= static_cast<int32_t>(_countries.active.size()) ||
         _countries.active[static_cast<size_t>(slot)] == 0) {
-        return;
+        return 0;
     }
-    if (slot >= static_cast<int32_t>(_countries.capital_cell.size())) return;
+    if (slot >= static_cast<int32_t>(_countries.capital_cell.size())) return 0;
     const int32_t capital = _countries.capital_cell[static_cast<size_t>(slot)];
-    if (capital < 0 || capital >= _cell_count) return;
-    if (_cell_country_slot[static_cast<size_t>(capital)] != slot) return;
-    if (find_admin_district_index_by_center(slot, capital) >= 0) return;
+    if (capital < 0 || capital >= _cell_count) return 0;
+    if (_cell_country_slot[static_cast<size_t>(capital)] != slot) return 0;
+    if (find_admin_district_index_by_center(slot, capital) >= 0) return 0;
 
     AdminDistrict created;
     created.district_id = _next_admin_district_id++;
     created.country_slot = slot;
     created.center_cell = capital;
     created.tax_policy_id = 0u;
+    const int32_t created_id = created.district_id;
     _admin_districts.push_back(std::move(created));
     std::sort(_admin_districts.begin(), _admin_districts.end(),
               [](const AdminDistrict &a, const AdminDistrict &b) {
                   return a.district_id < b.district_id;
               });
+    return created_id;
 }
 
 void NativeCountryRuntime::prune_invalid_districts_for_slot(int32_t slot) {
@@ -300,7 +302,7 @@ void NativeCountryRuntime::recompute_country_districts(int32_t slot) {
         return;
     }
 
-    ensure_capital_district_for_slot(slot);
+    const int32_t created_capital_did = ensure_capital_district_for_slot(slot);
 
     std::vector<AdminDistrictSpec> specs;
     for (const AdminDistrict &d : _admin_districts) {
@@ -315,6 +317,11 @@ void NativeCountryRuntime::recompute_country_districts(int32_t slot) {
 
     const uint8_t water_cap = country_water_capability(slot);
     const int32_t radius = country_district_radius_cost(slot);
+    if (created_capital_did > 0 && _district_topology.valid()) {
+        claim_uncovered_cells_for_district(
+            _district_topology, _cell_country_slot, slot, water_cap, radius,
+            specs, created_capital_did, _cell_district_override);
+    }
     solve_country_admin_districts_with_overrides(
         _district_topology,
         _cell_country_slot,
@@ -434,6 +441,28 @@ Dictionary NativeCountryRuntime::capture_district_topology(
     }
     ++_district_topology.revision;
     if (_bootstrapped) {
+        if (!_district_initial_claim_done) {
+            for (size_t slot = 0; slot < _countries.active.size(); ++slot) {
+                if (_countries.active[slot] == 0) continue;
+                const int32_t s = static_cast<int32_t>(slot);
+                ensure_capital_district_for_slot(s);
+                std::vector<AdminDistrictSpec> specs;
+                for (const AdminDistrict &d : _admin_districts) {
+                    if (d.country_slot == s) {
+                        specs.push_back(AdminDistrictSpec{d.district_id, d.center_cell});
+                    }
+                }
+                std::sort(specs.begin(), specs.end(),
+                          [](const AdminDistrictSpec &a, const AdminDistrictSpec &b) {
+                              return a.district_id < b.district_id;
+                          });
+                claim_uncovered_cells_for_country(
+                    _district_topology, _cell_country_slot, s,
+                    country_water_capability(s), country_district_radius_cost(s),
+                    specs, _cell_district_override);
+            }
+            _district_initial_claim_done = true;
+        }
         recompute_all_districts();
         _state_hash_cache_valid = false;
     }
@@ -594,6 +623,8 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
             }
             item["tax_policy"] = encode_tax_policy_dict(policy, item_ids_by_kind);
             item["has_custom_tax"] = !policy.empty();
+            item["population_decree"] = static_cast<int32_t>(d.population_decree);
+            item["industry_decree_sector"] = static_cast<int32_t>(d.industry_decree_sector);
             districts_arr.append(item);
         }
     } else {
@@ -621,6 +652,8 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
             const CellTaxPolicy &policy = cell_tax_policy(d.tax_policy_id);
             item["tax_policy"] = encode_tax_policy_dict(policy, item_ids_by_kind);
             item["has_custom_tax"] = !policy.empty();
+            item["population_decree"] = static_cast<int32_t>(d.population_decree);
+            item["industry_decree_sector"] = static_cast<int32_t>(d.industry_decree_sector);
             districts_arr.append(item);
         }
     }
@@ -639,6 +672,12 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
     out["total_owned_land_cells"] = total_owned_land;
     out["boundary_change_cost"] = ADMIN_DISTRICT_BOUNDARY_CHANGE_COST;
     out["boundary_change_cost_units"] = ADMIN_DISTRICT_BOUNDARY_CHANGE_COST_UNITS;
+    const uint32_t caps = worker
+        ? (static_cast<size_t>(slot) < worker->country_political_regime_capabilities.size()
+            ? worker->country_political_regime_capabilities[static_cast<size_t>(slot)] : 0u)
+        : (static_cast<size_t>(slot) < _countries.political_regime_capability_bits.size()
+            ? _countries.political_regime_capability_bits[static_cast<size_t>(slot)] : 0u);
+    out["can_district_decrees"] = (caps & CAP_DISTRICT_DECREES) != 0u;
     out["district_topology_hash"] = static_cast<int64_t>(
         worker ? worker->district_topology_hash : _district_topology_hash);
     return out;

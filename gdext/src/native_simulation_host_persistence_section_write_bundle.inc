@@ -55,7 +55,12 @@ void NativeSimulationHost::build_save_bundle(
     bundle->economy_fact_event_sequence = _economy_fact_event_sequence;
     bundle->trigger_forwarded_event_id = _trigger_forwarded_event_id;
     bundle->trigger_forward_sequence = _trigger_forward_sequence;
-    bundle->economy_command_bytes = _economy_pod_authority.encode_command_continuation(); bundle->trigger_transport_bytes = encode_trigger_transport();
+    bundle->economy_command_bytes = _economy_pod_authority.encode_command_continuation();
+    if (bundle->economy_command_bytes.empty()) {
+        record_save_failure("economy_command_continuation_encode_failed");
+        return;
+    }
+    bundle->trigger_transport_bytes = encode_trigger_transport();
     bundle->fallback_producer_sequence = _fallback_producer_sequence.load(
         std::memory_order_acquire);
     if (const auto environment = environment_snapshot()) {

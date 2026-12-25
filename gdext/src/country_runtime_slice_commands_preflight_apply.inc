@@ -25,15 +25,18 @@
             batch.countries.capital_cell.push_back(command.cell);
             batch.countries.cash.push_back(std::max<int64_t>(0, command.value));
             batch.countries.state_version.push_back(1);
-            const auto early_regime = _political_regime_index.find("early_clan");
-            const int32_t default_regime = early_regime == _political_regime_index.end()
-                ? 0 : early_regime->second;
-            batch.countries.political_regime_id.push_back(default_regime);
-            batch.countries.political_regime_capability_bits.push_back(
-                default_regime >= 0 && static_cast<size_t>(default_regime) <
-                    _political_regime_capability_bits.size()
-                    ? _political_regime_capability_bits[static_cast<size_t>(default_regime)]
-                    : 0u);
+            const size_t regime_slot_count = _political_regime_slot_default_indices.size();
+            uint32_t default_caps = 0u;
+            for (size_t s = 0; s < regime_slot_count; ++s) {
+                const int32_t law = _political_regime_slot_default_indices[s];
+                batch.countries.political_regime_slot_laws.push_back(law);
+                if (law >= 0 && static_cast<size_t>(law) < _political_regime_capability_bits.size())
+                    default_caps |= _political_regime_capability_bits[static_cast<size_t>(law)];
+            }
+            const int32_t primary_regime = regime_slot_count > 0
+                ? _political_regime_slot_default_indices[0] : 0;
+            batch.countries.political_regime_id.push_back(primary_regime);
+            batch.countries.political_regime_capability_bits.push_back(default_caps);
             batch.technologies.resize(static_cast<size_t>(new_slot + 1) * _technology_words, 0);
             batch.goods.resize(static_cast<size_t>(new_slot + 1) * _good_ids.size(), 0);
             batch.discovered.resize(static_cast<size_t>(new_slot + 1) * _technology_words, 0);
@@ -168,6 +171,9 @@
                 batch.cell_delta_order.push_back(command.cell);
             }
             staged_cell_policy(command.cell) = CellTaxPolicy{};
+            if (batch.stage_admin_districts) {
+                batch.cell_district_override.erase(command.cell);
+            }
             event_country_handle = target >= 0 ? ((static_cast<uint64_t>(batch.countries.generation[target]) << 32U) |
                                                    static_cast<uint32_t>(target)) : 0;
             event_old_country_slot = old_owner;
@@ -190,43 +196,7 @@
             }
             event_country_handle = command.target_handle;
             event_new_country_slot = slot;
-        } else if (command.opcode == COMMAND_SET_POLITICAL_REGIME) {
-            int32_t slot = -1;
-            if (!staged_handle(command.target_handle, slot)) {
-                error = "country_handle_invalid"; break;
-            }
-            const auto found = _political_regime_index.find(command.stable_id);
-            if (found == _political_regime_index.end()) {
-                error = "political_regime_invalid"; break;
-            }
-            const int32_t regime = found->second;
-            if (regime >= 0 &&
-                static_cast<size_t>(regime) <
-                    _political_regime_required_technology_ids.size()) {
-                const int32_t req_tech =
-                    _political_regime_required_technology_ids[static_cast<size_t>(regime)];
-                if (req_tech >= 0) {
-                    const auto &tech_words = batch.stage_technologies
-                        ? batch.technologies : _country_technologies;
-                    const size_t word_idx = static_cast<size_t>(slot) *
-                        _technology_words + static_cast<size_t>(req_tech / 64);
-                    const uint64_t bit = uint64_t{1} << static_cast<uint32_t>(req_tech % 64);
-                    if (word_idx >= tech_words.size() ||
-                        (tech_words[word_idx] & bit) == 0u) {
-                        error = "political_regime_locked";
-                        break;
-                    }
-                }
-            }
-            batch.countries.political_regime_id[static_cast<size_t>(slot)] = regime;
-            batch.countries.political_regime_capability_bits[static_cast<size_t>(slot)] =
-                regime >= 0 && static_cast<size_t>(regime) <
-                    _political_regime_capability_bits.size()
-                    ? _political_regime_capability_bits[static_cast<size_t>(regime)] : 0u;
-            ++batch.countries.state_version[static_cast<size_t>(slot)];
-            mark_country(slot);
-            event_country_handle = command.target_handle;
-            event_new_country_slot = slot;
+#include "country_runtime_slice_regime_case.inc"
         } else if (command.opcode == COMMAND_CONSUME_TREASURY_GOODS) {
             int32_t slot = -1;
             if (!staged_handle(command.target_handle, slot)) { error = "country_handle_invalid"; break; }

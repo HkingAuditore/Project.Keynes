@@ -140,6 +140,8 @@ static func fixture_model() -> Dictionary:
 			"snapshot": snapshot,
 			"armies": armies,
 			"catalog": {"ok": true, "units": units, "categories": categories,
+				"gear": [_gear("iron_weapons", "铁兵器", 0, 2.4, 2.6, 1.0),
+					_gear("horses", "战马", 2, 0.25, -0.3, 2.0)],
 				"display_names": names, "category_names": category_names,
 				"unit_tech": unit_tech,
 				"descriptions": {
@@ -172,6 +174,13 @@ static func _unit(index: int, id: String, unit_class: int, militia: bool, era: i
 		"speed_q16": int(speed * Q16), "fortification_ignore_q16": 0,
 		"training_days": days, "equipment": equipment,
 		"unlock_bit": -1 if tech.is_empty() else index}
+
+
+static func _gear(id: String, name: String, slot: int, attack: float, defense: float,
+		speed: float) -> Dictionary:
+	return {"id": id, "name": name, "slot": slot, "gun": false, "vehicle": false,
+		"complexity": 0, "tech": "", "per_100": 12000, "attack_q16": int(attack * Q16),
+		"defense_q16": int(defense * Q16), "speed_q16": int(speed * Q16), "upgrades": []}
 
 
 static func _category(index: int, id: String, goods: Array, qualities: Array) -> Dictionary:

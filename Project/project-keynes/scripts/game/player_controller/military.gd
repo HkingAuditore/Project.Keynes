@@ -1,5 +1,7 @@
 extends RefCounted
 
+const MilitaryFrontRoutes := preload("res://scripts/ui/game_ui/military_front_routes.gd")
+
 # G5 collaborator. The host owns all mutable state; it is passed per call.
 
 func military_map_pick(host, world: Vector2) -> bool:
@@ -9,6 +11,7 @@ func military_map_pick(host, world: Vector2) -> bool:
 	if layers == null or not layers.has_method("pick_at_world"):
 		return false
 	var pick: Dictionary = layers.pick_at_world(world)
+	MilitaryFrontRoutes.close(host._ui_manager)
 	match String(pick.get("kind", "")):
 		"supply_front", "supply_corps":
 			var key := int(pick.get("edge", -1)) if pick.kind == "supply_front" else int(pick.get("id", 0))
@@ -31,6 +34,8 @@ func military_map_pick(host, world: Vector2) -> bool:
 			var edge = int(pick.get("edge", -1))
 			if edge < 0:
 				return false
+			if _open_front_card(host, layers, edge, world):
+				return true
 			if not bool(host._ui_manager.call("open_military_dossier", "front", edge)):
 				return false
 			host._military_component._apply_military_render_selection(host, 0)
@@ -41,6 +46,21 @@ func military_map_pick(host, world: Vector2) -> bool:
 
 
 ## 军务档案的战线扇区：几何与聚合都在图层侧，UI 只消费结果。
+
+## 己方活动战线先开地图小卡；其余情况仍走军务档案。
+func _open_front_card(host, layers, edge: int, world: Vector2) -> bool:
+	if host._camera == null or not layers.has_method("front_sector"):
+		return false
+	var sector: Dictionary = layers.front_sector(edge)
+	sector["focus_edge"] = edge
+	var selected: int = layers.strategy_layer.selected if "strategy_layer" in layers else 0
+	if not MilitaryFrontRoutes.open(host._ui_manager, sector, host._camera.safe_world_to_screen(world), selected):
+		return false
+	host._military_component._apply_military_render_selection(host, 0)
+	if layers.has_method("set_selected_front_edge"):
+		layers.call("set_selected_front_edge", edge)
+	return true
+
 
 func military_front_sector(host, edge_key: int) -> Dictionary:
 	var layers = host._military_layers()
@@ -153,6 +173,7 @@ static func command_rejection_message(code: String) -> String:
 		"corps_unknown": "军团或模板已不存在，请刷新名册。",
 		"corps_bad_name": "名称最多 48 字，不能包含控制字符。",
 		"corps_bad_quotas": "请核对各兵种的编制人数。",
+		"corps_bad_mix": "同一类装备的比例合计不能超过 100%。",
 		"corps_closing": "军团正在解散，兵员返回驻地后将撤销名册。",
 		"corps_managed_army": "部队由军团统一调度，请在军团页调整部署。",
 		"corps_capacity_full": "军团和模板数量已达上限。",
@@ -183,12 +204,28 @@ static func command_rejection_message(code: String) -> String:
 		"peace_offer_missing": "对方没有提出和议。",
 		"war_truce_active": "停战尚未到期，未能宣战。",
 		"war_allies": "双方仍是盟友，未能宣战。",
+		"war_defensive_pact_active": "防御协定生效中，未能宣战。",
+		"war_defensive_cooldown": "解除防御协定不满 180 日，未能宣战。",
 		"war_non_aggression_active": "互不侵犯条约仍有效，未能宣战。",
 		"war_breach_cooldown": "撕约冷却未满，未能宣战。",
 		"war_alliance_cooldown": "解盟不满 180 日，未能宣战。",
 		"war_already_active": "双方已在交战。",
 		"war_no_soldiers": "没有可用兵力，未能宣战。",
 		"command_country_unknown": "该国已不存在。",
+		"offer_value_too_low": "对方认为交易价值不足，未接受提议。",
+		"trade_empty_or_too_large": "交易清单为空或项数过多。",
+		"trade_treasury_short": "本国国库现金不足，未能发起交易。",
+		"trade_target_treasury_short": "对方国库现金不足，未能达成交易。",
+		"trade_cannot_cede_last_cell": "不能转让最后一处领土。",
+		"trade_cell_is_capital": "首都所在地块不可交易。",
+		"trade_cell_occupied": "被占领地块不可交易。",
+		"trade_cell_in_combat": "交战中的地块不可交易。",
+		"trade_cell_not_owned": "该地块不属于交易方。",
+		"trade_both_sides_cash": "双方不可同时列出现金。",
+		"trade_no_embargo_to_lift": "当前没有生效的禁运可解除。",
+		"trade_tariff_already_lower": "当前关税已不高于约定上限。",
+		"trade_envoy_queue_full": "对方使节队列已满，稍后再试。",
+		"treaty_already_active": "该条约已经生效。",
 	}.get(code, "无法执行该军事指令。")
 
 
@@ -586,9 +623,12 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 			if String(id) == "military.peace.respond":
 				entry["count"] = 1 if bool(args.get("accept", false)) else 0
 				entry["proposal"] = int(args.get("proposal", 0))
-		"diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance", "diplomacy.embargo":
+		"diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance", "diplomacy.defensive_pact", "diplomacy.trade_agreement", "diplomacy.embargo":
 			entry["other"] = int(args.get("target", 0))
 			entry["enabled"] = bool(args.get("enabled", true))
+		"diplomacy.propose_trade":
+			entry["other"] = int(args.get("target", 0))
+			entry["items"] = args.get("items", [])
 		"diplomacy.set_trade_stance":
 			entry["other"] = int(args.get("target", 0))
 			entry["count"] = preload("res://scripts/game/player_command_validation.gd").DIPLOMACY_STANCES.find(args.get("stance", ""))

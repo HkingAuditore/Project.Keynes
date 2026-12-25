@@ -124,6 +124,10 @@ func select_cell(host, cell) -> void:
 			and bool(host._ui_manager.call("handle_district_planning_map_cell", int(cell.index))):
 		return
 	if cell != null and host._ui_manager != null \
+			and host._ui_manager.has_method("handle_macro_construction_map_cell") \
+			and bool(host._ui_manager.call("handle_macro_construction_map_cell", int(cell.index))):
+		return
+	if cell != null and host._ui_manager != null \
 			and host._ui_manager.has_method("handle_tax_paint_map_cell") \
 			and bool(host._ui_manager.call("handle_tax_paint_map_cell", int(cell.index), false)):
 		return

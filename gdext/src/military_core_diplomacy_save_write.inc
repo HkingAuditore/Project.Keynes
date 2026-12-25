@@ -26,6 +26,15 @@
         w.i64(row.amount);
         w.i32(row.gain);
         w.i64(row.caller);
+        w.u64(row.proposer_handle);
+        w.u64(row.target_handle);
+        w.u32(uint32_t(row.trade_items.size()));
+        for (const auto &it : row.trade_items) {
+            w.u8(it.kind);
+            w.u8(it.side);
+            w.i32(it.subject);
+            w.i64(it.amount);
+        }
     }
     w.u32(uint32_t(_diplo_notes.size()));
     for (const auto &row : _diplo_notes) {

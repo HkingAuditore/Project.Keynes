@@ -1,32 +1,25 @@
 class_name RegimePresenter
 extends RefCounted
 
-## 体制卡的展示层换算：把体制挂的 Modifier 条目翻成「哪些阶层拥护 / 反对」，
-## 把权能键翻成玩家能比较的「国家权能」清单。只读目录资源，不碰运行时。
+## 法律展示换算：把法律挂的 Modifier 条目翻成阶层态度与数值加成，
+## 把权能键与槽位映射到语义图标与短标签。只读目录资源，不碰运行时。
 
+const SLOT_ICONS := {
+	"state_investment": &"map.construction",
+	"household_registration": &"map.population",
+	"private_investment": &"country.economy",
+}
 const CAPABILITY_LABELS := {
 	"treasury_construction": "国库建造",
-	"domestic_free_migration": "国内自由流动",
+	"domestic_free_migration": "自由迁徙",
+	"private_investment": "民间投资与破产",
 }
 const CAPABILITY_TOOLTIPS := {
-	"treasury_construction": "可在本国领土上动用国库资源发起建筑建造。",
-	"domestic_free_migration": "允许本国失业人口在境内可达地块间自由迁徙，流向存在岗位空缺或人口稀疏的地区。",
-}
-const ERA_LABELS := {
-	"stone": "石器时代",
-	"agrarian": "农耕时代",
-	"kingdom": "王国时代",
-	"empire": "帝国时代",
-	"exploration": "探索时代",
-	"enlightenment": "启蒙时代",
-	"steam": "蒸汽时代",
-	"electrical": "电气时代",
-	"atomic": "原子时代",
-	"information": "信息时代",
-	"intelligent": "智能时代",
+	"treasury_construction": "动用国库兴建或拆除民用建筑。",
+	"domestic_free_migration": "本国失业人口可在境内可达地块间自由迁徙。",
+	"private_investment": "民间资本自主新建扩建，空置或持续亏损民用建筑破产清算。",
 }
 const SATISFACTION_PATTERN := "^economy\\.profession\\.([a-z0-9_]+)\\.satisfaction_bp$"
-## 这些统计量「越低越好」：数值下降是收益，不能按正负号涂红。
 const LOWER_IS_BETTER := [
 	"country.construction.cost_factor",
 	"country.construction.time_factor",
@@ -38,10 +31,10 @@ static var _catalog: Resource
 static var _pattern: RegEx
 
 
-## 给每条体制定义补上 powers（全目录权能并集，逐项标注有无）、supporters /
-## opponents（满意度条目）与 charter（非满意度的国策条目）。
-## present_professions：本国现有职业 {stable_id: true}；传 null 不过滤。
-## 没出现过的职业不进卡面——玩家无从理解「一个还不存在的阶层会满意」。
+static func slot_icon(slot_id: String) -> StringName:
+	return StringName(SLOT_ICONS.get(slot_id, &"country.politics"))
+
+
 static func enrich(definitions: Array, present_professions = null) -> Array:
 	var all_capabilities := PackedStringArray()
 	for raw in definitions:
@@ -54,10 +47,12 @@ static func enrich(definitions: Array, present_professions = null) -> Array:
 		var own := PackedStringArray(row.get("capability_keys", PackedStringArray()))
 		var powers: Array = []
 		for key in all_capabilities:
-			powers.append({"key": key,
+			powers.append({
+				"key": key,
 				"label": String(CAPABILITY_LABELS.get(key, key)),
 				"granted": own.has(key),
-				"tooltip": String(CAPABILITY_TOOLTIPS.get(key, ""))})
+				"tooltip": String(CAPABILITY_TOOLTIPS.get(key, "")),
+			})
 		row["powers"] = powers
 		var keys := PackedStringArray(
 			row.get("modifier_definition_keys", PackedStringArray()))
@@ -65,23 +60,10 @@ static func enrich(definitions: Array, present_professions = null) -> Array:
 		row["supporters"] = attitudes.supporters
 		row["opponents"] = attitudes.opponents
 		row["charter"] = charter_for(keys)
-		var req_era := String(row.get("required_era_id", "")).strip_edges()
-		if not req_era.is_empty():
-			var label := era_label(req_era)
-			row["unlock_requirement"] = "进入%s" % label
-			row["unlock_tooltip"] = "完成%s时代晋升后即可改行此体制。" % label
-		else:
-			row["unlock_requirement"] = ""
-			row["unlock_tooltip"] = ""
 		out.append(row)
 	return out
 
 
-static func era_label(era_id: String) -> String:
-	return String(ERA_LABELS.get(era_id, era_id))
-
-
-## 体制 Modifier 里所有「阶层满意度」条目，按幅度从大到小。
 static func attitudes_for(definition_keys: PackedStringArray,
 		present_professions = null) -> Dictionary:
 	var supporters: Array = []
@@ -129,8 +111,6 @@ static func attitudes_for(definition_keys: PackedStringArray,
 	return {"supporters": supporters, "opponents": opponents}
 
 
-## 体制挂的「国策」条目：非满意度统计量，措辞与理念/科技卡共用同一个换算器。
-## 这些都是乘数，幅度再小也会作用到全国，所以卡面必须逐条列出来。
 static func charter_for(definition_keys: PackedStringArray) -> Array:
 	var out: Array = []
 	var catalog := _modifier_catalog()
@@ -148,7 +128,7 @@ static func charter_for(definition_keys: PackedStringArray) -> Array:
 				continue
 			var stat_key := String(term.get("stat_key"))
 			if _pattern.search(stat_key) != null:
-				continue  # 满意度条目由 supporters / opponents 呈现
+				continue
 			var operation := int(term.get("operation"))
 			var value := float(term.get("value"))
 			var text := ModifierCatalog.present_stat_delta(stat_key, operation, value)
@@ -163,8 +143,7 @@ static func charter_for(definition_keys: PackedStringArray) -> Array:
 				"delta": delta,
 				"beneficial": (delta < 0.0) if LOWER_IS_BETTER.has(stat_key) \
 					else (delta > 0.0),
-				"tooltip": "%s（体制常驻，%s叠加）" % [text,
-					"相乘" if operation >= 2 else "相加"],
+				"tooltip": text,
 			})
 	return out
 
@@ -182,7 +161,6 @@ static func _term_delta(operation: int, value: float) -> float:
 	return 0.0
 
 
-## 满意度基点 → 「+1.5%」/「−1%」。
 static func signed_points(value_bp: int) -> String:
 	var text := ("%.1f" % (absf(float(value_bp)) / 100.0)).trim_suffix(".0")
 	return "%s%s%%" % ["+" if value_bp > 0 else "−", text]

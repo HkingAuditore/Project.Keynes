@@ -68,7 +68,7 @@
     int32_t country_district_limit(int32_t slot) const;
     int32_t country_district_radius_cost(int32_t slot) const;
     uint8_t country_water_capability(int32_t slot) const;
-    void ensure_capital_district_for_slot(int32_t slot);
+    int32_t ensure_capital_district_for_slot(int32_t slot);
     void prune_invalid_districts_for_slot(int32_t slot);
     void recompute_country_districts(int32_t slot);
     // Solves one country's districts against a staged view (owners, districts and

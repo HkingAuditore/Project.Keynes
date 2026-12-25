@@ -39,10 +39,12 @@ func _restore_simulation_runtime_provider(sections: Dictionary, context: Diction
 		var restored: Dictionary = context.restore_bundle.call(runtime,
 			sections.get("ecp2", PackedByteArray()))
 		if not bool(restored.get("ok", false)):
-			return _result(false, String(restored.get("code",
-				"simulation_runtime_restore_failed")),
-				"PKSR runtime bundle 恢复失败：%s" % String(
-					restored.get("code", "unknown")))
+			var code := String(restored.get("code",
+				"simulation_runtime_restore_failed"))
+			var message := "PKSR runtime bundle 恢复失败：%s" % code
+			if code == "economy_command_continuation_version_unsupported":
+				message = "存档中的经济命令数据版本与当前游戏不兼容（%s），请确认是否为旧版本存档。" % code
+			return _result(false, code, message)
 		if bool(restored.get("recovered_truncated_ecp2", false)):
 			print("[save/restore] recovered legacy 64 MiB ECP2 truncation from verified PKSV section")
 		return restored

@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://04tee67qohrt" path="res://scripts/ui/components/dossier/dossier_bar_list.gd" id="3_bars"]
 [ext_resource type="Script" uid="uid://bxx5ywbnw2x5g" path="res://scripts/ui/components/dossier/dossier_ledger_table.gd" id="4_ledger"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/foreign_tariff_section.gd" id="5_tariff"]
+[ext_resource type="Script" path="res://scripts/ui/components/dossier/foreign_tariff_good_picker.gd" id="6_good_picker"]
 
 [node name="TradePage" type="VBoxContainer" unique_id=1066858280]
 size_flags_horizontal = 3
@@ -108,12 +109,15 @@ custom_minimum_size = Vector2(150, 36)
 fit_to_longest_item = false
 tooltip_text = "对哪国"
 
-[node name="TariffGood" type="OptionButton" parent="ForeignTariff/Form"]
+[node name="TariffGood" type="Button" parent="ForeignTariff/Form"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(150, 36)
-fit_to_longest_item = false
+alignment = 0
+clip_text = true
+text_overrun_behavior = 3
 tooltip_text = "哪种物资"
+script = ExtResource("6_good_picker")
 
 [node name="TariffRate" type="OptionButton" parent="ForeignTariff/Form"]
 unique_name_in_owner = true

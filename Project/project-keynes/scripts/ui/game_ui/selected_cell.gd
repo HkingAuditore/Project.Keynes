@@ -5,6 +5,11 @@ var _waiting_for_drawn_cell := false
 
 
 func show_cell_panel(host, cell: HexCell) -> void:
+	const TradePickRoutes = preload("res://scripts/ui/game_ui/diplomacy_trade_pick_routes.gd")
+	if TradePickRoutes.is_active(host):
+		if cell != null:
+			TradePickRoutes.handle_map_cell(host, int(cell.index))
+		return
 	# 议和窗口开着时地图是交割选格面（PlayerController.select_cell 已经拦过一次，
 	# 这里是第二次兜底：任何把点击送到地块档案的路径都不能把窗口顶掉）。
 	if host.is_peace_window_open():

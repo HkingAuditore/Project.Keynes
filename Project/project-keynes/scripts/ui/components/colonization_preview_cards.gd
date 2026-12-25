@@ -52,20 +52,19 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 	if host._state.preview_origin != null:
 		if not quote.has("maximum_population"):
 			host._state.preview_origin.text = "%s · 等待报价" % city_name
+			host._state.preview_origin.tooltip_text = host._state.preview_origin.text
 		elif caravan:
-			host._state.preview_origin.text = "%s · 平民移民 · 可移 %s 人" % [
+			host._state.preview_origin.text = "%s · 平民移民" % city_name
+			host._state.preview_origin.tooltip_text = "%s · 平民移民 · 可移 %s 人" % [
 				city_name, UITokens.format_compact_number_cn(maximum, 0)]
 		else:
-			var allowance := "可派 %s/%s" % [
-				UITokens.format_compact_number_cn(maximum, 0),
-				UITokens.format_compact_number_cn(people, 0) if people > 0 else "—"]
+			var meta := PackedStringArray([String(city_name)])
 			if prestige_number > 0.0:
-				allowance += " · 威望 %d" % int(prestige_number)
-			var source := String(city_name)
+				meta.append("威望 %d" % int(prestige_number))
 			if buildings != "—":
-				source += " · 全族产业 %s" % buildings
-			host._state.preview_origin.text = allowance + "\n" + source
-		host._state.preview_origin.tooltip_text = host._state.preview_origin.text
+				meta.append("产业 %s" % buildings)
+			host._state.preview_origin.text = " · ".join(meta)
+			host._state.preview_origin.tooltip_text = host._state.preview_origin.text
 	if host._state.preview_state_pill != null:
 		host._state.preview_state_pill.text = ""
 		host._state.preview_state_pill.visible = false
@@ -512,6 +511,7 @@ static func _paint_route_card(host, quote: Dictionary) -> void:
 	if host._state.route_facts != null:
 		host._state.route_facts.visible = false
 		host._state.route_facts.set_facts([])
+	_paint_route_kpi_grid(host, quote)
 	var building_badges := _kit_building_badges(quote)
 	var profession_badges := _kit_profession_badges(quote)
 	if host._state.kit_badges != null:
@@ -531,6 +531,104 @@ static func _paint_route_card(host, quote: Dictionary) -> void:
 		host._state.route_notes.visible = not notes.is_empty()
 
 
+static func _paint_route_kpi_grid(host, quote: Dictionary) -> void:
+	var block: VBoxContainer = host._state.route_block
+	if block == null:
+		return
+	var grid := block.get_node_or_null("RouteKpiGrid") as GridContainer
+	if grid == null:
+		grid = GridContainer.new()
+		grid.name = "RouteKpiGrid"
+		grid.columns = 2
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 6)
+		block.add_child(grid)
+		block.move_child(grid, 0)
+	for child in grid.get_children():
+		child.queue_free()
+	var items: Array[Dictionary] = []
+	var days := int(quote.get("travel_days", 0))
+	if days > 0:
+		items.append({
+			"label": "路程", "value": "%d 日" % days,
+			"icon": &"family.metric.time", "accent": UITokens.DOSSIER_BRASS,
+			"tooltip": "预计行军到达目标地块所需天数",
+		})
+	var max_pop := int(quote.get("maximum_population", 0))
+	if max_pop > 0:
+		items.append({
+			"label": "可派", "value": "%s 人" % UITokens.format_compact_number_cn(float(max_pop), 0),
+			"icon": &"family.metric.population", "accent": UITokens.DOSSIER_OXBLOOD,
+			"tooltip": "本次最多可从此分支抽调的人数",
+		})
+	var supported := int(quote.get("kit_supported_population", 0))
+	if supported > 0:
+		items.append({
+			"label": "承载", "value": "约 %s 人" % UITokens.format_compact_number_cn(float(supported), 0),
+			"icon": &"family.metric.buildings", "accent": UITokens.DOSSIER_VERDIGRIS,
+			"tooltip": "随行开工建筑建成后预计可承载人口",
+		})
+	var food_q16 := int(quote.get("kit_food_coverage_q16", 0))
+	if food_q16 > 0:
+		var pct := mini(999, int(round(float(food_q16) * 100.0 / 65536.0)))
+		items.append({
+			"label": "口粮", "value": "%d%%" % pct,
+			"icon": &"economy.building.food",
+			"accent": UITokens.DOSSIER_VERDIGRIS if pct >= 100 else UITokens.WARN,
+			"tooltip": "随行携带口粮对行军与安家初期的覆盖率",
+		})
+	grid.visible = not items.is_empty()
+	if items.is_empty():
+		return
+	const IconBadgeScene := preload("res://scenes/ui/icon_badge.tscn")
+	for item in items:
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.tooltip_text = String(item.get("tooltip", ""))
+		var accent: Color = item.get("accent", UITokens.DOSSIER_BRASS)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(UITokens.DOSSIER_PAPER, 0.88)
+		style.border_color = Color(UITokens.DOSSIER_RULE, 0.50)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(3)
+		style.content_margin_left = 7
+		style.content_margin_right = 7
+		style.content_margin_top = 4
+		style.content_margin_bottom = 4
+		card.add_theme_stylebox_override("panel", style)
+		var hbox := HBoxContainer.new()
+		hbox.add_theme_constant_override("separation", 6)
+		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(hbox)
+		var icon := IconBadgeScene.instantiate() as IconBadge
+		icon.custom_minimum_size = Vector2(16.0, 16.0)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.set_semantic(item.get("icon", &"economy.resource") as StringName, accent)
+		hbox.add_child(icon)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 0)
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_child(col)
+		var cap := Label.new()
+		cap.text = String(item.get("label", ""))
+		cap.add_theme_font_size_override("font_size", 11)
+		cap.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
+		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(cap)
+		var val := Label.new()
+		val.text = String(item.get("value", "—"))
+		val.add_theme_font_override("font", UITokens.font_with_weight(650))
+		val.add_theme_font_size_override("font_size", 13)
+		val.add_theme_color_override("font_color", accent.lerp(UITokens.ARCHIVE_INK, 0.45))
+		val.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		val.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(val)
+		grid.add_child(card)
+
+
 static func _build_kit_readiness_notes(host, quote: Dictionary) -> Array:
 	var notes: Array = []
 	var missing_ids: PackedInt32Array = quote.get("kit_missing_goods", PackedInt32Array())
@@ -544,21 +642,11 @@ static func _build_kit_readiness_notes(host, quote: Dictionary) -> Array:
 				names.append(label)
 		var summary := "、".join(names.slice(0, 3))
 		if names.size() > 3:
-			summary += "等 %d 项物资" % names.size()
-		var lead := "源地缺 %s，将先在源地筹备，凑齐后自动出发。" if bool(quote.get("kit_place_buildings", false)) \
-			else "源地部分物资紧缺（%s），仅携带当前可用物资。"
+			summary += "等 %d 项" % names.size()
+		var lead := "缺 %s · 源地筹备齐后出发" if bool(quote.get("kit_place_buildings", false)) \
+			else "缺 %s · 仅携带现货"
 		notes.append({"id": "kit_missing", "text": lead % summary,
 			"tooltip": "紧缺清单：" + "、".join(names), "accent": UITokens.WARN})
-	var supported := int(quote.get("kit_supported_population", 0))
-	var food_q16 := int(quote.get("kit_food_coverage_q16", 0))
-	if supported > 0 or food_q16 > 0:
-		var parts := PackedStringArray()
-		if supported > 0:
-			parts.append("开工建筑可承载约 %s 人" % UITokens.format_compact_number_cn(float(supported), 0))
-		if food_q16 > 0:
-			var pct := mini(999, int(round(float(food_q16) * 100.0 / 65536.0)))
-			parts.append("口粮覆盖 %d%%" % pct)
-		notes.append({"id": "kit_capacity", "text": " · ".join(parts), "accent": UITokens.DOSSIER_VERDIGRIS})
 	return notes
 
 
@@ -587,6 +675,26 @@ static func _highlight_effect_metrics(value: String) -> String:
 	return safe
 
 
+static func _building_icon_for_name(label: String) -> String:
+	if label.contains("商") or label.contains("市") or label.contains("驿"):
+		return "economy.building.market"
+	if label.contains("渔") or label.contains("鱼"):
+		return "economy.building.fishing"
+	if label.contains("农") or label.contains("田") or label.contains("麦") or label.contains("谷"):
+		return "economy.building.farm"
+	if label.contains("猎"):
+		return "economy.building.hunting"
+	if label.contains("林") or label.contains("伐木") or label.contains("柴") or label.contains("枯枝"):
+		return "economy.building.forestry"
+	if label.contains("矿") or label.contains("石"):
+		return "economy.building.mine"
+	if label.contains("采集"):
+		return "economy.building.gathering"
+	if label.contains("坊") or label.contains("窑"):
+		return "economy.building.workshop"
+	return "economy.building"
+
+
 static func _kit_building_badges(quote: Dictionary) -> Array:
 	var badges: Array = []
 	var names: PackedStringArray = quote.get("kit_building_display_names", PackedStringArray())
@@ -596,7 +704,12 @@ static func _kit_building_badges(quote: Dictionary) -> Array:
 		if label.is_empty() or label.contains("_") or label.contains("."):
 			continue
 		var count = int(counts[index]) if index < counts.size() else 1
-		badges.append({"text": "%s ×%d" % [label, count], "accent": UITokens.DOSSIER_VERDIGRIS})
+		badges.append({
+			"text": "%s ×%d" % [label, count],
+			"icon": _building_icon_for_name(label),
+			"tooltip": "随行开工建筑：%s（×%d）" % [label, count],
+			"accent": UITokens.DOSSIER_VERDIGRIS,
+		})
 	return badges
 
 
@@ -610,7 +723,12 @@ static func _kit_profession_badges(quote: Dictionary) -> Array:
 			continue
 		var count = int(populations[index]) if index < populations.size() else 0
 		var text = label if count <= 0 else "%s %s人" % [label, UITokens.format_compact_number_cn(float(count), 0)]
-		badges.append({"text": text, "accent": UITokens.DOSSIER_BRASS})
+		badges.append({
+			"text": text,
+			"icon": "population.crowd",
+			"tooltip": text,
+			"accent": UITokens.DOSSIER_BRASS,
+		})
 	return badges
 
 
@@ -636,6 +754,10 @@ static func _paint_expedition_card(host, title: String, metrics: String, effects
 		host._state.preview_facts.visible = false
 	if host._state.route_ready_pill != null:
 		host._state.route_ready_pill.text = "在途"
+	if host._state.route_block != null:
+		var kpi := host._state.route_block.get_node_or_null("RouteKpiGrid") as Control
+		if kpi != null:
+			kpi.visible = false
 	if host._state.route_notes != null:
 		if effects.is_empty():
 			host._state.route_notes.set_notes([])

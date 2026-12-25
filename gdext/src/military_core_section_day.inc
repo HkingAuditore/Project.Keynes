@@ -181,6 +181,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     intents.insert(intents.end(), _lane_intents.begin(), _lane_intents.end());
     _lane_intents.clear();
     run_reinforcement(view);
+    run_corps_gear(view);
     lap(6);
     // Exploration plans after today's commands land and before movement, using
     // the frozen explored snapshot the host pushed on the day boundary.

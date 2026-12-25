@@ -493,14 +493,11 @@ bool NativeEconomyRuntime::ensure_merchant_invariant(int32_t cell, int64_t &repa
     int64_t free_civilian_population = -1;
     int64_t total_population = 0;
     bool has_living_merchant = false;
-    int32_t zombie_merchant = -1;
     population_store().for_each_in_cell(cell, [&](int32_t slot) {
         const int64_t pop = population_store().population[slot];
         total_population = saturating_add(total_population, pop, _saturation_count);
         if (slot_has_merchant_profession(slot)) {
             if (pop > 0) has_living_merchant = true;
-            else if (zombie_merchant < 0 || slot < zombie_merchant)
-                zombie_merchant = slot;
             return;
         }
         if (pop > source_population ||
@@ -573,7 +570,11 @@ bool NativeEconomyRuntime::ensure_merchant_invariant(int32_t cell, int64_t &repa
         return false;
     }
     const int64_t source_handle = static_cast<int64_t>(population_store().handle_for_slot(source));
-    if (source_population == 1) {
+    // A cell holds at most one cohort per signature. A drained merchant lane
+    // still owns its signature, so move the head into it instead of relabelling.
+    if (source_population == 1 &&
+        population_store().find_signature(
+            cell, static_cast<uint32_t>(merchant_signature)) < 0) {
         _merchant_ranges_dirty = true;
         population_store().signature_id.write_scalar(source, static_cast<uint32_t>(merchant_signature), market_mutation_sink());
         if (_epoch_active) {
@@ -594,10 +595,8 @@ bool NativeEconomyRuntime::ensure_merchant_invariant(int32_t cell, int64_t &repa
     const int64_t source_funds_before = population_store().funds[source];
     const int64_t funds_share = mul_div_sat(population_store().funds[source], 1,
                               source_population, _saturation_count);
-    const int32_t destination = zombie_merchant >= 0
-        ? zombie_merchant
-        : population_store().allocate_slot(
-            cell, static_cast<uint32_t>(merchant_signature));
+    const int32_t destination = population_store().allocate_slot(
+        cell, static_cast<uint32_t>(merchant_signature));
     if (destination < 0) {
         error = "merchant_slot_allocation_failed";
         return false;

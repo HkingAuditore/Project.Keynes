@@ -31,6 +31,8 @@ const char *treaty_key(int32_t treaty) {
         case DIPLO_TREATY_OPEN_BORDERS: return "open_borders";
         case DIPLO_TREATY_NON_AGGRESSION: return "non_aggression";
         case DIPLO_TREATY_ALLIANCE: return "alliance";
+        case DIPLO_TREATY_DEFENSIVE_PACT: return "defensive_pact";
+        case DIPLO_TREATY_TRADE_AGREEMENT: return "trade_agreement";
     }
     return "gift";
 }
@@ -38,6 +40,9 @@ const char *treaty_key(int32_t treaty) {
 const char *envoy_key(const NarrativeEnvoy &envoy) {
     if (envoy.kind == DIPLO_PROPOSE_PEACE) return "peace";
     if (envoy.kind == DIPLO_PROPOSE_CALL_TO_ARMS) return envoy.defensive ? "call_to_arms" : "call_to_attack";
+    if (envoy.kind == DIPLO_PROPOSE_DEFENSIVE_PACT) return "defensive_pact";
+    if (envoy.kind == DIPLO_PROPOSE_TRADE_AGREEMENT) return "trade_agreement";
+    if (envoy.kind == DIPLO_PROPOSE_TRADE) return "trade";
     return treaty_key(envoy.kind);
 }
 
@@ -149,21 +154,52 @@ void RuntimeNarrative::enqueue_envoy(const NarrativeDay &input, const NarrativeE
     ctx["amount"] = money(envoy.amount);
     ctx["our_name"] = text(input.country.name);
     const Dictionary wording = _catalog.diplomacy.get("terms", Dictionary());
+    const Dictionary treaties = _catalog.diplomacy.get("treaties", Dictionary());
+    const Dictionary trade_terms = _catalog.diplomacy.get("trade_terms", Dictionary());
     Array lines;
-    for (size_t i = 0; i + 2 < envoy.terms.size(); i += 3) {
-        const int32_t kind = envoy.terms[i], subject = envoy.terms[i + 1];
-        const int64_t amount = i / 3 < envoy.term_amounts.size() ? envoy.term_amounts[i / 3] : 0;
-        Dictionary term = ctx.duplicate();
-        // Peace terms: 1 and 6 name a cell, 5 a good, 4 a number of payments.
-        if (kind == 1 || kind == 6) {
-            const auto place = input.sample(subject, false);
-            term["place"] = place.settlement.empty() ? String::utf8("边地") : text(place.settlement);
+    if (envoy.kind == DIPLO_PROPOSE_TRADE) {
+        for (size_t i = 0; i + 2 < envoy.terms.size(); i += 3) {
+            const int32_t kind = envoy.terms[i], side = envoy.terms[i + 1], subject = envoy.terms[i + 2];
+            const int64_t amount = i / 3 < envoy.term_amounts.size() ? envoy.term_amounts[i / 3] : 0;
+            Dictionary term = ctx.duplicate();
+            // side 0 = sender gives to player; side 1 = player gives to sender.
+            const String dir_key = side == 0 ? String("get_") : String("give_");
+            String tmpl_key;
+            if (kind == DIPLO_ITEM_CASH) {
+                term["amount"] = money(amount);
+                tmpl_key = dir_key + String("cash");
+            } else if (kind == DIPLO_ITEM_CELL) {
+                const auto place = input.sample(subject, false);
+                term["place"] = place.settlement.empty() ? String::utf8("边地") : text(place.settlement);
+                tmpl_key = dir_key + String("cell");
+            } else if (kind == DIPLO_ITEM_TREATY) {
+                term["treaty"] = treaties.get(treaty_key(subject), "");
+                tmpl_key = String("treaty");
+            } else if (kind == DIPLO_ITEM_LIFT_EMBARGO) {
+                tmpl_key = dir_key + String("lift_embargo");
+            } else if (kind == DIPLO_ITEM_TARIFF_CAP) {
+                term["rate"] = String::num_int64(subject / 100);
+                tmpl_key = dir_key + String("tariff_cap");
+            }
+            const String tmpl = trade_terms.get(tmpl_key, "");
+            if (!tmpl.is_empty()) lines.push_back(fill(tmpl, term));
         }
-        if (kind == 5 && subject >= 0 && size_t(subject) < _catalog.good_ids.size())
-            term["good"] = _catalog.good_names.get(text(_catalog.good_ids[subject]), text(_catalog.good_ids[subject]));
-        term["count"] = subject;
-        term["amount"] = kind == 5 ? String::num_int64(amount / 1000) : money(amount);
-        lines.push_back(fill(wording.get(String::num_int64(kind), ""), term));
+    } else {
+        for (size_t i = 0; i + 2 < envoy.terms.size(); i += 3) {
+            const int32_t kind = envoy.terms[i], subject = envoy.terms[i + 1];
+            const int64_t amount = i / 3 < envoy.term_amounts.size() ? envoy.term_amounts[i / 3] : 0;
+            Dictionary term = ctx.duplicate();
+            // Peace terms: 1 and 6 name a cell, 5 a good, 4 a number of payments.
+            if (kind == 1 || kind == 6) {
+                const auto place = input.sample(subject, false);
+                term["place"] = place.settlement.empty() ? String::utf8("边地") : text(place.settlement);
+            }
+            if (kind == 5 && subject >= 0 && size_t(subject) < _catalog.good_ids.size())
+                term["good"] = _catalog.good_names.get(text(_catalog.good_ids[subject]), text(_catalog.good_ids[subject]));
+            term["count"] = subject;
+            term["amount"] = kind == 5 ? String::num_int64(amount / 1000) : money(amount);
+            lines.push_back(fill(wording.get(String::num_int64(kind), ""), term));
+        }
     }
     if (envoy.kind == DIPLO_PROPOSE_ALLIANCE && !envoy.enemies.empty()) {
         PackedStringArray enemies;
@@ -273,6 +309,8 @@ void RuntimeNarrative::diplomacy(const NarrativeDay &input) {
             case DIPLO_NOTE_STAYED_OUT: if (!ours) key = "stayed_out"; break;
             case DIPLO_NOTE_PEACE_REFUSED: if (!ours) key = "peace_refused"; break;
             case DIPLO_NOTE_VOID: key = "void"; break;
+            case DIPLO_NOTE_TRADE_DEAL: key = "trade_deal"; break;
+            case DIPLO_NOTE_TRADE_REFUSED: if (!ours) key = "trade_refused"; break;
             case DIPLO_NOTE_EXPIRING:
                 // Their own renewal envoy already asks the same question.
                 if (std::none_of(view.envoys.begin(), view.envoys.end(), [&](const auto &envoy) {

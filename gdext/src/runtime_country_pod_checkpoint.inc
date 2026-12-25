@@ -3,6 +3,7 @@
 template<class State, class Visit>
 static bool country_checkpoint_columns(State &s, Visit visit) {
     return visit(s.capital_cell) &&
+           visit(s.country_political_regime_slot_laws) &&
            visit(s.research_signal_cell_offsets) &&
            visit(s.research_signal_cells) &&
            visit(s.country_tax_defaults) &&

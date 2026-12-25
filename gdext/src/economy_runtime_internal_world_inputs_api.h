@@ -14,6 +14,13 @@
     godot::Dictionary treasury_construction_quotes(
         int64_t country_handle, int32_t cell_idx,
         const godot::PackedInt32Array &type_ids, int64_t count = 1) const;
+    godot::Dictionary treasury_construction_map_quotes(
+        int64_t country_handle, int32_t type_id, int64_t count = 1) const;
+    godot::Dictionary colonization_frontier_prospects(
+        int64_t country_handle, const uint8_t *visible, int32_t visible_count,
+        int32_t resource_filter_id = -1) const;
+    godot::Dictionary domestic_migration_candidates(
+        int64_t country_handle, int32_t anchor_cell, bool is_pull_mode) const;
     godot::Dictionary construction_command_receipts(int64_t after_receipt_id,
                                                      int32_t limit,
                                                      int64_t settled_day = -1) const;

@@ -37,6 +37,7 @@ const SPEC_COMMON := {
 	diplomacy_ops = [
 		"war.declare", "war.set_objective", "peace.propose", "peace.respond",
 		"diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance",
+		"diplomacy.defensive_pact", "diplomacy.trade_agreement", "diplomacy.propose_trade",
 		"diplomacy.embargo", "diplomacy.tariff_default", "diplomacy.tariff_good",
 		"diplomacy.set_trade_stance", "diplomacy.send_gift", "diplomacy.propose_deal",
 	],
@@ -434,6 +435,18 @@ func evaluate_peace(war: int, proposer: int, terms: Array) -> Dictionary:
 	if not _configured:
 		return _fail("military_peace_api_unavailable")
 	return _world_ext.evaluate_military_peace(int(war), int(proposer), terms)
+
+
+func evaluate_diplomacy_trade(proposer: int, target: int, items: Array) -> Dictionary:
+	if not _configured or _world_ext == null or not _world_ext.has_method("evaluate_diplomacy_trade"):
+		return _fail("diplomacy_trade_api_unavailable")
+	return _world_ext.evaluate_diplomacy_trade(int(proposer), int(target), items)
+
+
+func diplomacy_tradeable_cells(owner: int, other: int) -> Dictionary:
+	if not _configured or _world_ext == null or not _world_ext.has_method("get_diplomacy_tradeable_cells"):
+		return _fail("diplomacy_trade_api_unavailable")
+	return _world_ext.get_diplomacy_tradeable_cells(int(owner), int(other))
 
 
 func catalog_view() -> Dictionary:

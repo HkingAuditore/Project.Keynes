@@ -104,9 +104,17 @@ static func _catalog_hash(compiled: Dictionary, good_ids: PackedStringArray,
 		hash_mix(hasher, str(days))
 	for heads in compiled.get("frontage", []):
 		hash_mix(hasher, str(heads))
+	for gear in compiled.get("gear", []):
+		hash_mix(hasher, JSON.stringify([gear.get("id"), gear.get("category"), gear.get("slot"),
+			gear.get("gun"), gear.get("vehicle"), gear.get("complexity"), gear.get("era"),
+			gear.get("unlock_bit"), gear.get("per_100"), gear.get("attack"), gear.get("defense"),
+			gear.get("fortification_ignore"), gear.get("speed"), gear.get("supply"),
+			gear.get("upgrades")], "", true))
 	for unit_value in compiled.get("units", []):
 		var unit: Dictionary = unit_value
 		hash_mix(hasher, String(unit.get("id", "")))
+		hash_mix(hasher, JSON.stringify([unit.get("mobilized"), unit.get("wage"),
+			unit.get("proficiency"), unit.get("training_days")]))
 		hash_mix(hasher, str(int(unit.get("class", 0))))
 		hash_mix(hasher, str(int(unit.get("unlock_bit", -1))))
 		hash_mix(hasher, str(int(unit.get("era", 0))))

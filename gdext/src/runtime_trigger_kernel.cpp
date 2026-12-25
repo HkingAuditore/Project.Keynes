@@ -151,10 +151,23 @@ bool update_aggregate(RuntimeTriggerPodSnapshotState &state,
             if (!cumulative) {
                 state.accumulator = 0;
             }
-        } else if (gap || state.initialized == 0) {
-            state.accumulator = coverage;
         } else {
-            state.accumulator = saturating_add(state.accumulator, coverage);
+            constexpr int64_t kMaxCumulativeScaleMultiplier = 4;
+            int64_t multiplier = 1;
+            if (cumulative && definition.qualifier_threshold > 0) {
+                multiplier = std::clamp<int64_t>(
+                    event_value / definition.qualifier_threshold,
+                    1, kMaxCumulativeScaleMultiplier);
+            }
+            const int64_t effective_coverage =
+                coverage > std::numeric_limits<int64_t>::max() / multiplier
+                    ? std::numeric_limits<int64_t>::max()
+                    : coverage * multiplier;
+            if (gap || state.initialized == 0) {
+                state.accumulator = effective_coverage;
+            } else {
+                state.accumulator = saturating_add(state.accumulator, effective_coverage);
+            }
         }
         state.initialized = 1;
         new_value = state.accumulator;

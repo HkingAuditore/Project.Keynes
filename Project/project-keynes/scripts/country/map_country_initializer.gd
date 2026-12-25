@@ -691,8 +691,11 @@ func _build_gameplay_country_packet() -> Dictionary:
 			return {}
 		country_ids.append(country_id)
 		country_names.append(country_name)
-		regime_ids.append(String(start.get("regime_id",
-			catalog.get("political_regime_default_id", "early_clan"))))
+		var default_laws: PackedStringArray = catalog.get(
+			"political_regime_default_ids", PackedStringArray())
+		var default_spec := ",".join(default_laws) if not default_laws.is_empty() \
+			else String(catalog.get("political_regime_default_id", "subsidized_construction"))
+		regime_ids.append(String(start.get("regime_id", default_spec)))
 		country_cash.append(int(research_config.get(
 			"starting_country_cash", 100000000)))
 		territory_cells.append(cell)

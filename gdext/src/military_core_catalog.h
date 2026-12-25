@@ -30,7 +30,7 @@ constexpr uint32_t PKMI_MAGIC = 0x494d4b50u;      // "PKMI"
 // physical purchase.
 // v8: mandatory corps registry. No conversion from independent v7 armies.
 // v9: rolling treasury receipts for AI budgets and treaty valuation.
-constexpr uint32_t PKMI_VERSION = 14u;
+constexpr uint32_t PKMI_VERSION = 15u;
 constexpr int64_t MILITARY_RECRUIT_PERIOD = 5;
 constexpr int32_t MILITARY_MAX_UNIT_TYPES = 64;
 constexpr int32_t MILITARY_MAX_EQUIP_SLOTS = 4;
@@ -165,6 +165,29 @@ enum MilitaryStatId : uint16_t {
 
 struct MilitaryRepairMaterial { int32_t good = -1; int64_t rate_q32 = 0; };
 
+// One piece of equipment a corps may mix in. Weapons give multipliers of the
+// unarmed baseline; armour and mobility give additions per share.
+enum MilitaryGearSlot : uint8_t { MILITARY_GEAR_WEAPON = 0, MILITARY_GEAR_ARMOUR = 1, MILITARY_GEAR_MOBILITY = 2 };
+struct MilitaryGear {
+    struct Upgrade { int32_t unlock_bit = -1, attack_q16 = 0, defense_q16 = 0; };
+    std::string id;
+    uint8_t slot = MILITARY_GEAR_WEAPON;
+    uint8_t gun = 0, vehicle = 0, complexity = 0;
+    int8_t era = 0;
+    int32_t category = -1;           // single-good equipment category
+    int32_t unlock_bit = -1;
+    int64_t per_100 = 0;             // GOODS_SCALE per 100 heads carrying it
+    int32_t attack_q16 = 0, defense_q16 = 0, fort_ignore_q16 = 0, speed_q16 = MILITARY_Q16;
+    std::array<int64_t, MILITARY_MAX_SUPPLY_CLASSES> supply_per_100{};
+    std::vector<Upgrade> upgrades;
+};
+
+struct MilitaryGearEffect {
+    int32_t foot_attack_q16 = MILITARY_Q16, foot_defense_q16 = MILITARY_Q16;
+    int32_t gun_attack_q16 = 0, gun_defense_q16 = 0;
+    int32_t gun_share_q16 = 0, mobile_share_q16 = 0, siege_q16 = 0, speed_q16 = MILITARY_Q16;
+};
+
 struct MilitaryUnitType {
     std::string id;                  // stable id, catalog sorted by id
     uint8_t unit_class = MILITARY_CLASS_LINE;
@@ -176,6 +199,9 @@ struct MilitaryUnitType {
     int32_t speed_q16 = MILITARY_Q16;
     int32_t fortification_ignore_q16 = 0;
     int32_t training_days = 30;
+    int32_t wage_q16 = MILITARY_Q16;
+    uint8_t mobilized = 0;           // filled only as far as mobilization goes
+    std::array<int32_t, 3> proficiency_q16 = {MILITARY_Q16, MILITARY_Q16, MILITARY_Q16};
     int32_t slot_count = 0;
     std::array<int32_t, MILITARY_MAX_EQUIP_SLOTS> slot_category{};      // equip category index
     std::array<uint8_t, MILITARY_MAX_EQUIP_SLOTS> slot_core{};          // hard quality gate
@@ -242,6 +268,7 @@ struct MilitaryCatalog {
     uint64_t hash = 0;
     std::vector<MilitaryUnitType> units;
     int32_t militia_unit = -1;
+    std::vector<MilitaryGear> gear;
     std::vector<MilitaryEquipCategory> categories;
     std::vector<MilitaryStateBuilding> state_buildings;
     // Supply candidates per supply class: economy good ids + per-unit

@@ -70,7 +70,7 @@ class CampaignInitializer extends "res://scripts/country/map_country_initializer
 			var start: Dictionary = plans[foreign[i]]
 			start.merge({"country_id": "country.foreign.%03d" % (i + 1),
 				"country_name": names.display_names[i], "name_id": names.name_ids[i],
-				"regime_id": "early_clan", "is_player": false,
+				"regime_id": "subsidized_construction,mandatory_registration,investment_ban", "is_player": false,
 				"selection_distance": 5 if i == 0 else 1}, true)
 			capitals.append(start)
 		settlements.assign(capitals)

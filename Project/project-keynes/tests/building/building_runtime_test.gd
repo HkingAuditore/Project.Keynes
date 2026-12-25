@@ -28,8 +28,8 @@ func _run() -> void:
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 	# Market lifecycle and autonomous investment fixtures need private entry.
-	catalog.political_regime_ids = PackedStringArray(["local_council"])
-	catalog.political_regime_capability_bits = PackedInt32Array([0])
+	catalog.political_regime_ids = PackedStringArray(["free_market"])
+	catalog.political_regime_capability_bits = PackedInt32Array([4])
 	catalog.political_regime_required_technology_ids = PackedStringArray([""])
 	var stable_birth_rates: PackedInt64Array = catalog.signature_birth_rate_q32
 	var stable_death_rates: PackedInt64Array = catalog.signature_death_rate_q32

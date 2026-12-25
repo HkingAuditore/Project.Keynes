@@ -9,10 +9,13 @@ signal peace_negotiation_requested(war_id: int)
 signal war_declare_ceremony_requested(payload: Dictionary)
 signal war_details_requested(war_id: int)
 signal envoy_requested
+signal trade_map_pick_requested(payload: Dictionary)
+signal trade_session_pause_changed(active: bool)
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const Commands = preload("res://scripts/ui/components/diplomacy/workspace_commands.gd")
 const CountryRow = preload("res://scripts/ui/components/diplomacy/country_row.gd")
+const TradeTableScript = preload("res://scripts/ui/components/diplomacy/trade_table.gd")
 const VIEW_MODEL_SCRIPT = preload("res://scripts/ui/diplomacy_view_model.gd")
 const LIVE_REFRESH_INTERVAL_MSEC := 200
 const DRILL_WIDTH := 720.0
@@ -63,12 +66,14 @@ var _power_choice := -1
 @onready var _locate_button: Button = %LocateButton
 @onready var _power_button: Button = %PowerButton
 @onready var _gift_button: Button = %GiftButton
+@onready var _trade_table_button: Button = %TradeTableButton
 @onready var _war_note: Label = %WarNote
 @onready var _war_button: Button = %WarButton
 @onready var _declare_button: Button = %DeclareButton
 @onready var _peace_button: Button = %PeaceButton
 @onready var _power_panel: VBoxContainer = %PowerPanel
 @onready var _confirm = %Confirm
+var _trade_table = null
 
 
 func _ready() -> void:
@@ -90,6 +95,7 @@ func _ready() -> void:
 		_power_panel.visible = on
 		if on: _show_below(_power_panel))
 	_gift_button.pressed.connect(_commands.ask_gift)
+	_trade_table_button.pressed.connect(_open_trade_table)
 	_war_button.pressed.connect(func() -> void: war_details_requested.emit(_war_id()))
 	_declare_button.pressed.connect(_commands.declare_war)
 	_peace_button.pressed.connect(func() -> void:
@@ -98,8 +104,17 @@ func _ready() -> void:
 	for row in _treaty_rows.get_children():
 		row.action_requested.connect(_commands.ask_treaty)
 		row.reasons_requested.connect(_toggle_reasons)
-	for button in [_declare_button, _peace_button, _gift_button, _locate_button, _war_button]:
+	for button in [_declare_button, _peace_button, _gift_button, _trade_table_button, _locate_button, _war_button]:
 		UIAnimation.bind_tactile_button(button)
+	_trade_table = TradeTableScript.new()
+	_trade_table.name = "DiplomacyTradeTable"
+	_trade_table.z_index = 3
+	_trade_table.submitted.connect(func(target_h: int, items: Array, btn: Button) -> void:
+		_commands.submit_trade(target_h, items, btn))
+	_trade_table.locate_cell_requested.connect(func(cell: int) -> void: locate_cell_requested.emit(cell))
+	_trade_table.map_pick_requested.connect(func(payload: Dictionary) -> void: trade_map_pick_requested.emit(payload))
+	_trade_table.session_pause_changed.connect(func(active: bool) -> void: trade_session_pause_changed.emit(active))
+	add_child(_trade_table)
 	%TradeIcon.set_semantic(&"diplomacy.trade_restrict")
 	%TerritoryBar.show_legend = true
 	%SoldierBar.show_legend = true
@@ -173,10 +188,13 @@ func focus_country(country_handle: int, country_slot: int = -1) -> void:
 
 
 func has_mobile_subview() -> bool:
-	return _confirm.visible or (_drill and _detail_open)
+	return (_trade_table != null and _trade_table.visible) or _confirm.visible or (_drill and _detail_open)
 
 
 func pop_mobile_subview() -> bool:
+	if _trade_table != null and _trade_table.visible:
+		_trade_table.close()
+		return true
 	if _confirm.visible:
 		_confirm.close()
 		return true
@@ -187,6 +205,40 @@ func pop_mobile_subview() -> bool:
 	if _rows_by_id.has(_selected_country):
 		(_rows_by_id[_selected_country] as Control).grab_focus()
 	return true
+
+
+func mount_trade_table_in(modal_layer: Control, before_node: Node = null) -> void:
+	if _trade_table == null or modal_layer == null or not is_instance_valid(modal_layer):
+		return
+	if _trade_table.get_parent() != modal_layer:
+		if _trade_table.get_parent() != null:
+			_trade_table.get_parent().remove_child(_trade_table)
+		modal_layer.add_child(_trade_table)
+		_trade_table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if before_node != null and before_node.get_parent() == modal_layer:
+		modal_layer.move_child(_trade_table, maxi(0, before_node.get_index()))
+
+
+func is_trade_table_open() -> bool:
+	return _trade_table != null and is_instance_valid(_trade_table) and _trade_table.visible
+
+
+func close_trade_table() -> void:
+	if _trade_table != null and is_instance_valid(_trade_table):
+		_trade_table.close()
+
+
+func apply_trade_map_pick(side: int, picked_cells: Array) -> void:
+	if _trade_table == null:
+		return
+	_trade_table.apply_map_picked_cells(side, picked_cells)
+
+
+func _open_trade_table() -> void:
+	var data := sheet()
+	if _trade_table == null or not bool(data.get("ok", false)):
+		return
+	_trade_table.open_for(_vm, data)
 
 
 func apply_command_settled(id: StringName, result: Dictionary) -> void:
@@ -213,6 +265,12 @@ func _notification(what: int) -> void:
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus != null and is_ancestor_of(focus):
 			focus.release_focus()
+		if _trade_table != null and is_instance_valid(_trade_table) and _trade_table.visible:
+			_trade_table.close()
+	elif what == NOTIFICATION_EXIT_TREE:
+		if _trade_table != null and is_instance_valid(_trade_table) and _trade_table.get_parent() != self:
+			_trade_table.close()
+			_trade_table.queue_free()
 
 
 func _apply_layout() -> void:
@@ -316,7 +374,7 @@ func _matches(row: Dictionary) -> bool:
 	var dip: Dictionary = row.diplomacy
 	match _filter:
 		"border": return bool(row.adjacent)
-		"treaty": return bool(dip.get("alliance", false)) or bool(dip.get("non_aggression", false)) or bool(dip.get("open_borders", false))
+		"treaty": return bool(dip.get("alliance", false)) or bool(dip.get("defensive_pact", false)) or bool(dip.get("trade_agreement", false)) or bool(dip.get("non_aggression", false)) or bool(dip.get("open_borders", false))
 		"hostile": return String(row.relation.state) == "war" or _opinion(row) <= -20 or bool(dip.get("embargo_by_us", false)) or bool(dip.get("embargo_by_them", false))
 	return true
 
@@ -362,7 +420,10 @@ func _apply_sheet() -> void:
 	var at_war := String(relation.state) == "war"
 	_crest.configure(String(data.name), (data.color as Color).darkened(0.28), false)
 	_sheet_title.text = String(data.name)
-	_sheet_note.text = "%s · %s" % [data.era_label, data.note] if not at_war else String(data.note)
+	var rep_suffix := ""
+	if known and int(dip.get("their_reputation", 0)) != 0:
+		rep_suffix = " · 信誉 %s" % DiplomacyProjection.reputation_text(int(dip.get("their_reputation", 0)))
+	_sheet_note.text = ("%s · %s%s" % [data.era_label, data.note, rep_suffix]) if not at_war else String(data.note)
 	for control in [_opinion_tag, _attitude, _treaty_rows, _trade, %TreatyRule, %TradeRule]:
 		control.visible = known
 	if known:
@@ -390,6 +451,8 @@ func _apply_sheet() -> void:
 	_gift_button.visible = known and not at_war and dip.has("gift_costs")
 	_gift_button.disabled = not String(dip.get("gift_reason", "")).is_empty() or _commands.pending_for(int(data.handle)).has("gift")
 	_gift_button.tooltip_text = DiplomacyText.reason(String(dip.get("gift_reason", "")))
+	_trade_table_button.visible = known and not at_war
+	_trade_table_button.disabled = _commands.pending_for(int(data.handle)).has("trade_deal")
 	_war_note.text = "" if waiting or at_war else String(war.note)
 	_locate_button.disabled = int(data.locate_cell) < 0
 	var history := PackedStringArray((dip.get("history", []) as Array).map(DiplomacyText.history))

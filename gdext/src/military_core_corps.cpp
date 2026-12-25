@@ -72,7 +72,7 @@ void MilitaryCore::prepare_corps_quotes() {
         group.pay_ratio = present ? int32_t(paid / present) : -1;
         bool missing = false;
         for (size_t i = 0; i < group.quotas.size(); i += 2)
-            missing |= held[group.quotas[i]] < group.quotas[i + 1];
+            missing |= held[group.quotas[i]] < quota_heads(group, i);
         group.fill_days = -1;
         if (!group.returns.empty()) group.fill_status = "returning";
         else if (!heads) group.fill_status = "empty";
@@ -92,10 +92,11 @@ bool MilitaryCore::valid_corps_batch_shape(const MilitaryCommand &cmd) const {
         previous = id;
     }
     if (cmd.op == MCMD_CORPS_DEPLOY_BATCH) return cmd.ints.empty();
-    if (cmd.op != MCMD_CORPS_APPLY_TEMPLATE || cmd.ints.size() % 2 || cmd.ints.size() > catalog().units.size() * 2)
+    const size_t keys = catalog().units.size() + catalog().gear.size();
+    if (cmd.op != MCMD_CORPS_APPLY_TEMPLATE || cmd.ints.size() % 2 || cmd.ints.size() > keys * 2)
         return false;
     for (size_t i = 0; i < cmd.ints.size(); i += 2)
-        if (size_t(cmd.ints[i]) >= catalog().units.size() || cmd.ints[i + 1] <= 0 ||
+        if (size_t(cmd.ints[i]) >= keys || cmd.ints[i + 1] <= 0 ||
             (i && cmd.ints[i] <= cmd.ints[i - 2])) return false;
     return true;
 }
@@ -105,6 +106,18 @@ template<class Rows>
 auto find_group(Rows &rows, uint64_t id) {
     return std::lower_bound(rows.begin(), rows.end(), id,
         [](const MilitaryCorps &row, uint64_t key) { return row.id < key; });
+}
+
+// The wire form is one list: (troop, heads) pairs, then (units + gear, bp).
+void split_establishment(const std::vector<int32_t> &wire, int32_t units,
+                         std::vector<int32_t> &quotas, std::vector<int32_t> &mix) {
+    quotas.clear();
+    mix.clear();
+    for (size_t i = 0; i + 1 < wire.size(); i += 2) {
+        auto &into = wire[i] < units ? quotas : mix;
+        into.push_back(wire[i] < units ? wire[i] : wire[i] - units);
+        into.push_back(wire[i + 1]);
+    }
 }
 
 const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bool applying = false) {
@@ -125,9 +138,13 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
             auto source = find_group(core._corps, cmd.other);
             if (source == core._corps.end() || source->id != cmd.other || source->country != cmd.country ||
                 !source->is_template || source->closing) return "corps_unknown";
-            if (source->quotas != cmd.ints) return "corps_template_changed";
-            for (size_t i = 0; i < cmd.ints.size(); i += 2)
-                if (!mil::unlocked(core.last_digest(), owner, core.catalog().units[cmd.ints[i]].unlock_bit))
+            if (military_establishment_wire(*source, int32_t(core.catalog().units.size())) != cmd.ints)
+                return "corps_template_changed";
+            for (size_t i = 0; i < source->quotas.size(); i += 2)
+                if (!mil::unlocked(core.last_digest(), owner, core.catalog().units[source->quotas[i]].unlock_bit))
+                    return "technology_locked";
+            for (size_t i = 0; i < source->mix.size(); i += 2)
+                if (!mil::unlocked(core.last_digest(), owner, core.catalog().gear[source->mix[i]].unlock_bit))
                     return "technology_locked";
             return nullptr;
         }
@@ -162,8 +179,10 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
     const bool creating = cmd.op == MCMD_CORPS_CREATE || cmd.op == MCMD_CORPS_TEMPLATE;
     if (creating && (core._next_corps_id >= INT64_MAX || core._corps.size() >= 65536))
         return "corps_capacity_full";
-    const auto *quotas = &cmd.ints;
+    const int32_t unit_count = int32_t(core.catalog().units.size());
+    std::vector<int32_t> wire = cmd.ints;
     const std::vector<int32_t> *historical = nullptr;
+    const std::vector<int32_t> *historical_mix = nullptr;
     if (cmd.other || !creating) {
         auto it = std::lower_bound(core._corps.begin(), core._corps.end(), cmd.other,
             [](const MilitaryCorps &c, uint64_t id) { return c.id < id; });
@@ -171,10 +190,10 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
             return "corps_unknown";
         if (it->closing) return "corps_closing";
         if (cmd.op == MCMD_CORPS_REMOVE) return nullptr;
-        if (cmd.op == MCMD_CORPS_EDIT) historical = &it->quotas;
+        if (cmd.op == MCMD_CORPS_EDIT) { historical = &it->quotas; historical_mix = &it->mix; }
         if (creating) {
             if (!cmd.ints.empty()) return "corps_ambiguous_source";
-            quotas = &it->quotas;
+            wire = military_establishment_wire(*it, unit_count);
         }
     }
     if (cmd.count < 0 || cmd.count > 2) return "corps_bad_priority";
@@ -182,7 +201,25 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
     for (int64_t c : cmd.longs)
         if (c < 32 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return "corps_bad_name";
     const auto &units = core.catalog().units;
-    if (quotas->size() % 2 || quotas->size() > units.size() * 2) return "corps_bad_quotas";
+    const auto &gear = core.catalog().gear;
+    if (wire.size() % 2 || wire.size() > (units.size() + gear.size()) * 2) return "corps_bad_quotas";
+    for (size_t i = 0, last = 0; i < wire.size(); i += 2) {
+        if (wire[i] < 0 || size_t(wire[i]) >= units.size() + gear.size() || (i && wire[i] <= int32_t(last)))
+            return "corps_bad_quotas";
+        last = size_t(wire[i]);
+    }
+    std::vector<int32_t> troop_pairs, mix;
+    split_establishment(wire, unit_count, troop_pairs, mix);
+    const auto *quotas = &troop_pairs;
+    int64_t used[3] = {};
+    for (size_t i = 0; i < mix.size(); i += 2) {
+        const auto &piece = gear[(size_t)mix[i]];
+        if (mix[i + 1] <= 0 || (used[piece.slot] += mix[i + 1]) > 10000) return "corps_bad_mix";
+        if (!mil::unlocked(core.last_digest(), owner, piece.unlock_bit) &&
+            !(historical_mix && std::search(historical_mix->begin(), historical_mix->end(),
+                mix.begin() + i, mix.begin() + i + 2) != historical_mix->end()))
+            return "technology_locked";
+    }
     if (creating && quotas->empty()) {
         const int32_t militia = core.catalog().militia_unit;
         if (militia >= 0 && size_t(militia) < units.size() &&
@@ -230,7 +267,8 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         // All targets and the source were checked before touching the first row.
         for (auto id : cmd.longs) {
             auto row = find_group(_corps, id);
-            if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE) row->quotas = cmd.ints;
+            if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE)
+                split_establishment(cmd.ints, int32_t(_catalog.units.size()), row->quotas, row->mix);
             else {
                 const bool changed = row->front != cmd.other || row->recalling || row->opening != 0;
                 row->front = cmd.other; row->recalling = false; row->opening = 0;
@@ -283,6 +321,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
             it->front = 0;
             it->opening = 0;
             it->quotas.clear();
+            it->mix.clear();
         }
         return;
     }
@@ -291,11 +330,12 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         row.id = _next_corps_id++;
         row.country = cmd.country;
         row.is_template = cmd.op == MCMD_CORPS_TEMPLATE;
-        row.quotas = cmd.other ? it->quotas : cmd.ints;
+        if (cmd.other) { row.quotas = it->quotas; row.mix = it->mix; }
+        else split_establishment(cmd.ints, int32_t(_catalog.units.size()), row.quotas, row.mix);
         _corps.push_back(std::move(row));
         it = _corps.end() - 1;
     } else {
-        it->quotas = cmd.ints;
+        split_establishment(cmd.ints, int32_t(_catalog.units.size()), it->quotas, it->mix);
     }
     it->name.clear();
     for (int64_t c : cmd.longs) it->name.push_back(int32_t(c));

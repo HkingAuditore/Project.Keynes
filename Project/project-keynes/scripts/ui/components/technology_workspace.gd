@@ -479,6 +479,7 @@ func _apply_column_layout() -> void:
 	_detail_close.visible = _compact
 	if _detail_header != null:
 		_detail_header.visible = _compact
+	_policy_panel.theme_type_variation = &"PKDossierRailDrawer" if _compact else &"PKDossierRail"
 	_policy_panel.offset_left = 0.0
 	_policy_panel.offset_right = left
 	_detail_host.offset_left = -right

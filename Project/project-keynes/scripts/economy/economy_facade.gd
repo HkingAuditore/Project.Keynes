@@ -257,6 +257,18 @@ func construction_quotes(country_handle: int, cell_idx: int,
 		type_ids: PackedInt32Array, count: int = 1) -> Dictionary:
 	return EconomyCommands.construction_quotes(self, country_handle, cell_idx, type_ids, count)
 
+func construction_map_quotes(country_handle: int, building_id: StringName,
+		count: int = 1) -> Dictionary:
+	return EconomyCommands.construction_map_quotes(self, country_handle, building_id, count)
+
+func colonization_frontier_prospects(country_handle: int, visible: PackedByteArray,
+		resource_id: StringName = &"") -> Dictionary:
+	return EconomyCommands.colonization_frontier_prospects(self, country_handle, visible, resource_id)
+
+func domestic_migration_candidates(country_handle: int, anchor_cell: int,
+		is_pull_mode: bool = true) -> Dictionary:
+	return EconomyCommands.domestic_migration_candidates(self, country_handle, anchor_cell, is_pull_mode)
+
 func treasury_sponsored_build(country_handle: int, cell_idx: int,
 		building_id: StringName, effective_day: int, sequence: int,
 		ownership_policy: StringName = &"treasury_sponsored_private", count: int = 1) -> Dictionary:

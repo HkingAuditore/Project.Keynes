@@ -191,7 +191,11 @@ func _connect_static_actions() -> void:
 	%NewGameButton.pressed.connect(_show_new_game)
 	%LoadGameButton.pressed.connect(_show_load_game)
 	%SettingsButton.pressed.connect(_show_settings)
-	%QuitButton.pressed.connect(GameFlow.quit_game)
+	%QuitButton.pressed.connect(func() -> void:
+		var flow := get_node_or_null("/root/GameFlow")
+		if flow != null:
+			flow.quit_game()
+	)
 	%NewBackButton.pressed.connect(_show_home)
 	%LoadBackButton.pressed.connect(_show_home)
 	%SettingsBackButton.pressed.connect(_on_settings_back_pressed)
@@ -399,7 +403,8 @@ func _show_settings() -> void:
 	_decorate_text_button(%ApplySettingsButton, "应用", "confirm", 15)
 	_show_page(%SettingsPage, "settings", true)
 	if _settings_spread != null and _settings_spread.has_method("configure"):
-		_settings_spread.configure(GameSettings.values(), _ui_layout_mode_active())
+		var gs := get_node_or_null("/root/GameSettings")
+		_settings_spread.configure(gs.values() if gs != null else {}, _ui_layout_mode_active())
 
 
 func _show_ai_settings() -> void:
@@ -568,13 +573,15 @@ func _start_new_game() -> void:
 		"terrain_diversity": int((_advanced_controls.terrain_diversity as SpinBox).value),
 		"mineral_abundance": int((_advanced_controls.mineral_abundance as SpinBox).value),
 	}
-	var result := GameFlow.begin_new_game(config)
+	var flow := get_node_or_null("/root/GameFlow")
+	var result: Dictionary = flow.begin_new_game(config) if flow != null else {"ok": false, "message": "服务未就绪。"}
 	if not bool(result.get("ok", false)):
 		_status_label.text = String(result.get("message", "无法开始新游戏。"))
 
 
 func _load_slot(slot_id: String) -> void:
-	var result := GameFlow.begin_load_game(slot_id)
+	var flow := get_node_or_null("/root/GameFlow")
+	var result: Dictionary = flow.begin_load_game(slot_id) if flow != null else {"ok": false, "message": "服务未就绪。"}
 	if not bool(result.get("ok", false)):
 		_status_label.text = String(result.get("message", "无法加载存档。"))
 
@@ -582,7 +589,8 @@ func _load_slot(slot_id: String) -> void:
 func _apply_settings() -> void:
 	var payload: Dictionary = _settings_spread.build_payload() \
 		if _settings_spread != null and _settings_spread.has_method("build_payload") else {}
-	var result := GameSettings.update(payload)
+	var gs := get_node_or_null("/root/GameSettings")
+	var result: Dictionary = gs.update(payload) if gs != null else {"ok": false, "message": "设置服务未就绪。"}
 	WebShaderWarmup.begin(self)
 	_spawn_web_shader_progress()
 	_status_label.text = "设置已应用。" if bool(result.get("ok", false)) else String(result.message)
@@ -590,7 +598,8 @@ func _apply_settings() -> void:
 
 ## 当前设备是否走「布局策略」而不是「百分比缩放」——与 mobile_ui_scaling 同一判定。
 func _ui_layout_mode_active() -> bool:
-	var scaling = GameSettings.ui_scaling() if GameSettings.has_method("ui_scaling") else null
+	var gs := get_node_or_null("/root/GameSettings")
+	var scaling = gs.ui_scaling() if gs != null and gs.has_method("ui_scaling") else null
 	if scaling == null or not scaling.has_method("is_touch_profile"):
 		return false
 	return bool(scaling.call("is_touch_profile"))

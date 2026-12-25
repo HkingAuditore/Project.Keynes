@@ -202,15 +202,24 @@ static func bind_controls(host) -> void:
 	host._state.prospect_species_badges = host.get_node_or_null("%ProspectSpeciesBadges") as BadgeRow
 	if host._state.prospect_icon != null:
 		host._state.prospect_icon.set_semantic(&"system.target", UITokens.DOSSIER_VERDIGRIS)
-	if host._state.resource_lens_button != null \
-			and not host._state.resource_lens_button.toggled.is_connected(host._on_resource_lens_toggled):
-		host._state.resource_lens_button.toggled.connect(host._on_resource_lens_toggled)
-	if host._state.prospect_locate_button != null \
-			and not host._state.prospect_locate_button.pressed.is_connected(host._on_prospect_locate_pressed):
-		host._state.prospect_locate_button.pressed.connect(host._on_prospect_locate_pressed)
-	if host._state.prospect_retarget_button != null \
-			and not host._state.prospect_retarget_button.pressed.is_connected(host.begin_target_selection):
-		host._state.prospect_retarget_button.pressed.connect(host.begin_target_selection)
+	if host._state.resource_lens_button != null:
+		IconButton.apply(host._state.resource_lens_button, &"hud.overlay.resources", IconButton.SMALL, "切换地图资源透镜（快捷键 Y）")
+		host._state.resource_lens_button.custom_minimum_size = Vector2(32.0, 32.0)
+		host._state.resource_lens_button.theme_type_variation = &"PKIconButton"
+		if not host._state.resource_lens_button.toggled.is_connected(host._on_resource_lens_toggled):
+			host._state.resource_lens_button.toggled.connect(host._on_resource_lens_toggled)
+	if host._state.prospect_locate_button != null:
+		IconButton.apply(host._state.prospect_locate_button, &"system.target", IconButton.SMALL, "定位到此目标地块")
+		host._state.prospect_locate_button.custom_minimum_size = Vector2(30.0, 30.0)
+		host._state.prospect_locate_button.theme_type_variation = &"PKIconButton"
+		if not host._state.prospect_locate_button.pressed.is_connected(host._on_prospect_locate_pressed):
+			host._state.prospect_locate_button.pressed.connect(host._on_prospect_locate_pressed)
+	if host._state.prospect_retarget_button != null:
+		IconButton.apply(host._state.prospect_retarget_button, &"action.refresh", IconButton.SMALL, "点地图更换目的地")
+		host._state.prospect_retarget_button.custom_minimum_size = Vector2(30.0, 30.0)
+		host._state.prospect_retarget_button.theme_type_variation = &"PKIconButton"
+		if not host._state.prospect_retarget_button.pressed.is_connected(host.begin_target_selection):
+			host._state.prospect_retarget_button.pressed.connect(host.begin_target_selection)
 	if host._state.view_expeditions_button != null \
 			and not host._state.view_expeditions_button.pressed.is_connected(host._on_view_expeditions_pressed):
 		host._state.view_expeditions_button.pressed.connect(host._on_view_expeditions_pressed)
@@ -268,7 +277,8 @@ static func paint(host) -> void:
 		host._state.prospect_title.text = raw_title if limited else "%s · 适宜 %d%%" % [raw_title, hab_pct]
 		host._state.prospect_title.tooltip_text = " · ".join(tip_parts)
 	if host._state.prospect_retarget_button != null:
-		host._state.prospect_retarget_button.text = "选点中…" if host._target_picking else "换目标"
+		host._state.prospect_retarget_button.tooltip_text = "点选地图中…（ESC取消）" if host._target_picking else "点地图更换目的地"
+		host._state.prospect_retarget_button.modulate = UITokens.DOSSIER_BRASS if host._target_picking else Color.WHITE
 	if host._state.prospect_subtitle != null:
 		host._state.prospect_subtitle.text = " · ".join(sub_parts)
 		host._state.prospect_subtitle.tooltip_text = " · ".join(tip_parts)
@@ -286,19 +296,19 @@ static func paint(host) -> void:
 		var reserve := float(item.get("reserve", 0.0))
 		var short_name := _compact_resource_name(String(item.get("name", "")))
 		var density_name := String(item.get("density_name", ""))
-		var text := "%s·%s" % [short_name, density_name] \
-			if level >= 4 and not density_name.is_empty() else short_name
+		var text := short_name
 		var tip := "%s：%s（储量 %s）" % [
 			String(item.get("name", "")), density_name,
 			UITokens.format_compact_number_cn(reserve, 1)] if reserve > 0.0 else text
-		res_badges.append({"text": text, "tooltip": tip, "accent": accent})
+		var icon_key := String(item.get("icon", "economy.resource"))
+		res_badges.append({"text": text, "icon": icon_key, "tooltip": tip, "accent": accent})
 	var species: Array = prospect.get("species", [])
 	var sp_badges: Array = []
 	for raw in species:
 		var item: Dictionary = raw
 		var label := String(item.get("text", item.get("name", ""))).strip_edges()
 		if not label.is_empty():
-			sp_badges.append({"text": label, "tooltip": label, "accent": UITokens.ECO})
+			sp_badges.append({"text": label, "icon": "ecology.vegetation", "tooltip": label, "accent": UITokens.ECO})
 	var ultra_short: bool = host.size.y > 0.0 and host.size.y < 480.0
 	if host._state.prospect_resource_badges != null:
 		var merged_badges: Array = res_badges + sp_badges

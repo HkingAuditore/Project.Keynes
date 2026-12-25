@@ -55,6 +55,9 @@ static func _toggle_gm_from_gesture(owner: PlayerController) -> void:
 
 
 static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -> void:
+	if _handle_macro_construction_input(owner, event):
+		owner.get_viewport().set_input_as_handled()
+		return
 	if _handle_tax_paint_input(owner, event):
 		owner.get_viewport().set_input_as_handled()
 		return
@@ -72,6 +75,10 @@ static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -
 	if owner._annual_report_flow.is_open():
 		if event.is_action_pressed(&"player_cancel") or event.is_action_pressed(&"ui_cancel"):
 			owner._ui_manager.dismiss_overlay_menu()
+		owner.get_viewport().set_input_as_handled()
+		return
+	if owner._state.military_order_mode.is_empty() and not _peace_window_open(owner) \
+			and owner._state.military_drag.handle(owner, event):
 		owner.get_viewport().set_input_as_handled()
 		return
 	if owner._camera != null and owner._camera.handle_player_input(event):
@@ -168,6 +175,21 @@ static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void
 			var idx := int(cell.index)
 			var is_water: bool = idx >= 0 and idx < map.is_water_arr.size() and map.is_water_arr[idx] != 0
 			UIAudioFeedback.play_tile(owner, &"tile_select", 0.72 if is_water else 0.88, 0.90 if is_water else 1.0)
+
+
+static func _handle_macro_construction_input(owner: PlayerController, event: InputEvent) -> bool:
+	if owner._ui_manager == null or not owner._ui_manager.has_method("is_macro_construction_open") \
+			or not bool(owner._ui_manager.call("is_macro_construction_open")):
+		return false
+	var cancel_key := event is InputEventKey and event.is_pressed() and not event.is_echo() \
+		and (event.is_action_pressed(&"player_cancel") or event.is_action_pressed(&"ui_cancel"))
+	var cancel_mouse := event is InputEventMouseButton and event.is_pressed() \
+		and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT
+	if cancel_key or cancel_mouse:
+		owner._ui_manager.call("close_macro_construction", false)
+		UIAudioFeedback.play_tile(owner, &"close", 0.78, 1.0)
+		return true
+	return false
 
 
 static func _tax_paint_open(owner: PlayerController) -> bool:

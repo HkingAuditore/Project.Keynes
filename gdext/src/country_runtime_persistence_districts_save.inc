@@ -30,3 +30,9 @@
         append_le<int32_t>(out, entry.first);
         append_le<int32_t>(out, entry.second);
     }
+
+    // PKCN v20: per-district macro decrees (aligned with _admin_districts order).
+    for (const AdminDistrict &d : _admin_districts) {
+        append_le<int8_t>(out, d.population_decree);
+        append_le<int8_t>(out, d.industry_decree_sector);
+    }

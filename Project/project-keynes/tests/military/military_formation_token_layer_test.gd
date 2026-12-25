@@ -70,6 +70,9 @@ func _build_dense_catalog() -> void:
 	for row_value in (parsed as Dictionary).get("units", []) as Array:
 		ids.append(String((row_value as Dictionary).get("id", "")))
 	ids.sort()
+	# Production binds the gear after the troops: horses, guns and vehicles.
+	for row_value in (parsed as Dictionary).get("gear", []) as Array:
+		ids.append(String((row_value as Dictionary).get("id", "")))
 	_dense_ids = PackedStringArray(ids)
 	for index in ids.size():
 		_dense_units.append({"index": index, "id": ids[index]})
@@ -84,11 +87,11 @@ func _test_catalog_mapping() -> void:
 	_expect(int(report.get("mapped", 0)) > 0
 		and int(report.get("mapped", 0)) <= _dense_units.size(),
 		"mapped dense units stay within the catalog")
-	_expect(catalog.prototype_row_for_unit(_unit_index("cavalry")) == 1,
+	_expect(catalog.prototype_row_for_unit(_unit_index("horses")) == 1,
 		"cavalry uses the mounted rig")
-	_expect(catalog.prototype_row_for_unit(_unit_index("field_artillery")) == 2,
+	_expect(catalog.prototype_row_for_unit(_unit_index("bronze_cannon")) == 2,
 		"field artillery uses the artillery rig")
-	_expect(catalog.prototype_row_for_unit(_unit_index("tank_corps")) == 3,
+	_expect(catalog.prototype_row_for_unit(_unit_index("modern_tanks")) == 3,
 		"tank corps uses the armored rig, not the mounted class")
 	_expect(catalog.member_count_for_headcount(299) == 1,
 		"299 heads keep one member")
@@ -396,9 +399,9 @@ func _test_aggregate_signature_covers_visible_row_state() -> void:
 
 func _snapshot_with_six_armies(attack_seq: Array, hit_seq: Array,
 		revision: int = 1) -> Dictionary:
-	var spear := _unit_index("bronze_spearmen")
-	var cavalry := _unit_index("cavalry")
-	var artillery := _unit_index("field_artillery")
+	var spear := _unit_index("standing")
+	var cavalry := _unit_index("horses")
+	var artillery := _unit_index("bronze_cannon")
 	return {
 		"revision": revision,
 		"armies": {

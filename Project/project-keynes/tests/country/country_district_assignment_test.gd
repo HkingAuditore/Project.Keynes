@@ -1,24 +1,24 @@
 extends SceneTree
 
-## Manual cell assignment ("locked cells") for administrative districts, PKCN v18:
-## - assigning one cell costs one boundary change (administrative spending, no transfer)
-## - forced adjacency and governance range are enforced by the backend
-## - the seat of a district can never be taken away
-## - a seat move voids the locks of that district, a lost cell voids its lock
-## - releasing a middle cell releases locks that only hung on it (free of charge)
-## - preview is read only and judges with the same rules as the commands
-## - save / restore round trip keeps locks, cash and the state hash
+## Sticky ownership & free range-based cell assignment for administrative districts:
+## 1. Adding a new district seat absorbs uncovered cells in reach without stealing existing districts
+## 2. Manual boundary adjustment is free (0 cost) and allows any own land cell within the target
+##    seat's governance reach (no land-adjacency requirement, supports unlocked water crossings)
+## 3. Releasing a non-seat member turns it into an independent uncovered cell (-1) that stays -1
+## 4. Moving a district seat preserves existing members (including old seat), pruning only cells
+##    outside the new seat's governance reach or disconnected
+## 5. Seats are protected; preview is read-only and uses the same rules; save/restore preserves state
 
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 
 const MONEY_SCALE := 10000
-const CHANGE_COST := 10000 * MONEY_SCALE
 
 var _checks := 0
 var _failures := 0
 var _catalog: Dictionary = {}
 var _kingdom_idx := -1
+var _coastal_idx := -1
 
 
 func _init() -> void:
@@ -39,24 +39,24 @@ func _run() -> void:
 	_catalog.erase("ok")
 	var tech_ids: PackedStringArray = _catalog.get("technology_ids", PackedStringArray())
 	_kingdom_idx = tech_ids.find("tech.kingdom_administration")
-	_expect("kingdom tech id resolves", _kingdom_idx >= 0)
+	_coastal_idx = tech_ids.find("tech.military.coastal_transport")
+	_expect("kingdom & coastal tech ids resolve", _kingdom_idx >= 0 and _coastal_idx >= 0)
 	if _kingdom_idx < 0:
 		return
 
-	_case_assign_and_cost()
+	_case_new_seat_and_free_assign_release()
 	_case_refusals()
-	_case_seat_move_voids_locks()
-	_case_cascade_release()
-	_case_lost_cell_voids_lock()
+	_case_seat_move_preserves_and_prunes()
+	_case_cross_water_assign_persists()
+	_case_lost_cell_voids_membership()
 	_case_preview()
 	_case_save_roundtrip()
-	_case_unaffordable()
 
 
 ## Line of ten cells 0-1-2-3-4-5-6-7-8-9. Alpha owns 0..7 and 9, Beta owns 8.
-## PLAIN + shrubs costs 16 per step, radius 50 reaches three steps. Alpha's capital
-## district sits on cell 0, a second district ("east") on cell 4 once created.
-func _world(cash: int) -> Dictionary:
+## PLAIN + shrubs costs 16 per step, radius 50 reaches three steps.
+## Capital starts on cell 0 (claims 0..3). East seat added on cell 4 (claims 4..7, does not steal 3).
+func _world(cash: int = 0) -> Dictionary:
 	var n := 10
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(n)
@@ -141,183 +141,218 @@ func _locked(w: Dictionary, did: int) -> PackedInt32Array:
 	return PackedInt32Array()
 
 
-func _case_assign_and_cost() -> void:
-	var w := _world(5 * CHANGE_COST)
+func _case_new_seat_and_free_assign_release() -> void:
+	# Works even with zero treasury cash (free boundary adjustment).
+	var w := _world(0)
 	if w.is_empty():
 		return
 	var cap := int(w.cap_did)
 	var east := int(w.east_did)
-	_expect("cell 3 starts in east", _did(w, 3) == east)
-	_expect("cell 2 starts in capital district", _did(w, 2) == cap)
+	# Rule 1: New east seat at cell 4 claims uncovered 4..7 and NEVER steals 1..3 from capital.
+	_expect("cell 3 stays in capital after east seat creation", _did(w, 3) == cap)
+	_expect("cell 2 stays in capital", _did(w, 2) == cap)
+	_expect("cell 5 absorbed into east", _did(w, 5) == east)
+	_expect("cell 7 absorbed into east", _did(w, 7) == east)
+
+	# Rule 3: Free assignment within target seat's governance reach, even without adjacency!
+	# Cell 1 is 3 steps (cost 48 <= 50) from east seat 4, not adjacent to east (cells 2,3 are capital).
 	var hash_before := int(w.ext.get_country_state_hash())
-	var cash_before := _cash(w)
-	var res: Dictionary = _run_day(w, 2, [_assign(w, 2, 3, cap)])
-	_expect("assign cell 3 to capital district commits", bool(res.get("ok", false)))
-	_expect("cell 3 now belongs to capital district", _did(w, 3) == cap)
-	_expect("locked cell is listed by the snapshot", _locked(w, cap).has(3))
-	_expect("one boundary change is charged", _cash(w) == cash_before - CHANGE_COST)
-	_expect("state hash covers the lock", int(w.ext.get_country_state_hash()) != hash_before)
-	_expect("neighbour cell 4 (seat) untouched", _did(w, 4) == int(w.east_did))
+	var res: Dictionary = _run_day(w, 2, [_assign(w, 2, 1, east)])
+	_expect("free non-adjacent assignment within east reach commits", bool(res.get("ok", false)))
+	_expect("cell 1 now belongs to east", _did(w, 1) == east)
+	_expect("member cell 1 is listed in east snapshot", _locked(w, east).has(1))
+	_expect("zero cash deducted on assign", _cash(w) == 0)
+	_expect("state hash updates", int(w.ext.get_country_state_hash()) != hash_before)
 	var overlay: Dictionary = w.ext.get_world_district_overlay_snapshot()
-	_expect("overlay snapshot publishes locked cells",
-		(overlay.get("locked_cells", PackedInt32Array()) as PackedInt32Array).has(3))
-	# Releasing the lock gives the cell back to the nearest district, for a fee.
-	var released: Dictionary = _run_day(w, 3, [_release(w, 3, 3)])
-	_expect("release commits", bool(released.get("ok", false)))
-	_expect("released cell returns to its natural district", _did(w, 3) == east)
-	_expect("lock list is empty again", _locked(w, cap).is_empty())
-	_expect("release is charged as well", _cash(w) == cash_before - 2 * CHANGE_COST)
+	_expect("overlay snapshot publishes member cells",
+		(overlay.get("locked_cells", PackedInt32Array()) as PackedInt32Array).has(1))
+
+	# Releasing cell 1 turns it into an independent cell (-1) for free, and later slices keep it -1.
+	var released: Dictionary = _run_day(w, 3, [_release(w, 3, 1)])
+	_expect("release commits for free", bool(released.get("ok", false)))
+	_expect("released cell becomes independent (-1)", _did(w, 1) == -1)
+	_expect("zero cash deducted on release", _cash(w) == 0)
+	_expect("subsequent day keeps independent cell as -1",
+		bool(_run_day(w, 4, []).get("ok", false)) and _did(w, 1) == -1)
 
 
 func _case_refusals() -> void:
-	# Every refusal must reject the batch and leave cells, locks and cash untouched.
+	# Every refusal must reject the batch and leave cells and state hash untouched.
 	var rows := [
-		["not adjacent", 5, "assignment_not_adjacent", false],
+		["beyond target seat range (even if in another district)", 5, "assignment_out_of_range", false],
 		["district seat", 4, "assignment_center_protected", false],
-		["outside governance range", 9, "assignment_out_of_range", false],
+		["behind foreign land", 9, "assignment_out_of_range", false],
 		["foreign cell", 8, "assignment_cell_invalid", false],
 		["unknown district", 3, "not_found", true],
 	]
 	for row in rows:
-		var w := _world(5 * CHANGE_COST)
+		var w := _world(0)
 		if w.is_empty():
 			return
 		var cap := int(w.cap_did)
 		var target := 999 if bool(row[3]) else cap
-		# Cell 4 is the east seat: it is refused for the capital district.
 		var cell := int(row[1])
-		var cash_before := _cash(w)
 		var hash_before := int(w.ext.get_country_state_hash())
 		var res: Dictionary = _run_day(w, 2, [_assign(w, 2, cell, target)])
 		_expect("%s is refused" % String(row[0]), not bool(res.get("ok", true)))
 		_expect("%s names the reason" % String(row[0]),
 			String(res.get("fatal_reason", "")).find(String(row[2])) >= 0)
 		_expect("%s leaves the world untouched" % String(row[0]),
-			_cash(w) == cash_before and int(w.ext.get_country_state_hash()) == hash_before)
-	# Releasing a cell that is not locked.
-	var w2 := _world(5 * CHANGE_COST)
+			int(w.ext.get_country_state_hash()) == hash_before)
+	# Releasing an already-independent cell (cell 9) is refused with NOOP.
+	var w2 := _world(0)
 	if not w2.is_empty():
-		var res2: Dictionary = _run_day(w2, 2, [_release(w2, 2, 1)])
-		_expect("release of an unlocked cell is refused", not bool(res2.get("ok", true)))
-		_expect("release refusal names the reason",
+		var res2: Dictionary = _run_day(w2, 2, [_release(w2, 2, 9)])
+		_expect("release of an independent cell is refused", not bool(res2.get("ok", true)))
+		_expect("release refusal names noop",
 			String(res2.get("fatal_reason", "")).find("assignment_noop") >= 0)
+	# Releasing a district seat is refused with CENTER_PROTECTED.
+	var w_seat := _world(0)
+	if not w_seat.is_empty():
+		var res_seat: Dictionary = _run_day(w_seat, 2, [_release(w_seat, 2, 4)])
+		_expect("release of a seat is refused", not bool(res_seat.get("ok", true)))
+		_expect("seat release refusal names center_protected",
+			String(res_seat.get("fatal_reason", "")).find("center_protected") >= 0)
 	# Assigning a cell to the district it is already in.
-	var w3 := _world(5 * CHANGE_COST)
+	var w3 := _world(0)
 	if not w3.is_empty():
 		var res3: Dictionary = _run_day(w3, 2, [_assign(w3, 2, 1, int(w3.cap_did))])
 		_expect("assigning to the current district is refused", not bool(res3.get("ok", true)))
-	# A malformed command never reaches the queue.
-	var w4 := _world(5 * CHANGE_COST)
+	# Malformed command never reaches the queue.
+	var w4 := _world(0)
 	if not w4.is_empty():
 		var bad: Dictionary = w4.ext.submit_country_commands(_commands([_assign(w4, 2, -1, int(w4.cap_did))]))
 		_expect("negative cell is refused at admission", not bool(bad.get("ok", true)))
 		var bad_district: Dictionary = w4.ext.submit_country_commands(_commands([_assign(w4, 2, 3, 0)]))
 		_expect("district id 0 is refused at admission", not bool(bad_district.get("ok", true)))
-	# The treasury has to cover the fee.
-	var poor := _world(CHANGE_COST - 1)
-	if not poor.is_empty():
-		var res5: Dictionary = _run_day(poor, 2, [_assign(poor, 2, 3, int(poor.cap_did))])
-		_expect("an unaffordable change is refused", not bool(res5.get("ok", true)))
-		_expect("the refusal names the treasury",
-			String(res5.get("fatal_reason", "")).find("cash_insufficient") >= 0)
-		_expect("nothing was charged", _cash(poor) == CHANGE_COST - 1)
 
 
-func _case_seat_move_voids_locks() -> void:
-	var w := _world(5 * CHANGE_COST)
+func _case_seat_move_preserves_and_prunes() -> void:
+	# Rule 4: Moving east seat from 4 -> 6 preserves reachable members (4,5,6,7)
+	# including old seat 4, and prunes out-of-reach member 2 (dist 64 > 50 from cell 6) to -1.
+	var w := _world(0)
 	if w.is_empty():
 		return
-	var cap := int(w.cap_did)
 	var east := int(w.east_did)
-	# Cell 2 is next to cell 3 (east): lock it to east.
-	var res: Dictionary = _run_day(w, 2, [_assign(w, 2, 2, east)])
-	_expect("assign cell 2 to east commits", bool(res.get("ok", false)))
-	_expect("cell 2 belongs to east", _did(w, 2) == east)
+	var assign_res: Dictionary = _run_day(w, 2, [_assign(w, 2, 2, east, 1), _assign(w, 2, 3, east, 2)])
+	_expect("assign cells 2 and 3 to east commits", bool(assign_res.get("ok", false)))
+	_expect("cells 2 and 3 belong to east", _did(w, 2) == east and _did(w, 3) == east)
+
 	var moved: Dictionary = _run_day(w, 3, [{
 		"opcode": CountryFacadeScript.Opcode.MOVE_ADMIN_DISTRICT,
 		"day": 3, "sequence": 1, "handle": int(w.alpha), "aux": east, "cell": 6,
 	}])
-	_expect("seat move commits", bool(moved.get("ok", false)))
-	_expect("moving the seat voids the locks of that district", _locked(w, east).is_empty())
-	_expect("cell 2 falls back to the capital district", _did(w, 2) == cap)
+	_expect("seat move 4 -> 6 commits", bool(moved.get("ok", false)))
+	_expect("old seat 4 stays in east", _did(w, 4) == east)
+	_expect("reachable member 3 (cost 48 <= 50) stays in east", _did(w, 3) == east)
+	_expect("reachable member 5 stays in east", _did(w, 5) == east)
+	_expect("reachable member 7 stays in east", _did(w, 7) == east)
+	_expect("out-of-reach member 2 (cost 64 > 50) pruned to independent (-1)", _did(w, 2) == -1)
 
 
-func _case_cascade_release() -> void:
-	var w := _world(8 * CHANGE_COST)
+func _case_cross_water_assign_persists() -> void:
+	# Line: 0 (capital land) - 1 (shallow water) - 2 (island land) - 3 (island land)
+	var ext: Object = ClassDB.instantiate("DCWorldExt")
+	ext.create_entities(4)
+	var profile := {"country_runtime_mode": "ACTIVE", "starting_technology_ids": PackedStringArray()}
+	ext.configure_country(_catalog, profile, 4, 77)
+	var wmask := PackedByteArray([0, 1, 0, 0])
+	ext.bootstrap_country({
+		"country_ids": PackedStringArray(["country.island"]),
+		"country_names": PackedStringArray(["Island"]),
+		"country_cash": PackedInt64Array([0]),
+		"territory_offsets": PackedInt32Array([0, 3]),
+		"territory_cells": PackedInt32Array([0, 2, 3]),
+		"capital_cells": PackedInt32Array([0]),
+		"technology_offsets": PackedInt32Array([0, 2]),
+		"technology_indices": PackedInt32Array([_kingdom_idx, _coastal_idx]),
+	}, wmask)
+	var lf := PackedByteArray([4, 2, 4, 4])
+	var veg := PackedByteArray([0, 0, 0, 0])
+	var zeros := PackedByteArray([0, 0, 0, 0])
+	ext.capture_country_district_topology(_line_neighbors(4), lf, veg, zeros, zeros)
+	var handle := int(ext.get_country_cell_summary(0).get("country_handle", 0))
+	var cap_did := int(ext.get_country_cell_district_info(0).get("district_id", -1))
+	# Release island cell 3, then re-assign it across shallow sea: must persist across slices!
+	var rel: Dictionary = ext.submit_country_commands(_commands([{
+		"opcode": CountryFacadeScript.Opcode.CLEAR_CELL_DISTRICT_ASSIGNMENT,
+		"day": 1, "sequence": 1, "handle": handle, "cell": 3,
+	}]))
+	_expect("cross-water release commits",
+		bool(rel.get("ok", false)) and bool(ext.run_country_slice({"day_index": 1}).get("ok", false)))
+	_expect("island cell 3 became independent", int(ext.get_country_cell_district_info(3).get("district_id", -1)) == -1)
+	var asgn: Dictionary = ext.submit_country_commands(_commands([{
+		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
+		"day": 2, "sequence": 1, "handle": handle, "cell": 3, "aux": cap_did,
+	}]))
+	_expect("cross-water re-assign commits",
+		bool(asgn.get("ok", false)) and bool(ext.run_country_slice({"day_index": 2}).get("ok", false)))
+	_expect("island cell 3 stays assigned across shallow sea",
+		int(ext.get_country_cell_district_info(3).get("district_id", -1)) == cap_did)
+
+
+func _case_lost_cell_voids_membership() -> void:
+	var w := _world(0)
+	if w.is_empty():
+		return
+	var cap := int(w.cap_did)
+	_expect("cell 3 starts in capital", _did(w, 3) == cap)
+	var lost: Dictionary = _run_day(w, 2, [{
+		"opcode": CountryFacadeScript.Opcode.TRANSFER_TERRITORY,
+		"day": 2, "sequence": 1, "handle": int(w.beta), "cell": 3,
+	}])
+	_expect("territory transfer commits", bool(lost.get("ok", false)))
+	_expect("lost cell removed from capital members", not _locked(w, cap).has(3))
+
+
+func _case_preview() -> void:
+	var w := _world(0)
 	if w.is_empty():
 		return
 	var cap := int(w.cap_did)
 	var east := int(w.east_did)
-	var chain: Dictionary = _run_day(w, 2, [_assign(w, 2, 2, east, 1), _assign(w, 2, 1, east, 2)])
-	_expect("a chain of two locks commits", bool(chain.get("ok", false)))
-	_expect("both chained cells belong to east", _did(w, 2) == east and _did(w, 1) == east)
-	var cash_before := _cash(w)
-	var cut: Dictionary = _run_day(w, 3, [_release(w, 3, 2)])
-	_expect("releasing the middle cell commits", bool(cut.get("ok", false)))
-	_expect("the dependent lock fell away with it", _locked(w, east).is_empty())
-	_expect("both cells are back in the capital district", _did(w, 2) == cap and _did(w, 1) == cap)
-	_expect("only the explicit release is charged", _cash(w) == cash_before - CHANGE_COST)
-
-
-func _case_lost_cell_voids_lock() -> void:
-	var w := _world(5 * CHANGE_COST)
-	if w.is_empty():
-		return
-	var cap := int(w.cap_did)
-	_expect("lock cell 3", bool(_run_day(w, 2, [_assign(w, 2, 3, cap)]).get("ok", false)))
-	var lost: Dictionary = _run_day(w, 3, [{
-		"opcode": CountryFacadeScript.Opcode.TRANSFER_TERRITORY,
-		"day": 3, "sequence": 1, "handle": int(w.beta), "cell": 3,
-	}])
-	_expect("territory transfer commits", bool(lost.get("ok", false)))
-	_expect("the lock of a lost cell is gone", _locked(w, cap).is_empty())
-
-
-func _case_preview() -> void:
-	var w := _world(5 * CHANGE_COST)
-	if w.is_empty():
-		return
-	var cap := int(w.cap_did)
 	var ext: Object = w.ext
 	var hash_before := int(ext.get_country_state_hash())
-	var view: Dictionary = ext.preview_country_cell_assignment(int(w.alpha), cap, PackedInt32Array(), PackedInt32Array())
+	var view: Dictionary = ext.preview_country_cell_assignment(int(w.alpha), east, PackedInt32Array(), PackedInt32Array())
 	_expect("preview ok", bool(view.get("ok", false)))
 	var governed: PackedInt32Array = view.get("governed_cells", PackedInt32Array())
-	_expect("governed cells cover the reachable land", governed.has(0) and governed.has(7))
-	_expect("cells beyond the foreign land are not governed", not governed.has(9))
+	# East seat at 4 reaches 1..7 (cost <= 48 <= 50), not 0 (cost 64) or 9 (behind Beta).
+	_expect("governed cells reflect target east seat reach (1..7)",
+		governed.has(1) and governed.has(7) and not governed.has(0) and not governed.has(9))
 	var frontier: PackedInt32Array = view.get("legal_frontier", PackedInt32Array())
-	_expect("cell 3 is a legal pick next to the capital district", frontier.has(3))
-	_expect("cell 5 is not adjacent yet", not frontier.has(5))
+	_expect("non-adjacent cell 1 in east reach is a legal pick", frontier.has(1))
+	_expect("cell 3 in east reach is a legal pick", frontier.has(3))
 	_expect("seats are never offered", not frontier.has(4) and not frontier.has(0))
-	var pending := PackedInt32Array([3, 5, 9, 8])
-	var plan: Dictionary = ext.preview_country_cell_assignment(int(w.alpha), cap, pending, PackedInt32Array())
-	_expect("preview accepts the legal pick", (plan.get("accepted_assign_cells", PackedInt32Array()) as PackedInt32Array).has(3))
+	var pending := PackedInt32Array([1, 0, 9, 8])
+	var plan: Dictionary = ext.preview_country_cell_assignment(int(w.alpha), east, pending, PackedInt32Array())
+	_expect("preview accepts cell 1 within east reach",
+		(plan.get("accepted_assign_cells", PackedInt32Array()) as PackedInt32Array).has(1))
 	var reasons := {}
 	for row in plan.get("rejected", []):
 		reasons[int(row.get("cell", -1))] = String(row.get("reason", ""))
-	_expect("preview rejects the cell that is still not adjacent",
-		String(reasons.get(9, "")).find("out_of_range") >= 0)
-	_expect("preview rejects foreign land", String(reasons.get(8, "")).find("cell_invalid") >= 0)
-	_expect("preview charges only accepted picks",
-		int(plan.get("total_cost", -1)) == CHANGE_COST * (plan.get("accepted_assign_cells", PackedInt32Array()) as PackedInt32Array).size())
-	_expect("preview reports affordability", bool(plan.get("affordable", false)))
-	var chain: Dictionary = ext.preview_country_cell_assignment(int(w.alpha), cap, PackedInt32Array([3, 4, 5]), PackedInt32Array())
-	var chain_rejected := {}
-	for row in chain.get("rejected", []):
-		chain_rejected[int(row.get("cell", -1))] = String(row.get("reason", ""))
-	_expect("click order matters: a pick next to an earlier pick is legal",
-		(chain.get("accepted_assign_cells", PackedInt32Array()) as PackedInt32Array).has(3))
-	_expect("preview refuses the seat in a chain", String(chain_rejected.get(4, "")).find("center_protected") >= 0)
+	_expect("preview refuses capital seat 0", String(reasons.get(0, "")).find("center_protected") >= 0)
+	_expect("preview rejects out-of-range cell 9", String(reasons.get(9, "")).find("out_of_range") >= 0)
+	_expect("preview rejects foreign land 8", String(reasons.get(8, "")).find("cell_invalid") >= 0)
+	_expect("preview reports zero cost and affordable even with zero cash",
+		int(plan.get("total_cost", -1)) == 0 and bool(plan.get("affordable", false)))
 	_expect("preview never changes state", int(ext.get_country_state_hash()) == hash_before)
+	# Also verify capital preview refuses east cell 5 (out of capital reach).
+	var cap_plan: Dictionary = ext.preview_country_cell_assignment(int(w.alpha), cap, PackedInt32Array([5]), PackedInt32Array())
+	var cap_reasons := {}
+	for row in cap_plan.get("rejected", []):
+		cap_reasons[int(row.get("cell", -1))] = String(row.get("reason", ""))
+	_expect("capital preview rejects east cell 5 as out_of_range",
+		String(cap_reasons.get(5, "")).find("out_of_range") >= 0)
 
 
 func _case_save_roundtrip() -> void:
-	var w := _world(5 * CHANGE_COST)
+	var w := _world(0)
 	if w.is_empty():
 		return
-	var cap := int(w.cap_did)
+	var east := int(w.east_did)
 	var ext: Object = w.ext
-	_expect("lock cell 3", bool(_run_day(w, 2, [_assign(w, 2, 3, cap)]).get("ok", false)))
+	_expect("assign cell 1 to east and release cell 7",
+		bool(_run_day(w, 2, [_assign(w, 2, 1, east, 1), _release(w, 2, 7, 2)]).get("ok", false)))
 	var bytes := _save_country(ext)
 	_expect("save bytes non-empty", not bytes.is_empty())
 	var restored: Object = ClassDB.instantiate("DCWorldExt")
@@ -334,10 +369,9 @@ func _case_save_roundtrip() -> void:
 	vegs.fill(6)
 	restored.capture_country_district_topology(_line_neighbors(10), landforms, vegs, zeros, zeros)
 	_expect("restore succeeds", _restore_country(restored, bytes))
-	_expect("restored lock is in force", int(restored.get_country_cell_district_info(3).get("district_id", -1)) == cap)
+	_expect("restored assignment is in force", int(restored.get_country_cell_district_info(1).get("district_id", -1)) == east)
+	_expect("restored independent cell stays -1", int(restored.get_country_cell_district_info(7).get("district_id", -1)) == -1)
 	_expect("restored state hash matches", int(restored.get_country_state_hash()) == int(ext.get_country_state_hash()))
-	var cash_restored := int(restored.get_country_treasury_snapshot(int(w.alpha)).get("cash", -1))
-	_expect("restored cash matches", cash_restored == _cash(w))
 	# A corrupted lock section must be refused as a whole.
 	var corrupt := bytes.duplicate()
 	var broken: Object = ClassDB.instantiate("DCWorldExt")
@@ -346,16 +380,6 @@ func _case_save_roundtrip() -> void:
 	broken.capture_country_district_topology(_line_neighbors(10), landforms, vegs, zeros, zeros)
 	corrupt.resize(corrupt.size() - 8)
 	_expect("a truncated save is refused", not _restore_country(broken, corrupt))
-
-
-func _case_unaffordable() -> void:
-	var w := _world(CHANGE_COST)
-	if w.is_empty():
-		return
-	var cap := int(w.cap_did)
-	_expect("the last affordable change goes through",
-		bool(_run_day(w, 2, [_assign(w, 2, 3, cap)]).get("ok", false)))
-	_expect("the treasury is empty afterwards", _cash(w) == 0)
 
 
 func _line_neighbors(n: int) -> PackedInt32Array:

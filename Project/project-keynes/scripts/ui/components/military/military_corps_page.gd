@@ -5,6 +5,7 @@ extends BoxContainer
 const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 const Read := preload("res://scripts/ui/military_situation_projection.gd")
 const Editor := preload("res://scripts/ui/components/military/military_corps_editor.gd")
+const Gear := preload("res://scripts/ui/military_gear_model.gd")
 const NEW_CORPS := -1
 
 signal map_requested(id: int)
@@ -213,7 +214,11 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 	var quota := {}
 	var held := {}
 	var pairs: PackedInt32Array = row.get("int_pairs", PackedInt32Array())
-	for i in range(0, pairs.size(), 2): quota[pairs[i]] = pairs[i + 1]
+	var troop_types: int = _vm.catalog().get("units", []).size()
+	var mix := {}
+	for i in range(0, pairs.size(), 2):
+		if pairs[i] >= troop_types: mix[pairs[i] - troop_types] = pairs[i + 1]
+		else: quota[pairs[i]] = pairs[i + 1]
 	var actual = row.get("actual_pairs", PackedInt64Array())
 	for i in range(0, actual.size(), 2): held[int(actual[i])] = int(actual[i + 1])
 	var units := quota.keys()
@@ -225,8 +230,8 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 		var want := int(quota.get(unit, 0))
 		Kit.say(line.get_meta("count"), "%s / %s 人" % [Kit.heads(have), Kit.heads(want)],
 			Kit.FOE if have == 0 and want > 0 else Kit.INK))
-	_fit.text = ""
-	_fit.visible = false
+	_fit.text = _equipment_text(mix, row.get("gear_held", PackedInt32Array()))
+	_fit.visible = not _fit.text.is_empty()
 	var recent := [["补员到达", "%s 人" % Kit.heads(row.get("arrived_30", 0)), Kit.INK],
 		["战损", "%s 人" % Kit.heads(row.get("losses_30", 0)), Kit.FOE if int(row.get("losses_30", 0)) else Kit.INK],
 		["实付军饷", MilitaryViewModel._money_text(row.get("paid_payroll_30", 0)), Kit.INK]]
@@ -241,6 +246,23 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 	_open.visible = war and idle and Read.open_front_block(snap).is_empty()
 	_edit.visible = not closing
 	fit_sheet.call_deferred()
+
+
+## The corps' mix, with how much of each piece is actually in hand.
+func _equipment_text(mix: Dictionary, held: PackedInt32Array) -> String:
+	var ready := {}
+	for i in range(0, held.size(), 2): ready[held[i]] = held[i + 1]
+	var parts := PackedStringArray()
+	for index in mix:
+		var text := "%s %d%%" % [Gear.title(_vm, index), int(mix[index]) / 100]
+		if ready.has(index) and int(ready[index]) < 65536:
+			text += "（到位 %d%%）" % floori(int(ready[index]) * 100.0 / 65536.0)
+		parts.append(text)
+	# Entries outside the ordered mix are old pieces still serving.
+	for index in ready:
+		if not mix.has(index):
+			parts.append("旧%s顶替 %d%%" % [Gear.title(_vm, index), floori(int(ready[index]) * 100.0 / 65536.0)])
+	return "装备：" + " · ".join(parts) if not parts.is_empty() else ""
 
 
 ## Wrapped text only knows its height once it has a width.

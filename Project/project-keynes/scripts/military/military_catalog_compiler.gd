@@ -5,6 +5,7 @@ const CatalogValidation = preload("res://scripts/military/military_catalog_valid
 
 const StateBuildings = preload("res://scripts/military/military_catalog_state_buildings.gd")
 
+const GearCompiler = preload("res://scripts/military/military_catalog_gear.gd")
 const CatalogSchema = preload("res://scripts/military/military_catalog_schema.gd")
 
 const WaterUnlocks = preload("res://scripts/military/military_catalog_water_unlocks.gd")
@@ -180,7 +181,7 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	var unlock_tech_ids := PackedInt32Array()
 	var unlock_bits := {}
 
-	var categories_result := _compile_categories(data.get("equipment_categories", []),
+	var categories_result := GearCompiler.compile_categories(data.get("equipment_categories", []),
 		good_index, good_ids.size())
 	if not bool(categories_result.get("ok", false)):
 		return categories_result
@@ -196,6 +197,13 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	var units: Array = unit_result.get("units", [])
 	unlock_tech_ids = unit_result.get("unlock_tech_ids", PackedInt32Array())
 	unlock_bits = unit_result.get("unlock_bits", {})
+
+	var gear_result := GearCompiler.compile(data.get("gear", []), category_index, categories,
+		tech_index, unlock_tech_ids, unlock_bits, MAX_UNIT_STAT)
+	if not bool(gear_result.get("ok", false)):
+		return gear_result
+	unlock_tech_ids = gear_result.get("unlock_tech_ids", unlock_tech_ids)
+	unlock_bits = gear_result.get("unlock_bits", unlock_bits)
 
 	var economy_tag_offsets: PackedInt32Array = economy_catalog.get(
 		"building_technology_tag_offsets", PackedInt32Array())
@@ -269,6 +277,7 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 		"frontage": frontage,
 		"schema": SCHEMA_VERSION,
 		"units": units,
+		"gear": gear_result.get("gear", []),
 		"categories": categories,
 		"state_buildings": state_buildings,
 		"supply_goods": supply.get("supply_goods", []),
@@ -298,80 +307,6 @@ static func validate(catalog: Dictionary, economy_catalog: Dictionary,
 
 
 # ---------------------------------------------------------------- internals
-
-static func _compile_categories(raw_categories, good_index: Dictionary,
-		good_count: int) -> Dictionary:
-	var categories: Array = []
-	var ammunition_candidates := PackedInt32Array()
-	var ammunition_qualities := PackedInt32Array()
-	var seen := {}
-	for raw_value in raw_categories:
-		if not raw_value is Dictionary:
-			return _fail("military_equipment_category_not_object")
-		var raw: Dictionary = raw_value
-		var category_id := String(raw.get("id", "")).strip_edges()
-		if category_id.is_empty() or seen.has(category_id):
-			return _fail("military_equipment_category_id_invalid")
-		seen[category_id] = true
-		var goods := PackedInt32Array()
-		var qualities := PackedInt32Array()
-		var rows: Array = raw.get("goods", [])
-		for row_value in rows:
-			if not row_value is Dictionary:
-				return _fail("military_equipment_good_not_object")
-			var row: Dictionary = row_value
-			var good := _index_optional(good_index, String(row.get("good", "")))
-			if good < 0 or good >= good_count:
-				return _fail("military_equipment_good_unknown: %s" % String(
-					row.get("good", "")))
-			var quality := clampi(int(row.get("quality", 1)), 1, 5)
-			goods.append(good)
-			qualities.append(quality)
-		if goods.is_empty():
-			return _fail("military_equipment_category_empty: %s" % category_id)
-		# Native walks candidates quality-ascending, fewer goods first, so the
-		# densest packing is chosen only when it is not worse in quality.
-		var order := _quality_order(qualities)
-		var sorted_goods := PackedInt32Array()
-		var sorted_qualities := PackedInt32Array()
-		for k in order:
-			sorted_goods.append(goods[k])
-			sorted_qualities.append(qualities[k])
-		categories.append({
-			"id": category_id,
-			# Display copy for equipment slots (兵器 / 护具 / 火器 …); the native
-			# parser only reads `id/goods/qualities`.
-			"name": String(raw.get("name", "")).strip_edges(),
-			"goods": sorted_goods,
-			"qualities": sorted_qualities,
-		})
-		if category_id == "ammunition":
-			ammunition_candidates = sorted_goods
-			ammunition_qualities = sorted_qualities
-	return {
-		"ok": true,
-		"categories": categories,
-		"ammunition_candidates": ammunition_candidates,
-		"ammunition_qualities": ammunition_qualities,
-	}
-
-
-static func _quality_order(qualities: PackedInt32Array) -> PackedInt32Array:
-	var order := PackedInt32Array()
-	order.resize(qualities.size())
-	for i in range(qualities.size()):
-		order[i] = i
-	# Insertion sort: candidate lists are at most five entries.
-	for i in range(1, order.size()):
-		var key := order[i]
-		var key_quality := qualities[key]
-		var j := i - 1
-		while j >= 0 and qualities[order[j]] > key_quality:
-			order[j + 1] = order[j]
-			j -= 1
-		order[j + 1] = key
-	return order
-
 
 static func _compile_units(raw_units, category_index: Dictionary,
 		good_index: Dictionary, good_default_price: PackedInt32Array,
@@ -499,6 +434,11 @@ static func _compile_units(raw_units, category_index: Dictionary,
 			"tech": tech_id,
 			"class": class_index,
 			"militia": is_militia,
+			# Conscripts are only called up as far as the mobilization band says.
+			"mobilized": bool(raw.get("mobilized", false)),
+			"wage": clampf(float(raw.get("wage", 1.0)), 0.0, 4.0),
+			# Share of a piece's bonus the troop type masters, by gear complexity.
+			"proficiency": GearCompiler.proficiency(raw.get("proficiency", [1.0, 1.0, 1.0])),
 			"era": era,
 			"unlock_bit": unlock_bit,
 			"attack": attack,

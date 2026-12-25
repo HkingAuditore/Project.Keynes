@@ -162,8 +162,15 @@ void build_scratch(const MilitaryCore &core, const MilitaryWorldDigest &digest, 
         if (slot < 0 || slot >= cap) continue;
         if (unit < 0 || (size_t)unit >= core._catalog.units.size()) continue;
         const MilitaryUnitType &u = core._catalog.units[(size_t)unit];
-        int64_t ad = (int64_t)u.attack_q16 + (int64_t)u.defense_q16;
-        if (unit == core._catalog.militia_unit) ad = mul_div(ad, era_factor_militia_q16(core.militia_era(slot)), MILITARY_Q16);
+        int64_t attack = u.attack_q16, defense = u.defense_q16;
+        if (lots.location_kind[i] == MILITARY_LOT_ARMY && size_t(lots.location[i]) < core._armies.cell.size() &&
+            core._armies.active[lots.location[i]]) {
+            const MilitaryGearEffect gear = core.gear_effect(lots.location[i]);
+            attack = mul_div(attack, int64_t(gear.foot_attack_q16) + gear.gun_attack_q16, MILITARY_Q16);
+            defense = mul_div(defense, int64_t(gear.foot_defense_q16) + gear.gun_defense_q16, MILITARY_Q16);
+        }
+        int64_t ad = attack + defense;
+        if (unit == core._catalog.militia_unit) ad = mul_div(ad, core.militia_scale_q16(slot), MILITARY_Q16);
         const int64_t power = mul_div(lots.count[i], ad, 2 * (int64_t)MILITARY_Q16);
         s.strength[slot] += power;
         // No national intelligence feed exists. Count only direct sightings
@@ -194,7 +201,7 @@ void build_scratch(const MilitaryCore &core, const MilitaryWorldDigest &digest, 
             const int64_t people = (size_t)c < digest.cell_population.size() ? digest.cell_population[(size_t)c] : 0;
             if (them < 0 || them >= cap || people <= 0) continue;
             const int64_t power = mul_div(mul_div(people, kPopCapPeaceBp, 10000) + 1, mul_div((int64_t)militia.attack_q16 +
-                militia.defense_q16, era_factor_militia_q16(core.militia_era(them)), MILITARY_Q16), 2 * (int64_t)MILITARY_Q16);
+                militia.defense_q16, core.militia_scale_q16(them), MILITARY_Q16), 2 * (int64_t)MILITARY_Q16);
             std::array<int32_t, 6> told{};
             size_t n = 0;
             for (size_t dir = 0; dir < 6; ++dir) {
@@ -230,30 +237,6 @@ void build_scratch(const MilitaryCore &core, const MilitaryWorldDigest &digest, 
             }
         }
     }
-}
-
-// Equipment value of 100 heads in MONEY_SCALE (floor 1 money so equipment-free
-// units still rank by raw power).
-int64_t equipment_value(const MilitaryCore &core, const AiScratch &s, const MilitaryUnitType &u, int slot) {
-    int64_t value = MILITARY_MONEY_SCALE;
-    for (int32_t k = 0; k < u.slot_count && k < MILITARY_MAX_EQUIP_SLOTS; ++k) {
-        const int32_t cat = u.slot_category[(size_t)k];
-        if (size_t(cat) >= core._catalog.categories.size()) continue;
-        const auto &prices = s.category_price[size_t(slot) * core._catalog.categories.size() + cat];
-        const int64_t qty = u.slot_qty_per_100[(size_t)k];
-        if (qty <= 0) continue;
-        const int32_t minimum = clamp32((int32_t)u.slot_min_quality[(size_t)k], 1, 5);
-        int64_t unit_price = prices[(size_t)minimum];
-        if (unit_price <= 0 && u.slot_core[(size_t)k] == 0)
-            unit_price = prices[1];
-        if (unit_price <= 0) {
-            if (u.slot_core[(size_t)k] != 0) return kEquipmentUnavailable;
-            unit_price = MILITARY_MONEY_SCALE;
-        }
-        const int64_t v = mul_div(qty, unit_price, MILITARY_GOODS_SCALE);
-        value += v;
-    }
-    return value;
 }
 
 // Strategic choices read the same dated facts a player can inspect. Never use

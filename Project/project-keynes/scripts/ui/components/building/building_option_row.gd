@@ -8,6 +8,7 @@ class_name BuildingOptionRow
 ## 触摸档只在轻点卡片内容时打开报价详情，底部操作区和展开拉手各自处理点击。
 
 signal build_requested(building_id: StringName)
+signal macro_pick_requested(building_id: StringName, building_name: String)
 signal demolition_requested(building_id: StringName, owner: int)
 signal hover_started(row: Dictionary, source: Control)
 signal hover_ended()
@@ -30,6 +31,7 @@ var _card_style: StyleBoxFlat
 var _fold_closed_style: StyleBoxFlat
 var _fold_open_style: StyleBoxFlat
 var _fold_child_style: StyleBoxFlat
+var _macro_pick_mode := false
 
 @onready var _icon: IconBadge = $Shell/Row/Summary/Icon
 @onready var _name: Label = $Shell/Row/Summary/Name
@@ -103,6 +105,8 @@ func set_row(row: Dictionary, pending: bool = false) -> void:
 		_ready()
 	if building_id != String(row.get("building_id", "")) or int(row.get("existing_count", 0)) <= 0 or \
 			_row_data.get("demolition_owner", -1) != row.get("demolition_owner", -1) or \
+			_row_data.get("military_index", -1) != row.get("military_index", -1) or \
+			bool(_row_data.get("can_demolish", false)) != bool(row.get("can_demolish", false)) or \
 			int(_row_data.get("build_count", 1)) != int(row.get("build_count", 1)):
 		_confirm.stop()
 	_row_data = row.duplicate(true)
@@ -126,7 +130,8 @@ func set_row(row: Dictionary, pending: bool = false) -> void:
 	_apply_group_hint(row)
 	_apply_card_style()
 	_cash.text = String(row.get("cash_text", ""))
-	_demolish.visible = not _is_group() and int(row.get("existing_count", 0)) > 0 and row.has("demolition_owner")
+	_demolish.visible = not _is_group() and int(row.get("existing_count", 0)) > 0 \
+		and (row.has("demolition_owner") or (row.has("military_index") and bool(row.get("can_demolish", false))))
 	_demolish.tooltip_text = _demolish_tooltip_text()
 	_build.tooltip_text = String(row.get("reason_text", "")) if _blocked else _build_tooltip_text()
 	if TouchUI.is_touch():
@@ -291,12 +296,22 @@ func _build_tooltip_text() -> String:
 	return "建造 %d 座%s" % [int(_row_data.get("build_count", 1)), _name.text]
 
 
+func _is_military() -> bool:
+	return _row_data.has("military_index")
+
+
 func _demolish_count() -> int:
 	var existing := int(_row_data.get("existing_count", 0))
-	return mini(maxi(1, int(_row_data.get("build_count", 1))), existing) if existing > 0 else 0
+	if existing <= 0:
+		return 0
+	if _is_military():
+		return 1
+	return mini(maxi(1, int(_row_data.get("build_count", 1))), existing)
 
 
 func _demolish_tooltip_text() -> String:
+	if _is_military():
+		return "拆除一座%s（不返还建材）" % _name.text
 	if int(_row_data.get("demolition_owner", -1)) < 0:
 		return "请在建筑档案中选择业主后拆除"
 	var count := maxi(1, _demolish_count())
@@ -331,7 +346,7 @@ func _on_demolish_pressed() -> void:
 		return
 	_confirm.stop()
 	set_pending(true)
-	demolition_requested.emit(StringName(building_id), int(_row_data.demolition_owner))
+	demolition_requested.emit(StringName(building_id), -1 if _is_military() else int(_row_data.demolition_owner))
 
 
 func _on_fold_handle_pressed() -> void:
@@ -352,13 +367,15 @@ func _apply_button_state() -> void:
 		_fold_handle.accessibility_name = _fold_handle.tooltip_text
 		return
 	_build.text = ""
-	_build.disabled = _blocked or _pending or _row_data.get("quote_stale", false)
-	_cash_row.visible = int(_row_data.get("cash_required", 0)) > 0
+	var is_military := int(_row_data.get("military_index", -1)) >= 0
+	var macro_pickable := _macro_pick_mode and not is_group and not is_military and not building_id.is_empty()
+	_build.disabled = false if macro_pickable else (_blocked or _pending or _row_data.get("quote_stale", false))
+	_cash_row.visible = not macro_pickable and int(_row_data.get("cash_required", 0)) > 0
 	%BuildButton/Action.visible = true
-	%BuildButton/Action.modulate = Color(1, 1, 1, 0.72 if _blocked else 1.0)
-	_build.accessibility_name = _build_tooltip_text()
-	_cash.add_theme_color_override("font_color", _build.get_theme_color("font_disabled_color" if _blocked else "font_color"))
-	var ambiguous := int(_row_data.get("demolition_owner", -1)) < 0
+	%BuildButton/Action.modulate = Color(1, 1, 1, 1.0 if macro_pickable else (0.72 if _blocked else 1.0))
+	_build.accessibility_name = "选择「%s」在地图上连续建造" % String(_row_data.get("name", building_id)) if macro_pickable else _build_tooltip_text()
+	_cash.add_theme_color_override("font_color", _build.get_theme_color("font_disabled_color" if (_blocked and not macro_pickable) else "font_color"))
+	var ambiguous := (not _is_military()) and int(_row_data.get("demolition_owner", -1)) < 0
 	_demolish.disabled = ambiguous or _pending or bool(_row_data.get("quote_stale", false))
 	var confirming := not _confirm.is_stopped()
 	var confirm_count := maxi(1, _demolish_count())
@@ -385,11 +402,22 @@ func _fit_price() -> void:
 	_cash.add_theme_font_size_override("font_size", clampi(floori(17.0 * budget / maxf(width, 1.0)), 11, 17))
 
 
-func _on_build_pressed() -> void:
-	if _pending or not _confirm.is_stopped():
+func set_macro_pick_mode(enabled: bool) -> void:
+	if _macro_pick_mode == enabled:
 		return
+	_macro_pick_mode = enabled
+	_apply_button_state()
+
+
+func _on_build_pressed() -> void:
 	if _is_group():
 		fold_toggled.emit(_fold_action)
+		return
+	if _macro_pick_mode and not building_id.is_empty() and int(_row_data.get("military_index", -1)) < 0:
+		hover_ended.emit()
+		macro_pick_requested.emit(StringName(building_id), String(_row_data.get("name", building_id)))
+		return
+	if _pending or not _confirm.is_stopped():
 		return
 	if _build.disabled or building_id.is_empty():
 		return
@@ -419,6 +447,11 @@ func _on_mouse_exited() -> void:
 func _on_card_gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _macro_pick_mode and not mb.pressed and not _is_group() \
+			and not building_id.is_empty() and int(_row_data.get("military_index", -1)) < 0:
+		hover_ended.emit()
+		macro_pick_requested.emit(StringName(building_id), String(_row_data.get("name", building_id)))
 		return
 	if TouchUI.is_touch():
 		# 滚动区允许按钮事件向上冒泡，只有卡片内容的轻点才能打开报价。

@@ -37,10 +37,47 @@ const EVENTS := {
 			"{from}并不喜欢我们，但他们更怕别的邻国。使者没有掩饰这一点。",
 		],
 		"accept": {"text": "结盟", "effects": ["双方好感 {goodwill}", "双方军队可以过境", "对方开战时会请我们出兵",
-			"拒绝盟友的防守求援会失去同盟"],
+			"拒绝盟友的防守求援会失去同盟并损及外交信誉"],
 			"done": "两国结盟", "after": "约书当众宣读。从今天起，{from}的敌人也会打量我们。"},
 		"refuse": {"text": "暂不结盟", "effects": ["没有惩罚", "对方半年内不再提"],
 			"done": "没有结盟", "after": "使者说他明白，约书原样带了回去。"},
+	},
+	"defensive_pact": {
+		"title": "{from}提议缔结防御协定",
+		"bodies": [
+			"{from}的使者说，世道不太平，若有一方遭人攻打，另一方理当出手相护。",
+			"{from}送来一份防御协定：仅在缔约方遭到宣战时互相驰援，不涉主动出征。",
+			"{from}虽与我们并不热络，但眼下都担心外敌，因此提议守望相助。",
+		],
+		"accept": {"text": "缔结防御协定", "effects": ["双方好感 {goodwill}", "对方遭袭时会请我方防守参战",
+			"拒绝防守求援或毁约将损及外交信誉"],
+			"done": "防御协定已成", "after": "两国互许守望之约，各自记入国书。"},
+		"refuse": {"text": "婉拒", "effects": ["没有惩罚", "对方半年内不再提"],
+			"done": "未签防御协定", "after": "使者收好国书，告辞离去。"},
+	},
+	"trade_agreement": {
+		"title": "{from}请签互惠通商协定",
+		"bodies": [
+			"{from}的使者带来商约：两国互免禁运、压低关税，让商队往来更顺畅。",
+			"{from}提议签订互惠通商协定，{years} 年内双方维持优惠关税并不得互相禁运。",
+			"{from}虽对我们有所保留，但算过商税账后，还是派人来谈通商之约。",
+		],
+		"accept": {"text": "签订商约", "effects": ["双方好感 {goodwill}", "{years} 年内互免禁运且关税不超过优惠档"],
+			"done": "商约已定", "after": "双边商约盖印生效，关口随即下调了商税。"},
+		"refuse": {"text": "婉拒", "effects": ["没有惩罚", "对方半年内不再提"],
+			"done": "未签商约", "after": "使者记下答复，带着商约离开了。"},
+	},
+	"trade": {
+		"title": "{from}派使者前来交易",
+		"bodies": [
+			"{from}的使者摊开一份交易单，言明双方各取所需，若觉得公道便可当场落印。",
+			"{from}送来一份双边交易提议，条件列在单上，请我国斟酌。",
+			"{from}带着一份交易单上门，态度算不上热切，但价码写得很明白。",
+		],
+		"accept": {"text": "达成交易", "effects": ["按清单立即交割，双方好感 {goodwill}"],
+			"done": "交易达成", "after": "双方交换文书，约定的款项、领土与条款随即生效。"},
+		"refuse": {"text": "拒绝交易", "effects": ["没有惩罚", "对方半年内不再重复此议"],
+			"done": "拒绝交易", "after": "使者收起交易单，告辞离去。"},
 	},
 	"gift": {
 		"title": "{from}送来礼物",
@@ -116,7 +153,26 @@ const TERMS := {
 	"at_war": "{from}正与{enemies}交战",
 }
 
-const TREATIES := {"open_borders": "开放边境", "non_aggression": "互不侵犯", "alliance": "同盟", "gift": "赠礼"}
+const TRADE_TERMS := {
+	"get_cash": "我方获得 {amount} 金币",
+	"give_cash": "我方支付 {amount} 金币",
+	"get_cell": "我方获得地块：{place}",
+	"give_cell": "我方转让地块：{place}",
+	"treaty": "双方缔结：{treaty}",
+	"get_lift_embargo": "{from}解除对我国禁运（锁定 5 年）",
+	"give_lift_embargo": "我国解除对{from}禁运（锁定 5 年）",
+	"get_tariff_cap": "{from}将对我国关税上限降至 {rate}%（锁定 5 年）",
+	"give_tariff_cap": "我国将对{from}关税上限降至 {rate}%（锁定 5 年）",
+}
+
+const TREATIES := {
+	"open_borders": "开放边境",
+	"non_aggression": "互不侵犯",
+	"alliance": "同盟",
+	"defensive_pact": "防御协定",
+	"trade_agreement": "互惠通商",
+	"gift": "赠礼",
+}
 const STANCES := {0: "优惠", 1: "正常", 2: "限制", 3: "禁运"}
 
 ## 键为后台的记录种类；值为 [标题, 正文]。
@@ -134,6 +190,8 @@ const NOTICES := {
 	"stayed_out": ["{from}没有出兵", "{from}拒绝了我方的参战请求。"],
 	"peace_refused": ["{from}拒绝议和", "{from}没有接受我方的和约，战争继续。"],
 	"void": ["约定没有成立", "与{from}的约定在答复途中已失去条件，没有生效。"],
+	"trade_deal": ["双边交易达成", "与{from}的双边交易已交割完成。"],
+	"trade_refused": ["{from}拒绝交易", "{from}没有接受我方提出的交易条件。"],
 }
 
 const WARS := {
@@ -146,5 +204,5 @@ const WARS := {
 
 
 static func packet() -> Dictionary:
-	return {"events": EVENTS, "terms": TERMS, "treaties": TREATIES, "stances": STANCES,
-		"notices": NOTICES, "wars": WARS}
+	return {"events": EVENTS, "terms": TERMS, "trade_terms": TRADE_TERMS,
+		"treaties": TREATIES, "stances": STANCES, "notices": NOTICES, "wars": WARS}

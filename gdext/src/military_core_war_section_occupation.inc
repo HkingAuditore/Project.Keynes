@@ -28,11 +28,13 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
     int64_t riders = 0, column = 0;
     for (int slot = _cell_head[from_cell]; slot >= 0; slot = _armies.next_in_cell[slot]) {
         if (!_armies.active[slot] || _armies.owner_slot[slot] != attacker || _armies.engagement[slot] != index) continue;
+        const int64_t mounted_q16 = gear_effect(slot).mobile_share_q16;
         military_for_each_lot(*this, (uint8_t)MILITARY_LOT_ARMY, slot, [&](int32_t i) {
             const int32_t unit = _lots.unit_type[(size_t)i];
             if (unit < 0 || (size_t)unit >= _catalog.units.size()) return;
             column += _lots.count[(size_t)i];
             if (_catalog.units[(size_t)unit].unit_class == MILITARY_CLASS_MOBILE) riders += _lots.count[(size_t)i];
+                else riders += mil::mul_div(_lots.count[(size_t)i], mounted_q16, MILITARY_Q16);
         });
     }
     const int32_t previous = effective_controller(*this, digest, target);
@@ -50,6 +52,13 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
     out.push_back(control);
     ++_report.intents_emitted;
     set_controller(target, attacker);
+    // The push built up against this cell is spent with it; it must not fall
+    // through onto the next cell behind it.
+    for (auto &front : _fronts) {
+        if (front.focus_target_cell[0] != target && front.focus_target_cell[1] != target) continue;
+        front.push_q16 = 32768;
+        front.focus_target_cell[0] = front.focus_target_cell[1] = -1;
+    }
     // Whoever held an opening from this cell has just lost it.
     auto gain = std::lower_bound(_breakthroughs.begin(), _breakthroughs.end(), target,
         [](const auto &row, int32_t cell) { return row.cell < cell; });

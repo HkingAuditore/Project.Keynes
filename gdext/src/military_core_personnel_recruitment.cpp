@@ -81,7 +81,7 @@ int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &diges
     for (const auto &group : core._corps) {
         if (group.country != core.country_handle_for_slot(s) || group.is_template || group.closing) continue;
         for (size_t i = 0; i < group.quotas.size(); i += 2)
-            if (group.quotas[i] == core.catalog().militia_unit) wanted += group.quotas[i + 1];
+            if (group.quotas[i] == core.catalog().militia_unit) wanted += core.quota_heads(group, i);
     }
     if (!wanted) return open_sum;
     QuotaCell local;
@@ -154,7 +154,7 @@ void MilitaryCore::prepare_mobilization_preview() {
         const auto heads = country_soldiers(s);
         std::vector<bool> wanted(_catalog.units.size(), false);
         for (const auto &row : _corps) if (!row.is_template && row.country == _policy_handle[slot])
-            for (size_t k = 0; k < row.quotas.size(); k += 2) wanted[row.quotas[k]] = true;
+            for (size_t k = 0; k < row.quotas.size(); k += 2) if (quota_heads(row, k) > 0) wanted[row.quotas[k]] = true;
         int64_t course = 0;
         for (size_t i = 0; i < wanted.size(); ++i) {
             if (int32_t(i) == _catalog.militia_unit || !wanted[i]) continue;

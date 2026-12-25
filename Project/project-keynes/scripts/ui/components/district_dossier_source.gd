@@ -137,7 +137,7 @@ static func confirm_removal(ws, entry: Dictionary, clicked := true) -> bool:
 		return false
 	if ws._armed_reset_tax_id > 0:
 		ws._disarm_actions()
-	var message := "再次点击确认撤销「%s」，%d 格就近并入邻区或退回散地。" % [
+	var message := "再次点击确认撤销「%s」，原辖区 %d 格将退回独立散地。" % [
 		ws._effective_district_name(entry), int(entry.get("cell_count", 0))]
 	var pending := false
 	if ws._player_controller.has_method("preview_admin_district"):

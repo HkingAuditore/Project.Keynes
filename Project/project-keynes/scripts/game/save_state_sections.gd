@@ -14,8 +14,14 @@ static func _collect_sections(owner, saved_paused: bool, saved_speed: float,
 	return _collect_sections_impl(owner, saved_paused, saved_speed, native_bundle, defer_provider_hashes)
 
 
+static func _game_flow() -> Node:
+	var loop := Engine.get_main_loop()
+	return loop.root.get_node_or_null("GameFlow") if loop is SceneTree else null
+
+
 static func capture_header(day: int, seed: int, reason: String, manifest: Array) -> Dictionary:
-	var config: Dictionary = GameFlow.session().get("new_game_config", {})
+	var flow := _game_flow()
+	var config: Dictionary = flow.session().get("new_game_config", {}) if flow != null else {}
 	var base: Dictionary = config.get("base", {})
 	var country: Dictionary = config.get("country", {})
 	return {
@@ -160,8 +166,8 @@ static func _provider_context(owner, host: Node, generator: RefCounted,
 		"saved_paused": saved_paused,
 		"saved_speed": saved_speed,
 		"clock": owner._world_clock,
-		"session": GameFlow.session(),
-		"set_session": GameFlow.set_session,
+		"session": _game_flow().session() if _game_flow() != null else {},
+		"set_session": _game_flow().set_session if _game_flow() != null else Callable(),
 		"player": owner._player_controller,
 		"viewport": owner.get_viewport(),
 		"clock_restored": Callable(owner, "_clock_restored"),

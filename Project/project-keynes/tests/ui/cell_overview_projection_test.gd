@@ -14,6 +14,7 @@ func _run() -> void:
 	_check_price_axis(failures)
 	_check_price_compare(failures)
 	_check_market_scope(failures)
+	_check_good_total_demand_bar(failures)
 	_check_economy_split(failures)
 	await _check_segment_memory_and_focus(failures)
 	if failures.is_empty():
@@ -329,3 +330,46 @@ func _check_market_scope(failures: PackedStringArray) -> void:
 		snap.flow_days = 0
 		if not projection.daily_local_flow(snap, 0).is_empty() or not projection.daily_local_flow(snap, 1).is_empty():
 			failures.append("unpublished local output must not be imputed")
+
+
+func _check_good_total_demand_bar(failures: PackedStringArray) -> void:
+	var row := {
+		"household_demand_float": 600.0,
+		"business_demand_float": 200.0,
+		"supply_float": 400.0,
+	}
+	var detail: Dictionary = CellInspectorViewModel.good_dossier_model(row)
+	var bars: Array = detail.get("demand_supply_bars", [])
+	if bars.size() != 2:
+		failures.append("demand_supply_bars should merge household and business demand into 2 rows, got %d" % bars.size())
+		return
+	var demand_row: Dictionary = bars[0]
+	var supply_row: Dictionary = bars[1]
+	if String(demand_row.get("id", "")) != "total_demand" or String(demand_row.get("label", "")) != "总需求":
+		failures.append("first demand_supply bar must be total_demand/总需求")
+	if String(supply_row.get("id", "")) != "local_supply":
+		failures.append("second demand_supply bar must be local_supply")
+	if absf(float(demand_row.get("value", 0.0)) - 1.0) > 1e-4 or absf(float(supply_row.get("value", 0.0)) - 0.5) > 1e-4:
+		failures.append("total_demand and local_supply must share the same scale (expected 1.0 and 0.5)")
+	var segs: Array = demand_row.get("segments", [])
+	if segs.size() != 2:
+		failures.append("total_demand bar must carry 2 color segments (household + business)")
+		return
+	var hh_seg: Dictionary = segs[0]
+	var biz_seg: Dictionary = segs[1]
+	if absf(float(hh_seg.get("value", 0.0)) - 600.0) > 1e-4 or absf(float(biz_seg.get("value", 0.0)) - 200.0) > 1e-4:
+		failures.append("total_demand segment values must preserve household and business demand")
+	if hh_seg.get("color") == biz_seg.get("color"):
+		failures.append("household and business demand segments must use distinct colors")
+	var chart := DossierBarList.new()
+	chart.label_width = 96.0
+	chart.value_width = 76.0
+	chart.size = Vector2(400.0, 120.0)
+	chart.set_rows(bars)
+	if chart.custom_minimum_size.y <= chart.row_height * 2.0:
+		failures.append("segmented bar list should reserve vertical space for its legend")
+	if chart._row_at(Vector2(20.0, 10.0)) != 0:
+		failures.append("point inside total_demand row should hit row 0")
+	if chart._row_at(Vector2(20.0, chart.custom_minimum_size.y - 6.0)) != 1:
+		failures.append("point inside local_supply row should hit row 1")
+	chart.free()

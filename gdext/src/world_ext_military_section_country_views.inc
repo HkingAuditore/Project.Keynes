@@ -270,11 +270,14 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         entry["name"] = name;
         PackedInt32Array quotas;
         int64_t total = 0;
-        for (size_t i = 0; i < row.quotas.size(); ++i) {
-            quotas.push_back(row.quotas[i]);
-            if (i % 2) total += row.quotas[i];
-        }
+        for (auto value : military_establishment_wire(row, int32_t(core->catalog().units.size())))
+            quotas.push_back(value);
+        for (size_t i = 1; i < row.quotas.size(); i += 2) total += row.quotas[i];
         entry["int_pairs"] = quotas;
+        // How much of each mixed piece the body actually holds, in q16.
+        PackedInt32Array gear_held;
+        for (auto value : core->corps_gear_held(row, slot)) gear_held.push_back(value);
+        entry["gear_held"] = gear_held;
         entry["target_heads"] = total;
         entry["quota_daily_cost"] = row.quota_daily_cost;
         if (!row.is_template) {

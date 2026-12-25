@@ -21,7 +21,7 @@ static func validate_compiled(compiled: Dictionary) -> Dictionary:
 	var units: Array = compiled.get("units", [])
 	if units.size() > CatalogSchema.MAX_UNITS:
 		problems.append("unit count %d exceeds %d" % [units.size(), CatalogSchema.MAX_UNITS])
-	# A supply class with unit demand but no candidate goods can never settle:
+	# A supply class with unit or gear demand but no candidate goods can never settle:
 	# procurement (`military_core_logistics.cpp:1064`) and consumption (`:1787`)
 	# both short-circuit on the empty row, while `use.need` still counts it.
 	# Only `equipment` is allowed to stay empty (it uses the slot path).
@@ -44,6 +44,10 @@ static func validate_compiled(compiled: Dictionary) -> Dictionary:
 				demanded = true
 			if demanded:
 				break
+		for gear_value in compiled.get("gear", []):
+			var supply: Dictionary = (gear_value as Dictionary).get("supply", {})
+			if float(supply.get(CatalogSchema.SUPPLY_CLASS_IDS[supply_class], 0.0)) > 0.0:
+				demanded = true
 		if demanded:
 			problems.append("supply class %s has demand but no candidate goods"
 				% CatalogSchema.SUPPLY_CLASS_IDS[supply_class])

@@ -5,6 +5,7 @@ extends RefCounted
 
 const WarDeclarationBannerScript = preload("res://scripts/ui/components/war_declaration_banner.gd")
 const DiplomacyViewModelScript = preload("res://scripts/ui/diplomacy_view_model.gd")
+const DiplomacyTradePickRoutes = preload("res://scripts/ui/game_ui/diplomacy_trade_pick_routes.gd")
 const PlayerControllerScript = preload("res://scripts/game/player_controller.gd")
 
 
@@ -17,6 +18,16 @@ static func bind_diplomacy_workspace(host) -> void:
 	if not diplo.war_details_requested.has_connections():
 		diplo.war_details_requested.connect(func(war_id: int) -> void: open_war(host, war_id))
 		diplo.envoy_requested.connect(func() -> void: open_envoy(host))
+	if diplo.has_signal("trade_map_pick_requested") and not diplo.trade_map_pick_requested.has_connections():
+		diplo.trade_map_pick_requested.connect(func(payload: Dictionary) -> void: DiplomacyTradePickRoutes.begin(host, payload))
+	if diplo.has_signal("trade_session_pause_changed") and not diplo.trade_session_pause_changed.has_connections():
+		diplo.trade_session_pause_changed.connect(func(active: bool) -> void:
+			if host.has_signal("modal_pause_changed"):
+				host.modal_pause_changed.emit(&"diplomacy_trade", active))
+	if diplo.has_method("mount_trade_table_in"):
+		var modal_layer := host.get_node_or_null("UIRoot/ModalLayer") as Control
+		if modal_layer != null:
+			diplo.mount_trade_table_in(modal_layer, host._pause_menu)
 	var cb := Callable(host, "open_war_declaration_ceremony")
 	if not diplo.is_connected("war_declare_ceremony_requested", cb):
 		diplo.connect("war_declare_ceremony_requested", cb)
@@ -105,6 +116,7 @@ static func ensure_banner(host) -> Control:
 
 
 static func open_defender_offer(host, offer: Dictionary) -> void:
+	_pause_game_for_war(host)
 	var banner = ensure_banner(host)
 	if banner == null:
 		return
@@ -113,6 +125,12 @@ static func open_defender_offer(host, offer: Dictionary) -> void:
 	if host._pause_menu != null and host._pause_menu.get_parent() == banner.get_parent():
 		banner.get_parent().move_child(host._pause_menu, banner.get_parent().get_child_count() - 1)
 	banner.open_defender(payload)
+
+
+static func _pause_game_for_war(host) -> void:
+	if host != null and host._player_controller != null \
+			and host._player_controller.has_method("_on_pause_toggled"):
+		host._player_controller._on_pause_toggled(true)
 
 
 static func open_attacker_ceremony(host, payload: Dictionary) -> void:
@@ -147,10 +165,12 @@ static func _submit_attacker_declare(host, target_handle: int, payload: Dictiona
 		PlayerControllerScript.COMMAND_MILITARY_WAR_DECLARE,
 		{"target": target_handle}
 	)
-	if bool(result.get("ok", false)) and host._country_panel != null:
-		var diplo = host._country_panel.get("_diplomacy_workspace")
-		if diplo != null and diplo.has_method("mark_war_declaration_submitted"):
-			diplo.mark_war_declaration_submitted(int(payload.get("target_slot", -1)))
+	if bool(result.get("ok", false)):
+		_pause_game_for_war(host)
+		if host._country_panel != null:
+			var diplo = host._country_panel.get("_diplomacy_workspace")
+			if diplo != null and diplo.has_method("mark_war_declaration_submitted"):
+				diplo.mark_war_declaration_submitted(int(payload.get("target_slot", -1)))
 	banner.apply_attacker_command_result(result)
 
 

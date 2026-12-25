@@ -6,10 +6,13 @@
 
 1. **国家层权威（`NativeCountryRuntime` / PKCN v17）**：
    - 文件：`gdext/src/country_admin_district_solver.{h,cpp}`、`gdext/src/country_runtime_districts.cpp`、`gdext/src/country_runtime_state.h`、`gdext/src/country_runtime_persistence.cpp`、`gdext/src/country_ai_runtime.cpp`。
-   - 每个国家持有 `AdminDistrict` 权威表（`district_id`、`country_slot`、`center_cell`、`tax_policy_id`、`name_override`）；首都自动作为受保护的第 1 个行政中心（不可手动撤销，也不可单独迁治）。玩家用 `COMMAND_MOVE_CAPITAL`（opcode 40，`country.capital.move`）把首都改到另一块本国陆地；该区保留编号、名称和税率，治所跟着过去，该区的手动划界锁定清除。目标格若已是其他治所，整条拒绝。
+   - 每个国家持有 `AdminDistrict` 权威表（`district_id`、`country_slot`、`center_cell`、`tax_policy_id`、`name_override`）；首都自动作为受保护的第 1 个行政中心（不可手动撤销，也不可单独迁治）。玩家用 `COMMAND_MOVE_CAPITAL`（opcode 40，`country.capital.move`）把首都改到另一块本国陆地；该区保留编号、名称、税率及旧治所与原下属地块，仅裁剪超出新治所治理半径或与新治所失联的格子。目标格若已是其他治所，整条拒绝。
    - 国家上限 `district_limit` 与通行代价半径 `district_radius_cost` 随时代基础值 + Modifier 统计量（`country.admin.district_limit_bonus` / `country.admin.district_radius_bonus`）成长。
-   - 多源有界 Dijkstra 求解器使用**静态基线地形（排除季节雪与洪泛）+ 互反运河减半 + 当前河运/海运科技解锁的水体走廊**，仅允许穿行本国陆地与已解锁水体走廊（禁止借道外国或中立陆地）。重叠格按最短通行代价归属（谁近归谁），等距按 `district_id` 升序打破平手；超界或无覆盖领土保持为独立单格本地市场（`_cell_district_id[cell] == -1`）。
-   - 治所地块失守或易主时自动解散对应区划并在当次重算中将残余本国地块就近并入其他可达区划或退回单格本地市场。
+   - **持久化归属模型（Sticky Ownership）**：单源有界 Dijkstra 使用**静态基线地形（排除季节雪与洪泛）+ 互反运河减半 + 当前河运/海运科技解锁的水体走廊**，仅允许穿行本国陆地与已解锁水体走廊（禁止借道外国或中立陆地）。日常推进、科技/时代/运河更新、领土微调或读档时**绝不自动重算洗牌或抢占既有行政区地块**；仅按每个区治所的单源可达掩码裁剪硬失效成员（易主、所属区解散、超出本区治所治理半径或失联）。
+   - **新设行政区首府**：自动吸收该新首府治理半径内尚未归属任何区的独立散地（`-1`），但**绝不抢占**已有行政区的地块。
+   - **AI 国家**：由 `country_ai_core_districts.inc` 在思考周期自动将治理半径内的无主散地划入已有行政区（绝不抢占已有区），剩余超出所有现有治所半径的散地达到阈值后再择优设新治所。
+   - **迁治 / 迁都**：保留原行政区的下属地块（含旧治所格本身），仅裁剪超出新治所治理半径或与新治所失联的格子。
+   - 治所地块失守或易主时自动解散对应区划，原下属地块退回独立单格本地市场（`_cell_district_id[cell] == -1`），不影响其他既有行政区。
    - 区划税率复用现有 `_cell_tax_policies` intern 池，并在每次区划重算后确定性同步 `_cell_tax_policy_ids[cell] = district.tax_policy_id`（未覆盖格置 `0` 沿用国家默认税率）。
    - 冻结读视图 `CountryReadView::Snapshot` 向下游发布 `cell_district_id`、`district_center_cells`、`district_country_slots` 与 `district_topology_hash`。
 
@@ -39,12 +42,12 @@
 - `Project/project-keynes/tests/economy/economy_trade_runtime_test.gd`
 - `Project/project-keynes/tests/ui/tax_control_optimization_test.gd`
 
-## 手动划界(地块锁定,PKCN v18)
+## 手动划界(持久化成员表,PKCN v18+)
 
-- **权威数据**:`NativeCountryRuntime::_cell_district_override`(地块 → district_id,有序映射)与 `_admin_cash_spent_total`(行政支出累计)。后台执行器侧镜像为 `RuntimeCountryPodSnapshot::cell_district_override` / `admin_cash_spent_total`,状态哈希在存在锁定或支出时才混入。
-- **求解**:`solve_country_admin_districts_with_overrides` 先求不含锁定的基线(同时输出治理范围掩码),再清理失效锁定并叠加有效锁定;治所永远属于自己的区。治理范围与锁定无关,不会循环依赖。
-- **命令**:opcode `38` 划入一格(`cell`、`aux = district_id`),opcode `39` 解除一格(`cell`)。合法性由 `admin_district_check_assignment` / `admin_district_check_release` 判定(己方陆地、目标区存在、非治所、在治理范围内、与目标区相邻),参考路径与后台执行器路径共用。每条收取 `ADMIN_DISTRICT_BOUNDARY_CHANGE_COST`,国库不足整条拒绝(参考路径整批拒绝,后台路径逐条拒绝)。
-- **失效**:领土易主、目标区撤销、地块成为治所、出治理范围、与治所失联(连带解除不收费)、治所迁移(清除该区全部锁定)。
-- **Economy 守恒**:`CountryReadView::audit_total_cash()` = `total_cash()` + 行政支出累计,货币审计用它采样开账与结账现金,因此扣款当天 `money_error == 0`;可花现金仍用 `total_cash()`。
+- **权威数据**:`NativeCountryRuntime::_cell_district_override`(非治所地块 → district_id,有序映射)与 `_admin_cash_spent_total`(兼容历史存档的行政支出累计)。后台执行器侧镜像为 `RuntimeCountryPodSnapshot::cell_district_override` / `admin_cash_spent_total`,状态哈希在存在成员或支出时混入。
+- **求解**:`solve_country_admin_districts_with_overrides` 为幂等的持久化归属调和（Sticky Reconcile）：每个行政区治所直属其区，其余成员按所属区治所的单源有界 Dijkstra 可达掩码（含已解锁水体走廊与互反运河）裁剪硬失效项；未入表的本国非治所陆地保持独立散地（`-1`），不自动填满或抢占。
+- **命令**:opcode `38` 划入一格(`cell`、`aux = district_id`),opcode `39` 移出一格变为独立散地(`cell`)。合法性由 `admin_district_check_assignment` / `admin_district_check_release` 判定（己方陆地、目标区存在、非治所、在**目标首府**单源治理半径内即可划入，不要求陆地相邻，天然支持跨已解锁水域），参考路径与后台执行器路径共用。`ADMIN_DISTRICT_BOUNDARY_CHANGE_COST = 0`（免费调整）。
+- **失效**:领土易主、所属区撤销、地块成为治所、超出所属区治所治理半径或与治所失联（含跨水/运河变化导致超界）；迁治/迁都时保留原区成员（含旧治所）并仅裁剪超出新治所半径或失联的格子。
+- **Economy 守恒**:`CountryReadView::audit_total_cash()` = `total_cash()` + 行政支出累计,货币审计用它采样开账与结账现金，兼容历史存档与未来费用配置。
 - **前台读取**:`get_country_districts_snapshot` 每区 `locked_cells`,`get_world_district_overlay_snapshot.locked_cells`,以及只读预览 `preview_cell_assignment`。
 - **自动化验证**:`gdext/tests/country_admin_district_assignment_test.cpp`、`tests/country/country_district_assignment_test.gd`、`tests/country/country_district_assignment_worker_test.gd`、`tests/economy/economy_shared_market_test.gd`、`tests/ui/district_boundary_routes_test.gd`。

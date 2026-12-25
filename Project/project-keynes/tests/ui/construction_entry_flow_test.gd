@@ -550,7 +550,7 @@ func _test_construction_context_helpers() -> void:
 		and String((enriched["jobs"][0] as Dictionary).get("detail", "")).contains("本地失业 180"))
 
 	_expect("regime_display_name resolves catalog Chinese names",
-		ConstructionContext.regime_display_name({"political_regime_key": "classical_liberalism"}) == "古典自由主义")
+		ConstructionContext.regime_display_name({"political_regime_key": "non_intervention"}) == "不干预")
 
 
 func _cell_model(cell_idx: int, player_owned: bool, regime_allowed: bool) -> Dictionary:

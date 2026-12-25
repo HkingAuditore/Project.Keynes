@@ -201,14 +201,30 @@ static func _is_player_owned_cell(host, cell_idx: int) -> bool:
 	var policy: Dictionary = facade.cell_tax_policy_snapshot(cell_idx)
 	if not bool(policy.get("ok", false)):
 		return false
-	var player_handle := int(host._player_controller.player_country_handle()) \
-		if host._player_controller != null and host._player_controller.has_method("player_country_handle") else 0
+	var player_handle := _player_country_handle(host)
 	return player_handle > 0 and int(policy.get("country_handle", 0)) == player_handle
 
 
+static func _player_country_handle(host) -> int:
+	if host._player_controller != null:
+		if host._player_controller.has_method("get_player_country_handle"):
+			return int(host._player_controller.get_player_country_handle())
+		if host._player_controller.has_method("player_country_handle"):
+			return int(host._player_controller.player_country_handle())
+	return 0
+
+
+## GameUIManager 没有 _generator。世界绑定时门面已经落在运行时字段上，
+## 未绑定时再向玩家会话要同一门面。
 static func _country_facade(host):
-	if host._generator != null and host._generator.has_method("get_country_facade"):
-		return host._generator.get_country_facade()
+	if host == null:
+		return null
+	var bound = host.get("_country_runtime_facade")
+	if bound != null:
+		return bound
+	var controller = host.get("_player_controller")
+	if controller != null and controller.has_method("get_country_facade"):
+		return controller.get_country_facade()
 	return null
 
 

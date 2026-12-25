@@ -3,6 +3,7 @@ extends RefCounted
 ## Internal collaborator state owned by player_controller.gd.
 
 var pause_before_menu := false
+var modal_pause_sources: Dictionary = {}
 var era_reward_last_status := "NONE"
 var era_reward_dismissed_generation := 0
 var shown_ideology_generation := 0
@@ -22,3 +23,4 @@ var military_order_radius := 0
 var military_order_target := -1
 var military_order_preview: Dictionary = {}
 var military_order_message := ""
+var military_drag := preload("res://scripts/game/military_corps_drag.gd").new()

@@ -31,6 +31,16 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
             row.quotas.push_back(unit); row.quotas.push_back(heads);
             previous = unit;
         }
+        const auto shares = r.u32();
+        if (shares % 2 || shares > 2 * tmp._catalog.gear.size()) return false;
+        int32_t previous_gear = -1;
+        for (uint32_t n = 0; n < shares; n += 2) {
+            const int32_t gear = r.i32(), bp = r.i32();
+            if (gear <= previous_gear || size_t(gear) >= tmp._catalog.gear.size() || bp <= 0 || bp > 10000)
+                return false;
+            row.mix.push_back(gear); row.mix.push_back(bp);
+            previous_gear = gear;
+        }
         for (auto *list : {&row.armies, &row.incoming}) {
             const auto members = r.u32();
             if (members > assigned.size() || (row.is_template && members)) return false;

@@ -2,8 +2,9 @@ extends Control
 var _settings_before: Dictionary = {}
 
 func _ready() -> void:
-	_settings_before = GameSettings.values()
-	GameSettings.update({"window_mode":"windowed","resolution_width":900,"resolution_height":540},false)
+	var gs := get_node("/root/GameSettings")
+	_settings_before = gs.values()
+	gs.update({"window_mode":"windowed","resolution_width":900,"resolution_height":540},false)
 	DisplayServer.window_set_title("ProjectKeynes - FMOD music prototype")
 	var audio := get_node("/root/GameAudio")
 	var margin := MarginContainer.new()
@@ -48,9 +49,9 @@ func _ready() -> void:
 	var volume := HSlider.new()
 	volume.max_value = 1.0
 	volume.step = 0.01
-	volume.value = float(GameSettings.values().master_volume)
+	volume.value = float(gs.values().master_volume)
 	volume.tooltip_text = "Master volume (this preview does not save settings)"
-	volume.value_changed.connect(func(value: float) -> void: GameSettings.update({"master_volume":value},false))
+	volume.value_changed.connect(func(value: float) -> void: gs.update({"master_volume":value},false))
 	box.add_child(volume)
 	audio.play_prototype()
 	slider.grab_focus()
@@ -65,4 +66,4 @@ func _capture_preview() -> void:
 
 func _exit_tree() -> void:
 	get_node("/root/GameAudio").stop_music()
-	GameSettings.update(_settings_before,false)
+	get_node("/root/GameSettings").update(_settings_before,false)

@@ -54,20 +54,22 @@ func _check_compiler_carries_authored_copy() -> void:
 	for unit_value in units:
 		var unit: Dictionary = unit_value
 		by_id[String(unit.get("id", ""))] = unit
-	var spearmen: Dictionary = by_id.get("bronze_spearmen", {})
-	_expect("compiled unit carries its authored name", String(spearmen.get("name", "")) == "铜甲矛兵",
-		String(spearmen.get("name", "")))
+	var standing: Dictionary = by_id.get("standing", {})
+	_expect("compiled unit carries its authored name", String(standing.get("name", "")) == "常备军",
+		String(standing.get("name", "")))
 	_expect("compiled unit carries its description",
-		not String(spearmen.get("description", "")).is_empty())
+		not String(standing.get("description", "")).is_empty())
 	_expect("compiled unit carries its technology id",
-		String(spearmen.get("tech", "")).begins_with("tech."),
-		String(spearmen.get("tech", "")))
+		String(standing.get("tech", "")) == "tech.military.standing_army",
+		String(standing.get("tech", "")))
 	_expect("militia is gated behind war bands",
 		String(by_id.get("militia", {}).get("tech", "")) == "tech.military.war_bands",
 		String(by_id.get("militia", {}).get("tech", "")))
-	_expect("tribal warriors are gated behind their equipment technology",
-		String(by_id.get("tribal_warriors", {}).get("tech", "")).begins_with("tech."),
-		String(by_id.get("tribal_warriors", {}).get("tech", "")))
+	_expect("conscripts are gated behind conscription",
+		String(by_id.get("conscript", {}).get("tech", "")) == "tech.military.conscription",
+		String(by_id.get("conscript", {}).get("tech", "")))
+	_expect("every gear piece is named and gated", (compiled.get("gear", []) as Array).all(
+		func(row) -> bool: return not String(row.name).is_empty() and String(row.tech).begins_with("tech.")))
 	var categories: Array = compiled.get("categories", [])
 	var named := 0
 	for category_value in categories:
@@ -80,8 +82,8 @@ func _check_compiler_carries_authored_copy() -> void:
 
 ## CountryViewModel 是唯一把「原生数值 + 作者文案 + 国家科技」装到一起的地方。
 func _check_country_model_wires_names_and_gate() -> void:
-	var bronze_tech := _unit_tech("bronze_spearmen")
-	var model := _country_model(_researched([bronze_tech]))
+	var standing_tech := _unit_tech("standing")
+	var model := _country_model(_researched([standing_tech]))
 	var section: Dictionary = model.get("military", {})
 	_expect("military section is available", bool(section.get("available", false)),
 		String(section.get("reason", "")))
@@ -89,28 +91,31 @@ func _check_country_model_wires_names_and_gate() -> void:
 		bool(section.get("tech_gate_known", false)))
 	_expect("military section forwards the researched technology ids",
 		(section.get("researched_tech_ids", PackedStringArray()) as PackedStringArray).has(
-			bronze_tech))
+			standing_tech))
 	var catalog: Dictionary = section.get("catalog", {})
 	var display_names: Dictionary = catalog.get("display_names", {})
 	_expect("catalog display names are authored Chinese",
-		String(display_names.get("bronze_spearmen", "")) == "铜甲矛兵",
-		String(display_names.get("bronze_spearmen", "")))
+		String(display_names.get("standing", "")) == "常备军",
+		String(display_names.get("standing", "")))
 	_expect("catalog category names are authored Chinese",
-		String((catalog.get("category_names", {}) as Dictionary).get("melee_arms", "")) == "兵器",
-		String((catalog.get("category_names", {}) as Dictionary).get("melee_arms", "")))
+		String((catalog.get("category_names", {}) as Dictionary).get("iron_weapons", "")) == "铁兵器",
+		String((catalog.get("category_names", {}) as Dictionary).get("iron_weapons", "")))
+	_expect("catalog gear carries authored name and technology",
+		(catalog.get("gear", []) as Array).any(func(row) -> bool:
+			return row.get("id") == "horses" and row.get("name") == "战马" \
+				and String(row.get("tech", "")).begins_with("tech.")))
 	_expect("catalog maps unit id to its required technology",
-		String((catalog.get("unit_tech", {}) as Dictionary).get("bronze_spearmen", "")) ==
-			bronze_tech)
-	_expect("catalog maps tribal warriors to composite tools",
-		String((catalog.get("unit_tech", {}) as Dictionary).get("tribal_warriors", "")) ==
-			_unit_tech("tribal_warriors"))
+		String((catalog.get("unit_tech", {}) as Dictionary).get("standing", "")) ==
+			standing_tech)
+	_expect("catalog maps conscripts to conscription",
+		String((catalog.get("unit_tech", {}) as Dictionary).get("conscript", "")) ==
+			_unit_tech("conscript"))
 
 
-## 只研究青铜矛兵目录声明的科技：该兵种可用，其他后续兵种不可用；
-## 民兵受战团组织门控。
+## 只研究常备军：常备军可用，征召兵不可用；民兵受战团组织门控。
 func _check_gate_filters_roster_and_codex() -> void:
-	var bronze_tech := _unit_tech("bronze_spearmen")
-	var tribal_tech := _unit_tech("tribal_warriors")
+	var standing_tech := _unit_tech("standing")
+	var conscript_tech := _unit_tech("conscript")
 	var militia_tech := _unit_tech("militia")
 	_expect("militia unlock tech is war bands", militia_tech == "tech.military.war_bands", militia_tech)
 	var pre_war_vm = _military_view_model_script.new()
@@ -120,27 +125,24 @@ func _check_gate_filters_roster_and_codex() -> void:
 	_expect("locked militia names its gate",
 		pre_war_vm.technology_name(pre_war_vm.unit_unlock_tech(militia_idx)) == "战团组织",
 		pre_war_vm.technology_name(pre_war_vm.unit_unlock_tech(militia_idx)))
-	var model := _country_model(_researched([bronze_tech, militia_tech]))
 	var vm = _military_view_model_script.new()
-	vm.configure(model)
-	var spears: int = vm.unit_index("bronze_spearmen")
-	var iron: int = vm.unit_index("iron_infantry")
-	_expect("bronze spearmen index resolves", spears >= 0)
-	_expect("iron infantry index resolves", iron >= 0)
-	_expect("researched unit is unlocked", vm.unit_unlocked(spears))
-	_expect("unresearched unit is locked", not vm.unit_unlocked(iron))
+	vm.configure(_country_model(_researched([standing_tech, militia_tech])))
+	var standing: int = vm.unit_index("standing")
+	var conscript: int = vm.unit_index("conscript")
+	_expect("standing army index resolves", standing >= 0)
+	_expect("conscript index resolves", conscript >= 0)
+	_expect("researched unit is unlocked", vm.unit_unlocked(standing))
+	_expect("unresearched unit is locked", not vm.unit_unlocked(conscript))
 	_expect("locked unit names its gate",
-		not vm.technology_name(vm.unit_unlock_tech(iron)).is_empty(),
-		vm.technology_name(vm.unit_unlock_tech(iron)))
+		vm.technology_name(vm.unit_unlock_tech(conscript)) == "征发制度",
+		vm.technology_name(vm.unit_unlock_tech(conscript)))
 	_expect("militia unlocks with war bands", vm.unit_unlocked(vm.unit_index("militia")))
-	_expect("tribal warriors stay locked without composite tools",
-		not vm.unit_unlocked(vm.unit_index("tribal_warriors")))
-	var equipped_vm = _military_view_model_script.new()
-	equipped_vm.configure(_country_model(_researched([tribal_tech])))
-	_expect("tribal warriors unlock with composite tools",
-		equipped_vm.unit_unlocked(equipped_vm.unit_index("tribal_warriors")))
-	var facts: Dictionary = vm.unit_facts(spears)
-	_expect("unit facts show a display name", String(facts.get("name", "")) == "铜甲矛兵", String(facts.get("name", "")))
+	var levy_vm = _military_view_model_script.new()
+	levy_vm.configure(_country_model(_researched([conscript_tech])))
+	_expect("conscripts unlock with conscription",
+		levy_vm.unit_unlocked(levy_vm.unit_index("conscript")))
+	var facts: Dictionary = vm.unit_facts(standing)
+	_expect("unit facts show a display name", String(facts.get("name", "")) == "常备军", String(facts.get("name", "")))
 	_expect("unit facts report the attack", float(facts.get("attack", 0.0)) > 0.0)
 	_expect("gate counts the locked units", vm.locked_unit_count() > 0, str(vm.locked_unit_count()))
 	_expect("national shares stay deleted", not vm.build("forces").has("units"))
@@ -154,7 +156,7 @@ func _check_unknown_gate_shows_everything() -> void:
 	vm.configure(model)
 	_expect("unknown gate is reported", not vm.gate_known())
 	_expect("unknown gate unlocks everything",
-		vm.unit_unlocked(vm.unit_index("iron_infantry")))
+		vm.unit_unlocked(vm.unit_index("conscript")))
 	_expect("unknown gate filters nothing", vm.locked_unit_count() == 0)
 
 
@@ -260,8 +262,15 @@ func _catalog_view(compiled: Dictionary) -> Dictionary:
 			"goods": category.get("goods", PackedInt32Array()),
 			"qualities": category.get("qualities", PackedInt32Array()),
 		})
+	var gear: Array = []
+	var source_gear: Array = compiled.get("gear", [])
+	for index in range(source_gear.size()):
+		var row: Dictionary = source_gear[index]
+		gear.append({"index": source.size() + index, "id": String(row.id), "slot": int(row.slot),
+			"unlock_bit": int(row.unlock_bit)})
 	return {
 		"ok": true,
+		"gear": gear,
 		"militia_unit": 0,
 		"units": units,
 		"categories": categories,

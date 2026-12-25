@@ -5,6 +5,12 @@ extends MilitaryFramePanel
 const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 const Read := preload("res://scripts/ui/military_situation_projection.gd")
 const HeadcountBar := preload("res://scripts/ui/components/military/military_headcount_bar.gd")
+const Gear := preload("res://scripts/ui/military_gear_model.gd")
+const SHARE_STEP := 1000
+const GEAR_KEY := 1000
+const HEAD_KEY := 2000  # + slot; the troop heading follows the three slots
+const TROOP_HEAD := HEAD_KEY + 3
+const HANDLING := ["简单", "复杂", "精密"]
 
 signal closed
 signal saved(id: int, due: int)
@@ -14,6 +20,8 @@ var _vm: MilitaryViewModel
 var _quota := {}    # unit -> heads in the draft
 var _before := {}   # unit -> heads already saved
 var _ceiling := {}  # unit -> most a retired unit type may keep
+var _mix := {}      # equipment -> share of the body in basis points
+var _mix_before := {}
 var _confirm := &""
 var _scaling := false
 var _title := Kit.new_label("", Kit.TITLE, Kit.INK, "title")
@@ -84,7 +92,11 @@ func _init() -> void:
 	_template.item_selected.connect(_load_template)
 	_copy.pressed.connect(func():
 		var name := _name.text
+		var mix := _mix.duplicate()
 		begin(_vm, 0, _clean(false))
+		for index in mix:
+			if Gear.unlocked(_vm, index): _mix[index] = mix[index]
+		_show()
 		_name.text = name.left(46) + "·二" if not name.is_empty() else "")
 	_keep.pressed.connect(func(): _write(&"military.corps.template", 0))
 	_drop_template.pressed.connect(func(): _twice(&"template", func():
@@ -100,6 +112,8 @@ func begin(vm: MilitaryViewModel, id: int, quota := {}) -> void:
 	_quota = quota.duplicate()
 	_before.clear()
 	_ceiling.clear()
+	_mix.clear()
+	_mix_before.clear()
 	_confirm = &""
 	_more.button_pressed = false
 	_name.text = ""
@@ -110,7 +124,12 @@ func begin(vm: MilitaryViewModel, id: int, quota := {}) -> void:
 		_name.text = row.get("name", "")
 		_priority.select(int(row.get("priority", 1)))
 		var pairs: PackedInt32Array = row.get("int_pairs", PackedInt32Array())
+		var units: int = vm.catalog().get("units", []).size()
 		for i in range(0, pairs.size(), 2):
+			if pairs[i] >= units:
+				_mix[pairs[i] - units] = pairs[i + 1]
+				_mix_before[pairs[i] - units] = pairs[i + 1]
+				continue
 			_quota[pairs[i]] = pairs[i + 1]
 			_before[pairs[i]] = pairs[i + 1]
 			if not vm.unit_unlocked(pairs[i]): _ceiling[pairs[i]] = pairs[i + 1]
@@ -135,10 +154,9 @@ func _units() -> Array:
 	for index in _vm.catalog().get("units", []).size():
 		if _vm.unit_unlocked(index) or _quota.get(index, 0) > 0 or _ceiling.has(index):
 			units.append(index)
-	# Strongest first inside each role; militia and retired kit at the end.
+	# Militia first; what the country can no longer raise at the end.
 	units.sort_custom(func(a, b):
-		var key := func(unit): return [int(not _vm.unit_unlocked(unit)), int(_vm.is_militia(unit)), _vm.class_of(unit),
-			-float(_vm.unit_facts(unit).attack), unit]
+		var key := func(unit): return [int(not _vm.unit_unlocked(unit)), int(not _vm.is_militia(unit)), unit]
 		return key.call(a) < key.call(b))
 	return units
 
@@ -149,16 +167,85 @@ func _sum() -> int:
 	return total
 
 
+## Troop types, then each equipment slot. Only what the country has unlocked, or
+## the corps still carries, is listed; an empty slot has no heading.
+func _keys() -> Array:
+	var keys: Array = [TROOP_HEAD]
+	keys.append_array(_units())
+	for slot in Gear.SLOTS.size():
+		var pieces := []
+		for index in Gear.rows(_vm).size():
+			if int(Gear.row(_vm, index).slot) == slot and (Gear.unlocked(_vm, index) or _mix.has(index)):
+				pieces.append(GEAR_KEY + index)
+		if not pieces.is_empty():
+			keys.append(HEAD_KEY + slot)
+			keys.append_array(pieces)
+	return keys
+
+
+func _used(slot: int) -> int:
+	var total := 0
+	for index in _mix:
+		if int(Gear.row(_vm, index).get("slot", -1)) == slot: total += int(_mix[index])
+	return total
+
+
+func _show_head(line: Control, key: int) -> void:
+	var title := "兵种"
+	var note := "决定军饷、练成时间和装备熟练度"
+	if key != TROOP_HEAD:
+		var slot := key - HEAD_KEY
+		title = Gear.SLOTS[slot]
+		note = "%s %d%%" % [Gear.SLOT_REST[slot], (10000 - _used(slot)) / 100]
+	(line.get_meta("title") as Label).text = title
+	(line.get_meta("note") as Label).text = note
+
+
+func _show_unit(line: Control, unit: int) -> void:
+	var facts := _vm.unit_facts(unit)
+	var heads := int(_quota.get(unit, 0))
+	var row := _vm.unit_row(unit)
+	var training := "不需训练" if facts.militia or int(facts.training_days) <= 0 else "练成 %d 天" % int(facts.training_days)
+	var first := "%s · 军饷 %d%%" % [training, roundi(float(row.get("wage_q16", Gear.Q16)) / Gear.Q16 * 100.0)]
+	var skill: PackedInt32Array = row.get("proficiency_q16", PackedInt32Array())
+	var learned := PackedStringArray()
+	for i in mini(skill.size(), HANDLING.size()):
+		learned.append("%s%d%%" % [HANDLING[i], roundi(float(skill[i]) / Gear.Q16 * 100.0)])
+	var second := "" if learned.is_empty() else "熟练 " + " ".join(learned)
+	if not facts.unlocked:
+		second = "已淘汰，只能缩编"
+	(line.get_meta("stats") as Label).text = first
+	Kit.say(line.get_meta("kind"), second, Kit.MUTED)
+	var field: LineEdit = line.get_meta("count")
+	if not field.has_focus(): field.text = str(heads)
+	(line.get_meta("minus") as Button).disabled = heads <= 0
+	(line.get_meta("plus") as Button).disabled = heads >= int(_ceiling.get(unit, 2147483647))
+	var delta := heads - int(_before.get(unit, 0))
+	Kit.say(line.get_meta("delta"), "" if delta == 0 else "%+d" % delta, Kit.OURS if delta > 0 else Kit.WARN)
+
+
+func _show_gear(line: Control, index: int) -> void:
+	var gear := Gear.row(_vm, index)
+	var slot := int(gear.slot)
+	var share := int(_mix.get(index, 0))
+	var locked := not Gear.unlocked(_vm, index)
+	var handling := int(gear.get("complexity", 0))
+	var need := "每百人 %s 件 · %s装备" % [String.num(float(gear.get("per_100", 0)) / 1000.0, 1).trim_suffix(".0"),
+		HANDLING[clampi(handling, 0, HANDLING.size() - 1)]]
+	(line.get_meta("stats") as Label).text = Gear.describe(_vm, index)
+	Kit.say(line.get_meta("kind"), need, Kit.MUTED)
+	(line.get_meta("count") as Label).text = "%d%%" % (share / 100)
+	(line.get_meta("minus") as Button).disabled = share <= 0
+	(line.get_meta("plus") as Button).disabled = locked or _used(slot) >= 10000
+	var delta := (share - int(_mix_before.get(index, 0))) / 100
+	Kit.say(line.get_meta("delta"), "" if delta == 0 else "%+d%%" % delta, Kit.OURS if delta > 0 else Kit.WARN)
+
+
 func _show() -> void:
-	Kit.rows(_rows, _units(), _make_unit, func(line: Control, unit: int):
-		var heads := int(_quota.get(unit, 0))
-		var most := int(_ceiling.get(unit, 2147483647))
-		var field: LineEdit = line.get_meta("count")
-		if not field.has_focus(): field.text = str(heads)
-		(line.get_meta("minus") as Button).disabled = heads <= 0
-		(line.get_meta("plus") as Button).disabled = heads >= most
-		var delta := heads - int(_before.get(unit, 0))
-		Kit.say(line.get_meta("delta"), "" if delta == 0 else "%+d" % delta, Kit.OURS if delta > 0 else Kit.WARN))
+	Kit.rows(_rows, _keys(), _make_row, func(line: Control, key: int):
+		if key >= HEAD_KEY: _show_head(line, key)
+		elif key >= GEAR_KEY: _show_gear(line, key - GEAR_KEY)
+		else: _show_unit(line, key))
 	var total := _sum()
 	var was := 0
 	for unit in _before: was += int(_before[unit])
@@ -180,21 +267,22 @@ func _show() -> void:
 		parts.append("每日军费 %s" % MilitaryViewModel._money_text(total * cost) +
 			(" (%s)" % Kit.signed(MilitaryViewModel.money((total - was) * cost), 1) if total != was and corps else ""))
 	var days := 0
-	var gear := {}
 	for unit in _quota:
-		var added := int(_quota[unit]) - int(_before.get(unit, 0))
-		if added <= 0: continue
 		var facts := _vm.unit_facts(unit)
-		days = maxi(days, int(facts.training_days))
-		for slot in facts.equipment:
-			gear[slot.label] = float(gear.get(slot.label, 0.0)) + float(slot.per_100) * added / 100.0
+		if int(_quota[unit]) > int(_before.get(unit, 0)) and not facts.militia:
+			days = maxi(days, int(facts.training_days))
 	if days: parts.append("新兵约 %d 天练成" % days)
 	_facts.text = " · ".join(parts)
+	var preview := Gear.preview(_vm, _quota, _mix)
+	var lines := PackedStringArray(["单兵战力（徒手为 1）：攻 %.1f · 防 %.1f · 速度 %.1f 倍" %
+		[preview.attack, preview.defense, preview.speed]])
+	if preview.short_of_transport: lines.append("火器缺少装甲战车运载，行军减慢三成")
 	var need := PackedStringArray()
-	for label in gear:
-		if gear[label] >= 0.5: need.append("%s %s 件" % [label, UITokens.format_compact_number_cn(gear[label], 0)])
-	_gear.visible = not need.is_empty()
-	Kit.say(_gear, "需配：" + "、".join(need) if not need.is_empty() else "", Kit.WARN)
+	for index in preview.need:
+		need.append("%s %s" % [Gear.title(_vm, index), UITokens.format_compact_number_cn(preview.need[index], 0)])
+	if not need.is_empty(): lines.append("需配：" + "、".join(need))
+	_gear.visible = total > 0
+	Kit.say(_gear, "\n".join(lines), Kit.WARN if preview.short_of_transport else Kit.INK)
 	_save.disabled = total <= 0 or (corps != 0 and not _changed())
 	_keep.disabled = total <= 0 or not _ceiling.is_empty()
 	var stored := {}
@@ -218,14 +306,82 @@ func _changed() -> bool:
 	return false
 
 
-func _make_unit(unit: int) -> Control:
+func _make_row(key: int) -> Control:
+	if key >= HEAD_KEY: return _make_head()
+	return _make_gear(key - GEAR_KEY) if key >= GEAR_KEY else _make_unit(key)
+
+
+func _make_head() -> Control:
 	var line := Kit.hbox(10)
-	line.custom_minimum_size.y = 44
-	line.add_child(MilitaryPaperStyle.sticker(String(_vm.unit_icon(unit)), 34))
-	var name := Kit.column(Kit.new_label(_vm.unit_name(unit), Kit.BODY, Kit.INK, "strong"), 120)
+	line.custom_minimum_size.y = 36
+	var title := Kit.new_label("", Kit.BODY, Kit.INK, "title")
+	var note := Kit.new_label("", Kit.NOTE, Kit.MUTED)
+	title.size_flags_vertical = Control.SIZE_SHRINK_END
+	note.size_flags_vertical = Control.SIZE_SHRINK_END
+	line.add_child(title)
+	line.add_child(note)
+	line.set_meta("title", title)
+	line.set_meta("note", note)
+	return line
+
+
+## Icon, name and two lines of numbers, shared by troop and equipment rows.
+func _make_line(icon: StringName, title: String) -> HBoxContainer:
+	var line := Kit.hbox(10)
+	line.custom_minimum_size.y = 52
+	var sticker := MilitaryPaperStyle.sticker(String(icon), 34)
+	line.add_child(sticker)
+	var name := Kit.column(Kit.new_label(title, Kit.BODY, Kit.INK, "strong"), 100)
 	name.tooltip_text = name.text
 	line.add_child(name)
-	line.add_child(Kit.column(Kit.new_label("已淘汰" if not _vm.unit_unlocked(unit) else Read.ROLES[_vm.class_of(unit)], Kit.BODY, Kit.MUTED), 62))
+	var stats := Kit.new_label("", Kit.NOTE, Kit.INK)
+	var kind := Kit.new_label("", Kit.NOTE, Kit.MUTED)
+	var facts := Kit.vbox(0)
+	facts.alignment = BoxContainer.ALIGNMENT_CENTER
+	facts.add_child(stats)
+	facts.add_child(kind)
+	facts.custom_minimum_size.x = 220
+	line.add_child(facts)
+	line.set_meta("stats", stats)
+	line.set_meta("kind", kind)
+	return line
+
+
+func _make_gear(index: int) -> Control:
+	var line := _make_line(Gear.icon(_vm, index), Gear.title(_vm, index))
+	var minus := Kit.button("－")
+	var plus := Kit.button("＋")
+	var count := Kit.new_label("", Kit.VALUE, Kit.INK, "strong")
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	count.custom_minimum_size.x = 96
+	for step in [[minus, -1], [plus, 1]]:
+		step[0].custom_minimum_size.x = maxf(42.0, Kit.TouchUI.units(40.0))
+		step[0].pressed.connect(func(): _share(index, step[1] * SHARE_STEP *
+			(5 if Input.is_key_pressed(KEY_SHIFT) else 1)))
+	line.add_child(minus)
+	line.add_child(count)
+	line.add_child(plus)
+	var delta := Kit.new_label("", Kit.BODY, Kit.OURS, "strong")
+	line.add_child(delta)
+	for part in {"minus": minus, "plus": plus, "count": count, "delta": delta}.keys():
+		line.set_meta(part, {"minus": minus, "plus": plus, "count": count, "delta": delta}[part])
+	return line
+
+
+func _share(index: int, change: int) -> void:
+	var share := int(_mix.get(index, 0))
+	var free := 10000 - _used(int(Gear.row(_vm, index).slot))
+	var next := clampi(share + change, 0, share + free)
+	if next > share and not Gear.unlocked(_vm, index): return
+	if next > 0: _mix[index] = next
+	else: _mix.erase(index)
+	_confirm = &""
+	_note.text = ""
+	_show()
+
+
+func _make_unit(unit: int) -> Control:
+	var line := _make_line(_vm.unit_icon(unit), _vm.unit_name(unit))
 	var minus := Kit.button("－")
 	var plus := Kit.button("＋")
 	var count := UIControlParts.line_edit()
@@ -299,11 +455,16 @@ func _scale(value: float) -> void:
 
 func _load_template(index: int) -> void:
 	var id := int(_template.get_item_metadata(index))
+	var units: int = _vm.catalog().get("units", []).size()
 	for row in _vm.snapshot().get("corps_templates", []):
 		if int(row.id) != id: continue
 		_quota.clear()
+		_mix.clear()
 		for i in range(0, row.int_pairs.size(), 2):
-			if _vm.unit_unlocked(row.int_pairs[i]): _quota[row.int_pairs[i]] = row.int_pairs[i + 1]
+			var code := int(row.int_pairs[i])
+			if code >= units:
+				if Gear.unlocked(_vm, code - units): _mix[code - units] = row.int_pairs[i + 1]
+			elif _vm.unit_unlocked(code): _quota[code] = row.int_pairs[i + 1]
 	_show()
 
 
@@ -322,6 +483,11 @@ func _pairs() -> PackedInt32Array:
 	for unit in units:
 		out.append(unit)
 		out.append(quota[unit])
+	var pieces := _mix.keys()
+	pieces.sort()
+	for index in pieces:
+		out.append(_vm.catalog().get("units", []).size() + index)
+		out.append(_mix[index])
 	return out
 
 

@@ -318,6 +318,44 @@ static func construction_quotes(host, country_handle: int, cell_idx: int,
 		"snapshot_day": int(quotes.get("snapshot_day", -1)), "nonbinding": true}
 
 
+static func construction_map_quotes(host, country_handle: int,
+		building_id: StringName, count: int = 1) -> Dictionary:
+	if not host._configured or host._world_ext == null \
+			or not host._world_ext.has_method("get_treasury_construction_map_quotes"):
+		return {"ok": false, "reason": "construction_quote_api_unavailable"}
+	var type_id: int = host.building_type_id(building_id)
+	if type_id < 0:
+		return {"ok": false, "reason": "construction_target_invalid"}
+	var quotes: Dictionary = host._world_ext.get_treasury_construction_map_quotes(
+		country_handle, type_id, count)
+	if not bool(quotes.get("ok", false)):
+		return quotes
+	quotes["building_id"] = String(building_id)
+	quotes["building_name"] = String(host._building_display_names.get(String(building_id), String(building_id)))
+	return quotes
+
+
+static func colonization_frontier_prospects(host, country_handle: int,
+		visible: PackedByteArray, resource_id: StringName = &"") -> Dictionary:
+	if not host._configured or host._world_ext == null \
+			or not host._world_ext.has_method("get_colonization_frontier_prospects"):
+		return {"ok": false, "reason": "colonization_prospects_api_unavailable"}
+	var res_idx := -1
+	if not String(resource_id).is_empty():
+		var res_ids: PackedStringArray = host._catalog.get("resource_ids", PackedStringArray())
+		res_idx = res_ids.find(String(resource_id))
+	return host._world_ext.get_colonization_frontier_prospects(country_handle, visible, res_idx)
+
+
+static func domestic_migration_candidates(host, country_handle: int,
+		anchor_cell: int, is_pull_mode: bool = true) -> Dictionary:
+	if not host._configured or host._world_ext == null \
+			or not host._world_ext.has_method("get_domestic_migration_candidates"):
+		return {"ok": false, "reason": "domestic_migration_api_unavailable"}
+	return host._world_ext.get_domestic_migration_candidates(
+		country_handle, anchor_cell, is_pull_mode)
+
+
 ## 营造是一条正式经济命令。当原生端把 StageOps 作为生产写入边界时，旧批量入口
 ## `submit_economy_commands` 是 fail-closed 的（`economy_legacy_ingress_disabled`），
 ## 所以优先走专用入口 `queue_treasury_sponsored_build`：命令进经济属主的收件箱，

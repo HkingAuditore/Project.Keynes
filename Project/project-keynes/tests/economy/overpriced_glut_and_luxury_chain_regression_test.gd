@@ -121,7 +121,7 @@ func _test_overpriced_herbs_glut_converges_and_exports(
 	var cboot: Dictionary = ext.bootstrap_country({
 		"country_ids": PackedStringArray(["country.a"]),
 		"country_names": PackedStringArray(["产药国"]),
-		"regime_ids": PackedStringArray(["early_clan"]),
+		"regime_ids": PackedStringArray(["subsidized_construction,mandatory_registration,investment_ban"]),
 		"territory_offsets": PackedInt32Array([0, 5]),
 		"territory_cells": PackedInt32Array([0, 1, 2, 3, 4]),
 	}, PackedByteArray([0, 0, 0, 0, 0]))

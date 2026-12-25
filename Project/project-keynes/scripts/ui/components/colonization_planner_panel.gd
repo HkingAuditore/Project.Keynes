@@ -381,8 +381,12 @@ func _on_tab_selected(tab_id: String) -> void:
 	if tab_id == "expeditions":
 		_pending_quote_reads.clear()
 		_show_expeditions()
+	elif tab_id == "transfer":
+		_pending_quote_reads.clear()
+		_current_tab = "transfer"
 	else:
 		_show_quotes()
+	preload("res://scripts/ui/components/colonization_macro_tools.gd").on_tab_changed(self, tab_id)
 
 
 func _load_source_cities() -> Dictionary: return PlannerLists._load_source_cities(self)

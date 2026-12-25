@@ -54,6 +54,11 @@
     std::vector<std::string> _political_regime_ids;
     std::vector<uint32_t> _political_regime_capability_bits;
     std::vector<int32_t> _political_regime_required_technology_ids;
+    std::vector<std::string> _political_regime_slot_ids;
+    std::vector<int32_t> _political_regime_slot_default_indices;
+    std::vector<int32_t> _political_regime_law_slot_indices;
+    std::vector<int32_t> _political_regime_incompatible_offsets;
+    std::vector<int32_t> _political_regime_incompatible_ids;
     std::unordered_map<std::string, int32_t> _political_regime_index;
     uint64_t _political_regime_catalog_hash = 0;
     std::unordered_map<std::string, int32_t> _good_index;
@@ -189,6 +194,7 @@
     uint64_t _tax_policy_version = 0;
     // Administrative districts (PKCN v17).
     AdminDistrictTopology _district_topology;
+    bool _district_initial_claim_done = false;
     int32_t _water_tech_river = -1;
     int32_t _water_tech_shallow = -1;
     int32_t _water_tech_far = -1;

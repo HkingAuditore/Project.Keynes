@@ -31,6 +31,15 @@ func _init() -> void:
 		"war pressure takes priority and maps to War state")
 	_check(AggregatorScript.desired_music_state(0.2, 0.0, 0.7, 0.3) == AggregatorScript.MUSIC_STATE_CEREMONY,
 		"high ceremony maps to Ceremony state")
+	# Hysteresis bands keep active state tracks from thrashing around entry thresholds.
+	_check(AggregatorScript.desired_music_state(0.50, 0.0, 0.0, 0.2, AggregatorScript.MUSIC_STATE_EXPLORE) == AggregatorScript.MUSIC_STATE_EXPLORE,
+		"mid tension below entry threshold stays in Explore")
+	_check(AggregatorScript.desired_music_state(0.50, 0.0, 0.0, 0.2, AggregatorScript.MUSIC_STATE_TENSION) == AggregatorScript.MUSIC_STATE_TENSION,
+		"mid tension above exit threshold sustains Tension")
+	_check(AggregatorScript.desired_music_state(0.48, 0.0, 0.0, 0.48, AggregatorScript.MUSIC_STATE_PROSPERITY) == AggregatorScript.MUSIC_STATE_PROSPERITY,
+		"hysteresis band sustains Prosperity without snapping back to Explore")
+	_check(AggregatorScript.desired_music_state(0.1, 0.0, 0.38, 0.2, AggregatorScript.MUSIC_STATE_CEREMONY) == AggregatorScript.MUSIC_STATE_CEREMONY,
+		"hysteresis band sustains Ceremony without cutting out immediately")
 	var opening_score := AggregatorScript.prosperity_score_from_summary({
 		"ok": true, "population": 200, "resident_population": 200,
 		"owner_employed": 40, "employee_employed": 60,
@@ -305,6 +314,30 @@ func _test_tension_music_lifecycle() -> void:
 	_advance(agg_calm, 2.0)
 	_check(agg_calm.music_state() == AggregatorScript.MUSIC_STATE_EXPLORE,
 		"adopting a regular technology keeps Explore playlist playing instead of cutting to Ceremony")
+
+	# 6. Stray battle resolution events in peacetime must not hijack music into War.
+	mil.wars = []
+	var peace_bus := _StubEventBus.new()
+	var peace_gen := _StubGenerator.new()
+	peace_gen.event_bus = peace_bus
+	peace_gen.military = mil
+	var agg_peace = AggregatorScript.new()
+	host.map.weather_type_arr = PackedByteArray([WeatherType.WT.CLEAR, WeatherType.WT.CLEAR, WeatherType.WT.CLEAR])
+	host.map.weather_intensity_arr = PackedFloat32Array([0.0, 0.0, 0.0])
+	agg_peace.configure(host, peace_gen, ctrl)
+	peace_bus.push(GameplayEventBus.EVENT_MILITARY_BATTLE_RESOLVED, 0, 1, 0)
+	peace_bus.push(GameplayEventBus.EVENT_MILITARY_BATTLE_RESOLVED, 0, 1, 0)
+	agg_peace.refresh_global_from_commit()
+	_advance(agg_peace, 5.0)
+	_check(agg_peace.music_state() != AggregatorScript.MUSIC_STATE_WAR,
+		"peacetime battle reports do not trigger War music state")
+
+	# 7. War-ended Ceremony spike must respect the hold timer when not exiting War.
+	peace_bus.push(GameplayEventBus.EVENT_MILITARY_WAR_ENDED, 0, 1, 0)
+	agg_peace.refresh_global_from_commit()
+	_advance(agg_peace, 2.0)
+	_check(agg_peace.music_state() == AggregatorScript.MUSIC_STATE_EXPLORE,
+		"peace treaty ceremony does not preempt Explore before minimum hold expires")
 
 
 func _test_map_event_zoom_attenuation() -> void:

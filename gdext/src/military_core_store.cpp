@@ -659,6 +659,10 @@ int32_t MilitaryCore::militia_era(int32_t country_slot) const {
     return 0;
 }
 
+int64_t MilitaryCore::militia_scale_q16(int32_t country_slot) const {
+    return _catalog.gear.empty() ? era_factor_militia_q16(militia_era(country_slot)) : MILITARY_Q16;
+}
+
 void MilitaryCore::refresh_army_cache(int32_t army_slot) {
     if (!army_alive(_armies, army_slot)) return;
     const size_t a = (size_t)army_slot;
@@ -687,7 +691,7 @@ void MilitaryCore::refresh_army_cache(int32_t army_slot) {
         int64_t atk = u.attack_q16;
         int64_t def = u.defense_q16;
         if (unit == _catalog.militia_unit) {
-            const int64_t era = era_factor_militia_q16(militia_era(owner));
+            const int64_t era = militia_scale_q16(owner);
             atk = mul_div(atk, era, MILITARY_Q16);
             def = mul_div(def, era, MILITARY_Q16);
         }
@@ -695,6 +699,13 @@ void MilitaryCore::refresh_army_cache(int32_t army_slot) {
         defense += mul_div(power, def, MILITARY_Q16);
         const int32_t spd = u.speed_q16;   // militia speed stays 1.0 across eras
         if (spd < speed_q16) speed_q16 = spd;
+    }
+    const MilitaryCorps *group = corps_of_army(army_slot);
+    if (group && !group->mix.empty()) {
+        const MilitaryGearEffect gear = gear_effect(army_slot);
+        attack = mul_div(attack, int64_t(gear.foot_attack_q16) + gear.gun_attack_q16, MILITARY_Q16);
+        defense = mul_div(defense, int64_t(gear.foot_defense_q16) + gear.gun_defense_q16, MILITARY_Q16);
+        speed_q16 = int32_t(mul_div(speed_q16 == INT32_MAX ? MILITARY_Q16 : speed_q16, gear.speed_q16, MILITARY_Q16));
     }
     _armies.cached_headcount[a] = head;
     _armies.cached_attack_q16[a] = attack;

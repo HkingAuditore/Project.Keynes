@@ -15,9 +15,19 @@ const CRISIS_IMPULSE_SECONDS := 16.0
 const TENSION_ATTACK_SECONDS := 1.5
 const TENSION_RELEASE_SECONDS := 4.0
 const TENSION_URGENT_THRESHOLD := 0.68
+const TENSION_ENTER_THRESHOLD := 0.58
+const TENSION_EXIT_THRESHOLD := 0.44
 const WAR_ATTACK_SECONDS := 1.2
 const WAR_RELEASE_SECONDS := 10.0
-const CEREMONY_DECAY_SECONDS := 12.0
+const WAR_ENTER_THRESHOLD := 0.45
+const WAR_EXIT_THRESHOLD := 0.25
+const CEREMONY_ENTER_THRESHOLD := 0.50
+const CEREMONY_EXIT_THRESHOLD := 0.30
+const CEREMONY_DECAY_SECONDS := 40.0
+const PROSPERITY_ENTER_ACTIVITY := 0.55
+const PROSPERITY_EXIT_ACTIVITY := 0.42
+const PROSPERITY_ENTER_TENSION_MAX := 0.45
+const PROSPERITY_EXIT_TENSION_MAX := 0.52
 const STATE_MIN_HOLD_SECONDS := 48.0
 
 const MUSIC_STATE_EXPLORE := 0
@@ -49,7 +59,6 @@ const MILITARY_WAR_TENSION_CAP := 0.35
 ## Standing floor while the player has at least one active war in the committed
 ## military snapshot (0.25 / 0.35 ~= 0.71 > 0.45 war-state threshold).
 const MILITARY_WAR_ACTIVE_PRESSURE := 0.25
-const WAR_EXIT_THRESHOLD := 0.25
 
 const SITUATION_STRIDE := 8
 const SITUATION_FOOD := 0
@@ -84,6 +93,7 @@ var _weather_pressure := 0.0
 var _local_pressure := 0.0
 var _military_pressure := 0.0
 var _player_at_war := false
+var _war_declaration_urgent := false
 var _active_war_count := 0
 var _prosperity_score := 0.0
 var _prosperity_impulse := 0.0
@@ -152,6 +162,7 @@ func configure(runtime_host, generator, player_controller) -> void:
 	_local_pressure = 0.0
 	_military_pressure = 0.0
 	_player_at_war = false
+	_war_declaration_urgent = false
 	_active_war_count = 0
 	_prosperity_score = 0.0
 	_prosperity_impulse = 0.0
@@ -325,25 +336,40 @@ func process_audio_update(delta: float) -> Dictionary:
 
 func _update_music_state(step: float) -> void:
 	_state_hold_remaining = maxf(0.0, _state_hold_remaining - step)
-	var desired := desired_music_state(_tension_value, _war_value, _ceremony_value, _activity)
+	var desired := desired_music_state(_tension_value, _war_value, _ceremony_value, _activity, _music_state)
 	if desired == _music_state:
+		if _music_state == MUSIC_STATE_WAR:
+			_war_declaration_urgent = false
 		return
-	var urgent := desired == MUSIC_STATE_WAR or desired == MUSIC_STATE_CEREMONY \
-		or (desired == MUSIC_STATE_TENSION and _tension_value >= TENSION_URGENT_THRESHOLD)
+	var war_urgent := desired == MUSIC_STATE_WAR and (_player_at_war or _war_declaration_urgent)
+	var tension_urgent := desired == MUSIC_STATE_TENSION and _tension_value >= TENSION_URGENT_THRESHOLD \
+		and _music_state != MUSIC_STATE_WAR
 	var war_ended := _music_state == MUSIC_STATE_WAR and not _player_at_war and _war_value < WAR_EXIT_THRESHOLD
-	if urgent or war_ended or _state_hold_remaining <= 0.0:
+	if war_urgent or tension_urgent or war_ended or _state_hold_remaining <= 0.0:
 		_music_state = desired
 		_state_hold_remaining = STATE_MIN_HOLD_SECONDS
+		if desired == MUSIC_STATE_WAR:
+			_war_declaration_urgent = false
 
 
-static func desired_music_state(tension: float, war: float, ceremony: float, activity: float) -> int:
-	if war >= 0.45:
+static func desired_music_state(tension: float, war: float, ceremony: float, activity: float,
+		current_state: int = MUSIC_STATE_EXPLORE) -> int:
+	if war >= WAR_ENTER_THRESHOLD:
 		return MUSIC_STATE_WAR
-	if ceremony >= 0.50:
+	if current_state == MUSIC_STATE_WAR and war >= WAR_EXIT_THRESHOLD:
+		return MUSIC_STATE_WAR
+	if ceremony >= CEREMONY_ENTER_THRESHOLD:
 		return MUSIC_STATE_CEREMONY
-	if tension >= 0.58:
+	if current_state == MUSIC_STATE_CEREMONY and ceremony >= CEREMONY_EXIT_THRESHOLD:
+		return MUSIC_STATE_CEREMONY
+	if tension >= TENSION_ENTER_THRESHOLD:
 		return MUSIC_STATE_TENSION
-	if activity >= 0.55 and tension < 0.45:
+	if current_state == MUSIC_STATE_TENSION and tension >= TENSION_EXIT_THRESHOLD:
+		return MUSIC_STATE_TENSION
+	if current_state == MUSIC_STATE_PROSPERITY \
+			and activity >= PROSPERITY_EXIT_ACTIVITY and tension < PROSPERITY_EXIT_TENSION_MAX:
+		return MUSIC_STATE_PROSPERITY
+	if activity >= PROSPERITY_ENTER_ACTIVITY and tension < PROSPERITY_ENTER_TENSION_MAX:
 		return MUSIC_STATE_PROSPERITY
 	return MUSIC_STATE_EXPLORE
 
@@ -470,19 +496,23 @@ func _consume_military_event(event_type: int, cell_idx: int,
 		GameplayEventBus.EVENT_MILITARY_WAR_DECLARED:
 			_crisis_impulse = maxf(_crisis_impulse, MILITARY_WAR_DECLARED_TENSION)
 			_military_pressure = maxf(_military_pressure, MILITARY_WAR_TENSION_CAP)
+			_war_declaration_urgent = true
 			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
 				audio.play_event_cue(&"war_declared", event_pos)
 		GameplayEventBus.EVENT_MILITARY_WAR_ENDED:
 			if not _player_at_war:
 				_military_pressure = maxf(0.0, _military_pressure - MILITARY_WAR_ENDED_RELEASE)
 			_crisis_impulse = maxf(_crisis_impulse, 0.08)
-			_ceremony_value = maxf(_ceremony_value, 0.65)
+			_ceremony_value = maxf(_ceremony_value, 0.85)
 			if (matches_player or matches_player_i1) and audio != null and audio.has_method("play_event_cue"):
 				audio.play_event_cue(&"peace_treaty", event_pos)
 		GameplayEventBus.EVENT_MILITARY_BATTLE_RESOLVED:
 			_crisis_impulse = maxf(_crisis_impulse,
 				MILITARY_BATTLE_WIN_TENSION if matches_player else MILITARY_BATTLE_TENSION)
-			_military_pressure = minf(MILITARY_WAR_TENSION_CAP, _military_pressure + 0.18)
+			# Only an active war sustains War music; stray skirmishes or late
+			# battle reports in peacetime should not hijack the soundtrack.
+			if _player_at_war:
+				_military_pressure = minf(MILITARY_WAR_TENSION_CAP, _military_pressure + 0.18)
 			if audio != null and audio.has_method("play_event_cue"):
 				if matches_player:
 					audio.play_event_cue(&"battle_victory", event_pos)

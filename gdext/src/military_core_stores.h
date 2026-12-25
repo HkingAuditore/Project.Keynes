@@ -78,6 +78,7 @@ struct MilitaryCorps {
     uint8_t priority = 1;
     std::vector<int32_t> name;   // Unicode scalar values, not locale bytes
     std::vector<int32_t> quotas; // ascending (unit, heads) pairs
+    std::vector<int32_t> mix;    // ascending (gear, share in basis points) pairs
     std::vector<MilitaryTransfer> transfers;
     std::vector<uint64_t> armies; // zero or one body; older CRP2 rosters converge at settlement
     std::vector<uint64_t> incoming; // initial body awaiting custody, plus legacy CRP2 returns
@@ -94,6 +95,10 @@ struct MilitaryCorps {
         return false;
     }
 };
+
+// One list for commands and publication: troop pairs, then gear shares keyed
+// after the troop types.
+std::vector<int32_t> military_establishment_wire(const MilitaryCorps &row, int32_t units);
 
 // Soldier registration lots: (location, unit type, quality) -> heads.
 struct MilitaryLotStore {

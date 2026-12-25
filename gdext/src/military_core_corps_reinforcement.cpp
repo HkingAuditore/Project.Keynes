@@ -68,7 +68,7 @@ void plan_corps_returns(MilitaryCore &core, MilitaryCorps &row, const MilitaryWo
     auto &army = core._armies;
     std::vector<int64_t> keep(core.catalog().units.size(), 0);
     for (size_t i = 0; i < row.quotas.size(); i += 2) {
-        const auto quota = row.quotas[i + 1];
+        const auto quota = core.quota_heads(row, i);
         // During stand-down apportion a temporary ceiling in stable corps/unit
         // order. Carry the remainder so rounding never destroys the final seat.
         auto &limit = keep[row.quotas[i]];
@@ -163,7 +163,7 @@ static void return_to_post(MilitaryCore &core, int32_t slot, int32_t cell, int64
     std::vector<int64_t> keep(core.catalog().units.size(), 0);
     if (row) {
         for (size_t i = 0; i < row->quotas.size(); i += 2)
-            keep[row->quotas[i]] = row->quotas[i + 1];
+            keep[row->quotas[i]] = core.quota_heads(*row, i);
     }
     // Return excess types first. A national stand-down can also reduce filled quotas.
     for (int pass = 0; pass < 2 && left > 0; ++pass) {
@@ -248,7 +248,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
         const auto owner = country_slot_for_handle(row.country);
         if (owner < 0 || !_policies[owner].demobilizing) continue;
         auto &cap = reductions[row.country];
-        for (size_t i = 1; i < row.quotas.size(); i += 2) cap.establishment += row.quotas[i];
+        for (size_t i = 0; i < row.quotas.size(); i += 2) cap.establishment += quota_heads(row, i);
         cap.heads = std::min(cap.establishment, _policies[owner].effective_target);
     }
     for (auto &row : _corps) {
@@ -279,7 +279,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
         for (size_t i = 0; i < row.quotas.size(); i += 2) {
             const auto unit = row.quotas[i];
             if (!mil::unlocked(digest, owner, _catalog.units[unit].unlock_bit)) continue;
-            const int64_t gap = row.quotas[i + 1] - held[unit];
+            const int64_t gap = quota_heads(row, i) - held[unit];
             if (gap > 0) needs[{owner, unit}].push_back({&row, gap});
         }
     }

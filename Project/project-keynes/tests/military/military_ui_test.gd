@@ -181,9 +181,9 @@ func _war_page() -> void:
 	await _shot("war_empty_front")
 	await _click(_find("青阳线"), "front")
 	_expect("click selects a front", _ws._situation.selected() == [7, 31])
-	_expect("strength and outlook", _says("我方 4200 人", card) and _says("敌方 至少 3600 人", card) and _says("预计 18–26 天拿下青阳", card))
+	_expect("strength and outlook", _says("我方 4200 人", card) and _says("敌方 至少 3600 人", card) and _says("我军正逼近青阳，进度 50%，约 18–26 天", card))
 	_expect("reasons", _says("－ 口粮 82%", card) and _says("－ 敌方城防", card))
-	_expect("main actions need no scrolling", _on_screen(card._confirm) and _on_screen(card._orders[3]))
+	_expect("main actions need no scrolling", _on_screen(card._confirm) and _on_screen(card._orders[2]) and card._orders.size() == 3)
 	await _shot("war")
 	await _click(card._orders[2], "order")
 	_expect("order is sent once", _last() == [&"military.front.set_order", {"front_id": 31, "order": 2}])
@@ -271,14 +271,19 @@ func _corps_page() -> void:
 	editor._rows.get_parent().ensure_control_visible(line)
 	await _settle(2)
 	await _click(line.get_meta("plus"), "plus")
-	_expect("steps are local and priced", _session.orders.size() == count and _says("满编 1600 人 (+100)", editor) and _says("需配：", editor))
+	for row in editor._rows.get_children():
+		if row.get_meta(editor.Kit.KEY) == editor.GEAR_KEY: line = row
+	editor._rows.get_parent().ensure_control_visible(line)
+	await _settle(2)
+	await _click(line.get_meta("plus"), "issue weapons")
+	_expect("steps are local and priced", _session.orders.size() == count and _says("满编 1600 人 (+100)", editor) and _says("需配：铁兵器", editor))
 	await _shot("corps_edit")
 	_ws.refresh_model(Fixture.advance(_session))
 	await create_timer(0.25).timeout
 	_expect("a new day keeps the draft", editor._quota == {0: 1500, 4: 100} and page.is_editing())
 	await _click(editor._save, "save")
 	_expect("save sends the whole establishment", _last()[0] == &"military.corps.edit" and _last()[1].other == 103
-		and _last()[1].int_pairs == PackedInt32Array([0, 1500, 4, 100]) and not page.is_editing())
+		and _last()[1].int_pairs == PackedInt32Array([0, 1500, 4, 100, 8, 1000]) and not page.is_editing())
 	await _click(_find("＋ 新建军团"), "new corps")
 	_expect("a new corps starts empty", editor.corps == 0 and editor._save.disabled)
 	editor._name.text = "河谷"
@@ -336,8 +341,6 @@ func _readiness_page() -> void:
 	_expect("then an order", _last() == [&"military.set_mobilization", {"tier": 2}] and _says("全国动员 · 当前", page))
 	await _click(page._show_rules, "rules")
 	await _shot("readiness_rules")
-	await _click(page._quality[1], "cheap gear")
-	_expect("policy order", _last() == [&"military.config.set_quality_policy", {"policy": 1}])
 	await _click(page._rules.auto_discharge, "discharge")
 	_expect("switch order", _last() == [&"military.force.set_auto_discharge", {"enabled": true}])
 	await _click(page._show_barracks, "barracks")

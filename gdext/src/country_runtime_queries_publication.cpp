@@ -57,6 +57,7 @@ bool NativeCountryRuntime::export_pod_snapshot(
     out.country_active = _countries.active;
     out.country_generation = _countries.generation;
     out.country_political_regime_ids = _countries.political_regime_id;
+    out.country_political_regime_slot_laws = _countries.political_regime_slot_laws;
     out.country_political_regime_capabilities =
         _countries.political_regime_capability_bits;
     out.country_stable_ids = _countries.stable_id;
@@ -229,6 +230,8 @@ bool NativeCountryRuntime::export_pod_snapshot(
         copy.center_cell = d.center_cell;
         copy.tax_policy_id = d.tax_policy_id;
         copy.name_override = d.name_override;
+        copy.population_decree = d.population_decree;
+        copy.industry_decree_sector = d.industry_decree_sector;
         out.admin_districts.push_back(std::move(copy));
     }
     out.cell_district_id = _cell_district_id;
@@ -316,6 +319,11 @@ bool NativeCountryRuntime::export_pod_catalog(
     out.political_regime_capability_bits = _political_regime_capability_bits;
     out.political_regime_required_technology_ids =
         _political_regime_required_technology_ids;
+    out.political_regime_slot_ids = _political_regime_slot_ids;
+    out.political_regime_slot_default_indices = _political_regime_slot_default_indices;
+    out.political_regime_law_slot_indices = _political_regime_law_slot_indices;
+    out.political_regime_incompatible_offsets = _political_regime_incompatible_offsets;
+    out.political_regime_incompatible_ids = _political_regime_incompatible_ids;
     out.political_regime_catalog_hash = _political_regime_catalog_hash;
     out.water_tech_river = _water_tech_river;
     out.water_tech_shallow = _water_tech_shallow;
@@ -377,6 +385,18 @@ bool NativeCountryRuntime::apply_committed_read_snapshot(
         repaired.research_consumed_total.assign(country_count, 0);
     if (repaired.country_political_regime_ids.size() != country_count)
         repaired.country_political_regime_ids.assign(country_count, 0);
+    const size_t regime_slot_count = _political_regime_slot_ids.size();
+    if (regime_slot_count > 0 &&
+        repaired.country_political_regime_slot_laws.size() != country_count * regime_slot_count) {
+        repaired.country_political_regime_slot_laws.assign(country_count * regime_slot_count, 0);
+        for (size_t c = 0; c < country_count; ++c) {
+            for (size_t s = 0; s < regime_slot_count; ++s) {
+                repaired.country_political_regime_slot_laws[c * regime_slot_count + s] =
+                    s < _political_regime_slot_default_indices.size()
+                        ? _political_regime_slot_default_indices[s] : 0;
+            }
+        }
+    }
     if (repaired.country_political_regime_capabilities.size() != country_count)
         repaired.country_political_regime_capabilities.assign(country_count, 0);
     const auto repair_signal_csr = [&](std::vector<int32_t> &offsets,
@@ -521,6 +541,7 @@ bool NativeCountryRuntime::apply_committed_read_snapshot(
         _countries.capital_cell.assign(_countries.active.size(), -1);
     _countries.state_version = repaired.country_state_version;
     _countries.political_regime_id = repaired.country_political_regime_ids;
+    _countries.political_regime_slot_laws = repaired.country_political_regime_slot_laws;
     _countries.political_regime_capability_bits =
         repaired.country_political_regime_capabilities;
     _countries.cash = repaired.country_cash;
@@ -610,6 +631,8 @@ bool NativeCountryRuntime::apply_committed_read_snapshot(
         copy.center_cell = d.center_cell;
         copy.tax_policy_id = d.tax_policy_id < _cell_tax_policies.size() ? d.tax_policy_id : 0u;
         copy.name_override = d.name_override;
+        copy.population_decree = d.population_decree;
+        copy.industry_decree_sector = d.industry_decree_sector;
         _admin_districts.push_back(std::move(copy));
     }
     _cell_district_id = repaired.cell_district_id;

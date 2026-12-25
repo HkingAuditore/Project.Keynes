@@ -314,13 +314,11 @@ bool NativeCountryRuntime::copy_economy_snapshot(EconomySnapshot &out) const {
             ? (uint64_t{generations[slot]} << 32u) | static_cast<uint32_t>(slot) : 0;
     out.country_political_regime_ids = regime_ids;
     out.country_political_regime_capabilities = regime_caps;
-    // A regime rule, independent of whether the treasury may sponsor projects.
-    const auto clan = _political_regime_index.find("early_clan");
-    out.country_blocks_private_investment.assign(regime_ids.size(), 0);
-    if (clan != _political_regime_index.end()) {
-        for (size_t slot = 0; slot < regime_ids.size(); ++slot)
-            out.country_blocks_private_investment[slot] = regime_ids[slot] == clan->second;
-    }
+    // Driven by the Private Investment law slot (CAP_PRIVATE_INVESTMENT).
+    out.country_blocks_private_investment.assign(regime_caps.size(), 0);
+    for (size_t slot = 0; slot < regime_caps.size(); ++slot)
+        out.country_blocks_private_investment[slot] =
+            (regime_caps[slot] & CountryApi::CAP_PRIVATE_INVESTMENT) == 0u ? 1 : 0;
     out.country_capital_cells = worker ? worker->capital_cell : _countries.capital_cell;
     out.cell_district_id = worker ? worker->cell_district_id : _cell_district_id;
     out.district_ids.clear();
@@ -412,6 +410,41 @@ bool NativeCountryRuntime::copy_economy_snapshot(EconomySnapshot &out) const {
         out.cell_tax_policies = _cell_tax_policies;
     }
     out.tax_policy_version = worker ? worker->generation : _tax_policy_version;
+    out.cell_population_decree.assign(static_cast<size_t>(_cell_count), 0);
+    out.cell_industry_decree_sector.assign(static_cast<size_t>(_cell_count), -1);
+    {
+        const auto &cell_dids = worker ? worker->cell_district_id : _cell_district_id;
+        std::unordered_map<int32_t, std::pair<int8_t, int8_t>> decrees_by_did;
+        if (worker) {
+            for (const auto &d : worker->admin_districts) {
+                if (d.country_slot >= 0 &&
+                    static_cast<size_t>(d.country_slot) < out.country_political_regime_capabilities.size() &&
+                    (out.country_political_regime_capabilities[static_cast<size_t>(d.country_slot)] &
+                     CAP_DISTRICT_DECREES) != 0u) {
+                    decrees_by_did[d.district_id] = {d.population_decree, d.industry_decree_sector};
+                }
+            }
+        } else {
+            for (const AdminDistrict &d : _admin_districts) {
+                if (d.country_slot >= 0 &&
+                    static_cast<size_t>(d.country_slot) < out.country_political_regime_capabilities.size() &&
+                    (out.country_political_regime_capabilities[static_cast<size_t>(d.country_slot)] &
+                     CAP_DISTRICT_DECREES) != 0u) {
+                    decrees_by_did[d.district_id] = {d.population_decree, d.industry_decree_sector};
+                }
+            }
+        }
+        if (!decrees_by_did.empty()) {
+            const size_t limit = std::min(cell_dids.size(), static_cast<size_t>(_cell_count));
+            for (size_t c = 0; c < limit; ++c) {
+                const auto it = decrees_by_did.find(cell_dids[c]);
+                if (it != decrees_by_did.end()) {
+                    out.cell_population_decree[c] = it->second.first;
+                    out.cell_industry_decree_sector[c] = it->second.second;
+                }
+            }
+        }
+    }
     out.generation = worker ? worker->generation : _generation;
     out.state_hash = worker ? worker->state_hash : compute_state_hash();
     return true;

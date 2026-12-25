@@ -12,6 +12,14 @@
     int64_t nap_cooldown_until(int32_t slot_a, int32_t slot_b) const;
     int64_t alliance_cooldown_until(int32_t slot_a, int32_t slot_b) const;
     bool are_allies(int32_t slot_a, int32_t slot_b) const;
+    bool has_defensive_pact(int32_t slot_a, int32_t slot_b) const;
+    int64_t defensive_pact_cooldown_until(int32_t slot_a, int32_t slot_b) const;
+    bool has_trade_agreement(int32_t slot_a, int32_t slot_b, int64_t day) const;
+    int64_t trade_agreement_until(int32_t slot_a, int32_t slot_b) const;
+    int64_t trade_agreement_cooldown_until(int32_t slot_a, int32_t slot_b) const;
+    int32_t country_reputation(uint64_t handle) const;
+    int32_t country_reputation_slot(int32_t slot) const;
+    void adjust_reputation(uint64_t handle, int32_t delta_points);
     bool has_embargo(int32_t from_slot, int32_t to_slot) const;
     bool any_embargo_between(int32_t slot_a, int32_t slot_b) const;
     int32_t bilateral_tariff_default_bp(int32_t from_slot, int32_t to_slot) const;
@@ -30,7 +38,27 @@
     const char *execute_diplomacy_command(const MilitaryCommand &cmd, int64_t day);
     void dissolve_alliance(DiplomacyTreatyRow &treaty, uint64_t leaver, uint64_t other, int64_t day,
                            int32_t penalty = 30);
+    void dissolve_defensive_pact(DiplomacyTreatyRow &treaty, uint64_t leaver, uint64_t other, int64_t day,
+                                 int32_t penalty = 25);
     const char *execute_treaty_command(const MilitaryCommand &cmd, int32_t actor, int32_t target, int64_t day);
+    // military_core_diplomacy_trade.cpp (bilateral trade table valuation & atomic settlement)
+    static bool encode_trade_items(const std::vector<DiplomacyTradeItem> &items,
+                                   std::vector<int32_t> &ints, std::vector<int64_t> &longs);
+    static bool decode_trade_items(const std::vector<int32_t> &ints, const std::vector<int64_t> &longs,
+                                   std::vector<DiplomacyTradeItem> &out);
+    bool cell_tradeable(int32_t owner_slot, int32_t cell, const MilitaryWorldDigest &digest,
+                        const char **reason_out = nullptr) const;
+    int32_t trade_cell_value_for(int32_t cell, int32_t owner_slot, int32_t evaluator_slot,
+                                 bool evaluator_is_owner, const MilitaryWorldDigest &digest) const;
+    DiplomacyTradeEvaluation evaluate_trade_offer(int32_t proposer_slot, int32_t target_slot,
+                                                  const std::vector<DiplomacyTradeItem> &items,
+                                                  const MilitaryWorldDigest &digest,
+                                                  const std::vector<uint8_t> *neighbours = nullptr) const;
+    const char *execute_trade_command(const MilitaryCommand &cmd, int32_t actor, int32_t target, int64_t day);
+    void commit_trade_bundle(uint64_t proposer, uint64_t target,
+                             const std::vector<DiplomacyTradeItem> &items, int64_t day);
+    bool ensure_diplo_directed_const_lock_check(int32_t giver, int32_t receiver,
+                                                int32_t cap_bp, int64_t day) const;
     void set_embargo(uint64_t from, uint64_t to, bool enable, int64_t day);
     void set_tariff(uint64_t from, uint64_t to, int32_t bp, int64_t day);
     // military_core_diplomacy_proposals.cpp

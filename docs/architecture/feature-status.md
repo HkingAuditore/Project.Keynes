@@ -10,6 +10,30 @@
 - RTX 4080、Edge D3D11、禁用磁盘着色器缓存、localhost，`autotest=1&days=30`：菜单预热桌面 38.2 → 13.0/13.8 秒，移动模拟 25.6 → 15.3/15.4 秒；`autotest_ready` 桌面 60.4 → 35.6/35.9 秒，移动模拟 46.6 → 36.1/37.7 秒。六次均通过，无着色器或脚本错误。对照组各一次。
 - 未验证：移动真机、集显、完整 `Build-Web.cmd` 产物（本次按其着色器相关补丁步骤手工导出）、Qodo 评审。
 
+## 军事 4.0 第三批：兵种与装备解耦（2026-12-25，工作区，未提交）
+
+- 范围：兵种只剩组织方式（民兵 `war_bands`、征召兵 `conscription`、常备军 `standing_army`）；军团按兵器、护甲、机动三组配比装备，效果按军团汇总。军事目录、编辑器、招募与补给、战斗、AI、科技面板文字同步改动。存档升到 PKMI 15（含 `save_archive_contract.gd`），旧档拒绝。说明见 `docs/cpp-dots-runtime/military-runtime.md`“兵种与装备”。
+- 顺带修复两处缺陷：带装备槽且装备齐全的部队战力只有应有值的 1/65536（`equip_factor_q16` 少乘 `MILITARY_Q16`，2026-11-05 引入；新目录兵种不带装备槽，自定义目录和自测夹具仍会走到）；AI 长跑自测改为把火炮作为装备验证。
+- 验证：军事解锁链测试（含整套原生自测）、供给目录、编制门禁、界面、阵型图层、运行时冒烟、维护、购买窗口（219 项）、存档会话、状态模块边界通过；`template_debug` 与 `template_release` 构建通过。
+- 确定性：黄金确定性 3 次一致，回放矩阵默认 9 组通过。两者在打过补丁的工程副本中运行，因为原工程当前无法生成世界（`technology_network.json` 去掉了 `brine_collection`、`pastoralism`、`rubber_working` 的硬前置，`knowledge_basis` 仍要求它们，报 `technology_knowledge_required_not_hard_ancestor`）。
+- 仍失败：`army_personnel_lane_admission_test`（经济 POD 自测）、`military_auto_exploration_test` 与 `military_layout_refresh_test`（断言的文案在 HEAD 脚本里不存在）、`military_maintenance_conservation_test`（缺测试存档目录）、`military_native_binding_test` 的性能基准阈值（原生自测本身通过）。抓图类脚本需要图形界面，无头运行超时。
+- 未验证：真实对局窗口里的手动游玩；数值未做平衡统计；换装时旧装备顶替到新装备到位（原生自测 `test_gear_changeover`）。
+
+## 军事 4.0 第二批：地图指挥（2026-12-25，工作区，未提交）
+
+- 范围：战线小卡与拖军团增援，只读已发布帧、只发既有命令；不改原生与存档。说明见 `docs/cpp-dots-runtime/military-runtime.md`“地图指挥”。
+- 验证：`military_front_card_map_test`（鼠标、模拟触摸长按与滑动、过期帧与不可达拒绝、拒绝回执）、`military_map_pick_test`、`military_ui_test`、`military_war_feedback_test`、`player_controller_contract_test`（补回自动加载项的工程副本）通过。测试用假宿主与夹具帧，未在真实对局窗口里手动点过，也未在实体触屏上试过。
+
+## 军事 4.0 第一批：战线节奏与地图反馈（2026-12-25，工作区，未提交）
+
+- 范围：战线推进与天数预测共用 `measure_front`，占格后推进条回到 50/50；发布战线鼓包、目标格、预计天数和最近会战；地图会战弹窗与冲锋、占领扫色与旗、合并战报。不改军事存档格式。说明见 `docs/cpp-dots-runtime/military-runtime.md`“战线节奏与地图反馈”。
+- 节奏：固定 6:4 场景单格中位 16 天（p10 12，p90 24）。推进基数保持约 5%。
+- 批量对局（石器，`war_bands`，16 固定种子各 3 年，`--border`）：13 局有效，种子 8、12、48 在当前工作区无法生成三国相邻开局（改动前 DLL 相同）。战争 12 场，时长中位 120 天；吞并 4、割地 1、白和 7；单格攻占中位 5 天、p90 10 天。改动前 DLL 同批为 14 场、吞并 9、割地 1、白和 4，单格中位 5 天、p90 10 天。单格中位低于 3.0 版记录的 15 天，改动前 DLL 同样如此。王国、启蒙时代未重测。
+- 验证：`check_golden_determinism.py` 10 次通过；回放矩阵 9 组通过（在补回自动加载项的工程副本中运行，原因见下）。
+- 顺带修复：`COUNTRY_CHECKPOINT_SCHEMA_VERSION` 落后于 `CountryApi::SCHEMA_VERSION`（18 对 19）导致每次存档失败，现由 `static_assert` 绑定。
+- 当前工作区的既有问题：`project.godot` 的服务自动加载改为 `OtaBootstrap` 延后挂载，`--script` 测试取不到 `GameSave`/`GameFlow`，回放矩阵在原工程中挂起；16 个军事运行时测试在改动前后都失败。
+- `military_populated_campaign_test` 有两项断言改动后才失败：遣散对账按兵员净减推算，本局当天另招 1 人（收据遣散 7、招募 1、净减 6）；补员断言要求先出现战斗伤亡，本局参战仅数人，会战伤亡取整为 0。断言未改。
+
 ## 军事 3.0 战线决策、AI 门槛与三时代统计（2026-12-23，分支 `feat/military-v3`，未合入）
 
 - 战术层：战线评估、天数预测（含军团抵达天数）、`corps.open_front`、战时禁止地块级命令、AI 次日响应、军团定额与删除全国份额均已接入；界面改为战局/军团/军备三页（`tests/military/military_ui_test.gd` 覆盖真实鼠标/键盘/触摸、1280/1600/1920 与手机横屏、60 天刷新不重建）。PKMI 为 v14（`CRP4`），旧档拒绝。
@@ -6526,3 +6550,5 @@ GM 沙盒页新增“一键繁荣所有国家”按钮。动作只提交后台�
 
 - 资源目录、地图字段与编译目录移除了肥沃土壤。新档使用旱地、水田、牧场和种植园四种土地承载力。采集营地占用 0.421 旱地，开局保底旱地调整为 121,350，与原储量密度比例一致。
 - 六个地理开局夹具、3,650 天正式聚落运行、新档保存读取、第 1、2、5 天检查点续跑和两次同输入确定性验证通过。
+
+- 2026-12-25 军事界面：战线指令只保留固守/稳步推进/全力进攻；原「全线撤回」改为「全部调回」（两步确认，逐个发送 `military.corps.recall`）。底层指令 3 保留。headless：`military_ui_test`、`military_front_card_map_test` 均 0 失败；未在真实游戏窗口试玩。

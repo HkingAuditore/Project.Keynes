@@ -1,5 +1,8 @@
 extends RefCounted
 
+const MilitaryWarFeedback := preload("res://scripts/ui/game_ui/military_war_feedback.gd")
+const MilitaryFrontRoutes := preload("res://scripts/ui/game_ui/military_front_routes.gd")
+
 ## Refreshes selected cell, object, and army detail from committed state.
 
 
@@ -202,6 +205,7 @@ static func set_world_context(host, map: MapData,
 static func _sync_military_map_toolbar(host) -> void:
 	var layers = host._diagnostics_source.get("military_map_layers") \
 		if host._diagnostics_source != null else null
+	MilitaryWarFeedback.bind(host, layers)
 	if host._cell_hover_view_model != null and host._cell_hover_view_model.has_method("set_military_layers"):
 		host._cell_hover_view_model.set_military_layers(layers)
 	if host._military_map_toolbar == null:
@@ -510,6 +514,7 @@ static func _military_view_model(host) -> MilitaryViewModel:
 	return vm
 
 static func _refresh_military_dossier(host, force: bool = false) -> void:
+	MilitaryFrontRoutes.refresh(host)
 	if host._military_dossier_context.is_empty() or host._right_panel == null \
 			or not host._right_panel.military_dossier_open():
 		return
@@ -640,8 +645,12 @@ static func _on_construction_requested(host, request: Dictionary) -> void:
 	var command := &"construction.build"
 	var args := {"cell_idx": cell, "building_id": id}
 	if request.has("military_index"):
-		command = &"military.state.build"
-		args = {"cell": cell, "building": int(request.military_index), "count": count}
+		if request.get("op", "") == "state.demolish":
+			command = &"military.state.demolish"
+			args = {"cell": cell, "building": int(request.military_index), "count": 1}
+		else:
+			command = &"military.state.build"
+			args = {"cell": cell, "building": int(request.military_index), "count": count}
 	elif request.get("op", "") == "construction.demolish":
 		command = &"construction.demolish"
 		args["owner_signature"] = request.get("owner_signature", -1)
@@ -650,7 +659,7 @@ static func _on_construction_requested(host, request: Dictionary) -> void:
 		args["count"] = count
 		args["ownership_policy"] = &"treasury_sponsored_private"
 	var result: Dictionary = host._player_controller.request_command(command, args)
-	if result.get("ok", false) and command != &"construction.demolish" and host._right_panel._construction_workspace != null:
+	if result.get("ok", false) and command not in [&"construction.demolish", &"military.state.demolish"] and host._right_panel._construction_workspace != null:
 		host._right_panel._construction_workspace.record_order(int(result.get("sequence", 0)), cell, String(id), count)
 	host._right_panel.set_construction_feedback(
 		String(result.get("message", result.get("reason", "暂时无法建造。"))),

@@ -361,6 +361,8 @@
     std::vector<int32_t> _market_anchor_cells;
     uint64_t _last_district_topology_hash = 0;
     std::vector<int32_t> _epoch_cell_district_id;
+    std::vector<int8_t> _epoch_cell_population_decree;
+    std::vector<int8_t> _epoch_cell_industry_decree_sector;
     // Dense district index is independent of commercial markets, including on islands.
     std::vector<int32_t> _district_index, _district_centers, _district_offsets, _district_cells;
     std::vector<int32_t> _market_owner_snapshot, _market_capital_snapshot;

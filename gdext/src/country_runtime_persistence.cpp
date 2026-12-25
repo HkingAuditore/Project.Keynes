@@ -94,6 +94,7 @@ bool NativeCountryRuntime::encode_save(std::vector<uint8_t> &out, std::string &e
     for (const std::string &id : _building_type_ids) append_string(out, id);
     for (const std::string &id : _technology_ids) append_string(out, id);
     for (const std::string &id : _research_signal_ids) append_string(out, id);
+    const int32_t regime_slot_count = static_cast<int32_t>(_political_regime_slot_ids.size());
     for (size_t slot = 0; slot < _countries.active.size(); ++slot) {
         append_le<uint8_t>(out, _countries.active[slot]);
         append_le<uint32_t>(out, _countries.generation[slot]);
@@ -106,6 +107,12 @@ bool NativeCountryRuntime::encode_save(std::vector<uint8_t> &out, std::string &e
         append_le<uint32_t>(out, _countries.political_regime_capability_bits[slot]);
         append_le<int32_t>(out, static_cast<size_t>(slot) < _countries.capital_cell.size()
             ? _countries.capital_cell[slot] : -1);
+        append_le<int32_t>(out, regime_slot_count);
+        for (int32_t rs = 0; rs < regime_slot_count; ++rs) {
+            const size_t idx = slot * static_cast<size_t>(regime_slot_count) + static_cast<size_t>(rs);
+            append_le<int32_t>(out, idx < _countries.political_regime_slot_laws.size()
+                ? _countries.political_regime_slot_laws[idx] : 0);
+        }
     }
     append_vector(out, _cell_country_slot);
     append_vector(out, _country_technologies);
@@ -254,7 +261,7 @@ bool NativeCountryRuntime::decode_save_in_place(
     int32_t tech_count = 0, tech_words = 0, signal_count = 0, signal_words = 0;
     if (!read_le(bytes, cursor, magic) || !read_le(bytes, cursor, version)) { error = "country_save_truncated"; return false; }
     if (magic != SAVE_MAGIC) { error = "country_save_magic_invalid"; return false; }
-    if (version != SCHEMA_VERSION && version != 17 && version != 16 && version != 15 &&
+    if (version != SCHEMA_VERSION && version != 19 && version != 18 && version != 17 && version != 16 && version != 15 &&
         version != 14 && version != 13 && version != 12 && version != 11) {
         error = "catalog_hash_mismatch";
         return false;
@@ -624,13 +631,36 @@ bool NativeCountryRuntime::decode_save_in_place(
     } else {
         _next_admin_district_id = 1;
     }
-    // Manual cell assignment and administrative spending (PKCN v18); older
-    // saves have neither. recompute_all_districts() below prunes any lock that
-    // no longer fits the restored map.
+    // Persistent district membership and administrative spending (PKCN v18+).
+    // Older (< 18) saves lack membership records and fall back to initial
+    // uncovered-cell claiming once on restore.
     _cell_district_override = std::move(saved_overrides);
     _admin_cash_spent_total = saved_admin_cash_spent;
+    _district_initial_claim_done = (version >= 18);
     _state_hash_cache_valid = false;
     rebuild_cell_csr();
+    if (version < 18 && _district_topology.valid()) {
+        for (size_t slot = 0; slot < _countries.active.size(); ++slot) {
+            if (_countries.active[slot] == 0) continue;
+            const int32_t s = static_cast<int32_t>(slot);
+            ensure_capital_district_for_slot(s);
+            std::vector<AdminDistrictSpec> specs;
+            for (const AdminDistrict &d : _admin_districts) {
+                if (d.country_slot == s) {
+                    specs.push_back(AdminDistrictSpec{d.district_id, d.center_cell});
+                }
+            }
+            std::sort(specs.begin(), specs.end(),
+                      [](const AdminDistrictSpec &a, const AdminDistrictSpec &b) {
+                          return a.district_id < b.district_id;
+                      });
+            claim_uncovered_cells_for_country(
+                _district_topology, _cell_country_slot, s,
+                country_water_capability(s), country_district_radius_cost(s),
+                specs, _cell_district_override);
+        }
+        _district_initial_claim_done = true;
+    }
     recompute_all_districts();
     publish_report("aggregate_publish", committed_day, 0, 0, 0, _cell_count, country_count, _mode == MODE_ACTIVE);
     return true;

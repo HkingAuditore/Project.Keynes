@@ -96,21 +96,30 @@ void MilitaryCore::run_diplomacy_ai(int32_t slot, uint64_t handle, const Diploma
         return !row.policy || row.policy->trade_policy_day < 0 || day - row.policy->trade_policy_day >= kPolicyGapDays;
     };
     const auto free_to_ask = [&](const Relation &row, uint8_t kind) {
-        return !row.policy || day >= row.policy->refused_until[kind - 1];
+        const size_t idx = kind == DIPLO_TREATY_DEFENSIVE_PACT ? 4
+            : kind == DIPLO_TREATY_TRADE_AGREEMENT ? 5 : size_t(kind - 1);
+        return !row.policy || idx >= 6 || day >= row.policy->refused_until[idx];
+    };
+    const auto is_ordinary_proposal = [](uint8_t k) {
+        return k <= DIPLO_PROPOSE_GIFT || k == DIPLO_PROPOSE_DEFENSIVE_PACT ||
+               k == DIPLO_PROPOSE_TRADE_AGREEMENT || k == DIPLO_PROPOSE_TRADE;
     };
     // A player hears from one ordinary envoy per season, whoever sends it.
     const auto may_visit = [&](const Relation &row) {
         if (!human_country(row.slot)) return true;
         int32_t waiting = 0;
         for (const auto &proposal : _diplo_proposals)
-            waiting += proposal.to_handle == row.handle && proposal.kind <= DIPLO_PROPOSE_GIFT;
+            waiting += proposal.to_handle == row.handle && is_ordinary_proposal(proposal.kind);
         for (const auto &dir : _diplo_directed)
             if (dir.to_handle == row.handle && dir.last_envoy_day >= 0 &&
                 day - dir.last_envoy_day < DIPLOMACY_ENVOY_GAP_DAYS) return false;
         // Two countries deciding on the same day must not both set out.
         for (const auto &cmd : _pending)
             if (cmd.other == row.handle && (cmd.op == MCMD_DIPLOMACY_GIFT ||
-                (cmd.count == 1 && cmd.op >= MCMD_DIPLOMACY_OPEN_BORDERS && cmd.op <= MCMD_DIPLOMACY_ALLIANCE)))
+                cmd.op == MCMD_DIPLOMACY_TRADE_PROPOSE ||
+                (cmd.count == 1 && ((cmd.op >= MCMD_DIPLOMACY_OPEN_BORDERS && cmd.op <= MCMD_DIPLOMACY_ALLIANCE) ||
+                                    cmd.op == MCMD_DIPLOMACY_DEFENSIVE_PACT ||
+                                    cmd.op == MCMD_DIPLOMACY_TRADE_AGREEMENT))))
                 return false;
         return waiting < DIPLOMACY_ENVOY_QUEUE;
     };
@@ -124,8 +133,19 @@ void MilitaryCore::run_diplomacy_ai(int32_t slot, uint64_t handle, const Diploma
             order(MCMD_DIPLOMACY_NON_AGGRESSION, row.handle, 1);
             return;
         }
+        if (has_trade_agreement(slot, row.slot, day) && row.ours > -10 &&
+            treaty->trade_agreement_until - day <= DIPLOMACY_RENEWAL_DAYS &&
+            free_to_ask(row, DIPLO_TREATY_TRADE_AGREEMENT) && may_visit(row)) {
+            order(MCMD_DIPLOMACY_TRADE_AGREEMENT, row.handle, 1);
+            return;
+        }
         if (treaty && treaty->alliance && row.ours <= -30 && day - treaty->alliance_since >= kPolicyGapDays) {
             order(MCMD_DIPLOMACY_ALLIANCE, row.handle, 0);
+            return;
+        }
+        if (treaty && treaty->defensive_pact && row.ours <= -30 &&
+            day - treaty->defensive_pact_since >= kPolicyGapDays) {
+            order(MCMD_DIPLOMACY_DEFENSIVE_PACT, row.handle, 0);
             return;
         }
         if (treaty && treaty->open_borders && !treaty->alliance && row.ours <= -40 &&
@@ -146,12 +166,20 @@ void MilitaryCore::run_diplomacy_ai(int32_t slot, uint64_t handle, const Diploma
     const auto consider = [&](int32_t score, uint16_t op, uint64_t target, int64_t count) {
         if (score > best.score) best = {score, op, target, count};
     };
-    const bool room = ally_count(slot) < kMaxAllies;
+    const auto def_allies = [&](uint64_t country) {
+        int32_t count = 0;
+        for (const auto &row : _diplo_treaties)
+            count += (row.handle_a == country || row.handle_b == country) &&
+                     (row.alliance || row.defensive_pact);
+        return count;
+    };
+    const bool room = def_allies(handle) < kMaxAllies;
     const auto partners = [&](uint64_t country) {
         int32_t count = 0;
         for (const auto &row : _diplo_treaties)
             count += (row.handle_a == country || row.handle_b == country) &&
-                     (row.open_borders || row.non_aggression || row.alliance);
+                     (row.open_borders || row.non_aggression || row.alliance ||
+                      row.defensive_pact || row.trade_agreement);
         return count;
     };
     const bool full = partners(handle) >= kMaxPartners;
@@ -171,7 +199,8 @@ void MilitaryCore::run_diplomacy_ai(int32_t slot, uint64_t handle, const Diploma
         const bool wary = theirs * 10 > view.strength * 9;
         const bool allied = are_allies(slot, row.slot);
         const auto *held = find_diplo_treaty(handle, row.handle);
-        const bool partner = held && (held->open_borders || held->non_aggression || held->alliance);
+        const bool partner = held && (held->open_borders || held->non_aggression || held->alliance ||
+                                      held->defensive_pact || held->trade_agreement);
         // A country that treats with everyone has promised nothing to anyone.
         if (!partner && (full || (!human_country(row.slot) && partners(row.handle) >= kMaxPartners))) continue;
         const auto welcome = [&](uint8_t kind) {
@@ -183,6 +212,10 @@ void MilitaryCore::run_diplomacy_ai(int32_t slot, uint64_t handle, const Diploma
         };
         if (room && row.ours >= 40 && endangered(row.slot) && welcome(DIPLO_TREATY_ALLIANCE))
             consider(row.ours + 40, MCMD_DIPLOMACY_ALLIANCE, row.handle, 1);
+        if (room && !allied && row.ours >= 25 && endangered(row.slot) && welcome(DIPLO_TREATY_DEFENSIVE_PACT))
+            consider(row.ours + 28, MCMD_DIPLOMACY_DEFENSIVE_PACT, row.handle, 1);
+        if (row.ours >= 20 && welcome(DIPLO_TREATY_TRADE_AGREEMENT))
+            consider(row.ours + 12, MCMD_DIPLOMACY_TRADE_AGREEMENT, row.handle, 1);
         if (!allied && row.ours + (wary ? 20 : 0) >= 5 && welcome(DIPLO_TREATY_NON_AGGRESSION))
             consider(row.ours + (wary ? 40 : 15), MCMD_DIPLOMACY_NON_AGGRESSION, row.handle, 1);
         if (!allied && row.ours >= 15 && welcome(DIPLO_TREATY_OPEN_BORDERS))
@@ -198,6 +231,56 @@ void MilitaryCore::run_diplomacy_ai(int32_t slot, uint64_t handle, const Diploma
     if (best.op) {
         order(best.op, best.target, best.count);
         return;
+    }
+
+    // 2.5. Consider a bilateral trade-table offer (buy a border cell when flush,
+    //      or sell an isolated exclave when short on cash).
+    const int64_t my_cash = last_country_cash(slot);
+    const int64_t my_rev = std::max<int64_t>(MILITARY_MONEY_SCALE, annual_revenue_q16(slot));
+    const auto &owners = digest.cell_owner_slot;
+    if (!view.at_war && !owners.empty() && _terrain.cell_count > 0 &&
+        _terrain.neighbors.size() >= (size_t)_terrain.cell_count * 6) {
+        const auto submit_trade = [&](uint64_t target_h, const std::vector<DiplomacyTradeItem> &items) {
+            MilitaryCommand cmd;
+            cmd.op = MCMD_DIPLOMACY_TRADE_PROPOSE;
+            cmd.other = target_h;
+            if (!encode_trade_items(items, cmd.ints, cmd.longs)) return false;
+            return submit_ai(handle, std::move(cmd));
+        };
+        if (!view.strained && my_cash >= my_rev * 2) {
+            for (const Relation &row : relations) {
+                if (row.ours < 15 || !may_visit(row)) continue;
+                if (war_desire(slot, row.slot, view, digest) > 0) continue;
+                if (row.policy && day < row.policy->trade_refused_until) continue;
+                if ((size_t)row.slot >= view.adjacent.size() || !view.adjacent[(size_t)row.slot]) continue;
+                int32_t best_cell = -1, best_val = 0;
+                for (int32_t c = 0; c < _terrain.cell_count && (size_t)c < owners.size(); ++c) {
+                    if (owners[(size_t)c] != row.slot || !cell_tradeable(row.slot, c, digest)) continue;
+                    bool borders_us = false;
+                    for (int k = 0; k < 6; ++k) {
+                        const int32_t nb = _terrain.neighbors[(size_t)c * 6 + (size_t)k];
+                        if (nb >= 0 && (size_t)nb < owners.size() && owners[(size_t)nb] == slot) {
+                            borders_us = true;
+                            break;
+                        }
+                    }
+                    if (!borders_us) continue;
+                    const int32_t val = trade_cell_value_for(c, row.slot, slot, false, digest);
+                    if (val > best_val) { best_val = val; best_cell = c; }
+                }
+                if (best_cell < 0) continue;
+                std::vector<DiplomacyTradeItem> probe = {{DIPLO_ITEM_CELL, 1, best_cell, 0}};
+                const DiplomacyTradeEvaluation ev = evaluate_trade_offer(slot, row.slot, probe, digest, &view.adjacent);
+                if (!ev.valid || ev.cash_to_balance <= 0 || ev.cash_to_balance > my_cash / 3) continue;
+                std::vector<DiplomacyTradeItem> offer = {
+                    {DIPLO_ITEM_CASH, 0, 0, ev.cash_to_balance},
+                    {DIPLO_ITEM_CELL, 1, best_cell, 0},
+                };
+                if (human_country(row.slot) || evaluate_trade_offer(slot, row.slot, offer, digest, &view.adjacent).accepted) {
+                    if (submit_trade(row.handle, offer)) return;
+                }
+            }
+        }
     }
 
     // 3. Press the worst relation, one step at a time and one embargo at most.

@@ -190,10 +190,18 @@ func show_source_branch(branch: Dictionary) -> void:
 	_effect.text = _metric_copy(_default_compact_effect())
 
 
+func _is_city_header() -> bool:
+	return bool(get_meta("source_header", false))
+
+
 func _sync_visual_state() -> void:
 	if _name == null or _effect == null or _population == null:
 		return
 	var active := button_pressed and toggle_mode and not disabled
+	var is_header := _is_city_header()
+	var margin := get_node_or_null("Margin") as MarginContainer
+	if margin != null:
+		margin.add_theme_constant_override("margin_left", 8 if is_header else 14)
 	_effect.visible = true
 	if disabled:
 		var muted := Color(UITokens.ARCHIVE_INK_MUTED, 0.72)
@@ -202,15 +210,22 @@ func _sync_visual_state() -> void:
 		_population.add_theme_color_override("font_color", muted)
 		if _population_icon != null:
 			_population_icon.modulate = Color(1.0, 1.0, 1.0, 0.45)
+	elif is_header:
+		_name.add_theme_color_override("font_color",
+			UITokens.DOSSIER_OXBLOOD if active else UITokens.ARCHIVE_INK)
+		_effect.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
+		_population.add_theme_color_override("font_color",
+			UITokens.DOSSIER_OXBLOOD if active else UITokens.ARCHIVE_INK)
+		if _population_icon != null:
+			_population_icon.modulate = Color(1.0, 1.0, 1.0, 0.88)
 	else:
 		_name.add_theme_color_override("font_color",
-			UITokens.ARCHIVE_PAPER_LIGHT if active else UITokens.ARCHIVE_INK)
+			UITokens.DOSSIER_OXBLOOD if active else UITokens.ARCHIVE_INK)
 		_effect.add_theme_color_override("font_color",
-			Color(UITokens.ARCHIVE_PAPER_LIGHT, 0.86) if active else UITokens.ARCHIVE_INK_MUTED)
-		_population.add_theme_color_override("font_color",
-			UITokens.ARCHIVE_PAPER_LIGHT if active else UITokens.DOSSIER_OXBLOOD)
+			UITokens.ARCHIVE_INK if active else UITokens.ARCHIVE_INK_MUTED)
+		_population.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
 		if _population_icon != null:
-			_population_icon.modulate = Color.WHITE if active else Color(1.0, 1.0, 1.0, 0.88)
+			_population_icon.modulate = Color(1.0, 1.0, 1.0, 0.94 if active else 0.82)
 	_effect.text = _metric_copy(_default_compact_effect())
 
 
@@ -218,49 +233,59 @@ func _metric_copy(value: String) -> String:
 	var parts := value.split("·", false)
 	if parts.size() != 3:
 		return value
-	return "   ".join(parts)
+	return " · ".join(parts)
 
 
 func _draw() -> void:
-	var rect := Rect2(Vector2(1.0, 1.0), Vector2(maxf(2.0, size.x - 2.0), maxf(2.0, size.y - 2.0)))
+	var is_header := _is_city_header()
+	var left_inset := 1.0 if is_header else 7.0
+	var rect := Rect2(Vector2(left_inset, 1.0), Vector2(maxf(2.0, size.x - left_inset - 1.0), maxf(2.0, size.y - 2.0)))
 	var active := button_pressed and toggle_mode and not disabled
-	var bg := Color(UITokens.DOSSIER_PAPER, 0.86)
-	var border := Color(UITokens.DOSSIER_RULE, 0.52)
+	var bg := Color(UITokens.DOSSIER_PAPER, 0.78)
+	var border := Color(UITokens.DOSSIER_RULE, 0.42)
 	var border_w := 1.0
 	if disabled:
-		bg = Color(UITokens.DOSSIER_PAPER_DEEP, 0.52)
-		border = Color(UITokens.DOSSIER_RULE, 0.28)
+		bg = Color(UITokens.DOSSIER_PAPER_DEEP, 0.48)
+		border = Color(UITokens.DOSSIER_RULE, 0.24)
+	elif is_header:
+		bg = Color(0.935, 0.895, 0.815, 0.94) if active else Color(0.955, 0.925, 0.855, 0.88)
+		border = Color(UITokens.DOSSIER_BRASS, 0.72) if active else Color(UITokens.DOSSIER_RULE, 0.55)
+		border_w = 1.2 if active else 1.0
 	elif active:
-		bg = UITokens.DOSSIER_OXBLOOD
-		border = UITokens.DOSSIER_BRASS
-		border_w = 1.5
+		bg = Color(0.975, 0.92, 0.80, 0.98)
+		border = UITokens.DOSSIER_OXBLOOD
+		border_w = 1.4
 	elif _hovered or has_focus():
-		bg = Color(0.985, 0.94, 0.83, 0.96)
+		bg = Color(0.985, 0.945, 0.855, 0.96)
 		border = UITokens.DOSSIER_BRASS
-		border_w = 1.2
+		border_w = 1.1
 	draw_rect(rect, bg, true)
 	draw_rect(rect, border, false, border_w)
 
-	if active:
-		draw_rect(Rect2(Vector2(1.0, 2.0), Vector2(4.0, maxf(2.0, size.y - 4.0))),
-			UITokens.DOSSIER_BRASS, true)
+	if is_header:
+		if active:
+			draw_rect(Rect2(Vector2(left_inset, 2.0), Vector2(3.5, maxf(2.0, size.y - 4.0))),
+				UITokens.DOSSIER_BRASS, true)
+	elif active:
+		draw_rect(Rect2(Vector2(left_inset, 2.0), Vector2(4.0, maxf(2.0, size.y - 4.0))),
+			UITokens.DOSSIER_OXBLOOD, true)
 	elif _hovered or has_focus():
-		draw_rect(Rect2(Vector2(1.0, 4.0), Vector2(3.0, maxf(2.0, size.y - 8.0))),
+		draw_rect(Rect2(Vector2(left_inset, 4.0), Vector2(3.0, maxf(2.0, size.y - 8.0))),
 			UITokens.DOSSIER_BRASS, true)
 	elif _prestige_level >= 1:
 		var p_col := UITokens.DOSSIER_OXBLOOD if _prestige_level >= 3 else UITokens.DOSSIER_BRASS
-		draw_rect(Rect2(Vector2(1.0, 6.0), Vector2(2.5, maxf(2.0, size.y - 12.0))),
+		draw_rect(Rect2(Vector2(left_inset, 6.0), Vector2(2.5, maxf(2.0, size.y - 12.0))),
 			Color(p_col, 0.72), true)
 
 	if _bar_ratio > 0.001:
-		var bar_left := 44.0
+		var bar_left := left_inset + 38.0
 		var bar_w := maxf(16.0, size.x - bar_left - 10.0)
 		var bar_y := size.y - 4.0
-		draw_rect(Rect2(Vector2(bar_left, bar_y), Vector2(bar_w, 2.2)),
+		draw_rect(Rect2(Vector2(bar_left, bar_y), Vector2(bar_w, 2.0)),
 			UITokens.DOSSIER_TRACK, true)
-		var fill_c := UITokens.DOSSIER_OXBLOOD if active else _bar_color
-		draw_rect(Rect2(Vector2(bar_left, bar_y), Vector2(bar_w * _bar_ratio, 2.2)),
-			Color(fill_c, 0.88), true)
+		var fill_c := UITokens.DOSSIER_OXBLOOD if (active and not is_header) else _bar_color
+		draw_rect(Rect2(Vector2(bar_left, bar_y), Vector2(bar_w * _bar_ratio, 2.0)),
+			Color(fill_c, 0.85), true)
 
 	if not _tag_text.is_empty() and _name != null and size.x >= 200.0 and not active:
 		var font := UITokens.dossier_font("sans_strong")

@@ -89,16 +89,16 @@ func refresh(vm: MilitaryViewModel, line: Dictionary) -> void:
 	var push := clampf(float(line.get("push_q16", 32768)) / 65536.0, 0.0, 1.0)
 	var delta_pct := float(line.get("daily_push_delta_q16", 0)) * 100.0 / 65536.0
 	var our_pct := roundi(push * 100.0)
-	_left_lbl.text = "我方推进 %d%%" % our_pct
-	_right_lbl.text = "敌方推进 %d%%" % (100 - our_pct)
+	_left_lbl.text = "我方 %d%%" % our_pct
+	_right_lbl.text = "敌方 %d%%" % (100 - our_pct)
 	var target := int(line.get("target_cell", -1))
 	var goal_name := vm.cell_name(target) if target >= 0 else ""
 	var trend := ""
 	if delta_pct >= 0.1:
-		trend = "▶ 我方摩擦 +%.1f%%/天" % delta_pct
-		Kit.say(_mid_lbl, trend + (" · 目标 %s" % goal_name if not goal_name.is_empty() else ""), Kit.OURS)
+		trend = "▶ 我军推进 +%.1f%%/天" % delta_pct
+		Kit.say(_mid_lbl, trend + (" · 逼近 %s" % goal_name if not goal_name.is_empty() else ""), Kit.OURS)
 	elif delta_pct <= -0.1:
-		trend = "◀ 敌方摩擦 %.1f%%/天" % delta_pct
+		trend = "◀ 敌军压近 %.1f%%/天" % -delta_pct
 		Kit.say(_mid_lbl, trend + (" · 争夺 %s" % goal_name if not goal_name.is_empty() else ""), Kit.FOE)
 	else:
 		Kit.say(_mid_lbl, "对峙僵持" + (" · 争夺 %s" % goal_name if not goal_name.is_empty() else ""), Kit.MUTED)

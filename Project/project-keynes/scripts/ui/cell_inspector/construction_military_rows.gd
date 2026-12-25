@@ -161,14 +161,18 @@ static func _construction_military_row(host, index: int, row: Dictionary,
 	else:
 		eligible = true
 	var existing_count := 0
+	var known_tier_count := true
 	if role_id == "barracks":
 		var b_tiers = snapshot.get("barracks_tiers", null)
 		if b_tiers is PackedInt32Array and tier >= 0 and tier < (b_tiers as PackedInt32Array).size():
 			existing_count = int((b_tiers as PackedInt32Array)[tier])
+		else:
+			known_tier_count = false
 	elif bool((occupied.get(role_id, {}) as Dictionary).get(tier, false)):
 		existing_count = 1
 	if stackable:
 		existing_count = int(quote.get("existing_count", counts.existing.get(type_id, existing_count)))
+	var can_demolish := can_build and existing_count > 0 and known_tier_count
 	var pending_count := int(quote.get("pending_count", counts.pending.get(type_id, 0)))
 	var batch := row.duplicate()
 	var units := count if stackable else 1
@@ -230,6 +234,7 @@ static func _construction_military_row(host, index: int, row: Dictionary,
 		"market_used": 0,
 		"existing_count": existing_count,
 		"pending_count": pending_count,
+		"can_demolish": can_demolish,
 		"material_status": host._Construction_delegate._construction_material_status_rows(host,
 			cost.get("materials", []), {}),
 		"cash_blocked": String(cost.get("reason_code", ""))

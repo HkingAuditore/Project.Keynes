@@ -74,6 +74,9 @@ static func _connect_ui(owner: PlayerController) -> void:
 		owner._ui_manager.clear_selection_requested.connect(owner.clear_selection)
 	if not owner._ui_manager.pause_menu_visibility_changed.is_connected(owner._on_pause_menu_visibility_changed):
 		owner._ui_manager.pause_menu_visibility_changed.connect(owner._on_pause_menu_visibility_changed)
+	if owner._ui_manager.has_signal("modal_pause_changed") and not \
+			owner._ui_manager.modal_pause_changed.is_connected(owner._on_modal_pause_changed):
+		owner._ui_manager.modal_pause_changed.connect(owner._on_modal_pause_changed)
 	if owner._ui_manager.has_signal("era_reward_choice_requested") and not \
 			owner._ui_manager.era_reward_choice_requested.is_connected(
 				owner._on_era_reward_choice_requested):

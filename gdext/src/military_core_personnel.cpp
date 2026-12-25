@@ -438,7 +438,7 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
             if (row.is_template || row.country != _policy_handle[slot]) continue;
             if (quotas.empty()) quotas.assign(units, 0);
             for (size_t i = 0; i < row.quotas.size(); i += 2)
-                quotas[row.quotas[i]] += row.quotas[i + 1];
+                quotas[row.quotas[i]] += quota_heads(row, i);
         }
         if (quotas.empty() || target <= 0) {
             if (has_partial_equipment) run_reequipment(digest, s, false);

@@ -622,6 +622,8 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (auto v : row.name) w.i32(v);
         w.u32(uint32_t(row.quotas.size()));
         for (auto v : row.quotas) w.i32(v);
+        w.u32(uint32_t(row.mix.size()));
+        for (auto v : row.mix) w.i32(v);
         w.u32(uint32_t(row.armies.size()));
         for (auto v : row.armies) w.u64(v);
         w.u32(uint32_t(row.incoming.size()));
@@ -701,6 +703,10 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(row.last_envoy_day);
         w.i64(row.trade_policy_day);
         for (const int64_t day : row.refused_until) w.i64(day);
+        w.i64(row.trade_refused_until);
+        w.i64(row.embargo_lift_lock_until);
+        w.i64(row.tariff_lock_until);
+        w.i32(row.tariff_lock_max_bp);
         w.u32(uint32_t(row.good_tariffs.size()));
         for (const auto &g : row.good_tariffs) {
             w.i32(g.good_id);
@@ -720,6 +726,17 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.u8(row.alliance);
         w.i64(row.alliance_since);
         w.i64(row.alliance_cooldown_until);
+        w.u8(row.defensive_pact);
+        w.i64(row.defensive_pact_since);
+        w.i64(row.defensive_pact_cooldown_until);
+        w.u8(row.trade_agreement);
+        w.i64(row.trade_agreement_until);
+        w.i64(row.trade_agreement_cooldown_until);
+    }
+    w.u32(uint32_t(_diplo_reputations.size()));
+    for (const auto &row : _diplo_reputations) {
+        w.u64(row.handle);
+        w.i32(row.reputation_x100);
     }
 #include "military_core_diplomacy_save_write.inc"
     w.end();

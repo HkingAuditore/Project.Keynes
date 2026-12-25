@@ -252,6 +252,7 @@ uint64_t country_core_hash_business_state(const RuntimeCountryPodSnapshot &state
     hash_vector(state.territory_count);
     hash_vector(state.capital_cell);
     hash_vector(state.country_political_regime_ids);
+    hash_vector(state.country_political_regime_slot_laws);
     hash_vector(state.country_political_regime_capabilities);
     hash_vector(state.country_cash);
     hash_vector(state.country_goods);

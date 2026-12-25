@@ -79,28 +79,61 @@ static func clear(modifier_facade, country_handle: int,
 	return removed
 
 
-## Pure read of the compiled regime catalog view: the definitions a regime
-## declares, or an empty array when the catalog does not know the regime.
+## Pure read of the compiled regime catalog view: the definitions a single law
+## declares, or an empty array when the catalog does not know the law.
 static func definition_keys_for(regime_view: Dictionary,
 		regime_key: String) -> PackedStringArray:
+	return definition_keys_for_laws(regime_view, PackedStringArray([regime_key]))
+
+
+## Pure read of the compiled regime catalog view: deduplicated union of
+## Modifier definition keys across all active slot laws.
+static func definition_keys_for_laws(regime_view: Dictionary,
+		law_keys: PackedStringArray) -> PackedStringArray:
+	var wanted := {}
+	for raw_key in law_keys:
+		var k := String(raw_key).strip_edges()
+		if not k.is_empty():
+			wanted[k] = true
+	if wanted.is_empty():
+		return PackedStringArray()
+	var seen := {}
+	var cleaned := PackedStringArray()
 	var rows: Array = regime_view.get("definitions", [])
 	for raw_row in rows:
 		var row: Dictionary = raw_row
-		if String(row.get("id", "")) != regime_key:
+		if not wanted.has(String(row.get("id", ""))):
 			continue
 		var keys := PackedStringArray(row.get("modifier_definition_keys",
 			PackedStringArray()))
-		var cleaned := PackedStringArray()
 		for raw_key in keys:
 			var key := String(raw_key).strip_edges()
-			if not key.is_empty():
+			if not key.is_empty() and not seen.has(key):
+				seen[key] = true
 				cleaned.append(key)
+	return cleaned
+
+
+## Active law stable ids of a country across all slots, falling back to the
+## single primary regime key when reading legacy snapshot fixtures.
+static func active_regime_keys_from_snapshot(snapshot: Dictionary,
+		regime_view: Dictionary = {}) -> PackedStringArray:
+	var raw_keys: PackedStringArray = snapshot.get("slot_regime_keys",
+		snapshot.get("active_regime_keys", PackedStringArray()))
+	var cleaned := PackedStringArray()
+	for raw_key in raw_keys:
+		var k := String(raw_key).strip_edges()
+		if not k.is_empty():
+			cleaned.append(k)
+	if not cleaned.is_empty():
 		return cleaned
-	return PackedStringArray()
+	var single := regime_key_from_snapshot(snapshot, regime_view)
+	if not single.is_empty():
+		cleaned.append(single)
+	return cleaned
 
 
-## The regime stable id of a country, tolerating both snapshot shapes: the
-## explicit `regime_key` and the dense `regime_id` that older fixtures emit.
+## The primary regime stable id of a country, tolerating both snapshot shapes.
 static func regime_key_from_snapshot(snapshot: Dictionary,
 		regime_view: Dictionary = {}) -> String:
 	var raw = snapshot.get("regime_key", snapshot.get("regime_stable_id", ""))

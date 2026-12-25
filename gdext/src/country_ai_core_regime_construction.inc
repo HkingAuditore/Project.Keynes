@@ -2,40 +2,87 @@
 // Political regime advancement and treasury-sponsored civil construction
 // decisions for regimes that grant CAP_TREASURY_CONSTRUCTION (e.g. early_clan).
 
-int32_t political_regime_rank(const std::string &id, int32_t required_tech) {
-    if (id == "early_clan") return 0;
-    if (id == "local_council") return 1;
-    if (id == "classical_liberalism") return 2;
-    return required_tech >= 0 ? 1 : 0;
+int32_t political_law_rank(int32_t law_idx, const RuntimeCountryPodCatalog &pod) {
+    const int32_t req_tech =
+        law_idx >= 0 && static_cast<size_t>(law_idx) < pod.political_regime_required_technology_ids.size()
+            ? pod.political_regime_required_technology_ids[static_cast<size_t>(law_idx)] : -1;
+    return req_tech >= 0 ? 1 : 0;
 }
 
 void think_political_regime(ThinkContext &ctx, const TechView &view) {
     const RuntimeCountryPodSnapshot &state = *ctx.input.state;
     const RuntimeCountryPodCatalog &pod = *ctx.input.catalog;
     const size_t regime_count = pod.political_regime_ids.size();
-    if (regime_count < 2u ||
-        ctx.obs.slot < 0 ||
-        static_cast<size_t>(ctx.obs.slot) >= state.country_political_regime_ids.size()) {
-        return;
-    }
-    const int32_t current_idx = state.country_political_regime_ids[static_cast<size_t>(ctx.obs.slot)];
-    if (current_idx < 0 || static_cast<size_t>(current_idx) >= regime_count) return;
+    if (regime_count < 2u || ctx.obs.slot < 0) return;
+    const size_t slot_count = pod.political_regime_slot_ids.size();
+    const bool multi_slot = slot_count > 0 &&
+        state.country_political_regime_slot_laws.size() ==
+            static_cast<size_t>(state.country_count) * slot_count &&
+        pod.political_regime_law_slot_indices.size() == regime_count;
     const auto req_tech_of = [&](size_t idx) -> int32_t {
         return idx < pod.political_regime_required_technology_ids.size()
             ? pod.political_regime_required_technology_ids[idx] : -1;
     };
-    const int32_t current_rank = political_regime_rank(
-        pod.political_regime_ids[static_cast<size_t>(current_idx)],
-        req_tech_of(static_cast<size_t>(current_idx)));
+    const auto is_incompatible_with_active = [&](size_t law_idx, int32_t target_slot, size_t base) -> bool {
+        if (law_idx + 1u >= pod.political_regime_incompatible_offsets.size()) return false;
+        const int32_t begin = pod.political_regime_incompatible_offsets[law_idx];
+        const int32_t end = pod.political_regime_incompatible_offsets[law_idx + 1u];
+        for (size_t s = 0; s < slot_count; ++s) {
+            if (static_cast<int32_t>(s) == target_slot) continue;
+            const int32_t active_other = state.country_political_regime_slot_laws[base + s];
+            for (int32_t e = begin; e < end; ++e) {
+                if (pod.political_regime_incompatible_ids[static_cast<size_t>(e)] == active_other)
+                    return true;
+            }
+        }
+        return false;
+    };
+    if (multi_slot) {
+        const size_t base = static_cast<size_t>(ctx.obs.slot) * slot_count;
+        for (size_t s = 0; s < slot_count; ++s) {
+            const int32_t current_idx = state.country_political_regime_slot_laws[base + s];
+            if (current_idx < 0 || static_cast<size_t>(current_idx) >= regime_count) continue;
+            const int32_t current_rank = political_law_rank(current_idx, pod);
+            int32_t best_idx = -1;
+            int32_t best_rank = current_rank;
+            for (size_t i = 0; i < regime_count; ++i) {
+                if (static_cast<int32_t>(i) == current_idx) continue;
+                if (pod.political_regime_law_slot_indices[i] != static_cast<int32_t>(s)) continue;
+                if (pod.political_regime_ids[i].empty()) continue;
+                const int32_t req_tech = req_tech_of(i);
+                if (req_tech >= 0 && !view.done(req_tech)) continue;
+                if (is_incompatible_with_active(i, static_cast<int32_t>(s), base)) continue;
+                const int32_t rank = political_law_rank(static_cast<int32_t>(i), pod);
+                if (rank > best_rank) {
+                    best_rank = rank;
+                    best_idx = static_cast<int32_t>(i);
+                }
+            }
+            if (best_idx >= 0) {
+                CountryAiCommand &cmd = push_command(
+                    ctx, static_cast<uint16_t>(CountryApi::COMMAND_SET_POLITICAL_REGIME),
+                    COUNTRY_AI_MODULE_STRATEGY);
+                cmd.stable_id = pod.political_regime_ids[static_cast<size_t>(best_idx)];
+                CountryAiDecision &dec = push_decision(
+                    ctx, COUNTRY_AI_MODULE_STRATEGY, COUNTRY_AI_OUTCOME_EMITTED,
+                    best_idx, "political_regime_advance");
+                dec.value = current_idx;
+                return;
+            }
+        }
+        return;
+    }
+    if (static_cast<size_t>(ctx.obs.slot) >= state.country_political_regime_ids.size()) return;
+    const int32_t current_idx = state.country_political_regime_ids[static_cast<size_t>(ctx.obs.slot)];
+    if (current_idx < 0 || static_cast<size_t>(current_idx) >= regime_count) return;
+    const int32_t current_rank = political_law_rank(current_idx, pod);
     int32_t best_idx = -1;
     int32_t best_rank = current_rank;
     for (size_t i = 0; i < regime_count; ++i) {
-        if (static_cast<int32_t>(i) == current_idx) continue;
-        const std::string &id = pod.political_regime_ids[i];
-        if (id.empty()) continue;
+        if (static_cast<int32_t>(i) == current_idx || pod.political_regime_ids[i].empty()) continue;
         const int32_t req_tech = req_tech_of(i);
         if (req_tech >= 0 && !view.done(req_tech)) continue;
-        const int32_t rank = political_regime_rank(id, req_tech);
+        const int32_t rank = political_law_rank(static_cast<int32_t>(i), pod);
         if (rank > best_rank) {
             best_rank = rank;
             best_idx = static_cast<int32_t>(i);

@@ -88,31 +88,12 @@ Dictionary NativeCountryRuntime::country_summary(int64_t handle) const {
     out["capital_cell"] = static_cast<int64_t>(slot) <
             static_cast<int64_t>(_countries.capital_cell.size())
         ? _countries.capital_cell[static_cast<size_t>(slot)] : -1;
-    Dictionary politics;
-    politics["regime_id"] = _countries.political_regime_id[static_cast<size_t>(slot)];
-    politics["regime_key"] = out["political_regime_key"];
-    politics["capability_bits"] = out["political_regime_capability_bits"];
-    politics["can_treasury_construction"] =
-        (_countries.political_regime_capability_bits[static_cast<size_t>(slot)] &
-         CAP_TREASURY_CONSTRUCTION) != 0;
-    politics["can_domestic_free_migration"] =
-        (_countries.political_regime_capability_bits[static_cast<size_t>(slot)] &
-         CAP_DOMESTIC_FREE_MIGRATION) != 0;
-    PackedStringArray locked_regimes;
-    for (size_t ri = 0; ri < _political_regime_ids.size(); ++ri) {
-        if (ri < _political_regime_required_technology_ids.size() &&
-            _political_regime_required_technology_ids[ri] >= 0 &&
-            !has_technology(slot, _political_regime_required_technology_ids[ri])) {
-            locked_regimes.push_back(
-                String::utf8(_political_regime_ids[ri].c_str()));
-        }
-    }
-    politics["locked_regime_keys"] = locked_regimes;
-    politics["state_version"] = out["state_version"];
+    const Dictionary politics = political_regime_snapshot(handle);
     out["politics"] = politics;
     out["capability_bits"] = out["political_regime_capability_bits"];
-    out["can_treasury_construction"] = politics["can_treasury_construction"];
-    out["can_domestic_free_migration"] = politics["can_domestic_free_migration"];
+    out["can_treasury_construction"] = politics.get("can_treasury_construction", false);
+    out["can_domestic_free_migration"] = politics.get("can_domestic_free_migration", false);
+    out["can_private_investment"] = politics.get("can_private_investment", false);
     out["generation"] = static_cast<int64_t>(_generation);
     return out;
 }
@@ -139,6 +120,27 @@ Dictionary NativeCountryRuntime::political_regime_snapshot(int64_t handle) const
     if (!validate_handle(static_cast<uint64_t>(handle), slot))
         return fail("country_handle_invalid");
     const int32_t regime = political_regime_id_for_slot(slot);
+    const uint32_t caps = political_regime_capabilities_for_slot(slot);
+    const size_t regime_slot_count = _political_regime_slot_ids.size();
+    PackedStringArray slot_ids_out;
+    PackedInt32Array slot_regime_ids_out;
+    PackedStringArray slot_regime_keys_out;
+    std::vector<int32_t> active_laws;
+    if (regime_slot_count > 0 &&
+        _countries.political_regime_slot_laws.size() >=
+            (static_cast<size_t>(slot) + 1u) * regime_slot_count) {
+        const size_t base = static_cast<size_t>(slot) * regime_slot_count;
+        for (size_t s = 0; s < regime_slot_count; ++s) {
+            const int32_t law = _countries.political_regime_slot_laws[base + s];
+            active_laws.push_back(law);
+            slot_ids_out.push_back(String::utf8(_political_regime_slot_ids[s].c_str()));
+            slot_regime_ids_out.push_back(law);
+            slot_regime_keys_out.push_back(
+                law >= 0 && static_cast<size_t>(law) < _political_regime_ids.size()
+                    ? String::utf8(_political_regime_ids[static_cast<size_t>(law)].c_str())
+                    : String());
+        }
+    }
     Dictionary out;
     out["ok"] = true;
     out["country_handle"] = handle;
@@ -147,13 +149,17 @@ Dictionary NativeCountryRuntime::political_regime_snapshot(int64_t handle) const
             _political_regime_ids.size()
         ? String::utf8(_political_regime_ids[static_cast<size_t>(regime)].c_str())
         : String();
-    out["capability_bits"] = static_cast<int64_t>(
-        political_regime_capabilities_for_slot(slot));
-    out["can_treasury_construction"] =
-        (political_regime_capabilities_for_slot(slot) & CAP_TREASURY_CONSTRUCTION) != 0;
-    out["can_domestic_free_migration"] =
-        (political_regime_capabilities_for_slot(slot) & CAP_DOMESTIC_FREE_MIGRATION) != 0;
+    out["slot_ids"] = slot_ids_out;
+    out["slot_regime_ids"] = slot_regime_ids_out;
+    out["slot_regime_keys"] = slot_regime_keys_out;
+    out["active_regime_keys"] = slot_regime_keys_out;
+    out["capability_bits"] = static_cast<int64_t>(caps);
+    out["can_treasury_construction"] = (caps & CAP_TREASURY_CONSTRUCTION) != 0;
+    out["can_domestic_free_migration"] = (caps & CAP_DOMESTIC_FREE_MIGRATION) != 0;
+    out["can_private_investment"] = (caps & CAP_PRIVATE_INVESTMENT) != 0;
     PackedStringArray locked_regimes;
+    PackedStringArray incompatible_regimes;
+    Dictionary incompatible_conflicts;
     for (size_t ri = 0; ri < _political_regime_ids.size(); ++ri) {
         if (ri < _political_regime_required_technology_ids.size() &&
             _political_regime_required_technology_ids[ri] >= 0 &&
@@ -161,8 +167,32 @@ Dictionary NativeCountryRuntime::political_regime_snapshot(int64_t handle) const
             locked_regimes.push_back(
                 String::utf8(_political_regime_ids[ri].c_str()));
         }
+        if (ri + 1u < _political_regime_incompatible_offsets.size() && !active_laws.empty()) {
+            const int32_t law_slot = ri < _political_regime_law_slot_indices.size()
+                ? _political_regime_law_slot_indices[ri] : -1;
+            const int32_t begin = _political_regime_incompatible_offsets[ri];
+            const int32_t end = _political_regime_incompatible_offsets[ri + 1u];
+            PackedStringArray blockers;
+            for (size_t s = 0; s < active_laws.size(); ++s) {
+                if (static_cast<int32_t>(s) == law_slot) continue;
+                const int32_t other = active_laws[s];
+                for (int32_t e = begin; e < end; ++e) {
+                    if (_political_regime_incompatible_ids[static_cast<size_t>(e)] == other &&
+                        other >= 0 && static_cast<size_t>(other) < _political_regime_ids.size()) {
+                        blockers.push_back(String::utf8(_political_regime_ids[static_cast<size_t>(other)].c_str()));
+                    }
+                }
+            }
+            if (!blockers.is_empty()) {
+                const String rkey = String::utf8(_political_regime_ids[ri].c_str());
+                incompatible_regimes.push_back(rkey);
+                incompatible_conflicts[rkey] = blockers;
+            }
+        }
     }
     out["locked_regime_keys"] = locked_regimes;
+    out["incompatible_regime_keys"] = incompatible_regimes;
+    out["incompatible_conflicts"] = incompatible_conflicts;
     out["catalog_hash"] = static_cast<int64_t>(_political_regime_catalog_hash);
     out["state_version"] = static_cast<int64_t>(
         _countries.state_version[static_cast<size_t>(slot)]);

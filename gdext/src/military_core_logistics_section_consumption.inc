@@ -169,6 +169,13 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
                 use.need[static_cast<size_t>(cls)] += milli_goods;
             }
         }
+        if (use.holder_kind == MILITARY_LOT_ARMY && !_catalog.gear.empty()) {
+            std::array<int64_t, MILITARY_MAX_SUPPLY_CLASSES> extra{};
+            int64_t total = 0;
+            for (int32_t unit = 0; unit < unit_count; ++unit) total += use.heads[unit];
+            add_gear_supply(use.holder, total, extra, false);
+            for (size_t cls = 0; cls < extra.size(); ++cls) use.need[cls] += mul_q16(extra[cls], scale);
+        }
     }
     // --- Consume from stock (highest yield first) and emit the treasury
     // consumption intents that keep the sec 9.7 ledger exact.

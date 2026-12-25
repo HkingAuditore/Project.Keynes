@@ -96,6 +96,7 @@ var front_edge_count: int = 0
 var front_edge_key: PackedInt32Array = PackedInt32Array()
 var front_edge_progress: PackedByteArray = PackedByteArray()
 var front_push_dir: PackedInt32Array = PackedInt32Array()
+var front_bulge: PackedInt32Array = PackedInt32Array()
 var front_snapshot_revision: int = -1
 var front_status_revision: int = -1
 
@@ -192,9 +193,11 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 		_unpack_front_identity(snap)
 		var progress := _byte_array(snap.front_progress)
 		var dirs := _int_array(snap.get("front_push_dir", PackedInt32Array()))
-		if progress.size() == front_edge_count and (progress != front_edge_progress or dirs != front_push_dir):
+		var bulge := _int_array(snap.get("front_bulge", PackedInt32Array()))
+		if progress.size() == front_edge_count and (progress != front_edge_progress or dirs != front_push_dir or bulge != front_bulge):
 			front_edge_progress = progress
 			front_push_dir = dirs
+			front_bulge = bulge
 			front_status_revision = revision
 
 
@@ -564,6 +567,7 @@ func _unpack_front(snap: Dictionary) -> void:
 	front_edge_key = keys
 	front_edge_progress = progress
 	front_push_dir = _int_array(snap.get("front_push_dir", PackedInt32Array()))
+	front_bulge = _int_array(snap.get("front_bulge", PackedInt32Array()))
 	front_edge_count = keys.size()
 	_unpack_front_identity(snap)
 	front_snapshot_revision = revision

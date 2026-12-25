@@ -746,87 +746,221 @@ max_stacks = 1
 default_duration_days = -1
 terms = Array[Resource]([SubResource("TermNarrativeLevyLaborSatisfaction0"), SubResource("TermNarrativeLevyLaborSatisfaction1"), SubResource("TermNarrativeLevyLaborSatisfaction2"), SubResource("TermNarrativeLevyLaborSatisfaction3"), SubResource("TermNarrativeLevyLaborSatisfaction4")])
 
-[sub_resource type="Resource" id="TermRegimeEarlyClanCohesion0"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.subsistence_farmer.satisfaction_bp"
-value = 450
-
-[sub_resource type="Resource" id="TermRegimeEarlyClanCohesion2"]
+[sub_resource type="Resource" id="TermRegimeSubsidizedConstructionCohesion0"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.tenant_farmer.satisfaction_bp"
-value = 600
+value = 200
 
-[sub_resource type="Resource" id="TermRegimeEarlyClanCohesion3"]
+[sub_resource type="Resource" id="TermRegimeSubsidizedConstructionCohesion1"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.serf.satisfaction_bp"
-value = 600
+value = 200
 
-[sub_resource type="Resource" id="TermRegimeEarlyClanCohesion4"]
+[sub_resource type="Resource" id="TermRegimeSubsidizedConstructionCohesion2"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.landlord.satisfaction_bp"
-value = 300
+value = 200
 
-[sub_resource type="Resource" id="TermRegimeEarlyClanCohesion5"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.merchant.satisfaction_bp"
-value = -600
-
-[sub_resource type="Resource" id="TermRegimeEarlyClanCohesion6"]
+[sub_resource type="Resource" id="TermRegimeSubsidizedConstructionCohesion3"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.unemployed.satisfaction_bp"
-value = 450
+value = 250
 
-[sub_resource type="Resource" id="DefRegimeEarlyClanCohesion"]
+[sub_resource type="Resource" id="TermRegimeSubsidizedConstructionCohesion4"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.merchant.satisfaction_bp"
+value = -300
+
+[sub_resource type="Resource" id="DefRegimeSubsidizedConstructionCohesion"]
 script = ExtResource("3_definition")
-key = &"regime.early_clan.cohesion"
-display_name = "政体·氏族庇护"
-description = "早期氏族以血缘分配田土与庇护：佃农、农奴、小农与无业者的满意度大幅上升，商贾明显受损。"
+key = &"regime.subsidized_construction.cohesion"
+display_name = "法律·资助建造"
+description = "国家出资营建并交由民间经营：无业者、农耕与地主阶层得其庇护，商贾对官营摊派颇有微词。"
 domain = 1
 stack_policy = 1
 max_stacks = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermRegimeEarlyClanCohesion0"), SubResource("TermRegimeEarlyClanCohesion2"), SubResource("TermRegimeEarlyClanCohesion3"), SubResource("TermRegimeEarlyClanCohesion4"), SubResource("TermRegimeEarlyClanCohesion5"), SubResource("TermRegimeEarlyClanCohesion6")])
+terms = Array[Resource]([SubResource("TermRegimeSubsidizedConstructionCohesion0"), SubResource("TermRegimeSubsidizedConstructionCohesion1"), SubResource("TermRegimeSubsidizedConstructionCohesion2"), SubResource("TermRegimeSubsidizedConstructionCohesion3"), SubResource("TermRegimeSubsidizedConstructionCohesion4")])
 
-[sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion0"]
+[sub_resource type="Resource" id="TermRegimeNonInterventionCohesion0"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.merchant.satisfaction_bp"
-value = 750
+value = 300
 
-[sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion1"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.artisan.satisfaction_bp"
-value = 450
-
-[sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion2"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.apprentice.satisfaction_bp"
-value = 450
-
-[sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion3"]
+[sub_resource type="Resource" id="TermRegimeNonInterventionCohesion1"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.industrialist.satisfaction_bp"
-value = 600
+value = 300
 
-[sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion4"]
+[sub_resource type="Resource" id="TermRegimeNonInterventionCohesion2"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.landlord.satisfaction_bp"
+value = -200
+
+[sub_resource type="Resource" id="TermRegimeNonInterventionCohesion3"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.unemployed.satisfaction_bp"
+value = -200
+
+[sub_resource type="Resource" id="DefRegimeNonInterventionCohesion"]
+script = ExtResource("3_definition")
+key = &"regime.non_intervention.cohesion"
+display_name = "法律·财政不干预"
+description = "国库退出民用营建：商贾与工场主欢迎政府减少干预，地主与无业者失去官府兜底。"
+domain = 1
+stack_policy = 1
+max_stacks = 1
+default_duration_days = -1
+terms = Array[Resource]([SubResource("TermRegimeNonInterventionCohesion0"), SubResource("TermRegimeNonInterventionCohesion1"), SubResource("TermRegimeNonInterventionCohesion2"), SubResource("TermRegimeNonInterventionCohesion3")])
+
+[sub_resource type="Resource" id="TermRegimeMandatoryRegistrationCohesion0"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.landlord.satisfaction_bp"
+value = 300
+
+[sub_resource type="Resource" id="TermRegimeMandatoryRegistrationCohesion1"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.subsistence_farmer.satisfaction_bp"
+value = 250
+
+[sub_resource type="Resource" id="TermRegimeMandatoryRegistrationCohesion2"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.tenant_farmer.satisfaction_bp"
+value = 200
+
+[sub_resource type="Resource" id="TermRegimeMandatoryRegistrationCohesion3"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.serf.satisfaction_bp"
+value = 200
+
+[sub_resource type="Resource" id="TermRegimeMandatoryRegistrationCohesion4"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.merchant.satisfaction_bp"
+value = -200
+
+[sub_resource type="Resource" id="DefRegimeMandatoryRegistrationCohesion"]
+script = ExtResource("3_definition")
+key = &"regime.mandatory_registration.cohesion"
+display_name = "法律·强制户籍"
+description = "编户齐民、限制迁徙：地主与守土农耕阶层安于旧序，商贾受限于劳力流通。"
+domain = 1
+stack_policy = 1
+max_stacks = 1
+default_duration_days = -1
+terms = Array[Resource]([SubResource("TermRegimeMandatoryRegistrationCohesion0"), SubResource("TermRegimeMandatoryRegistrationCohesion1"), SubResource("TermRegimeMandatoryRegistrationCohesion2"), SubResource("TermRegimeMandatoryRegistrationCohesion3"), SubResource("TermRegimeMandatoryRegistrationCohesion4")])
+
+[sub_resource type="Resource" id="TermRegimeFreeMovementCohesion0"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.industrialist.satisfaction_bp"
+value = 350
+
+[sub_resource type="Resource" id="TermRegimeFreeMovementCohesion1"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.scholar.satisfaction_bp"
+value = 350
+
+[sub_resource type="Resource" id="TermRegimeFreeMovementCohesion2"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.industrial_worker.satisfaction_bp"
 value = 300
 
-[sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion5"]
+[sub_resource type="Resource" id="TermRegimeFreeMovementCohesion3"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.artisan.satisfaction_bp"
+value = 200
+
+[sub_resource type="Resource" id="TermRegimeFreeMovementCohesion4"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.landlord.satisfaction_bp"
-value = -600
+value = -450
 
-[sub_resource type="Resource" id="DefRegimeLocalCouncilCohesion"]
+[sub_resource type="Resource" id="TermRegimeFreeMovementCohesion5"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.serf.satisfaction_bp"
+value = -250
+
+[sub_resource type="Resource" id="DefRegimeFreeMovementCohesion"]
 script = ExtResource("3_definition")
-key = &"regime.local_council.cohesion"
-display_name = "政体·议会共治"
-description = "地方议会让市镇与工场有发言权：商人、工场主与工匠显著满意，地主明显受损。"
+key = &"regime.free_movement.cohesion"
+display_name = "法律·自由流动"
+description = "废除人身依附与境内迁徙限制：工场主、学者、工人与工匠受益，旧式地主利益大损。"
 domain = 1
 stack_policy = 1
 max_stacks = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermRegimeLocalCouncilCohesion0"), SubResource("TermRegimeLocalCouncilCohesion1"), SubResource("TermRegimeLocalCouncilCohesion2"), SubResource("TermRegimeLocalCouncilCohesion3"), SubResource("TermRegimeLocalCouncilCohesion4"), SubResource("TermRegimeLocalCouncilCohesion5")])
+terms = Array[Resource]([SubResource("TermRegimeFreeMovementCohesion0"), SubResource("TermRegimeFreeMovementCohesion1"), SubResource("TermRegimeFreeMovementCohesion2"), SubResource("TermRegimeFreeMovementCohesion3"), SubResource("TermRegimeFreeMovementCohesion4"), SubResource("TermRegimeFreeMovementCohesion5")])
+
+[sub_resource type="Resource" id="TermRegimeInvestmentBanCohesion0"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.tenant_farmer.satisfaction_bp"
+value = 200
+
+[sub_resource type="Resource" id="TermRegimeInvestmentBanCohesion1"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.serf.satisfaction_bp"
+value = 200
+
+[sub_resource type="Resource" id="TermRegimeInvestmentBanCohesion2"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.unemployed.satisfaction_bp"
+value = 200
+
+[sub_resource type="Resource" id="TermRegimeInvestmentBanCohesion3"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.merchant.satisfaction_bp"
+value = -350
+
+[sub_resource type="Resource" id="TermRegimeInvestmentBanCohesion4"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.industrialist.satisfaction_bp"
+value = -300
+
+[sub_resource type="Resource" id="DefRegimeInvestmentBanCohesion"]
+script = ExtResource("3_definition")
+key = &"regime.investment_ban.cohesion"
+display_name = "法律·禁止民间投资"
+description = "限制私人资本兴建并保留亏损民用产业：佃农、农奴与无业者免受破产冲击，商贾与工场主不满。"
+domain = 1
+stack_policy = 1
+max_stacks = 1
+default_duration_days = -1
+terms = Array[Resource]([SubResource("TermRegimeInvestmentBanCohesion0"), SubResource("TermRegimeInvestmentBanCohesion1"), SubResource("TermRegimeInvestmentBanCohesion2"), SubResource("TermRegimeInvestmentBanCohesion3"), SubResource("TermRegimeInvestmentBanCohesion4")])
+
+[sub_resource type="Resource" id="TermRegimeFreeMarketCohesion0"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.merchant.satisfaction_bp"
+value = 450
+
+[sub_resource type="Resource" id="TermRegimeFreeMarketCohesion1"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.industrialist.satisfaction_bp"
+value = 450
+
+[sub_resource type="Resource" id="TermRegimeFreeMarketCohesion2"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.artisan.satisfaction_bp"
+value = 350
+
+[sub_resource type="Resource" id="TermRegimeFreeMarketCohesion3"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.apprentice.satisfaction_bp"
+value = 300
+
+[sub_resource type="Resource" id="TermRegimeFreeMarketCohesion4"]
+script = ExtResource("4_term")
+stat_key = &"economy.profession.landlord.satisfaction_bp"
+value = -350
+
+[sub_resource type="Resource" id="DefRegimeFreeMarketCohesion"]
+script = ExtResource("3_definition")
+key = &"regime.free_market.cohesion"
+display_name = "法律·自由市场"
+description = "放开民间资本自主兴建与优胜劣汰：商贾、工场主与工匠如鱼得水，旧式地主地位受挫。"
+domain = 1
+stack_policy = 1
+max_stacks = 1
+default_duration_days = -1
+terms = Array[Resource]([SubResource("TermRegimeFreeMarketCohesion0"), SubResource("TermRegimeFreeMarketCohesion1"), SubResource("TermRegimeFreeMarketCohesion2"), SubResource("TermRegimeFreeMarketCohesion3"), SubResource("TermRegimeFreeMarketCohesion4")])
 
 [sub_resource type="Resource" id="TermFamilyCountryPatronageSatisfaction0"]
 script = ExtResource("4_term")
@@ -859,138 +993,137 @@ max_stacks = 1
 default_duration_days = -1
 terms = Array[Resource]([SubResource("TermFamilyCountryPatronageSatisfaction0"), SubResource("TermFamilyCountryPatronageSatisfaction1"), SubResource("TermFamilyCountryPatronageSatisfaction2"), SubResource("TermFamilyCountryPatronageSatisfaction3")])
 
-[sub_resource type="Resource" id="TermRegimeEarlyClanCharter0"]
+[sub_resource type="Resource" id="TermRegimeSubsidizedConstructionCharter0"]
 script = ExtResource("4_term")
 stat_key = &"country.construction.cost_factor"
 operation = 2
 value = 0.94
 
-[sub_resource type="Resource" id="TermRegimeEarlyClanCharter1"]
+[sub_resource type="Resource" id="DefRegimeSubsidizedConstructionCharter"]
+script = ExtResource("3_definition")
+key = &"regime.subsidized_construction.charter"
+display_name = "法律·官办统筹"
+description = "国库统一调拨物料与工匠，民用建造的直接成本更低。"
+domain = 1
+stack_policy = 1
+max_stacks = 1
+default_duration_days = -1
+terms = Array[Resource]([SubResource("TermRegimeSubsidizedConstructionCharter0")])
+
+[sub_resource type="Resource" id="TermRegimeNonInterventionCharter0"]
+script = ExtResource("4_term")
+stat_key = &"country.construction.cost_factor"
+operation = 2
+value = 1.04
+
+[sub_resource type="Resource" id="TermRegimeNonInterventionCharter1"]
+script = ExtResource("4_term")
+stat_key = &"country.trade.capacity_factor"
+operation = 2
+value = 1.04
+
+[sub_resource type="Resource" id="DefRegimeNonInterventionCharter"]
+script = ExtResource("3_definition")
+key = &"regime.non_intervention.charter"
+display_name = "法律·轻政简赋"
+description = "国家不再包办民用工程：商贸流通更顺畅，但建造各自为政导致摊派成本略升。"
+domain = 1
+stack_policy = 1
+max_stacks = 1
+default_duration_days = -1
+terms = Array[Resource]([SubResource("TermRegimeNonInterventionCharter0"), SubResource("TermRegimeNonInterventionCharter1")])
+
+[sub_resource type="Resource" id="TermRegimeMandatoryRegistrationCharter0"]
 script = ExtResource("4_term")
 stat_key = &"country.output.agriculture_factor"
 operation = 2
 value = 1.04
 
-[sub_resource type="Resource" id="TermRegimeEarlyClanCharter2"]
+[sub_resource type="Resource" id="TermRegimeMandatoryRegistrationCharter1"]
 script = ExtResource("4_term")
 stat_key = &"country.research.society_efficiency"
 operation = 2
 value = 0.95
 
-[sub_resource type="Resource" id="DefRegimeEarlyClanCharter"]
+[sub_resource type="Resource" id="DefRegimeMandatoryRegistrationCharter"]
 script = ExtResource("3_definition")
-key = &"regime.early_clan.charter"
-display_name = "政体·氏族建造"
-description = "亲族出工、族田共耕：建造更省、农产更丰，但议事不出血缘，社会学问难有长进。"
+key = &"regime.mandatory_registration.charter"
+display_name = "法律·编户务农"
+description = "劳力固着于乡土：农事秩序稳定、农产略增，但人员封闭使社会学问进展偏慢。"
 domain = 1
 stack_policy = 1
 max_stacks = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermRegimeEarlyClanCharter0"), SubResource("TermRegimeEarlyClanCharter1"), SubResource("TermRegimeEarlyClanCharter2")])
+terms = Array[Resource]([SubResource("TermRegimeMandatoryRegistrationCharter0"), SubResource("TermRegimeMandatoryRegistrationCharter1")])
 
-[sub_resource type="Resource" id="TermRegimeLocalCouncilCharter0"]
+[sub_resource type="Resource" id="TermRegimeFreeMovementCharter0"]
 script = ExtResource("4_term")
 stat_key = &"country.trade.capacity_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermRegimeLocalCouncilCharter1"]
-script = ExtResource("4_term")
-stat_key = &"country.output.manufacturing_factor"
-operation = 2
-value = 1.04
-
-[sub_resource type="Resource" id="TermRegimeLocalCouncilCharter2"]
-script = ExtResource("4_term")
-stat_key = &"country.construction.cost_factor"
 operation = 2
 value = 1.06
 
-[sub_resource type="Resource" id="DefRegimeLocalCouncilCharter"]
+[sub_resource type="Resource" id="TermRegimeFreeMovementCharter1"]
+script = ExtResource("4_term")
+stat_key = &"country.research.society_efficiency"
+operation = 2
+value = 1.05
+
+[sub_resource type="Resource" id="DefRegimeFreeMovementCharter"]
 script = ExtResource("3_definition")
-key = &"regime.local_council.charter"
-display_name = "政体·市镇经营"
-description = "市镇自治、市场开放：贸易与工场兴旺，但建造各自为政，摊派反而更贵。"
+key = &"regime.free_movement.charter"
+display_name = "法律·人尽其流"
+description = "境内人口与技艺自由往来：跨区商贸运力与社会研究效率随之提升。"
 domain = 1
 stack_policy = 1
 max_stacks = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermRegimeLocalCouncilCharter0"), SubResource("TermRegimeLocalCouncilCharter1"), SubResource("TermRegimeLocalCouncilCharter2")])
+terms = Array[Resource]([SubResource("TermRegimeFreeMovementCharter0"), SubResource("TermRegimeFreeMovementCharter1")])
 
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCohesion0"]
+[sub_resource type="Resource" id="TermRegimeInvestmentBanCharter0"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.merchant.satisfaction_bp"
-value = 600
+stat_key = &"country.output.agriculture_factor"
+operation = 2
+value = 1.02
 
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCohesion1"]
+[sub_resource type="Resource" id="TermRegimeInvestmentBanCharter1"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.industrialist.satisfaction_bp"
-value = 750
+stat_key = &"country.output.manufacturing_factor"
+operation = 2
+value = 0.96
 
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCohesion2"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.artisan.satisfaction_bp"
-value = 450
-
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCohesion3"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scholar.satisfaction_bp"
-value = 450
-
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCohesion4"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.industrial_worker.satisfaction_bp"
-value = 300
-
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCohesion5"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.landlord.satisfaction_bp"
-value = -750
-
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCohesion6"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.serf.satisfaction_bp"
-value = -300
-
-[sub_resource type="Resource" id="DefRegimeClassicalLiberalismCohesion"]
+[sub_resource type="Resource" id="DefRegimeInvestmentBanCharter"]
 script = ExtResource("3_definition")
-key = &"regime.classical_liberalism.cohesion"
-display_name = "政体·自由立宪"
-description = "保障契约与迁徙自由：工场主、商贾、工匠与学界大幅受益，旧式地主阶层利益严重受损。"
+key = &"regime.investment_ban.charter"
+display_name = "法律·抑商守成"
+description = "禁止民间私自兴建与破产清算：传统农产秩序得以维系，但工场制造活力偏弱。"
 domain = 1
 stack_policy = 1
 max_stacks = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermRegimeClassicalLiberalismCohesion0"), SubResource("TermRegimeClassicalLiberalismCohesion1"), SubResource("TermRegimeClassicalLiberalismCohesion2"), SubResource("TermRegimeClassicalLiberalismCohesion3"), SubResource("TermRegimeClassicalLiberalismCohesion4"), SubResource("TermRegimeClassicalLiberalismCohesion5"), SubResource("TermRegimeClassicalLiberalismCohesion6")])
+terms = Array[Resource]([SubResource("TermRegimeInvestmentBanCharter0"), SubResource("TermRegimeInvestmentBanCharter1")])
 
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCharter0"]
+[sub_resource type="Resource" id="TermRegimeFreeMarketCharter0"]
 script = ExtResource("4_term")
 stat_key = &"country.trade.capacity_factor"
 operation = 2
-value = 1.12
+value = 1.06
 
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCharter1"]
+[sub_resource type="Resource" id="TermRegimeFreeMarketCharter1"]
 script = ExtResource("4_term")
 stat_key = &"country.output.manufacturing_factor"
 operation = 2
 value = 1.06
 
-[sub_resource type="Resource" id="TermRegimeClassicalLiberalismCharter2"]
-script = ExtResource("4_term")
-stat_key = &"country.construction.cost_factor"
-operation = 2
-value = 0.94
-
-[sub_resource type="Resource" id="DefRegimeClassicalLiberalismCharter"]
+[sub_resource type="Resource" id="DefRegimeFreeMarketCharter"]
 script = ExtResource("3_definition")
-key = &"regime.classical_liberalism.charter"
-display_name = "政体·自由放任"
-description = "国家退出民用直接建造，放开市场、资本与劳动力流动：商贸运力与工场产出显著提升，建造摊派与审批成本随之下降。"
+key = &"regime.free_market.charter"
+display_name = "法律·商工竞逐"
+description = "民间资本自主兴建、优胜劣汰：商贸流通与工场制造效率显著提升。"
 domain = 1
 stack_policy = 1
 max_stacks = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermRegimeClassicalLiberalismCharter0"), SubResource("TermRegimeClassicalLiberalismCharter1"), SubResource("TermRegimeClassicalLiberalismCharter2")])
+terms = Array[Resource]([SubResource("TermRegimeFreeMarketCharter0"), SubResource("TermRegimeFreeMarketCharter1")])
 
 [sub_resource type="Resource" id="TermFamilyProductionHigh"]
 script = ExtResource("4_term")
@@ -9093,4 +9226,4 @@ terms = Array[Resource]([SubResource("SimpleTerm_satisfaction_subsistence_farmer
 [resource]
 script = ExtResource("1_catalog")
 stats = Array[Resource]([SubResource("StatClimate"), SubResource("StatCountry"), SubResource("StatBuilding"), SubResource("StatGameplay"), SubResource("StatCityOutput"), SubResource("StatCityAgricultureOutput"), SubResource("StatCityExtractiveOutput"), SubResource("StatCityManufacturingOutput"), SubResource("StatCityEnergyOutput"), SubResource("StatCityKnowledgeOutput"), SubResource("StatCityBirth"), SubResource("StatCityProductionInput"), SubResource("StatCitySatisfaction"), SubResource("StatCityTradeOutput"), SubResource("StatCityConsumption"), SubResource("StatCityResourceRegen")])
-definitions = Array[Resource]([SubResource("DefClimate"), SubResource("DefCountry"), SubResource("DefBuilding"), SubResource("DefGameplay"), SubResource("DefFamilyCityOutput"), SubResource("DefFamilyHuntingOutput"), SubResource("DefFamilyAgricultureOutput"), SubResource("DefFamilyExtractiveOutput"), SubResource("DefFamilyManufacturingOutput"), SubResource("DefFamilyEnergyOutput"), SubResource("DefFamilyKnowledgeOutput"), SubResource("DefFamilyBirth"), SubResource("DefFamilyTradeOutput"), SubResource("DefFamilyFoodConsumption"), SubResource("DefFamilyProteinConsumption"), SubResource("DefFamilyClothingConsumption"), SubResource("DefFamilyHousingConsumption"), SubResource("DefFamilyHouseholdGoodsConsumption"), SubResource("DefFamilyHomeEnergyConsumption"), SubResource("DefFamilyEducationConsumption"), SubResource("DefFamilyWorkEquipmentConsumption"), SubResource("DefFamilyLuxuryConsumption"), SubResource("DefFamilyStatusConsumption"), SubResource("DefFamilyAustereConsumption"), SubResource("DefFamilyWildGameRegen"), SubResource("DefFamilyFreshwaterFishRegen"), SubResource("DefFamilyMarineFishRegen"), SubResource("DefFamilyPastureRegen"), SubResource("DefFamilyTimberRegen"), SubResource("DefFamilyBirthCut"), SubResource("DefFamilyHedonism"), SubResource("DefFamilyCornOutput"), SubResource("DefFamilyStapleConsumptionCut"), SubResource("DefFamilyResourceRegenCut"), SubResource("DefFamilyOwnedBuildingOutput"), SubResource("DefFamilyCountryTradeCapacity"), SubResource("DefFamilyProductionHigh"), SubResource("DefFamilyManufacturingHigh"), SubResource("DefFamilyChainOutput"), SubResource("DefFamilyFishOutput"), SubResource("DefNarrativeMilitarySupplyCut"), SubResource("DefNarrativeReliefAgrarianSatisfaction"), SubResource("DefNarrativeLevyLaborSatisfaction"), SubResource("DefRegimeEarlyClanCohesion"), SubResource("DefRegimeLocalCouncilCohesion"), SubResource("DefFamilyCountryPatronageSatisfaction"), SubResource("DefRegimeEarlyClanCharter"), SubResource("DefRegimeLocalCouncilCharter"), SubResource("DefRegimeClassicalLiberalismCohesion"), SubResource("DefRegimeClassicalLiberalismCharter"), SubResource("DefFamilySynergyManufacturingBoost"), SubResource("DefFamilySynergyTradeBoost"), SubResource("DefFamilySynergyAgricultureBoost"), SubResource("DefFamilySynergyAgriExtractiveBoost"), SubResource("DefFamilySynergyKnowledgeBoost"), SubResource("DefFamilySynergyTradeKnowledgeBoost"), SubResource("DefFamilySynergyAllOutputBoost"), SubResource("DefFamilySynergyTradeAllOutputBoost"), SubResource("DefFamilySynergyExtractiveTradeBoost"), SubResource("DefFamilySynergyBirthBoost"), SubResource("DefFamilySynergyTradeCut"), SubResource("DefFamilySynergyResourceRegenCut"), SubResource("DefFamilySynergyBirthCut"), SubResource("DefFamilySynergyAllOutputCut"), SubResource("DefFamilySynergyNonessentialConsumption"), SubResource("DefFamilySynergyRivalryConsumption"), SubResource("DefFamilySynergyBubbleConsumption"), SubResource("DefIdeologyHuntingTradition"), SubResource("DefIdeologyFlintKnapping"), SubResource("DefIdeologyFireKeeping"), SubResource("DefIdeologyAnimistRitual"), SubResource("DefIdeologyGiftExchange"), SubResource("DefIdeologyCommunalFeast"), SubResource("DefIdeologyCollectiveStewardship"), SubResource("DefIdeologyPaddyCultivation"), SubResource("DefIdeologyThreeFieldRotation"), SubResource("DefIdeologyFreeExchange"), SubResource("DefIdeologyScholarOffice"), SubResource("DefIdeologyStandardization"), SubResource("DefIdeologyHouseholdWeaving"), SubResource("DefIdeologyBronzeCasting"), SubResource("DefIdeologyEverNormalGranary"), SubResource("DefIdeologySettleAndFarm"), SubResource("DefIdeologyOpenPorts"), SubResource("DefIdeologyGuildCharters"), SubResource("DefIdeologyDoubleEntry"), SubResource("DefIdeologyAcademyLectures"), SubResource("DefIdeologyCivilExamination"), SubResource("DefIdeologyIronSmelting"), SubResource("DefIdeologyPostalHorse"), SubResource("DefIdeologyMonsoonFarming"), SubResource("DefIdeologyRiverTransport"), SubResource("DefIdeologyVillageCompact"), SubResource("DefIdeologyLandReclamation"), SubResource("DefIdeologyGranaryRoad"), SubResource("DefIdeologyImperialAcademy"), SubResource("DefIdeologyPublicHygiene"), SubResource("DefIdeologyHeavenHuman"), SubResource("DefIdeologySaltMonopoly"), SubResource("DefIdeologySericulture"), SubResource("DefIdeologyOceanCompany"), SubResource("DefIdeologyCharteredRoute"), SubResource("DefIdeologyCartography"), SubResource("DefIdeologyColonialPlantation"), SubResource("DefIdeologySilverFlow"), SubResource("DefIdeologyNaturalHistory"), SubResource("DefIdeologyManufactoryRegulation"), SubResource("DefIdeologyMaritimeInsurance"), SubResource("DefIdeologyExperimentalMethod"), SubResource("DefIdeologyEncyclopedia"), SubResource("DefIdeologyNationalEducation"), SubResource("DefIdeologyAgrarianReform"), SubResource("DefIdeologyCoalBasin"), SubResource("DefIdeologyCottonGin"), SubResource("DefIdeologyEnclosure"), SubResource("DefIdeologyLearnedSociety"), SubResource("DefIdeologySteamPower"), SubResource("DefIdeologyRailwayNetwork"), SubResource("DefIdeologyUrbanSanitation"), SubResource("DefIdeologySteamShipping"), SubResource("DefIdeologyFreeTrade"), SubResource("DefIdeologyAgriculturalChemistry"), SubResource("DefIdeologyTelegraph"), SubResource("DefIdeologyTradeUnions"), SubResource("DefIdeologyAssemblyLine"), SubResource("DefIdeologyElectrification"), SubResource("DefIdeologyEcologicalBalance"), SubResource("DefIdeologyMassMedia"), SubResource("DefIdeologyChemicalIndustry"), SubResource("DefIdeologyAntitrust"), SubResource("DefIdeologyOffshoreDrilling"), SubResource("DefIdeologySupermarket"), SubResource("DefIdeologyNuclearPower"), SubResource("DefIdeologyAntibiotics"), SubResource("DefIdeologyMotorization"), SubResource("DefIdeologyGreenRevolution"), SubResource("DefIdeologyPetrochemical"), SubResource("DefIdeologyContainerPort"), SubResource("DefIdeologyWelfareState"), SubResource("DefIdeologyComputingNetworks"), SubResource("DefIdeologySemiconductor"), SubResource("DefIdeologyPrecisionAgriculture"), SubResource("DefIdeologyFinancialization"), SubResource("DefIdeologyAutomationLine"), SubResource("DefIdeologyArcology"), SubResource("DefIdeologyBasicIncome"), SubResource("DefIdeologyCircularEconomy"), SubResource("DefIdeologyAlgorithmicGovernance"), SubResource("DefIdeologyAutonomousLogistics"), SubResource("DefIdeologyCarbonMarket"), SubResource("DefIdeologyGeneEditing"), SubResource("DefIdeologySpaceMining"), SubResource("DefIdeologyDesalination"), SubResource("DefIdeologyFamilyOfficeL1"), SubResource("DefIdeologyFamilyOfficeL2"), SubResource("DefIdeologyFamilyOfficeL3"), SubResource("DefIdeologyRefrigerationL1"), SubResource("DefIdeologyRefrigerationL2"), SubResource("DefIdeologyRefrigerationL3"), SubResource("DefIdeologyDroughtReliefL1"), SubResource("DefIdeologyDroughtReliefL2"), SubResource("DefIdeologyDroughtReliefL3"), SubResource("DefIdeologyTerraceFarmingL1"), SubResource("DefIdeologyTerraceFarmingL2"), SubResource("DefIdeologyTerraceFarmingL3"), SubResource("DefIdeologyWaterWorksL1"), SubResource("DefIdeologyWaterWorksL2"), SubResource("DefIdeologyWaterWorksL3"), SubResource("DefIdeologyForagerBandL1"), SubResource("DefIdeologyForagerBandL2"), SubResource("DefIdeologyForagerBandL3"), SubResource("DefIdeologyRiversideCampL1"), SubResource("DefIdeologyRiversideCampL2"), SubResource("DefIdeologyRiversideCampL3"), SubResource("DefIdeologySeasonalCalendarL1"), SubResource("DefIdeologySeasonalCalendarL2"), SubResource("DefIdeologySeasonalCalendarL3"), SubResource("DefIdeologyPitDwellingL1"), SubResource("DefIdeologyPitDwellingL2"), SubResource("DefIdeologyPitDwellingL3"), SubResource("DefIdeologyHydroelectricL1"), SubResource("DefIdeologyHydroelectricL2"), SubResource("DefIdeologyHydroelectricL3"), SubResource("DefIdeologyFrontierGarrisonL1"), SubResource("DefIdeologyFrontierGarrisonL2"), SubResource("DefIdeologyFrontierGarrisonL3"), SubResource("DefIdeologyLandTaxReformL1"), SubResource("DefIdeologyLandTaxReformL2"), SubResource("DefIdeologyLandTaxReformL3"), SubResource("DefIdeologyExciseL1"), SubResource("DefIdeologyExciseL2"), SubResource("DefIdeologyExciseL3"), SubResource("DefIdeologyLabourLegislationL1"), SubResource("DefIdeologyLabourLegislationL2"), SubResource("DefIdeologyLabourLegislationL3"), SubResource("DefIdeologyTreasuryReserveL1"), SubResource("DefIdeologyTreasuryReserveL2"), SubResource("DefIdeologyTreasuryReserveL3"), SubResource("DefIdeologySilverStandardL1"), SubResource("DefIdeologySilverStandardL2"), SubResource("DefIdeologySilverStandardL3"), SubResource("DefIdeologySubsidyStateL1"), SubResource("DefIdeologySubsidyStateL2"), SubResource("DefIdeologySubsidyStateL3"), SubResource("DefIdeologySocialMediaL1"), SubResource("DefIdeologySocialMediaL2"), SubResource("DefIdeologySocialMediaL3"), SubResource("DefIdeologyGentryPatronageL1"), SubResource("DefIdeologyGentryPatronageL2"), SubResource("DefIdeologyGentryPatronageL3"), SubResource("DefIdeologyRouteGranary1"), SubResource("DefIdeologyRouteGranary2"), SubResource("DefIdeologyRouteCropland1"), SubResource("DefIdeologyRouteCropland2"), SubResource("DefIdeologyRouteMining1"), SubResource("DefIdeologyRouteMining2"), SubResource("DefIdeologyRouteWorkshop1"), SubResource("DefIdeologyRouteWorkshop2"), SubResource("DefIdeologyRouteLivelihood1"), SubResource("DefIdeologyRouteLivelihood2"), SubResource("DefIdeologyRouteMarket1"), SubResource("DefIdeologyRouteLearning1"), SubResource("DefIdeologyRouteThoroughfare1"), SubResource("DefIdeologySynergyGranaryRecords"), SubResource("DefIdeologySynergyPolderFarming"), SubResource("DefIdeologySynergyMixedHusbandry"), SubResource("DefIdeologySynergyCoalIronComplex"), SubResource("DefIdeologySynergyPostalCanalGrid"), SubResource("DefIdeologySynergyJointStockAccounting"), SubResource("DefIdeologySynergySteamRailComplex"), SubResource("DefIdeologySynergyChemicalAgriculture"), SubResource("DefIdeologySynergyElectricAssembly"), SubResource("DefIdeologySynergyDigitalAutomation"), SubResource("DefIdeologySynergyDoubleConstraint"), SubResource("DefIdeologySynergyEpidemicDefence"), SubResource("DefIdeologySynergyOceanicFinance"), SubResource("DefIdeologySynergySilkWeavingChain"), SubResource("DefIdeologySynergyExperimentalNaturalHistory"), SubResource("DefIdeologySchoolAttitudeAgrarian"), SubResource("DefIdeologySchoolShockAgrarian"), SubResource("DefIdeologyResonanceAgrarian2"), SubResource("DefIdeologyResonanceAgrarian4"), SubResource("DefIdeologyResonanceAgrarian5"), SubResource("DefIdeologyResonanceAgrarian6"), SubResource("DefIdeologySchoolAttitudeCommerce"), SubResource("DefIdeologySchoolShockCommerce"), SubResource("DefIdeologyResonanceCommerce2"), SubResource("DefIdeologyResonanceCommerce4"), SubResource("DefIdeologyResonanceCommerce5"), SubResource("DefIdeologyResonanceCommerce6"), SubResource("DefIdeologySchoolAttitudeLearning"), SubResource("DefIdeologySchoolShockLearning"), SubResource("DefIdeologyResonanceLearning2"), SubResource("DefIdeologyResonanceLearning4"), SubResource("DefIdeologyResonanceLearning5"), SubResource("DefIdeologyResonanceLearning6"), SubResource("DefIdeologySchoolAttitudeMobilization"), SubResource("DefIdeologySchoolShockMobilization"), SubResource("DefIdeologyResonanceMobilization2"), SubResource("DefIdeologyResonanceMobilization4"), SubResource("DefIdeologyResonanceMobilization5"), SubResource("DefIdeologyResonanceMobilization6"), SubResource("DefIdeologySchoolAttitudeIndustry"), SubResource("DefIdeologySchoolShockIndustry"), SubResource("DefIdeologyResonanceIndustry2"), SubResource("DefIdeologyResonanceIndustry4"), SubResource("DefIdeologyResonanceIndustry5"), SubResource("DefIdeologyResonanceIndustry6"), SubResource("DefIdeologySchoolAttitudeHarmony"), SubResource("DefIdeologySchoolShockHarmony"), SubResource("DefIdeologyResonanceHarmony2"), SubResource("DefIdeologyResonanceHarmony4"), SubResource("DefIdeologyResonanceHarmony5"), SubResource("DefIdeologyResonanceHarmony6"), SubResource("DefIdeologyCityOutputFactor"), SubResource("DefIdeologyCityOutputFactorCut"), SubResource("DefIdeologyCityBuildingAgricultureOutputFactor"), SubResource("DefIdeologyCityBuildingAgricultureOutputFactorCut"), SubResource("DefIdeologyCityBuildingExtractiveOutputFactor"), SubResource("DefIdeologyCityBuildingExtractiveOutputFactorCut"), SubResource("DefIdeologyCityBuildingManufacturingOutputFactor"), SubResource("DefIdeologyCityBuildingManufacturingOutputFactorCut"), SubResource("DefIdeologyCityBuildingEnergyOutputFactor"), SubResource("DefIdeologyCityBuildingEnergyOutputFactorCut"), SubResource("DefIdeologyCityBuildingKnowledgeOutputFactor"), SubResource("DefIdeologyCityBuildingKnowledgeOutputFactorCut"), SubResource("DefIdeologyCityResourceRegenFactor"), SubResource("DefIdeologyCityResourceRegenFactorCut"), SubResource("DefIdeologyCityResourceTimberRegenFactor"), SubResource("DefIdeologyCityResourceTimberRegenFactorCut"), SubResource("DefIdeologyCityResourcePastureRegenFactor"), SubResource("DefIdeologyCityResourcePastureRegenFactorCut"), SubResource("DefIdeologyCityResourceFertileSoilRegenFactor"), SubResource("DefIdeologyCityResourceFertileSoilRegenFactorCut"), SubResource("DefIdeologyCityResourceWildGameRegenFactor"), SubResource("DefIdeologyCityResourceWildGameRegenFactorCut"), SubResource("DefIdeologyCityResourceFreshwaterFishRegenFactor"), SubResource("DefIdeologyCityResourceFreshwaterFishRegenFactorCut"), SubResource("DefIdeologyCountryPopulationDeathFactorCut"), SubResource("DefIdeologyCountryConstructionCostFactorCut"), SubResource("DefIdeologyCountryResearchCostFactorCut"), SubResource("DefIdeologyCountryTradeCapacityFactorGain"), SubResource("DefIdeologyCountryOutputAgricultureFactorGain"), SubResource("DefIdeologyCountryOutputExtractiveFactorGain"), SubResource("DefIdeologyCountryOutputManufacturingFactorGain"), SubResource("DefIdeologyCountryOutputEnergyFactorGain"), SubResource("DefIdeologyCountryOutputKnowledgeFactorGain"), SubResource("DefIdeologyCountryIdeologyPointGainFactorGain"), SubResource("DefIdeologyCountryIdeologyPointPopulationFactorGain"), SubResource("DefIdeologyCountryIdeologyPointBuildingFactorGain"), SubResource("DefIdeologyCountryIdeologyPointTradeFactorGain"), SubResource("DefIdeologyCountryIdeologySchoolStrengthFactorHarmonyGain"), SubResource("CharterDefFamilyBirth"), SubResource("CharterDefFamilyBirthCut"), SubResource("CharterDefFamilyKnowledgeOutput"), SubResource("CharterDefFamilyTradeOutput"), SubResource("CharterDefFamilyAgricultureOutput"), SubResource("CharterDefFamilyExtractiveOutput"), SubResource("CharterDefFamilyTimberRegen"), SubResource("CharterDefFamilyCornOutput"), SubResource("CharterDefFamilyAustereConsumption"), SubResource("CharterDefFamilyStapleConsumptionCut"), SubResource("CharterDefFamilyResourceRegenCut"), SubResource("CharterDefFamilyHedonism"), SubResource("CharterDefFamilyOwnedBuildingOutput"), SubResource("CharterDefFamilyCountryTradeCapacity"), SubResource("SimpleDef_building_agriculture_output"), SubResource("SimpleDef_building_manufacturing_output"), SubResource("SimpleDef_building_extractive_output"), SubResource("SimpleDef_building_knowledge_output"), SubResource("SimpleDef_building_brewery_output"), SubResource("SimpleDef_building_pottery_kiln_output"), SubResource("SimpleDef_good_grain_output"), SubResource("SimpleDef_good_fish_output"), SubResource("SimpleDef_good_logs_output"), SubResource("SimpleDef_good_raw_stone_output"), SubResource("SimpleDef_good_wrought_iron_output"), SubResource("SimpleDef_good_copper_output"), SubResource("SimpleDef_good_coal_output"), SubResource("SimpleDef_good_gold_output"), SubResource("SimpleDef_good_cotton_fiber_output"), SubResource("SimpleDef_good_cloth_output"), SubResource("SimpleDef_good_clothing_output"), SubResource("SimpleDef_good_beverages_output"), SubResource("SimpleDef_good_tools_output"), SubResource("SimpleDef_good_processed_food_output"), SubResource("SimpleDef_need_staple_food_consumption_cut"), SubResource("SimpleDef_need_clothing_consumption"), SubResource("SimpleDef_need_clothing_consumption_cut"), SubResource("SimpleDef_good_processed_food_consumption"), SubResource("SimpleDef_need_education_culture_consumption"), SubResource("SimpleDef_need_home_energy_consumption_cut"), SubResource("SimpleDef_good_beverages_consumption"), SubResource("SimpleDef_building_pastoral_camp_output"), SubResource("SimpleDef_building_freshwater_fishing_camp_output"), SubResource("SimpleDef_building_deadwood_gathering_camp_output"), SubResource("SimpleDef_building_bloomery_output"), SubResource("SimpleDef_building_cottage_weaving_output"), SubResource("SimpleDef_building_lumber_plant_output"), SubResource("SimpleDef_building_processed_food_plant_output"), SubResource("SimpleDef_need_staple_food_consumption"), SubResource("SimpleDef_need_household_goods_consumption"), SubResource("SimpleDef_need_household_goods_consumption_cut"), SubResource("SimpleDef_need_luxury_consumption"), SubResource("SimpleDef_need_durable_goods_consumption"), SubResource("SimpleDef_good_pottery_consumption"), SubResource("SimpleDef_good_adobe_brick_consumption"), SubResource("SimpleDef_good_livestock_products_output"), SubResource("SimpleDef_consumption_cut"), SubResource("SimpleDef_good_rice_grain_output"), SubResource("SimpleDef_good_vegetables_output"), SubResource("SimpleDef_good_salt_output"), SubResource("SimpleDef_good_clay_output"), SubResource("SimpleDef_good_bricks_output"), SubResource("SimpleDef_good_lumber_output"), SubResource("SimpleDef_good_leather_output"), SubResource("SimpleDef_good_paper_output"), SubResource("SimpleDef_good_steel_output"), SubResource("SimpleDef_good_glass_output"), SubResource("SimpleDef_good_pottery_output"), SubResource("SimpleDef_good_furniture_output"), SubResource("SimpleDef_good_iron_ore_output"), SubResource("SimpleDef_good_copper_ore_output"), SubResource("SimpleDef_good_flax_fiber_output"), SubResource("SimpleDef_good_charcoal_output"), SubResource("SimpleDef_good_edible_oil_output"), SubResource("SimpleDef_good_electricity_output"), SubResource("SimpleDef_good_fine_clothing_output"), SubResource("SimpleDef_good_soap_output"), SubResource("SimpleDef_good_medicinal_herbs_output"), SubResource("SimpleDef_good_gathered_plants_output"), SubResource("SimpleDef_good_prepared_staples_output"), SubResource("SimpleDef_need_protein"), SubResource("SimpleDef_need_produce"), SubResource("SimpleDef_need_hygiene"), SubResource("SimpleDef_need_seasoning"), SubResource("SimpleDef_need_recreation"), SubResource("SimpleDef_need_domestic_wares"), SubResource("SimpleDef_need_housing"), SubResource("SimpleDef_need_work_equipment"), SubResource("SimpleDef_need_healthcare"), SubResource("SimpleDef_birth"), SubResource("SimpleDef_regen_timber"), SubResource("SimpleDef_regen_freshwater_fish"), SubResource("SimpleDef_regen_marine_fish"), SubResource("SimpleDef_regen_pasture"), SubResource("SimpleDef_regen_wild_game"), SubResource("SimpleDef_trade"), SubResource("SimpleDef_trade_grain"), SubResource("SimpleDef_trade_iron_ore"), SubResource("SimpleDef_trade_coal"), SubResource("SimpleDef_trade_cloth"), SubResource("SimpleDef_trade_logs"), SubResource("SimpleDef_trade_beverages"), SubResource("SimpleDef_trade_fine_clothing"), SubResource("SimpleDef_trade_pottery"), SubResource("SimpleDef_trade_salt"), SubResource("SimpleDef_inputs"), SubResource("SimpleDef_input_logs"), SubResource("SimpleDef_input_coal"), SubResource("SimpleDef_input_iron_ore"), SubResource("SimpleDef_input_copper_ore"), SubResource("SimpleDef_input_grain"), SubResource("SimpleDef_input_cloth"), SubResource("SimpleDef_input_tools"), SubResource("SimpleDef_input_charcoal"), SubResource("SimpleDef_input_lumber"), SubResource("SimpleDef_input_clay"), SubResource("SimpleDef_input_steel"), SubResource("SimpleDef_input_electricity"), SubResource("SimpleDef_input_paper"), SubResource("SimpleDef_input_leather"), SubResource("SimpleDef_input_crude_oil"), SubResource("SimpleDef_input_raw_stone"), SubResource("SimpleDef_input_salt"), SubResource("SimpleDef_extract_coal"), SubResource("SimpleDef_extract_iron_ore"), SubResource("SimpleDef_extract_copper_ore"), SubResource("SimpleDef_extract_gold_ore"), SubResource("SimpleDef_extract_timber"), SubResource("SimpleDef_extract_oil"), SubResource("SimpleDef_extract_salt"), SubResource("SimpleDef_extract_stone"), SubResource("SimpleDef_extract_sulfur"), SubResource("SimpleDef_extract_bauxite"), SubResource("SimpleDef_extract_rare_earth"), SubResource("SimpleDef_extract_clay"), SubResource("SimpleDef_extract_freshwater_fish"), SubResource("SimpleDef_extract_marine_fish"), SubResource("SimpleDef_extract_wild_game"), SubResource("SimpleDef_household_clothing"), SubResource("SimpleDef_household_grain"), SubResource("SimpleDef_household_furniture"), SubResource("SimpleDef_household_pottery"), SubResource("SimpleDef_household_logs"), SubResource("SimpleDef_household_paper"), SubResource("SimpleDef_household_household_appliances"), SubResource("SimpleDef_household_processed_food"), SubResource("SimpleDef_household_cloth"), SubResource("SimpleDef_household_soap"), SubResource("SimpleDef_household_fish"), SubResource("SimpleDef_satisfaction"), SubResource("SimpleDef_satisfaction_agricultural_worker"), SubResource("SimpleDef_satisfaction_industrial_worker"), SubResource("SimpleDef_satisfaction_merchant"), SubResource("SimpleDef_satisfaction_scholar"), SubResource("SimpleDef_satisfaction_artisan"), SubResource("SimpleDef_satisfaction_miner"), SubResource("SimpleDef_satisfaction_forager"), SubResource("SimpleDef_satisfaction_unemployed"), SubResource("SimpleDef_satisfaction_tenant_farmer"), SubResource("SimpleDef_satisfaction_subsistence_farmer")])
+definitions = Array[Resource]([SubResource("DefClimate"), SubResource("DefCountry"), SubResource("DefBuilding"), SubResource("DefGameplay"), SubResource("DefFamilyCityOutput"), SubResource("DefFamilyHuntingOutput"), SubResource("DefFamilyAgricultureOutput"), SubResource("DefFamilyExtractiveOutput"), SubResource("DefFamilyManufacturingOutput"), SubResource("DefFamilyEnergyOutput"), SubResource("DefFamilyKnowledgeOutput"), SubResource("DefFamilyBirth"), SubResource("DefFamilyTradeOutput"), SubResource("DefFamilyFoodConsumption"), SubResource("DefFamilyProteinConsumption"), SubResource("DefFamilyClothingConsumption"), SubResource("DefFamilyHousingConsumption"), SubResource("DefFamilyHouseholdGoodsConsumption"), SubResource("DefFamilyHomeEnergyConsumption"), SubResource("DefFamilyEducationConsumption"), SubResource("DefFamilyWorkEquipmentConsumption"), SubResource("DefFamilyLuxuryConsumption"), SubResource("DefFamilyStatusConsumption"), SubResource("DefFamilyAustereConsumption"), SubResource("DefFamilyWildGameRegen"), SubResource("DefFamilyFreshwaterFishRegen"), SubResource("DefFamilyMarineFishRegen"), SubResource("DefFamilyPastureRegen"), SubResource("DefFamilyTimberRegen"), SubResource("DefFamilyBirthCut"), SubResource("DefFamilyHedonism"), SubResource("DefFamilyCornOutput"), SubResource("DefFamilyStapleConsumptionCut"), SubResource("DefFamilyResourceRegenCut"), SubResource("DefFamilyOwnedBuildingOutput"), SubResource("DefFamilyCountryTradeCapacity"), SubResource("DefFamilyProductionHigh"), SubResource("DefFamilyManufacturingHigh"), SubResource("DefFamilyChainOutput"), SubResource("DefFamilyFishOutput"), SubResource("DefNarrativeMilitarySupplyCut"), SubResource("DefNarrativeReliefAgrarianSatisfaction"), SubResource("DefNarrativeLevyLaborSatisfaction"), SubResource("DefRegimeSubsidizedConstructionCohesion"), SubResource("DefRegimeNonInterventionCohesion"), SubResource("DefRegimeMandatoryRegistrationCohesion"), SubResource("DefRegimeFreeMovementCohesion"), SubResource("DefRegimeInvestmentBanCohesion"), SubResource("DefRegimeFreeMarketCohesion"), SubResource("DefFamilyCountryPatronageSatisfaction"), SubResource("DefRegimeSubsidizedConstructionCharter"), SubResource("DefRegimeNonInterventionCharter"), SubResource("DefRegimeMandatoryRegistrationCharter"), SubResource("DefRegimeFreeMovementCharter"), SubResource("DefRegimeInvestmentBanCharter"), SubResource("DefRegimeFreeMarketCharter"), SubResource("DefFamilySynergyManufacturingBoost"), SubResource("DefFamilySynergyTradeBoost"), SubResource("DefFamilySynergyAgricultureBoost"), SubResource("DefFamilySynergyAgriExtractiveBoost"), SubResource("DefFamilySynergyKnowledgeBoost"), SubResource("DefFamilySynergyTradeKnowledgeBoost"), SubResource("DefFamilySynergyAllOutputBoost"), SubResource("DefFamilySynergyTradeAllOutputBoost"), SubResource("DefFamilySynergyExtractiveTradeBoost"), SubResource("DefFamilySynergyBirthBoost"), SubResource("DefFamilySynergyTradeCut"), SubResource("DefFamilySynergyResourceRegenCut"), SubResource("DefFamilySynergyBirthCut"), SubResource("DefFamilySynergyAllOutputCut"), SubResource("DefFamilySynergyNonessentialConsumption"), SubResource("DefFamilySynergyRivalryConsumption"), SubResource("DefFamilySynergyBubbleConsumption"), SubResource("DefIdeologyHuntingTradition"), SubResource("DefIdeologyFlintKnapping"), SubResource("DefIdeologyFireKeeping"), SubResource("DefIdeologyAnimistRitual"), SubResource("DefIdeologyGiftExchange"), SubResource("DefIdeologyCommunalFeast"), SubResource("DefIdeologyCollectiveStewardship"), SubResource("DefIdeologyPaddyCultivation"), SubResource("DefIdeologyThreeFieldRotation"), SubResource("DefIdeologyFreeExchange"), SubResource("DefIdeologyScholarOffice"), SubResource("DefIdeologyStandardization"), SubResource("DefIdeologyHouseholdWeaving"), SubResource("DefIdeologyBronzeCasting"), SubResource("DefIdeologyEverNormalGranary"), SubResource("DefIdeologySettleAndFarm"), SubResource("DefIdeologyOpenPorts"), SubResource("DefIdeologyGuildCharters"), SubResource("DefIdeologyDoubleEntry"), SubResource("DefIdeologyAcademyLectures"), SubResource("DefIdeologyCivilExamination"), SubResource("DefIdeologyIronSmelting"), SubResource("DefIdeologyPostalHorse"), SubResource("DefIdeologyMonsoonFarming"), SubResource("DefIdeologyRiverTransport"), SubResource("DefIdeologyVillageCompact"), SubResource("DefIdeologyLandReclamation"), SubResource("DefIdeologyGranaryRoad"), SubResource("DefIdeologyImperialAcademy"), SubResource("DefIdeologyPublicHygiene"), SubResource("DefIdeologyHeavenHuman"), SubResource("DefIdeologySaltMonopoly"), SubResource("DefIdeologySericulture"), SubResource("DefIdeologyOceanCompany"), SubResource("DefIdeologyCharteredRoute"), SubResource("DefIdeologyCartography"), SubResource("DefIdeologyColonialPlantation"), SubResource("DefIdeologySilverFlow"), SubResource("DefIdeologyNaturalHistory"), SubResource("DefIdeologyManufactoryRegulation"), SubResource("DefIdeologyMaritimeInsurance"), SubResource("DefIdeologyExperimentalMethod"), SubResource("DefIdeologyEncyclopedia"), SubResource("DefIdeologyNationalEducation"), SubResource("DefIdeologyAgrarianReform"), SubResource("DefIdeologyCoalBasin"), SubResource("DefIdeologyCottonGin"), SubResource("DefIdeologyEnclosure"), SubResource("DefIdeologyLearnedSociety"), SubResource("DefIdeologySteamPower"), SubResource("DefIdeologyRailwayNetwork"), SubResource("DefIdeologyUrbanSanitation"), SubResource("DefIdeologySteamShipping"), SubResource("DefIdeologyFreeTrade"), SubResource("DefIdeologyAgriculturalChemistry"), SubResource("DefIdeologyTelegraph"), SubResource("DefIdeologyTradeUnions"), SubResource("DefIdeologyAssemblyLine"), SubResource("DefIdeologyElectrification"), SubResource("DefIdeologyEcologicalBalance"), SubResource("DefIdeologyMassMedia"), SubResource("DefIdeologyChemicalIndustry"), SubResource("DefIdeologyAntitrust"), SubResource("DefIdeologyOffshoreDrilling"), SubResource("DefIdeologySupermarket"), SubResource("DefIdeologyNuclearPower"), SubResource("DefIdeologyAntibiotics"), SubResource("DefIdeologyMotorization"), SubResource("DefIdeologyGreenRevolution"), SubResource("DefIdeologyPetrochemical"), SubResource("DefIdeologyContainerPort"), SubResource("DefIdeologyWelfareState"), SubResource("DefIdeologyComputingNetworks"), SubResource("DefIdeologySemiconductor"), SubResource("DefIdeologyPrecisionAgriculture"), SubResource("DefIdeologyFinancialization"), SubResource("DefIdeologyAutomationLine"), SubResource("DefIdeologyArcology"), SubResource("DefIdeologyBasicIncome"), SubResource("DefIdeologyCircularEconomy"), SubResource("DefIdeologyAlgorithmicGovernance"), SubResource("DefIdeologyAutonomousLogistics"), SubResource("DefIdeologyCarbonMarket"), SubResource("DefIdeologyGeneEditing"), SubResource("DefIdeologySpaceMining"), SubResource("DefIdeologyDesalination"), SubResource("DefIdeologyFamilyOfficeL1"), SubResource("DefIdeologyFamilyOfficeL2"), SubResource("DefIdeologyFamilyOfficeL3"), SubResource("DefIdeologyRefrigerationL1"), SubResource("DefIdeologyRefrigerationL2"), SubResource("DefIdeologyRefrigerationL3"), SubResource("DefIdeologyDroughtReliefL1"), SubResource("DefIdeologyDroughtReliefL2"), SubResource("DefIdeologyDroughtReliefL3"), SubResource("DefIdeologyTerraceFarmingL1"), SubResource("DefIdeologyTerraceFarmingL2"), SubResource("DefIdeologyTerraceFarmingL3"), SubResource("DefIdeologyWaterWorksL1"), SubResource("DefIdeologyWaterWorksL2"), SubResource("DefIdeologyWaterWorksL3"), SubResource("DefIdeologyForagerBandL1"), SubResource("DefIdeologyForagerBandL2"), SubResource("DefIdeologyForagerBandL3"), SubResource("DefIdeologyRiversideCampL1"), SubResource("DefIdeologyRiversideCampL2"), SubResource("DefIdeologyRiversideCampL3"), SubResource("DefIdeologySeasonalCalendarL1"), SubResource("DefIdeologySeasonalCalendarL2"), SubResource("DefIdeologySeasonalCalendarL3"), SubResource("DefIdeologyPitDwellingL1"), SubResource("DefIdeologyPitDwellingL2"), SubResource("DefIdeologyPitDwellingL3"), SubResource("DefIdeologyHydroelectricL1"), SubResource("DefIdeologyHydroelectricL2"), SubResource("DefIdeologyHydroelectricL3"), SubResource("DefIdeologyFrontierGarrisonL1"), SubResource("DefIdeologyFrontierGarrisonL2"), SubResource("DefIdeologyFrontierGarrisonL3"), SubResource("DefIdeologyLandTaxReformL1"), SubResource("DefIdeologyLandTaxReformL2"), SubResource("DefIdeologyLandTaxReformL3"), SubResource("DefIdeologyExciseL1"), SubResource("DefIdeologyExciseL2"), SubResource("DefIdeologyExciseL3"), SubResource("DefIdeologyLabourLegislationL1"), SubResource("DefIdeologyLabourLegislationL2"), SubResource("DefIdeologyLabourLegislationL3"), SubResource("DefIdeologyTreasuryReserveL1"), SubResource("DefIdeologyTreasuryReserveL2"), SubResource("DefIdeologyTreasuryReserveL3"), SubResource("DefIdeologySilverStandardL1"), SubResource("DefIdeologySilverStandardL2"), SubResource("DefIdeologySilverStandardL3"), SubResource("DefIdeologySubsidyStateL1"), SubResource("DefIdeologySubsidyStateL2"), SubResource("DefIdeologySubsidyStateL3"), SubResource("DefIdeologySocialMediaL1"), SubResource("DefIdeologySocialMediaL2"), SubResource("DefIdeologySocialMediaL3"), SubResource("DefIdeologyGentryPatronageL1"), SubResource("DefIdeologyGentryPatronageL2"), SubResource("DefIdeologyGentryPatronageL3"), SubResource("DefIdeologyRouteGranary1"), SubResource("DefIdeologyRouteGranary2"), SubResource("DefIdeologyRouteCropland1"), SubResource("DefIdeologyRouteCropland2"), SubResource("DefIdeologyRouteMining1"), SubResource("DefIdeologyRouteMining2"), SubResource("DefIdeologyRouteWorkshop1"), SubResource("DefIdeologyRouteWorkshop2"), SubResource("DefIdeologyRouteLivelihood1"), SubResource("DefIdeologyRouteLivelihood2"), SubResource("DefIdeologyRouteMarket1"), SubResource("DefIdeologyRouteLearning1"), SubResource("DefIdeologyRouteThoroughfare1"), SubResource("DefIdeologySynergyGranaryRecords"), SubResource("DefIdeologySynergyPolderFarming"), SubResource("DefIdeologySynergyMixedHusbandry"), SubResource("DefIdeologySynergyCoalIronComplex"), SubResource("DefIdeologySynergyPostalCanalGrid"), SubResource("DefIdeologySynergyJointStockAccounting"), SubResource("DefIdeologySynergySteamRailComplex"), SubResource("DefIdeologySynergyChemicalAgriculture"), SubResource("DefIdeologySynergyElectricAssembly"), SubResource("DefIdeologySynergyDigitalAutomation"), SubResource("DefIdeologySynergyDoubleConstraint"), SubResource("DefIdeologySynergyEpidemicDefence"), SubResource("DefIdeologySynergyOceanicFinance"), SubResource("DefIdeologySynergySilkWeavingChain"), SubResource("DefIdeologySynergyExperimentalNaturalHistory"), SubResource("DefIdeologySchoolAttitudeAgrarian"), SubResource("DefIdeologySchoolShockAgrarian"), SubResource("DefIdeologyResonanceAgrarian2"), SubResource("DefIdeologyResonanceAgrarian4"), SubResource("DefIdeologyResonanceAgrarian5"), SubResource("DefIdeologyResonanceAgrarian6"), SubResource("DefIdeologySchoolAttitudeCommerce"), SubResource("DefIdeologySchoolShockCommerce"), SubResource("DefIdeologyResonanceCommerce2"), SubResource("DefIdeologyResonanceCommerce4"), SubResource("DefIdeologyResonanceCommerce5"), SubResource("DefIdeologyResonanceCommerce6"), SubResource("DefIdeologySchoolAttitudeLearning"), SubResource("DefIdeologySchoolShockLearning"), SubResource("DefIdeologyResonanceLearning2"), SubResource("DefIdeologyResonanceLearning4"), SubResource("DefIdeologyResonanceLearning5"), SubResource("DefIdeologyResonanceLearning6"), SubResource("DefIdeologySchoolAttitudeMobilization"), SubResource("DefIdeologySchoolShockMobilization"), SubResource("DefIdeologyResonanceMobilization2"), SubResource("DefIdeologyResonanceMobilization4"), SubResource("DefIdeologyResonanceMobilization5"), SubResource("DefIdeologyResonanceMobilization6"), SubResource("DefIdeologySchoolAttitudeIndustry"), SubResource("DefIdeologySchoolShockIndustry"), SubResource("DefIdeologyResonanceIndustry2"), SubResource("DefIdeologyResonanceIndustry4"), SubResource("DefIdeologyResonanceIndustry5"), SubResource("DefIdeologyResonanceIndustry6"), SubResource("DefIdeologySchoolAttitudeHarmony"), SubResource("DefIdeologySchoolShockHarmony"), SubResource("DefIdeologyResonanceHarmony2"), SubResource("DefIdeologyResonanceHarmony4"), SubResource("DefIdeologyResonanceHarmony5"), SubResource("DefIdeologyResonanceHarmony6"), SubResource("DefIdeologyCityOutputFactor"), SubResource("DefIdeologyCityOutputFactorCut"), SubResource("DefIdeologyCityBuildingAgricultureOutputFactor"), SubResource("DefIdeologyCityBuildingAgricultureOutputFactorCut"), SubResource("DefIdeologyCityBuildingExtractiveOutputFactor"), SubResource("DefIdeologyCityBuildingExtractiveOutputFactorCut"), SubResource("DefIdeologyCityBuildingManufacturingOutputFactor"), SubResource("DefIdeologyCityBuildingManufacturingOutputFactorCut"), SubResource("DefIdeologyCityBuildingEnergyOutputFactor"), SubResource("DefIdeologyCityBuildingEnergyOutputFactorCut"), SubResource("DefIdeologyCityBuildingKnowledgeOutputFactor"), SubResource("DefIdeologyCityBuildingKnowledgeOutputFactorCut"), SubResource("DefIdeologyCityResourceRegenFactor"), SubResource("DefIdeologyCityResourceRegenFactorCut"), SubResource("DefIdeologyCityResourceTimberRegenFactor"), SubResource("DefIdeologyCityResourceTimberRegenFactorCut"), SubResource("DefIdeologyCityResourcePastureRegenFactor"), SubResource("DefIdeologyCityResourcePastureRegenFactorCut"), SubResource("DefIdeologyCityResourceFertileSoilRegenFactor"), SubResource("DefIdeologyCityResourceFertileSoilRegenFactorCut"), SubResource("DefIdeologyCityResourceWildGameRegenFactor"), SubResource("DefIdeologyCityResourceWildGameRegenFactorCut"), SubResource("DefIdeologyCityResourceFreshwaterFishRegenFactor"), SubResource("DefIdeologyCityResourceFreshwaterFishRegenFactorCut"), SubResource("DefIdeologyCountryPopulationDeathFactorCut"), SubResource("DefIdeologyCountryConstructionCostFactorCut"), SubResource("DefIdeologyCountryResearchCostFactorCut"), SubResource("DefIdeologyCountryTradeCapacityFactorGain"), SubResource("DefIdeologyCountryOutputAgricultureFactorGain"), SubResource("DefIdeologyCountryOutputExtractiveFactorGain"), SubResource("DefIdeologyCountryOutputManufacturingFactorGain"), SubResource("DefIdeologyCountryOutputEnergyFactorGain"), SubResource("DefIdeologyCountryOutputKnowledgeFactorGain"), SubResource("DefIdeologyCountryIdeologyPointGainFactorGain"), SubResource("DefIdeologyCountryIdeologyPointPopulationFactorGain"), SubResource("DefIdeologyCountryIdeologyPointBuildingFactorGain"), SubResource("DefIdeologyCountryIdeologyPointTradeFactorGain"), SubResource("DefIdeologyCountryIdeologySchoolStrengthFactorHarmonyGain"), SubResource("CharterDefFamilyBirth"), SubResource("CharterDefFamilyBirthCut"), SubResource("CharterDefFamilyKnowledgeOutput"), SubResource("CharterDefFamilyTradeOutput"), SubResource("CharterDefFamilyAgricultureOutput"), SubResource("CharterDefFamilyExtractiveOutput"), SubResource("CharterDefFamilyTimberRegen"), SubResource("CharterDefFamilyCornOutput"), SubResource("CharterDefFamilyAustereConsumption"), SubResource("CharterDefFamilyStapleConsumptionCut"), SubResource("CharterDefFamilyResourceRegenCut"), SubResource("CharterDefFamilyHedonism"), SubResource("CharterDefFamilyOwnedBuildingOutput"), SubResource("CharterDefFamilyCountryTradeCapacity"), SubResource("SimpleDef_building_agriculture_output"), SubResource("SimpleDef_building_manufacturing_output"), SubResource("SimpleDef_building_extractive_output"), SubResource("SimpleDef_building_knowledge_output"), SubResource("SimpleDef_building_brewery_output"), SubResource("SimpleDef_building_pottery_kiln_output"), SubResource("SimpleDef_good_grain_output"), SubResource("SimpleDef_good_fish_output"), SubResource("SimpleDef_good_logs_output"), SubResource("SimpleDef_good_raw_stone_output"), SubResource("SimpleDef_good_wrought_iron_output"), SubResource("SimpleDef_good_copper_output"), SubResource("SimpleDef_good_coal_output"), SubResource("SimpleDef_good_gold_output"), SubResource("SimpleDef_good_cotton_fiber_output"), SubResource("SimpleDef_good_cloth_output"), SubResource("SimpleDef_good_clothing_output"), SubResource("SimpleDef_good_beverages_output"), SubResource("SimpleDef_good_tools_output"), SubResource("SimpleDef_good_processed_food_output"), SubResource("SimpleDef_need_staple_food_consumption_cut"), SubResource("SimpleDef_need_clothing_consumption"), SubResource("SimpleDef_need_clothing_consumption_cut"), SubResource("SimpleDef_good_processed_food_consumption"), SubResource("SimpleDef_need_education_culture_consumption"), SubResource("SimpleDef_need_home_energy_consumption_cut"), SubResource("SimpleDef_good_beverages_consumption"), SubResource("SimpleDef_building_pastoral_camp_output"), SubResource("SimpleDef_building_freshwater_fishing_camp_output"), SubResource("SimpleDef_building_deadwood_gathering_camp_output"), SubResource("SimpleDef_building_bloomery_output"), SubResource("SimpleDef_building_cottage_weaving_output"), SubResource("SimpleDef_building_lumber_plant_output"), SubResource("SimpleDef_building_processed_food_plant_output"), SubResource("SimpleDef_need_staple_food_consumption"), SubResource("SimpleDef_need_household_goods_consumption"), SubResource("SimpleDef_need_household_goods_consumption_cut"), SubResource("SimpleDef_need_luxury_consumption"), SubResource("SimpleDef_need_durable_goods_consumption"), SubResource("SimpleDef_good_pottery_consumption"), SubResource("SimpleDef_good_adobe_brick_consumption"), SubResource("SimpleDef_good_livestock_products_output"), SubResource("SimpleDef_consumption_cut"), SubResource("SimpleDef_good_rice_grain_output"), SubResource("SimpleDef_good_vegetables_output"), SubResource("SimpleDef_good_salt_output"), SubResource("SimpleDef_good_clay_output"), SubResource("SimpleDef_good_bricks_output"), SubResource("SimpleDef_good_lumber_output"), SubResource("SimpleDef_good_leather_output"), SubResource("SimpleDef_good_paper_output"), SubResource("SimpleDef_good_steel_output"), SubResource("SimpleDef_good_glass_output"), SubResource("SimpleDef_good_pottery_output"), SubResource("SimpleDef_good_furniture_output"), SubResource("SimpleDef_good_iron_ore_output"), SubResource("SimpleDef_good_copper_ore_output"), SubResource("SimpleDef_good_flax_fiber_output"), SubResource("SimpleDef_good_charcoal_output"), SubResource("SimpleDef_good_edible_oil_output"), SubResource("SimpleDef_good_electricity_output"), SubResource("SimpleDef_good_fine_clothing_output"), SubResource("SimpleDef_good_soap_output"), SubResource("SimpleDef_good_medicinal_herbs_output"), SubResource("SimpleDef_good_gathered_plants_output"), SubResource("SimpleDef_good_prepared_staples_output"), SubResource("SimpleDef_need_protein"), SubResource("SimpleDef_need_produce"), SubResource("SimpleDef_need_hygiene"), SubResource("SimpleDef_need_seasoning"), SubResource("SimpleDef_need_recreation"), SubResource("SimpleDef_need_domestic_wares"), SubResource("SimpleDef_need_housing"), SubResource("SimpleDef_need_work_equipment"), SubResource("SimpleDef_need_healthcare"), SubResource("SimpleDef_birth"), SubResource("SimpleDef_regen_timber"), SubResource("SimpleDef_regen_freshwater_fish"), SubResource("SimpleDef_regen_marine_fish"), SubResource("SimpleDef_regen_pasture"), SubResource("SimpleDef_regen_wild_game"), SubResource("SimpleDef_trade"), SubResource("SimpleDef_trade_grain"), SubResource("SimpleDef_trade_iron_ore"), SubResource("SimpleDef_trade_coal"), SubResource("SimpleDef_trade_cloth"), SubResource("SimpleDef_trade_logs"), SubResource("SimpleDef_trade_beverages"), SubResource("SimpleDef_trade_fine_clothing"), SubResource("SimpleDef_trade_pottery"), SubResource("SimpleDef_trade_salt"), SubResource("SimpleDef_inputs"), SubResource("SimpleDef_input_logs"), SubResource("SimpleDef_input_coal"), SubResource("SimpleDef_input_iron_ore"), SubResource("SimpleDef_input_copper_ore"), SubResource("SimpleDef_input_grain"), SubResource("SimpleDef_input_cloth"), SubResource("SimpleDef_input_tools"), SubResource("SimpleDef_input_charcoal"), SubResource("SimpleDef_input_lumber"), SubResource("SimpleDef_input_clay"), SubResource("SimpleDef_input_steel"), SubResource("SimpleDef_input_electricity"), SubResource("SimpleDef_input_paper"), SubResource("SimpleDef_input_leather"), SubResource("SimpleDef_input_crude_oil"), SubResource("SimpleDef_input_raw_stone"), SubResource("SimpleDef_input_salt"), SubResource("SimpleDef_extract_coal"), SubResource("SimpleDef_extract_iron_ore"), SubResource("SimpleDef_extract_copper_ore"), SubResource("SimpleDef_extract_gold_ore"), SubResource("SimpleDef_extract_timber"), SubResource("SimpleDef_extract_oil"), SubResource("SimpleDef_extract_salt"), SubResource("SimpleDef_extract_stone"), SubResource("SimpleDef_extract_sulfur"), SubResource("SimpleDef_extract_bauxite"), SubResource("SimpleDef_extract_rare_earth"), SubResource("SimpleDef_extract_clay"), SubResource("SimpleDef_extract_freshwater_fish"), SubResource("SimpleDef_extract_marine_fish"), SubResource("SimpleDef_extract_wild_game"), SubResource("SimpleDef_household_clothing"), SubResource("SimpleDef_household_grain"), SubResource("SimpleDef_household_furniture"), SubResource("SimpleDef_household_pottery"), SubResource("SimpleDef_household_logs"), SubResource("SimpleDef_household_paper"), SubResource("SimpleDef_household_household_appliances"), SubResource("SimpleDef_household_processed_food"), SubResource("SimpleDef_household_cloth"), SubResource("SimpleDef_household_soap"), SubResource("SimpleDef_household_fish"), SubResource("SimpleDef_satisfaction"), SubResource("SimpleDef_satisfaction_agricultural_worker"), SubResource("SimpleDef_satisfaction_industrial_worker"), SubResource("SimpleDef_satisfaction_merchant"), SubResource("SimpleDef_satisfaction_scholar"), SubResource("SimpleDef_satisfaction_artisan"), SubResource("SimpleDef_satisfaction_miner"), SubResource("SimpleDef_satisfaction_forager"), SubResource("SimpleDef_satisfaction_unemployed"), SubResource("SimpleDef_satisfaction_tenant_farmer"), SubResource("SimpleDef_satisfaction_subsistence_farmer")])

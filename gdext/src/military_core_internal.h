@@ -216,7 +216,7 @@ inline int64_t equip_factor_q16(const MilitaryUnitType &u, int32_t quality_q8) {
         acc += (w * quality_mult_q16(actual)) / quality_mult_q16(minq);
     }
     if (wsum <= 0) return MILITARY_Q16;  // units without equipment slots: 1.0
-    return acc / wsum;
+    return mul_div(acc, MILITARY_Q16, wsum);
 }
 
 // The lot's delivered kit is separate from its weakest quality because a

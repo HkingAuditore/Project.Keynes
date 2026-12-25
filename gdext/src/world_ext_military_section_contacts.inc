@@ -63,7 +63,7 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
         row["battle"] = e.days_since_battle == 0;
         rows.push_back(row);
     }
-    struct Side { uint64_t id; int32_t war, left, right; uint8_t push_byte; int32_t push_delta; };
+    struct Side { uint64_t id; int32_t war, left, right; uint8_t push_byte; int32_t push_delta, lead, left_target, right_target; };
     std::unordered_map<uint32_t, Side> sides;
     Array fronts, severe, warnings;
     std::unordered_map<uint64_t, int32_t> coverage;
@@ -207,11 +207,14 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
         const uint8_t rev_byte = static_cast<uint8_t>(254 - push_byte);
         for (uint32_t key : f.edges) {
             const auto back = uint32_t(neighbors[key]) * 6 + (key % 6 + 3) % 6;
-            sides.emplace(key, Side{f.id, f.war, a, b, push_byte, f.daily_push_delta_q16});
-            sides.emplace(back, Side{f.id, f.war, b, a, rev_byte, -f.daily_push_delta_q16});
+            const int32_t lead = static_cast<int32_t>(fq) - MILITARY_Q16 / 2;
+            sides.emplace(key, Side{f.id, f.war, a, b, push_byte, f.daily_push_delta_q16,
+                    lead, f.focus_target_cell[0], f.focus_target_cell[1]});
+            sides.emplace(back, Side{f.id, f.war, b, a, rev_byte, -f.daily_push_delta_q16,
+                    -lead, f.focus_target_cell[1], f.focus_target_cell[0]});
         }
     }
-    PackedInt32Array keys, wars, attackers, defenders, push_dirs;
+    PackedInt32Array keys, wars, attackers, defenders, push_dirs, bulges;
     PackedInt64Array ids;
     PackedByteArray progress;
     for (uint32_t key : core.front_edges()) {
@@ -229,6 +232,10 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
         defenders.push_back(attacker == info.right ? info.left : info.right);
         progress.push_back(it == by_pair.end() ? info.push_byte : it->second.progress);
         push_dirs.push_back(info.push_delta);
+        // Only the edges around the contested cell bend: positive means the
+        // key cell's side is pushing into its neighbour.
+        const bool bends = (info.lead > 0 && b == info.left_target) || (info.lead < 0 && a == info.right_target);
+        bulges.push_back(bends ? info.lead : 0);
     }
     out["front_edge_ids"] = ids;
     out["front_edge_wars"] = wars;
@@ -238,6 +245,7 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
         out["front_edges"] = keys;
         out["front_progress"] = progress;
         out["front_push_dir"] = push_dirs;
+        out["front_bulge"] = bulges;
     } else {
         severe.append_array(warnings);
         out["front_alerts"] = severe;

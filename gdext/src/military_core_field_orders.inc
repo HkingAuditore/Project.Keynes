@@ -130,6 +130,18 @@ void MilitaryCore::apply_field_order(const MilitaryCommand &cmd, int64_t day) {
     for (size_t i = 0; i < group->quotas.size(); i += 2) quotas[group->quotas[i]] = group->quotas[i+1];
     if (cmd.op == MCMD_CORPS_MERGE) {
         auto source = field_group(_corps, cmd.count);
+        // Gear shares follow the establishment they were set for.
+        int64_t mine = 0, theirs = 0;
+        std::map<int32_t, int64_t> mix;
+        for (size_t i = 1; i < group->quotas.size(); i += 2) mine += group->quotas[i];
+        for (size_t i = 1; i < source->quotas.size(); i += 2) theirs += source->quotas[i];
+        for (size_t i = 0; i < group->mix.size(); i += 2) mix[group->mix[i]] += group->mix[i+1] * mine;
+        for (size_t i = 0; i < source->mix.size(); i += 2) mix[source->mix[i]] += source->mix[i+1] * theirs;
+        group->mix.clear();
+        for (const auto &[gear, weighted] : mix) {
+            const auto share = weighted / std::max<int64_t>(1, mine + theirs);
+            if (share > 0) group->mix.insert(group->mix.end(), {gear, int32_t(share)});
+        }
         for (size_t i = 0; i < source->quotas.size(); i += 2) quotas[source->quotas[i]] += source->quotas[i+1];
         group->quotas = quota_pairs(quotas);
         int32_t other = -1;
@@ -176,6 +188,7 @@ void MilitaryCore::apply_field_order(const MilitaryCommand &cmd, int64_t day) {
     child.id = _next_corps_id++;
     child.country = cmd.country;
     child.priority = group->priority;
+    child.mix = group->mix;
     std::map<int32_t, int64_t> assigned;
     child.armies.push_back(army_handle(created));
     military_for_each_lot(*this, MILITARY_LOT_ARMY, created, [&](int32_t lot) {

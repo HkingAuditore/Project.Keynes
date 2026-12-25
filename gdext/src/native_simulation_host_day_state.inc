@@ -91,7 +91,7 @@
     const char *stage_prepare_environment(DayExecution &day);
     std::shared_ptr<const RuntimeEnvironmentSnapshot> executor_environment_for_day(int64_t day);
     void capture_climate_display(RuntimeClimateSnapshot &out) const;
-    bool settle_player_regime(RuntimeEraAdvancement &state, int32_t regime, int64_t day);
+    bool settle_player_regime(RuntimeEraAdvancement &state, const std::vector<int32_t> &active_laws, int64_t day);
     bool submit_era_milestone(RuntimeEraAdvancement &state, int32_t era,
         int64_t requested, int64_t effective, int64_t sequence, bool consume_goods);
     bool service_era_reward_requests();

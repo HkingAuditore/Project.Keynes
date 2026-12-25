@@ -528,7 +528,20 @@ bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
                 excess >= 5;
             if (!has_slack) continue;
             int64_t out_budget = std::max<int64_t>(1, excess / 10);
+            const int8_t src_pop_decree =
+                static_cast<size_t>(src.cell) < _epoch_cell_population_decree.size()
+                    ? _epoch_cell_population_decree[static_cast<size_t>(src.cell)] : 0;
+            if (src_pop_decree == 2) {
+                int64_t decree_sat = 0;
+                out_budget = saturating_add(out_budget, std::max<int64_t>(1, out_budget / 2), decree_sat);
+            }
             out_budget = std::min(out_budget, excess);
+
+            auto pop_decree_weight = [&](int32_t c) -> int64_t {
+                const int8_t d = static_cast<size_t>(c) < _epoch_cell_population_decree.size()
+                    ? _epoch_cell_population_decree[static_cast<size_t>(c)] : 0;
+                return d == 1 ? 135 : (d == 2 ? 70 : 100);
+            };
 
             compute_hop_distances(si);
             std::vector<size_t> local_vacancy_dests;
@@ -543,9 +556,9 @@ bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
                       [&](size_t a, size_t b) {
                           const int64_t da = static_cast<int64_t>(hop_dist[a]) + 1;
                           const int64_t db = static_cast<int64_t>(hop_dist[b]) + 1;
-                          // Compare remaining_job_deficit / (hop + 1) without float division.
-                          const int64_t lhs = cells[a].remaining_job_deficit * db;
-                          const int64_t rhs = cells[b].remaining_job_deficit * da;
+                          // Compare remaining_job_deficit * decree_weight / (hop + 1) without float division.
+                          const int64_t lhs = cells[a].remaining_job_deficit * pop_decree_weight(cells[a].cell) * db;
+                          const int64_t rhs = cells[b].remaining_job_deficit * pop_decree_weight(cells[b].cell) * da;
                           if (lhs != rhs) return lhs > rhs;
                           if (hop_dist[a] != hop_dist[b]) return hop_dist[a] < hop_dist[b];
                           if (cells[a].remaining_job_deficit != cells[b].remaining_job_deficit) {

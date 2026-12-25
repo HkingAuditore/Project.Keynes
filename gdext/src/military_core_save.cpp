@@ -665,6 +665,7 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
     _diplomacy_revision = tmp._diplomacy_revision;
     _diplo_directed = std::move(tmp._diplo_directed);
     _diplo_treaties = std::move(tmp._diplo_treaties);
+    _diplo_reputations = std::move(tmp._diplo_reputations);
     _next_proposal_id = tmp._next_proposal_id;
     _next_payment_id = tmp._next_payment_id;
     _next_note_id = tmp._next_note_id;

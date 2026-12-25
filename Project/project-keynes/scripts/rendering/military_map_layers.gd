@@ -44,6 +44,7 @@ const SECTOR_MAX_SIDE_ARMIES := 24
 const Q16 := 65536.0
 
 var strategy_layer := preload("res://scripts/rendering/military_strategy_layer.gd").new()
+var war_fx := preload("res://scripts/rendering/military_war_fx_layer.gd").new()
 var occupation_layer: MilitaryOccupationLayer
 var area_layer: MilitaryAreaLayer
 var front_layer: MilitaryFrontLayer
@@ -146,6 +147,7 @@ func configure(map, world, camera: Camera2D, clock: WorldClock, host) -> void:
 		area_layer.configure(map, _hex_size, _wrap)
 	if front_layer != null:
 		front_layer.configure(map, _hex_size, _wrap, _owner_slots())
+	war_fx.configure(map, _camera, _hex_size, _wrap)
 	if battle_layer != null:
 		battle_layer.configure(map, _camera, _hex_size, _wrap)
 	if convoy_layer != null:
@@ -220,6 +222,7 @@ func _ensure_layers() -> void:
 	if token_layer != null:
 		return
 	add_child(strategy_layer)
+	add_child(war_fx)
 	var parent := self
 	for entry in LAYER_NODES:
 		var node_name: String = entry[0]
@@ -308,7 +311,7 @@ func _configure_token_formation_visuals() -> void:
 				if facade_view is Dictionary:
 					view = facade_view
 	var units_value: Variant = view.get("units", [])
-	var units: Array = units_value if units_value is Array else []
+	var units: Array = (units_value if units_value is Array else []) + (view.get("gear", []) as Array)
 	var report: Dictionary = token_layer.configure_formation_catalog(units)
 	if not bool(report.get("ok", false)):
 		return
@@ -365,7 +368,7 @@ func _poll() -> void:
 			_last_front = -1
 			_last_army_sig = -1
 			for layer in [occupation_layer, area_layer, front_layer, battle_layer,
-					convoy_layer, token_layer]:
+					convoy_layer, token_layer, war_fx]:
 				if layer != null and layer.has_method("clear"):
 					layer.clear()
 			if route_layer != null:
@@ -378,6 +381,7 @@ func _poll() -> void:
 	var fog := _fog_enabled()
 	_feed.apply_fog(_map, fog)
 	_push_layers(fog)
+	war_fx.ingest(_feed, _map, _player_slot, strategy_layer.visible and not _layer_visibility.logistics)
 
 
 func _fog_enabled() -> bool:
@@ -407,11 +411,11 @@ func _push_layers(fog: bool) -> void:
 		_last_front = _feed.front_revision
 		# 战线只画两端至少一端可见的接触边；战线的位置本身是公开信息（交战线）。
 		front_layer.set_front_edges(_feed.front_edge_key, _feed.front_edge_progress,
-			_feed.front_side_a, _feed.front_side_b, _feed.front_ids, _feed.front_push_dir)
+			_feed.front_side_a, _feed.front_side_b, _feed.front_ids, _feed.front_push_dir, _feed.front_bulge)
 		_last_front_status = _feed.front_status_revision
 	elif front_layer != null and _last_front_status != _feed.front_status_revision:
 		_last_front_status = _feed.front_status_revision
-		front_layer.set_front_progress(_feed.front_edge_progress, _feed.front_side_a, _feed.front_side_b, _feed.front_push_dir)
+		front_layer.set_front_progress(_feed.front_edge_progress, _feed.front_side_a, _feed.front_side_b, _feed.front_push_dir, _feed.front_bulge)
 	if area_layer != null:
 		area_layer.set_area(_feed.selected_area_cells)
 	if battle_layer != null:

@@ -133,7 +133,7 @@ static func army_detail(owner: MilitaryViewModel, army: Dictionary, prefetched: 
 		var lot := MilitaryViewModel._as_dict(raw)
 		var unit := int(lot.get("unit", -1))
 		var quality := clampi(int(round(float(lot.get("quality_q8", 256)) / MilitaryViewModel.Q8)), 1, 5)
-		lots.append({"id": unit * 10 + quality, "label": "%s %s" % [owner.unit_name(unit), MilitaryViewModel.QUALITY_NAMES[quality]],
+		lots.append({"id": unit * 10 + quality, "label": owner.unit_name(unit),
 			"icon": String(owner.unit_icon(unit)), "value": float(lot.get("count", 0)) / heads,
 			"text": MilitaryViewModel._count(lot.get("count", 0)), "color": owner.class_color(unit)})
 	var supply: Array = []

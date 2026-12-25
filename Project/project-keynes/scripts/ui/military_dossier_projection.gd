@@ -108,7 +108,7 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 	var attack = host._raw_q16(detail.get("attack_q16", 0))
 	var defense = host._raw_q16(detail.get("defense_q16", 0))
 	var speed = host._raw_q16(detail.get("speed_q16", host.Q16))
-	# 编成条按「兵种 + 品阶」分段（最多 6 段，其余归入"其他"）：
+	# 编成条按兵种分段（最多 6 段，其余归入"其他"）：
 	# 一条比例带 + 一份图例就够读出编成，不再另开一张重复的名录表。
 	var lots: Array = []
 	for raw in host._as_array(detail.get("composition", null)):
@@ -119,7 +119,7 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 		if count <= 0:
 			continue
 		lots.append({
-			"label": "%s %s" % [host.unit_name(unit), String(host.QUALITY_NAMES[quality])],
+			"label": host.unit_name(unit),
 			"count": count,
 			"color": host.class_color(unit),
 		})

@@ -105,6 +105,20 @@
             saved_overrides.emplace_hint(saved_overrides.end(), cell, district_id);
         }
     }
+    // PKCN v20: per-district macro decrees (population guidance + industry priority).
+    if (version >= 20) {
+        for (AdminDistrict &d : saved_districts) {
+            int8_t pop_decree = 0;
+            int8_t ind_decree = -1;
+            if (!read_le(bytes, cursor, pop_decree) || !read_le(bytes, cursor, ind_decree) ||
+                pop_decree < 0 || pop_decree > 2 || ind_decree < -1 || ind_decree > 15) {
+                error = "country_save_district_decree_invalid";
+                return false;
+            }
+            d.population_decree = pop_decree;
+            d.industry_decree_sector = ind_decree;
+        }
+    }
     for (const Command &command : commands) {
         if (command.opcode < COMMAND_ADD_ADMIN_DISTRICT ||
             command.opcode > COMMAND_ADMIN_DISTRICT_LAST) {
@@ -149,6 +163,18 @@
         if (command.opcode == COMMAND_RENAME_ADMIN_DISTRICT &&
             (command.aux <= 0 ||
              command.display_name.size() >= RUNTIME_COUNTRY_DISPLAY_NAME_CAPACITY)) {
+            error = "country_save_district_command_invalid";
+            return false;
+        }
+        if (command.opcode == COMMAND_SET_DISTRICT_POPULATION_DECREE &&
+            (command.aux <= 0 ||
+             command.tax_rate_basis_points < 0 || command.tax_rate_basis_points > 2)) {
+            error = "country_save_district_command_invalid";
+            return false;
+        }
+        if (command.opcode == COMMAND_SET_DISTRICT_INDUSTRY_DECREE &&
+            (command.aux <= 0 ||
+             command.tax_rate_basis_points < -1 || command.tax_rate_basis_points > 15)) {
             error = "country_save_district_command_invalid";
             return false;
         }

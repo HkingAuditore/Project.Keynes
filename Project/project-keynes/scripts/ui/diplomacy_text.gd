@@ -19,7 +19,9 @@ const OPINION := {
 const ACCEPTANCE := {
 	"base_reluctance": "天然顾虑",
 	"opinion": "对我好感",
+	"reputation": "外交信誉",
 	"allies": "已是盟友",
+	"defensive_pact": "防御协定",
 	"non_aggression": "互不侵犯",
 	"deterrence": "我方国力",
 	"open_borders": "开放边境",
@@ -47,16 +49,31 @@ const REASON := {
 	"war_already_active": "正在交战",
 	"war_truce_active": "停战中",
 	"war_allies": "双方结盟，须先解盟",
+	"war_defensive_pact_active": "防御协定生效中",
+	"war_defensive_cooldown": "防御协定冷却中",
 	"war_non_aggression_active": "互不侵犯生效中",
 	"war_breach_cooldown": "撕约冷却中",
 	"war_alliance_cooldown": "解盟冷却中",
 	"war_no_soldiers": "没有可用兵力",
+	"offer_value_too_low": "报价不足，对方不愿接受",
+	"trade_empty_or_too_large": "交易清单为空或项数过多",
+	"trade_treasury_short": "国库现金不足",
+	"trade_target_treasury_short": "对方国库现金不足",
+	"trade_cannot_cede_last_cell": "不能转让最后一处领土",
+	"trade_cell_is_capital": "不能交易首都所在地块",
+	"trade_cell_occupied": "被占领地块不可交易",
+	"trade_cell_in_combat": "交战中的地块不可交易",
+	"trade_cell_not_owned": "该地块不属于交易方",
+	"trade_both_sides_cash": "双方不可同时列出现金",
+	"trade_no_embargo_to_lift": "当前并无生效禁运可解除",
+	"trade_tariff_already_lower": "当前关税已不高于该上限",
+	"treaty_already_active": "该条约已经生效",
 }
 
 const STANCE := {"favour": "优惠", "normal": "正常", "restrict": "限制", "embargo": "禁运", "custom": "自定义"}
 
 
-const TREATY := {1: "开放边境", 2: "互不侵犯", 3: "同盟"}
+const TREATY := {1: "开放边境", 2: "互不侵犯", 3: "同盟", 4: "防御协定", 5: "互惠通商"}
 
 ## 往来记录。键为后台的记录种类；数组依次是我方、对方所为。
 const HISTORY := {
@@ -64,6 +81,7 @@ const HISTORY := {
 	6: ["我方贸易改为%s", "对方贸易改为%s"], 7: ["送出 %s 金币", "收到 %s 金币"],
 	8: ["付款未成", "对方付款未成"], 9: ["我方应约参战", "对方应约参战"], 10: ["我方未应参战之请", "对方未应参战之请"],
 	11: ["议和", "议和"], 12: ["我方拒绝议和", "对方拒绝议和"], 13: ["约定未能成立", "约定未能成立"],
+	14: ["达成双边交易", "达成双边交易"], 15: ["我方拒绝交易", "对方拒绝交易"],
 }
 
 

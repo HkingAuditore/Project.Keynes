@@ -23,6 +23,8 @@ bool MilitaryCore::treaty_in_force(int32_t a, int32_t b, uint8_t kind, int64_t d
         case DIPLO_TREATY_OPEN_BORDERS: return has_open_borders(a, b);
         case DIPLO_TREATY_NON_AGGRESSION: return nap_treaty_active(a, b, day);
         case DIPLO_TREATY_ALLIANCE: return are_allies(a, b);
+        case DIPLO_TREATY_DEFENSIVE_PACT: return has_defensive_pact(a, b);
+        case DIPLO_TREATY_TRADE_AGREEMENT: return has_trade_agreement(a, b, day);
     }
     return false;
 }
@@ -31,6 +33,8 @@ const char *MilitaryCore::treaty_block_reason(int32_t a, int32_t b, uint8_t kind
     if (at_war(a, b)) return "at_war";
     if (kind != DIPLO_TREATY_NON_AGGRESSION && any_embargo_between(a, b)) return "embargo_active";
     if (kind == DIPLO_TREATY_NON_AGGRESSION && day < nap_cooldown_until(a, b)) return "recent_breach";
+    if (kind == DIPLO_TREATY_DEFENSIVE_PACT && day < defensive_pact_cooldown_until(a, b)) return "recent_breach";
+    if (kind == DIPLO_TREATY_TRADE_AGREEMENT && day < trade_agreement_cooldown_until(a, b)) return "recent_breach";
     if (deal_pending(country_handle_for_slot(a), country_handle_for_slot(b))) return "deal_pending";
     return nullptr;
 }
@@ -54,10 +58,32 @@ void MilitaryCore::sign_treaty(uint8_t kind, uint64_t from, uint64_t to, int64_t
             tr.nap_cooldown_until = -1;
             goodwill = 10;
             break;
+        case DIPLO_TREATY_DEFENSIVE_PACT:
+            tr.defensive_pact = 1;
+            tr.defensive_pact_since = day;
+            tr.defensive_pact_cooldown_until = -1;
+            goodwill = 12;
+            break;
+        case DIPLO_TREATY_TRADE_AGREEMENT: {
+            tr.trade_agreement = 1;
+            tr.trade_agreement_until = day + DIPLOMACY_TRADE_AGREEMENT_DAYS;
+            tr.trade_agreement_cooldown_until = -1;
+            for (const auto &[p, q] : std::initializer_list<std::pair<uint64_t, uint64_t>>{{from, to}, {to, from}}) {
+                DiplomacyDirectedRow &dir = ensure_diplo_directed(p, q);
+                dir.embargo = 0;
+                dir.tariff_default_bp = std::min(dir.tariff_default_bp, DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP);
+                dir.trade_policy_day = day;
+            }
+            goodwill = 10;
+            break;
+        }
         case DIPLO_TREATY_ALLIANCE:
             tr.alliance = 1;
             tr.alliance_since = day;
             tr.alliance_cooldown_until = -1;
+            tr.defensive_pact = 0;
+            tr.defensive_pact_since = -1;
+            tr.defensive_pact_cooldown_until = -1;
             open_borders(); // allies must be able to reinforce each other
             goodwill = 15;
             break;
@@ -91,13 +117,17 @@ const DiplomacyProposal *MilitaryCore::peace_offer(int32_t war_id, uint64_t to) 
 }
 
 bool MilitaryCore::send_proposal(DiplomacyProposal proposal, int64_t day) {
-    const bool ordinary = proposal.kind <= DIPLO_PROPOSE_GIFT;
+    const auto is_ordinary = [](uint8_t k) {
+        return k <= DIPLO_PROPOSE_GIFT || k == DIPLO_PROPOSE_DEFENSIVE_PACT ||
+               k == DIPLO_PROPOSE_TRADE_AGREEMENT || k == DIPLO_PROPOSE_TRADE;
+    };
+    const bool ordinary = is_ordinary(proposal.kind);
     int32_t waiting = 0;
     for (const DiplomacyProposal &row : _diplo_proposals) {
         if (row.to_handle != proposal.to_handle) continue;
         if (row.from_handle == proposal.from_handle && row.kind == proposal.kind && row.war_id == proposal.war_id)
             return false;
-        waiting += row.kind <= DIPLO_PROPOSE_GIFT;
+        waiting += is_ordinary(row.kind);
     }
     if (ordinary && waiting >= DIPLOMACY_ENVOY_QUEUE) return false;
     if (ordinary) ensure_diplo_directed(proposal.from_handle, proposal.to_handle).last_envoy_day = day;
@@ -130,12 +160,17 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
         case DIPLO_PROPOSE_OPEN_BORDERS:
         case DIPLO_PROPOSE_NON_AGGRESSION:
         case DIPLO_PROPOSE_ALLIANCE:
+        case DIPLO_PROPOSE_DEFENSIVE_PACT:
+        case DIPLO_PROPOSE_TRADE_AGREEMENT: {
+            const uint8_t treaty_kind = row.kind == DIPLO_PROPOSE_DEFENSIVE_PACT ? DIPLO_TREATY_DEFENSIVE_PACT
+                : row.kind == DIPLO_PROPOSE_TRADE_AGREEMENT ? DIPLO_TREATY_TRADE_AGREEMENT : row.kind;
             if (accept) {
-                if (treaty_block_reason(from, to, row.kind, day)) return withdrawn();
-                sign_treaty(row.kind, row.from_handle, row.to_handle, day);
+                if (treaty_block_reason(from, to, treaty_kind, day)) return withdrawn();
+                sign_treaty(treaty_kind, row.from_handle, row.to_handle, day);
                 return;
             }
             break;
+        }
         case DIPLO_PROPOSE_GIFT:
             if (accept) {
                 if (gift_block_reason(from, to, row.amount)) return withdrawn();
@@ -144,6 +179,56 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
                 return;
             }
             break;
+        case DIPLO_PROPOSE_TRADE: {
+            if (!accept) {
+                ensure_diplo_directed(row.from_handle, row.to_handle).trade_refused_until =
+                    day + DIPLOMACY_REFUSAL_DAYS;
+                if (cmd.count == 0)
+                    note_diplomacy(DIPLO_NOTE_TRADE_REFUSED, row.to_handle, row.from_handle, 0, 0, day);
+                return;
+            }
+            std::vector<DiplomacyTradeItem> items;
+            if (!decode_trade_items(row.ints, row.longs, items)) return withdrawn();
+            const DiplomacyTradeEvaluation ev = evaluate_trade_offer(from, to, items, _last_digest);
+            if (!ev.valid) return withdrawn();
+            // Check cash payment item (at most one direction after validation).
+            uint64_t payer = 0, receiver = 0;
+            int64_t cash_amount = 0;
+            for (const DiplomacyTradeItem &it : items) {
+                if (it.kind != DIPLO_ITEM_CASH) continue;
+                payer = it.side == 0 ? row.from_handle : row.to_handle;
+                receiver = it.side == 0 ? row.to_handle : row.from_handle;
+                cash_amount = it.amount;
+            }
+            if (cash_amount > 0) {
+                const int32_t payer_slot = country_slot_for_handle(payer);
+                if (payer_slot < 0 || last_country_cash(payer_slot) < cash_amount) return withdrawn();
+                DiplomacyPayment pay;
+                pay.id = _next_payment_id++;
+                pay.treaty = DIPLO_PAYMENT_TRADE_BUNDLE;
+                pay.from_handle = payer;
+                pay.to_handle = receiver;
+                pay.amount = cash_amount;
+                pay.gain = 0;
+                pay.caller = -1;
+                pay.proposer_handle = row.from_handle;
+                pay.target_handle = row.to_handle;
+                pay.trade_items = std::move(items);
+                _diplo_payments.push_back(pay);
+                MilitaryIntent cash;
+                cash.kind = MILITARY_INTENT_TRANSFER_CASH;
+                cash.count = 1;
+                cash.country_a = payer;
+                cash.country_b = receiver;
+                cash.amount = cash_amount;
+                cash.source_id = pay.source();
+                _war_intents.push_back(cash);
+                ++_diplomacy_revision;
+                return;
+            }
+            commit_trade_bundle(row.from_handle, row.to_handle, items, day);
+            return;
+        }
         case DIPLO_PROPOSE_PEACE: {
             MilitaryWar *war = find_war(row.war_id);
             if (!war || !war->active) return withdrawn();
@@ -165,18 +250,24 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
         case DIPLO_PROPOSE_CALL_TO_ARMS: {
             const MilitaryWar *war = find_war(row.war_id);
             const int32_t enemy = !war ? -1 : war->attacker_slot == from ? war->defender_slot : war->attacker_slot;
-            if (!war || !war->active || !are_allies(from, to)) return withdrawn();
+            const bool bound = are_allies(from, to) ||
+                (row.join_reason == WAR_JOIN_ALLY_DEFENSIVE && has_defensive_pact(from, to));
+            if (!war || !war->active || !bound) return withdrawn();
             if (!accept) return refuse_call(to, from, row.join_reason, day);
             if (war_eligibility(to, enemy, day).barrier != DIPLO_WAR_ALLOWED) return withdrawn();
             const uint64_t coalition = war->coalition_id;
             const int32_t lead = war->id;
             join_war(to, enemy, lead, coalition, row.join_reason, day);
+            adjust_reputation(row.to_handle, row.join_reason == WAR_JOIN_ALLY_DEFENSIVE ? 8 : 4);
             note_diplomacy(DIPLO_NOTE_JOINED, row.to_handle, row.from_handle, row.join_reason, lead, day);
             return;
         }
         default: return;
     }
-    ensure_diplo_directed(row.from_handle, row.to_handle).refused_until[row.kind - 1] = day + DIPLOMACY_REFUSAL_DAYS;
+    const size_t ref_idx = row.kind == DIPLO_PROPOSE_DEFENSIVE_PACT ? 4
+        : row.kind == DIPLO_PROPOSE_TRADE_AGREEMENT ? 5 : size_t(row.kind - 1);
+    if (ref_idx < 6)
+        ensure_diplo_directed(row.from_handle, row.to_handle).refused_until[ref_idx] = day + DIPLOMACY_REFUSAL_DAYS;
     if (cmd.count == 0) note_diplomacy(DIPLO_NOTE_REFUSED, row.to_handle, row.from_handle, row.kind, 0, day);
 }
 
@@ -189,17 +280,28 @@ void MilitaryCore::withdraw_void_proposals(int64_t day) {
                    _last_digest.country_handle[(size_t)slot] != handle;
         };
         if (gone(from, row.from_handle) || gone(to, row.to_handle)) return true;
-        if (row.kind <= DIPLO_PROPOSE_ALLIANCE)
-            return treaty_block_reason(from, to, row.kind, day) != nullptr ||
-                   (treaty_in_force(from, to, row.kind, day) &&
-                    (row.kind != DIPLO_PROPOSE_NON_AGGRESSION ||
-                     non_aggression_until(from, to) > day + DIPLOMACY_RENEWAL_DAYS));
+        if (row.kind <= DIPLO_PROPOSE_ALLIANCE || row.kind == DIPLO_PROPOSE_DEFENSIVE_PACT ||
+            row.kind == DIPLO_PROPOSE_TRADE_AGREEMENT) {
+            const uint8_t tk = row.kind == DIPLO_PROPOSE_DEFENSIVE_PACT ? DIPLO_TREATY_DEFENSIVE_PACT
+                : row.kind == DIPLO_PROPOSE_TRADE_AGREEMENT ? DIPLO_TREATY_TRADE_AGREEMENT : row.kind;
+            return treaty_block_reason(from, to, tk, day) != nullptr ||
+                   (treaty_in_force(from, to, tk, day) &&
+                    !((tk == DIPLO_TREATY_NON_AGGRESSION && non_aggression_until(from, to) <= day + DIPLOMACY_RENEWAL_DAYS) ||
+                      (tk == DIPLO_TREATY_TRADE_AGREEMENT && trade_agreement_until(from, to) <= day + DIPLOMACY_RENEWAL_DAYS)));
+        }
         if (row.kind == DIPLO_PROPOSE_GIFT) return at_war(from, to) || any_embargo_between(from, to);
+        if (row.kind == DIPLO_PROPOSE_TRADE) {
+            std::vector<DiplomacyTradeItem> items;
+            if (!decode_trade_items(row.ints, row.longs, items)) return true;
+            return !evaluate_trade_offer(from, to, items, _last_digest).valid;
+        }
         const MilitaryWar *war = find_war_const(row.war_id);
         if (!war || !war->active) return true;
         if (row.kind == DIPLO_PROPOSE_PEACE) return false;
         const int32_t enemy = war->attacker_slot == from ? war->defender_slot : war->attacker_slot;
-        return !are_allies(from, to) || war_eligibility(to, enemy, day).barrier != DIPLO_WAR_ALLOWED;
+        const bool bound = are_allies(from, to) ||
+            (row.join_reason == WAR_JOIN_ALLY_DEFENSIVE && has_defensive_pact(from, to));
+        return !bound || war_eligibility(to, enemy, day).barrier != DIPLO_WAR_ALLOWED;
     };
     const auto keep = std::remove_if(_diplo_proposals.begin(), _diplo_proposals.end(), stale);
     if (keep == _diplo_proposals.end()) return;
@@ -289,6 +391,8 @@ void MilitaryCore::settle_diplomacy_payment(const MilitaryIntentReceipt &receipt
     const bool paid = receipt.ok && receipt.committed_amount == row.amount;
     if (!paid) {
         note_diplomacy(DIPLO_NOTE_PAYMENT_FAILED, row.from_handle, row.to_handle, row.treaty, row.amount, _last_day);
+    } else if (row.treaty == DIPLO_PAYMENT_TRADE_BUNDLE) {
+        commit_trade_bundle(row.proposer_handle, row.target_handle, row.trade_items, _last_day);
     } else if (row.treaty) {
         // War, embargo and rival deals are barred while the money travels, so
         // nothing can have made this treaty impossible in the meantime.
@@ -301,9 +405,11 @@ void MilitaryCore::settle_diplomacy_payment(const MilitaryIntentReceipt &receipt
         adjust_dynamic_opinion(row.to_handle, row.from_handle, row.gain);
         note_diplomacy(DIPLO_NOTE_GIFT, row.from_handle, row.to_handle, uint8_t(row.gain), row.amount, _last_day);
     }
-    if (row.caller >= 0)
-        _player_command_rejections.push_back({row.treaty ? "diplomacy.propose_deal" : "diplomacy.send_gift",
-            row.caller, paid ? "ok" : "diplomacy_payment_failed", paid});
+    if (row.caller >= 0) {
+        const char *cmd_name = row.treaty == DIPLO_PAYMENT_TRADE_BUNDLE ? "diplomacy.propose_trade"
+            : row.treaty ? "diplomacy.propose_deal" : "diplomacy.send_gift";
+        _player_command_rejections.push_back({cmd_name, row.caller, paid ? "ok" : "diplomacy_payment_failed", paid});
+    }
 }
 
 // ------------------------------------------------------------- alliance wars
@@ -363,10 +469,14 @@ void MilitaryCore::join_war(int32_t ally, int32_t enemy, int32_t lead_war_id, ui
 
 void MilitaryCore::refuse_call(int32_t ally, int32_t caller, uint8_t reason, int64_t day) {
     const uint64_t h_ally = country_handle_for_slot(ally), h_caller = country_handle_for_slot(caller);
-    if (reason == WAR_JOIN_ALLY_DEFENSIVE)
-        dissolve_alliance(ensure_diplo_treaty(h_ally, h_caller), h_ally, h_caller, day, 40);
-    else
+    if (reason == WAR_JOIN_ALLY_DEFENSIVE) {
+        DiplomacyTreatyRow &tr = ensure_diplo_treaty(h_ally, h_caller);
+        if (tr.alliance) dissolve_alliance(tr, h_ally, h_caller, day, 40);
+        if (tr.defensive_pact) dissolve_defensive_pact(tr, h_ally, h_caller, day, 35);
+    } else {
         adjust_dynamic_opinion(h_caller, h_ally, -15);
+        adjust_reputation(h_ally, -5);
+    }
     ++_diplomacy_revision;
     note_diplomacy(DIPLO_NOTE_STAYED_OUT, h_ally, h_caller, reason, 0, day);
 }

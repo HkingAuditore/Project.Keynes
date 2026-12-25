@@ -69,20 +69,33 @@
     // EQC1: 12-byte header including count; opcode +40, payload0 +72, payload1 +80.
     const auto start = 12 + 96 * (RUNTIME_ECONOMY_COMMAND_CAPACITY - world);
     if (bytes.size() < start + 192) return false;
-    const auto refuses = [&](size_t at, uint8_t value) {
+    const auto refuses_with = [&](size_t at, uint8_t value, const char *expected) {
         auto corrupt = bytes;
         corrupt[at] = value;
         std::string why;
-        return !pod->restore_command_continuation(corrupt, why) && !why.empty() &&
+        return !pod->restore_command_continuation(corrupt, why) &&
+            (expected ? why == expected : !why.empty()) &&
             pod->encode_command_continuation() == bytes;
     };
+    const auto refuses = [&](size_t at, uint8_t value) { return refuses_with(at, value, nullptr); };
+    {
+        std::string why;
+        if (!expect(!pod->restore_command_continuation({}, why) &&
+                why == "economy_command_continuation_empty" &&
+                pod->encode_command_continuation() == bytes, "eqc1_empty_restore_refused")) return false;
+    }
     // First notification mirrors purchase 42. Reject an orphan, a forged
     // eligibility kind and a consumed notification with a still-live terminal.
     const auto notification = 12 + 96 * pod->pending_command_count() + 4;
-    if (bytes.size() < notification + 113 || !expect(refuses(4, 3) && refuses(notification, 89) &&
+    if (bytes.size() < notification + 113 || !expect(
+            refuses_with(4, 3, "economy_command_continuation_version_unsupported") &&
+            refuses_with(4, 5, "economy_command_continuation_version_unsupported") &&
+            refuses_with(0, 0, "economy_command_continuation_invalid") &&
+            refuses(notification, 89) &&
             refuses(notification + 40, 41) && refuses(notification + 40, 0) &&
             refuses(notification + 8, 1), "ack_notification_restore_atomic")) return false;
-    if (!expect(refuses(4, 2) && refuses(start + 40, 1) && refuses(start + 72, 43) &&
+    if (!expect(refuses_with(4, 2, "economy_command_continuation_version_unsupported") &&
+            refuses(start + 40, 1) && refuses(start + 72, 43) &&
             refuses(start + 72, 99) && refuses(start + 80, 41), "ack_corrupt_restore_atomic")) return false;
     if (world) {
         pod = std::make_unique<RuntimeEconomyPodAuthority>();

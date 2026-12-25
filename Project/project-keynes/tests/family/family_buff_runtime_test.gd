@@ -230,7 +230,7 @@ func _test_catalog_foundation() -> void:
 		"family.buff.trade_population": PackedInt64Array([500, 400, 300, 200, 100]),
 		"family.buff.market_window": PackedInt64Array([20, 20, 20, 20, 20]),
 		"family.buff.construction_gift": PackedInt64Array([10, 8, 6, 3, 1]),
-		"family.buff.drought_store": PackedInt64Array([45, 60, 90, 120, 180]),
+		"family.buff.drought_store": PackedInt64Array([30, 25, 20, 15, 10]),
 	}
 	var trigger_thresholds_ok := bool(trigger_compiled.get("ok", false))
 	for prefix in expected_trigger_thresholds:

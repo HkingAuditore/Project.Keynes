@@ -38,7 +38,7 @@ signal zoom_changed(value: float)
 signal view_changed(world_rect: Rect2, center: Vector2, zoom_value: float)
 
 @export var zoom_min: float = 0.25
-@export var zoom_max: float = 6.0
+@export var zoom_max: float = 12.0
 ## [mobile-zoom-compensate 2026-11-03] 允许 set_view_scale_compensation() 收紧有效上限。
 ## 关掉它 = 回到「zoom_max 就是物理上限」的旧行为（QA / 排查用）。
 @export var zoom_max_compensated: bool = true

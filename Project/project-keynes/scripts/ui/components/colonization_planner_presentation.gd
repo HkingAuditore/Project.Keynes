@@ -56,7 +56,8 @@ static func _layout_left_panel(host) -> void:
 		host._state.source_filter_scroll.visible = false
 	var bottom_reserve := UITokens.ARCHIVE_EDGE_INSET if touch \
 		else (CountryActionBar.BAR_HEIGHT + UITokens.ARCHIVE_EDGE_INSET)
-	var full_h := maxf(0.0, viewport_size.y - host.position.y - bottom_reserve)
+	var avail_h := maxf(0.0, viewport_size.y - host.position.y - bottom_reserve)
+	var full_h := avail_h if touch else minf(avail_h, 680.0)
 	host.size = Vector2(minf(target_w, 520.0) if picking_map else target_w,
 		118.0 if picking_map else full_h)
 	var narrow = host.size.x < 520.0

@@ -451,9 +451,13 @@ void MilitaryCore::apply_casualties(int64_t losses, int32_t army_hint, int32_t f
                                     std::vector<MilitaryIntent> &out) {
     if (losses <= 0) return;
     if (army_hint >= 0 && army_live(_armies, army_hint)) {
+        int64_t before = 0;
+        military_for_each_lot(*this, (uint8_t)MILITARY_LOT_ARMY, army_hint,
+            [&](int32_t i) { before += _lots.count[(size_t)i]; });
         const int32_t taken = (int32_t)lot_remove_casualties((uint8_t)MILITARY_LOT_ARMY, army_hint,
                                                             losses);
         if (taken > 0) {
+            lose_gear(army_hint, taken, before);
             // The encounter cell is context, not the personnel source.
             emit_army_personnel_loss(army_hint, _armies.cell[(size_t)army_hint], taken, taken,
                                      out);

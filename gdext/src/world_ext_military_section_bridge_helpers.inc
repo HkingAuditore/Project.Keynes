@@ -197,6 +197,9 @@ const MilitaryOpName kMilitaryOps[] = {
     {"diplomacy.set_trade_stance", MCMD_DIPLOMACY_TRADE_STANCE},
     {"diplomacy.send_gift", MCMD_DIPLOMACY_GIFT},
     {"diplomacy.propose_deal", MCMD_DIPLOMACY_DEAL},
+    {"diplomacy.defensive_pact", MCMD_DIPLOMACY_DEFENSIVE_PACT},
+    {"diplomacy.trade_agreement", MCMD_DIPLOMACY_TRADE_AGREEMENT},
+    {"diplomacy.propose_trade", MCMD_DIPLOMACY_TRADE_PROPOSE},
 };
 
 uint16_t op_from_name(const String &name) {
@@ -206,6 +209,76 @@ uint16_t op_from_name(const String &name) {
         if (std::strcmp(entry.name, text) == 0) return entry.op;
     }
     return MCMD_NONE;
+}
+
+bool encode_diplomacy_trade_items(const Array &items, std::vector<DiplomacyTradeItem> &out,
+                                  std::string &error) {
+    out.clear();
+    if (items.is_empty() || static_cast<size_t>(items.size()) > DIPLOMACY_TRADE_MAX_ITEMS) {
+        error = "trade_empty_or_too_large";
+        return false;
+    }
+    for (int64_t i = 0; i < items.size(); ++i) {
+        if (items[i].get_type() != Variant::DICTIONARY) {
+            error = "trade_bad_item";
+            return false;
+        }
+        const Dictionary row = items[i];
+        DiplomacyTradeItem item;
+        const String side_str = row.has("side") && row["side"].get_type() == Variant::STRING
+            ? String(row["side"]) : String();
+        if (side_str == "give" || side_str == "offer") item.side = 0;
+        else if (side_str == "want" || side_str == "demand") item.side = 1;
+        else {
+            const int64_t side_i = dict_i64(row, "side", -1);
+            if (side_i != 0 && side_i != 1) { error = "trade_bad_item"; return false; }
+            item.side = static_cast<uint8_t>(side_i);
+        }
+        const Variant kv = row.get("kind", Variant());
+        if (kv.get_type() == Variant::STRING) {
+            const String ks = kv;
+            if (ks == "cash") item.kind = DIPLO_ITEM_CASH;
+            else if (ks == "cell") item.kind = DIPLO_ITEM_CELL;
+            else if (ks == "treaty") item.kind = DIPLO_ITEM_TREATY;
+            else if (ks == "lift_embargo") item.kind = DIPLO_ITEM_LIFT_EMBARGO;
+            else if (ks == "tariff_cap") item.kind = DIPLO_ITEM_TARIFF_CAP;
+            else { error = "trade_bad_item"; return false; }
+        } else {
+            const int64_t ki = dict_i64(row, "kind", 0);
+            if (ki < DIPLO_ITEM_CASH || ki > DIPLO_ITEM_TARIFF_CAP) { error = "trade_bad_item"; return false; }
+            item.kind = static_cast<uint8_t>(ki);
+        }
+        if (item.kind == DIPLO_ITEM_CASH) {
+            if (row.has("amount_q16")) item.amount = dict_i64(row, "amount_q16", 0);
+            else if (row.has("amount_scaled")) item.amount = dict_i64(row, "amount_scaled", 0);
+            else if (row.has("amount")) {
+                const Variant av = row["amount"];
+                if (av.get_type() == Variant::INT) item.amount = int64_t(av) * MILITARY_MONEY_SCALE;
+                else if (av.get_type() == Variant::FLOAT) item.amount = int64_t(std::llround(double(av) * MILITARY_MONEY_SCALE));
+                else { error = "trade_bad_cash"; return false; }
+            }
+            if (item.amount <= 0) { error = "trade_bad_cash"; return false; }
+        } else if (item.kind == DIPLO_ITEM_CELL) {
+            item.subject = static_cast<int32_t>(row.has("cell") ? dict_i64(row, "cell", -1) : dict_i64(row, "subject", -1));
+        } else if (item.kind == DIPLO_ITEM_TREATY) {
+            const Variant tv = row.get("treaty", row.get("subject", Variant()));
+            if (tv.get_type() == Variant::STRING) {
+                const String ts = tv;
+                if (ts == "open_borders") item.subject = DIPLO_TREATY_OPEN_BORDERS;
+                else if (ts == "non_aggression") item.subject = DIPLO_TREATY_NON_AGGRESSION;
+                else if (ts == "alliance") item.subject = DIPLO_TREATY_ALLIANCE;
+                else if (ts == "defensive_pact") item.subject = DIPLO_TREATY_DEFENSIVE_PACT;
+                else if (ts == "trade_agreement") item.subject = DIPLO_TREATY_TRADE_AGREEMENT;
+                else { error = "trade_bad_treaty"; return false; }
+            } else {
+                item.subject = static_cast<int32_t>(row.has("treaty") ? dict_i64(row, "treaty", 0) : dict_i64(row, "subject", 0));
+            }
+        } else if (item.kind == DIPLO_ITEM_TARIFF_CAP) {
+            item.subject = static_cast<int32_t>(row.has("mult_bp") ? dict_i64(row, "mult_bp", -1) : dict_i64(row, "subject", -1));
+        }
+        out.push_back(item);
+    }
+    return true;
 }
 
 // Peace term encoding shared by peace.propose / peace.respond /
@@ -302,6 +375,13 @@ bool parse_unit(const Dictionary &row, MilitaryUnitType &unit, std::string &erro
     unit.fortification_ignore_q16 =
         q16_from_float(std::clamp(dict_f64(row, "fortification_ignore", 0.0), 0.0, 1.0));
     unit.training_days = std::max(1, dict_i32(row, "training_days", 30));
+    unit.wage_q16 = q16_from_float(std::clamp(dict_f64(row, "wage", 1.0), 0.0, 4.0));
+    unit.mobilized = dict_bool(row, "mobilized", false) ? 1 : 0;
+    if (row.has("proficiency")) {
+        const Array skill = row["proficiency"];
+        for (int64_t i = 0; i < std::min<int64_t>(skill.size(), 3); ++i)
+            unit.proficiency_q16[size_t(i)] = q16_from_float(std::clamp(double(skill[i]), 0.0, 1.0));
+    }
     if (row.has("equipment") && row["equipment"].get_type() == Variant::ARRAY) {
         const Array equipment = row["equipment"];
         const int64_t slots =
@@ -372,7 +452,10 @@ bool parse_unit(const Dictionary &row, MilitaryUnitType &unit, std::string &erro
     return true;
 }
 
+#include "world_ext_military_section_bridge_gear.inc"
+
 bool parse_catalog(const Dictionary &catalog, MilitaryCatalog &out, std::string &error) {
+    if (!parse_gear(catalog.get("gear", Array()), out, error)) return false;
     const Variant units_value = catalog.get("units", Array());
     if (units_value.get_type() != Variant::ARRAY) {
         error = "military_units_invalid";
@@ -699,6 +782,23 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         if (!row.has("other") || row["other"].get_type() != Variant::INT) {
             error = "diplomacy_bad_target"; return false;
         }
+        if (op == MCMD_DIPLOMACY_TRADE_PROPOSE) {
+            if (row.has("items") && row["items"].get_type() == Variant::ARRAY) {
+                std::vector<DiplomacyTradeItem> items;
+                if (!encode_diplomacy_trade_items(row["items"], items, error)) return false;
+                if (!MilitaryCore::encode_trade_items(items, command.ints, command.longs)) {
+                    error = "trade_bad_arguments";
+                    return false;
+                }
+            } else if (row.has("ints") && row.has("longs")) {
+                command.ints = dict_i32_array(row, "ints");
+                command.longs = dict_i64_array(row, "longs");
+            } else {
+                error = "trade_bad_arguments";
+                return false;
+            }
+            return true;
+        }
         if (op == MCMD_DIPLOMACY_TRADE_STANCE || op == MCMD_DIPLOMACY_GIFT || op == MCMD_DIPLOMACY_DEAL) {
             if (!row.has("count") || row["count"].get_type() != Variant::INT ||
                 (op == MCMD_DIPLOMACY_DEAL && (!row.has("value") || row["value"].get_type() != Variant::INT))) {
@@ -780,7 +880,10 @@ static void stamp_military_caller(MilitaryCommand &command, int64_t sequence) {
         command.value = sequence;
     }
     // These orders already use count and value for their own arguments.
-    if (sequence > 0 && (command.op == MCMD_WAR_DECLARE ||
-            (military_diplomacy_op(command.op) && command.op != MCMD_DIPLOMACY_RESPOND)))
+    if (sequence > 0 && command.op == MCMD_DIPLOMACY_TRADE_PROPOSE) {
+        command.value = sequence;
+    } else if (sequence > 0 && (command.op == MCMD_WAR_DECLARE ||
+            (military_diplomacy_op(command.op) && command.op != MCMD_DIPLOMACY_RESPOND))) {
         command.longs = {sequence};
+    }
 }

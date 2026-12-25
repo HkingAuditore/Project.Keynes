@@ -23,7 +23,7 @@ struct RuntimeEraAdvancement {
     uint64_t country = 0;
     godot::Array catalog;
     std::vector<std::vector<int32_t>> regime_definitions;
-    int32_t observed_regime = -1;
+    std::vector<int32_t> observed_regime_slots;
     int32_t conditions_required = 3;
     double technology_ratio = 0.6;
     godot::PackedInt32Array building_type_eras;

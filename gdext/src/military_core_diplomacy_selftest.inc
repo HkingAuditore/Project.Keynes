@@ -382,5 +382,124 @@ bool test_diplomacy_rules(const MilitaryTerrainInput &t, std::string &report) {
         ST_CHECK(rows.size() == 1 && rows[0].caller_sequence == 99 && rows[0].ok,
             "diplomacy rules: a restored order still answers its player");
     }
+
+    // 7. Defensive pact, trade agreement, reputation, and bilateral trade table.
+    {
+        auto world = sim.core;
+        world._diplo_treaties.clear();
+        world._diplo_directed.clear();
+        world._diplo_reputations.clear();
+        world._diplo_payments.clear();
+        world._diplo_proposals.clear();
+        world.adjust_dynamic_opinion(h1, h0, 80);
+
+        // Trade agreement caps bilateral tariff in snapshot and penalizes reputation on breach.
+        const int64_t wday = world.last_day();
+        MilitaryCommand ta;
+        ta.op = MCMD_DIPLOMACY_TRADE_AGREEMENT; ta.country = h0; ta.other = h1; ta.count = 1;
+        world.apply_diplomacy_command(ta, wday);
+        ST_CHECK(world.has_trade_agreement(0, 1, wday), "diplomacy trade: trade agreement signed");
+        const auto pol = world.build_diplomacy_trade_policy();
+        ST_CHECK(pol.tariff_mult_bp(0, 1, 0) <= DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP &&
+                 pol.tariff_mult_bp(1, 0, 0) <= DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP,
+                 "diplomacy trade: trade agreement enforces preferential tariff cap");
+        ta.count = 0;
+        world.apply_diplomacy_command(ta, wday);
+        ST_CHECK(!world.has_trade_agreement(0, 1, wday) && world.country_reputation(h0) < 0,
+                 "diplomacy trade: breaking trade agreement lowers reputation");
+
+        // Defensive pact blocks war and drops reputation when broken.
+        world._diplo_reputations.clear();
+        world.adjust_dynamic_opinion(h1, h0, 80);
+        MilitaryCommand dp;
+        dp.op = MCMD_DIPLOMACY_DEFENSIVE_PACT; dp.country = h0; dp.other = h1; dp.count = 1;
+        world.apply_diplomacy_command(dp, wday);
+        ST_CHECK(world.has_defensive_pact(0, 1) &&
+                 world.war_eligibility(0, 1, wday).barrier == DIPLO_WAR_DEFENSIVE_PACT,
+                 "diplomacy trade: defensive pact signed and bars war");
+        dp.count = 0;
+        world.apply_diplomacy_command(dp, wday);
+        ST_CHECK(!world.has_defensive_pact(0, 1) && world.country_reputation(h0) < 0 &&
+                 world.war_eligibility(0, 1, wday).barrier == DIPLO_WAR_DEFENSIVE_COOLDOWN,
+                 "diplomacy trade: breaking defensive pact triggers cooldown and reputation penalty");
+
+        // Bilateral trade table valuation & refusal checks.
+        world._diplo_treaties.clear();
+        world._diplo_directed.clear();
+        world._diplo_reputations.clear();
+        world.adjust_dynamic_opinion(h1, h0, 40);
+        int32_t target_cell = -1;
+        const int32_t cap1 = sim.dg.country_capital_cell.size() > 1 ? sim.dg.country_capital_cell[1] : -1;
+        for (size_t c = 0; c < sim.dg.cell_owner_slot.size(); ++c) {
+            if (sim.dg.cell_owner_slot[c] == 1 && (int32_t)c != cap1) { target_cell = (int32_t)c; break; }
+        }
+        ST_CHECK(target_cell >= 0, "diplomacy trade: found non-capital cell");
+        // Refuses capital cell.
+        if (cap1 >= 0) {
+            const auto ev_cap = world.evaluate_trade_offer(0, 1, {{DIPLO_ITEM_CELL, 1, cap1, 0}}, sim.dg);
+            ST_CHECK(!ev_cap.valid && std::string(ev_cap.reason) == "trade_cell_is_capital",
+                     "diplomacy trade: capital cell refused");
+        }
+        // Refuses both-sides cash.
+        const auto ev_both = world.evaluate_trade_offer(0, 1,
+            {{DIPLO_ITEM_CASH, 0, 0, MILITARY_MONEY_SCALE * 10}, {DIPLO_ITEM_CASH, 1, 0, MILITARY_MONEY_SCALE * 5}}, sim.dg);
+        ST_CHECK(!ev_both.valid && std::string(ev_both.reason) == "trade_both_sides_cash",
+                 "diplomacy trade: both-sides cash refused");
+        // Cash-for-cell balance quote makes AI accept.
+        const auto ev_probe = world.evaluate_trade_offer(0, 1, {{DIPLO_ITEM_CELL, 1, target_cell, 0}}, sim.dg);
+        ST_CHECK(ev_probe.valid && !ev_probe.accepted && ev_probe.cash_to_balance > 0,
+                 "diplomacy trade: unbalanced cell demand quotes cash_to_balance");
+        std::vector<DiplomacyTradeItem> balanced = {
+            {DIPLO_ITEM_CASH, 0, 0, ev_probe.cash_to_balance},
+            {DIPLO_ITEM_CELL, 1, target_cell, 0},
+        };
+        const auto ev_ok = world.evaluate_trade_offer(0, 1, balanced, sim.dg);
+        ST_CHECK(ev_ok.valid && ev_ok.accepted && ev_ok.net_score >= 0,
+                 "diplomacy trade: balanced cash-for-cell offer accepted");
+
+        // Opinion too low refuses trade talks.
+        world.adjust_dynamic_opinion(h1, h0, -150);
+        const auto ev_hostile = world.evaluate_trade_offer(0, 1, balanced, sim.dg);
+        ST_CHECK(ev_hostile.valid && !ev_hostile.accepted && std::string(ev_hostile.reason) == "opinion_too_low",
+                 "diplomacy trade: hostile opinion refuses trade");
+
+        // Commit bundle emits territory transfer intent and survives PKMI round-trip with pending trade payment.
+        world._diplo_directed.clear();
+        world.adjust_dynamic_opinion(h1, h0, 40);
+        world._last_digest = sim.dg;
+        if (world._last_digest.country_cash.size() > 0)
+            world._last_digest.country_cash[0] = std::max(world._last_digest.country_cash[0], ev_probe.cash_to_balance * 2);
+        MilitaryCommand tr_cmd;
+        tr_cmd.op = MCMD_DIPLOMACY_TRADE_PROPOSE;
+        tr_cmd.country = h0;
+        tr_cmd.other = h1;
+        tr_cmd.value = 1234;
+        ST_CHECK(MilitaryCore::encode_trade_items(balanced, tr_cmd.ints, tr_cmd.longs), "diplomacy trade: encode items");
+        world.apply_diplomacy_command(tr_cmd, wday);
+        ST_CHECK(world._diplo_payments.size() == 1 && world._diplo_payments[0].treaty == DIPLO_PAYMENT_TRADE_BUNDLE,
+                 "diplomacy trade: pending trade payment created");
+        // PKMI round-trip with pending trade payment.
+        const auto tbytes = world.encode();
+        MilitaryCore restored_trade;
+        ST_CHECK(restored_trade.configure(sim.core.catalog(), 777, sim.error) &&
+                 restored_trade.set_terrain(t, sim.error) &&
+                 restored_trade.restore(tbytes.data(), tbytes.size(), sim.error) &&
+                 restored_trade.state_hash() == world.state_hash(),
+                 "diplomacy trade: pending trade bundle round-trips in PKMI");
+        // Settle payment receipt -> emits territory transfer intent and answers caller.
+        MilitaryIntentReceipt rec;
+        rec.kind = MILITARY_INTENT_TRANSFER_CASH;
+        rec.source_id = restored_trade._diplo_payments[0].source();
+        rec.country_handle = h0;
+        rec.ok = true;
+        rec.committed_amount = ev_probe.cash_to_balance;
+        restored_trade._war_intents.clear();
+        restored_trade.settle_diplomacy_payment(rec);
+        bool saw_terr = false;
+        for (const MilitaryIntent &mi : restored_trade._war_intents)
+            if (mi.kind == MILITARY_INTENT_TRANSFER_TERRITORY && mi.cell == target_cell && mi.country_b == h0) saw_terr = true;
+        ST_CHECK(saw_terr && restored_trade._diplo_payments.empty(),
+                 "diplomacy trade: cash receipt atomically emits territory transfer intent");
+    }
     return true;
 }

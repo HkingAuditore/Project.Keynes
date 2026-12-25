@@ -122,13 +122,13 @@
       "accent": "#2f6b61",
       "composition_units": [
         {
-          "id": "bronze_spearmen",
-          "short_name": "矛兵",
+          "id": "standing",
+          "short_name": "常备",
           "weight": 50
         },
         {
-          "id": "legionaries",
-          "short_name": "军团",
+          "id": "conscript",
+          "short_name": "征召",
           "weight": 30
         },
         {
@@ -138,18 +138,9 @@
         }
       ],
       "available_units": [
-        "bronze_spearmen",
-        "iron_infantry",
-        "legionaries",
         "militia",
-        "tribal_warriors",
-        "musketeers",
-        "line_infantry",
-        "riflemen",
-        "machine_gunners",
-        "mechanized_infantry",
-        "combined_arms",
-        "exo_infantry"
+        "conscript",
+        "standing"
       ],
       "layouts": [
         [[0.0, 0.0]],
@@ -169,26 +160,13 @@
       "accent": "#9a4828",
       "composition_units": [
         {
-          "id": "cavalry",
+          "id": "horses",
           "short_name": "骑兵",
-          "weight": 55
-        },
-        {
-          "id": "heavy_cavalry",
-          "short_name": "甲骑",
-          "weight": 25
-        },
-        {
-          "id": "dragoons",
-          "short_name": "龙骑",
-          "weight": 20
+          "weight": 100
         }
       ],
       "available_units": [
-        "chariot_troops",
-        "cavalry",
-        "heavy_cavalry",
-        "dragoons"
+        "horses"
       ],
       "layouts": [
         [[0.0, 0.0]],
@@ -208,27 +186,25 @@
       "accent": "#a97823",
       "composition_units": [
         {
-          "id": "field_artillery",
-          "short_name": "野炮",
-          "weight": 55
+          "id": "bronze_cannon",
+          "short_name": "铜炮",
+          "weight": 40
         },
         {
-          "id": "heavy_artillery",
-          "short_name": "重炮",
-          "weight": 25
+          "id": "steel_artillery",
+          "short_name": "钢炮",
+          "weight": 40
         },
         {
-          "id": "siege_train",
-          "short_name": "攻城",
+          "id": "missile_launchers",
+          "short_name": "导弹",
           "weight": 20
         }
       ],
       "available_units": [
-        "siege_train",
-        "field_artillery",
-        "heavy_artillery",
-        "sp_artillery",
-        "missile_artillery"
+        "bronze_cannon",
+        "steel_artillery",
+        "missile_launchers"
       ],
       "layouts": [
         [[0.0, 0.0]],
@@ -248,25 +224,13 @@
       "accent": "#475157",
       "composition_units": [
         {
-          "id": "tank_corps",
-          "short_name": "坦克",
-          "weight": 55
-        },
-        {
-          "id": "early_armor",
+          "id": "modern_tanks",
           "short_name": "装甲",
-          "weight": 30
-        },
-        {
-          "id": "drone_swarm",
-          "short_name": "集群",
-          "weight": 15
+          "weight": 100
         }
       ],
       "available_units": [
-        "early_armor",
-        "tank_corps",
-        "drone_swarm"
+        "modern_tanks"
       ],
       "layouts": [
         [[0.0, 0.0]],

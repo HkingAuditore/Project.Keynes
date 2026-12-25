@@ -599,6 +599,8 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 #include "military_core_mobilization_selftest.inc"
 #include "military_core_front_selftest.inc"
 #include "military_core_front_push_selftest.inc"
+#include "military_core_front_pace_selftest.inc"
+#include "military_core_gear_selftest.inc"
 #include "military_core_open_front_selftest.inc"
 #include "military_core_ai_reaction_selftest.inc"
 #include "military_core_assessment_selftest.inc"
@@ -684,6 +686,8 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_mobilization(t, report)) return false;
     if (!test_front_lifecycle(t, report)) return false;
     if (!test_persistent_front_push_and_war_rollup(t, report)) return false;
+    if (!test_front_pace(t, report)) return false;
+    if (!test_gear_changeover(t, report)) return false;
     if (!test_front_open_and_merge(t, report) || !test_open_front_routes(t, report)) return false;
     if (!test_deployment_density(t, report)) return false;
     if (!test_partial_front_refresh(t, report)) return false;

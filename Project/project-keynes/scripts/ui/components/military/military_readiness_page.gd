@@ -8,7 +8,7 @@ const TIERS := ["常备", "局部动员", "全国动员", "极限动员"]
 const ICONS := ["military.supply.ration", "military.supply.fodder", "military.good.ammunition",
 	"military.supply.fuel", "military.supply.maintenance"]
 const RULES := [
-	["auto_retrain", "自动换装", "", &"military.config.auto_retrain"],
+	["auto_retrain", "自动训练", "", &"military.config.auto_retrain"],
 	["levy_enabled", "缺员征召", "", &"military.force.set_levy"],
 	["auto_discharge", "超编退伍", "", &"military.force.set_auto_discharge"],
 ]
@@ -36,7 +36,6 @@ var _barracks_box := Kit.vbox(6)
 var _barracks := Kit.vbox(0)
 var _rules_box := Kit.vbox(8)
 var _rules_area: ScrollContainer
-var _quality: Array[Button] = []
 var _rules := {}
 var _reserve := Kit.select(120)
 var _show_barracks := Kit.button("兵营明细")
@@ -133,17 +132,7 @@ func _init() -> void:
 
 func _build_rules() -> void:
 	_rules_box.add_child(Kit.new_label("高级条例", Kit.TITLE, Kit.INK, "title"))
-	var gear := Kit.hbox(8)
-	gear.add_child(Kit.column(Kit.new_label("采购装备", Kit.BODY, Kit.INK, "strong"), 100))
-	for policy in 2:
-		var item := Kit.button(["优先品质", "优先省钱"][policy])
-		item.pressed.connect(func():
-			_send("quality_policy", policy, &"military.config.set_quality_policy", {"policy": policy})
-			_show())
-		gear.add_child(item)
-		_quality.append(item)
 	var top := Kit.flow(40)
-	top.add_child(gear)
 	_rules_box.add_child(top)
 	var stock := Kit.hbox(8)
 	stock.add_child(Kit.new_label("军需储备", Kit.BODY, Kit.INK, "strong"))
@@ -249,7 +238,6 @@ func _show() -> void:
 	_show_goods(snap)
 	_show_school(snap)
 	_show_barracks_rows(snap)
-	for index in 2: Kit.choose(_quality[index], index == int(_value("quality_policy", 0)))
 	for key in _rules: _rules[key].set_pressed_no_signal(bool(_value(key, false)))
 	var stock := {}
 	var days: PackedInt32Array = snap.get("reserve_options", PackedInt32Array())

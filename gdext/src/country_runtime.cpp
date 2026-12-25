@@ -41,15 +41,18 @@ int32_t NativeCountryRuntime::append_country(const std::string &stable_id,
     _countries.territory_count.push_back(0);
     _countries.cash.push_back(cash);
     _countries.state_version.push_back(1);
-    const auto early = _political_regime_index.find("early_clan");
-    const int32_t default_regime = early == _political_regime_index.end()
-        ? 0 : early->second;
-    _countries.political_regime_id.push_back(default_regime);
-    _countries.political_regime_capability_bits.push_back(
-        default_regime >= 0 && static_cast<size_t>(default_regime) <
-            _political_regime_capability_bits.size()
-            ? _political_regime_capability_bits[static_cast<size_t>(default_regime)]
-            : 0u);
+    const size_t regime_slot_count = _political_regime_slot_default_indices.size();
+    uint32_t default_caps = 0u;
+    for (size_t s = 0; s < regime_slot_count; ++s) {
+        const int32_t law = _political_regime_slot_default_indices[s];
+        _countries.political_regime_slot_laws.push_back(law);
+        if (law >= 0 && static_cast<size_t>(law) < _political_regime_capability_bits.size())
+            default_caps |= _political_regime_capability_bits[static_cast<size_t>(law)];
+    }
+    const int32_t primary_regime = regime_slot_count > 0
+        ? _political_regime_slot_default_indices[0] : 0;
+    _countries.political_regime_id.push_back(primary_regime);
+    _countries.political_regime_capability_bits.push_back(default_caps);
     _countries.capital_cell.push_back(-1);
     _economy_asset_reserved_cash.resize(_countries.active.size(), 0);
     _economy_asset_reserved_goods.resize(
@@ -248,27 +251,75 @@ Dictionary NativeCountryRuntime::bootstrap(const Dictionary &packet,
                     return fail("country_bootstrap_tax_policy_invalid");
             }
         }
-		if (!regime_ids.empty()) {
-			for (const std::string &regime_key : regime_ids)
-				if (_political_regime_index.find(regime_key) == _political_regime_index.end())
-					return fail("country_bootstrap_political_regime_invalid");
-		}
+        const auto parse_regime_list = [&](const std::string &spec,
+                                           std::vector<int32_t> &out_laws) -> bool {
+            out_laws.clear();
+            if (spec.empty()) return true;
+            size_t start = 0;
+            while (start <= spec.size()) {
+                size_t comma = spec.find(',', start);
+                std::string token = comma == std::string::npos
+                    ? spec.substr(start) : spec.substr(start, comma - start);
+                const auto found = _political_regime_index.find(token);
+                if (token.empty() || found == _political_regime_index.end())
+                    return false;
+                out_laws.push_back(found->second);
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+            return true;
+        };
+        if (!regime_ids.empty()) {
+            std::vector<int32_t> parsed;
+            for (const std::string &regime_spec : regime_ids) {
+                if (!parse_regime_list(regime_spec, parsed))
+                    return fail("country_bootstrap_political_regime_invalid");
+            }
+        }
 
+        const size_t regime_slot_count = _political_regime_slot_default_indices.size();
         std::unordered_set<std::string> stable_ids;
         for (size_t i = 0; i < ids.size(); ++i) {
             if (ids[i].empty() || names[i].empty() || !stable_ids.insert(ids[i]).second)
                 return fail("country_bootstrap_identity_invalid");
             if (territory_offsets[i] == territory_offsets[i + 1]) return fail("country_bootstrap_zero_territory");
             append_country(ids[i], names[i], cash.empty() ? 0 : cash[i]);
-            if (!regime_ids.empty()) {
-                const auto found = _political_regime_index.find(regime_ids[i]);
-                if (found == _political_regime_index.end())
+            if (!regime_ids.empty() && !regime_ids[i].empty()) {
+                std::vector<int32_t> parsed;
+                if (!parse_regime_list(regime_ids[i], parsed))
                     return fail("country_bootstrap_political_regime_invalid");
-                const int32_t regime = found->second;
-                _countries.political_regime_id[i] = regime;
-                _countries.political_regime_capability_bits[i] =
-                    static_cast<size_t>(regime) < _political_regime_capability_bits.size()
-                    ? _political_regime_capability_bits[static_cast<size_t>(regime)] : 0u;
+                for (int32_t law : parsed) {
+                    const int32_t target_slot =
+                        static_cast<size_t>(law) < _political_regime_law_slot_indices.size()
+                            ? _political_regime_law_slot_indices[static_cast<size_t>(law)] : 0;
+                    if (target_slot < 0 || static_cast<size_t>(target_slot) >= regime_slot_count)
+                        return fail("country_bootstrap_political_regime_invalid");
+                    _countries.political_regime_slot_laws[
+                        i * regime_slot_count + static_cast<size_t>(target_slot)] = law;
+                }
+                for (size_t s = 0; s < regime_slot_count; ++s) {
+                    const int32_t left = _countries.political_regime_slot_laws[i * regime_slot_count + s];
+                    if (left < 0 || static_cast<size_t>(left + 1) >= _political_regime_incompatible_offsets.size())
+                        continue;
+                    const int32_t begin = _political_regime_incompatible_offsets[static_cast<size_t>(left)];
+                    const int32_t end = _political_regime_incompatible_offsets[static_cast<size_t>(left + 1)];
+                    for (size_t t = s + 1; t < regime_slot_count; ++t) {
+                        const int32_t right = _countries.political_regime_slot_laws[i * regime_slot_count + t];
+                        for (int32_t e = begin; e < end; ++e) {
+                            if (_political_regime_incompatible_ids[static_cast<size_t>(e)] == right)
+                                return fail("country_bootstrap_political_regime_incompatible");
+                        }
+                    }
+                }
+                uint32_t caps = 0u;
+                for (size_t s = 0; s < regime_slot_count; ++s) {
+                    const int32_t law = _countries.political_regime_slot_laws[i * regime_slot_count + s];
+                    if (law >= 0 && static_cast<size_t>(law) < _political_regime_capability_bits.size())
+                        caps |= _political_regime_capability_bits[static_cast<size_t>(law)];
+                }
+                _countries.political_regime_id[i] = regime_slot_count > 0
+                    ? _countries.political_regime_slot_laws[i * regime_slot_count] : 0;
+                _countries.political_regime_capability_bits[i] = caps;
             }
         }
         for (size_t slot = 0; slot < ids.size(); ++slot) {
@@ -412,6 +463,7 @@ Dictionary NativeCountryRuntime::bootstrap(const Dictionary &packet,
     _admin_districts.clear();
     _cell_district_override.clear();
     _admin_cash_spent_total = 0;
+    _district_initial_claim_done = _district_topology.valid();
     _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);
     recompute_all_districts();
     _generation = 1;

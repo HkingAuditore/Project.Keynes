@@ -90,6 +90,82 @@ Dictionary DCWorldExt::evaluate_military_peace(int64_t war_id, int64_t proposer,
     return out;
 }
 
+Dictionary DCWorldExt::evaluate_diplomacy_trade(int64_t proposer, int64_t target,
+                                                const Array &items) const {
+    const auto frame = read_military_core();
+    if (!frame) return military_unavailable();
+    std::vector<DiplomacyTradeItem> decoded;
+    std::string error;
+    if (!encode_diplomacy_trade_items(items, decoded, error)) {
+        Dictionary out;
+        out["ok"] = false;
+        out["valid"] = false;
+        out["accepted"] = false;
+        out["reason"] = String(error.c_str());
+        return out;
+    }
+    const int32_t prop_slot = frame->country_slot_for_handle(static_cast<uint64_t>(proposer));
+    const int32_t targ_slot = frame->country_slot_for_handle(static_cast<uint64_t>(target));
+    const DiplomacyTradeEvaluation ev =
+        frame->evaluate_trade_offer(prop_slot, targ_slot, decoded, frame->_last_digest);
+    Dictionary out;
+    out["ok"] = true;
+    out["valid"] = ev.valid;
+    out["accepted"] = ev.accepted;
+    out["give_value"] = static_cast<int64_t>(ev.give_value);
+    out["want_value"] = static_cast<int64_t>(ev.want_value);
+    out["required_ratio_bp"] = static_cast<int64_t>(ev.required_ratio_bp);
+    out["net_score"] = static_cast<int64_t>(ev.net_score);
+    out["opinion"] = static_cast<int64_t>(ev.opinion);
+    out["proposer_reputation"] = static_cast<int64_t>(ev.proposer_reputation);
+    out["cash_to_balance"] = static_cast<int64_t>(ev.cash_to_balance);
+    out["reason"] = String(ev.reason ? ev.reason : "");
+    Array item_rows;
+    for (const DiplomacyTradeItemValuation &v : ev.items) {
+        Dictionary row;
+        row["kind"] = static_cast<int64_t>(v.kind);
+        row["side"] = static_cast<int64_t>(v.side);
+        row["subject"] = static_cast<int64_t>(v.subject);
+        row["amount"] = static_cast<int64_t>(v.amount);
+        row["value"] = static_cast<int64_t>(v.value);
+        row["note"] = String(v.note ? v.note : "");
+        item_rows.push_back(row);
+    }
+    out["items"] = item_rows;
+    return out;
+}
+
+Dictionary DCWorldExt::get_diplomacy_tradeable_cells(int64_t owner, int64_t other) const {
+    const auto frame = read_military_core();
+    if (!frame) return military_unavailable();
+    const int32_t owner_slot = frame->country_slot_for_handle(static_cast<uint64_t>(owner));
+    const int32_t other_slot = frame->country_slot_for_handle(static_cast<uint64_t>(other));
+    Dictionary out;
+    if (owner_slot < 0 || other_slot < 0 || owner_slot == other_slot) {
+        out["ok"] = false;
+        out["cells"] = Array();
+        return out;
+    }
+    const MilitaryWorldDigest &digest = frame->_last_digest;
+    const auto &owners = digest.cell_owner_slot;
+    Array rows;
+    for (size_t c = 0; c < owners.size(); ++c) {
+        if (owners[c] != owner_slot) continue;
+        const int32_t cell = static_cast<int32_t>(c);
+        if (!frame->cell_tradeable(owner_slot, cell, digest)) continue;
+        Dictionary row;
+        row["cell"] = static_cast<int64_t>(cell);
+        row["owner_value"] = static_cast<int64_t>(
+            frame->trade_cell_value_for(cell, owner_slot, owner_slot, true, digest));
+        row["buyer_value"] = static_cast<int64_t>(
+            frame->trade_cell_value_for(cell, owner_slot, other_slot, false, digest));
+        rows.push_back(row);
+    }
+    out["ok"] = true;
+    out["cells"] = rows;
+    return out;
+}
+
 Dictionary DCWorldExt::get_military_catalog_view() const {
     const auto frame = read_military_core();
     if (!frame) return military_unavailable();
@@ -127,6 +203,11 @@ Dictionary DCWorldExt::get_military_catalog_view() const {
                 unit.slot_power_weight_q16[static_cast<size_t>(s)]);
             equipment.push_back(slot);
         }
+        row["wage_q16"] = static_cast<int64_t>(unit.wage_q16);
+        row["mobilized"] = unit.mobilized != 0;
+        PackedInt32Array proficiency;
+        for (auto value : unit.proficiency_q16) proficiency.push_back(value);
+        row["proficiency_q16"] = proficiency;
         row["equipment"] = equipment;
         PackedInt64Array idle, combat;
         idle.resize(MILITARY_SUPPLY_CLASSES);
@@ -140,6 +221,36 @@ Dictionary DCWorldExt::get_military_catalog_view() const {
         units.push_back(row);
     }
     out["units"] = units;
+    Array gear_rows;
+    for (size_t i = 0; i < catalog.gear.size(); ++i) {
+        const MilitaryGear &gear = catalog.gear[i];
+        Dictionary row;
+        row["index"] = static_cast<int64_t>(catalog.units.size() + i);
+        row["id"] = String(gear.id.c_str());
+        row["slot"] = static_cast<int64_t>(gear.slot);
+        row["gun"] = gear.gun != 0;
+        row["vehicle"] = gear.vehicle != 0;
+        row["complexity"] = static_cast<int64_t>(gear.complexity);
+        row["era"] = static_cast<int64_t>(gear.era);
+        row["category"] = static_cast<int64_t>(gear.category);
+        row["unlock_bit"] = static_cast<int64_t>(gear.unlock_bit);
+        row["per_100"] = gear.per_100;
+        row["attack_q16"] = static_cast<int64_t>(gear.attack_q16);
+        row["defense_q16"] = static_cast<int64_t>(gear.defense_q16);
+        row["speed_q16"] = static_cast<int64_t>(gear.speed_q16);
+        row["fortification_ignore_q16"] = static_cast<int64_t>(gear.fort_ignore_q16);
+        Array upgrades;
+        for (const auto &upgrade : gear.upgrades) {
+            Dictionary step;
+            step["unlock_bit"] = static_cast<int64_t>(upgrade.unlock_bit);
+            step["attack_q16"] = static_cast<int64_t>(upgrade.attack_q16);
+            step["defense_q16"] = static_cast<int64_t>(upgrade.defense_q16);
+            upgrades.push_back(step);
+        }
+        row["upgrades"] = upgrades;
+        gear_rows.push_back(row);
+    }
+    out["gear"] = gear_rows;
     Array categories;
     for (size_t i = 0; i < catalog.categories.size(); ++i) {
         const MilitaryEquipCategory &category = catalog.categories[i];

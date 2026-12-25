@@ -46,14 +46,18 @@ bool test_front_assessment(const MilitaryTerrainInput &t, std::string &report) {
             low = view.days_min; high = view.days_max < 0 ? 365 : view.days_max;
             const int32_t crossing = core.route_days(a, {f.target});
             ST_CHECK(crossing == (c.landform == 6 ? 7 : 3), "rough ground takes longer to reach");
-            // Fight on until the ground is taken; a broken attack starts over.
+            // Fight on until the ground is taken, in the order of the daily
+            // settlement: front, corps orders, march, engagement, front push.
             int64_t day = 0;
             while (core.controller_of(f.target) != 0 && day < 400) {
                 ++day;
                 core._last_day = f.sim.dg.day = 3 + day;
-                if (day < crossing) continue; // still on the way
-                if (core._armies.engagement[a] < 0) core.open_engagement(f.from[0], f.target, a, 1);
+                core._last_digest = f.sim.dg;
+                core.sync_fronts(f.sim.dg, true);
+                core.prepare_corps_orders(core._corps[0], f.sim.dg);
+                core.run_movement(f.sim.dg);
                 core.run_engagements(f.sim.dg, f.out);
+                core.run_wars(f.sim.dg, f.out);
             }
             ++fights;
             days += day;
@@ -189,6 +193,7 @@ bool test_front_assessment(const MilitaryTerrainInput &t, std::string &report) {
             transit.sim.dg.day += 1;
             tc._last_day = transit.sim.dg.day;
             tc._last_digest = transit.sim.dg;
+            tc.sync_fronts(transit.sim.dg, true);
             tc.prepare_corps_orders(tc._corps[0], transit.sim.dg);
             tc.run_movement(transit.sim.dg);
         }

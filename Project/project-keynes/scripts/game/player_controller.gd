@@ -458,6 +458,10 @@ func _on_pause_menu_visibility_changed(open: bool) -> void:
 	ClockPresentation._on_pause_menu_visibility_changed(self, open)
 
 
+func _on_modal_pause_changed(source: StringName, active: bool) -> void:
+	ClockPresentation.set_modal_pause(self, source, active)
+
+
 func _resolve_player_country() -> Dictionary:
 	return _progression_component._resolve_player_country(self)
 

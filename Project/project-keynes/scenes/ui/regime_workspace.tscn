@@ -12,36 +12,71 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_script")
 
-[node name="Scroll" type="ScrollContainer" parent="."]
+[node name="Split" type="BoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 1
+grow_horizontal = 2
 grow_vertical = 2
+theme_override_constants/separation = 10
+
+[node name="SlotPane" type="PanelContainer" parent="Split"]
+custom_minimum_size = Vector2(256, 0)
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"PKArchivePage"
+
+[node name="SlotScroll" type="ScrollContainer" parent="Split/SlotPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="Column" type="VBoxContainer" parent="Scroll"]
+[node name="SlotList" type="BoxContainer" parent="Split/SlotPane/SlotScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+vertical = true
+theme_override_constants/separation = 8
+
+[node name="DetailPane" type="PanelContainer" parent="Split"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_type_variation = &"PKArchivePage"
+
+[node name="DetailScroll" type="ScrollContainer" parent="Split/DetailPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Column" type="VBoxContainer" parent="Split/DetailPane/DetailScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 10
 
-[node name="Cards" type="GridContainer" parent="Scroll/Column"]
+[node name="Cards" type="VBoxContainer" parent="Split/DetailPane/DetailScroll/Column"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 12
-columns = 2
+theme_override_constants/separation = 10
 
-[node name="Empty" type="Label" parent="Scroll/Column"]
-visible = false
-layout_mode = 2
-autowrap_mode = 3
-theme_type_variation = &"PKWorkspaceLabel"
-
-[node name="Status" type="Label" parent="Scroll/Column"]
+[node name="Status" type="Label" parent="Split/DetailPane/DetailScroll/Column"]
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 theme_type_variation = &"PKDossierCaption"
+
+[node name="Empty" type="Label" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+theme_type_variation = &"PKWorkspaceLabel"

@@ -696,6 +696,15 @@ corner_radius_top_right = 11
 corner_radius_bottom_right = 11
 corner_radius_bottom_left = 11
 
+[sub_resource type="StyleBoxFlat" id="DossierRailDrawer"]
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(0.945, 0.89, 0.82, 0.98)
+border_width_right = 1
+border_color = Color(0.42, 0.29, 0.16, 0.38)
+
 [sub_resource type="StyleBoxFlat" id="DossierRail"]
 content_margin_left = 14.0
 content_margin_top = 12.0
@@ -1444,6 +1453,8 @@ PKDossierNote/base_type = &"PanelContainer"
 PKDossierNote/styles/panel = SubResource("PaperNote")
 PKDossierRail/base_type = &"PanelContainer"
 PKDossierRail/styles/panel = SubResource("DossierRail")
+PKDossierRailDrawer/base_type = &"PanelContainer"
+PKDossierRailDrawer/styles/panel = SubResource("DossierRailDrawer")
 PKDossierRailRight/base_type = &"PanelContainer"
 PKDossierRailRight/styles/panel = SubResource("DossierRailRight")
 PKDossierRow/base_type = &"PanelContainer"

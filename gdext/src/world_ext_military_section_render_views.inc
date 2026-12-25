@@ -61,8 +61,7 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision, int6
     attack_seq.resize(army_count);
     hit_seq.resize(army_count);
     std::vector<int32_t> army_lane(armies.active.size(), -1);
-    std::vector<int32_t> dominant_lot_unit(army_count, -1);
-    std::vector<int64_t> dominant_lot_count(army_count, 0);
+    std::vector<int32_t> row_army(army_count, -1);
     int32_t lane = 0;
     const std::vector<MilitaryEngagement> &all_engagements = core->engagements();
     const MilitaryTerrainInput &terrain = core->terrain();
@@ -87,6 +86,7 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision, int6
     for (int32_t i = 0; i < static_cast<int32_t>(armies.active.size()); ++i) {
         if (!visible[i]) continue;
         army_lane[static_cast<size_t>(i)] = lane;
+        row_army[static_cast<size_t>(lane)] = i;
         handle[lane] = static_cast<int64_t>(core->army_handle(i));
         owner[lane] = armies.owner_slot[static_cast<size_t>(i)];
         cell[lane] = armies.cell[static_cast<size_t>(i)];
@@ -150,10 +150,6 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision, int6
         if (army_slot < 0 || static_cast<size_t>(army_slot) >= army_lane.size()) continue;
         const int32_t lot_lane = army_lane[static_cast<size_t>(army_slot)];
         if (lot_lane < 0) continue;
-        if (lots.count[lot] > dominant_lot_count[static_cast<size_t>(lot_lane)]) {
-            dominant_lot_count[static_cast<size_t>(lot_lane)] = lots.count[lot];
-            dominant_lot_unit[static_cast<size_t>(lot_lane)] = lots.unit_type[lot];
-        }
         const int32_t unit = lots.unit_type[lot];
         if (unit < 0 || static_cast<size_t>(unit) >= unit_count) continue;
         unit_weight_by_army[static_cast<size_t>(lot_lane) * unit_count +
@@ -162,40 +158,41 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision, int6
     int32_t composition_count = 0;
     for (int32_t row = 0; row < army_count; ++row) {
         const size_t weight_base = static_cast<size_t>(row) * unit_count;
-        std::array<int32_t, 3> top_units = {-1, -1, -1};
-        for (int32_t term = 0; term < 3; ++term) {
-            int32_t best_unit = -1;
-            int64_t best_weight = 0;
-            for (size_t unit = 0; unit < unit_count; ++unit) {
-                const int64_t weight = unit_weight_by_army[weight_base + unit];
-                if (weight <= 0) continue;
-                bool already_selected = false;
-                for (int32_t selected = 0; selected < term; ++selected) {
-                    if (top_units[static_cast<size_t>(selected)] ==
-                        static_cast<int32_t>(unit)) {
-                        already_selected = true;
-                        break;
-                    }
-                }
-                if (already_selected) continue;
-                if (weight > best_weight ||
-                    (weight == best_weight &&
-                     (best_unit < 0 || static_cast<int32_t>(unit) < best_unit))) {
-                    best_unit = static_cast<int32_t>(unit);
-                    best_weight = weight;
-                }
-            }
-            if (best_unit < 0) break;
-            top_units[static_cast<size_t>(term)] = best_unit;
-            composition_unit[composition_count] = best_unit;
-            composition_weight[composition_count] = best_weight;
+        // Horses, vehicles and guns change what a body looks like: their share of
+        // it is drawn as itself (code unit_count + gear), the rest as its troops.
+        std::vector<std::pair<int64_t, int32_t>> looks;
+        int64_t heads = 0;
+        int32_t troop = -1;
+        for (size_t unit = 0; unit < unit_count; ++unit) {
+            const int64_t weight = unit_weight_by_army[weight_base + unit];
+            if (weight <= 0) continue;
+            if (troop < 0 || weight > unit_weight_by_army[weight_base + size_t(troop)]) troop = int32_t(unit);
+            heads += weight;
+        }
+        const MilitaryCorps *group = row_army[size_t(row)] >= 0 ? core->corps_of_army(row_army[size_t(row)]) : nullptr;
+        int64_t mobile = 0, guns = 0, equipped = 0;
+        if (group && heads > 0) for (size_t i = 0; i + 1 < group->mix.size(); i += 2) {
+            const auto &gear = core->catalog().gear[size_t(group->mix[i])];
+            const bool mounted = gear.slot == MILITARY_GEAR_MOBILITY;
+            if (!mounted && !(gear.gun && gear.fort_ignore_q16 > 0)) continue;
+            const int64_t weight = std::min(heads * group->mix[i + 1] / 10000, heads - equipped);
+            if (weight <= 0) continue;
+            (mounted ? mobile : guns) += weight;
+            equipped += weight;
+            looks.emplace_back(weight, int32_t(unit_count) + group->mix[i]);
+        }
+        if (troop >= 0 && heads > equipped) looks.emplace_back(heads - equipped, troop);
+        std::sort(looks.begin(), looks.end(), [](const auto &a, const auto &b) {
+            return a.first != b.first ? a.first > b.first : a.second < b.second;
+        });
+        for (size_t term = 0; term < std::min<size_t>(3, looks.size()); ++term) {
+            composition_unit[composition_count] = looks[term].second;
+            composition_weight[composition_count] = looks[term].first;
             ++composition_count;
         }
         composition_offsets[row + 1] = composition_count;
-        const int32_t dominant_unit = dominant_lot_unit[static_cast<size_t>(row)];
-        unit_class[row] = (dominant_unit >= 0 &&
-            static_cast<size_t>(dominant_unit) < unit_count)
-            ? core->catalog().units[static_cast<size_t>(dominant_unit)].unit_class : 0;
+        unit_class[row] = mobile * 2 >= heads && mobile > 0 ? MILITARY_CLASS_MOBILE :
+            guns * 3 >= heads && guns > 0 ? MILITARY_CLASS_ARTILLERY : MILITARY_CLASS_LINE;
     }
     composition_unit.resize(composition_count);
     composition_weight.resize(composition_count);

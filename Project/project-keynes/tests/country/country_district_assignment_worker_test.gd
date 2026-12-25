@@ -341,7 +341,7 @@ func _service_peer_pipeline() -> void:
 
 
 func _exercise(country, handle: int, cap_did: int) -> void:
-	# East district on cell 4: cells 3..7 are east, 0..2 are capital.
+	# East district on cell 4: claims uncovered 4..7 and MUST NOT steal capital cells 0..3.
 	_expect("east district is admitted", _submit(country, handle, [
 		{"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT, "cell": 4}]))
 	var east_made := _pump_until(240, func() -> bool: return _did(4) > 0 and _did(4) != cap_did)
@@ -349,18 +349,17 @@ func _exercise(country, handle: int, cap_did: int) -> void:
 	if not east_made:
 		return
 	var east_did := _did(4)
-	_expect("cell 3 starts in east", _did(3) == east_did)
-	var cash0 := _cash(handle)
-	_expect("treasury starts funded", cash0 >= 5 * CHANGE_COST - 1)
+	_expect("cell 3 stays in capital (not stolen by east)", _did(3) == cap_did)
+	_expect("cell 5 absorbed into east", _did(5) == east_did)
+	_expect("cell 7 absorbed into east", _did(7) == east_did)
+	var before_cash := _cash(handle)
 
 	# Refusals leave the world exactly as it was and never charge.
-	var before_cash := _cash(handle)
-	_expect("a non adjacent pick is admitted to the queue", _submit(country, handle, [{
+	_expect("out-of-target-reach pick (cell 5 for capital) is admitted to queue", _submit(country, handle, [{
 		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
 		"cell": 5, "technology": cap_did}]))
 	_pump(40)
-	_expect("non adjacent pick changes nothing", _did(5) == east_did and _locked(handle, cap_did).is_empty())
-	_expect("a refused change is not charged", _cash(handle) == before_cash)
+	_expect("out-of-target-reach pick changes nothing", _did(5) == east_did)
 	_expect("seat pick is queued", _submit(country, handle, [{
 		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
 		"cell": 4, "technology": cap_did}]))
@@ -370,48 +369,46 @@ func _exercise(country, handle: int, cap_did: int) -> void:
 		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
 		"cell": 9, "technology": cap_did}]))
 	_pump(40)
-	_expect("cell beyond neutral land is not governed", _did(9) == -1 and _locked(handle, cap_did).is_empty())
-	_expect("a refused change is still not charged", _cash(handle) == before_cash)
+	_expect("cell beyond neutral land is not governed", _did(9) == -1)
+	_expect("treasury unchanged after refusals", _cash(handle) == before_cash)
 
-	# A legal pick: cell 3 joins the capital district, for one boundary change.
-	_expect("legal pick is queued", _submit(country, handle, [{
+	# Free non-adjacent assignment within east's reach: cell 1 (cost 48 <= 50 from cell 4) joins east.
+	_expect("legal free pick is queued", _submit(country, handle, [{
 		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
-		"cell": 3, "technology": cap_did}]))
-	var locked := _pump_until(240, func() -> bool: return _did(3) == cap_did)
-	_expect("worker commits the lock", locked)
-	if not locked:
+		"cell": 1, "technology": east_did}]))
+	var assigned := _pump_until(240, func() -> bool: return _did(1) == east_did)
+	_expect("worker commits the free assignment", assigned)
+	if not assigned:
 		return
-	_expect("snapshot lists the locked cell", _locked(handle, cap_did).has(3))
-	_expect("the worker charges one boundary change", _cash(handle) == before_cash - CHANGE_COST)
+	_expect("snapshot lists member cell 1 in east", _locked(handle, east_did).has(1))
+	_expect("boundary change is free (cash unchanged)", _cash(handle) == before_cash)
 
-	# A chain: 2 and then 1 belong to east, 1 only hangs on 2. Releasing 2 frees both.
-	_expect("chain is queued in click order", _submit(country, handle, [
-		{"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT, "cell": 5, "technology": cap_did},
-	]))
-	_pump(40)
-	_expect("cell 5 is still refused (east seat in between)", _did(5) == east_did)
-
-	# Release it again: the cell goes back to the district it belongs to naturally.
+	# Release cell 1: becomes independent (-1) for free, and stays -1 across later days.
 	_expect("release is queued", _submit(country, handle, [{
-		"opcode": CountryFacadeScript.Opcode.CLEAR_CELL_DISTRICT_ASSIGNMENT, "cell": 3}]))
-	var released := _pump_until(240, func() -> bool: return _did(3) == east_did)
-	_expect("worker commits the release", released)
-	_expect("lock list is empty after the release", _locked(handle, cap_did).is_empty())
-	_expect("the release is charged too", _cash(handle) == before_cash - 2 * CHANGE_COST)
+		"opcode": CountryFacadeScript.Opcode.CLEAR_CELL_DISTRICT_ASSIGNMENT, "cell": 1}]))
+	var released := _pump_until(240, func() -> bool: return _did(1) == -1)
+	_expect("worker commits release to independent (-1)", released)
+	_expect("release is free (cash unchanged)", _cash(handle) == before_cash)
+	_pump(20)
+	_expect("released cell remains independent (-1) without snapping back", _did(1) == -1)
 
-	# Seat move voids the locks of the moving district.
-	_expect("lock cell 2 to east", _submit(country, handle, [{
-		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
-		"cell": 2, "technology": east_did}]))
-	var east_locked := _pump_until(240, func() -> bool: return _did(2) == east_did)
-	_expect("worker commits the east lock", east_locked)
+	# Seat move 4 -> 6: preserves reachable members (old seat 4, 3, 5, 7) and prunes out-of-reach member 2 to -1.
+	_expect("assign cells 2 and 3 to east before move", _submit(country, handle, [
+		{"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT, "cell": 2, "technology": east_did},
+		{"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT, "cell": 3, "technology": east_did},
+	]))
+	var pre_move := _pump_until(240, func() -> bool: return _did(2) == east_did and _did(3) == east_did)
+	_expect("worker commits pre-move east assignments", pre_move)
 	_expect("seat move is queued", _submit(country, handle, [{
 		"opcode": CountryFacadeScript.Opcode.MOVE_ADMIN_DISTRICT,
 		"cell": 6, "technology": east_did}]))
-	var voided := _pump_until(240, func() -> bool: return _did(2) == cap_did)
-	_expect("moving the seat voids the lock under the worker", voided)
-	_expect("no locks remain", _locked(handle, east_did).is_empty())
+	var moved := _pump_until(240, func() -> bool: return _did(2) == -1)
+	_expect("moving seat prunes out-of-reach member 2 to -1 under worker", moved)
+	_expect("old seat 4 stays in east after move", _did(4) == east_did)
+	_expect("reachable member 3 stays in east after move", _did(3) == east_did)
+	_expect("reachable member 5 stays in east after move", _did(5) == east_did)
 
 	# Preview reads the same published frame.
-	var view: Dictionary = country.preview_cell_assignment(handle, cap_did, PackedInt32Array([3]), PackedInt32Array())
+	var view: Dictionary = country.preview_cell_assignment(handle, cap_did, PackedInt32Array([1]), PackedInt32Array())
 	_expect("preview works under worker authority", bool(view.get("ok", false)))
+	_expect("preview reports free cost", int(view.get("total_cost", -1)) == 0 and bool(view.get("affordable", false)))

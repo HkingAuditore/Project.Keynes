@@ -332,6 +332,11 @@ func technology_name(tech_id: String) -> String:
 	return name if not name.is_empty() else "需要前置科技"
 
 
+## The same gate for anything that names its technology (equipment, upgrades).
+func technology_unlocked(tech_id: String) -> bool:
+	return not _gate_known or tech_id.is_empty() or _researched.has(tech_id)
+
+
 func unit_unlocked(index: int) -> bool:
 	# A mount without a country snapshot (fixture, gallery, offline QA) cannot
 	# resolve the gate, so it shows the whole catalog; production always knows.
@@ -368,7 +373,7 @@ func unit_facts(index: int) -> Dictionary:
 		"defense": _raw_q16(unit.get("defense_q16", 0)),
 		"speed": _raw_q16(unit.get("speed_q16", Q16)),
 		"training_days": int(unit.get("training_days", 0)),
-		"wage_per_100": float(_daily_wage) * 100.0 / MONEY_SCALE,
+		"wage_per_100": float(_daily_wage) * 100.0 / MONEY_SCALE * _raw_q16(unit.get("wage_q16", Q16)),
 		"supply": _supply_chips(unit),
 		"equipment": _equipment_chips(unit),
 		"description": String(_as_dict(_catalog.get("descriptions", null)).get(unit_id, "")),
