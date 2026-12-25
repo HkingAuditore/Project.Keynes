@@ -180,6 +180,11 @@ func _bind_settings_controls() -> void:
 		_settings_spread.ai_settings_requested.connect(_show_ai_settings)
 
 
+	var ota_banner := load("res://scripts/ota/ota_update_banner.gd")
+	if ota_banner != null:
+		ota_banner.attach(self)
+
+
 func _connect_static_actions() -> void:
 	for button in [%NewGameButton, %LoadGameButton, %SettingsButton, %BrowsePkmapButton]:
 		button.set_meta(&"ui_sound", &"open")

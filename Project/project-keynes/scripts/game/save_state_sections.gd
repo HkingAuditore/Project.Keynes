@@ -19,11 +19,24 @@ static func _game_flow() -> Node:
 	return loop.root.get_node_or_null("GameFlow") if loop is SceneTree else null
 
 
+static func _ota_metadata() -> Dictionary:
+	var loop := Engine.get_main_loop()
+	var boot: Node = (loop as SceneTree).root.get_node_or_null("OtaBootstrap") if loop is SceneTree else null
+	if boot == null:
+		return {"native_version": "", "patch_version": "", "content_hash": ""}
+	return {
+		"native_version": String(boot.get("native_version")),
+		"patch_version": String(boot.get("active_patch_version")),
+		"content_hash": String(boot.get("active_content_hash")),
+	}
+
+
 static func capture_header(day: int, seed: int, reason: String, manifest: Array) -> Dictionary:
 	var flow := _game_flow()
 	var config: Dictionary = flow.session().get("new_game_config", {}) if flow != null else {}
 	var base: Dictionary = config.get("base", {})
 	var country: Dictionary = config.get("country", {})
+	var ota := _ota_metadata()
 	return {
 		"difficulty": int(base.get("difficulty", WorldDifficulty.DEFAULT)),
 		"market_scope": int(WorldDifficulty.preset(int(base.get("difficulty", WorldDifficulty.DEFAULT))).market_scope),
@@ -35,6 +48,9 @@ static func capture_header(day: int, seed: int, reason: String, manifest: Array)
 		"saved_at": Time.get_datetime_string_from_system(true),
 		"reason": reason,
 		"technology_industry_revision": ArchiveContract.TECHNOLOGY_INDUSTRY_REVISION,
+		"native_version": String(ota["native_version"]),
+		"patch_version": String(ota["patch_version"]),
+		"content_hash": String(ota["content_hash"]),
 		"provider_manifest": manifest,
 	}
 

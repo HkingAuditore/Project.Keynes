@@ -294,6 +294,77 @@ func _write_state(state: Dictionary) -> void:
 		DirAccess.rename_absolute(tmp, abs_path)
 
 
+static func is_allowed_store_url(url: String) -> bool:
+	var u := url.strip_edges()
+	return u.begins_with("itms-apps://") \
+		or u.begins_with("https://apps.apple.com/") \
+		or u.begins_with("https://testflight.apple.com/") \
+		or u.begins_with("https://play.google.com/")
+
+
+func trigger_native_update(update_info: Dictionary) -> Dictionary:
+	var plat_info: Dictionary = update_info.get("platform_info", {})
+	if OS.has_feature("ios"):
+		var store_url := String(plat_info.get("testflightUrl", ""))
+		if store_url.is_empty():
+			store_url = String(plat_info.get("storeUrl", ""))
+		if not is_allowed_store_url(store_url):
+			return {"ok": false, "reason": "invalid_ios_store_url"}
+		OS.shell_open(store_url)
+		return {"ok": true, "mode": "ios_store"}
+
+	if OS.has_feature("android"):
+		var apk_url := String(plat_info.get("apkUrl", ""))
+		var apk_sha := String(plat_info.get("apkSha256", "")).to_lower()
+		var allow_loopback := OS.get_environment("PK_OTA_ALLOW_LOOPBACK") == "1"
+		if not ManifestGate.is_allowed_download_url(apk_url, allow_loopback):
+			return {"ok": false, "reason": "invalid_apk_url"}
+		if not ManifestGate.is_valid_sha256_hex(apk_sha):
+			return {"ok": false, "reason": "invalid_apk_sha256"}
+		_download_and_install_android_apk.call_deferred(apk_url, apk_sha)
+		return {"ok": true, "mode": "android_in_app"}
+
+	return {"ok": false, "reason": "unsupported_platform_for_in_app_native"}
+
+
+func _download_and_install_android_apk(apk_url: String, expected_sha: String) -> void:
+	if _busy:
+		return
+	_busy = true
+	var apk_dir := ProjectSettings.globalize_path("user://ota_apk")
+	DirAccess.make_dir_recursive_absolute(apk_dir)
+	var tmp_apk := apk_dir.path_join("update.apk.tmp")
+	var final_apk := apk_dir.path_join("update.apk")
+
+	var dl := await _http_download_file(apk_url, tmp_apk, 300.0)
+	if not bool(dl.get("ok", false)):
+		DirAccess.remove_absolute(tmp_apk)
+		_fail("apk_download_failed:%s" % String(dl.get("reason", "")))
+		return
+
+	if _sha256_file(tmp_apk) != expected_sha:
+		DirAccess.remove_absolute(tmp_apk)
+		_fail("apk_sha256_mismatch")
+		return
+
+	if FileAccess.file_exists(final_apk):
+		DirAccess.remove_absolute(final_apk)
+	if DirAccess.rename_absolute(tmp_apk, final_apk) != OK:
+		DirAccess.remove_absolute(tmp_apk)
+		_fail("apk_rename_failed")
+		return
+
+	_busy = false
+	if Engine.has_singleton("PkAndroidUpdater"):
+		var plugin := Engine.get_singleton("PkAndroidUpdater")
+		if not bool(plugin.call("canRequestPackageInstalls")):
+			plugin.call("openInstallPermissionSettings")
+			return
+		plugin.call("installApk", final_apk)
+	else:
+		OS.shell_open(apk_url)
+
+
 static func _sha256_file(abs_path: String) -> String:
 	var ctx := HashingContext.new()
 	if ctx.start(HashingContext.HASH_SHA256) != OK:

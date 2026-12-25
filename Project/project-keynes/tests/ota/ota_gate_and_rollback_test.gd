@@ -130,5 +130,23 @@ func _run() -> void:
 	_expect("forces native update when below minSupportedVersionCode",
 		bool(fn_res.get("ok", false)) and String(fn_res.get("action", "")) == "native_update" and bool(fn_res.get("force", false)))
 
+	# 6. Phase 3: Store URL allowlist refusal + save/diagnostics OTA metadata
+	var updater_script := load("res://scripts/ota/ota_updater.gd")
+	_expect("store URL accepts TestFlight",
+		bool(updater_script.call("is_allowed_store_url", "https://testflight.apple.com/join/abc")))
+	_expect("store URL refuses arbitrary http",
+		not bool(updater_script.call("is_allowed_store_url", "http://evil.example.com/app")))
+	_expect("store URL refuses javascript scheme",
+		not bool(updater_script.call("is_allowed_store_url", "javascript:alert(1)")))
+
+	var save_sections := load("res://scripts/game/save_state_sections.gd")
+	var hdr: Dictionary = save_sections.call("capture_header", 1, 42, "test", [])
+	_expect("save header includes native_version", hdr.has("native_version"))
+	_expect("save header includes patch_version", hdr.has("patch_version"))
+	_expect("save header includes content_hash", hdr.has("content_hash"))
+
+	var diag := SessionDiagnostics.current_session()
+	_expect("session diagnostics includes ota block", diag.has("ota") and (diag["ota"] is Dictionary))
+
 	print("ota_gate_and_rollback_test: %d/%d checks passed" % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)

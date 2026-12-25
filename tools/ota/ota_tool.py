@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -222,6 +223,83 @@ def cmd_sign_manifest(args: argparse.Namespace) -> int:
     return 0
 
 
+def is_safe_relative_path(rel: str) -> bool:
+    if not rel or len(rel) > 260 or rel.startswith(("/", "\\")) or ":" in rel or "\x00" in rel:
+        return False
+    norm = rel.replace("\\", "/")
+    for seg in norm.split("/"):
+        if seg in ("", ".", ".."):
+            return False
+    return True
+
+
+def build_native_manifest_dict(
+    export_dir: Path,
+    native_version: str,
+    version_code: int,
+    platform: str,
+    entrypoint: str,
+    base_url: str,
+) -> dict:
+    if version_code <= 0 or not native_version:
+        raise ValueError("Invalid native_version or version_code")
+    if not is_safe_relative_path(entrypoint):
+        raise ValueError(f"Unsafe entrypoint: {entrypoint}")
+    skip_names = {"README.txt", "build_info.json", "launcher_config.json"}
+    files = []
+    base = base_url.rstrip("/")
+    for root, dirs, fnames in os.walk(export_dir):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("_ota_"))
+        for fname in sorted(fnames):
+            if fname in skip_names or fname.endswith((".tmp", ".bak")):
+                continue
+            full = Path(root) / fname
+            rel = full.relative_to(export_dir).as_posix()
+            if not is_safe_relative_path(rel):
+                raise ValueError(f"Unsafe exported path: {rel}")
+            digest = sha256_file(full)
+            files.append({
+                "path": rel,
+                "sha256": digest,
+                "size": full.stat().st_size,
+                "url": f"{base}/ota/native/{native_version}/{platform}/files/{digest}",
+            })
+    if not any(f["path"] == entrypoint for f in files):
+        raise ValueError(f"Entrypoint not found in export_dir: {entrypoint}")
+    return {
+        "schemaVersion": 1,
+        "nativeVersion": native_version,
+        "versionCode": version_code,
+        "platform": platform,
+        "entrypoint": entrypoint,
+        "files": files,
+    }
+
+
+def cmd_build_native_manifest(args: argparse.Namespace) -> int:
+    export_dir = Path(args.export_dir).resolve()
+    manifest = build_native_manifest_dict(
+        export_dir=export_dir,
+        native_version=args.native_version,
+        version_code=args.version_code,
+        platform=args.platform,
+        entrypoint=args.entrypoint,
+        base_url=args.base_url,
+    )
+    out_dir = Path(args.out_dir).resolve()
+    files_dir = out_dir / "files"
+    files_dir.mkdir(parents=True, exist_ok=True)
+    for entry in manifest["files"]:
+        src = export_dir / entry["path"]
+        dst = files_dir / entry["sha256"]
+        if not dst.exists():
+            shutil.copy2(src, dst)
+    manifest_path = out_dir / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"Native manifest written: {manifest_path} ({len(manifest['files'])} files)")
+    return 0
+
+
 def cmd_upload_cos(args: argparse.Namespace) -> int:
     channel = args.channel
     if channel not in ("staging", "production"):
@@ -275,6 +353,16 @@ def main(argv: list[str] | None = None) -> int:
     p_sm.add_argument("--private-key", required=True)
     p_sm.add_argument("--out-sig", default="")
     p_sm.set_defaults(func=cmd_sign_manifest)
+
+    p_nm = sub.add_parser("build-native-manifest")
+    p_nm.add_argument("--export-dir", required=True)
+    p_nm.add_argument("--native-version", required=True)
+    p_nm.add_argument("--version-code", type=int, required=True)
+    p_nm.add_argument("--platform", required=True)
+    p_nm.add_argument("--entrypoint", required=True)
+    p_nm.add_argument("--base-url", required=True)
+    p_nm.add_argument("--out-dir", required=True)
+    p_nm.set_defaults(func=cmd_build_native_manifest)
 
     p_up = sub.add_parser("upload-cos")
     p_up.add_argument("--channel", required=True, choices=["staging", "production"])

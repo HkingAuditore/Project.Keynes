@@ -51,6 +51,7 @@ static func begin_session(path_override: String = "", log_dir_override: String =
 		"stage": "boot",
 		"stage_detail": {},
 		"device": collect_device_profile(),
+		"ota": _collect_ota_profile(),
 		"map_params": {},
 		"tile_layout": {},
 		"breadcrumbs": [],
@@ -59,6 +60,19 @@ static func begin_session(path_override: String = "", log_dir_override: String =
 		_current_session["log_dir_override"] = log_dir_override
 	_append_breadcrumb("boot", {})
 	_persist_current()
+
+
+static func _collect_ota_profile() -> Dictionary:
+	var loop := Engine.get_main_loop()
+	var boot: Node = (loop as SceneTree).root.get_node_or_null("OtaBootstrap") if loop is SceneTree else null
+	if boot == null:
+		return {"native_version": "", "patch_version": "", "content_hash": "", "boot_status": "unknown"}
+	return {
+		"native_version": String(boot.get("native_version")),
+		"patch_version": String(boot.get("active_patch_version")),
+		"content_hash": String(boot.get("active_content_hash")),
+		"boot_status": String(boot.get("boot_status")),
+	}
 
 
 static func is_abnormal_session(record: Dictionary) -> bool:

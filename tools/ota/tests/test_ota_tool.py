@@ -57,6 +57,35 @@ class OtaToolGateTests(unittest.TestCase):
             self.assertIn("res://assets/icon.png.import", pck_paths)
             self.assertIn("res://.godot/imported/icon.ctex", pck_paths)
 
+    def test_build_native_manifest_accepts_and_refuses_bad_inputs(self):
+        with tempfile.TemporaryDirectory() as td:
+            exp = Path(td)
+            (exp / "ProjectKeynes.exe").write_bytes(b"exe")
+            (exp / "dots_ext.dll").write_bytes(b"dll")
+            (exp / "README.txt").write_text("skip me", encoding="utf-8")
+
+            m = ota_tool.build_native_manifest_dict(
+                exp, "0.5.0", 500, "windows-x64", "ProjectKeynes.exe", "https://cdn.example.com"
+            )
+            paths = [f["path"] for f in m["files"]]
+            self.assertEqual(paths, ["ProjectKeynes.exe", "dots_ext.dll"])
+
+            # Refuse unsafe entrypoint
+            with self.assertRaises(ValueError):
+                ota_tool.build_native_manifest_dict(
+                    exp, "0.5.0", 500, "windows-x64", "../evil.exe", "https://cdn.example.com"
+                )
+            # Refuse missing entrypoint
+            with self.assertRaises(ValueError):
+                ota_tool.build_native_manifest_dict(
+                    exp, "0.5.0", 500, "windows-x64", "Missing.exe", "https://cdn.example.com"
+                )
+            # Refuse non-positive version_code
+            with self.assertRaises(ValueError):
+                ota_tool.build_native_manifest_dict(
+                    exp, "0.5.0", 0, "windows-x64", "ProjectKeynes.exe", "https://cdn.example.com"
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
