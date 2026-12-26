@@ -155,6 +155,7 @@ MilitaryFrontAssessment MilitaryCore::assess_front(const MilitaryFront &line, in
             if (_armies.engagement[army] >= 0) out.own_engaged += _armies.cached_headcount[army];
         }
     }
+    out.own_power = force_power(column);
     size_t seen = 0;
     int64_t threat = 0;
     uint8_t orders[2] = {line.orders[0], line.orders[1]};
@@ -165,6 +166,7 @@ MilitaryFrontAssessment MilitaryCore::assess_front(const MilitaryFront &line, in
         ++seen;
         const CombatForce force = position_force(cell, enemy, d);
         out.enemy_heads_min += force.heads();
+        out.enemy_power_min += force_power(force);
         threat = add_strength(threat, deploy_force(force, front_width(*this, d, enemy, banks.front())).attack);
         // Where the push lands, else the ordered landmark or the fight in progress.
         bool engaged = false, preferred = line.objective[side] == cell;

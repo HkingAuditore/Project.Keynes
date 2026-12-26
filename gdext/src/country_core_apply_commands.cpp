@@ -310,6 +310,10 @@ bool country_core_apply_command(
                                return entry.first == command.cell;
                            }),
             state.cell_district_override.end());
+        if (command.opcode == 20 && target >= 0) {
+            pod_claim_newly_owned_cell_for_country(state, catalog, target,
+                                                   command.cell);
+        }
         // Losing the last cell dissolves the country. An active country with
         // no territory is rejected by the snapshot validator.
         if (target < 0 && old_owner >= 0 &&

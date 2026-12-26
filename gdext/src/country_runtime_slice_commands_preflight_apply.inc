@@ -173,6 +173,38 @@
             staged_cell_policy(command.cell) = CellTaxPolicy{};
             if (batch.stage_admin_districts) {
                 batch.cell_district_override.erase(command.cell);
+                if (command.opcode == COMMAND_CLAIM_UNOWNED_TERRITORY &&
+                    target >= 0) {
+                    std::vector<AdminDistrictSpec> specs;
+                    for (const AdminDistrict &district : batch.admin_districts) {
+                        if (district.country_slot == target) {
+                            specs.push_back(AdminDistrictSpec{
+                                district.district_id, district.center_cell});
+                        }
+                    }
+                    if (!specs.empty()) {
+                        std::sort(
+                            specs.begin(), specs.end(),
+                            [](const AdminDistrictSpec &a,
+                               const AdminDistrictSpec &b) {
+                                return a.district_id < b.district_id;
+                            });
+                        std::vector<int32_t> owners = _cell_country_slot;
+                        for (size_t i = 0; i < batch.cell_delta_order.size(); ++i) {
+                            const int32_t changed_cell = batch.cell_delta_order[i];
+                            owners[static_cast<size_t>(changed_cell)] =
+                                batch.direct_unique_territory
+                                    ? batch.direct_cell_owners[i]
+                                    : owner_of(changed_cell);
+                        }
+                        owners[static_cast<size_t>(command.cell)] = target;
+                        claim_newly_owned_cell_for_country(
+                            _district_topology, owners, target,
+                            country_water_capability(target),
+                            country_district_radius_cost(target), specs,
+                            command.cell, batch.cell_district_override);
+                    }
+                }
             }
             event_country_handle = target >= 0 ? ((static_cast<uint64_t>(batch.countries.generation[target]) << 32U) |
                                                    static_cast<uint32_t>(target)) : 0;

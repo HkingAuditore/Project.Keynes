@@ -313,6 +313,11 @@ public:
     // Corps equipment (military_core_gear.cpp).
     const MilitaryCorps *corps_of_army(int32_t army_slot) const;
     int64_t quota_heads(const MilitaryCorps &row, size_t pair) const;
+    int64_t army_power(int32_t army_slot) const;
+    MilitaryCorpsStrength corps_strength(const MilitaryCorps &row) const;
+    MilitaryGearEffect gear_effect_of(int32_t owner, int32_t unit,
+                                      const std::vector<std::pair<int32_t, int64_t>> &shares) const;
+    bool corps_holds_other_service(const MilitaryCorps &row) const;
     int64_t gear_need(int64_t heads, int32_t share_bp, const MilitaryGear &gear) const;
     MilitaryGearEffect gear_effect(int32_t army_slot) const;
     // (gear, q16 fraction of the wanted amount in hand) pairs for publication.

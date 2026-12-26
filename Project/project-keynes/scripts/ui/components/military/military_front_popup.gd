@@ -120,7 +120,7 @@ func refresh(vm: MilitaryViewModel) -> bool:
 	var head := Read.headline(line)
 	Kit.say(_verdict, head[0], head[1])
 	_axis.refresh(vm, line)
-	Kit.say(_sides, "我方 %s 人 · 敌方 %s" % [Kit.heads(view.get("own_heads", 0)), Read.enemy_text(view)], Kit.INK)
+	Kit.say(_sides, "我方 %s · 敌方 %s" % [Read.own_text(view), Read.enemy_text(view)], Kit.INK)
 	_outlook.text = Read.forecast(vm, line)
 	_outlook.visible = not _outlook.text.is_empty()
 	var why := Read.reasons(line)

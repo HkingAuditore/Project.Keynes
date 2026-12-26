@@ -22,7 +22,7 @@ int64_t gear_price(const MilitaryCore &core, const AiScratch &s, const MilitaryG
     return unit_price > 0 ? MILITARY_MONEY_SCALE + mul_div(gear.per_100, unit_price, MILITARY_GOODS_SCALE) : -1;
 }
 
-// Troops come from the best organisation unlocked; equipment is the best value
+// A corps takes the one best service type unlocked; equipment is the best value
 // for money on each rack. Shares are percent of heads for troops and basis
 // points of the body for gear, indexed like the establishment wire.
 std::vector<int32_t> decide_composition(const MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s,
@@ -38,9 +38,8 @@ std::vector<int32_t> decide_composition(const MilitaryCore &core, const Military
         int32_t &pick = t.mobilized ? conscript : regular;
         if (pick < 0 || t.proficiency_q16[2] > units[(size_t)pick].proficiency_q16[2]) pick = u;
     }
-    if (regular >= 0) share[(size_t)regular] = 100;
-    else if (conscript >= 0 && militia >= 0) { share[(size_t)conscript] = 60; share[(size_t)militia] = 40; }
-    else if (militia >= 0) share[(size_t)militia] = 100;
+    const int32_t service = regular >= 0 ? regular : conscript >= 0 ? conscript : militia;
+    if (service >= 0) share[(size_t)service] = 100;
 
     enum { PERSONAL, SIEGE, ARMOUR, HORSE, VEHICLE, RACKS };
     int32_t best[RACKS] = {-1, -1, -1, -1, -1};
@@ -131,6 +130,8 @@ bool decide_establishment(MilitaryCore &core, const MilitaryWorldDigest &digest,
             same = current[i] == quota.ints[i] && ((size_t)current[i] >= unit_count ? current[i + 1] == quota.ints[i + 1] :
                 std::llabs((int64_t)current[i + 1] - quota.ints[i + 1]) * 10 <= std::max<int64_t>(10, current[i + 1]));
         if (same) continue;
+        // Swapping a whole body would empty its front, so a war keeps the service it has.
+        if (at_war_any && !group.armies.empty() && !group.quotas.empty() && group.quotas[0] != quota.ints[0]) continue;
         MilitaryCommand edit = quota;
         edit.op = MCMD_CORPS_EDIT;
         edit.other = group.id;

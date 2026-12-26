@@ -50,6 +50,7 @@ bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_
             for (size_t i = 0; i < group.mix.size(); i += 2) gun_bp = std::max(gun_bp, group.mix[i + 1]);
         }
         // Only country 1 knows cannon; each fields what it can equip.
+        for (const auto &group : c._corps) configs = configs && group.quotas.size() <= 2;
         configs = configs && trained_quota > 0 && (gun_bp > 0) == (s == 1) && gun_bp < 2500;
     }
     ST_CHECK(modes, "AI set BUDGET force targets for every country");

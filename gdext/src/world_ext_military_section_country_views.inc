@@ -319,6 +319,12 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
                 }
                 entry["deployments"] = deployments;
             }
+            const MilitaryCorpsStrength strength = core->corps_strength(row);
+            entry["power"] = strength.now;
+            entry["power_full"] = strength.full;
+            entry["power_short_heads"] = strength.short_heads;
+            entry["power_short_gear"] = strength.short_gear;
+            entry["power_short_condition"] = strength.short_condition;
             entry["fill_status"] = row.fill_status;
             entry["fill_days"] = row.fill_days;
             entry["organization_q16"] = row.organization;

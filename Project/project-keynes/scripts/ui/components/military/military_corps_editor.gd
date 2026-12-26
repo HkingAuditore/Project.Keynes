@@ -307,14 +307,13 @@ func _show() -> void:
 	if days: parts.append("新兵约 %d 天练成" % days)
 	_facts.text = " · ".join(parts)
 	var preview := Gear.preview(_vm, _quota, _mix)
-	var lines := PackedStringArray(["单兵战力（徒手为 1）：攻 %.1f · 防 %.1f · 速度 %.1f 倍" %
-		[preview.attack, preview.defense, preview.speed]])
+	var lines := PackedStringArray()
 	if preview.short_of_transport: lines.append("火器缺少装甲战车运载，行军减慢三成")
 	var need := PackedStringArray()
 	for index in preview.need:
 		need.append("%s %s" % [Gear.title(_vm, index), UITokens.format_compact_number_cn(preview.need[index], 0)])
 	if not need.is_empty(): lines.append("需配：" + "、".join(need))
-	_gear.visible = total > 0
+	_gear.visible = total > 0 and not lines.is_empty()
 	Kit.say(_gear, "\n".join(lines), Kit.WARN if preview.short_of_transport else Kit.INK)
 	_save.disabled = total <= 0 or (corps != 0 and not _changed())
 	_keep.disabled = total <= 0 or not _ceiling.is_empty()

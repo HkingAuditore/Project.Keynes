@@ -140,12 +140,19 @@ MilitaryGearEffect MilitaryCore::gear_effect(int32_t army_slot) const {
     const int32_t owner = _armies.owner_slot[(size_t)army_slot];
     int32_t unit = -1;
     const int64_t heads = army_heads(*this, army_slot, &unit);
-    if (heads <= 0 || unit < 0 || size_t(unit) >= _catalog.units.size()) return out;
+    if (heads <= 0) return out;
+    return gear_effect_of(owner, unit, gear_in_use(army_slot));
+}
+
+MilitaryGearEffect MilitaryCore::gear_effect_of(int32_t owner, int32_t unit,
+        const std::vector<std::pair<int32_t, int64_t>> &shares) const {
+    MilitaryGearEffect out;
+    if (unit < 0 || size_t(unit) >= _catalog.units.size()) return out;
     const auto &troop = _catalog.units[(size_t)unit];
     int64_t weapon_attack = 0, weapon_defense = 0, gun_attack = 0, gun_defense = 0;
     int64_t add_attack = 0, add_defense = 0, siege = 0, vehicles = 0;
     int32_t speed = 0;
-    for (const auto &[index, share] : gear_in_use(army_slot)) {
+    for (const auto &[index, share] : shares) {
         const auto &gear = _catalog.gear[size_t(index)];
         int64_t attack = gear.attack_q16, defense = gear.defense_q16;
         for (const auto &upgrade : gear.upgrades)

@@ -120,6 +120,18 @@ void split_establishment(const std::vector<int32_t> &wire, int32_t units,
     }
 }
 
+// A corps is one service type. It may change to another as a whole, but not
+// while any of its soldiers are in combat.
+bool changes_service_in_combat(const MilitaryCore &core, const MilitaryCorps &row,
+                               const std::vector<int32_t> &quotas) {
+    if (row.quotas.empty() || quotas.empty() || row.quotas[0] == quotas[0]) return false;
+    for (auto handle : row.armies) {
+        int32_t army = -1;
+        if (core.resolve_army(handle, army) && core.armies().engagement[army] >= 0) return true;
+    }
+    return false;
+}
+
 const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bool applying = false) {
     const int32_t owner = core.country_slot_for_handle(cmd.country);
     if (owner < 0) return "command_unknown_country";
@@ -140,6 +152,10 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
                 !source->is_template || source->closing) return "corps_unknown";
             if (military_establishment_wire(*source, int32_t(core.catalog().units.size())) != cmd.ints)
                 return "corps_template_changed";
+            if (source->quotas.size() > 2) return "corps_mixed_service";
+            for (auto id : cmd.longs)
+                if (changes_service_in_combat(core, *find_group(core._corps, id), source->quotas))
+                    return "corps_changeover_engaged";
             for (size_t i = 0; i < source->quotas.size(); i += 2)
                 if (!mil::unlocked(core.last_digest(), owner, core.catalog().units[source->quotas[i]].unlock_bit))
                     return "technology_locked";
@@ -211,6 +227,9 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
     std::vector<int32_t> troop_pairs, mix;
     split_establishment(wire, unit_count, troop_pairs, mix);
     const auto *quotas = &troop_pairs;
+    if (quotas->size() > 2) return "corps_mixed_service";
+    if (cmd.op == MCMD_CORPS_EDIT && changes_service_in_combat(core, *find_group(core._corps, cmd.other), *quotas))
+        return "corps_changeover_engaged";
     int64_t used[3] = {};
     for (size_t i = 0; i < mix.size(); i += 2) {
         const auto &piece = gear[(size_t)mix[i]];

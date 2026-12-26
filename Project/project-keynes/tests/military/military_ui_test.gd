@@ -177,11 +177,11 @@ func _war_page() -> void:
 	if not _touch: _expect("tabs sit in the shell header", _ws.header_bar().get_parent().name == "HeaderRow"
 		and not _panel.get_node("%SectionTitle").is_visible_in_tree())
 	_expect("an empty line opens first", _ws._situation.selected() == [7, 32] and _says("无人驻守", card))
-	_expect("an unseen enemy has no numbers", _says("敌方 兵力未知", card))
+	_expect("an unseen enemy has no numbers", _says("敌方 战力未知", card))
 	await _shot("war_empty_front")
 	await _click(_find("青阳线"), "front")
 	_expect("click selects a front", _ws._situation.selected() == [7, 31])
-	_expect("strength and outlook", _says("我方 4200 人", card) and _says("敌方 至少 3600 人", card) and _says("我军正逼近青阳，进度 50%，约 18–26 天", card))
+	_expect("strength and outlook", _says("我方 战力 5250（4200 人）", card) and _says("敌方 战力至少 3900（3600 人）", card) and _says("我军正逼近青阳，进度 50%，约 18–26 天", card))
 	_expect("reasons", _says("－ 口粮 82%", card) and _says("－ 敌方城防", card))
 	_expect("main actions need no scrolling", _on_screen(card._confirm) and _on_screen(card._orders[2]) and card._orders.size() == 3)
 	await _shot("war")
@@ -257,6 +257,7 @@ func _corps_page() -> void:
 	await _click(_ws._tabs.corps, "corps tab")
 	var page = _ws._corps_page
 	_expect("the sheet reads one corps", _says("4200 / 5000", page) and not _says("适合守线", page) and _says("800 人补员在途，6 天后满编", page))
+	_expect("the corps leads with its strength", _says("当前战力", page) and _says("满编 7500（56%）", page) and _says("缺员 －1200", page))
 	await _shot("corps")
 	await _click(_find("青川河谷联合远征军预备第三军团", page._list), "long name")
 	_expect("selecting shows that corps", page._selected == 103 and page._name.text.begins_with("青川河谷"))

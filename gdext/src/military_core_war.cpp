@@ -168,16 +168,13 @@ int32_t cohesion_q16(const MilitaryArmyStore &armies, size_t slot) {
 
 // Adds one lot at its fighting strength: type, wear, delivered equipment, era
 // for militia and the line infantry's defensive role.
-void add_lot(CombatForce &force, const MilitaryCore &core, size_t s, int32_t owner,
-             const MilitaryGearEffect *gear = nullptr) {
-    const auto &lots = core._lots;
+void add_heads(CombatForce &force, const MilitaryCore &core, int32_t unit, int64_t heads,
+               int32_t condition, int64_t kit, int32_t owner, const MilitaryGearEffect *gear) {
     const MilitaryCatalog &catalog = core.catalog();
-    const int64_t heads = lots.count[s];
-    if (heads <= 0 || lots.unit_type[s] < 0 || (size_t)lots.unit_type[s] >= catalog.units.size()) return;
-    const MilitaryUnitType &type = catalog.units[(size_t)lots.unit_type[s]];
-    int64_t wear = 32768 + mul_q(32768, std::max(lots.condition_q16[s], 32768));
-    if (lots.unit_type[s] == catalog.militia_unit) wear = mul_q(wear, core.militia_scale_q16(owner));
-    const int64_t kit = lot_equip_factor_q16(type, lots.equip_quality_q8[s], lots.kit_q16[s], lots.partial_equipment[s]);
+    if (heads <= 0 || unit < 0 || (size_t)unit >= catalog.units.size()) return;
+    const MilitaryUnitType &type = catalog.units[(size_t)unit];
+    int64_t wear = 32768 + mul_q(32768, std::max(condition, 32768));
+    if (unit == catalog.militia_unit) wear = mul_q(wear, core.militia_scale_q16(owner));
     // Keep force in Q16 through the odds calculation. In whole units
     // every single-member lot at 0.5 strength used to contribute zero.
     const auto strength = [&](int64_t per) { return combat_mul_div(heads, mul_q(mul_q(per, wear), kit), 1); };
@@ -203,6 +200,23 @@ void add_lot(CombatForce &force, const MilitaryCore &core, size_t s, int32_t own
     if (type.unit_class == MILITARY_CLASS_LINE) defence = mul_q(defence, kLineDefenceQ16);
     arm.defence = add_strength(arm.defence, defence);
     arm.siege = add_strength(arm.siege, combat_mul_div(heads, type.fortification_ignore_q16, 1));
+}
+
+void add_lot(CombatForce &force, const MilitaryCore &core, size_t s, int32_t owner,
+             const MilitaryGearEffect *gear = nullptr, bool pristine = false) {
+    const auto &lots = core._lots;
+    const int32_t unit = lots.unit_type[s];
+    if (unit < 0 || (size_t)unit >= core.catalog().units.size()) return;
+    add_heads(force, core, unit, lots.count[s], pristine ? MILITARY_Q16 : lots.condition_q16[s],
+        lot_equip_factor_q16(core.catalog().units[(size_t)unit], lots.equip_quality_q8[s], lots.kit_q16[s],
+            lots.partial_equipment[s]), owner, gear);
+}
+
+// One number for a body: the mean of what it can deal and what it can hold.
+int64_t force_power(const CombatForce &force) {
+    const int64_t total = add_strength(add_strength(force.troops.attack, force.troops.defence),
+        add_strength(force.guns.attack, force.guns.defence));
+    return (total / 2 + MILITARY_Q16 / 2) / MILITARY_Q16;
 }
 
 CombatForce army_force(const MilitaryCore &core, size_t army) {
@@ -673,6 +687,7 @@ EdgeBattle measure_edge(const MilitaryCore &core, const MilitaryWorldDigest &dig
 // ================================================================ capture
 
 #include "military_core_war_section_occupation.inc"
+#include "military_core_war_section_strength.inc"
 
 // ============================================================== war score
 

@@ -304,3 +304,5 @@ AI 无玩家命令对照：`tests/game/starter_settlement_soak_test.gd::_auto_ch
 ### 家族基础效果
 
 `Project/project-keynes/data/economy/family_official_buffs.json` 和 `Project/project-keynes/data/modifiers/default_modifier_catalog.tres` 定义抽取内容和修正项。绑定校验在 `Project/project-keynes/scripts/family/family_effect_catalog.gd`。经济模块在 `gdext/src/economy_runtime_configuration.cpp` 解析 stat，`gdext/src/economy_runtime_building_commit_modifiers.cpp` 冻结本地数值并计算满意度偏移，生产与消费用量走 `gdext/src/economy_runtime_production_queries.cpp`，发货走 `gdext/src/economy_runtime_trade_planning.cpp`。验证入口为 `Project/project-keynes/tests/family/family_simple_settlement_test.gd` 和 `Project/project-keynes/tests/family/family_effect_output_runtime_test.gd`。
+
+军团战力发布：`military_core_war_section_strength.inc`（`army_power` / `corps_strength`）→ `world_ext_military_section_country_views.inc`、`..._army_views.inc`、`..._contacts.inc` → `military_strength_meter.gd`、战线卡片与军团档案。单一服役类型自测 `military_core_service_selftest.inc`。

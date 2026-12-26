@@ -6,6 +6,7 @@ const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 const Read := preload("res://scripts/ui/military_situation_projection.gd")
 const Editor := preload("res://scripts/ui/components/military/military_corps_editor.gd")
 const Gear := preload("res://scripts/ui/military_gear_model.gd")
+const Meter := preload("res://scripts/ui/components/military/military_strength_meter.gd")
 const NEW_CORPS := -1
 
 signal map_requested(id: int)
@@ -32,6 +33,7 @@ var _map := Kit.button("在地图上查看")
 var _front := Kit.button("派往战线")
 var _open := Kit.button("开辟新战线")
 var _edit := Kit.button("调整编制", true)
+var _meter := Meter.new()
 var _stats := Kit.flow(34)
 var _fill := Kit.wrapped("", Kit.BODY, Kit.INK)
 var _units := Kit.vbox(0)
@@ -66,6 +68,7 @@ func _init() -> void:
 	head.add_child(_name)
 	head.add_child(_where)
 	main.add_child(head)
+	main.add_child(_meter)
 	main.add_child(_stats)
 	main.add_child(_fill)
 	main.add_child(Kit.Rule.new())
@@ -173,7 +176,10 @@ func refresh(vm: MilitaryViewModel) -> void:
 			var short := int(rows[key].get("unassigned_heads", 0))
 			if short * 5 > int(rows[key].target_heads) and not rows[key].closing and status[1] != Kit.FOE:
 				status = ["缺员 %s" % Kit.heads(short), Kit.WARN]
-			item.show_row(names[key], status[0], status[1], key == _selected and not creating))
+			var detail: String = status[0]
+			if int(rows[key].get("power_full", 0)) > 0 and not rows[key].closing:
+				detail = "战力 %s · %s" % [Kit.heads(rows[key].get("power", 0)), detail]
+			item.show_row(names[key], detail, status[1], key == _selected and not creating))
 	_layout()
 	if _editor.visible: _editor.refresh(vm)
 	_sheet.visible = _selected != 0 and not _editor.visible
@@ -193,11 +199,13 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 	_name.tooltip_text = name
 	var where := Read.corps_status(row, fronts)
 	Kit.say(_where, where[0], where[1])
+	_meter.display(row)
 	var stats := [["人数", "%s / %s" % [Kit.heads(row.actual_heads), Kit.heads(row.target_heads)], Kit.INK]]
 	for part in [["组织度", "organization_q16"], ["士气", "morale_q16"], ["口粮", "ration_q16"], ["军饷", "pay_ratio_q16"]]:
 		var value := int(row.get(part[1], -1))
-		if value >= 0 and int(row.actual_heads) > 0:
-			stats.append([part[0], Kit.percent(value), Kit.FOE if value < 32768 else (Kit.WARN if value < 58982 else Kit.INK)])
+		# The meter says how much they cost; only the ones that are low are named.
+		if value >= 0 and value < 58982 and int(row.actual_heads) > 0:
+			stats.append([part[0], Kit.percent(value), Kit.FOE if value < 32768 else Kit.WARN])
 	if int(row.get("quota_daily_cost", -1)) >= 0:
 		stats.append(["满编日军费", MilitaryViewModel._money_text(row.quota_daily_cost), Kit.INK])
 	Kit.rows(_stats, range(stats.size()), func(_key):

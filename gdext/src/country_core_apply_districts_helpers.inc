@@ -46,6 +46,42 @@ pk::AdminDistrictTopology pod_district_topology(const pk::RuntimeCountryPodCatal
     return topo;
 }
 
+void pod_claim_newly_owned_cell_for_country(
+        pk::RuntimeCountryPodSnapshot &state,
+        const pk::RuntimeCountryPodCatalog &catalog,
+        int32_t slot,
+        int32_t cell) {
+    if (slot < 0 || slot >= static_cast<int32_t>(state.country_count) ||
+        cell < 0 || cell >= static_cast<int32_t>(state.cell_count)) {
+        return;
+    }
+    std::vector<pk::AdminDistrictSpec> specs;
+    for (const auto &district : state.admin_districts) {
+        if (district.country_slot == slot) {
+            specs.push_back(
+                pk::AdminDistrictSpec{district.district_id, district.center_cell});
+        }
+    }
+    if (specs.empty()) return;
+    std::sort(specs.begin(), specs.end(),
+              [](const pk::AdminDistrictSpec &a, const pk::AdminDistrictSpec &b) {
+                  return a.district_id < b.district_id;
+              });
+
+    pk::AdminDistrictOverrideMap overrides(state.cell_district_override.begin(),
+                                           state.cell_district_override.end());
+    pk::claim_newly_owned_cell_for_country(
+        pod_district_topology(catalog, static_cast<int32_t>(state.cell_count)),
+        state.cell_country_slot,
+        slot,
+        pod_country_water_capability(state, catalog, slot),
+        pod_country_district_radius(state, catalog, slot),
+        specs,
+        cell,
+        overrides);
+    state.cell_district_override.assign(overrides.begin(), overrides.end());
+}
+
 // Everything the manual-assignment commands need to judge one country's
 // boundary: the topology, the district seats and the target seat's reach mask.
 struct PodAssignmentContext {

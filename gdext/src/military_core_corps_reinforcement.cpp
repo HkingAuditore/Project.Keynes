@@ -61,6 +61,24 @@ void advance_batches(MilitaryCore &core, MilitaryCorps &row, const MilitaryWorld
 
 #include "military_core_transfers.inc"
 
+// Old saves and templates may still mix service types. The largest one stays
+// (ties: standing, then conscript); the others leave through the return path.
+void keep_one_service(const MilitaryCore &core, MilitaryCorps &row) {
+    if (row.quotas.size() <= 2) return;
+    for (auto handle : row.armies) {
+        int32_t slot = -1;
+        if (core.resolve_army(handle, slot) && core.armies().engagement[slot] >= 0) return;
+    }
+    const auto rank = [&](size_t i) {
+        const auto &type = core.catalog().units[size_t(row.quotas[i])];
+        return std::make_tuple(row.quotas[i + 1], !type.mobilized, !type.is_default_militia);
+    };
+    size_t best = 0;
+    for (size_t i = 2; i + 1 < row.quotas.size(); i += 2)
+        if (rank(i) > rank(best)) best = i;
+    row.quotas = {row.quotas[best], row.quotas[best + 1]};
+}
+
 // A shrinking formation keeps custody until its return receipt. A remote
 // formation must reach a populated, controlled home cell before unloading.
 void plan_corps_returns(MilitaryCore &core, MilitaryCorps &row, const MilitaryWorldDigest &digest,
@@ -155,6 +173,25 @@ bool MilitaryCore::corps_member(uint64_t handle) const {
         for (const auto *list : {&row.armies, &row.incoming})
             if (std::find(list->begin(), list->end(), handle) != list->end()) return true;
     return false;
+}
+
+bool MilitaryCore::corps_holds_other_service(const MilitaryCorps &row) const {
+    if (row.quotas.size() > 2) return true;
+    if (row.quotas.empty()) return false;
+    const int32_t unit = row.quotas[0];
+    for (const auto &move : row.transfers)
+        if (move.heads > 0 && move.unit != unit) return true;
+    bool other = false;
+    for (const auto *list : {&row.armies, &row.incoming}) {
+        for (auto handle : *list) {
+            int32_t slot = -1;
+            if (!resolve_army(handle, slot)) continue;
+            military_for_each_lot(*this, MILITARY_LOT_ARMY, slot, [&](int32_t lot) {
+                other |= _lots.count[lot] > 0 && _lots.unit_type[lot] != unit;
+            });
+        }
+    }
+    return other;
 }
 
 static void return_to_post(MilitaryCore &core, int32_t slot, int32_t cell, int64_t left,
@@ -252,6 +289,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
         cap.heads = std::min(cap.establishment, _policies[owner].effective_target);
     }
     for (auto &row : _corps) {
+        keep_one_service(*this, row);
         if (row.is_template) continue;
         row.joined_today = 0;
         if (!row.closing) advance_batches(*this, row, digest);
@@ -264,7 +302,8 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
         // Returned cohorts must remain available for the next discharge sample.
         if (reduction != reductions.end()) continue;
         const auto owner = country_slot_for_handle(row.country);
-        if (owner < 0 || row.quotas.empty()) continue;
+        // The old service leaves completely before the new one boards.
+        if (owner < 0 || row.quotas.empty() || corps_holds_other_service(row)) continue;
         std::vector<int64_t> held(_catalog.units.size(), 0);
         for (const auto &move : row.transfers) held[move.unit] += move.heads;
         for (const auto *list : {&row.armies, &row.incoming}) {

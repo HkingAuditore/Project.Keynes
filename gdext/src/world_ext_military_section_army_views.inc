@@ -38,6 +38,7 @@ static Array military_army_rows(const MilitaryInspection &inspection, int64_t co
         row["owner_slot"] = static_cast<int64_t>(armies.owner_slot[static_cast<size_t>(i)]);
         row["cell"] = static_cast<int64_t>(armies.cell[static_cast<size_t>(i)]);
         row["headcount"] = armies.cached_headcount[static_cast<size_t>(i)];
+        row["power"] = core->army_power(i);
         row["attack_q16"] = armies.cached_attack_q16[static_cast<size_t>(i)];
         row["defense_q16"] = armies.cached_defense_q16[static_cast<size_t>(i)];
         row["speed_q16"] = static_cast<int64_t>(armies.cached_speed_q16[static_cast<size_t>(i)]);
@@ -83,6 +84,7 @@ Dictionary DCWorldExt::get_military_army(int64_t army) {
     out["cell"] = static_cast<int64_t>(armies.cell[s]);
     out["next_cell"] = static_cast<int64_t>(armies.next_cell[s]);
     out["headcount"] = armies.cached_headcount[s];
+    out["power"] = core->army_power(slot);
     out["attack_q16"] = armies.cached_attack_q16[s];
     out["defense_q16"] = armies.cached_defense_q16[s];
     out["speed_q16"] = static_cast<int64_t>(armies.cached_speed_q16[s]);

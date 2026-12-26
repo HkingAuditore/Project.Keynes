@@ -24,7 +24,7 @@ class FakeFacade:
 	func army(handle: int) -> Dictionary:
 		return {
 			"ok": true, "handle": handle, "owner_slot": 0, "cell": 10,
-			"headcount": 100, "attack_q16": 65536, "defense_q16": 32768,
+			"headcount": 100, "attack_q16": 65536, "defense_q16": 32768, "power": 80,
 			"speed_q16": 98304, "organization_q16": 40000, "morale_q16": 30000,
 			"supply_ratio_q16": 50000, "ration_ratio_q16": 60000,
 			"pay_ratio_q16": 70000, "stance": 1, "mission": 1, "target_cell": 12,
@@ -96,8 +96,7 @@ func _army_payload(handle: int, enabled: bool) -> Dictionary:
 		],
 		"army": {
 			"peer_stats": [
-				{"label": "攻击", "text": "12.4", "color": Color(0.12, 0.075, 0.04)},
-				{"label": "防御", "text": "8.1", "color": Color(0.12, 0.075, 0.04)},
+				{"label": "战力", "text": "124", "color": Color(0.12, 0.075, 0.04)},
 				{"label": "速度", "text": "1.5", "color": Color(0.12, 0.075, 0.04)},
 			],
 			"composition": {"title": "编成", "total": "100 人", "segments": [
@@ -142,10 +141,8 @@ func _front_payload() -> Dictionary:
 				"rows": [
 					{"label": "兵力", "own_value": 1000.0, "enemy_value": 600.0,
 						"own_text": "1000", "enemy_text": "600"},
-					{"label": "攻击", "own_value": 12.4, "enemy_value": 8.1,
+					{"label": "战力", "own_value": 12.4, "enemy_value": 8.1,
 						"own_text": "12.4", "enemy_text": "8.1"},
-					{"label": "防御", "own_value": 8.1, "enemy_value": 9.4,
-						"own_text": "8.1", "enemy_text": "9.4"},
 					{"label": "士气", "own_value": 0.6, "enemy_value": 0.4,
 						"own_text": "60%", "enemy_text": "40%"},
 					{"label": "补给", "own_value": 0.55, "enemy_value": 0.62,
@@ -189,15 +186,13 @@ func _test_army_page() -> void:
 	_expect(not _dossier.get_node("%FrontGroup").visible, "front group is hidden")
 	_expect(not _dossier.get_node("%Versus").visible, "the versus table stays hidden on army")
 	_expect(_dossier.get_node("%PeerStats").visible, "peer stats are visible on army")
-	_expect(_dossier.get_node("%PeerStats").stat_count() == 3,
-		"attack / defense / speed are three peer stats")
+	_expect(_dossier.get_node("%PeerStats").stat_count() == 2,
+		"strength and speed are the two peer stats")
 	var peers: Array = _dossier.get_node("%PeerStats")._stats
-	_expect(String((peers[0] as Dictionary).get("label", "")) == "攻击",
-		"the first peer stat is attack")
-	_expect(String((peers[1] as Dictionary).get("label", "")) == "防御",
-		"the second peer stat is defense")
-	_expect(String((peers[2] as Dictionary).get("label", "")) == "速度",
-		"the third peer stat is speed")
+	_expect(String((peers[0] as Dictionary).get("label", "")) == "战力",
+		"the first peer stat is whole-body strength")
+	_expect(String((peers[1] as Dictionary).get("label", "")) == "速度",
+		"the second peer stat is speed")
 	_expect(_dossier.get_node("%KpiRow").visible, "the state KPI row is visible on army")
 	_expect(_dossier.get_node("%CompositionBar").segment_count() == 1,
 		"composition bar receives its segments")
@@ -233,7 +228,7 @@ func _test_front_page() -> void:
 	_expect(_dossier.get_node("%FrontGroup").visible, "front group is visible")
 	_expect(not _dossier.get_node("%ArmyGroup").visible, "army group is hidden")
 	_expect(_dossier.get_node("%Versus").visible, "the versus table replaces the army blocks")
-	_expect(_dossier.get_node("%Versus").row_count() == 5,
+	_expect(_dossier.get_node("%Versus").row_count() == 4,
 		"the versus table compares five symmetric metrics")
 	_expect(not _dossier.get_node("%PeerStats").visible,
 		"peer stats belong to the army page only")
@@ -309,8 +304,8 @@ func _test_view_model_shapes() -> void:
 	_expect(String(army.get("identity", "")) == "army:7", "army identity is stable")
 	_expect((army.get("kpis", []) as Array).size() == 4, "the army page has four state KPIs")
 	var peer_stats: Array = (army.get("army", {}) as Dictionary).get("peer_stats", [])
-	_expect(peer_stats.size() == 3, "the army page carries three peer stats")
-	_expect(String((peer_stats[2] as Dictionary).get("label", "")) == "速度",
+	_expect(peer_stats.size() == 2, "the army page carries two peer stats")
+	_expect(String((peer_stats[1] as Dictionary).get("label", "")) == "速度",
 		"speed is reported as a peer stat")
 	_expect(not (army.get("army", {}) as Dictionary).has("rings"),
 		"the army page carries no decorative ring gauges")
@@ -334,12 +329,12 @@ func _test_view_model_shapes() -> void:
 	_expect(String(front.get("identity", "")) == "front:1234", "front identity is stable")
 	var front_data: Dictionary = front.get("front", {})
 	var versus: Dictionary = front_data.get("versus", {})
-	_expect((versus.get("rows", []) as Array).size() == 5,
-		"the versus model carries five symmetric rows")
+	_expect((versus.get("rows", []) as Array).size() == 4,
+		"the versus model carries four symmetric rows")
 	var labels: Array = []
 	for row in versus.get("rows", []):
 		labels.append(String((row as Dictionary).get("label", "")))
-	_expect(labels == ["兵力", "攻击", "防御", "士气", "补给"],
+	_expect(labels == ["兵力", "战力", "士气", "补给"],
 		"versus rows are ordered by player question: %s" % str(labels))
 	_expect(versus.has("own_color") and versus.has("enemy_color"),
 		"the versus model carries both side colours")

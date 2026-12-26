@@ -189,10 +189,10 @@ func _show_outlook(names: Dictionary) -> void:
 	var head := Read.headline(_line)
 	Kit.say(_verdict, head[0], head[1])
 	_push_axis.refresh(_vm, _line)
-	var own := int(view.get("own_heads", 0))
-	Kit.say(_own, "我方 %s 人" % Kit.heads(own), Kit.OURS)
+	var own := int(view.get("own_power", view.get("own_heads", 0)))
+	Kit.say(_own, "我方 " + Read.own_text(view), Kit.OURS)
 	Kit.say(_enemy, "敌方 " + Read.enemy_text(view), Kit.FOE)
-	_bar.display(own, int(view.get("enemy_heads_min", 0)), String(view.get("enemy_known", "none")))
+	_bar.display(own, int(view.get("enemy_power_min", view.get("enemy_heads_min", 0))), String(view.get("enemy_known", "none")))
 	var why := Read.reasons(_line)
 	Kit.rows(_why, range(why.size()), func(_key): return Kit.new_label("", Kit.BODY, Kit.INK, "strong"),
 		func(label: Label, index: int):

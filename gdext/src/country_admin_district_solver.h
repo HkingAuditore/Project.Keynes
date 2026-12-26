@@ -137,6 +137,20 @@ void claim_uncovered_cells_for_country(
     const std::vector<AdminDistrictSpec> &country_districts,
     AdminDistrictOverrideMap &io_overrides);
 
+// Assigns one newly owned land cell to the nearest district whose seat can
+// reach it, using the same shortest-path and district-id tie rules as the
+// multi-source solver. All other uncovered cells, including cells explicitly
+// released by the player, are left untouched.
+void claim_newly_owned_cell_for_country(
+    const AdminDistrictTopology &topology,
+    const std::vector<int32_t> &cell_country_slot,
+    int32_t country_slot,
+    uint8_t water_capability,
+    int32_t radius_cost,
+    const std::vector<AdminDistrictSpec> &country_districts,
+    int32_t cell,
+    AdminDistrictOverrideMap &io_overrides);
+
 enum class AdminAssignmentVerdict : int32_t {
     OK = 0,
     CELL_INVALID,        // out of bounds, water/impassable, or not owned by the country
