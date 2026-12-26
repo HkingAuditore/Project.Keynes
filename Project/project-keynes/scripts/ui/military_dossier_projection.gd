@@ -7,6 +7,8 @@ const FIELD_REASONS := {
 	"front_command_required": "战时由战线统一调度。",
 	"corps_busy": "请先停止任务，等交战或人员交接结束。",
 	"corps_scattered": "请先行军到同一格集结。",
+	"corps_mixed_service": "不同兵役的军团不能混编。",
+	"corps_changeover_engaged": "交战中不能整团换兵役。",
 	"corps_keep_one": "原军团至少保留 1 人。",
 	"corps_capacity_full": "军团名册已满。",
 }
@@ -176,8 +178,6 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 	var ration = host._ratio(detail.get("ration_ratio_q16", host.Q16))
 	var supply_radius = int(detail.get("supply_radius", 3))
 	var nearby_markets = int(detail.get("supply_nearby_markets", -1))
-	var attack = host._raw_q16(detail.get("attack_q16", 0))
-	var defense = host._raw_q16(detail.get("defense_q16", 0))
 	var speed = host._raw_q16(detail.get("speed_q16", host.Q16))
 	# 编成条按兵种分段（最多 6 段，其余归入"其他"）：
 	# 一条比例带 + 一份图例就够读出编成，不再另开一张重复的名录表。
@@ -306,10 +306,10 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 			"own": own,
 			"stance": int(detail.get("stance", 0)),
 			"mission_text": host._mission_text(detail),
-			# 攻 / 防 / 速 是平级战力数据：同一行、同一字号、同一墨色。
+			# 只给整支部队的当前战力；单兵攻防不在这里拆开。
 			"peer_stats": [
-				{"label": "攻击", "text": "%.1f" % attack, "color": UITokens.DOSSIER_INK},
-				{"label": "防御", "text": "%.1f" % defense, "color": UITokens.DOSSIER_INK},
+				{"label": "战力", "text": host._count(detail.get("power", 0)) if detail.has("power") else "—",
+					"color": UITokens.DOSSIER_INK},
 				{"label": "速度", "text": "%.1f" % speed, "color": UITokens.DOSSIER_INK},
 			],
 			"composition": {"title": "", "total": "%s 人" % host._count(heads),
@@ -359,10 +359,8 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 	var versus_rows = [
 		host._versus_row("兵力", float(own.heads), float(enemy.heads),
 			host._count(own.heads), host._count(enemy.heads)),
-		host._versus_row("攻击", float(own.attack), float(enemy.attack),
-			"%.1f" % float(own.attack), "%.1f" % float(enemy.attack)),
-		host._versus_row("防御", float(own.defense), float(enemy.defense),
-			"%.1f" % float(own.defense), "%.1f" % float(enemy.defense)),
+		host._versus_row("战力", float(own.power), float(enemy.power),
+			host._count(own.power), host._count(enemy.power)),
 		host._versus_row("士气", float(own.morale), float(enemy.morale),
 			host._percent(own.morale), host._percent(enemy.morale)),
 		host._versus_row("补给", float(own.supply), float(enemy.supply),
@@ -480,7 +478,7 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 
 
 static func _side_totals(host, sides: Array, slot: int) -> Dictionary:
-	var out = {"heads": 0, "attack": 0.0, "defense": 0.0, "morale": 0.0, "supply": 0.0}
+	var out = {"heads": 0, "power": 0, "morale": 0.0, "supply": 0.0}
 	if slot < 0:
 		return out
 	var weight = 0.0
@@ -497,8 +495,7 @@ static func _side_totals(host, sides: Array, slot: int) -> Dictionary:
 			var detail = host._dossier_army(int(handles[i]))
 			if detail.is_empty():
 				continue
-			out["attack"] = float(out["attack"]) + host._raw_q16(detail.get("attack_q16", 0))
-			out["defense"] = float(out["defense"]) + host._raw_q16(detail.get("defense_q16", 0))
+			out["power"] = int(out["power"]) + int(detail.get("power", 0))
 			var heads = float(maxi(1, int(detail.get("headcount", 0))))
 			out["morale"] = float(out["morale"]) \
 				+ host._ratio(detail.get("morale_q16", host.Q16)) * heads
@@ -544,7 +541,7 @@ static func _append_side_army_rows(host, out: Array, sides: Array, slot: int) ->
 					"name": {"text": host.army_name(detail)},
 					"heads": {"text": host._count(detail.get("headcount", 0)),
 						"sort": float(detail.get("headcount", 0))},
-					"attack": {"text": "%.1f" % host._raw_q16(detail.get("attack_q16", 0))},
+					"power": {"text": host._count(detail.get("power", 0))},
 					"owner": {"text": host.country_name(slot)},
 				},
 			})

@@ -44,7 +44,7 @@ class Places extends RefCounted:
 static func assessment(own: int, enemy: int, known: String, verdict: String, days: Array, factors: Array, attacking := true) -> Dictionary:
 	return {"own_heads": own, "own_engaged": own / 2, "enemy_heads_min": enemy, "enemy_known": known, "verdict": verdict,
 		"attacking": attacking, "target_cell": 1466 if known != "none" else -1, "days_min": days[0], "days_max": days[1],
-		"factors": factors}
+		"factors": factors, "own_power": own * 5 / 4, "enemy_power_min": enemy * 13 / 12}
 
 
 static func corps(id: int, name: String, front: int, heads: int, quota: Array, extra := {}) -> Dictionary:
@@ -58,7 +58,9 @@ static func corps(id: int, name: String, front: int, heads: int, quota: Array, e
 		"pay_ratio_q16": Q16, "arrived_30": 180, "losses_30": 310, "paid_payroll_30": 3700000, "quota_daily_cost": target * 4200,
 		"army_handles": [0x100000000 + id], "int_pairs": PackedInt32Array(quota), "actual_pairs": PackedInt64Array(quota),
 		"anchor_cell": 1460, "scout_cell": -1, "scouting_heads": 0, "marching_heads": 0, "field_error": "front_command_required",
-		"split_error": "front_command_required", "explore_error": "front_command_required", "history": [], "deployments": {}}
+		"split_error": "front_command_required", "explore_error": "front_command_required", "history": [], "deployments": {},
+		"power": heads, "power_full": target * 3 / 2, "power_short_heads": (target - heads) * 3 / 2,
+		"power_short_gear": heads / 5, "power_short_condition": heads * 3 / 10}
 	row.merge(extra, true)
 	return row
 

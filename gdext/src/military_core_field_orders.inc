@@ -62,6 +62,14 @@ const char *MilitaryCore::field_order_error(const MilitaryCommand &cmd) const {
                 });
             }
         }
+        if (merge) {
+            for (auto handle : group->armies) {
+                int32_t s = -1;
+                if (!resolve_army(handle, s)) continue;
+                military_for_each_lot(*this, MILITARY_LOT_ARMY, s, [&](int32_t lot) { quotas[_lots.unit_type[lot]] += 0; });
+            }
+            if (quotas.size() > 1) return "corps_mixed_service";
+        }
         if (split && (cmd.count <= 0 || cmd.count >= total)) return "corps_keep_one";
         if (cmd.op == MCMD_CORPS_SPLIT)
             for (auto [unit, left] : quotas) if (left < 0) return "corps_busy";

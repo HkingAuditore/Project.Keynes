@@ -49,6 +49,7 @@ func _run() -> void:
 	_case_seat_move_preserves_and_prunes()
 	_case_cross_water_assign_persists()
 	_case_lost_cell_voids_membership()
+	_case_new_claim_absorbs_into_nearest()
 	_case_preview()
 	_case_save_roundtrip()
 
@@ -303,6 +304,58 @@ func _case_lost_cell_voids_membership() -> void:
 	}])
 	_expect("territory transfer commits", bool(lost.get("ok", false)))
 	_expect("lost cell removed from capital members", not _locked(w, cap).has(3))
+
+
+func _case_new_claim_absorbs_into_nearest() -> void:
+	# Alpha owns 0,1,2 and 4..9; cells 3 and 9 start without a district.
+	# Seats 0 and 4 can both reach newly claimed cell 3, but seat 4 is closer.
+	var ext: Object = ClassDB.instantiate("DCWorldExt")
+	ext.create_entities(10)
+	var profile := {"country_runtime_mode": "ACTIVE", "starting_technology_ids": PackedStringArray()}
+	_expect("claim-test country configures",
+		bool(ext.configure_country(_catalog, profile, 10, 79).get("ok", false)))
+	var water := PackedByteArray()
+	water.resize(10)
+	_expect("claim-test country bootstraps", bool(ext.bootstrap_country({
+		"country_ids": PackedStringArray(["country.claim_test"]),
+		"country_names": PackedStringArray(["ClaimTest"]),
+		"country_cash": PackedInt64Array([0]),
+		"territory_offsets": PackedInt32Array([0, 9]),
+		"territory_cells": PackedInt32Array([0, 1, 2, 4, 5, 6, 7, 8, 9]),
+		"capital_cells": PackedInt32Array([0]),
+		"technology_offsets": PackedInt32Array([0, 1]),
+		"technology_indices": PackedInt32Array([_kingdom_idx]),
+	}, water).get("ok", false)))
+	var landforms := PackedByteArray()
+	landforms.resize(10)
+	landforms.fill(4)
+	var vegs := PackedByteArray()
+	vegs.resize(10)
+	vegs.fill(6)
+	var zeros := PackedByteArray()
+	zeros.resize(10)
+	_expect("claim-test district topology captures", bool(ext.capture_country_district_topology(
+		_line_neighbors(10), landforms, vegs, zeros, zeros).get("ok", false)))
+	var alpha := int(ext.get_country_cell_summary(0).get("country_handle", 0))
+	var cap_did := int(ext.get_country_cell_district_info(0).get("district_id", -1))
+	var w := {"ext": ext, "alpha": alpha, "cap_did": cap_did, "east_did": -1}
+	_expect("claim-test east seat is added", bool(_run_day(w, 1, [{
+		"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT,
+		"day": 1, "sequence": 1, "handle": alpha, "cell": 4,
+	}]).get("ok", false)))
+	var east_did := int(ext.get_country_cell_district_info(4).get("district_id", -1))
+	w["east_did"] = east_did
+	_expect("claim-test has two distinct districts", cap_did > 0 and east_did > 0 and east_did != cap_did)
+
+	var claimed: Dictionary = _run_day(w, 2, [{
+		"opcode": CountryFacadeScript.Opcode.CLAIM_UNOWNED_TERRITORY,
+		"day": 2, "sequence": 1, "handle": alpha, "cell": 3,
+	}])
+	_expect("new territory claim commits", bool(claimed.get("ok", false)))
+	_expect("newly claimed cell joins the nearer eligible district",
+		int(ext.get_country_cell_district_info(3).get("district_id", -1)) == east_did and east_did != cap_did)
+	_expect("unrelated independent cell remains independent",
+		int(ext.get_country_cell_district_info(9).get("district_id", -1)) == -1)
 
 
 func _case_preview() -> void:

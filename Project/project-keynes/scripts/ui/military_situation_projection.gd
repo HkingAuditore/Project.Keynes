@@ -164,11 +164,24 @@ static func headline(line: Dictionary) -> Array:
 	return [VERDICTS[verdict], verdict_color(verdict)]
 
 
+static func own_text(outlook: Dictionary) -> String:
+	var heads := "%s 人" % Kit.heads(outlook.get("own_heads", 0))
+	if not outlook.has("own_power"):
+		return heads
+	return "战力 %s（%s）" % [Kit.heads(outlook.own_power), heads]
+
+
+## Strength first when the line publishes it; a quote for a new line has heads only.
 static func enemy_text(outlook: Dictionary) -> String:
-	match String(outlook.get("enemy_known", "none")):
-		"full": return "%s 人" % Kit.heads(outlook.get("enemy_heads_min", 0))
-		"partial": return "至少 %s 人" % Kit.heads(outlook.get("enemy_heads_min", 0))
-	return "兵力未知"
+	var known := String(outlook.get("enemy_known", "none"))
+	var rated := outlook.has("enemy_power_min")
+	if known != "full" and known != "partial":
+		return "战力未知" if rated else "兵力未知"
+	var least := "至少" if known == "partial" else ""
+	var heads := "%s 人" % Kit.heads(outlook.get("enemy_heads_min", 0))
+	if not rated:
+		return ("至少 " if known == "partial" else "") + heads
+	return "战力%s %s（%s）" % [least, Kit.heads(outlook.enemy_power_min), heads]
 
 
 ## At most three reasons, as [good for us, text].

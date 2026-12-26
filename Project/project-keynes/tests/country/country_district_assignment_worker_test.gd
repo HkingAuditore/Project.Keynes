@@ -408,6 +408,26 @@ func _exercise(country, handle: int, cap_did: int) -> void:
 	_expect("reachable member 3 stays in east after move", _did(3) == east_did)
 	_expect("reachable member 5 stays in east after move", _did(5) == east_did)
 
+	# Add a third district behind the neutral gap, then claim that gap. Cell 8 is
+	# reachable from both east (seat 6) and the new district (seat 9), so it must
+	# join the closer new district without changing the released cell 1.
+	_expect("third district seat at cell 9 is admitted", _submit(country, handle, [
+		{"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT, "cell": 9},
+	]))
+	var ninth_made := _pump_until(240, func() -> bool: return _did(9) > 0 and _did(9) != east_did)
+	_expect("worker commits the third district", ninth_made)
+	if not ninth_made:
+		return
+	var ninth_did := _did(9)
+	_expect("future claim target starts without a district", _did(8) == -1)
+	_expect("new unowned cell claim is queued", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.CLAIM_UNOWNED_TERRITORY,
+		"cell": 8,
+	}]))
+	var claimed := _pump_until(240, func() -> bool: return _did(8) == ninth_did)
+	_expect("newly claimed cell joins nearest eligible district", claimed and _did(8) != east_did)
+	_expect("released cell stays independent after new claim", _did(1) == -1)
+
 	# Preview reads the same published frame.
 	var view: Dictionary = country.preview_cell_assignment(handle, cap_did, PackedInt32Array([1]), PackedInt32Array())
 	_expect("preview works under worker authority", bool(view.get("ok", false)))

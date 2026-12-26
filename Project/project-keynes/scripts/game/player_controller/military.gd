@@ -173,6 +173,8 @@ static func command_rejection_message(code: String) -> String:
 		"corps_unknown": "军团或模板已不存在，请刷新名册。",
 		"corps_bad_name": "名称最多 48 字，不能包含控制字符。",
 		"corps_bad_quotas": "请核对各兵种的编制人数。",
+	"corps_mixed_service": "一个军团只能是一种兵役：民兵、征召兵或常备军。",
+	"corps_changeover_engaged": "军团交战中不能换装兵役，请先撤出战斗。",
 		"corps_bad_mix": "同一类装备的比例合计不能超过 100%。",
 		"corps_closing": "军团正在解散，兵员返回驻地后将撤销名册。",
 		"corps_managed_army": "部队由军团统一调度，请在军团页调整部署。",

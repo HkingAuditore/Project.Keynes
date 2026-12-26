@@ -439,7 +439,7 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     Sim sim;
     ST_CHECK(sim.init(t, 932), "corps fixture");
     MilitaryCommand create;
-    create.ints = {0, 60, 1, 20}; create.longs = {0x6a21, 0x677f}; create.count = 1;
+    create.ints = {0, 60}; create.longs = {0x6a21, 0x677f}; create.count = 1;
     ST_CHECK(sim.submit(MCMD_CORPS_TEMPLATE, 0, create), "save quota template");
     ST_STEP(sim, sim.day + 1);
     auto &rows = sim.core._corps;
@@ -476,7 +476,7 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
         quoted._policies[0].per_soldier_cost = 100;
         const auto before_quote = quoted.encode();
         quoted.prepare_corps_quotes();
-        ST_CHECK(quoted._corps[0].quota_daily_cost == 3000 && quoted._corps[1].quota_daily_cost == 8000 &&
+        ST_CHECK(quoted._corps[0].quota_daily_cost == 3000 && quoted._corps[1].quota_daily_cost == 6000 &&
             quoted._corps[2].quota_daily_cost == 7500 && quoted.encode() == before_quote,
             "full quota quote uses settled cost estimate and is not continuation state");
         quoted._policies[0].per_soldier_cost = INT64_MAX;
@@ -510,11 +510,11 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     {
         Sim historic = sim;
         auto &old = historic.core._corps.back();
-        old.quotas = {0, 10, 2, 8};
+        old.quotas = {2, 8};
         MilitaryCommand edit;
         edit.other = old.id;
-        edit.ints = {0, 12, 2, 8};
-        ST_CHECK(historic.submit(MCMD_CORPS_EDIT, 0, edit), "retain a locked historical quota when editing other lines");
+        edit.ints = {2, 8};
+        ST_CHECK(historic.submit(MCMD_CORPS_EDIT, 0, edit), "retain a locked historical quota");
         ST_STEP(historic, historic.day + 1);
         ST_CHECK(old.quotas == edit.ints, "locked quota survived execution revalidation");
         edit.ints.back() = 9;

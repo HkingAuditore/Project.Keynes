@@ -119,6 +119,40 @@ void test_new_seat_claims_uncovered_without_stealing() {
     for (int32_t c = 8; c < 12; ++c) CHECK(f.cell_district[c] == -1);
 }
 
+void test_newly_owned_cell_claims_nearest_only() {
+    Fixture f;
+    f.districts = {{1, 0}, {2, 10}};
+    claim_newly_owned_cell_for_country(
+        f.topo, f.owners, 0, f.water_cap, 65, f.districts, 5, f.overrides);
+    claim_newly_owned_cell_for_country(
+        f.topo, f.owners, 0, f.water_cap, 65, f.districts, 7, f.overrides);
+    CHECK(f.overrides[5] == 1);  // equal cost: lower district_id wins
+    CHECK(f.overrides[7] == 2);  // shorter path to district 2
+    CHECK(f.overrides.find(3) == f.overrides.end());
+    CHECK(f.overrides.find(4) == f.overrides.end());
+
+    f.solve(65);
+    CHECK(f.cell_district[5] == 1);
+    CHECK(f.cell_district[7] == 2);
+    CHECK(f.cell_district[3] == -1);
+    CHECK(f.cell_district[4] == -1);
+
+    Fixture out_of_range;
+    out_of_range.districts = {{1, 0}, {2, 11}};
+    claim_newly_owned_cell_for_country(
+        out_of_range.topo, out_of_range.owners, 0, out_of_range.water_cap, 25,
+        out_of_range.districts, 3, out_of_range.overrides);
+    CHECK(out_of_range.overrides.empty());
+
+    Fixture water;
+    water.districts = {{1, 0}};
+    water.topo.is_land[3] = 0u;
+    claim_newly_owned_cell_for_country(
+        water.topo, water.owners, 0, water.water_cap, 65, water.districts, 3,
+        water.overrides);
+    CHECK(water.overrides.empty());
+}
+
 void test_free_range_assignment_and_water_crossing() {
     // Line: 0 (land, d1 seat) - 1 (shallow sea) - 2 (island land) - 3 (island land)
     Fixture f;
@@ -316,6 +350,7 @@ void test_error_codes() {
 int main() {
     test_sticky_reconcile_and_single_seat_reach();
     test_new_seat_claims_uncovered_without_stealing();
+    test_newly_owned_cell_claims_nearest_only();
     test_free_range_assignment_and_water_crossing();
     test_seat_move_preserves_members_and_prunes_out_of_reach();
     test_refusals();

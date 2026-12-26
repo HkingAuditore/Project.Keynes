@@ -6557,3 +6557,11 @@ GM 沙盒页新增“一键繁荣所有国家”按钮。动作只提交后台�
 - 六个地理开局夹具、3,650 天正式聚落运行、新档保存读取、第 1、2、5 天检查点续跑和两次同输入确定性验证通过。
 
 - 2026-12-25 军事界面：战线指令只保留固守/稳步推进/全力进攻；原「全线撤回」改为「全部调回」（两步确认，逐个发送 `military.corps.recall`）。底层指令 3 保留。headless：`military_ui_test`、`military_front_card_map_test` 均 0 失败；未在真实游戏窗口试玩。
+
+## 军团单一服役类型与整团战力（2026-12-26）
+
+- 禁止混编、整团换类型、整团战力发布与界面已实现，Windows Debug 编译链接通过（临时输出名，正式 DLL 被运行中的 Godot 占用，尚未覆盖）。
+- 独立原生自测：跳过两项 HEAD 上同样失败的用例（`test_front_campaign`、`test_two_front_campaign`）后 3834 项通过。
+- `military_dossier_test`、`military_front_card_map_test`、`military_campaign_summary_test` 通过。`military_ui_test` 29 处失败，与改动前脚本相同；军团页和战线页截图已人工查看。
+- 仍失败且改动前脚本同样失败：`military_corps_field_test`、`military_corps_personnel_test`、`military_mobilization_test`、`military_front_publication_test`。`military_corps_batch_test` 有相同的脚本错误。`military_native_binding_test` 停在 `neighbor sighting fixture`，性能档 p95 超线。`military_ai_muster_test` 脚本错误后不退出。
+- 门禁：`check_size_ratchet` 在 HEAD 上已超线（本次给 `world_ext_military_section_country_views.inc` 多加 6 行）；`test_architecture_guards` 本机缺编译器环境，7 项未能运行。

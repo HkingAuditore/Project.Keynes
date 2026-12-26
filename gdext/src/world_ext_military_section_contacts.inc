@@ -15,6 +15,8 @@ Dictionary front_assessment_view(const MilitaryFrontAssessment &a) {
     out["own_heads"] = a.own_heads;
     out["own_engaged"] = a.own_engaged;
     out["enemy_heads_min"] = a.enemy_heads_min;
+    out["own_power"] = a.own_power;
+    out["enemy_power_min"] = a.enemy_power_min;
     out["enemy_known"] = sights[a.enemy_known];
     out["verdict"] = verdicts[a.verdict];
     out["attacking"] = a.attacking;

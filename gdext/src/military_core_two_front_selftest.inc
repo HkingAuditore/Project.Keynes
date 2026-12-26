@@ -125,7 +125,7 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     reserve.count = 2;
     ST_CHECK(sim.submit(MCMD_STATE_BUILD, 0, build) && sim.submit(MCMD_FORCE_SET_TARGET, 0, target) &&
         sim.submit(MCMD_POLICY_SET_RESERVE, 0, reserve), "peace: open posts and buy reserves");
-    const std::vector<std::vector<int32_t>> quotas = {{0, 20}, {1, 15}, {0, 10, 1, 5}};
+    const std::vector<std::vector<int32_t>> quotas = {{0, 20}, {1, 15}, {0, 15}};
     int letter = 65;
     for (const auto &quota : quotas) {
         MilitaryCommand group; group.ints = quota; group.longs = {letter++};

@@ -530,6 +530,7 @@ bool has_event(const MilitaryCore &core, uint16_t type) {
 
 #include "military_core_selftest_section_corps.inc"
 #include "military_core_one_body_selftest.inc"
+#include "military_core_service_selftest.inc"
 #include "military_core_selftest_section_recruitment_and_movement.inc"
 #include "military_core_selftest_section_war_peace_save.inc"
 #include "military_core_selftest_section_partial_discharge.inc"
@@ -626,6 +627,7 @@ bool MilitaryCore::self_test(std::string &report) {
         }
     }
     ST_CHECK(test_corps(t, report), "corps registry");
+    if (!test_corps_service(t, report)) return false;
     if (!test_corps_delivery_scale(t, report)) return false;
     if (!test_local_muster(t, report)) return false;
     if (!test_corps_training_and_loss(t, report)) return false;

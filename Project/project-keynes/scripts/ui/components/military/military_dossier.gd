@@ -40,7 +40,7 @@ const ENGAGEMENT_COLUMNS := [
 const FRONT_ARMY_COLUMNS := [
 	{"id": "name", "label": "番号", "expand": true, "min_width": 92.0},
 	{"id": "heads", "label": "兵力", "width": 58.0, "kind": "number"},
-	{"id": "attack", "label": "攻击", "width": 54.0, "optional": true},
+	{"id": "power", "label": "战力", "width": 54.0, "optional": true},
 	{"id": "owner", "label": "归属", "width": 108.0, "optional": true},
 ]
 
