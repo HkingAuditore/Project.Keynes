@@ -35,13 +35,13 @@ const SAME_CELL_COLUMNS := [
 const ENGAGEMENT_COLUMNS := [
 	{"id": "zone", "label": "区域", "expand": true, "min_width": 84.0},
 	{"id": "progress", "label": "攻方进度", "width": 112.0, "kind": "bar"},
-	{"id": "attacker", "label": "攻方", "width": 58.0, "optional": true},
+	{"id": "attacker", "label": "攻方", "width": 96.0, "optional": true},
 ]
 const FRONT_ARMY_COLUMNS := [
 	{"id": "name", "label": "番号", "expand": true, "min_width": 92.0},
 	{"id": "heads", "label": "兵力", "width": 58.0, "kind": "number"},
 	{"id": "attack", "label": "攻击", "width": 54.0, "optional": true},
-	{"id": "owner", "label": "归属", "width": 66.0, "optional": true},
+	{"id": "owner", "label": "归属", "width": 108.0, "optional": true},
 ]
 
 @onready var _sheet: PanelContainer = %Sheet
@@ -96,11 +96,19 @@ var _order_pill: Control
 var _more_menu: MenuButton
 
 
+const PushAxis := preload("res://scripts/ui/components/military/military_front_push_axis.gd")
+var _front_push: Control
 @onready var _field := preload("res://scripts/ui/components/military/military_field_controls.gd").new()
 
 
 func _ready() -> void:
 	_field.build(self)
+	_front_push = PushAxis.new()
+	_front_push.visible = false
+	var scroll_content := _scroll.get_node_or_null("Content") as VBoxContainer
+	if scroll_content != null:
+		scroll_content.add_child(_front_push)
+		scroll_content.move_child(_front_push, mini(_versus.get_index(), scroll_content.get_child_count() - 1))
 	_guard_scene()
 	_apply_deck_styles()
 	_build_header_menu()
@@ -323,6 +331,8 @@ func _switch_kind(kind: String) -> void:
 	%KpiRow.visible = army
 	%StateRule.visible = army
 	%Versus.visible = not army
+	if _front_push != null:
+		_front_push.visible = not army and not (_model.get("front", {}) as Dictionary).get("push", {}).is_empty()
 	%FrontGroup.visible = not army
 	%CommandDeck.visible = army
 	%DetailRule.visible = not army
@@ -385,8 +395,14 @@ func _apply_army(payload: Dictionary) -> void:
 		_peer_stats.set_stats(peers)
 	_apply_kpis(payload.get("kpis", []))
 	var composition: Dictionary = army.get("composition", {})
-	_composition_bar.set_segments(String(composition.get("title", "")),
-		composition.get("segments", []), String(composition.get("total", "")), false)
+	var comp_segments: Array = composition.get("segments", [])
+	var comp_block := get_node_or_null("Sheet/Margin/Body/Scroll/Content/ArmyGroup/CompositionBlock")
+	if comp_block != null:
+		comp_block.visible = not comp_segments.is_empty()
+	_composition_bar.visible = not comp_segments.is_empty()
+	if not comp_segments.is_empty():
+		_composition_bar.set_segments(String(composition.get("title", "")),
+			comp_segments, String(composition.get("total", "")), false)
 	var supply_rows: Array = army.get("supply_rows", [])
 	%SupplyBlock.visible = not supply_rows.is_empty()
 	_supply_bars.visible = not supply_rows.is_empty()
@@ -683,6 +699,11 @@ func _apply_badges(badges: Array) -> void:
 
 func _apply_front(payload: Dictionary) -> void:
 	var front: Dictionary = payload.get("front", {})
+	var push: Dictionary = front.get("push", {})
+	if _front_push != null:
+		_front_push.visible = not push.is_empty()
+		if _front_push.visible:
+			_front_push.display_data(push)
 	var versus: Dictionary = front.get("versus", {})
 	_versus.set_rows(versus.get("rows", []),
 		versus.get("own_color", UITokens.DOSSIER_VERDIGRIS),
@@ -744,7 +765,7 @@ func _visible_blocks() -> Array:
 		blocks = [_peer_stats, %KpiRow, %CompositionBlock, %SupplyBlock,
 			%StatusBlock, %SameCellBlock]
 	else:
-		blocks = [_versus, %FrontFootnote, %FrontArmiesBlock, %EngagementBlock,
+		blocks = [_front_push, _versus, %FrontFootnote, %FrontArmiesBlock, %EngagementBlock,
 			%FrontGroup.get_node("FrontActions")]
 	var visible: Array = []
 	for block in blocks:

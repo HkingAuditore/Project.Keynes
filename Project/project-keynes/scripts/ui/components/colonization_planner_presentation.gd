@@ -56,8 +56,7 @@ static func _layout_left_panel(host) -> void:
 		host._state.source_filter_scroll.visible = false
 	var bottom_reserve := UITokens.ARCHIVE_EDGE_INSET if touch \
 		else (CountryActionBar.BAR_HEIGHT + UITokens.ARCHIVE_EDGE_INSET)
-	var avail_h := maxf(0.0, viewport_size.y - host.position.y - bottom_reserve)
-	var full_h := avail_h if touch else minf(avail_h, 680.0)
+	var full_h := maxf(0.0, viewport_size.y - host.position.y - bottom_reserve)
 	host.size = Vector2(minf(target_w, 520.0) if picking_map else target_w,
 		118.0 if picking_map else full_h)
 	var narrow = host.size.x < 520.0
@@ -93,8 +92,13 @@ static func _layout_left_panel(host) -> void:
 			tools.visible = false
 	var list_pane = host.get_node("%ListPane") as Control
 	var preview_scroll = host.get_node("%PreviewScroll") as Control
-	list_pane.size_flags_stretch_ratio = 0.42 if narrow else 0.47
-	preview_scroll.size_flags_stretch_ratio = 0.58 if narrow else 0.53
+	var list_ratio := 0.42 if narrow else 0.47
+	if not narrow and not touch:
+		# Keep the family list readable while assigning most extra width to details.
+		var width_fraction := clampf(inverse_lerp(540.0, 680.0, host.size.x), 0.0, 1.0)
+		list_ratio = lerpf(0.44, 0.34, width_fraction)
+	list_pane.size_flags_stretch_ratio = list_ratio
+	preview_scroll.size_flags_stretch_ratio = 1.0 - list_ratio
 	host.TargetProspect.paint(host)
 
 static func _apply_narrow_density(host, narrow: bool) -> void:

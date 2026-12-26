@@ -104,8 +104,41 @@ func _run() -> void:
 		int(occupancy.get("stats", {}).get("count", 0)) == 1)
 
 	_check_runtime_refresh(map, world)
+	_check_colonization_suitability()
 	print("=== map overlay cell LUT: %d checks, %d failures ===" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
+
+
+func _check_colonization_suitability() -> void:
+	var map := MapData.new(7, 1)
+	for q in range(7):
+		var cell := HexCell.new(q, 0)
+		cell.passable_land = q != 5
+		map.set_cell(cell)
+	map.rebuild_soa_from_cells()
+	map.visible_arr = PackedByteArray([1, 1, 0, 1, 1, 1, 0])
+	map.explored_arr = PackedByteArray([1, 1, 1, 1, 1, 1, 0])
+	map.is_water_arr = PackedByteArray([0, 0, 0, 1, 0, 0, 0])
+	map.country_slot_arr = PackedInt32Array([-1, -1, -1, -1, 0, -1, -1])
+	map.temp_arr.fill(0.52)
+	map.moisture_arr.fill(0.58)
+	map.elevation_arr.fill(0.50)
+	map.vegetation_vitality_arr.fill(1.0)
+	map.vegetation_vitality_arr[1] = 0.0
+	var world := WorldData.new()
+	world.lut_dims = Vector2i(8, 1)
+	var mode := OverlayMode.MODE.COLONIZATION_SUITABILITY
+	var result := DataOverlayBaker.bake_cell_lut(map, world, mode, null, 0.0)
+	var buf: PackedByteArray = result.buf
+	_expect("best terrain is 100% and low vitality reduces the score to 76%",
+		buf[0] == 255 and buf[3] == 255 and buf[4] == roundi(0.76 * 255.0) and buf[7] == 255)
+	_expect("explored out of sight, water, owned land, barriers, and unexplored cells are transparent",
+		buf[11] == 0 and buf[15] == 0 and buf[19] == 0 and buf[23] == 0 and buf[27] == 0)
+	map.visible_arr[0] = 0
+	map.visible_arr[2] = 1
+	var next := DataOverlayBaker.bake_cell_lut(map, world, mode, null, 0.0)
+	_expect("rebake removes lost visibility and colors newly visible land",
+		next.buf[3] == 0 and next.buf[11] == 255)
 
 
 func _check_runtime_refresh(map: MapData, world: WorldData) -> void:

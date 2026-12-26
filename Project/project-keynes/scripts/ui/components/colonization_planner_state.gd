@@ -77,7 +77,6 @@ var prospect_card: Control
 var prospect_icon: IconBadge
 var prospect_title: Label
 var prospect_subtitle: Label
-var prospect_locate_button: Button
 var prospect_retarget_button: Button
 var prospect_facts: InspectorFactGrid
 var prospect_resource_kicker: Label

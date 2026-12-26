@@ -300,7 +300,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
             (controller_of(cell) >= 0 && controller_of(cell) != owner)) continue;
         const auto locked = reservations.reserved(i);
         const auto posted = digest.cell_soldiers[cell];
-        auto &limit = available.emplace(cell, posted - std::max<int64_t>(1, posted / 10)).first->second;
+        auto &limit = available.emplace(cell, posted).first->second;
         const auto free = std::min(limit, _lots.count[i] - locked);
         if (free <= 0) continue;
         sources[found->first].push_back({i, free});

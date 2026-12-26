@@ -263,8 +263,22 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         if (cmd.value > 0) _player_command_rejections.push_back({op, cmd.value, reason});
         return;
     }
+    auto maybe_default_advance = [&](uint64_t front_id, uint64_t country) {
+        auto f = std::lower_bound(_fronts.begin(), _fronts.end(), front_id,
+            [](const auto &front, uint64_t id) { return front.id < id; });
+        if (f == _fronts.end() || f->id != front_id) return;
+        const auto *war = find_war_const(f->war);
+        if (!war) return;
+        const int side = war->attacker_handle == country ? 0 : 1;
+        if (f->orders[side] != 0) return;
+        const bool already_staffed = std::any_of(_corps.begin(), _corps.end(), [&](const MilitaryCorps &c) {
+            return !c.is_template && !c.closing && c.front == front_id && c.country == country;
+        });
+        if (!already_staffed) f->orders[side] = 1;
+    };
     if (military_corps_batch(cmd.op)) {
         // All targets and the source were checked before touching the first row.
+        if (cmd.op == MCMD_CORPS_DEPLOY_BATCH) maybe_default_advance(cmd.other, cmd.country);
         for (auto id : cmd.longs) {
             auto row = find_group(_corps, id);
             if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE)
@@ -299,6 +313,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
             [](const auto &c, uint64_t id) { return c.id < id; });
         const bool next_recalling = cmd.op == MCMD_CORPS_RECALL;
         const uint64_t next_front = next_recalling ? 0 : cmd.other;
+        if (!next_recalling) maybe_default_advance(next_front, cmd.country);
         const bool changed = row.front != next_front || row.recalling != next_recalling || row.opening != 0;
         row.recalling = next_recalling;
         row.front = next_front;

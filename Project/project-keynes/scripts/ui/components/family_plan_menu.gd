@@ -1,5 +1,5 @@
 extends MenuButton
-## Session notes only. Never retain a route token or submit a saved command.
+## Map layer selection and family placement previews for the dispatch panel.
 const PlacementVisibility = preload("res://scripts/rendering/family_placement_visibility.gd")
 var _fixed := {}
 var _fixed_map := 0
@@ -8,16 +8,10 @@ var _fixed_day := -2
 var _fixed_revision := -2
 const Copy = preload("res://scripts/family/family_build_copy.gd")
 const LAYERS := ["开拓路线", "家族分布", "目标适配", "联动来源"]
-signal registry_requested
 signal branch_previewed(stable: int, source: int, handle: int)
 signal comparison(stable: int, source: int, handle: int, caption: String)
 var layer := 0
-var plans: Array[Dictionary] = []
-const REMOVE_CURRENT := 300000
-const CLEAR_ALL := 300001
 var pending_by_sequence := {}
-var restoring := {}
-var _remove_note := {}
 var panel
 var placement: Label
 var hover_note: Label
@@ -144,12 +138,10 @@ func bind(host) -> void:
 	hover_note.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
 	hover_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.closed.connect(preview.bind({}))
-	text = "规划"
-	flat = false
-	theme_type_variation = &"PKDossierChip"
-	custom_minimum_size = Vector2(68, 36)
+	IconButton.apply(self, &"hud.overlay.geography", IconButton.SMALL, "开拓地图图层")
+	theme_type_variation = &"PKIconButton"
+	custom_minimum_size = Vector2(40, 36)
 	get_popup().add_theme_font_size_override("font_size", 16)
-	get_popup().add_theme_color_override("font_disabled_color", UITokens.ARCHIVE_INK_MUTED)
 	get_popup().about_to_popup.connect(rebuild)
 	get_popup().id_pressed.connect(activate)
 	panel._start.get_parent().add_child(self)
@@ -168,13 +160,9 @@ func reset() -> void:
 	hover_cell(-1)
 	layer = 0
 	pending_by_sequence.clear()
-	plans.clear()
-	restoring = {}
-	_remove_note = {}
 	get_popup().hide()
 	get_popup().clear()
 	preview({})
-	text = "规划"
 
 func pending_here() -> bool:
 	return panel._target_cell >= 0 and panel._target_cell in pending_by_sequence.values()
@@ -206,116 +194,17 @@ func settled_elsewhere(result: Dictionary, message: String) -> bool:
 		panel._feedback.show()
 	return true
 
-func _same_route(p: Dictionary, q: Dictionary) -> bool:
-	return not p.is_empty() and p.family == q.get("family_handle") and p.source == q.get("source_cell") and p.target == q.get("target_cell")
-
-func initial_population(quote: Dictionary, maximum: int) -> int:
-	# Consume once, even if a late response selects another route.
-	var note := restoring
-	restoring = {}
-	return note.population if _same_route(note, quote) else maximum
-
-func _current_note() -> Dictionary:
-	if panel._current_tab != "quotes": return {}
-	if not restoring.is_empty() and restoring.target == panel._target_cell and restoring.family == panel._family_filter:
-		return restoring
-	for p in plans:
-		if p.target == panel._target_cell and _same_route(p, panel._selected_quote): return p
-	return {}
-
-func _can_add() -> bool:
-	var q: Dictionary = panel._selected_quote
-	var info: Dictionary = q.get("placement", {})
-	return panel._current_tab == "quotes" and panel._detail_valid and panel._target_cell >= 0 \
-		and info.get("target_cell") == panel._target_cell and q.get("target_cell") == panel._target_cell \
-		and info.get("stable_id", 0) != 0 and q.get("family_handle", 0) != 0 and not pending_here()
-
-func _route_titles() -> PackedStringArray:
-	# Terrain descriptions need not be unique. Add location IDs only on collision.
-	var titles := PackedStringArray()
-	var seen := {}
-	for p in plans:
-		var title := "%s → %s" % [p.title, panel._cell_name(p.target)]
-		titles.append(title)
-		seen[title] = seen.has(title)
-	for i in plans.size():
-		if seen[titles[i]]:
-			titles[i] += "（%d→%d）" % [plans[i].source + 1, plans[i].target + 1]
-	return titles
-
 func rebuild() -> void:
 	var menu := get_popup()
 	menu.clear()
-	_remove_note = _current_note()
-	if _remove_note.is_empty():
-		menu.add_item("加入当前规划", 0)
-		menu.set_item_disabled(0, not _can_add())
-	else:
-		menu.add_item("移除此项", REMOVE_CURRENT)
-	var titles := _route_titles()
-	for i in plans.size():
-		var p := plans[i]
-		var state := "需重新报价"
-		var q: Dictionary = panel._selected_quote
-		if p.target in pending_by_sequence.values():
-			state = "待出发"
-		elif is_same(p, _remove_note) and q.get("quote_token", 0) > 0:
-			if p.population > q.get("maximum_population", 0): state = "等待人口"
-			elif panel._detail_valid and not panel._start.disabled and int(panel._population.value) == p.population \
-					and q.get("placement", {}).get("stable_id") == p.stable:
-				state = "可派遣"
-		menu.add_item("%s · %d人 · %s" % [titles[i], p.population, state], i + 1)
-	if plans.size() > 1 or (plans.size() == 1 and _remove_note.is_empty()): menu.add_item("清空规划", CLEAR_ALL)
-	menu.add_separator()
-	menu.add_item("全国族谱", 200000)
-	menu.add_separator()
 	for i in LAYERS.size():
 		menu.add_radio_check_item(LAYERS[i], 100000 + i)
 		menu.set_item_checked(menu.item_count - 1, i == layer)
 
 func activate(id: int) -> void:
-	if id == 200000:
-		registry_requested.emit()
-		return
 	if id >= 100000 and id < 100000 + LAYERS.size():
 		layer = id - 100000
 		panel._publish_planning_context()
-		return
-	if id == REMOVE_CURRENT:
-		if _remove_note.is_empty() or not is_same(_remove_note, _current_note()): return
-		if is_same(restoring, _remove_note): restoring = {}
-		plans.erase(_remove_note)
-		_remove_note = {}
-		text = "规划 %d" % plans.size() if not plans.is_empty() else "规划"
-		return
-	if id == CLEAR_ALL:
-		plans.clear()
-		restoring = {}
-		text = "规划"
-		return
-	if id < 0 or id > plans.size(): return
-	if id == 0:
-		var q: Dictionary = panel._selected_quote
-		if not _can_add(): return
-		# A note reserves nothing. The signed detail already includes the house
-		# identity; a second async snapshot can still be pending on the first click.
-		# Revalidate that identity and requote when reopening the draft below.
-		for p in plans:
-			if p.stable == q.placement.stable_id and p.source == q.source_cell and p.target == panel._target_cell: return
-		plans.append({"stable":q.placement.stable_id, "family":q.family_handle, "source":q.source_cell,
-			"title":q.get("display_name", "家族"), "target":panel._target_cell, "population":int(panel._population.value)})
-		text = "规划 %d" % plans.size()
-		return
-	var p := plans[id - 1]
-	# Restoring a draft only opens a quote. Validate the returned identity
-	# at the point the detail would enable dispatch, not via a second stream.
-	panel.open_target(p.target, p.family, p.source, 0, p)
-
-func matches_draft(detail: Dictionary, quote: Dictionary) -> bool:
-	for p in plans:
-		if _same_route(p, quote):
-			return detail.get("placement", {}).get("stable_id", 0) == p.stable
-	return true
 
 func leave_comparison() -> void:
 	display_branch()

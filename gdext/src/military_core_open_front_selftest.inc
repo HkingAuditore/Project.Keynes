@@ -303,5 +303,55 @@ bool test_open_front_routes(const MilitaryTerrainInput &t, std::string &report) 
         for (int i = 0; i < 40 && home.recalling; ++i) ST_CHECK(peace.day(), "return day " + peace.sim.error);
         ST_CHECK(!home.recalling && peace.sim.core._armies.cell[peace.army] == cell_at(4, 4), "and it reaches the capital");
     }
+    {   // An occupied exclave of our own remains openable even with a stale fog view or stale front contact.
+        OpenFrontWorld w;
+        ST_CHECK(w.init(t, false), "occupied exclave world " + w.sim.error);
+        auto &core = w.sim.core;
+        const int32_t exclave = cell_at(10, 8);
+        w.sim.dg.cell_owner_slot[exclave] = 0;
+        core._last_digest = w.sim.dg;
+        core.set_controller(exclave, 1);
+        core.set_exploration_view(0, std::vector<uint8_t>(t.cell_count, 0).data(), t.cell_count, 1, 2);
+        // Simulate a stale front from yesterday whose edge once faced the exclave.
+        MilitaryFront stale;
+        stale.id = core._next_front_id++;
+        stale.war = 1;
+        stale.last_contact = core.last_day() - 1;
+        for (int dir = 0; dir < 6; ++dir) {
+            if (t.neighbors[size_t(cell_at(10, 7)) * 6 + size_t(dir)] == exclave)
+                stale.edges.push_back(uint32_t(cell_at(10, 7)) * 6u + uint32_t(dir));
+        }
+        ST_CHECK(!stale.edges.empty(), "stale front fixture locates exclave edge");
+        core._fronts.push_back(stale);
+        const auto rows = core.border_segments(core._wars.front(), 0, w.sim.dg);
+        bool has_exclave = false;
+        for (const auto &seg : rows)
+            has_exclave |= std::binary_search(seg.cells.begin(), seg.cells.end(), exclave);
+        ST_CHECK(has_exclave, "occupied exclave of our own is offered even with stale fog and stale front");
+        core.prepare_open_front_quotes(0);
+        ST_CHECK(!core._open_front_quotes.empty() &&
+            std::any_of(core._open_front_quotes.front().segment.cells.begin(),
+                        core._open_front_quotes.front().segment.cells.end(),
+                        [exclave](int32_t c) { return c == exclave; }),
+            "our occupied exclave is prioritized first in open-front quotes");
+        // If our own land touches the exclave, it is already covered by a normal front.
+        w.sim.dg.cell_owner_slot[cell_at(10, 7)] = 0;
+        core._last_digest = w.sim.dg;
+        bool still_offered = false;
+        for (const auto &seg : core.border_segments(core._wars.front(), 0, w.sim.dg))
+            still_offered |= std::binary_search(seg.cells.begin(), seg.cells.end(), exclave);
+        ST_CHECK(!still_offered, "occupied cell touching our own land belongs to an existing front");
+        // If surrounded entirely by enemy land, it cannot be bypassed directly.
+        w.sim.dg.cell_owner_slot[cell_at(10, 7)] = 1;
+        for (int dir = 0; dir < 6; ++dir) {
+            const int32_t nb = t.neighbors[size_t(exclave) * 6 + size_t(dir)];
+            if (nb >= 0) w.sim.dg.cell_owner_slot[nb] = 1;
+        }
+        core._last_digest = w.sim.dg;
+        bool surrounded_offered = false;
+        for (const auto &seg : core.border_segments(core._wars.front(), 0, w.sim.dg))
+            surrounded_offered |= std::binary_search(seg.cells.begin(), seg.cells.end(), exclave);
+        ST_CHECK(!surrounded_offered, "exclave completely surrounded by enemy land is not bypass-offered");
+    }
     return true;
 }

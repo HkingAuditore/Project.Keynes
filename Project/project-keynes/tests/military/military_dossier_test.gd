@@ -343,6 +343,12 @@ func _test_view_model_shapes() -> void:
 		"versus rows are ordered by player question: %s" % str(labels))
 	_expect(versus.has("own_color") and versus.has("enemy_color"),
 		"the versus model carries both side colours")
+	_expect(String(versus.get("own_label", "")) != "我方" and String(versus.get("enemy_label", "")) != "敌方",
+		"versus labels use real country names instead of generic placeholders: %s / %s" % [
+			String(versus.get("own_label", "")), String(versus.get("enemy_label", ""))])
+	var push: Dictionary = front_data.get("push", {})
+	_expect(not push.is_empty() and push.has("push_q16"),
+		"the front model carries push progress for display")
 	_expect(not front_data.has("engagement_visible") == false,
 		"the front model reports engagement visibility")
 	_expect(vm.front_dossier({}).is_empty(), "an empty sector builds nothing")

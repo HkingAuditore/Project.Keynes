@@ -89,22 +89,45 @@ static func treaties(dip: Dictionary, day: int, pending: Dictionary = {}, refuse
 	return out
 
 
-static func trade(dip: Dictionary, import_bp: int = -1, pending: Dictionary = {}) -> Dictionary:
-	var ours := stance(bool(dip.get("embargo_by_us", false)), int(dip.get("tariff_default_bp", 10000)))
-	var theirs := stance(bool(dip.get("embargo_by_them", false)), int(dip.get("their_tariff_default_bp", 10000)))
-	var goods := _dict(dip.get("tariff_goods")).size()
+static func trade(dip: Dictionary, import_bp: int = -1, pending: Dictionary = {}, export_bp: int = -1) -> Dictionary:
+	var embargo_us := bool(dip.get("embargo_by_us", false))
+	var embargo_them := bool(dip.get("embargo_by_them", false))
+	var import_mult := int(dip.get("tariff_default_bp", 10000))
+	var export_mult := int(dip.get("export_tariff_default_bp", import_mult))
+	var ours := stance(embargo_us, import_mult)
+	var ours_export := stance(embargo_us, export_mult)
+	var theirs_import := stance(embargo_them, int(dip.get("their_tariff_default_bp", 10000)))
+	var theirs_export := stance(embargo_them, int(dip.get("their_export_tariff_default_bp",
+		int(dip.get("their_tariff_default_bp", 10000)))))
+	var goods := _dict(dip.get("tariff_goods")).size() + _dict(dip.get("export_tariff_goods")).size()
 	var effect := ""
-	if ours == "embargo" or theirs == "embargo":
+	if embargo_us or embargo_them:
 		effect = "双边贸易已停"
-	elif import_bp == 0:
-		effect = "本国未征进口税，调整无效"
-	elif import_bp > 0:
-		var actual := roundi(import_bp * float(dip.get("tariff_default_bp", 10000)) / 10000.0)
-		effect = "%s进口税 %s" % ["自定义 · " if ours == "custom" else "", percent(actual)]
-		if actual != import_bp:
-			effect = "进口税 %s 调为 %s" % [percent(import_bp), percent(actual)]
-	return {"stance": ours, "theirs": theirs, "theirs_text": "对方对我：%s" % DiplomacyText.STANCE[theirs],
-		"effect": effect, "goods": goods, "goods_text": "%d 种单独定税" % goods if goods > 0 else "",
+	else:
+		var parts := PackedStringArray()
+		if import_bp == 0:
+			parts.append("本国未征进口税，调整无效")
+		elif import_bp > 0:
+			var actual := roundi(import_bp * float(import_mult) / 10000.0)
+			if actual != import_bp:
+				parts.append("进口税 %s 调为 %s" % [percent(import_bp), percent(actual)])
+			else:
+				parts.append("%s进口税 %s" % ["自定义 · " if ours == "custom" else "", percent(actual)])
+		if export_bp == 0:
+			parts.append("未征出口税")
+		elif export_bp > 0:
+			var actual_exp := roundi(export_bp * float(export_mult) / 10000.0)
+			if actual_exp != export_bp:
+				parts.append("出口税 %s 调为 %s" % [percent(export_bp), percent(actual_exp)])
+			else:
+				parts.append("出口税 %s" % percent(actual_exp))
+		effect = " · ".join(parts)
+	var theirs_text := "对方对我：%s" % DiplomacyText.STANCE[theirs_import]
+	if theirs_import != theirs_export and theirs_import != "embargo":
+		theirs_text = "对方对我：进口 %s / 出口 %s" % [DiplomacyText.STANCE[theirs_import], DiplomacyText.STANCE[theirs_export]]
+	return {"stance": ours, "export_stance": ours_export, "embargo": embargo_us,
+		"theirs": theirs_import, "theirs_text": theirs_text,
+		"effect": effect, "goods": goods, "goods_text": "%d 项单品定税" % goods if goods > 0 else "",
 		"pending": pending.has("trade")}
 
 

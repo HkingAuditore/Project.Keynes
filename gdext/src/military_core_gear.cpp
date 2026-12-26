@@ -35,10 +35,14 @@ const MilitaryCorps *MilitaryCore::corps_of_army(int32_t army_slot) const {
 int64_t MilitaryCore::quota_heads(const MilitaryCorps &row, size_t pair) const {
     const int64_t quota = row.quotas[pair + 1];
     const size_t unit = size_t(row.quotas[pair]);
-    if (row.is_template || unit >= _catalog.units.size() || !_catalog.units[unit].mobilized) return quota;
+    if (row.is_template || unit >= _catalog.units.size()) return quota;
+    const MilitaryUnitType &u = _catalog.units[unit];
+    if (!u.mobilized) return quota;
     const int32_t owner = country_slot_for_handle(row.country);
     if (owner < 0 || size_t(owner) >= _policies.size()) return 0;
-    return quota * std::min<int64_t>(3, _policies[owner].mobilization) / 3;
+    const bool at_war = country_at_war(owner);
+    if (u.is_default_militia) return at_war ? quota : 0;
+    return at_war ? quota : (quota + 1) / 2;
 }
 
 int64_t MilitaryCore::gear_need(int64_t heads, int32_t share_bp, const MilitaryGear &gear) const {

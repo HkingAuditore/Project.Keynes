@@ -138,8 +138,12 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
         }
         const auto cell = a.cell[s];
         if (returning && (!is_goal(cell) || a.engagement[s] >= 0)) all_home = false;
-        if (army_lane_pending(s) || a.stance[s] == MILITARY_STANCE_RETREAT ||
-            std::any_of(row.returns.begin(), row.returns.end(), [handle](const auto &r) { return r.army == handle; })) continue;
+        if (a.stance[s] == MILITARY_STANCE_RETREAT) { report(CORPS_RECOVERING); continue; }
+        if (std::any_of(row.returns.begin(), row.returns.end(), [handle](const auto &r) { return r.army == handle; })) {
+            if (returning) report(CORPS_RETURNING);
+            continue;
+        }
+        if (army_lane_pending(s)) continue;
         if (a.engagement[s] >= 0) {
             const auto index = a.engagement[s];
             const auto &e = _engagements[index];
@@ -185,8 +189,11 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
             if (returning) { stop(a, s); continue; }
             if (!order) { stop(a, s); report(CORPS_HOLDING); continue; }
             const int32_t threshold = MILITARY_Q16 * (order == 1 ? 3 : 1) / 4;
+            const int32_t max_org = std::max(1, army_max_organization_q16(s));
+            const int32_t norm_org = int32_t(std::min<int64_t>(MILITARY_Q16,
+                int64_t(a.organization_q16[s]) * MILITARY_Q16 / max_org));
             const int32_t factors[] = {a.supply_ratio_q16[s], a.ration_ratio_q16[s],
-                                       a.organization_q16[s], a.morale_q16[s]};
+                                       norm_org, a.morale_q16[s]};
             bool blocked = false;
             for (size_t i = 0; i < row.blocked_q16.size(); ++i) {
                 if (factors[i] >= threshold) continue;
@@ -225,6 +232,6 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
             a.stance[s] = !advance ? MILITARY_STANCE_HOLD : order == 1 ? MILITARY_STANCE_ADVANCE : MILITARY_STANCE_ASSAULT;
         report(returning ? CORPS_RETURNING : advance ? CORPS_ADVANCING : CORPS_DEPLOYING);
     }
-    if (row.recalling && all_home && row.incoming.empty()) row.recalling = false;
+    if (row.recalling && all_home && row.incoming.empty() && row.returns.empty()) row.recalling = false;
 }
 } // namespace pk

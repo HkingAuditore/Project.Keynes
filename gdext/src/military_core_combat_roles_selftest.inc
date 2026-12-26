@@ -40,7 +40,7 @@ bool test_combat_width(const MilitaryTerrainInput &t, std::string &report) {
             const int a = f.attack(0, 0, attackers);
             f.run();
             gain += f.progress(0) - 32768;
-            tired += MILITARY_Q16 - f.sim.core._armies.organization_q16[a];
+            tired += f.sim.core.army_max_organization_q16(a) - f.sim.core._armies.organization_q16[a];
             lost += f.sim.core._engagements[0].casualties_attacker;
         }
         return true;

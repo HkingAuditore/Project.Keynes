@@ -72,6 +72,7 @@ void MilitaryCore::sign_treaty(uint8_t kind, uint64_t from, uint64_t to, int64_t
                 DiplomacyDirectedRow &dir = ensure_diplo_directed(p, q);
                 dir.embargo = 0;
                 dir.tariff_default_bp = std::min(dir.tariff_default_bp, DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP);
+                dir.export_tariff_default_bp = std::min(dir.export_tariff_default_bp, DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP);
                 dir.trade_policy_day = day;
             }
             goodwill = 10;

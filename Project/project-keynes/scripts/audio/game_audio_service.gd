@@ -298,8 +298,31 @@ func set_active_suite_emotion(tension: float, war: float, ceremony: float,
 	return ok
 
 
-## 驱动 AoE4 式离散音乐状态与活跃度（触发 FMOD 量化间奏 Transition Region）。
-## 从非探索状态切回 Explore (0) 时轮换 ExploreEntry (0/1/2)，避免每次都重置回第 1 首探索曲开头。
+## Music_v5 组曲在 FMOD 工程 Metadata/Event 里的 LoopRegion 终点（毫秒）。
+## 顺序为探索、繁荣、紧张、战争。相邻区间间隔 1 秒，庆典复用繁荣区间。
+const FMOD_SCORE_END_MS := {
+	&"stone_age_suite": [446141, 582168, 703201, 839228],
+	&"agrarian_age_suite": [446141, 582168, 703201, 839228],
+	&"kingdom_age_suite": [446089, 582168, 703201, 839228],
+	&"empire_age_suite": [446141, 582168, 703201, 839228],
+	&"exploration_age_suite": [446167, 582246, 703279, 839306],
+	&"enlightenment_age_suite": [424570, 558060, 675450, 810500],
+	&"steam_age_suite": [428620, 561520, 676910, 804250],
+	&"electric_age_suite": [420870, 552660, 670410, 797610],
+	&"atomic_age_suite": [414570, 545660, 657200, 785740],
+	&"information_age_suite": [421170, 548810, 665510, 789900],
+	&"intelligence_age_suite": [423130, 547370, 654960, 785400],
+}
+const FMOD_SCORE_CROSSFADE_MS := 2800
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if _music != 0 and not _lifecycle_paused and (_fmod_suite_state != 0 or _pending_suite_state > 0):
+		_update_fmod_suite_state()
+
+
+## 局势变化只提交最新请求。正在播放的状态曲在尾声交棒。
 func set_active_suite_music_state(state: int, activity: float = -1.0,
 		ignore_seek_speed: bool = false) -> bool:
 	var clamped_state := clampi(state, 0, 4)
@@ -311,16 +334,48 @@ func set_active_suite_music_state(state: int, activity: float = -1.0,
 		return _native.set_music_state(clamped_state)
 	if _music == 0:
 		return false
-	if clamped_state == 0 and prev_state != 0:
-		_explore_entry_index = (_explore_entry_index + 1) % 3
-		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
-			"ExploreEntry", float(_explore_entry_index), true)
-	var ok := int(ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
-		"MusicState", float(clamped_state), ignore_seek_speed)) == 0
+	var ok := true
+	if FMOD_SCORE_END_MS.has(_music_key):
+		if clamped_state != prev_state:
+			_pending_suite_state = clamped_state
+	else:
+		ok = int(ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
+			"MusicState", float(clamped_state), ignore_seek_speed)) == 0
 	if activity >= 0.0:
 		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
 			"Activity", _last_activity, ignore_seek_speed)
 	return ok
+
+
+func _update_fmod_suite_state() -> void:
+	if int(round(float(ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name",
+			_music, "LoopSection")))) != 0:
+		return
+	var ends: Array = FMOD_SCORE_END_MS[_music_key]
+	var position := int(ClassDB.class_call_static("StudioEventInstance", "get_timeline_position", _music))
+	var current_track := 1 if _fmod_suite_state == 4 else _fmod_suite_state
+	var next := maxi(_pending_suite_state, 0)
+	var next_track := 1 if next == 4 else next
+	if current_track == 0:
+		if position < 0 or position >= int(ends[0]):
+			return
+	else:
+		var end := int(ends[current_track])
+		if position < end - FMOD_SCORE_CROSSFADE_MS or position >= end:
+			return
+		if next_track == current_track:
+			next = 0
+	if next == 0:
+		var entry := (_explore_entry_index + 1) % 3
+		if int(ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
+				"ExploreEntry", float(entry), true)) != 0:
+			return
+	if int(ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
+			"MusicState", float(next), true)) == 0:
+		if next == 0:
+			_explore_entry_index = (_explore_entry_index + 1) % 3
+		_fmod_suite_state = next
+		_pending_suite_state = -1
 
 
 ## 启动石器时代交互式配乐组曲。

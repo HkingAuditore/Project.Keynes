@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/diplomacy_workspace.gd" id="ws"]
 [ext_resource type="Script" path="res://scripts/ui/components/military/military_frame_panel.gd" id="frame"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/ui/components/diplomacy/treaty_row.gd" id="treaty"]
 [ext_resource type="Script" path="res://scripts/ui/components/diplomacy/trade_stance.gd" id="trade"]
 [ext_resource type="Script" path="res://scripts/ui/components/diplomacy/action_confirm.gd" id="confirm"]
+[ext_resource type="Script" path="res://scripts/ui/components/diplomacy/market_prices_panel.gd" id="market"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_stacked_bar.gd" id="stacked"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/inspector_fact_grid.gd" id="facts"]
 [ext_resource type="Script" path="res://scripts/ui/components/diplomacy/crest.gd" id="crest"]
@@ -166,7 +167,7 @@ follow_focus = true
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 3
+theme_override_constants/separation = 6
 
 [node name="BackButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 unique_name_in_owner = true
@@ -207,6 +208,15 @@ theme_type_variation = &"PKDossierCaption"
 text_overrun_behavior = 3
 text = ""
 
+[node name="LocateButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+custom_minimum_size = Vector2(76, 32)
+theme_type_variation = &"PKSlipButton"
+text = "地图定位"
+tooltip_text = "在地图上查看该国领土"
+
 [node name="OpinionTag" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetHeader"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -215,352 +225,185 @@ theme_type_variation = &"PKPaperTag"
 theme_override_font_sizes/font_size = 19
 text = ""
 
+[node name="KpiStrip" type="GridContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+columns = 6
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 4
+
+[node name="Kpi0" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Label" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi0"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "时代"
+
+[node name="Value" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi0"]
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+theme_override_font_sizes/font_size = 16
+text = "—"
+
+[node name="Kpi1" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Label" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi1"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "年 GDP"
+
+[node name="Value" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi1"]
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+theme_override_font_sizes/font_size = 16
+text = "—"
+
+[node name="Kpi2" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Label" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi2"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "人口"
+
+[node name="Value" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi2"]
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+theme_override_font_sizes/font_size = 16
+text = "—"
+
+[node name="Kpi3" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Label" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi3"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "兵力"
+
+[node name="Value" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi3"]
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+theme_override_font_sizes/font_size = 16
+text = "—"
+
+[node name="Kpi4" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Label" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi4"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "科技"
+
+[node name="Value" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi4"]
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+theme_override_font_sizes/font_size = 16
+text = "—"
+
+[node name="Kpi5" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Label" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi5"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "国库"
+
+[node name="Value" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/KpiStrip/Kpi5"]
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+theme_override_font_sizes/font_size = 16
+text = "—"
+
 [node name="Attitude" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("attitude")
 
-[node name="TreatyRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+[node name="SheetTabBar" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TabDiplomacyBtn" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetTabBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 34)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = "外交与条约"
+
+[node name="TabMarketBtn" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetTabBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 34)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = "市场与物价"
+
+[node name="TabPowerBtn" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/SheetTabBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 34)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = "国力与往来"
+
+[node name="TabRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 layout_mode = 2
 script = ExtResource("rule")
+seed_value = 7
 
-[node name="TreatyRows" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+[node name="TabDiplomacy" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 1
+theme_override_constants/separation = 5
 
-[node name="Treaty0" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows"]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 28)
-script = ExtResource("treaty")
-theme_override_constants/separation = 10
-
-[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty0" instance=ExtResource("badge")]
-layout_mode = 2
-custom_minimum_size = Vector2(26, 26)
-size_flags_vertical = 4
-
-[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty0"]
-layout_mode = 2
-custom_minimum_size = Vector2(76, 0)
-theme_type_variation = &"PKDossierBody"
-text = ""
-
-[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty0"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 0
-theme_type_variation = &"PKDossierLink"
-text_overrun_behavior = 3
-text = ""
-
-[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty0"]
-layout_mode = 2
-custom_minimum_size = Vector2(92, 26)
-size_flags_vertical = 4
-theme_type_variation = &"PKSlipButton"
-text = ""
-
-[node name="Treaty1" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows"]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 28)
-script = ExtResource("treaty")
-theme_override_constants/separation = 10
-
-[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty1" instance=ExtResource("badge")]
-layout_mode = 2
-custom_minimum_size = Vector2(26, 26)
-size_flags_vertical = 4
-
-[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty1"]
-layout_mode = 2
-custom_minimum_size = Vector2(76, 0)
-theme_type_variation = &"PKDossierBody"
-text = ""
-
-[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty1"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 0
-theme_type_variation = &"PKDossierLink"
-text_overrun_behavior = 3
-text = ""
-
-[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty1"]
-layout_mode = 2
-custom_minimum_size = Vector2(92, 26)
-size_flags_vertical = 4
-theme_type_variation = &"PKSlipButton"
-text = ""
-
-[node name="Treaty2" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows"]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 28)
-script = ExtResource("treaty")
-theme_override_constants/separation = 10
-
-[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty2" instance=ExtResource("badge")]
-layout_mode = 2
-custom_minimum_size = Vector2(26, 26)
-size_flags_vertical = 4
-
-[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty2"]
-layout_mode = 2
-custom_minimum_size = Vector2(76, 0)
-theme_type_variation = &"PKDossierBody"
-text = ""
-
-[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty2"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 0
-theme_type_variation = &"PKDossierLink"
-text_overrun_behavior = 3
-text = ""
-
-[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty2"]
-layout_mode = 2
-custom_minimum_size = Vector2(92, 26)
-size_flags_vertical = 4
-theme_type_variation = &"PKSlipButton"
-text = ""
-
-[node name="Treaty3" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows"]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 28)
-script = ExtResource("treaty")
-theme_override_constants/separation = 10
-
-[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty3" instance=ExtResource("badge")]
-layout_mode = 2
-custom_minimum_size = Vector2(26, 26)
-size_flags_vertical = 4
-
-[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty3"]
-layout_mode = 2
-custom_minimum_size = Vector2(76, 0)
-theme_type_variation = &"PKDossierBody"
-text = ""
-
-[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty3"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 0
-theme_type_variation = &"PKDossierLink"
-text_overrun_behavior = 3
-text = ""
-
-[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty3"]
-layout_mode = 2
-custom_minimum_size = Vector2(92, 26)
-size_flags_vertical = 4
-theme_type_variation = &"PKSlipButton"
-text = ""
-
-[node name="Treaty4" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows"]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 28)
-script = ExtResource("treaty")
-theme_override_constants/separation = 10
-
-[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty4" instance=ExtResource("badge")]
-layout_mode = 2
-custom_minimum_size = Vector2(26, 26)
-size_flags_vertical = 4
-
-[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty4"]
-layout_mode = 2
-custom_minimum_size = Vector2(76, 0)
-theme_type_variation = &"PKDossierBody"
-text = ""
-
-[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty4"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 0
-theme_type_variation = &"PKDossierLink"
-text_overrun_behavior = 3
-text = ""
-
-[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TreatyRows/Treaty4"]
-layout_mode = 2
-custom_minimum_size = Vector2(92, 26)
-size_flags_vertical = 4
-theme_type_variation = &"PKSlipButton"
-text = ""
-
-[node name="ReasonLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-visible = false
-theme_type_variation = &"PKDossierCaption"
-autowrap_mode = 3
-text = ""
-
-[node name="TradeRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-script = ExtResource("rule")
-seed_value = 19
-
-[node name="Trade" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-script = ExtResource("trade")
-theme_override_constants/separation = 3
-
-[node name="Head" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="TradeIcon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head" instance=ExtResource("badge")]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(26, 26)
-size_flags_vertical = 4
-
-[node name="Stances" type="GridContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-columns = 4
-theme_override_constants/h_separation = 4
-theme_override_constants/v_separation = 4
-
-[node name="StanceFavour" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head/Stances"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 36)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
-
-[node name="StanceNormal" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head/Stances"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 36)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
-
-[node name="StanceRestrict" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head/Stances"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 36)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
-
-[node name="StanceEmbargo" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Head/Stances"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 36)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
-
-[node name="Foot" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="TradeEffect" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Foot"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"PKDossierCaption"
-text_overrun_behavior = 3
-text = ""
-
-[node name="TradeCustom" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Foot"]
-unique_name_in_owner = true
-layout_mode = 2
-visible = false
-theme_type_variation = &"PKDossierCaption"
-text = ""
-
-[node name="TradeTheirs" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/Trade/Foot"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierCaption"
-text = ""
-
-[node name="ActionRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
-layout_mode = 2
-script = ExtResource("rule")
-seed_value = 31
-
-[node name="ActionRow" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+[node name="ActionRow" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="LocateButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+[node name="TradeTableButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/ActionRow"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(64, 36)
-theme_type_variation = &"PKSlipButton"
-text = "定位"
-tooltip_text = "在地图上查看该国领土"
-
-[node name="PowerButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
-unique_name_in_owner = true
-layout_mode = 2
+visible = false
 custom_minimum_size = Vector2(92, 36)
-theme_type_variation = &"PKSlipButton"
-toggle_mode = true
-text = "国力对照"
-
-[node name="HistoryButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
-unique_name_in_owner = true
-layout_mode = 2
-visible = false
-custom_minimum_size = Vector2(64, 36)
-theme_type_variation = &"PKSlipButton"
-toggle_mode = true
-text = "往来"
-tooltip_text = "近来的签约、送礼与战和"
-
-[node name="GiftButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
-unique_name_in_owner = true
-layout_mode = 2
-visible = false
-custom_minimum_size = Vector2(64, 36)
-theme_type_variation = &"PKSlipButton"
-text = "送礼"
-
-[node name="TradeTableButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
-unique_name_in_owner = true
-layout_mode = 2
-visible = false
-custom_minimum_size = Vector2(84, 36)
 theme_type_variation = &"PKSealPrimaryButton"
 text = "发起交易"
 tooltip_text = "打开双边交易桌，互换现金、地块与条约"
 
-[node name="WarNote" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-horizontal_alignment = 2
-theme_type_variation = &"PKDossierCaption"
-text_overrun_behavior = 3
-text = ""
-
-[node name="WarButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+[node name="GiftButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/ActionRow"]
 unique_name_in_owner = true
 layout_mode = 2
 visible = false
-custom_minimum_size = Vector2(84, 36)
+custom_minimum_size = Vector2(72, 36)
 theme_type_variation = &"PKSlipButton"
-text = "前往战争"
+text = "送礼"
 
-[node name="DeclareButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+[node name="ActionSep" type="VSeparator" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+
+[node name="DeclareButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/ActionRow"]
 unique_name_in_owner = true
 layout_mode = 2
 visible = false
@@ -568,7 +411,7 @@ custom_minimum_size = Vector2(84, 36)
 theme_type_variation = &"PKSlipButton"
 text = "宣战"
 
-[node name="PeaceButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/ActionRow"]
+[node name="PeaceButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/ActionRow"]
 unique_name_in_owner = true
 layout_mode = 2
 visible = false
@@ -576,33 +419,424 @@ custom_minimum_size = Vector2(84, 36)
 theme_type_variation = &"PKSealPrimaryButton"
 text = "议和"
 
-[node name="HistoryLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+[node name="WarButton" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+custom_minimum_size = Vector2(88, 36)
+theme_type_variation = &"PKSlipButton"
+text = "前往战争"
+
+[node name="WarNote" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 0
+theme_type_variation = &"PKDossierCaption"
+text_overrun_behavior = 3
+text = ""
+
+[node name="TreatyRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("rule")
+
+[node name="TreatyRows" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 1
+
+[node name="Treaty0" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 28)
+script = ExtResource("treaty")
+theme_override_constants/separation = 10
+
+[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty0" instance=ExtResource("badge")]
+layout_mode = 2
+custom_minimum_size = Vector2(26, 26)
+size_flags_vertical = 4
+
+[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty0"]
+layout_mode = 2
+custom_minimum_size = Vector2(76, 0)
+theme_type_variation = &"PKDossierBody"
+text = ""
+
+[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty0"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 0
+theme_type_variation = &"PKDossierLink"
+text_overrun_behavior = 3
+text = ""
+
+[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty0"]
+layout_mode = 2
+custom_minimum_size = Vector2(92, 26)
+size_flags_vertical = 4
+theme_type_variation = &"PKSlipButton"
+text = ""
+
+[node name="Treaty1" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 28)
+script = ExtResource("treaty")
+theme_override_constants/separation = 10
+
+[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty1" instance=ExtResource("badge")]
+layout_mode = 2
+custom_minimum_size = Vector2(26, 26)
+size_flags_vertical = 4
+
+[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty1"]
+layout_mode = 2
+custom_minimum_size = Vector2(76, 0)
+theme_type_variation = &"PKDossierBody"
+text = ""
+
+[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty1"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 0
+theme_type_variation = &"PKDossierLink"
+text_overrun_behavior = 3
+text = ""
+
+[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty1"]
+layout_mode = 2
+custom_minimum_size = Vector2(92, 26)
+size_flags_vertical = 4
+theme_type_variation = &"PKSlipButton"
+text = ""
+
+[node name="Treaty2" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 28)
+script = ExtResource("treaty")
+theme_override_constants/separation = 10
+
+[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty2" instance=ExtResource("badge")]
+layout_mode = 2
+custom_minimum_size = Vector2(26, 26)
+size_flags_vertical = 4
+
+[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty2"]
+layout_mode = 2
+custom_minimum_size = Vector2(76, 0)
+theme_type_variation = &"PKDossierBody"
+text = ""
+
+[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty2"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 0
+theme_type_variation = &"PKDossierLink"
+text_overrun_behavior = 3
+text = ""
+
+[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty2"]
+layout_mode = 2
+custom_minimum_size = Vector2(92, 26)
+size_flags_vertical = 4
+theme_type_variation = &"PKSlipButton"
+text = ""
+
+[node name="Treaty3" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 28)
+script = ExtResource("treaty")
+theme_override_constants/separation = 10
+
+[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty3" instance=ExtResource("badge")]
+layout_mode = 2
+custom_minimum_size = Vector2(26, 26)
+size_flags_vertical = 4
+
+[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty3"]
+layout_mode = 2
+custom_minimum_size = Vector2(76, 0)
+theme_type_variation = &"PKDossierBody"
+text = ""
+
+[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty3"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 0
+theme_type_variation = &"PKDossierLink"
+text_overrun_behavior = 3
+text = ""
+
+[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty3"]
+layout_mode = 2
+custom_minimum_size = Vector2(92, 26)
+size_flags_vertical = 4
+theme_type_variation = &"PKSlipButton"
+text = ""
+
+[node name="Treaty4" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 28)
+script = ExtResource("treaty")
+theme_override_constants/separation = 10
+
+[node name="Icon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty4" instance=ExtResource("badge")]
+layout_mode = 2
+custom_minimum_size = Vector2(26, 26)
+size_flags_vertical = 4
+
+[node name="Name" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty4"]
+layout_mode = 2
+custom_minimum_size = Vector2(76, 0)
+theme_type_variation = &"PKDossierBody"
+text = ""
+
+[node name="Note" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty4"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 0
+theme_type_variation = &"PKDossierLink"
+text_overrun_behavior = 3
+text = ""
+
+[node name="Action" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy/TreatyRows/Treaty4"]
+layout_mode = 2
+custom_minimum_size = Vector2(92, 26)
+size_flags_vertical = 4
+theme_type_variation = &"PKSlipButton"
+text = ""
+
+[node name="ReasonLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabDiplomacy"]
 unique_name_in_owner = true
 layout_mode = 2
 visible = false
 theme_type_variation = &"PKDossierCaption"
 autowrap_mode = 3
+text = ""
 
-[node name="PowerPanel" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+[node name="TabMarket" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 visible = false
 theme_override_constants/separation = 8
 
-[node name="TerritoryBar" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/PowerPanel"]
+[node name="Trade" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("trade")
+theme_override_constants/separation = 4
+
+[node name="TradeHead" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TradeIcon" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TradeHead" instance=ExtResource("badge")]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(24, 24)
+size_flags_vertical = 4
+
+[node name="TradeTitle" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TradeHead"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierKicker"
+text = "对该国整体进出口税"
+
+[node name="StanceEmbargo" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TradeHead"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(84, 30)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = "禁运"
+
+[node name="TariffGrid" type="GridContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade"]
+unique_name_in_owner = true
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 4
+
+[node name="ImportRow" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="ImportLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(48, 0)
+theme_type_variation = &"PKDossierCaption"
+text = "进口税"
+
+[node name="Stances" type="GridContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 3
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="StanceFavour" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow/Stances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="StanceNormal" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow/Stances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="StanceRestrict" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow/Stances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="ExportRow" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="ExportLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(48, 0)
+theme_type_variation = &"PKDossierCaption"
+text = "出口税"
+
+[node name="ExportStances" type="GridContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 3
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="ExportFavour" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow/ExportStances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="ExportNormal" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow/ExportStances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="ExportRestrict" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow/ExportStances"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 32)
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+text = ""
+
+[node name="Foot" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TradeEffect" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/Foot"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierCaption"
+text_overrun_behavior = 3
+text = ""
+
+[node name="TradeCustom" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/Foot"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_type_variation = &"PKDossierCaption"
+text = ""
+
+[node name="TradeTheirs" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/Foot"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = ""
+
+[node name="TradeRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("rule")
+seed_value = 19
+
+[node name="MarketPrices" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("market")
+
+[node name="TabPower" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_override_constants/separation = 8
+
+[node name="PowerPanel" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabPower"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GdpBar" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabPower/PowerPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("stacked")
 
-[node name="SoldierBar" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/PowerPanel"]
+[node name="PopulationBar" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabPower/PowerPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("stacked")
 
-[node name="SheetFacts" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/PowerPanel"]
+[node name="TerritoryBar" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabPower/PowerPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("stacked")
+
+[node name="SoldierBar" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabPower/PowerPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("stacked")
+
+[node name="SheetFacts" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabPower/PowerPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("facts")
+
+[node name="HistoryRule" type="Control" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabPower"]
+layout_mode = 2
+script = ExtResource("rule")
+seed_value = 31
+
+[node name="HistoryHeading" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabPower"]
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+text = "外交往来"
+
+[node name="HistoryLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabPower"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+autowrap_mode = 3
+text = "暂无往来记录"
 
 [node name="Shade" type="ColorRect" parent="."]
 unique_name_in_owner = true

@@ -16,6 +16,7 @@ const CountryMapQueryScript = preload("res://scripts/ui/country_map_query.gd")
 const WarPresentation = preload("res://scripts/ui/diplomacy_war_presentation.gd")
 const BorderLayer = preload("res://scripts/rendering/country_border_layer.gd")
 const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
+const EconomyIntel = preload("res://scripts/ui/diplomacy_economy_intel.gd")
 
 const MONEY_SCALE := 10000.0
 const ERA_LABELS: Array[String] = ["石器", "农耕", "王国", "帝国", "探索", "启蒙",
@@ -27,6 +28,7 @@ var _generator = null
 var _map_obj = null
 var _country_facade = null
 var _military_facade = null
+var _economy_facade = null
 var _player_controller = null
 var _country_handle := 0
 var _player_slot := -1
@@ -50,6 +52,10 @@ var _handle_by_slot: Dictionary = {}
 var _war_entries: Array = []
 var _war_entries_signature := ""
 var _sheet_cache: Dictionary = {}
+var _economy_summary_cache: Dictionary = {}
+var _player_prices_cache: Dictionary = {}
+var _player_prices_loaded := false
+var _market_cache: Dictionary = {}
 
 
 func configure(model: Dictionary) -> void:
@@ -59,6 +65,9 @@ func configure(model: Dictionary) -> void:
 	_map_obj = section.get("map", _model.get("map", null))
 	_country_facade = section.get("country_facade", _model.get("country_facade", null))
 	_military_facade = section.get("military_facade", null)
+	_economy_facade = section.get("economy_facade", _model.get("economy_facade", null))
+	if _economy_facade == null and _generator != null and _generator.has_method("get_economy_facade"):
+		_economy_facade = _generator.get_economy_facade()
 	_country_handle = int(section.get("country_handle", _model.get("country_handle", 0)))
 	_day = int(section.get("day", _model.get("current_day", -1)))
 	_available = bool(section.get("available", false))
@@ -150,6 +159,10 @@ func _rebuild_roster(signature: String) -> void:
 	_row_by_handle.clear()
 	_handle_by_slot.clear()
 	_sheet_cache.clear()
+	_economy_summary_cache.clear()
+	_player_prices_cache.clear()
+	_player_prices_loaded = false
+	_market_cache.clear()
 	_war_entries_signature = ""
 	_owners = CountryMapQueryScript.owner_map(_generator, _model, _map())
 	if _owners.is_empty():
@@ -226,6 +239,7 @@ func _roster_row_for(slot: int, entry: Dictionary, borders: Dictionary) -> Dicti
 	if handle != 0 and _country_facade != null \
 			and _country_facade.has_method("current_era_index"):
 		era = int(_country_facade.call("current_era_index", handle))
+	var econ := _economy_summary(handle)
 	var row := {
 		"id": handle if handle != 0 else -1 - slot,
 		"slot": slot,
@@ -239,6 +253,9 @@ func _roster_row_for(slot: int, entry: Dictionary, borders: Dictionary) -> Dicti
 		"border_edges": int(borders.get(slot, 0)),
 		"era": era,
 		"era_label": era_label(era),
+		"has_economy": bool(econ.get("available", false)),
+		"population": int(econ.get("population", 0)),
+		"gdp_annual": int(econ.get("gdp_annual", 0)),
 		"technology_count": int(summary.get("technology_count", 0)),
 		"territory_count": int(summary.get("territory_count", int(entry.cells))),
 		"capital_cell": first_cell,
@@ -326,6 +343,7 @@ func _build_sheet(row: Dictionary) -> Dictionary:
 			"icon": "military.army.attack", "accent": UITokens.ACCENT})
 	facts.append({"id": "cash", "title": "国库", "value": _money_text(cash),
 		"money": true, "icon": "metric.treasury", "accent": UITokens.RESOURCE})
+	var econ := _economy_summary(handle)
 	return {
 		"ok": true,
 		"id": int(row.id),
@@ -335,55 +353,53 @@ func _build_sheet(row: Dictionary) -> Dictionary:
 		"contact": String(row.contact),
 		"contact_text": "通视" if String(row.contact) == "visible" else "已探明",
 		"era_label": String(row.era_label),
+		"economy": econ,
+		"kpis": EconomyIntel.build_kpis(String(row.era_label), econ, soldiers, technology, cash),
 		"facts": facts,
-		"compare": _compare_bars(row, soldiers),
+		"compare": EconomyIntel.compare_bars(row, int(_model.get("territory_count", 0)),
+			maxi(_player_soldiers(), 0), soldiers, _economy_summary(_country_handle), econ),
 		"relation": row.relation,
 		"color": row.color,
 		"badges": row.badges,
 		"diplomacy": row.diplomacy,
 		"available": bool(_as_dict(row.diplomacy).get("available", false)),
 		"import_bp": _import_rate_bp(),
+		"export_bp": _export_rate_bp(),
 		"locate_cell": int(row.capital_cell),
 		"declare": _declare_gate_for_row(row),
 		"peace_war_id": int(_as_dict(row.relation).get("war_id", 0)),
 		"note": _sheet_note(row),
 	}
 
-## 国力对比：两条同标尺的两段条。对方军事读数未知时只留领土一条。
-func _compare_bars(row: Dictionary, soldiers: int) -> Array:
-	var bars: Array = []
-	var mine_territory := int(_model.get("territory_count", 0))
-	var theirs_territory := int(row.territory_count)
-	if mine_territory > 0 or theirs_territory > 0:
-		bars.append({
-			"id": "territory",
-			"title": "领土对比",
-			"total": _ratio_text(mine_territory, theirs_territory),
-			"segments": [
-				{"id": "mine", "label": "本国", "text": "%d 格" % mine_territory,
-					"value": float(mine_territory), "color": UITokens.DOSSIER_BRASS},
-				{"id": "theirs", "label": String(row.name),
-					"text": "%d 格" % theirs_territory,
-					"value": float(theirs_territory),
-					"color": UITokens.DOSSIER_SLATE},
-			],
-		})
-	var mine_soldiers := maxi(_player_soldiers(), 0)
-	if soldiers > 0 or mine_soldiers > 0:
-		bars.append({
-			"id": "soldiers",
-			"title": "兵力对比",
-			"total": _ratio_text(mine_soldiers, maxi(soldiers, 0)),
-			"segments": [
-				{"id": "mine", "label": "本国", "text": _count(mine_soldiers),
-					"value": float(mine_soldiers), "color": UITokens.DOSSIER_VERDIGRIS},
-				{"id": "theirs", "label": String(row.name),
-					"text": _count(maxi(soldiers, 0)),
-					"value": float(maxi(soldiers, 0)),
-					"color": UITokens.DOSSIER_OXBLOOD},
-			],
-		})
-	return bars
+
+func market_intel(row_id: int) -> Dictionary:
+	if not _available:
+		return {"ok": false, "reason": reason()}
+	var row := _row(row_id)
+	if row.is_empty():
+		return {"ok": false, "reason": "该国不在外交名录中。"}
+	var handle := int(row.handle)
+	if handle == 0:
+		return {"ok": false, "reason": "暂无该国市场物价记录"}
+	var key := "market_%d_%d" % [handle, _day]
+	if _market_cache.has(key):
+		return _market_cache[key]
+	if not _player_prices_loaded:
+		_player_prices_cache = EconomyIntel.player_price_map(_economy_facade, _country_handle)
+		_player_prices_loaded = true
+	var intel := EconomyIntel.market_intel(_economy_facade, handle, _player_prices_cache, _economy_summary(handle))
+	_market_cache[key] = intel
+	return intel
+
+
+func _economy_summary(handle: int) -> Dictionary:
+	if handle == 0:
+		return {"available": false}
+	if _economy_summary_cache.has(handle):
+		return _economy_summary_cache[handle]
+	var result := EconomyIntel.summary(_economy_facade, handle)
+	_economy_summary_cache[handle] = result
+	return result
 
 static func _ratio_text(mine: int, theirs: int) -> String:
 	if mine <= 0 or theirs <= 0:
@@ -393,14 +409,23 @@ static func _ratio_text(mine: int, theirs: int) -> String:
 
 ## 本国默认进口税率；按件计税时没有百分比可写，返回 -1。
 func _import_rate_bp() -> int:
+	return _tax_rate_bp(3)
+
+
+## 本国默认出口税率；按件计税时返回 -1。
+func _export_rate_bp() -> int:
+	return _tax_rate_bp(4)
+
+
+func _tax_rate_bp(tax_kind: int) -> int:
 	if _country_facade == null or not _country_facade.has_method("tax_policy_snapshot"):
 		return -1
 	var policy := _as_dict(_country_facade.call("tax_policy_snapshot", _country_handle))
 	var rates: PackedInt32Array = policy.get("default_rates_basis_points", PackedInt32Array())
 	var modes: PackedInt32Array = policy.get("default_assessment_modes", PackedInt32Array())
-	if rates.size() <= 3 or (modes.size() > 3 and modes[3] != 0):
+	if rates.size() <= tax_kind or (modes.size() > tax_kind and modes[tax_kind] != 0):
 		return -1
-	return rates[3]
+	return rates[tax_kind]
 
 
 func _sheet_note(row: Dictionary) -> String:
@@ -509,6 +534,10 @@ func _relation_for_slot(slot: int) -> Dictionary:
 func invalidate_diplomacy_cache() -> void:
 	_roster_signature = ""
 	_sheet_cache.clear()
+	_economy_summary_cache.clear()
+	_player_prices_cache.clear()
+	_player_prices_loaded = false
+	_market_cache.clear()
 
 func _diplomacy_for_slot(slot: int) -> Dictionary:
 	if _vm == null or not _vm.available() or slot < 0:

@@ -238,16 +238,6 @@ text_overrun_behavior = 3
 theme_type_variation = &"PKDossierCaption"
 theme_override_font_sizes/font_size = 13
 
-[node name="ProspectLocateButton" type="Button" parent="Margin/Root/TargetProspectCard/Margin/Body/Head"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 30)
-layout_mode = 2
-size_flags_vertical = 4
-focus_mode = 2
-text = "定位"
-tooltip_text = "将镜头移动到此目标地块"
-theme_type_variation = &"PKDossierChip"
-
 [node name="ProspectRetargetButton" type="Button" parent="Margin/Root/TargetProspectCard/Margin/Body/Head"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 30)

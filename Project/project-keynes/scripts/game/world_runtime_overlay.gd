@@ -59,7 +59,8 @@ func bind_resources(renderer: Object, layer: DataOverlayLayer, map: MapData,
 	_process_request = process_request
 	if map_changed and mode == OverlayMode.MODE.WIND_DIR:
 		_track_wind(true)
-	if layout_changed and (mode == OverlayMode.MODE.ELEVATION or mode == OverlayMode.MODE.WIND_DIR):
+	if layout_changed and mode in [OverlayMode.MODE.ELEVATION, OverlayMode.MODE.WIND_DIR,
+			OverlayMode.MODE.COLONIZATION_SUITABILITY]:
 		_baked_inputs = {}
 		_map_overlay_dirty = true
 		set_process(true)

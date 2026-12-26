@@ -432,6 +432,7 @@ void MilitaryCore::commit_trade_bundle(uint64_t proposer, uint64_t target,
         const uint64_t receiver = it.side == 0 ? target : proposer;
         DiplomacyDirectedRow &dir = ensure_diplo_directed(giver, receiver);
         dir.tariff_default_bp = std::min(dir.tariff_default_bp, it.subject);
+        dir.export_tariff_default_bp = std::min(dir.export_tariff_default_bp, it.subject);
         dir.trade_policy_day = day;
         dir.tariff_lock_until = std::max(dir.tariff_lock_until, day + DIPLOMACY_POLICY_LOCK_DAYS);
         dir.tariff_lock_max_bp = std::min(dir.tariff_lock_max_bp, it.subject);

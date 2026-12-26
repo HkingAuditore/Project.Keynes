@@ -112,6 +112,22 @@
                 retention_slot_stamp[offer.owner_slot] == retention_generation) {
                 const size_t owner = static_cast<size_t>(
                     retention_owner_by_slot[offer.owner_slot]);
+                const int64_t cohort_pop = std::max<int64_t>(
+                    0, population_store().population[offer.owner_slot]);
+                const int64_t group_owners = (offer.group >= 0 &&
+                    offer.group < static_cast<int32_t>(building_count()))
+                    ? std::min<int64_t>(
+                        cohort_pop,
+                        std::max<int64_t>(
+                            0, building_view(static_cast<size_t>(offer.group)).filled_owner))
+                    : 0;
+                const auto group_share_cap = [&](int64_t cohort_target) -> int64_t {
+                    if (cohort_target <= 0 || cohort_pop <= 0 || group_owners <= 0) {
+                        return 0;
+                    }
+                    return mul_div_sat(
+                        cohort_target, group_owners, cohort_pop, _saturation_count);
+                };
                 const int64_t offer_sale_price = mul_div_sat(
                     std::max<int64_t>(0, market_store().price[
                         market_store().index(market, offer.good)]),
@@ -122,15 +138,17 @@
                     ? std::max<int64_t>(0, retention_targets[lane] - retention_used[lane])
                     : 0;
                 if (_survival_food_good_mask[offer.good] != 0) {
-                    int64_t emergency_need = std::max<int64_t>(
+                    const int64_t cohort_remaining = std::max<int64_t>(
                         0, retention_food_targets[owner] - retention_food_used[owner]);
+                    const int64_t group_cap = group_share_cap(retention_food_targets[owner]);
+                    int64_t emergency_need = std::min<int64_t>(cohort_remaining, group_cap);
                     emergency_need -= smooth_market_cover(
                         emergency_need, offer_sale_price, cheapest_food_price,
                         remaining_cheap_food_cover);
-                    const int64_t target_retain = std::max<int64_t>(
-                        emergency_need, std::min<int64_t>(plan_remaining,
-                            std::max<int64_t>(0, retention_food_targets[owner] -
-                                retention_food_used[owner])));
+                    const int64_t target_retain = std::min<int64_t>(
+                        group_cap,
+                        std::max<int64_t>(
+                            emergency_need, std::min<int64_t>(plan_remaining, cohort_remaining)));
                     offer.retained = std::min<int64_t>(offer.qty, target_retain);
                     retention_food_used[owner] = saturating_add(
                         retention_food_used[owner], offer.retained, _saturation_count);
@@ -139,16 +157,18 @@
                             retention_used[lane], offer.retained, _saturation_count);
                     }
                 } else if (_survival_clothing_good_mask[offer.good] != 0) {
-                    int64_t emergency_need = std::max<int64_t>(
+                    const int64_t cohort_remaining = std::max<int64_t>(
                         0, retention_clothing_targets[owner] -
                             retention_clothing_used[owner]);
+                    const int64_t group_cap = group_share_cap(retention_clothing_targets[owner]);
+                    int64_t emergency_need = std::min<int64_t>(cohort_remaining, group_cap);
                     emergency_need -= smooth_market_cover(
                         emergency_need, offer_sale_price, cheapest_clothing_price,
                         remaining_cheap_clothing_cover);
-                    const int64_t target_retain = std::max<int64_t>(
-                        emergency_need, std::min<int64_t>(plan_remaining,
-                            std::max<int64_t>(0, retention_clothing_targets[owner] -
-                                retention_clothing_used[owner])));
+                    const int64_t target_retain = std::min<int64_t>(
+                        group_cap,
+                        std::max<int64_t>(
+                            emergency_need, std::min<int64_t>(plan_remaining, cohort_remaining)));
                     offer.retained = std::min<int64_t>(offer.qty, target_retain);
                     retention_clothing_used[owner] = saturating_add(
                         retention_clothing_used[owner], offer.retained,
@@ -162,7 +182,9 @@
                     // was compiled above.  Do not silently bypass it merely
                     // because the output is not classified as food or clothing.
                     if (lane >= 0) {
-                        offer.retained = std::min<int64_t>(offer.qty, plan_remaining);
+                        const int64_t group_cap = group_share_cap(retention_targets[lane]);
+                        offer.retained = std::min<int64_t>(
+                            offer.qty, std::min<int64_t>(plan_remaining, group_cap));
                         retention_used[lane] = saturating_add(
                             retention_used[lane], offer.retained, _saturation_count);
                     }

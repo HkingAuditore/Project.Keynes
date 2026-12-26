@@ -108,6 +108,20 @@ func _run() -> void:
 	_check(audio.play_transition(&"trans_stone_to_agrarian") == true,
 		"GameAudio.play_transition(trans_stone_to_agrarian)")
 	_check(int(native.diagnostics().get("ui_voices", 0)) > 0, "a transition/one-shot voice is playing")
+	var explore_stream: AudioStream = native.music.stream
+	var explore_position: float = native.music.get_playback_position()
+	_check(native.set_music_state(3), "war track starts")
+	var war_track: AudioStreamPlayer = native.music
+	_check(not war_track.stream.loop, "state tracks play once")
+	_check(native.set_music_state(0), "exploration request accepted during war track")
+	_check(native.music == war_track, "a state update leaves the current track playing")
+	await get_tree().create_timer(0.2).timeout
+	war_track.seek(war_track.stream.get_length() - 0.1)
+	await get_tree().create_timer(0.4).timeout
+	_check(native.music.stream == explore_stream and native.music.playing,
+		"natural completion returns to the exploration playlist")
+	_check(native.music.get_playback_position() >= explore_position,
+		"exploration resumes without restarting the playlist")
 
 	# Master-bus + independent music/sfx settings: linear -> dB, same formula as GameSettings.
 	var master := AudioServer.get_bus_index("Master")

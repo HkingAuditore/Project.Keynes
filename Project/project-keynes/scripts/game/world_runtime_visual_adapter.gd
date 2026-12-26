@@ -253,7 +253,8 @@ func refresh_country_visuals(host, reason: String) -> Dictionary:
 		host._settlement_label_layer.set_fog_enabled(host._fog_of_war_enabled)
 		host._settlement_label_layer.mark_visibility_dirty()
 	var overlay_request: Dictionary = host.map_overlay_diagnostics().get("request", {})
-	if int(overlay_request.get("mode", 0)) == OverlayMode.MODE.ADMIN_DISTRICTS:
+	if int(overlay_request.get("mode", 0)) in [OverlayMode.MODE.ADMIN_DISTRICTS,
+			OverlayMode.MODE.COLONIZATION_SUITABILITY]:
 		host.mark_map_overlay_dirty(&"vision")
 	_sync_camera_pan_convex_bounds(host)
 	return out

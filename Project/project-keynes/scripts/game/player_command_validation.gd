@@ -622,16 +622,22 @@ static func _validate_command_args(
 		COMMAND_DIPLOMACY_TARIFF_DEFAULT:
 			var td_target = args.get("target", 0)
 			var mult_bp = args.get("mult_bp", 10000)
+			var td_dir = args.get("direction", 0)
 			if not td_target is int or td_target == 0 or not mult_bp is int or mult_bp < 0 or mult_bp > 50000:
 				return _result(false, "invalid_args", "双边关税倍率超出有效范围（0% 至 500%）。")
+			if not td_dir is int or not td_dir in [0, 1, 2]:
+				return _result(false, "invalid_args", "未知的双边关税方向。")
 		COMMAND_DIPLOMACY_TARIFF_GOOD:
 			var tg_target = args.get("target", 0)
 			var good_id = args.get("good", -1)
 			var good_mult = args.get("mult_bp", -1)
+			var tg_dir = args.get("direction", 0)
 			if not tg_target is int or tg_target == 0 or not good_id is int or good_id < 0:
 				return _result(false, "invalid_args", "缺少目标国家或物资编号。")
 			if not good_mult is int or good_mult > 50000:
 				return _result(false, "invalid_args", "单物资关税倍率超出有效范围。")
+			if not tg_dir is int or not tg_dir in [0, 1, 2]:
+				return _result(false, "invalid_args", "未知的双边关税方向。")
 	return _result(true, "ok", "")
 
 

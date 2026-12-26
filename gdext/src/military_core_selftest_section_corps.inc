@@ -73,7 +73,7 @@ bool test_local_muster(const MilitaryTerrainInput &t, std::string &report) {
     const auto &p = base.core.policies()[0];
     ST_CHECK(base.core.country_soldiers(0) == 4 && !base.core.posts_for_cell(home, 0) &&
         p.local_muster_limit == 4 && p.preview[0].posts_short && !p.preview[0].recruits &&
-        base.core.training().empty() && base.enlist_by_cell[home] == 1,
+        base.core.training().empty() && base.enlist_by_cell[home] == 0,
         "field militia cannot renew the shared cap or create training posts");
     {
         auto field = base;
@@ -155,14 +155,78 @@ bool test_local_muster(const MilitaryTerrainInput &t, std::string &report) {
             for (const auto &group : base.core._corps) for (auto member : group.armies) {
                 int slot = -1;
                 if (base.core.resolve_army(member, slot) && base.core._armies.cell[slot] != home &&
-                    group.activity == CORPS_HOLDING) present += int(base.core._armies.cached_headcount[slot]);
+                    (group.activity == CORPS_HOLDING || group.activity == CORPS_ADVANCING ||
+                     group.activity == CORPS_ENGAGED || group.activity == CORPS_RECOVERING))
+                    present += int(base.core._armies.cached_headcount[slot]);
             }
-            if (present == 3) ++supplied;
+            if (present >= 3) ++supplied;
         }
     }
     ST_CHECK(supplied > 0 && base.core._ledger_received > 0 && base.core.country_soldiers(0) == 4 &&
         !base.max_abs_reconcile && base.lots.empty(), "militia reached the front and ate without facilities: " +
         std::to_string(supplied));
+
+    // Verify retreat stance recovery (no permanent corps_busy deadlock) and
+    // service-tier scaling (militia 0%/100%, conscript 50%/100%, standing 100%)
+    // + organization caps (60% / 80% / 100%).
+    {
+        auto tier_cat = make_catalog();
+        tier_cat.units[0].is_default_militia = 1;
+        tier_cat.units[0].mobilized = 1;
+        tier_cat.units[0].unlock_bit = -1;
+        tier_cat.units[1].is_default_militia = 0;
+        tier_cat.units[1].mobilized = 1; // conscript
+        tier_cat.units[1].unlock_bit = -1;
+        if (tier_cat.units.size() < 3) tier_cat.units.push_back(tier_cat.units[1]);
+        tier_cat.units[2].id = "standing";
+        tier_cat.units[2].is_default_militia = 0;
+        tier_cat.units[2].mobilized = 0;
+        tier_cat.units[2].unlock_bit = -1;
+        Sim tier_sim;
+        ST_CHECK(tier_sim.init(t, 936, tier_cat), "service tier fixture");
+        MilitaryCommand mk;
+        mk.ints = {0, 20}; mk.longs = {77};
+        ST_CHECK(tier_sim.submit(MCMD_CORPS_CREATE, 0, mk), "create militia corps");
+        mk.ints = {1, 20}; mk.longs = {78};
+        ST_CHECK(tier_sim.submit(MCMD_CORPS_CREATE, 0, mk), "create conscript corps");
+        mk.ints = {2, 20}; mk.longs = {79};
+        ST_CHECK(tier_sim.submit(MCMD_CORPS_CREATE, 0, mk), "create standing corps");
+        ST_STEP(tier_sim, 2);
+        const auto &corps = tier_sim.core._corps;
+        ST_CHECK(corps.size() == 3 &&
+            tier_sim.core.quota_heads(corps[0], 0) == 0 &&
+            tier_sim.core.quota_heads(corps[1], 0) == 10 &&
+            tier_sim.core.quota_heads(corps[2], 0) == 20,
+            "peacetime service scaling: militia 0%, conscript 50%, standing 100%");
+        // Verify organization caps for each service tier.
+        const int32_t a0 = tier_sim.core.create_army(0, tier_sim.dg.country_capital_cell[0]);
+        const int32_t a1 = tier_sim.core.create_army(0, tier_sim.dg.country_capital_cell[0]);
+        const int32_t a2 = tier_sim.core.create_army(0, tier_sim.dg.country_capital_cell[0]);
+        const int32_t l0 = tier_sim.core.lot_find_or_create(MILITARY_LOT_ARMY, a0, 0, 0, 256);
+        const int32_t l1 = tier_sim.core.lot_find_or_create(MILITARY_LOT_ARMY, a1, 0, 1, 256);
+        const int32_t l2 = tier_sim.core.lot_find_or_create(MILITARY_LOT_ARMY, a2, 0, 2, 256);
+        tier_sim.core._lots.count[l0] = 10; tier_sim.core._lots.count[l1] = 10; tier_sim.core._lots.count[l2] = 10;
+        tier_sim.core.refresh_army_cache(a0);
+        tier_sim.core.refresh_army_cache(a1);
+        tier_sim.core.refresh_army_cache(a2);
+        ST_CHECK(tier_sim.core._armies.organization_q16[a0] == (MILITARY_Q16 * 60 + 50) / 100 &&
+            tier_sim.core._armies.organization_q16[a1] == (MILITARY_Q16 * 80 + 50) / 100 &&
+            tier_sim.core._armies.organization_q16[a2] == MILITARY_Q16,
+            "organization caps: militia 60%, conscript 80%, standing 100%");
+        // Verify retreat stance clears automatically when not engaged at peace.
+        tier_sim.core._armies.stance[a2] = (uint8_t)MILITARY_STANCE_RETREAT;
+        tier_sim.core.update_morale_org(tier_sim.dg);
+        ST_CHECK(tier_sim.core._armies.stance[a2] == (uint8_t)MILITARY_STANCE_HOLD,
+            "retreat stance clears automatically instead of deadlocking");
+        // Declare war: all three tiers scale to 100%.
+        MilitaryCommand war_cmd; war_cmd.other = handle_for(2);
+        ST_CHECK(tier_sim.submit(MCMD_WAR_DECLARE, 0, war_cmd), "declare war for service tier scaling");
+        ST_STEP(tier_sim, 3);
+        ST_CHECK(tier_sim.core.quota_heads(tier_sim.core._corps[0], 0) == 20 &&
+            tier_sim.core.quota_heads(tier_sim.core._corps[1], 0) == 20 &&
+            tier_sim.core.quota_heads(tier_sim.core._corps[2], 0) == 20,
+            "wartime service scaling: militia/conscript/standing all 100%");
+    }
     return true;
 }
 

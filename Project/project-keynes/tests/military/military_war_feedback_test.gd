@@ -138,7 +138,6 @@ func _test_layers() -> void:
 	fx.configure(_map, camera, HEX, 0.0)
 	fx.set_player_slot(0)
 	var west := _index(3, 3)
-	fx.set_flags(PackedInt32Array([_index(3, 1)]), PackedInt32Array([1]))
 	fx.play({"player": 0, "captures": [{"cell": _index(4, 5), "from": _index(3, 5), "slot": 0}],
 		"battles": [{"cell": centre, "toward": west, "won": true,
 			"title": "青川 会战获胜", "detail": "我损 12 · 敌损 30"}]})

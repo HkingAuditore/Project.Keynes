@@ -47,7 +47,6 @@ func _ready() -> void:
 	_family_pins.registry_updated.connect(func(view: Dictionary):
 		if is_instance_valid(_colonization_route): _colonization_route.publish_registry(view))
 	if _right_panel != null: _right_panel.family_registry_requested.connect(_family_pins.open_registry)
-	if _colonization_panel != null: _colonization_panel._plans.registry_requested.connect(_family_pins.open_registry)
 	if _right_panel != null and _right_panel._family_workspace != null:
 		var fw := _right_panel._family_workspace
 		fw.visibility_changed.connect(_place_family_pins)

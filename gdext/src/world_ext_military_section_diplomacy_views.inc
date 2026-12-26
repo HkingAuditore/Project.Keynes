@@ -109,8 +109,14 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
         breakdown["war_and_truce"] = static_cast<int64_t>(their_op.war_and_truce);
         breakdown["dynamic_events"] = static_cast<int64_t>(their_op.dynamic_events);
         Dictionary goods_map;
+        Dictionary export_goods_map;
         for (const DiplomacyGoodTariff &g : core.bilateral_good_tariffs(slot, other)) {
-            goods_map[static_cast<int64_t>(g.good_id)] = static_cast<int64_t>(g.mult_bp);
+            if (g.import_mult_bp >= 0) {
+                goods_map[static_cast<int64_t>(g.good_id)] = static_cast<int64_t>(g.import_mult_bp);
+            }
+            if (g.export_mult_bp >= 0) {
+                export_goods_map[static_cast<int64_t>(g.good_id)] = static_cast<int64_t>(g.export_mult_bp);
+            }
         }
         Dictionary entry;
         entry["handle"] = static_cast<int64_t>(other_h);
@@ -145,8 +151,11 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
         entry["embargo_by_us"] = core.has_embargo(slot, other);
         entry["embargo_by_them"] = core.has_embargo(other, slot);
         entry["tariff_default_bp"] = static_cast<int64_t>(core.bilateral_tariff_default_bp(slot, other));
+        entry["export_tariff_default_bp"] = static_cast<int64_t>(core.bilateral_export_tariff_default_bp(slot, other));
         entry["their_tariff_default_bp"] = static_cast<int64_t>(core.bilateral_tariff_default_bp(other, slot));
+        entry["their_export_tariff_default_bp"] = static_cast<int64_t>(core.bilateral_export_tariff_default_bp(other, slot));
         entry["tariff_goods"] = goods_map;
+        entry["export_tariff_goods"] = export_goods_map;
         Array allies, gift_costs, gift_gains;
         for (int32_t ally = 0; ally < n_slots; ++ally)
             if (ally != slot && core.are_allies(other, ally) && !core.are_allies(slot, ally)) allies.push_back(ally);

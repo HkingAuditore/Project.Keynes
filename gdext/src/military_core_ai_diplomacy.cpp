@@ -18,7 +18,7 @@ namespace {
 constexpr int64_t kPolicyGapDays = 365; // between voluntary changes of one policy
 constexpr int32_t kMaxAllies = 2;
 constexpr int32_t kMaxPartners = 3; // countries it holds any treaty with
-constexpr int32_t kWarThreshold = 25;
+constexpr int32_t kWarThreshold = 40;
 constexpr int32_t kEnvoyRange = 24; // cells between capitals an envoy will travel
 } // namespace
 
@@ -54,7 +54,14 @@ int32_t MilitaryCore::war_desire(int32_t slot, int32_t target, const DiplomacyAi
     const int64_t theirs = (size_t)target < view.sighted.size() ? view.sighted[(size_t)target] : 0;
     if (view.strength <= 0 || view.strength * 10 < theirs * 11) return 0;
     // An unseen garrison is not an absent one.
-    int32_t score = theirs <= 0 ? 25 : (int32_t)std::min<int64_t>(40, (view.strength - theirs) * 40 / theirs);
+    int32_t score = theirs <= 0 ? 15 : (int32_t)std::min<int64_t>(40, (view.strength - theirs) * 40 / theirs);
+    // Deterrence from the target's overall territory and population size.
+    const int64_t target_cells = (size_t)target < view.total_cells.size() ? view.total_cells[(size_t)target] : 0;
+    const int64_t target_pop = (size_t)target < view.total_pop.size() ? view.total_pop[(size_t)target] : 0;
+    if (view.own_cells > 0 && target_cells > view.own_cells)
+        score -= (int32_t)std::min<int64_t>(35, (target_cells - view.own_cells) * 20 / view.own_cells);
+    if (view.own_pop > 0 && target_pop > view.own_pop)
+        score -= (int32_t)std::min<int64_t>(40, (target_pop - view.own_pop) * 25 / view.own_pop);
     score -= compute_opinion(slot, target, digest, &view.adjacent).total / 2;
     score += (size_t)target < view.prize.size() ? view.prize[(size_t)target] : 0;
     int32_t friends = 0;

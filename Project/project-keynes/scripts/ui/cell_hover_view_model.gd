@@ -11,6 +11,8 @@ class_name CellHoverViewModel
 ##
 ## 但三条政策必须共用侧栏的实现：无主地文案、pending 回退、玩家科技视角。
 
+const TerrainHabitability = preload("res://scripts/geography/terrain_habitability.gd")
+
 const PAYLOAD_LIMIT := 256
 const COUNTRY_LIMIT := 128
 const TERRAIN_LIMIT := 64
@@ -194,7 +196,7 @@ func _compose(cell: HexCell, idx: int, day: int, slot: int,
 	var vitality := 0.0 if is_water else float(cell.vegetation_vitality)
 	var passable_land := not is_water and bool(cell.passable_land)
 	var has_river := _bool_at(_map.has_river_arr, idx, bool(cell.has_river))
-	var habitability := _habitability_score(temp, moist, vitality, elev, passable_land, is_water)
+	var habitability := TerrainHabitability.score(temp, moist, vitality, elev, passable_land, is_water)
 	var carrying := int(population.get("carrying_k_eff", 0))
 
 	return {
@@ -337,15 +339,6 @@ func _population(idx: int, local_army: Dictionary = {}) -> Dictionary:
 	}
 
 
-static func _habitability_score(temp: float, moist: float, vitality: float, elev: float,
-		passable_land: bool, is_water: bool) -> float:
-	if is_water:
-		return clampf((1.0 - absf(temp - 0.48) / 0.52) * 0.35 + moist * 0.20 + 0.20, 0.0, 1.0)
-	var temp_score := clampf(1.0 - absf(temp - 0.52) / 0.52, 0.0, 1.0)
-	var moist_score := clampf(1.0 - absf(moist - 0.58) / 0.58, 0.0, 1.0)
-	var elev_score := clampf(1.0 - maxf(elev - 0.78, 0.0) / 0.22, 0.0, 1.0)
-	var pass_score := 1.0 if passable_land else 0.25
-	return clampf(temp_score * 0.28 + moist_score * 0.24 + vitality * 0.24 + elev_score * 0.14 + pass_score * 0.10, 0.0, 1.0)
 
 
 static func format_population_row(new_payload: Dictionary, dispatch_mode: bool) -> Dictionary:

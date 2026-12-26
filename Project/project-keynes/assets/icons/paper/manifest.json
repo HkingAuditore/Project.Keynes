@@ -2798,6 +2798,28 @@
           1160
         ]
       }
+    },
+    {
+      "name": "profession_soldier",
+      "columns": 1,
+      "rows": 1,
+      "semantics": [
+        "profession.soldier"
+      ],
+      "prompt": "Create ONE new original soldier occupation sticker for the same game UI set as the three attached style references. The references are style samples only. Match their compact square chest-up three-quarter-facing-right portrait, simple warm peach face with one tiny black eye, big head proportion, thick near-black uneven pencil contour, visibly grainy flat colored pencil fill, and narrow irregular cream paper-cut edge. Subject: an early-era generic infantry soldier, with a simple muted olive-bronze helmet, ochre or faded brick-red tunic and a small plain round wooden shield overlapping the lower right of the bust. Slightly rustic, friendly illustrated silhouette; helmet, face, shield should remain immediately distinct at 20 pixels. Large simple color masses and very little detail, same line weight and crop as existing artisan sticker. Center the single compact sticker on a square canvas on genuinely transparent background. Full paper edge visible, no scenery, text, badge shape, shadow, ground, banner, weapon, legs, ornament or extra objects.",
+      "actual_rows": 1,
+      "row_edges_px": [
+        0,
+        320
+      ],
+      "regions": {
+        "profession.soldier": [
+          3,
+          3,
+          289,
+          314
+        ]
+      }
     }
   ]
 }

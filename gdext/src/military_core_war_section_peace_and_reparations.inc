@@ -376,6 +376,13 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                 if (_engagements[i].war_id == row.id) close_engagement((int32_t)i);
             }
         }
+        // Clear occupations involving the annexed country from those closed wars.
+        for (int32_t cell = 0; cell < int32_t(_cell_controller.size()); ++cell) {
+            const int32_t ctrl = _cell_controller[(size_t)cell];
+            if (ctrl < 0) continue;
+            const int32_t owner = owner_of_cell(_last_digest, cell);
+            if (ctrl == victim || owner == victim) clear_controller(cell);
+        }
         _reparations.erase(std::remove_if(_reparations.begin(), _reparations.end(),
                                           [payer_handle](const MilitaryReparation &r) {
                                               return r.payer == payer_handle;

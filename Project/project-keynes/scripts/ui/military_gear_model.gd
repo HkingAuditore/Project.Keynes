@@ -54,6 +54,14 @@ static func describe(vm: MilitaryViewModel, index: int) -> String:
 	return " · ".join(parts)
 
 
+static func need_count(heads: int, share_bp: int, gear: Dictionary) -> int:
+	if heads <= 0 or share_bp <= 0: return 0
+	var per_100 := float(gear.get("per_100", 0))
+	if per_100 <= 0.0: return 0
+	# per_100 is published in thousandths of a good.
+	return maxi(1, floori(heads * (float(share_bp) / 10000.0) * per_100 / 100000.0))
+
+
 ## Attack, defense and speed per man against an unarmed one, plus the goods a
 ## body of this size needs. `quota` is unit -> heads, `mix` gear -> basis points.
 static func preview(vm: MilitaryViewModel, quota: Dictionary, mix: Dictionary) -> Dictionary:
@@ -90,8 +98,8 @@ static func preview(vm: MilitaryViewModel, quota: Dictionary, mix: Dictionary) -
 				var own := float(gear.get("speed_q16", 65536)) / Q16
 				speed = own if speed <= 0.0 else minf(speed, own)
 		if heads > 0:
-			# per_100 is published in thousandths of a good.
-			need[index] = maxi(1, floori(heads * share * float(gear.get("per_100", 0)) / 100000.0))
+			var qty := need_count(heads, int(mix[index]), gear)
+			if qty > 0: need[index] = qty
 	var pace := speed if mobile >= 0.899 else 1.0
 	var short_of_transport := guns >= 0.05 and vehicles < guns
 	if short_of_transport: pace *= 0.7

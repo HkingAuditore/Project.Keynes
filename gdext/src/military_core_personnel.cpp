@@ -681,15 +681,14 @@ void MilitaryCore::run_reinforcement(const MilitaryWorldDigest &digest) {
             }
             int64_t deficit = want - have;
             if (deficit <= 0) continue;
-            // Pull trained heads from garrisons in the same cell; never take
-            // the last 10%, never touch trainees (6.5).
+            // Pull trained heads from garrisons in the same cell; never touch trainees (6.5).
             for (size_t i = 0; i < _lots.active.size() && deficit > 0; ++i) {
                 if (!_lots.active[i]) continue;
                 if (_lots.location_kind[i] != (uint8_t)MILITARY_LOT_GARRISON) continue;
                 if (_lots.location[i] != cell) continue;
                 if (_lots.country_slot[i] != owner) continue;
                 if (_lots.unit_type[i] != unit) continue;
-                const int64_t take = std::min(deficit, _lots.count[i] - std::max(_lots.count[i] / 10, reservations.reserved(i)));
+                const int64_t take = std::min(deficit, _lots.count[i] - reservations.reserved(i));
                 if (take <= 0) continue;
                 _lots.count[i] -= take;
                 const int32_t dest = lot_find_or_create((uint8_t)MILITARY_LOT_ARMY, slot, owner,
@@ -734,15 +733,28 @@ void MilitaryCore::update_morale_org(const MilitaryWorldDigest &digest) {
         if (owner >= 0) morale += stat_add(digest, owner, MSTAT_MORALE_ADD) / 655;   // additive, 1/100 steps
         _armies.morale_q16[a] = (int32_t)clamp64(morale * MILITARY_Q16 / 100, 0, MILITARY_Q16);
 
-        // Organisation: +3% * supply * recovery while not engaged (13). The
-        // engagement stage subtracts for engaged units.
+        // Clear retreat stance once the formation is no longer engaged and either
+        // the country is at peace or at least one day has passed since the retreat.
+        if (_armies.stance[a] == (uint8_t)MILITARY_STANCE_RETREAT && _armies.engagement[a] < 0) {
+            const bool at_war_now = owner >= 0 && country_at_war(owner);
+            if (!at_war_now || _last_day > _armies.moved_day[a]) {
+                _armies.stance[a] = (uint8_t)MILITARY_STANCE_HOLD;
+            }
+        }
+
+        // Organisation: +3% * supply * recovery while not engaged (13), capped by
+        // the formation's service tier (militia 60%, conscript 80%, standing 100%).
+        const int32_t max_org = army_max_organization_q16(slot);
+        if (_armies.organization_q16[a] > max_org) {
+            _armies.organization_q16[a] = max_org;
+        }
         if (_armies.engagement[a] < 0) {
             int32_t org = _armies.organization_q16[a];
-            if (org < MILITARY_Q16) {
+            if (org < max_org) {
                 const int64_t rec = owner >= 0 ? stat_q16(digest, owner, MSTAT_ORG_RECOVERY) : MILITARY_Q16;
                 int64_t gain = mul_div(mul_div(3 * MILITARY_Q16 / 100, _armies.supply_ratio_q16[a], MILITARY_Q16),
                                        rec, MILITARY_Q16);
-                org = (int32_t)std::min<int64_t>(MILITARY_Q16, org + gain);
+                org = (int32_t)std::min<int64_t>(max_org, org + gain);
                 _armies.organization_q16[a] = org;
             }
         }

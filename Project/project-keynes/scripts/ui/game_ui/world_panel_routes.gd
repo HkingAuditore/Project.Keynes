@@ -267,7 +267,7 @@ func set_world_context(
 	_dispatch_return.clear()
 	if _family_pins != null: _family_pins.clear_session()
 	if _family_founding_dialog != null: _family_founding_dialog._revealed.clear()
-	if _colonization_panel != null: _colonization_panel.clear_family_drafts()
+	if _colonization_panel != null: _colonization_panel.reset_dispatch_context()
 	_country_component.set_world_context(self, map, generator, view_adapter, world_clock, sea_level, hex_size)
 
 func _bind_country_runtime_events(generator) -> void:

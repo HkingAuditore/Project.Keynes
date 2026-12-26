@@ -34,6 +34,7 @@ var _uploaded_revision := -1
 var _cell_count := 0
 var _occupier := PackedInt32Array()
 var _occupied_count := 0
+var _enabled := true
 var _stats := {"lut_uploads": 0, "occupied_cells": 0, "upload_bytes": 0, "last_upload_usec": 0}
 
 
@@ -77,8 +78,9 @@ func configure(map, map_index_atlas: Texture2D, lut_dims: Vector2i,
 	_material.set_shader_parameter("world_size", bounds.size)
 	_material.set_shader_parameter("wrap_origin_x", 0.0)
 	_material.set_shader_parameter("wrap_period_x", _wrap)
-	_material.set_shader_parameter("hatch_spacing", maxf(4.0, hex_size * 0.42))
-	_material.set_shader_parameter("hatch_line_ratio", 0.36)
+	_material.set_shader_parameter("hatch_spacing", maxf(6.0, hex_size * 0.48))
+	_material.set_shader_parameter("hatch_line_ratio", 0.38)
+	_material.set_shader_parameter("hatch_opacity", 0.85)
 	_material.set_shader_parameter(
 		"map_index_atlas",
 		map_index_atlas if map_index_atlas != null else DataOverlayBaker.get_empty_texture()
@@ -108,6 +110,7 @@ func set_player_slot(slot: int) -> void:
 
 
 func set_enabled(enabled: bool) -> void:
+	_enabled = enabled
 	visible = enabled and _has_shader and _occupied_count > 0
 	_stats["occupied_cells"] = _occupied_count
 
@@ -177,13 +180,13 @@ func sync(control_revision: int, cells: PackedInt32Array, slots: PackedInt32Arra
 			b[o + 3] = 0
 			continue
 		b[o] = 255 if slot == 0 else (slot & 0xFF)
-		b[o + 1] = 205
+		b[o + 1] = 255
 		b[o + 2] = 180
 		b[o + 3] = 255
 	_lut_image.set_data(_lut_dims.x, _lut_dims.y, false, Image.FORMAT_RGBA8, b)
 	_lut_tex.update(_lut_image)
 	_material.set_shader_parameter("has_lut", true)
-	visible = true
+	visible = _enabled and _has_shader
 	_stats["lut_uploads"] = int(_stats["lut_uploads"]) + 1
 	_stats["upload_bytes"] = b.size()
 	_stats["occupied_cells"] = occupied

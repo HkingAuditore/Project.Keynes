@@ -2,6 +2,7 @@ extends RefCounted
 
 ## Samples published map cells for an overlay without allocating one object per cell.
 
+const TerrainHabitability = preload("res://scripts/geography/terrain_habitability.gd")
 const PRECIPITATION_NORM_MAX: float = 1.0
 const OCEAN_CURRENT_NORM_MAX: float = 0.35
 const HEAT_TRANSPORT_NORM_RANGE: float = 0.08
@@ -135,6 +136,9 @@ static func _sample_cell(
 		OverlayMode.MODE.ELEVATION:
 			_s_value = clampf(adapter.get_elevation(idx), 0.0, 1.0)
 			_s_valid = true
+		OverlayMode.MODE.COLONIZATION_SUITABILITY:
+			_s_value = colonization_suitability(map, cell)
+			_s_valid = is_finite(_s_value)
 		OverlayMode.MODE.VEGETATION_TYPE:
 			_s_bucket = adapter.get_vegetation(idx)
 			_s_valid = true
@@ -211,6 +215,22 @@ static func _sample_cell(
 				return
 			_s_value = clampf(dtg_arr[dtg_idx], 0.0, 1.0)
 			_s_valid = true
+
+static func colonization_suitability(map: MapData, cell: HexCell) -> float:
+	if map == null or cell == null or not cell.passable_land:
+		return NAN
+	var idx := cell.index
+	if idx < 0 or idx >= map.visible_arr.size() or map.visible_arr[idx] == 0:
+		return NAN
+	if idx >= map.is_water_arr.size() or map.is_water_arr[idx] != 0 \
+			or idx >= map.country_slot_arr.size() or map.country_slot_arr[idx] >= 0:
+		return NAN
+	if idx >= map.temp_arr.size() or idx >= map.moisture_arr.size() \
+			or idx >= map.elevation_arr.size() or idx >= map.vegetation_vitality_arr.size():
+		return NAN
+	return TerrainHabitability.score(map.temp_arr[idx], map.moisture_arr[idx],
+		map.vegetation_vitality_arr[idx], map.elevation_arr[idx], true, false)
+
 
 static func _is_near_zero_sample(mode: int, value: float, intensity: float, is_vector_mode: bool) -> bool:
 	if is_vector_mode:

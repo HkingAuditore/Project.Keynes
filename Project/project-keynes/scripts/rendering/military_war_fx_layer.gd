@@ -1,6 +1,6 @@
 extends Node2D
-## z=10 战事反馈层：会战弹窗与冲锋、占领扫色、被占地块上的旗。
-## 只画交给它的已发布战报；没有进行中的特效且无占领时不处理。
+## z=10 战事反馈层：会战弹窗与冲锋、占领扫色。
+## 只画交给它的已发布战报；没有进行中的特效时不处理。
 
 ## 当日战报（会战与占领变化）。地名和合并提示由 UI 补。
 signal war_report(report: Dictionary)
@@ -10,7 +10,6 @@ const BATTLE_SECONDS := 4.0
 const SWEEP_SECONDS := 1.6
 const CHARGE_SECONDS := 1.0
 const CAP := 24
-const FLAG_CAP := 512
 
 var _map
 var _notices := preload("res://scripts/rendering/military_war_notices.gd").new()
@@ -19,8 +18,6 @@ var _hex_size := 22.0
 var _wrap := 0.0
 var _player := -1
 var _enabled := true
-var _flags := PackedInt32Array()
-var _flag_slots := PackedInt32Array()
 var _effects: Array[Dictionary] = []
 var _clock := 0.0
 var _view := Vector3(INF, INF, INF)
@@ -52,41 +49,21 @@ func set_enabled(enabled: bool) -> void:
 func clear() -> void:
 	_notices.reset()
 	_effects.clear()
-	_flags = PackedInt32Array()
-	_flag_slots = PackedInt32Array()
 	set_process(false)
 	queue_redraw()
 
 
-## 每次读到快照后调用：更新占领旗，有新战事时发出当日战报。
+## 每次读到快照后调用：有新战事时发出当日战报。
 func ingest(feed, map, player: int, shown: bool) -> void:
 	set_enabled(shown)
 	if map == null or not feed.ok:
 		return
 	var owners: PackedInt32Array = map.country_slot_arr
-	var cells := PackedInt32Array()
-	var slots := PackedInt32Array()
-	for i in mini(feed.controller_cells.size(), feed.controller_slots.size()):
-		var cell: int = feed.controller_cells[i]
-		var slot: int = feed.controller_slots[i]
-		if slot == player or (cell >= 0 and cell < owners.size() and owners[cell] == player):
-			cells.append(cell)
-			slots.append(slot)
 	set_player_slot(player)
-	set_flags(cells, slots)
 	var report: Dictionary = _notices.observe(int(feed.published_day), player, feed.front_map,
 		feed.controller_cells, feed.controller_slots, owners, map.neighbor_indices_packed())
 	if not report.is_empty():
 		war_report.emit(report)
-
-
-func set_flags(cells: PackedInt32Array, slots: PackedInt32Array) -> void:
-	if cells == _flags and slots == _flag_slots:
-		return
-	_flags = cells
-	_flag_slots = slots
-	set_process(true)
-	queue_redraw()
 
 
 ## battles 里每项另带 title（地名与胜负）和 detail（双方损失）。
@@ -120,7 +97,7 @@ func _process(delta: float) -> void:
 	if live > 0 or view != _view:
 		_view = view
 		queue_redraw()
-	if _effects.is_empty() and _flags.is_empty():
+	if _effects.is_empty():
 		set_process(false)
 
 
@@ -147,25 +124,12 @@ func _draw() -> void:
 	if _map == null:
 		return
 	var still := UIAnimation.reduced_motion()
-	for i in mini(_flags.size(), FLAG_CAP):
-		var at := _center(_flags[i])
-		if at.is_finite():
-			_draw_flag(at, _color(_flag_slots[i]))
 	for effect in _effects:
 		if effect.kind == "sweep" and not still:
 			_draw_sweep(effect)
 	for effect in _effects:
 		if effect.kind == "battle":
 			_draw_battle(effect, still)
-
-
-func _draw_flag(at: Vector2, color: Color) -> void:
-	var unit := _hex_size * 0.16
-	var foot := at + Vector2(unit * 1.8, unit)
-	var top := foot - Vector2(0.0, unit * 3.2)
-	draw_line(foot, top, Color(0.12, 0.09, 0.06, 0.9), unit * 0.35)
-	draw_colored_polygon(PackedVector2Array([top, top + Vector2(unit * 2.0, unit * 0.6),
-		top + Vector2(0.0, unit * 1.3)]), color)
 
 
 ## 占领方颜色从来犯一侧漫过整格。

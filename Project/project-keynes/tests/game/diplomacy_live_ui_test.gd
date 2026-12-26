@@ -106,6 +106,7 @@ func _keyboard(ui) -> void:
 	_discover()
 	ui.open_country_section("diplomacy")
 	await _frames(20)
+	ws.select_tab("market")
 	var embargo: Button = ws._trade.button("embargo")
 	embargo.grab_focus()
 	await _key(KEY_ENTER)

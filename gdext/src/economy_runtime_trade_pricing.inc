@@ -456,9 +456,9 @@ NativeEconomyRuntime::TradeQuote NativeEconomyRuntime::make_trade_quote(
             destination, CountryApi::TAX_IMPORT, good);
         const int32_t raw_export_rate = frozen_tax_rate(
             source, CountryApi::TAX_EXPORT, good);
-        const int32_t import_mult = _epoch_diplomacy_trade_policy.tariff_mult_bp(
+        const int32_t import_mult = _epoch_diplomacy_trade_policy.import_tariff_mult_bp(
             destination_country, source_country, good);
-        const int32_t export_mult = _epoch_diplomacy_trade_policy.tariff_mult_bp(
+        const int32_t export_mult = _epoch_diplomacy_trade_policy.export_tariff_mult_bp(
             source_country, destination_country, good);
         const int64_t import_rate = import_mult == DIPLOMACY_TARIFF_SCALE
             ? static_cast<int64_t>(raw_import_rate)

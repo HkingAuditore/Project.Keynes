@@ -34,6 +34,7 @@ const PAPER_ALIASES := {
 	&"climate.weather": &"hud.overlay.climate",
 	&"country.affairs": &"summary.overview",
 	&"country.diplomacy": &"hud.country.diplomacy",
+	&"diplomacy.trade_favour": &"economy.building.market",
 	&"country.military": &"hud.country.military",
 	&"country.politics": &"hud.country.ideology",
 	&"country.economy": &"hud.country.economy",
@@ -106,7 +107,6 @@ const MILITARY_PAPER_FILES := {
 	&"military.supply.equipment": "codex/military_supply_equipment.tres",
 	&"military.supply.fodder": "codex/military_supply_fodder.tres",
 	&"military.supply.ration": "codex/military_supply_ration.tres",
-	&"profession.soldier": "codex/military_unit_line_infantry.tres",
 	&"profession.state_office": "codex/military_building_academy.tres",
 	&"military.unit.archer": "codex/military_unit_archer.tres",
 	&"military.unit.cavalry": "codex/military_unit_cavalry.tres",
@@ -428,7 +428,7 @@ static var MILITARY_PAPER_TEXTURES: Dictionary:
 static func resolve_semantic(key: StringName) -> StringName:
 	if key == &"" or String(key) == "\u2014":
 		return &""
-	if SPECS.has(key) or PAPER_FILES.has(key) or MILITARY_PAPER_FILES.has(key):
+	if SPECS.has(key) or PAPER_FILES.has(key) or MILITARY_PAPER_FILES.has(key) or PAPER_ALIASES.has(key):
 		return key
 	var raw := String(key)
 	if raw.begins_with("building.") and _building_product_id(raw) != &"":

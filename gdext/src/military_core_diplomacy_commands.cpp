@@ -86,18 +86,31 @@ void MilitaryCore::set_embargo(uint64_t from, uint64_t to, bool enable, int64_t 
     ++_diplomacy_revision;
 }
 
-void MilitaryCore::set_tariff(uint64_t from, uint64_t to, int32_t bp, int64_t day) {
+void MilitaryCore::set_tariff(uint64_t from, uint64_t to, int32_t bp, int64_t day, int32_t direction) {
     DiplomacyDirectedRow &dir = ensure_diplo_directed(from, to);
-    if (dir.tariff_default_bp == bp) return;
-    dir.tariff_default_bp = bp;
+    bool changed = false;
+    if (direction == DIPLO_TARIFF_BOTH || direction == DIPLO_TARIFF_IMPORT) {
+        if (dir.tariff_default_bp != bp) {
+            dir.tariff_default_bp = bp;
+            changed = true;
+        }
+    }
+    if (direction == DIPLO_TARIFF_BOTH || direction == DIPLO_TARIFF_EXPORT) {
+        if (dir.export_tariff_default_bp != bp) {
+            dir.export_tariff_default_bp = bp;
+            changed = true;
+        }
+    }
+    if (!changed) return;
     dir.trade_policy_day = day;
-    if (dir.tariff_lock_until > day && bp > dir.tariff_lock_max_bp) {
+    const int32_t effective_max = std::max(dir.tariff_default_bp, dir.export_tariff_default_bp);
+    if (dir.tariff_lock_until > day && effective_max > dir.tariff_lock_max_bp) {
         dir.tariff_lock_until = -1;
         dir.tariff_lock_max_bp = DIPLOMACY_TARIFF_MAX_BP;
         adjust_dynamic_opinion(to, from, -15);
         adjust_reputation(from, -10);
     }
-    if (bp > DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP &&
+    if (effective_max > DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP &&
         has_trade_agreement(country_slot_for_handle(from), country_slot_for_handle(to), day)) {
         DiplomacyTreatyRow &tr = ensure_diplo_treaty(from, to);
         tr.trade_agreement = 0;
@@ -241,38 +254,52 @@ const char *MilitaryCore::execute_diplomacy_command(const MilitaryCommand &cmd, 
                           cmd.longs.empty() ? -1 : cmd.longs.front());
             return kAnswerLater;
         }
-        case MCMD_DIPLOMACY_TARIFF_DEFAULT:
+        case MCMD_DIPLOMACY_TARIFF_DEFAULT: {
+            const int32_t direction = (cmd.count == DIPLO_TARIFF_IMPORT || cmd.count == DIPLO_TARIFF_EXPORT)
+                ? cmd.count : DIPLO_TARIFF_BOTH;
             set_tariff(ha, hb, clamp_i32(static_cast<int32_t>(cmd.value), DIPLOMACY_TARIFF_MIN_BP,
-                                         DIPLOMACY_TARIFF_MAX_BP), day);
+                                         DIPLOMACY_TARIFF_MAX_BP), day, direction);
             return nullptr;
+        }
         case MCMD_DIPLOMACY_TARIFF_GOOD: {
             const int32_t good_id = cmd.count;
             if (good_id < 0) return "command_bad_good";
+            const int32_t raw_dir = cmd.ints.empty() ? DIPLO_TARIFF_BOTH : cmd.ints[0];
+            const int32_t direction = (raw_dir == DIPLO_TARIFF_IMPORT || raw_dir == DIPLO_TARIFF_EXPORT)
+                ? raw_dir : DIPLO_TARIFF_BOTH;
+            const int32_t bp = cmd.value < 0
+                ? -1
+                : clamp_i32(static_cast<int32_t>(cmd.value), DIPLOMACY_TARIFF_MIN_BP, DIPLOMACY_TARIFF_MAX_BP);
             DiplomacyDirectedRow &dir = ensure_diplo_directed(ha, hb);
             auto &list = dir.good_tariffs;
-            if (cmd.value < 0) {
-                // Clear override.
-                const size_t before = list.size();
-                list.erase(std::remove_if(list.begin(), list.end(),
-                                          [good_id](const DiplomacyGoodTariff &g) {
-                                              return g.good_id == good_id;
-                                          }),
-                           list.end());
-                if (list.size() != before) ++_diplomacy_revision;
+            for (auto it = list.begin(); it != list.end(); ++it) {
+                if (it->good_id != good_id) continue;
+                bool changed = false;
+                if (direction == DIPLO_TARIFF_BOTH || direction == DIPLO_TARIFF_IMPORT) {
+                    if (it->import_mult_bp != bp) {
+                        it->import_mult_bp = bp;
+                        changed = true;
+                    }
+                }
+                if (direction == DIPLO_TARIFF_BOTH || direction == DIPLO_TARIFF_EXPORT) {
+                    if (it->export_mult_bp != bp) {
+                        it->export_mult_bp = bp;
+                        changed = true;
+                    }
+                }
+                if (it->import_mult_bp < 0 && it->export_mult_bp < 0) {
+                    list.erase(it);
+                    changed = true;
+                }
+                if (changed) ++_diplomacy_revision;
                 return nullptr;
             }
-            const int32_t bp = clamp_i32(static_cast<int32_t>(cmd.value),
-                                         DIPLOMACY_TARIFF_MIN_BP, DIPLOMACY_TARIFF_MAX_BP);
-            for (DiplomacyGoodTariff &g : list) {
-                if (g.good_id == good_id) {
-                    if (g.mult_bp != bp) {
-                        g.mult_bp = bp;
-                        ++_diplomacy_revision;
-                    }
-                    return nullptr;
-                }
-            }
-            list.push_back({good_id, bp});
+            if (bp < 0) return nullptr;
+            DiplomacyGoodTariff entry;
+            entry.good_id = good_id;
+            if (direction == DIPLO_TARIFF_BOTH || direction == DIPLO_TARIFF_IMPORT) entry.import_mult_bp = bp;
+            if (direction == DIPLO_TARIFF_BOTH || direction == DIPLO_TARIFF_EXPORT) entry.export_mult_bp = bp;
+            list.push_back(entry);
             std::sort(list.begin(), list.end(),
                       [](const DiplomacyGoodTariff &a, const DiplomacyGoodTariff &b) {
                           return a.good_id < b.good_id;

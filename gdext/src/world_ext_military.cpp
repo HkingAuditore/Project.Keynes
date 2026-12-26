@@ -135,9 +135,9 @@ std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::p
         godot::Dictionary report, int64_t revisions) const {
     auto frame = std::make_shared<Published>();
     auto view = std::make_shared<MilitaryCore>(core());
+    refresh_publication(*view);
     military_prepare_briefing(*view);
     military_prepare_national_briefing(*view, _military_pending_intents);
-    refresh_publication(*view);
     frame->view = std::move(view);
     frame->archive = encode();
     frame->state_hash = static_cast<int64_t>(core().state_hash() & 0x7fffffffffffffffll);

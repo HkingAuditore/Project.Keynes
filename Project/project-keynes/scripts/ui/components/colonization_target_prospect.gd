@@ -4,6 +4,8 @@ extends RefCounted
 ## （地貌/气候/临河、宜居度、潜在承载力、自然资源丰度与可采性、本地物种）。
 ## 纯前端只读投影，绝不修改任何模拟或地图状态。
 
+const TerrainHabitability = preload("res://scripts/geography/terrain_habitability.gd")
+
 const RESOURCE_EPSILON := 0.000001
 const MAX_RESOURCE_BADGES := 6
 const MAX_VISIBLE_PROSPECT_BADGES := 3
@@ -51,7 +53,7 @@ static func build_target_prospect(map: MapData, inspector: CellInspectorViewMode
 	var climate_zone := CellHoverViewModel.climate_zone_name(lat)
 	var temp_band := CellInspectorViewModel.temperature_band(temp)
 	var moist_band := _moisture_band(moist)
-	var habitability := _habitability_score(temp, moist, vitality, elev, passable_land, is_water)
+	var habitability := TerrainHabitability.score(temp, moist, vitality, elev, passable_land, is_water)
 	var habitability_caption := _habitability_caption(habitability)
 
 	var carrying := 0
@@ -155,15 +157,6 @@ static func _collect_resources(map: MapData, idx: int, is_water: bool,
 	return {"rows": rows, "gated": hidden_by_tech > 0}
 
 
-static func _habitability_score(temp: float, moist: float, vitality: float, elev: float,
-		passable_land: bool, is_water: bool) -> float:
-	if is_water:
-		return clampf((1.0 - absf(temp - 0.48) / 0.52) * 0.35 + moist * 0.20 + 0.20, 0.0, 1.0)
-	var temp_score := clampf(1.0 - absf(temp - 0.52) / 0.52, 0.0, 1.0)
-	var moist_score := clampf(1.0 - absf(moist - 0.58) / 0.58, 0.0, 1.0)
-	var elev_score := clampf(1.0 - maxf(elev - 0.78, 0.0) / 0.22, 0.0, 1.0)
-	var pass_score := 1.0 if passable_land else 0.25
-	return clampf(temp_score * 0.28 + moist_score * 0.24 + vitality * 0.24 + elev_score * 0.14 + pass_score * 0.10, 0.0, 1.0)
 
 
 static func _habitability_caption(v: float) -> String:
@@ -192,7 +185,6 @@ static func bind_controls(host) -> void:
 	host._state.prospect_icon = host.get_node_or_null("%ProspectIcon") as IconBadge
 	host._state.prospect_title = host.get_node_or_null("%ProspectTitle") as Label
 	host._state.prospect_subtitle = host.get_node_or_null("%ProspectSubtitle") as Label
-	host._state.prospect_locate_button = host.get_node_or_null("%ProspectLocateButton") as Button
 	host._state.prospect_retarget_button = host.get_node_or_null("%ProspectRetargetButton") as Button
 	host._state.prospect_facts = host.get_node_or_null("%ProspectFactGrid") as InspectorFactGrid
 	host._state.prospect_resource_kicker = host.get_node_or_null("%ProspectResourceKicker") as Label
@@ -208,12 +200,6 @@ static func bind_controls(host) -> void:
 		host._state.resource_lens_button.theme_type_variation = &"PKIconButton"
 		if not host._state.resource_lens_button.toggled.is_connected(host._on_resource_lens_toggled):
 			host._state.resource_lens_button.toggled.connect(host._on_resource_lens_toggled)
-	if host._state.prospect_locate_button != null:
-		IconButton.apply(host._state.prospect_locate_button, &"system.target", IconButton.SMALL, "定位到此目标地块")
-		host._state.prospect_locate_button.custom_minimum_size = Vector2(30.0, 30.0)
-		host._state.prospect_locate_button.theme_type_variation = &"PKIconButton"
-		if not host._state.prospect_locate_button.pressed.is_connected(host._on_prospect_locate_pressed):
-			host._state.prospect_locate_button.pressed.connect(host._on_prospect_locate_pressed)
 	if host._state.prospect_retarget_button != null:
 		IconButton.apply(host._state.prospect_retarget_button, &"action.refresh", IconButton.SMALL, "点地图更换目的地")
 		host._state.prospect_retarget_button.custom_minimum_size = Vector2(30.0, 30.0)

@@ -8,6 +8,10 @@ const DiplomacyViewModelScript = preload("res://scripts/ui/diplomacy_view_model.
 const DiplomacyTradePickRoutes = preload("res://scripts/ui/game_ui/diplomacy_trade_pick_routes.gd")
 const PlayerControllerScript = preload("res://scripts/game/player_controller.gd")
 
+## Tracks attacker declarations awaiting their executor effective_day so we only
+## auto-pause AFTER the war, fronts and deployment quotes are published.
+static var _pending_auto_pause := {}
+
 
 static func bind_diplomacy_workspace(host) -> void:
 	if host._country_panel == null:
@@ -51,6 +55,8 @@ static func open_war(host, war_id: int = 0) -> void:
 	if player is PlayerController and not player.panel_access.lock_reason("military").is_empty():
 		host.open_country_section("diplomacy")
 		return
+	if host._country_view_model != null:
+		host._country_view_model.invalidate_cache(host.COUNTRY_DIRTY_MILITARY)
 	host.open_country_section("military")
 	if host._country_panel != null and host._country_panel._military_workspace != null:
 		host._country_panel._military_workspace.open_peace_for(war_id)
@@ -117,6 +123,10 @@ static func ensure_banner(host) -> Control:
 
 static func open_defender_offer(host, offer: Dictionary) -> void:
 	_pause_game_for_war(host)
+	if host != null and host._country_view_model != null:
+		host._country_view_model.invalidate_cache(host.COUNTRY_DIRTY_MILITARY | host.COUNTRY_DIRTY_DIPLOMACY)
+	if host != null and host.has_method("_mark_country_panel_dirty"):
+		host._mark_country_panel_dirty(host.COUNTRY_DIRTY_MILITARY | host.COUNTRY_DIRTY_DIPLOMACY, "war_declared")
 	var banner = ensure_banner(host)
 	if banner == null:
 		return
@@ -131,6 +141,54 @@ static func _pause_game_for_war(host) -> void:
 	if host != null and host._player_controller != null \
 			and host._player_controller.has_method("_on_pause_toggled"):
 		host._player_controller._on_pause_toggled(true)
+
+
+static func on_declare_settled(host, result: Dictionary) -> void:
+	if host == null or bool(result.get("ok", false)):
+		return
+	_pending_auto_pause.erase(host.get_instance_id())
+
+
+static func on_committed_day(host, committed_day: int) -> void:
+	if host == null:
+		return
+	if host._country_view_model != null:
+		var active := String(host._country_panel.current_section()) \
+			if host._country_panel != null and host._country_panel.is_panel_open() else ""
+		var stale_mask := 0
+		if active != "military":
+			stale_mask |= host.COUNTRY_DIRTY_MILITARY
+		if active != "diplomacy":
+			stale_mask |= host.COUNTRY_DIRTY_DIPLOMACY
+		if stale_mask != 0:
+			host._country_view_model.invalidate_cache(stale_mask)
+	var key: int = host.get_instance_id()
+	if not _pending_auto_pause.has(key):
+		return
+	var pending: Dictionary = _pending_auto_pause[key]
+	if committed_day < int(pending.get("effective_day", 0)):
+		return
+	var target_slot := int(pending.get("target_slot", -1))
+	var found := target_slot < 0
+	if host._country_view_model != null:
+		host._country_view_model.invalidate_cache(host.COUNTRY_DIRTY_MILITARY | host.COUNTRY_DIRTY_DIPLOMACY)
+		if target_slot >= 0:
+			var model: Dictionary = host._country_view_model.build("military")
+			var mil: Dictionary = model.get("military", {}) if model.get("military", null) is Dictionary else {}
+			var snap: Dictionary = mil.get("snapshot", {}) if mil.get("snapshot", null) is Dictionary else {}
+			for row in snap.get("wars", []):
+				if row is Dictionary and (int(row.get("defender_slot", -1)) == target_slot
+						or int(row.get("attacker_slot", -1)) == target_slot):
+					found = true
+					break
+	if not found and committed_day < int(pending.get("effective_day", 0)) + 2:
+		return
+	_pending_auto_pause.erase(key)
+	if not found:
+		return
+	_pause_game_for_war(host)
+	if host.has_method("_mark_country_panel_dirty"):
+		host._mark_country_panel_dirty(host.COUNTRY_DIRTY_MILITARY | host.COUNTRY_DIRTY_DIPLOMACY, "war_started")
 
 
 static func open_attacker_ceremony(host, payload: Dictionary) -> void:
@@ -165,13 +223,23 @@ static func _submit_attacker_declare(host, target_handle: int, payload: Dictiona
 		PlayerControllerScript.COMMAND_MILITARY_WAR_DECLARE,
 		{"target": target_handle}
 	)
+	var decorated := result.duplicate(false)
 	if bool(result.get("ok", false)):
-		_pause_game_for_war(host)
+		var current_day := int(host._world_clock.day_index()) if host._world_clock != null else int(payload.get("day", -1))
+		var effective_day := int(result.get("effective_day", current_day + 1))
+		var was_paused := host._world_clock != null and bool(host._world_clock.paused)
+		var target_slot := int(payload.get("target_slot", -1))
+		_pending_auto_pause[host.get_instance_id()] = {
+			"effective_day": effective_day,
+			"target_slot": target_slot,
+		}
+		decorated["pending_effective_day"] = effective_day
+		decorated["was_paused"] = was_paused
 		if host._country_panel != null:
 			var diplo = host._country_panel.get("_diplomacy_workspace")
 			if diplo != null and diplo.has_method("mark_war_declaration_submitted"):
-				diplo.mark_war_declaration_submitted(int(payload.get("target_slot", -1)))
-	banner.apply_attacker_command_result(result)
+				diplo.mark_war_declaration_submitted(target_slot)
+	banner.apply_attacker_command_result(decorated)
 
 
 static func _locate_cell(host, cell: int) -> void:

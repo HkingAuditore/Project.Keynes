@@ -120,7 +120,7 @@ func select_front(war: int, front: int, details := false) -> void:
 
 
 func begin_opening(corps := 0) -> bool:
-	if _vm == null or not Read.open_front_block(_vm.snapshot()).is_empty():
+	if _vm == null or not Read.open_front_block_for_war(_vm.snapshot(), _war).is_empty():
 		return false
 	if corps: _opening.choose_corps(corps)
 	_front = NEW_FRONT
@@ -159,11 +159,11 @@ func refresh(vm: MilitaryViewModel) -> void:
 		if not all_lines.has(wid): all_lines[wid] = {}
 		all_lines[wid][int(line.front_id)] = line
 	var lines: Dictionary = all_lines.get(_war, {})
-	var block := Read.open_front_block(snap)
+	var block := Read.open_front_block_for_war(snap, _war)
 	if (_front == NEW_FRONT and not block.is_empty()) or (_front != NEW_FRONT and _front != OVERVIEW and not lines.has(_front)):
 		_front = _worst(lines) if not lines.is_empty() else OVERVIEW
 	_show_alerts(vm, names, corps_names)
-	_show_list(wars, all_lines, names, block)
+	_show_list(wars, all_lines, names, snap)
 	_card.visible = lines.has(_front)
 	_opening.visible = _front == NEW_FRONT
 	_overview_card.visible = not _card.visible and not _opening.visible
@@ -208,7 +208,7 @@ func _show_alerts(vm: MilitaryViewModel, names: Dictionary, corps_names: Diction
 			row.show_row(items[index].text, "！", Kit.FOE if items[index].level > 1 else Kit.WARN, false))
 
 
-func _show_list(wars: Array, all_lines: Dictionary, names: Dictionary, block: String) -> void:
+func _show_list(wars: Array, all_lines: Dictionary, names: Dictionary, snap: Dictionary) -> void:
 	var narrow := _narrow or size.x < 760.0
 	var war_by_id := {}
 	var keys: Array = []
@@ -268,7 +268,8 @@ func _show_list(wars: Array, all_lines: Dictionary, names: Dictionary, block: St
 				return
 			var row = node.get_meta("row")
 			if kind == "new":
-				row.show_row("＋ 开辟新战线", block, Kit.MUTED, wid == _war and _front == NEW_FRONT, not block.is_empty())
+				var wblock := Read.open_front_block_for_war(snap, wid)
+				row.show_row("＋ 开辟新战线", wblock, Kit.MUTED, wid == _war and _front == NEW_FRONT, not wblock.is_empty())
 			else:
 				var fid := int(parts[2])
 				var line: Dictionary = wlines[fid]

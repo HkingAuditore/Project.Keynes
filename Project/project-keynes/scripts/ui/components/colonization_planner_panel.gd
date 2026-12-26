@@ -96,7 +96,7 @@ var _planning_identity := ""
 
 @onready var _plans := preload("res://scripts/ui/components/family_plan_menu.gd").new()
 
-func clear_family_drafts() -> void:
+func reset_dispatch_context() -> void:
 	_plans.reset()
 
 func _ready() -> void:
@@ -113,7 +113,7 @@ func set_player_controller(controller) -> void:
 			and _controller.colonization_quotes_ready.is_connected(ready):
 		_controller.colonization_quotes_ready.disconnect(ready)
 	_pending_quote_reads.clear()
-	clear_family_drafts()
+	reset_dispatch_context()
 	_state.reset_source_read()
 	_controller = controller
 	if _controller != null and is_instance_valid(_controller) \
@@ -197,12 +197,11 @@ func _retry_family_preview() -> void:
 
 
 func open_target(target_cell: int, family_filter: int = 0,
-		source_filter: int = -1, requested_house: int = 0, draft: Dictionary = {}, progress := false) -> void:
+		source_filter: int = -1, requested_house: int = 0, progress := false) -> void:
 	_state.reset_source_read(requested_house)
 	_state.awaiting_roster = progress and _controller != null
 	if _list == null:
 		_ready()
-	_plans.restoring = draft
 	_plans.preview({})
 	_target_cell = target_cell
 	_target_picking = false
@@ -401,7 +400,7 @@ func _show_expeditions() -> void: PlannerLists._show_expeditions(self)
 func _filter_expedition_page(page: Dictionary) -> Dictionary: return PlannerLists._filter_expedition_page(self, page)
 func _sync_expedition_rows(page: Dictionary) -> void: PlannerLists._sync_expedition_rows(self, page)
 func _on_reusable_expedition_pressed(row: Button) -> void: PlannerLists._on_reusable_expedition_pressed(self, row)
-func open_expeditions() -> void: open_target(-1, 0, -1, 0, {}, true)
+func open_expeditions() -> void: open_target(-1, 0, -1, 0, true)
 func _expedition_page() -> Dictionary: return PlannerLists._expedition_page(self)
 func _refresh_expedition_detail() -> void: PlannerLists._refresh_expedition_detail(self)
 func _clear_list() -> void: PlannerLists._clear_list(self)
@@ -707,11 +706,6 @@ func _on_min_population_pressed() -> void:
 
 func _on_resource_lens_toggled(enabled: bool) -> void:
 	resource_lens_toggled.emit(enabled)
-
-
-func _on_prospect_locate_pressed() -> void:
-	if _target_cell >= 0:
-		locate_cell_requested.emit(_target_cell)
 
 
 func _on_view_expeditions_pressed() -> void:

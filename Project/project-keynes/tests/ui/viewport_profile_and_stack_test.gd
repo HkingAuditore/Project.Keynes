@@ -325,13 +325,15 @@ func _test_map_overlay_portrait_dock_categories() -> void:
 	var geo_items: Array = PortraitDockScript.build_drawer_items(toolbar, toolbar.Category.GEOGRAPHY)
 	var geo_cats: Dictionary = {}
 	var geo_actions := 0
+	var has_suitability := false
 	for raw in geo_items:
 		var item := raw as Dictionary
 		if not bool(item.get("section_header", false)):
 			geo_actions += 1
 			geo_cats[int(item.get("category", -1))] = true
-	_expect("GEOGRAPHY drawer contains only GEOGRAPHY items (8 modes, no TAX)",
-		geo_actions == 8 and geo_cats.size() == 1 and geo_cats.has(toolbar.Category.GEOGRAPHY))
+			has_suitability = has_suitability or item.get("request", {}).get("mode") == OverlayMode.MODE.COLONIZATION_SUITABILITY
+	_expect("GEOGRAPHY drawer includes settlement suitability and excludes TAX",
+		geo_actions == 9 and has_suitability and geo_cats.size() == 1 and geo_cats.has(toolbar.Category.GEOGRAPHY))
 
 	var tax_items: Array = PortraitDockScript.build_drawer_items(toolbar, toolbar.Category.TAX)
 	var tax_cats: Dictionary = {}

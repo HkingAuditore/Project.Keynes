@@ -1,6 +1,8 @@
 extends RefCounted
 
 
+const TerrainHabitability = preload("res://scripts/geography/terrain_habitability.gd")
+
 const TEMPERATURE_HISTORY_CAPACITY = 32
 const TEMPERATURE_HISTORY_CACHE_LIMIT = 64
 const DETAIL_HISTORY_CAPACITY = 48
@@ -304,16 +306,12 @@ func _resource_reference_reserve(host, profile: ResourceProfile) -> float:
 
 
 
-func _habitability_score(host, temp: float, moist: float, vitality: float, elev: float, passable_land: bool, is_water: bool) -> float:
-	var h = host
-	if is_water:
-		return clampf((1.0 - absf(temp - 0.48) / 0.52) * 0.35 + moist * 0.20 + 0.20, 0.0, 1.0)
-	var temp_score = clampf(1.0 - absf(temp - 0.52) / 0.52, 0.0, 1.0)
-	var moist_score = clampf(1.0 - absf(moist - 0.58) / 0.58, 0.0, 1.0)
-	var elev_score = clampf(1.0 - maxf(elev - 0.78, 0.0) / 0.22, 0.0, 1.0)
-	var pass_score = 1.0 if passable_land else 0.25
-	return clampf(temp_score * 0.28 + moist_score * 0.24 + vitality * 0.24 + elev_score * 0.14 + pass_score * 0.10, 0.0, 1.0)
 
+
+
+func _habitability_score(_host, temp: float, moist: float, vitality: float, elev: float,
+		passable_land: bool, is_water: bool) -> float:
+	return TerrainHabitability.score(temp, moist, vitality, elev, passable_land, is_water)
 
 
 func _score_caption(host, v: float) -> String:

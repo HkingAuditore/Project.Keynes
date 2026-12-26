@@ -152,6 +152,34 @@ bool test_diplomacy_and_opinion(const MilitaryTerrainInput &t, std::string &repo
         ST_CHECK(!snap.is_embargoed(0, 1), "diplomacy: embargo lifted");
         ST_CHECK(snap.tariff_mult_bp(0, 1, 2) == 15000, "diplomacy: cleared good falls back to default 1.5x");
     }
+    // 4b. Independent import vs export bilateral tariffs (default + per-good).
+    {
+        MilitaryCommand exp_def;
+        exp_def.other = h1;
+        exp_def.count = DIPLO_TARIFF_EXPORT;
+        exp_def.value = 5000;
+        ST_CHECK(sim.submit(MCMD_DIPLOMACY_TARIFF_DEFAULT, 0, exp_def), "diplomacy: set export default 0.5x");
+        MilitaryCommand imp_g;
+        imp_g.other = h1;
+        imp_g.count = 4;
+        imp_g.value = 20000;
+        imp_g.ints.push_back(DIPLO_TARIFF_IMPORT);
+        ST_CHECK(sim.submit(MCMD_DIPLOMACY_TARIFF_GOOD, 0, imp_g), "diplomacy: set good-4 import 2.0x");
+        MilitaryCommand exp_g;
+        exp_g.other = h1;
+        exp_g.count = 4;
+        exp_g.value = 0;
+        exp_g.ints.push_back(DIPLO_TARIFF_EXPORT);
+        ST_CHECK(sim.submit(MCMD_DIPLOMACY_TARIFF_GOOD, 0, exp_g), "diplomacy: set good-4 export 0.0x");
+    }
+    if (!sim.step()) { report += "FAIL diplomacy: step split import/export tariff\n"; return false; }
+    {
+        const DiplomacyTradePolicySnapshot snap = sim.core.build_diplomacy_trade_policy();
+        ST_CHECK(snap.import_tariff_mult_bp(0, 1, 0) == 15000, "diplomacy: import default stays 1.5x");
+        ST_CHECK(snap.export_tariff_mult_bp(0, 1, 0) == 5000, "diplomacy: export default updated to 0.5x");
+        ST_CHECK(snap.import_tariff_mult_bp(0, 1, 4) == 20000, "diplomacy: good-4 import override is 2.0x");
+        ST_CHECK(snap.export_tariff_mult_bp(0, 1, 4) == 0, "diplomacy: good-4 export override is 0.0x");
+    }
 
     // 5. Alliance call-to-arms + mutual-ally neutrality + Route-B coalition metadata.
     // Form alliances: 0<->3 (exclusive ally of 0), 0<->2 and 1<->2 (2 is mutual ally of 0 and 1).

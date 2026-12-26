@@ -138,7 +138,7 @@ bool read_diplomacy(Reader &r, MilitaryCore &tmp) {
     const auto rate = [](int32_t bp) { return bp >= DIPLOMACY_TARIFF_MIN_BP && bp <= DIPLOMACY_TARIFF_MAX_BP; };
     constexpr int32_t memory = DIPLOMACY_OPINION_MAX * DIPLOMACY_DYNAMIC_SCALE;
     const uint32_t directed = r.u32();
-    if (!r.ok() || directed > r.section_remaining() / 130) return false;
+    if (!r.ok() || directed > r.section_remaining() / 134) return false;
     tmp._diplo_directed.clear();
     for (uint32_t i = 0; i < directed; ++i) {
         DiplomacyDirectedRow row;
@@ -146,6 +146,7 @@ bool read_diplomacy(Reader &r, MilitaryCore &tmp) {
         row.to_handle = r.u64();
         row.embargo = r.u8();
         row.tariff_default_bp = r.i32();
+        row.export_tariff_default_bp = r.i32();
         row.opinion_dynamic_x100 = r.i32();
         row.last_gift_day = r.i64();
         row.gift_streak = r.u8();
@@ -157,19 +158,23 @@ bool read_diplomacy(Reader &r, MilitaryCore &tmp) {
         row.tariff_lock_until = r.i64();
         row.tariff_lock_max_bp = r.i32();
         const uint32_t goods = r.u32();
-        if (!r.ok() || goods > r.section_remaining() / 8 || !known(row.from_handle, row.to_handle) ||
-            row.embargo > 1 || !rate(row.tariff_default_bp) || !rate(row.tariff_lock_max_bp) ||
+        if (!r.ok() || goods > r.section_remaining() / 12 || !known(row.from_handle, row.to_handle) ||
+            row.embargo > 1 || !rate(row.tariff_default_bp) || !rate(row.export_tariff_default_bp) ||
+            !rate(row.tariff_lock_max_bp) ||
             row.opinion_dynamic_x100 < -memory || row.opinion_dynamic_x100 > memory ||
             row.last_gift_day < -1 || row.last_envoy_day < -1 || row.trade_policy_day < -1 || row.gift_streak > 5 ||
             row.trade_refused_until < -1 || row.embargo_lift_lock_until < -1 || row.tariff_lock_until < -1 ||
             (row.last_gift_day < 0) != (row.gift_streak == 0) ||
             std::any_of(std::begin(row.refused_until), std::end(row.refused_until),
                 [](int64_t day) { return day < -1; })) return false;
+        const auto opt_rate = [&](int32_t bp) { return bp == -1 || rate(bp); };
         for (uint32_t g = 0; g < goods; ++g) {
             const int32_t good = r.i32();
-            const int32_t bp = r.i32();
-            if (good < 0 || !rate(bp) || (g && good <= row.good_tariffs.back().good_id)) return false;
-            row.good_tariffs.push_back({good, bp});
+            const int32_t imp_bp = r.i32();
+            const int32_t exp_bp = r.i32();
+            if (good < 0 || !opt_rate(imp_bp) || !opt_rate(exp_bp) || (imp_bp < 0 && exp_bp < 0) ||
+                (g && good <= row.good_tariffs.back().good_id)) return false;
+            row.good_tariffs.push_back({good, imp_bp, exp_bp});
         }
         // Strict order also rules out a duplicate pair.
         if (i) {

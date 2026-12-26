@@ -396,9 +396,9 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
     auto is_new = [&](uint64_t fid) {
         return std::find(newly_opened.begin(), newly_opened.end(), fid) != newly_opened.end();
     };
-    std::map<uint64_t, int32_t> coverage;
+    std::map<std::pair<uint64_t, uint64_t>, int32_t> coverage;
     for (const auto &row : _corps) {
-        if (!row.is_template && !row.closing && row.front) ++coverage[row.front];
+        if (!row.is_template && !row.closing && row.front) ++coverage[{row.front, row.country}];
     }
     for (auto &row : _corps) {
         if (row.is_template || row.closing || row.recalling || row.front) continue;
@@ -456,10 +456,11 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
         if (!matched) continue;
         row.front = matched->id;
         row.opening = 0;
-        if ((is_new(matched->id) || coverage[matched->id] == 0) && matched->orders[matched_side] == 0) {
+        const auto cov_key = std::make_pair(matched->id, row.country);
+        if ((is_new(matched->id) || coverage[cov_key] == 0) && matched->orders[matched_side] == 0) {
             matched->orders[matched_side] = 1;
         }
-        ++coverage[matched->id];
+        ++coverage[cov_key];
     }
 }
 } // namespace pk

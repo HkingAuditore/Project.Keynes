@@ -331,14 +331,21 @@ func _retired_units() -> void:
 func _readiness_page() -> void:
 	await _click(_ws._tabs.readiness, "readiness tab")
 	var page = _ws._readiness
-	_expect("shortages first, with a reason", _says("够用 2 天", page) and _says("市场缺货", page) and not _says("饲料充足", page))
+	_expect("supplies show daily need and fulfillment, lowest first, with a reason",
+		_says("每日 0.9", page) and _says("满足 82%", page) and _says("市场缺货", page)
+		and _says("每日 0.08", page) and _says("满足 100%", page)
+		and not _says("最少的是", page)
+		and page._goods.get_child_count() == 3
+		and page._goods.get_child(0).get_meta(page.Kit.KEY) == 2
+		and page._goods.get_child(1).get_meta(page.Kit.KEY) == 0
+		and page._goods.get_child(2).get_meta(page.Kit.KEY) == 1)
 	await _shot("readiness")
 	var count := _session.orders.size()
-	await _click(page._tier_buttons[2], "tier")
-	_expect("a tier is a question first", _session.orders.size() == count and _says("征召 8360 人", page) and _says("兵营、口粮不够", page))
+	await _click(page._tier_buttons[1], "tier")
+	_expect("a tier is a question first", _session.orders.size() == count and _says("征召", page) and _says("兵营、口粮不够", page))
 	await _shot("readiness_pick")
 	await _click(page._confirm, "mobilise")
-	_expect("then an order", _last() == [&"military.set_mobilization", {"tier": 2}] and _says("全国动员 · 当前", page))
+	_expect("then an order", _last() == [&"military.set_mobilization", {"tier": 3}] and _says("战时动员 · 当前", page))
 	await _click(page._show_rules, "rules")
 	await _shot("readiness_rules")
 	await _click(page._rules.auto_discharge, "discharge")

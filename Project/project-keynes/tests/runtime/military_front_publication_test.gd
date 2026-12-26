@@ -322,13 +322,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("four executive estimates", recalled.mobilization_preview.size() == 4 and mobilization._tiers.visible
 		and recalled.mobilization_preview[0].target == recalled.effective_target)
 	_expect("no permanent preview", not mobilization._ask.visible)
-	mobilization._tier_buttons[2].pressed.emit()
-	var estimate: Dictionary = recalled.mobilization_preview[2]
+	mobilization._tier_buttons[1].pressed.emit()
+	var estimate: Dictionary = recalled.mobilization_preview[3]
 	_expect("preview alone never submits", mobilization._sent.is_empty() and mobilization._ask.visible
 		and estimate.posts_short and "兵营" in mobilization._ask_text.text
 		and ("在职" in mobilization._ask_text.text) == (estimate.employed > 0))
 	mobilization._confirm.pressed.emit()
-	_expect("mobilization waits for sealed day", mobilization._sent.mobilization == [2, 7]
+	_expect("mobilization waits for sealed day", mobilization._sent.mobilization == [3, 7]
 		and scenario._military.country_snapshot(scenario._player).mobilization == 0)
 	var reserve_ticket: Dictionary = player.request_command(&"military.policy.set_reserve", {"tier": 3})
 	_expect("reserve admission does not alter the current snapshot", reserve_ticket.get("ok", false)

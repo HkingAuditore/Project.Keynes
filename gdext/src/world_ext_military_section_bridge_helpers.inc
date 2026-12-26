@@ -807,7 +807,11 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         } else if (op == MCMD_DIPLOMACY_TARIFF_GOOD) {
             command.count = row.has("good") ? dict_i64(row, "good", -1) : dict_i64(row, "count", -1);
             command.value = row.has("mult_bp") ? dict_i64(row, "mult_bp", -1) : dict_i64(row, "value", -1);
+            if (row.has("direction")) {
+                command.ints.push_back(static_cast<int32_t>(dict_i64(row, "direction", DIPLO_TARIFF_BOTH)));
+            }
         } else if (op == MCMD_DIPLOMACY_TARIFF_DEFAULT) {
+            command.count = row.has("direction") ? dict_i64(row, "direction", DIPLO_TARIFF_BOTH) : DIPLO_TARIFF_BOTH;
             command.value = row.has("mult_bp") ? dict_i64(row, "mult_bp", DIPLOMACY_TARIFF_SCALE)
                                                : dict_i64(row, "value", DIPLOMACY_TARIFF_SCALE);
         } else {

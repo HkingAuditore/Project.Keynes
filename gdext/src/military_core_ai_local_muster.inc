@@ -18,6 +18,6 @@ bool decide_local_muster(MilitaryCore &core, const MilitaryWorldDigest &d, const
     MilitaryCommand cmd;
     cmd.op = MCMD_CORPS_CREATE;
     cmd.count = 1;
-    cmd.ints = {militia, int32_t(heads - 1)}; // leave one resident guard
+    cmd.ints = {militia, int32_t(heads)};
     return ai_submit(core, handle, std::move(cmd));
 }

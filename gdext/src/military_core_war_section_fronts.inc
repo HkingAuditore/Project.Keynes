@@ -316,6 +316,16 @@ void MilitaryCore::run_wars_prepared(const MilitaryWorldDigest &digest, std::vec
         totals[(size_t)war.defender_slot].participant = true;
         has_war = true;
     }
+    // Clear any stale military occupation whose owner no longer exists,
+    // matches the controller, or is no longer at war with the controller.
+    for (int32_t cell = 0; cell < int32_t(_cell_controller.size()); ++cell) {
+        const int32_t ctrl = _cell_controller[(size_t)cell];
+        if (ctrl < 0) continue;
+        const int32_t owner = owner_of_cell(digest, cell);
+        if (owner < 0 || owner == ctrl || !at_war(owner, ctrl)) {
+            clear_controller(cell);
+        }
+    }
     if (has_war) {
         // Every country's additions retain ascending cell order, matching the
         // former per-war scan, including the population's original units.

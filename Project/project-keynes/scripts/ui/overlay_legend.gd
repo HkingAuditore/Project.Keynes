@@ -17,6 +17,7 @@ signal close_requested()
 const LegendRowScene := preload("res://scenes/ui/overlay_legend_row.tscn")
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
+const CellSampler := preload("res://scripts/rendering/data_overlay_cell_sampler.gd")
 
 # Ramp 纹理宽度；高度固定 14px
 const RAMP_WIDTH: int = 204
@@ -277,6 +278,7 @@ func _icon_for_mode(mode: int) -> String:
 		OverlayMode.MODE.VEGETATION_TYPE: return "vegetation"
 		OverlayMode.MODE.TEMPERATURE: return "temperature"
 		OverlayMode.MODE.HUMIDITY: return "humidity"
+		OverlayMode.MODE.COLONIZATION_SUITABILITY: return "system.target"
 		OverlayMode.MODE.WIND_DIR: return "wind"
 		OverlayMode.MODE.OCEAN_CURRENT_DIR: return "ocean_current"
 		OverlayMode.MODE.RESOURCE_RESERVE: return "resource"
@@ -367,6 +369,11 @@ func _sample_ramp_color(mode: int, v: float) -> Color:
 			return _ramp_elevation(v)
 		OverlayMode.MODE.RESOURCE_RESERVE:
 			return _ramp_resource(v)
+		OverlayMode.MODE.COLONIZATION_SUITABILITY:
+			var medium := Color(0.94, 0.72, 0.28)
+			if v < 0.62:
+				return Color(0.67, 0.19, 0.19).lerp(medium, v / 0.62)
+			return medium.lerp(Color(0.08, 0.60, 0.45), (v - 0.62) / 0.38)
 		_:
 			return Color(0.45, 0.45, 0.45)
 
@@ -630,7 +637,16 @@ func _rebuild_discrete_list(mode: int) -> void:
 
 ## 鼠标悬停地图地块时自动高亮图例中对应的那一档，方便色块与名称实时对照。
 func highlight_cell(map: MapData, cell_index: int, country_facade = null) -> void:
-	if not visible or not OverlayMode.is_discrete(_current_mode):
+	if not visible:
+		return
+	if _current_mode == OverlayMode.MODE.COLONIZATION_SUITABILITY:
+		var score := NAN
+		if VisionSolver.displayed_cell_visible(map, cell_index):
+			score = CellSampler.colonization_suitability(map, map.cell_at(cell_index))
+		update_pointer(score)
+		_title_label.text = "%s · %d%%" % [_base_title, roundi(score * 100.0)] if is_finite(score) else _base_title
+		return
+	if not OverlayMode.is_discrete(_current_mode):
 		return
 	var bucket := -1
 	if map != null and cell_index >= 0:

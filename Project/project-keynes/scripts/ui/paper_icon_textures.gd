@@ -359,4 +359,5 @@ const FILES := {
 	&"control.toggle_on": "control_toggle_on.tres",
 	&"control.scroll_grip": "control_scroll_grip.tres",
 	&"map.admin_district_center": "map_admin_district_center.tres",
+	&"profession.soldier": "profession_soldier.tres",
 }

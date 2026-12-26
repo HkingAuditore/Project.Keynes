@@ -144,8 +144,8 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
     war.other = handle_for(1);
     ST_CHECK(sim.submit(MCMD_WAR_DECLARE, 0, war), "second independent conflict");
     ST_STEP(sim, 44);
-    ST_CHECK(sim.core.country_soldiers(0) == 40 && sim.enlist_by_cell[post] == 1 && sim.core._policies[0].wartime,
-        "39 soldiers in the field and one mandatory local reserve");
+    ST_CHECK(sim.core.country_soldiers(0) == 40 && sim.enlist_by_cell[post] == 0 && sim.core._policies[0].wartime,
+        "40 soldiers in the field");
     treaty.other = sim.core.war_between(0, 2);
     ST_CHECK(sim.submit(MCMD_PEACE_PROPOSE, 0, treaty), "end first conflict");
     ST_STEP(sim, 45);

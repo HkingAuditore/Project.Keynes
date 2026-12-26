@@ -10,7 +10,38 @@ const SHARE_STEP := 1000
 const GEAR_KEY := 1000
 const HEAD_KEY := 2000  # + slot; the troop heading follows the three slots
 const TROOP_HEAD := HEAD_KEY + 3
-const HANDLING := ["简单", "复杂", "精密"]
+const HANDLING_TIPS := [
+	"简单装备：操作门槛低，民兵也能发挥大部分战力",
+	"复杂装备：需要一定训练才能充分发挥战力",
+	"精密装备：需职业常备军才能发挥全部战力",
+]
+
+
+class ComplexityGauge extends Control:
+	var level := 0:
+		set(value):
+			var clamped := clampi(value, 0, 2)
+			if level == clamped: return
+			level = clamped
+			queue_redraw()
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(20, 14)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _draw() -> void:
+		var active := level + 1
+		var fill := Kit.OURS if level == 0 else (Kit.WARN if level == 1 else Kit.FOE)
+		var empty := Color(Kit.MUTED, 0.25)
+		var heights := [5.0, 9.0, 13.0]
+		var w := 4.0
+		var gap := 2.5
+		var base_y := size.y - 1.0
+		for i in 3:
+			var h: float = heights[i]
+			var rect := Rect2(i * (w + gap), base_y - h, w, h)
+			draw_rect(rect, fill if i < active else empty, true)
 
 signal closed
 signal saved(id: int, due: int)
@@ -191,8 +222,8 @@ func _used(slot: int) -> int:
 
 
 func _show_head(line: Control, key: int) -> void:
-	var title := "兵种"
-	var note := "决定军饷、练成时间和装备熟练度"
+	var title := "兵役体制（单选）"
+	var note := "决定平时/战时占岗比例、组织度上限、军饷与装备熟练度"
 	if key != TROOP_HEAD:
 		var slot := key - HEAD_KEY
 		title = Gear.SLOTS[slot]
@@ -205,16 +236,15 @@ func _show_unit(line: Control, unit: int) -> void:
 	var facts := _vm.unit_facts(unit)
 	var heads := int(_quota.get(unit, 0))
 	var row := _vm.unit_row(unit)
-	var training := "不需训练" if facts.militia or int(facts.training_days) <= 0 else "练成 %d 天" % int(facts.training_days)
-	var first := "%s · 军饷 %d%%" % [training, roundi(float(row.get("wage_q16", Gear.Q16)) / Gear.Q16 * 100.0)]
-	var skill: PackedInt32Array = row.get("proficiency_q16", PackedInt32Array())
-	var learned := PackedStringArray()
-	for i in mini(skill.size(), HANDLING.size()):
-		learned.append("%s%d%%" % [HANDLING[i], roundi(float(skill[i]) / Gear.Q16 * 100.0)])
-	var second := "" if learned.is_empty() else "熟练 " + " ".join(learned)
-	if not facts.unlocked:
-		second = "已淘汰，只能缩编"
+	var is_militia := bool(facts.militia)
+	var is_conscript := (not is_militia) and bool(row.get("mobilized", false))
+	var service_note := "平时 0% / 战时 100% · 组织度上限 60%" if is_militia else (
+		"平时 50% / 战时 100% · 组织度上限 80%" if is_conscript else "常驻 100% · 组织度上限 100%")
+	var training := "免训练" if is_militia or int(facts.training_days) <= 0 else "练成 %d 天" % int(facts.training_days)
+	var first := "%s · %s · %d%% 军饷" % [service_note, training, roundi(float(row.get("wage_q16", Gear.Q16)) / Gear.Q16 * 100.0)]
+	var second := "" if facts.unlocked else "已淘汰，只能缩编"
 	(line.get_meta("stats") as Label).text = first
+	(line.get_meta("sub") as Control).visible = not second.is_empty()
 	Kit.say(line.get_meta("kind"), second, Kit.MUTED)
 	var field: LineEdit = line.get_meta("count")
 	if not field.has_focus(): field.text = str(heads)
@@ -229,11 +259,14 @@ func _show_gear(line: Control, index: int) -> void:
 	var slot := int(gear.slot)
 	var share := int(_mix.get(index, 0))
 	var locked := not Gear.unlocked(_vm, index)
-	var handling := int(gear.get("complexity", 0))
-	var need := "每百人 %s 件 · %s装备" % [String.num(float(gear.get("per_100", 0)) / 1000.0, 1).trim_suffix(".0"),
-		HANDLING[clampi(handling, 0, HANDLING.size() - 1)]]
+	var handling := clampi(int(gear.get("complexity", 0)), 0, HANDLING_TIPS.size() - 1)
+	var qty := Gear.need_count(_sum(), share, gear)
+	var need := "需 %s 件" % UITokens.format_compact_number_cn(qty, 0)
 	(line.get_meta("stats") as Label).text = Gear.describe(_vm, index)
-	Kit.say(line.get_meta("kind"), need, Kit.MUTED)
+	Kit.say(line.get_meta("kind"), need, Kit.INK if qty > 0 else Kit.MUTED)
+	var gauge: ComplexityGauge = line.get_meta("gauge")
+	gauge.level = handling
+	gauge.tooltip_text = HANDLING_TIPS[handling]
 	(line.get_meta("count") as Label).text = "%d%%" % (share / 100)
 	(line.get_meta("minus") as Button).disabled = share <= 0
 	(line.get_meta("plus") as Button).disabled = locked or _used(slot) >= 10000
@@ -335,20 +368,26 @@ func _make_line(icon: StringName, title: String) -> HBoxContainer:
 	name.tooltip_text = name.text
 	line.add_child(name)
 	var stats := Kit.new_label("", Kit.NOTE, Kit.INK)
+	var sub := Kit.hbox(8)
 	var kind := Kit.new_label("", Kit.NOTE, Kit.MUTED)
+	sub.add_child(kind)
 	var facts := Kit.vbox(0)
 	facts.alignment = BoxContainer.ALIGNMENT_CENTER
 	facts.add_child(stats)
-	facts.add_child(kind)
+	facts.add_child(sub)
 	facts.custom_minimum_size.x = 220
 	line.add_child(facts)
 	line.set_meta("stats", stats)
+	line.set_meta("sub", sub)
 	line.set_meta("kind", kind)
 	return line
 
 
 func _make_gear(index: int) -> Control:
 	var line := _make_line(Gear.icon(_vm, index), Gear.title(_vm, index))
+	var gauge := ComplexityGauge.new()
+	(line.get_meta("sub") as HBoxContainer).add_child(gauge)
+	line.set_meta("gauge", gauge)
 	var minus := Kit.button("－")
 	var plus := Kit.button("＋")
 	var count := Kit.new_label("", Kit.VALUE, Kit.INK, "strong")
@@ -414,8 +453,12 @@ func _set_unit(unit: int, heads: int) -> void:
 	heads = clampi(heads, 0, int(_ceiling.get(unit, 10000000)))
 	if heads == int(_quota.get(unit, 0)):
 		return
-	if heads > 0: _quota[unit] = heads
-	else: _quota.erase(unit)
+	# Single service tier per corps: selecting heads on a tier switches the whole corps to that tier.
+	if heads > 0:
+		_quota.clear()
+		_quota[unit] = heads
+	else:
+		_quota.erase(unit)
 	_confirm = &""
 	_note.text = ""
 	_show()

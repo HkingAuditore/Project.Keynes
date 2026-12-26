@@ -13,6 +13,50 @@ const FIELD_REASONS := {
 
 
 const Situation := preload("res://scripts/ui/military_situation_projection.gd")
+const Gear := preload("res://scripts/ui/military_gear_model.gd")
+const SERVICE_LABELS := ["民兵", "征召兵", "常备军"]
+
+
+static func _corps_supply_rows(vm, row: Dictionary) -> Array:
+	var out: Array = []
+	var days = row.get("supply_days", null)
+	if days is PackedInt64Array or days is Array:
+		for index in range(mini(days.size(), MilitaryViewModel.SUPPLY_CLASSES.size())):
+			var raw_days := int(days[index])
+			if raw_days < 0:
+				continue
+			var value := float(raw_days)
+			var label := String(MilitaryViewModel.SUPPLY_CLASSES[index].label)
+			if index == 3 and value <= 0.0:
+				continue
+			out.append({"id": index, "label": label, "icon": MilitaryViewModel.SUPPLY_CLASSES[index].icon,
+				"value": clampf(value / MilitaryViewModel.SUPPLY_HORIZON_DAYS, 0.0, 1.0),
+				"text": "%d 日" % raw_days, "marker": 7.0 / MilitaryViewModel.SUPPLY_HORIZON_DAYS,
+				"color": UITokens.DOSSIER_OXBLOOD if value < 3.0 else (UITokens.DOSSIER_BRASS
+					if value < 7.0 else UITokens.DOSSIER_VERDIGRIS),
+				"tooltip": "%s 可支撑 %d 日" % [label, raw_days]})
+	var units_count: int = vm.catalog().get("units", []).size()
+	var pairs: PackedInt32Array = row.get("int_pairs", PackedInt32Array())
+	var held_pairs: PackedInt32Array = row.get("gear_held", PackedInt32Array())
+	var held_map := {}
+	for i in range(0, held_pairs.size(), 2):
+		held_map[int(held_pairs[i])] = int(held_pairs[i + 1])
+	for i in range(0, pairs.size(), 2):
+		var key := int(pairs[i])
+		if key < units_count:
+			continue
+		var gear_idx := key - units_count
+		var share_bp := int(pairs[i + 1])
+		if share_bp <= 0:
+			continue
+		var ratio := clampf(float(held_map.get(gear_idx, 0)) / float(MilitaryViewModel.Q16), 0.0, 1.0)
+		var title := Gear.title(vm, gear_idx)
+		out.append({"id": 100 + gear_idx, "label": title, "icon": String(Gear.icon(vm, gear_idx)),
+			"value": ratio, "text": "%d%% · 配比 %d%%" % [roundi(ratio * 100.0), share_bp / 100],
+			"color": UITokens.DOSSIER_OXBLOOD if ratio < 0.5 else (UITokens.DOSSIER_BRASS
+				if ratio < 0.85 else UITokens.DOSSIER_VERDIGRIS),
+			"tooltip": "%s：当前持有率 %d%%（编制配比 %d%%）" % [title, roundi(ratio * 100.0), share_bp / 100]})
+	return out
 
 
 static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
@@ -32,18 +76,28 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 	if cell >= 0 and cell == row.scout_cell:
 		focus = cell
 	var heads := int(row.actual_heads)
+	var target_heads := int(row.get("target_heads", 0))
+	var eff_target := int(row.get("effective_target_heads", target_heads))
+	var service_type := clampi(int(row.get("service_type", 2)), 0, SERVICE_LABELS.size() - 1)
+	var service_label: String = SERVICE_LABELS[service_type]
+	var max_org_q16 := int(row.get("max_organization_q16", MilitaryViewModel.Q16))
+	var at_war: bool = not vm.snapshot().get("wars", []).is_empty()
 	var scouts := int(row.scouting_heads)
+	var stance := int(row.get("stance", 0))
+	var returning_heads := int(row.get("returning_heads", 0))
 	var status: String = Situation.ACTIVITY[row.activity]
-	if scouts > 0:
+	if service_type == 0 and not at_war and heads == 0 and returning_heads == 0:
+		status = "平时休编 · 开战自动征召"
+	elif stance == 3:
+		status = "撤退整顿中"
+	elif bool(row.get("recalling", false)):
+		status = "战后回撤中"
+	elif returning_heads > 0:
+		status = "复员返驻中 · %d 人" % returning_heads
+	elif scouts > 0:
 		status = "整团侦查中 · %d 人" % heads
 	elif row.marching_heads > 0 and not row.front_id:
 		status = "行军中 · %d 人" % row.marching_heads
-	var segments := []
-	for i in range(0, row.actual_pairs.size(), 2):
-		var unit := int(row.actual_pairs[i])
-		var count := int(row.actual_pairs[i + 1])
-		segments.append({"label": vm.unit_name(unit), "text": str(count), "color": vm.class_color(unit),
-			"value": float(count) / maxi(heads, 1)})
 	var targets := {}
 	var neighbors := []
 	for other in others:
@@ -54,12 +108,20 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 		neighbors.append({"id": other.id, "cells": {"name": {"text": name, "icon": "military.banner"},
 			"heads": {"text": str(other.actual_heads)}, "owner": {"text": "本国"}}})
 	var enabled: bool = row.field_error == ""
-	var at_war: bool = not vm.snapshot().get("wars", []).is_empty()
 	var front_controlled: bool = int(row.get("front_id", 0)) != 0 or int(row.get("opening", 0)) != 0 or row.field_error == "front_command_required"
 	var reason := "" if front_controlled else String(FIELD_REASONS.get(row.explore_error, ""))
 	var notes := PackedStringArray()
-	if not front_controlled and not enabled and not String(FIELD_REASONS.get(row.field_error, "")).is_empty():
-		notes.append(String(FIELD_REASONS.get(row.field_error, "")))
+	if service_type == 0 and not at_war and heads == 0:
+		notes.append("民兵平时不占岗位、不耗军饷，开战时将自动征召至满编 %d 人。" % target_heads)
+	elif not front_controlled and not enabled and not String(FIELD_REASONS.get(row.field_error, "")).is_empty():
+		if stance == 3:
+			notes.append("部队刚从战斗撤退，正整顿姿态，次日即可恢复指挥。")
+		elif bool(row.get("recalling", false)):
+			notes.append("战后正在自动回撤至本国领土。")
+		elif returning_heads > 0:
+			notes.append("多余兵员正在返驻复员中（%d 人）。" % returning_heads)
+		else:
+			notes.append(String(FIELD_REASONS.get(row.field_error, "")))
 	elif not reason.is_empty():
 		notes.append(reason)
 	if row.get("incoming_heads", 0) > 0 or row.get("unassigned_heads", 0) > 0:
@@ -68,23 +130,32 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 	if not front_controlled: actions += [{"id": "move", "enabled": enabled}, {"id": "area", "enabled": enabled},
 		{"id": "explore", "enabled": row.explore_error == "", "reason": reason},
 		{"id": "stop", "enabled": enabled and (scouts > 0 or row.marching_heads > 0)}]
+	var subtitle := ""
+	if service_type == 0 and not at_war and heads == 0:
+		subtitle = "休编中 · 战时编制 %d 人" % target_heads
+	elif service_type == 1 and not at_war:
+		subtitle = "%s · 常驻半编 %d / %d 人（战时 %d）" % [vm.cell_name(focus), heads, eff_target, target_heads]
+	else:
+		subtitle = "%s · 实到 %d / %d 人" % [vm.cell_name(focus), heads, eff_target if eff_target > 0 else target_heads]
 	return {"ok": true, "kind": "army", "identity": "field:%d" % id, "corps_id": id,
-		"selected": id, "focus_cell": focus, "kicker": "军团指挥", "icon": &"military.banner",
+		"selected": id, "focus_cell": focus, "kicker": "军团指挥 · %s" % service_label, "icon": &"military.banner",
 		"title": row.name if row.name else "军团 #%d" % id,
-		"subtitle": "%s · 实到 %d / %d 人" % [vm.cell_name(focus), heads, row.target_heads],
+		"subtitle": subtitle,
 		"heads": heads, "targets": {} if front_controlled else targets, "at_war": at_war,
 		"deploy_label": "调整战线" if row.front_id else ("开辟新战线" if id in Situation.idle_corps(vm.snapshot())
 			and Situation.open_front_block(vm.snapshot()).is_empty() else "派往战线"),
 		"merge_disabled": not enabled or front_controlled,
 		"split_error": String(FIELD_REASONS.get(row.split_error, row.split_error)),
 		"kpis": [
-			{"title": "组织度", "kind": "percent", "value": vm._ratio(row.organization_q16), "icon": &"military.unit.line"},
+			{"title": "组织度", "kind": "percent", "value": vm._ratio(row.organization_q16), "icon": &"military.unit.line",
+				"caption": "上限 %s" % vm._percent(vm._ratio(max_org_q16))},
 			{"title": "士气", "kind": "percent", "value": vm._ratio(row.morale_q16), "icon": &"military.army.morale"},
 			{"title": "补给", "kind": "percent", "value": vm._ratio(row.supply_q16), "icon": &"military.army.supply",
 				"caption": "口粮 %s" % vm._percent(vm._ratio(row.ration_q16))},
 			{"title": "军饷", "kind": "percent", "value": vm._ratio(row.pay_ratio_q16), "icon": &"military.army.pay"}],
 		"army": {"own": true, "mission_text": status, "actions": actions, "note": "\n".join(notes),
-			"composition": {"total": "%d / %d 人" % [heads, row.target_heads], "segments": segments},
+			"composition": {"total": "", "segments": []},
+			"supply_rows": _corps_supply_rows(vm, row),
 			"same_cell_rows": neighbors}}
 
 
@@ -329,8 +400,58 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 		return float(a.cells.progress.value) > float(b.cells.progress.value))
 	var left_name = "—" if own_slot < 0 else host.country_name(own_slot)
 	var right_name = "—" if enemy_slot < 0 else host.country_name(enemy_slot)
+	var own_color := CountryBorderLayer.country_color(own_slot, player_slot, UITokens.DOSSIER_VERDIGRIS)
+	var enemy_color := CountryBorderLayer.country_color(enemy_slot, player_slot, UITokens.DOSSIER_OXBLOOD)
+	var front_id := int(sector.get("front_id", 0))
+	var push_line := {}
+	if front_id > 0:
+		for raw_front in host._as_array(host._snapshot.get("fronts", null)):
+			var candidate: Dictionary = host._as_dict(raw_front)
+			if int(candidate.get("front_id", 0)) == front_id:
+				push_line = candidate
+				break
+	var push_view := {}
+	if not push_line.is_empty():
+		var target := int(push_line.get("target_cell", -1))
+		var lb: Dictionary = host._as_dict(push_line.get("last_battle", null))
+		var replay := ""
+		var replay_won := false
+		if not lb.is_empty():
+			var place: String = host.cell_name(int(lb.get("cell", -1)))
+			replay_won = bool(lb.get("won", false))
+			var swing := float(lb.get("delta_q16", 0)) * 100.0 / 65536.0
+			var days_ago := int(lb.get("days_ago", 0))
+			var when := "今日" if days_ago == 0 else "%d 天前" % days_ago
+			replay = "%s 会战%s（%s）：推进 %+.1f%% · 伤亡 %s %s / %s %s" % [
+				when, "获胜" if replay_won else "失利", place, swing,
+				left_name, host._count(lb.get("our_losses", 0)),
+				right_name, host._count(lb.get("enemy_losses", 0)),
+			]
+		push_view = {
+			"push_q16": int(push_line.get("push_q16", 32768)),
+			"daily_push_delta_q16": int(push_line.get("daily_push_delta_q16", 0)),
+			"battle_meter_q16": int(push_line.get("battle_meter_q16", 0)),
+			"has_battle_meter": true,
+			"own_name": left_name,
+			"enemy_name": right_name,
+			"own_color": MilitaryVersusChart._soften_pigment(own_color),
+			"enemy_color": MilitaryVersusChart._soften_pigment(enemy_color),
+			"target_name": host.cell_name(target) if target >= 0 else "",
+			"last_battle_text": replay,
+			"last_battle_won": replay_won,
+		}
+	elif sector.has("advance"):
+		push_view = {
+			"push_q16": roundi(clampf(float(sector.get("advance", 0.5)), 0.0, 1.0) * 65536.0),
+			"daily_push_delta_q16": 0,
+			"has_battle_meter": false,
+			"own_name": left_name,
+			"enemy_name": right_name,
+			"own_color": MilitaryVersusChart._soften_pigment(own_color),
+			"enemy_color": MilitaryVersusChart._soften_pigment(enemy_color),
+		}
 	return {
-		"ok": true, "kind": "front", "identity": "front:%d" % (int(sector.front_id) if int(sector.get("front_id", 0)) > 0 else edge_key),
+		"ok": true, "kind": "front", "identity": "front:%d" % (front_id if front_id > 0 else edge_key),
 		"kicker": "战线档案",
 		"title": host.zone_name(focused) if focused >= 0 else "战线",
 		"subtitle": "%s ↔ %s" % [left_name, right_name],
@@ -341,14 +462,13 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 		"focus_cell": focused,
 		"selected": edge_key,
 		"front": {
+			"push": push_view,
 			"versus": {
 				"rows": versus_rows,
-				"own_color": CountryBorderLayer.country_color(own_slot, player_slot,
-					UITokens.DOSSIER_VERDIGRIS),
-				"enemy_color": CountryBorderLayer.country_color(enemy_slot, player_slot,
-					UITokens.DOSSIER_OXBLOOD),
-				"own_label": "我方" if own_slot == player_slot else left_name,
-				"enemy_label": "敌方" if enemy_slot != player_slot else right_name,
+				"own_color": own_color,
+				"enemy_color": enemy_color,
+				"own_label": left_name,
+				"enemy_label": right_name,
 			},
 			"footnote": " · ".join(footnote_parts),
 			"army_rows": army_rows.slice(0, 8),

@@ -282,13 +282,12 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 			and layer._placement.get("target_cell") == cell, "real map receives the selected route and only its placement")
 		planner._population.value = 2
 		while planner._pending_quote_reads.has(&"detail") and Time.get_ticks_msec() < until: await process_frame
-		if not check(planner._detail_valid and planner._population.value == 2, "quote for two before saving this draft"): return
-		planner._plans.activate(0)
+		if not check(planner._detail_valid and planner._population.value == 2, "quote for two at this target"): return
 		targets.append(cell)
 		if targets.size() == 2: break
-	check(targets.size() == 2 and planner._plans.plans.size() == 2, "compare two real targets and retain two drafts")
+	check(targets.size() == 2, "compare two real targets")
 	await capture("04b-quote")
-	if planner._plans.plans.size() != 2: return
+	if targets.size() != 2: return
 	var token: int = planner._selected_quote.quote_token
 	var focused := int(planner._target_cell)
 	var menu = planner._plans
@@ -326,9 +325,9 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 	menu.show_popup()
 	await process_frame
 	var popup: PopupMenu = menu.get_popup()
-	check(popup.visible and popup.get_item_text(0) == "移除此项" and "2人" in popup.get_item_text(1)
-		and "需重新报价" in popup.get_item_text(1) and "可派遣" in popup.get_item_text(2), "draft menu shows only current signed route as ready")
-	await capture("04ba-drafts")
+	check(popup.visible and popup.item_count == 4 and popup.get_item_text(0) == "开拓路线",
+		"the map-layer popup opens with four choices")
+	await capture("04ba-map-layers")
 	popup.hide()
 	await process_frame
 	if check(menu.has_method("hover_cell"), "planner supports hover comparison"):
@@ -369,33 +368,30 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 				and not duplicate_banner and not board.notice.visible and records.size() == 1 and records[0].count("伦敦") == 1 and "第2日" in records[0],
 				"expanded pin replaces duplicate activation banner but keeps the dated record")
 			await capture("04bc-progress")
-			print("progress before pick: ", planner._selected_quote.get("family_handle"), " target=", planner._target_cell, " notes=",planner._plans.plans.size(), " token=",token)
+			print("progress before pick: ", planner._selected_quote.get("family_handle"), " target=", planner._target_cell, " token=",token)
 			ui.show_cell_panel(ui._map.cell_at(targets[0]))
 			var pick_by := Time.get_ticks_msec() + 5000
 			while (planner._target_cell != targets[0] or not planner._detail_valid) and Time.get_ticks_msec() < pick_by: await process_frame
 			print("progress after pick: ", planner._current_tab, " target=", planner._target_cell, " wanted=",targets[0],
-				" notes=",planner._plans.plans.size(), " token=",planner._selected_quote.get("quote_token"), " valid=",planner._detail_valid,
+				" token=",planner._selected_quote.get("quote_token"), " valid=",planner._detail_valid,
 				" house=",planner._selected_quote.get("placement", {}).get("stable_id"), " wanted=",stable, " pending=",planner._pending_quote_reads.keys(), " message=", planner._feedback.text)
 			if not check(planner._current_tab == "quotes" and planner._target_cell == targets[0]
 				and planner._detail_valid and planner._selected_quote.get("placement", {}).get("stable_id") == stable
-				and planner._selected_quote.get("quote_token") != token and planner._plans.plans.size() == 2,
-				"map click from progress restores the same house with a new target quote and both notes"): return
+				and planner._selected_quote.get("quote_token") != token,
+				"map click from progress restores the same house with a new target quote"): return
 			if not check(planner.get_node("%PreviewQuickRead").is_visible_in_tree()
 				and not planner._state.preview_state_pill.visible and not planner._state.preview_effect_summary.text.is_empty(),
-				"progress returns to branch abilities before draft restore"): return
+				"progress returns to branch abilities for the new target"): return
 			if not check("可派 %d/" % planner._selected_quote.maximum_population in planner._state.preview_origin.text,
 				"retarget displays the dispatch allowance from the new quote"): return
 			if not check(planner.get_node("%PreviewHouseCrest").is_visible_in_tree()
 				and not planner._state.preview_crest.is_visible_in_tree(), "retarget shows only the stable house seal"): return
 			await capture("04bd-retarget")
-			planner._population.value = 3
-			if not check(planner._population.value == 3, "different count before reopening saved draft"): return
-			planner._plans.activate(1)
-			var due := Time.get_ticks_msec() + 5000
-			while (planner._target_cell != targets[index] or not planner._detail_valid) and Time.get_ticks_msec() < due: await process_frame
-		print("restored=", planner._target_cell, " expected=", targets[index], " feedback=", planner._feedback.text, " quote=", planner._detail_valid)
-		if not check(planner._detail_valid and planner._target_cell == targets[index], "draft restores a fresh quote"): return
-		if not check(planner._population.value == 2, "saved party size restored without manual correction"): return
+		planner._population.value = 2
+		var detail_due := Time.get_ticks_msec() + 5000
+		while planner._pending_quote_reads.has(&"detail") and Time.get_ticks_msec() < detail_due: await process_frame
+		if not check(planner._detail_valid and planner._target_cell == targets[index]
+			and planner._population.value == 2, "explicit party size gets a fresh quote at the selected target"): return
 		var deadline := Time.get_ticks_msec() + 5000
 		await process_frame
 		while planner._start.disabled and Time.get_ticks_msec() < deadline: await process_frame

@@ -138,7 +138,7 @@ bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &repo
     auto thrifty = sim;
     thrifty.dg.country_annual_revenue[0] = 6000 * 365;
     ST_STEP(thrifty, 32);
-    ST_CHECK(thrifty.core._corps.size() == 1 && thrifty.core._corps[0].quotas == std::vector<int32_t>({0, 1}) &&
+    ST_CHECK(thrifty.core._corps.size() == 1 && thrifty.core._corps[0].quotas == std::vector<int32_t>({0, 2}) &&
         thrifty.core._policies[0].target_value == 2 * thrifty.core._policies[0].per_soldier_cost,
         "savings pay for a home guard, not for an army");
     ST_STEP(sim, 31);
@@ -155,7 +155,7 @@ bool test_ai_local_muster(const MilitaryTerrainInput &terrain, std::string &repo
         party[1] >= 1 && party[1] < std::max<int64_t>(most, 3) && !sim.core.country_soldiers(0),
         "one paid militia party within budget and population, no free recruits: " + std::to_string(party.size() > 1 ? party[1] : 0) + "/" + std::to_string(most));
     ST_STEP(sim, 62); ST_STEP(cold, 62);
-    ST_CHECK(sim.core._corps.size() == 1 && sim.core.country_soldiers(0) == party[1] + 1 &&
+    ST_CHECK(sim.core._corps.size() == 1 && sim.core.country_soldiers(0) == party[1] &&
         sim.core.encode() == cold.core.encode() && sim.core.state_hash() == cold.core.state_hash(),
         "next review neither duplicates the party nor changes replay");
     return true;

@@ -107,8 +107,19 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
         team._corps.back().closing = false;
         team.apply_command(batch, 2);
         ST_CHECK(team._corps.front().front == id && team._corps.back().front == id, "whole batch assigned together");
+        ST_CHECK(team._fronts.front().orders[0] == 1 && team._fronts.front().orders[1] == 0,
+            "deploying to an unstaffed front defaults to steady advance");
+        auto third = row; third.id = team._next_corps_id++;
+        team._corps.push_back(third);
+        team._fronts.front().orders[0] = 0;
+        auto reinforce = deploy; reinforce.count = third.id;
+        team.apply_command(reinforce, 2);
+        ST_CHECK(team._corps.back().front == id && team._fronts.front().orders[0] == 0,
+            "reinforcing an already staffed front preserves explicit hold");
     }
     core.apply_command(deploy, 2);
+    ST_CHECK(core._fronts.front().orders[0] == 1 && core._fronts.front().orders[1] == 0,
+        "single deploy to an unstaffed front defaults to steady advance");
     auto recall = deploy; recall.op = MCMD_CORPS_RECALL; recall.other = 0;
     ST_CHECK(core._corps[0].front == id && core.validate_command(recall, sim.error), "deployed corps may return");
     core.apply_command(recall, 2);

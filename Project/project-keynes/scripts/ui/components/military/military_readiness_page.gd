@@ -4,7 +4,7 @@ extends VBoxContainer
 ## top; below it supplies and training, or one of the two detail lists.
 const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 const Read := preload("res://scripts/ui/military_situation_projection.gd")
-const TIERS := ["常备", "局部动员", "全国动员", "极限动员"]
+const MODES := [[0, "常备"], [3, "战时动员"]]
 const ICONS := ["military.supply.ration", "military.supply.fodder", "military.good.ammunition",
 	"military.supply.fuel", "military.supply.maintenance"]
 const RULES := [
@@ -21,6 +21,7 @@ var _view := ""
 var _sent := {}  # key -> [value, first day it can show]
 var _title := Kit.new_label("动员", Kit.TITLE, Kit.INK, "title")
 var _now := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
+var _mob_note := Kit.new_label("", Kit.NOTE, Kit.MUTED)
 var _tiers := UIControlParts.grid_container()
 var _tier_buttons: Array[Button] = []
 var _ask := Kit.hbox(12)
@@ -79,14 +80,17 @@ func _init() -> void:
 	var head := Kit.hbox(14)
 	head.add_child(_title)
 	head.add_child(_now)
+	head.add_child(_mob_note)
 	add_child(head)
-	_tiers.columns = 4
+	_tiers.columns = 2
 	_tiers.add_theme_constant_override("h_separation", 10)
 	_tiers.add_theme_constant_override("v_separation", 8)
-	for tier in TIERS.size():
+	for mode in MODES:
+		var tier: int = mode[0]
 		var item := Tier.new()
 		item.pressed.connect(func():
-			_pick = tier if tier != _current() else -1
+			var active := _current() > 0
+			_pick = tier if (tier > 0) != active else -1
 			_show())
 		_tiers.add_child(item)
 		_tier_buttons.append(item)
@@ -167,7 +171,7 @@ func _open(view: String) -> void:
 func _layout() -> void:
 	var narrow := size.x < 760.0 or ViewportProfile.is_portrait(self)
 	var roomy := size.x > 1400.0
-	_tiers.columns = 2 if narrow else 4
+	_tiers.columns = 1 if narrow else 2
 	_split.vertical = narrow
 	_goods_box.visible = _view.is_empty() or roomy
 	_school.visible = _view.is_empty() or roomy
@@ -208,33 +212,30 @@ func refresh(vm: MilitaryViewModel) -> void:
 	_show()
 
 
+func _conscript_quota(snap: Dictionary) -> int:
+	var units: Array = _vm.catalog().get("units", [])
+	var total := 0
+	for row in snap.get("corps", []):
+		if row.get("closing", false): continue
+		var pairs: PackedInt32Array = row.get("int_pairs", PackedInt32Array())
+		for i in range(0, pairs.size(), 2):
+			var u := int(pairs[i])
+			if u >= 0 and u < units.size() and bool(units[u].get("mobilized", false)):
+				total += int(pairs[i + 1])
+	return total
+
+
 func _show() -> void:
 	var snap := _vm.snapshot()
-	var tiers: Array = snap.get("mobilization_preview", [])
-	var current := _current()
-	var policy: bool = tiers.size() == TIERS.size()
-	_now.text = ("复员中 · " if snap.get("demobilizing", false) else "") + "现有 %s 人" % Kit.heads(snap.get("soldiers_total", 0))
-	_tiers.visible = policy
-	if not policy or _pick == current: _pick = -1
-	if policy:
-		var each := int(snap.get("per_soldier_cost", 0))
-		for tier in TIERS.size():
-			_tier_buttons[tier].display([TIERS[tier] + (" · 当前" if tier == current else ""), "%s 人" % Kit.heads(tiers[tier].target),
-				"每日 %s" % MilitaryViewModel._money_text(int(tiers[tier].target) * each) if each > 0 else ""], tier == current, tier == _pick)
-	_ask.visible = _pick >= 0
-	if _pick >= 0:
-		var row: Dictionary = tiers[_pick]
-		var parts := PackedStringArray()
-		if int(row.recruits) > 0: parts.append("征召 %s 人" % Kit.heads(row.recruits))
-		if int(row.employed) > 0: parts.append("其中 %s 人在职" % Kit.heads(row.employed))
-		if int(row.release) > 0: parts.append("复员 %s 人" % Kit.heads(row.release))
-		parts.append("每日军费 %s" % Kit.signed(MilitaryViewModel.money(row.daily_cost_delta), 1))
-		if int(row.get("training_days", 0)) > 0 and int(row.recruits) > 0: parts.append("约 %d 天练成" % row.training_days)
-		var lacks := PackedStringArray()
-		for risk in [["posts_short", "兵营"], ["cash_short", "军费"], ["ration_short", "口粮"]]:
-			if row[risk[0]]: lacks.append(risk[1])
-		if not lacks.is_empty(): parts.append("、".join(lacks) + "不够")
-		Kit.say(_ask_text, " · ".join(parts), Kit.WARN if not lacks.is_empty() else Kit.INK)
+	var at_war: bool = not snap.get("wars", []).is_empty()
+	_title.text = "兵役与军备"
+	_now.text = ("战时体制 · " if at_war else ("复员中 · " if snap.get("demobilizing", false) else "和平体制 · ")) + \
+		"现有 %s / 目标 %s 人" % [Kit.heads(snap.get("soldiers_total", 0)), Kit.heads(snap.get("effective_target", 0))]
+	_mob_note.text = "兵力完全由各军团编制自动决定：民兵 0%↔100%、征召兵 50%↔100%、常备军 100%"
+	_mob_note.visible = true
+	_tiers.visible = false
+	_pick = -1
+	_ask.visible = false
 	_show_goods(snap)
 	_show_school(snap)
 	_show_barracks_rows(snap)
@@ -247,7 +248,7 @@ func _show() -> void:
 	_layout()
 
 
-## Shortest supply first. Goods with plenty left are only counted.
+## Lowest fulfillment first. Show each active supply class's daily need and fulfillment.
 func _show_goods(snap: Dictionary) -> void:
 	var why := {}
 	for line in snap.get("fronts", []):
@@ -256,33 +257,41 @@ func _show_goods(snap: Dictionary) -> void:
 				var sums: Dictionary = why.get_or_add(int(flow.class_id), {})
 				sums[code] = int(sums.get(code, 0)) + int(flow.reasons[code])
 	var rows := {}
-	var fine := PackedStringArray()
 	for row in snap.get("reserve_coverage", []):
-		var short: bool = int(row.fulfilled) < int(row.daily_need)
-		if not short and int(row.least_days) >= int(snap.get("reserve_target_days", 5)):
-			fine.append(Read.SUPPLY[row.class_id])
-		else:
+		if int(row.get("daily_need", 0)) > 0:
 			rows[int(row.class_id)] = row
 	var keys := rows.keys()
-	keys.sort_custom(func(a, b): return [int(rows[a].least_days), a] < [int(rows[b].least_days), b])
+	keys.sort_custom(func(a, b):
+		var ra: Dictionary = rows[a]
+		var rb: Dictionary = rows[b]
+		var lhs := clampf(float(ra.fulfilled) / float(ra.daily_need), 0.0, 1.0)
+		var rhs := clampf(float(rb.fulfilled) / float(rb.daily_need), 0.0, 1.0)
+		if lhs != rhs: return lhs < rhs
+		return a < b)
 	Kit.rows(_goods, keys, func(cls: int):
 			var line := Kit.hbox(10)
 			line.custom_minimum_size.y = 38
 			line.add_child(MilitaryPaperStyle.sticker(ICONS[mini(cls, ICONS.size() - 1)], 32))
 			line.add_child(Kit.column(Kit.new_label(Read.SUPPLY[cls], Kit.BODY, Kit.INK, "strong"), 70))
-			line.add_child(Kit.column(Kit.new_label("", Kit.BODY, Kit.INK, "strong"), 130))
+			line.add_child(Kit.column(Kit.new_label("", Kit.BODY, Kit.INK, "strong"), 120))
+			line.add_child(Kit.column(Kit.new_label("", Kit.BODY, Kit.INK, "strong"), 100))
 			var reason := Kit.new_label("", Kit.BODY, Kit.MUTED)
 			line.add_child(reason)
 			return line,
 		func(line: Control, cls: int):
 			var row: Dictionary = rows[cls]
-			var left := int(row.least_days)
-			var short: bool = int(row.fulfilled) < int(row.daily_need)
-			Kit.say(line.get_child(2), "今天就缺" if left <= 0 else "够用 %d 天" % left, Kit.FOE if left <= 2 else (Kit.WARN if left <= 6 or short else Kit.INK))
+			var need := int(row.daily_need)
+			var met := int(row.fulfilled)
+			var short := met < need
+			var pct := clampi(floori(100.0 * float(met) / float(need)), 0, 100)
+			var daily := UITokens.format_compact_number_cn(float(need) / MilitaryViewModel.GOODS_SCALE, 3)
+			Kit.say(line.get_child(2), "每日 %s" % daily, Kit.INK)
+			Kit.say(line.get_child(3), "满足 %d%%" % pct, Kit.FOE if pct < 50 else (Kit.WARN if short else Kit.INK))
 			var worst := ""
-			for code in why.get(cls, {}):
-				if worst.is_empty() or why[cls][code] > why[cls][worst]: worst = code
-			Kit.say(line.get_child(3), Read.SHORTAGES.get(worst, "最少的是%s" % _vm.cell_name(int(row.weakest_cell)) if int(row.get("weakest_cell", -1)) >= 0 else ""), Kit.MUTED))
+			if short:
+				for code in why.get(cls, {}):
+					if worst.is_empty() or why[cls][code] > why[cls][worst]: worst = code
+			Kit.say(line.get_child(4), Read.SHORTAGES.get(worst, ""), Kit.MUTED))
 	_goods_note.text = ""
 	_goods_note.visible = false
 

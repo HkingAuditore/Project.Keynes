@@ -711,6 +711,32 @@ void MilitaryCore::refresh_army_cache(int32_t army_slot) {
     _armies.cached_attack_q16[a] = attack;
     _armies.cached_defense_q16[a] = defense;
     _armies.cached_speed_q16[a] = head > 0 ? speed_q16 : 0;
+    if (head > 0) {
+        const int32_t max_org = army_max_organization_q16(army_slot);
+        if (_armies.organization_q16[a] > max_org) _armies.organization_q16[a] = max_org;
+    }
+}
+
+int32_t MilitaryCore::army_max_organization_q16(int32_t army_slot) const {
+    if (!army_alive(_armies, army_slot)) return MILITARY_Q16;
+    int64_t weighted = 0;
+    int64_t heads = 0;
+    for (int32_t li = military_lot_head(*this, (uint8_t)MILITARY_LOT_ARMY, army_slot); li >= 0;
+         li = _lot_next[(size_t)li]) {
+        const size_t i = (size_t)li;
+        if (!_lots.active[i] || _lots.location_kind[i] != (uint8_t)MILITARY_LOT_ARMY ||
+            _lots.location[i] != army_slot || _lots.count[i] <= 0) continue;
+        const int32_t unit = _lots.unit_type[i];
+        int32_t cap = MILITARY_Q16;
+        if (unit >= 0 && (size_t)unit < _catalog.units.size()) {
+            const MilitaryUnitType &u = _catalog.units[(size_t)unit];
+            if (u.is_default_militia) cap = (MILITARY_Q16 * 60 + 50) / 100;       // 60%
+            else if (u.mobilized) cap = (MILITARY_Q16 * 80 + 50) / 100;           // 80%
+        }
+        weighted += _lots.count[i] * cap;
+        heads += _lots.count[i];
+    }
+    return heads > 0 ? int32_t(weighted / heads) : MILITARY_Q16;
 }
 
 // ============================================================== queries

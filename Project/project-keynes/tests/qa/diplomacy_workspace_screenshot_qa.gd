@@ -119,16 +119,18 @@ func _run_size(size: Vector2i) -> void:
 		_check(ws, "%dx%d %s" % [size.x, size.y, id], size)
 		if id == "peace":
 			ws._attitude.toggle()
-			ws._power_button.button_pressed = true
+			ws.select_tab("market")
 			await process_frame
-			ws.get_node("%SheetScroll").scroll_vertical = 100000
-			await _capture("%d_expanded" % size.x)
+			await _capture("%d_market" % size.x)
+			ws.select_tab("power")
+			await process_frame
+			await _capture("%d_power" % size.x)
+			ws.select_tab("diplomacy")
 			ws._attitude.toggle()
-			ws._power_choice = -1
 		if id == "dealing":
-			ws.get_node("%HistoryButton").button_pressed = true
+			ws.select_tab("power")
 			await _capture("%d_history" % size.x)
-			ws.get_node("%HistoryButton").button_pressed = false
+			ws.select_tab("diplomacy")
 			ws._gift_button.pressed.emit()
 			await _capture("%d_gift" % size.x)
 			ws.pop_mobile_subview()

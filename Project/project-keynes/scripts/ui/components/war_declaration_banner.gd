@@ -124,11 +124,16 @@ func apply_attacker_command_result(result: Dictionary) -> void:
 		UIAudioFeedbackScript.play_for(_primary_btn, &"close")
 		return
 
-	_error_label.visible = false
 	_attacker_stamped = true
 	var target_name := String(_payload.get("defender_name", "敌国"))
 	_kicker_tag.text = "战书已发"
 	_headline.text = "战书已发 · 向 %s 宣战" % target_name
+	if bool(result.get("was_paused", false)):
+		_error_label.text = "宣战已递交，将于次日生效；继续时间后会自动暂停并展开战线部署。"
+		_error_label.visible = true
+	else:
+		_error_label.text = ""
+		_error_label.visible = false
 	_play_seal_slam(true)
 	_update_action_buttons()
 

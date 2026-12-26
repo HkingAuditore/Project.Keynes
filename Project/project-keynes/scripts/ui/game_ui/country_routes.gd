@@ -653,6 +653,7 @@ func notify_committed_day(host) -> void:
 		host._mark_country_panel_dirty(host.COUNTRY_DIRTY_DIPLOMACY, "diplomacy_day")
 	elif host._country_view_model != null:
 		host._country_view_model.invalidate_cache(host.COUNTRY_DIRTY_POLITICS)
+	WarRoutes.on_committed_day(host, committed_day)
 	# 军务档案也随已提交日推进；合并窗口由 _refresh_military_dossier 负责。
 	host._refresh_military_dossier()
 	# 营造窗口开着时，国库现金、市场库存与仓库每天都会变；节流由这里负责。

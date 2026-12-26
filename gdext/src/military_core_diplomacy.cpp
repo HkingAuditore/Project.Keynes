@@ -275,6 +275,13 @@ int32_t MilitaryCore::bilateral_tariff_default_bp(int32_t from_slot, int32_t to_
     return row ? row->tariff_default_bp : DIPLOMACY_TARIFF_SCALE;
 }
 
+int32_t MilitaryCore::bilateral_export_tariff_default_bp(int32_t from_slot, int32_t to_slot) const {
+    if (from_slot < 0 || to_slot < 0 || from_slot == to_slot) return DIPLOMACY_TARIFF_SCALE;
+    const DiplomacyDirectedRow *row = find_diplo_directed(country_handle_for_slot(from_slot),
+                                                          country_handle_for_slot(to_slot));
+    return row ? row->export_tariff_default_bp : DIPLOMACY_TARIFF_SCALE;
+}
+
 int32_t MilitaryCore::bilateral_tariff_good_bp(int32_t from_slot, int32_t to_slot,
                                                int32_t good_id) const {
     if (from_slot < 0 || to_slot < 0 || from_slot == to_slot) return DIPLOMACY_TARIFF_SCALE;
@@ -282,9 +289,21 @@ int32_t MilitaryCore::bilateral_tariff_good_bp(int32_t from_slot, int32_t to_slo
                                                           country_handle_for_slot(to_slot));
     if (!row) return DIPLOMACY_TARIFF_SCALE;
     for (const DiplomacyGoodTariff &g : row->good_tariffs) {
-        if (g.good_id == good_id) return g.mult_bp;
+        if (g.good_id == good_id && g.import_mult_bp >= 0) return g.import_mult_bp;
     }
     return row->tariff_default_bp;
+}
+
+int32_t MilitaryCore::bilateral_export_tariff_good_bp(int32_t from_slot, int32_t to_slot,
+                                                      int32_t good_id) const {
+    if (from_slot < 0 || to_slot < 0 || from_slot == to_slot) return DIPLOMACY_TARIFF_SCALE;
+    const DiplomacyDirectedRow *row = find_diplo_directed(country_handle_for_slot(from_slot),
+                                                          country_handle_for_slot(to_slot));
+    if (!row) return DIPLOMACY_TARIFF_SCALE;
+    for (const DiplomacyGoodTariff &g : row->good_tariffs) {
+        if (g.good_id == good_id && g.export_mult_bp >= 0) return g.export_mult_bp;
+    }
+    return row->export_tariff_default_bp;
 }
 
 std::vector<DiplomacyGoodTariff> MilitaryCore::bilateral_good_tariffs(int32_t from_slot,
@@ -420,18 +439,21 @@ DiplomacyOpinionBreakdown MilitaryCore::compute_opinion(int32_t slot_a, int32_t 
     // and back must leave the relation where it started.
     if (b_to_a) {
         int32_t penalty = 0;
-        bool raised = b_to_a->tariff_default_bp > DIPLOMACY_TARIFF_SCALE;
-        if (b_to_a->tariff_default_bp > 12000)
-            penalty = std::max(5, (b_to_a->tariff_default_bp - 10000) / 2000);
+        const int32_t max_default = std::max(b_to_a->tariff_default_bp, b_to_a->export_tariff_default_bp);
+        const int32_t min_default = std::min(b_to_a->tariff_default_bp, b_to_a->export_tariff_default_bp);
+        bool raised = max_default > DIPLOMACY_TARIFF_SCALE;
+        if (max_default > 12000)
+            penalty = std::max(5, (max_default - 10000) / 2000);
         for (const DiplomacyGoodTariff &g : b_to_a->good_tariffs) {
-            if (g.mult_bp > DIPLOMACY_TARIFF_SCALE) raised = true;
-            if (g.mult_bp > 12000 && penalty < 20) penalty += 2;
+            const int32_t peak = std::max(g.import_mult_bp, g.export_mult_bp);
+            if (peak > DIPLOMACY_TARIFF_SCALE) raised = true;
+            if (peak > 12000 && penalty < 20) penalty += 2;
         }
         if (penalty > 0) out.trade_and_tariff -= std::min(20, penalty);
         // Halving a tariff nobody pays is not a favour.
-        else if (!raised && b_to_a->tariff_default_bp < 8000 &&
+        else if (!raised && min_default < 8000 &&
                  ((size_t)slot_b >= digest.country_untaxed_trade.size() || !digest.country_untaxed_trade[(size_t)slot_b]))
-            out.trade_and_tariff += b_to_a->tariff_default_bp <= 5000 ? 10 : 5;
+            out.trade_and_tariff += min_default <= 5000 ? 10 : 5;
     }
 
     // 7. War / truce.
@@ -691,20 +713,25 @@ DiplomacyTradePolicySnapshot MilitaryCore::build_diplomacy_trade_policy() const 
     snap.embargo_matrix.assign(static_cast<size_t>(n) * static_cast<size_t>(n), 0);
     snap.tariff_default_bp.assign(static_cast<size_t>(n) * static_cast<size_t>(n),
                                   DIPLOMACY_TARIFF_SCALE);
+    snap.export_tariff_default_bp.assign(static_cast<size_t>(n) * static_cast<size_t>(n),
+                                         DIPLOMACY_TARIFF_SCALE);
     for (const DiplomacyDirectedRow &row : _diplo_directed) {
         const int32_t from = country_slot_for_handle(row.from_handle);
         const int32_t to = country_slot_for_handle(row.to_handle);
         if (from < 0 || to < 0 || from >= n || to >= n || from == to) continue;
+        const size_t idx = static_cast<size_t>(from) * static_cast<size_t>(n) + static_cast<size_t>(to);
         if (row.embargo) {
-            snap.embargo_matrix[static_cast<size_t>(from) * static_cast<size_t>(n) + static_cast<size_t>(to)] = 1;
+            snap.embargo_matrix[idx] = 1;
             snap.embargo_matrix[static_cast<size_t>(to) * static_cast<size_t>(n) + static_cast<size_t>(from)] = 1;
         }
-        snap.tariff_default_bp[static_cast<size_t>(from) * static_cast<size_t>(n) + static_cast<size_t>(to)] =
-            row.tariff_default_bp;
+        snap.tariff_default_bp[idx] = row.tariff_default_bp;
+        snap.export_tariff_default_bp[idx] = row.export_tariff_default_bp;
         for (const DiplomacyGoodTariff &g : row.good_tariffs) {
             if (g.good_id < 0 || g.good_id > 0xFFFF) continue;
+            if (g.import_mult_bp < 0 && g.export_mult_bp < 0) continue;
             snap.good_overrides.push_back(
-                {DiplomacyTradePolicySnapshot::make_good_key(from, to, g.good_id), g.mult_bp});
+                {DiplomacyTradePolicySnapshot::make_good_key(from, to, g.good_id),
+                 g.import_mult_bp, g.export_mult_bp});
         }
     }
     // Active trade agreements guarantee no embargo and <= preferential tariff cap.
@@ -720,6 +747,8 @@ DiplomacyTradePolicySnapshot MilitaryCore::build_diplomacy_trade_policy() const 
         snap.embargo_matrix[ba] = 0;
         snap.tariff_default_bp[ab] = std::min(snap.tariff_default_bp[ab], DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP);
         snap.tariff_default_bp[ba] = std::min(snap.tariff_default_bp[ba], DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP);
+        snap.export_tariff_default_bp[ab] = std::min(snap.export_tariff_default_bp[ab], DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP);
+        snap.export_tariff_default_bp[ba] = std::min(snap.export_tariff_default_bp[ba], DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP);
     }
     std::sort(snap.good_overrides.begin(), snap.good_overrides.end(),
               [](const DiplomacyTradePolicySnapshot::GoodOverride &a,

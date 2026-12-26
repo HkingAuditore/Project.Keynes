@@ -139,7 +139,7 @@ func _show() -> void:
 			var status := String(offer.get("status", "planning"))
 			item.disabled = status == "route"
 			item.mark(id == _segment)
-			var days := "%d 天" % int(offer.get("days", 0)) if status == "ready" else ("无法到达" if status == "route" else "—")
+			var days := "%d 天" % int(offer.get("days", 0)) if status == "ready" else ("无法到达" if status == "route" else "测算中")
 			var supply := "%d%%" % roundi(float(offer.supply_bp) / 100.0) if status == "ready" and int(offer.supply_bp) >= 0 else ""
 			var texts := [_names.get(id, "边境"), days, supply, Read.enemy_text(_options[id])]
 			for index in 4:
@@ -152,7 +152,11 @@ func _show() -> void:
 	if _corps == 0:
 		Kit.say(_note, "无空闲军团", Kit.MUTED)
 	elif picked.is_empty():
-		Kit.say(_note, "", Kit.MUTED)
+		Kit.say(_note, "请选择一条边境段", Kit.MUTED)
+	elif picked.status == "planning":
+		Kit.say(_note, "路线测算中，推进一天后可确认出发", Kit.MUTED)
+	elif picked.status == "route":
+		Kit.say(_note, "当前没有不穿过敌境的可达路线", Kit.MUTED)
 	elif picked.status == "ready":
 		var men := 0
 		for row in _vm.snapshot().get("corps", []):

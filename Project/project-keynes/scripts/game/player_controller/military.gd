@@ -642,8 +642,12 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"diplomacy.tariff_default":
 			entry["other"] = int(args.get("target", 0))
 			entry["mult_bp"] = int(args.get("mult_bp", 10000))
+			if args.has("direction"):
+				entry["direction"] = int(args.get("direction", 0))
 		"diplomacy.tariff_good":
 			entry["other"] = int(args.get("target", 0))
 			entry["good"] = int(args.get("good", -1))
 			entry["mult_bp"] = int(args.get("mult_bp", -1))
+			if args.has("direction"):
+				entry["direction"] = int(args.get("direction", 0))
 	return entry

@@ -23,7 +23,9 @@
     bool has_embargo(int32_t from_slot, int32_t to_slot) const;
     bool any_embargo_between(int32_t slot_a, int32_t slot_b) const;
     int32_t bilateral_tariff_default_bp(int32_t from_slot, int32_t to_slot) const;
+    int32_t bilateral_export_tariff_default_bp(int32_t from_slot, int32_t to_slot) const;
     int32_t bilateral_tariff_good_bp(int32_t from_slot, int32_t to_slot, int32_t good_id) const;
+    int32_t bilateral_export_tariff_good_bp(int32_t from_slot, int32_t to_slot, int32_t good_id) const;
     std::vector<DiplomacyGoodTariff> bilateral_good_tariffs(int32_t from_slot, int32_t to_slot) const;
     DiplomacyOpinionBreakdown compute_opinion(int32_t slot_a, int32_t slot_b,
                                               const MilitaryWorldDigest &digest,
@@ -60,7 +62,7 @@
     bool ensure_diplo_directed_const_lock_check(int32_t giver, int32_t receiver,
                                                 int32_t cap_bp, int64_t day) const;
     void set_embargo(uint64_t from, uint64_t to, bool enable, int64_t day);
-    void set_tariff(uint64_t from, uint64_t to, int32_t bp, int64_t day);
+    void set_tariff(uint64_t from, uint64_t to, int32_t bp, int64_t day, int32_t direction = DIPLO_TARIFF_BOTH);
     // military_core_diplomacy_proposals.cpp
     bool human_country(int32_t slot) const;
     bool treaty_in_force(int32_t slot_a, int32_t slot_b, uint8_t kind, int64_t day) const;

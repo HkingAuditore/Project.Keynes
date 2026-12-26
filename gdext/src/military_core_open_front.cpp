@@ -14,7 +14,7 @@ bool cell_is_water(const MilitaryTerrainInput &terrain, int32_t cell) {
     return size_t(cell) < terrain.is_water.size() && terrain.is_water[size_t(cell)] != 0;
 }
 constexpr size_t kSegmentCells = 12;
-constexpr int32_t kOpenFrontSearches = 16; // publication only, per observer and day
+constexpr int32_t kOpenFrontSearches = 64; // publication only, per observer and day
 constexpr size_t kOpenFrontRows = 256;
 
 int32_t controller_in(const MilitaryCore &core, const MilitaryWorldDigest &d, int32_t cell) {
@@ -38,18 +38,25 @@ std::vector<MilitaryBorderSegment> MilitaryCore::border_segments(const MilitaryW
     std::vector<int32_t> border;
     for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
         if (controller_in(*this, d, cell) != enemy || cell_is_water(_terrain, cell) || !passable_for(cell, us, d)) continue;
-        if (player && (size_t(cell) >= _exploration_explored_view.size() || !_exploration_explored_view[size_t(cell)])) continue;
+        // Our own occupied exclave is always known to us even if the exploration view lags.
+        const bool own_occupied = size_t(cell) < d.cell_owner_slot.size() && d.cell_owner_slot[size_t(cell)] == us;
+        if (player && !own_occupied && (size_t(cell) >= _exploration_explored_view.size() || !_exploration_explored_view[size_t(cell)])) continue;
         bool reachable = false, covered = false;
         for (int dir = 0; dir < 6; ++dir) {
             const int32_t next = _terrain.neighbors[size_t(cell) * 6 + size_t(dir)];
             if (next < 0) continue;
             const int32_t holder = controller_in(*this, d, next);
-            covered |= holder == us && !cell_is_water(_terrain, next);
             reachable |= (cell_is_water(_terrain, next) || !at_war(us, holder)) && passable_for(next, us, d);
         }
         if (!covered) covered = std::any_of(_fronts.begin(), _fronts.end(), [&](const auto &line) {
-            return line.war == war.id && line.last_contact >= _last_day - 1 &&
-                line.faces(us == war.attacker_slot ? 0 : 1, cell, _terrain.neighbors);
+            if (line.war != war.id || line.last_contact < _last_day - 1) return false;
+            const int side = us == war.attacker_slot ? 0 : 1;
+            for (uint32_t key : line.edges) {
+                if ((side ? int32_t(key / 6) : _terrain.neighbors[key]) != cell) continue;
+                const auto *contact = front_contact_war(key, true);
+                if (contact && contact->id == war.id) return true;
+            }
+            return false;
         });
         if (reachable && !covered) { open[size_t(cell)] = 1; border.push_back(cell); }
     }
@@ -96,7 +103,7 @@ const char *MilitaryCore::idle_corps_error(const MilitaryCorps &row) const {
     if (row.is_template) return "corps_unknown";
     if (row.closing) return "corps_closing";
     if (row.front || row.opening) return "corps_deployed";
-    if (row.recalling || !row.returns.empty() || !row.incoming.empty()) return "corps_busy";
+    if (row.recalling || !row.returns.empty()) return "corps_busy";
     int32_t slot = -1;
     if (row.armies.size() != 1 || !resolve_army(row.armies.front(), slot) || _armies.cached_headcount[slot] <= 0)
         return "corps_empty";
@@ -204,6 +211,13 @@ void MilitaryCore::prepare_open_front_quotes(int32_t observer) {
     for (const auto &war : _wars)
         for (auto &row : border_segments(war, observer, _last_digest)) segments.push_back(std::move(row));
     if (segments.empty()) return;
+    // Always surface and quote segments that include our own occupied territory first.
+    std::stable_partition(segments.begin(), segments.end(), [&](const MilitaryBorderSegment &seg) {
+        return std::any_of(seg.cells.begin(), seg.cells.end(), [&](int32_t cell) {
+            return size_t(cell) < _last_digest.cell_owner_slot.size() &&
+                _last_digest.cell_owner_slot[size_t(cell)] == observer;
+        });
+    });
     const auto sight = military_sight(observer);
     int32_t searches = kOpenFrontSearches;
     std::map<std::pair<int32_t, size_t>, std::vector<int32_t>> routes;
@@ -240,13 +254,12 @@ void MilitaryCore::prepare_open_front_quotes(int32_t observer) {
         }
         if (route->second.empty()) { offer.status = "route"; continue; }
         // The persistent front opens as soon as the corps reaches the staging cell adjacent to the enemy border.
-        std::vector<int32_t> approach(route->second.begin(),
-            route->second.end() - (route->second.size() > 1 ? 1 : 0));
-        offer.days = route_days(slot, approach);
+        std::vector<int32_t> approach(route->second.begin(), route->second.end() - 1);
+        offer.days = approach.empty() ? 0 : route_days(slot, approach);
         offer.status = offer.days >= 0 ? "ready" : "route";
         offer.landing = route->second.back();
-        offer.loss_bp = route_loss_bp(slot, approach, offer.days);
-        origins.push_back(route->second.size() > 1 ? route->second[route->second.size() - 2] : _armies.cell[slot]);
+        offer.loss_bp = approach.empty() ? 0 : route_loss_bp(slot, approach, offer.days);
+        origins.push_back(approach.empty() ? _armies.cell[slot] : approach.back());
         priced.push_back(&offer);
     }
     // One search from home answers every staging cell.

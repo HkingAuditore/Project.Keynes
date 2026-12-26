@@ -26,6 +26,7 @@ const MAX_RECENT_ITEMS := 3
 const RECENT_MIN_CATALOG_SIZE := 9
 
 const GEOGRAPHY_MODES := [
+	[OverlayMode.MODE.COLONIZATION_SUITABILITY, &"system.target", "开拓适宜度"],
 	[OverlayMode.MODE.ELEVATION, &"geography.elevation", "海拔"],
 	[OverlayMode.MODE.LANDFORM, &"geography.surface", "地貌"],
 	[OverlayMode.MODE.BIOME_GROUP, &"geography.terrain", "群系"],

@@ -423,6 +423,13 @@ void fragment() {
 				vec3 i2 = vec3(0.05, 0.08, 0.38);
 				rgb = value < 0.5 ? mix(i0, i1, value * 2.0) : mix(i1, i2, (value - 0.5) * 2.0);
 				alpha_mul = mix(0.92, 1.40, value);
+			} else if (overlay_mode == 31) { // COLONIZATION_SUITABILITY
+				vec3 low = vec3(0.67, 0.19, 0.19);
+				vec3 medium = vec3(0.94, 0.72, 0.28);
+				vec3 high = vec3(0.08, 0.60, 0.45);
+				rgb = value < 0.62 ? mix(low, medium, value / 0.62)
+					: mix(medium, high, (value - 0.62) / 0.38);
+				alpha_mul = 1.22;
 			}
 
 			out_color = vec4(rgb, clamp(base_alpha * alpha_mul, 0.0, 1.0));

@@ -40,7 +40,13 @@ constexpr int64_t DIPLOMACY_ENVOY_GAP_DAYS = 90;          // between ordinary en
 constexpr int32_t DIPLOMACY_TRADE_MIN_OPINION = -60;      // below this, AI refuses regular trade talks
 constexpr size_t DIPLOMACY_TRADE_MAX_ITEMS = 16;          // max items per trade offer
 constexpr size_t DIPLOMACY_NOTE_CAPACITY = 256;
-constexpr uint8_t DIPLOMACY_SCHEMA = 4;                   // PKMI section 29
+constexpr uint8_t DIPLOMACY_SCHEMA = 5;                   // PKMI section 29
+
+enum DiplomacyTariffDirection : int32_t {
+    DIPLO_TARIFF_BOTH = 0,
+    DIPLO_TARIFF_IMPORT = 1,
+    DIPLO_TARIFF_EXPORT = 2,
+};
 constexpr uint8_t DIPLO_PAYMENT_TRADE_BUNDLE = 255;       // DiplomacyPayment.treaty tag for trade deals
 // Payments share the Country cash lane with treaties; the top bit keeps the
 // two receipt spaces apart (treaty sources start with a positive int32 war id).
@@ -118,7 +124,8 @@ inline uint64_t military_war_reason(uint8_t reason, int32_t lead_war_id) {
 
 struct DiplomacyGoodTariff {
     int32_t good_id = -1;
-    int32_t mult_bp = DIPLOMACY_TARIFF_SCALE; // 0..50000
+    int32_t import_mult_bp = -1; // -1 = follow import default, else 0..50000
+    int32_t export_mult_bp = -1; // -1 = follow export default, else 0..50000
 };
 
 // Directed state: country `from_handle` -> `to_handle`.
@@ -126,7 +133,8 @@ struct DiplomacyDirectedRow {
     uint64_t from_handle = 0;
     uint64_t to_handle = 0;
     uint8_t embargo = 0;                                   // 1 = from embargoes to
-    int32_t tariff_default_bp = DIPLOMACY_TARIFF_SCALE;    // default bilateral tariff multiplier
+    int32_t tariff_default_bp = DIPLOMACY_TARIFF_SCALE;    // default bilateral import tariff multiplier
+    int32_t export_tariff_default_bp = DIPLOMACY_TARIFF_SCALE; // default bilateral export tariff multiplier
     std::vector<DiplomacyGoodTariff> good_tariffs;         // sorted by good_id ascending
     int32_t opinion_dynamic_x100 = 0;                      // fades toward 0 by calendar day
     int64_t last_gift_day = -1;                            // day a gift last arrived
@@ -280,10 +288,14 @@ struct DiplomacyNote {
 
 // What one AI country may know about its neighbourhood on a decision day.
 struct DiplomacyAiView {
-    std::vector<uint8_t> adjacent;   // by slot
-    std::vector<int64_t> sighted;    // strength seen from controlled land, by slot
-    std::vector<int32_t> prize;      // 0..20, best border cell of each neighbour
+    std::vector<uint8_t> adjacent;    // by slot
+    std::vector<int64_t> sighted;     // strength seen from controlled land, by slot
+    std::vector<int32_t> prize;       // 0..20, best border cell of each neighbour
+    std::vector<int64_t> total_pop;   // known population of each adjacent neighbour
+    std::vector<int64_t> total_cells; // known territory size of each adjacent neighbour
     int64_t strength = 0;
+    int64_t own_pop = 0;
+    int64_t own_cells = 0;
     bool strained = false;
     bool at_war = false;
 };
@@ -326,13 +338,15 @@ struct DiplomacyTradePolicySnapshot {
     // country_count * country_count: 1 if either side embargoes the other.
     std::vector<uint8_t> embargo_matrix;
     // country_count * country_count: tariff multiplier (bp, 10000 = 1.0x)
-    // applied by row country `c` on trade with column partner `p`.
+    // applied by row country `c` on imports from / exports to column partner `p`.
     std::vector<int32_t> tariff_default_bp;
+    std::vector<int32_t> export_tariff_default_bp;
     // Flat sparse list sorted by key = ((uint64_t)country << 32) | ((uint64_t)partner << 16) | (uint32_t)good.
     // Empty in the common case so trade pricing incurs zero lookup cost.
     struct GoodOverride {
         uint64_t key = 0;
-        int32_t mult_bp = DIPLOMACY_TARIFF_SCALE;
+        int32_t import_mult_bp = -1;
+        int32_t export_mult_bp = -1;
     };
     std::vector<GoodOverride> good_overrides;
 
@@ -349,7 +363,7 @@ struct DiplomacyTradePolicySnapshot {
         return idx < embargo_matrix.size() && embargo_matrix[idx] != 0;
     }
 
-    int32_t tariff_mult_bp(int32_t country, int32_t partner, int32_t good) const {
+    int32_t import_tariff_mult_bp(int32_t country, int32_t partner, int32_t good) const {
         if (country_count <= 0 || country < 0 || partner < 0 ||
             country >= country_count || partner >= country_count || country == partner)
             return DIPLOMACY_TARIFF_SCALE;
@@ -362,11 +376,37 @@ struct DiplomacyTradePolicySnapshot {
                 if (good_overrides[mid].key < target) lo = mid + 1;
                 else hi = mid;
             }
-            if (lo < good_overrides.size() && good_overrides[lo].key == target)
-                return good_overrides[lo].mult_bp;
+            if (lo < good_overrides.size() && good_overrides[lo].key == target &&
+                good_overrides[lo].import_mult_bp >= 0)
+                return good_overrides[lo].import_mult_bp;
         }
         const size_t idx = static_cast<size_t>(country) * static_cast<size_t>(country_count) + static_cast<size_t>(partner);
         return idx < tariff_default_bp.size() ? tariff_default_bp[idx] : DIPLOMACY_TARIFF_SCALE;
+    }
+
+    int32_t export_tariff_mult_bp(int32_t country, int32_t partner, int32_t good) const {
+        if (country_count <= 0 || country < 0 || partner < 0 ||
+            country >= country_count || partner >= country_count || country == partner)
+            return DIPLOMACY_TARIFF_SCALE;
+        if (!good_overrides.empty() && good >= 0 && good <= 0xFFFF) {
+            const uint64_t target = make_good_key(country, partner, good);
+            size_t lo = 0;
+            size_t hi = good_overrides.size();
+            while (lo < hi) {
+                const size_t mid = lo + (hi - lo) / 2;
+                if (good_overrides[mid].key < target) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo < good_overrides.size() && good_overrides[lo].key == target &&
+                good_overrides[lo].export_mult_bp >= 0)
+                return good_overrides[lo].export_mult_bp;
+        }
+        const size_t idx = static_cast<size_t>(country) * static_cast<size_t>(country_count) + static_cast<size_t>(partner);
+        return idx < export_tariff_default_bp.size() ? export_tariff_default_bp[idx] : DIPLOMACY_TARIFF_SCALE;
+    }
+
+    int32_t tariff_mult_bp(int32_t country, int32_t partner, int32_t good) const {
+        return import_tariff_mult_bp(country, partner, good);
     }
 };
 

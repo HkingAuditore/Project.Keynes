@@ -278,6 +278,42 @@ func _check_workspace() -> void:
 	_expect("empty filter explains itself", ws.visible_country_ids().is_empty() and (ws.get_node("%RosterEmpty") as Label).visible)
 	ws.set_filter("all")
 
+	# Header KPIs: era, GDP, population, soldiers, technology, cash.
+	var kpi_strip := ws.get_node("%KpiStrip") as GridContainer
+	_expect("header displays 6 KPIs including era, GDP and population", kpi_strip.get_child_count() == 6
+		and (kpi_strip.get_child(0).get_node("Value") as Label).text == "王国"
+		and (kpi_strip.get_child(1).get_node("Value") as Label).text != "—"
+		and (kpi_strip.get_child(2).get_node("Value") as Label).text != "—")
+
+	# Market prices tab: cheapest (import) vs priciest (export) vs player prices.
+	ws.select_tab("market")
+	await process_frame
+	var intel: Dictionary = ws.view_model().market_intel(NEIGHBOUR_HANDLE)
+	_expect("market intel compares against player prices", bool(intel.ok) and bool(intel.has_player_compare)
+		and String((intel.cheapest as Array)[0].id) == "iron"
+		and String((intel.priciest as Array)[0].id) == "silk")
+	var market_panel = ws.get_node("%MarketPrices")
+	market_panel.set_sort("price")
+	_expect("market table sorts by price descending", (market_panel.visible_good_ids() as Array)[0] == "silk")
+	market_panel.set_sort("diff")
+
+	# Power & history tab: GDP, population, territory, soldiers comparison bars.
+	ws.select_tab("power")
+	await process_frame
+	_expect("power tab shows GDP and population bars", (ws.get_node("%GdpBar") as Control).visible
+		and (ws.get_node("%PopulationBar") as Control).visible)
+	ws.select_tab("diplomacy")
+
+	# Roster sorts by GDP and population.
+	ws.set_sort("gdp")
+	_expect("roster sorts by GDP descending", ws.visible_country_ids()[0] == ENEMY_HANDLE)
+	ws.set_sort("population")
+	_expect("roster sorts by population descending", ws.visible_country_ids()[0] == ENEMY_HANDLE)
+	ws.set_sort("relation")
+
+	# Trade agreement icon resolves (not '?').
+	_expect("trade agreement icon alias resolves", IconCatalog.resolve_semantic(&"diplomacy.trade_favour") != &"system.unknown")
+
 	var got: Array = []
 	ws.peace_negotiation_requested.connect(func(id: int) -> void: got.append(["peace", id]))
 	ws.war_details_requested.connect(func(id: int) -> void: got.append(["war", id]))
@@ -337,14 +373,22 @@ func _check_commands() -> void:
 	ws.apply_command_settled(&"military.war.declare", {"ok": false, "message": "停战尚未到期"})
 	_expect("refused war releases the button", not ws._declare_button.disabled)
 
+	ws.select_tab("market")
 	ws._trade.button("favour").pressed.emit()
-	_expect("a mild stance is one click", last.call().id == "diplomacy.set_trade_stance" and last.call().args.stance == "favour")
+	_expect("import tariff tier sends diplomacy.tariff_default (import)", last.call().id == "diplomacy.tariff_default"
+		and last.call().args == {"target": NEIGHBOUR_HANDLE, "direction": 1, "mult_bp": 5000})
+	ws.apply_command_settled(&"diplomacy.tariff_default", {"ok": true, "sequence": sent.size()})
+	ws._trade.export_button("restrict").pressed.emit()
+	_expect("export tariff tier sends diplomacy.tariff_default (export)", last.call().id == "diplomacy.tariff_default"
+		and last.call().args == {"target": NEIGHBOUR_HANDLE, "direction": 2, "mult_bp": 20000})
 	ws.select_country(FAR_HANDLE)
+	ws.select_tab("market")
 	var count := sent.size()
 	ws._trade.button("embargo").pressed.emit()
 	_expect("embargoing an ally warns about the alliance", sent.size() == count
 		and (ws.get_node("%ConfirmBody") as Label).text.contains("同盟随之解除"))
 	(ws.get_node("%ConfirmCancel") as Button).pressed.emit()
+	ws.select_tab("diplomacy")
 	ws._treaty_rows.get_child(2).action_button().pressed.emit()
 	_expect("leaving an alliance states the price", (ws.get_node("%ConfirmBody") as Label).text.contains("180 日"))
 	(ws.get_node("%ConfirmAccept") as Button).pressed.emit()
@@ -364,9 +408,26 @@ func _check_commands() -> void:
 	ws._gift_button.pressed.emit()
 	(ws.get_node("%ConfirmChoices").get_child(1) as Button).pressed.emit()
 	_expect("a gift is chosen by size", last.call().id == "diplomacy.send_gift" and last.call().args.tier == 1)
-	(ws.get_node("%HistoryButton") as Button).button_pressed = true
-	_expect("dealings can be read back", (ws.get_node("%HistoryLabel") as Label).visible
+	ws.select_tab("power")
+	_expect("dealings can be read back on power tab", (ws.get_node("%HistoryLabel") as Label).is_visible_in_tree()
 		and (ws.get_node("%HistoryLabel") as Label).text.contains("送出 3 金币"))
+	ws.select_tab("market")
+	var iron_row: Button = ws.get_node("%MarketPrices").good_row_button("iron")
+	_expect("market row is clickable to open tariff popup", iron_row != null)
+	if iron_row != null:
+		iron_row.pressed.emit()
+		_expect("clicking a good opens secondary tariff popup", ws._good_tariff_popup.visible)
+		ws._good_tariff_popup.rate_button(1, 20000).pressed.emit()
+		_expect("popup sets per-good import tariff", last.call().id == "diplomacy.tariff_good"
+			and last.call().args == {"target": NEIGHBOUR_HANDLE, "good": 1, "direction": 1, "mult_bp": 20000})
+		ws._good_tariff_popup.rate_button(2, 0).pressed.emit()
+		_expect("popup sets per-good export tariff independently", last.call().id == "diplomacy.tariff_good"
+			and last.call().args == {"target": NEIGHBOUR_HANDLE, "good": 1, "direction": 2, "mult_bp": 0})
+		ws._good_tariff_popup.rate_button(1, -1).pressed.emit()
+		_expect("choosing default clears per-good import tariff", last.call().id == "diplomacy.tariff_good"
+			and last.call().args == {"target": NEIGHBOUR_HANDLE, "good": 1, "direction": 1, "mult_bp": -1})
+		_expect("back closes good tariff popup", ws.pop_mobile_subview() and not ws._good_tariff_popup.visible)
+	ws.select_tab("diplomacy")
 	var asked := [0]
 	ws.envoy_requested.connect(func() -> void: asked[0] += 1)
 	ws._envoy_button.pressed.emit()
@@ -388,7 +449,7 @@ func _check_narrow() -> void:
 	await process_frame
 	_expect("tapping a country opens its file", ws.has_mobile_subview() and ws.get_node("%SheetCard").visible
 		and not ws.get_node("%RosterCard").visible and ws.selected_country() == NEIGHBOUR_HANDLE)
-	_expect("trade stances fold to two columns", (ws.get_node("%Stances") as GridContainer).columns == 2)
+	_expect("trade tariff grid folds to one column on narrow", (ws.get_node("%TariffGrid") as GridContainer).columns == 1)
 	_expect("back returns to the roster", ws.pop_mobile_subview() and ws.get_node("%RosterCard").visible)
 	_finished.append("narrow")
 	mounted.host.queue_free()
@@ -401,7 +462,8 @@ static func _fixture_model(player_soldiers: int = 1200) -> Dictionary:
 	var map := FakeMap.new()
 	var country := FakeCountryFacade.new()
 	var military := FakeMilitaryFacade.new()
-	var generator := FakeGenerator.new(map)
+	var economy := FakeEconomyFacade.new()
+	var generator := FakeGenerator.new(map, economy)
 	var snapshot := {
 		"ok": true,
 		"country_slot": PLAYER_SLOT,
@@ -456,6 +518,7 @@ static func _fixture_model(player_soldiers: int = 1200) -> Dictionary:
 			"generator": generator,
 			"country_facade": country,
 			"military_facade": military,
+			"economy_facade": economy,
 			"country_handle": PLAYER_HANDLE,
 			"day": DAY,
 			"military_available": true,
@@ -502,9 +565,11 @@ class FakeMap:
 
 class FakeGenerator:
 	var _map
+	var _economy
 
-	func _init(map) -> void:
+	func _init(map, economy = null) -> void:
 		_map = map
+		_economy = economy
 
 	func current_map():
 		return _map
@@ -515,8 +580,47 @@ class FakeGenerator:
 	func get_military_facade():
 		return null
 
+	func get_economy_facade():
+		return _economy
+
 	func region_name_for_cell(_cell: int) -> String:
 		return "青阳"
+
+
+class FakeEconomyFacade:
+	func country_economy_overview(handle: int, view: String = "summary",
+			_scope_cell: int = -1, _filter_id: int = -1, _offset: int = 0, _limit: int = 0) -> Dictionary:
+		if view == "summary":
+			var pop := 18000 if handle == PLAYER_HANDLE else (32000 if handle == ENEMY_HANDLE else (12000 if handle == NEIGHBOUR_HANDLE else 6000))
+			var rev := 140000 if handle == PLAYER_HANDLE else (260000 if handle == ENEMY_HANDLE else (95000 if handle == NEIGHBOUR_HANDLE else 42000))
+			return {
+				"ok": true,
+				"population": pop,
+				"revenue_per_day": rev,
+				"input_cost_per_day": int(rev * 0.35),
+				"maintenance_per_day": int(rev * 0.1),
+				"consumer_price_index_valid": true,
+				"consumer_price_index_q16": int(1.06 * Q16),
+				"producer_price_index_valid": true,
+				"producer_price_index_q16": int(0.96 * Q16),
+			}
+		if view == "goods":
+			var is_player := handle == PLAYER_HANDLE
+			return {
+				"ok": true,
+				"goods_scale": 10000,
+				"good_indices": PackedInt32Array([0, 1, 2]),
+				"good_stable_ids": PackedStringArray(["grain", "iron", "silk"]),
+				"good_display_names": PackedStringArray(["粮食", "铁矿", "丝绸"]),
+				"price": PackedInt32Array([20000, 50000, 80000] if is_player else [21000, 30000, 128000]),
+				"cost_anchor_price": PackedInt32Array([20000, 45000, 75000]),
+				"shortage_q16": PackedInt32Array([0, 0, int(0.45 * Q16)]),
+				"stock": PackedInt64Array([500000, 900000, 12000]),
+				"local_net_supply": PackedInt64Array([10000, 40000, -15000]),
+				"demand_ema": PackedInt64Array([80000, 50000, 60000]),
+				"offered_supply_ema": PackedInt64Array([90000, 90000, 45000]),
+			}
+		return {"ok": false}
 
 
 class FakeCountryFacade:

@@ -273,12 +273,37 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         for (auto value : military_establishment_wire(row, int32_t(core->catalog().units.size())))
             quotas.push_back(value);
         for (size_t i = 1; i < row.quotas.size(); i += 2) total += row.quotas[i];
+        int64_t effective_total = 0;
+        int32_t primary_unit = -1;
+        int64_t primary_heads = -1;
+        for (size_t i = 0; i + 1 < row.quotas.size(); i += 2) {
+            effective_total += core->quota_heads(row, i);
+            if (row.quotas[i + 1] > primary_heads) {
+                primary_heads = row.quotas[i + 1];
+                primary_unit = row.quotas[i];
+            }
+        }
+        int32_t service_type = 2; // 0 = militia, 1 = conscript, 2 = standing
+        int32_t max_org_q16 = MILITARY_Q;
+        if (primary_unit >= 0 && static_cast<size_t>(primary_unit) < core->catalog().units.size()) {
+            const auto &ut = core->catalog().units[static_cast<size_t>(primary_unit)];
+            if (ut.is_default_militia) {
+                service_type = 0;
+                max_org_q16 = (MILITARY_Q * 60 + 50) / 100;
+            } else if (ut.mobilized) {
+                service_type = 1;
+                max_org_q16 = (MILITARY_Q * 80 + 50) / 100;
+            }
+        }
         entry["int_pairs"] = quotas;
         // How much of each mixed piece the body actually holds, in q16.
         PackedInt32Array gear_held;
         for (auto value : core->corps_gear_held(row, slot)) gear_held.push_back(value);
         entry["gear_held"] = gear_held;
         entry["target_heads"] = total;
+        entry["effective_target_heads"] = effective_total;
+        entry["service_type"] = service_type;
+        entry["max_organization_q16"] = max_org_q16;
         entry["quota_daily_cost"] = row.quota_daily_cost;
         if (!row.is_template) {
             if (slot == core->_exploration_observer_slot) {
@@ -318,21 +343,50 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         if (row.is_template) entry["template_locked"] = row.template_locked;
         PackedInt64Array members;
         int64_t actual = 0, scouting = 0, marching = 0;
-        int32_t anchor = -1, scout_cell = -1;
+        int32_t anchor = -1, scout_cell = -1, primary_stance = 0;
+        std::array<int64_t, MILITARY_MAX_SUPPLY_CLASSES> corps_supply_stock{};
+        std::array<int64_t, MILITARY_MAX_SUPPLY_CLASSES> corps_supply_need{};
+        const MilitaryCatalog &cat = core->catalog();
+        const int32_t ration_per_head_q16 =
+            cat.ration_need_per_head_q16 > 0 ? cat.ration_need_per_head_q16 : MILITARY_Q;
         std::map<int32_t, int64_t> composition;
         for (auto handle : row.armies) {
             int32_t army = -1;
             if (!core->resolve_army(handle, army)) continue;
             members.push_back(int64_t(handle));
             const auto &a = core->armies();
-            actual += a.cached_headcount[army];
+            if (members.size() == 1) primary_stance = int32_t(a.stance[army]);
+            const int64_t army_heads = a.cached_headcount[army];
+            actual += army_heads;
             if (core->exploration_is_live_for_army(army)) {
-                scouting += a.cached_headcount[army];
+                scouting += army_heads;
                 scout_cell = a.cell[army];
             } else if (anchor < 0) anchor = a.cell[army];
-            if (a.mission[army] == MILITARY_MISSION_MOVE) marching += a.cached_headcount[army];
+            if (a.mission[army] == MILITARY_MISSION_MOVE) marching += army_heads;
             for (auto [unit, count] : units_by_army[army]) composition[unit] += count;
+            if (army_heads > 0) {
+                const bool in_combat = a.engagement[army] >= 0;
+                int64_t per_head = in_combat ? ((int64_t)ration_per_head_q16 * 5) >> 2 : ration_per_head_q16;
+                corps_supply_need[MILITARY_SUPPLY_RATION] += std::max<int64_t>(1, (army_heads * per_head) >> 16);
+                core->add_gear_supply(army, army_heads, corps_supply_need, false);
+                for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+                    corps_supply_stock[static_cast<size_t>(cls)] +=
+                        core->stock_units(slot, MILITARY_LOT_ARMY, army, cls);
+                }
+            }
         }
+        PackedInt64Array supply_days;
+        PackedInt64Array supply_need;
+        supply_days.resize(MILITARY_MAX_SUPPLY_CLASSES);
+        supply_need.resize(MILITARY_MAX_SUPPLY_CLASSES);
+        for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+            const int64_t need = corps_supply_need[static_cast<size_t>(cls)];
+            supply_need[cls] = need;
+            supply_days[cls] = need > 0 ? (corps_supply_stock[static_cast<size_t>(cls)] / need) : -1;
+        }
+        entry["stance"] = primary_stance;
+        entry["supply_days"] = supply_days;
+        entry["supply_daily_need"] = supply_need;
         PackedInt64Array actual_pairs;
         for (auto [unit, count] : composition) {
             actual_pairs.push_back(unit);

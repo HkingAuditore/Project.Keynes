@@ -697,6 +697,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.u64(row.to_handle);
         w.u8(row.embargo);
         w.i32(row.tariff_default_bp);
+        w.i32(row.export_tariff_default_bp);
         w.i32(row.opinion_dynamic_x100);
         w.i64(row.last_gift_day);
         w.u8(row.gift_streak);
@@ -710,7 +711,8 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.u32(uint32_t(row.good_tariffs.size()));
         for (const auto &g : row.good_tariffs) {
             w.i32(g.good_id);
-            w.i32(g.mult_bp);
+            w.i32(g.import_mult_bp);
+            w.i32(g.export_mult_bp);
         }
     }
     w.u32(uint32_t(_diplo_treaties.size()));

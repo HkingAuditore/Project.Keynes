@@ -663,7 +663,7 @@ func _run_density_and_layout() -> void:
 		var expected_rows := 6 if root.get_visible_rect().size.y >= 720 else 3
 		_expect("source directory keeps %d complete summaries at this UI scale for %d branches" % [expected_rows, count],
 			visible_rows >= expected_rows and not (panel.get_node("%Body") as BoxContainer).vertical)
-		for resolution in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		for resolution in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
 			root.size = resolution
 			for scale in [1.0, 1.25]:
 				root.content_scale_factor = scale
@@ -683,6 +683,12 @@ func _run_density_and_layout() -> void:
 					absf(rect.size.x - expected_width) < 1.0
 					and rect.position.x == 16.0 and rect.end.y <= viewport.y - CountryActionBar.BAR_HEIGHT
 					and rect.encloses(start))
+				var list_pane := panel.get_node("%ListPane") as Control
+				var preview := panel.get_node("%PreviewScroll") as Control
+				var bottom := viewport.y - CountryActionBar.BAR_HEIGHT - UITokens.ARCHIVE_EDGE_INSET
+				_expect("landscape workbench gives details more width and uses the available height at %s, scale %s" % [resolution, scale],
+					preview.size.x >= list_pane.size.x * (1.6 if expected_width >= 680.0 else 1.2)
+					and absf(rect.end.y - bottom) < 1.0)
 				if count == 40 and OS.get_environment("PK_COLONIZATION_UI_CAPTURE") == "1" and DisplayServer.get_name() != "headless":
 					var output := "res://tmp/dispatch_workbench_qa"
 					DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))

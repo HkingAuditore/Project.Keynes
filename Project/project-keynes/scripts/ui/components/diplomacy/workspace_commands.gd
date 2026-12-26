@@ -14,10 +14,12 @@ const TREATY_COMMAND := {
 const KEY := {&"diplomacy.open_borders": "open_borders", &"diplomacy.trade_agreement": "trade_agreement",
 	&"diplomacy.non_aggression": "non_aggression", &"diplomacy.defensive_pact": "defensive_pact",
 	&"diplomacy.alliance": "alliance", &"diplomacy.propose_deal": "deal",
-	&"diplomacy.propose_trade": "trade_deal", &"diplomacy.set_trade_stance": "trade", &"diplomacy.send_gift": "gift"}
+	&"diplomacy.propose_trade": "trade_deal", &"diplomacy.set_trade_stance": "trade",
+	&"diplomacy.tariff_default": "trade", &"diplomacy.embargo": "trade",
+	&"diplomacy.tariff_good": "tariff_good", &"diplomacy.send_gift": "gift"}
 const LABEL := {"open_borders": "开放边境", "trade_agreement": "互惠通商", "non_aggression": "互不侵犯",
 	"defensive_pact": "防御协定", "alliance": "结盟", "deal": "附款条约", "trade_deal": "双边交易",
-	"trade": "贸易政策", "gift": "送礼"}
+	"trade": "贸易政策", "tariff_good": "单品税率", "gift": "送礼"}
 const GIFT_LABEL := ["薄礼", "厚礼", "重礼"]
 
 var _view # DiplomacyWorkspace；由宿主持有本对象，生命周期一致
@@ -109,6 +111,35 @@ func ask_stance(stance: String) -> void:
 	if bool(sheet.diplomacy.get("alliance", false)):
 		lines.append("同盟随之解除：好感再降 30，180 日内双方不能宣战。")
 	_view._confirm.ask("对%s禁运？" % sheet.name, lines, "禁运", true, source, submit)
+
+
+func set_tariff_default(direction: int, mult_bp: int, source: Button) -> void:
+	var sheet: Dictionary = _view.sheet()
+	var handle := int(sheet.get("handle", 0))
+	if handle == 0:
+		return
+	_submit("trade", Validation.COMMAND_DIPLOMACY_TARIFF_DEFAULT,
+		{"target": handle, "direction": direction, "mult_bp": mult_bp}, source)
+
+
+func set_embargo(enable: bool, source: Button) -> void:
+	var sheet: Dictionary = _view.sheet()
+	var handle := int(sheet.get("handle", 0))
+	if handle == 0:
+		return
+	_submit("trade", Validation.COMMAND_DIPLOMACY_EMBARGO,
+		{"target": handle, "enabled": enable}, source)
+
+
+func set_good_tariff(good_index: int, direction: int, mult_bp: int, source: Control) -> void:
+	var sheet: Dictionary = _view.sheet()
+	var handle := int(sheet.get("handle", 0))
+	if handle == 0 or good_index < 0:
+		return
+	var result := _request(Validation.COMMAND_DIPLOMACY_TARIFF_GOOD,
+		{"target": handle, "good": good_index, "direction": direction, "mult_bp": mult_bp}, source)
+	if bool(result.get("ok", false)):
+		_view.flash("单品税率已递交，次日生效", false)
 
 
 func ask_gift() -> void:

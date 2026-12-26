@@ -55,6 +55,7 @@ enum MODE {
 	SATISFACTION = 28,           # 玩家地图：综合满意度（红→黄→绿绝对刻度）
 	AGRICULTURE_OUTPUT = 29,     # 玩家地图：农业产量（对数连续）
 	INDUSTRY_OUTPUT = 30,        # 玩家地图：工业产量（对数连续）
+	COLONIZATION_SUITABILITY = 31,
 }
 
 # VECTOR 类通道：方向用色相、强度用亮度。它们既不是离散调色板（DISCRETE）
@@ -103,6 +104,7 @@ const DISPLAY_NAME: Dictionary = {
 	MODE.SATISFACTION: "满意度",
 	MODE.AGRICULTURE_OUTPUT: "农业产量",
 	MODE.INDUSTRY_OUTPUT: "工业产量",
+	MODE.COLONIZATION_SUITABILITY: "开拓适宜度",
 }
 
 # 连续通道的数值两端标签（Legend 显示用）。离散通道留空。
@@ -129,6 +131,7 @@ const RANGE_LABEL: Dictionary = {
 	MODE.SATISFACTION: ["0% 危急", "100% 满意"],
 	MODE.AGRICULTURE_OUTPUT: ["低产", "高产"],
 	MODE.INDUSTRY_OUTPUT: ["低产", "高产"],
+	MODE.COLONIZATION_SUITABILITY: ["0% 低", "100% 高"],
 }
 
 # 通道适用域 / 无效区域提示。DebugConsole 与 OverlayLegend 用它区分
@@ -152,6 +155,7 @@ const DOMAIN_HINT: Dictionary = {
 	MODE.SATISFACTION: "红=生计困难 · 黄=勉强维持 · 绿=安居乐业",
 	MODE.AGRICULTURE_OUTPUT: "按农业建筑日产量对数着色",
 	MODE.INDUSTRY_OUTPUT: "按制造/采掘/能源建筑日产量对数着色",
+	MODE.COLONIZATION_SUITABILITY: "仅当前视野内的无主可通行陆地",
 }
 
 
@@ -190,6 +194,7 @@ const CATEGORY: Dictionary = {
 	MODE.SATISFACTION: CATEGORY_KIND.CONTINUOUS,
 	MODE.AGRICULTURE_OUTPUT: CATEGORY_KIND.CONTINUOUS,
 	MODE.INDUSTRY_OUTPUT: CATEGORY_KIND.CONTINUOUS,
+	MODE.COLONIZATION_SUITABILITY: CATEGORY_KIND.CONTINUOUS,
 }
 
 # 纬度气候带离散档位（与 InfoPanelController 的 _climate_zone_name 同口径：按 |ny-0.5| 分 5 档）。

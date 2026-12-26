@@ -62,34 +62,102 @@ int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &diges
         quota_rows.push_back(q);
         open_sum += open;
     }
-    // A community without barracks can muster one local militia party, not
-    // one per corps. Count field troops too: marching out cannot reopen slots.
-    if (barracks || home_paused || !core.policies()[s].levy_enabled || home < 0 || home >= cells ||
-        size_t(home) >= digest.cell_owner_slot.size() || digest.cell_owner_slot[home] != s ||
-        (core.controller_of(home) >= 0 && core.controller_of(home) != s)) return open_sum;
-    int64_t limit = 0;
-    for (const auto &building : core.catalog().state_buildings)
-        if (building.role == MILITARY_STATE_BARRACKS && building.capacity > 0 && (!limit || building.capacity < limit))
-            limit = building.capacity;
+    // Legacy unmobilized militia local muster (used when militia.mobilized == 0).
+    const bool militia_is_mobilized = militia >= 0 && size_t(militia) < core.catalog().units.size() &&
+        core.catalog().units[size_t(militia)].mobilized != 0;
+    if (!militia_is_mobilized) {
+        if (barracks || home_paused || !core.policies()[s].levy_enabled || home < 0 || home >= cells ||
+            size_t(home) >= digest.cell_owner_slot.size() || digest.cell_owner_slot[home] != s ||
+            (core.controller_of(home) >= 0 && core.controller_of(home) != s)) return open_sum;
+        int64_t limit = 0;
+        for (const auto &building : core.catalog().state_buildings)
+            if (building.role == MILITARY_STATE_BARRACKS && building.capacity > 0 && (!limit || building.capacity < limit))
+                limit = building.capacity;
+        if (local_capacity) {
+            if (size_t(home) < digest.cell_population.size())
+                *local_capacity = std::min(limit, std::max<int64_t>(0, digest.cell_population[home] - kMinCellPopulationAfterLevy));
+            return open_sum;
+        }
+        if (!limit) return open_sum;
+        int64_t wanted = 0;
+        for (const auto &group : core._corps) {
+            if (group.country != core.country_handle_for_slot(s) || group.is_template || group.closing) continue;
+            for (size_t i = 0; i < group.quotas.size(); i += 2)
+                if (group.quotas[i] == core.catalog().militia_unit) wanted += core.quota_heads(group, i);
+        }
+        if (!wanted) return open_sum;
+        QuotaCell local;
+        local.cell = home;
+        local.local_limit = std::min(limit, wanted);
+        local.open = std::max<int64_t>(0, local.local_limit - heads);
+        quota_rows.push_back(local);
+        return local.open;
+    }
+    // Wartime militia (100%) and wartime conscript surge (the extra 50%) do not
+    // require barracks posts: they draw directly from controlled populated cells.
     if (local_capacity) {
-        if (size_t(home) < digest.cell_population.size())
-            *local_capacity = std::min(limit, std::max<int64_t>(0, digest.cell_population[home] - kMinCellPopulationAfterLevy));
+        if (!barracks && !home_paused && core.policies()[s].levy_enabled && home >= 0 && home < cells &&
+            size_t(home) < digest.cell_owner_slot.size() && digest.cell_owner_slot[home] == s &&
+            (core.controller_of(home) < 0 || core.controller_of(home) == s) &&
+            size_t(home) < digest.cell_population.size()) {
+            *local_capacity = std::max<int64_t>(0, digest.cell_population[home] - kMinCellPopulationAfterLevy);
+        }
         return open_sum;
     }
-    if (!limit) return open_sum;
-    int64_t wanted = 0;
+    if (!core.country_at_war(s) || !core.policies()[s].levy_enabled) return open_sum;
+    int64_t wartime_levy_quota = 0;
     for (const auto &group : core._corps) {
         if (group.country != core.country_handle_for_slot(s) || group.is_template || group.closing) continue;
-        for (size_t i = 0; i < group.quotas.size(); i += 2)
-            if (group.quotas[i] == core.catalog().militia_unit) wanted += core.quota_heads(group, i);
+        for (size_t i = 0; i + 1 < group.quotas.size(); i += 2) {
+            const size_t u = size_t(group.quotas[i]);
+            if (u >= core.catalog().units.size()) continue;
+            const auto &ut = core.catalog().units[u];
+            const int64_t q = group.quotas[i + 1];
+            if (!ut.mobilized) continue;
+            if (ut.is_default_militia) wartime_levy_quota += q;
+            else wartime_levy_quota += q - (q + 1) / 2;
+        }
     }
-    if (!wanted) return open_sum;
-    QuotaCell local;
-    local.cell = home;
-    local.local_limit = std::min(limit, wanted + 1); // one resident guard
-    local.open = std::max<int64_t>(0, local.local_limit - heads);
-    quota_rows.push_back(local);
-    return local.open;
+    if (wartime_levy_quota <= 0) return open_sum;
+    int64_t remaining = std::max<int64_t>(0, std::min(wartime_levy_quota,
+        core.policies()[s].effective_target - heads - open_sum));
+    if (remaining <= 0) return open_sum;
+    auto add_cell_levy = [&](int32_t cell) {
+        if (remaining <= 0 || cell < 0 || cell >= cells) return;
+        if (size_t(cell) >= digest.cell_owner_slot.size() || digest.cell_owner_slot[cell] != s) return;
+        if (size_t(cell) >= digest.cell_population.size()) return;
+        const int32_t ctrl = core.controller_of(cell);
+        if (ctrl >= 0 && ctrl != s) return;
+        const auto st_it = std::lower_bound(core._cell_states.begin(), core._cell_states.end(), cell,
+            [](const MilitaryCellState &row, int32_t target) { return row.cell < target; });
+        const MilitaryCellState *st = (st_it != core._cell_states.end() && st_it->cell == cell) ? &*st_it : nullptr;
+        if (st && st->paused) return;
+        const int64_t pending = st ? st->pending_enlist : 0;
+        const int64_t room = std::max<int64_t>(0, digest.cell_population[cell] - kMinCellPopulationAfterLevy - pending);
+        if (room <= 0) return;
+        for (auto &q : quota_rows) {
+            if (q.cell != cell) continue;
+            const int64_t extra = std::min(remaining, std::max<int64_t>(0, room - q.open));
+            q.open += extra;
+            open_sum += extra;
+            remaining -= extra;
+            return;
+        }
+        const int64_t take = std::min(remaining, room);
+        QuotaCell local;
+        local.cell = cell;
+        local.local_limit = take;
+        local.open = take;
+        quota_rows.push_back(local);
+        open_sum += take;
+        remaining -= take;
+    };
+    if (home >= 0) add_cell_levy(home);
+    for (int32_t cell = 0; cell < cells && remaining > 0; ++cell) {
+        if (cell == home) continue;
+        add_cell_levy(cell);
+    }
+    return open_sum;
 }
 
 void plan_recruits(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t s,
@@ -197,7 +265,22 @@ void MilitaryCore::prepare_mobilization_preview() {
 
 void MilitaryCore::run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out) {
     const bool sampling = (_last_day >= 0) && (_last_day % kRecruitCheckPeriod) == 0;
-    if (!sampling) return;
+    const bool militia_is_mobilized = _catalog.militia_unit >= 0 &&
+        size_t(_catalog.militia_unit) < _catalog.units.size() &&
+        _catalog.units[size_t(_catalog.militia_unit)].mobilized != 0;
+    bool urgent_wartime_muster = false;
+    if (!sampling && militia_is_mobilized) {
+        for (size_t slot = 0; slot < _policies.size(); ++slot) {
+            if (_policy_handle[slot] == 0) continue;
+            const int32_t s = int32_t(slot);
+            if (!country_at_war(s)) continue;
+            if (country_soldiers(s) < _policies[slot].effective_target) {
+                urgent_wartime_muster = true;
+                break;
+            }
+        }
+    }
+    if (!sampling && !urgent_wartime_muster) return;
     const int32_t cells = _terrain.cell_count;
     // `pending_enlist` is counted from the moment an ENLIST/LEVY intent is emitted
     // until its receipt arrives. A row can leave the bridge without a successful

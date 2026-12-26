@@ -54,7 +54,7 @@ constexpr int32_t kBudgetAlertBp = 2500;
 constexpr int32_t kBudgetWarBp = 4000;
 constexpr int32_t kPopCapPeaceBp = 500;      // soldiers <= 5% of population in peace
 constexpr int32_t kPopCapWarBp = 1000;       // <= 10% at war
-constexpr int32_t kInvasionOddsBp = 4200;     // the best border cell must look worth a try
+constexpr int32_t kInvasionOddsBp = 5600;     // require a clear edge at the best border cell
 constexpr int64_t kHomeGuardYears = 5;       // savings that must cover a home guard
 constexpr int32_t kMaxBuildsPerDecision = 2;
 constexpr size_t kMaxCorpsPerCountry = 8;
@@ -74,17 +74,19 @@ struct AiScratch {
     std::vector<int64_t> owned_pop;
     std::vector<int64_t> owned_cells;
     std::vector<int64_t> strength;
+    std::vector<int64_t> pop_potential; // peacetime militia strength implied by total population
     std::map<std::pair<int32_t, int32_t>, int64_t> seen;
     std::map<std::pair<int32_t, int32_t>, int64_t> border_people; // living next to our land
-    // What `us` believes `them` can field: what it saw, or what the towns along
-    // the border could raise, with a margin when nobody was seen. Zero means
-    // no knowledge at all, never a proof of weakness.
+    // What `us` believes `them` can field: what it saw, what the towns along
+    // the border could raise, and a conservative floor from their known total
+    // population so an army held inland is not mistaken for an empty state.
     int64_t estimate(int32_t us, int32_t them) const {
         const auto sighted = seen.find({us, them});
         const auto guessed = border_people.find({us, them});
         const int64_t raised = guessed == border_people.end() ? 0 : guessed->second;
-        if (sighted == seen.end()) return raised * 13 / 10;
-        return std::max(sighted->second, raised);
+        const int64_t potential = (them >= 0 && (size_t)them < pop_potential.size()) ? pop_potential[(size_t)them] : 0;
+        if (sighted == seen.end()) return std::max(raised * 13 / 10, potential);
+        return std::max({sighted->second, raised, potential * 7 / 10});
     }
     std::vector<uint8_t> adjacent;     // owner-based, cap * cap
     std::vector<std::array<int64_t, 6>> category_price;
@@ -123,6 +125,7 @@ void build_scratch(const MilitaryCore &core, const MilitaryWorldDigest &digest, 
     s.owned_pop.assign((size_t)cap, 0);
     s.owned_cells.assign((size_t)cap, 0);
     s.strength.assign((size_t)cap, 0);
+    s.pop_potential.assign((size_t)cap, 0);
     s.seen.clear();
     s.border_people.clear();
     s.adjacent.assign((size_t)cap * (size_t)cap, 0);
@@ -211,6 +214,15 @@ void build_scratch(const MilitaryCore &core, const MilitaryWorldDigest &digest, 
                 told[n++] = us;
                 s.border_people[{us, them}] += power;
             }
+        }
+        for (int32_t cslot = 0; cslot < cap; ++cslot) {
+            const int64_t people = s.owned_pop[(size_t)cslot];
+            if (people <= 0) continue;
+            s.pop_potential[(size_t)cslot] = mul_div(
+                mul_div(people, kPopCapPeaceBp, 10000) + 1,
+                mul_div((int64_t)militia.attack_q16 + militia.defense_q16,
+                        core.militia_scale_q16(cslot), MILITARY_Q16),
+                2 * (int64_t)MILITARY_Q16);
         }
     }
     // Cheapest market price for every (category, minimum quality) threshold.
@@ -519,8 +531,14 @@ DiplomacyAiView diplomacy_view(const MilitaryCore &core, const MilitaryWorldDige
     view.adjacent.assign(row, row + s.cap);
     view.sighted.assign((size_t)s.cap, 0);
     view.prize.assign((size_t)s.cap, 0);
-    for (int32_t b = 0; b < s.cap; ++b)
-        if (view.adjacent[(size_t)b]) view.sighted[(size_t)b] = s.estimate(slot, b);
+    view.total_pop.assign((size_t)s.cap, 0);
+    view.total_cells.assign((size_t)s.cap, 0);
+    for (int32_t b = 0; b < s.cap; ++b) {
+        if (!view.adjacent[(size_t)b]) continue;
+        view.sighted[(size_t)b] = s.estimate(slot, b);
+        view.total_pop[(size_t)b] = s.owned_pop[(size_t)b];
+        view.total_cells[(size_t)b] = s.owned_cells[(size_t)b];
+    }
     for (int32_t i = s.ctrl_off[(size_t)slot]; i < s.ctrl_off[(size_t)slot + 1]; ++i)
         for (int dir = 0; dir < 6; ++dir) {
             const int32_t cell = core._terrain.neighbors[(size_t)s.ctrl_cells[(size_t)i] * 6 + (size_t)dir];
@@ -530,6 +548,8 @@ DiplomacyAiView diplomacy_view(const MilitaryCore &core, const MilitaryWorldDige
             prize = std::max(prize, (int32_t)std::min<int64_t>(20, core.cell_value_q16(cell) / (20 * (int64_t)MILITARY_Q16)));
         }
     view.strength = s.strength[(size_t)slot];
+    view.own_pop = s.owned_pop[(size_t)slot];
+    view.own_cells = s.owned_cells[(size_t)slot];
     view.strained = strained;
     view.at_war = at_war;
     return view;

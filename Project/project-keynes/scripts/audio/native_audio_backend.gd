@@ -44,6 +44,8 @@ var _music_loader: Node = null
 var _pending_suite := -1
 var _active_era := -1
 var _music_state := 0
+var _requested_music_state := 0
+var _explore_position := 0.0
 var _ambience_players: Dictionary = {}
 var _ambience_panners: Dictionary = {}
 var _ambience_weights: Dictionary = {}
@@ -60,8 +62,10 @@ var _lifecycle_paused := false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	music = _player("Music")
+	music.finished.connect(_on_music_finished.bind(music))
 	music.volume_db = _linear_to_volume_db(_music_volume)
 	_music_xfade = _player("MusicXfade")
+	_music_xfade.finished.connect(_on_music_finished.bind(_music_xfade))
 	_music_xfade.volume_db = _linear_to_volume_db(0.0)
 	for index in MAX_VOICES:
 		var voice_bus := StringName("PK_SfxVoice_%d" % index)
@@ -168,13 +172,13 @@ func play_suite(era: int, from_intro: bool = true, section: int = 0) -> bool:
 		_pending_section = section
 		_request_suite_pack(index)
 		return false
+	stop_music()
 	stream.loop = true
 	stream.loop_offset = 0.0
 	music.stream = stream
 	music_key = key
 	var start: float = (clampi(section, 1, 3) - 1) * stream.get_length() / 3.0
 	_active_era = index
-	_music_state = 0
 	music.volume_db = _linear_to_volume_db(_music_volume)
 	music.play(start)
 	# If a suite is requested while the app is in the background, remember it but
@@ -198,15 +202,38 @@ func play_music(key: StringName) -> bool:
 func set_music_state(state: int) -> bool:
 	if _active_era < 0:
 		return false
-	var target := clampi(state, 0, STATE_SUFFIXES.size() - 1) if state != 4 else 0
-	if target == _music_state:
+	var target := clampi(state, 0, STATE_SUFFIXES.size() - 1) if state != 4 else 1
+	if target == _requested_music_state:
 		return true
-	var path: String = ROOT + "music/" + String(ERAS[_active_era]) + String(STATE_SUFFIXES[target]) + ".ogg"
-	var stream := _stream(path)
+	if target != 0 and _state_stream(target) == null:
+		return false
+	_requested_music_state = target
+	if _music_state != 0 or target == 0:
+		return true
+	_explore_position = music.get_playback_position()
+	return _play_state_track(target)
+
+
+func _on_music_finished(player: AudioStreamPlayer) -> void:
+	if player != music or _active_era < 0 or _music_state == 0:
+		return
+	# Repeated writes for a sustained state must not replay the same score.
+	var next := 0 if _requested_music_state == _music_state else _requested_music_state
+	if not _play_state_track(next):
+		_play_state_track(0)
+
+
+func _state_stream(state: int) -> AudioStreamOggVorbis:
+	return _stream(ROOT + "music/" + String(ERAS[_active_era]) + STATE_SUFFIXES[state] + ".ogg")
+
+
+func _play_state_track(target: int) -> bool:
+	var stream := _state_stream(target)
 	if stream == null:
 		return false
-	stream.loop = true
+	stream.loop = target == 0
 	stream.loop_offset = 0.0
+	var start := _explore_position if target == 0 else 0.0
 	if _music_xfade_tween != null and is_instance_valid(_music_xfade_tween):
 		_music_xfade_tween.kill()
 		_music_xfade_tween = null
@@ -218,7 +245,7 @@ func set_music_state(state: int) -> bool:
 		_music_xfade = old_player
 		new_player.stream = stream
 		new_player.volume_db = _linear_to_volume_db(0.0)
-		new_player.play()
+		new_player.play(start)
 		new_player.stream_paused = _lifecycle_paused
 		_music_xfade_tween = create_tween().set_parallel(true)
 		_music_xfade_tween.tween_method(func(v: float) -> void:
@@ -236,7 +263,8 @@ func set_music_state(state: int) -> bool:
 	else:
 		music.stream = stream
 		music.volume_db = _linear_to_volume_db(_music_volume)
-		music.play()
+		_music_xfade.stop()
+		music.play(start)
 		music.stream_paused = _lifecycle_paused
 	_music_state = target
 	return true
@@ -408,6 +436,11 @@ func stop_music() -> void:
 	if _music_xfade != null:
 		_music_xfade.stop()
 	music_key = &""
+	_pending_suite = -1
+	_active_era = -1
+	_music_state = 0
+	_requested_music_state = 0
+	_explore_position = 0.0
 	_active_era = -1
 	_pending_suite = -1
 

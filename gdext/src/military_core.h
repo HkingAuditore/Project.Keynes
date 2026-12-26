@@ -324,6 +324,7 @@ public:
     void gear_shortfalls(int32_t army_slot, std::vector<std::pair<int32_t, int64_t>> &out) const;
     void run_corps_gear(const MilitaryWorldDigest &digest);
     void lose_gear(int32_t army_slot, int64_t dead, int64_t heads_before);
+    int32_t army_max_organization_q16(int32_t army_slot) const;
     void update_morale_org(const MilitaryWorldDigest &digest);
 #include "military_core_budget_decl.inc"
     void refresh_army_cache(int32_t army_slot);

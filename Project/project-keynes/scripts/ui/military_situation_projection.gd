@@ -339,11 +339,24 @@ static func idle_corps(snap: Dictionary) -> Array:
 
 ## Why the button is off; empty when a front can be opened.
 static func open_front_block(snap: Dictionary) -> String:
-	if snap.get("open_front_options", []).is_empty():
+	return open_front_block_for_war(snap, 0)
+
+
+static func open_front_block_for_war(snap: Dictionary, war_id: int) -> String:
+	var options := []
+	for row in snap.get("open_front_options", []):
+		if war_id <= 0 or int(row.get("war_id", 0)) == war_id:
+			options.append(row)
+	if options.is_empty():
 		return "没有可去的边境"
-	if idle_corps(snap).is_empty():
+	var has_corps := false
+	for row in options:
+		if not row.get("corps", []).is_empty():
+			has_corps = true
+			break
+	if not has_corps:
 		return "没有空闲军团"
-	for row in snap.open_front_options:
+	for row in options:
 		for offer in row.corps:
 			if offer.status != "route":
 				return ""

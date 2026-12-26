@@ -53,7 +53,7 @@ size_flags_vertical = 0
 [node name="Titles" type="VBoxContainer" parent="Sheet/Margin/Body/HeaderRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 0
+theme_override_constants/separation = 2
 
 [node name="Kicker" type="Label" parent="Sheet/Margin/Body/HeaderRow/Titles"]
 unique_name_in_owner = true
@@ -64,6 +64,7 @@ theme_type_variation = &"PKDossierKicker"
 
 [node name="Title" type="Label" parent="Sheet/Margin/Body/HeaderRow/Titles"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 clip_text = true
 text_overrun_behavior = 3

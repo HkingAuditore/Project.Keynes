@@ -512,6 +512,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint64_t>(h, row.to_handle);
         h = mix_scalar<uint8_t>(h, row.embargo);
         h = mix_scalar<int32_t>(h, row.tariff_default_bp);
+        h = mix_scalar<int32_t>(h, row.export_tariff_default_bp);
         h = mix_scalar<int32_t>(h, row.opinion_dynamic_x100);
         h = mix_scalar<int64_t>(h, row.last_gift_day);
         h = mix_scalar<uint8_t>(h, row.gift_streak);
@@ -521,7 +522,8 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint64_t>(h, (uint64_t)row.good_tariffs.size());
         for (const auto &g : row.good_tariffs) {
             h = mix_scalar<int32_t>(h, g.good_id);
-            h = mix_scalar<int32_t>(h, g.mult_bp);
+            h = mix_scalar<int32_t>(h, g.import_mult_bp);
+            h = mix_scalar<int32_t>(h, g.export_mult_bp);
         }
     }
     h = mix_scalar<uint64_t>(h, (uint64_t)_diplo_treaties.size());

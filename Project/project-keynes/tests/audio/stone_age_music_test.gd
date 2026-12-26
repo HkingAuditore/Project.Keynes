@@ -90,7 +90,10 @@ func _run() -> void:
 	# 6. Returning to Explore from situation states rotates ExploreEntry across tracks 2 & 3
 	_check(audio.set_active_suite_music_state(3, 0.2, true), "enter War state (3)")
 	await get_tree().create_timer(3.2).timeout
-	_check(audio.set_active_suite_music_state(0, 0.2, true), "return to Explore state (0) -> Track 2")
+	_check(audio.set_active_suite_music_state(0, 0.2, true), "request Explore during War")
+	await get_tree().create_timer(0.2).timeout
+	_check(int(audio.diagnostics().get("music_state", -1)) == 3, "War keeps playing after the situation clears")
+	_check(audio.jump_stone_age_timeline_ms(837000), "seek into the War outro")
 	await get_tree().create_timer(3.2).timeout
 	var d_ret1: Dictionary = audio.diagnostics()
 	var pos_ret1 := int(d_ret1.get("timeline_ms", 0))
@@ -99,12 +102,15 @@ func _run() -> void:
 
 	_check(audio.set_active_suite_music_state(2, 0.2, true), "enter Tension state (2)")
 	await get_tree().create_timer(3.2).timeout
-	_check(audio.set_active_suite_music_state(0, 0.2, true), "return to Explore state (0) -> Track 3")
+	_check(audio.jump_stone_age_timeline_ms(701000), "seek into the Tension outro")
 	await get_tree().create_timer(3.2).timeout
 	var d_ret2: Dictionary = audio.diagnostics()
 	var pos_ret2 := int(d_ret2.get("timeline_ms", 0))
 	_check(int(d_ret2.get("explore_entry", -1)) == 2 and pos_ret2 >= 295500 and pos_ret2 < 310000,
 		"second return to Explore lands on Track 3 (entry=%d pos=%d ms)" % [int(d_ret2.get("explore_entry", -1)), pos_ret2])
+	_check(audio.set_active_suite_music_state(2, 0.2, true), "repeat the same situation update")
+	await get_tree().create_timer(0.2).timeout
+	_check(int(audio.diagnostics().get("music_state", -1)) == 0, "sustained Tension does not replay its track")
 
 	# 7. WorldSoundscape accepts frontline & weather (rain/storm/snow) BGS layer parameters without errors
 	_check(audio.update_world_soundscape({"frontline": 0.85, "rain": 0.7, "storm": 0.5, "snow": 0.6, "grassland": 0.4}, 0.25, true),
