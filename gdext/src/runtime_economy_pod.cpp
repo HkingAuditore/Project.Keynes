@@ -372,6 +372,10 @@ void RuntimeEconomyPodAuthority::reset() noexcept {
     _reference_hash = {};
     _reference_work = {};
     _reference_present = {};
+    _finalized.clear();
+    _pending_by_id.clear();
+    _pending_ack_sources.clear();
+    _business_count = _receipt_head = 0;
     _commands.clear();
     _receipts.clear();
     _terminal_receipts.clear();
@@ -496,10 +500,11 @@ bool RuntimeEconomyPodAuthority::queue_command(
         error = "economy_pod_command_identity_invalid";
         return false;
     }
-    if (const auto *receipt = terminal_receipt(command.request_id)) {
-        const auto copy = *receipt; _receipts.push_back(copy); return true;
+    if (finalized(command.request_id)) {
+        error = "economy_request_already_finalized";
+        return false;
     }
-    if (const auto *receipt = resolve_find_receipt(_receipts, command.request_id)) {
+    if (const auto *receipt = terminal_receipt(command.request_id)) {
         const auto copy = *receipt; _receipts.push_back(copy); return true;
     }
     // Notifications are consumable; the queue owns identity until commit.
@@ -515,7 +520,8 @@ bool RuntimeEconomyPodAuthority::queue_command(
         _receipts.push_back(accepted);
         return true;
     };
-    if (const auto *pending = resolve_find_receipt(_commands, command.request_id)) return accept(*pending);
+    if (const auto pending = _pending_by_id.find(command.request_id); pending != _pending_by_id.end())
+        return accept(_commands[pending->second]);
     auto reject_admission = [&](const char *reason) {
         RuntimeEconomyPodReceipt rejected;
         rejected.request_id = command.request_id;
@@ -572,33 +578,33 @@ bool RuntimeEconomyPodAuthority::queue_command(
     // quota. Never admit a command vector that EQC1 cannot serialize.
     if (_commands.size() >= ECONOMY_CONTINUATION_ROW_LIMIT)
         return reject_admission("economy_pod_command_queue_full");
-    size_t capacity = RUNTIME_ECONOMY_COMMAND_CAPACITY;
-    if (command.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) {
+    const bool ack = command.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK;
+    const bool business = !ack && !economy_formation_loss(command);
+    if (ack) {
         if (!economy_ack_matches(command, terminal_receipt(command.payload0)))
             return reject_admission("economy_ack_source_invalid");
-        for (const auto &other : _commands)
-            if (other.opcode == command.opcode && other.payload0 == command.payload0)
-                return reject_admission("economy_ack_already_pending");
-        capacity = _commands.size() + 1;
-    } else if (economy_formation_loss(command)) {
-        capacity = _commands.size() + 1;
-    } else if (_commands.size() >= capacity) {
-        for (const auto &other : _commands)
-            if (other.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK || economy_formation_loss(other)) ++capacity;
-        if (_commands.size() >= capacity) return reject_admission("economy_pod_command_queue_full");
+        if (_pending_ack_sources.count(command.payload0))
+            return reject_admission("economy_ack_already_pending");
+    } else if (business && _business_count >= RUNTIME_ECONOMY_COMMAND_CAPACITY) {
+        return reject_admission("economy_pod_command_queue_full");
     }
-    const auto admission = resolve_enqueue<ResolveFlow::EconomyCommand>(_commands, command, capacity);
+    const auto admission = resolve_enqueue<ResolveFlow::EconomyCommand>(
+        _commands, command, ECONOMY_CONTINUATION_ROW_LIMIT);
     if (admission != ResolveResult::Accepted) return reject_admission(resolve_reason(admission));
+    _pending_by_id.emplace(command.request_id, _commands.size() - 1);
+    if (ack) _pending_ack_sources.insert(command.payload0);
+    if (business) ++_business_count;
     return accept(command);
 }
 
 uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
-    std::vector<RuntimeEconomyPodReceipt> committed_now;
-    committed_now.reserve(_commands.size());
+    _receipts.clear();
+    _receipt_head = 0;
+    _receipts.reserve(_commands.size());
     uint32_t mutated = 0;
     for (const RuntimeEconomyPodCommand &command : _commands) {
         if (const auto *existing = terminal_receipt(command.request_id)) {
-            committed_now.push_back(*existing);
+            _receipts.push_back(*existing);
             continue;
         }
 
@@ -647,11 +653,12 @@ uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
         }
         _terminal_receipt_index[receipt.request_id] = _terminal_receipts.size();
         _terminal_receipts.push_back(receipt);
-        committed_now.push_back(receipt);
+        _receipts.push_back(receipt);
     }
     _commands.clear();
-    // Replace admission receipts with terminal outcomes for this commit.
-    _receipts = std::move(committed_now);
+    _pending_by_id.clear();
+    _pending_ack_sources.clear();
+    _business_count = 0;
     return mutated;
 }
 
@@ -662,11 +669,16 @@ const RuntimeEconomyPodReceipt *RuntimeEconomyPodAuthority::terminal_receipt(uin
     return &_terminal_receipts[it->second];
 }
 
+#include "runtime_economy_result_retirement.inc"
+
 bool RuntimeEconomyPodAuthority::poll_receipt(
         RuntimeEconomyPodReceipt &out) noexcept {
-    if (_receipts.empty()) return false;
-    out = _receipts.front();
-    _receipts.erase(_receipts.begin());
+    if (_receipt_head == _receipts.size()) return false;
+    out = _receipts[_receipt_head++];
+    if (_receipt_head == _receipts.size()) {
+        _receipts.clear();
+        _receipt_head = 0;
+    }
     return true;
 }
 

@@ -289,7 +289,7 @@ int32_t MilitaryCore::bilateral_tariff_good_bp(int32_t from_slot, int32_t to_slo
                                                           country_handle_for_slot(to_slot));
     if (!row) return DIPLOMACY_TARIFF_SCALE;
     for (const DiplomacyGoodTariff &g : row->good_tariffs) {
-        if (g.good_id == good_id && g.import_mult_bp >= 0) return g.import_mult_bp;
+        if (g.good_id == good_id && g.import_mult_bp != DIPLOMACY_TARIFF_UNSET) return g.import_mult_bp;
     }
     return row->tariff_default_bp;
 }
@@ -301,7 +301,7 @@ int32_t MilitaryCore::bilateral_export_tariff_good_bp(int32_t from_slot, int32_t
                                                           country_handle_for_slot(to_slot));
     if (!row) return DIPLOMACY_TARIFF_SCALE;
     for (const DiplomacyGoodTariff &g : row->good_tariffs) {
-        if (g.good_id == good_id && g.export_mult_bp >= 0) return g.export_mult_bp;
+        if (g.good_id == good_id && g.export_mult_bp != DIPLOMACY_TARIFF_UNSET) return g.export_mult_bp;
     }
     return row->export_tariff_default_bp;
 }
@@ -728,7 +728,7 @@ DiplomacyTradePolicySnapshot MilitaryCore::build_diplomacy_trade_policy() const 
         snap.export_tariff_default_bp[idx] = row.export_tariff_default_bp;
         for (const DiplomacyGoodTariff &g : row.good_tariffs) {
             if (g.good_id < 0 || g.good_id > 0xFFFF) continue;
-            if (g.import_mult_bp < 0 && g.export_mult_bp < 0) continue;
+            if (g.import_mult_bp == DIPLOMACY_TARIFF_UNSET && g.export_mult_bp == DIPLOMACY_TARIFF_UNSET) continue;
             snap.good_overrides.push_back(
                 {DiplomacyTradePolicySnapshot::make_good_key(from, to, g.good_id),
                  g.import_mult_bp, g.export_mult_bp});

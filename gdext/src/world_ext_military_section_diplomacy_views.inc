@@ -111,10 +111,10 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
         Dictionary goods_map;
         Dictionary export_goods_map;
         for (const DiplomacyGoodTariff &g : core.bilateral_good_tariffs(slot, other)) {
-            if (g.import_mult_bp >= 0) {
+            if (g.import_mult_bp != DIPLOMACY_TARIFF_UNSET) {
                 goods_map[static_cast<int64_t>(g.good_id)] = static_cast<int64_t>(g.import_mult_bp);
             }
-            if (g.export_mult_bp >= 0) {
+            if (g.export_mult_bp != DIPLOMACY_TARIFF_UNSET) {
                 export_goods_map[static_cast<int64_t>(g.good_id)] = static_cast<int64_t>(g.export_mult_bp);
             }
         }

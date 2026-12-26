@@ -100,6 +100,10 @@
 	std::vector<std::string> _building_required_technology_tags;
     std::vector<uint32_t> _building_technology_practice_masks;
     std::array<int32_t, 28> _breakthrough_signal_ids{};
+    std::array<int32_t, 19> _contact_signal_ids{
+        -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+        -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    std::vector<uint8_t> _epoch_cell_explored;
     int32_t _bio_maize_signal_id = -1;
     std::array<int32_t, 7> _metal_resource_signal_ids{
         -1, -1, -1, -1, -1, -1, -1};

@@ -55,6 +55,8 @@ var _sheet_cache: Dictionary = {}
 var _economy_summary_cache: Dictionary = {}
 var _player_prices_cache: Dictionary = {}
 var _player_prices_loaded := false
+var _partner_trade_cache: Dictionary = {}
+var _partner_trade_loaded := false
 var _market_cache: Dictionary = {}
 
 
@@ -162,6 +164,8 @@ func _rebuild_roster(signature: String) -> void:
 	_economy_summary_cache.clear()
 	_player_prices_cache.clear()
 	_player_prices_loaded = false
+	_partner_trade_cache.clear()
+	_partner_trade_loaded = false
 	_market_cache.clear()
 	_war_entries_signature = ""
 	_owners = CountryMapQueryScript.owner_map(_generator, _model, _map())
@@ -387,9 +391,24 @@ func market_intel(row_id: int) -> Dictionary:
 	if not _player_prices_loaded:
 		_player_prices_cache = EconomyIntel.player_price_map(_economy_facade, _country_handle)
 		_player_prices_loaded = true
-	var intel := EconomyIntel.market_intel(_economy_facade, handle, _player_prices_cache, _economy_summary(handle))
+	if not _partner_trade_loaded:
+		_partner_trade_cache = EconomyIntel.partner_trade_map(_economy_facade, _country_handle)
+		_partner_trade_loaded = true
+	var partner_trade: Dictionary = _partner_trade_cache.get(handle,
+		_partner_trade_cache.get(-1 - int(row.slot), {}))
+	var intel := EconomyIntel.market_intel(_economy_facade, handle, _player_prices_cache,
+		_economy_summary(handle), partner_trade)
 	_market_cache[key] = intel
 	return intel
+
+
+func partner_trade_goods(row_id: int) -> Dictionary:
+	if not _available:
+		return {"ok": false, "exports": [], "imports": []}
+	var row := _row(row_id)
+	if row.is_empty():
+		return {"ok": false, "exports": [], "imports": []}
+	return EconomyIntel.partner_trade_goods(_economy_facade, _country_handle, int(row.slot))
 
 
 func _economy_summary(handle: int) -> Dictionary:
@@ -462,7 +481,7 @@ func _declare_gate_for_row(row: Dictionary) -> Dictionary:
 		var until := int(dip.get("war_blocked_until", -1))
 		var text := DiplomacyText.reason(code)
 		return {"enabled": false, "reason": "%s，至 %s" % [text, DiplomacyText.date(until)] if until >= 0 else text}
-	if _player_soldiers() <= 0:
+	if not _can_declare_with_force():
 		return {"enabled": false, "reason": "无兵可战，先在军事中募兵"}
 	return {"enabled": true, "reason": ""}
 
@@ -537,6 +556,8 @@ func invalidate_diplomacy_cache() -> void:
 	_economy_summary_cache.clear()
 	_player_prices_cache.clear()
 	_player_prices_loaded = false
+	_partner_trade_cache.clear()
+	_partner_trade_loaded = false
 	_market_cache.clear()
 
 func _diplomacy_for_slot(slot: int) -> Dictionary:
@@ -747,6 +768,14 @@ func _player_soldiers() -> int:
 	if not military_available():
 		return 0
 	return int(_as_dict(_vm.snapshot()).get("soldiers_total", 0))
+
+func _can_declare_with_force() -> bool:
+	if not military_available():
+		return false
+	var snap := _as_dict(_vm.snapshot())
+	if snap.has("can_declare_force"):
+		return bool(snap.get("can_declare_force", false))
+	return int(snap.get("soldiers_total", 0)) > 0
 
 # ── 命名与格式化 ─────────────────────────────────────────────────────────
 

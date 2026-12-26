@@ -232,6 +232,7 @@ bool NativeEconomyRuntime::capture_trade_visibility(
     if (!fog_solved) {
         _epoch_trade_vision_gated = false;
         _epoch_cell_visible.clear();
+        _epoch_cell_explored.clear();
         _epoch_country_discovered.clear();
         return true;
     }
@@ -241,6 +242,7 @@ bool NativeEconomyRuntime::capture_trade_visibility(
         return false;
     }
     _epoch_cell_visible.assign(visible, visible + count);
+    _epoch_cell_explored.assign(explored, explored + count);
     const int32_t c_count = std::max(0, _epoch_country_count);
     _epoch_country_discovered.assign(static_cast<size_t>(c_count), 0);
     if (_epoch_cell_country.size() == static_cast<size_t>(_cell_count.get())) {

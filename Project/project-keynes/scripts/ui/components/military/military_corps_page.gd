@@ -171,7 +171,8 @@ func refresh(vm: MilitaryViewModel) -> void:
 				return
 			var status := Read.corps_status(rows[key], fronts)
 			var short := int(rows[key].get("unassigned_heads", 0))
-			if short * 5 > int(rows[key].target_heads) and not rows[key].closing and status[1] != Kit.FOE:
+			var is_standby := String(rows[key].get("fill_status", "")) == "standby"
+			if not is_standby and short * 5 > int(rows[key].target_heads) and not rows[key].closing and status[1] != Kit.FOE:
 				status = ["缺员 %s" % Kit.heads(short), Kit.WARN]
 			item.show_row(names[key], status[0], status[1], key == _selected and not creating))
 	_layout()
@@ -225,11 +226,12 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 	for unit in held:
 		if not quota.has(unit): units.append(unit)
 	units.sort()
+	var is_standby := String(row.get("fill_status", "")) == "standby"
 	Kit.rows(_units, units, _make_unit, func(line: Control, unit: int):
 		var have := int(held.get(unit, 0))
 		var want := int(quota.get(unit, 0))
 		Kit.say(line.get_meta("count"), "%s / %s 人" % [Kit.heads(have), Kit.heads(want)],
-			Kit.FOE if have == 0 and want > 0 else Kit.INK))
+			Kit.MUTED if is_standby else (Kit.FOE if have == 0 and want > 0 else Kit.INK)))
 	_fit.text = _equipment_text(mix, row.get("gear_held", PackedInt32Array()))
 	_fit.visible = not _fit.text.is_empty()
 	var recent := [["补员到达", "%s 人" % Kit.heads(row.get("arrived_30", 0)), Kit.INK],

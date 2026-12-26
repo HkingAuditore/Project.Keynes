@@ -17,6 +17,7 @@ const Commands = preload("res://scripts/ui/components/diplomacy/workspace_comman
 const CountryRow = preload("res://scripts/ui/components/diplomacy/country_row.gd")
 const TradeTableScript = preload("res://scripts/ui/components/diplomacy/trade_table.gd")
 const GoodTariffPopupScript = preload("res://scripts/ui/components/diplomacy/good_tariff_popup.gd")
+const BilateralTradePopupScript = preload("res://scripts/ui/components/diplomacy/bilateral_trade_popup.gd")
 const VIEW_MODEL_SCRIPT = preload("res://scripts/ui/diplomacy_view_model.gd")
 const LIVE_REFRESH_INTERVAL_MSEC := 200
 const DRILL_WIDTH := 720.0
@@ -78,6 +79,7 @@ var _flash_text := ""
 @onready var _power_panel: VBoxContainer = %PowerPanel
 @onready var _confirm = %Confirm
 var _good_tariff_popup = null
+var _bilateral_trade_popup = null
 var _trade_table = null
 
 
@@ -97,6 +99,7 @@ func _ready() -> void:
 	_gift_button.pressed.connect(_commands.ask_gift)
 	_trade_table_button.pressed.connect(_open_trade_table)
 	_market_prices.trade_requested.connect(_open_trade_table)
+	_market_prices.trade_details_requested.connect(_open_bilateral_trade_popup)
 	_market_prices.good_selected.connect(_open_good_tariff_popup)
 	_war_button.pressed.connect(func() -> void: war_details_requested.emit(_war_id()))
 	_declare_button.pressed.connect(_commands.declare_war)
@@ -123,9 +126,15 @@ func _ready() -> void:
 	_good_tariff_popup.name = "GoodTariffPopup"
 	_good_tariff_popup.tariff_requested.connect(_commands.set_good_tariff)
 	_good_tariff_popup.closed.connect(func() -> void:
-		if not _confirm.visible:
+		if not _confirm.visible and (_bilateral_trade_popup == null or not _bilateral_trade_popup.visible):
 			%Shade.visible = false)
 	add_child(_good_tariff_popup)
+	_bilateral_trade_popup = BilateralTradePopupScript.new()
+	_bilateral_trade_popup.name = "BilateralTradePopup"
+	_bilateral_trade_popup.closed.connect(func() -> void:
+		if not _confirm.visible and (_good_tariff_popup == null or not _good_tariff_popup.visible):
+			%Shade.visible = false)
+	add_child(_bilateral_trade_popup)
 	%TradeIcon.set_semantic(&"diplomacy.trade_restrict")
 	for bar in [%GdpBar, %PopulationBar, %TerritoryBar, %SoldierBar]:
 		bar.show_legend = true
@@ -197,6 +206,8 @@ func select_country(row_id: int) -> void:
 		_confirm.close()
 		if _good_tariff_popup != null:
 			_good_tariff_popup.close()
+		if _bilateral_trade_popup != null:
+			_bilateral_trade_popup.close()
 		_reason_treaty = ""
 	_selected_country = row_id
 	_refresh_now()
@@ -213,6 +224,7 @@ func focus_country(country_handle: int, country_slot: int = -1) -> void:
 func has_mobile_subview() -> bool:
 	return (_trade_table != null and _trade_table.visible) \
 		or (_good_tariff_popup != null and _good_tariff_popup.visible) \
+		or (_bilateral_trade_popup != null and _bilateral_trade_popup.visible) \
 		or _confirm.visible or (_drill and _detail_open)
 
 
@@ -222,6 +234,9 @@ func pop_mobile_subview() -> bool:
 		return true
 	if _good_tariff_popup != null and _good_tariff_popup.visible:
 		_good_tariff_popup.close()
+		return true
+	if _bilateral_trade_popup != null and _bilateral_trade_popup.visible:
+		_bilateral_trade_popup.close()
 		return true
 	if _confirm.visible:
 		_confirm.close()
@@ -559,6 +574,18 @@ func _open_good_tariff_popup(good: Dictionary, source: Control) -> void:
 	_good_tariff_popup.open_for(good, String(data.name), imp_ov, exp_ov,
 		int(data.get("import_bp", -1)), int(data.get("export_bp", -1)),
 		def_imp, def_exp, can_tariff, block_tip, source)
+
+
+func _open_bilateral_trade_popup(source: Control) -> void:
+	var data := sheet()
+	if _bilateral_trade_popup == null or not bool(data.get("ok", false)):
+		return
+	var row_id := int(data.get("id", 0))
+	var intel: Dictionary = _vm.market_intel(row_id)
+	var partner_trade: Dictionary = intel.get("partner_trade", {}) as Dictionary
+	var goods_detail: Dictionary = _vm.partner_trade_goods(row_id)
+	%Shade.visible = true
+	_bilateral_trade_popup.open_for(String(data.name), partner_trade, goods_detail, source)
 
 
 func _toggle_reasons(treaty_id: String) -> void:

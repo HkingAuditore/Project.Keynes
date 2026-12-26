@@ -4,6 +4,10 @@ extends "res://tests/runtime/golden_external_advancers_test.gd"
 const COMMAND_LOG := "res://tests/runtime/committed_view_commands.json"
 
 func _run() -> void:
+	# OTA mounts GameSave and GameFlow in a deferred call after startup.
+	var bootstrap := root.get_node("OtaBootstrap")
+	if not bootstrap.services_mounted:
+		await bootstrap.services_ready
 	OS.set_environment("PK_GOLDEN_DOMAINS", "1")
 	var ext_check := DCWorldExt.new()
 	_expect("Climate owned view: retry, rejected versions, restore continuation", ext_check.runtime_climate_authority_self_test())

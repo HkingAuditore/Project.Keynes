@@ -462,6 +462,8 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         if (order.country_slot == slot) training += std::max<int64_t>(0, order.count);
     }
     out["soldiers_total"] = core->country_soldiers(slot);
+    out["soldiers_militia_reserve"] = core->mobilizable_militia_quota(slot);
+    out["can_declare_force"] = core->can_declare_with_force(slot);
     out["soldiers_militia"] = militia;
     out["soldiers_trained"] = trained;
     out["soldiers_garrisoned"] = garrisoned;

@@ -108,6 +108,15 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
         // this works under whole-graph ACTIVE without the legacy ingress. Cash
         // lanes stay out: they would mint inside the POD store.
         const std::vector<int32_t> &cohort_rows = pod_rows;
+        // Pending is fixed during submission. Index it once, never iterate a
+        // hash table to decide packet order or the winner of duplicate keys.
+        std::unordered_map<int64_t, size_t> by_sequence;
+        by_sequence.reserve(pending.size());
+        for (size_t i = 0; i < pending.size(); ++i) {
+            const auto &row = pending[i];
+            if (row.authority == 2 || row.authority == 4) by_sequence.emplace(row.sequence, i);
+        }
+        std::vector<uint8_t> carried(pending.size());
         const auto build_pod = [&](const std::vector<int32_t> &rows) {
             std::vector<RuntimeEconomyPodCommand> packets;
             packets.reserve(rows.size());
@@ -208,15 +217,15 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
             for (size_t k = 0; k < packets.size(); ++k) {
                 const auto &packet = packets[k];
                 const auto &command = commands[rows[k]];
-                if (packet.opcode == MECONOMY_CONVERT_COHORT ||
-                    packet.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY ||
-                    packet.opcode == MECONOMY_ADD_POPULATION || is_army_lane_opcode(packet.opcode)) {
-                    for (auto &row : pending) {
-                        if (row.authority != 2 || row.sequence != command.sequence) continue;
-                        row.request_id = static_cast<int64_t>(packet.request_id);
-                        row.opcode = packet.opcode;
-                        break;
-                    }
+                const auto found = by_sequence.find(command.sequence);
+                auto *intent = found == by_sequence.end() ? nullptr : &pending[found->second];
+                if (intent) carried[found->second] = 1;
+                if (intent && intent->authority == 2 &&
+                    (packet.opcode == MECONOMY_CONVERT_COHORT ||
+                     packet.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY ||
+                     packet.opcode == MECONOMY_ADD_POPULATION || is_army_lane_opcode(packet.opcode))) {
+                    intent->request_id = static_cast<int64_t>(packet.request_id);
+                    intent->opcode = packet.opcode;
                 }
                 const bool tracked = _runtime_host->submit_economy_pod_command(packet, error);
                 const auto *terminal = _runtime_host->economy_pod_terminal(packet.request_id);
@@ -226,12 +235,7 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 }
                 if (tracked && (!terminal || terminal->code == RuntimeEconomyCommandReceiptCode::Committed))
                     continue;
-                for (auto &row : pending) {
-                    if ((row.authority == 2 || row.authority == 4) && row.sequence == command.sequence) {
-                        row.receipt_pending = 3;
-                        break;
-                    }
-                }
+                if (intent) intent->receipt_pending = 3;
             }
             return true;
         };
@@ -263,20 +267,8 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 }
             }
         }
-        for (MilitaryPendingIntent &row : pending) {
-            if (row.authority != 2) continue;
-            bool carried = false;
-            const std::vector<int32_t> *groups[2] = {&cohort_rows, &lane_rows};
-            for (const std::vector<int32_t> *rows : groups) {
-                for (const int32_t i : *rows) {
-                    if (commands[static_cast<size_t>(i)].sequence == row.sequence) {
-                        carried = true;
-                        break;
-                    }
-                }
-                if (carried) break;
-            }
-            if (!carried) row.receipt_pending = 0;
+        for (size_t i = 0; i < pending.size(); ++i) {
+            if (pending[i].authority == 2 && !carried[i]) pending[i].receipt_pending = 0;
         }
         return true;
     }

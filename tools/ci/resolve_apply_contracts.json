@@ -66,6 +66,10 @@
         "_command_executor",
         "_commands",
         "_receipts",
+        "_pending_ack_sources",
+        "_pending_by_id",
+        "_business_count",
+        "_receipt_head",
         "_terminal_receipt_index",
         "_terminal_receipts"
       ],

@@ -230,6 +230,8 @@ public:
     std::vector<MilitaryEvent> events_after(uint64_t after_id, size_t limit) const;
     int64_t local_muster_capacity(const MilitaryWorldDigest &digest, int32_t slot) const;
     int64_t country_soldiers(int32_t slot) const;
+    int64_t mobilizable_militia_quota(int32_t slot) const;
+    bool can_declare_with_force(int32_t slot) const;
     int32_t posts_for_cell(int32_t cell, int32_t country_slot) const;
     int64_t present_for_cell(int32_t cell) const;
     bool country_at_war(int32_t slot) const;

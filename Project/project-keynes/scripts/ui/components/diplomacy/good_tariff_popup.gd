@@ -1,7 +1,7 @@
 extends PanelContainer
 class_name DiplomacyGoodTariffPopup
 
-## 点击商品后弹出的二级面板：展示该物资行情，并分别调整对该国此物资的进口税与出口税倍率。
+## 点击商品后弹出的二级面板：展示该物资行情，并用滑动条分别调整对该国此物资的进口税与出口税倍率。
 
 signal tariff_requested(good_index: int, direction: int, mult_bp: int, source: Control)
 signal closed
@@ -11,31 +11,28 @@ const PaperRule = preload("res://scripts/ui/components/military/military_paper_r
 
 const DIR_IMPORT := 1
 const DIR_EXPORT := 2
-const RATES := [
-	[-1, "默认"],
-	[0, "免税"],
-	[5000, "减半"],
-	[10000, "原税"],
-	[20000, "加倍"],
-	[30000, "三倍"],
-	[50000, "五倍"],
-]
+const SLIDER_MIN_PCT := -200
+const SLIDER_MAX_PCT := 500
+const SLIDER_STEP_PCT := 10
 
 var _good: Dictionary = {}
 var _import_bp := -1
 var _export_bp := -1
+var _base_import_bp := -1
+var _base_export_bp := -1
+var _default_import_bp := 10000
+var _default_export_bp := 10000
 var _can_tariff := false
 var _block_tip := ""
 var _return_focus: Control = null
+var _syncing := false
 
 var _icon: IconBadge
 var _title: Label
 var _subtitle: Label
 var _facts_label: Label
-var _import_note: Label
-var _export_note: Label
-var _import_buttons: Dictionary = {}
-var _export_buttons: Dictionary = {}
+var _import_ctrl: Dictionary = {}
+var _export_ctrl: Dictionary = {}
 var _status_label: Label
 var _close_button: Button
 
@@ -44,6 +41,9 @@ func _init() -> void:
 	visible = false
 	z_index = 2
 	theme_type_variation = &"PKPaperPopup"
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	custom_minimum_size = Vector2(468, 0)
 	_build_ui()
 
 
@@ -53,6 +53,10 @@ func open_for(good: Dictionary, country_name: String, import_override: int, expo
 	_good = good
 	_import_bp = import_override
 	_export_bp = export_override
+	_base_import_bp = base_import_bp
+	_base_export_bp = base_export_bp
+	_default_import_bp = default_import_bp
+	_default_export_bp = default_export_bp
 	_can_tariff = can_tariff
 	_block_tip = block_tip
 	_return_focus = source
@@ -80,14 +84,22 @@ func open_for(good: Dictionary, country_name: String, import_override: int, expo
 	lines.append("市场库存 %s · 紧缺度 %d%%" % [UITokens.format_compact_number_cn(stock, 1), shortage])
 	_facts_label.text = "\n".join(lines)
 
-	_sync_group(_import_buttons, _import_bp, _import_note, "进口税", base_import_bp, default_import_bp)
-	_sync_group(_export_buttons, _export_bp, _export_note, "出口税", base_export_bp, default_export_bp)
+	_sync_direction(DIR_IMPORT)
+	_sync_direction(DIR_EXPORT)
 
 	visible = true
-	reset_size()
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_recenter()
+	call_deferred("_recenter")
 	UIAnimation.crossfade(self)
 	_close_button.grab_focus()
+
+
+func _recenter() -> void:
+	if not visible:
+		return
+	var min_sz := get_combined_minimum_size()
+	size = Vector2(maxf(468.0, min_sz.x), min_sz.y)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 
 
 func close() -> void:
@@ -104,9 +116,14 @@ func set_status(text: String) -> void:
 	_status_label.visible = not text.is_empty()
 
 
-func rate_button(direction: int, mult_bp: int) -> Button:
-	var group := _import_buttons if direction == DIR_IMPORT else _export_buttons
-	return group.get(mult_bp, null) as Button
+func slider_for(direction: int) -> HSlider:
+	var ctrl := _import_ctrl if direction == DIR_IMPORT else _export_ctrl
+	return ctrl.get("slider", null) as HSlider
+
+
+func reset_button_for(direction: int) -> Button:
+	var ctrl := _import_ctrl if direction == DIR_IMPORT else _export_ctrl
+	return ctrl.get("reset", null) as Button
 
 
 func _build_ui() -> void:
@@ -154,6 +171,7 @@ func _build_ui() -> void:
 	head.add_child(_close_button)
 
 	_facts_label = Label.new()
+	_facts_label.custom_minimum_size = Vector2(420, 0)
 	_facts_label.theme_type_variation = &"PKDossierBody"
 	_facts_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_facts_label)
@@ -162,13 +180,13 @@ func _build_ui() -> void:
 	r1.seed_value = 51
 	col.add_child(r1)
 
-	_import_note = _build_direction_section(col, "对该国此物资 · 进口税", DIR_IMPORT, _import_buttons)
+	_import_ctrl = _build_direction_section(col, "对该国此物资 · 进口税", DIR_IMPORT)
 
 	var r2 := PaperRule.new()
 	r2.seed_value = 67
 	col.add_child(r2)
 
-	_export_note = _build_direction_section(col, "对该国此物资 · 出口税", DIR_EXPORT, _export_buttons)
+	_export_ctrl = _build_direction_section(col, "对该国此物资 · 出口税", DIR_EXPORT)
 
 	_status_label = Label.new()
 	_status_label.theme_type_variation = &"PKDossierCaption"
@@ -176,80 +194,155 @@ func _build_ui() -> void:
 	col.add_child(_status_label)
 
 
-func _build_direction_section(parent: Control, title: String, direction: int, store: Dictionary) -> Label:
+func _build_direction_section(parent: Control, title: String, direction: int) -> Dictionary:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	parent.add_child(head)
+
 	var heading := Label.new()
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.theme_type_variation = &"PKDossierKicker"
 	heading.text = title
-	parent.add_child(heading)
+	head.add_child(heading)
 
-	var row := GridContainer.new()
-	row.columns = 7
-	row.add_theme_constant_override("h_separation", 4)
-	row.add_theme_constant_override("v_separation", 4)
+	var value_lbl := Label.new()
+	value_lbl.theme_type_variation = &"PKDossierValue"
+	value_lbl.add_theme_font_size_override("font_size", 15)
+	head.add_child(value_lbl)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
 	parent.add_child(row)
 
-	for spec in RATES:
-		var bp := int(spec[0])
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(54, 32)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.toggle_mode = true
-		btn.theme_type_variation = &"PKDossierChip"
-		btn.text = String(spec[1])
-		btn.pressed.connect(_on_rate_pressed.bind(direction, bp, btn))
-		store[bp] = btn
-		row.add_child(btn)
+	var slider := HSlider.new()
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.min_value = SLIDER_MIN_PCT
+	slider.max_value = SLIDER_MAX_PCT
+	slider.step = SLIDER_STEP_PCT
+	slider.scrollable = true
+	slider.value_changed.connect(_on_slider_changed.bind(direction))
+	slider.drag_ended.connect(_on_slider_drag_ended.bind(direction, slider))
+	row.add_child(slider)
+
+	var reset_btn := Button.new()
+	reset_btn.custom_minimum_size = Vector2(76, 28)
+	reset_btn.theme_type_variation = &"PKSlipButton"
+	reset_btn.text = "恢复默认"
+	reset_btn.pressed.connect(_on_reset_pressed.bind(direction, reset_btn))
+	UIAnimation.bind_tactile_button(reset_btn)
+	row.add_child(reset_btn)
 
 	var note := Label.new()
+	note.custom_minimum_size = Vector2(420, 0)
 	note.theme_type_variation = &"PKDossierCaption"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(note)
-	return note
+	return {"slider": slider, "value": value_lbl, "reset": reset_btn, "note": note}
 
 
-func _on_rate_pressed(direction: int, mult_bp: int, btn: Button) -> void:
+func _on_slider_changed(value: float, direction: int) -> void:
+	if _syncing:
+		return
+	var bp := roundi(value) * 100
+	if direction == DIR_IMPORT:
+		_import_bp = bp
+	else:
+		_export_bp = bp
+	_refresh_direction_labels(direction)
+
+
+func _on_slider_drag_ended(_value_changed: bool, direction: int, slider: HSlider) -> void:
+	if _syncing:
+		return
+	var good_idx := int(_good.get("good_index", -1))
+	if good_idx < 0:
+		return
+	var bp := roundi(slider.value) * 100
+	if direction == DIR_IMPORT:
+		_import_bp = bp
+	else:
+		_export_bp = bp
+	_refresh_direction_labels(direction)
+	tariff_requested.emit(good_idx, direction, bp, slider)
+	set_status("已递交，次日生效")
+
+
+func _on_reset_pressed(direction: int, btn: Button) -> void:
 	var good_idx := int(_good.get("good_index", -1))
 	if good_idx < 0:
 		return
 	if direction == DIR_IMPORT:
-		_import_bp = mult_bp
-		for bp in _import_buttons:
-			(_import_buttons[bp] as Button).set_pressed_no_signal(int(bp) == _import_bp)
+		_import_bp = -1
 	else:
-		_export_bp = mult_bp
-		for bp in _export_buttons:
-			(_export_buttons[bp] as Button).set_pressed_no_signal(int(bp) == _export_bp)
-	tariff_requested.emit(good_idx, direction, mult_bp, btn)
-	set_status("已递交，次日生效")
+		_export_bp = -1
+	_sync_direction(direction)
+	tariff_requested.emit(good_idx, direction, -1, btn)
+	set_status("已恢复默认，次日生效")
 
 
-func _sync_group(store: Dictionary, current_bp: int, note_lbl: Label, tax_name: String,
-		base_bp: int, default_bp: int) -> void:
+func _sync_direction(direction: int) -> void:
+	var ctrl := _import_ctrl if direction == DIR_IMPORT else _export_ctrl
+	var current_bp := _import_bp if direction == DIR_IMPORT else _export_bp
+	var default_bp := _default_import_bp if direction == DIR_IMPORT else _default_export_bp
 	var good_idx := int(_good.get("good_index", -1))
 	var disabled := not _can_tariff or good_idx < 0
-	for bp in store:
-		var btn := store[bp] as Button
-		btn.set_pressed_no_signal(int(bp) == current_bp)
-		btn.disabled = disabled
-		btn.tooltip_text = _block_tip if disabled else ""
+	var slider := ctrl.slider as HSlider
+	var reset_btn := ctrl.reset as Button
+	_syncing = true
+	slider.value = float(default_bp if current_bp == -1 else current_bp) / 100.0
+	_syncing = false
+	slider.editable = not disabled
+	slider.tooltip_text = _block_tip if disabled else "拖动调整倍率（-200% 补贴至 500% 五倍关税）"
+	reset_btn.disabled = disabled or current_bp == -1
+	_refresh_direction_labels(direction)
+
+
+func _refresh_direction_labels(direction: int) -> void:
+	var ctrl := _import_ctrl if direction == DIR_IMPORT else _export_ctrl
+	var current_bp := _import_bp if direction == DIR_IMPORT else _export_bp
+	var base_bp := _base_import_bp if direction == DIR_IMPORT else _base_export_bp
+	var default_bp := _default_import_bp if direction == DIR_IMPORT else _default_export_bp
+	var tax_name := "进口税" if direction == DIR_IMPORT else "出口税"
+	var eff_mult := default_bp if current_bp == -1 else current_bp
+	var val_lbl := ctrl.value as Label
+	var note_lbl := ctrl.note as Label
+	var reset_btn := ctrl.reset as Button
+	reset_btn.disabled = not _can_tariff or int(_good.get("good_index", -1)) < 0 or current_bp == -1
+	if current_bp == -1:
+		val_lbl.text = "默认 (%s)" % _mult_label(default_bp)
+		val_lbl.remove_theme_color_override("font_color")
+	else:
+		val_lbl.text = _mult_label(current_bp)
+		if current_bp <= 5000:
+			val_lbl.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
+		elif current_bp >= 20000:
+			val_lbl.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+		else:
+			val_lbl.remove_theme_color_override("font_color")
 	if not _can_tariff:
 		note_lbl.text = _block_tip
 		return
-	var eff_mult := default_bp if current_bp < 0 else current_bp
-	if base_bp == 0:
-		note_lbl.text = "本国未征%s，调整倍率当前无效" % tax_name
+	var prefix := "跟随整国默认 · " if current_bp == -1 else "单品覆盖 · "
+	if eff_mult < 0:
+		var ref_bp := 1000 if base_bp <= 0 else base_bp
+		var sub_bp := roundi(ref_bp * float(-eff_mult) / 10000.0)
+		var sub_name := "进口补贴" if direction == DIR_IMPORT else "出口补贴"
+		note_lbl.text = "%s实际%s %s（国库补贴）" % [prefix, sub_name, DiplomacyProjection.percent(sub_bp)]
+	elif base_bp == 0:
+		note_lbl.text = "本国未征%s，正倍率无效；拖至负值可发放补贴" % tax_name
 	elif base_bp > 0:
 		var actual := roundi(base_bp * float(eff_mult) / 10000.0)
-		var prefix := "跟随整国默认（%s）· " % _mult_text(default_bp) if current_bp < 0 else "单品覆盖（%s）· " % _mult_text(current_bp)
 		note_lbl.text = "%s实际%s %s（基础 %s）" % [prefix, tax_name, DiplomacyProjection.percent(actual), DiplomacyProjection.percent(base_bp)]
 	else:
-		note_lbl.text = "当前倍率：%s" % _mult_text(eff_mult)
+		note_lbl.text = "当前倍率：%s" % _mult_label(eff_mult)
 
 
-static func _mult_text(bp: int) -> String:
-	for spec in RATES:
-		if int(spec[0]) == bp:
-			return String(spec[1])
+static func _mult_label(bp: int) -> String:
+	if bp < 0:
+		return "补贴 %d%%" % absi(bp / 100)
+	if bp == 0:
+		return "免税 0%"
 	return "%d%%" % (bp / 100)
 
 

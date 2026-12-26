@@ -255,6 +255,8 @@ static func corps_status(row: Dictionary, fronts: Dictionary) -> Array:
 	if front:
 		return [fronts.get(front, "战线"), Kit.OURS]
 	if int(row.get("actual_heads", 0)) <= 0:
+		if String(row.get("fill_status", "")) == "standby":
+			return ["平时休编", Kit.MUTED]
 		return ["等待兵员", Kit.WARN]
 	if int(row.get("marching_heads", 0)) > 0:
 		return ["行军中", Kit.INK]
@@ -267,6 +269,7 @@ static func fill_text(row: Dictionary) -> String:
 	var short := int(row.get("unassigned_heads", 0))
 	match String(row.get("fill_status", "")):
 		"full": return "已满编"
+		"standby": return "平时休编，开战自动征召"
 		"empty": return "还没有设置编制"
 		"settling": return ""
 		"returning": return "%s 人正在返回驻地" % Kit.heads(row.get("returning_heads", 0))

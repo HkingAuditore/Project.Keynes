@@ -170,10 +170,11 @@ bool NativeSimulationHost::stage_economy(DayExecution &day, RuntimeDomainPlan &s
                     worker_climate_input.geography[2] = std::move(climate_view.categories[3]);
                 economy_day_input = &worker_climate_input;
             }
-            if (_executor_vision) {
+            if (_executor_vision && _executor_vision->frame) {
                 if (economy_day_input != &worker_climate_input)
                     worker_climate_input = *economy_day_input;
                 worker_climate_input.geography[5] = _executor_vision->frame->visible;
+                worker_climate_input.explored = _executor_vision->frame->explored;
                 worker_climate_input.fog_solved = true;
                 economy_day_input = &worker_climate_input;
             }

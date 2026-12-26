@@ -476,7 +476,7 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             if (eligible.barrier != DIPLO_WAR_ALLOWED &&
                 (cmd.op == MCMD_WAR_DECLARE || eligible.barrier <= DIPLO_WAR_TRUCE))
                 return refuse(eligible.reason());
-            if (cmd.op == MCMD_WAR_DECLARE && country_soldiers(attacker) <= 0)
+            if (cmd.op == MCMD_WAR_DECLARE && !can_declare_with_force(attacker))
                 return refuse("war_no_soldiers");
             if (const char *aim_error = war_aim_error(cmd)) return refuse(aim_error);
             MilitaryWar war;

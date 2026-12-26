@@ -222,7 +222,7 @@ bool RuntimeEconomyPodAuthority::commit_epoch(std::string &error) {
         payload.header = _committed;
         payload.catalog_hash = _input.catalog_hash;
         payload.operation_gate_mask = _operation_gate_mask;
-        payload.pending_receipts = static_cast<uint32_t>(_receipts.size());
+        payload.pending_receipts = static_cast<uint32_t>(_receipts.size() - _receipt_head);
         _snapshot_ring.publish(ring_index);
     }
 

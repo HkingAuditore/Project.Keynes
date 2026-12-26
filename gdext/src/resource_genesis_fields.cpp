@@ -141,15 +141,15 @@ double bio_veg_factor(uint8_t veg) {
 }
 
 double orogenic_seed_factor(uint8_t lf, bool has_volcano) {
-    if (has_volcano || lf == kLfVolcano) return 1.00;
+    if (has_volcano || lf == kLfVolcano) return 0.92;
     switch (lf) {
-        case kLfPeak:       return 0.95;
-        case kLfMountain:   return 0.85;
+        case kLfPeak:       return 0.86;
+        case kLfMountain:   return 0.84;
         case kLfRiftValley: return 0.78;
-        case kLfCanyon:     return 0.52;
-        case kLfPlateau:    return 0.45;
-        case kLfHill:       return 0.42;
-        case kLfBadlands:   return 0.35;
+        case kLfPlateau:    return 0.68;
+        case kLfHill:       return 0.66;
+        case kLfCanyon:     return 0.64;
+        case kLfBadlands:   return 0.54;
         default:            return 0.00;
     }
 }
@@ -281,7 +281,7 @@ void ResourceGenesisFields::compute(const ResourceGenesisInputs &in) {
             for (int d = 0; d < 6; ++d) {
                 const int32_t nb = in.neighbors[size_t(i) * 6 + size_t(d)];
                 if (nb >= 0 && nb < n) {
-                    v = std::max(v, oro_seed[size_t(nb)] * 0.65f);
+                    v = std::max(v, oro_seed[size_t(nb)] * 0.72f);
                 }
             }
             hop1[size_t(i)] = v;
@@ -291,7 +291,7 @@ void ResourceGenesisFields::compute(const ResourceGenesisInputs &in) {
             for (int d = 0; d < 6; ++d) {
                 const int32_t nb = in.neighbors[size_t(i) * 6 + size_t(d)];
                 if (nb >= 0 && nb < n) {
-                    v = std::max(v, hop1[size_t(nb)] * 0.55f);
+                    v = std::max(v, hop1[size_t(nb)] * 0.60f);
                 }
             }
             orogenic_magmatic[size_t(i)] = v;

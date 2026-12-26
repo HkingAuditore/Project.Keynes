@@ -141,6 +141,14 @@ func _check_view_model() -> void:
 	_expect("import rate is read from tax policy", int(enemy.import_bp) == 1000)
 	_expect("no soldiers explains itself", String(_view_model(_fixture_model(0)).country_sheet(NEIGHBOUR_HANDLE)
 		.declare.reason).contains("无兵可战"))
+	var militia_model := _fixture_model(0)
+	(militia_model.military.snapshot as Dictionary)["can_declare_force"] = true
+	_expect("standby militia corps enables declare", bool(_view_model(militia_model)
+		.country_sheet(NEIGHBOUR_HANDLE).declare.enabled))
+	var blocked_model := _fixture_model(0)
+	(blocked_model.military.snapshot as Dictionary)["can_declare_force"] = false
+	_expect("disabled force blocks declare", String(_view_model(blocked_model)
+		.country_sheet(NEIGHBOUR_HANDLE).declare.reason).contains("无兵可战"))
 
 
 ## 宣战资格由后台给出；界面必须原样显示原因和日期。
@@ -292,6 +300,17 @@ func _check_workspace() -> void:
 	_expect("market intel compares against player prices", bool(intel.ok) and bool(intel.has_player_compare)
 		and String((intel.cheapest as Array)[0].id) == "iron"
 		and String((intel.priciest as Array)[0].id) == "silk")
+	var pt: Dictionary = intel.get("partner_trade", {}) as Dictionary
+	_expect("market intel includes bilateral partner trade volume", bool(pt.get("available", false))
+		and int(pt.get("order_count", 0)) == 6 and int(pt.get("cumulative_order_count", 0)) == 42)
+	var details_btn: Button = ws.get_node("%MarketPrices").bilateral_details_button()
+	_expect("bilateral trade details button opens goods popup", details_btn != null)
+	if details_btn != null:
+		details_btn.pressed.emit()
+		_expect("bilateral trade goods popup shows exports and imports", ws._bilateral_trade_popup.visible
+			and ws._bilateral_trade_popup.export_row_count() == 1
+			and ws._bilateral_trade_popup.import_row_count() == 1)
+		_expect("back closes bilateral trade goods popup", ws.pop_mobile_subview() and not ws._bilateral_trade_popup.visible)
 	var market_panel = ws.get_node("%MarketPrices")
 	market_panel.set_sort("price")
 	_expect("market table sorts by price descending", (market_panel.visible_good_ids() as Array)[0] == "silk")
@@ -374,12 +393,14 @@ func _check_commands() -> void:
 	_expect("refused war releases the button", not ws._declare_button.disabled)
 
 	ws.select_tab("market")
-	ws._trade.button("favour").pressed.emit()
-	_expect("import tariff tier sends diplomacy.tariff_default (import)", last.call().id == "diplomacy.tariff_default"
-		and last.call().args == {"target": NEIGHBOUR_HANDLE, "direction": 1, "mult_bp": 5000})
+	ws._trade.slider(1).value = -50.0
+	ws._trade.slider(1).drag_ended.emit(true)
+	_expect("import slider supports negative subsidy", last.call().id == "diplomacy.tariff_default"
+		and last.call().args == {"target": NEIGHBOUR_HANDLE, "direction": 1, "mult_bp": -5000})
 	ws.apply_command_settled(&"diplomacy.tariff_default", {"ok": true, "sequence": sent.size()})
-	ws._trade.export_button("restrict").pressed.emit()
-	_expect("export tariff tier sends diplomacy.tariff_default (export)", last.call().id == "diplomacy.tariff_default"
+	ws._trade.slider(2).value = 200.0
+	ws._trade.slider(2).drag_ended.emit(true)
+	_expect("export slider sends diplomacy.tariff_default (export)", last.call().id == "diplomacy.tariff_default"
 		and last.call().args == {"target": NEIGHBOUR_HANDLE, "direction": 2, "mult_bp": 20000})
 	ws.select_country(FAR_HANDLE)
 	ws.select_tab("market")
@@ -417,13 +438,15 @@ func _check_commands() -> void:
 	if iron_row != null:
 		iron_row.pressed.emit()
 		_expect("clicking a good opens secondary tariff popup", ws._good_tariff_popup.visible)
-		ws._good_tariff_popup.rate_button(1, 20000).pressed.emit()
+		ws._good_tariff_popup.slider_for(1).value = 200.0
+		ws._good_tariff_popup.slider_for(1).drag_ended.emit(true)
 		_expect("popup sets per-good import tariff", last.call().id == "diplomacy.tariff_good"
 			and last.call().args == {"target": NEIGHBOUR_HANDLE, "good": 1, "direction": 1, "mult_bp": 20000})
-		ws._good_tariff_popup.rate_button(2, 0).pressed.emit()
-		_expect("popup sets per-good export tariff independently", last.call().id == "diplomacy.tariff_good"
-			and last.call().args == {"target": NEIGHBOUR_HANDLE, "good": 1, "direction": 2, "mult_bp": 0})
-		ws._good_tariff_popup.rate_button(1, -1).pressed.emit()
+		ws._good_tariff_popup.slider_for(2).value = -100.0
+		ws._good_tariff_popup.slider_for(2).drag_ended.emit(true)
+		_expect("popup sets per-good export subsidy independently", last.call().id == "diplomacy.tariff_good"
+			and last.call().args == {"target": NEIGHBOUR_HANDLE, "good": 1, "direction": 2, "mult_bp": -10000})
+		ws._good_tariff_popup.reset_button_for(1).pressed.emit()
 		_expect("choosing default clears per-good import tariff", last.call().id == "diplomacy.tariff_good"
 			and last.call().args == {"target": NEIGHBOUR_HANDLE, "good": 1, "direction": 1, "mult_bp": -1})
 		_expect("back closes good tariff popup", ws.pop_mobile_subview() and not ws._good_tariff_popup.visible)
@@ -619,6 +642,39 @@ class FakeEconomyFacade:
 				"local_net_supply": PackedInt64Array([10000, 40000, -15000]),
 				"demand_ema": PackedInt64Array([80000, 50000, 60000]),
 				"offered_supply_ema": PackedInt64Array([90000, 90000, 45000]),
+			}
+		return {"ok": false}
+
+	func country_trade_snapshot(_handle: int, view: String = "summary",
+			_offset: int = 0, _limit: int = 32) -> Dictionary:
+		if view == "partners":
+			return {
+				"ok": true,
+				"has_more": false,
+				"partners": PackedInt32Array([NEIGHBOUR_SLOT]),
+				"partner_handles": PackedInt64Array([NEIGHBOUR_HANDLE]),
+				"import_base": PackedInt64Array([480000]),
+				"export_base": PackedInt64Array([820000]),
+				"order_count": PackedInt64Array([6]),
+				"cumulative_import_base": PackedInt64Array([3100000]),
+				"cumulative_export_base": PackedInt64Array([5400000]),
+				"cumulative_order_count": PackedInt64Array([42]),
+			}
+		if view == "partner_goods":
+			return {
+				"ok": true,
+				"goods_scale": 10000,
+				"goods": PackedInt32Array([0, 1]),
+				"good_stable_ids": PackedStringArray(["grain", "iron"]),
+				"good_display_names": PackedStringArray(["粮食", "铁矿"]),
+				"export_quantity": PackedInt64Array([240000, 0]),
+				"import_quantity": PackedInt64Array([0, 150000]),
+				"export_base": PackedInt64Array([820000, 0]),
+				"import_base": PackedInt64Array([0, 480000]),
+				"export_tariff": PackedInt64Array([-41000, 0]),
+				"import_tariff": PackedInt64Array([0, 48000]),
+				"export_orders": PackedInt32Array([4, 0]),
+				"import_orders": PackedInt32Array([0, 2]),
 			}
 		return {"ok": false}
 

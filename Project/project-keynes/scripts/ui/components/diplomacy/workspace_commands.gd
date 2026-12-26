@@ -113,7 +113,7 @@ func ask_stance(stance: String) -> void:
 	_view._confirm.ask("对%s禁运？" % sheet.name, lines, "禁运", true, source, submit)
 
 
-func set_tariff_default(direction: int, mult_bp: int, source: Button) -> void:
+func set_tariff_default(direction: int, mult_bp: int, source: Control) -> void:
 	var sheet: Dictionary = _view.sheet()
 	var handle := int(sheet.get("handle", 0))
 	if handle == 0:
@@ -204,7 +204,7 @@ func settled(id: StringName, result: Dictionary) -> void:
 		_view.select_country(_view.selected_country())
 
 
-func _submit(key: String, id: StringName, args: Dictionary, source: Button) -> void:
+func _submit(key: String, id: StringName, args: Dictionary, source: Control) -> void:
 	var result := _request(id, args, source)
 	if bool(result.get("ok", false)):
 		_waiting.append({"key": key, "handle": int(args.target), "sequence": int(result.get("sequence", -1)),
@@ -212,7 +212,7 @@ func _submit(key: String, id: StringName, args: Dictionary, source: Button) -> v
 		_view.select_country(_view.selected_country())
 
 
-func _request(id: StringName, args: Dictionary, source: Button) -> Dictionary:
+func _request(id: StringName, args: Dictionary, source: Control) -> Dictionary:
 	var controller = _view.player_controller()
 	var result := {"ok": false, "message": "暂时无法递交。"}
 	if controller != null and controller.has_method("request_command"):

@@ -267,8 +267,10 @@ const char *MilitaryCore::execute_diplomacy_command(const MilitaryCommand &cmd, 
             const int32_t raw_dir = cmd.ints.empty() ? DIPLO_TARIFF_BOTH : cmd.ints[0];
             const int32_t direction = (raw_dir == DIPLO_TARIFF_IMPORT || raw_dir == DIPLO_TARIFF_EXPORT)
                 ? raw_dir : DIPLO_TARIFF_BOTH;
-            const int32_t bp = cmd.value < 0
-                ? -1
+            const bool is_clear = cmd.value == -1 || cmd.value == DIPLOMACY_TARIFF_UNSET ||
+                                  cmd.value < DIPLOMACY_TARIFF_MIN_BP;
+            const int32_t bp = is_clear
+                ? DIPLOMACY_TARIFF_UNSET
                 : clamp_i32(static_cast<int32_t>(cmd.value), DIPLOMACY_TARIFF_MIN_BP, DIPLOMACY_TARIFF_MAX_BP);
             DiplomacyDirectedRow &dir = ensure_diplo_directed(ha, hb);
             auto &list = dir.good_tariffs;
@@ -287,14 +289,14 @@ const char *MilitaryCore::execute_diplomacy_command(const MilitaryCommand &cmd, 
                         changed = true;
                     }
                 }
-                if (it->import_mult_bp < 0 && it->export_mult_bp < 0) {
+                if (it->import_mult_bp == DIPLOMACY_TARIFF_UNSET && it->export_mult_bp == DIPLOMACY_TARIFF_UNSET) {
                     list.erase(it);
                     changed = true;
                 }
                 if (changed) ++_diplomacy_revision;
                 return nullptr;
             }
-            if (bp < 0) return nullptr;
+            if (is_clear) return nullptr;
             DiplomacyGoodTariff entry;
             entry.good_id = good_id;
             if (direction == DIPLO_TARIFF_BOTH || direction == DIPLO_TARIFF_IMPORT) entry.import_mult_bp = bp;

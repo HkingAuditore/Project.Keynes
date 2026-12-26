@@ -27,6 +27,9 @@
     // Sync submit_commands remains a separate facade — do not double-submit.
     bool submit_economy_pod_command(const RuntimeEconomyPodCommand &command,
                                     std::string &error);
+    void finish_economy_result_consumption(const std::vector<uint64_t> &pending) {
+        _economy_pod_authority.finish_result_consumption(pending);
+    }
     bool poll_economy_pod_receipt(RuntimeEconomyPodReceipt &out) noexcept;
     const RuntimeEconomyPodReceipt *economy_pod_terminal(uint64_t request) const {
         return _economy_pod_authority.terminal_receipt(request);

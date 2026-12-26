@@ -105,30 +105,37 @@ static func trade(dip: Dictionary, import_bp: int = -1, pending: Dictionary = {}
 		effect = "双边贸易已停"
 	else:
 		var parts := PackedStringArray()
-		if import_bp == 0:
-			parts.append("本国未征进口税，调整无效")
-		elif import_bp > 0:
-			var actual := roundi(import_bp * float(import_mult) / 10000.0)
-			if actual != import_bp:
-				parts.append("进口税 %s 调为 %s" % [percent(import_bp), percent(actual)])
-			else:
-				parts.append("%s进口税 %s" % ["自定义 · " if ours == "custom" else "", percent(actual)])
-		if export_bp == 0:
-			parts.append("未征出口税")
-		elif export_bp > 0:
-			var actual_exp := roundi(export_bp * float(export_mult) / 10000.0)
-			if actual_exp != export_bp:
-				parts.append("出口税 %s 调为 %s" % [percent(export_bp), percent(actual_exp)])
-			else:
-				parts.append("出口税 %s" % percent(actual_exp))
-		effect = " · ".join(parts)
+		parts.append(_rate_effect_text("进口税", "进口补贴", import_bp, import_mult, ours == "custom"))
+		if export_bp >= 0 or export_mult < 0:
+			parts.append(_rate_effect_text("出口税", "出口补贴", export_bp, export_mult, false))
+		var clean := PackedStringArray()
+		for p in parts:
+			if not p.is_empty():
+				clean.append(p)
+		effect = " · ".join(clean)
 	var theirs_text := "对方对我：%s" % DiplomacyText.STANCE[theirs_import]
 	if theirs_import != theirs_export and theirs_import != "embargo":
 		theirs_text = "对方对我：进口 %s / 出口 %s" % [DiplomacyText.STANCE[theirs_import], DiplomacyText.STANCE[theirs_export]]
 	return {"stance": ours, "export_stance": ours_export, "embargo": embargo_us,
+		"import_mult_bp": import_mult, "export_mult_bp": export_mult,
 		"theirs": theirs_import, "theirs_text": theirs_text,
 		"effect": effect, "goods": goods, "goods_text": "%d 项单品定税" % goods if goods > 0 else "",
 		"pending": pending.has("trade")}
+
+
+static func _rate_effect_text(tax_label: String, sub_label: String, base_bp: int, mult_bp: int, custom_prefix: bool) -> String:
+	if mult_bp < 0:
+		var ref_bp := 1000 if base_bp <= 0 else base_bp
+		var sub_bp := roundi(ref_bp * float(-mult_bp) / 10000.0)
+		return "%s %s" % [sub_label, percent(sub_bp)]
+	if base_bp == 0:
+		return "本国未征%s，调整无效" % tax_label if tax_label == "进口税" else "未征%s" % tax_label
+	if base_bp > 0:
+		var actual := roundi(base_bp * float(mult_bp) / 10000.0)
+		if actual != base_bp:
+			return "%s %s 调为 %s" % [tax_label, percent(base_bp), percent(actual)]
+		return "%s%s %s" % ["自定义 · " if custom_prefix else "", tax_label, percent(actual)]
+	return ""
 
 
 static func stance(embargo: bool, mult_bp: int) -> String:

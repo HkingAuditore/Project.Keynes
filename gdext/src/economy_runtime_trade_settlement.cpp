@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "economy_runtime_trade_contact.h"
 #include "country_api.h"
 
 #include <algorithm>
@@ -341,33 +342,8 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error,
                     indexed = true;
                 }
                 record_family_synergy_trade_arrived(destination, trade_branches);
-                int32_t contact_rule = -1;
                 const std::string &good_id = _good_ids[static_cast<size_t>(good)];
-                if (good_id == "grain") contact_rule = 1;
-                else if (good_id == "rice_grain") contact_rule = 2;
-                else if (good_id == "potatoes") contact_rule = 3;
-                else if (good_id == "cotton_fiber")
-                    contact_rule = 4;
-                else if (good_id == "flax_fiber")
-                    contact_rule = 5;
-                else if (good_id == "spices") contact_rule = 6;
-                else if (good_id == "natural_rubber") contact_rule = 7;
-                else if (good_id == "oceanic_vessels") contact_rule = 9;
-                else if (good_id == "medicinal_herbs") contact_rule = 11;
-                else if (good_id == "copper_ore" || good_id == "copper" ||
-                         good_id == "copper_tools")
-                    contact_rule = 12;
-                else if (good_id == "iron_ore" || good_id == "wrought_iron" ||
-                         good_id == "steel" || good_id == "tools")
-                    contact_rule = 13;
-                else if (good_id == "coal") contact_rule = 14;
-                else if (good_id == "horses") contact_rule = 15;
-                else if (good_id == "clay" || good_id == "adobe_brick" ||
-                         good_id == "pottery" || good_id == "bricks")
-                    contact_rule = 16;
-                else if (good_id == "salt") contact_rule = 17;
-                else if (good_id == "crude_oil" || good_id == "refined_fuel")
-                    contact_rule = 18;
+                const int32_t contact_rule = trade_contact_rule_for_good(good_id);
                 if (contact_rule >= 0 && source_country >= 0 &&
                     destination_country >= 0 && source_country != destination_country &&
                     destination_country < static_cast<int32_t>(_epoch_country_handles.size())) {

@@ -6,6 +6,7 @@ class_name DiplomacyMarketPricesPanel
 ## 下段给紧凑双栏商品表；点击任意商品弹出二级面板单独调节对该国此物资的进口税与出口税。
 
 signal trade_requested
+signal trade_details_requested(source: Control)
 signal good_selected(good: Dictionary, source: Control)
 
 const PaperFrame = preload("res://scripts/ui/components/military/military_frame_panel.gd")
@@ -29,6 +30,11 @@ var _compact := false
 
 var _index_label: Label
 var _quick_trade_button: Button
+var _bilateral_empty_label: Label
+var _bilateral_frame: Control
+var _bilateral_details_button: Button
+var _bilateral_grid: GridContainer
+var _bilateral_cells: Array = []
 var _empty_label: Label
 var _content_box: VBoxContainer
 var _boards_grid: GridContainer
@@ -54,6 +60,8 @@ func set_compact(compact: bool) -> void:
 	_compact = compact
 	if _boards_grid != null:
 		_boards_grid.columns = 1 if _compact else 2
+	if _bilateral_grid != null:
+		_bilateral_grid.columns = 2 if _compact else 4
 	if _table_header_grid != null:
 		_table_header_grid.columns = 1 if _compact else 2
 	if _table_header_right != null:
@@ -78,6 +86,7 @@ func set_market_intel(intel: Dictionary, can_trade: bool, trade_disabled: bool,
 		_index_label.text = ""
 		return
 	_apply_header()
+	_apply_bilateral_trade()
 	_apply_boards()
 	_sync_categories()
 	_apply_table()
@@ -110,6 +119,10 @@ func good_row_button(good_id: String) -> Button:
 	return null
 
 
+func bilateral_details_button() -> Button:
+	return _bilateral_details_button
+
+
 func _build_ui() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
@@ -140,6 +153,8 @@ func _build_ui() -> void:
 	_content_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content_box.add_theme_constant_override("separation", 8)
 	add_child(_content_box)
+
+	_build_bilateral_trade(_content_box)
 
 	_boards_grid = GridContainer.new()
 	_boards_grid.columns = 2
@@ -200,6 +215,122 @@ func _build_ui() -> void:
 	_table_rows_box.add_theme_constant_override("h_separation", 24)
 	_table_rows_box.add_theme_constant_override("v_separation", 2)
 	_content_box.add_child(_table_rows_box)
+
+
+func _build_bilateral_trade(parent: Control) -> void:
+	_bilateral_empty_label = Label.new()
+	_bilateral_empty_label.theme_type_variation = &"PKDossierCaption"
+	_bilateral_empty_label.text = "双边贸易往来：尚无商队往来记录"
+	_bilateral_empty_label.visible = false
+	parent.add_child(_bilateral_empty_label)
+
+	var frame := PaperFrame.new()
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.content_margin = Vector4(12, 8, 12, 8)
+	frame.visible = false
+	parent.add_child(frame)
+	_bilateral_frame = frame
+
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 4)
+	frame.add_child(col)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	col.add_child(head)
+
+	var title := Label.new()
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.theme_type_variation = &"PKDossierKicker"
+	title.text = "双边贸易往来"
+	head.add_child(title)
+
+	_bilateral_details_button = Button.new()
+	_bilateral_details_button.custom_minimum_size = Vector2(76, 26)
+	_bilateral_details_button.theme_type_variation = &"PKSlipButton"
+	_bilateral_details_button.text = "查看明细"
+	_bilateral_details_button.tooltip_text = "查看与该国当前在途商队的逐货物出口与进口明细"
+	_bilateral_details_button.pressed.connect(func() -> void: trade_details_requested.emit(_bilateral_details_button))
+	UIAnimation.bind_tactile_button(_bilateral_details_button)
+	head.add_child(_bilateral_details_button)
+
+	_bilateral_grid = GridContainer.new()
+	_bilateral_grid.columns = 2 if _compact else 4
+	_bilateral_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bilateral_grid.add_theme_constant_override("h_separation", 12)
+	_bilateral_grid.add_theme_constant_override("v_separation", 4)
+	col.add_child(_bilateral_grid)
+
+	_bilateral_cells = []
+	for label_text in ["我方出口", "我方进口", "贸易差额", "商队往来"]:
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_constant_override("separation", 0)
+		var kicker := Label.new()
+		kicker.theme_type_variation = &"PKDossierCaption"
+		kicker.text = label_text
+		var value := Label.new()
+		value.theme_type_variation = &"PKDossierValue"
+		value.add_theme_font_size_override("font_size", 15)
+		var sub := Label.new()
+		sub.theme_type_variation = &"PKDossierCaption"
+		cell.add_child(kicker)
+		cell.add_child(value)
+		cell.add_child(sub)
+		_bilateral_grid.add_child(cell)
+		_bilateral_cells.append({"value": value, "sub": sub})
+
+
+func _apply_bilateral_trade() -> void:
+	var pt: Dictionary = _intel.get("partner_trade", {}) as Dictionary
+	var has_trade := bool(pt.get("available", false)) and (
+		int(pt.get("cumulative_order_count", 0)) > 0
+		or int(pt.get("order_count", 0)) > 0
+		or int(pt.get("cumulative_import_base", 0)) > 0
+		or int(pt.get("cumulative_export_base", 0)) > 0)
+	_bilateral_empty_label.visible = not has_trade
+	_bilateral_frame.visible = has_trade
+	if not has_trade:
+		return
+	var exp_now := int(pt.get("export_base", 0))
+	var imp_now := int(pt.get("import_base", 0))
+	var bal_now := exp_now - imp_now
+	var ord_now := int(pt.get("order_count", 0))
+	var exp_cum := int(pt.get("cumulative_export_base", 0))
+	var imp_cum := int(pt.get("cumulative_import_base", 0))
+	var bal_cum := exp_cum - imp_cum
+	var ord_cum := int(pt.get("cumulative_order_count", 0))
+
+	(_bilateral_cells[0].value as Label).text = _money_text(exp_now)
+	(_bilateral_cells[0].sub as Label).text = "累计 %s" % _money_text(exp_cum)
+	(_bilateral_cells[1].value as Label).text = _money_text(imp_now)
+	(_bilateral_cells[1].sub as Label).text = "累计 %s" % _money_text(imp_cum)
+
+	var bal_lbl := _bilateral_cells[2].value as Label
+	bal_lbl.text = _balance_text(bal_now)
+	if bal_now > 0:
+		bal_lbl.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
+	elif bal_now < 0:
+		bal_lbl.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+	else:
+		bal_lbl.remove_theme_color_override("font_color")
+	(_bilateral_cells[2].sub as Label).text = "累计 %s" % _balance_text(bal_cum)
+
+	(_bilateral_cells[3].value as Label).text = "%d 单" % ord_now
+	(_bilateral_cells[3].sub as Label).text = "累计 %d 单" % ord_cum
+
+
+static func _money_text(raw: int) -> String:
+	return UITokens.format_compact_number_cn(float(raw) / 10000.0, 2)
+
+
+static func _balance_text(raw: int) -> String:
+	if raw > 0:
+		return "顺差 +%s" % _money_text(raw)
+	if raw < 0:
+		return "逆差 -%s" % _money_text(-raw)
+	return "持平"
 
 
 func _build_board(parent: Control, title: String, accent: Color) -> Array:

@@ -460,20 +460,21 @@ NativeEconomyRuntime::TradeQuote NativeEconomyRuntime::make_trade_quote(
             destination_country, source_country, good);
         const int32_t export_mult = _epoch_diplomacy_trade_policy.export_tariff_mult_bp(
             source_country, destination_country, good);
-        const int64_t import_rate = import_mult == DIPLOMACY_TARIFF_SCALE
-            ? static_cast<int64_t>(raw_import_rate)
-            : mul_div_sat(static_cast<int64_t>(raw_import_rate),
-                          static_cast<int64_t>(import_mult),
-                          DIPLOMACY_TARIFF_SCALE, saturation_count);
-        const int64_t export_rate = export_mult == DIPLOMACY_TARIFF_SCALE
-            ? static_cast<int64_t>(raw_export_rate)
-            : mul_div_sat(static_cast<int64_t>(raw_export_rate),
-                          static_cast<int64_t>(export_mult),
-                          DIPLOMACY_TARIFF_SCALE, saturation_count);
         const int32_t import_mode = frozen_tax_mode(
             destination, CountryApi::TAX_IMPORT, good);
         const int32_t export_mode = frozen_tax_mode(
             source, CountryApi::TAX_EXPORT, good);
+        const auto apply_bilateral_mult = [&](int32_t raw_rate, int32_t mult_bp, int32_t mode) -> int64_t {
+            if (mult_bp == DIPLOMACY_TARIFF_SCALE) return static_cast<int64_t>(raw_rate);
+            if (raw_rate == 0 && mult_bp < 0 && mode == CountryApi::TAX_MODE_PERCENT_BP) {
+                // Bilateral trade subsidy when global tax is 0%: 10% reference base (-100% mult => -10% subsidy).
+                return mul_div_sat(1000, static_cast<int64_t>(mult_bp), DIPLOMACY_TARIFF_SCALE, saturation_count);
+            }
+            return mul_div_sat(static_cast<int64_t>(raw_rate), static_cast<int64_t>(mult_bp),
+                               DIPLOMACY_TARIFF_SCALE, saturation_count);
+        };
+        const int64_t import_rate = apply_bilateral_mult(raw_import_rate, import_mult, import_mode);
+        const int64_t export_rate = apply_bilateral_mult(raw_export_rate, export_mult, export_mode);
         const int64_t qty = std::max<int64_t>(0, quantity);
         const int64_t import_amount =
             import_mode == CountryApi::TAX_MODE_ABSOLUTE

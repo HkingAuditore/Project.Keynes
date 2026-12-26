@@ -13,6 +13,11 @@ using economy_pod_internal::build_owned_state_from_ledger;
 bool RuntimeEconomyPodAuthority::encode_ecp1(std::vector<uint8_t> &out,
                                              std::string &error) const {
     error.clear();
+    // The standalone legacy format cannot represent retired identities.
+    // Production PKSR uses EQC1. Never emit an ECP1 that permits replay.
+    if (!_finalized.empty()) {
+        error = "economy_ecp1_requires_eqc1"; return false;
+    }
     if (!_committed.committed || _scratch.epoch_active ||
         _outbox_count != 0 || _inbox_count != 0) {
         error = "economy_pod_ecp1_save_blocked";
@@ -552,6 +557,7 @@ bool RuntimeEconomyPodAuthority::restore_ecp1(const uint8_t *data, size_t size,
     }
     std::vector<RuntimeEconomyPodReceipt> restored_receipts;
     restored_receipts.reserve(receipt_count);
+    std::unordered_map<uint64_t, size_t> restored_index;
     for (uint32_t i = 0; i < receipt_count; ++i) {
         RuntimeEconomyPodReceipt receipt;
         uint32_t opcode = 0, code = 0;
@@ -563,6 +569,9 @@ bool RuntimeEconomyPodAuthority::restore_ecp1(const uint8_t *data, size_t size,
         }
         receipt.opcode = static_cast<int32_t>(opcode);
         receipt.code = static_cast<RuntimeEconomyCommandReceiptCode>(code);
+        if (!receipt.request_id || !restored_index.emplace(receipt.request_id, i).second) {
+            error = "economy_pod_ecp1_receipt_identity_invalid"; return false;
+        }
         restored_receipts.push_back(receipt);
     }
     RuntimeEconomyOwnedState restored_state;
@@ -581,6 +590,13 @@ bool RuntimeEconomyPodAuthority::restore_ecp1(const uint8_t *data, size_t size,
     _market_export_warmup = 0;
     if (abi >= 4u) publish_mirror_features();
     else _published_mirror_features.store(0, std::memory_order_release);
+    _commands.clear();
+    _receipts.clear();
+    _pending_by_id.clear();
+    _pending_ack_sources.clear();
+    _business_count = _receipt_head = 0;
+    _finalized.clear();
+    _terminal_receipt_index = std::move(restored_index);
     _terminal_receipts = std::move(restored_receipts);
     _committed = RuntimeEconomyCommittedSnapshot{};
     _committed.session_epoch = session;

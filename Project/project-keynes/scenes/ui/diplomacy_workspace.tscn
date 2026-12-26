@@ -654,100 +654,94 @@ text = "禁运"
 unique_name_in_owner = true
 layout_mode = 2
 columns = 2
-theme_override_constants/h_separation = 16
-theme_override_constants/v_separation = 4
+theme_override_constants/h_separation = 18
+theme_override_constants/v_separation = 6
 
-[node name="ImportRow" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid"]
+[node name="ImportBox" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="ImportHead" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportBox"]
+layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="ImportLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow"]
+[node name="ImportLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportBox/ImportHead"]
 layout_mode = 2
-custom_minimum_size = Vector2(48, 0)
+size_flags_horizontal = 3
 theme_type_variation = &"PKDossierCaption"
-text = "进口税"
+text = "进口税（负值为补贴）"
 
-[node name="Stances" type="GridContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow"]
+[node name="ImportValue" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportBox/ImportHead"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+theme_override_font_sizes/font_size = 14
+text = "100%"
+
+[node name="ImportRow" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ImportSlider" type="HSlider" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportBox/ImportRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-columns = 3
-theme_override_constants/h_separation = 4
-theme_override_constants/v_separation = 4
+size_flags_vertical = 4
+min_value = -200.0
+max_value = 500.0
+step = 10.0
+value = 100.0
 
-[node name="StanceFavour" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow/Stances"]
+[node name="ImportReset" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportBox/ImportRow"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
+custom_minimum_size = Vector2(52, 26)
+theme_type_variation = &"PKSlipButton"
+text = "正常"
 
-[node name="StanceNormal" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow/Stances"]
-unique_name_in_owner = true
+[node name="ExportBox" type="VBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
+theme_override_constants/separation = 2
 
-[node name="StanceRestrict" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ImportRow/Stances"]
-unique_name_in_owner = true
+[node name="ExportHead" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportBox"]
 layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
-
-[node name="ExportRow" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="ExportLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow"]
+[node name="ExportLabel" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportBox/ExportHead"]
 layout_mode = 2
-custom_minimum_size = Vector2(48, 0)
+size_flags_horizontal = 3
 theme_type_variation = &"PKDossierCaption"
-text = "出口税"
+text = "出口税（负值为补贴）"
 
-[node name="ExportStances" type="GridContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow"]
+[node name="ExportValue" type="Label" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportBox/ExportHead"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+theme_override_font_sizes/font_size = 14
+text = "100%"
+
+[node name="ExportRow" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ExportSlider" type="HSlider" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportBox/ExportRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-columns = 3
-theme_override_constants/h_separation = 4
-theme_override_constants/v_separation = 4
+size_flags_vertical = 4
+min_value = -200.0
+max_value = 500.0
+step = 10.0
+value = 100.0
 
-[node name="ExportFavour" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow/ExportStances"]
+[node name="ExportReset" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportBox/ExportRow"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
-
-[node name="ExportNormal" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow/ExportStances"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
-
-[node name="ExportRestrict" type="Button" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade/TariffGrid/ExportRow/ExportStances"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
-toggle_mode = true
-theme_type_variation = &"PKDossierChip"
-text = ""
+custom_minimum_size = Vector2(52, 26)
+theme_type_variation = &"PKSlipButton"
+text = "正常"
 
 [node name="Foot" type="HBoxContainer" parent="Root/MainRow/SheetCard/SheetScroll/SheetColumn/TabMarket/Trade"]
 layout_mode = 2

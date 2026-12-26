@@ -46,7 +46,7 @@ static void military_publish_declarations(RuntimeMilitaryFrame &frame,
     // The earliest normal order executes on D+1. This is not admission: the
     // selected aim and the actual (possibly deferred) day are checked again.
     const int64_t day = frame.published_day + 1;
-    const bool has_soldiers = core.country_soldiers(attacker) > 0;
+    const bool has_soldiers = core.can_declare_with_force(attacker);
     Array rows;
     for (const auto &[slot, region] : regions) {
         MilitaryCommand cmd;

@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "economy_runtime_trade_contact.h"
 #include "economy_runtime_variant_helpers.h"
 
 #include <algorithm>
@@ -684,6 +685,8 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
             return false;
         }
     }
+    for (size_t i = 0; i < kTradeContactSignalIds.size(); ++i)
+        _contact_signal_ids[i] = signal_id(kTradeContactSignalIds[i]);
     const std::array<const char *, 7> metal_signal_ids{
         "resource.copper_ore", "resource.iron_ore", "resource.tin_ore",
         "resource.gold_ore", "resource.lead_ore",

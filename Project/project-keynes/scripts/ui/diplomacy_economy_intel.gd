@@ -61,8 +61,96 @@ static func player_price_map(economy_facade, player_handle: int) -> Dictionary:
 	return out
 
 
+static func partner_trade_map(economy_facade, player_handle: int) -> Dictionary:
+	var out := {}
+	if economy_facade == null or player_handle == 0 \
+			or not economy_facade.has_method("country_trade_snapshot"):
+		return out
+	var offset := 0
+	for _page in range(8):
+		var raw = economy_facade.call("country_trade_snapshot", player_handle, "partners", offset, 64)
+		if not (raw is Dictionary) or not bool((raw as Dictionary).get("ok", false)):
+			break
+		var d := raw as Dictionary
+		var handles = d.get("partner_handles", PackedInt64Array())
+		var slots = d.get("partners", PackedInt32Array())
+		var imp_base = d.get("import_base", PackedInt64Array())
+		var exp_base = d.get("export_base", PackedInt64Array())
+		var orders = d.get("order_count", PackedInt64Array())
+		var cum_imp = d.get("cumulative_import_base", PackedInt64Array())
+		var cum_exp = d.get("cumulative_export_base", PackedInt64Array())
+		var cum_orders = d.get("cumulative_order_count", PackedInt64Array())
+		var count := mini(handles.size(), slots.size())
+		for i in range(count):
+			var h := int(handles[i])
+			var entry := {
+				"available": true,
+				"slot": int(slots[i]),
+				"import_base": int(_at(imp_base, i)),
+				"export_base": int(_at(exp_base, i)),
+				"order_count": int(_at(orders, i)),
+				"cumulative_import_base": int(_at(cum_imp, i)),
+				"cumulative_export_base": int(_at(cum_exp, i)),
+				"cumulative_order_count": int(_at(cum_orders, i)),
+			}
+			if h != 0:
+				out[h] = entry
+			out[-1 - int(slots[i])] = entry
+		if not bool(d.get("has_more", false)) or count <= 0:
+			break
+		offset += count
+	return out
+
+
+static func partner_trade_goods(economy_facade, player_handle: int, partner_slot: int) -> Dictionary:
+	if economy_facade == null or player_handle == 0 or partner_slot < 0 \
+			or not economy_facade.has_method("country_trade_snapshot"):
+		return {"ok": false, "exports": [], "imports": []}
+	var raw = economy_facade.call("country_trade_snapshot", player_handle, "partner_goods", partner_slot, 64)
+	if not (raw is Dictionary) or not bool((raw as Dictionary).get("ok", false)):
+		return {"ok": false, "exports": [], "imports": []}
+	var d := raw as Dictionary
+	var ids = d.get("good_stable_ids", PackedStringArray())
+	var names = d.get("good_display_names", ids)
+	var exp_qty = d.get("export_quantity", PackedInt64Array())
+	var imp_qty = d.get("import_quantity", PackedInt64Array())
+	var exp_val = d.get("export_base", PackedInt64Array())
+	var imp_val = d.get("import_base", PackedInt64Array())
+	var exp_tax = d.get("export_tariff", PackedInt64Array())
+	var imp_tax = d.get("import_tariff", PackedInt64Array())
+	var exp_ord = d.get("export_orders", PackedInt32Array())
+	var imp_ord = d.get("import_orders", PackedInt32Array())
+	var scale := maxf(1.0, float(d.get("goods_scale", 10000)))
+	var exports: Array = []
+	var imports: Array = []
+	for i in range(ids.size()):
+		var sid := String(ids[i])
+		var gname := String(names[i]) if i < names.size() else sid
+		var eo := int(_at(exp_ord, i))
+		if eo > 0:
+			exports.append({
+				"id": sid, "name": gname,
+				"quantity": _at(exp_qty, i) / scale,
+				"value": int(_at(exp_val, i)),
+				"tariff": int(_at(exp_tax, i)),
+				"orders": eo,
+			})
+		var io := int(_at(imp_ord, i))
+		if io > 0:
+			imports.append({
+				"id": sid, "name": gname,
+				"quantity": _at(imp_qty, i) / scale,
+				"value": int(_at(imp_val, i)),
+				"tariff": int(_at(imp_tax, i)),
+				"orders": io,
+			})
+	exports.sort_custom(func(a, b): return int(a.value) > int(b.value) if int(a.value) != int(b.value) else String(a.id) < String(b.id))
+	imports.sort_custom(func(a, b): return int(a.value) > int(b.value) if int(a.value) != int(b.value) else String(a.id) < String(b.id))
+	return {"ok": true, "exports": exports, "imports": imports}
+
+
 static func market_intel(economy_facade, target_handle: int, player_prices: Dictionary,
-		macro_summary: Dictionary = {}) -> Dictionary:
+		macro_summary: Dictionary = {}, partner_trade: Dictionary = {}) -> Dictionary:
 	if economy_facade == null or target_handle == 0 \
 			or not economy_facade.has_method("country_economy_overview"):
 		return {"ok": false, "reason": "暂无该国市场物价记录"}
@@ -177,6 +265,7 @@ static func market_intel(economy_facade, target_handle: int, player_prices: Dict
 		"cpi_ratio": float(macro_summary.get("cpi_ratio", 0.0)),
 		"ppi_valid": bool(macro_summary.get("ppi_valid", false)),
 		"ppi_ratio": float(macro_summary.get("ppi_ratio", 0.0)),
+		"partner_trade": partner_trade,
 	}
 
 

@@ -227,6 +227,57 @@ bool test_local_muster(const MilitaryTerrainInput &t, std::string &report) {
             tier_sim.core.quota_heads(tier_sim.core._corps[2], 0) == 20,
             "wartime service scaling: militia/conscript/standing all 100%");
     }
+    // Verify a country with only a peacetime standby militia corps (0 active soldiers)
+    // is reported as standby (not full) and can declare war to trigger auto-muster,
+    // while disabling levy blocks declaration with war_no_soldiers.
+    {
+        auto militia_cat = make_catalog();
+        militia_cat.units[0].is_default_militia = 1;
+        militia_cat.units[0].mobilized = 1;
+        militia_cat.units[0].unlock_bit = -1;
+        Sim militia_sim;
+        ST_CHECK(militia_sim.init(t, 937, militia_cat), "militia declare fixture");
+        MilitaryCommand mk;
+        mk.ints = {0, 20}; mk.longs = {88};
+        ST_CHECK(militia_sim.submit(MCMD_CORPS_CREATE, 0, mk), "create peacetime militia corps");
+        ST_STEP(militia_sim, 2);
+        militia_sim.core.prepare_corps_quotes();
+        ST_CHECK(militia_sim.core._corps.size() == 1 &&
+            std::string(militia_sim.core._corps[0].fill_status) == "standby",
+            "peacetime militia corps reports standby instead of full");
+        ST_CHECK(militia_sim.core.country_soldiers(0) == 0 &&
+            militia_sim.core.mobilizable_militia_quota(0) == 20 &&
+            militia_sim.core.can_declare_with_force(0),
+            "peacetime militia corps counts as declarable force");
+        // Disabling levy must refuse war declaration when there are no active soldiers.
+        militia_sim.core._policies[0].levy_enabled = 0;
+        ST_CHECK(militia_sim.core.mobilizable_militia_quota(0) == 0 &&
+            !militia_sim.core.can_declare_with_force(0),
+            "disabled levy prevents peacetime militia declaration");
+        MilitaryCommand denied_war; denied_war.other = handle_for(2); denied_war.longs = {9001};
+        militia_sim.core.take_player_command_rejections();
+        ST_CHECK(militia_sim.submit(MCMD_WAR_DECLARE, 0, denied_war), "submit refused militia war");
+        ST_STEP(militia_sim, 3);
+        const auto refused = militia_sim.core.take_player_command_rejections();
+        ST_CHECK(!militia_sim.core.at_war(0, 2) && refused.size() == 1 &&
+            std::string(refused[0].reason) == "war_no_soldiers",
+            "disabled levy refuses war declaration with war_no_soldiers: at_war=" +
+            std::to_string(militia_sim.core.at_war(0, 2)) + " count=" +
+            std::to_string(refused.size()) + " reason=" +
+            (refused.empty() ? std::string("none") : std::string(refused[0].reason)) +
+            " soldiers=" + std::to_string(militia_sim.core.country_soldiers(0)) +
+            " quota=" + std::to_string(militia_sim.core.mobilizable_militia_quota(0)));
+        // Re-enabling levy allows war declaration and triggers wartime militia muster.
+        militia_sim.core._policies[0].levy_enabled = 1;
+        ST_CHECK(militia_sim.core.can_declare_with_force(0), "re-enabled levy restores declaration");
+        MilitaryCommand war_cmd; war_cmd.other = handle_for(2);
+        ST_CHECK(militia_sim.submit(MCMD_WAR_DECLARE, 0, war_cmd), "declare war with militia corps");
+        ST_STEP(militia_sim, 6);
+        ST_CHECK(militia_sim.core.at_war(0, 2) &&
+            militia_sim.core.quota_heads(militia_sim.core._corps[0], 0) == 20 &&
+            militia_sim.core.country_soldiers(0) > 0,
+            "war declared with militia corps auto-musters soldiers");
+    }
     return true;
 }
 

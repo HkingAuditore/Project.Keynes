@@ -9,6 +9,9 @@
 // A full business queue used to reject cleanup after Military had already
 // consumed the terminal. The second independent world reloads the queued batch.
 {
+    // The preceding idle-drain case ends with a single survivor. This fixture
+    // starts with seven people and must debit exactly one of them.
+    pop.population.write_scalar(returned_slot, 7);
     class Executor final : public EconomyPodCommandExecutor {
     public:
         E &rt;
@@ -89,7 +92,7 @@
     const auto notification = 12 + 96 * pod->pending_command_count() + 4;
     if (bytes.size() < notification + 113 || !expect(
             refuses_with(4, 3, "economy_command_continuation_version_unsupported") &&
-            refuses_with(4, 5, "economy_command_continuation_version_unsupported") &&
+            refuses_with(4, 6, "economy_command_continuation_version_unsupported") &&
             refuses_with(0, 0, "economy_command_continuation_invalid") &&
             refuses(notification, 89) &&
             refuses(notification + 40, 41) && refuses(notification + 40, 0) &&
@@ -154,6 +157,9 @@
         if (observed.request_id == 51 && observed.code == RuntimeEconomyCommandReceiptCode::Accepted)
             saw_accepted = true;
     }
+    // A separate consumer still queries 42..45 below.
+    pod->finish_result_consumption({42, 43, 44, 45});
+    if (!expect(committed(50) && !pod->finalized(50), "ack_inflight_protects_source")) return false;
     if (!expect(saw_accepted && pod->pending_command_count() == 1 && roundtrip_ack(),
             "ack_polled_pending_roundtrip")) return false;
     if (!expect(pod->queue_command(cleanup, error) && !pod->terminal_receipt(51) &&
@@ -162,6 +168,11 @@
             !world_rt.military_purchase_receipt(50, qty, cash) && executor.cleanups == 3 &&
             executor.trades == 3, "ack_polled_replay_cleans_once")) return false;
 
+    pod->finish_result_consumption({42, 43, 44, 45});
+    if (!expect(pod->finalized(50) && !pod->terminal_receipt(50) && roundtrip_ack() &&
+            !pod->queue_command(purchase, error) && error == "economy_request_already_finalized" &&
+            executor.trades == 3, "ack_retired_purchase_replay")) return false;
+    error.clear();
     // Same opcode and valid cohort, but neither direction requests a military receipt.
     auto ordinary = move;
     ordinary.payload2 = 0;

@@ -122,6 +122,26 @@ func _run_size(size: Vector2i) -> void:
 			ws.select_tab("market")
 			await process_frame
 			await _capture("%d_market" % size.x)
+			var iron_btn: Button = ws.get_node("%MarketPrices").good_row_button("iron")
+			if iron_btn != null:
+				iron_btn.pressed.emit()
+				await process_frame
+				await process_frame
+				await _capture("%d_good_popup" % size.x)
+				var pr: Rect2 = ws._good_tariff_popup.get_global_rect()
+				if pr.position.y < -1.0 or pr.end.y > size.y + 1.0 or pr.size.y > 520.0:
+					_failures.append("%dx%d good_popup out of bounds: %s" % [size.x, size.y, pr])
+				ws.pop_mobile_subview()
+			var details_btn: Button = ws.get_node("%MarketPrices").bilateral_details_button()
+			if details_btn != null and details_btn.is_visible_in_tree():
+				details_btn.pressed.emit()
+				await process_frame
+				await process_frame
+				await _capture("%d_trade_popup" % size.x)
+				var tr: Rect2 = ws._bilateral_trade_popup.get_global_rect()
+				if tr.position.y < -1.0 or tr.end.y > size.y + 1.0 or tr.size.y > 560.0:
+					_failures.append("%dx%d trade_popup out of bounds: %s" % [size.x, size.y, tr])
+				ws.pop_mobile_subview()
 			ws.select_tab("power")
 			await process_frame
 			await _capture("%d_power" % size.x)

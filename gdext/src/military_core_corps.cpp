@@ -70,12 +70,17 @@ void MilitaryCore::prepare_corps_quotes() {
         group.morale = present ? int32_t(spirit / present) : -1;
         group.ration = present ? int32_t(food / present) : -1;
         group.pay_ratio = present ? int32_t(paid / present) : -1;
+        int64_t effective_heads = 0;
         bool missing = false;
-        for (size_t i = 0; i < group.quotas.size(); i += 2)
-            missing |= held[group.quotas[i]] < quota_heads(group, i);
+        for (size_t i = 0; i < group.quotas.size(); i += 2) {
+            const int64_t need = quota_heads(group, i);
+            effective_heads += need;
+            missing |= held[group.quotas[i]] < need;
+        }
         group.fill_days = -1;
         if (!group.returns.empty()) group.fill_status = "returning";
         else if (!heads) group.fill_status = "empty";
+        else if (!effective_heads) group.fill_status = "standby";
         else if (missing) group.fill_status = "short";
         else if (settling) group.fill_status = "settling";
         else if (unknown) group.fill_status = "unplanned";

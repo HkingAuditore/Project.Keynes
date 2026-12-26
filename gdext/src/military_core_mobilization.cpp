@@ -79,4 +79,26 @@ void MilitaryCore::update_force_targets(const MilitaryWorldDigest &digest) {
     }
 }
 
+int64_t MilitaryCore::mobilizable_militia_quota(int32_t slot) const {
+    if (slot < 0 || size_t(slot) >= _policies.size() || !_policy_handle[size_t(slot)]) return 0;
+    if (!_policies[size_t(slot)].levy_enabled) return 0;
+    const uint64_t handle = _policy_handle[size_t(slot)];
+    int64_t total = 0;
+    for (const auto &group : _corps) {
+        if (group.country != handle || group.is_template || group.closing) continue;
+        for (size_t i = 0; i + 1 < group.quotas.size(); i += 2) {
+            const size_t unit = size_t(group.quotas[i]);
+            if (unit >= _catalog.units.size()) continue;
+            const MilitaryUnitType &u = _catalog.units[unit];
+            if (u.is_default_militia && u.mobilized && group.quotas[i + 1] > 0)
+                total += group.quotas[i + 1];
+        }
+    }
+    return total;
+}
+
+bool MilitaryCore::can_declare_with_force(int32_t slot) const {
+    return country_soldiers(slot) > 0 || mobilizable_militia_quota(slot) > 0;
+}
+
 } // namespace pk

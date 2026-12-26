@@ -333,6 +333,7 @@
     void append_building_visual_social_rows(
         const std::vector<int32_t> &cells, godot::Dictionary &out) const;
     void publish_technology_practice_facts();
+    void publish_trade_market_contact_facts();
     void publish_country_development_facts();
     bool prepare_fiscal_budgets(int64_t day_index, std::string &error);
     int64_t prospective_business_subsidy_request(int32_t cell, int32_t country);

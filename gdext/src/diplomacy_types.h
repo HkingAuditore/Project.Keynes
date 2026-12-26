@@ -15,8 +15,9 @@ namespace pk {
 // ---------------------------------------------------------------- constants
 
 constexpr int32_t DIPLOMACY_TARIFF_SCALE = 10000;      // 10000 == 1.00x
-constexpr int32_t DIPLOMACY_TARIFF_MIN_BP = 0;         // 0.00x (duty-free)
+constexpr int32_t DIPLOMACY_TARIFF_MIN_BP = -20000;    // -2.00x (subsidy)
 constexpr int32_t DIPLOMACY_TARIFF_MAX_BP = 50000;     // 5.00x (punitive)
+constexpr int32_t DIPLOMACY_TARIFF_UNSET = -1000000;   // sentinel: follow country default
 constexpr int32_t DIPLOMACY_OPINION_MIN = -100;
 constexpr int32_t DIPLOMACY_OPINION_MAX = 100;
 constexpr int32_t DIPLOMACY_REPUTATION_MIN = -100;
@@ -40,7 +41,7 @@ constexpr int64_t DIPLOMACY_ENVOY_GAP_DAYS = 90;          // between ordinary en
 constexpr int32_t DIPLOMACY_TRADE_MIN_OPINION = -60;      // below this, AI refuses regular trade talks
 constexpr size_t DIPLOMACY_TRADE_MAX_ITEMS = 16;          // max items per trade offer
 constexpr size_t DIPLOMACY_NOTE_CAPACITY = 256;
-constexpr uint8_t DIPLOMACY_SCHEMA = 5;                   // PKMI section 29
+constexpr uint8_t DIPLOMACY_SCHEMA = 6;                   // PKMI section 29
 
 enum DiplomacyTariffDirection : int32_t {
     DIPLO_TARIFF_BOTH = 0,
@@ -124,8 +125,8 @@ inline uint64_t military_war_reason(uint8_t reason, int32_t lead_war_id) {
 
 struct DiplomacyGoodTariff {
     int32_t good_id = -1;
-    int32_t import_mult_bp = -1; // -1 = follow import default, else 0..50000
-    int32_t export_mult_bp = -1; // -1 = follow export default, else 0..50000
+    int32_t import_mult_bp = DIPLOMACY_TARIFF_UNSET; // DIPLOMACY_TARIFF_UNSET = follow import default, else -20000..50000
+    int32_t export_mult_bp = DIPLOMACY_TARIFF_UNSET; // DIPLOMACY_TARIFF_UNSET = follow export default, else -20000..50000
 };
 
 // Directed state: country `from_handle` -> `to_handle`.
@@ -345,8 +346,8 @@ struct DiplomacyTradePolicySnapshot {
     // Empty in the common case so trade pricing incurs zero lookup cost.
     struct GoodOverride {
         uint64_t key = 0;
-        int32_t import_mult_bp = -1;
-        int32_t export_mult_bp = -1;
+        int32_t import_mult_bp = DIPLOMACY_TARIFF_UNSET;
+        int32_t export_mult_bp = DIPLOMACY_TARIFF_UNSET;
     };
     std::vector<GoodOverride> good_overrides;
 
@@ -377,7 +378,7 @@ struct DiplomacyTradePolicySnapshot {
                 else hi = mid;
             }
             if (lo < good_overrides.size() && good_overrides[lo].key == target &&
-                good_overrides[lo].import_mult_bp >= 0)
+                good_overrides[lo].import_mult_bp != DIPLOMACY_TARIFF_UNSET)
                 return good_overrides[lo].import_mult_bp;
         }
         const size_t idx = static_cast<size_t>(country) * static_cast<size_t>(country_count) + static_cast<size_t>(partner);
@@ -398,7 +399,7 @@ struct DiplomacyTradePolicySnapshot {
                 else hi = mid;
             }
             if (lo < good_overrides.size() && good_overrides[lo].key == target &&
-                good_overrides[lo].export_mult_bp >= 0)
+                good_overrides[lo].export_mult_bp != DIPLOMACY_TARIFF_UNSET)
                 return good_overrides[lo].export_mult_bp;
         }
         const size_t idx = static_cast<size_t>(country) * static_cast<size_t>(country_count) + static_cast<size_t>(partner);

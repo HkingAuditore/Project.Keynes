@@ -164,6 +164,9 @@ static func country_trade_snapshot(host, country_handle: int, view: String = "su
 	var page: Dictionary = host._world_ext.get_country_trade_snapshot(
 		country_handle, view, offset, clampi(limit, 1, 64))
 	page["good_ids"] = host._catalog.get("good_ids", PackedStringArray())
+	if page.has("good_stable_ids"):
+		page["good_display_names"] = EconomyFacadeDisplayScript.mapped_names(
+			page["good_stable_ids"], host._good_display_names)
 	return page
 
 

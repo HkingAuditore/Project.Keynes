@@ -353,6 +353,84 @@ Dictionary NativeEconomyRuntime::country_trade_snapshot(
         out["cumulative_order_count"] = cumulative_orders;
         return out;
     }
+    if (view == "partner_goods") {
+        const int32_t partner_slot = offset;
+        const int32_t good_count = market_store().good_count.get();
+        if (partner_slot < 0 || partner_slot == country || good_count <= 0) {
+            out["goods"] = PackedInt32Array();
+            out["good_stable_ids"] = PackedStringArray();
+            out["goods_scale"] = GOODS_SCALE;
+            return out;
+        }
+        std::vector<int64_t> exp_qty(static_cast<size_t>(good_count), 0);
+        std::vector<int64_t> imp_qty(static_cast<size_t>(good_count), 0);
+        std::vector<int64_t> exp_val(static_cast<size_t>(good_count), 0);
+        std::vector<int64_t> imp_val(static_cast<size_t>(good_count), 0);
+        std::vector<int64_t> exp_tax(static_cast<size_t>(good_count), 0);
+        std::vector<int64_t> imp_tax(static_cast<size_t>(good_count), 0);
+        std::vector<int32_t> exp_ord(static_cast<size_t>(good_count), 0);
+        std::vector<int32_t> imp_ord(static_cast<size_t>(good_count), 0);
+        int64_t sat = 0;
+        const auto &orders = trade_orders_store();
+        for (int32_t order = 0; order < orders.size(); ++order) {
+            const int32_t src_c = orders.source_country_slots[order];
+            const int32_t dst_c = orders.destination_country_slots[order];
+            const bool is_export = (src_c == country && dst_c == partner_slot);
+            const bool is_import = (src_c == partner_slot && dst_c == country);
+            if (!is_export && !is_import) continue;
+            for (int32_t line = orders.line_offsets[order];
+                 line < orders.line_offsets[order + 1]; ++line) {
+                const int32_t g = orders.line_goods[line];
+                if (g < 0 || g >= good_count) continue;
+                const size_t gi = static_cast<size_t>(g);
+                const int64_t q = std::max<int64_t>(0, orders.line_quantities[line]);
+                const int64_t v = std::max<int64_t>(0, orders.line_base_values[line]);
+                if (is_export) {
+                    exp_qty[gi] = saturating_add(exp_qty[gi], q, sat);
+                    exp_val[gi] = saturating_add(exp_val[gi], v, sat);
+                    exp_tax[gi] = saturating_add(exp_tax[gi], orders.line_export_transfers[line], sat);
+                    ++exp_ord[gi];
+                } else {
+                    imp_qty[gi] = saturating_add(imp_qty[gi], q, sat);
+                    imp_val[gi] = saturating_add(imp_val[gi], v, sat);
+                    imp_tax[gi] = saturating_add(imp_tax[gi], orders.line_import_transfers[line], sat);
+                    ++imp_ord[gi];
+                }
+            }
+        }
+        PackedInt32Array goods, export_orders, import_orders;
+        PackedStringArray stable_ids;
+        PackedInt64Array export_quantity, import_quantity, export_base, import_base,
+            export_tariff, import_tariff;
+        for (int32_t g = 0; g < good_count; ++g) {
+            const size_t gi = static_cast<size_t>(g);
+            if (exp_ord[gi] <= 0 && imp_ord[gi] <= 0) continue;
+            goods.push_back(g);
+            stable_ids.push_back(g < static_cast<int32_t>(_good_ids.size())
+                ? from_utf8(_good_ids[gi]) : String());
+            export_quantity.push_back(exp_qty[gi]);
+            import_quantity.push_back(imp_qty[gi]);
+            export_base.push_back(exp_val[gi]);
+            import_base.push_back(imp_val[gi]);
+            export_tariff.push_back(exp_tax[gi]);
+            import_tariff.push_back(imp_tax[gi]);
+            export_orders.push_back(exp_ord[gi]);
+            import_orders.push_back(imp_ord[gi]);
+        }
+        out["partner_slot"] = partner_slot;
+        out["goods_scale"] = GOODS_SCALE;
+        out["goods"] = goods;
+        out["good_stable_ids"] = stable_ids;
+        out["export_quantity"] = export_quantity;
+        out["import_quantity"] = import_quantity;
+        out["export_base"] = export_base;
+        out["import_base"] = import_base;
+        out["export_tariff"] = export_tariff;
+        out["import_tariff"] = import_tariff;
+        out["export_orders"] = export_orders;
+        out["import_orders"] = import_orders;
+        return out;
+    }
     out["ok"] = false;
     out["reason"] = "country_trade_view_invalid";
     return out;

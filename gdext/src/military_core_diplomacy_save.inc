@@ -167,12 +167,13 @@ bool read_diplomacy(Reader &r, MilitaryCore &tmp) {
             (row.last_gift_day < 0) != (row.gift_streak == 0) ||
             std::any_of(std::begin(row.refused_until), std::end(row.refused_until),
                 [](int64_t day) { return day < -1; })) return false;
-        const auto opt_rate = [&](int32_t bp) { return bp == -1 || rate(bp); };
+        const auto opt_rate = [&](int32_t bp) { return bp == DIPLOMACY_TARIFF_UNSET || rate(bp); };
         for (uint32_t g = 0; g < goods; ++g) {
             const int32_t good = r.i32();
             const int32_t imp_bp = r.i32();
             const int32_t exp_bp = r.i32();
-            if (good < 0 || !opt_rate(imp_bp) || !opt_rate(exp_bp) || (imp_bp < 0 && exp_bp < 0) ||
+            if (good < 0 || !opt_rate(imp_bp) || !opt_rate(exp_bp) ||
+                (imp_bp == DIPLOMACY_TARIFF_UNSET && exp_bp == DIPLOMACY_TARIFF_UNSET) ||
                 (g && good <= row.good_tariffs.back().good_id)) return false;
             row.good_tariffs.push_back({good, imp_bp, exp_bp});
         }

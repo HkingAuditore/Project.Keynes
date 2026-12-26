@@ -629,6 +629,17 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
         if (row.receipt_pending == 0) row.receipt_pending = 3;
         _military_pending_intents.push_back(row);
     }
+    // The fold has booked actual payroll and delivered rejected outcomes. Retain
+    // unresolved orders by their Economy identity, including earlier days.
+    if (country_ok && economy_ok && _runtime_host && _runtime_host->economy_worker_owns_execution()) {
+        std::vector<uint64_t> open;
+        open.reserve(_military_pending_intents.size());
+        for (const auto &row : _military_pending_intents) {
+            if (row.authority == 4 && row.sequence > 0) open.push_back(row.sequence);
+            if (row.authority == 2 && row.request_id > 0) open.push_back(row.request_id);
+        }
+        _runtime_host->finish_economy_result_consumption(open);
+    }
     // ---- 5. Report ----
     const MilitaryReport &report = core->report();
     // Any successful day may change authoritative army rows even when the

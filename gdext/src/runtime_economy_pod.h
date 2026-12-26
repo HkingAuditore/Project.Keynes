@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -406,6 +407,10 @@ public:
 
     bool queue_command(const RuntimeEconomyPodCommand &command,
                        std::string &error);
+    // Called only after the military fold and D+1 submissions have succeeded.
+    // Keep every cross-day consumer, including payroll and failed purchases.
+    void finish_result_consumption(const std::vector<uint64_t> &pending);
+    bool finalized(uint64_t request) const;
     bool poll_receipt(RuntimeEconomyPodReceipt &out) noexcept;
     const RuntimeEconomyPodReceipt *terminal_receipt(uint64_t request) const;
     // Restore only. Expose failed purchase identities separately from payable orders.
@@ -533,6 +538,12 @@ private:
     std::array<uint64_t, RUNTIME_ECONOMY_GRAPH_STAGE_COUNT> _reference_work{};
     std::array<uint8_t, RUNTIME_ECONOMY_GRAPH_STAGE_COUNT> _reference_present{};
     std::vector<RuntimeEconomyPodCommand> _commands;
+    // Exact disjoint inclusive ranges. Gaps remain legal even for sparse external IDs.
+    std::map<uint64_t, uint64_t> _finalized;
+    std::unordered_map<uint64_t, size_t> _pending_by_id;
+    std::unordered_set<uint64_t> _pending_ack_sources;
+    size_t _business_count = 0;
+    size_t _receipt_head = 0;
     std::vector<RuntimeEconomyPodReceipt> _receipts;
     std::vector<RuntimeEconomyPodReceipt> _terminal_receipts;
     std::unordered_map<uint64_t, size_t> _terminal_receipt_index;

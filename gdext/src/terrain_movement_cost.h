@@ -26,7 +26,7 @@ inline TerrainLandformCost terrain_landform_cost(uint8_t landform) {
         case 4:  return {10, 0};   // PLAIN (1.0x)
         case 5:  return {10, 0};   // LOWLAND (1.0x)
         case 6:  return {10, 12};  // HILL (2.2x)
-        case 7:  return {20, 25};  // MOUNTAIN (4.5x)
+        case 7:  return {75, 75};  // MOUNTAIN (15.0x)
         case 9:  return {12, 12};  // DELTA (2.4x)
         case 10: return {18, 14};  // BADLANDS (3.2x)
         case 11: return {14, 8};   // SALT_FLAT (2.2x)

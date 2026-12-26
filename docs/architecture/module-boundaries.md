@@ -61,7 +61,7 @@ Country 的 `country_core*.h`、`country_ai_*.h` 尚未锁进契约（只锁 `co
 |---|---|---|---|---|
 | Host 通用命令 | world_ext submit → Host `enqueue_batch` → 各域 | submit_order、producer/sequence | PKSR5 pending_commands | 已登记 |
 | Country 命令 | Host/Country AI → Country plan_day | effective_day, sequence, submit_order, request_id | PKCN | 共享入队与顺序键 |
-| Economy 命令（含军事 24/30–34） | Host/军事桥 → `commit_pending_commands` | 原接纳顺序；先终态、再普通回执按 request_id 重放 | PKSR EQC1 | 共享入队与回执查找 |
+| Economy 命令（含军事 24/30–34） | Host/军事桥 → `commit_pending_commands` | 按原接纳顺序执行，活跃请求重放原结果，已回收编号拒绝重复执行 | PKSR EQC1 v5 | 在途索引和终态索引 |
 | Trigger 命令 | Events/回执桥 → Trigger plan_day | day, producer, sequence, request_id；ACK 合并 | TPD1 + PKSR TCQ1 | 共享入队与顺序键 |
 | Country/Economy 资产 | 财政/采购端口 → Country/peer 协调 | transaction/session/generation；prepared→commit→applied | Country 资产 journal + PKSR D7T1 | 所有者端口 |
 | Military 命令/征召/军饷 | 军事日入口 → Economy/Country | 原军事序号、receipt cursor、次日命令 | PKMI2、MILB3、MDJ1、EQC1 | 经 Economy；军事自身队列未迁移 |
